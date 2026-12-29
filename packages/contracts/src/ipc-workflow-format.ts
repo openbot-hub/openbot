@@ -54,11 +54,11 @@ function readsTriggerFields(graph: WorkflowGraph, node: WorkflowNode): boolean {
   return used.some((name) => builtIn.has(name) && !declared.has(name));
 }
 
-export function workflowStepReadsFarTriggerFields(graph: WorkflowGraph, node: WorkflowNode): boolean {
+export function workflowFarTriggersRead(graph: WorkflowGraph, node: WorkflowNode): string[] {
   const used = new Set(workflowNodeAnswerNames(node));
-  if (node.kind === "trigger" || used.size === 0) return false;
-  return workflowAnswerSources(graph, node.id).some(
-    (source) => source.far && source.fields.some((field) => used.has(field.name)),
+  if (node.kind === "trigger" || used.size === 0) return [];
+  return workflowAnswerSources(graph, node.id).flatMap((source) =>
+    source.far && source.fields.some((field) => used.has(field.name)) ? [source.node.id] : [],
   );
 }
 
@@ -85,7 +85,7 @@ const WORKFLOW_FORMAT_RULES: readonly WorkflowFormatRule[] = [
   },
   {
     since: WORKFLOW_FAR_TRIGGER_FIELDS_FORMAT,
-    uses: (graph) => graph.nodes.some((node) => workflowStepReadsFarTriggerFields(graph, node)),
+    uses: (graph) => graph.nodes.some((node) => workflowFarTriggersRead(graph, node).length > 0),
   },
 ];
 

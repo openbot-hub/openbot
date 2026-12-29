@@ -67,10 +67,10 @@ import {
   workflowCatalogMediaModel,
   workflowCatalogSource,
   workflowCheckPasses,
+  workflowFarTriggersRead,
   workflowMediaKind,
   workflowMediaModel,
   workflowMediaSpecs,
-  workflowStepReadsFarTriggerFields,
   workflowStepRunsInThread,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
@@ -180,6 +180,7 @@ import {
   type TemplateReader,
   templateValues,
   toolAnswerFixAsk,
+  triggerStepsBehind,
   webhookAnswerEvent,
   withRunAnswerSpec,
   workflowAnswerJsonSchema,
@@ -1587,7 +1588,23 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
 
         const stepGraph = (step: StoredWorkflowStep, run: StoredWorkflowRun | null) => {
           const graph = run?.graph ?? store.detail(step.workflowId)?.graph;
-          return graph ? { graph, latest: run ? latestSteps(run.id) : runs.latestDone(step.workflowId) } : null;
+          return graph
+            ? { graph, latest: run ? latestSteps(run.id) : aloneAnswers(graph, step.nodeId, step.workflowId) }
+            : null;
+        };
+        const aloneAnswers = (graph: WorkflowGraph, nodeId: string, workflowId: string) => {
+          const latest = runs.latestDone(workflowId);
+          const node = graph.nodes.find((candidate) => candidate.id === nodeId);
+          const far = node ? workflowFarTriggersRead(graph, node) : [];
+          if (far.length === 0) return latest;
+          const before = graph.edges.flatMap((edge) => (edge.to === nodeId ? (latest.get(edge.from) ?? []) : []));
+          const behind = triggerStepsBehind(before, (stepId) => runs.step(stepId));
+          const answers = new Map([...latest].filter(([id]) => !far.includes(id)));
+          for (const id of far) {
+            const trigger = behind.get(id);
+            if (trigger) answers.set(id, trigger);
+          }
+          return answers;
         };
         const answerOf = (step: StoredWorkflowStep, run: StoredWorkflowRun | null) => {
           const found = stepGraph(step, run);
@@ -2083,6 +2100,17 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           const scope = runScope(detail.graph, start, new Set(answered.keys()));
           if (detail.graph.nodes.some((node) => scope.nodes.has(node.id) && unsupportedNode(node)))
             return yield* refuse("refused", sourceText("error.workflow.nodeUnsupported"));
+          const reused = [...scope.reused].flatMap((nodeId) => answered.get(nodeId) ?? []);
+          const farTriggers = new Set(
+            detail.graph.nodes.flatMap((node) =>
+              scope.nodes.has(node.id) && !scope.reused.has(node.id) ? workflowFarTriggersRead(detail.graph, node) : [],
+            ),
+          );
+          const triggersBehind =
+            farTriggers.size > 0 ? [...triggerStepsBehind(reused, (stepId) => runs.step(stepId)).values()] : [];
+          const carried = triggersBehind.filter(
+            (step) => farTriggers.has(step.nodeId) && !scope.reused.has(step.nodeId),
+          );
           markPendingSweep();
           const started = yield* attempt(() =>
             runs.startRun(
@@ -2090,16 +2118,14 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               now(),
               (run) => {
                 store.addRunVersion(workflowId, detail.revision, detail.graph, now());
-                for (const nodeId of scope.reused) {
-                  const earlier = answered.get(nodeId);
-                  if (!earlier) continue;
+                for (const earlier of [...carried, ...reused]) {
                   runs.addStep(
                     {
                       workflowId,
                       runId: run.id,
-                      nodeId,
+                      nodeId: earlier.nodeId,
                       kind: earlier.kind,
-                      requestId: `${run.id}:${nodeId}:reused`,
+                      requestId: `${run.id}:${earlier.nodeId}:reused`,
                       agentId: earlier.agentId,
                       status: "done",
                       input: earlier.input,
@@ -2821,7 +2847,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                 return status === "failed" || status === "stopped";
               };
               if (sourceIds.some(ended)) return yield* refuse("refused", sourceText("error.workflow.sourceNotDone"));
-              const answered = runs.latestDone(input.workflowId);
+              const answered = aloneAnswers(detail.graph, node.id, input.workflowId);
               const inputs = soloInputs(detail.graph, node.id, answered);
               markPendingSweep();
               const step = yield* attempt(() =>
@@ -2922,7 +2948,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               markPendingSweep();
               if (run && runs.reopenRun(run.id, now())) changed(run.workflowId);
               const graph = run?.graph ?? current;
-              const latest = run ? latestSteps(run.id) : runs.latestDone(failed.workflowId);
+              const latest = run ? latestSteps(run.id) : aloneAnswers(graph, failed.nodeId, failed.workflowId);
               const step = yield* attempt(() =>
                 runs.addStep(
                   {
@@ -2935,7 +2961,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                     status: "running",
                     input:
                       node.kind === "agent" ||
-                      (node.kind === "output" && workflowStepReadsFarTriggerFields(graph, node))
+                      (node.kind === "output" && workflowFarTriggersRead(graph, node).length > 0)
                         ? stepInput(node, failed.workflowId, soloInputs(graph, failed.nodeId, latest), graph, latest)
                         : failed.input,
                     ...stepRecord(graph, node, latest),

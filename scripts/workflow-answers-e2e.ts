@@ -1404,7 +1404,7 @@ try {
   check(
     "a step fails when the trigger that gives its fields did not start the run",
     stepOf(otherTrigger.verdict, "bad")?.error ===
-      sourceText("error.workflow.answerSetup", { fields: "issue, project" }),
+      sourceText("error.workflow.answerSetup", { fields: "issue, project, branch" }),
     otherTrigger,
   );
   const untypedAgent = await runVerdict(verdictGraph(hookTrigger, issueMessage, ""), "start", ticket, "Done.");
@@ -1413,6 +1413,107 @@ try {
     untypedAgent.notices[0] === `Failed: ${issueMessage}`,
     untypedAgent,
   );
+  const lastRun = async (workflowId: string) => {
+    const page = await runCauseEffect(workflows.runs({ workflowId, limit: 1 }));
+    return page.runs[0]?.run.id ?? "";
+  };
+  const twoChats = verdictGraph({ trigger: "discord" }, "{{author}} on {{message_id}}");
+  twoChats.nodes = twoChats.nodes.map((item) =>
+    item.id === "second" ? { ...item, fields: { trigger: "slack" } } : item,
+  );
+  const chat = (author: string, messageId: string) =>
+    JSON.stringify({ data: { text: "Help", author, authorId: "1", messageId } });
+  const fromSlack = await runVerdict(twoChats, "second", chat("Sam", "s1"), '{"passed":false}');
+  const chatId = fromSlack.verdict.run.workflowId;
+  const again = async (from: string, input?: string, reply?: string) => {
+    const handoffs = report.handoffs.length;
+    const notices = report.notices.length;
+    await runCauseEffect(
+      workflows.startRun({ workflowId: chatId, requestId: crypto.randomUUID(), fromNodeId: from }, input),
+    );
+    const runId = await lastRun(chatId);
+    if (reply) {
+      await runUntil(workflows, runId, () => report.handoffs.length > handoffs);
+      complete(report.handoffs.at(-1)?.deliveryId ?? "", reply);
+    }
+    await runUntil(workflows, runId, ended);
+    return report.notices.slice(notices);
+  };
+  const fromDiscord = await again("start", chat("Dana", "d1"), '{"passed":false}');
+  const fromOutput = await again("bad");
+  check(
+    "a run from a later step keeps the fields of the trigger that led to its earlier answers",
+    fromSlack.notices[0] === "Failed: Sam on s1" &&
+      fromDiscord[0] === "Failed: Dana on d1" &&
+      fromOutput[0] === "Failed: Dana on d1",
+    [fromSlack.notices, fromDiscord, fromOutput],
+  );
+  await again("second", chat("Sam", "s2"), '{"passed":false}');
+  const fromOutputAgain = await again("bad");
+  const alone = report.notices.length;
+  const soloStep = await runCauseEffect(
+    workflows.runStep({ workflowId: chatId, nodeId: "bad", requestId: crypto.randomUUID() }),
+  );
+  check(
+    "one step alone and a run from it use the newest event, not another trigger with the same field names",
+    fromOutputAgain[0] === "Failed: Sam on s2" &&
+      soloStep.status === "done" &&
+      report.notices[alone] === "Failed: Sam on s2",
+    [fromOutputAgain, soloStep, report.notices.slice(alone)],
+  );
+  const optionalOther = await runVerdict(
+    verdictGraph({ trigger: "schedule" }, "{{weekday}}"),
+    "second",
+    '{"other":"x"}',
+    '{"passed":false}',
+  );
+  check(
+    "an optional trigger field also fails the step when another trigger started the run",
+    stepOf(optionalOther.verdict, "bad")?.error === sourceText("error.workflow.answerSetup", { fields: "weekday" }),
+    optionalOther,
+  );
+
+  const reportGraph = (answer: string): WorkflowGraph => ({
+    nodes: [
+      node("start", "trigger", 0, hookTrigger),
+      node("council", "agent", 300, { agentId: AGENT, task: "Check it.", answer: "passed: yes/no" }),
+      node("write", "llm", 600, { prompt: "Report {{issue}} as {{passed}}.", answer }),
+    ],
+    edges: [
+      { id: "start-council", from: "start", to: "council", type: "text" },
+      { id: "council-write", from: "council", to: "write", type: "text" },
+    ],
+    strokes: [],
+  });
+  modelReplies = ["no JSON", "still no JSON"];
+  const failedReport = await runVerdict(reportGraph("note: text"), "start", ticket, '{"passed":true}');
+  const reportId = failedReport.verdict.run.workflowId;
+  const beforeEdit = await runCauseEffect(workflows.get(reportId));
+  const editedReport = await runCauseEffect(
+    workflows.saveGraph({
+      workflowId: reportId,
+      baseRevision: beforeEdit.revision,
+      graph: reportGraph("summary: text"),
+    }),
+  );
+  assert.ok(editedReport.ok);
+  modelReplies = ['{"summary":"ok"}'];
+  await runCauseEffect(
+    workflows.retryStep({
+      stepId: stepOf(failedReport.verdict, "write")?.id ?? "",
+      requestId: crypto.randomUUID(),
+    }),
+  );
+  const retriedId = await lastRun(reportId);
+  const retriedReport = await runUntil(workflows, retriedId, ended);
+  check(
+    "a retry in a new run after an edit keeps the trigger fields",
+    retriedId !== failedReport.verdict.run.id &&
+      stepOf(retriedReport, "write")?.status === "done" &&
+      report.modelPrompts.at(-1)?.startsWith('Report "I-1" as yes.') === true,
+    [retriedReport.steps, report.modelPrompts.at(-1)],
+  );
+
   const messageData = { text: "Help", author: "Ada", authorId: "1", messageId: "2" };
   for (const [trigger, name, value, data] of [
     ["schedule", "weekday", "", null],

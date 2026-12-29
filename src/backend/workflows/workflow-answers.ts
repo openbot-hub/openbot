@@ -122,7 +122,9 @@ export function stepAnswerGap(
     return { kind: "setup", names: [...new Set(problems.map(workflowAnswerProblemName))].join(", ") };
   const used = workflowNodeAnswerNames(node);
   if (used.length === 0) return null;
-  const empty = emptyFarFields(sources, stepAnswer(graph, node.id, latest)).filter((name) => used.includes(name));
+  const empty = emptyFarFields(sources, latest, stepAnswer(graph, node.id, latest)).filter((name) =>
+    used.includes(name),
+  );
   if (empty.length > 0) return { kind: "setup", names: empty.join(", ") };
   const lost = used.filter((name) => {
     const giving = sources.flatMap((source) => {
@@ -138,9 +140,40 @@ export function stepAnswerGap(
   return lost.length > 0 ? { kind: "source", names: lost.join(", ") } : null;
 }
 
-function emptyFarFields(sources: readonly WorkflowAnswerSource[], answer: WorkflowAnswer): string[] {
-  const required = sources.flatMap((source) => (source.far ? source.fields.filter((field) => !field.optional) : []));
-  return [...new Set(required.map((field) => field.name))].filter((name) => !Object.hasOwn(answer, name));
+function emptyFarFields(
+  sources: readonly WorkflowAnswerSource[],
+  latest: ReadonlyMap<string, StoredWorkflowStep>,
+  answer: WorkflowAnswer,
+): string[] {
+  const far = sources.filter((source) => source.far);
+  const given = new Set(
+    far
+      .filter((source) => latest.get(source.node.id)?.status === "done")
+      .flatMap((source) => source.fields.filter((field) => field.optional || Object.hasOwn(answer, field.name)))
+      .map((field) => field.name),
+  );
+  return [...new Set(far.flatMap((source) => source.fields.map((field) => field.name)))].filter(
+    (name) => !given.has(name),
+  );
+}
+
+export function triggerStepsBehind(
+  steps: readonly StoredWorkflowStep[],
+  readStep: (stepId: string) => StoredWorkflowStep | null,
+): Map<string, StoredWorkflowStep> {
+  const triggers = new Map<string, StoredWorkflowStep>();
+  const seen = new Set<string>();
+  const pending = [...steps];
+  for (let step = pending.pop(); step; step = pending.pop()) {
+    if (seen.has(step.id)) continue;
+    seen.add(step.id);
+    if (step.kind === "trigger" && step.status === "done") triggers.set(step.nodeId, step);
+    for (const { stepId } of step.sources ?? []) {
+      const earlier = stepId === null || seen.has(stepId) ? null : readStep(stepId);
+      if (earlier) pending.push(earlier);
+    }
+  }
+  return triggers;
 }
 
 export function readableAnswerInputs(
