@@ -4,11 +4,13 @@ import {
   type EmailWindowTarget,
   LOCAL_SERVER_ID,
 } from "@openbot/contracts/ipc";
+import { UnsavedEditsReport } from "@openbot/ui/unsaved-edits";
 import type { JSX } from "@solidjs/web";
-import { type ParentProps, Show, untrack } from "solid-js";
+import { createEffect, createMemo, type ParentProps, Show, untrack } from "solid-js";
 import { AnsweredPromptsProvider } from "./answered-prompts";
 import { AppBootstrap } from "./app-bootstrap";
 import { appPort } from "./app-port";
+import { AddAccountScreen } from "./features/account/AddAccountScreen";
 import { AuthProvider } from "./features/account/account-context";
 import { AgentTasksProvider } from "./features/agent-tasks/agent-tasks-context";
 import { AgentThreadsProvider } from "./features/agent-threads/agent-threads-context";
@@ -16,6 +18,7 @@ import { AgentActionsProvider } from "./features/agents/agent-actions";
 import { AgentEventBridge } from "./features/agents/agent-event-bridge";
 import { AgentReadTrackingProvider } from "./features/agents/agent-read-tracking";
 import { AgentsProvider } from "./features/agents/agents-context";
+import { PaymentDueProvider } from "./features/billing/payment-due-context";
 import { BrowserTabsProvider } from "./features/browser/browser-context";
 import { ServerBrowserWindowBridge } from "./features/browser/ServerBrowserWindowBridge";
 import { ChannelsProvider } from "./features/channels/channels-context";
@@ -30,6 +33,7 @@ import {
 } from "./features/conversation/conversation-controller";
 import { ConversationControllerProvider } from "./features/conversation/conversation-controller-context";
 import { DirectMessagesProvider } from "./features/conversation/direct-messages-context";
+import { createRemovedServerForgetting, PendingSendBridge } from "./features/conversation/PendingSendBridge";
 import { CreditModelsProvider, createCreditModels } from "./features/credits/credits-context";
 import { CustomAgentsProvider } from "./features/custom-agents/custom-agents-context";
 import { CustomProvidersProvider } from "./features/custom-providers/custom-providers-context";
@@ -38,6 +42,7 @@ import { DynamicIslandBridge } from "./features/dynamic-island/dynamic-island-br
 import { DynamicIslandProvider } from "./features/dynamic-island/dynamic-island-context";
 import { SetupProvider } from "./features/onboarding/onboarding-context";
 import { RemoteDesktopProvider } from "./features/remote-desktop/remote-desktop-context";
+import { RestartServer } from "./features/servers/RestartServer";
 import { ServerScopeProvider } from "./features/servers/server-scope";
 import { ServerSelectionProvider } from "./features/servers/server-selection";
 import { ServerSettingsProvider } from "./features/servers/server-settings";
@@ -47,6 +52,7 @@ import { SettingsProvider } from "./features/settings/settings-context";
 import { SidebarProvider } from "./features/sidebar/sidebar-context";
 import { PresenceProvider } from "./features/team/team-context";
 import { notifyTeamTyping } from "./features/team/team-typing";
+import { reportUnsavedEdits, trackUnsavedEdits } from "./features/updates/unsaved-work";
 import { UpdatesProvider } from "./features/updates/updates-context";
 import { WhatsNewProvider } from "./features/updates/whats-new-context";
 import { UsageProvider } from "./features/usage/usage-context";
@@ -73,9 +79,10 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
   const stableConversation = createStableConversationState(
     { onTypingChange: secondaryWindow ? () => undefined : notifyTeamTyping },
     !secondaryWindow,
-    readStoredComposerDrafts(),
+    readStoredComposerDrafts(!secondaryWindow),
   );
   if (!secondaryWindow) followBrowserWindowEvents(stableConversation);
+  if (props.landingPreview !== true) trackUnsavedEdits();
   const creditModels = createCreditModels(() => appPort().credits.getCatalog());
   return (
     <PlatformProvider
@@ -104,18 +111,24 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
                                       <UiErrorsProvider>
                                         <UsageProvider>
                                           <CreditModelsProvider models={creditModels}>
-                                            <WindowPageProvider>
-                                              <AgentReadTrackingProvider>
-                                                <Show when={!secondaryWindow}>
-                                                  <AppBootstrap />
-                                                </Show>
-                                                <ChatChartProvider>
-                                                  <ServerScopeBoundary stableConversation={stableConversation}>
-                                                    {props.children}
-                                                  </ServerScopeBoundary>
-                                                </ChatChartProvider>
-                                              </AgentReadTrackingProvider>
-                                            </WindowPageProvider>
+                                            <PaymentDueProvider>
+                                              <WindowPageProvider>
+                                                <AgentReadTrackingProvider>
+                                                  <Show when={!secondaryWindow}>
+                                                    <AppBootstrap />
+                                                    <AddAccountScreen />
+                                                  </Show>
+                                                  <RestartServer />
+                                                  <ChatChartProvider>
+                                                    <ServerScopeBoundary stableConversation={stableConversation}>
+                                                      <UnsavedEditsReport value={reportUnsavedEdits}>
+                                                        {props.children}
+                                                      </UnsavedEditsReport>
+                                                    </ServerScopeBoundary>
+                                                  </ChatChartProvider>
+                                                </AgentReadTrackingProvider>
+                                              </WindowPageProvider>
+                                            </PaymentDueProvider>
                                           </CreditModelsProvider>
                                         </UsageProvider>
                                       </UiErrorsProvider>
@@ -140,10 +153,14 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
 }
 
 function ServerScopeBoundary(props: ParentProps<ScopedConversationProps>): JSX.Element {
-  const { activeServerId } = useServers();
-  const emptyWorkspace = Symbol();
+  const { activeServerId, accountChanges, workspaceAccountId } = useServers();
+  const scope = createMemo(() => `${accountChanges()}\0${activeServerId()}`);
+  createEffect(workspaceAccountId, (accountId) => {
+    if (accountId) untrack(() => props.stableConversation.openAccountDrafts(accountId));
+  });
+  createRemovedServerForgetting(untrack(() => props.stableConversation));
   return (
-    <Show keyed when={activeServerId() || emptyWorkspace}>
+    <Show keyed when={scope()}>
       <ScopedProviders stableConversation={props.stableConversation}>{props.children}</ScopedProviders>
     </Show>
   );
@@ -156,11 +173,12 @@ interface ScopedConversationProps {
 function ScopedProviders(props: ParentProps<ScopedConversationProps>): JSX.Element {
   const platform = usePlatform();
   const { activeServerId, activeServer } = useServers();
-  const keepSidePanelFiles = !platform.secondaryWindow && untrack(activeServerId) === LOCAL_SERVER_ID;
+  const serverId = untrack(activeServerId);
+  const keepSidePanelFiles = !platform.secondaryWindow && serverId === LOCAL_SERVER_ID;
   if (!platform.secondaryWindow) closeBrowserWindowWithServerScope(props.stableConversation);
   const conversationController = {
     ...props.stableConversation,
-    ...createServerConversationState(keepSidePanelFiles),
+    ...createServerConversationState(keepSidePanelFiles, serverId),
   };
   return (
     <ConversationControllerProvider controller={conversationController}>
@@ -179,6 +197,7 @@ function ScopedProviders(props: ParentProps<ScopedConversationProps>): JSX.Eleme
                               <ServerSelectionProvider>
                                 <AgentActionsProvider>
                                   <ServerScopeProvider>
+                                    <PendingSendBridge />
                                     <Show when={activeServer()}>
                                       <AgentEventBridge />
                                     </Show>

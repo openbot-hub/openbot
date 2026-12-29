@@ -4,15 +4,13 @@ import type {
   BrowserTab,
   BrowserTabAgent,
   BrowserTabLabel,
+  BrowserWindowHistoryEntry,
 } from "@openbot/contracts/ipc";
 import type { AppTranslate } from "@openbot/i18n";
 import type { JSX } from "@solidjs/web";
 import type { BrowserViewRuntime } from "./BrowserLiveView";
 import type { BrowserPageMenu } from "./browser-page-cover";
-import type { BrowserHistoryEntry } from "./browser-suggestions";
 import type { BrowserShortcutPlatform } from "./browser-view-shortcuts";
-
-export type { BrowserTabLabel } from "@openbot/contracts/ipc";
 
 export interface BrowserTeachBarProps {
   agentName: string;
@@ -35,7 +33,7 @@ export interface BrowserFullViewProps {
   onOpenFullView?: (() => void) | undefined;
   tabs: readonly BrowserTab[];
   activeTab: BrowserTab | undefined;
-  history: readonly BrowserHistoryEntry[];
+  history: readonly BrowserWindowHistoryEntry[];
   canReopen: boolean;
   controlForTab: (tab: BrowserTab) => BrowserControlSession | undefined;
   controllerForTab: (tab: BrowserTab) => BrowserTabAgent | undefined;
@@ -49,27 +47,33 @@ export interface BrowserFullViewProps {
   onReopenTab: () => void;
   onReload: (tabId: string) => void;
   onStop: (tabId: string) => void;
+  onClearSiteData?: ((tabId: string, origin: string) => Promise<void>) | undefined;
   onNavigate: (tabId: string, direction: "back" | "forward") => void;
   onOpenAddress: (url: string, tabId: string | undefined) => void;
   onSurface: (element: HTMLDivElement | undefined) => void;
   liveViewTabId: string | null;
   liveViewRuntime: BrowserViewRuntime;
   liveViewClipboard: boolean;
+  liveViewFocus?: boolean;
+  onLiveViewFocused?: () => void;
+  onLiveViewPress?: (() => void) | undefined;
+  onLiveViewLeave?: (() => void) | undefined;
   pageShownElsewhere?: BrowserPageShownElsewhere | undefined;
   canCloseTabs?: boolean;
   canEnterPip?: boolean;
-  canOpenWindow?: boolean;
   detached?: boolean;
   onBack: () => void;
   onEnterPip: () => void;
   onOpenWindow?: (() => void) | undefined;
   onSignInLocally?: ((tabId: string) => void) | undefined;
-  onHttpSignIn?: ((tabId: string, answer: { username: string; password: string } | null) => Promise<void>) | undefined;
+  onHttpSignIn?:
+    | ((tabId: string, answer: { username: string; password: string; origin: string } | null) => Promise<void>)
+    | undefined;
   onPickElements?: ((tabId: string, picking: boolean) => void) | undefined;
   macWindowControls?: boolean;
   shortcuts?: BrowserShortcutPlatform | undefined;
   teach?: BrowserTeachBarProps | undefined;
-  dock?: JSX.Element;
+  dock?: (() => JSX.Element) | undefined;
   dialogs?: JSX.Element;
 }
 
