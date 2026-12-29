@@ -112,6 +112,7 @@ export function hasTypedAnswerSource(graph: WorkflowGraph, nodeId: string): bool
 export function stepAnswerGap(
   graph: WorkflowGraph,
   node: WorkflowNode,
+  latest: ReadonlyMap<string, StoredWorkflowStep>,
   endedWithoutAnswer: (nodeId: string) => boolean,
 ): AnswerGap | null {
   const sources = workflowAnswerSources(graph, node.id);
@@ -121,6 +122,8 @@ export function stepAnswerGap(
     return { kind: "setup", names: [...new Set(problems.map(workflowAnswerProblemName))].join(", ") };
   const used = workflowNodeAnswerNames(node);
   if (used.length === 0) return null;
+  const empty = emptyFarFields(sources, stepAnswer(graph, node.id, latest)).filter((name) => used.includes(name));
+  if (empty.length > 0) return { kind: "setup", names: empty.join(", ") };
   const lost = used.filter((name) => {
     const giving = sources.flatMap((source) => {
       const field = source.fields.find((candidate) => candidate.name === name);
@@ -133,6 +136,11 @@ export function stepAnswerGap(
     );
   });
   return lost.length > 0 ? { kind: "source", names: lost.join(", ") } : null;
+}
+
+function emptyFarFields(sources: readonly WorkflowAnswerSource[], answer: WorkflowAnswer): string[] {
+  const required = sources.flatMap((source) => (source.far ? source.fields.filter((field) => !field.optional) : []));
+  return [...new Set(required.map((field) => field.name))].filter((name) => !Object.hasOwn(answer, name));
 }
 
 export function readableAnswerInputs(

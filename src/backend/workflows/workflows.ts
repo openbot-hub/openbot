@@ -70,6 +70,7 @@ import {
   workflowMediaKind,
   workflowMediaModel,
   workflowMediaSpecs,
+  workflowStepReadsFarTriggerFields,
   workflowStepRunsInThread,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
@@ -1595,7 +1596,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
         const answerGapOf = (step: StoredWorkflowStep, node: WorkflowNode, run: StoredWorkflowRun | null) => {
           const found = stepGraph(step, run);
           if (!found) return null;
-          const gap = stepAnswerGap(found.graph, node, (nodeId) =>
+          const gap = stepAnswerGap(found.graph, node, found.latest, (nodeId) =>
             endedWithoutAnswer(found.graph, nodeId, found.latest),
           );
           if (!gap) return null;
@@ -2933,7 +2934,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                     agentId: nodeAgentId(node),
                     status: "running",
                     input:
-                      node.kind === "agent"
+                      node.kind === "agent" ||
+                      (node.kind === "output" && workflowStepReadsFarTriggerFields(graph, node))
                         ? stepInput(node, failed.workflowId, soloInputs(graph, failed.nodeId, latest), graph, latest)
                         : failed.input,
                     ...stepRecord(graph, node, latest),

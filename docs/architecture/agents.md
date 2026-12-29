@@ -1533,11 +1533,16 @@ changed, on this computer and on a joined host.
   fails with `answerSourceEnded` when a required field that it uses comes only from steps that
   failed or were stopped, or skipped after a failure (`stepAnswerGap`). A field that a skipped
   branch did not give stays empty. In a check, a missing value makes every test false except
-  `not name`. In a model or agent text, a text value comes in JSON quotes and a list comes as a JSON array,
+  `not name`. When a typed step is before a step and no connected step gives a name that it uses, the
+  name comes from a trigger behind the agent and model steps (`farTriggerSources`): the answer fields
+  of a webhook trigger or the built-in fields. A nearer step always wins, and with no typed step before
+  it, `{{...}}` text stays as it is. The step still fails with `answerSetup` when such a required field
+  has no value, for example because another trigger started the run. A manual trigger gives no fields.
+  In a model or agent text, a text value comes in JSON quotes and a list comes as a JSON array,
   because they can hold text from outside OpenBot, also when a model or an agent copies webhook text
   into its answer. An approval question is for a person, so it gets plain text. In a check, a quote
   starts only at the start of a value, so `it's` is a word. A step reads the answers of the connected steps before it, through conditions and
-  approvals, in run order (`workflowAnswerSources`); an output shows them as `name: value` lines.
+  approvals, in run order (`workflowAnswerSources`, which also gives the trigger fields above); an output shows them as `name: value` lines.
   In a manual run, the trigger reads its answer from the run input as a JSON object. When the run
   input is given (`run_workflow`), `startRun` checks it against the answer fields of each trigger
   that runs (`runInputProblems`, as strict as a webhook body) and refuses the start with

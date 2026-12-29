@@ -1337,6 +1337,104 @@ try {
   const extra = await delivery("extra", { priority: "high", title: "Down", source: "pager" });
   check("a webhook with an extra field that is not an answer field still starts", extra.kind === "started", extra);
 
+  const verdictGraph = (
+    trigger: Record<string, string>,
+    message: string,
+    answer = "passed: yes/no",
+  ): WorkflowGraph => ({
+    nodes: [
+      node("start", "trigger", 0, trigger),
+      node("second", "trigger", 0, { trigger: "webhook", answer: "other: text" }),
+      node("council", "agent", 300, { agentId: AGENT, task: "Check it.", answer }),
+      node("gate", "condition", 600, answer ? { check: "passed" } : { check: "other" }),
+      node("good", "output", 900, { target: "notify", message: `Passed: ${message}` }),
+      node("bad", "output", 900, { target: "notify", message: `Failed: ${message}` }),
+    ],
+    edges: [
+      { id: "start-council", from: "start", to: "council", type: "text" },
+      { id: "second-council", from: "second", to: "council", type: "text" },
+      { id: "council-gate", from: "council", to: "gate", type: "text" },
+      { id: "gate-good", from: "gate", to: "good", type: "text", branch: "yes" },
+      { id: "gate-bad", from: "gate", to: "bad", type: "text", branch: "no" },
+    ],
+    strokes: [],
+  });
+  const runVerdict = async (graph: WorkflowGraph, from: string, input: string, reply: string) => {
+    const created = await runCauseEffect(workflows.create({ title: "Verdict", graph }));
+    const handoffs = report.handoffs.length;
+    const notices = report.notices.length;
+    const { run } = await runCauseEffect(
+      workflows.startRun(
+        { workflowId: created.summary.id, requestId: crypto.randomUUID(), fromNodeId: from },
+        input || undefined,
+      ),
+    );
+    await runUntil(workflows, run.id, () => report.handoffs.length > handoffs);
+    complete(report.handoffs.at(-1)?.deliveryId ?? "", reply);
+    const verdict = await runUntil(workflows, run.id, ended);
+    return { verdict, notices: report.notices.slice(notices) };
+  };
+  const hookTrigger = { trigger: "webhook", answer: "issue: text\nproject: text\nbranch?: text" };
+  const ticket = '{"issue":"I-1","project":"WKC"}';
+  const issueMessage = "{{issue}} in {{project}}{{branch}}";
+  for (const [reply, expected] of [
+    ['{"passed":false}', "Failed: I-1 in WKC"],
+    ['{"passed":true}', "Passed: I-1 in WKC"],
+  ] as const) {
+    const sent = await runVerdict(verdictGraph(hookTrigger, issueMessage), "start", ticket, reply);
+    check(
+      `the trigger fields reach an output behind a typed agent step and a condition (${expected})`,
+      sent.verdict.run.status === "done" && JSON.stringify(sent.notices) === JSON.stringify([expected]),
+      sent,
+    );
+  }
+  const nearer = await runVerdict(
+    verdictGraph(hookTrigger, issueMessage, "passed: yes/no\nissue: text"),
+    "start",
+    ticket,
+    '{"passed":false,"issue":"I-2"}',
+  );
+  check("a nearer step wins over the trigger", nearer.notices[0] === "Failed: I-2 in WKC", nearer);
+  const otherTrigger = await runVerdict(
+    verdictGraph(hookTrigger, issueMessage),
+    "second",
+    '{"other":"x"}',
+    '{"passed":false}',
+  );
+  check(
+    "a step fails when the trigger that gives its fields did not start the run",
+    stepOf(otherTrigger.verdict, "bad")?.error ===
+      sourceText("error.workflow.answerSetup", { fields: "issue, project" }),
+    otherTrigger,
+  );
+  const untypedAgent = await runVerdict(verdictGraph(hookTrigger, issueMessage, ""), "start", ticket, "Done.");
+  check(
+    "names behind an agent step with no answer fields stay as text",
+    untypedAgent.notices[0] === `Failed: ${issueMessage}`,
+    untypedAgent,
+  );
+  const messageData = { text: "Help", author: "Ada", authorId: "1", messageId: "2" };
+  for (const [trigger, name, value, data] of [
+    ["schedule", "weekday", "", null],
+    ["github", "title", "Crash", { repository: "a/b", actor: "ada", number: 7, pullRequest: false, title: "Crash" }],
+    ["discord", "author", "Ada", messageData],
+    ["telegram", "author", "Ada", messageData],
+    ["slack", "author", "Ada", messageData],
+    ["email", "subject", "Order", { from: "a@example.com", subject: "Order", text: "Hi", files: false }],
+  ] as const) {
+    const sent = await runVerdict(
+      verdictGraph({ trigger }, `{{${name}}}`),
+      "start",
+      data ? JSON.stringify({ data }) : "",
+      '{"passed":false}',
+    );
+    check(
+      `a ${trigger} trigger field reaches an output behind a typed agent step`,
+      value ? sent.notices[0] === `Failed: ${value}` : /^Failed: \w+day$/u.test(sent.notices[0] ?? ""),
+      sent,
+    );
+  }
+
   report.passed = true;
 } catch (error) {
   report.failure = error instanceof Error ? error.message : String(error);
