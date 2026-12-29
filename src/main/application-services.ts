@@ -34,7 +34,6 @@ import {
   DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
   decodeChannel,
   defaultVoiceSettings,
-  type EmailErrorCode,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   type HostVoiceLanguageInput,
   type HostVoiceModelChange,
@@ -150,7 +149,6 @@ import { MCP_OAUTH_REDIRECT_PORT, McpOAuth } from "../backend/mcp-oauth-provider
 import { DiscordConnectFailed, toDiscordConnectFailed } from "../backend/messaging/discord/discord-connect";
 import { discordDriver, downloadDiscordAttachment } from "../backend/messaging/discord/discord-driver";
 import { MessagingOperationFailed, MessagingService } from "../backend/messaging/messaging-service";
-import type { MessagingPostFailure } from "../backend/messaging/messaging-threads";
 import { SavedMessagingFiles } from "../backend/messaging/saved-files";
 import { SlackConnectFailed, toSlackConnectFailed } from "../backend/messaging/slack/slack-connect";
 import { slackDriver } from "../backend/messaging/slack/slack-driver";
@@ -191,7 +189,6 @@ import { WorkflowStore } from "../backend/workflows/workflow-store";
 import { WorkflowTriggers, workflowScheduleDueAt } from "../backend/workflows/workflow-triggers";
 import {
   createWorkflows,
-  type WorkflowEmailResult,
   type WorkflowNotice,
   type WorkflowsHandle,
   workflowNoticeEvent,
@@ -381,9 +378,10 @@ import {
 } from "./development-remote-bootstrap";
 import { DOWNLOAD_URL } from "./download-url";
 import type { DynamicIslandWindowController } from "./dynamic-island-window";
-import type { EmailError, EmailService } from "./email/email-operations";
+import type { EmailService } from "./email/email-operations";
 import { createEmailService } from "./email/email-service";
 import type { EmailArrival } from "./email/email-watcher";
+import { sendWorkflowEmail } from "./email/email-workflow-send";
 import {
   createExternalLinkPreferenceStore,
   ExternalLinkOpener,
@@ -1154,24 +1152,6 @@ class LinkSessionEnded extends Error {
 
   constructor() {
     super(sourceText("error.mcp.linkUnavailable"));
-  }
-}
-
-function emailPostFailure(code: EmailErrorCode): MessagingPostFailure {
-  switch (code) {
-    case "missing":
-      return "gone";
-    case "auth":
-    case "app-password":
-    case "oauth-only":
-    case "network":
-    case "tls":
-      return "not-running";
-    case "timeout":
-    case "maybe-sent":
-      return "unknown";
-    default:
-      return "refused";
   }
 }
 
@@ -3946,23 +3926,7 @@ export async function createApplicationServices({
       telegramSend: (connectionId, send) => service.messaging.telegramSend(connectionId, send),
       slackSend: (connectionId, send) => service.messaging.slackSend(connectionId, send),
       slackFiles: (connectionId, files, reserved) => service.messaging.slackFiles(connectionId, files, reserved),
-      emailSend: (accountId, send) =>
-        email.settings().pipe(
-          Effect.flatMap(
-            ({ enabled }): Effect.Effect<WorkflowEmailResult, EmailError> =>
-              enabled
-                ? email
-                    .sendFromWorkflow({ accountId, ...send })
-                    .pipe(
-                      Effect.map(
-                        (result): WorkflowEmailResult =>
-                          result.ok ? { posted: true } : { failure: emailPostFailure(result.error) },
-                      ),
-                    )
-                : Effect.succeed({ failure: "email-off" }),
-          ),
-          Effect.catch((failure) => Effect.succeed<WorkflowEmailResult>({ failure: emailPostFailure(failure.code) })),
-        ),
+      emailSend: (accountId, send) => sendWorkflowEmail(email, accountId, send),
       changed: (workflowId, agentId) => service.notifyWorkflowsChanged(workflowId, agentId),
       rearm: () => service.armRoutines(),
       timezone: () => serverTimezone.effective(),

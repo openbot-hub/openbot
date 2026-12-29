@@ -58,7 +58,12 @@ and state which default you set aside. Do not argue by citing this file.
   are masked from the start. A saved value of 4 to 7 digits, with no other characters, is masked only
   next to a label such as `PIN` or `password` (`NUMBER_LABEL`), on all paths. The publish checks find it
   without a label, and a filled one-time code is masked without a label. Decided by the developer on
-  2026-12-28. The replies of `search_memories` and `list_memories` mask the text and the site of each
+  2026-12-28. An email that a workflow sends is checked immediately before the send
+  (`redactBeforeSend`): it also finds the password of a login that OpenBot never filled. A match stops
+  the send, and OpenBot saves a draft without the value for a person. An unused password of fewer than
+  8 characters, or of one ordinary word or number, counts only next to a label. A saved value that the
+  only recipient wrote in the email that started the run does not count. Decided by the developer on
+  2026-12-29 (#45174). The replies of `search_memories` and `list_memories` mask the text and the site of each
   memory (`MemoryToolReferences`), not the finished JSON. An ID that contains a saved value stays hidden:
   the agent gets a temporary reference. The dates, revisions and flags that OpenBot makes stay readable.
   Logs, exports and the other send paths do not change. Decided by the developer on 2026-12-29. The

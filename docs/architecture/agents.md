@@ -1534,7 +1534,8 @@ a paused workflow.
   or output takes the only mailbox when the server has one. The board offers email steps only while
   the server has a mailbox. The "Answer new email" template (`workflow-start.tsx`) saves the agent's
   reply as a draft. The "Add node" search also matches the trigger and output type names. While Email is off, the step fails with
-  `error.workflow.emailDisabled`. It has no row in `workflow_output_deliveries`: it sends at most once, and a restart
+  `error.workflow.emailDisabled`. When the email contains a saved secret, OpenBot saves a draft in place of the
+  send and the step fails (see [Workflows in Email](email.md#workflows)). It has no row in `workflow_output_deliveries`: it sends at most once, and a restart
   during the send fails the step as interrupted, so the error asks the user to look in Sent first. A
   graph with an email node has workflow format 5. Export clears a chosen mailbox, and a transfer asks
   for a new link.
