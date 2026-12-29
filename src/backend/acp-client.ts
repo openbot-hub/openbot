@@ -2092,7 +2092,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           mcpServers: [],
           ...(this.#flavor.sessionMeta ? { _meta: this.#flavor.sessionMeta } : {}),
         }),
-      ).pipe(Effect.mapError((failure) => plainChatRefusal(failure, this.provider, this.#label)));
+      );
       this.#privateSession = { connection, sessionId };
     }
     const { sessionId } = this.#privateSession;
