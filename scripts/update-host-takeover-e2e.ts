@@ -41,6 +41,7 @@ class ProbeUpdater implements UpdateAdapter {
   readonly #events = new EventEmitter();
   readonly checks: Deferred<UpdateCheckOutcome | null>[] = [];
   readonly downloads: { token: Token; ended: Promise<void> }[] = [];
+  requestRuns = true;
   #checkStarted: Deferred<void> = Promise.withResolvers();
   #downloadStarted: Deferred<void> = Promise.withResolvers();
 
@@ -63,7 +64,9 @@ class ProbeUpdater implements UpdateAdapter {
   downloadUpdate(cancellationToken?: UpdateCancellationToken): Promise<unknown> {
     assert.ok(cancellationToken instanceof Token, "the download uses the token of the check");
     const download = Promise.withResolvers<unknown>();
-    cancellationToken.onCancel(() => download.reject(new Error("cancelled")));
+    cancellationToken.onCancel(() => {
+      if (this.requestRuns) download.reject(new Error("cancelled"));
+    });
     this.downloads.push({
       token: cancellationToken,
       ended: download.promise.then(
@@ -219,11 +222,11 @@ const record = (name: string, status: UpdateStatus) => steps.push({ name, status
   const checked = Effect.runPromise(service.checkForUpdates());
   (await updater.nextCheck()).resolve(available(TENANT_RELEASE));
   await checked;
-  const download = await updater.nextDownload();
+  await updater.nextDownload();
+  updater.requestRuns = false;
   updater.emit("download-progress", { percent: 100 });
   await failed.promise;
   assert.equal(errors[0]?.message, sourceText("error.update.downloadNotChecked"));
-  assert.equal(download.token.cancelled, false, "the limit after the last byte keeps the download");
   record("a slow step after the last byte does not report a lost connection", service.getStatus());
 
   failed = Promise.withResolvers();
@@ -237,6 +240,27 @@ const record = (name: string, status: UpdateStatus) => steps.push({ name, status
   assert.equal(service.getStatus().phase, "ready");
   record("a late end of the download makes the update ready", service.getStatus());
   await Effect.runPromise(service.stop());
+
+  const hungUpdater = new ProbeUpdater();
+  const hungService = newService(hungUpdater);
+  const hungCheck = Effect.runPromise(hungService.checkForUpdates());
+  (await hungUpdater.nextCheck()).resolve(available(TENANT_RELEASE));
+  await hungCheck;
+  await hungUpdater.nextDownload();
+  const requestEnded = Promise.withResolvers<void>();
+  hungService.on("status", (status) => {
+    if (status.message === sourceText("error.update.downloadFailed")) requestEnded.resolve();
+  });
+  hungUpdater.emit("download-progress", { percent: 100 });
+  await requestEnded.promise;
+  void Effect.runPromise(hungService.downloadUpdate());
+  (await hungUpdater.nextCheck()).resolve(available(TENANT_RELEASE));
+  await hungUpdater.nextDownload();
+  assert.equal(hungUpdater.downloads.length, 2, "Retry replaces a request that hangs after the last byte");
+  hungUpdater.emit("update-downloaded", { version: TENANT_RELEASE });
+  assert.equal(hungService.getStatus().phase, "ready");
+  record("Retry starts again after a request that hangs", hungService.getStatus());
+  await Effect.runPromise(hungService.stop());
   globalThis.setTimeout = startTimer;
 }
 

@@ -1216,6 +1216,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     }
     if (this.#status.phase === "downloading" && this.#isFinishingDownload()) {
       this.#setError("download_failed", sourceText("error.update.downloadNotChecked"));
+      this.#cancellationToken?.cancel();
       return;
     }
     if (this.#status.phase === "downloading") {
