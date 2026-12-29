@@ -3783,7 +3783,7 @@ export class ChannelService {
     }));
     this.store.update(this.store.get(channelId), {
       tasks: resent.map(({ task }) => task),
-      messages: resent.map(({ message, task }) => ({ ...message, taskId: task.id })),
+      messages: movedMessages(assignment, resent),
     });
     logger.info("The agent did not read a message that joined its channel work, so the message is a new request.", {
       channelId,
@@ -3807,7 +3807,7 @@ export class ChannelService {
     const tasks = stopped.map(({ task }) => task);
     this.store.update(this.store.get(channelId), {
       tasks,
-      messages: stopped.map(({ message, task }) => ({ ...message, taskId: task.id })),
+      messages: movedMessages(assignment, stopped),
     });
     return tasks;
   }
@@ -3826,7 +3826,7 @@ export class ChannelService {
     if (task?.state !== "completed" || task.revision !== taskRevision || this.store.get(channelId).archived) return [];
     return this.store
       .messagesById(channelId, messageIds)
-      .filter((message) => message.taskId === taskId && message.author.kind === "member")
+      .filter((message) => task.sourceMessageIds.includes(message.id) && message.author.kind === "member")
       .sort((left, right) => left.sequence - right.sequence);
   }
 
@@ -5614,6 +5614,15 @@ function releasedParent(tasks: readonly ChannelTask[], task: ChannelTask, state:
   )
     return [];
   return [{ ...parent, state: "queued", revision: parent.revision + 1 }];
+}
+
+function movedMessages(
+  assignment: ChannelAssignment | null,
+  moves: ReadonlyArray<{ message: ChannelMessage; task: ChannelTask }>,
+): ChannelMessage[] {
+  return moves
+    .filter(({ message }) => message.taskId === assignment?.taskId)
+    .map(({ message, task }) => ({ ...message, taskId: task.id }));
 }
 
 function lateResultId(assignment: ChannelAssignment, turnId: string): string {

@@ -221,6 +221,7 @@ const CHANNEL_CONTEXT_KEPT = /work in channels keeps its earlier context/;
 const report: {
   cases: CaseReport[];
   channelCases: ChannelCase[];
+  sharedChannelTasks?: string[];
   waits: WaitCase[];
   turnStarts: TurnStartCase[];
   newChats: NewChatCase[];
@@ -416,6 +417,70 @@ async function channelCase(mode: Mode): Promise<ChannelCase> {
     answers: channels.store.messages(channelId).filter((item) => item.author.kind === "agent" && !item.superseded)
       .length,
   };
+}
+
+async function sharedChannelCase(): Promise<string[]> {
+  await setControl({ mode: "lost" });
+  const person = { id: "local", name: "Alex" };
+  const channelId = randomUUID();
+  const channels = agents.channels;
+  const names = ["Ada", "Ben"];
+  const members: { id: string }[] = [];
+  for (const name of names)
+    members.push(
+      await runCauseEffect(
+        agents.createAgent({
+          name,
+          description: "Works on a request that two agents share.",
+          avatarSeed: `shared-${name.toLowerCase()}`,
+          avatarHue: null,
+          initialMessage: "First message.",
+        }),
+      ),
+    );
+  await waitFor("shared: the agents' own chats to start", () =>
+    members.every((member) => store.activeProviderSession(member.id)),
+  );
+  const command = (input: Parameters<typeof channels.command>[0]) => runCauseEffect(channels.command(input, person));
+  await command({
+    type: "save",
+    operationId: randomUUID(),
+    channelId,
+    draft: {
+      name: "Shared request",
+      title: "",
+      instructions: "",
+      members: members.map(({ id }) => ({ agentId: id })),
+      leadAgentId: members[0]?.id ?? null,
+    },
+  });
+  const send = (text: string) =>
+    command({
+      type: "send",
+      operationId: randomUUID(),
+      channelId,
+      text,
+      recipientAgentId: null,
+      replyToMessageId: null,
+      attachmentDraftIds: [],
+    });
+  await send("@Ada @Ben, write the report.");
+  await waitFor("shared: both turns", () => {
+    const assignments = channels.store.assignments(channelId);
+    return assignments.length === 2 && assignments.every(({ state, turnId }) => state === "running" && turnId);
+  });
+  const question = "Also name the longest river.";
+  await send(question);
+  const tasks = await waitFor("shared: a new task for each agent", () => {
+    const current = channels.store.tasks(channelId);
+    return current.length === 4 && current.every((task) => task.state === "completed") ? current : null;
+  });
+  const asked = channels.store.messages(channelId).find((item) => item.message.text === question);
+  return tasks
+    .slice(2)
+    .filter((task) => task.requestMessageId === asked?.id)
+    .map((task) => names[members.findIndex(({ id }) => id === task.ownerAgentId)] ?? "unknown")
+    .sort();
 }
 
 const running = (label: string, agentId: string) =>
@@ -1051,6 +1116,8 @@ try {
     assert.equal(result.secondTaskAsksForMessage, !read, `${mode}: the second task does not ask for the message`);
     assert.equal(result.answers, read ? 1 : 2, `${mode}: wrong number of channel answers`);
   }
+  report.sharedChannelTasks = await sharedChannelCase();
+  assert.deepEqual(report.sharedChannelTasks, ["Ada", "Ben"], "shared: an agent lost the message");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
