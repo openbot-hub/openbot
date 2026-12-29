@@ -944,8 +944,6 @@ export function createRemoteApiApp(
     return notFoundResponse();
   };
   let currentServer: Server<RemoteWsData> | null = null;
-  const staticReady = new Response(READY_BODY, JSON_CONTENT_HEADERS);
-  const staticLive = new Response(liveBody, JSON_CONTENT_HEADERS);
   return {
     get server() {
       return currentServer;
@@ -957,8 +955,14 @@ export function createRemoteApiApp(
         reusePort: listenOptions.reusePort,
         ...(listenOptions.tls ? { tls: listenOptions.tls } : {}),
         routes: {
-          "/health/ready": staticReady,
-          "/health/live": staticLive,
+          "/health/ready": {
+            GET: new Response(READY_BODY, JSON_CONTENT_HEADERS),
+            HEAD: new Response(null, JSON_CONTENT_HEADERS),
+          },
+          "/health/live": {
+            GET: new Response(liveBody, JSON_CONTENT_HEADERS),
+            HEAD: new Response(null, JSON_CONTENT_HEADERS),
+          },
         },
         fetch: (request, server) => routeRequest(request, server),
         websocket: {
@@ -975,8 +979,7 @@ export function createRemoteApiApp(
               return;
             }
             const socket = new BunSignalSocket(data.id, data.ip, ws);
-            data.socket = socket;
-            signal.connect(socket);
+            if (signal.connect(socket)) data.socket = socket;
           },
           message(ws: ServerWebSocket<RemoteWsData>, message: string | Buffer) {
             const data = ws.data;
@@ -986,14 +989,21 @@ export function createRemoteApiApp(
             }
             const socket = data.socket;
             if (!socket) return;
-            const effect = signal.dispatchRaw(socket, message);
-            if (effect) {
-              void runtime.runPromise(effect).catch((error) => {
-                console.error(
-                  "Remote signal WebSocket failed.",
-                  error instanceof Error ? error.message : "Unknown error",
-                );
-              });
+            try {
+              const effect = signal.dispatchRaw(socket, message);
+              if (effect) {
+                void runtime.runPromise(effect).catch((error) => {
+                  console.error(
+                    "Remote signal WebSocket failed.",
+                    error instanceof Error ? error.message : "Unknown error",
+                  );
+                });
+              }
+            } catch (error) {
+              console.error(
+                "Remote signal WebSocket failed.",
+                error instanceof Error ? error.message : "Unknown error",
+              );
             }
           },
           pong(ws: ServerWebSocket<RemoteWsData>) {
@@ -1008,14 +1018,21 @@ export function createRemoteApiApp(
             const socket = data.socket;
             if (!socket) return;
             data.socket = null;
-            const effect = signal.disconnectSyncOrEffect(socket);
-            if (effect) {
-              void runtime.runPromise(effect).catch((error) => {
-                console.error(
-                  "Remote signal WebSocket failed.",
-                  error instanceof Error ? error.message : "Unknown error",
-                );
-              });
+            try {
+              const effect = signal.disconnectSyncOrEffect(socket);
+              if (effect) {
+                void runtime.runPromise(effect).catch((error) => {
+                  console.error(
+                    "Remote signal WebSocket failed.",
+                    error instanceof Error ? error.message : "Unknown error",
+                  );
+                });
+              }
+            } catch (error) {
+              console.error(
+                "Remote signal WebSocket failed.",
+                error instanceof Error ? error.message : "Unknown error",
+              );
             }
           },
         },

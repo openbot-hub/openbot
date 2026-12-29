@@ -307,6 +307,7 @@ export class RemoteTokenService {
   #es256KeysByKid = new Map<string, KeyObject[]>();
   #es256HeaderCache = new Map<string, string | undefined>();
   #lastJwksReloadAt = 0;
+  #pendingJwksReload: Promise<void> | null = null;
   readonly #sessionSecretKey: KeyObject;
   readonly #signalId: string | null;
   readonly #turnSecretKey: KeyObject;
@@ -459,15 +460,24 @@ export class RemoteTokenService {
     }
     const remote = this.#remoteTicketKey;
     if (!remote) return Effect.fail(new RemoteTokenError({ message: "Signature verification failed." }));
-    const nowMs = Date.now();
-    if (this.#es256Keys.length > 0 && nowMs - this.#lastJwksReloadAt < JWKS_RELOAD_COOLDOWN_MS)
-      return Effect.fail(new RemoteTokenError({ message: "Signature verification failed." }));
-    this.#lastJwksReloadAt = nowMs;
     return tokenCall(async () => {
-      await remote.reload();
-      const jwks = remote.jwks();
-      if (!jwks) throw new Error("Ticket JWKS did not load.");
-      this.#loadEs256Keys(parseJwks(JSON.stringify(jwks)));
+      let reload = this.#pendingJwksReload;
+      if (!reload) {
+        const nowMs = Date.now();
+        if (this.#es256Keys.length > 0 && nowMs - this.#lastJwksReloadAt < JWKS_RELOAD_COOLDOWN_MS)
+          throw new Error("Signature verification failed.");
+        this.#lastJwksReloadAt = nowMs;
+        reload = (async () => {
+          await remote.reload();
+          const jwks = remote.jwks();
+          if (!jwks) throw new Error("Ticket JWKS did not load.");
+          this.#loadEs256Keys(parseJwks(JSON.stringify(jwks)));
+        })().finally(() => {
+          if (this.#pendingJwksReload === reload) this.#pendingJwksReload = null;
+        });
+        this.#pendingJwksReload = reload;
+      }
+      await reload;
       const verified = this.#verifyEs256Local(parts, kid, signatureBytes, audience, now, requiredClaims);
       if (!verified) throw new Error("Signature verification failed.");
       return verified;
@@ -864,11 +874,6 @@ export class RemoteTokenService {
     return this.#trustedResumeTokenOrder.next().value;
   }
 
-  exportTrustedResumeTokens(): TrustedResumeTokenEntry[] {
-    this.#pruneTrustedResumeTokens();
-    return [...this.#trustedResumeTokens];
-  }
-
   exportTrustedResumeTokenIterable(): Iterable<TrustedResumeTokenEntry> {
     this.#pruneTrustedResumeTokens();
     return this.#trustedResumeTokens;
@@ -971,7 +976,7 @@ export class RemoteTokenService {
       if (typeof expiresAt !== "number" || !Number.isSafeInteger(expiresAt))
         throw new Error("The resume token cannot be renewed.");
       const nowSeconds = Math.floor(now.getTime() / 1_000);
-      if (expiresAt >= nowSeconds || nowSeconds - expiresAt > MAXIMUM_STALE_RESUME_SECONDS)
+      if (expiresAt > nowSeconds || nowSeconds - expiresAt > MAXIMUM_STALE_RESUME_SECONDS)
         throw new Error("The resume token cannot be renewed.");
       const payload = this.#verifyHs256Jwt(token, RESUME_AUDIENCE, new Date((expiresAt - 1) * 1_000));
       const claims = decodeTicketClaims(payload, now, this.#signalId, RESUME_AUDIENCE);

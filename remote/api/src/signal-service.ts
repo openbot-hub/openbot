@@ -150,7 +150,7 @@ export interface RemoteTokenProvider {
   verifyTrustedResumeSync?(token: string): RemoteTicketClaims | "async";
   validateClaims(claims: RemoteTicketClaims): Effect.Effect<boolean, RemoteTokenUnavailableError>;
   issueResumeToken(claims: RemoteTicketClaims): Effect.Effect<string, RemoteTokenError>;
-  issueResumeTokenSync?(claims: RemoteTicketClaims): string;
+  issueResumeTokenSync?(claims: RemoteTicketClaims, nowSeconds?: number): string;
   issueIngressResumeToken?(
     claims: RemoteTicketClaims,
     routes: IngressResumeRoutes,
@@ -159,7 +159,7 @@ export interface RemoteTokenProvider {
     token: string,
   ): Effect.Effect<{ claims: RemoteTicketClaims; routes: IngressResumeRoutes }, RemoteTokenError>;
   verifyContinuity?(token: string, ticket: RemoteTicketClaims): Effect.Effect<boolean>;
-  iceServers(claims: RemoteTicketClaims): IceServer[];
+  iceServers(claims: RemoteTicketClaims, nowSeconds?: number): IceServer[];
   verifySlackRoute?(token: string, hostId: string): Effect.Effect<SlackRoute, RemoteTokenError>;
   validateSlackRoute?(hostId: string, teams: SlackRouteTeam[]): Effect.Effect<string[], RemoteTokenError>;
   verifyTelegramRoute?(token: string, hostId: string): Effect.Effect<TelegramRoute, RemoteTokenError>;
@@ -1127,18 +1127,6 @@ export class SignalService {
     }),
   );
 
-  readonly receiveParsed = Effect.fn("Signal.receiveParsed")((socket: SignalSocket, value: unknown) =>
-    Effect.suspend((): Effect.Effect<void, RemoteTokenError, SignalTokens> => {
-      if (this.#hostProbes.size > 0) this.heard(socket.id);
-      const peer = this.#peers.get(socket.id);
-      if (!this.#acceptMessage(socket, peer)) {
-        this.#fail(socket, "rate_limited", "Too many signal messages.", 1008);
-        return Effect.void;
-      }
-      return this.#decodeAndDispatch(socket, peer, value, null) ?? Effect.void;
-    }),
-  );
-
   dispatchRaw(
     socket: SignalSocket,
     input: string | Uint8Array,
@@ -1169,14 +1157,13 @@ export class SignalService {
       this.#fail(socket, "invalid_message", "Signal message is invalid.", 1003);
       return null;
     }
-    return this.#decodeAndDispatch(socket, peer, parsed, text);
+    return this.#decodeAndDispatch(socket, peer, parsed);
   }
 
   #decodeAndDispatch(
     socket: SignalSocket,
     peer: AuthenticatedPeer | undefined,
     value: unknown,
-    rawText: string | null,
   ): Effect.Effect<void, RemoteTokenError, SignalTokens> | null {
     let message: DecodedSignalClientMessage;
     try {
@@ -1186,15 +1173,13 @@ export class SignalService {
       this.#fail(socket, "invalid_message", "Signal message is invalid.", 1003);
       return null;
     }
-    return this.#dispatchDecodedMessage(socket, peer, message, value, rawText);
+    return this.#dispatchDecodedMessage(socket, peer, message);
   }
 
   #dispatchDecodedMessage(
     socket: SignalSocket,
     peer: AuthenticatedPeer | undefined,
     message: DecodedSignalClientMessage,
-    parsed: unknown,
-    rawText: string | null,
   ): Effect.Effect<void, RemoteTokenError, SignalTokens> | null {
     if (message.type === "hello") {
       this.#clearHelloTimer(socket.id);
@@ -1205,7 +1190,9 @@ export class SignalService {
       return null;
     }
     if (message.type === "turn-refresh") {
-      if (peer.claims.sessionExpiresAt <= Math.floor(Date.now() / 1_000)) {
+      const now = Date.now();
+      const nowSeconds = Math.floor(now / 1_000);
+      if (peer.claims.sessionExpiresAt <= nowSeconds) {
         this.#fail(socket, "authentication_required", "The remote session expired.", 1008);
         return null;
       }
@@ -1213,14 +1200,13 @@ export class SignalService {
         this.#fail(socket, "permission_denied", "The connection does not belong to this peer.");
         return null;
       }
-      const now = Date.now();
       if (peer.refresh && now - peer.refresh.issuedAt < REFRESH_REUSE_MILLISECONDS) {
         this.#sendTurnRefreshReady(socket, peer, message.connectionId, peer.refresh);
         return null;
       }
       if (this.#tokens.issueResumeTokenSync) {
-        const resumeToken = this.#tokens.issueResumeTokenSync(peer.claims);
-        const refresh = { resumeToken, iceServers: this.#tokens.iceServers(peer.claims), issuedAt: now };
+        const resumeToken = this.#tokens.issueResumeTokenSync(peer.claims, nowSeconds);
+        const refresh = { resumeToken, iceServers: this.#tokens.iceServers(peer.claims, nowSeconds), issuedAt: now };
         peer.refresh = refresh;
         this.#sendTurnRefreshReady(socket, peer, message.connectionId, refresh);
         return null;
@@ -1295,8 +1281,7 @@ export class SignalService {
       return null;
     }
     const target = connection.client.id === socket.id ? connection.host : connection.client;
-    if (rawText !== null && canForwardRawRelay(message, parsed)) target.send(rawText);
-    else this.#send(target, message);
+    this.#send(target, message);
     this.#metrics.relayedMessages += 1;
     return null;
   }
@@ -1488,10 +1473,7 @@ export class SignalService {
     }
     const nowSecond = Math.floor(now / 1_000);
     if (this.#peerExpirationWheel.size > 0) {
-      for (let second = this.#lastSweepSecond; second <= nowSecond; second += 1) {
-        const bucket = this.#peerExpirationWheel.get(second);
-        if (!bucket) continue;
-        this.#peerExpirationWheel.delete(second);
+      const expireBucket = (bucket: Set<string>) => {
         for (const socketId of bucket) {
           this.#peerExpirationBucket.delete(socketId);
           const peer = this.#peers.get(socketId);
@@ -1501,6 +1483,20 @@ export class SignalService {
             continue;
           }
           this.#fail(peer.socket, "authentication_required", "The remote session expired.", 1008);
+        }
+      };
+      if (nowSecond - this.#lastSweepSecond <= 3_600) {
+        for (let second = this.#lastSweepSecond; second <= nowSecond; second += 1) {
+          const bucket = this.#peerExpirationWheel.get(second);
+          if (!bucket) continue;
+          this.#peerExpirationWheel.delete(second);
+          expireBucket(bucket);
+        }
+      } else {
+        for (const [second, bucket] of this.#peerExpirationWheel) {
+          if (second > nowSecond) continue;
+          this.#peerExpirationWheel.delete(second);
+          expireBucket(bucket);
         }
       }
     }
@@ -2602,6 +2598,7 @@ export class SignalService {
     socket: SignalSocket,
     message: Extract<SignalClientMessage, { type: "hello" }>,
   ): Effect.Effect<void, RemoteTokenError, SignalTokens> | null {
+    if (!this.#sockets.has(socket.id)) return null;
     if (
       message.peer === "ingress" ||
       this.#sibling !== null ||
@@ -2652,10 +2649,18 @@ export class SignalService {
       this.#fail(socket, "authentication_required", "Remote ticket is invalid or expired.", 1008);
       return null;
     }
-    this.#pruneReplayCacheEachSecond();
-    if (usedInitialTicket && this.#ticketUsed(claims.jti)) {
+    const nowMs = Date.now();
+    const nowSeconds = Math.floor(nowMs / 1_000);
+    this.#pruneReplayCacheEachSecond(nowSeconds);
+    if (usedInitialTicket && this.#ticketUsed(claims.jti, nowSeconds)) {
       this.#metrics.authenticationFailures += 1;
       this.#metrics.authenticationFailureReasons.replayed += 1;
+      this.#fail(socket, "authentication_required", "Remote ticket is invalid or expired.", 1008);
+      return null;
+    }
+    if (claims.sessionExpiresAt <= nowSeconds) {
+      this.#metrics.authenticationFailures += 1;
+      this.#metrics.authenticationFailureReasons.expired += 1;
       this.#fail(socket, "authentication_required", "Remote ticket is invalid or expired.", 1008);
       return null;
     }
@@ -2671,7 +2676,7 @@ export class SignalService {
       this.#fail(socket, "rate_limited", "Too many active remote connections.", 1008);
       return null;
     }
-    const resumeToken = this.#tokens.issueResumeTokenSync(claims);
+    const resumeToken = this.#tokens.issueResumeTokenSync(claims, nowSeconds);
     if (usedInitialTicket) this.#rememberUsedTicket(claims.jti, claims.exp);
     const peer: AuthenticatedPeer = {
       socket,
@@ -2716,13 +2721,13 @@ export class SignalService {
       }
       hostSockets.add(socket.id);
       this.#hosts.set(claims.hostId, hostSockets);
-      this.#hostSocketSince.set(socket.id, Date.now());
+      this.#hostSocketSince.set(socket.id, nowMs);
       this.#send(socket, {
         type: "ready",
         version: 1,
         connectionId: null,
         resumeToken,
-        iceServers: this.#tokens.iceServers(claims),
+        iceServers: this.#tokens.iceServers(claims, nowSeconds),
         ...this.#capabilities(peer),
       });
       this.#sendEndedHostSessions(peer);
@@ -2792,7 +2797,7 @@ export class SignalService {
       version: 1,
       connectionId,
       resumeToken,
-      iceServers: this.#tokens.iceServers(claims),
+      iceServers: this.#tokens.iceServers(claims, nowSeconds),
       reconnectGraceMs: this.#reconnectGrace(host),
       ...this.#capabilities(peer),
     });
@@ -3901,9 +3906,13 @@ export class SignalService {
         if (expiresAt > nowSeconds) break;
         this.#usedTicketIds.delete(jti);
       }
-      return;
+    } else {
+      for (const [jti, expiresAt] of this.#usedTicketIds) if (expiresAt <= nowSeconds) this.#usedTicketIds.delete(jti);
     }
-    for (const [jti, expiresAt] of this.#usedTicketIds) if (expiresAt <= nowSeconds) this.#usedTicketIds.delete(jti);
+    if (this.#usedTicketIds.size === 0) {
+      this.#usedTicketIdsOrdered = true;
+      this.#lastUsedTicketExp = 0;
+    }
   }
 
   #pruneReplayCacheEachSecond(nowSeconds = Math.floor(Date.now() / 1_000)): void {
@@ -3932,6 +3941,10 @@ export class SignalService {
       for (const [sessionId, expiresAt] of this.#revokedSessions) {
         if (expiresAt <= nowSeconds) this.#revokedSessions.delete(sessionId);
       }
+    }
+    if (this.#revokedSessions.size === 0) {
+      this.#revokedSessionsOrdered = true;
+      this.#lastRevokedSessionExp = 0;
     }
     for (const [membership, revokedAt] of this.#revokedMemberships) {
       if (revokedAt + ENDED_SESSION_MEMORY_SECONDS <= nowSeconds) this.#revokedMemberships.delete(membership);
@@ -3989,27 +4002,6 @@ function lastMapValue(map: Map<string, number>): number {
   let last = 0;
   for (const value of map.values()) last = value;
   return last;
-}
-
-function canForwardRawRelay(message: DecodedSignalClientMessage, parsed: unknown): boolean {
-  if (typeof parsed !== "object" || parsed === null) return false;
-  const expected =
-    message.type === "ice-candidate"
-      ? 7
-      : message.type === "offer" || message.type === "answer"
-        ? 5
-        : message.type === "ice-restart"
-          ? 4
-          : -1;
-  if (expected < 0) return false;
-  let count = 0;
-  for (const key in parsed) {
-    if (Object.hasOwn(parsed, key)) {
-      count += 1;
-      if (count > expected) return false;
-    }
-  }
-  return count === expected;
 }
 
 function clientRole(role: RemoteTicketClaims["role"]): Exclude<RemoteTicketClaims["role"], "host"> {

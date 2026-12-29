@@ -428,8 +428,10 @@ export class TeamWebRtcHostGateway {
     );
     this.#signalHealthCheck = fiber;
     fiber.addObserver(() => {
-      if (this.#signalHealthCheck === fiber) this.#signalHealthCheck = null;
-      this.#scheduleSignalHealthCheck();
+      if (this.#signalHealthCheck === fiber) {
+        this.#signalHealthCheck = null;
+        this.#scheduleSignalHealthCheck();
+      }
     });
   };
 

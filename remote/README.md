@@ -324,7 +324,7 @@ sudo iptables -t raw -I OUTPUT -o lo -j NOTRACK
 To roll back, replace `-I` with `-D` in both commands.
 
 The configurations in `nginx/signal.openbot.run.conf` and `nginx/hooks.openbot.run.conf` use the certificate
-from the ACME volume. `hooks.openbot.run` needs its name in `ACME_EXTRA_DOMAINS` (see
+from the ACME volume. Update `signal.openbot.run.conf` before rendered `signal-worker.conf.template` files so the shared `openbot_health` cache zone is defined before worker servers reference it. `hooks.openbot.run` needs its name in `ACME_EXTRA_DOMAINS` (see
 [Hooks name](../docs/remote-session-deployment.md#hooks-name)). Install
 `openbot-remote-nginx-reload.path` and `openbot-remote-nginx-reload.service` into `/etc/systemd/system/` as
 well, and `openbot-remote-cert-changed` into `/usr/local/sbin/`. The unit reloads Nginx after the
