@@ -347,6 +347,11 @@ export const PromoDeck: Story = {
             label: "Your agents, in your pocket",
             content: () => <SidebarMobileAppCard agents={STORY_AGENTS} onInstall={fn()} onDismiss={fn()} />,
           },
+          {
+            id: "community",
+            label: "Pull up a chair.",
+            content: () => <SidebarCommunityCard onJoinDiscord={fn()} onFollowX={fn()} onDismiss={fn()} />,
+          },
         ]}
       />
     ),

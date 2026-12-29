@@ -416,6 +416,7 @@
     "./features/sidebar/SidebarCommunityCard": "./src/features/sidebar/SidebarCommunityCard.tsx",
     "./features/sidebar/SidebarMobileAppCard": "./src/features/sidebar/SidebarMobileAppCard.tsx",
     "./features/sidebar/SidebarChromeExtensionCard": "./src/features/sidebar/SidebarChromeExtensionCard.tsx",
+    "./features/sidebar/SidebarPromoCardFrame": "./src/features/sidebar/SidebarPromoCardFrame.tsx",
     "./features/sidebar/SidebarPromoDeck": "./src/features/sidebar/SidebarPromoDeck.tsx",
     "./features/sidebar/SidebarMachineCard": "./src/features/sidebar/SidebarMachineCard.tsx",
     "./features/sidebar/SidebarStorageCard": "./src/features/sidebar/SidebarStorageCard.tsx",
