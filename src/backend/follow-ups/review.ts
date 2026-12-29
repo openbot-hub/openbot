@@ -58,7 +58,10 @@ export const Review = Schema.Struct({
 });
 
 export interface FollowUpModel
-  extends Pick<MemoryReviewOptions, "profileClients" | "models" | "createProfileClient" | "redact"> {
+  extends Pick<
+    MemoryReviewOptions,
+    "profileClients" | "warmGenerations" | "models" | "createProfileClient" | "redact"
+  > {
   usageObserver(agent: AgentSummary, model: AgentModelOption, sessionId?: string): GenerationObserver;
 }
 
@@ -221,27 +224,45 @@ export function followUpReviewer(options: FollowUpModel): Reviewer {
     const { agent } = input;
     const model = followUpCheckModel(agent, yield* options.models(agent));
     if (!model || !options.profileClients.hasSpare() || !input.current()) return yield* Effect.fail("unavailable");
-    const client = yield* Effect.try(() => options.createProfileClient(agent));
     const body = prompt(input, options.redact);
     let observer: GenerationObserver | undefined;
-    const answer = yield* options.profileClients.run(client, (cancelled) =>
-      generateTextWithoutTools(
-        client,
-        withBackgroundEffort(model, "none"),
-        body,
-        () => cancelled() || !input.current(),
-        {
-          beforeStart: () => {
-            if (cancelled() || !input.current()) return false;
-            const session = start(model.id, body);
-            if (session === null) return false;
-            observer = options.usageObserver(agent, model, session);
-            return true;
-          },
-          observe: (event) => observer?.(event),
-        },
-      ),
-    );
+    const hooks = {
+      beforeStart: () => {
+        if (!input.current()) return false;
+        const session = start(model.id, body);
+        if (session === null) return false;
+        observer = options.usageObserver(agent, model, session);
+        return true;
+      },
+      observe: (event: Parameters<GenerationObserver>[0]) => observer?.(event),
+    };
+    const answer = options.warmGenerations
+      ? yield* options.warmGenerations.generateWith(agent.provider, withBackgroundEffort(model, "none"), body, {
+          accountId: agent.providerAccountId,
+          cancelled: () => !input.current(),
+          hooks,
+          promptCache: true,
+        })
+      : yield* Effect.gen(function* () {
+          const client = yield* Effect.try(() => options.createProfileClient(agent));
+          return yield* options.profileClients.run(client, (cancelled) =>
+            generateTextWithoutTools(
+              client,
+              withBackgroundEffort(model, "none"),
+              body,
+              () => cancelled() || !input.current(),
+              {
+                beforeStart: () => !cancelled() && hooks.beforeStart(),
+                observe: hooks.observe,
+              },
+              "text",
+              [],
+              null,
+              null,
+              true,
+            ),
+          );
+        });
     const json = yield* Effect.try(() => extractJsonObject(answer));
     const result = yield* Schema.decodeUnknownEffect(Review)(json);
     return resolveReviewIds(input, result);
@@ -337,16 +358,31 @@ export function followUpComposer(options: FollowUpModel): Composer {
     const { agent } = input;
     const model = backgroundModel(agent, yield* options.models(agent));
     if (!model || !options.profileClients.hasSpare() || !input.current()) return yield* Effect.fail("unavailable");
-    const client = yield* Effect.try(() => options.createProfileClient(agent));
-    const answer = yield* options.profileClients.run(client, (cancelled) =>
-      generateTextWithoutTools(
-        client,
-        withBackgroundEffort(model),
-        composePrompt(input, options.redact),
-        () => cancelled() || !input.current(),
-        options.usageObserver(agent, model),
-      ),
-    );
+    const body = composePrompt(input, options.redact);
+    const answer = options.warmGenerations
+      ? yield* options.warmGenerations.generateWith(agent.provider, withBackgroundEffort(model), body, {
+          accountId: agent.providerAccountId,
+          cancelled: () => !input.current(),
+          hooks: options.usageObserver(agent, model),
+          promptCache: true,
+        })
+      : yield* Effect.gen(function* () {
+          const client = yield* Effect.try(() => options.createProfileClient(agent));
+          return yield* options.profileClients.run(client, (cancelled) =>
+            generateTextWithoutTools(
+              client,
+              withBackgroundEffort(model),
+              body,
+              () => cancelled() || !input.current(),
+              options.usageObserver(agent, model),
+              "text",
+              [],
+              null,
+              null,
+              true,
+            ),
+          );
+        });
     const message = options.redact(
       answer
         .trim()

@@ -44,6 +44,7 @@ import {
 } from "../src/backend/browser-snapshot-delivery";
 import { BROWSER_DYNAMIC_TOOLS, parseBrowserToolCall } from "../src/backend/browser-tools";
 import type { DynamicToolNamespace } from "../src/backend/local-mcp-bridge";
+import { MCP_RESULT_BYTES, MCP_RESULT_PAGE_TOOL, McpResultPages } from "../src/backend/mcp-result-pages";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
 import { routineScheduleZodSchema } from "../src/backend/routine-tool-schema";
 
@@ -828,7 +829,7 @@ const CASES: readonly CheckCase[] = [
     },
   },
   {
-    name: "mcpToolCallResponse caps single MCP text items at 48,000 chars and aggregate multi-item responses at 96,000 chars",
+    name: "mcpToolCallResponse caps single MCP text items at 32,000 chars and aggregate multi-item responses at 40,000 chars",
     run: () => {
       const singleRaw = `HEAD_MARKER_${"a".repeat(80_000)}_TAIL_MARKER`;
       const single = mcpToolCallResponse({
@@ -837,7 +838,7 @@ const CASES: readonly CheckCase[] = [
       assert.equal(single.success, true);
       assert.equal(single.contentItems.length, 1);
       const singleText = single.contentItems[0]?.type === "inputText" ? single.contentItems[0].text : "";
-      assert.ok(singleText.length <= 48_000);
+      assert.ok(singleText.length <= 32_000);
       assert.ok(singleText.includes("HEAD_MARKER_"));
       assert.ok(singleText.includes("_TAIL_MARKER"));
       assert.ok(singleText.includes("...[truncated "));
@@ -855,7 +856,7 @@ const CASES: readonly CheckCase[] = [
         (sum, item) => sum + (item.type === "inputText" ? item.text.length : 0),
         0,
       );
-      assert.ok(totalLength <= 96_000);
+      assert.ok(totalLength <= 40_000);
       const joined = multi.contentItems
         .filter((item): item is { type: "inputText"; text: string } => item.type === "inputText")
         .map((item) => item.text)
@@ -1029,6 +1030,90 @@ const CASES: readonly CheckCase[] = [
           workStepsSection.indexOf("FATAL_TAIL_STEP_TWO: lock timeout B"),
       );
       assert.ok(workStepsSection.indexOf("[messageId: msg-1]") < workStepsSection.indexOf("[messageId: msg-2]"));
+    },
+  },
+  {
+    name: "McpResultPages truncateWithoutCursor fits escaped JSON, multiline, and multibyte UTF-8 text within byte budget",
+    run: () => {
+      const pages = new McpResultPages();
+      const loneSurrogate = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u;
+      const cases = [
+        {
+          label: "35k escaped JSON string",
+          text: `HEAD_JSON:${'{"k":"v\\n\\\\"}'.repeat(2_690)}:TAIL_JSON`,
+          head: "HEAD_JSON:",
+          tail: ":TAIL_JSON",
+        },
+        {
+          label: "large multiline text",
+          text: `HEAD_LINES\n${'line with "quotes" and \\ slashes\n'.repeat(2_000)}TAIL_LINES`,
+          head: "HEAD_LINES",
+          tail: "TAIL_LINES",
+        },
+        {
+          label: "large multibyte CJK and emoji text",
+          text: `HEAD_UTF8_${"漢😀".repeat(12_000)}_TAIL_UTF8`,
+          head: "HEAD_UTF8_",
+          tail: "_TAIL_UTF8",
+        },
+        {
+          label: "secret redaction on non-paginated truncation",
+          text: `HEAD_SECRET_${"a\n".repeat(20_000)}sk-ant-api03-1234567890abcdef1234567890abcdef TAIL_SECRET`,
+          head: "HEAD_SECRET_",
+          tail: "TAIL_SECRET",
+          forbidden: "sk-ant-api03-1234567890abcdef1234567890abcdef",
+        },
+      ];
+      for (const entry of cases) {
+        const message = pages.boundMessage(
+          { jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: entry.text }] } },
+          "stdio-no-page",
+          false,
+        );
+        const result = message.result;
+        assert.notEqual(
+          "isError" in result && result.isError,
+          true,
+          `${entry.label}: truncates cleanly instead of failing with isError.`,
+        );
+        assert.ok(
+          Buffer.byteLength(JSON.stringify(result), "utf8") <= MCP_RESULT_BYTES,
+          `${entry.label}: fits within MCP_RESULT_BYTES.`,
+        );
+        const first = result.content[0];
+        assert.ok(first && first.type === "text", `${entry.label}: keeps a text block.`);
+        assert.ok(first.text.includes(entry.head), `${entry.label}: keeps head marker.`);
+        assert.ok(first.text.includes(entry.tail), `${entry.label}: keeps tail marker.`);
+        assert.ok(first.text.includes("...[truncated "), `${entry.label}: includes truncation notice.`);
+        assert.ok(!first.text.includes(MCP_RESULT_PAGE_TOOL.name), `${entry.label}: does not advertise page cursor.`);
+        assert.ok(!loneSurrogate.test(first.text), `${entry.label}: does not split UTF-16 surrogate pairs.`);
+        if (entry.forbidden) {
+          assert.ok(!first.text.includes(entry.forbidden), `${entry.label}: redacts secrets.`);
+        }
+      }
+      const emptyContent: { type: "text"; text: string }[] = [];
+      const structured = pages.boundMessage(
+        {
+          jsonrpc: "2.0",
+          id: 2,
+          result: {
+            content: emptyContent,
+            structuredContent: {
+              head: "HEAD_STRUCT",
+              items: Array.from({ length: 1_200 }, (_, i) => ({ id: i, note: `row-${i}-"quoted"` })),
+              tail: "TAIL_STRUCT",
+            },
+          },
+        },
+        "stdio-no-page",
+        false,
+      );
+      assert.notEqual("isError" in structured.result && structured.result.isError, true);
+      assert.ok(Buffer.byteLength(JSON.stringify(structured.result), "utf8") <= MCP_RESULT_BYTES);
+      const structBlock = structured.result.content[0];
+      assert.ok(structBlock && structBlock.type === "text");
+      assert.ok(structBlock.text.includes("HEAD_STRUCT") && structBlock.text.includes("TAIL_STRUCT"));
+      assert.ok(!structBlock.text.includes(MCP_RESULT_PAGE_TOOL.name));
     },
   },
 ];

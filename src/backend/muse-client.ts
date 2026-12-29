@@ -17,6 +17,7 @@ import { Deferred, Effect, Exit, Fiber, Option, Result, Schedule, Schema, Scope 
 import { ACP_SESSION_PROCESS_START_TIMEOUT_MS } from "./acp-client";
 import { shownFailureDetail } from "./acp-flavor";
 import { secretElicitationField } from "./agent/prompts";
+import { dynamicToolsKey } from "./agent/tool-catalog";
 import { TurnContext } from "./agent/turn-context";
 import { USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
 import {
@@ -141,6 +142,7 @@ interface MuseThread {
   instructions: string;
   instructionsSent: string | null;
   roots: string[];
+  dynamicToolsKey: string | null;
   mcp: LocalMcpSession;
   appRelays: AppRelays;
   turn: MuseTurn | null;
@@ -704,6 +706,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       command: target?.command ?? app.command,
       args: target?.args ?? app.args,
       cwd,
+      advertisePageTool: true,
       env: mcpStdioEnvironment({
         ...(LANG ? { LANG } : {}),
         ...(TMPDIR ? { TMPDIR } : {}),
@@ -769,11 +772,13 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     const host = yield* this.#ensureHost();
     const id = resume ? yield* providerSync(() => requiredString(params, "threadId")) : host.connection.mintCommandId();
     const held = this.#threads.get(id);
-    if (held) {
+    const nextToolsKey = dynamicToolsKey(params);
+    if (held && (held.turn || nextToolsKey === null || nextToolsKey === held.dynamicToolsKey)) {
       held.instructions = getString(params, "developerInstructions") ?? held.instructions;
       this.#turnContext.set(id, params, true);
       return { thread: { id } };
     }
+    if (held) yield* this.releaseThread(id).pipe(Effect.ignore);
     const cwd = yield* providerSync(() => requiredString(params, "cwd"));
     const tools = getArray(params, "dynamicTools").filter(isDynamicToolNamespace);
     const bridge = yield* this.#bridge
@@ -850,6 +855,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         instructions: getString(params, "developerInstructions") ?? "",
         instructionsSent: null,
         roots: getArray(params, "runtimeWorkspaceRoots").filter(isString),
+        dynamicToolsKey: nextToolsKey,
         mcp: bridge,
         appRelays,
         turn: null,

@@ -98,8 +98,37 @@ export function assistanceModel(
         !policy.available(agent, model.id)
       )
         return yield* Effect.fail("unavailable");
-      const client = yield* Effect.try(() => options.createProfileClient(agent));
       let observer: GenerationObserver | undefined;
+      const hooks = {
+        beforeStart: () => {
+          if (!request.current() || !policy.available(agent, model.id)) return false;
+          const sessionId = request.start();
+          if (!sessionId) return false;
+          observer = sideSessionUsageObserver(
+            investigation ? "assistance-investigation" : "assistance-review",
+            usage,
+            agent.id,
+            agent.provider,
+            model.id,
+            sessionId,
+          );
+          return true;
+        },
+        observe: (event: Parameters<GenerationObserver>[0]) => observer?.(event),
+      };
+      if (options.warmGenerations)
+        return yield* options.warmGenerations.generateWith(
+          agent.provider,
+          withBackgroundEffort(model, investigation ? "minimal" : "none"),
+          request.prompt,
+          {
+            accountId: agent.providerAccountId,
+            cancelled: () => !request.current(),
+            hooks,
+            promptCache: true,
+          },
+        );
+      const client = yield* Effect.try(() => options.createProfileClient(agent));
       return yield* options.profileClients.run(client, (cancelled) =>
         generateTextWithoutTools(
           client,
@@ -107,22 +136,14 @@ export function assistanceModel(
           request.prompt,
           () => cancelled() || !request.current(),
           {
-            beforeStart: () => {
-              if (cancelled() || !policy.available(agent, model.id)) return false;
-              const sessionId = request.start();
-              if (!sessionId) return false;
-              observer = sideSessionUsageObserver(
-                investigation ? "assistance-investigation" : "assistance-review",
-                usage,
-                agent.id,
-                agent.provider,
-                model.id,
-                sessionId,
-              );
-              return true;
-            },
-            observe: (event) => observer?.(event),
+            beforeStart: () => !cancelled() && hooks.beforeStart(),
+            observe: hooks.observe,
           },
+          "text",
+          [],
+          null,
+          null,
+          true,
         ),
       );
     }),

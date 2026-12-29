@@ -45,6 +45,7 @@ import {
   writerCanRevise,
 } from "./skill-learning";
 import { reviewedChat, skillSuggestionSaved } from "./skill-suggestion";
+import type { WarmGenerations } from "./warm-generations";
 import { mixesInUnknownScript, scriptsOf, type WritingScripts } from "./writing-scripts";
 
 const logger = createOpenBotLogger("memory-review");
@@ -63,6 +64,7 @@ class MemoryReviewFailed extends Schema.TaggedError<MemoryReviewFailed>()("Memor
 export interface MemoryReviewOptions {
   memories: AgentMemories;
   profileClients: ProfileClients;
+  warmGenerations?: WarmGenerations;
   listAgents(): AgentSummary[];
   models(agent: AgentSummary): Effect.Effect<readonly AgentModelOption[], ProviderOperationFailed>;
   createProfileClient(agent: AgentSummary): AgentClient;
@@ -411,16 +413,29 @@ export class MemoryReview {
         skillInput ?? undefined,
         browsing.map((step) => redactedStep(step, options.redact)),
       );
-      const client = yield* Effect.try(() => options.createProfileClient(agent));
-      const answer = yield* options.profileClients.run(client, (cancelled) =>
-        generateTextWithoutTools(
-          client,
-          withBackgroundEffort(model),
-          prompt,
-          cancelled,
-          options.usageObserver(agent, model),
-        ),
-      );
+      const answer = options.warmGenerations
+        ? yield* options.warmGenerations.generateWith(agent.provider, withBackgroundEffort(model), prompt, {
+            accountId: agent.providerAccountId,
+            hooks: options.usageObserver(agent, model),
+            promptCache: true,
+          })
+        : yield* Effect.gen(function* () {
+            const client = yield* Effect.try(() => options.createProfileClient(agent));
+            return yield* options.profileClients.run(client, (cancelled) =>
+              generateTextWithoutTools(
+                client,
+                withBackgroundEffort(model),
+                prompt,
+                cancelled,
+                options.usageObserver(agent, model),
+                "text",
+                [],
+                null,
+                null,
+                true,
+              ),
+            );
+          });
       const json = yield* Effect.try(() => extractJsonObject(answer));
       const result = yield* Schema.decodeUnknownEffect(MemoryReviewResult)(json);
       const lastStep = browsing.at(-1);
@@ -535,16 +550,29 @@ export class MemoryReview {
         excerpt.map((message) => redactedMessage(message, options.redact)),
         shown,
       );
-      const client = yield* Effect.try(() => options.createProfileClient(agent));
-      const answer = yield* options.profileClients.run(client, (cancelled) =>
-        generateTextWithoutTools(
-          client,
-          withBackgroundEffort(model),
-          prompt,
-          cancelled,
-          options.usageObserver(agent, model),
-        ),
-      );
+      const answer = options.warmGenerations
+        ? yield* options.warmGenerations.generateWith(agent.provider, withBackgroundEffort(model), prompt, {
+            accountId: agent.providerAccountId,
+            hooks: options.usageObserver(agent, model),
+            promptCache: true,
+          })
+        : yield* Effect.gen(function* () {
+            const client = yield* Effect.try(() => options.createProfileClient(agent));
+            return yield* options.profileClients.run(client, (cancelled) =>
+              generateTextWithoutTools(
+                client,
+                withBackgroundEffort(model),
+                prompt,
+                cancelled,
+                options.usageObserver(agent, model),
+                "text",
+                [],
+                null,
+                null,
+                true,
+              ),
+            );
+          });
       const written = yield* Schema.decodeUnknownEffect(SkillWriterResult)(
         yield* Effect.try(() => extractJsonObject(answer)),
       );

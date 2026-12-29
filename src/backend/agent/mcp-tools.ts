@@ -256,8 +256,8 @@ export function mcpServerNotForAgent(servers: AgentMcpServers, agentId: string, 
   return servers.redact(sourceText("error.agent.mcpServerNotForAgent", { name: found.config.name }));
 }
 
-const MCP_TOOL_TEXT_MAX_CHARS = 48_000;
-const MCP_TOOL_TOTAL_MAX_CHARS = 96_000;
+const MCP_TOOL_TEXT_MAX_CHARS = 32_000;
+const MCP_TOOL_TOTAL_MAX_CHARS = 40_000;
 
 export function mcpToolCallResponse(answer: McpToolCallResult, copiesItsData = false): DynamicToolResult {
   const decoded = CallToolResultSchema.safeParse(answer);

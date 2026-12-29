@@ -26,6 +26,7 @@ import { isContextTooSmallFailure, isPiCompactionNoOp } from "./agent/provider-d
 import { waitForSuccessfulProcess } from "./agent/provider-status";
 import { RunawayRepetitionWatch } from "./agent/runaway-repetition";
 import { holdsPicture, toolActivity, toolProgressText } from "./agent/thread-items";
+import { dynamicToolsKey } from "./agent/tool-catalog";
 import { TurnContext } from "./agent/turn-context";
 import {
   type AgentClient,
@@ -1101,7 +1102,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const requestedId = getString(params, "threadId");
     if (resume && requestedId) {
       const live = this.#threads.get(requestedId);
-      if (live && (live.configured || !configured)) return live;
+      const nextTools = dynamicToolsKey(params);
+      const toolsChanged = live !== undefined && nextTools !== null && nextTools !== dynamicToolsKey(live.params);
+      if (live && (live.configured || !configured) && !toolsChanged) return live;
       if (live) {
         const replaced = yield* live.gate.withPermit(
           Effect.gen({ self: this }, function* () {
