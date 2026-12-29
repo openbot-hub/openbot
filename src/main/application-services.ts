@@ -223,6 +223,7 @@ import {
   checkDatabaseIntegrityOffMainThread,
   findDamagedIndexesInHost,
   readDatabaseAheadInHost,
+  recoverDatabaseWalInHost,
   spawnAgentDatabaseHost,
 } from "./agent-database-host-process";
 import {
@@ -998,6 +999,7 @@ export interface ApplicationServices extends RemoteSessionServices {
   routineResults: RoutineResultsHandle;
   providerRuntimes: ProviderRuntimeManager;
   closeDatabase: () => void;
+  closeDatabaseCleanly: () => Promise<void>;
   providerCredentials: ProviderCredentialStore;
   messaging: MessagingService;
   teamWebRtcBridge: TeamWebRtcBridge;
@@ -2030,21 +2032,30 @@ export async function createApplicationServices({
     : null;
   let databaseWasReadAhead = false;
   const showDatabaseStep = (step: DatabaseStartStep) => databaseStartWindow?.showStep(step) ?? Effect.void;
-  const checkDatabaseAtStart = (databasePath: string) =>
-    showDatabaseStep("checking").pipe(
+  const checkDatabaseAtStart = (databasePath: string, options?: { skipReadAhead?: boolean }) => {
+    const skipReadAhead = Boolean(options?.skipReadAhead || databaseWasReadAhead);
+    return showDatabaseStep("checking").pipe(
       Effect.andThen(
-        checkDatabaseIntegrityOffMainThread(databasePath, (progress) => {
-          if (databaseWasReadAhead) return;
-          if (progress.readBytes < progress.totalBytes) databaseStartWindow?.showReadProgress(progress);
-          else Effect.runFork(showDatabaseStep("checking"));
-        }),
+        checkDatabaseIntegrityOffMainThread(
+          databasePath,
+          (progress) => {
+            if (skipReadAhead) return;
+            if (progress.readBytes < progress.totalBytes) databaseStartWindow?.showReadProgress(progress);
+            else Effect.runFork(showDatabaseStep("checking"));
+          },
+          { skipReadAhead },
+        ),
       ),
       Effect.ensuring(Effect.sync(() => databaseStartWindow?.close())),
     );
+  };
   const isLargeDatabase = (databasePath: string) =>
     Effect.try(() => statSync(databasePath).size >= LARGE_DATABASE_BYTES).pipe(Effect.orElseSucceed(() => false));
-  const readDatabaseBeforeMigration = (databasePath: string) =>
-    showDatabaseStep("reading").pipe(
+  const readDatabaseBeforeMigration = (databasePath: string, options?: { recoverWal?: boolean }) => {
+    if (options?.recoverWal) {
+      return showDatabaseStep("checking").pipe(Effect.andThen(recoverDatabaseWalInHost(databasePath)));
+    }
+    return showDatabaseStep("reading").pipe(
       Effect.andThen(
         readDatabaseAheadInHost(databasePath, (progress) => {
           databaseWasReadAhead = true;
@@ -2057,6 +2068,7 @@ export async function createApplicationServices({
         ),
       ),
     );
+  };
   const store = new AgentStore(
     workspaceData,
     homedir(),
@@ -2085,11 +2097,35 @@ export async function createApplicationServices({
   await runCauseEffect(store.initialize().pipe(Effect.ensuring(Effect.sync(() => databaseStartWindow?.close()))));
   keptData.start();
   performance.mark("openbot:services.store");
-  const closeDatabase = () => {
+  let closeConversationSearchRef: (() => Promise<void>) | null = null;
+  let databaseClosed = false;
+  const closeDatabaseNow = () => {
+    if (databaseClosed) return;
+    databaseClosed = true;
     store.database.close();
     keptData.stop();
   };
-  teardown.push(TEARDOWN_ORDER.database, "the database", closeDatabase, { afterAbandonedSteps: true });
+  const closeDatabase = () => {
+    void closeConversationSearchRef?.();
+    closeDatabaseNow();
+  };
+  const closeDatabaseCleanly = async () => {
+    if (closeConversationSearchRef) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          closeConversationSearchRef().catch(() => undefined),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, 2_000);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    closeDatabaseNow();
+  };
+  teardown.push(TEARDOWN_ORDER.database, "the database", closeDatabaseCleanly, { afterAbandonedSteps: true });
   const managedSkills = managedSkillsAt(
     app.isPackaged
       ? join(process.resourcesPath, "managed-skills")
@@ -2394,11 +2430,15 @@ export async function createApplicationServices({
       }),
     ),
   );
-  teardown.push(TEARDOWN_ORDER.conversationSearch, "the conversation search worker", () =>
-    conversationSearchPromise
+  let conversationSearchClosePromise: Promise<void> | null = null;
+  const closeConversationSearch = () => {
+    conversationSearchClosePromise ??= conversationSearchPromise
       .catch(() => null)
-      .then((search) => (search ? Effect.runPromise(search.close()) : undefined)),
-  );
+      .then((search) => (search ? Effect.runPromise(search.close()) : undefined));
+    return conversationSearchClosePromise;
+  };
+  closeConversationSearchRef = closeConversationSearch;
+  teardown.push(TEARDOWN_ORDER.conversationSearch, "the conversation search worker", closeConversationSearch);
   const providerCredentialsLoad = startInBackground(Effect.runPromise(providerCredentials.load()));
   const mcpOAuthStoreLoad = startInBackground(Effect.runPromise(mcpOAuthStore.load()));
   const mcpOAuthProxyLoad = startInBackground(Effect.runPromise(mcpOAuthProxySettings.load()));
@@ -6662,10 +6702,20 @@ export async function createApplicationServices({
         heldRoutines: takeRoutineHold(routineHoldFile, (message) => logger.warn(message)),
         closedPeriod,
         rosterLoaded: rosterLoaded.pipe(Effect.andThen(host.limitEarlierMemberMcpServers())),
-        beforeProviderStart: Effect.all([Fiber.join(computerUseWarmUp), Effect.promise(() => managedSkillsSync.done)], {
-          concurrency: "unbounded",
-          discard: true,
-        }),
+        beforeProviderStart: Effect.all(
+          [
+            Fiber.join(computerUseWarmUp),
+            Effect.promise(() => managedSkillsSync.done),
+            providerRuntimes
+              .awaitStartupVerifications()
+              .pipe(
+                Effect.tap(() =>
+                  Effect.sync(() => service.syncBundledExecutables(providerRuntimes.bundledExecutables())),
+                ),
+              ),
+          ],
+          { concurrency: "unbounded", discard: true },
+        ),
       });
       if (quitting()) return;
       yield* eventsRuntime.start();
@@ -6959,6 +7009,7 @@ export async function createApplicationServices({
     routineResults: routineResultRuntime,
     providerRuntimes,
     closeDatabase,
+    closeDatabaseCleanly,
     providerCredentials,
     messaging,
     teamWebRtcBridge,

@@ -90,10 +90,17 @@ interface AgentDatabaseIntegrityCheck {
   kind: "integrity-check";
   id: number;
   databasePath: string;
+  skipReadAhead?: boolean;
 }
 
 interface AgentDatabaseReadAhead {
   kind: "read-ahead";
+  id: number;
+  databasePath: string;
+}
+
+interface AgentDatabaseRecoverWal {
+  kind: "recover-wal";
   id: number;
   databasePath: string;
 }
@@ -113,6 +120,7 @@ export type AgentDatabaseRequest =
   | AgentDatabaseClose
   | AgentDatabaseIntegrityCheck
   | AgentDatabaseReadAhead
+  | AgentDatabaseRecoverWal
   | AgentDatabaseIndexCheck;
 
 export type AgentDatabaseRequestInput =

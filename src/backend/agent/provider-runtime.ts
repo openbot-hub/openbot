@@ -586,7 +586,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #longStartTimeoutMs: number;
   readonly #unreachableRetryMs: number;
   readonly #clientFactory: AgentClientFactory | null;
-  readonly #bundledExecutables: BundledProviderExecutables;
+  #bundledExecutables: BundledProviderExecutables;
   readonly #credentials: ProviderClientContext;
   readonly #clients = new Map<AgentProvider, AgentClient>();
   readonly #confined = new Map<string, ConfinedClient>();
@@ -3994,6 +3994,10 @@ export class ProviderRuntime implements ProviderPort {
     logger.info("Stopped a provider CLI that still uses the previous credential.", { provider });
     yield* this.#releaseClient(provider, client);
   });
+
+  syncBundledExecutables(executables: BundledProviderExecutables): void {
+    this.#bundledExecutables = { ...executables };
+  }
 
   updateProviderCli(
     provider: AgentProvider,
