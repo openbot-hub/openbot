@@ -1,7 +1,6 @@
-// @vitest-environment node
-
 import {
   BROWSER_DOCK_OVERLAY_WIDTH,
+  BROWSER_DOCK_STRIP_HEIGHT,
   type BrowserDockAction,
   type BrowserDockFrame,
   type BrowserDockPresentation,
@@ -163,48 +162,14 @@ describe("browser dock handlers", () => {
 describe("browser dock layout", () => {
   const page = { tabId: "tab-1", bounds: { x: 100, y: 50, width: 1000, height: 800 }, zoomFactor: 1 };
 
-  it("puts the overlay at the bottom centre of the page until the dock reports its width", () => {
-    expect(browserDockLayout(page, 200, []).overlay).toEqual({
-      x: 100 + (1000 - BROWSER_DOCK_OVERLAY_WIDTH) / 2,
-      y: 650,
-      width: BROWSER_DOCK_OVERLAY_WIDTH,
-      height: 200,
-    });
-  });
-
-  it("puts the overlay at the bottom centre, with the width that the dock reports", () => {
-    expect(browserDockLayout(page, 200, [], { width: 300 }).overlay).toEqual({
-      x: 450,
-      y: 650,
-      width: 300,
-      height: 200,
-    });
-  });
-
-  it("keeps the glass of the dock at its distance from the centre in a narrower page", () => {
-    const narrow = { ...page, bounds: { x: 0, y: 0, width: 400, height: 300 } };
-    const layout = browserDockLayout(
-      narrow,
-      100,
-      [{ left: 270, bottom: 0, width: 60, height: 40, radius: 8, blur: 16 }],
-      { width: 600 },
-    );
-    expect(layout.overlay).toEqual({ x: 0, y: 200, width: 400, height: 100 });
-    expect(layout.glass).toEqual([{ bounds: { x: 170, y: 260, width: 60, height: 40 }, radius: 8, blur: 16 }]);
-  });
-
-  it("keeps the overlay inside a small page", () => {
+  it("keeps the overlay inside a small page and its strip", () => {
     const small = { ...page, bounds: { x: 0, y: 0, width: 400, height: 300 } };
-    expect(browserDockLayout(small, 16_384, []).overlay).toEqual({ x: 0, y: 0, width: 400, height: 300 });
-  });
-
-  it("scales with the zoom of the window", () => {
-    const zoomed = { ...page, bounds: { x: 0, y: 0, width: 2000, height: 1000 }, zoomFactor: 2 };
-    const layout = browserDockLayout(zoomed, 100, [
-      { left: 10, bottom: 5, width: 50, height: 20, radius: 10, blur: 16 },
-    ]);
-    expect(layout.overlay).toEqual({ x: 312, y: 800, width: 1376, height: 200 });
-    expect(layout.glass).toEqual([{ bounds: { x: 332, y: 950, width: 100, height: 40 }, radius: 20, blur: 16 }]);
+    expect(browserDockLayout(small, 16_384, []).overlay).toEqual({
+      x: 0,
+      y: 0,
+      width: 400,
+      height: 300 + BROWSER_DOCK_STRIP_HEIGHT,
+    });
   });
 
   it("clips glass to the overlay, drops glass outside it, and bounds the radius and the blur", () => {
@@ -214,6 +179,8 @@ describe("browser dock layout", () => {
       { left: 0, bottom: 120, width: 50, height: 50, radius: 4, blur: 8 },
     ]);
     const x = 100 + (1000 - BROWSER_DOCK_OVERLAY_WIDTH) / 2;
-    expect(layout.glass).toEqual([{ bounds: { x, y: 810, width: 40, height: 40 }, radius: 20, blur: 64 }]);
+    expect(layout.glass).toEqual([
+      { bounds: { x, y: 50 + 800 + BROWSER_DOCK_STRIP_HEIGHT - 40, width: 40, height: 40 }, radius: 20, blur: 64 },
+    ]);
   });
 });

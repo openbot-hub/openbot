@@ -10,7 +10,7 @@ export const useOnboardingProgress = create<{ ready: boolean; finished: readonly
   finished: [],
 }));
 
-function decodeOnboardingProgress(stored: string | null): string[] {
+export function decodeAccountList(stored: string | null): string[] {
   let value: unknown = null;
   try {
     value = stored === null ? null : JSON.parse(stored);
@@ -25,20 +25,18 @@ export async function loadOnboardingProgress(): Promise<void> {
   try {
     const stored = await SecureStore.getItemAsync(key);
     if (!useOnboardingProgress.getState().ready)
-      useOnboardingProgress.setState({ finished: decodeOnboardingProgress(stored) });
+      useOnboardingProgress.setState({ finished: decodeAccountList(stored) });
   } finally {
     useOnboardingProgress.setState({ ready: true });
   }
 }
 
 const write = writesInOrder(key);
-let writes: Promise<void> = Promise.resolve();
 
-export function finishOnboarding(userId: string): Promise<void> {
+export function finishOnboarding(userId: string): void {
   const current = useOnboardingProgress.getState().finished;
-  if (current.includes(userId)) return writes;
+  if (current.includes(userId)) return;
   const finished = [...current, userId].slice(-MAX_ACCOUNTS);
   useOnboardingProgress.setState({ finished });
-  writes = write(() => JSON.stringify(finished)).catch(() => undefined);
-  return writes;
+  void write(() => JSON.stringify(finished)).catch(() => undefined);
 }

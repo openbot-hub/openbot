@@ -3,16 +3,17 @@ import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { type ReactNode, useMemo } from "react";
 import { Pressable, View } from "react-native";
-import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
+import { AgentAvatar } from "@/features/agents/components/agent-avatar";
 import { openChatFromPane, useChatListPane } from "@/features/agents/components/chat-list-pane-context";
 import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
-import { showsAsImage } from "@/features/chat/components/attachment-preview";
+import { showsAsImage } from "@/features/chat/model/attachment-groups";
 import {
   type MobileSearchResult,
   type MobileSearchSettingId,
   mobileSearchMatchParts,
   mobileSearchSnippet,
 } from "@/features/search/model/mobile-search";
+import { usePushFromAgentList } from "@/features/servers/model/drawer-navigation";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
 import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
 import { haptics } from "@/shared/lib/haptics";
@@ -26,9 +27,12 @@ import {
   File as FileIcon,
   FileImage,
   FileText,
+  Hand,
   Info,
   Languages,
+  LayoutGrid,
   LifeBuoy,
+  Lock,
   MessagesSquare,
   MonitorSmartphone,
   type OpenBotIcon,
@@ -42,6 +46,7 @@ import {
   UsersRound,
   Vibrate,
   Workflow as WorkflowIcon,
+  Zap,
 } from "@/shared/ui/icons";
 
 const AVATAR_SIZE = 44;
@@ -119,30 +124,20 @@ function RowIcon({ icon: Icon }: { icon: OpenBotIcon }) {
   );
 }
 
-function AgentAvatar({ agent }: { agent: MobileAgent }) {
-  return (
-    <BloubAvatar
-      agentId={agent.id}
-      serverId={agent.serverId}
-      hue={agent.avatarHue}
-      color={agent.avatarColor}
-      seed={agent.avatarSeed}
-      size={AVATAR_SIZE}
-      animateIdle={false}
-    />
-  );
-}
-
 const SETTING_ICON = {
   profile: UserRound,
   sessions: MonitorSmartphone,
   appearance: Palette,
   animations: Sparkles,
+  lowPower: Zap,
+  gestures: Hand,
   language: Languages,
   haptics: Vibrate,
   notifications: Bell,
   liveActivities: Radio,
   privacy: ShieldCheck,
+  appLock: Lock,
+  widgetsShortcuts: LayoutGrid,
   conversations: MessagesSquare,
   hiddenChats: EyeOff,
   deletedChannels: Trash2,
@@ -154,7 +149,7 @@ const SETTING_ICON = {
   serverUsage: ChartArea,
 } as const satisfies Record<MobileSearchSettingId, OpenBotIcon>;
 
-function openSetting(id: MobileSearchSettingId, serverId: string) {
+function openSetting(id: MobileSearchSettingId, serverId: string, pushFromAgentList: typeof router.push) {
   switch (id) {
     case "profile":
       return router.push("/settings/profile");
@@ -164,19 +159,26 @@ function openSetting(id: MobileSearchSettingId, serverId: string) {
       return router.push("/settings/appearance");
     case "animations":
       return router.push("/settings/animations");
+    case "lowPower":
+      return router.push("/settings/low-power");
+    case "gestures":
+    case "haptics":
+      return router.push("/settings/gestures");
     case "language":
       return router.push("/settings/language");
-    case "haptics":
-      return router.push("/settings/haptics");
     case "notifications":
     case "liveActivities":
       return router.push("/settings/notifications");
     case "privacy":
       return router.push("/settings/privacy");
+    case "appLock":
+      return router.push("/settings/app-lock");
+    case "widgetsShortcuts":
+      return router.push("/settings/widgets-shortcuts");
     case "conversations":
       return router.push("/settings/conversations");
     case "hiddenChats":
-      return router.push("/settings/hidden-chats");
+      return router.push("/hidden-chats");
     case "deletedChannels":
       return router.push({ pathname: "/deleted-chats", params: { serverId } });
     case "support":
@@ -188,9 +190,9 @@ function openSetting(id: MobileSearchSettingId, serverId: string) {
     case "serverMembers":
       return router.push({ pathname: "/server-settings/members", params: { serverId } });
     case "serverRoutines":
-      return router.push({ pathname: "/server-routines", params: { serverId } });
+      return pushFromAgentList({ pathname: "/server-routines", params: { serverId } });
     case "serverUsage":
-      return router.push({ pathname: "/server-usage", params: { serverId } });
+      return pushFromAgentList({ pathname: "/server-usage", params: { serverId } });
   }
 }
 
@@ -213,6 +215,7 @@ export function MobileSearchResultRow({
   onLeave: () => void;
 }) {
   const { t, format } = useText();
+  const pushFromAgentList = usePushFromAgentList();
   const pane = useChatListPane();
   const openChat = (agentId: string, messageId?: string) => {
     onLeave();
@@ -239,7 +242,7 @@ export function MobileSearchResultRow({
       const { agent } = result;
       return (
         <SearchRow
-          leading={<AgentAvatar agent={agent} />}
+          leading={<AgentAvatar agent={agent} size={AVATAR_SIZE} />}
           title={agent.name}
           detail={agent.title.trim() || agent.preview}
           trailing={agent.updatedLabel}
@@ -272,7 +275,7 @@ export function MobileSearchResultRow({
       const { agent, message, from } = result;
       return (
         <SearchRow
-          leading={<AgentAvatar agent={agent} />}
+          leading={<AgentAvatar agent={agent} size={AVATAR_SIZE} />}
           title={agent.name}
           detail={
             from === "agent"
@@ -311,7 +314,7 @@ export function MobileSearchResultRow({
           query={query}
           onPress={() => {
             onLeave();
-            openSetting(setting.id, serverId);
+            openSetting(setting.id, serverId, pushFromAgentList);
           }}
         />
       );

@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
-import { join } from "node:path";
+import { extname, join, win32 } from "node:path";
 import { type AgentSummary, isRoutineCheckScriptName, workspaceAccessEnforced } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -13,6 +13,7 @@ import {
   customAgentStatePaths,
   type SpawnTarget,
 } from "../process-confinement";
+import { windowsPowerShellFolder, windowsPowerShellPathEnv } from "../windows-powershell-path";
 import { workspaceExcludedFolders, workspaceWritableRoots } from "./workspace-sandbox";
 
 export const ROUTINE_CHECK_SCRIPT_FOLDER = "scripts";
@@ -64,8 +65,6 @@ export interface RoutineCheckScriptRun {
   scheduledFor: string;
 }
 
-type RoutineCheckScriptOutcome = "skip" | "wake";
-
 function routineCheckScriptSaysSkip(stdout: string): boolean {
   const lastLine = stdout
     .split(/\r?\n/u)
@@ -94,8 +93,21 @@ const resolveScript = Effect.fn("routineCheckScript.resolve")(function* (workspa
   return realScript;
 });
 
+export function routineCheckScriptLaunch(
+  script: string,
+  environment: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): SpawnTarget {
+  if (platform !== "win32" || extname(script).toLowerCase() !== ".ps1") return cliSpawnTarget(script, [], platform);
+  return {
+    command: win32.join(windowsPowerShellFolder(environment), "powershell.exe"),
+    args: ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script],
+    windowsVerbatimArguments: false,
+  };
+}
+
 function spawnTarget(run: RoutineCheckScriptRun, script: string): SpawnTarget | null {
-  const target: SpawnTarget = cliSpawnTarget(script, []);
+  const target = routineCheckScriptLaunch(script);
   if (!workspaceAccessEnforced(run.agent)) return target;
   if (!canConfineProcesses()) return null;
   try {
@@ -120,6 +132,7 @@ function scriptEnvironment(run: RoutineCheckScriptRun): NodeJS.ProcessEnv {
   }
   return {
     ...environment,
+    ...windowsPowerShellPathEnv(environment),
     OPENBOT_AGENT_ID: run.agent.id,
     OPENBOT_ROUTINE_ID: run.routineId,
     OPENBOT_ROUTINE_SCHEDULED_FOR: run.scheduledFor,
@@ -159,7 +172,7 @@ export const runRoutineCheckScript = Effect.fn("routineCheckScript.run")(functio
       agentId: run.agent.id,
       routineId: run.routineId,
     });
-    return "wake" satisfies RoutineCheckScriptOutcome;
+    return "wake";
   }
   const target = spawnTarget(run, script);
   if (target === null) {
@@ -167,7 +180,7 @@ export const runRoutineCheckScript = Effect.fn("routineCheckScript.run")(functio
       agentId: run.agent.id,
       routineId: run.routineId,
     });
-    return "wake" satisfies RoutineCheckScriptOutcome;
+    return "wake";
   }
   const stdout = yield* runTarget(target, run.agent.workspacePath, scriptEnvironment(run)).pipe(
     Effect.catch((error) =>
@@ -181,6 +194,6 @@ export const runRoutineCheckScript = Effect.fn("routineCheckScript.run")(functio
       }),
     ),
   );
-  if (stdout === null) return "wake" satisfies RoutineCheckScriptOutcome;
+  if (stdout === null) return "wake";
   return routineCheckScriptSaysSkip(stdout) ? "skip" : "wake";
 });

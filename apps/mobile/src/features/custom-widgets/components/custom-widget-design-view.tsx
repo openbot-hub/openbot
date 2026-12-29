@@ -27,6 +27,7 @@ import {
   type DesignStack,
   designBarRects,
   designChartPoints,
+  designContentHeight,
   designPaintIsGradient,
   designRingStroke,
 } from "@/features/widgets/model/custom-widget-design";
@@ -57,6 +58,13 @@ function colorOf(paint: DesignPaint, dark: boolean): string {
   return (dark ? paint.dark : paint.light)[0] ?? (dark ? "#FFFFFF" : "#000000");
 }
 
+function flexHeight(node: DesignNode): ViewStyle {
+  if (!node.flexV) return { flexShrink: 0 };
+  const content = node.type === "stack" ? designContentHeight(node, node.w) : 0;
+  if (content > 0 && Math.abs(node.h - content) < 1) return { height: node.h, flexShrink: 0 };
+  return { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: node.h < content ? node.h : 0 };
+}
+
 function flexStyle(node: DesignNode, parent: DesignAxis): ViewStyle {
   if (parent === "h")
     return {
@@ -64,12 +72,12 @@ function flexStyle(node: DesignNode, parent: DesignAxis): ViewStyle {
       ...(node.flexV ? { alignSelf: "stretch" } : {}),
     };
   return {
-    ...(node.flexV ? { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 0 } : { flexShrink: 0 }),
+    ...flexHeight(node),
     ...(node.flexH ? { alignSelf: "stretch" } : {}),
   };
 }
 
-function PaintFill({ paint, dark, radius = 0 }: { paint: DesignPaint; dark: boolean; radius?: number }) {
+function PaintFill({ paint, dark }: { paint: DesignPaint; dark: boolean }) {
   const id = `paint${useId().replace(/[^a-zA-Z0-9]/gu, "")}`;
   const colors = dark ? paint.dark : paint.light;
   const stops = colors.map((color, index) => ({ color, offset: colors.length > 1 ? index / (colors.length - 1) : 0 }));
@@ -82,7 +90,7 @@ function PaintFill({ paint, dark, radius = 0 }: { paint: DesignPaint; dark: bool
           ))}
         </LinearGradient>
       </Defs>
-      <Rect x={0} y={0} width="100%" height="100%" rx={radius} ry={radius} fill={`url(#${id})`} />
+      <Rect x={0} y={0} width="100%" height="100%" fill={`url(#${id})`} />
     </Svg>
   );
 }
@@ -384,11 +392,10 @@ function NodeView({ node, parent, dark }: { node: DesignNode; parent: DesignAxis
     case "progress":
       return <ProgressView node={node} dark={dark} parent={parent} />;
     case "spacer":
-      if (parent === "z") return null;
       return (
         <View
           style={{
-            flexGrow: 1,
+            flexGrow: node.flexH || node.flexV ? 1 : 0,
             flexShrink: 1,
             flexBasis: 0,
             ...(node.axis === "h" ? { minWidth: node.size } : { minHeight: node.size }),
