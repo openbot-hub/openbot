@@ -3872,15 +3872,24 @@ try {
     readAnswer(),
     "agent: All folders are checked. The cleanup is complete.\nuser: thanks\nagent: You are welcome!",
   );
-  await saveWith("2042-04-10T10:00:00.000Z", () => {
-    agentSays("I start with the Inbox.");
-    store("other-offer", "You planned a trip. I drafted a message.", { author: "assistant", turnId: "proactive-trip" });
+  const longStart = `I start with the Inbox. ${"One detail. ".repeat(30)}`.trim();
+  const offered = await saveWith("2042-04-10T10:00:00.000Z", () => {
+    agentSays(longStart);
+    store("other-offer", `You planned a trip. ${"More. ".repeat(80)}`, {
+      author: "assistant",
+      turnId: "proactive-trip",
+    });
     userSays("No thanks");
   });
-  assert.equal(
-    readAnswer(),
-    "agent: I start with the Inbox.\nautomatic suggestion: You planned a trip. I drafted a message.\nuser: No thanks",
+  assert.equal(readAnswer(), longStart);
+  checkReply = () => ({ state: "open", quote: null });
+  assert.deepEqual(await deliver(), { posts: 1, alerts: 0, checks: 1 });
+  assert.equal(stateOf(offered), "open");
+  assert.deepEqual(
+    JSON.parse(openChecks.at(-1)?.split("\n").at(-1) ?? "{}").chat.map(({ from }: { from: string }) => from),
+    ["agent", "automatic suggestion", "user"],
   );
+  pass("A short reply to another suggestion is not read as an answer about the plan");
   const thanked = await saveWith("2042-04-14T10:00:00.000Z", () => {
     agentSays(`${"First detail. ".repeat(40)}The cleanup is complete.`);
     userSays("thanks");
