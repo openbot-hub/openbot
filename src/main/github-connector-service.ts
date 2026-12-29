@@ -90,6 +90,9 @@ interface AccountRuntime {
   refreshFailures: number;
   lastRefreshFailure: unknown;
   listedRepositories: string | null;
+  reachedRepositories: readonly string[];
+  reachedRepositoriesDue: boolean;
+  reachedFailureLogged: boolean;
 }
 
 type PublicRepositories = z.infer<typeof publicRepositoriesSchema>["repositories"];
@@ -608,6 +611,9 @@ export class GitHubConnectorService {
       refreshFailures: 0,
       lastRefreshFailure: null,
       listedRepositories: null,
+      reachedRepositories: [],
+      reachedRepositoriesDue: true,
+      reachedFailureLogged: false,
     };
     this.#runtimes.set(userId, runtime);
     return runtime;
@@ -733,16 +739,39 @@ export class GitHubConnectorService {
     this: GitHubConnectorService,
     token: string,
   ): Effect.fn.Return<{ repositories: InstallationRepository[]; total: number }, GitHubOperationError, GitHubPlatform> {
-    const [{ installations }, publicRepositories] = yield* Effect.all(
-      [
-        this.#getGitHubEffect(
-          `https://api.github.com/user/installations?per_page=${GITHUB_PAGE_SIZE}`,
-          token,
-          githubInstallationsSchema,
-        ),
-        this.#publicRepositories(token).pipe(Effect.orElseSucceed(() => [])),
-      ],
+    const [{ repositories, total: reachedTotal, eventsByInstallation }, publicRepositories] = yield* Effect.all(
+      [this.#userInstallationRepositories(token), this.#publicRepositories(token).pipe(Effect.orElseSucceed(() => []))],
       { concurrency: "unbounded" },
+    );
+    let total = reachedTotal;
+    const listed = new Set(repositories.map((repository) => repository.fullName.toLowerCase()));
+    for (const repository of publicRepositories) {
+      if (repositories.length >= MAX_LISTED_REPOSITORIES) break;
+      const events = eventsByInstallation.get(repository.installationId);
+      if (events === undefined || listed.has(repository.fullName.toLowerCase())) continue;
+      listed.add(repository.fullName.toLowerCase());
+      repositories.push({ fullName: repository.fullName, private: false, events });
+      total += 1;
+    }
+    repositories.sort(byFullName);
+    return {
+      repositories: repositories.slice(0, MAX_LISTED_REPOSITORIES),
+      total: Math.max(total, repositories.length),
+    };
+  });
+
+  readonly #userInstallationRepositories = Effect.fn("GitHubConnector.userInstallationRepositories")(function* (
+    this: GitHubConnectorService,
+    token: string,
+  ): Effect.fn.Return<
+    { repositories: InstallationRepository[]; total: number; eventsByInstallation: ReadonlyMap<number, boolean> },
+    GitHubOperationError,
+    GitHubPlatform
+  > {
+    const { installations } = yield* this.#getGitHubEffect(
+      `https://api.github.com/user/installations?per_page=${GITHUB_PAGE_SIZE}`,
+      token,
+      githubInstallationsSchema,
     );
     const repositories: InstallationRepository[] = [];
     const eventsByInstallation = new Map(
@@ -769,20 +798,7 @@ export class GitHubConnectorService {
       }
       if (repositories.length >= MAX_LISTED_REPOSITORIES) break;
     }
-    const listed = new Set(repositories.map((repository) => repository.fullName.toLowerCase()));
-    for (const repository of publicRepositories) {
-      if (repositories.length >= MAX_LISTED_REPOSITORIES) break;
-      const events = eventsByInstallation.get(repository.installationId);
-      if (events === undefined || listed.has(repository.fullName.toLowerCase())) continue;
-      listed.add(repository.fullName.toLowerCase());
-      repositories.push({ fullName: repository.fullName, private: false, events });
-      total += 1;
-    }
-    repositories.sort(byFullName);
-    return {
-      repositories: repositories.slice(0, MAX_LISTED_REPOSITORIES),
-      total: Math.max(total, repositories.length),
-    };
+    return { repositories, total, eventsByInstallation };
   });
 
   readonly #publicRepositories = Effect.fn("GitHubConnector.publicRepositories")(function* (
@@ -888,8 +904,10 @@ export class GitHubConnectorService {
     if (this.#disposed) return;
     for (const record of this.#connectedRecords()) {
       if (this.#needsRefresh(record)) yield* Effect.forkIn(this.#owned(this.#refresh(record.userId)), this.#scope);
-      if (this.#runtime(record.userId).botTokens.due())
-        yield* Effect.forkIn(this.#owned(this.#renewBotTokens(record.userId)), this.#scope);
+      const runtime = this.#runtime(record.userId);
+      if (runtime.botTokens.due()) yield* Effect.forkIn(this.#owned(this.#renewBotTokens(record.userId)), this.#scope);
+      else if (runtime.reachedRepositoriesDue)
+        yield* Effect.forkIn(this.#owned(this.#refreshReachedRepositories(record.userId, runtime)), this.#scope);
     }
   });
 
@@ -929,21 +947,62 @@ export class GitHubConnectorService {
     const generation = this.#generation;
     const userToken = yield* this.#accessTokenFor(userId);
     if (!userToken) return;
+    runtime.reachedRepositoriesDue = true;
+    yield* Effect.forkIn(this.#owned(this.#refreshReachedRepositories(userId, runtime)), this.#scope);
     if (yield* runtime.botTokens.renew(userToken)) yield* this.#refused(userToken);
     const current = yield* this.#serialize(() =>
       Effect.gen({ self: this }, function* () {
-        if (
-          this.#disposed ||
-          this.#generation !== generation ||
-          this.#runtimes.get(userId) !== runtime ||
-          !this.#accountConnected(userId)
-        )
-          return false;
+        if (!this.#currentRuntime(userId, runtime, generation)) return false;
         yield* this.#writeRoutingFilesEffect();
         return true;
       }),
     );
     if (current) yield* this.#retainProxyTokens();
+  });
+
+  #currentRuntime(userId: number, runtime: AccountRuntime, generation: number): boolean {
+    return (
+      !this.#disposed &&
+      this.#generation === generation &&
+      this.#runtimes.get(userId) === runtime &&
+      this.#accountConnected(userId)
+    );
+  }
+
+  readonly #refreshReachedRepositories = Effect.fn("GitHubConnector.refreshReachedRepositories")(function* (
+    this: GitHubConnectorService,
+    userId: number,
+    runtime: AccountRuntime,
+  ): Effect.fn.Return<void, GitHubOperationError, GitHubPlatform> {
+    if (!runtime.reachedRepositoriesDue) return;
+    runtime.reachedRepositoriesDue = false;
+    const generation = this.#generation;
+    yield* Effect.gen({ self: this }, function* () {
+      const userToken = yield* this.#connectedAccessTokenFor(userId);
+      if (!userToken) return;
+      const { repositories } = yield* this.#userInstallationRepositories(userToken);
+      yield* this.#serialize(() =>
+        Effect.gen({ self: this }, function* () {
+          if (!this.#currentRuntime(userId, runtime, generation)) return;
+          runtime.reachedRepositories = repositories
+            .slice(0, MAX_LISTED_REPOSITORIES)
+            .map((repository) => repository.fullName.toLowerCase());
+          yield* this.#writeRoutingFilesEffect();
+        }),
+      );
+      runtime.reachedFailureLogged = false;
+    }).pipe(
+      Effect.catch(({ cause: error }) =>
+        Effect.sync(() => {
+          runtime.reachedRepositoriesDue = true;
+          if (runtime.reachedFailureLogged || !this.#currentRuntime(userId, runtime, generation)) return;
+          runtime.reachedFailureLogged = true;
+          logger.warn("The GitHub App repositories could not be listed. OpenBot tries again each minute.", {
+            cause: toLogValue(error),
+          });
+        }),
+      ),
+    );
   });
 
   readonly #retainProxyTokens = Effect.fn("GitHubConnector.retainProxyTokens")(function* (
@@ -1147,6 +1206,11 @@ export class GitHubConnectorService {
       }
       for (const owner of botTokens.owners()) {
         if (!owners.has(owner)) owners.set(owner, record.accessToken);
+      }
+    }
+    for (const record of connected) {
+      for (const repository of this.#runtimes.get(record.userId)?.reachedRepositories ?? []) {
+        if (!repositories.has(repository)) repositories.set(repository, record.accessToken);
       }
     }
     const repositoriesContent = [...repositories].map(([repository, token]) => `${repository}\t${token}\n`).join("");
