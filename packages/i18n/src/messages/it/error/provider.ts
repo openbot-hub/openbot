@@ -554,6 +554,8 @@ export const messages = {
     "Grok non riesce a connettersi al suo servizio. Controlla la connessione a internet, poi invia di nuovo il messaggio.",
   "error.provider.grokRefused":
     "Il modello Grok ha rifiutato questa richiesta. Modifica la richiesta o scegli un altro modello per questo agente, poi riprova.\n{detail}",
+  "error.provider.grokRequestRefused":
+    "Il provider del modello ha rifiutato questa chat. OpenBot ha avviato una nuova sessione Grok con la cronologia della chat. Se l’errore compare di nuovo, invia il messaggio in un nuovo thread oppure scegli un altro modello.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     "{provider} non può usare gli strumenti di questo agente con il suo motore precedente. Modifica questo agente ACP personalizzato, aggiungi «--agent-engine=v3» alla fine di Argomenti e invia di nuovo il messaggio. Serve Kiro CLI 2.36 o successivo.",
   "error.provider.antigravityRemoteWindowsSignIn":

@@ -498,8 +498,10 @@ export function refusesUnreadableSound(provider: AgentProvider | undefined, refu
   return provider === "codex" && refusedFailure === sourceText("error.provider.codexAudioUnreadable");
 }
 
-function isGeneralOpenCodeRefusal(provider: AgentProvider, refusedFailure: string | null): boolean {
-  if (provider !== "opencode" || refusedFailure === null) return false;
+function isGeneralRefusal(provider: AgentProvider, refusedFailure: string | null): boolean {
+  if (refusedFailure === null) return false;
+  if (provider === "grok") return sourceTextValues(refusedFailure, "error.provider.grokRequestRefused") !== null;
+  if (provider !== "opencode") return false;
   return (
     refusedFailure === sourceText("error.provider.opencodeSessionRejected") ||
     sourceTextValues(refusedFailure, "error.provider.opencodeRequestRefused") !== null
@@ -510,7 +512,7 @@ export function continuesInNewSession(provider: AgentProvider, refusedFailure: s
   return (
     refusesUnreadableFile(provider, refusedFailure) ||
     refusesUnreadableSound(provider, refusedFailure) ||
-    isGeneralOpenCodeRefusal(provider, refusedFailure) ||
+    isGeneralRefusal(provider, refusedFailure) ||
     refusedFailure === sourceText("error.provider.antigravitySessionRejected") ||
     refusedFailure === sourceText("error.provider.claudeContextFull") ||
     ((runsOnPiClient(provider) || provider === "antigravity") &&
@@ -520,13 +522,15 @@ export function continuesInNewSession(provider: AgentProvider, refusedFailure: s
 
 const REFUSED_REQUEST_REASON_LIMIT = 150;
 
-export function refusedRequestFailure(message: string): string {
+export function refusedRequestFailure(provider: AgentProvider, message: string): string {
   const reason = sourceTextValues(message, "error.provider.opencodeProviderFailed")?.detail ?? message;
   const detail = shownFailureDetail(
     reason.replace(/^RequestError:\s*Internal error:\s*/u, ""),
     REFUSED_REQUEST_REASON_LIMIT,
   );
-  return sourceText("error.provider.opencodeRequestRefused", { detail });
+  return provider === "grok"
+    ? sourceText("error.provider.grokRequestRefused", { detail })
+    : sourceText("error.provider.opencodeRequestRefused", { detail });
 }
 
 export function isMissingProviderSessionError(error: unknown, provider: AgentProvider): boolean {

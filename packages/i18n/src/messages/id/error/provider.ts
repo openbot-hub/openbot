@@ -537,6 +537,8 @@ export const messages = {
     "Grok tidak dapat terhubung ke layanannya. Periksa koneksi internet, lalu kirim ulang pesan.",
   "error.provider.grokRefused":
     "Model Grok menolak permintaan ini. Ubah permintaan atau pilih model lain untuk agen ini, lalu coba lagi.\n{detail}",
+  "error.provider.grokRequestRefused":
+    "Penyedia model menolak obrolan ini. OpenBot memulai sesi Grok baru dengan riwayat obrolan. Jika kesalahan ini muncul lagi, kirim pesan di utas baru atau pilih model lain.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     '{provider} tidak dapat menggunakan alat agen ini dengan mesin lamanya. Edit agen ACP khusus ini, tambahkan "--agent-engine=v3" di akhir Argumen, lalu kirim ulang pesan Anda. Ini memerlukan Kiro CLI 2.36 atau yang lebih baru.',
   "error.provider.antigravityRemoteWindowsSignIn":

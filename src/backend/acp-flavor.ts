@@ -554,7 +554,23 @@ export const GROK_ACP_FLAVOR: AcpFlavor = {
   turnFailure: grokTurnFailure,
   failureCause: (error) => (grokModelRefusal(error) ? "content_blocked" : null),
   planLimit: isGrokUsageLimit,
+  refusedRequest: isGrokRefusedRequest,
 };
+
+const GROK_KEY_REFUSAL = /\bAPI[ _-]?key\b/iu;
+
+function isGrokRefusedRequest(error: unknown, message: string, detail: string): boolean {
+  return (
+    error instanceof RequestError &&
+    isRecord(error.data) &&
+    error.data.http_status === 400 &&
+    message === detail &&
+    classifyFailure(detail) === "invalid_request" &&
+    !GROK_KEY_REFUSAL.test(detail) &&
+    !isGrokUsageLimit(error) &&
+    !isSpentBalanceDiagnostic(detail)
+  );
+}
 
 function isGrokUsageLimit(error: unknown): boolean {
   const text = errorText(error);

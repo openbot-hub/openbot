@@ -533,6 +533,8 @@ export const messages = {
     "Grok이 서비스에 연결할 수 없어요. 인터넷 연결을 확인한 다음 메시지를 다시 보내 주세요.",
   "error.provider.grokRefused":
     "Grok 모델이 이 요청을 거부했어요. 요청을 바꾸거나 이 에이전트에 다른 모델을 선택한 다음 다시 시도해 주세요.\n{detail}",
+  "error.provider.grokRequestRefused":
+    "모델 제공자가 이 채팅을 거부했어요. OpenBot이 채팅 기록으로 새 Grok 세션을 시작했어요. 이 오류가 다시 표시되면 새 스레드에서 메시지를 보내거나 다른 모델을 선택해 주세요.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     '{provider}이(가) 이전 엔진에서는 이 에이전트의 도구를 쓸 수 없어요. 이 사용자 지정 ACP 에이전트를 편집해 인수 끝에 "--agent-engine=v3"을(를) 추가한 다음 메시지를 다시 보내 주세요. Kiro CLI 2.36 이상이 필요해요.',
   "error.provider.antigravityRemoteWindowsSignIn":

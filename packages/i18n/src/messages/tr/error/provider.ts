@@ -538,6 +538,8 @@ export const messages = {
     "Grok hizmetine bağlanamıyor. İnternet bağlantınızı kontrol edin, ardından mesajı yeniden gönderin.",
   "error.provider.grokRefused":
     "Grok modeli bu isteği reddetti. İsteği değiştirin veya bu ajan için başka bir model seçin, ardından yeniden deneyin.\n{detail}",
+  "error.provider.grokRequestRefused":
+    "Model sağlayıcısı bu sohbeti reddetti. OpenBot, sohbet geçmişiyle yeni bir Grok oturumu başlattı. Bu hata yeniden görünürse mesajınızı yeni bir mesaj dizisinde gönderin veya başka bir model seçin.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     '{provider} eski motoruyla bu ajanın araçlarını kullanamıyor. Bu özel ACP ajanını düzenleyin, Argümanlar bölümünün sonuna "--agent-engine=v3" ekleyin ve mesajı yeniden gönderin. Kiro CLI 2.36 veya üzeri gerekir.',
   "error.provider.antigravityRemoteWindowsSignIn":

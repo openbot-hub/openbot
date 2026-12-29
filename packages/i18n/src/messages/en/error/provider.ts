@@ -526,6 +526,8 @@ export const messages = defineMessages("error.provider", {
     "Grok cannot connect to its service. Check your internet connection, then send the message again.",
   "error.provider.grokRefused":
     "The Grok model refused this request. Change the request, or select a different model for this agent, then try again.\n{detail}",
+  "error.provider.grokRequestRefused":
+    "The model provider refused this chat. OpenBot started a new Grok session with the chat history. If this error shows again, send your message in a new thread, or select a different model.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     '{provider} cannot use the tools of this agent on its older engine. Edit this custom ACP agent, add "--agent-engine=v3" at the end of Arguments, and send the message again. This needs Kiro CLI 2.36 or later.',
   "error.provider.antigravityRemoteWindowsSignIn":

@@ -5140,6 +5140,24 @@ try {
     return outcomes;
   });
 
+  await check("a Grok agent continues in a new session after Grok refuses its history (#44467)", async () => {
+    const run = async (marker: string) => {
+      const before = readJsonLines<{ event: string }>(grokLog).length;
+      const outcome = await refusedByGrok(marker, { automatic: false, order: [] });
+      const prompts = readJsonLines<{ event: string; sessionId?: string }>(grokLog)
+        .slice(before)
+        .filter((entry) => entry.event === "prompt");
+      return { ...outcome, sessions: new Set(prompts.map((entry) => entry.sessionId)).size };
+    };
+    const outcomes = [await run("case:grok-refused-history"), await run("case:grok-refused-key")];
+    const settled = { held: false, provider: "grok" };
+    assert.deepEqual(outcomes, [
+      { ...settled, status: "completed", errors: 0, sessions: 2 },
+      { ...settled, status: "failed", errors: 1, sessions: 1 },
+    ]);
+    return outcomes;
+  });
+
   await check("a Google account that Google disabled is passed over until the user selects it again", async () => {
     const accounts = new ProviderAccountStore(
       join(userData, "openbot-gemini-accounts-v1.json"),

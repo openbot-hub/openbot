@@ -1664,6 +1664,14 @@ variable turned this Auto mode off on Grok CLI 1.0.116. `bun run test:grok-auto-
 against a local stand-in model, with no account, and reports in `.openbot-build/grok-auto-mode-e2e/`.
 Run it after a change of the Grok CLI: `GROK_CLI=<path>` selects a version.
 
+Grok keeps an item that the model refuses, such as a tool call with a bad name, in its session and sends it
+again with each message. Grok's own `_x.ai/session/repair` does not remove it (checked on Grok CLI 1.0.122).
+So a Grok HTTP 400 with the cause `invalid_request` is a refused request (`isGrokRefusedRequest` in
+`acp-flavor.ts`), as a general OpenCode refusal is: the turn continues one time in a new session with the chat
+history, and a second refusal shows `error.provider.grokRequestRefused` (#44467). An API key, limit, balance,
+model or context error is not one. When an automatic backup model can take the message, the backup keeps
+priority.
+
 The pinned runtime is OpenCode 2 (`@opencode/cli`). Its platform tarballs carry no licence file, so
 the stage step copies `LICENSE` from the `opencode-ai` tarball that `licensePackage` in
 `native-runtime.lock.json` names. Every OpenCode install on the computer shares

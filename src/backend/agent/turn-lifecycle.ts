@@ -6335,7 +6335,7 @@ export class TurnLifecycle {
         status === "failed" &&
         reportedError !== undefined &&
         reportedError !== running.promptBlock
-          ? refusedRequestFailure(reportedError)
+          ? refusedRequestFailure(running.client.provider, reportedError)
           : null;
       const refusedFailure = knownRefusal ?? cancelledImageFailure ?? earlierImageFailure ?? generalRefusal;
       const refused = running !== undefined && refusedFailure !== null;
