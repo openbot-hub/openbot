@@ -244,7 +244,7 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
   const transcribed = kind === "transcribed";
   const replySpeed = () => (transcribed ? speechSpeed() : undefined);
   const cycleSpeed = transcribed ? cycleSpeechSpeed : undefined;
-  const talkLost = transcribed ? conversation.stopTalking : undefined;
+  const talkLost = "interruptTalking" in conversation ? conversation.interruptTalking : undefined;
   const openVoiceSettings = () =>
     "settingsHelp" in conversation && conversation.settingsHelp()
       ? props.appSettingOpener?.("voice.dictation")

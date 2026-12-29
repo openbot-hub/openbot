@@ -4540,6 +4540,10 @@ export class TeamApiServer {
     });
   }
 
+  readCompatibility(protocol: number): TeamProtocolSupportV1 | TeamProtocolSupportV10 {
+    return this.#protocolSupport(protocol);
+  }
+
   #protocolSupport(protocol: number | null = null): TeamProtocolSupportV1 | TeamProtocolSupportV10 {
     const support = {
       appVersion: this.#options.appVersion ?? "0.0.0",

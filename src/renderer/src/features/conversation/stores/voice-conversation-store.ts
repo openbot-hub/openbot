@@ -83,7 +83,13 @@ function createRecorder(stream: MediaStream): MediaRecorder {
 }
 
 function currentRecording(turn: Recording): Recording {
-  return { recorder: turn.recorder, chunks: turn.chunks, startedAt: turn.startedAt, heldCheck: turn.heldCheck };
+  return {
+    recorder: turn.recorder,
+    chunks: turn.chunks,
+    startedAt: turn.startedAt,
+    interrupted: turn.interrupted,
+    heldCheck: turn.heldCheck,
+  };
 }
 
 type VoiceConversationStep = "starting" | "listening" | "transcribing" | "waiting";
@@ -143,6 +149,7 @@ interface Recording {
   recorder: MediaRecorder;
   chunks: Blob[];
   startedAt: number;
+  interrupted: boolean;
   heldCheck: Promise<void> | undefined;
   utterance?: { id: number; ended: boolean };
 }
@@ -250,11 +257,11 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     applyMute,
     toggleMute,
     modeChanged() {
-      releaseWhenListening = false;
+      forgetRelease();
       setUnheard(false);
     },
     pressed() {
-      releaseWhenListening = false;
+      forgetRelease();
       if (leaving) return;
       setUnheard(false);
       if (step === "waiting" && sending === 0) holdReply();
@@ -283,6 +290,16 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       }
     },
   });
+
+  function forgetRelease(): void {
+    releaseWhenListening = false;
+    if (turn) turn.interrupted = false;
+  }
+
+  function interruptTalking(): void {
+    if (turn && talk.holding()) turn.interrupted = true;
+    talk.actions.stopTalking();
+  }
 
   function setStep(next: VoiceConversationStep): void {
     step = next;
@@ -676,6 +693,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
         : createInterruptionCheck(stream, (pcm) => speechPort().voice.hasSpeech({ pcm })),
       timers: [],
       startedAt: performance.now(),
+      interrupted: false,
       spoke: false,
       droppedSound: false,
       quietSpeechAt: Number.NEGATIVE_INFINITY,
@@ -1076,7 +1094,9 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     let heardId: string | undefined;
     let transcriptionFailed = false;
     let samplesSilent: boolean | undefined;
-    let heard: Promise<string | undefined> = earlyHeard ?? Promise.resolve(undefined);
+    let heard: Promise<string | undefined> = current.interrupted
+      ? Promise.resolve(undefined)
+      : (earlyHeard ?? Promise.resolve(undefined));
     const discardPendingRecording = (pending: Promise<string | undefined>, resolved?: string) => {
       if (resolved) discardRecording(resolved);
       else void pending.then((id) => discardRecording(id));
@@ -1102,7 +1122,8 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
             wavAudio = samplesToWav(decodedSamples);
             decodedSamples.fill(0);
             decodedSamples = undefined;
-            if (needsHeardRecording() && !earlyHeard) heard = heardRecordingWav(wavAudio.slice());
+            if (!current.interrupted && needsHeardRecording() && !earlyHeard)
+              heard = heardRecordingWav(wavAudio.slice());
             if (deps.screenCommand && (own !== generation || disposed)) return;
             text = (await deps.voice.transcribe({ audio: wavAudio })).text.trim();
           }
@@ -1175,8 +1196,15 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       if (!quick && !disposed && own === generation) resumeListening();
       return;
     }
-    if (held) interruptByVoice();
     const ending = voiceCallEnding(text, deps.agentName());
+    if (current.interrupted && !ending) {
+      deps.keepWords(text);
+      if (disposed) keptAfterEnd = true;
+      else if (held) await resumeReply();
+      else resumeListening();
+      return;
+    }
+    if (held) interruptByVoice();
     if (ending) {
       discardPendingRecording(heard, heardId);
       analytics.track("voice_turn", {
@@ -1533,6 +1561,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     phase,
     muted: () => state.muted,
     ...talk.actions,
+    interruptTalking,
     error: () => state.error,
     settingsHelp: () => state.error !== null && state.error === state.settingsHelpError,
     unheard: () => state.unheard,

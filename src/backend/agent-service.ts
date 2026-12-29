@@ -10422,6 +10422,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return status;
   });
 
+  syncBundledExecutables(executables: BundledProviderExecutables): void {
+    this.#providers.syncBundledExecutables(executables);
+  }
+
   updateProviderCli(
     provider: AgentProvider,
     install: () => Effect.Effect<string, AgentLifecycleFailed>,

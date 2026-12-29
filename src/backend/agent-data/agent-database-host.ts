@@ -8,6 +8,7 @@ import {
   openSync,
   readSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { freemem } from "node:os";
 import { basename, dirname } from "node:path";
@@ -540,16 +541,54 @@ function checkDatabase(
   databasePath: string,
   columns: string[],
   check: (database: DatabaseSync) => AgentDatabaseValue[][],
+  options?: { skipReadAhead?: boolean },
 ): Effect.Effect<AgentDatabaseRows, HostFailure> {
   return Effect.try({
     try: () => {
-      loadFileIntoSystemCache(databasePath);
+      if (!options?.skipReadAhead) loadFileIntoSystemCache(databasePath);
       const database = new DatabaseSync(databasePath, { readOnly: true, timeout: 5_000 });
       try {
+        database.exec("PRAGMA temp_store = MEMORY");
         return { columns, rows: check(database), truncated: false, changes: 0, lastInsertRowid: null };
       } finally {
         database.close();
       }
+    },
+    catch: (error) => {
+      const code =
+        typeof error === "object" && error !== null && "errcode" in error ? Number(error.errcode) : undefined;
+      const failure = redactFailure(
+        { kind: "sqlite", message: error instanceof Error ? error.message : String(error) },
+        databasePath,
+      );
+      return new HostFailure(failure.kind, failure.message, code);
+    },
+  });
+}
+
+function recoverDatabaseWal(databasePath: string): Effect.Effect<AgentDatabaseRows, HostFailure> {
+  return Effect.try({
+    try: () => {
+      const walPath = `${databasePath}-wal`;
+      if (!existsSync(databasePath) || !existsSync(walPath)) {
+        return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null };
+      }
+      const database = new DatabaseSync(databasePath, { timeout: 5_000 });
+      try {
+        database.exec("PRAGMA busy_timeout = 5000");
+        database.exec("PRAGMA synchronous = NORMAL");
+        database.exec("PRAGMA temp_store = MEMORY");
+        database.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get();
+        database.exec("PRAGMA wal_checkpoint(PASSIVE)");
+      } finally {
+        database.close();
+      }
+      if (!existsSync(walPath)) {
+        try {
+          writeFileSync(walPath, "", { mode: 0o600 });
+        } catch {}
+      }
+      return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null };
     },
     catch: (error) => {
       const code =
@@ -1048,8 +1087,14 @@ class AgentDatabaseHost extends Context.Service<
           yield* Effect.sync(() => loadFileIntoSystemCache(request.databasePath));
           return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null };
         }
+        if (request.kind === "recover-wal") return yield* recoverDatabaseWal(request.databasePath);
         if (request.kind === "integrity-check")
-          return yield* checkDatabase(request.databasePath, ["quick_check"], quickCheckProblems);
+          return yield* checkDatabase(
+            request.databasePath,
+            ["quick_check"],
+            quickCheckProblems,
+            request.skipReadAhead ? { skipReadAhead: true } : undefined,
+          );
         if (request.kind === "index-check")
           return yield* checkDatabase(request.databasePath, ["index", "estimated_repair_ms"], damagedIndexes);
         if (request.kind === "batch") return yield* executeBatch(request);

@@ -133,7 +133,7 @@ export function bindTalkKey(
     options,
   );
   const blur = () => {
-    if (!holding) return (props.onTalkBlur ?? props.onTalkEnd)();
+    if (!holding) return (props.onTalkBlur ?? props.onTalkLost ?? props.onTalkEnd)();
     holding = undefined;
     (props.onTalkLost ?? props.onTalkCancel)();
   };
@@ -387,6 +387,7 @@ export function VoicePill(props: VoicePillProps) {
             talking={props.talking}
             onTalkStart={props.onTalkStart}
             onTalkEnd={props.onTalkEnd}
+            onTalkLost={props.onTalkLost}
           />
           <Show when={downloading()}>
             <div
@@ -460,6 +461,7 @@ export function VoicePill(props: VoicePillProps) {
 }
 
 interface HoldToTalkProps extends TalkInput {
+  onTalkLost: (() => void) | undefined;
   buttonRef(element: HTMLButtonElement): void;
   faceRef(element: HTMLSpanElement): void;
   inactive: boolean;
@@ -491,6 +493,9 @@ function HoldToTalk(props: HoldToTalkProps) {
   function release() {
     props.onTalkEnd();
   }
+  function lose() {
+    (props.onTalkLost ?? props.onTalkEnd)();
+  }
   return (
     <Button
       class="voice-pill-talk"
@@ -504,10 +509,10 @@ function HoldToTalk(props: HoldToTalkProps) {
       aria-keyshortcuts={talkKeyAria(props.talkKey.key)}
       aria-pressed={pressed()}
       onPointerDown={capture}
-      onLostPointerCapture={release}
+      onLostPointerCapture={lose}
       onPointerUp={release}
-      onPointerCancel={release}
-      onBlur={release}
+      onPointerCancel={lose}
+      onBlur={() => (document.hasFocus() ? release() : lose())}
       onKeyDown={pressEnter}
       onKeyUp={releaseEnter}
       onContextMenu={(event: MouseEvent) => event.preventDefault()}

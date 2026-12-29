@@ -16,6 +16,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import { NEW_AGENT_PREVIEW } from "@openbot/contracts/agent-welcome";
 import { avatarFileExtension, isValidAvatarImage } from "@openbot/contracts/avatar-images";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -87,6 +88,7 @@ import { isEmptyStoredFile, isHeldTargetError, parseStoredJson, writeFileAtomica
 import { automationRoot } from "./automation-command";
 import { avatarImageUrl, parseAvatarImageUrl } from "./avatar-image-url";
 import type { AgentModelChange } from "./database/agent-roster";
+import { isDatabaseConnectionOpen } from "./database/database-core";
 import { fsPromisesWithoutAsarArchives } from "./fs-without-asar-archives";
 import { LEFT_AGENT_FOLDERS, type LeftAgentFolder, LeftAgentFolders } from "./left-agent-folders";
 import { type OpenBotDatabase, type ProviderSession, stableThreadId } from "./openbot-database";
@@ -264,6 +266,7 @@ export class AgentStore {
   readonly studioAppData: StudioAppData;
   readonly leftFolders: LeftAgentFolders;
   readonly #database: OpenBotDatabase;
+  #initializedConnection: DatabaseSync | null = null;
   #state: StoredState = { version: 2, examplesInitialized: false, agents: [] };
   readonly #agentsById = new Map<string, StoredAgent>();
   readonly #avatarUpdateQueue = Semaphore.makeUnsafe(1);
@@ -344,6 +347,7 @@ export class AgentStore {
   initialize = Effect.fn("AgentStore.initialize")(function* (
     this: AgentStore,
   ): Effect.fn.Return<void, StoredStateFailure> {
+    if (this.#initializedConnection !== null && isDatabaseConnectionOpen(this.#initializedConnection)) return;
     try {
       yield* Effect.all(
         [
@@ -405,6 +409,7 @@ export class AgentStore {
         this.deleteAgent(agentId).pipe(Effect.asVoid),
       );
       this.#reconcileUnclaimedThreads();
+      this.#initializedConnection = this.#database.connection;
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }
