@@ -217,7 +217,8 @@ the `InstallLocation` registry value: the template declares `$installationDir` a
 copy shows "Install failed" with Restart, from the install record `update-install.json` (macOS and
 Windows). An automatic install does not try that version again, also when it is a required update:
 the restored copy would otherwise close and open again at each failed attempt. Restart in the app,
-or a newer version, installs it.
+or a newer version, installs it. After the second failed install of the same version, the copy shows
+Download in place of Restart, and Download opens the download page.
 
 An automatic update installs silently, so nobody can answer a message. The messages about a failed
 uninstall and about free space then close by themselves. When the update stops because a program in

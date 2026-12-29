@@ -330,6 +330,7 @@ export interface AcpFlavor {
   openCodeExecute?: true;
   contextCompaction?: "handoff" | "events";
   compactsItself?: true;
+  usageOnlyAtTurnEnd?: true;
   reopenKeepsPrompts?: true;
   keepsFailedPrompts?: true;
   noiseChunk?: RegExp;

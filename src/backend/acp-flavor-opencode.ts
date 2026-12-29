@@ -889,6 +889,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   backgroundJobTurns: true,
   backgroundTurnsSentSince: { tasks: "2.4.0", jobs: "2.6.7" },
   contextCompaction: "events",
+  usageOnlyAtTurnEnd: true,
   reopenKeepsPrompts: true,
   keepsFailedPrompts: true,
   modelRetryUpdate: isOpenCodeTimeoutRetry,

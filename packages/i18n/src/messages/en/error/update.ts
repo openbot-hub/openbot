@@ -9,7 +9,7 @@ export const messages = defineMessages("error.update", {
   "error.update.installFailed": "Could not install the update. Quit and reopen OpenBot, then try again.",
   "error.update.notInstalled": "The last restart did not install the update. Restart to try again.",
   "error.update.notInstalledAgain":
-    "The update did not install again. Restart to open the download page, and install OpenBot from there.",
+    "The update did not install again. Download OpenBot from openbot.run/download and install it manually.",
   "error.update.needsAdministrator":
     "OpenBot could not install the update by itself, because macOS asks for an administrator password to replace OpenBot. Click Restart on this computer, then enter the password.",
   "error.update.downloadFailed": "Could not download the update. Try again.",

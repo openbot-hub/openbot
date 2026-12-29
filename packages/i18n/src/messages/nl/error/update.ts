@@ -13,7 +13,7 @@ export const messages = {
   "error.update.notInstalled":
     "Bij de laatste herstart is de update niet geïnstalleerd. Start opnieuw om het nog eens te proberen.",
   "error.update.notInstalledAgain":
-    "De update is opnieuw niet geïnstalleerd. Start opnieuw om de downloadpagina te openen en installeer OpenBot vanaf daar.",
+    "De update is opnieuw niet geïnstalleerd. Download OpenBot van openbot.run/download en installeer het handmatig.",
   "error.update.needsAdministrator":
     "OpenBot kon de update niet zelf installeren, omdat macOS om een beheerderswachtwoord vraagt om OpenBot te vervangen. Klik op deze computer op Herstarten en voer dan het wachtwoord in.",
   "error.update.downloadFailed": "Kan de update niet downloaden. Probeer het opnieuw.",

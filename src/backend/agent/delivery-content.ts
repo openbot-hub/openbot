@@ -19,7 +19,9 @@ import type {
   WorkflowRunSource,
 } from "@openbot/contracts/ipc";
 import { isEmailAddress, ROUTINE_MISSED_COUNT_LIMIT, type TeamRole } from "@openbot/contracts/ipc";
+import { markdownPlainText } from "@openbot/contracts/markdown-preview-text";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { parseSelectionInstruction } from "@openbot/contracts/selection-instruction";
 import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { redactSecrets, redactText } from "@openbot/logging";
@@ -901,6 +903,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
         (voiceMessage ? voiceMessagePrompt(displayText) : displayText || "The user shared attached local files."))
       : "";
   if (delivery.sender.kind === "user" && delivery.replyToMessageId) {
+    const replyText = referencedMessage ? withoutWholeMessageQuote(displayText, referencedMessage.text) : displayText;
     text = [
       `The user is replying to message ${delivery.replyToMessageId}.`,
       "--- referenced message ---",
@@ -908,7 +911,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
         ? referencedMessageText(referencedMessage, agentNames, sources.tags)
         : "(The referenced message is unavailable.)",
       "--- user reply ---",
-      command === null ? displayText || "(The reply contains attachments only.)" : "",
+      command === null ? replyText || "(The reply contains attachments only.)" : "",
     ].join("\n");
   }
   if (relayedVoice) text = liveVoicePrompt(relayedVoice);
@@ -1527,6 +1530,21 @@ export function displayMessageReferences(
     ),
     (reference) => names.get(reference.attachmentId),
   );
+}
+
+function withoutWholeMessageQuote(reply: string, referencedText: string): string {
+  const selection = parseSelectionInstruction(reply);
+  if (!selection) return reply;
+  return comparableQuoteText(selection.quote) === comparableQuoteText(markdownPlainText(referencedText))
+    ? selection.instruction
+    : reply;
+}
+
+function comparableQuoteText(text: string): string {
+  return text
+    .replace(/^[^\S\n]*(?:\d+[.)]|[-*+•])[^\S\n]+/gmu, "")
+    .replace(/\s+/gu, " ")
+    .trim();
 }
 
 function referencedMessageText(
