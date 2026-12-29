@@ -5,6 +5,7 @@ import { chatVisualStandaloneUrl } from "@openbot/contracts/chat-visual";
 import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import { afterEach, describe, expect, it } from "vitest";
 import { FilePreviewPages } from "./file-preview-pages";
+import { rendererOrigin } from "./trusted-renderer";
 
 const htmlText = "<main>Preview</main><script>showPreview()</script>";
 const html = new TextEncoder().encode(htmlText);
@@ -193,11 +194,12 @@ describe("workspace preview protocol", () => {
       const policy = async (path: string) => (await open(path)).headers.get("Content-Security-Policy");
 
       const scripted = await policy("");
-      expect(await policy("/index.html")).toBe(scripted);
+      const onlyInOpenBot = `frame-ancestors ${rendererOrigin()}`;
+      expect(await policy("/index.html")).toBe(`${scripted}, ${onlyInOpenBot}`);
       expect(await (await open("/index.html")).text()).toContain(htmlText);
       const withoutScripts = await policy("?static=1&appearance=dark");
       expect(withoutScripts).not.toBe(scripted);
-      expect(await policy("/index.html")).toBe(withoutScripts);
+      expect(await policy("/index.html")).toBe(`${withoutScripts}, ${onlyInOpenBot}`);
       for (const path of ["/%2e%2e/outside.html", "/escape.html", "/.hidden.html", "/large.html", "/missing.html"])
         expect((await open(path)).status, path).toBe(404);
       pages.release(address);

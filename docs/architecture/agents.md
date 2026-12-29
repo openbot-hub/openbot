@@ -3595,8 +3595,10 @@ in local IPC. It does not cross the Team API or change the released adapters.
 looks up a page by its opaque token. A file path cannot select a page. HTML uses the sandbox
 response for HTML attachments. A local HTML preview can load supported assets from its folder. When
 the page goes to another HTML file in its folder or below it, that file shows in the same tab with the
-same sandbox, frame script and remote content setting as the opened page. A clicked link still opens a
-new tab. Downloaded bytes have no local asset folder, so a page of a joined server has no such files.
+same sandbox, frame script and remote content setting as the opened page. Only the app window can
+frame it (`frame-ancestors`): inside another page, the frame script would give its text to that page.
+A clicked link still opens a new tab. Downloaded bytes have no local asset folder, so a page of a
+joined server has no such files.
 If the registry is full or the HTML exceeds 8 MiB, the client can show the source. Preview handling
 does not change the MIME type of an imported attachment.
 

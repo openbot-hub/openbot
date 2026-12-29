@@ -18,6 +18,7 @@ import {
 } from "./chat-visual-protocol";
 import { inlineContentDisposition } from "./content-disposition";
 import { fileResponse } from "./file-response";
+import { rendererOrigin } from "./trusted-renderer";
 
 const PAGE_ASSET_TYPES: Readonly<Record<string, string>> = {
   ".aac": "audio/aac",
@@ -85,6 +86,11 @@ function pageResponse(bytes: Uint8Array, view: PageView, base?: string): Respons
     { standalone: view.standalone, ...(base ? { head: base } : {}) },
     view.staticOptions,
   );
+}
+
+function shownOnlyByOpenBot(response: Response): Response {
+  response.headers.append("Content-Security-Policy", `frame-ancestors ${rendererOrigin()}`);
+  return response;
 }
 
 function pageAssetType(path: string): string | undefined {
@@ -178,7 +184,7 @@ export class FilePreviewPages {
       if (!type) return undefined;
       if (isChatVisualMimeType(type)) {
         if (!page.shownAs || (await stat(file)).size > PAGE_FILE_LIMIT) return undefined;
-        return pageResponse(await readFile(file), page.shownAs);
+        return shownOnlyByOpenBot(pageResponse(await readFile(file), page.shownAs));
       }
       return await runCauseEffect(
         fileResponse(
