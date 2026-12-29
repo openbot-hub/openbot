@@ -13,13 +13,12 @@ import { Effect } from "effect";
 import type { MailboxObject } from "imapflow";
 import { emailError, requestRefused } from "./email-errors";
 import { type FolderList, folderWithRole, parentOf } from "./email-folders";
-import type { ImapSession } from "./email-imap";
+import { type ImapSession, isGmail } from "./email-imap";
 import type { EmailError } from "./email-operations";
 import type { EmailPreferences } from "./email-preferences";
 
 const IDENTIFIER_LIMIT = 128;
 const ARCHIVE_NAME = "Archive";
-const GMAIL_EXTENSION = "X-GM-EXT-1";
 
 export interface MessageChangeResult {
   id: string | null;
@@ -52,10 +51,6 @@ function requireSelectable(list: FolderList, path: string): Effect.Effect<EmailF
 
 function pathId(path: string): string | null {
   return path.length <= IDENTIFIER_LIMIT ? path : null;
-}
-
-function isGmailSession(session: ImapSession): boolean {
-  return session.client.capabilities.has(GMAIL_EXTENSION);
 }
 
 function changeFlags(session: ImapSession, run: (client: ImapSession["client"]) => Promise<boolean>) {
@@ -120,22 +115,48 @@ export const setKeywords = Effect.fn("EmailApply.tags")(function* (
   return { id: null, refs: [...refs] } satisfies MessageChangeResult;
 });
 
+const messagesInFolder = Effect.fn("EmailApply.messagesInFolder")(function* (
+  session: ImapSession,
+  uids: readonly number[],
+) {
+  const rows = yield* session.call((client) => client.fetchAll([...uids], { uid: true }, { uid: true }));
+  const found = new Set(rows.map((row) => row.uid));
+  return uids.filter((uid) => found.has(uid));
+});
+
+function keepsMovedMessages(folder: EmailFolder | undefined): boolean {
+  return folder?.role === "all" || folder?.role === "flagged";
+}
+
 const moveFrom = Effect.fn("EmailApply.moveFrom")(function* (
   session: ImapSession,
+  list: FolderList,
   folderPath: string,
   uids: readonly number[],
   destination: string,
 ) {
-  const moved = yield* session.withMailbox(folderPath, () =>
-    session.call((client) => client.messageMove([...uids], destination, { uid: true })),
+  const alreadyOpen = session.client.mailbox && session.client.mailbox.path === folderPath;
+  return yield* session.withMailbox(folderPath, () =>
+    Effect.gen(function* () {
+      if (alreadyOpen) yield* session.call((client) => client.noop());
+      const present = yield* messagesInFolder(session, uids);
+      const complete = present.length === uids.length;
+      if (present.length === 0) return { refs: [], complete };
+      const moved = yield* session.call((client) => client.messageMove(present, destination, { uid: true }));
+      if (!moved) return yield* requestRefused("move-failed");
+      const map = moved.uidMap;
+      const unconfirmed = present.filter((uid) => !map?.has(uid));
+      if (unconfirmed.length > 0 && !keepsMovedMessages(folderAt(list, folderPath))) {
+        const left = yield* messagesInFolder(session, unconfirmed).pipe(Effect.orElseSucceed((): number[] => []));
+        if (left.length > 0) return yield* requestRefused("move-failed");
+      }
+      const refs = present.flatMap((uid) => {
+        const next = map?.get(uid);
+        return next === undefined ? [] : [{ folderPath: destination, uid: next }];
+      });
+      return { refs, complete };
+    }),
   );
-  if (!moved) return yield* requestRefused("move-failed");
-  const map = moved.uidMap;
-  if (!map) return [];
-  return uids.flatMap((uid) => {
-    const next = map.get(uid);
-    return next === undefined ? [] : [{ folderPath: destination, uid: next }];
-  });
 });
 
 export const moveMessages = Effect.fn("EmailApply.move")(function* (
@@ -146,13 +167,17 @@ export const moveMessages = Effect.fn("EmailApply.move")(function* (
 ) {
   yield* requireSelectable(list, destination);
   const moved: EmailMessageRef[] = [];
+  let complete = true;
   for (const [folderPath, uids] of refsByFolder(refs)) {
     if (folderPath === destination) {
       moved.push(...uids.map((uid) => ({ folderPath, uid })));
       continue;
     }
-    moved.push(...(yield* moveFrom(session, folderPath, uids, destination)));
+    const result = yield* moveFrom(session, list, folderPath, uids, destination);
+    moved.push(...result.refs);
+    complete &&= result.complete;
   }
+  if (!complete) return yield* emailError("missing");
   return { id: pathId(destination), refs: moved.slice(0, EMAIL_LIMITS.refs) } satisfies MessageChangeResult;
 });
 
@@ -167,7 +192,7 @@ function namedFolder(list: FolderList, name: string): EmailFolder | undefined {
 }
 
 export const archiveFolder = Effect.fn("EmailApply.archiveFolder")(function* (session: ImapSession, list: FolderList) {
-  const role = folderWithRole(list, "archive") ?? (isGmailSession(session) ? folderWithRole(list, "all") : undefined);
+  const role = folderWithRole(list, "archive") ?? (isGmail(session.client) ? folderWithRole(list, "all") : undefined);
   if (role) return { path: role.path, created: false };
   const named = namedFolder(list, ARCHIVE_NAME);
   if (named) return { path: named.path, created: false };

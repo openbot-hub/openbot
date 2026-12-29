@@ -1,20 +1,15 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, defaultProviderModel } from "@openbot/contracts/ipc";
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
-import type { ClaudeCliInfo } from "../src/backend/cli";
 import type { HostMemory } from "../src/backend/host-memory";
-import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
-import { providerSync } from "../src/backend/provider-client-effects";
-import type { ReadProviderHistory } from "../src/backend/provider-history";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
+import { claudeProgram } from "./provider-fakes/claude-program";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/queue-edit-hold-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-queue-edit-hold-"));
@@ -53,29 +48,17 @@ function moveClock(ms: number): number {
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { deliveryPromptInput } = await import("../src/backend/agent/delivery-content");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore, QUEUE_EDIT_HOLD_MS } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 holdWakeDelay = QUEUE_EDIT_HOLD_MS + 1_000;
 
-const STAND_IN_CLAUDE = `#!${process.execPath}
-const fs = require("node:fs");
-const { join } = require("node:path");
-const { randomUUID } = require("node:crypto");
-const args = process.argv.slice(2);
-if (args.includes("--version")) {
-  process.stdout.write("2.1.302 (Claude Code)\\n");
-  process.exit(0);
-}
-const option = (name) => {
-  const index = args.findIndex((arg) => arg === name || arg.startsWith(name + "="));
-  if (index < 0) return null;
-  return args[index] === name ? (args[index + 1] ?? null) : args[index].slice(name.length + 1);
-};
-const sessionId = option("--resume") ?? option("--session-id") ?? randomUUID();
+const STAND_IN_CLAUDE = claudeProgram({
+  version: "2.1.302",
+  body: `const sessionId = option("--resume") ?? option("--session-id") ?? randomUUID();
 const log = (entry) => fs.appendFileSync(${JSON.stringify(processLog)}, JSON.stringify({ pid: process.pid, at: Date.now(), ...entry }) + "\\n");
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 const result = (text) => {
   write({ type: "assistant", message: { id: "msg_" + randomUUID(), type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)},
     content: [{ type: "text", text }], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } },
@@ -95,151 +78,25 @@ const turn = (message) => {
     clearInterval(timer);
     result("Slow done.");
   }, 25);
-};
-let buffer = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline).trim();
-    buffer = buffer.slice(newline + 1);
-    newline = buffer.indexOf("\\n");
-    if (!line) continue;
-    const message = JSON.parse(line);
-    if (message.type === "control_request")
-      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
-    else if (message.type === "user") turn(message);
-  }
+};`,
 });
-process.stdin.on("end", () => process.exit(0));
-`;
 
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
-}
-
-class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
-  readonly provider = "claude";
-  readonly contextCompaction = "native";
-  readonly #real: InstanceType<typeof ClaudeAgentClient>;
-  readonly readHistory: ReadProviderHistory;
-
-  constructor(cli: ClaudeCliInfo) {
-    super();
-    this.#real = new ClaudeAgentClient(cli);
-    this.readHistory = this.#real.readHistory;
-    this.#real.on("notification", (notification) => this.emit("notification", notification));
-    this.#real.on("request", (request) => this.emit("request", request));
-    this.#real.on("diagnostic", (message) => this.emit("diagnostic", message));
-    this.#real.on("exit", (error) => this.emit("exit", error));
-  }
-
-  get running(): boolean {
-    return this.#real.running;
-  }
-
-  start(): void {
-    this.#real.start();
-  }
-
-  stop() {
-    return this.#real.stop();
-  }
-
-  canReleaseProcess = () => this.#real.canReleaseProcess();
-
-  releaseThread(externalThreadId: string) {
-    return this.#real.releaseThread(externalThreadId);
-  }
-
-  releaseIdleThreads() {
-    return this.#real.releaseIdleThreads();
-  }
-
+class QuietClaudeStandIn extends ClaudeStandIn {
   releaseQuietBackgroundThreads() {
-    return this.#real.releaseQuietBackgroundThreads();
-  }
-
-  request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
-    if (!this.#real.running) return this.#real.request(method, params, decoder, timeoutMs);
-    switch (method) {
-      case "account/read":
-        return providerSync(() => decoder({ account: { type: "claude", email: "claude@example.com" } }));
-      case "account/rateLimits/read":
-        return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
-      case "model/list":
-        return providerSync(() => decoder({ data: [{ model: CLAUDE_MODEL, displayName: "Claude" }] }));
-      default:
-        return this.#real.request(method, params, decoder, timeoutMs);
-    }
-  }
-
-  notify(): void {
-    this.#real.notify();
-  }
-
-  respond(id: RequestId, result: unknown): void {
-    this.#real.respond(id, result);
-  }
-
-  respondError(id: RequestId, error: Parameters<AgentClient["respondError"]>[1]): void {
-    this.#real.respondError(id, error);
+    return this.real.releaseQuietBackgroundThreads();
   }
 }
 
+let turnLimit = 8;
 const memory: HostMemory = {
   level: () => "ok",
   recentShortage: () => false,
-  turnLimit: () => 8,
+  turnLimit: () => turnLimit,
   reserveTurn: () => () => {},
   subscribe: () => () => {},
-  hostedPlan: false,
+  host: "server",
 };
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = realNow() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (realNow() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => realSetTimeout(done, 25));
-  }
-}
-
-function turnTexts(): string[] {
-  if (!existsSync(processLog)) return [];
-  return completeLines(readFileSync(processLog, "utf8"))
-    .filter(Boolean)
-    .map((line) => {
-      const entry = JSON.parse(line);
-      return isDynamicRecord(entry) && typeof entry.text === "string" ? entry.text : "";
-    });
-}
+const turnTexts = () => readJsonLines<{ text: string }>(processLog).map((entry) => entry.text);
 
 interface Report {
   steps: Array<{ name: string; detail?: unknown }>;
@@ -261,9 +118,9 @@ function open() {
     preferredProvider: "claude",
     busyMessageMode: () => "queue",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
-    clientFactory: (_provider, cli) => new ClaudeStandIn(cli),
+    clientFactory: (_provider, cli) => new QuietClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL),
   });
-  return { database, store, agents };
+  return { database, store, mailbox, agents };
 }
 
 await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
@@ -377,6 +234,283 @@ try {
   await waitFor("the lost edit's message to complete", () => status("Restart lost.") === "completed");
   assert.equal(byText("Restart lost.")?.editing, false, "The lost edit ended.");
   step("time ends the hold after a restart", brief());
+
+  const worker = await runCauseEffect(
+    host.agents.createAgent({
+      name: "Channel worker",
+      description: "Works on the channel request.",
+      avatarSeed: "queue-edit-channel",
+      avatarHue: null,
+      initialMessage: "Hello.",
+      provider: "claude",
+      model: CLAUDE_MODEL,
+    }),
+  );
+  const channel = await runCauseEffect(
+    host.agents.channels.command(
+      {
+        type: "save",
+        operationId: "queue-edit-channel",
+        channelId: "queue-edit-channel",
+        draft: {
+          name: "Repair room",
+          title: "",
+          instructions: "",
+          members: [{ agentId: worker.id }],
+          leadAgentId: worker.id,
+        },
+      },
+      { id: "local", name: "You" },
+    ),
+  );
+  await runCauseEffect(
+    host.agents.channels.handoff({
+      operationId: "queue-edit-handoff",
+      channelId: channel.id,
+      senderAgentId: agent.id,
+      text: "SLOW-3 repair.",
+      recipientAgentIds: [worker.id],
+      sourcePaths: [],
+    }),
+  );
+  const requests = () => host.agents.listQueue(agent.id).channelRequests ?? [];
+  await waitFor("the channel request to run", () => requests().some((request) => request.state === "working"));
+  assert.deepEqual(
+    requests().map(({ channelName, agentIds, taskId }) => ({ channelName, agentIds, taskId })),
+    [{ channelName: "Repair room", agentIds: [worker.id], taskId: null }],
+    "The sender's queue shows the open channel request.",
+  );
+  await send("SLOW-4 turn.");
+  await waitFor("the fourth slow turn", () => status("SLOW-4 turn.") === "running");
+  await send("Edit with a request.");
+  const pending = await waitFor("the message to edit", () => byText("Edit with a request."));
+  const began = await edit({ action: "begin", deliveryId: pending.id, editId: "edit-4" });
+  const ended = await edit({ action: "cancel", deliveryId: pending.id, editId: "edit-4" });
+  assert.deepEqual(began.channelRequests, requests(), "The answer to a started edit keeps the channel request.");
+  assert.deepEqual(ended.channelRequests, requests(), "The answer to an ended edit keeps the channel request.");
+  writeFileSync(join(root, "release-4"), "");
+  writeFileSync(join(root, "release-3"), "");
+  await waitFor("the channel request to end", () => requests().length === 0);
+  step("a queue edit keeps the open channel request", { began: began.channelRequests, ended: ended.channelRequests });
+
+  const [lead, helper, teammate, chat, second] = await Promise.all(
+    ["Lead", "Helper", "Teammate", "Chat", "Second"].map((name) =>
+      runCauseEffect(
+        host.agents.createAgent({
+          name: `Slot ${name}`,
+          description: "Waits for a turn slot.",
+          avatarSeed: `slot-${name.toLowerCase()}`,
+          avatarHue: null,
+          initialMessage: "Hello.",
+          provider: "claude",
+          model: CLAUDE_MODEL,
+        }),
+      ),
+    ),
+  );
+  assert.ok(lead && helper && teammate && chat && second);
+  const everyQueue = () =>
+    [lead, helper, teammate, chat, second].flatMap(({ id }) => host.agents.listQueue(id).deliveries);
+  const everyoneIdle = () =>
+    !everyQueue().some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
+  await waitFor("the first turns to end", everyoneIdle);
+  const makeChannel = (id: string, members: Array<{ id: string }>) =>
+    runCauseEffect(
+      host.agents.channels.command(
+        {
+          type: "save",
+          operationId: id,
+          channelId: id,
+          draft: {
+            name: id,
+            title: "",
+            instructions: "",
+            members: members.map((member) => ({ agentId: member.id })),
+            leadAgentId: members[0]?.id ?? null,
+          },
+        },
+        { id: "local", name: "You" },
+      ),
+    );
+  const askInChannel = (
+    channelId: string,
+    recipientAgentId: string,
+    text: string,
+    replyToMessageId: string | null = null,
+  ) =>
+    runCauseEffect(
+      host.agents.channels.command(
+        {
+          type: "send",
+          operationId: `ask-${text}`,
+          channelId,
+          text,
+          recipientAgentId,
+          replyToMessageId,
+          attachmentDraftIds: [],
+        },
+        { id: "local", name: "You" },
+      ),
+    );
+  const work = await makeChannel("slot-work", [lead, helper, second]);
+  const other = await makeChannel("slot-other", [helper]);
+  const handed = await makeChannel("slot-handed", [chat]);
+  await runCauseEffect(
+    host.agents.channels.command(
+      { type: "set-parallel-limit", operationId: "slot-parallel", channelId: work.id, limit: 3 },
+      { id: "local", name: "You" },
+    ),
+  );
+  turnLimit = 1;
+  await askInChannel(work.id, lead.id, "SLOW-5 lead work.");
+  const leadTurn = await waitFor(
+    "the lead to work",
+    () => host.agents.channels.store.assignments(work.id).find((item) => item.agentId === lead.id)?.turnId,
+  );
+  const fromTeammate = (text: string) =>
+    runCauseEffect(
+      host.mailbox.enqueue({ sender: { kind: "agent", agentId: lead.id }, recipientAgentIds: [teammate.id], text }),
+    );
+  const waitsInQueue = (count: number) =>
+    waitFor(
+      `${count} waiting messages`,
+      () => [helper, teammate, chat, second].flatMap(({ id }) => host.mailbox.queuedDeliveryIds(id)).length === count,
+    );
+  await fromTeammate("ORDER-teammate-old.");
+  await waitsInQueue(1);
+  const request = host.agents.channels.store.tasks(work.id)[0]?.requestMessageId;
+  assert.ok(request);
+  const assign = (recipientAgentId: string, task: string) =>
+    runCauseEffect(
+      host.agents.channels.tool(work.id, lead.id, leadTurn, task, "channel_assign", {
+        recipientAgentId,
+        task,
+        expectedResult: "One word.",
+        sourceMessageIds: [request],
+      }),
+    );
+  await assign(helper.id, "ORDER-assigned.");
+  await waitsInQueue(2);
+  await assign(second.id, "ORDER-continued-by-person.");
+  await waitsInQueue(3);
+  await runCauseEffect(
+    host.agents.channels.handoff({
+      operationId: "slot-handoff",
+      channelId: handed.id,
+      senderAgentId: lead.id,
+      text: "ORDER-handoff.",
+      recipientAgentIds: [chat.id],
+      sourcePaths: [],
+    }),
+  );
+  await waitsInQueue(4);
+  const assigned = host.agents.channels
+    .page(work.id)
+    .messages.find((item) => item.message.text.includes("ORDER-continued-by-person."));
+  assert.ok(assigned);
+  await askInChannel(work.id, second.id, "Also check the end.", assigned.id);
+  await waitFor("the person's request on the subtask", () => {
+    const { store } = host.agents.channels;
+    const task = store.tasks(work.id).find((item) => item.ownerAgentId === second.id);
+    return task && store.message(work.id, task.requestMessageId)?.message.text === "Also check the end.";
+  });
+  await waitsInQueue(4);
+  await askInChannel(other.id, helper.id, "ORDER-person-channel.");
+  await waitsInQueue(5);
+  await runCauseEffect(host.agents.sendMessage({ agentId: chat.id, text: "ORDER-person-chat." }));
+  host.agents.turnLimitsChanged();
+  await waitsInQueue(6);
+  const turnsBefore = turnTexts().length;
+  writeFileSync(join(root, "release-5"), "");
+  const started = () => [
+    ...new Set(
+      turnTexts()
+        .slice(turnsBefore)
+        .flatMap((text) => text.match(/ORDER-[a-z-]+/u)?.[0] ?? []),
+    ),
+  ];
+  await waitFor("all waiting work to start", () => started().length === 6);
+  const order = started();
+  step("one free turn slot", order);
+  assert.deepEqual(
+    order,
+    [
+      "ORDER-continued-by-person",
+      "ORDER-person-channel",
+      "ORDER-person-chat",
+      "ORDER-teammate-old",
+      "ORDER-assigned",
+      "ORDER-handoff",
+    ],
+    "People go first, then the oldest work, also when an agent gave the work in a channel.",
+  );
+
+  await waitFor("all work to end", idle);
+  turnLimit = 8;
+  const picturePath = (index: number) => join(root, `statement-${index}.png`);
+  for (let index = 1; index <= 51; index++) writeFileSync(picturePath(index), `picture ${index}`);
+  const drafts = async (from: number, through: number) =>
+    (
+      await runCauseEffect(
+        host.agents.prepareAttachments(
+          Array.from({ length: through - from + 1 }, (_, index) => picturePath(from + index)),
+        ),
+      )
+    ).map(({ id }) => id);
+  const sendFiles = (text: string, attachmentDraftIds: string[]) =>
+    runCauseEffect(host.agents.sendMessage({ agentId: agent.id, text, attachmentDraftIds }));
+  await send("SLOW-6 turn.");
+  await waitFor("the sixth slow turn", () => status("SLOW-6 turn.") === "running");
+  await sendFiles("Fifty files.", await drafts(1, 50));
+  await assert.rejects(drafts(1, 51), "One selection of 51 files is refused.");
+  await assert.rejects(
+    sendFiles("Too many files.", [...(await drafts(1, 50)), ...(await drafts(51, 51))]),
+    "A message with 51 files is refused.",
+  );
+  const fifty = await waitFor("the queued message with 50 files", () => byText("Fifty files."));
+  assert.equal(fifty.attachments.length, 50, "The message keeps its 50 files.");
+  const olderSave = {
+    action: "save" as const,
+    deliveryId: fifty.id,
+    editId: "edit-older",
+    text: "Fifty files, edited.",
+    keepAttachmentIds: fifty.attachments.slice(1, 10).map(({ id }) => id),
+    attachmentDraftIds: [],
+  };
+  const olderEdit = (input: Parameters<typeof host.agents.editQueuedMessage>[1]) =>
+    runCauseEffect(host.agents.editQueuedMessage(agent.id, input, undefined, 10));
+  await olderEdit({ action: "begin", deliveryId: fifty.id, editId: "edit-older" });
+  await olderEdit(olderSave);
+  const kept = () => byText("Fifty files, edited.")?.attachments.map(({ id }) => id);
+  const expected = fifty.attachments.slice(1).map(({ id }) => id);
+  assert.deepEqual(kept(), expected, "An edit from an older app removes one shown file and keeps the 40 hidden files.");
+  await olderEdit(olderSave);
+  assert.deepEqual(kept(), expected, "The same Save again changes nothing.");
+  await edit({ action: "begin", deliveryId: fifty.id, editId: "edit-current" });
+  await edit({ ...olderSave, editId: "edit-current", text: "Twelve files.", keepAttachmentIds: expected.slice(0, 12) });
+  assert.equal(byText("Twelve files.")?.attachments.length, 12, "A current app removes any file.");
+  writeFileSync(join(root, "release-6"), "");
+  await waitFor("the message with 12 pictures to complete", () => status("Twelve files.") === "completed");
+  const pictureTurn = turnTexts().find((text) => text.includes("Twelve files.")) ?? "";
+  const twelve = byText("Twelve files.");
+  const delivery = twelve && host.mailbox.getDelivery(twelve.id);
+  assert.ok(delivery, "The delivery with 12 pictures is stored.");
+  const input = deliveryPromptInput(delivery, {
+    agentNames: new Map(),
+    snapshot: { agentId: agent.id, threadId: null, activeTurnId: null, revision: 0, messages: [] },
+    routineRun: null,
+    provider: "codex",
+  });
+  const directPictures = input.filter((item) => item.type === "localImage").length;
+  const linkedPictures = input.filter((item) => item.type === "mention").length;
+  assert.deepEqual([directPictures, linkedPictures], [10, 2], "Two of the 12 pictures go to the model as paths.");
+  assert.equal(pictureTurn.match(/- statement-\d+\.png: /gu)?.length, 12, "The prompt lists the path of each picture.");
+  assert.ok(pictureTurn.includes("at most 10 pictures directly"), "The prompt says how to see the other pictures.");
+  step("50 files, an edit from an older app and 10 direct pictures", {
+    kept: expected.length,
+    directPictures,
+    linkedPictures,
+  });
 
   report.passed = true;
 } catch (error) {

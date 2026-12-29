@@ -19,24 +19,34 @@ Each webhook routine has its own URL and secret. A host can have at most 64 webh
 
 You can also ask an agent in chat to make a webhook routine. The agent calls
 `openbot.create_webhook_routine` and tells you the URL and the request format. It does not get the
-secret. A card in the chat shows the URL; press the regenerate button on the card to make the
+secret. A card in the chat shows the URL; press **New secret** on the card to make the
 secret, then copy it. Only a person who can manage the host's webhook routines sees the card. When
 the agent makes the routine for another agent, get the secret in that agent's routine editor.
 
 The agent can also add the secret to the sender itself, for example when it sets up the sender
-through an API. Press **Give the signing secret to <agent>** (the agent button next to the
-regenerate button) on the card or in the routine editor, and confirm. The host makes a new secret
+through an API. On the card or in the routine editor, open the menu next to **New secret**, select
+**Give a new secret to <agent>**, and confirm. The host makes a new secret
 and saves it as an API key of that agent only, with a name such as `WEBHOOK_SECRET_3F2A…` (the routine ID in upper case, with no dashes). The old
 secret stops working immediately. Nobody copies the secret, and it does not show in the chat. The
-agent reads it from the key file (`openbot.list_api_keys` gives the path). When you regenerate the
+agent reads it from the key file (`openbot.list_api_keys` gives the path). When you make a new
 secret or use the sender's secret later, the host also updates the key. When you delete the
-routine or change its trigger to a schedule, the host deletes the key. A channel routine has no single agent, so it does not show the
-button.
+routine or change its trigger to a schedule, the host deletes the key. A channel routine has no single agent, so it does not show this
+item. While a new secret shows, the menu is hidden until you press **Done**, because giving makes
+another secret and the shown one stops working. When both the agent and you need the same secret,
+give it to the agent first, then press **New secret** and copy the new secret.
 
 To change the event type or the filters from the chat, ask the agent: it calls
 `openbot.update_webhook_routine`. You can also change them on the card and press **Save**. The URL
 and the secret stay the same. Only a person's message can start these tools: a routine run or
-another agent's message cannot make or change a webhook routine.
+another agent's message cannot make or change a webhook routine. On a server, the message must come
+from the owner or an admin, as in the routine settings; a member's message cannot. A message in a
+thread that the agent started, in a channel or in a chat app cannot start them either. The agent
+gets the cause and the next step for the person, and does not try again.
+
+The desktop app and the web client show the card in the main chat and in a side thread, where you
+asked for the routine. In the phone app, tap the routine in the chat, or open it in the agent's
+**Routines** list. Its settings have **New secret**. A member of a server does not see webhook routines
+in the list.
 
 To replace the secret, make a new one in the routine editor and update the sender. The old secret
 stops working immediately. A secret has the format `whsec_<44 base64 characters>`, as the
@@ -74,8 +84,8 @@ the relay, so it does not show whether a sender can reach the URL.
 
 ## Send a request
 
-Send a `POST` request with `Content-Type: application/json` to the routine URL. The body has this
-shape:
+Send a `POST` request with `Content-Type: application/json` to the routine URL. A JSON type with a
+`+json` suffix, such as `application/cloudevents+json`, also works. The body has this shape:
 
 ```json
 {
@@ -114,7 +124,7 @@ pointer selects all of `data`. A routine can have at most 128 filters.
 | `X-OpenBot-Delivery-Id` | A unique ID for this event. Use 1 to 256 ASCII letters, digits, `.`, `_`, `:`, or `-`. The first character is a letter or a digit. |
 | `X-OpenBot-Signature` | `sha256=` and the lowercase hexadecimal HMAC-SHA256 |
 
-The HMAC key is the routine secret. The signed bytes are `<timestamp>.<deliveryId>.<body>`. Use the
+The HMAC key is the routine secret: its whole text, with `whsec_`. The signed bytes are `<timestamp>.<deliveryId>.<body>`. Use the
 exact body bytes that you send. Do not parse and serialize the body again after you sign it. The
 timestamp must be within 5 minutes of the host clock.
 
@@ -154,7 +164,7 @@ if (response.status !== 200 && response.status !== 202) {
 | `401` | A header or the signature is not valid, or the timestamp is not within 5 minutes of the host clock. | No. Correct the secret, the headers, or the clock. |
 | `404` | The host does not know the route. | No |
 | `413` | The body is larger than 512 KiB (64 KiB on an older server), or the routine instruction and the event together are longer than 100,000 characters. | No. Send less data or shorten the instruction. |
-| `415` | `Content-Type` is not `application/json`. A request with the [URL token](#url-token-senders) can also use `application/x-www-form-urlencoded`. | No |
+| `415` | `Content-Type` is not `application/json` or an `application/` type that ends in `+json`. A request with the [URL token](#url-token-senders) can also use `application/x-www-form-urlencoded`. | No |
 | `429` | Too many requests to this route from your address. | Yes, later |
 | `503` | The host is offline or busy. The relay does not know the route, the host cannot read the secret, or the agent or channel cannot take a run now. | Yes, later, with the same delivery ID |
 | `504` | The relay sent the event to the host, but the host did not answer in 2.5 seconds. The host can have saved the event and started the run. | Yes, with the same delivery ID |
@@ -186,8 +196,8 @@ you cannot give them the OpenBot secret:
 
 1. Copy the URL of the routine into the sender.
 2. Copy the signing secret that the sender shows.
-3. In the routine editor or on the chat card, select **Use the sender's secret** (the key button
-   next to the regenerate button), paste the secret, and select **Use secret**. The previous secret
+3. In the routine editor or on the chat card, open the menu next to **New secret**, select **Use the
+   sender's secret**, paste the secret, and select **Use secret**. The previous secret
    stops working immediately.
 
 | Header | Value |
@@ -199,6 +209,7 @@ you cannot give them the OpenBot secret:
 Svix also sends these headers with the `svix-` prefix. OpenBot accepts both names. The signed bytes
 are `<webhook-id>.<webhook-timestamp>.<body>`. The HMAC key is the base64 data after `whsec_` in the
 secret, as the specification says, or the complete secret as UTF-8 text, as Composio uses it.
+The data after `whsec_` can be base64 or base64url, with or without the `=` padding.
 A secret that an older OpenBot version made is base64url (`-` and `_`, no `=`). Standard Webhooks
 senders need base64, so make a new secret in the routine editor and copy it into the sender.
 
@@ -224,8 +235,8 @@ older OpenBot version cannot check this format, and the relay answers `401`.
 
 Some senders cannot make the OpenBot signature, for example Tally and Gumroad. Give these senders the
 **URL with secret**.
-OpenBot shows it next to the signing secret, at the same time as the secret: when you make the routine
-or make a new secret. The URL with secret is the routine URL followed by `/<token>`. The token comes
+OpenBot shows it at the same time as the signing secret, when you make the routine or make a new
+secret: press **Sender cannot sign?** below the secret. The URL with secret is the routine URL followed by `/<token>`. The token comes
 from the signing secret, so a new secret makes a new token and the old token stops working. A sender
 secret that you paste does not show a URL with secret; make a new secret to get one.
 
@@ -240,7 +251,8 @@ For a Tally form, open **Integrations** > **Webhooks** and paste the URL with se
 URL. Do not add a signing secret in Tally: OpenBot does not check the `Tally-Signature` header. Set
 the event type of the routine to `FORM_RESPONSE`, and use filters such as `/data/formName`.
 
-The body can be any JSON value or an `application/x-www-form-urlencoded` form. OpenBot reads the
+The body can be any JSON value, also with a `+json` content type such as
+`application/cloudevents+json`, or an `application/x-www-form-urlencoded` form. OpenBot reads the
 request as follows:
 
 | Event field | Value |
