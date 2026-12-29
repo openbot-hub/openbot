@@ -551,6 +551,7 @@
     "./team-protocol/studio-share-v1": "./src/team-protocol/studio-share-v1.ts",
     "./team-protocol/attachment-preview-v1": "./src/team-protocol/attachment-preview-v1.ts",
     "./team-protocol/attachment-ranges-v1": "./src/team-protocol/attachment-ranges-v1.ts",
+    "./team-protocol/file-ranges-v1": "./src/team-protocol/file-ranges-v1.ts",
     "./team-protocol/inline-file-bodies-v1": "./src/team-protocol/inline-file-bodies-v1.ts",
     "./team-protocol/capability-session-v1": "./src/team-protocol/capability-session-v1.ts",
     "./team-protocol/frame-deflate-v1": "./src/team-protocol/frame-deflate-v1.ts",

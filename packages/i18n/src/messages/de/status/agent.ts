@@ -280,6 +280,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} hat diese Frage beantwortet.",
   "status.agent.uiBlockClosedByMessage": "Durch neue Nachricht geschlossen",
   "status.agent.emailClosedByMessage": "Die E-Mail wurde nicht gesendet. Durch neue Nachricht geschlossen.",
+  "status.agent.emailNotSent": "OpenBot hat diese E-Mail nicht gesendet. {reason}",
   "status.agent.vaultPasswordNotSaved": "Passwort nicht im Vault gespeichert: {name}",
   "status.agent.apiKeyScope.label": "Speichern für",
   "status.agent.apiKeyScope.vault": "Alle Agenten (Vault)",
@@ -294,6 +295,9 @@ export const messages = {
   "status.agent.health.submit": "Senden",
   "status.agent.health.shared": "Gesundheitsdaten geteilt",
   "status.agent.health.saved": "In Apple Health gespeichert",
+  "status.agent.health.lateDenied": "In Apple Health nicht erlaubt: {entries}",
+  "status.agent.health.lateFailed": "Nicht in Apple Health gespeichert: {entries}",
+  "status.agent.health.lateTyped": "Ich habe eine Antwort in die Karte getippt. Frag mich in diesem Chat danach.",
   "status.agent.nextStepContinues":
     "Der Agent hat vor dem nächsten Schritt angehalten. Er macht weiter ({current} von {limit}).",
   "status.agent.planContinues": "Der Plan hat offene Schritte. Der Agent macht weiter ({current} von {limit}).",

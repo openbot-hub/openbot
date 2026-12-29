@@ -431,6 +431,8 @@ export const messages = {
     "Akıllı Uygulama Denetimi gibi Windows güvenlik ayarları bu sağlayıcının başlamasını engelledi. Başka bir sağlayıcı kullanın.",
   "error.provider.windowsBlockedStart":
     "OpenBot'u çalıştıran bilgisayardaki Windows veya bir güvenlik programı, örneğin Akıllı Uygulama Denetimi ya da bir virüsten koruma programı, {provider} uygulamasının başlamasını engellemiş olabilir. Tekrar deneyin. Yine başarısız olursa başka bir sağlayıcı kullanın.",
+  "error.provider.processLimitStart":
+    "{provider} başlatılamadı, çünkü OpenBot'u çalıştıran bilgisayar veya sunucu şu anda daha fazla işlem başlatamıyor. Diğer ajanların bitirmesini bekleyin, ardından tekrar deneyin. Devam ederse OpenBot'u yeniden başlatın veya o bilgisayarın ya da sunucunun işlem sınırını artırın.",
   "error.provider.windowsBlockedUpdate":
     "Windows veya bu bilgisayardaki bir güvenlik programı, örneğin Akıllı Uygulama Denetimi ya da bir virüsten koruma programı, yeni {provider} sürümünün bir dosyasını engelledi. OpenBot geçerli sürümü kullanmaya devam ediyor.",
   "error.provider.opencodeDatabaseNewer":
@@ -526,6 +528,8 @@ export const messages = {
     "Grok hizmetine bağlanamıyor. İnternet bağlantınızı kontrol edin, ardından mesajı yeniden gönderin.",
   "error.provider.grokRefused":
     "Grok modeli bu isteği reddetti. İsteği değiştirin veya bu ajan için başka bir model seçin, ardından yeniden deneyin.\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    '{provider} eski motoruyla bu ajanın araçlarını kullanamıyor. Bu özel ACP ajanını düzenleyin, Argümanlar bölümünün sonuna "--agent-engine=v3" ekleyin ve mesajı yeniden gönderin. Kiro CLI 2.36 veya üzeri gerekir.',
   "error.provider.antigravityRemoteWindowsSignIn":
     "Windows ana bilgisayarında Gemini, Google sayfasını ana bilgisayarın kendisinde açar. Gemini'yi ana bilgisayarda bağlayın.",
   "error.provider.cursorArchivePath": "Cursor arşivinde beklenmeyen bir dosya var.",

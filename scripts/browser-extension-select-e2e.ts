@@ -42,6 +42,7 @@ Object.assign(globalThis, {
   asks,
   run: (command) =>
     runCommand(command, {
+      agentId: "e2e-agent",
       groupId: null,
       allow: async (kind, url, detail) => { asks.push({ kind, url, detail, action: command.kind }); },
       addToGroup: async () => undefined,
@@ -497,9 +498,11 @@ try {
   await waitForGroup("child", OPENBOT_GROUP_TITLE, 5_000);
   await worker.evaluate(`(() => {
     const attach = chrome.debugger.attach;
-    chrome.debugger.attach = async () => { chrome.debugger.attach = attach; throw new Error("Cannot attach"); };
+    globalThis.allowAttach = () => { chrome.debugger.attach = attach; };
+    chrome.debugger.attach = async () => { throw new Error("Cannot attach"); };
   })()`);
   await agentOpens("unattached");
+  await worker.evaluate("globalThis.allowAttach()");
   assert.equal((await placeOf("unattached"))?.group, OPENBOT_GROUP_TITLE);
   const closing = await agentOpens("closing");
   await agentRuns({ kind: "close_tab", tabId: closing.id });

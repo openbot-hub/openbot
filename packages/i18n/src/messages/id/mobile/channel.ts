@@ -36,7 +36,7 @@ export const messages = {
   "mobile.channel.task.failed": "Gagal",
   "mobile.channel.task.paused": "Dijeda",
   "mobile.channel.task.resume": "Lanjutkan",
-  "mobile.channel.task.reassign": "Alihkan tugas",
+  "mobile.channel.task.reassign": "Alihkan",
   "mobile.channel.task.cancel": "Batalkan tugas",
   "mobile.channel.task.assignmentLoop":
     "{names} terlalu sering saling mengalihkan tugas ini. Tugas dihentikan untuk mencegah pengulangan tanpa akhir.",

@@ -123,6 +123,7 @@ declare namespace chrome {
       id?: number;
       openerTabId?: number;
       url?: string;
+      pendingUrl?: string;
       title?: string;
       active: boolean;
       windowId: number;

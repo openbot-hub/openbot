@@ -446,6 +446,8 @@ export const messages = {
     "Le impostazioni di sicurezza di Windows, come Smart App Control, hanno impedito l'avvio di questo provider. Usa un altro provider.",
   "error.provider.windowsBlockedStart":
     "Windows o un programma di sicurezza del computer che esegue OpenBot potrebbe aver impedito l'avvio di {provider}, ad esempio Smart App Control o un antivirus. Riprova. Se non riesce di nuovo, usa un altro provider.",
+  "error.provider.processLimitStart":
+    "{provider} non è riuscito ad avviarsi, perché il computer o il server che esegue OpenBot non può avviare altri processi in questo momento. Attendi che altri agenti finiscano, poi riprova. Se continua, riavvia OpenBot o aumenta il limite di processi di quel computer o server.",
   "error.provider.windowsBlockedUpdate":
     "Windows o un programma di sicurezza di questo computer, come Smart App Control o un antivirus, ha bloccato un file della nuova versione di {provider}. OpenBot continua a usare la versione attuale.",
   "error.provider.opencodeDatabaseNewer":
@@ -542,6 +544,8 @@ export const messages = {
     "Grok non riesce a connettersi al suo servizio. Controlla la connessione a internet, poi invia di nuovo il messaggio.",
   "error.provider.grokRefused":
     "Il modello Grok ha rifiutato questa richiesta. Modifica la richiesta o scegli un altro modello per questo agente, poi riprova.\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    "{provider} non può usare gli strumenti di questo agente con il suo motore precedente. Modifica questo agente ACP personalizzato, aggiungi «--agent-engine=v3» alla fine di Argomenti e invia di nuovo il messaggio. Serve Kiro CLI 2.36 o successivo.",
   "error.provider.antigravityRemoteWindowsSignIn":
     "Su un host Windows, Gemini apre la pagina di Google sull’host stesso. Connetti Gemini sul computer host.",
   "error.provider.cursorArchivePath": "L'archivio di Cursor ha un file inatteso.",

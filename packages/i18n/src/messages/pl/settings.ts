@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Zwarta",
   "settings.chatLineSpacing.regular": "Normalna",
   "settings.chatLineSpacing.relaxed": "Luźna",
+  "settings.chatWidth.title": "Szerokość czatu",
+  "settings.chatWidth.description": "Ile miejsca zajmują wiadomości w szerokim oknie.",
+  "settings.chatWidth.narrow": "Wąska",
+  "settings.chatWidth.default": "Domyślna",
+  "settings.chatWidth.full": "Pełna",
   "settings.motion.title": "Ruch",
   "settings.backgroundBlur.title": "Rozmycie tła",
   "settings.backgroundBlur.description":

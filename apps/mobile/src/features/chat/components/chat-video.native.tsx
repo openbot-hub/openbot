@@ -25,6 +25,7 @@ import { Play, VideoOff } from "@/shared/ui/icons";
 import { attachmentFrame, FILL, FRAME_RADIUS, MAX_FRAME_WIDTH } from "../model/attachment-frame";
 import { photoLibraryUri } from "../model/photo-library-uri";
 import { playbackTime } from "../model/playback-time";
+import { limitPlayerBuffer } from "../model/player-buffer";
 import { shareTypeOptions } from "../model/share-file-type";
 import {
   PhotosAccessDenied,
@@ -80,6 +81,7 @@ export function useVideoPoster(key: string, uri: string | null) {
     }
     let active = true;
     const player = createVideoPlayer(uri);
+    limitPlayerBuffer(player, "poster");
     player.muted = true;
     let released = false;
     let frameStarted = false;

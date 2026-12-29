@@ -97,6 +97,7 @@ import { customProvidersOn, openCodeSignInMessage } from "./../opencode-config";
 import { readOpenCodeGoUsage } from "./../opencode-usage";
 import type { ProcessConfinement } from "../process-confinement";
 import type { RunningProcess } from "../process-launch";
+import { ProcessLimitStartError, processLimitStart, processLimitStartOf } from "../process-limit-start";
 import {
   type AccountLoginCompletedResult,
   type AccountReadResult,
@@ -1234,11 +1235,20 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   wakesAfterIdleStop(provider: AgentProvider): boolean {
+    return this.#mayStartInQueue(provider) && this.#stoppedForIdleness.has(provider) && this.#released.has(provider);
+  }
+
+  startsAfterStore(provider: AgentProvider): boolean {
+    return (
+      this.wakesAfterIdleStop(provider) ||
+      (this.#mayStartInQueue(provider) && (this.#providerStarts.has(provider) || this.#exitRecovery.has(provider)))
+    );
+  }
+
+  #mayStartInQueue(provider: AgentProvider): boolean {
     return (
       this.#status.phase === "ready" &&
       !this.#hooks.isStopping() &&
-      this.#stoppedForIdleness.has(provider) &&
-      this.#released.has(provider) &&
       !this.#clients.has(provider) &&
       !this.#off.has(provider) &&
       !this.#startFailures.has(provider) &&
@@ -2415,11 +2425,9 @@ export class ProviderRuntime implements ProviderPort {
     );
     if (this.#clients.has(provider)) return;
     const status = this.#status.providers?.find((candidate) => candidate.id === provider);
-    return yield* new ProviderOperationFailed({
-      cause: new Error(
-        status?.message ?? sourceText("error.provider.cliNotReady", { provider: agentProviderName(provider) }),
-      ),
-    });
+    const message =
+      status?.message ?? sourceText("error.provider.cliNotReady", { provider: agentProviderName(provider) });
+    return yield* new ProviderOperationFailed({ cause: processLimitStartOf(message) ?? new Error(message) });
   }).bind(this);
 
   readonly refreshProviders = Effect.fn("ProviderRuntime.refreshProviders")(function* (
@@ -4738,6 +4746,10 @@ export class ProviderRuntime implements ProviderPort {
     );
   }).bind(this);
 
+  runningClients(): AgentClient[] {
+    return [...this.#clients.values(), ...[...this.#confined.values()].map((confined) => confined.client)];
+  }
+
   readonly dispose = Effect.fn("ProviderRuntime.dispose")(function* (this: ProviderRuntime) {
     this.#disposals += 1;
     for (const timer of this.#restartTimers.values()) clearTimeout(timer);
@@ -4761,11 +4773,7 @@ export class ProviderRuntime implements ProviderPort {
     const stopCliLogins = this.#cliLogin.dispose();
     this.#providerConnectionCommands.clear();
     yield* stopCliLogins;
-    const clients = [
-      ...this.#clients.values(),
-      ...[...this.#confined.values()].map((confined) => confined.client),
-      ...(loginClient ? [loginClient] : []),
-    ];
+    const clients = [...this.runningClients(), ...(loginClient ? [loginClient] : [])];
     this.#clients.clear();
     this.#confined.clear();
     yield* Scope.close(this.#scope, Exit.void);
@@ -4941,6 +4949,10 @@ export class ProviderRuntime implements ProviderPort {
     }
   });
 
+  #startError(provider: AgentProvider, error: unknown): unknown {
+    return processLimitStart(agentProviderName(provider), error) ?? this.#withExitDetail(error);
+  }
+
   #withExitDetail<E>(error: E): E | AgentProcessExitError {
     if (!(error instanceof AgentProcessExitError)) return error;
     const detailed = error.withDetail(this.#redactMcp);
@@ -5078,7 +5090,15 @@ export class ProviderRuntime implements ProviderPort {
         (client) => (transferred ? Effect.void : client.stop().pipe(Effect.catch(() => Effect.void))),
       );
     },
-    Effect.mapError((failure) => new ProviderOperationFailed({ cause: this.#withExitDetail(failure.cause) })),
+    (effect, provider) =>
+      effect.pipe(
+        Effect.mapError(
+          ({ cause }) =>
+            new ProviderOperationFailed({
+              cause: this.#startError(provider, cause),
+            }),
+        ),
+      ),
   );
 
   readonly #activateProviderClient = Effect.fn("ProviderRuntime.activateClient")(function* (
@@ -5272,7 +5292,7 @@ export class ProviderRuntime implements ProviderPort {
           message,
           email: this.#accounts.get(provider)?.email ?? null,
         }
-      : error instanceof CodexCliError || cliFailed
+      : error instanceof CodexCliError || error instanceof ProcessLimitStartError || cliFailed
         ? providerFailureStatus(provider, error, version)
         : {
             state: "sign-in-required" as const,
@@ -5806,7 +5826,7 @@ export class ProviderRuntime implements ProviderPort {
               const thrown = problem.cause;
               if (this.#clients.has(provider)) return null;
               if (thrown instanceof AgentStartEnded) return this.#showStartStopped(provider);
-              const error = this.#withExitDetail(thrown);
+              const error = this.#startError(provider, thrown);
               logger.warn("A provider did not start.", {
                 provider,
                 stage,
@@ -5814,7 +5834,8 @@ export class ProviderRuntime implements ProviderPort {
                 timeout: isProviderTimeout(error),
                 message: shortenDiagnostic(this.#redactMcp(error instanceof Error ? error.message : String(error))),
               });
-              if (stage === "initialize" && cli?.source === "managed" && !isProviderTimeout(error))
+              const processLimited = error instanceof ProcessLimitStartError;
+              if (stage === "initialize" && cli?.source === "managed" && !isProviderTimeout(error) && !processLimited)
                 noteManagedStartFailure(cli.executable);
               const timedOut = isProviderTimeout(error);
               if (timedOut && stage === "initialize" && !options.forAgent)
@@ -5881,7 +5902,7 @@ export class ProviderRuntime implements ProviderPort {
                 const quiet = options.quietWindowsBlock && message === sourceText("error.provider.windowsBlocked");
                 if (alreadyReported || options.forAgent) this.#recordProviderError(provider, failed);
                 else if (!quiet) this.#emitProviderError(provider, "start_failed", failed);
-                if (!(failed instanceof ProviderTempDiskSpaceError) && !unreachable) {
+                if (!(failed instanceof ProviderTempDiskSpaceError) && !unreachable && !processLimited) {
                   if (this.#countStartFailure(provider, message))
                     return stage === "initialize" &&
                       !disposed() &&

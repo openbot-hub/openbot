@@ -86,6 +86,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "자동은 입력할 때 쓰는 키보드의 언어를 사용하고, 없으면 휴대전화 설정에서 지원되는 첫 번째 언어를 사용해요.",
   "mobile.settings.dictation.serviceFooter": "자동이면 음성 서비스가 언어를 알아내요.",
+  "mobile.settings.dictation.modelFooter":
+    "자동이면 모델이 언어를 알아내요. 언어를 선택하면 다른 언어로 말한 내용도 그 언어로 적힐 수 있어요.",
   "mobile.settings.dictation.automatic": "자동",
   "mobile.settings.dictation.otherEngineInUse":
     "음성 인식에 {model}을(를) 쓰고 있어요. 이 모델은 받아쓰기 언어를 쓰지 않아요. 이 언어로 받아쓰려면 휴대폰 음성 인식을 쓰세요.",

@@ -1988,6 +1988,12 @@ async function main(): Promise<void> {
       registers: false,
       asksOffer: true,
     };
+    const atlas = {
+      mcpUrl: "https://mcp.mongodb.com/",
+      issuer: "https://authorize.mongodb.com",
+      registers: false,
+      asksOffer: true,
+    };
     for (const { name, options } of [
       { name: "godaddy-new-client-opens-no-page", options: goDaddy },
       { name: "godaddy-document-client-opens-no-page", options: { ...goDaddy, stored: "document" as const } },
@@ -1996,6 +2002,12 @@ async function main(): Promise<void> {
       {
         name: "xero-web-client-opens-no-page",
         options: { ...xero, offeredRedirect: MCP_SIGN_IN_RETURN_URLS.web },
+      },
+      { name: "atlas-new-client-opens-no-page", options: atlas },
+      { name: "atlas-document-client-opens-no-page", options: { ...atlas, stored: "document" as const } },
+      {
+        name: "atlas-web-client-opens-no-page",
+        options: { ...atlas, offeredRedirect: MCP_SIGN_IN_RETURN_URLS.web },
       },
     ]) {
       const entry = await heyGenCase(name, options);
@@ -2011,6 +2023,7 @@ async function main(): Promise<void> {
     for (const { name, options } of [
       { name: "godaddy-sign-in-app-signs-in", options: { ...goDaddy, stored: "app" as const } },
       { name: "xero-sign-in-app-signs-in", options: { ...xero, stored: "app" as const } },
+      { name: "atlas-sign-in-app-signs-in", options: { ...atlas, stored: "app" as const } },
       {
         name: "godaddy-address-with-another-sign-in-server-signs-in",
         options: { ...goDaddy, issuer: "https://sign-in.e2e.example" },

@@ -1,6 +1,7 @@
 import type {
   AccountDeletionStatus,
   AccountSession,
+  AgentPictureRequest,
   AppAppearancePreference,
   AppInfo,
   ApprovalAutomationPreference,
@@ -18,6 +19,7 @@ import { describe, expect, it } from "vitest";
 import {
   decodeAccountDeletionStatus,
   decodeAccountSessions,
+  decodeAgentPictureRequest,
   decodeAnalyticsPreference,
   decodeAppAppearancePreference,
   decodeAppBehaviorPreference,
@@ -89,6 +91,14 @@ const updateStatus = {
   message: null,
   errorCode: null,
 } satisfies UpdateStatus;
+
+const agentPictureRequest = {
+  requestId: "request-1",
+  avatarSeed: "agent-1",
+  avatarHue: 215,
+  avatarColor: null,
+  photo: null,
+} satisfies AgentPictureRequest;
 
 const detectedServer = {
   id: "ollama",
@@ -562,6 +572,12 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     { serverId: "local", workflowId: "workflow-1" } satisfies WorkflowNotificationOpenedEvent,
   ],
   ["opened follow-ups", decodeFollowUpsOpenedEvent, { serverId: "local" }],
+  ["agent picture request", decodeAgentPictureRequest, agentPictureRequest],
+  [
+    "agent picture request with a photo",
+    decodeAgentPictureRequest,
+    { ...agentPictureRequest, photo: { mimeType: "image/webp", bytes: new Uint8Array([1]) } },
+  ],
   ["chat windows", decodeChatWindowTargets, [{ serverId: "local", agentId: "agent-1" }]],
   ["a back swipe", decodeNavigationSwipe, "back"],
   ["a forward swipe", decodeNavigationSwipe, "forward"],
@@ -760,6 +776,16 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
     { serverId: "local", agentId: "agent-1", threadId: null, channelId: 7 },
   ],
   ["opened follow-ups without a server", decodeFollowUpsOpenedEvent, {}],
+  [
+    "agent picture request with a color that is not hex",
+    decodeAgentPictureRequest,
+    { ...agentPictureRequest, avatarColor: "url(x)" },
+  ],
+  [
+    "agent picture request with an SVG photo",
+    decodeAgentPictureRequest,
+    { ...agentPictureRequest, photo: { mimeType: "image/svg+xml", bytes: new Uint8Array([1]) } },
+  ],
   ["opened workflow notification without a workflow", decodeWorkflowNotificationOpenedEvent, { serverId: "local" }],
   ["a chat window without an agent", decodeChatWindowTargets, [{ serverId: "local" }]],
   ["chat windows that are not a list", decodeChatWindowTargets, { serverId: "local", agentId: "agent-1" }],

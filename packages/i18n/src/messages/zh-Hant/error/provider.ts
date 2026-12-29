@@ -381,6 +381,8 @@ export const messages = {
   "error.provider.windowsBlocked": "Windows 安全設定（例如智慧應用控制）阻止了此供應商啟動。請使用其他供應商。",
   "error.provider.windowsBlockedStart":
     "執行 OpenBot 的電腦上的 Windows 或安全程式（例如智慧應用控制或防毒軟體）可能阻止了 {provider} 啟動。請重試。如果再次失敗，請使用其他供應商。",
+  "error.provider.processLimitStart":
+    "{provider} 無法啟動，因為執行 OpenBot 的電腦或伺服器現在無法啟動更多程序。請等待其他智慧體完成，然後重試。如果問題持續，請重新啟動 OpenBot，或提高該電腦或伺服器的程序上限。",
   "error.provider.windowsBlockedUpdate":
     "Windows 或此電腦上的安全程式（例如智慧應用控制或防毒軟體）阻止了 {provider} 新版本的一個檔案。OpenBot 會繼續使用目前版本。",
   "error.provider.opencodeDatabaseNewer":
@@ -464,6 +466,8 @@ export const messages = {
   "error.provider.antigravityConnectionLost": "Gemini 與其代理的連線已斷開，已停止。請傳送一條訊息以繼續。",
   "error.provider.grokConnectionFailed": "Grok 無法連線到其服務。請檢查網路連線，然後重新發送訊息。",
   "error.provider.grokRefused": "Grok 模型拒絕了此請求。請修改請求，或為此智慧體選擇其他模型，然後重試。\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    "{provider} 在舊引擎上無法使用該助手的工具。編輯該自定義 ACP 助手，在命令引數末尾新增「--agent-engine=v3」，然後重新發送訊息。需要 Kiro CLI 2.36 或更高版本。",
   "error.provider.antigravityRemoteWindowsSignIn":
     "在 Windows 主機上，Gemini 會在主機本身開啟 Google 頁面。請在主機電腦上連線 Gemini。",
   "error.provider.cursorArchivePath": "Cursor 壓縮檔中有意外的檔案。",

@@ -415,6 +415,8 @@ export const messages = {
     "منعت إعدادات أمان Windows، مثل التحكم الذكي في التطبيقات، هذا المزوّد من البدء. استخدم مزوّدًا آخر.",
   "error.provider.windowsBlockedStart":
     "ربما منع Windows أو برنامج أمان على الكمبيوتر الذي يشغّل OpenBot بدء {provider}، مثل التحكم الذكي في التطبيقات أو برنامج مكافحة فيروسات. حاول مرة أخرى. إذا فشل مجددًا، فاستخدم مزوّدًا آخر.",
+  "error.provider.processLimitStart":
+    "تعذّر بدء {provider}، لأن الكمبيوتر أو الخادم الذي يشغّل OpenBot لا يمكنه بدء عمليات أخرى الآن. انتظر حتى ينتهي الوكلاء الآخرون، ثم حاول مرة أخرى. إذا استمرت المشكلة، فأعد تشغيل OpenBot أو ارفع حد العمليات على ذلك الكمبيوتر أو الخادم.",
   "error.provider.windowsBlockedUpdate":
     "حظر Windows أو برنامج أمان على هذا الكمبيوتر، مثل التحكم الذكي في التطبيقات أو برنامج مكافحة فيروسات، ملفًا من الإصدار الجديد من {provider}. يواصل OpenBot استخدام الإصدار الحالي.",
   "error.provider.opencodeDatabaseNewer":
@@ -504,6 +506,8 @@ export const messages = {
     "لا يستطيع Grok الاتصال بخدمته. تحقق من اتصالك بالإنترنت، ثم أرسل الرسالة مرة أخرى.",
   "error.provider.grokRefused":
     "رفض نموذج Grok هذا الطلب. غيّر الطلب، أو اختر نموذجًا آخر لهذا الوكيل، ثم حاول مرة أخرى.\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    'لا يمكن لـ {provider} استخدام أدوات هذا الوكيل في محركه الأقدم. عدّل وكيل ACP المخصص هذا، وأضف "--agent-engine=v3" في نهاية الوسائط، ثم أرسل الرسالة مرة أخرى. يتطلب هذا Kiro CLI 2.36 أو أحدث.',
   "error.provider.antigravityRemoteWindowsSignIn":
     "على مضيف Windows، يفتح Gemini صفحة Google على المضيف نفسه. اربط Gemini على الكمبيوتر المضيف.",
   "error.provider.cursorArchivePath": "يحتوي أرشيف Cursor على ملف غير متوقع.",

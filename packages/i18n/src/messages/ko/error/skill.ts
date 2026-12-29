@@ -54,6 +54,8 @@ export const messages = {
     "이 에이전트의 자체 {slug} 스킬은 이 스킬의 이전 수정본이에요. 그 파일을 이 수정본으로 바꾼 다음 스킬을 다시 추가해 주세요.",
   "error.skill.managedSlug":
     "OpenBot은 모든 에이전트에 자체 {slug} 스킬을 제공해요. 이 스킬에는 다른 이름을 지정해 주세요.",
+  "error.skill.managedReadOnly":
+    "기본 제공 스킬 {slug}은(는) 읽기 전용이에요. 개인 규칙을 추가하려면 에이전트 설정에서 지침을 여세요.",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md가 64KB보다 커요. 게시하기 전에 줄여 주세요.",
   "error.skill.localNoRevisions": "로컬 스킬에 게시된 수정본이 없어요.",
   "error.skill.localNotFound": "이 로컬 스킬은 없어요. 로컬 스킬 목록에서 ID를 확인해 주세요.",

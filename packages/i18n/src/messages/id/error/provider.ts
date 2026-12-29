@@ -431,6 +431,8 @@ export const messages = {
     "Pengaturan keamanan Windows seperti Smart App Control mencegah penyedia ini dimulai. Gunakan penyedia lain.",
   "error.provider.windowsBlockedStart":
     "Windows atau program keamanan di komputer yang menjalankan OpenBot mungkin mencegah {provider} dimulai, misalnya Smart App Control atau program antivirus. Coba lagi. Jika gagal lagi, gunakan penyedia lain.",
+  "error.provider.processLimitStart":
+    "{provider} tidak dapat dimulai karena komputer atau server yang menjalankan OpenBot tidak dapat memulai proses lain saat ini. Tunggu hingga agen lain selesai, lalu coba lagi. Jika terus terjadi, mulai ulang OpenBot atau naikkan batas proses komputer atau server itu.",
   "error.provider.windowsBlockedUpdate":
     "Windows atau program keamanan di komputer ini, seperti Smart App Control atau program antivirus, memblokir sebuah file dari versi baru {provider}. OpenBot tetap menggunakan versi saat ini.",
   "error.provider.opencodeDatabaseNewer":
@@ -525,6 +527,8 @@ export const messages = {
     "Grok tidak dapat terhubung ke layanannya. Periksa koneksi internet, lalu kirim ulang pesan.",
   "error.provider.grokRefused":
     "Model Grok menolak permintaan ini. Ubah permintaan atau pilih model lain untuk agen ini, lalu coba lagi.\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    '{provider} tidak dapat menggunakan alat agen ini dengan mesin lamanya. Edit agen ACP khusus ini, tambahkan "--agent-engine=v3" di akhir Argumen, lalu kirim ulang pesan Anda. Ini memerlukan Kiro CLI 2.36 atau yang lebih baru.',
   "error.provider.antigravityRemoteWindowsSignIn":
     "Di host Windows, Gemini membuka halaman Google di host itu sendiri. Hubungkan Gemini di komputer host.",
   "error.provider.cursorArchivePath": "Arsip Cursor berisi file yang tidak sesuai.",

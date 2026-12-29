@@ -48,7 +48,20 @@ interface Step {
   images: number[];
 }
 
-const report: { steps: Step[]; passed: boolean; error?: string } = { steps: [], passed: false };
+interface ThreadStep {
+  text: string;
+  outcome: string | null;
+  error: string | null;
+  link: string | null;
+}
+
+const VERIFICATION_LINK = "https://accounts.google.com/signin/continue?sarp=1&scc=1&plt=from-answer";
+
+const report: { steps: Step[]; threadSteps: ThreadStep[]; passed: boolean; error?: string } = {
+  steps: [],
+  threadSteps: [],
+  passed: false,
+};
 
 const prompts = () => readJsonLines<Prompt>(logPath);
 
@@ -104,6 +117,20 @@ async function send(
   return step;
 }
 
+async function endedThread(agentId: string, taskId: string, text: string): Promise<ThreadStep> {
+  const task = await waitFor(`${text}: the thread to end its turn`, () =>
+    agents.listTasks(agentId).tasks.find(({ id, state, outcome }) => id === taskId && state === "idle" && outcome),
+  );
+  const step = { text, outcome: task.outcome, error: task.error, link: task.errorLink ?? null };
+  report.threadSteps.push(step);
+  return step;
+}
+
+async function sendInThread(agentId: string, taskId: string, text: string): Promise<ThreadStep> {
+  await runCauseEffect(agents.sendMessage({ agentId, taskId, text }));
+  return endedThread(agentId, taskId, text);
+}
+
 async function checkFailingSession(provider: AgentProviderId, model: string): Promise<string> {
   const before = prompts().length;
   const agent = await runCauseEffect(
@@ -151,6 +178,32 @@ async function checkFailingSession(provider: AgentProviderId, model: string): Pr
   return agent.id;
 }
 
+async function checkVerificationLink(agentId: string): Promise<void> {
+  const thread = await runCauseEffect(agents.startTask({ agentId, text: "VERIFY-LINK" }));
+  const verify = await endedThread(agentId, thread.id, "VERIFY-LINK");
+  assert.equal(verify.outcome, "failed", "Google's account check fails the turn of the thread.");
+  assert.match(verify.error ?? "", /^Google must verify your account/u, "The thread says that Google must verify.");
+  assert.equal(verify.link, VERIFICATION_LINK, "The thread keeps Google's link with its error.");
+  await runCauseEffect(agents.closeTask({ agentId, taskId: thread.id }));
+  agents.reopenTask({ agentId, taskId: thread.id });
+  const restored = await endedThread(agentId, thread.id, "VERIFY-LINK after a restore");
+  assert.deepEqual(
+    [restored.error, restored.link],
+    [verify.error, VERIFICATION_LINK],
+    "A restored thread keeps the link with its error.",
+  );
+  const answeredThread = await sendInThread(agentId, thread.id, "Hello again.");
+  assert.deepEqual(
+    [answeredThread.outcome, answeredThread.error, answeredThread.link],
+    ["completed", null, null],
+    "The link goes away when the thread answers again.",
+  );
+  await sendInThread(agentId, thread.id, "VERIFY-LINK again");
+  const bare = await sendInThread(agentId, thread.id, "VERIFY-BARE");
+  assert.equal(bare.error, verify.error, "The next account check has the same text.");
+  assert.equal(bare.link, null, "A failure with no link does not keep the link of an earlier failure.");
+}
+
 async function sessionsAroundFailures(agentId: string, cause: string): Promise<Set<string>> {
   const steps = [
     await send("opencode", agentId, `First ${cause}`),
@@ -167,7 +220,7 @@ async function sessionsAroundFailures(agentId: string, cause: string): Promise<S
 
 try {
   await runCauseEffect(agents.initialize());
-  await checkFailingSession("antigravity", "gemini-flash");
+  await checkVerificationLink(await checkFailingSession("antigravity", "gemini-flash"));
   await waitFor("OpenCode to list its models", () => agents.listModels().some(({ id }) => id === OPENCODE_MODEL));
   const openCodeAgent = await checkFailingSession("opencode", OPENCODE_MODEL);
   for (const cause of [

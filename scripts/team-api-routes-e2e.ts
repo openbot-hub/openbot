@@ -166,6 +166,7 @@ import {
   EMAIL_IMAP_OFF_REASON,
   type RoutineModelChoice,
   type ThreadModelChoice,
+  isAgentTask,
 } from "@openbot/contracts/ipc";
 import { mcpAccountUrl } from "@openbot/contracts/mcp-accounts";
 import { decodeMcpManagementState, MCP_LINK_CHECK_CAPABILITY } from "@openbot/contracts/openbot-mcp";
@@ -339,6 +340,14 @@ import {
   ATTACHMENT_RANGES_CAPABILITY,
   attachmentRangePath,
 } from "@openbot/contracts/team-protocol/attachment-ranges-v1";
+import {
+  decodeHostFileInfo,
+  FILE_INFO_ROUTE,
+  FILE_RANGES_CAPABILITY,
+  type HostFileTarget,
+  hostFilePath,
+  hostFileRangePath,
+} from "@openbot/contracts/team-protocol/file-ranges-v1";
 import { ATTENTION_QUEUE_CAPABILITY, ATTENTION_QUEUE_ROUTES, decodeAttentionQueueResponse } from "@openbot/contracts/team-protocol/attention-queue-v1";
 import {
   BACKGROUND_PROCESS_COMMAND_LIMIT,
@@ -492,6 +501,7 @@ import {
   TEAM_WATCH_CAPABILITIES,
   teamCapabilityHeaders,
   TEAM_AGENT_ACTIVITY_CAPABILITY,
+  AGENT_ERROR_LINK_CAPABILITY,
 } from "@openbot/contracts/team-protocol/current";
 import {
   CUSTOM_AGENTS_CAPABILITY,
@@ -2718,6 +2728,8 @@ const fakeAgents: TeamApiAgents = {
           reasoningEffort: input.reasoningEffort,
           ...(input.providerAccountId ? { providerAccountId: input.providerAccountId } : {}),
         };
+      if (input.title !== undefined) target.title = input.title;
+      if (input.description !== undefined) target.description = input.description;
       if (input.avatarColor === null) delete target.avatarColor;
       else if (input.avatarColor !== undefined) target.avatarColor = input.avatarColor;
       if (input.chatColor === null) delete target.chatColor;
@@ -13063,6 +13075,24 @@ try {
     };
     const wireTask = (capabilities: string[]) =>
       agentTaskCodec(agentTaskWire(startedTask, new Set(capabilities)));
+    const verificationLink = "https://accounts.google.com/v3/signin/continue?sarp=1&scc=1&plt=thread-e2e";
+    const failedTask = {
+      ...startedTask,
+      state: "idle" as const,
+      outcome: "failed" as const,
+      error: "Google must verify your account.",
+      errorLink: verificationLink,
+    };
+    const wireErrorLink = (capabilities: readonly string[]) =>
+      field(parseJson(JSON.stringify(agentTaskCodec(agentTaskWire(failedTask, new Set(capabilities))))), "errorLink");
+    const refusesErrorLink = (errorLink: string) => {
+      try {
+        agentTaskCodec({ ...failedTask, errorLink });
+        return false;
+      } catch {
+        return !isAgentTask({ ...failedTask, errorLink });
+      }
+    };
     const wireStarter = (capabilities: string[]) =>
       field(parseJson(JSON.stringify(wireTask(capabilities))), "startedByAgentId");
     const wireContinuedAnswer = (capabilities: string[]) =>
@@ -13077,6 +13107,16 @@ try {
         wireContinuedAnswer([]) === undefined &&
         teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).includes(AGENT_TASK_CONTINUED_ANSWER_CAPABILITY) &&
         !teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9).includes(AGENT_TASK_CONTINUED_ANSWER_CAPABILITY),
+    );
+    check(
+      "a failed thread keeps its verification link only with agent-error-link-v1, which protocol 9 does not have",
+      wireErrorLink([AGENT_ERROR_LINK_CAPABILITY]) === verificationLink &&
+        wireErrorLink([]) === undefined &&
+        wireErrorLink(teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9)) === undefined &&
+        wireErrorLink(teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10)) === verificationLink &&
+        isAgentTask(failedTask) &&
+        refusesErrorLink("javascript:alert(1)") &&
+        refusesErrorLink("http://accounts.google.com/signin/continue"),
     );
   }
 
@@ -26708,6 +26748,76 @@ try {
   }
 
   {
+    const use = { protocol: TEAM_PROTOCOL_V10 };
+    const clipName = "review-clip.mp4";
+    const clipPath = join(files, clipName);
+    const clipBytes = "0123456789abcdefghij";
+    writeFileSync(clipPath, clipBytes);
+    const clip: HostFileTarget = { kind: "shared", path: clipName };
+    const note: HostFileTarget = { kind: "workspace", agentId: "agent-ada", path: "notes.md", exactPath: false };
+    const support = await call("GET", TEAM_API_ROUTES.compatibility, { token: bobToken, ...use });
+    const clipInfo = await call("POST", FILE_INFO_ROUTE, { ...use, token: bobToken, json: clip });
+    const noteInfo = await call("POST", FILE_INFO_ROUTE, { ...use, token: bobToken, json: note });
+    check(
+      "file information: the host advertises file-ranges-v1, and a Library file and a workspace file give their name, size and version",
+      decodeTeamProtocolSupportExpanded(support.body).capabilities.includes(FILE_RANGES_CAPABILITY) &&
+        clipInfo.status === 200 &&
+        field(clipInfo.body, "name") === clipName &&
+        field(clipInfo.body, "size") === clipBytes.length &&
+        noteInfo.status === 200 &&
+        field(noteInfo.body, "name") === "notes.md",
+      [summary(clipInfo), summary(noteInfo)],
+    );
+    const { version } = decodeHostFileInfo(clipInfo.body);
+    const middle = await call("GET", hostFileRangePath(clip, version, { start: 10, length: 4 }), { token: bobToken });
+    const end = await call("GET", hostFileRangePath(clip, version, { start: 18, length: 50 }), { token: bobToken });
+    const noteRange = await call(
+      "GET",
+      hostFileRangePath(note, decodeHostFileInfo(noteInfo.body).version, { start: 2, length: 9 }),
+      { token: bobToken },
+    );
+    check(
+      "file ranges: a range gives only its bytes, and a range past the end stops at the end",
+      middle.status === 200 &&
+        middle.text === "abcd" &&
+        middle.headers.get("content-length") === "4" &&
+        end.text === "ij" &&
+        noteRange.text === "workspace",
+      [summary(middle), summary(end), summary(noteRange)],
+    );
+    const noVersion = await call("GET", `${hostFilePath(clip)}&offset=0&length=4`, { token: bobToken });
+    const badLength = await call("GET", hostFileRangePath(clip, version, { start: 0, length: 0 }), { token: bobToken });
+    writeFileSync(clipPath, `${clipBytes}-edited`);
+    const changed = await call("GET", hostFileRangePath(clip, version, { start: 0, length: 4 }), { token: bobToken });
+    check(
+      "file ranges: a range with no version or a bad length gets 400, and a range of a changed file gets 409 and no bytes",
+      noVersion.status === 400 && badLength.status === 400 && changed.status === 409 && !changed.text.includes("0123"),
+      [summary(noVersion), summary(badLength), summary(changed)],
+    );
+    const noSession = await call("POST", FILE_INFO_ROUTE, { ...use, json: clip });
+    const outside = await call("POST", FILE_INFO_ROUTE, {
+      ...use,
+      token: bobToken,
+      json: { kind: "shared", path: `${linkedFolderName}/linked.txt` },
+    });
+    const tooBig = await call("POST", FILE_INFO_ROUTE, {
+      ...use,
+      token: bobToken,
+      json: { kind: "shared", path: "big.bin" },
+    });
+    const malformed = await call("POST", FILE_INFO_ROUTE, { ...use, token: bobToken, json: { path: clipName } });
+    check(
+      "file information: no session gets 401, a member does not leave the shared folder, a file over 100 MB gets 413, and a request with no kind gets 400",
+      noSession.status === 401 &&
+        outside.status >= 400 &&
+        errorIs(tooBig, 413, sourceText("error.team.sharedFileTooLarge")) &&
+        malformed.status === 400,
+      [summary(noSession), summary(outside), summary(tooBig), summary(malformed)],
+    );
+    rmSync(clipPath);
+  }
+
+  {
     const use = { protocol: TEAM_PROTOCOL_V10, capabilities: [SPREADSHEET_CELLS_CAPABILITY] };
     const workspaceCell = (row: number, column: number) => ({
       file: { kind: "workspace", agentId: "agent-ada", path: "workspace-budget.xlsx" },
@@ -31525,6 +31635,68 @@ try {
       first.status === 200 && isDeepStrictEqual(cardIds(first), ["card-ada", "card-oscar"]),
       summary(first),
     );
+
+    const adaIndex = agents.findIndex((item) => item.id === "agent-ada");
+    const originalAda = agents[adaIndex];
+    assert.ok(originalAda, "The agent fixture has no Ada.");
+    const cutDescription = "d".repeat(INPUT_LIMITS.agentDescription - 1);
+    const longDescription = `${cutDescription}😀${"e".repeat(8)}`;
+    agents[adaIndex] = { ...originalAda, description: longDescription };
+    const storedAda = () => agents[adaIndex];
+    const descriptionIn = (value: Json | undefined) =>
+      field(
+        list(value).find((item) => field(item, "id") === "agent-ada"),
+        "description",
+      );
+    const listFor = (protocol: number) => call("GET", TEAM_API_ROUTES.agents.all, { protocol, token: bobToken });
+    const currentList = await listFor(TEAM_PROTOCOL_V10);
+    const olderList = await listFor(TEAM_PROTOCOL_V8);
+    const longCards = await read(bobToken);
+    check(
+      "an agent with a stored description over 2,000 characters stays in the list of a current and an older client with the start of its text, and keeps its Dashboard cards (#43219)",
+      currentList.status === 200 &&
+        olderList.status === 200 &&
+        descriptionIn(currentList.body) === cutDescription &&
+        descriptionIn(olderList.body) === cutDescription &&
+        isDeepStrictEqual(cardIds(longCards), ["card-ada", "card-oscar"]),
+      [summary(currentList), summary(olderList), summary(longCards)],
+    );
+
+    let heardDescription: unknown;
+    const agentSocket = await openDecodedSocket(
+      [],
+      (value) => {
+        if (field(value, "type") === "agents-changed" || field(value, "type") === "bots-changed")
+          heardDescription = descriptionIn(field(value, "agents") ?? field(value, "bots"));
+        return null;
+      },
+      { token: bobToken },
+    );
+    for (const listener of agentEventListeners) listener({ type: "agents-changed", agents });
+    const heardAgents = await agentSocket.until(() => heardDescription !== undefined);
+    agentSocket.socket.close();
+    check(
+      "a live agent change sends the start of a description over 2,000 characters (#43219)",
+      heardAgents && heardDescription === cutDescription,
+      { heardAgents, length: String(heardDescription).length },
+    );
+
+    const patchAda = (json: Json) => call("PATCH", TEAM_API_ROUTES.agent.one("agent-ada"), { token: bobToken, json });
+    const sentBack = await patchAda({ title: "Renamed", description: cutDescription });
+    const keptText = storedAda()?.description;
+    const keptTitle = storedAda()?.title;
+    const rewritten = await patchAda({ description: "Short text" });
+    check(
+      "a client that sends back the start of a long description keeps the full stored text and saves its other changes, and a new text replaces it (#43219)",
+      sentBack.status === 200 &&
+        field(sentBack.body, "description") === cutDescription &&
+        keptText === longDescription &&
+        keptTitle === "Renamed" &&
+        rewritten.status === 200 &&
+        storedAda()?.description === "Short text",
+      [summary(sentBack), keptText?.length, keptTitle, summary(rewritten)],
+    );
+    agents[adaIndex] = originalAda;
 
     const resized = await act(bobToken, { type: "resize", cardId: "card-ada", cols: 2, rows: 1 });
     const moved = await act(bobToken, { type: "move", cardId: "card-oscar", beforeCardId: "card-ada" });

@@ -38,6 +38,7 @@ Object.assign(globalThis, {
   },
   run: (command) =>
     runCommand(command, {
+      agentId: "e2e-agent",
       groupId: null,
       allow: async (kind, url, detail) => { asks.push({ kind, url, detail, action: command.kind }); await whileAsked(); },
       addToGroup: async () => undefined,

@@ -437,6 +437,8 @@ export const messages = {
     "La configuración de seguridad de Windows, como el Control inteligente de aplicaciones, impidió que este proveedor se iniciara. Usa otro proveedor.",
   "error.provider.windowsBlockedStart":
     "Es posible que Windows o un programa de seguridad del equipo que ejecuta OpenBot haya impedido que {provider} se iniciara, por ejemplo, el Control inteligente de aplicaciones o un antivirus. Vuelve a intentarlo. Si vuelve a fallar, usa otro proveedor.",
+  "error.provider.processLimitStart":
+    "{provider} no pudo iniciarse porque el equipo o servidor que ejecuta OpenBot no puede iniciar más procesos ahora. Espera a que terminen otros agentes y vuelve a intentarlo. Si continúa, reinicia OpenBot o aumenta el límite de procesos de ese equipo o servidor.",
   "error.provider.windowsBlockedUpdate":
     "Windows o un programa de seguridad de este equipo, como el Control inteligente de aplicaciones o un antivirus, bloqueó un archivo de la nueva versión de {provider}. OpenBot sigue usando la versión actual.",
   "error.provider.opencodeDatabaseNewer":
@@ -533,6 +535,8 @@ export const messages = {
     "Grok no puede conectarse a su servicio. Comprueba tu conexión a internet y vuelve a enviar el mensaje.",
   "error.provider.grokRefused":
     "El modelo de Grok rechazó esta solicitud. Cambia la solicitud o elige otro modelo para este agente y vuelve a intentarlo.\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    "{provider} no puede usar las herramientas de este agente con su motor anterior. Edita este agente ACP personalizado, añade «--agent-engine=v3» al final de Argumentos y envía el mensaje de nuevo. Necesitas Kiro CLI 2.36 o posterior.",
   "error.provider.antigravityRemoteWindowsSignIn":
     "En un host con Windows, Gemini abre la página de Google en el propio host. Conecta Gemini en el equipo host.",
   "error.provider.cursorArchivePath": "El archivo de Cursor contiene un archivo inesperado.",

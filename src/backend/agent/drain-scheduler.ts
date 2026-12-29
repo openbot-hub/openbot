@@ -53,6 +53,7 @@ import {
   type ReminderReference,
 } from "../mailbox-store";
 import type { MessagingThreads } from "../messaging/messaging-threads";
+import { ProcessLimitStartError } from "../process-limit-start";
 import { decodeTurnResponse } from "../protocol";
 import { ProviderSignInError } from "../provider-client-effects";
 import { isBareCompactCommand, isCompactCommand, isSlashCommand } from "../slash-command";
@@ -80,7 +81,7 @@ import {
   type TaskReportState,
   zonedTime,
 } from "./delivery-content";
-import { localTimeBlock, type StopNote } from "./developer-instructions";
+import { localTimeBlock, restartWakeText, type StopNote } from "./developer-instructions";
 import type { DuplicationGate } from "./duplication-gate";
 import { handoffHasHistory, unsentHandoff } from "./handoff-history";
 import type { LiveVoiceRelayed } from "./live-voice";
@@ -180,6 +181,7 @@ export interface DrainHooks extends TurnInputHooks {
   hasMeetingTranscript(threadId: string): boolean;
   reminderText(agent: AgentSummary, threadId: string, ref: ReminderReference): string | null;
   reminderFailed(ref: ReminderReference): void;
+  restartWakeNote(threadId: string): StopNote | undefined;
   requeueChannelDelivery(deliveryId: string, continueWork?: boolean, backupWait?: boolean): Effect.Effect<boolean>;
   blockedBackups(agentId: string): BlockedBackups | null;
   mayFailOver(agentId: string): boolean;
@@ -206,7 +208,7 @@ export interface DrainHooks extends TurnInputHooks {
   routineRunOpen(deliveryId: string): boolean;
   stopNote(threadId: string): StopNote | undefined;
   runsAgainAfterEmptyAnswer(deliveryId: string): boolean;
-  clearStopNote(threadId: string, sent: StopNote | undefined): void;
+  clearStopNote(threadId: string, sent: StopNote | undefined, turnId?: string): void;
   stoppedProgramsNote(agentId: string): StoppedProgramsNote | undefined;
   stoppedProgramsTold(agentId: string, note: StoppedProgramsNote): void;
   deliveriesStarting(deliveryIds: readonly string[], start: DeliveryStart): void;
@@ -217,6 +219,9 @@ export interface DrainHooks extends TurnInputHooks {
   signInWait(agentId: string, provider: AgentProvider): void;
   stoppedTurnBlocks(agentId: string): boolean;
   waitsForStoppedTurn(agentId: string): boolean;
+  waitsForConnection(agent: AgentSummary): boolean;
+  offlineBackupReady(agentId: string): boolean;
+  offlineWait(agentId: string, deliveryIds: readonly string[], provider: AgentProvider, model: string): void;
   routineRunStarts(agentId: string, threadId: string): void;
   waitsForPersonInTurn(agentId: string, turnId: string): boolean;
 }
@@ -315,6 +320,7 @@ export class DrainScheduler {
   readonly #requeuedAtLimit = new Set<string>();
   readonly #settingsHolds = new Map<string, number>();
   readonly #providerTurnHolds = new Set<string>();
+  readonly #refusedStarts = new Map<string, "waits" | "due">();
   readonly #refusedSignIns = new Map<string, { agentId: string; provider: AgentProvider }>();
   readonly #taskTurnPasses = new Map<string, Set<string>>();
   readonly #busyRetries = new Map<string, SessionRetry>();
@@ -561,6 +567,7 @@ export class DrainScheduler {
     if (this.#hooks.isDeleting(agentId)) return "deleting";
     if (this.#settingsHolds.has(agentId)) return "session-settings";
     if (this.#laneTurnActive(lane)) return "active-turn";
+    if (this.#refusedStarts.get(laneKey(lane)) === "waits") return "provider-start";
     if (this.#providerTurnHolds.has(laneKey(lane))) return "provider-turn";
     if (this.#tasks.oneTurnAtATime(agentId) && this.#otherLaneRuns(lane)) return "one-turn";
     const channelId = laneChannelId(taskId);
@@ -606,6 +613,8 @@ export class DrainScheduler {
     if (this.#hooks.pendingRuntimeWaits(agentId)) return "pending-runtime";
     if (taskId === null && this.#nextRunsOnMainThread(agentId) && this.#hooks.waitsForStoppedTurn(agentId))
       return "stopped-turn";
+    if (agent && this.#hooks.waitsForConnection(agent))
+      return this.#hooks.offlineBackupReady(agentId) ? "provider-failover" : "offline";
     return null;
   }
 
@@ -624,6 +633,14 @@ export class DrainScheduler {
   #reportHold(lane: Lane, reason: string, moveFailed = false): void {
     if (reason === "usage-limit")
       this.#routines.noteUsageLimitHold(this.#mailbox.laneQueuedIds(lane.agentId, lane.taskId));
+    const offlineAgent = reason === "offline" ? this.#runAgent(lane) : null;
+    if (offlineAgent)
+      this.#hooks.offlineWait(
+        lane.agentId,
+        this.#mailbox.laneQueuedIds(lane.agentId, lane.taskId),
+        offlineAgent.provider,
+        offlineAgent.model,
+      );
     const key = laneKey(lane);
     const waits = this.#mailbox.nextQueued(lane.agentId, lane.taskId) !== null;
     const provider = reason === "sign-in" ? this.#laneProvider(lane) : null;
@@ -786,9 +803,13 @@ export class DrainScheduler {
     return hold === "providers-not-ready" && this.#providers.isBlocked() ? { provider, retryAt: null } : null;
   }
 
+  #mayStartProvider(lane: Lane): boolean {
+    return this.#providers.isReady() || this.#refusedStarts.has(laneKey(lane));
+  }
+
   #providerHold(lane: Lane): "providers-not-ready" | "provider-cli-replaced" | "endpoint-reload" | null {
     const { agentId } = lane;
-    if (!this.#providers.isReady()) return "providers-not-ready";
+    if (!this.#mayStartProvider(lane)) return "providers-not-ready";
     if (this.#deliveryProviders(lane).some((provider) => this.#providers.isReplacingCli(provider)))
       return "provider-cli-replaced";
     if (this.retiredAgentProcessInUse(agentId, laneTaskId(lane))) return "provider-cli-replaced";
@@ -888,6 +909,8 @@ export class DrainScheduler {
     const retry = Effect.sync(() => {
       if (this.#busyRetries.get(agentId) !== entry) return;
       entry.waiting = false;
+      for (const key of this.#refusedStarts.keys())
+        if (laneOf(key).agentId === agentId) this.#refusedStarts.set(key, "due");
       this.scheduleDrain(agentId);
     });
     return Effect.asVoid(Effect.forkDetach(retry.pipe(Effect.delay(delay))));
@@ -1041,7 +1064,7 @@ export class DrainScheduler {
     const key = laneKey(lane);
     if (this.#hooks.isStopping() || this.#scheduledDrains.has(key)) return false;
     const hold =
-      (!this.#providers.isReady() && "providers-not-ready") ||
+      (!this.#mayStartProvider(lane) && "providers-not-ready") ||
       (this.#drainingLanes.has(key) && "drain-running") ||
       this.#heldBy(lane) ||
       (this.#heldByMachine(lane) && "machine");
@@ -1138,6 +1161,7 @@ export class DrainScheduler {
     for (const keys of [this.#drainingLanes, this.#scheduledDrains, this.#slotWaiters, this.#providerTurnHolds])
       for (const key of [...keys]) if (ofAgent(key)) keys.delete(key);
     for (const key of [...this.#reportedHolds.keys()]) if (ofAgent(key)) this.#reportedHolds.delete(key);
+    for (const key of [...this.#refusedStarts.keys()]) if (ofAgent(key)) this.#refusedStarts.delete(key);
     for (const key of [...this.#taskTurnPasses.keys()]) if (ofAgent(key)) this.#taskTurnPasses.delete(key);
     for (const key of [...this.#turnModels.keys()]) if (ofAgent(key)) this.#turnModels.delete(key);
     this.#requeuedAtLimit.delete(agentId);
@@ -1160,6 +1184,7 @@ export class DrainScheduler {
     this.#drainingLanes.clear();
     this.#scheduledDrains.clear();
     this.#slotWaiters.clear();
+    this.#refusedStarts.clear();
     this.#reportedHolds.clear();
     this.#requeuedAtLimit.clear();
   }
@@ -1219,6 +1244,7 @@ export class DrainScheduler {
       return;
     }
     this.#reportedHolds.delete(key);
+    this.#refusedStarts.delete(key);
     this.#drainingLanes.add(key);
     yield* Effect.gen({ self: this }, function* () {
       if (this.#laneTurnActive(lane)) return;
@@ -1527,7 +1553,7 @@ export class DrainScheduler {
           agent,
           batch.map((item) => item.delivery.id),
         );
-      const execution: { threadId: string; text?: string } | null | undefined =
+      const execution: { threadId: string; text?: string; preface?: string } | null | undefined =
         taskId !== null
           ? taskThreadId
             ? { threadId: taskThreadId }
@@ -1801,8 +1827,12 @@ export class DrainScheduler {
       const inputForThread = (providerThreadId: string) => {
         if (reminder) {
           const thread = this.#conversation.publicThreadId(agent.id, providerThreadId);
-          const text = ref && mainLane && this.#hooks.reminderText(agent, thread, ref);
+          const restartNote = ref ? undefined : this.#hooks.restartWakeNote(thread);
+          const text =
+            mainLane &&
+            (ref ? this.#hooks.reminderText(agent, thread, ref) : restartNote && restartWakeText(restartNote));
           if (!text) throw new ReminderCancelled();
+          if (restartNote) sentStopNotes.set(providerThreadId, restartNote);
           return [{ type: "text" as const, text }];
         }
         const current = this.#threads.pendingHandoff(providerThreadId);
@@ -1831,7 +1861,7 @@ export class DrainScheduler {
           unreadReplies.filter(({ delivery: reply }) => !handoff?.includes(`[messageId: ${reply.id}]`)),
           agentNames,
         );
-        const preface = [handoff, note, missed]
+        const preface = [handoff, note, missed, execution?.preface]
           .flatMap((text) => (text ? [`${text}${CURRENT_MESSAGE_SEPARATOR}`] : []))
           .join("");
         if (!preface) return input;
@@ -2019,7 +2049,7 @@ export class DrainScheduler {
       confirmedTurnId = response.turn.id;
       acceptRoutineContext?.();
       if (routineRun) this.#hooks.routineRunStarts(agent.id, this.#conversation.publicThreadId(agent.id, threadId));
-      this.#hooks.clearStopNote(threadId, sentStopNotes.get(threadId));
+      this.#hooks.clearStopNote(threadId, sentStopNotes.get(threadId), response.turn.id);
       if (stoppedPrograms) this.#hooks.stoppedProgramsTold(agent.id, stoppedPrograms);
       this.#clearRefusals(agent.id);
       this.#turnModels.set(laneKey({ agentId: agent.id, taskId: laneId }), {
@@ -2135,12 +2165,12 @@ export class DrainScheduler {
               agentId,
               reason: this.#hooks.redactMcp(error instanceof Error ? error.message : String(error)),
             });
-            if (!ref) this.#reportHeldStart(agentId, error);
+            if (!reminder) this.#reportHeldStart(agentId, error);
             if (!startSaved) return;
             const ids = batch.map(({ delivery: item }) => item.id);
             this.#forgetStartAttempt(ids, attempt);
-            if (!(yield* this.#returnToQueue(agentId, ids, !ref)))
-              yield* Effect.forkDetach(this.#returnToQueueLater(agentId, ids, !ref));
+            if (!(yield* this.#returnToQueue(agentId, ids, !reminder)))
+              yield* Effect.forkDetach(this.#returnToQueueLater(agentId, ids, !reminder));
             return;
           }
           const providerStopped = error instanceof ProviderStoppedError;
@@ -2164,13 +2194,18 @@ export class DrainScheduler {
           const leavesSignedOutMoveUp = leavesMoveUp && signInRequired;
           const settingsConflict = error instanceof ProviderSettingsConflictError;
           const sessionInUse = error instanceof MuseSessionInUseError;
+          const processLimited = error instanceof ProcessLimitStartError;
           const providerGone = error instanceof ProviderExitedBeforeStartError && !(yield* this.#providerReturns());
           const exitRetries = providerGone ? 0 : 1;
           const retryLimit =
             error instanceof ProviderExitedBeforeStartError ? exitRetries : SESSION_RESUME_TIMEOUT_RETRIES;
           const resumeTimedOut =
             !leavesSignedOutMoveUp &&
-            (providerStopped || settingsConflict || sessionInUse || isRequestTimeout(error, "thread/resume")) &&
+            (providerStopped ||
+              settingsConflict ||
+              sessionInUse ||
+              processLimited ||
+              isRequestTimeout(error, "thread/resume")) &&
             this.#mayRetryResume(
               delivery.recipientAgentId,
               laneKey({ agentId: delivery.recipientAgentId, taskId: laneId }),
@@ -2191,6 +2226,8 @@ export class DrainScheduler {
               if (resumeTimedOut && error instanceof ProviderExitedBeforeStartError)
                 this.#hooks.forgetRequeuedProviderExit(item.delivery.id);
             }
+            if (resumeTimedOut && processLimited)
+              this.#refusedStarts.set(laneKey({ agentId: delivery.recipientAgentId, taskId: laneId }), "waits");
             this.#mailboxSync.emitQueue(delivery.recipientAgentId);
             keepsStartRetry = signInUnreachable;
             if (resumeTimedOut)
@@ -2201,7 +2238,9 @@ export class DrainScheduler {
                     ? "The provider changed the session while its settings were set. Its messages try again."
                     : sessionInUse
                       ? "Another Muse process still held the session. Its messages try again."
-                      : "A session did not open in time. Its messages try again.",
+                      : processLimited
+                        ? "The system refused to start the provider. Its messages try again."
+                        : "A session did not open in time. Its messages try again.",
                 { agentId: delivery.recipientAgentId, provider: error.providerName },
               );
             if (error instanceof ProviderSessionBusyError || resumeTimedOut)
@@ -2461,7 +2500,7 @@ export class DrainScheduler {
           this.#mailboxSync.emitQueue(delivery.recipientAgentId);
           const reported = this.#replyRetry.tried(delivery.id);
           if (!this.#scheduleReplyRetry(delivery, error))
-            yield* this.#giveUpStart(delivery.id, delivery.recipientAgentId, windowsBlock !== null);
+            yield* this.#giveUpStart(delivery.id, delivery.recipientAgentId, windowsBlock !== null || processLimited);
           const blockedBackups =
             channelDelivery && (modelNotOffered || modelLimited || startTimedOut)
               ? this.#hooks.blockedBackups(delivery.recipientAgentId)
@@ -2471,7 +2510,7 @@ export class DrainScheduler {
               .deliveryFailed(
                 delivery.id,
                 !startReason && blockedBackups ? usageLimitBackupsText(blockedBackups, plainReason) : plainReason,
-                { startErrorShown: !ref && !reported },
+                { startErrorShown: !reminder && !reported },
               )
               .pipe(toDeliveryStartFailed);
           this.#messaging?.deliverySettled(delivery.id, "failed", startReason);
@@ -2482,7 +2521,7 @@ export class DrainScheduler {
             ...blockLog,
           });
           if (ref) this.#hooks.reminderFailed(ref);
-          else if (!reported)
+          else if (!reported && !reminder)
             this.#hooks.emitError(
               "delivery_start_failed",
               threadInUse || managedPolicyRefused || historyLocked || stoppedReason || sessionError ? reason : error,
@@ -3086,7 +3125,11 @@ export class DrainScheduler {
     if (isCodexManagedPolicyRefusal(error)) return sourceText("error.provider.codexManagedPolicyRefused");
     if (isCodexHistoryLocked(error)) return sourceText("error.provider.codexHistoryBusy");
     if (!recipient || !(error instanceof Error)) return null;
-    if (error instanceof ProviderSignInUnreachableError || error instanceof WindowsBlockedStartError)
+    if (
+      error instanceof ProviderSignInUnreachableError ||
+      error instanceof WindowsBlockedStartError ||
+      error instanceof ProcessLimitStartError
+    )
       return error.message;
     const provider = recipient.provider;
     const statusText =

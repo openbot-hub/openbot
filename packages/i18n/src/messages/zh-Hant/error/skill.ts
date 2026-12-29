@@ -49,6 +49,7 @@ export const messages = {
   "error.skill.ownCopyOlder":
     "此智慧體自有的 {slug} 技能是此技能的舊修訂版本。請用此修訂版本替換其檔案，然後再次新增此技能。",
   "error.skill.managedSlug": "OpenBot 會為每個智慧體提供自帶的 {slug} 技能。請為此技能換一個名稱。",
+  "error.skill.managedReadOnly": "內建技能 {slug} 為只讀。如需添加個人規則，請在智慧體設定中開啟「指令」。",
   "error.skill.templateMarkdownTooLarge": "{name}：SKILL.md 超過 64 KB。發布之前請縮短它。",
   "error.skill.localNoRevisions": "本機技能沒有已發布的修訂。",
   "error.skill.localNotFound": "此本機技能不存在。請在本機技能清單中核對其 ID。",

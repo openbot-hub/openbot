@@ -12,6 +12,11 @@ const models = {
   currentModelId: MODEL,
 };
 const reopen: AcpHandler = (request, peer) => peer.reply(request, { sessionId: request.params.sessionId, models });
+const VERIFICATION_ANSWERS = {
+  "VERIFY-LINK":
+    "Please verify your account in your browser to continue:\nhttps://accounts.google.com/signin/continue?sarp=1&scc=1&plt=from-answer",
+  "VERIFY-BARE": "\n\u26A0 Verification required. Please complete verification in your browser to continue.",
+};
 const ERRORS: Readonly<Record<string, Omit<AcpError, "code">>> = {
   QUOTA: { message: "You exceeded your current quota", data: { errorName: "provider.quota" } },
   OFFLINE: { message: "connect ECONNREFUSED 127.0.0.1:11434", data: { errorName: "provider.transport" } },
@@ -56,7 +61,8 @@ serveFakeAcpAgent({
         code: -32603,
         message: process.env.FAKE_ERROR ?? "stream idle timeout (5m0s): context deadline exceeded",
       });
-    peer.say(sessionId, "Done.");
+    const verification = Object.entries(VERIFICATION_ANSWERS).find(([word]) => text.includes(word))?.[1];
+    peer.say(sessionId, verification ?? "Done.");
     peer.reply(request, { stopReason: "end_turn" });
   },
 });
