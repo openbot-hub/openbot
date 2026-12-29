@@ -45,7 +45,7 @@ export const messages = {
   "server.connection.offlineMemberStep": "Если он остаётся офлайн, попросите владельца включить его.",
   "server.connection.lastOnline": "Последний раз онлайн: {time}",
   "server.connection.computerOffline":
-    "{name} не в сети. Убедитесь, что его компьютер включён, OpenBot открыт, а Опубликовать этот сервер включено в Настройки сервера > Участники.",
+    "{name} не в сети. Убедитесь, что его компьютер включён, OpenBot открыт, а «Сделать этот сервер публичным» включено в Параметры сервера > Участники.",
   "server.connection.conversationFailed": "Не удалось загрузить диалог. Повторите попытку.",
   "server.connection.panelsFailed": "Не удалось загрузить некоторые панели рабочего пространства. Повторите попытку.",
   "server.connection.retry": "Повторить",

@@ -743,7 +743,7 @@ export const messages = {
   "mobile.agent.home.serversFailedBody": "請確認桌面應用已在執行，再試一次。",
   "mobile.agent.home.noServers": "暫無可用的伺服器",
   "mobile.agent.home.noServersBody":
-    "請用這個帳號開啟電腦上的 OpenBot，並在「伺服器設定 → 成員」中開啟「發布該伺服器」。也可以加入一個遠端伺服器。",
+    "請用這個帳號開啟電腦上的 OpenBot，並在「伺服器選項 → 成員管理」中開啟「發布此伺服器」。也可以加入一個遠端伺服器。",
   "mobile.agent.home.chooseServer": "選取伺服器",
   "mobile.agent.home.openServers": "開啟伺服器",
   "mobile.agent.home.noChatOpen": "未開啟聊天",
@@ -752,7 +752,7 @@ export const messages = {
   "mobile.agent.home.waiting": "正在等待連線",
   "mobile.agent.home.waitingBody": "連線此伺服器後，智慧體清單才會載入。",
   "mobile.agent.home.waitingOwnerBody":
-    "請確認 {name} 所在的電腦已開機，且電腦上的 OpenBot 已開啟。如果該伺服器執行在 OpenBot 桌面應用中，還請確認「伺服器設定 → 成員」中的「發布該伺服器」已開啟。",
+    "請確認 {name} 所在的電腦已開機，且電腦上的 OpenBot 已開啟。如果該伺服器執行在 OpenBot 桌面應用中，還請確認「伺服器選項 → 成員管理」中的「發布此伺服器」已開啟。",
   "mobile.agent.home.noAgents": "此伺服器上沒有智慧體",
   "mobile.agent.home.noAgentsBody": "新增一個智慧體，即可在手機上開始工作。",
   "mobile.agent.home.chatOptions": "聊天選項",
