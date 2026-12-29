@@ -381,7 +381,7 @@ export class DynamicIslandWindowController {
     }
     const keyboardReturn = interactive ? undefined : this.#keyboardReturn.get(displayId);
     if (!interactive) this.#keyboardReturn.delete(displayId);
-    window.setFocusable(wantsKeyboard);
+    if (window.isFocusable() !== wantsKeyboard) window.setFocusable(wantsKeyboard);
     if (wantsKeyboard && !window.isFocused()) {
       window.focus();
       if (this.#options.windowKind === "x11") forceActivateX11Window(window);
