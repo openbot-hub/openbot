@@ -2930,7 +2930,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (event.type === "turn-started") {
         if (!serverId) return;
         const key = composerDraftKey({ agentId: event.agentId, serverId });
-        errorBanners.clearAtAnyTurnStart(key, controller.setConversationErrors, controller.setConversationErrorRuns);
+        errorBanners.clearAtTurnStart(key, controller.setConversationErrors, controller.setConversationErrorRuns);
         if (isMainThread(event.agentId, event.threadId)) errorBanners.noteTurnStarted(key);
         return;
       }
@@ -2955,13 +2955,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         return;
       }
       if (event.type === "runtime-snapshot") {
-        if (serverId)
-          errorBanners.clearAfterCompaction(
-            event.snapshot,
-            (agentId) => composerDraftKey({ agentId, serverId }),
-            controller.setConversationErrors,
-            controller.setConversationErrorRuns,
-          );
+        if (!serverId) return;
+        const { setConversationErrors, setConversationErrorRuns } = controller;
+        const bannerKeyOf = (agentId: string) => composerDraftKey({ agentId, serverId });
+        errorBanners.clearAfterCompaction(event.snapshot, bannerKeyOf, setConversationErrors, setConversationErrorRuns);
+        errorBanners.clearAtWorkStart(event.snapshot, bannerKeyOf, setConversationErrors, setConversationErrorRuns);
         return;
       }
       if (event.type === "model-switch-error") {

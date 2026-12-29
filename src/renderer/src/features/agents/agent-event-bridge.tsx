@@ -400,7 +400,7 @@ export function AgentEventBridge() {
       case "turn-started": {
         completedTurnByAgent.delete(event.agentId);
         const bannerKey = composerDraftKey({ agentId: event.agentId, serverId: activeServerId() });
-        errorBanners.clearAtAnyTurnStart(bannerKey, setConversationErrors, setConversationErrorRuns);
+        errorBanners.clearAtTurnStart(bannerKey, setConversationErrors, setConversationErrorRuns);
         if (isMainThread(event.agentId, event.threadId)) errorBanners.noteTurnStarted(bannerKey);
         setTurnProgress((current) => {
           delete current[event.agentId];
@@ -710,12 +710,9 @@ export function AgentEventBridge() {
         Object.fromEntries((snapshot.threadContextStates ?? []).map((state) => [state.threadId, state])),
       ),
     );
-    errorBanners.clearAfterCompaction(
-      snapshot,
-      (agentId) => composerDraftKey({ agentId, serverId: activeServerId() }),
-      setConversationErrors,
-      setConversationErrorRuns,
-    );
+    const bannerKeyOf = (agentId: string) => composerDraftKey({ agentId, serverId: activeServerId() });
+    errorBanners.clearAfterCompaction(snapshot, bannerKeyOf, setConversationErrors, setConversationErrorRuns);
+    errorBanners.clearAtWorkStart(snapshot, bannerKeyOf, setConversationErrors, setConversationErrorRuns);
     const usageLimits = Object.fromEntries(
       (snapshot.usageLimits ?? []).map((limit) => [limit.agentId, limit.resetsAt]),
     );

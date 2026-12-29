@@ -92,6 +92,7 @@ export function createTurnErrorBanners() {
     { readable: string; seenRunning: boolean; mainCompactionBefore: string | undefined }
   >();
   const keptThroughNextTurn = new Set<string>();
+  let workingKeys: ReadonlySet<string> = new Set();
   function clearNotice<Run extends { message: string }>(
     notices: Map<string, string>,
     key: string,
@@ -166,7 +167,18 @@ export function createTurnErrorBanners() {
         setRuns((current) => (current[key]?.message === notice.readable ? withoutBanner(current, key) : current));
       }
     },
-    clearAtAnyTurnStart<Run extends { message: string }>(
+    clearAtWorkStart<Run extends { message: string }>(
+      snapshot: AgentRuntimeSnapshot,
+      keyOf: (agentId: string) => string,
+      setErrors: BannerUpdate<string>,
+      setRuns: BannerUpdate<Run>,
+    ): void {
+      if (snapshot.workingAgents === undefined) return;
+      const before = workingKeys;
+      workingKeys = new Set(snapshot.workingAgents.map(({ agentId }) => keyOf(agentId)));
+      for (const key of workingKeys) if (!before.has(key)) clearNotice(waitingNotices, key, setErrors, setRuns);
+    },
+    clearAtTurnStart<Run extends { message: string }>(
       key: string,
       setErrors: BannerUpdate<string>,
       setRuns: BannerUpdate<Run>,
