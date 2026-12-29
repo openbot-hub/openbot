@@ -824,7 +824,9 @@ ignores them, and `on` does not select them:
     session has no row, the Worker reads the primary. The home row is not an auth check. A replica
     home that is less than 1 s old is the same risk that the colo cache of the homes
     (`signal-route-cache.ts`) and `ingressHome` accept now: one ticket can use the old home, and
-    the Worker can write `ingress_signal_home` one more time.
+    the Worker can write `ingress_signal_home` one more time. In the `write` mode of `HOST_DB`, only
+    the session at the client bookmark of `HOST_DB` is used: without that bookmark the home row
+    comes from the primary ([Host database](host-d1.md)).
   - When the ticket asks only for webhook and Telegram routes, the route batch runs in the session at
     the client bookmark when the host sends `X-OpenBot-D1-Bookmark`. That session shows all the writes
     that the host saw before. Thus, a route
