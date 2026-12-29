@@ -3808,7 +3808,7 @@ export function createRemoteTeamPeer(
     const retained = retainedSession;
     if (!retained || retained.hostId === keepHostId) return;
     retainedSession = null;
-    endSessionInBackground(retained.hostId, retained.sessionId);
+    void endSessionInBackground(retained.hostId, retained.sessionId);
   }
 
   function releaseRetainedSession(keepHostId?: string) {
@@ -3860,7 +3860,7 @@ export function createRemoteTeamPeer(
       };
       return;
     }
-    endSessionInBackground(state.hostId, state.sessionId);
+    void endSessionInBackground(state.hostId, state.sessionId);
   }
 
   function closePeer(retainSession = false, keepOpeningHostId?: string) {
