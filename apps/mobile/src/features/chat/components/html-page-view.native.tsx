@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { useUniwind } from "uniwind";
+import { openEmailLink } from "@/features/links/model/open-email-link";
 import { useText } from "@/shared/lib/text";
 import { htmlPageDocument, htmlPageReplyScript, parseHtmlPageMessage } from "../model/html-page-document";
 import type { HtmlPageProps } from "./html-page";
@@ -19,6 +20,7 @@ const READY_MESSAGE = "ready";
 const READY_REPORT = `window.ReactNativeWebView.postMessage("${READY_MESSAGE}");true;`;
 
 function openWebLink(url: string): void {
+  if (openEmailLink(url)) return;
   if (/^https?:/iu.test(url)) void Linking.openURL(url);
 }
 

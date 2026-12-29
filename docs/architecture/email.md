@@ -498,7 +498,9 @@ their client sees.
   global server ID maps to the `local` server.
 - The web client reads the link from the address at start, removes it from the address, and opens
   it after sign-in.
-- The phone opens the thread, or the draft in the compose sheet. When it cannot open the email, it
+- The phone opens the thread, or the draft in the compose sheet. A tap on an
+  `https://openbot.run/app?email=...` link in a chat, on a dashboard or in an HTML preview opens the email in the
+  app (`open-email-link.ts`), and Back returns to the page of the link. When it cannot open the email, it
   shows a button that opens the web link.
 
 ## Cc, Bcc and attachments
