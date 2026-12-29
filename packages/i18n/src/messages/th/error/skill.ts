@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "frontmatter ของ SKILL.md ไม่ใช่ YAML ที่ถูกต้อง",
   "error.skill.descriptionLength": "SKILL.md ต้องมีคำอธิบายยาว 1 ถึง {limit} อักขระ",
   "error.skill.nameMismatch": "SKILL.md ต้องมี “name: {slug}” ตรงกับชื่อโฟลเดอร์",
-  "error.skill.draftExpired": "แพ็กเกจสกิลที่เลือกหมดอายุแล้ว เลือกอีกครั้ง",
   "error.skill.localHasNoVersion": "สกิลในเครื่องไม่มีเวอร์ชันที่เผยแพร่",
   "error.skill.publishLocalFirst": "เผยแพร่สกิลในเครื่องแยกต่างหากก่อนเผยแพร่เอเจนต์นี้",
   "error.skill.bundleMismatch": "สกิลที่ดาวน์โหลดไม่ตรงกับระเบียนแค็ตตาล็อกที่ลงนามไว้",
@@ -47,10 +46,15 @@ export const messages = {
   "error.skill.ownSkillExists": "เอเจนต์นี้มีสกิลของตัวเองชื่อ {slug} อยู่แล้ว ขอให้เอเจนต์เปลี่ยนชื่อหรือลบสกิลนั้น แล้วเพิ่มสกิลนี้อีกครั้ง",
   "error.skill.ownCopyOlder": "สกิล {slug} ของเอเจนต์นี้เป็นฉบับแก้ไขที่เก่ากว่าของสกิลนี้ แทนที่ไฟล์ของสกิลนั้นด้วยฉบับแก้ไขนี้ แล้วเพิ่มสกิลอีกครั้ง",
   "error.skill.managedSlug": "OpenBot ให้สกิล {slug} ของตัวเองแก่ทุกเอเจนต์ ตั้งชื่ออื่นให้สกิลนี้",
+  "error.skill.managedReadOnly": "สกิลในตัว {slug} เป็นแบบอ่านอย่างเดียว หากต้องการเพิ่มกฎส่วนตัว ให้เปิดคำสั่งในการตั้งค่าเอเจนต์",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md มีขนาดใหญ่กว่า 64 KB ทำให้สั้นลงก่อนเผยแพร่",
   "error.skill.localNoRevisions": "สกิลในเครื่องไม่มีฉบับแก้ไขที่เผยแพร่",
   "error.skill.localNotFound": "ไม่มีสกิลในเครื่องนี้ ตรวจสอบ ID ในรายการสกิลในเครื่อง",
+  "error.skill.localIdNear":
+    "ไม่มีสกิลในเครื่องที่มี ID {id} สกิล {name} มี ID {nearId} ซึ่งเกือบเหมือนกัน หากหมายถึงสกิลนั้น ให้ลองอีกครั้งด้วย ID ของสกิลนั้น",
   "error.skill.localRevisionNotFound": "สกิลในเครื่องนี้ไม่มีฉบับแก้ไข {revision} ฉบับแก้ไขล่าสุดคือ {latest}",
+  "error.skill.localRevisionDamaged":
+    "ฉบับแก้ไข {revision} ของสกิลนี้เสียหาย บันทึกสกิลอีกครั้งจากโฟลเดอร์ของสกิล หากไม่สำเร็จ ให้คัดลอกโฟลเดอร์ของสกิล ถอนการติดตั้งสกิล แล้วสร้างใหม่จากสำเนา",
   "error.skill.localRevisionAhead":
     "ยังไม่มีฉบับแก้ไข {revision} ของสกิลนี้ ฉบับแก้ไขล่าสุดคือ {latest} ให้ตั้ง expectedRevision เป็น {latest}",
   "error.skill.localRevisionChanged": "สกิลนี้เปลี่ยนไปหลังฉบับแก้ไข {revision} ฉบับแก้ไขล่าสุดคือ {latest} ให้อ่านก่อนแก้ไข",

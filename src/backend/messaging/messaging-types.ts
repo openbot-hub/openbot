@@ -37,6 +37,7 @@ export interface InboundFile {
   url: string;
   path?: string;
   note?: string;
+  voice?: true;
 }
 
 export const CANCEL_TEXT = /^(cancel|stop)$/i;
@@ -76,7 +77,9 @@ const UNSAFE_PROVIDER_NAME = /[/\\]|^~/;
 
 function stallReason(error: string): string | null {
   const provider = (
-    sourceTextValues(error, "error.agent.turnStalled") ?? sourceTextValues(error, "error.agent.endpointUnreachable")
+    sourceTextValues(error, "error.agent.turnStalled") ??
+    sourceTextValues(error, "error.agent.endpointUnreachable") ??
+    sourceTextValues(error, "error.provider.serviceUnreachableTryAgain")
   )?.provider;
   if (provider !== undefined) {
     const safe = !UNSAFE_PROVIDER_NAME.test(provider) && redactPostText(provider) === provider;
@@ -161,6 +164,8 @@ export interface ConnectionIdentity {
   appId: string;
   missingScopes: string[];
 }
+
+export const OPENBOT_AUTHOR_NAME = "OpenBot";
 
 export interface ContextEntry {
   id: string;
@@ -255,7 +260,9 @@ export interface MessagingAdapter {
   ): Effect.Effect<RecentMessages, MessagingAdapterError>;
   download(file: InboundFile, destination: string, maxBytes: number): Effect.Effect<void, MessagingAdapterError>;
   completeFiles?(files: readonly InboundFile[]): Effect.Effect<InboundFile[]>;
-  messageWithFiles?(messageId: string): Effect.Effect<ContextEntry | null, MessagingAdapterError>;
+  messageWithFiles?(
+    messageId: string,
+  ): Effect.Effect<(ContextEntry & { authorId: string }) | null, MessagingAdapterError>;
   authorName(userId: string): Effect.Effect<string, MessagingAdapterError>;
   placeName(platformChannelId: string): Effect.Effect<string, MessagingAdapterError>;
   places(): Effect.Effect<MessagingPlaces, MessagingAdapterError>;
@@ -273,7 +280,7 @@ export interface MessagingAdapter {
 
 export interface TransportSink {
   state(state: MessagingConnectionState, detail?: { retryAt?: string; migratedTo?: string }): void;
-  message(message: InboundMessage): void;
+  message(message: InboundMessage, settled?: () => void): void;
   action(action: InboundAction): void;
   placeCreated?(platformChannelId: string): void;
   renamed?(workspaceName: string): void;
@@ -287,7 +294,7 @@ export interface MessagingTransport {
 }
 
 export type IngressDelivery = (
-  | { platform: "slack"; kind: "events" | "interactivity"; retryNum: number | null; body: Uint8Array }
+  | { platform: "slack"; kind: "events" | "interactivity"; body: Uint8Array }
   | { platform: "discord"; delivery: DiscordDelivery }
   | { platform: "telegram"; botId: string; body: Uint8Array; linked: boolean }
 ) & {

@@ -13,6 +13,7 @@ import {
   type WorkflowFoldersSnapshot,
   type WorkflowGraph,
   type WorkflowNodeKind,
+  type WorkflowNodeSize,
   type WorkflowQueuePage,
   type WorkflowRun,
   type WorkflowStep,
@@ -153,7 +154,6 @@ import {
   type WfnPoint,
   type WfnPortType,
   type WfnRunStatus,
-  type WfnSize,
   type WfnStretch,
   type WorkflowAgentProgress,
 } from "./workflow-board";
@@ -240,10 +240,9 @@ import {
   type WorkflowRunView,
 } from "./workflow-run-view";
 import {
-  templateAvailable,
+  startTemplates,
   templateClip,
   templateStartsByItself,
-  WORKFLOW_TEMPLATES,
   WorkflowStart,
   type WorkflowTemplate,
 } from "./workflow-start";
@@ -252,6 +251,7 @@ import { DrawArt, ShapesArt, StickyArt } from "./workflow-tool-art";
 
 export interface WorkflowCanvasProps {
   workflow: WorkflowDetail;
+  saved?: boolean | undefined;
   resetKey?: number | undefined;
   runs: WorkflowRunView;
   features: WorkflowFeatures;
@@ -261,6 +261,7 @@ export interface WorkflowCanvasProps {
   versionPreview?: { versionId: string; graph: WorkflowGraph } | undefined;
   library: readonly WorkflowSummary[];
   opening?: boolean | undefined;
+  blankWorkflowId?: string | undefined;
   updating?: boolean | undefined;
   readOnly?: boolean | undefined;
   presence?: WorkflowPresence | undefined;
@@ -282,7 +283,7 @@ export interface WorkflowCanvasProps {
   onRestoreVersion: (versionId: string) => void;
   onPreviewVersion?: ((versionId: string | null) => void) | undefined;
   onSelect: (workflowId: string) => void;
-  onCreate: (input: { title: string; graph?: WorkflowGraph; paused?: true }) => Promise<boolean>;
+  onCreate: (input: { title: string; graph?: WorkflowGraph; paused?: true }) => Promise<string | undefined>;
   onRename: (workflowId: string, title: string) => void;
   onSetPaused?: ((workflowId: string, paused: boolean) => Promise<boolean>) | undefined;
   onSetConcurrency?: ((workflowId: string, concurrency: WorkflowConcurrency) => Promise<boolean>) | undefined;
@@ -649,7 +650,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
   const initial = untrack(() => snapshotFromGraph(props.workflow.graph));
   const [nodes, setNodes] = createSignal<readonly CanvasItem[]>(initial.nodes);
   const [positions, setPositions] = createStore<Record<string, WfnPoint>>(initial.positions);
-  const [sizes, setSizes] = createStore<Record<string, WfnSize>>(initial.sizes);
+  const [sizes, setSizes] = createStore<Record<string, WorkflowNodeSize>>(initial.sizes);
   const [slotSizes, setSlotSizes] = createStore<Record<string, { width: number; height: number }>>({});
   const slotResize = new ResizeObserver((entries) =>
     setSlotSizes((draft) => {
@@ -1981,15 +1982,14 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
 
   const [blankFor, setBlankFor] = createSignal<string>();
   const starting = () =>
-    live().length === 0 && strokes().length === 0 && !frozen() && !props.opening && blankFor() !== openId();
+    live().length === 0 &&
+    strokes().length === 0 &&
+    !frozen() &&
+    !props.opening &&
+    blankFor() !== openId() &&
+    props.blankWorkflowId !== openId();
   const templateHost = () => ({ t, features: props.features, catalogs: props.catalogs });
-  const templates = createMemo(() =>
-    WORKFLOW_TEMPLATES.filter(
-      (choice) =>
-        templateAvailable(choice, templateHost()) &&
-        (props.onSetPaused !== undefined || !templateStartsByItself(choice)),
-    ),
-  );
+  const templates = createMemo(() => startTemplates(templateHost(), props.onSetPaused !== undefined));
   const [placingTemplate, setPlacingTemplate] = createSignal(false);
   const pausedForTemplate = async (choice: WorkflowTemplate) => {
     if (!templateStartsByItself(choice) || paused()) return true;
@@ -2003,22 +2003,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     if (ready && workflowId === openId() && starting()) placeTemplate(choice);
   };
   const placeTemplate = (choice: WorkflowTemplate) => {
-    const template = templateClip(choice, templateHost());
-    place(
-      {
-        ...template,
-        fields: Object.fromEntries(
-          template.nodes.map((node) => {
-            const fields = template.fields[node.id] ?? {};
-            const defaults =
-              node.kind === "output" ? {} : hostDefaults(node.kind, props.catalogs, props.features, fields);
-            return [node.id, { ...defaults, ...fields }];
-          }),
-        ),
-      },
-      { x: 0, y: 0 },
-      "template",
-    );
+    place(templateClip(choice, templateHost()), { x: 0, y: 0 }, "template");
     canvas.select([]);
     const before = name();
     if (before === t("workflow.canvas.untitled")) {
@@ -2206,14 +2191,14 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     return true;
   };
   const changeable = (entry: CanvasGroup) => !frozen() && entry.members.every(groupable);
-  const groupNodes = (ids: readonly string[], name = "") => {
+  const groupNodes = (ids: readonly string[]) => {
     const members = ids.filter((id) => !board.isRemoved(id) && groupable(id));
     if (members.length < 2 || frozen() || selectedGroup()) return;
     const left = nodeGroups().flatMap((entry) => {
       const rest = entry.members.filter((id) => !members.includes(id));
       return rest.length === 1 ? rest.filter(groupable) : [];
     });
-    canvas.patchFields({ ...leavePatch(left), ...joinPatch(members, name) });
+    canvas.patchFields({ ...leavePatch(left), ...joinPatch(members, "") });
     canvas.select(members);
   };
   const ungroup = (ids: readonly string[]) => {
@@ -3523,9 +3508,6 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
         if (canRun() && !running()) startRun({});
       },
     };
-    const onNodes: Partial<Record<string, (ids: readonly string[]) => void>> = {
-      d: duplicateNodes,
-    };
     const selectsText = () => {
       const active = document.activeElement;
       if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)
@@ -3651,7 +3633,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
         if (mod && !editing && key === "a") return selectAll;
         if (mod && !editing && key === "g" && event.shiftKey && ids.length > 0) return () => ungroup(ids);
         if (mod && !editing && key === "g" && ids.length > 1) return () => groupNodes(ids);
-        if (mod && !editing && ids.length > 0 && onNodes[key]) return () => onNodes[key]?.(ids);
+        if (mod && !editing && ids.length > 0 && key === "d") return () => duplicateNodes(ids);
         if (mod) return withMod[event.key];
         if (event.key === "Escape" && editing && node && !inMenu) return () => node.focus();
         if (editing || event.altKey) return undefined;
@@ -3751,6 +3733,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
       <main
         ref={root}
         class="wfn-stage wfn-canvas"
+        data-own-save={props.saved === undefined ? undefined : props.saved ? "done" : "pending"}
         data-preview={previewing() ? "" : undefined}
         data-tool={ui.tool}
         data-draw={ui.tool === "draw" ? ui.draw : undefined}

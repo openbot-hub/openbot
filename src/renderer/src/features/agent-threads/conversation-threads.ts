@@ -67,6 +67,10 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
         ? null
         : list.find((task) => task.id === activeId);
   const approval = open ? taskApproval(open, approvals) : undefined;
+  const takeoverTasks =
+    open === undefined
+      ? list.filter((task) => !tabs.hidden().has(task.id) && ofTaskThread(task, takeovers) !== undefined)
+      : [];
   const readOnly = tasks.routineCards() && !input.canChat;
   const editable = !readOnly && tasks.editable();
   const olderMessages = (taskId: string): AgentThreadOlderMessages | undefined => {
@@ -169,7 +173,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       },
       olderArchived: tasks.olderArchived(agentId),
       onShowOlderArchived: () => tasks.loadArchivedPage(agentId),
-      onRename: editable ? (id, title) => void tabs.rename(agentId, id, title) : undefined,
+      onRename: editable ? (id, title) => void tasks.renameTask(agentId, id, title) : undefined,
       onDelete: editable ? (id) => void tabs.remove(agentId, id) : undefined,
     },
     side: {
@@ -310,6 +314,11 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       await tabs.openAt(agentId, taskId, messageId);
       return true;
     },
+    takeoverTasks: takeoverTasks.map((task) => ({
+      id: task.id,
+      title: task.title,
+      onOpen: () => tabs.open(agentId, task.id),
+    })),
   };
 }
 

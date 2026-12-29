@@ -1,7 +1,6 @@
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
-import { isDynamicRecord, type DynamicRecord as RpcRecord } from "@openbot/contracts/runtime-values";
+import { answer, log, type RpcRecord, serveFakePi, write } from "../pi-agent";
 
 if (process.argv.includes("--version")) {
   process.stdout.write("1.6.0\n");
@@ -14,23 +13,6 @@ let sessionFile =
   join(process.env.FAKE_DIR ?? process.cwd(), `pi-${process.pid}.jsonl`);
 let model = "fake/empty";
 const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 };
-
-function log(entry: RpcRecord): void {
-  const path = process.env.FAKE_LOG;
-  if (path) appendFileSync(path, `${JSON.stringify({ ...entry, pid: process.pid })}\n`);
-}
-
-function write(record: RpcRecord): void {
-  process.stdout.write(`${JSON.stringify(record)}\n`);
-}
-
-function answer(command: RpcRecord, data: RpcRecord = {}): void {
-  write({ type: "response", id: command.id, command: command.type, success: true, data });
-}
-
-function refuse(command: RpcRecord, error: string): void {
-  write({ type: "response", id: command.id, command: command.type, success: false, error });
-}
 
 function assistant(content: RpcRecord[], stopReason = "stop", errorMessage?: string): void {
   write({ type: "message_end", message: { role: "assistant", content, stopReason, errorMessage, usage } });
@@ -82,13 +64,15 @@ function fullSession(name: string): void {
     if (name.startsWith("STEP")) toolStep();
     assistant([], name.endsWith("STOPPED") ? "stop" : "length");
   }
-  if (name === "BUSY")
+  if (name.endsWith("BUSY"))
     failCompaction("overflow", "Context overflow recovery failed: Summarization failed: 429 Provider returned error");
   else if (name === "RETRIED")
     failCompaction(
       "overflow",
       "Context overflow recovery failed after one compact-and-retry attempt. Try reducing context or switching to a larger-context model.",
     );
+  else if (name === "STEPTRUNCATED")
+    failCompaction("overflow", "Truncated response recovery failed after one compact-and-retry attempt.");
   else if (["STOPPED", "STEPSTOPPED", "ANSWERED"].includes(name))
     failCompaction("threshold", `Auto-compaction failed: ${CUT_SUMMARY}`);
   else failCompaction("overflow", `Context overflow recovery failed: ${CUT_SUMMARY}`);
@@ -106,9 +90,9 @@ function guardrailError(text: string): string | null {
 
 const reactionSavedMarker = join(process.env.FAKE_DIR ?? process.cwd(), "reaction-saved");
 
-function reactOnly(toolName: string, note?: string): void {
+function reactOnly(toolName: string, note?: string, full = false): void {
   if (!existsSync(reactionSavedMarker)) {
-    setTimeout(() => reactOnly(toolName, note), 10);
+    setTimeout(() => reactOnly(toolName, note, full), 10);
     return;
   }
   rmSync(reactionSavedMarker);
@@ -119,6 +103,7 @@ function reactOnly(toolName: string, note?: string): void {
     note,
   );
   assistant([]);
+  if (full) failCompaction("overflow", `Context overflow recovery failed: ${CUT_SUMMARY}`);
   write({ type: "agent_settled" });
 }
 
@@ -169,8 +154,8 @@ function turn(text: string): void {
   else if (text.includes("STEP-THEN-EMPTY")) {
     toolStep();
     assistant([]);
-  } else if (reactionTool) {
-    reactOnly(reactionTool, text.includes("NOTE-FIRST") ? "Enjoy your day." : undefined);
+  } else if (reactionTool && !text.includes("Continue the unfinished task below.")) {
+    reactOnly(reactionTool, text.includes("NOTE-FIRST") ? "Enjoy your day." : undefined, text.includes("IN-FULL-CHAT"));
     return;
   } else if (answeredTool) {
     toolStep(answeredTool, { query: "notes" });
@@ -221,20 +206,4 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
   set_thinking_level: (command) => answer(command),
 };
 
-let exited = false;
-function exit(): void {
-  if (exited) return;
-  exited = true;
-  process.exit(0);
-}
-
-process.on("SIGTERM", exit);
-createInterface({ input: process.stdin })
-  .on("line", (line) => {
-    const command = line.trim() ? JSON.parse(line) : null;
-    if (!isDynamicRecord(command)) return;
-    const handler = handlers[String(command.type)];
-    if (handler) handler(command);
-    else refuse(command, `The fake Pi does not implement ${String(command.type)}.`);
-  })
-  .on("close", exit);
+serveFakePi(handlers);

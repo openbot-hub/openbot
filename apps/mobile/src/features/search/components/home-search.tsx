@@ -1,4 +1,5 @@
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
+import type { AgentTask } from "@openbot/contracts/ipc";
 import { foldSearchText } from "@openbot/contracts/search-text";
 import { isAgentTaskOpen, taskNeedsYou } from "@openbot/team-client/agent-tasks";
 import { type Href, router, useFocusEffect } from "expo-router";
@@ -19,9 +20,9 @@ import {
 import {
   AccessibilityInfo,
   BackHandler,
+  FlatList,
   Keyboard,
   Pressable,
-  ScrollView,
   TextInput,
   type TextInputInstance,
   View,
@@ -42,7 +43,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { useCSSVariable } from "uniwind";
-import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
+import { AgentAvatar } from "@/features/agents/components/agent-avatar";
 import { openChatFromPane, useChatListPane } from "@/features/agents/components/chat-list-pane-context";
 import { reportMobileNotification } from "@/features/analytics/failure-reports";
 import { MobileSearchResults, SearchCaption } from "@/features/search/components/mobile-search-results";
@@ -51,7 +52,7 @@ import { useAppDrawer } from "@/features/servers/components/app-drawer-shell";
 import { TaskListRow } from "@/features/servers/components/task-list-row";
 import { usePushFromAgentList } from "@/features/servers/model/drawer-navigation";
 import { taskStartId } from "@/features/servers/model/task-start-id";
-import { useServerTasks } from "@/features/servers/model/use-server-tasks";
+import { TASK_LISTS_KEPT_BY_EVENTS_MS, useServerTasks } from "@/features/servers/model/use-server-tasks";
 import {
   type MobileAgent,
   useMobileWorkspaceReader,
@@ -63,6 +64,7 @@ import { GLASS_CAPSULE_HEIGHT, GlassCapsule } from "@/shared/components/glass-ca
 import { SheetScrollEdgeEffect } from "@/shared/components/sheet-scroll-edge-effect";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion, useTransitionMode } from "@/shared/lib/motion";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { selectionColorProps } from "@/shared/lib/selection-color";
 import { currentText, useText } from "@/shared/lib/text";
 import { fieldDirectionStyle } from "@/shared/lib/text-direction";
@@ -96,7 +98,6 @@ function openSearchedChat(pane: ReturnType<typeof useChatListPane>, agent: Mobil
 
 export const HOME_SEARCH_HEIGHT = GLASS_CAPSULE_HEIGHT;
 const KEYBOARD_GAP = 8;
-const CSS_EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
 const EASE_SMOOTH = Easing.bezier(0.32, 0.72, 0, 1);
 const CSS_EASE_SMOOTH = cubicBezier(0.32, 0.72, 0, 1);
 const OPEN = { duration: 340, easing: EASE_SMOOTH };
@@ -109,7 +110,7 @@ const RESULT_STAGGER = 40;
 const PRESS_SCALE = {
   transitionProperty: "transform",
   transitionDuration: 120,
-  transitionTimingFunction: CSS_EASE_OUT,
+  transitionTimingFunction: EASE_OUT_CSS,
 } as const;
 
 const closeButtonGrow: EntryExitAnimationFunction = () => {
@@ -157,7 +158,6 @@ export interface HomeSearch {
   prepare: () => void;
   openSearch: () => void;
   closeSearch: () => void;
-  leave: () => void;
   input: RefObject<TextInputInstance | null>;
   progress: SharedValue<number>;
   closing: SharedValue<number>;
@@ -167,7 +167,6 @@ export interface HomeSearch {
   clearTarget: () => void;
   fillTask: (text: string) => void;
   targetMatches: MobileAgent[] | null;
-  startTask: (agent: MobileAgent, text: string) => void;
   submit: () => void;
   sending: boolean;
   result: TaskStartResult | null;
@@ -360,7 +359,6 @@ export function useHomeSearch(): HomeSearch {
     prepare,
     openSearch,
     closeSearch,
-    leave: closeSearch,
     input,
     progress,
     closing,
@@ -370,7 +368,6 @@ export function useHomeSearch(): HomeSearch {
     clearTarget,
     fillTask,
     targetMatches,
-    startTask,
     submit,
     sending,
     result,
@@ -461,7 +458,7 @@ function HomeSearchBody({ search }: { search: HomeSearch }) {
   const { target, targetMatches, chooseTarget } = search;
   const chooseWithText = useCallback((agent: MobileAgent) => chooseTarget(agent, trimmedQuery), [chooseTarget]);
   const agents = useMobileWorkspaceSelector((current) => current.activeAgents);
-  const idle = <HomeSearchIdle onLeave={search.leave} canUseTasks={search.canUseTasks} />;
+  const idle = <HomeSearchIdle onLeave={search.closeSearch} canUseTasks={search.canUseTasks} />;
   return (
     <BlurSwap swapKey={targetMatches ? "targets" : "search"} mode={motion}>
       {targetMatches ? (
@@ -481,21 +478,12 @@ function HomeSearchBody({ search }: { search: HomeSearch }) {
           {!target && text && search.canUseTasks && agents.length > 0 ? (
             <>
               <SearchCaption label={t("mobile.search.thread.newTextFor", { text })} />
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                contentContainerClassName="gap-3.5 px-5 pt-1 pb-1.5"
-              >
-                {agents.map((agent) => (
-                  <AgentChip key={agent.id} agent={agent} onPress={chooseWithText} />
-                ))}
-              </ScrollView>
+              <AgentRail agents={agents} onPress={chooseWithText} />
             </>
           ) : null}
-          {!target && text && search.canUseTasks ? <SearchTasks query={text} onLeave={search.leave} /> : null}
+          {!target && text && search.canUseTasks ? <SearchTasks query={text} onLeave={search.closeSearch} /> : null}
           {target ? null : (
-            <MobileSearchResults query={search.query} active={search.open} idle={idle} onLeave={search.leave} />
+            <MobileSearchResults query={search.query} active={search.open} idle={idle} onLeave={search.closeSearch} />
           )}
         </>
       )}
@@ -520,15 +508,7 @@ function TaskTargetRow({ agent, onPress }: { agent: MobileAgent; onPress: () => 
       style={({ pressed }) => ({ opacity: pressed ? 0.58 : 1 })}
       onPress={onPress}
     >
-      <BloubAvatar
-        agentId={agent.id}
-        serverId={agent.serverId}
-        hue={agent.avatarHue}
-        color={agent.avatarColor}
-        seed={agent.avatarSeed}
-        size={36}
-        animateIdle={false}
-      />
+      <AgentAvatar agent={agent} size={36} />
       <View className="min-w-0 flex-1 gap-0.5">
         <Typography.Paragraph className="font-medium" numberOfLines={1} style={typeScale.body}>
           {agent.name}
@@ -834,15 +814,7 @@ function TaskResultContent({
         onPress();
       }}
     >
-      <BloubAvatar
-        agentId={agent.id}
-        serverId={agent.serverId}
-        hue={agent.avatarHue}
-        color={agent.avatarColor}
-        seed={agent.avatarSeed}
-        size={26}
-        animateIdle={false}
-      />
+      <AgentAvatar agent={agent} size={26} />
       <Typography.Paragraph
         className="min-w-0 flex-1 font-semibold"
         numberOfLines={1}
@@ -874,15 +846,7 @@ function TargetChip({ agent, onPress }: { agent: MobileAgent; onPress: () => voi
       style={{ backgroundColor: `${color}2e` }}
       onPress={onPress}
     >
-      <BloubAvatar
-        agentId={agent.id}
-        serverId={agent.serverId}
-        hue={agent.avatarHue}
-        color={agent.avatarColor}
-        seed={agent.avatarSeed}
-        size={28}
-        animateIdle={false}
-      />
+      <AgentAvatar agent={agent} size={28} />
       <Typography.Paragraph
         className="font-semibold"
         numberOfLines={1}
@@ -996,16 +960,7 @@ function HomeSearchIdle({ onLeave, canUseTasks }: { onLeave: () => void; canUseT
       {agents.length > 0 ? (
         <>
           <SearchCaption label={t("mobile.search.filter.agents")} />
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerClassName="gap-3.5 px-5 pt-1 pb-1.5"
-          >
-            {agents.map((agent) => (
-              <AgentChip key={agent.id} agent={agent} onPress={openChat} />
-            ))}
-          </ScrollView>
+          <AgentRail agents={agents} onPress={openChat} />
         </>
       ) : null}
     </View>
@@ -1028,22 +983,14 @@ function TaskEditorPage({ agent, search }: { agent: MobileAgent; search: HomeSea
   const open = sorted.filter((task) => task.state === "running" || taskNeedsYou(task));
   const [before = "", after = ""] = t("mobile.search.thread.newFor", { name: NAME_MARK }).split(NAME_MARK);
   const message = () => {
-    search.leave();
+    search.closeSearch();
     openSearchedChat(pane, agent);
   };
   return (
     <View className="pb-2">
       <View className="gap-2.5 px-5 pt-1">
         <View className="flex-row items-center gap-2">
-          <BloubAvatar
-            agentId={agent.id}
-            serverId={agent.serverId}
-            hue={agent.avatarHue}
-            color={agent.avatarColor}
-            seed={agent.avatarSeed}
-            size={40}
-            animateIdle={false}
-          />
+          <AgentAvatar agent={agent} size={40} />
           <Typography.Paragraph
             accessibilityRole="header"
             className="min-w-0 flex-1 font-semibold"
@@ -1105,7 +1052,7 @@ function TaskEditorPage({ agent, search }: { agent: MobileAgent; search: HomeSea
               key={task.id}
               task={task}
               onPress={() => {
-                search.leave();
+                search.closeSearch();
                 router.push({
                   pathname: "/task/[taskId]",
                   params: { serverId: agent.serverId, agentId: agent.id, taskId: task.id },
@@ -1120,6 +1067,16 @@ function TaskEditorPage({ agent, search }: { agent: MobileAgent; search: HomeSea
 }
 
 const SEARCH_TASK_LIMIT = 5;
+const foldedTitles = new WeakMap<AgentTask, string>();
+
+function foldedTitle(task: AgentTask): string {
+  let folded = foldedTitles.get(task);
+  if (folded === undefined) {
+    folded = foldSearchText(task.title);
+    foldedTitles.set(task, folded);
+  }
+  return folded;
+}
 
 function newestFirst<Task extends { updatedAt: string }>(tasks: readonly Task[]): Task[] {
   return tasks
@@ -1131,12 +1088,10 @@ function newestFirst<Task extends { updatedAt: string }>(tasks: readonly Task[])
 function SearchTasks({ query, onLeave }: { query?: string; onLeave: () => void }) {
   const { t } = useText();
   const serverId = useMobileWorkspaceSelector((current) => current.activeServer.id);
-  const { agents, tasks } = useServerTasks(serverId);
+  const { agents, tasks } = useServerTasks(serverId, { staleTime: TASK_LISTS_KEPT_BY_EVENTS_MS });
   const needle = query ? foldSearchText(query) : "";
   const shown = newestFirst(
-    tasks.filter((task) =>
-      needle ? foldSearchText(task.title).includes(needle) : isAgentTaskOpen(task) && taskNeedsYou(task),
-    ),
+    tasks.filter((task) => (needle ? foldedTitle(task).includes(needle) : taskNeedsYou(task))),
   ).slice(0, SEARCH_TASK_LIMIT);
   if (shown.length === 0) return null;
   return (
@@ -1187,6 +1142,35 @@ function ShortcutChip({ shortcut, onPress }: { shortcut: Shortcut; onPress: () =
   );
 }
 
+const CHIP_WIDTH = 60;
+const CHIP_GAP = 14;
+const RAIL_EDGE = 20;
+const RAIL_STYLE = { gap: CHIP_GAP, paddingHorizontal: RAIL_EDGE, paddingTop: 4, paddingBottom: 6 };
+const chipKey = (agent: MobileAgent) => agent.id;
+const chipLayout = (_: unknown, index: number) => ({
+  length: CHIP_WIDTH,
+  offset: RAIL_EDGE + (CHIP_WIDTH + CHIP_GAP) * index,
+  index,
+});
+
+function AgentRail({ agents, onPress }: { agents: readonly MobileAgent[]; onPress: (agent: MobileAgent) => void }) {
+  return (
+    <FlatList
+      horizontal
+      data={agents}
+      keyExtractor={chipKey}
+      renderItem={({ item }) => <AgentChip agent={item} onPress={onPress} />}
+      getItemLayout={chipLayout}
+      initialNumToRender={8}
+      maxToRenderPerBatch={8}
+      windowSize={3}
+      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={RAIL_STYLE}
+    />
+  );
+}
+
 const AgentChip = memo(function AgentChip({
   agent,
   onPress,
@@ -1205,18 +1189,10 @@ const AgentChip = memo(function AgentChip({
     >
       {({ pressed }) => (
         <Animated.View
-          className="w-15 items-center gap-2"
-          style={[{ transform: [{ scale: pressed ? 0.96 : 1 }] }, PRESS_SCALE]}
+          className="items-center gap-2"
+          style={[{ width: CHIP_WIDTH, transform: [{ scale: pressed ? 0.96 : 1 }] }, PRESS_SCALE]}
         >
-          <BloubAvatar
-            agentId={agent.id}
-            serverId={agent.serverId}
-            hue={agent.avatarHue}
-            color={agent.avatarColor}
-            seed={agent.avatarSeed}
-            size={48}
-            animateIdle={false}
-          />
+          <AgentAvatar agent={agent} size={48} />
           <Typography.Paragraph
             align="center"
             className="w-full text-text-secondary"

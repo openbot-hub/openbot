@@ -7,13 +7,12 @@ import { parseWhatsAppAgentToken } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { gc } from "bun";
 import { Effect, Result, Schema } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { AgentService } from "../src/backend/agent-service";
-import { AgentStore } from "../src/backend/agent-store";
+import type { AgentService } from "../src/backend/agent-service";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
+import type { MailboxStore } from "../src/backend/mailbox-store";
 import { messagingIdempotencyKey } from "../src/backend/messaging/messaging-idempotency";
-import { type MessagingCredentials, MessagingService } from "../src/backend/messaging/messaging-service";
+import type { MessagingService } from "../src/backend/messaging/messaging-service";
+import { type VoiceNoteText, VoiceNoteUnreadable } from "../src/backend/messaging/voice-notes";
 import { WHATSAPP_AGENT_LIMITS } from "../src/backend/messaging/whatsapp-agent/whatsapp-agent-api";
 import {
   WHATSAPP_AGENT_CREDENTIAL,
@@ -21,9 +20,10 @@ import {
   whatsAppAgentDriver,
   whatsAppAgentWorkspaceId,
 } from "../src/backend/messaging/whatsapp-agent/whatsapp-agent-driver";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { parseConnectWhatsAppAgentInput } from "../src/main/ipc/messaging-inputs";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { memoryCredentials, withMessaging } from "./messaging-e2e-support";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/messaging-whatsapp-agent-e2e");
 const REPORT = join(OUT, "report.json");
@@ -41,14 +41,7 @@ const PNG = Buffer.from(
   "hex",
 );
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
+const report: { steps: E2eStep[]; passed: boolean; unverified: string[] } = {
   steps: [],
   passed: false,
   unverified: [
@@ -59,27 +52,10 @@ const report: { steps: Step[]; passed: boolean; unverified: string[] } = {
   ],
 };
 
-async function step(name: string, run: () => Promise<unknown>): Promise<void> {
-  const entry: Step = { name, passed: false };
-  report.steps.push(entry);
-  try {
-    entry.detail = await run();
-    entry.passed = true;
-  } catch (error) {
-    entry.error = error instanceof Error ? error.message : String(error);
-    throw error;
-  }
-}
+const step = makeStep(report.steps, { log: false });
 
-async function until<T>(read: () => T | null | undefined | false, label: string, timeoutMs = 15_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out: ${label}.`);
-    await new Promise((resume) => setTimeout(resume, 25));
-  }
-}
+const until = <T>(read: () => T | null | undefined | false, label: string, timeoutMs = 15_000): Promise<T> =>
+  waitFor(label, read, timeoutMs);
 
 interface FakeInbound {
   from: string;
@@ -112,19 +88,18 @@ const StatusUpdate = Schema.Struct({
 type StatusUpdate = typeof StatusUpdate.Type;
 const decodeStatus = Schema.decodeUnknownSync(StatusUpdate);
 
-const PostArgs = Schema.Struct({
-  place: Schema.String,
-  text: Schema.String,
-  files: Schema.optional(Schema.Array(Schema.String)),
-});
-type PostArgs = typeof PostArgs.Type;
+interface PostArgs {
+  place: string;
+  text: string;
+  files?: string[];
+}
 
 class FakeAgentPlatform {
   readonly entries: Entry[] = [];
   readonly sent: SentMessage[] = [];
   readonly statuses: StatusUpdate[] = [];
   readonly media = new Map<string, { bytes: Uint8Array; mimeType: string }>();
-  readonly polls: Array<{ offset: string | null; at: number }> = [];
+  readonly polls: Array<{ offset: string | null }> = [];
   readonly contentAuth: string[] = [];
   token = TOKEN;
   refuseUploads: number | null = null;
@@ -243,7 +218,7 @@ class FakeAgentPlatform {
     this.#pollId += 1;
     const pollId = this.#pollId;
     const raw = url.searchParams.get("offset");
-    this.polls.push({ offset: raw, at: Date.now() });
+    this.polls.push({ offset: raw });
     const timeout = Math.min(25, Math.max(0, Number(url.searchParams.get("timeout") ?? 15)));
     const offset = raw === null ? this.#nextOffset : Math.max(0, Number(raw));
     const deadline = Date.now() + timeout * 1_000;
@@ -298,88 +273,28 @@ function error(status: number, code: number): Response {
   );
 }
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-function memoryCredentials(): MessagingCredentials {
-  const values = new Map<string, Record<string, string>>();
-  return {
-    keys: () => [...values.keys()],
-    status: (connectionId) => (values.has(connectionId) ? "saved" : "missing"),
-    get: (connectionId) => values.get(connectionId) ?? null,
-    set: (connectionId, value) => Effect.sync(() => void values.set(connectionId, value)),
-    clear: (connectionId) => Effect.sync(() => void values.delete(connectionId)),
-    retain: (connectionIds) =>
-      Effect.sync(() => {
-        for (const key of values.keys()) if (!connectionIds.has(key)) values.delete(key);
-      }),
-  };
-}
-
 const platform = new FakeAgentPlatform();
 const credentials = memoryCredentials();
+const HEARD: VoiceNoteText = { text: "What is the weather in Lisbon?", complete: true };
+let readVoiceNote: () => Effect.Effect<VoiceNoteText, VoiceNoteUnreadable> = () => Effect.succeed(HEARD);
 
-interface Booted {
-  agents: AgentService;
-  messaging: MessagingService;
-  mailbox: MailboxStore;
-}
-
-async function boot<T>(use: (services: Booted) => Promise<T>): Promise<T> {
-  const database = new OpenBotDatabase(userData);
-  const store = new AgentStore(userData, home, database);
-  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
-  const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
-  await runCauseEffect(sidebar.initialize());
-  await runCauseEffect(store.initialize());
-  await runCauseEffect(mailbox.initialize());
-  const agents = new AgentService({ store, mailbox, browser, sidebarLayout: sidebar });
+async function boot<T>(
+  use: (services: { agents: AgentService; messaging: MessagingService; mailbox: MailboxStore }) => Promise<T>,
+): Promise<T> {
   const runtime = new WhatsAppAgentRuntime({ origin: platform.origin });
-  const messaging = new MessagingService({
-    threads: agents.messaging,
-    agents: {
-      listAgents: () => agents.listAgents(),
-      respondToApproval: (input) => agents.respondToApproval(input),
-      approvalExecutionThreadId: (requestId) => agents.approvalExecutionThreadId(requestId),
-      onEvent: () => () => {},
-      createAgentProfile: (input) => agents.createAgentProfile(input),
-      createMemory: (input) => agents.createMemory(input),
-      ensureDeletable: (agentId) => agents.ensureAgentDeletable(agentId),
-      deleteAgent: (agentId) => agents.deleteAgent(agentId),
-      sidebarChatIds: () => agents.sidebarChatIds(),
-    },
-    credentials,
-    drivers: [whatsAppAgentDriver({ runtime })],
-    downloadsRoot: join(userData, "messaging-downloads"),
-    whatsappAgent: runtime,
-    sidebar,
-  });
-  await runCauseEffect(messaging.start());
   try {
-    return await use({ agents, messaging, mailbox });
+    return await withMessaging(
+      { userData, home },
+      (_threads, agents) => ({
+        threads: agents.messaging,
+        credentials,
+        drivers: [whatsAppAgentDriver({ runtime })],
+        whatsappAgent: runtime,
+        voiceNotes: { read: () => readVoiceNote() },
+      }),
+      use,
+    );
   } finally {
-    await runCauseEffect(messaging.stop());
-    await runCauseEffect(agents.stop());
-    database.close();
     gc(true);
   }
 }
@@ -430,6 +345,26 @@ function clearQueue(agents: AgentService, mailbox: MailboxStore): void {
 
 function connected(messaging: MessagingService) {
   return messaging.whatsappAgentOverview().connections.find((entry) => entry.state === "connected");
+}
+
+function queuedTexts(agents: AgentService, mailbox: MailboxStore): string[] {
+  const link = agents.messaging.store.linkByKey(connectionId(agents), OWNER, "dm");
+  return link ? mailbox.unresolvedMessagingDeliveries(link.linkId).map((context) => context.delivery.text) : [];
+}
+
+function sendVoice(id: string, voice = true): void {
+  platform.receive({
+    from: OWNER,
+    id,
+    timestamp: String(Math.floor(Date.now() / 1_000)),
+    type: "audio",
+    audio: {
+      id: platform.addMedia(Buffer.from(`OggS-${id}`), "audio/ogg"),
+      mime_type: "audio/ogg; codecs=opus",
+      sha256: "x",
+      voice,
+    },
+  });
 }
 
 let muse = "";
@@ -641,6 +576,102 @@ try {
       return { name: file.name };
     });
 
+    await step("voice message: the agent gets its text, or the reason that there is none (#9443)", async () => {
+      clearQueue(agents, mailbox);
+      sendVoice("wamid.voice-heard");
+      await until(() => received(agents, "wamid.voice-heard"), "the voice message with text");
+      const [heard = ""] = queuedTexts(agents, mailbox);
+      assert.ok(heard.includes(HEARD.text), heard);
+      assert.doesNotMatch(heard, /is missing/);
+      clearQueue(agents, mailbox);
+
+      readVoiceNote = () => Effect.succeed({ ...HEARD, complete: false });
+      sendVoice("wamid.voice-long");
+      await until(() => received(agents, "wamid.voice-long"), "the long voice message");
+      const [long = ""] = queuedTexts(agents, mailbox);
+      assert.match(long, /A part of the recording is missing/);
+      clearQueue(agents, mailbox);
+
+      readVoiceNote = () => Effect.fail(new VoiceNoteUnreadable({ reason: "no-model" }));
+      sendVoice("wamid.voice-no-model");
+      await until(() => received(agents, "wamid.voice-no-model"), "the voice message with no model");
+      const [missing = ""] = queuedTexts(agents, mailbox);
+      assert.match(missing, /has no text for the voice message .*no speech model/);
+      clearQueue(agents, mailbox);
+
+      let reads = 0;
+      readVoiceNote = () => Effect.sync(() => ({ ...HEARD, text: `read ${++reads}` }));
+      sendVoice("wamid.music", false);
+      await until(() => received(agents, "wamid.music"), "the audio file");
+      assert.equal(reads, 0, "An audio file that is not a voice message was transcribed.");
+      clearQueue(agents, mailbox);
+      return { heard, long, missing };
+    });
+
+    await step("voice message: later messages wait for it, and its place in WhatsApp is saved after it", async () => {
+      const heard = Promise.withResolvers<VoiceNoteText>();
+      const reading = Promise.withResolvers<void>();
+      const offset = () => credentials.get(connectionId(agents))?.whatsappAgentOffset;
+      const before = offset();
+      let reads = 0;
+      readVoiceNote = () => {
+        reads += 1;
+        const text = `recording ${reads}`;
+        return Effect.promise(async () => {
+          reading.resolve();
+          await heard.promise;
+          return { text, complete: true };
+        });
+      };
+      sendVoice("wamid.voice-slow");
+      await reading.promise;
+      sendVoice("wamid.voice-slow-2");
+      platform.text("wamid.after-voice", "And tomorrow?");
+      const next = String((platform.entries.at(-1)?.offset ?? 0) + 1);
+      await until(() => platform.polls.at(-1)?.offset === next, "the poll after the messages");
+      assert.equal(received(agents, "wamid.after-voice"), false, "A later text passed the voice message.");
+      assert.equal(offset(), before, "A crash now would lose the voice message.");
+      heard.resolve(HEARD);
+      await until(() => received(agents, "wamid.after-voice"), "the text after the voice messages");
+      await until(() => Number(offset()) >= Number(before) + 3, "the saved place after the messages");
+      const texts = queuedTexts(agents, mailbox).join("\n");
+      const places = ["recording 1", "recording 2", "And tomorrow?"].map((text) => texts.indexOf(text));
+      assert.ok(
+        places[0] !== -1 && places.every((place, index) => index === 0 || place > (places[index - 1] ?? 0)),
+        texts,
+      );
+      clearQueue(agents, mailbox);
+      return { texts, before, after: offset() };
+    });
+
+    await step("voice message: stop drops it and the text that waits for it (#9443)", async () => {
+      const reading = Promise.withResolvers<void>();
+      let ended = false;
+      readVoiceNote = () =>
+        Effect.sync(reading.resolve).pipe(
+          Effect.andThen(Effect.never),
+          Effect.onInterrupt(() =>
+            Effect.sync(() => {
+              ended = true;
+            }),
+          ),
+        );
+      sendVoice("wamid.voice-stopped");
+      await reading.promise;
+      platform.text("wamid.text-stopped", "And do it now");
+      platform.text("wamid.stop-now", "stop");
+      await until(() => ended, "the end of the transcription");
+      readVoiceNote = () => Effect.succeed(HEARD);
+      platform.text("wamid.after-stop", "New request");
+      await until(() => received(agents, "wamid.after-stop"), "the message after the stop");
+      for (const id of ["wamid.voice-stopped", "wamid.text-stopped", "wamid.stop-now"])
+        assert.equal(received(agents, id), false, `${id} reached the agent after the stop.`);
+      const texts = queuedTexts(agents, mailbox);
+      assert.deepEqual(texts, ["New request"]);
+      clearQueue(agents, mailbox);
+      return { texts };
+    });
+
     await step("old messages: a message older than one day is not answered", async () => {
       clearQueue(agents, mailbox);
       platform.text("wamid.old", "from last week", Date.now() - 3 * 24 * 60 * 60_000);
@@ -828,6 +859,67 @@ try {
       return { earlier: before.agentId, next: after?.agentId };
     });
   });
+
+  await step(
+    "stop during a transcription: OpenBot stops at once and keeps the voice message and the next text",
+    async () => {
+      let stopStarted = 0;
+      await boot(async ({ agents, messaging, mailbox }) => {
+        await until(() => connected(messaging), "connected before the stop");
+        clearQueue(agents, mailbox);
+        const reading = Promise.withResolvers<void>();
+        readVoiceNote = () => Effect.sync(reading.resolve).pipe(Effect.andThen(Effect.never));
+        sendVoice("wamid.voice-at-stop");
+        await reading.promise;
+        platform.text("wamid.text-at-stop", "And this too");
+        const next = String((platform.entries.at(-1)?.offset ?? 0) + 1);
+        await until(() => platform.polls.at(-1)?.offset === next, "the poll after the waiting text");
+        stopStarted = performance.now();
+      });
+      const stopMs = Math.round(performance.now() - stopStarted);
+      readVoiceNote = () => Effect.succeed(HEARD);
+      assert.ok(stopMs < 5_000, `The stop took ${stopMs} ms.`);
+      return boot(async ({ agents, mailbox }) => {
+        assert.ok(received(agents, "wamid.voice-at-stop"), "The voice message was lost at the stop.");
+        const texts = queuedTexts(agents, mailbox).join("\n");
+        assert.match(texts, /OpenBot stopped before it was ready/);
+        assert.ok(texts.includes("And this too"), "The text that waited for the voice message was lost at the stop.");
+        clearQueue(agents, mailbox);
+        return { stopMs, texts };
+      });
+    },
+  );
+
+  await step(
+    "stop during a slow download of a voice message: the text behind it is saved in time (#9443)",
+    async () => {
+      await boot(async ({ agents, messaging, mailbox }) => {
+        await until(() => connected(messaging), "connected before the slow download");
+        clearQueue(agents, mailbox);
+        const gate = Promise.withResolvers<void>();
+        platform.mediaGate = gate.promise;
+        const downloads = platform.contentAuth.length;
+        sendVoice("wamid.voice-slow-download");
+        platform.text("wamid.text-behind-download", "Do not lose me");
+        const next = String((platform.entries.at(-1)?.offset ?? 0) + 1);
+        await until(
+          () => platform.contentAuth.length > downloads && platform.polls.at(-1)?.offset === next,
+          "the slow download and the waiting text",
+        );
+        const stopped = runCauseEffect(messaging.stop());
+        try {
+          await until(() => received(agents, "wamid.text-behind-download"), "the text saved during the stop", 6_000);
+          assert.equal(received(agents, "wamid.voice-slow-download"), false, "The download did not hold the message.");
+        } finally {
+          gate.resolve();
+          platform.mediaGate = null;
+          await stopped;
+        }
+        assert.ok(received(agents, "wamid.voice-slow-download"), "The voice message was lost.");
+        clearQueue(agents, mailbox);
+      });
+    },
+  );
 
   await step("limit: up to 5 WhatsApp agents connect, a sixth key is refused", async () => {
     await boot(async ({ messaging }) => {

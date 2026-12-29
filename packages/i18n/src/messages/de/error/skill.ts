@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "Das Frontmatter von SKILL.md ist kein gültiges YAML.",
   "error.skill.descriptionLength": "SKILL.md benötigt eine Beschreibung mit 1 bis {limit} Zeichen.",
   "error.skill.nameMismatch": "SKILL.md benötigt „name: {slug}“, passend zum Ordnernamen.",
-  "error.skill.draftExpired": "Das gewählte Fähigkeitspaket ist abgelaufen. Wähle es erneut.",
   "error.skill.localHasNoVersion": "Eine lokale Fähigkeit hat keine veröffentlichte Version.",
   "error.skill.publishLocalFirst":
     "Veröffentliche lokale Fähigkeiten einzeln, bevor du diesen Agenten veröffentlichst.",
@@ -59,13 +58,19 @@ export const messages = {
     "Die eigene Fähigkeit {slug} dieses Agenten ist eine ältere Überarbeitung dieser Fähigkeit. Ersetze ihre Dateien durch diese Überarbeitung und füge die Fähigkeit dann erneut hinzu.",
   "error.skill.managedSlug":
     "OpenBot gibt jedem Agenten eine eigene Fähigkeit {slug}. Gib dieser Fähigkeit einen anderen Namen.",
+  "error.skill.managedReadOnly":
+    "Die integrierte Fähigkeit {slug} ist schreibgeschützt. Öffne in den Agenteneinstellungen „Anweisungen“, um persönliche Regeln hinzuzufügen.",
   "error.skill.templateMarkdownTooLarge":
     "{name}: SKILL.md ist größer als 64 KB. Kürze die Datei vor dem Veröffentlichen.",
   "error.skill.localNoRevisions": "Die lokale Fähigkeit hat keine veröffentlichten Überarbeitungen.",
   "error.skill.localNotFound":
     "Diese lokale Fähigkeit gibt es nicht. Prüfe ihre ID in der Liste der lokalen Fähigkeiten.",
+  "error.skill.localIdNear":
+    "Keine lokale Fähigkeit hat die ID {id}. Die Fähigkeit {name} hat die fast gleiche ID {nearId}. Wenn du diese Fähigkeit meinst, versuche es mit ihrer ID erneut.",
   "error.skill.localRevisionNotFound":
     "Diese lokale Fähigkeit hat keine Überarbeitung {revision}. Die neueste Überarbeitung ist {latest}.",
+  "error.skill.localRevisionDamaged":
+    "Überarbeitung {revision} dieser Fähigkeit ist beschädigt. Speichere die Fähigkeit noch einmal aus ihrem Ordner. Wenn das nicht klappt, kopiere ihren Ordner, deinstalliere die Fähigkeit und erstelle sie aus der Kopie neu.",
   "error.skill.localRevisionAhead":
     "Die Überarbeitung {revision} dieser Fähigkeit gibt es noch nicht. Die neueste Überarbeitung ist {latest}. Setze expectedRevision auf {latest}.",
   "error.skill.localRevisionChanged":

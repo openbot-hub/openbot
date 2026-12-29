@@ -16,6 +16,7 @@ import { actionToast } from "../../action-toast";
 import { FALLBACK_HOST_STATUS } from "../../app-defaults";
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
+import { useAuth } from "../account/account-context";
 import { sameData } from "../agents/agent-runtime-snapshot";
 import { refreshEndedPlansOnFocus, refreshMissingPlanDates } from "./ServerPlanReminder";
 import {
@@ -51,10 +52,23 @@ const Servers = createSimpleContext({
   name: "Servers",
   init: () => {
     const { secondaryWindow } = usePlatform();
+    const { signedInAccount } = useAuth();
+    const signedInAccountId = () => signedInAccount()?.id ?? null;
+    const [listedAccountId, setListedAccountId] = createSignal<string | null>(null);
+    const serversMatchAccount = () => listedAccountId() === null || listedAccountId() === signedInAccountId();
+    const accountGeneration = createMemo<{ accountId: string | null; count: number }>(
+      (previous = { accountId: null, count: 0 }) => {
+        const accountId = listedAccountId();
+        if (!accountId || accountId === previous.accountId) return previous;
+        return { accountId, count: previous.accountId ? previous.count + 1 : previous.count };
+      },
+    );
+    const workspaceAccountId = () => accountGeneration().accountId ?? signedInAccountId();
     const [serversLoaded, setServersLoaded] = createSignal(false);
     const [serversLoadFailed, setServersLoadFailed] = createSignal(false);
     const [servers, writeServers] = createSignal<ServerSummary[]>([]);
     function setServers(next: ServerSummary[] | ((current: ServerSummary[]) => ServerSummary[])): void {
+      if (typeof next !== "function") setListedAccountId(untrack(signedInAccountId));
       writeServers((current) => keepEqualServers(current, typeof next === "function" ? next(current) : next));
     }
     const [hostStatus, setHostStatus] = createSignal<HostStatus>(FALLBACK_HOST_STATUS);
@@ -104,9 +118,7 @@ const Servers = createSimpleContext({
     }
 
     const activeServer = createMemo(() => servers().find((server) => server.active));
-    const activeServerId: () => string = createMemo(
-      (): string => activeServer()?.id ?? (serversLoaded() ? "" : "local"),
-    );
+    const activeServerId = createMemo((): string => activeServer()?.id ?? (serversLoaded() ? "" : "local"));
 
     function activeServerSupportsCapability(capability: TeamCurrentCapability): boolean {
       const server = activeServer();
@@ -204,18 +216,16 @@ const Servers = createSimpleContext({
           };
           const offerUpdate = opener && canUpdate && older !== "client";
           toast.warning(t("server.compatibility.versionMismatchTitle", { name: server.name }), {
-            ...{
-              description:
-                older === "host"
-                  ? t("server.compatibility.versionMismatchUpdateHostDescription", descriptionParams)
-                  : older === "client"
-                    ? t("server.compatibility.versionMismatchUpdateClientDescription", descriptionParams)
-                    : t("server.compatibility.versionMismatchDescription", descriptionParams),
-              action:
-                opener && offerUpdate
-                  ? { label: t("server.update.hostAction"), onClick: () => opener(serverId) }
-                  : undefined,
-            },
+            description:
+              older === "host"
+                ? t("server.compatibility.versionMismatchUpdateHostDescription", descriptionParams)
+                : older === "client"
+                  ? t("server.compatibility.versionMismatchUpdateClientDescription", descriptionParams)
+                  : t("server.compatibility.versionMismatchDescription", descriptionParams),
+            action:
+              opener && offerUpdate
+                ? { label: t("server.update.hostAction"), onClick: () => opener(serverId) }
+                : undefined,
             report: { operation: "team", source: "system", cause_code: "unknown" },
           });
         }
@@ -476,6 +486,9 @@ const Servers = createSimpleContext({
       serversLoadFailed,
       refreshServers,
       setServers,
+      serversMatchAccount,
+      workspaceAccountId,
+      accountChanges: () => accountGeneration().count,
       setHostUpdateOpener,
       holdVersionNotices,
       activeServer,

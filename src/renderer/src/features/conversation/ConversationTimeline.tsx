@@ -7,11 +7,12 @@ import {
   LOCAL_SERVER_ID,
   type MessageReaction,
 } from "@openbot/contracts/ipc";
+import { decodeURIComponentSafely } from "@openbot/contracts/runtime-values";
 import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
 import { FEEDBACK_WITHDRAW_CAPABILITY } from "@openbot/contracts/team-protocol/feedback-withdraw-v1";
 import { feedbackApproval } from "@openbot/team-client/feedback-approval";
 import { Button } from "@openbot/ui";
-import type { AgentMessage, ChatActionMarkerModel, MessageKind } from "@openbot/ui/data";
+import type { AgentMessage, AgentStep, ChatActionMarkerModel, MessageKind } from "@openbot/ui/data";
 import { ChannelActivityIndicator, type ChannelWorker } from "@openbot/ui/features/channels/ChannelActivityIndicator";
 import {
   AgentActivityArrival,
@@ -20,7 +21,6 @@ import {
 } from "@openbot/ui/features/conversation/AgentActivity";
 import { AgentChatEmptyState } from "@openbot/ui/features/conversation/AgentChatEmptyState";
 import {
-  type AgentStep,
   AgentStepsDisclosure,
   type AgentStepsTrace,
   createAgentStepsControl,
@@ -44,6 +44,7 @@ import {
   timeMarkerLabel,
 } from "@openbot/ui/features/conversation/chat-grouping";
 import { answersAbovePlacedFiles } from "@openbot/ui/features/conversation/file-rows";
+import { createHeldApproval } from "@openbot/ui/features/conversation/held-approval";
 import {
   type MessageImageFile,
   type MessagePages,
@@ -89,11 +90,7 @@ import { planItems, planTitle, replacedPlanIds } from "../../app-message-project
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
-import {
-  remoteRoutineRecovery,
-  serverRoleCanAdminister,
-  serverSupportsCapability,
-} from "../servers/server-capabilities";
+import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import { speechModelMissing, speechModelReady } from "../speech/speech-model";
 import { recordingGone, speechReading, spokenReply } from "../speech/speech-playback";
 import {
@@ -136,13 +133,13 @@ import { MarketplaceSuggestionChatCard, marketplaceSuggestionKnown } from "./Mar
 import { McpSignInChatCard } from "./McpSignInChatCard";
 import { conversationMacAppsUnavailable } from "./marketplace-app-state";
 import { useMessageBackdropAction, watchAgentBackdrops } from "./message-backdrop";
-import { createMessageImageFiles, decodedPath } from "./message-image-files";
+import { createMessageImageFiles } from "./message-image-files";
 import { nearWalletApi, useNearPaymentApproval } from "./near-payment-approval";
 import { ownChatColor } from "./own-chat-color";
 import { RoutineChatCard } from "./RoutineChatCard";
-import { createChatWebhookRoutines, RoutineWebhookChatCard } from "./RoutineWebhookChatCard";
+import { ConversationWebhookRoutineCard, createWebhookRoutineCards, routineCardMarker } from "./RoutineWebhookChatCard";
+import { createRoutineFix } from "./routine-fix";
 import { createRoutineRunFailures, type RoutineRunFailureSource } from "./routine-run-failures";
-import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
 import { ServerInstallChatCard } from "./ServerInstallChatCard";
 import { SettingLinkChatCard } from "./SettingLinkChatCard";
 import { SkillSuggestionChatCard, skillSuggestionOutcome } from "./SkillSuggestionChatCard";
@@ -156,7 +153,7 @@ function markerOnlyMessage(message: AgentMessage): boolean {
 }
 
 function linkedFileName(path: string): string {
-  const name = decodedPath(path.replace(/#.*$/u, "")).split(/[/\\]/u).pop() ?? "";
+  const name = decodeURIComponentSafely(path.replace(/#.*$/u, "")).split(/[/\\]/u).pop() ?? "";
   return name.replace(/:\d+(?::\d+)?$/u, "");
 }
 
@@ -257,10 +254,12 @@ export function ConversationTimeline() {
     reactToMessage,
     withPendingReaction,
     renderedAgentActivity,
+    mainChatActivityShown,
     activeStepActivity,
     thinkingAfterStep,
     providerOffline,
     providerSilentMinutes,
+    silentTurn,
     agentProviderName,
     replyJump,
     replyToMessage,
@@ -340,12 +339,13 @@ export function ConversationTimeline() {
       </Show>
     );
   }
-  const { t, format } = useText();
+  const text = useText();
+  const { t, format } = text;
   const controller = useConversationController();
   const remoteChatContent = useRemoteChatContent();
   const remoteContentShown = () => remoteChatContent.enabled(props.server?.id ?? LOCAL_SERVER_ID);
   const waitingProviderName = () => {
-    const waiting = providerSilentMinutes() !== null || providerOffline();
+    const waiting = providerSilentMinutes() !== null || silentTurn() !== null || providerOffline();
     return waiting ? agentProviderName() : undefined;
   };
   const placedPage = (messageId: string, replyId: string) => {
@@ -540,16 +540,8 @@ export function ConversationTimeline() {
     if (props.messages.length !== held.rows || props.activeTurnId !== held.turnId) return undefined;
     return held.approval;
   });
-  const [answeredApproval, setAnsweredApproval] = createSignal<AgentApproval | null>(null);
-  const holdAnswered = (approval: AgentApproval) => (held: boolean) => {
-    if (held) setAnsweredApproval(approval);
-    else if (untrack(answeredApproval) === approval) setAnsweredApproval(null);
-  };
-  createEffect(
+  const { held: answeredApproval, hold: holdAnswered } = createHeldApproval<AgentApproval>(
     () => `${props.server?.id ?? ""}/${props.agent?.id ?? ""}`,
-    () => {
-      setAnsweredApproval(null);
-    },
   );
   const heldPayment = <T,>(approval: AgentApproval, find: (approval: AgentApproval) => T | undefined) => {
     let last: T | undefined;
@@ -613,10 +605,17 @@ export function ConversationTimeline() {
         props.messages.flatMap((message) => (message.exchange ? [[message.exchange.messageId, message] as const] : [])),
       ),
   );
+  const namedAgents = () => props.namedAgents ?? props.agents;
   const exchangeAuthor = (message: AgentMessage): ChatMessageAuthor => {
     const agentId = message.exchange?.senderAgentId;
-    const agent = props.agents.find((candidate) => candidate.id === agentId);
-    return { kind: "agent", name: agent?.name ?? t("chat.message.agentFallback"), agent, avatarSeed: agentId };
+    const agent = namedAgents().find((candidate) => candidate.id === agentId);
+    return {
+      kind: "agent",
+      name: agent?.name ?? t("chat.message.agentFallback"),
+      agent,
+      opensChat: agent && props.canOpenAgent?.(agent.id),
+      avatarSeed: agentId,
+    };
   };
   const exchangeRequest = (replyToMessageId: string | null | undefined) =>
     replyToMessageId
@@ -729,46 +728,15 @@ export function ConversationTimeline() {
       ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
     };
   };
-  const routineCardMarker = (message: AgentMessage | undefined, marker: ChatActionMarkerModel | undefined) =>
-    message?.turnId && marker?.kind === "routine-lifecycle" ? marker : undefined;
-  const latestRoutineMessageIds = createMemo(() => {
-    const latest = new Map<string, string>();
-    for (const message of timelineMessages()) {
-      const marker = routineCardMarker(message, message.actionMarker);
-      if (marker) latest.set(marker.routineId, message.id);
-    }
-    return latest;
-  });
+  const webhookRoutineCards = createWebhookRoutineCards(props, timelineMessages);
   const routineCard = (message: AgentMessage | undefined, marker: ChatActionMarkerModel) => {
     const agentId = props.agent?.id;
     const cardMarker = routineCardMarker(message, marker);
     if (!message || !cardMarker || cardMarker.action === "deleted" || !agentId) return undefined;
-    if (latestRoutineMessageIds().get(cardMarker.routineId) !== message.id) return undefined;
+    if (webhookRoutineCards.latestMessageIds().get(cardMarker.routineId) !== message.id) return undefined;
     const routine = props.routines?.find((candidate) => candidate.id === cardMarker.routineId);
     return routine && { action: cardMarker.action, routine, agentId };
   };
-  const webhookRoutinesNeeded = createMemo(() => {
-    if (!props.routines) return false;
-    const scheduled = new Set(props.routines.map((routine) => routine.id));
-    return timelineMessages().some((message) => {
-      const marker = routineCardMarker(message, message.actionMarker);
-      return marker !== undefined && marker.action !== "deleted" && !scheduled.has(marker.routineId);
-    });
-  });
-  const webhookRoutineSource = createMemo(
-    () => {
-      const agentId = props.agent?.id;
-      const api = webhookRoutinesNeeded() ? desktopChatEventRoutinesApi(props.server, props.runtime) : undefined;
-      return agentId && api
-        ? { api, agentId, serverId: props.server?.id, recovery: remoteRoutineRecovery(props.server) }
-        : undefined;
-    },
-    {
-      equals: (left, right) =>
-        left?.agentId === right?.agentId && left?.serverId === right?.serverId && left?.recovery === right?.recovery,
-    },
-  );
-  const webhookRoutines = createChatWebhookRoutines(webhookRoutineSource);
   const continuedAnswerIds = createMemo(
     () => new Set(channel ? [] : (props.threads?.tasks ?? []).flatMap((task) => task.continuedAnswerId ?? [])),
   );
@@ -776,7 +744,7 @@ export function ConversationTimeline() {
   const openRoutineThread = (routineId: string) => {
     const routine =
       props.routines?.find((candidate) => candidate.id === routineId) ??
-      webhookRoutines.state.routines.find((candidate) => candidate.id === routineId);
+      webhookRoutineCards.state.routines.find((candidate) => candidate.id === routineId);
     return routine?.runIn === "chat" && !props.threads?.routineCard
       ? undefined
       : props.threads?.routineThread(routineId);
@@ -802,17 +770,9 @@ export function ConversationTimeline() {
   const routineRunFailure = createRoutineRunFailures(routineRunFailureSource, timelineMessages);
   const availableRoutineIds = createMemo(() =>
     props.availableRoutineIds
-      ? [...props.availableRoutineIds, ...webhookRoutines.state.routines.map((routine) => routine.id)]
+      ? [...props.availableRoutineIds, ...webhookRoutineCards.state.routines.map((routine) => routine.id)]
       : undefined,
   );
-  const webhookRoutineCard = (message: AgentMessage | undefined, marker: ChatActionMarkerModel) => {
-    const source = webhookRoutineSource();
-    const cardMarker = routineCardMarker(message, marker);
-    if (!source || !message || !cardMarker || cardMarker.action === "deleted") return undefined;
-    if (latestRoutineMessageIds().get(cardMarker.routineId) !== message.id) return undefined;
-    const routine = webhookRoutines.state.routines.find((candidate) => candidate.id === cardMarker.routineId);
-    return routine && { api: source.api, action: cardMarker.action, routine };
-  };
   const suggestionMarker = (marker: ChatActionMarkerModel) =>
     marker.kind === "marketplace-suggestion" && marketplaceSuggestionKnown(marker.appId) ? marker : undefined;
   const skillSuggestionMarker = (marker: ChatActionMarkerModel) =>
@@ -844,6 +804,11 @@ export function ConversationTimeline() {
       ? (provider: AgentProviderId) => void signIn(provider)
       : undefined;
   };
+  const routineFix = createRoutineFix(props, {
+    channel: Boolean(channel),
+    openRoutine: openRoutineSettings,
+    text,
+  });
   const keepWorkingAction = (message: AgentMessage | undefined) => {
     const marker = message?.actionMarker;
     return !channel &&
@@ -880,7 +845,7 @@ export function ConversationTimeline() {
         ? withCurrentAgentNames(message.body, currentAgentName)
         : undefined,
     reply: (message) =>
-      countableTimelineMessage(message) && REPLY_KINDS.has(message.kind ?? "text")
+      !message.streaming && countableTimelineMessage(message) && REPLY_KINDS.has(message.kind ?? "text")
         ? withCurrentAgentNames(message.body, currentAgentName)
         : undefined,
     storedCount: () => props.messages.length,
@@ -1011,7 +976,7 @@ export function ConversationTimeline() {
     !props.activeTurnId &&
     presentedQueueDeliveries().length === 0 &&
     !(props.queue?.welcome && props.queue.agentId === props.agent?.id) &&
-    !renderedAgentActivity() &&
+    !mainChatActivityShown() &&
     !props.prompt &&
     !props.firstChat
       ? props.agent
@@ -1019,7 +984,7 @@ export function ConversationTimeline() {
   );
   const firstTaskArrival = createFirstTaskArrival({
     agentId: () => props.agent?.id,
-    working: () => Boolean(renderedAgentActivity()),
+    working: mainChatActivityShown,
     finished: () => {
       const latest = timelineMessages().at(-1);
       return Boolean(latest && (latest.author !== "you" || pendingSendFor(latest.id)?.state === "failed"));
@@ -1303,7 +1268,8 @@ export function ConversationTimeline() {
                   );
                 };
                 const loadImageFile = (file: MessageImageFile) =>
-                  turnAttachmentsNamed(decodedPath(file.path)).length > 0 || attachedElsewhereInTurn(file.path)
+                  turnAttachmentsNamed(decodeURIComponentSafely(file.path)).length > 0 ||
+                  attachedElsewhereInTurn(file.path)
                     ? Promise.resolve(null)
                     : (messageImageFiles?.load(file, imageScope()) ?? Promise.resolve(null));
                 const writtenFile = (asWritten: string | undefined, path: string) => {
@@ -1332,8 +1298,9 @@ export function ConversationTimeline() {
                 const replySpeed = () => (playerKind() === "reply" ? speechSpeed() : undefined);
                 const replySpeedChange = () => (playerKind() === "reply" ? cycleSpeechSpeed : undefined);
                 const pendingState = () => {
-                  const state = pendingSend()?.state;
-                  return state === "failed" || state === "waiting" ? state : "sending";
+                  const send = pendingSend();
+                  if (send?.state === "waiting") return send.held && !pendingSendsHeldByFailed() ? "held" : "waiting";
+                  return send?.state === "failed" || send?.state === "expired" ? send.state : "sending";
                 };
                 const pendingRestorable = () => {
                   const send = pendingSend();
@@ -1404,7 +1371,7 @@ export function ConversationTimeline() {
                                             when={mcpSignInConfig(marker())}
                                             fallback={
                                               <Show
-                                                when={webhookRoutineCard(message() ?? initialMessage, marker())}
+                                                when={webhookRoutineCards.card(message() ?? initialMessage, marker())}
                                                 fallback={
                                                   <Show
                                                     when={serverInstallCard(marker())}
@@ -1424,7 +1391,8 @@ export function ConversationTimeline() {
                                                                       <ChatActionMarker
                                                                         onOpenSkill={changeMarkerActions.onOpenSkill}
                                                                         marker={marker()}
-                                                                        agents={props.agents}
+                                                                        agents={namedAgents()}
+                                                                        canOpenAgent={props.canOpenAgent}
                                                                         announce={arrives}
                                                                         routineAvailable={routineMarkerAvailable(
                                                                           marker(),
@@ -1460,6 +1428,7 @@ export function ConversationTimeline() {
                                                                         }
                                                                         onSignInProvider={signInAction(message())}
                                                                         onKeepWorking={keepWorkingAction(message())}
+                                                                        routineFix={routineFix}
                                                                       />
                                                                     }
                                                                   >
@@ -1522,17 +1491,9 @@ export function ConversationTimeline() {
                                                 }
                                               >
                                                 {(card) => (
-                                                  <RoutineWebhookChatCard
-                                                    api={card().api}
-                                                    action={card().action}
-                                                    routine={card().routine}
-                                                    connected={webhookRoutines.state.connected}
-                                                    agentName={props.agent?.name}
-                                                    secret={webhookRoutines.state.secrets[card().routine.id] ?? null}
-                                                    onSecret={(secret) =>
-                                                      webhookRoutines.setSecret(card().routine.id, secret)
-                                                    }
-                                                    onOpenRoutine={openRoutineSettings}
+                                                  <ConversationWebhookRoutineCard
+                                                    cards={webhookRoutineCards}
+                                                    card={card()}
                                                   />
                                                 )}
                                               </Show>
@@ -1894,10 +1855,7 @@ export function ConversationTimeline() {
                   if (currentMessage?.reaction) {
                     return [{ emoji: currentMessage.reaction, actor: { kind: "user" as const } }];
                   }
-                  return (currentMessage?.reactionSummary?.emojis ?? []).map((emoji) => ({
-                    emoji,
-                    actor: { kind: "user" as const },
-                  }));
+                  return [];
                 });
                 const messageActions = {
                   onReact: (emoji: MessageReaction | null) => {
@@ -2060,7 +2018,6 @@ export function ConversationTimeline() {
                             onOpenReference={openReference}
                             referenceState={replyJump.referenceState(message(), referencedMessage())}
                             reactions={channel ? undefined : displayedReactions()}
-                            reactionOverflowCount={message()?.reactionSummary?.overflowCount}
                             onRemoveReaction={() => {
                               const currentMessage = message();
                               if (currentMessage) void reactToMessage(currentMessage, null);
@@ -2095,6 +2052,14 @@ export function ConversationTimeline() {
                                 : undefined
                             }
                             onOpenQuote={openQuote}
+                            onQuote={
+                              channel?.readOnly()
+                                ? undefined
+                                : (text) => {
+                                    const currentMessage = message();
+                                    if (currentMessage) quoteSelection(currentMessage.id, text);
+                                  }
+                            }
                             onOpenTag={openTaggedReference}
                             onDownload={(attachment) => attachmentAction(attachment, "download")}
                             mediaSource={runtime.attachmentMedia}
@@ -2124,6 +2089,7 @@ export function ConversationTimeline() {
                                     state={pendingState()}
                                     updateRequired={Boolean(providerUpdateRequired())}
                                     heldByFailed={pendingSendsHeldByFailed()}
+                                    serverName={props.server?.name}
                                     error={pendingSend()?.error ?? null}
                                     errorReference={pendingSend()?.errorReference ?? null}
                                     retrySafe={pendingRetrySafe()}
@@ -2196,7 +2162,7 @@ export function ConversationTimeline() {
                                   levels={player()?.levels}
                                   waiting={player()?.waiting}
                                   onToggle={() => player()?.onToggle()}
-                                  onSeek={(seconds) => player()?.onSeek?.(seconds)}
+                                  onSeek={(seconds) => player()?.onSeek(seconds)}
                                   speed={replySpeed()}
                                   onCycleSpeed={replySpeedChange()}
                                 />
@@ -2283,6 +2249,7 @@ export function ConversationTimeline() {
                   options={ask().options}
                   rememberable={ask().rememberable}
                   workspaceOnlyNote={ask().workspaceOnlyNote}
+                  onConnect={ask().onConnect}
                   onSend={ask().onSend}
                   onWait={ask().onWait}
                 />

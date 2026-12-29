@@ -29,6 +29,7 @@ export interface ChatMessageAuthor {
   kind: "you" | "agent" | "member";
   name: string;
   agent?: AgentProfile | undefined;
+  opensChat?: boolean | undefined;
   avatarSeed?: string | undefined;
   chatColor?: AvatarColor | undefined;
   solidBubble?: boolean | undefined;
@@ -52,7 +53,6 @@ export interface ChatMessageRowProps {
   pinned?: boolean | undefined;
   stillWorking?: boolean | undefined;
   reactions?: readonly ConversationReaction[] | undefined;
-  reactionOverflowCount?: number | undefined;
   onRemoveReaction?: (() => void) | undefined;
   actions?: JSX.Element;
   menu?: (() => JSX.Element) | undefined;
@@ -62,7 +62,6 @@ export interface ChatMessageRowProps {
   actionsBeside?: boolean | undefined;
   actionRow?: boolean | undefined;
   actionTime?: boolean | undefined;
-  class?: string | undefined;
   "data-chat-search-message"?: string | undefined;
   onSelectAgent: (agentId: string) => void;
   onOpenLink: (url: string) => void;
@@ -72,6 +71,7 @@ export interface ChatMessageRowProps {
   onOpenSharedFile?: ((path: string, asWritten?: string, cutPath?: string) => void) | undefined;
   onOpenWorkspaceFile?: ((path: string, asWritten?: string) => void) | undefined;
   onOpenQuote?: ((messageId: string, text: string) => void) | undefined;
+  onQuote?: ((text: string) => void) | undefined;
   onOpenTag?: ((kind: "tab" | "thread" | "dashboard", id: string) => void) | undefined;
   onDownload?: ((attachment: AttachmentSummary) => void) | undefined;
   mediaSource?: AttachmentMediaSource | undefined;
@@ -118,6 +118,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   const member = () => props.author.kind === "member";
   const person = () => own() || member();
   const variant = createMemo(() => conversationBubbleVariant(props.message));
+  const chatAgent = () => (props.author.opensChat === false ? undefined : props.author.agent);
   const seed = () => props.author.agent?.avatarSeed ?? props.author.avatarSeed;
   const backdropBubbles = useBackdropBubbles();
   const chatColor = () => chatBubbleColor(backdropBubbles(), props.author);
@@ -154,7 +155,6 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
       "message-entry-with-author": props.showAuthor === true && !person(),
       "message-entry-actions-beside": beside(),
     },
-    props.class,
   ];
   const onSelection = (event: MouseEvent) => {
     const selection = window.getSelection();
@@ -221,6 +221,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
       onOpenSharedFile={props.onOpenSharedFile}
       onOpenWorkspaceFile={props.onOpenWorkspaceFile}
       onOpenQuote={props.onOpenQuote}
+      onQuote={props.onQuote}
       onOpenTag={props.onOpenTag}
       onDownload={props.onDownload}
       mediaSource={props.mediaSource}
@@ -250,7 +251,6 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
           ref={reactionGroup}
           class="message-reaction-anchor"
           align={person() ? "start" : "end"}
-          overflowCount={props.reactionOverflowCount}
           role="group"
           aria-label={t("chat.row.reactions", {
             emoji: (props.reactions ?? []).map((reaction) => reaction.emoji).join(", "),
@@ -323,7 +323,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
     <>
       <Show when={props.showAuthor && !person()}>
         <MessageAvatar class="message-author-avatar">
-          <Show when={props.author.agent} fallback={<AgentAvatar seed={seed()} />}>
+          <Show when={chatAgent()} fallback={<AgentAvatar agent={props.author.agent} seed={seed()} />}>
             {(agent) => (
               <Button
                 variant="ghost"
@@ -343,7 +343,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
       <MessageContent>
         <Show when={props.showAuthor && !own()}>
           <MessageHeader class="message-author-name">
-            <Show when={props.author.agent} fallback={<span>{props.author.name}</span>}>
+            <Show when={chatAgent()} fallback={<span>{props.author.name}</span>}>
               {(agent) => (
                 <Button
                   variant="ghost"

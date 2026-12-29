@@ -80,7 +80,10 @@ const LINK_LIST_LIMIT = 200;
 
 export interface MessagingQuestion extends MessagingPing {
   messageIds: readonly string[] | null;
+  quoteOnly: boolean;
 }
+
+const QUOTE_ONLY = "quoted:";
 
 function questionPrefix(threadKey: string): string {
   return `${threadKey}:question:`;
@@ -95,8 +98,12 @@ function decodePing(row: Parameters<typeof requiredStringColumn>[0]): MessagingP
   };
 }
 
+const MAX_CACHED_THREAD_LINKS = 2048;
+
 export class MessagingStore {
   readonly #database: OpenBotDatabase;
+  readonly #linksByThread = new Map<string, Readonly<MessagingLink> | null>();
+  #linksConnection: OpenBotDatabase["connection"] | null = null;
 
   constructor(database: OpenBotDatabase) {
     this.#database = database;
@@ -318,15 +325,38 @@ export class MessagingStore {
         .all(connectionId, platformChannelId, prefix.length, prefix, userId),
     );
     const [asked] = rows;
+    const savedIds = rows.map((row) => requiredStringColumn(row, "thread_key").slice(prefix.length));
     if (asked)
       return {
         ...decodePing(asked),
-        messageIds: rows.map((row) => requiredStringColumn(row, "thread_key").slice(prefix.length)),
+        messageIds: savedIds.map((id) => (id.startsWith(QUOTE_ONLY) ? id.slice(QUOTE_ONLY.length) : id)),
+        quoteOnly: savedIds.some((id) => id.startsWith(QUOTE_ONLY)),
       };
     const earlier = firstContact
       ? this.pings(connectionId, platformChannelId, threadKey).find((ping) => ping.userId === userId)
       : undefined;
-    return earlier ? { ...earlier, messageIds: null } : null;
+    return earlier ? { ...earlier, messageIds: null, quoteOnly: false } : null;
+  }
+
+  keepQuestionForQuotes(connectionId: string, platformChannelId: string, threadKey: string, ping: MessagingPing): void {
+    const prefix = questionPrefix(threadKey);
+    this.#database.connection
+      .prepare(
+        `UPDATE projection_messaging_pings SET thread_key = ? || substr(thread_key, ?)
+         WHERE connection_id = ? AND platform_channel_id = ? AND substr(thread_key, 1, ?) = ?
+           AND user_id = ? AND agent_id = ? AND created_at = ?`,
+      )
+      .run(
+        `${prefix}${QUOTE_ONLY}`,
+        prefix.length + 1,
+        connectionId,
+        platformChannelId,
+        prefix.length,
+        prefix,
+        ping.userId,
+        ping.agentId,
+        ping.createdAt,
+      );
   }
 
   deleteQuestion(connectionId: string, platformChannelId: string, threadKey: string, ping: MessagingPing): void {
@@ -351,30 +381,45 @@ export class MessagingStore {
 
   link(linkId: string): MessagingLink | null {
     const row = databaseRow(
-      this.#database.connection.prepare("SELECT * FROM projection_messaging_threads WHERE link_id = ?").get(linkId),
+      cachedStatement(this.#database.connection, "SELECT * FROM projection_messaging_threads WHERE link_id = ?").get(
+        linkId,
+      ),
     );
     return row ? decodeLink(row) : null;
   }
 
   linkByKey(connectionId: string, platformChannelId: string, threadKey: string): MessagingLink | null {
     const row = databaseRow(
-      this.#database.connection
-        .prepare(
-          `SELECT * FROM projection_messaging_threads
+      cachedStatement(
+        this.#database.connection,
+        `SELECT * FROM projection_messaging_threads
            WHERE connection_id = ? AND platform_channel_id = ? AND thread_key = ?`,
-        )
-        .get(connectionId, platformChannelId, threadKey),
+      ).get(connectionId, platformChannelId, threadKey),
     );
     return row ? decodeLink(row) : null;
   }
 
-  linkForThread(threadId: string): MessagingLink | null {
+  linkForThread(threadId: string): Readonly<MessagingLink> | null {
+    const connection = this.#database.connection;
+    if (connection.isTransaction) {
+      const row = databaseRow(
+        cachedStatement(connection, "SELECT * FROM projection_messaging_threads WHERE thread_id = ?").get(threadId),
+      );
+      return row ? decodeLink(row) : null;
+    }
+    if (this.#linksConnection !== connection) {
+      this.#linksByThread.clear();
+      this.#linksConnection = connection;
+    }
+    const cached = this.#linksByThread.get(threadId);
+    if (cached !== undefined) return cached;
     const row = databaseRow(
-      cachedStatement(this.#database.connection, "SELECT * FROM projection_messaging_threads WHERE thread_id = ?").get(
-        threadId,
-      ),
+      cachedStatement(connection, "SELECT * FROM projection_messaging_threads WHERE thread_id = ?").get(threadId),
     );
-    return row ? decodeLink(row) : null;
+    const link = row ? decodeLink(row) : null;
+    if (this.#linksByThread.size >= MAX_CACHED_THREAD_LINKS) this.#linksByThread.clear();
+    this.#linksByThread.set(threadId, link);
+    return link;
   }
 
   links(agentId: string): MessagingLink[] {
@@ -384,6 +429,35 @@ export class MessagingStore {
           "SELECT * FROM projection_messaging_threads WHERE agent_id = ? ORDER BY updated_at DESC, link_id LIMIT ?",
         )
         .all(agentId, LINK_LIST_LIMIT),
+    ).map(decodeLink);
+  }
+
+  linkedPlatforms(agentId: string): MessagingPlatform[] {
+    return this.connections()
+      .filter((record) => record.enabled && this.#linksAgent(record.connectionId, agentId))
+      .map((record) => record.platform);
+  }
+
+  #linksAgent(connectionId: string, agentId: string): boolean {
+    const row = databaseRow(
+      cachedStatement(
+        this.#database.connection,
+        "SELECT 1 FROM projection_messaging_threads WHERE agent_id = ? AND connection_id = ? LIMIT 1",
+      ).get(agentId, connectionId),
+    );
+    return Boolean(row);
+  }
+
+  newestLinkOfEachPlace(agentId: string): MessagingLink[] {
+    return databaseRows(
+      this.#database.connection
+        .prepare(
+          `SELECT *, MAX(updated_at) FROM projection_messaging_threads
+           WHERE agent_id = ? AND connection_id IN
+             (SELECT connection_id FROM projection_messaging_connections WHERE enabled = 1)
+           GROUP BY connection_id, platform_channel_id ORDER BY updated_at DESC, link_id`,
+        )
+        .all(agentId),
     ).map(decodeLink);
   }
 
@@ -438,33 +512,46 @@ export class MessagingStore {
         return null;
       },
     );
+    this.#linksByThread.clear();
     const created = this.link(linkId);
     if (!created) throw new Error("The messaging thread was not stored.");
     return created;
   }
 
   touch(linkId: string, historyCursor?: string): void {
+    this.#linksByThread.clear();
     const now = new Date().toISOString();
     if (historyCursor === undefined)
-      this.#database.connection
-        .prepare("UPDATE projection_messaging_threads SET updated_at = ? WHERE link_id = ?")
-        .run(now, linkId);
+      cachedStatement(
+        this.#database.connection,
+        "UPDATE projection_messaging_threads SET updated_at = ? WHERE link_id = ?",
+      ).run(now, linkId);
     else
-      this.#database.connection
-        .prepare("UPDATE projection_messaging_threads SET updated_at = ?, history_cursor = ? WHERE link_id = ?")
-        .run(now, historyCursor, linkId);
+      cachedStatement(
+        this.#database.connection,
+        "UPDATE projection_messaging_threads SET updated_at = ?, history_cursor = ? WHERE link_id = ?",
+      ).run(now, historyCursor, linkId);
+  }
+
+  forgetHistoryCursor(linkId: string): void {
+    this.#linksByThread.clear();
+    cachedStatement(
+      this.#database.connection,
+      "UPDATE projection_messaging_threads SET history_cursor = NULL WHERE link_id = ?",
+    ).run(linkId);
   }
 
   retireLinksOfOtherAgents(connectionId: string, agentId: string): void {
-    this.#database.connection
-      .prepare(
-        `UPDATE projection_messaging_threads SET thread_key = 'retired:' || link_id
+    this.#linksByThread.clear();
+    cachedStatement(
+      this.#database.connection,
+      `UPDATE projection_messaging_threads SET thread_key = 'retired:' || link_id
          WHERE connection_id = ? AND agent_id != ? AND thread_key != 'retired:' || link_id`,
-      )
-      .run(connectionId, agentId);
+    ).run(connectionId, agentId);
   }
 
   deleteForAgent(agentId: string): string[] {
+    this.#linksByThread.clear();
     const orchestratorOf = databaseRows(
       this.#database.connection
         .prepare("SELECT connection_id FROM projection_messaging_connections WHERE orchestrator_agent_id = ?")

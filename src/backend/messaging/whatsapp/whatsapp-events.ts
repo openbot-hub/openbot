@@ -69,7 +69,6 @@ export interface WhatsAppIdentity {
 
 export interface WhatsAppInboundContext {
   me: WhatsAppIdentity;
-  openedAt: number;
   now: number;
   rules: WhatsAppSenderRules;
   chats: WhatsAppChatState;
@@ -540,6 +539,7 @@ function filesOf(content: proto.IMessage, chatJid: string, messageId: string): I
         mimeType: content.audioMessage.mimetype ?? "audio/ogg",
         size: size(content.audioMessage.fileLength),
         url: id,
+        ...(content.audioMessage.ptt ? { voice: true as const } : {}),
       },
     ];
   if (content.documentMessage)

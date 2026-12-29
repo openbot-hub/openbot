@@ -499,6 +499,23 @@ export const AgentTiles: Story = {
   decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
 };
 
+export const ChannelStates: Story = {
+  args: {
+    channels: storyChannels.map((channel) => ({
+      ...channel,
+      activeTasks: [1, 4, 6, 13].includes(channel.members.length) ? 1 : 0,
+      unreadCount: [2, 4].includes(channel.members.length) ? 4 : 0,
+    })),
+    channelWaits: { "channel-13": { kind: "waiting", reason: "question", detail: "Which plan do you want?" } },
+    pinnedItems: [
+      { kind: "channel", id: "channel-6" },
+      { kind: "channel", id: "channel-13" },
+      { kind: "channel", id: "channel-2" },
+    ],
+  },
+  decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
+};
+
 export const UsageLimit: Story = {
   args: {
     agentStates: {
@@ -615,18 +632,6 @@ export const TimestampLabels: Story = {
       };
     }),
   },
-};
-
-export const AgentContextMenu: Story = {
-  args: {
-    people: [],
-    directThreads: [],
-    agentStates: {},
-    agentMoods: {},
-    layout: sectionedLayout,
-    pinnedItems: [],
-  },
-  decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
 };
 
 export const Sections: Story = {
@@ -780,11 +785,6 @@ export const SectionLongLabels: Story = {
   decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
 };
 
-export const SectionRename: Story = {
-  args: { layout: sectionedLayout, pinnedItems: [] },
-  decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
-};
-
 export const Compact: Story = {
   args: { compact: true },
 };
@@ -924,11 +924,6 @@ export const ChannelsWaiting: Story = {
 
 export const ChannelsCompact: Story = {
   args: { ...Channels.args, compact: true },
-};
-
-export const ChannelContextMenu: Story = {
-  args: { ...Channels.args, pinnedItems: [] },
-  decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
 };
 
 export const DeletedChats: Story = {

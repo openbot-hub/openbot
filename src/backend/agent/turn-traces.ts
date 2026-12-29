@@ -19,6 +19,7 @@ export interface ToolOutcome {
   result: string | null;
   evidence: string | null;
   folder: string | null;
+  picture: boolean;
 }
 
 interface RunningTrace {
@@ -103,6 +104,7 @@ export class TurnTraces {
     kind: ConversationTraceStepKind,
     event: {
       completed: boolean;
+      durationMs?: unknown;
       failed?: boolean;
       text?: string | null;
       toolName?: string | null;
@@ -115,14 +117,16 @@ export class TurnTraces {
       input?: string | null;
       evidence?: string | null;
       folder?: string | null;
+      picture?: boolean;
     },
   ): void {
     const trace = this.#turns.get(turnId);
     if (!trace || !itemId || itemId.length > INPUT_LIMITS.identifier) return;
-    const now = new Date().toISOString();
     let step = trace.steps.get(itemId) ?? trace.toolStepsPastLimit.get(itemId);
+    let now: string | undefined;
+    const timestamp = () => (now ??= new Date().toISOString());
     if (!step) {
-      step = { id: itemId, kind, startedAt: now, endedAt: null };
+      step = { id: itemId, kind, startedAt: timestamp(), endedAt: null };
       if (trace.steps.size < CONVERSATION_TRACE_STEP_LIMIT) trace.steps.set(itemId, step);
       else {
         trace.limited = true;
@@ -141,12 +145,22 @@ export class TurnTraces {
     if (kind === "tool" && step.recipientAgentIds === undefined && event.recipientAgentIds?.length)
       step.recipientAgentIds = [...event.recipientAgentIds];
     if (kind === "tool" && step.error === undefined && event.error) step.error = event.error;
-    if (event.completed && step.endedAt === null) step.endedAt = now;
+    if (event.completed && step.endedAt === null) {
+      step.endedAt = timestamp();
+      if (kind === "tool" && trace.startedTools.has(itemId)) {
+        const duration = event.durationMs;
+        if (typeof duration === "number" && Number.isSafeInteger(duration) && duration >= 0) step.durationMs = duration;
+        else if (step.startedAt === step.endedAt) step.durationMs = 0;
+      }
+    }
     if (event.completed && event.failed) step.failed = true;
     if (!trace.steps.has(itemId)) return;
     if (kind === "tool" && !event.completed) trace.startedTools.add(itemId);
     if (event.shell) trace.commands.add(itemId);
-    if (step.kind === "tool" && (event.tool || event.input || event.result || event.evidence || event.folder)) {
+    if (
+      step.kind === "tool" &&
+      (event.tool || event.input || event.result || event.evidence || event.folder || event.picture)
+    ) {
       const outcome = trace.outcomes.get(itemId);
       trace.outcomes.set(itemId, {
         tool: outcome?.tool ?? event.tool ?? null,
@@ -154,6 +168,7 @@ export class TurnTraces {
         input: event.input ?? outcome?.input ?? null,
         evidence: event.evidence ?? outcome?.evidence ?? null,
         folder: outcome?.folder ?? event.folder ?? null,
+        picture: event.picture === true || outcome?.picture === true,
       });
     }
   }

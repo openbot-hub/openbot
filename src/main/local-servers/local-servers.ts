@@ -6,6 +6,7 @@ import { createInterface } from "node:readline";
 import { Readable, Writable } from "node:stream";
 import { parseFeedback } from "@openbot/contracts/feedback";
 import type { HostKeyHandover } from "@openbot/contracts/host-key-handover";
+import type { ServerClaim } from "@openbot/contracts/hosted-servers";
 import {
   type AgentSummary,
   isAgentSummary,
@@ -16,6 +17,7 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { registerSecretValue } from "@openbot/logging";
 import { followHostKeyHandovers } from "@openbot/team-client/host-key-handover";
+import type { HostLocalServerList } from "@openbot/team-client/team-admin-requests";
 import { Deferred, Duration, Effect, Exit, Fiber, Option, Schedule, Schema, Scope, Semaphore } from "effect";
 import { CLAUDE_USER_CONFIG_DIR_VARIABLE, claudeUserConfigDirectory } from "../../backend/claude-user-config";
 import { causeHelpers } from "../../backend/effect-boundary";
@@ -23,6 +25,7 @@ import { stopWindowsProcessTree } from "../../backend/windows-process-tree";
 import { bundledLibraryEnvironment } from "../appimage-runtime-environment";
 import { AuthApiError } from "../central-auth-manager";
 import type { RemoteMemberRecord } from "../central-auth-records";
+import { SERVER_CLAIMS_PATH } from "../hosted-server-service";
 import { isTransportFailure } from "../hosted-site-service";
 import {
   formatLocalServerCommand,
@@ -191,6 +194,7 @@ interface LocalServerAccount {
   apiOrigin: string;
   requestAuthorized(path: string, init: RequestInit, timeoutMs?: number): Effect.Effect<unknown, RemoteWorkflowError>;
   downloadAuthorized(path: string): Effect.Effect<Uint8Array, RemoteWorkflowError>;
+  createServerClaim(): Effect.Effect<ServerClaim, RemoteWorkflowError>;
 }
 
 const MARKETPLACE_READS: ReadonlyArray<{ method: "GET" | "POST"; download: boolean; path: RegExp }> = [
@@ -205,6 +209,17 @@ const MARKETPLACE_READS: ReadonlyArray<{ method: "GET" | "POST"; download: boole
   { method: "POST", download: false, path: /^\/v1\/marketplace\/agents\/[^/]+\/install$/u },
   { method: "POST", download: false, path: /^\/v1\/skills\/[^/]+\/install$/u },
 ];
+
+function isServerClaimRequest(request: LocalServerMarketplaceRequest, url: URL): boolean {
+  return (
+    url.pathname === SERVER_CLAIMS_PATH &&
+    url.search === "" &&
+    request.method === "POST" &&
+    !request.download &&
+    request.body === undefined &&
+    request.bytes === undefined
+  );
+}
 
 const CONNECT_STARTS: ReadonlySet<string> = new Set(["/v2/slack/authorize", "/v2/discord/authorize"]);
 
@@ -336,12 +351,6 @@ function allowedMarketplaceRead(
   }
 }
 
-export interface LocalServerListing {
-  serverId: string;
-  name: string;
-  published: boolean;
-}
-
 export interface LocalServersOptions {
   defaultServer?: { state: DefaultServer; owner: DefaultServerOwner; restartApp: () => void };
   registryPath: string;
@@ -438,7 +447,7 @@ export class LocalServers {
     return pids;
   }
 
-  list(): { servers: LocalServerListing[]; limit: number } {
+  list(): HostLocalServerList {
     return {
       servers: this.#registry.servers.flatMap((entry) =>
         entry.serverId
@@ -634,6 +643,10 @@ export class LocalServers {
     for (const id of this.#running.keys()) this.#send(id, { type: "telemetry", off });
   }
 
+  recheckComputerUse(): void {
+    for (const id of this.#running.keys()) this.#send(id, { type: "recheck-computer-use" });
+  }
+
   sendMembers(serverId: string): void {
     const entry = this.#registry.findByServerId(serverId);
     if (entry) this.#readMembers(entry.id);
@@ -789,6 +802,17 @@ export class LocalServers {
     const url = accountUrl(request, this.#options.account.apiOrigin);
     if (url && isLocalServerSiteUrl(url)) {
       this.#answerAccount(id, running, request, this.#requestSite(id, running, request, url));
+      return;
+    }
+    if (url && isServerClaimRequest(request, url)) {
+      this.#answerAccount(
+        id,
+        running,
+        request,
+        this.#options.account
+          .createServerClaim()
+          .pipe(Effect.map((value): LocalServerCommand => ({ type: "marketplace", id: request.id, value }))),
+      );
       return;
     }
     const read = url && allowedMarketplaceRead(request, url, this.#ready.get(id)?.serverId ?? null);

@@ -28,6 +28,7 @@ import {
   type WAVersion,
 } from "@openbot/whatsapp/baileys";
 import { Effect } from "effect";
+import { rememberNewestEntry } from "../../remember-newest";
 import {
   MessagingAdapterError,
   WhatsAppFailureSend,
@@ -48,6 +49,7 @@ export interface WhatsAppSocket {
     on(event: "frame", listener: () => void): unknown;
     on(event: typeof MESSAGE_ACK, listener: (node: WhatsAppAck) => void): unknown;
     on(event: typeof NODE_HANDLING, listener: (node: BinaryNode, started: boolean) => void): unknown;
+    on(event: typeof PAIRING_CODE_REFRESH, listener: (byUser: boolean) => void): unknown;
   };
   user?: { id: string } | undefined;
   sendMessage(
@@ -78,6 +80,8 @@ export const MESSAGE_ACK = "CB:ack,class:message";
 
 export const NODE_HANDLING = "openbot:node";
 
+export const PAIRING_CODE_REFRESH = "openbot:pairing-code-refresh";
+
 export type WhatsAppSocketFactory = (config: UserFacingSocketConfig) => WhatsAppSocket;
 
 export type WhatsAppSessionState =
@@ -90,6 +94,14 @@ export type WhatsAppSessionState =
   | "unreachable"
   | "declined"
   | "stopped";
+
+type PairingCodeEnd = "disconnected" | "refresh" | "refresh_by_user";
+
+type PairingCodeAnswer =
+  | { type: "code"; code: string }
+  | { type: "refused" }
+  | { type: "unanswered" }
+  | { type: "disconnected" };
 
 export type CloseDecision = "fatal" | "replaced" | "restart" | "timeout" | "unreachable" | "declined" | "retry";
 
@@ -122,6 +134,7 @@ const NO_LID_TTL_MS = 10 * 60_000;
 const CHAT_MEMORY_LIMIT = 1_000;
 const SEND_ATTEMPTS = 3;
 const NO_DEVICE_LIST = "no_device_list";
+const NO_ACCOUNT = "no_account";
 const CHAT_PACING_MS = 1_000;
 const ECHO_TTL_MS = 20 * 60_000;
 const ECHO_LIMIT = 5_000;
@@ -186,6 +199,7 @@ export class WhatsAppSession {
   readonly #upsertListeners = new Set<UpsertListener>();
   readonly #unread: Array<{ messages: WAMessage[]; type: string }> = [];
   readonly #qrListeners = new Set<(qr: string) => void>();
+  readonly #pairingCodeEndListeners = new Set<(end: PairingCodeEnd) => void>();
   readonly #openWaiters = new Set<() => void>();
   readonly #echoes = new Map<string, number>();
   readonly #acks = new Map<string, (result: AckResult) => void>();
@@ -229,16 +243,8 @@ export class WhatsAppSession {
     return this.#state;
   }
 
-  get openedAt(): number {
-    return this.#openedAt;
-  }
-
   upsertWindow(): WhatsAppUpsertWindow {
     return { openedAt: this.#openedAt, synced: this.#historySentAtOpen, now: this.#now() };
-  }
-
-  get store(): WhatsAppAuthStore {
-    return this.#store;
   }
 
   socket(): WhatsAppSocket | null {
@@ -263,6 +269,11 @@ export class WhatsAppSession {
   onQr(listener: (qr: string) => void): () => void {
     this.#qrListeners.add(listener);
     return () => this.#qrListeners.delete(listener);
+  }
+
+  onPairingCodeEnd(listener: (end: PairingCodeEnd) => void): () => void {
+    this.#pairingCodeEndListeners.add(listener);
+    return () => this.#pairingCodeEndListeners.delete(listener);
   }
 
   start(options: { codeLink?: boolean } = {}): void {
@@ -298,12 +309,28 @@ export class WhatsAppSession {
     this: WhatsAppSession,
     phoneNumber: string,
   ) {
+    const disconnected: PairingCodeAnswer = { type: "disconnected" };
     const socket = this.#socket;
-    if (!socket) return yield* new MessagingAdapterError({ cause: new Error("not_connected") });
+    if (!socket) return disconnected;
     return yield* Effect.tryPromise({
       try: () => socket.requestPairingCode(phoneNumber),
-      catch: (cause) => new MessagingAdapterError({ cause }),
-    });
+      catch: (cause) => cause,
+    }).pipe(
+      Effect.map((code): PairingCodeAnswer => (this.#socket === socket ? { type: "code", code } : disconnected)),
+      Effect.catch((cause) =>
+        Effect.gen({ self: this }, function* () {
+          yield* afterSocketEvents;
+          if (this.#socket !== socket) return disconnected;
+          const code = refusalCode(cause);
+          logger.warn("WhatsApp gave no pairing code.", {
+            code: code ?? null,
+            reason: fixedText(cause instanceof Error ? cause.message : undefined),
+          });
+          const answer: PairingCodeAnswer = { type: code === undefined ? "unanswered" : "refused" };
+          return answer;
+        }),
+      ),
+    );
   });
 
   readonly logout = Effect.fn("WhatsAppSession.logout")(function* (this: WhatsAppSession) {
@@ -311,7 +338,13 @@ export class WhatsAppSession {
     this.#started = false;
     if (socket)
       yield* Effect.tryPromise({ try: () => socket.logout(), catch: (cause) => cause }).pipe(
-        Effect.catch(() => Effect.void),
+        Effect.catch((error) =>
+          Effect.sync(() =>
+            logger.warn("WhatsApp could not log out.", {
+              reason: fixedText(error instanceof Error ? error.message : undefined),
+            }),
+          ),
+        ),
       );
     this.#dropSocket();
     this.#setState("stopped");
@@ -456,6 +489,9 @@ export class WhatsAppSession {
     socket.ws.on(MESSAGE_ACK, (node) => {
       if (this.#socket === socket && node.attrs.id) this.#acks.get(node.attrs.id)?.({ error: node.attrs.error });
     });
+    socket.ws.on(PAIRING_CODE_REFRESH, (byUser) => {
+      if (this.#socket === socket) this.#endPairingCode(byUser ? "refresh_by_user" : "refresh");
+    });
     socket.ws.on(NODE_HANDLING, (node, started) => {
       if (this.#socket !== socket) return;
       if (started === true) this.#handling.set(node, this.#now());
@@ -484,7 +520,8 @@ export class WhatsAppSession {
     }
     if (update.connection !== "close") return;
     const code = statusCode(update.lastDisconnect?.error);
-    const decision = closeDecision(code, this.#pairing && !this.#store.linked, this.#restartedOnce, this.#codeShown);
+    const linking = this.#pairing && !this.#store.linked;
+    const decision = closeDecision(code, linking, this.#restartedOnce, this.#codeShown);
     if (this.#socketOpenedAt && this.#now() - this.#socketOpenedAt >= STABLE_MS) this.#attempt = 0;
     this.#dropSocket();
     const error = update.lastDisconnect?.error;
@@ -494,6 +531,7 @@ export class WhatsAppSession {
       reason: fixedText(error instanceof Error ? error.message : undefined),
     });
     if (!this.#started) return;
+    if (linking) this.#endPairingCode("disconnected");
     if (decision === "fatal") {
       this.#started = false;
       this.#setState("logged_out");
@@ -522,6 +560,10 @@ export class WhatsAppSession {
       return;
     }
     this.#retryLater();
+  }
+
+  #endPairingCode(end: PairingCodeEnd): void {
+    for (const listener of this.#pairingCodeEndListeners) listener(end);
   }
 
   #retryLater(): void {
@@ -682,10 +724,14 @@ export class WhatsAppSession {
         if (typeof result === "object" && result.error)
           throw attempt > 1 ? new Error("not_confirmed") : new WhatsAppRefusedError(result.error);
         if (sent.message) this.#store.putOutbound(sent.key.id, sent.message);
-        if (isPnUser(jid)) remember(this.#postChats, messageId, address);
+        if (isPnUser(jid)) rememberNewestEntry(this.#postChats, messageId, address, CHAT_MEMORY_LIMIT);
         if (result === "timeout" && needsConfirmation) throw new WhatsAppPostUnconfirmed(sent.key.id);
         return sent;
       } catch (error) {
+        if (error instanceof Error && error.message === NO_ACCOUNT) {
+          logger.warn("A WhatsApp post was not sent: the number has no WhatsApp account.");
+          throw stopped(attempt > 1 ? "not_confirmed" : NO_ACCOUNT);
+        }
         if (!(error instanceof Error) || error.message !== NO_DEVICE_LIST) throw error;
         logger.warn("A WhatsApp post was not sent: WhatsApp gave no device list.");
         throw attempt > 1 ? new Error("not_confirmed") : new WhatsAppNoDeviceList();
@@ -712,7 +758,7 @@ export class WhatsAppSession {
       }),
     ]).finally(() => clearTimeout(timer));
     if (lid) return lid;
-    if (lid === null) remember(this.#noLid, jid, this.#now());
+    if (lid === null) rememberNewestEntry(this.#noLid, jid, this.#now(), CHAT_MEMORY_LIMIT);
     else logger.warn("WhatsApp: no LID for a contact in time; the post goes to the phone number.");
     return jid;
   }
@@ -779,13 +825,6 @@ function onAddress(content: AnyMessageContent, jid: string, address: string): An
   return content;
 }
 
-function remember<V>(memory: Map<string, V>, key: string, value: V): void {
-  memory.delete(key);
-  memory.set(key, value);
-  const oldest = memory.size > CHAT_MEMORY_LIMIT ? memory.keys().next().value : undefined;
-  if (oldest !== undefined) memory.delete(oldest);
-}
-
 function onKey<K extends WAMessageKey>(key: K, jid: string, address: string): K {
   return key.remoteJid === jid ? { ...key, remoteJid: address } : key;
 }
@@ -793,6 +832,13 @@ function onKey<K extends WAMessageKey>(key: K, jid: string, address: string): K 
 async function webVersion(timeoutMs: number): Promise<WAVersion | null> {
   const result = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(timeoutMs) });
   return result.isLatest ? result.version : null;
+}
+
+const afterSocketEvents = Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)));
+
+function refusalCode(error: unknown): number | undefined {
+  if (typeof error !== "object" || error === null || !("data" in error)) return undefined;
+  return typeof error.data === "number" ? error.data : undefined;
 }
 
 function statusCode(error: unknown): number | undefined {

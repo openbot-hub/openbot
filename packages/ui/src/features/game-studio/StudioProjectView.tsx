@@ -16,6 +16,7 @@ import { UsageLimitAskCard, type UsageLimitAskCardProps } from "../conversation/
 import { ChatRunDock, createChatRunDock } from "../conversation/ChatRunDock";
 import { ApprovalCard } from "../conversation/ConversationPrompts";
 import { answersAbovePlacedFiles } from "../conversation/file-rows";
+import { createHeldApproval } from "../conversation/held-approval";
 import { MarkdownMessageText } from "../conversation/MarkdownMessageText";
 import type { MediaApprovalControls } from "../conversation/MediaApprovalCard";
 import { SubagentGroup } from "../conversation/Subagents";
@@ -28,6 +29,7 @@ import {
   type StudioFileControls,
   StudioSentFiles,
 } from "./StudioFiles";
+import { StudioRequest } from "./StudioRequest";
 import { CHANGE_IDEAS, STARTERS, UNFINISHED_IDEA } from "./starters";
 
 type ProjectPrompt = Extract<AgentEvent, { type: "prompt" }>;
@@ -91,6 +93,9 @@ export function StudioProjectView(props: {
   onAnswer: (question: ProjectPrompt, answers: Record<string, string[]>) => Promise<boolean>;
   onApprove: (approval: AgentApproval, decision: "accept" | "decline") => Promise<boolean>;
   onChange: (value: string) => void;
+  ownIdeas?: readonly string[] | undefined;
+  pointed?: string | undefined;
+  onForgetPointed?: (() => void) | undefined;
   onIdea: (value: string) => void;
   onSend: () => void;
   onStop: () => void;
@@ -103,7 +108,12 @@ export function StudioProjectView(props: {
   const rows = createMemo(() => props.messages.flatMap(studioRow));
   const waiting = () => props.approval || props.prompt;
   const promptKey = () => props.prompt && `${props.prompt.turnId}:${props.prompt.requestId}`;
-  const approvalKey = () => props.approval && `${props.approval.turnId}:${props.approval.requestId}`;
+  const answeredApproval = createHeldApproval<AgentApproval>(() => props.id);
+  const shownApproval = () => props.approval ?? answeredApproval.held() ?? undefined;
+  const approvalKey = () => {
+    const approval = shownApproval();
+    return approval && `${approval.turnId}:${approval.requestId}`;
+  };
   const busy = () => props.working || props.disabled || !!waiting();
   const voiceBusy = () => props.voice && props.voice.phase !== "idle";
   const cannotSend = () => props.disabled || props.sending;
@@ -116,6 +126,7 @@ export function StudioProjectView(props: {
     props.loaded &&
     !busy() &&
     !props.draft &&
+    !props.pointed &&
     !hasStudioFiles(props.files) &&
     !voiceBusy() &&
     (untouched() || messages().length > 0);
@@ -127,6 +138,8 @@ export function StudioProjectView(props: {
     if (props.hasGame === undefined) return [];
     if (unfinished()) return [t(UNFINISHED_IDEA)];
     const asked = new Set(messages().flatMap((message) => (message.author === "you" ? [message.body.trim()] : [])));
+    const fresh = props.ownIdeas?.filter((idea) => !asked.has(idea)) ?? [];
+    if (fresh.length) return fresh;
     const own = props.starter ? STARTERS[props.starter].changes : [];
     return [...own, ...CHANGE_IDEAS].map((idea) => t(idea)).filter((idea) => !asked.has(idea));
   });
@@ -319,7 +332,7 @@ export function StudioProjectView(props: {
                       <BubbleContent>
                         <StudioSentFiles files={message().attachments ?? []} media={props.attachmentMedia} />
                         <Show when={message().body.trim()}>
-                          <Show when={message().author === "agent"} fallback={<span>{message().body}</span>}>
+                          <Show when={message().author === "agent"} fallback={<StudioRequest body={message().body} />}>
                             <div class="message-markdown">
                               <MarkdownMessageText
                                 body={message().body}
@@ -351,7 +364,7 @@ export function StudioProjectView(props: {
                   <BubbleContent>
                     <StudioSentFiles files={request().files} media={props.attachmentMedia} />
                     <Show when={request().text}>
-                      <span>{request().text}</span>
+                      <StudioRequest body={request().text} />
                     </Show>
                   </BubbleContent>
                 </Bubble>
@@ -389,6 +402,7 @@ export function StudioProjectView(props: {
                   {(prompt) => (
                     <QuestionPromptBubble
                       questions={prompt().questions}
+                      ignoresEarlyClicks
                       onSubmit={(answers) => props.onAnswer(prompt(), answers)}
                       onOpenLink={props.onOpenLink}
                     />
@@ -398,13 +412,14 @@ export function StudioProjectView(props: {
             </Show>
             <Show when={approvalKey()} keyed>
               {(_key) => (
-                <Show when={props.approval}>
+                <Show when={shownApproval()}>
                   {(approval) => (
                     <ApprovalCard
                       approval={approval()}
                       onApprove={() => props.onApprove(approval(), "accept")}
                       onReject={() => props.onApprove(approval(), "decline")}
                       media={props.media}
+                      onHold={answeredApproval.hold(approval())}
                     />
                   )}
                 </Show>
@@ -432,6 +447,8 @@ export function StudioProjectView(props: {
             placeholder={placeholder()}
             suggestion={hint()}
             onDismissSuggestion={() => setHintHiddenAt(lastMessageId())}
+            pointed={props.pointed}
+            onForgetPointed={props.onForgetPointed}
             focusRequest={props.focusRequest}
             sendShortcut={props.sendShortcut}
             modelLocked={busy()}

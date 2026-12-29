@@ -51,7 +51,7 @@ mock. The separate web preview implements the browser runtime with that same moc
   session start/ticket/end, invitation preview/accept and email, host member and invite
   administration, and the account's display name, avatar, and session list/revoke
   (`v1/me/profile`, `v1/me/avatar`, `v1/me/sessions`), and billing (`v1/me/billing`,
-  `v1/me/billing/portal`, `v1/me/billing/storage`), and hosted servers (`v2/hosting/servers` list and create with
+  `v1/me/billing/portal`, `v1/me/billing/payment-due`, `v1/me/billing/storage`), and hosted servers (`v2/hosting/servers` list and create with
   `{name, plan, interval, currency}`, `v2/hosting/plans`, `v2/hosting/servers/:id` delete, and
   `v2/hosting/servers/:id/wake`, `/restart`, `/status`, `/lifecycle` and `/checkout`), and the
   account's hosted site list/delete
@@ -62,8 +62,11 @@ mock. The separate web preview implements the browser runtime with that same moc
   given to a member of that host, for its current `logoKey` only.
 - The page rail is the same as on desktop: Agents, the pinned pages, More, Marketplace, Settings,
   and Help. More lists Routines and Tasks (when the host supports them), Schedule, and Usage, and
-  each row has a pin that adds the page to the rail. Usage starts pinned. This browser keeps the
-  pins (`openbot:rail-pins`). Settings opens a page with the desktop Profile tab
+  each row has a pin that adds the page to the rail. Workflows, Usage, Library and App Studio start pinned.
+  The first-run answers can pin more pages. This browser keeps the pins (`openbot:rail-pins`).
+  Setup in v0.95.0 to v0.96.9 saved Tasks, Library and Email as unpinned. The first start of a later
+  version removes these values one time (`openbot:rail-pins-corrected`), when all three pages have a saved value.
+  Settings opens a page with the desktop Profile tab
   (with Sign out), Preferences (the interface language and the completion sound), and a Billing
   button below the tabs. The server menu opens the Server settings page of the connected host.
   This browser keeps both preferences, also before sign-in (`web-language-preference.ts`,

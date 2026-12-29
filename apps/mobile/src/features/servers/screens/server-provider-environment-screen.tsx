@@ -11,10 +11,10 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import Animated, { Easing, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import type { ProviderAdmin } from "@/features/servers/model/provider-admin";
 import { useProviderAdmin } from "@/features/servers/model/use-server-providers";
@@ -31,10 +31,10 @@ import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { haptics } from "@/shared/lib/haptics";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 import { useText } from "@/shared/lib/text";
 import { Plus, Trash2 } from "@/shared/ui/icons";
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const ROW_EXIT = FadeOut.duration(150).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 const ROW_LAYOUT = LinearTransition.duration(200).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 
@@ -109,16 +109,11 @@ function EnvironmentForm({
   if (!loaded)
     return (
       <SettingsContent>
-        {current.isError ? (
-          <ServerLoadFailedView
-            title={t("mobile.server.environment.loadFailed", { name })}
-            error={current.error}
-            retrying={current.isFetching}
-            onRetry={() => void current.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("mobile.server.providers.loading")}</SettingsNote>
-        )}
+        <ServerQueryState
+          title={t("mobile.server.environment.loadFailed", { name })}
+          loading={t("mobile.server.providers.loading")}
+          query={current}
+        />
       </SettingsContent>
     );
 

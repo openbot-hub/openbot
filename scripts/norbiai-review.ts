@@ -14,8 +14,8 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
-type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
-type JsonObject = { [key: string]: JsonValue };
+export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+export type JsonObject = { [key: string]: JsonValue };
 type FindingSeverity = "blocker" | "advisory";
 type FindingCategory = "bug" | "security" | "data" | "contract" | "pattern" | "delete";
 
@@ -66,7 +66,6 @@ const RESPONSES_MAX_BYTES = 20_000;
 const MAX_FINDINGS = 25;
 const HEX_SHA_40 = /^[0-9a-f]{40}$/;
 const DIGITS_ONLY = /^[0-9]+$/;
-const MAINTAINER_ASSOCIATIONS = new Set<string>(["OWNER", "MEMBER", "COLLABORATOR"]);
 const BOT_LOGINS = new Set<string>(["github-actions[bot]", "github-actions"]);
 const REVIEW_TOOLS = ["Read", "Grep", "Glob", "Bash"];
 const READ_TOOLS = new Set(REVIEW_TOOLS);
@@ -140,11 +139,11 @@ function writeLine(text: string): void {
   process.stdout.write(`${text}\n`);
 }
 
-function isJsonObject(value: JsonValue | undefined): value is JsonObject {
+export function isJsonObject(value: JsonValue | undefined): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function toJsonValue(value: unknown): JsonValue | undefined {
+export function toJsonValue(value: unknown): JsonValue | undefined {
   if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return value;
   }
@@ -460,7 +459,6 @@ function loadHistory(config: Config) {
     id: string;
     login: string;
     userType: string;
-    association: string;
     createdAt: string;
     body: string;
   };
@@ -485,7 +483,6 @@ function loadHistory(config: Config) {
         id,
         login,
         userType: readString(entry.user, "type"),
-        association: readString(entry, "author_association"),
         createdAt: readString(entry, "created_at"),
         body: readString(entry, "body"),
       });
@@ -518,7 +515,6 @@ function loadHistory(config: Config) {
   const candidates = comments.filter(
     (comment) =>
       comment.userType !== "Bot" &&
-      MAINTAINER_ASSOCIATIONS.has(comment.association) &&
       !/^\/norbiai (?:full )?review$/i.test(comment.body.trim()) &&
       (!since || comment.createdAt > since || comment.id === config.triggerCommentId),
   );
@@ -927,7 +923,7 @@ async function runClaudeReviewer(
     let repeatReads = 0;
     let resultPayload: JsonObject | null = null;
 
-    for (const line of (proc.stdout ?? "").split("\n")) {
+    for (const line of proc.stdout.split("\n")) {
       if (!line.trim()) continue;
       const event = parseJson(line);
       if (!isJsonObject(event)) continue;

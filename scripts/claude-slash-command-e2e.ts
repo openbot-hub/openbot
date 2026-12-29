@@ -9,16 +9,15 @@ import { AGENT_PROVIDERS, agentProviderDescriptor, isNoAnswerNotice } from "@ope
 import { sourceText } from "@openbot/i18n/source";
 import { redactPostText } from "@openbot/logging";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { isRecord } from "../src/backend/protocol";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-slash-command-e2e");
-const CLAUDE =
-  process.env.OPENBOT_E2E_CLAUDE_PATH ??
-  resolve(
-    import.meta.dirname,
-    `../node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`,
-  );
+const CLAUDE = resolve(
+  import.meta.dirname,
+  `../node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`,
+);
 const MODEL = "claude-sonnet-5-5";
 const ALICE = { id: "member-alice", name: "Alice" };
 const SENDER = 'This message is from "Alice" (member member-alice).';
@@ -180,38 +179,6 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { importProviderHistory } = await import("../src/backend/provider-history-import");
 const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
-
-const unused = () => Effect.die(new Error("The browser is not part of this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false): Promise<T> {
-  const deadline = Date.now() + 20_000;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
 
 async function importedUserTexts(agentId: string): Promise<string[]> {
   const projects = join(config, "projects");
@@ -498,7 +465,18 @@ try {
     await windowAfterTurn(name, size);
   }
   assert.notEqual(defaultWindow, 300_000, "The default size differs from the size before it.");
+  const setOwnSize = (compactChatsAt: number | null) =>
+    runCauseEffect(agents.updateAgent({ agentId: agent.id, compactChatsAt }));
+  await setOwnSize(150_000);
+  await windowAfterTurn("the agent's own size", 150_000);
+  compactWindow = 400_000;
+  await windowAfterTurn("the agent's own size after a change of the provider size", 150_000);
+  await setOwnSize(null);
+  await windowAfterTurn("the provider size again", 400_000);
   compactWindow = null;
+  await setOwnSize(300_000);
+  await windowAfterTurn("the agent's own size with no provider size", 300_000);
+  await setOwnSize(null);
   await windowAfterTurn("the default size", defaultWindow);
 
   const shown = (await runCauseEffect(agents.readConversation(agent.id))).messages

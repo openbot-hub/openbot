@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "Заголовок SKILL.md не является допустимым YAML.",
   "error.skill.descriptionLength": "Описание в SKILL.md должно быть длиной от 1 до {limit} символов.",
   "error.skill.nameMismatch": 'В SKILL.md нужна строка "name: {slug}", такая же, как имя его папки.',
-  "error.skill.draftExpired": "Срок выбранного пакета навыка истёк. Выберите его снова.",
   "error.skill.localHasNoVersion": "Опубликованной версии у локального навыка нет.",
   "error.skill.publishLocalFirst": "Прежде чем публиковать этого агента, опубликуйте локальные навыки отдельно.",
   "error.skill.bundleMismatch": "Скачанный навык не совпал с подписанной записью каталога.",
@@ -54,10 +53,16 @@ export const messages = {
   "error.skill.ownCopyOlder":
     "Собственный навык {slug} этого агента — более старая ревизия этого навыка. Замените его файлы этой ревизией, а затем снова добавьте навык.",
   "error.skill.managedSlug": "OpenBot даёт каждому агенту свой навык {slug}. Дайте этому навыку другое имя.",
+  "error.skill.managedReadOnly":
+    "Встроенный навык {slug} доступен только для чтения. Чтобы добавить личные правила, откройте «Инструкции» в настройках агента.",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md больше 64 КБ. Сократите его перед публикацией.",
   "error.skill.localNoRevisions": "Опубликованных ревизий у локального навыка нет.",
   "error.skill.localNotFound": "Этого локального навыка нет. Проверьте его ID в списке локальных навыков.",
+  "error.skill.localIdNear":
+    "Нет локального навыка с ID {id}. У навыка {name} почти такой же ID: {nearId}. Если вы имели в виду этот навык, повторите попытку с его ID.",
   "error.skill.localRevisionNotFound": "У этого локального навыка нет ревизии {revision}. Последняя ревизия: {latest}.",
+  "error.skill.localRevisionDamaged":
+    "Ревизия {revision} этого навыка повреждена. Сохраните навык ещё раз из его папки. Если не получится, скопируйте его папку, удалите навык и создайте его заново из копии.",
   "error.skill.localRevisionAhead":
     "Ревизии {revision} у этого навыка ещё нет. Последняя ревизия: {latest}. Укажите expectedRevision {latest}.",
   "error.skill.localRevisionChanged":

@@ -2,12 +2,11 @@ import {
   LIBRARY_FOLDER_LIMITS,
   type LibraryFolder,
   type LibraryFolderAction,
-  type LibraryFoldersSnapshot,
   libraryFolderOfFile,
   libraryFolderPath,
   libraryFolderTree,
-  type StoredFileRow,
 } from "@openbot/contracts/ipc";
+import { randomUUID } from "expo-crypto";
 import { router, Stack, useLocalSearchParams, useNavigation } from "expo-router";
 import { Typography } from "heroui-native";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -19,16 +18,15 @@ import { ServerLoadFailedView } from "@/features/servers/components/server-load-
 import { ServerUnavailableView } from "@/features/servers/components/server-unavailable-view";
 import {
   canHoldFolder,
-  childFolders,
-  folderFileCount,
   fromRemovedAgent,
   type LibraryPlace,
+  readLibraryFolderTree,
   resolveLibraryPlace,
   setLibraryPlace,
   useLibraryPlace,
 } from "@/features/servers/model/library-place";
 import { useServerUnavailableCause } from "@/features/servers/model/server-unavailable-cause";
-import { newLibraryFolderId, useLibrary } from "@/features/servers/model/use-library-folders";
+import { useLibrary } from "@/features/servers/model/use-library-folders";
 import {
   SettingsContent,
   SettingsNote,
@@ -291,7 +289,8 @@ function PlaceSheet() {
       return next;
     });
   }, [snapshot]);
-  if (!snapshot || !storage.query.data) return <FoldersNote serverId={serverId} library={library} />;
+  const tree = useMemo(() => (snapshot ? readLibraryFolderTree(files, snapshot) : null), [files, snapshot]);
+  if (!snapshot || !tree || !storage.query.data) return <FoldersNote serverId={serverId} library={library} />;
   const toggle = (key: string) =>
     setExpanded((current) => {
       const next = new Set(current);
@@ -311,9 +310,9 @@ function PlaceSheet() {
   const countText = (count: number) => format.number(count);
 
   const folderRows = (agentId: string, agentName: string, parentId: string | undefined, depth: number): ReactNode[] =>
-    childFolders(snapshot.folders, agentId, parentId).flatMap((folder) => {
+    tree.children(agentId, parentId).flatMap((folder) => {
       const place: LibraryPlace = { kind: "folder", agentId, folderId: folder.id };
-      const hasChildren = childFolders(snapshot.folders, agentId, folder.id).length > 0;
+      const hasChildren = tree.children(agentId, folder.id).length > 0;
       const open = expanded.has(folder.id);
       return [
         <TreeRow
@@ -327,9 +326,7 @@ function PlaceSheet() {
                   <FolderIcon size={20} color={accent} />
                 </Glyph>
               }
-              trailing={
-                <RowTrailing count={countText(folderFileCount(files, snapshot, folder.id))}>{check(place)}</RowTrailing>
-              }
+              trailing={<RowTrailing count={countText(tree.fileCount(folder.id))}>{check(place)}</RowTrailing>}
               onPress={() => choose(place)}
             >
               <Typography.Paragraph numberOfLines={1}>{folder.name}</Typography.Paragraph>
@@ -360,7 +357,7 @@ function PlaceSheet() {
   const agentRows = agents.flatMap((agent) => {
     const place: LibraryPlace = { kind: "agent", agentId: agent.id };
     const key = `agent:${agent.id}`;
-    const hasFolders = childFolders(snapshot.folders, agent.id, undefined).length > 0;
+    const hasFolders = tree.children(agent.id, undefined).length > 0;
     const open = expanded.has(key);
     return [
       <TreeRow
@@ -448,7 +445,7 @@ function MoveFileSheet({ fileId }: { fileId: string }) {
   const accent = String(useCSSVariable("--openbot-accent"));
   const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
   const [moving, setMoving] = useState(false);
-  const file: StoredFileRow | undefined = storage.query.data?.files.find((item) => item.id === fileId);
+  const file = storage.query.data?.files.find((item) => item.id === fileId);
   if (!snapshot || !storage.query.data) return <FoldersNote serverId={serverId} library={library} />;
   if (!file || !canOrganize(file.agentId))
     return (
@@ -550,7 +547,7 @@ export function LibraryFolderNameScreen() {
   const sheetStack = navigation.getParent();
   const hasListBelow = (navigation.getState()?.index ?? 0) > 0;
   const { folders, canOrganize } = useLibrary(serverId);
-  const snapshot: LibraryFoldersSnapshot | null = folders.snapshot;
+  const snapshot = folders.snapshot;
   const renaming = params.folderId ? snapshot?.folders.find((folder) => folder.id === params.folderId) : undefined;
   const parent = params.parentId ? snapshot?.folders.find((folder) => folder.id === params.parentId) : undefined;
   const agentId = renaming?.agentId ?? params.agentId ?? null;
@@ -588,7 +585,7 @@ export function LibraryFolderNameScreen() {
       ? { type: "rename", folderId: renaming.id, name: trimmed }
       : {
           type: "create",
-          id: newLibraryFolderId(),
+          id: randomUUID(),
           agentId,
           name: trimmed,
           ...(parent ? { parentId: parent.id } : {}),

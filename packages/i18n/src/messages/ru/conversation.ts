@@ -52,9 +52,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Модели появятся после подключения CLI агента.",
   "conversation.header.modelNextTurn": "После этого хода",
   "conversation.header.modelNextTurnDetail": "{running} завершит этот ход. {next} начнёт со следующего.",
-  "conversation.header.modelAfterThreads": "После боковых тредов",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} начнёт, когда боковые треды завершатся. До тех пор новые сообщения ждут.",
+  "conversation.header.modelAfterWork": "После другой работы",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} начнёт, когда агент закончит другую работу, например боковой тред или задачу в канале. До тех пор новые сообщения ждут.",
+  "conversation.header.modelAfterBackground": "После фоновой работы",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} начнёт, когда фоновая работа завершится. До тех пор на новые сообщения отвечает {running}.",
   "conversation.header.modelKeepRunning": "Оставить {running}",
   "conversation.header.modelSwitching": "Переключение…",
   "conversation.sidePanel.label": "Боковая панель",
@@ -96,6 +99,7 @@ export const messages = {
     many: "{count} веток",
     other: "Веток: {count}",
   },
+  "conversation.threads.hiddenStatus": "{title}: {status}",
   "conversation.threads.open": "Открытые ветки",
   "conversation.threads.current": "Ветка: {title}",
   "conversation.threads.actions": "Действия с веткой",
@@ -153,7 +157,7 @@ export const messages = {
   "conversation.threads.error.delete": "Не удалось удалить ветку.",
   "conversation.threads.state.queued": "Ожидает",
   "conversation.threads.state.failed": "Не удалась",
-  "conversation.threads.hold.agentRestarting": "Ожидание перезапуска агента.",
+  "conversation.threads.hold.agentRestarting": "Ожидание. Агент перезапустится сам после завершения текущих задач.",
   "conversation.threads.hold.usageLimit": "Ожидание сброса лимита использования у провайдера.",
   "conversation.threads.hold.serverBusy":
     "Ожидание. Этот компьютер выполняет столько ходов, сколько позволяет его память.",
@@ -265,8 +269,6 @@ export const messages = {
   "conversation.tasks.panel.resize": "Изменить размер панели ветки",
   "conversation.tasks.section.needsYou": "Ждёт вас",
   "conversation.tasks.section.waiting": "Ожидает",
-  "conversation.tasks.section.unread": "Непрочитанные",
-  "conversation.tasks.section.read": "Прочитанные",
   "conversation.tasks.section.working": "Работает",
   "conversation.tasks.showAll": { one: "Показать все ({count})", other: "Показать все ({count})" },
   "conversation.tasks.showLess": "Свернуть",
