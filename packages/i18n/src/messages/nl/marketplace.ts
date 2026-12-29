@@ -2629,6 +2629,16 @@ export const messages = {
   "marketplace.plugin.zoominfo.prompt.findContacts":
     "Zoek de IT-hoofden bij logistieke bedrijven in Polen met meer dan 500 medewerkers.",
   "marketplace.plugin.zoominfo.prompt.intent": "Welke accounts op mijn lijst tonen interesse in datawarehouse-tools?",
+  "marketplace.plugin.n1p.tagline": "Het brein van eenpersoonsbedrijven",
+  "marketplace.plugin.n1p.description":
+    "N1P is het besturingssysteem van een eenpersoonsbedrijf: het bedrijfsbrein (positionering, doelgroep, aanbod, toon), verkoopteksten en content. Agents lezen het brein, werken één veld tegelijk bij, bewaren teksten en content in de juiste N1P-schermen en plaatsen updates die de eigenaar ziet. Niets wordt definitief verwijderd: verwijderde items gaan naar de prullenbak van N1P en zijn te herstellen. Elke gebruiker logt via de browser in met een eigen N1P-account.",
+  "marketplace.plugin.n1p.app":
+    "Het bedrijfsbrein van N1P lezen, één veld tegelijk bijwerken met ongedaan maken, verkoopteksten en content bewaren en updates plaatsen, via de MCP-server van N1P met inloggen in de browser.",
+  "marketplace.plugin.n1p.prompt.readBrain": "Lees mijn N1P-brein en vertel me welke velden leeg of zwak zijn.",
+  "marketplace.plugin.n1p.prompt.positioning":
+    "Herschrijf mijn positioneringsverklaring in N1P op basis van wat er al in mijn brein staat.",
+  "marketplace.plugin.n1p.prompt.content":
+    "Schrijf een carrousel over mijn belangrijkste aanbod en bewaar die in mijn N1P-contentbibliotheek.",
   "marketplace.plugin.figma.auth.desktopApp": "Figma-desktopapp",
   "marketplace.plugin.openpanel.hint.mcpToken":
     "OpenPanel Settings → API Clients: maak een lees- of rootclient en kopieer het MCP-token.",

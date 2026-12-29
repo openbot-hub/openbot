@@ -2478,6 +2478,16 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.zoominfo.prompt.findContacts":
     "Find the heads of IT at logistics companies in Poland with more than 500 employees.",
   "marketplace.plugin.zoominfo.prompt.intent": "Which accounts on my list show intent for data warehouse tools?",
+  "marketplace.plugin.n1p.tagline": "Business brain for one-person businesses",
+  "marketplace.plugin.n1p.description":
+    "N1P is the operating system of a one-person business: the business brain (positioning, audience, offers, voice), sales copy and content. Agents read the brain, update one field at a time, save copy and content to the right N1P screens, and post updates the owner sees. Nothing is deleted for good: removed items go to the N1P trash and can be restored. Each user signs in to their own N1P account through the browser.",
+  "marketplace.plugin.n1p.app":
+    "Read the N1P business brain, update one field at a time with undo, save sales copy and content, and post updates, over N1P's MCP server with browser sign-in.",
+  "marketplace.plugin.n1p.prompt.readBrain": "Read my N1P brain and tell me which fields are empty or weak.",
+  "marketplace.plugin.n1p.prompt.positioning":
+    "Rewrite my positioning statement in N1P from what my brain already says.",
+  "marketplace.plugin.n1p.prompt.content":
+    "Write a carousel about my main offer and save it to my N1P content library.",
   "marketplace.plugin.figma.auth.desktopApp": "Figma desktop app",
   "marketplace.plugin.openpanel.hint.mcpToken":
     "OpenPanel Settings → API Clients: create a read or root client and copy its MCP token.",

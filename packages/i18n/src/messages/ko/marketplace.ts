@@ -2314,6 +2314,14 @@ export const messages = {
     "Acme Robotics의 프로필을 알려 줘. 규모, 업종, 최근 투자 유치를 포함해서.",
   "marketplace.plugin.zoominfo.prompt.findContacts": "폴란드의 직원 500명 넘는 물류 회사에서 IT 책임자를 찾아 줘.",
   "marketplace.plugin.zoominfo.prompt.intent": "내 목록에서 데이터 웨어하우스 도구에 구매 의향을 보이는 계정은 뭐야?",
+  "marketplace.plugin.n1p.tagline": "1인 비즈니스를 위한 비즈니스 두뇌",
+  "marketplace.plugin.n1p.description":
+    "N1P는 1인 비즈니스를 위한 운영 체제예요. 비즈니스 두뇌(포지셔닝, 고객층, 상품, 말투), 판매 문구, 콘텐츠를 한곳에서 다뤄요. 에이전트는 두뇌를 읽고, 한 번에 한 항목씩 업데이트하고, 문구와 콘텐츠를 알맞은 N1P 화면에 저장하고, 소유자가 볼 수 있는 소식을 올려요. 영구적으로 삭제되는 것은 없어요. 제거한 항목은 N1P 휴지통으로 이동하고 복원할 수 있어요. 사용자는 각자 브라우저에서 자신의 N1P 계정으로 로그인해요.",
+  "marketplace.plugin.n1p.app":
+    "N1P 비즈니스 두뇌 읽기, 실행 취소가 가능한 항목별 업데이트, 판매 문구와 콘텐츠 저장, 소식 올리기를 브라우저 로그인 방식의 N1P MCP 서버로 제공해요.",
+  "marketplace.plugin.n1p.prompt.readBrain": "내 N1P 두뇌를 읽고 비어 있거나 약한 항목을 알려 줘.",
+  "marketplace.plugin.n1p.prompt.positioning": "내 두뇌에 이미 있는 내용을 바탕으로 N1P의 포지셔닝 문구를 다시 써 줘.",
+  "marketplace.plugin.n1p.prompt.content": "내 주력 상품에 대한 캐러셀을 써서 N1P 콘텐츠 라이브러리에 저장해 줘.",
   "marketplace.plugin.figma.auth.desktopApp": "Figma 데스크톱 앱",
   "marketplace.plugin.openpanel.hint.mcpToken":
     "OpenPanel의 Settings → API Clients에서 읽기 또는 루트 클라이언트를 만들고 MCP 토큰을 복사하세요.",

@@ -2770,6 +2770,16 @@ export const messages = {
     "Trouvez les responsables informatiques d’entreprises de logistique en Pologne avec plus de 500 employés.",
   "marketplace.plugin.zoominfo.prompt.intent":
     "Quels comptes de ma liste montrent une intention d’achat pour des outils d’entrepôt de données ?",
+  "marketplace.plugin.n1p.tagline": "Le cerveau des entreprises d’une seule personne",
+  "marketplace.plugin.n1p.description":
+    "N1P est le système d’exploitation d’une entreprise d’une seule personne : le cerveau de l’entreprise (positionnement, audience, offres, ton), les textes de vente et le contenu. Les agents lisent le cerveau, mettent à jour un champ à la fois, enregistrent les textes et le contenu dans les bons écrans de N1P et publient des nouvelles que le propriétaire voit. Rien n’est supprimé définitivement : les éléments retirés vont dans la corbeille de N1P et peuvent être restaurés. Chaque utilisateur se connecte à son propre compte N1P dans le navigateur.",
+  "marketplace.plugin.n1p.app":
+    "Lisez le cerveau de l’entreprise dans N1P, mettez à jour un champ à la fois avec annulation possible, enregistrez textes de vente et contenu, et publiez des nouvelles, via le serveur MCP de N1P avec connexion dans le navigateur.",
+  "marketplace.plugin.n1p.prompt.readBrain": "Lisez mon cerveau N1P et dites-moi quels champs sont vides ou faibles.",
+  "marketplace.plugin.n1p.prompt.positioning":
+    "Réécrivez mon énoncé de positionnement dans N1P à partir de ce que dit déjà mon cerveau.",
+  "marketplace.plugin.n1p.prompt.content":
+    "Écrivez un carrousel sur mon offre principale et enregistrez-le dans ma bibliothèque de contenu N1P.",
   "marketplace.plugin.figma.auth.desktopApp": "Application de bureau Figma",
   "marketplace.plugin.openpanel.hint.mcpToken":
     "OpenPanel Settings → API Clients : créez un client read ou root et copiez son jeton MCP.",

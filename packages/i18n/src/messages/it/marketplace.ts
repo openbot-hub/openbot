@@ -2719,6 +2719,16 @@ export const messages = {
     "Trova i responsabili IT di aziende di logistica in Polonia con più di 500 dipendenti.",
   "marketplace.plugin.zoominfo.prompt.intent":
     "Quali account della mia lista mostrano interesse per gli strumenti di data warehouse?",
+  "marketplace.plugin.n1p.tagline": "Il cervello delle attività di una sola persona",
+  "marketplace.plugin.n1p.description":
+    "N1P è il sistema operativo di un'attività di una sola persona: il cervello dell'attività (posizionamento, pubblico, offerte, voce), i testi di vendita e i contenuti. Gli agenti leggono il cervello, aggiornano un campo alla volta, salvano testi e contenuti nelle schermate giuste di N1P e pubblicano aggiornamenti che il titolare vede. Nulla viene eliminato per sempre: gli elementi rimossi vanno nel cestino di N1P e si possono ripristinare. Ogni utente accede al proprio account N1P tramite il browser.",
+  "marketplace.plugin.n1p.app":
+    "Leggi il cervello dell'attività in N1P, aggiorna un campo alla volta con possibilità di annullare, salva testi di vendita e contenuti e pubblica aggiornamenti, tramite il server MCP di N1P con accesso dal browser.",
+  "marketplace.plugin.n1p.prompt.readBrain": "Leggi il mio cervello N1P e dimmi quali campi sono vuoti o deboli.",
+  "marketplace.plugin.n1p.prompt.positioning":
+    "Riscrivi la mia dichiarazione di posizionamento in N1P partendo da ciò che il mio cervello dice già.",
+  "marketplace.plugin.n1p.prompt.content":
+    "Scrivi un carosello sulla mia offerta principale e salvalo nella mia libreria di contenuti N1P.",
   "marketplace.plugin.figma.auth.desktopApp": "App desktop di Figma",
   "marketplace.plugin.openpanel.hint.mcpToken":
     "OpenPanel Settings → API Clients: crea un client di lettura o root e copia il suo token MCP.",

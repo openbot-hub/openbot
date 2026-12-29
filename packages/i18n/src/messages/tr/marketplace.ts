@@ -2573,6 +2573,15 @@ export const messages = {
   "marketplace.plugin.zoominfo.prompt.findContacts":
     "Polonya'daki 500'den fazla çalışanı olan lojistik şirketlerinin BT müdürlerini bul.",
   "marketplace.plugin.zoominfo.prompt.intent": "Listemdeki hangi hesaplar veri ambarı araçlarına ilgi gösteriyor?",
+  "marketplace.plugin.n1p.tagline": "Tek kişilik işletmeler için iş beyni",
+  "marketplace.plugin.n1p.description":
+    "N1P, tek kişilik bir işletmenin işletim sistemidir: iş beyni (konumlandırma, hedef kitle, teklifler, üslup), satış metinleri ve içerik. Ajanlar beyni okur, her seferinde tek bir alanı günceller, metinleri ve içeriği doğru N1P ekranlarına kaydeder ve işletme sahibinin gördüğü güncellemeler paylaşır. Hiçbir şey kalıcı olarak silinmez: kaldırılan öğeler N1P çöp kutusuna gider ve geri yüklenebilir. Her kullanıcı tarayıcı üzerinden kendi N1P hesabında oturum açar.",
+  "marketplace.plugin.n1p.app":
+    "N1P iş beynini okuma, geri alma seçeneğiyle her seferinde tek bir alanı güncelleme, satış metinlerini ve içeriği kaydetme ve güncelleme paylaşma, tarayıcıda oturum açmayla N1P'nin MCP sunucusu üzerinden.",
+  "marketplace.plugin.n1p.prompt.readBrain": "N1P beynimi oku ve hangi alanların boş veya zayıf olduğunu söyle.",
+  "marketplace.plugin.n1p.prompt.positioning":
+    "N1P'deki konumlandırma ifademi, beynimde zaten yazanlardan yola çıkarak yeniden yaz.",
+  "marketplace.plugin.n1p.prompt.content": "Ana teklifim hakkında bir carousel yaz ve N1P içerik kitaplığıma kaydet.",
   "marketplace.plugin.figma.auth.desktopApp": "Figma masaüstü uygulaması",
   "marketplace.plugin.openpanel.hint.mcpToken":
     "OpenPanel Settings → API Clients bölümünde bir okuma veya kök istemci oluşturun ve MCP belirtecini kopyalayın.",

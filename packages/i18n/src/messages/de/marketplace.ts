@@ -2730,6 +2730,16 @@ export const messages = {
     "Finde IT-Leiter bei Logistikunternehmen in Polen mit mehr als 500 Mitarbeitenden.",
   "marketplace.plugin.zoominfo.prompt.intent":
     "Welche Konten auf meiner Liste zeigen Interesse an Data-Warehouse-Tools?",
+  "marketplace.plugin.n1p.tagline": "Das Business-Gehirn für Solo-Unternehmen",
+  "marketplace.plugin.n1p.description":
+    "N1P ist das Betriebssystem für Ein-Personen-Unternehmen: das Business-Gehirn (Positionierung, Zielgruppe, Angebote, Tonalität), Verkaufstexte und Inhalte. Agenten lesen das Gehirn, aktualisieren jeweils ein Feld, speichern Texte und Inhalte in den richtigen N1P-Ansichten und posten Updates, die der Inhaber sieht. Nichts wird endgültig gelöscht: Entfernte Elemente landen im N1P-Papierkorb und lassen sich wiederherstellen. Jeder Nutzer meldet sich im Browser bei seinem eigenen N1P-Konto an.",
+  "marketplace.plugin.n1p.app":
+    "Das Business-Gehirn von N1P lesen, jeweils ein Feld mit Rückgängig-Funktion aktualisieren, Verkaufstexte und Inhalte speichern und Updates posten, über den MCP-Server von N1P mit Anmeldung im Browser.",
+  "marketplace.plugin.n1p.prompt.readBrain": "Lies mein N1P-Gehirn und sag mir, welche Felder leer oder schwach sind.",
+  "marketplace.plugin.n1p.prompt.positioning":
+    "Schreibe mein Positionierungsstatement in N1P neu, auf Basis dessen, was schon in meinem Gehirn steht.",
+  "marketplace.plugin.n1p.prompt.content":
+    "Schreibe ein Karussell über mein Hauptangebot und speichere es in meiner N1P-Inhaltsbibliothek.",
   "marketplace.plugin.figma.auth.desktopApp": "Figma-Desktop-App",
   "marketplace.plugin.openpanel.hint.mcpToken":
     "OpenPanel Settings → API Clients: Erstelle einen Read- oder Root-Client und kopiere sein MCP-Token.",

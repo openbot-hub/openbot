@@ -2656,6 +2656,16 @@ export const messages = {
     "Encontre os diretores de TI de empresas de logística na Polônia com mais de 500 funcionários.",
   "marketplace.plugin.zoominfo.prompt.intent":
     "Quais contas da minha lista mostram intenção de compra por ferramentas de data warehouse?",
+  "marketplace.plugin.n1p.tagline": "O cérebro dos negócios de uma pessoa só",
+  "marketplace.plugin.n1p.description":
+    "O N1P é o sistema operacional de um negócio de uma pessoa: o Cérebro do negócio (posicionamento, público, ofertas, voz), os textos de venda e o conteúdo. Os agentes leem o Cérebro, atualizam um campo por vez, salvam textos e conteúdo nas telas certas do N1P e publicam atualizações que a pessoa dona do negócio vê. Nada é apagado de vez: os itens removidos vão para a lixeira do N1P e podem ser restaurados. Cada usuário entra com a própria conta N1P pelo navegador.",
+  "marketplace.plugin.n1p.app":
+    "Leia o Cérebro do negócio no N1P, atualize um campo por vez com opção de desfazer, salve textos de venda e conteúdo e publique atualizações, através do servidor MCP do N1P com login pelo navegador.",
+  "marketplace.plugin.n1p.prompt.readBrain": "Leia o meu Cérebro no N1P e me diga quais campos estão vazios ou fracos.",
+  "marketplace.plugin.n1p.prompt.positioning":
+    "Reescreva a minha frase de posicionamento no N1P a partir do que o meu Cérebro já diz.",
+  "marketplace.plugin.n1p.prompt.content":
+    "Escreva um carrossel sobre a minha oferta principal e salve na minha biblioteca de conteúdo do N1P.",
   "marketplace.plugin.figma.auth.desktopApp": "App do Figma para desktop",
   "marketplace.plugin.openpanel.hint.mcpToken":
     "OpenPanel Settings → API Clients: crie um cliente de leitura ou root e copie o token MCP dele.",

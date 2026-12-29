@@ -2643,6 +2643,17 @@ export const messages = {
   "marketplace.plugin.zoominfo.prompt.findContacts":
     "Cari kepala TI di perusahaan logistik di Polandia dengan lebih dari 500 karyawan.",
   "marketplace.plugin.zoominfo.prompt.intent": "Akun mana di daftar saya yang menunjukkan minat pada alat gudang data?",
+  "marketplace.plugin.n1p.tagline": "Otak bisnis untuk usaha satu orang",
+  "marketplace.plugin.n1p.description":
+    "N1P adalah sistem operasi untuk bisnis satu orang: otak bisnis (positioning, audiens, penawaran, gaya bahasa), teks penjualan, dan konten. Agen membaca otak bisnis, memperbarui satu kolom setiap kali, menyimpan teks dan konten ke layar N1P yang tepat, dan memposting kabar terbaru yang dilihat pemiliknya. Tidak ada yang dihapus permanen: item yang dihapus masuk ke tempat sampah N1P dan dapat dipulihkan. Setiap pengguna masuk ke akun N1P sendiri melalui browser.",
+  "marketplace.plugin.n1p.app":
+    "Membaca otak bisnis N1P, memperbarui satu kolom setiap kali dengan opsi urungkan, menyimpan teks penjualan dan konten, serta memposting kabar terbaru melalui server MCP N1P dengan proses masuk di browser.",
+  "marketplace.plugin.n1p.prompt.readBrain":
+    "Baca otak bisnis saya di N1P dan beri tahu kolom mana yang kosong atau lemah.",
+  "marketplace.plugin.n1p.prompt.positioning":
+    "Tulis ulang pernyataan positioning saya di N1P dari isi otak bisnis saya yang sudah ada.",
+  "marketplace.plugin.n1p.prompt.content":
+    "Tulis carousel tentang penawaran utama saya dan simpan ke pustaka konten N1P saya.",
   "marketplace.plugin.figma.auth.desktopApp": "Aplikasi desktop Figma",
   "marketplace.plugin.openpanel.hint.mcpToken":
     "OpenPanel Settings → API Clients: buat klien read atau root, lalu salin token MCP-nya.",

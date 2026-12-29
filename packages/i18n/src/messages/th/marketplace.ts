@@ -2276,6 +2276,14 @@ export const messages = {
   "marketplace.plugin.zoominfo.prompt.companyProfile": "ขอโปรไฟล์ของ Acme Robotics ได้แก่ ขนาด อุตสาหกรรม และเงินทุนล่าสุด",
   "marketplace.plugin.zoominfo.prompt.findContacts": "หาหัวหน้าฝ่าย IT ของบริษัทโลจิสติกส์ในโปแลนด์ที่มีพนักงานมากกว่า 500 คน",
   "marketplace.plugin.zoominfo.prompt.intent": "บัญชีไหนในลิสต์ของฉันแสดงความสนใจในเครื่องมือ data warehouse",
+  "marketplace.plugin.n1p.tagline": "สมองธุรกิจสำหรับธุรกิจคนเดียว",
+  "marketplace.plugin.n1p.description":
+    "N1P คือระบบปฏิบัติการของธุรกิจคนเดียว รวมสมองธุรกิจ (การวางตำแหน่ง กลุ่มเป้าหมาย ข้อเสนอ น้ำเสียง) ข้อความขาย และคอนเทนต์ เอเจนต์อ่านสมองธุรกิจ อัปเดตทีละช่อง บันทึกข้อความและคอนเทนต์ลงในหน้าจอ N1P ที่ถูกต้อง และโพสต์อัปเดตให้เจ้าของเห็น ไม่มีอะไรถูกลบถาวร รายการที่นำออกจะไปอยู่ในถังขยะของ N1P และกู้คืนได้ ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี N1P ของตัวเองผ่านเบราว์เซอร์",
+  "marketplace.plugin.n1p.app":
+    "อ่านสมองธุรกิจใน N1P อัปเดตทีละช่องพร้อมเลิกทำได้ บันทึกข้อความขายและคอนเทนต์ และโพสต์อัปเดต ผ่านเซิร์ฟเวอร์ MCP ของ N1P พร้อมการลงชื่อเข้าใช้ทางเบราว์เซอร์",
+  "marketplace.plugin.n1p.prompt.readBrain": "อ่านสมองธุรกิจของฉันใน N1P แล้วบอกว่าช่องไหนว่างหรือยังอ่อนอยู่",
+  "marketplace.plugin.n1p.prompt.positioning": "เขียนข้อความวางตำแหน่งของฉันใน N1P ใหม่ จากสิ่งที่มีอยู่แล้วในสมองธุรกิจของฉัน",
+  "marketplace.plugin.n1p.prompt.content": "เขียนคารูเซลเกี่ยวกับข้อเสนอหลักของฉัน แล้วบันทึกไว้ในคลังคอนเทนต์ N1P ของฉัน",
   "marketplace.plugin.figma.auth.desktopApp": "แอป Figma บนเดสก์ท็อป",
   "marketplace.plugin.openpanel.hint.mcpToken":
     "OpenPanel Settings → API Clients สร้างไคลเอนต์แบบอ่านหรือแบบ root แล้วคัดลอกโทเค็น MCP ของไคลเอนต์นั้น",

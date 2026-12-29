@@ -2260,6 +2260,14 @@ export const messages = {
   "marketplace.plugin.zoominfo.prompt.companyProfile": "תן לי פרופיל של Acme Robotics: גודל, תעשייה וגיוס הון אחרון.",
   "marketplace.plugin.zoominfo.prompt.findContacts": "מצא ראשי IT בחברות לוגיסטיקה בפולין עם יותר מ-500 עובדים.",
   "marketplace.plugin.zoominfo.prompt.intent": "אילו חשבונות ברשימה שלי מראים כוונת רכישה של כלי data warehouse?",
+  "marketplace.plugin.n1p.tagline": "המוח העסקי לעסקים של אדם אחד",
+  "marketplace.plugin.n1p.description":
+    "N1P היא מערכת ההפעלה של עסק של אדם אחד: המוח העסקי (מיצוב, קהל, הצעות, טון), טקסטים שיווקיים ותוכן. סוכנים קוראים את המוח, מעדכנים שדה אחד בכל פעם, שומרים טקסטים ותוכן במסכים הנכונים של N1P ומפרסמים עדכונים שבעל העסק רואה. שום דבר לא נמחק לתמיד: פריטים שהוסרו עוברים לפח של N1P וניתן לשחזר אותם. כל משתמש מתחבר לחשבון N1P שלו דרך הדפדפן.",
+  "marketplace.plugin.n1p.app":
+    "קריאת המוח העסקי ב-N1P, עדכון שדה אחד בכל פעם עם אפשרות ביטול, שמירת טקסטים שיווקיים ותוכן ופרסום עדכונים, דרך שרת MCP של N1P עם התחברות בדפדפן.",
+  "marketplace.plugin.n1p.prompt.readBrain": "קרא את המוח שלי ב-N1P ואמור לי אילו שדות ריקים או חלשים.",
+  "marketplace.plugin.n1p.prompt.positioning": "שכתב את הצהרת המיצוב שלי ב-N1P על סמך מה שהמוח שלי כבר אומר.",
+  "marketplace.plugin.n1p.prompt.content": "כתוב קרוסלה על ההצעה המרכזית שלי ושמור אותה בספריית התוכן שלי ב-N1P.",
   "marketplace.plugin.figma.auth.desktopApp": "אפליקציית Figma למחשב",
   "marketplace.plugin.openpanel.hint.mcpToken":
     "ב-OpenPanel Settings → API Clients יש ליצור לקוח קריאה או לקוח root ולהעתיק את אסימון ה-MCP שלו.",

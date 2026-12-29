@@ -2620,6 +2620,16 @@ export const messages = {
     "Znajdź szefów IT w firmach logistycznych w Polsce z ponad 500 pracownikami.",
   "marketplace.plugin.zoominfo.prompt.intent":
     "Które konta z mojej listy pokazują zainteresowanie narzędziami do hurtowni danych?",
+  "marketplace.plugin.n1p.tagline": "Mózg biznesowy dla firm jednoosobowych",
+  "marketplace.plugin.n1p.description":
+    "N1P to system operacyjny firmy jednoosobowej: mózg biznesowy (pozycjonowanie, odbiorcy, oferty, styl wypowiedzi), teksty sprzedażowe i treści. Agenci czytają mózg, aktualizują po jednym polu naraz, zapisują teksty i treści na właściwych ekranach N1P oraz publikują aktualizacje, które widzi właściciel. Nic nie jest usuwane na stałe: usunięte elementy trafiają do kosza N1P i można je przywrócić. Każdy użytkownik loguje się na własne konto N1P przez przeglądarkę.",
+  "marketplace.plugin.n1p.app":
+    "Odczyt mózgu biznesowego N1P, aktualizacja po jednym polu z możliwością cofnięcia, zapisywanie tekstów sprzedażowych i treści oraz publikowanie aktualizacji przez serwer MCP N1P z logowaniem w przeglądarce.",
+  "marketplace.plugin.n1p.prompt.readBrain": "Przeczytaj mój mózg N1P i powiedz, które pola są puste lub słabe.",
+  "marketplace.plugin.n1p.prompt.positioning":
+    "Napisz na nowo moje pozycjonowanie w N1P na podstawie tego, co już jest w moim mózgu.",
+  "marketplace.plugin.n1p.prompt.content":
+    "Napisz karuzelę o mojej głównej ofercie i zapisz ją w mojej bibliotece treści N1P.",
   "marketplace.plugin.figma.auth.desktopApp": "Aplikacja desktopowa Figma",
   "marketplace.plugin.openpanel.hint.mcpToken":
     "OpenPanel Settings → API Clients: utwórz klienta do odczytu lub root i skopiuj jego token MCP.",

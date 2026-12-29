@@ -2639,6 +2639,16 @@ export const messages = {
     "ポーランドにある、従業員が 500 人より多い物流会社の IT 責任者を探してください。",
   "marketplace.plugin.zoominfo.prompt.intent":
     "私のリストのアカウントで、データウェアハウスのツールに関心を示しているのはどれですか？",
+  "marketplace.plugin.n1p.tagline": "ひとりビジネスのための頭脳",
+  "marketplace.plugin.n1p.description":
+    "N1P は、ひとりで営むビジネスのためのオペレーティングシステムです。ビジネスの頭脳（ポジショニング、顧客層、オファー、語り口）、セールスコピー、コンテンツをまとめて扱います。エージェントは頭脳を読み取り、1 項目ずつ更新し、コピーとコンテンツを N1P の適切な画面に保存し、オーナーに見える更新情報を投稿します。完全に削除されるものはありません。取り除いた項目は N1P のゴミ箱に入り、復元できます。各ユーザーはブラウザーで自分の N1P アカウントにサインインします。",
+  "marketplace.plugin.n1p.app":
+    "N1P のビジネスの頭脳の読み取り、取り消し可能な 1 項目ずつの更新、セールスコピーとコンテンツの保存、更新情報の投稿を、ブラウザーでサインインする N1P の MCP サーバーで提供します。",
+  "marketplace.plugin.n1p.prompt.readBrain": "N1P の頭脳を読んで、空の項目や内容が弱い項目を教えてください。",
+  "marketplace.plugin.n1p.prompt.positioning":
+    "すでに頭脳にある内容をもとに、N1P のポジショニング文を書き直してください。",
+  "marketplace.plugin.n1p.prompt.content":
+    "主力オファーについてのカルーセルを書いて、N1P のコンテンツライブラリに保存してください。",
   "marketplace.plugin.figma.auth.desktopApp": "Figma デスクトップアプリ",
   "marketplace.plugin.openpanel.hint.mcpToken":
     "OpenPanel Settings → API Clients で、読み取りまたはルートのクライアントを作成し、その MCP トークンをコピーしてください。",
