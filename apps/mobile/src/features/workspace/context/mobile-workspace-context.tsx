@@ -740,6 +740,15 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       savedAvatars,
     };
   const directoryAgents = directoryAgentsRef.current.agents;
+  const liveAgentsRef = useRef<{ source: MobileAgent[]; agents: readonly MobileAgent[]; savedAvatars: number }>({
+    source: agents,
+    agents,
+    savedAvatars,
+  });
+  if (liveAgentsRef.current.savedAvatars !== savedAvatars)
+    liveAgentsRef.current = { source: agents, agents: [...agents], savedAvatars };
+  else if (liveAgentsRef.current.source !== agents) liveAgentsRef.current = { source: agents, agents, savedAvatars };
+  const liveAgents = liveAgentsRef.current.agents;
   const serverAgentIds = useRef(new Map<string, Set<string>>());
   const removedServers = useRef(new Set<string>());
   const wasServerRemoved = useCallback((serverId: string) => removedServers.current.has(serverId), []);
@@ -3914,7 +3923,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           <WatchSync
             servers={orderedServers}
             serversReady={serverDirectoryState === "ready"}
-            agents={directoryAgents}
+            agents={liveAgents}
             preferences={visiblePreferences}
             capabilities={serverCapabilities.current}
             teamApi={teamApi}
@@ -3922,13 +3931,13 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           <CarPlaySync
             servers={orderedServers}
             serversReady={serverDirectoryState === "ready"}
-            agents={directoryAgents}
+            agents={liveAgents}
             preferences={visiblePreferences}
           />
           <WidgetSync
             servers={orderedServers}
             serversReady={serverDirectoryState === "ready"}
-            agents={directoryAgents}
+            agents={liveAgents}
             preferences={visiblePreferences}
           />
           <AppBadgeSync
