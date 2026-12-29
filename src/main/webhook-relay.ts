@@ -1,7 +1,8 @@
+import { MCP_RELAY_PATH } from "@openbot/contracts/signal-protocol/mcp-relay";
 import { WEBHOOK_EVENTS_PATH } from "@openbot/contracts/signal-protocol/webhook-route";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
-import type { CentralAuthOperationError } from "./central-auth-effects";
+import { Effect, Semaphore } from "effect";
+import { type CentralAuthOperationError, hasAuthCode } from "./central-auth-effects";
 import { HostEventsFailure, WebhookRouteConflict } from "./host-events-api";
 import type { HostWebhookRelay } from "./host-events-service";
 import type { SignalIngress } from "./signal-ingress";
@@ -24,17 +25,14 @@ export interface WebhookRelayOptions {
   domain(): string | null;
 }
 
-function hasAuthCode(failure: CentralAuthOperationError, code: string): boolean {
-  const { cause } = failure;
-  return cause instanceof Error && "code" in cause && cause.code === code;
-}
-
 export class WebhookRelay implements HostWebhookRelay {
   readonly #options: WebhookRelayOptions;
   #release: (() => void) | null = null;
   #publicOrigin: { hostId: string; url: string } | null = null;
   #removed = false;
   #credentialReplaced = false;
+  #refused = false;
+  readonly #registration = Semaphore.makeUnsafe(1);
 
   constructor(options: WebhookRelayOptions) {
     this.#options = options;
@@ -48,28 +46,63 @@ export class WebhookRelay implements HostWebhookRelay {
     return this.#removed && !this.connected();
   }
 
+  refused(): boolean {
+    return this.#refused && !this.connected();
+  }
+
   ensureHost(): Effect.Effect<void> {
-    return this.#ensureHost(false);
+    return this.#registration.withPermit(Effect.asVoid(this.#ensureHost(false)));
+  }
+
+  repairHost(refused: boolean): Effect.Effect<boolean> {
+    return this.#registration.withPermit(
+      Effect.suspend(() => {
+        if (refused) this.#refused = this.#credentialReplaced;
+        if (this.#removed || (refused && this.#refused)) return Effect.succeed(false);
+        return this.#ensureHost(refused).pipe(
+          Effect.tap((registered) =>
+            Effect.sync(() => {
+              if (refused) this.#credentialReplaced = registered;
+            }),
+          ),
+        );
+      }),
+    );
+  }
+
+  hostConnected(): void {
+    this.#removed = false;
+    this.#refused = false;
+  }
+
+  credentialChanged(): void {
+    if (!this.#removed) return;
+    this.#forgetRefusal();
+    this.#options.ingress.reconnect();
+  }
+
+  #forgetRefusal(): void {
+    this.hostConnected();
+    this.#credentialReplaced = false;
   }
 
   connectAgain(): Effect.Effect<void, { readonly cause: unknown }> {
     return this.#options.connectAgain().pipe(
       Effect.tap(() =>
         Effect.sync(() => {
-          this.#credentialReplaced = false;
-          this.refresh();
+          this.#forgetRefusal();
+          this.#options.ingress.reconnect();
         }),
       ),
     );
   }
 
-  #ensureHost(replaceCredential: boolean): Effect.Effect<void> {
-    return this.#options.ensureHost(replaceCredential).pipe(
-      Effect.flatMap((registration) =>
-        Effect.sync(() => {
-          if (registration !== "unchanged") this.#removed = registration === "removed";
-        }),
-      ),
+  #ensureHost(replaceCredential: boolean): Effect.Effect<boolean> {
+    return Effect.suspend(() => this.#options.ensureHost(replaceCredential)).pipe(
+      Effect.map((registration) => {
+        if (registration !== "unchanged") this.#removed = registration === "removed";
+        return registration === "registered";
+      }),
     );
   }
 
@@ -82,8 +115,7 @@ export class WebhookRelay implements HostWebhookRelay {
   }
 
   setAccountActive(active: boolean): void {
-    this.#removed = false;
-    this.#credentialReplaced = false;
+    this.#forgetRefusal();
     if (this.#release) this.#options.ingress.reconnect();
     if (!active) this.setEnabled(false);
   }
@@ -98,35 +130,46 @@ export class WebhookRelay implements HostWebhookRelay {
   }
 
   readonly registerRoute = Effect.fn("WebhookRelay.registerRoute")(function* (this: WebhookRelay, routeId: string) {
+    const hostId = yield* this.#register(routeId);
+    const domain = this.#options.domain();
+    if (domain !== null) return webhookDomainUrl(domain, routeId);
+    return `${yield* this.#origin(hostId)}${WEBHOOK_EVENTS_PATH}/${encodeURIComponent(routeId)}`;
+  }).bind(this);
+
+  readonly registerMcpRoute = Effect.fn("WebhookRelay.registerMcpRoute")(function* (
+    this: WebhookRelay,
+    routeId: string,
+  ) {
+    yield* this.ensureHost();
+    const hostId = yield* this.#register(routeId);
+    return `${yield* this.#origin(hostId)}${MCP_RELAY_PATH}/${encodeURIComponent(routeId)}`;
+  }).bind(this);
+
+  readonly #register = Effect.fn("WebhookRelay.register")(function* (this: WebhookRelay, routeId: string) {
     const hostId = yield* this.#host();
     const register = this.#options.account.registerWebhookRoute(hostId, routeId);
     yield* register.pipe(
       Effect.catch((failure) => {
-        if (!hasAuthCode(failure, "host_unauthorized") || this.#removed || this.#credentialReplaced)
-          return Effect.fail(failure);
-        return Effect.sync(() => {
-          this.#credentialReplaced = true;
-        }).pipe(Effect.andThen(this.#ensureHost(true)), Effect.andThen(register));
+        if (!hasAuthCode(failure, "host_unauthorized") || this.#removed) return Effect.fail(failure);
+        return this.repairHost(true).pipe(Effect.andThen(register));
       }),
       Effect.mapError((failure) =>
         hasAuthCode(failure, "webhook_route_conflict") ? new WebhookRouteConflict() : failure,
       ),
     );
-    this.#removed = false;
-    this.#credentialReplaced = false;
-    const domain = this.#options.domain();
-    if (domain !== null) return webhookDomainUrl(domain, routeId);
+    this.#forgetRefusal();
+    return hostId;
+  });
+
+  readonly #origin = Effect.fn("WebhookRelay.origin")(function* (this: WebhookRelay, hostId: string) {
     if (this.#publicOrigin?.hostId !== hostId) {
       const ticket = yield* this.#options.account.issueRemoteHostTicket(hostId);
       const url = new URL(ticket.signalUrl);
       url.protocol = url.protocol === "ws:" ? "http:" : "https:";
-      url.pathname = WEBHOOK_EVENTS_PATH;
-      url.search = "";
-      url.hash = "";
-      this.#publicOrigin = { hostId, url: url.toString() };
+      this.#publicOrigin = { hostId, url: url.origin };
     }
-    return `${this.#publicOrigin.url}/${encodeURIComponent(routeId)}`;
-  }).bind(this);
+    return this.#publicOrigin.url;
+  });
 
   readonly revokeRoute = Effect.fn("WebhookRelay.revokeRoute")(function* (this: WebhookRelay, routeId: string) {
     const hostId = yield* this.#host();

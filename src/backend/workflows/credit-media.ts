@@ -13,6 +13,7 @@ import {
   type CreditMediaUnavailableModel,
   creditMediaCost,
   creditMediaRequiredInput,
+  isCreditMediaOutput,
 } from "@openbot/contracts/credit-media";
 import {
   WORKFLOW_CREDIT_MODEL_PREFIX,
@@ -41,7 +42,7 @@ const SIGN_IN_CHECKS = 30;
 const NAME_MAX = 160;
 const AUDIO_OPTION = "audio";
 const CREDIT_JOB_CONFLICT = "credits_job_conflict";
-const RETRY_CODES: ReadonlySet<string> = new Set(["media_busy", "media_result_unavailable"]);
+const RETRY_CODES: ReadonlySet<string> = new Set(["media_busy", "media_result_unavailable", "host_truth_unavailable"]);
 const RETRY_STATUSES: ReadonlySet<number> = new Set([0, 500, 502, 504]);
 const RETRY_LIMIT_MS = 10 * 60_000;
 const RESUBMIT_AFTER_MS = 200_000;
@@ -521,6 +522,8 @@ export class CreditMediaWorkflows {
     const bytes = yield* this.#again(this.#options.gateway.output(done.jobId, output.index), patient).pipe(
       Effect.mapError(failedOf),
     );
+    if (!isCreditMediaOutput(output.mimeType, bytes))
+      return yield* mediaFail(sourceText("error.billing.mediaResultInvalid"));
     return { bytes, mimeType: output.mimeType, credits: done.credits } satisfies CreditMediaMade;
   });
 

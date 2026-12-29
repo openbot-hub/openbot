@@ -30,6 +30,7 @@ import { type MarkdownPreviewPart, markdownPreviewSeries } from "@/features/chat
 import { loadMermaidDiagram, useMermaidDiagram } from "@/features/chat/model/mermaid-diagrams";
 import { webLink } from "@/features/chat/model/message-file-target";
 import { textPreviewParts } from "@/features/chat/model/text-preview-parts";
+import { openEmailLink } from "@/features/links/model/open-email-link";
 import { ChartView, chartScrolls, clearChartTooltips } from "@/shared/components/chart-view";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { SheetScrollEdgeEffect } from "@/shared/components/sheet-scroll-edge-effect";
@@ -49,7 +50,7 @@ import {
   Ellipsis,
   FileCode,
   FileText,
-  Sheet,
+  Table2,
   Workflow,
 } from "@/shared/ui/icons";
 
@@ -127,7 +128,7 @@ function PreviewContent({ entry }: { entry: CodePreviewEntry }) {
             : entry.kind === "text"
               ? FileCode
               : entry.kind === "spreadsheet"
-                ? Sheet
+                ? Table2
                 : FileText;
   const textParts = useMemo(() => (codeOpened ? textPreviewParts(entry.source) : null), [codeOpened, entry.source]);
   const [textPart, setTextPart] = useState(0);
@@ -212,7 +213,7 @@ function PreviewContent({ entry }: { entry: CodePreviewEntry }) {
             background={String(background)}
             onOpenLink={async (href) => {
               const url = webLink(href);
-              if (url) await Linking.openURL(url);
+              if (url && !openEmailLink(url)) await Linking.openURL(url);
             }}
             dom={{ ...expoGoDomOptions, style: { flex: 1 }, containerStyle: { flex: 1 }, scrollEnabled: false }}
           />
@@ -221,6 +222,7 @@ function PreviewContent({ entry }: { entry: CodePreviewEntry }) {
             source={entry.source}
             remoteContent={remoteContent}
             looseTables={entry.looseTables === true}
+            math={entry.math !== false}
             insets={{ top: headerBottom, bottom: insets.bottom }}
           />
         ) : entry.kind === "chart" ? (
@@ -427,20 +429,22 @@ function MarkdownPreview({
   source,
   remoteContent,
   looseTables,
+  math,
   insets,
 }: {
   source: string;
   remoteContent: boolean;
   looseTables: boolean;
+  math: boolean;
   insets: { top: number; bottom: number };
 }) {
   const sides = useSafeAreaInsets();
   const text = useMemo(() => source.replace(/\r\n?/gu, "\n"), [source]);
-  const [series, setSeries] = useState(() => markdownPreviewSeries(text));
+  const [series, setSeries] = useState(() => markdownPreviewSeries(text, 0, {}, math));
   const readNext = () =>
     setSeries((current) => {
       if (current.next === null) return current;
-      const next = markdownPreviewSeries(text, current.next, current.definitions);
+      const next = markdownPreviewSeries(text, current.next, current.definitions, math);
       return { ...next, parts: [...current.parts, ...next.parts] };
     });
   return (
@@ -472,6 +476,7 @@ function MarkdownPreview({
               selectable
               remoteContent={remoteContent}
               looseTables={looseTables}
+              math={math}
             />
           )}
         </View>
