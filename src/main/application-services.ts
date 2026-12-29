@@ -3165,6 +3165,12 @@ export async function createApplicationServices({
       config.command === "npx" &&
       catalogPluginSlug(config, pluginCatalog.servers(), homedir()) !== null,
   );
+  const limitedOsascriptDirectory = join(agentRuntimeDirectory, "apple-apps");
+  providerRuntimes.setCatalogAppPathDirectory((config) =>
+    process.platform === "darwin" && catalogPluginSlug(config, pluginCatalog.servers(), homedir()) === "apple-apps"
+      ? limitedOsascriptDirectory
+      : null,
+  );
   const workflowStore = new WorkflowStore({
     database: store.database,
     nextDueAt: workflowScheduleDueAt(() => serverTimezone.effective()),

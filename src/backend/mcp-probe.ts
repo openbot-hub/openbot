@@ -1080,7 +1080,7 @@ function createTransport(
       requestInit: { headers },
     });
   }
-  const launchEnvironment = mcpLaunchEnvironment(server);
+  const launchEnvironment = mcpLaunchEnvironment(server, MCP_TOOL_CALL_TIMEOUT_MS);
   return new TailedStdioTransport({
     command: server.command ?? config.command,
     args: server.args,
