@@ -335,7 +335,7 @@ const answer = (message) => {
         const request = /<request>\\n([\\s\\S]*?)\\n<\\/request>/.exec(text)?.[1] || "";
         const work = /<open-work>\\n([\\s\\S]*?)\\n<\\/open-work>/.exec(text)?.[1] || "";
         const disputedMessage = request.includes("Invent a message.") ? "A message that nobody wrote." : /I have finished the texts yet\\./.exec(request)?.[0] || "";
-        const answer = JSON.stringify({ disputedMessage, oddWords: disputedMessage && "yet", hasMistake: disputedMessage !== "", disputedWork: /Mark the texts as done\\./.exec(work)?.[0] || "", otherWork: /Also .*/.exec(work)?.[0] || "" });
+        const answer = JSON.stringify({ disputedMessage, oddWords: disputedMessage && "yet", hasMistake: disputedMessage !== "", disputedWork: /Mark the texts as done\\./.exec(work)?.[0] || "", otherWork: request.includes("Repeat all work.") ? work : /Also .*/.exec(work)?.[0] || "" });
         return finish({ threadId: params.threadId, turnId, script: { steps: [], answer: request.includes("Give no verdict.") ? "No answer." : answer } });
       }
       if (text.includes(ROUTINE_CHECK)) {
@@ -6186,10 +6186,18 @@ try {
     );
     assert.equal(stopLines(agent.id).length, 0, "A wrong note after the last turn shows no stop line.");
 
-    const more = await run(`${lost} Test it too.`, [gap(`${markDone} Also run the tests.`)], works);
-    assert.equal(more.turns.length, 2, "Other open work still continues.");
-    assert.ok(more.turns[1]?.text.includes("Also run the tests."), "The note has the other work.");
-    assert.ok(!more.turns[1]?.text.includes(markDone), "The note does not have the misread work.");
+    const mixed = [
+      [`${lost} Test it too.`, "Also run the tests."],
+      [`${lost} Repeat all work.`, "Also run the lint."],
+    ] as const;
+    for (const [request, other] of mixed) {
+      const more = await run(request, [gap(`${markDone} ${other}`)], works);
+      assert.equal(more.turns.length, 2, "Other open work still continues.");
+      assert.ok(more.turns[1]?.text.includes(other), "The note has the other work.");
+      assert.ok(!more.turns[1]?.text.includes(markDone), "The note does not have the misread work.");
+    }
+    const copied = await run(`${lost} Repeat all work.`, [gap(markDone.slice(0, -1))], works);
+    assert.equal(copied.turns.length, 2, "Work that the question does not name as misread continues.");
 
     for (const request of [clear, `${clear} Invent a message.`, `${lost} Give no verdict.`]) {
       const missing = `${markDone} Item ${request.length}.`;
@@ -6198,7 +6206,7 @@ try {
       assert.ok(continued.turns[1]?.text.includes(missing), `The work continues for: ${request}`);
     }
     assert.equal(stopLines(agent.id).length, 0, "No stop line shows.");
-    return { typo: typo.turns.length, repeated: repeated.turns.length, more: more.turns.length };
+    return { typo: typo.turns.length, repeated: repeated.turns.length };
   });
 
   await check("the finish check stops a request after 3 turns in a row with no progress", async () => {

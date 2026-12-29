@@ -62,6 +62,8 @@ export function openWorkAfterMessageCheck(
   const written = disputed !== "" && oneLine(request.join(" ")).includes(disputed);
   const mistaken = written && result.hasMistake && result.oddWords.trim() !== "";
   if (!mistaken || result.disputedWork.trim() === "") return openWork;
-  const otherWork = result.otherWork.trim();
-  return otherWork === "" || oneLine(otherWork) === oneLine(openWork) ? null : otherWork;
+  const work = oneLine(openWork);
+  const otherWork = oneLine(result.otherWork);
+  const rest = otherWork === work ? work.replace(oneLine(result.disputedWork), "").trim() : otherWork;
+  return /\p{L}/u.test(rest) ? rest : null;
 }
