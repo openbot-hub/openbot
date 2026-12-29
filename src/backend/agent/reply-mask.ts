@@ -133,7 +133,6 @@ export class ReplyMask {
       !canSettle &&
       holdBack === 0 &&
       deltaSpace < 0 &&
-      textMask.incremental &&
       !stream.hasOpenPem &&
       !stream.pemSwallowingTail &&
       stream.lastSpaceIndex >= 0 &&
@@ -219,7 +218,7 @@ function resetPendingCache(stream: MaskedStream): void {
 
 function seedPendingPrefix(stream: MaskedStream, textMask: ModelTextMask, raw: string, masked: string): void {
   const tailMargin = Math.max(SAFE_TAIL, textMask.holdBack);
-  if (!textMask.incremental || stream.hasOpenPem || raw.length < tailMargin + PREFIX_ADVANCE_BATCH) return;
+  if (stream.hasOpenPem || raw.length < tailMargin + PREFIX_ADVANCE_BATCH) return;
   const split = safeIncrementalSplit(raw, raw.length - tailMargin);
   if (split <= 0) {
     stream.nextPrefixAdvanceAt = raw.length + PREFIX_ADVANCE_BATCH;
@@ -238,7 +237,6 @@ function seedPendingPrefix(stream: MaskedStream, textMask: ModelTextMask, raw: s
 
 function maskPendingIncremental(stream: MaskedStream, textMask: ModelTextMask): string {
   const raw = stream.pending;
-  if (!textMask.incremental) return textMask.mask(raw);
   if (stream.pemSwallowingTail) return stream.cachedMaskedPrefix;
   const tailMargin = Math.max(SAFE_TAIL, textMask.holdBack);
   if (stream.cachedRawPrefixLen === 0) {
@@ -300,7 +298,7 @@ function settle(stream: MaskedStream, textMask: ModelTextMask, settleDistance: n
     return { addedSettled: "", maskedPending: maskPendingIncremental(stream, textMask) };
   }
   const settled =
-    textMask.incremental && stream.cachedRawPrefixLen > 0 && stream.cachedRawPrefixLen <= boundary
+    stream.cachedRawPrefixLen > 0 && stream.cachedRawPrefixLen <= boundary
       ? stream.cachedMaskedPrefix + textMask.mask(raw.slice(stream.cachedRawPrefixLen, boundary))
       : textMask.mask(raw.slice(0, boundary));
   const tail = raw.slice(boundary);
@@ -312,6 +310,8 @@ function settle(stream: MaskedStream, textMask: ModelTextMask, settleDistance: n
       stream.cachedRawPrefixLen = 0;
       stream.cachedMaskedPrefix = "";
       stream.nextPrefixAdvanceAt = 0;
+      stream.hasOpenPem = raw.includes(PEM_START) && findUnclosedPemBodyStart(raw) >= 0;
+      stream.pemSwallowingTail = false;
       return { addedSettled: "", maskedPending };
     }
   }

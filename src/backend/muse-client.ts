@@ -50,7 +50,6 @@ import {
 import {
   isCurrentWatchedEnvironment,
   isInheritedProfileValue,
-  type ModelTextMask,
   mcpModelTextValues,
   mcpSecretValues,
   mcpShownServerOrigins,
@@ -222,7 +221,6 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     mcpValuesSize: number;
     secretValues: string[];
     secretTextMask: MuseTextMask | null;
-    modelTextMask: ModelTextMask | null;
     modelTextStreamMask: MuseTextMask | null;
   } | null = null;
   readonly #schemaChecks: McpToolCheck;
@@ -595,7 +593,6 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       mcpValuesSize: number;
       secretValues: string[];
       secretTextMask: MuseTextMask | null;
-      modelTextMask: ModelTextMask | null;
       modelTextStreamMask: MuseTextMask | null;
     } = {
       configs,
@@ -604,7 +601,6 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       mcpValuesSize: this.#mcpValues.size,
       secretValues: withJsonForms([...secrets, ...this.#mcpValues, ...mcpSecretValues(configs)]),
       secretTextMask: null,
-      modelTextMask: null,
       modelTextStreamMask: null,
     };
     this.#keptRedaction = next;
@@ -633,7 +629,6 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     const mcpValues = [...this.#mcpValues].filter((value) => !shown.has(value));
     const values = withJsonForms([...this.#ownSecrets(), ...mcpValues, ...mcpModelTextValues(cache.configs)]);
     const mask = modelTextMask(values);
-    cache.modelTextMask = mask;
     cache.modelTextStreamMask = {
       holdBack: buildPrefixHoldBack(values),
       text: (value) => mask.mask(value),

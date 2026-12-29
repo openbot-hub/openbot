@@ -65,7 +65,6 @@ export function redactMcpModelText(text: string, values: Iterable<string>): stri
 export interface ModelTextMask {
   mask(text: string): string;
   readonly holdBack: number;
-  readonly incremental?: boolean;
 }
 
 export function modelTextMask(values: readonly string[]): ModelTextMask {
@@ -77,7 +76,6 @@ export function modelTextMask(values: readonly string[]): ModelTextMask {
     get holdBack() {
       return Math.max(secretHoldBackLength(), longestValue);
     },
-    incremental: true,
   };
 }
 

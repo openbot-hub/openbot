@@ -441,4 +441,26 @@ describe("ReplyMask long streaming and boundary regressions", () => {
       replaceSecretValueGroup("reply-mask-labeled-regression", []);
     }
   });
+
+  it("keeps unsettled visible text intact when settle parity fails while a PEM key streams in the tail", () => {
+    const straddlingSecret = "redacted secret phrase crossing settle boundary";
+    replaceSecretValueGroup("reply-mask-settle-pem-parity", [{ values: [straddlingSecret], allowShort: true }]);
+    try {
+      const m = modelTextMask([appKey]);
+      const replies = new ReplyMask(() => m);
+      const lead = `Visible intro ${"word ".repeat(96)}`;
+      const middle = "between ".repeat(115);
+      const key = pemKey(8);
+      const reply = `${lead}${straddlingSecret} ${middle}\n${key}\nAfter key `;
+      const { steps } = stream(replies, chunks(reply, 5));
+      const introVisibleAt = steps.findIndex((step) => step.startsWith("Visible intro "));
+      expect(introVisibleAt).toBeGreaterThan(0);
+      expect(steps.slice(introVisibleAt).every((step) => step.startsWith("Visible intro "))).toBe(true);
+      expect(steps.some((step) => step.includes("MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC"))).toBe(false);
+      expect(steps.some((step) => step.includes(straddlingSecret.slice(0, 15)))).toBe(false);
+      expect(replies.finish("message-1")?.text).toBe(m.mask(reply));
+    } finally {
+      replaceSecretValueGroup("reply-mask-settle-pem-parity", []);
+    }
+  });
 });
