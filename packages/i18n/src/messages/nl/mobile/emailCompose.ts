@@ -8,8 +8,10 @@ export const messages = {
   "mobile.emailCompose.notInSent": "Niet bewaard in Verzonden",
   "mobile.emailCompose.notInSentHint":
     "Je e-mail aan {recipient} is verzonden. Verstuur hem niet opnieuw. OpenBot kon geen kopie bewaren in Verzonden.",
-  "mobile.emailCompose.notInSentArchivedHint":
-    "Je e-mail aan {recipient} is verzonden. Verstuur hem niet opnieuw. OpenBot kon geen kopie bewaren in Verzonden. De tekst staat in Archief.",
+  "mobile.emailCompose.notInSentCopyHint":
+    "Je e-mail aan {recipient} is verzonden. Verstuur hem niet opnieuw. OpenBot kon geen kopie bewaren in Verzonden. Er staat een kopie in Archief.",
+  "mobile.emailCompose.notInSentDraftHint":
+    "Je e-mail aan {recipient} is verzonden. Verstuur hem niet opnieuw. OpenBot kon geen kopie bewaren in Verzonden. Het laatst bewaarde concept staat in Archief.",
   "mobile.emailCompose.savedWithoutAttachments": "Concept opgeslagen zonder bijlagen",
   "mobile.emailCompose.saveWithoutAttachments": "Opslaan zonder bijlagen",
 } as const satisfies PartialTranslation<typeof source>;

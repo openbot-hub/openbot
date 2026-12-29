@@ -67,6 +67,11 @@ import { createDraftSlots } from "./email-draft-slots";
 import type { EmailChangeCause, EmailFeatures, EmailHost, EmailLinkTarget } from "./email-port";
 
 const CHANGE_DELAY_MS = 200;
+const NOT_IN_SENT_HINT = {
+  copy: "email.compose.notInSentCopyHint",
+  draft: "email.compose.notInSentDraftHint",
+  none: "email.compose.notInSentHint",
+} as const;
 const SEARCH_DELAY_MS = 300;
 const UNDO_SEND_MS = 5_000;
 const SENDER_REPLACED_MS = 15_000;
@@ -977,13 +982,11 @@ export function createEmailController(
   }
 
   function warnMissingCopies({ missingCopies = [] }: EmailOverview): void {
-    for (const { messageId, recipient, textInArchive } of missingCopies) {
+    for (const { messageId, recipient, inArchive } of missingCopies) {
       if (warnedMissingCopies.has(messageId)) continue;
       warnedMissingCopies.add(messageId);
       toast.warning(t("email.compose.notInSent"), {
-        description: textInArchive
-          ? t("email.compose.notInSentArchivedHint", { recipient })
-          : t("email.compose.notInSentHint", { recipient }),
+        description: t(NOT_IN_SENT_HINT[inArchive ?? "none"], { recipient }),
         duration: Number.POSITIVE_INFINITY,
       });
     }

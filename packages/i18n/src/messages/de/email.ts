@@ -233,8 +233,10 @@ export const messages = {
   "email.compose.notInSent": "Nicht in „Gesendet“ gespeichert",
   "email.compose.notInSentHint":
     "Deine E-Mail an {recipient} wurde gesendet. Sende sie nicht noch einmal. OpenBot konnte keine Kopie in „Gesendet“ speichern.",
-  "email.compose.notInSentArchivedHint":
-    "Deine E-Mail an {recipient} wurde gesendet. Sende sie nicht noch einmal. OpenBot konnte keine Kopie in „Gesendet“ speichern. Der Text ist in „Archiv“.",
+  "email.compose.notInSentCopyHint":
+    "Deine E-Mail an {recipient} wurde gesendet. Sende sie nicht noch einmal. OpenBot konnte keine Kopie in „Gesendet“ speichern. Eine Kopie ist in „Archiv“.",
+  "email.compose.notInSentDraftHint":
+    "Deine E-Mail an {recipient} wurde gesendet. Sende sie nicht noch einmal. OpenBot konnte keine Kopie in „Gesendet“ speichern. Der zuletzt gespeicherte Entwurf ist in „Archiv“.",
   "email.compose.failed": "Die E-Mail konnte nicht gesendet werden.",
   "email.compose.tooManyRecipients": "Verwende höchstens {limit} Adressen in „An“, „Cc“ und „Bcc“.",
   "email.compose.invalidRecipients": "Korrigiere die rot markierten Adressen.",

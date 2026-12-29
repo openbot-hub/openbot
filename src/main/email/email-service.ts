@@ -1700,26 +1700,38 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
           }),
         ).pipe(Effect.ignore)
       : Effect.void;
-    const keepTextInArchive = draft
+    const fileCopyInArchive = withSession(accountId, (session) =>
+      Effect.gen(function* () {
+        const target = yield* archiveFolder(session, yield* folderList(session, accountId, false));
+        if (target.created) yield* folderList(session, accountId, true);
+        yield* appendSent(session, target.path, message.ownCopy);
+      }),
+    );
+    const moveDraftToArchive = draft
       ? withSession(accountId, (session) =>
           Effect.gen(function* () {
             const folders = yield* folderList(session, accountId, false);
-            if (draft.folderPath !== knownDraftsFolder(folders, accountId)) return false;
+            if (draft.folderPath !== knownDraftsFolder(folders, accountId)) return yield* emailError("missing");
             yield* unmarkDraft(session, draft).pipe(Effect.ignore);
             yield* moveToRole(session, accountId, [draft], "archive");
             if (draftKey !== null) sentDrafts.delete(draftKey);
-            return true;
           }),
-        ).pipe(Effect.orElseSucceed(() => false))
-      : Effect.succeed(false);
+        )
+      : Effect.fail(emailError("missing"));
+    const keepInArchive = fileCopyInArchive.pipe(
+      Effect.andThen(dropDraft),
+      Effect.as<EmailMissingCopy["inArchive"]>("copy"),
+      Effect.catch(() => Effect.as(moveDraftToArchive, "draft" as const)),
+      Effect.orElseSucceed(() => undefined),
+    );
     const warnMissingCopy = Effect.gen(function* () {
-      const textInArchive = yield* keepTextInArchive;
+      const inArchive = yield* keepInArchive;
       const recipient = [...input.to, ...input.cc, ...(input.bcc ?? [])][0] ?? "";
       missingCopies.set(
-        { accountId, messageId, recipient, ...(textInArchive ? { textInArchive } : {}) },
+        { accountId, messageId, recipient, ...(inArchive ? { inArchive } : {}) },
         Date.now() + MISSING_COPY_SHOWN_MS,
       );
-      if (textInArchive) yield* touched(accountId, null, [], null, draft ? [draft] : []);
+      if (inArchive) yield* touched(accountId, null, [], null, draft ? [draft] : []);
     });
     const sentFolderPath = rolePath(accountId, ["sent"]);
     const paths =

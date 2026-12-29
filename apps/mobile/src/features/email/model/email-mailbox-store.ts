@@ -52,6 +52,11 @@ import {
 
 const NOTICE_MS = 5_000;
 const CHANGE_DELAY_MS = 200;
+const NOT_IN_SENT_HINT = {
+  copy: "mobile.emailCompose.notInSentCopyHint",
+  draft: "mobile.emailCompose.notInSentDraftHint",
+  none: "mobile.emailCompose.notInSentHint",
+} as const;
 const SEARCH_DELAY_MS = 300;
 const PLACE_CACHE_SIZE = 30;
 const THREAD_CACHE_SIZE = 40;
@@ -437,14 +442,12 @@ function createMailbox(serverId: string): EmailMailbox {
   function warnMissingCopies({ missingCopies = [] }: EmailOverview): void {
     if (!link.toaster) return;
     const { t } = currentText();
-    for (const { messageId, recipient, textInArchive } of missingCopies) {
+    for (const { messageId, recipient, inArchive } of missingCopies) {
       if (warnedMissingCopies.has(messageId)) continue;
       warnedMissingCopies.add(messageId);
       toast({
         label: t("mobile.emailCompose.notInSent"),
-        description: textInArchive
-          ? t("mobile.emailCompose.notInSentArchivedHint", { recipient })
-          : t("mobile.emailCompose.notInSentHint", { recipient }),
+        description: t(NOT_IN_SENT_HINT[inArchive ?? "none"], { recipient }),
         variant: "warning",
         duration: "persistent",
       });

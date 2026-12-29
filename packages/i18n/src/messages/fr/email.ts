@@ -233,8 +233,10 @@ export const messages = {
   "email.compose.notInSent": "Non enregistré dans Envoyés",
   "email.compose.notInSentHint":
     "Votre e-mail à {recipient} a été envoyé. Ne l’envoyez pas une deuxième fois. OpenBot n’a pas pu enregistrer de copie dans Envoyés.",
-  "email.compose.notInSentArchivedHint":
-    "Votre e-mail à {recipient} a été envoyé. Ne l’envoyez pas une deuxième fois. OpenBot n’a pas pu enregistrer de copie dans Envoyés. Son texte est dans Archives.",
+  "email.compose.notInSentCopyHint":
+    "Votre e-mail à {recipient} a été envoyé. Ne l’envoyez pas une deuxième fois. OpenBot n’a pas pu enregistrer de copie dans Envoyés. Une copie est dans Archives.",
+  "email.compose.notInSentDraftHint":
+    "Votre e-mail à {recipient} a été envoyé. Ne l’envoyez pas une deuxième fois. OpenBot n’a pas pu enregistrer de copie dans Envoyés. Le dernier brouillon enregistré est dans Archives.",
   "email.compose.failed": "Impossible d’envoyer l’e-mail.",
   "email.compose.tooManyRecipients": "Utilisez {limit} adresses au plus dans À, Cc et Cci.",
   "email.compose.invalidRecipients": "Corrigez les adresses en rouge.",

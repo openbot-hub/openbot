@@ -565,6 +565,7 @@ class Mailbox {
   silent = false;
   keepsDeleted = false;
   refusesMoves = false;
+  refusesArchive = false;
   lastCommandAt = 0;
   newerMailAfterStore = 0;
   #uid = 1;
@@ -607,7 +608,7 @@ class Mailbox {
     const append = ({ tag, folder }: { tag: string; folder: string }, source: string) => {
       const fault = folder === "Sent" ? (this.faults.shift() ?? (this.alwaysRefuse ? "refuse" : null)) : null;
       if (folder === "Sent") this.saveTries += 1;
-      if (fault === "refuse") return write(`${tag} NO not now`);
+      if (fault === "refuse" || (folder === "Archive" && this.refusesArchive)) return write(`${tag} NO not now`);
       if (fault === "store-without-bcc") {
         this.add(folder, source.replace(/^Bcc:.*\r\n/imu, ""));
         return write(`${tag} NO not now`);
@@ -789,6 +790,8 @@ async function withMailbox<A>(
   }
 }
 
+const LATER_TEXT = "Hi Jonas. Correction: Monday.";
+
 const SAVED_COPY_CASES: Readonly<
   Record<string, { waits: readonly number[]; run: (mail: SavedMail) => Promise<string> }>
 > = {
@@ -849,7 +852,7 @@ const SAVED_COPY_CASES: Readonly<
     waits: [100, 100],
     run: async ({ mailbox, service, accountId, original, send, draft, sentIds }) => {
       mailbox.alwaysRefuse = true;
-      const result = await send({ draft: await draft(), bcc: ["archive@northwind.test"] });
+      const result = await send({ draft: await draft(), bcc: ["archive@northwind.test"], text: LATER_TEXT });
       assert.deepEqual(result, { ok: true, sentCopy: "missing" });
       await until(() => mailbox.folders.get("Drafts")?.length === 0, 10_000);
       assert(original.flags.has("\\Answered"));
@@ -858,7 +861,8 @@ const SAVED_COPY_CASES: Readonly<
       const [kept, ...others] = mailbox.folders.get("Archive") ?? [];
       assert.equal(others.length, 0);
       assert(kept);
-      assert(kept.source.includes("Hi Jonas"));
+      assert(kept.source.includes(LATER_TEXT));
+      assert.equal(headerOf(kept.source, "Message-ID"), sentIds()[0]);
       assert(!kept.flags.has("\\Draft"));
       await until(() => Date.now() - mailbox.lastCommandAt > 500, 10_000);
       const api = await startTeamApi(service);
@@ -871,12 +875,12 @@ const SAVED_COPY_CASES: Readonly<
           isEmailOverview,
         );
         assert.deepEqual(overview.missingCopies, [
-          { accountId, messageId: sentIds()[0], recipient: TO, textInArchive: true },
+          { accountId, messageId: sentIds()[0], recipient: TO, inArchive: "copy" },
         ]);
       } finally {
         api.close();
       }
-      return "1 warning, 1 delivery, text in Archive";
+      return "1 warning, 1 delivery, the sent email in Archive";
     },
   },
   "a save that hangs does not hold the agent": {
@@ -900,10 +904,39 @@ const SAVED_COPY_CASES: Readonly<
       return "1 copy";
     },
   },
+  "an email with no draft is in Archive after the last try": {
+    waits: [100],
+    run: async ({ mailbox, service, accountId, send, sentIds }) => {
+      mailbox.alwaysRefuse = true;
+      assert.deepEqual(await send(), { ok: true, sentCopy: "missing" });
+      await until(() => mailbox.folders.get("Archive")?.length === 1, 10_000);
+      await until(() => Date.now() - mailbox.lastCommandAt > 500, 10_000);
+      const { missingCopies } = await Effect.runPromise(service.overview());
+      assert.deepEqual(missingCopies, [{ accountId, messageId: sentIds()[0], recipient: TO, inArchive: "copy" }]);
+      return "copy in Archive";
+    },
+  },
+  "a mail server that saves nothing new moves the draft, and the warning says draft": {
+    waits: [100],
+    run: async ({ mailbox, service, accountId, send, draft, sentIds }) => {
+      mailbox.alwaysRefuse = true;
+      mailbox.refusesArchive = true;
+      await send({ draft: await draft(), text: LATER_TEXT });
+      await until(() => mailbox.folders.get("Drafts")?.length === 0, 10_000);
+      await until(() => Date.now() - mailbox.lastCommandAt > 500, 10_000);
+      const archive = mailbox.folders.get("Archive") ?? [];
+      assert.equal(archive.length, 1);
+      assert(!archive[0]?.flags.has("\\Draft"));
+      const { missingCopies } = await Effect.runPromise(service.overview());
+      assert.deepEqual(missingCopies, [{ accountId, messageId: sentIds()[0], recipient: TO, inArchive: "draft" }]);
+      return "draft in Archive";
+    },
+  },
   "a mail server that also refuses the move to Archive keeps the draft, hidden": {
     waits: [100],
     run: async ({ mailbox, service, accountId, send, draft, sentIds }) => {
       mailbox.alwaysRefuse = true;
+      mailbox.refusesArchive = true;
       mailbox.refusesMoves = true;
       assert.deepEqual(await send({ draft: await draft() }), { ok: true, sentCopy: "missing" });
       await until(() => mailbox.saveTries === 2, 10_000);

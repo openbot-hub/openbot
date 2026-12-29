@@ -233,8 +233,10 @@ export const messages = {
   "email.compose.notInSent": "Gönderilen klasörüne kaydedilmedi",
   "email.compose.notInSentHint":
     "{recipient} adresine e-postanız gönderildi. Yeniden göndermeyin. OpenBot, Gönderilen klasörüne bir kopya kaydedemedi.",
-  "email.compose.notInSentArchivedHint":
-    "{recipient} adresine e-postanız gönderildi. Yeniden göndermeyin. OpenBot, Gönderilen klasörüne bir kopya kaydedemedi. Metni Arşiv bölümünde.",
+  "email.compose.notInSentCopyHint":
+    "{recipient} adresine e-postanız gönderildi. Yeniden göndermeyin. OpenBot, Gönderilen klasörüne bir kopya kaydedemedi. Bir kopyası Arşiv bölümünde.",
+  "email.compose.notInSentDraftHint":
+    "{recipient} adresine e-postanız gönderildi. Yeniden göndermeyin. OpenBot, Gönderilen klasörüne bir kopya kaydedemedi. Son kaydedilen taslağı Arşiv bölümünde.",
   "email.compose.failed": "E-posta gönderilemedi.",
   "email.compose.tooManyRecipients": "Alıcı, Bilgi ve Gizli alanlarında en fazla {limit} adres kullanın.",
   "email.compose.invalidRecipients": "Kırmızı adresleri düzeltin.",

@@ -233,8 +233,10 @@ export const messages = {
   "email.compose.notInSent": "לא נשמר בנשלחו",
   "email.compose.notInSentHint":
     "האימייל שלך אל {recipient} נשלח. אין לשלוח אותו שוב. OpenBot לא הצליח לשמור עותק בנשלחו.",
-  "email.compose.notInSentArchivedHint":
-    "האימייל שלך אל {recipient} נשלח. אין לשלוח אותו שוב. OpenBot לא הצליח לשמור עותק בנשלחו. הטקסט שלו נמצא בארכיון.",
+  "email.compose.notInSentCopyHint":
+    "האימייל שלך אל {recipient} נשלח. אין לשלוח אותו שוב. OpenBot לא הצליח לשמור עותק בנשלחו. יש עותק בארכיון.",
+  "email.compose.notInSentDraftHint":
+    "האימייל שלך אל {recipient} נשלח. אין לשלוח אותו שוב. OpenBot לא הצליח לשמור עותק בנשלחו. הטיוטה האחרונה שנשמרה נמצאת בארכיון.",
   "email.compose.failed": "לא ניתן היה לשלוח את האימייל.",
   "email.compose.tooManyRecipients": "השתמשו בעד {limit} כתובות בשדות „אל”, „עותק” ו„עותק מוסתר”.",
   "email.compose.invalidRecipients": "יש לתקן את הכתובות באדום.",

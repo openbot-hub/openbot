@@ -233,8 +233,10 @@ export const messages = {
   "email.compose.notInSent": "Non salvata in Inviate",
   "email.compose.notInSentHint":
     "La tua email a {recipient} è stata inviata. Non inviarla di nuovo. OpenBot non ha potuto salvare una copia in Inviate.",
-  "email.compose.notInSentArchivedHint":
-    "La tua email a {recipient} è stata inviata. Non inviarla di nuovo. OpenBot non ha potuto salvare una copia in Inviate. Il testo è in Archivio.",
+  "email.compose.notInSentCopyHint":
+    "La tua email a {recipient} è stata inviata. Non inviarla di nuovo. OpenBot non ha potuto salvare una copia in Inviate. Una copia è in Archivio.",
+  "email.compose.notInSentDraftHint":
+    "La tua email a {recipient} è stata inviata. Non inviarla di nuovo. OpenBot non ha potuto salvare una copia in Inviate. L’ultima bozza salvata è in Archivio.",
   "email.compose.failed": "Impossibile inviare l'email.",
   "email.compose.tooManyRecipients": "Usa al massimo {limit} indirizzi in A, Cc e Ccn.",
   "email.compose.invalidRecipients": "Correggi gli indirizzi in rosso.",

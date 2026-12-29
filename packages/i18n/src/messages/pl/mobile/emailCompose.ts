@@ -40,8 +40,10 @@ export const messages = {
   "mobile.emailCompose.notInSent": "Nie zapisano w folderze Wysłane",
   "mobile.emailCompose.notInSentHint":
     "Twój e-mail do {recipient} został wysłany. Nie wysyłaj go ponownie. OpenBot nie mógł zapisać kopii w folderze Wysłane.",
-  "mobile.emailCompose.notInSentArchivedHint":
-    "Twój e-mail do {recipient} został wysłany. Nie wysyłaj go ponownie. OpenBot nie mógł zapisać kopii w folderze Wysłane. Jego treść jest w folderze Archiwum.",
+  "mobile.emailCompose.notInSentCopyHint":
+    "Twój e-mail do {recipient} został wysłany. Nie wysyłaj go ponownie. OpenBot nie mógł zapisać kopii w folderze Wysłane. Kopia jest w folderze Archiwum.",
+  "mobile.emailCompose.notInSentDraftHint":
+    "Twój e-mail do {recipient} został wysłany. Nie wysyłaj go ponownie. OpenBot nie mógł zapisać kopii w folderze Wysłane. Ostatnia zapisana wersja robocza jest w folderze Archiwum.",
   "mobile.emailCompose.failed": "Nie udało się wysłać e-maila.",
   "mobile.emailCompose.saving": "Zapisywanie…",
   "mobile.emailCompose.saved": "Wersja robocza zapisana",

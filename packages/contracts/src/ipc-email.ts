@@ -190,7 +190,7 @@ export interface EmailMissingCopy {
   accountId: string;
   messageId: string;
   recipient: string;
-  textInArchive?: boolean;
+  inArchive?: "copy" | "draft";
 }
 
 export interface EmailOverview {
@@ -940,7 +940,7 @@ function isEmailMissingCopy(value: unknown): value is EmailMissingCopy {
     isIdentifier(value.accountId) &&
     isEmailMessageId(value.messageId) &&
     isBoundedString(value.recipient, EMAIL_LIMITS.address) &&
-    isOptional(value.textInArchive, isBoolean)
+    isOptional(value.inArchive, (entry) => entry === "copy" || entry === "draft")
   );
 }
 

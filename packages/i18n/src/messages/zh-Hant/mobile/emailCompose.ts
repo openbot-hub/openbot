@@ -9,8 +9,10 @@ export const messages = {
   "mobile.emailCompose.notInSent": "未儲存到已傳送",
   "mobile.emailCompose.notInSentHint":
     "您發給 {recipient} 的郵件已傳送。請勿再次傳送。OpenBot 無法在已傳送中儲存副本。",
-  "mobile.emailCompose.notInSentArchivedHint":
-    "您發給 {recipient} 的郵件已傳送。請勿再次傳送。OpenBot 無法在已傳送中儲存副本。郵件正文在歸檔中。",
+  "mobile.emailCompose.notInSentCopyHint":
+    "您發給 {recipient} 的郵件已傳送。請勿再次傳送。OpenBot 無法在已傳送中儲存副本。歸檔中有一份副本。",
+  "mobile.emailCompose.notInSentDraftHint":
+    "您發給 {recipient} 的郵件已傳送。請勿再次傳送。OpenBot 無法在已傳送中儲存副本。最後儲存的草稿在歸檔中。",
   "mobile.emailCompose.savedWithoutAttachments": "草稿已儲存，不含附件",
   "mobile.emailCompose.saveWithoutAttachments": "儲存但不含附件",
 } as const satisfies PartialTranslation<typeof source>;
