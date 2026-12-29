@@ -19,7 +19,8 @@ export type HostMessagingApi = Pick<
 
 export function hostMessagingApi(
   serverId: () => string | undefined,
-  host: () => HostMessagingApi = () => window.openbot.messaging,
+  host: () => HostMessagingApi,
+  finishInstall?: MessagingApi["finishInstall"],
 ): MessagingApi {
   const call = <T>(method: (api: HostMessagingApi, serverId: string) => Promise<T>) => {
     const id = serverId();
@@ -54,5 +55,6 @@ export function hostMessagingApi(
     discordRoles: (workspaceId) => call((api, id) => api.hostListDiscordRoles({ workspaceId }, id)),
     setDiscordAccess: (workspaceId, allowedRoles) =>
       call((api, id) => api.hostSetDiscordAccess({ workspaceId, allowedRoles }, id)),
+    finishInstall,
   };
 }

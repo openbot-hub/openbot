@@ -13,7 +13,8 @@ export const messages = {
   "server.links.pair": "{first} dan {second}",
   "server.links.linking": "Menautkan…",
   "server.links.linked": "Tertaut. Agen di setiap server dapat menggunakan semua alat MCP di server lainnya.",
-  "server.links.waiting": "Ditautkan saat {name} online",
+  "server.links.unchecked":
+    "Tertaut di {saved}. {name} tidak dapat diperiksa sekarang. Jika baris ini nanti menampilkan “Belum tertaut”, tautkan lagi kedua server.",
   "server.links.isAsleep": "{name} dalam mode tidur",
   "server.links.notLinked": "Belum tertaut",
   "server.links.switchPair": "Tautkan {first} dan {second}",
@@ -46,7 +47,10 @@ export const messages = {
   "server.mcp.copyConfig": "Salin konfigurasi stdio",
   "server.mcp.keyHint":
     "Salin kunci sekarang. Gunakan sebagai token bearer untuk URL ini. Anda tidak dapat melihatnya lagi.",
-  "server.mcp.remoteKey": "Gunakan alamat HTTPS publik untuk kunci ini",
+  "server.mcp.place": "Tempat aplikasi berjalan",
+  "server.mcp.placeLocal": "Di komputer server ini",
+  "server.mcp.placeLocalHint": "Menggunakan alamat lokal. Komputer lain tidak dapat terhubung.",
+  "server.mcp.placeRemote": "Di komputer lain atau di cloud",
   "server.mcp.relayHint": "Permintaan dan balasan melewati OpenBot. OpenBot tidak menyimpannya.",
   "server.mcp.config": "Konfigurasi aplikasi",
   "server.mcp.link": "Undangan sekali pakai",
@@ -59,7 +63,7 @@ export const messages = {
   "server.mcp.selectAll": "Pilih semua",
   "server.mcp.agentLimit": "Pilih maksimal {limit} agen untuk kunci ini.",
   "server.mcp.permissions": "Izin",
-  "server.mcp.more": "Opsi lainnya",
+  "server.mcp.more": "Saluran, rutinitas, dan lainnya",
   "server.mcp.less": "Lebih sedikit opsi",
   "server.mcp.resources": "ID sumber daya, pisahkan dengan koma",
   "server.mcp.redirect": "URI pengalihan OAuth (opsional)",
@@ -91,6 +95,14 @@ export const messages = {
   "server.connection.loadingHint": "Anda dapat memilih server lain saat server ini dimuat.",
   "server.connection.cachedHint":
     "Konten yang sudah dimuat dan draf tetap disimpan. Tindakan server akan dilanjutkan setelah terhubung kembali.",
+  "server.connection.waitingMessages": { other: "{count} pesan akan dikirim saat {name} kembali." },
+  "server.connection.editWaiting": "Pindahkan ke draf",
+  "server.connection.offlineReason":
+    "Komputer mungkin sedang tidur atau mati, atau OpenBot ditutup di komputer itu. OpenBot terhubung lagi secara otomatis saat komputer kembali.",
+  "server.connection.offlineOwnerStep":
+    "Jika itu komputer Mac atau Windows, aktifkan “{setting}” di pengaturan OpenBot-nya. Pastikan juga “{publish}” aktif.",
+  "server.connection.offlineMemberStep": "Jika tetap offline, minta pemiliknya untuk menyalakannya.",
+  "server.connection.lastOnline": "Terakhir online: {time}",
   "server.connection.computerOffline":
     "{name} sedang offline. Pastikan komputernya menyala, OpenBot terbuka, dan Publikasikan server ini aktif di Pengaturan server > Anggota.",
   "server.connection.conversationFailed": "Gagal memuat percakapan. Coba lagi.",
@@ -622,6 +634,8 @@ export const messages = {
     "Perubahan anggota, peran, dan akses agen di server ini, dimulai dari yang terbaru. Host menyimpan 500 perubahan terbaru.",
   "server.settings.remoteOnline": "Host online. Pemilik host mengatur publikasi.",
   "server.settings.remoteOffline": "Host offline. Pemilik host mengatur publikasi.",
+  "server.settings.thisComputerPublication":
+    "OpenBot memublikasikan server di komputer ini selama Anda masuk ke akun Anda.",
   "server.settings.reachable": "Dapat diakses secara online. Hanya orang yang diundang yang dapat masuk.",
   "server.settings.notReachable":
     "Tidak dapat diakses secara online. Anggota dan undangan yang sudah ada tetap tersimpan.",
@@ -974,8 +988,18 @@ export const messages = {
   "server.update.reason.fileTransfer": "transfer file",
   "server.update.reason.browserControl": "kendali browser oleh agen",
   "server.update.reason.updateOperation": "langkah pembaruan lain",
+  "server.update.reason.temporarySpace": "ruang kosong untuk file sementara di server",
   "server.update.reason.initialization": "proses memulai OpenBot",
   "server.update.reason.openQuestion": "jawaban atas pertanyaan agen",
+  "server.update.reason.computerInUse": "Anda meninggalkan komputer",
+  "server.update.reason.unsavedWork": "teks atau file yang belum disimpan",
+  "server.update.reason.openWindow": "jendela OpenBot yang terbuka",
+  "server.update.reason.openTerminal": "terminal yang terbuka",
+  "server.update.reason.voiceCall": "panggilan suara atau rekaman",
+  "server.update.reason.battery": "adaptor daya",
+  "server.update.reason.routineDue": "rutinitas yang segera dimulai",
+  "server.update.reason.releaseCheck": "pemeriksaan rilis",
+  "server.update.reason.clientUse": "orang yang menggunakan server ini",
   "server.update.reason.other": "pekerjaan lain",
   "server.restartNotice.waitingTitle": "{name} dimulai ulang untuk memasang pembaruan",
   "server.restartNotice.waitingVersionTitle": "{name} dimulai ulang untuk memasang OpenBot {version}",

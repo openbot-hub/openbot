@@ -55,21 +55,21 @@ export function conversationPlanStep(
 
 export function clampConversationPlan(plan: ConversationPlan): ConversationPlan | null {
   const steps: ConversationPlanStep[] = [];
-  const ids = new Set<string>();
   for (const step of plan.steps) {
-    if (steps.length >= CONVERSATION_PLAN_STEP_LIMIT) break;
     const text = clampText(step.text);
     if (!text) continue;
-    let id = clampText(step.id).slice(0, INPUT_LIMITS.identifier) || String(steps.length);
-    if (!isIdentifier(id) || ids.has(id)) id = `step-${steps.length}`;
-    ids.add(id);
     const activeText = step.activeText === undefined ? "" : clampText(step.activeText);
-    const status = isOneOf(CONVERSATION_PLAN_STEP_STATUSES, step.status) ? step.status : "pending";
-    steps.push({ id, text, ...(activeText ? { activeText } : {}), status });
+    steps.push({ id: step.id, text, ...(activeText ? { activeText } : {}), status: step.status });
   }
   if (!steps.length) return null;
   const explanation = plan.explanation === null ? "" : clampText(plan.explanation);
-  return { explanation: explanation || null, steps };
+  return { explanation: explanation || null, steps: withinStepLimit(steps) };
+}
+
+function withinStepLimit(steps: ConversationPlanStep[]): ConversationPlanStep[] {
+  let excess = steps.length - CONVERSATION_PLAN_STEP_LIMIT;
+  if (excess <= 0) return steps;
+  return steps.filter((step) => step.status !== "completed" || excess-- <= 0).slice(0, CONVERSATION_PLAN_STEP_LIMIT);
 }
 
 function clampText(value: string): string {

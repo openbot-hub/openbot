@@ -109,6 +109,18 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "Als een gebruikslimiet {name} stopt nadat het werk is begonnen, gaat {name} met hetzelfde werk verder op het eerste beschikbare model in de volgorde. Het gaat terug naar {model} als de limiet afloopt, of 10 minuten na een fout van de aanbieder.",
+  "agentSettings.backupModels.copy": "Kopiëren naar agents met {model}",
+  "agentSettings.backupModels.copyTitle": {
+    one: "Naar {count} agent kopiëren?",
+    other: "Naar {count} agents kopiëren?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "Dit vervangt de reservemodellen van deze agents door de lijst van {name}. Hun eigen model verandert niet.",
+  "agentSettings.backupModels.copyConfirm": "Lijst kopiëren",
+  "agentSettings.backupModels.copyReading": "Agents controleren…",
+  "agentSettings.backupModels.copyNone": "Geen andere agent met {model} heeft deze lijst nodig.",
+  "agentSettings.backupModels.copyUnread": "Kan {names} niet controleren.",
+  "agentSettings.backupModels.copyFailed": "Kan niet kopiëren naar {names}: {reason}",
   "agentSettings.groups.brain": "Brein",
   "agentSettings.groups.knows": "Weet",
   "agentSettings.groups.does": "Doet",
@@ -178,7 +190,7 @@ export const messages = {
   "agentSettings.runtime.fullAccessNote":
     "De agent draait met volledige computertoegang vanuit zijn werkruimte en de gedeelde map.",
   "agentSettings.runtime.askNote":
-    "Hij vraagt het je voordat hij een OpenBot-tool gebruikt of een site publiceert, en als de aanbieder om goedkeuring vraagt.",
+    "Hij vraagt het je vóór gevoelige acties, zoals een site publiceren, en als de aanbieder om goedkeuring vraagt.",
   "agentSettings.runtime.fullNote": "Hij handelt zonder te vragen, behalve bij vragen die hij aan jou stelt.",
   "agentSettings.access.workspace": "Alleen werkruimte",
   "agentSettings.access.ask": "Eerst vragen",
@@ -210,7 +222,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "Wissen",
   "agentSettings.deleteHistory.confirmTitle": "Chatgeschiedenis met {name} wissen?",
   "agentSettings.deleteHistory.confirmDescription":
-    "Alle berichten en bestanden van deze chat worden uit OpenBot gewist en de agent vergeet ze. Dit kun je niet ongedaan maken. Zijthreads, instructies, model, tools, herinneringen, werkruimte en browser veranderen niet.",
+    "Alle berichten en bestanden van deze chat worden uit OpenBot gewist en de agent vergeet ze. Dit kun je niet ongedaan maken. Zijthreads, instructies, model, tools, herinneringen, werkruimte en browser veranderen niet. OpenBot verwijdert ook de geschiedenis die de CLI-aanbieder bewaart. Een deel kan blijven: Codex archiveert zijn chats alleen, sommige aanbieders kunnen hun geschiedenis niet verwijderen, en een server met een oudere versie bewaart de geschiedenis.",
   "agentSettings.deleteHistory.confirm": "Geschiedenis wissen",
   "agentSettings.deleteHistory.failed": "Kan de geschiedenis niet wissen.",
   "agentSettings.deleteAgent.title": "Agent verwijderen",
@@ -258,6 +270,10 @@ export const messages = {
   "agentSettings.agentNewChat.title": "Agent start nieuwe chats",
   "agentSettings.agentNewChat.description":
     "Laat de agent een nieuwe chat starten als de chat lang wordt. Hij slaat eerst notities op. Andere agents kunnen er ook een voor hem starten.",
+  "agentSettings.autoContinue.title": "Onafgemaakt werk voortzetten",
+  "agentSettings.autoContinue.description":
+    "Na een antwoord controleert OpenBot of het verzoek klaar is en kan het de agent opnieuw starten. Als dit uit staat, stopt de agent na zijn antwoord.",
+  "agentSettings.compactionSize.provider": "Zelfde als aanbieder",
   "agentSettings.quickAcknowledgement.title": "Plan tonen vóór lange taken",
   "agentSettings.quickAcknowledgement.description": "Vóór een lange taak toont de agent zijn plan.",
   "agentSettings.emailSendWithoutAsking.title": "E-mail verzenden zonder te vragen",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -9,18 +9,22 @@ import {
   THREE_GAME_FILE,
   WEB_GAME_FILE,
 } from "@openbot/contracts/game-studio";
-import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
+import {
+  AGENT_PROVIDERS,
+  type AgentEvent,
+  type AgentProviderId,
+  defaultProviderModel,
+  isAgentProvider,
+  isAgentStatus,
+  isClientAgentModelOption,
+} from "@openbot/contracts/ipc";
 import { isDynamicRecord as isRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import {
-  TEAM_APP_VERSION_HEADER,
-  TEAM_CAPABILITIES_HEADER,
-  TEAM_PROTOCOL_VERSION_HEADER,
-} from "@openbot/contracts/team-protocol";
 import { AGENT_CREATE_OPERATION_CAPABILITY } from "@openbot/contracts/team-protocol/agent-create-operation-v1";
+import { AGENT_PENDING_RUNTIME_ROUTES } from "@openbot/contracts/team-protocol/agent-pending-runtime-v1";
 import { AGENT_QUIET_START_CAPABILITY } from "@openbot/contracts/team-protocol/agent-quiet-start-v1";
-import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
 import { teamHttpCodec } from "@openbot/contracts/team-protocol/http-codecs";
+import { STUDIO_APPS_ROUTE } from "@openbot/contracts/team-protocol/studio-apps-v1";
 import { STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { TEAM_PROTOCOL_V8 } from "@openbot/contracts/team-protocol/v8";
 import { TEAM_PROTOCOL_V9 } from "@openbot/contracts/team-protocol/v9";
@@ -36,16 +40,21 @@ import {
 import { localeDirection } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
-import { plugin } from "bun";
 import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { newAgentReadiness } from "../apps/mobile/src/features/agents/model/new-agent-readiness";
+import type { StudioShareHost } from "../src/backend/agent/studio-share";
 import type { AgentService as AgentServiceType } from "../src/backend/agent-service";
 import type { MailboxStore as MailboxStoreType } from "../src/backend/mailbox-store";
 import type { OpenBotDatabase as OpenBotDatabaseType } from "../src/backend/openbot-database";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 import { GAME_STUDIO_PROMPT } from "../src/renderer/src/features/game-studio/game-studio-prompt";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { type E2eStep, makeStep } from "./e2e-report";
+import { stubElectron } from "./electron-stub";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser, idleTeamBrowser } from "./provider-fakes/host";
+import { createTeamApiCall, login, stopTeamApiHost } from "./team-api-test-client";
 import { threeGameLibrary } from "./three-game-library-vite-plugin";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-create-retry-e2e");
 const HOST_VERSION = "0.0.0-e2e";
@@ -60,138 +69,92 @@ const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const fakeState = join(root, "codex-state");
+const fakeClaude = join(root, "claude");
+const fakeClaudeState = join(root, "claude-state");
+const claudeHome = join(root, "claude-home");
 const threeLibrary = join(root, "three-library.js");
 await writeFile(threeLibrary, await threeGameLibrary(resolve(import.meta.dirname, "..")));
 const PRIVATE_REASON = "Unexpected reply from private-host.example";
+const HELD_TURN = "held-turn";
+const CLAUDE_MODEL = defaultProviderModel("claude");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
+for (const name of Object.keys(process.env)) if (/^(ANTHROPIC|CLAUDE)/.test(name)) delete process.env[name];
+process.env.CLAUDE_CONFIG_DIR = claudeHome;
+process.env.OPENBOT_CLAUDE_PATH = fakeClaude;
 mkdirSync(home, { recursive: true });
+mkdirSync(claudeHome, { recursive: true });
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, readFileSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const LOG = ${JSON.stringify(fakeLog)};
-const STATE = readFileSync(${JSON.stringify(fakeState)}, "utf8");
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  setup: `
+threads = process.pid * 1000;
+turns = process.pid * 1000;
+const STATE = require("node:fs").readFileSync(${JSON.stringify(fakeState)}, "utf8");`,
+  cases: `
     case "account/read": {
       if (STATE === "broken") return write({ id: message.id, error: { code: -32000, message: ${JSON.stringify(PRIVATE_REASON)} } });
-      if (STATE === "signed-out") return write({ id: message.id, result: { account: null, requiresOpenaiAuth: true } });
-      return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
+      if (STATE === "signed-out") return reply(message, { account: null, requiresOpenaiAuth: true });
+      return reply(message, { account: { type: "chatgpt", email: "codex@example.com" } });
     }
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: STATE === "no-models" ? [] : [{ model: "gpt-6-luna", displayName: "GPT-6 Luna", defaultReasoningEffort: "medium", supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "high" }] }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+    case "model/list": return reply(message, { data: STATE === "no-models" ? [] : [{ model: "gpt-6-luna", displayName: "GPT-6 Luna", defaultReasoningEffort: "medium", supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "high" }] }] });
     case "turn/start": {
-      const turnId = "turn-" + process.pid + "-" + (++turns);
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      appendFileSync(LOG, JSON.stringify({ turnId, text }) + "\\n");
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      return setTimeout(() => {
-        const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
-        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
-      }, 20);
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
+      const text = inputText(message);
+      const turnId = startTurn(message);
+      log({ turnId, text });
+      if (text.includes(${JSON.stringify(HELD_TURN)})) return;
+      return setTimeout(() => finish(params.threadId, turnId), 20);
+    }`,
 });
-`;
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 await writeFile(fakeState, "ready");
 
+const FAKE_CLAUDE = `#!/usr/bin/env node
+const { readFileSync } = require("node:fs");
+const args = process.argv.slice(2);
+if (args.includes("--version")) {
+  process.stdout.write("2.1.354 (Claude Code)\\n");
+  process.exit(0);
+}
+const STATE = readFileSync(${JSON.stringify(fakeClaudeState)}, "utf8");
+if (args.join(" ") === "auth status --json") {
+  process.stdout.write(JSON.stringify(STATE === "signed-in"
+    ? { loggedIn: true, authMethod: "claude.ai", apiProvider: "firstParty", email: "claude@example.com", subscriptionType: "max" }
+    : { loggedIn: false, authMethod: "none", apiProvider: "firstParty" }));
+  process.exit(0);
+}
+const models = [{ value: ${JSON.stringify(CLAUDE_MODEL)}, resolvedModel: ${JSON.stringify(CLAUDE_MODEL)}, displayName: "Claude", description: "" }];
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const message = JSON.parse(line);
+  if (message.type !== "control_request") return;
+  const response = { subtype: "success", request_id: message.request_id, response: { models, commands: [], agents: [] } };
+  process.stdout.write(JSON.stringify({ type: "control_response", response }) + "\\n");
+}).on("close", () => process.exit(0));
+`;
+await writeFile(fakeClaude, FAKE_CLAUDE, { mode: 0o755 });
+await writeFile(fakeClaudeState, "signed-out");
+
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
-const { newAgentRefusal } = await import("../src/backend/agent/new-agent-refusal");
+const { providerRefusal } = await import("../src/backend/agent/provider-refusal");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { SidebarLayoutStore } = await import("../src/backend/sidebar-layout-store");
 
-plugin({
-  name: "agent-create-retry-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => HOST_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: Object.assign(class extends Inert {}, { getAllWindows: () => [] }),
-        MessageChannelMain: class extends Inert {},
-        Notification: Object.assign(class extends Inert {}, { isSupported: () => false }),
-        clipboard: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: {},
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("agent-create-retry-electron-boundary", HOST_VERSION);
 
+const { LocalSkillLibrary } = await import("../src/main/local-skill-library");
+const { managedSkillsAt } = await import("../src/main/managed-skill-service");
+const { createNewAgentSkillsStore } = await import("../src/main/new-agent-skills-store");
+const { SkillMarketplaceService } = await import("../src/main/skill-marketplace-service");
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
 const { isThreeGamePage, threeGameHost } = await import("../src/main/three-game-builder");
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
-
-const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
+const report: { passed: boolean; unverified: string[]; steps: E2eStep[] } = {
   passed: false,
   unverified: [
     "A real provider. A fake Codex app-server answers each turn.",
@@ -202,83 +165,7 @@ const report: { passed: boolean; unverified: string[]; steps: Step[] } = {
   steps: [],
 };
 
-async function step<T>(
-  name: string,
-  run: () => Promise<T>,
-  summarize: (value: T) => unknown = (value) => value,
-): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const value = await Promise.race([
-      run(),
-      new Promise<never>((_, reject) => {
-        deadline = setTimeout(() => reject(new Error(`No result within ${STEP_DEADLINE_MS} ms.`)), STEP_DEADLINE_MS);
-      }),
-    ]);
-    report.steps.push({ name, passed: true, detail: summarize(value) });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  } finally {
-    clearTimeout(deadline);
-  }
-}
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
+const step = makeStep(report.steps, { deadlineMs: STEP_DEADLINE_MS });
 
 interface Host {
   database: OpenBotDatabaseType;
@@ -293,7 +180,39 @@ interface Host {
 let host: Host | null = null;
 let agentLimit = 500;
 
-async function startHost(userData = readyUserData, codexOff = false): Promise<Host> {
+const managedSkills = managedSkillsAt(resolve("resources/managed-skills"));
+const skillLibrary = new LocalSkillLibrary(join(root, "skill-library"), () => host?.agents.listAgents() ?? []);
+const skillMarketplace = new SkillMarketplaceService(
+  {
+    requestAuthorized: () => Effect.die("Not used."),
+    downloadAuthorized: () => Effect.die("Not used."),
+    resolveApiUrl: (value) => value,
+  },
+  () => host?.agents.listAgents() ?? [],
+  () => Effect.void,
+  skillLibrary,
+  undefined,
+  undefined,
+  undefined,
+  undefined,
+  createNewAgentSkillsStore(join(root, "new-agent-skills.json")),
+);
+const copiedApps = new Set<string>();
+let ownerReached: boolean | "never" = true;
+const studioShare: StudioShareHost = {
+  request: () => Effect.succeed({ kind: "unavailable" }),
+  removeAgent: (agentId) => Effect.sync(() => void copiedApps.delete(agentId)),
+  allowsRemix: () => false,
+  allowRemix: () => Effect.void,
+  isCopied: (agentId) => copiedApps.has(agentId),
+  markCopied: (agentId) => Effect.sync(() => void copiedApps.add(agentId)),
+  copy: () => Effect.succeed({ kind: "not-copied", problem: "closed" }),
+  collectAnswers: () => Effect.suspend(() => (ownerReached === "never" ? Effect.never : Effect.succeed(ownerReached))),
+  liveData: () => Effect.succeed(null),
+  resetLiveData: () => Effect.succeed(false),
+};
+
+async function startHost(userData = readyUserData, on: readonly AgentProviderId[] = ["codex"]): Promise<Host> {
   const database = new OpenBotDatabase(userData);
   const agentStore = new AgentStore(userData, home, database, undefined, undefined, () => agentLimit);
   const mailbox = new MailboxStore(userData, agentStore.sharedRoot, agentStore.database);
@@ -305,12 +224,16 @@ async function startHost(userData = readyUserData, codexOff = false): Promise<Ho
   const agents = new AgentService({
     store: agentStore,
     mailbox,
-    browser: agentBrowser,
+    browser: idleAgentBrowser,
     sidebarLayout: sidebar,
     preferredProvider: "codex",
-    offProviders: AGENT_PROVIDERS.filter((provider) => codexOff || provider !== "codex"),
+    offProviders: AGENT_PROVIDERS.filter((provider) => !on.includes(provider)),
     timezone: () => "UTC",
     gameBuild: threeGameHost(threeLibrary),
+    studioShare,
+    prepareAgentWorkspace: (agent) =>
+      Effect.forEach(managedSkills, (skill) => skill.syncAgent(agent), { discard: true }),
+    installNewAgentSkills: (agentId) => skillMarketplace.installForNewAgent(agentId),
   });
   const events: AgentEvent[] = [];
   agents.on("event", (event) => events.push(event));
@@ -319,7 +242,7 @@ async function startHost(userData = readyUserData, codexOff = false): Promise<Ho
     store: team,
     agents,
     mailbox,
-    browser: teamBrowser,
+    browser: idleTeamBrowser,
     sidebarLayout: sidebar,
     appVersion: HOST_VERSION,
     hiddenAgents: agents,
@@ -332,9 +255,7 @@ async function stopHost(): Promise<void> {
   if (!host) return;
   const stopping = host;
   host = null;
-  await Effect.runPromise(stopping.server.stop()).catch(() => undefined);
-  await runCauseEffect(stopping.agents.stop()).catch(() => undefined);
-  stopping.database.close();
+  await stopTeamApiHost(stopping);
 }
 
 function current(): Host {
@@ -342,62 +263,15 @@ function current(): Host {
   return host;
 }
 
-function turns(): { turnId: string; text: string }[] {
-  let log = "";
-  try {
-    log = readFileSync(fakeLog, "utf8");
-  } catch {
-    return [];
-  }
-  return completeLines(log)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
+const turns = () => readJsonLines<{ turnId: string; text: string }>(fakeLog);
 
-async function waitFor<T>(read: () => T | null | undefined | false | Promise<T | null>): Promise<T> {
-  for (;;) {
-    const value = await read();
-    if (value) return value;
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-async function call(
-  method: string,
-  path: string,
-  input: { token?: string; body?: unknown; protocol?: typeof TEAM_PROTOCOL_V9 | typeof TEAM_PROTOCOL_V10 } = {},
-): Promise<{ status: number; body: unknown }> {
-  const protocol = input.protocol ?? TEAM_PROTOCOL_V9;
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    [TEAM_PROTOCOL_VERSION_HEADER]: String(protocol),
-    [TEAM_APP_VERSION_HEADER]: HOST_VERSION,
-    ...(protocol === TEAM_PROTOCOL_V10
-      ? teamCapabilityHeaders(protocol, teamCapabilitiesForProtocol(protocol))
-      : { [TEAM_CAPABILITIES_HEADER]: teamCapabilitiesForProtocol(protocol).join(",") }),
-  };
-  if (input.body !== undefined) headers["Content-Type"] = "application/json";
-  if (input.token) headers.Authorization = `Bearer ${input.token}`;
-  const response = await fetch(`http://127.0.0.1:${current().port}${path}`, {
-    method,
-    headers,
-    body: input.body === undefined ? null : JSON.stringify(input.body),
-  });
-  const body = await response.text();
-  return { status: response.status, body: body ? JSON.parse(body) : null };
-}
-
-async function login(credentials: { username: string; password: string }): Promise<string> {
-  const response = await call("POST", TEAM_API_ROUTES.auth.login, { body: credentials });
-  assert.equal(response.status, 200, `Sign-in returned ${response.status}.`);
-  assert.ok(isRecord(response.body) && typeof response.body.sessionToken === "string", "Sign-in gave no token.");
-  return response.body.sessionToken;
-}
+const call = createTeamApiCall({ port: () => current().port, version: HOST_VERSION, protocol: TEAM_PROTOCOL_V9 });
 
 async function create(
   token: string,
   marker: string,
   operationId?: unknown,
+  runtime?: { provider: string; model: string },
 ): Promise<{ status: number; id: string | null }> {
   const response = await call("POST", TEAM_API_ROUTES.agents.all, {
     token,
@@ -408,10 +282,30 @@ async function create(
       avatarHue: null,
       initialMessage: `Say hello. ${marker}`,
       ...(operationId === undefined ? {} : { operationId }),
+      ...runtime,
     },
   });
   const id = isRecord(response.body) && typeof response.body.id === "string" ? response.body.id : null;
   return { status: response.status, id };
+}
+
+async function phoneReadiness(token: string, brokenProvider: string | null = null) {
+  const status = await call("GET", TEAM_API_ROUTES.agents.status, { token });
+  const models = await call("GET", TEAM_API_ROUTES.agents.models, { token });
+  assert.ok(isAgentStatus(status.body), "The host sent no provider status.");
+  assert.ok(Array.isArray(models.body) && models.body.every(isClientAgentModelOption), "The host sent no models.");
+  return newAgentReadiness({
+    providers: status.body.providers?.map((row) =>
+      row.id === brokenProvider
+        ? { ...row, state: "error" as const, message: sourceText("error.provider.hermesNotStarted") }
+        : row,
+    ),
+    models: models.body.flatMap(({ provider, ...model }) =>
+      isAgentProvider(provider) ? [{ ...model, provider }] : [],
+    ),
+    defaultProvider: "codex",
+    isSavedEndpoint: null,
+  });
 }
 
 function agentIds(): string[] {
@@ -422,15 +316,19 @@ function agentIds(): string[] {
 
 async function settled(agentId: string) {
   const { agents } = current();
-  return waitFor(async () => {
-    const conversation = await runCauseEffect(agents.readConversation(agentId));
-    const answered = conversation.messages.some((message) => message.author === "assistant");
-    return answered &&
-      conversation.activeTurnId === null &&
-      agents.listQueue(agentId).deliveries.every((delivery) => delivery.status === "completed")
-      ? conversation
-      : null;
-  });
+  return waitFor(
+    "the agent to answer and settle",
+    async () => {
+      const conversation = await runCauseEffect(agents.readConversation(agentId));
+      const answered = conversation.messages.some((message) => message.author === "assistant");
+      return answered &&
+        conversation.activeTurnId === null &&
+        agents.listQueue(agentId).deliveries.every((delivery) => delivery.status === "completed")
+        ? conversation
+        : null;
+    },
+    STEP_DEADLINE_MS,
+  );
 }
 
 async function sentFor(agentId: string, marker: string): Promise<{ messages: number; turns: number }> {
@@ -492,7 +390,7 @@ async function createStarter(token: string, starter: StudioStarter) {
 
 try {
   host = await startHost();
-  const ownerToken = await login(OWNER);
+  const ownerToken = await login(call, OWNER);
   const memberToken = await step(
     "setup: an owner and a member",
     async () => {
@@ -501,7 +399,7 @@ try {
         body: { inviteToken: invite.token, ...MEMBER },
       });
       assert.equal(joined.status, 201, `Join returned ${joined.status}.`);
-      return login(MEMBER);
+      return login(call, MEMBER);
     },
     () => ({ member: MEMBER.username }),
   );
@@ -588,6 +486,15 @@ try {
     return { id, newAgents: agentIds().length - before, ...sent };
   });
 
+  await step("a retry with a different automatic model gives the first agent", async () => {
+    const before = agentIds().length;
+    const result = await create(ownerToken, "first", operationId, { provider: "claude", model: "sonnet" });
+    assert.equal(result.status, 201);
+    assert.equal(result.id, first.id, "A different model made a second agent.");
+    assert.equal(agentIds().length, before);
+    return { id: result.id };
+  });
+
   await step("the same operationId from a different member makes that member's own agent", async () => {
     const result = await create(memberToken, "member", operationId);
     assert.equal(result.status, 201);
@@ -608,7 +515,7 @@ try {
   await step("after a restart, the same operationId gives the same agent", async () => {
     await stopHost();
     host = await startHost();
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     const before = agentIds().length;
     const result = await create(token, "restart", operationId);
     assert.equal(result.status, 201);
@@ -619,7 +526,7 @@ try {
   });
 
   await step("an operationId that is not a UUID v4 is refused and makes no agent", async () => {
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     const before = agentIds().length;
     const statuses = [];
     for (const invalid of ["not-a-uuid", 7, "00000000-0000-1000-8000-000000000000"])
@@ -630,7 +537,7 @@ try {
   });
 
   await step("creates without operationId each make an agent, as the released route does", async () => {
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     const results = [await create(token, "plain"), await create(token, "plain")];
     assert.deepEqual(
       results.map((result) => result.status),
@@ -661,7 +568,7 @@ try {
       assert.ok(isRecord(value) && value.quietStart === true, "A protocol 10 codec dropped quietStart.");
     const v9 = JSON.parse(teamHttpCodec(TEAM_PROTOCOL_V9).encodeRequest("POST", path, body, {}));
     assert.equal(v9.quietStart, undefined, "The protocol 9 codec carried quietStart.");
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     const refused = await call("POST", path, {
       token,
       protocol: TEAM_PROTOCOL_V10,
@@ -675,7 +582,7 @@ try {
     const support = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
     assert.ok(isRecord(support.body) && Array.isArray(support.body.capabilities));
     assert.ok(support.body.capabilities.includes(AGENT_QUIET_START_CAPABILITY), "The host does not advertise it.");
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     const { agents, events } = current();
     const before = agentIds().length;
     const eventsBefore = events.length;
@@ -733,7 +640,7 @@ try {
   });
 
   await step("each App Studio starter opens as a finished app in the language of the person", async () => {
-    const token = await login(OWNER);
+    const token = await login(call, OWNER);
     const languages = ["en", "ar", "de", "zh-Hant"] as const;
     const opened = [];
     for (const [index, app] of STUDIO_STARTER_APPS.entries())
@@ -742,10 +649,131 @@ try {
     return opened;
   });
 
+  await step("a failed copy of a shared app leaves no empty project, and keeps a project with work in it", async () => {
+    const token = await login(call, OWNER);
+    const quietProject = async (name: string) => {
+      const created = await call("POST", TEAM_API_ROUTES.agents.all, {
+        token,
+        protocol: TEAM_PROTOCOL_V10,
+        body: {
+          name,
+          description: GAME_STUDIO_PROMPT,
+          avatarSeed: "copy",
+          avatarHue: null,
+          initialMessage: "copy-marker",
+          operationId: crypto.randomUUID(),
+          quietStart: true,
+        },
+      });
+      assert.ok(
+        created.status === 201 && isRecord(created.body) && typeof created.body.id === "string",
+        JSON.stringify(created),
+      );
+      return created.body.id;
+    };
+    const copy = (agentId: string, visitor = token) =>
+      call("POST", STUDIO_APPS_ROUTE, {
+        token: visitor,
+        protocol: TEAM_PROTOCOL_V10,
+        body: { kind: "copy", agentId, url: "https://closed-app.openbot.site/" },
+      });
+    const [author] = current().agents.listAgents();
+    assert.ok(author);
+    await mkdir(join(author.workspacePath, "default-skill"));
+    await writeFile(
+      join(author.workspacePath, "default-skill/SKILL.md"),
+      "---\nname: Default skill\ndescription: A skill for each new agent.\n---\nSay hello.",
+    );
+    const { id: skillId } = await runCauseEffect(skillLibrary.create(author.id, "default-skill"));
+    await runCauseEffect(skillMarketplace.setNewAgentSkill({ skillId, enabled: true }));
+    const empty = await quietProject("Empty copy");
+    const emptyWorkspace = current()
+      .agents.listAgents()
+      .find((agent) => agent.id === empty)?.workspacePath;
+    assert.ok(emptyWorkspace);
+    assert.deepEqual(
+      [".claude/skills/default-skill/SKILL.md", ".openbot/skills-lock.json"].filter(
+        (file) => !existsSync(join(emptyWorkspace, file)),
+      ),
+      [],
+      "The empty project did not get the skill for new agents.",
+    );
+    assert.ok(
+      (await readdir(join(emptyWorkspace, ".claude/skills"))).length > 1,
+      "The empty project did not get the skills of OpenBot.",
+    );
+    assert.deepEqual((await copy(empty, memberToken)).body, { kind: "not-copied", problem: "closed" });
+    assert.ok(agentIds().includes(empty), "A failed copy of a member deleted the empty project of the owner.");
+    const running = Promise.withResolvers<void>();
+    const slow = Promise.withResolvers<void>();
+    const { copy: closedCopy } = studioShare;
+    studioShare.copy = (...input) =>
+      Effect.promise(() => {
+        running.resolve();
+        return slow.promise;
+      }).pipe(Effect.andThen(closedCopy(...input)));
+    const firstCopy = copy(empty);
+    await running.promise;
+    assert.deepEqual((await copy(empty)).body, { kind: "not-copied", problem: "failed" });
+    assert.ok(agentIds().includes(empty), "A second copy deleted the project of the copy that still runs.");
+    slow.resolve();
+    const refused = await firstCopy;
+    studioShare.copy = closedCopy;
+    assert.deepEqual(refused.body, { kind: "not-copied", problem: "closed" });
+    assert.equal(agentIds().includes(empty), false, "The failed copy left an empty project.");
+    const used = await quietProject("Used copy");
+    const workspace = current()
+      .agents.listAgents()
+      .find((agent) => agent.id === used)?.workspacePath;
+    assert.ok(workspace);
+    await writeFile(join(workspace, "notes.md"), "My notes");
+    assert.deepEqual((await copy(used)).body, { kind: "not-copied", problem: "closed" });
+    assert.equal(await readFile(join(workspace, "notes.md"), "utf8"), "My notes");
+    assert.ok(agentIds().includes(used), "The failed copy deleted a project with work in it.");
+    await runCauseEffect(skillMarketplace.setNewAgentSkill({ skillId, enabled: false }));
+    return { emptyDeleted: true, usedKept: true, keptForMember: true, keptForRunningCopy: true };
+  });
+
+  await step("a duplicate of a copied app keeps the mark that stops sharing it as an own app", async () => {
+    const { agents } = current();
+    const source = agents.listAgents().find((agent) => agent.name === "Used copy");
+    assert.ok(source);
+    copiedApps.add(source.id);
+    const duplicate = await runCauseEffect(agents.duplicateAgent(source.id));
+    assert.ok(copiedApps.has(duplicate.id), "The duplicate lost its mark.");
+    await runCauseEffect(agents.deleteAgent(duplicate.id));
+    const before = agentIds().length;
+    const { markCopied } = studioShare;
+    studioShare.markCopied = () => Effect.fail({ cause: new Error("The disk is full.") });
+    await assert.rejects(runCauseEffect(agents.duplicateAgent(source.id)));
+    studioShare.markCopied = markCopied;
+    assert.equal(agentIds().length, before, "A duplicate without its mark stayed on the server.");
+    return { marked: true, unmarkedKept: false };
+  });
+
+  await step("answers are cleared only when the host can also reach the answers that wait online", async () => {
+    const { agents } = current();
+    const app = agents.listAgents().find((agent) => agent.name === "Used copy");
+    assert.ok(app);
+    const clear = () => runCauseEffect(agents.studioApp({ kind: "clear-answers", agentId: app.id }));
+    ownerReached = false;
+    assert.deepEqual(await clear(), { kind: "unavailable" });
+    ownerReached = true;
+    assert.deepEqual(await clear(), { kind: "written" });
+    ownerReached = "never";
+    const slowClear = clear();
+    const slowRead = runCauseEffect(agents.studioApp({ kind: "answers", agentId: app.id, from: 0 }));
+    assert.deepEqual(await slowClear, { kind: "unavailable" });
+    const read = await slowRead;
+    assert.ok(read.kind === "answers" && read.stale, "Saved answers waited for an online app that does not reply.");
+    ownerReached = true;
+    return { offline: "unavailable", online: "written", noReply: "saved answers" };
+  });
+
   await step(
     "the host refuses a new agent at the agent limit of the server, and allows it above the limit",
     async () => {
-      const token = await login(OWNER);
+      const token = await login(call, OWNER);
       const before = agentIds().length;
       agentLimit = before;
       const refused = await call("POST", TEAM_API_ROUTES.agents.all, {
@@ -773,52 +801,104 @@ try {
 
   const provider = "ChatGPT";
   const PROVIDER_STATES = [
-    { state: "signed-out", status: 409, error: sourceText("error.agent.providerNotConnected", { provider }) },
-    { state: "off", status: 409, error: sourceText("error.provider.off", { provider }) },
-    { state: "no-models", status: 409, error: sourceText("error.agent.noStartingModelInSettings", { provider }) },
-    { state: "missing", status: 409, error: sourceText("error.provider.codexMissing") },
-    { state: "broken", status: 500, error: sourceText("error.team.requestFailed") },
+    {
+      state: "signed-out",
+      status: 409,
+      error: sourceText("error.agent.providerNotConnected", { provider }),
+      phone: "blocked",
+    },
+    { state: "off", status: 409, error: sourceText("error.provider.off", { provider }), phone: "ready" },
+    {
+      state: "no-models",
+      status: 409,
+      error: sourceText("error.agent.noStartingModelInSettings", { provider }),
+      phone: "blocked",
+    },
+    { state: "missing", status: 409, error: sourceText("error.provider.codexMissing"), phone: "blocked" },
+    { state: "broken", status: 500, error: sourceText("error.team.requestFailed"), phone: "ready" },
   ] as const;
   for (const expected of PROVIDER_STATES)
-    await step(`provider ${expected.state}: the host refuses a new agent with ${expected.status}`, async () => {
-      await stopHost();
-      if (expected.state === "missing") rmSync(fakeCodex);
-      else await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
-      await writeFile(fakeState, expected.state);
-      host = await startHost(join(root, `user-data-${expected.state}`), expected.state === "off");
-      const token = await login(OWNER);
-      const refused = await call("POST", TEAM_API_ROUTES.agents.all, {
-        token,
-        body: {
-          name: "Refused",
-          description: "",
-          avatarSeed: "refused",
-          avatarHue: null,
-          initialMessage: "Say hello.",
-        },
-      });
-      assert.deepEqual(refused, { status: expected.status, body: { error: expected.error } });
-      assert.equal(JSON.stringify(refused).includes(PRIVATE_REASON), false, "The host sent an unknown reason.");
-      assert.equal(agentIds().length, 0, "The refused create left an agent.");
-      return refused;
-    });
+    await step(
+      `provider ${expected.state}: the host refuses with ${expected.status}, the phone is ${expected.phone}`,
+      async () => {
+        await stopHost();
+        if (expected.state === "missing") rmSync(fakeCodex);
+        else await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
+        await writeFile(fakeState, expected.state);
+        host = await startHost(join(root, `user-data-${expected.state}`), expected.state === "off" ? [] : ["codex"]);
+        const token = await login(call, OWNER);
+        const readiness = await phoneReadiness(token);
+        assert.equal(readiness.state, expected.phone, "The phone showed the wrong provider state before the create.");
+        const refused = await call("POST", TEAM_API_ROUTES.agents.all, {
+          token,
+          body: {
+            name: "Refused",
+            description: "",
+            avatarSeed: "refused",
+            avatarHue: null,
+            initialMessage: "Say hello.",
+          },
+        });
+        assert.deepEqual(refused, { status: expected.status, body: { error: expected.error } });
+        assert.equal(JSON.stringify(refused).includes(PRIVATE_REASON), false, "The host sent an unknown reason.");
+        assert.equal(agentIds().length, 0, "The refused create left an agent.");
+        return { ...refused, readiness };
+      },
+    );
+
+  await step("the default provider is signed out: the phone offers the provider that runs", async () => {
+    await stopHost();
+    await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
+    await writeFile(fakeState, "signed-out");
+    await writeFile(fakeClaudeState, "signed-in");
+    host = await startHost(join(root, "user-data-other-provider"), ["codex", "claude"]);
+    const token = await login(call, OWNER);
+    const body = { name: "Other", description: "", avatarSeed: "other", avatarHue: null, initialMessage: "Say hello." };
+    const refused = await call("POST", TEAM_API_ROUTES.agents.all, { token, body });
+    assert.equal(refused.status, 409, "The host used another provider without a choice.");
+    const readiness = await phoneReadiness(token);
+    assert.equal(readiness.state, "other", JSON.stringify(readiness));
+    assert.equal(readiness.other?.provider, "claude");
+    const created = await call("POST", TEAM_API_ROUTES.agents.all, { token, body: { ...body, ...readiness.other } });
+    assert.equal(created.status, 201, `The create with the offered provider returned ${created.status}.`);
+    assert.equal(agentIds().length, 1);
+    return { withoutChoice: refused, readiness, withChoice: created.status };
+  });
+
+  await step("the default provider is turned off: the phone offers the provider that runs, or is blocked", async () => {
+    await stopHost();
+    host = await startHost(join(root, "user-data-default-off"), ["claude"]);
+    const running = await phoneReadiness(await login(call, OWNER));
+    assert.equal(running.state, "other", JSON.stringify(running));
+    assert.equal(running.other?.provider, "claude");
+    await stopHost();
+    await writeFile(fakeClaudeState, "signed-out");
+    host = await startHost(join(root, "user-data-default-off-signed-out"), ["claude"]);
+    const blocked = await phoneReadiness(await login(call, OWNER));
+    assert.deepEqual(blocked, { state: "blocked", other: null, freeModels: true });
+    const brokenFallback = await phoneReadiness(await login(call, OWNER), "hermes");
+    assert.equal(brokenFallback.state, "blocked", JSON.stringify(brokenFallback));
+    const brokenDefault = await phoneReadiness(await login(call, OWNER), "codex");
+    assert.equal(brokenDefault.state, "ready", JSON.stringify(brokenDefault));
+    return { running, blocked, brokenFallback, brokenDefault };
+  });
 
   await step("a starter opens while no AI is connected", async () => {
     await stopHost();
     await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
     await writeFile(fakeState, "signed-out");
     host = await startHost(join(root, "user-data-starter"));
-    return createStarter(await login(OWNER), { app: "rocket", language: "pl" });
+    return createStarter(await login(call, OWNER), { app: "rocket", language: "pl" });
   });
 
   await step("a signed-out provider keeps its own catalog instruction", async () => {
     const instruction = sourceText("error.provider.deepseekSignIn");
-    assert.equal(newAgentRefusal(new Error(instruction), "deepseek")?.message, instruction);
+    assert.equal(providerRefusal(new Error(instruction), "deepseek")?.message, instruction);
     assert.equal(
-      newAgentRefusal(new Error(PRIVATE_REASON), "deepseek")?.message,
+      providerRefusal(new Error(PRIVATE_REASON), "deepseek")?.message,
       sourceText("error.agent.providerNotConnected", { provider: "DeepSeek" }),
     );
-    assert.equal(newAgentRefusal(new Error(instruction), null), null);
+    assert.equal(providerRefusal(new Error(instruction), null), null);
     return { instruction };
   });
 
@@ -827,9 +907,86 @@ try {
     await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
     await writeFile(fakeState, "ready");
     host = await startHost(join(root, "user-data-signed-out"));
-    const created = await create(await login(OWNER), "signed-in");
+    const created = await create(await login(call, OWNER), "signed-in");
     assert.equal(created.status, 201);
-    return { status: created.status };
+    const readiness = await phoneReadiness(await login(call, OWNER));
+    assert.deepEqual(readiness, { state: "ready", other: null });
+    return { status: created.status, readiness };
+  });
+
+  const claudeRefused = {
+    status: 409,
+    body: { error: sourceText("error.agent.providerNotConnected", { provider: "Claude" }) },
+  };
+  const toClaude = { provider: "claude", model: CLAUDE_MODEL, reasoningEffort: "medium" };
+  const runtimeOf = (id: string) => {
+    const agent = current()
+      .agents.listAgents()
+      .find((item) => item.id === id);
+    return { provider: agent?.provider, pending: agent?.pendingRuntime ?? null };
+  };
+  const switchNow = (token: string, id: string) =>
+    call("PATCH", TEAM_API_ROUTES.agent.one(id), { token, body: toClaude });
+  const switchOrQueue = (token: string, id: string) =>
+    call("POST", AGENT_PENDING_RUNTIME_ROUTES.update, { token, body: { agentId: id, ...toClaude } });
+
+  await step("an idle agent stays on its provider when Claude is signed out, and the host says why", async () => {
+    await stopHost();
+    host = await startHost(join(root, "user-data-switch"), ["codex", "claude"]);
+    const token = await login(call, OWNER);
+    const { id } = await create(token, "switch");
+    assert.ok(id);
+    await settled(id);
+    const listed = (await current().agents.listModels()).some(
+      (model) => model.provider === "claude" && model.id === CLAUDE_MODEL,
+    );
+    assert.ok(listed, "The signed-out Claude lists no model, so this check proves nothing.");
+    assert.deepEqual(await switchNow(token, id), claudeRefused);
+    assert.deepEqual(await switchOrQueue(token, id), claudeRefused);
+    assert.deepEqual(runtimeOf(id), { provider: "codex", pending: null });
+    return claudeRefused;
+  });
+
+  await step("a working agent does not queue a switch to a signed-out Claude", async () => {
+    const token = await login(call, OWNER);
+    const { id } = await create(token, HELD_TURN);
+    assert.ok(id);
+    await waitFor("the held turn", () => turns().some((turn) => turn.text.includes(HELD_TURN)), STEP_DEADLINE_MS);
+    assert.deepEqual(await switchOrQueue(token, id), claudeRefused);
+    assert.deepEqual(runtimeOf(id), { provider: "codex", pending: null });
+    return claudeRefused;
+  });
+
+  await step("after Claude signs in, the same switch works", async () => {
+    await writeFile(fakeClaudeState, "signed-in");
+    const token = await login(call, OWNER);
+    const { id } = await create(token, "claude-ready");
+    assert.ok(id);
+    await settled(id);
+    const switched = await switchNow(token, id);
+    assert.equal(switched.status, 200, JSON.stringify(switched.body));
+    assert.deepEqual(runtimeOf(id), { provider: "claude", pending: null });
+    return { status: switched.status };
+  });
+
+  await step("a switch to a provider that breaks keeps the unknown reason hidden", async () => {
+    const id = current()
+      .agents.listAgents()
+      .find((agent) => agent.provider === "claude")?.id;
+    assert.ok(id);
+    await stopHost();
+    await writeFile(fakeState, "broken");
+    host = await startHost(join(root, "user-data-switch"), ["codex", "claude"]);
+    const refused = await call("PATCH", TEAM_API_ROUTES.agent.one(id), {
+      token: await login(call, OWNER),
+      body: { provider: "codex", model: "gpt-6-luna", reasoningEffort: "medium" },
+    });
+    assert.deepEqual(refused, { status: 500, body: { error: sourceText("error.team.requestFailed") } });
+    assert.deepEqual(runtimeOf(id), { provider: "claude", pending: null });
+    await stopHost();
+    await writeFile(fakeState, "ready");
+    host = await startHost(join(root, "user-data-signed-out"));
+    return refused;
   });
 
   await step("a new agent with no model of its own starts on the default model and effort of the host", async () => {

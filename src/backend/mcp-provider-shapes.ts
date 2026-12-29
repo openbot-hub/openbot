@@ -14,7 +14,7 @@ import {
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Option, Schema } from "effect";
-import { agentLaunchPath, isExecutable, isWindowsRunnable, windowsPathExtensions } from "./cli";
+import { agentLaunchPath, isExecutable, isWindowsRunnable, windowsLaunchPath, windowsPathExtensions } from "./cli";
 import { withDockerInit } from "./docker-init";
 import { causeHelpers } from "./effect-boundary";
 import { isMissingFileError } from "./file-errors";
@@ -44,6 +44,7 @@ export interface McpEndpoint {
   url: string;
   authorization: string | null;
   proxied: boolean;
+  signInEnded?: () => boolean;
 }
 
 export interface McpEndpointRefusal {
@@ -58,6 +59,7 @@ export type McpEndpointSource = (
 export type McpReconnectSource = (mcpServerId: string) => number;
 
 export const MCP_RECONNECT_HEADER = "X-OpenBot-Reconnect";
+const MCP_RECONNECT_ENV = "OPENBOT_MCP_RECONNECT";
 export const GITHUB_TEXT_PAGES_HEADER = "x-openbot-github-text-pages";
 
 type McpDropReason =
@@ -70,6 +72,7 @@ type McpDropReason =
   | "failed_in_provider"
   | "unsupported_schema"
   | "unsupported_tool_name"
+  | "tools_left_out"
   | "schema_check_pending";
 
 export interface McpServerDrop {
@@ -81,9 +84,15 @@ export interface McpServerDrop {
 
 export type McpDropReporter = (provider: AgentProviderId, drops: readonly McpServerDrop[]) => void;
 
+export interface McpToolFilter {
+  server: string;
+  accepts: (name: string, inputSchema: unknown, tool: unknown) => boolean;
+}
+
 export interface McpHandoff<T> {
   servers: T;
   dropped: McpServerDrop[];
+  filters?: McpToolFilter[];
 }
 
 const WORKING_DIRECTORY_UNSUPPORTED = "This provider cannot start a server in a working directory.";
@@ -102,6 +111,7 @@ export type UsableMcpServer =
       url: string;
       authorization: string | null;
       proxied: boolean;
+      signInEnded?: () => boolean;
       error?: undefined;
       reason?: undefined;
     }
@@ -140,6 +150,31 @@ export function mcpAgentParam(params: unknown): string | null {
   return isDynamicRecord(params) && typeof params.openbotAgentId === "string" ? params.openbotAgentId : null;
 }
 
+export function withoutMcpServersParam(params: unknown): boolean {
+  return isDynamicRecord(params) && params.withoutMcpServers === true;
+}
+
+export interface SessionMcpScope {
+  agentId: string | null;
+  computerUse: boolean;
+  withoutMcpServers: boolean;
+}
+
+export function sessionMcpScope(params: unknown): SessionMcpScope {
+  return {
+    agentId: mcpAgentParam(params),
+    computerUse: computerUseParam(params),
+    withoutMcpServers: withoutMcpServersParam(params),
+  };
+}
+
+export function sessionMcpServers(
+  source: McpServerSource | undefined,
+  { agentId, computerUse, withoutMcpServers }: SessionMcpScope,
+): readonly McpServerConfig[] {
+  return withoutMcpServers ? [] : agentMcpServers(source?.(agentId) ?? [], computerUse);
+}
+
 export const usableMcpServers = Effect.fnUntraced(function* (
   configs: readonly McpServerConfig[],
   tools: McpToolRuntimes = NO_MCP_TOOL_RUNTIMES,
@@ -165,8 +200,8 @@ export const usableMcpServer = Effect.fnUntraced(function* (
     if ("error" in resolved) return { config, error: resolved.error, reason: "unusable" };
     return { config, command: "", args: [], workingDirectory: "", path: null, ...resolved };
   }
-  const configured = mcpEnvironment(config).PATH;
-  const path = appendToolRuntimes(configured ?? (yield* agentLaunchPath()), tools.binDirectories);
+  const environment = mcpEnvironment(config);
+  const path = appendToolRuntimes(environment.PATH ?? (yield* defaultMcpPath(environment)), tools.binDirectories);
   const catalog = tools.catalogCommand?.(config) ?? null;
   if (catalog !== null && catalog !== "pending")
     return {
@@ -204,6 +239,12 @@ export const usableMcpServer = Effect.fnUntraced(function* (
     authorization: null,
     proxied: false,
   };
+});
+
+const defaultMcpPath = Effect.fn("McpShape.defaultPath")(function* (environment: Record<string, string>) {
+  if (process.platform !== "win32") return yield* agentLaunchPath();
+  const setsOwnPath = Object.keys(environment).some((name) => name.toUpperCase() === "PATH");
+  return setsOwnPath ? null : yield* windowsLaunchPath();
 });
 
 function currentManagedCommand(command: string, tools: McpToolRuntimes): string | null {
@@ -441,8 +482,21 @@ export function acpMcpServerName(
   return own.includes(renamed) || isReservedMcpServerName(renamed) ? name : renamed;
 }
 
+function joinUnderscores(name: string): string {
+  return name.replace(/_{2,}/gu, "_").replace(/_+$/u, "");
+}
+
+const DEVIN_NAME_HASH_LENGTH = 8;
+
+export function devinMcpServerName(name: string): string {
+  const joined = joinUnderscores(name);
+  if (joined === name) return name;
+  const hash = createHash("sha256").update(name).digest("hex").slice(0, DEVIN_NAME_HASH_LENGTH);
+  return `${joined || "server"}_${hash}`;
+}
+
 export function grokMcpServerName(name: string): string {
-  const joined = name.replace(/_{2,}/gu, "_").replace(/_+$/u, "");
+  const joined = joinUnderscores(name);
   if (joined === "") return "server";
   return /^[A-Za-z_]/u.test(joined) ? joined : `_${joined}`;
 }
@@ -646,7 +700,7 @@ export function codexDirectMcpNamespaces(servers: Readonly<Record<string, CodexM
   return Object.hasOwn(servers, COMPUTER_USE_MCP_SERVER_NAME) ? [`mcp__${COMPUTER_USE_MCP_SERVER_NAME}`] : [];
 }
 
-export function codexDeferredMcpServers(configs: readonly McpServerConfig[]): McpServerConfig[] {
+export function searchableMcpServers(configs: readonly McpServerConfig[]): McpServerConfig[] {
   return configs.filter((config) => config.enabled && config.id !== COMPUTER_USE_MCP_SERVER_ID);
 }
 
@@ -657,6 +711,7 @@ export function openCodeMcpServers(configs: readonly McpServerConfig[]): McpServ
 export function codexMcpServers(
   servers: readonly UsableMcpServer[],
   own: CodexOwnTransports = {},
+  reconnects: McpReconnectSource = () => 0,
 ): McpHandoff<Record<string, CodexMcpServer>> {
   const record: Record<string, CodexMcpServer> = {};
   const dropped: McpServerDrop[] = [];
@@ -670,11 +725,12 @@ export function codexMcpServers(
       dropped.push({ name: server.config.name, reason: "name_conflict", detail: NAME_CONFLICT });
       continue;
     }
+    const reconnect = reconnects(server.config.id);
     if (server.config.transport === "stdio") {
       record[name] = {
         command: server.command,
         args: server.args,
-        env: mcpLaunchEnvironment(server),
+        env: withReconnectValue(mcpLaunchEnvironment(server), MCP_RECONNECT_ENV, reconnect),
         startup_timeout_sec: CODEX_STDIO_STARTUP_TIMEOUT_SEC,
         ...(server.workingDirectory ? { cwd: server.workingDirectory } : {}),
       };
@@ -684,11 +740,16 @@ export function codexMcpServers(
         headers[GITHUB_TEXT_PAGES_HEADER] = "1";
       record[name] = {
         url: server.url,
-        http_headers: headers,
+        http_headers: withReconnectValue(headers, MCP_RECONNECT_HEADER, reconnect),
       };
     }
   }
   return { servers: record, dropped };
+}
+
+function withReconnectValue(values: Record<string, string>, name: string, reconnect: number): Record<string, string> {
+  const taken = Object.keys(values).some((key) => key.toLowerCase() === name.toLowerCase());
+  return reconnect === 0 || taken ? values : { ...values, [name]: String(reconnect) };
 }
 
 export function mcpFingerprintValues(configs: readonly McpServerConfig[]): string[] {
@@ -698,7 +759,7 @@ export function mcpFingerprintValues(configs: readonly McpServerConfig[]): strin
       [
         config.name,
         config.transport,
-        config.command,
+        fingerprintCommand(config),
         config.args.join("\u0000"),
         config.envPassthrough.join("\u0000"),
         config.env.map((pair) => pair.key).join("\u0000"),
@@ -709,6 +770,11 @@ export function mcpFingerprintValues(configs: readonly McpServerConfig[]): strin
       ].join("\u0001"),
     )
     .sort();
+}
+
+function fingerprintCommand(config: McpServerConfig): string {
+  if (config.id !== COMPUTER_USE_MCP_SERVER_ID) return config.command;
+  return config.command.replace("/CuaDriver.app/Contents/MacOS/", "/");
 }
 
 function secretDigest(config: McpServerConfig): string {
