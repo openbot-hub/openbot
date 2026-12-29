@@ -323,6 +323,7 @@ interface LiveSession {
 interface SentAsk {
   readonly words: ReadonlySet<string>;
   readonly awaitingTranscript: boolean;
+  readonly heardUser: boolean;
   readonly deliveryId: string;
 }
 
@@ -587,6 +588,7 @@ export class LiveVoice {
     removeLast(session.unsentRequests, text);
     if (pending) pending.request = text;
     const last = session.lastAsk;
+    const lastFailed = last !== null && this.#hooks.reply(session.agentId, last.deliveryId)?.success === false;
     const entries = session.heard.filter((entry) => entry.userLines <= userLines);
     const heard = entries.map((entry) => entry.line);
     const partial = takePartial(session, pending);
@@ -594,7 +596,9 @@ export class LiveVoice {
     if (last?.awaitingTranscript) {
       const first = heard.findIndex((line) => line.role === "user");
       const line = heard[first];
-      if (line && last.words.has(requestWords(line.text))) heard.splice(first, 1);
+      const saidAfterFailure =
+        lastFailed && (last.heardUser || heard.slice(0, first).some((earlier) => earlier.fromAgent));
+      if (line && !saidAfterFailure && last.words.has(requestWords(line.text))) heard.splice(first, 1);
     }
     const said = heard
       .slice(heard.findLastIndex((line) => line.role === "assistant" && !line.fromAgent) + 1)
@@ -608,8 +612,9 @@ export class LiveVoice {
       return;
     }
     const words = requestWords(text);
-    const repeated = last?.words.has(words) ? last : null;
-    if (repeated && !said && this.#hooks.reply(session.agentId, repeated.deliveryId)?.success !== false) return;
+    const repeated = last?.words.has(words) === true;
+    const heardUser = heard.some((line) => line.role === "user");
+    if (repeated && !said && !(lastFailed && heardUser)) return;
     session.heard.splice(0, entries.length);
     if (session.queueNotice) this.#updateQueueNotice(session);
     const since = Date.now();
@@ -647,7 +652,12 @@ export class LiveVoice {
         onSuccess: (deliveryId) => {
           const { waiting } = withoutRequests(transcripts, session.awaitedRequests);
           session.awaitedRequests = heardRequest ? waiting : [...waiting, { afterLines: userLines, text: request }];
-          session.lastAsk = { words: new Set([words, requestWords(request)]), awaitingTranscript: !said, deliveryId };
+          session.lastAsk = {
+            words: new Set([words, requestWords(request)]),
+            awaitingTranscript: !said,
+            heardUser,
+            deliveryId,
+          };
           keepUnsent(session, request, linesOutsidePrompt(heard));
           if (!session.threadId) return;
           session.updates.set(deliveryId, { since, texts: new Set(), said: new Set(), speech: new Map() });
