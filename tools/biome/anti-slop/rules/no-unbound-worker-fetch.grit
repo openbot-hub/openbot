@@ -4,7 +4,8 @@ language js(typescript)
 
 or {
   `fetch: fetch`,
-  `fetch: globalThis.fetch`
+  `fetch: globalThis.fetch`,
+  JsShorthandPropertyObjectMember(name = `fetch`)
 } as $entry where {
   register_diagnostic(
     span=$entry,

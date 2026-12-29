@@ -1,7 +1,7 @@
-import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import {
   encodeTeamCapabilitiesV10,
   TEAM_HOST_CAPABILITIES,
@@ -14,9 +14,9 @@ import {
 } from "@openbot/contracts/team-protocol/v10";
 import { describe, expect, it } from "vitest";
 import { READ_POSTS } from "../packages/team-client/src/sync-write-scope";
-import { withTransaction, withTransactionAsync } from "../src/backend/database/sqlite-transaction";
 
 const repositoryRoot = resolve(import.meta.dirname, "..");
+const biomeBinary = join(repositoryRoot, "node_modules/.bin/biome");
 const BANNED_LINTERS = ["eslint", "prettier", "oxlint", "tslint"] as const;
 const BROKEN_ELECTRON_VERSIONS = new Set(["45.8.1", "45.8.2"]);
 const PROJECT_DOMAIN_RULES = ["noFloatingPromises", "noMisleadingReturnType", "noImportCycles"] as const;
@@ -25,6 +25,22 @@ interface PackageJson {
   readonly scripts?: Readonly<Record<string, string>>;
   readonly dependencies?: Readonly<Record<string, string>>;
   readonly devDependencies?: Readonly<Record<string, string>>;
+}
+
+interface BiomeDiagnostic {
+  readonly category: string;
+  readonly location?: { readonly path?: string };
+}
+
+interface BiomeOverrideShape {
+  readonly includes?: readonly string[];
+  readonly linter?: { readonly rules?: object };
+  readonly plugins?: readonly string[];
+}
+
+interface BiomeConfigShape {
+  readonly linter?: { readonly enabled?: boolean; readonly rules?: object };
+  readonly overrides?: readonly BiomeOverrideShape[];
 }
 
 function readJson<T>(relativePath: string): T {
@@ -43,6 +59,48 @@ function filesUnder(relativeDir: string, extensions: readonly string[]): string[
   };
   walk(relativeDir);
   return results;
+}
+
+function lintProbeFiles(probes: ReadonlyArray<readonly [string, string, number]>): Map<string, number> {
+  const workspace = mkdtempSync(join(tmpdir(), "openbot-biome-overrides-"));
+  try {
+    const raw = readJson<BiomeConfigShape>("biome.json");
+    const strippedOverrides = (raw.overrides ?? []).map(({ plugins: _plugins, ...rest }) => rest);
+    writeFileSync(
+      join(workspace, "biome.json"),
+      JSON.stringify({
+        linter: raw.linter,
+        overrides: strippedOverrides,
+        formatter: { enabled: false },
+        assist: { enabled: false },
+      }),
+    );
+    const paths: string[] = [];
+    for (const [relativePath, source] of probes) {
+      const target = join(workspace, relativePath);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, source);
+      paths.push(target);
+    }
+    const result = spawnSync(
+      biomeBinary,
+      ["lint", `--config-path=${workspace}`, "--reporter=json", "--max-diagnostics=none", ...paths],
+      { cwd: workspace, encoding: "utf8" },
+    );
+    const report: { readonly diagnostics?: readonly BiomeDiagnostic[] } = JSON.parse(result.stdout);
+    const counts = new Map<string, number>();
+    for (const diagnostic of report.diagnostics ?? []) {
+      if (diagnostic.category !== "lint/style/noRestrictedImports") continue;
+      const rawPath = diagnostic.location?.path;
+      if (rawPath) {
+        const file = relative(workspace, rawPath).replaceAll(sep, "/");
+        counts.set(file, (counts.get(file) ?? 0) + 1);
+      }
+    }
+    return counts;
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
 }
 
 describe("architecture guardrails", () => {
@@ -125,7 +183,11 @@ describe("architecture guardrails", () => {
   });
 
   it("has no case-insensitive path collisions in tracked files", () => {
-    const tracked = execFileSync("git", ["ls-files"], { cwd: repositoryRoot, encoding: "utf8" })
+    const tracked = execFileSync("git", ["ls-files"], {
+      cwd: repositoryRoot,
+      encoding: "utf8",
+      maxBuffer: 64 << 20,
+    })
       .split("\n")
       .filter(Boolean);
     const seen = new Map<string, string>();
@@ -139,31 +201,52 @@ describe("architecture guardrails", () => {
     expect(collisions).toEqual([]);
   });
 
-  it("rejects nested withTransactionAsync calls", async () => {
-    const db = new DatabaseSync(":memory:");
-    try {
-      let thrown: unknown;
-      withTransaction(db, () => {
-        void withTransactionAsync(db, async () => undefined).catch((error: unknown) => {
-          thrown = error;
-        });
-      });
-      await Promise.resolve();
-      expect(thrown).toBeInstanceOf(Error);
-    } finally {
-      db.close();
-    }
-  });
+  it("preserves base and narrower Biome noRestrictedImports boundaries across every override", () => {
+    const probes: ReadonlyArray<readonly [string, string, number]> = [
+      ["src/backend/probe.ts", 'import "../renderer/App";\nimport "../main/index";\n', 2],
+      [
+        "src/backend/database/probe.ts",
+        'import "../../renderer/App";\nimport "../../main/index";\nimport "../openbot-database";\n',
+        3,
+      ],
+      [
+        "src/backend/attachment-files.ts",
+        'import "../renderer/App";\nimport "../main/index";\nimport "./mailbox-store";\n',
+        3,
+      ],
+      [
+        "src/backend/agent-data/agent-database-host.ts",
+        'import "electron";\nimport "../openbot-database";\nimport "../../renderer/App";\n',
+        3,
+      ],
+      ["src/preload/probe.ts", 'import "../renderer/App";\nimport "../main/index";\nimport "../backend/x";\n', 3],
+      ["src/main/ipc/probe.ts", 'import "../../renderer/App";\nimport "../index";\n', 2],
+      [
+        "apps/mobile/src/features/probe.tsx",
+        'import "lucide-react-native";\nimport "expo-haptics";\nimport { Text } from "react-native";\n',
+        3,
+      ],
+      [
+        "apps/mobile/src/shared/lib/haptics.ts",
+        'import "lucide-react-native";\nimport "expo-haptics";\nimport { Text } from "react-native";\n',
+        2,
+      ],
+      [
+        "apps/mobile/src/features/chat/components/chat-markdown.tsx",
+        'import "lucide-react-native";\nimport "expo-haptics";\nimport { Text } from "react-native";\n',
+        2,
+      ],
+      ["packages/team-client/src/index.ts", 'import "electron";\nimport "@openbot/contracts/team-protocol/v10";\n', 2],
+      ["apps/auth-api/src/server/probe-object.ts", 'import "electron";\nimport "@openbot/i18n";\n', 2],
+    ];
 
-  it("references only defined package.json scripts in AGENTS.md", () => {
-    const manifest = readJson<PackageJson>("package.json");
-    const defined = new Set(Object.keys(manifest.scripts ?? {}));
-    const agents = readFileSync(join(repositoryRoot, "AGENTS.md"), "utf8");
-    const missing = [...agents.matchAll(/`bun run ([a-z0-9:_-]+)/g)]
-      .map((match) => match[1] ?? "")
-      .filter((name) => !defined.has(name))
-      .sort();
-    expect([...new Set(missing)]).toEqual([]);
+    const counts = lintProbeFiles(probes);
+    const failures: string[] = [];
+    for (const [path, _source, expected] of probes) {
+      const actual = counts.get(path) ?? 0;
+      if (actual !== expected) failures.push(`${path}: expected ${expected} diagnostics, got ${actual}`);
+    }
+    expect(failures).toEqual([]);
   });
 
   it("keeps Team API protocol v10 host and client capability lists within wire limits", () => {

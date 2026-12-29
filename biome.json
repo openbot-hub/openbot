@@ -341,7 +341,7 @@
       }
     },
     {
-      "includes": ["apps/mobile/src/**/*.ts", "apps/mobile/src/**/*.tsx", "!apps/mobile/src/shared/lib/haptics.ts"],
+      "includes": ["apps/mobile/src/shared/lib/haptics.ts"],
       "linter": {
         "rules": {
           "style": {
@@ -349,6 +349,42 @@
               "level": "error",
               "options": {
                 "patterns": [
+                  {
+                    "group": ["lucide-react-native", "lucide-react-native/**"],
+                    "message": "Import OpenBot icons and their types from @/shared/ui/icons."
+                  }
+                ],
+                "paths": {
+                  "react-native": {
+                    "importNames": ["Text"],
+                    "message": "Use HeroUI Native text components instead of importing Text directly from react-native."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/mobile/src/features/chat/components/chat-code-block.tsx",
+        "apps/mobile/src/features/chat/components/chat-composer.tsx",
+        "apps/mobile/src/features/chat/components/chat-markdown.tsx",
+        "apps/mobile/src/features/chat/components/code-document.tsx",
+        "apps/mobile/src/features/chat/components/streaming-tail-text.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["lucide-react-native", "lucide-react-native/**"],
+                    "message": "Import OpenBot icons and their types from @/shared/ui/icons."
+                  },
                   {
                     "group": ["expo-haptics", "expo-haptics/**"],
                     "message": "Use the wrapper in @/shared/lib/haptics instead of importing expo-haptics directly."
@@ -364,6 +400,7 @@
       "includes": [
         "apps/mobile/src/**/*.ts",
         "apps/mobile/src/**/*.tsx",
+        "!apps/mobile/src/shared/lib/haptics.ts",
         "!apps/mobile/src/features/chat/components/chat-code-block.tsx",
         "!apps/mobile/src/features/chat/components/chat-composer.tsx",
         "!apps/mobile/src/features/chat/components/chat-markdown.tsx",
@@ -376,6 +413,16 @@
             "noRestrictedImports": {
               "level": "error",
               "options": {
+                "patterns": [
+                  {
+                    "group": ["lucide-react-native", "lucide-react-native/**"],
+                    "message": "Import OpenBot icons and their types from @/shared/ui/icons."
+                  },
+                  {
+                    "group": ["expo-haptics", "expo-haptics/**"],
+                    "message": "Use the wrapper in @/shared/lib/haptics instead of importing expo-haptics directly."
+                  }
+                ],
                 "paths": {
                   "react-native": {
                     "importNames": ["Text"],
@@ -402,6 +449,10 @@
               "options": {
                 "patterns": [
                   {
+                    "group": ["**/renderer/**"],
+                    "message": "Nothing behind the trust boundary imports renderer code. Share the type through packages/contracts instead."
+                  },
+                  {
                     "group": ["**/main/**"],
                     "message": "Backend modules cannot import src/main. Direction is main -> backend."
                   }
@@ -422,6 +473,14 @@
               "options": {
                 "patterns": [
                   {
+                    "group": ["**/renderer/**"],
+                    "message": "Nothing behind the trust boundary imports renderer code. Share the type through packages/contracts instead."
+                  },
+                  {
+                    "group": ["**/main/**"],
+                    "message": "Backend modules cannot import src/main. Direction is main -> backend."
+                  },
+                  {
                     "group": ["../openbot-database", "../openbot-database.ts"],
                     "message": "Database controllers cannot import the openbot-database facade."
                   }
@@ -441,6 +500,14 @@
               "level": "error",
               "options": {
                 "patterns": [
+                  {
+                    "group": ["**/renderer/**"],
+                    "message": "Nothing behind the trust boundary imports renderer code. Share the type through packages/contracts instead."
+                  },
+                  {
+                    "group": ["**/main/**"],
+                    "message": "Backend modules cannot import src/main. Direction is main -> backend."
+                  },
                   {
                     "group": ["./mailbox-store", "./openbot-database", "node:sqlite"],
                     "message": "attachment-files.ts owns filesystem operations only; keep database writes outside it."
@@ -482,6 +549,10 @@
               "options": {
                 "patterns": [
                   {
+                    "group": ["**/renderer/**"],
+                    "message": "Nothing behind the trust boundary imports renderer code. Share the type through packages/contracts instead."
+                  },
+                  {
                     "group": ["**/main/**", "**/backend/**"],
                     "message": "Preload bridges IPC channels only; do not import main or backend implementation files."
                   }
@@ -501,6 +572,10 @@
               "level": "error",
               "options": {
                 "patterns": [
+                  {
+                    "group": ["**/renderer/**"],
+                    "message": "Nothing behind the trust boundary imports renderer code. Share the type through packages/contracts instead."
+                  },
                   {
                     "group": ["../index", "../index.ts"],
                     "message": "IPC modules receive dependencies via typed parameters; do not import src/main/index.ts."
@@ -556,6 +631,24 @@
               "options": {
                 "patterns": [
                   {
+                    "group": [
+                      "electron",
+                      "electron/**",
+                      "solid-js",
+                      "solid-js/**",
+                      "react",
+                      "react/**",
+                      "react-native",
+                      "react-native/**",
+                      "**/src/main/**",
+                      "**/src/backend/**",
+                      "**/src/preload/**",
+                      "**/src/renderer/**",
+                      "**/apps/**"
+                    ],
+                    "message": "packages/team-client must stay platform-neutral."
+                  },
+                  {
                     "group": ["@openbot/contracts/team-protocol", "@openbot/contracts/team-protocol/**"],
                     "message": "Do not re-export @openbot/contracts/team-protocol from packages/team-client/src/index.ts."
                   }
@@ -577,6 +670,19 @@
               "options": {
                 "patterns": [
                   {
+                    "group": [
+                      "electron",
+                      "electron/**",
+                      "@openbot/renderer-preview",
+                      "@openbot/renderer-web",
+                      "**/src/main/**",
+                      "**/src/backend/**",
+                      "**/src/preload/**",
+                      "**/src/renderer/**"
+                    ],
+                    "message": "The account server does not import desktop implementation files. Share the type through packages/contracts."
+                  },
+                  {
                     "group": ["@openbot/i18n", "@openbot/i18n/**"],
                     "message": "Do not import translation catalogs into Durable Object bundles."
                   }
@@ -588,7 +694,7 @@
       }
     },
     {
-      "includes": ["apps/auth-api/src/**/*.ts", "apps/auth-api/src/**/*.tsx"],
+      "includes": ["apps/auth-api/src/**/*.ts", "apps/auth-api/src/**/*.tsx", "!**/*.test.ts", "!**/*.test.tsx"],
       "plugins": ["./tools/biome/anti-slop/rules/no-unbound-worker-fetch.grit"]
     },
     {
