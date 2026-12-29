@@ -609,6 +609,10 @@ function execute(thread, params, reply) {
       return finish("completed");
     }
     if (current.includes("codex-silent")) return finish("failed");
+    if (current.includes("codex-result-blocked")) {
+      turn.error = { message: "This request was blocked for safety reasons.", codexErrorInfo: "cyberPolicy" };
+      return finish("failed");
+    }
     if (current.includes("codex-result-error")) {
       turn.error = { message: "stream disconnected before completion: error sending request for url" };
       return finish("failed");
@@ -2360,6 +2364,19 @@ try {
       return { switches, models: [CODEX_MODEL, BACKUP] };
     });
   }
+
+  await check("a safety block that Codex gives only in the turn result does not reach the backup", async () => {
+    await restart();
+    const agent = await createCodex("Codex blocked", automaticBackups);
+    const before = turns().length;
+    const outcome = await send(agent.id, "codex-result-blocked");
+    assert.equal(outcome.status, "failed", "The blocked message fails.");
+    assert.equal(agentOf(agent.id).provider, "codex", "The agent stays on its model.");
+    const later = await send(agent.id, "a later message");
+    assert.equal(later.status, "completed", `The next message runs on the same model: ${later.error}`);
+    assert.deepEqual(modelsSince(before), [], "No backup model gets the blocked prompt.");
+    return { error: outcome.error };
+  });
 
   await check("a silent Codex failure with no ready backup keeps its stop notice", async () => {
     writeFileSync(usageWindowFile, String(Math.floor(Date.now() / 1000) - 3600));

@@ -4403,11 +4403,13 @@ export class TurnLifecycle {
         const reported = getString(turn, "status") ?? "completed";
         if (this.#leftForRestartRecovery(agentId, threadId, turnId, reported, turn?.quietStop === true)) return;
         const resultError = getRecord(turn, "error");
+        const safetyBlocked = isCodexSafetyBlock(source.provider, resultError);
         if (
           reported === "failed" &&
           source.provider === "codex" &&
+          this.#runningTurns.has(turnId) &&
           getString(resultError, "message") &&
-          !isCodexSafetyBlock(source.provider, resultError) &&
+          !safetyBlocked &&
           !this.#turnErrors.has(turnId)
         ) {
           yield* this.handleNotification(
@@ -4418,6 +4420,7 @@ export class TurnLifecycle {
         }
         const silentFailure =
           reported === "failed" &&
+          !safetyBlocked &&
           this.#runningTurns.get(turnId)?.produced === false &&
           !this.#quietEmptyAnswers.has(turnId) &&
           this.#hooks.mayFailOver(agentId, turnId);
