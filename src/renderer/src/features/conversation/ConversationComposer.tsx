@@ -1168,7 +1168,7 @@ export function ConversationComposer() {
                       ? t("composer.placeholder.answer")
                       : messageLabel())
               }
-              suggestion={voiceStatusText() ? undefined : promptSuggestion()}
+              suggestion={promptSuggestion()}
               onDismissSuggestion={dismissPromptSuggestion}
               ariaLabel={channel ? t("channel.composer.label") : messageLabel()}
               focusRequest={composerFocusRequest()}
