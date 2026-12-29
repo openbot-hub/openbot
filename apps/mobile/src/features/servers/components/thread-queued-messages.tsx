@@ -1,6 +1,6 @@
 import type { AgentTaskQueuedMessage } from "@openbot/contracts/ipc";
 import { Typography } from "heroui-native";
-import { useRef } from "react";
+import { type RefObject, useRef } from "react";
 import { Pressable, View } from "react-native";
 import { ExpandChevron, useActivityColors } from "@/features/chat/components/chat-activity-line";
 import { ChatFoldPanel, useChatFold } from "@/features/chat/components/chat-fold";
@@ -13,7 +13,7 @@ import { Clock } from "@/shared/ui/icons";
 type QueuedMessages = readonly AgentTaskQueuedMessage[];
 
 interface FoldScroll {
-  onOpen: () => void;
+  onOpen: (listHeight: RefObject<number>) => Promise<void>;
   beforeClose: (listHeight: number) => Promise<void>;
 }
 
@@ -40,10 +40,10 @@ function FoldedMessages({
 }: { messages: QueuedMessages; foldKey: string } & FoldScroll) {
   const { t } = useText();
   const colors = useActivityColors();
-  const { open, toggle } = useChatFold(foldKey, false, (opens) => {
-    if (opens) onOpen();
-  });
   const listHeight = useRef(0);
+  const { open, toggle } = useChatFold(foldKey, false, (opens) => {
+    if (opens) void onOpen(listHeight);
+  });
   const press = async () => {
     void haptics.selection();
     if (open) await beforeClose(listHeight.current);

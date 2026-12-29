@@ -802,7 +802,7 @@ function AgentTaskChat({
   const refetchConversation = conversation.refetch;
   const retryHistory = useCallback(() => void refetchConversation(), [refetchConversation]);
   const listLimit = list.data?.limit ?? 1;
-  const { showUnfolding, settleBeforeFold } = motion;
+  const { showUnfolded, settleBeforeFold } = motion;
   const taskNotes = useMemo(() => {
     const compactionRowShowsHold = task?.hold === "agent-busy" && compaction?.status === "running";
     const hold = task && !compactionRowShowsHold ? agentTaskHoldText(task, listLimit, t) : null;
@@ -818,7 +818,7 @@ function AgentTaskChat({
             {hold}
           </Typography.Paragraph>
         ) : null}
-        <ThreadQueuedMessages messages={task.queuedMessages} onOpen={showUnfolding} beforeClose={settleBeforeFold} />
+        <ThreadQueuedMessages messages={task.queuedMessages} onOpen={showUnfolded} beforeClose={settleBeforeFold} />
         {task.state === "idle" && task.outcome === "failed" ? (
           <View accessibilityRole="alert" className="gap-1 px-1">
             <Typography.Paragraph weight="medium" className="text-danger-text">
@@ -848,7 +848,7 @@ function AgentTaskChat({
     currentFailure,
     sourceText,
     compaction?.status,
-    showUnfolding,
+    showUnfolded,
     settleBeforeFold,
   ]);
 

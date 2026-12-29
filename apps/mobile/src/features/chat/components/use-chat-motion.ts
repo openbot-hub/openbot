@@ -1,6 +1,6 @@
 import { useKeyboardScrollToEnd } from "@legendapp/list/keyboard";
 import type { AnchoredEndSpaceConfig, LegendListRef } from "@legendapp/list/react-native";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, type LayoutChangeEvent, type NativeScrollEvent, type ViewInstance } from "react-native";
 import { useKeyboardHandler } from "react-native-keyboard-controller";
 import {
@@ -17,6 +17,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { perfMarks } from "@/features/screen-metrics/perf-marks";
 import { clearChartTooltips } from "@/shared/components/chart-view";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { MOTION_MS } from "@/shared/lib/motion-values";
 import { chatContentIsVisible } from "../model/chat-layout";
 import { useRowGlide } from "./use-row-glide";
 
@@ -43,7 +44,7 @@ const ARRIVAL_SETTLED_FRAMES = 2;
 const ARRIVAL_SCROLL_MS = 450;
 const ARRIVAL_REST_MS = 100;
 const FOLD_SCROLL_MS = 450;
-const FOLD_PREVIEW_HEIGHT = 120;
+const UNFOLDED_SHARE = 0.5;
 const ARRIVAL_GLIDES = 1;
 const FOCUS_SETTLED_MS = 300;
 const FIRST_COMPOSER_HEIGHT = 98;
@@ -569,10 +570,19 @@ export function useChatMotion(
     setPinnedToLatest(true);
     scrollToLatest();
   }, [scrollToLatest]);
-  const showUnfolding = useCallback(() => {
-    const roomBelow = scrollOffset.get() + header + visibleRoom() - measurements.current.content;
-    if (roomBelow < FOLD_PREVIEW_HEIGHT) pinToLatest();
-  }, [header, pinToLatest, scrollOffset, visibleRoom]);
+  const showUnfolded = useCallback(
+    async (foldHeight: RefObject<number>) => {
+      const startDrags = drags.current;
+      await new Promise((resolve) => setTimeout(resolve, MOTION_MS.open));
+      if (drags.current !== startDrags) return;
+      const room = visibleRoom();
+      const shown = Math.min(foldHeight.current, room * UNFOLDED_SHARE);
+      const offset = measurements.current.content - foldHeight.current + shown - header - room;
+      if (offset - scrollOffset.get() <= LANDED_DISTANCE) return;
+      void listRef.current?.scrollToOffset({ offset, animated: !reducedMotion });
+    },
+    [header, reducedMotion, scrollOffset, visibleRoom],
+  );
   const settleBeforeFold = useCallback(
     async (foldHeight: number) => {
       holdPosition();
@@ -786,7 +796,7 @@ export function useChatMotion(
       cancelSend,
       scrollToLatest,
       pinToLatest,
-      showUnfolding,
+      showUnfolded,
       settleBeforeFold,
       followArrival,
       jumpToRow,
@@ -842,7 +852,7 @@ export function useChatMotion(
       cancelSend,
       scrollToLatest,
       pinToLatest,
-      showUnfolding,
+      showUnfolded,
       settleBeforeFold,
       followArrival,
       jumpToRow,
