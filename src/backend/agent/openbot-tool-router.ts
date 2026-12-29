@@ -431,6 +431,7 @@ import {
   searchServerPlaces,
   searchSettingLinks,
   serverPlaceNames,
+  settingLinkDetails,
   settingLinkSummary,
 } from "./setting-links";
 import {
@@ -4378,9 +4379,11 @@ export class OpenBotToolRouter {
           next: found
             ? [
                 matches[0] && AGENT_CHANGED_SETTINGS.has(matches[0].id) ? CHANGE_OWN_MODEL_NOTE : "",
-                matches.length > 0
-                  ? "No card shows yet. Choose the one setting that does what the user wants and call show_setting again with its id."
-                  : "",
+                matches[0] && settingLinkDetails(matches[0].id)
+                  ? `No card shows yet. When "${matches[0].title}" fits the question, call show_setting with setting "${matches[0].id}" before you answer: its range, its limits and the card come only with that call. When another match fits better, call show_setting again with its id.`
+                  : matches.length > 0
+                    ? "No card shows yet. Choose the one setting that does what the user wants and call show_setting again with its id."
+                    : "",
                 serverPlaces.length > 0
                   ? "A server place has no id and no card: when it fits, give the user its steps in words, and say who can do it."
                   : "",
@@ -4415,7 +4418,7 @@ export class OpenBotToolRouter {
       });
       return openBotToolResult({
         status: "shown",
-        setting: shown,
+        setting: { ...shown, details: settingLinkDetails(setting) },
         next:
           setting === "proactivity.enabled"
             ? "Explain the relevant choice in Settings > Proactivity in the user's language. The user controls it. Do not claim that you changed it."

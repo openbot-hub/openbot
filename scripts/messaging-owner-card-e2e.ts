@@ -706,13 +706,21 @@ try {
     const result = await logged(query, pauseStart + index);
     assert.ok(result.success, query);
     const answer = JSON.parse(result.text);
-    if (voicePauseQueries.includes(query)) assert.equal(answer.matches[0]?.id, "voice.turn-pause", query);
-    else if (otherPauseQueries.includes(query))
+    if (voicePauseQueries.includes(query)) {
+      assert.equal(answer.matches[0]?.id, "voice.turn-pause", query);
+      assert.match(answer.next, /call show_setting with setting "voice\.turn-pause" before you answer/);
+      assert.doesNotMatch(JSON.stringify(answer.matches[0]), /1\.5|Push to talk|live voice/);
+    } else if (otherPauseQueries.includes(query)) {
       assert.ok(!(answer.matches ?? []).some((match: { id: string }) => match.id === "voice.turn-pause"), query);
-    else {
+      assert.doesNotMatch(answer.next, /before you answer/, query);
+    } else {
       assert.equal(answer.status, "shown");
       assert.match(answer.setting.place, /OpenBot Settings > Voice/);
       assert.match(answer.setting.place, /Settings > Voice > Conversation > Pause before sending/);
+      assert.match(answer.setting.details, /0\.1 to 10 seconds, 1\.5 by default/);
+      assert.match(answer.setting.details, /next voice conversation/);
+      assert.match(answer.setting.details, /Gemini live voice do not use it/);
+      assert.match(answer.setting.details, /Push to talk/);
     }
   }
   const afterPause = await runCauseEffect(agents.readConversationFor(agent.id, PERSON.id));

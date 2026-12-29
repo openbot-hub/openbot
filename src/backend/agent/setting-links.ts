@@ -19,6 +19,7 @@ interface SettingLinkEntry {
   about: string;
   words: string;
   phonePlace?: string;
+  details?: string;
 }
 
 const APP = "OpenBot Settings";
@@ -212,8 +213,9 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
   "voice.turn-pause": {
     title: "Pause before sending",
     place: `On a computer: ${APP} > Voice.`,
-    about:
-      "In a voice conversation with Open microphone, how long the user must be silent before OpenBot sends the words: 0.1 to 10 seconds, 1.5 by default. Choose a longer pause when OpenBot sends too early or splits a sentence. The new value applies from the next voice conversation. The computer and the phone each have their own value. Codex (GPT) live voice and Gemini live voice do not use it. Push to talk in the voice bar is the other way: OpenBot listens while the user holds the button or the keys, so a stop does not send the words.",
+    about: "How long OpenBot waits after the user stops talking in a voice conversation.",
+    details:
+      "With Open microphone, OpenBot sends the words after this silence: 0.1 to 10 seconds, 1.5 by default. Choose a longer pause when OpenBot sends too early or splits a sentence. The new value applies from the next voice conversation. The computer and the phone each have their own value. Codex (GPT) live voice and Gemini live voice do not use it. Push to talk in the voice bar is the other way: OpenBot listens while the user holds the button or the keys, so a stop does not send the words.",
     words:
       "voice conversation talk speak speech microphone silence silent quiet wait delay timeout duration detection cut cuts off interrupt early soon finish split sentence mid turn",
     phonePlace: `On the phone app: Settings > Voice > Conversation > Pause before sending. ${PHONE_VOICE_PATH}`,
@@ -465,6 +467,10 @@ export function settingLinkSummary(id: SettingLinkId): SettingLinkSummary {
   return { id, title, place: phonePlace ? `${place} ${phonePlace}` : place, about, ...(steps ? { steps } : {}) };
 }
 
+export function settingLinkDetails(id: SettingLinkId): string | undefined {
+  return SETTING_LINKS[id].details;
+}
+
 const ACCESS_LEVEL_NAMES: Record<AgentPermissionLevel, string> = {
   workspace: "Workspace only",
   ask: "Ask first",
@@ -498,7 +504,7 @@ function hits(term: string, words: readonly string[]): boolean {
 function score(queryTerms: readonly string[], entry: SettingLinkEntry, sentences: boolean) {
   const title = terms(entry.title);
   const words = terms(entry.words);
-  const rest = sentences ? terms(`${entry.about} ${entry.place}`) : [];
+  const rest = sentences ? terms(`${entry.about} ${entry.details ?? ""} ${entry.place}`) : [];
   let total = 0;
   for (const term of queryTerms) {
     if (hits(term, title)) total += 3;
