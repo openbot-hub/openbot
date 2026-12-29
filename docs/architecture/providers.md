@@ -4300,6 +4300,15 @@ provider account files or run upstream self-updaters against managed installatio
 Muse use the existing process confinement boundary. Workspace-only mode fails closed on hosts
 without confinement support.
 
+Meta's model API refuses the full request when one tool schema refers back to itself. Before a chat
+opens, `McpToolCheck` thus reads the tool list of each app. It leaves out only the tools with a loop, and a
+notice names them (#34920). `mcp-tool-filter-relay.ts` removes these tools from `tools/list` answers on
+`127.0.0.1`, for one session. A local (stdio) app with such a tool also gets `mcp-stdio-relay.ts` in front:
+OpenBot starts it in the session folder, with the short environment that Muse gives its apps and in the
+sandbox of a Workspace only agent. Both relays stop with the session. An app with no other tools is held
+back, and so is an app that does not send its tool list in 15 seconds, when no loop was found until then.
+Muse 1.5.1 and later also leave out such tools, but not a loop through `$anchor` or `$id`.
+
 ## Protocol compatibility
 
 Team API v7 adds Pi and Muse provider values. Released v1–v6 adapters remain unchanged. Older

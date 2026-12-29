@@ -1085,12 +1085,16 @@ function createTransport(
     command: server.command ?? config.command,
     args: server.args,
     ...(server.workingDirectory ? { cwd: server.workingDirectory } : {}),
-    env: {
-      ...getDefaultEnvironment(),
-      ...windowsSystemEnvironment(launchEnvironment),
-      ...launchEnvironment,
-    },
+    env: mcpStdioEnvironment(launchEnvironment),
   });
+}
+
+export function mcpStdioEnvironment(launchEnvironment: Record<string, string>): Record<string, string> {
+  return {
+    ...getDefaultEnvironment(),
+    ...windowsSystemEnvironment(launchEnvironment),
+    ...launchEnvironment,
+  };
 }
 
 const WINDOWS_SYSTEM_VARIABLES = ["COMSPEC", "PATHEXT", "PROGRAMDATA", "PROGRAMFILES(X86)", "PROGRAMW6432", "WINDIR"];
