@@ -22573,7 +22573,7 @@ try {
     await Effect.runPromise(vault.load());
     const unreadable = await vaultCall(adaToken, VAULT_ROUTES.list);
     const closedFile = readFileSync(vaultFile, "utf8");
-    const closedSave = await vaultCall(adaToken, VAULT_ROUTES.save, login);
+    const closedSave = await vaultCall(adaToken, VAULT_ROUTES.save, shopLogin);
     check(
       "a save to a Vault that the host cannot read says where the recovery steps are and keeps the file",
       errorIs(closedSave, 400, sourceText("error.vault.closed")) && readFileSync(vaultFile, "utf8") === closedFile,
