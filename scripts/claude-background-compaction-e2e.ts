@@ -768,6 +768,7 @@ async function runLargeTranscriptInNode(): Promise<CaseReport> {
     logLevel: "error",
   });
   const child = spawn("node", [...NODE_HEAP_FLAGS, bundle, LARGE_TRANSCRIPT_FLAG], {
+    env: { ...process.env, TMPDIR: root, TEMP: root },
     stdio: ["ignore", "ignore", "pipe"],
     timeout: 120_000,
   });
