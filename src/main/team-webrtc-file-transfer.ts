@@ -29,6 +29,7 @@ const FILE_PART_BYTES = FILE_CHUNK_BYTES * 16;
 const ACK_INTERVAL_BYTES = 1024 * 1024;
 const MEMORY_TRANSFER_BYTES = 4 * 1024 * 1024;
 export const TRANSFER_RESUME_MILLISECONDS = 10 * 60_000;
+const DOWNLOAD_IDLE_MILLISECONDS = 60_000;
 const STOPPED_WATCH_MILLISECONDS = 60_000;
 const SPOOL_BYTES = TEAM_PROTOCOL_V2_MAX_FILE_SET_BYTES + TEAM_PROTOCOL_V2_MAX_FILE_BYTES;
 
@@ -100,6 +101,9 @@ interface OutgoingTransfer {
 }
 
 interface IncomingWatch {
+  requestId: string;
+  lastProgressAt: number;
+  verifying: boolean;
   peerId: string;
   size: number;
   onProgress: (received: number, size: number) => void;
@@ -109,6 +113,8 @@ interface IncomingWatch {
 }
 
 export interface IncomingFileWatch {
+  stalled: Effect.Effect<never, RemoteWorkflowError>;
+  retry: (requestId: string) => void;
   end: (answered: string | null) => void;
   stop: Effect.Effect<void>;
 }
@@ -144,6 +150,7 @@ export class TeamWebRtcFileTransfer {
   readonly #resumeMilliseconds: number;
   readonly #acceptPeer: (peerId: string) => boolean;
   readonly #uploads: SessionUploads | null;
+  readonly #requestPending: ((peerId: string, requestId: string) => boolean) | undefined;
   readonly #incoming = new Map<string, IncomingTransfer>();
   readonly #outgoing = new Map<string, OutgoingTransfer>();
   readonly #writing = new Set<SpoolReservation>();
@@ -172,12 +179,14 @@ export class TeamWebRtcFileTransfer {
     resumeMilliseconds = TRANSFER_RESUME_MILLISECONDS,
     acceptPeer: (peerId: string) => boolean = () => true,
     uploads: SessionUploads | null = null,
+    requestPending?: (peerId: string, requestId: string) => boolean,
   ) {
     this.#bridge = bridge;
     this.#directory = directory;
     this.#resumeMilliseconds = resumeMilliseconds;
     this.#acceptPeer = acceptPeer;
     this.#uploads = uploads;
+    this.#requestPending = requestPending;
     bridge.on("data", this.#onData);
     bridge.on("disconnected", this.#onDisconnected);
   }
@@ -467,41 +476,72 @@ export class TeamWebRtcFileTransfer {
     );
   });
 
-  watchIncoming(peerId: string, size: number, onProgress: (received: number, size: number) => void): IncomingFileWatch {
-    const watch: IncomingWatch = { peerId, size, onProgress, transferId: null, taken: [], stopped: false };
+  watchIncoming(
+    peerId: string,
+    requestId: string,
+    size: number,
+    onProgress: (received: number, size: number) => void,
+  ): IncomingFileWatch {
+    const watch: IncomingWatch = {
+      peerId,
+      requestId,
+      size,
+      onProgress,
+      transferId: null,
+      taken: [],
+      stopped: false,
+      lastProgressAt: performance.now(),
+      verifying: false,
+    };
     for (const item of this.#watches)
       if (item.stopped && item.peerId === peerId && item.size === size && item.transferId === null)
         this.#watches.delete(item);
     this.#watches.add(watch);
+    const refuseLater = (transferId: string) => {
+      const error = new Error(sourceText("error.remote.downloadStopped"));
+      void Effect.runPromise(
+        this.#owned(
+          Effect.all(
+            [
+              this.#frames.withPermit(this.#cancelEffect(transferKey(peerId, transferId), error)),
+              this.#sendCancel(peerId, transferId, error),
+            ],
+            { concurrency: "unbounded" },
+          ),
+        ),
+      ).catch(() => undefined);
+    };
     return {
+      retry: (id) => {
+        watch.requestId = id;
+      },
+      stalled: Effect.gen({ self: this }, function* () {
+        while (!watch.verifying) {
+          const remaining = watch.lastProgressAt + DOWNLOAD_IDLE_MILLISECONDS - performance.now();
+          if (remaining > 0) yield* Effect.sleep(Math.ceil(remaining));
+          else if (!this.#connectedPeers.has(peerId) || !this.#acceptPeer(peerId))
+            yield* Effect.sleep(DOWNLOAD_IDLE_MILLISECONDS);
+          else return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.downloadTimeout")) });
+        }
+        return yield* Effect.never;
+      }),
       end: (answered) => {
         if (watch.stopped || !this.#watches.delete(watch)) return;
         const shared = [...this.#watches].some((item) => !item.stopped && item.peerId === peerId && item.size === size);
         const others = shared ? [] : watch.taken.filter((transferId) => transferId !== answered);
-        for (const transferId of others)
-          void Effect.runPromise(
-            this.#owned(
-              this.#frames.withPermit(
-                this.#refuse(peerId, transferId, new Error(sourceText("error.remote.downloadStopped"))),
-              ),
-            ),
-          ).catch(() => undefined);
+        for (const transferId of others) refuseLater(transferId);
       },
-      stop: Effect.suspend(() => {
-        if (watch.stopped) return Effect.void;
+      stop: Effect.sync(() => {
+        if (watch.stopped) return;
         watch.stopped = true;
         const { transferId } = watch;
         if (transferId === null) {
           const timer = setTimeout(() => this.#watches.delete(watch), STOPPED_WATCH_MILLISECONDS);
           timer.unref?.();
-          return Effect.void;
+          return;
         }
         this.#watches.delete(watch);
-        return this.#owned(
-          this.#frames.withPermit(
-            this.#refuse(peerId, transferId, new Error(sourceText("error.remote.downloadStopped"))),
-          ),
-        ).pipe(Effect.catch(() => Effect.void));
+        refuseLater(transferId);
       }),
     };
   }
@@ -729,9 +769,13 @@ export class TeamWebRtcFileTransfer {
   ): Effect.fn.Return<void, RemoteWorkflowError> {
     if (this.#stopped) return;
     if (isString(data)) {
-      const frame = yield* remoteDecode(() => decodeTeamProtocolV2FileControlFrame(data));
+      const frame = yield* remoteDecode(() =>
+        decodeTeamProtocolV2FileControlFrame(data, this.#requestPending !== undefined),
+      );
       const key = transferKey(peerId, frame.transferId);
       if (frame.type === "file-open") {
+        if (frame.requestId !== undefined && !this.#requestPending?.(peerId, frame.requestId))
+          return yield* this.#refuse(peerId, frame.transferId, new Error(sourceText("error.remote.downloadStopped")));
         const existing = this.#incoming.get(key);
         if (existing) {
           if (existing.size !== frame.size || existing.sha256 !== frame.sha256)
@@ -745,7 +789,10 @@ export class TeamWebRtcFileTransfer {
           return;
         }
         const watch = [...this.#watches].find(
-          (item) => item.peerId === peerId && item.transferId === null && item.size === frame.size,
+          (item) =>
+            item.peerId === peerId &&
+            item.transferId === null &&
+            (frame.requestId === undefined ? item.size === frame.size : item.requestId === frame.requestId),
         );
         if (watch?.stopped) {
           this.#watches.delete(watch);
@@ -776,6 +823,8 @@ export class TeamWebRtcFileTransfer {
         const transfer = this.#incoming.get(key);
         if (!transfer || transfer.received !== transfer.size)
           return yield* new RemoteWorkflowError({ cause: new Error("The WebRTC file is incomplete.") });
+        for (const watch of this.#watches)
+          if (watch.peerId === peerId && watch.transferId === frame.transferId) watch.verifying = true;
         const file = transfer.file;
         if (file) {
           transfer.file = null;
@@ -853,9 +902,12 @@ export class TeamWebRtcFileTransfer {
     transfer.hash?.update(fresh);
     transfer.received = end;
     this.#scheduleExpiration(key);
-    for (const watch of this.#watches)
-      if (watch.peerId === peerId && watch.transferId === chunk.transferId)
-        watch.onProgress(transfer.received, transfer.size);
+    for (const watch of this.#watches) {
+      if (watch.peerId !== peerId) continue;
+      const own = watch.transferId === chunk.transferId;
+      if (own || this.#waitsToStart(watch)) watch.lastProgressAt = performance.now();
+      if (own) watch.onProgress(transfer.received, transfer.size);
+    }
     if (transfer.received === transfer.size || transfer.received - transfer.lastAcknowledged >= ACK_INTERVAL_BYTES) {
       transfer.lastAcknowledged = transfer.received;
       yield* this.#acknowledge(transfer);
@@ -875,6 +927,10 @@ export class TeamWebRtcFileTransfer {
           () => Effect.void,
         ),
       );
+  }
+
+  #waitsToStart({ peerId, transferId }: IncomingWatch): boolean {
+    return transferId === null || this.#waitingOpens.has(transferKey(peerId, transferId));
   }
 
   #hasIncomingRoom(peerId: string, size: number): boolean {
@@ -1001,19 +1057,23 @@ export class TeamWebRtcFileTransfer {
     this.#admitWaitingOpensLater();
   });
 
-  readonly #refuse = Effect.fn("TeamFileTransfer.refuse")(function* (
-    this: TeamWebRtcFileTransfer,
-    peerId: string,
-    transferId: string,
-    error: Error,
-  ): Effect.fn.Return<void, RemoteWorkflowError> {
-    yield* this.#bridge
+  #sendCancel(peerId: string, transferId: string, error: Error) {
+    return this.#bridge
       .send(
         peerId,
         "files",
         encodeTeamProtocolV2Frame({ version: 2, type: "file-cancel", transferId, reason: error.message.slice(0, 256) }),
       )
       .pipe(Effect.catch(() => Effect.void));
+  }
+
+  readonly #refuse = Effect.fn("TeamFileTransfer.refuse")(function* (
+    this: TeamWebRtcFileTransfer,
+    peerId: string,
+    transferId: string,
+    error: Error,
+  ): Effect.fn.Return<void, RemoteWorkflowError> {
+    yield* this.#sendCancel(peerId, transferId, error);
     yield* this.#cancelEffect(transferKey(peerId, transferId), error);
   });
 

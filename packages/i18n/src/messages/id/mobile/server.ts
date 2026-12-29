@@ -121,8 +121,6 @@ export const messages = {
   "mobile.server.remoteDesktop.connecting": "Menghubungkan ke komputer…",
   "mobile.server.remoteDesktop.unsupported":
     "Server ini tidak dapat membagikan layarnya. Perbarui OpenBot di komputer.",
-  "mobile.server.remoteDesktop.notReady":
-    "Desktop jarak jauh belum disiapkan di komputer ini. Buka Pengaturan di OpenBot di komputer untuk menyiapkannya.",
   "mobile.server.remoteDesktop.offline": "Server tidak terhubung. Coba lagi saat server online.",
   "mobile.server.remoteDesktop.appUpdate": "Perbarui aplikasi untuk mengendalikan komputer.",
   "mobile.server.remoteDesktop.streamNotReady": "Komputer tidak mengirim tampilan layarnya. Coba lagi.",

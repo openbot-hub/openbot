@@ -422,7 +422,8 @@ export const messages = {
   "settings.notch.servers.description": "Pilih server yang menampilkan item di Dynamic Island.",
   "settings.notch.servers.later": "Tampilkan server yang Anda tambahkan nanti",
   "settings.notch.size.title": "Ukuran",
-  "settings.notch.size.description": "Pada layar berponi, ukuran Dynamic Island tidak pernah lebih kecil dari poni.",
+  "settings.notch.size.description":
+    "Pada layar berponi, ukuran Dynamic Island tidak pernah lebih kecil dari poni. Dengan lebar terkecil, Dynamic Island tetap di dalam poni dan hanya menampilkan status saat Anda membukanya.",
   "settings.notch.size.reset": "Kembali ke bawaan",
   "settings.notch.size.width": "Lebar",
   "settings.notch.size.height": "Tinggi",

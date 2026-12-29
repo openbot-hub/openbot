@@ -282,6 +282,7 @@ interface DecodedWebhookBody {
   occurredAt: string | null;
   data: EventJsonValue;
   deliveryId?: string | undefined;
+  record?: DynamicRecord | undefined;
 }
 
 function bodyText(body: Uint8Array): string | null {
@@ -311,14 +312,18 @@ function isEventType(value: unknown): value is string {
   return isString(value) && value.length >= 1 && value.length <= WEBHOOK_EVENT_TYPE_MAX_LENGTH;
 }
 
-function decodeWebhookBody(body: Uint8Array): DecodedWebhookBody | null {
+function decodeWebhookBody(body: Uint8Array, workflow: boolean): DecodedWebhookBody | null {
   const value = parseJsonObject(body);
-  if (!value || !isEventType(value.type)) return null;
-  if (value.occurredAt !== undefined && (!isString(value.occurredAt) || Number.isNaN(Date.parse(value.occurredAt))))
-    return null;
+  if (!value) return null;
+  const flat = workflow && !Object.hasOwn(value, "data");
+  const defaultType = flat || (workflow && value.type === undefined) ? SENDER_DEFAULT_EVENT_TYPE : null;
+  const type = isEventType(value.type) ? value.type : defaultType;
+  const occurredAt =
+    isString(value.occurredAt) && !Number.isNaN(Date.parse(value.occurredAt)) ? value.occurredAt : null;
+  if (type === null || (!flat && value.occurredAt !== undefined && occurredAt === null)) return null;
   const data = value.data ?? null;
   if (!isEventJsonValue(data)) return null;
-  return { type: value.type, occurredAt: value.occurredAt ?? null, data };
+  return { type, occurredAt, data, record: workflow ? value : undefined };
 }
 
 const ISO_DATE_PREFIX = /^\d{4}-\d{2}-\d{2}T/u;
@@ -382,8 +387,8 @@ const WEBHOOK_VERIFIERS: Record<WebhookSignatureFormat, WebhookVerifier> = {
   [URL_TOKEN_WEBHOOK_FORMAT]: verifyWebhookUrlToken,
 };
 
-function decodeDeliveryBody(input: WebhookIngressDelivery): DecodedWebhookBody | null {
-  if (input.format === undefined) return decodeWebhookBody(input.body);
+function decodeDeliveryBody(input: WebhookIngressDelivery, workflow: boolean): DecodedWebhookBody | null {
+  if (input.format === undefined) return decodeWebhookBody(input.body, workflow);
   if (input.format === STANDARD_WEBHOOKS_FORMAT) return decodeStandardWebhookBody(input.body);
   return decodeSenderWebhookBody(input.body, input.bodyType);
 }
@@ -792,7 +797,7 @@ export class HostEventsService implements HostEventsApi {
     const verify = input.format === undefined ? verifyWebhookSignature : WEBHOOK_VERIFIERS[input.format];
     const authenticated = yield* Effect.result(eventStep(() => verify(secret.success, input, input.signature)));
     if (authenticated._tag === "Failure") return refused(401, "bad_signature", ownerKind);
-    const body = decodeDeliveryBody(input);
+    const body = decodeDeliveryBody(input, ownerKind === "workflow");
     if (!body) return refused(400, "bad_body", ownerKind, true);
     const receivedAt = new Date().toISOString();
     const event = {
@@ -806,7 +811,12 @@ export class HostEventsService implements HostEventsApi {
     const { owner } = route;
     const received: ReceivedDelivery =
       owner.kind === "workflow"
-        ? yield* this.#receiveWorkflow({ workflowId: owner.id, nodeId: route.routineId, event })
+        ? yield* this.#receiveWorkflow({
+            workflowId: owner.id,
+            nodeId: route.routineId,
+            event,
+            body: body.record ?? null,
+          })
         : yield* this.#receiveRoutine(owner, route.routineId, event);
     return { status: deliveryStatus(received), received, refusal: null, ownerKind, authenticated: true };
   });

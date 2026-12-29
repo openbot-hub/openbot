@@ -93,6 +93,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "O modo automático usa o idioma do teclado com que você digita e, depois, o primeiro idioma dos ajustes do seu celular que ele aceita.",
   "mobile.settings.dictation.serviceFooter": "No Automático, o serviço de voz identifica o idioma.",
+  "mobile.settings.dictation.modelFooter":
+    "No Automático, o modelo identifica o idioma. Se você escolher um idioma, a fala em outros idiomas também pode ser escrita nele.",
   "mobile.settings.dictation.automatic": "Auto",
   "mobile.settings.dictation.otherEngineInUse":
     "{model} está em uso para o reconhecimento de voz. Ele não usa o idioma para ditado. Para ditar neste idioma, use o reconhecimento do celular.",

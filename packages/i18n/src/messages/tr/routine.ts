@@ -395,6 +395,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Bekle ve sıfırlamadan sonra çalıştır",
   "routine.settings.limitPolicy.skip": "Bu çalıştırmayı atla",
   "routine.settings.missedPolicy": "Planlanan zamanda OpenBot kapalıysa",
+  "routine.settings.missedPolicyBusy": "Planlanan zamanda OpenBot kapalı veya meşgulse",
   "routine.settings.missedPolicy.skip": "Bu çalıştırmayı atla",
   "routine.settings.missedPolicy.runOnce": "OpenBot açıldığında bir kez çalıştır",
   "routine.settings.runInThread": "Ayrı bir dizide çalıştır",

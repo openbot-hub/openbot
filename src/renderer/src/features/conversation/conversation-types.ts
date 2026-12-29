@@ -190,6 +190,8 @@ export interface ConversationProps {
   agent: AgentProfile | undefined;
   agents: AgentProfile[];
   mentionAgents?: AgentProfile[] | undefined;
+  namedAgents?: AgentProfile[] | undefined;
+  canOpenAgent?: ((agentId: string) => boolean) | undefined;
   availableRoutineIds?: readonly string[] | undefined;
   routines?: readonly RoutineFields[] | undefined;
   modelOptions: ClientAgentModelOption[];

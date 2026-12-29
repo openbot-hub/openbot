@@ -223,6 +223,8 @@ export interface AcpFlavor {
   refusesDamagedPictures?: true;
   modelHearsAudio?(modelId: string): boolean;
   sessionProcesses?: true;
+  detachedHelper?: (args: readonly string[]) => boolean;
+  continuesCutSessionProcess?: true;
   modelsLoadWithSession?: true;
   listFixedAtStart?: true;
   sessionProcessesBefore?: string;
@@ -270,6 +272,7 @@ export interface AcpFlavor {
   holdsTurnWhileAsking?: true;
   restartNoticeOnReload?: true;
   selfWakeTools?: RegExp;
+  promptOutlastsSelfWakesSince?: string;
   ownWork?: AcpOwnWork;
   messagePerId?: true;
   resendsAnswer?: true;
@@ -305,6 +308,7 @@ export interface AcpFlavor {
   mcpListedBeforeOpenReply?: true;
   openWaitEnded?(error: unknown): boolean;
   mcpListLimit?: { ms: number; since: string };
+  openBotToolsUnreached?(provider: string): string;
   relayStdioMcpServers?: true | "unconfined" | "unconfined-working-directory";
   retriesRefusedRequestsTyped?: true;
   mcpServerFailure?(method: string, params: DynamicRecord): AcpMcpServerFailure | null;
@@ -1228,8 +1232,19 @@ const CUSTOM_HERMES_FLAVOR: AcpFlavor = {
     customReportedFailure(answer, response, redact) ?? hermesReportedFailure(answer, response, redact),
 };
 
+const GENERIC_CUSTOM_ACP_FLAVOR: AcpFlavor = {
+  ...CUSTOM_ACP_FLAVOR,
+  openBotToolsUnreached: (provider) => sourceText("error.provider.acpToolsUnreached", { provider }),
+};
+
+const WSL_CUSTOM_ACP_FLAVOR: AcpFlavor = {
+  ...CUSTOM_ACP_FLAVOR,
+  openBotToolsUnreached: (provider) => sourceText("error.provider.acpToolsUnreachedWsl", { provider }),
+};
+
 const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
   omp: OMP_ACP_FLAVOR,
+  wsl: WSL_CUSTOM_ACP_FLAVOR,
   agy: CUSTOM_ANTIGRAVITY_FLAVOR,
   antigravity: CUSTOM_ANTIGRAVITY_FLAVOR,
   "antigravity-acp": CUSTOM_ANTIGRAVITY_FLAVOR,
@@ -1250,6 +1265,8 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     ...CUSTOM_ACP_FLAVOR,
     ...COPILOT_SESSION_EVENTS,
     openToolStallMs: 30 * 60_000,
+    sessionProcesses: true,
+    continuesCutSessionProcess: true,
     untrustedReadPaths: copilotReadPaths,
   },
   "cursor-agent": { ...CUSTOM_ACP_FLAVOR, trustFolder: trustCursorFolder, turnStallMs: CURSOR_TURN_STALL_MS },
@@ -1273,7 +1290,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
 };
 
 export function customAgentFlavor(command: string): AcpFlavor {
-  return CUSTOM_AGENT_FLAVORS[customAgentCommandName(command)] ?? CUSTOM_ACP_FLAVOR;
+  return CUSTOM_AGENT_FLAVORS[customAgentCommandName(command)] ?? GENERIC_CUSTOM_ACP_FLAVOR;
 }
 
 const FAILURE_DETAIL_LIMIT = 200;

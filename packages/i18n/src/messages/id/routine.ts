@@ -376,6 +376,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Tunggu dan jalankan setelah reset",
   "routine.settings.limitPolicy.skip": "Lewati pelaksanaan ini",
   "routine.settings.missedPolicy": "Jika OpenBot ditutup pada waktu yang dijadwalkan",
+  "routine.settings.missedPolicyBusy": "Jika OpenBot ditutup atau sibuk pada waktu yang dijadwalkan",
   "routine.settings.missedPolicy.skip": "Lewati pelaksanaan ini",
   "routine.settings.missedPolicy.runOnce": "Jalankan sekali saat OpenBot dibuka",
   "routine.settings.runInThread": "Jalankan di utas terpisah",

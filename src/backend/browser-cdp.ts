@@ -76,6 +76,7 @@ import {
   type SemanticMatch,
   SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE,
   SNAPSHOT_EMPTY_PAGE_NOTE,
+  SNAPSHOT_OVERLAY_KEPT_NOTE,
   type SnapshotTarget,
   semanticAxMatches,
   type TargetCandidateText,
@@ -1669,13 +1670,17 @@ export class BrowserCdpEngine {
           text: read.text,
           elements: read.elements,
           truncated: read.truncated,
-          ...(parsed.controlsIncomplete ? { elementsNote: SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE } : {}),
+          ...(parsed.controlsIncomplete
+            ? { elementsNote: SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE }
+            : parsed.overlayCut
+              ? { elementsNote: SNAPSHOT_OVERLAY_KEPT_NOTE }
+              : {}),
           ...(emptyPage && challenge === null ? { emptyPageNote: SNAPSHOT_EMPTY_PAGE_NOTE } : {}),
           focus,
           diagnostics: context.diagnostics,
           actions: context.actions,
         };
-        boundSerializedSnapshot(snapshot);
+        boundSerializedSnapshot(snapshot, read.keep);
         const retainedRefs = new Set(snapshot.elements.map((element) => element.ref));
         const previousTargets = this.#targets;
         const previousRevision = this.#lastSnapshot?.revision;
@@ -1700,7 +1705,7 @@ export class BrowserCdpEngine {
           : parsed.hasFrame
             ? "iframe"
             : "low-semantic-coverage";
-        return { snapshot: this.#cardScrub.snapshot(snapshot), recommendImage, imageReason, challenge };
+        return { snapshot: this.#cardScrub.snapshot(snapshot, read.keep), recommendImage, imageReason, challenge };
       }),
     );
   });
@@ -5313,7 +5318,7 @@ export class BrowserCdpEngine {
           if (hiddenInputUse(this) === 'secret') return { visibleText: ${ELEMENT_TEXT_EXPRESSION}, hiddenInput: 'secret' };
           if (!ancestorsShown(this)) return null;
           const visible = this.getClientRects().length > 0 && !hides(this);
-          if (!visible && (outsideModal(this) || this.localName !== 'input' || this.type !== 'file' || this.disabled)) return null;
+          if (!visible && (outsideModal(this) || parentVeiled(this) || this.localName !== 'input' || this.type !== 'file' || this.disabled)) return null;
           return { visibleText: ${ELEMENT_TEXT_EXPRESSION}, hiddenInput: visible ? null : 'upload' };
         }`,
           [],

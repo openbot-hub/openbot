@@ -357,6 +357,7 @@ export const messages = {
   "mobile.agent.record.minute": "الدقيقة",
   "mobile.agent.record.timeZone": "المنطقة الزمنية",
   "mobile.agent.record.missedPolicy": "إذا كان الخادم متوقفًا في الوقت المجدول",
+  "mobile.agent.record.missedPolicyBusy": "إذا كان الخادم متوقفًا أو مشغولًا في الوقت المجدول",
   "mobile.agent.record.missedPolicy.skip": "تخطي هذا التشغيل",
   "mobile.agent.record.missedPolicy.runOnce": "التشغيل مرة واحدة عند عودة الخادم",
   "mobile.agent.record.checkScript": "نص الفحص",

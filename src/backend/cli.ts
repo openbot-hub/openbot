@@ -15,6 +15,7 @@ import { providerCheckTimeoutMs } from "./disk-restore";
 import type { SignInRegion } from "./kimi-region";
 import { limitProcessOutputDrain, type ProcessLaunch } from "./process-launch";
 import { launchedProcessOutput } from "./process-launch-output";
+import { ProcessLimitStartError, processLimitStart } from "./process-limit-start";
 import { type ProviderClientOperationError, providerCall, providerFailure } from "./provider-client-effects";
 import { PROVIDER_PROCESS_GROUP, readProcessGroupOutput } from "./provider-process-group";
 import { isWindowsFileBlock } from "./windows-file-block";
@@ -110,7 +111,7 @@ export const resolveCodexCli: CliResolver<CodexCliInfo> = Effect.fn("Cli.resolve
       }
       const error = attempt.failure.cause;
 
-      if (isCliTimeout(error)) {
+      if (endsCliSearch(error)) {
         if (incomplete) return incomplete;
         throw error;
       }
@@ -293,7 +294,7 @@ export const resolveClaudeCli: CliResolver<AgentCliInfo> = Effect.fn("Cli.resolv
       if (Result.isSuccess(attempt)) return attempt.success;
       const error = attempt.failure.cause;
 
-      if (isCliTimeout(error)) throw error;
+      if (endsCliSearch(error)) throw error;
       firstFailedSource ??= candidate.source;
       failures.push(
         error instanceof CodexCliError
@@ -343,7 +344,7 @@ export const resolveGrokCli: CliResolver<AgentCliInfo> = Effect.fn("Cli.resolveG
       if (Result.isSuccess(attempt)) return attempt.success;
       const error = attempt.failure.cause;
 
-      if (isCliTimeout(error)) throw error;
+      if (endsCliSearch(error)) throw error;
       failures.push(
         error instanceof CodexCliError
           ? error
@@ -381,7 +382,7 @@ export const resolveOpencodeCli: CliResolver<AgentCliInfo> = Effect.fn("Cli.reso
       if (Result.isSuccess(attempt)) return attempt.success;
       const error = attempt.failure.cause;
 
-      if (isCliTimeout(error)) throw error;
+      if (endsCliSearch(error)) throw error;
     }
     throw new CodexCliError(
       found ? sourceText("error.provider.opencodeNotStarted") : sourceText("error.provider.opencodeMissing"),
@@ -416,7 +417,7 @@ export const resolveAntigravityCli: CliResolver<AgentCliInfo> = Effect.fn("Cli.r
         }).pipe(Effect.catchDefect((cause) => Effect.fail(providerFailure(cause)))),
       );
       if (Result.isSuccess(attempt)) return attempt.success;
-      if (isCliTimeout(attempt.failure.cause)) return yield* Effect.fail(attempt.failure);
+      if (endsCliSearch(attempt.failure.cause)) return yield* Effect.fail(attempt.failure);
     }
     if (!found && override.length > 0)
       throw new CodexCliError(sourceText("error.provider.antigravityOverrideInvalid"), "invalid");
@@ -465,7 +466,7 @@ export const resolveCursorCli: CliResolver<AgentCliInfo> = Effect.fn("Cli.resolv
       found = true;
       const error = attempt.failure.cause;
 
-      if (isCliTimeout(error)) throw error;
+      if (endsCliSearch(error)) throw error;
     }
     throw new CodexCliError(
       found ? sourceText("error.provider.cursorNotStarted") : sourceText("error.provider.cursorMissing"),
@@ -495,7 +496,7 @@ export const resolveHermesCli: CliResolver<AgentCliInfo, HermesCliResolveInput> 
         }).pipe(Effect.catchDefect((cause) => Effect.fail(providerFailure(cause))));
       const quick = yield* Effect.result(read(["acp", "--version"]));
       const attempt =
-        Result.isSuccess(quick) || isCliTimeout(quick.failure.cause)
+        Result.isSuccess(quick) || endsCliSearch(quick.failure.cause)
           ? quick
           : yield* Effect.result(read(["--version"]));
       if (Result.isSuccess(attempt)) {
@@ -505,7 +506,7 @@ export const resolveHermesCli: CliResolver<AgentCliInfo, HermesCliResolveInput> 
       }
       const error = attempt.failure.cause;
 
-      if (isCliTimeout(error)) throw error;
+      if (endsCliSearch(error)) throw error;
     }
     if (hangingVersion !== null) {
       throw new CodexCliError(sourceText("error.provider.hermesOutdated", { version: hangingVersion }), "outdated");
@@ -582,7 +583,7 @@ export const resolveClineCli: CliResolver<AgentCliInfo> = Effect.fn("Cli.resolve
       if (Result.isSuccess(attempt)) return attempt.success;
       const error = attempt.failure.cause;
 
-      if (isCliTimeout(error)) throw error;
+      if (endsCliSearch(error)) throw error;
       if (!(error instanceof CodexCliError)) logStartFailure("cline", candidate, error);
       failures.push(
         error instanceof CodexCliError
@@ -623,7 +624,7 @@ export const resolveKimiCli: CliResolver<AgentCliInfo> = Effect.fn("Cli.resolveK
       if (Result.isSuccess(attempt)) return attempt.success;
       const error = attempt.failure.cause;
 
-      if (isCliTimeout(error)) throw error;
+      if (endsCliSearch(error)) throw error;
       failures.push(
         error instanceof CodexCliError
           ? error
@@ -850,7 +851,7 @@ const resolveNativeCli = Effect.fn("Cli.resolveNativeCli")(function* (
     if (provider === "copilot" && (yield* vscodeLauncherFoundNoCopilot(candidate.executable, cause))) continue;
     found = true;
     if (cause instanceof CodexCliError && cause.code === "outdated") outdated = cause;
-    else if (isCliTimeout(cause)) return yield* Effect.fail(attempt.failure);
+    else if (endsCliSearch(cause)) return yield* Effect.fail(attempt.failure);
     else {
       failedSource ??= candidate.source;
       windowsBlocked ||= isWindowsFileBlock(cause);
@@ -1729,6 +1730,10 @@ function isCliTimeout(error: unknown): error is CodexCliError {
   return error instanceof CodexCliError && error.code === "timeout";
 }
 
+function endsCliSearch(error: unknown): boolean {
+  return isCliTimeout(error) || error instanceof ProcessLimitStartError;
+}
+
 const versionReadKey = (candidate: string, provider: AgentProviderId, args: readonly string[]) =>
   Effect.promise(() =>
     stat(candidate).then(
@@ -1875,6 +1880,8 @@ const readCliVersion = Effect.fn("Cli.readVersion")(function* (
     STDIN_OPEN_SCRIPT_VERSION_READS.has(provider),
   ).pipe(
     Effect.mapError((failure) => {
+      const refused = processLimitStart(agentProviderName(provider), failure.cause);
+      if (refused) return providerFailure(refused);
       if (!(isDynamicRecord(failure.cause) && failure.cause.killed === true)) {
         if (source === "managed") noteManagedStartFailure(candidate, isWindowsFileBlock(failure.cause));
         return failure;

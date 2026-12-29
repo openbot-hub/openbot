@@ -54,6 +54,7 @@ import {
   StreamRevealProvider,
 } from "@/features/chat/components/streaming-tail-text";
 import { decodeHtmlEntities } from "@/features/chat/model/html-entities";
+import { openEmailLink } from "@/features/links/model/open-email-link";
 import { PLAIN_BUBBLE_SHARE } from "@/features/settings/model/message-color";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { ChartView } from "@/shared/components/chart-view";
@@ -627,6 +628,7 @@ export function openMessageLink(url: string): void {
 }
 
 export function openLinkUrl(url: string): void {
+  if (openEmailLink(url)) return;
   void Linking.openURL(url).catch((error: unknown) => {
     const { t } = currentText();
     showFailureAlert(

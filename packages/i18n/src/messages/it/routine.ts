@@ -397,6 +397,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Attendi ed esegui dopo il ripristino",
   "routine.settings.limitPolicy.skip": "Ignora questa esecuzione",
   "routine.settings.missedPolicy": "Se OpenBot era chiuso all’ora prevista",
+  "routine.settings.missedPolicyBusy": "Se OpenBot era chiuso o occupato all’ora prevista",
   "routine.settings.missedPolicy.skip": "Ignora questa esecuzione",
   "routine.settings.missedPolicy.runOnce": "Esegui una volta all’apertura di OpenBot",
 

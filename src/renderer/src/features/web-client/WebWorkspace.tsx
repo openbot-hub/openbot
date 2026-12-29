@@ -411,6 +411,7 @@ import {
   mcpFailureFixableInMarketplace,
   readableAgentError,
   remoteAgentError,
+  runningThreadTurns,
 } from "../agents/agent-error-text";
 import { channelWorkFor, keepEqualRecord } from "../agents/agent-runtime-snapshot";
 import {
@@ -1912,8 +1913,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const gameStudioReady = (serverId: string) => createSupported() && gameStudioAllowed() && server()?.id === serverId;
   const connectGameStudioProvider = () => (providerSettings() ? () => openProviderSettings(null) : undefined);
   closePageWhen("game-studio", () => !gameStudioAllowed());
+  const isStudioAgent = (id: string) => workspace.state.studioProjects.some((project) => project.id === id);
+  const canOpenAgent = (id: string) => !isStudioAgent(id) || (gameStudioHost() !== undefined && gameStudioAllowed());
   function openStudioProject(id: string): boolean {
-    if (!workspace.state.studioProjects.some((project) => project.id === id)) return false;
+    if (!isStudioAgent(id)) return false;
     const hostId = gameStudioHost();
     if (hostId && gameStudioAllowed()) {
       gameStudioDraft().selectProject(id);
@@ -1962,6 +1965,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       const sent = await workspace.send(agentId, text, [], undefined, crypto.randomUUID());
       if ("error" in sent) throw new Error(sent.error);
     },
+    sharedFiles: { calls: runtime.agent, opensFiles: false },
   });
   const dashboardPagesAllowed = () => workspace.state.capabilities.includes(DASHBOARD_PAGES_CAPABILITY);
   const dashboardPageOpener = () => {
@@ -2632,7 +2636,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       }),
   };
   const messageDeleteSupported = () => workspace.state.capabilities.includes(MESSAGE_DELETE_CAPABILITY);
-  const { deletesAnyAgentMessage, canChat: canChatWithAgent } = createAgentConversationAccess({
+  const {
+    deletesAnyAgentMessage,
+    canChat: canChatWithAgent,
+    chatRefused,
+  } = createAgentConversationAccess({
     deletesAny: () => canAdministerServer(workspace.state.host?.role),
     levelsServerId: () => {
       const hostId = server()?.id;
@@ -2928,8 +2936,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       const serverId = server()?.id;
       if (serverId) trackPromptSuggestion(event, serverId, ownsSuggestion);
       if (event.type === "turn-started") {
-        if (serverId && isMainThread(event.agentId, event.threadId))
-          errorBanners.noteTurnStarted(composerDraftKey({ agentId: event.agentId, serverId }));
+        if (!serverId) return;
+        const key = composerDraftKey({ agentId: event.agentId, serverId });
+        errorBanners.clearAtNewTurn(
+          [event],
+          () => key,
+          controller.setConversationErrors,
+          controller.setConversationErrorRuns,
+        );
+        if (isMainThread(event.agentId, event.threadId)) errorBanners.noteTurnStarted(key);
         return;
       }
       if (event.type === "conversation-delta") {
@@ -2952,14 +2967,27 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         );
         return;
       }
-      if (event.type === "runtime-snapshot") {
+      if (event.type === "agent-tasks-changed") {
         if (serverId)
-          errorBanners.clearAfterCompaction(
-            event.snapshot,
+          errorBanners.clearAtNewTurn(
+            runningThreadTurns(event.snapshot),
             (agentId) => composerDraftKey({ agentId, serverId }),
             controller.setConversationErrors,
             controller.setConversationErrorRuns,
           );
+        return;
+      }
+      if (event.type === "runtime-snapshot") {
+        if (!serverId) return;
+        const { setConversationErrors, setConversationErrorRuns } = controller;
+        const bannerKeyOf = (agentId: string) => composerDraftKey({ agentId, serverId });
+        errorBanners.clearAfterCompaction(event.snapshot, bannerKeyOf, setConversationErrors, setConversationErrorRuns);
+        errorBanners.clearAtNewTurn(
+          event.snapshot.channelTurns ?? [],
+          bannerKeyOf,
+          setConversationErrors,
+          setConversationErrorRuns,
+        );
         return;
       }
       if (event.type === "model-switch-error") {
@@ -3660,6 +3688,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     approvals: () => workspace.state.approvals,
     takeovers: () => workspace.state.takeovers,
     prompts: () => workspace.state.prompts,
+    channelTurns: () => Object.values(workspace.state.channelTurns).flat(),
+    chatRefused,
     pausedAgentIds,
     usageLimits: () => (usageLimitsShown() ? (hostUsageLimits()?.usageLimits() ?? {}) : {}),
   };
@@ -5425,6 +5455,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         discard: (id, serverId) => runtime.agent.discardDraftAttachment(id, serverId),
                       }}
                       agents={workspace.profiles()}
+                      namedAgents={workspace.namedProfiles()}
                       mediaApproval={mediaApproval}
                       onOpenLink={(url) => void openWebLink(url)}
                       onAttachmentAction={(attachment) =>
@@ -5542,6 +5573,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         agent={undefined}
                         agents={workspace.profiles()}
                         mentionAgents={channelView.mentionAgents()}
+                        namedAgents={workspace.namedProfiles()}
+                        canOpenAgent={canOpenAgent}
                         modelOptions={[]}
                         messages={channelView.messages()}
                         unreadCount={channelView.unreadCount()}
@@ -5686,6 +5719,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   agent={conversationAgent()}
                   agents={workspace.profiles()}
                   mentionAgents={mentionAgents()}
+                  namedAgents={workspace.namedProfiles()}
+                  canOpenAgent={canOpenAgent}
                   availableRoutineIds={availableRoutineIds()}
                   routines={routineSnapshot()?.routines}
                   modelOptions={models()}
@@ -5753,7 +5788,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   threadApprovalsComplete={view.approvalsComplete()}
                   browserTakeover={browserTakeover()}
                   onSelectAgent={(id, tabId) => {
-                    if (tabId !== undefined) agentThreads()?.tabs.open(id, tabId);
+                    if (tabId !== undefined && !isStudioAgent(id)) agentThreads()?.tabs.open(id, tabId);
                     setMobilePane("conversation");
                     void select(id);
                   }}

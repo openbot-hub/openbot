@@ -314,6 +314,7 @@ export const messages = {
   "mobile.agent.record.minute": "Menit",
   "mobile.agent.record.timeZone": "Zona waktu",
   "mobile.agent.record.missedPolicy": "Jika server mati pada waktu yang dijadwalkan",
+  "mobile.agent.record.missedPolicyBusy": "Jika server mati atau sibuk pada waktu yang dijadwalkan",
   "mobile.agent.record.missedPolicy.skip": "Lewati pelaksanaan ini",
   "mobile.agent.record.missedPolicy.runOnce": "Jalankan sekali saat server aktif kembali",
   "mobile.agent.record.checkScript": "Skrip pemeriksaan",
