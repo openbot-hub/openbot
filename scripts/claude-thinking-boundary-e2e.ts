@@ -44,6 +44,9 @@ const TWO_CARDS = "TWO-CARDS-WITH-HIDDEN-THINKING";
 const STEERED_TASK = "STEERED-TASK";
 const STEER_DURING_NOTE = "STEER-DURING-A-NOTE";
 const STEER_BEFORE_NOTE = "STEER-BEFORE-THE-FIRST-NOTE";
+const LATER_READ_FIRST = "SECOND-MESSAGE-READ-FIRST";
+const WAITING_STEER = "Also check the second file.";
+const WAITING_ANSWER = "The second file has the same import.";
 const HELD_TURN = "HELD-TURN";
 const QUEUED_FIRST = "QUEUED-PAIR: write the report.";
 const QUEUED_SECOND = "Use short sentences.";
@@ -243,18 +246,21 @@ const CARDS = [
   [${JSON.stringify(RANGE_COMPARISON)}, ${JSON.stringify(RANGE_CHOICE)}, ["One", "All"]],
 ];
 let steeredTask = null;
+const endSteeredTurn = (steers) => {
+  streamReply(steeredTask, [{ type: "text", text: TOOL_ANSWER }]);
+  write(frame({ type: "result", subtype: "success", is_error: false, result: TOOL_ANSWER, uuid: randomUUID(),
+    user_message_uuid: steeredTask.uuid, user_message_uuids: [steeredTask, ...steers].map((message) => message.uuid), terminal_reason: "completed",
+    duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
+    permission_denials: [] }));
+  steeredTask = null;
+};
 const answerSteer = (message) => {
   toolResult(message, "toolu_before_steer");
   streamReply(message, [{ type: "text", text: ${JSON.stringify(STEER_ANSWER)} }, { type: "tool_use", id: "toolu_after_steer", name: "Bash", input: { command: "true" } }], "tool_use");
   toolResult(message, "toolu_after_steer");
   streamReply(message, [{ type: "text", text: SECOND_NOTE }, { type: "tool_use", id: "toolu_last", name: "Bash", input: { command: "true" } }], "tool_use");
   toolResult(message, "toolu_last");
-  streamReply(message, [{ type: "text", text: TOOL_ANSWER }]);
-  write(frame({ type: "result", subtype: "success", is_error: false, result: TOOL_ANSWER, uuid: randomUUID(),
-    user_message_uuid: steeredTask.uuid, user_message_uuids: [steeredTask.uuid, message.uuid], terminal_reason: "completed",
-    duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
-    permission_denials: [] }));
-  steeredTask = null;
+  endSteeredTurn([message]);
 };
 const NOTE_STEP = [{ type: "text", text: FIRST_NOTE }, { type: "tool_use", id: "toolu_before_steer", name: "Bash", input: { command: "true" } }];
 const lifecycle = (message, state) => write(frame({ type: "command_lifecycle", uuid: randomUUID(), command_uuid: message.uuid, state }));
@@ -341,6 +347,24 @@ const turn = (message) => {
       steerWaits = null;
       streamReply(message, NOTE_STEP, "tool_use");
       readSteer(steer);
+    };
+    return;
+  }
+  if (text.includes(${JSON.stringify(LATER_READ_FIRST)})) {
+    steeredTask = message;
+    streamReply(message, NOTE_STEP, "tool_use");
+    steerWaits = (waiting) => {
+      steerWaits = (first) => {
+        steerWaits = null;
+        lifecycle(first, "started");
+        toolResult(message, "toolu_before_steer");
+        streamReply(first, [{ type: "text", text: ${JSON.stringify(STEER_ANSWER)} }, { type: "tool_use", id: "toolu_first_read", name: "Bash", input: { command: "true" } }], "tool_use");
+        toolResult(first, "toolu_first_read");
+        lifecycle(waiting, "started");
+        streamReply(waiting, [{ type: "text", text: ${JSON.stringify(WAITING_ANSWER)} }, { type: "tool_use", id: "toolu_later_read", name: "Bash", input: { command: "true" } }], "tool_use");
+        toolResult(waiting, "toolu_later_read");
+        endSteeredTurn([waiting, first]);
+      };
     };
     return;
   }
@@ -989,6 +1013,16 @@ try {
   await promptArrived(STEER_BEFORE_NOTE);
   await send(STEER);
   await turnEnd(STEER_BEFORE_NOTE);
+  await send(LATER_READ_FIRST);
+  await waitFor("the note before two messages", () =>
+    turnOf(LATER_READ_FIRST).some((message) => message.text === FIRST_NOTE),
+  );
+  await send(WAITING_STEER);
+  await waitFor("Claude to have the message that waits", () =>
+    agents.listQueue(agent.id).deliveries.some(({ text, status }) => text === WAITING_STEER && status === "running"),
+  );
+  await send(STEER);
+  await turnEnd(LATER_READ_FIRST);
   busyMessageMode = "queue";
   await send(HELD_TURN);
   await promptArrived(HELD_TURN);
@@ -1017,26 +1051,28 @@ try {
     );
   };
   const steeredMessages = upTo(STEERED_TASK, STEER_DURING_NOTE);
-  const joinedTeammateMessages = steeredMessages.map(
-    (message): ConversationMessage =>
-      message.text === STEER
-        ? {
-            ...message,
-            author: "assistant",
-            source: "assistant",
-            itemType: "agent_message",
-            exchange: {
-              messageId: message.id,
-              direction: "incoming",
-              senderAgentId: "teammate",
-              recipientAgentIds: [agent.id],
-              replyToMessageId: null,
-              deliveries: [],
-            },
-          }
-        : message,
-  );
+  const fromTeammate = (messages: ConversationMessage[], text: string) =>
+    messages.map(
+      (message): ConversationMessage =>
+        message.text === text
+          ? {
+              ...message,
+              author: "assistant",
+              source: "assistant",
+              itemType: "agent_message",
+              exchange: {
+                messageId: message.id,
+                direction: "incoming",
+                senderAgentId: "teammate",
+                recipientAgentIds: [agent.id],
+                replyToMessageId: null,
+                deliveries: [],
+              },
+            }
+          : message,
+    );
   const duringNote = upTo(STEER_DURING_NOTE, STEER_BEFORE_NOTE);
+  const readOutOfOrder = upTo(LATER_READ_FIRST, HELD_TURN);
   const asJoinedClient = (messages: ConversationMessage[]) =>
     messages.map(({ steered: _steered, ...message }): ConversationMessage => message);
   const steerCases = {
@@ -1046,7 +1082,7 @@ try {
       [STEERED_TASK, FIRST_NOTE, STEER, STEER_ANSWER, SECOND_NOTE, TOOL_ANSWER],
     ],
     "a teammate message during a tool step": [
-      joinedTeammateMessages,
+      fromTeammate(steeredMessages, STEER),
       [STEERED_TASK, TOOL_ANSWER],
       [STEERED_TASK, FIRST_NOTE, STEER_ANSWER, SECOND_NOTE, TOOL_ANSWER],
     ],
@@ -1061,9 +1097,19 @@ try {
       [STEER_DURING_NOTE, STEER, FIRST_NOTE, STEER_ANSWER, SECOND_NOTE, TOOL_ANSWER],
     ],
     "a user message before the first note": [
-      upTo(STEER_BEFORE_NOTE, HELD_TURN),
+      upTo(STEER_BEFORE_NOTE, LATER_READ_FIRST),
       [STEER_BEFORE_NOTE, STEER, STEER_ANSWER, TOOL_ANSWER],
       [STEER_BEFORE_NOTE, STEER, FIRST_NOTE, STEER_ANSWER, SECOND_NOTE, TOOL_ANSWER],
+    ],
+    "two user messages, the second read first": [
+      readOutOfOrder,
+      [LATER_READ_FIRST, WAITING_STEER, STEER, STEER_ANSWER, WAITING_ANSWER, TOOL_ANSWER],
+      [LATER_READ_FIRST, FIRST_NOTE, WAITING_STEER, STEER, STEER_ANSWER, WAITING_ANSWER, TOOL_ANSWER],
+    ],
+    "a teammate message that waits, then a user message that Claude reads first": [
+      fromTeammate(readOutOfOrder, WAITING_STEER),
+      [LATER_READ_FIRST, STEER, STEER_ANSWER, TOOL_ANSWER],
+      [LATER_READ_FIRST, FIRST_NOTE, STEER, STEER_ANSWER, WAITING_ANSWER, TOOL_ANSWER],
     ],
     "two queued messages that start one turn": [
       turnOf(QUEUED_FIRST),

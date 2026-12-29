@@ -16,10 +16,17 @@ export function claudeEndedReplyItemId(turnId: string, index: number): string {
   return `${turnId}:narration:reply:narration:${index}`;
 }
 
-const CLAUDE_NOTE_BEFORE_STEER_ID = /:narration:before:([^:]+):narration:/u;
+const CLAUDE_NOTE_BEFORE_STEERS_ID = /:narration:before:([^:]+):narration:/u;
 
-export function claudeNoteBeforeSteerOwner(turnId: string, steerId: string): string {
-  return `${turnId}:narration:before:${steerId}`;
+const NAMED_UNREAD_STEERS = 4;
+
+function shortSteerId(steerId: string): string {
+  return steerId.slice(0, 8);
+}
+
+export function claudeNoteBeforeSteersOwner(turnId: string, unreadSteerIds: readonly string[]): string {
+  if (unreadSteerIds.length === 0) return turnId;
+  return `${turnId}:narration:before:${unreadSteerIds.slice(0, NAMED_UNREAD_STEERS).map(shortSteerId).join(".")}`;
 }
 
 export function isNarrationItemId(id: string | undefined, provider: AgentProviderRef | undefined): boolean {
@@ -136,13 +143,13 @@ export function steerAnswerNoteIds(entries: Iterable<TurnTimelineEntry>): Readon
     const steers = sentDuringTurn(inputs.sort(byTime));
     const answered = new Set<TurnTimelineInput>();
     for (const note of notes.sort(byTime)) {
-      const unreadId = CLAUDE_NOTE_BEFORE_STEER_ID.exec(note.id)?.[1];
-      const unreadFrom = inputs.find((input) => input.id === unreadId)?.createdAt;
-      const steer = steers.findLast(
-        ({ createdAt }) => createdAt <= note.createdAt && (unreadFrom === undefined || createdAt < unreadFrom),
+      const unread = CLAUDE_NOTE_BEFORE_STEERS_ID.exec(note.id)?.[1]?.split(".") ?? [];
+      const newlyRead = steers.filter(
+        (steer) =>
+          steer.createdAt <= note.createdAt && !answered.has(steer) && !unread.includes(shortSteerId(steer.id)),
       );
-      if (!steer || answered.has(steer)) continue;
-      answered.add(steer);
+      if (newlyRead.length === 0) continue;
+      for (const steer of newlyRead) answered.add(steer);
       if (!note.streaming) answers.add(note.id);
     }
   }

@@ -33,7 +33,7 @@ import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
 import {
   CLAUDE_JOINED_REPLY_SEPARATOR,
   claudeEndedReplyItemId,
-  claudeNoteBeforeSteerOwner,
+  claudeNoteBeforeSteersOwner,
 } from "@openbot/contracts/conversation-narration";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
@@ -491,7 +491,7 @@ interface ActiveTurn {
   modelStep: "idle" | "working" | "reply";
   writesFileChange: boolean;
   heldSteers: SDKUserMessage[];
-  steerUnreadAtText: string | null;
+  steersUnreadAtText: Set<string>;
   stopHookBlocked: boolean;
   reacted: boolean;
   endsQuiet: boolean;
@@ -4050,7 +4050,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       modelStep: "idle",
       writesFileChange: false,
       heldSteers: [],
-      steerUnreadAtText: null,
+      steersUnreadAtText: new Set<string>(),
       stopHookBlocked: false,
       reacted: false,
       endsQuiet: false,
@@ -4211,7 +4211,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     takePrompt(runtime, messageId);
     turn.messageIds.add(messageId);
     if (clientId) runtime.unreadSteers.set(messageId, { deliveryId: clientId, turnId: turn.id });
-    if (turn.text && clientId && isUuid(clientId)) turn.steerUnreadAtText ??= clientId;
+    if (turn.text && clientId && isUuid(clientId)) turn.steersUnreadAtText.add(clientId);
     const { notes, text } = readPromptText(params);
     const notesBeforeText = tasks?.bash && !text.startsWith("/") ? [BASH_STEER_NOTE] : notes;
     const steer: SDKUserMessage = {
@@ -4288,16 +4288,16 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (state === "queued") {
       steer.queued = isUuid(steer.deliveryId);
       const turn = runtime.activeTurn;
-      if (steer.queued && turn?.text && turn.id === steer.turnId) turn.steerUnreadAtText ??= steer.deliveryId;
+      if (steer.queued && turn?.text && turn.id === steer.turnId) turn.steersUnreadAtText.add(steer.deliveryId);
     }
     if (state === "started" && !runtime.activeTurn) steer.startedAfterTurn = true;
     else if (state === "started" || steer.startedAfterTurn) runtime.unreadSteers.delete(uuid);
   }
 
-  #firstUnreadSteer(runtime: ThreadRuntime, turn: ActiveTurn): string | null {
-    for (const steer of runtime.unreadSteers.values())
-      if (steer.queued && steer.turnId === turn.id) return steer.deliveryId;
-    return null;
+  #unreadSteerIds(runtime: ThreadRuntime, turn: ActiveTurn): string[] {
+    return [...runtime.unreadSteers.values()].flatMap(({ deliveryId, turnId, queued }) =>
+      queued && turnId === turn.id ? [deliveryId] : [],
+    );
   }
 
   #releaseHeldSteers(runtime: ThreadRuntime, now: boolean): void {
@@ -5288,7 +5288,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const shownText = text.trim();
     if (!shownText) return;
     this.#speakText(runtime, turn, shownText, true);
-    const owner = narrationOwner(turn, this.#firstUnreadSteer(runtime, turn));
+    const owner = claudeNoteBeforeSteersOwner(turn.id, this.#unreadSteerIds(runtime, turn));
     this.#emitNarration(runtime, turn, shownText, `${owner}:narration:${turn.narrationCount}`);
   }
 
@@ -5336,7 +5336,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   #bufferText(runtime: ThreadRuntime, delta: string): void {
     const turn = runtime.activeTurn;
     if (!turn || !delta) return;
-    if (!turn.text) turn.steerUnreadAtText = this.#firstUnreadSteer(runtime, turn);
+    if (!turn.text) turn.steersUnreadAtText = new Set(this.#unreadSteerIds(runtime, turn));
     turn.text += delta;
     turn.seenText += delta;
     this.#speakText(runtime, turn, delta, false);
@@ -5448,7 +5448,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const text = turn.text;
     const holdsEndedReply = turn.replyEnded || turn.joinedReply !== null;
     const hiddenReply = holdsEndedReply && isQuietLine(text);
-    const owner = narrationOwner(turn, turn.steerUnreadAtText);
+    const owner = claudeNoteBeforeSteersOwner(turn.id, [...turn.steersUnreadAtText]);
     const id =
       holdsEndedReply && !hiddenReply
         ? claudeEndedReplyItemId(owner, turn.narrationCount)
@@ -5459,7 +5459,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#speakText(runtime, turn, "", true);
     this.#emitNarration(runtime, turn, shownText, id);
     turn.lastNarration = { id, text };
-    turn.steerUnreadAtText = null;
+    turn.steersUnreadAtText.clear();
     turn.publishedText += text;
     turn.text = "";
   }
@@ -6856,10 +6856,6 @@ function endedOnAdvisorResult(message: ClaudeStreamMessage): boolean {
     errors.length > 0 &&
     errors.every((error) => error.trim() === CLAUDE_ADVISOR_END_DIAGNOSTIC)
   );
-}
-
-function narrationOwner(turn: ActiveTurn, unreadSteerId: string | null): string {
-  return unreadSteerId === null ? turn.id : claudeNoteBeforeSteerOwner(turn.id, unreadSteerId);
 }
 
 function takenMessageIds(message: ClaudeStreamMessage): string[] {
