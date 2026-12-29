@@ -129,10 +129,17 @@ const drops = new Map<string, number>();
 let readings: Promise<void> = Promise.resolve();
 let readingsGeneration = 0;
 const queuedReplies: QueuedReply[] = [];
-const readUpdates = new Map<string, { turnId: string; ids: Set<string> }>();
+const readUpdates = new Map<string, ReadUpdates>();
+
+interface ReadUpdates {
+  turnId: string;
+  ids: Set<string>;
+  skippedIds: Set<string>;
+}
 
 interface QueuedReply {
   source: SpeechSource;
+  trigger: SpeechTrigger;
   input: UpcomingReading | undefined;
   drop: () => void;
 }
@@ -175,7 +182,7 @@ function readAfterReadings(
     )
       waiting.first = prepared.first;
   }
-  const queued: QueuedReply = { source, input: waiting, drop: () => undefined };
+  const queued: QueuedReply = { source, trigger, input: waiting, drop: () => undefined };
   const dropped = new Promise<void>((resolve) => {
     queued.drop = resolve;
   });
@@ -202,6 +209,17 @@ function dropQueuedReplies(replies: readonly QueuedReply[]): void {
     reply.drop();
   }
   followNextQueuedReply();
+}
+
+function skipWaitingUpdates(agent: SpeechAgent, read: ReadUpdates): void {
+  const key = agentKey(agent);
+  const waiting = queuedReplies.filter(({ source, trigger }) => {
+    if (trigger !== "progress_update" || !source.messageId || agentKey(source) !== key) return false;
+    return read.ids.has(source.messageId);
+  });
+  if (waiting.length === 0) return;
+  for (const { source } of waiting) if (source.messageId) read.skippedIds.add(source.messageId);
+  dropQueuedReplies(waiting);
 }
 
 function isSpoken(agent: SpeechAgent): boolean {
@@ -673,7 +691,7 @@ function prepareReplyAndReadUpdates(messages: readonly ConversationMessage[], ag
   if (!progressUpdate) return;
   let read = readUpdates.get(key);
   if (read?.turnId !== turnId) {
-    read = { turnId, ids: new Set() };
+    read = { turnId, ids: new Set(), skippedIds: new Set() };
     readUpdates.set(key, read);
   }
   for (const update of messages) {
@@ -686,6 +704,7 @@ function prepareReplyAndReadUpdates(messages: readonly ConversationMessage[], ag
       !progressUpdate(update)
     )
       continue;
+    skipWaitingUpdates(agent, read);
     read.ids.add(update.id);
     const source = { ...agent, messageId: update.id };
     void readAfterReadings(update.text, source, message.language, "progress_update");
@@ -723,7 +742,9 @@ async function readReply(
     if (!loading.has(own)) return;
     loading.delete(own);
     const read = readUpdates.get(agentKey(agent));
-    const heard = answer !== undefined && read?.turnId === turnId && read.ids.has(answer.id);
+    const turnRead = read?.turnId === turnId ? read : undefined;
+    if (answer && turnRead) skipWaitingUpdates(agent, turnRead);
+    const heard = answer !== undefined && turnRead?.ids.has(answer.id) && !turnRead.skippedIds.has(answer.id);
     await readAfterReadings(
       heard ? "" : (answer?.text ?? ""),
       { ...agent, messageId: answer?.id ?? null },

@@ -378,6 +378,7 @@ function createController({
   let spokenTurn: SpokenTurn | null = null;
   let spokenFrom: { turnId: string; part: number } | null = null;
   let spokenText = "";
+  let readParts: number[] = [];
   let generation = 0;
   let pauseTimer: ReturnType<typeof setTimeout> | null = null;
   let userSpokeAt: number | null = null;
@@ -685,6 +686,7 @@ function createController({
     readIds = [];
     readTexts.clear();
     spokenText = "";
+    readParts = [];
     answerComplete = false;
   }
 
@@ -821,7 +823,9 @@ function createController({
           if (own === generation && held) stopSpeaking();
         },
         onCaughtUp: () => {
-          if (own === generation) waitForNextUpdate();
+          if (own !== generation || held) return;
+          waitForNextUpdate();
+          followReply();
         },
         onDone: () => {
           if (own !== generation || !open) return;
@@ -852,10 +856,17 @@ function createController({
     if (complete) completeAnswer();
   }
 
-  function readSpokenTurn(turn: SpokenTurn, answer: ConversationMessage | null): boolean {
+  function voiceIsBehind(): boolean {
+    return reading !== null && !held && !reading.caughtUp();
+  }
+
+  function readSpokenTurn(turn: SpokenTurn, answer: ConversationMessage | null, active: boolean): boolean {
     if (turn.broken && !spokenText) return false;
     const firstPart = spokenFrom?.turnId === turn.turnId ? spokenFrom.part : 0;
-    const { settled, all, last } = spokenMarkdown(turn.parts.slice(firstPart));
+    const newest = turn.parts.findLastIndex((part) => part.text.trim());
+    if (newest >= firstPart && newest > (readParts.at(-1) ?? -1) && !(active && voiceIsBehind()))
+      readParts.push(newest);
+    const { settled, all, last } = spokenMarkdown(turn.parts.filter((_, index) => readParts.includes(index)));
     if (!all) return false;
     const voice = openReading();
     if (answer) {
@@ -868,6 +879,25 @@ function createController({
     if (settled) voice.update(settled, false, true);
     if (all !== settled) voice.update(all, false);
     return true;
+  }
+
+  function readNewestUpdate(
+    messages: readonly ConversationMessage[],
+    turnId: string,
+    knownIds: Set<string>,
+    answer: ConversationMessage | undefined,
+    active: boolean,
+  ): void {
+    const { provider } = input();
+    const isUpdate = (message: ConversationMessage) => isProgressUpdate(message, turnId, provider);
+    const newest = messages.findLast((message) => message === answer || isUpdate(message));
+    for (const update of messages) {
+      if (knownIds.has(update.id) || !isUpdate(update)) continue;
+      const started = readTexts.has(update.id);
+      if (update === newest && !started && active && voiceIsBehind()) return;
+      knownIds.add(update.id);
+      if (update === newest || started) readAnswer(update, false, true);
+    }
   }
 
   function endWithoutAnswer(): void {
@@ -908,7 +938,7 @@ function createController({
     if (turnId && spokenTurn?.turnId === turnId && readIds.length === 0) {
       const latest = active ? undefined : latestTurnAnswer(conversation.messages, turnId);
       const answer = latest && isAgentAnswer(latest) && latest.status !== "streaming" ? latest : null;
-      if (readSpokenTurn(spokenTurn, answer)) {
+      if (readSpokenTurn(spokenTurn, answer, active)) {
         if (answer || active || latest) forgetGrace(current);
         else waitForAnswer(current);
         return;
@@ -939,13 +969,10 @@ function createController({
     }
     const answer = turnId ? latestTurnAnswer(conversation.messages, turnId) : undefined;
     if (turnId && readUpdates?.turnId !== turnId) readUpdates = { turnId, ids: new Set() };
-    for (const update of conversation.messages)
-      if (turnId && readUpdates && !readUpdates.ids.has(update.id) && isProgressUpdate(update, turnId, provider)) {
-        readUpdates.ids.add(update.id);
-        readAnswer(update, false, true);
-      }
+    if (turnId && readUpdates) readNewestUpdate(conversation.messages, turnId, readUpdates.ids, answer, active);
     if (answer && (answer.status === "streaming" || answer.status === "completed")) {
       forgetGrace(current);
+      if (active && !readTexts.has(answer.id) && voiceIsBehind()) return;
       readAnswer(answer, answer.status === "completed" && !active, answer.status === "completed");
       return;
     }

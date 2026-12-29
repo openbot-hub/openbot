@@ -602,6 +602,11 @@ changed for 0.5 seconds. The comparison ignores letter case, spaces and sentence
 The host uses the order in which the user and voice started to speak. A progress update for an
 earlier request does not end a new request.
 
+An update waits until the voice is quiet. A newer update of the same turn replaces an update that
+waits, and the answer replaces both. A replaced update does not count as said. The voice is quiet at
+the end of its transcript, or when it gives no words for 4 seconds (2 seconds if it did not start).
+Answers and question cards are never replaced.
+
 The host sends updates and answers to `thread/realtime/appendSpeech`. It asks the voice to read short
 answers exactly. For longer answers the voice gives a short summary. If the quoted answer and its
 label exceed 4,000 UTF-8 bytes, the host asks a separate Codex session for a summary first. This

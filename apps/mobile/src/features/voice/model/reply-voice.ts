@@ -58,6 +58,7 @@ export type ReplyVoiceChoice =
 
 export interface ReplyReading {
   stop: () => void;
+  caughtUp: () => boolean;
   update: (markdown: string, complete: boolean, settled?: boolean) => void;
 }
 
@@ -239,7 +240,7 @@ export function streamReply(
       : replyVoiceReady(engine === "voice-server" ? "voice-server" : "supertonic");
   if (!native || !ready) {
     queueMicrotask(() => end("not-ready"));
-    return { stop, update: () => undefined };
+    return { stop, caughtUp: () => true, update: () => undefined };
   }
   stopActiveReading();
   replaceActive = replace;
@@ -367,5 +368,5 @@ export function streamReply(
     }
     wake?.();
   };
-  return { stop, update };
+  return { stop, caughtUp: () => lastDone === parts.length - 1, update };
 }
