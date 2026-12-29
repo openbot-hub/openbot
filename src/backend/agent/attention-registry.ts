@@ -139,6 +139,7 @@ import {
   apiKeyPromptResult,
   apiKeyWaitingResult,
   approvalPermissions,
+  browserTakeoverBlocksTools,
   browserTakeoverError,
   browserTakeoverExpiredResult,
   browserTakeoverLateNotes,
@@ -2028,10 +2029,11 @@ export class AttentionRegistry {
     }
   }
 
-  browserTakeoverBlocks(agentId: string, threadId: string, tabId: string | undefined): boolean {
-    return [...this.#takeovers.values()].some(
+  browserTakeoverBlock(agentId: string, threadId: string, tabId: string | undefined): string | undefined {
+    const blocking = [...this.#takeovers.values()].find(
       ({ request }) => request.agentId === agentId && (request.tabId === tabId || request.threadId === threadId),
     );
+    return blocking && browserTakeoverBlocksTools(blocking.request.reason);
   }
 
   readonly respondToBrowserTakeover = Effect.fn("AttentionRegistry.respondToBrowserTakeover")(
