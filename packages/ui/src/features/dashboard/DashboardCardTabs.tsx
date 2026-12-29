@@ -144,7 +144,7 @@ function TabMenuItems(props: { side: DashboardSideProps; tab: DashboardCardTab }
   );
 }
 
-function PageMarks(props: { page: DashboardPageSummary; mainPageId: string | null }) {
+export function PageMarks(props: { page: DashboardPageSummary; mainPageId: string | null }) {
   const { t } = useText();
   return (
     <>
@@ -373,7 +373,7 @@ export function DashboardSideList(props: DashboardSideProps) {
   );
 }
 
-function SwitcherItem(props: {
+export function SwitcherItem(props: {
   title: string;
   icon: JSX.Element;
   open: boolean;

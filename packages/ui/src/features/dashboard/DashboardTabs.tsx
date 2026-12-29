@@ -1,13 +1,12 @@
 import { DASHBOARD_CARDS_VIEW, dashboardTabView } from "@openbot/contracts/dashboard-page-document";
 import { DASHBOARD_LIMITS, DASHBOARD_PAGE_LIMITS, type DashboardPageSummary } from "@openbot/contracts/ipc";
-import { buttonVariants, Check, DropdownMenu, LayoutDashboard, Plus, RefreshCw } from "@openbot/ui";
+import { buttonVariants, DropdownMenu, LayoutDashboard, Plus } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
-import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 import { TabShape } from "../conversation/TabShape";
 import { ThreadTabs } from "../conversation/threads/ThreadTabs";
 import type { ThreadItem } from "../conversation/threads/thread-types";
-import { type DashboardSideProps, DashboardViewsMenu } from "./DashboardCardTabs";
+import { type DashboardSideProps, DashboardViewsMenu, PageMarks, SwitcherItem } from "./DashboardCardTabs";
 import { DashboardPageGlyph } from "./DashboardPageIcon";
 
 export interface DashboardPageTabs {
@@ -154,24 +153,18 @@ function DashboardPagesMenu(props: {
             <DropdownMenu.Content class="dashboard-switcher-menu" aria-label={t("dashboard.tabs.label")}>
               <For each={ordered()} keyed={(page) => page.id}>
                 {(page) => (
-                  <DashboardPagesMenuItem
+                  <SwitcherItem
                     title={page().title}
                     icon={<DashboardPageGlyph icon={page().icon} class="dashboard-switcher-icon" />}
                     open={open(page().id)}
                     onSelect={() => props.onSelect(page().id)}
-                  >
-                    <Show when={page().nextRefreshAt}>
-                      <RefreshCw class="dashboard-switcher-live" aria-label={t("dashboard.switcher.live")} />
-                    </Show>
-                    <Show when={page().id === props.mainPageId}>
-                      <span class="dashboard-switcher-badge">{t("dashboard.switcher.main")}</span>
-                    </Show>
-                  </DashboardPagesMenuItem>
+                    marks={<PageMarks page={page()} mainPageId={props.mainPageId} />}
+                  />
                 )}
               </For>
               <Show when={props.showCards}>
                 <DropdownMenu.Separator />
-                <DashboardPagesMenuItem
+                <SwitcherItem
                   title={t("dashboard.tabs.cards")}
                   icon={<LayoutDashboard class="dashboard-switcher-icon" aria-hidden="true" />}
                   open={open(DASHBOARD_CARDS_VIEW)}
@@ -185,26 +178,5 @@ function DashboardPagesMenu(props: {
         </Show>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
-  );
-}
-
-function DashboardPagesMenuItem(props: {
-  title: string;
-  icon: JSX.Element;
-  open: boolean;
-  onSelect: () => void;
-  children?: JSX.Element;
-}) {
-  return (
-    <DropdownMenu.Item class="dashboard-switcher-item" onSelect={() => props.onSelect()}>
-      <span class="dashboard-switcher-check" aria-hidden="true">
-        <Show when={props.open}>
-          <Check />
-        </Show>
-      </span>
-      {props.icon}
-      <span class="dashboard-switcher-name">{props.title}</span>
-      {props.children}
-    </DropdownMenu.Item>
   );
 }
