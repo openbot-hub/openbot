@@ -97,6 +97,8 @@ export const messages = {
     '{provider} bu sohbeti sıkıştırmayı reddetti. Sohbet değişmedi. Bekleyen mesajlar şimdi ajana gidiyor. Yeniden denemek için "Şimdi sıkıştır"ı seçin veya yeni bir sohbet başlatın.',
   "error.backend.contextCompactionRefusedStopped":
     '{provider} bu sohbeti sıkıştırmayı reddetti. Bu sohbetin art arda iki sıkıştırması başarısız oldu, bu yüzden OpenBot onu otomatik olarak sıkıştırmayı bırakıyor. Yeniden denemek için "Şimdi sıkıştır"ı seçin veya yeni bir sohbet başlatın.',
+  "error.backend.contextCompactionCancelled":
+    "Bir Pi uzantısı bu sıkıştırmayı iptal etti, bu yüzden sohbet değişmedi. Uzantı sohbeti kendisi küçültebilir. OpenBot'un sohbeti sıkıştırabilmesi için uzantının ayarlarını değiştirin veya uzantıyı kapatın.",
   "error.backend.contextCompactionTimedOut":
     "Bu sohbetin sıkıştırılması çok uzun sürdü, bu yüzden OpenBot onu durdurdu. Sohbet değişmedi. Bekleyen mesajlar şimdi ajana gidiyor.",
   "error.backend.providerModelAtCapacity":

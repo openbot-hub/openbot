@@ -96,6 +96,7 @@ import {
   type ThreadItem,
 } from "./protocol";
 import {
+  CompactionCancelledError,
   ProviderClientOperationError,
   providerCall,
   providerFailure,
@@ -224,6 +225,8 @@ const PI_COPY_COMPACTION_TIMEOUT_MS = 20 * 60_000;
 
 const PI_COPY_COMPACTION_SKIPPED =
   /^\s*(?:nothing to compact \(session too small\)|already compacted|compaction cancelled)\s*$/iu;
+
+const PI_COMPACTION_CANCELLED = /^\s*compaction cancelled\s*$/iu;
 
 const PI_SUMMARY_NEEDS_TOOLS =
   /\bsummarization failed: 400\b.*(?:\brequires a non-empty \W*tools\b|\bcan only respond with a tool\b)/isu;
@@ -521,6 +524,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     failure: ProviderClientOperationError,
   ) {
     const message = failure.cause instanceof Error ? failure.cause.message : "";
+    if (PI_COMPACTION_CANCELLED.test(message)) return yield* providerFailure(new CompactionCancelledError(message));
     const noOp = isPiCompactionNoOp(message);
     const tooSmall = isContextTooSmallFailure(message);
     if (!tooSmall && PI_SUMMARY_NEEDS_TOOLS.test(message)) {
