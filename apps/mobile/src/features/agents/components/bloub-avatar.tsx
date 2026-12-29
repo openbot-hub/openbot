@@ -342,8 +342,8 @@ function usePlushPictureRecovery(spec: PlushPictureSpec) {
   wanted.current = spec;
   const redrawn = useRef<string | null>(null);
   const [reloads, setReloads] = useState(0);
-  const [lostName, setLostName] = useState<string | null>(null);
-  const lost = lostName === plushPictureName(spec) && !savedPlushPicture(spec);
+  const [lostPicture, setLostPicture] = useState<{ name: string } | null>(null);
+  const lost = lostPicture?.name === plushPictureName(spec) && !savedPlushPicture(spec);
   const onLoad = () => {
     redrawn.current = null;
   };
@@ -359,7 +359,7 @@ function usePlushPictureRecovery(spec: PlushPictureSpec) {
         return;
       }
       redrawn.current = null;
-      setLostName(name);
+      setLostPicture({ name });
     });
   };
   return { reloads, lost, onLoad, onError };
