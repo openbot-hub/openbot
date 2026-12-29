@@ -1333,8 +1333,10 @@ export function DashboardView(props: DashboardViewProps) {
   });
   const [searching, setSearching] = createSignal(false);
   const [found, setFound] = createSignal<{ cardId: string } | null>(null);
+  const searchable = () =>
+    props.loaded && (props.cards.length > 0 || pages().length > 0 || (props.cardTabs?.tabs.length ?? 0) > 0);
   const openSearch = () => {
-    if (props.loaded && props.cards.length > 0) setSearching(true);
+    if (searchable()) setSearching(true);
   };
   untrack(() => props.registerSearch)?.(openSearch);
   const searchResults = createMemo(() =>
@@ -1409,7 +1411,7 @@ export function DashboardView(props: DashboardViewProps) {
           />
         </Show>
         <div class="dashboard-header-actions" ref={setActionsMount} />
-        <Show when={props.loaded && props.cards.length > 0}>
+        <Show when={searchable()}>
           <DashboardSearchButton beside={sideControl() !== undefined} onSearch={openSearch} />
         </Show>
         <OpenWindowButton onOpen={props.onOpenWindow} />

@@ -120,7 +120,6 @@ export function DashboardScreen(props: {
   };
   const cardTabs = () => (store.hasTabs() ? tabControl : undefined);
   let openSearch: (() => void) | undefined;
-  createShortcut("searchChat", () => openSearch?.());
   const tabs = createDashboardTabs({
     serverId: () => props.serverId,
     activeView: () => activePage() ?? DASHBOARD_CARDS_VIEW,
@@ -166,6 +165,7 @@ export function DashboardScreen(props: {
     () => props.serverId,
     () => sharedFiles,
   );
+  createShortcut("searchChat", () => openSearch?.(), { enabled: () => sharedFile.shown() === null });
   const viewedFile = () => {
     const file = sharedFile.shown();
     return sharedFiles && file ? { files: sharedFiles, file } : null;
