@@ -1417,6 +1417,10 @@ web client use them through the optional `workflows-v1` capability (see
 [Workflows](servers.md#workflows)). The agent event `workflows-changed` names the workflow that
 changed, on this computer and on a joined host.
 
+With no workflows, the page shows the templates and a blank canvas (`WorkflowFirstScreen.tsx`). It
+makes the workflow only when the user picks one, so a look at the page leaves no empty workflow. A
+template that starts by itself makes a paused workflow.
+
 - `packages/ui/src/features/workflows/` is the canvas. It reads no application context: it takes
   the document, catalogs, run state and callbacks as props. Edits stay local for fast drags and
   undo, and the canvas gives the new document after each history step.

@@ -163,7 +163,7 @@ const SOCIAL_POST: WorkflowTemplate = {
   }),
 };
 
-export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
+const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
   MORNING_BRIEF,
   ANSWER_ISSUES,
   ANSWER_EMAIL,
@@ -184,7 +184,7 @@ function stepRunnable(kind: WorkflowNodeKind, catalogs: WorkflowCatalogs): boole
   return true;
 }
 
-export function templateAvailable(template: WorkflowTemplate, host: TemplateHost): boolean {
+function templateAvailable(template: WorkflowTemplate, host: TemplateHost): boolean {
   const fields = template.fields(host);
   return template.steps.every((step) => {
     if (!host.features.kinds.includes(step.kind) || !stepRunnable(step.kind, host.catalogs)) return false;
@@ -199,6 +199,16 @@ export function templateAvailable(template: WorkflowTemplate, host: TemplateHost
 
 export const templateStartsByItself = (template: WorkflowTemplate) =>
   template.steps.some((step) => step.kind === "trigger");
+
+export const startTemplates = (host: TemplateHost, canPause: boolean): readonly WorkflowTemplate[] =>
+  WORKFLOW_TEMPLATES.filter(
+    (template) => templateAvailable(template, host) && (canPause || !templateStartsByItself(template)),
+  );
+
+export interface WorkflowFirstStart {
+  readonly workflowId: string;
+  readonly template: WorkflowTemplate | null;
+}
 
 export function templateClip(template: WorkflowTemplate, host: TemplateHost): Clip {
   return {

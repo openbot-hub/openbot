@@ -240,10 +240,10 @@ import {
   type WorkflowRunView,
 } from "./workflow-run-view";
 import {
-  templateAvailable,
+  startTemplates,
   templateClip,
   templateStartsByItself,
-  WORKFLOW_TEMPLATES,
+  type WorkflowFirstStart,
   WorkflowStart,
   type WorkflowTemplate,
 } from "./workflow-start";
@@ -262,6 +262,8 @@ export interface WorkflowCanvasProps {
   versionPreview?: { versionId: string; graph: WorkflowGraph } | undefined;
   library: readonly WorkflowSummary[];
   opening?: boolean | undefined;
+  firstStart?: WorkflowFirstStart | undefined;
+  onFirstStarted?: (() => void) | undefined;
   updating?: boolean | undefined;
   readOnly?: boolean | undefined;
   presence?: WorkflowPresence | undefined;
@@ -1984,13 +1986,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
   const starting = () =>
     live().length === 0 && strokes().length === 0 && !frozen() && !props.opening && blankFor() !== openId();
   const templateHost = () => ({ t, features: props.features, catalogs: props.catalogs });
-  const templates = createMemo(() =>
-    WORKFLOW_TEMPLATES.filter(
-      (choice) =>
-        templateAvailable(choice, templateHost()) &&
-        (props.onSetPaused !== undefined || !templateStartsByItself(choice)),
-    ),
-  );
+  const templates = createMemo(() => startTemplates(templateHost(), props.onSetPaused !== undefined));
   const [placingTemplate, setPlacingTemplate] = createSignal(false);
   const pausedForTemplate = async (choice: WorkflowTemplate) => {
     if (!templateStartsByItself(choice) || paused()) return true;
@@ -2029,6 +2025,18 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     }
     afterLayout(() => fitView(true));
   };
+  createEffect(
+    () => props.firstStart,
+    (first) => {
+      if (!first) return;
+      untrack(() => {
+        props.onFirstStarted?.();
+        if (first.workflowId !== openId() || !starting()) return;
+        if (first.template) void startFromTemplate(first.template);
+        else setBlankFor(openId());
+      });
+    },
+  );
 
   const withoutIds = (clip: Clip): Clip => {
     const kinds = new Map(clip.nodes.map((node) => [node.id, node.kind]));
