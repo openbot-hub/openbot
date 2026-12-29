@@ -20,7 +20,17 @@ const HOMES = Object.entries(HOME_URLS)
   .join(", ");
 const OWNER = "owner";
 const STATE_HOSTS = ["h-idle", "h-running", "h-stopped", "h-unpaid", "h-archived", "h-restored", "h-deleted"] as const;
-const HOSTS = ["h-off", "h-on", "h-move", "h-equal-off", "h-equal-on", "h-plain", "h-home", ...STATE_HOSTS] as const;
+const HOSTS = [
+  "h-off",
+  "h-on",
+  "h-move",
+  "h-equal-off",
+  "h-equal-on",
+  "h-plain",
+  "h-home",
+  "h-race",
+  ...STATE_HOSTS,
+] as const;
 const SLACK_APP = "A0SLACK";
 const TELEGRAM_BOT = "7000000001";
 const TELEGRAM_CHAT = "-1009000001";
@@ -63,6 +73,7 @@ function seedSql(): string {
     `INSERT INTO webhook_routes(route_id, host_id, account_id, connected_at) VALUES ('wh-old-owner', 'h-on', 'old-owner', 1);`,
     slackRouteSql("T0HOME", "h-home"),
     slackRouteSql("T0HOME2", "h-home"),
+    slackRouteSql("T0RACE", "h-race"),
     ...STATE_HOSTS.map((hostId) => slackRouteSql(`T-${hostId}`, hostId)),
     hostedSql("h-idle", "idle", "stopped"),
     hostedSql("h-running", "running", "running"),
@@ -236,6 +247,20 @@ async function cachedHomeWins(probe: ReturnType<typeof caller>) {
   );
 }
 
+async function homeMovedDuringTheReadWins(probe: ReturnType<typeof caller>) {
+  const host = hostCall("h-race");
+  const placed = await probe(ON, { op: "host-ticket", ...host });
+  const home = Object.entries(HOME_URLS).find(([, url]) => url === placed.value)?.[0];
+  const route: IngressRoute = { platform: "slack", appId: SLACK_APP, teamId: "T0RACE" };
+  const raced = await probe(ON, { op: "route-target-during-move", ...host, route });
+  const after = await probe(ON, { op: "ingress-home", hostId: "h-race" });
+  check(
+    "on: a home that moves during the route read wins over the row that was read before the move",
+    home !== undefined && targetOf(raced).home?.id === home && homeId(after) === home && after.d1.length === 0,
+    { home, raced: raced.value, after: { value: after.value, d1: sqlOf(after.d1) } },
+  );
+}
+
 async function unlinkAndLinkPurge(probe: ReturnType<typeof caller>) {
   const unlinks: [string, ProbeRequest][] = [
     ["slack", { op: "slack-unlink", ...hostCall("h-on"), teamId: "T0ON" }],
@@ -370,6 +395,7 @@ try {
   await onAnswersRepeatsFromCache(probe);
   await oneReadAnswersTheWholeRoute(probe);
   await cachedHomeWins(probe);
+  await homeMovedDuringTheReadWins(probe);
   await unlinkAndLinkPurge(probe);
   await homeMoveReplacesEntries(probe);
   await staleHostRowKeepsUpdate(probe);

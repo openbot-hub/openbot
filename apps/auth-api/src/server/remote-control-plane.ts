@@ -5419,11 +5419,11 @@ export class RemoteControlPlane {
     row: RouteTargetRow,
     startedAt: number,
   ): Effect.fn.Return<IngressHome | null, RemoteFailure, RemoteDependencies> {
-    const { signal, routeCache } = yield* RemoteDependencies;
+    const { signal, routeCache, now } = yield* RemoteDependencies;
     if (!signal) return null;
     if (row.home_host_id === null) return yield* this.ingressHome(row.host_id);
     const key = ingressHomeKey(row.host_id);
-    const cached = routeCache ? yield* routeCache.lookup<CachedSignalHome>(key, startedAt) : null;
+    const cached = routeCache ? yield* routeCache.lookup<CachedSignalHome>(key, now()) : null;
     if (cached) return ingressHomeOf(signal, cached.home);
     if (routeCache) yield* routeCache.store<CachedSignalHome>(key, { home: row.ingress_signal_home }, startedAt);
     return ingressHomeOf(signal, row.ingress_signal_home);

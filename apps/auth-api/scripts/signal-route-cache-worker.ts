@@ -13,6 +13,7 @@ export interface ProbeOptions {
 
 export type ProbeRequest =
   | { op: "route-target"; route: IngressRoute }
+  | { op: "route-target-during-move"; route: IngressRoute; hostId: string; token: string }
   | { op: "ingress-home"; hostId: string }
   | {
       op: "host-ticket";
@@ -35,6 +36,11 @@ export type ProbeRequest =
   | { op: "read-host"; hostId: string }
   | { op: "clear-home"; hostId: string };
 
+interface ProbeCall {
+  options: ProbeOptions;
+  request: ProbeRequest;
+}
+
 interface ProbeEnv {
   DB: D1Database;
   REMOTE_TICKET_PRIVATE_JWK: string;
@@ -46,14 +52,18 @@ interface ProbeEnv {
 
 const HOST_ROW_READ = /^SELECT host_id, owner_user_id, .*signal_home.* FROM remote_hosts WHERE host_id = \? LIMIT 1$/u;
 
-class StaleHomeStatement implements D1PreparedStatement {
+const ROUTE_TARGET_READ = /^SELECT .* FROM slack_workspace_routes /u;
+
+type RowHook = () => Promise<{ signal_home?: string | null }>;
+
+class RowHookStatement implements D1PreparedStatement {
   constructor(
     readonly statement: D1PreparedStatement,
-    readonly home: string | null,
+    readonly hook: RowHook,
   ) {}
 
   bind(...values: unknown[]): D1PreparedStatement {
-    return new StaleHomeStatement(this.statement.bind(...values), this.home);
+    return new RowHookStatement(this.statement.bind(...values), this.hook);
   }
 
   first<T = unknown>(colName: string): Promise<T | null>;
@@ -61,7 +71,7 @@ class StaleHomeStatement implements D1PreparedStatement {
   async first<T>(colName?: string): Promise<T | null> {
     if (colName !== undefined) return this.statement.first<T>(colName);
     const row = await this.statement.first<T>();
-    return row === null ? null : { ...row, signal_home: this.home };
+    return row === null ? null : { ...row, ...(await this.hook()) };
   }
 
   run<T>(): Promise<D1Result<T>> {
@@ -82,12 +92,12 @@ class StaleHomeStatement implements D1PreparedStatement {
 }
 
 const unwrapped = (statements: D1PreparedStatement[]) =>
-  statements.map((statement) => (statement instanceof StaleHomeStatement ? statement.statement : statement));
+  statements.map((statement) => (statement instanceof RowHookStatement ? statement.statement : statement));
 
-function staleHomeDatabase(database: D1Database, home: string | null): D1Database {
+function rowHookDatabase(database: D1Database, read: RegExp, hook: RowHook): D1Database {
   const wrap = (prepare: (sql: string) => D1PreparedStatement) => (sql: string) => {
     const statement = prepare(sql);
-    return HOST_ROW_READ.test(compactSql(sql)) ? new StaleHomeStatement(statement, home) : statement;
+    return read.test(compactSql(sql)) ? new RowHookStatement(statement, hook) : statement;
   };
   return {
     prepare: wrap((sql) => database.prepare(sql)),
@@ -108,6 +118,7 @@ function staleHomeDatabase(database: D1Database, home: string | null): D1Databas
 async function run(plane: RemoteControlPlane, request: ProbeRequest, env: ProbeEnv) {
   switch (request.op) {
     case "route-target":
+    case "route-target-during-move":
       return outcome(plane.routeTarget(request.route));
     case "ingress-home":
       return outcome(plane.ingressHome(request.hostId));
@@ -153,32 +164,45 @@ async function run(plane: RemoteControlPlane, request: ProbeRequest, env: ProbeE
   }
 }
 
+function planeOf(env: ProbeEnv, database: D1Database, options: ProbeOptions): RemoteControlPlane {
+  return new RemoteControlPlane(
+    {
+      DB: database,
+      REMOTE_TICKET_PRIVATE_JWK: env.REMOTE_TICKET_PRIVATE_JWK,
+      REMOTE_TICKET_PUBLIC_JWKS: env.REMOTE_TICKET_PUBLIC_JWKS,
+      REMOTE_TICKET_KEY_ID: env.REMOTE_TICKET_KEY_ID,
+      REMOTE_SIGNAL_URL: env.REMOTE_SIGNAL_URL,
+      REMOTE_SIGNAL_HOMES: env.REMOTE_SIGNAL_HOMES,
+      SIGNAL_ROUTE_CACHE: options.cache,
+    },
+    {
+      schedule: () => undefined,
+      fetch: async () => new Response("{}", { status: 200 }),
+      hostState: null,
+      hostCredentials: new HostCredentialCache(),
+    },
+  );
+}
+
+function hookedDatabase(env: ProbeEnv, counted: D1Database, { options, request }: ProbeCall): D1Database {
+  const { staleSignalHome } = options;
+  if (staleSignalHome !== undefined)
+    return rowHookDatabase(counted, HOST_ROW_READ, async () => ({ signal_home: staleSignalHome }));
+  if (request.op !== "route-target-during-move") return counted;
+  const moving = planeOf(env, env.DB, options);
+  return rowHookDatabase(counted, ROUTE_TARGET_READ, async () => {
+    await Effect.runPromise(moving.issueIngressTickets(request.hostId, request.token, new Set(), "place"));
+    return {};
+  });
+}
+
 export default {
   async fetch(request: Request, env: ProbeEnv): Promise<Response> {
-    const body = await request.json<{ options: ProbeOptions; request: ProbeRequest }>();
+    const body = await request.json<ProbeCall>();
     const calls: D1Call[] = [];
     const count: D1Count = { rowsRead: 0 };
     const counted = countedDatabase(env.DB, calls, count, false);
-    const database =
-      body.options.staleSignalHome === undefined ? counted : staleHomeDatabase(counted, body.options.staleSignalHome);
-    const plane = new RemoteControlPlane(
-      {
-        DB: database,
-        REMOTE_TICKET_PRIVATE_JWK: env.REMOTE_TICKET_PRIVATE_JWK,
-        REMOTE_TICKET_PUBLIC_JWKS: env.REMOTE_TICKET_PUBLIC_JWKS,
-        REMOTE_TICKET_KEY_ID: env.REMOTE_TICKET_KEY_ID,
-        REMOTE_SIGNAL_URL: env.REMOTE_SIGNAL_URL,
-        REMOTE_SIGNAL_HOMES: env.REMOTE_SIGNAL_HOMES,
-        SIGNAL_ROUTE_CACHE: body.options.cache,
-      },
-      {
-        schedule: () => undefined,
-        fetch: async () => new Response("{}", { status: 200 }),
-        hostState: null,
-        hostCredentials: new HostCredentialCache(),
-      },
-    );
-    const result = await run(plane, body.request, env);
+    const result = await run(planeOf(env, hookedDatabase(env, counted, body), body.options), body.request, env);
     return Response.json({ ...result, d1: calls });
   },
 };
