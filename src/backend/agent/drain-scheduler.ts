@@ -42,6 +42,7 @@ import {
 import type { AgentStore } from "../agent-store";
 import type { ChannelService } from "../channel-service";
 import { incomingAgentExchange } from "../conversation-snapshots";
+import { BusyDatabasePeriods, isDatabaseBusy } from "../database/busy-database";
 import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
 import {
   channelLane,
@@ -328,6 +329,7 @@ export class DrainScheduler {
   readonly #drainTasks = new Map<string, Deferred.Deferred<void, DeliveryStartFailed>>();
   readonly #unconfirmedStarts = new Map<string, Deferred.Deferred<void>>();
   readonly #startAttempts = new Map<string, StartAttempt>();
+  readonly #busyPeriods = new BusyDatabasePeriods();
   readonly #startRetry = new RoutineStartRetry({
     retry: (deliveryId, agentId, provider) => Effect.runFork(this.#retryRoutineStart(deliveryId, agentId, provider)),
   });
@@ -892,6 +894,7 @@ export class DrainScheduler {
   }
 
   #clearRefusals(agentId: string): void {
+    this.#busyPeriods.ended(agentId);
     const entry = this.#busyRetries.get(agentId);
     if (!entry?.waiting) {
       this.#busyRetries.delete(agentId);
@@ -929,11 +932,44 @@ export class DrainScheduler {
   }
 
   #reportHeldStart(agentId: string, failure: unknown): void {
+    const shown = isDatabaseBusy(failure) ? this.#busyPeriods.errorToReport(agentId, failure) : failure;
     const entry = this.#busyRetryEntry(agentId);
-    if (entry.startFailureReported) return;
-    this.#hooks.emitError("delivery_start_failed", failure, agentId);
+    if (shown === null || entry.startFailureReported) return;
+    this.#hooks.emitError("delivery_start_failed", shown, agentId);
     entry.startFailureReported = true;
   }
+
+  readonly #returnToQueue = Effect.fn("DrainScheduler.returnToQueue")(function* (
+    this: DrainScheduler,
+    agentId: string,
+    deliveryIds: readonly string[],
+  ): Effect.fn.Return<boolean> {
+    const returned = yield* Effect.result(
+      Effect.forEach(
+        deliveryIds.filter((id) => this.#mailbox.getDelivery(id)?.delivery.status === "starting"),
+        (id) => this.#mailbox.restoreQueued(id),
+        { discard: true },
+      ),
+    );
+    this.#mailboxSync.emitQueue(agentId);
+    if (Result.isSuccess(returned)) return true;
+    this.#reportHeldStart(agentId, returned.failure.cause);
+    return false;
+  });
+
+  readonly #returnToQueueLater = Effect.fn("DrainScheduler.returnToQueueLater")(function* (
+    this: DrainScheduler,
+    agentId: string,
+    deliveryIds: readonly string[],
+  ) {
+    while (true) {
+      yield* Effect.sleep(PROVIDER_SESSION_BUSY_RETRY_MS);
+      if (this.#hooks.isStopping()) return;
+      if (this.#hooks.isDeleting(agentId)) continue;
+      if (yield* this.#returnToQueue(agentId, deliveryIds)) break;
+    }
+    this.scheduleDrain(agentId);
+  });
 
   #recheckStoppedTurn(agentId: string): void {
     if (this.#stoppedTurnRechecks.has(agentId) || !this.#mailbox.nextQueued(agentId, null)) return;
@@ -1098,6 +1134,7 @@ export class DrainScheduler {
     this.#startRetry.forgetAgent(agentId);
     this.#replyRetry.forgetAgent(agentId);
     this.#busyRetries.delete(agentId);
+    this.#busyPeriods.ended(agentId);
     this.#stoppedTurnRechecks.delete(agentId);
     this.retrySlotWaiters();
   }
@@ -2071,8 +2108,15 @@ export class DrainScheduler {
             if (ref) this.#hooks.reminderFailed(ref);
             return;
           }
-          if (!startSaved) {
+          const busyBeforeRequest = requestedThreadId === null && isDatabaseBusy(error);
+          if (!startSaved || busyBeforeRequest) {
             yield* this.#holdUntilRetry({ agentId: delivery.recipientAgentId, taskId: laneId });
+            if (startSaved) {
+              const ids = batch.map(({ delivery: item }) => item.id);
+              this.#forgetStartAttempt(ids, attempt);
+              if (!(yield* this.#returnToQueue(delivery.recipientAgentId, ids)))
+                yield* Effect.forkDetach(this.#returnToQueueLater(delivery.recipientAgentId, ids));
+            }
             logger.warn("The start of a message was not saved. The message stays in the queue.", {
               agentId: delivery.recipientAgentId,
               reason: this.#hooks.redactMcp(error instanceof Error ? error.message : String(error)),
