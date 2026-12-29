@@ -266,6 +266,7 @@ export interface DeliveryPromptSources {
   answeredRoutine?: AnsweredRoutine | null;
   liveVoice?: LiveVoiceRelayed | null;
   spoken?: boolean;
+  interruptedReplyHeard?: string | null;
   fromChrome?: boolean;
   appChrome?: boolean;
   sendsVoiceAudio?: boolean;
@@ -944,6 +945,18 @@ const FROM_CHROME_NOTE =
 const SPOKEN_NOTE =
   "The user said this message in a voice call and hears your answer read aloud. Do the work as usual and follow your instructions. Start with the answer itself, in one or two short spoken sentences, with no lists, tables, links or code. Give more detail only if the user asks for it. When a task needs tools, first say in one short sentence what you do.";
 
+function spokenNote(interruptedReplyHeard: string | null | undefined): string {
+  if (!interruptedReplyHeard) return SPOKEN_NOTE;
+  return [
+    SPOKEN_NOTE,
+    "The user interrupted your previous spoken answer. They heard only this part of it:",
+    "--- heard part ---",
+    interruptedReplyHeard,
+    "--- end of heard part ---",
+    "Do not repeat it. If the rest matters, say it in one short sentence.",
+  ].join("\n");
+}
+
 const MEET_LINK_NOTE =
   "This message did not start an OpenBot guest call. If the user wants you to join Google Meet, do not open the meeting in the signed-in browser or transfer their call. Explain that guest calls require a host with Meet enabled. On that host, the user can send /meet followed by the link in your main chat. The guest can transcribe speech and reply in Meet chat without a microphone.";
 
@@ -1315,7 +1328,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   if (notes.length) text = `${notes.join("\n\n")}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   if (sources.personInMcpTask && !isSlashCommand(delivery.text))
     text = `${sources.personInMcpTask === "apps" ? PERSON_IN_MCP_TASK_APPS_NOTE : PERSON_IN_MCP_TASK_NOTE}\n\n${text}`;
-  if (delivery.sender.kind === "user" && sources.spoken) text = `${SPOKEN_NOTE}${CURRENT_MESSAGE_SEPARATOR}${text}`;
+  if (delivery.sender.kind === "user" && sources.spoken)
+    text = `${spokenNote(sources.interruptedReplyHeard)}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   if (delivery.sender.kind === "user" && sources.fromChrome) text = `${FROM_CHROME_NOTE}\n\n${text}`;
   if (delivery.sender.kind === "user" && sources.appChrome) text = `${APP_CHROME_NOTE}\n\n${text}`;
   if (delivery.sender.kind === "user" && /https:\/\/meet\.google\.com\//iu.test(delivery.text))

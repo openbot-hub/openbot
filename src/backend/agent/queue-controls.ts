@@ -429,6 +429,7 @@ export class QueueControls {
               liveVoice: this.#hooks.liveVoiceRelayed(input.deliveryId),
               personInMcpTask,
               spoken: this.#hooks.spoken(input.deliveryId),
+              interruptedReplyHeard: this.#hooks.interruptedReplyHeard(input.deliveryId),
               fromChrome: this.#hooks.fromChrome(input.deliveryId),
               appChrome: this.#hooks.appChrome(agent.id, publicThreadId, [...turnDeliveries, context]),
               sendsVoiceAudio: this.#hooks.sendsVoiceAudio(agent.provider),

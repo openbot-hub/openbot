@@ -160,7 +160,7 @@ interface LiveConversationInput {
   deliveries: readonly Pick<QueueDelivery, "messageId" | "turnId">[];
   outboxMessages: readonly OutboxMessage[];
   agent: { serverId: string; agentId: string } | null;
-  send: (text: string) => OutboxMessage | null;
+  send: (text: string, interruptedReplyHeard?: string) => OutboxMessage | null;
 }
 
 interface LiveConversationState {
@@ -371,6 +371,7 @@ function createController({
   let heard = "";
   let pending: PendingReply | null = null;
   let reading: ReplyReading | null = null;
+  let interruptedReplyHeard = "";
   let held = false;
   let betweenUpdates = false;
   let heardPart: string | null = null;
@@ -392,7 +393,7 @@ function createController({
   let quietStop = false;
   let answerComplete = false;
   let watching = false;
-  let interruption: { reply: string; timer: ReturnType<typeof setTimeout> } | null = null;
+  let interruption: { reply: string; heard: string; timer: ReturnType<typeof setTimeout> } | null = null;
   let graceTimer: ReturnType<typeof setTimeout> | null = null;
   let goodbyeTimer: ReturnType<typeof setTimeout> | null = null;
   let sessionListened = false;
@@ -466,6 +467,10 @@ function createController({
     watchForInterruption();
   }
 
+  function noteInterruptedReply(heardReply = reading?.heard() ?? ""): void {
+    if (heardReply.trim()) interruptedReplyHeard = heardReply.trim();
+  }
+
   function holdReply(): void {
     if (!conversationAudioSupported || !reading || heardPart === null) {
       stopSpeaking();
@@ -500,6 +505,7 @@ function createController({
   }
 
   function acceptInterruption(text: string): void {
+    noteInterruptedReply(interruption?.heard);
     clearInterruption();
     cueDue = false;
     supportLog.add("info", "app", "Voice conversation: the user interrupted the reply");
@@ -710,6 +716,7 @@ function createController({
   }
 
   function listen(): void {
+    if (interruption) noteInterruptedReply(interruption.heard);
     const recognizing = interruption !== null && dictation()?.phase !== "idle";
     if (watching && dictation()?.capture && !muted && open) watching = false;
     if (phase === "thinking" || phase === "speaking") cueDue = true;
@@ -750,7 +757,7 @@ function createController({
       leave(text, ending);
       return;
     }
-    const message = input().send(text);
+    const message = input().send(text, interruptedReplyHeard || undefined);
     if (!message) {
       cueDue = true;
       listen();
@@ -758,6 +765,7 @@ function createController({
       return;
     }
     turns += 1;
+    interruptedReplyHeard = "";
     const room = input().channel;
     pending = {
       clientMessageId: message.clientMessageId,
@@ -1180,7 +1188,11 @@ function createController({
       cancelAnimation(speechLevel);
       speechLevel.set(0);
       void haptics.impact("light");
-      interruption = { reply: replyText(), timer: setTimeout(resumeReply, INTERRUPTION_CONFIRM_MS) };
+      interruption = {
+        reply: replyText(),
+        heard: reading?.heard() ?? "",
+        timer: setTimeout(resumeReply, INTERRUPTION_CONFIRM_MS),
+      };
       if (!dictation()?.capture) speechNative?.cancelCapture();
       if (!dictation()?.start("")) resumeReply();
     },
@@ -1204,6 +1216,7 @@ function createController({
       prepareReplyVoice();
       startedAt = performance.now();
       turns = 0;
+      interruptedReplyHeard = "";
       setState(() => ({ ...CLOSED, open: true }));
       void haptics.impact("light");
       mobileAnalytics.track("voice_conversation_action", {
@@ -1256,6 +1269,7 @@ function createController({
         return;
       }
       void haptics.impact("light");
+      noteInterruptedReply(interruption?.heard);
       listen();
       cueDue = false;
     },

@@ -156,6 +156,7 @@ export async function sendConversationMessage(
   agents: Pick<TeamApiAgents, "meetEnabled" | "sendMessage">,
   body: DynamicRecord,
   input: SendMessageInput,
+  receiptFields: { takesInterruptedReply?: true } = {},
 ): Promise<RouteOutcome> {
   const { capabilities, member, fromChrome } = context;
   const privileged = canAdministerServer(member.role);
@@ -174,7 +175,7 @@ export async function sendConversationMessage(
       capabilities.has(AGENT_MEET_CAPABILITY),
     ),
   );
-  return context.json(202, countSentMessage(context, body, receipt));
+  return context.json(202, { ...countSentMessage(context, body, receipt), ...receiptFields });
 }
 
 function conversationReadChanged(context: TeamApiRequestContext, agentId: string): void {

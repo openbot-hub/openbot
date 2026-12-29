@@ -78,6 +78,7 @@ export interface ReplyReading {
   pause: () => void;
   caughtUp: () => boolean;
   update: (markdown: string, complete: boolean, settled?: boolean) => void;
+  heard: () => string;
 }
 
 type ReplyHandlers = {
@@ -220,6 +221,7 @@ export function streamReply(
   let settledMarkdown = "";
   let lastDone = -1;
   let lastReady = -1;
+  let lastStarted = -1;
   let wake: (() => void) | null = null;
   const streams = new Map<number, { playing: number; ended: boolean }>();
   let soundQueued = false;
@@ -290,6 +292,7 @@ export function streamReply(
       if (index < 0) return;
       if (speakerTimer) limitSpeaker(SPEAKER_START_LIMIT_MS + (firstSoundSeconds / SLOWEST_SPEED) * 1_000);
       if (ended || id !== idOf(index)) return;
+      lastStarted = Math.max(lastStarted, index);
       if (lengths.has(index)) {
         pace.plays([...lengths].reduce((total, [part, seconds]) => (part < index ? total : total + seconds), 0));
       }
@@ -322,6 +325,7 @@ export function streamReply(
   const replace = () => {
     if (close()) handlers.onDone();
   };
+  const heard = () => parts.slice(0, lastStarted + 1).join(" ");
   const settings = useVoiceSettings.getState();
   const engine = choice?.engine ?? settings.engine;
   const pace = createSpeechPace(engine, watchAudioActive());
@@ -335,7 +339,7 @@ export function streamReply(
       : replyVoiceReady(engine === "voice-server" ? "voice-server" : "supertonic");
   if (!native || !ready) {
     queueMicrotask(() => end("not-ready"));
-    return { stop, pause, caughtUp: () => true, update: () => undefined };
+    return { stop, pause, caughtUp: () => true, update: () => undefined, heard };
   }
   stopActiveReading();
   replaceActive = replace;
@@ -487,5 +491,5 @@ export function streamReply(
     }
     wake?.();
   };
-  return { stop, pause, caughtUp: () => lastDone === parts.length - 1 && !feed.available, update };
+  return { stop, pause, caughtUp: () => lastDone === parts.length - 1 && !feed.available, update, heard };
 }

@@ -37,6 +37,7 @@ export interface OutboxMessage {
   spoken?: true;
   approvedAt?: string;
   expired?: true;
+  interruptedReplyHeard?: string;
 }
 
 const OUTBOX_RETRY_WINDOW_MS = 12 * 60 * 60 * 1000;
@@ -244,5 +245,8 @@ function decodeOutboxMessage(value: unknown): OutboxMessage | null {
     ...(value.spoken === true ? { spoken: true } : {}),
     ...(value.approvedAt === undefined ? {} : { approvedAt: value.approvedAt }),
     ...(value.expired === true ? { expired: true } : {}),
+    ...(value.spoken === true && isString(value.interruptedReplyHeard) && value.interruptedReplyHeard
+      ? { interruptedReplyHeard: value.interruptedReplyHeard }
+      : {}),
   };
 }

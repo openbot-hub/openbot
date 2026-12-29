@@ -1165,6 +1165,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       for (const memberId of this.#spokenTurnMembers(event.turnId)) this.emit("spokenReply", event, memberId);
     },
   });
+  readonly #interruptedReplies = new Map<string, string>();
   readonly #fromChrome = new Map<string, string>();
   readonly #channelPeople = new Map<string, Set<string>>();
   readonly #clientComputer: ClientComputer | null;
@@ -3317,6 +3318,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       tagReferences: (agentId, threadId) => this.#tagReferences(agentId, threadId),
       liveVoiceRelayed: (deliveryId) => this.#liveVoiceRelayed.get(deliveryId) ?? null,
       spoken: (deliveryId) => this.#spokenDeliveries.has(deliveryId),
+      interruptedReplyHeard: (deliveryId) => this.#interruptedReplies.get(deliveryId) ?? null,
       fromChrome: (deliveryId) => this.#fromChrome.has(deliveryId),
       appChrome: (agentId, threadId, deliveries) => this.#tools.appChrome(agentId, threadId, deliveries),
       sendsVoiceAudio: (provider) => this.#sendsVoiceAudio?.(provider) === true,
@@ -12543,9 +12545,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     if (input.spoken === true) {
       this.#spokenDeliveries.add(delivery.delivery.id);
+      if (input.interruptedReplyHeard)
+        this.#interruptedReplies.set(delivery.delivery.id, this.#mcp.redactForAgent(input.interruptedReplyHeard));
       for (const deliveryId of this.#spokenDeliveries) {
         if (this.#spokenDeliveries.size <= LIVE_VOICE_RELAYED_LIMIT) break;
         this.#spokenDeliveries.delete(deliveryId);
+        this.#interruptedReplies.delete(deliveryId);
       }
     }
     if (task && this.#tasks.threadId(task.taskId) === null) {

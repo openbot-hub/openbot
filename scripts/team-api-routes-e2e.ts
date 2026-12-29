@@ -12489,6 +12489,44 @@ try {
         ]),
       [summary(compatibility), summary(unsupported), summary(sent), summary(missing), spokenSends],
     );
+    const interruptBefore = callsOf("sendMessage").length;
+    const interrupted = await call("POST", SPOKEN_MESSAGE_ROUTES.send, {
+      token: bobToken,
+      json: { agentId: "agent-ada", text: "Wait", interruptedReplyHeard: "  The first part.  " },
+      ...spokenV10,
+    });
+    const blank = await call("POST", SPOKEN_MESSAGE_ROUTES.send, {
+      token: bobToken,
+      json: { agentId: "agent-ada", text: "Wait", interruptedReplyHeard: " " },
+      ...spokenV10,
+    });
+    const tooLong = await call("POST", SPOKEN_MESSAGE_ROUTES.send, {
+      token: bobToken,
+      json: { agentId: "agent-ada", text: "Wait", interruptedReplyHeard: "x".repeat(4_001) },
+      ...spokenV10,
+    });
+    const interruptSends = callsOf("sendMessage")
+      .slice(interruptBefore)
+      .map(([input]) => input);
+    check(
+      "a spoken turn after an interrupted reply reaches the agent with the part that the user heard, and the receipt says that the host takes it",
+      field(sent.body, "takesInterruptedReply") === true &&
+        interrupted.status === 202 &&
+        blank.status === 202 &&
+        tooLong.status === 400 &&
+        isDeepStrictEqual(interruptSends, [
+          {
+            agentId: "agent-ada",
+            text: "Wait",
+            attachmentDraftIds: [],
+            replyToMessageId: null,
+            spoken: true,
+            interruptedReplyHeard: "The first part.",
+          },
+          { agentId: "agent-ada", text: "Wait", attachmentDraftIds: [], replyToMessageId: null, spoken: true },
+        ]),
+      [summary(interrupted), summary(blank), summary(tooLong), interruptSends],
+    );
   }
 
   {

@@ -175,7 +175,12 @@ import { SIGN_IN_RELAY_CAPABILITY } from "@openbot/contracts/team-protocol/sign-
 import { SKILL_LEARNING_CAPABILITY } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import { SKILL_LIBRARY_CAPABILITY } from "@openbot/contracts/team-protocol/skill-library-v1";
 import { SKILLS_ADMIN_CAPABILITY } from "@openbot/contracts/team-protocol/skills-admin-v1";
-import { SPOKEN_MESSAGE_CAPABILITY, SPOKEN_MESSAGE_ROUTES } from "@openbot/contracts/team-protocol/spoken-message-v1";
+import {
+  INTERRUPTED_REPLY_HEARD_LIMIT,
+  SPOKEN_MESSAGE_CAPABILITY,
+  SPOKEN_MESSAGE_ROUTES,
+  takesInterruptedReply,
+} from "@openbot/contracts/team-protocol/spoken-message-v1";
 import { SPOKEN_REPLY_EVENT } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 import { AGENT_MESSAGES_SYNC_LOG } from "@openbot/contracts/team-protocol/sync-logs";
 import { UI_BLOCK_PREVIEW_EDIT_CAPABILITY } from "@openbot/contracts/team-protocol/ui-block-preview-edit-v1";
@@ -806,6 +811,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const wasServerRemoved = useCallback((serverId: string) => removedServers.current.has(serverId), []);
   const readRefresh = useMemo(() => createRemoteReadRefresh(), []);
   const serverCapabilities = useRef(new Map<string, readonly string[]>());
+  const interruptedReplyServers = useRef(new Set<string>());
   const calendarChannels = useRef(new Map<string, string>());
   const [folderPinServers, setFolderPinServers] = useState<ReadonlySet<string>>(() => new Set());
   const { serverOrder, defaultServerId, orderedServers, sortByPreference, reorderServers } = useServerOrder(
@@ -3714,6 +3720,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         targetServerId,
         clientMessageId,
         spoken = false,
+        interruptedReplyHeard,
       ) => {
         const serverId = agentServerId(agentId, targetServerId);
         const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -3733,10 +3740,20 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           spokenRoute ? SPOKEN_MESSAGE_ROUTES.send : TEAM_API_ROUTES.agent.messages(agentId),
           (value) => {
             if (!isQueuedMessageReceipt(value)) throw new Error("The host returned an invalid message receipt.");
+            if (takesInterruptedReply(value)) interruptedReplyServers.current.add(serverId);
+            else if (spokenRoute) interruptedReplyServers.current.delete(serverId);
             return value;
           },
           spokenRoute
-            ? { agentId, text, timezone, ...(clientMessageId ? { clientMessageId } : {}) }
+            ? {
+                agentId,
+                text,
+                timezone,
+                ...(clientMessageId ? { clientMessageId } : {}),
+                ...(interruptedReplyHeard && interruptedReplyServers.current.has(serverId)
+                  ? { interruptedReplyHeard: interruptedReplyHeard.slice(-INTERRUPTED_REPLY_HEARD_LIMIT) }
+                  : {}),
+              }
             : { text, attachmentDraftIds, replyToMessageId, timezone, ...(clientMessageId ? { clientMessageId } : {}) },
           serverId,
         );

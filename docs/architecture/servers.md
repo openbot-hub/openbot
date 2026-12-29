@@ -824,6 +824,14 @@ The phone's own voice conversation sends each request through `spoken-message-v1
 note to the prompt that asks for one or two short spoken sentences (`SPOKEN_NOTE` in
 `src/backend/agent/delivery-content.ts`).
 
+When the user stops the read-out of a reply, by speaking or by hand, the phone keeps the parts of the
+reply that it started to read, and sends them with the next spoken turn as `interruptedReplyHeard` (at
+most 4,000 characters). The host masks them, adds them to the note and asks the agent not to repeat
+them. It keeps them in memory only, so a message that is still in the queue when the host restarts
+runs without them. A released host refuses the field. There is no capability for it, because the
+capability list of protocol 10 is full: `takesInterruptedReply` in the receipt of a spoken message is
+the sign that the host takes the field, and the phone sends it only after such a receipt.
+
 The Claude client keeps the text of a turn until it knows if the text is an answer or a progress
 note, so the chat gets it late. For a turn with a spoken message, the client also sends each piece of
 text at once (`openbot/spokenText`). `SpokenReplies` (`src/backend/agent/spoken-replies.ts`) masks it

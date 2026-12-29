@@ -164,6 +164,7 @@ export interface TurnInputHooks {
   tagReferences(agentId: string, threadId: string | null): TagReferenceSource;
   liveVoiceRelayed(deliveryId: string): LiveVoiceRelayed | null;
   spoken(deliveryId: string): boolean;
+  interruptedReplyHeard(deliveryId: string): string | null;
   fromChrome(deliveryId: string): boolean;
   appChrome(agentId: string, threadId: string | null, deliveries: readonly DeliveryContext[]): boolean;
   sendsVoiceAudio(provider: string): boolean;
@@ -1886,6 +1887,7 @@ export class DrainScheduler {
                   : true
                 : false,
               spoken: this.#hooks.spoken(item.delivery.id),
+              interruptedReplyHeard: this.#hooks.interruptedReplyHeard(item.delivery.id),
               fromChrome: this.#hooks.fromChrome(item.delivery.id),
               appChrome: appChrome && index === openThreadsItem,
               sendsVoiceAudio: this.#hooks.sendsVoiceAudio(agent.provider),
