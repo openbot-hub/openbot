@@ -27,12 +27,15 @@ import {
 } from "solid-js";
 import { useMenuMotion } from "./menu-motion";
 import { useTypeAheadSpaceGuard } from "./menu-type-ahead";
-import { createPressedPopupCue } from "./utils";
+import { createPressedPopupCue, cx } from "./utils";
 
 type OpenChangeHandler = (open: boolean) => void;
 
-function withBaseClass(baseClass: string, className: string | undefined): string {
-  return className ? `${baseClass} ${className}` : baseClass;
+const MENU_SUBMENU_GUTTER = 10;
+const MENU_SUBMENU_SHIFT = -6;
+
+function withBaseClass(baseClass: string, className: JSX.HTMLAttributes<HTMLElement>["class"]): string {
+  return cx(baseClass, className);
 }
 
 function returnsFromSubmenu(event: FocusEvent): boolean {
@@ -374,7 +377,9 @@ export const DropdownMenu: DropdownMenuApi = {
       />
     );
   },
-  Sub: (props) => <DropdownMenuPrimitive.Sub overlap {...props} />,
+  Sub: (props) => (
+    <DropdownMenuPrimitive.Sub overlap gutter={MENU_SUBMENU_GUTTER} shift={MENU_SUBMENU_SHIFT} {...props} />
+  ),
   SubTrigger: DropdownMenuPrimitive.SubTrigger,
   SubContent: (props) => {
     const motion = useMenuMotion();
@@ -429,7 +434,9 @@ export const ContextMenu: ContextMenuApi = {
       />
     );
   },
-  Sub: (props) => <ContextMenuPrimitive.Sub overlap {...props} />,
+  Sub: (props) => (
+    <ContextMenuPrimitive.Sub overlap gutter={MENU_SUBMENU_GUTTER} shift={MENU_SUBMENU_SHIFT} {...props} />
+  ),
   SubTrigger: ContextMenuPrimitive.SubTrigger,
   SubContent: (props) => {
     const motion = useMenuMotion();
