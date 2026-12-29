@@ -32,6 +32,7 @@ export const VOICE_SESSION_CONFIGS = {
 export type VoiceSessionConfig = keyof typeof VOICE_SESSION_CONFIGS | "";
 
 export const TRANSCRIPTION_SESSION_CONFIGS: Readonly<Record<LocalVoiceModelId, VoiceSessionConfig>> = {
+  tinyasr: "",
   "parakeet-tdt-0.6b-v3": "no-arena.cfg",
   "parakeet-unified-en-0.6b": "no-arena.cfg",
   "bark-3.0-plus": "no-arena.cfg",
@@ -122,7 +123,7 @@ const COHERE_TRANSCRIBE_MODEL_FILES: readonly VoiceModelFile[] = [
   },
 ];
 
-type DownloadedModelId = LocalVoiceModelId | LocalSpeechModelId;
+type DownloadedModelId = Exclude<LocalVoiceModelId, "tinyasr"> | LocalSpeechModelId;
 
 const VOICE_MODEL_FILES: Record<DownloadedModelId, readonly VoiceModelFile[]> = {
   "parakeet-tdt-0.6b-v3": PARAKEET_MODEL_FILES,
@@ -542,14 +543,14 @@ const { io: voiceIO } = causeHelpers(VoiceOperationError);
 
 const DOWNLOAD_STALL_MS = 60_000;
 
-interface StallDeadline {
+export interface StallDeadline {
   readonly signal: AbortSignal;
   readonly extend: () => void;
   readonly clear: () => void;
   readonly race: <T>(work: Promise<T>) => Promise<T>;
 }
 
-function startStallDeadline(): StallDeadline {
+export function startStallDeadline(): StallDeadline {
   const controller = new AbortController();
   const stalled = new Error("download-stalled");
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -574,7 +575,7 @@ function startStallDeadline(): StallDeadline {
   };
 }
 
-function downloadFailureReason(cause: unknown): string {
+export function downloadFailureReason(cause: unknown): string {
   if (!(cause instanceof Error)) return "unknown";
   if (/^download-[a-z0-9-]+$/.test(cause.message)) return cause.message;
   const network = /net::ERR_[A-Z_]+/.exec(cause.message);
@@ -604,7 +605,7 @@ const UNREACHABLE_ERROR_CODES = new Set([
   "ETIMEDOUT",
 ]);
 
-function downloadFailureMessage(reason: string): string {
+export function downloadFailureMessage(reason: string): string {
   if (reason === "download-stalled" || reason.startsWith("net::ERR_") || UNREACHABLE_ERROR_CODES.has(reason))
     return sourceText("error.voice.downloadUnreachable");
   if (reason === "ENOSPC" || reason === "EDQUOT") return sourceText("error.voice.downloadDiskSpace");

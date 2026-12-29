@@ -3398,6 +3398,13 @@ export class RemoteControlPlane {
             )
             .bind(now, invite.host_id, user.id, ...joinedNow),
           this.#authEventStatement({ type: "account-servers-changed", userId: user.id }, now, undefined, writes),
+          this.#ownerServersChangedStatement(
+            invite.host_id,
+            user.id,
+            now,
+            { sql: JOINED_NOW_SQL, binds: [...joinedNow] },
+            writes,
+          ),
         ]),
       );
       if ((accepted[0]?.meta.changes ?? 0) > 0)
@@ -3485,6 +3492,13 @@ export class RemoteControlPlane {
               sql: JOINED_NOW_SQL,
               binds: [...joinedNow],
             },
+            writes,
+          ),
+          this.#ownerServersChangedStatement(
+            hostId,
+            userId,
+            now,
+            { sql: JOINED_NOW_SQL, binds: [...joinedNow] },
             writes,
           ),
         ]),
@@ -3662,6 +3676,7 @@ export class RemoteControlPlane {
             applied,
             writes,
           ),
+          this.#ownerServersChangedStatement(input.hostId, membership.user_id, now, applied, writes),
         ]),
       );
       yield* this.#hostChanged(input.hostId, true, "all", "notified-by-caller");
@@ -7934,6 +7949,29 @@ export class RemoteControlPlane {
       return authEventStatement(writes.database, event, now, condition, this.#leaseAuthEvent(now, "host"), "host");
     }
     return authEventStatement(this.#database, event, now, condition, this.#leaseAuthEvent(now));
+  }
+
+  #ownerServersChangedStatement(
+    hostId: string,
+    excludeUserId: string,
+    now: number,
+    condition: SqlCondition | undefined,
+    writes: AuthEventWrites,
+  ): D1PreparedStatement {
+    const lease = this.#leaseAuthEvent(now, writes.outbox);
+    return writes.database
+      .prepare(
+        outboxSql(
+          writes.outbox,
+          `INSERT INTO remote_auth_events(event_id, payload, created_at, attempts, next_attempt_at, attempted_at)
+         SELECT ?,
+                json_object('type', 'account-servers-changed', 'userId', owner_user_id),
+                ?, 0, ?, ?
+           FROM remote_hosts
+          WHERE host_id = ? AND owner_user_id <> ?${condition ? ` AND ${condition.sql}` : ""}`,
+        ),
+      )
+      .bind(lease.eventId, now, lease.until, now, hostId, excludeUserId, ...(condition?.binds ?? []));
   }
 
   #authEpochEventStatement(

@@ -298,6 +298,7 @@ export class ProviderAccounts {
     defaultEmail: string | null,
     defaultMessage: string | null,
     defaultRefusal: string | null = null,
+    sharedModels?: ReadonlyMap<string, Readonly<AgentModelOption>>,
   ): ProviderAccountStatus[] | undefined {
     if (!this.#support(provider)) return undefined;
     const signedOut = this.#host.defaultSignedOut(provider);
@@ -323,7 +324,7 @@ export class ProviderAccounts {
             ? sourceText("status.provider.accountRemovesAfterTurn")
             : (state?.message ?? null),
           ...(this.#usesKeyLogin(account) ? { usesApiKey: true } : {}),
-          ...(models ? { models: structuredClone(models) } : {}),
+          ...(models ? accountModelFields(models, sharedModels) : {}),
         };
       }),
     ];
@@ -2012,4 +2013,28 @@ export function defaultUsageModel(provider: AgentProviderId): string | undefined
 
 function removalKey(provider: AgentProviderId, accountId: string): string {
   return `${provider}\n${accountId}`;
+}
+
+function accountModelFields(
+  models: readonly AgentModelOption[],
+  sharedModels: ReadonlyMap<string, Readonly<AgentModelOption>> | undefined,
+): Pick<ProviderAccountStatus, "models" | "modelSpeeds"> {
+  if (!sharedModels) return { models: structuredClone([...models]) };
+  const ownModels: AgentModelOption[] = [];
+  const modelSpeeds: NonNullable<ProviderAccountStatus["modelSpeeds"]> = [];
+  for (const model of models) {
+    const shared = sharedModels.get(model.id);
+    if (!shared) {
+      ownModels.push(structuredClone(model));
+      continue;
+    }
+    if (shared.fastServiceTier || model.fastServiceTier) {
+      modelSpeeds.push({
+        id: model.id,
+        ...(model.fastServiceTier ? { fastServiceTier: model.fastServiceTier } : {}),
+        ...(model.ultrafastServiceTier ? { ultrafastServiceTier: model.ultrafastServiceTier } : {}),
+      });
+    }
+  }
+  return { models: ownModels, ...(modelSpeeds.length ? { modelSpeeds } : {}) };
 }

@@ -20,10 +20,15 @@ import type {
   VoiceTranscriptionResponse,
 } from "../src/main/voice-transcription-protocol";
 import { VoiceTranscriptionService } from "../src/main/voice-transcription-service";
-import { PCM_FROM_JSON, spokenPcm, VOICE_MODEL_DIRECTORIES, VOICE_RESOURCES_ROOT } from "./voice-model-support";
+import {
+  bundleVoiceTranscriptionHost,
+  PCM_FROM_JSON,
+  spokenPcm,
+  VOICE_MODEL_DIRECTORIES,
+  VOICE_RESOURCES_ROOT,
+} from "./voice-model-support";
 
 const OUTPUT = resolve(".openbot-build/voice-transcription-smoke");
-const HOST = resolve("src/main/voice-transcription-host.ts");
 const ELECTRON = resolve("node_modules/electron/dist/Electron.app/Contents/MacOS/Electron");
 const NO_SPEECH_MODELS: readonly LocalVoiceModelId[] = ["whisper-turbo", "qwen3-asr-0.6b", "lomasub-open"];
 const THAI_ONLY_MODELS: readonly LocalVoiceModelId[] = ["zipformer-thai", "lomasub-open"];
@@ -121,8 +126,8 @@ const SAMPLES: readonly Sample[] = [
   },
 ];
 
-function spawnHost(): VoiceTranscriptionHostProcess {
-  const child = fork(HOST, [], {
+function spawnHost(hostPath: string): VoiceTranscriptionHostProcess {
+  const child = fork(hostPath, [], {
     execPath: ELECTRON,
     execArgv: ["--import", "tsx", "--import", PCM_FROM_JSON],
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
@@ -235,6 +240,7 @@ async function main(): Promise<void> {
   if (unknown) throw new Error(`Not a local dictation model: ${unknown}`);
   await mkdir(OUTPUT, { recursive: true });
   const temporary = await mkdtemp(join(OUTPUT, "openbot-transcription-smoke-"));
+  const hostPath = bundleVoiceTranscriptionHost(temporary);
   const voice = new VoiceTranscriptionService({
     resourcesRoot: VOICE_RESOURCES_ROOT,
     modelDirectories: VOICE_MODEL_DIRECTORIES,
@@ -249,7 +255,7 @@ async function main(): Promise<void> {
         cipher: { canPersist: () => false, encrypt: () => Buffer.alloc(0), decrypt: () => "" },
       }),
     },
-    spawnHost,
+    spawnHost: () => spawnHost(hostPath),
     openStreamSocket: openScribeSocket,
   });
   const results: unknown[] = [];

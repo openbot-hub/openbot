@@ -52,7 +52,12 @@ const packagedIconCatalogPath = resolve(resourcesPath, "Assets.car");
 const sourceIconCatalogPath = resolve("build/macos/Assets.car");
 const plistPath = resolve(contentsPath, "Info.plist");
 const voiceRuntimePath = resolve(resourcesPath, "voice/runtime");
-const voiceRuntimeLibraries = ["sherpa-onnx.node", "libsherpa-onnx-c-api.dylib", "libonnxruntime.dylib"];
+const voiceRuntimeLibraries = [
+  "sherpa-onnx.node",
+  "libsherpa-onnx-c-api.dylib",
+  "libonnxruntime.dylib",
+  "libtinyasr.dylib",
+];
 const voiceSessionSettingsPath = resolve(voiceRuntimePath, "no-arena.cfg");
 const remoteRuntimePath = resolve(resourcesPath, "remote-desktop-runtime/darwin", architecture);
 const cuaDriverPath = resolve(resourcesPath, "cua-driver/darwin", architecture);
@@ -91,6 +96,7 @@ await Promise.all([
   access(resolve(resourcesPath, "licenses/Underdog-Bark-3.0-Plus-LICENSE")),
   access(resolve(resourcesPath, "licenses/OpenAI-Whisper-LICENSE")),
   access(resolve(resourcesPath, "licenses/Cohere-Transcribe-LICENSE")),
+  access(resolve(resourcesPath, "licenses/Telegram-TinyASR-LICENSE")),
   access(resolve(resourcesPath, "licenses/Supertone-Supertonic-3-LICENSE")),
   ...voiceRuntimeLibraries.map((name) => access(resolve(voiceRuntimePath, name))),
   access(voiceSessionSettingsPath),

@@ -37,6 +37,7 @@ import {
   type VoiceSpeechCheckInput,
   type VoiceStream,
   type VoiceStreamAudio,
+  type VoiceTranscriptionContext,
   type VoiceTranscriptionInput,
 } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
@@ -74,7 +75,34 @@ export function parseVoiceTranscription(input: unknown): VoiceTranscriptionInput
   ) {
     throw new Error("Voice audio must be a 16 kHz mono PCM WAV file.");
   }
-  return { audio };
+  const context = parseVoiceTranscriptionContext(input.context);
+  return context ? { audio, context } : { audio };
+}
+
+const CONTEXT_TITLE_LIMIT = 256;
+const CONTEXT_DESCRIPTION_LIMIT = 1_024;
+
+function parseVoiceTranscriptionContext(value: unknown): VoiceTranscriptionContext | undefined {
+  if (value === undefined) return undefined;
+  if (!isObject(value)) throw new Error("Voice context must be an object.");
+  const title =
+    value.title === undefined
+      ? undefined
+      : typeof value.title === "string"
+        ? value.title.trim().slice(0, CONTEXT_TITLE_LIMIT)
+        : null;
+  const description =
+    value.description === undefined
+      ? undefined
+      : typeof value.description === "string"
+        ? value.description.trim().slice(0, CONTEXT_DESCRIPTION_LIMIT)
+        : null;
+  if (title === null || description === null) throw new Error("Voice context fields must be text.");
+  if (!title && !description) return undefined;
+  return {
+    ...(title ? { title } : {}),
+    ...(description ? { description } : {}),
+  };
 }
 
 const EBML_MAGIC = [0x1a, 0x45, 0xdf, 0xa3];

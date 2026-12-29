@@ -3052,7 +3052,10 @@ export class TurnLifecycle {
     if (!reason) return false;
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     if (deliveries.some(({ delivery }) => this.#hooks.channelResultPosted(delivery.id))) return false;
-    if (reply) reply.status = "failed";
+    if (reply) {
+      const index = snapshot.messages.indexOf(reply);
+      if (index !== -1) snapshot.messages[index] = { ...reply, status: "failed" };
+    }
     running.promptBlock = this.#hooks.redactMcp(reason);
     this.#turnErrors.set(turnId, running.promptBlock);
     this.#turnCauses.set(turnId, "content_blocked");
@@ -3723,9 +3726,14 @@ export class TurnLifecycle {
 
   #settleTextBeforeWake(agentId: string, threadId: string, turnId: string, lastNote: string | null): void {
     const { messages } = this.#threadSnapshot(agentId, threadId);
-    const shown = messages.filter((message) => message.turnId === turnId && isTextBeforeWake(message));
-    if (shown.length === 0) return;
-    for (const message of shown) message.itemType = "final_answer";
+    let settled = false;
+    for (let index = 0; index < messages.length; index += 1) {
+      const message = messages[index];
+      if (!message || message.turnId !== turnId || !isTextBeforeWake(message)) continue;
+      messages[index] = { ...message, itemType: "final_answer" };
+      settled = true;
+    }
+    if (!settled) return;
     dropEmptyAttempts(messages, turnId);
     if (lastNote !== null && this.#answerWithNarration(messages, turnId, lastNote)) sortConversationMessages(messages);
   }
@@ -3749,9 +3757,10 @@ export class TurnLifecycle {
   }
 
   #answerWithNarration(messages: ConversationMessage[], turnId: string, narrationId: string | null): boolean {
-    const narration = messages.find((message) => message.id === narrationId && message.turnId === turnId);
+    const index = messages.findIndex((message) => message.id === narrationId && message.turnId === turnId);
+    const narration = index === -1 ? undefined : messages[index];
     if (narration?.itemType !== "commentary" || !narration.text.trim()) return false;
-    narration.itemType = "final_answer";
+    messages[index] = { ...narration, itemType: "final_answer" };
     dropEmptyAttempts(messages, turnId);
     return true;
   }
@@ -4147,10 +4156,11 @@ export class TurnLifecycle {
   #showFinishedReply(reply: FinishedReply): void {
     const publicThreadId = this.#conversation.publicThreadId(reply.agentId, reply.threadId);
     const snapshot = this.#conversation.ensureSnapshot(reply.agentId, publicThreadId);
-    const message = snapshot.messages.find((candidate) => candidate.id === reply.messageId);
+    const index = snapshot.messages.findIndex((candidate) => candidate.id === reply.messageId);
+    const message = index === -1 ? undefined : snapshot.messages[index];
     if (!message || message.text === reply.text) return;
     this.#deltas.flush(`${reply.threadId}:${reply.turnId}:${reply.messageId}`);
-    message.text = reply.text;
+    snapshot.messages[index] = { ...message, text: reply.text };
     this.#conversation.emitConversation(snapshot);
   }
 
@@ -7064,7 +7074,7 @@ export class TurnLifecycle {
       if (!quiet) this.#quietChannelTurns.delete(turnId);
       if (routineRun && settles && !quiet && running)
         yield* this.#addHiddenRoutineReport(agentId, laneTaskId, turnId, snapshot, deliveries, running.client.provider);
-      const latestAssistant = latestTurnAnswer(snapshot.messages, turnId);
+      let latestAssistant = latestTurnAnswer(snapshot.messages, turnId);
       const hiddenAnswer =
         !quiet &&
         latestAssistant === undefined &&
@@ -7170,37 +7180,38 @@ export class TurnLifecycle {
           : continueMode;
       const canCheckFinish = this.#hooks.checkFinish !== undefined && this.#hooks.skipsFinishCheck?.(agentId) !== true;
       const eventWaitOpen = this.#hooks.openWaitsInChat(agentId, laneTaskId).length > 0;
-      const proposed = mayContinueRoutineRun
-        ? this.#planContinuation.considerRoutineRun({
-            agentId,
-            taskId: laneTaskId,
-            deliveryIds: deliveries.map(({ delivery }) => delivery.id),
-            plan: turnPlan,
-            answer: latestAssistant.text,
-            worked: toolSteps.length > 0,
-          })
-        : continueMode === "no" || (continueMode === "only" && finishCheck === "no")
-          ? null
-          : this.#planContinuation.consider({
+      const proposed =
+        mayContinueRoutineRun && latestAssistant
+          ? this.#planContinuation.considerRoutineRun({
               agentId,
               taskId: laneTaskId,
               deliveryIds: deliveries.map(({ delivery }) => delivery.id),
               plan: turnPlan,
-              earlierPlan: earlierPlanOf(snapshot.messages, turnId, (planTurnId) =>
-                this.#mailbox.planWaitedForUser(agentId, planTurnId),
-              ),
-              answer: consideredAnswer,
-              finishCheck,
-              briefedThread: this.#briefedThread(agentId, laneTaskId, deliveries),
-              nextStep: !awaitsEarlierRequest && (instructionsChange === null || finishCheck === "no"),
-              checkFirst: canCheckFinish && eventWaitOpen,
-              checkPlan: canCheckFinish && consideredAnswer !== undefined,
-              origin: origin?.delivery.id,
+              answer: latestAssistant.text,
               worked: toolSteps.length > 0,
-              evidence: toolSteps.map((step) =>
-                step.endedAt === null ? null : (toolOutcomes.get(step.id)?.evidence ?? null),
-              ),
-            });
+            })
+          : continueMode === "no" || (continueMode === "only" && finishCheck === "no")
+            ? null
+            : this.#planContinuation.consider({
+                agentId,
+                taskId: laneTaskId,
+                deliveryIds: deliveries.map(({ delivery }) => delivery.id),
+                plan: turnPlan,
+                earlierPlan: earlierPlanOf(snapshot.messages, turnId, (planTurnId) =>
+                  this.#mailbox.planWaitedForUser(agentId, planTurnId),
+                ),
+                answer: consideredAnswer,
+                finishCheck,
+                briefedThread: this.#briefedThread(agentId, laneTaskId, deliveries),
+                nextStep: !awaitsEarlierRequest && (instructionsChange === null || finishCheck === "no"),
+                checkFirst: canCheckFinish && eventWaitOpen,
+                checkPlan: canCheckFinish && consideredAnswer !== undefined,
+                origin: origin?.delivery.id,
+                worked: toolSteps.length > 0,
+                evidence: toolSteps.map((step) =>
+                  step.endedAt === null ? null : (toolOutcomes.get(step.id)?.evidence ?? null),
+                ),
+              });
       const provider = running?.client.provider;
       if (outcome === "completed" && latestAssistant)
         moveAnnouncementsToSteps(
@@ -7220,7 +7231,10 @@ export class TurnLifecycle {
         deliveries.length > 0 &&
         deliveries.every(({ delivery, channelId }) => delivery.sender.kind === "user" && channelId === undefined);
       if (doneBeforeCheck) {
-        if (trace) this.#attachTrace(snapshot.messages, turnId, trace);
+        if (trace) {
+          this.#attachTrace(snapshot.messages, turnId, trace);
+          latestAssistant = latestTurnAnswer(snapshot.messages, turnId);
+        }
         this.#mailbox.holdMainLaneForFinishCheck(
           turnId,
           agentId,
@@ -7508,7 +7522,10 @@ export class TurnLifecycle {
         }
         if (!quiet && outcome === "completed") {
           const paths = answerFilePaths(latestAssistant.text);
-          if (paths.length) yield* this.#hooks.attachAnswerFiles(agentId, snapshot, latestAssistant, paths);
+          if (paths.length) {
+            yield* this.#hooks.attachAnswerFiles(agentId, snapshot, latestAssistant, paths);
+            latestAssistant = latestTurnAnswer(snapshot.messages, turnId);
+          }
         }
       }
       const quietRunSteps =
@@ -7518,6 +7535,7 @@ export class TurnLifecycle {
       if (quietRunSteps) snapshot.messages.push(quietRunSteps);
       if (trace && !this.#attachTrace(snapshot.messages, turnId, trace) && continuation)
         keepBounded(this.#unshownTraces, turnId, trace);
+      if (latestAssistant) latestAssistant = latestTurnAnswer(snapshot.messages, turnId);
       const memoryLine = memoryChangesMessage(turnId, memoryChanges, (text) => this.#hooks.redactMcp(text));
       if (memoryLine) putLine(snapshot.messages, memoryLine);
       if (instructionsChange) putLine(snapshot.messages, instructionsChangeMessage(turnId, instructionsChange));
@@ -8779,13 +8797,17 @@ export class TurnLifecycle {
     }
     if (item.type !== "agentMessage" || !isString(item.id)) return;
     const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
-    let message =
-      this.#heldQuietAnswers.get(turnId)?.get(item.id)?.message ??
-      snapshot.messages.find((candidate) => candidate.id === item.id);
+    const heldEntry = this.#heldQuietAnswers.get(turnId)?.get(item.id);
+    const index = heldEntry ? -1 : snapshot.messages.findIndex((candidate) => candidate.id === item.id);
+    let message = heldEntry?.message ?? (index === -1 ? undefined : snapshot.messages[index]);
     const fresh = message === undefined;
     if (!message) {
       message = newAssistantMessage(item.id, turnId);
       snapshot.messages.push(message);
+    } else {
+      message = { ...message };
+      if (heldEntry) heldEntry.message = message;
+      else if (index !== -1) snapshot.messages[index] = message;
     }
     if (isString(item.text)) message.text = this.#replyMask.complete(item.id, item.text);
     if (isString(item.phase)) message.itemType = item.phase;
@@ -9427,8 +9449,14 @@ export class TurnLifecycle {
   ): ConversationMessage | undefined {
     const message = traceMessage(messages, turnId);
     if (!message) return undefined;
-    message.trace = trace;
-    return message;
+    const index = messages.indexOf(message);
+    if (index === -1) {
+      message.trace = trace;
+      return message;
+    }
+    const next = { ...message, trace };
+    messages[index] = next;
+    return next;
   }
 
   #emitTurnProgress(

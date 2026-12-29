@@ -56,7 +56,7 @@ function probeMockServer(address: string, apiKey: string | null): VoiceServerPro
 const MOCK_SPEECH_SAMPLE_RATE = 44_100;
 
 export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: MockRuntime) {
-  const ready = new Set(options.voiceModelsReady ?? ["parakeet-tdt-0.6b-v3"]);
+  const ready = new Set(options.voiceModelsReady ?? ["tinyasr", "parakeet-tdt-0.6b-v3"]);
   let settings: VoiceSettings = clone(options.voiceSettings ?? DEFAULT_VOICE_SETTINGS);
   let saved = options.voiceSettings !== undefined;
   const statuses = new Map<VoiceModelId, VoiceModelStatus>(

@@ -46,6 +46,8 @@ import {
   isUpdateBusyPhase,
   LOCAL_SERVER_ID,
   latestTurnAnswer,
+  multilingualVoiceModelId,
+  PARAKEET_TDT_LANGUAGES,
   type ProviderRuntimeSnapshot,
   type SidebarPin,
   type SpeechModelStatus,
@@ -54,6 +56,8 @@ import {
   type VoiceModelStatus,
   type VoiceServerSettings,
   type VoiceStreamTranscript,
+  WHISPER_LANGUAGE_ALIASES,
+  WHISPER_LANGUAGES,
   withoutWorkflowBuilder,
 } from "@openbot/contracts/ipc";
 import { decodeRecord, requiredString } from "@openbot/contracts/ipc-decoding";
@@ -79,6 +83,7 @@ import { CLIENT_COMPUTER_USE_CAPABILITY } from "@openbot/contracts/team-protocol
 import { NEAR_WALLET_SIGNING_ORIGIN } from "@openbot/contracts/team-protocol/near-wallet-v1";
 import { OPENBOT_MCP_LINK_ROUTE } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
 import { GLIDE_CAPABILITY } from "@openbot/contracts/team-protocol/screen-assistant-v1";
+import { TINYASR_MODEL_DIRECTORY } from "@openbot/contracts/tinyasr-models";
 import { createFormat } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { localizeSourceText } from "@openbot/i18n/source-languages";
@@ -6282,17 +6287,34 @@ export async function createApplicationServices({
       clientComputer: sharedComputer,
     }),
   );
+  const parakeetDirectory = voiceModelDirectory(PARAKEET_MODEL_DIRECTORY, "model");
+  const tinyAsrDirectory = voiceModelDirectory(TINYASR_MODEL_DIRECTORY);
   const whisperTurboDirectory = voiceModelDirectory(WHISPER_TURBO_MODEL_DIRECTORY);
   const qwen3AsrDirectory = voiceModelDirectory(QWEN3_ASR_MODEL_DIRECTORY);
-  const onlyWhisperTurboDownloaded =
-    hasVoiceModelFiles("whisper-turbo", whisperTurboDirectory) &&
-    !hasVoiceModelFiles("qwen3-asr-0.6b", qwen3AsrDirectory);
-  const voicePreferences = new VoicePreferenceStore(join(app.getPath("userData"), "voice-preference.json"), () => {
+  const parakeetDownloaded = hasVoiceModelFiles("parakeet-tdt-0.6b-v3", parakeetDirectory);
+  const qwen3Downloaded = hasVoiceModelFiles("qwen3-asr-0.6b", qwen3AsrDirectory);
+  const whisperTurboDownloaded = hasVoiceModelFiles("whisper-turbo", whisperTurboDirectory);
+  const voiceLocale = () => {
     const chosen = language.preference.language;
-    const defaults = defaultVoiceSettings(chosen === DEFAULT_APP_LANGUAGE ? app.getLocale() : chosen);
-    return defaults.modelId === "qwen3-asr-0.6b" && onlyWhisperTurboDownloaded
-      ? { ...defaults, modelId: "whisper-turbo" }
-      : defaults;
+    return chosen === DEFAULT_APP_LANGUAGE ? app.getLocale() : chosen;
+  };
+  const voicePreferences = new VoicePreferenceStore(join(app.getPath("userData"), "voice-preference.json"), () => {
+    const locale = voiceLocale();
+    const defaults = defaultVoiceSettings(locale);
+    const code = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
+    const localeLanguage = WHISPER_LANGUAGE_ALIASES[code] ?? code;
+    if (defaults.modelId === "tinyasr") {
+      if (
+        parakeetDownloaded &&
+        (!WHISPER_LANGUAGES.some((item) => item === localeLanguage) ||
+          PARAKEET_TDT_LANGUAGES.some((item) => item === localeLanguage))
+      )
+        return { ...defaults, modelId: "parakeet-tdt-0.6b-v3" };
+      if (multilingualVoiceModelId([localeLanguage]) === "qwen3-asr-0.6b" && qwen3Downloaded)
+        return { ...defaults, modelId: "qwen3-asr-0.6b" };
+      if (whisperTurboDownloaded) return { ...defaults, modelId: "whisper-turbo" };
+    }
+    return defaults;
   });
   const voiceApiKeys = new VoiceApiKeyStore({
     path: join(app.getPath("userData"), "voice-api-key.json"),
@@ -6341,7 +6363,8 @@ export async function createApplicationServices({
   const voice = new VoiceTranscriptionService({
     resourcesRoot: app.isPackaged ? join(process.resourcesPath, "voice") : resolve(".openbot-build/voice"),
     modelDirectories: {
-      "parakeet-tdt-0.6b-v3": voiceModelDirectory(PARAKEET_MODEL_DIRECTORY, "model"),
+      tinyasr: tinyAsrDirectory,
+      "parakeet-tdt-0.6b-v3": parakeetDirectory,
       "parakeet-unified-en-0.6b": voiceModelDirectory(PARAKEET_UNIFIED_MODEL_DIRECTORY),
       "bark-3.0-plus": voiceModelDirectory(BARK_PLUS_MODEL_DIRECTORY),
       "whisper-turbo": whisperTurboDirectory,
@@ -6356,6 +6379,7 @@ export async function createApplicationServices({
     apiKeys: { elevenlabs: voiceApiKeys, groq: groqVoiceKeys },
     spawnHost: () => spawnVoiceHost("voice-transcription-host.js", "OpenBot voice transcription"),
     openStreamSocket: openScribeSocket,
+    defaultLanguages: () => [voiceLocale()],
     modelFetch: voiceModelFetch,
   });
   voiceReady.resolve(voice);
@@ -6368,7 +6392,13 @@ export async function createApplicationServices({
   void Effect.runPromise(voice.removeRetiredModelFiles()).catch((error) =>
     logger.warn("Could not remove the old voice model files.", toLogValue(error)),
   );
-  teardown.push(TEARDOWN_ORDER.voice, "voice transcription", () => Effect.runPromise(voice.shutdown()));
+  const stopVoiceLanguage = language.subscribe(() => {
+    void Effect.runPromise(voice.refreshDefaultModelStatus());
+  });
+  teardown.push(TEARDOWN_ORDER.voice, "voice transcription", () => {
+    stopVoiceLanguage();
+    return Effect.runPromise(voice.shutdown());
+  });
   voice.on("modelStatus", forwardVoiceModelStatus);
   voice.on("streamTranscript", forwardVoiceStreamTranscript);
   const speech = new VoiceSpeechService({

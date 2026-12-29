@@ -200,19 +200,21 @@ export class AttachmentGateway {
         .pipe(Effect.mapError((failure) => attachmentFailure(failure.cause)));
       const { attachments } = yield* this.#withoutTurnCopies(snapshot, answer.turnId, staged, shownInChat);
       if (attachments.length === 0) return;
-      const previous = answer.attachments;
-      answer.attachments = [...(previous ?? []), ...attachments];
+      const index = snapshot.messages.findIndex((candidate) => candidate.id === answer.id);
+      const current = index === -1 ? answer : (snapshot.messages[index] ?? answer);
+      const previous = current.attachments;
+      const updated = { ...current, attachments: [...(previous ?? []), ...attachments] };
+      if (index !== -1) snapshot.messages[index] = updated;
       try {
         const persisted = this.#mailbox.persistGeneratedAttachmentsWithConversation(
           snapshot,
           "response.path-attachments-added",
-          { turnId: answer.turnId, messageId: answer.id, attachmentCount: attachments.length },
+          { turnId: current.turnId, messageId: current.id, attachmentCount: attachments.length },
           attachments.map((attachment) => attachment.id),
         );
         snapshot.revision = persisted.revision;
       } catch (error) {
-        if (previous) answer.attachments = previous;
-        else delete answer.attachments;
+        if (index !== -1) snapshot.messages[index] = current;
         yield* this.#mailbox
           .discardStagedGeneratedAttachments(attachments.map((attachment) => attachment.id))
           .pipe(Effect.mapError((failure) => attachmentFailure(failure.cause)));

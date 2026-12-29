@@ -2834,10 +2834,12 @@ export class ThreadLifecycle {
   }, Effect.uninterruptible).bind(this);
 
   #activeTurnOf(agentId: string, threadId: string): string | null {
-    const snapshot = [...this.#conversation.activeSnapshots()].find(
-      ([id, candidate]) => id === agentId && candidate.threadId === threadId,
-    )?.[1];
-    return snapshot?.activeTurnId ?? this.#store.database.readActiveTurnId(agentId, threadId);
+    const main = this.#conversation.loadedSnapshot(agentId);
+    if (main?.threadId === threadId)
+      return main.activeTurnId ?? this.#store.database.readActiveTurnId(agentId, threadId);
+    const execution = this.#conversation.executionSnapshotsForAgent(agentId)?.get(threadId);
+    if (execution) return execution.activeTurnId ?? this.#store.database.readActiveTurnId(agentId, threadId);
+    return this.#store.database.readActiveTurnId(agentId, threadId);
   }
 
   readonly #refreshThreadRuntime = Effect.fn("ThreadLifecycle.refreshThreadRuntime")(function* (

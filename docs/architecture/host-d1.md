@@ -296,21 +296,22 @@ databases (`d1SplitMode`), and the host split accepts these values:
 | `shadow` | The cron turns the capture on, backfills `HOST_DB` and copies the captured changes to it. No request reads `HOST_DB`. The truth stays `main`. |
 | `compare` | As `shadow`. Also, the request path queues some reads of host tables, and the cron runs them on both databases and compares the rows (see [Compare](#compare)). Requests read only the main D1. The truth stays `main`. |
 | `read` | As `compare`. Also, while the copy is settled for the current epoch, the display reads that can be 3 minutes old (`hostD1DisplayReads`) go to `HOST_DB` through the request session. If `host_d1_state.truth` is still `host` (during a rollback from `write`), requests keep using `HOST_DB` until the cron completes rollback to `main`. |
-| `write` | The cron fences `main`, drains pending changes, verifies aggregates and flips `host_d1_state.truth` to `host` with `reverse = 1`. Requests and Durable Objects resolve `host_d1_state.truth` via `withHostD1Truth` (2 s TTL during transitions, 60 s TTL when settled, invalidated immediately on `host_d1_moved` with body-cloned retry on `fetch`). |
+| `write` | The cron fences `main`, drains pending changes, verifies aggregates and flips `host_d1_state.truth` to `host` with `reverse = 1`. Requests and Durable Objects resolve `host_d1_state.truth` via `withHostD1Truth` (2 s TTL during transitions, 240 s TTL when settled, invalidated immediately on `host_d1_moved` with body-cloned retry on `fetch`). |
 
-Unknown values run as `off`. `bun run test:host-d1-dual-write` (`apps/auth-api/scripts/host-d1-dual-write-e2e.ts`) verifies pre-cutover safety, `tickHostD1` cutover, in-flight `host_d1_moved` retry (including caught 500s), settled 60 s caching, `AccountLive` dynamic truth rebuild, pre-rollback safety, `tickHostD1` rollback, in-flight rollback retry, the carried settled time and unreachable-`HOST_DB` fallback rules. Production runs `host-d1-write` from the first deploy after 2026-12-20 (developer approval).
+Unknown values run as `off`. `bun run test:host-d1-dual-write` (`apps/auth-api/scripts/host-d1-dual-write-e2e.ts`) verifies pre-cutover safety, `tickHostD1` cutover, in-flight `host_d1_moved` retry (including caught 500s), settled 240 s caching, `AccountLive` dynamic truth rebuild, pre-rollback safety, `tickHostD1` rollback, in-flight rollback retry, the carried settled time and unreachable-`HOST_DB` fallback rules. Production runs `host-d1-write` from the first deploy after 2026-12-20 (developer approval).
 
 In write mode, the main Worker sends the time of its own settled `host_d1_state` read with the calls
-that it already makes to `AccountLive` (`hostList`, `sessionTruthRead`, `sessionTruthTicket`) and
-`HostState` (`readTruthSession`). The measured reads show that the colo cache does not serve most
-object calls, so without this time each object isolate reads the state from D1 itself.
+that it already makes to `AccountLive` (`hostList`, `serverWallets`, `sessionTruthRead`,
+`sessionTruthTicket`) and `HostState` (`readTruthSession`). The measured reads show that the colo cache
+does not serve most object calls, so without this time each object isolate reads the state from D1
+itself.
 
-- `settledHostD1At` gives a time only from a live entry with the 60 s TTL, which comes from a D1 read
+- `settledHostD1At` gives a time only from a live entry with the 240 s TTL, which comes from a D1 read
   or the colo cache. A carried entry is not sent again.
-- `noteSettledHostD1` keeps the carried time for at most 58 s after the read. Thus an object forgets
-  the state no later than the 60 s limit, also with a clock difference of up to 2 s.
+- `noteSettledHostD1` keeps the carried time for at most 238 s after the read. Thus an object forgets
+  the state no later than the 240 s limit, also with a clock difference of up to 2 s.
 - An isolate that sees `host_d1_moved`, a cron tick or an unsettled state ignores carried times for
-  2 minutes. A time that is absent, not a number, in the future or too old is ignored too.
+  8 minutes. A time that is absent, not a number, in the future or too old is ignored too.
 - The time is an optional last argument. An old objects Worker ignores it, and an old main Worker
   does not send it, so the deploy order and a rollback of one Worker are safe.
 
@@ -624,7 +625,7 @@ where the `HOST_DB` session starts:
 | New or evicted object, client host bookmark | The client host bookmark |
 | New or evicted object, client with only the main bookmark | `first-primary` |
 | New or evicted object, client with no bookmark | `first-unconstrained`; an empty list is not read again |
-| New or evicted object, list over the live socket | `first-primary` |
+| New or evicted object, list over the live socket | Same rules as HTTP: `first-unconstrained` with no bookmark, `first-primary` with only a main bookmark |
 
 The object keeps the time of a change in SQLite (`host_list_change`, 1 row), so an eviction between a
 change and the next list does not lose it. It writes the time at most once each minute, and uses it for
