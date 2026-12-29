@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, defaultProviderModel, isAgentAnswer } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type ConversationMessage, defaultProviderModel, isAgentAnswer } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AppServerNotification, ResponseDecoder } from "../src/backend/protocol";
 import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
@@ -24,6 +24,8 @@ const CLAUDE_MODEL = defaultProviderModel("claude");
 const QUEUED_MESSAGE = "Message that waits behind the stale turn.";
 const REPEATED_PROMPT = "Repeat the prompt ID.";
 const SILENT_PROMPT = "Repeat the prompt ID with no answer.";
+const HELD_PROMPT = "Work until I stop you.";
+const HELD_NOTE = "I look at the files first.";
 const REPEATED_ANSWER = "The answer after the wake.";
 const TURN_EVENTS = ["turn/started", "turn/completed"];
 
@@ -44,7 +46,33 @@ const STAND_IN_CLAUDE = claudeProgram({
   version: "2.1.302",
   body: `${claudeTranscript(projectsDir)}
 const pendingRepeats = new Map();
+let held = null;
+const holdTurn = (message) => {
+  held = message;
+  save({ type: "user", uuid: message.uuid, message: message.message });
+  const uuid = randomUUID();
+  const toolId = "toolu_" + randomUUID();
+  const reply = { id: "msg_" + uuid, type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)},
+    content: [{ type: "text", text: ${JSON.stringify(HELD_NOTE)} }, { type: "tool_use", id: toolId, name: "Bash", input: { command: "true" } }],
+    stop_reason: "tool_use", usage: { input_tokens: 1, output_tokens: 1 } };
+  write(frame({ type: "stream_event", uuid: randomUUID(), user_message_uuid: message.uuid, user_message_uuids: [message.uuid],
+    event: { type: "message_start", message: { id: reply.id, type: "message", role: "assistant", content: [] } } }));
+  save({ type: "assistant", uuid, message: reply });
+  write(frame({ type: "assistant", uuid, message: reply, user_message_uuid: message.uuid }));
+  const result = { role: "user", content: [{ type: "tool_result", tool_use_id: toolId, content: "ok" }] };
+  const resultId = randomUUID();
+  save({ type: "user", uuid: resultId, message: result });
+  write(frame({ type: "user", uuid: resultId, message: result }));
+};
+const stopHeldTurn = () => {
+  if (!held) return;
+  held = null;
+  write(frame({ type: "result", subtype: "error_during_execution", is_error: true, errors: ["Request was aborted."], uuid: randomUUID(),
+    duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
+    permission_denials: [] }));
+};
 const turn = (message, answer = "Done.") => {
+  if (JSON.stringify(message.message).includes(${JSON.stringify(HELD_PROMPT)})) return holdTurn(message);
   const messageId = "msg_" + randomUUID();
   if (!pendingRepeats.has(message.uuid)) save({ type: "user", uuid: message.uuid, message: message.message });
   write(frame({ type: "stream_event", uuid: randomUUID(), user_message_uuid: message.uuid, user_message_uuids: [message.uuid],
@@ -76,6 +104,7 @@ const turn = (message, answer = "Done.") => {
     }, 25));
   }
 };`,
+  onMessage: `if (message.type === "control_request" && message.request?.subtype === "interrupt") setTimeout(stopHeldTurn, 0);`,
 });
 
 const lostTurnEvents: { drop: string[]; dropped: string[]; hold: boolean; held: AppServerNotification[] } = {
@@ -194,6 +223,12 @@ interface RepeatedPromptCase {
   next: string | undefined;
 }
 
+interface TurnRow {
+  id: string;
+  itemType: string | undefined;
+  text: string;
+}
+
 const report: {
   noStartRecord?: StopCase;
   startRecorded?: StopCase;
@@ -203,6 +238,7 @@ const report: {
   forgottenThreadTask?: ForgottenThreadTaskCase;
   ownProcessGone?: OwnProcessCase;
   repeatedPrompt?: RepeatedPromptCase;
+  stoppedWork?: { turnId: string; shown: TurnRow[]; saved: TurnRow[] };
   silentRepeat?: { turnId: string; turnEnds: number; noAnswerNotices: number; repeatedIds: string[] };
   passed: boolean;
   error?: string;
@@ -484,6 +520,34 @@ try {
   };
   assert.equal(report.silentRepeat.noAnswerNotices, 1, "The chat shows one notice for a turn with no answer.");
   assert.deepEqual(report.silentRepeat.repeatedIds, [], "Each message ID is in the live chat one time.");
+
+  const turnRows = (messages: readonly ConversationMessage[], turnId: string): TurnRow[] =>
+    messages
+      .filter((message) => message.turnId === turnId && message.author !== "user")
+      .map(({ id, itemType, text }) => ({ id, itemType, text }));
+  const heldId = await send(agent.id, HELD_PROMPT);
+  const heldRows = async () => turnRows((await runCauseEffect(agents.readConversation(agent.id))).messages, heldId);
+  await waitFor("the note of the turn to stop", async () => (await heldRows()).some(({ text }) => text === HELD_NOTE));
+  await runCauseEffect(agents.interrupt(agent.id, heldId));
+  await waitFor("the turn to stop", () => deliveryStatus(agent.id, heldId) === "interrupted");
+  await waitFor("the stop notice", async () => (await heldRows()).some(({ id }) => id === `${heldId}:stopped`));
+  const { threadId } = await runCauseEffect(agents.readConversation(agent.id));
+  report.stoppedWork = {
+    turnId: heldId,
+    shown: await heldRows(),
+    saved: turnRows(database.readConversation(agent.id, threadId).messages, heldId),
+  };
+  for (const rows of [report.stoppedWork.shown, report.stoppedWork.saved]) {
+    assert.ok(
+      rows.some(({ itemType, text }) => itemType === "commentary" && text === HELD_NOTE),
+      "A stopped turn keeps the work that it did.",
+    );
+    assert.ok(
+      rows.some(({ id }) => id === `${heldId}:stopped`),
+      "A stopped turn says that the agent stopped.",
+    );
+    assert.ok(!rows.some(({ text }) => !text.trim()), "A stopped turn saves no empty reply.");
+  }
 
   const account = await runCauseEffect(accounts.create("claude"));
   assert.ok(account, "The own-process agent has a Claude account.");

@@ -7020,6 +7020,7 @@ export class TurnLifecycle {
           turnStoppedNotice(turnId, stoppedText(this.#hooks.stoppedMedia(publicThreadId, turnId))),
         );
       }
+      if (status === "interrupted") dropEmptyAttempts(snapshot.messages, turnId);
       const signInExpired = provider !== undefined && signInHasExpired(provider, failure);
       const needsFailureNotice =
         outcome === "failed" &&
