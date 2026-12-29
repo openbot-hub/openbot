@@ -1625,6 +1625,10 @@ export function createRemoteTeamPeer(
           }
           return;
         }
+        if (message.code === "host_unavailable" && isPeerOnline(state)) {
+          probePath(state, "host not on Signal");
+          return;
+        }
         if (message.code === "session_revoked")
           return yield* failPeerEffect(state, referenced(message.message, reference), "session_revoked");
         const text = SIGNAL_ERROR_TEXT.get(message.code) ?? sourceText("error.remote.signalRefused");
