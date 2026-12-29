@@ -163,7 +163,7 @@ export function hostAgentWebhookKeys(
   };
 }
 
-export type HostEventRoutines = Pick<
+type HostEventRoutines = Pick<
   RoutineRecords,
   "ownerExists" | "list" | "get" | "save" | "delete" | "test" | "listRuns" | "changed" | "receiveWebhook"
 > & {
