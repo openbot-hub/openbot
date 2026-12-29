@@ -946,6 +946,7 @@ export function TasksView(props: TasksViewProps) {
               responseStyle={props.responseStyle}
               agents={props.agents}
               namedAgents={props.namedAgents}
+              canOpenAgent={(agentId) => props.agents.some((agent) => agent.id === agentId)}
               messages={shownMessages()}
               draft={textOf(taskId)}
               draftAttachments={filesOf(taskId)}
