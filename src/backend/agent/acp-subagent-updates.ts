@@ -1,4 +1,4 @@
-import type { ConversationSubagentStepKind } from "@openbot/contracts/ipc";
+import type { AgentProviderRef, ConversationSubagentStepKind } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { isRecord } from "../protocol";
@@ -27,7 +27,7 @@ export interface AcpSubagentToolCall {
   content: unknown;
 }
 
-function contentText(content: unknown): string {
+export function contentText(content: unknown): string {
   if (!Array.isArray(content)) return "";
   return content
     .map((part) => (isRecord(part) && isRecord(part.content) && isString(part.content.text) ? part.content.text : ""))
@@ -73,6 +73,7 @@ export function foldAcpSubagentTool(
   names: readonly string[],
   call: AcpSubagentToolCall,
   now: string,
+  provider: AgentProviderRef = "acp",
 ): SubagentChange | null {
   const title = subagentToolTitle(names, call.name);
   const existing = subagentFor(state, call.id);
@@ -88,6 +89,7 @@ export function foldAcpSubagentTool(
     return startSubagent(state, turnId, {
       id: call.id,
       title: description,
+      provider,
       agentType,
       prompt,
       status: "running",
@@ -197,6 +199,7 @@ export function foldOpenCodeChildUpdate(
   turnId: string | null,
   params: unknown,
   now: string,
+  provider: AgentProviderRef = "opencode",
 ): SubagentChange | null {
   if (!isRecord(params) || !isString(params.childSessionId)) return null;
   const childId = params.childSessionId;
@@ -225,6 +228,7 @@ export function foldOpenCodeChildUpdate(
       return startSubagent(state, turnId, {
         id,
         title: childTitle,
+        provider,
         agentType: launch?.agentType ?? null,
         prompt: launch?.prompt ?? null,
         status: "running",

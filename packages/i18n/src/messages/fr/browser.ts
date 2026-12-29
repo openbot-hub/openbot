@@ -29,6 +29,8 @@ export const messages = {
   "browser.panel.label": "Navigateur",
   "browser.empty.title": "Ouvrez une page",
   "browser.empty.description": "L’agent peut naviguer ici pendant qu’il travaille.",
+  "browser.pageStopped.title": "La page s’est arrêtée",
+  "browser.pageStopped.description": "Actualisez la page pour continuer.",
   "browser.address.label": "Adresse du navigateur",
   "browser.address.placeholder": "Recherchez sur Google ou saisissez une URL",
   "browser.tabs.label": "Onglets du navigateur",
@@ -63,6 +65,9 @@ export const messages = {
   "browser.window.openFailed": "OpenBot n’a pas pu ouvrir la fenêtre du navigateur.",
   "browser.popupBlocked.title": "Fenêtre contextuelle bloquée",
   "browser.popupBlocked.dismiss": "Ignorer le message de fenêtre contextuelle",
+  "browser.appLink.title": "App non ouverte",
+  "browser.appLink.description":
+    "Cette page a essayé d’ouvrir une app, mais le navigateur d’OpenBot ne peut pas ouvrir d’apps. Si la page permet de continuer dans le navigateur, choisissez cette option. Sinon, recommencez sur un appareil où l’app est installée.",
   "browser.liveView.label": "Vue en direct de la page sur le serveur",
   "browser.liveView.connecting": "Connexion à la page sur le serveur…",
   "browser.liveView.failed": "Impossible d’afficher cette page en direct.",
@@ -98,6 +103,7 @@ export const messages = {
   "browser.secret.submitOnce": "Envoyer une seule fois à {origin}",
   "browser.secret.notAddedToChat": "Cette valeur n’est pas ajoutée à la discussion.",
   "browser.secret.codeLength": "Code à {digits} chiffres",
+  "browser.secret.codeCharacters": "Code à {digits} caractères",
   "browser.secret.password": "Mot de passe",
   "browser.secret.signInPage": "Page de connexion",
   "browser.secret.openSignInPage": "Ouvrir la page de connexion dans le navigateur",
@@ -163,6 +169,12 @@ export const messages = {
   "browser.dock.held.sending": "Attendez l’envoi du dernier message. Envoyez ensuite à nouveau.",
   "browser.tab.newRight": "Nouvel onglet à droite",
   "browser.tab.duplicate": "Dupliquer",
+  "browser.siteData.action": "Effacer les données du site",
+  "browser.siteData.title": "Effacer les données de {site} ?",
+  "browser.siteData.description":
+    "Cela vous déconnecte de {site} et supprime ses cookies et ses données enregistrées dans ce profil de navigateur. Les autres sites restent connectés. Les pages ouvertes de {site} se rechargent.",
+  "browser.siteData.confirm": "Effacer les données",
+  "browser.siteData.failed": "OpenBot n’a pas pu effacer les données du site.",
   "browser.tab.moveLeft": "Déplacer à gauche",
   "browser.tab.moveRight": "Déplacer à droite",
   "browser.tab.close": "Fermer l’onglet",
@@ -192,6 +204,7 @@ export const messages = {
   "browser.signIn.windowClosed":
     "La fenêtre de connexion est fermée. Sélectionnez Terminé pour envoyer la connexion, ou ouvrez à nouveau la fenêtre.",
   "browser.signIn.reopen": "Ouvrir la fenêtre de connexion",
+  "browser.signIn.restart": "Recommencer",
   "browser.signIn.sending": "Envoi vers {server}…",
   "browser.signIn.sent": "Connexion à {site} envoyée à {server}",
   "browser.signIn.notFound":
@@ -199,6 +212,8 @@ export const messages = {
   "browser.signIn.failed": "OpenBot n’a pas pu envoyer la connexion.",
   "browser.httpSignIn.title": "Se connecter à {site}",
   "browser.httpSignIn.description": "Ce site demande son propre nom d’utilisateur et son mot de passe.",
+  "browser.httpSignIn.notSecure":
+    "Ce site demande son propre nom d’utilisateur et son mot de passe sur une connexion non sécurisée. Connectez-vous uniquement à un appareil de votre propre réseau.",
   "browser.httpSignIn.refused": "Le site n’a pas accepté ce nom d’utilisateur ou ce mot de passe.",
   "browser.httpSignIn.username": "Nom d’utilisateur",
   "browser.httpSignIn.password": "Mot de passe",

@@ -4,7 +4,6 @@ import {
   isKnownAgentProvider,
   MANAGED_SKILL_FOLDERS,
 } from "@openbot/contracts/agent-providers";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { FilePreview, InstalledSkill, MarketplaceSkillDetail } from "@openbot/contracts/ipc";
 import { assignedSkillCount, isFolderSkill, isSkillEnabled, userAssignedSkills } from "@openbot/contracts/ipc";
 import type { AppTranslate } from "@openbot/i18n";
@@ -17,7 +16,6 @@ import {
   Ellipsis,
   IconButton,
   SlidingTabs,
-  Store,
   Switch,
   Trash2,
   X,
@@ -29,7 +27,13 @@ import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { SkillPreview } from "../../components/SkillPreview";
-import { type AgentSkillCalls, agentSkillCalls, type SkillCatalogCalls, skillsPort } from "../../skills-port";
+import {
+  type AgentSkillCalls,
+  agentSkillCalls,
+  readSkillLimit,
+  type SkillCatalogCalls,
+  skillsPort,
+} from "../../skills-port";
 import { LocalSkillsLibrary } from "./LocalSkillsLibrary";
 
 export type AgentSkillsMode = "mutable" | "host" | "readonly" | "hidden";
@@ -69,6 +73,7 @@ const SKILL_ROW_STEP = 200;
 export function AgentSkillsModal(props: AgentSkillsModalProps) {
   const { t, errorMessage, sourceText } = useText();
   const [skills, setSkills] = createSignal<InstalledSkill[]>([]);
+  const [skillLimit, setSkillLimit] = createSignal<number | null>(null);
   const [catalog, setCatalog] = createSignal<Record<string, { description: string; iconUrl: string | null }>>({});
   const [localSkillCount, setLocalSkillCount] = createSignal(0);
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
@@ -94,7 +99,11 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
   const calls = () => props.calls ?? agentSkillCalls(skillsMode() === "host" ? props.serverId : undefined);
   const catalogCalls = () => (props.catalog === undefined ? skillsPort().skills : props.catalog);
   const assignmentCount = createMemo(() => assignedSkillCount(skills()));
-  const atCap = createMemo(() => assignmentCount() >= INPUT_LIMITS.agentSkills);
+  const reachedLimit = createMemo(() => {
+    const limit = skillLimit();
+    return limit !== null && assignmentCount() >= limit ? limit : null;
+  });
+  const atCap = () => reachedLimit() !== null;
   const canAdd = createMemo(() => mutable() && !atCap() && props.onAddFromMarketplace !== undefined && !loading());
   const problemText = (skill: InstalledSkill) => (skill.problem === undefined ? undefined : sourceText(skill.problem));
   const selectedSkill = createMemo(() => {
@@ -122,13 +131,14 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
     }
     setError(null);
     try {
-      const next = userAssignedSkills(
+      const [installed, limit] =
         skillsMode() === "readonly"
-          ? await skillsPort().agent.listInstalledSkills(agentId)
-          : await calls().listInstalled(agentId),
-      );
+          ? [await skillsPort().agent.listInstalledSkills(agentId), null]
+          : await Promise.all([calls().listInstalled(agentId), readSkillLimit(calls())]);
+      const next = userAssignedSkills(installed);
       if (request !== listRequest || agentId !== props.agentId || !props.open) return;
       setSkills(next);
+      setSkillLimit(limit);
       props.onCountChange(next.length);
       const targetId = props.selectionRequest?.skillId;
       if (showLoading && targetId) {
@@ -178,31 +188,25 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
       setLocalSkillCount(0);
       return;
     }
-    try {
-      const localSkills = localLibrary() ? skillsPort().skills.localList() : Promise.resolve([]);
-      void localSkills.then(
-        (local) => {
-          setLocalSkillCount(local.length);
-        },
-        () => {
-          setLocalSkillCount(0);
-        },
-      );
-      const [marketplace, local] = await Promise.allSettled([catalogPort.list({ limit: 50 }), localSkills]);
-      const page = {
-        skills: [
-          ...(marketplace.status === "fulfilled" ? marketplace.value.skills : []),
-          ...(local.status === "fulfilled" ? local.value : []),
-        ],
-      };
-      const hints: Record<string, { description: string; iconUrl: string | null }> = {};
-      for (const skill of page.skills) {
-        hints[skill.id] = { description: skill.description, iconUrl: skill.iconUrl };
-      }
-      setCatalog(hints);
-    } catch {
-      setCatalog({});
+    const localSkills = localLibrary() ? skillsPort().skills.localList() : Promise.resolve([]);
+    void localSkills.then(
+      (local) => {
+        setLocalSkillCount(local.length);
+      },
+      () => {
+        setLocalSkillCount(0);
+      },
+    );
+    const [marketplace, local] = await Promise.allSettled([catalogPort.list({ limit: 50 }), localSkills]);
+    const listed = [
+      ...(marketplace.status === "fulfilled" ? marketplace.value.skills : []),
+      ...(local.status === "fulfilled" ? local.value : []),
+    ];
+    const hints: Record<string, { description: string; iconUrl: string | null }> = {};
+    for (const skill of listed) {
+      hints[skill.id] = { description: skill.description, iconUrl: skill.iconUrl };
     }
+    setCatalog(hints);
   }
 
   function closeDetail(): void {
@@ -290,7 +294,7 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
     }
   }
 
-  async function uninstall(skill: InstalledSkill, removeModified: boolean): Promise<void> {
+  async function uninstall(skill: InstalledSkill): Promise<void> {
     const analytics = desktopAnalytics.scope();
     let operationSucceeded = false;
     setSavingId(skill.skillId);
@@ -299,7 +303,7 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
       await calls().uninstall({
         agentId: props.agentId,
         skillId: skill.skillId,
-        ...(removeModified ? { removeModified: true } : {}),
+        ...(skill.state === "modified" ? { removeModified: true } : {}),
       });
       analytics.track("marketplace_action", { entity: "skill", action: "uninstall", result: "succeeded" });
       operationSucceeded = true;
@@ -321,7 +325,12 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
     }
   }
 
-  async function install(skill: InstalledSkill, replaceModified: boolean): Promise<void> {
+  function update(skill: InstalledSkill): void {
+    if (skill.state === "modified") requestReplace(skill);
+    else void install(skill);
+  }
+
+  async function install(skill: InstalledSkill): Promise<void> {
     const analytics = desktopAnalytics.scope();
     let operationSucceeded = false;
     setSavingId(skill.skillId);
@@ -330,7 +339,7 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
       await calls().install({
         agentId: props.agentId,
         skillId: skill.skillId,
-        ...(replaceModified ? { replaceModified: true } : {}),
+        ...(skill.state === "modified" ? { replaceModified: true } : {}),
       });
       analytics.track("marketplace_action", { entity: "skill", action: "update", result: "succeeded" });
       operationSucceeded = true;
@@ -346,6 +355,7 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
           result: "failed",
           failure_code: "update_failed",
         });
+        await loadSkills(false);
       }
       setError(errorMessage(caught, t("skill.updateFailed")));
     } finally {
@@ -356,8 +366,8 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
   function runConfirmed(): Promise<void> | undefined {
     const request = confirm();
     if (!request) return;
-    if (request.kind === "remove") return uninstall(request.skill, request.skill.state === "modified");
-    return install(request.skill, request.skill.state === "modified");
+    if (request.kind === "remove") return uninstall(request.skill);
+    return install(request.skill);
   }
 
   function cancelConfirm(): void {
@@ -405,12 +415,7 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                       <SkillMoreMenu
                         skill={skill()}
                         disabled={savingId() === skill().skillId}
-                        onUpdate={() =>
-                          skill().state === "modified" ? requestReplace(skill()) : void install(skill(), false)
-                        }
-                        onRepair={() =>
-                          skill().state === "modified" ? requestReplace(skill()) : void install(skill(), false)
-                        }
+                        onUpdate={() => update(skill())}
                         onUninstall={() => requestRemove(skill())}
                       />
                       <Switch
@@ -421,16 +426,6 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                       />
                     </Show>
                   )}
-                </Show>
-                <Show when={!selectedSkill() && mutable()}>
-                  <IconButton
-                    label={t("skill.addFromMarketplace")}
-                    variant="ghost"
-                    disabled={!canAdd()}
-                    onClick={addFromMarketplace}
-                  >
-                    <Store />
-                  </IconButton>
                 </Show>
                 <IconButton label={t("skill.close")} variant="ghost" onClick={() => props.onOpenChange(false)}>
                   <X />
@@ -446,6 +441,8 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
               <Show when={!selectedSkill() && mutable()}>
                 <SkillLibraryToolbar
                   localTab={localLibrary()}
+                  canAddFromMarketplace={canAdd()}
+                  onAddFromMarketplace={addFromMarketplace}
                   canCreate={Boolean(props.onCreateSkill) && !atCap()}
                   onCreate={() => {
                     props.onCreateSkill?.();
@@ -481,10 +478,12 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                           />
                         }
                       >
-                        <Show when={mutable() && atCap()}>
-                          <p class="agent-memory-limit" role="status">
-                            {t("skill.limitReached", { limit: INPUT_LIMITS.agentSkills })}
-                          </p>
+                        <Show when={mutable() ? reachedLimit() : null}>
+                          {(limit) => (
+                            <p class="agent-memory-limit" role="status">
+                              {t("skill.limitReached", { limit: limit() })}
+                            </p>
+                          )}
                         </Show>
                         <Show when={skillsMode() === "readonly"}>
                           <p class="agent-memory-limit" role="status">
@@ -511,11 +510,6 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                                       <p class="agent-memory-state">
                                         {filter() === "enabled" ? t("skill.emptyEnabled") : t("skill.emptyAssigned")}
                                       </p>
-                                      <Show when={canAdd()}>
-                                        <Button size="sm" onClick={addFromMarketplace}>
-                                          {t("skill.addFromMarketplace")}
-                                        </Button>
-                                      </Show>
                                       <Show when={filter() === "all" && localLibrary() && localSkillCount() > 0}>
                                         <Button size="sm" variant="ghost" onClick={() => setFilter("local")}>
                                           {t("skill.showLocal")}
@@ -556,7 +550,9 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                                               <small>
                                                 {isFolderSkill(skill())
                                                   ? (problemText(skill()) ?? skill().description ?? skill().location)
-                                                  : (catalog()[skill().skillId]?.description ?? skillMeta(skill(), t))}
+                                                  : (problemText(skill()) ??
+                                                    catalog()[skill().skillId]?.description ??
+                                                    skillMeta(skill(), t))}
                                               </small>
                                             </div>
                                           </Button>
@@ -568,11 +564,7 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                                                 class="agent-skill-update"
                                                 aria-label={t("skill.updateName", { name: skill().name })}
                                                 disabled={savingId() !== null}
-                                                onClick={() =>
-                                                  skill().state === "modified"
-                                                    ? requestReplace(skill())
-                                                    : void install(skill(), false)
-                                                }
+                                                onClick={() => update(skill())}
                                               >
                                                 {t("skill.update")}
                                               </Button>
@@ -580,16 +572,7 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                                             <SkillMoreMenu
                                               skill={skill()}
                                               disabled={savingId() === skill().skillId}
-                                              onUpdate={() =>
-                                                skill().state === "modified"
-                                                  ? requestReplace(skill())
-                                                  : void install(skill(), false)
-                                              }
-                                              onRepair={() =>
-                                                skill().state === "modified"
-                                                  ? requestReplace(skill())
-                                                  : void install(skill(), false)
-                                              }
+                                              onUpdate={() => update(skill())}
                                               onUninstall={() => requestRemove(skill())}
                                               triggerRef={(element) => {
                                                 confirmationTrigger = element;
@@ -616,10 +599,10 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                                   data-page-id="2"
                                   onScroll={scrollFades.measure}
                                 >
+                                  <Show when={skill().problem}>
+                                    {(problem) => <p class="agent-memory-error">{sourceText(problem())}</p>}
+                                  </Show>
                                   <Show when={isFolderSkill(skill())}>
-                                    <Show when={skill().problem}>
-                                      {(problem) => <p class="agent-memory-error">{sourceText(problem())}</p>}
-                                    </Show>
                                     <Show when={!detail() && skill().description}>
                                       {(description) => <p class="agent-memory-state">{description()}</p>}
                                     </Show>
@@ -711,7 +694,6 @@ function SkillMoreMenu(props: {
   skill: InstalledSkill;
   disabled: boolean;
   onUpdate: () => void;
-  onRepair: () => void;
   onUninstall: () => void;
   triggerRef?: (element: HTMLButtonElement) => void;
 }) {
@@ -734,7 +716,7 @@ function SkillMoreMenu(props: {
           <Show
             when={props.skill.state === "needs-repair" || (props.skill.state === "modified" && !canUpdate(props.skill))}
           >
-            <DropdownMenu.Item onSelect={props.onRepair}>{t("skill.repair")}</DropdownMenu.Item>
+            <DropdownMenu.Item onSelect={props.onUpdate}>{t("skill.repair")}</DropdownMenu.Item>
           </Show>
           <DropdownMenu.Item class="ui-action-menu-danger" onSelect={props.onUninstall}>
             <Trash2 />
@@ -800,7 +782,7 @@ function canUpdate(skill: InstalledSkill): boolean {
 
 function skillMeta(skill: InstalledSkill, t: AppTranslate): string {
   if (canUpdate(skill)) {
-    return t("skill.versionUpdate", { installed: skill.installedVersion, available: skill.availableVersion ?? "" });
+    return t("skill.versionUpdate", { installed: skill.installedVersion, available: skill.availableVersion });
   }
   return t("skill.version", { version: skill.installedVersion });
 }

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { isAvatarMimeType } from "@openbot/contracts/avatar-images";
 import { AVATAR_IMAGE_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
+  type AccountUsage,
   BROWSER_SECRET_RESPONSE_PATH,
   type ConversationReadState,
   type CreateAgentInput,
@@ -18,6 +19,11 @@ import {
 } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
+import { AGENT_FIRST_REQUEST_CAPABILITY } from "@openbot/contracts/team-protocol/agent-first-request-v1";
+import {
+  AGENT_MODEL_FIXED_EFFORT_CAPABILITY,
+  AGENT_MODEL_FIXED_EFFORT_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-model-fixed-effort-v1";
 import {
   AGENT_MODEL_INPUTS_CAPABILITY,
   AGENT_MODEL_INPUTS_ROUTES,
@@ -33,6 +39,7 @@ import {
   PROVIDER_MODEL_SOURCE_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-model-source-v1";
 import { SKILL_PROBLEMS_CAPABILITY } from "@openbot/contracts/team-protocol/skill-problems-v1";
+import { TEAM_USAGE_MONEY_CAPABILITY, usageWithoutMoney } from "@openbot/contracts/team-protocol/usage-money-v1";
 import {
   TEAM_USAGE_READ_FAILED_CAPABILITY,
   usageWithoutReadFailed,
@@ -48,6 +55,7 @@ import {
   InactiveAttentionRequest,
   UnlistedPromptAnswer,
 } from "../../backend/agent/inactive-attention-request";
+import type { ChannelService } from "../../backend/channel-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { parseSidebarLayoutAction } from "../ipc/agent-inputs";
 import type { ModelVisibility } from "../model-visibility";
@@ -61,6 +69,7 @@ import type {
   TeamApiSidebarLayout,
 } from "./dependencies";
 import { HttpError } from "./http-error";
+import { peerAgent, sendsBackCutInstructions } from "./peer-instructions";
 import { isPeerHiddenProvider } from "./provider-visibility";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import {
@@ -83,7 +92,7 @@ import {
 } from "./request-helpers";
 import { routeAgentConversation } from "./route-agent-conversation";
 import { routeAgentMemories } from "./route-agent-memories";
-import { routeAgentQueue } from "./route-agent-queue";
+import { channelRequestViewFor, routeAgentQueue } from "./route-agent-queue";
 import { routeAgentRoutines } from "./route-agent-routines";
 import { searchPageWithinFrame } from "./route-thread-message-search";
 
@@ -97,6 +106,13 @@ export interface AgentRouteDependencies {
   duplicateAgent: (agentId: string, operationId: string) => Effect.Effect<DuplicateAgentResult, AgentDuplicationFailed>;
   visibleModels?: Pick<ModelVisibility, "picker">;
   hiddenAgentIds: ReadonlySet<string>;
+  channels?: Pick<ChannelService, "store"> | undefined;
+}
+
+function usageForMember(usage: AccountUsage, { capabilities, member }: TeamApiRequestContext): AccountUsage {
+  return capabilities.has(TEAM_USAGE_MONEY_CAPABILITY) && canAdministerServer(member.role)
+    ? usage
+    : usageWithoutMoney(usage);
 }
 
 export function visibleConversationReads(
@@ -122,6 +138,7 @@ export async function routeAgents(
     duplicateAgent,
     visibleModels,
     hiddenAgentIds,
+    channels,
   }: AgentRouteDependencies,
 ): Promise<RouteOutcome> {
   const { method, url, request, response, member, capabilities, json, empty } = context;
@@ -233,7 +250,8 @@ export async function routeAgents(
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.agents.usage) {
     const usage = await runCauseEffect(agents.getUsage());
     const signIns = { ...usage, limits: usage.limits.filter((limit) => limit.accountId === undefined) };
-    return json(200, capabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY) ? signIns : usageWithoutReadFailed(signIns));
+    const seen = usageForMember(signIns, context);
+    return json(200, capabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY) ? seen : usageWithoutReadFailed(seen));
   }
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.agents.models) {
     const modelId = context.protocol < 6 ? V5_AGENT_MODEL : V6_AGENT_MODEL;
@@ -260,17 +278,30 @@ export async function routeAgents(
       models: listed.flatMap(({ provider, id, inputs }) => (inputs ? [{ provider, id, inputs }] : [])),
     });
   }
+  if (method === "POST" && url.pathname === AGENT_MODEL_FIXED_EFFORT_ROUTES.list) {
+    if (!visibleModels || !capabilities.has(AGENT_MODEL_FIXED_EFFORT_CAPABILITY))
+      throw new HttpError(400, sourceText("error.team.modelVisibilityUnsupported"));
+    await readJson(request);
+    const listed = await runCauseEffect(visibleModels.picker(await agents.listModels()));
+    return json(200, {
+      models: listed.flatMap(({ provider, id, reasoningEffortConfigurable }) =>
+        reasoningEffortConfigurable === false ? [{ provider, id }] : [],
+      ),
+    });
+  }
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.agents.all) {
-    return json(200, withoutWorkflowBuilder(agents.listAgents()));
+    return json(200, withoutWorkflowBuilder(agents.listAgents()).map(peerAgent));
   }
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.agents.conversationReads) {
     return json(200, visibleConversationReads(agents, member.id, capabilities, hiddenAgentIds));
   }
   if (method === "POST" && url.pathname === TEAM_API_ROUTES.agents.all) {
     requireCompatibleDefault();
-    const input = agentCreate(await readJson(request));
+    const { firstRequest, ...input } = agentCreate(await readJson(request));
+    if (firstRequest && !capabilities.has(AGENT_FIRST_REQUEST_CAPABILITY))
+      throw new HttpError(400, sourceText("error.team.agentInstallUnsupported"));
     requireVisibleProvider(input);
-    const welcome = capabilities.has(AGENT_WELCOME_CAPABILITY);
+    const welcome = !firstRequest && capabilities.has(AGENT_WELCOME_CAPABILITY);
     return json(
       201,
       await runCauseEffect(agents.createAgent(input, undefined, undefined, memberSender(member), welcome)),
@@ -297,7 +328,7 @@ export async function routeAgents(
       return json(200, agents.getAnalytics(input));
     }
     if (method === "GET" && action === "usage") {
-      return json(200, await runCauseEffect(agents.getUsage(agentId)));
+      return json(200, usageForMember(await runCauseEffect(agents.getUsage(agentId)), context));
     }
     if (method === "GET" && action === "skills") {
       const problems = capabilities.has(SKILL_PROBLEMS_CAPABILITY);
@@ -307,11 +338,15 @@ export async function routeAgents(
     if (method === "PATCH" && !action) {
       const input = agentUpdate(await readJson(request), agentId);
       if (input.provider !== undefined) requireVisibleProvider({ provider: input.provider });
-      return json(200, await runCauseEffect(agents.updateAgent(input, undefined, false)));
+      const stored = agents.listAgents().find((agent) => agent.id === agentId);
+      if (input.description !== undefined && stored && sendsBackCutInstructions(input.description, stored.description))
+        delete input.description;
+      return json(200, peerAgent(await runCauseEffect(agents.updateAgent(input, undefined, false))));
     }
     if (method === "POST" && action === "duplicate") {
       const body = await readJson(request);
-      return json(201, await runCauseEffect(duplicateAgent(agentId, stringField(body, "operationId"))));
+      const duplicate = await runCauseEffect(duplicateAgent(agentId, stringField(body, "operationId")));
+      return json(201, { ...duplicate, agent: peerAgent(duplicate.agent) });
     }
     if (method === "DELETE" && !action) {
       if (!canAdministerServer(member.role))
@@ -338,10 +373,10 @@ export async function routeAgents(
           throw new HttpError(415, sourceText("error.team.avatarType"));
         }
         const bytes = await readBinary(request, AVATAR_IMAGE_LIMITS.storedBytes);
-        return json(200, await runCauseEffect(agents.setAvatar(agentId, { mimeType, bytes })));
+        return json(200, peerAgent(await runCauseEffect(agents.setAvatar(agentId, { mimeType, bytes }))));
       }
       if (method === "DELETE") {
-        return json(200, await runCauseEffect(agents.setAvatar(agentId, null)));
+        return json(200, peerAgent(await runCauseEffect(agents.setAvatar(agentId, null))));
       }
       if (method === "GET") {
         const avatar = agents.resolveAvatar(agentId);
@@ -364,7 +399,8 @@ export async function routeAgents(
     if ((await routeAgentMemories(context, target, { agents })) === "handled") return "handled";
     if ((await routeAgentRoutines(context, target, { agents })) === "handled") return "handled";
     if ((await routeAgentConversation(context, target, { agents })) === "handled") return "handled";
-    if ((await routeAgentQueue(context, target, { agents })) === "handled") return "handled";
+    const channelRequestView = channelRequestViewFor(channels, member, hiddenAgentIds);
+    if ((await routeAgentQueue(context, target, { agents, channelRequestView })) === "handled") return "handled";
   }
 
   if (method === "POST" && url.pathname === TEAM_API_ROUTES.respond.prompt) {
@@ -470,5 +506,4 @@ const DELETE_REFUSALS = () => [
   sourceText("error.agent.setupGuideProtected"),
   sourceText("error.agent.stopBeforeDelete"),
   sourceText("error.agent.deletionBusy"),
-  sourceText("error.agent.deleteWhenFolderFree"),
 ];

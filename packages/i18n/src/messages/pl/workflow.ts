@@ -83,6 +83,7 @@ export const messages = {
   "workflow.node.stop": "Zatrzymaj",
   "workflow.node.retry": "Ponów",
   "workflow.node.failed": "Niepowodzenie",
+  "workflow.node.failedAttempt": "Niepowodzenie · próba {attempt}",
   "workflow.node.runTime": "{seconds} s",
   "workflow.node.name": "Nazwa kroku",
   "workflow.node.stepsDone": {
@@ -97,6 +98,9 @@ export const messages = {
   "workflow.node.result.title": "Wynik",
   "workflow.node.result.copy": "Kopiuj wynik",
   "workflow.node.result.empty": "Brak danych wyjściowych",
+  "workflow.node.startWait.retry": "{provider} się nie uruchomił. OpenBot spróbuje ponownie o {time}.",
+  "workflow.node.startWait.notReady":
+    "{provider} nie jest gotowy. Ten krok zacznie się, gdy {provider} będzie gotowy. Aby to sprawdzić, otwórz Dostawcy na komputerze, na którym działa OpenBot.",
   "workflow.node.result.inputShortened": "Dane wejściowe były za długie. Ten krok nie dostał ich w całości.",
   "workflow.node.result.yes": "Tak",
   "workflow.node.result.no": "Nie",
@@ -130,6 +134,7 @@ export const messages = {
   "workflow.agent.run": "Uruchom krok",
   "workflow.agent.task": "Zadanie",
   "workflow.agent.taskPlaceholder": "Powiedz agentowi, co ma zrobić",
+  "workflow.agent.runInThread": "Uruchamiaj w osobnym wątku",
   "workflow.agent.pill": "Agent: {name}",
   "workflow.agent.choose": "Wybierz agenta",
   "workflow.agent.removed": "Agent usunięty",
@@ -457,6 +462,9 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot nie widzi {repository} w GitHub.",
   "workflow.github.alert.readOnly": "OpenBot nie może zmieniać zgłoszeń ani pull requestów w {repository}.",
   "workflow.github.alert.eventsOff": "GitHub nie wysyła jeszcze zdarzeń z {repository}.",
+  "workflow.github.alert.hostRemoved": "Ten OpenBot został usunięty z Twojego konta, więc nie odbiera zdarzeń GitHub.",
+  "workflow.github.alert.reconnecting":
+    "Zdarzenia z {repository} teraz nie docierają. OpenBot sam próbuje połączyć się ponownie.",
   "workflow.github.alert.notReceiving":
     "OpenBot nie odbiera teraz zdarzeń z {repository}. Nowe zdarzenia nie uruchomią przebiegów, dopóki połączenie nie wróci.",
   "workflow.github.alert.noEvent": "Wyzwalacz nie jest zdarzeniem GitHub. Wybierz repozytorium i weź numer z wejścia.",
@@ -575,6 +583,8 @@ export const messages = {
   "workflow.canvas.label": "Kanwa przepływu pracy: {name}",
   "workflow.canvas.untitled": "Przepływ bez nazwy",
   "workflow.canvas.opening": "Otwieranie przepływu…",
+  "workflow.canvas.failed.title": "Nie udało się otworzyć tego przepływu",
+  "workflow.canvas.failed.open": "Otwórz {name}",
   "workflow.canvas.updating": "Aktualizowanie…",
   "workflow.canvas.copyOf": "{name} – kopia",
   "workflow.canvas.step": "Krok",
@@ -730,6 +740,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "Anuluj",
   "workflow.runs.stopRun": "Zatrzymaj {item}",
   "workflow.runs.retryRun": "Ponów {item}",
+  "workflow.runs.retriedAt": "Ponowiono · {time}",
   "workflow.runs.removeQueued": "Usuń {item}",
   "workflow.runs.next": "Następne",
   "workflow.runs.stopped": "Zatrzymano",
@@ -844,6 +855,8 @@ export const messages = {
   "workflow.builder.change.removed": "Usunięto",
   "workflow.builder.change.linked": "Połączono",
   "workflow.page.failed": "OpenBot nie mógł tego zrobić. Spróbuj ponownie.",
-  "workflow.page.needsNewerApp": "Ten przepływ ma kroki z nowszej wersji OpenBot. Zaktualizuj OpenBot, aby go zmienić.",
+  "workflow.page.needsNewerApp":
+    "Ten przepływ ma kroki z nowszej wersji OpenBot. Zaktualizuj aplikację OpenBot na tym komputerze, aby go zmienić.",
+  "workflow.page.needsReload": "Ten przepływ ma kroki z nowszej wersji OpenBot. Odśwież tę stronę, aby go zmienić.",
   "workflow.page.manageOnly": "Aby zmienić ten przepływ, potrzebujesz dostępu do zarządzania każdym z jego agentów.",
 } as const satisfies PartialTranslation<typeof source>;

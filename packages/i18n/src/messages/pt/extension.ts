@@ -13,6 +13,8 @@ export const messages = {
   "extension.signIn.tipFirewall": "Libere o Chrome no seu firewall.",
   "extension.signIn.connected": "Conectado ao OpenBot",
   "extension.home.settings": "Configurações",
+  "extension.chat.queued": "Na fila",
+  "extension.chat.sendNowFailed": "Não foi possível enviar a mensagem agora. O agente vai recebê-la quando terminar.",
   "extension.browser.shareTabs": "Compartilhar abas do navegador",
   "extension.browser.shareTabsDescription":
     "Permite que agentes vejam títulos e endereços das abas abertas sem parâmetros de consulta e perguntem antes de usar uma aba.",
@@ -30,6 +32,8 @@ export const messages = {
   "extension.signIn.expiredTitle": "Pedido expirado",
   "extension.signIn.expiredBody": "Ninguém respondeu em 5 minutos. Ninguém entrou.",
   "extension.signIn.rateLimited": "Pedidos de entrada demais. Tente novamente em {minutes} min.",
+  "extension.signIn.appHint":
+    "Só os apps do OpenBot com o e-mail que você digitou recebem o pedido. No OpenBot, confira o e-mail em Configurações → Perfil. Se os pedidos de entrada estiverem pausados lá, clique em Reativar.",
   "extension.obsidian.open": "Abrir conversa",
   "extension.obsidian.ask": "Perguntar sobre o texto selecionado",
   "extension.obsidian.service": "URL do serviço de contas",

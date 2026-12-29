@@ -1,4 +1,5 @@
 import type { BrowserViewContextMenu, BrowserViewInput } from "@openbot/contracts/team-protocol/browser-view-v1";
+import { isBrowserPageKeptOpen } from "@openbot/user-errors";
 import * as Clipboard from "expo-clipboard";
 import { GlassView } from "expo-glass-effect";
 import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
@@ -26,6 +27,7 @@ import { ChatGlassButton, ChatGlassIconButton } from "@/features/chat/components
 import {
   useAgentBrowserTab,
   useAgentBrowserTabs,
+  useBrowserAppLinkId,
   useBrowserHttpSignIn,
   useBrowserRequests,
   useBrowserTabsLoaded,
@@ -41,6 +43,7 @@ import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { NATIVE_BAR_HEIGHT } from "@/shared/lib/native-bar";
 import { isIOS } from "@/shared/lib/platform";
+import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
@@ -62,6 +65,7 @@ import {
 import { BrowserHttpSignInCard } from "../components/browser-http-sign-in-card";
 import { BrowserKeyTarget, type BrowserKeyTargetHandle } from "../components/browser-key-target";
 import { BrowserLiveStage, type BrowserLiveStageHandle } from "../components/browser-live-stage";
+import { useBrowserAppLink } from "../components/use-browser-app-link";
 import { useBrowserFeature } from "../components/use-browser-feature";
 import { useBrowserFileChooser } from "../components/use-browser-file-chooser";
 import { useBrowserLandscape } from "../components/use-browser-landscape";
@@ -105,6 +109,7 @@ const BROWSER_SUPPORT_FIELDS: { [Field in keyof MobileBrowserViewSupport]: Field
   navigation: "navigation",
   permissions: "permissions",
   httpSignIn: "httpSignIn",
+  siteData: "siteData",
 };
 
 function sameBrowserSupport(previous: MobileBrowserViewSupport, next: MobileBrowserViewSupport): boolean {
@@ -119,6 +124,7 @@ const NO_SUPPORT: MobileBrowserViewSupport = {
   navigation: false,
   permissions: false,
   httpSignIn: false,
+  siteData: false,
 };
 
 let rememberedMode: LiveViewMode = "trackpad";
@@ -138,25 +144,21 @@ export function BrowserScreen() {
   const choices = (agentIds?.split(",") ?? []).flatMap((id) => onServer(id) ?? []);
   const [attempt, setAttempt] = useState(0);
   const [chosenTabId, setChosenTabId] = useState(tabId);
-  return (
-    <>
-      {agent ? (
-        <BrowserView
-          key={`${agent.id}:${attempt}`}
-          agent={agent}
-          choices={choices.length > 1 ? choices : []}
-          onChooseAgent={(id) => {
-            setSelectedId(id);
-            setChosenTabId(undefined);
-          }}
-          preferredTabId={chosenTabId}
-          onChooseTab={setChosenTabId}
-          onReconnect={() => setAttempt((value) => value + 1)}
-        />
-      ) : (
-        <View className="flex-1 bg-background" />
-      )}
-    </>
+  return agent ? (
+    <BrowserView
+      key={`${agent.id}:${attempt}`}
+      agent={agent}
+      choices={choices.length > 1 ? choices : []}
+      onChooseAgent={(id) => {
+        setSelectedId(id);
+        setChosenTabId(undefined);
+      }}
+      preferredTabId={chosenTabId}
+      onChooseTab={setChosenTabId}
+      onReconnect={() => setAttempt((value) => value + 1)}
+    />
+  ) : (
+    <View className="flex-1 bg-background" />
   );
 }
 
@@ -199,6 +201,7 @@ function BrowserView({
   const tabs = useAgentBrowserTabs(agent.serverId, agent.id, threadId);
   const tab = useAgentBrowserTab(agent.serverId, agent.id, preferredTabId, threadId);
   const livePrompt = useBrowserHttpSignIn(agent.serverId, tab?.id ?? null);
+  const appLinkId = useBrowserAppLinkId(agent.serverId, tab?.id ?? null);
   const [answering, setAnswering] = useState<{ tabId: string; origin: string } | null>(null);
   const [signInUsername, setSignInUsername] = useState({ key: "", value: "" });
   const httpSignIn =
@@ -306,6 +309,7 @@ function BrowserView({
     setNotice(text);
   };
   useBrowserPopupFailure(tab, fail);
+  useBrowserAppLink(appLinkId);
 
   const copyText = async (text: string) => {
     try {
@@ -338,20 +342,39 @@ function BrowserView({
     }
   };
 
+  const navigationFailed = (error: unknown) => {
+    const title = t("mobile.browser.notice.navigateFailed");
+    showFailureAlert(error, "browser", title, isBrowserPageKeptOpen(error) ? errorMessage(error, title) : undefined);
+  };
+
   const navigate = (direction: "back" | "forward") => {
     if (!tab) return;
     void haptics.impact("soft");
-    void controlBrowserTab(agent.serverId, { type: "navigate", tabId: tab.id, direction }).catch((error: unknown) =>
-      showFailureAlert(error, "browser", t("mobile.browser.notice.navigateFailed")),
-    );
+    void controlBrowserTab(agent.serverId, { type: "navigate", tabId: tab.id, direction }).catch(navigationFailed);
   };
 
   const reload = () => {
     if (!tab) return;
     void haptics.impact("soft");
-    void controlBrowserTab(agent.serverId, { type: "reload", tabId: tab.id }).catch((error: unknown) =>
-      showFailureAlert(error, "browser", t("mobile.browser.notice.navigateFailed")),
-    );
+    void controlBrowserTab(agent.serverId, { type: "reload", tabId: tab.id }).catch(navigationFailed);
+  };
+
+  const clearSiteData = () => {
+    if (!tab) return;
+    const tabId = tab.id;
+    const site = urlHost(tab.url);
+    const origin = new URL(tab.url).origin;
+    showConfirmSheet(t("mobile.browser.siteData.title", { site }), t("mobile.browser.siteData.body", { site }), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("mobile.browser.siteData.confirm"),
+        style: "destructive",
+        onPress: () =>
+          void controlBrowserTab(agent.serverId, { type: "clear-site-data", tabId, origin }).catch((error: unknown) =>
+            showFailureAlert(error, "browser", t("mobile.browser.siteData.failed")),
+          ),
+      },
+    ]);
   };
 
   const loadUrl = (url: string) => {
@@ -360,9 +383,7 @@ function BrowserView({
       return;
     }
     void haptics.impact("soft");
-    void controlBrowserTab(agent.serverId, { type: "load", tabId: tab.id, url }).catch((error: unknown) =>
-      showFailureAlert(error, "browser", t("mobile.browser.notice.navigateFailed")),
-    );
+    void controlBrowserTab(agent.serverId, { type: "load", tabId: tab.id, url }).catch(navigationFailed);
   };
 
   const openTab = async (url: string) => {
@@ -485,6 +506,16 @@ function BrowserView({
     ...(tab
       ? [{ id: "reload", title: t("mobile.browser.reload"), image: "arrow.clockwise" } satisfies MenuAction]
       : []),
+    ...(tab && support.siteData && /^https?:\/\//iu.test(tab.url)
+      ? [
+          {
+            id: "clear-site-data",
+            title: t("mobile.browser.siteData.action"),
+            image: "trash",
+            attributes: { destructive: true },
+          } satisfies MenuAction,
+        ]
+      : []),
     ...(takeover && takeover.reason !== "sign-in-blocked"
       ? [
           {
@@ -546,6 +577,8 @@ function BrowserView({
       stage.current?.recenterPointer();
     } else if (id === "reload") {
       reload();
+    } else if (id === "clear-site-data") {
+      clearSiteData();
     } else if (id === "hand-back") {
       void handBack();
     }
@@ -804,6 +837,7 @@ function BrowserView({
               <BrowserHttpSignInCard
                 key={`${tab.id}\n${httpSignIn.origin}`}
                 site={urlHost(httpSignIn.origin) || httpSignIn.origin}
+                insecure={httpSignIn.origin.startsWith("http:")}
                 refused={httpSignIn.refused}
                 initialUsername={signInUsername.key === `${tab.id}\n${httpSignIn.origin}` ? signInUsername.value : ""}
                 onUsernameChange={(value) => setSignInUsername({ key: `${tab.id}\n${httpSignIn.origin}`, value })}
@@ -813,7 +847,7 @@ function BrowserView({
                   try {
                     await answerBrowserHttpSignIn(
                       agent.serverId,
-                      value ? { tabId: tab.id, ...value } : { tabId: tab.id, cancel: true },
+                      value ? { tabId: tab.id, ...value, origin: httpSignIn.origin } : { tabId: tab.id, cancel: true },
                     );
                   } finally {
                     if (value) setAnswering((current) => (current === prompt ? null : current));

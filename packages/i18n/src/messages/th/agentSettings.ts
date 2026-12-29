@@ -81,7 +81,12 @@ export const messages = {
   "agentSettings.backupModels.intro": "เมื่อ {model} ถึงขีดจำกัดการใช้งานก่อนที่ {name} จะเริ่มเขียน {name} จะถามคุณว่าจะใช้โมเดลใด",
   "agentSettings.backupModels.introAutomatic":
     "เมื่อ {model} ถึงขีดจำกัดการใช้งานหรือขีดจำกัดค่าใช้จ่าย {name} จะเปลี่ยนไปใช้โมเดลแรกที่ใช้ได้ตามลำดับ {name} อาจเปลี่ยนด้วยเมื่อ {model} ล้มเหลวเพราะข้อผิดพลาดจากผู้ให้บริการ",
+  "agentSettings.backupModels.introLowUsage":
+    "เมื่อ {model} เหลือขีดจำกัดการใช้งาน {percent} หรือน้อยกว่า {name} จะเริ่มข้อความถัดไปด้วยโมเดลแรกที่ใช้ได้ตามลำดับ และจะกลับไปใช้ {model} หลังจากรีเซ็ต {name} อาจเปลี่ยนด้วยเมื่อ {model} ล้มเหลวเพราะข้อผิดพลาดจากผู้ให้บริการ",
   "agentSettings.backupModels.ask": "ถามก่อนเปลี่ยน",
+  "agentSettings.backupModels.switchAt": "เปลี่ยนเมื่อ",
+  "agentSettings.backupModels.switchAtLimit": "ถึงขีดจำกัด",
+  "agentSettings.backupModels.switchAtPercent": "เหลือ {percent}",
   "agentSettings.backupModels.order": "ลำดับ",
   "agentSettings.backupModels.listLabel": "โมเดลสำรองตามลำดับ",
   "agentSettings.backupModels.position": "โมเดลสำรอง {position}",
@@ -97,6 +102,15 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "เมื่อขีดจำกัดการใช้งานหยุด {name} หลังจากเริ่มทำงานแล้ว {name} จะทำงานเดิมต่อด้วยโมเดลแรกที่ใช้ได้ตามลำดับ และจะกลับไปใช้ {model} เมื่อขีดจำกัดสิ้นสุด หรือ 10 นาทีหลังจากเกิดข้อผิดพลาดจากผู้ให้บริการ",
+  "agentSettings.backupModels.copy": "คัดลอกไปยังเอเจนต์ที่ใช้ {model}",
+  "agentSettings.backupModels.copyTitle": { other: "คัดลอกไปยังเอเจนต์ {count} ตัวไหม" },
+  "agentSettings.backupModels.copyDescription":
+    "การดำเนินการนี้จะแทนที่โมเดลสำรองของเอเจนต์เหล่านี้ด้วยรายการของ {name} โมเดลหลักของเอเจนต์จะไม่เปลี่ยน",
+  "agentSettings.backupModels.copyConfirm": "คัดลอกรายการ",
+  "agentSettings.backupModels.copyReading": "กำลังตรวจสอบเอเจนต์…",
+  "agentSettings.backupModels.copyNone": "ไม่มีเอเจนต์อื่นที่ใช้ {model} ที่ต้องใช้รายการนี้",
+  "agentSettings.backupModels.copyUnread": "ตรวจสอบ {names} ไม่ได้",
+  "agentSettings.backupModels.copyFailed": "คัดลอกไปยัง {names} ไม่ได้: {reason}",
   "agentSettings.groups.brain": "สมอง",
   "agentSettings.groups.knows": "ความรู้",
   "agentSettings.groups.does": "การทำงาน",
@@ -163,7 +177,7 @@ export const messages = {
   "agentSettings.runtime.workingDirectory": "ไดเรกทอรีทำงาน",
   "agentSettings.runtime.notAvailable": "ยังไม่พร้อมใช้งาน",
   "agentSettings.runtime.fullAccessNote": "เอเจนต์ทำงานด้วยสิทธิ์เข้าถึงคอมพิวเตอร์เต็มรูปแบบจากเวิร์กสเปซของตนและโฟลเดอร์ที่แชร์",
-  "agentSettings.runtime.askNote": "เอเจนต์จะถามคุณก่อนใช้เครื่องมือของ OpenBot หรือเผยแพร่เว็บไซต์ และเมื่อผู้ให้บริการขอการอนุมัติ",
+  "agentSettings.runtime.askNote": "เอเจนต์จะถามคุณก่อนทำสิ่งสำคัญ เช่น เผยแพร่เว็บไซต์ และเมื่อผู้ให้บริการขอการอนุมัติ",
   "agentSettings.runtime.fullNote": "เอเจนต์ทำงานโดยไม่ถาม ยกเว้นคำถามที่ต้องการให้คุณตอบ",
   "agentSettings.access.workspace": "เฉพาะเวิร์กสเปซ",
   "agentSettings.access.ask": "ถามก่อน",
@@ -177,8 +191,7 @@ export const messages = {
   "agentSettings.busyMessage.steerUnsupported": "{provider} ปรับทิศทางรอบที่กำลังทำงานไม่ได้ ข้อความที่ส่งขณะทำงานจะรอในคิว",
   "agentSettings.notificationLevel.title": "แจ้งเตือนฉัน",
   "agentSettings.notificationLevel.server": "ค่าเริ่มต้นของเซิร์ฟเวอร์ ({level})",
-  "agentSettings.notificationLevel.note":
-    "ตัวเลือกนี้ใช้กับคุณเท่านั้นและมีผลกับทุกอุปกรณ์ของคุณ เมื่อเซิร์ฟเวอร์ปิดเสียงหรือตั้งเป็น ไม่แจ้งเตือน เอเจนต์นี้ก็จะเงียบด้วย",
+  "agentSettings.notificationLevel.note": "ตัวเลือกนี้ใช้กับคุณเท่านั้นและมีผลกับทุกอุปกรณ์ของคุณ",
   "agentSettings.newChat.title": "แชทใหม่",
   "agentSettings.newChat.description":
     "เอเจนต์จะเริ่มต้นใหม่ในแชทหลักและยังค้นดูข้อความเดิมได้เมื่อจำเป็น เธรดย่อยและการตั้งค่าของเอเจนต์ยังคงเดิม",
@@ -194,7 +207,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "ลบ",
   "agentSettings.deleteHistory.confirmTitle": "ลบประวัติแชทกับ {name} ไหม",
   "agentSettings.deleteHistory.confirmDescription":
-    "ข้อความและไฟล์ทั้งหมดของแชทนี้จะถูกลบออกจาก OpenBot และเอเจนต์จะลืมข้อมูลเหล่านั้น คุณเลิกทำไม่ได้ เธรดย่อย คำสั่ง โมเดล เครื่องมือ ความจำ เวิร์กสเปซ และเบราว์เซอร์จะไม่เปลี่ยนแปลง",
+    "ข้อความและไฟล์ทั้งหมดของแชทนี้จะถูกลบออกจาก OpenBot และเอเจนต์จะลืมข้อมูลเหล่านั้น คุณเลิกทำไม่ได้ เธรดย่อย คำสั่ง โมเดล เครื่องมือ ความจำ เวิร์กสเปซ และเบราว์เซอร์จะไม่เปลี่ยนแปลง OpenBot จะลบประวัติที่ผู้ให้บริการ CLI เก็บไว้ด้วย บางส่วนอาจยังอยู่: Codex จะเก็บแชทไว้ในคลังเท่านั้น ผู้ให้บริการบางรายลบประวัติของตนไม่ได้ และเซิร์ฟเวอร์เวอร์ชันเก่าจะยังเก็บประวัตินี้ไว้",
   "agentSettings.deleteHistory.confirm": "ลบประวัติ",
   "agentSettings.deleteHistory.failed": "ลบประวัติไม่สำเร็จ",
   "agentSettings.deleteAgent.title": "ลบเอเจนต์",
@@ -209,7 +222,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "ใช้ ถามก่อน",
   "agentSettings.links.usage": "การใช้งาน",
   "agentSettings.links.apps": "แอป",
-  "agentSettings.links.appsScope": "ทุกเอเจนต์",
+  "agentSettings.links.appsCount": { other: "{used} จาก {count} แอป" },
   "agentSettings.links.memories": "ความจำ",
   "agentSettings.links.memoriesCount": { other: "บันทึกแล้ว {count} รายการ" },
   "agentSettings.links.skills": "สกิล",
@@ -224,7 +237,10 @@ export const messages = {
   "agentSettings.checkIn.failed": "เปลี่ยนการตรวจสอบไม่ได้ ลองอีกครั้ง",
   "agentSettings.runtime.workspaceNote":
     "เฉพาะเวิร์กสเปซ จะจำกัดการเขียนไว้ที่เวิร์กสเปซของเอเจนต์นี้ โฟลเดอร์ที่แชร์ และโฟลเดอร์ชั่วคราว การอ่านและเครือข่ายยังใช้ได้",
-  "agentSettings.runtime.workspaceEnforcedCommand": "คำสั่งที่ต้องเขียนภายนอกจะถามคุณก่อน",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "เฉพาะเวิร์กสเปซ จะจำกัดการเขียนไว้ที่เวิร์กสเปซของเอเจนต์นี้ โฟลเดอร์ที่แชร์ และโฟลเดอร์ชั่วคราว การอ่านยังใช้ได้ แต่คำสั่งเชื่อมต่อกับคอมพิวเตอร์เครื่องอื่นโดยตรงไม่ได้ เช่น ผ่าน ssh หรือกับฐานข้อมูล สำหรับการเชื่อมต่อเหล่านี้ ให้เลือก “เข้าถึงเต็มรูปแบบ”",
+  "agentSettings.runtime.workspaceEnforcedCommand":
+    "คำสั่งที่ต้องเขียนภายนอก หรือต้องใช้ GPU บน Mac จะถามคุณก่อน หากคุณยอมรับ จะมีเพียงคำสั่งนั้นที่ทำงานนอกแซนด์บ็อกซ์",
   "agentSettings.runtime.workspaceEnforcedClaude": "การแก้ไขไฟล์ภายนอกจะถามคุณก่อน คำสั่งเขียนภายนอกไม่ได้",
   "agentSettings.runtime.workspaceUnlimited": "ควบคุมคอมพิวเตอร์และเบราว์เซอร์ OpenBot ไม่ถูกจำกัด คุณปิดควบคุมคอมพิวเตอร์ได้ด้านล่าง",
   "agentSettings.computerUse.title": "ควบคุมคอมพิวเตอร์",
@@ -234,6 +250,10 @@ export const messages = {
   "agentSettings.agentNewChat.title": "เอเจนต์เริ่มแชทใหม่",
   "agentSettings.agentNewChat.description":
     "ให้เอเจนต์เริ่มแชทใหม่เมื่อแชทยาวเกินไป โดยจะบันทึกโน้ตไว้ก่อน เอเจนต์อื่นก็เริ่มแชทใหม่ให้เอเจนต์นี้ได้เช่นกัน",
+  "agentSettings.autoContinue.title": "ทำงานที่ยังไม่เสร็จต่อ",
+  "agentSettings.autoContinue.description":
+    "หลังจากตอบ OpenBot จะตรวจว่าคำขอเสร็จแล้วหรือไม่ และอาจเริ่มเอเจนต์อีกครั้ง เมื่อปิด เอเจนต์จะหยุดหลังจากตอบ",
+  "agentSettings.compactionSize.provider": "เหมือนผู้ให้บริการ",
   "agentSettings.quickAcknowledgement.title": "แสดงแผนก่อนงานที่ใช้เวลานาน",
   "agentSettings.quickAcknowledgement.description": "ก่อนเริ่มงานที่ใช้เวลานาน เอเจนต์จะแสดงแผนของตน",
   "agentSettings.emailSendWithoutAsking.title": "ส่งอีเมลโดยไม่ถาม",

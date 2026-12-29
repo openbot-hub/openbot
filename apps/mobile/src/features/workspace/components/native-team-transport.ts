@@ -56,7 +56,7 @@ export interface NativeTeamTransportHandlers {
 export interface NativeTeamTransport {
   client: RemoteTeamTransportRef;
   setActive(active: boolean): void;
-  close(): void;
+  close(options: { keepsSession: boolean }): void;
 }
 
 export const nativeTeamTransportAvailable = liveVoiceWebRtc !== null;
@@ -115,6 +115,7 @@ export function createNativeTeamTransport(
   if (!webrtc) return null;
   installRuntime(webrtc);
   let closed = false;
+  let endsSession = options.endsSession;
   let appliedActive: boolean | null = null;
   let previousPeerClosed: Promise<void> = Promise.resolve();
   const tickets = createBootstrapTickets(() => directory);
@@ -136,8 +137,7 @@ export function createNativeTeamTransport(
         handlers.current.onPhase("ticket");
         return ticket;
       },
-      endSession: (sessionId) =>
-        options.endsSession ? runTeamEffect(directory.endSession(sessionId)) : Promise.resolve(),
+      endSession: (sessionId) => (endsSession ? runTeamEffect(directory.endSession(sessionId)) : Promise.resolve()),
       onConnectionUpdate: async (update) => {
         if (update.state !== "online") {
           views.disconnect(update.message);
@@ -177,6 +177,8 @@ export function createNativeTeamTransport(
     createRemoteTeamPeer(actions, {
       clientProtocol: TEAM_WEB_CLIENT_PROTOCOL,
       clientKind: "phone",
+      wireSavings: "requests",
+      conditionalReads: true,
       signalHomes: {
         get: (target) => (target === hostId ? knownSignalHome : undefined),
         set: (target, signalUrl) => {
@@ -245,14 +247,6 @@ export function createNativeTeamTransport(
           result.reference,
         );
       return { kept: result.kept === true };
-    },
-    async disconnect() {
-      const result = await run({ type: "disconnect" });
-      if (!result.ok)
-        throw referencedError(
-          result.error ?? currentText().t("mobile.workspace.error.disconnectFailed"),
-          result.reference,
-        );
     },
     networkChanged(change) {
       if (closed) return;
@@ -338,9 +332,10 @@ export function createNativeTeamTransport(
       if (value) tickets.startEarly(hostId);
       peer.setActive(value);
     },
-    close() {
+    close({ keepsSession }) {
       if (closed) return;
       closed = true;
+      if (keepsSession) endsSession = false;
       stopNetworkWatch();
       views.disconnect(null);
       desktopStreams.disconnect(null);

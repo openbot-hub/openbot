@@ -57,6 +57,7 @@ export const messages = {
   "sidebar.topbar.forward": "Dalej",
   "sidebar.topbar.forwardTo": "Przejdź do {name}",
   "sidebar.empty.noAgents": "Brak agentów",
+  "sidebar.empty.notConnected": "Brak połączenia",
   "sidebar.empty.firstAgent": "Utwórz pierwszego agenta",
   "sidebar.section.layoutUnsupported": "Ten serwer nie obsługuje zmian układu paska bocznego.",
   "sidebar.section.actions": "Akcje folderu",
@@ -174,6 +175,13 @@ export const messages = {
     few: "Potrzebują cię {count} czaty",
     many: "Potrzebuje cię {count} czatów",
     other: "Potrzebuje cię {count} czatu",
+  },
+  "sidebar.openRequests.title": "Otwarte prośby",
+  "sidebar.openRequests.label": {
+    one: "Czeka na ciebie {count} otwarta prośba",
+    few: "Czekają na ciebie {count} otwarte prośby",
+    many: "Czeka na ciebie {count} otwartych próśb",
+    other: "Czeka na ciebie {count} otwartej prośby",
   },
   "sidebar.unread.title": "Nieprzeczytane",
   "sidebar.unread.label": {

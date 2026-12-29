@@ -2,6 +2,7 @@ import type { AppMessages } from "./messages/en/index";
 import type { AppMobileMessages } from "./messages/en/mobile";
 
 export const SETTING_NAME_KEYS = [
+  "browser.profiles.title",
   "followUps.list",
   "followUps.title",
   "server.mcp.title",
@@ -13,8 +14,11 @@ export const SETTING_NAME_KEYS = [
   "server.settings.membersTitle",
   "server.settings.memoryTitle",
   "server.settings.providersTitle",
+  "server.settings.rolesTitle",
   "server.settings.transferTitle",
+  "server.settings.updatesTitle",
   "server.settings.vaultTitle",
+  "settings.googleApps.title",
 ] as const satisfies readonly (keyof AppMessages)[];
 
 export const PHONE_SETTING_NAME_KEYS = [
@@ -22,10 +26,14 @@ export const PHONE_SETTING_NAME_KEYS = [
   "mobile.server.drawer.serverSettings",
   "mobile.server.incomingMcp.title",
   "mobile.server.route.agents",
+  "mobile.server.route.browserProfiles",
+  "mobile.server.route.googleApps",
+  "mobile.server.route.roles",
   "mobile.server.settings.importAgents",
   "mobile.server.settings.members",
   "mobile.server.settings.providers",
   "mobile.server.settings.transfer",
+  "mobile.server.settings.updates",
   "mobile.server.settings.vault",
 ] as const satisfies readonly (keyof AppMobileMessages)[];
 

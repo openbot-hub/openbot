@@ -21,7 +21,7 @@ import { ArrowUpToLine, CornerDownRight, ExternalLink, GitBranch, Pencil, Trash2
 import { AttachmentThumbnail, useAttachmentFile } from "../components/attachment-preview";
 import { useQueuedChat } from "../context/queued-messages-context";
 import { showsAsImage } from "../model/attachment-groups";
-import { queuedMessageLocks, queuedMessagePreview } from "../model/queued-message-view";
+import { queuedMessageLocks, queuedMessagePreview, queueWait } from "../model/queued-message-view";
 
 const TASK_ROUTE = "task/[taskId]";
 
@@ -35,8 +35,8 @@ export function QueuedMessageActionsScreen() {
   const held = queue?.edit?.delivery ?? null;
   const reply = queue?.replies.find((item) => item.id === deliveryId);
   const [moving, setMoving] = useState<QueueDelivery | null>(null);
-  const delivery =
-    (held?.id === deliveryId ? held : (queue?.queued.find((item) => item.id === deliveryId) ?? reply)) ?? moving;
+  const waiting = [...(queue?.queued ?? []), ...(queue?.steering ?? [])].find((item) => item.id === deliveryId);
+  const delivery = (held?.id === deliveryId ? held : (waiting ?? reply)) ?? moving;
 
   if (!queue || !delivery) {
     return (
@@ -53,6 +53,7 @@ export function QueuedMessageActionsScreen() {
     online: queue.online,
     held,
   });
+  const wait = heldForEdit ? null : queueWait(delivery, queue);
   const head = queue.queued[0];
   const headEdited = Boolean(head && head.id !== delivery.id && (head.editing || held?.id === head.id));
   const finish = (action: Promise<boolean>) => {
@@ -160,6 +161,7 @@ export function QueuedMessageActionsScreen() {
         </SettingsSection>
       )}
 
+      {wait ? <SettingsNote>{t(wait.reason)}</SettingsNote> : null}
       {editedElsewhere ? <SettingsNote>{t("mobile.chat.queue.editedElsewhere")}</SettingsNote> : null}
       {queue.activeTurnId ? null : (
         <SettingsNote>
@@ -175,7 +177,7 @@ function QueuedAttachmentRow({ attachment, serverId }: { attachment: AttachmentS
   const { t, format } = useText();
   const muted = useThemeColor("muted");
   const image = showsAsImage(attachment);
-  const file = useAttachmentFile(serverId, attachment, image);
+  const file = useAttachmentFile(serverId, attachment, image, false, true);
   return (
     <SettingsRow
       disclosure={false}

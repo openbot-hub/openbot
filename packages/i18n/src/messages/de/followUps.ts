@@ -86,7 +86,7 @@ export const messages = {
     "Ich konnte bis zur Frist nicht bestätigen, dass {person} „{subject}“ genehmigt hat.",
   "followUps.next": "Nächste Prüfung {time}",
   "followUps.watchAgain": "Wieder verfolgen",
-  "followUps.pending": "Noch zu prüfen · {total}",
+  "followUps.pending": "Vom Agenten noch zu prüfende Nachrichten · {total}",
   "followUps.provider": "Das Modell konnte die Prüfung nicht abschließen. OpenBot versucht es später erneut.",
   "followUps.capacity": "Warte auf einen verfügbaren Agenten.",
   "followUps.budget": "Das Tageslimit ist erreicht. Die Prüfungen gehen morgen weiter.",
@@ -161,6 +161,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "Der Anbieter meldet kein Restkontingent. Setze die Reserve auf 0 %, um Prüfungen zuzulassen.",
   "followUps.modelPause": "Wähle Agent und Modell erneut, um die Prüfungen fortzusetzen.",
+  "followUps.selectAgain": "Neu auswählen",
   "followUps.reviewFailed": "Das Modell konnte diese Prüfung nicht abschließen.",
   "followUps.conflict": "Terminkonflikt",
   "followUps.conflictTiming": "Dein Treffen beginnt um {meeting} Uhr. Du kommst um {arrival} Uhr an.",

@@ -12,6 +12,12 @@ export const messages = {
   "mobile.browser.trackpadMode": "Tryb gładzika",
   "mobile.browser.recenterPointer": "Wyśrodkuj wskaźnik",
   "mobile.browser.reload": "Odśwież stronę",
+  "mobile.browser.siteData.action": "Wyczyść dane witryny",
+  "mobile.browser.siteData.title": "Wyczyścić dane witryny {site}?",
+  "mobile.browser.siteData.body":
+    "Spowoduje to wylogowanie z {site} i usunięcie jej plików cookie oraz zapisanych danych w tym profilu przeglądarki. Inne witryny pozostaną zalogowane. Otwarte strony {site} wczytają się ponownie.",
+  "mobile.browser.siteData.confirm": "Wyczyść dane",
+  "mobile.browser.siteData.failed": "OpenBot nie mógł wyczyścić danych witryny.",
   "mobile.browser.previousPage": "Poprzednia strona",
   "mobile.browser.nextPage": "Następna strona",
   "mobile.browser.share": "Udostępnij",
@@ -63,6 +69,9 @@ export const messages = {
   "mobile.browser.notice.copyFailed": "Nie udało się skopiować ze strony.",
   "mobile.browser.notice.copyTooLarge": "Zaznaczenie jest za długie do skopiowania.",
   "mobile.browser.notice.clipboardEmpty": "Twój schowek jest pusty.",
+  "mobile.browser.appLink.title": "Nie otwarto aplikacji",
+  "mobile.browser.appLink.description":
+    "Ta strona próbowała otworzyć aplikację, ale przeglądarka OpenBot nie może otwierać aplikacji. Jeśli strona pozwala kontynuować w przeglądarce, użyj tej opcji. W przeciwnym razie zacznij od nowa na urządzeniu, które ma tę aplikację.",
   "mobile.browser.notice.pasteFailed": "Nie udało się odczytać schowka.",
   "mobile.browser.notice.handBackFailed": "Nie udało się oddać przeglądarki. Spróbuj ponownie.",
   "mobile.browser.notice.navigateFailed": "Strona nie odpowiedziała. Spróbuj ponownie.",
@@ -110,6 +119,8 @@ export const messages = {
   "mobile.browser.location.answerFailed": "Nie można odpowiedzieć na prośbę o lokalizację.",
   "mobile.browser.httpSignIn.title": "Zaloguj się do {site}",
   "mobile.browser.httpSignIn.description": "Ta strona prosi o własną nazwę użytkownika i hasło.",
+  "mobile.browser.httpSignIn.notSecure":
+    "Ta strona prosi o własną nazwę użytkownika i hasło przez niezabezpieczone połączenie. Loguj się tylko do urządzenia w swojej sieci.",
   "mobile.browser.httpSignIn.refused": "Strona nie przyjęła tej nazwy użytkownika lub tego hasła.",
   "mobile.browser.httpSignIn.username": "Nazwa użytkownika",
   "mobile.browser.httpSignIn.password": "Hasło",

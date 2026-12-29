@@ -8,7 +8,7 @@ import type { DynamicToolCallParams, RequestId } from "../protocol";
 import type { AttentionRegistry, TeammateQuestion } from "./attention-registry";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { MailboxSync } from "./mailbox-sync";
-import { openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 import { toolStep, toToolOperationFailed } from "./tool-operation";
 
 export const ANSWER_TEAMMATE_QUESTION_TOOL = "answer_teammate_question";
@@ -198,6 +198,7 @@ export class TeammateQuestionRelay {
   ) {
     const answerTaskId = this.#mailbox.answerTaskId(question.agentId, requestMessageId, [requesterAgentId]);
     const taskId = answerTaskId && this.#hooks.taskOpen(answerTaskId) ? answerTaskId : undefined;
+    const senderTaskId = this.#mailbox.teammateThreadOfRequest(question.agentId, requestMessageId);
     const enqueueing = { requesterAgentId };
     this.#enqueueing.add(enqueueing);
     const receipt = yield* this.#mailbox
@@ -208,6 +209,7 @@ export class TeammateQuestionRelay {
         text: this.#hooks.redact(questionText(question.questions)).slice(0, INPUT_LIMITS.messageText),
         replyToMessageId: null,
         ...(taskId ? { taskId } : {}),
+        ...(senderTaskId ? { senderTaskId } : {}),
         expectsReply: false,
         idempotencyKey: `${TEAMMATE_QUESTION_KEY_PREFIX}${question.turnId}:${randomUUID()}`,
       })
@@ -227,7 +229,7 @@ export class TeammateQuestionRelay {
         Effect.ensuring(Effect.sync(() => this.#enqueueing.delete(enqueueing))),
       );
     const deliveryIds = receipt.deliveries.map((delivery) => delivery.id);
-    const askerSnapshot = this.#conversation.snapshotToUpdate(question.agentId);
+    const askerSnapshot = this.#conversation.snapshot(question.agentId);
     if (askerSnapshot) {
       this.#mailboxSync.syncMailboxMessages(askerSnapshot);
       this.#conversation.emitConversation(askerSnapshot);

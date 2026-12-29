@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { resolve } from "node:path";
-import type { McpServerConfig } from "@openbot/contracts/ipc";
-import { Effect } from "effect";
+import { text } from "node:stream/consumers";
+import { sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { McpOAuth, type McpOAuthRecord } from "../src/backend/mcp-oauth-provider";
-import { testMcpServer } from "../src/backend/mcp-probe";
+import { inspectMcpServer } from "../src/backend/mcp-probe";
+import { listenOnLoopback } from "./electron-fixture";
+import { answerMcp, json, mcpServerConfig, memoryOAuthStorage, rpcRequest } from "./mcp-e2e-support";
 
 const out = resolve(import.meta.dirname, "../.openbot-build/mcp-sign-in-public-tools-e2e");
 const ACCESS_TOKEN = "e2e-access-token";
@@ -31,27 +33,11 @@ interface Case {
 
 const report: { passed: boolean; cases: Case[]; failures: string[] } = { passed: false, cases: [], failures: [] };
 
-async function body(request: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) chunks.push(Buffer.from(chunk));
-  return Buffer.concat(chunks).toString("utf8");
-}
+type Metadata = "published" | "unreachable-token-host" | "absent" | "refused" | "unreadable" | "busy" | "unanswered";
 
-function rpcMessage(value: unknown): { id?: number | string; method: string } {
-  assert.ok(typeof value === "object" && value !== null && !Array.isArray(value), "the request is a JSON object");
-  const id = "id" in value ? value.id : undefined;
-  const method = "method" in value ? value.method : undefined;
-  assert.ok(typeof method === "string", "the request has a method");
-  assert.ok(id === undefined || typeof id === "number" || typeof id === "string", "the request id is valid");
-  return id === undefined ? { method } : { id, method };
-}
+type Redirect = "same-address-with-cookie" | "same-address" | "other-address-with-cookie";
 
-function json(response: ServerResponse, status: number, value: unknown): void {
-  response.writeHead(status, { "content-type": "application/json" });
-  response.end(JSON.stringify(value));
-}
-
-type Metadata = "published" | "absent" | "refused" | "unreadable" | "busy" | "unanswered";
+const UNREACHABLE_TOKEN_HOST = "token.unreachable.invalid";
 
 const resourcePath = "/.well-known/oauth-protected-resource";
 
@@ -82,6 +68,7 @@ function serveResource(
       }
       break;
     case "published":
+    case "unreachable-token-host":
       if (path === `${resourcePath}/mcp`) {
         const resource = new URL("/mcp", base);
         json(response, 200, {
@@ -97,7 +84,17 @@ function serveResource(
   json(response, 404, { error: "not found" });
 }
 
-async function fakeServer(metadata: Metadata): Promise<FakeServer> {
+const COOKIE = "browser-check=e2e-cookie-value";
+
+function redirect(kind: Redirect, base: string, response: ServerResponse): void {
+  response.writeHead(307, {
+    location: kind === "other-address-with-cookie" ? `${base}/elsewhere` : `${base}/mcp`,
+    ...(kind === "same-address" ? {} : { "set-cookie": `${COOKIE}; Path=/` }),
+  });
+  response.end();
+}
+
+async function fakeServer(metadata: Metadata, redirects?: Redirect): Promise<FakeServer> {
   const state: Omit<FakeServer, "url" | "close"> = { toolLists: [], tokenRequests: 0 };
   let base = "";
   const server: Server = createServer((request, response) => {
@@ -105,59 +102,47 @@ async function fakeServer(metadata: Metadata): Promise<FakeServer> {
       const path = new URL(request.url ?? "/", base).pathname;
       if (request.method === "GET" && path.startsWith(resourcePath))
         return serveResource(metadata, path, base, request, response);
-      if (request.method === "GET" && path === "/.well-known/oauth-authorization-server" && metadata === "published")
+      if (
+        request.method === "GET" &&
+        path === "/.well-known/oauth-authorization-server" &&
+        (metadata === "published" || metadata === "unreachable-token-host")
+      )
         return json(response, 200, {
           issuer: `${base}/`,
           authorization_endpoint: `${base}/authorize`,
-          token_endpoint: `${base}/token`,
+          token_endpoint:
+            metadata === "unreachable-token-host" ? `https://${UNREACHABLE_TOKEN_HOST}/token` : `${base}/token`,
           response_types_supported: ["code"],
           code_challenge_methods_supported: ["S256"],
           grant_types_supported: ["authorization_code", "refresh_token"],
         });
       if (request.method === "POST" && path === "/token") {
         state.tokenRequests += 1;
-        const form = new URLSearchParams(await body(request));
+        const form = new URLSearchParams(await text(request));
         if (form.get("code") !== "e2e-grant") return json(response, 400, { error: "invalid_grant" });
         return json(response, 200, { access_token: ACCESS_TOKEN, token_type: "Bearer", expires_in: 3600 });
       }
       if (path !== "/mcp") return json(response, 404, { error: "not found" });
+      if (redirects) return redirect(redirects, base, response);
       if (request.method !== "POST") {
         response.writeHead(405).end();
         return;
       }
-      const message = rpcMessage(JSON.parse(await body(request)));
-      if (message.id === undefined) {
-        response.writeHead(202).end();
-        return;
-      }
-      if (message.method === "initialize")
-        return json(response, 200, {
-          jsonrpc: "2.0",
-          id: message.id,
-          result: {
-            protocolVersion: "2025-06-18",
-            capabilities: { tools: { listChanged: false } },
-            serverInfo: { name: "public-tools", version: "1" },
-          },
-        });
-      if (message.method === "tools/list") {
+      const message = rpcRequest.parse(JSON.parse(await text(request)));
+      if (message.method === "tools/list")
         state.toolLists.push(request.headers.authorization === `Bearer ${ACCESS_TOKEN}`);
-        const tool = (name: string) => ({ name, description: name, inputSchema: { type: "object", properties: {} } });
-        return json(response, 200, {
-          jsonrpc: "2.0",
-          id: message.id,
-          result: { tools: [tool("list_spaces"), tool("read_messages"), tool("send_message"), tool("search")] },
-        });
-      }
-      return json(response, 200, { jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "unknown" } });
+      const tool = (name: string) => ({ name, description: name, inputSchema: { type: "object", properties: {} } });
+      answerMcp(response, message, "public-tools", [
+        tool("list_spaces"),
+        tool("read_messages"),
+        tool("send_message"),
+        tool("search"),
+      ]);
     })().catch((error: unknown) => {
       response.writeHead(500).end(String(error));
     });
   });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const address = server.address();
-  assert.ok(address !== null && typeof address === "object", "the server listens on a TCP port");
-  base = `http://127.0.0.1:${address.port}`;
+  base = `http://127.0.0.1:${await listenOnLoopback(server)}`;
   return {
     url: `${base}/mcp`,
     get toolLists() {
@@ -170,34 +155,19 @@ async function fakeServer(metadata: Metadata): Promise<FakeServer> {
   };
 }
 
-function httpConfig(url: string): McpServerConfig {
-  return {
-    id: "public-tools",
-    name: "public_tools",
-    transport: "http",
-    enabled: true,
-    command: "",
-    args: [],
-    env: [],
-    envPassthrough: [],
-    workingDirectory: "",
-    url,
-    headers: [],
-  };
-}
-
-async function runCase(name: string, metadata: Metadata, action: "sign-in" | "test" = "sign-in"): Promise<Case> {
+async function runCase(
+  name: string,
+  metadata: Metadata,
+  action: "sign-in" | "test" = "sign-in",
+  redirects?: Redirect,
+): Promise<Case> {
   const signIn = action === "sign-in";
-  const server = await fakeServer(metadata);
+  const server = await fakeServer(metadata, redirects);
   const records = new Map<string, McpOAuthRecord>();
   records.set(server.url, { app: { clientId: CLIENT_ID, clientSecret: "e2e-secret" } });
   let pagesOpened = 0;
   const oauth: McpOAuth = new McpOAuth({
-    storage: {
-      read: (resource) => records.get(resource) ?? null,
-      write: (resource, record) => Effect.sync(() => void records.set(resource, record)),
-      clear: (resource) => Effect.sync(() => void records.delete(resource)),
-    },
+    storage: memoryOAuthStorage(records),
     openExternal: async (page) => {
       pagesOpened += 1;
       const url = new URL(page);
@@ -217,7 +187,13 @@ async function runCase(name: string, metadata: Metadata, action: "sign-in" | "te
       signIn: signIn ? (url: string) => oauth.signIn(url) : () => null,
     };
     const result = await runCauseEffect(
-      testMcpServer(httpConfig(server.url), 10_000, undefined, authority, signIn ? "here" : null),
+      inspectMcpServer(
+        mcpServerConfig({ id: "public-tools", name: "public_tools", url: server.url }),
+        10_000,
+        undefined,
+        authority,
+        signIn ? "here" : null,
+      ),
     );
     return {
       name,
@@ -265,6 +241,31 @@ async function checkDiscovery(): Promise<void> {
   }
 }
 
+async function checkRedirects(): Promise<void> {
+  const cookieCheck = sourceText("error.backend.mcpServerCookieCheck");
+  const scenarios = [
+    ["same-address-with-cookie", cookieCheck],
+    ["same-address", "The server answered 307."],
+    ["other-address-with-cookie", sourceText("error.backend.mcpServerHttpUrl", { status: 404 })],
+  ] as const;
+  for (const [redirects, expectedError] of scenarios) {
+    const entry = await runCase(`test-redirect-${redirects}`, "absent", "test", redirects);
+    const { error, toolCount } = entry.result;
+    check(entry, error === expectedError, `the redirect returned an unexpected error: ${error}`);
+    check(entry, toolCount === 0, `the redirect returned ${toolCount} tools`);
+    report.cases.push(entry);
+  }
+}
+
+async function checkUnreachableTokenHost(): Promise<void> {
+  const entry = await runCase("sign-in-unreachable-token-host", "unreachable-token-host");
+  const expected = sourceText("error.backend.mcpServerUnreachableAt", { host: UNREACHABLE_TOKEN_HOST });
+  check(entry, entry.result.error === expected, `the error does not name the token host: ${entry.result.error}`);
+  check(entry, entry.pagesOpened === 1, "the sign-in did not open one authorization page");
+  check(entry, !entry.signedIn, "a failed token request left a saved sign-in");
+  report.cases.push(entry);
+}
+
 async function main(): Promise<void> {
   await mkdir(out, { recursive: true });
   try {
@@ -278,6 +279,8 @@ async function main(): Promise<void> {
     report.cases.push(signIn);
 
     await checkDiscovery();
+    await checkRedirects();
+    await checkUnreachableTokenHost();
 
     const test = await runCase("test-public-tools", "published", "test");
     check(test, test.result.error === null, `the test failed: ${test.result.error}`);

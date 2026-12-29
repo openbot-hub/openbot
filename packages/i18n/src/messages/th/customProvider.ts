@@ -28,8 +28,7 @@ export const messages = {
   "customProvider.error.modelIdRequired": "ป้อน ID โมเดล",
   "customProvider.error.modelIdDuplicate": "ผู้ให้บริการนี้มี {id} อยู่ในรายการแล้ว",
   "customProvider.error.modelIdInvalid": "ใช้ ID โมเดลนี้ไม่ได้ นำเครื่องหมายคำพูดและเครื่องหมายวรรคตอนอื่นออก",
-  "customProvider.error.contextWindowInvalid": "ป้อนจำนวนโทเค็นเป็นจำนวนเต็มตั้งแต่ {min} ถึง {max}",
-  "customProvider.error.maxOutputInvalid": "ป้อนจำนวนโทเค็นเป็นจำนวนเต็มตั้งแต่ {min} ถึง {max}",
+  "customProvider.error.tokenCountInvalid": "ป้อนจำนวนโทเค็นเป็นจำนวนเต็มตั้งแต่ {min} ถึง {max}",
   "customProvider.error.maxOutputNeedsWindow": "เอาต์พุตสูงสุดต้องมีหน้าต่างบริบท",
   "customProvider.error.maxOutputAboveWindow": "เอาต์พุตสูงสุดต้องน้อยกว่าหน้าต่างบริบท",
   "customProvider.error.headerNameRequired": "ป้อนชื่อเฮดเดอร์",
@@ -73,10 +72,9 @@ export const messages = {
   "customProvider.model.name": "ชื่อที่แสดงของโมเดล {number}",
   "customProvider.model.namePlaceholder": "ชื่อที่แสดง",
   "customProvider.model.contextWindow": "หน้าต่างบริบทของโมเดล {number}",
-  "customProvider.model.contextWindowPlaceholder": "โทเค็น",
+  "customProvider.model.tokensPlaceholder": "โทเค็น",
   "customProvider.model.contextWindowColumn": "หน้าต่างบริบท",
   "customProvider.model.maxOutput": "เอาต์พุตสูงสุดของโมเดล {number}",
-  "customProvider.model.maxOutputPlaceholder": "โทเค็น",
   "customProvider.model.maxOutputColumn": "เอาต์พุตสูงสุด",
   "customProvider.model.efforts": "ระดับความพยายามของโมเดล {number}",
   "customProvider.model.effortsLabel": "ระดับความพยายาม",
@@ -102,6 +100,8 @@ export const messages = {
   "customProvider.discovery.refresh": "ค้นหาอีกครั้ง",
   "customProvider.discovery.loading": "กำลังขอรายการโมเดลจาก {url}",
   "customProvider.discovery.found": { other: "ปลายทางมี {count} โมเดล เลือกโมเดลที่จะเพิ่ม" },
+  "customProvider.discovery.cut":
+    "ปลายทางอาจมีโมเดลมากกว่าที่แสดงในรายการนี้ และการค้นหาจะพบเฉพาะโมเดลในรายการนี้ หากต้องการเพิ่มโมเดลอื่น ให้ใช้ “เพิ่มโมเดล” แล้วพิมพ์ ID ของโมเดล",
   "customProvider.discovery.empty": "ปลายทางไม่มีโมเดลในรายการ เพิ่ม ID โมเดลด้วยตัวเอง",
   "customProvider.discovery.choose": "เลือกโมเดล",
   "customProvider.discovery.search": "ค้นหาโมเดล",
@@ -235,6 +235,8 @@ export const messages = {
   "customProvider.list.label": "ปลายทางที่กำหนดเอง",
   "customProvider.list.apiKeySaved": "บันทึกคีย์ API แล้ว",
   "customProvider.list.runsOn": "ทำงานบน {name}",
+  "customProvider.list.tooManyModels":
+    "เอนด์พอยต์หนึ่งรายการมีโมเดลได้ไม่เกิน {max} รายการ แก้ไขเอนด์พอยต์นี้แล้วลบโมเดลที่ไม่ต้องการออก",
   "customProvider.list.editLabel": "แก้ไข {name}",
   "customProvider.list.deleteLabel": "ลบ {name}",
   "customProvider.list.confirmTitle": "นำ {name} ออกไหม",
@@ -245,4 +247,12 @@ export const messages = {
   "customProvider.unreadable.description":
     "OpenBot อ่านเอนด์พอยต์ที่บันทึกไว้นี้ไม่ได้ เอเจนต์จึงใช้โมเดลของเอนด์พอยต์นี้ไม่ได้ นำออก แล้วเพิ่มอีกครั้ง",
   "customProvider.unreadable.confirmDescription": "ที่อยู่ โมเดล และคีย์ API ที่บันทึกไว้จะถูกลบ คุณเลิกทำสิ่งนี้ไม่ได้",
+  "customProvider.unreadableList.title": "อ่านเอนด์พอยต์ที่บันทึกไว้ไม่ได้",
+  "customProvider.unreadableList.description":
+    "OpenBot อ่านไฟล์เอนด์พอยต์ที่บันทึกไว้ไม่ได้ เอเจนต์จึงใช้โมเดลของเอนด์พอยต์เหล่านั้นไม่ได้ เริ่มรายการใหม่ แล้วเพิ่มเอนด์พอยต์อีกครั้ง OpenBot จะเก็บไฟล์เก่าไว้",
+  "customProvider.unreadableList.start": "เริ่มรายการใหม่",
+  "customProvider.unreadableList.confirmTitle": "เริ่มรายการใหม่ไหม",
+  "customProvider.unreadableList.confirmDescription":
+    "รายการใหม่จะว่างเปล่า คุณจึงต้องเพิ่มเอนด์พอยต์และคีย์ API อีกครั้ง OpenBot จะเก็บไฟล์เก่าไว้",
+  "customProvider.unreadableList.failed": "เริ่มรายการใหม่ไม่ได้",
 } as const satisfies PartialTranslation<typeof source>;

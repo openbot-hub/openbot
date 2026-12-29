@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
 import { TRANSLATED_LOCALES } from "@openbot/i18n/locale";
-import { sourceText, sourceTranslateFor } from "@openbot/i18n/source";
+import { sourceText } from "@openbot/i18n/source";
+import { sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { HANDOFF_START } from "../src/backend/agent/delivery-content";
-import { getString, isRecord } from "../src/backend/protocol";
-import { completeLines } from "./complete-lines";
-import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { fakeCodexProgram, readCodexRequests } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser, waitForProvider as waitFor } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-context-full-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-context-full-"));
@@ -21,14 +21,20 @@ const fakeCodex = join(root, "codex");
 const CONTEXT_FULL_TEXT =
   "Codex ran out of room in the model's context window. Start a new thread or clear earlier history before retrying.";
 
+const VLLM_FULL_TEXT =
+  '{"error":{"message":"This model\'s maximum context length is 32768 tokens. However, your request has 65636 input tokens. Please reduce the length of the input messages.","type":"BadRequestError","param":"input_tokens","code":400}}';
+const LLAMA_FULL_TEXT =
+  '{"error":{"code":400,"message":"request (65636 tokens) exceeds the available context size (32768 tokens), try increasing it","type":"exceed_context_size_error"}}';
+
 const REFUSED_COMPACTION_TEXT =
   'Error running remote compact task: unexpected status 403 Forbidden: {"detail":"Forbidden"}, url: https://chatgpt.com/backend-api/codex/responses, cf-ray: test-ray';
+const BLOCKED_COMPACTION_TEXT =
+  "Error running remote compact task: This content was flagged for possible cybersecurity risk.";
 const REFUSED_REQUEST_TEXT = REFUSED_COMPACTION_TEXT.replace("Error running remote compact task: ", "");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
-process.env.OPENBOT_FAKE_CODEX_LOG = logPath;
 process.env.OPENBOT_FAKE_CODEX_CONTROL = controlPath;
 mkdirSync(home, { recursive: true });
 
@@ -38,59 +44,34 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const fs = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.174.0\\n");
-  process.exit(0);
-}
-const log = (entry) => fs.appendFileSync(process.env.OPENBOT_FAKE_CODEX_LOG, JSON.stringify(entry) + "\\n");
+const FAKE_CODEX = fakeCodexProgram({
+  version: "0.174.0",
+  models: [{ model: "gpt-5.5", displayName: "GPT-5.5" }],
+  logPath,
+  setup: `const fs = require("node:fs");
 const control = () => JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_CONTROL, "utf8"));
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
 const full = ${JSON.stringify(CONTEXT_FULL_TEXT)};
 const refusedCompaction = ${JSON.stringify(REFUSED_COMPACTION_TEXT)};
 const refusedRequest = ${JSON.stringify(REFUSED_REQUEST_TEXT)};
-let buffer = "";
-let threads = 0;
-let turns = 0;
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/compact/start": {
+const blockedCompaction = ${JSON.stringify(BLOCKED_COMPACTION_TEXT)};
+const compactionError = (safety) => safety ? { message: blockedCompaction, codexErrorInfo: safety, additionalDetails: null } : { message: refusedCompaction, additionalDetails: null };`,
+  cases: `    case "thread/compact/start": {
       const turnId = "compact-turn-" + (++turns);
-      write({ id: message.id, result: {} });
+      reply(message, {});
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       setTimeout(() => {
-        const error = { message: refusedCompaction, additionalDetails: null };
-        if (control().compactionRefused) write({ method: "error", params: { threadId: params.threadId, turnId, error, willRetry: false } });
-        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "failed" } } });
+        const { compactionRefused = false, safety = null, onlyCompleted = false } = control();
+        const error = compactionError(safety);
+        if (compactionRefused && !onlyCompleted) write({ method: "error", params: { threadId: params.threadId, turnId, error, willRetry: false } });
+        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "failed", ...(compactionRefused ? { error } : {}) } } });
       }, 50);
       return;
     }
     case "turn/start": {
       const turnId = "turn-" + (++turns);
-      const { fullThreads = [], everyThreadFull = false, otherError = false, refusedThreads = [], everyThreadRefused = false, requestRefused = false, workFirst = false, noteFirst = false, usedTokens = 0 } = control();
+      const { fullThreads = [], everyThreadFull = false, serverText = null, otherError = false, refusedThreads = [], everyThreadRefused = false, requestRefused = false, workFirst = false, noteFirst = false, usedTokens = 0, safety = null, onlyCompleted = false } = control();
       const overflow = everyThreadFull || fullThreads.includes(params.threadId);
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      startTurn(message, turnId);
       if (usedTokens > 0) write({ method: "thread/tokenUsage/updated", params: { threadId: params.threadId, turnId, tokenUsage: { total: { totalTokens: usedTokens }, last: { totalTokens: usedTokens }, modelContextWindow: 100000 } } });
       setTimeout(() => {
         const refusal = everyThreadRefused || refusedThreads.includes(params.threadId) ? refusedCompaction : requestRefused ? refusedRequest : null;
@@ -105,8 +86,8 @@ const answer = (message) => {
             write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
           }
           if (refusal === refusedCompaction) write({ method: "item/started", params: { threadId: params.threadId, turnId, item: { type: "contextCompaction", id: "compaction-" + turnId } } });
-          const error = { message: refusal, additionalDetails: null };
-          write({ method: "error", params: { threadId: params.threadId, turnId, error, willRetry: false } });
+          const error = refusal === refusedCompaction ? compactionError(safety) : { message: refusal, additionalDetails: null };
+          if (!onlyCompleted) write({ method: "error", params: { threadId: params.threadId, turnId, error, willRetry: false } });
           write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "failed", error } } });
           return;
         }
@@ -117,46 +98,17 @@ const answer = (message) => {
           return;
         }
         if (overflow) {
-          const error = { message: full, codexErrorInfo: "contextWindowExceeded", additionalDetails: null };
+          const error = serverText ? { message: serverText, codexErrorInfo: "other", additionalDetails: null } : { message: full, codexErrorInfo: "contextWindowExceeded", additionalDetails: null };
           write({ method: "error", params: { threadId: params.threadId, turnId, error, willRetry: false } });
           write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "failed", error } } });
           return;
         }
-        const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
-        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
+        finish(params.threadId, turnId);
       }, 50);
       return;
-    }
-    case "turn/interrupt":
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      log({ method: message.method ?? null, params: message.params ?? null });
-      if (message.method && message.id !== undefined) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
+    }`,
+  onMessage: `log({ method: message.method ?? null, params: message.params ?? null });`,
 });
-`;
-
-interface ProtocolEntry {
-  method: string | null;
-  threadId: string | null;
-  input: string;
-}
 
 interface CaseReport {
   name: string;
@@ -172,6 +124,7 @@ interface CaseReport {
 
 const events: { code: string; agentId?: string; message: string }[] = [];
 interface RefusedCompactionReport {
+  name: string;
   shownErrors: string[][];
   deliveryStatuses: string[];
   sessions: Array<string | null>;
@@ -179,40 +132,12 @@ interface RefusedCompactionReport {
 
 const report: {
   cases: CaseReport[];
-  refusedCompaction?: RefusedCompactionReport;
+  refusedCompactions: RefusedCompactionReport[];
   passed: boolean;
   error?: string;
-} = { cases: [], passed: false };
+} = { cases: [], refusedCompactions: [], passed: false };
 
-function protocol(): ProtocolEntry[] {
-  try {
-    return completeLines(readFileSync(logPath, "utf8"))
-      .filter(Boolean)
-      .map((line) => protocolEntry(JSON.parse(line)));
-  } catch {
-    return [];
-  }
-}
-
-function protocolEntry(value: unknown): ProtocolEntry {
-  const entry = isRecord(value) ? value : {};
-  const params = isRecord(entry.params) ? entry.params : {};
-  return {
-    method: getString(entry, "method"),
-    threadId: getString(params, "threadId"),
-    input: JSON.stringify(params.input ?? ""),
-  };
-}
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
+const protocol = () => readCodexRequests(logPath);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 await writeFile(controlPath, JSON.stringify({}));
@@ -243,7 +168,10 @@ interface SecondMessageControl {
   workFirst?: boolean;
   noteFirst?: boolean;
   requestRefused?: boolean;
+  safety?: string;
+  onlyCompleted?: boolean;
   everyThreadFull?: boolean;
+  serverText?: string;
   fullThreads?: string[];
 }
 
@@ -275,8 +203,20 @@ function secondMessageControl(control: string, firstSession: string): SecondMess
       return { refusedThreads: [firstSession], workFirst: true };
     case "refused after a note":
       return { refusedThreads: [firstSession], noteFirst: true };
+    case "blocked":
+      return { refusedThreads: [firstSession], safety: "cyberPolicy" };
+    case "blocked every":
+      return { everyThreadRefused: true, safety: "cyberPolicy" };
+    case "blocked after work":
+      return { refusedThreads: [firstSession], workFirst: true, safety: "cyberPolicy" };
+    case "blocked at the end":
+      return { refusedThreads: [firstSession], onlyCompleted: true, safety: "cyberPolicy" };
     case "request refused":
       return { requestRefused: true };
+    case "full in vLLM words":
+      return { fullThreads: [firstSession], serverText: VLLM_FULL_TEXT };
+    case "every in llama.cpp words":
+      return { everyThreadFull: true, serverText: LLAMA_FULL_TEXT };
     default:
       return { everyThreadFull: control === "every", fullThreads: [firstSession] };
   }
@@ -294,6 +234,20 @@ try {
   const cases = [
     { name: "a new session takes the message", control: "full", status: "completed", retried: true, text: full },
     { name: "the new session is full too", control: "every", status: "failed", retried: true, text: full },
+    {
+      name: "a full session that only the server's text names",
+      control: "full in vLLM words",
+      status: "completed",
+      retried: true,
+      text: full,
+    },
+    {
+      name: "a new session that only the server's text calls full",
+      control: "every in llama.cpp words",
+      status: "failed",
+      retried: true,
+      text: full,
+    },
     { name: "another size error keeps the session", control: "other", status: "failed", retried: false, text: full },
     { name: "a refused compaction", control: "refused", status: "completed", retried: true, text: refused },
     { name: "a second refusal", control: "refused every", status: "failed", retried: true, text: refused },
@@ -305,6 +259,10 @@ try {
       retried: false,
       text: refused,
     },
+    { name: "a blocked compaction", control: "blocked", status: "completed", retried: true, text: refused },
+    { name: "a second block", control: "blocked every", status: "failed", retried: true, text: refused },
+    { name: "a block after work", control: "blocked after work", status: "failed", retried: false, text: refused },
+    { name: "a block at the end", control: "blocked at the end", status: "completed", retried: true, text: refused },
     { name: "a refused request", control: "request refused", status: "failed", retried: false, text: refused },
   ] as const;
 
@@ -369,14 +327,14 @@ try {
         !JSON.stringify(result).includes("Start a new thread"),
         `${entry.name}: the Codex text reached the user`,
       );
-      assert.ok(!JSON.stringify(result).includes("403"), `${entry.name}: the raw refusal reached the user`);
+      assert.ok(!/403|flagged|32768/.test(JSON.stringify(result)), `${entry.name}: the raw refusal reached the user`);
       if (entry.status === "failed")
         assert.equal(result.deliveryError, entry.text.failed, `${entry.name}: the failure text`);
     } else {
       assert.equal(result.turnStarts.length, 1, `${entry.name}: OpenBot sent the message again`);
       assert.deepEqual(result.warnings, [], `${entry.name}: a restart notice showed`);
       assert.ok(!JSON.stringify(result).includes(fullText), `${entry.name}: the chat-full text showed`);
-      const showsRefusal = entry.control.startsWith("refused after");
+      const showsRefusal = /^(?:refused|blocked) after/.test(entry.control);
       assert.equal(result.deliveryError === refusedText, showsRefusal, `${entry.name}: the refusal text`);
       const session = store.activeProviderSession(agent.id)?.externalSessionId ?? null;
       assert.equal(session !== firstSession, showsRefusal, `${entry.name}: the session after the failure`);
@@ -384,50 +342,77 @@ try {
     result.passed = true;
   }
 
-  await writeFile(controlPath, JSON.stringify({ compactionRefused: true, usedTokens: 90_000 }));
-  const eventsBefore = events.length;
-  const agent = await runCauseEffect(
-    agents.createAgent({
-      name: "Refused compaction",
-      description: "Checks a chat that ChatGPT refuses to compact.",
-      avatarSeed: "refused-compaction",
-      avatarHue: null,
-      initialMessage: "First message.",
-    }),
-  );
-  const notices = () =>
-    events
-      .slice(eventsBefore)
-      .filter((event) => event.agentId === agent.id)
-      .map((event) => event.message);
-  const refusedCompaction: RefusedCompactionReport = { shownErrors: [], deliveryStatuses: [], sessions: [] };
-  report.refusedCompaction = refusedCompaction;
-  const snapshot = async (count: number) => {
-    await waitFor(`notice ${count} of a refused compaction`, () => notices().length >= count);
-    refusedCompaction.shownErrors.push(notices());
-    refusedCompaction.sessions.push(store.activeProviderSession(agent.id)?.externalSessionId ?? null);
-  };
-  await snapshot(1);
-  await writeFile(controlPath, JSON.stringify({ compactionRefused: true, usedTokens: 97_000 }));
-  for (const text of ["Second message.", "Third message."]) {
-    const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
-    const deliveryId = receipt.deliveries[0]?.id;
-    assert.ok(deliveryId, `${text} no delivery`);
-    refusedCompaction.deliveryStatuses.push(
-      await waitFor(`the end of: ${text}`, () => settled(mailbox.getDelivery(deliveryId)?.delivery.status)),
-    );
-    await snapshot(2);
-  }
   const compactionRefusedText = sourceText("error.backend.contextCompactionRefused", { provider: "ChatGPT" });
   const stoppedText = sourceText("error.backend.contextCompactionRefusedStopped", { provider: "ChatGPT" });
-  assert.deepEqual(refusedCompaction.shownErrors[0], [compactionRefusedText], "the first refusal shows one notice");
-  assert.deepEqual(
-    refusedCompaction.shownErrors.at(-1),
-    [compactionRefusedText, stoppedText],
-    "the second refusal shows one notice",
-  );
-  assert.deepEqual(refusedCompaction.deliveryStatuses, ["completed", "completed"], "the messages after a refusal");
-  assert.equal(new Set(refusedCompaction.sessions).size, 1, "a refused compaction replaced the session");
+  const chatStoppedText = sourceText("error.provider.codexChatStopped", {
+    provider: "ChatGPT",
+    reason: BLOCKED_COMPACTION_TEXT,
+  });
+  const refusals = [
+    { name: "a refusal", control: {}, first: compactionRefusedText, second: stoppedText },
+    { name: "a safety block", control: { safety: "cyberPolicy" }, first: compactionRefusedText, second: stoppedText },
+    {
+      name: "a safety block at the end",
+      control: { safety: "cyberPolicy", onlyCompleted: true },
+      first: compactionRefusedText,
+      second: stoppedText,
+    },
+    {
+      name: "a stopped chat",
+      control: { safety: "misalignmentPolicyViolation" },
+      first: chatStoppedText,
+      second: chatStoppedText,
+    },
+  ];
+  for (const [index, refusal] of refusals.entries()) {
+    await writeFile(controlPath, JSON.stringify({ ...refusal.control, compactionRefused: true, usedTokens: 90_000 }));
+    const eventsBefore = events.length;
+    const agent = await runCauseEffect(
+      agents.createAgent({
+        name: `Refused compaction ${index + 1}`,
+        description: "Checks a chat that ChatGPT refuses to compact.",
+        avatarSeed: `refused-compaction-${index}`,
+        avatarHue: null,
+        initialMessage: "First message.",
+      }),
+    );
+    const notices = () =>
+      events
+        .slice(eventsBefore)
+        .filter((event) => event.agentId === agent.id)
+        .map((event) => event.message);
+    const refusedCompaction: RefusedCompactionReport = {
+      name: refusal.name,
+      shownErrors: [],
+      deliveryStatuses: [],
+      sessions: [],
+    };
+    report.refusedCompactions.push(refusedCompaction);
+    const snapshot = async (count: number) => {
+      await waitFor(`notice ${count} of a refused compaction`, () => notices().length >= count);
+      refusedCompaction.shownErrors.push(notices());
+      refusedCompaction.sessions.push(store.activeProviderSession(agent.id)?.externalSessionId ?? null);
+    };
+    await snapshot(1);
+    await writeFile(controlPath, JSON.stringify({ ...refusal.control, compactionRefused: true, usedTokens: 97_000 }));
+    for (const text of ["Second message.", "Third message."]) {
+      const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+      const deliveryId = receipt.deliveries[0]?.id;
+      assert.ok(deliveryId, `${text} no delivery`);
+      refusedCompaction.deliveryStatuses.push(
+        await waitFor(`the end of: ${text}`, () => settled(mailbox.getDelivery(deliveryId)?.delivery.status)),
+      );
+      await snapshot(2);
+    }
+    assert.deepEqual(refusedCompaction.shownErrors[0], [refusal.first], `${refusal.name}: the first notice`);
+    assert.deepEqual(
+      refusedCompaction.shownErrors.at(-1),
+      [refusal.first, refusal.second],
+      `${refusal.name}: the second notice`,
+    );
+    assert.deepEqual(refusedCompaction.deliveryStatuses, ["completed", "completed"], `${refusal.name}: the messages`);
+    assert.equal(new Set(refusedCompaction.sessions).size, 1, `${refusal.name}: the session changed`);
+  }
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

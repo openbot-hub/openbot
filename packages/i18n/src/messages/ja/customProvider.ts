@@ -32,8 +32,7 @@ export const messages = {
   "customProvider.error.modelIdRequired": "モデル ID を入力してください。",
   "customProvider.error.modelIdDuplicate": "このプロバイダーにはすでに {id} があります。",
   "customProvider.error.modelIdInvalid": "このモデル ID は使えません。引用符やその他の記号を削除してください。",
-  "customProvider.error.contextWindowInvalid": "{min} から {max} までの整数のトークン数を入力してください。",
-  "customProvider.error.maxOutputInvalid": "{min} から {max} までの整数のトークン数を入力してください。",
+  "customProvider.error.tokenCountInvalid": "{min} から {max} までの整数のトークン数を入力してください。",
   "customProvider.error.maxOutputNeedsWindow": "最大出力にはコンテキストウィンドウが必要です。",
   "customProvider.error.maxOutputAboveWindow": "最大出力はコンテキストウィンドウより小さくしてください。",
   "customProvider.error.headerNameRequired": "ヘッダー名を入力してください。",
@@ -79,10 +78,9 @@ export const messages = {
   "customProvider.model.name": "モデル {number} の表示名",
   "customProvider.model.namePlaceholder": "表示名",
   "customProvider.model.contextWindow": "モデル {number} のコンテキストウィンドウ",
-  "customProvider.model.contextWindowPlaceholder": "トークン",
+  "customProvider.model.tokensPlaceholder": "トークン",
   "customProvider.model.contextWindowColumn": "コンテキスト長",
   "customProvider.model.maxOutput": "モデル {number} の最大出力",
-  "customProvider.model.maxOutputPlaceholder": "トークン",
   "customProvider.model.maxOutputColumn": "最大出力",
   "customProvider.model.efforts": "モデル {number} の推論の強さ",
   "customProvider.model.effortsLabel": "推論の強さ",
@@ -110,6 +108,8 @@ export const messages = {
   "customProvider.discovery.found": {
     other: "エンドポイントに {count} 個のモデルがあります。追加するモデルを選んでください。",
   },
+  "customProvider.discovery.cut":
+    "エンドポイントには、この一覧より多くのモデルがある可能性があります。検索で見つかるのはこの一覧のモデルだけです。ほかのモデルを追加するには、「モデルを追加」を使って ID を入力してください。",
   "customProvider.discovery.empty": "エンドポイントにモデルがありません。モデル ID を自分で追加してください。",
   "customProvider.discovery.choose": "モデルを選択",
   "customProvider.discovery.search": "モデルを検索",
@@ -258,6 +258,8 @@ export const messages = {
   "customProvider.list.label": "カスタムエンドポイント",
   "customProvider.list.apiKeySaved": "API キー保存済み",
   "customProvider.list.runsOn": "{name} で実行",
+  "customProvider.list.tooManyModels":
+    "1 つのエンドポイントに登録できるモデルは {max} 個までです。このエンドポイントを編集して、不要なモデルを削除してください。",
   "customProvider.list.editLabel": "{name} を編集",
   "customProvider.list.deleteLabel": "{name} を削除",
   "customProvider.list.confirmTitle": "{name} を削除しますか？",
@@ -269,4 +271,12 @@ export const messages = {
     "OpenBot はこの保存済みエンドポイントを読み取れないため、エージェントはそのモデルを使用できません。削除してから、もう一度追加してください。",
   "customProvider.unreadable.confirmDescription":
     "保存されたアドレス、モデル、API キーが削除されます。この操作は取り消せません。",
+  "customProvider.unreadableList.title": "保存済みエンドポイントを読み取れません",
+  "customProvider.unreadableList.description":
+    "OpenBot は保存済みエンドポイントのファイルを読み取れないため、エージェントはそのモデルを使用できません。新しいリストを開始してから、エンドポイントをもう一度追加してください。古いファイルは OpenBot が保管します。",
+  "customProvider.unreadableList.start": "新しいリストを開始",
+  "customProvider.unreadableList.confirmTitle": "新しいリストを開始しますか？",
+  "customProvider.unreadableList.confirmDescription":
+    "新しいリストは空のため、エンドポイントと API キーをもう一度追加する必要があります。古いファイルは OpenBot が保管します。",
+  "customProvider.unreadableList.failed": "新しいリストを開始できませんでした。",
 } as const satisfies PartialTranslation<typeof source>;

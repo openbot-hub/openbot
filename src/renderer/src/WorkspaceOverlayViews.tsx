@@ -1,12 +1,11 @@
 import type { AddedAgent, McpSignInState, ServerSummary } from "@openbot/contracts/ipc";
 import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
 import type { McpInstallServer } from "@openbot/contracts/mcp-install-links";
-import { MAC_APPS_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/mac-apps-limit-v1";
 import type { BrowserViewRuntime } from "@openbot/ui/features/browser/BrowserLiveView";
 import type { MarketplaceAppsBlock } from "@openbot/ui/features/marketplace/marketplace-model";
 import type { SettingsPageBack } from "@openbot/ui/features/settings/SettingsDialogShell";
 import type { ComponentProps } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, Loading, omit, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, omit, Show } from "solid-js";
 import type { AgentTemplateInstallCalls } from "./features/agent-templates/agent-templates-port";
 import { ChannelCreateDialog } from "./features/channels/ChannelCreateDialog";
 import { useChannels } from "./features/channels/channels-context";
@@ -27,6 +26,7 @@ import {
   remoteUpdateServer,
   serverCanAdminister,
   serverCanManageMcp,
+  serverMacAppsUnavailable,
   serverRoleCanAdminister,
   serverSupportsCapability,
 } from "./features/servers/server-capabilities";
@@ -39,6 +39,7 @@ import {
   marketplacePluginsForServer,
 } from "./features/settings/marketplace-plugin-source";
 import { matchesShortcut } from "./keyboard-shortcut-preference";
+import { LatePage, LateWindow } from "./LateScreen";
 import {
   AgentTemplateInstall,
   GlobalSearch,
@@ -51,9 +52,9 @@ export function JoinServerOverlay(props: { open: boolean } & ComponentProps<type
   const dialog = omit(props, "open");
   return (
     <Show when={props.open}>
-      <Loading>
+      <LateWindow onClose={props.onClose}>
         <JoinServerDialog {...dialog} />
-      </Loading>
+      </LateWindow>
     </Show>
   );
 }
@@ -144,18 +145,23 @@ export function MarketplaceOverlay(props: {
     props.onOpenChange(false);
   };
 
+  const changeOpen = (open: boolean) => {
+    if (!open) {
+      props.onPluginSlugConsumed();
+      props.onMarketplaceListingConsumed?.();
+      props.onMcpInstallConsumed?.();
+    }
+    props.onOpenChange(open);
+  };
+
   return (
     <Show when={props.open}>
-      <Loading>
+      <LatePage onClose={() => changeOpen(false)}>
         <MarketplaceModal
           open={true}
           calls={props.calls}
           macOS={props.macOS}
-          macAppsUnavailable={
-            props.server?.kind === "remote"
-              ? serverSupportsCapability(props.server, MAC_APPS_LIMIT_CAPABILITY)
-              : props.macOS === false
-          }
+          macAppsUnavailable={serverMacAppsUnavailable(props.server, props.macOS)}
           connectors={props.connectors}
           agents={manage() ? props.agents : []}
           activeAgentId={manage() ? props.activeAgentId : ""}
@@ -165,14 +171,8 @@ export function MarketplaceOverlay(props: {
           xApp={manage() && serverCanAdminister(props.server, "agent-install-v1")}
           githubSkills={manage() && serverCanAdminister(props.server, "github-skills-v1")}
           skillLibrary={manage() && serverCanAdminister(props.server, "skill-library-v1")}
-          onOpenChange={(open) => {
-            if (!open) {
-              props.onPluginSlugConsumed();
-              props.onMarketplaceListingConsumed?.();
-              props.onMcpInstallConsumed?.();
-            }
-            props.onOpenChange(open);
-          }}
+          newAgentSkills={manage() && serverCanAdminister(props.server, "new-agent-skills-v1")}
+          onOpenChange={changeOpen}
           onBack={props.onBack}
           onTrySkill={
             composerFree()
@@ -213,7 +213,7 @@ export function MarketplaceOverlay(props: {
               : undefined
           }
         />
-      </Loading>
+      </LatePage>
     </Show>
   );
 }
@@ -229,7 +229,7 @@ export function SharedAgentInstallOverlay(props: {
   return (
     <Show when={props.templateId}>
       {(templateId) => (
-        <Loading>
+        <LateWindow onClose={props.onClose}>
           <AgentTemplateInstall
             templateId={templateId()}
             server={remoteAdminServer(props.server, "agent-install-v1")}
@@ -238,7 +238,7 @@ export function SharedAgentInstallOverlay(props: {
             onClose={props.onClose}
             onInstalled={props.onInstalled}
           />
-        </Loading>
+        </LateWindow>
       )}
     </Show>
   );
@@ -248,11 +248,12 @@ export function ServerSettingsOverlay(
   props: Omit<ServerSettingsModalProps, "storage" | "hostUpdate"> & {
     storage: Omit<ServerStorageOptions, "canManage">;
     hostUpdate: ServerUpdateOptions;
+    onClose: () => void;
   },
 ) {
-  const modal = omit(props, "storage", "hostUpdate");
+  const modal = omit(props, "storage", "hostUpdate", "onClose");
   return (
-    <Loading>
+    <LateWindow open={props.open} onClose={props.onClose}>
       <ServerSettingsModal
         {...modal}
         storage={
@@ -275,17 +276,17 @@ export function ServerSettingsOverlay(
             : undefined
         }
       />
-    </Loading>
+    </LateWindow>
   );
 }
 
-export function GlobalSearchOverlay(props: ComponentProps<typeof GlobalSearch>) {
+export function GlobalSearchOverlay(props: ComponentProps<typeof GlobalSearch> & { open: boolean }) {
   const search = omit(props, "open");
   return (
     <Show when={props.open}>
-      <Loading>
-        <GlobalSearch open={true} {...search} isToggleShortcut={(event) => matchesShortcut(event, "globalSearch")} />
-      </Loading>
+      <LateWindow onClose={() => props.onOpenChange(false)}>
+        <GlobalSearch {...search} isToggleShortcut={(event) => matchesShortcut(event, "globalSearch")} />
+      </LateWindow>
     </Show>
   );
 }

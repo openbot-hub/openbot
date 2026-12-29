@@ -3,7 +3,8 @@ import { stillFacesEnabled } from "../../document-rendering";
 import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import type { AppLoadingScreenProps } from "./AppLoadingScreen";
-import { LAND_MS, type LayersMotion, RISE_MS, sameMarks, startLayers } from "./layers-motion";
+import { RISE_MS } from "./layers-frame";
+import { LAND_MS, type LayersMotion, sameMarks, startLayers } from "./layers-motion";
 import { takeLayersSeat } from "./layers-run";
 import type { AppWindowView, FoundWindow, WindowDrawing } from "./window-drawing";
 
@@ -44,9 +45,12 @@ function keepPictures(drawing: WindowDrawing, found: FoundWindow): void {
   }
 }
 
+function startsStill(): boolean {
+  return prefersReducedMotion() || stillFacesEnabled();
+}
+
 export function LayersLoadingScreen(props: AppLoadingScreenProps) {
   const { t } = useText();
-  const still = prefersReducedMotion() || stillFacesEnabled();
   const appWindow: AppWindowView | undefined = untrack(() => props.appWindow);
   const seat = takeLayersSeat(appWindow);
   const [phase, setPhase] = createSignal<Phase>("loading");
@@ -87,6 +91,10 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
     clearTimeout(guard);
   }
 
+  function holdsStill(): boolean {
+    return motion?.still() ?? startsStill();
+  }
+
   async function waitForRise(): Promise<void> {
     let watched: LayersMotion | undefined;
     while (motion && watched !== motion) {
@@ -113,7 +121,17 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
       const drawn = seat.drawing.sheets.filter((other) => other.name === sheet.name)[nth];
       return drawn && !sameMarks(drawn.marks, sheet.marks);
     });
-    await Promise.race([view.drawPictures({ ...found, sheets: changed }), wait(PICTURES_LIMIT_MS)]);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), PICTURES_LIMIT_MS);
+    try {
+      await Promise.race([
+        view.drawPictures({ ...found, sheets: changed }, controller.signal),
+        wait(PICTURES_LIMIT_MS),
+      ]);
+    } finally {
+      window.clearTimeout(timer);
+      controller.abort();
+    }
     keepPictures(seat.drawing, found);
     return found;
   }
@@ -125,7 +143,7 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
   }
 
   async function leave(exit: "quick" | "land"): Promise<void> {
-    if (still || (exit === "quick" && !(await pageStillLoads()))) {
+    if (holdsStill() || (exit === "quick" && !(await pageStillLoads()))) {
       if (!exited) fade();
       return;
     }
@@ -139,7 +157,7 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
       keepLoading();
       return;
     }
-    if (!seat.alone()) {
+    if (holdsStill() || !seat.alone()) {
       fade();
       return;
     }
@@ -151,7 +169,7 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
       keepLoading();
       return;
     }
-    if (!found || !motion) {
+    if (!found || !motion || holdsStill()) {
       fade();
       return;
     }
@@ -195,12 +213,12 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
         return;
       }
       motion?.stop();
-      motion = startLayers({ root, room, canvas }, seat, still);
+      motion = startLayers({ root, room, canvas }, seat, startsStill());
     });
     if (root && room && canvas) {
       width = root.clientWidth;
       height = root.clientHeight;
-      motion = startLayers({ root, room, canvas }, seat, still);
+      motion = startLayers({ root, room, canvas }, seat, startsStill());
       sizes.observe(root);
     }
     return () => {

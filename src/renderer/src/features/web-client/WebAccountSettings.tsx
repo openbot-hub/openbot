@@ -51,6 +51,7 @@ import { setCompactMessageActions, useCompactMessageActions } from "../../compac
 import { playSoundChoice, readTaskSound, setTaskSound } from "../../completion-sound";
 import { webReportsEnabled } from "../../error-reports";
 import { useLayout } from "../../layout";
+import { linkSourceShown, setLinkSourceShown } from "../../link-source-preference";
 import { currentDevicePlatform, setSendShortcutMode, useSendShortcutMode } from "../../send-shortcut-preference";
 import { setTextStyle, useTextStyle } from "../../text-style-preference";
 import { setVoiceTalkKey, useVoiceTalkKey } from "../conversation/voice-talk-key";
@@ -331,7 +332,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
                   <SidebarChatOrderSelect
                     value={layout.sidebarChatOrder()}
                     onChange={layout.setSidebarChatOrder}
-                    {...(modalElement ? { mount: modalElement } : {})}
+                    mount={modalElement}
                   />
                 </ItemActions>
               </Item>
@@ -353,17 +354,19 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
                 label={t("settings.compactMessageActions.title")}
                 description={t("settings.compactMessageActions.description")}
               />
+              <SwitchField
+                checked={linkSourceShown()}
+                onChange={setLinkSourceShown}
+                label={t("settings.linkSource.title")}
+                description={t("settings.linkSource.description")}
+              />
               <Item class="settings-modal-row">
                 <ItemContent>
                   <ItemTitle>{t("settings.language.title")}</ItemTitle>
                   <ItemDescription>{t("settings.language.description")}</ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  <LanguageSelect
-                    value={props.language}
-                    onChange={props.onChangeLanguage}
-                    {...(modalElement ? { mount: modalElement } : {})}
-                  />
+                  <LanguageSelect value={props.language} onChange={props.onChangeLanguage} mount={modalElement} />
                 </ItemActions>
               </Item>
               <Item class="settings-modal-row">
@@ -377,7 +380,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
                     onChange={(value) => {
                       if (isAppAppearance(value)) props.onChangeAppearance(value);
                     }}
-                    {...(modalElement ? { mount: modalElement } : {})}
+                    mount={modalElement}
                   />
                 </ItemActions>
               </Item>
@@ -396,11 +399,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
                   <ItemDescription>{t("settings.bubbleStyle.description")}</ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  <ChatBubbleStyleSelect
-                    value={bubbleStyle()}
-                    onChange={setChatBubbleStyle}
-                    {...(modalElement ? { mount: modalElement } : {})}
-                  />
+                  <ChatBubbleStyleSelect value={bubbleStyle()} onChange={setChatBubbleStyle} mount={modalElement} />
                 </ItemActions>
               </Item>
               <Item class="settings-modal-row">
@@ -417,18 +416,14 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
                   />
                 </ItemActions>
               </Item>
-              <TextStyleRows
-                value={textStyle()}
-                onChange={setTextStyle}
-                {...(modalElement ? { mount: modalElement } : {})}
-              />
+              <TextStyleRows value={textStyle()} onChange={setTextStyle} mount={modalElement} />
               <Item class="settings-modal-row">
                 <ItemContent>
                   <ItemTitle>{t("settings.chatBackdrop.title")}</ItemTitle>
                   <ItemDescription>{t("settings.chatBackdrop.description")}</ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  <ChatBackdropSetting {...(modalElement ? { mount: modalElement } : {})} />
+                  <ChatBackdropSetting mount={modalElement} />
                 </ItemActions>
               </Item>
               <MotionSwitches />

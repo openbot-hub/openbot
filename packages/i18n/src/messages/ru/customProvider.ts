@@ -31,8 +31,7 @@ export const messages = {
   "customProvider.error.modelIdDuplicate": "У этого провайдера уже есть {id}.",
   "customProvider.error.modelIdInvalid":
     "Этот ID модели нельзя использовать. Уберите кавычки и другие знаки препинания.",
-  "customProvider.error.contextWindowInvalid": "Введите целое число токенов от {min} до {max}.",
-  "customProvider.error.maxOutputInvalid": "Введите целое число токенов от {min} до {max}.",
+  "customProvider.error.tokenCountInvalid": "Введите целое число токенов от {min} до {max}.",
   "customProvider.error.maxOutputNeedsWindow": "Для максимального вывода нужно контекстное окно.",
   "customProvider.error.maxOutputAboveWindow": "Максимальный вывод должен быть меньше контекстного окна.",
   "customProvider.error.headerNameRequired": "Укажите имя заголовка.",
@@ -78,10 +77,9 @@ export const messages = {
   "customProvider.model.name": "Имя для показа, модель {number}",
   "customProvider.model.namePlaceholder": "Имя для показа",
   "customProvider.model.contextWindow": "Контекстное окно модели {number}",
-  "customProvider.model.contextWindowPlaceholder": "Токены",
+  "customProvider.model.tokensPlaceholder": "Токены",
   "customProvider.model.contextWindowColumn": "Контекстное окно",
   "customProvider.model.maxOutput": "Максимальный вывод модели {number}",
-  "customProvider.model.maxOutputPlaceholder": "Токены",
   "customProvider.model.maxOutputColumn": "Макс. вывод",
   "customProvider.model.efforts": "Уровень усилий модели {number}",
   "customProvider.model.effortsLabel": "Уровень усилий",
@@ -112,6 +110,8 @@ export const messages = {
     many: "Эндпоинт возвращает {count} моделей. Выберите модели, которые нужно добавить.",
     other: "Эндпоинт возвращает {count} модели. Выберите модели, которые нужно добавить.",
   },
+  "customProvider.discovery.cut":
+    "Эндпоинт может возвращать больше моделей, чем показано в этом списке, а поиск находит только их. Чтобы добавить другую модель, нажмите «Новая модель» и введите её ID.",
   "customProvider.discovery.empty": "Эндпоинт не возвращает моделей. Добавьте ID моделей самостоятельно.",
 
   "customProvider.discovery.choose": "Выбрать модели",
@@ -290,6 +290,8 @@ export const messages = {
   "customProvider.list.apiKeySaved": "Ключ API сохранён",
 
   "customProvider.list.runsOn": "Работает через {name}",
+  "customProvider.list.tooManyModels":
+    "Максимальное число моделей в эндпоинте: {max}. Измените этот эндпоинт и удалите ненужные модели.",
   "customProvider.list.editLabel": "Изменить: {name}",
   "customProvider.list.deleteLabel": "Удалить {name}",
   "customProvider.list.confirmTitle": "Удалить {name}?",
@@ -301,4 +303,12 @@ export const messages = {
     "OpenBot не может прочитать этот сохранённый эндпоинт, поэтому агенты не могут использовать его модели. Удалите его и добавьте снова.",
   "customProvider.unreadable.confirmDescription":
     "Сохранённые адрес, модели и ключ API будут удалены. Это действие нельзя отменить.",
+  "customProvider.unreadableList.title": "Не удаётся прочитать сохранённые эндпоинты",
+  "customProvider.unreadableList.description":
+    "OpenBot не может прочитать файл с сохранёнными эндпоинтами, поэтому агенты не могут использовать их модели. Начните новый список, затем добавьте эндпоинты снова. OpenBot сохранит старый файл.",
+  "customProvider.unreadableList.start": "Начать новый список",
+  "customProvider.unreadableList.confirmTitle": "Начать новый список?",
+  "customProvider.unreadableList.confirmDescription":
+    "Новый список пуст, поэтому эндпоинты и их ключи API нужно добавить снова. OpenBot сохранит старый файл.",
+  "customProvider.unreadableList.failed": "Не удалось начать новый список.",
 } as const satisfies PartialTranslation<typeof source>;
