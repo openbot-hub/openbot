@@ -31,7 +31,7 @@ try {
       status: z.literal("passed"),
       runId: z.literal(runId),
       sourceSha: z.literal(sourceSha),
-      cases: z.array(z.string()).length(7),
+      cases: z.array(z.string()).length(10),
     })
     .parse(JSON.parse(await readFile(reportPath, "utf8")));
   process.stdout.write(

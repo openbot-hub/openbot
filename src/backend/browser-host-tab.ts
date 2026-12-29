@@ -53,7 +53,9 @@ export interface BrowserHostTab {
   scriptedOrigins?: Set<string>;
   workerExposedOrigins?: Set<string>;
   scriptedCacheOrigins?: Set<string>;
+  networkReloadRequested?: boolean;
   networkReload?: boolean;
+  clearedWorkers?: { origin: string; versions: string[] };
   privateSession?: Session;
   tabSession?: BrowserTabSession;
   popup: boolean;

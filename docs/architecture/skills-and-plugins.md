@@ -161,9 +161,14 @@ its own fill. OpenBot does not clear the site data at that time, because a site 
 loses its pages (#11293). Instead, a page of the origin that loads before the next clear gets the mark of
 a scripted page when a service worker of the origin ran since OpenBot started, because the worker can give it
 code of the script. A page that loads before the worker starts gets the mark when it starts.
-A network reload (`navigate direction=reload`, or Reload in the browser panel) ends the mark: at its commit,
-OpenBot clears the origin's Cache Storage at once, and its service workers when no other page of the origin loads,
-after at most 10 seconds, because a deleted worker fails the requests of a page that loads (#9981).
+A network reload (`navigate direction=reload`, or Reload in the browser panel) ends the mark. When its response
+arrives, OpenBot clears Cache Storage and the service workers of the origin before the page starts, so the
+deletion cannot remove a worker that the new page registers. A reload that gets no response keeps the data.
+While another page of the origin loads, the service workers go later, after at most 10 seconds,
+because a deleted worker fails the requests of a page that loads (#9981). At the commit, OpenBot clears Cache
+Storage again, because the old page could write to it, and holds the responses of the origin until that is
+complete, so a new worker cannot start before it. When another worker of the origin than the deleted
+ones runs before that all the same, the page gets the mark again and needs one more reload.
 A fill on a page with no mark also clears the site data first, and waits for that. So a site with no
 service worker needs no reload. When a clear fails, the marks come back.
 `openbot-browser-state-v1.json` keeps the marked origins of each persistent session (`scriptedSites`, at most 500 per

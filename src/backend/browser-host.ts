@@ -57,6 +57,7 @@ import {
   Menu,
   type NativeImage,
   nativeImage,
+  type OnHeadersReceivedListenerDetails,
   type Rectangle,
   type Session,
   session,
@@ -639,16 +640,33 @@ function markScriptedOrigin(tab: BrowserHostTab, origin: string): void {
   tab.scriptedOrigins = origins;
 }
 
+function markScriptedCacheOrigin(tab: BrowserHostTab, origin: string): void {
+  const origins = tab.scriptedCacheOrigins ?? new Set<string>();
+  origins.add(origin);
+  tab.scriptedCacheOrigins = origins;
+}
+
 function markWorkerExposedOrigin(tab: BrowserHostTab, origin: string): void {
   const origins = tab.workerExposedOrigins ?? new Set<string>();
   origins.add(origin);
   tab.workerExposedOrigins = origins;
 }
 
-function reloadFromNetwork(tab: BrowserHostTab): true {
-  tab.networkReload = true;
-  tab.contents.reloadIgnoringCache();
-  return true;
+function reloadFromNetwork<A, E>(
+  tab: BrowserHostTab,
+  load: (initiate: () => boolean) => Effect.Effect<A, E>,
+): Effect.Effect<A, E> {
+  return load(() => {
+    tab.networkReloadRequested = true;
+    tab.contents.reloadIgnoringCache();
+    return true;
+  }).pipe(
+    Effect.ensuring(
+      Effect.sync(() => {
+        delete tab.networkReloadRequested;
+      }),
+    ),
+  );
 }
 
 function urlOrigin(value: string): string | null {
@@ -2006,7 +2024,7 @@ export class BrowserHost {
         Effect.gen({ self: this }, function* () {
           return yield* untilStopped(
             tab,
-            navigateAndWait(tab.contents, () => reloadFromNetwork(tab)),
+            reloadFromNetwork(tab, (initiate) => navigateAndWait(tab.contents, initiate)),
           ).pipe(Effect.mapError(navigationLoadFailure));
         }),
       true,
@@ -3060,9 +3078,7 @@ export class BrowserHost {
       markScriptedOrigin(tab, origin);
       return;
     }
-    const origins = tab.scriptedCacheOrigins ?? new Set<string>();
-    origins.add(origin);
-    tab.scriptedCacheOrigins = origins;
+    markScriptedCacheOrigin(tab, origin);
   }
 
   #followServiceWorkers(target: Session): void {
@@ -3093,6 +3109,53 @@ export class BrowserHost {
     return purge;
   }
 
+  async #siteCleared(target: Session, details: OnHeadersReceivedListenerDetails): Promise<void> {
+    if (details.resourceType === "mainFrame") await this.#clearBeforeReload(details);
+    else await this.#originPurges.get(target)?.get(urlOrigin(details.url) ?? "");
+  }
+
+  async #clearBeforeReload(details: OnHeadersReceivedListenerDetails): Promise<void> {
+    const tab = [...this.#tabs.values()].find((candidate) => candidate.contents.id === details.webContentsId);
+    const origin = urlOrigin(details.url);
+    if (!tab?.networkReload || origin === null) return;
+    const target = this.#tabSession(tab);
+    if (this.#scriptedCaches.get(target)?.get(origin)?.cleared !== false) return;
+    const workersInUse = this.#loadingPages(target, origin, tab).length > 0;
+    const versions = runningServiceWorkers(target, origin);
+    try {
+      await target.clearStorageData({
+        origin,
+        storages: workersInUse ? ["cachestorage"] : ["cachestorage", "serviceworkers"],
+      });
+      if (!workersInUse) tab.clearedWorkers = { origin, versions };
+    } catch (error) {
+      logger.warn("Unable to clear a site before a reload", { origin, error: toLogValue(error) });
+    }
+  }
+
+  #noteNetworkReload(tab: BrowserHostTab, origin: string | null): void {
+    const target = this.#tabSession(tab);
+    const marked =
+      origin !== null &&
+      [tab.scriptedOrigins, tab.workerExposedOrigins, tab.scriptedCacheOrigins].some((origins) => origins?.has(origin));
+    this.#releaseScriptedDocument(tab, true);
+    const cache = origin === null ? undefined : this.#scriptedCaches.get(target)?.get(origin);
+    if (origin !== null && cache && (marked || !cache.cleared)) {
+      if (!marked) this.#clearReloadedCache(tab, origin);
+      const cleared = tab.clearedWorkers?.origin === origin ? tab.clearedWorkers.versions : [];
+      if (runningServiceWorkers(target, origin).some((version) => !cleared.includes(version)))
+        markScriptedOrigin(tab, origin);
+      else markScriptedCacheOrigin(tab, origin);
+    }
+    delete tab.clearedWorkers;
+  }
+
+  #clearReloadedCache(tab: BrowserHostTab, origin: string): void {
+    const target = this.#tabSession(tab);
+    if (tab.clearedWorkers?.origin === origin) void this.#purgeOrigin(target, origin, ["cachestorage"]);
+    else void this.#clearScriptedCache(target, origin, tab);
+  }
+
   #releaseScriptedDocument(tab: BrowserHostTab, reloadedFromNetwork = false): void {
     const scripted = tab.scriptedOrigins;
     const exposed = tab.workerExposedOrigins;
@@ -3105,7 +3168,7 @@ export class BrowserHost {
     const caches = this.#scriptedCaches.get(target);
     for (const origin of new Set([...(scripted ?? []), ...(exposed ?? []), ...(loaded ?? [])])) {
       if (!caches?.has(origin)) continue;
-      if (reloadedFromNetwork) void this.#clearScriptedCache(target, origin, tab);
+      if (reloadedFromNetwork) this.#clearReloadedCache(tab, origin);
       else this.#taintCache(target, origin);
     }
     if (!scripted) return;
@@ -3243,12 +3306,7 @@ export class BrowserHost {
       };
       const check = () => {
         if (settled) return;
-        const loading = this.#sessionTabs(target)
-          .filter((tab) => tab !== reloading)
-          .map((tab) => tab.contents)
-          .filter(
-            (contents) => !contents.isDestroyed() && contents.isLoading() && frameOrigins(contents).includes(origin),
-          );
+        const loading = this.#loadingPages(target, origin, reloading);
         if (loading.length === 0) {
           finish();
           return;
@@ -3264,6 +3322,13 @@ export class BrowserHost {
       timer.unref();
       check();
     });
+  }
+
+  #loadingPages(target: Session, origin: string, except?: BrowserHostTab): WebContents[] {
+    return this.#sessionTabs(target)
+      .filter((tab) => tab !== except)
+      .map((tab) => tab.contents)
+      .filter((contents) => !contents.isDestroyed() && contents.isLoading() && frameOrigins(contents).includes(origin));
   }
 
   #originOpen(target: Session, origin: string, except?: BrowserHostTab): boolean {
@@ -3453,7 +3518,7 @@ export class BrowserHost {
                   yield* navigateAndWait(tab.contents, () => navigateHistory(tab.contents, action.type));
                   return;
                 case "reload":
-                  yield* navigateAndWait(tab.contents, () => reloadFromNetwork(tab));
+                  yield* reloadFromNetwork(tab, (initiate) => navigateAndWait(tab.contents, initiate));
               }
             });
           const dispatchTimeout = Math.max(1, deadline - Date.now());
@@ -4620,7 +4685,7 @@ export class BrowserHost {
               ),
             );
           } else if (direction === "reload") {
-            yield* loadKeepingCommittedPage(() => reloadFromNetwork(tab));
+            yield* reloadFromNetwork(tab, loadKeepingCommittedPage);
           } else if (direction) {
             yield* loadKeepingCommittedPage(() => navigateHistory(tab.contents, direction));
           }
@@ -5366,7 +5431,7 @@ export class BrowserHost {
     target.webRequest.onHeadersReceived((details, callback) => {
       if (details.resourceType === "mainFrame") hintRequests.note(details.url, details.responseHeaders);
       const responseHeaders = keepSessionCookies ? headersKeepingSessionCookies(details.responseHeaders) : null;
-      callback(responseHeaders ? { responseHeaders } : {});
+      void this.#siteCleared(target, details).then(() => callback(responseHeaders ? { responseHeaders } : {}));
     });
     target.webRequest.onCompleted((details) => {
       this.#pageRequests.ended(details);
@@ -5773,10 +5838,7 @@ export class BrowserHost {
     });
     contents.on("did-fail-load", (_event, code, description, url, isMainFrame) => {
       if (!isMainFrame || code === -3) return;
-      if (tab.contents === contents) {
-        delete tab.networkReload;
-        this.#releaseLeftDocument(tab);
-      }
+      if (tab.contents === contents) this.#releaseLeftDocument(tab);
       if (tab.pageStopped && !contents.isCrashed()) {
         delete tab.pageStopped;
         this.#emitChanged();
@@ -5836,6 +5898,9 @@ export class BrowserHost {
     };
     contents.on("did-start-navigation", (details) => {
       if (!details.isMainFrame || details.isSameDocument) return;
+      tab.networkReload = tab.networkReloadRequested === true;
+      delete tab.networkReloadRequested;
+      delete tab.clearedWorkers;
       tab.processLimitHits = this.#processLimit?.limitHits() ?? null;
       focusPageAtCommit = tab.focusOnCommit === true;
       focusedBeforeCommit = focusPageAtCommit ? null : this.#focusedContentsOutsideTabs();
@@ -5855,9 +5920,11 @@ export class BrowserHost {
       tab.documents += 1;
       delete tab.pageStopped;
       tab.appLink = undefined;
-      this.#releaseScriptedDocument(tab, tab.networkReload);
-      if (!tab.networkReload) this.#notePageLoaded(tab, urlOrigin(url));
-      delete tab.networkReload;
+      if (tab.networkReload) this.#noteNetworkReload(tab, urlOrigin(url));
+      else {
+        this.#releaseScriptedDocument(tab);
+        this.#notePageLoaded(tab, urlOrigin(url));
+      }
       if (tab.secretDocument) {
         tab.secretDocument = false;
         tab.secretShown = false;
@@ -7007,6 +7074,12 @@ export class BrowserHost {
       ),
     );
   });
+}
+
+function runningServiceWorkers(target: Session, origin: string): string[] {
+  return Object.entries(target.serviceWorkers.getAllRunning())
+    .filter(([, worker]) => urlOrigin(worker.scope) === origin)
+    .map(([version]) => version);
 }
 
 function serviceWorkerOrigin(target: Session, versionId: number): string | null {
