@@ -1,7 +1,10 @@
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { type NativeModule, requireOptionalNativeModule } from "expo";
 import { type SupportLogLevel, supportLog } from "@/features/support/model/support-log";
+import { layoutPreview } from "@/shared/lib/expo-go";
 import { pendingNavigation } from "@/shared/lib/pending-navigation";
+import { isIOS } from "@/shared/lib/platform";
+import { resetShortcutAgent } from "./model/shortcut-agent";
 import type { ShortcutOpenTarget } from "./model/shortcut-target";
 
 export type ShortcutSendAnswer = "sent" | "failed" | "unconfirmed" | "declined";
@@ -40,17 +43,18 @@ declare class ShortcutsModule extends NativeModule<{
   readonly supported: boolean;
   listenForSends(listening: boolean): void;
   answerSend(id: string, outcome: ShortcutSendAnswer | ShortcutVoiceAnswer): void;
-  log?(message: string): void;
-  releaseMicrophoneHold?(): void;
-  protectedDataAvailable?(): Promise<boolean>;
+  log(message: string): void;
+  releaseMicrophoneHold(): void;
+  protectedDataAvailable(): Promise<boolean>;
 }
 
 const native = requireOptionalNativeModule<ShortcutsModule>("OpenBotShortcuts");
 
 export const shortcutsSupported = native?.supported === true;
+export const shortcutsShown = shortcutsSupported || (layoutPreview && isIOS);
 
 export function logShortcutVoice(message: string, level: SupportLogLevel = "info"): void {
-  native?.log?.(message);
+  native?.log(message);
   supportLog.add(level, "app", message);
 }
 
@@ -69,13 +73,20 @@ function logVoiceLaunch(payload: string): void {
 }
 
 export function releaseShortcutMicrophoneHold(): void {
-  native?.releaseMicrophoneHold?.();
+  native?.releaseMicrophoneHold();
 }
 
 export function shortcutDataReadable(): Promise<boolean> {
-  const check = native?.protectedDataAvailable;
-  if (!native || !check) return Promise.resolve(false);
-  return check.call(native).catch(() => false);
+  if (!native) return Promise.resolve(false);
+  return native.protectedDataAvailable().catch(() => false);
+}
+
+export async function phoneDataLocked(): Promise<boolean> {
+  try {
+    return (await native?.protectedDataAvailable?.()) === false;
+  } catch {
+    return false;
+  }
 }
 
 let voiceRequested = false;
@@ -103,14 +114,17 @@ function decodeOpenTarget(payload: string): ShortcutOpenTarget | null {
   }
   if (!isDynamicRecord(value)) return null;
   if (value.screen === "chat" && isString(value.agentId)) {
-    const draft =
-      isString(value.serverId) && isString(value.text) && value.text
-        ? { serverId: value.serverId, text: value.text }
-        : null;
-    return { screen: "chat", agentId: value.agentId, draft };
+    const serverId = isString(value.serverId) ? value.serverId : null;
+    const draft = serverId !== null && isString(value.text) && value.text ? { serverId, text: value.text } : null;
+    return { screen: "chat", agentId: value.agentId, serverId, draft };
   }
   if (value.screen === "voice" && isString(value.agentId) && isString(value.serverId))
-    return { screen: "voice", agentId: value.agentId, serverId: value.serverId };
+    return {
+      screen: "voice",
+      agentId: value.agentId,
+      serverId: value.serverId,
+      background: value.activity === "started",
+    };
   return { screen: value.screen === "settings" ? "settings" : "home" };
 }
 
@@ -179,7 +193,7 @@ export function installShortcuts(): void {
   native.addListener("onShortcutOpen", ({ payload }) => {
     const target = decodeOpenTarget(payload);
     if (target?.screen === "voice") {
-      logVoiceLaunch(payload);
+      if (target.background) logVoiceLaunch(payload);
       noteVoiceRequest();
     }
     opener.receive(target);
@@ -192,6 +206,7 @@ export function setShortcutNavigator(open: (target: ShortcutOpenTarget) => void)
 
 export function resetShortcuts(): void {
   opener.reset();
+  resetShortcutAgent();
 }
 
 export function handleShortcutSends(send: ShortcutSendHandler): () => void {

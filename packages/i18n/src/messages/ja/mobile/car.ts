@@ -37,9 +37,18 @@ export const messages = {
   "mobile.car.voice.reading": "読み上げ中",
   "mobile.car.voice.sending": "送信中",
   "mobile.car.voice.unavailable": "OpenBot で音声会話が設定されていません。",
+  "mobile.car.voice.needsUnlock":
+    "OpenBot はまだ音声設定を読み込めません。スマートフォンのロックを解除してから、もう一度お試しください。",
+  "mobile.car.voice.needsUnlockShort": "スマートフォンのロックを解除して、もう一度お試しください",
   "mobile.car.voice.needsVoiceMatch":
     "車内で話すには、スマートフォンで OpenBot を開き、設定 > {section} > {page} で {setting} をオンにしてください。",
   "mobile.car.voice.needsVoiceMatchShort": "スマートフォンの OpenBot で {setting} をオンにしてください",
+  "mobile.car.voice.needsReplyVoice":
+    "スマートフォンの OpenBot で返信の音声を選んでください: 設定 > {section} > {setting}",
+  "mobile.car.voice.needsReplyVoiceShort": "スマートフォンの OpenBot で返信の音声を選んでください",
+  "mobile.car.voice.needsVoiceModel":
+    "スマートフォンの OpenBot で音声モデルをダウンロードしてください: 設定 > {section} > {setting}",
+  "mobile.car.voice.needsVoiceModelShort": "スマートフォンの OpenBot で音声モデルをダウンロードしてください",
   "mobile.car.voice.ok": "OK",
   "mobile.car.action.mute": "ミュート",
   "mobile.car.action.unmute": "ミュート解除",

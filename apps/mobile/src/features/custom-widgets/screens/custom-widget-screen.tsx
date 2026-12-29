@@ -1,3 +1,4 @@
+import { WIDGET_FAMILY_SIZES } from "@openbot/contracts/custom-widget-design";
 import {
   CUSTOM_WIDGET_REFRESH_MINUTES,
   type CustomWidget,
@@ -24,12 +25,13 @@ import { chooseAndroidCustomWidget, useSavedCustomWidgets } from "@/features/wid
 import { customWidgetKey } from "@/features/widgets/model/custom-widget-props";
 import { widgetKit } from "@/features/widgets/widget-kit";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
+import { layoutPreview } from "@/shared/lib/expo-go";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid } from "@/shared/lib/platform";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
-import { currentText, type MobileText, useText } from "@/shared/lib/text";
+import { currentText, type MobileText, systemNamesText, useText } from "@/shared/lib/text";
 import { Check, LayoutGrid, MessageCircle, RefreshCw, Trash2 } from "@/shared/ui/icons";
-import { CUSTOM_WIDGET_SIZES, CustomWidgetPreview, customWidgetPreviewSize } from "../components/custom-widget-preview";
+import { CustomWidgetPreview, customWidgetPreviewSize } from "../components/custom-widget-preview";
 import { openCustomWidgetChat } from "../model/custom-widget-templates";
 import { type HealthWidgetRefresh, refreshHealthWidget } from "../model/health-widget-refresh";
 import { useCustomWidgetChange, useCustomWidgetServers } from "../model/use-custom-widgets";
@@ -215,6 +217,7 @@ export function CustomWidgetScreen() {
     }
   }
 
+  const failure = lastFailure(widget);
   return (
     <SettingsContent>
       <View onLayout={(event) => setPreviewWidth(Math.floor(event.nativeEvent.layout.width))}>
@@ -229,7 +232,7 @@ export function CustomWidgetScreen() {
               widget={widget}
               serverId={serverId}
               size={customWidgetPreviewSize(widget)}
-              width={customWidgetPreviewSize(widget) === "small" ? CUSTOM_WIDGET_SIZES.small.width : previewWidth}
+              width={customWidgetPreviewSize(widget) === "small" ? WIDGET_FAMILY_SIZES.small.width : previewWidth}
             />
           </Pressable>
         ) : null}
@@ -301,8 +304,8 @@ export function CustomWidgetScreen() {
               <Typography.Paragraph>{t("mobile.widget.custom.refresh.interval")}</Typography.Paragraph>
             </SettingsRow>
           ) : null}
-          {commandRefresh && lastFailure(widget) ? (
-            <SettingsRow supportingText={t(FAILURE_KEYS[lastFailure(widget) ?? "output"])}>
+          {failure ? (
+            <SettingsRow supportingText={t(FAILURE_KEYS[failure])}>
               <Typography.Paragraph className="text-danger-text">
                 {t("mobile.widget.custom.refresh.lastFailed")}
               </Typography.Paragraph>
@@ -338,7 +341,7 @@ export function CustomWidgetScreen() {
           <Typography.Paragraph>{t("mobile.widget.custom.settings.openChat")}</Typography.Paragraph>
         </SettingsRow>
       </SettingsSection>
-      {isAndroid && kit ? (
+      {isAndroid && (kit || layoutPreview) ? (
         <SettingsSection footer={t("mobile.widget.custom.settings.androidFooter")}>
           <SettingsRow
             checked={shownOnAndroid}
@@ -346,17 +349,24 @@ export function CustomWidgetScreen() {
             trailing={shownOnAndroid ? <Check size={18} color={ink} /> : null}
             onPress={() => {
               void haptics.selection();
-              chooseAndroidCustomWidget(kit.dir, key);
+              if (kit) chooseAndroidCustomWidget(kit.dir, key);
             }}
           >
             <Typography.Paragraph>{t("mobile.widget.custom.settings.androidUse")}</Typography.Paragraph>
           </SettingsRow>
         </SettingsSection>
       ) : null}
-      <SettingsSection title={t("mobile.widget.custom.settings.howTitle")}>
+      <SettingsSection
+        title={t("mobile.widget.custom.settings.howTitle")}
+        footer={widgetDataLocked ? t("mobile.widget.custom.settings.appLock") : undefined}
+      >
         <SettingsRow>
           <Typography.Paragraph type="body-sm">
-            {isAndroid ? t("mobile.widget.custom.settings.howAndroid") : t("mobile.widget.custom.settings.howIos")}
+            {isAndroid
+              ? t("mobile.widget.custom.settings.howAndroid")
+              : t("mobile.widget.custom.settings.howIos", {
+                  widget: systemNamesText().t("mobile.widget.gallery.custom"),
+                })}
           </Typography.Paragraph>
         </SettingsRow>
       </SettingsSection>

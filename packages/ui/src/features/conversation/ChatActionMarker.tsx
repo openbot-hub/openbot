@@ -1,7 +1,8 @@
 import type { AgentProviderId } from "@openbot/contracts/agent-providers";
 import { GOOGLE_APP_NAMES } from "@openbot/contracts/google-apps-usage";
-import type { QueueDeliveryStatus, WithdrawFeedbackStatus } from "@openbot/contracts/ipc";
+import type { QueueDeliveryStatus, RoutineFixAction, WithdrawFeedbackStatus } from "@openbot/contracts/ipc";
 import type { AppFormat, AppTextKey, AppTranslate } from "@openbot/i18n";
+import { routineFixLabel } from "@openbot/team-client/routine-failure-text";
 import {
   Button,
   CalendarClock,
@@ -18,7 +19,6 @@ import {
   Marker,
   MarkerContent,
   MarkerIcon,
-  MessageCircle,
   MessagesSquare,
   Play,
   Puzzle,
@@ -35,7 +35,6 @@ import type {
   ChatActionMarkerStatus,
   RoutineRunCardControls,
   RoutineRunMarkerModel,
-  RoutineRunMarkerTransition,
 } from "../../data";
 import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
@@ -45,7 +44,7 @@ import { routineCards } from "./chat-grouping";
 import { formatChatTimestamp } from "./chat-timestamp";
 import { FeedbackSentCard } from "./FeedbackSentCard";
 import { InstructionsChangeActions } from "./InstructionsChangeActions";
-import { RoutineRunCard } from "./RoutineRunCard";
+import { LegacyRoutineRunCard, RoutineRunCard } from "./RoutineRunCard";
 import { MAIN_THREAD_ID } from "./threads/thread-types";
 
 interface ChatActionMarkerProps {
@@ -73,6 +72,14 @@ interface ChatActionMarkerProps {
   onOpenInstructions?: ((agentId: string) => void) | undefined;
   onSignInProvider?: ((provider: AgentProviderId) => void) | undefined;
   onKeepWorking?: (() => void) | undefined;
+  routineFix?: ((marker: RoutinePausedMarkerModel) => RoutineFix | undefined) | undefined;
+}
+
+export type RoutinePausedMarkerModel = Extract<ChatActionMarkerModel, { kind: "routine-paused" }>;
+
+export interface RoutineFix {
+  action: RoutineFixAction;
+  run: () => void;
 }
 
 export type ChangeMarkerActions = Pick<
@@ -93,6 +100,13 @@ const STATUS_LABELS = {
   cancelled: "chat.marker.status.cancelled",
   unavailable: "chat.marker.status.unavailable",
 } as const satisfies Record<ChatActionMarkerStatus, AppTextKey>;
+
+const ROUTINE_FIX_ICONS = {
+  "sign-in": LogIn,
+  "change-model": CalendarClock,
+  open: CalendarClock,
+  resume: Play,
+} as const satisfies Record<RoutineFixAction, typeof Play>;
 
 type SingleChatActionMarkerModel = Exclude<
   ChatActionMarkerModel,
@@ -128,10 +142,37 @@ function singleMarker(marker: ChatActionMarkerModel): SingleChatActionMarkerMode
     : marker;
 }
 
+function legacyRoutineRun(marker: ChatActionMarkerModel): RoutineRunMarkerModel | undefined {
+  return marker.kind === "routine-run" && !marker.card ? marker : undefined;
+}
+
+function LegacyRoutineRunMarker(props: ChatActionMarkerProps & { run: RoutineRunMarkerModel }) {
+  const toggle = () => {
+    const run = props.run;
+    const onToggle = props.onToggleRoutineRun;
+    return run.expanded !== undefined && onToggle ? () => onToggle(run) : undefined;
+  };
+  const routineShown = () => (props.hasRoutine ? props.hasRoutine(props.run) : props.routineAvailable !== false);
+  return (
+    <LegacyRoutineRunCard
+      run={props.run}
+      failure={props.routineRunFailure}
+      onToggleMessages={toggle()}
+      onOpenThread={props.openRoutineThread?.(props.run.routineId)}
+      onOpenRoutine={routineShown() ? props.onOpenRoutine : undefined}
+    />
+  );
+}
+
 export function ChatActionMarker(props: ChatActionMarkerProps) {
   const cards = createMemo(() => routineCards(props.marker));
+  const otherMarker = () => (
+    <Show when={legacyRoutineRun(props.marker)} fallback={<OtherChatActionMarker {...props} />}>
+      {(run) => <LegacyRoutineRunMarker {...props} run={run()} />}
+    </Show>
+  );
   return (
-    <Show when={cards()} fallback={<OtherChatActionMarker {...props} />}>
+    <Show when={cards()} fallback={otherMarker()}>
       {(runs) => (
         <RoutineRunCard
           runs={runs()}
@@ -199,17 +240,14 @@ function OtherChatActionMarker(props: ChatActionMarkerProps) {
                     onSelectAgent={props.onSelectAgent}
                     threadTitle={props.threadTitle}
                     onOpenRoutine={props.onOpenRoutine}
-                    openRoutineThread={props.openRoutineThread}
-                    routineRunFailure={props.routineRunFailure}
                     onOpenHostedSite={props.onOpenHostedSite}
-                    onOpenLink={props.onOpenLink}
-                    onToggleRoutineRun={props.onToggleRoutineRun}
                     onToggleAgentMessage={props.onToggleAgentMessage}
                     agentMessageText={props.agentMessageText}
                     instructions={props.instructions}
                     onOpenInstructions={props.onOpenInstructions}
                     onSignInProvider={props.onSignInProvider}
                     onKeepWorking={props.onKeepWorking}
+                    routineFix={props.routineFix}
                   />
                 )}
               </Show>
@@ -221,6 +259,7 @@ function OtherChatActionMarker(props: ChatActionMarkerProps) {
                 number={sent().number}
                 url={sent().url}
                 withdrawn={sent().withdrawn}
+                outcome={sent().outcome}
                 onOpenLink={props.onOpenLink}
                 onWithdraw={
                   props.onWithdrawFeedback
@@ -412,16 +451,7 @@ function AgentMessageGroupMarker(
         {...history.button}
         aria-label={buttonName()}
       >
-        <span class="chat-action-avatar-stack" aria-hidden="true">
-          <For each={agentIds().slice(0, 3)}>
-            {(agentId) => (
-              <AgentAvatar
-                agent={props.agents.find((agent) => agent.id === agentId)}
-                class="chat-action-agent-avatar"
-              />
-            )}
-          </For>
-        </span>
+        <AvatarStack agents={props.agents} agentIds={agentIds()} />
         <span>{agentsLabel()}</span>
       </Button>
       <time class="chat-action-marker-time" datetime={props.group.timestamp}>
@@ -492,16 +522,7 @@ function ActivityGroupMarker(props: { group: ActivityGroupMarkerModel; agents: A
             </MarkerIcon>
             <span>{t("chat.marker.activityGroup.earlier", { count: count() })}</span>
             <Show when={agentIds().length > 0}>
-              <span class="chat-action-avatar-stack" aria-hidden="true">
-                <For each={agentIds().slice(0, 3)}>
-                  {(agentId) => (
-                    <AgentAvatar
-                      agent={props.agents.find((agent) => agent.id === agentId)}
-                      class="chat-action-agent-avatar"
-                    />
-                  )}
-                </For>
-              </span>
+              <AvatarStack agents={props.agents} agentIds={agentIds()} />
             </Show>
             <ChevronDown class="chat-action-activity-chevron" aria-hidden="true" />
           </Button>
@@ -519,7 +540,6 @@ function RoutineRunGroupMarker(props: {
   agents: AgentProfile[];
   initialCount: number;
   routineAvailable?: boolean | undefined;
-  hasRoutine?: ((marker: ChatActionMarkerModel) => boolean) | undefined;
   onSelectAgent: (agentId: string, tabId?: string) => void;
   onOpenRoutine?: ((routine: { routineId: string; name: string }) => void) | undefined;
   openRoutineThread?: ((routineId: string) => (() => void) | undefined) | undefined;
@@ -594,24 +614,6 @@ function SingleChatActionMarker(
 ) {
   const { t, format, sourceText } = useText();
   const label = () => markerLabel(props.marker, t, sourceText);
-  const [historyExpanded, setHistoryExpanded] = createSignal(false);
-  const [historyMounted, setHistoryMounted] = createSignal(false);
-  const toggleHistory = (): void => {
-    const opening = !historyExpanded();
-    setHistoryExpanded(opening);
-    if (opening || prefersReducedMotion()) setHistoryMounted(opening);
-  };
-  const routineHistory = () => (props.marker.kind === "routine-run" ? props.marker.previousTransitions : undefined);
-  const historyId = () =>
-    props.marker.kind === "routine-run" ? `routine-run-history-${props.marker.runId}` : undefined;
-  const messagesRun = () =>
-    props.marker.kind === "routine-run" && props.marker.expanded !== undefined && props.onToggleRoutineRun
-      ? props.marker
-      : undefined;
-  const historyShown = () => {
-    const run = messagesRun();
-    return (run ? run.expanded === true : historyMounted()) && (routineHistory()?.length ?? 0) > 0;
-  };
   const textMessage = () =>
     props.marker.kind === "agent-message" &&
     props.marker.expanded !== undefined &&
@@ -622,12 +624,6 @@ function SingleChatActionMarker(
   const openTextMessage = () => {
     const marker = textMessage();
     return marker?.expanded === true ? marker : undefined;
-  };
-  const failureReason = () => {
-    const marker = props.marker;
-    if (marker.kind !== "routine-run" || marker.status !== "failed") return undefined;
-    const reason = props.routineRunFailure?.(marker.runId);
-    return reason ? sourceText(reason) : undefined;
   };
   return (
     <Marker
@@ -642,7 +638,7 @@ function SingleChatActionMarker(
           <Show when={props.marker.kind === "agent-message" && props.marker}>
             {(marker) => <AgentTarget marker={marker()} agents={props.agents} onSelectAgent={props.onSelectAgent} />}
           </Show>
-          <Show when={senderThread(props.marker, props.threadTitle)}>
+          <Show when={senderThread(props.marker, props.threadTitle) ?? recipientThread(props.marker)}>
             {(thread) => (
               <ActionTarget
                 available
@@ -668,8 +664,8 @@ function SingleChatActionMarker(
               <RoutineTarget
                 routineId={marker().routineId}
                 routineName={marker().routineName}
-                icon={statusIcon(routineMarkerStatus(marker().status))}
-                status={routineMarkerStatus(marker().status)}
+                icon={statusIcon(runMarkerStatus(marker().status))}
+                status={runMarkerStatus(marker().status)}
                 available={props.routineAvailable !== false}
                 onOpenRoutine={props.onOpenRoutine}
               />
@@ -717,6 +713,17 @@ function SingleChatActionMarker(
               />
             )}
           </Show>
+          <Show when={props.marker.kind === "routine-paused" && props.routineFix?.(props.marker)}>
+            {(fix) => (
+              <ActionTarget
+                available
+                actionLabel={routineFixLabel(t, fix().action)}
+                name={routineFixLabel(t, fix().action)}
+                icon={ROUTINE_FIX_ICONS[fix().action]}
+                onOpen={() => fix().run()}
+              />
+            )}
+          </Show>
           <Show when={props.marker.kind === "plan-continuation" && props.marker.stopped && props.onKeepWorking}>
             {(keepWorking) => (
               <ActionTarget
@@ -748,32 +755,6 @@ function SingleChatActionMarker(
           >
             {formatMarkerTime(props.marker.timestamp, t, format)}
           </time>
-          <Show when={props.marker.kind === "routine-run" && props.marker}>
-            {(marker) => (
-              <RoutineThreadLink
-                routineName={marker().routineName}
-                open={props.openRoutineThread?.(marker().routineId)}
-              />
-            )}
-          </Show>
-          <Show when={messagesRun()}>
-            {(run) => (
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                class="chat-action-history-toggle"
-                type="button"
-                aria-expanded={run().expanded ? "true" : "false"}
-                aria-label={t(run().expanded ? "chat.marker.hideRunMessages" : "chat.marker.showRunMessages", {
-                  name: run().routineName,
-                })}
-                data-cuelume-tap={run().expanded ? "close" : "open"}
-                onClick={() => props.onToggleRoutineRun?.(run())}
-              >
-                <ChevronDown aria-hidden="true" />
-              </Button>
-            )}
-          </Show>
           <Show when={textMessage()}>
             {(marker) => (
               <AgentMessageTextToggle
@@ -783,48 +764,7 @@ function SingleChatActionMarker(
               />
             )}
           </Show>
-          <Show when={!messagesRun() && (routineHistory()?.length ?? 0) > 0}>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              class="chat-action-history-toggle"
-              type="button"
-              aria-expanded={historyExpanded() ? "true" : "false"}
-              aria-controls={historyId()}
-              aria-label={
-                props.marker.kind === "routine-run"
-                  ? historyExpanded()
-                    ? t("chat.marker.hideHistory", { name: props.marker.routineName })
-                    : t("chat.marker.showHistory", { name: props.marker.routineName })
-                  : historyExpanded()
-                    ? t("chat.marker.hideRoutineHistory")
-                    : t("chat.marker.showRoutineHistory")
-              }
-              data-cuelume-tap={historyExpanded() ? "close" : "open"}
-              onClick={toggleHistory}
-            >
-              <ChevronDown aria-hidden="true" />
-            </Button>
-          </Show>
         </MarkerContent>
-        <Show when={failureReason()}>
-          {(reason) => (
-            <p class="chat-action-marker-reason" title={reason()}>
-              {reason()}
-            </p>
-          )}
-        </Show>
-        <Show when={historyShown() && routineHistory()}>
-          {(transitions) => (
-            <RoutineRunHistory
-              id={historyId()}
-              transitions={transitions()}
-              animated={messagesRun() === undefined}
-              open={messagesRun() !== undefined || historyExpanded()}
-              onClosed={() => setHistoryMounted(historyExpanded())}
-            />
-          )}
-        </Show>
         <Show when={openTextMessage()?.messageId}>
           {(messageId) => <div class="chat-action-message-text">{props.agentMessageText?.(messageId())}</div>}
         </Show>
@@ -876,53 +816,13 @@ function counterpartName(marker: AgentMessageMarkerModel, agents: AgentProfile[]
   return agentName(agents, recipients[0]?.agentId, t);
 }
 
-function RoutineRunHistory(props: {
-  id: string | undefined;
-  transitions: RoutineRunMarkerTransition[];
-  animated: boolean;
-  open: boolean;
-  onClosed: () => void;
-}) {
-  const { t, format } = useText();
-  return (
-    <div
-      class="chat-action-history-panel"
-      data-state={props.animated ? (props.open ? "open" : "closed") : undefined}
-      inert={!props.open}
-      onAnimationEnd={(event) => {
-        if (event.target === event.currentTarget && !props.open) props.onClosed();
-      }}
-    >
-      <div class="chat-action-history-clip">
-        <ol id={props.id} class="chat-action-history" aria-label={t("chat.marker.earlierStates")}>
-          <For each={props.transitions} keyed={false}>
-            {(transition, index) => {
-              const previous = () => props.transitions[index - 1];
-              const status = () => routineMarkerStatus(transition().status);
-              return (
-                <li class={`chat-action-history-entry chat-action-history-status-${status()}`}>
-                  <MarkerIcon class="chat-action-history-icon">
-                    <Dynamic component={routineHistoryIcon(transition().status)} aria-hidden="true" />
-                  </MarkerIcon>
-                  <span>{routineHistoryLabel(transition().status, previous()?.status, t)}</span>
-                  <time datetime={transition().timestamp}>{formatMarkerTime(transition().timestamp, t, format)}</time>
-                </li>
-              );
-            }}
-          </For>
-        </ol>
-      </div>
-    </div>
-  );
-}
-
 function HostedSiteTarget(props: {
   marker: Extract<ChatActionMarkerModel, { kind: "hosted-site" }>;
   onOpenHostedSite?: ((url: string) => void) | undefined;
 }) {
   const { t } = useText();
   const name = () => props.marker.hostname ?? props.marker.title;
-  const status = () => hostedSiteMarkerStatus(props.marker.status);
+  const status = () => runMarkerStatus(props.marker.status);
   const interactive = () =>
     props.marker.status === "succeeded" &&
     props.marker.action !== "delete" &&
@@ -988,16 +888,7 @@ function AgentTarget(props: {
               recipients().map((delivery) => props.agents.find((agent) => agent.id === delivery.agentId)),
             )}
           >
-            <span class="chat-action-avatar-stack" aria-hidden="true">
-              <For each={recipients().slice(0, 3)}>
-                {(delivery) => (
-                  <AgentAvatar
-                    agent={props.agents.find((agent) => agent.id === delivery.agentId)}
-                    class="chat-action-agent-avatar"
-                  />
-                )}
-              </For>
-            </span>
+            <AvatarStack agents={props.agents} agentIds={recipients().map((delivery) => delivery.agentId)} />
             <span>{t("chat.marker.agentCount", { count: recipients().length })}</span>
           </DropdownMenu.Trigger>
           <DropdownMenu.Content class="chat-action-agent-menu">
@@ -1213,6 +1104,12 @@ function senderThread(
   return title ? { agentId: marker.sourceAgentId, taskId: marker.senderTaskId, title } : undefined;
 }
 
+function recipientThread(marker: SingleChatActionMarkerModel) {
+  if (marker.kind !== "agent-message" || marker.direction !== "outgoing" || !marker.recipientThread) return undefined;
+  const agentId = marker.targetDeliveries[0]?.agentId;
+  return agentId === undefined ? undefined : { agentId, ...marker.recipientThread };
+}
+
 function instructionsChange(
   marker: SingleChatActionMarkerModel,
   calls: AgentInstructionsFileCalls | undefined,
@@ -1235,12 +1132,14 @@ function markerLabel(
     marker.kind === "plan-continuation" ||
     marker.kind === "no-answer" ||
     marker.kind === "instructions-change" ||
-    marker.kind === "sign-in-failure"
+    marker.kind === "sign-in-failure" ||
+    marker.kind === "routine-paused"
   )
     return sourceText(marker.text);
   if (marker.kind === "context-reset") return t("chat.marker.contextReset");
   if (marker.kind === "marketplace-suggestion") return t("chat.marker.marketplaceSuggestion");
   if (marker.kind === "setting-link") return t("chat.marker.settingLink");
+  if (marker.kind === "usage-reading") return t("chat.marker.usageReading");
   if (marker.kind === "google-apps-stop")
     return marker.stop === "limit"
       ? t("chat.marker.googleAppsLimit", { app: GOOGLE_APP_NAMES[marker.app] })
@@ -1298,6 +1197,18 @@ function markerLabel(
   return t("chat.marker.run.cancelled");
 }
 
+function AvatarStack(props: { agents: AgentProfile[]; agentIds: string[] }) {
+  return (
+    <span class="chat-action-avatar-stack" aria-hidden="true">
+      <For each={props.agentIds.slice(0, 3)}>
+        {(agentId) => (
+          <AgentAvatar agent={props.agents.find((agent) => agent.id === agentId)} class="chat-action-agent-avatar" />
+        )}
+      </For>
+    </span>
+  );
+}
+
 function agentTargetStyle(agent: AgentProfile | undefined): string | undefined {
   return agent
     ? `--chat-action-agent-color: ${avatarHeadColor(agent.avatarSeed, agent.avatarHue, agent.avatarColor ?? null)}`
@@ -1329,6 +1240,7 @@ function markerAccessibleLabel(
     marker.kind === "context-reset" ||
     marker.kind === "marketplace-suggestion" ||
     marker.kind === "setting-link" ||
+    marker.kind === "usage-reading" ||
     marker.kind === "google-apps-stop" ||
     marker.kind === "dashboard-page" ||
     marker.kind === "custom-widget" ||
@@ -1340,7 +1252,8 @@ function markerAccessibleLabel(
     marker.kind === "plan-continuation" ||
     marker.kind === "no-answer" ||
     marker.kind === "instructions-change" ||
-    marker.kind === "sign-in-failure"
+    marker.kind === "sign-in-failure" ||
+    marker.kind === "routine-paused"
   )
     return label;
   if (marker.kind === "skill-lifecycle") {
@@ -1364,14 +1277,6 @@ function markerAccessibleLabel(
   return t("chat.marker.accessible.named", { label, name: marker.routineName });
 }
 
-function hostedSiteMarkerStatus(
-  status: Extract<ChatActionMarkerModel, { kind: "hosted-site" }>["status"],
-): ChatActionMarkerStatus {
-  if (status === "running") return "in-progress";
-  if (status === "succeeded") return "completed";
-  return status;
-}
-
 function hostedSiteIcon(status: Extract<ChatActionMarkerModel, { kind: "hosted-site" }>["status"]) {
   if (status === "running") return LoaderCircle;
   if (status === "succeeded") return Globe2;
@@ -1379,36 +1284,12 @@ function hostedSiteIcon(status: Extract<ChatActionMarkerModel, { kind: "hosted-s
   return CirclePause;
 }
 
-function routineMarkerStatus(
-  status: Extract<ChatActionMarkerModel, { kind: "routine-run" }>["status"],
+function runMarkerStatus(
+  status: Extract<ChatActionMarkerModel, { kind: "hosted-site" | "routine-run" }>["status"],
 ): ChatActionMarkerStatus {
   if (status === "running") return "in-progress";
   if (status === "succeeded") return "completed";
   return status;
-}
-
-function routineHistoryLabel(
-  status: RoutineRunMarkerTransition["status"],
-  previousStatus: RoutineRunMarkerTransition["status"] | undefined,
-  t: AppTranslate,
-) {
-  if (status === "queued") return t("chat.marker.history.invoked");
-  if (status === "running")
-    return previousStatus === "needs-attention" ? t("chat.marker.history.resumed") : t("chat.marker.history.started");
-  if (status === "needs-attention") return t("chat.marker.history.neededAttention");
-  if (status === "succeeded") return t("chat.marker.history.completed");
-  if (status === "failed") return t("chat.marker.history.failed");
-  if (status === "interrupted") return t("chat.marker.history.interrupted");
-  return t("chat.marker.history.cancelled");
-}
-
-function routineHistoryIcon(status: RoutineRunMarkerTransition["status"]) {
-  if (status === "queued") return Clock3;
-  if (status === "running") return Play;
-  if (status === "needs-attention") return TriangleAlert;
-  if (status === "succeeded") return CircleCheck;
-  if (status === "failed") return X;
-  return CirclePause;
 }
 
 function deliveryStatusLabel(status: QueueDeliveryStatus, t: AppTranslate): string {
@@ -1422,8 +1303,7 @@ function statusIcon(status: ChatActionMarkerStatus) {
   if (status === "cancelled" || status === "interrupted") return CirclePause;
   if (status === "partial" || status === "needs-attention" || status === "unavailable") return TriangleAlert;
   if (status === "in-progress") return LoaderCircle;
-  if (status === "queued") return Clock3;
-  return MessageCircle;
+  return Clock3;
 }
 
 function formatMarkerTime(value: string, t: AppTranslate, format: AppFormat): string {
