@@ -1,10 +1,9 @@
-import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { promisify } from "node:util";
-import { type Unstable_DevWorker, unstable_dev } from "wrangler";
+import type { Unstable_DevWorker } from "wrangler";
+import { createChecks, reportChecks } from "./e2e-checks.ts";
+import type { D1Call } from "./host-state-object-worker";
 import type {
   D1Session,
   ProbeClaimSession,
@@ -12,14 +11,13 @@ import type {
   ProbeOptions,
   ProbeRequest,
 } from "./host-truth-source-worker";
+import { probeCaller, startProbeWorker } from "./probe-stack.ts";
+import { quote, ticketKeys, tokenHash } from "./test-keys.ts";
 
-const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "../../..");
 const APP = join(ROOT, "apps", "auth-api");
 const OUT = join(ROOT, ".openbot-build", "host-truth-source");
-const MIGRATIONS = join(APP, "migrations");
 const ENTRY = join(APP, "scripts", "host-truth-source-worker.ts");
-const WRANGLER = join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
 const FAR_FUTURE = 4_102_444_800_000;
 const OUTBOX_GAP_MS = 5 * 60_000;
 const ANSWER_MAX_AGE_MS = 60_000;
@@ -28,11 +26,6 @@ const POLL_MS = 250;
 const COLO_TTL_MS = 30_000;
 const COLO_CHECKS = 10;
 const TICKETS = 3;
-
-interface D1Call {
-  session: string;
-  sql: string;
-}
 
 interface ProbeResult {
   ok: boolean;
@@ -46,20 +39,14 @@ interface ProbeResult {
   open?: boolean;
   revoked?: boolean | null;
   valid?: boolean[];
+  authEpoch?: number;
   objectCalls: string[];
-  background: number;
+  accountCalls: string[];
   d1: D1Call[];
   backgroundD1: D1Call[];
 }
 
-const steps: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  steps.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function tokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("base64url");
-}
+const { checks, check } = createChecks();
 
 const signInHash = (userId: string) => tokenHash(`sign-in-${userId}`);
 const membershipId = (hostId: string, userId: string) => `${hostId}:${userId}`;
@@ -82,10 +69,14 @@ const HOSTS = [
   "h-colo-delete",
   "h-colo-ticket",
   "h-colo-session",
+  "h-colo-open",
+  "h-peer",
+  "h-peer-target",
 ] as const;
+const OPEN_ONLY_USER = "e";
+const OPEN_ONLY_HOST = "h-colo-open";
 
 function seedSql(usedAt: number): string {
-  const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
   const rows = USERS.flatMap((userId) => [
     `INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (${quote(userId)}, ${quote(`email:${userId}@example.test`)}, ${quote(`${userId}@example.test`)}, ${quote(userId)}, 1, 1);`,
     `INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at, revoked_at) VALUES (${quote(`auth-${userId}`)}, ${quote(userId)}, ${quote(signInHash(userId))}, ${FAR_FUTURE}, 1, ${usedAt}, NULL);`,
@@ -102,20 +93,14 @@ function seedSql(usedAt: number): string {
     }
   }
   rows.push(
+    `INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (${quote(OPEN_ONLY_USER)}, ${quote(`email:${OPEN_ONLY_USER}@example.test`)}, ${quote(`${OPEN_ONLY_USER}@example.test`)}, ${quote(OPEN_ONLY_USER)}, 1, 1);`,
+    `INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at, revoked_at) VALUES (${quote(`auth-${OPEN_ONLY_USER}`)}, ${quote(OPEN_ONLY_USER)}, ${quote(signInHash(OPEN_ONLY_USER))}, ${FAR_FUTURE}, 1, ${usedAt}, NULL);`,
+    `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(membershipId(OPEN_ONLY_HOST, OPEN_ONLY_USER))}, ${quote(OPEN_ONLY_HOST)}, ${quote(OPEN_ONLY_USER)}, 'member', 'active', 1, 1);`,
+  );
+  rows.push(
     `INSERT INTO licenses(stripe_subscription_id, user_id, stripe_customer_id, users, currency, status, current_period_end, cancel_at_period_end, updated_at) VALUES ('sub-license', 'owner', 'cus-owner', 50, 'eur', 'active', ${FAR_FUTURE}, 0, 1);`,
   );
   return rows.join("\n");
-}
-
-async function ticketKeys() {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
-  return {
-    REMOTE_TICKET_PRIVATE_JWK: JSON.stringify({ ...privateJwk, kid: "ticket-1" }),
-    REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({ keys: [{ ...publicJwk, kid: "ticket-1" }] }),
-    REMOTE_TICKET_KEY_ID: "ticket-1",
-  };
 }
 
 const OBJECT_CLASSES = [
@@ -127,21 +112,12 @@ const OBJECT_CLASSES = [
 ] as const;
 
 async function startProbe(vars: Record<string, string>) {
-  const work = join(OUT, "probe");
-  await mkdir(work, { recursive: true });
-  const state = join(work, "state");
-  const config = join(work, "wrangler.jsonc");
-  await writeFile(
-    config,
-    JSON.stringify({
-      name: "host-truth-source",
-      main: ENTRY,
-      compatibility_date: "2026-08-18",
-      compatibility_flags: ["nodejs_compat"],
-      define: { "import.meta.env.PROD": "false", "import.meta.env.DEV": "true", "import.meta.env.SSR": "true" },
-      d1_databases: [
-        { binding: "DB", database_name: "openbot-auth", database_id: "host-truth-source", migrations_dir: MIGRATIONS },
-      ],
+  return startProbeWorker({
+    work: join(OUT, "probe"),
+    name: "host-truth-source",
+    main: ENTRY,
+    seeds: { "openbot-auth": seedSql(Date.now()) },
+    config: {
       durable_objects: {
         bindings: [
           { name: "HOST_STATE", class_name: "SourceHostState" },
@@ -154,36 +130,13 @@ async function startProbe(vars: Record<string, string>) {
       },
       migrations: [{ tag: "host-truth-source-v1", new_sqlite_classes: [...OBJECT_CLASSES, "ProbeAccountLive"] }],
       vars: { ...vars, HOST_TRUTH_SOURCE: "object" },
-    }),
-  );
-  const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" };
-  const wrangler = (args: string[]) => run(WRANGLER, args, { cwd: work, env, maxBuffer: 64 * 1024 * 1024 });
-  await wrangler(["d1", "migrations", "apply", "openbot-auth", "--local", "--persist-to", state, "-c", config]);
-  const seed = join(work, "seed.sql");
-  await writeFile(seed, seedSql(Date.now()));
-  await wrangler(["d1", "execute", "openbot-auth", "--local", "--persist-to", state, "-c", config, "--file", seed]);
-  return unstable_dev(ENTRY, {
-    config,
-    persistTo: state,
-    local: true,
-    logLevel: "error",
-    experimental: { disableExperimentalWarning: true },
+    },
   });
 }
 
 function caller(worker: Unstable_DevWorker) {
-  return async (options: ProbeOptions, request: ProbeRequest): Promise<ProbeResult> => {
-    const response = await worker.fetch("http://probe.test/", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ options, request }),
-    });
-    const text = await response.text();
-    if (!response.headers.get("content-type")?.includes("application/json")) {
-      throw new Error(`Probe failed with ${response.status}: ${text.slice(0, 2_000)}`);
-    }
-    return JSON.parse(text);
-  };
+  const call = probeCaller<{ options: ProbeOptions; request: ProbeRequest }, ProbeResult>(worker);
+  return (options: ProbeOptions, request: ProbeRequest) => call({ options, request });
 }
 
 const WRITE_SQL = /^(?:WITH\b[\s\S]*?\b)?(?:INSERT|UPDATE|DELETE|REPLACE)\b/i;
@@ -299,7 +252,75 @@ async function measured(hostId: string, action: () => Promise<ProbeResult[]>) {
 
 const refused = (result: ProbeResult) => !result.ok && result.status === 401 && result.code === "host_unauthorized";
 
+const hostRowSessions = (result: ProbeResult) =>
+  result.d1.filter((entry) => entry.sql.includes("FROM remote_hosts")).map((entry) => entry.session);
+
 try {
+  const peer = (options: ProbeOptions, targetHostId: string, bookmark = false) =>
+    call(options, { op: "peer-ticket", hostId: "h-peer", token: "token-h-peer", targetHostId, bookmark });
+  const coldPeer = await peer(OBJECT, "h-peer-target");
+  const peerTicket = await peer(OBJECT, "h-peer-target");
+  check(
+    "object source: a peer ticket reads no host row from D1",
+    coldPeer.ok && peerTicket.ok && hostRowSessions(peerTicket).length === 0,
+    { cold: summary(coldPeer), ticket: summary(peerTicket), sessions: hostRowSessions(peerTicket) },
+  );
+  const LAGGING: ProbeOptions = { ...OBJECT, laggingReplica: "on" };
+  const laggingPeer = await peer(LAGGING, "h-peer-target", true);
+  check(
+    "object source: a peer ticket does not depend on a replica that is behind",
+    laggingPeer.ok && hostRowSessions(laggingPeer).length === 0,
+    { ticket: summary(laggingPeer), sessions: hostRowSessions(laggingPeer) },
+  );
+  await call(OBJECT, {
+    op: "d1",
+    sql: "UPDATE remote_hosts SET auth_epoch = 7 WHERE host_id = ?",
+    binds: ["h-peer-target"],
+  });
+  const overlaid = await peer(OBJECT, "h-peer-target");
+  check(
+    "object source: a peer ticket gets the auth epoch of the object, not of the D1 row",
+    overlaid.ok && overlaid.authEpoch === 1,
+    { ticket: summary(overlaid), authEpoch: overlaid.authEpoch },
+  );
+  const unknownPeer = await peer(OBJECT, "h-absent");
+  check(
+    "object source: a peer ticket for an unknown host is refused",
+    !unknownPeer.ok && unknownPeer.status === 404,
+    summary(unknownPeer),
+  );
+  const ABSENCE: ProbeOptions = { ...OBJECT, absenceCache: "on" };
+  const firstAbsent = await peer(ABSENCE, "h-absent-again");
+  const absentReads = await truthReads("h-absent-again");
+  const secondAbsent = await peer(ABSENCE, "h-absent-again");
+  const absentReadsAfter = await truthReads("h-absent-again");
+  check(
+    "object source: the next peer ticket for an unknown host asks no object and reads no host row",
+    firstAbsent.status === 404 &&
+      secondAbsent.status === 404 &&
+      hostRowSessions(firstAbsent).length > 0 &&
+      hostRowSessions(secondAbsent).length === 0 &&
+      absentReadsAfter === absentReads,
+    { first: hostRowSessions(firstAbsent), second: hostRowSessions(secondAbsent), absentReads, absentReadsAfter },
+  );
+  const DOWN_ABSENCE: ProbeOptions = { ...ABSENCE, object: "down" };
+  const downPeer = await peer(DOWN_ABSENCE, "h-quiet");
+  const upPeer = await peer(ABSENCE, "h-quiet");
+  check(
+    "object source: a host that exists is not taken for an unknown host when its object is down",
+    !downPeer.ok && downPeer.status === 503 && downPeer.code === "host_truth_unavailable" && upPeer.ok,
+    { down: summary(downPeer), up: summary(upPeer) },
+  );
+  const HOMES: ProbeOptions = { ...OBJECT, signalHomes: "on" };
+  const hostTicket = () => call(HOMES, { op: "host-ticket", hostId: "h-peer", token: "token-h-peer" });
+  const placedTicket = await hostTicket();
+  const keptTicket = await hostTicket();
+  check(
+    "object source: a host ticket that keeps its Signal home reads no host row from D1",
+    placedTicket.ok && keptTicket.ok && hostRowSessions(keptTicket).length === 0,
+    { placed: hostRowSessions(placedTicket), kept: hostRowSessions(keptTicket) },
+  );
+
   const warm = await start(OBJECT, "a", "h-quiet");
   const objectBefore = await objectState(OBJECT, "h-quiet");
   const startB = await start(OBJECT, "b", "h-quiet");
@@ -910,12 +931,157 @@ try {
       afterRemove: afterRemove.map(counted),
     },
   );
+
+  const OPEN_OFF: ProbeOptions = { ...COLO, cuts: "ticket" };
+  const OPEN_ON: ProbeOptions = { ...COLO, cuts: "ticket,session-open" };
+  const openChecks = (options: ProbeOptions, sessionId: string, times = COLO_CHECKS) =>
+    repeat(times, () => hostSession(options, OPEN_ONLY_HOST, sessionId, "split"));
+  const isOpen = (result: ProbeResult) => result.ok && result.open === true;
+  const isClosed = (result: ProbeResult) => result.ok && result.open === false;
+  const openStart = await start(OPEN_ON, "a", OPEN_ONLY_HOST);
+  const openSession = openStart.sessionId ?? "";
+  const openOff = await openChecks(OPEN_OFF, openSession);
+  const openOn = await openChecks(OPEN_ON, openSession);
+  check(
+    "session open cache: repeated open checks of the same session make one readTruthSession call when the cut is on",
+    openStart.ok &&
+      [...openOff, ...openOn].every(isOpen) &&
+      readsOf(openOff).every((count) => count === 1) &&
+      (readsOf(openOn)[0] ?? 0) === 1 &&
+      total(readsOf(openOn).slice(1)) === 0,
+    { checks: COLO_CHECKS, readTruthSession: { cutOff: readsOf(openOff), cutOn: readsOf(openOn) } },
+  );
+
+  const OPEN_LATER: ProbeOptions = { ...OPEN_ON, clockOffsetMs: COLO_TTL_MS + 1_000 };
+  const openAfterTtl = await openChecks(OPEN_LATER, openSession, 2);
+  check(
+    "session open cache: a cached answer older than the TTL reads the object again",
+    openAfterTtl.every(isOpen) && JSON.stringify(readsOf(openAfterTtl)) === JSON.stringify([1, 0]),
+    { afterTtl: openAfterTtl.map(counted) },
+  );
+
+  const outageStartOpen = await start(OPEN_ON, "a", OPEN_ONLY_HOST);
+  const outageOpenSession = outageStartOpen.sessionId ?? "";
+  const openDown = await hostSession({ ...OPEN_ON, object: "down" }, OPEN_ONLY_HOST, outageOpenSession, "split");
+  const afterOpenDown = await openChecks(OPEN_ON, outageOpenSession, TICKETS);
+  check(
+    "session open cache: an open check during an object outage keeps no answer, so the next check reads the object",
+    outageStartOpen.ok &&
+      !isOpen(openDown) &&
+      afterOpenDown.every(isOpen) &&
+      JSON.stringify(readsOf(afterOpenDown)) === JSON.stringify([1, 0, 0]),
+    { down: counted(openDown), afterOutage: afterOpenDown.map(counted) },
+  );
+
+  const endOpenWarm = await hostSession(OPEN_ON, OPEN_ONLY_HOST, openSession, "split");
+  const endedOpen = await end(OPEN_ON, "a", openSession);
+  const afterOpenEnd = await openChecks(OPEN_ON, openSession, TICKETS);
+  const afterOpenEndReads = readsOf(afterOpenEnd);
+  check(
+    "session open cache: a session end purges the cached answer, and a closed answer is never kept, so each later check reads the object and is closed",
+    isOpen(endOpenWarm) &&
+      sessionReads(endOpenWarm) === 0 &&
+      endedOpen.ok &&
+      afterOpenEnd.every((result) => !isOpen(result)) &&
+      afterOpenEndReads.every((count) => count === 1),
+    { warm: counted(endOpenWarm), end: summary(endedOpen), afterEnd: afterOpenEnd.map(counted) },
+  );
+
+  const revokeOpenStart = await start(OPEN_ON, OPEN_ONLY_USER, OPEN_ONLY_HOST);
+  const revokeOpenSession = revokeOpenStart.sessionId ?? "";
+  const revokeOpenWarm = await openChecks(OPEN_ON, revokeOpenSession, 2);
+  const revokedOpen = await hostSession(OPEN_ON, OPEN_ONLY_HOST, revokeOpenSession, "split", {
+    revokeBetween: OPEN_ONLY_USER,
+  });
+  const afterOpenRevoke = await hostSession(OPEN_ON, OPEN_ONLY_HOST, revokeOpenSession, "split");
+  check(
+    "session open cache: a sign-out closes a session with a cached answer at once",
+    revokeOpenStart.ok &&
+      revokeOpenWarm.every(isOpen) &&
+      sessionReads(revokeOpenWarm[1] ?? revokeOpenStart) === 0 &&
+      isClosed(revokedOpen) &&
+      !isOpen(afterOpenRevoke),
+    { warm: revokeOpenWarm.map(counted), revoked: counted(revokedOpen), after: counted(afterOpenRevoke) },
+  );
+
+  const ACCOUNT_ON: ProbeOptions = { ...COLO, cuts: "ticket,ticket-host,ticket-account" };
+  const accountReads = (result: ProbeResult) =>
+    result.accountCalls.filter((name) => name === "sessionTruthTicket").length;
+  const accountReadsOf = (results: readonly ProbeResult[]) => results.map(accountReads);
+  const withAccount = (result: ProbeResult) => ({ ...counted(result), accountReads: accountReads(result) });
+
+  const accountHost = "h-colo-ticket";
+  const accountOffStart = await start(TICKET_HOST_ON, "a", accountHost);
+  const accountOff = await ticketsFor(TICKET_HOST_ON, "a", accountOffStart.sessionId ?? "");
+  const accountOnStart = await start(ACCOUNT_ON, "a", accountHost);
+  const accountOn = await ticketsFor(ACCOUNT_ON, "a", accountOnStart.sessionId ?? "");
+  check(
+    "ticket account cache: repeated tickets for the same sign-in make one sessionTruthTicket call when the cut is on",
+    accountOffStart.ok &&
+      accountOnStart.ok &&
+      [...accountOff, ...accountOn].every((result) => result.ok) &&
+      accountReadsOf(accountOff).every((count) => count === 1) &&
+      accountReads(accountOn[0] ?? accountOnStart) === 1 &&
+      total(accountReadsOf(accountOn).slice(1)) === 0,
+    {
+      tickets: COLO_CHECKS,
+      sessionTruthTicket: { cutOff: accountReadsOf(accountOff), cutOn: accountReadsOf(accountOn) },
+      cutOn: accountOn.map(withAccount),
+    },
+  );
+
+  const ACCOUNT_LATER: ProbeOptions = { ...ACCOUNT_ON, clockOffsetMs: COLO_TTL_MS + 1_000 };
+  const accountAfterTtl = await ticketsFor(ACCOUNT_LATER, "a", accountOnStart.sessionId ?? "", 2);
+  check(
+    "ticket account cache: a cached account answer older than the TTL calls the object again",
+    accountAfterTtl.every((result) => result.ok) &&
+      JSON.stringify(accountReadsOf(accountAfterTtl)) === JSON.stringify([1, 0]),
+    { afterTtl: accountAfterTtl.map(withAccount) },
+  );
+
+  const expiringStart = await start(TICKET_HOST_ON, "owner", sessionHost);
+  const expiringSession = expiringStart.sessionId ?? "";
+  const expiresIn = 15_000;
+  const expiring = await call(ACCOUNT_ON, { op: "expire-sign-in", userId: "owner", expiresAt: Date.now() + expiresIn });
+  const beforeExpiry = await ticketsFor(ACCOUNT_ON, "owner", expiringSession, 2);
+  const afterExpiry = await ticketsFor(
+    { ...ACCOUNT_ON, clockOffsetMs: expiresIn + 5_000 },
+    "owner",
+    expiringSession,
+    2,
+  );
+  check(
+    "ticket account cache: a cached answer is not used after the sign-in expires, even inside the TTL",
+    expiringStart.ok &&
+      expiring.ok &&
+      beforeExpiry.every((result) => result.ok) &&
+      JSON.stringify(accountReadsOf(beforeExpiry)) === JSON.stringify([1, 0]) &&
+      afterExpiry.every((result) => !result.ok) &&
+      accountReadsOf(afterExpiry).every((count) => count === 1),
+    { beforeExpiry: beforeExpiry.map(withAccount), afterExpiry: afterExpiry.map(withAccount) },
+  );
+
+  const signOutStart = await start(ACCOUNT_ON, "a", accountHost);
+  const signOutSession = signOutStart.sessionId ?? "";
+  const signOutWarm = await ticketsFor(ACCOUNT_ON, "a", signOutSession, 2);
+  const signedOut = await call(ACCOUNT_ON, { op: "revoke-account-session", userId: "a" });
+  const afterSignOut = await ticketsFor(ACCOUNT_ON, "a", signOutSession, TICKETS);
+  check(
+    "ticket account cache: a sign-out purges the cached answer, and a refused answer is never kept, so each later ticket calls the object and is refused",
+    signOutStart.ok &&
+      signOutWarm.every((result) => result.ok) &&
+      accountReads(signOutWarm[1] ?? signOutStart) === 0 &&
+      signedOut.ok &&
+      afterSignOut.every((result) => !result.ok) &&
+      accountReadsOf(afterSignOut).every((count) => count === 1),
+    {
+      warm: signOutWarm.map(withAccount),
+      signOut: summary(signedOut),
+      afterSignOut: afterSignOut.map(withAccount),
+    },
+  );
 } finally {
   await worker.stop();
 }
 
-const passed = steps.every((step) => step.passed);
-await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, steps }, null, 2)}\n`);
-for (const step of steps) console.log(`${step.passed ? "PASS" : "FAIL"} ${step.name}`);
-console.log(`Report: ${join(OUT, "report.json")}`);
-if (!passed) process.exitCode = 1;
+if (!(await reportChecks(OUT, checks))) process.exitCode = 1;
