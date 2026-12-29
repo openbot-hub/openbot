@@ -2413,6 +2413,17 @@ routines in the finish check itself made the check models ask for more work in r
 routine. A paused routine, one with no run before its end time, and one that OpenBot runs less often because it fails
 do not count. A routine run gets no such question, because it would wait for its own next run.
 
+The check can also read a message of the user in a different way than the agent, for example when a typo lost the word
+"not". Before, it told the agent to do the opposite of what the user meant, the agent refused, and the chat showed the
+stop line (#43044). The rule to keep the reading of the agent did not hold on the small check models. So when the check
+wants to continue a request from a person, another short question asks if the agent and the check understood a message
+in opposite ways, and if that message itself has a mistake (`unclear-message-check.ts`). OpenBot looks for the message
+in the request. When it has a mistake, the reading of the agent counts: the request ends with no extra line, or
+continues only with the other open work (`otherWork`). A clear message that the agent misread continues as before, and
+so does a request with no answer in 15 seconds or with an error. The question is separate because one more field in the
+finish check changed its verdicts on clear messages. An open plan step gets no such question, because its note names
+only the step.
+
 The user can turn all of this off for one agent: "Continue unfinished work" in the agent settings, Advanced
 (`autoContinue`, on by default, #13789). `#continuesAlone` in `turn-lifecycle.ts` reads it when a turn ends. When it
 is off, a completed turn starts no finish check, plan step, named next step, routine run turn or second turn after an

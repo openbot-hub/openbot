@@ -415,6 +415,8 @@ export const messages = {
     "منعت إعدادات أمان Windows، مثل التحكم الذكي في التطبيقات، هذا المزوّد من البدء. استخدم مزوّدًا آخر.",
   "error.provider.windowsBlockedStart":
     "ربما منع Windows أو برنامج أمان على الكمبيوتر الذي يشغّل OpenBot بدء {provider}، مثل التحكم الذكي في التطبيقات أو برنامج مكافحة فيروسات. حاول مرة أخرى. إذا فشل مجددًا، فاستخدم مزوّدًا آخر.",
+  "error.provider.processLimitStart":
+    "تعذّر بدء {provider}، لأن الكمبيوتر أو الخادم الذي يشغّل OpenBot لا يمكنه بدء عمليات أخرى الآن. انتظر حتى ينتهي الوكلاء الآخرون، ثم حاول مرة أخرى. إذا استمرت المشكلة، فأعد تشغيل OpenBot أو ارفع حد العمليات على ذلك الكمبيوتر أو الخادم.",
   "error.provider.windowsBlockedUpdate":
     "حظر Windows أو برنامج أمان على هذا الكمبيوتر، مثل التحكم الذكي في التطبيقات أو برنامج مكافحة فيروسات، ملفًا من الإصدار الجديد من {provider}. يواصل OpenBot استخدام الإصدار الحالي.",
   "error.provider.opencodeDatabaseNewer":
@@ -489,6 +491,8 @@ export const messages = {
     "رفض Gemini هذا الطلب ولم يذكر السبب. بدأ OpenBot جلسة Gemini جديدة بسجل الدردشة. أعد المحاولة. إذا استمر الخطأ، اختر نموذجًا آخر.",
   "error.provider.antigravityHistoryUnreadable":
     "تعذّر على Gemini قراءة السجل المحفوظ لهذه الدردشة. بدأ OpenBot جلسة Gemini جديدة مع سجل الدردشة. أرسل رسالتك مرة أخرى.",
+  "error.provider.antigravityStoppedInNewSession":
+    "توقف Gemini قبل أن يجيب، حتى في جلسة Gemini جديدة. قد يسبب ذلك برنامج يشغّله Gemini على الكمبيوتر الذي يشغّل هذا الوكيل. اختر نموذجًا أو مزودًا آخر، ثم أرسل رسالتك مرة أخرى.",
   "error.provider.acpTurnStuck":
     "لم يُنهِ {provider} دوره السابق، لذلك لم يقبل هذه الرسالة. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة. أرسل رسالتك مرة أخرى.",
   "error.provider.antigravityLicenseRefused":

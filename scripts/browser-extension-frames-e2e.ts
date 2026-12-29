@@ -91,6 +91,29 @@ const moving = Bun.serve({
     return htmlPage(`<title>Toolbar</title>${MOVES[how] ?? ""}${RECORD_CLICKS}`);
   },
 });
+const tagRows = (names: string[]) => names.map((name) => `<div role="option">${name}</div>`).join("");
+const TAGS = Array.from({ length: 12 }, (_, index) => `Tag ${String(index + 1).padStart(2, "0")}`);
+const RECENT = ["Recent 1", "Recent 2", "Recent 3", "Recent 4"];
+const tags = Bun.serve({
+  port: 0,
+  hostname: "127.0.0.1",
+  fetch: (request) => {
+    const { pathname, host } = new URL(request.url);
+    if (pathname === "/framed")
+      return htmlPage(
+        `<title>Framed tags</title><iframe src="http://${host.replace("127.0.0.1", "localhost")}/top" style="width:600px;height:500px"></iframe>`,
+      );
+    return htmlPage(`<title>Tags</title><div id="list" role="listbox">${tagRows(TAGS)}</div>
+<div contenteditable="true" style="min-height:30px"></div>
+<script>
+const list = document.getElementById("list");
+document.body.dataset.applied = "";
+list.onclick = (event) => (document.body.dataset.applied += event.target.textContent + ";");
+const reuseRows = () => [...list.children].forEach((row, index) => (row.textContent = ${JSON.stringify([...RECENT, ...TAGS])}[index]));
+const addRows = () => list.insertAdjacentHTML("afterbegin", ${JSON.stringify(tagRows(RECENT))});
+</script>`);
+  },
+});
 const editor = "<body contenteditable=true style=min-height:80px></body>";
 const top = Bun.serve({
   port: 0,
@@ -202,6 +225,7 @@ interface Report {
   multiline?: string;
   made?: Record<string, string>;
   moves?: Record<string, { answer: string; clicks: string }>;
+  refs?: Record<string, string>;
   asks?: Ask[];
   passed: boolean;
 }
@@ -493,6 +517,67 @@ try {
     const reached = name.endsWith("covered") ? "Cover" : "Warnings";
     assert.equal(clicks, `pointerdown:${reached} click:${reached}`, `Only the right button gets the click: ${name}.`);
   }
+
+  const refs: Record<string, string> = {};
+  report.refs = refs;
+  for (const where of ["top", "framed"]) {
+    const url = `http://127.0.0.1:${tags.port}/${where}`;
+    const list = await context.newPage();
+    await list.goto(url);
+    const id = await extensionTabId(worker, url);
+    const inList = (script: string) => {
+      const frame = list.frames().find((candidate) => candidate.url().endsWith("/top"));
+      assert.ok(frame, "The tag list has its frame.");
+      return frame.evaluate<unknown>(script);
+    };
+    const applied = () => inList("document.body.dataset.applied");
+    const refIn = (text: string, name: string) => {
+      const ref = new RegExp(`\\[(e\\d+)\\] ${name}`).exec(text)?.[1];
+      assert.ok(ref, `The ${where} snapshot gives a ref for ${name}.`);
+      return ref;
+    };
+    const tag9 = 'option "Tag 09"';
+    const first = await command({ kind: "snapshot", tabId: id });
+    const wanted = refIn(first, tag9);
+    await inList("addRows()");
+    const second = await command({ kind: "snapshot", tabId: id });
+    assert.equal(refIn(second, tag9), wanted, `An option that moved keeps its ref: ${where}.`);
+    assert.doesNotMatch(first, new RegExp(`\\[${refIn(second, 'option "Recent 1"')}\\]`), "A new row gets a new ref.");
+    await command({ kind: "click", tabId: id, target: { ref: wanted } });
+    assert.equal(await applied(), "Tag 09;", `A ref of the earlier snapshot clicks its own option: ${where}.`);
+
+    const note = refIn(second, "div");
+    for (const text of ["One ", "Two "]) {
+      await command({ kind: "type", tabId: id, target: { ref: note }, text, submit: false });
+      assert.equal(refIn(await command({ kind: "snapshot", tabId: id }), "div"), note, "Typed text keeps the ref.");
+    }
+
+    await list.reload();
+    const old = await refused({ kind: "click", tabId: id, target: { ref: wanted } });
+    const reloaded = await command({ kind: "snapshot", tabId: id });
+    const late = await refused({ kind: "click", tabId: id, target: { ref: wanted } });
+    for (const answer of [old, late]) assert.match(answer, /Take a new snapshot/, "A new page refuses an old ref.");
+    const reused = refIn(reloaded, tag9);
+    await inList("reuseRows()");
+    refs[where] = await refused({ kind: "click", tabId: id, target: { ref: reused } });
+    assert.match(
+      refs[where],
+      /was option "Tag 09" and is now option "Tag 05"\. Nothing was done/,
+      "The answer tells why.",
+    );
+    assert.equal(await applied(), "", `No option is applied from a reused row: ${where}.`);
+    await list.reload();
+    await inList("list.style = 'height:60px;overflow:auto'; list.onscroll = reuseRows;");
+    const scrolled = refIn(await command({ kind: "snapshot", tabId: id }), tag9);
+    refs[`${where} scroll`] = await refused({ kind: "click", tabId: id, target: { ref: scrolled } });
+    assert.match(refs[`${where} scroll`] ?? "", /is now option "Tag 05"/, "A row that the scroll changes is refused.");
+    assert.equal(await applied(), "", `No option is applied from a row that the scroll changes: ${where}.`);
+    const fresh = refIn(await command({ kind: "snapshot", tabId: id }), 'option "Tag 05"');
+    assert.notEqual(fresh, scrolled, "A reused row gets a new ref.");
+    await command({ kind: "click", tabId: id, target: { ref: fresh } });
+    assert.equal(await applied(), "Tag 05;", `The new ref clicks the option that it names: ${where}.`);
+    await list.close();
+  }
   report.passed = true;
 } finally {
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
@@ -500,6 +585,7 @@ try {
   framed.stop(true);
   opener.stop(true);
   moving.stop(true);
+  tags.stop(true);
   top.stop(true);
   rmSync(profile, { recursive: true, force: true });
 }

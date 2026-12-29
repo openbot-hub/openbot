@@ -785,7 +785,7 @@ export const messages = {
   "mobile.agent.home.serversFailedBody": "Masaüstü uygulamasının çalıştığından emin olun ve tekrar deneyin.",
   "mobile.agent.home.noServers": "Ulaşılabilir sunucu yok",
   "mobile.agent.home.noServersBody":
-    "Bilgisayarınızda OpenBot'u bu hesapla açın ve Sunucu ayarları → Üyeler bölümünde “Bu sunucuyu yayımla” seçeneğini açın. Ya da uzak bir sunucuya katılın.",
+    "Bilgisayarınızda OpenBot'u bu hesapla açın ve Sunucunun ayarları → Katılımcılar bölümünde “Bu sunucuyu yayınla” seçeneğini açın. Ya da uzak bir sunucuya katılın.",
   "mobile.agent.home.chooseServer": "Sunucu seçin",
   "mobile.agent.home.openServers": "Sunucu listesini aç",
   "mobile.agent.home.noChatOpen": "Açık sohbet yok",
@@ -794,7 +794,7 @@ export const messages = {
   "mobile.agent.home.waiting": "Bağlantı kurulması bekleniyor",
   "mobile.agent.home.waitingBody": "Bu sunucu bağlandığında ajan listesi yüklenir.",
   "mobile.agent.home.waitingOwnerBody":
-    "{name} sunucusunun bilgisayarının açık olduğundan ve üzerinde OpenBot'un açık olduğundan emin olun. Bu sunucu OpenBot masaüstü uygulamasında çalışıyorsa Sunucu ayarları → Üyeler bölümünde “Bu sunucuyu yayımla” seçeneğinin açık olduğunu da kontrol edin.",
+    "{name} sunucusunun bilgisayarının açık olduğundan ve üzerinde OpenBot'un açık olduğundan emin olun. Bu sunucu OpenBot masaüstü uygulamasında çalışıyorsa Sunucunun ayarları → Katılımcılar bölümünde “Bu sunucuyu yayınla” seçeneğinin açık olduğunu da kontrol edin.",
   "mobile.agent.home.noAgents": "Bu sunucuda hiç ajan yok",
   "mobile.agent.home.noAgentsBody": "Telefonunuzdan iş yapmaya başlamak için bir ajan ekleyin.",
   "mobile.agent.home.chatOptions": "Sohbetle ilgili seçenekler",

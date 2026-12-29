@@ -220,6 +220,7 @@ import {
   type BrowserCardVault,
   type BrowserDynamicToolHooks,
   type BrowserInputCall,
+  type BrowserToolTurn,
   browserInputAction,
   browserToolTimeout,
   cardFillKey,
@@ -315,6 +316,7 @@ const SITE_DATA_STORAGES = [
 ] satisfies NonNullable<Parameters<Session["clearStorageData"]>[0]>["storages"];
 const OPEN_REDIRECT_READS = 2;
 const TOOL_QUEUE_WAIT_MS = 120_000;
+const USER_CONTROL_WAIT_MS = 10 * 60_000;
 const CLOSE_QUEUE_WAIT_MS = 10_000;
 const CLOSED_PAGE_DRAIN_MS = 2_000;
 const FORWARDED_KEY_CODES: Partial<Record<string, string>> = { ArrowLeft: "Left", ArrowRight: "Right" };
@@ -854,6 +856,8 @@ export class BrowserHost {
   readonly #pressHolds = new Map<string, Map<string, string>>();
   readonly #teachRecordings = new Map<string, BrowserTeachRecording>();
   readonly #userControlWaiters = new Map<string, Set<Deferred.Deferred<void>>>();
+  readonly #userControlWaitEnds = new Map<string, Map<string, { turnId: string; at: number }>>();
+  readonly #userControlWaitMs: number;
   readonly #cacheTaintedOrigins = new WeakMap<Session, Set<string>>();
   readonly #originPurges = new WeakMap<Session, Map<string, Promise<boolean>>>();
   #persistLock = Semaphore.makeUnsafe(1);
@@ -932,9 +936,11 @@ export class BrowserHost {
       userBrowsing?: BrowserUserBrowsing;
       hideFromWindowSwitchers?: (window: BaseWindow) => void;
       downloadStallMs?: number;
+      userControlWaitMs?: number;
     } = {},
   ) {
     this.#window = window;
+    this.#userControlWaitMs = options.userControlWaitMs ?? USER_CONTROL_WAIT_MS;
     if (window) {
       const syncBackgroundWindow = () => {
         if (this.#syncBackgroundWindow()) this.#syncAttachedView();
@@ -2454,7 +2460,7 @@ export class BrowserHost {
     if (TAB_SET_TOOLS.has(params.tool)) {
       for (const id of this.#userControlTabIds.keys()) {
         const tab = this.#liveTab(id);
-        if (!tab || !this.#canUseToolTab(params, tab)) continue;
+        if (!tab || !this.#canUseToolTab(params, tab) || this.#userControlWaitLeft(id, params) === 0) continue;
         if (
           tab.ownerThreadId === null ||
           tab.ownerThreadId === params.threadId ||
@@ -2472,14 +2478,36 @@ export class BrowserHost {
     return this.toolCanUseTab(params, tabId) ? tabId : null;
   }
 
-  awaitUserControlRelease(tabId: string): Effect.Effect<void> {
+  #userControlWaitLeft(tabId: string, turn: BrowserToolTurn): number {
+    const end = this.#userControlWaitEnds.get(tabId)?.get(turn.threadId);
+    return end?.turnId === turn.turnId ? Math.max(0, end.at - performance.now()) : this.#userControlWaitMs;
+  }
+
+  #setUserControlWaitEnd(tabId: string, turn: BrowserToolTurn, at: number): void {
+    const ends = this.#userControlWaitEnds.get(tabId) ?? new Map<string, { turnId: string; at: number }>();
+    this.#userControlWaitEnds.set(tabId, ends.set(turn.threadId, { turnId: turn.turnId, at }));
+  }
+
+  awaitUserControlRelease(tabId: string, turn: BrowserToolTurn): Effect.Effect<boolean> {
     return Effect.suspend(() => {
-      if (!this.#userControlTabIds.has(tabId)) return Effect.void;
+      if (!this.#userControlTabIds.has(tabId)) return Effect.succeed(true);
+      const waitMs = this.#userControlWaitLeft(tabId, turn);
+      if (waitMs === 0) return Effect.succeed(false);
+      this.#setUserControlWaitEnd(tabId, turn, performance.now() + waitMs);
       const released = Deferred.makeUnsafe<void>();
       const waiters = this.#userControlWaiters.get(tabId) ?? new Set<Deferred.Deferred<void>>();
       this.#userControlWaiters.set(tabId, waiters);
       waiters.add(released);
       return Deferred.await(released).pipe(
+        Effect.as(true),
+        Effect.timeoutOrElse({
+          duration: waitMs,
+          orElse: () =>
+            Effect.sync(() => {
+              this.#setUserControlWaitEnd(tabId, turn, 0);
+              return false;
+            }),
+        }),
         Effect.ensuring(
           Effect.sync(() => {
             waiters.delete(released);
@@ -2572,6 +2600,7 @@ export class BrowserHost {
   #completeUserControlWaiters(tabId: string): void {
     const waiters = this.#userControlWaiters.get(tabId);
     this.#userControlWaiters.delete(tabId);
+    this.#userControlWaitEnds.delete(tabId);
     for (const released of waiters ?? []) Deferred.doneUnsafe(released, Exit.void);
   }
 
@@ -5685,6 +5714,7 @@ export class BrowserHost {
       if (contents.isFocused()) restoreFocusAfterCommit();
     });
     contents.on("did-navigate", (_event, url) => {
+      if (tab.blankBeforeReload && url === "about:blank") return;
       if (this.#locations.navigated(tab.id, webPageOrigin(url)) && this.#sharedLocations.delete(tab.id))
         void runCauseEffect(tab.engine.setLocation(null)).catch(() => {});
       tab.documents += 1;
@@ -6978,7 +7008,22 @@ function signInEnded(protection: NonNullable<BrowserHostTab["secret"]>): boolean
 }
 
 function reloadWithGet(tab: BrowserHostTab): Effect.Effect<void, BrowserOperationError> {
-  return navigateAndWait(tab.contents, () => tab.contents.loadURL(currentTabUrl(tab), browserLoadOptions()));
+  const url = currentTabUrl(tab);
+  const load = navigateAndWait(tab.contents, () => tab.contents.loadURL(url, browserLoadOptions()));
+  return withoutFragment(url) === url ? load : blankBeforeReload(tab).pipe(Effect.andThen(load));
+}
+
+function blankBeforeReload(tab: BrowserHostTab): Effect.Effect<void, BrowserOperationError> {
+  return navigateAndWait(tab.contents, () => {
+    tab.blankBeforeReload = true;
+    return tab.contents.loadURL("about:blank");
+  }).pipe(
+    Effect.ensuring(
+      Effect.sync(() => {
+        tab.blankBeforeReload = false;
+      }),
+    ),
+  );
 }
 
 function untilStopped(

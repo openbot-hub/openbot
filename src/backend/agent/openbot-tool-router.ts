@@ -468,6 +468,7 @@ import {
   OPENCODE_DEFERRED_MCP_NOTE,
   resolveDeferredTool,
   UnknownToolNamesError,
+  withBuiltinToolSchemaTypes,
 } from "./tool-catalog";
 import { ToolOperationFailed, toolStep, toToolOperationFailed } from "./tool-operation";
 import type { AgentBrowserHost } from "./turn-lifecycle";
@@ -1505,7 +1506,7 @@ export class OpenBotToolRouter {
               ownerAgentId: agentId,
             };
             const userControl = (tabId: string) =>
-              this.#browser.awaitUserControlRelease(tabId).pipe(Effect.as(browserUserControlResult()));
+              this.#browser.awaitUserControlRelease(tabId, params).pipe(Effect.map(browserUserControlResult));
             const secretTabId = params.tool === "submit_secret" ? this.#browser.userControlTabFor(params) : null;
             if (secretTabId) {
               const signal = toolRequest.signal;
@@ -1595,7 +1596,10 @@ export class OpenBotToolRouter {
           }
           if (toolRequest.params.namespace === "openbot") {
             if (toolRequest.params.tool === "ask_user") {
-              this.#attention.surfaceDynamicPrompt(client, toolRequest);
+              this.#attention.surfaceDynamicPrompt(client, {
+                ...toolRequest,
+                params: withBuiltinToolSchemaTypes(toolRequest.params),
+              });
               return;
             }
             if (toolRequest.params.tool === "ask_ui")

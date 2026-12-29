@@ -421,6 +421,8 @@ export const messages = defineMessages("error.provider", {
     "Windows security settings, such as Smart App Control, stopped this provider from starting. Use a different provider.",
   "error.provider.windowsBlockedStart":
     "Windows or a security program on the computer that runs OpenBot may have stopped {provider} from starting, for example Smart App Control or an antivirus program. Try again. If it fails again, use a different provider.",
+  "error.provider.processLimitStart":
+    "{provider} could not start, because the computer or server that runs OpenBot cannot start more processes now. Wait until other agents finish, then try again. If it continues, restart OpenBot, or raise the process limit of that computer or server.",
   "error.provider.windowsBlockedUpdate":
     "Windows or a security program on this computer, such as Smart App Control or an antivirus program, blocked a file of the new {provider} version. OpenBot keeps using the current version.",
   "error.provider.opencodeDatabaseNewer":
@@ -498,6 +500,8 @@ export const messages = defineMessages("error.provider", {
     "Gemini refused this request and did not give the cause. OpenBot started a new Gemini session with the chat history. Try again. If the error continues, choose another model.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini could not read the saved history of this chat. OpenBot started a new Gemini session with the chat history. Send your message again.",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini stopped before it answered, also in a new Gemini session. A program that Gemini starts on the computer that runs this agent can cause this. Choose another model or provider, then send your message again.",
   "error.provider.acpTurnStuck":
     "{provider} did not end its earlier turn, so it did not accept this message. OpenBot started a new {provider} session with the chat history. Send your message again.",
   "error.provider.antigravityLicenseRefused":

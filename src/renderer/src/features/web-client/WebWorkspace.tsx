@@ -1840,13 +1840,16 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   }
   const crmAllowed = () =>
     canAdministerServer(workspace.state.host?.role) && workspace.state.capabilities.includes(CRM_CAPABILITY);
-  const crmHost = webCrmHost({
-    request: () => hostRequest(),
-    onHostEvent: workspace.onHostEvent,
-    onHostResync: workspace.onHostResync,
-    syncedCustomers: async () => (await workspace.runtime.syncedCrmCustomers?.()) ?? null,
-  });
+  const crmHostOf = (serverId?: string) =>
+    webCrmHost({
+      request: () => hostRequest(serverId),
+      onHostEvent: workspace.onHostEvent,
+      onHostResync: workspace.onHostResync,
+      syncedCustomers: async () => (await workspace.runtime.syncedCrmCustomers?.()) ?? null,
+    });
+  const crmHost = crmHostOf();
   const crmServerId = createMemo(() => (crmAllowed() ? server()?.id : undefined));
+  const crmSettingsHost = createMemo(() => crmHostOf(crmServerId()));
   const crmSwitch = createHostSwitch(createMemo(() => (crmServerId() === undefined ? undefined : { ...crmHost })));
   const crmSupported = () => crmAllowed() && crmSwitch.enabled() === true;
   closePageWhen("crm", () => !crmAllowed() || crmSwitch.enabled() === false);
@@ -1880,15 +1883,18 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     void openHostPage(id, "tables", null);
   }
   const emailAllowed = () => workspace.state.capabilities.includes(EMAIL_CAPABILITY);
-  const emailHost = webEmailHost({
-    request: () => hostRequest(),
-    download: () => hostAdmin().download,
-    importFiles: (data) => runtime.agent.importAttachmentData(data, server()?.id ?? ""),
-    discardFile: (id) => runtime.agent.discardDraftAttachment(id, server()?.id ?? ""),
-    onHostEvent: workspace.onHostEvent,
-    onHostResync: workspace.onHostResync,
-  });
+  const emailHostOf = (serverId?: string) =>
+    webEmailHost({
+      request: () => hostRequest(serverId),
+      download: () => hostAdmin(serverId).download,
+      importFiles: (data) => runtime.agent.importAttachmentData(data, server()?.id ?? ""),
+      discardFile: (id) => runtime.agent.discardDraftAttachment(id, server()?.id ?? ""),
+      onHostEvent: workspace.onHostEvent,
+      onHostResync: workspace.onHostResync,
+    });
+  const emailHost = emailHostOf();
   const emailServerId = createMemo(() => (emailAllowed() ? server()?.id : undefined));
+  const emailSettingsHost = createMemo(() => emailHostOf(emailServerId()));
   const emailSwitch = createHostSwitch(
     createMemo(() => (emailServerId() === undefined ? undefined : { ...emailHost })),
   );
@@ -5343,8 +5349,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         }}
                         browserProfiles={browserProfileSettings()}
                         vault={vaultSettings()}
-                        crm={crmHost}
-                        email={emailHost}
+                        crm={crmSettingsHost()}
+                        email={emailSettingsHost()}
                         instanceTransfer={instanceTransferSettings()}
                         agentImport={
                           workspace.state.capabilities.includes(AGENT_IMPORT_CAPABILITY)

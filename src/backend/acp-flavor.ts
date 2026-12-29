@@ -330,7 +330,7 @@ export interface AcpFlavor {
   toolCallRunsHiddenMcpTools?: true;
   quietAnswerMarker?: true;
   trailingAnswerMarkers?: readonly string[];
-  inventedPrompt?(text: string): InventedPromptMatch;
+  inventedPrompt?(text: string, endedAfter?: string): InventedPromptMatch;
   openCodeExecute?: true;
   contextCompaction?: "handoff" | "events";
   compactsItself?: true;

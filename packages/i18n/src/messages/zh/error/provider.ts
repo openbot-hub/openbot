@@ -380,6 +380,8 @@ export const messages = {
   "error.provider.windowsBlocked": "Windows 安全设置（例如智能应用控制）阻止了此服务商启动。请使用其他服务商。",
   "error.provider.windowsBlockedStart":
     "运行 OpenBot 的电脑上的 Windows 或安全程序（例如智能应用控制或杀毒软件）可能阻止了 {provider} 启动。请重试。如果再次失败，请使用其他服务商。",
+  "error.provider.processLimitStart":
+    "{provider} 无法启动，因为运行 OpenBot 的电脑或服务器现在无法启动更多进程。请等待其他智能体完成，然后重试。如果问题持续，请重启 OpenBot，或提高该电脑或服务器的进程上限。",
   "error.provider.windowsBlockedUpdate":
     "Windows 或此电脑上的安全程序（例如智能应用控制或杀毒软件）阻止了 {provider} 新版本的一个文件。OpenBot 会继续使用当前版本。",
   "error.provider.opencodeDatabaseNewer":
@@ -450,6 +452,8 @@ export const messages = {
     "Gemini 拒绝了此请求，但没有给出原因。OpenBot 已带着聊天记录开启新的 Gemini 会话，请重试。如果仍然报错，请换一个模型。",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini 无法读取此聊天的已保存记录。OpenBot 已带着聊天记录开启新的 Gemini 会话。请重新发送你的消息。",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini 在回答前停止了，新的 Gemini 会话中也是如此。原因可能是 Gemini 在运行该助手的电脑上启动的某个程序。请选择其他模型或服务商，然后重新发送你的消息。",
   "error.provider.acpTurnStuck":
     "{provider} 没有结束上一轮，因此没有接受这条消息。OpenBot 已带着聊天记录开启新的 {provider} 会话。请重新发送你的消息。",
   "error.provider.antigravityLicenseRefused":

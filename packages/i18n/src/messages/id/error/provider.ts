@@ -431,6 +431,8 @@ export const messages = {
     "Pengaturan keamanan Windows seperti Smart App Control mencegah penyedia ini dimulai. Gunakan penyedia lain.",
   "error.provider.windowsBlockedStart":
     "Windows atau program keamanan di komputer yang menjalankan OpenBot mungkin mencegah {provider} dimulai, misalnya Smart App Control atau program antivirus. Coba lagi. Jika gagal lagi, gunakan penyedia lain.",
+  "error.provider.processLimitStart":
+    "{provider} tidak dapat dimulai karena komputer atau server yang menjalankan OpenBot tidak dapat memulai proses lain saat ini. Tunggu hingga agen lain selesai, lalu coba lagi. Jika terus terjadi, mulai ulang OpenBot atau naikkan batas proses komputer atau server itu.",
   "error.provider.windowsBlockedUpdate":
     "Windows atau program keamanan di komputer ini, seperti Smart App Control atau program antivirus, memblokir sebuah file dari versi baru {provider}. OpenBot tetap menggunakan versi saat ini.",
   "error.provider.opencodeDatabaseNewer":
@@ -509,6 +511,8 @@ export const messages = {
     "Gemini menolak permintaan ini tanpa memberikan alasan. OpenBot memulai sesi Gemini baru dengan riwayat obrolan. Coba lagi. Jika kesalahan berlanjut, pilih model lain.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini gagal membaca riwayat tersimpan obrolan ini. OpenBot memulai sesi Gemini baru dengan riwayat obrolan. Kirim ulang pesan Anda.",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini berhenti sebelum menjawab, juga dalam sesi Gemini baru. Program yang dimulai Gemini di komputer yang menjalankan agen ini dapat menjadi penyebabnya. Pilih model atau penyedia lain, lalu kirim ulang pesan Anda.",
   "error.provider.acpTurnStuck":
     "{provider} belum mengakhiri giliran sebelumnya sehingga tidak menerima pesan ini. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Kirim ulang pesan Anda.",
   "error.provider.antigravityLicenseRefused":

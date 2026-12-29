@@ -1565,7 +1565,13 @@ export function browserTakeoverExpiredResult(): DynamicToolResult {
   return openBotToolResult(value);
 }
 
-export function browserUserControlResult(): DynamicToolResult {
+export function browserUserControlResult(released: boolean): DynamicToolResult {
+  if (!released)
+    return openBotToolResult({
+      status: "user-control-held",
+      note: "The user still controls this tab, so the tool call did not finish. OpenBot does not wait for the user any more in this turn.",
+      next: "Do not use this tab again in this turn. Tell the user in one short sentence what you need on the page, and that they must select “I’m done” in the browser, if it shows that button, and then send you a message. End your turn unless other work does not need this tab.",
+    });
   return openBotToolResult({
     status: "user-control-ended",
     note: "The user controlled this tab and may have changed the page. The tool call did not run.",

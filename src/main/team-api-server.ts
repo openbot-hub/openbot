@@ -673,6 +673,7 @@ import type {
 import { seesEveryMailbox, singleMailboxSync } from "./team-api/email-single-mailbox";
 import { HttpError } from "./team-api/http-error";
 import { messageAttachmentsForPeer } from "./team-api/message-attachments";
+import { peerAgent } from "./team-api/peer-instructions";
 import {
   clientHiddenAgentIds,
   hiddenAgentView,
@@ -2755,11 +2756,13 @@ export class TeamApiServer {
   }
 
   #broadcastAgentEventToClients(
-    broadcast: AgentEvent,
+    hostEvent: AgentEvent,
     audience: ConversationEventAudience = "all",
     memberId?: string,
     agentList?: readonly AgentSummary[],
   ): void {
+    const broadcast =
+      hostEvent.type === "agents-changed" ? { ...hostEvent, agents: hostEvent.agents.map(peerAgent) } : hostEvent;
     this.#hiddenAgentIdsMemo = null;
     this.#signalSync(broadcast);
     this.#signalSyncLog(broadcast);
@@ -4002,7 +4005,7 @@ export class TeamApiServer {
       if (representable === null) {
         representable = true;
         try {
-          const listed = withPeerReasoningEfforts([agent], efforts);
+          const listed = withPeerReasoningEfforts([peerAgent(agent)], efforts);
           codec.encodeResponse("GET", TEAM_API_ROUTES.agents.all, 200, listed, options);
         } catch {
           representable = false;

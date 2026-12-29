@@ -39,7 +39,7 @@ export const messages = {
   "server.connection.offlineMemberStep": "如果一直离线，请联系它的所有者启动它。",
   "server.connection.lastOnline": "上次在线：{time}",
   "server.connection.computerOffline":
-    "{name} 已离线。请确认它的电脑已开机并打开了 OpenBot，且已在服务器设置 > 成员中打开发布该服务器。",
+    "{name} 已离线。请确认它的电脑已开机并打开了 OpenBot，且已在服务器选项 > 成员管理中打开“发布此服务器”。",
   "server.connection.conversationFailed": "无法加载对话。请重试。",
   "server.connection.panelsFailed": "部分工作区面板无法加载。请重试。",
   "server.connection.retry": "再试一次",

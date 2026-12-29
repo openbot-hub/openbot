@@ -39,6 +39,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
+import { withoutReplacedNoteCopies } from "@/features/channels/model/channel-notes";
 import { channelTaskActivities } from "@/features/channels/model/channel-task-actions";
 import { useRemoteChatContent } from "@/features/servers/model/use-remote-chat-content";
 import { useThreadOlderMessages } from "@/features/servers/model/use-thread-older-messages";
@@ -304,7 +305,6 @@ function useChannelTurnConversation(
   return useMemo(() => {
     if (channelId === undefined) return null;
     const entries = page?.messages ?? [];
-    const shown = entries.filter((entry) => !(entry.superseded && entry.message.itemType === "commentary"));
     const agentId =
       memberAgentId ??
       entries.find((entry) => entry.author.kind === "agent" && entry.message.turnId === openedTurnId)?.author.id;
@@ -316,7 +316,7 @@ function useChannelTurnConversation(
       );
     const activity = memberActivity();
     return {
-      messages: shown.map((entry) => entry.message),
+      messages: withoutReplacedNoteCopies(entries).map((entry) => entry.message),
       latestPage: "current",
       liveTurnId: activity?.turnId ?? null,
       activeTurnId: activity ? (activity.turnId ?? latestTurnId(replyMessages)) : null,

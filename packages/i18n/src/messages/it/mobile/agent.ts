@@ -804,7 +804,7 @@ export const messages = {
   "mobile.agent.home.serversFailedBody": "Controlla che l’app desktop sia in esecuzione e riprova.",
   "mobile.agent.home.noServers": "Nessun server a disposizione",
   "mobile.agent.home.noServersBody":
-    "Apri OpenBot sul tuo computer con questo account e attiva Pubblica questo server in Impostazioni server → Membri. Oppure unisciti a un server remoto.",
+    "Apri OpenBot sul tuo computer con questo account e attiva «Pubblica il server» in Impostazioni server → Membri. Oppure unisciti a un server remoto.",
   "mobile.agent.home.chooseServer": "Seleziona un server",
   "mobile.agent.home.openServers": "Mostra i server",
   "mobile.agent.home.noChatOpen": "Nessuna chat aperta",
@@ -813,7 +813,7 @@ export const messages = {
   "mobile.agent.home.waiting": "In attesa di connessione",
   "mobile.agent.home.waitingBody": "L’elenco degli agenti si caricherà quando questo server sarà connesso.",
   "mobile.agent.home.waitingOwnerBody":
-    "Verifica che il computer di {name} sia acceso e che OpenBot sia aperto. Se questo server funziona nell'app desktop di OpenBot, verifica anche che Pubblica questo server sia attivo in Impostazioni server → Membri.",
+    "Verifica che il computer di {name} sia acceso e che OpenBot sia aperto. Se questo server funziona nell'app desktop di OpenBot, verifica anche che «Pubblica il server» sia attivo in Impostazioni server → Membri.",
   "mobile.agent.home.noAgents": "Su questo server non ci sono agenti",
   "mobile.agent.home.noAgentsBody": "Aggiungi un agente per cominciare a lavorare dal tuo telefono.",
   "mobile.agent.home.chatOptions": "Opzioni per la chat",
