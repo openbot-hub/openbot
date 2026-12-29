@@ -92,6 +92,8 @@ export const messages = {
   "status.agent.modelSwitchedForNoAnswer": "{previous} hat den Durchlauf ohne Antwort beendet. Zu {model} gewechselt.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} hat kein Guthaben mehr. Zu {model} gewechselt. Um es wieder zu nutzen, lade Guthaben auf und wähle es dann aus.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Dein gespeicherter Gemini-API-Schlüssel hat kein Guthaben mehr. Zu {model} gewechselt. Der Schlüssel wird statt deines Google-Tarifs verwendet. Lade Guthaben für den Schlüssel auf oder entferne den Schlüssel in den Einstellungen, um deinen Google-Tarif zu verwenden. Wähle dann wieder {previous} aus.",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google hat dieses Google-Konto für Gemini gesperrt. Zu {model} gewechselt. Hier kannst du Google bitten, das Konto wieder freizugeben: {link}",
   "status.agent.modelSwitchedForNoLicense":

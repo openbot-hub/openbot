@@ -89,6 +89,8 @@ export const messages = {
   "status.agent.modelSwitchedForNoAnswer": "{previous} завершил ход без ответа. Переключено на {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "У {previous} закончились кредиты. Выполнено переключение на {model}. Чтобы снова использовать эту модель, пополните кредиты и выберите её.",
+  "status.agent.modelSwitchedForSpentKey":
+    "У сохранённого ключа Gemini API закончились кредиты. Выполнено переключение на {model}. Ключ используется вместо вашего тарифа Google. Пополните кредиты ключа или удалите ключ в настройках, чтобы использовать тариф Google. Затем снова выберите {previous}.",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google отключил этот аккаунт Google для Gemini. Выполнено переключение на {model}. Чтобы попросить Google снова включить аккаунт: {link}",
   "status.agent.modelSwitchedForNoLicense":

@@ -83,6 +83,8 @@ export const messages = {
   "status.agent.modelSwitchedForNoAnswer": "{previous} turu yanıt vermeden bitirdi. {model} modeline geçildi.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} için kredi kalmadı. {model} modeline geçildi. Yeniden kullanmak için kredi ekleyin ve sonra seçin.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Kayıtlı Gemini API anahtarınızda kredi kalmadı. {model} modeline geçildi. Anahtar, Google planınızın yerine kullanılıyor. Anahtara kredi ekleyin ya da Google planınızı kullanmak için Ayarlar'da anahtarı kaldırın. Sonra {previous} modelini yeniden seçin.",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google, bu Google hesabını Gemini için devre dışı bıraktı. {model} modeline geçildi. Google’dan hesabı yeniden etkinleştirmesini istemek için: {link}",
   "status.agent.modelSwitchedForNoLicense":

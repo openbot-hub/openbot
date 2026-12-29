@@ -405,6 +405,7 @@ interface BrowserTakeoverCardProps {
   previewStatus: "idle" | "loading" | "ready" | "failed";
   decision?: "complete" | "cancel" | null;
   onOpen?: (() => void) | undefined;
+  onReload?: (() => void) | undefined;
   onComplete?: (() => Promise<boolean>) | undefined;
   onCancel: () => Promise<boolean>;
   onSignInLocally?: (() => void) | undefined;
@@ -459,6 +460,7 @@ function BrowserManualTakeoverCard(props: BrowserTakeoverCardProps) {
     props.onOpen?.();
   };
   const pageDetails = createMemo(() => browserPageDetails(props.tab, t));
+  const pageStopped = () => props.tab?.pageStopped === true && !props.decision;
   const completed = () => props.decision === "complete";
   const cancelled = () => props.decision === "cancel";
   const title = () => {
@@ -558,6 +560,19 @@ function BrowserManualTakeoverCard(props: BrowserTakeoverCardProps) {
                     </Button>
                   )}
                 </Show>
+                <Show when={pageStopped() && props.onReload}>
+                  {(reload) => (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      type="button"
+                      disabled={Boolean(submitting())}
+                      onClick={() => reload()()}
+                    >
+                      {t("browser.reload")}
+                    </Button>
+                  )}
+                </Show>
                 <Show when={openIsNext()} fallback={openButton("ghost")}>
                   {completeButton("ghost")}
                 </Show>
@@ -587,6 +602,9 @@ function BrowserManualTakeoverCard(props: BrowserTakeoverCardProps) {
     >
       <Show when={props.request?.secret?.requiresReload}>
         <p>{t("prompt.browser.reload")}</p>
+      </Show>
+      <Show when={pageStopped()}>
+        <p role="alert">{t("prompt.browser.pageStopped")}</p>
       </Show>
       <figure class="browser-takeover-preview ui-block-wide">
         <figcaption class="browser-takeover-preview-bar">

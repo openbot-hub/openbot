@@ -82,6 +82,8 @@ export const messages = {
   "status.agent.modelSwitchedForNoAnswer": "{previous} が回答なしでターンを終了しました。{model} に切り替えました。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} のクレジットがなくなりました。{model} に切り替えました。再び使うには、クレジットを追加してから選択してください。",
+  "status.agent.modelSwitchedForSpentKey":
+    "保存された Gemini API キーのクレジットがなくなりました。{model} に切り替えました。このキーは Google のプランの代わりに使われています。キーにクレジットを追加するか、Google のプランを使うために設定でキーを削除してください。その後、もう一度 {previous} を選択してください。",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google がこの Google アカウントでの Gemini の利用を停止しました。{model} に切り替えました。アカウントの再有効化を Google に依頼するには: {link}",
   "status.agent.modelSwitchedForNoLicense":

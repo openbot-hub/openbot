@@ -82,6 +82,8 @@ export const messages = {
   "status.agent.modelSwitchedForNoAnswer": "{previous} จบรอบโดยไม่มีคำตอบ สลับไปใช้ {model}",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} ไม่มีเครดิตเหลือ สลับไปใช้ {model} หากต้องการใช้อีกครั้ง ให้เติมเครดิตแล้วเลือกโมเดลนั้น",
+  "status.agent.modelSwitchedForSpentKey":
+    "Gemini API key ที่บันทึกไว้ไม่มีเครดิตเหลือ สลับไปใช้ {model} ระบบใช้คีย์นี้แทนแพ็กเกจ Google ของคุณ เติมเครดิตให้คีย์ หรือลบคีย์ในการตั้งค่าเพื่อใช้แพ็กเกจ Google ของคุณ จากนั้นเลือก {previous} อีกครั้ง",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google ปิดใช้งาน Gemini สำหรับบัญชี Google นี้ สลับไปใช้ {model} หากต้องการขอให้ Google เปิดใช้งานบัญชีอีกครั้ง: {link}",
   "status.agent.modelSwitchedForNoLicense":

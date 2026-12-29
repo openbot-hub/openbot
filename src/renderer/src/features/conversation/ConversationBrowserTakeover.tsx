@@ -20,6 +20,7 @@ export function ConversationBrowserTakeover() {
     browserTakeoverTab,
     openBrowserTakeoverTab,
     canOpenBrowserTakeoverTab,
+    reloadBrowserTab,
     localSignIn,
     respondToBrowserTakeover,
   } = useConversationViewScope();
@@ -66,6 +67,10 @@ export function ConversationBrowserTakeover() {
             preview={browserTakeoverPreview().preview}
             previewStatus={browserTakeoverPreview().status}
             onOpen={openPage()}
+            onReload={() => {
+              const request = props.browserTakeover;
+              if (request) void reloadBrowserTab(request.tabId);
+            }}
             onComplete={completeHere() ? () => respondToBrowserTakeover("complete") : undefined}
             onCancel={() => respondToBrowserTakeover("cancel")}
             onSignInLocally={localSignIn.canStartForTakeover() ? localSignIn.startForTakeover : undefined}
