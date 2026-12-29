@@ -73,15 +73,36 @@ async function request(
   throw new ElevenLabsError("failed", reason);
 }
 
-export async function listElevenLabsVoices(key: string): Promise<ElevenLabsVoice[]> {
-  const response = await request("/v2/voices?page_size=100", key, "voices_read");
+async function readVoicePage(
+  key: string,
+  token: string | null,
+): Promise<{ voices: ElevenLabsVoice[]; next: string | null }> {
+  const query = new URLSearchParams({ page_size: "100", include_total_count: "false" });
+  if (token) query.set("next_page_token", token);
+  const response = await request(`/v2/voices?${query.toString()}`, key, "voices_read");
   const body = await response.json().catch(() => null);
   if (!isDynamicRecord(body) || !Array.isArray(body.voices)) throw new ElevenLabsError("failed");
-  return body.voices.flatMap((voice) =>
-    isDynamicRecord(voice) && isString(voice.voice_id) && isString(voice.name)
-      ? [{ id: voice.voice_id, name: voice.name }]
-      : [],
-  );
+  return {
+    voices: body.voices.flatMap((voice) =>
+      isDynamicRecord(voice) && isString(voice.voice_id) && isString(voice.name)
+        ? [{ id: voice.voice_id, name: voice.name }]
+        : [],
+    ),
+    next: body.has_more === true && isString(body.next_page_token) ? body.next_page_token : null,
+  };
+}
+
+export async function listElevenLabsVoices(key: string): Promise<ElevenLabsVoice[]> {
+  const voices = new Map<string, ElevenLabsVoice>();
+  const readTokens = new Set<string>();
+  let token: string | null = null;
+  do {
+    if (token) readTokens.add(token);
+    const page = await readVoicePage(key, token);
+    for (const voice of page.voices) if (!voices.has(voice.id)) voices.set(voice.id, voice);
+    token = page.next;
+  } while (token && !readTokens.has(token));
+  return [...voices.values()];
 }
 
 export async function* elevenLabsSpeech(
