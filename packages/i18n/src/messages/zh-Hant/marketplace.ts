@@ -2146,6 +2146,14 @@ export const messages = {
   "marketplace.plugin.zoominfo.prompt.companyProfile": "給我 Acme Robotics 的概況：規模、行業和近期融資。",
   "marketplace.plugin.zoominfo.prompt.findContacts": "找出波蘭員工數超過 500 人的物流公司的 IT 負責人。",
   "marketplace.plugin.zoominfo.prompt.intent": "我的名單裡哪些帳戶表現出對資料倉儲工具的購買意向？",
+  "marketplace.plugin.n1p.tagline": "一人企業的業務大腦",
+  "marketplace.plugin.n1p.description":
+    "N1P 是一人企業的作業系統：涵蓋業務大腦（定位、受眾、產品方案、語氣）、銷售文案和內容。智慧體讀取業務大腦，每次更新一個欄位，將文案和內容儲存到正確的 N1P 頁面，再發布所有者可以看到的動態。任何內容都不會被永久刪除：移除的項目會進入 N1P 回收站，並且可以恢復。每位使用者透過瀏覽器登入自己的 N1P 帳號。",
+  "marketplace.plugin.n1p.app":
+    "透過 N1P 的 MCP 伺服器和瀏覽器登入，讀取 N1P 業務大腦、逐個更新欄位（可撤銷）、儲存銷售文案和內容，以及發布動態。",
+  "marketplace.plugin.n1p.prompt.readBrain": "讀取我的 N1P 業務大腦，告訴我哪些欄位是空的或內容薄弱。",
+  "marketplace.plugin.n1p.prompt.positioning": "根據我的業務大腦中已有的內容，重寫我在 N1P 中的定位陳述。",
+  "marketplace.plugin.n1p.prompt.content": "圍繞我的主打產品方案寫一組輪播圖文，並儲存到我的 N1P 內容庫。",
   "marketplace.plugin.figma.auth.desktopApp": "Figma 桌面應用",
   "marketplace.plugin.openpanel.hint.mcpToken":
     "OpenPanel Settings → API Clients：建立一個只讀或根用戶端，並複製它的 MCP 令牌。",

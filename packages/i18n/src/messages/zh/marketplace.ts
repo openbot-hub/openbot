@@ -2146,9 +2146,9 @@ export const messages = {
   "marketplace.plugin.zoominfo.prompt.intent": "我的名单里哪些账户表现出对数据仓库工具的购买意向？",
   "marketplace.plugin.n1p.tagline": "一人企业的业务大脑",
   "marketplace.plugin.n1p.description":
-    "N1P 是一人企业的操作系统：涵盖业务大脑（定位、受众、产品方案、语气）、销售文案和内容。智能体读取业务大脑，每次更新一个字段，将文案和内容保存到正确的 N1P 页面，并发布所有者可以看到的动态。任何内容都不会被永久删除：移除的项目会进入 N1P 回收站，并且可以恢复。每位用户通过浏览器登录自己的 N1P 账号。",
+    "N1P 是一人企业的操作系统：涵盖业务大脑（定位、受众、产品方案、语气）、销售文案和内容。智能体读取业务大脑，每次更新一个字段，将文案和内容保存到正确的 N1P 页面，再发布所有者可以看到的动态。任何内容都不会被永久删除：移除的项目会进入 N1P 回收站，并且可以恢复。每位用户通过浏览器登录自己的 N1P 账号。",
   "marketplace.plugin.n1p.app":
-    "通过 N1P 的 MCP 服务器和浏览器登录，读取 N1P 业务大脑、逐个更新字段（可撤销）、保存销售文案和内容，并发布动态。",
+    "通过 N1P 的 MCP 服务器和浏览器登录，读取 N1P 业务大脑、逐个更新字段（可撤销）、保存销售文案和内容，以及发布动态。",
   "marketplace.plugin.n1p.prompt.readBrain": "读取我的 N1P 业务大脑，告诉我哪些字段是空的或内容薄弱。",
   "marketplace.plugin.n1p.prompt.positioning": "根据我的业务大脑中已有的内容，重写我在 N1P 中的定位陈述。",
   "marketplace.plugin.n1p.prompt.content": "围绕我的主打产品方案写一组轮播图文，并保存到我的 N1P 内容库。",
