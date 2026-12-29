@@ -246,7 +246,8 @@ export function createRemoteFileReceiver<E, R>(
     fail(id, sourceText("error.remote.downloadStopped"));
     yield* cancelInactive(id).pipe(Effect.catch(() => Effect.sync(() => cancelled.delete(id))));
   });
-  const isAbandoned = ({ allowance }: Download) => allowance?.released === true;
+  const isAbandoned = ({ allowance, requestId, target }: Download) =>
+    allowance?.released === true && (requestId !== undefined || target !== undefined);
   const cancelTarget = Effect.fn("RemoteFileReceiver.cancelTarget")(function* (
     ref: string,
     stop: (requestId: string, error: Error) => void,

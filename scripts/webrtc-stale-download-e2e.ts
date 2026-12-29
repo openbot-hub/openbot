@@ -56,6 +56,7 @@ interface StaleDownloadReport {
   stoppedResult: string | null;
   left: Record<string, LeftDownloadReport>;
   answeredFirstBytesEqual: boolean;
+  otherRequestEndedBytesEqual: boolean;
   phoneErrors: string[];
   error?: string;
 }
@@ -76,6 +77,7 @@ const report: StaleDownloadReport = {
   stoppedResult: null,
   left: {},
   answeredFirstBytesEqual: false,
+  otherRequestEndedBytesEqual: false,
   phoneErrors: [],
 };
 
@@ -231,6 +233,33 @@ async function downloadAnsweredBeforeItsLastFrame(): Promise<boolean> {
   }
 }
 
+async function downloadWhileAnotherRequestEnds(): Promise<boolean> {
+  const endOther = phone.allow(FILE_BYTES, MIME_TYPE, undefined, "request-other");
+  const release = phone.allow(FILE_BYTES, MIME_TYPE, undefined, "request-live");
+  const deliver = bridge.deliver;
+  let chunks = 0;
+  bridge.settled = () => phoneQueue;
+  bridge.deliver = (data) => {
+    deliver(data);
+    if (typeof data === "string") return;
+    chunks += 1;
+    if (chunks === LEFT_AFTER_CHUNKS) endOther();
+  };
+  try {
+    const sent = await withinDeadline(
+      sendFile("other-request-ended.pdf", undefined),
+      "The download did not finish after another request ended.",
+    );
+    if (Result.isFailure(sent)) return false;
+    const file = await Effect.runPromise(phone.take(sent.success.transferId));
+    return "base64" in file && Buffer.from(file.base64, "base64").equals(Buffer.from(bytes));
+  } finally {
+    release();
+    bridge.deliver = deliver;
+    bridge.settled = null;
+  }
+}
+
 const describe = (result: Result.Result<unknown, { cause: unknown }>) =>
   Result.isSuccess(result)
     ? "delivered"
@@ -377,6 +406,7 @@ try {
   report.left.requestIds = await leaveAndDownloadAgain("request-ids", true);
   report.left.noRequestIds = await leaveAndDownloadAgain("no-request-ids", false);
   report.answeredFirstBytesEqual = await downloadAnsweredBeforeItsLastFrame();
+  report.otherRequestEndedBytesEqual = await downloadWhileAnotherRequestEnds();
 
   assert.ok(report.staleOpensSent >= 2, "The host must send the stale file-open again after the reconnect.");
   assert.equal(report.retryResult, "delivered", "The retried download must not lose its place to the stale one.");
@@ -411,6 +441,10 @@ try {
     );
   }
   assert.ok(report.answeredFirstBytesEqual, "A download must finish when the answer arrives before its last frame.");
+  assert.ok(
+    report.otherRequestEndedBytesEqual,
+    "An old host's download must finish when another request ends during it.",
+  );
   assert.deepEqual(report.phoneErrors, [], "The phone must not fail a frame.");
   report.status = "passed";
 } catch (error) {
