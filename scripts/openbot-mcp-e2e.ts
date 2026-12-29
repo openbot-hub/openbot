@@ -641,6 +641,18 @@ export async function checkOpenBotMcp(
         follow.receipt !== receipt &&
         (await answer(follow.receipt)) === "Result: [redacted]",
     );
+    const linked = receiptSchema.parse(
+      (await call("send_task_message", { taskRef, text: "STEP:mcp-links", requestId: "links" })).structuredContent,
+    );
+    const links = Array.from({ length: 17 }, (_, index) => `[Reference ${index + 1}](https://example.com/item)`);
+    const wholeAnswer = `${links.join(" ")} Use [redacted] or [redacted] here. End of report.`;
+    const linkedAnswer = await answer(linked.receipt);
+    const waited = await call("wait_for_task", { receipt: linked.receipt });
+    pass(
+      "MCP returns an answer with many links to its end and hides the secrets in it",
+      linkedAnswer === wholeAnswer &&
+        z.object({ answer: z.string() }).parse(waited.structuredContent).answer === wholeAnswer,
+    );
     const running = receiptSchema.parse(
       (await call("send_task_message", { taskRef, text: "STEP:mcp-wait", requestId: "wait" })).structuredContent,
     );

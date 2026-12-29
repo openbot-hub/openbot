@@ -129,6 +129,10 @@ let limited = false;`,
         return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "failed", error } } });
       }
       if (step === "mcp-redact") return finish(params.threadId, turnId, "Result: mcp-test-private-value");
+      if (step === "mcp-links") {
+        const links = Array.from({ length: 17 }, (_, index) => "[Reference " + (index + 1) + "](https://example.com/item)");
+        return finish(params.threadId, turnId, links.join(" ") + " Use mcp-test-private-value or ghp_" + "a1B2".repeat(9) + " here. End of report.");
+      }
       if (step === "quiet-preview") return finish(params.threadId, turnId, "[[no-update]]");
       if (step === "fail-preview") {
         return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "failed", error: { message: "Test failure" } } } });

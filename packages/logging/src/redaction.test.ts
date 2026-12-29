@@ -822,6 +822,27 @@ describe("redactTextKeepingUnscanned", () => {
       replaceSecretValueGroup("test-kept-unscanned", []);
     }
   });
+
+  it.each([
+    ["a saved PIN in a name and value pair", '{"name":"APP_PIN","value":"1299"}', "1299"],
+    ["a saved PIN in a key and value pair", '{"value":1299,"key":"passcode"}', "1299"],
+    ["a saved PIN with an escaped name", '{"\\u0070in":"1299"}', "1299"],
+    ["a saved secret with an escape", '{"note":"caf\\u00e9-geheim-7788"}', "geheim-7788"],
+  ])("still hides %s past the scan bound", (_, tail, hidden) => {
+    replaceSecretValueGroup("test-kept-unscanned", [
+      { values: ["1299"], allowShort: true },
+      { values: ["café-geheim-7788"] },
+    ]);
+    try {
+      const redacted = redactTextKeepingUnscanned(`${list}\n${tail}`);
+      expect(redacted).not.toContain(hidden);
+      expect(redacted).toContain("[redacted-unscanned]");
+      const harmless = `${list}\n{"name":"Total","value":"1299"} and {"name":"Pinned","note":"caf\\u00e9"}`;
+      expect(redactTextKeepingUnscanned(harmless)).toBe(harmless);
+    } finally {
+      replaceSecretValueGroup("test-kept-unscanned", []);
+    }
+  });
 });
 
 describe("containsSecretBesidesSavedValues", () => {

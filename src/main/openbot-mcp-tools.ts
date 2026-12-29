@@ -4,7 +4,13 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentSummary, AttachmentSummary, McpServerConfig, QueueDelivery } from "@openbot/contracts/ipc";
 import type { McpLinkIssue } from "@openbot/contracts/openbot-mcp";
-import { containsSecret, createOpenBotLogger, redactText, toLogValue } from "@openbot/logging";
+import {
+  containsSecret,
+  createOpenBotLogger,
+  redactText,
+  redactTextKeepingUnscanned,
+  toLogValue,
+} from "@openbot/logging";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Cause, Effect, Result } from "effect";
 import { z } from "zod";
@@ -276,7 +282,7 @@ export function openBotMcpToolServer(
       ...(taskRef === undefined ? {} : { taskRef }),
       receipt,
       state: state(delivery, taskId),
-      answer: text === null ? null : redactText(text),
+      answer: text === null ? null : redactTextKeepingUnscanned(text),
       files: outputFiles(delivery).map(({ id, name, mimeType, size }) => ({
         id,
         name: redactText(name),

@@ -450,8 +450,12 @@ function isWholeToken(value: string, start: number, end: number): boolean {
 
 type UnscannedText = "drop" | "keepPastScanBound" | "keep";
 
+function markSavedValues(value: string): string {
+  return markRegisteredSecrets(markLabeledNumbers(value, savedValues.values, () => true));
+}
+
 function redact(value: string, emails: boolean, unscanned: UnscannedText = "drop"): string {
-  const marked = markRegisteredSecrets(markLabeledNumbers(value, savedValues.values, () => true));
+  const marked = markSavedValues(value);
   const redacted =
     redactSerializedJson(marked, emails) ?? applyTextRules(redactEmbeddedJson(marked, emails, unscanned), emails);
   return marked === value ? redacted : redacted.replace(MARKERS, "[redacted]");
@@ -569,11 +573,22 @@ function hidesEmail(text: string, decoded: string): boolean {
   return false;
 }
 
+const NUMBER_LABEL_PAIR = new RegExp(String.raw`"(?:name|key)"\s*:\s*"[^"]*(?:${NUMBER_LABEL})`, "iu");
+
+function pairsLabelWithSavedNumber(text: string): boolean {
+  const { labeledNumbers } = savedValues;
+  return labeledNumbers !== null && text.search(labeledNumbers) >= 0 && NUMBER_LABEL_PAIR.test(text);
+}
+
 function hidesSecret(text: string, emails: boolean): boolean {
   const decoded = jsonUnescaped(text);
-  if (JSON_ONLY_SECRET_SHAPE.test(decoded)) return true;
+  if (JSON_ONLY_SECRET_SHAPE.test(decoded) || pairsLabelWithSavedNumber(decoded)) return true;
   if (decoded === text) return false;
-  return applyTextRules(decoded, false) !== decoded || (emails && hidesEmail(text, decoded));
+  return (
+    markSavedValues(decoded) !== decoded ||
+    applyTextRules(decoded, false) !== decoded ||
+    (emails && hidesEmail(text, decoded))
+  );
 }
 
 function keptOrUnscanned(text: string, emails: boolean): string {
