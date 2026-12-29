@@ -677,6 +677,7 @@ export interface AgentBrowserHost extends AttentionBrowserHost, BrowserUploadTar
 
 export interface TurnHooks {
   emitFailure(failure: FailureSignal): void;
+  reportProviderFailure(agentId: string, failure: HeldProviderError): void;
   emit(event: AgentEvent): void;
   emitError(code: string, error: unknown, agentId?: string, context?: FailureContext, link?: string): void;
   emitRuntimeSnapshot(): void;
@@ -2949,7 +2950,7 @@ export class TurnLifecycle {
       this.#hooks.emitError("agent_error", shown, agentId, failover.context, failover.link);
       return;
     }
-    this.#hooks.emitFailure({ code: "agent_error", agentId, ...failover.context });
+    this.#hooks.reportProviderFailure(agentId, failover);
     if (taskId !== null) this.#hooks.taskFailed(taskId, shown, failover.link);
   }
 
@@ -6648,7 +6649,7 @@ export class TurnLifecycle {
       if (failover && (failedOver || runsAgainHere) && failedKey !== null) {
         if (failedOver && this.#showsRefusedCredential(agentId, threadId, failover))
           this.#hooks.emitError("agent_error", failover.message, agentId, failover.context, failover.link);
-        else this.#hooks.emitFailure({ code: "agent_error", agentId, ...failover.context });
+        else this.#hooks.reportProviderFailure(agentId, failover);
         const runAgain = failedOver || localOutage ? openDeliveries : deliveries;
         for (const { delivery } of runAgain) {
           if (localOutage) {
@@ -6711,8 +6712,7 @@ export class TurnLifecycle {
         this.#usageLimits.moveUpFailed(agentId, model, run);
       if (failover && channelRetry !== "scheduled" && cancelledImageFailure === null && earlierImageFailure === null)
         this.#showFailoverError(agentId, threadId, failover, status === "failed" && !limited);
-      if (compactionFailure && compactionContinuation)
-        this.#hooks.emitFailure({ code: "agent_error", agentId, ...compactionFailure.context });
+      if (compactionFailure && compactionContinuation) this.#hooks.reportProviderFailure(agentId, compactionFailure);
       else if (compactionFailure && status === "failed" && !failover)
         this.#showFailoverError(agentId, threadId, compactionFailure);
       if (limited) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -29,6 +29,8 @@ import type { AgentCliInfo } from "../src/backend/cli";
 import type { RequestId, ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
+import { startProviderLog } from "../src/main/provider-log";
+import { appendRemoteDiagnosticLog } from "../src/main/remote-diagnostics";
 import { readJsonLines } from "./complete-lines";
 import { makeRunCheck } from "./e2e-report";
 import type { AgentClientEvents } from "./provider-fakes/agent-stand-in";
@@ -64,7 +66,7 @@ const CODEX_SILENT_START_TIMEOUT_MS = 4_000;
 const PRIMARY: AgentModelId = defaultProviderModel("claude");
 const BACKUP: AgentModelId = PRIMARY === "claude-sonnet-5-5" ? "claude-opus-5-5" : "claude-sonnet-5-5";
 const PROVIDER_ERROR =
-  'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"},"request_id":"req_e2e"}';
+  'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded sk-ant-0123456789abcdef"},"request_id":"req_e2e"}';
 const LONG_PROVIDER_ERROR = `The model service is overloaded. ${"Many requests wait for an answer now. ".repeat(8)}Choose another model.`;
 const CONNECTION_ERROR = "API Error: Connection error.";
 const OFFLINE_ERROR = "API Error: Unable to connect to API (ENOTFOUND)";
@@ -1581,8 +1583,30 @@ try {
   await check("a provider error moves the agent to its backup model", async () => {
     const since = events.length;
     const before = turns().length;
-    const outcome = await send(mover.id, "work");
+    const logs = join(userData, "logs");
+    const stopProviderLog = startProviderLog(logs);
+    const failures: string[] = [];
+    const onFailure = (failure: { agentId?: string; causeCode: string }) => {
+      if (failure.agentId === mover.id) failures.push(failure.causeCode);
+    };
+    service.on("failure", onFailure);
+    const outcome = await send(mover.id, "work").finally(() => {
+      stopProviderLog();
+      service.off("failure", onFailure);
+    });
     assert.equal(outcome.status, "completed", `The message completes: ${outcome.error}`);
+    assert.deepEqual(failures, ["provider_unavailable"]);
+    const directory = join(logs, "providers");
+    await Effect.runPromise(appendRemoteDiagnosticLog(directory, "providers", ""));
+    const log = readFileSync(join(directory, "providers.log"), "utf8");
+    const errors = log.split("\n").filter((line) => line.includes("[agent-error]") && line.includes(mover.id));
+    assert.equal(errors.length, 1, "The log has one error for the failed model.");
+    const error = errors[0] ?? "";
+    assert.ok(error.includes('"provider":"claude"') && error.includes(`"model":"${PRIMARY}"`));
+    assert.ok(error.includes('"causeCode":"provider_unavailable"'));
+    assert.match(error, /"turnId":"[^"]+"/u);
+    assert.ok(error.includes("Overloaded") && error.includes("[redacted]"));
+    assert.ok(!log.includes("0123456789abcdef"));
     const ran = turns().slice(before);
     assert.deepEqual(
       ran.map((turn) => turn.model),
