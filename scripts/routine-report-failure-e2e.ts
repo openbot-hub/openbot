@@ -2412,6 +2412,42 @@ try {
     listedRoutine,
   );
 
+  const listedFlows = async (label: string) => {
+    const turn = await chatTurn(
+      label,
+      inspector.id,
+      `${label} ${calls({ tool: "list_routine_flows", arguments: { agentId: relay.id } })}`,
+    );
+    const text = toolResults(turn.turnId ?? "", "list_routine_flows")[0]?.result?.contentItems[0]?.text ?? "{}";
+    const listing: { routines: { routineId: string; answersSentTo?: string | null }[]; answersSentToNote?: string } =
+      JSON.parse(text);
+    const place = listing.routines.find((entry) => entry.routineId === quietRelay.id)?.answersSentTo;
+    return { place, note: listing.answersSentToNote };
+  };
+  const chatApp = agents.messaging.store.ensureConnection("whatsapp", "48600100200", "Ana");
+  agents.messaging.store.updateConnection(chatApp.connectionId, { enabled: true });
+  const flowStays = await listedFlows("Where do the answers go with no chat selected?");
+  results.setDestination(quietRelay.id, {
+    connectionId: chatApp.connectionId,
+    platform: "whatsapp",
+    connectionName: "Ana",
+    placeId: "48600100200@s.whatsapp.net",
+    placeName: "Message yourself",
+  });
+  const flowSent = await listedFlows("Where do the answers go with a chat selected?");
+  agents.messaging.store.updateConnection(chatApp.connectionId, { enabled: false });
+  const flowOff = await listedFlows("Where do the answers go with the chat app off?");
+  results.setDestination(quietRelay.id, null);
+  pass(
+    "list_routine_flows tells an agent where the answers of a routine go (#43630)",
+    flowStays.place === null &&
+      flowStays.note?.includes("Send answers to") === true &&
+      flowSent.place === "WhatsApp: Ana · Message yourself" &&
+      flowOff.place === "WhatsApp: Ana · Message yourself (off)" &&
+      flowOff.note?.includes("do not arrive there") === true,
+    { flowStays, flowSent, flowOff },
+  );
+
   const selfPausing = async (name: string, routineCalls: (routineId: string) => FakeCall[], answer = "") => {
     const routine = createRoutine(checker.id, name, "Check the folders.");
     agents.updateRoutine({
@@ -2858,25 +2894,48 @@ try {
   );
   const interrupt: FakeCall = {
     tool: "interrupt_agent",
-    arguments: { agentId: handoffReceiver.id, reason: "HANDOFF-TURN-FAIL" },
+    arguments: { agentId: handoffReceiver.id, reason: "Not needed." },
   };
   await runCauseEffect(agents.sendMessage({ agentId: handoffSender.id, text: `Stop it. ${calls(interrupt)}` }));
-  const notice = await waitFor("the failed interrupt notice", () =>
-    receiverQueue().find(
-      (delivery) => delivery.text.startsWith("I interrupted your turn") && delivery.status === "failed",
-    ),
+  const stoppedDelivery = await waitFor("the stopped handoff", () =>
+    receiverQueue().find((delivery) => delivery.text === stoppedText && delivery.status === "interrupted"),
+  );
+  await waitFor("the sender after the stop", () =>
+    agents.listQueue(handoffSender.id).deliveries.every((delivery) => ended(delivery.status)),
+  );
+  pass(
+    "A stop by an agent sends no message to the stopped agent",
+    receiverQueue().every((delivery) => ended(delivery.status) && !delivery.text.startsWith("I interrupted")),
+    receiverQueue(),
+  );
+  const storedNotice = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: handoffSender.id },
+      recipientAgentIds: [handoffReceiver.id],
+      text: `I interrupted your turn for my message ${stoppedDelivery.messageId}.\nReason: HANDOFF-TURN-FAIL\nDo not resume that work unless I send you a new request. I do not need a result for it, and I do not need a reply to this notice.`,
+      replyToMessageId: null,
+      expectsReply: false,
+      idempotencyKey: "stored-interrupt-notice",
+    }),
   );
   const later = await runCauseEffect(agents.sendMessage({ agentId: handoffReceiver.id, text: "Anything else?" }));
   await waitFor("the turn after the interrupt notice", () =>
     receiverQueue().some((delivery) => delivery.messageId === later.messageId && ended(delivery.status)),
   );
+  const notice = await waitFor("the failed notice of an older version", () =>
+    receiverQueue().find((delivery) => delivery.messageId === storedNotice.messageId && delivery.status === "failed"),
+  );
   const noticeAnswers = agents
     .listQueue(handoffSender.id)
     .deliveries.filter((delivery) => delivery.replyToMessageId === notice.messageId);
-  pass("A failed interrupt notice does not ask its sender to send it again", noticeAnswers.length === 0, {
-    notice,
-    noticeAnswers,
-  });
+  pass(
+    "A failed interrupt notice of an older version does not ask its sender to send it again",
+    noticeAnswers.length === 0,
+    {
+      notice,
+      noticeAnswers,
+    },
+  );
 
   const pending = results.runsWithoutDelivery(since).map((run) => run.runId);
   report.resultRuns = pending;

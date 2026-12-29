@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { TEAM_USAGE_MONEY_CAPABILITY } from "@openbot/contracts/team-protocol/usage-money-v1";
+import { execFileSync } from "node:child_process";
 import { createDecipheriv, createHash, pbkdf2Sync, randomBytes, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import {
@@ -17,6 +18,7 @@ import {
 import { open as openFile } from "node:fs/promises";
 import { createServer, request as httpRequest } from "node:http";
 import { connect } from "node:net";
+import { createServer as createTlsServer } from "node:tls";
 import { constants, homedir, tmpdir } from "node:os";
 import { join, parse, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -161,6 +163,7 @@ import {
   withWhatsAppWorkingMessages,
   DISCONNECTED_GITHUB_CONNECTOR,
   type GitHubConnectorStatus,
+  EMAIL_IMAP_OFF_REASON,
   type RoutineModelChoice,
   type ThreadModelChoice,
 } from "@openbot/contracts/ipc";
@@ -177,6 +180,7 @@ import {
   AGENT_ACTIVE_QUEUE_DELIVERY_LIMIT,
   AGENT_ACTIVE_QUEUES_CAPABILITY,
   AGENT_ACTIVE_QUEUES_ROUTES,
+  decodeAgentActiveQueues,
 } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
 import {
   AGENT_ARCHIVED_THREADS_CAPABILITY,
@@ -349,6 +353,7 @@ import {
   BROWSER_ELEMENT_NOTES_CAPABILITY,
   BROWSER_ELEMENT_NOTES_ROUTES,
 } from "@openbot/contracts/team-protocol/browser-element-notes-v1";
+import { BROWSER_APP_LINKS_CAPABILITY, BROWSER_APP_LINKS_ROUTES } from "@openbot/contracts/team-protocol/browser-app-links-v1";
 import {
   BROWSER_HTTP_SIGN_IN_CAPABILITY,
   BROWSER_HTTP_SIGN_IN_ROUTES,
@@ -366,6 +371,10 @@ import {
   BROWSER_SECRET_VAULT_CAPABILITY,
   BROWSER_SECRET_VAULT_ROUTES,
 } from "@openbot/contracts/team-protocol/browser-secret-vault-v1";
+import {
+  BROWSER_SIGN_IN_SITE_CAPABILITY,
+  BROWSER_SIGN_IN_SITE_ROUTES,
+} from "@openbot/contracts/team-protocol/browser-sign-in-site-v1";
 import {
   BROWSER_SIGN_IN_STORAGE_CAPABILITY,
   BROWSER_SIGN_IN_STORAGE_ROUTES,
@@ -846,7 +855,12 @@ import { PROVIDERS_ADMIN_CAPABILITY, PROVIDERS_ADMIN_ROUTES } from "@openbot/con
 import { PROVIDERS_V5_CAPABILITY, PROVIDERS_V5_ROUTES } from "@openbot/contracts/team-protocol/providers-v5";
 import { PROVIDERS_V8_CAPABILITY, PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
 import { QueueEditRejectedError, TEAM_QUEUE_EDIT_CAPABILITY } from "@openbot/contracts/team-protocol/queue-edit-v1";
-import { QUEUE_HOLD_CAPABILITY, QUEUE_HOLD_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/queue-hold-v1";
+import {
+  QUEUE_HOLD_CAPABILITY,
+  QUEUE_HOLD_SIGN_IN_CAPABILITY,
+  QUEUE_HOLD_WORK_CAPABILITY,
+} from "@openbot/contracts/team-protocol/queue-hold-v1";
+import { QUEUE_REQUEST_OUTCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-request-outcome-v1";
 import {
   QUEUE_WELCOME_CAPABILITY,
   supportsQueueWelcome,
@@ -1063,6 +1077,7 @@ import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, replaceSecretValueGroup, teeLogLines } from "@openbot/logging";
 import { AgentTaskConversations } from "@openbot/team-client/agent-task-conversations";
+import { decodeRemoteEmailAccountResult } from "@openbot/team-client/email-decoding";
 import { planLimitRows } from "@openbot/team-client/plan-limits";
 import { buildRoutineCalendar } from "@openbot/team-client/routine-calendar";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
@@ -1442,6 +1457,49 @@ const DETECTED_SERVER = {
 const DETECTED_AGENT = { id: "gemini", name: "Gemini CLI", command: "/usr/local/bin/gemini", args: ["--acp"] };
 let providerDefault: ProviderDefaultSetting = { provider: "codex", model: null, effort: null };
 
+async function startRefusingImapServer(directory: string, reply: string): Promise<{ port: number; stop: () => void }> {
+  const files = mkdtempSync(join(directory, "imap-"));
+  const key = join(files, "key.pem");
+  const cert = join(files, "cert.pem");
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      key,
+      "-out",
+      cert,
+      "-days",
+      "1",
+      "-subj",
+      "/CN=127.0.0.1",
+    ],
+    { stdio: "ignore" },
+  );
+  const server = createTlsServer({ key: readFileSync(key), cert: readFileSync(cert) }, (socket) => {
+    let buffer = "";
+    socket.on("error", () => undefined);
+    socket.write("* OK [CAPABILITY IMAP4rev1] ready\r\n");
+    socket.on("data", (chunk) => {
+      buffer += chunk.toString("utf8");
+      const lines = buffer.split("\r\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const [tag, command] = line.split(" ");
+        socket.write(`${tag} ${command?.toUpperCase() === "LOGIN" ? reply : "OK done"}\r\n`);
+      }
+    });
+  });
+  await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("The IMAP server has no port.");
+  return { port: address.port, stop: () => server.close() };
+}
+
 function check(name: string, passed: boolean, detail: unknown = null): void {
   checks.push({ name, passed, detail });
 }
@@ -1772,6 +1830,7 @@ function activeQueue(agentId: string): QueueSnapshot {
 let queueSnapshotHold: { agentId: string; hold: QueueHold } | null = null;
 let queueSnapshotWelcomeAgentId: string | null = null;
 let queueSnapshotChannelRequests: QueueChannelRequest[] | null = null;
+let queueSnapshotNotice: QueueDelivery | null = null;
 
 let groupedUsageLimit: AccountUsageLimit | null = null;
 let readFailedUsageLimit: AccountUsageLimit | null = null;
@@ -1799,6 +1858,7 @@ function queueSnapshot(agentId: string): QueueSnapshot {
     ...(queueSnapshotChannelRequests ? { channelRequests: queueSnapshotChannelRequests } : {}),
     agentId,
     deliveries: [
+      ...(queueSnapshotNotice?.recipientAgentId === agentId ? [queueSnapshotNotice] : []),
       {
         id: "delivery-1",
         messageId: "message-1",
@@ -3537,8 +3597,8 @@ const browser: TeamApiBrowser = {
   copyViewSelection: unused("copyViewSelection"),
   answerViewDialog: unused("answerViewDialog"),
   answerViewFileChooser: unused("answerViewFileChooser"),
-  importSignIn: (tabId, cookies, storage = null) => {
-    record("importSignIn", tabId, cookies.length, storage?.origin ?? null, storage?.entries.length ?? 0);
+  importSignIn: (tabId, cookies, storage = null, wholeSite = false) => {
+    record("importSignIn", tabId, cookies.length, storage?.origin ?? null, storage?.entries.length ?? 0, wholeSite);
     return Effect.succeed({ cookies: cookies.length, storage: storage?.entries.length ?? 0 });
   },
   answerHttpSignIn: (input) => {
@@ -7384,6 +7444,50 @@ try {
       "an admin detects the Gmail settings",
       adminDetect.status === 200 && field(adminDetect.body, "imap", "host") === "imap.gmail.com",
       summary(adminDetect),
+    );
+    const refusedSignIn = async (reply: string) => {
+      const server = await startRefusingImapServer(root, reply);
+      try {
+        const imap = { host: "127.0.0.1", port: server.port, security: "tls" };
+        return await call("POST", EMAIL_ROUTES.addAccount, {
+          token: adaToken,
+          json: {
+            address: "imap-off@example.com",
+            name: "",
+            username: "imap-off@example.com",
+            password: "app-password-e2e",
+            imap,
+            smtp: imap,
+          },
+          ...email,
+        });
+      } finally {
+        server.stop();
+      }
+    };
+    const [imapOff, wrongPassword, eitherCause] = await Promise.all([
+      refusedSignIn(
+        "NO [ALERT] You are yet to enable IMAP for your account. Please contact your administrator (Failure)",
+      ),
+      refusedSignIn("NO [AUTHENTICATIONFAILED] Invalid credentials(Failure)"),
+      refusedSignIn("NO [AUTHENTICATIONFAILED] LOGIN invalid credentials or IMAP is disabled"),
+    ]);
+    check(
+      "a mailbox with IMAP off keeps the released error code and adds only a fixed reason",
+      imapOff.status === 200 &&
+        isDeepStrictEqual(imapOff.body, { ok: false, error: "auth", reason: EMAIL_IMAP_OFF_REASON }) &&
+        isDeepStrictEqual(wrongPassword.body, { ok: false, error: "auth" }),
+      [summary(imapOff), summary(wrongPassword)],
+    );
+    check(
+      "a reply that names wrong credentials or IMAP off does not say that IMAP is off",
+      isDeepStrictEqual(eitherCause.body, { ok: false, error: "auth" }),
+      summary(eitherCause),
+    );
+    check(
+      "a client accepts a refused mail account with no reason and with a reason that it does not know",
+      decodeRemoteEmailAccountResult({ ok: false, error: "auth" }).ok === false &&
+        decodeRemoteEmailAccountResult({ ok: false, error: "auth", reason: "from-a-newer-host" }).ok === false,
     );
     const invalid = await Promise.all([
       call("POST", EMAIL_ROUTES.detect, { token: adaToken, json: { address: "not an address" }, ...email }),
@@ -12722,7 +12826,7 @@ try {
         saveMalformed.status === 400 &&
         errorIs(saveHidden, 404, sourceText("error.team.agentNotFound")) &&
         errorIs(saveMissing, 404, sourceText("error.team.agentNotFound")) &&
-        saveViewer.status === 403 &&
+        errorIs(saveViewer, 403, sourceText("error.team.agentViewOnly")) &&
         callsOf("saveSkillSuggestion").length === 0,
       [
         summary(saveUnsupported),
@@ -13216,6 +13320,39 @@ try {
   }
 
   {
+    const v10 = { capabilities: [BROWSER_APP_LINKS_CAPABILITY], protocol: TEAM_PROTOCOL_V10 };
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    const savedTabs = browserTabs;
+    const appTab = (id: string) => ({
+      id,
+      title: "VPN",
+      url: "https://vpn.example.com/",
+      loading: false,
+      ownerThreadId: null,
+      ownerAgentId: null,
+      appLink: { id: `notice-${id}` },
+    });
+    browserTabs = [appTab("tab-site"), appTab("tab-private")];
+    const state = { json: {}, ...v10 };
+    const member = await call("POST", BROWSER_APP_LINKS_ROUTES.state, { token: bobToken, ...state });
+    const admin = await call("POST", BROWSER_APP_LINKS_ROUTES.state, { token: adaToken, ...state });
+    const unsupported = await call("POST", BROWSER_APP_LINKS_ROUTES.state, { ...state, token: bobToken, capabilities: [] });
+    const olderTabs = await call("GET", TEAM_API_ROUTES.browser.tabs, { token: bobToken, protocol: TEAM_PROTOCOL_V9 });
+    browserTabs = savedTabs;
+    check(
+      "a protocol 10 peer reads the app link notes of the tabs it can see; a peer without browser-app-links gets 400 and the same tab list as before",
+      list(field(compatibility.body, "capabilities")).includes(BROWSER_APP_LINKS_CAPABILITY) &&
+        !list(field(older.body, "capabilities")).includes(BROWSER_APP_LINKS_CAPABILITY) &&
+        isDeepStrictEqual(member.body, { tabs: [{ tabId: "tab-site", id: "notice-tab-site" }] }) &&
+        list(field(admin.body, "tabs")).length === 2 &&
+        unsupported.status === 400 &&
+        olderTabs.status === 200,
+      [summary(member), summary(admin), summary(unsupported), summary(olderTabs)],
+    );
+  }
+
+  {
     const v10 = { capabilities: [BROWSER_HTTP_SIGN_IN_CAPABILITY], protocol: TEAM_PROTOCOL_V10 };
     await checkAdvertised(
       "the host advertises browser-http-sign-in to a protocol 10 peer only",
@@ -13655,6 +13792,61 @@ try {
         field(signInOlder.body, "hold") === undefined,
       [summary(restartOnly), summary(signInOlder)],
     );
+    for (const workHold of [{ reason: "turn-limit" }, { reason: "agent-busy" }] as const) {
+      queueSnapshotHold = { agentId: "agent-ada", hold: workHold };
+      const work = await read(withHold);
+      const workDecoded =
+        work.status === 200 ? decodeTeamProtocolV8CurrentHttpResponse("GET", path, 200, work.body) : null;
+      const workless = await read(
+        teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilitiesWithout(QUEUE_HOLD_WORK_CAPABILITY)),
+      );
+      const workOlder = await read(undefined, TEAM_PROTOCOL_V9);
+      check(
+        `a client with queue-hold-work-v1 reads why the main chat queue waits (${workHold.reason}), and its decoder keeps it`,
+        CLIENT_CAPABILITIES.includes(QUEUE_HOLD_WORK_CAPABILITY) &&
+          work.status === 200 &&
+          isDeepStrictEqual(field(work.body, "hold"), workHold) &&
+          isQueueSnapshot(workDecoded) &&
+          isDeepStrictEqual(workDecoded.hold, workHold),
+        [summary(work), workDecoded],
+      );
+      check(
+        `a client without queue-hold-work-v1, and a protocol 9 client, do not get the ${workHold.reason} hold`,
+        workless.status === 200 &&
+          field(workless.body, "hold") === undefined &&
+          isDeepStrictEqual(field(workless.body, "deliveries"), field(work.body, "deliveries")) &&
+          workOlder.status === 200 &&
+          field(workOlder.body, "hold") === undefined,
+        [summary(workless), summary(workOlder)],
+      );
+    }
+    const workEvent = {
+      type: "queue-changed",
+      snapshot: { ...queueSnapshot("agent-ada"), hold: { reason: "server-busy" } },
+    } as const;
+    const workEventWith = encodeTeamProtocolV8BaseCurrentEvent(workEvent, {
+      queueHold: true,
+      queueHoldSignIn: true,
+      queueHoldWork: true,
+    });
+    const workEventWithout = encodeTeamProtocolV8BaseCurrentEvent(workEvent, {
+      queueHold: true,
+      queueHoldSignIn: true,
+    });
+    const decodedWorkEvent = workEventWith ? decodeTeamProtocolV8BaseCurrentEvent(JSON.parse(workEventWith)) : null;
+    const decodedWorkEventWithout = workEventWithout
+      ? decodeTeamProtocolV8BaseCurrentEvent(JSON.parse(workEventWithout))
+      : null;
+    check(
+      "a queue-changed event keeps the main chat work hold only for a client with queue-hold-work-v1",
+      decodedWorkEvent?.kind === "known" &&
+        decodedWorkEvent.event.type === "queue-changed" &&
+        isDeepStrictEqual(decodedWorkEvent.event.snapshot.hold, { reason: "server-busy" }) &&
+        decodedWorkEventWithout?.kind === "known" &&
+        decodedWorkEventWithout.event.type === "queue-changed" &&
+        decodedWorkEventWithout.event.snapshot.hold === undefined,
+      [workEventWith, workEventWithout],
+    );
     queueSnapshotHold = null;
   }
 
@@ -13743,6 +13935,125 @@ try {
     assert.throws(() => teamHttpCodec(TEAM_PROTOCOL_V10).decodeResponse("GET", path, 200, invalid, queueWelcome));
     assert.throws(() => decodeTeamProtocolV10WebRtcHttpResponse("GET", path, 200, invalid, queueWelcome));
     assert.throws(() => withQueueEventWelcome(event, { type: "queue-changed", snapshot: invalid }));
+  }
+
+  {
+    const path = TEAM_API_ROUTES.agent.queue("agent-ada");
+    const read = (headers?: Record<string, string>, protocol: number = TEAM_PROTOCOL_V10) =>
+      call("GET", path, { token: bobToken, protocol, ...(headers ? { headers } : {}) });
+    queueSnapshotNotice = {
+      id: "delivery-notice",
+      messageId: "message-notice",
+      recipientAgentId: "agent-ada",
+      sender: { kind: "agent", agentId: "agent-oc" },
+      text: "Status: blocked\nResult: OpenBot note, not written by this teammate: the teammate's turn stopped when OpenBot or its provider restarted, before the teammate answered.",
+      attachments: [],
+      replyToMessageId: "message-request",
+      status: "queued",
+      position: 2,
+      turnId: null,
+      error: null,
+      createdAt: new Date(0).toISOString(),
+      expectsReply: false,
+      requestOutcome: "interrupted",
+    };
+    const notice = (body: Json | undefined) =>
+      list(field(body, "deliveries")).find((delivery) => field(delivery, "id") === "delivery-notice");
+    const marked = await read(teamCapabilityHeaders(TEAM_PROTOCOL_V10, CLIENT_CAPABILITIES));
+    const decoded =
+      marked.status === 200 ? decodeTeamProtocolV8CurrentHttpResponse("GET", path, 200, marked.body) : null;
+    check(
+      "a client with queue-request-outcome-v1 reads that a teammate reply is the notice of an interrupted request, and its decoder keeps it",
+      marked.status === 200 &&
+        field(notice(marked.body), "requestOutcome") === "interrupted" &&
+        isQueueSnapshot(decoded) &&
+        decoded.deliveries.some(
+          (delivery) =>
+            delivery.id === "delivery-notice" &&
+            delivery.requestOutcome === "interrupted" &&
+            delivery.expectsReply === false,
+        ),
+      [summary(marked), decoded],
+    );
+    const plain = await read(
+      teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilitiesWithout(QUEUE_REQUEST_OUTCOME_CAPABILITY)),
+    );
+    const older = await read(undefined, TEAM_PROTOCOL_V9);
+    check(
+      "a client without queue-request-outcome-v1, and a protocol 9 client, read the notice without the mark, as before",
+      plain.status === 200 &&
+        notice(plain.body) !== undefined &&
+        field(notice(plain.body), "requestOutcome") === undefined &&
+        older.status === 200 &&
+        notice(older.body) !== undefined &&
+        field(notice(older.body), "requestOutcome") === undefined,
+      [summary(plain), summary(older)],
+    );
+    const unknown = decodeTeamProtocolV8CurrentHttpResponse(
+      "GET",
+      path,
+      200,
+      isDynamicRecord(marked.body)
+        ? {
+            ...marked.body,
+            deliveries: list(field(marked.body, "deliveries")).map((delivery) =>
+              isDynamicRecord(delivery) && delivery.id === "delivery-notice"
+                ? { ...delivery, requestOutcome: "expired" }
+                : delivery,
+            ),
+          }
+        : marked.body,
+    );
+    check(
+      "a client ignores a request outcome from a newer host that it does not know",
+      isQueueSnapshot(unknown) && unknown.deliveries.every((delivery) => delivery.requestOutcome === undefined),
+      unknown,
+    );
+    const active = await call("POST", AGENT_ACTIVE_QUEUES_ROUTES.list, {
+      token: bobToken,
+      json: { agentIds: ["agent-ada"] },
+      capabilities: [AGENT_HIDDEN_CAPABILITY, AGENT_ACTIVE_QUEUES_CAPABILITY],
+    });
+    const newerOutcome = decodeAgentActiveQueues(
+      teamSideRouteCodec(AGENT_ACTIVE_QUEUES_ROUTES.list)?.response(
+        AGENT_ACTIVE_QUEUES_ROUTES.list,
+        200,
+        isDynamicRecord(active.body)
+          ? {
+              ...active.body,
+              queues: list(field(active.body, "queues")).map((queue) =>
+                isDynamicRecord(queue)
+                  ? {
+                      ...queue,
+                      deliveries: list(field(queue, "deliveries")).map((delivery) =>
+                        isDynamicRecord(delivery) && delivery.requestOutcome !== undefined
+                          ? { ...delivery, requestOutcome: "expired" }
+                          : delivery,
+                      ),
+                    }
+                  : queue,
+              ),
+            }
+          : active.body,
+      ),
+    );
+    check(
+      "the read of all open work ignores a request outcome from a newer host that it does not know",
+      newerOutcome.queues.length > 0 &&
+        newerOutcome.queues.every((queue) =>
+          queue.deliveries.every((delivery) => delivery.requestOutcome === undefined),
+        ),
+      newerOutcome,
+    );
+    check(
+      "the read of all open work keeps the request outcome of the notice",
+      active.status === 200 &&
+        list(field(active.body, "queues"))
+          .flatMap((queue) => list(field(queue, "deliveries")))
+          .some((delivery) => field(delivery, "requestOutcome") === "interrupted"),
+      summary(active),
+    );
+    queueSnapshotNotice = null;
   }
 
   {
@@ -14418,8 +14729,8 @@ try {
         cookiesOnly.status === 200 &&
         isDeepStrictEqual(cookiesOnly.body, { cookies: 1, storage: 0 }) &&
         isDeepStrictEqual(callsOf("importSignIn"), [
-          ["tab-1", 1, "https://shop.example", 1],
-          ["tab-1", 1, null, 0],
+          ["tab-1", 1, "https://shop.example", 1, false],
+          ["tab-1", 1, null, 0, false],
         ]),
       [summary(imported), summary(cookiesOnly)],
     );
@@ -14437,6 +14748,45 @@ try {
       "an origin with a path, or an unknown field, gets 400 and sets nothing",
       withPath.status === 400 && extra.status === 400 && callsOf("importSignIn").length === 2,
       [summary(withPath), summary(extra)],
+    );
+  }
+
+  {
+    await checkAdvertised(
+      "the host advertises browser-sign-in-site-v1 to a protocol 10 peer only",
+      BROWSER_SIGN_IN_SITE_CAPABILITY,
+      TEAM_PROTOCOL_V10,
+    );
+    const callsBefore = callsOf("importSignIn").length;
+    const cookie = {
+      name: "manager",
+      value: "fixture",
+      domain: "manager.shop.example",
+      path: "/",
+      secure: true,
+      httpOnly: true,
+      sameSite: "lax",
+      expirationDate: null,
+    };
+    const storage = { origin: "https://account.shop.example", entries: [{ name: "token", value: "fixture" }] };
+    const json = { tabId: "tab-1", cookies: [cookie], storage };
+    const protocol = TEAM_PROTOCOL_V10;
+    const imported = await call("POST", BROWSER_SIGN_IN_SITE_ROUTES.import, { token: bobToken, json, protocol });
+    const extra = await call("POST", BROWSER_SIGN_IN_SITE_ROUTES.import, {
+      token: bobToken,
+      json: { ...json, sites: [] },
+      protocol,
+    });
+    check(
+      "the whole-site sign-in route takes the storage route body, asks the host for the whole site, and a client does not send the name",
+      !teamCapabilitiesForProtocol(protocol).some((capability) => capability === BROWSER_SIGN_IN_SITE_CAPABILITY) &&
+        imported.status === 200 &&
+        isDeepStrictEqual(decodeBrowserSignInStorageResult(imported.body), { cookies: 1, storage: 1 }) &&
+        extra.status === 400 &&
+        isDeepStrictEqual(callsOf("importSignIn").slice(callsBefore), [
+          ["tab-1", 1, "https://account.shop.example", 1, true],
+        ]),
+      [summary(imported), summary(extra)],
     );
   }
 

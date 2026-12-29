@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { composedCustomModelId, isAgentModel } from "@openbot/contracts/ipc";
 import { TRANSLATED_LOCALES } from "@openbot/i18n";
@@ -14,7 +14,8 @@ import type { AgentClient } from "../src/backend/agent-client";
 import { resolveOpencodeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { CustomProviderConfig } from "../src/backend/opencode-config";
-import { getArray, getString, isRecord } from "../src/backend/protocol";
+import { createPiCustomEndpointExtension } from "../src/backend/pi-custom-endpoints";
+import { getArray, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { createModelReasoningSupport } from "../src/main/model-reasoning-probe";
 import { freePort } from "./free-port";
@@ -281,6 +282,18 @@ const limitRefusals: readonly {
     shown: null,
   },
 ];
+const ANSWERED_PATH = "/answered/";
+const UPSTREAM_DNS_FAILURE = "fetch failed (cause: ENOTFOUND: getaddrinfo ENOTFOUND upstream.example)";
+const answeredFailures = [
+  { id: "dns-502", status: 502, message: UPSTREAM_DNS_FAILURE },
+  {
+    id: "refused-502",
+    status: 502,
+    message: "fetch failed (cause: ECONNREFUSED: connect ECONNREFUSED 203.0.113.5:443)",
+  },
+  { id: "dns-400", status: 400, message: UPSTREAM_DNS_FAILURE },
+] as const;
+const CLOSED_ENDPOINT = { id: "closed", host: "127.0.0.1:9" } as const;
 const modelLimits = [
   { config: { id: "capped-model", name: "Capped model", contextWindow: 131_072, maxOutput: 16_384 }, expected: 16_384 },
   { config: { id: "wide-model", name: "Wide model", contextWindow: 131_072 }, expected: 16_384 },
@@ -338,7 +351,29 @@ const WORDED_REFUSALS: readonly { id: string; message: string; levels: string | 
     message: "Invalid verbosity for this reasoning effort. Supported values are: low, high",
     levels: null,
   },
+  {
+    id: "chinese",
+    message: "该模型始终思考，不支持关闭思考；请使用 low、high 或 max。",
+    levels: "low, high, max",
+  },
+  {
+    id: "chinese-names-refused",
+    message: "推理强度 medium 不受支持，仅支持：low、high、max",
+    levels: "low, high, max",
+  },
+  { id: "chinese-traditional", message: "此模型不支援關閉思考；請使用 low 或 high。", levels: "low, high" },
+  {
+    id: "chinese-refused-value-listed",
+    message: "思考强度 medium 暂不可用；请使用 low、medium 或 high。",
+    levels: null,
+  },
 ];
+const OTHER_SETTING_REFUSAL = {
+  id: "chinese-other-setting",
+  message: "该推理模型不支持此 service_tier；请使用 low 或 max。",
+};
+const SAVED_HIGH_MODEL = "saved-high-model";
+const NOT_THINKING = new Set([PLAIN_MODEL, SAVED_HIGH_MODEL]);
 const VISION_MODEL = "vision-model";
 const TEXT_MODEL = "text-model";
 const VENDOR_MODELS = ["@cf/openai/gpt-oss-120b", "OpenAI GPT OSS 120B"] as const;
@@ -387,6 +422,8 @@ interface Report {
   paymentRefusals?: { endpoint: string; error: string | null; cause: string | null }[];
   limitRefusals?: { endpoint: string; error: string | null; shown: string | null; cause: string | null }[];
   thinkingLimits: { model: string; limits: (number | null)[]; errors: (string | null)[] }[];
+  answeredFailures?: { endpoint: string; error: string | null; refusedRequest: boolean }[];
+  closedEndpoint?: { endpoint: string; error: string | null };
   error?: string;
 }
 
@@ -465,11 +502,23 @@ function chunk(model: string, content: string | null): string {
   return `data: ${JSON.stringify(value)}\n\n`;
 }
 
+const KOBOLDCPP_SHOW = {
+  license: "Ollama Emulation. Running on KoboldCpp",
+  modelfile: "KoboldCpp",
+  capabilities: ["completion", "tools"],
+  details: {},
+  model_info: {},
+};
+let atOllamaAddress: "ollama" | "koboldcpp" | "other" = "ollama";
 const server = createServer((request: IncomingMessage, response: ServerResponse) => {
   void (async () => {
     const read = await readRequest(request);
     const { model, stream } = read;
     const path = request.url ?? "";
+    if (path.startsWith("/api/") && atOllamaAddress === "other") {
+      response.writeHead(404).end();
+      return;
+    }
     if (path.startsWith("/api/")) {
       report.ollamaRequests.push(path);
       response.writeHead(200, { "content-type": "application/json" });
@@ -477,7 +526,14 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
         JSON.stringify(
           path === "/api/version"
             ? { version: "0.0.0-e2e" }
-            : { capabilities: model === PLAIN_MODEL ? ["completion", "tools"] : ["completion", "tools", "thinking"] },
+            : atOllamaAddress === "koboldcpp"
+              ? KOBOLDCPP_SHOW
+              : {
+                  modelfile: `# Modelfile generated by "ollama show"\nFROM ${model}\n`,
+                  capabilities: NOT_THINKING.has(model ?? "")
+                    ? ["completion", "tools"]
+                    : ["completion", "tools", "thinking"],
+                },
         ),
       );
       return;
@@ -510,7 +566,8 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
       );
       return;
     }
-    const worded = path.startsWith(WORDED_PATH) && WORDED_REFUSALS.find(({ id }) => id === model);
+    const worded =
+      path.startsWith(WORDED_PATH) && [...WORDED_REFUSALS, OTHER_SETTING_REFUSAL].find(({ id }) => id === model);
     if (worded) {
       const refused = jsonRefusal(400, worded.message);
       response.writeHead(refused.status, { "content-type": refused.type });
@@ -530,6 +587,12 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
         ...(limited.waits ? { "retry-after": String(limited.waits.seconds), "x-should-retry": "false" } : {}),
       });
       response.end(limited.plainText ? limited.message : JSON.stringify({ error: { message: limited.message } }));
+      return;
+    }
+    const failure = answeredFailures.find(({ id }) => path.startsWith(`${ANSWERED_PATH}${id}/`));
+    if (failure) {
+      response.writeHead(failure.status, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: { message: failure.message } }));
       return;
     }
     if (!path.startsWith(KEYED_PATH)) report.requests.push({ path, ...read });
@@ -663,28 +726,84 @@ try {
       { id: TEXT_MODEL, name: "Text model", inputs: [] },
       { id: PLAIN_MODEL, name: "Plain model" },
       ...VENDOR_MODELS.map((id) => ({ id, name: id })),
+      { id: SAVED_HIGH_MODEL, name: "Saved high model", reasoningEfforts: ["high"] },
     ],
   };
   const reasoning = createModelReasoningSupport(() => [endpoint]);
   assert.deepEqual(
     await Effect.runPromise(reasoning.refresh()),
-    { changed: true, unreachable: false },
+    { changed: ["opencode"], unreachable: false },
     "The first answer must count as a change.",
   );
-  assert.deepEqual([...(reasoning.configs()[0]?.endpointEfforts ?? [])], [[PLAIN_MODEL, []]]);
+  const answered = reasoning.configs()[0];
+  assert.deepEqual([...(answered?.endpointEfforts ?? [])].sort(), [
+    [PLAIN_MODEL, []],
+    [SAVED_HIGH_MODEL, []],
+  ]);
+  assert.deepEqual(
+    answered?.models.filter((model) => model.reasoningEfforts).map((model) => [model.id, model.reasoningEfforts]),
+    [
+      [EFFORT_MODEL, [...SAVED_EFFORTS]],
+      [NO_EFFORT_MODEL, []],
+      [SAVED_HIGH_MODEL, []],
+    ],
+    "Only a model that cannot think must lose its saved efforts.",
+  );
   assert.deepEqual(
     await Effect.runPromise(reasoning.refresh()),
-    { changed: false, unreachable: false },
+    { changed: [], unreachable: false },
     "The same answer must not count as a change.",
   );
   const down = createModelReasoningSupport(() => [{ ...endpoint, baseUrl: "http://127.0.0.1:9/v1" }]);
-  assert.deepEqual(await Effect.runPromise(down.refresh()), { changed: false, unreachable: true });
+  assert.deepEqual(await Effect.runPromise(down.refresh()), { changed: [], unreachable: true });
   assert.equal(down.configs()[0]?.endpointEfforts, undefined);
   assert.equal(
     report.ollamaRequests.filter((path) => path === "/api/show").length,
-    2 * endpoint.models.filter((model) => model.reasoningEfforts === undefined).length,
-    "The probe must ask only about the models with no saved efforts.",
+    2 * endpoint.models.filter((model) => model.reasoningEfforts?.length !== 0).length,
+    "The probe must skip only the models saved with No reasoning.",
   );
+  const piReasoning = createModelReasoningSupport(() => [{ ...endpoint, harness: "pi" }]);
+  assert.deepEqual(await Effect.runPromise(piReasoning.refresh()), { changed: ["pi"], unreachable: false });
+  const piExtension = await runCauseEffect(
+    createPiCustomEndpointExtension(piReasoning.configs(), join(root, "pi-extension")),
+  );
+  assert.ok(piExtension, "Pi must get the custom endpoint.");
+  const piModels = getArray(
+    JSON.parse(await readFile(join(dirname(piExtension.path), "endpoints.json"), "utf8"))[0],
+    "models",
+  );
+  const piLevels = (id: string) =>
+    getRecord(
+      piModels.find((model) => getString(model, "id") === id),
+      "thinkingLevelMap",
+    );
+  assert.ok(piLevels(EFFORT_MODEL), "Pi must keep the saved efforts of a model that can think.");
+  assert.ok(
+    piModels.some((model) => getString(model, "id") === SAVED_HIGH_MODEL),
+    "Pi must list the saved model.",
+  );
+  assert.equal(
+    piLevels(SAVED_HIGH_MODEL),
+    null,
+    "Pi must not mark a model that cannot think as a thinking model, also when it has saved efforts.",
+  );
+  await runCauseEffect(piExtension.close());
+  for (const server of ["koboldcpp", "other"] as const) {
+    for (const [harness, support] of [
+      ["pi", piReasoning],
+      ["opencode", reasoning],
+    ] as const) {
+      atOllamaAddress = server;
+      assert.deepEqual(await Effect.runPromise(support.refresh()), { changed: [harness], unreachable: false });
+      assert.deepEqual(
+        support.configs()[0]?.models,
+        endpoint.models,
+        `The saved efforts must come back when the server at the address of Ollama is now: ${server}.`,
+      );
+      atOllamaAddress = "ollama";
+      assert.deepEqual(await Effect.runPromise(support.refresh()), { changed: [harness], unreachable: false });
+    }
+  }
 
   const cli = await runCauseEffect(resolveOpencodeCli({ bundledExecutable: process.env.OPENCODE_CLI }));
   report.openCodeVersion = cli.version;
@@ -774,6 +893,27 @@ try {
   for (const request of plainRequests) {
     assert.equal(request.reasoningEffort, null, `${PLAIN_MODEL} must get no reasoning effort.`);
   }
+  const savedHigh = getArray(listed, "data").find(
+    (model) => getString(model, "model") === `${ENDPOINT}/${SAVED_HIGH_MODEL}`,
+  );
+  assert.equal(
+    isRecord(savedHigh) && savedHigh.reasoningEffortConfigurable,
+    false,
+    "A model that cannot reason must offer no effort choice, also when it has saved efforts.",
+  );
+  const savedHighThread = await startThread(client, { cwd: workspace, model: `${ENDPOINT}/${SAVED_HIGH_MODEL}` });
+  const savedHighTurn = await runTurn(client, savedHighThread, {
+    effort: "high",
+    text: "Say one word.",
+    timeoutMs: 120_000,
+  });
+  report.turns.push(savedHighTurn);
+  assert.equal(savedHighTurn.error, null, `The turn on ${SAVED_HIGH_MODEL} failed: ${savedHighTurn.error}`);
+  const savedHighRequests = report.requests.filter((request) => request.model === SAVED_HIGH_MODEL);
+  assert.ok(savedHighRequests.length > 0, `The endpoint got no request for ${SAVED_HIGH_MODEL}.`);
+  for (const request of savedHighRequests) {
+    assert.equal(request.reasoningEffort, null, `${SAVED_HIGH_MODEL} must get no reasoning effort.`);
+  }
   const effortRequests = report.requests.filter((request) => request.model === EFFORT_MODEL);
   assert.ok(effortRequests.length > 0, `The endpoint got no request for ${EFFORT_MODEL}.`);
   for (const request of effortRequests) {
@@ -855,6 +995,7 @@ try {
     EFFORT_MODEL,
     NO_EFFORT_MODEL,
     PLAIN_MODEL,
+    SAVED_HIGH_MODEL,
     VISION_MODEL,
     TEXT_MODEL,
     ...VENDOR_MODELS,
@@ -980,9 +1121,9 @@ try {
   await stopClients([beforeList]);
 
   const brokenKey = createModelReasoningSupport(() => [{ ...gateway, apiKey: "sk-\u2026" }]);
-  assert.deepEqual(await Effect.runPromise(brokenKey.refresh()), { changed: false, unreachable: false });
-  assert.deepEqual(await Effect.runPromise(gatewayReasoning.refresh()), { changed: true, unreachable: false });
-  assert.deepEqual(await Effect.runPromise(gatewayReasoning.refresh()), { changed: false, unreachable: false });
+  assert.deepEqual(await Effect.runPromise(brokenKey.refresh()), { changed: [], unreachable: false });
+  assert.deepEqual(await Effect.runPromise(gatewayReasoning.refresh()), { changed: ["opencode"], unreachable: false });
+  assert.deepEqual(await Effect.runPromise(gatewayReasoning.refresh()), { changed: [], unreachable: false });
   const afterList = startGateway();
   report.effortsAfterList = await gatewayEfforts(afterList);
   assert.deepEqual(report.effortsAfterList, {
@@ -1019,7 +1160,7 @@ try {
         id: WORDED_ENDPOINT,
         name: "Worded",
         baseUrl: `${origin}${WORDED_PATH}`,
-        models: WORDED_REFUSALS.map(({ id }) => ({ id, name: id })),
+        models: [...WORDED_REFUSALS, OTHER_SETTING_REFUSAL].map(({ id }) => ({ id, name: id })),
       },
     ],
     mcpServers: () => [],
@@ -1027,13 +1168,12 @@ try {
   });
   clients.push(wordedClient);
   wordedClient.start();
-  report.effortRefusals = await Promise.all(
-    WORDED_REFUSALS.map(async ({ id, message }) => {
-      const session = await startThread(wordedClient, { cwd: workspace, model: `${WORDED_ENDPOINT}/${id}` });
-      const { error } = await runTurn(wordedClient, session, { effort: "medium", timeoutMs: 60_000 });
-      return { message, error };
-    }),
-  );
+  const shownRefusal = async ({ id, message }: { id: string; message: string }) => {
+    const session = await startThread(wordedClient, { cwd: workspace, model: `${WORDED_ENDPOINT}/${id}` });
+    const { error } = await runTurn(wordedClient, session, { effort: "medium", timeoutMs: 60_000 });
+    return { message, error };
+  };
+  report.effortRefusals = await Promise.all(WORDED_REFUSALS.map(shownRefusal));
   assert.deepEqual(
     report.effortRefusals.map(({ error }) => error),
     WORDED_REFUSALS.map(({ levels }) =>
@@ -1043,7 +1183,64 @@ try {
     ),
     "An effort refusal must show the accepted efforts only when the endpoint lists them clearly.",
   );
+  const otherSetting = await shownRefusal(OTHER_SETTING_REFUSAL);
+  report.effortRefusals.push(otherSetting);
+  assert.ok(
+    otherSetting.error?.includes(OTHER_SETTING_REFUSAL.message),
+    `A refusal of another setting must keep its own text: ${otherSetting.error}`,
+  );
   await stopClients([wordedClient]);
+
+  const failing = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () => [
+      ...answeredFailures.map(({ id }) => ({
+        ...endpoint,
+        id,
+        name: id,
+        baseUrl: `${origin}${ANSWERED_PATH}${id}/v1`,
+      })),
+      { ...endpoint, id: CLOSED_ENDPOINT.id, name: CLOSED_ENDPOINT.id, baseUrl: `http://${CLOSED_ENDPOINT.host}/v1` },
+    ],
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "provider-state"),
+  });
+  clients.push(failing);
+  const refusedThreads = new Set<string>();
+  failing.on("notification", ({ method, params }) => {
+    const threadId = getString(params, "threadId");
+    if (method === "error" && threadId && isRecord(params) && params.refusedRequest === true)
+      refusedThreads.add(threadId);
+  });
+  failing.start();
+  const failingTurn = async (id: string) => {
+    const failingThread = await startThread(failing, { cwd: workspace, model: `${id}/${AGENT_MODEL}` });
+    const { error } = await runTurn(failing, failingThread, { text: "Say one word.", timeoutMs: 180_000 });
+    return { endpoint: id, error, refusedRequest: refusedThreads.has(failingThread) };
+  };
+  [report.closedEndpoint, ...report.answeredFailures] = await Promise.all([
+    failingTurn(CLOSED_ENDPOINT.id),
+    ...answeredFailures.map(({ id }) => failingTurn(id)),
+  ]);
+  assert.deepEqual(
+    report.answeredFailures,
+    answeredFailures.map(({ id, message }) => ({
+      endpoint: id,
+      error: sourceText("error.provider.opencodeProviderFailed", { detail: message }),
+      refusedRequest: false,
+    })),
+    "An endpoint that answers with a network error of its upstream is not unreachable and does not refuse the chat (#35775).",
+  );
+  assert.ok(
+    report.closedEndpoint.error?.startsWith(
+      sourceText("error.provider.customEndpointRefused", {
+        provider: CLOSED_ENDPOINT.id,
+        host: CLOSED_ENDPOINT.host,
+        detail: "",
+      }),
+    ),
+    `A closed endpoint must keep its own text: ${report.closedEndpoint.error}`,
+  );
 
   const paid = requireProviderDriver("opencode").createClient(cli, 60_000, {
     apiKey: () => null,

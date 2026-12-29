@@ -13,7 +13,7 @@ export const messages = {
   "error.update.notInstalled":
     "Ostatnie ponowne uruchomienie nie zainstalowało aktualizacji. Uruchom ponownie, aby spróbować jeszcze raz.",
   "error.update.notInstalledAgain":
-    "Aktualizacja znowu się nie zainstalowała. Uruchom ponownie, aby otworzyć stronę pobierania, i zainstaluj OpenBot z tej strony.",
+    "Aktualizacja znowu się nie zainstalowała. Pobierz OpenBot ze strony openbot.run/download i zainstaluj go ręcznie.",
   "error.update.needsAdministrator":
     "OpenBot nie mógł sam zainstalować aktualizacji, ponieważ macOS prosi o hasło administratora, aby zastąpić OpenBot. Kliknij Restart na tym komputerze, a potem wpisz hasło.",
   "error.update.downloadFailed": "Nie udało się pobrać aktualizacji. Spróbuj ponownie.",

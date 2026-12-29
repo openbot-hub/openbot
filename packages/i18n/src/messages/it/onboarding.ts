@@ -118,6 +118,8 @@ export const messages = {
   "onboarding.server.label": "Seleziona il provider di IA per questo server",
   "onboarding.server.hint": "La sessione rimane su questo server.",
   "onboarding.server.continue": "Prosegui",
+  "onboarding.server.saveFailed": "OpenBot non è riuscito a salvare il provider di IA di {server}.",
+  "onboarding.server.saveFailedHint": "Sceglilo in Impostazioni server → Provider.",
   "onboarding.chat.title": "Ciao, sono OpenBot.",
   "onboarding.chat.plan": "Paghi già uno di questi?",
   "onboarding.chat.plans.free": "No, inizia gratis",

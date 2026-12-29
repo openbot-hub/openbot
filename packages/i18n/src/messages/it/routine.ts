@@ -332,6 +332,8 @@ export const messages = {
 
   "routine.webhook.hostRemoved":
     "Questo OpenBot è stato rimosso dal tuo account, quindi questo endpoint non funziona più. Ricollegalo per ottenere un nuovo endpoint e dallo al mittente.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot non riesce a leggere il segreto di firma di questa routine, quindi rifiuta ogni richiesta. Crea un nuovo segreto e dallo al mittente.",
   "routine.webhook.connectAgain": "Ricollega",
   "routine.webhook.connectAgainFailed": "Impossibile ricollegare questo OpenBot. Riprova.",
   "routine.webhook.events": "Eventi",
@@ -395,6 +397,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Attendi ed esegui dopo il ripristino",
   "routine.settings.limitPolicy.skip": "Ignora questa esecuzione",
   "routine.settings.missedPolicy": "Se OpenBot era chiuso all’ora prevista",
+  "routine.settings.missedPolicyBusy": "Se OpenBot era chiuso o occupato all’ora prevista",
   "routine.settings.missedPolicy.skip": "Ignora questa esecuzione",
   "routine.settings.missedPolicy.runOnce": "Esegui una volta all’apertura di OpenBot",
 

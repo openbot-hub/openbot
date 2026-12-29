@@ -41,6 +41,7 @@ import {
   runTurn,
   startThread,
   stopClients,
+  type TurnResult,
   waitForProvider,
   xorCipher,
 } from "./provider-fakes/host";
@@ -119,13 +120,27 @@ const BUDGET_NOTICE =
   "No response was returned because static system messages and tool definitions exceed this model's context budget.";
 const CHECK_NOTICE =
   "That content did not pass our automated check. Try asking again - a small rephrase usually helps.";
-const NO_WORK_FLAVORS = ["hermes", "copilot", "other-agent"] as const;
+const QUOTA_ERROR = sourceText("error.provider.antigravityQuotaLocked", {
+  detail:
+    "Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 167h47m26s.",
+});
+const QUOTA_PERIOD_ERROR = sourceText("error.provider.antigravityQuotaReached", {
+  detail: "You have reached your current quota for this period. Your limit will reset in 6 days, 22 hours.",
+});
+const NO_WORK_FLAVORS = ["hermes", "copilot", "agy", "omp", "other-agent"] as const;
 const RESENT_NOTICE = "BUDGET_RESENT";
 const NO_WORK_CASES = [
   ["BUDGET", "context_too_long", BUDGET_NOTICE],
   ["CHECK", "content_blocked", CHECK_NOTICE],
   ["CHECK_USAGE", "content_blocked", CHECK_NOTICE],
   ["BUDGET_QUOTED", null, null],
+  ["QUOTA", "usage_limit", QUOTA_ERROR],
+  ["QUOTA_CODED", "usage_limit", QUOTA_ERROR],
+  ["QUOTA_HEADED", "usage_limit", QUOTA_ERROR],
+  ["QUOTA_PERIOD", "usage_limit", QUOTA_PERIOD_ERROR],
+  ["QUOTA_HEADED_QUOTED", null, null],
+  ["QUOTA_QUOTED", null, null],
+  ["QUOTA_MENTIONED", null, null],
   ["TEXT_ONLY", null, null],
 ] as const;
 
@@ -322,6 +337,21 @@ const HERMES_REASONING_BLOCK_CASES = [
   ["BLOCK_INDENTED", "    bun install", []],
 ] as const;
 
+const RESENT_ANSWER = `${BLOCK_ANSWER}\n\n⚠️ File-mutation verifier: 1 file edit(s) FAILED this turn.`;
+const RESENT_CASES = [
+  ["CHUNKS", RESENT_ANSWER, `\n${BLOCK_ANSWER}\n\n${RESENT_ANSWER}`],
+  ["ONE_CHUNK", RESENT_ANSWER, `\n${BLOCK_ANSWER}\n\n${RESENT_ANSWER}`],
+  ["SHORT", "ha ha", "ha ha"],
+  ["HEADING", "Plan A\n\nPlan A is ready.", "Plan A\n\nPlan A is ready."],
+  ["MORE_TEXT", `${BLOCK_ANSWER}\n\nSend it on Monday.`, `${BLOCK_ANSWER}\n\nSend it on Monday.`],
+] as const;
+const RESENT_AGENTS = [
+  { command: "hermes", agentName: "hermes-agent", resends: true },
+  { command: "run-hermes", agentName: "hermes-agent", resends: true },
+  { command: "python3", agentName: "hermes-agent", resends: true },
+  { command: "other-agent", agentName: "other-agent", resends: false },
+] as const;
+
 interface HermesBlockCase {
   flavor: string;
   prompt: string;
@@ -493,8 +523,39 @@ async function runCopilotSessionWork(
 
   const lost = await run("LOST");
   assert.equal(lost.status, "failed", `${name}: a lost session fails the message.`);
-  await exited;
-  return { name, parallel, background, failed, server, during, steered, declined, lost, ownTurns, steps, waits };
+  let reopened: { refused: string; afterLost: TurnResult; afterRefusal: TurnResult } | null = null;
+  if (provider === "copilot") await exited;
+  else {
+    const afterLost = await run("HELLO");
+    assert.equal(afterLost.reply, "A plain answer.", `${name}: the chat answers after a lost session.`);
+    await runCauseEffect(client.releaseIdleThreads());
+    const refused = await runCauseEffect(
+      client.request("thread/resume", { threadId: thread, model: "refused", cwd }, (value) => value),
+    ).then(
+      () => "opened",
+      (error: Error) => error.message,
+    );
+    assert.match(refused, /fetch failed/u, `${name}: a refused model setting fails the opening of a saved chat.`);
+    await runCauseEffect(client.request("thread/resume", { threadId: thread, cwd }, (value) => value));
+    const afterRefusal = await run("HELLO");
+    assert.equal(afterRefusal.reply, "A plain answer.", `${name}: the chat answers after the refused setting.`);
+    reopened = { refused, afterLost, afterRefusal };
+  }
+  return {
+    name,
+    parallel,
+    background,
+    failed,
+    server,
+    during,
+    steered,
+    declined,
+    lost,
+    reopened,
+    ownTurns,
+    steps,
+    waits,
+  };
 }
 
 async function runHermesLateReply(
@@ -781,6 +842,7 @@ interface Report {
   copilotSessionWork: Awaited<ReturnType<typeof runCopilotSessionWork>>[];
   copilotErrors: { flavor: string; name: string; cause: string | null; status: string | null; error: string | null }[];
   hermesReasoningBlocks: HermesBlockCase[];
+  resentAnswers: { command: string; prompt: string; answers: string[] }[];
   hermesUnlistedModels: HermesUnlistedModel[];
   hermesLateReplies: HermesLateReply[];
   hermesHelperSessions: HermesHelperSessions[];
@@ -1178,6 +1240,7 @@ const report: Report = {
   copilotSessionWork: [],
   copilotErrors: [],
   hermesReasoningBlocks: [],
+  resentAnswers: [],
   hermesUnlistedModels: [],
   hermesLateReplies: [],
   hermesHelperSessions: [],
@@ -1447,6 +1510,29 @@ try {
     const lost = await runTurn(hermesClient, threadId, { text: "FAIL:GATEWAY", timeoutMs: 10_000 });
     assert.equal(lost.error, HERMES_LOST);
     assert.equal(cause, "network");
+  }
+
+  for (const { command, agentName, resends } of RESENT_AGENTS) {
+    const executable = join(root, "resent", command);
+    await installFakeAgent(executable, "hermes-empty-reply", { FAKE_AGENT_NAME: agentName });
+    const client = new AcpAgentClient({ executable, version: "1.0.3", source: "managed" }, 20_000, {
+      provider: "acp",
+      flavor: customAgentFlavor(executable),
+      argv: ["acp"],
+      env: {},
+      label: "Custom agent",
+      signInMessage: "Sign in to the fake agent.",
+    });
+    clients.push(client);
+    client.start();
+    const threadId = await startThread(client, { cwd: workspace });
+    for (const [prompt, answer, received] of RESENT_CASES)
+      for (const ids of ["ID", "NO_ID"]) {
+        const result = await runItemsTurn(client, threadId, `RESENT:${prompt}:${ids}`);
+        report.resentAnswers.push({ command, prompt: `${prompt}:${ids}`, answers: result.answers });
+        const name = `${command} (${agentName}), ${prompt}, ${ids}`;
+        assert.deepEqual(result.answers, [resends ? answer : received], `${name}: the saved answer.`);
+      }
   }
 
   report.hermesHelperSessions = await Promise.all(

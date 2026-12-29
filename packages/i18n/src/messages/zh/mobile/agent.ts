@@ -233,6 +233,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "签名用密钥",
   "mobile.agent.webhook.secretHidden": "签名密钥，已隐藏",
   "mobile.agent.webhook.secretOnce": "请立即复制此密钥。它不会再次显示。",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot 无法读取该自动化任务的签名密钥，因此会拒绝每个请求。请重新生成密钥，并将新密钥提供给发送方。",
   "mobile.agent.webhook.copySecret": "复制此密钥",
   "mobile.agent.webhook.secretUrl": "带密钥的 URL",
   "mobile.agent.webhook.copySecretUrl": "复制带密钥的 URL",
@@ -312,6 +314,7 @@ export const messages = {
   "mobile.agent.record.minute": "分",
   "mobile.agent.record.timeZone": "所在时区",
   "mobile.agent.record.missedPolicy": "如果服务器在计划时间处于关闭状态",
+  "mobile.agent.record.missedPolicyBusy": "如果服务器在计划时间处于关闭或忙碌状态",
   "mobile.agent.record.missedPolicy.skip": "跳过此次运行",
   "mobile.agent.record.missedPolicy.runOnce": "服务器恢复后补跑一次",
   "mobile.agent.record.checkScript": "检查脚本",
@@ -738,7 +741,7 @@ export const messages = {
   "mobile.agent.home.serversFailedBody": "请确认桌面应用已在运行，再试一次。",
   "mobile.agent.home.noServers": "暂无可用的服务器",
   "mobile.agent.home.noServersBody":
-    "请用这个账号打开电脑上的 OpenBot，并在“服务器设置 → 成员”中打开“发布该服务器”。也可以加入一个远程服务器。",
+    "请用这个账号打开电脑上的 OpenBot，并在“服务器选项 → 成员管理”中打开“发布此服务器”。也可以加入一个远程服务器。",
   "mobile.agent.home.chooseServer": "选取服务器",
   "mobile.agent.home.openServers": "打开服务器",
   "mobile.agent.home.noChatOpen": "未打开聊天",
@@ -747,7 +750,7 @@ export const messages = {
   "mobile.agent.home.waiting": "正在等待连接",
   "mobile.agent.home.waitingBody": "连接此服务器后，智能体列表才会加载。",
   "mobile.agent.home.waitingOwnerBody":
-    "请确认 {name} 所在的电脑已开机，且电脑上的 OpenBot 已打开。如果该服务器运行在 OpenBot 桌面应用中，还请确认“服务器设置 → 成员”中的“发布该服务器”已打开。",
+    "请确认 {name} 所在的电脑已开机，且电脑上的 OpenBot 已打开。如果该服务器运行在 OpenBot 桌面应用中，还请确认“服务器选项 → 成员管理”中的“发布此服务器”已打开。",
   "mobile.agent.home.noAgents": "此服务器上没有智能体",
   "mobile.agent.home.noAgentsBody": "添加一个智能体，即可在手机上开始工作。",
   "mobile.agent.home.chatOptions": "聊天选项",

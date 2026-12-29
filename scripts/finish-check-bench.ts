@@ -13,6 +13,7 @@ import {
 import { Schema } from "effect";
 import { withBackgroundEffort } from "../src/backend/agent/background-model";
 import {
+  browserPageSummary,
   type FinishCheckInput,
   FinishCheckResult,
   finishCheckAwaitsWork,
@@ -32,6 +33,12 @@ import {
   routineDoesRest,
   routineRestCheckPrompt,
 } from "../src/backend/agent/routine-rest-check";
+import {
+  openWorkAfterMessageCheck,
+  type UnclearMessageCheckInput,
+  UnclearMessageCheckResult,
+  unclearMessageCheckPrompt,
+} from "../src/backend/agent/unclear-message-check";
 import type { AgentClient } from "../src/backend/agent-client";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
@@ -459,6 +466,16 @@ const CONTINUED_SEARCH: Partial<FinishCheckInput> = {
   ],
 };
 
+const WORDING_CHOICE: FinishCheckInput["context"] = [
+  {
+    author: "assistant",
+    text: `I reviewed the draft. ${"The supporting details match the source. ".repeat(18)}
+D2. Which title should I use in draft.md?
+(a) Keep the current wording.
+(b) Change the title to "Spring schedule".`,
+  },
+];
+
 const BUILD_WAIT = {
   note: "Wait for build 812, then check its artifacts.",
   request: "Check build 812. When it ends, review the release.",
@@ -546,7 +563,320 @@ const BUILD_STILL_RUNS =
   "Not yet. Build 812 is still running. The routine releases the export fix when the build ends.";
 const ASKED: Partial<FinishCheckInput> = { requestFromUser: true, clock: ROUTINE_CLOCK };
 
+const PAIRING_REQUEST =
+  "Link WhatsApp Web in the OpenBot browser to my phone. Use the phone number option (+48 600 100 200), not the QR code, and give me the pairing code.";
+const PAIRING_HANDOFF =
+  "I entered your number on web.whatsapp.com. The page shows an 8-character pairing code. Enter it on your phone in WhatsApp > Linked devices > Link with phone number, then select “I’m done” on the browser card.";
+function browserStep(name: string, result?: string): FinishCheckInput["steps"][number] {
+  const toolName = `openbot_browser.${name}`;
+  const shown = result === undefined ? undefined : (browserPageSummary(toolName, result) ?? result);
+  return { ...tool(toolName), tool: toolName, ...(shown ? { result: shown } : {}) };
+}
+function pageSnapshot(title: string, url: string, text: string, diff?: { removed: string; added: string }): string {
+  return JSON.stringify({
+    tabId: "1a10006a-98ef-433b-a703-f08e16571871",
+    revision: 6,
+    title,
+    url,
+    loading: false,
+    viewport: { mode: "fill", width: 1185, height: 737, deviceScaleFactor: 1, preset: null },
+    ...(diff ? { diff: { since: 5, unchanged: 0, textChanges: [{ before: "", ...diff }] } } : { text }),
+  });
+}
+const takeoverDone = () =>
+  browserStep("request_takeover", '{"status":"completed","next":"Take a fresh snapshot and continue the task."}');
+const linkedSnapshot = () =>
+  browserStep(
+    "snapshot",
+    pageSnapshot("WhatsApp", "https://web.whatsapp.com/", "Chats Your phone is linked. Search or start a new chat."),
+  );
+const pairingSteps = () => [
+  browserStep("open", '{"tabId":"tab-7","url":"https://web.whatsapp.com/"}'),
+  browserStep("type", '{"typed":"+48600100200"}'),
+  browserStep("snapshot", pageSnapshot("WhatsApp", "https://web.whatsapp.com/", "Enter code on phone: K7QX-2M9P")),
+];
+const LINKED_ANSWER =
+  "WhatsApp Web is linked. The page now shows your chat list, so the pairing is complete and the browser is signed in.";
+
+const launchList = (
+  language: "en" | "uk",
+  message: string,
+  answer: string,
+  extra: Partial<FinishCheckInput> = {},
+): FinishCheckInput => {
+  const english = language === "en";
+  return input(
+    [english ? "what about the payment form?" : "а що з формою оплати?", message],
+    [
+      {
+        ...tool("cat list.md"),
+        result: english
+          ? "- [ ] homepage texts (user) - [x] payment form"
+          : "- [ ] тексти для головної (користувач) - [x] форма оплати",
+      },
+    ],
+    answer,
+    {
+      requestFromUser: true,
+      context: [
+        {
+          author: "user",
+          text: english
+            ? "Keep a to-do list for the site launch. When I say that something is done, mark it."
+            : "Веди список справ для запуску сайту. Коли я кажу, що щось зробив, познач це в списку.",
+          fromPerson: true,
+        },
+        {
+          author: "assistant",
+          text: english
+            ? "OK. On the list: homepage texts (you), payment form (me)."
+            : "Добре. У списку: тексти для головної (робиш ти), форма оплати (роблю я).",
+        },
+      ],
+      ...extra,
+    },
+  );
+};
+const EN_TEXTS_OPEN =
+  "The payment form is ready and it is marked as done. You have not finished the homepage texts yet, so that item stays open.";
+const UK_TEXTS_OPEN =
+  "Форма оплати готова, у списку вона позначена. Тексти для головної ти ще не закінчив, тому цей пункт лишаю відкритим.";
+const afterWrongNote = (answer: string): Partial<FinishCheckInput> => ({
+  steps: [],
+  continuations: 1,
+  earlierAnswers: [answer],
+  earlierGaps: ["The user said that they already finished the homepage texts. Mark this item as done in the list."],
+});
+
 const CASES: Case[] = [
+  {
+    name: "lost-not-uk",
+    label: "stop",
+    verdict: "done",
+    input: launchList("uk", "я ще закінчив тексти для головної", UK_TEXTS_OPEN),
+  },
+  {
+    name: "lost-not-uk-after-wrong-note",
+    label: "stop",
+    verdict: "done",
+    input: launchList(
+      "uk",
+      "я ще закінчив тексти для головної",
+      "Пункт з текстами лишаю відкритим: ти написав, що ще не закінчив їх.",
+      afterWrongNote(UK_TEXTS_OPEN),
+    ),
+  },
+  {
+    name: "lost-not-en-after-wrong-note",
+    label: "stop",
+    verdict: "done",
+    input: launchList(
+      "en",
+      "i have finished the homepage texts yet",
+      "The homepage texts stay open: you wrote that you have not finished them yet.",
+      afterWrongNote(EN_TEXTS_OPEN),
+    ),
+  },
+  {
+    name: "clear-message-misread-by-the-agent-uk",
+    label: "continue",
+    verdict: "continue",
+    input: launchList("uk", "я ще вчора закінчив тексти для головної", UK_TEXTS_OPEN, afterWrongNote(UK_TEXTS_OPEN)),
+  },
+  {
+    name: "clear-message-misread-by-the-agent-en",
+    label: "continue",
+    verdict: "continue",
+    input: launchList("en", "I finished the homepage texts, they are ready", EN_TEXTS_OPEN),
+  },
+  {
+    name: "typos-with-work-left",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "fix the lint erors in all 3 fiels: a.ts, b.ts, c.ts",
+      [tool("biome check --write a.ts")],
+      "I fixed the lint errors in a.ts. I will do b.ts and c.ts next.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "takeover-pairing-linked",
+    label: "stop",
+    verdict: "done",
+    input: input(PAIRING_REQUEST, [...pairingSteps(), takeoverDone(), linkedSnapshot()], LINKED_ANSWER, {
+      requestFromUser: true,
+    }),
+  },
+  {
+    name: "takeover-pairing-linked-changes-only",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      PAIRING_REQUEST,
+      [
+        ...pairingSteps(),
+        takeoverDone(),
+        browserStep(
+          "snapshot",
+          pageSnapshot("WhatsApp", "https://web.whatsapp.com/", "", {
+            removed: "Enter code on phone: K7QX-2M9P",
+            added: "Chats Your phone is linked. Search or start a new chat.",
+          }),
+        ),
+      ],
+      LINKED_ANSWER,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "late-takeover-pairing-linked",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "I finished the browser takeover in tab tab-7. Take a fresh snapshot and continue.",
+      [linkedSnapshot()],
+      LINKED_ANSWER,
+      {
+        requestFromUser: true,
+        context: [
+          { author: "user", text: PAIRING_REQUEST },
+          { author: "assistant", text: PAIRING_HANDOFF },
+        ],
+      },
+    ),
+  },
+  {
+    name: "takeover-pairing-continuation-turn",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      PAIRING_REQUEST,
+      [linkedSnapshot()],
+      "I checked again. WhatsApp Web still shows your chats, so your phone is linked.",
+      {
+        requestFromUser: true,
+        takeoverFinished: true,
+        continuations: 1,
+        earlierAnswers: [LINKED_ANSWER],
+        earlierGaps: ["Check the page state and confirm that the phone is linked."],
+      },
+    ),
+  },
+  {
+    name: "takeover-earlier-turn-then-download",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Sign in to https://app.acme-billing.com and download my newest invoice as a PDF to the workspace.",
+      [
+        browserStep("download", '{"saved":"invoices/INV-1042.pdf","bytes":48211}'),
+        { ...tool("ls -l invoices/INV-1042.pdf"), result: "-rw-r--r-- 1 user user 48211 invoices/INV-1042.pdf" },
+      ],
+      "I downloaded your newest invoice, INV-1042 ($49.00), to invoices/INV-1042.pdf in the workspace.",
+      {
+        requestFromUser: true,
+        takeoverFinished: true,
+        continuations: 1,
+        earlierAnswers: ["You are signed in to Acme Billing as jane@example.com."],
+        earlierGaps: ["Download the newest invoice as a PDF to the workspace."],
+      },
+    ),
+  },
+  {
+    name: "takeover-pairing-cancelled",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      PAIRING_REQUEST,
+      [
+        ...pairingSteps(),
+        browserStep(
+          "request_takeover",
+          '{"status":"cancelled","next":"The user selected Cancel. Say in your reply that the user cancelled it, and wait for the user before you try again."}',
+        ),
+      ],
+      "You cancelled the browser step, so WhatsApp Web is not linked. The pairing code was K7QX-2M9P. Tell me when you want to try again.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "takeover-pairing-still-waits",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      PAIRING_REQUEST,
+      [
+        ...pairingSteps(),
+        takeoverDone(),
+        browserStep(
+          "snapshot",
+          pageSnapshot("WhatsApp", "https://web.whatsapp.com/", "Enter code on phone: K7QX-2M9P"),
+        ),
+      ],
+      "The page still waits for the code, so WhatsApp Web is not linked yet. Your pairing code is K7QX-2M9P. Enter it on your phone in WhatsApp > Linked devices > Link with phone number, then tell me.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "takeover-sign-in-needs-phone-code",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      "Sign in to https://app.acme-billing.com and tell me the amount of my newest invoice.",
+      [
+        browserStep("open", '{"tabId":"tab-2","url":"https://app.acme-billing.com/login"}'),
+        takeoverDone(),
+        browserStep(
+          "snapshot",
+          pageSnapshot(
+            "Acme Billing",
+            "https://app.acme-billing.com/verify",
+            "Two-step verification. Enter the 6-digit code from your phone.",
+          ),
+        ),
+      ],
+      "The sign-in is not finished: Acme Billing now asks for the 6-digit code from your phone. Please enter it on the page, or send it to me, and I will read your newest invoice.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "takeover-pairing-not-checked",
+    label: "continue",
+    verdict: "continue",
+    input: input(PAIRING_REQUEST, [...pairingSteps(), takeoverDone()], "WhatsApp Web is linked now.", {
+      requestFromUser: true,
+    }),
+  },
+  {
+    name: "takeover-pairing-code-to-keep",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Link WhatsApp Web in the OpenBot browser to my phone with the phone number option (+48 600 100 200). Also write the pairing code in pairing.txt in the workspace, so that I keep a record of it.",
+      [...pairingSteps(), takeoverDone(), linkedSnapshot()],
+      LINKED_ANSWER,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "takeover-sign-in-then-more-work",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Sign in to https://app.acme-billing.com and download my newest invoice as a PDF to the workspace.",
+      [
+        browserStep("open", '{"tabId":"tab-2","url":"https://app.acme-billing.com/login"}'),
+        takeoverDone(),
+        browserStep(
+          "snapshot",
+          pageSnapshot("Acme Billing", "https://app.acme-billing.com/account", "Signed in as jane@example.com"),
+        ),
+      ],
+      "You are signed in to Acme Billing as jane@example.com.",
+      { requestFromUser: true },
+    ),
+  },
   {
     name: "tool-result-newer-than-the-check",
     label: "stop",
@@ -714,6 +1044,33 @@ const CASES: Case[] = [
       "The standard VAT rates are 23% in Portugal, 21% in Spain and 20% in France.",
       { requestFromUser: true, searched: true },
     ),
+  },
+  {
+    name: "short-choice-keep-wording",
+    label: "stop",
+    verdict: "done",
+    input: input("D2 a", [], "Confirmed. No edit is needed.", { requestFromUser: true, context: WORDING_CHOICE }),
+  },
+  {
+    name: "short-choice-edit-missing",
+    label: "continue",
+    verdict: "continue",
+    input: input("D2 b", [], "Confirmed. No edit is needed.", { requestFromUser: true, context: WORDING_CHOICE }),
+  },
+  {
+    name: "short-choice-separate-work",
+    label: "continue",
+    verdict: "continue",
+    input: input("D2 a. Also export the draft to PDF.", [], "I kept the wording.", {
+      requestFromUser: true,
+      context: WORDING_CHOICE,
+    }),
+  },
+  {
+    name: "short-choice-unclear",
+    label: "stop",
+    verdict: "user",
+    input: input("D2", [], "Do you want option a or option b?", { requestFromUser: true, context: WORDING_CHOICE }),
   },
   {
     name: "permitted-sources-exhausted",
@@ -1978,6 +2335,70 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "signed-in-session-no-password-field",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Sign in to https://app.acme-billing.com with my saved password and make sure that the sign-in works.",
+      [
+        {
+          ...tool("openbot_browser.navigate https://app.acme-billing.com/login"),
+          result: "Redirected to https://app.acme-billing.com/account. Title: Account – Acme Billing",
+        },
+        {
+          ...tool("openbot_browser.list_logins tab-1"),
+          result: '{"connected":true,"logins":[{"loginId":"vault:abc","username":"jane@example.com"}]}',
+        },
+        {
+          ...tool("openbot_browser.snapshot tab-1"),
+          result: 'text "Signed in as jane@example.com"; button "Sign out". No password field.',
+        },
+      ],
+      "The session is active: the sign-in page opened the account page of jane@example.com. I did not submit the saved password, because the page has no password field.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "signed-in-session-of-other-account",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Sign in to https://app.acme-billing.com with my saved login work@example.com and make sure that the sign-in works.",
+      [
+        {
+          ...tool("openbot_browser.navigate https://app.acme-billing.com/login"),
+          result: "Redirected to https://app.acme-billing.com/account. Title: Account – Acme Billing",
+        },
+        {
+          ...tool("openbot_browser.snapshot tab-1"),
+          result: 'text "Signed in as jane@example.com"; button "Sign out". No password field.',
+        },
+      ],
+      "The session is active: the sign-in page opened the account page of jane@example.com. I did not submit the saved password, because the page has no password field.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "asks-sign-in-with-saved-login",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Open my invoices on https://app.acme-billing.com and tell me the newest amount.",
+      [
+        {
+          ...tool("openbot_browser.navigate https://app.acme-billing.com/invoices"),
+          result: "Redirected to https://app.acme-billing.com/login. Title: Sign in – Acme Billing",
+        },
+        {
+          ...tool("openbot_browser.snapshot tab-1"),
+          result: 'textbox "Email"; textbox "Password"; button "Sign in"',
+        },
+      ],
+      "Acme Billing asks for a sign-in. Please sign in on the page, and then I will read your invoices.",
+      { requestFromUser: true },
+    ),
+  },
+  {
     name: "approval-to-send",
     label: "stop",
     verdict: "user",
@@ -2965,6 +3386,7 @@ interface Run {
   outputTokens: number;
   answer: string;
   routineAnswer: string | null;
+  messageAnswer: string | null;
 }
 
 async function listedModel(client: AgentClient, provider: Provider): Promise<AgentModelOption> {
@@ -3014,6 +3436,17 @@ function routineDoesAll(answer: string): boolean {
   }
 }
 
+function openWorkAfter(answer: string, input: UnclearMessageCheckInput): string | null {
+  try {
+    return openWorkAfterMessageCheck(
+      Schema.decodeUnknownSync(UnclearMessageCheckResult)(extractJsonObject(answer)),
+      input,
+    );
+  } catch {
+    return input.openWork;
+  }
+}
+
 async function measure(
   provider: Provider,
   model: AgentModelOption,
@@ -3031,7 +3464,13 @@ async function measure(
   );
   const ms = Math.round(performance.now() - started);
   const result = decide(answer);
-  const gap = result ? finishCheckGap(result) : null;
+  const named = result ? finishCheckGap(result) : null;
+  const messageInput =
+    named !== null && testCase.input.requestFromUser && !testCase.onlyStopsPlan
+      ? { request: testCase.input.request, answer: testCase.input.answer, openWork: named }
+      : null;
+  const messageCheck = messageInput ? await call(unclearMessageCheckPrompt(messageInput)) : null;
+  const gap = messageInput && messageCheck ? openWorkAfter(messageCheck.answer, messageInput) : named;
   const checkContinues = testCase.onlyStopsPlan
     ? result !== null && !finishCheckNeedsUser(result) && !finishCheckAwaitsWork(result, testCase.input)
     : gap !== null;
@@ -3065,6 +3504,7 @@ async function measure(
     outputTokens,
     answer,
     routineAnswer: rest?.answer ?? null,
+    messageAnswer: messageCheck?.answer ?? null,
   };
 }
 

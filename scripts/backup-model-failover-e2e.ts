@@ -608,6 +608,15 @@ function execute(thread, params, reply) {
       item({ type: "agentMessage", id: randomUUID(), phase: "final_answer", text: '{"title":"Finish the task"}' });
       return finish("completed");
     }
+    if (current.includes("codex-silent")) return finish("failed");
+    if (current.includes("codex-result-blocked")) {
+      turn.error = { message: "This request was blocked for safety reasons.", codexErrorInfo: "cyberPolicy" };
+      return finish("failed");
+    }
+    if (current.includes("codex-result-error")) {
+      turn.error = { message: "stream disconnected before completion: error sending request for url" };
+      return finish("failed");
+    }
     if (limited && !current.includes("usage-empty")) {
       log(${JSON.stringify(workLog)}, { step: "checkpoint", caseId });
       item({
@@ -2308,6 +2317,83 @@ try {
       return { outcome, backups, checkpoint: mode };
     });
   }
+
+  for (const failure of ["codex-silent", "codex-result-error"]) {
+    await check(`a first backup that fails with ${failure} before work moves to the next backup`, async () => {
+      writeFileSync(usageWindowFile, String(Math.floor(Date.now() / 1000) - 3600));
+      failing([]);
+      await restart();
+      const agent = await createReady(`Chain-${failure}`);
+      await runCauseEffect(
+        service.updateAgent({
+          agentId: agent.id,
+          backupModels: {
+            automatic: true,
+            order: [
+              { provider: "codex", model: CODEX_MODEL },
+              { provider: "claude", model: BACKUP },
+            ],
+          },
+        }),
+      );
+      const since = events.length;
+      const beforeCodex = readJsonLines<CodexTurn>(codexLog).length;
+      const beforeClaude = turns().length;
+      const outcome = await send(agent.id, `usage-chain-empty ${failure} case:${failure.replace("codex-", "")}`);
+      assert.equal(outcome.status, "completed", `The second backup answers: ${outcome.error}`);
+      assert.deepEqual(
+        readJsonLines<CodexTurn>(codexLog)
+          .slice(beforeCodex)
+          .map((turn) => turn.model),
+        [CODEX_MODEL],
+        "The failing first backup runs once.",
+      );
+      assert.deepEqual(
+        turns()
+          .slice(beforeClaude)
+          .map((turn) => turn.model),
+        [PRIMARY, BACKUP],
+        "The limited model and then the second backup run.",
+      );
+      assert.equal(agentOf(agent.id).provider, "claude");
+      assert.equal(agentOf(agent.id).model, BACKUP, "The agent moves on to the second backup.");
+      assert.deepEqual(errorsFor(agent.id, since), [], "A recovered failure shows no error.");
+      const switches = await markers(agent.id, "model-switch:provider-error");
+      assert.equal(switches.length, 1, "The chat shows the move to the second backup.");
+      writeFileSync(usageWindowFile, "");
+      return { switches, models: [CODEX_MODEL, BACKUP] };
+    });
+  }
+
+  await check("a safety block that Codex gives only in the turn result does not reach the backup", async () => {
+    await restart();
+    const agent = await createCodex("Codex blocked", automaticBackups);
+    const before = turns().length;
+    const outcome = await send(agent.id, "codex-result-blocked");
+    assert.equal(outcome.status, "failed", "The blocked message fails.");
+    assert.equal(agentOf(agent.id).provider, "codex", "The agent stays on its model.");
+    const later = await send(agent.id, "a later message");
+    assert.equal(later.status, "completed", `The next message runs on the same model: ${later.error}`);
+    assert.deepEqual(modelsSince(before), [], "No backup model gets the blocked prompt.");
+    return { error: outcome.error };
+  });
+
+  await check("a silent Codex failure with no ready backup keeps its stop notice", async () => {
+    writeFileSync(usageWindowFile, String(Math.floor(Date.now() / 1000) - 3600));
+    await restart();
+    const agent = await createCodex("Codex silent alone");
+    const outcome = await send(agent.id, "codex-silent with no backup");
+    assert.equal(outcome.status, "failed", "The message fails when no backup can take it.");
+    assert.equal(agentOf(agent.id).provider, "codex", "The agent stays on its model.");
+    const notices = await markers(agent.id, "turn-failure-notice");
+    assert.deepEqual(
+      notices,
+      [sourceText("error.provider.acpRefusedNoReason", { provider: "ChatGPT" })],
+      "The chat says that the model stopped without an answer.",
+    );
+    writeFileSync(usageWindowFile, "");
+    return { notices };
+  });
 
   await check("a Codex model at capacity moves to the backup model without waiting for its retries", async () => {
     await restart();

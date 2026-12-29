@@ -217,7 +217,8 @@ the `InstallLocation` registry value: the template declares `$installationDir` a
 copy shows "Install failed" with Restart, from the install record `update-install.json` (macOS and
 Windows). An automatic install does not try that version again, also when it is a required update:
 the restored copy would otherwise close and open again at each failed attempt. Restart in the app,
-or a newer version, installs it.
+or a newer version, installs it. After the second failed install of the same version, the copy shows
+Download in place of Restart, and Download opens the download page.
 
 An automatic update installs silently, so nobody can answer a message. The messages about a failed
 uninstall and about free space then close by themselves. When the update stops because a program in
@@ -239,6 +240,17 @@ deletes the installation folder, so the repair does not use a drive root or a fo
 `OpenBot.exe` that exists already. It uses the default folder then. The repair also deletes
 `KeepShortcuts`, so the installer makes the shortcuts again: they can open the second copy, which the
 update removes.
+
+The template copies the unpacked app with `CopyFiles`, which can report success after it copied only
+some files. So `customInstall` compares each file of the package with the installation folder, by
+name and size (`openBotCompleteInstalledFiles` in `build/installer.nsh`). The unpacked package can
+miss a file too, so the folder must also be at least as large as the app at build time. On a nearly
+full disk the template deletes the unpacked package, and then only this size check runs: a second
+copy would fill the disk. When a file is missing, it unpacks the package into that folder and checks
+again. When a file is still missing, a page tells the user to restart the computer and run the
+installer again, and the exit code is 2. In a visible update, the installer opens OpenBot before
+this page and closes the page after 2 minutes, because nobody may be at the computer. A silent
+update shows no page and opens OpenBot.
 
 The signature removes the Unknown publisher warning. SmartScreen can still warn until the new
 certificate builds download reputation.

@@ -141,7 +141,7 @@ interface CentralAuthManagerOptions {
   encrypt: (value: string) => Buffer;
   decrypt: (value: Buffer) => string;
   canPersist?: () => boolean;
-  keyringChanged?: () => boolean;
+  keyringChanged?: (encrypted: Buffer) => boolean;
   fetch?: AuthFetcher;
   startupRetryWindowMs?: number;
   startupRequestTimeoutMs?: number;
@@ -277,6 +277,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
   #state: CentralAuthState = { status: "loading" };
   #sessionToken: string | null = null;
   #storedSessionToken: string | null = null;
+  #unreadableKeyringSession = false;
   #sessionUser: { token: string; user: CentralAuthUser } | null = null;
   #storedUserJson: string | null = null;
   readonly #teamHostTokens = new Map<string, string>();
@@ -353,6 +354,10 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
 
   getState(): CentralAuthState {
     return structuredClone(this.#state);
+  }
+
+  hasUnreadableKeyringSession(): boolean {
+    return this.#unreadableKeyringSession;
   }
 
   stopProfileRefresh(): void {
@@ -2083,7 +2088,6 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
     this: CentralAuthManager,
   ): Effect.fn.Return<CentralAuthState, CentralAuthOperationError, CentralAuthTransport> {
     this.#setState({ status: "loading" });
-    let keyringChanged = false;
     if (this.#options.keepsSessionInMemory) {
       logger.info("The account session of this sign-in is kept in memory only.");
     } else if (this.#options.canPersist()) {
@@ -2091,18 +2095,24 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
       const restored = yield* Effect.gen({ self: this }, function* () {
         const encrypted = Buffer.from(yield* authCall(() => readFile(this.#options.storagePath, "utf8")), "base64");
         stage = "decrypt";
-        const value = yield* authDecode(() => this.#options.decrypt(encrypted));
+        const decrypted = yield* Effect.result(authDecode(() => this.#options.decrypt(encrypted)));
+        if (Result.isFailure(decrypted)) {
+          this.#unreadableKeyringSession = this.#options.keyringChanged(encrypted);
+          return yield* decrypted.failure;
+        }
+        this.#unreadableKeyringSession = false;
         stage = "decode";
-        yield* authDecode(() => this.#restoreStoredSession(value));
+        yield* authDecode(() => this.#restoreStoredSession(decrypted.success));
         this.#storedSessionToken = this.#sessionToken;
       }).pipe(Effect.result);
       if (Result.isFailure(restored)) {
         const error = restored.failure.cause;
-        if (!isMissingFileError(error)) {
+        if (isMissingFileError(error)) {
+          this.#unreadableKeyringSession = false;
+        } else {
           this.#forgetSession();
           const failure = storedSessionFailure(stage, error);
           logger.warn("The stored account session could not be restored.", failure);
-          keyringChanged = failure.stage === "decrypt" && this.#options.keyringChanged();
         }
       }
     } else {
@@ -2111,7 +2121,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
     if (!this.#sessionToken) {
       yield* this.#startupRequestEffect("/health/live", { method: "GET" }, decodeRecordHealth);
       return this.#setState(
-        keyringChanged ? { status: "signed_out", reason: "keyring_changed" } : { status: "signed_out" },
+        this.#unreadableKeyringSession ? { status: "signed_out", reason: "keyring_changed" } : { status: "signed_out" },
       );
     }
     const sessionToken = this.#sessionToken;
@@ -3184,6 +3194,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
       .withPermit(authCall(() => rm(this.#options.storagePath, { force: true })))
       .pipe(Effect.uninterruptible);
     this.#storedSessionToken = null;
+    this.#unreadableKeyringSession = false;
     this.#storedUserJson = null;
   });
 
@@ -3266,6 +3277,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
 
   #setState(state: CentralAuthState): CentralAuthState {
     if (state.status === "signed_in") {
+      this.#unreadableKeyringSession = false;
       this.#sessionAccountId = state.user.id;
       const sessionToken = this.#sessionToken;
       if (sessionToken) {

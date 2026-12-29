@@ -26,6 +26,7 @@ import {
   WORKFLOW_CREDIT_MODEL_PREFIX,
   WORKFLOW_GITHUB_EVENTS,
   WORKFLOW_STEP_NAME_FIELD,
+  type WorkflowAnswerField,
   type WorkflowCatalogSource,
   type WorkflowConcurrencyMode,
   type WorkflowDetail,
@@ -442,6 +443,7 @@ export interface WorkflowWebhookDelivery {
   workflowId: string;
   nodeId: string;
   event: ReceivedWebhookEvent;
+  body?: DynamicRecord | null;
 }
 
 export type WorkflowWebhookResult =
@@ -800,6 +802,18 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             : ("repeated" as const);
         });
 
+        const fittingReplyAnswer = (
+          fields: readonly WorkflowAnswerField[],
+          agentId: string,
+          turnId: string | null,
+        ): string | null => {
+          if (fields.length === 0 || !turnId) return null;
+          const reply = dependencies.turnAnswer(agentId, turnId);
+          if (reply === null || isNoUpdateAnswer(reply)) return null;
+          const read = readAnswer(fields, reply);
+          return "output" in read ? read.output : null;
+        };
+
         const settleFromDelivery = Effect.fn("Workflows.settleFromDelivery")(function* (step: StoredWorkflowStep) {
           if (!step.deliveryId) return false;
           if (!step.agentId)
@@ -808,9 +822,17 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           if (!delivery) return settle(step, { status: "failed", error: sourceText("error.workflow.agentStepEnded") });
           if (delivery.turnId) runs.attachTurn(step.id, delivery.turnId, now());
           if (delivery.status === "completed") {
-            if (delivery.error) return settle(step, { status: "failed", error: delivery.error });
             const fields = answerFields(step.settings);
             const toolAnswer = fields.length > 0 ? (runs.step(step.id)?.output ?? null) : null;
+            if (delivery.error) {
+              const given = toolAnswer ?? fittingReplyAnswer(fields, step.agentId, delivery.turnId);
+              if (given === null) return settle(step, { status: "failed", error: delivery.error });
+              logger.info("A workflow step kept its answer after its agent reported a failure.", {
+                stepId: step.id,
+                reason: delivery.error,
+              });
+              return settle(step, { status: "done", output: given });
+            }
             if (toolAnswer !== null) return settle(step, { status: "done", output: toolAnswer });
             const answer = delivery.turnId ? dependencies.turnAnswer(step.agentId, delivery.turnId) : null;
             const output = answer === null || isNoUpdateAnswer(answer) ? "" : answer;
@@ -2175,13 +2197,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                 return { kind: "gone" };
               const receipt = { workflowId, nodeId, deliveryId: event.deliveryId, receivedAt: event.receivedAt };
               if (yield* attempt(() => runs.hasWebhookReceipt(receipt))) return { kind: "duplicate" };
-              if (detail.summary.paused) {
-                yield* attempt(() =>
-                  runs.addWebhookReceipt({ ...receipt, status: "ignored", reason: "refused", runId: null }),
-                );
-                return { kind: "ignored", reason: "refused" };
-              }
-              const checked = webhookAnswerEvent(trigger, event);
+              const checked = webhookAnswerEvent(trigger, event, input.body ?? null);
               if ("problems" in checked) {
                 logger.warn("A workflow webhook request did not match the trigger's answer fields.", {
                   workflowId,
@@ -2189,6 +2205,12 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                   fields: answerProblemNames(checked.problems),
                 });
                 return { kind: "bad-answer" };
+              }
+              if (detail.summary.paused) {
+                yield* attempt(() =>
+                  runs.addWebhookReceipt({ ...receipt, status: "ignored", reason: "refused", runId: null }),
+                );
+                return { kind: "ignored", reason: "refused" };
               }
               const payload = workflowWebhookPayload(nodeId, checked.event);
               if (payload.length > INPUT_LIMITS.workflowWebhookPayload) return { kind: "too-large" };
