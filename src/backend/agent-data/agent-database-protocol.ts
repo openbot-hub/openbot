@@ -49,6 +49,14 @@ export interface AgentDatabaseListTables {
   limits: AgentDatabaseLimits;
 }
 
+export interface AgentDatabaseTableCounts {
+  kind: "table-counts";
+  id: number;
+  databasePath: string;
+  names: string[];
+  limits: AgentDatabaseLimits;
+}
+
 export interface AgentDatabaseReadPageFilter {
   column: string;
   text: string | null;
@@ -100,6 +108,7 @@ export type AgentDatabaseRequest =
   | AgentDatabaseStatement
   | AgentDatabaseBatch
   | AgentDatabaseListTables
+  | AgentDatabaseTableCounts
   | AgentDatabaseReadPage
   | AgentDatabaseClose
   | AgentDatabaseIntegrityCheck
@@ -110,13 +119,13 @@ export type AgentDatabaseRequestInput =
   | Omit<AgentDatabaseStatement, "id">
   | Omit<AgentDatabaseBatch, "id">
   | Omit<AgentDatabaseListTables, "id">
+  | Omit<AgentDatabaseTableCounts, "id">
   | Omit<AgentDatabaseReadPage, "id">
   | Omit<AgentDatabaseClose, "id">;
 
 export interface AgentDatabaseTableEntry {
   name: string;
   ownerAgentId: string | null;
-  rowCount: number | null;
   sql: string;
 }
 
@@ -136,6 +145,7 @@ export interface AgentDatabaseRows {
   lastInsertRowid: number | null;
   batchResults?: AgentDatabaseRows[];
   tables?: AgentDatabaseTableEntry[];
+  tableCounts?: (number | null)[];
   page?: AgentDatabasePageResult;
 }
 

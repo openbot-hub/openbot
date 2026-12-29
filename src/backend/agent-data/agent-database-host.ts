@@ -14,7 +14,6 @@ import { basename, dirname } from "node:path";
 import { createInterface } from "node:readline";
 import { constants, DatabaseSync, type StatementSync } from "node:sqlite";
 import { Context, Effect, Layer, ManagedRuntime, Result, Schema } from "effect";
-import { withTransaction } from "../database/sqlite-transaction.ts";
 import type {
   AgentDatabaseBatch,
   AgentDatabaseFailure,
@@ -30,9 +29,11 @@ import type {
   AgentDatabaseResponse,
   AgentDatabaseRows,
   AgentDatabaseStatement,
+  AgentDatabaseTableCounts,
   AgentDatabaseTableEntry,
   AgentDatabaseValue,
 } from "./agent-database-protocol";
+import { withHostTransaction } from "./agent-database-transaction.ts";
 
 const METADATA_TABLE = "openbot_metadata";
 const HIDDEN_TABLES = `name NOT LIKE 'sqlite~_%' ESCAPE '~' AND name <> '${METADATA_TABLE}'`;
@@ -289,9 +290,8 @@ function cellValue(value: unknown, maxCellChars: number): AgentDatabaseValue {
   return text.length > maxCellChars ? `${text.slice(0, maxCellChars)}…` : text;
 }
 
-function jsonValueByteLength(value: AgentDatabaseValue | boolean): number {
+function jsonValueByteLength(value: AgentDatabaseValue): number {
   if (value === null) return 4;
-  if (typeof value === "boolean") return value ? 4 : 5;
   if (typeof value === "number") {
     if (!Number.isFinite(value)) return 4;
     if (Number.isInteger(value) && value >= -999_999_999_999_999 && value <= 999_999_999_999_999) {
@@ -739,7 +739,7 @@ function executeTransactionalBatch(request: AgentDatabaseBatch): Effect.Effect<A
   const run = Effect.gen(function* () {
     const entry = yield* databaseCall(opener, () => openDatabase(opener));
     return yield* databaseCall(opener, () =>
-      withTransaction(entry.database, () => {
+      withHostTransaction(entry.database, () => {
         const batchResults: AgentDatabaseRows[] = [];
         for (const part of request.statements) {
           const statementRequest: AgentDatabaseStatement = {
@@ -913,7 +913,19 @@ function executeListTables(request: AgentDatabaseListTables): Effect.Effect<Agen
     const tables: AgentDatabaseTableEntry[] = schemaRows.map((row) => {
       const name = String(row.name);
       const sql = row.sql === null || row.sql === undefined ? "" : String(row.sql);
-      let rowCount: number | null = null;
+      return {
+        name,
+        ownerAgentId: owners.get(name) ?? null,
+        sql,
+      };
+    });
+    return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null, tables };
+  });
+}
+
+function executeTableCounts(request: AgentDatabaseTableCounts): Effect.Effect<AgentDatabaseRows, HostFailure> {
+  return executeReadCompound(request.databasePath, request.limits, (entry) => {
+    const tableCounts: (number | null)[] = request.names.map((name) => {
       try {
         const countRow = withCachedStatement(
           entry,
@@ -925,18 +937,12 @@ function executeListTables(request: AgentDatabaseListTables): Effect.Effect<Agen
             return statement.get();
           },
         );
-        if (countRow && typeof countRow.row_count === "number") rowCount = countRow.row_count;
+        return countRow && typeof countRow.row_count === "number" ? countRow.row_count : null;
       } catch {
-        rowCount = null;
+        return null;
       }
-      return {
-        name,
-        ownerAgentId: owners.get(name) ?? null,
-        rowCount,
-        sql,
-      };
     });
-    return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null, tables };
+    return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null, tableCounts };
   });
 }
 
@@ -961,7 +967,7 @@ function executeReadPage(request: AgentDatabaseReadPage): Effect.Effect<AgentDat
       entry,
       `SELECT * FROM ${quoteName(request.name)} LIMIT 0`,
       request.limits,
-      (statement) => statement.columns().map((column, index) => column.name ?? column.column ?? `column${index + 1}`),
+      (statement) => readRows(statement, [], request.limits).columns,
     );
     const matching = matchingPageRows(request, columns);
     const sorted = request.sort && columns.includes(request.sort.column) ? request.sort : null;
@@ -1048,6 +1054,7 @@ class AgentDatabaseHost extends Context.Service<
           return yield* checkDatabase(request.databasePath, ["index", "estimated_repair_ms"], damagedIndexes);
         if (request.kind === "batch") return yield* executeBatch(request);
         if (request.kind === "list-tables") return yield* executeListTables(request);
+        if (request.kind === "table-counts") return yield* executeTableCounts(request);
         if (request.kind === "read-page") return yield* executeReadPage(request);
         return yield* executeStatement(request);
       });

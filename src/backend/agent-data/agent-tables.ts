@@ -99,13 +99,22 @@ export class AgentTables {
       });
       if (!listed.ok) return { ok: false, message: listed.message };
       const entries = listed.value.tables ?? [];
+      const counts =
+        entries.length === 0
+          ? []
+          : yield* this.#sendRequest({
+              kind: "table-counts",
+              databasePath: this.#path,
+              names: entries.map((entry) => entry.name),
+              limits: AGENT_DATABASE_LIMITS,
+            }).pipe(Effect.map((result) => (result.ok ? (result.value.tableCounts ?? []) : [])));
       return {
         ok: true,
-        value: entries.map(({ name, ownerAgentId, rowCount, sql }) => ({
+        value: entries.map(({ name, ownerAgentId, sql }, index) => ({
           name,
           ownerAgentId,
           ownerDeleted: ownerAgentId !== null && !this.#agentExists(ownerAgentId),
-          rowCount,
+          rowCount: counts[index] ?? null,
           sql,
         })),
       };
