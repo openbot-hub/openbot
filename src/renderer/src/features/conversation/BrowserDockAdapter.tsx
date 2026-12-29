@@ -84,8 +84,10 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
   const takeoverOnOtherTab = () => {
     const request = props.browserTakeover;
     const tab = adapterProps.tab;
-    if (!request || request.secret || !tab || tab.id === request.tabId) return undefined;
-    return tab.ownerAgentId === request.agentId ? request : undefined;
+    const takeoverTab = browserTakeoverTab();
+    if (!request || request.secret || !tab || !takeoverTab || tab.id === takeoverTab.id) return undefined;
+    const sameChat = tab.ownerAgentId === request.agentId && tab.ownerThreadId === takeoverTab.ownerThreadId;
+    return sameChat ? request : undefined;
   };
   const [answered, setAnswered] = createSignal<ReadonlySet<string>>(new Set());
   const [attempt, setAttempt] = createSignal(0);
