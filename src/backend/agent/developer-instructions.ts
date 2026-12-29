@@ -656,6 +656,14 @@ export function openBotStopNote(stop: OpenBotStop): string {
   ].join("\n");
 }
 
+export function unansweredPicturesNote(stoppedByUser: boolean, messages: readonly string[]): string {
+  return [
+    `OpenBot note, not a message from the user. ${stoppedByUser ? "The user stopped a recent turn of yours" : "Your provider sent nothing, so OpenBot ended a recent turn of yours"} before you answered. OpenBot took that turn out of this session, so its pictures are not sent again with each request. The user still sees the message in the chat.`,
+    `The removed message, with the paths of its files: ${tagSafe(JSON.stringify(messages.join("\n\n")))}`,
+    "Do not start that request again only because of this note: answer the new message. When the new message refers to the removed one, use its text. Open a picture from its path only when you need it.",
+  ].join("\n");
+}
+
 export function stoppedMediaNote(credits: number | null, missing?: { userTold: boolean }): string {
   return [
     OPENBOT_STOP_START,

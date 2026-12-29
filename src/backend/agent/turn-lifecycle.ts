@@ -110,7 +110,13 @@ import { isOfflineDiagnostic } from "./connection-check";
 import { type ContextCompaction, compactsOnRequest } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { StoppedMediaJob, StoppedMediaNotMade } from "./credit-media-tools";
-import { type AcknowledgedRequest, HANDOFF_START, informationalTaskTurn, isPastedTextFile } from "./delivery-content";
+import {
+  type AcknowledgedRequest,
+  HANDOFF_START,
+  informationalTaskTurn,
+  isPastedTextFile,
+  requestPreview,
+} from "./delivery-content";
 import type { DeltaBuffer } from "./delta-buffer";
 import {
   type AgentStop,
@@ -119,6 +125,7 @@ import {
   RESTART_STOPPED_WORK_NOTE,
   type StopNote,
   stoppedMediaNote,
+  unansweredPicturesNote,
 } from "./developer-instructions";
 import type { FailureContext, FailureSignal } from "./failure-signal";
 import {
@@ -277,6 +284,7 @@ import {
   isCodexRefusedCompaction,
   isLostSessionRefusal,
   isNonActionableCodexWarning,
+  isRequestTimeout,
   isSearchTool,
   isTextBeforeWake,
   isTimedWait,
@@ -473,7 +481,7 @@ const CONTENT_BLOCKED_REPLY = /\bcontent[_-]blocked\b/iu;
 const PROMPT_HOOK_PROVIDERS: ReadonlySet<AgentProviderId> = new Set(["codex", "claude"]);
 const PROMPT_BLOCK_TEXT = /^UserPromptSubmit operation blocked by hook(?::|$)/u;
 const PROMPT_BLOCK_ORIGINAL = "\n\nOriginal prompt: ";
-const SAFETY_BLOCK_REVERT_TIMEOUT_MS = 10_000;
+const REVERT_TIMEOUT_MS = 10_000;
 const SAFETY_BLOCK_REASON_LIMIT = 85;
 const STOPPED_CONVERSATION_REASON_LIMIT = 160;
 
@@ -527,12 +535,22 @@ function shortSafetyReason(reason: string, limit: number): string {
   return sentenceEnd > 0 ? head.slice(0, sentenceEnd + 1) : `${head.slice(0, -1).trimEnd()}…`;
 }
 
-function failedTurnImages(deliveries: readonly DeliveryContext[]): string[] {
+export function userPictures(deliveries: readonly DeliveryContext[]): string[] {
   return deliveries.flatMap(({ delivery, managedAttachments }) =>
     delivery.sender.kind === "user"
       ? managedAttachments.filter((attachment) => attachment.kind === "image").map((attachment) => attachment.path)
       : [],
   );
+}
+
+function steeredMessageText({ delivery, managedAttachments }: DeliveryContext): string {
+  return [
+    delivery.sender.kind === "agent" ? `Message from your teammate ${delivery.sender.agentId}:` : null,
+    requestPreview(delivery.text, managedAttachments, new Map()),
+    ...managedAttachments.map(({ name, path }) => `- ${name}: ${path}`),
+  ]
+    .filter((line) => line !== null)
+    .join("\n");
 }
 
 function carriesHandoff(item: DynamicRecord): boolean {
@@ -696,6 +714,11 @@ export interface TurnHooks {
     failedTurnImages?: readonly string[],
     refusedFiles?: readonly string[],
   ): Effect.Effect<void, TurnOperationFailed>;
+  restoreHandoff(
+    externalThreadId: string,
+    sent: string | undefined,
+    note: string | null,
+  ): Effect.Effect<void, { readonly cause: unknown }>;
   forgetKeptToolPromises(agentId: string, externalThreadId: string): void;
   keepRefusedSound(agentId: string, externalThreadId: string): void;
   forgetRefusedInput(agentId: string, externalThreadId: string): void;
@@ -828,6 +851,13 @@ export interface DeliveryStart {
   pickedAt: number;
   providerStartMs: number | null;
   session: SessionStart | null;
+  deliveryIds: readonly string[];
+  removablePrompt?: {
+    text: string;
+    handoff: string | undefined;
+    stopNote: string | undefined;
+    onceNotes: readonly string[];
+  };
 }
 
 export interface TurnTiming {
@@ -935,6 +965,8 @@ interface LimitFailure extends UsageLimitKey {
   turnId: string;
   startedModel: string;
 }
+
+type RevertOutcome = "removed" | "kept" | "unknown";
 
 type ToolNoteKind = "form" | "view" | "access";
 
@@ -6402,7 +6434,7 @@ export class TurnLifecycle {
         (taskTurn || !this.#conversation.isExecutionThread(snapshot.threadId)) &&
         (deliveries.every(({ delivery }) => !this.#refusedRetries.has(delivery.id)) ||
           this.#mayRetryAlone(deliveries)) &&
-        !(refusedPicture && failedTurnImages(deliveries).length > 0);
+        !(refusedPicture && userPictures(deliveries).length > 0);
       const unencodableInNewSession =
         refused &&
         !running.produced &&
@@ -6599,6 +6631,12 @@ export class TurnLifecycle {
         !channelTurn &&
         !transientRoutine &&
         deliveries.length > 0;
+      const silentEnd = silentRetry || this.#openBotStops.get(turnId) === "stalled";
+      if (status !== "completed" && !refused && running && (silentEnd || stopReason === "user_stop"))
+        yield* this.#removeUnansweredPictures(running, turnId, deliveries, {
+          stoppedByUser: !silentEnd,
+          runsAgain: runsSilentAgain || runsAgainHere || failedOver || localOutage,
+        });
       const waitsForSignIn =
         status === "failed" &&
         failureCause === "authentication" &&
@@ -6944,7 +6982,7 @@ export class TurnLifecycle {
         } else this.#hooks.emitError("agent_error", failure, agentId, context);
       }
       if (failingSession)
-        yield* this.#dropFailingSession(agentId, threadId, running.client.provider, failedTurnImages(deliveries));
+        yield* this.#dropFailingSession(agentId, threadId, running.client.provider, userPictures(deliveries));
       if (failingSession && freshAfterLoop) this.#markLoopRestart(agentId, publicThreadId);
       const writtenAnswer = latestTurnAnswer(snapshot.messages, turnId)?.text;
       const isPlaceholder = this.#placeholderRule(running, deliveries);
@@ -7919,7 +7957,7 @@ export class TurnLifecycle {
   ): string | null {
     const failure = cancelledImageRequestFailure(provider, message);
     if (failure === null) return null;
-    return failedTurnImages(this.#mailbox.findDeliveriesByTurn(agentId, turnId)).length > 0 ? failure : null;
+    return userPictures(this.#mailbox.findDeliveriesByTurn(agentId, turnId)).length > 0 ? failure : null;
   }
 
   #endsOnStoppedImage(
@@ -7952,7 +7990,7 @@ export class TurnLifecycle {
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     return (
       deliveries.length > 0 &&
-      failedTurnImages(deliveries).length === 0 &&
+      userPictures(deliveries).length === 0 &&
       deliveries.every(({ delivery }) => !this.#refusedRetries.has(delivery.id)) &&
       this.#conversation
         .ensureSnapshot(agentId, publicThreadId)
@@ -8034,26 +8072,49 @@ export class TurnLifecycle {
     turnId: string,
     reason: string,
   ) {
-    const dropped =
-      client !== null &&
-      (yield* client
-        .request(
-          "thread/revert",
-          { threadId, beforeTurnId: turnId },
-          decodeRecordResponse,
-          SAFETY_BLOCK_REVERT_TIMEOUT_MS,
-        )
-        .pipe(
-          Effect.as(true),
-          Effect.catch((error) => {
-            logger.warn("A provider kept a turn that its safety check blocked.", {
-              provider: client.provider,
-              error: this.#hooks.redactMcp(String(error.cause ?? error.message)),
-            });
-            return Effect.succeed(false);
-          }),
-        ));
+    const dropped = client !== null && (yield* this.#revertTurn(client, threadId, turnId)) === "removed";
     return safetyBlockText(block, reason, dropped, this.#conversationPlace(agentId, threadId));
+  });
+
+  #revertTurn(client: AgentClient, threadId: string, turnId: string): Effect.Effect<RevertOutcome> {
+    return client
+      .request("thread/revert", { threadId, beforeTurnId: turnId }, decodeRecordResponse, REVERT_TIMEOUT_MS)
+      .pipe(
+        Effect.map((): RevertOutcome => "removed"),
+        Effect.catch((error): Effect.Effect<RevertOutcome> => {
+          logger.warn("A provider did not confirm that it removed a turn.", {
+            provider: client.provider,
+            error: this.#hooks.redactMcp(String(error.cause ?? error.message)),
+          });
+          return Effect.succeed(isRequestTimeout(error.cause, "thread/revert") ? "unknown" : "kept");
+        }),
+      );
+  }
+
+  readonly #removeUnansweredPictures = Effect.fn("TurnLifecycle.removeUnansweredPictures")(function* (
+    this: TurnLifecycle,
+    { client, agentId, threadId, start, produced, acted }: RunningTurn,
+    turnId: string,
+    deliveries: readonly DeliveryContext[],
+    { stoppedByUser, runsAgain }: { stoppedByUser: boolean; runsAgain: boolean },
+  ) {
+    const prompt = start?.removablePrompt;
+    if (!prompt || produced || acted) return;
+    if ((yield* this.#revertTurn(client, threadId, turnId)) === "kept") return;
+    const steered = deliveries.filter(({ delivery }) => !start.deliveryIds.includes(delivery.id));
+    const note = runsAgain
+      ? null
+      : unansweredPicturesNote(stoppedByUser, [prompt.text, ...steered.map(steeredMessageText)]);
+    yield* this.#hooks
+      .restoreHandoff(threadId, prompt.handoff, note)
+      .pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => logger.warn("Could not save the text of a removed turn.", { agentId, error: error.cause })),
+        ),
+      );
+    const kept = this.#stopNotes.get(threadId);
+    const notes = [prompt.stopNote, kept?.text, ...(runsAgain ? prompt.onceNotes : [])].filter(Boolean);
+    if (notes.length > 0) this.#stopNotes.set(threadId, { ...kept, agentId, text: notes.join("\n") });
   });
 
   #conversationPlace(agentId: string, threadId: string | null): ConversationPlace {
