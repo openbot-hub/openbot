@@ -109,16 +109,16 @@ const CHALLENGE_SCRIPT = String.raw`(() => {
     return found("aws-waf", "interactive", "aws-waf-captcha");
   if (has("html:has(head > script[src*='.awswaf.com/'][src$='/challenge.js']) > body > #challenge-container"))
     return found("aws-waf", "non-interactive", "aws-waf-challenge");
-  const foundPicture = () => ({ ...found("picture", "interactive", "picture-field"), checkbox: null, turnstileField: false, answered: pictureCheck.answered });
-  if (!short) return pictureCheck ? foundPicture() : null;
+  const foundPicture = pictureCheck && { ...found("picture", "interactive", "picture-field"), checkbox: null, turnstileField: false, answered: pictureCheck.answered };
+  if (!short) return foundPicture;
   if (!turnstilePassed && frame(/challenges\.cloudflare\.com/)) return found("turnstile", "interactive", "turnstile-frame");
-  if (turnstileField) return found("turnstile", "interactive", "turnstile-field");
+  if (turnstileField) return { ...found("turnstile", "interactive", "turnstile-field"), behind: foundPicture };
   if (!hcaptchaPassed && frame(/hcaptcha\.com/)) return found("hcaptcha", "interactive", "hcaptcha-frame");
   if (!recaptchaPassed && frame(/\/recaptcha\/(api2|enterprise)\/|recaptcha\.net/))
     return found("recaptcha", "interactive", "recaptcha-frame");
   if (/you have been blocked|your request (has been|was) blocked|request blocked/i.test(text))
     return found("generic", "block", "block-text");
-  if (pictureCheck) return foundPicture();
+  if (foundPicture) return foundPicture;
   if (/checking (if the site connection is secure|your browser)|verifying you are human|please wait while we (verify|check)/i.test(text))
     return found("generic", "non-interactive", "wait-text");
   if (turnstilePassed || recaptchaPassed || hcaptchaPassed) return null;
@@ -211,7 +211,7 @@ export const detectChallenge = Effect.fn("Browser.detectChallenge")(function* (
     const detected = readChallenge(value);
     if (!detected || !isDynamicRecord(value) || value.turnstileField !== true || detected.puzzle) return detected;
     const box = yield* turnstileFrameBox(send, childFrameIds);
-    if (!box) return detected.signal === "turnstile-field" ? null : detected;
+    if (!box) return detected.signal === "turnstile-field" ? readChallenge(value.behind) : detected;
     return { ...detected, checkbox: widgetCheckbox(box, value.viewport) };
   }).pipe(
     Effect.timeoutOption(CHECK_TIMEOUT_MS),

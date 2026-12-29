@@ -759,11 +759,31 @@ async function main(): Promise<void> {
       "A picture CAPTCHA after a takeover read as a site block.",
     );
     recordCases("picture-captcha-after-takeover-is-not-a-block");
-    for (const path of ["/picture-captcha-article", "/recaptcha-logo-sign-in", "/message-code-sign-in"]) {
+    const wrongPictures: string[] = [];
+    for (const path of [
+      "/picture-captcha-article",
+      "/recaptcha-logo-sign-in",
+      "/recaptcha-class-sign-in",
+      "/slider-captcha-sign-in",
+      "/message-code-sign-in",
+    ]) {
       const other = await readPage("navigate", { tabId: settleTab.id, url: `${origin}${path}` });
-      assert.equal(other.page.challenge, undefined, `A page with no picture CAPTCHA to solve read as a check: ${path}`);
+      if (other.page.challenge) wrongPictures.push(path);
     }
+    assert.deepEqual(wrongPictures, [], "A page with no picture CAPTCHA to solve read as a check.");
     recordCases("snapshot-ignores-pages-with-no-picture-captcha");
+    const missedPictures: string[] = [];
+    for (const path of [
+      "/picture-captcha-hidden-turnstile",
+      "/picture-captcha-below-icon",
+      "/picture-captcha-shown-label",
+      "/picture-captcha-this-label",
+    ]) {
+      const picture = await readPage("navigate", { tabId: settleTab.id, url: `${origin}${path}` });
+      if (picture.page.challenge?.status !== "needs-user") missedPictures.push(path);
+    }
+    assert.deepEqual(missedPictures, [], "A picture CAPTCHA was not reported.");
+    recordCases("snapshot-reports-picture-captcha-variants");
 
     phase("modal");
     const modal = await readPage("navigate", { tabId: settleTab.id, url: `${origin}/modal` });
@@ -1497,10 +1517,27 @@ const PAGES: Record<string, string> = {
         document.querySelector("[name=cf-turnstile-response]").value = "fixture-token";
     });</script>`,
   ),
+  "/picture-captcha-hidden-turnstile": pictureCaptchaPage(
+    `<label>Captcha<input name="captcha"></label>${pictureTag("")}
+    <input type="hidden" name="cf-turnstile-response" value="">`,
+  ),
+  "/picture-captcha-below-icon": `<!doctype html><meta charset="utf-8"><title>Sign in</title>
+    <svg class="captcha-icon" width="40" height="40"></svg><div style="height:300px"></div>
+    <form><p><label>Password<input type="password" name="password"></label></p>
+    <p>${pictureTag('id="captchaImage"')}<input name="code"></p><button>Sign in</button></form>`,
+  "/picture-captcha-shown-label": pictureCaptchaPage(
+    `${pictureTag("")}<label>Enter the text as shown
+      in the image<input name="code"></label>`,
+  ),
+  "/picture-captcha-this-label": pictureCaptchaPage(
+    `${pictureTag("")}<label>Type the characters you see in this image<input name="code"></label>`,
+  ),
   "/picture-captcha-article": `<!doctype html><meta charset="utf-8"><title>Article</title><h1>Article</h1>
     <p>${"This is a long article with a comment form at its end. ".repeat(60)}</p>
     <form><label>Captcha<input name="captcha"></label>${pictureTag('id="captcha"')}</form>`,
   "/recaptcha-logo-sign-in": pictureCaptchaPage(pictureTag('alt="Protected by reCAPTCHA"')),
+  "/recaptcha-class-sign-in": pictureCaptchaPage(pictureTag('class="loginRecaptcha"')),
+  "/slider-captcha-sign-in": pictureCaptchaPage('<canvas class="slider-captcha" width="300" height="150"></canvas>'),
   "/message-code-sign-in": pictureCaptchaPage(
     `${pictureTag('alt="Company logo"')}<label>Code from the text message<input name="verificationCode"></label>`,
   ),

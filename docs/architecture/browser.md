@@ -352,8 +352,10 @@ Each snapshot also looks for a bot check (`browser-challenge.ts`). It reads the 
 in an isolated world: vendor markers of the interstitial page (Cloudflare, DataDome, PerimeterX,
 Imperva, Akamai, AWS WAF) and, only on a short page, captcha frames and phrases such as "verify you
 are human". A long page that only mentions a captcha does not count. A picture CAPTCHA that the site makes
-itself has no vendor marker. It counts when a visible text field is at most 100 px from a picture, and
-the name or label of the field, or the picture itself, says that it is a CAPTCHA. The page must also
+itself has no vendor marker. It counts when a visible text field, or its label, is at most 100 px from a
+picture, and the name or label of the field, or the picture itself, says that it is a CAPTCHA. A field for
+a username, email or phone number does not count when only the picture says it, because a slider or a click
+puzzle has no answer field. The page must also
 have a password field or be short, so a comment form below an article does not count. Its `next` tells the
 agent to type the characters before it submits the form. While the field has text, the snapshot has no
 `challenge`, but the tab remembers the try, so a refused answer does not show the approval card again. After a

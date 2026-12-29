@@ -581,6 +581,10 @@ const CAPTCHA_PAGE_VARIANTS = {
     visible: false,
     body: `${UNMARKED_PICTURE_BODY} document.querySelector('#puzzle').append(value);`,
   },
+  "drawn-box-beside-icon": {
+    visible: true,
+    body: `document.querySelector('#captcha-box').style.backgroundImage = 'linear-gradient(#0f0, #0f0)'; const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); icon.style.cssText = 'position:absolute;left:310px;top:420px;width:40px;height:40px'; const answer = document.createElement('input'); answer.name = 'captcha'; answer.style.cssText = 'position:absolute;left:360px;top:420px'; document.body.append(icon, answer);`,
+  },
   "no-captcha": { visible: false, body: "document.querySelector('#captcha-box').remove();" },
 } as const;
 

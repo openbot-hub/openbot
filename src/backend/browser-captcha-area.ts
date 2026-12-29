@@ -66,10 +66,14 @@ const CAPTCHA_AREA_FUNCTION = String.raw`function(secrets) {
     return !secrets.some((secret) => joined.includes(compact(secret)));
   };
   const pictureCaptcha = (${FIND_PICTURE_CAPTCHA})();
+  const DRAWING = "img, canvas, svg, input[type='image']";
+  const hasDrawing = (element) =>
+    element.matches(DRAWING) || element.querySelector(DRAWING) !== null || getComputedStyle(element).backgroundImage !== "none";
   const holdsCheck = (element) =>
     isCheckFrame(element) ||
     element === pictureCaptcha?.picture ||
-    (element.matches(CHECK_ELEMENT) && (!pictureCaptcha || element.contains(pictureCaptcha.picture)));
+    (element.matches(CHECK_ELEMENT) &&
+      (!pictureCaptcha || element.contains(pictureCaptcha.picture) || (!pictureCaptcha.marked && hasDrawing(element))));
   const areas = elements
     .filter((element) => holdsCheck(element) && element !== document.body && element !== document.documentElement && shown(element))
     .map((element) => clipped(element.getBoundingClientRect()))
