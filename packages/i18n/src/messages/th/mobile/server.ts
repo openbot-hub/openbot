@@ -8,7 +8,6 @@ export const messages = {
   "mobile.server.remoteDesktop.unlockPrompt": "ปลดล็อกเพื่อควบคุมคอมพิวเตอร์",
   "mobile.server.remoteDesktop.connecting": "กำลังเชื่อมต่อกับคอมพิวเตอร์…",
   "mobile.server.remoteDesktop.unsupported": "เซิร์ฟเวอร์นี้แชร์หน้าจอไม่ได้ อัปเดต OpenBot บนคอมพิวเตอร์",
-  "mobile.server.remoteDesktop.notReady": "ยังไม่ได้ตั้งค่าเดสก์ท็อประยะไกลบนคอมพิวเตอร์นี้ ตั้งค่าได้ใน OpenBot บนคอมพิวเตอร์ ในการตั้งค่า",
   "mobile.server.remoteDesktop.offline": "เซิร์ฟเวอร์ไม่ได้เชื่อมต่ออยู่ ลองอีกครั้งเมื่อเซิร์ฟเวอร์ออนไลน์",
   "mobile.server.remoteDesktop.appUpdate": "อัปเดตแอปเพื่อควบคุมคอมพิวเตอร์",
   "mobile.server.remoteDesktop.streamNotReady": "คอมพิวเตอร์ไม่ได้ส่งหน้าจอมา ลองอีกครั้ง",

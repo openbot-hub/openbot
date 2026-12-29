@@ -9,7 +9,6 @@ export const messages = {
   "mobile.server.remoteDesktop.unlockPrompt": "解鎖以控制電腦",
   "mobile.server.remoteDesktop.connecting": "正在連線電腦…",
   "mobile.server.remoteDesktop.unsupported": "該伺服器無法共享螢幕。請在電腦上更新 OpenBot。",
-  "mobile.server.remoteDesktop.notReady": "這台電腦尚未設定遠端桌面。請在電腦上開啟 OpenBot，在「設定」中進行設定。",
   "mobile.server.remoteDesktop.offline": "伺服器未連線。請在伺服器上線後重試。",
   "mobile.server.remoteDesktop.appUpdate": "請更新應用以控制電腦。",
   "mobile.server.remoteDesktop.streamNotReady": "電腦沒有傳送螢幕畫面。請重試。",
