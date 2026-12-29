@@ -92,5 +92,4 @@ export const messages = {
   "mobile.app.rate.openFailed": "无法打开页面。",
   "mobile.app.notification.unreadable": "你有一条新通知。打开 OpenBot 查看。",
   "mobile.app.screenError.title": "无法打开此屏幕",
-  "mobile.app.screenError.message": "OpenBot 的其他部分仍可使用。请重试或返回。",
 } as const satisfies PartialTranslation<typeof source>;

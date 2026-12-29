@@ -93,5 +93,4 @@ export const messages = {
   "mobile.app.rate.openFailed": "ページを開けませんでした。",
   "mobile.app.notification.unreadable": "新しい通知があります。OpenBot を開いて確認してください。",
   "mobile.app.screenError.title": "この画面を開けませんでした",
-  "mobile.app.screenError.message": "OpenBotのほかの部分は引き続き使えます。もう一度試すか、前の画面に戻ってください。",
 } as const satisfies PartialTranslation<typeof source>;

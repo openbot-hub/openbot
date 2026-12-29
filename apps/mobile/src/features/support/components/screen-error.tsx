@@ -10,12 +10,7 @@ export function ScreenError({ error, retry }: ErrorBoundaryProps) {
   useEffect(() => logScreenError(error), [error]);
   return (
     <View className="flex-1 justify-center bg-canvas">
-      <LoadFailedView
-        title={t("mobile.app.screenError.title")}
-        message={t("mobile.app.screenError.message")}
-        error={error}
-        onRetry={() => void retry()}
-      />
+      <LoadFailedView title={t("mobile.app.screenError.title")} error={error} onRetry={() => void retry()} />
     </View>
   );
 }

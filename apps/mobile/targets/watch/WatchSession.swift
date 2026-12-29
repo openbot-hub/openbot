@@ -58,6 +58,7 @@ final class WatchSession: NSObject, ObservableObject {
   private let session: WCSession? = WCSession.isSupported() ? WCSession.default : nil
   private let defaults = UserDefaults(suiteName: watchAppGroup) ?? .standard
   private let launchedAt = ContinuousClock.now - WatchProcess.age
+  private var launchEnded = false
   private var refreshing = false
   private var registeringWidgetPush = false
   private var feedbackTask: Task<Void, Never>?
@@ -229,12 +230,13 @@ final class WatchSession: NSObject, ObservableObject {
     }
     await Task.yield()
     WidgetReload.flush()
+    launchEnded = true
   }
 
   private var backgroundDeadline: ContinuousClock.Instant {
     let now = ContinuousClock.now
     let normal = now + Self.backgroundLimit
-    guard now - launchedAt < Self.launchWindow else { return normal }
+    guard !launchEnded, now - launchedAt < Self.launchWindow else { return normal }
     return min(normal, launchedAt + Self.launchWorkLimit)
   }
 
@@ -243,6 +245,7 @@ final class WatchSession: NSObject, ObservableObject {
   }
 
   func runWhileActive() async {
+    launchEnded = true
     scheduleBackgroundRefresh()
     if let session, session.activationState == .activated {
       linkChanged(reachable: session.isReachable, needsUnlock: session.iOSDeviceNeedsUnlockAfterRebootForReachability)
@@ -274,6 +277,7 @@ final class WatchSession: NSObject, ObservableObject {
     }
     WidgetReload.flush()
     scheduleBackgroundRefresh()
+    launchEnded = true
   }
 
   private func wait(for work: Task<Void, Never>, until deadline: ContinuousClock.Instant) async {

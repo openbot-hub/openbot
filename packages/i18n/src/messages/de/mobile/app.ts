@@ -93,5 +93,4 @@ export const messages = {
   "mobile.app.rate.openFailed": "Die Seite konnte nicht geöffnet werden.",
   "mobile.app.notification.unreadable": "Du hast eine neue Mitteilung. Öffne OpenBot, um sie zu sehen.",
   "mobile.app.screenError.title": "Dieser Bildschirm konnte nicht geöffnet werden",
-  "mobile.app.screenError.message": "Der Rest von OpenBot funktioniert weiter. Versuche es erneut oder gehe zurück.",
 } as const satisfies PartialTranslation<typeof source>;

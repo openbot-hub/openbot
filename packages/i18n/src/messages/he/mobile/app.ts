@@ -92,5 +92,4 @@ export const messages = {
   "mobile.app.rate.openFailed": "לא ניתן לפתוח את הדף.",
   "mobile.app.notification.unreadable": "יש לך התראה חדשה. פתח את OpenBot כדי לראות אותה.",
   "mobile.app.screenError.title": "לא ניתן לפתוח את המסך הזה",
-  "mobile.app.screenError.message": "שאר חלקי OpenBot עדיין פועלים. יש לנסות שוב או לחזור.",
 } as const satisfies PartialTranslation<typeof source>;

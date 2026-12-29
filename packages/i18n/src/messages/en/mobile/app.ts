@@ -92,5 +92,4 @@ export const messages = defineMessages("mobile.app", {
   "mobile.app.rate.openFailed": "Could not open the page.",
   "mobile.app.notification.unreadable": "You have a new notification. Open OpenBot to see it.",
   "mobile.app.screenError.title": "This screen could not open",
-  "mobile.app.screenError.message": "The other parts of OpenBot still work. Try again, or go back.",
 });

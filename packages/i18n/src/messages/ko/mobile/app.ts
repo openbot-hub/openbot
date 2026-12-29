@@ -93,5 +93,4 @@ export const messages = {
   "mobile.app.rate.openFailed": "페이지를 열 수 없습니다.",
   "mobile.app.notification.unreadable": "새 알림이 있어요. OpenBot을 열어 확인하세요.",
   "mobile.app.screenError.title": "이 화면을 열 수 없습니다",
-  "mobile.app.screenError.message": "OpenBot의 다른 부분은 계속 작동합니다. 다시 시도하거나 뒤로 가세요.",
 } as const satisfies PartialTranslation<typeof source>;
