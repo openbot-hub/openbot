@@ -420,7 +420,7 @@ export function createRemoteFileReceiver<E, R>(
               ? "error.remote.fileTooLarge"
               : "error.remote.attachmentTooLarge",
         );
-        if (frame.requestId !== undefined && frame.size > MOBILE_ATTACHMENT_BYTES && open.length === 0)
+        if (frame.requestId !== undefined && frame.size > MOBILE_ATTACHMENT_BYTES)
           refusedLargeFile(frame.requestId, { name: frame.name, size: frame.size });
         yield* sendFrame(
           encodeTeamProtocolV2Frame({ version: 2, type: "file-cancel", transferId: frame.transferId, reason }),

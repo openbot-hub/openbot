@@ -1422,6 +1422,10 @@ try {
     const saved = PhoneFile.contents.get(file);
     assert.ok(saved && Buffer.from(saved).equals(bytes), "The saved file is different.");
     assert.ok(PhoneFile.writes.base64 > 1, "The file was not saved in parts.");
+    await assert.rejects(read("video.mp4", { maxBytes: bytes.length - 1, file: `file:///${randomUUID()}.mp4` }), {
+      name: "LargeFileRefusal",
+      file: { name: "video.mp4", size: bytes.length },
+    });
     await writeFile(join(agentStore.sharedRoot, "huge.mp4"), "");
     await truncate(join(agentStore.sharedRoot, "huge.mp4"), 101 * 1024 * 1024);
     await assert.rejects(read("huge.mp4"), {
