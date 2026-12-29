@@ -238,7 +238,7 @@ const watchConnection = Effect.fn("EmailWatcher.connection")(function* (
 ) {
   const accountId = access.account.id;
   return yield* Effect.acquireUseRelease(
-    connectImap(access, "watch", options.throttle),
+    connectImap(access, true, options.throttle),
     (client) =>
       Effect.gen(function* () {
         const session = imapSession(client, failureContext(access.account, options.throttle));

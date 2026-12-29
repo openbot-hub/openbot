@@ -269,7 +269,7 @@ function accountRefused({ code, reason }: EmailError): EmailAccountRefusal {
 
 const testAccount = Effect.fn("EmailService.testAccount")(function* (access: MailAccess) {
   const savesSent = yield* Effect.acquireUseRelease(
-    connectImap(access, "check").pipe(
+    connectImap(access, false).pipe(
       Effect.tapError((error) => Effect.sync(() => logAccountCheckFailure("imap", error))),
     ),
     (client) => Effect.succeed(isGmail(client)),

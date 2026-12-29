@@ -108,7 +108,7 @@ function smtpOptions(access: MailAccess): SMTPTransportOptions {
 }
 
 export const verifySmtp = Effect.fn("EmailSend.verify")(function* (access: MailAccess) {
-  const context = { ...failureContext(access.account), accountCheck: true };
+  const context = failureContext(access.account);
   yield* Effect.acquireUseRelease(
     Effect.tryPromise({
       try: async () => (await import("nodemailer")).createTransport(smtpOptions(access)),

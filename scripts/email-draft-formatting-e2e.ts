@@ -201,7 +201,7 @@ const account = {
 async function save(texts: readonly string[]): Promise<StoredDraft[]> {
   await Effect.runPromise(
     Effect.gen(function* () {
-      const client = yield* connectImap({ account, password: "draft-password" }, "pool");
+      const client = yield* connectImap({ account, password: "draft-password" }, false);
       const session = imapSession(client, failureContext(account));
       let replaces = { folderPath: DRAFTS, uid: ORIGINAL_UID };
       for (const text of texts)
@@ -247,7 +247,7 @@ function editable(fields: Partial<EmailMessage>): { desktop: boolean; phone: boo
 async function readDrafts(): Promise<EmailMessage[]> {
   return Effect.runPromise(
     Effect.gen(function* () {
-      const client = yield* connectImap({ account, password: "draft-password" }, "pool");
+      const client = yield* connectImap({ account, password: "draft-password" }, false);
       const session = imapSession(client, failureContext(account));
       const thread = yield* readThread(
         (_folderPath, use) => use(session),

@@ -169,7 +169,7 @@ async function move(
 ): Promise<{ refs: EmailMessageRef[] } | { error: string }> {
   return Effect.runPromise(
     Effect.gen(function* () {
-      const client = yield* connectImap({ account, password: "move-password" }, "pool");
+      const client = yield* connectImap({ account, password: "move-password" }, false);
       const session = imapSession(client, failureContext(account));
       const folders = yield* listFolders(session, account.id);
       if (whileOpen) yield* session.withMailbox(from, () => Effect.sync(whileOpen));
