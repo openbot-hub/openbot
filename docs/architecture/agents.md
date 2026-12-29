@@ -2680,13 +2680,15 @@ the same limit.
 The ACP flavor marks the error with `continuesAfterWork`, and its cause stays
 `provider_internal_error`, so other errors of that cause still stop after work (#22756).
 A dropped connection that comes from this computer does not move the agent. When the provider error
-names a name lookup or network failure (`ENOTFOUND`, `EAI_AGAIN`, `ENETUNREACH`, `dns error` and
-similar, `isOfflineDiagnostic` in `agent/connection-check.ts`) and the system's DNS also cannot find
+names a name lookup or network failure (`NETWORK_FAILURE_TEXT` and a few more codes,
+`isOfflineDiagnostic` in `agent/connection-check.ts`) and the system's DNS also cannot find
 `openbot.run` or `github.com`, the backup models cannot connect either. The turn end then closes the
 answered messages, queues the others again on the same model with the work steps of the turn, puts no
 hold on the model, and shows `error.agent.offlineRunsAgain`. The lookups run when the error arrives,
-while the turn still runs. The drain starts when a lookup works again, or after 10 minutes; one wait
-runs for all waiting agents. A message runs this way up to 3 times, and the count is separate from the backup
+while the turn still runs. Until a lookup works again, or for at most 10 minutes, `DrainScheduler`
+holds the lanes of the agent on that model with the reason `offline`: a new message waits too, the
+agent takes no turn slot, and a change to another model starts at once. One wait runs for all waiting
+agents. A message runs this way up to 3 times, and the count is separate from the backup
 retry guard, so a later provider error can still move it to a backup. After 3 times the error shows
 (#32049).
 A routing turn of a channel lead does not hold the lead's model in the same case.

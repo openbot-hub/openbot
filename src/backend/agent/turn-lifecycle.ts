@@ -1049,7 +1049,7 @@ export class TurnLifecycle {
   readonly #compactionDeadlines = new Map<string, NodeJS.Timeout>();
   readonly #failoverRetries = new Map<string, Set<string>>();
   readonly #offlineRuns = new Map<string, number>();
-  readonly #offlineWaits = new Set<string>();
+  readonly #offlineWaits = new Map<string, Set<string>>();
   readonly #emptyAnswerRetries = new Set<string>();
   readonly #refusedRetries = new Map<string, "together" | "alone">();
   readonly #greetingTurns = new Map<string, true>();
@@ -2799,26 +2799,23 @@ export class TurnLifecycle {
     this.#turnCauses.set(turnId, context.causeCode);
   }
 
-  #runAgainWhenOnline(agentId: string, provider: AgentProviderId, failover: HeldProviderError): void {
-    this.#hooks.emitError(
-      "agent_warning",
-      sourceText("error.agent.offlineRunsAgain", { provider: agentProviderName(provider) }),
-      agentId,
-      { ...failover.context, severity: "warning" },
-    );
+  waitsForConnection(agentId: string, model: string, run: RunAccount): boolean {
+    const key = this.#usageLimits.failureKey(agentId, model, run);
+    return key !== null && this.#offlineWaits.get(agentId)?.has(key) === true;
+  }
+
+  #holdUntilOnline(agentId: string, key: string): void {
     const waiting = this.#offlineWaits.size > 0;
-    this.#offlineWaits.add(agentId);
+    this.#offlineWaits.set(agentId, (this.#offlineWaits.get(agentId) ?? new Set<string>()).add(key));
     if (waiting) return;
-    this.#hooks.waitForConnection().pipe(
-      Effect.andThen(
-        Effect.sync(() => {
-          for (const waiter of this.#offlineWaits) this.#hooks.scheduleDrain(waiter);
-        }),
-      ),
-      Effect.ensuring(Effect.sync(() => this.#offlineWaits.clear())),
-      Effect.forkIn(this.#scope, { startImmediately: true }),
-      Effect.runFork,
-    );
+    const release = Effect.sync(() => {
+      const waiters = [...this.#offlineWaits.keys()];
+      this.#offlineWaits.clear();
+      for (const waiter of waiters) this.#hooks.scheduleDrain(waiter);
+    });
+    this.#hooks
+      .waitForConnection()
+      .pipe(Effect.ensuring(release), Effect.forkIn(this.#scope, { startImmediately: true }), Effect.runFork);
   }
 
   #showFailoverError(agentId: string, threadId: string, failover: HeldProviderError, showQuiet = false): void {
@@ -6445,6 +6442,7 @@ export class TurnLifecycle {
         if (failedOver || localOutage) yield* this.#closeAnswered(snapshot, answeredDeliveries);
         const marksFailure = failedOver || (channelRunsAgain && backupTakes());
         const windowReset = marksFailure ? yield* this.#spentWindowReset(agentId, model, run, failover) : null;
+        if (localOutage) this.#holdUntilOnline(agentId, failedKey);
         yield* this.#requeueTurn(
           agentId,
           threadId,
@@ -6461,8 +6459,14 @@ export class TurnLifecycle {
         if (failingSession) yield* this.#dropFailingSession(agentId, threadId, running.client.provider);
         if (earlierImageFailure !== null) yield* this.#hooks.dropRefusedSession(agentId, threadId);
         if (failingSession && freshAfterLoop) this.#markLoopRestart(agentId, publicThreadId);
-        if (localOutage) this.#runAgainWhenOnline(agentId, running.client.provider, failover);
-        else this.#hooks.scheduleDrain(agentId);
+        if (localOutage)
+          this.#hooks.emitError(
+            "agent_warning",
+            sourceText("error.agent.offlineRunsAgain", { provider: agentProviderName(running.client.provider) }),
+            agentId,
+            { ...failover.context, severity: "warning" },
+          );
+        this.#hooks.scheduleDrain(agentId);
         return;
       }
       if (

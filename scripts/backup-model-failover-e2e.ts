@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   AGENT_PROVIDERS,
+  AGENT_TASK_LIMIT_DEFAULT,
   type AgentBackupModels,
   type AgentEvent,
   type AgentModelId,
@@ -67,6 +68,8 @@ const PROVIDER_ERROR =
 const LONG_PROVIDER_ERROR = `The model service is overloaded. ${"Many requests wait for an answer now. ".repeat(8)}Choose another model.`;
 const CONNECTION_ERROR = "API Error: Connection error.";
 const OFFLINE_ERROR = "API Error: Unable to connect to API (ENOTFOUND)";
+const OFFLINE_REQUEST_ERROR =
+  "stream disconnected before completion: error sending request for url (https://api.example.com/v1/responses)";
 const STALLED = sourceText("error.agent.turnStalled", { provider: "Hermes" });
 const NAMED_FAILURES = [
   [sourceText("error.provider.opencodeOutputLimit"), sourceText("status.agent.modelSwitchCauseOutputLimit")],
@@ -491,7 +494,7 @@ const turn = (message) => {
   }
   if (fails) {
     if (acts) assistant("Partial answer.");
-    result({ is_error: true, result: input.includes("offline-dns") ? ${JSON.stringify(OFFLINE_ERROR)} : drops ? ${JSON.stringify(CONNECTION_ERROR)} : ${JSON.stringify(PROVIDER_ERROR)} });
+    result({ is_error: true, result: input.includes("offline-request") ? ${JSON.stringify(OFFLINE_REQUEST_ERROR)} : input.includes("offline-dns") ? ${JSON.stringify(OFFLINE_ERROR)} : drops ? ${JSON.stringify(CONNECTION_ERROR)} : ${JSON.stringify(PROVIDER_ERROR)} });
     return;
   }
   const checkpoint = input.match(/case:([a-z-]+)/);
@@ -1156,6 +1159,7 @@ const FIXTURE_AGENT_LIMIT = 500;
 
 let computerOffline = false;
 let connectionLookups = 0;
+let turnLimit: number | null = null;
 const connection = {
   offline: () =>
     Effect.sync(() => {
@@ -1182,6 +1186,7 @@ function startService(
     mailbox,
     browser: idleAgentBrowser,
     connection,
+    hostTurnLimits: { turnLimit: () => turnLimit, agentTaskLimit: () => AGENT_TASK_LIMIT_DEFAULT },
     ...(providerAccounts ? { providerAccounts } : {}),
     preferredProvider: "claude",
     ...(idleRelease ? { providerIdleRelease: idleRelease } : {}),
@@ -2047,16 +2052,22 @@ try {
       "No backup runs while the computer is offline.",
     );
     assert.equal(agentOf(waiter.id).model, PRIMARY, "The agent keeps its own model while offline.");
-    const warnings = () =>
-      errorsFor(waiter.id, since).filter((event) => event.type === "error" && event.code === "agent_warning").length;
     const second = send(waiter.id, "offline-dns second message");
-    await waitFor("the second offline warning", () => warnings() >= 2);
-    assert.deepEqual(
-      errorsFor(waiter.id, since).filter((event) => event.type === "error" && event.code === "agent_error"),
-      [],
-      "A message drained again while offline waits again and shows no error.",
+    await waitFor(
+      "both messages to wait",
+      () => service.listQueue(waiter.id).deliveries.filter((delivery) => delivery.status === "queued").length === 2,
     );
     failing([]);
+    turnLimit = 1;
+    await createReady("OnlineBeside");
+    turnLimit = null;
+    assert.deepEqual(
+      turns()
+        .slice(before)
+        .map((turn) => turn.input.includes("offline-dns")),
+      [true, false],
+      "A new message waits too, no message runs while offline, and the waiting agent takes no turn slot.",
+    );
     computerOffline = false;
     const secondOutcome = await second;
     assert.equal(secondOutcome.status, "completed", `The second message completes: ${secondOutcome.error}`);
@@ -2083,6 +2094,27 @@ try {
     assert.deepEqual(modelsSince(laterBefore), [PRIMARY], "The own model has no hold after the outage.");
     await restart();
     return { ran: ran.map((turn) => turn.model), warning: warning.type === "error" ? warning.message : null };
+  });
+
+  await check("a request that cannot be sent while this computer is offline waits on the own model", async () => {
+    const waiter = await withBackup("OfflineRequest");
+    failing([PRIMARY]);
+    computerOffline = true;
+    const before = turns().length;
+    const sent = send(waiter.id, "offline-request");
+    await waitFor(
+      "the message to wait after its first run",
+      () =>
+        turns().length > before &&
+        service.listQueue(waiter.id).deliveries.some((delivery) => delivery.status === "queued"),
+    );
+    failing([]);
+    computerOffline = false;
+    const outcome = await sent;
+    assert.equal(outcome.status, "completed", `The message completes: ${outcome.error}`);
+    assert.deepEqual(modelsSince(before), [PRIMARY, PRIMARY], "No backup runs.");
+    await restart();
+    return { ran: modelsSince(before) };
   });
 
   await check("a name lookup failure while this computer is online moves to the backup model", async () => {

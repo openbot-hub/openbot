@@ -1,4 +1,5 @@
 import { Clock, Effect } from "effect";
+import { NETWORK_FAILURE_TEXT } from "../acp-sign-in";
 import { type AddressLookup, systemAddressLookup } from "../network-address";
 
 const PROBE_HOSTS = ["openbot.run", "github.com"] as const;
@@ -12,8 +13,11 @@ export interface ConnectionCheck {
 }
 
 export function isOfflineDiagnostic(message: string): boolean {
-  return /\b(?:ENOTFOUND|EAI_AGAIN|ENETUNREACH|ENETDOWN|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED)\b|\bnetwork is unreachable\b|\btemporary failure in name resolution\b|\bdns error\b|\bfailed to lookup address\b/iu.test(
-    message,
+  return (
+    NETWORK_FAILURE_TEXT.test(message) ||
+    /\b(?:ENETDOWN|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED)\b|\bnetwork is unreachable\b|\btemporary failure in name resolution\b|\bfailed to lookup address\b/iu.test(
+      message,
+    )
   );
 }
 
