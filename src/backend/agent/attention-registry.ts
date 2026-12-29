@@ -4179,7 +4179,13 @@ export class AttentionRegistry {
   #expireUnanswered(requestId: RequestId, pending: PendingPrompt): void {
     if (this.#prompts.get(requestId) !== pending || pending.saving || pending.detached) return;
     this.#routines.markRunningForTurn(pending.turnId);
-    this.#expirePrompt(requestId, pending);
+    this.#closePrompt(
+      requestId,
+      pending,
+      mcpToolCallConsent(pending.params) ? MCP_TOOL_CONSENT_UNANSWERABLE : expiredPromptResult(pending.responseKind),
+      { status: "expired" },
+      undefined,
+    );
     this.#emitRuntimeSnapshot();
   }
 

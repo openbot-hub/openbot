@@ -29,18 +29,20 @@ const ASKS = {
   LIMIT: form({ confirm: { type: "boolean", title: "Confirm" } }),
   ANSWER: form({ confirm: { type: "boolean", title: "Confirm" } }),
   SECRET: form({ password: { type: "string", title: "Password", format: "password" } }),
+  CONSENT: form({}),
 };
 async function runTurn(threadId, turnId, kind) {
   const id = "ask-" + kind;
   replies.set(id, []);
   const firstReply = new Promise((done) => replied.set(id, done));
   write({ id, method: "mcpServer/elicitation/request", params: { threadId, turnId, serverName: "mail", mode: "form",
-    message: "Change the labels of 1 thread?", requestedSchema: ASKS[kind] } });
+    message: "Change the labels of 1 thread?", requestedSchema: ASKS[kind],
+    ...(kind === "CONSENT" ? { _meta: { codex_approval_kind: "mcp_tool_call" } } : {}) } });
   if (kind === "RESOLVED") {
     await step(100);
     write({ method: "serverRequest/resolved", params: { threadId, requestId: id } });
   }
-  if (kind === "LIMIT" || kind === "ANSWER") await Promise.race([firstReply, step(${REPLY_DEADLINE_MS})]);
+  if (kind === "LIMIT" || kind === "ANSWER" || kind === "CONSENT") await Promise.race([firstReply, step(${REPLY_DEADLINE_MS})]);
   await step(${NO_REPLY_WINDOW_MS});
   write({ method: "item/completed", params: { threadId, turnId,
     item: { type: "agentMessage", id: "reply-" + turnId, text: JSON.stringify(replies.get(id)) } } });
@@ -220,6 +222,15 @@ try {
   );
   limit.lateAnswer = late;
   assert.match(late, /^refused: /, "A late answer after the limit was accepted.");
+
+  const consent = await run("CONSENT");
+  assert.equal(consent.closedCards, 1, "The unanswered tool request did not close at the limit.");
+  assert.equal(consent.status, "expired");
+  assert.deepEqual(
+    consent.replies,
+    [{ action: "cancel", content: null, _meta: { codex_approval_cancellation_reason: "non_interactive" } }],
+    "Codex would tell the agent that the user cancelled the tool call.",
+  );
 
   answerFirstCard = true;
   const answered = await run("ANSWER");
