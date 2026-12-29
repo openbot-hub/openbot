@@ -41,12 +41,11 @@ type McpGrantRow = McpManagementState["grants"][number];
 
 type AiWizardState =
   | { step: 0; off: ReadonlySet<string>; busy: boolean; error: string | null }
-  | { step: 1; url: string; apiKey: string; name: string };
+  | { step: 1; url: string; apiKey: string };
 
 type WebhookVerifyPhase =
-  | { phase: "waiting"; error: string | null }
-  | { phase: "ready"; token: string; error: string | null }
-  | { phase: "expired"; error: string | null };
+  | { phase: "starting" | "waiting" | "expired"; error: string | null }
+  | { phase: "ready"; token: string; error: string | null };
 
 type WebhookWizardState =
   | { step: 0; agentId: string; comments: boolean; taskUpdates: boolean; busy: boolean; error: string | null }
@@ -159,39 +158,57 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
   const canRemoteMcp = createMemo(() => Boolean(mcpState()?.publicRelay || mcpState()?.publicOrigin));
   const notionRoutine = createMemo(() => webhooks()[0] ?? null);
 
-  async function loadMcp(): Promise<McpManagementState | null> {
+  let loadRun = 0;
+  let verifyRun = 0;
+
+  async function loadMcp(run: number): Promise<McpManagementState | null> {
     const mcp = props.connect.mcp;
-    if (!mcp) return null;
+    if (!mcp) {
+      setMcpState(null);
+      setMcpLoading(false);
+      return null;
+    }
     setMcpLoading(true);
     try {
       const next = await mcp.list();
+      if (run !== loadRun) return null;
       setMcpState(next);
       return next;
     } catch {
       return null;
     } finally {
-      setMcpLoading(false);
+      if (run === loadRun) setMcpLoading(false);
     }
   }
 
-  async function loadWebhooks(): Promise<void> {
+  async function loadWebhooks(run: number): Promise<void> {
     const webhook = props.connect.webhook;
-    if (!webhook) return;
+    if (!webhook) {
+      setWebhooks([]);
+      setWebhooksLoading(false);
+      return;
+    }
     setWebhooksLoading(true);
     try {
-      setWebhooks(await webhook.list());
+      const next = await webhook.list();
+      if (run !== loadRun) return;
+      setWebhooks(next);
     } catch {
-      setWebhooks([]);
+      if (run === loadRun) setWebhooks([]);
     } finally {
-      setWebhooksLoading(false);
+      if (run === loadRun) setWebhooksLoading(false);
     }
   }
 
   createEffect(
     () => props.connect,
     () => {
-      void loadMcp();
-      void loadWebhooks();
+      loadRun += 1;
+      const run = loadRun;
+      setMcpState(null);
+      setWebhooks([]);
+      void loadMcp(run);
+      void loadWebhooks(run);
     },
   );
 
@@ -243,7 +260,7 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
       }
     }
     setAiWizard({ step: 0, off: initialOff, busy: false, error: null });
-    if (!mcpState()) void loadMcp();
+    if (!mcpState()) void loadMcp(loadRun);
   }
 
   async function createAiConnection(): Promise<void> {
@@ -265,8 +282,7 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
       setMcpState(created);
       const connection = created.connection;
       if (!connection) throw new Error(t("marketplace.notion.ai.createFailed"));
-      const grantName = created.grants.find(isNotionMcpGrant)?.name ?? "notion";
-      setAiWizard({ step: 1, url: connection.url, apiKey: connection.apiKey, name: grantName });
+      setAiWizard({ step: 1, url: connection.url, apiKey: connection.apiKey });
     } catch (cause) {
       setAiWizard({
         ...current,
@@ -310,9 +326,12 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
   async function startWebhookVerification(routine: NotionWebhookRoutineSummary): Promise<void> {
     const webhook = props.connect.webhook;
     if (!webhook) return;
-    setWebhookWizard({ step: 1, routine, verify: { phase: "waiting", error: null } });
+    verifyRun += 1;
+    const run = verifyRun;
+    setWebhookWizard({ step: 1, routine, verify: { phase: "starting", error: null } });
     try {
       const result = await webhook.verify(routine, "start");
+      if (run !== verifyRun) return;
       if (result.state === "ready") {
         setWebhookWizard({ step: 1, routine, verify: { phase: "ready", token: result.token, error: null } });
       } else if (result.state === "waiting") {
@@ -321,6 +340,7 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
         setWebhookWizard({ step: 1, routine, verify: { phase: "expired", error: null } });
       }
     } catch (cause) {
+      if (run !== verifyRun) return;
       setWebhookWizard({
         step: 1,
         routine,
@@ -361,8 +381,13 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
 
   function closeWebhookWizard(): void {
     const current = webhookWizard();
+    verifyRun += 1;
     setWebhookWizard(null);
-    if (current?.step === 1 && current.verify.phase === "waiting" && props.connect.webhook) {
+    if (
+      current?.step === 1 &&
+      (current.verify.phase === "starting" || current.verify.phase === "waiting" || current.verify.phase === "ready") &&
+      props.connect.webhook
+    ) {
       void props.connect.webhook.verify(current.routine, "cancel").catch(() => undefined);
     }
   }
@@ -815,9 +840,13 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
                         t("marketplace.notion.webhook.step3"),
                       ]}
                     />
-                    <div class="notion-connect-verify-box" data-state={step1().verify.phase} role="status">
+                    <div
+                      class="notion-connect-verify-box"
+                      data-state={step1().verify.phase === "starting" ? "waiting" : step1().verify.phase}
+                      role="status"
+                    >
                       <Switch>
-                        <Match when={step1().verify.phase === "waiting"}>
+                        <Match when={step1().verify.phase === "starting" || step1().verify.phase === "waiting"}>
                           <div class="notion-connect-verify-waiting">
                             <Spinner />
                             <span>{t("marketplace.notion.webhook.waiting")}</span>

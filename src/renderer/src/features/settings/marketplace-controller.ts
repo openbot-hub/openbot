@@ -2081,12 +2081,15 @@ export function createMarketplaceController(
                 const taken = new Set(current.grants.map((grant) => grant.name));
                 let name = "notion";
                 for (let n = 2; taken.has(name); n += 1) name = `notion-${n}`;
+                const actions = ["tasks", "control", "apps", "publish"].filter((action) =>
+                  current.actions.includes(action),
+                );
                 return mcpCall(
                   {
                     action: "create",
                     name,
                     agentIds: [...agentIds],
-                    actions: ["tasks", "control", "apps", "publish"],
+                    actions,
                     resourceIds: [],
                     runsPerHour: 60,
                     remoteKey: true,

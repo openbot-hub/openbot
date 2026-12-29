@@ -194,6 +194,7 @@ import {
   type UsableMcpServer,
   usableMcpServers,
   withoutMcpServersParam,
+  withoutPeerMcpServersParam,
 } from "./mcp-provider-shapes";
 import { mcpSecretValues, redactMcpValues } from "./mcp-redaction";
 import {
@@ -672,6 +673,7 @@ interface AcpThread {
   workspaceRoots: string[];
   computerUse: boolean;
   withoutMcpServers: boolean;
+  withoutPeerMcpServers: boolean;
   agentId: string | null;
   idleRelease: ReturnType<typeof setTimeout> | null;
   idleSince: number;
@@ -710,6 +712,7 @@ type ReleasedAcpThread = Pick<
   | "workspaceRoots"
   | "computerUse"
   | "withoutMcpServers"
+  | "withoutPeerMcpServers"
   | "agentId"
   | "instructionsSent"
   | "contextUsed"
@@ -1096,6 +1099,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       workspaceRoots,
       computerUse,
       withoutMcpServers,
+      withoutPeerMcpServers,
       agentId,
       instructionsSent,
       contextUsed,
@@ -1109,6 +1113,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       workspaceRoots,
       computerUse,
       withoutMcpServers,
+      withoutPeerMcpServers,
       agentId,
       instructionsSent,
       contextUsed,
@@ -1127,6 +1132,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           runtimeWorkspaceRoots: released.workspaceRoots,
           computerUse: released.computerUse,
           withoutMcpServers: released.withoutMcpServers,
+          withoutPeerMcpServers: released.withoutPeerMcpServers,
           openbotAgentId: released.agentId ?? undefined,
         },
         true,
@@ -2803,6 +2809,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         runtimeWorkspaceRoots: thread.workspaceRoots,
         computerUse: thread.computerUse,
         withoutMcpServers: thread.withoutMcpServers,
+        withoutPeerMcpServers: thread.withoutPeerMcpServers,
         openbotAgentId: thread.agentId ?? undefined,
         model: thread.currentModelId,
       },
@@ -2956,13 +2963,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #needsOwnProcess(
-    { withoutMcpServers }: SessionMcpScope,
+    { withoutMcpServers, withoutPeerMcpServers }: SessionMcpScope,
     usable: readonly UsableMcpServer[],
     given: readonly AcpMcpServer[],
   ): boolean {
     return (
       this.#sessionProcesses ||
-      (withoutMcpServers && this.#flavor.mcpServersPerDirectory === true) ||
+      ((withoutMcpServers || withoutPeerMcpServers) && this.#flavor.mcpServersPerDirectory === true) ||
       this.#handsOffComputerUse(usable, given)
     );
   }
@@ -3058,7 +3065,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }, Effect.uninterruptible);
 
   #mcpScopeChanged(held: AcpThread, params: unknown): boolean {
-    return held.computerUse !== computerUseParam(params) || held.withoutMcpServers !== withoutMcpServersParam(params);
+    return (
+      held.computerUse !== computerUseParam(params) ||
+      held.withoutMcpServers !== withoutMcpServersParam(params) ||
+      held.withoutPeerMcpServers !== withoutPeerMcpServersParam(params)
+    );
   }
 
   #refusedAsActive(held: AcpThread | undefined, params: unknown, failure: ProviderClientOperationError): boolean {

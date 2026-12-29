@@ -149,12 +149,17 @@ export function RoutineWebhookSecretField(props: RoutineWebhookSecretFieldProps)
     }
   }
 
+  let notionRun = 0;
+
   async function startNotionVerification(): Promise<void> {
     const verify = props.onVerifyNotionWebhook;
     if (!verify) return;
+    notionRun += 1;
+    const run = notionRun;
     setNotion({ phase: "starting", error: null });
     try {
       const result = await verify("start");
+      if (run !== notionRun) return;
       if (result.state === "ready") {
         setNotion({ phase: "ready", token: result.token, error: null });
         props.onCopy?.();
@@ -164,12 +169,14 @@ export function RoutineWebhookSecretField(props: RoutineWebhookSecretFieldProps)
         setNotion({ phase: "expired", error: null });
       }
     } catch (cause) {
+      if (run !== notionRun) return;
       setNotion({ phase: "expired", error: errorMessage(cause, t("routine.webhook.notionFailed")) });
     }
   }
 
   function closeNotionVerification(): void {
     const verify = props.onVerifyNotionWebhook;
+    notionRun += 1;
     setNotion(null);
     if (verify) void verify("cancel").catch(() => undefined);
   }

@@ -12,7 +12,7 @@ import type {
 import { webhookUrlWithToken } from "@openbot/contracts/signal-protocol/webhook-route";
 import * as Clipboard from "expo-clipboard";
 import { Button, Typography } from "heroui-native";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
@@ -160,14 +160,19 @@ export function RoutineWebhookTrigger({
   const [eventsOpen, setEventsOpen] = useState(false);
   const [notion, setNotion] = useState<NotionWebhookVerificationState>({ state: "idle" });
   const [notionStarting, setNotionStarting] = useState(false);
+  const verifyNotionRef = useRef(onVerifyNotionWebhook);
+  verifyNotionRef.current = onVerifyNotionWebhook;
+  const notionRunRef = useRef(0);
+  const canVerifyNotion = Boolean(onVerifyNotionWebhook);
   useEffect(() => {
-    if (notion.state !== "waiting" || !onVerifyNotionWebhook) return;
+    if (notion.state !== "waiting" || !canVerifyNotion) return;
     let active = true;
+    const run = notionRunRef.current;
     const timer = setInterval(() => {
-      if (!active) return;
-      void onVerifyNotionWebhook("poll").then(
+      if (!active || !verifyNotionRef.current) return;
+      void verifyNotionRef.current("poll").then(
         (next) => {
-          if (active) setNotion(next);
+          if (active && notionRunRef.current === run) setNotion(next);
         },
         () => undefined,
       );
@@ -176,18 +181,29 @@ export function RoutineWebhookTrigger({
       active = false;
       clearInterval(timer);
     };
-  }, [notion.state, onVerifyNotionWebhook]);
+  }, [notion.state, canVerifyNotion]);
   function startNotionVerify() {
-    if (!onVerifyNotionWebhook || notionStarting) return;
+    if (!verifyNotionRef.current || notionStarting) return;
+    notionRunRef.current += 1;
+    const run = notionRunRef.current;
     setNotionStarting(true);
-    void onVerifyNotionWebhook("start")
-      .then((next) => setNotion(next))
-      .catch((error: unknown) => showFailureAlert(error, "agent", t("mobile.agent.webhook.notionFailed")))
-      .finally(() => setNotionStarting(false));
+    void verifyNotionRef
+      .current("start")
+      .then((next) => {
+        if (notionRunRef.current === run) setNotion(next);
+      })
+      .catch((error: unknown) => {
+        if (notionRunRef.current === run) showFailureAlert(error, "agent", t("mobile.agent.webhook.notionFailed"));
+      })
+      .finally(() => {
+        if (notionRunRef.current === run) setNotionStarting(false);
+      });
   }
   function stopNotionVerify() {
+    notionRunRef.current += 1;
+    setNotionStarting(false);
     setNotion({ state: "idle" });
-    if (onVerifyNotionWebhook) void onVerifyNotionWebhook("cancel").catch(() => undefined);
+    if (verifyNotionRef.current) void verifyNotionRef.current("cancel").catch(() => undefined);
   }
   const update = (id: string, change: Partial<FilterDraft>) =>
     onFiltersChange(filters.map((item) => (item.id === id ? { ...item, ...change } : item)));

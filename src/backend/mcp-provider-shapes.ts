@@ -166,7 +166,7 @@ export interface SessionMcpScope {
   agentId: string | null;
   computerUse: boolean;
   withoutMcpServers: boolean;
-  withoutPeerMcpServers?: boolean;
+  withoutPeerMcpServers: boolean;
 }
 
 export function sessionMcpScope(params: unknown): SessionMcpScope {
