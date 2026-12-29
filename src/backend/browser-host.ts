@@ -73,6 +73,7 @@ import {
   BrowserCdpEngine,
   type BrowserFileChooserReport,
   type BrowserScreencastFrame,
+  type BrowserScreencastOptions,
   type BrowserUploadAssignment,
   type BrowserViewportInput,
   LEAVE_REFUSED_NOTE,
@@ -292,13 +293,21 @@ const VIEW_FRAME_MAX_HEIGHT = 800;
 const VIEW_FRAME_LIMIT = 2_048;
 const VIEW_FRAME_MAX_PIXELS = 2_048 * 1_080;
 
-function viewFrameBox(asked: BrowserViewViewport | undefined): { maxWidth: number; maxHeight: number } {
-  if (!asked) return { maxWidth: VIEW_FRAME_MAX_WIDTH, maxHeight: VIEW_FRAME_MAX_HEIGHT };
+function viewFrameBox(
+  asked: BrowserViewViewport | undefined,
+): Pick<BrowserScreencastOptions, "maxWidth" | "maxHeight" | "tallPageMaxHeight"> {
+  if (!asked)
+    return {
+      maxWidth: VIEW_FRAME_MAX_WIDTH,
+      maxHeight: VIEW_FRAME_MAX_HEIGHT,
+      tallPageMaxHeight: VIEW_FRAME_LIMIT,
+    };
   const maxWidth = Math.min(VIEW_FRAME_LIMIT, Math.max(VIEW_FRAME_MAX_WIDTH, Math.round(asked.width)));
   const tallest = Math.max(VIEW_FRAME_MAX_HEIGHT, Math.floor(VIEW_FRAME_MAX_PIXELS / maxWidth));
   return {
     maxWidth,
     maxHeight: Math.min(VIEW_FRAME_LIMIT, tallest, Math.max(VIEW_FRAME_MAX_HEIGHT, Math.round(asked.height))),
+    tallPageMaxHeight: Math.min(VIEW_FRAME_LIMIT, Math.round(asked.height)),
   };
 }
 const TAB_SET_TOOLS: ReadonlySet<string> = new Set(["open", "list_tabs", "status"]);
