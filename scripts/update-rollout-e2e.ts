@@ -1158,8 +1158,8 @@ async function hostedServerRolloutChecks(rootDir: string, linuxManifest: string)
   assert.notEqual(pausedRequestResult.status, 0, "request() must fail when a paused release leaves nothing staged");
   assert.equal(
     (await readFile(systemctlLog, "utf8")).trim(),
-    "",
-    "request() must not stop openbot for a paused release",
+    "restart --no-block openbot.service",
+    "request() must restart openbot when nothing is staged after shutdown",
   );
   assert.equal(
     await readFile(join(pausedRequestInstall, "staged.ready"), "utf8").then(
@@ -1171,6 +1171,7 @@ async function hostedServerRolloutChecks(rootDir: string, linuxManifest: string)
   );
 
   let refusalPercentage = 100;
+  let refusalVersion = VERSION;
   const refusalRequests = join(hostedDir, "refusal-requests");
   const refusalScratch = join(hostedDir, "refusal-scratch");
   await mkdir(refusalRequests, { recursive: true });
@@ -1182,7 +1183,8 @@ async function hostedServerRolloutChecks(rootDir: string, linuxManifest: string)
     rolloutIdPath: outsideFile,
     paths: { requests: refusalRequests, stagedReady: refusalStagedReady, state: join(refusalScratch, "state") },
     pollIntervalMs: 5,
-    fetch: async () => new Response(manifestFor(refusalPercentage), { status: 200 }),
+    fetch: async () =>
+      new Response(manifestFor(refusalPercentage).replaceAll(VERSION, refusalVersion), { status: 200 }),
   });
   const refusalService = new UpdateService(refusalAdapter, {
     currentVersion: "0.66.0",
@@ -1228,9 +1230,18 @@ async function hostedServerRolloutChecks(rootDir: string, linuxManifest: string)
       "not_offered",
       "required/requested server check refuses a paused 0% release",
     );
+    refusalVersion = laterVersion;
+    refusalPercentage = 10;
+    assert.equal(
+      await Effect.runPromise(refusalService.findReleaseRefusal({ required: true, minimumAgeMs: 0 })),
+      "superseded",
+      "required/requested server check supersedes to a newer 10% release outside rollout",
+    );
+    assert.equal(refusalService.getStatus().phase, "available");
+    assert.equal(refusalService.getStatus().availableVersion, laterVersion);
   } finally {
     await Effect.runPromise(refusalService.stop());
   }
 
-  return { adapterChecks, scriptChecks, pausedRequestSkipsStop: true, boundaryPairs: boundaryPairs.length };
+  return { adapterChecks, scriptChecks, pausedRequestRestarts: true, boundaryPairs: boundaryPairs.length };
 }

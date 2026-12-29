@@ -673,6 +673,7 @@ request() {
   "$INSTALL/hosted/openbot-hosted-update" stage --requested || status=$?
   if [ "$install" -eq 1 ]; then
     if [ -z "$(staged_version)" ] && [ ! -e "$INSTALL/.applying" ]; then
+      systemctl restart --no-block openbot.service || true
       status=1
     else
       status=0
