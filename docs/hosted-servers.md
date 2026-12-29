@@ -1118,7 +1118,9 @@ plus `inactive_file`, half of `active_file` and `slab_reclaimable` from `memory.
 takes that file cache and the reclaimable dentry and inode cache back before the OOM killer acts.
 The other half of the active cache counts as used, because it can
 be program code that runs). Each turn that started in the last 60 s counts 300 MB more, so routines that start together
-do not all pass the check before their processes grow. A start that fails counts nothing.
+do not all pass the check before their processes grow. A start that fails counts nothing. A turn that
+ended stops counting at the next reading, because that reading includes the memory that its process
+still holds.
 
 | Level | When | What happens |
 | --- | --- | --- |
