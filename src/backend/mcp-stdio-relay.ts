@@ -18,6 +18,7 @@ import {
   type RequestId,
 } from "@modelcontextprotocol/sdk/types.js";
 import { sourceText } from "@openbot/i18n/source";
+import { registerSecretValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { ChunkedServerResponse } from "./chunked-server-response";
 import { cliSpawnTarget } from "./cli";
@@ -722,6 +723,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
 
 export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (launch: StdioMcpLaunch) {
   const token = randomBytes(32).toString("base64url");
+  registerSecretValue(token);
   const { handle, callTool, stop } = stdioMcpRelay(launch, token, false);
   const server = createServer({ ServerResponse: ChunkedServerResponse }, handle);
   yield* providerCall(

@@ -37,6 +37,7 @@ import {
   COMPUTER_USE_MCP_SERVER_NAME,
   decodedModelId,
   encodedModelId,
+  GITHUB_CONNECTOR_MCP_SERVER_ID,
   isReasoningEffort,
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
@@ -3301,17 +3302,33 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             const refusedBefore =
               this.#sessionMcpRefusedBy !== null && this.#sessionMcpRefusedBy === this.#initialization;
             let given = handoff.servers;
-            if (stdioRelay === "all" || stdioRelay === "working-directory") {
+            if (stdioRelay === "all" || stdioRelay === "non-computer-use" || stdioRelay === "working-directory") {
               const relayed = providerResult(yield* Effect.result(this.#relayStdioMcpServers(given, cwd, stdioRelay)));
               given = relayed.servers;
               closeRelays = relayed.close;
               relayedServers = { own: ownMcpServerNames, byName: relayed.byName };
             }
+            const unproxiedHttp = this.#unproxiedHttpMcpServerNames(usable, ownMcpServerNames);
+            const filteredNames = new Set(handoff.filters?.map((filter) => filter.server) ?? []);
             if (handoff.filters?.length) {
-              const filtered = providerResult(yield* Effect.result(this.#filterMcpTools(given, handoff.filters, cwd)));
+              const filtered = providerResult(
+                yield* Effect.result(this.#filterMcpTools(given, handoff.filters, cwd, unproxiedHttp)),
+              );
               given = filtered.servers;
               closeRelays = closeRelays ? Effect.andThen(filtered.close, closeRelays) : filtered.close;
             }
+            const boundedHttp = providerResult(
+              yield* Effect.result(
+                this.#boundHttpMcpServers(
+                  given,
+                  unproxiedHttp,
+                  new Set([...relayedServers.byName.keys(), ...filteredNames]),
+                ),
+              ),
+            );
+            given = boundedHttp.servers;
+            if (boundedHttp.close)
+              closeRelays = closeRelays ? Effect.andThen(boundedHttp.close, closeRelays) : boundedHttp.close;
             given = this.#withMcpReconnects(given, usable, ownMcpServerNames);
             if (!this.#handsOffComputerUse(usable, handoff.servers))
               given = this.#holdDirectoryMcpServers(cwd, agentId, given);
@@ -3676,11 +3693,58 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     );
   }
 
+  #unproxiedHttpMcpServerNames(usable: readonly UsableMcpServer[], own: readonly string[]): ReadonlySet<string> {
+    return new Set(
+      usable.flatMap((server) =>
+        server.error === undefined &&
+        server.config.transport === "http" &&
+        !server.proxied &&
+        server.config.id !== GITHUB_CONNECTOR_MCP_SERVER_ID
+          ? [acpMcpServerName(server.config, own, this.#flavor.mcpServerName)]
+          : [],
+      ),
+    );
+  }
+
+  readonly #boundHttpMcpServers = Effect.fn("AcpAgentClient.boundHttpMcpServers")(function* (
+    this: AcpAgentClient,
+    servers: readonly AcpMcpServer[],
+    unproxiedHttp: ReadonlySet<string>,
+    skipped: ReadonlySet<string>,
+  ) {
+    if (unproxiedHttp.size === 0) return { servers: [...servers], close: null };
+    const closes: Effect.Effect<void>[] = [];
+    const close = Effect.suspend(() =>
+      Effect.forEach(closes.splice(0), (end) => end.pipe(Effect.ignore), { discard: true }),
+    );
+    const resultsAsText = this.#flavor.mcpResultsAsText;
+    const bounded = yield* Effect.forEach(
+      servers,
+      (server) =>
+        Effect.gen(function* () {
+          if (!("type" in server) || skipped.has(server.name) || !unproxiedHttp.has(server.name)) return server;
+          const relay = yield* Effect.uninterruptible(
+            startMcpToolFilterRelay(server, undefined, {
+              ownsPageTool: true,
+              resultsAsText,
+            }).pipe(
+              toProviderClientOperationError,
+              Effect.tap((started) => Effect.sync(() => closes.unshift(started.close))),
+            ),
+          );
+          return relay.server;
+        }),
+      { concurrency: "unbounded" },
+    ).pipe(Effect.onError(() => close));
+    return { servers: bounded, close: closes.length > 0 ? close : null };
+  });
+
   readonly #filterMcpTools = Effect.fn("AcpAgentClient.filterMcpTools")(function* (
     this: AcpAgentClient,
     servers: readonly AcpMcpServer[],
     filters: readonly McpToolFilter[],
     cwd: string,
+    unproxiedHttp: ReadonlySet<string>,
   ) {
     const acceptsOf = new Map(filters.map(({ server, accepts }) => [server, accepts]));
     const stdio = yield* this.#relayStdioMcpServers(
@@ -3690,14 +3754,22 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     );
     const reachable = new Map(stdio.servers.map((server) => [server.name, server]));
     const closes: Effect.Effect<void>[] = [stdio.close];
-    const close = Effect.suspend(() => Effect.forEach(closes.splice(0), (end) => end, { discard: true }));
+    const close = Effect.suspend(() =>
+      Effect.forEach(closes.splice(0), (end) => end.pipe(Effect.ignore), { discard: true }),
+    );
+    const resultsAsText = this.#flavor.mcpResultsAsText;
     const filtered = yield* Effect.forEach(servers, (server) =>
       Effect.gen(function* () {
         const accepts = acceptsOf.get(server.name);
         const target = reachable.get(server.name);
         if (!accepts || !target || !("type" in target)) return server;
-        const relay = yield* startMcpToolFilterRelay(target, accepts).pipe(toProviderClientOperationError);
-        closes.unshift(relay.close);
+        const ownsPageTool = unproxiedHttp.has(server.name) && !stdio.byName.has(server.name);
+        const relay = yield* Effect.uninterruptible(
+          startMcpToolFilterRelay(target, accepts, { ownsPageTool, resultsAsText }).pipe(
+            toProviderClientOperationError,
+            Effect.tap((started) => Effect.sync(() => closes.unshift(started.close))),
+          ),
+        );
         return relay.server;
       }),
     ).pipe(Effect.onError(() => close));
@@ -9610,9 +9682,8 @@ function startsBackgroundTask(rawOutput: unknown, jobsWakeSession: boolean): boo
 
 function acpStdioRelay(policy: AcpFlavor["relayStdioMcpServers"], confined: boolean): AcpStdioRelay {
   if (policy === true) return "all";
-  if (policy === undefined || (policy === "unconfined" && confined)) return "none";
-  if (confined) return "confined";
-  return policy === "unconfined" ? "all" : "working-directory";
+  if (confined) return policy === "unconfined-working-directory" ? "confined" : "none";
+  return policy === "unconfined" ? "all" : "non-computer-use";
 }
 
 function isSessionNotFound(error: unknown, sessionId: string, flavor: AcpFlavor): boolean {

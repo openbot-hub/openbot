@@ -29,6 +29,7 @@ import {
   NO_MCP_TOOL_RUNTIMES,
   usableMcpServer,
 } from "../src/backend/mcp-provider-shapes";
+import { MCP_RESULT_PAGE_TOOL } from "../src/backend/mcp-result-pages";
 import { McpServerStore } from "../src/backend/mcp-server-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
@@ -344,14 +345,19 @@ try {
   const withRepositoryRule = await claudeWithRefusedTool("2.1.309", ".claude/settings.local.json");
   const newer = await claudeWithRefusedTool("2.1.349");
   report.claudeTools = { older, withRule, withRepositoryRule, newer };
-  assert.deepEqual(older.listed, ["read_note"], "An older Claude gets only the tools that it accepts.");
+  assert.deepEqual(
+    older.listed,
+    ["read_note", MCP_RESULT_PAGE_TOOL.name],
+    "An older Claude gets only the tools that it accepts plus the result page reader.",
+  );
   assert.match(older.called, /note text/u, "A call reaches the app with its key.");
   assert.deepEqual(older.drops, leftOutByClaude);
   for (const { direct, drops } of [withRule, withRepositoryRule]) {
     assert.ok(direct, "Claude compares its server rules with the saved address.");
     assert.deepEqual(drops, []);
   }
-  assert.ok(newer.direct, "A Claude that leaves out the tools itself keeps the saved address.");
+  assert.equal(newer.direct, false, "A Claude without server rules bounds HTTP replies through the relay.");
+  assert.match(newer.called, /note text/u, "A newer Claude call reaches the app with its key.");
   assert.deepEqual(newer.drops, leftOutByClaude);
 
   const computerUse = alertOf(

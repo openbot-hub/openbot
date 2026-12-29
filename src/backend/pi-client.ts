@@ -10,6 +10,7 @@ import {
   customProviderOfModel,
   decodedModelId,
   encodedModelId,
+  GITHUB_CONNECTOR_MCP_SERVER_ID,
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isBoolean, isString } from "@openbot/contracts/runtime-values";
@@ -1137,17 +1138,32 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const selection = model ? piModelSelection(this.provider, model) : undefined;
     const modelKey = selection ? `${selection.provider}/${selection.modelId}` : undefined;
     const opened = yield* Effect.gen({ self: this }, function* () {
-      const handoff = claudeMcpServers(
-        yield* usableMcpServers(
-          sessionMcpServers(this.options.mcpServers, sessionMcpScope(params)),
-          this.options.mcpToolRuntimes?.(),
-          this.options.mcpEndpoint,
-          mcpAgentParam(params),
-        ).pipe(toProviderClientOperationError),
-      );
+      const usable = yield* usableMcpServers(
+        sessionMcpServers(this.options.mcpServers, sessionMcpScope(params)),
+        this.options.mcpToolRuntimes?.(),
+        this.options.mcpEndpoint,
+        mcpAgentParam(params),
+      ).pipe(toProviderClientOperationError);
+      const handoff = claudeMcpServers(usable);
       this.options.reportMcpDrops?.(this.provider, handoff.dropped);
-      const relay =
-        this.options.confine && !this.options.profileGeneration ? { environment: this.#environment(), cwd } : undefined;
+      const boundHttpServers = new Set(
+        usable.flatMap((server) =>
+          server.error === undefined &&
+          server.config.transport === "http" &&
+          !server.proxied &&
+          server.config.id !== GITHUB_CONNECTOR_MCP_SERVER_ID
+            ? [server.config.name]
+            : [],
+        ),
+      );
+      const relay = this.options.profileGeneration
+        ? undefined
+        : {
+            environment: this.#environment(),
+            cwd,
+            confine: this.options.confine !== undefined,
+            boundHttpServers,
+          };
       extension = yield* createPiMcpExtension(handoff.servers, mcp, this.options.providerStateDirectory, relay);
       for (const value of extension.secrets) this.#mcpValues.add(value);
       keyExtension = yield* this.#keyExtension();
