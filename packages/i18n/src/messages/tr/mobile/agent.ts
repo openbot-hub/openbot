@@ -244,6 +244,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "İmzalama gizli anahtarı",
   "mobile.agent.webhook.secretHidden": "İmzalama gizli anahtarı, gizli",
   "mobile.agent.webhook.secretOnce": "Bu gizli anahtarı şimdi kopyalayın. Tekrar gösterilmez.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot bu rutinin imzalama gizli anahtarını okuyamıyor, bu yüzden her isteği reddediyor. Gizli anahtarı yeniden oluşturun ve yenisini gönderene verin.",
   "mobile.agent.webhook.copySecret": "Gizli anahtarı kopyala",
   "mobile.agent.webhook.secretUrl": "Gizli anahtarlı URL",
   "mobile.agent.webhook.copySecretUrl": "Gizli anahtarlı URL’yi kopyala",

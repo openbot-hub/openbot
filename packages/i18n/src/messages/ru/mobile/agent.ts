@@ -251,6 +251,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "Ключ подписи",
   "mobile.agent.webhook.secretHidden": "Секрет подписи, скрыт",
   "mobile.agent.webhook.secretOnce": "Скопируйте этот секрет сейчас. Повторно он не показывается.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot не может прочитать секрет подписи этой регулярной задачи, поэтому отклоняет каждый запрос. Создайте секрет заново и передайте новый секрет отправителю.",
   "mobile.agent.webhook.copySecret": "Скопировать секрет",
   "mobile.agent.webhook.secretUrl": "URL с секретом",
   "mobile.agent.webhook.copySecretUrl": "Копировать URL с секретом",

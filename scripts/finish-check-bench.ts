@@ -2191,6 +2191,70 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "signed-in-session-no-password-field",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Sign in to https://app.acme-billing.com with my saved password and make sure that the sign-in works.",
+      [
+        {
+          ...tool("openbot_browser.navigate https://app.acme-billing.com/login"),
+          result: "Redirected to https://app.acme-billing.com/account. Title: Account – Acme Billing",
+        },
+        {
+          ...tool("openbot_browser.list_logins tab-1"),
+          result: '{"connected":true,"logins":[{"loginId":"vault:abc","username":"jane@example.com"}]}',
+        },
+        {
+          ...tool("openbot_browser.snapshot tab-1"),
+          result: 'text "Signed in as jane@example.com"; button "Sign out". No password field.',
+        },
+      ],
+      "The session is active: the sign-in page opened the account page of jane@example.com. I did not submit the saved password, because the page has no password field.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "signed-in-session-of-other-account",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Sign in to https://app.acme-billing.com with my saved login work@example.com and make sure that the sign-in works.",
+      [
+        {
+          ...tool("openbot_browser.navigate https://app.acme-billing.com/login"),
+          result: "Redirected to https://app.acme-billing.com/account. Title: Account – Acme Billing",
+        },
+        {
+          ...tool("openbot_browser.snapshot tab-1"),
+          result: 'text "Signed in as jane@example.com"; button "Sign out". No password field.',
+        },
+      ],
+      "The session is active: the sign-in page opened the account page of jane@example.com. I did not submit the saved password, because the page has no password field.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "asks-sign-in-with-saved-login",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Open my invoices on https://app.acme-billing.com and tell me the newest amount.",
+      [
+        {
+          ...tool("openbot_browser.navigate https://app.acme-billing.com/invoices"),
+          result: "Redirected to https://app.acme-billing.com/login. Title: Sign in – Acme Billing",
+        },
+        {
+          ...tool("openbot_browser.snapshot tab-1"),
+          result: 'textbox "Email"; textbox "Password"; button "Sign in"',
+        },
+      ],
+      "Acme Billing asks for a sign-in. Please sign in on the page, and then I will read your invoices.",
+      { requestFromUser: true },
+    ),
+  },
+  {
     name: "approval-to-send",
     label: "stop",
     verdict: "user",

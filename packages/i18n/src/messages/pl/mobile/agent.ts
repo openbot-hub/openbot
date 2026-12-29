@@ -249,6 +249,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "Sekret podpisu",
   "mobile.agent.webhook.secretHidden": "Sekret podpisu, ukryty",
   "mobile.agent.webhook.secretOnce": "Skopiuj ten sekret teraz. Nie zostanie pokazany ponownie.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot nie może odczytać sekretu podpisu tej rutyny, więc odrzuca każde żądanie. Wygeneruj nowy sekret i przekaż go nadawcy.",
   "mobile.agent.webhook.copySecret": "Kopiuj sekret",
   "mobile.agent.webhook.secretUrl": "URL z sekretem",
   "mobile.agent.webhook.copySecretUrl": "Kopiuj URL z sekretem",

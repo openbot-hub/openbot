@@ -1481,6 +1481,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                       onRegenerateSecret={regenerateSecret}
                       onUseSenderSecret={senderSecret()}
                       agentSecret={agentSecret()}
+                      secretUnreadable={savedWebhook()?.secretUnreadable === true}
                       domain={webhookDomain()}
                       onSave={() => void saveDraft()}
                       saving={saving()}
