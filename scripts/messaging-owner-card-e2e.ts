@@ -689,6 +689,38 @@ try {
   const afterLookup = await runCauseEffect(agents.readConversationFor(agent.id, PERSON.id));
   const newCards = afterLookup.messages.slice(updated.messages.length).map(settingLinkEvent).filter(Boolean);
   pass("Only analytics shows a card", newCards.length === 1 && newCards[0]?.settingId === "general.analytics");
+  const voicePauseQueries = [
+    "pause before sending",
+    "voice cuts me off",
+    "voice chat sends before I finish talking",
+    "silence timeout voice",
+  ];
+  const otherPauseQueries = ["pause a routine", "command timeout", "push to talk key", "voice server"];
+  const pauseLookups = [...voicePauseQueries, ...otherPauseQueries, "voice.turn-pause"];
+  const pauseStart = toolLogs().length;
+  const pauseCalls = pauseLookups.map(
+    (setting) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting })}ARGS>>`,
+  );
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: `${CALL_MARK} ${pauseCalls.join(" ")}` }, PERSON));
+  for (const [index, query] of pauseLookups.entries()) {
+    const result = await logged(query, pauseStart + index);
+    assert.ok(result.success, query);
+    const answer = JSON.parse(result.text);
+    if (voicePauseQueries.includes(query)) assert.equal(answer.matches[0]?.id, "voice.turn-pause", query);
+    else if (otherPauseQueries.includes(query))
+      assert.ok(!(answer.matches ?? []).some((match: { id: string }) => match.id === "voice.turn-pause"), query);
+    else {
+      assert.equal(answer.status, "shown");
+      assert.match(answer.setting.place, /OpenBot Settings > Voice/);
+      assert.match(answer.setting.place, /Settings > Voice > Conversation > Pause before sending/);
+    }
+  }
+  const afterPause = await runCauseEffect(agents.readConversationFor(agent.id, PERSON.id));
+  const pauseCards = afterPause.messages.slice(afterLookup.messages.length).map(settingLinkEvent).filter(Boolean);
+  pass(
+    "Voice pause questions find Pause before sending and show one card",
+    pauseCards.length === 1 && pauseCards[0]?.settingId === "voice.turn-pause",
+  );
   const whatsappSwitch = "WhatsApp: Personal number";
   const whatsappQueries = ["WhatsApp unknown senders pairing code", "stop the whatsapp code reply to strangers"];
   const otherQueries = ["pair a phone with a qr code", "unknown senders pairing code", "what is the code font"];

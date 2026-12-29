@@ -209,6 +209,15 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     about: "How fast replies are read aloud.",
     words: "tts rate faster slower",
   },
+  "voice.turn-pause": {
+    title: "Pause before sending",
+    place: `On a computer: ${APP} > Voice.`,
+    about:
+      "In a voice conversation with Open microphone, how long the user must be silent before OpenBot sends the words: 0.1 to 10 seconds, 1.5 by default. Choose a longer pause when OpenBot sends too early or splits a sentence. The new value applies from the next voice conversation. The computer and the phone each have their own value. Codex (GPT) live voice and Gemini live voice do not use it. Push to talk in the voice bar is the other way: OpenBot listens while the user holds the button or the keys, so a stop does not send the words.",
+    words:
+      "voice conversation talk speak speech microphone silence silent quiet wait delay timeout duration detection cut cuts off interrupt early soon finish split sentence mid turn",
+    phonePlace: `On the phone app: Settings > Voice > Conversation > Pause before sending. ${PHONE_VOICE_PATH}`,
+  },
   "voice.talk-key": {
     title: "Push to talk key",
     place: `${APP} > Voice`,
@@ -548,13 +557,30 @@ function asksAboutAnalytics(query: readonly string[]): boolean {
   return asksAboutDataPrivacy(query) || query.some((term) => hits(term, ["analytics", "tracking"]));
 }
 
+const VOICE_WORDS = terms("voice speech speak talk mic microphone listening");
+const VOICE_PAUSE_WORDS = terms(
+  "pause silence silent quiet wait delay timeout duration detection cut cuts interrupt early soon finish split sentence auto",
+);
+
+function asksAboutVoicePause(query: readonly string[]): boolean {
+  return (
+    query.join(" ").includes("pause before send") ||
+    (query.some((term) => hits(term, VOICE_WORDS)) && query.some((term) => hits(term, VOICE_PAUSE_WORDS)))
+  );
+}
+
+const LIMITED_SETTINGS: Partial<Record<SettingLinkId, (query: readonly string[]) => boolean>> = {
+  "general.analytics": asksAboutAnalytics,
+  "voice.turn-pause": asksAboutVoicePause,
+};
+
 const SETTING_LINK_RESULTS = 5;
 
 export function searchSettingLinks(query: string): SettingLinkSummary[] {
   const queryTerms = terms(query);
   const ids = isUsagePageQuery(queryTerms)
     ? USAGE_SETTINGS
-    : SETTING_LINK_IDS.filter((id) => id !== "general.analytics" || asksAboutAnalytics(queryTerms));
+    : SETTING_LINK_IDS.filter((id) => LIMITED_SETTINGS[id]?.(queryTerms) ?? true);
   const ranked = rank(ids, (id) => SETTING_LINKS[id], queryTerms, SETTING_LINK_RESULTS, true);
   const text = normalized(query);
   if (proactivityNames.some((name) => text.includes(name)))
