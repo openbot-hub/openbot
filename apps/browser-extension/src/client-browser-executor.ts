@@ -1263,10 +1263,24 @@ async function mouseStep(
   await send(id, "Input.dispatchMouseEvent", params);
 }
 
+async function locateSame(id: number, target: ClientBrowserTarget, found: Located, again: boolean): Promise<Located> {
+  const point = await locate(id, target, false, "click", false, again);
+  if (point.label !== found.label || point.href !== found.href || point.download !== found.download)
+    throw new BrowserCommandError(
+      "failed",
+      `Nothing was clicked. The page moved and changed ${found.label}. Take a new snapshot.`,
+    );
+  if (again || point.x !== found.x || point.y !== found.y) {
+    await overlay(id, "click", point.x, point.y);
+    agentControls(id);
+  }
+  return point;
+}
+
 async function clickTarget(id: number, target: ClientBrowserTarget, found: Located): Promise<void> {
   const guarded = !("x" in target);
   const frame = frameOf(id, target);
-  let point = found;
+  let point = "ref" in target ? await locateSame(id, target, found, false) : found;
   for (let attempt = 1; ; attempt += 1) {
     await mouseStep(id, "mouseMoved", point);
     if (guarded) await inPage(id, pageGuardPress, null, frame).catch(quietUnlessLost);
@@ -1280,14 +1294,7 @@ async function clickTarget(id: number, target: ClientBrowserTarget, found: Locat
         "failed",
         `Nothing was clicked. Another part of the page was in the place of ${found.label}, for example because the page moved. Take a new snapshot.`,
       );
-    point = await locate(id, target, false, "click", false, true);
-    if (point.label !== found.label || point.href !== found.href || point.download !== found.download)
-      throw new BrowserCommandError(
-        "failed",
-        `Nothing was clicked. The page moved and changed ${found.label}. Take a new snapshot.`,
-      );
-    await overlay(id, "click", point.x, point.y);
-    agentControls(id);
+    point = await locateSame(id, target, point, true);
   }
 }
 

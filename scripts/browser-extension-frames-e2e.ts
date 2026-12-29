@@ -566,6 +566,12 @@ try {
       "The answer tells why.",
     );
     assert.equal(await applied(), "", `No option is applied from a reused row: ${where}.`);
+    await list.reload();
+    await inList("list.style = 'height:60px;overflow:auto'; list.onscroll = reuseRows;");
+    const scrolled = refIn(await command({ kind: "snapshot", tabId: id }), tag9);
+    refs[`${where} scroll`] = await refused({ kind: "click", tabId: id, target: { ref: scrolled } });
+    assert.match(refs[`${where} scroll`] ?? "", /is now option "Tag 05"/, "A row that the scroll changes is refused.");
+    assert.equal(await applied(), "", `No option is applied from a row that the scroll changes: ${where}.`);
     const fresh = refIn(await command({ kind: "snapshot", tabId: id }), 'option "Tag 05"');
     assert.notEqual(fresh, reused, "A reused row gets a new ref.");
     await command({ kind: "click", tabId: id, target: { ref: fresh } });
