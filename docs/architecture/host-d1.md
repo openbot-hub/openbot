@@ -18,7 +18,7 @@ The account service will move the host, membership, session, chat route and host
 from the main D1 to a separate database, `openbot-hosts` (binding `HOST_DB`, migrations in
 `apps/auth-api/migrations-hosts/`). The test environments (`env.test` and `env.preview`) use
 `openbot-hosts-test`. Both databases are in the `EEUR` region, as the other split databases are.
-This is the next step of the [main D1 split plan](main-d1-split-plan.md). It uses the same pattern
+This split follows the same pattern
 as [Apps D1](apps-d1.md) and [Billing D1](billing-d1.md).
 
 ## Purpose
@@ -511,7 +511,7 @@ batch counts as one statement for each statement in it.
 | `read` | The `compare` number. The readiness check reads only `HOST_DB`. |
 
 The production primary refuses queries at about 23,000 statements a minute (see
-`apps/auth-api/AGENTS.md`). The `shadow` upper bound is about 1.2% of it, and the `compare` upper
+[host-state-durable-object.md](host-state-durable-object.md)). The `shadow` upper bound is about 1.2% of it, and the `compare` upper
 bound is about 4.5%. The change reads use the primary key.
 
 A backfill copies up to 400 rows each minute, so it takes about (host rows / 400) minutes. For
@@ -536,8 +536,7 @@ were for hosts with no change since the switch on 2026-12-20. For a few seconds 
 replica can be behind the switch.
 
 With the `member-rows` cut, the object also gives the member rows, and this read does not run. With
-`member-rows-compare`, this read still gives the list. See
-[Member list rows](host-truth-shadow.md#member-list-rows).
+`member-rows-compare`, this read still gives the list.
 
 The read stays on the `HOST_DB` primary in these cases:
 
@@ -636,6 +635,20 @@ The object gives its kept list only to a client whose two bookmarks are not newe
 that list. Thus a client that wrote a host row does not get a list from a replica that lags.
 
 `apps/auth-api/scripts/host-list-replica-reads-e2e.ts` checks the rules.
+
+### Device and session lists
+
+With `hostTruth`, the two account lists of `D1AuthRepository` read `HOST_DB` in the session of the client:
+the host bookmark, `first-primary` for a client with only the main bookmark, or a replica.
+
+- `listMobileAuthDevices` reads the `HOST_DB` primary when the replica has no active membership, so a
+  server that the user just joined shows the phones. An old membership row can only show the user's own
+  phones.
+- `listAccountSessions` reads only the server name and the pool label there. The sessions come from
+  the main D1, so a replica that lags cannot show a session that ended. `isPoolServerSession` refuses
+  the revoke of a pool server session on the `HOST_DB` primary.
+
+`bun run test:host-list-replica-reads` checks this.
 
 ### Host state copy
 
@@ -1361,14 +1374,16 @@ own session targets and list cache on its `hosts` database (see
   [RemoteControlPlane in `write` mode](#remotecontrolplane-in-write-mode).
 
 The credit services read the server owner (`remote_hosts`) on their `hosts` database:
-`#serverOwner` and `#displayServerOwner` of `CreditMediaService`, `#withAccounts` of
-`CreditSpending` and `#withAccount` of `CreditGrants`. `CreditMediaService` gives its `hosts` to
-`CreditSpending` and `CreditGrants`. No statement joins `remote_hosts` with a main or billing
-table. In `write` mode, `hosts` is the `HOST_DB` binding, so the owner read of `#serverOwner` (the
-owner welcome hold) and of `#displayServerOwner` (the owner welcome grant of the balance read) runs
-on the `HOST_DB` primary: `#displayServerOwner` uses the replica read of `TOKEN_OWNER_READS` only
-when `hosts` is the main D1. The owner reads of `#withAccounts` and `#withAccount` give only the
-account of an analytics event.
+`#displayServerOwner` of `CreditMediaService`, `#withAccounts` of `CreditSpending` and
+`#withAccount` of `CreditGrants`. `CreditMediaService` gives its `hosts` to `CreditSpending` and
+`CreditGrants`. No statement joins `remote_hosts` with a main or billing table. In `write` mode,
+`hosts` is the `HOST_DB` binding. With `TOKEN_OWNER_READS` `on`, `#displayServerOwner` (the balance
+read) reads the owner and the private server check in one statement on a `HOST_DB` replica, and on
+the primary only when the replica does not have the server. The welcome grant that the balance read
+issues is once for each account, so an old owner cannot make more credits. When the balance would
+show paid personal credits of the owner, `#confirmsPersonalServer` checks the owner and the members
+on the primary first. A payment does not use these reads. The owner reads of `#withAccounts` and
+`#withAccount` give only the account of an analytics event.
 
 When the host database controls writes, `CreditService` checks the current owner for transfers
 and active membership for checkouts on the `HOST_DB` primary. Wallet lists and credit activity
@@ -1401,13 +1416,14 @@ server credit grant and an expired remote session, and the retention cron with a
 session. With the gate off, each flow sends the same SQL, in the same order, to the same database as
 the code before this step. The baseline is
 `apps/auth-api/scripts/host-d1-write-outer-wiring.unset.json`; `--write-baseline` writes it again.
-With the gate on, each host row statement runs on the `HOST_DB` primary and not on the main D1.
-The hosted server list is the exception: it reads a `HOST_DB` replica with the
-[bookmark rule](#bookmarks-for-each-database) of the request. Also,
+With the gate on, `TOKEN_OWNER_READS` is `on`, as in production, and each host row statement runs on
+the `HOST_DB` primary and not on the main D1. There are three exceptions. The hosted server list
+reads a `HOST_DB` replica with the [bookmark rule](#bookmarks-for-each-database) of the request. The
+credit media balance and the account of an expired grant event read a `HOST_DB` replica first. Also,
 the flows give the same results as with the gate off, and the Signal cron sends the host outbox
 event. The only host table statements on the main D1 are the main prunes of `remote_sessions`.
 Both crons delete the expired remote session on the `HOST_DB` primary with a bounded `LIMIT`, and
-the credit sweeps read the server owner on the `HOST_DB` primary. The report is `.openbot-build/host-d1-write-outer-wiring/report.json`.
+the credit hold sweep reads the server owner on the `HOST_DB` primary. The report is `.openbot-build/host-d1-write-outer-wiring/report.json`.
 
 `bun run test:host-d1-auth-event-outbox` runs the two crons with the local D1 adapter. With the gate
 off (no `HOST_DB`; `HOST_DB` with no host member; `HOST_DB` with the production

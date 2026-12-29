@@ -337,8 +337,10 @@ owner or admin changes a Slack node (`route-workflows.ts`).
   unsigned `{"verification_token": "..."}` handshake requests (relayed with `signature: "notion-verify"`).
   Signal forwards `x-notion-signature` on ingress hops and relays `notion` only to a host whose hello lists
   `notion` in `webhookFormats`. On the host, `HostEventsService` refuses `notion-verify` with `401` unless
-  an administrator armed verification for that routine within the last 5 minutes via `webhook-notion-v1`
-  (`POST /v1/admin/events/routines/notion-verify`, host-only protocol 10 capability). When armed, the host
+  an administrator armed verification for that routine within the last 5 minutes via
+  `POST /v1/admin/events/routines/notion-verify` (gated on `events-v1` and advertised to clients via the
+  optional `notionVerify: true` field on `POST /v1/admin/events/status`, because protocol 10 capability
+  lists are at their 256-name limit). When armed, the host
   registers the token for redaction, saves it encrypted as the routine's signing secret, closes the armed
   window, and returns the token once on poll so the administrator can paste it into Notion. Signed Notion
   events deduplicate by Notion's `id` field, read `timestamp` as `occurredAt`, and pass the full Notion

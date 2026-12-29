@@ -53,6 +53,8 @@ function stepTextOfChatText(said: string): string | null {
       return sourceText("error.workflow.modelNoAnswer");
     case "error.provider.opencodeContextFull":
       return sourceText("error.workflow.inputTooLong");
+    case "error.provider.customEndpointContextOverflow":
+      return said;
   }
   return null;
 }

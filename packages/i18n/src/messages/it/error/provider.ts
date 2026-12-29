@@ -345,6 +345,8 @@ export const messages = {
     "OpenCode Go ha rifiutato la richiesta. Una nuova chiave API non risolve il problema. Il tuo piano OpenCode Go potrebbe non essere attivo, oppure OpenCode Go potrebbe bloccare la tua rete: alcuni servizi bloccano VPN, proxy o alcuni paesi. Verifica che il piano sia attivo in OpenCode Console o disattiva la VPN, poi riprova. Puoi anche scegliere un altro modello.",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go ha rifiutato la richiesta. Controlla piano e chiave API in OpenCode Console o scegli un altro modello.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode non è riuscito a rinnovare ora l'accesso al tuo account OpenCode. Invia di nuovo il messaggio tra un attimo. Se l'errore continua, controlla la connessione a Internet del computer che esegue l'agente.",
   "error.provider.opencodeServiceFailure":
     "OpenCode non è riuscito a completare questo turno perché il suo servizio locale ha avuto un errore. Riprova. Se l'errore continua, riconnetti OpenCode nelle Impostazioni.",
   "error.provider.opencodeStorageFailure":
@@ -372,6 +374,10 @@ export const messages = {
     "Questa chat non entra nella finestra di contesto del modello. In Ollama o LM Studio, carica il modello con un contesto più lungo e inserisci la stessa finestra nelle impostazioni del suo provider in OpenBot. Oppure scegli un modello più grande.",
   "error.provider.customEndpointContextTooSmall":
     "Questa chat non entra nella finestra di contesto del modello. Inserisci la vera finestra di contesto del modello nelle impostazioni del suo provider in OpenBot, oppure scegli un modello con una finestra più grande.",
+  "error.provider.customEndpointContextOverflow":
+    'Istruzioni e strumenti dell\'agente e questa chat non entrano nella finestra di contesto di "{provider}". Carica lì il modello con un contesto più lungo e inserisci la stessa finestra in OpenBot. O scegli un modello più grande.',
+  "error.provider.contextOverflow":
+    "Le istruzioni e gli strumenti dell'agente e questa chat non entrano nella finestra di contesto del modello. Scegli un modello più grande. Se esegui tu il modello, puoi anche caricarlo con un contesto più lungo e inserire la stessa finestra nelle impostazioni del suo provider in OpenBot.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "Il piano del provider del modello accetta solo {limit} token al minuto. Questo messaggio richiede {requested} token, perché contiene anche le istruzioni e gli strumenti dell'agente. Aspettare o scrivere un messaggio più breve non risolve. Scegli un altro modello oppure un piano più grande nell'account del provider.",
   "error.provider.opencodeFreeLimit":

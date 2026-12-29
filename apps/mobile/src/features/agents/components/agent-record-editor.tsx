@@ -547,9 +547,14 @@ export function RoutineEditor({
   const agentSecretSupported = useMobileWorkspaceSelector((current) =>
     current.canGiveWebhookSecretToAgent(agent.serverId),
   );
-  const notionWebhookSupported = useMobileWorkspaceSelector((current) =>
-    current.canVerifyNotionWebhook(agent.serverId),
-  );
+  const queryScope = useQueryScope();
+  const eventStatusQuery = useQuery({
+    queryKey: ["event-status", ...queryScope, agent.serverId],
+    queryFn: () => workspace.getEventStatus(agent.serverId),
+    enabled: eventsSupported && Boolean(webhookRoutine),
+    staleTime: 60_000,
+  });
+  const notionWebhookSupported = eventStatusQuery.data?.notionVerify === true;
   const savedMissedPolicy = routine?.missedPolicy ?? "skip";
   const missedPolicy = edits.missedPolicy ?? savedMissedPolicy;
   const setMissedPolicy = (missedPolicy: RoutineMissedPolicy) => setEdits((current) => ({ ...current, missedPolicy }));

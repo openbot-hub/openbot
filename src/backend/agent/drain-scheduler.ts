@@ -51,6 +51,7 @@ import {
   type MailboxStore,
   MESSAGING_LANE,
   type ReminderReference,
+  type ReportBriefs,
 } from "../mailbox-store";
 import type { MessagingThreads } from "../messaging/messaging-threads";
 import { ProcessLimitStartError } from "../process-limit-start";
@@ -71,6 +72,7 @@ import {
   CURRENT_MESSAGE_SEPARATOR,
   combinedPromptInput,
   deliveryPromptInput,
+  forgottenWaitsNote,
   informationalTaskTurn,
   joinCompactCommand,
   type OpenThreadNote,
@@ -79,6 +81,7 @@ import {
   restartedResultInput,
   restatedContinuationInput,
   type ShownReport,
+  shownReportsNote,
   type TagReferenceSource,
   type TaskReportState,
   zonedTime,
@@ -177,6 +180,7 @@ export interface DrainHooks extends TurnInputHooks {
   emitError(code: string, error: unknown, agentId?: string, context?: FailureContext): void;
   isStopping(): boolean;
   isDeleting(agentId: string): boolean;
+  reportBriefs(agentId: string): ReportBriefs;
   servesModel(model: string, provider: AgentProvider, configRevision: number | null): boolean;
   prepareGame(agent: AgentSummary): void;
   runsSubagents(agentId: string): boolean;
@@ -1558,12 +1562,10 @@ export class DrainScheduler {
         pickedAt,
         providerStartMs: client === runningClient ? null : Date.now() - providerStartedAt,
         session: null,
+        deliveryIds: batch.map((item) => item.delivery.id),
       };
       startClient = client;
-      this.#hooks.deliveriesStarting(
-        batch.map((item) => item.delivery.id),
-        deliveryStart,
-      );
+      this.#hooks.deliveriesStarting(deliveryStart.deliveryIds, deliveryStart);
       const messaging = this.#messaging;
       const channels = this.#channels;
       const taskThreadId = taskId === null ? null : this.#tasks.threadId(taskId);
@@ -1765,6 +1767,10 @@ export class DrainScheduler {
                 item.delivery.sender.kind === "routine"
                   ? this.#routines.endTimeForDelivery(item.delivery.id)
                   : undefined,
+              checkScriptResult:
+                item.delivery.sender.kind === "routine"
+                  ? this.#routines.checkScriptResultForDelivery(item.delivery.id)
+                  : null,
               answeredRoutine: followsUpOwnAnswer
                 ? null
                 : routineTaskOnce(this.answeredRoutine(item.delivery), item.delivery, routineTasksSent),
@@ -1989,6 +1995,22 @@ export class DrainScheduler {
               ? userComputerTurnNote(sharedComputersEntry.computers, sharedComputersEntry.senderName)
               : ""
             : undefined;
+          const input = yield* drainStep(() => inputForThread(providerThreadId));
+          const stopNotes = stopNoteFor(providerThreadId);
+          if (client.provider === "codex" && !reminder && !channelDelivery && !messagingDelivery && !ownSession) {
+            const handoff = sentHandoffs.get(providerThreadId);
+            const text = input.flatMap((item) => (item.type === "text" ? [item.text] : [])).join("\n\n");
+            deliveryStart.removablePrompt = {
+              text: handoff ? text.replace(`${handoff}${CURRENT_MESSAGE_SEPARATOR}`, () => "") : text,
+              handoff,
+              stopNote: stopNotes.openBotStopNote,
+              onceNotes: [
+                unreadRepliesNote(unreadReplies, agentNames),
+                shownReports.length > 0 ? shownReportsNote(shownReports) : null,
+                forgottenWaits.length > 0 ? forgottenWaitsNote(forgottenWaits) : null,
+              ].filter((note) => note !== null),
+            };
+          } else delete deliveryStart.removablePrompt;
           const params = {
             threadId: providerThreadId,
             model: agent.model,
@@ -2024,13 +2046,16 @@ export class DrainScheduler {
               ? { speaksReply: true }
               : {}),
             ...this.#threads.writeAreasParam(agent, client),
-            input: yield* drainStep(() => inputForThread(providerThreadId)),
+            input,
             ...(client.unsentPrompt ? { handoff: sentHandoffs.get(providerThreadId) } : {}),
             ...(reference ? { openBotApiReference: referenceBlock(reference) } : {}),
             ...(userText ? { userLanguageSample: userLanguageSample(userText) } : {}),
-            ...stopNoteFor(providerThreadId),
+            ...stopNotes,
             ...(localTime ? { openBotLocalTime: localTimeBlock(localTime) } : {}),
             ...(sharedComputersNote !== undefined ? { openBotSharedComputers: sharedComputersNote } : {}),
+            ...(client.pictureToolNeedsPaidPlan?.() && !this.#personWaits(agent.id, batch)
+              ? { openBotNoPersonWaits: true }
+              : {}),
             cwd,
             runtimeWorkspaceRoots,
             approvalPolicy: this.#threads.approvalPolicy(agent),
@@ -3216,6 +3241,15 @@ export class DrainScheduler {
     if (signInText || classifyUserError(error) === "auth")
       return sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) });
     return null;
+  }
+
+  #personWaits(agentId: string, batch: readonly DeliveryContext[]): boolean {
+    return batch.some(
+      ({ delivery }) =>
+        (delivery.sender.kind === "user" && this.#channels?.personWaitsFor(delivery.id) !== false) ||
+        (delivery.sender.kind === "agent" &&
+          this.#mailbox.userRequestsOfReply(agentId, delivery.messageId, this.#hooks.reportBriefs(agentId)).length > 0),
+    );
   }
 
   #waitsForSignIn(delivery: DeliveryContext["delivery"] | undefined): boolean {

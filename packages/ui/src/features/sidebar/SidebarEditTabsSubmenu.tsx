@@ -11,7 +11,7 @@ export function SidebarEditTabsSubmenu() {
   const { t } = useText();
   const chosen = (id: string) => sidebarTabs.chosenTabIds().includes(id);
   return (
-    <DropdownMenu.Sub gutter={4}>
+    <DropdownMenu.Sub>
       <DropdownMenu.SubTrigger>
         <SlidersHorizontal class="agent-context-icon size-4" aria-hidden="true" />
         <span>{t("sidebar.tabs.edit")}</span>

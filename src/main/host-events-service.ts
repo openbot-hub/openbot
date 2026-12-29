@@ -470,6 +470,7 @@ export class HostEventsService implements HostEventsApi {
     return Effect.sync(() => ({
       supported: true,
       connected: this.#options.relay.connected(),
+      notionVerify: true as const,
       ...(this.#options.relay.removed() ? { removed: true } : {}),
     }));
   }

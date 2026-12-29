@@ -37,6 +37,7 @@ export interface EventStatus {
   supported: boolean;
   connected: boolean;
   removed?: boolean;
+  notionVerify?: true;
 }
 
 export interface EventFilter {
@@ -192,7 +193,8 @@ function isEventStatus(value: unknown): value is EventStatus {
     isDynamicRecord(value) &&
     typeof value.supported === "boolean" &&
     typeof value.connected === "boolean" &&
-    (value.removed === undefined || typeof value.removed === "boolean")
+    (value.removed === undefined || typeof value.removed === "boolean") &&
+    (value.notionVerify === undefined || value.notionVerify === true)
   );
 }
 

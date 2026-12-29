@@ -302,6 +302,7 @@ import { TEAM_PROMPT_CLOSE_REASON_CAPABILITY } from "./prompt-close-reason-v1";
 import { TEAM_PROMPT_DETAIL_CAPABILITY } from "./prompt-detail-v1";
 import { TEAM_PROMPT_MULTI_SELECT_CAPABILITY } from "./prompt-multi-select-v1";
 import { PROMPT_SUGGESTION_CAPABILITY } from "./prompt-suggestion-v1";
+import { TEAM_PROMPT_TEAMMATE_ASKED_CAPABILITY } from "./prompt-teammate-asked-v1";
 import { PROVIDER_ACCOUNT_CODE_CAPABILITY } from "./provider-account-code-v1";
 import { PROVIDER_ACCOUNT_API_KEYS_CAPABILITY, PROVIDER_ACCOUNT_KEYS_CAPABILITY } from "./provider-account-keys-v1";
 import { PROVIDER_ACCOUNT_MODELS_CAPABILITY } from "./provider-account-models-v1";
@@ -459,7 +460,6 @@ import { VOICE_TRANSCRIPTION_CAPABILITY } from "./voice-transcription-v1";
 import { WATCH_RELAY_TEAM_CAPABILITY } from "./watch-relay-v1";
 import { WEBHOOK_AGENT_SECRET_CAPABILITY } from "./webhook-agent-secret-v1";
 import { WEBHOOK_DOMAIN_CAPABILITY } from "./webhook-domain-v1";
-import { WEBHOOK_NOTION_CAPABILITY } from "./webhook-notion-v1";
 import { WEBHOOK_SENDER_FORMATS_CAPABILITY } from "./webhook-sender-formats-v1";
 import { WEBHOOK_SENDER_SECRET_CAPABILITY } from "./webhook-sender-secret-v1";
 import { WEBHOOK_TESTS_CAPABILITY } from "./webhook-tests-v1";
@@ -826,7 +826,6 @@ export {
   WATCH_RELAY_TEAM_CAPABILITY,
   WEBHOOK_AGENT_SECRET_CAPABILITY,
   WEBHOOK_DOMAIN_CAPABILITY,
-  WEBHOOK_NOTION_CAPABILITY,
   WEBHOOK_SENDER_FORMATS_CAPABILITY,
   WEBHOOK_SENDER_SECRET_CAPABILITY,
   WEBHOOK_TESTS_CAPABILITY,
@@ -1405,7 +1404,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [FILE_RANGES_CAPABILITY, V10],
   [DASHBOARD_BUTTONS_CAPABILITY, V10],
   [DASHBOARD_CARD_TABS_CAPABILITY, V10],
-  [WEBHOOK_NOTION_CAPABILITY, V10],
+  [TEAM_PROMPT_TEAMMATE_ASKED_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
@@ -1434,7 +1433,7 @@ export const TEAM_CLIENT_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string
   AGENT_THREAD_NAMING_CAPABILITY,
   DASHBOARD_BUTTONS_CAPABILITY,
   DASHBOARD_CARD_TABS_CAPABILITY,
-  CHANNEL_STOPPED_WORK_CAPABILITY,
+  TEAM_PROMPT_TEAMMATE_ASKED_CAPABILITY,
 ]);
 export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([
   OUTLOOK_MCP_CAPABILITY,
@@ -1453,7 +1452,7 @@ export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>(
   FILE_RANGES_CAPABILITY,
   EMAIL_DOMAIN_RULES_CAPABILITY,
   OWNER_TRANSFER_CAPABILITY,
-  WEBHOOK_NOTION_CAPABILITY,
+  TEAM_BROWSER_VIEW_FRAME_SIZE_CAPABILITY,
 ]);
 export const TEAM_HOST_CAPABILITIES: readonly TeamCurrentCapability[] = TEAM_CURRENT_CAPABILITIES.filter(
   (capability) => !TEAM_CLIENT_ONLY_CAPABILITIES.has(capability),

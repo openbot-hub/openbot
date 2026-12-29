@@ -159,6 +159,16 @@ export function endpointConnectionFailure(
   });
 }
 
+export function contextOverflowText(endpoint: { readonly name: string; readonly hosted?: boolean } | null): string {
+  const withoutName = sourceText("error.provider.contextOverflow");
+  if (!endpoint) return withoutName;
+  if (endpoint.hosted) return sourceText("error.provider.customEndpointContextTooSmall");
+  return userErrorMessage(
+    sourceText("error.provider.customEndpointContextOverflow", { provider: endpoint.name }),
+    withoutName,
+  );
+}
+
 function nextRetryTime(value: unknown): { nextRetryAt?: number } {
   const time = typeof value === "string" ? Date.parse(value) : Number.NaN;
   return Number.isFinite(time) ? { nextRetryAt: time } : {};
@@ -351,6 +361,12 @@ function ownGoKeyRefusal(
   return goRefusal(redact(reason), sourceText("error.provider.opencodeKeyRefused"));
 }
 
+const ACCOUNT_RENEWAL_FAILED = /\/auth\/device\/token\b|^Operation timed out\b/iu;
+
+function isAccountRenewalFailure(refused: AcpProviderRefusal | null): boolean {
+  return refused !== null && refused.status === null && ACCOUNT_RENEWAL_FAILED.test(refused.reason ?? "");
+}
+
 function openCodeAuthRequired(
   error: unknown,
   model: string | null,
@@ -378,6 +394,8 @@ function openCodeAuthRequired(
   const provider = model?.includes("/") ? model.slice(0, model.indexOf("/")) : "";
   if (!provider) return sourceText("error.provider.opencodeAuthRequiredUnknown");
   const hasKey = providerKeyStored(provider);
+  if (provider.toLowerCase() === "opencode-go" && isAccountRenewalFailure(refusal()))
+    return sourceText("error.provider.opencodeAccountRenewalFailed");
   if (provider.toLowerCase() === "opencode-go")
     return (
       ownGoKeyRefusal(refusal(), hasKey, redact) ?? sourceText("error.provider.opencodeAuthRequired", { provider })
@@ -660,7 +678,7 @@ function openCodeRequestFailure(
   }
   if (isContextTooSmallFailure(reason)) {
     log(`OpenCode request does not fit the model's context window: ${reason}`);
-    return sourceText("error.provider.opencodeContextTooSmall");
+    return contextOverflowText(endpoint);
   }
   const thinkingTokens = thinkingTokensOverLimit(reason);
   if (thinkingTokens) {

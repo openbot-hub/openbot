@@ -8,6 +8,7 @@ import {
   deleteEventRoutine,
   deleteLibrarySkills,
   findT3Code,
+  getEventStatus,
   getHostAgentAccess,
   getHostMcpAccess,
   getHostNewAgentSkills,
@@ -136,6 +137,7 @@ export function createWebMarketplaceCalls(
     },
     openbotMcp: async (input, serverId) => runTeamRequest(manageOpenBotMcp(request(serverId), input)),
     events: {
+      getStatus: async (serverId) => runTeamRequest(getEventStatus(request(serverId))),
       listRoutines: async (input, serverId) => runTeamRequest(listEventRoutines(request(serverId), input)),
       saveRoutine: async (input, serverId) => runTeamRequest(saveEventRoutine(request(serverId), input)),
       verifyNotionWebhook: async (input, serverId) =>

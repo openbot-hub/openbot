@@ -208,8 +208,8 @@ adapter: Graph only sends, and only when SMTP is off.
 - SMTP uses a pool of one connection for each account. It closes after 60 s without a send, and it
   never sends a message again after a failure. A send returns when the server accepts the message.
   The Sent copy, `\Answered` on the replied message and then the delete of the sent draft run after
-  that, and then `email-changed` goes out. Until the draft is deleted, the host leaves it out of the
-  lists and threads, so that nobody sends it again.
+  that, and then `email-changed` goes out. `\Answered` does not depend on the Sent copy. Until the
+  draft is deleted, the host leaves it out of the lists and threads, so that nobody sends it again.
 - `EmailSendInput.from` sets the From header and the envelope sender. It must be the primary address
   or an alias of the account, or, with `catchAll`, an address on the primary domain
   (`canSendFromEmailAddress`); else the send fails with `missing`. The display name is the account
@@ -435,6 +435,8 @@ Drafts stay in the IMAP Drafts folder of the account. OpenBot keeps no copy in S
 | Topic | Rule |
 | --- | --- |
 | Sent mail | The service APPENDs the sent message to the Sent folder with `\Seen`, unless the server has `X-GM-EXT-1` (Gmail saves sent mail itself): `EmailAccount.savesSent`. Some other servers, such as Zoho, also save SMTP mail themselves. So the service first looks for the Message-ID in the 16 newest messages of Sent, at 0, 1, 2 and 4 s after the send, and does the APPEND only when no copy is there or the look fails. When a server saved no copy, the next sends of this run look one time only, until a look finds an email two times in Sent. An email with Bcc always gets the APPEND, because the server copy can lack the Bcc names. When the app closes during the wait, the APPEND and the delete of the draft run at once. |
+| Failed Sent copy | When the folder step or the APPEND fails, the service tries again after 15, 30, 60 and 120 s (`SENT_RETRY_WAITS_MS`), and not before the end of a cooldown of the mail server. It never sends the email again. Before each new try it looks for the Message-ID in the 16 newest messages of Sent and then with a SEARCH, and it compares the Message-ID of each result, because some servers ignore the search terms. For an email with Bcc, only a copy that shows Bcc counts. When the look fails, that try saves nothing. The sent draft is deleted only when the copy is saved. After the last failed try, the service saves the sent email, with its attachments, in Archive, and then deletes the draft. When that save fails too, it takes off the `\Draft` flag of the draft and moves the draft to Archive, so it does not show as an unsent draft; the draft can lack the last edit before the send and the attachments. When that move fails too, the draft stays on the server and OpenBot hides it until the next start. The tries stop when the mailbox is removed or Email is turned off, and a close of the app makes one last try (3 s). That close deletes the sent draft only when the copy is saved, because no warning can follow. After the last failed try, `EmailOverview.missingCopies` has the Message-ID, the first recipient and what is in Archive (`inArchive`: `copy`, `draft` or not set), for 24 h, in memory only. The Email page and the phone show each entry one time as a warning. An older client ignores the field. |
+| Failed Sent copy of an agent | `email_send` waits for the first save, 8 s at most (`sendAndFile`). Its result has a note when the copy is not saved yet or not confirmed, and the note says not to send the email again. The send result of the Email page and the phone does not wait. |
 | Sent folder | The folder with the `\Sent` role: the flag of the server, else a name that `imapflow` knows. When no folder has the role, a top-level or `INBOX` child folder named `已發送` or `已傳送` gets it (`email-folders.ts`), because `imapflow` does not know these names. |
 | Archive | The folder with the `\Archive` role. Gmail: `\All`. Else an `Archive` folder that the service makes once. |
 | Replies in a thread | A thread also reads the messages in the Sent folder whose `In-Reply-To` or `References` name the thread (the 10 newest IDs), and in Drafts for the thread view. Sent and Drafts are searched in parallel, on their own pooled clients, and a folder with no messages in the folder list is not searched. When the list gave the message IDs of all thread refs, the search starts with the read of the thread; it is done again only when the read gives other IDs. |
@@ -897,7 +899,18 @@ and no capability or client change is needed. `application-services.ts` gives th
   Email page.
 - `email_send` writes new mail or a reply (`replyTo`, `replyAll`). A reply goes from the address of
   the mailbox that got the mail, to its sender, and `replyAll` adds the other people as Cc. The
-  default signature of the mailbox is added as text. `template` uses the design of a template, and
+  default signature of the mailbox is added as text. When there is none, or the library cannot be
+  read, the answer to the agent says so in `note`, and the card says it in the field "Signature". The
+  card leaves it out on a server with no signatures at all. A reply also has the message that it
+  answers below the signature (`emailQuote` in `packages/contracts/src/email-quote.ts`): an "Original
+  Message" line, its sender, date, recipients and subject, and its text with `>` before each line,
+  also the history that it had. The agent leaves it out with `quote: false`. OpenBot leaves it out
+  when a recipient is not in that message, so new people do not get the old mail. It cuts a long
+  original with `> […]`, so the text always fits on the card and the card shows all that goes out. The
+  Email page and workflows do not add the original. `splitEmailQuote` finds this block at the end of a
+  text, so the designs and the composers of the desktop, the web client and the phone keep it apart
+  from the signature, also with answers that a person typed between its lines. A signature line below
+  the block ends this: the text is then all own text. `template` uses the design of a template, and
   its subject and text when the agent gives none. With `draft` the mail goes to Drafts.
   Otherwise the agent gets no answer until a person presses Send on the confirm card in the chat.
   The send runs only on that press. The mailbox is a shared team inbox, so a member may press Send
@@ -981,7 +994,8 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
 - `scripts/email-agent-tools-e2e.ts` (`bun run test:email-agent-tools`) drives the agent email
   tools and the real `AttentionRegistry` against a mail service stand-in with two mailboxes: the
   merged paging, the ids of a list with 4,500 conversations, the quote trimming, the redaction,
-  saved files, the moved ids, reply-all addresses, the signature, the send card for a member, a
+  saved files, the moved ids, reply-all addresses, the signature, the original
+  message in a reply (also in the designs and in a changed draft), the send card for a member, a
   refused send, draft mode, Email off, and the folders, tags, rules, icons and order of
   `email_mailboxes` and `email_organize`, and the signatures and templates of `email_templates`
   with a template send. It writes `.openbot-build/email-agent-tools-e2e/report.json`.

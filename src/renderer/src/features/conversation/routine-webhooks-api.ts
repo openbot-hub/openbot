@@ -43,7 +43,6 @@ import {
   serverSendsWebhookTests,
   serverSetsWebhookDomain,
   serverSetsWebhookSenderSecret,
-  serverVerifiesNotionWebhook,
 } from "../servers/server-capabilities";
 import type { ConversationRuntime } from "./conversation-runtime";
 
@@ -86,7 +85,7 @@ export function desktopChatEventRoutinesApi(
         serverSetsWebhookSenderSecret(server),
         serverGivesWebhookSecretToAgent(server),
         serverSetsWebhookDomain(server),
-        serverVerifiesNotionWebhook(server),
+        true,
       )
     : undefined;
 }

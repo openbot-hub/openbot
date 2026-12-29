@@ -136,6 +136,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Trop de flux de l’hôte sont ouverts.",
   "error.remote.streamSocketFailed": "Le socket de flux de l’hôte a échoué.",
   "error.remote.signalRecoveryFailed": "La récupération de Remote Signal a échoué.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Cet ordinateur n’a pas pu se connecter à temps au service de connexion d’OpenBot. Vérifiez sa connexion Internet, le VPN ou le proxy, puis réessayez.",
   "error.remote.signalTimeout": "La connexion à Remote Signal a expiré.",
   "error.remote.serverConnectionReplaced": "La connexion au serveur a été remplacée.",
   "error.remote.selectedServerOffline": "Le serveur sélectionné est hors ligne.",

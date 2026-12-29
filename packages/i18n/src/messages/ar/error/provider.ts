@@ -310,6 +310,8 @@ export const messages = {
     "رفض OpenCode Go الطلب. لا يحل مفتاح API جديد هذه المشكلة. قد لا تكون خطة OpenCode Go نشطة، أو قد يحظر OpenCode Go شبكتك: بعض الخدمات تحظر شبكات VPN أو الخوادم الوكيلة أو بعض البلدان. تأكد من أن خطتك نشطة في OpenCode Console، أو أوقف VPN، ثم حاول مرة أخرى. يمكنك أيضًا اختيار نموذج آخر.",
   "error.provider.opencodeGoRefusalReason":
     "رفض OpenCode Go الطلب. تحقق من خطتك ومفتاح API في OpenCode Console، أو اختر نموذجًا آخر.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "تعذّر على OpenCode تجديد تسجيل الدخول إلى حسابك في OpenCode الآن. أرسل رسالتك مرة أخرى بعد قليل. إذا استمر الخطأ، فتحقق من اتصال الإنترنت في الكمبيوتر الذي يشغّل الوكيل.",
   "error.provider.opencodeServiceFailure":
     "تعذّر على OpenCode إكمال هذا الدور لأن خدمته المحلية فشلت. أعد المحاولة. إذا استمر الخطأ، أعد ربط OpenCode في الإعدادات.",
   "error.provider.opencodeStorageFailure":
@@ -337,6 +339,10 @@ export const messages = {
     "هذه المحادثة لا تتسع في نافذة سياق النموذج. في Ollama أو LM Studio، حمّل النموذج بطول سياق أكبر، وأدخل النافذة نفسها في إعدادات مزوده في OpenBot. أو اختر نموذجًا أكبر.",
   "error.provider.customEndpointContextTooSmall":
     "هذه المحادثة لا تتسع في نافذة سياق النموذج. أدخل نافذة السياق الحقيقية للنموذج في إعدادات مزوده في OpenBot، أو اختر نموذجًا بنافذة أكبر.",
+  "error.provider.customEndpointContextOverflow":
+    "تعليمات الوكيل وأدواته وهذه المحادثة لا تتسع في نافذة سياق «{provider}». حمّل النموذج هناك بطول سياق أكبر، وأدخل النافذة نفسها في OpenBot. أو اختر نموذجًا أكبر.",
+  "error.provider.contextOverflow":
+    "تعليمات الوكيل وأدواته وهذه المحادثة لا تتسع في نافذة سياق النموذج. اختر نموذجًا أكبر. إذا كنت تشغّل النموذج بنفسك، يمكنك أيضًا تحميله بطول سياق أكبر وإدخال النافذة نفسها في إعدادات مزوده في OpenBot.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "تقبل خطة مزوّد النموذج {limit} رمزًا فقط في الدقيقة. تحتاج هذه الرسالة إلى {requested} رمزًا لأنها تتضمن أيضًا تعليمات الوكيل وأدواته. الانتظار أو رسالة أقصر لا يحل هذه المشكلة. اختر نموذجًا آخر، أو خطة أكبر في حساب المزوّد.",
   "error.provider.opencodeFreeLimit":

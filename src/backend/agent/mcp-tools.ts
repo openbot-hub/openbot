@@ -37,6 +37,13 @@ import { ToolOperationFailed, toolStep } from "./tool-operation";
 const APP_READY_NEXT =
   "The app answers. Use these tools when your tool search finds them. Otherwise they reach you from your next turn: ask the user to send the request again.";
 
+const KEY_NEXT =
+  "When the user gave the key, call openbot.save_mcp_server again with it in headers, such as Authorization: Bearer <token>, or with the full address when the key is in the address that the user gave. Otherwise ask the user to enter the key with Edit on the server's page in Marketplace, Apps. Do not ask for the key in the chat or show it.";
+
+const SAVED_KEY_REFUSED = "The server answers and lists its tools, but it refused the saved key in the last tool call.";
+
+const SAVED_KEY_REFUSED_NEXT = `Tell the user in plain words that the service refused the saved key, which can be expired or revoked. Do not ask them only to send the request again. ${KEY_NEXT} When the user says that they renewed the access at the service and kept the same key, call the tool again and do not go by this test: it gives needs_key until a call works or the key changes. In a routine or a task from an agent, put this in your report instead.`;
+
 const NEW_CONNECTION_NEXT =
   "The server answers a new connection, but your last call to it in this chat failed. When that error was about your request and not about the connection, correct the request and go on. Otherwise a call in this turn can fail again: this chat gets a new connection from your next turn, or, when a command or an agent of yours still runs in the background, from your first turn after it ends. Finish the work that does not need this server and end your turn. Tell the user in one plain sentence that this chat connects again with their next message, and ask them to send the request again. When background work must end first, say what still runs, and that they can ask you to stop it. In a routine or a task from an agent, put this in your report instead. Do not save, remove or add the server again.";
 
@@ -152,6 +159,7 @@ export interface AgentRuntimeReloads {
     tested: Pick<McpProbeOutcome, "toolCount" | "tools">,
   ): Effect.Effect<MissingChatTools | null>;
   callsFailUntilReload(agentId: string, threadId: string, config: McpServerConfig): Effect.Effect<boolean>;
+  savedKeyRefused?(agentId: string, config: McpServerConfig): boolean;
 }
 
 const NO_RUNTIME_RELOADS: AgentRuntimeReloads = {
@@ -172,6 +180,7 @@ export interface AgentMcpServers {
     tested: Pick<McpProbeOutcome, "toolCount" | "tools">,
   ): Effect.Effect<MissingChatTools | null>;
   callsFailUntilReload(config: McpServerConfig, caller: McpToolCaller): Effect.Effect<boolean>;
+  savedKeyRefused(config: McpServerConfig, caller: McpToolCaller): boolean;
   signInFailure(config: McpServerConfig): string | null;
   additionalScopes(config: McpServerConfig): string[] | undefined;
   accountConfig(config: McpServerConfig): McpServerConfig;
@@ -333,6 +342,7 @@ export function mcpServersFromGateway(
         ? (reloads.missingChatTools?.(agentId, threadId, config, tested) ?? Effect.succeed(null))
         : Effect.succeed(null),
     callsFailUntilReload: (config, { agentId, threadId }) => reloads.callsFailUntilReload(agentId, threadId, config),
+    savedKeyRefused: (config, { agentId }) => reloads.savedKeyRefused?.(agentId, config) ?? false,
     signInFailure: (config) => gateway.signInFailure(config.url),
     additionalScopes: (config) => gateway.additionalScopes(config),
     accountConfig: (config) => gateway.accountConfig(config),
@@ -396,7 +406,7 @@ const runMarketplaceAppStatus = Effect.fn("McpServerTools.marketplaceAppStatus")
       next: "The app is installed and turned off. Tell the user to turn it on in Marketplace, Apps, or call openbot.set_mcp_server_enabled when the user asks.",
     });
   const outcome = yield* servers.inspect(config);
-  if (outcome.error === null && !(yield* awaitsSignIn(servers, config)))
+  if (outcome.error === null && !servers.savedKeyRefused(config, caller) && !(yield* awaitsSignIn(servers, config)))
     return openBotToolResult({
       status: "ready",
       server,
@@ -743,6 +753,13 @@ const report = Effect.fnUntraced(function* (
 ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
   const saved = servers.list().find((candidate) => candidate.name === config.name) ?? config;
   const server = describeServer(saved, servers.signIns());
+  if (outcome.error === null && !call.inMcpTask && "usesSavedKey" in server && servers.savedKeyRefused(saved, call))
+    return openBotToolResult({
+      status: "needs_key",
+      server,
+      observation: SAVED_KEY_REFUSED,
+      next: SAVED_KEY_REFUSED_NEXT,
+    });
   if (outcome.error === null && (call.inMcpTask || !(yield* awaitsSignIn(servers, saved)))) {
     const arrives = yield* toolsArriveNext(servers, [saved], call, justSignedIn);
     const waits = arrives ?? chat?.note.text ?? null;
@@ -780,7 +797,7 @@ const report = Effect.fnUntraced(function* (
       status: "needs_key",
       server,
       error,
-      next: "When the user gave the key, call openbot.save_mcp_server again with it in headers, such as Authorization: Bearer <token>, or with the full address when the key is in the address that the user gave. Otherwise ask the user to enter the key with Edit on the server's page in Marketplace, Apps. Do not ask for the key in the chat or show it.",
+      next: KEY_NEXT,
     });
   return openBotToolResult({ status: "error", server, error });
 });

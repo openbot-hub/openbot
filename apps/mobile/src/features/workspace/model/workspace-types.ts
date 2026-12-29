@@ -270,6 +270,7 @@ import type {
   EventRoutine,
   EventRoutineOwner,
   EventRoutineRef,
+  EventStatus,
   ListEventActivityInput,
   NotionWebhookVerificationState,
   SaveEventRoutineInput,
@@ -809,7 +810,6 @@ export interface MobileWorkspaceContextValue {
     serverId: string,
   ) => Promise<void>;
   canGiveWebhookSecretToAgent: (serverId: string) => boolean;
-  canVerifyNotionWebhook: (serverId: string) => boolean;
   loadRoutineResultOptions: (serverId: string) => Promise<RoutineResultConnectionOption[]>;
   loadRoutineResultDestination: (
     input: RoutineResultRoutineInput,
@@ -820,6 +820,7 @@ export interface MobileWorkspaceContextValue {
     serverId: string,
   ) => Promise<RoutineResultDestination | null>;
   listEventRoutines: (owner: EventRoutineOwner, serverId: string) => Promise<EventRoutine[]>;
+  getEventStatus: (serverId: string) => Promise<EventStatus>;
   saveEventRoutine: (input: SaveEventRoutineInput, serverId: string) => Promise<SaveEventRoutineResult>;
   deleteEventRoutine: (input: EventRoutineRef, serverId: string) => Promise<void>;
   testEventRoutine: (input: EventRoutineRef, serverId: string) => Promise<void>;
@@ -1349,7 +1350,6 @@ type ServerCheckKey =
   | "canManageRoutineResults"
   | "canManageRoutineCheckScripts"
   | "canGiveWebhookSecretToAgent"
-  | "canVerifyNotionWebhook"
   | "canManageAgentSkills"
   | "canInstallLibrarySkills"
   | "canManageSharedTables"

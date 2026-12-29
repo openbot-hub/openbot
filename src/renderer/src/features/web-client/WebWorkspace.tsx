@@ -173,7 +173,6 @@ import { VAULT_V4_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v4";
 import { VAULT_V5_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v5";
 import { VOICE_TRANSCRIPTION_CAPABILITY } from "@openbot/contracts/team-protocol/voice-transcription-v1";
 import { WEBHOOK_DOMAIN_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-domain-v1";
-import { WEBHOOK_NOTION_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-notion-v1";
 import { WEBHOOK_SENDER_SECRET_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-sender-secret-v1";
 import { WEBHOOK_TESTS_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-tests-v1";
 import { WHATSAPP_AGENT_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-agent-connector-v1";
@@ -317,8 +316,6 @@ import { type HiddenServer, ServerRail } from "@openbot/ui/features/servers/Serv
 import type { SettingsPagePlacement } from "@openbot/ui/features/settings/SettingsDialogShell";
 import { createSettingsHostedServersStore } from "@openbot/ui/features/settings/stores/hosted-servers-store";
 import { Sidebar } from "@openbot/ui/features/sidebar/Sidebar";
-import { SidebarCommunityCard } from "@openbot/ui/features/sidebar/SidebarCommunityCard";
-import { SidebarPromoDeck } from "@openbot/ui/features/sidebar/SidebarPromoDeck";
 import { sidebarAgentJumpOrder, sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
 import {
   computeSidebarAgentStates,
@@ -327,7 +324,6 @@ import {
 } from "@openbot/ui/features/sidebar/sidebar-agent-states";
 import type { SidebarOpenRequest } from "@openbot/ui/features/sidebar/sidebar-open-requests";
 import { PageRail, type PageRailPage } from "@openbot/ui/features/window/PageRail";
-import { WrappedPromoCard } from "@openbot/ui/features/wrapped/WrappedEntry";
 import { useText } from "@openbot/ui/text";
 import { Effect } from "effect";
 import {
@@ -559,9 +555,9 @@ import type { HostPromptCacheTtlCalls } from "../settings/provider-prompt-cache"
 import type { HostPromptSuggestionsCalls } from "../settings/provider-prompt-suggestions";
 import type { HostVoiceAudioCalls } from "../settings/provider-voice-audio";
 import { createSettingsShortcut } from "../settings/settings-shortcut";
-import { createCommunityCardVisibility } from "../sidebar/community-card";
 import { createOpenAnswerDrafts, createOpenRequests } from "../sidebar/open-requests";
 import { createSidebarAlertCards, SidebarAlertCards } from "../sidebar/SidebarAlertCards";
+import { SidebarPromoSlot } from "../sidebar/SidebarPromoSlot";
 import { ServerUpgradeOffer } from "../sidebar/server-upgrade-offer";
 import { isReaderAuthor } from "../team/reader-identity";
 import type { HostPaneView } from "../usage/usage-context";
@@ -1320,7 +1316,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       hiddenAgentIds: hiddenAgentIds(),
     }),
   );
-  const communityCard = createCommunityCardVisibility();
   const [messageFocusRequest, setMessageFocusRequest] = createSignal<{
     agentId: string;
     messageId: string;
@@ -1420,8 +1415,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const webhookTestsEnabled = () => eventsEnabled() && workspace.state.capabilities.includes(WEBHOOK_TESTS_CAPABILITY);
   const webhookSenderSecretEnabled = () =>
     eventsEnabled() && workspace.state.capabilities.includes(WEBHOOK_SENDER_SECRET_CAPABILITY);
-  const webhookNotionEnabled = () =>
-    eventsEnabled() && workspace.state.capabilities.includes(WEBHOOK_NOTION_CAPABILITY);
+  const webhookNotionEnabled = () => eventsEnabled();
   const webhookDomainEnabled = () =>
     eventsEnabled() && workspace.state.capabilities.includes(WEBHOOK_DOMAIN_CAPABILITY);
   const routinesOnceEnabled = () => workspace.state.capabilities.includes(ROUTINES_ONCE_CAPABILITY);
@@ -2361,6 +2355,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       stop: (id, serverId) => runTeamRequest(stopHostBackgroundProcess(hostRequest(serverId), id)),
     },
   };
+  const onlinePromoServerId = () => (workspace.state.status === "online" ? server()?.id : undefined);
   const alertCards = createSidebarAlertCards(
     server,
     () => serverSettings.state.open,
@@ -4909,6 +4904,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         items: openRequests.items(),
                         answerDraft: answerDrafts,
                         media: mediaApproval,
+                        wholeApproval: workspace.wholeApproval,
                         sendShortcut: deviceSendShortcut(),
                         onAnswer: (request, answers) =>
                           sendOpenRequestAnswer(() => workspace.answer({ requestId: request.requestId, answers })),
@@ -4997,33 +4993,17 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             members={workspace.state.presence?.members ?? []}
                             onOpenStorage={(serverId) => void openServerSettings(serverId, null, "storage")}
                           />
-                          <Show when={!alertCards.shown() && wrapped.promoShown() ? wrapped.entry() : undefined}>
-                            {(entry) => (
-                              <SidebarPromoDeck
-                                cards={[
-                                  {
-                                    id: "wrapped",
-                                    label: t("wrapped.title"),
-                                    content: () => (
-                                      <WrappedPromoCard
-                                        year={entry().year}
-                                        onOpen={() => entry().onOpen()}
-                                        onDismiss={wrapped.dismissPromo}
-                                        onSeen={wrapped.markPromoSeen}
-                                      />
-                                    ),
-                                  },
-                                ]}
-                              />
-                            )}
-                          </Show>
-                          <Show when={!alertCards.shown() && !wrapped.promoShown() && !communityCard.dismissed()}>
-                            <SidebarCommunityCard
-                              onJoinDiscord={() => void openWebDestination("discord")}
-                              onFollowX={() => void openWebDestination("x")}
-                              onDismiss={communityCard.dismiss}
-                            />
-                          </Show>
+                          <SidebarPromoSlot
+                            surface="web"
+                            serverId={onlinePromoServerId()}
+                            agents={searchAgents()}
+                            signedIn
+                            mobileConnectAvailable={false}
+                            blocked={alertCards.shown()}
+                            wrapped={wrapped}
+                            readStats={readMemberMessageStats}
+                            openExternal={(destination) => void openWebDestination(destination)}
+                          />
                         </>
                       }
                       emptyAction={
@@ -5471,6 +5451,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       agents={workspace.profiles()}
                       namedAgents={workspace.namedProfiles()}
                       mediaApproval={mediaApproval}
+                      wholeApproval={workspace.wholeApproval}
                       onOpenLink={(url) => void openWebLink(url)}
                       onAttachmentAction={(attachment) =>
                         void runtime.agent
@@ -5649,6 +5630,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         onTypingChange={() => {}}
                         onAnswerPrompt={channelView.onAnswerPrompt}
                         onRespondToApproval={channelView.onRespondToApproval}
+                        wholeApproval={workspace.wholeApproval}
                         mediaApproval={trackedMediaApproval(
                           {
                             ...channelView.mediaApproval,
@@ -5881,6 +5863,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   onRespondToApproval={view.respondToApproval}
                   onAlwaysAllowApproval={view.alwaysAllowApproval()}
                   onAllowForRequestApproval={view.allowForRequestApproval()}
+                  wholeApproval={workspace.wholeApproval}
                   mediaApproval={mediaApproval}
                   agentAutoApproves={remoteAgentAdmin.autoApproves()}
                   remoteBackupModelsLoaded={remoteAgentAdmin.backupModels() !== undefined}

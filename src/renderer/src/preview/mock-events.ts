@@ -31,7 +31,7 @@ export function createMockEvents(
 ): OpenBotDesktopApi["events"] {
   let routines: EventRoutine[] = [];
   let sequence = 0;
-  const status: EventStatus = { supported: true, connected: true };
+  const status: EventStatus = { supported: true, connected: true, notionVerify: true };
   let domain: string | null = null;
   const webhookUrl = (id: string) => `https://${domain ?? "hooks.example.test"}/v1/webhooks/${id}`;
   const nextId = (prefix: string) => `${prefix}-${++sequence}`;

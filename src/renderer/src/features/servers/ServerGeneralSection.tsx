@@ -104,8 +104,9 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
   const queuedAppearances = new Map<string, ServerAppearance | null>();
   let savingAppearance = false;
   const trimmedName = () => panels.identity.name.trim();
+  const staysUnnamed = () => local() && configured() && !panels.identity.savedName && !trimmedName();
   const nameError = () => {
-    if (!canEditIdentity()) return null;
+    if (!canEditIdentity() || staysUnnamed()) return null;
     if (trimmedName().length < INPUT_LIMITS.serverNameMin)
       return t("server.settings.nameTooShort", { limit: INPUT_LIMITS.serverNameMin });
     if (trimmedName().length > INPUT_LIMITS.serverName)
@@ -214,7 +215,7 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
     const serverId = props.server.id;
     const saved = await run("identity", () =>
       props.onSaveIdentity({
-        serverName,
+        ...(serverName ? { serverName } : {}),
         ...(logo === undefined ? {} : { logo: snapshot(logo) }),
       }),
     );

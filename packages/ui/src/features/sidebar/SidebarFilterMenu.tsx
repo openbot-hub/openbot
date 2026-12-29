@@ -45,7 +45,7 @@ function FolderSub(props: { node: SidebarFolderNode }) {
   const { listFilter, listFilterCount } = useSidebarScope();
   const mark = () => sidebarFolderMark(props.node, listFilter().folders);
   return (
-    <DropdownMenu.Sub gutter={4}>
+    <DropdownMenu.Sub>
       <DropdownMenu.SubTrigger>
         <MenuMark on={mark() === "on"} mixed={mark() === "mixed"} />
         <span>{props.node.name}</span>
@@ -138,7 +138,7 @@ export function SidebarFilterMenu() {
           </DropdownMenu.CheckboxItem>
           <Show when={filterFolders().length > 0}>
             <DropdownMenu.Separator />
-            <DropdownMenu.Sub gutter={4}>
+            <DropdownMenu.Sub>
               <DropdownMenu.SubTrigger>
                 <Folder class="agent-context-icon size-4" aria-hidden="true" />
                 <span>{t("sidebar.filter.folders")}</span>
@@ -175,7 +175,7 @@ export function SidebarFilterMenu() {
           </Show>
           <Show when={props.onChatOrderChange}>
             {(onChatOrderChange) => (
-              <DropdownMenu.Sub gutter={4}>
+              <DropdownMenu.Sub>
                 <DropdownMenu.SubTrigger>
                   <ArrowDownWideNarrow class="agent-context-icon size-4" aria-hidden="true" />
                   <span>{t("sidebar.order.title")}</span>

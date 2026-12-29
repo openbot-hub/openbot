@@ -115,7 +115,7 @@ import { toHostedSiteOperationFailed } from "../backend/agent/hosted-site-coordi
 import { toMcpGatewayFailed } from "../backend/agent/mcp-gateway";
 import { ProviderAccountStore } from "../backend/agent/provider-account-store";
 import { RESTART_STOPS_FILE } from "../backend/agent/restart-stops";
-import { routineRunAnswer } from "../backend/agent/routine-run-answer";
+import { allRunAnswers, routineRunAnswer } from "../backend/agent/routine-run-answer";
 import { toToolOperationFailed } from "../backend/agent/tool-operation";
 import { AgentApiKeys, apiKeyFailureLog } from "../backend/agent-api-keys";
 import { AgentDatabaseSupervisor } from "../backend/agent-data/agent-database-supervisor";
@@ -437,6 +437,7 @@ import { HostedSiteDesktopService } from "./hosted-site-service";
 import {
   CONTAINER_UPDATE_PATHS,
   CONTAINER_UPDATE_TRIGGER,
+  HOSTED_ROLLOUT_ID_PATH,
   HOSTED_UPDATE_TRIGGER,
   HostedUpdateAdapter,
   usesHostedRuntimeDirectory,
@@ -3797,7 +3798,9 @@ export async function createApplicationServices({
       routineAnswer: (run) => {
         const context = run.deliveryId ? mailbox.getDelivery(run.deliveryId) : null;
         return context?.delivery.recipientAgentId === run.agentId
-          ? routineRunAnswer(context, (turnId) => turnHistory.turnAnswer(run.agentId, turnId))
+          ? allRunAnswers(context, service.routineLaterTurns(context.delivery.id)?.turnIds ?? [], (turnId) =>
+              turnHistory.turnAnswer(run.agentId, turnId),
+            )
           : null;
       },
       instructions: agentInstructions,
@@ -4741,7 +4744,7 @@ export async function createApplicationServices({
         const identity = teamStore.configured ? teamStore.getIdentity() : null;
         if (!identity) return null;
         const logo = teamStore.resolveLogo();
-        return { name: identity.serverName, logo: logo ? { path: logo.path, mimeType: logo.mimeType } : null };
+        return { name: identity.chosenServerName, logo: logo ? { path: logo.path, mimeType: logo.mimeType } : null };
       },
       save: (input) => host.updateIdentity(input),
     },
@@ -6403,7 +6406,8 @@ export async function createApplicationServices({
     updateAdapter = new HostedUpdateAdapter({
       currentVersion,
       arch: process.arch,
-      ...(containerInstaller ? { paths: CONTAINER_UPDATE_PATHS } : {}),
+      fallbackRolloutIdPath: join(app.getPath("userData"), ".updaterId"),
+      ...(containerInstaller ? { paths: CONTAINER_UPDATE_PATHS } : { rolloutIdPath: HOSTED_ROLLOUT_ID_PATH }),
     });
   } else if (updatesEnabled) {
     if (loadedUpdaterAdapter) {
@@ -6577,6 +6581,10 @@ export async function createApplicationServices({
     clientInUse: hostedServer || desktopInstallation ? clientInUseSinceStart : undefined,
     alwaysAutomatic: Boolean(hostedServer),
     unattended: unattendedInstall,
+    checkAutomaticRelease:
+      !desktopInstallation && updaterEnabled
+        ? (required) => updater.findReleaseRefusal({ required, minimumAgeMs: 0 })
+        : undefined,
     maximumIdleWait: hostedServer
       ? { afterMs: HOSTED_UPDATE_MAXIMUM_IDLE_WAIT_MS, providerOperationPending: () => service.hasProviderOperation() }
       : undefined,

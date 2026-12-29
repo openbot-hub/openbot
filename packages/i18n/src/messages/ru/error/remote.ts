@@ -135,6 +135,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Открыто чрезмерно много потоков хоста.",
   "error.remote.streamSocketFailed": "Сокет потока хоста завершился с ошибкой.",
   "error.remote.signalRecoveryFailed": "Не удалось восстановить удалённый Signal.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Этот компьютер не смог вовремя подключиться к сервису соединений OpenBot. Проверьте его подключение к интернету, VPN или прокси и повторите попытку.",
   "error.remote.signalTimeout": "Время ожидания подключения к удалённому Signal истекло.",
   "error.remote.serverConnectionReplaced": "Соединение с сервером было заменено.",
   "error.remote.selectedServerOffline": "Выбранный сервер офлайн.",

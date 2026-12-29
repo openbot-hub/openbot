@@ -442,6 +442,7 @@ export function ConversationSideThread(props: {
             backdropAction={backdropAction}
             approval={current().thread.approval}
             media={view.mediaApproval}
+            wholeApproval={view.wholeApproval}
             onRespondApproval={(decision) =>
               current().thread.onRespondApproval(decision, failureToast("prompt.approval.answerFailed"))
             }

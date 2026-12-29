@@ -6,8 +6,7 @@ Status: `write` in production since 2026-12-09 (`read` from 2026-12-09, `compare
 
 The account service moves the sites, marketplace, catalog and agent template tables from the main D1
 to a second database, `openbot-apps` (binding `APPS_DB`, migrations in
-`apps/auth-api/migrations-apps/`). The test environments use `openbot-apps-test`. The plan is
-`docs/architecture/main-d1-split-plan.md` (steps C1 and C2). The move uses the same engine as
+`apps/auth-api/migrations-apps/`). The test environments use `openbot-apps-test`. The move uses the same engine as
 [Billing D1](billing-d1.md) (`apps/auth-api/src/server/d1-split-*.ts`), so the stages, the truth
 switch, the fences, the hold and the rollback work as they do for billing.
 

@@ -1,8 +1,6 @@
 import { adminRoute, fields, identifier, type OptionalRouteCodec, oneOf, string } from "./admin-wire";
 import { routineOwner } from "./events-v1";
 
-export const WEBHOOK_NOTION_CAPABILITY = "webhook-notion-v1";
-
 export const WEBHOOK_NOTION_ROUTES = {
   verify: "/v1/admin/events/routines/notion-verify",
 } as const;

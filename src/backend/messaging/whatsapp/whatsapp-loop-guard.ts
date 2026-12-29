@@ -94,6 +94,7 @@ function openBotPosts() {
       t("error.provider.signInExpired", { provider: "{name}" }),
       t("error.agent.turnStalled", { provider: "{name}" }),
       t("error.provider.serviceUnreachableTryAgain", { provider: "{name}" }),
+      t("error.provider.customEndpointContextOverflow", { provider: "{name}" }),
     ]) {
       const [start, end] = whatsAppText(template).split("{name}");
       if (start !== undefined && end !== undefined && (start || end)) named.push({ start, end });

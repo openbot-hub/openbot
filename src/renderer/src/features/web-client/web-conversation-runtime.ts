@@ -78,7 +78,6 @@ import { VAULT_V5_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v5";
 import { VOICE_TRANSCRIPTION_CAPABILITY } from "@openbot/contracts/team-protocol/voice-transcription-v1";
 import { WEBHOOK_AGENT_SECRET_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-agent-secret-v1";
 import { WEBHOOK_DOMAIN_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-domain-v1";
-import { WEBHOOK_NOTION_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-notion-v1";
 import { WORK_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/work-recovery-v1";
 import { runTeamEffect } from "@openbot/team-client";
 import {
@@ -773,7 +772,7 @@ export function createWebConversationRuntime(
           () => hasCapability(AGENT_SKILL_LIMIT_CAPABILITY),
           routineFailureHoldsEnabled,
           () => hasCapability(ROUTINES_ONCE_TIMEZONE_CAPABILITY),
-          () => eventsEnabled() && hasCapability(WEBHOOK_NOTION_CAPABILITY),
+          eventsEnabled,
         )
       : undefined,
   };

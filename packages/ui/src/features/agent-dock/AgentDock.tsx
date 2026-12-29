@@ -80,6 +80,7 @@ import {
   dockHeight,
   dockPath,
   HANDLE_STROKE,
+  LIQUID_BLEED,
   LIQUID_HEIGHT,
   LIQUID_WIDTH,
   MAX_STRETCH,
@@ -522,9 +523,8 @@ export function AgentDock(props: AgentDockProps) {
   function render() {
     const height = dockH.value;
     const pull = stretch.value;
-    const body = dockPath(height, pull);
-    dockBody.setAttribute("d", body);
-    dockEdge.setAttribute("d", body);
+    dockBody.setAttribute("d", dockPath(height, pull, LIQUID_BLEED));
+    dockEdge.setAttribute("d", dockPath(height, pull));
     const { top: bandTop, bottom: bandBottom } = dockBand(height, pull);
     const cut = LIQUID_PAD + DOCK_LEFT - 2;
     liquid.style.clipPath = `polygon(0 0, ${cut}px 0, ${cut}px ${bandTop}px, 100% ${bandTop}px, 100% ${bandBottom}px, ${cut}px ${bandBottom}px, ${cut}px 100%, 0 100%)`;

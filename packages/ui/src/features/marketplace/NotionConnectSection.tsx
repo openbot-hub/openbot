@@ -142,6 +142,7 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
   const [mcpState, setMcpState] = createSignal<McpManagementState | null>(null);
   const [mcpLoading, setMcpLoading] = createSignal(false);
   const [webhooks, setWebhooks] = createSignal<readonly NotionWebhookRoutineSummary[]>([]);
+  const [webhookSupported, setWebhookSupported] = createSignal(false);
   const [webhooksLoading, setWebhooksLoading] = createSignal(false);
   const [aiWizard, setAiWizard] = createSignal<AiWizardState | null>(null);
   const [webhookWizard, setWebhookWizard] = createSignal<WebhookWizardState | null>(null);
@@ -184,6 +185,7 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
   async function loadWebhooks(run: number): Promise<void> {
     const webhook = props.connect.webhook;
     if (!webhook) {
+      setWebhookSupported(false);
       setWebhooks([]);
       setWebhooksLoading(false);
       return;
@@ -192,9 +194,13 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
     try {
       const next = await webhook.list();
       if (run !== loadRun) return;
-      setWebhooks(next);
+      setWebhookSupported(next.supported);
+      setWebhooks(next.routines);
     } catch {
-      if (run === loadRun) setWebhooks([]);
+      if (run === loadRun) {
+        setWebhookSupported(false);
+        setWebhooks([]);
+      }
     } finally {
       if (run === loadRun) setWebhooksLoading(false);
     }
@@ -206,6 +212,7 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
       loadRun += 1;
       const run = loadRun;
       setMcpState(null);
+      setWebhookSupported(false);
       setWebhooks([]);
       void loadMcp(run);
       void loadWebhooks(run);
@@ -415,131 +422,133 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
 
   return (
     <>
-      <SettingsSection
-        title={t("marketplace.notion.sectionTitle")}
-        description={t("marketplace.notion.sectionDescription")}
-      >
-        <ItemGroup class="settings-modal-card">
-          <Show when={props.connect.mcp}>
-            <Item class="settings-modal-row">
-              <ItemMedia>
-                <LogoTile>
-                  <Bot aria-hidden="true" />
-                </LogoTile>
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle class="notion-connect-row-title">
-                  <span>{t("marketplace.notion.ai.title")}</span>
-                  <Show when={notionGrant()}>
-                    <StatusPill status="connected" label={t("marketplace.app.connected")} />
-                  </Show>
-                </ItemTitle>
-                <ItemDescription>
-                  <Show when={notionGrant()} fallback={t("marketplace.notion.ai.description")}>
-                    {(grant) =>
-                      t("marketplace.notion.ai.connectedSummary", {
-                        name: grant().name,
-                        count: grant().agentIds.length,
-                      })
-                    }
-                  </Show>
-                </ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <Show
-                  when={notionGrant()}
-                  fallback={
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={mcpLoading() || props.agents.length === 0}
-                      onClick={openAiWizard}
-                    >
-                      {t("marketplace.notion.ai.connect")}
-                    </Button>
-                  }
-                >
-                  {(grant) => (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setRevokingGrant({ name: grant().name, busy: false, error: null })}
-                    >
-                      {t("marketplace.app.disconnect.action")}
-                    </Button>
-                  )}
-                </Show>
-              </ItemActions>
-            </Item>
-          </Show>
-          <Show when={props.connect.webhook}>
-            <Item class="settings-modal-row">
-              <ItemMedia>
-                <LogoTile>
-                  <Webhook aria-hidden="true" />
-                </LogoTile>
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle class="notion-connect-row-title">
-                  <span>{t("marketplace.notion.webhook.title")}</span>
-                  <Show when={notionRoutine()}>
-                    <StatusPill status="connected" label={t("marketplace.app.connected")} />
-                  </Show>
-                </ItemTitle>
-                <ItemDescription>
-                  <Show when={notionRoutine()} fallback={t("marketplace.notion.webhook.description")}>
-                    {(routine) =>
-                      t("marketplace.notion.webhook.connectedSummary", {
-                        agent: routine().agentName,
-                        routine: routine().name,
-                      })
-                    }
-                  </Show>
-                </ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <Show
-                  when={notionRoutine()}
-                  fallback={
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={webhooksLoading() || props.agents.length === 0}
-                      onClick={openWebhookWizard}
-                    >
-                      {t("marketplace.notion.webhook.setup")}
-                    </Button>
-                  }
-                >
-                  {(routine) => (
-                    <>
+      <Show when={props.connect.mcp || webhookSupported()}>
+        <SettingsSection
+          title={t("marketplace.notion.sectionTitle")}
+          description={t("marketplace.notion.sectionDescription")}
+        >
+          <ItemGroup class="settings-modal-card">
+            <Show when={props.connect.mcp}>
+              <Item class="settings-modal-row">
+                <ItemMedia>
+                  <LogoTile>
+                    <Bot aria-hidden="true" />
+                  </LogoTile>
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle class="notion-connect-row-title">
+                    <span>{t("marketplace.notion.ai.title")}</span>
+                    <Show when={notionGrant()}>
+                      <StatusPill status="connected" label={t("marketplace.app.connected")} />
+                    </Show>
+                  </ItemTitle>
+                  <ItemDescription>
+                    <Show when={notionGrant()} fallback={t("marketplace.notion.ai.description")}>
+                      {(grant) =>
+                        t("marketplace.notion.ai.connectedSummary", {
+                          name: grant().name,
+                          count: grant().agentIds.length,
+                        })
+                      }
+                    </Show>
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <Show
+                    when={notionGrant()}
+                    fallback={
                       <Button
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={() => void startWebhookVerification(routine())}
+                        disabled={mcpLoading() || props.agents.length === 0}
+                        onClick={openAiWizard}
                       >
-                        {t("marketplace.notion.webhook.verifyAgain")}
+                        {t("marketplace.notion.ai.connect")}
                       </Button>
+                    }
+                  >
+                    {(grant) => (
                       <Button
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={() => setRemovingRoutine({ routine: routine(), busy: false, error: null })}
+                        onClick={() => setRevokingGrant({ name: grant().name, busy: false, error: null })}
                       >
-                        {t("common.remove")}
+                        {t("marketplace.app.disconnect.action")}
                       </Button>
-                    </>
-                  )}
-                </Show>
-              </ItemActions>
-            </Item>
-          </Show>
-        </ItemGroup>
-      </SettingsSection>
+                    )}
+                  </Show>
+                </ItemActions>
+              </Item>
+            </Show>
+            <Show when={props.connect.webhook && webhookSupported()}>
+              <Item class="settings-modal-row">
+                <ItemMedia>
+                  <LogoTile>
+                    <Webhook aria-hidden="true" />
+                  </LogoTile>
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle class="notion-connect-row-title">
+                    <span>{t("marketplace.notion.webhook.title")}</span>
+                    <Show when={notionRoutine()}>
+                      <StatusPill status="connected" label={t("marketplace.app.connected")} />
+                    </Show>
+                  </ItemTitle>
+                  <ItemDescription>
+                    <Show when={notionRoutine()} fallback={t("marketplace.notion.webhook.description")}>
+                      {(routine) =>
+                        t("marketplace.notion.webhook.connectedSummary", {
+                          agent: routine().agentName,
+                          routine: routine().name,
+                        })
+                      }
+                    </Show>
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <Show
+                    when={notionRoutine()}
+                    fallback={
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={webhooksLoading() || props.agents.length === 0}
+                        onClick={openWebhookWizard}
+                      >
+                        {t("marketplace.notion.webhook.setup")}
+                      </Button>
+                    }
+                  >
+                    {(routine) => (
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void startWebhookVerification(routine())}
+                        >
+                          {t("marketplace.notion.webhook.verifyAgain")}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setRemovingRoutine({ routine: routine(), busy: false, error: null })}
+                        >
+                          {t("common.remove")}
+                        </Button>
+                      </>
+                    )}
+                  </Show>
+                </ItemActions>
+              </Item>
+            </Show>
+          </ItemGroup>
+        </SettingsSection>
+      </Show>
 
       <Show when={aiWizard()}>
         {(state) => (

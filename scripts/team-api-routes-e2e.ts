@@ -167,6 +167,7 @@ import {
   type RoutineModelChoice,
   type ThreadModelChoice,
   isAgentTask,
+  LIVE_VOICE_APPROVAL_NOTICE,
 } from "@openbot/contracts/ipc";
 import { mcpAccountUrl } from "@openbot/contracts/mcp-accounts";
 import { decodeMcpManagementState, MCP_LINK_CHECK_CAPABILITY } from "@openbot/contracts/openbot-mcp";
@@ -573,7 +574,7 @@ import {
   EMAIL_TEMPLATE_ROUTES,
   EMAIL_TEMPLATES_CAPABILITY,
 } from "@openbot/contracts/team-protocol/email-v1";
-import { EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/events-v1";
+import { EVENTS_CAPABILITY, EVENTS_ROUTES } from "@openbot/contracts/team-protocol/events-v1";
 import {
   decodeFeedbackWithdrawResult,
   FEEDBACK_WITHDRAW_CAPABILITY,
@@ -1026,7 +1027,7 @@ import {
   WEBHOOK_AGENT_SECRET_ROUTES,
 } from "@openbot/contracts/team-protocol/webhook-agent-secret-v1";
 import { WEBHOOK_DOMAIN_CAPABILITY, WEBHOOK_DOMAIN_ROUTES } from "@openbot/contracts/team-protocol/webhook-domain-v1";
-import { WEBHOOK_NOTION_CAPABILITY, WEBHOOK_NOTION_ROUTES } from "@openbot/contracts/team-protocol/webhook-notion-v1";
+import { WEBHOOK_NOTION_ROUTES } from "@openbot/contracts/team-protocol/webhook-notion-v1";
 import { WEBHOOK_SENDER_FORMATS_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-sender-formats-v1";
 import {
   WHATSAPP_AGENT_CONNECTOR_CAPABILITY,
@@ -2324,7 +2325,7 @@ const fakeRoutineRunPlaces: TeamApiRoutineRunPlaces = {
 
 let fakeWebhookDomain: string | null = null;
 const fakeEvents: HostEventsApi = {
-  getStatus: unused("events.getStatus"),
+  getStatus: () => Effect.succeed({ supported: true, connected: true, notionVerify: true as const }),
   listRoutines: unused("events.listRoutines"),
   saveRoutine: unused("events.saveRoutine"),
   deleteRoutine: unused("events.deleteRoutine"),
@@ -4288,6 +4289,7 @@ const geminiTurns = new Map<string, string>();
 const geminiEarlierTurns = new Map<string, string[]>();
 const geminiTurnAnswers = new Map<string, string>();
 const geminiInFinishCheck = new Set<string>();
+let geminiWaitingApprovals: string[] = [];
 const geminiListeners = new Set<(event: GeminiLiveEvent, memberId: string | null) => void>();
 const geminiVoice = new GeminiLiveVoice({
   agent: (agentId) => {
@@ -4316,6 +4318,7 @@ const geminiVoice = new GeminiLiveVoice({
   earlierTurns: (deliveryId) => geminiEarlierTurns.get(deliveryId) ?? [],
   answer: (_agentId, turnId) => geminiTurnAnswers.get(turnId) ?? null,
   turn: (deliveryId) => geminiTurns.get(deliveryId) ?? null,
+  waitingApprovals: () => geminiWaitingApprovals,
   emit: (event, memberId) => {
     for (const listener of geminiListeners) listener(event, memberId);
   },
@@ -23933,10 +23936,11 @@ try {
     const startJson = { id: "routine-notion", owner: { kind: "agent", id: "agent-ada" }, action: "start" };
     const pollJson = { id: "routine-notion", owner: { kind: "agent", id: "agent-ada" }, action: "poll" };
     const cancelJson = { id: "routine-notion", owner: { kind: "agent", id: "agent-ada" }, action: "cancel" };
-    await checkAdvertised(
-      "the host advertises webhook-notion-v1 to a protocol 10 peer and not to a protocol 9 peer",
-      WEBHOOK_NOTION_CAPABILITY,
-      10,
+    const status = await call("POST", EVENTS_ROUTES.status, { token: adaToken, json: {}, capabilities });
+    check(
+      "events status advertises notionVerify: true without spending a protocol 10 capability",
+      status.status === 200 && isDeepStrictEqual(status.body, { supported: true, connected: true, notionVerify: true }),
+      summary(status),
     );
     const unsupported = await call("POST", WEBHOOK_NOTION_ROUTES.verify, { token: adaToken, json: startJson });
     const member = await call("POST", WEBHOOK_NOTION_ROUTES.verify, { token: bobToken, json: startJson, capabilities });
@@ -26513,6 +26517,77 @@ try {
             ["checked-3", "The page is empty.", null],
           ]),
         [olderDuringCheck, older.answers()],
+      );
+      const approvalNotices = async (declared: string[]) => {
+        const voice = await checkedAnswers(declared, []);
+        const ask = async (callId: string, request: string) => {
+          await call("POST", route.ask, {
+            token: bobToken,
+            ...voice.peer,
+            json: { sessionId: voice.sessionId, callId, request, heard: [] },
+          });
+          const deliveryId = `gemini-delivery-${geminiSends.length}`;
+          geminiTurns.set(deliveryId, `${voice.sessionId}-approval`);
+          return deliveryId;
+        };
+        const opened = (turnId: string, requestId: string) => {
+          geminiWaitingApprovals.push(requestId);
+          geminiVoice.observe({
+            type: "approval",
+            approval: {
+              requestId,
+              agentId: "agent-ada",
+              threadId: "thread-ada",
+              turnId,
+              kind: "permissions",
+              command: null,
+              cwd: null,
+              reason: "Delete secret-in-answer.",
+              grantRoot: null,
+              permissions: null,
+            },
+          });
+        };
+        const deleting = await ask("approval-1", "Delete the old agent");
+        const turn = `${voice.sessionId}-approval`;
+        opened("another-turn", "other-card");
+        opened(turn, "first-card");
+        opened(turn, "same-group-card");
+        geminiWaitingApprovals = [];
+        opened(turn, "later-card");
+        const status = await ask("approval-2", "How is it going?");
+        await ask("approval-3", "How is it going?");
+        geminiWaitingApprovals = [];
+        for (const deliveryId of [deleting, status])
+          geminiReplies.set(deliveryId, { success: true, text: "The agent is deleted.", turnId: "approval" });
+        voice.settle();
+        await bobSocket.until(() => voice.answers().some(([callId, , more]) => callId === "approval-3" && more === null));
+        await call("POST", route.stop, { token: bobToken, ...voice.peer, json: { sessionId: voice.sessionId } });
+        return voice.answers();
+      };
+      const noticed = await approvalNotices([...capabilities, GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY]);
+      check(
+        "while an approval card waits, each spoken request gets one notice in its open call, a card after an answered card gets its own, and the answer comes later",
+        isDeepStrictEqual(noticed, [
+          ["approval-1", LIVE_VOICE_APPROVAL_NOTICE, true],
+          ["approval-1", LIVE_VOICE_APPROVAL_NOTICE, true],
+          ["approval-2", LIVE_VOICE_APPROVAL_NOTICE, true],
+          ["approval-2", GEMINI_LIVE_ANSWERED_MARK, null],
+          ["approval-3", LIVE_VOICE_APPROVAL_NOTICE, true],
+          ["approval-1", GEMINI_LIVE_ANSWERED_MARK, null],
+          ["approval-3", "The agent is deleted.", null],
+        ]),
+        noticed,
+      );
+      const unnoticed = await approvalNotices(capabilities);
+      check(
+        "a client without gemini-live-voice-early-answers-v1 gets no approval notice, only the answer",
+        isDeepStrictEqual(unnoticed, [
+          ["approval-2", GEMINI_LIVE_ANSWERED_MARK, null],
+          ["approval-1", GEMINI_LIVE_ANSWERED_MARK, null],
+          ["approval-3", "The agent is deleted.", null],
+        ]),
+        unnoticed,
       );
     }
     await call("POST", route.key, { token: adaToken, json: { key: "rejected-key" }, ...v10 });

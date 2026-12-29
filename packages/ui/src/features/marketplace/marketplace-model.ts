@@ -152,7 +152,7 @@ export interface MarketplaceNotionConnect {
     revoke: (name: string) => Promise<McpManagementState>;
   };
   webhook?: {
-    list: () => Promise<readonly NotionWebhookRoutineSummary[]>;
+    list: () => Promise<{ supported: boolean; routines: readonly NotionWebhookRoutineSummary[] }>;
     create: (input: {
       agentId: string;
       comments: boolean;

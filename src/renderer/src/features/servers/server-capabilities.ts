@@ -198,7 +198,6 @@ export function serverSupportsCapability(
       capability === "routine-models-v1" ||
       capability === "webhook-tests-v1" ||
       capability === "webhook-sender-secret-v1" ||
-      capability === "webhook-notion-v1" ||
       capability === "agent-import-v1" ||
       capability === "instance-transfer-v1" ||
       capability === "instance-transfer-chunks-v1" ||
@@ -294,10 +293,6 @@ export function serverSendsWebhookTests(server: ServerSummary | undefined): bool
 
 export function serverSetsWebhookSenderSecret(server: ServerSummary | undefined): boolean {
   return serverCanAdminister(server, "webhook-sender-secret-v1");
-}
-
-export function serverVerifiesNotionWebhook(server: ServerSummary | undefined): boolean {
-  return serverCanAdminister(server, "webhook-notion-v1");
 }
 
 export function serverGivesWebhookSecretToAgent(server: ServerSummary | undefined): boolean {

@@ -504,6 +504,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
             onAnswerPrompt={answerPrompt}
             onRespondApproval={respondApproval}
             media={props.mediaApproval}
+            wholeApproval={props.wholeApproval}
             onDismissReply={dismissReply}
             notes={dockNotes()}
             error={dockError()}

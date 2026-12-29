@@ -28,6 +28,7 @@ import {
 import { addPromptAnsweringAgents } from "@openbot/contracts/team-protocol/prompt-answered-by-v1";
 import { addPromptCloseReasons } from "@openbot/contracts/team-protocol/prompt-close-reason-v1";
 import { addPromptQuestionDetails } from "@openbot/contracts/team-protocol/prompt-detail-v1";
+import { addPromptTeammateMarks } from "@openbot/contracts/team-protocol/prompt-teammate-asked-v1";
 import { supportsQueueWelcome, withQueueEventWelcome } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import { addReplySteps } from "@openbot/contracts/team-protocol/reply-steps-v1";
 import {
@@ -975,6 +976,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           addPromptQuestionDetails(body, wire.body);
           addPromptCloseReasons(body, wire.body);
           addPromptAnsweringAgents(body, wire.body);
+          addPromptTeammateMarks(body, wire.body);
           addRecipientThreads(body, wire.body);
           addUiBlockAdminActions(body, wire.body);
           addUiBlockArchiveThreads(body, wire.body);
@@ -2233,6 +2235,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
             addPromptQuestionDetails(decoded.event, frame.payload);
             addPromptCloseReasons(decoded.event, frame.payload);
             addPromptAnsweringAgents(decoded.event, frame.payload);
+            addPromptTeammateMarks(decoded.event, frame.payload);
             addRecipientThreads(decoded.event, frame.payload);
             addUiBlockAdminActions(decoded.event, frame.payload);
             addUiBlockArchiveThreads(decoded.event, frame.payload);

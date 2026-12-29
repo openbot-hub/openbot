@@ -444,6 +444,7 @@ import {
   deleteHostVaultItem,
   deleteSharedTable,
   excludeAgentFolder,
+  getEventStatus,
   getHostAgentAccess,
   getHostAgentBrowserProfile,
   getHostAgentLimit,
@@ -1641,6 +1642,7 @@ export function createHostRequestActions({
       );
     },
     deleteEventRoutine: (input, serverId) => runTeamRequest(deleteEventRoutine(eventsAdmin(serverId), input)),
+    getEventStatus: (serverId) => runTeamRequest(getEventStatus(eventsAdmin(serverId))),
     testEventRoutine: (input, serverId) => runTeamRequest(testEventRoutine(eventsAdmin(serverId), input)),
     rotateEventRoutineSecret: (input, serverId) =>
       runTeamRequest(rotateEventRoutineSecret(eventsAdmin(serverId), input)),
