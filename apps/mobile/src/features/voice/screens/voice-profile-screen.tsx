@@ -1,3 +1,4 @@
+import { concatBytes } from "@openbot/contracts/bytes";
 import { base64ToBytes } from "@openbot/team-client/base64";
 import { Stack } from "expo-router";
 import { Typography } from "heroui-native";
@@ -14,6 +15,7 @@ import { speechRecognition } from "@/shared/lib/speech-recognition";
 import { showConfirmSheet, showPermissionSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
 import { Download, Mic, Square, Trash2 } from "@/shared/ui/icons";
+import { registerPhoneAudioUse, returnPhoneAudioSoon } from "../model/phone-audio";
 import { speechNative } from "../model/speech-native";
 import {
   deleteVoiceProfile,
@@ -32,14 +34,9 @@ const SAMPLE_BYTES_PER_SECOND = 32_000;
 
 type Recording = { phase: "idle" } | { phase: "recording"; seconds: number } | { phase: "saving" };
 
-function joinChunks(chunks: readonly Uint8Array[]): Uint8Array {
-  const joined = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.byteLength, 0));
-  let offset = 0;
-  for (const chunk of chunks) {
-    joined.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return joined;
+function recordedMs(chunks: readonly Uint8Array[]): number {
+  const bytes = chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
+  return (bytes / SAMPLE_BYTES_PER_SECOND) * 1_000;
 }
 
 async function storePhoneProfile(embedding: number[]): Promise<void> {
@@ -52,6 +49,9 @@ export interface VoiceProfileError {
   cause?: unknown;
 }
 
+let microphoneOpen = false;
+registerPhoneAudioUse(() => microphoneOpen);
+
 export function useVoiceRecording(
   onError: (error: VoiceProfileError | null) => void,
   store: (embedding: number[]) => Promise<void>,
@@ -60,17 +60,19 @@ export function useVoiceRecording(
   const chunks = useRef<Uint8Array[]>([]);
   const stopper = useRef<((keep: boolean) => void) | null>(null);
   const busy = useRef(false);
+  const closed = useRef(false);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
       stopper.current?.(false);
-    },
-    [],
-  );
+    };
+  }, []);
 
   const save = async (pcm: Uint8Array) => {
     const { t } = currentText();
-    if ((pcm.byteLength / SAMPLE_BYTES_PER_SECOND) * 1_000 < SHORTEST_RECORDING_MS) {
+    if (recordedMs([pcm]) < SHORTEST_RECORDING_MS) {
       onError({ text: t("mobile.settings.voice.profile.tooShort") });
       setRecording({ phase: "idle" });
       busy.current = false;
@@ -96,11 +98,17 @@ export function useVoiceRecording(
 
   const start = async () => {
     const native = speechNative;
-    const startCapture = native?.startCapture;
-    if (!native || !startCapture || busy.current) return;
+    if (!native || busy.current) return;
     busy.current = true;
     onError(null);
-    const permission = await speechRecognition?.requestMicrophonePermissionsAsync();
+    const permission = await speechRecognition?.requestMicrophonePermissionsAsync().catch((cause: unknown) => {
+      busy.current = false;
+      throw cause;
+    });
+    if (closed.current) {
+      busy.current = false;
+      return;
+    }
     if (!permission?.granted) {
       busy.current = false;
       showPermissionSheet("microphone");
@@ -109,6 +117,19 @@ export function useVoiceRecording(
     chunks.current = [];
     const startedAt = Date.now();
     const audio = native.addListener("onCaptureAudio", ({ pcm }) => chunks.current.push(base64ToBytes(pcm)));
+    const ended = native.addListener("onCaptureEnd", ({ error }) => {
+      if (stopper.current !== finish) return;
+      if (!error || recordedMs(chunks.current) >= SHORTEST_RECORDING_MS) {
+        stop();
+        return;
+      }
+      stopper.current = null;
+      close();
+      busy.current = false;
+      setRecording({ phase: "idle" });
+      onError({ text: currentText().t("mobile.settings.voice.profile.failed"), cause: new Error(error) });
+      void haptics.notification("error");
+    });
     const ticker = setInterval(() => {
       const elapsed = Date.now() - startedAt;
       if (elapsed >= LONGEST_RECORDING_MS) stop();
@@ -117,20 +138,25 @@ export function useVoiceRecording(
     const close = () => {
       clearInterval(ticker);
       audio.remove();
-      native.cancelCapture?.();
-      native.setConversation?.(false, false);
+      ended.remove();
+      native.cancelCapture();
+      native.setConversation(false, false);
+      microphoneOpen = false;
+      returnPhoneAudioSoon();
     };
-    stopper.current = (keep) => {
+    const finish = (keep: boolean) => {
       close();
-      if (keep) void save(joinChunks(chunks.current));
+      if (keep) void save(concatBytes(chunks.current));
       else busy.current = false;
     };
+    stopper.current = finish;
     setRecording({ phase: "recording", seconds: 0 });
     void haptics.impact("light");
-    native.setVoiceProfile?.(null, 0);
-    native.setConversation?.(true, isIOS || useVoiceSettings.getState().interruptions);
+    microphoneOpen = true;
+    native.setVoiceProfile(null, 0);
+    native.setConversation(true, isIOS || useVoiceSettings.getState().interruptions);
     try {
-      await startCapture("stream");
+      await (isIOS ? native.startCapture("stream", undefined, true) : native.startCapture("stream"));
     } catch (cause) {
       stopper.current = null;
       close();

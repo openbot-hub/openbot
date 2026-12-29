@@ -1,8 +1,21 @@
-import { type AcpHandler, type AcpParams, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { existsSync, readFileSync } from "node:fs";
+import {
+  type AcpHandler,
+  type AcpParams,
+  type AcpRequest,
+  logEntry,
+  mcpRequest,
+  serveFakeAcpAgent,
+} from "../acp-agent";
 
 const MODELS = {
   availableModels: [{ modelId: "gemini-3-flash", name: "Gemini 3 Flash" }],
   currentModelId: "gemini-3-flash",
+};
+const INITIALIZE = {
+  protocolVersion: "2025-06-18",
+  capabilities: {},
+  clientInfo: { name: "fake-agy", version: "1" },
 };
 const servers = new Map<string, NonNullable<AcpParams["mcpServers"]>>();
 let sessions = 0;
@@ -14,63 +27,53 @@ function toolCount(text: string): number {
   return answer.result?.tools?.length ?? 0;
 }
 
-interface ToolCallParams {
-  name: string;
-  arguments: Record<string, string>;
+interface ToolCallOutcome {
+  called: boolean | null;
+  callContentType: string | null;
 }
 
-async function mcpRequest(
-  server: NonNullable<AcpParams["mcpServers"]>[number],
-  method: string,
-  id: number,
-  call?: ToolCallParams,
-) {
-  const headers: Record<string, string> = {
-    "content-type": "application/json",
-    accept: "application/json, text/event-stream",
-  };
-  for (const header of server.headers ?? []) headers[header.name] = header.value;
-  const body =
-    method === "initialize"
-      ? { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "fake-agy", version: "1" } }
-      : (call ?? {});
-  const response = await fetch(server.url ?? "", {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ jsonrpc: "2.0", id, method, params: body }),
-  });
-  return response.text();
-}
+const NO_CALL: ToolCallOutcome = { called: null, callContentType: null };
 
-async function callOpenBotTool(sessionId: string): Promise<boolean | null> {
+async function callOpenBotTool(sessionId: string): Promise<ToolCallOutcome> {
   const server = (servers.get(sessionId) ?? []).find((entry) => entry.type === "http" && entry.name === "openbot");
-  if (!server) return null;
-  await mcpRequest(server, "initialize", 1);
-  const text = await mcpRequest(server, "tools/call", 3, { name: "list_agents", arguments: {} });
+  if (!server) return NO_CALL;
+  await mcpRequest(server, "initialize", INITIALIZE);
+  const { text, contentType } = await mcpRequest(
+    server,
+    "tools/call",
+    { name: "list_agents", arguments: {}, _meta: { progressToken: 3 } },
+    3,
+  );
   const answer: { result?: { isError?: boolean } } = JSON.parse(
     text.startsWith("{") ? text : (/^data: (.*)$/mu.exec(text)?.[1] ?? "{}"),
   );
-  return answer.result?.isError === false;
+  return { called: answer.result?.isError === false, callContentType: contentType };
 }
 
 async function listOpenBotTools(sessionId: string): Promise<number> {
   let count = 0;
   for (const server of servers.get(sessionId) ?? []) {
     if (server.type !== "http" || !server.name.startsWith("openbot")) continue;
-    await mcpRequest(server, "initialize", 1);
-    count += toolCount(await mcpRequest(server, "tools/list", 2));
+    await mcpRequest(server, "initialize", INITIALIZE);
+    count += toolCount((await mcpRequest(server, "tools/list", {}, 2)).text);
   }
   return count;
+}
+
+function openedBefore(): boolean {
+  const log = process.env.FAKE_LOG ?? "";
+  return existsSync(log) && readFileSync(log, "utf8").includes('"opens":true');
 }
 
 const open = (sessionId: string, request: AcpRequest, peer: Parameters<AcpHandler>[1]) => {
   servers.set(sessionId, request.params.mcpServers ?? []);
   const mode = process.env.FAKE_OPEN_LIST ?? "now";
+  const opens = request.method === "session/new" && (request.params.mcpServers ?? []).length > 0;
   const answer = (listed: number | null) => {
-    logEntry({ method: request.method, sessionId, mode, listed });
+    logEntry({ method: request.method, sessionId, mode, listed, opens });
     peer.reply(request, request.method === "session/new" ? { sessionId, models: MODELS } : { models: MODELS });
   };
-  if (mode === "never") return answer(null);
+  if (mode === "never" || (mode === "second" && !openedBefore())) return answer(null);
   void listOpenBotTools(sessionId).then(answer);
 };
 
@@ -91,12 +94,12 @@ serveFakeAcpAgent({
   "session/prompt": (request, peer) => {
     const sessionId = request.params.sessionId ?? "";
     const text = (request.params.prompt ?? []).map((block) => block.text ?? "").join("");
-    const finish = (listed: number | null, called: boolean | null = null) => {
-      logEntry({ method: request.method, sessionId, listed, called });
+    const finish = (listed: number | null, outcome = NO_CALL) => {
+      logEntry({ method: request.method, sessionId, listed, ...outcome });
       peer.say(sessionId, "OK");
       peer.reply(request, { stopReason: "end_turn" });
     };
-    if (/\bcall\b/u.test(text)) void callOpenBotTool(sessionId).then((called) => finish(null, called));
+    if (/\bcall\b/u.test(text)) void callOpenBotTool(sessionId).then((outcome) => finish(null, outcome));
     else if (/\blist\b/u.test(text)) void listOpenBotTools(sessionId).then((listed) => finish(listed));
     else finish(null);
   },

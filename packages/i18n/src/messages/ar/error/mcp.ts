@@ -2,6 +2,20 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/mcp";
 
 export const messages = {
+  "error.mcp.publicAddressUnavailable": "عنوان HTTPS العام غير جاهز. حاول مرة أخرى بعد دقيقة.",
+  "error.mcp.linkOwner": "تعذر ربط الخادمين. تأكد من نشرهما في حساب المالك نفسه.",
+  "error.mcp.linkCheckFailed": "تعذر على OpenBot التحقق من حسابات الخوادم. حاول مرة أخرى لاحقًا.",
+  "error.mcp.linkUnavailable": "لا يمكن ربط هذا الخادم بخوادم أخرى. انشره في حسابك أولاً.",
+  "error.mcp.linkUnpublished":
+    "لا يمكن ربط {name} بخوادم أخرى. على جهاز الكمبيوتر الذي يعمل عليه، افتح إعدادات الخادم > الأعضاء وفعّل نشر هذا الخادم.",
+  "error.mcp.linkCallNotSent":
+    "لم يتم تنفيذ الاستدعاء لأن هذا الخادم لم يتمكن من الاتصال بالخادم المرتبط. يمكنك إعادة المحاولة بأمان. إذا استمر ذلك، فتأكد من أن الخادم الآخر متصل بالإنترنت وأنه لا يزال مرتبطًا في «Server links».",
+  "error.mcp.linkCallUnconfirmed":
+    "لم تصل إجابة الخادم المرتبط. ربما اكتمل الإجراء. تحقق من نتيجته أولًا. إذا لم يتم تنفيذه، فكرر الاستدعاء باستخدام requestId نفسه.",
+  "error.mcp.linkCallUnlinked":
+    "لم يتم تنفيذ الاستدعاء لأن الخادم الآخر لم يعد مرتبطًا بهذا الخادم. يمكن لشخص تفعيل الربط مرة أخرى في «Server links».",
+  "error.mcp.linkDataTooLarge":
+    "الطلب أو إجابته أكبر من الحد المسموح لربط الخوادم. أرسل أو اقرأ بيانات أقل في كل استدعاء. إذا كان الاستدعاء يُجري تغييرًا، فتحقق من نتيجته أولًا.",
   "error.mcp.redirectByName": "لا يمكن الوصول إلى هذا العنوان بالاسم.",
   "error.mcp.redirectNotSignIn": "هذا العنوان ليس جزءًا من عملية تسجيل دخول.",
   "error.mcp.redirectRefused": "رُفض تسجيل الدخول. ارجع إلى OpenBot وأعد المحاولة.",

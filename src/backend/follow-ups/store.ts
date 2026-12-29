@@ -1,15 +1,24 @@
+import type { DatabaseSync } from "node:sqlite";
 import { type FollowUpPreferences, isFollowUpPreferences } from "@openbot/contracts/follow-up-preferences";
+import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import {
+  ATTENTION_LEVELS,
+  FOLLOW_UP_CALENDAR_ISSUES,
+  type FollowUpMailboxSource,
+} from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import {
   defaultFollowUpSettings,
   FOLLOW_UP_ISSUES,
+  FOLLOW_UP_LIMITS,
   type FollowUpItem,
   type FollowUpSettings,
   isFollowUpItem,
   isFollowUpSettings,
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 import { databaseRow, databaseRows, optionalStringColumn, requiredStringColumn } from "../database/database-rows";
 import { withTransaction } from "../database/sqlite-transaction";
+import { cachedStatement } from "../database/statement-cache";
 import type { OpenBotDatabase } from "../openbot-database";
 
 export const Mail = Schema.Struct({
@@ -32,8 +41,11 @@ const Signal = Schema.Struct({
   ),
   retryAt: Schema.optional(Schema.String),
   attempts: Schema.optional(Schema.Int),
+  tries: Schema.optional(Schema.Int),
   mail: Schema.NullOr(Mail),
   mailReview: Schema.optional(Schema.Struct({ key: Schema.String, answer: Schema.String })),
+  result: Schema.optional(Schema.Boolean),
+  waitsFor: Schema.optional(Schema.Array(Schema.String)),
 });
 export type FollowUpSignal = typeof Signal.Type;
 
@@ -64,11 +76,13 @@ const Entry = Schema.Struct({
   ),
   reviewedThrough: Schema.optional(Schema.String),
   mail: Schema.NullOr(Mail),
+  calendar: Schema.optional(Schema.Struct({ calendarId: Schema.String, eventId: Schema.String })),
   wait: Schema.optional(ReplyWatch),
   notified: Schema.Boolean,
   notifiedAt: Schema.optional(Schema.String),
   privateAlerted: Schema.optional(Schema.Boolean),
   edited: Schema.Boolean,
+  retired: Schema.optional(Schema.Boolean),
   verifyAt: Schema.NullOr(Schema.String),
   verificationFailed: Schema.optional(Schema.Boolean),
 });
@@ -118,7 +132,34 @@ const Post = Schema.Struct({
 });
 export type FollowUpPostRecord = typeof Post.Type;
 
+const MailboxSource = Schema.Struct({
+  mailboxId: Schema.String,
+  agentId: Schema.String,
+  providerKey: Schema.NullOr(Schema.String),
+});
+
+const CalendarSource = Schema.Struct({
+  calendarId: Schema.String,
+  agentId: Schema.String,
+  providerKey: Schema.String,
+  nextCheck: Schema.String,
+  issue: Schema.NullOr(Schema.Literals(FOLLOW_UP_CALENDAR_ISSUES)),
+});
+export type FollowUpCalendar = typeof CalendarSource.Type;
+
+const Cleared = Schema.Struct({ entry: Entry, updatedAt: Schema.String });
+const QuietSource = Schema.Struct({ key: Schema.String, empty: Schema.Int, at: Schema.String });
+
 const State = Schema.Struct({
+  attention: Schema.optional(Schema.Literals(ATTENTION_LEVELS)),
+  mailboxes: Schema.optional(Schema.Array(MailboxSource)),
+  calendars: Schema.optional(Schema.Array(CalendarSource)),
+  cleared: Schema.optional(
+    Schema.Struct({
+      at: Schema.String,
+      items: Schema.Array(Cleared),
+    }),
+  ),
   posts: Schema.optional(Schema.Array(Post)),
   parked: Schema.optional(Parked),
   unwatched: Schema.optional(Schema.Array(Unwatched)),
@@ -131,10 +172,9 @@ const State = Schema.Struct({
   pending: Schema.Array(Signal),
   watches: Schema.Array(Pull),
   items: Schema.Array(Entry),
+  olderItems: Schema.optional(Schema.Array(Entry)),
   reviewed: Schema.Array(Schema.String),
-  quietSources: Schema.optional(
-    Schema.Array(Schema.Struct({ key: Schema.String, empty: Schema.Int, at: Schema.String })),
-  ),
+  quietSources: Schema.optional(Schema.Array(QuietSource)),
   reviewAt: Schema.NullOr(Schema.String),
   lastCheckedAt: Schema.NullOr(Schema.String),
   issue: Schema.NullOr(Schema.Literals(FOLLOW_UP_ISSUES)),
@@ -144,7 +184,70 @@ const State = Schema.Struct({
   privateAlertDay: Schema.optional(Schema.String),
 });
 const decode = Schema.decodeUnknownSync(State);
+const decodeOption = Schema.decodeUnknownOption(State);
 export type FollowUpState = typeof State.Type;
+
+type Repair = (value: unknown) => unknown;
+const whole = <S extends Schema.Decoder<unknown>>(schema: S): Repair => {
+  const read = Schema.decodeUnknownOption(schema);
+  return (value) => (Option.isSome(read(value)) ? value : undefined);
+};
+const wholeEntry = whole(Entry);
+const wholeCleared = whole(Cleared);
+const wholeUnwatched = whole(Unwatched);
+const repairEntry: Repair = (value) =>
+  wholeEntry(value) ??
+  (isDynamicRecord(value) && isDynamicRecord(value.item)
+    ? wholeEntry({ ...value, previous: undefined, item: { ...value.item, previous: undefined } })
+    : undefined);
+const repairCleared: Repair = (value) =>
+  wholeCleared(value) ??
+  (isDynamicRecord(value) ? wholeCleared({ ...value, entry: repairEntry(value.entry) }) : undefined);
+const repairUnwatched: Repair = (value) =>
+  wholeUnwatched(value) ??
+  (isDynamicRecord(value) && Array.isArray(value.items)
+    ? wholeUnwatched({ ...value, items: value.items.flatMap((entry) => repairEntry(entry) ?? []) })
+    : undefined);
+const PARKED_REPAIRS = { items: repairEntry, watches: whole(Pull), pending: whole(Signal) };
+const STATE_REPAIRS = {
+  ...PARKED_REPAIRS,
+  olderItems: repairEntry,
+  posts: whole(Post),
+  unwatched: repairUnwatched,
+  mailboxes: whole(MailboxSource),
+  calendars: whole(CalendarSource),
+  quietSources: whole(QuietSource),
+};
+const CLEARED_REPAIRS = { items: repairCleared };
+
+export interface UnreadableFollowUp {
+  list: string;
+  position: number;
+}
+
+function removeUnreadable(stored: DynamicRecord) {
+  const removed: UnreadableFollowUp[] = [];
+  const keepReadable = (owner: DynamicRecord, repairs: Record<string, Repair>, path = ""): DynamicRecord => {
+    const kept = { ...owner };
+    for (const [name, repair] of Object.entries(repairs)) {
+      const entries = owner[name];
+      if (!Array.isArray(entries)) continue;
+      kept[name] = entries.flatMap((value: unknown, position) => {
+        const repaired = repair(value);
+        if (repaired !== value) removed.push({ list: `${path}${name}`, position });
+        return repaired ?? [];
+      });
+    }
+    return kept;
+  };
+  const { parked, cleared } = stored;
+  const state = decode({
+    ...keepReadable(stored, STATE_REPAIRS),
+    ...(isDynamicRecord(parked) ? { parked: keepReadable(parked, PARKED_REPAIRS, "parked.") } : {}),
+    ...(isDynamicRecord(cleared) ? { cleared: keepReadable(cleared, CLEARED_REPAIRS, "cleared.") } : {}),
+  });
+  return { state: state.cleared?.items.length === 0 ? { ...state, cleared: undefined } : state, removed };
+}
 
 export function initialState(timezone?: string | null): FollowUpState {
   return {
@@ -165,85 +268,209 @@ export function initialState(timezone?: string | null): FollowUpState {
   };
 }
 
+export function mailPairs(state: Pick<FollowUpState, "settings" | "mailboxes">): FollowUpMailboxSource[] {
+  const { mailboxId, mailAgentId } = state.settings;
+  const first = mailboxId && mailAgentId ? [{ mailboxId, agentId: mailAgentId }] : [];
+  return [...first, ...(state.mailboxes ?? []).map(({ mailboxId, agentId }) => ({ mailboxId, agentId }))];
+}
+
+export function readsMailbox(
+  state: Pick<FollowUpState, "settings" | "mailboxes">,
+  mailboxId: string | undefined,
+  agentId: string,
+) {
+  return mailPairs(state).some((pair) => pair.mailboxId === mailboxId && pair.agentId === agentId);
+}
+
+function splitItems(state: FollowUpState): FollowUpState {
+  if (state.items.length <= FOLLOW_UP_LIMITS.items) return state;
+  const first = new Set(
+    [...state.items]
+      .sort(
+        (a, b) =>
+          Number(a.item.state !== "open") - Number(b.item.state !== "open") ||
+          b.item.updatedAt.localeCompare(a.item.updatedAt),
+      )
+      .slice(0, FOLLOW_UP_LIMITS.items),
+  );
+  return {
+    ...state,
+    items: state.items.filter((entry) => first.has(entry)),
+    olderItems: state.items.filter((entry) => !first.has(entry)),
+  };
+}
+
+function joinItems({ olderItems, ...state }: FollowUpState): FollowUpState {
+  return olderItems?.length ? { ...state, items: [...state.items, ...olderItems] } : state;
+}
+
+const FOLLOW_UP_QUERY_CACHE_LIMIT = 512;
+const followUpRevisions = new WeakMap<DatabaseSync, number>();
+
+function followUpRevision(db: DatabaseSync): number {
+  return followUpRevisions.get(db) ?? 0;
+}
+
+function bumpFollowUpRevision(db: DatabaseSync): void {
+  followUpRevisions.set(db, followUpRevision(db) + 1);
+}
+
 export class FollowUpStore {
-  constructor(private readonly database: Pick<OpenBotDatabase, "connection">) {}
+  readonly #mailSubscribersCache = new Map<string, readonly string[]>();
+  readonly #resultMembersCache = new Map<string, readonly string[]>();
+  #cacheRevision = -1;
+
+  constructor(
+    private readonly database: Pick<OpenBotDatabase, "connection">,
+    private readonly removed?: (entries: readonly UnreadableFollowUp[]) => void,
+  ) {}
+
+  #syncCache(db: DatabaseSync): void {
+    const revision = followUpRevision(db);
+    if (this.#cacheRevision === revision) return;
+    this.#mailSubscribersCache.clear();
+    this.#resultMembersCache.clear();
+    this.#cacheRevision = revision;
+  }
 
   read(memberId: string): FollowUpState | null {
     const row = databaseRow(
-      this.database.connection.prepare("SELECT state_json FROM proactive_follow_ups WHERE member_id = ?").get(memberId),
+      cachedStatement(this.database.connection, "SELECT state_json FROM proactive_follow_ups WHERE member_id = ?").get(
+        memberId,
+      ),
     );
-    return row && decode(JSON.parse(requiredStringColumn(row, "state_json")));
+    return row && this.#readState(memberId, requiredStringColumn(row, "state_json"));
+  }
+
+  #readState(memberId: string, json: string): FollowUpState {
+    const stored = JSON.parse(json);
+    const complete = decodeOption(stored);
+    if (Option.isSome(complete)) return joinItems(complete.value);
+    if (!isDynamicRecord(stored)) return decode(stored);
+    const { state, removed } = removeUnreadable(stored);
+    bumpFollowUpRevision(this.database.connection);
+    cachedStatement(this.database.connection, "UPDATE proactive_follow_ups SET state_json = ? WHERE member_id = ?").run(
+      JSON.stringify(state),
+      memberId,
+    );
+    this.removed?.(removed);
+    return joinItems(state);
   }
 
   adoptLocal(localId: string, memberId: string): FollowUpState | null {
-    return withTransaction(this.database.connection, () => {
+    const db = this.database.connection;
+    bumpFollowUpRevision(db);
+    return withTransaction(db, () => {
       const row = databaseRow(
-        this.database.connection
-          .prepare(
-            "UPDATE proactive_follow_ups SET member_id = ? WHERE member_id = ? AND NOT EXISTS (SELECT 1 FROM proactive_follow_ups WHERE member_id = ?) RETURNING state_json",
-          )
-          .get(memberId, localId, memberId),
+        cachedStatement(
+          db,
+          "UPDATE proactive_follow_ups SET member_id = ? WHERE member_id = ? AND NOT EXISTS (SELECT 1 FROM proactive_follow_ups WHERE member_id = ?) RETURNING state_json",
+        ).get(memberId, localId, memberId),
       );
       if (row)
-        this.database.connection
-          .prepare("UPDATE proactive_assistance SET member_id = ? WHERE member_id = ?")
-          .run(memberId, localId);
-      return row && decode(JSON.parse(requiredStringColumn(row, "state_json")));
+        cachedStatement(db, "UPDATE proactive_assistance SET member_id = ? WHERE member_id = ?").run(memberId, localId);
+      return row && this.#readState(memberId, requiredStringColumn(row, "state_json"));
     });
   }
 
   write(memberId: string, state: FollowUpState, due: string | null): void {
-    this.database.connection
-      .prepare(
-        `INSERT INTO proactive_follow_ups (member_id, state_json, next_due_at) VALUES (?, ?, ?)
+    const db = this.database.connection;
+    bumpFollowUpRevision(db);
+    cachedStatement(
+      db,
+      `INSERT INTO proactive_follow_ups (member_id, state_json, next_due_at) VALUES (?, ?, ?)
        ON CONFLICT(member_id) DO UPDATE SET state_json = excluded.state_json, next_due_at = excluded.next_due_at`,
-      )
-      .run(memberId, JSON.stringify(state), due);
+    ).run(memberId, JSON.stringify(splitItems(state)), due);
+  }
+
+  postpone(memberId: string, due: string): void {
+    cachedStatement(
+      this.database.connection,
+      "UPDATE proactive_follow_ups SET next_due_at = ? WHERE member_id = ?",
+    ).run(due, memberId);
   }
 
   forget(memberId: string): void {
-    withTransaction(this.database.connection, () => {
-      this.database.connection.prepare("DELETE FROM proactive_assistance WHERE member_id = ?").run(memberId);
-      this.database.connection.prepare("DELETE FROM proactive_follow_ups WHERE member_id = ?").run(memberId);
+    const db = this.database.connection;
+    bumpFollowUpRevision(db);
+    withTransaction(db, () => {
+      cachedStatement(db, "DELETE FROM proactive_assistance WHERE member_id = ?").run(memberId);
+      cachedStatement(db, "DELETE FROM proactive_follow_ups WHERE member_id = ?").run(memberId);
     });
   }
 
   members(): string[] {
-    return databaseRows(this.database.connection.prepare("SELECT member_id FROM proactive_follow_ups").all()).map(
-      (row) => requiredStringColumn(row, "member_id"),
-    );
+    return databaseRows(
+      cachedStatement(this.database.connection, "SELECT member_id FROM proactive_follow_ups").all(),
+    ).map((row) => requiredStringColumn(row, "member_id"));
   }
 
   resumeLimitedReviews(now: string) {
-    this.database.connection
-      .prepare(
-        `UPDATE proactive_follow_ups SET next_due_at = ?
+    cachedStatement(
+      this.database.connection,
+      `UPDATE proactive_follow_ups SET next_due_at = ?
        WHERE next_due_at > ? AND json_extract(state_json, '$.issue') = 'budget'
          AND json_extract(state_json, '$.settings.enabled') = 1 AND json_array_length(state_json, '$.pending') > 0`,
-      )
-      .run(now, now);
+    ).run(now, now);
   }
 
   mailSubscribers(id: string): string[] {
-    return databaseRows(
-      this.database.connection
-        .prepare(
-          `SELECT member_id FROM proactive_follow_ups
-           WHERE json_extract(state_json,'$.settings.enabled') = 1
-           AND json_extract(state_json,'$.settings.mailboxId') = ?
-           AND EXISTS (SELECT 1 FROM json_each(state_json,'$.settings.topics') WHERE value = 'waiting')`,
-        )
-        .all(id),
+    const db = this.database.connection;
+    if (!db.isTransaction) {
+      this.#syncCache(db);
+      const cached = this.#mailSubscribersCache.get(id);
+      if (cached) return [...cached];
+    }
+    const members = databaseRows(
+      cachedStatement(
+        db,
+        `SELECT member_id FROM proactive_follow_ups
+         WHERE json_extract(state_json,'$.settings.enabled') = 1
+         AND (json_extract(state_json,'$.settings.mailboxId') = ? OR EXISTS (
+           SELECT 1 FROM json_each(state_json,'$.mailboxes') WHERE json_extract(value,'$.mailboxId') = ?))
+         AND EXISTS (SELECT 1 FROM json_each(state_json,'$.settings.topics') WHERE value = 'waiting')`,
+      ).all(id, id),
     ).map((row) => requiredStringColumn(row, "member_id"));
+    if (!db.isTransaction) {
+      if (this.#mailSubscribersCache.size >= FOLLOW_UP_QUERY_CACHE_LIMIT) this.#mailSubscribersCache.clear();
+      this.#mailSubscribersCache.set(id, members);
+    }
+    return [...members];
+  }
+
+  resultMembers(agentId: string): string[] {
+    const db = this.database.connection;
+    if (!db.isTransaction) {
+      this.#syncCache(db);
+      const cached = this.#resultMembersCache.get(agentId);
+      if (cached) return [...cached];
+    }
+    const members = databaseRows(
+      cachedStatement(
+        db,
+        `SELECT member_id FROM proactive_follow_ups
+         WHERE json_extract(state_json,'$.settings.enabled') = 1
+         AND (EXISTS (SELECT 1 FROM json_each(state_json,'$.items')
+           WHERE json_extract(value,'$.item.agentId') = ? AND json_extract(value,'$.item.state') = 'open'
+           AND json_extract(value,'$.item.source') = 'chat')
+         OR EXISTS (SELECT 1 FROM json_each(state_json,'$.pending')
+           WHERE json_extract(value,'$.agentId') = ? AND json_extract(value,'$.mail') IS NULL
+           AND json_extract(value,'$.result') IS NULL))`,
+      ).all(agentId, agentId),
+    ).map((row) => requiredStringColumn(row, "member_id"));
+    if (!db.isTransaction) {
+      if (this.#resultMembersCache.size >= FOLLOW_UP_QUERY_CACHE_LIMIT) this.#resultMembersCache.clear();
+      this.#resultMembersCache.set(agentId, members);
+    }
+    return [...members];
   }
 
   nextDueAt(busy: ReadonlySet<string>): string | null {
     const rows = databaseRows(
-      this.database.connection
-        .prepare(
-          "SELECT member_id,next_due_at FROM proactive_follow_ups WHERE next_due_at IS NOT NULL ORDER BY next_due_at LIMIT ?",
-        )
-        .all(busy.size + 1),
+      cachedStatement(
+        this.database.connection,
+        "SELECT member_id,next_due_at FROM proactive_follow_ups WHERE next_due_at IS NOT NULL ORDER BY next_due_at LIMIT ?",
+      ).all(busy.size + 1),
     );
     const row = rows.find((value) => !busy.has(requiredStringColumn(value, "member_id")));
     return row ? optionalStringColumn(row, "next_due_at") : null;
@@ -251,9 +478,10 @@ export class FollowUpStore {
 
   due(now: string): string[] {
     return databaseRows(
-      this.database.connection
-        .prepare("SELECT member_id FROM proactive_follow_ups WHERE next_due_at <= ? ORDER BY next_due_at LIMIT 20")
-        .all(now),
+      cachedStatement(
+        this.database.connection,
+        "SELECT member_id FROM proactive_follow_ups WHERE next_due_at <= ? ORDER BY next_due_at LIMIT 20",
+      ).all(now),
     ).map((row) => requiredStringColumn(row, "member_id"));
   }
 }
