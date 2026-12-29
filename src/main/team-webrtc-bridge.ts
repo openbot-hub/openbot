@@ -121,6 +121,7 @@ const bridgeMessageSchema = z
     remoteCandidates: iceCandidateTallySchema.optional(),
     pairId: z.string().optional(),
     received: z.number().nonnegative().optional(),
+    lanes: z.number().int().nonnegative().optional(),
   })
   .loose();
 type BridgeMessage = z.infer<typeof bridgeMessageSchema>;
@@ -190,7 +191,8 @@ type BridgeCommand =
       peerId: string;
     }
   | { type: "send-egress"; peerId: string; data: string | ArrayBuffer }
-  | { type: "send"; peerId: string; channel: TeamWebRtcChannel; data: string | ArrayBuffer; deflate?: boolean };
+  | { type: "send"; peerId: string; channel: TeamWebRtcChannel; data: string | ArrayBuffer; deflate?: boolean }
+  | { type: "send-batch"; peerId: string; channel: TeamWebRtcChannel; items: ArrayBuffer[] };
 
 const COMMAND_TIMEOUT_MS = 15_000;
 const EGRESS_SEND_COMMAND_TIMEOUT_MS = 75_000;
@@ -215,6 +217,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
   #stopping: Deferred.Deferred<void, RemoteWorkflowError> | null = null;
   readonly #iceServers = new Map<string, IceServer[]>();
   readonly #linkReadings = new Map<string, TeamWebRtcLinkReading>();
+  readonly #bulkLanes = new Map<string, number>();
   readonly #peers = new Set<string>();
   #lostWindow: BrowserWindow | null = null;
   #idleTeardownTimer: ReturnType<typeof setTimeout> | null = null;
@@ -323,6 +326,23 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     );
   }).bind(this);
 
+  readonly sendBatch = Effect.fn("TeamWebRtcBridge.sendBatch")(function* (
+    this: TeamWebRtcBridge,
+    peerId: string,
+    channel: TeamWebRtcChannel,
+    items: ArrayBuffer[],
+  ) {
+    if (items.length === 0) return;
+    if (!this.#port && this.send !== this.#nativeSend) {
+      for (const item of items) yield* this.send(peerId, channel, item);
+      return;
+    }
+    yield* this.start();
+    yield* this.#command({ type: "send-batch", peerId, channel, items });
+  }).bind(this);
+
+  readonly #nativeSend = this.send;
+
   readonly readLink = Effect.fn("TeamWebRtcBridge.readLink")(function* (
     this: TeamWebRtcBridge,
     peerId: string,
@@ -357,6 +377,10 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
 
   getIceServers(peerId: string): IceServer[] {
     return structuredClone(this.#iceServers.get(peerId) ?? []);
+  }
+
+  hasParallelLanes(peerId: string): boolean {
+    return (this.#bulkLanes.get(peerId) ?? 0) > 0;
   }
 
   readonly stop = Effect.fn("TeamWebRtcBridge.stop")(function* (this: TeamWebRtcBridge) {
@@ -411,6 +435,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     this.#lostWindow?.destroy();
     this.#lostWindow = null;
     this.#iceServers.clear();
+    this.#bulkLanes.clear();
     this.#peers.clear();
     this.#failPending(message);
   }
@@ -434,6 +459,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
             contextIsolation: true,
             nodeIntegration: false,
             webSecurity: true,
+            backgroundThrottling: false,
           },
         }),
     );
@@ -543,7 +569,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
       (pending) =>
         Effect.gen(function* () {
           yield* remoteDecode(() => port.postMessage({ ...command, commandId }));
-          if (command.type === "send") return yield* Deferred.await(pending);
+          if (command.type === "send" || command.type === "send-batch") return yield* Deferred.await(pending);
           yield* Deferred.await(pending).pipe(
             Effect.timeoutOrElse({
               duration: command.type === "send-egress" ? EGRESS_SEND_COMMAND_TIMEOUT_MS : COMMAND_TIMEOUT_MS,
@@ -615,13 +641,17 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
       this.emit("signalClosed", message.peerId, message.code, message.terminal === true);
     else if (message.type === "signal-go-away" && message.withinMs !== undefined)
       this.emit("signalGoAway", message.peerId, message.withinMs);
-    else if (message.type === "peer-connected" && message.localFingerprint && message.remoteFingerprint)
+    else if (message.type === "bulk-lanes" && message.lanes !== undefined) {
+      if (message.lanes > 0) this.#bulkLanes.set(message.peerId, message.lanes);
+      else this.#bulkLanes.delete(message.peerId);
+    } else if (message.type === "peer-connected" && message.localFingerprint && message.remoteFingerprint)
       this.emit("connected", message.peerId, {
         localFingerprint: message.localFingerprint,
         remoteFingerprint: message.remoteFingerprint,
       });
     else if (message.type === "peer-disconnected") {
       this.#iceServers.delete(message.peerId);
+      this.#bulkLanes.delete(message.peerId);
       this.emit("disconnected", message.peerId);
     } else if (message.type === "peer-path-lost") this.emit("pathLost", message.peerId);
     else if (message.type === "peer-path-restored") this.emit("pathRestored", message.peerId);

@@ -188,6 +188,8 @@ import {
   ROUTINE_CONFIRMED_ACTION_OPEN_NOTE,
   ROUTINE_DECISION_OPEN_NOTE,
   ROUTINE_QUESTION_OPEN_NOTE,
+  ROUTINE_TAKEOVER_BLOCKS_ITS_CHAT,
+  ROUTINE_TAKEOVER_BLOCKS_OTHER_CHAT,
   reachedCodexApp,
   type SavedLoginSkip,
   savedLoginWaitNote,
@@ -1054,6 +1056,14 @@ interface PendingBrowserTakeover {
   subagent?: true;
 }
 
+function waitsForNextRun(pending: PendingBrowserTakeover): boolean {
+  return pending.released?.untilNextRun === true;
+}
+
+function replaceableRoutineTakeover(pending: PendingBrowserTakeover, askingThreadId: string): boolean {
+  return waitsForNextRun(pending) && !pending.submitting && pending.request.threadId !== askingThreadId;
+}
+
 function takeVaultWaitNote(pending: PendingBrowserTakeover): string | undefined {
   const note = pending.vaultWaitNote;
   delete pending.vaultWaitNote;
@@ -1461,7 +1471,10 @@ export class AttentionRegistry {
           (!waitsAfterRoutineRun(pending) || pending.detached?.taskId === laneTaskId),
       ) ||
       [...this.#approvals.values()].some((pending) => pending.approval.agentId === agentId) ||
-      [...this.#takeovers.values()].some((pending) => pending.request.agentId === agentId)
+      [...this.#takeovers.values()].some(
+        (pending) =>
+          pending.request.agentId === agentId && (!waitsForNextRun(pending) || pending.released?.taskId === laneTaskId),
+      )
     );
   }
 
@@ -1470,7 +1483,10 @@ export class AttentionRegistry {
     if ([...this.#approvals.values()].some((pending) => pending.approval.agentId === agentId)) kinds.push("approval");
     if ([...this.#prompts.values()].some((pending) => pending.agentId === agentId && pending.detached === undefined))
       kinds.push("answer");
-    if ([...this.#takeovers.values()].some((pending) => pending.request.agentId === agentId)) kinds.push("browser");
+    if (
+      [...this.#takeovers.values()].some((pending) => pending.request.agentId === agentId && !waitsForNextRun(pending))
+    )
+      kinds.push("browser");
     return kinds;
   }
 
@@ -1687,15 +1703,21 @@ export class AttentionRegistry {
       .slice(0, remainingAttention)
       .map((pending) => compactRuntimeApproval(pending.approval));
     remainingAttention -= pendingApprovals.length;
-    const pendingBrowserTakeovers = [...this.#takeovers.values()]
-      .slice(0, remainingAttention)
-      .map((pending) => structuredClone(pending.request));
-    remainingAttention -= pendingBrowserTakeovers.length;
+    const takeovers = [...this.#takeovers.values()];
+    const chatTakeovers = takeovers.filter((pending) => !waitsForNextRun(pending)).slice(0, remainingAttention);
+    remainingAttention -= chatTakeovers.length;
     const newestDetached = prompts
       .filter(leftTurn)
       .reverse()
       .sort((left, right) => Number(ofRoutineRun(left)) - Number(ofRoutineRun(right)))
       .slice(0, remainingAttention);
+    remainingAttention -= newestDetached.length;
+    const routineTakeovers = takeovers.filter(waitsForNextRun);
+    const newestRoutineTakeovers = routineTakeovers.slice(Math.max(0, routineTakeovers.length - remainingAttention));
+    const pendingBrowserTakeovers = [...newestRoutineTakeovers, ...chatTakeovers].map((pending) => ({
+      ...structuredClone(pending.request),
+      turnEnded: pending.released !== undefined,
+    }));
     const reported = new Set([...inTurn, ...newestDetached]);
     const pendingPrompts = prompts.filter((prompt) => reported.has(prompt));
     return { attentionComplete, pendingPrompts, pendingApprovals, pendingBrowserTakeovers };
@@ -2152,13 +2174,33 @@ export class AttentionRegistry {
   }
 
   browserTakeoverBlock(agentId: string, threadId: string, tabId: string | undefined): string | undefined {
-    const blocking = [...this.#takeovers.values()]
-      .map(({ request }) => request)
-      .filter((request) => request.agentId === agentId && (request.tabId === tabId || request.threadId === threadId));
-    const own = blocking.find((request) => request.threadId === threadId);
-    if (own) return browserTakeoverBlocksTools(own.reason);
+    const blocking = [...this.#takeovers.values()].filter(
+      ({ request }) => request.agentId === agentId && (request.tabId === tabId || request.threadId === threadId),
+    );
+    const own = blocking.find(({ request }) => request.threadId === threadId);
+    if (own)
+      return browserTakeoverBlocksTools(
+        own.request.reason,
+        undefined,
+        waitsForNextRun(own) ? ROUTINE_TAKEOVER_BLOCKS_ITS_CHAT : undefined,
+      );
     const [other] = blocking;
-    return other && browserTakeoverBlocksTools(other.reason, this.#taskTitle(agentId, other.threadId));
+    return (
+      other &&
+      browserTakeoverBlocksTools(
+        other.request.reason,
+        this.#taskTitle(agentId, other.request.threadId),
+        waitsForNextRun(other) ? ROUTINE_TAKEOVER_BLOCKS_OTHER_CHAT : undefined,
+      )
+    );
+  }
+
+  closeTakeoversOfEarlierRuns(agentId: string, publicThreadId: string): void {
+    for (const [requestId, pending] of this.#takeovers) {
+      if (!waitsForNextRun(pending) || pending.submitting) continue;
+      if (pending.request.agentId !== agentId || pending.request.threadId !== publicThreadId) continue;
+      this.#resolveBrowserTakeover(requestId, pending, "cancel");
+    }
   }
 
   readonly respondToBrowserTakeover = Effect.fn("AttentionRegistry.respondToBrowserTakeover")(
@@ -2832,11 +2874,14 @@ export class AttentionRegistry {
       if (held.turnId === turnId) return held.result;
     }
     const waiting = [...this.#takeovers].find(([, pending]) => pending.request.tabId === tabId);
-    if (waiting) {
+    const movesRoutineCard =
+      waiting !== undefined &&
+      params.tool === "request_takeover" &&
+      replaceableRoutineTakeover(waiting[1], publicThreadId);
+    if (waiting && !movesRoutineCard) {
       const [waitingId, pending] = waiting;
       if (pending.released && pending.request.threadId === publicThreadId && pending.params.tool === params.tool) {
-        if (pending.params.turnId === turnId)
-          return browserTakeoverReleasedResult(params.tool, tabId, takeVaultWaitNote(pending));
+        if (pending.params.turnId === turnId) return this.#releasedResult(pending, takeVaultWaitNote(pending));
         const call = takeoverCall();
         delete pending.released;
         clearTimeout(pending.releasedExpiry);
@@ -2858,7 +2903,10 @@ export class AttentionRegistry {
         pending.params.turnId !== turnId ||
         pending.params.tool !== params.tool
       )
-        return browserTakeoverError(TAKEOVER_ALREADY_WAITING);
+        return browserTakeoverError(
+          (waitsForNextRun(pending) && this.browserTakeoverBlock(agentId, publicThreadId, tabId)) ||
+            TAKEOVER_ALREADY_WAITING,
+        );
       const call = takeoverCall();
       pending.client = client;
       pending.providerRequestId = request.id;
@@ -2874,7 +2922,7 @@ export class AttentionRegistry {
     if (params.tool === "submit_secret") {
       const url = websiteUrl(tab.url);
       if (url) this.#loginChecks.set(tabId, { threadId: publicThreadId, turnId, origin: url.origin });
-    } else if (tab.ownerAgentId === agentId && !isOneOf(BROWSER_TAKEOVER_REASONS, reason)) {
+    } else if (!movesRoutineCard && tab.ownerAgentId === agentId && !isOneOf(BROWSER_TAKEOVER_REASONS, reason)) {
       const started = Date.now();
       const next = yield* this.#checkLoginBeforeTakeover(
         tab,
@@ -2917,6 +2965,7 @@ export class AttentionRegistry {
       releaseAt: Date.now() + this.#userAnswerLimitMs,
       ...(request.subagent ? { subagent: true as const } : {}),
     };
+    if (waiting && movesRoutineCard) this.#resolveBrowserTakeover(waiting[0], waiting[1], "cancel");
     this.#takeovers.set(requestId, pending);
     this.#askedAt.set(pending, Date.now());
     const show = Effect.gen({ self: this }, function* () {
@@ -3004,18 +3053,39 @@ export class AttentionRegistry {
   #releaseBrowserTakeover(requestId: RequestId, pending: PendingBrowserTakeover): void {
     if (this.#takeovers.get(requestId) !== pending || pending.detached || pending.released) return;
     const answerCall = pending.resolve;
-    const target = this.#lateAnswerTarget(pending.request.agentId, pending.request.threadId);
-    if (!target) {
+    if (!this.#keepForLateAnswer(pending)) {
       pending.resolve = () => answerCall(browserTakeoverExpiredResult());
       this.#resolveBrowserTakeover(requestId, pending, "cancel");
       return;
     }
-    pending.released = target;
     pending.resolve = () => undefined;
-    this.#expireReleasedTakeoverLater(requestId, pending);
+    if (!waitsForNextRun(pending)) this.#expireReleasedTakeoverLater(requestId, pending);
     this.#routines.markRunningForTurn(pending.request.turnId);
     this.#emitRuntimeSnapshot();
-    answerCall(browserTakeoverReleasedResult(pending.params.tool, pending.request.tabId, takeVaultWaitNote(pending)));
+    answerCall(this.#releasedResult(pending, takeVaultWaitNote(pending)));
+  }
+
+  #keepForLateAnswer(pending: PendingBrowserTakeover): boolean {
+    const { agentId, threadId } = pending.request;
+    const target = this.#lateAnswerTarget(agentId, threadId) ?? this.#takeoverTargetUntilNextRun(pending.request);
+    if (!target) return false;
+    pending.released = target;
+    return true;
+  }
+
+  #takeoverTargetUntilNextRun({ agentId, threadId, turnId }: BrowserTakeoverRequest): LateAnswerTarget | null {
+    if (this.#routines.workflowStepOfTurn?.(turnId)) return null;
+    const target = this.#routineAnswerTarget(agentId, threadId, turnId);
+    return target && { ...target, requestTurnId: turnId };
+  }
+
+  #releasedResult(pending: PendingBrowserTakeover, vaultSkipped?: string): DynamicToolResult {
+    return browserTakeoverReleasedResult(
+      pending.params.tool,
+      pending.request.tabId,
+      vaultSkipped,
+      waitsForNextRun(pending),
+    );
   }
 
   #expireReleasedTakeoverLater(
@@ -4373,12 +4443,10 @@ export class AttentionRegistry {
           pending.stopped
         )
           continue;
-        const target = this.#lateAnswerTarget(pending.request.agentId, pending.request.threadId);
-        if (!target) continue;
+        if (!this.#keepForLateAnswer(pending)) continue;
         const answerCall = pending.resolve;
-        pending.released = target;
         pending.resolve = () => undefined;
-        answerCall(browserTakeoverReleasedResult(pending.params.tool, pending.request.tabId));
+        answerCall(this.#releasedResult(pending));
       }
     if (changed) this.#emitRuntimeSnapshot();
   }
@@ -4662,7 +4730,7 @@ export class AttentionRegistry {
     this.#scriptSkippedLogins.delete(tabId);
     const withCode = pending.secret.withCode;
     const codeFields =
-      'A code field has autocomplete="one-time-code", or is a text, tel, or number input with a word such as otp, totp, authentication code, or verification code in its id, name, aria-label, placeholder, title, or label, or a field named "code" or "passcode", also in another language that OpenBot supports, whose form, or the nearest part of the page around it, shows text that names an authenticator app and no email or SMS. A text, tel, or number input with another name is a code field only when it is the only visible input of its form, has a maxlength from 6 to 8, and that text names an authenticator app or a second factor, and no email, SMS, phone, call, sent code, PIN, CAPTCHA, or backup code. A password input is a code field only with such a word, and with no password word or password autocomplete. Its name and label have no backup, recovery, mail, phone, SMS, name, label (except "floating label"), promo, coupon, voucher, discount, gift, invite, referral, zip, postal, country, card, CVC, CVV, or CSC word.';
+      'A code field has autocomplete="one-time-code", or is a text, tel, or number input with a word such as otp, totp, authentication code, or verification code in its id, name, aria-label, placeholder, title, or label, or a field named "code" or "passcode", also in another language that OpenBot supports, whose form, or the nearest part of the page around it, shows text that names an authenticator app and no email or SMS. A text, tel, or number input with another name is a code field only when it is the only visible input of its form, has a maxlength from 6 to 8, and that text names an authenticator app or a second factor, and no email, SMS, phone, call, sent code, PIN, CAPTCHA, or backup code. For a code in one-digit boxes, give all boxes in order as targets: they are code fields when they are the only visible inputs of that part of the page, and the text around them names an authenticator app or a second factor, and no sent, phone, PIN, CAPTCHA, or backup code. A password input is a code field only with such a word, and with no password word or password autocomplete. Its name and label have no backup, recovery, mail, phone, SMS, name, label (except "floating label"), promo, coupon, voucher, discount, gift, invite, referral, zip, postal, country, card, CVC, CVV, or CSC word.';
     if (pending.secret.vaultFillable !== true) {
       return skip(
         "field-kind",

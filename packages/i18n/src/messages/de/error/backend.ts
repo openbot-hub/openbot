@@ -601,6 +601,10 @@ export const messages = {
   "error.backend.dashboardContent": "Titel oder Inhalt der Karte ist leer oder zu lang.",
   "error.backend.dashboardRefresh":
     "Die automatische Aktualisierung braucht einen Befehl und ein Intervall von 10 Sekunden bis 1 Tag.",
+  "error.backend.dashboardTabLimit": "Das Dashboard kann nur {limit} Tabs enthalten.",
+  "error.backend.dashboardTabGone": "Der Tab existiert nicht oder wurde bereits gelöscht.",
+  "error.backend.dashboardTabAccess":
+    "Dieser Tab enthält Karten von Agenten, die du nicht verwenden kannst. Bitte einen Admin, ihn zu ändern.",
   "error.backend.dashboardPageLimit": "Das Dashboard kann nur {limit} Seiten enthalten.",
   "error.backend.dashboardPageGone": "Die Seite existiert nicht oder wurde bereits entfernt.",
   "error.backend.dashboardPagePublishUnavailable": "Melde dich bei OpenBot an, um eine Seite zu veröffentlichen.",

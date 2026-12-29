@@ -236,9 +236,20 @@ import type { VerifiedRemoteSessionTicket } from "./central-auth-manager";
 import { contentDispositionFileName } from "./content-disposition";
 import { RemoteWorkflowError, remoteCall, remoteDecode } from "./remote-service-effects";
 import { conditionalReadRevision } from "./team-api/conditional-read";
+import {
+  LOCAL_FILE_HANDOFF_HEADER,
+  LOCAL_FILE_HANDOFF_ID_HEADER,
+  localFileHandoffToken,
+  takeLocalFileHandoff,
+} from "./team-api/local-file-handoff";
 import type { TeamStore } from "./team-store";
 import type { TeamWebRtcBridge } from "./team-webrtc-bridge";
-import { type ReceivedWebRtcFile, TeamFileTooLargeError, TeamWebRtcFileTransfer } from "./team-webrtc-file-transfer";
+import {
+  type ReceivedWebRtcFile,
+  TeamFileChangedError,
+  TeamFileTooLargeError,
+  TeamWebRtcFileTransfer,
+} from "./team-webrtc-file-transfer";
 import type { TeamWebRtcHeldUploads } from "./team-webrtc-held-uploads";
 import { rawDataBytes, sendableCloseCode } from "./ws-raw-data";
 
@@ -1199,6 +1210,7 @@ export class TeamWebRtcHostPeer {
             "OpenBot-Capabilities": forwarded.capabilities.join(","),
             ...(forwarded.absent.length ? { [TEAM_ABSENT_CAPABILITIES_HEADER]: forwarded.absent.join(",") } : {}),
             ...(this.#localSessionId ? { "X-OpenBot-WebRTC-Session": this.#localSessionId } : {}),
+            ...(input.method === "GET" ? { [LOCAL_FILE_HANDOFF_HEADER]: localFileHandoffToken() } : {}),
             [TEAM_CLIENT_KIND_HEADER]: readTeamClientKind(input.client),
           },
           ...(requestBody === undefined ? {} : { body: requestBody }),
@@ -1228,6 +1240,41 @@ export class TeamWebRtcHostPeer {
           if (response.status !== 204 && (isFile || !contentType.includes("json"))) {
             const name = contentDispositionFileName(response.headers.get("content-disposition"), "remote-file");
             const mimeType = contentType || "application/octet-stream";
+            const fileRequestId =
+              protocol >= TEAM_PROTOCOL_V10 && peerCapabilities.has(FILE_REQUEST_ID_CAPABILITY) ? requestId : undefined;
+            const handoffId = response.headers.get(LOCAL_FILE_HANDOFF_ID_HEADER);
+            if (handoffId) {
+              const handoff = takeLocalFileHandoff(handoffId);
+              if (!handoff) {
+                return yield* new RemoteWorkflowError({
+                  cause: new GatewayError(503, "file_handoff_expired", "The local file transfer handoff expired."),
+                });
+              }
+              const { transferId, size } = yield* this.#files
+                .sendLocalFile(peerId, {
+                  path: handoff.path,
+                  start: handoff.start,
+                  size: handoff.size,
+                  mtimeMs: handoff.mtimeMs,
+                  fullFile: handoff.fullFile,
+                  sha256: handoff.sha256,
+                  name,
+                  mimeType,
+                  requestId: fileRequestId,
+                })
+                .pipe(
+                  Effect.mapError((error) =>
+                    error.cause instanceof TeamFileChangedError
+                      ? new RemoteWorkflowError({ cause: new GatewayError(409, "file_changed", error.cause.message) })
+                      : error,
+                  ),
+                );
+              return {
+                status: response.status,
+                body: null,
+                file: { transferId, name, mimeType, size },
+              };
+            }
             const declaredSize = declaredContentLength(response.headers.get("content-length"));
             if (
               peerCapabilities.has(INLINE_FILE_BODIES_CAPABILITY) &&
@@ -1248,10 +1295,7 @@ export class TeamWebRtcHostPeer {
               mimeType,
               body: response.body ?? [],
               expectedSize: declaredSize,
-              requestId:
-                protocol >= TEAM_PROTOCOL_V10 && peerCapabilities.has(FILE_REQUEST_ID_CAPABILITY)
-                  ? requestId
-                  : undefined,
+              requestId: fileRequestId,
             });
             return {
               status: response.status,

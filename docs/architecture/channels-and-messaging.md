@@ -1550,9 +1550,10 @@ is one linked number (`workspace_id` is the number in digits).
   arrives late is in the agent's context and a reply to it reaches the agent. OpenBot does not send it
   again by itself, so a post that arrives late is not doubled. File uploads and other posts still count
   as sent after a slow ack. Before each post, Baileys asks WhatsApp for the devices of the recipient and
-  of this number. When no answer comes in 60 seconds, or the answer has no device of the recipient,
-  nothing goes out and the send fails with `WhatsAppNoDeviceList` (`no_device_list`). It never goes to
-  only some of the devices. When the answer lists the number of the recipient with an empty device list
+  of this number. When no answer comes in 60 seconds, or the answer has no device of the recipient
+  (in the "Message yourself" chat: no device of this number other than OpenBot), nothing goes out and
+  the send fails with `WhatsAppNoDeviceList` (`no_device_list`). When there is no answer, it never goes
+  to only some of the devices. When the answer lists the number of the recipient with an empty device list
   and no LID, the number has no WhatsApp account, for example because the contact was saved without its
   country code. The send then fails with `no_account`, as the account check before the post does: it is
   refused, not tried again, and the agent tells the user to correct the number. For `no_device_list`,

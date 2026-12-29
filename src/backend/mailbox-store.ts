@@ -5725,12 +5725,16 @@ export class MailboxStore {
   resolveAttachment = Effect.fn("MailboxStore.resolveAttachment")(function* (
     this: MailboxStore,
     id: string,
-  ): Effect.fn.Return<{ path: string; mimeType: string; name: string } | null, StoredStateFailure> {
+  ): Effect.fn.Return<{ path: string; mimeType: string; name: string; sha256?: string } | null, StoredStateFailure> {
     const draft = this.#state.drafts.find((candidate) => candidate.id === id);
-    if (draft) return yield* this.#files.resolveDraft(draft).pipe(toStoredStateFailure);
+    if (draft) {
+      const resolved = yield* this.#files.resolveDraft(draft).pipe(toStoredStateFailure);
+      return resolved ? { ...resolved, sha256: draft.sha256 } : null;
+    }
     const attachment = this.#storedFile(id, true)?.attachment;
     if (!attachment || attachment.deletedAt) return null;
-    return yield* this.#files.resolveTransfer(attachment).pipe(toStoredStateFailure);
+    const resolved = yield* this.#files.resolveTransfer(attachment).pipe(toStoredStateFailure);
+    return resolved ? { ...resolved, sha256: attachment.sha256 } : null;
   }, Effect.uninterruptible).bind(this);
 
   attachmentPathToOpen = Effect.fn("MailboxStore.attachmentPathToOpen")(function* (

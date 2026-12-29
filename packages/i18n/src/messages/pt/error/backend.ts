@@ -587,6 +587,10 @@ export const messages = {
   "error.backend.dashboardContent": "O título ou o conteúdo do cartão está vazio ou é longo demais.",
   "error.backend.dashboardRefresh":
     "A atualização automática precisa de um comando e de um intervalo de 10 segundos a 1 dia.",
+  "error.backend.dashboardTabLimit": "O painel pode ter apenas {limit} abas.",
+  "error.backend.dashboardTabGone": "A aba não existe ou já foi excluída.",
+  "error.backend.dashboardTabAccess":
+    "Esta aba tem cartões de agentes que você não pode usar. Peça a um administrador para alterá-la.",
   "error.backend.dashboardPageLimit": "O Painel pode ter apenas {limit} páginas.",
   "error.backend.dashboardPageGone": "A página não existe ou já foi removida.",
   "error.backend.dashboardPagePublishUnavailable": "Entre no OpenBot para publicar uma página.",

@@ -138,7 +138,7 @@ before any request. The instance transfer does not carry the folders.
 The optional `dashboard-v1` capability (`team-protocol/dashboard-v1.ts`, protocol 10 only) adds
 `POST /v1/dashboard` and `POST /v1/dashboard/actions` for the Dashboard, one grid of cards for each
 host. Only agents add cards and change their content, with the deferred `openbot.dashboard` tool. Users
-move, resize and remove cards. The host keeps the cards in `openbot-dashboard-v1.json` in its user
+move, resize and remove cards, and sort them into [tabs](#dashboard-card-tabs). The host keeps the cards in `openbot-dashboard-v1.json` in its user
 data (`src/backend/dashboard-store.ts`), and `src/main/dashboard-service.ts` applies each change for
 the `storage:get-dashboard` and `storage:change-dashboard` IPC of this computer and for the route.
 Every member reads the cards of each agent that they can see. A member changes a card only with `chat`
@@ -211,7 +211,8 @@ by default. A trend without settings keeps the two-column default. An update kee
 A client with `dashboard-number-forms-v1` also
 needs `dashboard-sparkline-v1` to receive these settings. Without it, the host sends the original trend
 and omits the settings. The file uses version 3 for these settings, version 2 for other number forms
-and version 1 for plain cards. A card with buttons uses version 4. Older apps keep a file with a newer version intact. A refresh command
+and version 1 for plain cards. A card with buttons uses version 4, and a Dashboard with card tabs uses
+version 5. Older apps keep a file with a newer version intact. A refresh command
 returns the full number form in one JSON object with `number` or `numbers`. The value text of the
 desktop card scales with the card size.
 
@@ -225,6 +226,37 @@ not know the form shows the label as text. A click opens a box with the message,
 change the text and the agent. Nothing goes to an agent before the user presses **Send**. The phone
 app shows all buttons under the card, and a tap opens the chat of the agent with the message as a
 draft. A member needs `chat` access to the agent of the card to see its buttons.
+
+### Dashboard card tabs
+
+A Dashboard can sort its cards into up to 40 named tabs (`tabs` in the snapshot, `tabId` on a card). A
+card with no `tabId` is in **Overview**, which users cannot rename or delete. All members share the tabs.
+`POST /v1/dashboard/actions` also takes `add-tab`, `rename-tab`, `move-tab`, `remove-tab` and `place` (a
+card into a tab, or `null` for Overview). To delete a tab moves its cards to Overview. An agent gives
+`tab`, a name, when it adds or updates a card, and the host makes the tab when no tab has that name.
+
+`dashboard-card-tabs-v1` is a client-only capability, because the host list of protocol 10 is full. The
+host sends `tabs`, also when it is empty, and `tabId` only to a client that has it. Released clients
+refuse an unknown card field. A client shows the tabs only when the snapshot has `tabs`, so with an older
+host the Dashboard keeps one grid. An action on tabs without the capability gets 400.
+
+Any member can add a tab. To rename, move or delete a tab, a member needs `chat` access to the agent of
+each card in it; otherwise the answer is 403. A tab that holds only cards of agents that the member
+cannot see is not in the snapshot, and an action on it gets 404. The tabs stay when an agent is removed.
+
+The desktop and the web client show the tabs and the pages in a list at the left
+(`packages/ui/src/features/dashboard/DashboardCardTabs.tsx`) when there is a tab or a page. A
+click in the list also opens the view in the tab row of the header, where users close, reorder and rename
+it (`DashboardTabs.tsx`); the open tabs stay on the client. Below 721 px the list is hidden, and the "+"
+menu of the row has all views and **New tab**. The phone shows the tabs in its tab row and can move a card; users make
+and rename tabs on a computer. On a switch, the highlight slides to the new row and the cards
+enter from the side of that row (`dashboard-motion.ts`). Reduced motion turns this off.
+
+The search field above that list opens a dialog with the same parts as the global search
+(`SearchDialogParts.tsx`). It looks only in the cards and pages that the client already has, so it needs
+no route (`dashboard-search.ts`). The header has a search button when the list is not visible.
+
+### Dashboard pages
 
 The optional `dashboard-pages-v1` capability (`team-protocol/dashboard-pages-v1.ts`, protocol 10 only)
 adds Dashboard pages: Markdown or HTML reports that agents keep. `POST /v1/dashboard/pages` lists the pages

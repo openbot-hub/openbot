@@ -510,7 +510,11 @@ export class AgentTasks implements TaskLanes {
       const active = this.#hooks.activeRoutineIds(agentId);
       const archived = this.#archivedToKeepAFreePlace(
         open,
-        (task) => task.routineId !== null && !active.has(task.routineId) && this.#unopenedRoutine(task),
+        (task) =>
+          task.routineId !== null &&
+          !active.has(task.routineId) &&
+          this.#unopenedRoutine(task) &&
+          !this.#hooks.waitsForUser(agentId, task.threadId),
         INPUT_LIMITS.agentRoutines,
       );
       if (open.length - archived.length >= INPUT_LIMITS.agentRoutines) return null;

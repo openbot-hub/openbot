@@ -694,6 +694,8 @@ import {
   requestCapabilityListsV10,
   requestProtocol,
   stringField,
+  THREAD_EVENT_BODY_BUDGET,
+  threadSnapshotWithin,
   WEBRTC_FRAME_BODY_BUDGET,
 } from "./team-api/request-helpers";
 import { routeAcpRegistry } from "./team-api/route-acp-registry";
@@ -2668,6 +2670,21 @@ export class TeamApiServer {
     return capabilities.has(TEAM_REPLY_STEPS_CAPABILITY) ? withReplySteps(current, source, replyStepsLimit) : current;
   }
 
+  #shorterThreadEvent(
+    connection: EventClientState,
+    event: Extract<AgentEvent, { type: "agent-task-conversation" }>,
+  ): { outgoing: string; threadUpdate: ThreadConversationUpdate | null } | null {
+    const { capabilities } = connection;
+    const snapshot = conversationSnapshotForCapabilities(event.snapshot, capabilities);
+    const shorter = { ...event, snapshot: threadSnapshotWithin(snapshot, THREAD_EVENT_BODY_BUDGET) };
+    const threadUpdate = this.#threadConversationUpdate(connection, shorter);
+    const source = threadUpdate?.change ?? shorter;
+    const optional = optionalTeamEvent(source, optionalEventOptions(capabilities));
+    if (!optional) return null;
+    const encoded = JSON.stringify(noticeTurnsForPeer(optional, capabilities));
+    return { outgoing: this.#withMessageExtensions(encoded, source, capabilities, JSON_LIMIT), threadUpdate };
+  }
+
   #broadcastAgentEvent(event: AgentEvent, memberId?: string): void {
     if (event.type !== "conversation") {
       this.#broadcastAgentEventToClients(event, "all", memberId);
@@ -2933,12 +2950,7 @@ export class TeamApiServer {
                           ),
                         }
                       : event,
-                  {
-                    routineCards: connection.capabilities.has(ROUTINE_CARDS_CAPABILITY),
-                    agentTaskUiBlocks: connection.capabilities.has(AGENT_TASK_UI_BLOCKS_CAPABILITY),
-                    promptMultiSelect: connection.capabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY),
-                    deltaItemType: connection.capabilities.has(CONVERSATION_DELTA_ITEM_TYPE_CAPABILITY),
-                  },
+                  optionalEventOptions(connection.capabilities),
                 );
       } catch (error) {
         (this.#options.logger ?? logger).warn("Team API event could not be encoded:", toLogValue(error));
@@ -3023,14 +3035,18 @@ export class TeamApiServer {
                     }
                   : noticeTurnsForPeer(optional, connection.capabilities),
         );
-        if (event.type === "agent-task-conversation")
+        if (event.type === "agent-task-conversation") {
           outgoing = this.#withMessageExtensions(
             outgoing,
             threadUpdate?.change ?? event,
             connection.capabilities,
             JSON_LIMIT,
           );
-        else if (
+          if (Buffer.byteLength(outgoing) > JSON_LIMIT) {
+            const shorter = this.#shorterThreadEvent(connection, event);
+            if (shorter) ({ outgoing, threadUpdate } = shorter);
+          }
+        } else if (
           connection.capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY) &&
           !eventSkipsMessageExtensions(optional.type)
         )
@@ -5092,6 +5108,15 @@ function answersWithoutAgentList(method: string, path: string): boolean {
   if (path === TEAM_API_ROUTES.attachments) return method === "POST";
   if (path.startsWith(`${TEAM_API_ROUTES.attachments}/`)) return method === "DELETE";
   return isAgentMessageRoute(method, path);
+}
+
+function optionalEventOptions(capabilities: ReadonlySet<string>) {
+  return {
+    routineCards: capabilities.has(ROUTINE_CARDS_CAPABILITY),
+    agentTaskUiBlocks: capabilities.has(AGENT_TASK_UI_BLOCKS_CAPABILITY),
+    promptMultiSelect: capabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY),
+    deltaItemType: capabilities.has(CONVERSATION_DELTA_ITEM_TYPE_CAPABILITY),
+  };
 }
 
 function eventProtocol(capabilities: ReadonlySet<string>): 1 | 4 | 5 | 6 | 7 | 8 {
