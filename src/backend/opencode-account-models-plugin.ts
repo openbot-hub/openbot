@@ -186,7 +186,7 @@ export default {
     };
     const followSignIn = async () => {
       const current = await readSignIn(context);
-      if (current?.unconfirmed && current.account === signIn?.account) return;
+      if (current?.unconfirmed && current.connection.id === signIn?.connection.id) return;
       const sameAccount = current?.account === signIn?.account;
       const wasUnconfirmed = signIn?.unconfirmed;
       signIn = current;
