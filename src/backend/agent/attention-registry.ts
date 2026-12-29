@@ -427,7 +427,7 @@ function providerStopsCall(request: AppServerRequest): boolean {
   return request.detachAfterMs !== undefined || request.answerBeforeMs !== undefined;
 }
 
-function providerLimitMs({ detachAfterMs, answerBeforeMs }: AppServerRequest): number {
+export function providerLimitMs({ detachAfterMs, answerBeforeMs }: AppServerRequest): number {
   return Math.min(detachAfterMs ?? Number.POSITIVE_INFINITY, answerBeforeMs ?? Number.POSITIVE_INFINITY);
 }
 

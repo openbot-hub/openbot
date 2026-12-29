@@ -229,6 +229,7 @@ import {
   type BrowserDynamicToolHooks,
   type BrowserInputCall,
   type BrowserToolTurn,
+  type BrowserUserControlWait,
   browserInputAction,
   browserToolTimeout,
   cardFillKey,
@@ -936,6 +937,7 @@ export class BrowserHost {
   readonly #teachRecordings = new Map<string, BrowserTeachRecording>();
   readonly #userControlWaiters = new Map<string, Set<Deferred.Deferred<void>>>();
   readonly #userControlWaitEnds = new Map<string, Map<string, { turnId: string; at: number }>>();
+  readonly #userControlPausedTurns = new Map<string, Map<string, string>>();
   readonly #userControlWaitMs: number;
   readonly #scriptedCaches = new WeakMap<Session, Map<string, ScriptedCache>>();
   readonly #savedScriptedSites = new Map<string, readonly string[]>();
@@ -2873,6 +2875,23 @@ export class BrowserHost {
   }
 
   userControlTabFor(params: DynamicToolCallParams): string | null {
+    return this.#heldTabFor(params) ?? this.#returnedTabFor(params);
+  }
+
+  #returnedTabFor(params: DynamicToolCallParams): string | null {
+    if (this.#userControlPausedTurns.size === 0) return null;
+    const args = TAB_SET_TOOLS.has(params.tool)
+      ? undefined
+      : repairBrowserToolInput(params.tool, params.arguments).value;
+    for (const [id, turns] of this.#userControlPausedTurns) {
+      if (this.#userControlTabIds.has(id) || turns.get(params.threadId) !== params.turnId) continue;
+      if (args !== undefined && !(isRecord(args) && args.tabId === id)) continue;
+      if (this.toolCanUseTab(params, id)) return id;
+    }
+    return null;
+  }
+
+  #heldTabFor(params: DynamicToolCallParams): string | null {
     if (this.#userControlTabIds.size === 0) return null;
     if (TAB_SET_TOOLS.has(params.tool)) {
       for (const id of this.#userControlTabIds.keys()) {
@@ -2905,24 +2924,34 @@ export class BrowserHost {
     this.#userControlWaitEnds.set(tabId, ends.set(turn.threadId, { turnId: turn.turnId, at }));
   }
 
-  awaitUserControlRelease(tabId: string, turn: BrowserToolTurn): Effect.Effect<boolean> {
-    return Effect.suspend(() => {
-      if (!this.#userControlTabIds.has(tabId)) return Effect.succeed(true);
+  awaitUserControlRelease(
+    tabId: string,
+    turn: BrowserToolTurn,
+    answerBeforeMs = Number.POSITIVE_INFINITY,
+  ): Effect.Effect<BrowserUserControlWait> {
+    return Effect.suspend((): Effect.Effect<BrowserUserControlWait> => {
+      this.#userControlPausedTurns.get(tabId)?.delete(turn.threadId);
+      if (!this.#userControlTabIds.has(tabId)) return Effect.succeed("released");
       const waitMs = this.#userControlWaitLeft(tabId, turn);
-      if (waitMs === 0) return Effect.succeed(false);
+      if (waitMs === 0) return Effect.succeed("held");
       this.#setUserControlWaitEnd(tabId, turn, performance.now() + waitMs);
       const released = Deferred.makeUnsafe<void>();
       const waiters = this.#userControlWaiters.get(tabId) ?? new Set<Deferred.Deferred<void>>();
       this.#userControlWaiters.set(tabId, waiters);
       waiters.add(released);
       return Deferred.await(released).pipe(
-        Effect.as(true),
+        Effect.as("released" as const),
         Effect.timeoutOrElse({
-          duration: waitMs,
+          duration: Math.min(waitMs, answerBeforeMs),
           orElse: () =>
-            Effect.sync(() => {
+            Effect.sync((): BrowserUserControlWait => {
+              if (answerBeforeMs < waitMs) {
+                const turns = this.#userControlPausedTurns.get(tabId) ?? new Map<string, string>();
+                this.#userControlPausedTurns.set(tabId, turns.set(turn.threadId, turn.turnId));
+                return { waitLeftMs: waitMs - answerBeforeMs };
+              }
               this.#setUserControlWaitEnd(tabId, turn, 0);
-              return false;
+              return "held";
             }),
         }),
         Effect.ensuring(
@@ -3018,6 +3047,7 @@ export class BrowserHost {
     const waiters = this.#userControlWaiters.get(tabId);
     this.#userControlWaiters.delete(tabId);
     this.#userControlWaitEnds.delete(tabId);
+    if (!this.#hasTab(tabId)) this.#userControlPausedTurns.delete(tabId);
     for (const released of waiters ?? []) Deferred.doneUnsafe(released, Exit.void);
   }
 

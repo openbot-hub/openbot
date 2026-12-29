@@ -59,7 +59,7 @@ import type { AgentClient, AgentProvider, UnfinishedBackgroundWork } from "../ag
 import type { AgentStore } from "../agent-store";
 import type { BrowserOperationError } from "../browser-effects";
 import type { BrowserTabCloseReason } from "../browser-host";
-import type { BrowserDynamicToolHooks, BrowserToolTurn } from "../browser-tool-actions";
+import type { BrowserDynamicToolHooks, BrowserToolTurn, BrowserUserControlWait } from "../browser-tool-actions";
 import { newAssistantMessage, normalizeCompletionStatus } from "../conversation-snapshots";
 import type { ProviderSession } from "../database/provider-sessions";
 import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
@@ -693,7 +693,11 @@ export interface AgentBrowserHost extends AttentionBrowserHost, BrowserUploadTar
     hooks?: BrowserDynamicToolHooks,
   ): Effect.Effect<DynamicToolResult, BrowserOperationError>;
   userControlTabFor(params: DynamicToolCallParams): string | null;
-  awaitUserControlRelease(tabId: string, turn: BrowserToolTurn): Effect.Effect<boolean>;
+  awaitUserControlRelease(
+    tabId: string,
+    turn: BrowserToolTurn,
+    answerBeforeMs?: number,
+  ): Effect.Effect<BrowserUserControlWait>;
   shareTab(tabId: string, target: { agentId: string; threadId: string }): void;
   unshareThread(threadId: string): void;
   agentTab(tabId: string, agentId: string): { title: string; url: string } | null;

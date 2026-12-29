@@ -52,6 +52,7 @@ import { vaultWebsiteAddresses } from "@openbot/contracts/vault-website";
 import { sourceText } from "@openbot/i18n/source";
 import type { SavedApiKey } from "../agent-api-keys";
 import { SUBMIT_BUTTON_NOT_READY } from "../browser-effects";
+import type { BrowserUserControlWait } from "../browser-tool-actions";
 import type { BrowserToolArguments } from "../browser-tools";
 import { splitsSurrogatePair } from "../model-text-limit";
 import { isWebProtocol, OPENBOT_VAULT_LOGIN_PREFIX, websiteUrl } from "../password-vault";
@@ -1670,8 +1671,15 @@ export function browserTakeoverExpiredResult(): DynamicToolResult {
   return openBotToolResult(value);
 }
 
-export function browserUserControlResult(released: boolean): DynamicToolResult {
-  if (!released)
+export function browserUserControlResult(wait: BrowserUserControlWait, tool: string): DynamicToolResult {
+  if (typeof wait === "object")
+    return openBotToolResult({
+      status: "user-control-waiting",
+      waitLeftSeconds: Math.ceil(wait.waitLeftMs / 1_000),
+      note: "The user still controls this tab, so the tool call did not finish.",
+      next: `Call ${tool} again now with the same arguments to keep waiting. Do not end your turn: OpenBot cannot continue your work by itself after that. When the user gives the tab back, the answer says so.`,
+    });
+  if (wait === "held")
     return openBotToolResult({
       status: "user-control-held",
       note: "The user still controls this tab, so the tool call did not finish. OpenBot does not wait for the user any more in this turn.",

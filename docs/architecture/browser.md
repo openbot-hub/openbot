@@ -158,6 +158,12 @@ result at once, and `open`, `list_tabs` and `status` no longer wait. A later tur
 also covers `submit_secret`. Without it, a forgotten "Take over" kept a turn on "working" for hours
 (#30394).
 
+Some providers end a tool call sooner, such as Antigravity after 3 minutes. The wait then returns
+`user-control-waiting` before that limit (`answerBeforeMs`, `detachAfterMs`). The result names the tool to
+call again and the time that is left. It does not start the 10 minutes again. The time left also makes each
+result different, so the check for repeated steps does not end the turn. When the person gives the tab back
+between two calls, the next call of that turn returns `user-control-ended` and does not run (#44935).
+
 An element reference includes its revision, frame target and node ID. If the agent sends only
 the first number, the tool explains how to copy the full reference. It sends no input to the page.
 The Chrome extension gives references such as `e2`. Both forms pass the shared argument check, because
