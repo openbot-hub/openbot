@@ -44,6 +44,10 @@ export class AgentWaitStore {
     ).map(toWait);
   }
 
+  all(): AgentWait[] {
+    return databaseRows(cachedStatement(this.#database.connection, "SELECT * FROM agent_waits").all()).map(toWait);
+  }
+
   get(agentId: string, waitId: string): AgentWait | null {
     const row = databaseRow(
       this.#database.connection

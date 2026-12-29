@@ -2695,7 +2695,7 @@ export class DrainScheduler {
           .heldRequestIdsOf(messageId)
           .filter(
             (requestId) =>
-              !this.#mailbox.hasResultFrom(recipientAgentId, requestId) &&
+              !this.#mailbox.hasTaskResultFrom(recipientAgentId, requestId) &&
               !this.#mailbox.heldByTask(recipientAgentId, requestId, new Set([context.senderTaskId ?? ""])),
           )
           .flatMap((requestId) => this.#mailbox.requestSenderAgentId(requestId) ?? []),

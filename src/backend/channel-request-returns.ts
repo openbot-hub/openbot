@@ -11,7 +11,7 @@ import {
   channelResultId,
   joinedChannelRequest,
 } from "./channel-service";
-import { CHANNEL_RETURN_KEY_PREFIX, type MailboxStore } from "./mailbox-store";
+import { CHANNEL_RETURN_KEY_PREFIX, type MailboxStore, type OwnWorkRequest } from "./mailbox-store";
 
 const RECENT_MESSAGES = 400;
 const ERROR_CHARACTERS = 2_000;
@@ -67,16 +67,28 @@ export class ChannelRequestReturns {
       channelHandoffSenderAgentId(request) === agentId &&
       this.#returnTaskId(request) === taskId &&
       (turnIds === null || turnIds.has(channelHandoffSenderTurnId(request) ?? ""));
-    return (
-      [...this.#unsentReturns.values()].some(asked) ||
-      this.#channels.store.ids().some((channelId) =>
-        this.#channels.store.tasksInStates(channelId, OPEN_STATES).some((task) => {
-          if (task.parentTaskId !== null) return false;
-          const request = this.#handoff(channelId, task)?.request;
-          return request !== undefined && asked(request);
-        }),
-      )
-    );
+    return this.#openHandoffs().some(asked);
+  }
+
+  openTurns(): OwnWorkRequest[] {
+    return this.#openHandoffs().flatMap((request) => {
+      const agentId = channelHandoffSenderAgentId(request);
+      const turnId = channelHandoffSenderTurnId(request);
+      return agentId && turnId ? [{ agentId, turnId }] : [];
+    });
+  }
+
+  #openHandoffs(): ChannelMessage[] {
+    return [
+      ...this.#unsentReturns.values(),
+      ...this.#channels.store
+        .ids()
+        .flatMap((channelId) =>
+          this.#channels.store
+            .tasksInStates(channelId, OPEN_STATES)
+            .flatMap((task) => (task.parentTaskId === null ? (this.#handoff(channelId, task)?.request ?? []) : [])),
+        ),
+    ];
   }
 
   openRequests(agentId: string): QueueChannelRequest[] {
@@ -205,6 +217,7 @@ export class ChannelRequestReturns {
       replyToMessageId: handoff.request.id,
       ...(taskId ? { taskId } : {}),
       ...(taskId && requestTurnId ? { requestTurnId } : {}),
+      ...(requestTurnId ? { channelRequestTurnId: requestTurnId } : {}),
       expectsReply: false,
       idempotencyKey: key,
     });

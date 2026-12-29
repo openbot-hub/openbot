@@ -3328,7 +3328,7 @@ export class TurnLifecycle {
     const taskId = this.#taskForThread(agentId, threadId);
     const turnIds = turnIdsOfRequest(turnId, deliveries);
     return (
-      this.#mailbox.awaitsTeammate(agentId, taskId, turnIds) ||
+      this.#mailbox.awaitsTeammate(agentId, taskId, turnIds, true) ||
       this.#mailbox.answerQueuedFor(agentId, turnIds) ||
       this.#hooks.awaitsChannelResult(agentId, taskId, turnIds) ||
       this.#hooks.briefedTaskWorks(agentId, taskId, turnIds)
@@ -6582,7 +6582,7 @@ export class TurnLifecycle {
         !channelTurn &&
         !this.#onlyWelcomed(snapshot, turnId, deliveries, trace) &&
         (!taskTurn || laneTaskId !== null) &&
-        !this.#mailbox.awaitsTeammate(agentId, laneTaskId, requestTurns) &&
+        !this.#mailbox.awaitsTeammate(agentId, laneTaskId, requestTurns, true) &&
         !this.#hooks.awaitsChannelResult(agentId, laneTaskId, requestTurns) &&
         !this.#hooks.briefedTaskWorks(agentId, laneTaskId, requestTurns) &&
         !this.#hooks.workflowRunWorks(agentId, laneTaskId, requestTurns) &&
@@ -6614,6 +6614,7 @@ export class TurnLifecycle {
       const awaitsEarlierRequest =
         continueMode !== "no" &&
         (this.#otherRequestWorkOpen(agentId, laneTaskId) ||
+          this.#mailbox.awaitsAcceptedRequest(agentId, laneTaskId, turnId) ||
           (yield* this.#waitsOnOwnSubagent(agentId, threadId, running)));
       const turnPlan = continuationPlan(
         snapshot.messages.find((message) => message.id === `${turnId}:plan`)?.plan ?? null,
@@ -6735,7 +6736,7 @@ export class TurnLifecycle {
               turnPlan,
               checkedAnswer ?? "",
               proposed,
-              awaitsEarlierRequest,
+              awaitsEarlierRequest || this.#mailbox.awaitsTeammate(agentId, laneTaskId, null, true),
               origin,
               proposed.replaces === "plan" && (proposed.elseStops === true || !eventWaitOpen),
               () => running !== undefined && this.#hooks.nextTurnWaits(running.client, threadId, turnId),
@@ -6884,7 +6885,15 @@ export class TurnLifecycle {
               noResult,
             )),
           );
-        }
+        } else if (!continuation && terminal === "completed")
+          yield* this.#relayHandedOnResults(
+            agentId,
+            turnId,
+            deliveries,
+            snapshot.messages,
+            quiet ? answerText : latestAssistant?.text,
+            nothingToAddNote("the event for your request"),
+          );
         yield* this.#tellSkipped(
           resultsKey,
           agentId,
@@ -6923,7 +6932,7 @@ export class TurnLifecycle {
               const redact = (text: string) => redactText(this.#hooks.redactMcp(text));
               const noResult = noResultNote(snapshot.messages, turnId, trace, subagents?.subagents, redact, null);
               yield* this.#relayHandedOnResults(agentId, turnId, deliveries, snapshot.messages, undefined, noResult);
-              continue;
+              if (delivery.sender.kind !== "agent" || !this.#mailbox.expectsReply(delivery.messageId)) continue;
             }
             const note = this.#answerFailedRequest(agentId, id, temporary, evidence, stoppedByUser, blocked);
             yield* this.relayHeldAnswers(id, note);
@@ -7970,14 +7979,23 @@ export class TurnLifecycle {
       if (
         !requesterId ||
         !this.#store.has(requesterId) ||
-        this.#mailbox.hasResultFrom(agentId, requestId) ||
+        this.#mailbox.hasTaskResultFrom(agentId, requestId) ||
         this.#mailbox.hasAgentMessageFromTurnTo(agentId, turnId, requesterId, turnRequestIds) ||
         this.#mailbox.heldByTask(agentId, requestId, finishedTaskIds)
       )
         continue;
-      yield* this.#sendResult(agentId, turnId, requestId, requesterId, text);
+      const result = this.#mailbox.turnAnswersPerson(agentId, turnId)
+        ? [this.#mailbox.lastReportForRequest(agentId, requestId), TEXT_FOR_OTHERS_NOTE].filter(Boolean).join("\n\n")
+        : text;
+      yield* this.#sendResult(agentId, turnId, requestId, requesterId, result);
     }
   });
+
+  #heldTexts(agentId: string, messages: readonly ConversationMessage[], turnIds: readonly string[]): string[] {
+    const textFor = (id: string) => (text: string) =>
+      this.#mailbox.turnAnswersPerson(agentId, id) ? TEXT_FOR_OTHERS_NOTE : text;
+    return [...new Set(turnIds.flatMap((id) => writtenAnswers(messages, [id]).map(textFor(id))))];
+  }
 
   readonly relayHeldAnswers = Effect.fn("TurnLifecycle.relayHeldAnswers")(function* (
     this: TurnLifecycle,
@@ -7991,7 +8009,11 @@ export class TurnLifecycle {
       const request = this.#mailbox.deliveryForMessage(requestId, agentId);
       if (!turnId || !request || !this.#store.has(requesterId)) continue;
       const threadId = this.#hooks.deliveryThreadId(request.delivery.id) ?? this.#store.get(agentId)?.threadId ?? null;
-      const answers = writtenAnswers(this.#store.database.readConversation(agentId, threadId).messages, heldTurnIds);
+      const answers = this.#heldTexts(
+        agentId,
+        this.#store.database.readConversation(agentId, threadId).messages,
+        heldTurnIds,
+      );
       if (answers.length > 0) yield* this.#sendResult(agentId, turnId, requestId, requesterId, answers.join("\n\n"));
     }
     if (beforeNote) yield* note;
@@ -8008,14 +8030,17 @@ export class TurnLifecycle {
   ) {
     const messageIds = deliveries.map(({ delivery }) => delivery.messageId);
     const relayed: DeliveryContext[] = [];
-    for (const { requestId, requesterId, heldTurnIds } of this.#mailbox.handedOnResults(agentId, messageIds)) {
+    for (const result of this.#mailbox.handedOnResults(agentId, messageIds)) {
+      const { requestId, requesterId, heldTurnIds, answersOthers } = result;
       if (!this.#store.has(requesterId) || this.#mailbox.wroteTo(agentId, turnId, requesterId)) continue;
       const earlierTurnIds = heldTurnIds.filter((id) => id !== turnId);
-      const answers = writtenAnswers(messages, earlierTurnIds);
-      if (text && !addsNoResult(text)) answers.push(text);
+      const answers = this.#heldTexts(agentId, messages, earlierTurnIds);
+      if (answersOthers) answers.push(TEXT_FOR_OTHERS_NOTE);
+      else if (text && !addsNoResult(text)) answers.push(text);
       const answered = this.#mailbox.hasReplyFrom(agentId, requestId);
-      const result = answers.join("\n\n") || (answered ? nothingToAddNote("other work for your request") : noResult);
-      yield* this.#sendResult(agentId, turnId, requestId, requesterId, result);
+      const answer =
+        [...new Set(answers)].join("\n\n") || (answered ? nothingToAddNote("other work for your request") : noResult);
+      yield* this.#sendResult(agentId, turnId, requestId, requesterId, answer);
       const request = this.#mailbox.deliveryForMessage(requestId, agentId);
       if (request) relayed.push(request);
     }
@@ -9054,6 +9079,13 @@ function nothingToAddNote(work = "a background job of this teammate"): string {
     "Unblock: If the earlier answer does not have the result that you need, ask the teammate for the result.",
   ].join("\n");
 }
+
+const TEXT_FOR_OTHERS_NOTE = [
+  "Status: partial",
+  "Result: OpenBot note, not written by this teammate: the work that this teammate waited for ended. The teammate's last answer is also for another person or agent, so OpenBot does not show it to you.",
+  "Evidence: none",
+  "Unblock: Ask the teammate for the result of your request. Do not send the whole request again.",
+].join("\n");
 
 const LATER_RESULT_NOT_SENT_NOTE = [
   "Status: nothing to add",

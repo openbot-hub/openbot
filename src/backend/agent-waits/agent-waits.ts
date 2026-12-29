@@ -5,7 +5,7 @@ import { redactText } from "@openbot/logging";
 import { z } from "zod";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
 import type { RunWaits } from "../agent-routine-store";
-import type { MailboxStore } from "../mailbox-store";
+import type { MailboxStore, OwnWorkRequest } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
 import { AgentWaitError, AgentWaitLimitError, type AgentWaitStore } from "./agent-wait-store";
 
@@ -84,6 +84,13 @@ export class AgentWaits {
           this.#mailbox.getDelivery(requestMessageId) !== null &&
           isChat(this.#mailbox.taskIdForDelivery(requestMessageId)),
       );
+  }
+
+  openRequests(): OwnWorkRequest[] {
+    return this.#store.all().flatMap(({ agentId, routineId, requestMessageId }) => {
+      const canWake = routineId ? this.#hooks.ownsRoutine(agentId, routineId) : this.#hooks.hasRoutine(agentId);
+      return canWake ? this.#mailbox.waitTurnIds(requestMessageId).map((turnId) => ({ agentId, turnId })) : [];
+    });
   }
 
   servesDeliveries(agentId: string, deliveryIds: readonly string[]): boolean {
@@ -178,6 +185,8 @@ export class AgentWaits {
   markWoken(agentId: string, waitIds: readonly string[], deliveryId: string): void {
     if (waitIds.length === 0) return;
     this.#store.markWoken(agentId, waitIds, deliveryId);
+    const requestIds = this.#store.wokenBy(deliveryId).map(({ requestMessageId }) => requestMessageId);
+    this.#mailbox.noteWaitRequests(deliveryId, "wokenRequestIds", requestIds);
     this.#changed(agentId);
   }
 
@@ -254,8 +263,11 @@ export class AgentWaits {
     const parsed = closeWaitToolSchema.safeParse(params.arguments);
     if (!parsed.success) return openBotToolFailure(z.prettifyError(parsed.error));
     const agentId = this.#waitOwner(parsed.data.agentId, caller);
-    const wakeDeliveryId = this.#store.get(agentId, parsed.data.waitId)?.wakeDeliveryId ?? null;
+    const wait = this.#store.get(agentId, parsed.data.waitId);
+    const wakeDeliveryId = wait?.wakeDeliveryId ?? null;
     if (!this.#store.delete(agentId, parsed.data.waitId)) return this.#closeRefusal(agentId, parsed.data.waitId);
+    if (wait && agentId === caller.agentId)
+      this.#mailbox.noteClosedWaitRequest(agentId, params.turnId, wait.requestMessageId);
     this.#changed(agentId);
     const answerDue =
       wakeDeliveryId !== null &&
