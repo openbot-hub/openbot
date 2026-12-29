@@ -3,6 +3,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "應用執行位置",
+  "server.mcp.placeLocal": "在此伺服器的電腦上",
+  "server.mcp.placeLocalHint": "使用本機地址。其他電腦無法連線。",
+  "server.mcp.placeRemote": "在另一台電腦或雲端",
   "server.mcp.relayHint": "請求和回覆會經過 OpenBot。OpenBot 不會儲存它們。",
   "server.connection.planEnded": "{name} 的方案已到期",
   "server.connection.wakeFailed": "{name} 啟動失敗",
@@ -24,6 +28,17 @@ export const messages = {
   "server.connection.planHint": "開啟帳號設定，檢視伺服器方案。",
   "server.connection.loadingHint": "載入期間，你可以選擇其他伺服器。",
   "server.connection.cachedHint": "已載入的內容和草稿會保留。重新連線後，伺服器操作會繼續。",
+  "server.connection.waitingMessages": {
+    one: "{name} 恢復後將傳送 {count} 條訊息。",
+    other: "{name} 恢復後將傳送 {count} 條訊息。",
+  },
+  "server.connection.editWaiting": "移到草稿",
+  "server.connection.offlineReason":
+    "這台電腦可能已休眠或關機，或者 OpenBot 已在上面關閉。恢復後，OpenBot 會自動重新連線。",
+  "server.connection.offlineOwnerStep":
+    "如果是 Mac 或 Windows 電腦，請在它的 OpenBot 設定中開啟「{setting}」，並確認「{publish}」已開啟。",
+  "server.connection.offlineMemberStep": "如果一直離線，請聯絡它的所有者啟動它。",
+  "server.connection.lastOnline": "上次線上：{time}",
   "server.connection.computerOffline":
     "{name} 已離線。請確認它的電腦已開機並開啟了 OpenBot，且已在伺服器設定 > 成員中開啟發布該伺服器。",
   "server.connection.conversationFailed": "無法載入對話。請重試。",
@@ -499,6 +514,7 @@ export const messages = {
     "該伺服器的成員、角色和智慧體存取權限的變更，最新的在前。主機保留最近 500 條變更。",
   "server.settings.remoteOnline": "主機線上。發布狀態由其所有者控制。",
   "server.settings.remoteOffline": "主機離線。發布狀態由其所有者控制。",
+  "server.settings.thisComputerPublication": "你登入期間，OpenBot 會發布這台電腦上的伺服器。",
   "server.settings.reachable": "可透過網路存取。只有受邀的人可以登入。",
   "server.settings.notReachable": "無法透過網路存取。現有成員和邀請仍然保留。",
   "server.settings.notPublished": "無法透過網路存取。",
@@ -831,8 +847,18 @@ export const messages = {
   "server.update.reason.fileTransfer": "檔案傳輸結束",
   "server.update.reason.browserControl": "助手對瀏覽器的控制",
   "server.update.reason.updateOperation": "另一個更新步驟完成",
+  "server.update.reason.temporarySpace": "伺服器臨時檔案空間的釋放",
   "server.update.reason.initialization": "OpenBot 的啟動",
   "server.update.reason.openQuestion": "助手所提問題的回答",
+  "server.update.reason.computerInUse": "你對電腦的使用",
+  "server.update.reason.unsavedWork": "未儲存的文字或檔案處理",
+  "server.update.reason.openWindow": "開啟的 OpenBot 視窗關閉",
+  "server.update.reason.openTerminal": "開啟的終端關閉",
+  "server.update.reason.voiceCall": "語音通話或錄音",
+  "server.update.reason.battery": "接通電源",
+  "server.update.reason.routineDue": "即將開始的自動化任務",
+  "server.update.reason.releaseCheck": "版本檢查",
+  "server.update.reason.clientUse": "其他人對此伺服器的使用",
   "server.update.reason.other": "其他工作結束",
   "server.restartNotice.waitingTitle": "{name} 需重新啟動來安裝更新",
   "server.restartNotice.waitingVersionTitle": "{name} 需重新啟動來安裝 OpenBot {version}",

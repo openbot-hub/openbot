@@ -27,11 +27,13 @@ export function createCreditBalances(
     const open = onMove();
     const move = direction && open ? () => open(direction) : undefined;
     const moveFrom = direction === "to_personal" ? menu.serverId : null;
-    const all: Balance[] = creditTargets(menu.credits, t("billing.credits.yours")).map((target) => ({
-      ...target,
-      current: target.serverId === menu.serverId,
-      action: target.serverId === moveFrom ? move : target.serverId ? menu.switches.get(target.serverId) : undefined,
-    }));
+    const all: Balance[] = creditTargets(menu.credits, t("billing.credits.yours"), menu.serverPictures).map(
+      (target) => ({
+        ...target,
+        current: target.serverId === menu.serverId,
+        action: target.serverId === moveFrom ? move : target.serverId ? menu.switches.get(target.serverId) : undefined,
+      }),
+    );
     all.sort((a, b) => {
       if (a.serverId === b.serverId) return 0;
       if (a.serverId === null) return -1;

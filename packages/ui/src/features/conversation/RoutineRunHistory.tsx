@@ -1,6 +1,7 @@
 import {
   isRoutineRun,
   ROUTINE_MISSED_COUNT_LIMIT,
+  type RoutineLinkedSkip,
   type RoutineMissedRuns,
   type RoutineResultDelivery,
   type RoutineResultDeliveryReason,
@@ -181,6 +182,23 @@ export function isRoutineStopReason(error: string): boolean {
   return matchingSourceKeys(error).some((key) => ROUTINE_STOP_KEYS.has(key));
 }
 
+export function shownRunStatus(run: Pick<RoutineRunFields, "status" | "linkedFailure">): RoutineRunFields["status"] {
+  return run.linkedFailure ? "failed" : run.status;
+}
+
+function linkedSkipNote(skip: RoutineLinkedSkip, { t }: ReturnType<typeof useText>): string {
+  const status =
+    skip.more > 0
+      ? t("routine.history.linkedNotStartedMore", { name: skip.agentName, count: skip.more })
+      : t("routine.history.linkedNotStarted", { name: skip.agentName });
+  const reasons = skip.error ? matchingSourceKeys(skip.error) : [];
+  if (reasons.includes("error.backend.routineFlowNoReport"))
+    return t("routine.delivery.withReason", { status, why: t("routine.history.notStarted.noReport") });
+  if (reasons.includes("error.backend.routineFlowEarlierAgentEnded"))
+    return t("routine.delivery.withReason", { status, why: t("routine.history.notStarted.notFinished") });
+  return status;
+}
+
 function RunRow(props: {
   run: RoutineRunFields;
   onOpenRun?: ((messageId: string) => void) | undefined;
@@ -197,6 +215,13 @@ function RunRow(props: {
   };
   const late = () => lateStart(props.run);
   const stopped = () => {
+    const linked = props.run.linkedFailure;
+    if (linked) {
+      return linked.error
+        ? t("routine.history.linkedFailed", { name: linked.agentName, reason: text.sourceText(linked.error) })
+        : t("routine.history.linkedUnfinished", { name: linked.agentName });
+    }
+    if (props.run.linkedSkip) return linkedSkipNote(props.run.linkedSkip, text);
     const error = props.run.error;
     if (!error) return null;
     if (props.run.status === "failed" || props.run.status === "cancelled") return text.sourceText(error);
@@ -204,7 +229,8 @@ function RunRow(props: {
   };
   const waiting = () => (props.run.status === "queued" ? (props.queuedNote?.(props.run) ?? null) : null);
   const reason = () => stopped() ?? waiting();
-  const nothingNew = () => props.run.status === "succeeded" && props.run.quiet === true;
+  const nothingNew = () =>
+    shownRunStatus(props.run) === "succeeded" && props.run.quiet === true && !props.run.linkedSkip;
   const reasonId = createUniqueId();
   const nothingNewId = createUniqueId();
   const content = (
@@ -233,7 +259,7 @@ function RunRow(props: {
           </Show>
         </span>
       </Show>
-      <RoutineRunStatus status={props.run.status} />
+      <RoutineRunStatus status={shownRunStatus(props.run)} />
     </>
   );
   return (

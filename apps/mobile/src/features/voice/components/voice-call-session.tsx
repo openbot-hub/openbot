@@ -1,6 +1,7 @@
 import type { AgentProviderRef } from "@openbot/contracts/agent-providers";
 import type { ConversationMessage, QueueDelivery } from "@openbot/contracts/ipc";
 import { useQuery } from "@tanstack/react-query";
+import { useToast } from "heroui-native";
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useCarPlayConnected } from "@/features/car-play/car-play-native";
 import { useChannel } from "@/features/channels/components/use-channels";
@@ -13,6 +14,8 @@ import {
 } from "@/features/chat/components/use-live-conversation";
 import { takesDictationLanguage, useActiveRecognition } from "@/features/chat/components/use-voice-dictation";
 import { useOutbox } from "@/features/chat/context/outbox-context";
+import { appendComposerDraft } from "@/features/chat/model/composer-drafts";
+import type { SpokenWordsChat } from "@/features/chat/model/gpt-live-words";
 import { type OutboxMessage, type OutboxTarget, outboxTargetKey } from "@/features/chat/model/outbox";
 import {
   useMobileWorkspaceReader,
@@ -21,6 +24,7 @@ import {
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
+import { currentText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import { replyVoiceReady } from "../model/reply-voice";
 import { showReplyVoiceMissing } from "../model/reply-voice-missing";
@@ -225,6 +229,25 @@ function useShownHere(key: string): boolean {
   return useVoiceCall((state) => state.shown.includes(key));
 }
 
+function useCallChat(serverId: string, agentId: string): SpokenWordsChat {
+  const workspace = useMobileWorkspaceReader();
+  const conversationStore = useMobileWorkspaceSelector((current) => current.conversationStore);
+  return useMemo(
+    () => ({
+      read: () => conversationStore.get(agentId),
+      watch: (listener) => {
+        const unsubscribe = conversationStore.subscribe(agentId, listener);
+        const release = workspace().syncCollections.conversationLogs.retain(serverId, agentId);
+        return () => {
+          unsubscribe();
+          release();
+        };
+      },
+    }),
+    [workspace, conversationStore, serverId, agentId],
+  );
+}
+
 function GptVoiceCall({ request, online, source }: RunnerProps) {
   const workspace = useMobileWorkspaceReader();
   const foreground = useCallForeground();
@@ -232,7 +255,9 @@ function GptVoiceCall({ request, online, source }: RunnerProps) {
   const voice = useVoiceSettings((state) => state.gptLiveVoice);
   const model = useVoiceSettings((state) => state.gptLiveModel);
   const recognition = useActiveRecognition();
+  const { toast } = useToast();
   const { serverId, id: agentId } = request.target;
+  const chat = useCallChat(serverId, agentId);
   const live = useGptLiveConversation({
     active: true,
     enabled: true,
@@ -251,6 +276,14 @@ function GptVoiceCall({ request, online, source }: RunnerProps) {
         serverId,
       ),
     stopSession: (sessionId) => workspace().stopLiveVoice(sessionId, serverId),
+    chat,
+    hostKeepsWords: () => workspace().hostKeepsLiveVoiceWords(serverId),
+    keepWords: (words) => {
+      if (!workspace().servers.some((server) => server.id === serverId)) return;
+      appendComposerDraft({ kind: "agent", serverId, id: agentId }, words);
+      toast.show({ label: currentText().t("mobile.chat.liveVoice.wordsKept") });
+    },
+    canOpenProviders: () => !request.owner && workspace().canManageProviders(serverId),
     onPhoneVoice: () => {
       markGptLiveMissing(serverId);
       const current = useVoiceCall.getState().request;
@@ -289,6 +322,7 @@ function PhoneVoiceCall({ request, online, source }: RunnerProps) {
     channel: source.channel,
     deliveries: source.deliveries,
     outboxMessages,
+    agent: request.target.kind === "agent" ? { serverId, agentId: id } : null,
     send: source.send,
   });
   useCallLifecycle(request, live, source.display);

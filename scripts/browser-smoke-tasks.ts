@@ -16,6 +16,20 @@ export const TASK_SCENARIOS = [
   "typing-focus",
   "cookie-banner",
   "no-scripts",
+  "live-view",
+  "evaluation",
+  "identity",
+  "redirect-navigation",
+  "picker-fields",
+  "focus",
+  "background",
+  "agent-tab-background",
+  "stalled-open",
+  "file-input-pages",
+  "styled-radio",
+  "screenshot-format",
+  "undrawn-capture",
+  "tool-boundary",
 ] as const;
 export type TaskScenario = (typeof TASK_SCENARIOS)[number];
 
