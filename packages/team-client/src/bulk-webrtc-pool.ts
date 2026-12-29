@@ -1,4 +1,8 @@
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import {
+  decodeTeamProtocolV2FileChunk,
+  decodeTeamProtocolV2FileControlFrame,
+} from "@openbot/contracts/team-protocol/v2";
 import { sourceText } from "@openbot/i18n/source";
 import { type ClientTimer, clientRuntime } from "./client-runtime";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "./webrtc-framing";
@@ -21,7 +25,6 @@ const INITIAL_WAN_BYTES_PER_MS = 4_096;
 const MIN_WAN_BYTES_PER_MS = 1_536;
 const MAX_WAN_BYTES_PER_MS = 8_192;
 const CHANNEL_STALL_MS = 60_000;
-const CHANNEL_DRAIN_CHECK_MS = 1_000;
 const LANE_IDLE_MS = 90_000;
 const LANE_HEALTH_INTERVAL_MS = 2_000;
 const HOST_REQUEST_RETRY_MS = 5_000;
@@ -151,15 +154,48 @@ interface CancellableWait {
   cancel: () => void;
 }
 
+interface PendingBinaryItem {
+  data: ArrayBuffer;
+  transferId: string | null;
+  settled: Promise<void>;
+  resolve: () => void;
+  reject: (error: Error) => void;
+}
+
+export function readFileChunkRange(data: ArrayBuffer): { transferId: string; endOffset: number } | null {
+  try {
+    const chunk = decodeTeamProtocolV2FileChunk(data);
+    return { transferId: chunk.transferId, endOffset: chunk.offset + chunk.bytes.byteLength };
+  } catch {
+    return null;
+  }
+}
+
+export function readFileControlFrame(data: string): {
+  type: "file-open" | "file-ack" | "file-complete" | "file-cancel";
+  transferId: string;
+  receivedThrough?: number;
+} | null {
+  try {
+    const frame = decodeTeamProtocolV2FileControlFrame(data, true);
+    if (frame.type === "file-ack") {
+      return { type: "file-ack", transferId: frame.transferId, receivedThrough: frame.receivedThrough };
+    }
+    return { type: frame.type, transferId: frame.transferId };
+  } catch {
+    return null;
+  }
+}
+
 export class PacedChannelSender {
   readonly #connection: RTCPeerConnection;
   readonly #channel: RTCDataChannel;
-  readonly #queueBytes: number;
-  readonly #pending: Array<{ data: ArrayBuffer; resolve: () => void; reject: (error: Error) => void }> = [];
+  readonly #isPaused: (() => boolean) | undefined;
+  readonly #pending: PendingBinaryItem[] = [];
   readonly #drainWaiters = new Set<() => void>();
+  #activeItem: PendingBinaryItem | null = null;
   #pendingBytes = 0;
   #pumping = false;
-  #pumpPromise: Promise<void> | null = null;
   #lastError: Error | null = null;
   #queuedTotal = 0;
   #tokens = WAN_BURST_CAP_BYTES;
@@ -171,16 +207,11 @@ export class PacedChannelSender {
   #lastRateAdjustAt = performance.now();
   #lastDrainedAtAdjust = 0;
 
-  constructor(
-    connection: RTCPeerConnection,
-    channel: RTCDataChannel,
-    queueBytes = FILES_CHANNEL_QUEUE_BYTES,
-    lowBytes = FILES_CHANNEL_LOW_BYTES,
-  ) {
+  constructor(connection: RTCPeerConnection, channel: RTCDataChannel, isPaused?: () => boolean) {
     this.#connection = connection;
     this.#channel = channel;
-    this.#queueBytes = queueBytes;
-    channel.bufferedAmountLowThreshold = lowBytes;
+    this.#isPaused = isPaused;
+    channel.bufferedAmountLowThreshold = FILES_CHANNEL_LOW_BYTES;
     channel.addEventListener("open", () => {
       this.#lastRttSampleAt = 0;
       this.#sampleRttIfDue();
@@ -201,7 +232,7 @@ export class PacedChannelSender {
   }
 
   get #effectiveQueueCap(): number {
-    return this.#isWan ? WAN_PENDING_CAP_BYTES : this.#queueBytes;
+    return this.#isWan ? WAN_PENDING_CAP_BYTES : FILES_CHANNEL_QUEUE_BYTES;
   }
 
   get hasRoom(): boolean {
@@ -258,9 +289,15 @@ export class PacedChannelSender {
     return this.createRoomWait().promise;
   }
 
-  async flush(): Promise<void> {
-    while (this.#pumpPromise) {
-      await this.#pumpPromise;
+  async flushTransfer(transferId: string): Promise<void> {
+    for (;;) {
+      const waits: Promise<void>[] = [];
+      if (this.#activeItem?.transferId === transferId) waits.push(this.#activeItem.settled);
+      for (const item of this.#pending) {
+        if (item.transferId === transferId) waits.push(item.settled);
+      }
+      if (waits.length === 0) break;
+      await Promise.all(waits);
     }
     if (this.#lastError) {
       const error = this.#lastError;
@@ -277,10 +314,15 @@ export class PacedChannelSender {
     }
     if (!this.isOpen) return Promise.reject(new Error(sourceText("error.remote.channelNotOpen")));
     this.#pendingBytes += data.byteLength;
-    const settled = new Promise<void>((resolve, reject) => {
-      this.#pending.push({ data, resolve, reject });
+    let resolve!: () => void;
+    let reject!: (error: Error) => void;
+    const settled = new Promise<void>((res, rej) => {
+      resolve = res;
+      reject = rej;
     });
-    if (!this.#pumping) this.#pumpPromise = this.#pump(onFailure);
+    const transferId = readFileChunkRange(data)?.transferId ?? null;
+    this.#pending.push({ data, transferId, settled, resolve, reject });
+    if (!this.#pumping) void this.#pump(onFailure);
     if (this.inFlightBytes <= this.#effectiveQueueCap) {
       settled.catch(() => undefined);
       return Promise.resolve();
@@ -295,16 +337,6 @@ export class PacedChannelSender {
     });
   }
 
-  sendBinary(data: ArrayBuffer): Promise<void> {
-    if (!this.isOpen) return Promise.reject(new Error(sourceText("error.remote.channelNotOpen")));
-    this.#pendingBytes += data.byteLength;
-    const settled = new Promise<void>((resolve, reject) => {
-      this.#pending.push({ data, resolve, reject });
-    });
-    if (!this.#pumping) this.#pumpPromise = this.#pump();
-    return settled;
-  }
-
   #notifyDrainWaiters(): void {
     if (this.isOpen && !this.hasRoom) return;
     for (const wake of [...this.#drainWaiters]) wake();
@@ -317,15 +349,18 @@ export class PacedChannelSender {
       while (this.#pending.length > 0) {
         const current = this.#pending[0];
         if (!current) break;
+        this.#activeItem = current;
         try {
           await this.#sendNow(current.data);
           this.#pending.shift();
+          this.#activeItem = null;
           this.#pendingBytes = Math.max(0, this.#pendingBytes - current.data.byteLength);
           current.resolve();
           this.#notifyDrainWaiters();
         } catch (error) {
           const failure = error instanceof Error ? error : new Error(sourceText("error.remote.requestNotSent"));
           const remaining = this.#pending.splice(0);
+          this.#activeItem = null;
           this.#pendingBytes = 0;
           const unsent = remaining.map((item) => item.data);
           if (onFailure) {
@@ -340,8 +375,8 @@ export class PacedChannelSender {
         }
       }
     } finally {
+      this.#activeItem = null;
       this.#pumping = false;
-      this.#pumpPromise = null;
       this.#notifyDrainWaiters();
     }
   }
@@ -353,7 +388,7 @@ export class PacedChannelSender {
     const isWan = this.#isWan;
     const sctpLimit = this.#connection.sctp?.maxMessageSize ?? Number.POSITIVE_INFINITY;
     const maxFrame = isWan ? Math.min(sctpLimit, PACED_BINARY_FRAME_BYTES) : sctpLimit;
-    const queueLimit = isWan ? WAN_QUEUE_BYTES : this.#queueBytes;
+    const queueLimit = isWan ? WAN_QUEUE_BYTES : FILES_CHANNEL_QUEUE_BYTES;
     const lowLimit = isWan ? WAN_LOW_BYTES : FILES_CHANNEL_LOW_BYTES;
     if (this.#channel.bufferedAmountLowThreshold !== lowLimit) this.#channel.bufferedAmountLowThreshold = lowLimit;
     const frames = encodeTeamWebRtcPayload(data, maxFrame);
@@ -368,6 +403,7 @@ export class PacedChannelSender {
       else this.#channel.send(frame);
       const added = Math.max(0, this.#channel.bufferedAmount - before);
       this.#queuedTotal += added > 0 ? added : size;
+      if (this.#channel.bufferedAmount > queueLimit) await this.#waitForLow();
     }
     if (isWan) this.#adjustRate();
   }
@@ -446,7 +482,7 @@ export class PacedChannelSender {
     }
   }
 
-  async #waitForWritable(queueLimit = this.#queueBytes): Promise<void> {
+  async #waitForWritable(queueLimit = FILES_CHANNEL_QUEUE_BYTES): Promise<void> {
     while (this.#channel.bufferedAmount > queueLimit) {
       if (this.#channel.readyState !== "open") throw new Error(sourceText("error.remote.channelNotOpen"));
       await this.#waitForLow();
@@ -456,28 +492,27 @@ export class PacedChannelSender {
   #waitForLow(): Promise<void> {
     const channel = this.#channel;
     return new Promise((resolve, reject) => {
-      let drained = this.drainedBytes;
-      let drainedAt = performance.now();
+      let lowestBuffered = channel.bufferedAmount;
+      let timer: ClientTimer | undefined;
       const stop = () => {
-        clientRuntime.clearInterval(timer);
+        clientRuntime.clearTimeout(timer);
         channel.removeEventListener("bufferedamountlow", onLow);
         channel.removeEventListener("close", onClosed);
       };
-      const timer = clientRuntime.setInterval(() => {
+      const checkDrain = () => {
         if (channel.readyState !== "open") {
           stop();
           reject(new Error(sourceText("error.remote.channelNotOpen")));
           return;
         }
-        const nowDrained = this.drainedBytes;
-        if (nowDrained > drained) {
-          drained = nowDrained;
-          drainedAt = performance.now();
-        } else if (performance.now() - drainedAt >= CHANNEL_STALL_MS) {
+        if (!this.#isPaused?.() && channel.bufferedAmount >= lowestBuffered) {
           stop();
           reject(new Error(sourceText("error.remote.channelBackpressure")));
+          return;
         }
-      }, CHANNEL_DRAIN_CHECK_MS);
+        lowestBuffered = channel.bufferedAmount;
+        timer = clientRuntime.setTimeout(checkDrain, CHANNEL_STALL_MS);
+      };
       const onLow = () => {
         stop();
         resolve();
@@ -486,11 +521,18 @@ export class PacedChannelSender {
         stop();
         reject(new Error(sourceText("error.remote.channelNotOpen")));
       };
+      timer = clientRuntime.setTimeout(checkDrain, CHANNEL_STALL_MS);
       channel.addEventListener("bufferedamountlow", onLow);
       channel.addEventListener("close", onClosed);
       if (channel.bufferedAmount <= channel.bufferedAmountLowThreshold) onLow();
     });
   }
+}
+
+interface UnackedChunk {
+  transferId: string;
+  endOffset: number;
+  data: ArrayBuffer;
 }
 
 interface BulkLane {
@@ -501,6 +543,7 @@ interface BulkLane {
   sender: PacedChannelSender | null;
   decoder: TeamWebRtcPayloadDecoder;
   pendingIce: RTCIceCandidateInit[];
+  unacked: UnackedChunk[];
   remoteSet: boolean;
   lastHealthDrained: number;
   slowStrikes: number;
@@ -537,10 +580,6 @@ export class BulkWebRtcPool {
   constructor(options: BulkWebRtcPoolOptions) {
     this.#options = options;
     this.#maxLanes = Math.min(TEAM_BULK_MAX_LANES, Math.max(1, options.maxLanes ?? TEAM_BULK_MAX_LANES));
-  }
-
-  get supported(): boolean {
-    return this.#supported && !this.#closed;
   }
 
   get openLaneCount(): number {
@@ -599,20 +638,53 @@ export class BulkWebRtcPool {
     }
   }
 
-  async flush(): Promise<void> {
-    await this.#requeueChain;
-    const flushes: Array<Promise<void>> = [];
+  acknowledgeTransfer(transferId: string, receivedThrough: number): void {
     for (const lane of this.#lanes.values()) {
-      if (!lane.closed && lane.sender) flushes.push(lane.sender.flush().catch(() => undefined));
+      if (lane.unacked.length === 0) continue;
+      let write = 0;
+      for (let read = 0; read < lane.unacked.length; read += 1) {
+        const entry = lane.unacked[read];
+        if (!entry) continue;
+        if (entry.transferId === transferId && entry.endOffset <= receivedThrough) continue;
+        lane.unacked[write] = entry;
+        write += 1;
+      }
+      lane.unacked.length = write;
     }
-    if (flushes.length > 0) await Promise.all(flushes);
-    await this.#requeueChain;
+  }
+
+  dropTransfer(transferId: string): void {
+    for (const lane of this.#lanes.values()) {
+      if (lane.unacked.length === 0) continue;
+      let write = 0;
+      for (let read = 0; read < lane.unacked.length; read += 1) {
+        const entry = lane.unacked[read];
+        if (!entry || entry.transferId === transferId) continue;
+        lane.unacked[write] = entry;
+        write += 1;
+      }
+      lane.unacked.length = write;
+    }
+  }
+
+  async flushTransfer(transferId: string): Promise<void> {
+    for (;;) {
+      const chainBefore = this.#requeueChain;
+      await chainBefore;
+      const flushes: Array<Promise<void>> = [];
+      for (const lane of this.#lanes.values()) {
+        if (!lane.closed && lane.sender) flushes.push(lane.sender.flushTransfer(transferId).catch(() => undefined));
+      }
+      if (flushes.length > 0) await Promise.all(flushes);
+      if (this.#requeueChain === chainBefore) break;
+    }
   }
 
   async trySendBinary(data: ArrayBuffer, rttMs?: number | null): Promise<boolean> {
     if (this.#closed || !this.#supported) return false;
     if (rttMs !== undefined && rttMs !== null && rttMs < LAN_RTT_THRESHOLD_MS) return false;
     this.ensureActive(rttMs);
+    const range = readFileChunkRange(data);
     for (;;) {
       const open = this.#openLanes();
       if (open.length === 0) return false;
@@ -629,14 +701,21 @@ export class BulkWebRtcPool {
         continue;
       }
       const { lane, sender } = picked;
+      const record: UnackedChunk | null = range
+        ? { transferId: range.transferId, endOffset: range.endOffset, data }
+        : null;
+      if (record) lane.unacked.push(record);
       try {
         await sender.enqueueBinary(data, (unsent) => {
-          this.#closeLane(lane.laneId, lane.generation, true);
-          this.#requeueUnsent(unsent);
+          this.#closeLane(lane.laneId, lane.generation, true, unsent);
         });
         this.#touchActivity();
         return true;
       } catch {
+        if (record) {
+          const idx = lane.unacked.indexOf(record);
+          if (idx >= 0) lane.unacked.splice(idx, 1);
+        }
         this.#closeLane(lane.laneId, lane.generation, true);
         return false;
       }
@@ -808,6 +887,7 @@ export class BulkWebRtcPool {
       sender: null,
       decoder: new TeamWebRtcPayloadDecoder(),
       pendingIce: [],
+      unacked: [],
       remoteSet: false,
       lastHealthDrained: 0,
       slowStrikes: 0,
@@ -847,6 +927,7 @@ export class BulkWebRtcPool {
       sender: null,
       decoder: new TeamWebRtcPayloadDecoder(),
       pendingIce: [],
+      unacked: [],
       remoteSet: false,
       lastHealthDrained: 0,
       slowStrikes: 0,
@@ -884,7 +965,7 @@ export class BulkWebRtcPool {
   #bindLaneChannel(lane: BulkLane, channel: RTCDataChannel): void {
     lane.channel = channel;
     channel.binaryType = "arraybuffer";
-    lane.sender = new PacedChannelSender(lane.connection, channel, FILES_CHANNEL_QUEUE_BYTES, FILES_CHANNEL_LOW_BYTES);
+    lane.sender = new PacedChannelSender(lane.connection, channel);
     const notifyOpen = () => {
       if (this.#closed || lane.closed || lane.channel !== channel) return;
       this.#options.onLaneCountChange?.(this.openLaneCount);
@@ -920,19 +1001,31 @@ export class BulkWebRtcPool {
     }
   }
 
-  #closeLane(laneId: number, generation: number, notifyRemote: boolean): void {
+  #closeLane(laneId: number, generation: number, notifyRemote: boolean, extraUnsent?: ArrayBuffer[]): void {
     const lane = this.#lanes.get(laneId);
-    if (!lane || lane.generation !== generation) return;
+    if (!lane || lane.generation !== generation) {
+      if (extraUnsent && extraUnsent.length > 0) this.#requeueUnsent(extraUnsent);
+      return;
+    }
     this.#lanes.delete(laneId);
+    const lost = lane.unacked.splice(0).map((entry) => entry.data);
     this.#destroyLane(lane);
     if (notifyRemote) this.#sendSignal({ type: "bulk-close", laneId, generation });
     if (this.#lanes.size === 0) this.#lastRequestedAt = 0;
     this.#options.onLaneCountChange?.(this.openLaneCount);
+    if (!this.#closed) {
+      const toResend = new Set<ArrayBuffer>(lost);
+      if (extraUnsent) {
+        for (const chunk of extraUnsent) toResend.add(chunk);
+      }
+      if (toResend.size > 0) this.#requeueUnsent([...toResend]);
+    }
   }
 
   #destroyLane(lane: BulkLane): void {
     if (lane.closed) return;
     lane.closed = true;
+    lane.unacked.length = 0;
     lane.decoder.reset();
     try {
       lane.channel?.close();
@@ -980,7 +1073,7 @@ export class BulkWebRtcPool {
       const sender = lane.sender;
       if (!sender) continue;
       if (lane.draining) {
-        if (sender.inFlightBytes === 0) {
+        if (sender.inFlightBytes === 0 && lane.unacked.length === 0) {
           this.#closeLane(lane.laneId, lane.generation, true);
           void this.#openClientLane(lane.laneId).catch(() => undefined);
         }

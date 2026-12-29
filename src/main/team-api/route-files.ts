@@ -223,7 +223,6 @@ async function sendHostFile(
     }),
     range,
     range ? version : null,
-    context.request,
   );
 }
 

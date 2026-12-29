@@ -18,8 +18,8 @@ import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "@openbot/team
 import {
   BulkWebRtcPool,
   FILES_CHANNEL_LOW_BYTES,
-  FILES_CHANNEL_QUEUE_BYTES,
   PacedChannelSender,
+  readFileControlFrame,
   TEAM_BULK_SIGNAL_CHANNEL,
 } from "@openbot/team-client/bulk-webrtc-pool";
 import {
@@ -289,9 +289,14 @@ async function handleCommand(command: BridgeCommand): Promise<void> {
           if (channel === "desktop") await sendInOrder(state, rtc, data);
           else if (channel === "files" && data instanceof ArrayBuffer) await sendFileBinary(state, rtc, data);
           else {
-            if (channel === "files") {
-              await state.filesSender?.flush();
-              await state.bulkPool?.flush();
+            if (channel === "files" && typeof data === "string") {
+              const control = readFileControlFrame(data);
+              if (control?.type === "file-complete") {
+                await state.filesSender?.flushTransfer(control.transferId);
+                await state.bulkPool?.flushTransfer(control.transferId);
+              } else if (control?.type === "file-cancel") {
+                state.bulkPool?.dropTransfer(control.transferId);
+              }
             }
             await sendChannelPayload(state, rtc, data, deflate);
           }
@@ -1339,12 +1344,7 @@ function bindDataChannel(
     kind === "files" ? FILES_CHANNEL_LOW_BYTES : kind === "events" ? EVENT_CHANNEL_LOW_BYTES : DATA_CHANNEL_LOW_BYTES;
   state.channels[kind] = channel;
   if (kind === "files" && state.peerConnection) {
-    state.filesSender = new PacedChannelSender(
-      state.peerConnection,
-      channel,
-      FILES_CHANNEL_QUEUE_BYTES,
-      FILES_CHANNEL_LOW_BYTES,
-    );
+    state.filesSender = new PacedChannelSender(state.peerConnection, channel);
   }
   state.payloadDecoders[kind]?.reset();
   const decoder = new TeamWebRtcPayloadDecoder();
@@ -1389,6 +1389,14 @@ function bindDataChannel(
       const data = decoder.push(event.data);
       if (data === undefined) return;
       if (kind === "rpc") stopAwaitingRpcAnswer(state);
+      if (kind === "files" && typeof data === "string") {
+        const control = readFileControlFrame(data);
+        if (control?.type === "file-ack" && control.receivedThrough !== undefined) {
+          state.bulkPool?.acknowledgeTransfer(control.transferId, control.receivedThrough);
+        } else if (control?.type === "file-cancel") {
+          state.bulkPool?.dropTransfer(control.transferId);
+        }
+      }
       post({ type: "data", peerId: state.id, channel: kind, data });
     } catch {
       failPeer(state);
@@ -2031,8 +2039,7 @@ function channelKind(label: string): "rpc" | "events" | "files" | "desktop" | nu
 }
 
 function post(message: MainBridgeMessage): void {
-  if (message.data instanceof ArrayBuffer) mainPort.postMessage(message, [message.data]);
-  else mainPort.postMessage(message);
+  mainPort.postMessage(message);
 }
 
 function egressFrame(data: unknown): string | ArrayBuffer | null {

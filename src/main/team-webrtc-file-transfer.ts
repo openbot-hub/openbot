@@ -32,6 +32,7 @@ const WRITE_COALESCE_BYTES = FILE_PART_BYTES;
 const MAX_OUT_OF_ORDER_BYTES = 16 * 1024 * 1024;
 const MAX_IN_FLIGHT_BYTES = 12 * 1024 * 1024;
 const WINDOW_RECHECK_MS = 250;
+const PARALLEL_RESEND_IDLE_MS = 5_000;
 const FILE_HASH_CACHE_LIMIT = 256;
 export const TRANSFER_RESUME_MILLISECONDS = 10 * 60_000;
 const DOWNLOAD_IDLE_MILLISECONDS = 60_000;
@@ -205,6 +206,8 @@ export class TeamFileTooLargeError extends Error {}
 
 export class TeamFileStalledError extends Error {}
 
+export class TeamFileChangedError extends Error {}
+
 export function isUploadStall(cause: unknown): boolean {
   return (
     cause instanceof TeamFileStalledError || (cause instanceof RemoteRequestError && cause.code === "remote_timeout")
@@ -342,11 +345,15 @@ export class TeamWebRtcFileTransfer {
           (source) =>
             Effect.gen({ self: this }, function* () {
               const metadata = yield* remoteCall(() => source.stat());
+              if (metadata.mtimeMs !== input.mtimeMs) {
+                return yield* new RemoteWorkflowError({
+                  cause: new TeamFileChangedError("The file changed after its information was read."),
+                });
+              }
               if (input.start + input.size > metadata.size) {
                 return yield* new RemoteWorkflowError({ cause: new Error("The outgoing WebRTC file is incomplete.") });
               }
-              const unchanged = metadata.mtimeMs === input.mtimeMs;
-              const isWholeFile = unchanged && input.fullFile && input.start === 0 && input.size === metadata.size;
+              const isWholeFile = input.fullFile && input.start === 0 && input.size === metadata.size;
               const cacheKey = `${input.path}\0${input.start}\0${input.size}\0${metadata.mtimeMs}`;
               let digest = (isWholeFile ? input.sha256 : undefined) ?? cachedFileHash(cacheKey);
               if (!digest) {
@@ -1397,8 +1404,10 @@ export class TeamWebRtcFileTransfer {
         if (transfer.cancelled) return yield* new RemoteWorkflowError({ cause: transfer.cancelled });
         if (!this.#connectedPeers.has(transfer.peerId)) return false;
         let prefetched: { start: number; promise: Promise<Uint8Array> } | null = null;
+        let usedParallelLanes = Boolean(this.#bridge.hasParallelLanes?.(transfer.peerId));
         const sendParts = Effect.gen({ self: this }, function* () {
           for (let start = transfer.acknowledged; start < transfer.size; start += FILE_PART_BYTES) {
+            if (this.#bridge.hasParallelLanes?.(transfer.peerId)) usedParallelLanes = true;
             while (
               this.#bridge.hasParallelLanes?.(transfer.peerId) &&
               start - transfer.acknowledged >= MAX_IN_FLIGHT_BYTES
@@ -1412,13 +1421,17 @@ export class TeamWebRtcFileTransfer {
                   ? stalled()
                   : new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.fileTransferTimeout")) });
               }
+              const ackBeforeWait = transfer.acknowledged;
+              const resendDeadline = transfer.lastProgressAt + PARALLEL_RESEND_IDLE_MS;
+              if (now >= resendDeadline) return false;
               yield* this.#waitUntilEffect(
                 () =>
                   Boolean(transfer.cancelled) ||
                   !this.#connectedPeers.has(transfer.peerId) ||
                   !this.#bridge.hasParallelLanes?.(transfer.peerId) ||
+                  transfer.acknowledged > ackBeforeWait ||
                   start - transfer.acknowledged < MAX_IN_FLIGHT_BYTES,
-                Math.min(deadline, now + WINDOW_RECHECK_MS),
+                Math.min(deadline, resendDeadline, now + WINDOW_RECHECK_MS),
               ).pipe(
                 Effect.catchIf(
                   () => Date.now() < deadline && !this.#stopped,
@@ -1492,13 +1505,47 @@ export class TeamWebRtcFileTransfer {
           "files",
           encodeTeamProtocolV2Frame({ version: 2, type: "file-complete", transferId: transfer.transferId }),
         );
-        yield* this.#waitUntilEffect(
-          () =>
-            Boolean(transfer.cancelled) ||
-            transfer.acknowledged === transfer.size ||
-            !this.#connectedPeers.has(transfer.peerId),
-          transfer.lastProgressAt + windowMilliseconds,
-        );
+        if (usedParallelLanes || this.#bridge.hasParallelLanes?.(transfer.peerId)) {
+          while (
+            !transfer.cancelled &&
+            transfer.acknowledged < transfer.size &&
+            this.#connectedPeers.has(transfer.peerId)
+          ) {
+            const now = Date.now();
+            const deadline = transfer.lastProgressAt + windowMilliseconds;
+            if (now >= deadline) {
+              return yield* transfer.idleMilliseconds !== undefined && !this.#stopped
+                ? stalled()
+                : new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.fileTransferTimeout")) });
+            }
+            const ackAtStart = transfer.acknowledged;
+            const resendDeadline = Math.min(deadline, transfer.lastProgressAt + PARALLEL_RESEND_IDLE_MS);
+            if (now >= resendDeadline) return false;
+            const progressed = yield* this.#waitUntilEffect(
+              () =>
+                Boolean(transfer.cancelled) ||
+                transfer.acknowledged === transfer.size ||
+                transfer.acknowledged > ackAtStart ||
+                !this.#connectedPeers.has(transfer.peerId),
+              resendDeadline,
+            ).pipe(
+              Effect.as(true),
+              Effect.catchIf(
+                () => Date.now() < deadline && !this.#stopped,
+                () => Effect.succeed(false),
+              ),
+            );
+            if (!progressed && transfer.acknowledged === ackAtStart) return false;
+          }
+        } else {
+          yield* this.#waitUntilEffect(
+            () =>
+              Boolean(transfer.cancelled) ||
+              transfer.acknowledged === transfer.size ||
+              !this.#connectedPeers.has(transfer.peerId),
+            transfer.lastProgressAt + windowMilliseconds,
+          );
+        }
         if (transfer.cancelled) return yield* new RemoteWorkflowError({ cause: transfer.cancelled });
         return this.#connectedPeers.has(transfer.peerId);
       }).pipe(Effect.result);

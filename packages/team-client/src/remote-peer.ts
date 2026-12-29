@@ -170,8 +170,8 @@ const deviceFileError = () => new FileTransferError({ message: sourceText("error
 import {
   BulkWebRtcPool,
   FILES_CHANNEL_LOW_BYTES,
-  FILES_CHANNEL_QUEUE_BYTES,
   PacedChannelSender,
+  readFileControlFrame,
   TEAM_BULK_SIGNAL_CHANNEL,
 } from "./bulk-webrtc-pool";
 import {
@@ -2290,8 +2290,7 @@ export function createRemoteTeamPeer(
       state.filesSender = new PacedChannelSender(
         state.connection,
         channel,
-        FILES_CHANNEL_QUEUE_BYTES,
-        FILES_CHANNEL_LOW_BYTES,
+        () => !active || Date.now() - resumedAt < CHANNEL_DRAIN_IDLE_MS,
       );
     }
     let handled = Promise.resolve();
@@ -2331,7 +2330,17 @@ export function createRemoteTeamPeer(
                 },
                 catch: peerError,
               });
-              if (decoded !== undefined) yield* handleChannelData(state, kind, decoded);
+              if (decoded !== undefined) {
+                if (kind === "files" && typeof decoded === "string") {
+                  const control = readFileControlFrame(decoded);
+                  if (control?.type === "file-ack" && control.receivedThrough !== undefined) {
+                    state.bulkPool?.acknowledgeTransfer(control.transferId, control.receivedThrough);
+                  } else if (control?.type === "file-cancel") {
+                    state.bulkPool?.dropTransfer(control.transferId);
+                  }
+                }
+                yield* handleChannelData(state, kind, decoded);
+              }
             }),
           ),
         )
@@ -3267,23 +3276,26 @@ export function createRemoteTeamPeer(
       if (channel?.readyState !== "open")
         return yield* new RemotePeerError({ message: sourceText("error.remote.channelNotOpen") });
       if (kind === "files" && data instanceof ArrayBuffer) {
-        const rttMs = state.filesSender?.rttMs ?? null;
-        if (rttMs !== null && rttMs >= 15) {
-          const sent = yield* peerCall(async () => {
-            if (await state.bulkPool?.trySendBinary(data, rttMs)) return true;
-            if (state.filesSender?.isOpen) {
-              await state.filesSender.enqueueBinary(data);
-              return true;
-            }
-            return false;
-          });
-          if (sent) return;
-        }
-      } else if (kind === "files" && typeof data === "string") {
-        yield* peerCall(async () => {
-          await state.filesSender?.flush();
-          await state.bulkPool?.flush();
+        const sent = yield* peerCall(async () => {
+          const rttMs = state.filesSender?.rttMs ?? null;
+          if (rttMs !== null && rttMs >= 15 && (await state.bulkPool?.trySendBinary(data, rttMs))) return true;
+          if (state.filesSender?.isOpen) {
+            await state.filesSender.enqueueBinary(data);
+            return true;
+          }
+          return false;
         });
+        if (sent) return;
+      } else if (kind === "files" && typeof data === "string") {
+        const control = readFileControlFrame(data);
+        if (control?.type === "file-complete") {
+          yield* peerCall(async () => {
+            await state.filesSender?.flushTransfer(control.transferId);
+            await state.bulkPool?.flushTransfer(control.transferId);
+          });
+        } else if (control?.type === "file-cancel") {
+          state.bulkPool?.dropTransfer(control.transferId);
+        }
       }
       const maximumMessageSize = state.connection?.sctp?.maxMessageSize ?? Number.POSITIVE_INFINITY;
       const frames = yield* peerDecode(() => encodeTeamWebRtcPayload(data, maximumMessageSize, undefined, { deflate }));

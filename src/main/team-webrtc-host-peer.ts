@@ -244,7 +244,12 @@ import {
 } from "./team-api/local-file-handoff";
 import type { TeamStore } from "./team-store";
 import type { TeamWebRtcBridge } from "./team-webrtc-bridge";
-import { type ReceivedWebRtcFile, TeamFileTooLargeError, TeamWebRtcFileTransfer } from "./team-webrtc-file-transfer";
+import {
+  type ReceivedWebRtcFile,
+  TeamFileChangedError,
+  TeamFileTooLargeError,
+  TeamWebRtcFileTransfer,
+} from "./team-webrtc-file-transfer";
 import type { TeamWebRtcHeldUploads } from "./team-webrtc-held-uploads";
 import { rawDataBytes, sendableCloseCode } from "./ws-raw-data";
 
@@ -1245,17 +1250,25 @@ export class TeamWebRtcHostPeer {
                   cause: new GatewayError(503, "file_handoff_expired", "The local file transfer handoff expired."),
                 });
               }
-              const { transferId, size } = yield* this.#files.sendLocalFile(peerId, {
-                path: handoff.path,
-                start: handoff.start,
-                size: handoff.size,
-                mtimeMs: handoff.mtimeMs,
-                fullFile: handoff.fullFile,
-                sha256: handoff.sha256,
-                name,
-                mimeType,
-                requestId: fileRequestId,
-              });
+              const { transferId, size } = yield* this.#files
+                .sendLocalFile(peerId, {
+                  path: handoff.path,
+                  start: handoff.start,
+                  size: handoff.size,
+                  mtimeMs: handoff.mtimeMs,
+                  fullFile: handoff.fullFile,
+                  sha256: handoff.sha256,
+                  name,
+                  mimeType,
+                  requestId: fileRequestId,
+                })
+                .pipe(
+                  Effect.mapError((error) =>
+                    error.cause instanceof TeamFileChangedError
+                      ? new RemoteWorkflowError({ cause: new GatewayError(409, "file_changed", error.cause.message) })
+                      : error,
+                  ),
+                );
               return {
                 status: response.status,
                 body: null,
