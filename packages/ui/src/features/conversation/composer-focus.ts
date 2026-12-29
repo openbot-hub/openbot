@@ -4,6 +4,7 @@ const TEXT_ENTRY = 'input, textarea, select, [contenteditable=""], [contentedita
 export function composerCanTakeFocus(editor: HTMLElement): boolean {
   if (!editor.isConnected || editor.getAttribute("contenteditable") !== "true") return false;
   if (editor.closest('[inert], [hidden], [aria-hidden="true"]')) return false;
+  if (!editor.checkVisibility({ visibilityProperty: true })) return false;
   const document = editor.ownerDocument;
   if (editor.contains(document.activeElement)) return false;
   return !document.querySelector(OPEN_POPUP);
