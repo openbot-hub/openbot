@@ -668,22 +668,24 @@ try {
     await step("the agent's external chats keep an old chat behind 205 newer Slack threads", async () => {
       const slack = threads.store.ensureConnection("slack", "T-external-chats-e2e", "Nightly Slack").connectionId;
       threads.store.updateConnection(slack, { enabled: true });
-      const slackLink = (platformChannelId: string, threadKey: string, isDirect: boolean) =>
+      const slackLink = (platformChannelId: string, threadKey: string, isDirect: boolean, title = platformChannelId) =>
         threads.store.ensureLink({
           connectionId: slack,
           agentId: AGENT,
           platformChannelId,
           threadKey,
           isDirect,
-          title: platformChannelId,
+          title,
         });
       slackLink("D-direct", "direct", true);
+      slackLink("G-group", "group", false, "#mpdm-anna--tom--openbot-1 · Who books the room?");
       for (let index = 0; index < 205; index++) slackLink("C-support", `thread-${index}`, false);
       const chats = threads.externalChats(AGENT);
       assert.deepEqual(chats.map((chat) => [chat.platform, chat.place, chat.unreadable !== undefined]).sort(), [
         ["Discord", CHANNEL, false],
         ["Slack", "C-support", false],
         ["Slack", "D-direct", true],
+        ["Slack", "G-group", true],
       ]);
       threads.store.updateConnection(slack, { enabled: false });
       assert.deepEqual(

@@ -392,6 +392,12 @@ export function stoppedConnectionText(platform: MessagingPlatform, reason: Messa
 }
 const SLACK_DIRECT_UNREADABLE =
   "messaging_history cannot read this Slack direct message from here. Tell the user that the chat exists and that you can answer about it only in that Slack chat.";
+const SLACK_GROUP_DIRECT_TITLE = "#mpdm-";
+
+function isSlackDirectMessage(link: MessagingLink): boolean {
+  return link.isDirect || link.title.startsWith(SLACK_GROUP_DIRECT_TITLE);
+}
+
 export const PLATFORM_NAMES: Record<MessagingPlatform, string> = {
   slack: "Slack",
   discord: "Discord",
@@ -587,7 +593,7 @@ export class MessagingThreads {
           place: link.platformChannelId,
           lastActivityAt: link.updatedAt,
           ...(reason ? { stopped: stoppedConnectionText(record.platform, reason) } : {}),
-          ...(record.platform === "slack" && link.isDirect ? { unreadable: SLACK_DIRECT_UNREADABLE } : {}),
+          ...(record.platform === "slack" && isSlackDirectMessage(link) ? { unreadable: SLACK_DIRECT_UNREADABLE } : {}),
         },
       ];
     });
