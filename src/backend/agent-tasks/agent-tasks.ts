@@ -631,6 +631,19 @@ export class AgentTasks implements TaskLanes {
     return this.#openWithRoom(agentId, task);
   }
 
+  reportThreadHasRoom(agentId: string, taskId: string): boolean {
+    const task = this.#store.task(taskId);
+    return task?.agentId === agentId && (task.closedAt === null || !this.#atThreadLimit(agentId, task.routineId));
+  }
+
+  openReportThread(agentId: string, taskId: string): boolean {
+    const task = this.#store.task(taskId);
+    if (task?.agentId !== agentId || !this.#openWithRoom(agentId, task)) return false;
+    this.#store.touch(taskId);
+    this.changed(agentId);
+    return true;
+  }
+
   #openWithRoom(agentId: string, task: AgentThreadRecord): AgentThreadRecord | null {
     if (task.closedAt === null) {
       this.#conversation.registerTaskThread(agentId, task.threadId);
