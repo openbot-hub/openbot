@@ -137,6 +137,14 @@ describe("browser decoders", () => {
     ["browser tab with every optional field", decodeBrowserTab, fullTab],
     ["browser tab list", decodeBrowserTabs, [tab, fullTab]],
     [
+      "browser tab with a site sign-in over HTTP on the local network",
+      decodeBrowserTab,
+      {
+        ...tab,
+        httpSignIn: { origin: "http://192.168.1.20" },
+      },
+    ],
+    [
       "browser display state",
       decodeBrowserDisplayState,
       { tabs: [tab], activeTabId: "tab-1" } satisfies BrowserDisplayState,
@@ -162,6 +170,21 @@ describe("browser decoders", () => {
       "closed live view dialog",
       decodeBrowserLiveViewEvent,
       { type: "dialog", tabId: "tab-1", dialog: null } satisfies BrowserLiveViewEvent,
+    ],
+    [
+      "live view file chooser",
+      decodeBrowserLiveViewEvent,
+      {
+        type: "fileChooser",
+        tabId: "tab-1",
+        chooser: { id: "chooser-1", multiple: true, accept: "image/*" },
+        failed: false,
+      } satisfies BrowserLiveViewEvent,
+    ],
+    [
+      "closed live view file chooser",
+      decodeBrowserLiveViewEvent,
+      { type: "fileChooser", tabId: "tab-1", chooser: null, failed: true } satisfies BrowserLiveViewEvent,
     ],
     [
       "picture-in-picture move",
@@ -217,9 +240,14 @@ describe("browser decoders", () => {
       { ...tab, permissionRequest: { id: "request-1", permission: "geolocation" } },
     ],
     [
-      "browser tab with a site sign-in over HTTP",
+      "browser tab with a site sign-in over HTTP on a public address",
       decodeBrowserTab,
       { ...tab, httpSignIn: { origin: "http://files.example.com" } },
+    ],
+    [
+      "browser tab with a site sign-in on a local address that is not HTTP",
+      decodeBrowserTab,
+      { ...tab, httpSignIn: { origin: "ftp://192.168.1.20" } },
     ],
     [
       "browser tab with a site sign-in path",
@@ -270,6 +298,16 @@ describe("browser decoders", () => {
       { type: "dialog", tabId: "tab-1", dialog: { id: "dialog-1", type: "alert" } },
     ],
     ["live view dialog event without a dialog", decodeBrowserLiveViewEvent, { type: "dialog", tabId: "tab-1" }],
+    [
+      "live view file chooser without accepted types",
+      decodeBrowserLiveViewEvent,
+      { type: "fileChooser", tabId: "tab-1", chooser: { id: "chooser-1", multiple: true }, failed: false },
+    ],
+    [
+      "live view file chooser event without a chooser",
+      decodeBrowserLiveViewEvent,
+      { type: "fileChooser", tabId: "tab-1", failed: false },
+    ],
     ["picture-in-picture move without bounds", decodeBrowserPictureInPictureEvent, { type: "bounds-changed" }],
     ["picture-in-picture event of an unknown type", decodeBrowserPictureInPictureEvent, { type: "grow" }],
     [

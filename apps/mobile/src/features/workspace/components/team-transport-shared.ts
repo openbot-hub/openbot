@@ -27,6 +27,7 @@ import { referenceFrom } from "@openbot/user-errors";
 import * as Crypto from "expo-crypto";
 import { File } from "expo-file-system";
 import { supportLog, supportLogUrl } from "@/features/support/model/support-log";
+import { LargeFileRefusal } from "@/features/workspace/model/large-file-refusal";
 import { InactiveRequestError, RefusedActionError } from "@/features/workspace/model/pending-approvals";
 import { referencedError } from "@/features/workspace/model/referenced-error";
 import { uploadCancelled } from "@/features/workspace/model/upload-cancels";
@@ -35,7 +36,6 @@ import { currentText } from "@/shared/lib/text";
 
 export type RemoteTeamCommandInput =
   | { type: "connect"; hostId: string; hostPublicKey: string }
-  | { type: "disconnect" }
   | {
       type: "request";
       method: string;
@@ -48,7 +48,6 @@ export type RemoteTeamCommandInput =
 
 export function teamCommand(id: string, next: RemoteTeamCommandInput): RemoteTeamCommand {
   if (next.type === "connect") return { id, type: "connect", hostId: next.hostId, hostPublicKey: next.hostPublicKey };
-  if (next.type === "disconnect") return { id, type: "disconnect" };
   return {
     id,
     type: "request",
@@ -268,6 +267,12 @@ export function settleTeamRequest<T>(
       result.status !== undefined && result.status >= 400 ? "warn" : "info",
       "connection",
       `${request} -> ${result.status ?? "no status"} ${time}`,
+    );
+  if (!result.ok && result.refusedFile)
+    throw new LargeFileRefusal(
+      result.error ?? sourceText("error.remote.attachmentTooLarge"),
+      result.refusedFile,
+      result.reference,
     );
   if (!result.ok)
     throw referencedError(

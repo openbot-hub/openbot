@@ -17,6 +17,8 @@
 @import "./styles/base.css";
 @import "@openbot/ui/styles/sr-only.css";
 @import "@openbot/ui/features/account/auth.css";
+@import "@openbot/ui/features/account/account-menu.css";
+@import "@openbot/ui/features/account/sign-in.css";
 @import "@openbot/ui/features/account/app-loading-screen.css";
 @import "@openbot/ui/features/account/app-loading-layers.css";
 @import "@openbot/ui/features/account/language-wheel.css";
@@ -34,6 +36,7 @@
 @import "@openbot/ui/features/sidebar/sidebar-tabs.css";
 @import "@openbot/ui/features/sidebar/sidebar-tooltips.css";
 @import "@openbot/ui/features/sidebar/sidebar-threads.css";
+@import "@openbot/ui/features/sidebar/sidebar-open-requests.css";
 @import "@openbot/ui/features/agent-dock/agent-dock.css";
 @import "./features/agent-dock/agent-dock.css";
 @import "./features/account/account-update-island.css";
@@ -129,8 +132,10 @@
 @import "@openbot/ui/features/billing/billing.css";
 @import "@openbot/ui/features/referral/referral.css";
 @import "@openbot/ui/features/crm/crm.css";
+@import "@openbot/ui/features/tables/tables.css";
 @import "@openbot/ui/features/dashboard/dashboard.css";
 @import "@openbot/ui/features/email/email.css";
+@import "@openbot/ui/features/game-studio/game-studio.css";
 @import "@openbot/ui/features/wrapped/wrapped.css";
 @import "@openbot/ui/styles/reference-chip.css";
 @import "@openbot/ui/skill-preview.css";
@@ -148,7 +153,6 @@
   --text-secondary: var(--openbot-text-secondary);
   --text-muted: var(--openbot-text-muted);
   --accent: var(--openbot-accent);
-  --danger: var(--openbot-danger);
   --digit-dur: 500ms;
   --digit-distance: 8px;
   --digit-stagger: 70ms;
@@ -169,22 +173,12 @@
   --modal-scale: 0.96;
   --modal-scale-close: 0.96;
   --modal-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --page-slide-dur: 250ms;
-  --page-fade-dur: 250ms;
-  --page-slide-distance: 8px;
-  --page-blur: 3px;
-  --page-stagger: 0ms;
-  --page-exit-enabled: 1;
-  --page-slide-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --page-fade-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --panel-open-dur: 400ms;
   --panel-close-dur: 350ms;
   --panel-translate-x: 0px;
   --panel-translate-y: 100px;
   --panel-blur: 2px;
   --panel-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --resize-dur: 300ms;
-  --resize-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --shake-distance: 6px;
   --shake-overshoot: 4px;
   --shake-dur-a: 80ms;

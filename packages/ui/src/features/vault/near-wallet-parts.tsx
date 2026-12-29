@@ -98,11 +98,7 @@ export function SiteIcon(props: { domain: string; class?: string | undefined }) 
   );
 }
 
-function initialFocus(
-  content: HTMLElement | undefined,
-  options: { focusSearch?: boolean | undefined; focusCheckbox?: boolean | undefined },
-) {
-  if (options.focusSearch) return content?.querySelector<HTMLElement>("input[type=search]") ?? null;
+function initialFocus(content: HTMLElement | undefined, options: { focusCheckbox?: boolean | undefined }) {
   if (options.focusCheckbox) return content?.querySelector<HTMLElement>("input[type=checkbox]") ?? null;
   return null;
 }
@@ -111,7 +107,6 @@ export function NearWalletDialog(props: {
   title: string;
   logo?: JSX.Element | undefined;
   busy?: boolean | undefined;
-  focusSearch?: boolean | undefined;
   focusCheckbox?: boolean | undefined;
   onClose: () => void;
   onSubmit?: (() => void) | undefined;
@@ -419,21 +414,6 @@ export function AgentPicker(props: {
         </div>
       </Show>
     </ItemGroup>
-  );
-}
-
-export function AgentStack(props: { agents: readonly NearWalletAgent[]; ids: readonly string[] }) {
-  const shown = () => props.agents.filter((agent) => props.ids.includes(agent.id)).slice(0, 3);
-  return (
-    <span class="marketplace-skill-stack" aria-hidden="true">
-      <For each={shown()} keyed={(agent) => agent.id}>
-        {(agent) => (
-          <span class="marketplace-avatar" data-size="xs">
-            <AgentAvatar agent={agent()} motion="idle" />
-          </span>
-        )}
-      </For>
-    </span>
   );
 }
 

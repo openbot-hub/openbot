@@ -114,8 +114,16 @@ export function startsInput(method: string, params: CommandParams): boolean {
   return (
     method === "DOM.focus" ||
     method === "Input.insertText" ||
+    (method === "Input.imeSetComposition" && params.text !== "") ||
     pressesMouse(method, params) ||
     (method === "Input.dispatchKeyEvent" && (params.type === "rawKeyDown" || params.type === "keyDown"))
+  );
+}
+
+export function releasesInput(method: string, params: CommandParams): boolean {
+  return (
+    (method === "Input.dispatchMouseEvent" && params.type === "mouseReleased") ||
+    (method === "Input.dispatchKeyEvent" && params.type === "keyUp")
   );
 }
 
@@ -137,8 +145,10 @@ export const dispatchShortcut = Effect.fn("Browser.dispatchShortcut")(function* 
     if (!modifier) return yield* browserFailure(new Error(`Invalid browser shortcut: ${shortcut}`));
     modifierNames.push(modifier);
   }
-  const { text: keyText, ...normalized } = yield* browserSync(() => normalizeKey(key));
   const modifiers = modifierMask(modifierNames);
+  const { text: keyText, ...normalized } = yield* browserSync(() =>
+    normalizeKey(key, (modifiers & SHIFT_MODIFIER) !== 0),
+  );
   const shiftOnly = modifiers === SHIFT_MODIFIER;
   const character = keyText ?? (key.length === 1 ? (shiftOnly ? shiftedLetter(key) : key) : undefined);
   const keyInfo = shiftOnly && keyText === undefined && character ? { ...normalized, key: character } : normalized;
@@ -159,7 +169,11 @@ export const dispatchShortcut = Effect.fn("Browser.dispatchShortcut")(function* 
       );
       pressedModifiers.push(modifier);
     }
-    yield* send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...keyInfo, modifiers }, sessionId);
+    yield* send(
+      "Input.dispatchKeyEvent",
+      { type: "rawKeyDown", ...keyInfo, modifiers, ...macEditingCommands(keyInfo.code, modifiers) },
+      sessionId,
+    );
     keyPressed = true;
     if (character !== undefined && (modifiers === 0 || shiftOnly))
       yield* send("Input.dispatchKeyEvent", { type: "char", ...keyInfo, modifiers, text: character }, sessionId);
@@ -248,6 +262,15 @@ const US_KEYS: ReadonlyMap<string, UsKey> = new Map<string, UsKey>([
   ),
 ]);
 
+const PLAIN_CHARACTERS = charactersByCode(false);
+const SHIFTED_CHARACTERS = charactersByCode(true);
+
+function charactersByCode(shift: boolean): ReadonlyMap<string, string> {
+  return new Map(
+    [...US_KEYS].filter(([, usKey]) => usKey.shift === shift).map(([character, usKey]) => [usKey.code, character]),
+  );
+}
+
 const PHYSICAL_KEY_CODES: ReadonlyMap<string, number> = new Map<string, number>([
   ...[...US_KEYS.values()].map((usKey): [string, number] => [usKey.code, usKey.keyCode]),
   ...[..."0123456789"].map((digit): [string, number] => [`Numpad${digit}`, 96 + Number(digit)]),
@@ -268,10 +291,16 @@ export function printableKeyCode(key: string, code: string): number | undefined 
 }
 
 const MAX_KEYED_TEXT = 128;
+const MAX_KEYED_RICH_TEXT = 500;
+
+function needsRichTextKeys(text: string): boolean {
+  return !COMBINING_SCRIPT.test(text) && [...text].some((character) => !US_KEYS.has(character));
+}
 
 const EDITOR_COMPLETED_TEXT = /[\n\r([{'"`<]/;
 
-interface TextChecks {
+interface TextOptions {
+  readonly richText?: boolean;
   readonly keyArrived?: Effect.Effect<boolean, BrowserOperationError>;
   readonly saveText?: Effect.Effect<void, BrowserOperationError>;
   readonly beforeNext?: (typed: number, total: number) => Effect.Effect<void, BrowserOperationError>;
@@ -281,22 +310,27 @@ export const dispatchText = Effect.fn("Browser.dispatchText")(function* (
   send: SendCommand,
   text: string,
   sessionId?: string,
-  checks: TextChecks = {},
+  options: TextOptions = {},
 ) {
-  if (text.length === 0 || text.length > MAX_KEYED_TEXT || EDITOR_COMPLETED_TEXT.test(text)) {
+  const limit = options.richText && needsRichTextKeys(text) ? MAX_KEYED_RICH_TEXT : MAX_KEYED_TEXT;
+  if (text.length === 0 || text.length > limit || EDITOR_COMPLETED_TEXT.test(text)) {
     yield* send("Input.insertText", { text }, sessionId);
     return;
   }
-  yield* dispatchKeyedText(send, text, sessionId, checks);
+  yield* dispatchKeyedText(send, text, sessionId, options);
 });
 
 export const dispatchKeyedText = Effect.fn("Browser.dispatchKeyedText")(function* (
   send: SendCommand,
   text: string,
   sessionId?: string,
-  checks: TextChecks = {},
+  options: TextOptions = {},
 ) {
+  const { richText = false, ...checks } = options;
   const characters = [...text];
+  const inserted = richText
+    ? focusedTextPieces(text).flatMap((piece) => [...piece.text].map(() => piece.combining))
+    : characters.map((character) => !US_KEYS.has(character));
   let typed = 0;
   const beforePiece = Effect.suspend(() =>
     typed > 0 && checks.beforeNext ? checks.beforeNext(typed, characters.length) : Effect.void,
@@ -313,7 +347,7 @@ export const dispatchKeyedText = Effect.fn("Browser.dispatchKeyedText")(function
   let pending = "";
   let keyed = false;
   for (const [index, character] of characters.entries()) {
-    if (!US_KEYS.has(character)) {
+    if (inserted[index]) {
       pending += character;
       continue;
     }
@@ -368,6 +402,59 @@ export const dispatchTextKey = Effect.fn("Browser.dispatchTextKey")(function* (
   );
 });
 
+const COMBINING_SCRIPT =
+  /(?![\p{Script=Latin}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}\p{Variation_Selector}])[\p{Lo}\p{Mn}\p{Mc}]/u;
+
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+interface FocusedTextPiece {
+  readonly text: string;
+  readonly combining: boolean;
+}
+
+export function focusedTextPieces(text: string): FocusedTextPiece[] {
+  if (!COMBINING_SCRIPT.test(text)) return [{ text, combining: false }];
+  const runs: Array<{ text: string; pressed: boolean }> = [];
+  for (const { segment } of graphemes.segment(text)) {
+    const pressed = segment === "\n" || segment === "\t" || US_KEYS.has(segment);
+    const last = runs.at(-1);
+    if (last?.pressed === pressed) last.text += segment;
+    else runs.push({ text: segment, pressed });
+  }
+  return runs.map((run) => ({ text: run.text, combining: !run.pressed && COMBINING_SCRIPT.test(run.text) }));
+}
+
+export const dispatchComposition = Effect.fn("Browser.dispatchComposition")(function* (
+  send: SendCommand,
+  text: string,
+  sessionId?: string,
+) {
+  let open = false;
+  const opened = Effect.sync(() => {
+    open = true;
+  });
+  yield* Effect.gen(function* () {
+    yield* send(
+      "Input.imeSetComposition",
+      { text, selectionStart: text.length, selectionEnd: text.length },
+      sessionId,
+    ).pipe(Effect.onInterrupt(() => opened));
+    yield* opened;
+    yield* send("Input.insertText", { text }, sessionId);
+    open = false;
+  }).pipe(
+    Effect.ensuring(
+      Effect.suspend(() =>
+        open
+          ? send("Input.imeSetComposition", { text: "", selectionStart: 0, selectionEnd: 0 }, sessionId).pipe(
+              Effect.ignore,
+            )
+          : Effect.void,
+      ),
+    ),
+  );
+});
+
 const KEY_ALIASES: Record<string, [string, string, number?, string?]> = {
   enter: ["Enter", "Enter", 13, "\r"],
   tab: ["Tab", "Tab", 9],
@@ -406,14 +493,17 @@ function modifierKeyCode(modifier: string): number | undefined {
   return KEY_ALIASES[modifier.toLowerCase()]?.[2];
 }
 
-function normalizeKey(key: string): {
+function normalizeKey(
+  name: string,
+  shift: boolean,
+): {
   key: string;
   code: string;
   windowsVirtualKeyCode?: number | undefined;
   nativeVirtualKeyCode?: number | undefined;
   text?: string;
 } {
-  const alias = KEY_ALIASES[key.toLowerCase()];
+  const alias = KEY_ALIASES[name.toLowerCase()];
   if (alias) {
     const nativeVirtualKeyCode = macNativeVirtualKeyCode(alias[0]);
     return {
@@ -424,12 +514,14 @@ function normalizeKey(key: string): {
       ...(nativeVirtualKeyCode === undefined ? {} : { nativeVirtualKeyCode }),
     };
   }
-  if (!/^[\w\-.,/;='[\]`]{1,20}$/u.test(key)) throw new Error(`Unsupported browser key: ${key}`);
-  const upper = key.length === 1 ? key.toUpperCase() : key;
-  const usKey = key.length === 1 ? US_KEYS.get(key) : undefined;
+  if (!/^[\w\-.,/;='[\]`]{1,20}$/u.test(name)) throw new Error(`Unsupported browser key: ${name}`);
+  const text = (shift ? SHIFTED_CHARACTERS : PLAIN_CHARACTERS).get(name);
+  const key = text ?? name;
+  const usKey = US_KEYS.get(key);
   return {
+    ...(text === undefined ? {} : { text }),
     key,
-    code: key.length === 1 && /[a-z]/i.test(key) ? `Key${upper}` : upper,
+    code: usKey?.code ?? name,
     ...(usKey ? { windowsVirtualKeyCode: usKey.keyCode } : {}),
   };
 }
@@ -468,6 +560,23 @@ export function modifierMask(values: string[]) {
     if (normalized === "Shift") result |= SHIFT_MODIFIER;
   }
   return result;
+}
+
+const META_MODIFIER = modifierMask(["Meta"]);
+
+const MAC_EDITING_COMMANDS: ReadonlyMap<string, string> = new Map([
+  [`${META_MODIFIER}+KeyA`, "selectAll"],
+  [`${META_MODIFIER}+KeyC`, "copy"],
+  [`${META_MODIFIER}+KeyX`, "cut"],
+  [`${META_MODIFIER}+KeyV`, "paste"],
+  [`${META_MODIFIER}+KeyZ`, "undo"],
+  [`${META_MODIFIER | SHIFT_MODIFIER}+KeyZ`, "redo"],
+]);
+
+function macEditingCommands(code: string, modifiers: number): { commands?: string[] } {
+  if (process.platform !== "darwin") return {};
+  const command = MAC_EDITING_COMMANDS.get(`${modifiers}+${code}`);
+  return command === undefined ? {} : { commands: [command] };
 }
 
 export function buttonMask(button: "left" | "middle" | "right"): 1 | 2 | 4 {

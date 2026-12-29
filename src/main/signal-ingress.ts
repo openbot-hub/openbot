@@ -37,6 +37,7 @@ import {
 } from "@openbot/contracts/signal-protocol/messages";
 import {
   TELEGRAM_CAPABILITY,
+  type TelegramCallFailure,
   type TelegramCallMethod,
   type TelegramCallParams,
   type TelegramCallResult,
@@ -65,6 +66,7 @@ import {
   TelegramCallError,
   type TelegramGateway,
 } from "../backend/messaging/messaging-types";
+import { hasAuthCode } from "./central-auth-effects";
 import type { IngressQueueKey } from "./ingress-queue-key";
 import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
 import { downloadTelegramFile, signalHttpOrigin, uploadTelegramFile } from "./telegram-files";
@@ -95,8 +97,6 @@ function queuedRoute(message: QueuedSignalMessage): string {
   return `telegram:${message.chatId}`;
 }
 
-type LinkedRouteTicket = IngressRouteTicket;
-
 interface RouteFailure {
   error: string;
   cause: unknown;
@@ -116,7 +116,7 @@ interface RouteRequest {
   socket: WebSocket;
   webhook: boolean;
   github: boolean;
-  telegram: LinkedRouteTicket | null;
+  telegram: IngressRouteTicket | null;
 }
 
 const TELEGRAM_NOT_CONFIGURED = "telegram_not_configured";
@@ -129,7 +129,7 @@ function issuedRoute(result: IngressRouteResult): RouteIssue {
   return "error" in result ? { error: result.error, cause: { code: result.error } } : result;
 }
 
-function routeTicket(issue: RouteIssue | null | undefined): LinkedRouteTicket | null {
+function routeTicket(issue: RouteIssue | null | undefined): IngressRouteTicket | null {
   return issue && "ticket" in issue ? issue : null;
 }
 
@@ -137,14 +137,18 @@ function routeError(issue: RouteIssue | null | undefined): RouteFailure | null {
   return issue && "error" in issue ? issue : null;
 }
 
-function requiredRoute(issue: RouteIssue | undefined): Effect.Effect<LinkedRouteTicket | null, RemoteWorkflowError> {
+function requiredRoute(issue: RouteIssue | undefined): Effect.Effect<IngressRouteTicket | null, RemoteWorkflowError> {
   const failure = routeError(issue);
   return failure ? Effect.fail(new RemoteWorkflowError({ cause: failure.cause })) : Effect.succeed(routeTicket(issue));
 }
 
+function holdsNoRoute(route: IngressRouteTicket | null): boolean {
+  return route?.ids?.length === 0;
+}
+
 type LinkedRouteIds = Record<LinkedRoutePlatform, ReadonlySet<string> | null>;
 
-function linkedRouteIds(route: LinkedRouteTicket | null): ReadonlySet<string> | null {
+function linkedRouteIds(route: IngressRouteTicket | null): ReadonlySet<string> | null {
   return route?.ids ? new Set(route.ids) : null;
 }
 
@@ -218,12 +222,23 @@ const ONLINE_CLOSE_SPREAD_MS = 14_000;
 const PING_INTERVAL_MS = 30_000;
 const PONG_TIMEOUT_MS = 10_000;
 const READY_TIMEOUT_MS = 15_000;
+const PROXY_LOOKUP_TIMEOUT_MS = 15_000;
 const INGRESS_RESUME_MARGIN_MS = 30_000;
 const INGRESS_HOME_FAILURE_MS = 30 * 60_000;
 const INGRESS_RESUME_REFUSAL_CLOSE_CODES: ReadonlySet<number> = new Set([1003, 1008, 1009]);
 const SIGNAL_TRY_AGAIN_LATER_CLOSE_CODE = 1013;
 const DISCORD_SESSION_WAIT_MS = 15_000;
 const DISCORD_CALL_TIMEOUT_MS = 60_000;
+const DISCORD_SESSION_RENEWAL_GAP_MS = 60_000;
+const REPEATABLE_DISCORD_OPS: ReadonlySet<DiscordApiRequest["op"]> = new Set([
+  "listMessages",
+  "member",
+  "channel",
+  "listChannels",
+  "listRoles",
+  "forumTags",
+  "memberPermissions",
+]);
 const TELEGRAM_READY_TIMEOUT_MS = 10_000;
 const TELEGRAM_CALL_TIMEOUT_MS = 20_000;
 
@@ -231,16 +246,18 @@ export interface SignalIngressOptions {
   hostId(): string | null;
   signedIn(): boolean;
   issueTicket(hostId: string): Effect.Effect<{ ticket: string; signalUrl: string }, RemoteWorkflowError>;
-  issueSlackRoute(hostId: string): Effect.Effect<LinkedRouteTicket, RemoteWorkflowError>;
+  issueSlackRoute(hostId: string): Effect.Effect<IngressRouteTicket, RemoteWorkflowError>;
   issueDiscordRoute(hostId: string): Effect.Effect<string, RemoteWorkflowError>;
   issueWebhookRoute(hostId: string): Effect.Effect<string, RemoteWorkflowError>;
   issueGitHubRoute(hostId: string): Effect.Effect<GitHubRouteIssue, RemoteWorkflowError>;
-  issueTelegramRoute?(hostId: string): Effect.Effect<LinkedRouteTicket, RemoteWorkflowError>;
+  issueTelegramRoute?(hostId: string): Effect.Effect<IngressRouteTicket, RemoteWorkflowError>;
   issueIngressTickets?(
     hostId: string,
     routes: readonly IngressTicketRoute[],
     ingressHome: IngressHomeRequest,
   ): Effect.Effect<IngressTickets | "unsupported", RemoteWorkflowError>;
+  repairHost?(refused: boolean): Effect.Effect<boolean>;
+  webhookRoutesMissing?(): void;
   queueKey?(): Effect.Effect<IngressQueueKey | null>;
   resolveProxy?(url: string): Effect.Effect<string>;
 }
@@ -261,11 +278,11 @@ class SignalIngressAccount extends Context.Service<
   SignalIngressAccount,
   {
     ticket(hostId: string): Effect.Effect<{ ticket: string; signalUrl: string }, RemoteWorkflowError>;
-    slackRoute(hostId: string): Effect.Effect<LinkedRouteTicket, RemoteWorkflowError>;
+    slackRoute(hostId: string): Effect.Effect<IngressRouteTicket, RemoteWorkflowError>;
     discordRoute(hostId: string): Effect.Effect<string, RemoteWorkflowError>;
     webhookRoute(hostId: string): Effect.Effect<string, RemoteWorkflowError>;
     githubRoute(hostId: string): Effect.Effect<GitHubRouteIssue, RemoteWorkflowError>;
-    telegramRoute(hostId: string): Effect.Effect<LinkedRouteTicket, RemoteWorkflowError>;
+    telegramRoute(hostId: string): Effect.Effect<IngressRouteTicket, RemoteWorkflowError>;
     ingressTickets(
       hostId: string,
       routes: readonly IngressTicketRoute[],
@@ -298,6 +315,10 @@ class SignalIngressAccount extends Context.Service<
 interface DiscordSession {
   token: string;
   url: string;
+}
+
+function discordSessionRefused(failure: MessagingAdapterError): boolean {
+  return failure.cause instanceof DiscordApiError && failure.cause.code === "unauthorized";
 }
 
 export interface WebhookIngressDelivery {
@@ -382,6 +403,7 @@ export class SignalIngress implements MessagingIngress {
   #generation = 0;
   #apiUrl: string | null = null;
   #discordSession: DiscordSession | null = null;
+  #discordSessionRenewedAt = Number.NEGATIVE_INFINITY;
   #webhookHolders = 0;
   #webhookHandler: WebhookIngressHandler | null = null;
   #webhookReady = false;
@@ -420,6 +442,7 @@ export class SignalIngress implements MessagingIngress {
   #signalOrigin: string | null = null;
   readonly #telegramCalls = new Map<string, (answer: TelegramCallAnswer) => void>();
   #queueKey: IngressQueueKey | null = null;
+  readonly #homeRequestOrder = Semaphore.makeUnsafe(1);
   readonly #queuedOrder = Semaphore.makeUnsafe(1);
   readonly #queuedRoutes = new Map<string, Deferred.Deferred<void>>();
 
@@ -587,11 +610,48 @@ export class SignalIngress implements MessagingIngress {
     decode: (value: unknown) => A,
     file?: DiscordUploadFile,
   ): Effect.fn.Return<A, MessagingAdapterError> {
-    const session = yield* this.#awaitSession().pipe(
+    const session = yield* this.#requireDiscordSession(request.op);
+    return yield* this.#callDiscord(session, request, decode, file).pipe(
+      Effect.catch((failure) => {
+        if (!discordSessionRefused(failure)) return Effect.fail(failure);
+        const renewed = this.#renewDiscordSession(session);
+        if (!renewed || !REPEATABLE_DISCORD_OPS.has(request.op)) return Effect.fail(failure);
+        return this.#requireDiscordSession(request.op).pipe(
+          Effect.flatMap((next) => this.#callDiscord(next, request, decode, file)),
+        );
+      }),
+    );
+  });
+
+  #requireDiscordSession(op: DiscordApiRequest["op"]): Effect.Effect<DiscordSession, MessagingAdapterError> {
+    return this.#awaitSession().pipe(
       Effect.timeoutOption(DISCORD_SESSION_WAIT_MS),
       Effect.map(Option.getOrNull),
+      Effect.flatMap((session) =>
+        session
+          ? Effect.succeed(session)
+          : Effect.fail(new MessagingAdapterError({ cause: new DiscordApiError(op, "unavailable") })),
+      ),
     );
-    if (!session) return yield* new MessagingAdapterError({ cause: new DiscordApiError(request.op, "unavailable") });
+  }
+
+  #renewDiscordSession(refused: DiscordSession): boolean {
+    if (this.#discordSession !== refused) return true;
+    const now = performance.now();
+    if (now - this.#discordSessionRenewedAt < DISCORD_SESSION_RENEWAL_GAP_MS) return false;
+    this.#discordSessionRenewedAt = now;
+    logger.warn("Signal refused the Discord session. The ingress socket opens again for a new one.");
+    this.reconnect();
+    return true;
+  }
+
+  readonly #callDiscord = Effect.fn("SignalIngress.callDiscord")(function* <A>(
+    this: SignalIngress,
+    session: DiscordSession,
+    request: DiscordApiRequest,
+    decode: (value: unknown) => A,
+    file?: DiscordUploadFile,
+  ): Effect.fn.Return<A, MessagingAdapterError> {
     const { token, url } = session;
     let body: string | FormData = JSON.stringify(request);
     if (file) {
@@ -697,11 +757,15 @@ export class SignalIngress implements MessagingIngress {
     if (this.#disposing) return;
     const generation = ++this.#generation;
     this.#clearRetry();
-    const hostId = this.#options.hostId();
     if (!this.#options.signedIn()) {
       this.#resumeGrant = null;
       return this.#wait("signed_out");
     }
+    if (this.#githubHolders > 0) {
+      yield* this.#repairHost(false);
+      if (generation !== this.#generation || this.#unheld()) return;
+    }
+    const hostId = this.#options.hostId();
     if (!hostId) return this.#wait("no_host");
     this.#setState("connecting");
     const telegram = this.#holds("telegram");
@@ -824,11 +888,19 @@ export class SignalIngress implements MessagingIngress {
     const ingressHome = this.#ingressHomeRequest(wants, watchRelay);
     const issued = yield* Effect.all(
       [
-        this.#issueRoutes(
-          account,
-          hostId,
-          INGRESS_TICKET_ROUTES.filter((route) => ticketWants[route]),
-          ingressHome,
+        this.#homeRequestOrder.withPermit(
+          Effect.suspend(() =>
+            generation === this.#generation
+              ? this.#issueRoutes(
+                  account,
+                  hostId,
+                  INGRESS_TICKET_ROUTES.filter((route) => ticketWants[route]),
+                  ingressHome,
+                )
+              : Effect.fail(
+                  new RemoteWorkflowError({ cause: new Error("A newer ingress request replaced this one.") }),
+                ),
+          ),
         ),
         githubTicket,
       ],
@@ -853,8 +925,13 @@ export class SignalIngress implements MessagingIngress {
       Effect.result,
     );
     if (Result.isFailure(issued)) {
-      logger.warn("The Signal ticket for the ingress socket is not available.", toLogValue(issued.failure.cause));
       if (generation !== this.#generation) return null;
+      logger.warn("The Signal ticket for the ingress socket is not available.", toLogValue(issued.failure.cause));
+      if ((github || webhooks) && hasAuthCode(issued.failure, "host_unauthorized")) {
+        const registered = yield* this.#repairHost(true);
+        if (generation !== this.#generation) return null;
+        if (registered) this.#backoffMs = BACKOFF_START_MS;
+      }
       this.#failure = null;
       this.#wait("unavailable");
       return null;
@@ -863,6 +940,8 @@ export class SignalIngress implements MessagingIngress {
     const telegramRoute = routeTicket(telegramIssue);
     const telegramFailure = routeError(telegramIssue);
     if (telegramFailure) this.#logTelegramFailure(telegramFailure);
+    const noWebhookRoute = webhooks && holdsNoRoute(webhookRoute);
+    if (noWebhookRoute && generation === this.#generation) this.#reportMissingWebhookRoutes();
     const opening: IngressOpening = {
       signalUrl: bootstrap.signalUrl,
       token: bootstrap.ticket,
@@ -875,7 +954,7 @@ export class SignalIngress implements MessagingIngress {
         ...(githubRoute === null ? {} : { githubRoute: githubRoute.ticket }),
       },
       resumed: false,
-      webhookMissing: webhooks && webhookRoute === null,
+      webhookMissing: webhooks && (webhookRoute === null || noWebhookRoute),
       githubMissing: github && githubRoute?.complete !== true,
       githubIncomplete: githubRoute?.complete === false,
       telegramMissing: telegram && telegramRoute === null && telegramFailure?.error !== TELEGRAM_NOT_CONFIGURED,
@@ -884,6 +963,15 @@ export class SignalIngress implements MessagingIngress {
     };
     return opening;
   });
+
+  #reportMissingWebhookRoutes(): void {
+    logger.warn("The account service has no webhook route for this host. OpenBot registers the routes again.");
+    this.#options.webhookRoutesMissing?.();
+  }
+
+  #repairHost(refused: boolean): Effect.Effect<boolean> {
+    return this.#options.repairHost?.(refused) ?? Effect.succeed(false);
+  }
 
   #ingressHomeRequest(wants: IngressRouteWants, watchRelay: boolean): IngressHomeRequest {
     if (wants.discord || wants.github || watchRelay || Date.now() < this.#entryOnlyUntil) return "entry";
@@ -908,6 +996,7 @@ export class SignalIngress implements MessagingIngress {
     const routes = resumeGrantRoutes(token);
     if (!hostId || !signalUrl || !routes || !this.#capabilities.has(INGRESS_RESUME_CAPABILITY)) return;
     if (this.#holds("telegram") && !this.#telegramMissing) routes.kinds.add("telegram");
+    if (this.#webhookMissing) routes.kinds.delete("webhook");
     this.#resumeGrant = { hostId, signalUrl, placed: this.#placed, token, expiresAt, ...routes };
   }
 
@@ -1130,7 +1219,6 @@ export class SignalIngress implements MessagingIngress {
       ? yield* handler(message.teamId, {
           platform: "slack",
           kind: message.kind,
-          retryNum: message.retryNum,
           body: Buffer.from(message.bodyBase64, "base64"),
           queued,
         }).pipe(Effect.catch(() => Effect.succeed<IngressAnswer>({ status: 503 })))
@@ -1202,7 +1290,18 @@ export class SignalIngress implements MessagingIngress {
   #proxyFor(signalUrl: string): Effect.Effect<string | null> {
     const resolveProxy = this.#options.resolveProxy;
     if (!resolveProxy) return Effect.succeed(null);
-    return resolveProxy(signalUrl.replace(/^ws/u, "http")).pipe(Effect.map(proxyUrlFromRules));
+    return resolveProxy(signalUrl.replace(/^ws/u, "http")).pipe(
+      Effect.interruptible,
+      Effect.map(proxyUrlFromRules),
+      Effect.timeoutOrElse({
+        duration: PROXY_LOOKUP_TIMEOUT_MS,
+        orElse: () =>
+          Effect.sync(() => {
+            logger.warn("The proxy settings did not answer in time. The Signal ingress socket connects directly.");
+            return null;
+          }),
+      }),
+    );
   }
 
   #retryRoutes(): void {
@@ -1262,7 +1361,7 @@ export class SignalIngress implements MessagingIngress {
     hostId: string,
     routes: readonly IngressTicketRoute[],
   ): Effect.Effect<{ bootstrap: IngressBootstrap; routes: IssuedRoutes }, RemoteWorkflowError> {
-    const issuers: Record<IngressTicketRoute, Effect.Effect<LinkedRouteTicket, RemoteWorkflowError>> = {
+    const issuers: Record<IngressTicketRoute, Effect.Effect<IngressRouteTicket, RemoteWorkflowError>> = {
       slack: account.slackRoute(hostId),
       discord: account.discordRoute(hostId).pipe(Effect.map((ticket) => ({ ticket, ids: null }))),
       telegram: account.telegramRoute(hostId),
@@ -1292,7 +1391,7 @@ export class SignalIngress implements MessagingIngress {
     );
   }
 
-  #optionalWebhook(issue: RouteIssue | undefined): Effect.Effect<LinkedRouteTicket | null> {
+  #optionalWebhook(issue: RouteIssue | undefined): Effect.Effect<IngressRouteTicket | null> {
     const failure = routeError(issue);
     if (!failure) return Effect.succeed(routeTicket(issue));
     return Effect.sync(() => {
@@ -1350,7 +1449,9 @@ export class SignalIngress implements MessagingIngress {
       return;
     }
     const [issuedRoutes, githubIssue] = issued.success;
-    const webhookRoute = routeTicket(issuedRoutes.webhook);
+    const issuedWebhook = routeTicket(issuedRoutes.webhook);
+    const webhookRoute = holdsNoRoute(issuedWebhook) ? null : issuedWebhook;
+    if (issuedWebhook && !webhookRoute) this.#reportMissingWebhookRoutes();
     const telegramRoute = routeTicket(issuedRoutes.telegram);
     const githubRoute = githubIssue && "ticket" in githubIssue ? githubIssue : null;
     if (github) this.#githubIncomplete = githubRoute?.complete === false;
@@ -1392,6 +1493,7 @@ export class SignalIngress implements MessagingIngress {
       const socket = this.#socket;
       if (!socket || socket.readyState !== WebSocket.OPEN) return yield* telegramUnavailable();
       const requestId = crypto.randomUUID().replaceAll("-", "");
+      const linkedChats = this.#linkedRoutes.telegram;
       const answer = yield* Effect.callback<TelegramCallAnswer>((resume) => {
         this.#telegramCalls.set(requestId, (value) => resume(Effect.succeed(value)));
         const request: SignalClientMessage = {
@@ -1408,9 +1510,23 @@ export class SignalIngress implements MessagingIngress {
         Effect.ensuring(Effect.sync(() => this.#telegramCalls.delete(requestId))),
       );
       if (answer.ok) return answer.result;
-      return yield* new MessagingAdapterError({
-        cause: new TelegramCallError(answer.errorCode, answer.description, answer.retryAfter ?? null),
-      });
+      const refused = new TelegramCallError(
+        answer.errorCode,
+        answer.description,
+        answer.retryAfter ?? null,
+        answer.migratedTo ?? null,
+      );
+      if (refused.knownRefusal === "not_linked" && "chat_id" in params)
+        this.#forgetTelegramChat(socket, linkedChats, String(params.chat_id));
+      return yield* new MessagingAdapterError({ cause: refused });
+    });
+  }
+
+  #forgetTelegramChat(socket: WebSocket, linkedChats: ReadonlySet<string> | null, chatId: string): void {
+    if (this.#socket !== socket || this.#linkedRoutes.telegram !== linkedChats || !linkedChats?.has(chatId)) return;
+    this.#setLinkedRoutes({
+      ...this.#linkedRoutes,
+      telegram: new Set([...linkedChats].filter((linkedChatId) => linkedChatId !== chatId)),
     });
   }
 
@@ -1497,9 +1613,7 @@ export class SignalIngress implements MessagingIngress {
 
 const pongs = new WeakMap<WebSocket, boolean>();
 
-type TelegramCallAnswer =
-  | { ok: true; result: TelegramCallResult }
-  | { ok: false; errorCode: number; description: string; retryAfter?: number };
+type TelegramCallAnswer = { ok: true; result: TelegramCallResult } | ({ ok: false } & TelegramCallFailure);
 
 const TELEGRAM_UNAVAILABLE_ANSWER: TelegramCallAnswer = { ok: false, errorCode: 503, description: "relay_unavailable" };
 const TELEGRAM_TIMED_OUT: TelegramCallAnswer = { ok: false, errorCode: 504, description: "timeout" };

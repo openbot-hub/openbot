@@ -5,16 +5,34 @@ export const messages = {
   "error.email.serverTooOld": "Ten serwer nie obsługuje poczty. Zaktualizuj OpenBot na komputerze, na którym działa.",
   "error.email.tooLargeToSend": "Ten e-mail jest za duży, aby wysłać go do tego klienta.",
   "error.email.auth": "Serwer poczty nie akceptuje tej nazwy użytkownika i hasła.",
+  "error.email.imapOff":
+    "IMAP jest wyłączony dla tej skrzynki, więc OpenBot nie może jej odczytać. Włącz IMAP w ustawieniach dostawcy poczty lub sprawdź, czy Twój plan pocztowy go obejmuje.",
   "error.email.appPassword":
     "Ten dostawca wymaga hasła aplikacji, a nie zwykłego hasła. Utwórz hasło aplikacji w ustawieniach konta i użyj go tutaj.",
+  "error.email.appPasswordRefused":
+    "Dostawca nie przyjął nazwy użytkownika lub hasła aplikacji. Sprawdź jedno i drugie: zwykłe hasło nie działa, a nazwa użytkownika w sekcji „Ustawienia serwera” może się różnić od adresu e-mail.",
   "error.email.oauthOnly":
     "Ten dostawca akceptuje tylko własne logowanie, a nie hasło. OpenBot nie może się z nim jeszcze połączyć.",
+  "error.email.signInAgain": "Microsoft zakończył logowanie do tej skrzynki. Zaloguj się ponownie na stronie E-mail.",
+  "error.email.microsoftRefused":
+    "Microsoft nie otworzył tej skrzynki. Wybierz konto Microsoft tego adresu i sprawdź, czy IMAP jest włączony w ustawieniach Outlooka. W przypadku konta służbowego lub szkolnego poproś administratora o włączenie IMAP.",
+  "error.email.microsoftDeclined":
+    "Logowanie przez Microsoft nie zostało dokończone. W przypadku konta służbowego lub szkolnego administrator może musieć najpierw zatwierdzić OpenBot.",
   "error.email.network":
     "OpenBot nie może połączyć się z serwerem poczty. Sprawdź nazwę serwera, port i połączenie z internetem.",
   "error.email.tls":
     "Serwer poczty nie zapewnił prawidłowego bezpiecznego połączenia. Sprawdź nazwę serwera i ustawienie zabezpieczeń.",
   "error.email.timeout": "Serwer poczty nie odpowiedział na czas. Spróbuj ponownie.",
   "error.email.server": "Serwer poczty odrzucił żądanie. Spróbuj ponownie później.",
+  "error.email.senderRefused":
+    "Serwer poczty nie pozwala tej skrzynce wysyłać z tego adresu. Wybierz inny adres w polu Od.",
+  "error.email.recipientRefused": "Serwer poczty odrzucił jednego z odbiorców. Sprawdź adresy w polach Do, DW i UDW.",
+  "error.email.messageRefused":
+    "Serwer poczty odrzucił tę wiadomość i jej nie wysłał. Zmień wiadomość albo zapytaj dostawcę poczty o powód.",
+  "error.email.busy":
+    "Serwer poczty nie może teraz przyjąć tej wiadomości, więc nie została wysłana. Spróbuj ponownie później.",
+  "error.email.maybeSent":
+    "Serwer poczty nie potwierdził tej wiadomości, więc mogła już zostać wysłana. Zapytaj odbiorcę, zanim wyślesz ją ponownie.",
   "error.email.keywords": "Ten serwer poczty nie może przechowywać tagów wiadomości.",
   "error.email.duplicate": "To już istnieje.",
   "error.email.limit": "Ten serwer ma maksymalną liczbę skrzynek. Usuń jedną, zanim dodasz kolejną.",

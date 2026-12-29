@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "היכן האפליקציה פועלת",
+  "server.mcp.placeLocal": "במחשב של השרת הזה",
+  "server.mcp.placeLocalHint": "משתמש בכתובת מקומית. מחשבים אחרים לא יכולים להתחבר.",
+  "server.mcp.placeRemote": "במחשב אחר או בענן",
   "server.mcp.relayHint": "הבקשות והתשובות עוברות דרך OpenBot. OpenBot לא שומר אותן.",
   "server.connection.planEnded": "התוכנית של {name} הסתיימה",
   "server.connection.wakeFailed": "לא ניתן להפעיל את {name}",
@@ -23,12 +27,25 @@ export const messages = {
   "server.connection.planHint": "יש לפתוח את הגדרות החשבון כדי לבדוק את תוכנית השרת.",
   "server.connection.loadingHint": "אפשר לבחור שרת אחר בזמן שהשרת הזה נטען.",
   "server.connection.cachedHint": "תוכן שנטען וטיוטות נשמרים. פעולות השרת יתחדשו אחרי החיבור מחדש.",
+  "server.connection.waitingMessages": {
+    one: "הודעה אחת תישלח כאשר {name} יחזור.",
+    two: "שתי הודעות יישלחו כאשר {name} יחזור.",
+    other: "{count} הודעות יישלחו כאשר {name} יחזור.",
+  },
+  "server.connection.editWaiting": "העברה לטיוטות",
+  "server.connection.offlineReason":
+    "כנראה שהמחשב במצב שינה או כבוי, או ש-OpenBot סגור בו. OpenBot יתחבר שוב אוטומטית כשהמחשב יחזור.",
+  "server.connection.offlineOwnerStep":
+    "אם זה מחשב Mac או Windows, יש להפעיל את „{setting}” בהגדרות OpenBot שלו. כדאי גם לוודא שהאפשרות „{publish}” מופעלת.",
+  "server.connection.offlineMemberStep": "אם הוא נשאר לא מחובר, אפשר לבקש מהבעלים להפעיל אותו.",
+  "server.connection.lastOnline": "מחובר לאחרונה: {time}",
   "server.connection.computerOffline":
     "{name} לא מחובר. יש לוודא שהמחשב שלו פועל, ש-OpenBot פתוח, ושפרסום השרת הזה מופעל בהגדרות השרת > חברים.",
   "server.connection.conversationFailed": "לא ניתן לטעון את השיחה. אפשר לנסות שוב.",
   "server.connection.panelsFailed": "חלק מהחלוניות של סביבת העבודה לא נטענו. אפשר לנסות שוב.",
   "server.connection.retry": "ניסיון חוזר",
   "server.connection.manage": "פתיחת ההגדרות",
+  "server.connection.switchAccount": "החלף חשבון",
   "server.connection.restored": "החיבור אל {name} שוחזר",
   "server.connection.details": "פרטים",
   "server.status.steps": "שלבי החיבור",
@@ -382,6 +399,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "הצג את דף ה-CRM לבעלים ולמנהלים, אפשר לסוכנים לקרוא את ה-CRM וסנכרן את Stripe. כשמכבים אותו, הנתונים נשארים.",
+  "server.settings.appStudio": "App Studio",
+  "server.settings.appStudioDescription":
+    "הצג את App Studio לכל החברים בשרת הזה. הם יכולים ליצור אפליקציות בצ'אט. כשמכבים אותו, האפליקציות נשארות. חברים במחשבים אחרים רואים את השינוי כשהם מתחברים שוב.",
+  "server.settings.appStudioLoadFailed": "לא ניתן לטעון את הגדרת App Studio של השרת הזה.",
   "server.settings.backgroundCompaction": "כיווץ ברקע",
   "server.settings.backgroundCompactionDescription":
     "סוכני Claude ו-Pi מכינים כיווץ בזמן שהם עובדים, כך שצ׳אט ארוך לא מחכה לו. כל כיווץ מוכן הוא קריאה נוספת למודל.",
@@ -506,7 +527,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "ללא הגבלה",
   "server.settings.turnLimitsLoadFailed": "לא ניתן לטעון את מגבלות השרשורים של השרת הזה.",
   "server.settings.agentTaskLimit": "שרשורים במקביל לכל סוכן",
-  "server.settings.agentTaskLimitDescription": "כמה שרשורים כל סוכן ללא מגבלה משלו יכול להריץ בו־זמנית.",
+  "server.settings.agentTaskLimitDescription":
+    "כמה שרשורים כל סוכן ללא מגבלה משלו יכול להריץ בו־זמנית. מעל 8, סוכן יכול גם להתחיל יותר שרשורים בעצמו.",
   "server.settings.agentTaskLimitDefault": "ברירת מחדל ({count})",
   "server.settings.agentLimit": "סוכנים בשרת הזה",
   "server.settings.agentLimitDescription": {
@@ -531,6 +553,9 @@ export const messages = {
   "server.settings.memoryReviewOff": "כבוי",
   "server.settings.memoryReviewTurns": { one: "כל תור", two: "כל 2 תורות", other: "כל {count} תורות" },
   "server.settings.memoryReviewLoadFailed": "לא ניתן לטעון את הגדרת סקירת הזיכרון.",
+  "server.settings.skillLimit": "מיומנויות לכל סוכן",
+  "server.settings.skillLimitDescription": "כמה מיומנויות יכולות להיות לכל סוכן בשרת הזה.",
+  "server.settings.skillLimitLoadFailed": "לא ניתן לטעון את מגבלת המיומנויות של השרת הזה.",
   "server.settings.skillLearning": "למידת מיומנויות",
   "server.settings.skillLearningDescription": "האם הסוכנים בשרת הזה שומרים את מה שהם לומדים כמיומנויות.",
   "server.settings.skillLearningAutomatic": "אוטומטי",
@@ -549,6 +574,7 @@ export const messages = {
     "שינויים בחברים, בתפקידים ובגישה לסוכנים בשרת הזה, מהחדש לישן. המארח שומר את 500 השינויים האחרונים.",
   "server.settings.remoteOnline": "המארח מחובר. הפרסום נשלט על ידי הבעלים שלו.",
   "server.settings.remoteOffline": "המארח אינו מחובר. הפרסום נשלט על ידי הבעלים שלו.",
+  "server.settings.thisComputerPublication": "OpenBot מפרסם את השרתים במחשב הזה כל עוד יש חיבור לחשבון.",
   "server.settings.reachable": "נגיש ברשת. רק אנשים שהוזמנו יכולים להתחבר.",
   "server.settings.notReachable": "אינו נגיש ברשת. חברים והזמנות קיימים נשארים.",
   "server.settings.notPublished": "אינו נגיש ברשת.",
@@ -565,6 +591,14 @@ export const messages = {
   "server.settings.hostKeyChanged": "השינוי האחרון",
   "server.settings.hostKeyChangedDescription": "{date}. המפתח הקודם והמפתח החדש חתמו שניהם על השינוי הזה.",
   "server.settings.hostKeyOwnerOnly": "רק הבעלים יכול להחליף את מפתח השרת.",
+  "server.settings.newServerTitle": "הפיכה לשרת חדש",
+  "server.settings.newServerDescription":
+    "יש להשתמש בזה כשהמחשב הזה הועתק ממחשב אחר, למשל עם מסייע ההעברה, ושני המחשבים לא רואים את השרת זה של זה.",
+  "server.settings.newServerAction": "שרת חדש",
+  "server.settings.newServerConfirmTitle": "להפוך את המחשב הזה לשרת חדש?",
+  "server.settings.newServerConfirmDescription":
+    "המחשב הזה יקבל זהות שרת חדשה. הסוכנים, הצ'אטים והקבצים שלו נשארים כאן. השרת הישן נשאר במחשב האחר עם החברים, ההזמנות, הקרדיטים, האתרים שפורסמו, קישורי ה-webhook, הקישורים לשרתים אחרים והחיבורים ל-Slack, ל-Discord ול-Telegram שלו. בשרת החדש יש להזמין אנשים, לפרסם אתרים ולחבר שרתים ואפליקציות צ'אט מחדש.",
+  "server.settings.newServerDone": "המחשב הזה הוא עכשיו שרת חדש",
   "server.settings.removeTitle": "הסרת השרת",
   "server.settings.removeDescription": "הסרת השרת הזה משירות החשבונות עבור כל החברים. מתאים כשהמחשב שלו כבר אינו זמין.",
   "server.settings.removeConfirmTitle": "להסיר את {name}?",
@@ -709,6 +743,19 @@ export const messages = {
     two: "בשרת הזה יש את המספר המרבי של שני חברים. יש להסיר חבר כדי להזמין אדם חדש.",
     other: "בשרת הזה יש את המספר המרבי של {count} חברים. יש להסיר חבר כדי להזמין אדם חדש.",
   },
+  "server.invite.planFull": {
+    one: "התוכנית של השרת הזה מאפשרת חבר אחד, כולל הבעלים. כדי להזמין עוד אנשים, יש לשנות את התוכנית במסך החיוב.",
+    two: "התוכנית של השרת הזה מאפשרת שני חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לשנות את התוכנית במסך החיוב.",
+    other:
+      "התוכנית של השרת הזה מאפשרת {count} חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לשנות את התוכנית במסך החיוב.",
+  },
+  "server.invite.planFullAskOwner": {
+    one: "התוכנית של השרת הזה מאפשרת חבר אחד, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
+    two: "התוכנית של השרת הזה מאפשרת שני חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
+    other:
+      "התוכנית של השרת הזה מאפשרת {count} חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
+  },
+  "server.invite.planFullLicense": "אין ברישיון שלך משתמש פנוי, ולכן אדם חדש גם מוסיף משתמש אחד לרישיון שלך.",
   "server.invite.qrLabel": "קוד QR של ההזמנה",
   "server.invite.qrDescription": "יש לסרוק את הקוד הזה ב-OpenBot Mobile כדי להצטרף לשרת הזה.",
   "server.invite.accepted": "ההזמנה התקבלה",
@@ -850,6 +897,7 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "מכין את ההורדה…",
   "server.update.dialog.downloadRunning": "{progress} · הסוכנים ממשיכים לעבוד.",
   "server.update.dialog.downloadDone": "הורד.",
+  "server.update.dialog.downloadFailed": "ההורדה האחרונה נכשלה. אם היא תיכשל שוב, יש ליצור קשר עם מנהל המארח.",
   "server.update.dialog.restartStep": "הפעלה מחדש של {name}",
   "server.update.dialog.restartPending": "חברים מאבדים את החיבור לכדקה.",
   "server.update.dialog.restartWaiting": "ממתין לסיום: {reasons}.",
@@ -882,8 +930,18 @@ export const messages = {
   "server.update.reason.fileTransfer": "העברת קבצים",
   "server.update.reason.browserControl": "שליטה בדפדפן על ידי סוכן",
   "server.update.reason.updateOperation": "שלב עדכון אחר",
+  "server.update.reason.temporarySpace": "מקום פנוי לקבצים זמניים בשרת",
   "server.update.reason.initialization": "הפעלת OpenBot",
   "server.update.reason.openQuestion": "תשובה לשאלה של סוכן",
+  "server.update.reason.computerInUse": "סיום השימוש שלך במחשב",
+  "server.update.reason.unsavedWork": "טקסט או קבצים שלא נשמרו",
+  "server.update.reason.openWindow": "חלון פתוח של OpenBot",
+  "server.update.reason.openTerminal": "מסוף פתוח",
+  "server.update.reason.voiceCall": "שיחה קולית או הקלטה",
+  "server.update.reason.battery": "חיבור למטען",
+  "server.update.reason.routineDue": "שגרה שמתחילה בקרוב",
+  "server.update.reason.releaseCheck": "בדיקה של הגרסה",
+  "server.update.reason.clientUse": "אדם שמשתמש בשרת הזה",
   "server.update.reason.other": "עבודה אחרת",
   "server.restartNotice.waitingTitle": "{name} יופעל מחדש כדי להתקין עדכון",
   "server.restartNotice.waitingVersionTitle": "{name} יופעל מחדש כדי להתקין את OpenBot {version}",
@@ -973,7 +1031,7 @@ export const messages = {
   "server.computer.approve.computerUse": "שימוש בעכבר, במקלדת ובמסך של המחשב הזה: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "דחייה",
   "server.computer.approve.allow": "אישור",
-  "server.computer.approve.always": "אישור תמיד לסוכן הזה",
+  "server.computer.approve.always": "לאשר את הסוכן הזה עד לכיבוי השיתוף",
   "server.settings.computerName": "שם המחשב",
   "server.settings.computerNameDescription":
     "הסוכנים משתמשים בשם הזה עבור המחשב הזה. כל השרתים שמשתפים איתם את המחשב רואים את אותו השם. אפשר להשאיר ריק כדי להשתמש בשם המערכת.",

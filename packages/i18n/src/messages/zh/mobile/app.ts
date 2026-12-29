@@ -2,7 +2,6 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/app";
 
 export const messages = {
-  "mobile.app.route.scanQrCode": "扫一扫二维码",
   "mobile.app.route.actionsNeeded": "需要处理",
   "mobile.app.route.newChannel": "新频道",
   "mobile.app.route.createAgent": "创建智能体",
@@ -14,7 +13,6 @@ export const messages = {
   "mobile.app.route.about": "关于 OpenBot",
   "mobile.app.route.support": "获取支持",
   "mobile.app.route.supportLog": "支持日志",
-  "mobile.app.route.hiddenChats": "已隐藏的聊天",
   "mobile.app.route.share": "分享",
   "mobile.app.route.deletedChannels": "被删除的频道",
   "mobile.app.route.cropPhoto": "移动和缩放",
@@ -93,4 +91,5 @@ export const messages = {
   "mobile.app.rate.feedbackThanks": "谢谢，我们会阅读每一条消息。",
   "mobile.app.rate.openFailed": "无法打开页面。",
   "mobile.app.notification.unreadable": "你有一条新通知。打开 OpenBot 查看。",
+  "mobile.app.screenError.title": "无法打开此屏幕",
 } as const satisfies PartialTranslation<typeof source>;

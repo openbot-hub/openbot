@@ -1,5 +1,6 @@
 import { rankAgentMentions } from "@openbot/contracts/agent-mention-rank";
 import { EVERYONE_MENTION } from "@openbot/contracts/chat-tag-references";
+import { foldSearchText } from "@openbot/contracts/search-text";
 import { GlassView } from "expo-glass-effect";
 import { router, useIsFocused } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
@@ -42,6 +43,7 @@ import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import type { ChatBubbleMessage } from "@/features/chat/model/chat-messages";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
+import { useStateLayer } from "@/shared/components/states/state-layer-store";
 import {
   COMPOSER_FIELD_VERTICAL_PADDING,
   COMPOSER_TOOLBAR_HEIGHT,
@@ -91,6 +93,7 @@ import {
 } from "../model/composer-field";
 import { applyMarkdownListEdit, markdownListReturn } from "../model/composer-lists";
 import { largePastedText } from "../model/composer-paste";
+import { type InlinePrediction, withoutInlinePrediction } from "../model/composer-prediction";
 import { createComposerSendGate } from "../model/composer-send";
 import { type MentionSkill, suggestMentionSkills } from "../model/mention-skills";
 import { composerAction } from "../model/voice-dictation";
@@ -104,21 +107,20 @@ import { addPastedFiles, ComposerPasteTarget, type PastedFiles } from "./compose
 import type { ComposerVoice } from "./composer-voice";
 import { ScanCropEditor } from "./scan-crop-editor";
 import type { ChatAttachments, ScanCrop } from "./use-chat-attachments";
-import type { ComposerDictation } from "./use-composer-dictation";
+import { type ComposerDictation, showNoWordsNotice } from "./use-composer-dictation";
 import { VoiceCallBar } from "./voice-call-bar";
 
 const MAX_INPUT_LINES = 5;
 const ROW_CONTROL_INSET = 48;
 const FIELD_INSET = 16;
 const BAR_INSET = 16;
-const TOOLBAR_HEIGHT = COMPOSER_TOOLBAR_HEIGHT;
-const FIELD_VERTICAL_PADDING = COMPOSER_FIELD_VERTICAL_PADDING;
 const ATTACHMENT_BLOCK_HEIGHT = 120;
 const SHAPE_DURATION = 120;
 const CONTROL_SIZE = 40;
 const TOOLBAR_PADDING = 8;
 const CONTROL_GAP = 4;
 const REST_TEXT_GAP = 10;
+const SUGGESTION_HINT_GAP = 8;
 const REST_CONTROL_SCALE = 0.8;
 
 const VOICE_BUTTON_SIZE = 64;
@@ -136,6 +138,8 @@ const PLACEHOLDER_OUT = FadeOut.duration(PLACEHOLDER_DURATION)
 
 export interface ChatComposerProps {
   sendLabel?: string;
+  fieldLabel?: string;
+  sendsEmpty?: boolean;
   action: ViewStyle["backgroundColor"];
   actionForeground: ViewStyle["backgroundColor"];
   agentName: string;
@@ -170,7 +174,7 @@ export interface ChatComposerProps {
   onCancelReply: () => void;
   voice?: ComposerVoice;
   dictation?: ComposerDictation;
-  voiceAccent?: { fill: string; glyph: string; tint: string; lightGlyph?: boolean };
+  voiceAccent?: { fill: string; glyph: string; lightGlyph?: boolean };
   voiceAvatar?: ReactNode;
   voicePalette?: VoicePalette;
   contextMeter?: ComposerContextMeter;
@@ -201,6 +205,8 @@ const FOCUS_RETRY_MS = 1500;
 const FOCUS_RETRY_INTERVAL_MS = 100;
 const REPLY_KEYBOARD_WAIT_MS = 400;
 
+const stateSheetOpen = () => useStateLayer.getState().sheets.length > 0;
+
 function useDictationSend() {
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
@@ -230,6 +236,8 @@ function useDictationSend() {
 
 export const ChatComposer = memo(function ChatComposer({
   sendLabel,
+  fieldLabel,
+  sendsEmpty = false,
   action,
   actionForeground,
   agentName,
@@ -303,16 +311,21 @@ export const ChatComposer = memo(function ChatComposer({
     mentionEveryone && query && !skillsOnly && matchesEveryone(query.query, t("mobile.chat.composer.everyone")),
   );
   const addressSuggestionCount = suggestions.length + (everyoneSuggested ? 1 : 0);
+  const referenceNeedle = foldSearchText(query?.query.trim() ?? "");
   const referenceSuggestions =
     query && !skillsOnly
       ? mentionReferences
-          .filter((reference) =>
-            `${reference.name} ${reference.search}`.toLocaleLowerCase().includes(query.query.trim()),
-          )
+          .filter((reference) => foldSearchText(`${reference.name} ${reference.search}`).includes(referenceNeedle))
           .slice(0, 8)
       : [];
   const tagSuggestions = [...referenceSuggestions, ...skillSuggestions];
-  const hasDraft = Boolean(draft.trim()) || files.length > 0;
+  const inlinePrediction = useRef<InlinePrediction | null>(null);
+  const [shownPrediction, setShownPrediction] = useState<InlinePrediction | null>(null);
+  const keepInlinePrediction = (prediction: InlinePrediction | null) => {
+    inlinePrediction.current = prediction;
+    setShownPrediction(prediction);
+  };
+  const hasDraft = Boolean(withoutInlinePrediction(draft, shownPrediction).trim()) || files.length > 0;
   const inputRef = useRef<TextInputInstance>(null);
   const isFocused = useIsFocused();
   const latestTextRef = useRef(draft);
@@ -435,7 +448,7 @@ export const ChatComposer = memo(function ChatComposer({
   const tallField = hasTallScript(displayText);
   const fieldLineHeight = tallField ? undefined : 22;
   const fieldTextHeight = tallField ? wrap.height : Math.min(MAX_INPUT_LINES, wrap.lines) * lineHeight;
-  const fieldHeight = Math.max(TOOLBAR_HEIGHT, fieldTextHeight + FIELD_VERTICAL_PADDING);
+  const fieldHeight = Math.max(COMPOSER_TOOLBAR_HEIGHT, fieldTextHeight + COMPOSER_FIELD_VERTICAL_PADDING);
   const attachmentsOpen = files.length > 0;
   const reducedMotion = useReducedMotion();
   const shapeDuration = reducedMotion ? 0 : SHAPE_DURATION;
@@ -447,7 +460,7 @@ export const ChatComposer = memo(function ChatComposer({
     : (shownSuggestion ?? placeholder ?? t("mobile.chat.composer.ask", { name: agentName }));
   const cardWidth = barWidth - BAR_INSET * 2;
   const restHeight = restingComposerHeight(fontScale);
-  const restControlOffset = (TOOLBAR_HEIGHT - restHeight) / 2;
+  const restControlOffset = (COMPOSER_TOOLBAR_HEIGHT - restHeight) / 2;
   const restControlShift = TOOLBAR_PADDING + (CONTROL_SIZE - restHeight) / 2;
   const restControlDrawn = CONTROL_SIZE * REST_CONTROL_SCALE;
   const restTextInset = (restHeight - restControlDrawn) / 2 + restControlDrawn + REST_TEXT_GAP;
@@ -586,7 +599,7 @@ export const ChatComposer = memo(function ChatComposer({
     return {
       opacity: interpolate(voiced, [0, 0.4], [1, 0], Extrapolation.CLAMP),
       height: height + (VOICE_BUTTON_SIZE - height) * voiced,
-      marginBottom: interpolate(stackedValue.get(), [0, 1], [0, TOOLBAR_HEIGHT]) * (1 - voiced),
+      marginBottom: interpolate(stackedValue.get(), [0, 1], [0, COMPOSER_TOOLBAR_HEIGHT]) * (1 - voiced),
     };
   });
   const openTextOffset = leadingInset - FIELD_INSET;
@@ -659,14 +672,11 @@ export const ChatComposer = memo(function ChatComposer({
     if (announcedSuggestions.current === announcement) return;
     announcedSuggestions.current = announcement;
     if (!suggestionsVisible) return;
-    AccessibilityInfo.announceForAccessibility(
-      suggestionCount === 1 ? "1 teammate suggestion" : `${suggestionCount} teammate suggestions`,
-    );
-  }, [suggestionsVisible, suggestionCount, query?.query]);
+    AccessibilityInfo.announceForAccessibility(t("mobile.chat.composer.suggestionCount", { count: suggestionCount }));
+  }, [suggestionsVisible, suggestionCount, query?.query, t]);
 
   const busy = preparing || sendingDictation || dictation?.phase === "starting";
-  const attachmentsBlocked = disabled || preparing || sendingDictation;
-  const leadingBlocked = attachmentsBlocked;
+  const leadingBlocked = disabled || preparing || sendingDictation;
   const [warningColor, dangerColor] = useCSSVariable(["--openbot-warning", "--openbot-danger"]);
   const contextAlert =
     contextMeter &&
@@ -696,7 +706,7 @@ export const ChatComposer = memo(function ChatComposer({
       composerBottomGap(bottomInset) +
       (restingPlus
         ? restHeight
-        : fieldHeight + (stacked ? TOOLBAR_HEIGHT : 0) + (attachmentsOpen ? ATTACHMENT_BLOCK_HEIGHT : 0)),
+        : fieldHeight + (stacked ? COMPOSER_TOOLBAR_HEIGHT : 0) + (attachmentsOpen ? ATTACHMENT_BLOCK_HEIGHT : 0)),
   };
   const cameraRequest = attachments?.cameraRequest ?? 0;
   const handledCameraRequest = useRef(cameraRequest);
@@ -709,7 +719,7 @@ export const ChatComposer = memo(function ChatComposer({
   }, [attachments, cameraRequest]);
   const control = composerAction({
     disabled,
-    hasDraft: hasDraft || dictationBusy,
+    hasDraft: hasDraft || dictationBusy || sendsEmpty,
     busy,
     canStop: Boolean(onStop),
     stopping,
@@ -726,6 +736,7 @@ export const ChatComposer = memo(function ChatComposer({
     sendGate.edit();
     if (!editAfterDictation.current) return;
     editAfterDictation.current = false;
+    if (stateSheetOpen()) return;
     inputRef.current?.focus();
   }, [dictationBusy, sendingDictation, sendGate]);
   const finishDictation = useCallback(() => {
@@ -767,9 +778,13 @@ export const ChatComposer = memo(function ChatComposer({
     if (draft !== null) latestTextRef.current = draft;
     const { blocked, attachments } = draftState.current;
     const empty = attachments === 0 && !latestTextRef.current.trim();
+    if (empty && draft !== null && !deferredExit.current && !stateSheetOpen() && showNoWordsNotice()) {
+      inputRef.current?.blur();
+      return false;
+    }
     if (empty || blocked || draft === null) {
       editAfterDictation.current = !empty || !deferredExit.current;
-      return empty;
+      return empty && !stateSheetOpen();
     }
     sendGate.edit();
     const sent = await sendAndCloseField(draft);
@@ -782,8 +797,9 @@ export const ChatComposer = memo(function ChatComposer({
     if (dictation?.busy) {
       void submitDictation(() => commitSpeech(dictation));
     } else {
-      const draft = latestTextRef.current;
-      void sendAndCloseField(fieldText === undefined ? draft : editMentionDraft(draft, fieldText));
+      const source = latestTextRef.current;
+      const draft = fieldText === undefined ? source : editMentionDraft(source, fieldText);
+      void sendAndCloseField(withoutInlinePrediction(draft, inlinePrediction.current));
     }
   }
 
@@ -1095,11 +1111,15 @@ export const ChatComposer = memo(function ChatComposer({
                 <Animated.View
                   style={[{ position: "absolute", left: FIELD_INSET, right: FIELD_INSET, bottom: 0 }, fieldSlideStyle]}
                 >
-                  <ComposerPasteTarget onPasteFiles={pasteFiles} onSubmitKey={submitKey}>
+                  <ComposerPasteTarget
+                    onPasteFiles={pasteFiles}
+                    onSubmitKey={submitKey}
+                    onInlinePrediction={keepInlinePrediction}
+                  >
                     <TextInput
                       ref={inputRef}
                       nativeID="chat-composer-input"
-                      accessibilityLabel={t("mobile.chat.composer.messageAgent", { name: agentName })}
+                      accessibilityLabel={fieldLabel ?? t("mobile.chat.composer.messageAgent", { name: agentName })}
                       accessibilityHint={
                         shownSuggestion
                           ? t("mobile.chat.composer.suggestionHint", { text: shownSuggestion })
@@ -1123,15 +1143,16 @@ export const ChatComposer = memo(function ChatComposer({
                         minWidth: 0,
                         fontSize: 16,
                         lineHeight: fieldLineHeight,
-                        paddingVertical: FIELD_VERTICAL_PADDING / 2,
+                        paddingVertical: COMPOSER_FIELD_VERTICAL_PADDING / 2,
                         textAlignVertical: "top",
                         ...fieldDirection,
                       }}
-                      onSelectionChange={({ nativeEvent }) =>
-                        setCursor(
-                          nativeEvent.selection.start === nativeEvent.selection.end ? nativeEvent.selection.end : -1,
-                        )
-                      }
+                      onSelectionChange={({ nativeEvent: { selection } }) => {
+                        const caret = selection.start === selection.end ? selection.end : -1;
+                        if (inlinePrediction.current && caret !== inlinePrediction.current.start)
+                          keepInlinePrediction(null);
+                        setCursor(caret);
+                      }}
                       onFocus={() => {
                         sendGate.focus();
                         setFocused(true);
@@ -1220,6 +1241,7 @@ export const ChatComposer = memo(function ChatComposer({
                         position: "absolute",
                         left: FIELD_INSET,
                         right: trailingInset,
+                        maxWidth: rowTextWidth,
                         top: 0,
                         bottom: 0,
                         justifyContent: "center",
@@ -1249,7 +1271,14 @@ export const ChatComposer = memo(function ChatComposer({
                           <NativeText
                             numberOfLines={1}
                             className="font-sans"
-                            style={{ flexShrink: 0, marginStart: 8, color: String(muted), fontSize: 13, opacity: 0.7 }}
+                            style={{
+                              flexShrink: 0,
+                              maxWidth: rowTextWidth - SUGGESTION_HINT_GAP,
+                              marginStart: SUGGESTION_HINT_GAP,
+                              color: String(muted),
+                              fontSize: 13,
+                              opacity: 0.7,
+                            }}
                           >
                             {t("mobile.chat.composer.suggestionUse")}
                           </NativeText>
@@ -1269,7 +1298,7 @@ export const ChatComposer = memo(function ChatComposer({
                   left: 0,
                   right: 0,
                   bottom: 0,
-                  height: TOOLBAR_HEIGHT,
+                  height: COMPOSER_TOOLBAR_HEIGHT,
                   flexDirection: "row",
                   alignItems: "center",
                   justifyContent: "flex-end",
