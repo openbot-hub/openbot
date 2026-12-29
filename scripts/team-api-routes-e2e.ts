@@ -1240,7 +1240,7 @@ import {
 import { RemoteChatContentPreferenceStore } from "../src/main/remote-chat-content-preference-store";
 import { createRemoteControlPolicyStore } from "../src/main/remote-control-policy-store";
 import { downloadTransferInParts, uploadTransferInParts } from "../src/main/remote-instance-transfer-chunks";
-import { remoteSiblingPath, writeRemotePage } from "../src/main/remote-page-files";
+import { remotePreviewFiles, remoteSiblingPath, writeRemotePage } from "../src/main/remote-page-files";
 import { RemoteRequestError } from "../src/main/remote-server-errors";
 import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import { ServerSharedInstructionsPreferenceStore } from "../src/main/server-shared-instructions-preference-store";
@@ -26817,18 +26817,19 @@ try {
     });
     const pageCopy = join(root, "remote-page-copy");
     const pageRequests: string[] = [];
+    const downloadPageFile = async (siblingPath: string) => {
+      const remotePath = remoteSiblingPath(pagePath, siblingPath);
+      pageRequests.push(remotePath);
+      const reply = await call("GET", `${TEAM_API_ROUTES.sharedFiles}?path=${encodeURIComponent(remotePath)}`, {
+        token: bobToken,
+      });
+      if (reply.status !== 200) throw new Error(`The page file request got ${reply.status}.`);
+      return new TextEncoder().encode(reply.text);
+    };
     const pageCopyPath = await writeRemotePage(
       pageCopy,
       { name: "index.html", bytes: new TextEncoder().encode(pageReply.text) },
-      async (siblingPath) => {
-        const remotePath = remoteSiblingPath(pagePath, siblingPath);
-        pageRequests.push(remotePath);
-        const reply = await call("GET", `${TEAM_API_ROUTES.sharedFiles}?path=${encodeURIComponent(remotePath)}`, {
-          token: bobToken,
-        });
-        if (reply.status !== 200) throw new Error(`The page file request got ${reply.status}.`);
-        return new TextEncoder().encode(reply.text);
-      },
+      downloadPageFile,
     );
     const copied = (path: string) =>
       existsSync(join(pageCopy, path)) ? readFileSync(join(pageCopy, path), "utf8") : null;
@@ -26851,6 +26852,24 @@ try {
         readdirSync(pageCopy, { recursive: true }).every((entry) => !String(entry).includes("secret")) &&
         !existsSync(join(root, "outside.css")),
       { pageReply: summary(pageReply), pageRequests, copy: readdirSync(pageCopy, { recursive: true }) },
+    );
+    pageRequests.length = 0;
+    const previewFolder = join(root, "remote-page-preview");
+    const previewFiles = await remotePreviewFiles(previewFolder, downloadPageFile);
+    const requestsAtOpen = pageRequests.length;
+    const prepared = await Promise.all(
+      ["css/site.css", "css/site.css", "missing.js"].map((path) => previewFiles?.prepare(path)),
+    );
+    previewFiles?.stop();
+    const afterStop = await previewFiles?.prepare("app.js");
+    check(
+      "a preview of a shared HTML page gets a file only when the page asks for it, one time, and none after it closes",
+      requestsAtOpen === 0 &&
+        isDeepStrictEqual(prepared, [true, true, false]) &&
+        afterStop === false &&
+        isDeepStrictEqual(pageRequests.toSorted(), ["page/css/site.css", "page/missing.js"]) &&
+        readFileSync(join(previewFolder, "css", "site.css"), "utf8").includes("body.woff2"),
+      { requestsAtOpen, prepared, afterStop, pageRequests },
     );
   }
 
