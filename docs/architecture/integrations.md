@@ -192,6 +192,11 @@ and generations into a Higgsfield project, because Higgsfield answers "Project n
 project that exists. Other agents do not get this text. The rule is an instruction to the model;
 OpenBot does not change the calls.
 
+An agent with an MCP server at `mcp.trello.com` gets `TRELLO_GUEST_BOARD_RULE` in the same way (#42618).
+Trello's server does not support board guests and answers "resource not found or no access", so agents
+told the user to share the board again. Remove the rule, the sentence in the Trello listing and the
+answer in `apps/auth-api/src/content/plugins/trello.ts` when Trello supports board guests.
+
 ## Remote sign-in: the callback relay
 
 The user is connected to a joined server, for example a cloud server. The host starts the sign-in,

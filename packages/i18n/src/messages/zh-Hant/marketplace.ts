@@ -534,7 +534,7 @@ export const messages = {
   "marketplace.plugin.ticktick.prompt.week": "我上週完成了哪些 TickTick 任務？",
   "marketplace.plugin.trello.tagline": "看板、清單和卡片",
   "marketplace.plugin.trello.description":
-    "Trello 讓助手搜尋和讀取看板、清單、卡片、清單和評論，建立看板和卡片，移動清單和卡片，將卡片標記為完成，並新增清單、評論和標籤。助手還可以讀取和新增使用者 Trello 收件箱中的卡片，並讀取 Planner 中的日程，這些日程可能來自已連線的 Google 或 Outlook 日曆。每位使用者透過瀏覽器登入自己的 Trello 帳號，並在授權頁面上選擇工作區。助手在這些工作區中擁有與使用者相同的權限。助手可以歸檔卡片和清單，但伺服器無法永久刪除任何內容。",
+    "Trello 讓助手搜尋和讀取看板、清單、卡片、清單和評論，建立看板和卡片，移動清單和卡片，將卡片標記為完成，並新增清單、評論和標籤。助手還可以讀取和新增使用者 Trello 收件箱中的卡片，並讀取 Planner 中的日程，這些日程可能來自已連線的 Google 或 Outlook 日曆。每位使用者透過瀏覽器登入自己的 Trello 帳號，並在授權頁面上選擇工作區。助手在這些工作區中擁有與使用者相同的權限。助手可以歸檔卡片和清單，但伺服器無法永久刪除任何內容。如果使用者只是看板的訪客，而不是工作區成員，Trello 不會向助手開放該看板。要使用這樣的看板，請以成員身份加入其工作區。",
   "marketplace.plugin.trello.app": "透過 Trello 的 MCP 伺服器和瀏覽器登入，提供看板、清單和卡片。",
   "marketplace.plugin.trello.prompt.myCards": "哪些 Trello 卡片分配給了我？",
   "marketplace.plugin.trello.prompt.board": "總結我的 Trello 看板上正在進行的工作。",

@@ -36,6 +36,11 @@ export const TRELLO_PLUGIN_GUIDE: PluginGuide = {
         "The agent can use only the workspaces that you approve, and it has the same permissions as your Trello account in them. It can create, change, move and archive cards and lists, but it cannot delete anything permanently. It cannot upload local files: attachments must be web links. To change the access later, disconnect Trello and connect it again.",
     },
     {
+      question: "Why can't the agent find a Trello board that I can open?",
+      answer:
+        "There are two likely reasons. The first is that you are only a guest on the board, not a member of its workspace: the Trello MCP server does not support board guests. The second is that you did not select its workspace on the consent screen. Join the workspace as a member if you are a guest, then disconnect Trello, connect it again and select that workspace.",
+    },
+    {
       question: "What data does Trello get, and what can an admin control?",
       answer:
         "Trello gets the requests that the agent sends, and the results go back to the agent. Your workspaces, conversations and files stay on the computer that runs OpenBot. The server works on every Trello plan, but some tools need a paid plan: focus time in Planner needs Premium or Enterprise. Enterprise admins can turn off read or write access, or block the connection, in Atlassian Administration.",
@@ -50,6 +55,10 @@ export const TRELLO_PLUGIN_GUIDE: PluginGuide = {
       label: "Atlassian: trello-mcp-server on GitHub",
       url: "https://github.com/atlassian/trello-mcp-server",
     },
+    {
+      label: "Atlassian Community: Trello MCP server announcement, with the answer about board guests",
+      url: "https://community.atlassian.com/forums/discussion/3265925/update-multi-workspace-comments-and-more-introducing-the-official-trello-mcp-server",
+    },
   ],
-  checkedAt: "2026-10-27",
+  checkedAt: "2026-12-27",
 };

@@ -149,6 +149,10 @@ const NO_CODEX_OWN_SERVERS: CodexOwnServers = { disabled: {}, transports: {}, re
 
 const RUNTIME_RELOADED_ON_RESUME: ReadonlySet<AgentProvider> = new Set(["claude"]);
 
+function isTrelloServer({ transport, url }: McpServerConfig): boolean {
+  return transport === "http" && URL.canParse(url) && new URL(url).hostname === "mcp.trello.com";
+}
+
 function hasComputerUse(mcpServers: readonly McpServerConfig[]): boolean {
   return mcpServers.some((config) => config.id === COMPUTER_USE_MCP_SERVER_ID);
 }
@@ -2124,6 +2128,7 @@ export class ThreadLifecycle {
       httpMcpServers: mcpServers.some((config) => config.transport === "http"),
       mcpApps: mcpServers.some((config) => config.id !== COMPUTER_USE_MCP_SERVER_ID),
       higgsfieldApp: mcpServers.some(isHiggsfieldServer),
+      trelloApp: mcpServers.some(isTrelloServer),
       deferredMcpServers:
         client.provider === "codex"
           ? searchableMcpServers(mcpServers).map((config) => config.name)

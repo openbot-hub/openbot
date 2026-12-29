@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "98d46d3ab519ff7792514bed9d3e9fe5560604ed900a8c5a55f17f58791a4264",
+  catalogSha256: "0e803f3bd67ddb36b4c2793cb3fafbcad2e8a0606f64ed2785b310b15a62ce98",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -28,7 +28,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "atlassian", version: "1.0.0", featured: false },
     { slug: "todoist", version: "1.0.0", featured: false },
     { slug: "ticktick", version: "1.0.0", featured: false },
-    { slug: "trello", version: "1.0.0", featured: false },
+    { slug: "trello", version: "1.0.1", featured: false },
     { slug: "gmail", version: "1.0.0", featured: false },
     { slug: "google-calendar", version: "1.0.0", featured: false },
     { slug: "google-drive", version: "1.0.0", featured: false },
@@ -632,11 +632,11 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     name: "Trello",
     tagline: "Boards, lists and cards",
     description:
-      "Trello lets agents search and read boards, lists, cards, checklists and comments, create boards and cards, move lists and cards, mark cards done, and add checklists, comments and labels. Agents can also read and add cards in the user's Trello Inbox, and read Planner events, which can come from a connected Google or Outlook calendar. Each user signs in to their own Trello account through the browser and chooses the workspaces on a consent screen. Agents get the same permissions as the user in those workspaces. They can archive cards and lists, but the server cannot delete anything permanently.",
+      "Trello lets agents search and read boards, lists, cards, checklists and comments, create boards and cards, move lists and cards, mark cards done, and add checklists, comments and labels. Agents can also read and add cards in the user's Trello Inbox, and read Planner events, which can come from a connected Google or Outlook calendar. Each user signs in to their own Trello account through the browser and chooses the workspaces on a consent screen. Agents get the same permissions as the user in those workspaces. They can archive cards and lists, but the server cannot delete anything permanently. Trello does not give agents the boards where the user is only a guest and not a member of the workspace. To use such a board, join its workspace as a member.",
     category: "productivity",
     creatorName: "Atlassian",
     iconUrl: "https://trello.com/favicon.ico",
-    version: "1.0.0",
+    version: "1.0.1",
     prompts: [
       { id: "prompt-my-cards", text: "Which Trello cards are assigned to me?" },
       { id: "prompt-board", text: "Summarize what is in progress on my Trello board." },

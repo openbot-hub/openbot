@@ -301,6 +301,7 @@ export interface DeveloperInstructionOptions {
   httpMcpServers?: boolean;
   mcpApps?: boolean;
   higgsfieldApp?: boolean;
+  trelloApp?: boolean;
   deferredMcpServers?: readonly string[];
   mcpToolsByToolCall?: boolean;
   catalogAsMcpTools?: boolean;
@@ -318,6 +319,9 @@ export interface DeveloperInstructionOptions {
 
 const HIGGSFIELD_PROJECT_RULE =
   "Higgsfield: list_projects also returns contest projects (surface contests). For them, get_project and get_project_brief answer Project not found: this is not missing access and needs no sign-in or browser. Work through the project's root folder, whose id is the project id: read it with get_folder, attach files with attach_project_assets (a video is video_input; media_input answers Cinema resource not found), and confirm them with list_project_assets. To generate for any project that the user names, send its folder id as params.folder_id, not project_id. If the folder is refused, do not generate without it: that spends credits on a file outside the project. Stop and tell the user. After you generate, confirm with list_project_assets that the file is in the project.";
+
+const TRELLO_GUEST_BOARD_RULE =
+  "Trello: its tools do not reach a board where the user is only a guest and not a member of the workspace, or a workspace that the user did not select at sign-in. When a board is missing or answers not found or no access, check its name or link, then give both as likely reasons, not as fact; sharing the board again does not help, and a new sign-in helps only for a workspace that was not selected. Offer to open the board on the Trello website in your browser; else the user can join the workspace as a member, connect Trello again and select it.";
 
 export type InstructionsFileText = Pick<PromptInstructionsFile, "fileName" | "text" | "truncated">;
 
@@ -901,6 +905,7 @@ export function developerInstructionParts(
           ]
         : []),
       ...(options.higgsfieldApp ? [HIGGSFIELD_PROJECT_RULE] : []),
+      ...(options.trelloApp ? [TRELLO_GUEST_BOARD_RULE] : []),
       ...(options.deferredMcpServers?.length
         ? [
             agent.provider === "opencode"

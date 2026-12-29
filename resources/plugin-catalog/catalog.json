@@ -10,7 +10,7 @@
     { "slug": "atlassian", "version": "1.0.0", "featured": false },
     { "slug": "todoist", "version": "1.0.0", "featured": false },
     { "slug": "ticktick", "version": "1.0.0", "featured": false },
-    { "slug": "trello", "version": "1.0.0", "featured": false },
+    { "slug": "trello", "version": "1.0.1", "featured": false },
     { "slug": "gmail", "version": "1.0.0", "featured": false },
     { "slug": "google-calendar", "version": "1.0.0", "featured": false },
     { "slug": "google-drive", "version": "1.0.0", "featured": false },
