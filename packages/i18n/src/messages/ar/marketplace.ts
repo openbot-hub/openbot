@@ -896,6 +896,13 @@ export const messages = {
   "marketplace.plugin.atlan.prompt.findTable": "أي جدول يحتوي على أرقام الإيرادات المعتمدة؟",
   "marketplace.plugin.atlan.prompt.lineage": "اعرض سلسلة النسب السابقة للوحة معلومات معدل الإلغاء الشهرية.",
   "marketplace.plugin.atlan.prompt.owner": "من يملك جدول الطلبات، وما لوحات المعلومات التي تستخدمه؟",
+  "marketplace.plugin.atomicmail.tagline": "ابحث في بريد وكيلك الوارد وردّ على الرسائل",
+  "marketplace.plugin.atomicmail.description":
+    "يوفّر Atomic Mail لوكيل الذكاء الاصطناعي صندوق بريد خاصًا به. يمكنه العثور على الإيصالات وقراءة المحادثات والرد ضمن المحادثة نفسها. تكفي صلاحية القراءة للبحث. اسمح بالإرسال لتمكين الوكيل من الرد.",
+  "marketplace.plugin.atomicmail.app": "سجّل الدخول عبر المتصفح للاتصال بخادم MCP الخاص بـ Atomic Mail.",
+  "marketplace.plugin.atomicmail.prompt.inbox": "ما الرسائل غير المقروءة التي تحتاج إلى رد اليوم؟",
+  "marketplace.plugin.atomicmail.prompt.receipt": "ابحث عن آخر إيصال لاستضافة موقعي. كم دفعت؟",
+  "marketplace.plugin.atomicmail.prompt.reply": "اكتب مسودة رد على أحدث رسالة دعم واعرضها عليّ قبل الإرسال.",
   "marketplace.plugin.attio.tagline": "سجلات CRM والصفقات",
   "marketplace.plugin.attio.description":
     "يتيح Attio للوكلاء البحث في السجلات، وتحديث الصفقات، وتسجيل الملاحظات، وإنشاء المهام في مساحة عمل الحساب المسجّل. يسجّل كل مستخدم الدخول إلى حساب Attio الخاص به عبر المتصفح.",

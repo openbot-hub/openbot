@@ -839,6 +839,13 @@ export const messages = {
   "marketplace.plugin.atlan.prompt.findTable": "ตารางไหนเก็บตัวเลขรายได้ที่รับรองแล้ว",
   "marketplace.plugin.atlan.prompt.lineage": "แสดง lineage ต้นทางของแดชบอร์ด churn รายเดือน",
   "marketplace.plugin.atlan.prompt.owner": "ใครเป็นเจ้าของตาราง orders และแดชบอร์ดไหนใช้ตารางนี้",
+  "marketplace.plugin.atomicmail.tagline": "ค้นหาและตอบอีเมลจากกล่องจดหมายของเอเจนต์",
+  "marketplace.plugin.atomicmail.description":
+    "Atomic Mail มอบกล่องอีเมลส่วนตัวให้เอเจนต์ AI ของคุณ เอเจนต์ค้นหาใบเสร็จ อ่านบทสนทนา และตอบกลับในชุดข้อความเดิมได้ การค้นหาใช้สิทธิ์อ่านอย่างเดียว หากต้องการให้ตอบกลับ ให้เปิดสิทธิ์ส่งอีเมลด้วย",
+  "marketplace.plugin.atomicmail.app": "ลงชื่อเข้าใช้ผ่านเบราว์เซอร์เพื่อเชื่อมต่อกับเซิร์ฟเวอร์ MCP ของ Atomic Mail",
+  "marketplace.plugin.atomicmail.prompt.inbox": "มีอีเมลที่ยังไม่ได้อ่านฉบับไหนบ้างที่ต้องตอบวันนี้",
+  "marketplace.plugin.atomicmail.prompt.receipt": "หาใบเสร็จค่าโฮสติ้งล่าสุดให้หน่อย ฉันจ่ายไปเท่าไร",
+  "marketplace.plugin.atomicmail.prompt.reply": "ร่างคำตอบสำหรับอีเมลฝ่ายสนับสนุนฉบับล่าสุดให้หน่อย ขอดูก่อนส่ง",
   "marketplace.plugin.attio.tagline": "ระเบียน CRM และดีล",
   "marketplace.plugin.attio.description":
     "Attio ให้เอเจนต์ค้นหาระเบียน อัปเดตดีล บันทึกโน้ต และสร้างงานในเวิร์กสเปซของบัญชีที่ลงชื่อเข้าใช้ ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี Attio ของตัวเองผ่านเบราว์เซอร์",

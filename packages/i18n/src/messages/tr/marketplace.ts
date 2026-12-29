@@ -929,6 +929,14 @@ export const messages = {
   "marketplace.plugin.atlan.prompt.findTable": "Onaylı gelir rakamlarını hangi tablo tutuyor?",
   "marketplace.plugin.atlan.prompt.lineage": "Aylık müşteri kaybı panosunun yukarı akış soy ağacını göster.",
   "marketplace.plugin.atlan.prompt.owner": "Siparişler tablosunun sahibi kim ve hangi panolar onu kullanıyor?",
+  "marketplace.plugin.atomicmail.tagline": "Ajanınızın gelen kutusunda e-posta arayın ve yanıtlayın",
+  "marketplace.plugin.atomicmail.description":
+    "Atomic Mail, yapay zekâ ajanınıza kendi e-posta kutusunu verir. Ajanınız makbuzları bulabilir, yazışmaları okuyabilir ve aynı ileti dizisinde yanıt verebilir. Arama için okuma izni yeterlidir. Yanıt vermesi için gönderme izni verin.",
+  "marketplace.plugin.atomicmail.app": "Atomic Mail MCP sunucusuna bağlanmak için tarayıcınızda oturum açın.",
+  "marketplace.plugin.atomicmail.prompt.inbox": "Okunmamış e-postalardan hangilerini bugün yanıtlamalıyım?",
+  "marketplace.plugin.atomicmail.prompt.receipt": "Son barındırma makbuzumu bul. Ne kadar ödedim?",
+  "marketplace.plugin.atomicmail.prompt.reply":
+    "Son destek e-postasına bir yanıt hazırla. Göndermeden önce bana göster.",
   "marketplace.plugin.attio.tagline": "CRM kayıtları ve anlaşmalar",
   "marketplace.plugin.attio.description":
     "Attio, ajanların oturum açan hesabın çalışma alanında kayıtları aramasına, anlaşmaları güncellemesine, not kaydetmesine ve görev oluşturmasına olanak tanır. Her kullanıcı tarayıcı üzerinden kendi Attio hesabında oturum açar.",

@@ -81,6 +81,7 @@
     { "slug": "apollo", "version": "1.0.0", "featured": false },
     { "slug": "artie", "version": "1.0.0", "featured": false },
     { "slug": "atlan", "version": "1.0.0", "featured": false },
+    { "slug": "atomicmail", "version": "1.0.0", "featured": false },
     { "slug": "attio", "version": "1.0.0", "featured": false },
     { "slug": "aws-knowledge", "version": "1.0.0", "featured": false },
     { "slug": "base44", "version": "1.0.0", "featured": false },

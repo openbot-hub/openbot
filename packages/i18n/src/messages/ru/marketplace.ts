@@ -947,6 +947,14 @@ export const messages = {
   "marketplace.plugin.atlan.prompt.findTable": "В какой таблице лежат подтверждённые данные о выручке?",
   "marketplace.plugin.atlan.prompt.lineage": "Покажите, откуда берутся данные для дашборда ежемесячного оттока.",
   "marketplace.plugin.atlan.prompt.owner": "Кто владеет таблицей заказов и какие дашборды её используют?",
+  "marketplace.plugin.atomicmail.tagline": "Поиск писем и ответы из ящика агента",
+  "marketplace.plugin.atomicmail.description":
+    "У ИИ-агента будет свой почтовый ящик в Atomic Mail. Он сможет находить чеки, читать переписку и отвечать в той же цепочке. Для поиска достаточно доступа на чтение. Для ответов разрешите отправку писем.",
+  "marketplace.plugin.atomicmail.app": "Войдите через браузер, чтобы подключиться к MCP-серверу Atomic Mail.",
+  "marketplace.plugin.atomicmail.prompt.inbox": "На какие непрочитанные письма нужно ответить сегодня?",
+  "marketplace.plugin.atomicmail.prompt.receipt": "Найди последний чек за хостинг. Сколько я заплатил?",
+  "marketplace.plugin.atomicmail.prompt.reply":
+    "Подготовь ответ на последнее письмо в поддержку. Покажи мне текст перед отправкой.",
   "marketplace.plugin.attio.tagline": "Записи CRM и сделки",
   "marketplace.plugin.attio.description":
     "Attio позволяет агентам искать записи, обновлять сделки, вести заметки и создавать задачи в рабочем пространстве вошедшего аккаунта. Каждый пользователь входит в свой аккаунт Attio через браузер.",

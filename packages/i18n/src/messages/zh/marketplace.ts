@@ -798,6 +798,13 @@ export const messages = {
   "marketplace.plugin.atlan.prompt.findTable": "哪张表存放着经过认证的收入数据？",
   "marketplace.plugin.atlan.prompt.lineage": "显示月度流失率仪表板的上游血缘。",
   "marketplace.plugin.atlan.prompt.owner": "orders 表归谁负责？哪些仪表板在使用它？",
+  "marketplace.plugin.atomicmail.tagline": "在智能体的收件箱中搜索和回复邮件",
+  "marketplace.plugin.atomicmail.description":
+    "Atomic Mail 为你的 AI 智能体提供独立邮箱。智能体可以查找收据、阅读往来邮件并在原会话中回复。搜索只需读取权限。如需回复，请授予发送权限。",
+  "marketplace.plugin.atomicmail.app": "在浏览器中登录以连接到 Atomic Mail MCP 服务器。",
+  "marketplace.plugin.atomicmail.prompt.inbox": "哪些未读邮件需要今天回复？",
+  "marketplace.plugin.atomicmail.prompt.receipt": "找出我最近一张网站托管收据。我付了多少钱？",
+  "marketplace.plugin.atomicmail.prompt.reply": "帮我起草对最新一封客服邮件的回复，发送前先给我看。",
   "marketplace.plugin.attio.tagline": "CRM 记录与交易",
   "marketplace.plugin.attio.description":
     "Attio 让助手可以在已登录账户的工作区中搜索记录，更新交易，记录备注，并创建任务。每位用户通过浏览器登录自己的 Attio 账户。",

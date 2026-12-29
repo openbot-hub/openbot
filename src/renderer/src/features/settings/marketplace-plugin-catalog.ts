@@ -3463,6 +3463,46 @@ const ATLAN: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/atlan",
 };
 
+const ATOMICMAIL: MarketplacePluginDetail = {
+  id: "plugin-atomicmail",
+  slug: "atomicmail",
+  name: "Atomic Mail",
+  tagline: "Search email and reply from your agent's inbox",
+  description:
+    "Atomic Mail gives your AI agent its own email inbox. Find receipts, read conversations and reply in the same thread. Choose read-only access for search or allow sending to reply.",
+  category: "productivity",
+  creatorName: "Atomic Mail",
+  iconUrl: "https://docs.atomicmail.ai/web-app-manifest-192x192.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-inbox", text: "Which unread emails need a reply today?" },
+    { id: "prompt-receipt", text: "Find my latest hosting receipt. How much did I pay?" },
+    { id: "prompt-reply", text: "Draft a reply to the latest support email. Show me before sending." },
+  ],
+  apps: [
+    {
+      id: "app-atomicmail-mcp",
+      name: "Atomic Mail",
+      description: "Connect to the Atomic Mail MCP server by signing in through your browser.",
+      iconUrl: "https://docs.atomicmail.ai/web-app-manifest-192x192.png",
+      server: {
+        name: "atomicmail",
+        transport: "http",
+        url: "https://mcp.atomicmail.ai/mcp",
+        auth: [{ id: "atomicmail-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://atomicmail.ai",
+  privacyPolicyUrl: "https://atomicmail.ai/privacy-policy-for-agents",
+  termsUrl: "https://atomicmail.ai/terms-of-service-agents",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/atomicmail",
+};
+
 const ATTIO: MarketplacePluginDetail = {
   id: "plugin-attio",
   slug: "attio",
@@ -11394,6 +11434,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   APOLLO,
   ARTIE,
   ATLAN,
+  ATOMICMAIL,
   ATTIO,
   AWS_KNOWLEDGE,
   BASE44,

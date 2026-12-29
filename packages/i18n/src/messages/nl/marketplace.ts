@@ -934,6 +934,16 @@ export const messages = {
   "marketplace.plugin.atlan.prompt.findTable": "Welke tabel bevat de gecertificeerde omzetcijfers?",
   "marketplace.plugin.atlan.prompt.lineage": "Toon de upstream lineage van het maandelijkse churndashboard.",
   "marketplace.plugin.atlan.prompt.owner": "Wie is eigenaar van de orders-tabel, en welke dashboards gebruiken die?",
+  "marketplace.plugin.atomicmail.tagline": "Zoek en beantwoord e-mails vanuit de inbox van je agent",
+  "marketplace.plugin.atomicmail.description":
+    "Met Atomic Mail krijgt je AI-agent een eigen mailbox. Je agent kan bonnetjes zoeken, gesprekken lezen en binnen hetzelfde gesprek reageren. Om te zoeken is leestoegang genoeg. Geef toestemming om e-mails te versturen als de agent ook mag antwoorden.",
+  "marketplace.plugin.atomicmail.app":
+    "Meld je aan via je browser om verbinding te maken met de MCP-server van Atomic Mail.",
+  "marketplace.plugin.atomicmail.prompt.inbox": "Welke ongelezen e-mails moet ik vandaag beantwoorden?",
+  "marketplace.plugin.atomicmail.prompt.receipt":
+    "Zoek mijn laatste betaalbewijs voor hosting. Hoeveel heb ik betaald?",
+  "marketplace.plugin.atomicmail.prompt.reply":
+    "Stel een antwoord op de laatste supportmail op. Laat het me zien voordat je het verstuurt.",
   "marketplace.plugin.attio.tagline": "CRM-records en deals",
   "marketplace.plugin.attio.description":
     "Met Attio zoeken agents records, werken ze deals bij, loggen ze notities en maken ze taken in de workspace van het ingelogde account. Elke gebruiker logt via de browser in op een eigen Attio-account.",

@@ -973,6 +973,14 @@ export const messages = {
   "marketplace.plugin.atlan.prompt.findTable": "Quale tabella contiene i dati certificati sui ricavi?",
   "marketplace.plugin.atlan.prompt.lineage": "Mostrami il lineage a monte della dashboard mensile del churn.",
   "marketplace.plugin.atlan.prompt.owner": "Chi è il proprietario della tabella orders, e quali dashboard la usano?",
+  "marketplace.plugin.atomicmail.tagline": "Cerca email e rispondi dalla casella del tuo agente",
+  "marketplace.plugin.atomicmail.description":
+    "Atomic Mail offre al tuo agente IA una casella di posta personale. Può trovare ricevute, leggere conversazioni e rispondere nello stesso thread. Per la ricerca basta l’accesso in lettura. Per rispondere, autorizza l’invio.",
+  "marketplace.plugin.atomicmail.app": "Accedi dal browser per connetterti al server MCP di Atomic Mail.",
+  "marketplace.plugin.atomicmail.prompt.inbox": "A quali email non lette devo rispondere oggi?",
+  "marketplace.plugin.atomicmail.prompt.receipt": "Trova la mia ultima ricevuta per l’hosting. Quanto ho pagato?",
+  "marketplace.plugin.atomicmail.prompt.reply":
+    "Prepara una risposta all’ultima email di assistenza. Mostramela prima di inviarla.",
   "marketplace.plugin.attio.tagline": "Record CRM e trattative",
   "marketplace.plugin.attio.description":
     "Attio permette agli agenti di cercare record, aggiornare trattative, registrare note e creare attività nel workspace dell'account collegato. Ogni utente accede al proprio account Attio dal browser.",

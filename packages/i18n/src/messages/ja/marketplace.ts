@@ -945,6 +945,13 @@ export const messages = {
   "marketplace.plugin.atlan.prompt.lineage": "月次の解約ダッシュボードの上流のリネージを見せてください。",
   "marketplace.plugin.atlan.prompt.owner":
     "orders テーブルのオーナーは誰ですか？これを使っているダッシュボードも教えてください。",
+  "marketplace.plugin.atomicmail.tagline": "エージェントの受信トレイでメールを検索して返信",
+  "marketplace.plugin.atomicmail.description":
+    "Atomic Mail で AI エージェント専用のメールボックスを使えます。領収書を探したり、やり取りを読んだり、同じスレッドで返信したりできます。検索には読み取り権限だけで十分です。返信するには送信を許可してください。",
+  "marketplace.plugin.atomicmail.app": "ブラウザーでサインインして Atomic Mail の MCP サーバーに接続します。",
+  "marketplace.plugin.atomicmail.prompt.inbox": "未読メールのうち、今日返信が必要なものはどれ？",
+  "marketplace.plugin.atomicmail.prompt.receipt": "ホスティング料金の最新の領収書を探して。支払額はいくら？",
+  "marketplace.plugin.atomicmail.prompt.reply": "最新のサポートメールへの返信を下書きして。送信前に見せて。",
   "marketplace.plugin.attio.tagline": "CRM のレコードとディール",
   "marketplace.plugin.attio.description":
     "Attio を使うと、エージェントはサインイン中のアカウントのワークスペースで、レコードを検索し、ディールを更新し、メモを記録し、タスクを作成できます。各ユーザーはブラウザーで自分の Attio アカウントにサインインします。",

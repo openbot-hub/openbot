@@ -853,6 +853,14 @@ export const messages = {
   "marketplace.plugin.atlan.prompt.findTable": "인증된 매출 수치가 들어 있는 테이블은 어떤 거야?",
   "marketplace.plugin.atlan.prompt.lineage": "월간 이탈 대시보드의 상위 리니지를 보여 줘.",
   "marketplace.plugin.atlan.prompt.owner": "orders 테이블은 누가 소유하고 있고, 어떤 대시보드가 이걸 써?",
+  "marketplace.plugin.atomicmail.tagline": "에이전트의 받은편지함에서 이메일 검색 및 답장",
+  "marketplace.plugin.atomicmail.description":
+    "Atomic Mail은 AI 에이전트에 전용 메일함을 제공합니다. 영수증을 찾고 대화를 읽거나 같은 대화목록에서 답장할 수 있습니다. 검색에는 읽기 권한만 있으면 됩니다. 답장하려면 전송을 허용하세요.",
+  "marketplace.plugin.atomicmail.app": "브라우저에서 로그인하여 Atomic Mail MCP 서버에 연결하세요.",
+  "marketplace.plugin.atomicmail.prompt.inbox": "읽지 않은 이메일 중 오늘 답장해야 할 메일은 뭐야?",
+  "marketplace.plugin.atomicmail.prompt.receipt": "최근 호스팅 영수증을 찾아줘. 얼마를 결제했어?",
+  "marketplace.plugin.atomicmail.prompt.reply":
+    "가장 최근 고객 지원 이메일에 보낼 답장을 작성해 줘. 보내기 전에 보여줘.",
   "marketplace.plugin.attio.tagline": "CRM 레코드와 딜",
   "marketplace.plugin.attio.description":
     "Attio를 사용하면 에이전트가 로그인한 계정의 워크스페이스에서 레코드를 검색하고, 딜을 업데이트하고, 메모를 남기고, 할 일을 만들 수 있어요. 사용자는 각자 브라우저에서 자신의 Attio 계정으로 로그인해요.",

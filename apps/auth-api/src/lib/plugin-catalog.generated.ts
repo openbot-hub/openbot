@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "98d46d3ab519ff7792514bed9d3e9fe5560604ed900a8c5a55f17f58791a4264",
+  catalogSha256: "51000773152714a2cae299f4a05eda9abe3e3701258789acc4d0daef4e3f8c8a",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -99,6 +99,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "apollo", version: "1.0.0", featured: false },
     { slug: "artie", version: "1.0.0", featured: false },
     { slug: "atlan", version: "1.0.0", featured: false },
+    { slug: "atomicmail", version: "1.0.0", featured: false },
     { slug: "attio", version: "1.0.0", featured: false },
     { slug: "aws-knowledge", version: "1.0.0", featured: false },
     { slug: "base44", version: "1.0.0", featured: false },
@@ -3314,6 +3315,40 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://atlan.com",
     privacyPolicyUrl: "https://atlan.com/privacy-policy/",
     termsUrl: "https://atlan.com/terms/",
+    skills: [],
+  },
+  atomicmail: {
+    slug: "atomicmail",
+    name: "Atomic Mail",
+    tagline: "Search email and reply from your agent's inbox",
+    description:
+      "Atomic Mail gives your AI agent its own email inbox. Find receipts, read conversations and reply in the same thread. Choose read-only access for search or allow sending to reply.",
+    category: "productivity",
+    creatorName: "Atomic Mail",
+    iconUrl: "https://docs.atomicmail.ai/web-app-manifest-192x192.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-inbox", text: "Which unread emails need a reply today?" },
+      { id: "prompt-receipt", text: "Find my latest hosting receipt. How much did I pay?" },
+      { id: "prompt-reply", text: "Draft a reply to the latest support email. Show me before sending." },
+    ],
+    apps: [
+      {
+        id: "app-atomicmail-mcp",
+        name: "Atomic Mail",
+        description: "Connect to the Atomic Mail MCP server by signing in through your browser.",
+        iconUrl: "https://docs.atomicmail.ai/web-app-manifest-192x192.png",
+        server: {
+          name: "atomicmail",
+          transport: "http",
+          url: "https://mcp.atomicmail.ai/mcp",
+          auth: [{ id: "atomicmail-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://atomicmail.ai",
+    privacyPolicyUrl: "https://atomicmail.ai/privacy-policy-for-agents",
+    termsUrl: "https://atomicmail.ai/terms-of-service-agents",
     skills: [],
   },
   attio: {

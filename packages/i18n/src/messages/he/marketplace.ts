@@ -851,6 +851,13 @@ export const messages = {
   "marketplace.plugin.atlan.prompt.findTable": "איזו טבלה מכילה את נתוני ההכנסות המאושרים?",
   "marketplace.plugin.atlan.prompt.lineage": "הצג את ה-lineage במעלה הזרם (upstream) של לוח המחוונים החודשי של נטישה.",
   "marketplace.plugin.atlan.prompt.owner": "מי הבעלים של טבלת orders, ואילו לוחות מחוונים משתמשים בה?",
+  "marketplace.plugin.atomicmail.tagline": "חיפוש הודעות ומענה מתיבת הדואר של הסוכן",
+  "marketplace.plugin.atomicmail.description":
+    "עם Atomic Mail סוכן הבינה המלאכותית מקבל תיבת דואר משלו. הוא יכול למצוא קבלות, לקרוא התכתבויות ולהשיב באותו שרשור. לחיפוש מספיקה הרשאת קריאה. כדי להשיב דרושה גם הרשאת שליחה.",
+  "marketplace.plugin.atomicmail.app": "כדי להתחבר לשרת MCP של Atomic Mail יש להיכנס לחשבון דרך הדפדפן.",
+  "marketplace.plugin.atomicmail.prompt.inbox": "אילו הודעות שלא נקראו דורשות תשובה היום?",
+  "marketplace.plugin.atomicmail.prompt.receipt": "מצא את הקבלה האחרונה על אחסון האתר שלי. כמה שילמתי?",
+  "marketplace.plugin.atomicmail.prompt.reply": "נסח תשובה להודעת התמיכה האחרונה והצג לי אותה לפני השליחה.",
   "marketplace.plugin.attio.tagline": "רשומות CRM ועסקאות",
   "marketplace.plugin.attio.description":
     "Attio מאפשר לסוכנים לחפש רשומות, לעדכן עסקאות, לתעד הערות וליצור משימות בסביבת העבודה של החשבון המחובר. כל משתמש מתחבר לחשבון Attio שלו דרך הדפדפן.",

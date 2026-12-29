@@ -953,6 +953,14 @@ export const messages = {
   "marketplace.plugin.atlan.prompt.lineage":
     "Pokaż pochodzenie danych w górę strumienia (upstream) dla miesięcznego pulpitu odejść klientów.",
   "marketplace.plugin.atlan.prompt.owner": "Kto jest właścicielem tabeli orders i które pulpity z niej korzystają?",
+  "marketplace.plugin.atomicmail.tagline": "Wyszukuj wiadomości i odpowiadaj ze skrzynki swojego agenta",
+  "marketplace.plugin.atomicmail.description":
+    "Atomic Mail daje agentowi AI własną skrzynkę e-mail. Agent może wyszukiwać rachunki, czytać korespondencję i odpowiadać w tym samym wątku. Do wyszukiwania wystarczy dostęp do odczytu. Aby agent mógł odpowiadać, zezwól na wysyłanie wiadomości.",
+  "marketplace.plugin.atomicmail.app": "Zaloguj się w przeglądarce, aby połączyć się z serwerem MCP Atomic Mail.",
+  "marketplace.plugin.atomicmail.prompt.inbox": "Na które nieprzeczytane e-maile trzeba dziś odpowiedzieć?",
+  "marketplace.plugin.atomicmail.prompt.receipt": "Znajdź ostatni rachunek za hosting. Jaka była kwota?",
+  "marketplace.plugin.atomicmail.prompt.reply":
+    "Przygotuj odpowiedź na ostatni e-mail do pomocy technicznej. Pokaż mi ją przed wysłaniem.",
   "marketplace.plugin.attio.tagline": "Rekordy CRM i transakcje",
   "marketplace.plugin.attio.description":
     "Attio pozwala agentom szukać rekordów, aktualizować transakcje, zapisywać notatki i tworzyć zadania w obszarze roboczym zalogowanego konta. Każdy użytkownik loguje się na własne konto Attio przez przeglądarkę.",

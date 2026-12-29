@@ -906,6 +906,13 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.atlan.prompt.findTable": "Which table holds the certified revenue numbers?",
   "marketplace.plugin.atlan.prompt.lineage": "Show the upstream lineage of the monthly churn dashboard.",
   "marketplace.plugin.atlan.prompt.owner": "Who owns the orders table, and which dashboards use it?",
+  "marketplace.plugin.atomicmail.tagline": "Search email and reply from your agent's inbox",
+  "marketplace.plugin.atomicmail.description":
+    "Atomic Mail gives your AI agent its own email inbox. Find receipts, read conversations and reply in the same thread. Choose read-only access for search or allow sending to reply.",
+  "marketplace.plugin.atomicmail.app": "Connect to the Atomic Mail MCP server by signing in through your browser.",
+  "marketplace.plugin.atomicmail.prompt.inbox": "Which unread emails need a reply today?",
+  "marketplace.plugin.atomicmail.prompt.receipt": "Find my latest hosting receipt. How much did I pay?",
+  "marketplace.plugin.atomicmail.prompt.reply": "Draft a reply to the latest support email. Show me before sending.",
   "marketplace.plugin.attio.tagline": "CRM records and deals",
   "marketplace.plugin.attio.description":
     "Attio lets agents search records, update deals, log notes, and create tasks in the workspace of the signed-in account. Each user signs in to their own Attio account through the browser.",

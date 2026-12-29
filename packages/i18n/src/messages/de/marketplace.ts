@@ -979,6 +979,15 @@ export const messages = {
   "marketplace.plugin.atlan.prompt.findTable": "Welche Tabelle enthält die zertifizierten Umsatzzahlen?",
   "marketplace.plugin.atlan.prompt.lineage": "Zeig mir die vorgelagerte Lineage des monatlichen Churn-Dashboards.",
   "marketplace.plugin.atlan.prompt.owner": "Wem gehört die Tabelle orders, und welche Dashboards nutzen sie?",
+  "marketplace.plugin.atomicmail.tagline": "E-Mails im Posteingang deines Agenten suchen und beantworten",
+  "marketplace.plugin.atomicmail.description":
+    "Mit Atomic Mail erhält dein KI-Agent ein eigenes Postfach. Er kann Belege finden, Unterhaltungen lesen und im selben Verlauf antworten. Zum Suchen reicht Lesezugriff. Für Antworten musst du den Versand erlauben.",
+  "marketplace.plugin.atomicmail.app":
+    "Melde dich im Browser an, um eine Verbindung zum MCP-Server von Atomic Mail herzustellen.",
+  "marketplace.plugin.atomicmail.prompt.inbox": "Welche ungelesenen E-Mails muss ich heute beantworten?",
+  "marketplace.plugin.atomicmail.prompt.receipt": "Finde meinen letzten Hosting-Beleg. Wie viel habe ich bezahlt?",
+  "marketplace.plugin.atomicmail.prompt.reply":
+    "Entwirf eine Antwort auf die letzte Supportanfrage. Zeig sie mir vor dem Senden.",
   "marketplace.plugin.attio.tagline": "CRM-Datensätze und Deals",
   "marketplace.plugin.attio.description":
     "Mit Attio können Agenten Datensätze suchen, Deals aktualisieren, Notizen erfassen und Aufgaben erstellen, im Workspace des angemeldeten Kontos. Jede Person meldet sich im Browser bei ihrem eigenen Attio-Konto an.",

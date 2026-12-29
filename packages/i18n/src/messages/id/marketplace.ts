@@ -955,6 +955,14 @@ export const messages = {
   "marketplace.plugin.atlan.prompt.findTable": "Tabel mana yang berisi angka pendapatan bersertifikat?",
   "marketplace.plugin.atlan.prompt.lineage": "Tampilkan lineage hulu dari dasbor churn bulanan.",
   "marketplace.plugin.atlan.prompt.owner": "Siapa pemilik tabel orders, dan dasbor mana yang menggunakannya?",
+  "marketplace.plugin.atomicmail.tagline": "Cari dan balas email dari kotak masuk agen Anda",
+  "marketplace.plugin.atomicmail.description":
+    "Atomic Mail memberi agen AI Anda kotak email sendiri. Agen dapat mencari tanda terima, membaca percakapan, dan membalas dalam utas yang sama. Akses baca saja cukup untuk pencarian. Izinkan pengiriman agar agen dapat membalas.",
+  "marketplace.plugin.atomicmail.app": "Masuk melalui browser untuk terhubung ke server MCP Atomic Mail.",
+  "marketplace.plugin.atomicmail.prompt.inbox": "Email belum dibaca mana yang perlu saya balas hari ini?",
+  "marketplace.plugin.atomicmail.prompt.receipt": "Cari tanda terima hosting terakhir saya. Berapa yang saya bayar?",
+  "marketplace.plugin.atomicmail.prompt.reply":
+    "Buat draf balasan untuk email dukungan terbaru. Tunjukkan kepada saya sebelum dikirim.",
   "marketplace.plugin.attio.tagline": "Data dan kesepakatan CRM",
   "marketplace.plugin.attio.description":
     "Attio memungkinkan agen mencari data, memperbarui kesepakatan, mencatat catatan, dan membuat tugas di ruang kerja akun yang sedang digunakan. Setiap pengguna masuk ke akun Attio sendiri melalui browser.",
