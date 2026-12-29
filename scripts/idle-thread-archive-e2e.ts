@@ -14,31 +14,16 @@ import { type AgentThreadRecord, AgentThreadStore } from "../src/backend/agent-t
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { agentThreadModels } from "./agent-thread-models";
+import { type E2eStep, makeStep } from "./e2e-report";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "idle-thread-archive-e2e");
 const DAY_MS = 24 * 60 * 60_000;
 
-interface Step {
-  name: string;
-  passed: boolean;
-  detail?: unknown;
-  error?: string;
-}
+const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
 
-const report: { passed: boolean; steps: Step[] } = { passed: false, steps: [] };
-
-async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
-  process.stdout.write(`- ${name}\n`);
-  try {
-    const value = await run();
-    report.steps.push({ name, passed: true, detail: value });
-    return value;
-  } catch (error) {
-    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    throw error;
-  }
-}
+const step = makeStep(report.steps);
 
 const root = await mkdtemp(join(tmpdir(), "openbot-idle-thread-archive-"));
 const database = new OpenBotDatabase(join(root, "state"));
@@ -58,6 +43,7 @@ const tasks = new AgentTasks({
   store: threads,
   mailbox,
   conversation,
+  models: agentThreadModels(store),
   hooks: {
     emit: () => {},
     agent: (agentId) => store.list().find((agent) => agent.id === agentId),
@@ -100,6 +86,31 @@ async function newAgent(name: string) {
   return runCauseEffect(
     store.createAgent({ name, description: "Keeps many threads", avatarSeed: name.toLowerCase(), avatarHue: null }),
   );
+}
+
+async function holdRequest(requesterId: string, agentId: string, task: AgentThreadRecord): Promise<void> {
+  const request = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: requesterId },
+      recipientAgentIds: [agentId],
+      text: "Send me the numbers.",
+      replyToMessageId: null,
+    }),
+  );
+  const brief = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId },
+      recipientAgentIds: [agentId],
+      text: "Get the numbers.",
+      taskId: task.taskId,
+      heldRequestIds: [request.messageId],
+      replyToMessageId: null,
+    }),
+  );
+  for (const { id } of [...request.deliveries, ...brief.deliveries]) {
+    await runCauseEffect(mailbox.markStarting(id));
+    await runCauseEffect(mailbox.markTerminal(id, "completed"));
+  }
 }
 
 try {
@@ -195,6 +206,31 @@ try {
     return { open: openOrdinary(agent.id) };
   });
 
+  await step("A thread that a teammate starts keeps a started thread that waits for the user", async () => {
+    const agent = await newAgent("Helper");
+    const open = Array.from({ length: INPUT_LIMITS.agentTasks - 1 }, (_, index) => {
+      const task = tasks.create(agent.id, `Job ${index}`, "agent");
+      lastActivity(task, now - (INPUT_LIMITS.agentTasks - index) * 60_000);
+      return task;
+    });
+    const [oldest, secondOldest] = open;
+    assert.ok(oldest && secondOldest);
+    threadsWaitingForUser.add(oldest.threadId);
+    const started = await Effect.runPromise(
+      tasks.startForTeammate(
+        agent.id,
+        "One more job",
+        () => null,
+        () => Effect.void,
+      ),
+    );
+    assert.equal(started.status, "started");
+    assert.equal(isOpen(oldest), true, "A started thread that waits for the user is not archived.");
+    assert.equal(isOpen(secondOldest), false, "The next oldest finished thread is archived.");
+    threadsWaitingForUser.clear();
+    return { kept: oldest.title, archived: secondOldest.title };
+  });
+
   await step(
     "An agent archives its finished threads after approval, also user and routine threads (#20455)",
     async () => {
@@ -224,6 +260,18 @@ try {
       const card = archiveThreadsCardSpec(shown);
       assert.ok(card?.type === "confirm");
       assert.equal(card.title, "Archive 3 finished threads?");
+      assert.equal(
+        tasks.whyNotArchivable(agent.id, ids),
+        [
+          `${running.taskId}: still works, or has a message that waits to start.`,
+          `${waiting.taskId}: waits for an answer from the user.`,
+          `${background.taskId}: has background work that still runs.`,
+          `${archived.taskId}: already archived.`,
+          `${foreign.taskId}, unknown: not one of your threads, use a taskId from history_search.`,
+          "main: your main chat, which cannot be archived.",
+        ].join(" "),
+        "Each thread that is not on the card has its own reason (#40293).",
+      );
       assert.ok(card.preview?.includes("- Fix the \\*login\\* \\[redirect\\]"), "A title shows as plain text.");
 
       busyThreads.add(byUser.threadId);
@@ -244,6 +292,81 @@ try {
       return { shown: shown.length, archived: done.length };
     },
   );
+
+  await step("A finished routine thread that waits for a teammate says so (#40293)", async () => {
+    const agent = await newAgent("Asker");
+    const teammate = await newAgent("Ann");
+    const routine = tasks.routineThread(agent.id, "ask-ann", "Ask Ann");
+    assert.ok(routine);
+    assert.equal(tasks.threadWork(routine.threadId)?.openWork, null);
+    await runCauseEffect(
+      mailbox.enqueue({
+        sender: { kind: "agent", agentId: agent.id },
+        senderTaskId: routine.taskId,
+        recipientAgentIds: [teammate.id],
+        text: "Send me the numbers.",
+        replyToMessageId: null,
+      }),
+    );
+    const openWork = "waits for a reply from Ann";
+    assert.equal(tasks.threadWork(routine.threadId)?.openWork, openWork);
+    assert.deepEqual(tasks.idleThreads(agent.id, [routine.taskId]), [], "The thread stays off the card.");
+    assert.equal(tasks.whyNotArchivable(agent.id, [routine.taskId]), `${routine.taskId}: ${openWork}.`);
+    tasks.close(routine);
+    assert.equal(tasks.threadWork(routine.threadId)?.openWork, null, "An archived thread has no open work.");
+    return { openWork };
+  });
+
+  await step("A finished thread that owes only a deleted agent an answer is archived (#41741)", async () => {
+    const worker = await newAgent("Worker");
+    const deleted = await newAgent("Deleted");
+    const kept = await newAgent("Kept");
+    const openHeldThreads = async (requesterId: string) => {
+      const swept = tasks.create(worker.id, "Swept", "user");
+      const routine = tasks.routineThread(worker.id, `routine-${requesterId}`, "Routine");
+      const workflow = await Effect.runPromise(tasks.workflowThread(worker.id, `workflow-${requesterId}`, "Workflow"));
+      const started = tasks.create(worker.id, "Started", "agent");
+      assert.ok(routine);
+      const held = { swept, routine, workflow, started };
+      for (const task of Object.values(held)) await holdRequest(requesterId, worker.id, task);
+      return held;
+    };
+    const owedToDeleted = await openHeldThreads(deleted.id);
+    const owedToKept = await openHeldThreads(kept.id);
+    assert.deepEqual(tasks.idleThreads(worker.id, [owedToDeleted.swept.taskId]), [], "The requester still exists.");
+    await runCauseEffect(mailbox.deleteAgentData(deleted.id));
+    await runCauseEffect(store.deleteAgent(deleted.id));
+
+    for (const { swept } of [owedToDeleted, owedToKept]) lastActivity(swept, longAgo);
+    tasks.archiveIdleThreads([worker.id], now);
+    for (const { routine } of [owedToDeleted, owedToKept]) tasks.archiveFinishedRoutine(worker.id, routine.taskId);
+    for (const { workflow, started } of [owedToDeleted, owedToKept])
+      for (const task of [workflow, started]) lastActivity(task, now - (task === owedToKept.workflow ? 2 : 1) * DAY_MS);
+    while (openOrdinary(worker.id) < INPUT_LIMITS.agentTasks)
+      threadsWaitingForUser.add(tasks.create(worker.id, "Waits for the user", "user").threadId);
+    await Effect.runPromise(Effect.exit(tasks.workflowThread(worker.id, "workflow-new", "New workflow")));
+    await Effect.runPromise(
+      tasks.startForTeammate(
+        worker.id,
+        "New job",
+        () => null,
+        () => Effect.void,
+      ),
+    );
+    const open = (held: typeof owedToDeleted) =>
+      Object.entries(held).flatMap(([name, task]) => (isOpen(task) ? [name] : []));
+    const stillOpen = { owedToDeleted: open(owedToDeleted), owedToKept: open(owedToKept) };
+    assert.deepEqual(stillOpen, {
+      owedToDeleted: [],
+      owedToKept: ["swept", "routine", "workflow", "started"],
+    });
+    assert.equal(
+      tasks.whyNotArchivable(worker.id, [owedToKept.swept.taskId]),
+      `${owedToKept.swept.taskId}: still owes a teammate an answer.`,
+    );
+    threadsWaitingForUser.clear();
+    return stillOpen;
+  });
 
   await step("The user archives finished threads by age, and Undo opens them again (#21328)", async () => {
     archivedByHook.length = 0;
@@ -276,6 +399,68 @@ try {
     assert.ok([twoDays, tenDays].every(isOpen), "Undo opens the threads again.");
     busyThreads.clear();
     return { offered: ids(0).length, archived: done.length };
+  });
+
+  await step("Lost work and a failed or stopped turn keep the thread time (#29937)", async () => {
+    const agent = await newAgent("Tickets");
+    const requester = await newAgent("Lead");
+    const task = tasks.create(agent.id, "Ticket", "user");
+    await holdRequest(requester.id, agent.id, task);
+    const earlier = now - DAY_MS;
+    const stored = () => {
+      const record = threads.task(task.taskId);
+      assert.ok(record);
+      return { outcome: record.outcome, moved: Date.parse(record.updatedAt) !== earlier };
+    };
+    const endTurn = (status: "completed" | "failed" | "interrupted") => {
+      lastActivity(task, earlier);
+      const event = { agentId: agent.id, threadId: task.threadId, turnId: `turn-${status}`, origin: "user" } as const;
+      assert.ok(tasks.event({ type: "turn-completed", ...event, status, quiet: true }));
+      return stored();
+    };
+
+    lastActivity(task, earlier);
+    await runCauseEffect(tasks.releaseAfterLostWork(task.taskId));
+    const hostStart = stored();
+    assert.deepEqual(hostStart, { outcome: "interrupted", moved: false }, "A host start keeps the time.");
+    const failed = endTurn("failed");
+    assert.deepEqual(failed, { outcome: "failed", moved: false });
+    const stopped = endTurn("interrupted");
+    assert.deepEqual(stopped, { outcome: "interrupted", moved: false });
+
+    const listed = (after: number) =>
+      threads.recent(agent.id, new Date(after).toISOString(), 10).some((record) => record.taskId === task.taskId);
+    assert.equal(listed(earlier + 1_000), false, "A window with no message leaves the thread out.");
+    database.persistConversation(
+      {
+        agentId: agent.id,
+        threadId: task.threadId,
+        activeTurnId: null,
+        revision: 0,
+        messages: [
+          {
+            id: "partial-answer",
+            turnId: "turn-interrupted",
+            author: "assistant",
+            source: "assistant",
+            text: "Half of the ticket is done.",
+            createdAt: new Date(earlier + 60_000).toISOString(),
+            status: "completed",
+          },
+        ],
+      },
+      "conversation.seeded",
+    );
+    assert.equal(stored().moved, false);
+    assert.equal(listed(earlier + 1_000), true, "history_search finds a message of a stopped turn in its window.");
+    assert.equal(listed(earlier + 120_000), false, "The message is before the window.");
+
+    const completed = endTurn("completed");
+    assert.deepEqual(completed, { outcome: "completed", moved: true }, "An answer moves the thread up.");
+    lastActivity(task, earlier);
+    assert.ok(tasks.event({ type: "turn-started", agentId: agent.id, threadId: task.threadId, turnId: "turn-next" }));
+    assert.equal(stored().moved, true, "A new turn moves the thread up.");
+    return { hostStart, failed, stopped, completed };
   });
 
   report.passed = true;

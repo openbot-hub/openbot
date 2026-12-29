@@ -108,6 +108,19 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "Quando um limite de uso para {name} depois de começar a trabalhar, {name} continua o mesmo trabalho no primeiro modelo disponível da ordem. Volta para {model} quando o limite termina, ou 10 minutos após um erro do provedor.",
+  "agentSettings.backupModels.copy": "Copiar para agentes com {model}",
+  "agentSettings.backupModels.copyTitle": {
+    one: "Copiar para {count} agente?",
+    many: "Copiar para {count} agentes?",
+    other: "Copiar para {count} agentes?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "Isto substitui os modelos de reserva destes agentes pela lista de {name}. O modelo próprio deles não muda.",
+  "agentSettings.backupModels.copyConfirm": "Copiar lista",
+  "agentSettings.backupModels.copyReading": "Verificando os agentes…",
+  "agentSettings.backupModels.copyNone": "Nenhum outro agente com {model} precisa desta lista.",
+  "agentSettings.backupModels.copyUnread": "Não foi possível verificar {names}.",
+  "agentSettings.backupModels.copyFailed": "Não foi possível copiar para {names}: {reason}",
   "agentSettings.groups.brain": "Cérebro",
   "agentSettings.groups.knows": "Sabe",
   "agentSettings.groups.does": "Faz",
@@ -177,7 +190,7 @@ export const messages = {
   "agentSettings.runtime.fullAccessNote":
     "O agente roda com acesso completo ao computador a partir do seu espaço de trabalho e da pasta compartilhada.",
   "agentSettings.runtime.askNote":
-    "Ele pergunta antes de usar uma ferramenta do OpenBot ou publicar um site, e quando o provedor pede aprovação.",
+    "Ele pergunta antes de ações delicadas, como publicar um site, e quando o provedor pede aprovação.",
   "agentSettings.runtime.fullNote": "Ele age sem perguntar, exceto pelas perguntas que faz a você.",
   "agentSettings.access.workspace": "Espaço de trabalho",
   "agentSettings.access.ask": "Perguntar antes",
@@ -210,7 +223,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "Excluir",
   "agentSettings.deleteHistory.confirmTitle": "Excluir o histórico do chat com {name}?",
   "agentSettings.deleteHistory.confirmDescription":
-    "Todas as mensagens e arquivos deste chat são excluídos do OpenBot e o agente os esquece. Não é possível desfazer. Threads paralelas, instruções, modelo, ferramentas, memórias, espaço de trabalho e navegador não mudam.",
+    "Todas as mensagens e arquivos deste chat são excluídos do OpenBot e o agente os esquece. Não é possível desfazer. Threads paralelas, instruções, modelo, ferramentas, memórias, espaço de trabalho e navegador não mudam. O OpenBot também exclui o histórico guardado pelo provedor de CLI. Parte dele pode ficar: o Codex só arquiva os chats dele, alguns provedores não podem excluir o deles, e um servidor com uma versão mais antiga mantém o histórico.",
   "agentSettings.deleteHistory.confirm": "Excluir histórico",
   "agentSettings.deleteHistory.failed": "Não foi possível excluir o histórico.",
   "agentSettings.deleteAgent.title": "Excluir agente",
@@ -270,6 +283,10 @@ export const messages = {
   "agentSettings.agentNewChat.title": "O agente inicia novos chats",
   "agentSettings.agentNewChat.description":
     "Permite que o agente inicie um novo chat quando o chat dele ficar longo. Ele salva notas antes. Outros agentes também podem iniciar um para ele.",
+  "agentSettings.autoContinue.title": "Continuar trabalho inacabado",
+  "agentSettings.autoContinue.description":
+    "Depois de uma resposta, o OpenBot verifica se o pedido foi concluído e pode iniciar o agente de novo. Quando desativado, o agente para após a resposta.",
+  "agentSettings.compactionSize.provider": "Igual ao provedor",
   "agentSettings.quickAcknowledgement.title": "Mostrar o plano antes de tarefas longas",
   "agentSettings.quickAcknowledgement.description": "Antes de uma tarefa longa, o agente mostra o plano.",
   "agentSettings.emailSendWithoutAsking.title": "Enviar e-mails sem perguntar",

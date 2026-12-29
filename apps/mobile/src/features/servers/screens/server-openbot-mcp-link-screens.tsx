@@ -3,7 +3,6 @@ import { Spinner, Typography } from "heroui-native";
 import { useState } from "react";
 import { useCSSVariable } from "uniwind";
 import {
-  HeaderTextAction,
   type LinkPhase,
   McpAccessUnavailable,
   ServerLinkHero,
@@ -18,6 +17,7 @@ import {
   SettingsSection,
 } from "@/features/settings/components/settings-content";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
+import { HeaderTextAction } from "@/shared/components/header-text-action";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
@@ -120,7 +120,11 @@ export function ServerOpenBotMcpLinkConfirmScreen() {
         {t("mobile.server.incomingMcp.pair", { first: self.name, second: peer.name })}
       </Typography>
       {phase === "failed" ? (
-        <SettingsNote>{errorMessage(sides?.failure, t("mobile.server.incomingMcp.sideFailed"))}</SettingsNote>
+        <SettingsNote>
+          {sides?.unpublished
+            ? t("error.mcp.linkUnpublished", { name: sides.unpublished.name })
+            : errorMessage(sides?.failure, t("mobile.server.incomingMcp.sideFailed"))}
+        </SettingsNote>
       ) : null}
       {phase === "idle" ? (
         <SettingsSection

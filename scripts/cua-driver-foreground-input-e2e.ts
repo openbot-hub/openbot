@@ -20,8 +20,10 @@ const DRIVER =
   process.env.OPENBOT_CUA_DRIVER_PATH ?? join(ROOT, "build/cua-driver", process.platform, process.arch, "cua-driver");
 const ELECTRON = join(ROOT, "node_modules/electron/dist/electron");
 const WINDOW_MANAGER = join(ROOT, "scripts/cua-driver-foreground-input-e2e-wm.py");
+const OWN_WINDOWS = join(ROOT, "scripts/computer-use-own-windows-electron.ts");
 const WINDOW_TITLE = "OpenBot foreground input e2e";
 const DEADLINE_MS = 20_000;
+const HIDDEN_IN_FOREGROUND = ["parallel_mouse_drag", "set_agent_cursor"];
 
 const PROBE_MAIN = `
 const { app, BrowserWindow } = require("electron");
@@ -36,13 +38,6 @@ app.whenReady().then(async () => {
   }, 200);
 });
 `;
-
-interface ScriptReport {
-  listed: boolean;
-  namedInInstructions: boolean;
-  refused: boolean;
-  typedBySteps: string;
-}
 
 interface Report {
   display: string;
@@ -60,7 +55,8 @@ interface Report {
   }[];
   masterDevices: string[];
   hovers: { sent: DynamicRecord; refused: boolean; typed: string }[];
-  scripts: ScriptReport | null;
+  typedByRuntimeSteps: string | null;
+  heldKeyboard: { shown: string; sent: string; typed: string; answer: string }[];
   passed: boolean;
 }
 
@@ -82,19 +78,12 @@ function waitFor<T>(read: () => T | null, what: string): Promise<T> {
 
 class LineClient {
   readonly #socket: Socket;
-  #buffer = "";
   readonly #lines: string[] = [];
 
   constructor(path: string) {
     this.#socket = connect(path);
-    this.#socket.on("data", (chunk) => {
-      this.#buffer += chunk.toString("utf8");
-      let newline = this.#buffer.indexOf("\n");
-      while (newline >= 0) {
-        this.#lines.push(this.#buffer.slice(0, newline));
-        this.#buffer = this.#buffer.slice(newline + 1);
-        newline = this.#buffer.indexOf("\n");
-      }
+    onLines(this.#socket, (line) => {
+      this.#lines.push(line);
     });
   }
 
@@ -154,12 +143,12 @@ function deliveryOf(answer: DynamicRecord): { mode: unknown; path: unknown } {
   return { mode: delivery.mode ?? content.delivery_mode ?? null, path: delivery.path ?? content.path ?? null };
 }
 
-async function scriptsCase(
+async function runtimeStepsCase(
   directory: string,
   display: string,
   target: DynamicRecord,
   typedText: () => string,
-): Promise<ScriptReport> {
+): Promise<string> {
   const runtime = new CuaDriverRuntime({
     executable: DRIVER,
     endpoint: { kind: "unix-socket", directory: join(directory, "runtime") },
@@ -168,7 +157,7 @@ async function scriptsCase(
     hostBundleId: "run.openbot.foreground-input-e2e",
     platform: process.platform,
     drawsCursor: false,
-    actionTap: new CuaDriverActionTap(Date.now, undefined, null, true),
+    actionTap: new CuaDriverActionTap(Date.now, null, true),
     foregroundInput: true,
   });
   const client = new Client({ name: "foreground-input-e2e", version: "1.0.0" });
@@ -181,24 +170,83 @@ async function scriptsCase(
     await client.connect(
       new StdioClientTransport({ command: config.command, args: config.args, env, stderr: "ignore" }),
     );
-    const { tools } = await client.listTools();
-    const script = await client.callTool({ name: "run_script", arguments: { script: "return 1" } });
     const before = typedText();
     await client.callTool({
       name: "run_steps",
       arguments: { ...target, steps: [{ tool: "type_text", args: { text: "g" } }] },
     });
-    const typedBySteps = await waitFor(() => (typedText() === before ? null : typedText()), "the text of run_steps");
-    return {
-      listed: tools.some((tool) => tool.name === "run_script"),
-      namedInInstructions: (client.getInstructions() ?? "").includes("run_script"),
-      refused: script.isError === true,
-      typedBySteps,
-    };
+    return await waitFor(() => (typedText() === before ? null : typedText()), "the text of run_steps");
   } finally {
     await client.close().catch(() => undefined);
     await Effect.runPromise(runtime.stop());
   }
+}
+
+function buildOwnWindows(directory: string): string {
+  const bundle = join(directory, "own-windows.cjs");
+  execFileSync(process.execPath, [
+    "build",
+    OWN_WINDOWS,
+    "--target=node",
+    "--format=cjs",
+    "--external=electron",
+    "--external=x11",
+    "--define=__dirname=__bundleDirectory",
+    '--banner=var __bundleDirectory = require("node:path").dirname(__filename);',
+    `--outfile=${bundle}`,
+  ]);
+  return bundle;
+}
+
+async function heldKeyboardCase(
+  directory: string,
+  env: NodeJS.ProcessEnv,
+  children: ChildProcess[],
+  client: LineClient,
+): Promise<Report["heldKeyboard"]> {
+  const holder = spawn("python3", ["-I", WINDOW_MANAGER, "hold-keyboard"], {
+    env,
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  children.push(holder);
+  let windowId: number | null = null;
+  let typed = "";
+  onLines(holder.stdout, (line) => {
+    if (line.startsWith("holding ")) windowId = Number(line.slice(8));
+    if (line.startsWith("typed ")) typed += line.slice(6);
+  });
+  const ownWindows = spawn(
+    ELECTRON,
+    ["--no-sandbox", "--ozone-platform=x11", "--force-device-scale-factor=2", buildOwnWindows(directory)],
+    { env: { ...env, XDG_CONFIG_HOME: join(directory, "own-windows-home") }, stdio: ["pipe", "pipe", "ignore"] },
+  );
+  children.push(ownWindows);
+  let state = "";
+  onLines(ownWindows.stdout, (line) => {
+    state = line;
+  });
+  await waitFor(() => windowId, "the window that holds the keyboard");
+  await waitFor(() => (state === "ready" ? true : null), "the windows of OpenBot");
+
+  const results: Report["heldKeyboard"] = [];
+  for (const [shown, text] of [
+    ["none", "h"],
+    ["highlight", "i"],
+    ["background", "j"],
+  ] as const) {
+    ownWindows.stdin?.write(`${shown}\n`);
+    await waitFor(() => (state === `visible ${shown}` ? true : null), `the window: ${shown}`);
+    typed = "";
+    const answer = await client.request({
+      method: "call",
+      name: "type_text",
+      args: { pid: holder.pid, window_id: windowId, text },
+    });
+    if (!JSON.stringify(answer).includes("foreground_unavailable"))
+      await waitFor(() => (typed === text ? true : null), `the text ${text}`).catch(() => undefined);
+    results.push({ shown, sent: text, typed, answer: JSON.stringify(answer.result ?? answer).slice(0, 600) });
+  }
+  return results;
 }
 
 async function main(): Promise<void> {
@@ -207,7 +255,7 @@ async function main(): Promise<void> {
   mkdirSync(OUT, { recursive: true });
   const work = await mkdtemp(join(tmpdir(), "openbot-foreground-e2e-"));
   const children: ChildProcess[] = [];
-  const tap = new CuaDriverActionTap(Date.now, undefined, null, true);
+  const tap = new CuaDriverActionTap(Date.now, null, true);
   const report: Report = {
     display: "",
     driver: DRIVER,
@@ -216,7 +264,8 @@ async function main(): Promise<void> {
     calls: [],
     masterDevices: [],
     hovers: [],
-    scripts: null,
+    typedByRuntimeSteps: null,
+    heldKeyboard: [],
     passed: false,
   };
   let client: LineClient | null = null;
@@ -241,9 +290,14 @@ async function main(): Promise<void> {
     });
     children.push(probe);
     let typed = "";
+    let ready = false;
     onLines(probe.stdout, (line) => {
-      if (line.startsWith("TEXT ")) typed = JSON.parse(line.slice(5));
+      if (!line.startsWith("TEXT ")) return;
+      typed = JSON.parse(line.slice(5));
+      ready = true;
     });
+
+    await waitFor(() => ready || null, "the focused probe window");
 
     const driverSocket = join(work, "driver.sock");
     const tapSocket = join(work, "tap.sock");
@@ -255,7 +309,7 @@ async function main(): Promise<void> {
     const listed = await client.request({ method: "list" });
     const tools = isDynamicRecord(listed.result) && Array.isArray(listed.result.tools) ? listed.result.tools : [];
     const names = tools.flatMap((tool) => (isDynamicRecord(tool) && typeof tool.name === "string" ? [tool.name] : []));
-    report.hiddenTools = ["parallel_mouse_drag", "set_agent_cursor_enabled"].filter((name) => !names.includes(name));
+    report.hiddenTools = HIDDEN_IN_FOREGROUND.filter((name) => !names.includes(name));
     report.deliveryModeTools = tools.flatMap((tool) =>
       isDynamicRecord(tool) &&
       typeof tool.name === "string" &&
@@ -265,15 +319,20 @@ async function main(): Promise<void> {
         ? [tool.name]
         : [],
     );
-    assert.ok(!names.includes("parallel_mouse_drag"), "parallel_mouse_drag stays hidden in foreground mode.");
+    assert.deepEqual(report.hiddenTools, HIDDEN_IN_FOREGROUND, "The hidden tools stay hidden in foreground mode.");
     assert.ok(report.deliveryModeTools.includes("type_text"), "type_text advertises delivery_mode.");
 
-    const windows = await client.request({ method: "call", name: "list_windows", args: {} });
-    const listedWindows = structured(windows).windows;
-    const window = (Array.isArray(listedWindows) ? listedWindows : []).find(
-      (entry) => isDynamicRecord(entry) && entry.title === WINDOW_TITLE,
-    );
-    assert.ok(isDynamicRecord(window), `The probe window is listed: ${JSON.stringify(windows).slice(0, 400)}`);
+    const lines = client;
+    const findWindow = async () => {
+      const windows = structured(await lines.request({ method: "call", name: "list_windows", args: {} })).windows;
+      return (Array.isArray(windows) ? windows : []).find(
+        (entry) => isDynamicRecord(entry) && entry.title === WINDOW_TITLE,
+      );
+    };
+    const deadline = Date.now() + DEADLINE_MS;
+    let window = await findWindow();
+    while (!window && Date.now() < deadline) window = await findWindow();
+    assert.ok(isDynamicRecord(window), "The probe window is listed.");
     const pid = window.pid;
     const windowId = window.window_id ?? window.id;
 
@@ -316,18 +375,22 @@ async function main(): Promise<void> {
     }
     const at = { x: 100, y: 100, target: { kind: "window", pid, window_id: windowId } };
     const typeStep = { tool: "type_text", args: { text: "x" } };
-    const hoverSteps: DynamicRecord[] = [
-      { tool: "move_cursor", args: at },
-      { tool: "hover", ...at },
-      { hover: at },
-      { mouse_move: at },
-    ];
+    const hoverSteps: DynamicRecord[] = [{ tool: "hover", args: at }, { tool: "hover", ...at }, { hover: at }];
     const hovers = [
-      { name: "move_cursor", args: at },
+      { name: "hover", args: at },
       ...hoverSteps.map((step) => ({
         name: "run_steps",
         args: { pid, window_id: windowId, steps: [typeStep, step] },
       })),
+      {
+        name: "run_steps",
+        args: {
+          steps: [
+            { tool: "type_text", args: { pid, window_id: windowId, text: "x" } },
+            { tool: "hover", args: { x: 100, y: 100 } },
+          ],
+        },
+      },
     ];
     await client.request({ method: "call", name: "get_window_state", args: { pid, window_id: windowId } });
     for (const { name, args } of hovers) {
@@ -337,16 +400,22 @@ async function main(): Promise<void> {
     }
     process.env.DISPLAY = display;
     delete process.env.WAYLAND_DISPLAY;
-    report.scripts = await scriptsCase(work, display, { pid, window_id: windowId }, () => typed);
-    assert.deepEqual(
-      report.scripts,
-      { listed: false, namedInInstructions: false, refused: true, typedBySteps: "abcdefg" },
-      "The runtime offers run_steps and not run_script.",
-    );
+    report.typedByRuntimeSteps = await runtimeStepsCase(work, display, { pid, window_id: windowId }, () => typed);
+    assert.equal(report.typedByRuntimeSteps, "abcdefg", "run_steps types through the runtime.");
     report.masterDevices = execFileSync("python3", ["-I", WINDOW_MANAGER, "masters"], { env, encoding: "utf8" })
       .split("\n")
       .filter(Boolean);
     assert.ok(!report.masterDevices.some((name) => name.startsWith("CUA")), "The driver added no extra master device.");
+    report.heldKeyboard = await heldKeyboardCase(work, env, children, client);
+    assert.deepEqual(
+      report.heldKeyboard.map(({ shown, typed }) => ({ shown, typed })),
+      [
+        { shown: "none", typed: "h" },
+        { shown: "highlight", typed: "i" },
+        { shown: "background", typed: "j" },
+      ],
+      `The windows of OpenBot do not stop typing into an app that holds the keyboard: ${JSON.stringify(report.heldKeyboard)}`,
+    );
     report.passed = true;
   } finally {
     writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "Das Frontmatter von SKILL.md ist kein gültiges YAML.",
   "error.skill.descriptionLength": "SKILL.md benötigt eine Beschreibung mit 1 bis {limit} Zeichen.",
   "error.skill.nameMismatch": "SKILL.md benötigt „name: {slug}“, passend zum Ordnernamen.",
-  "error.skill.draftExpired": "Das gewählte Fähigkeitspaket ist abgelaufen. Wähle es erneut.",
   "error.skill.localHasNoVersion": "Eine lokale Fähigkeit hat keine veröffentlichte Version.",
   "error.skill.publishLocalFirst":
     "Veröffentliche lokale Fähigkeiten einzeln, bevor du diesen Agenten veröffentlichst.",
@@ -32,6 +31,8 @@ export const messages = {
   "error.skill.replaceModified": "Diese Fähigkeit hat lokale Änderungen. Bestätige das Ersetzen, um fortzufahren.",
   "error.skill.removeModified": "Diese Fähigkeit hat lokale Änderungen. Bestätige das Entfernen, um sie zu löschen.",
   "error.skill.notFound": "Fähigkeit nicht gefunden.",
+  "error.skill.folderSkillToggle":
+    "OpenBot hat diese Fähigkeit nicht installiert und kann sie daher nicht ein- oder ausschalten. Bearbeite oder entferne sie in {location}.",
   "error.skill.disableModified":
     "Diese Fähigkeit hat lokale Änderungen. Speichere beide Anbieterkopien oder gleiche sie ab, bevor du sie deaktivierst.",
   "error.skill.disableDifferentChanges":
@@ -53,6 +54,8 @@ export const messages = {
   "error.skill.tooManySkills": "Ein Agent kann bis zu {limit} Fähigkeiten haben.",
   "error.skill.ownSkillExists":
     "Dieser Agent hat bereits eine eigene Fähigkeit namens {slug}. Bitte den Agenten, diese Fähigkeit umzubenennen oder zu löschen, und füge diese Fähigkeit dann erneut hinzu.",
+  "error.skill.ownCopyOlder":
+    "Die eigene Fähigkeit {slug} dieses Agenten ist eine ältere Überarbeitung dieser Fähigkeit. Ersetze ihre Dateien durch diese Überarbeitung und füge die Fähigkeit dann erneut hinzu.",
   "error.skill.managedSlug":
     "OpenBot gibt jedem Agenten eine eigene Fähigkeit {slug}. Gib dieser Fähigkeit einen anderen Namen.",
   "error.skill.templateMarkdownTooLarge":
@@ -62,6 +65,8 @@ export const messages = {
     "Diese lokale Fähigkeit gibt es nicht. Prüfe ihre ID in der Liste der lokalen Fähigkeiten.",
   "error.skill.localRevisionNotFound":
     "Diese lokale Fähigkeit hat keine Überarbeitung {revision}. Die neueste Überarbeitung ist {latest}.",
+  "error.skill.localRevisionDamaged":
+    "Überarbeitung {revision} dieser Fähigkeit ist beschädigt. Speichere die Fähigkeit noch einmal aus ihrem Ordner. Wenn das nicht klappt, kopiere ihren Ordner, deinstalliere die Fähigkeit und erstelle sie aus der Kopie neu.",
   "error.skill.localRevisionAhead":
     "Die Überarbeitung {revision} dieser Fähigkeit gibt es noch nicht. Die neueste Überarbeitung ist {latest}. Setze expectedRevision auf {latest}.",
   "error.skill.localRevisionChanged":

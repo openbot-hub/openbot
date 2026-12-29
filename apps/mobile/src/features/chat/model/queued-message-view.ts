@@ -1,5 +1,6 @@
-import { isRunningAgentRequest, type QueueDelivery, routineRunsTurn } from "@openbot/contracts/ipc";
+import { type QueueDelivery, type QueueWaitCause, queueWaitCause } from "@openbot/contracts/ipc";
 import type { MobileTextKey, MobileTranslate } from "@openbot/i18n/mobile";
+import { awaitsSteerAnswer } from "./queue-edit-draft";
 
 export function queuedMessagePreview(delivery: QueueDelivery, t: MobileTranslate): string {
   if (delivery.sender.kind === "routine") return t("mobile.chat.queue.routine", { name: delivery.sender.routineName });
@@ -9,17 +10,15 @@ export function queuedMessagePreview(delivery: QueueDelivery, t: MobileTranslate
 const QUEUE_WAITS = {
   agent: { label: "mobile.chat.queue.waitsForAgent", reason: "mobile.chat.queue.waitsForAgentReason" },
   routine: { label: "mobile.chat.queue.waitsForRoutine", reason: "mobile.chat.queue.waitsForRoutineReason" },
-} as const satisfies Record<string, Record<"label" | "reason", MobileTextKey>>;
+} as const satisfies Record<QueueWaitCause, Record<"label" | "reason", MobileTextKey>>;
 
 export function queueWait(
   delivery: QueueDelivery,
   { deliveries, activeTurnId }: { deliveries: readonly QueueDelivery[]; activeTurnId: string | null },
 ) {
-  if (delivery.status !== "queued" || delivery.sender.kind !== "user" || !activeTurnId) return null;
-  if (routineRunsTurn(deliveries, activeTurnId)) return QUEUE_WAITS.routine;
-  return deliveries.some((item) => item.turnId === activeTurnId && isRunningAgentRequest(item))
-    ? QUEUE_WAITS.agent
-    : null;
+  if (delivery.status !== "queued" || delivery.sender.kind !== "user") return null;
+  const cause = queueWaitCause(deliveries, activeTurnId);
+  return cause && QUEUE_WAITS[cause];
 }
 
 interface QueueActionState {
@@ -29,8 +28,10 @@ interface QueueActionState {
 }
 
 export function queuedMessageLocks(delivery: QueueDelivery, state: QueueActionState) {
+  const steering = awaitsSteerAnswer(delivery);
   return {
-    locked: state.busy || !state.online || Boolean(state.held && state.held.id !== delivery.id),
+    steering,
+    locked: steering || state.busy || !state.online || Boolean(state.held && state.held.id !== delivery.id),
     editedElsewhere: Boolean(delivery.editing) && state.held?.id !== delivery.id,
     heldForEdit: Boolean(delivery.editing) || state.held?.id === delivery.id,
   };
