@@ -941,9 +941,13 @@ before it sends it (`error.import.transferHostUpdate`).
 Server settings > Transfer > Copy to another server joins the two directions in one step, on the
 desktop only. It shows when the user administers two or more servers with `instance-transfer-v1`,
 this computer's included. `instance-transfer:copy` is scoped to the destination and takes
-`{ fromServerId, agentIds }`. Main exports the agents of the source with their workspace files and
-server settings and without chat history to a temporary file. As in a file export, the file also has
-the channels that have a selected agent as a member and the Shared folder. Each apply adds the
+`{ fromServerId, agentIds, includeFiles, includeHistory }`. Main exports the agents of the source with
+their server settings, and with their workspace files unless `includeFiles` is `false`, to a temporary
+file. With `includeHistory`, the file also has the chats, the side threads and the channel messages. The
+"Chat history" switch is off at the start. The dialog shows it only when the source and the destination
+are this computer or have `instance-transfer-chunks-v1`: an older source cannot export messages, and an
+older destination ignores them. Main refuses a copy with `includeHistory` for any other server.
+As in a file export, the file also has the channels that have a selected agent as a member and the Shared folder. Each apply adds the
 channels again as new channels. Main then keeps only the settings of the copied agents in the file
 (`InstanceTransferService.keepCopiedSettings`, with `@openbot/team-client/instance-transfer-copy`): the
 routine flows between them, the places on their routine canvas, and the workflows with a step for one
@@ -965,8 +969,8 @@ with `instance-transfer-v1`. The phone downloads the file from the source with t
 keeps the same settings as the desktop (`copiedTransferUpload` in `@openbot/team-client`, which decodes
 only the Base64 of the manifest and the end of the file), sends it to the destination with the upload
 route, and applies all of its agents with the settings. The phone uses
-only `instance-transfer-v1`, so the file is at most 100 MB. The file stays in memory on the phone and
-is not written to its storage. A token that the destination keeps when the page closes before the
+only `instance-transfer-v1`, so the file is at most 100 MB and has no chat history. The file stays in
+memory on the phone and is not written to its storage. A token that the destination keeps when the page closes before the
 apply is discarded.
 
 The first upload or export after startup clears `instance-transfer-uploads/` before it writes
