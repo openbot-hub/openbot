@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import type { D1SplitMode } from "./d1-split-mode";
+import { type CachedSplitTruth, splitPopTruthCache } from "./d1-split-pop-cache";
 import { observedD1, replicaD1, setReplicaRoute } from "./observed-d1";
 
 export type D1SplitTruth = "main" | "split";
@@ -8,19 +10,19 @@ const SETTLED_TRUTH_TTL_MS = 240_000;
 const TRUTH_SETTLE_MARGIN_MS = 500;
 export const D1_SPLIT_TRUTH_SETTLE_MS = TRUTH_TTL_MS + TRUTH_SETTLE_MARGIN_MS;
 export const D1_SPLIT_SETTLED_TRUTH_SETTLE_MS = SETTLED_TRUTH_TTL_MS + TRUTH_SETTLE_MARGIN_MS;
-const POP_CACHE_NAME = "d1-split-truth";
-const POP_CACHE_ORIGIN = "https://openbot.run";
-const POP_CACHE_PATH = "/__openbot/d1-split-truth/v1/";
 const MOVED_TRIES = 8;
 const MOVED_BASE_DELAY_MS = 100;
 const MOVED_MAX_DELAY_MS = 2_000;
 const CAUSE_DEPTH = 4;
 
-interface CachedTruth {
-  readonly truth: D1SplitTruth;
-  readonly at: number;
-  readonly ttl: number;
-}
+type CachedTruth = CachedSplitTruth<D1SplitTruth>;
+
+const popTruthCache = splitPopTruthCache({
+  cacheName: "d1-split-truth",
+  path: "/__openbot/d1-split-truth/v1/",
+  splitTruth: "split",
+  maxTtlMs: SETTLED_TRUTH_TTL_MS,
+});
 
 interface StateRow {
   readonly truth: string;
@@ -41,79 +43,21 @@ function sharedTruthKey(prefix: string, version: string | undefined, mode: D1Spl
   return id ? `${prefix}:${id}:${mode}` : null;
 }
 
-function popTruthRequest(sharedKey: string): Request {
-  return new Request(`${POP_CACHE_ORIGIN}${POP_CACHE_PATH}${encodeURIComponent(sharedKey)}`);
-}
-
-function parseCachedTruth(value: unknown): CachedTruth | null {
-  if (!value || typeof value !== "object") return null;
-  if (!("truth" in value) || !("at" in value) || !("ttl" in value)) return null;
-  const { truth, at, ttl } = value;
-  if (truth !== "main" && truth !== "split") return null;
-  if (typeof at !== "number" || !Number.isFinite(at)) return null;
-  if (typeof ttl !== "number" || !Number.isFinite(ttl) || ttl <= 0 || ttl > SETTLED_TRUTH_TTL_MS) return null;
-  return { truth, at, ttl };
-}
-
-async function openPopCache(): Promise<Cache | null> {
-  if (typeof caches === "undefined") return null;
-  try {
-    return await caches.open(POP_CACHE_NAME);
-  } catch {
-    return null;
-  }
-}
-
-async function readPopTruth(sharedKey: string): Promise<CachedTruth | null> {
-  const cache = await openPopCache();
-  if (!cache) return null;
-  try {
-    const response = await cache.match(popTruthRequest(sharedKey));
-    if (!response) return null;
-    const parsed = parseCachedTruth(await response.json());
-    if (!parsed) return null;
-    const age = Date.now() - parsed.at;
-    return age >= 0 && age < parsed.ttl ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-async function writePopTruth(sharedKey: string, entry: CachedTruth): Promise<void> {
-  const cache = await openPopCache();
-  if (!cache) return;
-  const remainingMs = entry.ttl - Math.max(0, Date.now() - entry.at);
-  if (remainingMs <= 0) return;
-  const maxAge = Math.max(1, Math.ceil(remainingMs / 1000));
-  try {
-    await cache.put(
-      popTruthRequest(sharedKey),
-      new Response(JSON.stringify(entry), {
-        headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${maxAge}` },
-      }),
-    );
-  } catch {
-    return;
-  }
-}
-
-async function deletePopTruth(sharedKey: string): Promise<void> {
-  const cache = await openPopCache();
-  if (!cache) return;
-  try {
-    await cache.delete(popTruthRequest(sharedKey));
-  } catch {
-    return;
-  }
-}
-
-export async function deleteD1SplitPopTruth(
+export function clearD1SplitTruthCache(
+  split: D1Database | undefined,
   prefix: string,
   version: string | undefined,
   mode: D1SplitMode,
-): Promise<void> {
+): Effect.Effect<void> {
+  const clearMemory = Effect.sync(() => {
+    forgetD1SplitTruth(split);
+  });
   const sharedKey = sharedTruthKey(prefix, version, mode);
-  if (sharedKey) await deletePopTruth(sharedKey);
+  if (!sharedKey) return clearMemory;
+  return clearMemory.pipe(
+    Effect.andThen(Effect.promise(() => popTruthCache.delete(sharedKey))),
+    Effect.andThen(clearMemory),
+  );
 }
 
 function isMoved(error: unknown, moved: string): boolean {
@@ -218,7 +162,7 @@ class D1SplitRoute {
         return cached.truth;
       }
       if (sharedKey) {
-        const pop = await readPopTruth(sharedKey);
+        const pop = await popTruthCache.read(sharedKey);
         if (pop) {
           store(pop);
           return pop.truth;
@@ -231,7 +175,7 @@ class D1SplitRoute {
       const ttl = this.#settled(row) ? SETTLED_TRUTH_TTL_MS : TRUTH_TTL_MS;
       const entry: CachedTruth = { truth, at: Date.now(), ttl };
       store(entry);
-      if (sharedKey && sharedTruthGeneration === generation) await writePopTruth(sharedKey, entry);
+      if (sharedKey && sharedTruthGeneration === generation) await popTruthCache.write(sharedKey, entry);
       return truth;
     } catch (error) {
       if (sharedKey) sharedTruthCache.delete(sharedKey);
@@ -269,7 +213,7 @@ class D1SplitRoute {
     if (this.#truth === truth) this.#truth = null;
     forgetD1SplitTruth(this.splitSource);
     if (this.sharedKey) {
-      await deletePopTruth(this.sharedKey);
+      await popTruthCache.delete(this.sharedKey);
       forgetD1SplitTruth(this.splitSource);
     }
   }

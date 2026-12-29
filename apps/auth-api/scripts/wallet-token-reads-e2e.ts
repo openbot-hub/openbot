@@ -219,6 +219,8 @@ async function walletOnCachesAndPurges(probe: Probe) {
     { stale: stale.value, expired: expired.value },
   );
 
+  const ownerCached = await probe(wallet("on"), { op: "credits-state", userId: OWNER, reads: "replica" });
+  const ownerHit = await probe(wallet("on"), { op: "credits-state", userId: OWNER, reads: "replica" });
   const cached = await probe(wallet("on"), { op: "credits-state", userId, reads: "replica" });
   const revoked = await probe(wallet("on"), {
     op: "revoke-member",
@@ -227,15 +229,20 @@ async function walletOnCachesAndPurges(probe: Probe) {
     membershipId: `h-a:${userId}`,
   });
   const afterRevoke = await probe(wallet("on"), { op: "credits-state", userId, reads: "replica" });
+  const ownerAfterRevoke = await probe(wallet("on"), { op: "credits-state", userId: OWNER, reads: "replica" });
   check(
-    "G8 on: a member revoke purges the cache, the next GET does not show the server",
-    cached.ok &&
+    "G8 on: a member revoke purges the cache for both the member and the host owner, the next GET does not show the server",
+    ownerCached.ok &&
+      walletReads(ownerHit).length === 0 &&
+      cached.ok &&
       walletReads(cached).length === 0 &&
       revoked.ok &&
       afterRevoke.ok &&
       walletReads(afterRevoke).length === 1 &&
-      !servers(afterRevoke).includes("h-a:member"),
-    { revoked, afterRevoke: afterRevoke.value },
+      !servers(afterRevoke).includes("h-a:member") &&
+      ownerAfterRevoke.ok &&
+      walletReads(ownerAfterRevoke).length === 1,
+    { revoked, afterRevoke: afterRevoke.value, ownerAfterRevoke: walletReads(ownerAfterRevoke) },
   );
 
   await probe(wallet("on"), { op: "add-member-quietly", hostId: "h-d", userId });

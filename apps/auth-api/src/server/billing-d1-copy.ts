@@ -3,7 +3,7 @@ import { billingD1Mode } from "./billing-d1";
 import { BILLING_D1 } from "./billing-d1-tables";
 import { tickD1Split } from "./d1-split-copy";
 import { positiveSetting } from "./d1-split-mode";
-import { deleteD1SplitPopTruth, forgetD1SplitTruth } from "./d1-split-route";
+import { clearD1SplitTruthCache } from "./d1-split-route";
 import type { WorkerBindings } from "./types";
 
 export type BillingD1CopyBindings = Pick<WorkerBindings, "DB"> &
@@ -13,17 +13,8 @@ const DEFAULT_BACKFILL_ROWS = 400;
 
 export const tickBillingD1 = Effect.fn("BillingD1.tick")(function* (bindings: BillingD1CopyBindings, now: number) {
   const mode = billingD1Mode(bindings);
-  const clearShared = () => {
-    const clearMemory = Effect.sync(() => {
-      forgetD1SplitTruth(bindings.BILLING_DB);
-    });
-    const version = bindings.CF_VERSION_METADATA?.id;
-    if (!version) return clearMemory;
-    return clearMemory.pipe(
-      Effect.andThen(Effect.promise(() => deleteD1SplitPopTruth("billing", version, mode))),
-      Effect.andThen(clearMemory),
-    );
-  };
+  const clearShared = () =>
+    clearD1SplitTruthCache(bindings.BILLING_DB, "billing", bindings.CF_VERSION_METADATA?.id, mode);
   return yield* tickD1Split(
     BILLING_D1,
     {

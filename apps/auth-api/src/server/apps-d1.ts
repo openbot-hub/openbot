@@ -3,7 +3,7 @@ import { APPS_D1, appsD1QueryTables } from "./apps-d1-tables";
 import { tickD1Split } from "./d1-split-copy";
 import { type D1SplitMode, d1SplitMain, d1SplitMode, positiveSetting } from "./d1-split-mode";
 import { d1SplitReadsDatabase } from "./d1-split-reads";
-import { deleteD1SplitPopTruth, forgetD1SplitTruth, routedD1Split } from "./d1-split-route";
+import { clearD1SplitTruthCache, routedD1Split } from "./d1-split-route";
 import { d1FailureClass, primaryD1 } from "./observed-d1";
 import type { WorkerBindings } from "./types";
 
@@ -60,17 +60,7 @@ export function appsD1Reads(bindings: AppsD1Bindings): D1Database | null {
 
 export const tickAppsD1 = Effect.fn("AppsD1.tick")(function* (bindings: AppsD1CopyBindings, now: number) {
   const mode = appsD1Mode(bindings);
-  const clearShared = () => {
-    const clearMemory = Effect.sync(() => {
-      forgetD1SplitTruth(bindings.APPS_DB);
-    });
-    const version = bindings.CF_VERSION_METADATA?.id;
-    if (!version) return clearMemory;
-    return clearMemory.pipe(
-      Effect.andThen(Effect.promise(() => deleteD1SplitPopTruth("apps", version, mode))),
-      Effect.andThen(clearMemory),
-    );
-  };
+  const clearShared = () => clearD1SplitTruthCache(bindings.APPS_DB, "apps", bindings.CF_VERSION_METADATA?.id, mode);
   return yield* tickD1Split(
     APPS_D1,
     {

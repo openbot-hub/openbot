@@ -258,8 +258,7 @@ export class AccountLive extends DurableObject<WorkerBindings> {
             const fence = creditHostFence(separate, checkFence);
             const replica = await serverWalletsStatement(replicaD1(database), userId, fence).all<ServerWalletRow>();
             if (!separate || replica.results.length > 0 || replicaShowsClientWrites(database)) return replica.results;
-            const primary = separate || checkFence ? primaryD1(database) : database;
-            return (await serverWalletsStatement(primary, userId, fence).all<ServerWalletRow>()).results;
+            return (await serverWalletsStatement(primaryD1(database), userId, fence).all<ServerWalletRow>()).results;
           },
         ),
       ).then((listed) => ({ rows: listed.value, bookmark: listed.bookmark, hostBookmark: listed.hostBookmark })),

@@ -38,6 +38,7 @@ import {
   upstreamDetail,
 } from "./credit-audit";
 import { CreditGrants, welcomeTenthsSql } from "./credit-grants";
+import { PERSONAL_CREDIT_SERVER_SQL } from "./credit-server-wallets";
 import {
   availableTenthsSql,
   type CreditHold,
@@ -48,7 +49,6 @@ import {
   type CreditJobRelease,
   CreditSpending,
   type CreditSubmitTarget,
-  PERSONAL_CREDIT_SERVER_SQL,
   paidTenthsSql,
 } from "./credit-spending";
 import {

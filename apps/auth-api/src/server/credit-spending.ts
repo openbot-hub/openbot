@@ -10,8 +10,6 @@ import { ledgerTenthsSql } from "./credit-balance-snapshots";
 import { consumeGrantsSql, serverOwnerStatement, type WalletColumn, welcomeTenthsSql } from "./credit-grants";
 import { PERSONAL_CREDIT_SERVER_SQL } from "./credit-server-wallets";
 
-export { PERSONAL_CREDIT_SERVER_SQL };
-
 type Failure = BillingError | BillingOperationError;
 
 export const CREDIT_HOLD_START_GRACE_MS = 10 * 60 * 1_000;
