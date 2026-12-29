@@ -5393,7 +5393,6 @@ export async function createApplicationServices({
         catch: (cause) => new RemoteWorkflowError({ cause }),
       }),
   });
-  repairIngressHost = (refused) => webhookRelay.repairHost(refused);
   teardown.push(TEARDOWN_ORDER.host, "the local host", () => runCauseEffect(host.shutdown()));
   providerAccountsHost.watchChanges(service, () => host.providerAccountsListening());
   const hostLive = ManagedRuntime.make(
@@ -5479,6 +5478,7 @@ export async function createApplicationServices({
   } else if (!localServerChild && signedInState.status === "signed_out") {
     await runCauseEffect(host.applySignedInAccount(null));
   }
+  repairIngressHost = (refused) => webhookRelay.repairHost(refused);
   const analyticsPlatform = process.platform;
   if (analyticsPlatform !== "darwin" && analyticsPlatform !== "win32" && analyticsPlatform !== "linux") {
     throw new Error(`Unsupported analytics platform: ${analyticsPlatform}`);
