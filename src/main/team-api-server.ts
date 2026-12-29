@@ -448,6 +448,10 @@ import {
   TEAM_PROMPT_DETAIL_CAPABILITY,
 } from "@openbot/contracts/team-protocol/prompt-detail-v1";
 import { PROMPT_SUGGESTION_CAPABILITY } from "@openbot/contracts/team-protocol/prompt-suggestion-v1";
+import {
+  addPromptTeammateMarks,
+  TEAM_PROMPT_TEAMMATE_ASKED_CAPABILITY,
+} from "@openbot/contracts/team-protocol/prompt-teammate-asked-v1";
 import { PROVIDER_ACCOUNT_CODE_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-code-v1";
 import {
   PROVIDER_ACCOUNT_API_KEYS_CAPABILITY,
@@ -973,6 +977,7 @@ const MESSAGE_EXTENSIONS: readonly {
   { capability: TEAM_PROMPT_DETAIL_CAPABILITY, apply: addPromptQuestionDetails },
   { capability: TEAM_PROMPT_CLOSE_REASON_CAPABILITY, apply: addPromptCloseReasons },
   { capability: TEAM_PROMPT_ANSWERED_BY_CAPABILITY, apply: addPromptAnsweringAgents },
+  { capability: TEAM_PROMPT_TEAMMATE_ASKED_CAPABILITY, apply: addPromptTeammateMarks },
   { capability: TEAMMATE_THREADS_CAPABILITY, apply: addRecipientThreads },
   { capability: VOICE_MESSAGE_AUDIO_CAPABILITY, apply: addVoiceRecordings },
   { capability: MESSAGE_ATTACHMENTS_CAPABILITY, apply: addMoreAttachments },
@@ -5164,6 +5169,7 @@ const EVENT_ENCODING_CAPABILITIES = [
   TEAM_PROMPT_DETAIL_CAPABILITY,
   TEAM_PROMPT_CLOSE_REASON_CAPABILITY,
   TEAM_PROMPT_ANSWERED_BY_CAPABILITY,
+  TEAM_PROMPT_TEAMMATE_ASKED_CAPABILITY,
   TEAMMATE_THREADS_CAPABILITY,
   QUEUE_HOLD_CAPABILITY,
   QUEUE_HOLD_SIGN_IN_CAPABILITY,

@@ -2325,6 +2325,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       noteVaultChange: (agentId, threadId, turnId, text) => this.#tools.postVaultNote(agentId, threadId, turnId, text),
       personAnsweredPrompt: (requestId, answers) => this.#teammateQuestions.answeredByPerson(requestId, answers),
       promptDetached: (requestId) => this.#teammateQuestions.detached(requestId),
+      asksTeammate: (requestId) => this.#teammateQuestions.asksRequester(requestId),
       apiKeys: options.agentApiKeys ?? null,
       codexSubagentParent: (...args) => this.#turn.codexSubagentParent(...args),
       lateAnswerTarget: (agentId, publicThreadId) => {
@@ -4353,9 +4354,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     Effect.runFork(
       this.#teammateQuestions.opened(requestId).pipe(
         Effect.catchCause((cause) =>
-          Effect.sync(() =>
-            logger.warn("A teammate question did not reach the requester.", { agentId, error: toLogValue(cause) }),
-          ),
+          Effect.sync(() => {
+            logger.warn("A teammate question did not reach the requester.", { agentId, error: toLogValue(cause) });
+            this.#attention.teammateNotAsked(requestId);
+          }),
         ),
         Effect.forkIn(this.#scope),
       ),

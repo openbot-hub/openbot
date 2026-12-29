@@ -261,6 +261,7 @@ interface PendingPrompt {
   heldForOwner?: true;
   keptAfterMessage?: true;
   subagent?: true;
+  teammateAsked?: true;
   workflowStepId?: string;
 }
 
@@ -1166,6 +1167,7 @@ export interface AttentionRegistryOptions {
   noteVaultChange?(agentId: string, threadId: string, turnId: string, text: string): void;
   personAnsweredPrompt?(requestId: RequestId, answers: Readonly<Record<string, readonly string[]>>): void;
   promptDetached?(requestId: RequestId): void;
+  asksTeammate?(requestId: RequestId): boolean;
   apiKeys?: AgentApiKeys | null | undefined;
   codexSubagentParent?: CodexSubagentLookup;
   lateAnswerTarget?(agentId: string, publicThreadId: string): LateAnswerTarget | null;
@@ -1233,6 +1235,7 @@ export class AttentionRegistry {
   readonly #noteVaultChange: (agentId: string, threadId: string, turnId: string, text: string) => void;
   readonly #personAnsweredPrompt: AttentionRegistryOptions["personAnsweredPrompt"];
   readonly #promptDetached: AttentionRegistryOptions["promptDetached"];
+  readonly #asksTeammate: AttentionRegistryOptions["asksTeammate"];
   readonly #apiKeys: AgentApiKeys | null;
   readonly #codexSubagentParent: CodexSubagentLookup;
   readonly #lateAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
@@ -1295,6 +1298,7 @@ export class AttentionRegistry {
     this.#noteVaultChange = options.noteVaultChange ?? (() => undefined);
     this.#personAnsweredPrompt = options.personAnsweredPrompt;
     this.#promptDetached = options.promptDetached;
+    this.#asksTeammate = options.asksTeammate;
     this.#apiKeys = options.apiKeys ?? null;
     this.#lateAnswerTarget = options.lateAnswerTarget ?? (() => null);
     this.#routineAnswerTarget = options.routineAnswerTarget ?? (() => null);
@@ -1627,6 +1631,7 @@ export class AttentionRegistry {
       turnId: pending.turnId,
       questions: pending.questions.map(compactRuntimeQuestion),
       ...(outlivesTurn(pending) ? { detached: true as const } : {}),
+      ...(pending.teammateAsked ? { teammateAsked: true as const } : {}),
     }));
   }
 
@@ -1667,6 +1672,13 @@ export class AttentionRegistry {
     const prompt = this.#prompts.get(requestId);
     if (prompt) return !prompt.keptAfterMessage && prompt.autoAnswer === undefined;
     return this.#approvals.has(requestId) || this.#takeovers.has(requestId);
+  }
+
+  teammateNotAsked(requestId: RequestId): void {
+    const pending = this.#prompts.get(requestId);
+    if (!pending?.teammateAsked) return;
+    delete pending.teammateAsked;
+    this.#emitRuntimeSnapshot();
   }
 
   requestNeedsChat(requestId: RequestId): boolean {
@@ -3674,6 +3686,7 @@ export class AttentionRegistry {
     this.#prompts.set(id, pending);
     this.#askedAt.set(pending, Date.now());
     this.#routines.markNeedsAttention(turnId);
+    if (this.#asksTeammate?.(id)) pending.teammateAsked = true;
     this.#emit({
       type: "prompt",
       requestId: id,
@@ -3682,6 +3695,7 @@ export class AttentionRegistry {
       turnId,
       questions,
       ...(subagent ? { detached: true as const } : {}),
+      ...(pending.teammateAsked ? { teammateAsked: true as const } : {}),
     });
   }
 
@@ -4500,6 +4514,7 @@ export class AttentionRegistry {
     if (this.#prompts.get(requestId) !== pending || !target) return false;
     clearTimeout(pending.detach?.timer);
     delete pending.detach;
+    delete pending.teammateAsked;
     pending.detached = target;
     const workflowStepId =
       pending.workflowStepId ?? (pending.subagent ? null : this.#routines.workflowStepOfTurn?.(pending.turnId));

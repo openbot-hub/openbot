@@ -279,7 +279,11 @@ the person had an earlier unread message, when a message that waits has an earli
 turn. Side threads keep their own marks. The rule is on the host, so older clients also get it. The
 desktop, the web client and the phone show no notification for it and play no completion sound
 (`teammateTurnCompleted` in `packages/team-client/src/agent-notifications.ts`). A prompt, an
-approval, a browser step and a failed turn still notify. If the model reaches capacity, or its
+approval, a browser step and a failed turn still notify. A question that the agent that gave the work can
+answer (`teammateAsked`) shows its card at once, but its notification, phone push and sound wait 30 seconds
+(`TeammateQuestionHold` in `packages/team-client/src/teammate-question-hold.ts`). An answer in that time
+cancels them. When the question leaves its turn or does not reach the other agent, the host removes the mark
+in the next runtime snapshot, and the clients notify at once (#44269). If the model reaches capacity, or its
 provider retries at a rate limit, after it has sent the final result of every teammate request in a
 main chat, the switch to a backup model sets `quiet` on the completion event. The chat keeps the
 error. The backup handles the next request. A final result starts with `Status: done` or

@@ -46,6 +46,7 @@
     "./agent-notifications": "./src/agent-notifications.ts",
     "./notification-rules": "./src/notification-rules.ts",
     "./request-reminders": "./src/request-reminders.ts",
+    "./teammate-question-hold": "./src/teammate-question-hold.ts",
     "./channel-notifications": "./src/channel-notifications.ts",
     "./channel-limit-waits": "./src/channel-limit-waits.ts",
     "./model-after-other-work": "./src/model-after-other-work.ts",

@@ -107,6 +107,10 @@ import {
   TEAM_PROMPT_DETAIL_CAPABILITY,
 } from "@openbot/contracts/team-protocol/prompt-detail-v1";
 import {
+  addPromptTeammateMarks,
+  TEAM_PROMPT_TEAMMATE_ASKED_CAPABILITY,
+} from "@openbot/contracts/team-protocol/prompt-teammate-asked-v1";
+import {
   PROVIDER_ACCOUNT_USAGE_CAPABILITY,
   providerAccountUsageSendMode,
 } from "@openbot/contracts/team-protocol/provider-account-usage-v1";
@@ -1986,6 +1990,7 @@ function withBlockExtensions<Value>(capabilities: ReadonlySet<string>, source: u
   if (capabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)) addPromptQuestionDetails(encoded, source);
   if (capabilities.has(TEAM_PROMPT_CLOSE_REASON_CAPABILITY)) addPromptCloseReasons(encoded, source);
   if (capabilities.has(TEAM_PROMPT_ANSWERED_BY_CAPABILITY)) addPromptAnsweringAgents(encoded, source);
+  if (capabilities.has(TEAM_PROMPT_TEAMMATE_ASKED_CAPABILITY)) addPromptTeammateMarks(encoded, source);
   if (capabilities.has(TEAMMATE_THREADS_CAPABILITY)) addRecipientThreads(encoded, source);
   if (capabilities.has(VOICE_MESSAGE_AUDIO_CAPABILITY)) addVoiceRecordings(encoded, source);
   if (capabilities.has(MESSAGE_ATTACHMENTS_CAPABILITY)) addMoreAttachments(encoded, source);
