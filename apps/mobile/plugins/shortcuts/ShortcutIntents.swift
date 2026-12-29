@@ -1,5 +1,6 @@
 import ActivityKit
 import AppIntents
+import AVFAudio
 import Foundation
 import os
 
@@ -18,8 +19,9 @@ private let voiceIntentLog = Logger(subsystem: "run.openbot.mobile", category: "
 // The snippets that show the cards need iOS 26 (`SnippetIntent`), so an older iOS has no shortcuts.
 //
 // iOS reads the names and the phrases of the shortcuts when the app is built, so they are English
-// here and not from the `@openbot/i18n` catalog. The text of the cards is from the catalog: the app
-// writes it to `shortcuts.json`.
+// here. The build gets the translations of the names from `plugins/native-names.json`, which
+// `bun run i18n:check --fix` makes from the `@openbot/i18n` catalog. The phrases have no translation.
+// The text of the cards is from the catalog: the app writes it to `shortcuts.json`.
 
 /// Why a shortcut cannot run now. The card names the reason and has one button.
 enum ShortcutNotice: String {
@@ -192,11 +194,16 @@ extension VoiceStartingIntent {
     guard let directory = ShortcutDirectory.read(), !directory.locked else { return try await openApp("home") }
     guard let agent = agentOf(directory) else { return try await openApp("settings") }
     let voiceScreen = ["agentId": agent.id, "serverId": agent.serverId]
+    guard AVAudioApplication.shared.recordPermission == .granted else {
+      voiceIntentLog.notice("The app needs microphone access: the call starts in the app")
+      return try await openApp("voice", with: voiceScreen)
+    }
     guard ActivityAuthorizationInfo().areActivitiesEnabled else {
       voiceIntentLog.notice("Live Activities are off: the call starts in the app")
       return try await openApp("voice", with: voiceScreen)
     }
     guard ShortcutBridge.shared.listensForSends else {
+      if directory.voiceReady == false { return try await openVoiceSetup(voiceScreen, in: directory) }
       voiceIntentLog.notice("No JavaScript listener: the app starts the call when it runs")
       guard let activity = ShortcutVoiceActivity.start(for: agent, in: directory) else {
         return try await openApp("voice", with: voiceScreen)
@@ -214,8 +221,21 @@ extension VoiceStartingIntent {
       )
       return .result()
     }
-    try await startVoice(agent, in: directory)
+    guard try await startVoice(agent, in: directory) else {
+      return try await openVoiceSetup(voiceScreen, in: directory)
+    }
     return try liveCallResult(agent, in: directory)
+  }
+
+  func openVoiceSetup(
+    _ voiceScreen: [String: String], in directory: ShortcutDirectory
+  ) async throws -> IntentResultContainer<Never, Never, Never, Never> {
+    voiceIntentLog.notice("No reply voice on this phone: the call starts in the app")
+    do {
+      return try await openApp("voice", with: voiceScreen)
+    } catch {
+      throw ShortcutVoiceError("mobile.settings.shortcuts.voice.noVoice", in: directory)
+    }
   }
 
   func liveCallResult(
@@ -230,15 +250,15 @@ extension VoiceStartingIntent {
     return .result()
   }
 
-  func startVoice(_ agent: ShortcutDirectory.Agent, in directory: ShortcutDirectory) async throws {
+  func startVoice(_ agent: ShortcutDirectory.Agent, in directory: ShortcutDirectory) async throws -> Bool {
     let request = ["kind": "voice", "agentId": agent.id, "serverId": agent.serverId]
     let answer = await ShortcutBridge.shared.send(shortcutPayload(request), limit: 19)
     voiceIntentLog.notice("Voice start answer: \(answer ?? "none", privacy: .public)")
     switch answer {
     case "started":
-      return
+      return true
     case "no-voice":
-      throw ShortcutVoiceError("mobile.settings.shortcuts.voice.noVoice", in: directory)
+      return false
     default:
       throw ShortcutVoiceError("mobile.settings.shortcuts.voice.failed", in: directory)
     }

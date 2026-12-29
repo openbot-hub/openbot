@@ -1,4 +1,5 @@
 import { OPENBOT_CONTROL_PLANE_ORIGIN } from "@openbot/contracts/invite-links";
+import type { McpInstallRefusal } from "@openbot/contracts/mcp-install-links";
 import { parseMobileConnectUrl } from "@openbot/contracts/mobile-connect";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
@@ -15,8 +16,25 @@ import { SignInScreen } from "@/features/auth/screens/sign-in-screen";
 import { BlockingSheet } from "@/shared/components/states/blocking-sheet";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
-import { Bot, Link2Off, Mail, UserPlus } from "@/shared/ui/icons";
+import { Bot, Link2Off, Mail, MessageCircle, PlugZap, UserPlus } from "@/shared/ui/icons";
 import { forgetIncomingLink, pendingSignInLinkId, readIncomingLink } from "../model/incoming-links";
+
+const MCP_INSTALL_REFUSAL_KEYS = {
+  config: "mobile.link.mcpInstall.refused.config",
+  name: "mobile.link.mcpInstall.refused.name",
+  stdio: "mobile.link.mcpInstall.refused.stdio",
+  transport: "mobile.link.mcpInstall.refused.transport",
+  credentials: "mobile.link.mcpInstall.refused.credentials",
+  url: "mobile.link.mcpInstall.refused.url",
+} as const satisfies Record<McpInstallRefusal, string>;
+
+const IN_APP_PAGES = {
+  invite: "/add-server",
+  template: "/install-agent",
+  mcpInstall: "/install-mcp-server",
+  email: "/server-email/link",
+  chat: "/chat-link",
+} as const;
 
 export function IncomingLinkScreen() {
   const { request } = useLocalSearchParams<{ request?: string }>();
@@ -38,12 +56,18 @@ function IncomingLinkContent({ request }: { request?: string }) {
   }, [paired, busy]);
   const opened = useRef(false);
   const signedIn = Boolean(session);
+  const opensInApp =
+    link.kind === "template" ||
+    link.kind === "invite" ||
+    link.kind === "email" ||
+    link.kind === "chat" ||
+    (link.kind === "mcpInstall" && link.request.status === "ready");
   useEffect(() => {
-    if ((link.kind !== "template" && link.kind !== "invite") || !signedIn || opened.current) return;
+    if (!opensInApp || !signedIn || opened.current) return;
     opened.current = true;
     router.dismissTo("/connected");
-    router.push({ pathname: link.kind === "invite" ? "/add-server" : "/install-agent", params: { request } });
-  }, [link.kind, signedIn, request]);
+    router.push({ pathname: IN_APP_PAGES[link.kind], params: { request } });
+  }, [opensInApp, link.kind, signedIn, request]);
   const locked = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -118,7 +142,58 @@ function IncomingLinkContent({ request }: { request?: string }) {
     );
   }
 
+  if (link.kind === "chat") {
+    if (session) return null;
+    return (
+      <SignInScreen
+        notice={{
+          icon: MessageCircle,
+          title: t("mobile.link.chat.signInTitle"),
+          description: t("mobile.link.chat.signInDescription"),
+          cancelLabel: t("common.cancel"),
+          onCancel: close,
+        }}
+      />
+    );
+  }
+
+  if (link.kind === "mcpInstall" && link.request.status === "ready") {
+    if (session) return null;
+    return (
+      <SignInScreen
+        notice={{
+          icon: PlugZap,
+          title: t("mobile.link.mcpInstall.signInTitle"),
+          description: t("mobile.link.mcpInstall.signInDescription"),
+          cancelLabel: t("common.cancel"),
+          onCancel: close,
+        }}
+      />
+    );
+  }
+
+  if (link.kind === "mcpInstall") {
+    const refusal = link.request.status === "refused" ? link.request.reason : "config";
+    return (
+      <View className="flex-1 bg-background">
+        <Stack.Screen options={{ headerShown: false }} />
+        <BlockingSheet
+          icon={PlugZap}
+          title={t("mobile.link.mcpInstall.refused.title")}
+          message={t(MCP_INSTALL_REFUSAL_KEYS[refusal])}
+          actionLabel={t("common.close")}
+          onAction={() => {
+            void haptics.impact("soft");
+            close();
+          }}
+          backdrop="canvas"
+        />
+      </View>
+    );
+  }
+
   if (link.kind === "email") {
+    if (session) return null;
     const url = link.url;
     return (
       <View className="flex-1 bg-background">

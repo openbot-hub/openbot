@@ -1,4 +1,3 @@
-import type { BillingPlanId } from "@openbot/contracts/billing";
 import type {
   HostedServerIssue,
   HostedServerSleep,
@@ -12,8 +11,11 @@ import { ErrorReference } from "../../error-reference";
 import { X } from "../../icons";
 import { useText } from "../../text";
 import { toast } from "../../toast";
-import { AppLoadingScreen } from "../account/AppLoadingScreen";
+import { AppLoadingScreen, type LoadingScene } from "../account/AppLoadingScreen";
+import type { AppWindowView } from "../account/window-drawing";
+import { PLAN_NAMES } from "../billing/billing-labels";
 import { ServerStatusDialog } from "./ServerStatusDialog";
+import { formatElapsed } from "./server-steps";
 
 const START_STEP_TEXT = {
   machine: "server.hosted.detail.start.boot",
@@ -23,12 +25,6 @@ const START_STEP_TEXT = {
   openbot: "server.hosted.detail.start.app",
   provider_limit: "server.connection.providerLimit",
 } as const satisfies Record<HostedServerStartStep, AppTextKey>;
-
-const PLAN_NAMES = {
-  starter: "billing.plan.starter",
-  standard: "billing.plan.standard",
-  pro: "billing.plan.pro",
-} as const satisfies Record<BillingPlanId, AppTextKey>;
 
 export type ServerWorkspacePhase =
   | "connecting"
@@ -69,25 +65,32 @@ export interface ServerConnectionNoticeProps {
   busy?: boolean;
   detail?: string | null;
   nextStep?: string | null;
+  lastOnline?: number | null;
+  waitingMessages?: number;
+  onEditWaiting?: (() => void) | undefined;
   reference?: string | null;
   updateVersion?: string | null;
   ready?: boolean | undefined;
   onExited?: (() => void) | undefined;
   onMountViews?: (() => void) | undefined;
   screen?: boolean;
-  loadingScene?: "pile" | "quiet";
+  loadingScene?: LoadingScene;
+  appWindow?: AppWindowView | undefined;
   hideDetails?: boolean;
   onRetry: () => void;
   onWaitedLong?: ((waited: boolean) => void) | undefined;
   onManage?: () => void;
+  onSwitchAccount?: (() => void) | undefined;
   upsell?: { onSeePlans: () => void } | null | undefined;
+  otherServer?: { name: string; onOpen: () => void } | null | undefined;
+  barRef?: ((element: HTMLElement) => void) | undefined;
 }
 
 const FIRST_LOAD_TOAST_DELAY_MS = 10_000;
 let firstLoadToasts = 0;
 
 export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
-  const { t } = useText();
+  const { t, format } = useText();
   const since = Date.now();
   const [detailsOpen, setDetailsOpen] = createSignal(false);
   const toastId = `server-connection-first-load:${++firstLoadToasts}`;
@@ -195,6 +198,15 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
       </Button>
     </Show>
   );
+  const switchAccountButton = (size: "default" | "sm") => (
+    <Show when={props.onSwitchAccount}>
+      {(onSwitchAccount) => (
+        <Button variant="outline" size={size} onClick={() => onSwitchAccount()()}>
+          {t("server.connection.switchAccount")}
+        </Button>
+      )}
+    </Show>
+  );
   const detailsButton = (size: "default" | "sm") => (
     <Show when={!props.hideDetails}>
       <Button variant="ghost" size={size} onClick={() => setDetailsOpen(true)}>
@@ -202,12 +214,23 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
       </Button>
     </Show>
   );
+  const otherServerButton = (size: "default" | "sm") => (
+    <Show when={props.otherServer}>
+      {(other) => (
+        <Button class="server-connection-open-other" variant="outline" size={size} onClick={() => other().onOpen()}>
+          <span>{t("server.paywall.open", { name: other().name })}</span>
+        </Button>
+      )}
+    </Show>
+  );
   const actions = () => (
     <>
       <Button variant="outline" disabled={props.busy} onClick={retry}>
         {t("server.connection.retry")}
       </Button>
+      {otherServerButton("default")}
       {manageButton("default")}
+      {switchAccountButton("default")}
       {detailsButton("default")}
     </>
   );
@@ -239,6 +262,30 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
       )}
     </Show>
   );
+  const lastOnline = () => {
+    const at = props.lastOnline;
+    return at
+      ? t("server.connection.lastOnline", {
+          time: format.date(new Date(at), { dateStyle: "medium", timeStyle: "short" }),
+        })
+      : null;
+  };
+  const waitingMessages = () => (
+    <Show when={props.waitingMessages}>
+      {(count) => (
+        <p class="server-connection-waiting">
+          <span>{t("server.connection.waitingMessages", { count: count(), name: props.name })}</span>
+          <Show when={props.onEditWaiting}>
+            {(onEditWaiting) => (
+              <Button size="sm" variant="link" onClick={() => onEditWaiting()()}>
+                {t("server.connection.editWaiting")}
+              </Button>
+            )}
+          </Show>
+        </p>
+      )}
+    </Show>
+  );
   const toastCard = () => (
     <section class="server-connection-toast" aria-label={title()}>
       <Show when={!urgent()}>
@@ -255,12 +302,16 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
       <strong class="server-connection-toast-title">{title()}</strong>
       <Show when={detail()}>{(text) => <p class="server-connection-toast-body">{text()}</p>}</Show>
       <Show when={props.nextStep}>{(text) => <p class="server-connection-toast-body">{text()}</p>}</Show>
+      <Show when={lastOnline()}>{(text) => <p class="server-connection-toast-body">{text()}</p>}</Show>
       <ErrorReference reference={reference()} />
+      {waitingMessages()}
       {upsell()}
       <Show when={!starting()}>
         <div class="server-connection-toast-actions ui-toast-card-actions">
           {detailsButton("sm")}
           {manageButton("sm")}
+          {otherServerButton("sm")}
+          {switchAccountButton("sm")}
           <Button variant="default" size="sm" onClick={retry}>
             {t("server.connection.retry")}
           </Button>
@@ -304,10 +355,18 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
       <Show
         when={props.initial}
         fallback={
-          <section class="server-connection-notice" role="status" aria-live="polite">
+          <section
+            ref={(element) => props.barRef?.(element)}
+            class={["server-connection-notice", { "server-connection-notice-other": Boolean(props.otherServer) }]}
+            role="status"
+            aria-live="polite"
+          >
             <div>
               <p>{title()}</p>
               <p class="server-connection-detail">{detail()}</p>
+              <Show when={props.nextStep}>{(text) => <p class="server-connection-detail">{text()}</p>}</Show>
+              <Show when={lastOnline()}>{(text) => <p class="server-connection-detail">{text()}</p>}</Show>
+              {waitingMessages()}
               <ErrorReference reference={reference()} />
               {upsell()}
             </div>
@@ -323,6 +382,7 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
                 label={title()}
                 title={title()}
                 scene={props.loadingScene ?? "pile"}
+                appWindow={props.appWindow}
                 ready={props.ready}
                 onExited={props.onExited}
                 onMountViews={props.onMountViews}
@@ -344,10 +404,6 @@ export function ServerConnectionNotice(props: ServerConnectionNoticeProps) {
       {statusDialog()}
     </>
   );
-}
-
-function formatElapsed(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 const CONVERSATION_LOADING_DELAY_MS = 150;

@@ -1,5 +1,7 @@
 import type { RoutineFields, RoutineSchedule } from "@openbot/contracts/ipc";
 import type { EventRoutine } from "@openbot/contracts/ipc-events";
+import { routineHoldText } from "@openbot/team-client/routine-failure-text";
+import { sameZoneClock } from "@openbot/team-client/routine-schedule";
 import { routineDraftSummary } from "@openbot/ui/features/conversation/routine-schedule-draft";
 import { routineScheduleToDraft } from "@openbot/ui/features/conversation/routine-schedule-saved";
 import { type RoutineText, routineScheduleSummary } from "@openbot/ui/features/conversation/routine-schedule-ui";
@@ -47,6 +49,14 @@ export function routineListSummary(routine: RoutineEditorRecord, text: RoutineTe
   return routineDraftSummary(draft, text);
 }
 
+export function routineListTimeZone(routine: RoutineEditorRecord, text: RoutineText): string | undefined {
+  if (isEventRoutine(routine) && routine.trigger.kind !== "schedule") return undefined;
+  const draft = routineScheduleToDraft(routineScheduleOf(routine));
+  if (draft.kind === "interval" || (draft.kind === "hourly" && !draft.window)) return undefined;
+  if (routinePausedByRunLabel(routine, text)) return undefined;
+  return routineTimeZoneLabel(routine, text);
+}
+
 export function routinePausedByRunLabel(
   routine: Pick<RoutineFields, "active" | "timezone" | "pausedByRun">,
   text: RoutineText,
@@ -59,6 +69,16 @@ export function routinePausedByRunLabel(
   return [text.t("routine.settings.pausedByRun", { time }), routineTimeZoneLabel(routine, text)]
     .filter(Boolean)
     .join(" · ");
+}
+
+export function routineFailureHoldLabel(
+  routine: Pick<RoutineFields, "active" | "failureHold">,
+  text: RoutineText,
+  now = new Date(),
+): string | undefined {
+  const hold = routine.failureHold;
+  if (!hold || routine.active !== (hold.state === "slowed")) return undefined;
+  return routineHoldText(text.t, hold, (at) => routineMomentText(at, { timezone: localTimeZone() }, text, now));
 }
 
 export function routineEndLabel(
@@ -108,7 +128,7 @@ export function localTimeZone(): string {
 
 export function routineTimeZoneLabel(routine: Pick<RoutineFields, "timezone">, text: RoutineText): string | undefined {
   const timeZone = knownTimeZone(routine.timezone);
-  if (!timeZone || timeZone === localTimeZone()) return undefined;
+  if (!timeZone || sameZoneClock(timeZone, localTimeZone())) return undefined;
   const city = timeZone.split("/").at(-1)?.replaceAll("_", " ");
   return text.t("routine.card.timeZone", { city: city ?? timeZone });
 }
