@@ -68,6 +68,11 @@ const top = Bun.serve({
 <iframe src="${framedOrigin}/report" style="width:600px;height:240px;border:4px solid #888"></iframe>
 <iframe title="Text editor area" srcdoc="${editor}" style="width:600px;height:120px"></iframe>
 <shadow-app><span>Slotted note ${run}</span></shadow-app>
+<a href="/oauth/authorize?client_id=outer" onclick="event.preventDefault()"><shadow-inner></shadow-inner></a>
+<shadow-link><button type="button">Continue with slot</button></shadow-link>
+<shadow-label onclick="document.body.dataset.label='clicked'"></shadow-label>
+<shadow-label style="visibility:hidden"></shadow-label>
+<shadow-hidden></shadow-hidden>
 <script>
 customElements.define("shadow-part", class extends HTMLElement {
   constructor() {
@@ -81,6 +86,19 @@ customElements.define("shadow-button", class extends HTMLElement {
     this.attachShadow({ mode: "open" }).innerHTML = "<button type='button'><slot></slot></button>";
   }
 });
+const PARTS = {
+  "shadow-inner": "<button type='button'>Continue with link</button>",
+  "shadow-link": "<a href='/oauth/authorize?client_id=slot' onclick='event.preventDefault()'><slot></slot></a>",
+  "shadow-label": "Open settings ${run}",
+  "shadow-hidden": "<style>:host { visibility: hidden }</style>Hidden label ${run}<slot>Hidden fallback ${run}</slot>",
+};
+for (const [name, content] of Object.entries(PARTS))
+  customElements.define(name, class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML = content;
+    }
+  });
 customElements.define("shadow-app", class extends HTMLElement {
   constructor() {
     super();
@@ -145,6 +163,8 @@ interface Report {
   shadowClick?: string;
   shadowTextClick?: string;
   shadowWait?: string;
+  shadowLinks?: Record<string, Ask[]>;
+  shadowLabelClick?: string;
   terminal?: string;
   script?: string;
   multiline?: string;
@@ -208,6 +228,28 @@ try {
     "clicked",
     "A text target finds the shadow button.",
   );
+
+  assert.equal(snapshot.split(`Open settings ${run}`).length, 2, "Only the visible label shows.");
+  assert.doesNotMatch(snapshot, /Hidden label|Hidden fallback/, "Hidden text directly in a shadow root stays out.");
+  report.shadowLabelClick = await command({ kind: "click", tabId, target: { text: `Open settings ${run}` } });
+  assert.equal(
+    await page.evaluate(() => document.body.dataset.label),
+    "clicked",
+    "A text target finds text directly in a shadow root.",
+  );
+  report.shadowLinks = {};
+  for (const name of ["Continue with link", "Continue with slot"]) {
+    const ref = new RegExp(`\\[(e\\d+)\\] button "${name}"`).exec(snapshot)?.[1];
+    assert.ok(ref, `The snapshot gives a ref for "${name}".`);
+    const before = (await asks()).length;
+    await command({ kind: "click", tabId, target: { ref } });
+    const approvals = (await asks()).slice(before);
+    report.shadowLinks[name] = approvals;
+    assert.ok(
+      approvals.some((ask) => ask.kind === "sign-in"),
+      `"${name}" activates a sign-in link across a shadow root, so it asks the sign-in approval.`,
+    );
+  }
 
   const exportRef = /\[(e\d+)\] button "Export"/.exec(snapshot)?.[1];
   const cardRef = /\[(e\d+)\] input text "Card number"/.exec(snapshot)?.[1];

@@ -1511,6 +1511,8 @@ function pageSnapshot(input: {
   const shownText = (parent: Node): string[] =>
     [...parent.childNodes].flatMap((node) => {
       if (node instanceof Text) {
+        const box = parent instanceof ShadowRoot ? parent.host : parent;
+        if (box instanceof Element && getComputedStyle(box).visibility !== "visible") return [];
         const range = document.createRange();
         range.selectNodeContents(node);
         return range.getClientRects().length > 0 ? [node.data.replace(/\s+/g, " ").trim()] : [];
@@ -2088,7 +2090,7 @@ function pageLocate(input: {
       if (!root) continue;
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const parent = node.parentElement;
+        const parent = node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
         if (parent && visible(parent) && (node.textContent ?? "").toLowerCase().includes(wanted)) {
           element = parent.closest(input.interactive) ?? parent;
           break;
@@ -2122,7 +2124,12 @@ function pageLocate(input: {
     node instanceof HTMLObjectElement ||
     (!field.matches(fields) && node.tagName.includes("-") && !node.shadowRoot);
   const tokens = (field.getAttribute("autocomplete") ?? "").split(/\s+/);
-  const link = element.closest("a[href]");
+  const aboveInClickPath = (node: Element) => {
+    const root = node.getRootNode();
+    return node.assignedSlot ?? node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  };
+  let link: Element | null = element;
+  while (link && !link.matches("a[href]")) link = aboveInClickPath(link);
   let x = 0;
   let y = 0;
   if ("x" in target) {
