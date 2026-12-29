@@ -10,6 +10,7 @@ import {
   type GeminiLiveLine,
   type GeminiLiveSession,
   type GeminiLiveStart,
+  LIVE_VOICE_APPROVAL_NOTICE,
 } from "@openbot/contracts/ipc";
 import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
 import { sourceText } from "@openbot/i18n/source";
@@ -55,6 +56,7 @@ const RELAY_INSTRUCTIONS =
   "If the result has no such first line, say the complete result word for word and nothing else: " +
   "do not shorten it, and do not change its form. " +
   "A call can get another result later: it is a new part of the answer, so say it too, and do not repeat an earlier part. " +
+  `When the complete result is "${LIVE_VOICE_APPROVAL_NOTICE}", say it in the user's language. ` +
   `Only when the complete result is ${GEMINI_LIVE_ANSWERED_MARK}, the result of another call has this answer: say nothing for it.`;
 
 const logger = createOpenBotLogger("gemini-live-voice");
@@ -99,6 +101,7 @@ export interface GeminiLiveVoiceHooks {
   earlierTurns(deliveryId: string): readonly string[];
   answer(agentId: string, turnId: string): string | null;
   turn(deliveryId: string): string | null;
+  approvalWaits(agentId: string, taskId: string | null): boolean;
   emit(event: GeminiLiveEvent, memberId: string | null): void;
   redact(text: string): string;
   fetch?: GeminiLiveFetch;
@@ -255,6 +258,7 @@ export class GeminiLiveVoice {
       same.callId = input.callId;
       this.#asks.delete(same);
       this.#asks.add(same);
+      this.#tellWaitingApproval(same);
       return;
     }
     const pending: PendingAsk = { session, callId: input.callId, deliveryId: null, words, said: new Set() };
@@ -279,6 +283,7 @@ export class GeminiLiveVoice {
     if (!this.#asks.has(pending)) return;
     pending.deliveryId = sent.success;
     this.#settle();
+    this.#tellWaitingApproval(pending);
   });
 
   stop(sessionId: string, memberId: string | null = null): Effect.Effect<void> {
@@ -291,6 +296,16 @@ export class GeminiLiveVoice {
   observe(event: AgentEvent): void {
     if (this.#asks.size === 0) return;
     if (event.type === "queue-changed" || event.type === "turn-completed") this.#settle();
+    if (event.type !== "approval") return;
+    const { agentId, turnId } = event.approval;
+    for (const session of this.#sessions.values()) {
+      if (session.agentId !== agentId) continue;
+      const ask = [...this.#asks].findLast(
+        ({ session: asking, deliveryId }) =>
+          asking === session && deliveryId !== null && this.#hooks.turn(deliveryId) === turnId,
+      );
+      if (ask) this.#tellWaitingApproval(ask);
+    }
   }
 
   keepAnswerOf(turnId: string): void {
@@ -338,6 +353,13 @@ export class GeminiLiveVoice {
       };
       this.#answer(session, callId, reply, more);
     }
+  }
+
+  #tellWaitingApproval(ask: PendingAsk): void {
+    const { session, callId } = ask;
+    if (!session.earlyAnswers || !this.#asks.has(ask)) return;
+    if (this.#hooks.approvalWaits(session.agentId, session.taskId))
+      this.#sendResult(session, callId, true, LIVE_VOICE_APPROVAL_NOTICE, true);
   }
 
   #answer(session: GeminiSession, callId: string, reply: LiveVoiceReply, more = false): void {

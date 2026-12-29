@@ -836,6 +836,7 @@ export interface GeminiLiveStop {
 }
 
 export const GEMINI_LIVE_ANSWERED_MARK = "[answered in another call]";
+export const LIVE_VOICE_APPROVAL_NOTICE = "The agent waits for your approval. The card is in the chat.";
 export const GEMINI_LIVE_LONG_ANSWER_MARK = "[long answer]";
 
 export type GeminiLiveEvent =

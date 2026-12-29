@@ -219,6 +219,7 @@ let sendGate: Deferred.Deferred<void> | null = null;
 let signedOut = false;
 const pendingCards = new Map<string | number, readonly AgentPromptQuestion[]>();
 const cardsSpoken: string[] = [];
+let approvalWaits = false;
 const updateCases: Record<string, string[]> = {};
 const unsentCases: Record<string, string> = {};
 const afterFailure: Record<string, { repeats: string[]; retry: string[]; retryRepeats: string[] }> = {};
@@ -257,6 +258,7 @@ const voice = new LiveVoice({
     agentId === agent.id && ["agent-turn", "card-behind"].includes(turnId)
       ? (pendingCards.get(requestId) ?? null)
       : null,
+  approvalWaits: () => approvalWaits,
   queued: (id) => queuedIds.has(id),
   queueNoticeDelay: Effect.suspend(() => {
     const delay = Deferred.makeUnsafe<void>();
@@ -1089,6 +1091,70 @@ try {
     ["I am looking for seats.", "There are two seats.", "Do you want a meal?", "The boat is booked."],
     "A question card is never skipped.",
   );
+  server.voiceStops();
+
+  const APPROVAL_NOTICE = "The agent waits for your approval. The card is in the chat.";
+  const showApproval = (turnId: string) => {
+    approvalWaits = true;
+    voice.observe({
+      type: "approval",
+      approval: {
+        requestId: `approval-${turnId}`,
+        agentId: agent.id,
+        threadId: agent.threadId,
+        turnId,
+        kind: "permissions",
+        command: null,
+        cwd: null,
+        reason: "Delete private-value.",
+        grantRoot: null,
+        permissions: null,
+      },
+    });
+  };
+  from = server.spoken.length;
+  await request("approval", "Delete the old agent.");
+  assert.equal(await server.speechAfter(() => showApproval("approval")), APPROVAL_NOTICE);
+  server.voiceStops();
+  const statusAsked = once(server, "speech", { signal: AbortSignal.timeout(5_000) });
+  answer = null;
+  server.userSays("How is it going?");
+  server.handoff("approval-status", "How is it going?");
+  assert.deepEqual(await statusAsked, [APPROVAL_NOTICE], "A new request hears again that the card waits.");
+  const noticeInSpeech = await holdSpeech(() => update("approval", "I am checking the agent."));
+  showApproval("approval");
+  approvalWaits = false;
+  noticeInSpeech("say");
+  assert.deepEqual(
+    await spokenAfter("approval card", from, () => finish("approval", "The agent is deleted.")),
+    [APPROVAL_NOTICE, APPROVAL_NOTICE, "I am checking the agent.", "The agent is deleted."],
+    "An answered card is not announced, and the answer follows the notice.",
+  );
+  assert.deepEqual(server.notes.splice(0), [APPROVAL_NOTICE, APPROVAL_NOTICE]);
+  server.voiceStops();
+  from = server.spoken.length;
+  await request("no-approval", "What is new?");
+  showApproval("typed-turn");
+  approvalWaits = false;
+  assert.deepEqual(
+    await spokenAfter("approval of another turn", from, () => finish("no-approval", "Nothing is new.")),
+    ["Nothing is new."],
+  );
+  server.voiceStops();
+  from = server.spoken.length;
+  busy = true;
+  approvalWaits = true;
+  const delaysBefore = noticeDelays.length;
+  assert.equal(await server.speechAfter(() => void request("approval-queue", "Is it done?")), APPROVAL_NOTICE);
+  assert.equal(noticeDelays.length, delaysBefore, "A request behind a card is not also announced as queued.");
+  busy = false;
+  approvalWaits = false;
+  queuedIds.clear();
+  assert.deepEqual(await spokenAfter("queued behind a card", from, () => finish("approval-queue", "It is done.")), [
+    APPROVAL_NOTICE,
+    "It is done.",
+  ]);
+  assert.deepEqual(server.notes.splice(0), [APPROVAL_NOTICE]);
   server.voiceStops();
 
   await request("lost-end", "Check the plane.");

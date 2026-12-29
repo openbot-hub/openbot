@@ -1490,6 +1490,12 @@ export class AttentionRegistry {
     return kinds;
   }
 
+  approvalWaitsInThread(agentId: string, publicThreadId: string): boolean {
+    return [...this.#approvals.values()].some(
+      ({ approval }) => approval.agentId === agentId && approval.threadId === publicThreadId,
+    );
+  }
+
   waitsForPersonInTurn(agentId: string, turnId: string): boolean {
     return this.waitsInTurn(agentId, turnId).length > 0;
   }

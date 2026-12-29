@@ -666,6 +666,12 @@ waits, and the answer replaces both. A replaced update does not count as said. T
 the end of its transcript, or when it gives no words for 4 seconds (2 seconds if it did not start).
 Answers and question cards are never replaced.
 
+When an approval card opens in the turn of a spoken request, the voice says that the agent waits for an
+approval and that the card is in the chat. It says this again after each new request while a card of that
+chat waits, because the agent cannot answer before the card is answered (#44526). Just before it speaks,
+the host checks that the card still waits. The voice does not read the text of the card, and it does not
+say at the same time that the request is in the queue. The user answers the card in the app, not by voice.
+
 The host sends updates and answers to `thread/realtime/appendSpeech`. It asks the voice to read short
 answers exactly. For longer answers the voice gives a short summary. If the quoted answer and its
 label exceed 4,000 UTF-8 bytes, the host asks a separate Codex session for a summary first. This
@@ -823,6 +829,12 @@ nothing. An answer that only announces the next step is not sent early. In a sid
 open until the check ends, so the voice waits there.
 When Google refuses `willContinue`, the client resumes the session, keeps the parts and sends each answer as
 one result after the check. This was not tested with a real `gemini-4-live` call.
+
+While an approval card waits, the host uses the same open call for a notice (`LIVE_VOICE_APPROVAL_NOTICE`, with
+`more: true`) that the agent waits for an approval. The newest request of the turn gets it when the card
+opens, and each new request gets it while the card waits. The notice is not an answer: the call still gets the
+answer later. A client that joins the parts leaves the notice out, because it is old by then. A client
+without the capability gets no notice.
 
 A client without the capability gets one answer event, after the check and the work that follows it. That event has
 the earlier answers of the request that the agent is told not to repeat, and the last answer, in order. For
