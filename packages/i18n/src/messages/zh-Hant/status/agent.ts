@@ -250,6 +250,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} 已回答此問題。",
   "status.agent.uiBlockClosedByMessage": "因新訊息而關閉",
   "status.agent.emailClosedByMessage": "郵件未傳送。因新訊息而關閉。",
+  "status.agent.emailNotSent": "OpenBot 未傳送這封郵件。{reason}",
   "status.agent.vaultAdded": "已存入保險庫：{name}",
   "status.agent.vaultUpdated": "保險庫中已更改：{name}",
   "status.agent.vaultDeleted": "已從保險庫中移除：{name}",

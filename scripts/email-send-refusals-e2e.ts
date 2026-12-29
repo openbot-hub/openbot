@@ -29,7 +29,7 @@ const FROM = "anna@northwind.test";
 const TO = "jonas@fieldnotes.test";
 
 type Refusal =
-  | { at: "MAIL FROM" | "RCPT TO" | "DATA" | "MESSAGE"; reply: string }
+  | { at: "GREETING" | "MAIL FROM" | "RCPT TO" | "DATA" | "MESSAGE"; reply: string }
   | { at: "MAIL FROM" | "MESSAGE"; drop: true }
   | null;
 
@@ -290,6 +290,16 @@ const SMTP_CASES: readonly SmtpCase[] = [
     refusal: { at: "MESSAGE", reply: "554 5.7.1 Message rejected as spam" },
     expected: "message-refused",
   },
+  {
+    name: "421 at the connection",
+    refusal: { at: "GREETING", reply: "421 4.4.5 Server busy, try again later." },
+    expected: "busy",
+  },
+  {
+    name: "554 at the connection",
+    refusal: { at: "GREETING", reply: "554 5.7.1 No service here" },
+    expected: "server",
+  },
   { name: "451 at RCPT TO", refusal: { at: "RCPT TO", reply: "451 4.7.1 Greylisted" }, expected: "busy" },
   {
     name: "452 after the message data",
@@ -340,6 +350,7 @@ function startSmtpServer(credentials: { key: Buffer; cert: Buffer }, refusal: Re
       if ("drop" in refusal) return socket.destroy();
       return socket.write(`${refusal.reply}\r\n`);
     };
+    if (refusal?.at === "GREETING") return socket.end(`${refusal.reply}\r\n`);
     socket.write("220 127.0.0.1 ESMTP\r\n");
     socket.on("error", () => undefined);
     socket.on("data", (chunk) => {

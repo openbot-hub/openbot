@@ -19,6 +19,7 @@ import { workspaceOnlyRefusedText } from "../process-confinement";
 export interface LaneModelHooks {
   agent(agentId: string): AgentSummary | undefined;
   allowed(agent: AgentSummary, choice: AgentModelChoice): boolean;
+  backupOrder(agent: AgentSummary): readonly AgentBackupModelChoice[];
   offered(choice: AgentModelChoice): boolean;
   held(agent: AgentSummary, choice: AgentModelChoice): boolean;
   mayTryRefused(agent: AgentSummary, choice: AgentModelChoice, chosenAt: number): boolean;
@@ -232,10 +233,12 @@ export class LaneModels {
   }
 
   #backup(agent: AgentSummary, left: AgentModelChoice): AgentBackupModelChoice | undefined {
-    return agent.backupModels?.order.find(
-      (choice) =>
-        !sameAgentModelChoice(choice, left) && this.#hooks.allowed(agent, choice) && this.#hooks.ready(agent, choice),
-    );
+    return this.#hooks
+      .backupOrder(agent)
+      .find(
+        (choice) =>
+          !sameAgentModelChoice(choice, left) && this.#hooks.allowed(agent, choice) && this.#hooks.ready(agent, choice),
+      );
   }
 
   #owns(agentId: string, key: string): boolean {

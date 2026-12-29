@@ -263,6 +263,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} ตอบคำถามนี้แล้ว",
   "status.agent.uiBlockClosedByMessage": "ปิดเนื่องจากมีข้อความใหม่",
   "status.agent.emailClosedByMessage": "ยังไม่ได้ส่งอีเมล ปิดเนื่องจากมีข้อความใหม่",
+  "status.agent.emailNotSent": "OpenBot ไม่ได้ส่งอีเมลนี้ {reason}",
   "status.agent.vaultAdded": "บันทึกในห้องนิรภัยแล้ว: {name}",
   "status.agent.vaultUpdated": "เปลี่ยนในห้องนิรภัยแล้ว: {name}",
   "status.agent.vaultDeleted": "ลบออกจากห้องนิรภัยแล้ว: {name}",

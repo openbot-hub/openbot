@@ -1425,10 +1425,12 @@ for (const logged of [
 for (const secret of ["private-value", KEY_FORMAT]) assert.ok(!voiceLog.join("\n").includes(secret), secret);
 
 assert.equal(server.running, false);
+assert.equal(server.voiceStart?.codexResponseHandoffMode, "commentary");
 await mkdir(OUT, { recursive: true });
 const report = {
   threadConfigIncludeEnvironmentContext: server.threadConfig?.include_environment_context,
   clientManagedHandoffs: server.managed,
+  handoffMode: server.voiceStart?.codexResponseHandoffMode,
   interrupted: server.interrupted,
   delivered: delivered.map(({ shown, request }) => ({ shown, request })),
   spoken: server.spoken,

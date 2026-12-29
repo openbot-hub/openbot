@@ -262,6 +262,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name}がこの質問に回答しました。",
   "status.agent.uiBlockClosedByMessage": "新しいメッセージで閉じられました",
   "status.agent.emailClosedByMessage": "メールは送信されていません。新しいメッセージで閉じられました。",
+  "status.agent.emailNotSent": "OpenBotはこのメールを送信しませんでした。{reason}",
   "status.agent.vaultPasswordNotSaved": "パスワードは Vault に保存されませんでした: {name}",
   "status.agent.apiKeyScope.label": "保存先",
   "status.agent.apiKeyScope.vault": "すべてのエージェント（Vault）",

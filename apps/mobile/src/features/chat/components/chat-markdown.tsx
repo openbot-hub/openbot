@@ -913,6 +913,119 @@ function useTableCardColor(presentation: TextPresentation): string {
   return tone ? "transparent" : (solidCard ?? withAlpha(control, "99"));
 }
 
+interface TableSort {
+  column: number;
+  direction: "asc" | "desc";
+}
+
+function SparklineCell({ values, width }: { values: readonly number[]; width: number }) {
+  const goodColor = useThemeColor("success");
+  const badColor = useThemeColor("danger");
+  const accentColor = useThemeColor("accent");
+  const first = values[0] ?? 0;
+  const last = values.at(-1) ?? 0;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const color = last > first ? goodColor : last < first ? badColor : accentColor;
+  const bars = sourceEntries([...values], (point) => String(point));
+  return (
+    <View className="px-3 py-3" style={{ width, justifyContent: "center" }}>
+      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 2, height: 20 }}>
+        {bars.map(({ value: point, offset }) => (
+          <View
+            key={offset}
+            style={{
+              flex: 1,
+              height: Math.max(3, Math.round(((point - min) / span) * 16) + 3),
+              borderRadius: 2,
+              backgroundColor: color,
+              opacity: offset === bars.at(-1)?.offset ? 1 : 0.55,
+            }}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+interface TableCellsProps {
+  cells: Tokens.TableCell[];
+  widths: readonly number[];
+  grow: number;
+  direction: TextDirection;
+  presentation: TextPresentation;
+}
+
+const TableCells = memo(function TableCells({
+  cells,
+  header = false,
+  sort = null,
+  onSort,
+  widths,
+  grow,
+  direction,
+  presentation,
+}: TableCellsProps & { header?: boolean; sort?: TableSort | null; onSort?: (column: number) => void }) {
+  return sourceEntries(cells, (item) => item.text).map(({ value: item, offset }, column) => {
+    const width = (widths[column] ?? TABLE_COLUMN_MIN_WIDTH) * grow;
+    const spark = header ? null : parseInlineSparkline(item.text);
+    if (spark) return <SparklineCell key={offset} values={spark.values} width={width} />;
+    const cellText = {
+      ...withTallScript(presentation, item.text),
+      lineBreakTags: presentation.agentReply && tableCellLines(item.text).length > 1,
+    };
+    const sortMark = sort?.column === column ? (sort.direction === "asc" ? " ↑" : " ↓") : "";
+    const content = (
+      <Text
+        selectable={presentation.selectable && !header}
+        style={[
+          blockTextStyle(presentation.type, cellText),
+          textContainerStyle(item.text, presentation),
+          {
+            writingDirection: textDirection(item.text, direction),
+            textAlign: cellAlignment(item.align, direction),
+          },
+          { fontWeight: header ? "500" : "400" },
+        ]}
+      >
+        {blockDirectionMark(item.text, presentation)}
+        {inline(item.tokens, cellText)}
+        {sortMark}
+      </Text>
+    );
+    if (onSort)
+      return (
+        <Pressable
+          key={offset}
+          accessibilityRole="button"
+          className="px-3 py-2"
+          style={{ width }}
+          onPress={() => onSort(column)}
+        >
+          {content}
+        </Pressable>
+      );
+    return (
+      <View key={offset} className={header ? "px-3 py-2" : "px-3 py-3"} style={{ width }}>
+        {content}
+      </View>
+    );
+  });
+});
+
+const TableRow = memo(function TableRow({
+  last,
+  lineColor,
+  ...cells
+}: TableCellsProps & { last: boolean; lineColor: string | undefined }) {
+  return (
+    <View className="flex-row" style={{ borderBottomWidth: last ? 0 : 1, borderColor: lineColor }}>
+      <TableCells {...cells} />
+    </View>
+  );
+});
+
 function MarkdownTable({
   token,
   presentation,
@@ -927,10 +1040,7 @@ function MarkdownTable({
     "--openbot-data-table-header-text",
     "--openbot-data-table-text",
   ]).map((value) => (value === undefined ? "" : String(value)));
-  const goodColor = useThemeColor("success");
-  const badColor = useThemeColor("danger");
-  const accentColor = useThemeColor("accent");
-  const [sort, setSort] = useState<{ column: number; direction: "asc" | "desc" } | null>(null);
+  const [sort, setSort] = useState<TableSort | null>(null);
   const { tone } = presentation;
   const card = useTableCardColor(presentation);
   const rowsBackground = tone?.deep ?? canvas;
@@ -982,92 +1092,14 @@ function MarkdownTable({
       }),
     [sizing, agentReply, characterWidth, letterSize],
   );
+  const widthsKey = contentWidths.join();
+  const widths = useMemo(() => widthsKey.split(",").map(Number), [widthsKey]);
   const contentTotal = contentWidths.reduce((total, width) => total + width, 0);
   const grow = Math.max(1, (frameWidth - TABLE_INSET * 2) / Math.max(1, contentTotal));
   const tableDirection = textDirection(token.header.map((cell) => cell.text).join(" "), presentation.direction);
   const cellPresentation = withDirection(presentation, tableDirection);
   const header = { ...cellPresentation, style: { ...cellPresentation.style, color: tone?.muted ?? headerText } };
   const body = { ...cellPresentation, style: { ...cellPresentation.style, color: tone?.foreground ?? text } };
-  const cell = (item: Tokens.TableCell, offset: number, column: number, rowPresentation: TextPresentation) => {
-    const isHeader = rowPresentation === header;
-    const spark = !isHeader ? parseInlineSparkline(item.text) : null;
-    if (spark) {
-      const first = spark.values[0] ?? 0;
-      const last = spark.values.at(-1) ?? 0;
-      const min = Math.min(...spark.values);
-      const max = Math.max(...spark.values);
-      const span = max - min || 1;
-      const color = last > first ? goodColor : last < first ? badColor : accentColor;
-      const bars = sourceEntries([...spark.values], (point) => String(point));
-      return (
-        <View
-          key={offset}
-          className="px-3 py-3"
-          style={{ width: (contentWidths[column] ?? TABLE_COLUMN_MIN_WIDTH) * grow, justifyContent: "center" }}
-        >
-          <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 2, height: 20 }}>
-            {bars.map(({ value: point, offset: barOffset }) => (
-              <View
-                key={barOffset}
-                style={{
-                  flex: 1,
-                  height: Math.max(3, Math.round(((point - min) / span) * 16) + 3),
-                  borderRadius: 2,
-                  backgroundColor: color,
-                  opacity: barOffset === bars.at(-1)?.offset ? 1 : 0.55,
-                }}
-              />
-            ))}
-          </View>
-        </View>
-      );
-    }
-    const cellText = {
-      ...withTallScript(rowPresentation, item.text),
-      lineBreakTags: agentReply && tableCellLines(item.text).length > 1,
-    };
-    const sortMark = isHeader && sort?.column === column ? (sort.direction === "asc" ? " ↑" : " ↓") : "";
-    const content = (
-      <Text
-        selectable={presentation.selectable && !isHeader}
-        style={[
-          blockTextStyle(presentation.type, cellText),
-          textContainerStyle(item.text, rowPresentation),
-          {
-            writingDirection: textDirection(item.text, tableDirection),
-            textAlign: cellAlignment(item.align, tableDirection),
-          },
-          { fontWeight: isHeader ? "500" : "400" },
-        ]}
-      >
-        {blockDirectionMark(item.text, rowPresentation)}
-        {inline(item.tokens, cellText)}
-        {sortMark}
-      </Text>
-    );
-    if (isHeader && agentReply && token.rows.length > 1) {
-      return (
-        <Pressable
-          key={offset}
-          accessibilityRole="button"
-          className="px-3 py-2"
-          style={{ width: (contentWidths[column] ?? TABLE_COLUMN_MIN_WIDTH) * grow }}
-          onPress={() => toggleSort(column)}
-        >
-          {content}
-        </Pressable>
-      );
-    }
-    return (
-      <View
-        key={offset}
-        className={isHeader ? "px-3 py-2" : "px-3 py-3"}
-        style={{ width: (contentWidths[column] ?? TABLE_COLUMN_MIN_WIDTH) * grow }}
-      >
-        {content}
-      </View>
-    );
-  };
   const tableCard = (
     <View
       onLayout={(event) => setFrameWidth(Math.floor(event.nativeEvent.layout.width))}
@@ -1107,9 +1139,16 @@ function MarkdownTable({
       >
         <View style={{ direction: tableDirection }}>
           <View className="flex-row" onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}>
-            {sourceEntries(token.header, (item) => item.text).map(({ value: item, offset }, column) =>
-              cell(item, offset, column, header),
-            )}
+            <TableCells
+              cells={token.header}
+              header
+              sort={sort}
+              onSort={agentReply && token.rows.length > 1 ? toggleSort : undefined}
+              widths={widths}
+              grow={grow}
+              direction={tableDirection}
+              presentation={header}
+            />
           </View>
           {childGroups(
             sourceEntries(sortedRows, (row) => row.map((item) => item.text).join("|")).map((entry, rowIndex) => ({
@@ -1119,18 +1158,16 @@ function MarkdownTable({
           ).map((group) => (
             <View key={group[0]?.offset} collapsable={false}>
               {group.map(({ value: row, offset: rowOffset, rowIndex }) => (
-                <View
+                <TableRow
                   key={rowOffset}
-                  className="flex-row"
-                  style={{
-                    borderBottomWidth: rowIndex < token.rows.length - 1 ? 1 : 0,
-                    borderColor: rowLine,
-                  }}
-                >
-                  {sourceEntries(row, (item) => item.text).map(({ value: item, offset }, column) =>
-                    cell(item, offset, column, body),
-                  )}
-                </View>
+                  last={rowIndex >= token.rows.length - 1}
+                  lineColor={rowLine}
+                  cells={row}
+                  widths={widths}
+                  grow={grow}
+                  direction={tableDirection}
+                  presentation={body}
+                />
               ))}
             </View>
           ))}
@@ -1432,6 +1469,28 @@ function listBody(tokens: Token[], presentation: TextPresentation) {
   return <MarkdownBlocks tokens={tokens} inList presentation={presentation} />;
 }
 
+const MarkdownListItem = memo(function MarkdownListItem({
+  item,
+  marker,
+  listDirection,
+  presentation,
+}: {
+  item: Tokens.ListItem;
+  marker: string;
+  listDirection: TextDirection;
+  presentation: TextPresentation;
+}) {
+  const direction = textDirection(item.text, listDirection);
+  return (
+    <View className="flex-row items-start gap-2" style={{ direction }}>
+      <Text style={[CHAT_TEXT_STYLES[presentation.type], presentation.style, textDirectionStyle(direction, direction)]}>
+        {marker}
+      </Text>
+      <View className="min-w-0 shrink">{listBody(item.tokens, withDirection(presentation, direction))}</View>
+    </View>
+  );
+});
+
 const MarkdownBlock = memo(function MarkdownBlock({
   token,
   presentation,
@@ -1538,23 +1597,15 @@ const MarkdownBlock = memo(function MarkdownBlock({
     const listDirection = textDirection(token.raw, presentation.direction);
     return (
       <View className="gap-1.5">
-        {sourceEntries(token.items, (item) => item.raw).map(({ value: item, offset: itemOffset }, itemIndex) => {
-          const direction = textDirection(item.text, listDirection);
-          return (
-            <View key={itemOffset} className="flex-row items-start gap-2" style={{ direction }}>
-              <Text
-                style={[
-                  CHAT_TEXT_STYLES[presentation.type],
-                  presentation.style,
-                  textDirectionStyle(direction, direction),
-                ]}
-              >
-                {item.task ? (item.checked ? "☑" : "☐") : token.ordered ? `${Number(token.start) + itemIndex}.` : "•"}
-              </Text>
-              <View className="min-w-0 shrink">{listBody(item.tokens, withDirection(presentation, direction))}</View>
-            </View>
-          );
-        })}
+        {sourceEntries(token.items, (item) => item.raw).map(({ value: item, offset }, index) => (
+          <MarkdownListItem
+            key={offset}
+            item={item}
+            marker={item.task ? (item.checked ? "☑" : "☐") : token.ordered ? `${Number(token.start) + index}.` : "•"}
+            listDirection={listDirection}
+            presentation={presentation}
+          />
+        ))}
       </View>
     );
   }

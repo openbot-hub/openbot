@@ -600,7 +600,10 @@ The host sends each new `handoff_request` directly to the selected agent through
 queue. Codex also starts a short relay turn on the temporary voice thread for each handoff. The
 relay only replies "Sent to the agent.", and Codex adds that reply to the handoff, so the voice
 sees each delegation as answered. With client-managed handoffs (0.89.0), no delegation got a
-reply, and after some minutes the voice stopped passing requests on (#31291). The spoken answer
+reply, and after some minutes the voice stopped passing requests on (#31291). The call uses
+`codexResponseHandoffMode: "commentary"`, because Codex sends the reply as text to speak by default.
+The reply can still make the voice speak, so the voice instructions limit it to one confirmation of
+two or three words, and to nothing after the user asks for a silent handoff (#44004). The spoken answer
 still comes from the host through `appendSpeech`. The agent keeps its own thread, tools and
 permissions.
 

@@ -2849,6 +2849,13 @@ renamed or removed, so the rules stay on those paths. The CLI reads `.github/ins
 `.github/copilot-instructions.md` as well; a confined process can write them, as it can write
 `AGENTS.md`.
 
+A Copilot model can read a long chat or think for more than 5 minutes with no update (#10444). OpenBot
+cannot tell this wait from a hung turn. So `turnStallMs` of `COPILOT_ACP_FLAVOR` is 15 minutes, as for
+Codex, and not the plain 5 minutes. Custom agents have the same limit, because OpenBot does not know
+their models. A custom Devin, Hermes or Cursor agent keeps the limit of its provider. After 5 minutes
+with no update, the chat shows "No answer yet" with a Stop button. The limits for sign-in and for
+opening a session do not change.
+
 OpenBot asks Copilot for its session events on `initialize` (`COPILOT_CLIENT_META` in
 `copilot-session-events.ts`). A Copilot custom agent uses the same rules (`COPILOT_SESSION_EVENTS`).
 Checked with Copilot CLI 1.0.129:

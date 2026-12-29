@@ -2700,6 +2700,28 @@ same, but only when the first ready backup is another model: another account of 
 the same limit.
 The ACP flavor marks the error with `continuesAfterWork`, and its cause stays
 `provider_internal_error`, so other errors of that cause still stop after work (#22756).
+A dropped connection that comes from this computer does not move the agent to a backup that also needs
+the internet. When the provider error names a name lookup or network failure (`NETWORK_FAILURE_TEXT`
+and a few more codes, `isOfflineDiagnostic` in `agent/connection-check.ts`), OpenBot asks the system's
+DNS for `openbot.run` and `github.com` while the turn still runs. The computer counts as offline only
+when both lookups fail and no proxy is in use: no proxy variable in the environment, in the provider's
+variables or in Claude's settings file, and no system proxy. A network that opens the internet only
+through a proxy often has no public DNS, so there the agent moves as before.
+The turn end then closes the answered messages, queues the others again with the work steps of the
+turn, and holds the agent on that model until a lookup works again, or for at most 10 minutes. The
+model gets no provider failure hold. What the agent does in that time depends on its backups:
+- An automatic backup that may work without the internet (`mayWorkOffline`: a custom agent, Hermes, or
+  a model on a local model server) takes over at once, also when a cloud backup is before it in the
+  order. The agent goes back to its own model when the connection returns.
+- With no such backup, `DrainScheduler` holds the lanes of the agent on that model with the reason
+  `offline`. The chat shows `error.agent.offlineRunsAgain`, a new message waits too and shows the warning
+  again, the agent takes no turn slot, and a change to another model starts at once.
+One wait runs for all agents. A message runs again this way up to 3 times, and the count is separate
+from the backup retry guard, so a later provider error can still move it to a backup. After 3 times
+the error shows (#32049).
+In an account pool the wait covers each account of the model. A routing turn of a channel lead gives the
+lead's model no provider failure hold. With a ready backup that may work without the internet, the
+lead moves to it in the same way.
 A timeout before the turn starts does the same for a message in the agent's own chat, in a task or in
 a channel: a provider that does not answer a session or model setting (`TimeoutError`, such as
 `error.provider.acpSettingsTimedOut`) or a new session that does not open
@@ -2854,6 +2876,13 @@ OpenBot continued. When an earlier turn of the request already gave a real answe
 turn keeps an announcement as a step note. It also keeps a line that marks a step as done or says that it will, and, when its
 only steps were `update_steps`, a line such as "All steps are done." (`closesStepsAfterAnswer`). Other
 text shows as a message. Such a turn can still end with no text. `scripts/acp-flavor-e2e.ts` checks these cases.
+
+The same rule applies around background work (#41289). A Gemini report after a command comes in a turn with no
+message, and an older CLI can end a turn while its command still runs. In both cases
+`#answerAroundBackgroundWork` makes the last note the answer when the turn has none, also when tool steps
+follow it. The last request must be from the user (`#showsTextBeforeWake`). Channels, teammate requests,
+routines and quiet turns keep the note in the steps. `scripts/antigravity-background-command-e2e.ts` checks
+both cases.
 
 An ACP agent can also end a turn with only an announcement, such as "Now I will check part 2", and OpenBot
 then continues the request up to 30 times (#25872). Each announcement was a message, and they hid the answer.

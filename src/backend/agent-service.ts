@@ -209,6 +209,7 @@ import {
   isAgentAnswer,
   isContextResetMarker,
   isCustomProviderHarness,
+  isProviderEnvironmentProvider,
   isQueueWorkHold,
   isWorkflowBuilderAgentId,
   type MacPermissionId,
@@ -256,6 +257,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { OUTLOOK_MAIL_MCP_URL } from "@openbot/contracts/outlook-mcp";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import type { StudioAppInput, StudioAppResult } from "@openbot/contracts/studio-apps";
 import { AGENT_THREAD_READS_LIMIT } from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
 import type { AttentionQueueItem } from "@openbot/contracts/team-protocol/attention-queue-v1";
@@ -327,6 +329,7 @@ import type { ClientBrowser } from "./agent/client-browser-tools";
 import type { ClientComputer } from "./agent/client-computer-tools";
 import { CodexIdleSessions } from "./agent/codex-idle-sessions";
 import type { SetCommitCoAuthor } from "./agent/commit-co-author-tool";
+import { type ConnectionCheck, connectionCheck, isOfflineDiagnostic } from "./agent/connection-check";
 import {
   type CompactionStart,
   ContextCompaction,
@@ -598,6 +601,8 @@ import {
   channelLeadFailureText,
   channelResultId,
 } from "./channel-service";
+import { readClaudeSettingsFile } from "./claude-client";
+import { claudeUserConfigDirectory } from "./claude-user-config";
 import type { BundledProviderExecutables } from "./cli";
 import { coalescedPasses } from "./coalesced-passes";
 import {
@@ -658,7 +663,12 @@ import {
   isRecord,
   type ThreadItem,
 } from "./protocol";
-import { NO_PROVIDER_CREDENTIALS, type ProviderClientContext, requireProviderDriver } from "./provider-drivers";
+import {
+  mayWorkOffline,
+  NO_PROVIDER_CREDENTIALS,
+  type ProviderClientContext,
+  requireProviderDriver,
+} from "./provider-drivers";
 import { providerHistoryPersistence } from "./provider-history-persistence";
 import { recordAgentRestartActivity } from "./restart-activity";
 import { type RetentionFailed, RetentionSweep } from "./retention/retention-sweep";
@@ -804,6 +814,7 @@ export interface AgentServiceOptions {
   conversationSearch?: ConversationSearchHandle;
   hiddenModels?: (provider: AgentProvider) => ReadonlySet<string> | undefined;
   sendsVoiceAudio?: (provider: string) => boolean;
+  connection?: ConnectionCheck;
   marketplaceAppServer?: (appId: string) => MarketplaceAppServer | null;
   listedMarketplaceApps?: () => readonly string[];
   loadMarketplaceApps?: () => Effect.Effect<void>;
@@ -1057,6 +1068,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #conversationSearch: ConversationSearchHandle;
   readonly #hiddenModels: AgentServiceOptions["hiddenModels"];
   readonly #sendsVoiceAudio: AgentServiceOptions["sendsVoiceAudio"];
+  readonly #connection: ConnectionCheck;
+  readonly #credentials: ProviderClientContext;
   readonly #gameBuild: AgentServiceOptions["gameBuild"];
   readonly #clearPictureBackground: AgentServiceOptions["clearPictureBackground"];
   readonly #providers: ProviderRuntime;
@@ -1232,6 +1245,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#conversationSearch = options.conversationSearch ?? mainThreadConversationSearch(options.store.database);
     this.#hiddenModels = options.hiddenModels;
     this.#sendsVoiceAudio = options.sendsVoiceAudio;
+    this.#connection = options.connection ?? connectionCheck();
     this.#gameBuild = options.gameBuild;
     this.#clearPictureBackground = options.clearPictureBackground;
     const {
@@ -1271,6 +1285,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#developmentDefaults = developmentDefaults;
     this.#computerUseMcpServer = computerUseMcpServer;
     this.#stopComputerUse = stopComputerUse;
+    this.#credentials = credentials;
     this.#savedCustomAgents = () => credentials.customAgents?.() ?? [];
     this.#busyMessageMode = busyMessageMode;
     this.#defaultTaskLimit = () => hostTurnLimits?.agentTaskLimit() ?? AGENT_TASK_LIMIT_DEFAULT;
@@ -1387,12 +1402,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const laneModelHooks: Omit<LaneModelHooks, "changed"> = {
       agent: (agentId) => store.get(agentId),
       allowed: (agent, choice) => !(workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)),
+      backupOrder: (agent) => this.#backupOrder(agent),
       offered: (choice) => this.#modelChoiceReady(choice),
       mayTryRefused: (agent, choice, chosenAt) =>
         this.#usageLimits.removedBefore(usageLimitOf(choice), agent.id, chosenAt) &&
         !this.#providers.signInRequired(choice.provider),
       held: (agent, choice) =>
         this.#usageLimitHolds(choice, agent.id) ||
+        (this.#waitsForConnection(choice, agent.id) && this.#offlineBackup(agent) !== undefined) ||
         (this.#providers.signInRequired(choice.provider) && !this.#providers.signInRecheckPending(choice.provider)),
       ready: (agent, choice) => this.#usageLimitReady(choice, agent.id),
       account: (agent, choice) => this.#routineRunAccount(agent, choice),
@@ -2729,20 +2746,31 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 }
                 const failed: RoutingFailure | null = providerError ?? routingStartTimeout(failure.cause);
                 if (!background && selected === lead && failed?.failsOver && this.#mayFailOver(lead.id)) {
-                  logger.info("A provider error stopped a routing turn, so the lead moves to its backup model.", {
-                    provider: lead.provider,
-                    model: lead.model,
-                    cause: failed.causeCode,
-                  });
                   const resetDelayMs = providerResetDelayMs(failed.message, failed.retryAfterMs);
                   const spent = resetDelayMs === null && isBalanceDiagnostic(failed.message);
                   const refused = failed.causeCode === "authentication";
                   const run = runAccountOf(lead);
-                  return (
-                    spent && !refused
-                      ? this.#usageLimits.spentWindowReset(lead.id, lead.model, run)
-                      : Effect.succeed(null)
+                  const offline = isOfflineDiagnostic(failed.message)
+                    ? this.#computerOffline(lead.provider)
+                    : Effect.succeed(false);
+                  const waitOffline = Effect.sync(() => {
+                    const key = this.#usageLimits.failureKey(lead.id, lead.model, run);
+                    if (key !== null && this.#offlineBackup(lead)) this.#turn.holdUntilOnline(lead.id, key);
+                  });
+                  const moveLead = Effect.sync(() =>
+                    logger.info("A provider error stopped a routing turn, so the lead moves to its backup model.", {
+                      provider: lead.provider,
+                      model: lead.model,
+                      cause: failed.causeCode,
+                    }),
                   ).pipe(
+                    Effect.andThen(
+                      spent && !refused
+                        ? this.#usageLimits.spentWindowReset(lead.id, lead.model, run)
+                        : Effect.succeed(null),
+                    ),
+                  );
+                  const failLead = moveLead.pipe(
                     Effect.flatMap((windowReset) =>
                       windowReset !== null
                         ? this.#usageLimits.reached(lead.id, windowReset, lead.model, run, false, true)
@@ -2765,6 +2793,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                           }),
                     ),
                   );
+                  return offline.pipe(Effect.flatMap((isOffline) => (isOffline ? waitOffline : failLead)));
                 }
                 return Effect.void;
               }),
@@ -2869,7 +2898,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       waitsAtLimit: (agentId, taskId) => this.#startPausedBackupsForNewWork(agentId, [taskId]),
       failedOver: (agentId) => {
         const agent = this.#store.get(agentId);
-        return agent !== undefined && this.#usageLimits.passesOver(agentId) && this.#mayFailOver(agentId);
+        if (agent === undefined) return false;
+        if (this.#waitsForConnection(agentModelChoice(agent), agentId)) return this.#offlineBackup(agent) !== undefined;
+        return this.#usageLimits.passesOver(agentId) && this.#mayFailOver(agentId);
       },
       steersWhenBusy: (agentId) => {
         const agent = this.#store.get(agentId);
@@ -3266,6 +3297,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         signInWait: (agentId, provider) => this.signInWaits.note(agentId, provider),
         stoppedTurnBlocks: (agentId) => this.#stoppedTurnBlocks(agentId),
         waitsForStoppedTurn: (agentId) => this.#waitsForStoppedTurn(agentId),
+        waitsForConnection: (agent) => this.#waitsForConnection(agentModelChoice(agent), agent.id),
+        offlineBackupReady: (agentId) => this.#offlineBackupReady(agentId),
+        offlineWait: (agentId, deliveryIds, provider, model) =>
+          this.#turn.offlineWait(agentId, deliveryIds, provider, model),
         followUsageLimit: (agentId, returnOnly = false) => {
           if (this.#startPendingRuntime(agentId)) return true;
           if (!this.#usageLimitMove(agentId, returnOnly)) {
@@ -3489,6 +3524,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         mayFailOver: (agentId, turnId) => this.#turnFailsOver(agentId, turnId) ?? this.#mayFailOver(agentId),
         runsOnBackup: (agentId, model) => this.#runsOnBackup(agentId, model),
         automaticBackupReady: (agentId) => this.#automaticBackupReady(agentId),
+        computerOffline: (provider) => this.#computerOffline(provider),
+        offlineBackupReady: (agentId) => this.#offlineBackupReady(agentId),
+        waitForConnection: () => this.#connection.waitUntilOnline(),
+        wakeChannels: () =>
+          this.channels
+            .wake()
+            .pipe(
+              Effect.catch((failure) =>
+                Effect.sync(() => this.#emitError("offline_wait_release_failed", failure.cause)),
+              ),
+            ),
         backupReadyAt: (agentId) => this.#backupReadyAt(agentId),
         blockedBackups: (agentId, turnId) => this.#retryBlockedBackups(agentId, turnId),
         poolHasOtherAccount: (agentId) => this.#poolHasOtherAccount(agentId),
@@ -6978,8 +7024,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): { input: UpdateAgentInput; move: ModelMove | null; continuesStartedWork?: boolean } | null {
     const agent = this.#store.get(agentId);
     if (!agent) return null;
+    const offline = this.#waitsForConnection(agentModelChoice(agent), agentId);
     const pooled =
       returnOnly ||
+      offline ||
       this.#runsTurn(agentId) ||
       this.#mailbox.hasStartedDelivery(agentId) ||
       !(this.#hasWaitingWork(agentId) || this.#leavesOutAccountWithWork(agent))
@@ -7028,7 +7076,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const limited = !this.#usageLimits.mayDrain(agentId);
     if (limited && this.#usageLimits.mayTry(agentId) && this.#modelChoiceReady(agentModelChoice(agent))) return null;
     const signedOut = this.#drain.waitsForMissingSignIn(agentId);
-    const failed = !limited && (signedOut || this.#usageLimits.passesOver(agentId));
+    if (offline && !this.#offlineBackup(agent)) return null;
+    const failed = !limited && (signedOut || offline || this.#usageLimits.passesOver(agentId));
     if (!this.#hasWaitingWork(agentId)) return null;
     if (!limited && !failed) return this.#lowUsageMove(agent) ?? this.#higherBackupMove(agent);
     const next = this.#usageLimitBackup(agentId, !signedOut && this.#queuedContinuation(agentId));
@@ -7103,6 +7152,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const reasoningEffort = backupEffort(agent, choice);
       for (const target of this.#higherBackupTargets({ ...choice, reasoningEffort }, agent.id)) {
         if (!this.#usageLimitReady(target, agent.id)) continue;
+        if (this.#turn.knownOffline(agent.id) && !mayWorkOffline(this.#credentials, target)) continue;
         const check = this.#usageLimits.higherBackupCheck(agent.id, usageLimitOf(target));
         if (check === "wait") continue;
         return {
@@ -7863,7 +7913,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     lowModel: AgentModelChoice | null = this.#lowReturn(agent) ?? null,
   ): AgentBackupModelChoice | undefined {
     const current = agentModelChoice(agent);
-    return agent.backupModels?.order.find(
+    return this.#backupOrder(agent).find(
       (choice) =>
         !sameAgentModelChoice(choice, current) &&
         !(lowModel && this.#sharesUsageAccounts(choice, lowModel)) &&
@@ -7871,6 +7921,56 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         !(workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)),
     );
   }
+
+  #backupOrder(agent: AgentSummary): readonly AgentBackupModelChoice[] {
+    const order = agent.backupModels?.order ?? [];
+    if (!this.#turn.knownOffline(agent.id)) return order;
+    const worksOffline = (choice: AgentModelChoice) => mayWorkOffline(this.#credentials, choice);
+    return [...order.filter(worksOffline), ...order.filter((choice) => !worksOffline(choice))];
+  }
+
+  #offlineBackup(agent: AgentSummary): AgentBackupModelChoice | undefined {
+    if (!agent.backupModels?.automatic) return undefined;
+    return agent.backupModels.order.find(
+      (choice) =>
+        mayWorkOffline(this.#credentials, choice) &&
+        this.#usageLimitReady(choice, agent.id) &&
+        !(workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)),
+    );
+  }
+
+  #offlineBackupReady(agentId: string): boolean {
+    const agent = this.#store.get(agentId);
+    return agent !== undefined && this.#offlineBackup(agent) !== undefined;
+  }
+
+  #waitsForConnection(choice: AgentModelChoice, agentId: string | null): boolean {
+    if (agentId === null) return false;
+    const { provider, model } = choice;
+    const accounts = this.#pooled(choice)
+      ? this.#providers.poolMembers(provider, model).map(({ accountId }) => ({
+          provider,
+          accountId: accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? null : accountId,
+        }))
+      : [];
+    return [runAccountOf(choice), ...accounts].some((run) => this.#turn.waitsForConnection(agentId, model, run));
+  }
+
+  readonly #computerOffline = Effect.fn("AgentService.computerOffline")(function* (
+    this: AgentService,
+    provider: AgentProvider,
+  ) {
+    const variables = isProviderEnvironmentProvider(provider)
+      ? (this.#credentials.providerEnvironment?.(provider) ?? {})
+      : {};
+    if (provider !== "claude") return yield* this.#connection.offline(variables);
+    const folder = variables.CLAUDE_CONFIG_DIR ?? claudeUserConfigDirectory();
+    const { env } = yield* readClaudeSettingsFile(join(folder, "settings.json"));
+    const ownVariables = isDynamicRecord(env)
+      ? Object.fromEntries(Object.entries(env).flatMap(([name, value]) => (isString(value) ? [[name, value]] : [])))
+      : {};
+    return yield* this.#connection.offline({ ...ownVariables, ...variables });
+  });
 
   #readyBackupOrLowModel(agent: AgentSummary): AgentBackupModelChoice | undefined {
     return this.#readyBackup(agent) ?? this.#readyBackup(agent, false, null);
@@ -7973,7 +8073,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #usageLimitReady(choice: AgentModelChoice, agentId: string | null): boolean {
-    return this.#modelChoiceReady(choice) && !this.#usageLimitHolds(choice, agentId);
+    return (
+      this.#modelChoiceReady(choice) &&
+      !this.#usageLimitHolds(choice, agentId) &&
+      !this.#waitsForConnection(choice, agentId)
+    );
   }
 
   #usageLimitHolds(choice: AgentModelChoice, agentId: string | null): boolean {

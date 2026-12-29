@@ -1093,10 +1093,10 @@ the sections, the server's capabilities, the latest page (up to 50 messages) of 
 loaded, the channel list with the latest 50 messages of each channel that it opened, and the last
 values of the drawer (the member count, the usage cost, the next routine runs,
 the thread and workflow counts, the name and last run of each pinned workflow, and the Signal
-servers of the server with their last latency and the chosen one), up to 4 MB for
-each server. It also keeps the last server list that the account service gave: for each server its
-ID, name, logo version, public key and the time of its last key change, membership ID, role, member
-limit, and hosted status. So after a start the app connects and shows them at once, while the
+servers of the server with their last latency and the chosen one), and the last "Load remote content
+in chats" setting, up to 4 MB for each server. It also keeps the last server list that the account
+service gave: for each server its ID, name, logo version, public key and the time of its last key
+change, membership ID, role, member limit, and hosted status. So after a start the app connects and shows them at once, while the
 account service and the server answer. The copy is in the phone's system cache (`Library/Caches` on
 iOS), which is not in a device backup and which the system can delete when the phone is low on
 storage. Each file is encrypted with AES-256-GCM and bound to the account and the server, or to the
@@ -2177,6 +2177,10 @@ Network traffic can also occur when:
 
 - the local Codex App Server connects to OpenAI;
 - the local Claude Agent SDK connects to Anthropic through Claude CLI;
+- a provider reports that it cannot find or reach its server (such as `ENOTFOUND`) for an agent with
+  backup models. OpenBot looks up the addresses of `openbot.run` and `github.com` through the system's
+  DNS to learn whether this computer is offline, and does it again while it waits for the connection.
+  The lookups send only these two names. When a proxy is set, OpenBot does not wait for the connection;
 - a user or an agent visits a page in the embedded browser;
 - a user submits text that is not a web address in the browser address bar, which sends the query to Google Search;
 - a user clicks a web link in a chat of the desktop app or the web client, and it opens in the
@@ -2189,7 +2193,8 @@ Network traffic can also occur when:
 - a chat shows content from another web site. "Load remote content in chats" is on by default, and
   a server on a version before 0.81.0, which does not have the setting, counts as on. The
   server owner or an admin can turn it off for everyone on the server. While a device has no connection
-  to the server, it uses the last setting that it received since the app started. When the setting is on, the
+  to the server, it uses the last setting that it received since the app started. The mobile app also keeps
+  this setting over a restart, in its encrypted copy of the server. When the setting is on, the
   device that shows the chat loads these pictures, the site icon of each link (`/favicon.ico` on
   the link's site), diagram pictures, and the content that pages load, from the addresses in the
   message, as a browser does. While the setting is off, the app makes no such request until a user

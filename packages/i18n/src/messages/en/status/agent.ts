@@ -369,6 +369,7 @@ export const messages = defineMessages("status.agent", {
   "status.agent.teammateAnswered": "{name} answered this question.",
   "status.agent.uiBlockClosedByMessage": "Closed by a new message",
   "status.agent.emailClosedByMessage": "The email was not sent. Closed by a new message.",
+  "status.agent.emailNotSent": "OpenBot did not send this email. {reason}",
   "status.agent.vaultAdded": "Saved to Vault: {name}",
   "status.agent.vaultUpdated": "Changed in Vault: {name}",
   "status.agent.vaultDeleted": "Deleted from Vault: {name}",

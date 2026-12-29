@@ -12,6 +12,7 @@ import { AcpAgentClient } from "../src/backend/acp-client";
 import {
   type AcpCustomEndpoint,
   type AcpFlavor,
+  COPILOT_ACP_FLAVOR,
   CURSOR_ACP_FLAVOR,
   customAgentFlavor,
   DEVIN_ACP_FLAVOR,
@@ -802,6 +803,20 @@ try {
   const hermesLimit = HERMES_ACP_FLAVOR.turnStallMs;
   assert.ok(hermesLimit && hermesLimit > 10 * 60_000, "Hermes can finish ten minutes of silent compression.");
   assert.equal(customAgentFlavor("hermes").turnStallMs, hermesLimit, "A custom Hermes agent has the same limit.");
+
+  for (const flavor of [
+    COPILOT_ACP_FLAVOR,
+    ...["copilot", "codebuddy", "omp", "kimi", "kiro-cli", "droid", "opencode", "agy"].map((command) =>
+      customAgentFlavor(command),
+    ),
+  ])
+    assert.equal(flavor.turnStallMs, 15 * 60_000, "Copilot and custom agents wait 15 minutes for a silent model.");
+  assert.equal(customAgentFlavor("devin").turnStallMs, DEVIN_ACP_FLAVOR.turnStallMs, "A custom Devin keeps its limit.");
+  assert.equal(
+    customAgentFlavor("cursor-agent").turnStallMs,
+    CURSOR_ACP_FLAVOR.turnStallMs,
+    "A custom Cursor keeps its limit.",
+  );
 
   report.longHeaderModels = [];
   for (const modelId of ["opencode-go/deepseek-v4.1-flash", "openrouter/google/gemini-4-argon/high"]) {
