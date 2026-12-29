@@ -324,6 +324,8 @@ interface SentAsk {
   readonly words: ReadonlySet<string>;
   readonly awaitingTranscript: boolean;
   readonly requestTranscribed: boolean;
+  noteSent: boolean;
+  noteSaidAfter: number | null;
   readonly deliveryId: string;
 }
 
@@ -596,8 +598,9 @@ export class LiveVoice {
     if (last?.awaitingTranscript) {
       const first = heard.findIndex((line) => line.role === "user");
       const line = heard[first];
-      const saidAfterFailure =
-        lastFailed && (last.requestTranscribed || heard.slice(0, first).some((earlier) => earlier.fromAgent));
+      const spokenAt = entries.find((entry) => entry.line === line)?.userLines ?? userLines;
+      const afterNote = last.noteSaidAfter !== null && spokenAt > last.noteSaidAfter;
+      const saidAfterFailure = lastFailed && (last.requestTranscribed || afterNote);
       if (line && !saidAfterFailure && last.words.has(requestWords(line.text))) heard.splice(first, 1);
     }
     const said = heard
@@ -658,7 +661,11 @@ export class LiveVoice {
           session.lastAsk = {
             words: new Set([words, requestWords(request), ...(addsWords ? [requestWords(said)] : [])]),
             awaitingTranscript: !said,
-            requestTranscribed: heard.some((line) => line.role === "user" && includesWords(line.text, request)),
+            requestTranscribed:
+              (repeated && last?.requestTranscribed === true) ||
+              heard.some((line) => line.role === "user" && includesWords(line.text, request)),
+            noteSent: false,
+            noteSaidAfter: null,
             deliveryId,
           };
           keepUnsent(session, request, linesOutsidePrompt(heard));
@@ -850,6 +857,7 @@ export class LiveVoice {
           .pipe(
             Effect.match({
               onSuccess: () => {
+                if (line.label === "OpenBot note" && session.lastAsk) session.lastAsk.noteSent = true;
                 if (line.label === "Long answer") return;
                 session.agentSpeech.push(requestWords(text));
                 if (session.agentSpeech.length > HEARD_LINE_LIMIT) session.agentSpeech.shift();
@@ -1180,6 +1188,7 @@ function trackTranscript(session: LiveSession, role: LiveVoiceLine["role"], fina
   const userLines = role === "assistant" ? (session.assistantLine ?? session.userLines) : session.userLines;
   if (role === "assistant") session.assistantLine = null;
   const words = clean || pending?.text.trim();
+  if (role === "assistant" && words && session.lastAsk?.noteSent) session.lastAsk.noteSaidAfter ??= userLines;
   if (words && !pending?.given && userLines > 0) {
     const index = role === "assistant" ? session.agentSpeech.indexOf(requestWords(words)) : -1;
     if (index >= 0) session.agentSpeech.splice(0, index + 1);

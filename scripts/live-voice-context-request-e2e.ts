@@ -837,11 +837,12 @@ try {
     return delivered.slice(before).map(({ request }) => request);
   };
   const gateClosed = "The gate is closed.";
-  const failRequest = async (request: string, speak: () => void) => {
+  const failRequest = async (request: string, speak: () => void, saidFailure = gateClosed) => {
     speak();
     answer = { success: false, text: gateClosed };
     assert.equal(await server.speechAfter(() => handoff(request)), gateClosed);
-    server.voiceSays(gateClosed);
+    await setImmediate();
+    server.voiceSays(saidFailure);
   };
   const repeat = (request: string) => () => {
     for (let count = 0; count < 5; count++) handoff(request);
@@ -930,6 +931,7 @@ try {
 
   server.voiceSays("One moment.");
   await server.speechAfter(() => handoff("Open the gate."));
+  await setImmediate();
   server.userSays("Open the gate.");
   server.voiceSays(gateClosed);
   assert.deepEqual(
@@ -947,6 +949,26 @@ try {
     [],
     "The late transcript of the failed request is not a retry after small talk.",
   );
+
+  const closedInPolish = "Brama jest zamknięta.";
+  await failRequest(
+    "Check the north gate.",
+    () => {
+      server.userSays("Can you look at the north gate?");
+      server.voiceSays("One moment.");
+    },
+    closedInPolish,
+  );
+  for (const round of [1, 2]) {
+    const retried = await requestsAfter(() => {
+      server.userSays("Check the north gate.");
+      server.voiceSays("Trying again.");
+      handoff("Check the north gate.");
+    });
+    assert.deepEqual(retried, ["Check the north gate."], `Retry ${round} after a failure said in Polish`);
+    server.voiceSays(closedInPolish);
+    assert.deepEqual(await requestsAfter(repeat("Check the north gate.")), []);
+  }
 
   await failRequest("Check the gate.", () => server.userSays("Check the gate."));
   assert.deepEqual(await requestsAfter(repeat("Check the gate.")), []);
