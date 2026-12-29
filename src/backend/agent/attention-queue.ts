@@ -1,10 +1,11 @@
-import type {
-  AgentApproval,
-  AgentRuntimePrompt,
-  AgentTask,
-  AttachmentSummary,
-  BrowserTakeoverRequest,
-  ConversationMessage,
+import {
+  type AgentApproval,
+  type AgentRuntimePrompt,
+  type AgentTask,
+  type AttachmentSummary,
+  type BrowserTakeoverRequest,
+  type ConversationMessage,
+  openRequestId,
 } from "@openbot/contracts/ipc";
 import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import {
@@ -28,6 +29,8 @@ export interface AttentionQueueSources {
     approvals: readonly AgentApproval[];
     takeovers: readonly BrowserTakeoverRequest[];
   };
+  askedAt: (requestId: string | number) => number | null;
+  needsChat: (requestId: string | number) => boolean;
   unread: (task: AgentTask) => boolean;
   latestReply: (agentId: string, threadId: string) => ConversationMessage | null;
   turnAttachments: (agentId: string, threadId: string, turnId: string, limit: number) => ConversationMessage[];
@@ -106,13 +109,22 @@ function threadItem(sources: AttentionQueueSources, task: AgentTask): AttentionQ
 }
 
 function waitItem(
-  context: AgentContext | undefined,
-  wait: { id: string; kind: AttentionQueueKind; agentId: string; threadId: string; title: string; summary: string },
+  context: AgentContext,
+  wait: {
+    id: string;
+    kind: AttentionQueueKind;
+    agentId: string;
+    threadId: string;
+    title: string;
+    summary: string;
+    askedAt: number | null;
+    chatOnly?: boolean;
+  },
 ): AttentionQueueItem {
   const task =
-    wait.threadId === context?.mainThreadId
+    wait.threadId === context.mainThreadId
       ? undefined
-      : context?.tasks.find((entry) => entry.threadId === wait.threadId);
+      : context.tasks.find((entry) => entry.threadId === wait.threadId);
   return {
     id: wait.id,
     kind: wait.kind,
@@ -123,6 +135,8 @@ function waitItem(
     summary: clip(wait.summary, ATTENTION_QUEUE_SUMMARY_LIMIT),
     pictures: [],
     updatedAt: task?.updatedAt ?? null,
+    ...(wait.askedAt === null ? {} : { askedAt: new Date(wait.askedAt).toISOString() }),
+    ...(wait.chatOnly ? { chatOnly: true } : {}),
   };
 }
 
@@ -141,53 +155,60 @@ function approvalText(approval: AgentApproval): { title: string; summary: string
 }
 
 const newestFirst = (left: AttentionQueueItem, right: AttentionQueueItem) =>
-  (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "");
+  (right.askedAt ?? right.updatedAt ?? "").localeCompare(left.askedAt ?? left.updatedAt ?? "");
 
 export function buildAttentionQueue(sources: AttentionQueueSources): AttentionQueueItem[] {
   const contexts = new Map<string, AgentContext>(
     sources.agents.map((agent) => [agent.id, { mainThreadId: agent.threadId, tasks: sources.tasks(agent.id) }]),
   );
   const waits: AttentionQueueItem[] = [
-    ...sources.pending.prompts.flatMap((prompt) =>
-      contexts.has(prompt.agentId)
+    ...sources.pending.prompts.flatMap((prompt) => {
+      const context = contexts.get(prompt.agentId);
+      return context
         ? [
-            waitItem(contexts.get(prompt.agentId), {
-              id: `prompt:${prompt.agentId}:${prompt.requestId}`,
+            waitItem(context, {
+              id: openRequestId("question", prompt.agentId, prompt.requestId),
               kind: "question",
               agentId: prompt.agentId,
               threadId: prompt.threadId,
+              askedAt: sources.askedAt(prompt.requestId),
+              chatOnly: sources.needsChat(prompt.requestId),
               ...promptText(prompt),
             }),
           ]
-        : [],
-    ),
-    ...sources.pending.approvals.flatMap((approval) =>
-      contexts.has(approval.agentId)
+        : [];
+    }),
+    ...sources.pending.approvals.flatMap((approval) => {
+      const context = contexts.get(approval.agentId);
+      return context
         ? [
-            waitItem(contexts.get(approval.agentId), {
-              id: `approval:${approval.agentId}:${approval.requestId}`,
+            waitItem(context, {
+              id: openRequestId("approval", approval.agentId, approval.requestId),
               kind: "approval",
               agentId: approval.agentId,
               threadId: approval.threadId,
+              askedAt: sources.askedAt(approval.requestId),
               ...approvalText(approval),
             }),
           ]
-        : [],
-    ),
-    ...sources.pending.takeovers.flatMap((takeover) =>
-      contexts.has(takeover.agentId)
+        : [];
+    }),
+    ...sources.pending.takeovers.flatMap((takeover) => {
+      const context = contexts.get(takeover.agentId);
+      return context
         ? [
-            waitItem(contexts.get(takeover.agentId), {
-              id: `takeover:${takeover.agentId}:${takeover.requestId}`,
+            waitItem(context, {
+              id: openRequestId("takeover", takeover.agentId, takeover.requestId),
               kind: "takeover",
               agentId: takeover.agentId,
               threadId: takeover.threadId,
+              askedAt: sources.askedAt(takeover.requestId),
               title: "",
               summary: "",
             }),
           ]
-        : [],
-    ),
+        : [];
+    }),
   ];
   const waitingThreads = new Set(
     [...sources.pending.prompts, ...sources.pending.approvals, ...sources.pending.takeovers].map(

@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { BrowserElementNote, BrowserElementPickerLabels, BrowserTab } from "@openbot/contracts/ipc";
-import { redactText } from "@openbot/logging";
 import { Schema } from "effect";
 import { app, type BrowserWindow, nativeImage, type WebContents, webContents } from "electron";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import type { DynamicToolCallParams } from "../src/backend/protocol";
 import {
   argument,
+  browserToolParams,
   destroyFixture,
   fixturePaths,
   fixtureProgress,
@@ -63,7 +62,8 @@ document.addEventListener("click", (event) => { window.pageClicks++; event.stopP
 document.addEventListener("pointerdown", (event) => { try { document.body.setPointerCapture(event.pointerId); } catch {} });
 </script>`;
 
-const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
+const { phase, recordCases, passedReport, reportFailure } = fixtureProgress(runId);
+const toolParams = browserToolParams("notes");
 
 function site(request: IncomingMessage, response: ServerResponse): void {
   const url = new URL(request.url ?? "/", "http://fixture");
@@ -152,20 +152,8 @@ async function main(): Promise<void> {
     );
     recordCases("second-note-keeps-the-first");
 
-    const toolCall = (tool: string) =>
-      runCauseEffect(
-        host.handleDynamicTool({
-          namespace: "openbot_browser",
-          tool,
-          arguments: {},
-          ownerAgentId: "fixture-agent",
-          threadId: "fixture-thread",
-          turnId: "fixture-turn",
-          callId: `fixture-${tool}`,
-        }),
-      );
     for (const tool of ["list_tabs", "status"]) {
-      const result = await toolCall(tool);
+      const result = await runCauseEffect(host.handleDynamicTool(toolParams(tool, {})));
       const output = result.contentItems.map((item) => (item.type === "inputText" ? item.text : "")).join("\n");
       assert.ok(output.includes(tab.id), `${tool} does not list the tab.`);
       assert.ok(!output.includes("Remove this button"), `${tool} gives the agent the unsent note.`);
@@ -189,10 +177,6 @@ async function main(): Promise<void> {
     contents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
     await settled(tab.id, (current) => current.elementNotes?.picking === false);
     assert.equal(notesOf(tab.id).length, 2);
-    assert.equal(
-      await contents.executeJavaScript("document.documentElement.classList.contains('openbot-picking')"),
-      false,
-    );
     recordCases("escape-stops-picking-and-keeps-notes");
 
     await waitForPaintedFrame(contents);
@@ -224,9 +208,7 @@ async function main(): Promise<void> {
     contents.reload();
     await reloaded;
     await settled(tab.id, (current) => current.title === "shop" && current.elementNotes?.picking === false);
-    await contents.executeJavaScript(
-      `new Promise((resolve) => { const seen = () => (document.querySelector("openbot-element-picker") ? resolve() : requestAnimationFrame(seen)); seen(); })`,
-    );
+    await waitForPicker(contents);
     recordCases("pins-come-back-after-reload-without-picking");
 
     const shopUrl = `${origin}/shop?sale=spring`;
@@ -273,16 +255,6 @@ async function main(): Promise<void> {
     await waitForPinColor(contents, shopPin);
     recordCases("parallel-agent-screenshots-hide-pins");
 
-    let toolSequence = 0;
-    const toolParams = (tool: string, args: DynamicToolCallParams["arguments"]): DynamicToolCallParams => ({
-      namespace: "openbot_browser",
-      tool,
-      arguments: args,
-      ownerAgentId: "fixture-agent",
-      threadId: "fixture-thread",
-      turnId: "fixture-turn",
-      callId: `notes-${++toolSequence}`,
-    });
     const snapshot = decodeSnapshot(
       parseBrowserToolText(
         await runCauseEffect(host.handleDynamicTool(toolParams("snapshot", { tabId: tab.id, image: "never" }))).then(
@@ -336,18 +308,17 @@ async function main(): Promise<void> {
     assert.equal(await pickerConnected(contents), false, "Send left the pins on the page.");
     recordCases("take-gives-notes-and-clears-tab");
 
-    const guardedUrl = `${origin}/guarded`;
-    const guarded = await runCauseEffect(host.open(guardedUrl, "fixture-thread", "fixture-agent"));
+    const guarded = await runCauseEffect(host.open(guardedPageUrl, "fixture-thread", "fixture-agent"));
     await settled(guarded.id, (current) => current.title === "guarded");
     await runCauseEffect(host.activate(guarded.id));
-    const guardedContents = webContents.getAllWebContents().find((item) => item.getURL() === guardedUrl);
+    const guardedContents = webContents.getAllWebContents().find((item) => item.getURL() === guardedPageUrl);
     assert(guardedContents, "The guarded tab contents are missing.");
     await runCauseEffect(host.changeElementNotes({ tabId: guarded.id, kind: "start", labels: LABELS }));
     await settled(guarded.id, (current) => current.elementNotes?.picking === true);
     await waitForPicker(guardedContents);
     await pickAndNote(guardedContents, "#panel", "Show the totals");
     await settled(guarded.id, (current) => current.elementNotes?.notes.length === 1);
-    await clickPin(guardedContents, "#panel");
+    await clickIn(guardedContents, "#panel", "{ x: box.left + 2, y: box.top + 2 }");
     await guardedContents.insertText(" first");
     guardedContents.sendInputEvent({ type: "keyDown", keyCode: "Enter" });
     guardedContents.sendInputEvent({ type: "keyUp", keyCode: "Enter" });
@@ -374,28 +345,15 @@ async function main(): Promise<void> {
     assert.equal(await guardedContents.executeJavaScript("window.pageClicks"), 0, "The page got the drag click.");
     recordCases("drag-one-pixel-past-form-keeps-form-text");
 
-    const report = {
-      status: "passed",
-      runId,
-      sourceSha: argument("source-sha"),
-      harnessRuntime: argument("harness-runtime"),
-      bunVersion: argument("bun-version"),
-      electron: process.versions.electron,
-      cases,
-      scope:
-        "Owned hidden native process, temporary profile, and a loopback fixture page. BrowserHost and the element picker with real input events: no Team API transport, no renderer, no real site.",
-    };
-    await writeFixtureReport(reportPath, report);
+    await writeFixtureReport(
+      reportPath,
+      passedReport({
+        scope:
+          "Owned hidden native process, temporary profile, and a loopback fixture page. BrowserHost and the element picker with real input events: no Team API transport, no renderer, no real site.",
+      }),
+    );
   } catch (error) {
-    await writeFixtureReport(reportPath, {
-      status: "failed",
-      runId,
-      sourceSha: argument("source-sha"),
-      phase: currentPhase(),
-      cases,
-      reason: redactText(String(error)),
-    });
-    process.exitCode = 1;
+    await reportFailure(reportPath, error);
   } finally {
     phase("native-cleanup");
     await destroyFixture(browser, window);
@@ -409,7 +367,7 @@ async function main(): Promise<void> {
 
 async function waitForPicker(contents: WebContents): Promise<void> {
   await contents.executeJavaScript(
-    `new Promise((resolve) => { const seen = () => (document.documentElement.classList.contains("openbot-picking") ? resolve() : requestAnimationFrame(seen)); seen(); })`,
+    `new Promise((resolve) => { const seen = () => (document.querySelector("openbot-element-picker") ? resolve() : requestAnimationFrame(seen)); seen(); })`,
   );
 }
 
@@ -475,34 +433,28 @@ async function pickAndNote(
   text: string,
   dragTo?: { x: number; y: number },
 ): Promise<void> {
+  await clickIn(contents, selector, "{ x: box.left + box.width / 2, y: box.top + box.height / 2 }", dragTo);
+  await contents.insertText(text);
+  contents.sendInputEvent({ type: "keyDown", keyCode: "Enter" });
+  contents.sendInputEvent({ type: "keyUp", keyCode: "Enter" });
+}
+
+async function clickIn(
+  contents: WebContents,
+  selector: string,
+  place: string,
+  dragTo?: { x: number; y: number },
+): Promise<void> {
   await waitForPaintedFrame(contents);
   const point = decodePoint(
     await contents.executeJavaScript(
-      `(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) }; })()`,
+      `(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); const place = ${place}; return { x: Math.round(place.x), y: Math.round(place.y) }; })()`,
     ),
   );
   contents.sendInputEvent({ type: "mouseMove", x: point.x, y: point.y });
   contents.sendInputEvent({ type: "mouseDown", x: point.x, y: point.y, button: "left", clickCount: 1 });
   if (dragTo) contents.sendInputEvent({ type: "mouseMove", ...dragTo, modifiers: ["leftbuttondown"] });
   contents.sendInputEvent({ type: "mouseUp", ...(dragTo ?? point), button: "left", clickCount: 1 });
-  await contents.executeJavaScript(
-    `new Promise((resolve) => { const seen = () => (document.activeElement && document.activeElement !== document.body ? resolve() : requestAnimationFrame(seen)); seen(); })`,
-  );
-  await contents.insertText(text);
-  contents.sendInputEvent({ type: "keyDown", keyCode: "Enter" });
-  contents.sendInputEvent({ type: "keyUp", keyCode: "Enter" });
-}
-
-async function clickPin(contents: WebContents, selector: string): Promise<void> {
-  await waitForPaintedFrame(contents);
-  const point = decodePoint(
-    await contents.executeJavaScript(
-      `(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: Math.round(box.left + 2), y: Math.round(box.top + 2) }; })()`,
-    ),
-  );
-  contents.sendInputEvent({ type: "mouseMove", x: point.x, y: point.y });
-  contents.sendInputEvent({ type: "mouseDown", x: point.x, y: point.y, button: "left", clickCount: 1 });
-  contents.sendInputEvent({ type: "mouseUp", x: point.x, y: point.y, button: "left", clickCount: 1 });
   await contents.executeJavaScript(
     `new Promise((resolve) => { const seen = () => (document.activeElement && document.activeElement !== document.body ? resolve() : requestAnimationFrame(seen)); seen(); })`,
   );
