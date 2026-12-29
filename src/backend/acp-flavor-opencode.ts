@@ -361,6 +361,12 @@ function ownGoKeyRefusal(
   return goRefusal(redact(reason), sourceText("error.provider.opencodeKeyRefused"));
 }
 
+const ACCOUNT_RENEWAL_FAILED = /\/auth\/device\/token\b|^Operation timed out\b/iu;
+
+function isAccountRenewalFailure(refused: AcpProviderRefusal | null): boolean {
+  return refused !== null && refused.status === null && ACCOUNT_RENEWAL_FAILED.test(refused.reason ?? "");
+}
+
 function openCodeAuthRequired(
   error: unknown,
   model: string | null,
@@ -388,6 +394,8 @@ function openCodeAuthRequired(
   const provider = model?.includes("/") ? model.slice(0, model.indexOf("/")) : "";
   if (!provider) return sourceText("error.provider.opencodeAuthRequiredUnknown");
   const hasKey = providerKeyStored(provider);
+  if (provider.toLowerCase() === "opencode-go" && isAccountRenewalFailure(refusal()))
+    return sourceText("error.provider.opencodeAccountRenewalFailed");
   if (provider.toLowerCase() === "opencode-go")
     return (
       ownGoKeyRefusal(refusal(), hasKey, redact) ?? sourceText("error.provider.opencodeAuthRequired", { provider })

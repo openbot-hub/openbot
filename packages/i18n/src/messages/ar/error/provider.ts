@@ -310,6 +310,8 @@ export const messages = {
     "رفض OpenCode Go الطلب. لا يحل مفتاح API جديد هذه المشكلة. قد لا تكون خطة OpenCode Go نشطة، أو قد يحظر OpenCode Go شبكتك: بعض الخدمات تحظر شبكات VPN أو الخوادم الوكيلة أو بعض البلدان. تأكد من أن خطتك نشطة في OpenCode Console، أو أوقف VPN، ثم حاول مرة أخرى. يمكنك أيضًا اختيار نموذج آخر.",
   "error.provider.opencodeGoRefusalReason":
     "رفض OpenCode Go الطلب. تحقق من خطتك ومفتاح API في OpenCode Console، أو اختر نموذجًا آخر.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "تعذّر على OpenCode تجديد تسجيل الدخول إلى حسابك في OpenCode الآن. أرسل رسالتك مرة أخرى بعد قليل. إذا استمر الخطأ، فتحقق من اتصال الإنترنت في الكمبيوتر الذي يشغّل الوكيل.",
   "error.provider.opencodeServiceFailure":
     "تعذّر على OpenCode إكمال هذا الدور لأن خدمته المحلية فشلت. أعد المحاولة. إذا استمر الخطأ، أعد ربط OpenCode في الإعدادات.",
   "error.provider.opencodeStorageFailure":

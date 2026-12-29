@@ -336,6 +336,8 @@ export const messages = {
     "O OpenCode Go recusou a solicitação. Uma nova chave de API não resolve isso. Seu plano do OpenCode Go pode não estar ativo, ou o OpenCode Go pode bloquear sua rede: alguns serviços bloqueiam VPNs, proxies ou alguns países. Verifique se o seu plano está ativo no OpenCode Console ou desative a VPN e tente novamente. Você também pode escolher outro modelo.",
   "error.provider.opencodeGoRefusalReason":
     "O OpenCode Go recusou a solicitação. Verifique seu plano e sua chave de API no OpenCode Console ou escolha outro modelo.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "O OpenCode não conseguiu renovar agora o login da sua conta do OpenCode. Envie sua mensagem novamente em instantes. Se o erro continuar, verifique a conexão com a internet do computador que executa o agente.",
   "error.provider.opencodeServiceFailure":
     "O OpenCode não conseguiu concluir este turno porque o serviço local dele falhou. Tente novamente. Se o erro continuar, reconecte o OpenCode em Configurações.",
   "error.provider.opencodeStorageFailure":

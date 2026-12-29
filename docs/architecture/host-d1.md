@@ -18,7 +18,7 @@ The account service will move the host, membership, session, chat route and host
 from the main D1 to a separate database, `openbot-hosts` (binding `HOST_DB`, migrations in
 `apps/auth-api/migrations-hosts/`). The test environments (`env.test` and `env.preview`) use
 `openbot-hosts-test`. Both databases are in the `EEUR` region, as the other split databases are.
-This is the next step of the [main D1 split plan](main-d1-split-plan.md). It uses the same pattern
+This split follows the same pattern
 as [Apps D1](apps-d1.md) and [Billing D1](billing-d1.md).
 
 ## Purpose
@@ -511,7 +511,7 @@ batch counts as one statement for each statement in it.
 | `read` | The `compare` number. The readiness check reads only `HOST_DB`. |
 
 The production primary refuses queries at about 23,000 statements a minute (see
-`apps/auth-api/AGENTS.md`). The `shadow` upper bound is about 1.2% of it, and the `compare` upper
+[host-state-durable-object.md](host-state-durable-object.md)). The `shadow` upper bound is about 1.2% of it, and the `compare` upper
 bound is about 4.5%. The change reads use the primary key.
 
 A backfill copies up to 400 rows each minute, so it takes about (host rows / 400) minutes. For
@@ -536,8 +536,7 @@ were for hosts with no change since the switch on 2026-12-20. For a few seconds 
 replica can be behind the switch.
 
 With the `member-rows` cut, the object also gives the member rows, and this read does not run. With
-`member-rows-compare`, this read still gives the list. See
-[Member list rows](host-truth-shadow.md#member-list-rows).
+`member-rows-compare`, this read still gives the list.
 
 The read stays on the `HOST_DB` primary in these cases:
 

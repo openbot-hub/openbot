@@ -344,7 +344,7 @@ billing truth database (the main D1, or `BILLING_DB` in `write`). Only the perso
 | Personal wallet: `balance_tenths`, `welcome_tenths`, `expiring_tenths`, `expiring_at`, `welcome_issued` | copy in the `AccountLive` object of the user (table `billing_copy`, 1 row) | display only (`getState(userId, "replica")`) |
 | Copy time: `read_at` (time of the truth read), `stale_at` (stale mark) | same row | freshness |
 | Locked currency, member roles, plan entitlements, activity | D1, as before | display and decisions |
-| Server wallet list of `GET /v1/me/credits` | replica, and a 30 s Cache API entry with `SERVER_WALLET_CACHE` `on` ([server wallet cache](wallet-token-reads.md#server_wallet_cache)) | display only |
+| Server wallet list of `GET /v1/me/credits` | replica, and a 30 s Cache API entry with `SERVER_WALLET_CACHE` `on` | display only |
 | Last answer for an outage | Cache API and an isolate memo (`truth-answers`, key `billing-wallet:<user>`), at most 60 s old | answer when the object does not answer |
 
 A spend never reads the copy. The debit SQL checks the balance in the same statement that writes
@@ -474,7 +474,7 @@ From `.openbot-build/billing-object/report.json` (18 checks, all pass):
 
 - Only the personal wallet moves. Server balances, the locked currency, member roles and limits, and
   plan entitlements still read D1 in each `GET /v1/me/credits`. The server wallet list can come from
-  the [server wallet cache](wallet-token-reads.md#server_wallet_cache). Hosted plan and entitlement reads
+  the `SERVER_WALLET_CACHE` Cache API entry. Hosted plan and entitlement reads
   are not in the copy.
 - Writers without a notice: admin scripts, D1 consoles, a restore, and a migration that changes
   credit rows. Their changes show after at most 10 min.

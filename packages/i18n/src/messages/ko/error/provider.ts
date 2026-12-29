@@ -329,6 +329,8 @@ export const messages = {
     "OpenCode Go가 요청을 거부했습니다. 새 API 키로는 해결되지 않습니다. OpenCode Go 플랜이 활성 상태가 아니거나 OpenCode Go가 네트워크를 차단했을 수 있습니다. 일부 서비스는 VPN, 프록시 또는 일부 국가를 차단합니다. OpenCode Console에서 플랜이 활성 상태인지 확인하거나 VPN을 끈 다음 다시 시도하세요. 다른 모델을 선택할 수도 있습니다.",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go가 요청을 거부했어요. OpenCode Console에서 플랜과 API 키를 확인하거나 다른 모델을 선택해 주세요.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "지금은 OpenCode가 OpenCode 계정의 로그인을 갱신하지 못했어요. 잠시 후 메시지를 다시 보내 주세요. 오류가 계속되면 에이전트를 실행하는 컴퓨터의 인터넷 연결을 확인해 주세요.",
   "error.provider.opencodeServiceFailure":
     "로컬 서비스 오류로 OpenCode가 이 턴을 완료하지 못했어요. 다시 시도해 주세요. 오류가 계속되면 설정에서 OpenCode를 다시 연결하세요.",
   "error.provider.opencodeStorageFailure":
