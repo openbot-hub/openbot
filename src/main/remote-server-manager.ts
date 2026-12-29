@@ -145,6 +145,7 @@ import {
   FILE_INFO_ROUTE,
   FILE_RANGES_CAPABILITY,
   type HostFileTarget,
+  hostFilePath,
 } from "@openbot/contracts/team-protocol/file-ranges-v1";
 import { FOCUS_USE_CAPABILITY, FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
 import type { GeminiLiveVoiceEvent } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
@@ -175,6 +176,7 @@ import {
   type ThreadMessageSearchRequest,
 } from "@openbot/contracts/team-protocol/thread-message-search-v1";
 import { decodeTeamProtocolV1CurrentHttpResponse } from "@openbot/contracts/team-protocol/v1-adapter";
+import { FILE_REQUEST_ID_CAPABILITY } from "@openbot/contracts/team-protocol/webrtc-framing";
 import {
   WORKFLOW_PRESENCE_CAPABILITY,
   WORKFLOW_SPOT_CONTROL,
@@ -3351,6 +3353,47 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         bytes: yield* remoteCall(() => fileResponseBytes(response, maxBytes)),
         name: contentDispositionFileName(response.headers.get("content-disposition"), basename(sharedPath)),
       };
+    },
+    (operation) => this.#owned(operation),
+  ).bind(this);
+
+  readonly downloadPageFile = Effect.fn("RemoteManager.downloadPageFile")(
+    function* (
+      this: RemoteServerManager,
+      file: HostFileTarget,
+      serverId: string,
+      maxBytes: number,
+      signal?: AbortSignal,
+    ): Effect.fn.Return<Uint8Array, RemoteWorkflowError, RemoteRequest> {
+      const server = yield* remoteDecode(() => this.#store.require(serverId));
+      const stop = Deferred.makeUnsafe<never, RemoteWorkflowError>();
+      const refuse = (cause: Error) => Deferred.doneUnsafe(stop, Effect.fail(new RemoteWorkflowError({ cause })));
+      const onAbort = () => refuse(new AttachmentDownloadStopped());
+      if (signal?.aborted) onAbort();
+      signal?.addEventListener("abort", onAbort, { once: true });
+      const progress: RemoteFileProgress | undefined = this.supportsCapability(serverId, FILE_REQUEST_ID_CAPABILITY)
+        ? {
+            size: maxBytes,
+            onProgress: (_received, total) => {
+              if (total > maxBytes) refuse(new Error(sourceText("error.attachment.previewTooLarge")));
+            },
+          }
+        : undefined;
+      const download = this.#client
+        .fetch(server, new URL(hostFilePath(file), server.apiUrl), {}, true, undefined, progress)
+        .pipe(
+          Effect.flatMap((response) =>
+            remoteCall(async () => {
+              if (Number(response.headers.get("content-length")) <= maxBytes)
+                return new Uint8Array(await response.arrayBuffer());
+              await response.body?.cancel();
+              throw new Error(sourceText("error.attachment.previewTooLarge"));
+            }),
+          ),
+        );
+      return yield* Effect.raceFirst(download, Deferred.await(stop)).pipe(
+        Effect.ensuring(Effect.sync(() => signal?.removeEventListener("abort", onAbort))),
+      );
     },
     (operation) => this.#owned(operation),
   ).bind(this);

@@ -1522,7 +1522,18 @@ export function browserTakeoverResult(
 const TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER =
   "Do not call browser tools again until the user answers the card. When nobody answers, the card closes by itself within about one hour, and then the browser tools work again.";
 
-export function browserTakeoverBlocksTools(reason: BrowserTakeoverReason | undefined, task?: string): string {
+const ROUTINE_TAKEOVER_STAYS =
+  "A routine run asked for this step, so the card stays open until the user answers it or the routine runs again.";
+
+export const ROUTINE_TAKEOVER_BLOCKS_ITS_CHAT = `Do not call browser tools again until the user answers the card. ${ROUTINE_TAKEOVER_STAYS}`;
+
+export const ROUTINE_TAKEOVER_BLOCKS_OTHER_CHAT = `${ROUTINE_TAKEOVER_STAYS} To continue in this chat, open the page in a new tab with open, or call request_takeover on this tab when the user must do the step: the card then moves to this chat.`;
+
+export function browserTakeoverBlocksTools(
+  reason: BrowserTakeoverReason | undefined,
+  task?: string,
+  until = TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER,
+): string {
   const place = task === undefined ? "one of your chats" : `your task “${task}”, not in this chat,`;
   const opened = task === undefined ? "that chat" : "that task";
   const waits =
@@ -1531,8 +1542,8 @@ export function browserTakeoverBlocksTools(reason: BrowserTakeoverReason | undef
       : `waits for the user in your task “${task}”, not in this chat`;
   const openTask = task === undefined ? "" : "open that task, ";
   return reason === "sign-in-blocked"
-    ? `Browser tools are unavailable during user takeover. A browser card in ${place} asks the user to sign in on their own computer. Tell the user in one or two short sentences to open ${opened} in the OpenBot desktop app, select “Sign in on this computer” on the card, sign in in the window that opens, and then select “Done” in OpenBot. When that window is closed, OpenBot shows “Open the sign-in window”. Name “I’m done” only when the user says that the card has no “Sign in on this computer”. “Cancel” stops the step. ${TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER}`
-    : `Browser tools are unavailable during user takeover. A browser card ${waits}. Tell the user in one short sentence to ${openTask}finish the browser step and select “I’m done” on that card, or “Cancel” to stop it. ${TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER}`;
+    ? `Browser tools are unavailable during user takeover. A browser card in ${place} asks the user to sign in on their own computer. Tell the user in one or two short sentences to open ${opened} in the OpenBot desktop app, select “Sign in on this computer” on the card, sign in in the window that opens, and then select “Done” in OpenBot. When that window is closed, OpenBot shows “Open the sign-in window”. Name “I’m done” only when the user says that the card has no “Sign in on this computer”. “Cancel” stops the step. ${until}`
+    : `Browser tools are unavailable during user takeover. A browser card ${waits}. Tell the user in one short sentence to ${openTask}finish the browser step and select “I’m done” on that card, or “Cancel” to stop it. ${until}`;
 }
 
 export type SavedLoginSkip = "not-connected" | "no-password" | "no-authenticator-key" | "unreadable";
@@ -1611,11 +1622,19 @@ export function hiddenMcpToolWaitingResult(): DynamicToolResult {
   return openBotToolResult(value);
 }
 
-export function browserTakeoverReleasedResult(tool: string, tabId: string, vaultSkipped?: string): DynamicToolResult {
+export function browserTakeoverReleasedResult(
+  tool: string,
+  tabId: string,
+  vaultSkipped?: string,
+  untilNextRun = false,
+): DynamicToolResult {
+  const closes = untilNextRun
+    ? "When nobody answers, the card closes when this routine runs again, with no message to you."
+    : "When nobody answers for one hour, the card closes by itself, with no message to you, and the browser tools work again.";
   const value = {
     status: "waiting",
     ...(vaultSkipped ? { vaultSkipped } : {}),
-    next: `The user has not finished yet. The card stays open for the user, and the browser tools of this chat stay unavailable until the user finishes. When nobody answers for one hour, the card closes by itself, with no message to you, and the browser tools work again. When the user finishes or cancels, the result arrives as the user's next message. Do not call ${tool} again for tab "${tabId}" in this turn. Tell the user in one short sentence that the browser waits for them, and end your turn unless other work does not need the browser.`,
+    next: `The user has not finished yet. The card stays open for the user, and the browser tools of this chat stay unavailable until the user finishes. ${closes} When the user finishes or cancels, the result arrives as the user's next message. Do not call ${tool} again for tab "${tabId}" in this turn. Tell the user in one short sentence that the browser waits for them, and end your turn unless other work does not need the browser.`,
   };
   return openBotToolResult(value);
 }

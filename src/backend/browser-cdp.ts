@@ -779,6 +779,7 @@ export class BrowserCdpEngine {
     submission: "on_input" | "enter" | "click",
     submitTarget: BrowserTarget | undefined,
     singlePassword: boolean,
+    codeFields: number,
   ): Effect.fn.Return<
     {
       enter: (
@@ -887,35 +888,69 @@ export class BrowserCdpEngine {
         const typedPasswords: boolean[] = [];
         let newPassword = false;
         let servedByWorker = false;
-        for (const node of inputs) {
+        for (const [index, node] of inputs.entries()) {
           const kind = yield* this.#callOnNode(
             send,
             node.backendNodeId,
-            `function() {
+            `function(boxIndex, boxCount) {
               ${FIELD_NAME_SCRIPT}
               ${CODE_FIELD_WORDS_SCRIPT}
               const codeWord = /totp|\\b(?:otp|2fa|twofa|mfa)+(?:code|token|pin)?\\b|\\bauthenticator\\b|\\bauthentication ?(?:app|code)\\b|\\bone ?time ?(?:code|password|passcode|pin)\\b|\\bverification ?code\\b|\\btwo ?(?:factor|step)\\b|\\bmulti ?factor\\b/;
-              const otherInput = (node) => [...node.querySelectorAll('input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="submit"], [type="button"], [type="image"], [type="reset"])')].some((element) => element !== this && element.checkVisibility({ visibilityProperty: true }));
+              const visibleInputs = (node) => [...node.querySelectorAll('input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="submit"], [type="button"], [type="image"], [type="reset"])')].filter((element) => element.checkVisibility({ visibilityProperty: true }));
+              const otherInput = (node) => visibleInputs(node).some((element) => element !== this);
               const authenticatorText = () => { for (let node = this.form ?? this.parentElement; node && node !== this.ownerDocument.body && node !== this.ownerDocument.documentElement; node = node.parentElement) { if (node !== this.form && otherInput(node)) return false; const text = words(node.innerText ?? ''); if (/\\be ?mail(?:ed)?\\b|\\bsms\\b|\\btext (?:message|messaged)\\b|\\btexted\\b/.test(text) || translated.message.test(text)) return false; if (/\\bauthenticator\\b|\\bauthentication ?app\\b|\\btotp\\b/.test(text) || translated.authenticatorApp.test(text)) return true; if (node.matches('dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"]') || node.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]')) return false; } return false; };
               const isDialog = (node) => node.matches('dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"]');
-              const textOutsideLinks = (node) => { const texts = []; const walker = this.ownerDocument.createTreeWalker(node, NodeFilter.SHOW_TEXT); while (walker.nextNode()) { const parent = walker.currentNode.parentElement; if (parent.checkVisibility({ visibilityProperty: true }) && !parent.closest('a[href]:not([role="tab"], [aria-selected], [aria-current])')) texts.push(walker.currentNode.data); } return words(texts.join(' ')); };
+              const textOutside = (node, skipped) => { const texts = []; const walker = this.ownerDocument.createTreeWalker(node, NodeFilter.SHOW_TEXT); while (walker.nextNode()) { const parent = walker.currentNode.parentElement; if (parent.checkVisibility({ visibilityProperty: true }) && !parent.closest(skipped)) texts.push(walker.currentNode.data); } return words(texts.join(' ')); };
+              const notSelected = ':not([role="tab"], [aria-selected], [aria-current])';
+              const textOutsideLinks = (node) => textOutside(node, 'a[href]' + notSelected);
+              const textOutsideControls = (node) => textOutside(node, [...['a[href]', 'button', '[role="button"]'].map((control) => control + notSelected), '[aria-selected="false"]'].join());
               const codeSent = (text) => /\\be ?mailed\\b|\\binbox\\b|\\bsms\\b|\\bwhats ?app\\b|\\btext (?:messages?|messaged|you|me)\\b|\\btexted\\b|\\bsent\\b/.test(text) || translated.message.test(text);
               const otherCode = (text) => /\\be ?mail\\b|\\b(?:re)?send\\b|\\bphone\\b|\\bcall(?:ed|ing)?\\b|\\bpin\\b|\\bcaptcha\\b/.test(text);
               const backupCode = (text) => /\\bback ?up\\b|\\brecovery\\b/.test(text);
               const englishFactor = (text) => /\\b(?:second|2nd|multi) ?factor\\b|\\b(?:two|2) ?(?:factor|step)\\b|\\bauthentication ?app\\b/.test(text);
               const otherFactor = (text) => (/\\bauthenticator\\b|\\btotp\\b|\\b(?:2fa|mfa)\\b/.test(text) || translated.authenticatorApp.test(text)) && !translated.otherField.test(text);
               const secondFactorText = () => { let found = false; for (let node = this.form ?? this.parentElement; node && node !== this.ownerDocument.documentElement; node = node.parentElement) { const text = words(node.innerText ?? ''); if (codeSent(text)) return false; if (!found) { if (node === this.ownerDocument.body || otherInput(node)) return false; const ownText = textOutsideLinks(node); if (otherCode(text) || backupCode(ownText)) return false; found = englishFactor(ownText) || otherFactor(ownText); if (!found && node.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]')) return false; } if (isDialog(node)) return found; } return found; };
+              const namesApp = (text) => /\\bauthenticator\\b|\\bauthentication ?app\\b|\\btotp\\b/.test(text) || translated.authenticatorApp.test(text);
+              const phoneCode = (text) => /\\bphone\\b|\\bcall(?:ed|ing)?\\b|\\bvoice\\b/.test(text.replace(/\\b(?:app|authenticator)(?: [a-z]+)? (?:on|in|from) (?:your|the)(?: [a-z]+)? phone\\b|\\bphone (?:s|open (?:your|the|an)) (?:authenticator|authentication)\\b/g, ' '));
+              const calledUser = (text) => /\\bcalled\\b|\\bcalling you|\\b(?:phone|voice) call\\b/.test(text);
+              const codeResent = (text) => /\\bre ?send\\b|\\bsend (?:it |(?:the |a )?(?:new )?code )?again\\b/.test(text);
+              const newCodeControl = (node) => [...node.querySelectorAll('a[href], button, [role="button"]')].some((control) => control.checkVisibility({ visibilityProperty: true }) && /\\bnew code\\b/.test(words(control.innerText ?? '')));
+              const digitBoxText = () => {
+                let node = this.parentElement;
+                while (node && visibleInputs(node).length < boxCount) node = node.parentElement;
+                if (!node || visibleInputs(node).length !== boxCount || visibleInputs(node)[boxIndex] !== this) return false;
+                let app = false;
+                let factor = false;
+                for (; node && node !== this.ownerDocument.documentElement; node = node.parentElement) {
+                  const text = words(node.innerText ?? '');
+                  const ownText = textOutsideControls(node);
+                  const searching = !app && !factor;
+                  app ||= namesApp(ownText);
+                  if (codeSent(app ? ownText : text) || codeResent(text) || newCodeControl(node) || calledUser(ownText)) return false;
+                  if (backupCode(ownText) || /\\bpin\\b|\\bcaptcha\\b/.test(ownText)) return false;
+                  if (searching) {
+                    if (node === this.ownerDocument.body || visibleInputs(node).length !== boxCount) return false;
+                    if (phoneCode(ownText) || translated.recovery.test(ownText) || (!app && otherCode(text))) return false;
+                    factor = englishFactor(ownText) || otherFactor(ownText);
+                    if (!app && !factor && node.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]')) return false;
+                  }
+                  if (isDialog(node)) break;
+                }
+                return app || factor;
+              };
               const autocomplete = (this.getAttribute('autocomplete') ?? '').toLowerCase().split(/\\s+/);
               const passwordNamed = /pass(?!code)|pwd/.test(named.replace(/\\bone ?time ?password\\b/g, ' ')) || autocomplete.some((token) => token === 'current-password' || token === 'new-password');
               const codeNamed = this.type === 'password' ? codeWord.test(named) && !passwordNamed : ['text', 'tel', 'number'].includes(this.type) && (codeWord.test(named) || ((/\\b(?:pass)?code\\b/.test(named) || translated.code.test(named)) && !translated.message.test(named) && !translated.otherField.test(named) && (translated.authenticatorApp.test(named) || authenticatorText())));
-              const secondFactorField = () => this.getRootNode() === this.ownerDocument && ['text', 'tel', 'number'].includes(this.type) && this.maxLength >= 6 && this.maxLength <= 8 && !passwordNamed && !/captcha|\\bpin|pin\\b|answer/.test(named) && !translated.message.test(named) && !translated.otherField.test(named) && secondFactorText();
-              const oneTimeCode = autocomplete.includes('one-time-code') || ((codeNamed || secondFactorField()) && !/backup|recovery|mail|phone|sms|name|label|promo|coupon|voucher|discount|gift|invite|referral|zip|postal|country|card|cvc|cvv|csc/.test(named.replace(/\\bfloating ?label/g, ' ')));
+              const unnamedField = () => this.getRootNode() === this.ownerDocument && ['text', 'tel', 'number'].includes(this.type) && !passwordNamed && !/captcha|\\bpin|pin\\b|answer/.test(named) && !translated.message.test(named) && !translated.otherField.test(named);
+              const secondFactorField = () => this.maxLength >= 6 && this.maxLength <= 8 && unnamedField() && secondFactorText();
+              const digitBox = () => boxCount >= 4 && this.maxLength !== 0 && this.maxLength <= boxCount && unnamedField() && digitBoxText();
+              const oneTimeCode = autocomplete.includes('one-time-code') || ((codeNamed || secondFactorField() || digitBox()) && !/backup|recovery|mail|phone|sms|name|label|promo|coupon|voucher|discount|gift|invite|referral|zip|postal|country|card|cvc|cvv|csc/.test(named.replace(/\\bfloating ?label/g, ' ')));
               const shown = (element) => element.checkVisibility({ visibilityProperty: true });
               const formInputs = [...(this.form?.elements ?? [])].filter((element) => element.localName === 'input' && element !== this);
               const hiddenPassword = this.type === 'password' && !shown(this) && formInputs.some((element) => ['text', 'email', 'tel'].includes(element.type) && !element.disabled && !element.readOnly && shown(element)) && !formInputs.some((element) => element.type === 'password' && shown(element));
               return { password: this.type === 'password' || (this.type === 'text' && !['', 'none'].includes(getComputedStyle(this).getPropertyValue('-webkit-text-security'))), oneTimeCode, hiddenPassword, typedPassword: this.type === 'password', network: ${LOADED_FROM_NETWORK} };
             }`,
-            [],
+            [index - (inputs.length - codeFields), codeFields],
             node.sessionId,
             node.contextId,
           );

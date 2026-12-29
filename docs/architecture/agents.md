@@ -1084,6 +1084,11 @@ follows the report setting of that run (#43179). Only the report uses this link:
 does not get the task of the routine again, and cannot end quietly as part of the run. The card holds the automatic continuation of its own thread, not of the other
 chats of the agent. A provider that can wait keeps the question in its call, so the run waits for the answer. Secret
 questions, app forms, and location, health, API key and Vault cards still close when the provider stops the call.
+The browser card of a routine run also waits for the next run (#38385). It ends its call after 10 minutes, as in
+the main chat, but has no one-hour limit: a nightly run can ask while the user sleeps. The rules above apply to it,
+with these differences: every provider ends the call, it does not hold an automatic update restart, and it closes with
+its browser tab. When a different chat of the agent calls `request_takeover` on the same tab, the card of that chat
+replaces it. The browser card of a workflow step or of a channel routine still expires after 10 minutes.
 A delayed answer follows the report setting and destination of its original run. This also applies
 when the agent makes a second request after it receives a reply.
 On restart, the host checks for unfinished work before it archives an unopened thread. If the
@@ -2157,7 +2162,13 @@ list can leave out an archived source, so the divider takes its title from the l
 the web read `branches` after the task list and add the links, and read the list again when an event names a task
 that they do not know. A server without the capability does not show "Branch from here", and a joined desktop
 refuses a branch with `error.backend.branchRemoteUnsupported`. The phone does not branch. A thread read has the
-newest 100 messages of the thread. The optional `agent-thread-pages-v1` capability
+newest 100 messages of the thread. When they do not fit in `WEBRTC_FRAME_BODY_BUDGET`, the host leaves out the
+oldest ones, and cuts the text of the newest message when that message alone does not fit, as the main chat does
+(`threadSnapshotWithin` in `src/main/team-api/request-helpers.ts`). A live `agent-task-conversation` event larger
+than `JSON_LIMIT` gets the same fit with `THREAD_EVENT_BODY_BUDGET`; a smaller event does not change. With
+`agent-task-conversation-changes-v1`, the next change starts from the shorter thread, so it stays small, and it
+brings the older messages back when they fit in one event. The optional
+`agent-thread-pages-v1` capability
 (`packages/contracts/src/team-protocol/agent-thread-pages-v1.ts`, host route `routeAgentThreadPages` in
 `src/main/team-api/route-agent-threads.ts`) adds `POST /v1/agent-threads/read-older` with
 `{agentId, taskId, beforeMessageId, limit}`. It answers `{conversation, hasOlder}`: the messages from before that message, oldest first, in the

@@ -1240,6 +1240,7 @@ import {
 import { RemoteChatContentPreferenceStore } from "../src/main/remote-chat-content-preference-store";
 import { createRemoteControlPolicyStore } from "../src/main/remote-control-policy-store";
 import { downloadTransferInParts, uploadTransferInParts } from "../src/main/remote-instance-transfer-chunks";
+import { remotePreviewFiles, remoteSiblingPath, writeRemotePage } from "../src/main/remote-page-files";
 import { RemoteRequestError } from "../src/main/remote-server-errors";
 import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import { ServerSharedInstructionsPreferenceStore } from "../src/main/server-shared-instructions-preference-store";
@@ -1726,6 +1727,26 @@ const workbookCell = (path: string, reference: string): string =>
   strFromU8(unzipSync(readFileSync(path))["xl/worksheets/sheet1.xml"] ?? new Uint8Array()).match(
     new RegExp(`<c r="${reference}"[^>]*?(?:/>|>.*?</c>)`, "u"),
   )?.[0] ?? "";
+const pageFolder = join(files, "page");
+mkdirSync(join(pageFolder, "css"), { recursive: true });
+mkdirSync(join(pageFolder, "fonts"), { recursive: true });
+mkdirSync(join(pageFolder, ".hidden"), { recursive: true });
+const pageHtml = [
+  '<link rel="stylesheet" href="css/site.css?v=2">',
+  '<script src="app.js"></script>',
+  "<script src='missing.js'></script>",
+  '<link href="../outside.css" rel="stylesheet">',
+  '<link href=".hidden/secret.css" rel="stylesheet">',
+  '<script src="https://example.com/remote.js"></script>',
+  '<a href="other.html">Other</a>',
+].join("\n");
+writeFileSync(join(pageFolder, "index.html"), pageHtml);
+writeFileSync(join(pageFolder, "app.js"), "document.body.dataset.ready = '1';\n");
+writeFileSync(join(pageFolder, "css", "site.css"), "@font-face { src: url('../fonts/body.woff2'); }\n");
+writeFileSync(join(pageFolder, "fonts", "body.woff2"), "font bytes\n");
+writeFileSync(join(pageFolder, "other.html"), "<p>other</p>\n");
+writeFileSync(join(pageFolder, ".hidden", "secret.css"), "hidden\n");
+writeFileSync(join(files, "outside.css"), "outside\n");
 const pictureAttachmentPath = join(files, "picture.png");
 writeFileSync(pictureAttachmentPath, "the whole picture\n");
 const picturePreviewPath = join(files, "picture-preview.jpg");
@@ -26796,6 +26817,66 @@ try {
       ownerExact.status === 200 &&
         isDeepStrictEqual(callsOf("resolveLocalWorkspaceFile").at(-1), ["agent-ada", skillPath, true]),
       [summary(ownerExact), callsOf("resolveLocalWorkspaceFile").at(-1)],
+    );
+    const pagePath = "page/index.html";
+    const pageReply = await call("GET", `${TEAM_API_ROUTES.sharedFiles}?path=${encodeURIComponent(pagePath)}`, {
+      token: bobToken,
+    });
+    const pageCopy = join(root, "remote-page-copy");
+    const pageRequests: string[] = [];
+    const downloadPageFile = async (siblingPath: string) => {
+      const remotePath = remoteSiblingPath(pagePath, siblingPath);
+      pageRequests.push(remotePath);
+      const reply = await call("GET", `${TEAM_API_ROUTES.sharedFiles}?path=${encodeURIComponent(remotePath)}`, {
+        token: bobToken,
+      });
+      if (reply.status !== 200) throw new Error(`The page file request got ${reply.status}.`);
+      return new TextEncoder().encode(reply.text);
+    };
+    const pageCopyPath = await writeRemotePage(
+      pageCopy,
+      { name: "index.html", bytes: new TextEncoder().encode(pageReply.text) },
+      downloadPageFile,
+    );
+    const copied = (path: string) =>
+      existsSync(join(pageCopy, path)) ? readFileSync(join(pageCopy, path), "utf8") : null;
+    check(
+      "a member's copy of a shared HTML page gets the files that it names next to it, and no other file",
+      pageReply.status === 200 &&
+        pageCopyPath === join(pageCopy, "index.html") &&
+        copied("index.html") === pageHtml &&
+        copied("app.js") === "document.body.dataset.ready = '1';\n" &&
+        copied("css/site.css") === "@font-face { src: url('../fonts/body.woff2'); }\n" &&
+        copied("fonts/body.woff2") === "font bytes\n" &&
+        copied("missing.js") === null &&
+        copied("other.html") === null &&
+        isDeepStrictEqual(pageRequests.toSorted(), [
+          "page/app.js",
+          "page/css/site.css",
+          "page/fonts/body.woff2",
+          "page/missing.js",
+        ]) &&
+        readdirSync(pageCopy, { recursive: true }).every((entry) => !String(entry).includes("secret")) &&
+        !existsSync(join(root, "outside.css")),
+      { pageReply: summary(pageReply), pageRequests, copy: readdirSync(pageCopy, { recursive: true }) },
+    );
+    pageRequests.length = 0;
+    const previewFolder = join(root, "remote-page-preview");
+    const previewFiles = await remotePreviewFiles(previewFolder, downloadPageFile);
+    const requestsAtOpen = pageRequests.length;
+    const prepared = await Promise.all(
+      ["css/site.css", "css/site.css", "missing.js"].map((path) => previewFiles?.prepare(path)),
+    );
+    previewFiles?.stop();
+    const afterStop = await previewFiles?.prepare("app.js");
+    check(
+      "a preview of a shared HTML page gets a file only when the page asks for it, one time, and none after it closes",
+      requestsAtOpen === 0 &&
+        isDeepStrictEqual(prepared, [true, true, false]) &&
+        afterStop === false &&
+        isDeepStrictEqual(pageRequests.toSorted(), ["page/css/site.css", "page/missing.js"]) &&
+        readFileSync(join(previewFolder, "css", "site.css"), "utf8").includes("body.woff2"),
+      { requestsAtOpen, prepared, afterStop, pageRequests },
     );
   }
 
