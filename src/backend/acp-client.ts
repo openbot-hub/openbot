@@ -280,7 +280,6 @@ const ACP_HISTORY_REPLAY_QUEUE_LIMIT = 256;
 const ACP_HISTORY_BATCH_SIZE = 32;
 const ACP_BACKGROUND_REPLAY_MAX_UPDATES = 4_096;
 const ACP_BACKGROUND_REPLAY_MAX_BYTES = 16 * 1024 * 1024;
-const ACP_BACKGROUND_TOOL_COMPACT_BYTES = 64 * 1024;
 
 interface BackgroundReplayBuffer {
   readonly thread: AcpThread;
@@ -8354,10 +8353,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const isShown = id !== null && thread.shownIds.has(id);
     const forOpen = keepForOpen(update);
     if (thread.shownIds.size > 0 && !buffer.seenShown && !isShown && !forOpen) return;
-    if (isToolSessionUpdate(update)) {
-      if ((isShown && !forOpen) || estimateUpdateBytes(update) > ACP_BACKGROUND_TOOL_COMPACT_BYTES) {
-        update = compactToolUpdate(update);
-      }
+    if (isShown && !forOpen && isToolSessionUpdate(update)) {
+      update = compactToolUpdate(update);
     }
     if (isShown) {
       buffer.seenShown = true;
