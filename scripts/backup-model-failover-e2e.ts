@@ -2057,6 +2057,10 @@ try {
       "both messages to wait",
       () => service.listQueue(waiter.id).deliveries.filter((delivery) => delivery.status === "queued").length === 2,
     );
+    await waitFor("the warning for the second message", () => {
+      const warnings = errorsFor(waiter.id, since).filter((event) => event.type === "error");
+      return warnings.length === 2 && warnings.every((event) => event.code === "agent_warning");
+    });
     failing([]);
     turnLimit = 1;
     await createReady("OnlineBeside");
