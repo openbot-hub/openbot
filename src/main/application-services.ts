@@ -82,6 +82,7 @@ import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CLIENT_COMPUTER_USE_CAPABILITY } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { NEAR_WALLET_SIGNING_ORIGIN } from "@openbot/contracts/team-protocol/near-wallet-v1";
 import { OPENBOT_MCP_LINK_ROUTE } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
+import { GLIDE_CAPABILITY } from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import { TINYASR_MODEL_DIRECTORY } from "@openbot/contracts/tinyasr-models";
 import { createFormat } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
@@ -327,7 +328,7 @@ import { ClientBrowserHub } from "./client-browser-hub";
 import type { ClientComputerClient } from "./client-computer-client";
 import { electronComputerDevice, encodeComputerUseImage } from "./client-computer-device";
 import { ClientComputerHub } from "./client-computer-hub";
-import { RemoteComputerUse } from "./client-computer-use";
+import { RemoteComputerUse, remoteComputerUseId } from "./client-computer-use";
 import type { CompanySignInBrowser } from "./company-sign-in-browser";
 import { createComputerIdle } from "./computer-idle";
 import { ComputerUseDisplayAwake, caffeinateDisplayHold } from "./computer-use-display-awake";
@@ -492,9 +493,9 @@ import { LocalSkillLibrary } from "./local-skill-library";
 import { localSkillTools } from "./local-skill-tools";
 import { createLoginItem } from "./login-item";
 import { LOGO_COLOR_PREFERENCE_FILE, LogoColorService } from "./logo-color-service";
-import { captureMacDisplay } from "./mac-display-capture";
+import { captureMacDisplay, captureMacFrame } from "./mac-display-capture";
 import type { MacHapticFeedback } from "./mac-haptic-feedback";
-import { macHotkeyHeldByAnotherApp } from "./mac-hotkey-probe";
+import { macHotkeyInUse } from "./mac-hotkey-probe";
 import { restartFromInstalledCopy } from "./mac-installed-copy";
 import { readMacNotches } from "./mac-notch-geometry";
 import { hidePanelFromWindowSwitchers } from "./mac-panel-activation";
@@ -509,6 +510,7 @@ import {
   computerUseDesktopPoint,
   computerUseDesktopRect,
   computerUseDisplays,
+  computerUseScreenRect,
   createAgentDockWindow,
   createComputerUseHighlightWindow,
   createComputerUsePermissionHelpWindow,
@@ -522,6 +524,7 @@ import {
   loadComputerUsePermissionHelpRenderer,
   loadDynamicIslandRenderer,
   loadScreenAskRenderer,
+  loadScreenInkRenderer,
   loadSelectionSpeechRenderer,
   type MainWindowController,
   sendComputerUseHighlightPlacement,
@@ -665,6 +668,7 @@ import {
 import { electronFetch, sessionFetch } from "./session-fetch";
 import { readSetupState, startupDatabaseState, writeSetupState } from "./setup-store";
 import { SHARED_GAMES_FILE, SharedGamesStore } from "./shared-games-store";
+import { holdShortcut, watchTalkKey } from "./shortcut-key-state";
 import { OWNER_PIN_KEY, SidebarPinStore, sidebarPinKeyForPerson } from "./sidebar-pin-store";
 import { SignInRelayClient } from "./sign-in-relay-client";
 import { agentPrintedLink, SignInRelayHost } from "./sign-in-relay-host";
@@ -1545,6 +1549,7 @@ export async function createApplicationServices({
   const externalLinks = new ExternalLinkOpener({
     preference: externalLinkPreference,
     platform: process.platform,
+    defaultBrowserName: () => app.getApplicationNameForProtocol("https:"),
     openDefault: (url) => shell.openExternal(url),
     onFallback: (fallback) =>
       sendToRenderer(
@@ -1762,6 +1767,7 @@ export async function createApplicationServices({
     waylandSession: inWaylandSession(),
     getSources: (options) => desktopCapturer.getSources(options),
     ...(process.platform === "darwin" && {
+      liveImage: (display, fullRes) => captureMacFrame(display.id, fullRes ? Infinity : 1440),
       displayImage: (display) => {
         const pixels = captureMacDisplay(display.id);
         return pixels && nativeImage.createFromBitmap(pixels.bgra, { width: pixels.width, height: pixels.height });
@@ -1777,7 +1783,7 @@ export async function createApplicationServices({
   });
   const hasScreenAccess = () =>
     process.platform !== "darwin" || systemPreferences.getMediaAccessStatus("screen") === "granted";
-  const desktopShortcuts = { shortcuts: globalShortcut, heldByAnotherApp: macHotkeyHeldByAnotherApp };
+  const desktopShortcuts = { shortcuts: globalShortcut, shortcutInUse: macHotkeyInUse };
   const screenAsk: ScreenAskWindowController | null = desktop
     ? new desktop.ScreenAskWindowController({
         available: windowKind !== null && !hasSeparateAgentDisplay(process.platform),
@@ -1785,12 +1791,66 @@ export async function createApplicationServices({
         screen,
         ...desktopShortcuts,
         hasScreenAccess,
-        captureDisplay: (displayId) => {
+        holdShortcut,
+        watchTalkKey,
+        assistantSupported: (serverId) =>
+          serverId === LOCAL_SERVER_ID || remoteServers?.supportsCapability(serverId, GLIDE_CAPABILITY) === true,
+        createAssistant: (panel) =>
+          desktop.createScreenAssistant({
+            ...panel,
+            service,
+            remote: remoteServers,
+            driver: remoteComputerUse,
+            windows: () => computerUseReads.listWindows(),
+            toDesktop: computerUseDesktopRect,
+            fromDesktop: computerUseScreenRect,
+            coveringWindows: computerUseCoveringWindowIds,
+            translate: language.translate,
+            createInk: createComputerUseHighlightWindow,
+            loadInk: loadScreenInkRenderer,
+            linkBrowser: () => externalLinks.browserName(),
+            openPage: (url) => externalLinks.open(url),
+          }),
+        captureDisplay: (displayId, live, fullRes) => {
           computerUsePermissionHelp?.closeScreenRecordingHelp();
-          return screenCapturer.captureBitmap(displayId);
+          return screenCapturer.captureBitmap(displayId, live, fullRes);
         },
         getMainWindow: windows.getMainWindow,
         presentMainWindow: showMainWindow,
+        confirmSession: (window, name, server, source) =>
+          Effect.tryPromise(() => {
+            const agent = name ?? language.translate("agent.screenAsk.live.title");
+            const whole = "display" in source;
+            return dialog.showMessageBox(window, {
+              type: "question",
+              message: whole
+                ? language.translate("agent.screenAsk.live.displayConfirm", { agent, server, display: source.display })
+                : language.translate("agent.screenAsk.live.confirm", { agent, server }),
+              detail: whole
+                ? language.translate("agent.screenAsk.live.displayDetail")
+                : language.translate("agent.screenAsk.live.detail", {
+                    width: source.area.width,
+                    height: source.area.height,
+                    x: source.area.x,
+                    y: source.area.y,
+                  }),
+              buttons: [
+                whole
+                  ? language.translate("agent.screenAsk.live.include")
+                  : language.translate("agent.screenAsk.live.start"),
+                language.translate("common.cancel"),
+              ],
+              defaultId: 1,
+              cancelId: 1,
+            });
+          }).pipe(
+            Effect.map(({ response }) => response === 0),
+            Effect.orElseSucceed(() => false),
+          ),
+        stopControl: ({ serverId, agentId }) =>
+          serverId === LOCAL_SERVER_ID
+            ? cuaDriver.stopAgentComputerUse(agentId)
+            : remoteComputerUse.stop(remoteComputerUseId(serverId, agentId)).pipe(Effect.asVoid),
         createWindow: (bounds) => createScreenAskWindow(bounds, language.translate),
         loadWindow: loadScreenAskRenderer,
         showInDock: (target, displayId) => agentDock?.showScreenChat(target, displayId) ?? false,
@@ -1833,7 +1893,9 @@ export async function createApplicationServices({
                 ? "error.agent.screenCaptureDenied"
                 : reason === "monitor"
                   ? "error.agent.screenCaptureMonitorUnknown"
-                  : "error.agent.screenCaptureFailed",
+                  : reason === "window"
+                    ? "error.backend.windowUnavailable"
+                    : "error.agent.screenCaptureFailed",
         ),
         ...(permission && {
           buttons: [t("settings.testNotification.openSettings"), t("common.cancel")],
@@ -3014,6 +3076,7 @@ export async function createApplicationServices({
     turnStarted: (tapId, threadId) => cuaDriver.agentTurnStarted(tapId, threadId),
     turnEnded: (tapId, threadId) => cuaDriver.agentTurnEnded(tapId, threadId),
     stopAgent: (tapId) => cuaDriver.stopAgentComputerUse(tapId),
+    releaseAgent: (tapId) => cuaDriver.releaseComputerUseAgent(tapId),
     encodeImage: encodeComputerUseImage,
   });
   const computerUseHighlightLabel = (agentId: string): { agent?: ComputerUseHighlightAgent } => {
@@ -3056,19 +3119,22 @@ export async function createApplicationServices({
         if (turnStartedAt === null && !remoteComputerUse.active()) return [];
         const sessions = cuaDriver.computerUseSessions();
         if (sessions.length > 0) {
+          const assistantCursor = screenAsk?.assistantCursor;
           const windows = yield* computerUseReads.listWindows();
           return chooseTargets({
             windows,
             sessions,
+            assistantCursor,
             ownPid: process.pid,
             ownCoveringWindowIds: computerUseCoveringWindowIds(),
             previous,
             toDesktop: computerUseDesktopRect,
             now: Date.now(),
-          }).map(({ agentId, target, pointer }) => ({
+          }).map(({ agentId, target, pointer, cursorOnly }) => ({
             id: agentId,
             target,
             cursor: pointer ? computerUseDesktopPoint(pointer) : null,
+            ...(cursorOnly ? { cursorOnly } : {}),
             ...computerUseHighlightLabel(agentId),
           }));
         }

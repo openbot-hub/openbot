@@ -28,6 +28,7 @@ import {
   clipboard,
   crashReporter,
   dialog,
+  Menu,
   type NativeImage,
   Notification,
   nativeImage,
@@ -127,6 +128,7 @@ import {
 } from "./main-window";
 import { secondLaunchResponse } from "./main-window-state";
 import { MessageLinkRelay, openMessageLink } from "./message-link-relay";
+import { microphoneAccess } from "./microphone-access";
 import { MissingDataQuit } from "./missing-data-question";
 import { pauseNetworkServiceRepair } from "./network-service-repair";
 import { recoverFromBlockedWindow, recoverFromNewerDatabase } from "./newer-database-recovery";
@@ -1190,6 +1192,7 @@ async function registerIpcHandlers({
       screenAsk,
       mainRendererIds: () => agentDock.mainRendererIds,
       dockRendererIds: () => agentDock.dockRendererIds,
+      microphone: microphoneAccess((url) => shell.openExternal(url)),
     }),
     ...agentDockIpcHandlers({
       agentDock,
@@ -2230,6 +2233,11 @@ if (!hasSingleInstanceLock) {
       service.on("creditMedia", (report) => built.analytics.handleCreditMedia(report));
       service.on("contextCompaction", (report) => built.analytics.handleContextCompaction(report));
       built.browser.onSiteVisited((visit) => built.analytics.handleSiteVisit(visit));
+      const stopGlideAnalytics = built.screenAsk?.onGlideAnalytics({
+        onSession: (report) => built.analytics.handleGlideSession(report),
+        onRequest: (report) => built.analytics.handleGlideRequest(report),
+      });
+      if (stopGlideAnalytics) teardown.push(0, "glide analytics listener", stopGlideAnalytics);
       host.on("changed", onHostChanged);
       if (!runsAsServer) {
         service.on("liveVoice", forwardVoiceLiveEvent);
@@ -2399,12 +2407,17 @@ if (!hasSingleInstanceLock) {
       void requestDesktopNotificationPermission(built.notificationPreference, language.translate).catch((error) =>
         logger.warn("Unable to ask for notification permission:", toLogValue(error)),
       );
-      const askScreen = built.screenAsk?.available
-        ? () => {
-            if (built.screenAsk?.hasWorkspace) built.screenAsk.open();
-            else reopenMainWindow();
-          }
-        : null;
+      const canAskScreen = (mode: "area" | "quick") =>
+        mode === "quick" ? (built.screenAsk?.hasWorkspace ?? false) : (built.screenAsk?.hasAgent ?? false);
+      const openScreen = (mode: "area" | "quick", entryPoint: "menu" | "tray") => {
+        if (!canAskScreen(mode)) reopenMainWindow();
+        else if (mode === "quick") built.screenAsk?.openMode(undefined, entryPoint);
+        else built.screenAsk?.open();
+      };
+      const askScreenMenu = built.screenAsk?.available ? () => openScreen("area", "menu") : null;
+      const screenModeMenu = built.screenAsk?.available ? () => openScreen("quick", "menu") : null;
+      const askScreenTray = built.screenAsk?.available ? () => openScreen("area", "tray") : null;
+      const screenModeTray = built.screenAsk?.available ? () => openScreen("quick", "tray") : null;
       const applyMenu = () =>
         configureApplicationMenu(
           service,
@@ -2415,7 +2428,8 @@ if (!hasSingleInstanceLock) {
           workingAgents,
           quitGuard,
           quitFor,
-          askScreen,
+          askScreenMenu,
+          screenModeMenu,
         );
       applyMenu();
       backgroundTray = createBackgroundTray({
@@ -2425,8 +2439,9 @@ if (!hasSingleInstanceLock) {
             ? {
                 icon: loadMenuBarIcon(),
                 version: app.isPackaged ? app.getVersion() : developmentVersion,
-                canAskScreen: () => built.screenAsk?.hasWorkspace ?? false,
+                canAskScreen,
                 screenShortcut: () => built.screenAsk?.accelerator ?? null,
+                modeShortcut: () => built.screenAsk?.modeAccelerator ?? null,
                 toggle: () => {
                   const window = windowHolder.current;
                   if (app.isActive() && window && !window.isDestroyed() && window.isVisible() && !window.isMinimized())
@@ -2442,7 +2457,9 @@ if (!hasSingleInstanceLock) {
             : null,
         translate: language.translate,
         open: () => reopenMainWindow(),
-        askScreen,
+        askScreen: askScreenTray,
+        screenMode: screenModeTray,
+        canUseScreenMode: () => built.screenAsk?.modeAvailable ?? false,
         quit: () => quitFor("tray"),
         stopRemoteControl: () => {
           void runCauseEffect(host.stopRemoteControl()).catch((error) =>
@@ -2462,8 +2479,12 @@ if (!hasSingleInstanceLock) {
         hideMacDockWithoutWindow(appBehavior.hidesDockWithoutWindow);
       };
       syncBackground();
-      const unsubscribeScreenShortcut =
-        process.platform === "darwin" ? (built.screenAsk?.onShortcutChange(tray.relabel) ?? null) : null;
+      const syncScreenMenu = () => {
+        const item = Menu.getApplicationMenu()?.getMenuItemById("screen-mode");
+        if (item) item.visible = built.screenAsk?.modeAvailable ?? false;
+        tray.relabel();
+      };
+      const unsubscribeScreenShortcut = built.screenAsk?.onShortcutChange(syncScreenMenu) ?? null;
       const unsubscribeBackgroundTray = appBehavior.subscribe(syncBackground);
       const showRemoteControl = (memberNames: string[]) => tray.setRemoteControl(memberNames);
       const announceRemoteControl = (memberName: string) => {
@@ -2491,7 +2512,7 @@ if (!hasSingleInstanceLock) {
       });
       language.subscribe((preference) => {
         applyMenu();
-        tray.relabel();
+        syncScreenMenu();
         for (const window of BrowserWindow.getAllWindows()) {
           sendToRenderer(window, IPC_ENDPOINTS.app.appLanguagePreference, preference);
         }
@@ -2557,8 +2578,10 @@ if (!hasSingleInstanceLock) {
         );
       };
       const interruptSelection = () => built.screenAsk?.interrupt();
-      screen.on("display-removed", interruptSelection);
-      screen.on("display-metrics-changed", interruptSelection);
+      screen.on("display-removed", (_event, display) => built.screenAsk?.displayChanged(display.id, ["bounds"]));
+      screen.on("display-metrics-changed", (_event, display, changed) =>
+        built.screenAsk?.displayChanged(display.id, changed),
+      );
       powerMonitor.on("lock-screen", () => built.selectionSpeech?.suspend("lock"));
       powerMonitor.on("suspend", () => built.selectionSpeech?.suspend("sleep"));
       powerMonitor.on("unlock-screen", () => built.selectionSpeech?.resume("lock"));

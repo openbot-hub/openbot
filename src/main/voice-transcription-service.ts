@@ -40,7 +40,7 @@ import {
 import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Effect, Exit, Fiber, Scope, Semaphore } from "effect";
+import { Effect, Exit, Fiber, Option, Scope, Semaphore } from "effect";
 import { TinyAsrModelService } from "./tinyasr-model-service";
 import { savedKeyError, type VoiceApiKeyStore } from "./voice-api-key-store";
 import {
@@ -111,6 +111,7 @@ const LEADING_SILENCE_SAMPLES: Record<LocalVoiceModelId, number> = {
   "zipformer-thai": 0,
   "lomasub-open": 0,
 };
+const TRAILING_SILENCE_SAMPLES: Partial<Record<LocalVoiceModelId, number>> = { "parakeet-unified-en-0.6b": 8_000 };
 
 const MODEL_LANGUAGES: Partial<Record<LocalVoiceModelId, string>> = { "lomasub-open": "th" };
 
@@ -124,11 +125,13 @@ function hostLanguage(modelId: LocalVoiceModelId, language: VoiceSettings["langu
 }
 
 const RECOGNIZER_IDLE_MS = 300_000;
+const RECOGNIZER_WARM_MS = 6_000;
 const TINYASR_IDLE_MS = 1_800_000;
 const SPEECH_CHECK_IDLE_MS = 60_000;
 const HOST_THREADS = transcriptionHostThreads();
 const WAV_HEADER_BYTES = 44;
 const BYTES_PER_SECOND = 32_000;
+const WAKE_AUDIO_BYTES = BYTES_PER_SECOND * 0.3;
 const MAXIMUM_STREAM_BYTES = VOICE_AUDIO_LIMITS.maximumSeconds * BYTES_PER_SECOND;
 
 interface VoiceTranscriptionEvents {
@@ -191,16 +194,14 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   readonly #preferences: VoicePreferenceStore;
   readonly #apiKeys: Record<DictationKeyProvider, VoiceApiKeyStore>;
   readonly #fetch: typeof fetch;
-  readonly #spawnHost: () => VoiceTranscriptionHostProcess;
+  readonly #transcription: VoiceHostSlot;
+  readonly #liveCheck: VoiceHostSlot;
   readonly #openStreamSocket: OpenVoiceStreamSocket;
-  #host: VoiceTranscriptionHostProcess | null = null;
-  #hostModelId: LocalVoiceModelId | null = null;
   #stream: ActiveStream | null = null;
-  #pending: PendingRequest | null = null;
-  #nextRequestId = 1;
-  #idleTimer: NodeJS.Timeout | null = null;
+  #recognizedAt = 0;
   #busy = false;
   readonly #queue = Semaphore.makeUnsafe(1);
+  readonly #checkQueue = Semaphore.makeUnsafe(1);
 
   constructor(options: VoiceTranscriptionServiceOptions) {
     super();
@@ -208,7 +209,10 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     this.#tinyAsrLibraryPath = join(options.resourcesRoot, "runtime", tinyAsrLibraryName(process.platform));
     this.#speechDetector = join(options.resourcesRoot, "runtime", VOICE_SPEECH_DETECTOR);
     this.#defaultLanguages = options.defaultLanguages ?? (() => ["en"]);
-    this.#spawnHost = options.spawnHost;
+    let requestId = 1;
+    const nextId = () => requestId++;
+    this.#transcription = new VoiceHostSlot(options.spawnHost, nextId);
+    this.#liveCheck = new VoiceHostSlot(options.spawnHost, nextId, () => this.#shuttingDown);
     this.#openStreamSocket = options.openStreamSocket;
     this.#preferences = options.preferences;
     this.#apiKeys = options.apiKeys;
@@ -288,10 +292,10 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     if (!isLocalVoiceModelId(modelId))
       return yield* new VoiceOperationError({ cause: new Error("A cloud model has no files to remove.") });
     if (this.#busy) return yield* new VoiceOperationError({ cause: new Error(sourceText("error.voice.removeBusy")) });
-    return yield* this.#models[modelId].remove(
-      Effect.suspend(() => (this.#hostModelId === modelId ? this.#endHost() : Effect.void)),
-    );
+    return yield* this.#models[modelId].remove(Effect.suspend(() => this.#transcription.endModel(modelId)));
   }).bind(this);
+
+  #shuttingDown = false;
 
   getSettings(): VoiceSettingsState {
     return this.#preferences.get();
@@ -312,6 +316,24 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     if (this.#preferences.get().modelId !== "tinyasr") return;
     const status = yield* this.#status("tinyasr").pipe(Effect.orElseSucceed(() => null));
     if (status) this.emit("modelStatus", status);
+  }).bind(this);
+
+  readonly predictTurnEnd = Effect.fn("VoiceTranscription.predictTurnEnd")(function* (
+    this: VoiceTranscriptionService,
+    pcm: Uint8Array,
+  ) {
+    if (this.#shuttingDown || !existsSync(this.#addonPath)) return null;
+    const answer = yield* this.#checkWhenFree({ smartTurn: true, pcm });
+    return answer && "probability" in answer ? answer.probability : null;
+  }).bind(this);
+
+  readonly detectSpeech = Effect.fn("VoiceTranscription.detectSpeech")(function* (
+    this: VoiceTranscriptionService,
+    pcm: Uint8Array,
+  ) {
+    if (this.#shuttingDown || !existsSync(this.#addonPath) || !existsSync(this.#speechDetector)) return null;
+    const answer = yield* this.#checkWhenFree({ strict: true, pcm });
+    return answer && "speech" in answer ? answer.speech : null;
   }).bind(this);
 
   readonly transcribe = Effect.fn("VoiceTranscription.transcribe")(
@@ -346,7 +368,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
           const pcm = meetModel ? audio : audio.slice(WAV_HEADER_BYTES);
           const audioSeconds = (pcm.byteLength / BYTES_PER_SECOND).toFixed(1);
           return yield* Effect.gen({ self: this }, function* () {
-            const heard = yield* this.#request(pcm, modelId, language, context);
+            const heard = yield* this.#request(pcm, modelId, language, context ? { context } : undefined);
             if (heard.text.length > INPUT_LIMITS.messageText)
               return yield* new VoiceOperationError({ cause: new Error("The voice transcript is too long.") });
             logger.info(`Voice transcription of ${audioSeconds}s completed in ${Date.now() - startedAt}ms.`);
@@ -492,8 +514,10 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   }).bind(this);
 
   readonly shutdown = Effect.fn("VoiceTranscription.shutdown")(function* (this: VoiceTranscriptionService) {
+    this.#shuttingDown = true;
     this.#endStream();
-    this.#stopHost();
+    this.#transcription.stop();
+    this.#liveCheck.stop();
     for (const modelId of LOCAL_VOICE_MODEL_IDS) yield* this.#models[modelId].shutdown();
     yield* Scope.close(this.#scope, Exit.void);
   }, Effect.uninterruptible).bind(this);
@@ -648,15 +672,18 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   }
 
   #loadInAdvance(modelId: LocalVoiceModelId): Effect.Effect<void> {
-    if (this.#isLoaded(modelId)) return Effect.void;
+    if (this.#isWarm(modelId)) return Effect.void;
     const startedAt = Date.now();
     return this.#whileBusy(() =>
       Effect.suspend(() => {
         const { modelId: selected, language } = this.#preferences.get();
-        if (selected !== modelId || this.#isLoaded(modelId)) return Effect.void;
-        return this.#request(new Uint8Array(0), modelId, language).pipe(
+        if (selected !== modelId || this.#isWarm(modelId)) return Effect.void;
+        const loaded = this.#transcription.isLoaded(modelId);
+        return this.#request(new Uint8Array(loaded ? WAKE_AUDIO_BYTES : 0), modelId, language, { wake: loaded }).pipe(
           Effect.tap(() =>
-            Effect.sync(() => logger.info(`Dictation model loaded in advance in ${Date.now() - startedAt}ms.`)),
+            Effect.sync(() =>
+              logger.info(`Dictation model ${loaded ? "woken" : "loaded"} in advance in ${Date.now() - startedAt}ms.`),
+            ),
           ),
           Effect.catch((error) =>
             Effect.sync(() =>
@@ -683,8 +710,8 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     );
   }
 
-  #isLoaded(modelId: LocalVoiceModelId): boolean {
-    return this.#host !== null && this.#hostModelId === modelId;
+  #isWarm(modelId: LocalVoiceModelId): boolean {
+    return this.#transcription.isLoaded(modelId) && Date.now() - this.#recognizedAt < RECOGNIZER_WARM_MS;
   }
 
   #activeStream(streamId: string): Effect.Effect<ActiveStream, VoiceOperationError> {
@@ -746,7 +773,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     pcm: Uint8Array,
     modelId: LocalVoiceModelId,
     language: VoiceSettings["language"],
-    context?: VoiceTranscriptionContext,
+    options?: { context?: VoiceTranscriptionContext | undefined; wake?: boolean },
   ): Effect.Effect<HeardTranscript, VoiceOperationError> {
     const tinyAsrFields =
       modelId === "tinyasr"
@@ -757,32 +784,64 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
             tinyAsrParaFile: TINYASR_PARA_FILE.unpackedName,
           }
         : {};
-    return this.#ask(
-      {
-        addonPath: this.#addonPath,
-        ...tinyAsrFields,
-        modelDirectory: this.#models[modelId].directory,
-        engine: MODEL_ENGINES[modelId],
-        language: hostLanguage(modelId, language),
-        ...(context ? { context } : {}),
-        leadingSilenceSamples: LEADING_SILENCE_SAMPLES[modelId],
-        numThreads: HOST_THREADS,
-        sessionConfig: TRANSCRIPTION_SESSION_CONFIGS[modelId],
-        speechDetector: this.#speechDetector,
-        pcm,
-      },
-      modelId,
-      Math.max(
-        TRANSCRIPTION_TIMEOUT_MS,
-        (pcm.byteLength / BYTES_PER_SECOND) * TRANSCRIPTION_TIMEOUT_PER_AUDIO_SECOND_MS,
-      ),
-    ).pipe(
-      Effect.flatMap((answer) =>
-        "text" in answer
-          ? Effect.succeed(heardTranscript(answer))
-          : Effect.fail(new VoiceOperationError({ cause: new HostFailure("inference-failed") })),
-      ),
-    );
+    return this.#transcription
+      .ask(
+        {
+          addonPath: this.#addonPath,
+          ...tinyAsrFields,
+          modelDirectory: this.#models[modelId].directory,
+          engine: MODEL_ENGINES[modelId],
+          language: hostLanguage(modelId, language),
+          ...(options?.context ? { context: options.context } : {}),
+          leadingSilenceSamples: LEADING_SILENCE_SAMPLES[modelId],
+          trailingSilenceSamples: TRAILING_SILENCE_SAMPLES[modelId] ?? 0,
+          numThreads: HOST_THREADS,
+          sessionConfig: TRANSCRIPTION_SESSION_CONFIGS[modelId],
+          speechDetector: this.#speechDetector,
+          ...(options?.wake ? { wake: true } : {}),
+          pcm,
+        },
+        modelId,
+        Math.max(
+          TRANSCRIPTION_TIMEOUT_MS,
+          (pcm.byteLength / BYTES_PER_SECOND) * TRANSCRIPTION_TIMEOUT_PER_AUDIO_SECOND_MS,
+        ),
+      )
+      .pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            this.#recognizedAt = Date.now();
+          }),
+        ),
+        Effect.flatMap((answer) =>
+          "text" in answer
+            ? Effect.succeed(heardTranscript(answer))
+            : Effect.fail(new VoiceOperationError({ cause: new HostFailure("inference-failed") })),
+        ),
+      );
+  }
+
+  #checkWhenFree(
+    check: Pick<VoiceSpeechCheckRequest, "pcm" | "smartTurn" | "strict">,
+  ): Effect.Effect<HostAnswer | null> {
+    return Effect.gen({ self: this }, function* () {
+      if (this.#shuttingDown) return null;
+      const fiber = yield* this.#checkQueue
+        .withPermitsIfAvailable(1)(
+          this.#liveCheck
+            .ask(
+              { addonPath: this.#addonPath, speechDetector: this.#speechDetector, ...check },
+              null,
+              SPEECH_CHECK_TIMEOUT_MS,
+            )
+            .pipe(Effect.orElseSucceed(() => null)),
+        )
+        .pipe(Effect.map(Option.getOrNull), Effect.forkIn(this.#scope, { startImmediately: true }));
+      return yield* Fiber.join(fiber).pipe(
+        Effect.onInterrupt(() => Fiber.interrupt(fiber)),
+        Effect.orElseSucceed(() => null),
+      );
+    });
   }
 
   #hasSpeech(pcm: Uint8Array): Effect.Effect<boolean> {
@@ -791,24 +850,50 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
 
   #askSpeech(pcm: Uint8Array): Effect.Effect<boolean, VoiceOperationError> {
     if (!existsSync(this.#addonPath) || !existsSync(this.#speechDetector)) return Effect.succeed(true);
-    return this.#ask(
-      { addonPath: this.#addonPath, speechDetector: this.#speechDetector, pcm },
-      null,
-      Math.max(SPEECH_CHECK_TIMEOUT_MS, (pcm.byteLength / BYTES_PER_SECOND) * SPEECH_CHECK_TIMEOUT_PER_AUDIO_SECOND_MS),
-    ).pipe(Effect.map((answer) => !("speech" in answer) || answer.speech));
+    return this.#transcription
+      .ask(
+        { addonPath: this.#addonPath, speechDetector: this.#speechDetector, pcm },
+        null,
+        Math.max(
+          SPEECH_CHECK_TIMEOUT_MS,
+          (pcm.byteLength / BYTES_PER_SECOND) * SPEECH_CHECK_TIMEOUT_PER_AUDIO_SECOND_MS,
+        ),
+      )
+      .pipe(Effect.map((answer) => !("speech" in answer) || answer.speech));
+  }
+}
+
+class VoiceHostSlot {
+  #host: VoiceTranscriptionHostProcess | null = null;
+  #hostModelId: LocalVoiceModelId | null = null;
+  #pending: PendingRequest | null = null;
+  #idleTimer: NodeJS.Timeout | null = null;
+
+  constructor(
+    private readonly spawnHost: () => VoiceTranscriptionHostProcess,
+    private readonly nextId: () => number,
+    private readonly liveCheckShuttingDown?: () => boolean,
+  ) {}
+
+  isLoaded(modelId: LocalVoiceModelId): boolean {
+    return this.#host !== null && this.#hostModelId === modelId;
   }
 
-  #ask(
+  ask(
     question: HostQuestion,
     modelId: LocalVoiceModelId | null,
     timeoutMs: number,
   ): Effect.Effect<HostAnswer, VoiceOperationError> {
     return Effect.callback<HostAnswer, VoiceOperationError>((resume) => {
+      if (this.liveCheckShuttingDown?.()) {
+        resume(hostExited());
+        return;
+      }
       this.#cancelIdleStop();
-      if (modelId !== null && this.#hostModelId !== null && this.#hostModelId !== modelId) this.#stopHost();
-      const host = this.#ensureHost();
+      if (modelId !== null && this.#hostModelId !== null && this.#hostModelId !== modelId) this.stop();
+      const host = this.liveCheckShuttingDown ? null : this.#ensureHost();
       if (modelId !== null) this.#hostModelId = modelId;
-      const id = this.#nextRequestId++;
+      const id = this.nextId();
       let settled = false;
       this.#pending = {
         id,
@@ -817,10 +902,15 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
           resume(result);
         },
       };
-      host.send({ ...question, id });
+      try {
+        (host ?? this.#ensureHost()).send({ ...question, id });
+      } catch (cause) {
+        this.#settle(id, Effect.fail(new VoiceOperationError({ cause })));
+        this.stop();
+      }
       return Effect.sync(() => {
         if (this.#pending?.id === id) this.#pending = null;
-        if (!settled) this.#stopHost();
+        if (!settled) this.stop();
       });
     }).pipe(
       Effect.timeoutOrElse({
@@ -834,7 +924,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
 
   #ensureHost(): VoiceTranscriptionHostProcess {
     if (this.#host) return this.#host;
-    const host = this.#spawnHost();
+    const host = this.spawnHost();
     this.#host = host;
     host.onResponse((response) => {
       if (this.#host !== host) return;
@@ -842,13 +932,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       this.#settle(response.id, responseResult(response));
     });
     host.onExit(() => {
-      if (this.#host !== host) return;
-      this.#host = null;
-      this.#hostModelId = null;
-      this.#cancelIdleStop();
-      const pending = this.#pending;
-      if (pending)
-        this.#settle(pending.id, Effect.fail(new VoiceOperationError({ cause: new HostFailure("host-exited") })));
+      if (this.#host === host) this.#reset();
     });
     return host;
   }
@@ -862,14 +946,14 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
 
   #scheduleIdleStop(): void {
     this.#cancelIdleStop();
-    if (!this.#host) return;
+    if (this.liveCheckShuttingDown?.() || !this.#host) return;
     const idleMs =
       this.#hostModelId === null
         ? SPEECH_CHECK_IDLE_MS
         : this.#hostModelId === "tinyasr"
           ? TINYASR_IDLE_MS
           : RECOGNIZER_IDLE_MS;
-    this.#idleTimer = setTimeout(() => this.#stopHost(), idleMs);
+    this.#idleTimer = setTimeout(() => this.stop(), idleMs);
     this.#idleTimer.unref();
   }
 
@@ -878,22 +962,31 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     this.#idleTimer = null;
   }
 
-  #endHost(): Effect.Effect<void> {
+  endModel(modelId: LocalVoiceModelId): Effect.Effect<void> {
     const host = this.#host;
-    if (!host) return Effect.void;
+    if (!host || this.#hostModelId !== modelId) return Effect.void;
     return Effect.callback<void>((resume) => {
       host.onExit(() => resume(Effect.void));
-      this.#stopHost();
+      this.stop();
     });
   }
 
-  #stopHost(): void {
-    this.#cancelIdleStop();
+  stop(): void {
     const host = this.#host;
-    this.#host = null;
-    this.#hostModelId = null;
+    this.#reset();
     host?.kill();
   }
+
+  #reset(): void {
+    this.#cancelIdleStop();
+    this.#host = null;
+    this.#hostModelId = null;
+    if (this.#pending) this.#settle(this.#pending.id, hostExited());
+  }
+}
+
+function hostExited() {
+  return Effect.fail(new VoiceOperationError({ cause: new HostFailure("host-exited") }));
 }
 
 function speechUnlessRefused(check: Effect.Effect<boolean, VoiceOperationError>): Effect.Effect<boolean> {

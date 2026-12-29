@@ -185,6 +185,8 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
       saved = true;
       return clone(settings);
     },
+    predictTurnEnd: async () => 0.95,
+    detectSpeech: async () => true,
     transcribe: async () => ({ text: "Mock voice transcript" }),
     hasSpeech: async () => true,
     setApiKey: async ({ provider, key }) => {

@@ -1505,6 +1505,14 @@ export class ProviderRuntime implements ProviderPort {
     return yield* this.#refreshModelCatalog().pipe(Effect.tap(() => Effect.sync(() => this.#setStatus({}))));
   }).bind(this);
 
+  readonly listProviderModels = Effect.fn("ProviderRuntime.listProviderModels")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    yield* this.ensureProvider(provider);
+    yield* this.#listModelsWhileOthersStart(provider);
+  }).bind(this);
+
   readonly listModelsBeforeFirstRefresh = Effect.fn("ProviderRuntime.listModelsBeforeFirstRefresh")(function* (
     this: ProviderRuntime,
     provider: AgentProvider,
@@ -6349,6 +6357,15 @@ export class ProviderRuntime implements ProviderPort {
     if (getString(params, "message") !== expired) return;
     const account = this.#clientAccount(client);
     if (account) this.#providerAccounts?.foundSignedOut(account);
+  }
+
+  reportSideRefusal(provider: AgentProvider, params: unknown): void {
+    const client = this.#clients.get(provider);
+    if (client) this.#reportRefusedCredential(client, params);
+  }
+
+  acceptSideAnswer(provider: AgentProvider): void {
+    if (this.#refusedCredentials.delete(provider)) this.#setStatus({});
   }
 
   #reportTurnCompleted(client: AgentClient, params: unknown): void {

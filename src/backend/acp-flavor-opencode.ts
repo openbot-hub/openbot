@@ -588,6 +588,29 @@ const MISSING_ADDRESS =
 const MISSING_MODEL =
   /^(?:the )?(?:requested )?models?[:/ ]\s*\S+ (?:(?:is|was) not found|not found|does(?: not|n't) exist)\b|^model: \S+$|^(?:unknown|no such) model\b|^no endpoints found for \S/iu;
 
+const API_PATH_START = String.raw`(?:(?:post|the|endpoint)\s+){0,3}["']?[\w.:/-]{0,120}`;
+const OTHER_API_PATH = String.raw`${API_PATH_START}(?:\bv\d\w{0,8}/(?:messages|responses)|:(?:stream)?generateContent)\b`;
+const ANY_API_PATH = String.raw`${API_PATH_START}(?:\bv\d\w{0,8}/(?:messages|responses)|\bchat/completions)\b`;
+
+const MODEL_NEEDS_OTHER_API = [
+  String.raw`\bmust (?:be (?:called|used|accessed|requested)|use)(?: (?:via|through|with|on|at|using))? ${OTHER_API_PATH}`,
+  `(?:^|[.;,:] )(?:please )?(?:use|switch to|call) ${OTHER_API_PATH}`,
+  String.raw`\b(?:is|are) (?:only )?(?:served|available|supported|accessible) (?:only )?(?:on|in|at|via|through) ${OTHER_API_PATH}`,
+  String.raw`\bmodels?\b.{0,80}\bnot (?:served|available|supported|accessible) (?:on|in|at|via|through) ${ANY_API_PATH}`,
+  String.raw`(?:改用|[请請]使用|[请請][调調]用)\s*${OTHER_API_PATH}`,
+].map((pattern) => new RegExp(pattern, "iu"));
+
+const NAMES_REQUEST_CONTENT =
+  /\b(?:images?|files?|audio|videos?|pdfs?|documents?|attachments?|param(?:eter)?s?|fields?|propert(?:y|ies)|encrypted|reasoning\w*|call_id)\b|\b(?:messages|input|tools)(?:\[|\.)\d/iu;
+
+function needsOtherApi(error: RequestError, reason: string): boolean {
+  if (!isOpenCodeInvalidRequest(error)) return false;
+  if (refusedSessionFailure("opencode", reason) !== null || REFUSED_CHAT_CONTENT.test(reason)) return false;
+  return !NAMES_REQUEST_CONTENT.test(reason) && MODEL_NEEDS_OTHER_API.some((pattern) => pattern.test(reason));
+}
+
+const OTHER_API_REASON_LIMIT = 150;
+
 const UNREAD_NOT_FOUND_BODY = /^Provider request failed with HTTP 404\b/u;
 
 const REFUSED_CHAT_CONTENT = /\bwith id\b|\bno endpoints (?:found|available)\b(?! for\b)/iu;
@@ -720,6 +743,12 @@ function openCodeRequestFailure(
     (matched === undefined && errorName === "provider.rate-limit")
   )
     return openCodeRateLimitText(isRecord(error.data) ? error.data.retryAfterMs : undefined, redact(reason));
+  if (needsOtherApi(error, reason)) {
+    logger.warn("A model provider serves this model only with another API.", { reason: redact(reason) });
+    return sourceText("error.provider.opencodeModelNeedsOtherApi", {
+      detail: shownFailureDetail(redact(reason), OTHER_API_REASON_LIMIT),
+    });
+  }
   if (!matched && namesMissingModelOrAddress(error, reason))
     return requestNotFound(shownFailureDetail(redact(reason), NOT_FOUND_REASON_LIMIT), endpoint);
   const key =

@@ -165,6 +165,7 @@ async function benchTranscription(
       engine: MODEL_ENGINES[modelId],
       language: MODEL_ENGINES[modelId] === "cohere-transcribe" || modelId === "tinyasr" ? "en" : "",
       leadingSilenceSamples: 0,
+      trailingSilenceSamples: 0,
       numThreads,
       sessionConfig,
       speechDetector: join(RUNTIME, VOICE_SPEECH_DETECTOR),

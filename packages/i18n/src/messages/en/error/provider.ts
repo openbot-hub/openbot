@@ -392,6 +392,8 @@ export const messages = defineMessages("error.provider", {
     "This chat filled the model's context window, so the model had no room left to answer. Compact the context or start a new chat, then send your message again.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode could not read the reasoning of this model at this effort. Select a lower effort or another model, then send your message again.",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "This model does not work through this provider. Choose another model, then send your message again.\n{detail}",
   "error.provider.opencodeModelNotServed":
     "The model provider does not offer this model to your account now. Choose another model, then send your message again.",
   "error.provider.opencodeToolFormatRefused":

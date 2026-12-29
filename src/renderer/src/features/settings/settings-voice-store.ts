@@ -477,6 +477,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     setGeminiLive,
     saveGeminiLiveKey: (key: string) => setGeminiLiveKey(key),
     removeGeminiLiveKey: () => setGeminiLiveKey(null),
+    setSmartTurn: (smartTurn: boolean) => void saveSpeech({ smartTurn }),
     setTurnPause,
     setSpeechVoice: (voice: SpeechVoice) =>
       void saveSpeech({ voice }).then((saved) =>

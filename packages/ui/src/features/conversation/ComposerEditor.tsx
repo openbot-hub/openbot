@@ -301,7 +301,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
     );
   });
   const matchingApps = createMemo(() => {
-    const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
+    const context = mention();
+    const query = context?.trigger === "@" ? context.query.trim().toLocaleLowerCase() : "";
     if (!query || !props.onConnectApp) return [];
     const ranked = (props.apps ?? []).flatMap((app) => {
       const rank = appMatchRank(app, query);

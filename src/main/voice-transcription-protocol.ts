@@ -27,13 +27,17 @@ export interface VoiceTranscriptionRequest {
   language: string;
   context?: VoiceTranscriptionContext;
   leadingSilenceSamples: number;
+  trailingSilenceSamples: number;
   numThreads: number;
   sessionConfig: string;
   speechDetector: string;
+  wake?: boolean;
   pcm: Uint8Array;
 }
 
 export interface VoiceSpeechCheckRequest {
+  smartTurn?: boolean;
+  strict?: boolean;
   id: number;
   addonPath: string;
   speechDetector: string;
@@ -56,6 +60,7 @@ export interface HeardTranscript {
 export type VoiceTranscriptionResponse =
   | ({ id: number } & HeardTranscript)
   | { id: number; speech: boolean }
+  | { id: number; probability: number }
   | { id: number; error: VoiceTranscriptionFailure; detail?: string };
 
 export type VoiceTranscriptionHostProcess = VoiceHostProcess<VoiceHostRequest, VoiceTranscriptionResponse>;

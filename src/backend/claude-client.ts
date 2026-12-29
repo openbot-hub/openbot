@@ -75,6 +75,7 @@ import {
   startClaudePlanTurn,
   UNTRACKED_CLAUDE_PLAN,
 } from "./agent/plan-updates";
+import { MODEL_STARTED_METHOD } from "./agent/profile-generation";
 import {
   isBalanceDiagnostic,
   isMcpSignInDiagnostic,
@@ -486,6 +487,7 @@ interface ThreadConfig extends SessionMcpScope {
   promptCache: boolean;
   profileGeneration: boolean;
   outputSchema: DynamicRecord | null;
+  streamAnswer: boolean;
   channelTools: boolean;
   directTools: DirectToolCapabilities;
   delegatedSubagent: boolean;
@@ -3045,6 +3047,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       ...claudeEnvironment(this.#cli),
       ...cliPathEnvironment(launchPath ? { launchPath } : {}),
       ...openBotEnvironment,
+      ...(config.outputSchema ? { CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING: "1" } : {}),
     };
     const {
       settings: openBotSettings,
@@ -5020,6 +5023,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           thinkingBlocks: new Map<number, string>(),
         };
         this.#startModelStep(runtime, "working");
+        if (!runtime.config.persistSession)
+          this.emit("notification", { method: MODEL_STARTED_METHOD, params: { threadId: runtime.id } });
       } else if (event.type === "message_delta") {
         this.#releaseHeldUpdate(runtime);
         const request = runtime.streamMessage.id
@@ -5065,10 +5070,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           this.#closeThinkingBoundary(runtime);
           if (delta.text) this.#separateEndedReply(runtime);
           this.#bufferText(runtime, delta.text);
+          if (runtime.config.streamAnswer && !runtime.config.outputSchema)
+            this.#emitUnfinishedAnswer(runtime, event.index, delta.text);
         } else if (delta.type === "thinking_delta" && isString(delta.thinking)) {
           const turn = this.#outputTurn(runtime);
           if (turn.modelStep === "idle") turn.modelStep = "working";
           this.#appendThinking(runtime, this.#streamThinkingBlock(runtime, event.index, false), delta.thinking);
+        } else if (delta.type === "input_json_delta" && isString(delta.partial_json)) {
+          if (runtime.config.streamAnswer) this.#emitUnfinishedAnswer(runtime, event.index, delta.partial_json);
         }
       }
       return;
@@ -5695,6 +5704,16 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         itemId: turn.reasoningItemId,
         delta,
       },
+    });
+  }
+
+  #emitUnfinishedAnswer(runtime: ThreadRuntime, index: unknown, delta: string): void {
+    const turn = runtime.activeTurn;
+    if (!turn || !delta) return;
+    const itemId = `${runtime.streamMessage.id}:${index}`;
+    this.emit("notification", {
+      method: "item/agentMessage/delta",
+      params: { threadId: runtime.id, turnId: turn.id, itemId, delta },
     });
   }
 
@@ -7148,6 +7167,7 @@ function readThreadConfig(params: unknown): ThreadConfig {
       isRecord(params) && params.profileGeneration === true && isDynamicRecord(params.outputSchema)
         ? params.outputSchema
         : null,
+    streamAnswer: isRecord(params) && params.profileGeneration === true && params.streamAnswer === true,
     ...sessionMcpScope(params),
     channelTools: isRecord(params) && params.channelTools === true,
     directTools: readDirectTools(params),

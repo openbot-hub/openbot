@@ -84,6 +84,29 @@ export async function isDigitallySilent(recording: Blob): Promise<boolean> {
   }
 }
 
+export function createLoudnessTracker(analyser: AnalyserNode) {
+  const samples = new Float32Array(analyser.fftSize);
+  let noiseDb = Number.POSITIVE_INFINITY;
+  let peakDb = Number.NEGATIVE_INFINITY;
+  let shown = 0;
+  return (resetNoise = false) => {
+    analyser.getFloatTimeDomainData(samples);
+    let sum = 0;
+    for (const sample of samples) sum += sample * sample;
+    const db = 20 * Math.log10(Math.max(Math.sqrt(sum / samples.length), 1e-5));
+    const audible = db > VOICE_DIGITAL_SILENCE_DB;
+    if (audible) {
+      noiseDb = resetNoise ? db : Math.min(db, noiseDb + VOICE_NOISE_RISE_DB);
+      peakDb = Math.max(db, peakDb - VOICE_PEAK_FALL_DB);
+    }
+    const range = Math.max(VOICE_MIN_RANGE_DB, peakDb - noiseDb - VOICE_NOISE_MARGIN_DB);
+    const loudness = Math.min(1, Math.max(0, (db - noiseDb - VOICE_NOISE_MARGIN_DB) / range));
+    const level = loudness * loudness;
+    shown += (level - shown) * (level > shown ? 0.7 : 0.45);
+    return { audible, loudness, shown };
+  };
+}
+
 export function startVoiceMeter(
   stream: MediaStream,
   onLevels: (levels: number[]) => void,
@@ -102,30 +125,18 @@ export function startVoiceMeter(
     void context?.close();
     return null;
   }
-  const samples = new Float32Array(analyser.fftSize);
-  let noiseDb = Number.POSITIVE_INFINITY;
-  let peakDb = Number.NEGATIVE_INFINITY;
-  let shown = 0;
+  const measure = createLoudnessTracker(analyser);
   let digitalSilenceFor = 0;
   const meterContext = context;
   const timer = setInterval(() => {
-    analyser.getFloatTimeDomainData(samples);
-    let sum = 0;
-    for (const sample of samples) sum += sample * sample;
-    const db = 20 * Math.log10(Math.max(Math.sqrt(sum / samples.length), 1e-5));
-    if (db > VOICE_DIGITAL_SILENCE_DB) {
-      noiseDb = db < noiseDb ? db : Math.min(db, noiseDb + VOICE_NOISE_RISE_DB);
-      peakDb = Math.max(db, peakDb - VOICE_PEAK_FALL_DB);
+    const { audible, shown } = measure();
+    if (audible) {
       if (digitalSilenceFor >= VOICE_SILENT_MICROPHONE_MS) onSilentMicrophone?.(false);
       digitalSilenceFor = 0;
     } else if (meterContext.state === "running" && digitalSilenceFor < VOICE_SILENT_MICROPHONE_MS) {
       digitalSilenceFor += VOICE_LEVEL_INTERVAL_MS;
       if (digitalSilenceFor >= VOICE_SILENT_MICROPHONE_MS) onSilentMicrophone?.(true);
     }
-    const range = Math.max(VOICE_MIN_RANGE_DB, peakDb - noiseDb - VOICE_NOISE_MARGIN_DB);
-    const loudness = Math.min(1, Math.max(0, (db - noiseDb - VOICE_NOISE_MARGIN_DB) / range));
-    const level = loudness * loudness;
-    shown += (level - shown) * (level > shown ? 0.7 : 0.45);
     levels = [...levels.slice(1), shown];
     onLevels(levels);
   }, VOICE_LEVEL_INTERVAL_MS);

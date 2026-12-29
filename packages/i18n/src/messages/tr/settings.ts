@@ -500,6 +500,47 @@ export const messages = {
   "settings.tab.computerUse.title": "Bilgisayar Kullanımı",
   "settings.tab.computerUse.description":
     "Bu bilgisayardaki OpenBot'un ajanlarının uygulamaları görmesine ve kullanmasına izin verin. Başka bir sunucudaki ajanlar o sunucunun bilgisayarını kullanır.",
+  "settings.tab.glide.description":
+    "Glide'ın bu bilgisayarda nasıl başlayacağını, yanıt vereceğini ve plan yapacağını seçin.",
+  "settings.glide.permissions.title": "İzinler",
+  "settings.glide.permissions.description":
+    "Glide bunları ekranı görmek, uygulamaları kullanmak ve sizi duymak için kullanır.",
+  "settings.glide.microphone.title": "Mikrofon",
+  "settings.glide.microphone.description": "Glide sesli isteklerinizi duyar.",
+  "settings.glide.start.title": "Glide açıldığında",
+  "settings.glide.talkKey.title": "Bas-konuş tuşu",
+  "settings.glide.talkKey.description":
+    "Bas konuş modunda Mac ve Windows’ta Glide açıkken herhangi bir uygulamada, Linux’ta ise Glide penceresi etkinken tuşu basılı tutun. İsteği göndermek için tuşu bırakın.",
+  "settings.glide.start.input.title": "Giriş modu",
+  "settings.glide.start.input.description":
+    "Yazma modunda mikrofon kapalı kalır. Mac ve Windows’ta bas konuş modunda konuşmak için herhangi bir uygulamada Glide kısayolunu basılı tutun.",
+  "settings.glide.start.screen.title": "Ekranı paylaş",
+  "settings.glide.start.screen.description": "Glide açılır açılmaz ekranı görür ve kullanır. Her seferinde sormaz.",
+  "settings.glide.reply.title": "Ekrandaki yanıtlar",
+  "settings.glide.replySize.title": "Metin boyutu",
+  "settings.glide.replySize.description": "Model bir boyut seçmediğinde Glide bu boyutu kullanır.",
+  "settings.glide.replySize.small": "Küçük",
+  "settings.glide.replySize.medium": "Orta",
+  "settings.glide.replySize.large": "Büyük",
+  "settings.glide.replySize.huge": "Çok büyük",
+  "settings.glide.replyColor.title": "Metin rengi",
+  "settings.glide.replyColor.description": "Model bir renk seçmediğinde Glide bu rengi kullanır.",
+  "settings.glide.replyColor.automatic": "Otomatik",
+  "settings.glide.replyColor.white": "Beyaz",
+  "settings.glide.replyColor.yellow": "Sarı",
+  "settings.glide.replyColor.blue": "Mavi",
+  "settings.glide.replyColor.green": "Yeşil",
+  "settings.glide.replyColor.orange": "Turuncu",
+  "settings.glide.replyColor.pink": "Pembe",
+  "settings.glide.speakReplies.title": "Yanıtları seslendir",
+  "settings.glide.speakReplies.description":
+    "Kısa Glide yanıtlarını sesli okur ve konuşmaya başladığınızda hemen durur.",
+  "settings.glide.choice.title": "Model ayarları",
+  "settings.glide.model.title": "Model",
+  "settings.glide.model.description": "Glide, etkin sunucudaki bir modeli kullanır. Sohbet aracısına gerek yoktur.",
+  "settings.glide.model.automatic": "Otomatik",
+  "settings.glide.fastMode.title": "Hızlı mod",
+  "settings.glide.fastMode.description": "Model daha erken yanıt verir ve planınızın kullanımından daha fazla harcar.",
   "settings.tab.profile.title": "Profilim",
   "settings.tab.profile.description": "OpenBot'ta başkalarına nasıl göründüğünüzü ayarlayın.",
   "settings.tab.mobileConnect.title": "Mobile Connect",
@@ -916,6 +957,9 @@ export const messages = {
   "settings.voice.language.parakeetEnglish":
     "Parakeet Unified yalnızca İngilizceyi tanır. Otomatik seçenek Parakeet TDT ({automaticSize}) kullanır. Çince ve Kantonca, dili kendisi bulan Qwen3-ASR ({chineseSize}) kullanır. Diğer diller Whisper large-v3 turbo ({size}) kullanır. İkisi de metni yalnızca durduktan sonra gösterir.",
   "settings.voice.language.automatic": "Otomatik",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot konuşmanızın bittiğini bu bilgisayarda algılar. Sözlerinizi aşağıdaki duraklama süresi dolmadan gönderebilir.",
   "settings.voice.pause.title": "Göndermeden önce duraklama",
   "settings.voice.pause.description":
     "Sesli konuşmada, bu kadar süre konuşmadığınızda OpenBot sözlerinizi gönderir. Yavaş konuşuyorsanız veya düşünmek için duruyorsanız daha uzun bir duraklama seçin. Codex ve Gemini canlı ses sonu kendisi bulur.",

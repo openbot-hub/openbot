@@ -943,7 +943,12 @@ the number of turns that supplied a value. A zero count means the value is unkno
 ## Compaction ownership
 
 Codex and Muse complete explicit compaction through turn events. Pi completes it through the request
-response. Claude manages compaction natively. When Claude Code stops a turn with "Autocompact is
+response. Pi knows no context size directly after a compaction, and OpenBot reads the size at the end of a
+turn. `PiAgentClient` thus also reads it one time after the first successful model call that follows a
+compaction or a session load, so `ContextCompaction` does not count the work of a long turn as the result
+of the compaction. `scripts/pi-compaction-no-op-e2e.ts` covers long turns after a compaction.
+
+Claude manages compaction natively. When Claude Code stops a turn with "Autocompact is
 thrashing", OpenBot shows its own text, drops that Claude session, and the next message starts a new
 session with the history handoff. OpenCode also uses turn
 events: `thread/compact/start` sends a bare `/compact` prompt as a turn in the session itself, and the `opencode/compaction` marker

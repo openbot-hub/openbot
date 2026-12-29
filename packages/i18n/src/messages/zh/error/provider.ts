@@ -357,6 +357,8 @@ export const messages = {
     "该对话已占满模型的上下文窗口，模型没有空间回复。请压缩上下文或开始新的对话，然后重新发送消息。",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode 无法在此推理强度下读取该模型的推理内容。请选择更低的推理强度或其他模型，然后重新发送消息。",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "此模型无法通过此服务商使用。请选择其他模型，然后重新发送消息。\n{detail}",
   "error.provider.opencodeModelNotServed": "模型服务商目前不向你的账号提供此模型。请选择其他模型，然后重新发送消息。",
   "error.provider.opencodeToolFormatRefused":
     "此模型无法读取你某个应用中一个工具的输入格式，因此此智能体没有回答。请选择其他模型，或在“市场”的“应用”中一次关闭一个应用，然后重新发送消息。该工具也可能来自你自己的 OpenCode 设置中的 MCP 服务器。",

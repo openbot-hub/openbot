@@ -328,10 +328,10 @@ export function createCodexLiveConversation(
   }
 
   const talk = createTalkControl({
-    modeChanged(push) {
-      endHold(false);
-      if (muted !== push) applyMute(push);
-    },
+    muted: () => muted,
+    applyMute,
+    toggleMute: () => applyMute(!muted),
+    modeChanged: () => endHold(false),
     pressed() {
       holdReply();
       if (muted) applyMute(false);
@@ -406,7 +406,6 @@ export function createCodexLiveConversation(
     error: () => state.error,
     downloadProgress: () => null,
     levels: () => state.levels,
-    toggleMute: () => applyMute(!muted),
     interrupt,
   };
 }

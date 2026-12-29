@@ -402,6 +402,8 @@ export const messages = {
     "Obrolan ini memenuhi jendela konteks model, sehingga model tidak punya ruang untuk menjawab. Padatkan konteks atau mulai obrolan baru, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode gagal membaca penalaran model ini pada tingkat upaya ini. Pilih tingkat upaya lebih rendah atau model lain, lalu kirim ulang pesan Anda.",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "Model ini tidak berfungsi melalui penyedia ini. Pilih model lain, lalu kirim pesan Anda lagi.\n{detail}",
   "error.provider.opencodeModelNotServed":
     "Penyedia model saat ini tidak menawarkan model ini untuk akun Anda. Pilih model lain, lalu kirim ulang pesan Anda.",
   "error.provider.opencodeToolFormatRefused":

@@ -357,6 +357,7 @@ interface PiThread {
   heldRecords: DynamicRecord[] | null;
   compactions: number;
   compacting: boolean;
+  compactedSizeUnread: boolean;
   preparedInstalled: boolean;
   preparing: Fiber.Fiber<boolean, ProviderClientOperationError> | null;
   handoff: Semaphore.Semaphore;
@@ -1249,6 +1250,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         heldRecords: null,
         compactions: 0,
         compacting: false,
+        compactedSizeUnread: resume,
         preparedInstalled: false,
         preparing: null,
         handoff: Semaphore.makeUnsafe(1),
@@ -1696,6 +1698,23 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     else this.#cacheTtls.delete(threadId);
   }
 
+  readonly #readCompactedSize = Effect.fn("PiAgentClient.readCompactedSize")(function* (
+    this: PiAgentClient,
+    thread: PiThread,
+    turn: PiTurn,
+  ) {
+    thread.compactedSizeUnread = false;
+    const stats = yield* thread.rpc
+      .request({ type: "get_session_stats" }, 2_000)
+      .pipe(Effect.orElseSucceed(() => null));
+    const measured = Option.exists(
+      decodePiContextUsage(getRecord(stats, "contextUsage")),
+      (usage) => !exceedsWindow(usage),
+    );
+    if (measured && thread.turn === turn && !turn.finishing) this.#notifyContextUsage(thread, stats);
+    else thread.compactedSizeUnread = true;
+  });
+
   #notifyContextUsage(thread: PiThread, stats: unknown): void {
     const reading = getRecord(stats, "contextUsage");
     const context = decodePiContextUsage(reading);
@@ -1810,6 +1829,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       thread.compacting = true;
     } else if (record.type === "compaction_end") {
       thread.compacting = false;
+      if (isRecord(record.result)) thread.compactedSizeUnread = true;
       if (thread.preparedInstalled) this.#background(this.#clearPreparedCompaction(thread));
     }
     if (thread.heldRecords) {
@@ -1883,6 +1903,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       for (const key of turn.items.keys()) if (key.startsWith(`${id}:`)) turn.items.delete(key);
       const stop = getString(message, "stopReason");
       const toolsWillRun = stop !== "error" && stop !== "aborted";
+      if (toolsWillRun && thread.compactedSizeUnread) this.#background(this.#readCompactedSize(thread, turn));
       turn.cutShort = stop === "length";
       turn.overflowed = false;
       if (turn.writesFileChange && !toolsWillRun)

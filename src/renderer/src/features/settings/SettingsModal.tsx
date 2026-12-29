@@ -81,6 +81,7 @@ import { renderProfileShareImage } from "./profile-share-image";
 import { type AgentDockSettingsModel, SettingsAgentDockTab } from "./SettingsAgentDockTab";
 import { SettingsDynamicIslandTab } from "./SettingsDynamicIslandTab";
 import { SettingsGeneralTab, type TelemetrySwitchValue } from "./SettingsGeneralTab";
+import { SettingsGlideTab } from "./SettingsGlideTab";
 import { SettingsKeyboardTab } from "./SettingsKeyboardTab";
 import { SettingsNotificationsTab } from "./SettingsNotificationsTab";
 import { SettingsReadAloudTab } from "./SettingsReadAloudTab";
@@ -245,6 +246,14 @@ export function SettingsModal(props: SettingsModalProps) {
   const agentDockShown = () =>
     settingsTabShown("agent-dock", { platform: props.appInfo?.platform, chatWindow: props.chatWindow === true }) &&
     props.agentDock !== undefined;
+  const glideShown = () =>
+    settingsTabShown("glide", { platform: appPlatform(), chatWindow: props.chatWindow === true });
+  createEffect(
+    () => activeTab() === "glide" && !glideShown(),
+    (unavailable) => {
+      if (unavailable) setActiveTab("general");
+    },
+  );
   createEffect(
     () => activeTab() === "proactivity" && !props.followUpSettings,
     (unavailable) => {
@@ -469,6 +478,12 @@ export function SettingsModal(props: SettingsModalProps) {
             onRestartWhenIdle={props.onRestartWhenIdle}
           />
         </Tabs.Content>
+
+        <Show when={glideShown()}>
+          <Tabs.Content value="glide" class="settings-modal-tab-panel" data-tab="glide">
+            <SettingsGlideTab platform={appPlatform()} selectMount={modalElement} />
+          </Tabs.Content>
+        </Show>
 
         <Tabs.Content value="profile" class="settings-modal-tab-panel profile-panel" data-tab="profile">
           <SettingsProfileTab

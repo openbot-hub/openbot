@@ -7806,8 +7806,11 @@ export class RemoteControlPlane {
     }
     const read = (database: Pick<D1Database, "prepare">) =>
       remoteCall(() => database.prepare(INGRESS_HOME_ROW_SQL).bind(hostId).first<IngressHomeRow>());
-    const row = dependencies.hostTruthDatabase
-      ? yield* read(primaryD1(dependencies.hostTruthDatabase))
+    const hostTruthDatabase = dependencies.hostTruthDatabase;
+    const hostReplica =
+      hostTruthDatabase && dependencies.addBackCuts.has("ingress") ? clientReplicaD1(hostTruthDatabase) : null;
+    const row = hostTruthDatabase
+      ? ((hostReplica ? yield* read(hostReplica) : null) ?? (yield* read(primaryD1(hostTruthDatabase))))
       : dependencies.addBackCuts.has("ingress")
         ? ((yield* read(clientReplicaD1(dependencies.database) ?? replicaD1(dependencies.database))) ??
           (yield* read(primaryD1(dependencies.database))))

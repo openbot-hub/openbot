@@ -514,6 +514,10 @@ import {
   ROUTINE_THREAD_TURN_CAPABILITY,
   routineThreadTurnForPeer,
 } from "@openbot/contracts/team-protocol/routine-thread-turn-v1";
+import {
+  GLIDE_CAPABILITY,
+  type ScreenAssistantPreviewEvent,
+} from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import { SERVER_AUDIT_CAPABILITY } from "@openbot/contracts/team-protocol/server-audit-v1";
 import { SERVER_SAFE_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/server-safe-mode-v1";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@openbot/contracts/team-protocol/setting-link-markers-v1";
@@ -885,6 +889,7 @@ import { routeRoutineResults } from "./team-api/route-routine-results";
 import { routeRoutineRunCommand } from "./team-api/route-routine-run-command";
 import { routeRoutineRunPlace } from "./team-api/route-routine-run-place";
 import { routeRoutinesOnce } from "./team-api/route-routines-once";
+import { routeScreenAssistant, ScreenAssistantSteps } from "./team-api/route-screen-assistant";
 import { routeServerAudit } from "./team-api/route-server-audit";
 import { routeServerRecap } from "./team-api/route-server-recap";
 import { routeSharedTables } from "./team-api/route-shared-tables";
@@ -1097,6 +1102,7 @@ type MemberWireEvent =
   | MachineAlertEvent
   | ClientBrowserCommandEvent
   | ClientComputerEvent
+  | ScreenAssistantPreviewEvent
   | ReturnType<typeof liveVoiceWireEvent>
   | ReturnType<typeof geminiLiveVoiceWireEvent>;
 
@@ -1187,6 +1193,7 @@ export class TeamApiServer {
   #stopSpokenReplyListener: (() => void) | null = null;
   #stopClientBrowserListener: (() => void) | null = null;
   #stopClientComputerListener: (() => void) | null = null;
+  readonly #screenAssistantSteps = new ScreenAssistantSteps();
   readonly #liveVoiceSessions = new TeamLiveVoiceSessions();
   readonly #geminiLiveSessions = new TeamLiveVoiceSessions();
   #stopNotificationLevelsListener: (() => void) | null = null;
@@ -1415,6 +1422,7 @@ export class TeamApiServer {
     this.#stopFollowUpsListener = null;
     this.#stopNotificationRulesListener?.();
     this.#stopNotificationRulesListener = null;
+    this.#screenAssistantSteps.endAll();
     yield* Scope.close(this.#legacyConversationScope, Exit.void);
     this.#legacyConversationScope = Scope.makeUnsafe();
     for (const [client, connection] of this.#eventClients) {
@@ -1573,6 +1581,7 @@ export class TeamApiServer {
       if (!signedIn && !dropped) {
         this.#sessionUse.delete(sessionId);
         this.#sessionFocus.delete(sessionId);
+        this.#screenAssistantSteps.endSession(sessionId);
       }
     }
   }
@@ -2339,6 +2348,12 @@ export class TeamApiServer {
         return;
       if ((await routeConversationFiles(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeThreadMessageSearch(context, this.#options.agents, hidden)) === "handled") return;
+      if (
+        (await routeScreenAssistant(context, this.#options.agents, hidden, this.#screenAssistantSteps, (event) =>
+          this.#sendMemberEvent(context.member.id, GLIDE_CAPABILITY, event, context.sessionId),
+        )) === "handled"
+      )
+        return;
       if ((await routeSideQuestion(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeSkillSuggestionSave(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeFeedbackWithdraw(context, this.#options.agents, hidden)) === "handled") return;
@@ -3645,6 +3660,7 @@ export class TeamApiServer {
         const signedIn = this.#options.store.authenticate(connection.token) !== null;
         const dropped = !signedIn && this.#options.store.remoteSessionAlive(sessionId);
         if (signedIn || dropped) this.#clientReconnects.set(sessionId, connection.token);
+        if (!signedIn) this.#screenAssistantSteps.endSession(sessionId);
         for (const hub of this.#clientHubs()) {
           if (signedIn || (dropped && hub === this.#options.clientBrowser)) hub.connectionLost(sessionId);
           else hub.sessionEnded(sessionId);
@@ -4483,6 +4499,16 @@ export class TeamApiServer {
           this.#geminiLiveSessions.remove(voice.sessionId);
           void runCauseEffect(geminiLive.stop(voice.sessionId, voice.memberId)).catch(() => undefined);
         }
+    this.#screenAssistantSteps.endUnauthorized((memberId) => {
+      const resolved = this.#accessMember(memberId);
+      if (canAdministerServer(resolved.role)) return true;
+      return this.#options.agents
+        .listAgents()
+        .some(
+          ({ id }) =>
+            !isWorkflowBuilderAgentId(id) && agentAccessRank(this.agentLevel(resolved, id)) >= agentAccessRank("chat"),
+        );
+    });
     this.#endClosedAgentTabs();
   }
 
