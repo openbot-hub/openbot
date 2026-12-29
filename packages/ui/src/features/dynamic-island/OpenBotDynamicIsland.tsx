@@ -435,10 +435,15 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
       height: DYNAMIC_ISLAND_DEFAULT_COMPACT_HEIGHT,
     };
   };
+  const insideNotch = () =>
+    props.displayMode !== "island" &&
+    props.notchSize !== undefined &&
+    widthPercent() === DYNAMIC_ISLAND_SIZE_LIMITS.widthPercent.min;
   const compactGeometry = createMemo(() => {
     const geometry = compactStatusGeometry(t, compactLayoutPresentation(), physicalNotchWidth());
     const percent = widthPercent();
     if (!geometry || percent === DEFAULT_DYNAMIC_ISLAND_PREFERENCE.widthPercent) return geometry;
+    if (insideNotch()) return { ...geometry, notch: { width: physicalNotchWidth(), minimum: physicalNotchWidth() } };
     return {
       notch: {
         width: scaleCompactWidth(geometry.notch.width, physicalNotchWidth(), percent, geometry.notch.minimum),
@@ -450,10 +455,6 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
       },
     };
   });
-  const insideNotch = () =>
-    props.displayMode !== "island" &&
-    props.notchSize !== undefined &&
-    widthPercent() === DYNAMIC_ISLAND_SIZE_LIMITS.widthPercent.min;
   const idleFoldedIntoNotch = () =>
     props.idleInsideNotch === true &&
     props.displayMode !== "island" &&
@@ -461,10 +462,9 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
     compactLayoutPresentation().mode === "idle" &&
     !hovered();
   const compactWidth = () => {
-    if (insideNotch()) return props.notchSize?.width;
     const geometry = compactGeometry();
     if (geometry) return props.displayMode === "island" ? geometry.island.width : geometry.notch.width;
-    if (idleFoldedIntoNotch()) return props.notchSize?.width;
+    if (insideNotch() || idleFoldedIntoNotch()) return props.notchSize?.width;
     return openBotIdleCompactWidth(props.displayMode, props.notchSize, widthPercent());
   };
   const compactHeight = () => {

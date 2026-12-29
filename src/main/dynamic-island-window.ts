@@ -126,6 +126,8 @@ export class DynamicIslandWindowController {
   readonly #keyboardReturn = new Map<number, BrowserWindow | null>();
   readonly #preferenceMutation = Semaphore.makeUnsafe(1);
   readonly #windowReconciliation = Semaphore.makeUnsafe(1);
+  readonly #notchReading = Semaphore.makeUnsafe(1);
+  #notchReadingRequest = 0;
   #drag: DynamicIslandDragState | null = null;
   #destroyed = false;
 
@@ -576,23 +578,30 @@ export class DynamicIslandWindowController {
   }
 
   refreshDisplays(): Effect.Effect<void> {
+    return this.reconcileWindow().pipe(Effect.andThen(this.#measureNotches()));
+  }
+
+  #measureNotches(): Effect.Effect<void> {
     const readNotches = this.#options.windowKind === "panel" ? this.#options.readNotches : undefined;
-    if (!readNotches) return this.reconcileWindow();
-    const measure = readNotches().pipe(
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          logger.warn("Unable to read the MacBook notch size:", toLogValue(error.cause));
-          return new Map<number, DynamicIslandNotchSize | null>();
+    if (!readNotches) return Effect.void;
+    return Effect.suspend(() => {
+      this.#notchReadingRequest += 1;
+      const request = this.#notchReadingRequest;
+      return this.#notchReading.withPermit(
+        Effect.gen({ self: this }, function* () {
+          if (request !== this.#notchReadingRequest) return;
+          this.#measuredNotches = yield* readNotches().pipe(
+            Effect.catch((error) =>
+              Effect.sync(() => {
+                logger.warn("Unable to read the MacBook notch size:", toLogValue(error.cause));
+                return new Map<number, DynamicIslandNotchSize | null>();
+              }),
+            ),
+          );
+          yield* this.reconcileWindow();
         }),
-      ),
-      Effect.tap((notches) =>
-        Effect.sync(() => {
-          this.#measuredNotches = notches;
-        }),
-      ),
-      Effect.andThen(this.#reconcileWindows()),
-    );
-    return this.reconcileWindow().pipe(Effect.andThen(this.#windowReconciliation.withPermit(measure)));
+      );
+    });
   }
 
   readonly #reconcileWindows = Effect.fn("DynamicIsland.reconcileWindows")(function* (

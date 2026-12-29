@@ -380,6 +380,10 @@
   visibility: hidden;
 }
 
+.dynamic-island-inside-notch .dynamic-island-ear-content {
+  flex-shrink: 0;
+}
+
 .dynamic-island-hover-zone {
   position: absolute;
   top: calc(-1 * var(--dynamic-island-hover-hit-top));
