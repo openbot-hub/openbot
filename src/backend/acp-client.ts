@@ -6741,7 +6741,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     const subagentCall =
       update.sessionUpdate === "tool_call" && this.#flavor.subagentToolCallId?.test(update.toolCallId) === true;
-    const replyGoesOn = subagentCall && turn.text.length > turn.lastResponse.end;
+    const replyGoesOn = subagentCall && turn.replyStreaming;
     if (!replyGoesOn && endsAnswerMarker(turn, update)) this.#settleAnswerMarker(thread, turn);
     if (!replyGoesOn && turn.steerCut === "pending" && endsSteeredReply(turn, update))
       this.#closeReplyBeforeSteer(thread, turn);

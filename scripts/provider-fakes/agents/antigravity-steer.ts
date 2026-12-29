@@ -202,7 +202,9 @@ serveFakeAcpAgent(
         return;
       }
       if (text === "report after a subagent") {
-        sayStep(peer, sessionId, "The helper works.", "step-1");
+        sayStep(peer, sessionId, "The", "step-1");
+        runSubagentCommand(peer, sessionId, "first-word");
+        sayStep(peer, sessionId, " helper works.", "step-1");
         peer.update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
         runSubagentCommand(peer, sessionId, "after-reply");
         sayStep(peer, sessionId, "The helper is done.", "step-3");
