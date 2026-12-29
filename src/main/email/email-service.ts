@@ -362,7 +362,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   const prefetching = new Set<string>();
   let savedThreads = threads.revision();
   let threadSaveQueued = false;
-  const background = Scope.makeUnsafe();
+  const background = Scope.makeUnsafe("parallel");
   const states = new Map<string, EmailErrorCode | null>();
   const serverFilesSent = new Map<string, boolean>();
   const sentDrafts = new Set<string>();
@@ -1597,17 +1597,15 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   const saveSentCopy = Effect.fn("EmailService.saveSentCopy")(function* (
     accountId: string,
     message: ComposedMessage,
-    onAppend: () => void,
+    onMayBeFiled: () => void,
   ) {
     const path = yield* sentPath(accountId, false);
     const onlyOwnCopyShowsBcc = message.ownCopy !== message.raw;
     const filed = onlyOwnCopyShowsBcc
       ? false
       : yield* serverFiledCopy(accountId, path, message.messageId).pipe(Effect.orElseSucceed(() => false));
-    if (!filed) {
-      onAppend();
-      yield* withSession(accountId, (session) => appendSent(session, path, message.ownCopy));
-    }
+    onMayBeFiled();
+    if (!filed) yield* withSession(accountId, (session) => appendSent(session, path, message.ownCopy));
     yield* countFirstSent(accountId, path).pipe(Effect.ignore);
   });
 
@@ -1618,7 +1616,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const path = yield* sentPath(accountId, true);
     yield* withSession(accountId, (session) =>
       Effect.gen(function* () {
-        if (yield* hasSentCopy(session, path, message.messageId)) return;
+        if (yield* hasSentCopy(session, path, message)) return;
         yield* appendSent(session, path, message.ownCopy);
       }),
     );
@@ -1732,9 +1730,15 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     yield* Effect.forkIn(
       finish.pipe(
         Effect.onInterrupt(() =>
-          Effect.interruptible(
-            saveBeforeQuit.pipe(Effect.ignore, Effect.andThen(markReplied), Effect.andThen(dropDraft)),
-          ).pipe(Effect.timeout(QUIT_SAVE_TIMEOUT_MS), Effect.ignore),
+          saveBeforeQuit.pipe(
+            Effect.ignore,
+            Effect.andThen(markReplied),
+            Effect.andThen(dropDraft),
+            Effect.forkDetach,
+            Effect.flatMap((quitting) => Effect.interruptible(Fiber.join(quitting))),
+            Effect.timeout(QUIT_SAVE_TIMEOUT_MS),
+            Effect.ignore,
+          ),
         ),
         Effect.andThen(showChanges),
       ),

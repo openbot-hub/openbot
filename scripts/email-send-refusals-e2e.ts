@@ -543,7 +543,7 @@ async function postSend(port: number, capabilities: readonly string[]): Promise<
   return result.ok ? "sent" : result.error;
 }
 
-type SaveFault = "refuse" | "drop" | "store-and-drop" | "hang";
+type SaveFault = "refuse" | "drop" | "store-and-drop" | "store-without-bcc" | "hang";
 
 interface StoredMail {
   uid: number;
@@ -561,8 +561,15 @@ class Mailbox {
   alwaysRefuse = false;
   saveTries = 0;
   searchFails = false;
+  silent = false;
+  lastCommandAt = 0;
   newerMailAfterStore = 0;
   #uid = 1;
+  readonly #sockets = new Set<TLSSocket>();
+
+  dropConnections(): void {
+    for (const socket of this.#sockets) socket.destroy();
+  }
 
   add(folder: string, source: string, flags: readonly string[] = []): StoredMail {
     const mail = { uid: this.#uid++, source, flags: new Set(flags) };
@@ -580,13 +587,17 @@ class Mailbox {
   }
 
   #connect(socket: TLSSocket): void {
+    this.#sockets.add(socket);
+    socket.on("close", () => this.#sockets.delete(socket));
     let buffer = Buffer.alloc(0);
     let selected: StoredMail[] = [];
     let appending: { tag: string; folder: string; bytes: number } | null = null;
     const write = (line: string) => socket.write(`${line}\r\n`);
     const describe = (mail: StoredMail) => {
       const quoted = (name: string) => JSON.stringify(headerOf(mail.source, name));
-      const envelope = `(NIL ${quoted("Subject")} NIL NIL NIL NIL NIL NIL NIL ${quoted("Message-ID")})`;
+      const [bccName, bccHost] = headerOf(mail.source, "Bcc").split("@");
+      const bcc = bccHost ? `((NIL NIL "${bccName}" "${bccHost}"))` : "NIL";
+      const envelope = `(NIL ${quoted("Subject")} NIL NIL NIL NIL NIL ${bcc} NIL ${quoted("Message-ID")})`;
       const flags = [...mail.flags].join(" ");
       return `* ${selected.indexOf(mail) + 1} FETCH (UID ${mail.uid} FLAGS (${flags}) ENVELOPE ${envelope} BODY[HEADER.FIELDS (REFERENCES)] {2}\r\n\r\n)`;
     };
@@ -594,6 +605,10 @@ class Mailbox {
       const fault = folder === "Sent" ? (this.faults.shift() ?? (this.alwaysRefuse ? "refuse" : null)) : null;
       if (folder === "Sent") this.saveTries += 1;
       if (fault === "refuse") return write(`${tag} NO not now`);
+      if (fault === "store-without-bcc") {
+        this.add(folder, source.replace(/^Bcc:.*\r\n/imu, ""));
+        return write(`${tag} NO not now`);
+      }
       if (fault === "hang") return;
       if (fault === "drop") return socket.destroy();
       const mail = this.add(folder, source, folder === "Drafts" ? ["\\Draft"] : ["\\Seen"]);
@@ -677,7 +692,8 @@ class Mailbox {
         if (end < 0) return;
         const line = buffer.subarray(0, end).toString("utf8");
         buffer = buffer.subarray(end + 2);
-        answer(line);
+        this.lastCommandAt = Date.now();
+        if (!this.silent) answer(line);
       }
     });
   }
@@ -860,6 +876,43 @@ const SAVED_COPY_CASES: Readonly<
       mailbox.faults = ["refuse"];
       assert.deepEqual(await send(), { ok: true, sentCopy: "missing" });
       await service.dispose();
+      assert.equal(mailbox.copies(sentIds()[0] ?? ""), 1);
+      return "1 copy";
+    },
+  },
+  "a stop does not wait long when the mail server does not answer": {
+    waits: [60_000],
+    run: async ({ mailbox, service, send }) => {
+      mailbox.faults = ["drop", "drop"];
+      await send();
+      await send();
+      await until(() => Date.now() - mailbox.lastCommandAt > 1_000, 20_000);
+      mailbox.silent = true;
+      mailbox.dropConnections();
+      const started = Date.now();
+      await service.dispose();
+      const ms = Date.now() - started;
+      assert(ms < 5_000, `${ms} ms`);
+      return `${ms} ms with 2 emails`;
+    },
+  },
+  "a copy of the server without the Bcc names does not count as saved": {
+    waits: [100, 100],
+    run: async ({ mailbox, send, sentIds }) => {
+      mailbox.faults = ["store-without-bcc"];
+      assert.deepEqual(await send({ bcc: ["archive@northwind.test"] }), { ok: true, sentCopy: "missing" });
+      await until(() => mailbox.copies(sentIds()[0] ?? "") === 2, 5_000);
+      assert.equal(headerOf(mailbox.folders.get("Sent")?.at(-1)?.source ?? "", "Bcc"), "archive@northwind.test");
+      return "own copy with Bcc saved";
+    },
+  },
+  "a stored copy with Bcc is not saved twice": {
+    waits: [100, 100],
+    run: async ({ mailbox, send, draft, sentIds }) => {
+      mailbox.faults = ["store-and-drop"];
+      const letter = { bcc: ["archive@northwind.test"], draft: await draft() };
+      assert.deepEqual(await send(letter), { ok: true, sentCopy: "missing" });
+      await until(() => mailbox.folders.get("Drafts")?.length === 0, 5_000);
       assert.equal(mailbox.copies(sentIds()[0] ?? ""), 1);
       return "1 copy";
     },
