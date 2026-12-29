@@ -791,6 +791,18 @@ try {
     );
   }
 
+  for (const [setting, changesItself] of [
+    ["change agent model", true],
+    ["dark mode", false],
+  ] as const) {
+    const found = await callTool(`search the settings for ${setting}`, coordinator.id, "show_setting", { setting });
+    pass(
+      `A settings search for "${setting}" ${changesItself ? "says" : "does not say"} that the agent can change its model`,
+      found.success && found.text.includes("update_profile") === changesItself,
+      found.text,
+    );
+  }
+
   const mover = await create("Mover");
   await waitFor("the mover's first turn to end", () => idle(mover.id));
   const { threadId: moverThread, workspacePath: moverWorkspace } = storedAgent(mover.id);

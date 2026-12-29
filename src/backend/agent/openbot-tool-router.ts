@@ -4332,6 +4332,7 @@ export class OpenBotToolRouter {
           ...(phonePlaces.length > 0 ? { phonePlaces } : {}),
           next: found
             ? [
+                matches[0] && AGENT_CHANGED_SETTINGS.has(matches[0].id) ? CHANGE_OWN_MODEL_NOTE : "",
                 matches.length > 0
                   ? "No card shows yet. Choose the one setting that does what the user wants and call show_setting again with its id."
                   : "",
@@ -6532,6 +6533,11 @@ const LOW_MEMORY_NOTE =
 
 const THREAD_LIMIT_NOTE =
   'OpenBot already runs as many threads as its limit allows, so the message waits. It starts by itself when a thread ends, so do not send it again. Your turn uses one of these threads: do not wait for the answer in this turn. If it is urgent, tell the user about the wait: the owner or an admin can raise "Threads at the same time" in the server settings.';
+
+const AGENT_CHANGED_SETTINGS: ReadonlySet<string> = new Set(["agent.model", "agent.backup-models"]);
+
+const CHANGE_OWN_MODEL_NOTE =
+  "You can change your own model, provider and backup models. When the user asks you to change them, show no card: call list_models, then update_profile with your id from read_agent. Show the card only when the user wants to change them by hand.";
 
 const MODEL_CHANGE_NOTE =
   "The recipient waits to change its model, provider or account, usually until its other work ends, such as a side thread. New messages wait for the change. The message starts by itself after it, so do not send it again. If it is urgent, tell the user about the wait: they can stop that work, or choose the recipient's current model again to cancel the change.";
