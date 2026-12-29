@@ -422,6 +422,7 @@ function createMailbox(serverId: string): EmailMailbox {
   let noticeId = 0;
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   let syncStatus: readonly EmailSyncStatus[] = [];
+  const warnedMissingCopies = new Set<string>();
   const syncShown = new Map<string, { id: string; text: string }>();
   const limitShown = new Map<string, { id: string; retryAt: string }>();
 
@@ -431,6 +432,21 @@ function createMailbox(serverId: string): EmailMailbox {
   function toast(content: MailboxToast, id = `email-${serverId}-${++toastCount}`): string {
     link.toaster?.show(id, content);
     return id;
+  }
+
+  function warnMissingCopies({ missingCopies = [] }: EmailOverview): void {
+    if (!link.toaster) return;
+    const { t } = currentText();
+    for (const { messageId, recipient } of missingCopies) {
+      if (warnedMissingCopies.has(messageId)) continue;
+      warnedMissingCopies.add(messageId);
+      toast({
+        label: t("mobile.emailCompose.notInSent"),
+        description: t("mobile.emailCompose.notInSentHint", { recipient }),
+        variant: "warning",
+        duration: "persistent",
+      });
+    }
   }
 
   function hideToast(id: string): void {
@@ -1327,6 +1343,7 @@ function createMailbox(serverId: string): EmailMailbox {
       showOverview();
       if (overview.sync) syncStatus = overview.sync;
       showSync();
+      warnMissingCopies(overview);
       const effective = get().overview;
       if (effective && !placeExists(effective, get().place)) {
         setPlace(INBOX_PLACE);

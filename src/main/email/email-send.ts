@@ -480,10 +480,33 @@ export const newestSentCopies = Effect.fn("EmailSend.newestSentCopies")(function
   );
 });
 
+export const hasSentCopy = Effect.fn("EmailSend.hasSentCopy")(function* (
+  session: ImapSession,
+  path: string,
+  messageId: string,
+) {
+  const newest = yield* newestSentCopies(session, path);
+  if (newest.some((copy) => copy.messageId === messageId)) return true;
+  return yield* session.withMailbox(path, () =>
+    Effect.gen(function* () {
+      const found = yield* session.call((client) =>
+        client.search({ header: { "message-id": messageId } }, { uid: true }),
+      );
+      if (!found) return yield* emailError("server");
+      if (found.length === 0) return false;
+      const messages = yield* session.call((client) =>
+        client.fetchAll(found.slice(-SENT_LOOKUP_MESSAGES), { uid: true, envelope: true }, { uid: true }),
+      );
+      return messages.some(({ envelope }) => messageIds(envelope?.messageId)[0] === messageId);
+    }),
+  );
+});
+
 export const appendSent = Effect.fn("EmailSend.appendSent")(function* (
   session: ImapSession,
   path: string,
   raw: Buffer,
 ) {
-  yield* session.call((client) => client.append(path, raw, ["\\Seen"], new Date()));
+  const saved = yield* session.call((client) => client.append(path, raw, ["\\Seen"], new Date()));
+  if (!saved) return yield* emailError("network");
 });

@@ -5,6 +5,9 @@ export const messages = {
   "mobile.emailCompose.senderReplaced": "أُرسلت من {address}",
   "mobile.emailCompose.senderReplacedHint":
     "لم يستخدم Gmail العنوان {alias}. تحقق في Gmail من إضافته وتأكيده في الإعدادات > الحسابات > إرسال البريد باسم.",
+  "mobile.emailCompose.notInSent": "لم تُحفظ في المرسلة",
+  "mobile.emailCompose.notInSentHint":
+    "أُرسل بريدك إلى {recipient}. لا ترسله مرة أخرى. لم يتمكن OpenBot من حفظ نسخة في المرسلة.",
   "mobile.emailCompose.savedWithoutAttachments": "تم حفظ المسودة بدون مرفقات",
   "mobile.emailCompose.saveWithoutAttachments": "حفظ بدون مرفقات",
 } as const satisfies PartialTranslation<typeof source>;

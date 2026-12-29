@@ -230,6 +230,9 @@ export const messages = {
   "email.compose.senderReplaced": "נשלח מ-{address}",
   "email.compose.senderReplacedHint":
     "Gmail לא השתמש בכתובת {alias}. ב-Gmail, יש לבדוק שהיא נוספה ואומתה בהגדרות > חשבונות > שליחת דואר בתור.",
+  "email.compose.notInSent": "לא נשמר בנשלחו",
+  "email.compose.notInSentHint":
+    "האימייל שלך אל {recipient} נשלח. אין לשלוח אותו שוב. OpenBot לא הצליח לשמור עותק בנשלחו.",
   "email.compose.failed": "לא ניתן היה לשלוח את האימייל.",
   "email.compose.tooManyRecipients": "השתמשו בעד {limit} כתובות בשדות „אל”, „עותק” ו„עותק מוסתר”.",
   "email.compose.invalidRecipients": "יש לתקן את הכתובות באדום.",
