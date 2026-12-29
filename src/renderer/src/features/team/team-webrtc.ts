@@ -192,6 +192,8 @@ const preparedPeers = new Map<string, PreparedPeer>();
 const dataChannelNames = ["rpc", "events", "files", "desktop"] as const;
 const DATA_CHANNEL_QUEUE_BYTES = 1024 * 1024;
 const DATA_CHANNEL_LOW_BYTES = 256 * 1024;
+const EVENT_CHANNEL_QUEUE_BYTES = 64 * 1024;
+const EVENT_CHANNEL_LOW_BYTES = 16 * 1024;
 const EGRESS_QUEUE_BYTES = 4 * 1024 * 1024;
 const TRANSPORT_PROGRESS_INTERVAL_MS = 1_000;
 const CHANNEL_STALL_MS = 60_000;
@@ -1283,7 +1285,7 @@ function bindDataChannel(
   channel: RTCDataChannel,
 ): void {
   channel.binaryType = "arraybuffer";
-  channel.bufferedAmountLowThreshold = DATA_CHANNEL_LOW_BYTES;
+  channel.bufferedAmountLowThreshold = kind === "events" ? EVENT_CHANNEL_LOW_BYTES : DATA_CHANNEL_LOW_BYTES;
   state.channels[kind] = channel;
   state.payloadDecoders[kind]?.reset();
   const decoder = new TeamWebRtcPayloadDecoder();
@@ -1404,7 +1406,10 @@ async function sendChannelPayload(
 ): Promise<void> {
   const maximumMessageSize = state.peerConnection?.sctp?.maxMessageSize ?? Number.POSITIVE_INFINITY;
   for (const frame of encodeTeamWebRtcPayload(data, maximumMessageSize, undefined, { deflate })) {
-    await waitForWritableChannel(channel, DATA_CHANNEL_QUEUE_BYTES);
+    await waitForWritableChannel(
+      channel,
+      channel === state.channels.events ? EVENT_CHANNEL_QUEUE_BYTES : DATA_CHANNEL_QUEUE_BYTES,
+    );
     sendQueued(channel, frame);
   }
 }

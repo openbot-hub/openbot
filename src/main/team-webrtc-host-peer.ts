@@ -267,11 +267,22 @@ const LATEST_STATE_EVENTS: ReadonlyMap<string, string> = new Map([
   ["browser-control-changed", "browser-control-changed"],
 ]);
 
+type EventLane = "sync" | "live-text" | "ordered";
+
 interface QueuedEvent {
   readonly frame: string;
   readonly sequence: number;
   readonly latestState: string | null;
+  readonly lane: EventLane;
 }
+
+const LIVE_TEXT_EVENTS: ReadonlySet<unknown> = new Set(["conversation-delta", "agent-task-conversation-delta"]);
+
+function eventLane(event: unknown): EventLane {
+  return isDynamicRecord(event) && LIVE_TEXT_EVENTS.has(event.type) ? "live-text" : "ordered";
+}
+
+const EVENT_FRAME_START = /^\{"version":2,"type":"event","sequence":\d+,/u;
 
 function latestStateOf(event: unknown): string | null {
   if (!isDynamicRecord(event) || !isString(event.type)) return null;
@@ -281,6 +292,8 @@ function latestStateOf(event: unknown): string | null {
 }
 
 function withEventSequence(frame: string, sequence: number): string {
+  if (EVENT_FRAME_START.test(frame))
+    return frame.replace(EVENT_FRAME_START, `{"version":2,"type":"event","sequence":${sequence},`);
   const value = JSON.parse(frame);
   return isDynamicRecord(value) ? JSON.stringify({ ...value, sequence }) : frame;
 }
@@ -1339,7 +1352,7 @@ export class TeamWebRtcHostPeer {
             wrapped.length * 3 <= TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES ||
             Buffer.byteLength(wrapped, "utf8") <= TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES
           ) {
-            this.#queueAndDispatchEvent({ frame: wrapped, sequence, latestState: null });
+            this.#queueAndDispatchEvent({ frame: wrapped, sequence, latestState: null, lane: "sync" });
             return;
           }
         }
@@ -1348,9 +1361,11 @@ export class TeamWebRtcHostPeer {
       }
       let frame: string;
       let latestState: string | null;
+      let lane: EventLane;
       try {
         const event = JSON.parse(raw);
         latestState = latestStateOf(event);
+        lane = eventLane(event);
         const channel = optionalTeamEvent(event, {
           routineCards: this.#peerCapabilities.has(ROUTINE_CARDS_CAPABILITY),
           agentTaskUiBlocks: this.#peerCapabilities.has(AGENT_TASK_UI_BLOCKS_CAPABILITY),
@@ -1415,7 +1430,7 @@ export class TeamWebRtcHostPeer {
         this.#restartThreadConversations();
         return;
       }
-      this.#queueAndDispatchEvent({ frame, sequence, latestState });
+      this.#queueAndDispatchEvent({ frame, sequence, latestState, lane });
     });
     socket.once("error", () => {
       socket.close();
@@ -1488,7 +1503,11 @@ export class TeamWebRtcHostPeer {
       if (this.#queuedEventCount() > 0) this.#eventResetPending = true;
       this.#clearEvents();
     }
-    this.#events.push(event);
+    let place = this.#events.length;
+    if (event.lane === "sync")
+      while (place > this.#eventHead && this.#events[place - 1]?.lane === "live-text") place -= 1;
+    if (place === this.#events.length) this.#events.push(event);
+    else this.#events.splice(place, 0, event);
     this.#eventCharacters += event.frame.length;
   }
 

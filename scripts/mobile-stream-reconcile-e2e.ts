@@ -1044,6 +1044,183 @@ function liveCallKeepsUnsentWords() {
   );
 }
 
+const rowsOf = (from: number, to: number): ConversationMessage[] =>
+  Array.from({ length: to - from + 1 }, (_, index) => ({
+    ...userMessage,
+    id: `m${from + index}`,
+    text: `Message ${from + index}`,
+  }));
+
+function windowPage(revision: number, from: number, to: number): ConversationPage {
+  return {
+    ...page(revision, rowsOf(from, to)),
+    pageInfo: { hasOlder: from > 1, olderCursor: from > 1 ? `m${from}` : null },
+  };
+}
+
+async function missedMessagesAfterAReconnect() {
+  const frames = createFrames();
+  const store = new MobileConversationStore(frames.schedule);
+  const leave = store.subscribe(AGENT, () => {});
+  await store.loadLatest(
+    AGENT,
+    async () => windowPage(10, 1, 5),
+    () => true,
+  );
+  store.markStale();
+  for (const word of words(14, 15)) store.enqueue(delta(word.revision, word.text));
+  frames.run();
+  const hidesTheGap = store.holdsRevision(AGENT, 13, THREAD);
+  await store.loadLatest(
+    AGENT,
+    async () => windowPage(13, 3, 12),
+    () => true,
+  );
+  const ids = store.get(AGENT)?.messages.map((message) => message.id) ?? [];
+  const text = replyText(store);
+  leave();
+  check("missed messages: live text after a reconnect does not hide an earlier change", !hidesTheGap);
+  check("missed messages: a page older than the live text still adds them", ids.includes("m12") && ids.includes("m1"), {
+    ids,
+  });
+  check("missed messages: the live text stays one time below the page", text === "w14 w15 " && ids.at(-1) === REPLY, {
+    text,
+    ids,
+  });
+}
+
+async function busyChatSettles() {
+  const store = new MobileConversationStore(createFrames().schedule);
+  const leave = store.subscribe(AGENT, () => {});
+  let reads = 0;
+  const read = async () => {
+    reads += 1;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    return windowPage(reads, 1, reads);
+  };
+  let settled = false;
+  const load = store
+    .loadLatest(AGENT, read, () => true)
+    .then(() => {
+      settled = true;
+    });
+  let shownWhileBusy = false;
+  for (let event = 0; event < 120; event += 1) {
+    void store.loadLatest(AGENT, read, () => true, true);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    shownWhileBusy ||= settled && store.isUpToDate(AGENT);
+  }
+  const busyReads = reads;
+  await load;
+  const last = await store.loadLatest(AGENT, read, () => true, true);
+  leave();
+  check("busy chat: a load ends while changes continue", shownWhileBusy, { busyReads });
+  check("busy chat: changes do not start a read each", busyReads <= 6, { busyReads });
+  check("busy chat: the last change is read", store.get(AGENT)?.revision === last.revision, { reads });
+}
+
+async function pagesForwardFromAnOldWindow() {
+  const store = new MobileConversationStore(createFrames().schedule);
+  const leave = store.subscribe(AGENT, () => {});
+  const ids = () => store.get(AGENT)?.messages.map((message) => message.id) ?? [];
+  const around = async (messageId: string) => {
+    const at = Number(messageId.slice(1));
+    return windowPage(40, Math.max(1, at - 5), Math.min(40, at + 10));
+  };
+  store.applyAround(windowPage(40, 5, 14));
+  await store.loadLatest(
+    AGENT,
+    async () => windowPage(38, 31, 40),
+    () => true,
+  );
+  check(
+    "old window: the newest page does not move the reader",
+    ids().at(-1) === "m14" && store.get(AGENT)?.detached === true,
+    {
+      ids: ids(),
+    },
+  );
+  const steps: string[] = [];
+  for (let step = 0; step < 6 && store.get(AGENT)?.detached; step += 1)
+    steps.push(await store.loadNewer(AGENT, around, () => true));
+  const expected = rowsOf(5, 40).map((message) => message.id);
+  check(
+    "old window: reading forward reaches the newest message with no gap and no double",
+    isDeepStrictEqual(ids(), expected) && !store.get(AGENT)?.detached && store.isUpToDate(AGENT),
+    { steps, ids: ids() },
+  );
+  store.applyAround(windowPage(40, 1, 3));
+  const atOnce = store.showLatest(AGENT);
+  check("old window: the arrow shows the saved newest page with no request", atOnce && ids().at(-1) === "m40", {
+    atOnce,
+    ids: ids(),
+  });
+  leave();
+  const closed = new MobileConversationStore(createFrames().schedule);
+  closed.restore(windowPage(9, 1, 5));
+  const close = closed.subscribe(AGENT, () => {});
+  closed.applyAround(windowPage(40, 3, 14));
+  const window = closed.get(AGENT)?.messages.map((message) => message.id);
+  const outdatedShown = closed.showLatest(AGENT);
+  check(
+    "old window: an unread window continues a saved chat, and the arrow does not show an outdated page",
+    isDeepStrictEqual(
+      window,
+      rowsOf(1, 14).map((message) => message.id),
+    ) && !outdatedShown,
+    { window, outdatedShown },
+  );
+  close();
+  check(
+    "old window: a chat closed in the window keeps its saved page",
+    closed.cachedPage(AGENT)?.messages.length === 5,
+  );
+}
+
+async function unreadPlaceStays() {
+  const store = new MobileConversationStore(createFrames().schedule);
+  store.restore(windowPage(9, 1, 20));
+  const leave = store.subscribe(AGENT, () => {});
+  store.keepPlace(AGENT, "m18");
+  await store.loadLatest(
+    AGENT,
+    async () => windowPage(90, 60, 90),
+    () => true,
+  );
+  const shown = store.get(AGENT)?.messages.at(-1)?.id;
+  check("unread place: the newest page does not replace the rows at the unread message", shown === "m20", { shown });
+  check(
+    "unread place: the newest page is ready for the arrow",
+    store.showLatest(AGENT) && store.get(AGENT)?.messages.at(-1)?.id === "m90",
+  );
+  leave();
+  const warmed = new MobileConversationStore(createFrames().schedule);
+  await warmed.loadLatest(
+    AGENT,
+    async () => windowPage(90, 60, 90),
+    () => true,
+  );
+  const lacksUnread = warmed.lacksMessage(AGENT, "m18");
+  warmed.saveUnreadPage(windowPage(90, 10, 30), "m18");
+  const kept = warmed.get(AGENT)?.messages.at(-1)?.id;
+  const readsAgain = warmed.lacksMessage(AGENT, "m18");
+  warmed.openAtUnread(AGENT, "m18");
+  const opened = warmed.get(AGENT);
+  warmed.subscribe(AGENT, () => {})();
+  const afterLeave = warmed.get(AGENT)?.messages.at(-1)?.id;
+  warmed.openAtUnread(AGENT, "m18");
+  check(
+    "unread place: the second visit also opens at the unread message with no request",
+    afterLeave === "m90" && warmed.get(AGENT)?.messages[0]?.id === "m10",
+    { afterLeave },
+  );
+  check(
+    "unread place: a preloaded chat opens at the unread message with no request",
+    lacksUnread && kept === "m90" && !readsAgain && opened?.messages[0]?.id === "m10" && opened.detached,
+    { lacksUnread, kept, readsAgain, first: opened?.messages[0]?.id },
+  );
+}
+
 function answeredRequestAtAnOlderMessage() {
   const store = new MobileConversationStore(createFrames().schedule);
   const unsubscribe = store.subscribe(AGENT, () => {});
@@ -1408,6 +1585,12 @@ async function run() {
   await failedLoadKeepsDeltas();
   await failedLoadOfAnEndedConnection();
   await oldCopyIsNotLive();
+  await Promise.all([
+    missedMessagesAfterAReconnect(),
+    busyChatSettles(),
+    pagesForwardFromAnOldWindow(),
+    unreadPlaceStays(),
+  ]);
   const stream = await streamWithInvalidation();
   const commentary = await commentaryDeltaDuringLoad();
   const newerPage = await newerPageDropsOldDeltas();

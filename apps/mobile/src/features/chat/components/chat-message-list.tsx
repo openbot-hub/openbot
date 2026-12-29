@@ -420,6 +420,7 @@ interface ChatMessageListProps {
   olderLoading: boolean;
   olderError: boolean;
   onLoadOlder: () => void;
+  onLoadNewer?: () => void;
   muted: ViewStyle["backgroundColor"];
   showStarter: boolean;
   topInset: number;
@@ -2248,6 +2249,7 @@ function sameListProps(previous: ChatMessageListProps, next: ChatMessageListProp
   return sameValues(previousRest, nextRest) && sameValues(previousMotion, nextMotion, SCREEN_MOTION);
 }
 
+const NEWER_PAGE_SCREENS = 2;
 const NO_APPROVALS: readonly PendingApproval[] = [];
 const NO_BROWSER_REQUESTS: readonly BrowserTakeoverRequest[] = [];
 const NO_IDS: ReadonlySet<string> = new Set();
@@ -2301,6 +2303,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   olderLoading,
   olderError,
   onLoadOlder,
+  onLoadNewer,
   muted,
   showStarter,
   outsideMainChat = false,
@@ -2546,6 +2549,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     focusIndex: focusId === null && soughtRowId ? chatRowIndex(rows, soughtRowId) : focusIndex,
     readerMoved: motion.readerMoved,
     showsArrivals: motion.historyVisible && (watchesArrivals || catchingUp),
+    detached,
   });
   const { startPlacement, settleFocus, endOpeningFollow, arriveAtRow } = motion;
   const [placedKey, setPlacedKey] = useState<string | null>(null);
@@ -3232,6 +3236,19 @@ export const ChatMessageList = memo(function ChatMessageList({
   useEffect(() => {
     if (historyVisible && online && startListRef.current?.getState().isNearStart) startReached.current();
   }, [historyVisible, online, startListRef, startReached]);
+  const loadsNewer = historyVisible && online && detached;
+  const endReached = useLatest(() => {
+    if (loadsNewer && !motion.isJumping()) onLoadNewer?.();
+  });
+  const onEndReached = useCallback(() => endReached.current(), [endReached]);
+  useEffect(() => {
+    if (!loadsNewer || listRows.length === 0) return;
+    const frame = requestAnimationFrame(() => {
+      const left = startListRef.current?.getState().distanceFromEnd;
+      if (left !== undefined && left < screen.height * NEWER_PAGE_SCREENS) endReached.current();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [loadsNewer, listRows, screen.height, startListRef, endReached]);
   useNearbyMarkdown(rows, listRows, historyVisible && isFocused && appActive, startListRef);
   const olderPageFrom = useRef<string | number | null>(null);
   useEffect(() => {
@@ -3355,6 +3372,8 @@ export const ChatMessageList = memo(function ChatMessageList({
         onReady={onReady}
         onStartReached={onStartReached}
         onStartReachedThreshold={0.5}
+        onEndReached={onEndReached}
+        onEndReachedThreshold={NEWER_PAGE_SCREENS}
         style={LIST_STYLE}
         contentContainerStyle={contentContainerStyle}
         contentInsetAdjustmentBehavior="never"
@@ -3395,6 +3414,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       keyboardLiftBehavior,
       onReady,
       onStartReached,
+      onEndReached,
       contentContainerStyle,
       onContentSizeChange,
       onViewportLayout,
