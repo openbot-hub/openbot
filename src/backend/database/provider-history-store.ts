@@ -77,7 +77,8 @@ export interface ProviderHistoryStagedItem {
   imported: boolean;
 }
 
-const COMPACTED_PROVIDERS_SQL = "('codex', 'claude')";
+const COMPACTED_PROVIDERS: readonly string[] = ["codex", "claude"];
+const COMPACTED_PROVIDERS_SQL = `(${COMPACTED_PROVIDERS.map((provider) => `'${provider}'`).join(", ")})`;
 const COMPACTED_PREFIX = '"sha256:';
 const compactedSql = (column: string) => `substr(${column}, 1, ${COMPACTED_PREFIX.length}) = '${COMPACTED_PREFIX}'`;
 const RETIRED_HISTORY_SQL = `FROM provider_history_imports i
@@ -161,7 +162,7 @@ export class ProviderHistoryStore {
       const turnWasImported = existingTurn !== null && requiredNumberColumn(existingTurn, "imported") === 1;
       const compactedBefore =
         existingTurn !== null &&
-        (existing.provider === "codex" || existing.provider === "claude") &&
+        COMPACTED_PROVIDERS.includes(existing.provider) &&
         this.#hasCompactedItems(db, input.sessionId, input.fragment.turnId);
       let changed =
         !existingTurn ||
