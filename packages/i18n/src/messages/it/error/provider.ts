@@ -446,6 +446,8 @@ export const messages = {
     "Le impostazioni di sicurezza di Windows, come Smart App Control, hanno impedito l'avvio di questo provider. Usa un altro provider.",
   "error.provider.windowsBlockedStart":
     "Windows o un programma di sicurezza del computer che esegue OpenBot potrebbe aver impedito l'avvio di {provider}, ad esempio Smart App Control o un antivirus. Riprova. Se non riesce di nuovo, usa un altro provider.",
+  "error.provider.processLimitStart":
+    "{provider} non è riuscito ad avviarsi, perché il computer o il server che esegue OpenBot non può avviare altri processi in questo momento. Attendi che altri agenti finiscano, poi riprova. Se continua, riavvia OpenBot o aumenta il limite di processi di quel computer o server.",
   "error.provider.windowsBlockedUpdate":
     "Windows o un programma di sicurezza di questo computer, come Smart App Control o un antivirus, ha bloccato un file della nuova versione di {provider}. OpenBot continua a usare la versione attuale.",
   "error.provider.opencodeDatabaseNewer":

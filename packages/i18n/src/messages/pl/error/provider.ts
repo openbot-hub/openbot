@@ -431,6 +431,8 @@ export const messages = {
     "Ustawienia zabezpieczeń systemu Windows, takie jak Inteligentna kontrola aplikacji, nie pozwoliły uruchomić tego dostawcy. Użyj innego dostawcy.",
   "error.provider.windowsBlockedStart":
     "System Windows lub program zabezpieczający na komputerze, na którym działa OpenBot, mógł nie pozwolić uruchomić {provider}, na przykład Inteligentna kontrola aplikacji lub program antywirusowy. Spróbuj ponownie. Jeśli znów się nie uda, użyj innego dostawcy.",
+  "error.provider.processLimitStart":
+    "Nie udało się uruchomić {provider}, ponieważ komputer lub serwer, na którym działa OpenBot, nie może teraz uruchomić więcej procesów. Poczekaj, aż inni agenci skończą, i spróbuj ponownie. Jeśli to się powtarza, uruchom ponownie OpenBot albo zwiększ limit procesów tego komputera lub serwera.",
   "error.provider.windowsBlockedUpdate":
     "System Windows lub program zabezpieczający na tym komputerze, taki jak Inteligentna kontrola aplikacji lub program antywirusowy, zablokował plik nowej wersji {provider}. OpenBot nadal używa obecnej wersji.",
   "error.provider.opencodeDatabaseNewer":

@@ -421,6 +421,8 @@ export const messages = defineMessages("error.provider", {
     "Windows security settings, such as Smart App Control, stopped this provider from starting. Use a different provider.",
   "error.provider.windowsBlockedStart":
     "Windows or a security program on the computer that runs OpenBot may have stopped {provider} from starting, for example Smart App Control or an antivirus program. Try again. If it fails again, use a different provider.",
+  "error.provider.processLimitStart":
+    "{provider} could not start, because the computer or server that runs OpenBot cannot start more processes now. Wait until other agents finish, then try again. If it continues, restart OpenBot, or raise the process limit of that computer or server.",
   "error.provider.windowsBlockedUpdate":
     "Windows or a security program on this computer, such as Smart App Control or an antivirus program, blocked a file of the new {provider} version. OpenBot keeps using the current version.",
   "error.provider.opencodeDatabaseNewer":

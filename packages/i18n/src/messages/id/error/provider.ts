@@ -431,6 +431,8 @@ export const messages = {
     "Pengaturan keamanan Windows seperti Smart App Control mencegah penyedia ini dimulai. Gunakan penyedia lain.",
   "error.provider.windowsBlockedStart":
     "Windows atau program keamanan di komputer yang menjalankan OpenBot mungkin mencegah {provider} dimulai, misalnya Smart App Control atau program antivirus. Coba lagi. Jika gagal lagi, gunakan penyedia lain.",
+  "error.provider.processLimitStart":
+    "{provider} tidak dapat dimulai karena komputer atau server yang menjalankan OpenBot tidak dapat memulai proses lain saat ini. Tunggu hingga agen lain selesai, lalu coba lagi. Jika terus terjadi, mulai ulang OpenBot atau naikkan batas proses komputer atau server itu.",
   "error.provider.windowsBlockedUpdate":
     "Windows atau program keamanan di komputer ini, seperti Smart App Control atau program antivirus, memblokir sebuah file dari versi baru {provider}. OpenBot tetap menggunakan versi saat ini.",
   "error.provider.opencodeDatabaseNewer":

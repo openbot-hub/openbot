@@ -433,6 +433,8 @@ export const messages = {
     "Windows-beveiligingsinstellingen, zoals Slim app-beheer, hebben het starten van deze provider verhinderd. Gebruik een andere provider.",
   "error.provider.windowsBlockedStart":
     "Windows of een beveiligingsprogramma op de computer waarop OpenBot draait, heeft mogelijk het starten van {provider} verhinderd, bijvoorbeeld Slim app-beheer of een antivirusprogramma. Probeer het opnieuw. Gebruik een andere provider als het weer mislukt.",
+  "error.provider.processLimitStart":
+    "{provider} kon niet starten, omdat de computer of server waarop OpenBot draait nu geen processen meer kan starten. Wacht tot andere agents klaar zijn en probeer het opnieuw. Als het blijft gebeuren, start OpenBot opnieuw of verhoog de proceslimiet van die computer of server.",
   "error.provider.windowsBlockedUpdate":
     "Windows of een beveiligingsprogramma op deze computer, zoals Slim app-beheer of een antivirusprogramma, heeft een bestand van de nieuwe versie van {provider} geblokkeerd. OpenBot blijft de huidige versie gebruiken.",
   "error.provider.opencodeDatabaseNewer":

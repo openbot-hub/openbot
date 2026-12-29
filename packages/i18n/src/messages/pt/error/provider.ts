@@ -437,6 +437,8 @@ export const messages = {
     "As configurações de segurança do Windows, como o Controle Inteligente de Aplicativos, impediram que este provedor iniciasse. Use outro provedor.",
   "error.provider.windowsBlockedStart":
     "O Windows ou um programa de segurança do computador que executa o OpenBot pode ter impedido que {provider} iniciasse, por exemplo, o Controle Inteligente de Aplicativos ou um antivírus. Tente de novo. Se falhar outra vez, use outro provedor.",
+  "error.provider.processLimitStart":
+    "{provider} não conseguiu iniciar, porque o computador ou servidor que executa o OpenBot não pode iniciar mais processos agora. Espere outros agentes terminarem e tente de novo. Se continuar, reinicie o OpenBot ou aumente o limite de processos desse computador ou servidor.",
   "error.provider.windowsBlockedUpdate":
     "O Windows ou um programa de segurança deste computador, como o Controle Inteligente de Aplicativos ou um antivírus, bloqueou um arquivo da nova versão do {provider}. O OpenBot continua usando a versão atual.",
   "error.provider.opencodeDatabaseNewer":

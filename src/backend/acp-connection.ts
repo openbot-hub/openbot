@@ -14,17 +14,13 @@ import { type DetachedHelperMatch, endDetachedHelpers, findDetachedHelpers } fro
 import { LineTooLongError, limitLineLength, PROVIDER_LINE_LIMIT_BYTES } from "./jsonl";
 import type { SpawnTarget } from "./process-confinement";
 import { type ProcessLaunch, type StreamedProcess, stopUnspawned } from "./process-launch";
+import { processLimitStart } from "./process-limit-start";
 import { type ProviderClientOperationError, providerFailure, providerSync } from "./provider-client-effects";
 import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP, withParentDeathSignal } from "./provider-process-group";
 import { registerProviderProcess } from "./provider-processes";
 import { type ProviderTempOptions, spawnWithProviderTemp } from "./provider-temp";
 import { createDiagnosticStream } from "./stderr-diagnostics";
-import {
-  reportsWindowsFileBlock,
-  type WindowsBlockedStartError,
-  windowsBlockedStart,
-  withWindowsBlockNamed,
-} from "./windows-file-block";
+import { reportsWindowsFileBlock, windowsBlockedStart, withWindowsBlockNamed } from "./windows-file-block";
 import { endProcessTree } from "./windows-process-tree";
 
 const EXIT_REPORT_WAIT_MS = 2_000;
@@ -35,7 +31,7 @@ const execFileAsync = promisify(execFile);
 interface ProcessEnd {
   ending: string;
   detail: string | null;
-  windowsBlock?: WindowsBlockedStartError | null;
+  startRefusal?: Error | null;
   child?: StreamedProcess;
 }
 export type AcpFailureContext = "beforePrompt" | "serverLost" | "request";
@@ -255,7 +251,9 @@ export class AcpConnection {
         Effect.succeed({
           ending: "it could not start",
           detail: this.options.redact(error.message),
-          windowsBlock: this.options.namesWindowsBlock ? windowsBlockedStart(this.options.label(), error) : null,
+          startRefusal:
+            (this.options.namesWindowsBlock ? windowsBlockedStart(this.options.label(), error) : null) ??
+            processLimitStart(this.options.label(), error),
         }),
       ),
     );
@@ -325,7 +323,7 @@ export class AcpConnection {
           Effect.timeoutOrElse({ duration: EXIT_REPORT_WAIT_MS, orElse: () => Effect.succeed(null) }),
         );
     return yield* providerSync(() => {
-      if (ending?.windowsBlock) return ending.windowsBlock;
+      if (ending?.startRefusal) return ending.startRefusal;
       const exit = ending
         ? new AgentProcessExitError(
             `${this.options.label()} stopped before it answered (${ending.ending}).`,

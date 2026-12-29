@@ -449,6 +449,8 @@ export const messages = {
     "Les paramètres de sécurité de Windows, comme le Contrôle intelligent des applications, ont empêché ce fournisseur de démarrer. Utilisez un autre fournisseur.",
   "error.provider.windowsBlockedStart":
     "Windows ou un logiciel de sécurité de l'ordinateur qui exécute OpenBot a peut-être empêché {provider} de démarrer, par exemple le Contrôle intelligent des applications ou un antivirus. Réessayez. Si l'échec se répète, utilisez un autre fournisseur.",
+  "error.provider.processLimitStart":
+    "{provider} n’a pas pu démarrer, car l’ordinateur ou le serveur qui exécute OpenBot ne peut pas lancer d’autres processus pour le moment. Attendez que d’autres agents aient terminé, puis réessayez. Si cela continue, redémarrez OpenBot ou augmentez la limite de processus de cet ordinateur ou serveur.",
   "error.provider.windowsBlockedUpdate":
     "Windows ou un logiciel de sécurité de cet ordinateur, comme le Contrôle intelligent des applications ou un antivirus, a bloqué un fichier de la nouvelle version de {provider}. OpenBot continue d'utiliser la version actuelle.",
   "error.provider.opencodeDatabaseNewer":

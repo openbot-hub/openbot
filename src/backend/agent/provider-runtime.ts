@@ -97,6 +97,7 @@ import { customProvidersOn, openCodeSignInMessage } from "./../opencode-config";
 import { readOpenCodeGoUsage } from "./../opencode-usage";
 import type { ProcessConfinement } from "../process-confinement";
 import type { RunningProcess } from "../process-launch";
+import { ProcessLimitStartError, processLimitStartOf } from "../process-limit-start";
 import {
   type AccountLoginCompletedResult,
   type AccountReadResult,
@@ -2415,11 +2416,9 @@ export class ProviderRuntime implements ProviderPort {
     );
     if (this.#clients.has(provider)) return;
     const status = this.#status.providers?.find((candidate) => candidate.id === provider);
-    return yield* new ProviderOperationFailed({
-      cause: new Error(
-        status?.message ?? sourceText("error.provider.cliNotReady", { provider: agentProviderName(provider) }),
-      ),
-    });
+    const message =
+      status?.message ?? sourceText("error.provider.cliNotReady", { provider: agentProviderName(provider) });
+    return yield* new ProviderOperationFailed({ cause: processLimitStartOf(message) ?? new Error(message) });
   }).bind(this);
 
   readonly refreshProviders = Effect.fn("ProviderRuntime.refreshProviders")(function* (
@@ -5814,7 +5813,8 @@ export class ProviderRuntime implements ProviderPort {
                 timeout: isProviderTimeout(error),
                 message: shortenDiagnostic(this.#redactMcp(error instanceof Error ? error.message : String(error))),
               });
-              if (stage === "initialize" && cli?.source === "managed" && !isProviderTimeout(error))
+              const processLimited = error instanceof ProcessLimitStartError;
+              if (stage === "initialize" && cli?.source === "managed" && !isProviderTimeout(error) && !processLimited)
                 noteManagedStartFailure(cli.executable);
               const timedOut = isProviderTimeout(error);
               if (timedOut && stage === "initialize" && !options.forAgent)
@@ -5881,7 +5881,7 @@ export class ProviderRuntime implements ProviderPort {
                 const quiet = options.quietWindowsBlock && message === sourceText("error.provider.windowsBlocked");
                 if (alreadyReported || options.forAgent) this.#recordProviderError(provider, failed);
                 else if (!quiet) this.#emitProviderError(provider, "start_failed", failed);
-                if (!(failed instanceof ProviderTempDiskSpaceError) && !unreachable) {
+                if (!(failed instanceof ProviderTempDiskSpaceError) && !unreachable && !processLimited) {
                   if (this.#countStartFailure(provider, message))
                     return stage === "initialize" &&
                       !disposed() &&

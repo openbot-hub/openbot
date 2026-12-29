@@ -388,6 +388,8 @@ export const messages = {
     "การตั้งค่าความปลอดภัยของ Windows เช่น Smart App Control หยุดไม่ให้ผู้ให้บริการนี้เริ่มทำงาน ใช้ผู้ให้บริการอื่น",
   "error.provider.windowsBlockedStart":
     "Windows หรือโปรแกรมความปลอดภัยในคอมพิวเตอร์ที่เรียกใช้ OpenBot อาจหยุดไม่ให้ {provider} เริ่มทำงาน เช่น Smart App Control หรือโปรแกรมป้องกันไวรัส ลองอีกครั้ง หากล้มเหลวอีก ให้ใช้ผู้ให้บริการอื่น",
+  "error.provider.processLimitStart":
+    "{provider} เริ่มทำงานไม่ได้ เพราะคอมพิวเตอร์หรือเซิร์ฟเวอร์ที่เรียกใช้ OpenBot เริ่มโปรเซสเพิ่มไม่ได้ในตอนนี้ รอให้เอเจนต์อื่นทำงานเสร็จ แล้วลองอีกครั้ง หากยังเกิดขึ้นอีก ให้รีสตาร์ท OpenBot หรือเพิ่มขีดจำกัดโปรเซสของคอมพิวเตอร์หรือเซิร์ฟเวอร์นั้น",
   "error.provider.windowsBlockedUpdate":
     "Windows หรือโปรแกรมความปลอดภัยในคอมพิวเตอร์นี้ เช่น Smart App Control หรือโปรแกรมป้องกันไวรัส บล็อกไฟล์ของ {provider} เวอร์ชันใหม่ OpenBot ยังคงใช้เวอร์ชันปัจจุบัน",
   "error.provider.opencodeDatabaseNewer":

@@ -33,6 +33,7 @@ import { encodedAfterProvider, listedModelValue } from "./encoded-model-id";
 import { JsonLineDecoder, LineTooLongError } from "./jsonl";
 import { codexHomeDirectory, type SpawnTarget } from "./process-confinement";
 import { type ProcessLaunch, type StreamedProcess, stopUnspawned } from "./process-launch";
+import { processLimitStart } from "./process-limit-start";
 import {
   type AppServerNotification,
   type AppServerRequest,
@@ -418,7 +419,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       if (processCrash && performance.now() - processCrash.at > SURVIVED_CRASH_MS) processCrash = null;
     });
 
-    child.once("error", (error) => this.#fail(error, child));
+    child.once("error", (error) => this.#fail(processLimitStart(agentProviderName("codex"), error) ?? error, child));
     child.once("exit", (code, signal) => {
       if (!signal && code === 0) return this.#fail(new Error(CODEX_CLEAN_EXIT), child);
       const ending = signal ? `signal ${signal}` : `code ${code ?? "unknown"}`;

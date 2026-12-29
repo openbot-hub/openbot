@@ -381,6 +381,8 @@ export const messages = {
   "error.provider.windowsBlocked": "Windows 安全設定（例如智慧應用控制）阻止了此供應商啟動。請使用其他供應商。",
   "error.provider.windowsBlockedStart":
     "執行 OpenBot 的電腦上的 Windows 或安全程式（例如智慧應用控制或防毒軟體）可能阻止了 {provider} 啟動。請重試。如果再次失敗，請使用其他供應商。",
+  "error.provider.processLimitStart":
+    "{provider} 無法啟動，因為執行 OpenBot 的電腦或伺服器現在無法啟動更多程序。請等待其他智慧體完成，然後重試。如果問題持續，請重新啟動 OpenBot，或提高該電腦或伺服器的程序上限。",
   "error.provider.windowsBlockedUpdate":
     "Windows 或此電腦上的安全程式（例如智慧應用控制或防毒軟體）阻止了 {provider} 新版本的一個檔案。OpenBot 會繼續使用目前版本。",
   "error.provider.opencodeDatabaseNewer":
