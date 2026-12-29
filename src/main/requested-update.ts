@@ -377,14 +377,25 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     const schedule = this.#schedule;
     if (!schedule || this.#updater.getStatus().phase !== "ready" || this.#readyIgnoring(schedule) === null) return;
     const policy = schedule.memberId === null ? this.#unattended : null;
-    const checkRelease = schedule.memberId === null ? this.#checkAutomaticRelease : null;
+    const checkRelease = this.#checkAutomaticRelease;
     const automaticCheck =
       policy !== null
         ? () => policy.findRefusal(this.#required)
-        : checkRelease !== null
+        : schedule.memberId === null && checkRelease !== null
           ? () => checkRelease(this.#required).pipe(Effect.map((reason) => (reason ? { reason, retry: true } : null)))
           : null;
     if (automaticCheck && !(yield* this.#passesAutomaticCheck(schedule, automaticCheck))) return;
+    if (schedule.memberId !== null && checkRelease !== null) {
+      const refusal = yield* checkRelease(true);
+      if (this.#schedule !== schedule || this.#installing) return;
+      if (this.#updater.getStatus().phase !== "ready") return;
+      if (refusal === "not_offered") {
+        this.#setRefusal(refusal);
+        this.#installFailed(schedule, new Error(sourceText("error.update.notReady")));
+        return;
+      }
+      if (refusal === null) this.#setRefusal(null);
+    }
     const unattended = yield* Effect.result(this.#updater.assertUnattendedInstall());
     if (this.#schedule !== schedule || this.#installing) return;
     if (Result.isFailure(unattended)) {
@@ -565,7 +576,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   #publish(): void {
     const schedule = this.#schedule;
     const quiet =
-      schedule?.memberId === null && (this.#unattended !== null || schedule.waitingFor.includes(RELEASE_CHECK_REASON));
+      schedule?.memberId === null && (this.#unattended !== null || Boolean(this.#updater.getStatus().automaticRefusal));
     this.#announceState(schedule && !quiet ? "waiting" : "none");
     this.#publishing = true;
     try {

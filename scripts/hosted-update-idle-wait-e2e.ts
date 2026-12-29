@@ -775,6 +775,7 @@ await memberApp.close();
 rmSync(DESKTOP, { recursive: true, force: true });
 
 let hostedReleaseRefusal: AutomaticUpdateRefusal | null = "not_offered";
+let pausedHostedBusy = false;
 const pausedHostedUpdater = new StagedReleaseUpdater();
 const pausedHostedLog: string[] = [];
 const pausedHostedAnnounced: HostRestartState[] = [];
@@ -783,7 +784,7 @@ const pausedHosted = new RequestedUpdate({
   describeReadiness: () =>
     checkRestartReadiness(
       readinessInput({
-        agentTurn: false,
+        agentTurn: pausedHostedBusy,
         browserView: false,
         remoteDesktop: false,
         browserControls: 0,
@@ -818,7 +819,25 @@ assert.equal(
   "none",
   "A refused hosted automatic install kept the restart announcement open.",
 );
+pausedHostedBusy = true;
+await until(
+  "the refused hosted release to see busy work without announcing waiting",
+  () => pausedHostedUpdater.status.scheduledRestart?.waitingFor.includes("agent-turn") === true,
+);
+assert.equal(
+  pausedHostedAnnounced.at(-1),
+  "none",
+  "A refused hosted release re-announced a waiting restart while busy.",
+);
+pausedHostedBusy = false;
+await Effect.runPromise(pausedHosted.start({ id: "member-1", name: "Alice" }, "now"));
+await until(
+  "the member install of a paused hosted release to fail without restarting",
+  () => pausedHosted.snapshot().errorCode === "install_failed" && pausedHosted.snapshot().restart === null,
+);
+assert.equal(pausedHostedUpdater.installs, 0, "A member install restarted the server for a paused release.");
 hostedReleaseRefusal = null;
+await Effect.runPromise(pausedHosted.start({ id: "member-1", name: "Alice" }, "now"));
 await until("the hosted install after unpause", () => pausedHostedUpdater.installs === 1);
 await Effect.runPromise(pausedHosted.dispose());
 

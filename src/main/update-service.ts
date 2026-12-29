@@ -660,7 +660,10 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       if (Result.isFailure(checked)) return "check_failed";
       if (this.#downloadedVersion !== version || !this.#canInstall()) return "not_ready";
       const result = checked.success;
-      if (!result?.isUpdateAvailable) return "not_offered";
+      if (!result?.isUpdateAvailable) {
+        if (options.required && this.#rolloutMiss === version) return null;
+        return "not_offered";
+      }
       if (result.updateInfo.version !== version) {
         if (!isNewerRelease(result.updateInfo.version, version)) return "not_offered";
         this.#replaceDownload(result);

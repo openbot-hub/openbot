@@ -1033,11 +1033,12 @@ gh workflow run release-rollout.yml --ref main -f tag=vX.Y.Z -f percentage=0
 Installs that do not have the release yet stop getting it at their next check, also when a person
 asks for the check. A pause does not stop these:
 
-- An install that already downloaded the release keeps it ready. It installs the release at its
-  next restart: by the user, by an idle restart that the user asked for, or by an update that the
-  admin of a joined server asked for. An [automatic install](#automatic-installs) reads the feed again
-  and does not install a paused release. On macOS, one gap stays: after OpenBot gives the release to
-  the macOS installer, the next quit installs it.
+- A desktop install that already downloaded the release keeps it ready. It installs the release at
+  its next restart: by the user, or by an idle restart that the user asked for. An
+  [automatic install](#automatic-installs) reads the feed again and does not install a paused
+  release, and a server install request also checks the feed again and refuses a paused (`0%`)
+  release. On macOS, one gap stays: after OpenBot gives the release to the macOS installer, the next
+  quit installs it.
 - New downloads from the website, Nix, the Docker `latest` image, and newly created hosted servers.
   These do not read `stagingPercentage` (see [Servers and Docker](#servers-and-docker)).
 - The Discord announcement. It says that the release is out when the release is published.

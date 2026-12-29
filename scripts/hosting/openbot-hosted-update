@@ -672,14 +672,18 @@ request() {
   keeper=$!
   "$INSTALL/hosted/openbot-hosted-update" stage --requested || status=$?
   if [ "$install" -eq 1 ]; then
-    status=0
-    trap '[ ! -e "$INSTALL/.applying" ] || "$INSTALL/hosted/openbot-hosted-update" apply || true
-      systemctl start --no-block openbot.service' EXIT
-    trap 'exit 1' TERM
-    if systemctl stop openbot.service; then
-      "$INSTALL/hosted/openbot-hosted-update" apply || status=$?
-    else
+    if [ -z "$(staged_version)" ] && [ ! -e "$INSTALL/.applying" ]; then
       status=1
+    else
+      status=0
+      trap '[ ! -e "$INSTALL/.applying" ] || "$INSTALL/hosted/openbot-hosted-update" apply || true
+        systemctl start --no-block openbot.service' EXIT
+      trap 'exit 1' TERM
+      if systemctl stop openbot.service; then
+        "$INSTALL/hosted/openbot-hosted-update" apply || status=$?
+      else
+        status=1
+      fi
     fi
   fi
   kill "$keeper" 2>/dev/null || true

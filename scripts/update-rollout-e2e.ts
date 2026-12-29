@@ -1095,5 +1095,142 @@ async function hostedServerRolloutChecks(rootDir: string, linuxManifest: string)
     assert.equal(bashResult.status === 0, expected, `openbot-hosted-update boundary ${id} @ ${pct}%`);
   }
 
-  return { adapterChecks, scriptChecks, boundaryPairs: boundaryPairs.length };
+  const pausedRequestDir = join(hostedDir, "paused-request");
+  const pausedRequestInstall = join(pausedRequestDir, "install");
+  const pausedRequestRequests = join(pausedRequestDir, "requests");
+  const pausedRequestScratch = join(pausedRequestDir, "scratch");
+  await mkdir(join(pausedRequestInstall, "app"), { recursive: true });
+  await mkdir(join(pausedRequestInstall, "hosted"), { recursive: true });
+  await mkdir(join(pausedRequestInstall, "staged"), { recursive: true });
+  await mkdir(pausedRequestRequests, { recursive: true });
+  await mkdir(pausedRequestScratch, { recursive: true });
+  await writeFile(join(pausedRequestInstall, "app", "openbot"), "#!/bin/sh\n", { mode: 0o755 });
+  await writeFile(join(pausedRequestInstall, "app", "openbot.desktop"), "[Desktop Entry]\nX-AppImage-Version=0.66.0\n");
+  await writeFile(
+    join(pausedRequestInstall, "staged", "openbot.desktop"),
+    `[Desktop Entry]\nX-AppImage-Version=${VERSION}\n`,
+  );
+  await writeFile(join(pausedRequestInstall, "staged.ready"), `${VERSION}\n`);
+  await writeFile(join(pausedRequestInstall, "hosted", "rollout-id"), `${insideId}\n`);
+  await writeFile(
+    join(pausedRequestInstall, "hosted", "openbot-hosted-update"),
+    [
+      "#!/usr/bin/env bash",
+      "set -euo pipefail",
+      `source "${hostedUpdateScript}"`,
+      `INSTALL="${pausedRequestInstall}"`,
+      `ROLLOUT_ID_FILE="${join(pausedRequestInstall, "hosted", "rollout-id")}"`,
+      `SCRATCH="${pausedRequestScratch}"`,
+      `STATE="${join(pausedRequestScratch, "state")}"`,
+      "uname() { echo x86_64; }",
+      `fetch() { cat "${join(pausedRequestDir, "manifest.yml")}"; }`,
+      'shift; stage "$@"',
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  await writeFile(join(pausedRequestDir, "manifest.yml"), manifestFor(0));
+  await writeFile(join(pausedRequestRequests, "update-install"), "");
+  const systemctlLog = join(pausedRequestDir, "systemctl.log");
+  await writeFile(systemctlLog, "");
+  const pausedRequestResult = run(
+    "bash",
+    [
+      "-c",
+      [
+        "set -euo pipefail",
+        'source "$1"',
+        'INSTALL="$2"',
+        'REQUESTS="$3"',
+        'STATE="$4/state"',
+        'SYSTEMCTL_LOG="$5"',
+        'systemctl() { echo "$*" >>"$SYSTEMCTL_LOG"; }',
+        "request",
+      ].join("\n"),
+      "paused-request-e2e",
+      hostedUpdateScript,
+      pausedRequestInstall,
+      pausedRequestRequests,
+      pausedRequestScratch,
+      systemctlLog,
+    ],
+    { allowFailure: true },
+  );
+  assert.notEqual(pausedRequestResult.status, 0, "request() must fail when a paused release leaves nothing staged");
+  assert.equal(
+    (await readFile(systemctlLog, "utf8")).trim(),
+    "",
+    "request() must not stop openbot for a paused release",
+  );
+  assert.equal(
+    await readFile(join(pausedRequestInstall, "staged.ready"), "utf8").then(
+      () => true,
+      () => false,
+    ),
+    false,
+    "request() must discard the paused staged copy",
+  );
+
+  let refusalPercentage = 100;
+  const refusalRequests = join(hostedDir, "refusal-requests");
+  const refusalScratch = join(hostedDir, "refusal-scratch");
+  await mkdir(refusalRequests, { recursive: true });
+  await mkdir(refusalScratch, { recursive: true });
+  const refusalStagedReady = join(hostedDir, "refusal-staged.ready");
+  const refusalAdapter = new HostedUpdateAdapter({
+    currentVersion: "0.66.0",
+    arch: "x64",
+    rolloutIdPath: outsideFile,
+    paths: { requests: refusalRequests, stagedReady: refusalStagedReady, state: join(refusalScratch, "state") },
+    pollIntervalMs: 5,
+    fetch: async () => new Response(manifestFor(refusalPercentage), { status: 200 }),
+  });
+  const refusalService = new UpdateService(refusalAdapter, {
+    currentVersion: "0.66.0",
+    enabled: true,
+    autoDownload: false,
+    beforeInstall: async () => undefined,
+    platform: "linux",
+    initialCheckDelayMs: 60_000,
+  });
+  try {
+    refusalService.start(false);
+    await Effect.runPromise(refusalService.checkForUpdates());
+    await writeFile(refusalStagedReady, `${VERSION}\n`);
+    const stagePromise = Effect.runPromise(refusalService.downloadUpdate());
+    const stageFile = join(refusalRequests, "update-stage");
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      if (
+        await readFile(stageFile).then(
+          () => true,
+          () => false,
+        )
+      ) {
+        await rm(stageFile, { force: true });
+        break;
+      }
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 5));
+    }
+    await stagePromise;
+    refusalPercentage = 10;
+    assert.equal(
+      await Effect.runPromise(refusalService.findReleaseRefusal({ required: false, minimumAgeMs: 0 })),
+      "not_offered",
+      "automatic server check refuses a 10% release outside rollout",
+    );
+    assert.equal(
+      await Effect.runPromise(refusalService.findReleaseRefusal({ required: true, minimumAgeMs: 0 })),
+      null,
+      "required/requested server check allows a 10% release outside rollout",
+    );
+    refusalPercentage = 0;
+    assert.equal(
+      await Effect.runPromise(refusalService.findReleaseRefusal({ required: true, minimumAgeMs: 0 })),
+      "not_offered",
+      "required/requested server check refuses a paused 0% release",
+    );
+  } finally {
+    await Effect.runPromise(refusalService.stop());
+  }
+
+  return { adapterChecks, scriptChecks, pausedRequestSkipsStop: true, boundaryPairs: boundaryPairs.length };
 }
