@@ -482,6 +482,9 @@ import type {
   EmailSignatureDefault,
   EmailSignatureInput,
   EmailSignatureResult,
+  EmailSignInInput,
+  EmailSignInPasteInput,
+  EmailSignInResult,
   EmailSuggestInput,
   EmailSuggestResult,
   EmailTemplateInput,
@@ -631,6 +634,8 @@ import type {
   SetNotificationExceptionInput,
 } from "./ipc-notification-rules";
 import type {
+  AgentPictureReply,
+  AgentPictureRequest,
   NotificationOpenedEvent,
   NotificationPreference,
   WorkflowNotificationOpenedEvent,
@@ -1233,6 +1238,7 @@ export const IPC_ENDPOINTS = {
   screenAsk: {
     configure: request<ScreenAskWorkspace | null, GlobalShortcutStatus>()("screen-ask:configure"),
     previewShortcut: request<GlobalShortcutKey | null, GlobalShortcutStatus>()("screen-ask:preview-shortcut"),
+    shortcutTaken: event<undefined>()("screen-ask:shortcut-taken"),
     open: request<ChatWindowTarget, void>()("screen-ask:open"),
     takeSnapshot: request<undefined, ScreenAskSnapshot>()("screen-ask:take-snapshot"),
     ready: request<undefined, void>()("screen-ask:ready"),
@@ -1973,6 +1979,8 @@ export const IPC_ENDPOINTS = {
     followUpsOpened: event<{ serverId: string }>()("notifications:follow-ups-opened-event"),
     followUpsNotice: event<{ serverId: string }>()("notifications:follow-ups-notice-event"),
     workflowOpened: event<WorkflowNotificationOpenedEvent>()("notifications:workflow-opened-event"),
+    agentPictureRequested: event<AgentPictureRequest>()("notifications:agent-picture-requested-event"),
+    answerAgentPicture: request<AgentPictureReply, void>()("notifications:answer-agent-picture"),
   },
   agent: {
     getStatus: scopedQuery<AgentStatus>()("agent:get-status"),
@@ -2260,6 +2268,11 @@ export const IPC_ENDPOINTS = {
     overview: scopedQuery<EmailOverview>()("email:overview"),
     detect: scopedRequest<EmailDetectInput, EmailDetectResult>()("email:detect"),
     addAccount: scopedRequest<EmailAccountInput, EmailAccountResult>()("email:add-account"),
+    signIn: scopedRequest<EmailSignInInput, EmailSignInResult>()("email:sign-in"),
+    signInPage: scopedRequest<EmailSignInInput, McpSignInRelayPage | null>()("email:sign-in-page"),
+    openSignIn: scopedRequest<EmailSignInInput, void>()("email:open-sign-in"),
+    pasteSignIn: scopedRequest<EmailSignInPasteInput, void>()("email:paste-sign-in"),
+    cancelSignIn: scopedRequest<EmailSignInInput, void>()("email:cancel-sign-in"),
     updateAccount: scopedRequest<EmailAccountPatch, EmailAccountResult>()("email:update-account"),
     removeAccount: scopedRequest<EmailAccountRef, EmailApplyResult>()("email:remove-account"),
     list: scopedRequest<EmailListInput, EmailListPage>()("email:list"),

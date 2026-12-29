@@ -8,8 +8,6 @@ export const messages = {
   "mobile.server.remoteDesktop.unlockPrompt": "יש לבטל את הנעילה כדי לשלוט במחשב",
   "mobile.server.remoteDesktop.connecting": "מתחבר למחשב…",
   "mobile.server.remoteDesktop.unsupported": "השרת הזה לא יכול לשתף את המסך שלו. יש לעדכן את OpenBot במחשב.",
-  "mobile.server.remoteDesktop.notReady":
-    "שולחן עבודה מרוחק לא הוגדר במחשב הזה. יש להגדיר אותו ב-OpenBot במחשב, בהגדרות.",
   "mobile.server.remoteDesktop.offline": "השרת לא מחובר. אפשר לנסות שוב כשהוא יהיה מקוון.",
   "mobile.server.remoteDesktop.appUpdate": "יש לעדכן את האפליקציה כדי לשלוט במחשב.",
   "mobile.server.remoteDesktop.streamNotReady": "המחשב לא שלח את המסך שלו. אפשר לנסות שוב.",
@@ -678,7 +676,8 @@ export const messages = {
   "mobile.server.settings.turnLimitsSaveFailed": "לא ניתן לשמור את מגבלת השרשורים. אפשר לנסות שוב.",
   "mobile.server.settings.turnLimitsUnsupported": "יש לעדכן את OpenBot בשרת הזה כדי לשנות כאן את מגבלת השרשורים שלו.",
   "mobile.server.settings.agentTaskLimit": "שרשורים במקביל לכל סוכן",
-  "mobile.server.settings.agentTaskLimitDescription": "כמה שרשורים כל סוכן ללא מגבלה משלו יכול להריץ בו־זמנית.",
+  "mobile.server.settings.agentTaskLimitDescription":
+    "כמה שרשורים כל סוכן ללא מגבלה משלו יכול להריץ בו־זמנית. מעל 8, סוכן יכול גם להתחיל יותר שרשורים בעצמו.",
   "mobile.server.settings.agentTaskLimitDefault": "ברירת מחדל ({count})",
   "mobile.server.settings.agentLimit": "סוכנים בשרת הזה",
   "mobile.server.settings.agentLimitDescription": {
@@ -855,7 +854,8 @@ export const messages = {
   "mobile.server.vault.loading": "טוען את הכספת…",
   "mobile.server.vault.loadFailed": "לא ניתן לקרוא את הכספת של השרת הזה.",
   "mobile.server.vault.statusUnavailable": "ל-{host} אין אחסון לסודות, ולכן הכספת שלו לא יכולה לשמור פריטים.",
-  "mobile.server.vault.statusUnreadable": "קובץ הכספת ב-{host} אינו קריא. יש לאפס את הכספת ב-OpenBot ב-{host}.",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot ב-{host} אינו יכול לקרוא את קובץ הכספת. ב-{host}, יש לבטל את הנעילה של מחזיק המפתחות של המערכת, ואז לצאת מ-OpenBot ולפתוח אותו שוב. יש לאפס שם את הכספת רק אם זה לא עוזר.",
   "mobile.server.vault.description":
     "סוכנים ב-{host} משתמשים בפריטים האלה כדי להתחבר, לשלם ולמלא טפסים. סיסמאות, מספרי כרטיס וקודי אבטחה נשארים ב-{host}. הטלפון הזה לא יכול להציג אותם.",
   "mobile.server.vault.logins": "התחברויות",

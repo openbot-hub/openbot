@@ -243,6 +243,13 @@ const DOWNLOAD_DEADLINE_MS = 15 * 60_000;
 const MENTION_MARKERS = /[\uE000-\uE001]/g;
 const RESULT_REPORT = /^\s*[*_]*Status:?[*_]*:?\s*(?:done|partial|blocked)\b/i;
 const PROVIDER_WARNING_LINE = /^\s*⚠/;
+const SILENCE_NOTE_LIMIT = 160;
+const DASHES_OR_DOTS = /^[-–—.…\s]+$/;
+const BRACKETED_NOTE = /^\(([^()]+)\)$|^\[([^[\]]+)\]$/;
+const TURN_ENDED_EMPTY =
+  /^(?:I(?:['’]ve| have|['’]m| am)? )?(?:end|ended|ending|finished|finishing) (?:the|this|my) turn (?:with no|without(?: an?| any)?) (?:text|reply|answer|response|message|output)(?:,? (?:as|per) [^.!?]+)?$/i;
+const EMPTY_OUTPUT =
+  /^(?:no (?:output|text|reply)|(?:intentionally )?empty (?:output|text|reply|answer|response|message)(?: ?[:;,–—-] ?[^.!?]+)?)$/i;
 
 export class MessagingService {
   readonly #locale: () => TranslatedLocale;
@@ -2430,7 +2437,9 @@ export class MessagingService {
         posted: true as const,
         messageId,
         ...(guildId ? { url: `https://discord.com/channels/${guildId}/${target.platformChannelId}/${messageId}` } : {}),
-        ...(pinged.length ? { ping: { userIds: pinged, text } } : directPing(text)),
+        ...(pinged.length
+          ? { ping: { userIds: pinged, text, platformChannelId: target.platformChannelId } }
+          : directPing(text)),
       })),
       Effect.catch((failure) => {
         const reason = refusal(failure, live.record.platform);
@@ -3312,7 +3321,11 @@ const WHATSAPP_ALLOWED_PLACES =
 const DISCORD_PLACES_NOTE =
   "This list has only the Discord channels and threads where OpenBot can post, and Discord gives it new at each call. A private channel shows only when the OpenBot app, or a role that it has, can view the channel and send messages in it. When the user gives that access, the channel shows in the next list. OpenBot does not need to connect again.";
 
+const SLACK_DIRECT_MESSAGES =
+  "This list has only channels. A direct message never shows in it, also after the person writes to OpenBot. To send a direct message, call messaging_post with the Slack member ID of the person (U...) as the place. The person does not have to write first, and gets the message from the OpenBot app. When you do not have the member ID, do not guess it: ask the user to open the profile of the person in Slack, click ⋮, then Copy member ID. For a routine, keep the ID in its prompt. messaging_history does not read direct messages.";
+
 const PLACES_NOTES: Partial<Record<MessagingPlatform, string>> = {
+  slack: SLACK_DIRECT_MESSAGES,
   whatsapp: WHATSAPP_ALLOWED_PLACES,
   telegram: TELEGRAM_LINKED_CHATS,
   discord: DISCORD_PLACES_NOTE,
@@ -3642,6 +3655,21 @@ function isProviderWarningAfterQuietLine(lines: readonly string[]): boolean {
   return lines.length === 2 && isQuietLine(first ?? "") && PROVIDER_WARNING_LINE.test(second ?? "");
 }
 
+function isSilenceNote(answer: string): boolean {
+  const text = answer.trim();
+  if (text === "" || text.length > SILENCE_NOTE_LIMIT || text.includes("\n")) return false;
+  if (DASHES_OR_DOTS.test(text)) return true;
+  const line = withoutNoteEdges(text);
+  const bracketed = BRACKETED_NOTE.exec(line);
+  if (!bracketed) return TURN_ENDED_EMPTY.test(line);
+  const note = withoutNoteEdges(bracketed[1] ?? bracketed[2] ?? "");
+  return TURN_ENDED_EMPTY.test(note) || EMPTY_OUTPUT.test(note);
+}
+
+function withoutNoteEdges(text: string): string {
+  return text.replace(/^[`*_"'\s]+|[`*_"'.\s]+$/g, "");
+}
+
 function token(): string {
   return randomBytes(16).toString("hex");
 }
@@ -3712,7 +3740,8 @@ function finalPost(
       ? delegated(true)
       : null;
   if (quietHandoff) return { answer: false, text: quietHandoff, status: "delegated", reaction };
-  if (activity.answer && isQuietAnswer(activity.answer) && whatsapp)
+  const heldNote = quiet && activity.link.isDirect && activity.answer !== null && isSilenceNote(activity.answer);
+  if (activity.answer && (isQuietAnswer(activity.answer) || heldNote) && whatsapp)
     return reacts && handled()
       ? { answer: false, text: "", reaction }
       : { answer: false, text: "", reaction: null, ...(reacts ? { clearsReceived: true } : {}) };

@@ -728,6 +728,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "In Arbeit",
   "mobile.chat.queue.replyState.replied": "Beantwortet",
   "mobile.chat.queue.replyState.failed": "Fehlgeschlagen",
+  "mobile.chat.queue.replyState.interrupted": "Unterbrochen",
   "mobile.chat.queue.repliesReadNext": "{name} liest als Nächstes die Antworten.",
   "mobile.chat.queue.repliesWaitForAll": "{name} liest die Antworten, wenn alle Teammitglieder fertig sind.",
   "mobile.chat.queue.repliesHide": "Diese Liste ausblenden",
@@ -848,12 +849,17 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Einmal teilen",
   "mobile.chat.healthRequest.save": "Einmal speichern",
   "mobile.chat.healthRequest.alwaysAllow": "Immer erlauben",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Diese Routine immer erlauben",
   "mobile.chat.healthRequest.decline": "Nicht teilen",
   "mobile.chat.healthRequest.declineSave": "Nicht speichern",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Dieser Agent liest deine Daten aus Apple Health ohne Nachfrage, während du die App nutzt.",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "Dieser Agent speichert ohne Nachfrage in Apple Health, während du die App nutzt.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Diese Routine liest deine Daten aus Apple Health ohne Nachfrage, während dieser Chat geöffnet ist.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Diese Routine speichert ohne Nachfrage in Apple Health, während dieser Chat geöffnet ist.",
   "mobile.chat.healthRequest.askEveryTime": "Jedes Mal fragen",
   "mobile.chat.healthRequest.reading": "Apple Health wird gelesen …",
   "mobile.chat.healthRequest.loading": "Apple-Health-Anfrage wird geladen …",

@@ -12,11 +12,13 @@ import {
 } from "@openbot/contracts/ipc";
 import { AGENT_INSTALL_CAPABILITY, AGENT_INSTALL_ROUTES } from "@openbot/contracts/team-protocol/agent-install-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect, Exit, Schema } from "effect";
+import { Cause, Effect, Exit, Schema } from "effect";
 import { zipSync } from "fflate";
 import { runLocalSkillTool } from "../src/backend/agent/skill-tools";
+import { ToolOperationFailed } from "../src/backend/agent/tool-operation";
 import { AgentLifecycleFailed } from "../src/backend/agent-service";
 import { AgentTemplateService } from "../src/main/agent-template-service";
+import { CentralAuthOperationError } from "../src/main/central-auth-effects";
 import { localSkillLearner } from "../src/main/local-skill-learner";
 import { LocalSkillLibrary } from "../src/main/local-skill-library";
 import { localSkillTools } from "../src/main/local-skill-tools";
@@ -51,6 +53,10 @@ const decodeLock = Schema.decodeUnknownSync(
 
 const decodeNotice = Schema.decodeUnknownSync(Schema.Struct({ notice: Schema.optional(Schema.String) }));
 
+const decodeInstructionsFile = Schema.decodeUnknownSync(
+  Schema.Struct({ state: Schema.String, instructionsFile: Schema.optional(Schema.String) }),
+);
+
 const SLUG = "report-format";
 const ROOTS = [".agents/skills", ".claude/skills"];
 const skillFile = (body: string) =>
@@ -58,6 +64,8 @@ const skillFile = (body: string) =>
 const V1 = skillFile("1. Collect the numbers.\n2. Write a long summary.");
 const V2 = skillFile("1. Collect the numbers.\n2. Write three bullets, no summary.");
 const V3 = skillFile("1. Collect the numbers from the CSV column `total_eur`.\n2. Write three bullets, no summary.");
+
+const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 
 const namedSkill = (name: string, body: string) => `---\nname: ${name}\ndescription: Write a report.\n---\n${body}\n`;
 
@@ -368,17 +376,21 @@ async function main(): Promise<void> {
   const learnerWorkspace = join(base, "learner");
   const repairWorkspace = join(base, "repair");
   const pathsWorkspace = join(base, "paths");
+  const readerWorkspace = join(base, "reader");
   await mkdir(callerWorkspace);
   await mkdir(otherWorkspace);
   await mkdir(learnerWorkspace);
   await mkdir(repairWorkspace);
   await mkdir(pathsWorkspace);
-  const agents = [
+  await mkdir(readerWorkspace);
+  const agents: AgentSummary[] = [
     agent("caller", callerWorkspace),
     agent("other", otherWorkspace),
     agent("learner", learnerWorkspace),
     agent("repair", repairWorkspace),
     agent("paths", pathsWorkspace),
+    agent("reader", readerWorkspace),
+    { ...agent("claude-reader", readerWorkspace), provider: "claude" },
   ];
   const library = new LocalSkillLibrary(join(base, "library"), () => agents);
   const network = () => Effect.die(new Error("A local skill must not use the marketplace."));
@@ -520,6 +532,151 @@ async function main(): Promise<void> {
       for (const root of ROOTS)
         assert.equal(await readFile(join(repairWorkspace, root, "damaged-check/SKILL.md"), "utf8"), skill("Last."));
     });
+
+    await scenario("read_local_skill points to an installed Marketplace skill", async () => {
+      const offline = () =>
+        Effect.fail(new CentralAuthOperationError({ cause: new Error("The marketplace is offline.") }));
+      const readerTools = localSkillTools(
+        new SkillMarketplaceService(
+          { requestAuthorized: offline, downloadAuthorized: offline, resolveApiUrl: (value) => value },
+          () => agents,
+          () => Effect.void,
+          library,
+        ),
+      );
+      const readAs = (agentId: string, args: unknown) =>
+        Effect.runPromiseExit(runLocalSkillTool(readerTools, agentId, "read_local_skill", args, () => agentId));
+      const read = (args: unknown) => readAs("reader", args);
+      const entry = (slug: string, enabled: boolean) => ({
+        skillId: `openbot-curated-skill-${slug}`,
+        slug,
+        name: slug,
+        version: 1,
+        bundleSha256: hash(slug),
+        receiptId: `receipt-${slug}`,
+        files: { "SKILL.md": hash(V1) },
+        enabled,
+      });
+      for (const root of ROOTS) await writeSkill(readerWorkspace, `${root}/notes`, V1);
+      await writeSkill(readerWorkspace, ".openbot/skills-disabled/drafts", V1);
+      await writeSkill(readerWorkspace, ".claude/skills/damaged", V2);
+      await writeFile(
+        join(readerWorkspace, ".openbot/skills-lock.json"),
+        JSON.stringify({
+          version: 1,
+          skills: {
+            "openbot-curated-skill-notes": entry("notes", true),
+            "openbot-curated-skill-drafts": entry("drafts", false),
+            "openbot-curated-skill-damaged": { ...entry("damaged", true), version: "1" },
+          },
+        }),
+      );
+
+      const enabled = await read({ skillId: "openbot-curated-skill-notes" });
+      assert.ok(Exit.isSuccess(enabled));
+      assert.deepEqual(enabled.value, {
+        id: "openbot-curated-skill-notes",
+        name: "notes",
+        origin: "marketplace",
+        enabled: true,
+        state: "installed",
+        installedVersion: 1,
+        instructionsFile: ".agents/skills/notes/SKILL.md",
+      });
+      assert.equal(await readFile(join(readerWorkspace, ".agents/skills/notes/SKILL.md"), "utf8"), V1);
+
+      const disabled = await read({ skillId: "openbot-curated-skill-drafts" });
+      assert.ok(Exit.isSuccess(disabled));
+      assert.deepEqual(disabled.value, {
+        id: "openbot-curated-skill-drafts",
+        name: "drafts",
+        origin: "marketplace",
+        enabled: false,
+        state: "installed",
+        installedVersion: 1,
+      });
+
+      const otherRevision = await read({ skillId: "openbot-curated-skill-notes", revision: 2 });
+      assert.ok(Exit.isFailure(otherRevision));
+      assert.ok(String(otherRevision.cause).includes("Skill not found."));
+
+      const fileOf = async (agentId: string) => {
+        const exit = await readAs(agentId, { skillId: "openbot-curated-skill-notes" });
+        assert.ok(Exit.isSuccess(exit));
+        return decodeInstructionsFile(exit.value);
+      };
+      const claudeCopy = ".claude/skills/notes/SKILL.md";
+      await rm(join(readerWorkspace, claudeCopy));
+      assert.deepEqual(await fileOf("reader"), { state: "needs-repair" });
+      await writeFile(join(readerWorkspace, claudeCopy), V2);
+      assert.deepEqual(await fileOf("reader"), {
+        state: "modified",
+        instructionsFile: ".agents/skills/notes/SKILL.md",
+      });
+      assert.deepEqual(await fileOf("claude-reader"), { state: "modified", instructionsFile: claudeCopy });
+      await rm(join(readerWorkspace, ".agents/skills/notes"), { recursive: true });
+      assert.deepEqual(await fileOf("reader"), { state: "modified", instructionsFile: claudeCopy });
+
+      const damaged = await read({ skillId: "openbot-curated-skill-damaged" });
+      assert.ok(Exit.isSuccess(damaged));
+      assert.deepEqual(damaged.value, {
+        id: "openbot-curated-skill-damaged",
+        name: "damaged",
+        origin: "marketplace",
+        enabled: true,
+        state: "modified",
+        installedVersion: 0,
+        problem: sourceText("error.skill.recordDamaged"),
+      });
+
+      const missing = await read({ skillId: "openbot-curated-skill-missing" });
+      assert.ok(Exit.isFailure(missing));
+      assert.ok(String(missing.cause).includes("Skill not found."));
+
+      const local = await read({ skillId });
+      assert.ok(Exit.isSuccess(local) && "archivePath" in local.value);
+    });
+
+    await scenario(
+      "a skill id with a wrong or missing character names the near skill and changes nothing",
+      async () => {
+        const last = skillId.slice(-1);
+        const before = await installed(callerWorkspace);
+        const revisions = await Effect.runPromise(library.revisions(skillId));
+        for (const id of [`${skillId.slice(0, -1)}${last === "0" ? "1" : "0"}`, skillId.slice(0, -1)]) {
+          const { name } = await Effect.runPromise(library.get(skillId));
+          const near = sourceText("error.skill.localIdNear", { id, name: JSON.stringify(name), nearId: skillId });
+          const calls: [string, object][] = [
+            ["read_local_skill", {}],
+            ["revise_skill", { expectedRevision: Math.max(...revisions), sourcePath: "drafts/v2" }],
+            ["install_local_skill", { revision: 1 }],
+            ["set_skill_enabled", { enabled: false }],
+            ["uninstall_skill", {}],
+          ];
+          for (const [tool, input] of calls) {
+            const refused = await run("caller", tool, { ...input, skillId: id });
+            assert.ok(Exit.isFailure(refused));
+            const error = Cause.squash(refused.cause);
+            assert.ok(error instanceof ToolOperationFailed && error.cause instanceof Error);
+            assert.equal(error.cause.message, near);
+          }
+        }
+        assert.deepEqual(await installed(callerWorkspace), before);
+        assert.deepEqual(await Effect.runPromise(library.revisions(skillId)), revisions);
+        const latest = Math.max(...revisions);
+        const missing = { revision: String(latest + 1), latest: String(latest) };
+        for (const tool of ["read_local_skill", "install_local_skill"]) {
+          const spaced = await run("caller", tool, { skillId: ` ${skillId}\n`, revision: latest + 1 });
+          assert.ok(Exit.isFailure(spaced));
+          assert.ok(String(spaced.cause).includes(sourceText("error.skill.localRevisionNotFound", missing)));
+        }
+        const unknown = await run("caller", "read_local_skill", {
+          skillId: "local-skill-00000000-0000-4000-8000-000000000099",
+        });
+        assert.ok(Exit.isFailure(unknown));
+        assert.ok(String(unknown.cause).includes(sourceText("error.skill.localNotFound")));
+      },
+    );
 
     await scenario("create quotes an unquoted colon in the frontmatter", async () => {
       const description = "Use when: the user asks for the monthly report";

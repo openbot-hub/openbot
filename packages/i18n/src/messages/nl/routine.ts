@@ -309,6 +309,8 @@ export const messages = {
     "De host is offline. Verzoeken aan dit endpoint mislukken tot de host verbinding maakt.",
   "routine.webhook.hostRemoved":
     "Deze OpenBot is uit je account verwijderd, dus dit endpoint werkt niet meer. Verbind hem opnieuw voor een nieuw endpoint en geef dat aan de afzender.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot kan het ondertekeningsgeheim van deze routine niet lezen en weigert daarom elk verzoek. Genereer het geheim opnieuw en geef het nieuwe geheim aan de afzender.",
   "routine.webhook.connectAgain": "Opnieuw verbinden",
   "routine.webhook.connectAgainFailed": "Deze OpenBot kon niet opnieuw verbinden. Probeer het opnieuw.",
   "routine.webhook.events": "Events",
@@ -389,6 +391,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Wachten en na de reset uitvoeren",
   "routine.settings.limitPolicy.skip": "Deze run overslaan",
   "routine.settings.missedPolicy": "Als OpenBot gesloten was op het geplande tijdstip",
+  "routine.settings.missedPolicyBusy": "Als OpenBot gesloten of bezig was op het geplande tijdstip",
   "routine.settings.missedPolicy.skip": "Deze run overslaan",
   "routine.settings.missedPolicy.runOnce": "Eén keer uitvoeren als OpenBot opent",
   "routine.settings.runInThread": "Uitvoeren in een aparte thread",

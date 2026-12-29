@@ -133,14 +133,18 @@ const decodeAuthFileEntriesSync = Schema.decodeUnknownSync(AuthFileEntries);
 const AuthFileEntry = Schema.Struct({ type: Schema.String });
 const decodeAuthFileEntry = Schema.decodeUnknownOption(AuthFileEntry);
 
-const readAuthFileProviders = Effect.fn("OpenCode.readAuthFileProviders")(function* (env: NodeJS.ProcessEnv) {
+const readAuthFileEntries = Effect.fn("OpenCode.readAuthFileEntries")(function* (env: NodeJS.ProcessEnv) {
   const authText =
     env.OPENCODE_AUTH_CONTENT ||
     (yield* Effect.try({
       try: () => readFileSync(join(openCodeDataDirectory(env), "auth.json"), "utf8"),
       catch: (cause) => new OpenCodeUsageFailed({ cause }),
     }).pipe(Effect.orElseSucceed(() => "")));
-  const entries = decodeAuthFileEntriesOption(authText);
+  return decodeAuthFileEntriesOption(authText);
+});
+
+const readAuthFileProviders = Effect.fn("OpenCode.readAuthFileProviders")(function* (env: NodeJS.ProcessEnv) {
+  const entries = yield* readAuthFileEntries(env);
   if (Option.isNone(entries)) return [];
   return Object.entries(entries.value)
     .filter(([, entry]) => Option.isSome(decodeAuthFileEntry(entry)))
@@ -172,6 +176,37 @@ export const hasOpenCodeProviderKey = Effect.fn("OpenCode.hasProviderKey")(funct
 ) {
   if ((yield* readAuthFileProviders(env)).includes(provider)) return true;
   return yield* hasStoredCredential(env, provider);
+});
+
+const StoredSecretFields = Schema.Struct({
+  key: Schema.optional(Schema.String),
+  access: Schema.optional(Schema.String),
+  refresh: Schema.optional(Schema.String),
+  token: Schema.optional(Schema.String),
+});
+const decodeStoredSecretFields = Schema.decodeUnknownOption(StoredSecretFields);
+const decodeStoredSecretRow = Schema.decodeUnknownOption(Schema.fromJsonString(StoredSecretFields));
+
+function storedSecretValues(fields: Option.Option<typeof StoredSecretFields.Type>): string[] {
+  if (Option.isNone(fields)) return [];
+  const { key, access, refresh, token } = fields.value;
+  return [key, access, refresh, token].flatMap((value) => (value?.trim() ? [value.trim()] : []));
+}
+
+const ACTIVE_CREDENTIAL_VALUES_QUERY = "SELECT value FROM credential WHERE active IS NOT 0";
+
+export const readOpenCodeStoredSecrets = Effect.fn("OpenCode.readStoredSecrets")(function* (env: NodeJS.ProcessEnv) {
+  const entries = yield* readAuthFileEntries(env);
+  const fileSecrets = Option.isSome(entries)
+    ? Object.values(entries.value).flatMap((entry) => storedSecretValues(decodeStoredSecretFields(entry)))
+    : [];
+  const databasePath = openCodeDatabasePath(env);
+  if (env.OPENCODE_AUTH_CONTENT || !databasePath) return fileSecrets;
+  const rows = yield* Effect.try({
+    try: () => readOpenCodeDatabase(databasePath, (database) => database.prepare(ACTIVE_CREDENTIAL_VALUES_QUERY).all()),
+    catch: (cause) => new OpenCodeUsageFailed({ cause }),
+  }).pipe(Effect.orElseSucceed(() => []));
+  return [...fileSecrets, ...rows.flatMap((row) => storedSecretValues(decodeStoredSecretRow(row.value)))];
 });
 
 const readStoredCredentialProviders = Effect.fn("OpenCode.readStoredCredentialProviders")(function* (
@@ -442,6 +477,35 @@ export const readOpenCodeTruncatedReplyTokens = Effect.fn("OpenCode.readTruncate
   const reply = decodeTruncatedReply(row?.data);
   if (Option.isNone(reply)) return null;
   return tokenSum(reply.value.tokens);
+});
+
+const OPENCODE_NEWEST_REPLIES = 16;
+const FAILED_REPLIES_QUERY = `WITH newest AS (
+  SELECT id, seq, time_created FROM session_message
+  WHERE session_id = ? AND type = 'assistant' ORDER BY seq DESC LIMIT ${OPENCODE_NEWEST_REPLIES}
+), calls AS (
+  SELECT newest.seq, json_extract(part.data, '$.state.status') AS status
+  FROM newest JOIN session_part part ON part.message_id = newest.id
+  WHERE newest.time_created >= ? AND part.call_id IN (SELECT value FROM json_each(?))
+) SELECT count(DISTINCT seq) AS replies FROM calls
+  WHERE status = 'error' AND seq > (SELECT coalesce(max(seq), -1) FROM calls WHERE status = 'completed')`;
+
+export const countOpenCodeFailedReplies = Effect.fn("OpenCode.countFailedReplies")(function* (
+  sessionId: string,
+  callIds: readonly string[],
+  sinceMs: number,
+  env: NodeJS.ProcessEnv,
+) {
+  const databasePath = openCodeDatabasePath(env);
+  if (!databasePath) return null;
+  const row = yield* Effect.try({
+    try: () =>
+      readOpenCodeDatabase(databasePath, (database) =>
+        database.prepare(FAILED_REPLIES_QUERY).get(sessionId, sinceMs, JSON.stringify(callIds)),
+      ),
+    catch: (cause) => new OpenCodeUsageFailed({ cause }),
+  }).pipe(Effect.orElseSucceed(() => undefined));
+  return row ? Number(row.replies) : null;
 });
 
 const SESSION_TREE_COST_QUERY = `WITH RECURSIVE tree(id) AS (

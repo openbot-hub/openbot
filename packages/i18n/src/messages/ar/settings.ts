@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "مضغوط",
   "settings.chatLineSpacing.regular": "عادي",
   "settings.chatLineSpacing.relaxed": "مريح",
+  "settings.chatWidth.title": "عرض الدردشة",
+  "settings.chatWidth.description": "المساحة التي تشغلها الرسائل في نافذة عريضة.",
+  "settings.chatWidth.narrow": "ضيق",
+  "settings.chatWidth.default": "الافتراضي",
+  "settings.chatWidth.full": "كامل",
   "settings.motion.title": "الحركة",
   "settings.backgroundBlur.title": "تمويه الخلفية",
   "settings.backgroundBlur.description": "تمويه خلف القوائم ومربعات الحوار. يبدأ متوقفًا على جهاز بلا GPU.",
@@ -469,7 +474,8 @@ export const messages = {
   "settings.notch.servers.description": "اختر الخوادم التي تعرض عناصر في الجزيرة.",
   "settings.notch.servers.later": "عرض الخوادم التي تضيفها لاحقًا",
   "settings.notch.size.title": "الحجم",
-  "settings.notch.size.description": "على شاشة ذات نتوء، لا تكون الجزيرة أصغر من النتوء أبدًا.",
+  "settings.notch.size.description":
+    "على شاشة ذات نتوء، لا تكون الجزيرة أصغر من النتوء أبدًا. عند أصغر عرض، تبقى داخل النتوء ولا تعرض الحالة إلا عند فتحها.",
   "settings.notch.size.reset": "إعادة التعيين إلى الافتراضي",
   "settings.notch.size.width": "العرض",
   "settings.notch.size.height": "الارتفاع",
@@ -508,6 +514,8 @@ export const messages = {
     "اسحب لتغيير حجم الشريط فوق التطبيقات الأخرى. في النافذة الرئيسية، يتبع الشريط حجم الواجهة.",
   "settings.agentDock.autoHide.title": "إخفاء عند عدم الاستخدام",
   "settings.agentDock.autoHide.description": "ينزلق الشريط داخل الحافة. حرّك المؤشر إلى الحافة لإظهاره.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "ينزلق الشريط داخل الحافة. حرّك المؤشر إلى الحافة لإظهاره. مع خيار «الشاشة» الحالي، يختفي الشريط عندما تكون نافذة OpenBot في المقدمة، حتى لو كان هذا الخيار متوقفًا.",
   "settings.agentDock.edgeStrip.title": "إظهار شريط رفيع عند الحافة",
   "settings.agentDock.edgeStrip.description":
     "يبقى شريط رفيع حيث يختفي الشريط. قرّب المؤشر منه لإظهار الشريط. تمر موجة ألوان على الشريط عندما يسألك وكيل عن شيء.",
@@ -1319,6 +1327,12 @@ export const messages = {
     "تُنسخ قنواتهم وتدفقات المهام الدورية ومسارات العمل والمجلد المشترك أيضًا. لا يتم نسخ مفاتيح API وتسجيلات الدخول والموصلات وسجل المحادثات. أعد إعدادها على الخادم الآخر.",
   "settings.transfer.copy.notCopiedNoFiles":
     "تُنسخ قنواتهم وتدفقات المهام الدورية ومسارات العمل أيضًا. لا يتم نسخ مفاتيح API وتسجيلات الدخول والموصلات وسجل المحادثات. أعد إعدادها على الخادم الآخر.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "تُنسخ قنواتهم وتدفقات المهام الدورية ومسارات العمل والمجلد المشترك أيضًا. لا يتم نسخ مفاتيح API وتسجيلات الدخول والموصلات. أعد إعدادها على الخادم الآخر.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "تُنسخ قنواتهم وتدفقات المهام الدورية ومسارات العمل أيضًا. لا يتم نسخ مفاتيح API وتسجيلات الدخول والموصلات. أعد إعدادها على الخادم الآخر.",
+  "settings.transfer.copy.historyDescription":
+    "الدردشات والسلاسل الجانبية ورسائل القنوات، مع ملفاتها. لا تُنسخ رسائل القنوات من الوكلاء غير المحددين. قد يستغرق النسخ وقتًا أطول.",
   "settings.transfer.copy.submit": {
     zero: "لا وكلاء للنسخ",
     one: "نسخ وكيل واحد",

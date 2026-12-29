@@ -9,8 +9,6 @@ export const messages = {
   "mobile.server.remoteDesktop.connecting": "Łączenie z komputerem…",
   "mobile.server.remoteDesktop.unsupported":
     "Ten serwer nie może udostępnić swojego ekranu. Zaktualizuj OpenBot na komputerze.",
-  "mobile.server.remoteDesktop.notReady":
-    "Zdalny pulpit nie jest skonfigurowany na tym komputerze. Skonfiguruj go w OpenBot na komputerze, w Ustawieniach.",
   "mobile.server.remoteDesktop.offline": "Serwer nie jest połączony. Spróbuj ponownie, gdy będzie online.",
   "mobile.server.remoteDesktop.appUpdate": "Zaktualizuj aplikację, aby sterować komputerem.",
   "mobile.server.remoteDesktop.streamNotReady": "Komputer nie wysłał obrazu ekranu. Spróbuj ponownie.",
@@ -742,7 +740,7 @@ export const messages = {
     "Zaktualizuj OpenBot na tym serwerze, aby zmienić tu jego limit wątków.",
   "mobile.server.settings.agentTaskLimit": "Równoległe wątki na agenta",
   "mobile.server.settings.agentTaskLimitDescription":
-    "Ile wątków może jednocześnie prowadzić każdy agent, który nie ma własnego limitu.",
+    "Ile wątków może jednocześnie prowadzić każdy agent, który nie ma własnego limitu. Powyżej 8 agent może też sam rozpocząć więcej wątków.",
   "mobile.server.settings.agentTaskLimitDefault": "Domyślnie ({count})",
   "mobile.server.settings.agentLimit": "Agenci na tym serwerze",
   "mobile.server.settings.agentLimitDescription": {
@@ -946,6 +944,8 @@ export const messages = {
     "„Automatycznie” używa ustawień proxy komputera, na którym działa serwer. Zmiana zamyka otwarte karty profilu.",
   "mobile.server.browserProxies.shareHint":
     "Aby użyć swojego komputera, udostępnij go w aplikacji OpenBot na komputer.",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot na {host} nie może odczytać pliku Sejfu. Na {host} odblokuj systemowy pęk kluczy, a potem zakończ OpenBot i otwórz go ponownie. Zresetuj tam Sejf tylko wtedy, gdy to nie pomoże.",
   "mobile.server.vault.importFailedTitle": "Nie udało się zaimportować haseł",
   "mobile.server.vault.payWithoutAsking": "Płać bez pytania",
   "mobile.server.vault.cardLimitPayment": "Limit na płatność (USD)",

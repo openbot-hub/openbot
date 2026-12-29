@@ -288,6 +288,10 @@ const report: {
   startupProviderAfter?: string;
   startupChoiceAfter?: string;
   startupPromptCount?: number;
+  ownDeliveryId?: string;
+  ownDeliveryAfter?: string;
+  ownRetryBefore?: string;
+  ownRetryAfter?: string | null;
   signedOutPostStatus?: number;
   signedOutProviderAfter?: string;
 } = { passed: false };
@@ -645,17 +649,41 @@ try {
     const starting = await runCauseEffect(
       agentStore.createAgent({ name: "StartupPost", description: "", avatarSeed: "startup", avatarHue: null }),
     );
+    const createRoutine = (name: string) =>
+      agents.createRoutine({
+        agentId: starting.id,
+        name,
+        instruction: MESSAGE + name,
+        active: true,
+        timezone: "UTC",
+        schedule: { kind: "once", date: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10), time: "00:00" },
+        runIn: "thread",
+      });
+    const routineStore = new AgentRoutineStore(current().database);
     agents.holdRoutines();
-    const routine = agents.createRoutine({
+    const own = createRoutine("Own model startup");
+    agents.setRoutineModel({
       agentId: starting.id,
-      name: "Startup POST",
-      instruction: `${MESSAGE}Startup POST`,
-      active: true,
-      timezone: "UTC",
-      schedule: { kind: "once", date: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10), time: "00:00" },
-      runIn: "thread",
+      routineId: own.id,
+      model: { provider: "codex", model: "gpt-6-luna", reasoningEffort: "low" },
     });
-    new AgentRoutineStore(current().database).advanceTrigger(routine.id, routine.trigger.id, new Date().toISOString());
+    routineStore.advanceTrigger(own.id, own.trigger.id, new Date().toISOString());
+    agents.releaseRoutines();
+    const ownRun = await waitFor("the scheduled own-model run", () =>
+      agents.listRoutineRuns({ agentId: starting.id, routineId: own.id }).find((run) => run.deliveryId),
+    );
+    assert.ok(ownRun.deliveryId);
+    const ownDeliveryId = ownRun.deliveryId;
+    report.ownDeliveryId = ownDeliveryId;
+    report.ownRetryBefore = await waitFor(
+      "the own-model startup retry",
+      () => agents.deliveryStartWait(ownDeliveryId)?.retryAt ?? undefined,
+    );
+    assert.equal(await readFile(codexLog, "utf8"), "thread/start\n");
+    await writeFile(codexLog, "");
+    agents.holdRoutines();
+    const routine = createRoutine("Startup POST");
+    routineStore.advanceTrigger(routine.id, routine.trigger.id, new Date().toISOString());
     agents.releaseRoutines();
     const run = await waitFor("the scheduled startup run", () =>
       agents.listRoutineRuns({ agentId: starting.id, routineId: routine.id }).find((run) => run.deliveryId),
@@ -699,6 +727,14 @@ try {
     assert.equal(agents.listTasks(starting.id).tasks.find((item) => item.id === task.id)?.threadId, task.threadId);
     const conversation = current().database.readConversation(starting.id, task.threadId);
     assert.equal(conversation.messages.filter((message) => message.text === "Done.").length, 1);
+    report.ownDeliveryAfter = mailbox.getDelivery(ownDeliveryId)?.delivery.status;
+    report.ownRetryAfter = agents.deliveryStartWait(ownDeliveryId)?.retryAt ?? null;
+    assert.equal(report.ownRetryAfter, report.ownRetryBefore, "The own-model run must keep its retry deadline.");
+    assert.equal(report.ownDeliveryAfter, "queued");
+    assert.deepEqual(
+      agents.listRoutineRuns({ agentId: starting.id, routineId: own.id }).map((run) => run.deliveryId),
+      [ownDeliveryId],
+    );
     assert.equal(await readFile(codexLog, "utf8"), "thread/start\n");
   });
 

@@ -9,8 +9,6 @@ export const messages = {
   "mobile.server.remoteDesktop.connecting": "Conectando con el ordenador…",
   "mobile.server.remoteDesktop.unsupported":
     "Este servidor no puede compartir su pantalla. Actualiza OpenBot en el ordenador.",
-  "mobile.server.remoteDesktop.notReady":
-    "El escritorio remoto no está configurado en este ordenador. Configúralo en OpenBot en el ordenador, en Ajustes.",
   "mobile.server.remoteDesktop.offline": "El servidor no está conectado. Inténtalo de nuevo cuando esté en línea.",
   "mobile.server.remoteDesktop.appUpdate": "Actualiza la app para controlar un ordenador.",
   "mobile.server.remoteDesktop.streamNotReady": "El ordenador no envió su pantalla. Inténtalo de nuevo.",
@@ -668,7 +666,7 @@ export const messages = {
     "Actualiza OpenBot en este servidor para cambiar aquí su límite de hilos.",
   "mobile.server.settings.agentTaskLimit": "Hilos en paralelo por agente",
   "mobile.server.settings.agentTaskLimitDescription":
-    "Cuántos hilos puede ejecutar a la vez cada agente que no tiene un límite propio.",
+    "Cuántos hilos puede ejecutar a la vez cada agente que no tiene un límite propio. Con más de 8, un agente también puede iniciar más hilos por su cuenta.",
   "mobile.server.settings.agentTaskLimitDefault": "Predeterminado ({count})",
   "mobile.server.settings.agentLimit": "Agentes en este servidor",
   "mobile.server.settings.agentLimitDescription": {
@@ -846,6 +844,8 @@ export const messages = {
   "mobile.server.browserProxies.choiceHint":
     "«Automático» usa los ajustes de proxy del equipo que ejecuta el servidor. Un cambio cierra las pestañas abiertas del perfil.",
   "mobile.server.browserProxies.shareHint": "Para usar tu ordenador, compártelo en la app de escritorio de OpenBot.",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot en {host} no puede leer el archivo del Vault. En {host}, desbloquea el llavero del sistema, luego sal de OpenBot y ábrelo de nuevo. Restablece el Vault allí solo si eso no ayuda.",
   "mobile.server.vault.importFailedTitle": "No se pudieron importar las contraseñas",
   "mobile.server.vault.payWithoutAsking": "Pagar sin preguntar",
   "mobile.server.vault.cardLimitPayment": "Límite por pago (USD)",

@@ -25,6 +25,7 @@ import {
   type ConversationMessage,
   type ConversationSnapshot,
   fitAgentTaskTitle,
+  isAgentErrorLink,
   isReasoningEffort,
 } from "@openbot/contracts/ipc";
 import { agentThreadRequestsOf } from "@openbot/contracts/team-protocol/agent-thread-requests-v1";
@@ -73,7 +74,7 @@ const logger = createOpenBotLogger("agent-tasks");
 
 const PROGRESS_PUBLISH_MS = 150;
 
-const AGENT_STARTED_UNFINISHED_TASKS = 8;
+const MIN_UNFINISHED_TASK_LIMIT = 8;
 
 export const IDLE_THREAD_ARCHIVE_MS = 14 * 24 * 60 * 60_000;
 
@@ -90,8 +91,6 @@ const TASK_TOOLS: ReadonlySet<string> = new Set([START_TASK_TOOL, MESSAGE_TASK_T
 const TASK_REPORT_ANSWER_LIMIT = 6000;
 
 const TASK_REPORT_ERROR_LIMIT = 500;
-
-const TASK_REPORT_RUNNING_LIMIT = 8;
 
 const TASK_RESULT_FILES = INPUT_LIMITS.attachments;
 
@@ -201,7 +200,7 @@ export interface AgentTaskCaller {
 
 export type TeammateThreadStart<A> =
   | { status: "started"; taskId: string; receipt: A }
-  | { status: "busy" }
+  | { status: "busy"; limit: number }
   | { status: "full" };
 
 interface TaskBrief {
@@ -241,6 +240,7 @@ export class AgentTasks implements TaskLanes {
   readonly #models: ThreadModels;
   readonly #hooks: AgentTasksHooks;
   readonly #progress = new Map<string, string>();
+  readonly #errorLinks = new Map<string, string>();
   readonly #steps = new Map<string, { turnId: string; next: number }>();
   readonly #naming = new Set<string>();
   readonly #unsavedThreads = new Map<
@@ -297,15 +297,25 @@ export class AgentTasks implements TaskLanes {
     return agent ? agentTaskLimit(agent, this.#hooks.defaultTaskLimit()) : 1;
   }
 
+  #unfinishedLimit(agentId: string): number {
+    return Math.max(MIN_UNFINISHED_TASK_LIMIT, this.limit(agentId));
+  }
+
+  #atUnfinishedLimit(agentId: string): boolean {
+    return this.#unfinishedTasks(agentId) >= this.#unfinishedLimit(agentId);
+  }
+
   oneTurnAtATime(agentId: string): boolean {
     const agent = this.#hooks.agent(agentId);
     return agent !== undefined && !agentProviderDescriptor(agent.provider).concurrentTurns;
   }
 
-  failed(taskId: string, message: string): void {
+  failed(taskId: string, message: string, link?: string): void {
     const task = this.#store.task(taskId);
     if (!task) return;
     this.#store.setError(taskId, message.slice(0, INPUT_LIMITS.agentTaskError));
+    if (isAgentErrorLink(link)) this.#errorLinks.set(taskId, link);
+    else this.#errorLinks.delete(taskId);
     this.changed(task.agentId);
   }
 
@@ -604,7 +614,7 @@ export class AgentTasks implements TaskLanes {
       .openTaskIds(task.agentId)
       .flatMap((otherId) => this.#store.task(otherId) ?? [])
       .filter((other) => this.#startedItself(other) && !this.#finished(other))
-      .slice(0, TASK_REPORT_RUNNING_LIMIT)
+      .slice(0, this.#unfinishedLimit(task.agentId))
       .map((other) => ({ taskId: other.taskId, title: other.title, hold: this.publicTask(other).hold }));
     const stillRunning = unfinished.flatMap(({ taskId, title, hold }) => (hold === null ? [{ taskId, title }] : []));
     const queued = unfinished.flatMap(({ taskId, title, hold }) => (hold === null ? [] : [{ taskId, title, hold }]));
@@ -922,6 +932,7 @@ export class AgentTasks implements TaskLanes {
     this.#pendingRoutineArchives.delete(task.taskId);
     this.#naming.delete(task.taskId);
     this.#progress.delete(task.taskId);
+    this.#errorLinks.delete(task.taskId);
     this.#steps.delete(task.taskId);
     this.#stoppedTurns.delete(task.taskId);
     this.#userStops.delete(task.taskId);
@@ -1096,6 +1107,12 @@ export class AgentTasks implements TaskLanes {
     return this.#store.taskForThread(threadId)?.taskId ?? null;
   }
 
+  recoverTurn(threadId: string, turnId: string, outcome: AgentTaskOutcome, startedAt: string | null): void {
+    const task = this.#taskOf(threadId);
+    if (task && this.#store.setRecoveredOutcome(threadId, turnId, outcome, startedAt))
+      this.#progress.delete(task.taskId);
+  }
+
   threadIdsForAgent(agentId: string): string[] {
     return this.#store.threadIdsForAgent(agentId);
   }
@@ -1106,6 +1123,7 @@ export class AgentTasks implements TaskLanes {
       this.#archiveWhenIdle.delete(taskId);
       this.#pendingRoutineArchives.delete(taskId);
       this.#progress.delete(taskId);
+      this.#errorLinks.delete(taskId);
       this.#steps.delete(taskId);
       this.#stoppedTurns.delete(taskId);
       this.#userStops.delete(taskId);
@@ -1177,7 +1195,7 @@ export class AgentTasks implements TaskLanes {
   ): Effect.fn.Return<TeammateThreadStart<A>, E> {
     const started = startedTaskId();
     if (started !== null) return { status: "started", taskId: started, receipt: yield* enqueue(started) };
-    if (this.#unfinishedTasks(agentId) >= AGENT_STARTED_UNFINISHED_TASKS) return { status: "busy" };
+    if (this.#atUnfinishedLimit(agentId)) return { status: "busy", limit: this.#unfinishedLimit(agentId) };
     const open = this.#store.openTaskIds(agentId, "ordinary").flatMap((taskId) => this.#store.task(taskId) ?? []);
     const archived = this.#archivedToKeepAFreePlace(open);
     if (open.length - archived.length >= INPUT_LIMITS.agentTasks) return { status: "full" };
@@ -1217,7 +1235,8 @@ export class AgentTasks implements TaskLanes {
     if (task?.agentId !== agentId) return { status: "gone" };
     if (sentTaskId() !== taskId) {
       const running = task.closedAt === null && !this.#finished(task);
-      if (!running && this.#unfinishedTasks(agentId) >= AGENT_STARTED_UNFINISHED_TASKS) return { status: "busy" };
+      if (!running && this.#atUnfinishedLimit(agentId))
+        return { status: "busy", limit: this.#unfinishedLimit(agentId) };
       if (!this.#openWithRoom(agentId, task)) return { status: "full" };
     }
     const receipt = yield* enqueue(taskId);
@@ -1239,9 +1258,9 @@ export class AgentTasks implements TaskLanes {
     if (this.#mailbox.deliveryForKey(idempotencyKey))
       return messagedTaskResult(task, false, this.#routineRunOf(task) !== null);
     const running = task.closedAt === null && !this.#finished(task);
-    if (!running && this.#unfinishedTasks(caller.agentId) >= AGENT_STARTED_UNFINISHED_TASKS)
+    if (!running && this.#atUnfinishedLimit(caller.agentId))
       return openBotToolFailure(
-        sourceText("error.backend.taskUnfinishedLimit", { count: AGENT_STARTED_UNFINISHED_TASKS }),
+        sourceText("error.backend.taskUnfinishedLimit", { count: this.#unfinishedLimit(caller.agentId) }),
       );
     if (task.closedAt !== null) {
       if (this.#atThreadLimit(caller.agentId, null))
@@ -1322,9 +1341,9 @@ export class AgentTasks implements TaskLanes {
     const open = this.#store
       .openTaskIds(caller.agentId, "ordinary")
       .flatMap((taskId) => this.#store.task(taskId) ?? []);
-    if (this.#unfinishedTasks(caller.agentId) >= AGENT_STARTED_UNFINISHED_TASKS)
+    if (this.#atUnfinishedLimit(caller.agentId))
       return openBotToolFailure(
-        sourceText("error.backend.taskUnfinishedLimit", { count: AGENT_STARTED_UNFINISHED_TASKS }),
+        sourceText("error.backend.taskUnfinishedLimit", { count: this.#unfinishedLimit(caller.agentId) }),
       );
     const archived = this.#archivedToKeepAFreePlace(open);
     if (open.length - archived.length >= INPUT_LIMITS.agentTasks)
@@ -1592,6 +1611,7 @@ export class AgentTasks implements TaskLanes {
         const task = this.#taskOf(event.threadId);
         if (!task) return false;
         this.#progress.delete(task.taskId);
+        this.#errorLinks.delete(task.taskId);
         if (!this.#hooks.selfStartedTurn?.(event.turnId)) this.#shownAnswers.delete(task.taskId);
         if (this.#userStops.get(task.taskId) !== event.turnId) this.#userStops.delete(task.taskId);
         if (task.error !== null) this.#store.setError(task.taskId, null);
@@ -2104,6 +2124,7 @@ export class AgentTasks implements TaskLanes {
     const hold = state === "queued" ? publicHold(this.#hooks.hold(task.agentId, task.taskId)) : null;
     const startedByAgentId = this.#mailbox.teammateStarter(task.agentId, task.taskId);
     const continuedAnswerId = this.#continuedAnswerId(task.taskId, activeTurnId);
+    const errorLink = task.outcome === "failed" ? this.#errorLinks.get(task.taskId) : undefined;
     const model = task.routineId === null ? this.#models.choice(task.threadId) : null;
     return {
       id: task.taskId,
@@ -2132,6 +2153,7 @@ export class AgentTasks implements TaskLanes {
       ...(model ? { model } : {}),
       ...(startedByAgentId === null ? {} : { startedByAgentId }),
       ...(continuedAnswerId === undefined ? {} : { continuedAnswerId }),
+      ...(errorLink === undefined ? {} : { errorLink }),
     };
   }
 

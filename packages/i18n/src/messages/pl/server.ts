@@ -496,7 +496,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "Nie udało się wczytać limitów wątków tego serwera.",
   "server.settings.agentTaskLimit": "Równoległe wątki na agenta",
   "server.settings.agentTaskLimitDescription":
-    "Ile wątków może jednocześnie prowadzić każdy agent, który nie ma własnego limitu.",
+    "Ile wątków może jednocześnie prowadzić każdy agent, który nie ma własnego limitu. Powyżej 8 agent może też sam rozpocząć więcej wątków.",
   "server.settings.agentTaskLimitDefault": "Domyślnie ({count})",
   "server.settings.agentLimit": "Agenci na tym serwerze",
   "server.settings.agentLimitDescription": {
@@ -1016,7 +1016,7 @@ export const messages = {
   "server.computer.approve.computerUse": "Używaj myszy, klawiatury i ekranu tego komputera: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Odrzuć",
   "server.computer.approve.allow": "Zezwól",
-  "server.computer.approve.always": "Zawsze zezwalaj temu agentowi",
+  "server.computer.approve.always": "Zezwalaj temu agentowi do wyłączenia udostępniania",
   "server.settings.computerName": "Nazwa komputera",
   "server.settings.computerNameDescription":
     "Agenci używają tej nazwy dla tego komputera. Wszystkie serwery, którym go udostępniasz, widzą tę samą nazwę. Zostaw puste, aby użyć nazwy systemowej.",

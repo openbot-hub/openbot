@@ -46,13 +46,15 @@ import { replaceInvalidLinuxSystemLanguages } from "../backend/browser-policy";
 import { isDamagedDatabaseFailure } from "../backend/database/database-check-worker";
 import { setDiskRestoreProbe } from "../backend/disk-restore";
 import { runCauseEffect } from "../backend/effect-boundary";
+import { noteDamagedDatabase } from "../backend/kept-data";
 import { LATEST_SCHEMA_VERSION, NewerDatabaseError } from "../backend/openbot-database-schema";
 import { perfTime } from "../backend/perf-probe-hooks";
 import type { ClosedPeriod } from "../backend/routine-store";
 import { OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
+import { AgentNotificationPictures } from "./agent-notification-pictures";
 import { watchAppArchive } from "./app-archive-watch";
 import { readAppVariant, resolveAppIconPath, resolveLogoColorIconPath, resolveMenuBarIconPath } from "./app-icon";
-import { readSavedAppearance, readSavedTransparentWindow } from "./appearance-service";
+import { readSavedAppearance, readSavedScheme, readSavedTransparentWindow } from "./appearance-service";
 import { removeAppImageLaunchEnvironment } from "./appimage-runtime-environment";
 import {
   APPEARANCE_PREFERENCE_FILE,
@@ -99,6 +101,7 @@ import {
   restartOnXWaylandWithoutMonitor,
   setAboveAppsXWayland,
   takeXWaylandRestartMarker,
+  usesX11Windows,
 } from "./linux-wayland-output";
 import {
   LOCAL_SERVER_DAMAGED_DATABASE_EXIT_CODE,
@@ -124,6 +127,8 @@ import {
 } from "./main-window";
 import { secondLaunchResponse } from "./main-window-state";
 import { MessageLinkRelay, openMessageLink } from "./message-link-relay";
+import { MissingDataQuit } from "./missing-data-question";
+import { pauseNetworkServiceRepair } from "./network-service-repair";
 import { recoverFromBlockedWindow, recoverFromNewerDatabase } from "./newer-database-recovery";
 import { removeOrcaPaneEnvironment } from "./orca-pane-environment";
 import { forwardOwnerTransferReloads } from "./owner-transfer-reloads";
@@ -176,6 +181,7 @@ import {
 import { trustSystemCertificates } from "./system-certificates";
 import { systemHourCycle } from "./system-hour-cycle";
 import { TeardownRegistry } from "./teardown-registry";
+import { THEME_PALETTE_DIRECTORY } from "./theme-palette-files";
 import type { TraceFile } from "./trace-file";
 import { setIpcCallObserver } from "./trusted-ipc";
 import {
@@ -188,7 +194,12 @@ import { macShipItDirectory, shipItInstallInProgress } from "./update-install-gu
 import { holdWakeOverUpdateRestart } from "./update-restart-wake-hold";
 import { UPDATE_INSTALL_TIMEOUT_MS } from "./update-service";
 import { WaitingPhoneHost } from "./waiting-phone-host";
-import { setInitialNativeFrameTheme, setInitialWindowGlass, setWindowAppearance } from "./window-appearance";
+import {
+  setInitialFrameScheme,
+  setInitialNativeFrameTheme,
+  setInitialWindowGlass,
+  setWindowAppearance,
+} from "./window-appearance";
 import { placeWindowButtons } from "./window-buttons";
 import { configureWindowsGpu, windowsGpuRelaunchArguments } from "./windows-gpu-recovery";
 import { clearWindowsNotifications } from "./windows-notification-history";
@@ -210,6 +221,7 @@ let previousStartHalt: StartHaltRecord | null = null;
 let startHaltExitCode: number | null = null;
 let serverSafeMode: ServerSafeMode | null = null;
 let openStartRecovery: StartRecovery | null = null;
+let openedDataFolder: string | null = null;
 let activeKeepAwake: KeepAwake | null = null;
 const SERVER_SAFE_MODE_LIFETIME_MS = 60 * 60 * 1_000;
 process.on("unhandledRejection", (reason) => reportMainProcessFailure("unhandledRejection", reason));
@@ -580,6 +592,12 @@ const teardown = new TeardownRegistry({
 
 const windowHolder = createMainWindowHolder();
 
+const agentNotificationPictures = new AgentNotificationPictures({
+  getMainWindow: () => windowHolder.current,
+  getAgentService: () => services?.service ?? null,
+  getRemoteServerManager: () => services?.remoteServers ?? null,
+});
+
 const {
   closeChatNotifications,
   notifyRequestReminder,
@@ -641,6 +659,7 @@ const {
     !hostedServer &&
     (services?.notificationPreference.get().desktopNotifications ?? true),
   notificationPreviewEnabled: () => services?.notificationPreference.get().messagePreview ?? true,
+  agentPicture: agentNotificationPictures.lookup,
   ownAgentNotificationLevels: () => services?.agentNotificationLevels.levels(OWNER_NOTIFICATION_KEY) ?? new Map(),
   ownNotificationRules: () => services?.notificationRules.savedRules(OWNER_NOTIFICATION_KEY) ?? null,
 });
@@ -791,6 +810,7 @@ function attachWindowsSessionEndHandlers(window: BrowserWindow): void {
   window.on("query-session-end", () => {
     systemSessionEnding = true;
     windowsGpu.setSessionEnding(true);
+    pauseNetworkServiceRepair(true);
     isQuitting = true;
     if (systemSessionEndFlushStarted) return;
     systemSessionEndFlushStarted = true;
@@ -807,14 +827,17 @@ function attachWindowsSessionEndHandlers(window: BrowserWindow): void {
     if (quitStarted || !systemSessionEnding || wParam.some((byte) => byte !== 0)) return;
     systemSessionEnding = false;
     windowsGpu.setSessionEnding(false);
+    pauseNetworkServiceRepair(false);
     systemSessionEndFlushStarted = false;
     isQuitting = false;
     services?.updater.resume();
   });
   window.on("session-end", () => {
     recordExit("session_end");
+    services?.service.saveUnfinishedWork();
     systemSessionEnding = true;
     windowsGpu.setSessionEnding(true);
+    pauseNetworkServiceRepair(true);
     isQuitting = true;
     quitStarted = true;
     hideExceptionErrorBox();
@@ -855,6 +878,8 @@ function closeDatabaseBeforeExit(failureMessage: string): void {
 async function registerIpcHandlers({
   service,
   signInRelayClient,
+  signInRelayHost,
+  signInRedirectUrl,
   localSignInPages,
   messagingInstallAttempts,
   relayedMessagingInstalls,
@@ -1299,6 +1324,7 @@ async function registerIpcHandlers({
       translate: language.translate,
       requestPermission: () => requestDesktopNotificationPermission(notificationPreference, language.translate),
       openExternal: (url) => shell.openExternal(url),
+      answerAgentPicture: agentNotificationPictures.answer,
     }),
     ...teamIpcHandlers({
       host,
@@ -1339,7 +1365,15 @@ async function registerIpcHandlers({
       translate: language.translate,
     }),
     ...crmIpcHandlers({ crm, remoteServers }),
-    ...emailIpcHandlers({ email, remoteServers, getMainWindow: getDialogParent, translate: language.translate }),
+    ...emailIpcHandlers({
+      email,
+      remoteServers,
+      getMainWindow: getDialogParent,
+      translate: language.translate,
+      relay: signInRelayClient,
+      signIns: signInRelayHost,
+      signInRedirectUrl,
+    }),
     ...routineModelIpcHandlers({ service, remoteServers }),
     ...routineResultIpcHandlers({ routineResults, remoteServers }),
     ...channelMemoryIpcHandlers({ service, remoteServers }),
@@ -1949,6 +1983,15 @@ if (!hasSingleInstanceLock) {
           setInitialNativeFrameTheme(
             await runCauseEffect(readSavedAppearance(join(app.getPath("userData"), APPEARANCE_PREFERENCE_FILE))),
           );
+        if (usesX11Windows())
+          setInitialFrameScheme(
+            await runCauseEffect(
+              readSavedScheme(
+                join(app.getPath("userData"), APPEARANCE_PREFERENCE_FILE),
+                join(app.getPath("userData"), THEME_PALETTE_DIRECTORY),
+              ),
+            ),
+          );
       }
       const mainWindow = runsAsServer ? null : windows.openMainWindow();
       recovery?.close();
@@ -1976,6 +2019,9 @@ if (!hasSingleInstanceLock) {
         localServerControl,
         systemTimezone,
         previousUncleanExit,
+        dataFolderOpened: (path) => {
+          openedDataFolder = path;
+        },
         installedAutomatically: automaticUpdateStart?.installed ?? false,
         closedPeriod,
         macHapticFeedback,
@@ -2059,7 +2105,7 @@ if (!hasSingleInstanceLock) {
         updater,
         dynamicIsland,
         agentDock,
-        hyprlandWorkAreas,
+        overlayWorkAreas,
         teamStore,
         language,
         logoColor,
@@ -2487,7 +2533,7 @@ if (!hasSingleInstanceLock) {
       }
       const reconcileDynamicIsland = () => {
         if (!dynamicIsland) return;
-        void Effect.runPromise(dynamicIsland.reconcileWindow()).catch((error) =>
+        void Effect.runPromise(dynamicIsland.refreshDisplays()).catch((error) =>
           logger.error("Unable to reconcile Dynamic Island displays:", toLogValue(error)),
         );
       };
@@ -2521,10 +2567,10 @@ if (!hasSingleInstanceLock) {
       screen.on("display-added", reconcileAgentDock);
       screen.on("display-removed", reconcileAgentDock);
       screen.on("display-metrics-changed", reconcileAgentDock);
-      hyprlandWorkAreas?.onChange(reconcileDynamicIsland);
-      hyprlandWorkAreas?.onChange(reconcileAgentDock);
-      if (hyprlandWorkAreas) {
-        const refreshWorkAreas = () => hyprlandWorkAreas.refresh();
+      overlayWorkAreas?.onChange(reconcileDynamicIsland);
+      overlayWorkAreas?.onChange(reconcileAgentDock);
+      if (overlayWorkAreas) {
+        const refreshWorkAreas = () => overlayWorkAreas.refresh();
         screen.on("display-added", refreshWorkAreas);
         screen.on("display-removed", refreshWorkAreas);
         screen.on("display-metrics-changed", refreshWorkAreas);
@@ -2633,9 +2679,14 @@ if (!hasSingleInstanceLock) {
         quitFor("main_window_closed");
         return;
       }
+      if (error instanceof MissingDataQuit) {
+        quitFor("quit");
+        return;
+      }
       const message = (error instanceof Error ? error.message : String(error)).replace(/[^\P{Cc}\n\t]/gu, "�");
       logger.error("OpenBot failed to start:", toLogValue(error));
       const damagedDatabase = isDamagedDatabaseFailure(error);
+      if (damagedDatabase && openedDataFolder) noteDamagedDatabase(openedDataFolder);
       if (!(error instanceof NewerDatabaseError)) startAttempts?.failed("error", damagedDatabase);
       if (serverStartGuard) {
         const reason = startHaltReason(error);
@@ -2701,6 +2752,7 @@ app.on("before-quit", (event) => {
   hideExceptionErrorBox();
   isQuitting = true;
   quitStarted = true;
+  pauseNetworkServiceRepair(true);
   if (systemSessionEnding) {
     if (services) void Effect.runPromise(services.updater.stop());
     if (services)
@@ -2817,6 +2869,7 @@ function prepareForShutdown(deadlineMs = SHUTDOWN_DEADLINE_MS): Promise<void> {
   isQuitting = true;
   hideExceptionErrorBox();
   forceExitAfterShutdownDeadline(deadlineMs);
+  services?.service.saveUnfinishedWork();
   shutdownPromise = (async () => {
     try {
       if (services) Effect.runFork(services.updater.stop());

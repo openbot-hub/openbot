@@ -41,6 +41,7 @@ import {
   runTurn,
   startThread,
   stopClients,
+  type TurnResult,
   waitForProvider,
   xorCipher,
 } from "./provider-fakes/host";
@@ -336,6 +337,21 @@ const HERMES_REASONING_BLOCK_CASES = [
   ["BLOCK_INDENTED", "    bun install", []],
 ] as const;
 
+const RESENT_ANSWER = `${BLOCK_ANSWER}\n\n⚠️ File-mutation verifier: 1 file edit(s) FAILED this turn.`;
+const RESENT_CASES = [
+  ["CHUNKS", RESENT_ANSWER, `\n${BLOCK_ANSWER}\n\n${RESENT_ANSWER}`],
+  ["ONE_CHUNK", RESENT_ANSWER, `\n${BLOCK_ANSWER}\n\n${RESENT_ANSWER}`],
+  ["SHORT", "ha ha", "ha ha"],
+  ["HEADING", "Plan A\n\nPlan A is ready.", "Plan A\n\nPlan A is ready."],
+  ["MORE_TEXT", `${BLOCK_ANSWER}\n\nSend it on Monday.`, `${BLOCK_ANSWER}\n\nSend it on Monday.`],
+] as const;
+const RESENT_AGENTS = [
+  { command: "hermes", agentName: "hermes-agent", resends: true },
+  { command: "run-hermes", agentName: "hermes-agent", resends: true },
+  { command: "python3", agentName: "hermes-agent", resends: true },
+  { command: "other-agent", agentName: "other-agent", resends: false },
+] as const;
+
 interface HermesBlockCase {
   flavor: string;
   prompt: string;
@@ -507,8 +523,39 @@ async function runCopilotSessionWork(
 
   const lost = await run("LOST");
   assert.equal(lost.status, "failed", `${name}: a lost session fails the message.`);
-  await exited;
-  return { name, parallel, background, failed, server, during, steered, declined, lost, ownTurns, steps, waits };
+  let reopened: { refused: string; afterLost: TurnResult; afterRefusal: TurnResult } | null = null;
+  if (provider === "copilot") await exited;
+  else {
+    const afterLost = await run("HELLO");
+    assert.equal(afterLost.reply, "A plain answer.", `${name}: the chat answers after a lost session.`);
+    await runCauseEffect(client.releaseIdleThreads());
+    const refused = await runCauseEffect(
+      client.request("thread/resume", { threadId: thread, model: "refused", cwd }, (value) => value),
+    ).then(
+      () => "opened",
+      (error: Error) => error.message,
+    );
+    assert.match(refused, /fetch failed/u, `${name}: a refused model setting fails the opening of a saved chat.`);
+    await runCauseEffect(client.request("thread/resume", { threadId: thread, cwd }, (value) => value));
+    const afterRefusal = await run("HELLO");
+    assert.equal(afterRefusal.reply, "A plain answer.", `${name}: the chat answers after the refused setting.`);
+    reopened = { refused, afterLost, afterRefusal };
+  }
+  return {
+    name,
+    parallel,
+    background,
+    failed,
+    server,
+    during,
+    steered,
+    declined,
+    lost,
+    reopened,
+    ownTurns,
+    steps,
+    waits,
+  };
 }
 
 async function runHermesLateReply(
@@ -777,6 +824,20 @@ const NOTHING_CONTINUED: RelayPlanContinuation = {
   channelWork: [],
 };
 
+const KIRO_LABEL = "Kiro CLI";
+const KIRO_SCHEMA_REFUSAL = "input_schema does not support oneOf, allOf, or anyOf at the top level";
+const KIRO_CASES = [
+  { id: "kiro-default", args: ["acp"], guided: true },
+  { id: "kiro-v3", args: ["acp", "--agent-engine", "v3"], guided: false },
+  { id: "kiro-v2", args: ["acp", "--agent-engine=v2"], guided: false },
+] as const;
+
+interface KiroCase {
+  args: string;
+  status: string | null;
+  error: string | null;
+}
+
 interface Report {
   passed: boolean;
   cases: CaseResult[];
@@ -795,6 +856,7 @@ interface Report {
   copilotSessionWork: Awaited<ReturnType<typeof runCopilotSessionWork>>[];
   copilotErrors: { flavor: string; name: string; cause: string | null; status: string | null; error: string | null }[];
   hermesReasoningBlocks: HermesBlockCase[];
+  resentAnswers: { command: string; prompt: string; answers: string[] }[];
   hermesUnlistedModels: HermesUnlistedModel[];
   hermesLateReplies: HermesLateReply[];
   hermesHelperSessions: HermesHelperSessions[];
@@ -804,6 +866,7 @@ interface Report {
   checkedRelay: RelayPlanContinuation | null;
   checkedOpenCode: RelayPlanContinuation | null;
   antigravityStepList: RelayPlanContinuation | null;
+  kiroToolSchema: KiroCase[];
 }
 
 const RELAY_AGENT_ID = "relay-agent";
@@ -1192,6 +1255,7 @@ const report: Report = {
   copilotSessionWork: [],
   copilotErrors: [],
   hermesReasoningBlocks: [],
+  resentAnswers: [],
   hermesUnlistedModels: [],
   hermesLateReplies: [],
   hermesHelperSessions: [],
@@ -1202,6 +1266,7 @@ const report: Report = {
   checkedRelay: null,
   checkedOpenCode: null,
   antigravityStepList: null,
+  kiroToolSchema: [],
 };
 const clients: AgentClient[] = [];
 
@@ -1461,6 +1526,67 @@ try {
     const lost = await runTurn(hermesClient, threadId, { text: "FAIL:GATEWAY", timeoutMs: 10_000 });
     assert.equal(lost.error, HERMES_LOST);
     assert.equal(cause, "network");
+  }
+
+  const kiro = join(root, "kiro", "bin", "kiro-cli");
+  await installFakeAgent(kiro, "kiro-tool-schema");
+  const kiroStore = new CustomAgentStore({ path: join(root, "kiro-agents.json"), cipher: xorCipher });
+  for (const entry of KIRO_CASES) {
+    await runCauseEffect(
+      kiroStore.save({
+        id: entry.id,
+        name: KIRO_LABEL,
+        command: kiro,
+        args: [...entry.args],
+        env: [],
+        usagePrompt: null,
+      }),
+    );
+  }
+  const kiroClient = driver.createClient(
+    cli,
+    20_000,
+    { ...context, customAgents: () => kiroStore.configs() },
+    undefined,
+  );
+  clients.push(kiroClient);
+  kiroClient.start();
+  const kiroGuidance = sourceText("error.provider.kiroNeedsV3Engine", { provider: KIRO_LABEL });
+  for (const entry of KIRO_CASES) {
+    const model = `${entry.id}/default`;
+    const threadId = await startThread(kiroClient, { model, cwd: workspace });
+    const result = await runTurn(kiroClient, threadId, { model, timeoutMs: 30_000 });
+    report.kiroToolSchema.push({ args: entry.args.join(" "), status: result.status, error: result.error });
+    const name = `Kiro CLI with "${entry.args.join(" ")}"`;
+    assert.equal(result.status, "failed", `${name}: the refused turn fails.`);
+    if (entry.guided) {
+      assert.equal(result.error, kiroGuidance, `${name}: the user is told to run Kiro on its v3 engine.`);
+    } else {
+      assert.ok(result.error?.includes(KIRO_SCHEMA_REFUSAL), `${name}: an engine that the user chose keeps the error.`);
+    }
+  }
+
+  for (const { command, agentName, resends } of RESENT_AGENTS) {
+    const executable = join(root, "resent", command);
+    await installFakeAgent(executable, "hermes-empty-reply", { FAKE_AGENT_NAME: agentName });
+    const client = new AcpAgentClient({ executable, version: "1.0.3", source: "managed" }, 20_000, {
+      provider: "acp",
+      flavor: customAgentFlavor(executable),
+      argv: ["acp"],
+      env: {},
+      label: "Custom agent",
+      signInMessage: "Sign in to the fake agent.",
+    });
+    clients.push(client);
+    client.start();
+    const threadId = await startThread(client, { cwd: workspace });
+    for (const [prompt, answer, received] of RESENT_CASES)
+      for (const ids of ["ID", "NO_ID"]) {
+        const result = await runItemsTurn(client, threadId, `RESENT:${prompt}:${ids}`);
+        report.resentAnswers.push({ command, prompt: `${prompt}:${ids}`, answers: result.answers });
+        const name = `${command} (${agentName}), ${prompt}, ${ids}`;
+        assert.deepEqual(result.answers, [resends ? answer : received], `${name}: the saved answer.`);
+      }
   }
 
   report.hermesHelperSessions = await Promise.all(

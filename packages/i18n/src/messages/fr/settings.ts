@@ -45,6 +45,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Compact",
   "settings.chatLineSpacing.regular": "Normal",
   "settings.chatLineSpacing.relaxed": "Aéré",
+  "settings.chatWidth.title": "Largeur du chat",
+  "settings.chatWidth.description": "L’espace que les messages occupent dans une fenêtre large.",
+  "settings.chatWidth.narrow": "Étroite",
+  "settings.chatWidth.default": "Par défaut",
+  "settings.chatWidth.full": "Pleine",
   "settings.motion.title": "Mouvement",
   "settings.backgroundBlur.title": "Flou d’arrière-plan",
   "settings.backgroundBlur.description":
@@ -454,7 +459,8 @@ export const messages = {
   "settings.notch.servers.description": "Choisissez les serveurs dont l’îlot affiche les éléments.",
   "settings.notch.servers.later": "Afficher les serveurs ajoutés plus tard",
   "settings.notch.size.title": "Taille",
-  "settings.notch.size.description": "Sur un écran avec encoche, l’îlot n’est jamais plus petit que l’encoche.",
+  "settings.notch.size.description":
+    "Sur un écran avec encoche, l’îlot n’est jamais plus petit que l’encoche. À la largeur minimale, il reste dans l’encoche et n’affiche l’état que lorsque vous l’ouvrez.",
   "settings.notch.size.reset": "Rétablir par défaut",
   "settings.notch.size.width": "Largeur",
   "settings.notch.size.height": "Hauteur",
@@ -495,6 +501,8 @@ export const messages = {
     "Faites glisser pour changer la taille du dock au-dessus des autres apps. Dans la fenêtre principale, le dock suit la taille de l’interface.",
   "settings.agentDock.autoHide.title": "Masquer quand inutilisé",
   "settings.agentDock.autoHide.description": "Le dock glisse dans le bord. Amenez le pointeur au bord pour l’afficher.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Le dock glisse dans le bord. Amenez le pointeur au bord pour l’afficher. Avec le choix actuel pour « Écran », le dock se masque quand la fenêtre OpenBot est au premier plan, même si cette option est désactivée.",
   "settings.agentDock.edgeStrip.title": "Afficher une bande au bord",
   "settings.agentDock.edgeStrip.description":
     "Une fine bande reste là où le dock se cache. Approchez le pointeur pour afficher le dock. Une vague de couleur monte dans la bande quand un agent vous pose une question.",
@@ -1233,6 +1241,12 @@ export const messages = {
     "Leurs canaux, flux de routines, workflows et le dossier partagé sont aussi copiés. Les clés d’API, les connexions, les connecteurs et l’historique des chats ne sont pas copiés. Configurez-les à nouveau sur l’autre serveur.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Leurs canaux, flux de routines et workflows sont aussi copiés. Les clés d’API, les connexions, les connecteurs et l’historique des chats ne sont pas copiés. Configurez-les à nouveau sur l’autre serveur.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Leurs canaux, flux de routines, workflows et le dossier partagé sont aussi copiés. Les clés d’API, les connexions et les connecteurs ne sont pas copiés. Configurez-les à nouveau sur l’autre serveur.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Leurs canaux, flux de routines et workflows sont aussi copiés. Les clés d’API, les connexions et les connecteurs ne sont pas copiés. Configurez-les à nouveau sur l’autre serveur.",
+  "settings.transfer.copy.historyDescription":
+    "Les discussions, les fils secondaires et les messages des canaux, avec leurs fichiers. Les messages de canaux des agents non sélectionnés ne sont pas copiés. La copie peut prendre plus de temps.",
   "settings.transfer.copy.submit": { one: "Copier {count} agent", other: "Copier {count} agents" },
   "settings.transfer.copy.duplicatesTitle": "Copier des agents en double ?",
   "settings.transfer.copy.duplicatesDescription":

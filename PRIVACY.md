@@ -291,14 +291,21 @@ metadata, and no clinical record. **Save once** asks iOS for write access to the
 the entries in Apple Health on that phone; the server gets only whether each entry was saved. **Always
 allow** does the same and saves on that phone that the agent may read, or save, without a tap while
 the app is in use and the chat is open, when this person's own message started the request, until the
-person taps **Ask every time**. Automatic answers never open the Apple Health permission sheet.
+person taps **Ask every time**. This choice does not cover routines. On the card of a routine run,
+**Always allow this routine** saves on that phone that this one routine may read, or save, without a
+tap while the app is in use and the chat of the run is open, until the person taps **Ask every time**
+on a card of that routine. This choice stays when somebody changes the routine. A run that another
+person's message joined asks again. Automatic answers never open the Apple Health permission sheet.
 Sign-out, session expiry and server removal delete these choices. The server gives the answer to the
 agent's provider as the result of the agent's request, so the provider gets the health values and can
 keep them in its session history. The server does not store the read values or a typed answer in the
-SQLite database: the card keeps only that the data was shared or saved. The agent's reply, which can
-name the values, is stored like any other message. The phone does not keep a copy of the values, read
-Apple Health in the background, or send health data to the account service or analytics. OpenBot can
-only read the types that the person allowed in the Apple Health permission sheet, and iOS does not
+SQLite database: the card keeps only that the data was shared or saved. When the person answers after
+the agent stopped waiting, the chat gets a message that the data was shared, or which entry types were
+saved, with no values. The server then keeps the read values in memory only, until the agent asks for
+them again, for at most 30 minutes. A restart, a new chat, or the end of the thread or the agent
+deletes them. The agent's reply, which can name the values, is stored like any other message. The
+phone does not keep a copy of the values, read Apple Health in the background, or send health data to
+the account service or analytics. OpenBot can only read the types that the person allowed in the Apple Health permission sheet, and iOS does not
 tell OpenBot which read types the person turned off.
 A page in the OpenBot browser can ask for the location. The browser asks the person first, and a page
 gets nothing until the person selects **Allow**. On the computer that runs the browser, Allow lets the
@@ -341,7 +348,9 @@ changes to data. API keys and peer credentials stay valid until the owner or an 
 Later requests for the connection list do not return the key.
 
 The host stores messages and attachments as it does for other agent tasks. The agent's provider
-processes the input. Depending on the grant, an app can get replies, files, chat messages,
+processes the input. When an app creates an agent through MCP, the host can select a different
+connected provider if the default cannot run with Workspace only. Check the returned provider
+and model before you share the agent. Depending on the grant, an app can get replies, files, chat messages,
 memories, channel history, records, agent settings and member information. It can keep or forward
 what it gets. A grant with delegation can also send work to another host. OpenBot masks known
 secrets in text responses. Only share files that you have checked. A file can contain private
@@ -1084,10 +1093,10 @@ the sections, the server's capabilities, the latest page (up to 50 messages) of 
 loaded, the channel list with the latest 50 messages of each channel that it opened, and the last
 values of the drawer (the member count, the usage cost, the next routine runs,
 the thread and workflow counts, the name and last run of each pinned workflow, and the Signal
-servers of the server with their last latency and the chosen one), up to 4 MB for
-each server. It also keeps the last server list that the account service gave: for each server its
-ID, name, logo version, public key and the time of its last key change, membership ID, role, member
-limit, and hosted status. So after a start the app connects and shows them at once, while the
+servers of the server with their last latency and the chosen one), and the last "Load remote content
+in chats" setting, up to 4 MB for each server. It also keeps the last server list that the account
+service gave: for each server its ID, name, logo version, public key and the time of its last key
+change, membership ID, role, member limit, and hosted status. So after a start the app connects and shows them at once, while the
 account service and the server answer. The copy is in the phone's system cache (`Library/Caches` on
 iOS), which is not in a device backup and which the system can delete when the phone is low on
 storage. Each file is encrypted with AES-256-GCM and bound to the account and the server, or to the
@@ -2135,8 +2144,8 @@ open a new tab there, with your sign-ins, and use only the tabs that it opened; 
 the titles or addresses of your other tabs. A routine, a message from another agent, a message from a chat app
 such as WhatsApp, and a channel message from the app do not reach your Chrome. The extension tells
 your server the address, title and active state of your open web tabs (at most 50, the tab that you
-look at first), through the same encrypted connection, when they change and every 30 seconds. When an
-agent works in a tab, the tab joins a Chrome tab group named "OpenBot", unless it is in another group. When an agent acts on a site for the
+look at first), through the same encrypted connection, when they change and every 30 seconds. A tab
+that an agent opens is in a Chrome tab group named "OpenBot" while the agent works in it. Your own tabs do not join the group. When an agent acts on a site for the
 first time, the side panel asks you (Allow once, Always for this site, Deny); the sites that you allow
 always stay in the browser's extension storage until you remove them in the side panel's Settings. The extension
 always asks again before an agent types into a password or payment field, downloads a file, or acts
@@ -2155,7 +2164,7 @@ display. It is off by default, and you turn it on for each server in Server Sett
 it is on, the app tells the server a random computer id, the computer's name, its system, your home folder, your shell and
 the approval mode, through the same encrypted connection, when they change and every 30 seconds. Only
 a message that you send yourself can make an agent use your computer. In "Ask each time" mode, the app
-asks you before each action (Deny, Allow, Always allow this agent); "Always allow this agent" lasts until the app quits.
+asks you before each action (Deny, Allow, Allow this agent until you stop sharing). The last choice also ends when the app quits.
 In "Full access" mode, the app does not ask, so the people who control the server can control this
 computer. What an action returns goes to your server and to the model provider of the agent: command
 output, file contents, folder lists and screenshots. Text that an agent writes goes from your server
@@ -2168,6 +2177,10 @@ Network traffic can also occur when:
 
 - the local Codex App Server connects to OpenAI;
 - the local Claude Agent SDK connects to Anthropic through Claude CLI;
+- a provider reports that it cannot find or reach its server (such as `ENOTFOUND`) for an agent with
+  backup models. OpenBot looks up the addresses of `openbot.run` and `github.com` through the system's
+  DNS to learn whether this computer is offline, and does it again while it waits for the connection.
+  The lookups send only these two names. When a proxy is set, OpenBot does not wait for the connection;
 - a user or an agent visits a page in the embedded browser;
 - a user submits text that is not a web address in the browser address bar, which sends the query to Google Search;
 - a user clicks a web link in a chat of the desktop app or the web client, and it opens in the
@@ -2180,7 +2193,8 @@ Network traffic can also occur when:
 - a chat shows content from another web site. "Load remote content in chats" is on by default, and
   a server on a version before 0.81.0, which does not have the setting, counts as on. The
   server owner or an admin can turn it off for everyone on the server. While a device has no connection
-  to the server, it uses the last setting that it received since the app started. When the setting is on, the
+  to the server, it uses the last setting that it received since the app started. The mobile app also keeps
+  this setting over a restart, in its encrypted copy of the server. When the setting is on, the
   device that shows the chat loads these pictures, the site icon of each link (`/favicon.ico` on
   the link's site), diagram pictures, and the content that pages load, from the addresses in the
   message, as a browser does. While the setting is off, the app makes no such request until a user

@@ -38,6 +38,10 @@ export const messages = {
     "{provider} tidak memuat alat OpenBot di obrolan ini sehingga agen tidak dapat menghubungi rekan tim, menggunakan browser, atau melampirkan file di sini. Mulai obrolan baru untuk memuatnya lagi.",
   "error.provider.acpRefusesOpenBotTools":
     "{provider} tidak menerima alat OpenBot, jadi agen ini bekerja tanpanya. Agen ini tidak dapat menghubungi rekan timnya, menggunakan browser, melampirkan file, atau menggunakan server MCP Anda.",
+  "error.provider.acpToolsUnreached":
+    "{provider} tidak terhubung ke alat OpenBot, jadi agen ini tidak dapat menghubungi rekan timnya, menggunakan browser, atau melampirkan file. Pastikan agen dapat menggunakan server MCP melalui HTTP, lalu mulai obrolan baru.",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider} berjalan di WSL dan tidak dapat menjangkau alat OpenBot, jadi agen ini tidak dapat menghubungi rekan timnya, menggunakan browser, atau melampirkan file. Buka WSL Settings, atur Networking mode ke Mirrored, mulai ulang komputer, lalu mulai obrolan baru.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} gagal memulai server MCP {name} sehingga balasan terhenti. Server ini ada di pengaturan {provider} Anda sendiri, bukan di OpenBot. Hapus atau perbaiki server di sana, lalu mulai obrolan baru.",
   "error.provider.endpointsReadOnly":
@@ -289,6 +293,8 @@ export const messages = {
     "Penyedia model “{provider}” menolak permintaan. OpenCode memiliki kunci untuk penyedia ini sehingga penyebabnya mungkin jaringan Anda. Beberapa penyedia memblokir VPN, proksi, atau negara tertentu. Nonaktifkan VPN atau gunakan jaringan lain, lalu coba lagi. Jika kesalahan berlanjut, kunci mungkin salah. Jalankan `opencode auth login` di terminal dan masukkan kembali kunci.",
   "error.provider.opencodeProviderKeyRefused":
     "Penyedia model “{provider}” menolak kunci API yang disimpan OpenCode untuknya. Jalankan `opencode auth login` di terminal dan masukkan kunci yang benar untuk penyedia ini. Lalu coba lagi.",
+  "error.provider.opencodeProviderRefusedReason":
+    "Penyedia model “{provider}” menolak permintaan. Periksa paket, saldo, dan kunci API Anda di sana, atau pilih model lain. Alasan:\n{detail}",
   "error.provider.opencodeFreeModelRefused":
     "OpenCode menolak model gratis ini. Beberapa model gratis tidak tersedia di semua negara. Pilih model lain berlabel Gratis atau tempelkan kunci OpenCode Go di pengaturan OpenCode dan pilih model OpenCode Go.",
   "error.provider.customEndpointKeyRefused":
@@ -425,6 +431,8 @@ export const messages = {
     "Pengaturan keamanan Windows seperti Smart App Control mencegah penyedia ini dimulai. Gunakan penyedia lain.",
   "error.provider.windowsBlockedStart":
     "Windows atau program keamanan di komputer yang menjalankan OpenBot mungkin mencegah {provider} dimulai, misalnya Smart App Control atau program antivirus. Coba lagi. Jika gagal lagi, gunakan penyedia lain.",
+  "error.provider.processLimitStart":
+    "{provider} tidak dapat dimulai karena komputer atau server yang menjalankan OpenBot tidak dapat memulai proses lain saat ini. Tunggu hingga agen lain selesai, lalu coba lagi. Jika terus terjadi, mulai ulang OpenBot atau naikkan batas proses komputer atau server itu.",
   "error.provider.windowsBlockedUpdate":
     "Windows atau program keamanan di komputer ini, seperti Smart App Control atau program antivirus, memblokir sebuah file dari versi baru {provider}. OpenBot tetap menggunakan versi saat ini.",
   "error.provider.opencodeDatabaseNewer":
@@ -503,6 +511,8 @@ export const messages = {
     "Gemini menolak permintaan ini tanpa memberikan alasan. OpenBot memulai sesi Gemini baru dengan riwayat obrolan. Coba lagi. Jika kesalahan berlanjut, pilih model lain.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini gagal membaca riwayat tersimpan obrolan ini. OpenBot memulai sesi Gemini baru dengan riwayat obrolan. Kirim ulang pesan Anda.",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini berhenti sebelum menjawab, juga dalam sesi Gemini baru. Program yang dimulai Gemini di komputer yang menjalankan agen ini dapat menjadi penyebabnya. Pilih model atau penyedia lain, lalu kirim ulang pesan Anda.",
   "error.provider.acpTurnStuck":
     "{provider} belum mengakhiri giliran sebelumnya sehingga tidak menerima pesan ini. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Kirim ulang pesan Anda.",
   "error.provider.antigravityLicenseRefused":
@@ -517,6 +527,8 @@ export const messages = {
     "Grok tidak dapat terhubung ke layanannya. Periksa koneksi internet, lalu kirim ulang pesan.",
   "error.provider.grokRefused":
     "Model Grok menolak permintaan ini. Ubah permintaan atau pilih model lain untuk agen ini, lalu coba lagi.\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    '{provider} tidak dapat menggunakan alat agen ini dengan mesin lamanya. Edit agen ACP khusus ini, tambahkan "--agent-engine=v3" di akhir Argumen, lalu kirim ulang pesan Anda. Ini memerlukan Kiro CLI 2.36 atau yang lebih baru.',
   "error.provider.antigravityRemoteWindowsSignIn":
     "Di host Windows, Gemini membuka halaman Google di host itu sendiri. Hubungkan Gemini di komputer host.",
   "error.provider.cursorArchivePath": "Arsip Cursor berisi file yang tidak sesuai.",
@@ -743,6 +755,8 @@ export const messages = {
     "Gemini menolak kunci API yang tersimpan. Ganti atau hapus kunci di Pengaturan, lalu hubungkan kembali.",
   "error.provider.geminiKeyRateLimited":
     "Gemini menolak permintaan karena kunci API Gemini yang tersimpan mencapai batas laju permintaan atau kuotanya. Kunci tersebut digunakan sebagai pengganti paket Google Anda. Tunggu beberapa menit atau pilih model lain, lalu coba lagi. Untuk menggunakan paket Google Anda, hapus kunci di Pengaturan.\n{detail}",
+  "error.provider.geminiKeyCreditsDepleted":
+    "Kredit kunci API Gemini yang tersimpan habis. Kunci tersebut digunakan sebagai pengganti paket Google Anda. Tambahkan kredit ke kunci di AI Studio, atau hapus kunci di Pengaturan untuk menggunakan paket Google Anda.\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "Kunci API Gemini yang tersimpan tidak memiliki kuota untuk model ini. Kunci tersebut digunakan sebagai pengganti paket Google Anda. Pilih model lain atau hapus kunci di Pengaturan untuk menggunakan paket Google Anda.\n{detail}",
   "error.provider.geminiAccountSettingsUnreadable":

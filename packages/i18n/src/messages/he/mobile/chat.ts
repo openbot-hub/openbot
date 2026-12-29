@@ -713,6 +713,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "עובד",
   "mobile.chat.queue.replyState.replied": "השיב",
   "mobile.chat.queue.replyState.failed": "נכשל",
+  "mobile.chat.queue.replyState.interrupted": "נקטע",
   "mobile.chat.queue.repliesReadNext": "{name} קורא את התשובות בהמשך.",
   "mobile.chat.queue.repliesWaitForAll": "{name} קורא את התשובות כשכל חברי הצוות יסיימו.",
   "mobile.chat.queue.repliesHide": "הסתרת הרשימה הזו",
@@ -836,11 +837,15 @@ export const messages = {
   "mobile.chat.healthRequest.share": "שיתוף פעם אחת",
   "mobile.chat.healthRequest.save": "שמירה פעם אחת",
   "mobile.chat.healthRequest.alwaysAllow": "לאפשר תמיד",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "לאפשר תמיד לשגרה הזו",
   "mobile.chat.healthRequest.decline": "לא לשתף",
   "mobile.chat.healthRequest.declineSave": "לא לשמור",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "הסוכן הזה קורא את הנתונים שלך מ״בריאות״ בלי לשאול בזמן שימוש באפליקציה.",
   "mobile.chat.healthRequest.alwaysAllowedWrite": "הסוכן הזה שומר ב״בריאות״ בלי לשאול בזמן שימוש באפליקציה.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "השגרה הזו קוראת את הנתונים שלך מ״בריאות״ בלי לשאול כל עוד הצ׳אט הזה פתוח.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite": "השגרה הזו שומרת ב״בריאות״ בלי לשאול כל עוד הצ׳אט הזה פתוח.",
   "mobile.chat.healthRequest.askEveryTime": "לשאול בכל פעם",
   "mobile.chat.healthRequest.reading": "קורא מ״בריאות״…",
   "mobile.chat.healthRequest.loading": "טוען את הבקשה של ״בריאות״…",

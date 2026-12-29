@@ -491,7 +491,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "Die Thread-Limits dieses Servers konnten nicht geladen werden.",
   "server.settings.agentTaskLimit": "Parallele Threads pro Agent",
   "server.settings.agentTaskLimitDescription":
-    "Wie viele Threads jeder Agent gleichzeitig ausführen kann, wenn er kein eigenes Limit hat.",
+    "Wie viele Threads jeder Agent gleichzeitig ausführen kann, wenn er kein eigenes Limit hat. Bei mehr als 8 kann ein Agent auch selbst mehr Threads starten.",
   "server.settings.agentTaskLimitDefault": "Standard ({count})",
   "server.settings.agentLimit": "Agenten auf diesem Server",
   "server.settings.agentLimitDescription": {
@@ -980,7 +980,7 @@ export const messages = {
     "Maus, Tastatur und Bildschirm dieses Computers verwenden: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Ablehnen",
   "server.computer.approve.allow": "Erlauben",
-  "server.computer.approve.always": "Diesem Agenten immer erlauben",
+  "server.computer.approve.always": "Diesem Agenten erlauben, bis du das Teilen beendest",
   "server.settings.computerName": "Computername",
   "server.settings.computerNameDescription":
     "Agenten verwenden diesen Namen für diesen Computer. Alle Server, mit denen du ihn teilst, sehen denselben Namen. Lass das Feld leer, um den Systemnamen zu verwenden.",

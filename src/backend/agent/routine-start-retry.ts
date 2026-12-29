@@ -80,8 +80,9 @@ export class RoutineStartRetry {
     this.#waits.delete(deliveryId);
   }
 
-  forgetAgent(agentId: string): void {
-    for (const [deliveryId, wait] of this.#waits) if (wait.agentId === agentId) this.forget(deliveryId);
+  forgetAgent(agentId: string, shouldForget?: (deliveryId: string) => boolean): void {
+    for (const [deliveryId, wait] of this.#waits)
+      if (wait.agentId === agentId && (shouldForget === undefined || shouldForget(deliveryId))) this.forget(deliveryId);
   }
 
   dispose(): void {

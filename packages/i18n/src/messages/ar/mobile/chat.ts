@@ -878,6 +878,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "يعمل",
   "mobile.chat.queue.replyState.replied": "تم الرد",
   "mobile.chat.queue.replyState.failed": "فشل",
+  "mobile.chat.queue.replyState.interrupted": "انقطع",
   "mobile.chat.queue.repliesReadNext": "يقرأ {name} الردود تاليًا.",
   "mobile.chat.queue.repliesWaitForAll": "يقرأ {name} الردود عندما ينتهي كل زميل.",
   "mobile.chat.queue.repliesHide": "إخفاء هذه القائمة",
@@ -1020,11 +1021,16 @@ export const messages = {
   "mobile.chat.healthRequest.share": "مشاركة مرة واحدة",
   "mobile.chat.healthRequest.save": "حفظ مرة واحدة",
   "mobile.chat.healthRequest.alwaysAllow": "السماح دائمًا",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "السماح دائمًا لهذه المهمة الدورية",
   "mobile.chat.healthRequest.decline": "عدم المشاركة",
   "mobile.chat.healthRequest.declineSave": "عدم الحفظ",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "يقرأ هذا الوكيل بياناتك في «صحتي» دون أن يسأل أثناء استخدامك للتطبيق.",
   "mobile.chat.healthRequest.alwaysAllowedWrite": "يحفظ هذا الوكيل في «صحتي» دون أن يسأل أثناء استخدامك للتطبيق.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "تقرأ هذه المهمة الدورية بياناتك في «صحتي» دون أن تسأل أثناء فتح هذه الدردشة.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "تحفظ هذه المهمة الدورية في «صحتي» دون أن تسأل أثناء فتح هذه الدردشة.",
   "mobile.chat.healthRequest.askEveryTime": "السؤال في كل مرة",
   "mobile.chat.healthRequest.reading": "جارٍ القراءة من «صحتي»…",
   "mobile.chat.healthRequest.loading": "جارٍ تحميل طلب «صحتي»…",

@@ -726,6 +726,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "Sedang bekerja",
   "mobile.chat.queue.replyState.replied": "Membalas",
   "mobile.chat.queue.replyState.failed": "Gagal",
+  "mobile.chat.queue.replyState.interrupted": "Terputus",
   "mobile.chat.queue.repliesReadNext": "Selanjutnya, {name} membaca balasan.",
   "mobile.chat.queue.repliesWaitForAll": "{name} membaca balasan setelah semua rekan tim selesai.",
   "mobile.chat.queue.repliesHide": "Sembunyikan daftar ini",
@@ -843,12 +844,17 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Bagikan sekali",
   "mobile.chat.healthRequest.save": "Simpan sekali",
   "mobile.chat.healthRequest.alwaysAllow": "Selalu izinkan",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Selalu izinkan rutinitas ini",
   "mobile.chat.healthRequest.decline": "Jangan bagikan",
   "mobile.chat.healthRequest.declineSave": "Jangan simpan",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Agen ini membaca data Apple Health Anda tanpa bertanya selama Anda menggunakan aplikasi.",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "Agen ini menyimpan data ke Apple Health tanpa bertanya selama Anda menggunakan aplikasi.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Rutinitas ini membaca data Apple Health Anda tanpa bertanya selama obrolan ini terbuka.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Rutinitas ini menyimpan data ke Apple Health tanpa bertanya selama obrolan ini terbuka.",
   "mobile.chat.healthRequest.askEveryTime": "Selalu tanya",
   "mobile.chat.healthRequest.reading": "Membaca Apple Health…",
   "mobile.chat.healthRequest.loading": "Memuat permintaan Apple Health…",

@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Sıkı",
   "settings.chatLineSpacing.regular": "Normal",
   "settings.chatLineSpacing.relaxed": "Geniş",
+  "settings.chatWidth.title": "Sohbet genişliği",
+  "settings.chatWidth.description": "Mesajların geniş bir pencerede kapladığı alan.",
+  "settings.chatWidth.narrow": "Dar",
+  "settings.chatWidth.default": "Varsayılan",
+  "settings.chatWidth.full": "Tam",
   "settings.motion.title": "Hareket",
   "settings.backgroundBlur.title": "Arka plan bulanıklığı",
   "settings.backgroundBlur.description":
@@ -420,7 +425,8 @@ export const messages = {
   "settings.notch.servers.description": "Adanın öğelerini gösterdiği sunucuları seçin.",
   "settings.notch.servers.later": "Daha sonra eklediğiniz sunucuları göster",
   "settings.notch.size.title": "Ölçü",
-  "settings.notch.size.description": "Çentikli bir ekranda ada, çentikten hiçbir zaman küçük olmaz.",
+  "settings.notch.size.description":
+    "Çentikli bir ekranda ada, çentikten hiçbir zaman küçük olmaz. En küçük genişlikte çentiğin içinde kalır ve durumu yalnızca siz açtığınızda gösterir.",
   "settings.notch.size.reset": "Öntanımlıya dön",
   "settings.notch.size.width": "En",
   "settings.notch.size.height": "Boy",
@@ -459,6 +465,8 @@ export const messages = {
     "Diğer uygulamaların üstündeki yuvanın boyutunu değiştirmek için sürükleyin. Ana pencerede yuva arayüz boyutunu izler.",
   "settings.agentDock.autoHide.title": "Kullanılmadığında gizle",
   "settings.agentDock.autoHide.description": "Yuva kenarın içine kayar. Göstermek için işaretçiyi kenara getirin.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Yuva kenarın içine kayar. Göstermek için işaretçiyi kenara getirin. Geçerli “Ekran” seçimiyle, bu kapalı olsa bile OpenBot penceresi öndeyken yuva gizlenir.",
   "settings.agentDock.edgeStrip.title": "Kenarda bir şerit göster",
   "settings.agentDock.edgeStrip.description":
     "Yuvanın gizlendiği yerde ince bir şerit kalır. Yuvayı göstermek için işaretçiyi yaklaştırın. Bir ajan size bir şey sorduğunda şeritten bir renk dalgası geçer.",
@@ -1195,6 +1203,12 @@ export const messages = {
     "Kanalları, rutin akışları, iş akışları ve paylaşılan klasör de kopyalanır. API anahtarları, oturum açma bilgileri, bağlayıcılar ve sohbet geçmişi kopyalanmaz. Bunları diğer sunucuda yeniden kurun.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Kanalları, rutin akışları ve iş akışları da kopyalanır. API anahtarları, oturum açma bilgileri, bağlayıcılar ve sohbet geçmişi kopyalanmaz. Bunları diğer sunucuda yeniden kurun.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Kanalları, rutin akışları, iş akışları ve paylaşılan klasör de kopyalanır. API anahtarları, oturum açma bilgileri ve bağlayıcılar kopyalanmaz. Bunları diğer sunucuda yeniden kurun.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Kanalları, rutin akışları ve iş akışları da kopyalanır. API anahtarları, oturum açma bilgileri ve bağlayıcılar kopyalanmaz. Bunları diğer sunucuda yeniden kurun.",
+  "settings.transfer.copy.historyDescription":
+    "Sohbetler, yan ileti dizileri ve kanal mesajları, dosyalarıyla birlikte. Seçilmeyen ajanların kanal mesajları kopyalanmaz. Kopyalama daha uzun sürebilir.",
   "settings.transfer.copy.submit": { one: "{count} ajanı kopyala", other: "{count} ajanı kopyala" },
   "settings.transfer.copy.duplicatesTitle": "Yinelenen ajanlar kopyalansın mı?",
   "settings.transfer.copy.duplicatesDescription":

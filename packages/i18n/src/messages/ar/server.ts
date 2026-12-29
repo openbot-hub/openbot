@@ -556,7 +556,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "بلا حد",
   "server.settings.turnLimitsLoadFailed": "تعذّر تحميل حدود السلاسل لهذا الخادم.",
   "server.settings.agentTaskLimit": "السلاسل المتوازية لكل وكيل",
-  "server.settings.agentTaskLimitDescription": "عدد السلاسل التي يمكن لكل وكيل ليس له حد خاص تشغيلها في الوقت نفسه.",
+  "server.settings.agentTaskLimitDescription":
+    "عدد السلاسل التي يمكن لكل وكيل ليس له حد خاص تشغيلها في الوقت نفسه. إذا تجاوزت القيمة 8، يمكن للوكيل أيضًا بدء المزيد من السلاسل بنفسه.",
   "server.settings.agentTaskLimitDefault": "افتراضي ({count})",
   "server.settings.agentLimit": "الوكلاء على هذا الخادم",
   "server.settings.agentLimitDescription": {
@@ -1123,7 +1124,7 @@ export const messages = {
   "server.computer.approve.computerUse": "استخدام الماوس ولوحة المفاتيح وشاشة هذا الكمبيوتر: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "رفض",
   "server.computer.approve.allow": "سماح",
-  "server.computer.approve.always": "السماح دائمًا لهذا الوكيل",
+  "server.computer.approve.always": "السماح لهذا الوكيل حتى توقف المشاركة",
   "server.settings.computerName": "اسم الكمبيوتر",
   "server.settings.computerNameDescription":
     "يستخدم الوكلاء هذا الاسم لهذا الكمبيوتر. ترى كل الخوادم التي تشاركه معها الاسم نفسه. اتركه فارغًا لاستخدام اسم النظام.",

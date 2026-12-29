@@ -9,8 +9,6 @@ export const messages = {
   "mobile.server.remoteDesktop.connecting": "Connexion à l’ordinateur…",
   "mobile.server.remoteDesktop.unsupported":
     "Ce serveur ne peut pas partager son écran. Mettez à jour OpenBot sur l’ordinateur.",
-  "mobile.server.remoteDesktop.notReady":
-    "Le bureau à distance n’est pas configuré sur cet ordinateur. Configurez-le dans OpenBot sur l’ordinateur, dans Réglages.",
   "mobile.server.remoteDesktop.offline": "Le serveur n’est pas connecté. Réessayez quand il sera en ligne.",
   "mobile.server.remoteDesktop.appUpdate": "Mettez à jour l’app pour contrôler un ordinateur.",
   "mobile.server.remoteDesktop.streamNotReady": "L’ordinateur n’a pas envoyé son écran. Réessayez.",
@@ -673,7 +671,7 @@ export const messages = {
     "Mettez à jour OpenBot sur ce serveur pour changer sa limite de fils ici.",
   "mobile.server.settings.agentTaskLimit": "Fils en parallèle par agent",
   "mobile.server.settings.agentTaskLimitDescription":
-    "Le nombre de fils que chaque agent sans limite propre peut exécuter en même temps.",
+    "Le nombre de fils que chaque agent sans limite propre peut exécuter en même temps. Au-delà de 8, un agent peut aussi lancer lui-même plus de fils.",
   "mobile.server.settings.agentTaskLimitDefault": "Par défaut ({count})",
   "mobile.server.settings.agentLimit": "Agents sur ce serveur",
   "mobile.server.settings.agentLimitDescription": {
@@ -852,6 +850,8 @@ export const messages = {
     "« Automatique » utilise les réglages de proxy de l’ordinateur qui exécute le serveur. Un changement ferme les onglets ouverts du profil.",
   "mobile.server.browserProxies.shareHint":
     "Pour utiliser votre ordinateur, partagez-le dans l’application de bureau OpenBot.",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot sur {host} ne peut pas lire le fichier du Vault. Sur {host}, déverrouillez le trousseau du système, puis quittez OpenBot et rouvrez-le. Réinitialisez-y le Vault seulement si cela ne suffit pas.",
   "mobile.server.vault.importFailedTitle": "Impossible d’importer les mots de passe",
   "mobile.server.vault.payWithoutAsking": "Payer sans demander",
   "mobile.server.vault.cardLimitPayment": "Limite par paiement (USD)",

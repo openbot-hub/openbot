@@ -23,8 +23,10 @@ import {
   DEFAULT_AGENT_SKILL_LIMIT,
   decodeMarketplaceSkillDetail,
   decodeMarketplaceSkillPage,
+  isFolderSkill,
   isGithubSkillId,
   isOtherGithubCommit,
+  isSkillEnabled,
   marketplaceQueryParams,
   parseGithubSkillId,
   SKILL_DESCRIPTION_MAX_LENGTH,
@@ -320,6 +322,17 @@ export class SkillMarketplaceService {
       Effect.map((revisions) => revisions.length > 0),
       Effect.orElseSucceed(() => false),
     );
+  }
+
+  instructionsFile(agentId: string, skill: InstalledSkill): Effect.Effect<string | undefined> {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<string | undefined, SkillMarketplaceFailure> {
+      const agent = yield* skillSync(() => this.requireAgent(agentId));
+      for (const folder of installedCopyFolders(skill, this.#skillFolders(agent))) {
+        const file = `${folder}/SKILL.md`;
+        if (yield* pathExists(join(agent.workspacePath, file))) return file;
+      }
+      return undefined;
+    }).pipe(Effect.orElseSucceed(() => undefined));
   }
 
   lostLocalSkills(agentId: string): Effect.Effect<LostLocalSkill[]> {
@@ -1124,6 +1137,14 @@ export class SkillMarketplaceService {
   private absoluteUrl(value: string | null): string | null {
     return value ? this.auth.resolveApiUrl(value) : null;
   }
+}
+
+function installedCopyFolders(skill: InstalledSkill, reads: readonly string[]): string[] {
+  if (isFolderSkill(skill)) return skill.location ? [skill.location] : [];
+  if (!isSkillEnabled(skill) || skill.problem || skill.state === "needs-repair") return [];
+  const managed = new Set<string>(MANAGED_SKILL_FOLDERS);
+  const folders = new Set([...reads.filter((folder) => managed.has(folder)), ...managed]);
+  return [...folders].map((folder) => `${folder}/${skill.slug}`);
 }
 
 function targetDirectories(workspace: string, slug: string): [string, string] {

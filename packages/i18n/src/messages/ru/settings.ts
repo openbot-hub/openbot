@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Плотный",
   "settings.chatLineSpacing.regular": "Обычный",
   "settings.chatLineSpacing.relaxed": "Свободный",
+  "settings.chatWidth.title": "Ширина чата",
+  "settings.chatWidth.description": "Сколько места сообщения занимают в широком окне.",
+  "settings.chatWidth.narrow": "Узкая",
+  "settings.chatWidth.default": "По умолчанию",
+  "settings.chatWidth.full": "Полная",
   "settings.motion.title": "Движение",
   "settings.backgroundBlur.title": "Размытие фона",
   "settings.backgroundBlur.description": "Размытие за меню и диалогами. На компьютере без GPU сначала выключено.",
@@ -457,7 +462,8 @@ export const messages = {
   "settings.notch.servers.description": "Выберите серверы, элементы которых показывает панель.",
   "settings.notch.servers.later": "Показывать серверы, добавленные позже",
   "settings.notch.size.title": "Размеры",
-  "settings.notch.size.description": "На экране с вырезом остров никогда не бывает меньше выреза.",
+  "settings.notch.size.description":
+    "На экране с вырезом остров никогда не бывает меньше выреза. При минимальной ширине он остается внутри выреза и показывает статус, только когда вы его открываете.",
   "settings.notch.size.reset": "Сбросить размер",
   "settings.notch.size.width": "Ширина",
   "settings.notch.size.height": "Высота",
@@ -496,6 +502,8 @@ export const messages = {
     "Перетащите, чтобы изменить размер дока поверх других приложений. В главном окне док следует размеру интерфейса.",
   "settings.agentDock.autoHide.title": "Скрывать, когда не используется",
   "settings.agentDock.autoHide.description": "Док уходит за край. Подведите указатель к краю, чтобы показать его.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Док уходит за край. Подведите указатель к краю, чтобы показать его. При текущем выборе в поле «Дисплей» док скрывается, пока окно OpenBot на переднем плане, даже если этот параметр выключен.",
   "settings.agentDock.edgeStrip.title": "Показывать полоску у края",
   "settings.agentDock.edgeStrip.description":
     "Там, где прячется док, остаётся тонкая полоска. Подведите к ней указатель, чтобы показать док. Когда агент о чём-то спрашивает, по полоске проходит цветная волна.",
@@ -1273,6 +1281,12 @@ export const messages = {
     "Их каналы, схемы регулярных задач, рабочие процессы и общая папка тоже копируются. Ключи API, входы в аккаунты, коннекторы и история чатов не копируются. Настройте их заново на другом сервере.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Их каналы, схемы регулярных задач и рабочие процессы тоже копируются. Ключи API, входы в аккаунты, коннекторы и история чатов не копируются. Настройте их заново на другом сервере.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Их каналы, схемы регулярных задач, рабочие процессы и общая папка тоже копируются. Ключи API, входы в аккаунты и коннекторы не копируются. Настройте их заново на другом сервере.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Их каналы, схемы регулярных задач и рабочие процессы тоже копируются. Ключи API, входы в аккаунты и коннекторы не копируются. Настройте их заново на другом сервере.",
+  "settings.transfer.copy.historyDescription":
+    "Чаты, боковые ветки и сообщения каналов с их файлами. Сообщения каналов от невыбранных агентов не копируются. Копирование может занять больше времени.",
   "settings.transfer.copy.submit": {
     one: "Копировать {count} агента",
     few: "Копировать {count} агентов",

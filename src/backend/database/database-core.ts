@@ -13,7 +13,7 @@ import {
 import { storedIO, storedSync } from "../stored-state-effects";
 import { databaseRow, databaseRows, errorCode, requiredNumberColumn, requiredStringColumn } from "./database-rows";
 import { MessageSearchIndexer } from "./message-search-indexer";
-import { observeCommits, withTransaction } from "./sqlite-transaction";
+import { observeCommits, rollbackAbandonedTransaction, withTransaction } from "./sqlite-transaction";
 import { cachedStatement, forgetStatements } from "./statement-cache";
 import { registerTextFunctions } from "./text-functions";
 import { MAIN_THREAD_CHECKPOINT_PAGES, WalCheckpointer } from "./wal-checkpointer";
@@ -36,12 +36,14 @@ interface ReceiptRow {
 export interface DatabaseCoreOptions {
   userDataPath: string;
   checkIntegrity?: ((databasePath: string) => Effect.Effect<readonly unknown[] | null>) | undefined;
+  readAhead?: ((databasePath: string) => Effect.Effect<void>) | undefined;
 }
 
 export class DatabaseCore {
   readonly path: string;
   readonly #legacyBackupRoot: string;
   readonly #checkIntegrity: DatabaseCoreOptions["checkIntegrity"];
+  readonly #readAhead: DatabaseCoreOptions["readAhead"];
   #db: DatabaseSync | null = null;
   #checkpointer: WalCheckpointer | null = null;
   #searchIndexer: MessageSearchIndexer | null = null;
@@ -52,6 +54,7 @@ export class DatabaseCore {
     this.path = join(options.userDataPath, "openbot.db");
     this.#legacyBackupRoot = join(options.userDataPath, "legacy-backup-v1");
     this.#checkIntegrity = options.checkIntegrity;
+    this.#readAhead = options.readAhead;
   }
 
   initialize = Effect.fn("DatabaseCore.initialize")(function* (this: DatabaseCore) {
@@ -72,6 +75,7 @@ export class DatabaseCore {
         });
         const inspection = yield* storedSync(() => inspectOpenBotSchema(db));
         if (!closedCleanly && !inspection.needsMigration) yield* this.#assertIntact(db);
+        if (inspection.hasSchema && inspection.needsMigration && this.#readAhead) yield* this.#readAhead(this.path);
         const checkAfterMigration = yield* storedSync(() => {
           this.#db = db;
           return applyOpenBotMigrations(db, {
@@ -131,6 +135,7 @@ export class DatabaseCore {
 
   get connection(): DatabaseSync {
     if (!this.#db) throw new Error("OpenBot database is not initialized.");
+    rollbackAbandonedTransaction(this.#db);
     return this.#db;
   }
 

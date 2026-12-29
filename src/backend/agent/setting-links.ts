@@ -18,10 +18,13 @@ interface SettingLinkEntry {
   place: string;
   about: string;
   words: string;
+  phonePlace?: string;
 }
 
 const APP = "OpenBot Settings";
 const AGENT = "agent settings (side panel of the agent's chat)";
+const PHONE_VOICE_PATH =
+  "On the phone, Voice is in the personal settings, not in Server settings: open the server menu (Open servers) and tap the user's name at the bottom to open Settings.";
 
 const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }> = {
   "general.send-shortcut": {
@@ -54,6 +57,14 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     place: `${APP} > General`,
     about: "Open links from chats in the OpenBot browser or the default browser of the computer.",
     words: "links browser chrome safari default open url",
+  },
+  "general.analytics": {
+    title: "Link analytics to my account",
+    place:
+      "Desktop app: Settings > General > Permissions. Web client: Settings > Preferences. Phone app: Settings > Privacy and security.",
+    about:
+      "Links analytics to your account ID and email on this device. When you turn it off, OpenBot still sends basic usage data with a random install ID.",
+    words: "privacy data sharing telemetry tracking",
   },
   "appearance.theme": {
     title: "Theme",
@@ -151,11 +162,19 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     about: "Short sounds that confirm actions, such as sending a message.",
     words: "sound effects click audio feedback",
   },
+  "keyboard.ask-screen": {
+    title: "Ask about the screen",
+    place: `${APP} > Keyboard`,
+    about:
+      "The shortcut that works in any app and selects a part of the screen to ask an agent about it (Option+Space on Mac, Alt+Q on Windows and Linux). A switch turns the shortcut off. To change it, the user clicks the keys and presses new ones. Only in the OpenBot desktop app.",
+    words: "keyboard shortcut shortcuts hotkey hotkeys keybinding option space selection overlay raycast spotlight",
+  },
   "voice.dictation": {
     title: "Dictation",
-    place: `${APP} > Voice`,
+    place: `On a computer: ${APP} > Voice.`,
     about: "Speak a message instead of typing it.",
     words: "speech to text voice input microphone talk transcribe transcription whisper cloud elevenlabs groq api key",
+    phonePlace: `On the phone app: Settings > Voice > Speech recognition. ${PHONE_VOICE_PATH}`,
   },
   "voice.dictation-language": {
     title: "Dictation language",
@@ -169,6 +188,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     about:
       "The languages that the user speaks. Codex (GPT) live voice expects these languages, so a short greeting is less often heard as a wrong one. It is not a full language lock, and Gemini live voice and the web client do not use it. Automatic means that no language is chosen.",
     words: "live voice conversation call wrong language english only speak greeting recognition",
+    phonePlace: PHONE_VOICE_PATH,
   },
   "voice.read-replies": {
     title: "Read replies aloud",
@@ -181,6 +201,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     place: `On a computer: ${APP} > Voice. On the phone app: Settings > Voice > Reply voice, tap the model in use (such as Supertonic 3 or an ElevenLabs model), then Set up > Voice. The Voice row on the phone's Settings > Voice screen, shown only while GPT live voice is on, chooses the live conversation voice, not this one.`,
     about: "The voice that reads replies aloud.",
     words: "tts voice speaker",
+    phonePlace: PHONE_VOICE_PATH,
   },
   "voice.speech-speed": {
     title: "Speech speed",
@@ -197,17 +218,19 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
   },
   "voice.codex-live": {
     title: "Codex live voice",
-    place: `${APP} > Voice`,
+    place: `On a computer: ${APP} > Voice.`,
     about:
       "Voice conversations with any agent use OpenAI live voice with a Codex sign-in (a ChatGPT account). The voice, the requests and the replies go to OpenAI.",
     words: "realtime live conversation talk openai chatgpt cloud speech to speech",
+    phonePlace: `On the phone app: Settings > Voice > GPT live voice. ${PHONE_VOICE_PATH}`,
   },
   "voice.server": {
     title: "Voice server",
-    place: `${APP} > Voice`,
+    place: `On a computer: ${APP} > Voice.`,
     about:
       "Use your own OpenAI-compatible voice server for dictation, spoken replies or both, with its address and an optional API key.",
     words: "openai compatible self hosted local whisper endpoint url address api key cloud transcription tts stt",
+    phonePlace: `On the phone app: Settings > Voice > Speech recognition or Reply voice > Your voice server > Set up. ${PHONE_VOICE_PATH}`,
   },
   "phones.devices": {
     title: "Your phones",
@@ -429,8 +452,8 @@ export interface SettingLinkSummary {
 }
 
 export function settingLinkSummary(id: SettingLinkId): SettingLinkSummary {
-  const { title, place, about, steps } = SETTING_LINKS[id];
-  return { id, title, place, about, ...(steps ? { steps } : {}) };
+  const { title, place, phonePlace, about, steps } = SETTING_LINKS[id];
+  return { id, title, place: phonePlace ? `${place} ${phonePlace}` : place, about, ...(steps ? { steps } : {}) };
 }
 
 const ACCESS_LEVEL_NAMES: Record<AgentPermissionLevel, string> = {
@@ -507,10 +530,32 @@ const proactivityNames = [
   ),
 ];
 
+const USAGE_METRICS = ["usage", "tokens", "cost", "costs"];
+const USAGE_SETTINGS: readonly SettingLinkId[] = ["agent.compaction-size"];
+const USAGE_WORDS = [...USAGE_METRICS, ...terms("token by per agent agents server page show open statistics")];
+
+function isUsagePageQuery(query: readonly string[]): boolean {
+  return query.some((term) => USAGE_METRICS.includes(term)) && query.every((term) => USAGE_WORDS.includes(term));
+}
+
+function asksAboutDataPrivacy(query: readonly string[]): boolean {
+  return (
+    query.some((term) => hits(term, ["telemetry", "privacy"])) || (query.includes("data") && query.includes("sharing"))
+  );
+}
+
+function asksAboutAnalytics(query: readonly string[]): boolean {
+  return asksAboutDataPrivacy(query) || query.some((term) => hits(term, ["analytics", "tracking"]));
+}
+
 const SETTING_LINK_RESULTS = 5;
 
 export function searchSettingLinks(query: string): SettingLinkSummary[] {
-  const ranked = rank(SETTING_LINK_IDS, (id) => SETTING_LINKS[id], terms(query), SETTING_LINK_RESULTS, true);
+  const queryTerms = terms(query);
+  const ids = isUsagePageQuery(queryTerms)
+    ? USAGE_SETTINGS
+    : SETTING_LINK_IDS.filter((id) => id !== "general.analytics" || asksAboutAnalytics(queryTerms));
+  const ranked = rank(ids, (id) => SETTING_LINKS[id], queryTerms, SETTING_LINK_RESULTS, true);
   const text = normalized(query);
   if (proactivityNames.some((name) => text.includes(name)))
     return [
@@ -603,7 +648,7 @@ const PROVIDER_NAMES = PICKER_PROVIDERS.map(agentProviderName).join(", ");
 const ACCOUNT_WORDS = ["account", "subscription"];
 const SERVER_TERMS = ["server", "computer", "machine", "device", "laptop", "macbook", "imac", "mac", "pc", "vps"];
 const OWN_COMPUTER_TERMS = ["computer", "machine", "laptop", "macbook", "imac", "mac", "pc"];
-const COMPUTER_SHARING_TERMS = ["share", "sharing", "let", "allow", "connect", "user"];
+const COMPUTER_SHARING_TERMS = ["share", "sharing", "let", "allow", "connect", "user", "ask", "approval", "revoke"];
 const PEOPLE_TERMS = ["team", "people", "person", "member", "friend", "colleague", "coworker", "family"];
 const withPlurals = (words: readonly string[]) => words.flatMap((word) => [word, `${word}s`]);
 const AGENT_PERMISSION_WORDS = [...withPlurals(["role", "permission", "member"]), "visibility"];
@@ -721,6 +766,15 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     foundWithoutServerWord: ["import", "hermes"],
   },
   {
+    title: "Usage",
+    place:
+      "Desktop app and web client: in the narrow bar on the left, select More > Usage, or select Usage directly if pinned. Phone app: open the server sidebar and select Usage. If hidden, use Edit sidebar to pin Usage.",
+    about: "Shows token counts and estimated costs for the selected server, with a breakdown by agent.",
+    words: USAGE_WORDS.join(" "),
+    matchesQuery: (query) => isUsagePageQuery(query) || (query.includes("usage") && !asksAboutDataPrivacy(query)),
+    shownBesideOthers: true,
+  },
+  {
     title: "Vault",
     section: VAULT_SECTION,
     place: `On a computer: ${SERVER_SETTINGS} > Vault. The API keys filter shows the saved keys; the menu of a key has Copy API key and Copy variable name.`,
@@ -790,9 +844,9 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     place:
       "On a computer, in the OpenBot app (also in a browser at openbot.run/app): the Email page. It is in More (the button after the page buttons at the top of the narrow bar on the left) > Email, and in that bar when it is pinned. With no mailbox, an owner or an admin sees Connect an email account on that page; with a mailbox, the mailbox menu at the top of the Mailboxes column has Add account. When Email is not there, an owner or an admin turns on Server settings > General > Email first. The phone app has no Email page.",
     about:
-      "Only an owner or an admin connects a mailbox; a member asks them. Every member of the server reads and sends from it, and agents use it with their email tools. It needs an email account that signs in with a password over IMAP and SMTP. OpenBot finds the server settings of many providers; some providers, such as Gmail, need an app password (Make an app password). A provider that accepts only its own sign-in, such as Microsoft 365, cannot connect yet.",
-    words: "email emails mail mailbox mailboxes inbox inboxes imap smtp gmail",
-    foundWithoutServerWord: ["email", "mail", "mailbox", "inbox", "imap", "smtp", "gmail"],
+      "Only an owner or an admin connects a mailbox; a member asks them. Every member of the server reads and sends from it, and agents use it with their email tools. It needs an email account with IMAP and SMTP. OpenBot finds the server settings of many providers; some providers, such as Gmail, need an app password (Make an app password). Outlook.com and Microsoft 365 take no password in OpenBot: Connect opens the Microsoft page, and the user signs in there.",
+    words: "email emails mail mailbox mailboxes inbox inboxes imap smtp gmail outlook hotmail",
+    foundWithoutServerWord: ["email", "mail", "mailbox", "inbox", "imap", "smtp", "gmail", "outlook", "hotmail"],
   },
   {
     title: "Providers",
@@ -873,8 +927,8 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     section: GENERAL_SECTION,
     place: `In the OpenBot desktop app on the computer to share: open the server that runs the agent, then ${SERVER_SETTINGS} > General > Your computer > Share this computer with agents. The desktop app and that server must be version 0.90.0 or later. The web app at openbot.run/app and the phone app do not have it.`,
     about:
-      "Each member, for their own computer. On: the agents of that server can use this computer for the member who turned it on (run commands, read and write files, open links, take screenshots, and Computer Use when it is ready), with Approval set to Ask each time or Full access. The server of this computer does not show it: its agents already run on this computer.",
-    words: "sharing shared let allow use connected user",
+      "Each member, for their own computer. On: the agents of that server can use this computer for the member who turned it on (run commands, read and write files, open links, take screenshots, and Computer Use when it is ready), with Approval set to Ask each time or Full access. In Ask each time, the choice Allow this agent until you stop sharing stops the questions for that agent. To get the questions again, the user turns Share this computer with agents off and on again, or quits OpenBot on that computer and opens it again. This applies to all agents: no control does it for one agent. The server of this computer does not show it: its agents already run on this computer.",
+    words: "sharing shared let allow use connected user approval ask always undo reset revoke",
     matchesQuery: (query) =>
       query.some((term) => hits(term, OWN_COMPUTER_TERMS)) &&
       query.some((term) => hits(term, COMPUTER_SHARING_TERMS)) &&
@@ -936,6 +990,14 @@ const CHAT_PLACES: readonly FilteredPlaceEntry[] = [
     words: ["channel limits automatic hand over", ...HANDOFF_WORDS, ...DELEGATION_WORDS].join(" "),
     matchesQuery: asksAboutChannelHandoffs,
   },
+  {
+    title: "Skill picker",
+    place:
+      "On a computer: type $ in the message box to choose a skill, or use Add to prompt (+) > Use a skill. On the phone app: type $ in the message box, or use Use skill or app.",
+    about:
+      "$ picks one of the agent's skills for the message. The $ cannot be changed to / or to another character: no setting for it exists. Typing / does not open this list: most text that starts with / goes to the agent's provider, and the provider decides what it does.",
+    words: "skill prefix invoke invocation dollar slash",
+  },
 ];
 
 const CAR_WORDS = ["carplay", "car", "cars", "driving"];
@@ -965,8 +1027,7 @@ const PHONE_PLACES: readonly FilteredPlaceEntry[] = [
   },
   {
     title: "Only my voice",
-    place:
-      "On the phone app: Settings > Voice > Conversation > Only my voice. Download the voice model there, then tap Record my voice and read the text aloud. The desktop app does not have it.",
+    place: `On the phone app: Settings > Voice > Conversation > Only my voice. Download the voice model there, then tap Record my voice and read the text aloud. The desktop app does not have it. ${PHONE_VOICE_PATH}`,
     about:
       "In a voice conversation, OpenBot listens only to the user's voice, not to a TV or other people. It is off until the user records their voice. The voice profile stays on that phone. GPT live voice does not use it. The car has its own recording, in the CarPlay row.",
     words: ["voice voices speaker speakers", ...ONE_SPEAKER_WORDS].join(" "),
@@ -975,8 +1036,7 @@ const PHONE_PLACES: readonly FilteredPlaceEntry[] = [
   },
   {
     title: "CarPlay",
-    place:
-      "On the iPhone app: Settings > Voice > Conversation > CarPlay. Download the voice model there, connect the iPhone to CarPlay while the car is parked, then tap Record my voice and read the text aloud. The Android app from Google Play has no Android Auto and no such row for now.",
+    place: `On the iPhone app: Settings > Voice > Conversation > CarPlay. Download the voice model there, connect the iPhone to CarPlay while the car is parked, then tap Record my voice and read the text aloud. The Android app from Google Play has no Android Auto and no such row for now. ${PHONE_VOICE_PATH}`,
     about:
       "OpenBot shows on the CarPlay screen with the agents, channels and workflows of the server selected on the iPhone. CarPlay needs iOS 26.4 or later. Voice conversations in the car stay off until Only my voice in the car is on in this row: OpenBot then listens only to the user's voice from the car microphone.",
     words: ["android auto", ...CAR_WORDS].join(" "),

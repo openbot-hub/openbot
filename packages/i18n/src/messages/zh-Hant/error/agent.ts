@@ -135,6 +135,7 @@ export const messages = {
     "助手壓縮上下文時連線中斷，因此任務已停止。請檢查網路連線，然後傳送訊息以繼續。",
   "error.agent.compactionConnectionLostAddress":
     "助手壓縮上下文時連線中斷，因此任務已停止。請檢查網路連線，並確認 {provider} 設定中「變數」下的 {variable} 是模型服務的 API 地址（通常以 /v1 結尾）。然後傳送一條訊息。",
+  "error.agent.offlineRunsAgain": "這台電腦沒有網路連線，因此 {provider} 無法回覆。連線恢復後，該訊息會再次執行。",
   "error.agent.compactionLoopStopped":
     "{provider} 反覆壓縮上下文，但每次壓縮後仍然太滿，無法繼續，因此 OpenBot 停止了這一輪。請選擇上下文視窗更大的模型。如果你或智慧體更改過 {provider} 的壓縮時機，請撤銷該更改。",
   "error.agent.compactionLoopFreshSession":
@@ -290,4 +291,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "代理已恢復工作。訊息沒有重新發送。",
   "error.agent.retryModelUnavailable": "此代理現在無法使用該模型。",
   "error.agent.memorySourceAccount": "請先為此助手登入記憶應用。",
+  "error.agent.subagentTimedOut": "子助手已超時。",
+  "error.agent.subagentStartFailed": "子助手執行緒啟動失敗。",
+  "error.agent.subagentDisconnected": "子助手提供方已斷開連線。",
+  "error.agent.subagentFailed": "子助手執行失敗。",
 } as const satisfies PartialTranslation<typeof source>;
