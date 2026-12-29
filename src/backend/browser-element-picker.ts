@@ -196,17 +196,20 @@ export function pickerScript(
     const area = width * height;
     return area > 0 && area < (innerWidth * innerHeight) / 2;
   };
+  const isPanelWithFields = (element) =>
+    ["absolute", "fixed"].includes(getComputedStyle(element).position) &&
+    element.querySelector("input, select, textarea") !== null &&
+    element.textContent.trim() !== "";
   const leavesLayer = (path, at) => {
     const shared = path[at];
     const sameForm = path.findIndex((node) => node instanceof HTMLFormElement) >= at;
     const onPage = !sameForm && !isDialogOrCard(shared);
+    const onBody = shared === document.body || shared === document.documentElement;
     return path.slice(0, at).some((node) => {
       if (!(node instanceof Element)) return false;
-      const isForm = node instanceof HTMLFormElement;
-      if (!isForm && !["absolute", "fixed"].includes(getComputedStyle(node).position)) return false;
-      const holdsFields = isForm || node.querySelector("input, select, textarea") !== null;
-      if (onPage && holdsFields) return true;
-      return (holdsFields || !sameForm) && coversText(node, path, at);
+      const isFormOrDialog = node.matches("form, dialog, [role=dialog], [role=alertdialog]");
+      if (!isFormOrDialog && !isPanelWithFields(node)) return false;
+      return onBody || (isFormOrDialog && onPage) || coversText(node, path, at);
     });
   };
   const dragTarget = (press, released) => {

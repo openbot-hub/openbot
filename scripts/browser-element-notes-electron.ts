@@ -377,6 +377,26 @@ async function main(): Promise<void> {
     assert.equal(notesOf(guarded.id)[1]?.selector, "#overlay");
     recordCases("drag-past-stacked-form-keeps-the-form");
 
+    await runCauseEffect(
+      host.changeElementNotes({ tabId: guarded.id, kind: "remove", noteId: notesOf(guarded.id)[1]?.id ?? "" }),
+    );
+    await settled(guarded.id, (current) => current.elementNotes?.notes.length === 1);
+    const lastRow = decodePoint(
+      await guardedContents.executeJavaScript(`(() => {
+        const rows = document.createElement("div");
+        rows.id = "rows";
+        rows.style.cssText = "position:absolute;left:0;top:50px;width:280px;height:120px;background:white";
+        rows.innerHTML = [0, 1, 2].map((row) => '<div style="position:absolute;top:' + row * 40 + 'px;height:40px;width:280px"><input type="checkbox"><span id="row' + row + '">Customer ' + row + "</span></div>").join("");
+        document.body.append(rows);
+        const box = document.querySelector("#row2").getBoundingClientRect();
+        return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+      })()`),
+    );
+    await pickAndNote(guardedContents, "#row0", "Check these rows", lastRow);
+    await settled(guarded.id, (current) => current.elementNotes?.notes.length === 2);
+    assert.equal(notesOf(guarded.id)[1]?.selector, "#rows");
+    recordCases("drag-across-table-rows-selects-the-table");
+
     await writeFixtureReport(
       reportPath,
       passedReport({
