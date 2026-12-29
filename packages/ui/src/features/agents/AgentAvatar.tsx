@@ -157,8 +157,17 @@ export function AgentAvatar(props: AgentAvatarProps) {
     },
   );
   const className = () => `agent-avatar agent-avatar-motion-${motion()} ${props.class ?? ""}`;
+  const [photoOnScreen, setPhotoOnScreen] = createSignal(true);
+  const [photoElement, setPhotoElement] = createSignal<HTMLSpanElement>();
+  createEffect(photoElement, (element) => {
+    if (!element) {
+      setPhotoOnScreen(true);
+      return;
+    }
+    return observeOnScreen(element, setPhotoOnScreen);
+  });
   const ambientMotion = useAmbientMotion();
-  const breathe = () => (PLUSH_MOODS[mood()].busy && ambientMotion() ? PHOTO_BREATHE : undefined);
+  const breathe = () => (PLUSH_MOODS[mood()].busy && ambientMotion() && photoOnScreen() ? PHOTO_BREATHE : undefined);
   const photoStyle = (): Record<string, string> => {
     const amount = breathe();
     return amount ? { ...props.style, "--agent-avatar-breathe": amount } : { ...props.style };
@@ -188,6 +197,7 @@ export function AgentAvatar(props: AgentAvatarProps) {
       }
     >
       <span
+        ref={setPhotoElement}
         class={`${className()} agent-avatar-custom`}
         style={photoStyle()}
         data-avatar="image"
@@ -286,7 +296,7 @@ function GeneratedAvatar(props: {
     { equals: sameAppearance },
   );
   const flatBreathe = () => {
-    const amount = flat() && ambientMotion() ? avatarMoodPresentation(props.mood).breathe : 0;
+    const amount = flat() && ambientMotion() && onScreen() ? avatarMoodPresentation(props.mood).breathe : 0;
     return amount > 0 ? String(amount) : undefined;
   };
   const spanStyle = () => {
@@ -295,12 +305,13 @@ function GeneratedAvatar(props: {
   };
   const animated = () =>
     !props.paused &&
-    ((props.followPointer && documentFocused() && onScreen()) ||
-      (plushMood().busy && ambientMotion()) ||
-      (!STATIC_MOTIONS.has(props.motion) && documentFocused()) ||
+    ((props.followPointer && documentFocused() && ambientMotion() && onScreen()) ||
+      (plushMood().busy && ambientMotion() && onScreen()) ||
+      (!STATIC_MOTIONS.has(props.motion) && documentFocused() && ambientMotion() && onScreen()) ||
       interacting());
   const frameRate = () =>
     interacting() || props.followPointer || !STATIC_MOTIONS.has(props.motion) ? AVATAR_FPS : BACKGROUND_AVATAR_FPS;
+  const follow = () => props.followPointer && animated();
 
   createEffect(
     () => cyclesFaces() && !reducedMotion() && ambientMotion() && onScreen(),
@@ -360,24 +371,32 @@ function GeneratedAvatar(props: {
     };
   });
 
+  const [dotsHost, setDotsHost] = createSignal<HTMLElement>();
+  const hasThought = createMemo((before?: boolean) => before === true || appearance().state === "thinking");
   const avatar = () => (
-    <PlushBot
-      size={100}
-      shape={appearance().shape}
-      color={appearance().color}
-      expression={plushExpression(appearance().expression)}
-      state={appearance().state}
-      transition={props.transition}
-      paused={!animated()}
-      fps={frameRate()}
-      autoPause
-      initialPhase={props.animationOffset ?? avatarAnimationPhase(props.seed)}
-      follow={props.followPointer}
-      eyeScale={props.eyeScale ?? 1}
-      ariaLabel=""
-      class="bloub-avatar-svg"
-      style={PLUSH_BODY_STYLE}
-    />
+    <>
+      <PlushBot
+        size={100}
+        shape={appearance().shape}
+        color={appearance().color}
+        expression={plushExpression(appearance().expression)}
+        state={appearance().state}
+        transition={props.transition}
+        paused={!animated()}
+        fps={frameRate()}
+        autoPause
+        initialPhase={props.animationOffset ?? avatarAnimationPhase(props.seed)}
+        follow={follow()}
+        eyeScale={props.eyeScale ?? 1}
+        ariaLabel=""
+        class="bloub-avatar-svg"
+        style={PLUSH_BODY_STYLE}
+        dotsHost={dotsHost()}
+      />
+      <Show when={hasThought()}>
+        <span ref={setDotsHost} class="agent-avatar-dots" style={PLUSH_BODY_STYLE} />
+      </Show>
+    </>
   );
 
   const flatAvatar = () => (
@@ -391,7 +410,7 @@ function GeneratedAvatar(props: {
       fps={frameRate()}
       autoPause
       initialPhase={props.animationOffset ?? avatarAnimationPhase(props.seed)}
-      follow={props.followPointer}
+      follow={follow()}
       ariaLabel=""
       class="bloub-avatar-svg"
     />

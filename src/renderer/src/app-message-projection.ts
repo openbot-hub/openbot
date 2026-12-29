@@ -1,7 +1,13 @@
 import { customWidgetEvent } from "@openbot/contracts/custom-widgets";
 import { feedbackRequest, feedbackSentIssue } from "@openbot/contracts/feedback";
+import { googleAppsStopEvent } from "@openbot/contracts/google-apps-stop-events";
 import { serverInstallEvent } from "@openbot/contracts/hosted-servers";
-import type { ConversationMessage, ConversationSearchPage, QueueDeliveryStatus } from "@openbot/contracts/ipc";
+import type {
+  ConversationMessage,
+  ConversationSearchPage,
+  QueueDeliveryStatus,
+  RoutineRunStatus,
+} from "@openbot/contracts/ipc";
 import {
   AGENT_INSTRUCTIONS_CHANGE_ITEM_TYPE,
   AGENT_WELCOME_ITEM_TYPE,
@@ -25,20 +31,18 @@ import {
   replacedConversationPlans,
   routineCardMessageId,
   routineConversationEvent,
+  routinePausedNotice,
   routineRunConversationEvent,
   settingLinkEvent,
   signInFailureProvider,
   skillConversationEvent,
   skillSuggestionEvent,
+  usageReadingEvent,
 } from "@openbot/contracts/ipc";
-import { sourceText as englishSourceText } from "@openbot/i18n/source";
+import { readFeedbackCardText } from "@openbot/i18n/feedback-card";
 import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
 import { isNextStepContinuationNotice } from "@openbot/team-client/conversation-visibility";
 import { meetWorkNote } from "@openbot/team-client/meet-transcript";
-
-export { toAgentProfile } from "@openbot/ui/features/agents/agent-profile";
-
-import { googleAppsStopEvent } from "@openbot/contracts/google-apps-stop-events";
 import type {
   AgentDeliveryMarkerStatus,
   AgentMessage,
@@ -52,14 +56,6 @@ import type { TaskListItem } from "@openbot/ui/features/conversation/TaskList";
 import { currentText } from "@openbot/ui/text";
 import { messagePromptRequestKey, promptRequestKey } from "./features/conversation/conversation-keys";
 import { isRoutineEventItem } from "./features/conversation/conversation-read-state";
-
-function feedbackSentTitle(text: string): string {
-  for (const key of ["status.agent.feedbackSent", "status.agent.feedbackWithdrawn"] as const) {
-    const prefix = englishSourceText(key, { title: "" });
-    if (text.startsWith(prefix)) return text.slice(prefix.length);
-  }
-  return "";
-}
 
 function conversationMessageBody(message: ConversationMessage): string {
   if (feedbackRequest(message)) return currentText().sourceText(message.text);
@@ -111,18 +107,15 @@ export function toAgentMessage(message: ConversationMessage, ownerAgentId?: stri
   const status =
     message.exchange || message.routine
       ? undefined
-      : message.delivery?.status === "queued"
-        ? `Queued #${message.delivery.position}`
-        : message.delivery?.status === "cancelled"
-          ? "Cancelled"
-          : message.status === "failed"
-            ? "Failed"
-            : message.status === "interrupted"
-              ? "Stopped"
-              : undefined;
+      : message.status === "failed"
+        ? "Failed"
+        : message.status === "interrupted"
+          ? "Stopped"
+          : undefined;
   return {
     id: message.id,
     ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
+    ...(message.turnStartedAt === undefined ? {} : { turnStartedAt: message.turnStartedAt }),
     author: message.author === "user" ? "you" : "agent",
     body: meetingRequest?.speaker ? meetingRequest.text : body,
     ...(meetingRequest?.speaker ? { meetSpeaker: currentText().sourceText(meetingRequest.speaker) } : {}),
@@ -266,6 +259,7 @@ export function toAgentMessages(
 export function agentProfilesEqual(left: AgentProfile, right: AgentProfile): boolean {
   return (
     left.id === right.id &&
+    left.setupGuide === right.setupGuide &&
     left.name === right.name &&
     left.title === right.title &&
     left.description === right.description &&
@@ -284,6 +278,8 @@ export function agentProfilesEqual(left: AgentProfile, right: AgentProfile): boo
     left.allowAutomation === right.allowAutomation &&
     left.allowNewChat === right.allowNewChat &&
     left.quickAcknowledgement === right.quickAcknowledgement &&
+    left.autoContinue === right.autoContinue &&
+    left.compactChatsAt === right.compactChatsAt &&
     left.memory === right.memory &&
     left.fastMode === right.fastMode &&
     left.ultrafast === right.ultrafast &&
@@ -329,6 +325,7 @@ export function agentMessagesEqual(left: AgentMessage, right: AgentMessage): boo
   return (
     left.id === right.id &&
     left.turnId === right.turnId &&
+    left.turnStartedAt === right.turnStartedAt &&
     left.author === right.author &&
     left.body === right.body &&
     left.time === right.time &&
@@ -344,7 +341,6 @@ export function agentMessagesEqual(left: AgentMessage, right: AgentMessage): boo
     left.steered === right.steered &&
     left.reaction === right.reaction &&
     sameJson(left.reactions, right.reactions) &&
-    sameJson(left.reactionSummary, right.reactionSummary) &&
     sameJson(left.attachments, right.attachments) &&
     sameJson(left.questionPrompt, right.questionPrompt) &&
     sameJson(left.exchange, right.exchange) &&
@@ -444,6 +440,7 @@ function chatActionMarker(
       replyToMessageId: message.exchange.replyToMessageId,
       expectsReply: message.exchange.expectsReply !== false,
       ...(message.exchange.senderTaskId === undefined ? {} : { senderTaskId: message.exchange.senderTaskId }),
+      ...(message.exchange.recipientThread === undefined ? {} : { recipientThread: message.exchange.recipientThread }),
     };
   }
   if (isContextResetMarker(message)) return { kind: "context-reset", timestamp: message.createdAt };
@@ -462,6 +459,9 @@ function chatActionMarker(
     };
   if (isNoAnswerNotice(message) || isTurnFailureNotice(message))
     return { kind: "no-answer", text: message.text, timestamp: message.createdAt };
+  const pausedRoutine = routinePausedNotice(message);
+  if (pausedRoutine)
+    return { kind: "routine-paused", ...pausedRoutine, text: message.text, timestamp: message.createdAt };
   const signInProvider = signInFailureProvider(message);
   if (signInProvider)
     return { kind: "sign-in-failure", provider: signInProvider, text: message.text, timestamp: message.createdAt };
@@ -479,6 +479,8 @@ function chatActionMarker(
   if (suggestion) return { kind: "marketplace-suggestion", appId: suggestion.appId, timestamp: message.createdAt };
   const settingLink = settingLinkEvent(message);
   if (settingLink) return { kind: "setting-link", settingId: settingLink.settingId, timestamp: message.createdAt };
+  const usageReading = usageReadingEvent(message);
+  if (usageReading) return { kind: "usage-reading", usage: usageReading, timestamp: message.createdAt };
   const googleAppsStop = googleAppsStopEvent(message);
   if (googleAppsStop) return { kind: "google-apps-stop", ...googleAppsStop, timestamp: message.createdAt };
   const customWidget = customWidgetEvent(message);
@@ -499,7 +501,7 @@ function chatActionMarker(
       kind: "feedback-sent",
       messageId: message.id,
       ...issue,
-      title: feedbackSentTitle(message.text),
+      ...readFeedbackCardText(message.text),
       timestamp: message.createdAt,
     };
   if (routineEvent) {
@@ -533,7 +535,7 @@ function chatActionMarker(
       routineId: message.routine.routineId,
       runId: message.routine.runId,
       routineName: message.routine.name,
-      status: "queued",
+      status: routineDeliveryStatus(message.delivery?.status),
       timestamp: message.createdAt,
     };
   }
@@ -570,6 +572,12 @@ function aggregateDeliveryStatus(statuses: QueueDeliveryStatus[]): AgentDelivery
     return "partial";
   }
   return "in-progress";
+}
+
+function routineDeliveryStatus(status: QueueDeliveryStatus | undefined): RoutineRunStatus {
+  if (status === "starting" || status === "running") return "running";
+  if (status === "completed") return "succeeded";
+  return status ?? "queued";
 }
 
 function deliveryStatus(status: QueueDeliveryStatus | undefined): Exclude<AgentDeliveryMarkerStatus, "partial"> {

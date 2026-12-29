@@ -1,13 +1,9 @@
-import type {
-  RoutineCalendar as HostCalendar,
-  RoutineCalendarRunStatus,
-  RoutineCalendarWorkflow,
-} from "@openbot/contracts/ipc";
+import type { RoutineCalendar as HostCalendar, RoutineCalendarWorkflow } from "@openbot/contracts/ipc";
+import { routineRunOutcome } from "@openbot/team-client/routine-calendar";
 import {
   RoutineCalendar,
   type RoutineCalendarAgent,
   type RoutineCalendarRoutine,
-  type RoutineCalendarStatus,
 } from "@openbot/ui/features/conversation/RoutineCalendar";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, createStore, onSettled } from "solid-js";
@@ -79,23 +75,6 @@ function sameWorkflows(current: readonly RoutineCalendarWorkflow[], next: readon
   return JSON.stringify(current) === JSON.stringify(next);
 }
 
-function calendarStatus(status: RoutineCalendarRunStatus, routineActive: boolean): RoutineCalendarStatus {
-  switch (status) {
-    case "scheduled":
-      return routineActive ? "active" : "paused";
-    case "queued":
-    case "running":
-      return "active";
-    case "succeeded":
-    case "cancelled":
-      return "completed";
-    case "failed":
-    case "interrupted":
-    case "needs-attention":
-      return "failed";
-  }
-}
-
 export function SchedulePanel(props: SchedulePanelProps) {
   const { agentList, agentSetupOpen, creatingAgent, setSettingsRequest } = useAgents();
   const { selectAgent } = useNavigation();
@@ -162,10 +141,9 @@ export function ScheduleView(props: ScheduleViewProps) {
   const refresh = coalesced(() => load(true));
   const refreshWorkflows = coalesced(() => loadWorkflows());
 
-  async function load(background = false): Promise<void> {
+  async function load(background = false, serverId = props.serverId): Promise<void> {
     const request = ++generation;
     workflowGeneration++;
-    const serverId = props.serverId;
     const requested = range;
     if (!background)
       setState((draft) => {
@@ -248,6 +226,7 @@ export function ScheduleView(props: ScheduleViewProps) {
         agentIds:
           routine.owner.kind === "agent" ? [routine.owner.agentId] : (members.get(routine.owner.channelId) ?? []),
         schedule: routine.schedule,
+        paused: !routine.active,
       })),
       ...[...workflows()].map(([id, workflow]) => ({
         id,
@@ -267,7 +246,7 @@ export function ScheduleView(props: ScheduleViewProps) {
         id: run.id,
         routineId: run.routineId,
         at: run.at,
-        status: calendarStatus(run.status, active.get(run.routineId) ?? false),
+        status: routineRunOutcome(run.status, active.get(run.routineId) ?? false),
       }));
     const workflowRuns = [...workflows()].flatMap(([routineId, workflow]) =>
       workflow.runs.map((at) => ({ id: `${routineId}@${at}`, routineId, at, status: "active" as const })),
@@ -291,11 +270,11 @@ export function ScheduleView(props: ScheduleViewProps) {
       const loaded = loadedSchedule(serverId, visible);
       if (loaded) {
         show(serverId, loaded);
-        void load(true);
+        void load(true, serverId);
       } else {
         setShownCalendar(null);
         setShownWorkflows([]);
-        void load();
+        void load(false, serverId);
       }
       const unsubscribe = props.source.onStale(serverId, (change) =>
         change === "workflows" ? refreshWorkflows() : refresh(),

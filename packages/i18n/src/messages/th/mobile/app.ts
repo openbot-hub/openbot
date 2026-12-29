@@ -2,7 +2,6 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/app";
 
 export const messages = {
-  "mobile.app.route.scanQrCode": "สแกนคิวอาร์โค้ด",
   "mobile.app.route.actionsNeeded": "สิ่งที่ต้องดำเนินการ",
   "mobile.app.route.newChannel": "ช่องใหม่",
   "mobile.app.route.createAgent": "สร้างเอเจนต์",
@@ -14,7 +13,6 @@ export const messages = {
   "mobile.app.route.about": "เกี่ยวกับ",
   "mobile.app.route.support": "ฝ่ายสนับสนุน",
   "mobile.app.route.supportLog": "บันทึกสำหรับฝ่ายสนับสนุน",
-  "mobile.app.route.hiddenChats": "แชทที่ซ่อน",
   "mobile.app.route.share": "แชร์",
   "mobile.app.route.deletedChannels": "ช่องที่ลบแล้ว",
   "mobile.app.route.cropPhoto": "ย้ายและปรับขนาด",

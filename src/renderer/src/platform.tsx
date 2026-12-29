@@ -3,31 +3,31 @@ import { getHotkeyManager } from "@tanstack/solid-hotkeys";
 import { createSignal, flush, onSettled } from "solid-js";
 import { appPort } from "./app-port";
 import type { AppProps } from "./app-providers";
-import { setDrawsOnCpu } from "./motion-preference";
 import { createSimpleContext } from "./simple-context";
-import { markSoftwareRendering } from "./software-rendering";
+import { settleSoftwareRendering } from "./software-rendering";
 
 const Platform = createSimpleContext({
   name: "Platform",
   init: (props: AppProps & { appInfo?: AppInfo }) => {
     const [appInfo, setAppInfo] = createSignal<AppInfo | null>(props.appInfo ?? null);
-    const [appFocused, setAppFocused] = createSignal(document.hasFocus());
+    const readFocused = () => document.hasFocus() && document.visibilityState !== "hidden";
+    const [appFocused, setAppFocused] = createSignal(readFocused());
     let infoFromHost = false;
     let appFrame: HTMLDivElement | undefined;
 
     onSettled(() => getHotkeyManager().activateScope("workspace"));
     onSettled(() => {
       const handleBlur = () => flush(() => setAppFocused(false));
-      const handleFocus = () => flush(() => setAppFocused(true));
+      const handleFocus = () => flush(() => setAppFocused(readFocused()));
       window.addEventListener("blur", handleBlur);
       window.addEventListener("focus", handleFocus);
+      document.addEventListener("visibilitychange", handleFocus);
       if (!props.appInfo)
         void appPort()
           .getAppInfo()
           .then((info) => {
             infoFromHost = true;
-            if (info.softwareRendering) setDrawsOnCpu(true);
-            else markSoftwareRendering();
+            settleSoftwareRendering(info.softwareRendering);
             setAppInfo(info);
           })
           .catch(() =>
@@ -41,6 +41,7 @@ const Platform = createSimpleContext({
       return () => {
         window.removeEventListener("blur", handleBlur);
         window.removeEventListener("focus", handleFocus);
+        document.removeEventListener("visibilitychange", handleFocus);
       };
     });
 
