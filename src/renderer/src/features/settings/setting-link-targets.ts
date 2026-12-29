@@ -1,7 +1,7 @@
 import type { AppInfo, SettingLinkId } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import type { AgentSettingLinkId } from "@openbot/ui/features/conversation/agent-setting-links";
-import { type SettingsTab, settingsTabShown } from "./settings-tabs";
+import { navItem, type SettingsTab, settingsRowShown, settingsTabShown } from "./settings-tabs";
 
 type CreditsSettingLinkId = "credits.explainer";
 
@@ -33,8 +33,10 @@ const TARGETS: Record<Exclude<AppSettingLinkId, "island.show">, AppSettingLinkTa
   "notifications.preview": { tab: "notifications", row: "settings.notificationPreview.title" },
   "notifications.task-sound": { tab: "notifications", row: "settings.taskSound.title" },
   "notifications.action-sounds": { tab: "notifications", row: "settings.soundFeedback.title" },
+  "keyboard.ask-screen": { tab: "keyboard", row: "agent.screenAsk.title" },
   "voice.dictation": { tab: "voice", row: "settings.voice.dictation.section" },
   "voice.dictation-language": { tab: "voice", row: "settings.voice.language.section" },
+  "voice.preferred-languages": { tab: "voice", row: "settings.voice.languages.title" },
   "voice.read-replies": { tab: "voice", row: "settings.voice.speech.readReplies.title" },
   "voice.speech-voice": { tab: "voice", row: "settings.voice.speech.voice.title" },
   "voice.speech-speed": { tab: "voice", row: "settings.voice.speech.speed.title" },
@@ -72,6 +74,8 @@ export function appSettingRowOpener(
   return (settingId) => {
     const current = surface();
     const target = appSettingLinkTarget(settingId, current.platform);
-    return settingsTabShown(target.tab, current) ? () => openRow(target.tab, target.row) : undefined;
+    const row = navItem(target.tab).rows.find((candidate) => candidate.titleKey === target.row);
+    const rowShown = row === undefined || settingsRowShown(row, current.platform);
+    return settingsTabShown(target.tab, current) && rowShown ? () => openRow(target.tab, target.row) : undefined;
   };
 }

@@ -1,7 +1,9 @@
-import type { HostBrowsingMemory, OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { BrowsingMemoryPreference, OpenBotDesktopApi } from "@openbot/contracts/ipc";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle, Switch } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createSignal, Show, untrack } from "solid-js";
+import { Show } from "solid-js";
+import { defineServerSettingStore, type RunServerSettingAction } from "./server-setting-store";
+import { createSwitchChoice } from "./switch-choice";
 
 export type HostBrowsingMemoryCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getBrowsingMemory" | "setBrowsingMemory">;
 
@@ -9,56 +11,29 @@ export interface ServerBrowsingMemoryOptions {
   calls?: HostBrowsingMemoryCalls;
 }
 
-const lastSettings = new Map<string, HostBrowsingMemory>();
+const createSetting = defineServerSettingStore<BrowsingMemoryPreference>();
 
 export function ServerBrowsingMemorySetting(
   props: ServerBrowsingMemoryOptions & {
     serverId: string;
     disabled: boolean;
-    run: (key: string, action: () => Promise<void>) => Promise<boolean>;
+    run: RunServerSettingAction;
   },
 ) {
-  const { t, errorMessage } = useText();
+  const { t } = useText();
   const calls = (): HostBrowsingMemoryCalls => props.calls ?? window.openbot.hostAdmin;
-  const [settings, setSettings] = createSignal<HostBrowsingMemory | null>(null);
-  const [loadError, setLoadError] = createSignal<string | null>(null);
-  let generation = 0;
-
-  createEffect(
-    () => props.serverId,
-    (serverId) => {
-      const current = ++generation;
-      setSettings(lastSettings.get(serverId) ?? null);
-      setLoadError(null);
-      untrack(calls)
-        .getBrowsingMemory(serverId)
-        .then(
-          (next) => {
-            if (current !== generation) return;
-            lastSettings.set(serverId, next);
-            setSettings(next);
-          },
-          (error: unknown) => {
-            if (current === generation) {
-              lastSettings.delete(serverId);
-              setSettings(null);
-              setLoadError(errorMessage(error, t("server.settings.browsingMemoryLoadFailed")));
-            }
-          },
-        );
-    },
-  );
+  const { settings, loadError, save } = createSetting({
+    serverId: () => props.serverId,
+    read: (serverId) => calls().getBrowsingMemory(serverId),
+    loadFailed: () => t("server.settings.browsingMemoryLoadFailed"),
+    run: (key, action) => props.run(key, action),
+  });
+  const choice = createSwitchChoice(() => props.serverId);
 
   function change(enabled: boolean): void {
-    const current = settings();
-    if (!current || enabled === current.enabled) return;
-    const serverId = props.serverId;
-    const request = ++generation;
-    void props.run("browsingMemory", async () => {
-      const next = await calls().setBrowsingMemory(enabled, serverId);
-      lastSettings.set(serverId, next);
-      if (request === generation) setSettings(next);
-    });
+    if (!settings()) return;
+    const host = calls();
+    choice.choose(enabled, () => save("browsingMemory", (serverId) => host.setBrowsingMemory(enabled, serverId)));
   }
 
   return (
@@ -71,7 +46,7 @@ export function ServerBrowsingMemorySetting(
         {(current) => (
           <ItemActions>
             <Switch
-              checked={current().enabled}
+              checked={choice.shown(current().enabled)}
               disabled={props.disabled}
               onChange={change}
               aria-labelledby="server-settings-browsing-memory-label"

@@ -79,7 +79,14 @@ safe to replay. Keep domain retry and recovery rules at their existing owners.
     text, so a store that loads a secret passes the value to `registerSecretValue`, and every later
     line masks that exact value. The provider credential store and the MCP store (for header and
     environment names that look secret) do this. The Vault uses `replaceSecretValueGroup` instead: each
-    change replaces its set of values, so a deleted item is no longer masked. The reply and thinking
+    change replaces its set of values, so a deleted item is no longer masked. The password of a Vault login
+    joins the set only when OpenBot fills it, or types it in a page and saves it, so an unused login does
+    not hide ordinary text. A restart clears this. The password of an unused login is in the set with
+    `onlyBeforePublish`: `containsSecret` and `containsPostSecret` find it, and nothing masks it. Values of fewer than 8
+    characters need `allowShort`, and values of fewer than 4 characters are never masked, because they
+    hide ordinary numbers and words. A value of 4 to 7 digits is masked only next to a label, before or
+    after it (`NUMBER_LABEL` in `packages/logging/src/index.ts`): add the word for "password" there with
+    a new language. A one-time code sets `oneTimeCode` and needs no label. The reply and thinking
     text of every agent in the chat use `redactPostText` and the values of the agent's apps, each value
     only as a whole token, so a value inside a word or a domain stays (`wholeTokenMask`,
     `ReplyMask`, `src/backend/agent/reply-mask.ts`), also while the text streams and when OpenBot imports
@@ -95,7 +102,7 @@ safe to replay. Keep domain retry and recovery rules at their existing owners.
     differ from one shell to the next, so every command reads the registry the stack wrote to. The
     file in which a dev host hands its test client the connection is there too, one for each stack.
     Automation resolves the record of the worktree it runs in, verifies the renderer port and the `window.openbot` preload bridge before driving a
-    page, and refuses `click` or `type` on an instance it only inferred. A second registry beside it
+    page, and refuses `click`, `type` or `run` on an instance it only inferred. A second registry beside it
     (`scripts/dev-automation/stack-registry.ts`) records every port and pid a whole dev stack holds,
     Storybook included, and `scripts/dev-automation/port-allocation.ts` serializes read, choose and
     publish behind one machine-wide lock: probing a port and binding it seconds later is a check
@@ -139,9 +146,9 @@ Run the narrowest relevant test and lint the changed files. The pre-commit hook 
 for the local rules, and [check design notes](../development-checks.md#check-coverage) for what each CI
 job covers.
 
-The Storybook CI job builds all stories with `OPENBOT_STORYBOOK_CHECK=true`. This skips Solid's
-automatic prop documentation analysis. The job checks compilation and does not publish its output.
-Local Storybook keeps this analysis. Both paths use one Solid compiler plugin.
+The Storybook CI job builds all stories. It checks compilation and does not publish its output.
+Storybook skips Solid's automatic prop documentation analysis, in CI and on a computer, unless
+`OPENBOT_STORYBOOK_DOCGEN=true` is set. Both paths use one Solid compiler plugin.
 
 The browser smoke check also supports `--scenario=wait-deadlines`. These checks wait for the tab's
 operation queue to clear before measuring a new deadline. A timed-out call can return while its
@@ -150,8 +157,8 @@ CDP commands still need to finish, and that cleanup is outside the next operatio
 Each TypeScript project writes its own ignored `.tsbuildinfo` cache beside its configuration.
 Each worktree starts with no cache. The first check creates these files; later checks reuse them
 and check changed inputs. Delete the cache files to force fresh checks. A new CI checkout also
-starts with no cache unless the CI job restores one. The aggregate commands keep all projects in
-parallel. Project scopes and compiler worker settings stay the same.
+starts with no cache unless the CI job restores one. The aggregate commands start all projects in
+parallel, and the [check slots](../development-checks.md#check-coverage) limit how many run at the same time.
 
 Changes to packaging, native modules, or Electron security also require the applicable macOS and
 Windows package verification commands. Live provider and team smoke tests use isolated temporary

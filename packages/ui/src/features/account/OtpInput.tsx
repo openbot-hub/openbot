@@ -1,4 +1,4 @@
-import { ONE_TIME_CODE_ALPHABET, ONE_TIME_CODE_LENGTH } from "@openbot/contracts/validation";
+import { ONE_TIME_CODE_ALPHABET, ONE_TIME_CODE_LENGTH, pastedLetterCode } from "@openbot/contracts/validation";
 import { Check, Input } from "@openbot/ui";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createMemo, createSignal, createUniqueId, For, flush, Show, untrack } from "solid-js";
@@ -12,6 +12,7 @@ interface OtpInputProps {
   value: string;
   length?: number;
   numeric?: boolean;
+  letters?: boolean;
   masked?: boolean;
   label?: string;
   status?: OtpInputStatus;
@@ -32,7 +33,8 @@ export function OtpInput(props: OtpInputProps) {
   const groupAt = () => Math.ceil(length() / 2);
   const inputId = `openbot-otp-${createUniqueId()}`;
   const messageId = `${inputId}-message`;
-  const initialSlots = toSlots(untrack(() => props.value));
+  const incomingSlots = () => toSlots(props.value);
+  const initialSlots = untrack(incomingSlots);
   const [slots, setSlots] = createSignal(initialSlots);
   const [active, setActive] = createSignal(firstEmptySlot(initialSlots));
   const [focused, setFocused] = createSignal(false);
@@ -59,20 +61,22 @@ export function OtpInput(props: OtpInputProps) {
   );
 
   createEffect(
-    () => props.value,
-    (value) => {
-      const incoming = sanitize(value);
-      if (incoming === untrack(() => slots().join(""))) return;
-      const next = toSlots(incoming);
+    () => {
+      const next = incomingSlots();
+      const current = untrack(slots);
+      if (next.length !== current.length || next.join("") !== current.join("")) return next;
+    },
+    (next) => {
+      if (!next) return;
       setSlots(next);
       setActive(firstEmptySlot(next));
     },
   );
 
-  createEffect(
-    () => slots().join(""),
-    () => syncNativeValue(),
-  );
+  const nativeValue = () => (props.masked ? "" : slots().join(""));
+  createEffect(nativeValue, (value) => {
+    syncNativeValue(value);
+  });
 
   createEffect(
     () => status(),
@@ -136,8 +140,7 @@ export function OtpInput(props: OtpInputProps) {
     setActive(Math.min(index, length() - 1));
   }
 
-  function syncNativeValue(): void {
-    const value = props.masked ? "" : slots().join("");
+  function syncNativeValue(value = nativeValue()): void {
     if (!inputElement || composing || inputElement.value === value) return;
     inputElement.value = value;
     inputElement.setSelectionRange(value.length, value.length);
@@ -200,8 +203,8 @@ export function OtpInput(props: OtpInputProps) {
       return;
     }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
-    const key = event.key.toUpperCase();
-    if (key.length === 1 && alphabet().includes(key)) {
+    const key = event.key.length === 1 ? sanitize(event.key) : "";
+    if (key.length === 1) {
       event.preventDefault();
       insert(key);
       return;
@@ -223,7 +226,7 @@ export function OtpInput(props: OtpInputProps) {
     }
     if (event.key === "ArrowRight") {
       event.preventDefault();
-      setActive((index) => Math.min(index + 1, length() - 1));
+      setActive((index) => Math.min(index + 1, lastReachableSlot()));
       return;
     }
     if (event.key === "Home") {
@@ -233,7 +236,7 @@ export function OtpInput(props: OtpInputProps) {
     }
     if (event.key === "End") {
       event.preventDefault();
-      setActive(length() - 1);
+      setActive(lastReachableSlot());
     }
   }
 
@@ -242,7 +245,7 @@ export function OtpInput(props: OtpInputProps) {
     event.preventDefault();
     const slot = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>("[data-otp-index]") : null;
     const requested = slot ? Number.parseInt(slot.dataset.otpIndex ?? "0", 10) : slotIndexAtX(event.clientX);
-    setActive(Math.min(Math.max(Number.isFinite(requested) ? requested : 0, 0), length() - 1));
+    setActive(Math.min(Math.max(Number.isFinite(requested) ? requested : 0, 0), lastReachableSlot()));
     inputElement?.focus();
   }
 
@@ -276,7 +279,7 @@ export function OtpInput(props: OtpInputProps) {
           type={props.masked ? "password" : "text"}
           inputmode={props.numeric ? "numeric" : "text"}
           autocomplete="one-time-code"
-          autocapitalize="characters"
+          autocapitalize={props.letters ? "none" : "characters"}
           autocorrect="off"
           spellcheck={false}
           readonly={Boolean(props.disabled || status() === "success")}
@@ -348,6 +351,7 @@ export function OtpInput(props: OtpInputProps) {
   );
 
   function sanitize(value: string): string {
+    if (props.letters) return pastedLetterCode(value, length());
     return value
       .toUpperCase()
       .split("")
@@ -361,8 +365,12 @@ export function OtpInput(props: OtpInputProps) {
     return Array.from({ length: length() }, (_, index) => characters[index] ?? "");
   }
 
+  function lastReachableSlot(): number {
+    return Math.min(slots().findLastIndex(Boolean) + 1, length() - 1);
+  }
+
   function firstEmptySlot(slots: string[]): number {
     const index = slots.findIndex((character) => !character);
-    return index === -1 ? length() - 1 : index;
+    return index === -1 ? slots.length - 1 : index;
   }
 }
