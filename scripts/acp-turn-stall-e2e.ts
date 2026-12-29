@@ -27,7 +27,7 @@ import { type AgentClient, ProviderSessionBusyError } from "../src/backend/agent
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { acceptsConnections } from "../src/backend/network-address";
 import { countOpenCodeFailedReplies } from "../src/backend/opencode-usage";
-import { type AppServerNotification, getString, isRecord } from "../src/backend/protocol";
+import { type AppServerNotification, getRecord, getString, isRecord } from "../src/backend/protocol";
 import {
   idleAgentBrowser,
   installFakeAgent,
@@ -101,6 +101,7 @@ interface Report {
     failedError: string | null;
     failedElapsedMs: number;
     statuses: string[];
+    noticeLimits: (number | null)[];
   };
   tool?: { status: string | null; elapsedMs: number };
   openTool?: { longToolStatus: string | null; hangStatus: string | null; error: string | null; elapsedMs: number };
@@ -960,9 +961,15 @@ try {
     FAKE_COMPACT_MS: String(STALL_MS * 3),
   });
   const compactionStatuses: string[] = [];
+  const compactionNoticeLimits: (number | null)[] = [];
+  let grokTurnId = "";
   grok.on("notification", (notification: AppServerNotification) => {
+    if (notification.method === "turn/started")
+      grokTurnId = getString(getRecord(notification.params, "turn"), "id") ?? "";
     if (notification.method !== "openbot/context-compaction") return;
     compactionStatuses.push(getString(notification.params, "status") ?? "");
+    const threadId = getString(notification.params, "threadId") ?? "";
+    compactionNoticeLimits.push(grok.turnSilence?.(threadId, grokTurnId)?.noticeAfterMs ?? null);
   });
   const grokThread = await startThread(grok, { cwd: workspace });
   const compacted = await timed(() => runTurn(grok, grokThread, { text: "compact-slow", timeoutMs: STALL_MS * 10 }));
@@ -978,6 +985,7 @@ try {
     failedError: compactionFailed.value.error,
     failedElapsedMs: compactionFailed.elapsedMs,
     statuses: compactionStatuses,
+    noticeLimits: compactionNoticeLimits,
   };
   assert.equal(compacted.value.status, "completed", "A Grok turn is not ended while Grok compacts its context.");
   assert.equal(compacted.value.reply, "ok", "The answer after the compaction is the turn's answer.");
@@ -996,6 +1004,11 @@ try {
     compactionStatuses,
     ["running", "completed", "running", "failed"],
     "Grok's compaction notices show as context compaction.",
+  );
+  assert.deepEqual(
+    compactionNoticeLimits,
+    [5 * 60_000, 2 * 60_000, 5 * 60_000, 2 * 60_000],
+    "A silent compaction shows the no-answer notice after 5 minutes, and the usual limit applies after it ends.",
   );
 
   const tool = await timed(() => runTurn(client, thread, { text: "tool" }));
