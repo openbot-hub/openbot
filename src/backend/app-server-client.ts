@@ -8,6 +8,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import type { CauseCode } from "@openbot/telemetry";
 import { Deferred, Effect, Fiber, Result, Schema } from "effect";
 import { retryNoticeCause } from "./agent/codex-error-cause";
+import { repeatsTokenCount, type TokenCounter } from "./agent/codex-token-count";
 import { type CodexPictureAccess, codexCommandSteerNote, isTurnContextBlock } from "./agent/developer-instructions";
 import { CHATGPT_FREE_PLAN } from "./agent/provider-account-pool";
 import { isMcpSignInDiagnostic, LOG_TIMESTAMP_PREFIX } from "./agent/provider-diagnostics";
@@ -182,7 +183,7 @@ interface SubagentStop {
   stopsCommands: boolean;
 }
 
-interface TurnClock {
+interface TurnClock extends TokenCounter {
   threadId: string;
   turnId: string;
   lastActivityAt: number;
@@ -2170,6 +2171,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         this.#scheduleCommandWake(clock);
     }
     if (isRecord(item) && item.type === "userMessage") return;
+    if (clock && repeatsTokenCount(clock, params) && clock.retryCause !== null) return;
     const error = getRecord(params, "error");
     const retried = method === "error" && params.willRetry === true;
     this.#noteTurnActivity(
