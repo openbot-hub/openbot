@@ -10,6 +10,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "Sin conexión a internet",
   "composer.providerWait.offline": "{provider} no puede responder hasta que este equipo vuelva a estar en línea.",
   "composer.providerWait.silent": "{provider} no ha enviado nada en {duration}.",
+  "composer.providerWait.noAnswerTitle": "Aún no hay respuesta",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} no ha enviado nada en varios minutos. Al reintentar, se detiene este turno y se envía tu mensaje de nuevo.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} no ha enviado nada en varios minutos. No se puede reintentar porque es posible que el agente ya haya hecho parte del trabajo. Espera o detenlo.",
+  "composer.providerWait.stop": "Detener",
   "composer.notice.dismiss": "Cerrar error",
   "composer.signIn.title": "Es necesario iniciar sesión",
   "composer.signIn.body": "Inicia sesión en {provider} para enviar mensajes.",
@@ -37,6 +43,9 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "Has agotado el límite del plan de {provider}. Tus agentes usan tus créditos hasta que se restablezca {reset}.",
   "composer.usageLimit.creditsTitle": "Usando créditos",
+  "composer.usageLimit.groupResets": "Has agotado el límite de {provider} para {group}. Se restablece {reset}.",
+  "composer.usageLimit.groupSelectModel":
+    "Has agotado el límite de {provider} para {group}. Elige otro modelo para continuar.",
   "composer.usageLimit.resets": "Has agotado el límite de {provider}. Se restablece {reset}.",
   "composer.usageLimit.selectModel": "Has agotado el límite de {provider}. Elige otro modelo para continuar.",
   "composer.usageLimit.title": "Límite de uso alcanzado",
@@ -92,6 +101,7 @@ export const messages = {
   "composer.attachment.attachAgain": "Adjuntar {name} de nuevo",
   "composer.placeholder.hostSetup": "Completa la configuración del proveedor en tu host para empezar",
   "composer.placeholder.connectHost": "Conéctate a tu host para empezar",
+  "composer.placeholder.sendLater": "Escribe un mensaje. Se enviará cuando {server} vuelva",
   "composer.placeholder.hostSleeping": "Este servidor está en reposo. Pulsa una tecla o haz clic para activarlo",
   "composer.placeholder.hostWaking": "Activando el servidor…",
   "composer.placeholder.cliSetup": "Completa la configuración de la CLI del agente para empezar",
@@ -104,11 +114,13 @@ export const messages = {
   "composer.suggestion.description": "Mensaje sugerido: {text}. Pulsa Tab para usarlo o Esc para quitarlo.",
   "composer.add.label": "Añadir a la instrucción",
   "composer.add.files": "Adjuntar archivos",
+  "composer.add.tooltip": "Adjuntar archivos y más",
   "composer.add.teach": "Enseñar una tarea",
   "composer.add.skill": "Usar una habilidad",
   "composer.upload.cancel": "Cancelar carga",
   "composer.upload.uploading": "Subiendo {name}",
   "composer.upload.progress": "{sent} de {total}",
+  "composer.upload.stalled": "Sin avance. Revisa la conexión.",
   "composer.upload.failed": "Error al subir",
   "composer.upload.retry": "Reintentar {name}",
   "composer.voice.progress": "Descargando modelo de voz {progress}%",
@@ -117,8 +129,13 @@ export const messages = {
   "composer.voice.limitReached":
     "La grabación se detuvo al llegar al límite de 10 minutos. Lo que dijiste está en el mensaje.",
   "composer.voice.microphoneStopped": "El micrófono se detuvo. Lo que dijiste hasta ese momento está en el mensaje.",
+  "composer.voice.leftChat":
+    "La grabación se detuvo porque saliste del mensaje que estabas dictando. Lo que dijiste está en ese mensaje.",
+  "composer.voice.stopped.limit": "La grabación se detuvo al llegar al límite de 10 minutos.",
+  "composer.voice.stopped.microphone": "El micrófono se detuvo.",
+  "composer.voice.stopped.left": "La grabación se detuvo porque saliste del mensaje que estabas dictando.",
   "composer.voice.languageNotice":
-    "El dictado detecta el idioma por sí mismo, en 25 idiomas europeos como el inglés. Para otro idioma, o si tus palabras salen en el idioma equivocado, usa un modelo más grande ({size}). El texto aparece entonces cuando te detienes.",
+    "El dictado detecta el idioma por sí mismo, en 25 idiomas europeos como el inglés. Para otro idioma, o si tus palabras salen en el idioma equivocado, elige tu idioma. El dictado usa entonces un modelo más grande ({size}) y el texto aparece cuando te detienes.",
   "composer.voice.languageNotice.action": "Hablo otro idioma",
   "composer.send.saveQueued": "Guardar mensaje en cola",
   "composer.send.voice": "Enviar mensaje de voz",
@@ -138,6 +155,7 @@ export const messages = {
   "composer.error.editEnded": "La edición de la cola ha terminado.",
   "composer.error.keepAttachments": "No se pudieron conservar estos archivos adjuntos con la edición.",
   "composer.error.attachmentLimit": "Puedes adjuntar como máximo {limit} archivos.",
+  "composer.error.folderNotAttached": "No se pueden adjuntar carpetas: {name}. Adjunta los archivos de la carpeta.",
   "composer.error.queuedUnavailable": "Este mensaje en cola ya no está disponible.",
   "composer.error.holdQueued": "No se pudo retener el mensaje en cola para editarlo.",
   "composer.error.cancelEdit": "No se pudo cancelar la edición de la cola. Vuelve a intentarlo.",
@@ -152,6 +170,8 @@ export const messages = {
   "composer.voice.prepareFailed": "No se pudo preparar el modelo de voz. Vuelve a intentarlo.",
   "composer.voice.noSpeechRecorded": "No se grabó ninguna voz.",
   "composer.voice.noSpeechDetected": "No se detectó ninguna voz.",
+  "composer.voice.otherLanguageOffer":
+    "El dictado conoce 25 idiomas europeos, como el inglés. Si hablaste en otro idioma, selecciónalo. El dictado usa entonces un modelo más grande ({size}).",
   "composer.voice.transcriptTooShort": "Solo se transcribió una pequeña parte de esta grabación.",
   "composer.voice.silentMicrophone": "El micrófono «{microphone}» no envió sonido.",
   "composer.voice.silentMicrophoneUnnamed": "El micrófono no envió sonido.",
@@ -161,6 +181,7 @@ export const messages = {
     "Abre Configuración → Sistema → Sonido y elige tu micrófono en Entrada.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Abre la configuración de sonido del ordenador y elige tu micrófono como dispositivo de entrada.",
+  "composer.voice.dictationFailed": "No se pudo iniciar el dictado.",
   "composer.voice.readFailed": "No se pudo leer la respuesta en voz alta.",
   "composer.voice.languageUnsupported": "No se pudo leer la respuesta en voz alta. Este idioma aún no está disponible.",
   "composer.error.saveEditTryAgain": "No se pudo guardar esta edición en este equipo. Vuelve a intentarlo.",

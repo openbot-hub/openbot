@@ -3,7 +3,8 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
-import type { ArchiveReport, ArchiveRun } from "./windows-launcher-codex-start-e2e-archive";
+import type { ArchiveReport, ArchiveRun, MissingTarRun } from "./windows-launcher-codex-start-e2e-archive";
+import type { CodexRun, RelayRun } from "./windows-launcher-codex-start-e2e-main";
 
 const logger = createOpenBotLogger("windows-launcher-codex-start-e2e");
 const OUTPUT = resolve(".openbot-build/windows-launcher-codex-start-e2e");
@@ -43,26 +44,6 @@ function runElectron(): Promise<number | null> {
   });
 }
 
-interface CodexRun {
-  roundTrip: boolean;
-  startBlockingMs: number;
-  roundTripMs: number;
-  stopMs: number;
-  pid: number;
-  grandchild: number;
-  pidRunningAfterStop: boolean;
-  grandchildRunningAfterStop: boolean;
-}
-
-interface RelayRun {
-  toolAnswer: string;
-  serverPid: number;
-  serverRunningAfterClose: boolean;
-  helperPid: number;
-  helperRunningAfterClose: boolean;
-  closeMs: number;
-}
-
 interface Report {
   failure?: string;
   platform: NodeJS.Platform;
@@ -97,6 +78,15 @@ const archiveChecks = (folder: string, run: ArchiveRun): Array<[string, boolean]
     report.platform !== "win32" || run.missingError.includes("ENOENT"),
   ],
 ];
+const missingTarChecks = (run: MissingTarRun | null): Array<[string, boolean]> =>
+  run
+    ? [
+        ["tar.exe is missing for the archive fallback", run.tarError.includes("ENOENT")],
+        ["a runtime archive with no tar.exe lists its files", run.names.join(" ") === "bin/ bin/codex.exe"],
+        ["a runtime archive with no tar.exe extracts the same bytes", run.sameBytes],
+        ["a runtime archive with no tar.exe and a wrong root is refused", run.wrongRootRefused],
+      ]
+    : [["the archive fallback runs on Windows", report.platform !== "win32"]];
 const checks: Array<[string, boolean]> = [
   ["Electron exited cleanly", exitCode === 0],
   ["one launcher host started", report.hostStarts === 1],
@@ -118,6 +108,7 @@ const checks: Array<[string, boolean]> = [
   ["relay close with no launcher ends the MCP server's child processes on Windows", relayTreeEnds(report.relay.direct)],
   ...archiveChecks("a plain folder", report.archives.plain),
   ...archiveChecks("a folder with Thai and Polish letters", report.archives.nonAscii),
+  ...missingTarChecks(report.archives.missingTar),
 ];
 
 for (const [name, passed] of checks) logger.info(`${passed ? "pass" : "FAIL"}  ${name}`);

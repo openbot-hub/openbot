@@ -90,8 +90,6 @@ export const messages = {
     "Perpanjangan otomatis akan dilanjutkan untuk server ini. Agen, percakapan, dan filenya tetap ada.",
   "billing.lifecycle.dataStays": "Perpanjangan nonaktif. Data Anda tetap tersimpan saat paket berakhir.",
   "billing.lifecycle.deleteServer": "Hapus server…",
-  "billing.lifecycle.plansDescription":
-    "Kelola tiap server secara terpisah. Data tetap tersimpan jika perpanjangan dibatalkan.",
   "billing.lifecycle.actions": "Tindakan untuk {name}",
   "billing.lifecycle.serverLabel": "Server",
   "billing.lifecycle.renewalLabel": "Perpanjangan berikutnya",
@@ -113,8 +111,6 @@ export const messages = {
   "billing.lifecycle.deleteTitle": "Hapus {name}?",
   "billing.lifecycle.saving": "Menyimpan…",
   "billing.lifecycle.failed": "Perubahan tidak dapat dikonfirmasi. Segarkan Tagihan dan coba lagi.",
-  "billing.lifecycle.label": "Pratinjau desain · Hanya simulasi tindakan",
-  "billing.lifecycle.reset": "Reset pratinjau",
   "billing.license.title": "Lisensi",
   "billing.license.description": "Untuk bekerja di perusahaan. Tidak termasuk server.",
   "billing.license.loadFailed": "Gagal memuat lisensi.",
@@ -135,6 +131,8 @@ export const messages = {
   "billing.license.reminder.credits": "{starter} dengan Starter atau {team} dengan Team untuk {people} orang.",
   "billing.license.reminder.supportTitle": "Dukungan untuk pembaruan mendatang",
   "billing.license.reminder.support": "Lisensi Anda membantu kami memperbaiki bug dan membuat fitur baru.",
+  "billing.license.reminder.price": "Mulai {price} per bulan",
+  "billing.license.reminder.priceYearly": "Mulai {price} per bulan, ditagih tahunan",
   "billing.license.buy": "Beli lisensi",
   "billing.license.offer.title": "Lisensi komersial",
   "billing.license.offer.description": "Starter untuk 1 pengguna atau Team untuk {count} pengguna atau lebih.",
@@ -143,6 +141,7 @@ export const messages = {
   "billing.license.buy.confirm": "Lanjutkan ke pembayaran",
   "billing.license.trial.until": "Gratis hingga {date}",
   "billing.license.trial.confirm": "Mulai uji coba gratis",
+  "billing.license.dueToday": "Dibayar hari ini, belum termasuk PPN",
   "billing.license.work.used": "{used} dari {users} pengguna",
   "billing.license.tier.starter.title": "Lisensi Starter",
   "billing.license.tier.team.title": "Lisensi Team",
@@ -276,6 +275,13 @@ export const messages = {
   "billing.license.invite.description":
     "Undangan ini menambahkan 1 pengguna ke lisensi Anda dengan biaya tambahan {price} per bulan.",
   "billing.license.invite.confirm": "Tambah pengguna dan undang",
+  "billing.license.invite.linkDescription":
+    "Agar orang baru dapat bergabung dengan tautan ini, tambahkan 1 pengguna ke lisensi Anda dengan biaya tambahan {price} per bulan.",
+  "billing.license.invite.linkOneUser":
+    "Lisensi Anda untuk 1 pengguna. Agar orang baru dapat bergabung dengan tautan ini, ubah lisensi menjadi Team untuk {users} pengguna dengan biaya tambahan {price} per bulan.",
+  "billing.license.invite.linkNote":
+    "Orang yang sudah menggunakan server Anda dapat bergabung dengan tautan ini tanpa biaya tambahan. Selama lisensi Anda penuh, orang baru tidak dapat bergabung dengan tautan ini.",
+  "billing.license.invite.linkOnly": "Buat tautan saja",
   "billing.license.invite.oneUser":
     "Lisensi Anda untuk 1 pengguna. Undangan ini mengubahnya menjadi Team untuk {users} pengguna dengan biaya tambahan {price} per bulan.",
   "billing.license.invite.confirmTeam": "Beralih ke Team dan undang",
@@ -297,6 +303,9 @@ export const messages = {
   "billing.details.businessMissing": "Masukkan nama dan alamat perusahaan.",
   "billing.details.countryMissing": "Pilih negara penagihan Anda.",
   "billing.details.saveFailed": "Gagal menyimpan detail penagihan",
+  "billing.countryPrompt.title": "Sebelum membayar",
+  "billing.countryPrompt.description":
+    "Pilih negara penagihan Anda. OpenBot memerlukannya untuk menghitung PPN atas pembayaran ini.",
   "billing.referral.split":
     "Teman Anda mendapat diskon {percent} untuk pembayaran pertama. Anda mendapat kredit sebesar {percent} dari setiap pembayaran teman Anda.",
   "billing.referral.split.friend": "Diskon {percent} untuk pembayaran pertama teman Anda",
@@ -367,6 +376,7 @@ export const messages = {
   "billing.credits.images": { other: "{amount} gambar {model} ({resolution})" },
   "billing.credits.videos": { other: "{amount} video {model} ({seconds} dtk, {resolution})" },
   "billing.credits.pay": "Bayar {amount}",
+  "billing.credits.payExclVat": "Bayar {amount} + PPN",
   "billing.credits.confirmPay": "Konfirmasi dan bayar {amount}",
   "billing.credits.discount": "Diskon",
   "billing.credits.discountAmount": "−{amount}",

@@ -1,7 +1,7 @@
 import { classifyFailure } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import { AccountUpdateIsland } from "@openbot/ui/features/account/AccountUpdateIsland";
-import { needsManualDownload } from "@openbot/ui/features/updates/update-status";
+import { needsManualDownload, waitsForIdleInstall } from "@openbot/ui/features/updates/update-status";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createSignal } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -31,6 +31,7 @@ export function SidebarUpdateIsland() {
   createEffect(
     () => {
       const current = updates.status();
+      if (waitsForIdleInstall(current) || needsManualDownload(current)) return;
       if (current.managedByHost || (current.phase !== "available" && current.phase !== "ready")) return;
       return { button: actionButton(), phase: current.phase };
     },
@@ -65,7 +66,7 @@ export function SidebarUpdateIsland() {
 
   async function runUpdateAction(button: HTMLButtonElement): Promise<void> {
     setUpdateError(null);
-    const installing = updates.status().phase === "ready";
+    const installing = updates.status().phase === "ready" && !needsManualDownload(updates.status());
     const ring = showUpdateRing(button);
     if (ring) {
       await ring;
@@ -91,7 +92,7 @@ export function SidebarUpdateIsland() {
 
   function showUpdateRing(button: HTMLButtonElement): Promise<void> | null {
     const current = updates.status();
-    if (current.managedByHost === true) return null;
+    if (current.managedByHost === true || needsManualDownload(current)) return null;
     try {
       if (current.phase === "available") {
         downloadRingShown = true;
@@ -109,6 +110,7 @@ export function SidebarUpdateIsland() {
         updateStatus={updates.status()}
         errorMessage={updateError()}
         onUpdateAction={runUpdateAction}
+        onOpenUpdateSettings={updates.openUpdateSettings}
         actionRef={setActionButton}
       />
     </div>

@@ -17,7 +17,7 @@ import { SettingsSwitch } from "@/features/settings/components/settings-controls
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
-import { useText } from "@/shared/lib/text";
+import { systemNamesText, useText } from "@/shared/lib/text";
 import {
   ArrowRightLeft,
   AudioWaveform,
@@ -28,9 +28,9 @@ import {
   Sparkles,
   Zap,
 } from "@/shared/ui/icons";
-import { assistant } from "../assistant-native";
+import { assistantSettings } from "../assistant-native";
 import { loadShortcutAgent, saveShortcutAgent, useShortcutAgent } from "../model/shortcut-agent";
-import { shortcutsSupported } from "../shortcuts-native";
+import { shortcutsShown } from "../shortcuts-native";
 
 const HERO_PICTURE = 116;
 const HERO_INSET = Math.round(HERO_PICTURE * 0.14);
@@ -60,7 +60,7 @@ export function ShortcutsSettingsScreen() {
     if (apiUrl && userId) void loadShortcutAgent(apiUrl, userId);
   }, [apiUrl, userId]);
 
-  if (!shortcutsSupported && !assistant) {
+  if (!shortcutsShown && !assistantSettings) {
     return (
       <SettingsContent>
         <SettingsNote>{t("mobile.settings.shortcuts.unsupported")}</SettingsNote>
@@ -71,13 +71,13 @@ export function ShortcutsSettingsScreen() {
   return (
     <SettingsContent>
       <AgentHero />
-      {assistant ? <AssistantSettings device={assistant} /> : <ShortcutPlaces />}
-      {shortcutsSupported ? <ShortcutList /> : null}
+      {assistantSettings ? <AssistantSettings device={assistantSettings} /> : <ShortcutPlaces />}
+      {shortcutsShown ? <ShortcutList /> : null}
     </SettingsContent>
   );
 }
 
-function AssistantSettings({ device }: { device: NonNullable<typeof assistant> }) {
+function AssistantSettings({ device }: { device: NonNullable<typeof assistantSettings> }) {
   const { t } = useText();
   const { theme } = useUniwind();
   const { session } = useMobileSession();
@@ -85,7 +85,7 @@ function AssistantSettings({ device }: { device: NonNullable<typeof assistant> }
   const saving = useShortcutAgent((state) => state.saving);
   const failed = useShortcutAgent((state) => state.failed);
   const [status, setStatus] = useState(() => device.status());
-  const [preferences, setPreferences] = useState(() => device.preferences?.());
+  const [preferences, setPreferences] = useState(() => device.preferences());
   const selected = status !== "other";
   const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
 
@@ -113,7 +113,7 @@ function AssistantSettings({ device }: { device: NonNullable<typeof assistant> }
           </Typography.Paragraph>
         </SettingsRow>
       </SettingsSection>
-      {preferences && status === "active" ? (
+      {status === "active" ? (
         <SettingsSection
           footer={t(preferences.panel ? "mobile.settings.assistant.screenDetail" : "mobile.settings.assistant.direct")}
         >
@@ -221,7 +221,7 @@ function AgentHero() {
   const detail = agent
     ? serverName
     : hasAgents
-      ? assistant
+      ? assistantSettings
         ? t("mobile.settings.shortcuts.card.noAgent.action")
         : t("mobile.settings.shortcuts.chooseAgent")
       : null;
@@ -305,34 +305,35 @@ function SwitchBadge({ saving }: { saving: boolean }) {
 
 function ShortcutList() {
   const { t } = useText();
+  const names = systemNamesText();
   const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
   const failed = useShortcutAgent((state) => state.failed);
   const { agent } = useChosenAgent();
   const name = agent?.name;
   const rows = [
     {
-      title: t("mobile.settings.shortcuts.talk.title"),
+      title: names.t("mobile.settings.shortcuts.talk.title"),
       detail: name
         ? t("mobile.settings.shortcuts.talk.detail", { name })
         : t("mobile.settings.shortcuts.talk.detailAny"),
       Icon: AudioWaveform,
     },
     {
-      title: t("mobile.settings.shortcuts.message.title"),
+      title: names.t("mobile.settings.shortcuts.message.title"),
       detail: name
         ? t("mobile.settings.shortcuts.message.detail", { name })
         : t("mobile.settings.shortcuts.message.detailAny"),
       Icon: Send,
     },
     {
-      title: t("mobile.settings.shortcuts.open.title"),
+      title: names.t("mobile.settings.shortcuts.open.title"),
       detail: name
         ? t("mobile.settings.shortcuts.open.detail", { name })
         : t("mobile.settings.shortcuts.open.detailAny"),
       Icon: MessageSquareText,
     },
     {
-      title: t("mobile.settings.shortcuts.list.title"),
+      title: names.t("mobile.settings.shortcuts.list.title"),
       detail: t("mobile.settings.shortcuts.list.detail"),
       Icon: List,
     },
@@ -364,7 +365,9 @@ function ShortcutPlaces() {
       </SettingsRow>
       <SettingsRow
         leading={<Smartphone size={ICON_SIZE} color={muted} />}
-        supportingText={t("mobile.settings.shortcuts.actionButton.detail")}
+        supportingText={t("mobile.settings.shortcuts.actionButton.detail", {
+          shortcut: systemNamesText().t("mobile.settings.shortcuts.talk.title"),
+        })}
       >
         <Typography.Paragraph>{t("mobile.settings.shortcuts.actionButton.title")}</Typography.Paragraph>
       </SettingsRow>

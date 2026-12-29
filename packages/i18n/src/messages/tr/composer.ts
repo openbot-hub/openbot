@@ -11,6 +11,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "İnternet bağlantısı yok",
   "composer.providerWait.offline": "Bu bilgisayar yeniden çevrimiçi olana kadar {provider} yanıt veremez.",
   "composer.providerWait.silent": "{provider} {duration} süredir bir şey göndermedi.",
+  "composer.providerWait.noAnswerTitle": "Henüz yanıt yok",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} birkaç dakikadır bir şey göndermedi. Tekrar denemek bu turu durdurur ve mesajınızı yeniden gönderir.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} birkaç dakikadır bir şey göndermedi. Ajan işin bir kısmını yapmış olabileceği için tekrar denenemez. Bekleyin veya durdurun.",
+  "composer.providerWait.stop": "Durdur",
   "composer.notice.dismiss": "Hata mesajını kapat",
   "composer.signIn.title": "Oturum açmanız gerekiyor",
   "composer.signIn.body": "Mesaj göndermek için {provider} sağlayıcısında oturum açın.",
@@ -39,6 +45,10 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "{provider} plan sınırınızın tamamını kullandınız. Ajanlarınız sınır sıfırlanana kadar ({reset}) kredilerinizi kullanır.",
   "composer.usageLimit.creditsTitle": "Krediler kullanılıyor",
+  "composer.usageLimit.groupResets":
+    "{group} için {provider} sınırınızın tamamını kullandınız. Sınır şu zamanda sıfırlanır: {reset}.",
+  "composer.usageLimit.groupSelectModel":
+    "{group} için {provider} sınırınızın tamamını kullandınız. Devam etmek için farklı bir model seçin.",
   "composer.usageLimit.resets": "{provider} sınırınızın tamamını kullandınız. Sınır şu zamanda sıfırlanır: {reset}.",
   "composer.usageLimit.selectModel":
     "{provider} sınırınızın tamamını kullandınız. Devam etmek için başka bir model seçin.",
@@ -95,6 +105,7 @@ export const messages = {
   "composer.attachment.attachAgain": "{name} dosyasını yeniden ekle",
   "composer.placeholder.hostSetup": "Başlamak için ana makinenizde sağlayıcı kurulumunu bitirin",
   "composer.placeholder.connectHost": "Başlayabilmek için ana makinenize bağlanın",
+  "composer.placeholder.sendLater": "Bir mesaj yazın. {server} geri geldiğinde gönderilir",
   "composer.placeholder.hostSleeping": "Bu sunucu uyku modunda. Uyandırmak için bir tuşa basın ya da tıklayın",
   "composer.placeholder.hostWaking": "Sunucu uyanıyor…",
   "composer.placeholder.cliSetup": "Başlamak için ajan CLI kurulumunu bitirin",
@@ -108,11 +119,13 @@ export const messages = {
     "Önerilen mesaj: {text}. Kullanmak için Tab tuşuna, kaldırmak için Esc tuşuna basın.",
   "composer.add.label": "İstemine ekle",
   "composer.add.files": "Dosya ekle",
+  "composer.add.tooltip": "Dosya ekle ve daha fazlası",
   "composer.add.teach": "Görev öğret",
   "composer.add.skill": "Beceri kullan",
   "composer.upload.cancel": "Yüklemeden vazgeç",
   "composer.upload.uploading": "{name} yükleniyor",
   "composer.upload.progress": "{sent} / {total}",
+  "composer.upload.stalled": "İlerleme yok. Bağlantıyı kontrol edin.",
   "composer.upload.failed": "Yükleme başarısız",
   "composer.upload.retry": "{name} için yeniden dene",
   "composer.voice.progress": "Ses modeli indiriliyor, %{progress}",
@@ -120,8 +133,12 @@ export const messages = {
   "composer.voice.limitSoon": "Kayıt {seconds} saniye içinde duracak.",
   "composer.voice.limitReached": "Kayıt 10 dakika sınırında durdu. Söyledikleriniz mesajda.",
   "composer.voice.microphoneStopped": "Mikrofon durdu. O ana kadar söyledikleriniz mesajda.",
+  "composer.voice.leftChat": "Dikte ettiğiniz mesajdan ayrıldığınız için kayıt durdu. Söyledikleriniz o mesajda.",
+  "composer.voice.stopped.limit": "Kayıt 10 dakika sınırında durdu.",
+  "composer.voice.stopped.microphone": "Mikrofon durdu.",
+  "composer.voice.stopped.left": "Dikte ettiğiniz mesajdan ayrıldığınız için kayıt durdu.",
   "composer.voice.languageNotice":
-    "Dikte, İngilizce gibi 25 Avrupa dilinde dili kendisi bulur. Başka bir dil için ya da sözleriniz yanlış dilde çıkarsa daha büyük bir model ({size}) kullanın. Metin o zaman durduktan sonra görünür.",
+    "Dikte, İngilizce gibi 25 Avrupa dilinde dili kendisi bulur. Başka bir dil için ya da sözleriniz yanlış dilde çıkarsa dilinizi seçin. Dikte o zaman daha büyük bir model ({size}) kullanır ve metin durduktan sonra görünür.",
   "composer.voice.languageNotice.action": "Başka bir dil konuşuyorum",
   "composer.send.saveQueued": "Sıradaki mesajı kaydet",
   "composer.send.voice": "Sesli mesajı gönder",
@@ -141,6 +158,7 @@ export const messages = {
   "composer.error.editEnded": "Sıra düzenlemesi sona erdi.",
   "composer.error.keepAttachments": "Bu ekler düzenlemeyle birlikte saklanamadı.",
   "composer.error.attachmentLimit": "En fazla {limit} dosya ekleyebilirsiniz.",
+  "composer.error.folderNotAttached": "Klasörler eklenemez: {name}. Klasördeki dosyaları ekleyin.",
   "composer.error.queuedUnavailable": "Sıradaki bu mesaj artık kullanılamıyor.",
   "composer.error.holdQueued": "Sıradaki mesaj düzenleme için bekletilemedi.",
   "composer.error.cancelEdit": "Sıra düzenlemesi iptal edilemedi. Tekrar deneyin.",
@@ -154,6 +172,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Ses modeli hazır hale getirilemedi. Yeniden deneyin.",
   "composer.voice.noSpeechRecorded": "Konuşma kaydedilmedi.",
   "composer.voice.noSpeechDetected": "Konuşma algılanmadı.",
+  "composer.voice.otherLanguageOffer":
+    "Dikte, İngilizce gibi 25 Avrupa dilini bilir. Başka bir dil konuştuysanız o dili seçin. Dikte o zaman daha büyük bir model ({size}) kullanır.",
   "composer.voice.transcriptTooShort": "Bu kaydın yalnızca küçük bir kısmı metne döküldü.",
   "composer.voice.silentMicrophone": "“{microphone}” mikrofonu ses göndermedi.",
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon ses göndermedi.",
@@ -162,6 +182,7 @@ export const messages = {
   "composer.voice.silentMicrophoneHelp.windows": "Ayarlar → Sistem → Ses’i açın ve Giriş altında mikrofonunuzu seçin.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Bilgisayarın ses ayarlarını açın ve mikrofonunuzu giriş aygıtı olarak seçin.",
+  "composer.voice.dictationFailed": "Dikte başlatılamadı.",
   "composer.voice.readFailed": "Yanıt sesli okunamadı.",
   "composer.voice.languageUnsupported": "Yanıt sesli okunamadı. Bu dil henüz desteklenmiyor.",
   "composer.error.saveEditTryAgain": "Bu düzenleme bu bilgisayara kaydedilemedi. Tekrar deneyin.",
