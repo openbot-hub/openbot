@@ -201,8 +201,8 @@ export function storyWorkflowHost(workflows: readonly StoryWorkflow[]): Workflow
 
 function WorkflowStoryEmpty(props: {
   story: ReturnType<typeof createWorkflowsController>;
-  features?: WorkflowFeatures;
-  catalogs?: WorkflowCatalogs;
+  features?: WorkflowFeatures | undefined;
+  catalogs?: WorkflowCatalogs | undefined;
   onBlankCreated: (workflowId: string) => void;
 }) {
   return (
