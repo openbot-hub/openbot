@@ -22,7 +22,7 @@ const PAGE_QUERY_KEYS: Readonly<Record<string, readonly string[]>> = { "/": ["re
 const CHANGELOG_MONTH_PAGE = /^\/changelog\/[^/]+$/u;
 const KEY_PREFIX = "/__openbot-page-cache";
 const STORED_CACHE_CONTROL = "public, max-age=3600";
-const RELEASE_STATUS_CACHE_CONTROL = "public, max-age=300";
+const RELEASE_STATUS_CACHE_CONTROL = "public, max-age=60";
 const ORIGINAL_CACHE_CONTROL = "X-OpenBot-Page-Cache-Control";
 const ORIGINAL_VARY = "X-OpenBot-Page-Cache-Vary";
 const ABSENT = "-";

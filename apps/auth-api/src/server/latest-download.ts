@@ -113,7 +113,7 @@ const latestDownload = Effect.fn("LatestDownload.resolve")(function* (
   return redirect(`${RELEASES_BASE_URL}/latest/download/${encodeURIComponent(installer)}`);
 });
 
-const PUBLISHED_VERSION_FRESH_MS = 5 * 60_000;
+const PUBLISHED_VERSION_FRESH_MS = 60_000;
 
 let lastPublishedVersionCheck: { version: string | null; checkedAt: number } | undefined;
 
