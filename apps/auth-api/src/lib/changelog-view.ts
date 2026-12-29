@@ -1,6 +1,7 @@
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { notFound } from "@tanstack/solid-router";
 import { createServerFn } from "@tanstack/solid-start";
+import { setResponseHeader } from "@tanstack/solid-start/server";
 import { type ChangelogPlatform, type ChangelogView, changelogSearch } from "./changelog";
 
 function withoutReplacementPatterns(json: string): string {
@@ -24,6 +25,7 @@ const readChangelogView = createServerFn({ method: "GET" })
     }),
   )
   .handler(async ({ data }) => {
+    setResponseHeader("Cache-Control", "no-store");
     const { changelogView } = await import("./changelog-releases");
     const { publishedDesktopVersion } = await import("../server/latest-download");
     const view = changelogView(data.platform, data.month, await publishedDesktopVersion());
