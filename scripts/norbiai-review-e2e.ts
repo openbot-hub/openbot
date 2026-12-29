@@ -1032,19 +1032,34 @@ function main(): void {
       assert.deepEqual(result.posted().data.findings, [lateBlocker]);
     }
     const anotherLocation = { ...lateBlocker, file: "src/feature/big-a.txt" };
-    const suffixed = { ...lateBlocker, id: `${lateBlocker.id}-2` };
-    for (const later of [[lateBlocker], [lateBlocker, suffixed]]) {
+    const second = { ...lateBlocker, id: `${lateBlocker.id}-2` };
+    const third = { ...lateBlocker, id: `${lateBlocker.id}-3` };
+    for (const [later, reported] of [
+      [[lateBlocker], [second]],
+      [
+        [lateBlocker, second],
+        [third, second],
+      ],
+    ] as const) {
       const renamed = run(large, {
         base: sensitive,
         responses: [
           { stdout: makeClaudeStream({ ...pass, findings: [anotherLocation] }, 0) },
-          { stdout: makeClaudeStream({ ...pass, findings: later }, 1) },
+          { stdout: makeClaudeStream({ ...pass, findings: [...later] }, 1) },
         ],
         exitCode: 1,
       });
       assert.equal(renamed.posted().data.status, "fail");
-      assert.deepEqual(renamed.posted().data.findings, [anotherLocation, suffixed]);
+      assert.deepEqual(renamed.posted().data.findings, [anotherLocation, ...reported]);
     }
+    const secondFix = { ...crossFileFix, id: second.id, file: "src/feature/big-a.txt", line: 1 };
+    const besideFix = run(large, {
+      comments: [previous(sensitive, [blocker, { ...blocker, id: second.id }])],
+      responses: [{ stdout: makeClaudeStream({ ...pass, findings: [blocker], fixed: [secondFix] }, 0) }, rejection],
+      exitCode: 1,
+    });
+    assert.equal(besideFix.posted().data.status, "fail");
+    assert.deepEqual(besideFix.posted().data.findings, [blocker, third]);
     const combined = run(large, {
       comments: [previous(sensitive, [blocker])],
       responses: [resolution({ ...crossFileFix, file: "src/feature/big-a.txt", line: 1 }), rejection],

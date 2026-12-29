@@ -1191,14 +1191,19 @@ async function reviewChanges(
     }
     output.fixed.push(...run.output.fixed);
     output.withdrawn.push(...run.output.withdrawn);
+    const reserved = new Set(
+      [...output.fixed, ...output.withdrawn, ...(history.previous?.withdrawn ?? []), ...run.output.findings].map(
+        (entry) => entry.id,
+      ),
+    );
     for (const item of run.output.findings) {
-      let id = item.id;
-      let earlier = findings.get(id);
-      for (let suffix = 2; earlier && (earlier.file !== item.file || earlier.line !== item.line); suffix++) {
-        id = `${item.id}-${suffix}`;
-        earlier = findings.get(id);
-      }
-      if (earlier?.severity !== "blocker") findings.set(id, { ...item, id });
+      const earlier = findings.get(item.id);
+      if (earlier && (earlier.file !== item.file || earlier.line !== item.line)) {
+        let suffix = 2;
+        while (findings.has(`${item.id}-${suffix}`) || reserved.has(`${item.id}-${suffix}`)) suffix++;
+        const id = `${item.id}-${suffix}`;
+        findings.set(id, { ...item, id });
+      } else if (earlier?.severity !== "blocker") findings.set(item.id, item);
     }
     usage.completed++;
   }
