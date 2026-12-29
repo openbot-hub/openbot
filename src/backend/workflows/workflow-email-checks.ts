@@ -17,6 +17,7 @@ export interface WorkflowEmailAccess {
   mailboxes(): Effect.Effect<readonly WorkflowEmailFolders[] | null>;
 }
 
+const INBOX = "INBOX";
 const TEXT_FILTERS = ["connectionId", "folder", "from", "text"] as const;
 const isEmailTrigger = (node: WorkflowNode) => node.kind === "trigger" && node.fields.trigger === "email";
 const isEmailOutput = (node: WorkflowNode) => node.kind === "output" && node.fields.target === "email";
@@ -88,7 +89,8 @@ export function emailMailboxProblem(node: WorkflowNode, mailboxes: readonly Work
     const known = mailboxes.map((entry) => `${entry.accountId} (${entry.address})`).join(", ");
     return `connectionId must be the id of a mailbox. Mailboxes: ${known}.`;
   }
-  if (!isEmailTrigger(node) || !isSet(folder) || mailbox.folders.some((entry) => entry.path === folder)) return null;
-  const watched = mailbox.folders.map((entry) => `"${entry.path}"`).join(", ");
+  const paths = new Set([INBOX, ...mailbox.folders.map((entry) => entry.path)]);
+  if (!isEmailTrigger(node) || !isSet(folder) || (isString(folder) && paths.has(folder))) return null;
+  const watched = [...paths].map((path) => `"${path}"`).join(", ");
   return `an email trigger never starts for the folder "${String(folder)}". OpenBot sees new mail only in the inbox and in the folders of its sorting rules: ${watched}. Use one of these, or leave folder out for all of them.`;
 }

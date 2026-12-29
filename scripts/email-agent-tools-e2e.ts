@@ -1427,7 +1427,7 @@ try {
     live.requestedByAdministrator = false;
     const routine = access("turn-workflow").sendRefusal();
     live.requestedByAdministrator = true;
-    assert.ok(routine?.includes("Only an owner or admin"), String(routine));
+    assert.ok(routine?.includes("a message from an owner or admin"), String(routine));
     const mailboxes = await Effect.runPromise(access("turn-workflow").mailboxes());
     const support = mailboxes?.find((entry) => entry.accountId === SUPPORT.id);
     assert.ok(support);
