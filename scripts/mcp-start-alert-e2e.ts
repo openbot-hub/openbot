@@ -157,6 +157,8 @@ async function codexRefusal(opened: McpGateway, sent: { text: string }[]) {
     return sent[0]?.text;
   };
   const beforeAnyStart = await test();
+  opened.recordFailedStart(saved, "no_tool_list");
+  const temporary = await test();
   opened.recordFailedStart(saved, "refused_list");
   const refused = { alert: await alert(), test: await test() };
   await writeFile(join(folder, "corrected"), "");
@@ -168,8 +170,6 @@ async function codexRefusal(opened: McpGateway, sent: { text: string }[]) {
   const lastStart = await test();
   opened.recordCodexStart(saved);
   const started = await test();
-  opened.recordFailedStart(saved, "no_tool_list");
-  const temporary = await test();
   return { waiting, beforeAnyStart, refused, correctedList, goodList, goodAlert, lastStart, started, temporary };
 }
 
