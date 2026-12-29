@@ -35,7 +35,7 @@ export const SignalRefusals = Schema.Struct({
 export type SignalRefusals = typeof SignalRefusals.Type;
 export type TrustedResumeTokenEntry = typeof TrustedResumeToken.Type;
 
-export interface SignalRefusalsInput {
+interface SignalRefusalsInput {
   readonly usedTicketIds: Iterable<readonly [string, number]>;
   readonly revokedEpochs: Iterable<readonly [string, number]>;
   readonly revokedSessions: Iterable<readonly [string, number]>;
