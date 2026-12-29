@@ -6580,7 +6580,7 @@ export async function createApplicationServices({
     alwaysAutomatic: Boolean(hostedServer),
     unattended: unattendedInstall,
     checkAutomaticRelease:
-      !desktopInstallation && hostedInstaller
+      !desktopInstallation && updaterEnabled
         ? (required) => updater.findReleaseRefusal({ required, minimumAgeMs: 0 })
         : undefined,
     maximumIdleWait: hostedServer

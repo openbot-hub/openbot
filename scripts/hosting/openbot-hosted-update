@@ -89,16 +89,16 @@ user_updater_id() {
   user=$(<"$INSTALL/hosted/service-user")
   valid_service_user "$user" || return 1
   home=$(getent passwd "$user" 2>/dev/null | cut -d: -f6)
-  [ -n "$home" ] && [ -r "$home/.config/OpenBot/.updaterId" ] || return 1
-  id=$(tr -d '[:space:]' <"$home/.config/OpenBot/.updaterId")
+  [ -n "$home" ] || return 1
+  id=$(runuser -u "$user" -- bash -c 'f=$1; [ -f "$f" ] && [ ! -L "$f" ] && head -c 64 -- "$f"' _ "$home/.config/OpenBot/.updaterId" 2>/dev/null | tr -d '[:space:]')
   valid_rollout_id "$id" || return 1
   printf '%s\n' "$id"
 }
 
 rollout_id() {
-  local id dir
+  local id dir tmp existing
   if [ -r "$ROLLOUT_ID_FILE" ]; then
-    id=$(tr -d '[:space:]' <"$ROLLOUT_ID_FILE")
+    id=$(head -c 64 -- "$ROLLOUT_ID_FILE" | tr -d '[:space:]')
     if valid_rollout_id "$id"; then
       printf '%s\n' "$id"
       return 0
@@ -117,19 +117,32 @@ rollout_id() {
   valid_rollout_id "$id" || fail "The rollout ID is not valid."
   dir=${ROLLOUT_ID_FILE%/*}
   mkdir -p "$dir"
-  printf '%s\n' "$id" >"$ROLLOUT_ID_FILE.new"
-  chmod 0644 "$ROLLOUT_ID_FILE.new"
-  mv -f "$ROLLOUT_ID_FILE.new" "$ROLLOUT_ID_FILE"
+  tmp=$(mktemp "$dir/.rollout-id.XXXXXX")
+  printf '%s\n' "$id" >"$tmp"
+  chmod 0644 "$tmp"
+  if ln "$tmp" "$ROLLOUT_ID_FILE" 2>/dev/null; then
+    rm -f "$tmp"
+  else
+    if [ -r "$ROLLOUT_ID_FILE" ]; then
+      existing=$(head -c 64 -- "$ROLLOUT_ID_FILE" | tr -d '[:space:]')
+      if valid_rollout_id "$existing"; then
+        rm -f "$tmp"
+        printf '%s\n' "$existing"
+        return 0
+      fi
+    fi
+    mv -f "$tmp" "$ROLLOUT_ID_FILE"
+  fi
   printf '%s\n' "$id"
 }
 
 within_rollout() {
   local percentage=$1 id=$2 tail val
-  [ "$percentage" -le 0 ] && return 1
-  [ "$percentage" -ge 100 ] && return 0
+  ((10#$percentage <= 0)) && return 1
+  ((10#$percentage >= 100)) && return 0
   tail=${id##*-}
   val=$((16#${tail:4:8}))
-  ((val * 100 < percentage * 4294967295))
+  ((val * 100 < 10#$percentage * 4294967295))
 }
 
 installed_package() {
@@ -542,7 +555,7 @@ stage() {
   if [ -z "$staging" ]; then
     staging=100
   else
-    [[ $staging =~ ^[0-9]+$ ]] && [ "$staging" -le 100 ] || fail "The release manifest has no valid stagingPercentage."
+    [[ $staging =~ ^(0|[1-9][0-9]?|100)$ ]] || fail "The release manifest has no valid stagingPercentage."
   fi
   if [ "$staging" -eq 0 ]; then
     if [ "$(staged_version)" = "$version" ]; then discard_staged; fi

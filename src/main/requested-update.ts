@@ -377,14 +377,14 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     const schedule = this.#schedule;
     if (!schedule || this.#updater.getStatus().phase !== "ready" || this.#readyIgnoring(schedule) === null) return;
     const policy = schedule.memberId === null ? this.#unattended : null;
-    if (policy && !(yield* this.#passesPolicy(schedule, policy))) return;
-    if (
-      !policy &&
-      schedule.memberId === null &&
-      this.#checkAutomaticRelease &&
-      !(yield* this.#passesReleaseCheck(schedule, this.#checkAutomaticRelease))
-    )
-      return;
+    const checkRelease = schedule.memberId === null ? this.#checkAutomaticRelease : null;
+    const automaticCheck =
+      policy !== null
+        ? () => policy.findRefusal(this.#required)
+        : checkRelease !== null
+          ? () => checkRelease(this.#required).pipe(Effect.map((reason) => (reason ? { reason, retry: true } : null)))
+          : null;
+    if (automaticCheck && !(yield* this.#passesAutomaticCheck(schedule, automaticCheck))) return;
     const unattended = yield* Effect.result(this.#updater.assertUnattendedInstall());
     if (this.#schedule !== schedule || this.#installing) return;
     if (Result.isFailure(unattended)) {
@@ -444,13 +444,13 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     );
   });
 
-  readonly #passesPolicy = Effect.fn("RequestedUpdate.passesPolicy")(function* (
+  readonly #passesAutomaticCheck = Effect.fn("RequestedUpdate.passesAutomaticCheck")(function* (
     this: RequestedUpdate,
     schedule: Schedule,
-    policy: UnattendedInstallPolicy,
+    findRefusal: () => Effect.Effect<{ readonly reason: AutomaticUpdateRefusal; readonly retry: boolean } | null>,
   ) {
     const version = this.#updater.getStatus().availableVersion;
-    const refusal = yield* policy.findRefusal(this.#required);
+    const refusal = yield* findRefusal();
     if (this.#schedule !== schedule || this.#installing) return false;
     this.#setRefusal(refusal?.reason ?? null);
     const status = this.#updater.getStatus();
@@ -466,29 +466,6 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
       this.#clear();
       return false;
     }
-    schedule.waitingFor = [RELEASE_CHECK_REASON];
-    this.#publish();
-    this.#scheduleAttempt(this.#refusalRetryMs);
-    return false;
-  });
-
-  readonly #passesReleaseCheck = Effect.fn("RequestedUpdate.passesReleaseCheck")(function* (
-    this: RequestedUpdate,
-    schedule: Schedule,
-    checkRelease: (required: boolean) => Effect.Effect<AutomaticUpdateRefusal | null>,
-  ) {
-    const version = this.#updater.getStatus().availableVersion;
-    const refusal = yield* checkRelease(this.#required);
-    if (this.#schedule !== schedule || this.#installing) return false;
-    this.#setRefusal(refusal);
-    const status = this.#updater.getStatus();
-    if (status.phase !== "ready") return false;
-    if (status.availableVersion !== version) {
-      this.#scheduleAttempt(this.#graceMs);
-      return false;
-    }
-    if (!refusal) return true;
-    this.#log(`The automatic install of ${version} is refused: ${refusal}.`);
     schedule.waitingFor = [RELEASE_CHECK_REASON];
     this.#publish();
     this.#scheduleAttempt(this.#refusalRetryMs);
@@ -587,7 +564,8 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
 
   #publish(): void {
     const schedule = this.#schedule;
-    const quiet = schedule?.memberId === null && this.#unattended !== null;
+    const quiet =
+      schedule?.memberId === null && (this.#unattended !== null || schedule.waitingFor.includes(RELEASE_CHECK_REASON));
     this.#announceState(schedule && !quiet ? "waiting" : "none");
     this.#publishing = true;
     try {

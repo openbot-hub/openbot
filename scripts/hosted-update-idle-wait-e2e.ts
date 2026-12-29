@@ -777,6 +777,7 @@ rmSync(DESKTOP, { recursive: true, force: true });
 let hostedReleaseRefusal: AutomaticUpdateRefusal | null = "not_offered";
 const pausedHostedUpdater = new StagedReleaseUpdater();
 const pausedHostedLog: string[] = [];
+const pausedHostedAnnounced: HostRestartState[] = [];
 const pausedHosted = new RequestedUpdate({
   updater: pausedHostedUpdater,
   describeReadiness: () =>
@@ -797,6 +798,7 @@ const pausedHosted = new RequestedUpdate({
   log: (line) => {
     pausedHostedLog.push(line);
   },
+  announce: (restartState) => pausedHostedAnnounced.push(restartState),
   pollMs: POLL_MS,
   graceMs: POLL_MS,
   automaticSpreadMs: 0,
@@ -811,6 +813,11 @@ await until(
     pausedHostedUpdater.status.scheduledRestart?.waitingFor.includes("release-check") === true,
 );
 assert.equal(pausedHostedUpdater.installs, 0, "A hosted server installed a paused release.");
+assert.equal(
+  pausedHostedAnnounced.at(-1),
+  "none",
+  "A refused hosted automatic install kept the restart announcement open.",
+);
 hostedReleaseRefusal = null;
 await until("the hosted install after unpause", () => pausedHostedUpdater.installs === 1);
 await Effect.runPromise(pausedHosted.dispose());
