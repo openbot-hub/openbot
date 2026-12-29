@@ -20,6 +20,11 @@ import type { DrainScheduler } from "./drain-scheduler";
 import type { DuplicationGate } from "./duplication-gate";
 import type { HostedSiteCoordinator } from "./hosted-site-coordinator";
 import {
+  deleteOpenCodeSessionOutput,
+  type OpenCodeSessionOutput,
+  readOpenCodeSessionOutput,
+} from "./opencode-output-files";
+import {
   deleteSessionHistoryFiles,
   type SessionHistory,
   type SessionHistoryEnvironment,
@@ -234,20 +239,26 @@ export class AgentRemoval {
   ) {
     const outcomes: SessionHistoryOutcome[] = [];
     const clients = new Map<AgentProvider, AgentClient | null>();
+    const deletedOutput: OpenCodeSessionOutput[] = [];
     for (const session of sessions.filter((candidate) => !sessionHistoryInFiles(candidate.provider))) {
       if (!clients.has(session.provider))
         clients.set(session.provider, yield* this.#hooks.sessionHistoryClient(session.provider));
       const client = clients.get(session.provider);
+      const output = client && session.provider === "opencode" ? readOpenCodeSessionOutput(session) : [];
       const outcome = client?.deleteSessionHistory
         ? yield* Effect.result(client.deleteSessionHistory(session.externalSessionId))
         : null;
       const code = outcome && Result.isFailure(outcome) ? removalErrorCode(outcome.failure).code : undefined;
-      outcomes.push({
-        provider: session.provider,
-        deleted: outcome !== null && Result.isSuccess(outcome) && outcome.success,
-        ...(code ? { code } : {}),
-      });
+      const deleted = outcome !== null && Result.isSuccess(outcome) && outcome.success;
+      if (deleted) deletedOutput.push(...output);
+      outcomes.push({ provider: session.provider, deleted, ...(code ? { code } : {}) });
     }
+    const keptOutput = yield* Effect.promise(() => deleteOpenCodeSessionOutput(deletedOutput));
+    if (keptOutput > 0)
+      this.#logger.warn("Some command output of a deleted agent or chat stays on this computer.", {
+        provider: "opencode",
+        files: keptOutput,
+      });
     outcomes.push(
       ...(yield* deleteSessionHistoryFiles(sessions.filter((session) => sessionHistoryInFiles(session.provider)))),
     );
