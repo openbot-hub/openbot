@@ -95,10 +95,6 @@ export function DashboardScreen(props: {
     () => props.serverId,
     () => sharedFiles,
   );
-  createEffect(
-    () => props.serverId,
-    () => sharedFile.close(),
-  );
   const viewedFile = () => {
     const file = sharedFile.shown();
     return sharedFiles && file ? { files: sharedFiles, file } : null;
