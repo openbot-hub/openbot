@@ -95,6 +95,44 @@ function printing(content: unknown) {
   return { command: shellJson(content), everySeconds: 3600 };
 }
 
+const buttoned = await call("add a text card with buttons", {
+  action: "add",
+  title: "Needs you",
+  text: "- Q4 brief [Approve](action:approve-brief)",
+  buttons: [{ label: "Approve  all", message: "Approve all.", primary: true }],
+  refresh: { command: "printf '%s' '- Q4 brief is late [Approve](action:approve-brief)'", everySeconds: 3600 },
+});
+assert.equal(buttoned.result.firstUpdate, "done");
+const buttonedId = buttoned.result.cardId;
+assert.deepEqual(card(buttonedId).buttons, [
+  { label: "Approve all", message: "Approve all.", place: "bottom", primary: true },
+]);
+assert.deepEqual(card(buttonedId).body, { kind: "text", text: "- Q4 brief is late [Approve](action:approve-brief)" });
+await call("move the button", {
+  action: "update",
+  cardId: buttonedId,
+  buttons: [{ label: "Approve all", message: "Approve all.", place: "top" }],
+});
+await runCauseEffect(refresher.runNow(buttonedId ?? ""));
+await call("change only the title", { action: "update", cardId: buttonedId, title: "Needs you today" });
+assert.deepEqual(card(buttonedId).buttons, [{ label: "Approve all", message: "Approve all.", place: "top" }]);
+assert.equal(storedVersion(join(userData, DASHBOARD_FILE)), 4);
+const buttonStore = new DashboardStore(join(userData, DASHBOARD_FILE));
+await runCauseEffect(buttonStore.initialize());
+assert.deepEqual(buttonStore.getSnapshot(), store.getSnapshot());
+for (const [step, buttons] of [
+  ["refuse four buttons", ["A", "B", "C", "D"].map((label) => ({ label, message: label }))],
+  ["refuse two buttons with one label", ["A", "A"].map((label) => ({ label, message: label }))],
+  ["refuse a blank message", [{ label: "A", message: " " }]],
+] as const) {
+  const refused = await call(step, { action: "update", cardId: buttonedId, buttons: [...buttons] });
+  assert.equal(refused.success, false);
+}
+await call("remove the buttons", { action: "update", cardId: buttonedId, buttons: [] });
+assert.equal(card(buttonedId).buttons, undefined);
+assert.equal(storedVersion(join(userData, DASHBOARD_FILE)), 1);
+await call("remove the card with buttons", { action: "remove", cardId: buttonedId });
+
 const missingRefresh = await call("refuse a card with no refresh command", {
   action: "add",
   title: "Runs this week",

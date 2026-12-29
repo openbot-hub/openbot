@@ -62,6 +62,8 @@ export const messages = {
   "error.skill.localNoRevisions": "De lokale vaardigheid heeft geen gepubliceerde revisies.",
   "error.skill.localNotFound":
     "Deze lokale vaardigheid bestaat niet. Controleer de ID in de lijst met lokale vaardigheden.",
+  "error.skill.localIdNear":
+    "Geen lokale vaardigheid heeft de ID {id}. De vaardigheid {name} heeft de ID {nearId}, die bijna gelijk is. Bedoel je die vaardigheid, probeer het dan opnieuw met die ID.",
   "error.skill.localRevisionNotFound":
     "Deze lokale vaardigheid heeft geen revisie {revision}. De nieuwste revisie is {latest}.",
   "error.skill.localRevisionDamaged":

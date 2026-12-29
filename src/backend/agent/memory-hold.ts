@@ -78,8 +78,8 @@ export class MemoryHold {
     this.#warned.delete(agentId);
   }
 
-  reserveTurn(): () => void {
-    return this.#memory?.reserveTurn() ?? (() => {});
+  reserveTurn(turnEnded: () => boolean): () => void {
+    return this.#memory?.reserveTurn(turnEnded) ?? (() => {});
   }
 
   turnLimitChosen(): boolean {

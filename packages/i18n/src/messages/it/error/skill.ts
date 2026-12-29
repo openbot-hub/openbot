@@ -58,6 +58,8 @@ export const messages = {
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md supera 64 KB. Accorcialo prima di pubblicare.",
   "error.skill.localNoRevisions": "La skill locale non ha alcuna revisione pubblicata.",
   "error.skill.localNotFound": "Questa skill locale non esiste. Controlla il suo ID nell’elenco delle skill locali.",
+  "error.skill.localIdNear":
+    "Nessuna skill locale ha l’ID {id}. La skill {name} ha l’ID {nearId}, quasi uguale. Se intendi quella skill, riprova con il suo ID.",
   "error.skill.localRevisionNotFound":
     "Questa skill locale non ha la revisione {revision}. La sua ultima revisione è {latest}.",
   "error.skill.localRevisionDamaged":

@@ -365,6 +365,9 @@ routine prompt, for example "post the summary to #bot-inflow on Discord".
   With `connection`, it lists the places OpenBot can post in: the Slack channels it is a member of,
   the Discord text and announcement channels and active threads that its permissions let it view
   and post in, or the Telegram chat itself.
+  Slack direct messages are never in the list, and its `note` says how to send one: `place` is then
+  the Slack member ID of the person (`U…`). The person does not have to write first. OpenBot opens the
+  direct message with `conversations.open` before the post.
 - `openbot.messaging_post` posts markdown as OpenBot to `place`. `replyTo` puts the post in a
   thread: a Slack thread ts, a Discord message ID, a Telegram message ID, or `t<topic ID>` for a
   Telegram forum topic. The text is redacted before it leaves this computer. A Slack or Discord

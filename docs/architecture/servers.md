@@ -211,9 +211,20 @@ by default. A trend without settings keeps the two-column default. An update kee
 A client with `dashboard-number-forms-v1` also
 needs `dashboard-sparkline-v1` to receive these settings. Without it, the host sends the original trend
 and omits the settings. The file uses version 3 for these settings, version 2 for other number forms
-and version 1 for plain cards. Older apps keep a file with a newer version intact. A refresh command
+and version 1 for plain cards. A card with buttons uses version 4. Older apps keep a file with a newer version intact. A refresh command
 returns the full number form in one JSON object with `number` or `numbers`. The value text of the
 desktop card scales with the card size.
+
+A card can have up to 3 `buttons`, each with a label, a message, a place (`top`, `side` or `bottom`)
+and an optional `primary` mark. Only agents write them, with `openbot.dashboard`; the user asks for a
+button, or for a different place, in the chat. An automatic update keeps the buttons. The host sends
+them only to a client that has the client-only `dashboard-buttons-v1` capability;
+`dashboardCardWithoutButtons` removes them for other clients. A text card can also have buttons in its
+Markdown, as `[Approve](action:approve-42 "primary")`, the same form as on a page. A client that does
+not know the form shows the label as text. A click opens a box with the message, where the user can
+change the text and the agent. Nothing goes to an agent before the user presses **Send**. The phone
+app shows all buttons under the card, and a tap opens the chat of the agent with the message as a
+draft. A member needs `chat` access to the agent of the card to see its buttons.
 
 The optional `dashboard-pages-v1` capability (`team-protocol/dashboard-pages-v1.ts`, protocol 10 only)
 adds Dashboard pages: Markdown or HTML reports that agents keep. `POST /v1/dashboard/pages` lists the pages
@@ -570,6 +581,9 @@ On an older host, the client skips this request. The web client uses live voice 
 live voice. `POST /v1/live-voice/start` takes `{ agentId, sdp, voice? }`: the client's WebRTC offer of
 one audio track and the `oai-events` data channel. The host starts a Codex process with its own Codex
 sign-in, or the Codex account of the agent, and answers `{ sessionId, sdp }` with the answer of OpenAI.
+After an idle stop of the shared Codex process, the call does not wait for that process
+(`prepareBackgroundProfile`, #40889). The host starts it at the same time only when the agent uses
+Codex, so the first request does not wait for it later.
 Audio goes between the client and OpenAI, never through the host. The member must be able to chat with
 the agent. Each request that the voice sends to the agent goes into the chat as the member's message.
 The start needs an open event connection of the same logical session, or it answers 409. A missing
@@ -1156,6 +1170,10 @@ newer format only when `hostFormat` is at least that format.
 Format 6 adds `runIn` on an agent step (see [Workflows](agents.md#workflows)). Only a graph with the
 value `thread` has this format. A host before it ignores the field and uses the main chat, so a client
 shows the switch only when `hostFormat` is 6 or higher.
+
+Format 7 adds trigger fields behind a step that declares answer fields. Only a graph with a step that
+reads such a name has this format. A host before it fails that step, so the editor offers these names,
+and checks names against them, only when `hostFormat` is 7 or higher (`WorkflowAnswerScope`).
 
 Format 2 adds the output `message` and `{{name}}` in the output title, labels and person. A host of
 format 1 sends the input and keeps `{{...}}` text as it is, so a client shows the message field only
@@ -2142,7 +2160,8 @@ desktop does not use that list.
 `turnLimit` is the most turns that run at the same time on the host; `null` is automatic: 2, 8 or 16 by
 the memory of a server, no limit on a desktop computer. `automaticTurnLimit` gives that value. A chosen
 value can be above it; low memory still holds a new turn. `agentTaskLimit` is the task limit of an
-agent with no limit of its own; `null` is `defaultAgentTaskLimit` (4). A save starts the turns that a
+agent with no limit of its own; `null` is `defaultAgentTaskLimit` (4). A value above 8 also raises the
+number of unfinished threads that an agent can start (#20682). A save starts the turns that a
 higher limit lets start. `openbot status` shows the limit that runs.
 
 `host-agent-limit-v1` reads and sets the most agents on the host (`openbot-host-agent-limit-v1.json`,

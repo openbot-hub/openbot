@@ -4864,6 +4864,10 @@ export class BrowserCdpEngine {
     return !this.#contents.isDestroyed() && !this.#documentReady();
   }
 
+  get documentGeneration(): number {
+    return this.#documentGeneration;
+  }
+
   #documentReady(): boolean {
     return this.#readyDocument === this.#documentGeneration || !this.#contents.isLoading();
   }

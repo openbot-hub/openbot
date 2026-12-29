@@ -236,6 +236,7 @@ import {
 } from "./agent-folders-tool";
 import { AgentInterruptTool } from "./agent-interrupt-tool";
 import type { AgentMemories } from "./agent-memories";
+import { maskSavedOverProfile, readAgentText } from "./agent-profile-text";
 import { AgentSettingsRefused } from "./agent-settings-refused";
 import { type AgentAppLinks, agentChatUrlPattern } from "./app-links";
 import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION } from "./approval-automation";
@@ -449,6 +450,13 @@ import { handleStartNewChatTool, type NewChatStart } from "./start-new-chat-tool
 import { PREVIOUS_GAME_FILE_TOOL } from "./studio-history";
 import type { StudioShareHost } from "./studio-share";
 import { STUDIO_VISITOR_DATA_TOOL, studioVisitorData } from "./studio-visitor-data";
+import {
+  DELEGATE_TASK_TOOL,
+  type DelegatedSubagentFailed,
+  type DelegateTaskInput,
+  type DelegateTaskOutcome,
+  delegateTaskToolSchema,
+} from "./subagent-delegation";
 import { keepTeammateApprovals, teammateLimits } from "./teammate-limits";
 import { ANSWER_TEAMMATE_QUESTION_TOOL, type TeammateQuestionRelay } from "./teammate-question-relay";
 import { isDynamicToolCall } from "./thread-items";
@@ -779,6 +787,10 @@ export interface OpenBotToolRouterHooks {
   accountUsage(): Effect.Effect<Pick<UsageToolRequest, "usage" | "statuses">, ToolOperationFailed>;
   customEndpoints(): readonly ListedCustomEndpoint[];
   preferredProvider(): AgentProvider;
+  delegateTask(
+    context: { agent: AgentSummary; threadId: string; turnId: string; answerBeforeMs?: number },
+    input: DelegateTaskInput,
+  ): Effect.Effect<DelegateTaskOutcome, DelegatedSubagentFailed>;
   createAgent(
     input: CreateAgentInput,
     configure?: (agent: AgentSummary) => Effect.Effect<AgentSummary, ToolOperationFailed>,
@@ -817,6 +829,7 @@ export interface OpenBotToolRouterHooks {
   turnUnfinished(turnId: string): boolean;
   requestsBehindSelfStartedTurn(agentId: string, turnId: string): readonly DeliveryContext[];
   startedTask(turnId: string): void;
+  channelResultMustWait(turnId: string): void;
   toolSucceeded(turnId: string, tool: string, args: unknown): void;
   routineDeliveryBehindTurn(agentId: string, turnId: string): string | undefined;
   requestNoUpdate(
@@ -824,7 +837,7 @@ export interface OpenBotToolRouterHooks {
     threadId: string,
     turnId: string,
     channelRun: boolean,
-  ): "quiet" | "shown" | "unanswered" | "wait-closed" | null;
+  ): "quiet" | "repeated" | "shown" | "unanswered" | "wait-closed" | null;
   reportRoutineFailure(
     agentId: string,
     turnId: string,
@@ -1710,6 +1723,10 @@ export class OpenBotToolRouter {
               return;
             }
             const tool = toolRequest.params.tool;
+            if (tool === DELEGATE_TASK_TOOL && fromSubagent) {
+              client.respond(toolRequest.id, openBotToolFailure("Delegated subagents cannot spawn further subagents."));
+              return;
+            }
             const correctableFailure = (error: unknown) => Effect.sync(() => this.#describeFailure(tool, error));
             const correctableTool =
               PROFILE_TOOL_NAMES.has(tool) ||
@@ -1719,6 +1736,7 @@ export class OpenBotToolRouter {
               tool.startsWith("channel_") ||
               tool === "list_channels" ||
               tool === "send_to_channel" ||
+              tool === DELEGATE_TASK_TOOL ||
               tool === READ_USAGE_TOOL ||
               tool === "attach_files_to_response" ||
               tool === "read_image" ||
@@ -1763,6 +1781,7 @@ export class OpenBotToolRouter {
               tool === "read_video" ||
               tool === "read_image" ||
               tool === "read_document" ||
+              tool === DELEGATE_TASK_TOOL ||
               tool === DOWNLOAD_FILE_TOOL.name
             ) {
               if (toolRequest.signal?.aborted) return;
@@ -3250,16 +3269,16 @@ export class OpenBotToolRouter {
           );
         return yield* this.#sendNoteToOwnChat(params, senderAgentId, channelId);
       }
-      return openBotToolResult(
-        yield* this.#channels.tool(
-          channelId,
-          senderAgentId,
-          params.turnId,
-          params.callId,
-          params.tool,
-          params.arguments,
-        ),
+      const result = yield* this.#channels.tool(
+        channelId,
+        senderAgentId,
+        params.turnId,
+        params.callId,
+        params.tool,
+        params.arguments,
       );
+      if (isRecord(result) && result.endTurn === true) this.#hooks.channelResultMustWait(params.turnId);
+      return openBotToolResult(result);
     }
     if (params.tool.startsWith("channel_")) {
       return {
@@ -3669,6 +3688,26 @@ export class OpenBotToolRouter {
       return { success: true, contentItems: [{ type: "inputText", text: redactText(JSON.stringify(payload)) }] };
     }
 
+    if (params.tool === DELEGATE_TASK_TOOL) {
+      const args = delegateTaskToolSchema.parse(params.arguments ?? {});
+      const sender = this.#store.get(senderAgentId);
+      if (!sender) throw new Error("The calling agent no longer exists.");
+      const deadlines = [request.detachAfterMs, request.answerBeforeMs].filter((ms) => ms !== undefined);
+      const result = yield* this.#hooks
+        .delegateTask(
+          {
+            agent: sender,
+            threadId: params.threadId,
+            turnId: params.turnId,
+            ...(deadlines.length > 0 ? { answerBeforeMs: Math.min(...deadlines) } : {}),
+          },
+          args,
+        )
+        .pipe(Effect.result);
+      if (Result.isFailure(result)) return openBotToolFailure(result.failure.reason);
+      return openBotToolResult(result.success);
+    }
+
     if (params.tool === READ_USAGE_TOOL) {
       readUsageToolSchema.parse(params.arguments ?? {});
       if (
@@ -3721,7 +3760,7 @@ export class OpenBotToolRouter {
         executionThreadId,
         params.threadId,
       );
-      return { success: true, contentItems: [{ type: "inputText", text: redactText(JSON.stringify(payload)) }] };
+      return { success: true, contentItems: [{ type: "inputText", text: readAgentText(payload) }] };
     }
 
     if (params.tool === "create_agent")
@@ -3808,6 +3847,7 @@ export class OpenBotToolRouter {
           redactSecretsKeepingUnscanned(this.#hooks.redactModelText(forNextAgent.slice(0, INPUT_LIMITS.messageText))),
           this.#hooks.routineDeliveryBehindTurn(senderAgentId, params.turnId),
         );
+      if (outcome === "repeated") return openBotToolFailure(QUIET_REPEAT_NOTE);
       if (
         outcome === "quiet" &&
         this.#mailbox
@@ -4332,6 +4372,7 @@ export class OpenBotToolRouter {
           ...(phonePlaces.length > 0 ? { phonePlaces } : {}),
           next: found
             ? [
+                matches[0] && AGENT_CHANGED_SETTINGS.has(matches[0].id) ? CHANGE_OWN_MODEL_NOTE : "",
                 matches.length > 0
                   ? "No card shows yet. Choose the one setting that does what the user wants and call show_setting again with its id."
                   : "",
@@ -5924,6 +5965,12 @@ export class OpenBotToolRouter {
       if (isStudioProject(target) && fields.description !== undefined && !isGameStudioProfile(fields.description)) {
         return openBotToolFailure("Keep the description of an App Studio project. You can change its name.");
       }
+      const maskedField = maskSavedOverProfile(target, fields);
+      if (maskedField) {
+        return openBotToolFailure(
+          `Nothing changed. In the ${maskedField}, read_agent shows [redacted] in place of a secret, and this text would save [redacted] over it. Change the other fields only, or ask the user to change the ${maskedField} in the agent's settings.`,
+        );
+      }
       const emailProvider = provider ?? target.provider;
       const providerAccountId =
         providerAccountEmail === undefined
@@ -6232,7 +6279,7 @@ export class OpenBotToolRouter {
       (delivery) =>
         this.#hooks.steerAgentMessage(delivery.recipientAgentId, delivery.id).pipe(
           Effect.map((steer) => {
-            this.#mailboxSync.emitQueue(delivery.recipientAgentId);
+            this.#mailboxSync.emitQueueOrRetry(delivery.recipientAgentId);
             this.#drain.scheduleDrain(delivery.recipientAgentId);
             return sentDelivery(
               delivery,
@@ -6410,18 +6457,19 @@ export class OpenBotToolRouter {
                   .continueForTeammate(threadAgentId, continuedTaskId, sentTaskId, enqueue)
                   .pipe(toToolOperationFailed)
               : null;
-      if (started?.status === "busy" || started?.status === "full")
-        return openBotToolFailure(
-          (newThreadTitle === undefined ? TEAMMATE_FOLLOW_UP_REFUSED : TEAMMATE_THREAD_REFUSED)[started.status],
-        );
+      const refused = newThreadTitle === undefined ? TEAMMATE_FOLLOW_UP_REFUSED : TEAMMATE_THREAD_REFUSED;
+      if (started?.status === "busy") return openBotToolFailure(refused.busy(started.limit));
+      if (started?.status === "full") return openBotToolFailure(refused.full);
       const { receipt, repeated } = started?.status === "started" ? started.receipt : yield* enqueue(taskId);
       const thread =
         started?.status === "started" ? { thread: { taskId: started.taskId, note: TEAMMATE_THREAD_NOTE } } : {};
       if (repeated) return openBotToolResult({ ...receipt, ...thread });
       const deliveries = yield* this.#steerDeliveries(receipt.deliveries);
-      const snapshot = this.#conversation.ensureSnapshot(senderAgentId, params.threadId);
-      this.#mailboxSync.syncMailboxMessages(snapshot);
-      this.#conversation.emitConversation(snapshot);
+      this.#mailboxSync.refreshOrRetry(() => {
+        const snapshot = this.#conversation.ensureSnapshot(senderAgentId, params.threadId);
+        this.#mailboxSync.syncMailboxMessages(snapshot);
+        this.#conversation.emitConversation(snapshot);
+      });
       return openBotToolResult({
         ...receipt,
         deliveries,
@@ -6484,6 +6532,9 @@ const EMAIL_EXTERNAL_CHAT =
   "Email tools do not work in an external chat, because other people can read it. Ask the user in OpenBot.";
 const QUIET_NOTE = "This turn ends without a message or a notification. End your turn now.";
 
+const QUIET_REPEAT_NOTE =
+  "You already ended this turn with nothing to report. Do not call this tool or any other tool again. End your turn now with no text.";
+
 const QUIET_MARKER_NOTE = `This turn ends without a message or a notification. End your turn now with only ${ROUTINE_NO_UPDATE_MARKER} as your answer: no other text.`;
 
 const STATIC_PAGE_NOTE =
@@ -6496,12 +6547,14 @@ const TEAMMATE_THREAD_UNREADABLE =
   "This thread belongs to the teammate that you gave the work to, so you cannot read it. Its result comes back to you by itself, often only after this turn ends, so do not check for it: finish the work that does not need it, then end your turn. To continue the thread, reply to its result with replyToMessageId.";
 
 const TEAMMATE_FOLLOW_UP_REFUSED = {
-  busy: "The recipient already has 8 unfinished threads, so this follow-up was not sent. Send it when one of them ends.",
+  busy: (limit: number) =>
+    `The recipient already has ${limit} unfinished threads, so this follow-up was not sent. Send it when one of them ends.`,
   full: "The thread is archived and the recipient has no room to open it again, so this follow-up was not sent. Tell the user, who can archive another thread of the recipient.",
 } as const;
 
 const TEAMMATE_THREAD_REFUSED = {
-  busy: "The recipient already has 8 unfinished threads, so no thread started and nothing was sent. Send this work when one of them ends, or send it without newThreadTitle to the recipient's main chat.",
+  busy: (limit: number) =>
+    `The recipient already has ${limit} unfinished threads, so no thread started and nothing was sent. Send this work when one of them ends, or send it without newThreadTitle to the recipient's main chat.`,
   full: "The recipient has no room for a new thread, so no thread started and nothing was sent. Send the work without newThreadTitle to the recipient's main chat.",
 } as const;
 
@@ -6532,6 +6585,11 @@ const LOW_MEMORY_NOTE =
 
 const THREAD_LIMIT_NOTE =
   'OpenBot already runs as many threads as its limit allows, so the message waits. It starts by itself when a thread ends, so do not send it again. Your turn uses one of these threads: do not wait for the answer in this turn. If it is urgent, tell the user about the wait: the owner or an admin can raise "Threads at the same time" in the server settings.';
+
+const AGENT_CHANGED_SETTINGS: ReadonlySet<string> = new Set(["agent.model", "agent.backup-models"]);
+
+const CHANGE_OWN_MODEL_NOTE =
+  "You can change your own model, provider and backup models. When the user asks you to change them, show no card: call list_models, then update_profile with your id from read_agent. Show the card only when the user wants to change them by hand.";
 
 const MODEL_CHANGE_NOTE =
   "The recipient waits to change its model, provider or account, usually until its other work ends, such as a side thread. New messages wait for the change. The message starts by itself after it, so do not send it again. If it is urgent, tell the user about the wait: they can stop that work, or choose the recipient's current model again to cancel the change.";

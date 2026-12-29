@@ -456,6 +456,7 @@ import {
 import { CUSTOM_PROVIDER_UNREADABLE_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-unreadable-v1";
 import { DEFAULT_MODEL_ROUTES } from "@openbot/contracts/team-protocol/default-model-v1";
 import { DISCORD_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/discord-access-v1";
+import { EMAIL_SIGN_IN_ROUTE } from "@openbot/contracts/team-protocol/email-v1";
 import { EVENTS_ROUTES } from "@openbot/contracts/team-protocol/events-v1";
 import { GITHUB_SKILLS_ROUTES } from "@openbot/contracts/team-protocol/github-skills-v1";
 import { GOOGLE_APPS_USAGE_ROUTES } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
@@ -1814,6 +1815,13 @@ export function startProviderAccountSignInRelay(
   input: { provider: ProviderAccountRelayProvider; accountId: string | null },
 ): Effect.Effect<{ flowId: string }, TeamAdminRequestError> {
   return adminCall(() => request("POST", relay.start, decodeSignInRelayFlow, { ...input }));
+}
+
+export function startEmailSignInRelay(
+  request: TeamApiRequest,
+  input: { address: string },
+): Effect.Effect<{ flowId: string }, TeamAdminRequestError> {
+  return adminCall(() => request("POST", EMAIL_SIGN_IN_ROUTE, decodeSignInRelayFlow, input));
 }
 
 export function startLinkSignInRelay(

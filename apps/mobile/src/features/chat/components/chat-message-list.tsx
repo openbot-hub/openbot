@@ -3589,7 +3589,7 @@ export const ChatMessageList = memo(function ChatMessageList({
           </ChatImageViewerProvider>
         </ChatSolidSurfaceProvider>
       </ChatListStage>
-      {messageFiles.sheet}
+      {messageFiles.viewer}
     </Animated.View>
   );
   const pulled = pullGesture ? <GestureDetector gesture={pullGesture}>{body}</GestureDetector> : body;

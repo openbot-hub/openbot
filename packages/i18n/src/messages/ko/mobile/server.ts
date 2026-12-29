@@ -641,7 +641,7 @@ export const messages = {
     "여기에서 스레드 제한을 변경하려면 이 서버의 OpenBot을 업데이트해 주세요.",
   "mobile.server.settings.agentTaskLimit": "에이전트별 병렬 스레드",
   "mobile.server.settings.agentTaskLimitDescription":
-    "자체 제한이 없는 각 에이전트가 동시에 실행할 수 있는 스레드 수입니다.",
+    "자체 제한이 없는 각 에이전트가 동시에 실행할 수 있는 스레드 수입니다. 8보다 크게 설정하면 에이전트가 스스로 시작할 수 있는 스레드도 늘어납니다.",
   "mobile.server.settings.agentTaskLimitDefault": "기본값({count})",
   "mobile.server.settings.agentLimit": "이 서버의 에이전트",
   "mobile.server.settings.agentLimitDescription": {

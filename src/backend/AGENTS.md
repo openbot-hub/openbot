@@ -22,6 +22,10 @@ of something remote — which is what makes the first section below non-negotiab
   stable database boundary.
 - No automatic full-database backups: conversation history lives in SQLite, so their time and disk
   cost is unbounded. Make the migration itself safe instead.
+- `kept-data.ts` is not a backup. It holds hard links to `openbot.db`, its WAL and the small workspace
+  files, so they use no more disk space. A start restores a file whose name is gone. A bad migration
+  or a damaged page changes both names. Never open a database through its name in `kept-data`: SQLite
+  would not find the WAL of the other name.
 
 ### Frozen migrations
 

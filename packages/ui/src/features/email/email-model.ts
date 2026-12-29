@@ -30,6 +30,7 @@ import {
   hasEmailFormatting,
   isEmailAddress,
   isEmailDomain,
+  type McpSignInRelayPage,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import type { EmailServerDraft } from "@openbot/team-client/email-server-draft";
@@ -111,6 +112,13 @@ export interface EmailFlagsChange {
   flagged?: boolean;
 }
 
+export interface EmailSignInRelay {
+  page: McpSignInRelayPage | null;
+  open: () => void | Promise<void>;
+  paste: (address: string) => Promise<void>;
+  cancel: () => void;
+}
+
 export interface EmailModel {
   readonly data: EmailData;
   readonly canManage: boolean;
@@ -162,6 +170,7 @@ export interface EmailModel {
   deleteTag(tagId: string): void;
   detect(address: string): Promise<EmailDetectResult | null>;
   addAccount(input: EmailAccountInput): Promise<EmailAccountRefusal | null>;
+  signIn(address: string, onRelay: (relay: EmailSignInRelay) => void): Promise<string | null>;
   connectDraft(): EmailConnectDraft | null;
   keepConnectDraft(draft: EmailConnectDraft | null): void;
   setDefaultAccount(accountId: string | null): Promise<boolean>;

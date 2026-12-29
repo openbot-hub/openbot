@@ -676,7 +676,7 @@ export const messages = {
     "Aggiorna OpenBot su questo server per cambiarne qui il limite di thread.",
   "mobile.server.settings.agentTaskLimit": "Thread in parallelo per agente",
   "mobile.server.settings.agentTaskLimitDescription":
-    "Quanti thread può eseguire contemporaneamente ogni agente senza un limite proprio.",
+    "Quanti thread può eseguire contemporaneamente ogni agente senza un limite proprio. Oltre 8, un agente può anche avviare da solo più thread.",
   "mobile.server.settings.agentTaskLimitDefault": "Predefinito ({count})",
   "mobile.server.settings.agentLimit": "Agenti su questo server",
   "mobile.server.settings.agentLimitDescription": {

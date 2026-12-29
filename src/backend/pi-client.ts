@@ -147,7 +147,7 @@ const PI_TURN_STALL_MS = 10 * 60_000;
 
 const PI_STALL_CHECK_MS = 60_000;
 
-const PI_THREAD_IDLE_RELEASE_MS = 5 * 60_000;
+const PI_THREAD_IDLE_RELEASE_MS = 30 * 60_000;
 
 const PI_WORK_HOLD_MAX_MS = 4 * 60 * 60_000;
 
@@ -157,7 +157,7 @@ const PI_START_TIMEOUT_MS = 120_000;
 
 const PI_START_TIMEOUT_FACTOR = PI_START_TIMEOUT_MS / PI_REQUEST_TIMEOUT_MS;
 
-const PI_IDLE_THREAD_LIMIT = 1;
+const PI_IDLE_THREAD_LIMIT = 4;
 
 const PI_PROMPT_SUGGESTION_TIMEOUT_MS = 120_000;
 
@@ -638,18 +638,22 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     }).pipe(Effect.ensuring(thread.keyExtension ? thread.keyExtension.close().pipe(Effect.orDie) : Effect.void));
   });
 
-  readonly releaseThread = Effect.fn("PiAgentClient.releaseThread")(function* (this: PiAgentClient, id: string) {
+  readonly releaseThread = Effect.fn("PiAgentClient.releaseThread")(function* (
+    this: PiAgentClient,
+    id: string,
+    resumes = false,
+  ) {
     const thread = this.#threads.get(id);
     if (!thread) {
       this.#released.delete(id);
-      this.#turnContext.forget(id);
+      if (!resumes) this.#turnContext.forget(id);
       return;
     }
     if (thread.turn) return yield* providerFailure(new Error(sourceText("error.provider.piSessionBusy")));
     yield* this.#close(thread);
     this.#threads.delete(id);
     this.#released.delete(id);
-    this.#turnContext.forget(id);
+    if (!resumes) this.#turnContext.forget(id);
   });
 
   readonly releaseIdleThreads = Effect.fn("PiAgentClient.releaseIdleThreads")(function* (this: PiAgentClient) {
@@ -945,7 +949,12 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
             const levels = piThinkingLevels(model).map((level) => (level === "off" ? "none" : level));
             const thinkingLevel = getString(state, "thinkingLevel");
             const preferred = thinkingLevel === "off" ? "none" : thinkingLevel;
-            const defaultLevel = preferred && levels.includes(preferred) ? preferred : levels[0];
+            const defaultLevel =
+              preferred && levels.includes(preferred)
+                ? preferred
+                : levels.includes("medium")
+                  ? "medium"
+                  : (levels.find((level) => level !== "none") ?? levels[0]);
             models.push({
               id,
               model: encodedModelId(keyProvider ? "" : `${provider}/`, id),
@@ -1642,6 +1651,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
     }
     this.#turnContext.rememberUserLanguage(thread.id, params);
+    if (isRecord(params) && Array.isArray(params.input)) this.#turnContext.noteSteer(thread.id, params.input);
     this.#addUserMessage(turn, withoutTurnContext(prompt.message));
     return { turn: { id: turn.id, status: "inProgress" }, turnId: turn.id };
   });

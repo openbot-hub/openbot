@@ -65,6 +65,8 @@ export const messages = {
   "error.skill.localNoRevisions": "La compétence locale n’a aucune révision publiée.",
   "error.skill.localNotFound":
     "Cette compétence locale n’existe pas. Vérifiez son ID dans la liste des compétences locales.",
+  "error.skill.localIdNear":
+    "Aucune compétence locale n’a l’ID {id}. La compétence {name} a l’ID {nearId}, presque identique. S’il s’agit de cette compétence, réessayez avec son ID.",
   "error.skill.localRevisionNotFound":
     "Cette compétence locale n’a pas de révision {revision}. Sa dernière révision est {latest}.",
   "error.skill.localRevisionDamaged":
