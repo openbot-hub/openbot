@@ -823,9 +823,10 @@ try {
   const openRestartService = async (leftPrograms: readonly LeftProgramAtQuit[] = []) => {
     const restartDatabase = new OpenBotDatabase(restartData);
     const restartStore = new AgentStore(restartData, home, restartDatabase);
+    const restartMailbox = new MailboxStore(restartData, restartStore.sharedRoot, restartStore.database);
     const service = new AgentService({
       store: restartStore,
-      mailbox: new MailboxStore(restartData, restartStore.sharedRoot, restartStore.database),
+      mailbox: restartMailbox,
       browser,
       preferredProvider: "claude",
       offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
@@ -847,7 +848,7 @@ try {
       restartDatabase.close();
     };
     openServices.add(close);
-    return { service, turnsEnded, close };
+    return { service, mailbox: restartMailbox, turnsEnded, close };
   };
   const promptsAfter = (count: number) =>
     entries()
@@ -985,7 +986,47 @@ try {
     assert.ok(!programPrompt.includes("outside"), "A program outside each agent folder gives no note.");
     assert.ok(programPrompt.includes("Continue without background work."));
   });
+
+  const beforeLastTask = promptCount();
+  await runCauseEffect(
+    afterLongStop.service.sendMessage({ agentId: restartAgent.id, text: "Start a last background task." }),
+  );
+  await waitFor(
+    "the last background turn",
+    () => promptCount() > beforeLastTask && afterLongStop.turnsEnded(restartAgent.id),
+  );
+  const lastWorker = promptsAfter(beforeLastTask)[0];
   await afterLongStop.close();
+  writeFileSync(join(root, "limit-wake"), "");
+  const limited = await openRestartService();
+  await waitFor("the usage limit of the last wake", () =>
+    limited.service.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === restartAgent.id),
+  );
+  await waitFor("the last wake to wait in the queue", () => limited.mailbox.nextQueued(restartAgent.id, null));
+  const quitAt = Date.now();
+  await limited.close();
+  const heldWake = JSON.parse(readFileSync(restartFile, "utf8"));
+  writeFileSync(
+    restartFile,
+    JSON.stringify({
+      ...heldWake,
+      savedAt: new Date(late).toISOString(),
+      chats: heldWake.chats.map((chat: { stoppedAt: string }) => ({
+        ...chat,
+        stoppedAt: new Date(late).toISOString(),
+      })),
+    }),
+  );
+  const beforeHeldWake = promptCount();
+  const afterHeldWake = await openRestartService();
+  const heldPrompt = await send(afterHeldWake, restartAgent.id);
+  step("a wake that waited at the quit starts no turn after a long stop, and the next message has the note", () => {
+    assert.ok(Date.parse(heldWake.chats[0]?.stoppedAt) >= quitAt, "The time of a waiting wake counts from the quit.");
+    assert.equal(promptCount() - beforeHeldWake, 1, "Only the message of the user starts a turn.");
+    assert.ok(heldPrompt.includes(`bg-${lastWorker?.pid}`), heldPrompt);
+    assert.ok(heldPrompt.includes("Continue without background work."), heldPrompt);
+  });
+  await afterHeldWake.close();
   report.passed = report.steps.every((entry) => entry.passed);
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -65,6 +65,7 @@ export class RestartStops {
   readonly #captured = new Map<string, StoppedChat>();
   readonly #sentIn = new Map<string, string>();
   readonly #endedIn = new Map<string, string>();
+  readonly #wakeThreads = new Set<string>();
   #programs: readonly LeftProgramAtQuit[] = [];
   #loaded = false;
 
@@ -76,6 +77,8 @@ export class RestartStops {
   saveAtQuit(work: readonly UnfinishedChatWork[]): void {
     if (!this.#options || !this.#loaded) return;
     const stoppedAt = new Date().toISOString();
+    for (const [threadId, chat] of this.#untold)
+      if (this.#wakeThreads.has(threadId)) this.#untold.set(threadId, { ...chat, stoppedAt });
     for (const { agentId, threadId, text } of work)
       this.#captured.set(threadId, {
         agentId,
@@ -100,6 +103,7 @@ export class RestartStops {
     this.#captured.clear();
     this.#sentIn.clear();
     this.#endedIn.clear();
+    this.#wakeThreads.clear();
     this.#programs = [];
     const record = this.#read();
     this.#loaded = true;
@@ -121,11 +125,17 @@ export class RestartStops {
     }
     this.#write();
     const now = Date.now();
-    return [...this.#untold.values()].filter(
+    const wakes = [...this.#untold.values()].filter(
       ({ agentId, threadId, stoppedAt }) =>
         mainThread(agentId) === threadId && now - Date.parse(stoppedAt) <= RESTART_WAKE_LIMIT_MS,
     );
+    for (const { threadId } of wakes) this.#wakeThreads.add(threadId);
+    return wakes;
   });
+
+  wakeNote(threadId: string): StopNote | undefined {
+    return this.#wakeThreads.has(threadId) ? this.note(threadId) : undefined;
+  }
 
   note(threadId: string): StopNote | undefined {
     return this.#untold.get(threadId);

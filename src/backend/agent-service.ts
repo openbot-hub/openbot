@@ -3180,7 +3180,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         hasMeetingTranscript: (threadId) => this.#meet?.hasTranscript(threadId) ?? false,
         reminderText: (agent, threadId, ref) => this.followUps.reminderText(agent, threadId, ref),
         reminderFailed: (ref) => this.followUps.reminderFailed(ref),
-        restartNote: (threadId) => this.#restartStops.note(threadId),
+        restartWakeNote: (threadId) => this.#restartStops.wakeNote(threadId),
         isStopping: () => this.#stopping,
         isDeleting: (agentId) => this.#removal.deleting().has(agentId),
         servesModel: (model, provider, configRevision) => this.#endpoints.servesClient(model, provider, configRevision),
@@ -12014,7 +12014,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ) {
     for (const chat of chats)
       yield* this.#startReminderTurn(chat.agentId, {
-        current: () => this.#restartStops.note(chat.threadId) !== undefined,
+        current: () => this.#restartStops.wakeNote(chat.threadId) !== undefined,
       }).pipe(
         Effect.catch((error) =>
           Effect.sync(() =>
