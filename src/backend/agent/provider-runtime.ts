@@ -685,6 +685,7 @@ export class ProviderRuntime implements ProviderPort {
   #preferredReasoningEffort: AgentReasoningEffort | undefined;
   readonly #restartAttempts = new Map<AgentProvider, number>();
   readonly #signInRechecks = new Map<AgentProvider, { attempts: number; timer: NodeJS.Timeout | null }>();
+  readonly #accountRechecks = new Set<AgentProvider>();
   readonly #ownSignedOut = new Map<AgentProvider, string | null>();
   readonly #refusedCredentials = new Map<AgentProvider, RefusedCredential>();
   readonly #clientCredentialSettings = new WeakMap<AgentClient, CredentialSettings>();
@@ -976,14 +977,9 @@ export class ProviderRuntime implements ProviderPort {
         const source = resolved?.source ?? this.#cliSources.get(row.id)?.source;
         const passedOver = this.#passedOverClis.get(row.id);
         const lastError = this.#lastErrors.get(row.id);
-        const unverified =
-          row.id === "muse" && row.state === "available" && this.#accounts.get(row.id)?.type === "muse-unverified";
         const modelSource = this.#modelCatalog.source(row.id);
         const withSource = {
           ...row,
-          ...(unverified
-            ? { state: "sign-in-required" as const, message: sourceText("error.provider.museAuthUnverified") }
-            : {}),
           ...(source ? { cliSource: source } : {}),
           ...(source === "system" && resolved?.incomplete ? { cliIncomplete: true } : {}),
           ...(passedOver && source && passedOver.source !== source ? { otherCliVersion: passedOver.version } : {}),
@@ -3496,7 +3492,6 @@ export class ProviderRuntime implements ProviderPort {
     if (this.#off.has(provider)) return false;
     const row = this.#status.providers?.find((status) => status.id === provider);
     if (row?.state !== "available") return false;
-    if (provider === "muse" && this.#accounts.get(provider)?.type === "muse-unverified") return false;
     const connected = provider === "acp" ? undefined : this.#providerAccounts?.connected(provider, accountId);
     return connected ?? accountId === DEFAULT_PROVIDER_ACCOUNT_ID;
   }
@@ -4578,12 +4573,12 @@ export class ProviderRuntime implements ProviderPort {
     }).pipe(
       Effect.mapError((failure) => {
         const cause = failure.cause;
-        if (
-          !own.account ||
-          !(cause instanceof ProviderSignInError) ||
-          cause.message !== this.#noAccountMessage(provider)
-        )
+        if (!(cause instanceof ProviderSignInError) || cause.message !== this.#noAccountMessage(provider))
           return failure;
+        if (!own.account) {
+          this.#recheckUnverifiedAccount(provider);
+          return failure;
+        }
         const message = this.#providerAccounts?.foundSignedOut(own.account);
         return message ? new ProviderOperationFailed({ cause: new ProviderSignInError({ message }) }) : failure;
       }),
@@ -6346,6 +6341,7 @@ export class ProviderRuntime implements ProviderPort {
       }
       if (notification.method === "error") {
         this.#reportTurnSignedOut(client, notification.params);
+        this.#recheckUnverifiedAccount(client.provider);
       }
       if (notification.method === CUSTOM_AGENT_MODELS_LISTED) this.#relistLateModels(client);
     });
@@ -6357,6 +6353,27 @@ export class ProviderRuntime implements ProviderPort {
     if (getString(params, "message") !== expired) return;
     const account = this.#clientAccount(client);
     if (account) this.#providerAccounts?.foundSignedOut(account);
+  }
+
+  #recheckUnverifiedAccount(provider: AgentProvider): void {
+    const shared = this.#clients.get(provider);
+    if (
+      !shared ||
+      this.#accounts.get(provider)?.type !== "muse-unverified" ||
+      this.#accountRechecks.has(provider) ||
+      this.#cliLogin.has(provider)
+    )
+      return;
+    this.#accountRechecks.add(provider);
+    Effect.runFork(
+      this.#runProviderConnectionCommand(provider, () =>
+        this.#cliLogin.has(provider) ? Effect.void : this.#refreshAccount(provider, shared),
+      ).pipe(
+        Effect.ignore,
+        Effect.ensuring(Effect.sync(() => this.#accountRechecks.delete(provider))),
+        Effect.forkIn(this.#scope),
+      ),
+    );
   }
 
   #reportTurnCompleted(client: AgentClient, params: unknown): void {
