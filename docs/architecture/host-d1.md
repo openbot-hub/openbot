@@ -1865,7 +1865,8 @@ In `write` mode:
 - `#storedCredential` reads the stored credential on the `HOST_DB` primary only.
 - The host truth sync (`host-truth.ts`) reads the snapshots, the verify rows and the sweep rows of
   the host tables on `HOST_DB` (`first-primary`). The snapshot names its database
-  (`database: "host"`). The sweep cursor, the counters, the queue and the retries stay on the main
+  (`database: "host"`). The sweep cursor (`host_truth_sweep`) is also in
+  `HOST_DB`. The counters, the queue and the retries stay on the main
   D1.
 
 If `HostCopySink` cannot determine which database accepts writes, it returns `copied: false`
