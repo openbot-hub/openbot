@@ -3110,7 +3110,14 @@ export class TurnLifecycle {
       return false;
     }
     const taskUpdate = informationalTaskTurn(deliveries);
-    if (taskUpdate && !failedSilently && !running.acted && !this.#reportedFailures.has(turnId)) return false;
+    if (
+      taskUpdate &&
+      compactionFailure === null &&
+      !failedSilently &&
+      !running.acted &&
+      !this.#reportedFailures.has(turnId)
+    )
+      return false;
     const notesSteps = taskUpdate || NO_ANSWER_CHECKED_PROVIDERS.has(source.provider);
     if (!notesSteps && source.provider !== "cursor") return false;
     if (deliveries.every(({ delivery }) => this.#mailbox.answersHandledRequest(delivery.id))) {

@@ -302,6 +302,7 @@ const decide = (text, model) => {
   }
   const named = /<<CALLS([\\s\\S]*?)CALLS>>/.exec(text);
   if (named) return { kind: "calls", calls: JSON.parse(named[1]), empty: false, reply: "Asked." };
+  if (text.includes("LIMITED-UPDATE")) return model === PRIMARY ? { kind: "limited", calls: [], empty: false, fail: true, usageLimit: true, reply: "" } : { kind: "empty", mode: "limited-update", calls: [], empty: true, reply: "" };
   const question = /TEAM-QUESTION mode:([a-z-]+)/.exec(text);
   const file = /FILE:(\\S+)/.exec(text);
   if (question && file) return { kind: "question", mode: question[1], calls: [], empty: false, hold: RELEASE + "-" + question[1], reply: "TEAM-RESULT mode:" + question[1] + " " + file[1] };
@@ -380,6 +381,7 @@ interface FakeTurn {
     | "empty"
     | "step-empty"
     | "step-fail"
+    | "limited"
     | "compact-empty"
     | "chat"
     | "narration"
@@ -2888,6 +2890,56 @@ try {
     assert.equal(outcome.delivery, "failed", JSON.stringify(outcome));
     assert.ok(outcome.errors.includes(NO_ANSWER), JSON.stringify(outcome));
     return outcome;
+  });
+
+  await check("an informational update at a usage limit sends no report and moves to the backup model", async () => {
+    const order = [PRIMARY, BACKUP].map((model) => ({ provider: "codex" as const, model }));
+    const prepare = async (name: string, automatic: boolean) => {
+      const { id: agentId } = await createAgent(name);
+      await runCauseEffect(agents.updateAgent({ agentId, backupModels: { automatic, order } }));
+      const outcome = await taskReportTurn(agentId, `${name}-task`, () =>
+        runCauseEffect(agents.sendMessage({ agentId, text: `ASK-LEAD-TASK mode:${name}-task` })),
+      );
+      const [task] = agents.listTasks(agentId).tasks;
+      assert.ok(task, JSON.stringify(outcome));
+      const known = new Set(agents.listQueue(agentId).deliveries.map(({ id }) => id));
+      const reports = () =>
+        agents.listQueue(agentId).deliveries.filter(({ id, sender }) => sender.kind === "agent" && !known.has(id))
+          .length;
+      const tell = () =>
+        runCauseEffect(
+          agents.sendMessage({
+            agentId,
+            text: calls({
+              tool: "message_task",
+              arguments: { taskId: task.id, text: "LIMITED-UPDATE", expectsReply: false },
+            }),
+          }),
+        );
+      return { agentId, task, reports, tell };
+    };
+    const held = await prepare("held", false);
+    const moved = await prepare("moved", true);
+    const limitedTurns = () => fakeTurns().filter((turn) => turn.kind === "limited");
+    const endOf = (turnId: string | undefined) =>
+      events.find((event) => event.type === "thread-turn-completed" && event.turn.turnId === turnId);
+    await moved.tell();
+    await waitFor("the update on the backup model", () =>
+      fakeTurns().some((turn) => turn.mode === "limited-update" && turn.model === BACKUP),
+    );
+    await waitFor("the thread to be idle", () =>
+      agents.listTasks(moved.agentId).tasks.every((task) => task.state === "idle" && task.outcome === "completed"),
+    );
+    assert.equal(moved.reports(), 0, "No report of the moved update shows.");
+    const before = limitedTurns().length;
+    await held.tell();
+    const limited = await waitFor("the update at the limit", () => limitedTurns()[before]);
+    await waitFor("the limited turn to end", () => endOf(limited.turnId));
+    await waitFor("the main chat to be idle", () =>
+      agents.listQueue(held.agentId).deliveries.every(({ status }) => ended(status)),
+    );
+    assert.equal(held.reports(), 0, "No report of the held update shows.");
+    return { limitedTurns: limitedTurns().length };
   });
 
   await check("in a channel, work that cannot start notifies one time, with the start error (#39644)", async () => {

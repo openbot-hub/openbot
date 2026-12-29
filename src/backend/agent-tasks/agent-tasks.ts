@@ -1701,9 +1701,10 @@ export class AgentTasks implements TaskLanes {
     if (!this.#startedItself(task) || task.closedAt !== null) return false;
     const heldForTeammates = this.#mailbox.openRequestsHeldByTask(task.agentId, task.taskId).length > 0;
     if (event.origin === "user" && !heldForTeammates) return false;
+    const runsAgain = event.endReason !== undefined && event.endReason !== "user_stop";
     if (
       (event.status === "interrupted" || heldForTeammates) &&
-      this.#mailbox.taskAwaitsAgent(task.agentId, task.taskId)
+      this.#mailbox.taskAwaitsAgent(task.agentId, task.taskId, runsAgain)
     )
       return false;
     const stopped = this.#stoppedTurns.get(task.taskId) === event.turnId;
