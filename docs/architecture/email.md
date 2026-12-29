@@ -892,8 +892,9 @@ When the automatic send fails (`emailSendFailure`):
 
 - `busy`, `network` and `timeout` are temporary: the server surely did not get the message. The card
   shows a new countdown and the host sends again after 15, 30 and 60 seconds, in a window of 2
-  minutes that also ends before the call limit of the provider. Each try reads the consent again. A
-  person can press Don't send between two tries.
+  minutes. A try must start at least 10 seconds before the call limit of the provider
+  (`AUTO_ANSWER_TRY_MS`), so an agent with a limit of 45 seconds (an MCP call with no progress token)
+  gets one more try. Each try reads the consent again. A person can press Don't send between two tries.
 - After the last try, and at once for each other error, the card closes with the reason. The agent
   gets the failure as the result of `email_send`, so a routine does not wait for a person.
 - `maybe-sent` is never sent again. The card and the result say that the mail can already be sent.

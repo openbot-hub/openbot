@@ -688,14 +688,25 @@ const registry = new AttentionRegistry({
 
 let nextRequest = 1;
 
-function showCard(card: EmailSendCard, letter: EmailSendInput, members: boolean, automaticAfterMs?: number) {
+function showCard(
+  card: EmailSendCard,
+  letter: EmailSendInput,
+  members: boolean,
+  automaticAfterMs?: number,
+  callLimitMs?: number,
+) {
   const automatic = automaticAfterMs !== undefined;
   const spec = emailSendCardSpec(card, automatic ? "automatic" : "ask");
   assert.ok(spec, "the contract refused the card");
   const id = nextRequest++;
   registry.surfaceUiBlock(
     client,
-    { id, method: "item/tool/call", params: { threadId: THREAD, turnId: `turn-${id}` } },
+    {
+      id,
+      method: "item/tool/call",
+      params: { threadId: THREAD, turnId: `turn-${id}` },
+      ...(callLimitMs === undefined ? {} : { detachAfterMs: callLimitMs }),
+    },
     {
       blockId: `block-${id}`,
       spec,
@@ -1534,11 +1545,14 @@ try {
     return cardState(card.id)?.status;
   });
 
-  const automaticCard = async (subject: string, afterMs = 20) => {
+  const automaticCard = async (subject: string, afterMs = 20, callLimitMs?: number) => {
     const result = await plan({ to: ["dana@client.test"], subject, text: "News." });
     assert.ok(result.kind === "confirm");
     const { card, letter } = result;
-    return { before: { sent: calls.sent.length, tries: calls.tries }, ...showCard(card, letter, true, afterMs) };
+    return {
+      before: { sent: calls.sent.length, tries: calls.tries },
+      ...showCard(card, letter, true, afterMs, callLimitMs),
+    };
   };
   const closedCard = async (requestId: number) => {
     const answer = await waitFor("the answer to the agent", () => client.answers.get(requestId));
@@ -1573,6 +1587,24 @@ try {
     assert.equal(calls.tries, card.before.tries + 1 + retryDelays.length);
     assert.equal(calls.sent.length, card.before.sent);
     assert.equal(closed.outcome, sourceText("error.email.busy"));
+    return closed;
+  });
+
+  await step("an agent with a call limit gets the tries that fit before the limit", async () => {
+    const callLimitMs = 12_000;
+    live.refusals = ["busy"];
+    const card = await automaticCard("Limit", 20, callLimitMs);
+    await waitFor("the automatic send", () => client.answers.get(card.id));
+    assert.equal(sentBy(card.id), "countdown");
+    assert.equal(calls.tries, card.before.tries + 2);
+    retryDelays[1] = callLimitMs / 2;
+    live.sendError = "busy";
+    const busy = await automaticCard("Limit busy", 20, callLimitMs);
+    const closed = await closedCard(busy.id);
+    live.sendError = null;
+    retryDelays[1] = 20;
+    assert.equal(calls.tries, busy.before.tries + 2);
+    assert.equal(calls.sent.length, busy.before.sent);
     return closed;
   });
 
