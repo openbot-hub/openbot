@@ -542,11 +542,7 @@ export function earlierChannelMessages(current: ChannelPage, page: ChannelPage):
 export function cancelEndsOtherChannelWork(tasks: readonly ChannelTask[], taskId: string): boolean {
   const selected = tasks.find((task) => task.id === taskId);
   return tasks.some(
-    (task) =>
-      task.id !== taskId &&
-      task.rootTaskId === selected?.rootTaskId &&
-      task.state !== "completed" &&
-      task.state !== "cancelled",
+    (task) => task.id !== taskId && task.rootTaskId === selected?.rootTaskId && !finishedChannelTask(task),
   );
 }
 
