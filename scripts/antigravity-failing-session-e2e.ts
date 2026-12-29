@@ -170,7 +170,19 @@ try {
   await checkFailingSession("antigravity", "gemini-flash");
   await waitFor("OpenCode to list its models", () => agents.listModels().some(({ id }) => id === OPENCODE_MODEL));
   const openCodeAgent = await checkFailingSession("opencode", OPENCODE_MODEL);
-  for (const cause of ["QUOTA", "OFFLINE", "TIMEOUT", "KEY", "BALANCE", "RATE", "MODEL", "LOCKED", "LENGTH", "CUT"]) {
+  for (const cause of [
+    "QUOTA",
+    "OFFLINE",
+    "TIMEOUT",
+    "KEY",
+    "BALANCE",
+    "RATE",
+    "MODEL",
+    "LOCKED",
+    "LENGTH",
+    "CUT",
+    "LOST",
+  ]) {
     const sessions = await sessionsAroundFailures(openCodeAgent, cause);
     assert.equal(sessions.size, 1, `${cause}: a failure from outside the session keeps the session.`);
   }

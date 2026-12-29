@@ -23,6 +23,7 @@ const ERRORS: Readonly<Record<string, Omit<AcpError, "code">>> = {
   LOCKED: { message: "database is locked" },
   LENGTH: { message: "The reply reached the output limit", data: { errorName: "output-limit" } },
   CUT: { message: "The stream ended early", data: { errorName: "provider.invalid-output" } },
+  LOST: { message: "OpenCode server is unavailable", data: { errorName: "ServerUnavailable" } },
   HISTORY: { message: "Missing function_call_output for call_id" },
   UNKNOWN: { message: "Missing function_call_output for call_id", data: { errorName: "provider.unknown" } },
   DEFECT: { message: "Internal service failure", data: { errorName: "UnknownError" } },

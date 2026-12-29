@@ -8095,6 +8095,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           ...(this.#stalledWithoutWork(turn) ? { silentWithoutWork: true } : {}),
           ...(turn.accountLink ? { link: turn.accountLink } : {}),
           ...(turn.needsFreshSession ? { freshSession: true } : {}),
+          ...(this.#flavor.serverLost?.(error) ? { serverLost: true } : {}),
           ...(turn.failureCause === null && this.#flavor.continuesAfterWork?.(error)
             ? { continuesAfterWork: true }
             : {}),
