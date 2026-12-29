@@ -153,6 +153,7 @@ import {
   closedQuestionTitle,
   codexAppReconnectText,
   codexAppSignInKey,
+  codexAsksItself,
   commandText,
   confirmedActionPromptResult,
   DENIAL_NOTE_ID_PREFIX,
@@ -3770,7 +3771,7 @@ export class AttentionRegistry {
       messageId,
       questions,
     };
-    if (!questions.some((question) => question.isSecret))
+    if (!questions.some((question) => question.isSecret) && !codexAsksItself(params))
       pending.expiry = setTimeout(() => this.#expireUnanswered(request.id, pending), this.#userAnswerLimitMs);
     this.#publishPrompt(pending);
   }
@@ -4179,13 +4180,7 @@ export class AttentionRegistry {
   #expireUnanswered(requestId: RequestId, pending: PendingPrompt): void {
     if (this.#prompts.get(requestId) !== pending || pending.saving || pending.detached) return;
     this.#routines.markRunningForTurn(pending.turnId);
-    this.#closePrompt(
-      requestId,
-      pending,
-      mcpToolCallConsent(pending.params) ? MCP_TOOL_CONSENT_UNANSWERABLE : expiredPromptResult(pending.responseKind),
-      { status: "expired" },
-      undefined,
-    );
+    this.#expirePrompt(requestId, pending);
     this.#emitRuntimeSnapshot();
   }
 

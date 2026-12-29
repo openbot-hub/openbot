@@ -513,6 +513,12 @@ export const MCP_TOOL_CONSENT_ALLOW_ONCE: Record<string, string[]> = {
   [MCP_ELICITATION_DECISION_QUESTION_ID]: [MCP_ELICITATION_ALLOW_ONCE],
 };
 
+export function codexAsksItself(params: unknown): boolean {
+  const reconnectsApp =
+    elicitationServerName(params) === CODEX_APPS_MCP_SERVER_NAME && getString(params, "mode") === "url";
+  return reconnectsApp || mcpToolCallConsent(params);
+}
+
 export function mcpToolCallConsent(params: unknown): boolean {
   const mode = getString(params, "mode");
   if (mode !== null && mode !== "form" && mode !== "openai/form") return false;

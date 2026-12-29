@@ -30,19 +30,25 @@ const ASKS = {
   ANSWER: form({ confirm: { type: "boolean", title: "Confirm" } }),
   SECRET: form({ password: { type: "string", title: "Password", format: "password" } }),
   CONSENT: form({}),
+  RECONNECT: null,
 };
 async function runTurn(threadId, turnId, kind) {
   const id = "ask-" + kind;
   replies.set(id, []);
   const firstReply = new Promise((done) => replied.set(id, done));
-  write({ id, method: "mcpServer/elicitation/request", params: { threadId, turnId, serverName: "mail", mode: "form",
-    message: "Change the labels of 1 thread?", requestedSchema: ASKS[kind],
-    ...(kind === "CONSENT" ? { _meta: { codex_approval_kind: "mcp_tool_call" } } : {}) } });
+  const request = kind === "RECONNECT"
+    ? { serverName: "codex_apps", mode: "url", message: "Reconnect Mail on ChatGPT.", elicitationId: "codex_apps_auth_call",
+        url: "https://chatgpt.com/apps/mail/connector_mail",
+        _meta: { _codex_apps: { connector_auth_failure: { is_auth_failure: true, connector_id: "connector_mail",
+          connector_name: "Mail", install_url: "https://chatgpt.com/apps/mail/connector_mail", auth_reason: "reauthentication_required" } } } }
+    : { serverName: "mail", mode: "form", message: "Change the labels of 1 thread?", requestedSchema: ASKS[kind],
+        ...(kind === "CONSENT" ? { _meta: { codex_approval_kind: "mcp_tool_call" } } : {}) };
+  write({ id, method: "mcpServer/elicitation/request", params: { threadId, turnId, ...request } });
   if (kind === "RESOLVED") {
     await step(100);
     write({ method: "serverRequest/resolved", params: { threadId, requestId: id } });
   }
-  if (kind === "LIMIT" || kind === "ANSWER" || kind === "CONSENT") await Promise.race([firstReply, step(${REPLY_DEADLINE_MS})]);
+  if (kind !== "RESOLVED" && kind !== "SECRET") await Promise.race([firstReply, step(${REPLY_DEADLINE_MS})]);
   await step(${NO_REPLY_WINDOW_MS});
   write({ method: "item/completed", params: { threadId, turnId,
     item: { type: "agentMessage", id: "reply-" + turnId, text: JSON.stringify(replies.get(id)) } } });
@@ -113,6 +119,7 @@ const prompts: string[] = [];
 const closedPrompts: string[] = [];
 const runningTurns: string[] = [];
 let answerFirstCard = false;
+let choiceAfterLimit = false;
 
 const registry = new AttentionRegistry({
   conversation: {
@@ -145,6 +152,16 @@ const registry = new AttentionRegistry({
     if (event.type === "agent-input-resolved" && event.kind === "prompt") closedPrompts.push(String(event.requestId));
     if (event.type !== "prompt") return;
     prompts.push(String(event.requestId));
+    if (choiceAfterLimit) {
+      const [question] = event.questions;
+      const answers = { [question?.id ?? ""]: [question?.options?.[0]?.label ?? ""] };
+      setTimeout(() => {
+        runCauseEffect(registry.respondToPrompt({ requestId: event.requestId, answers })).catch((error: unknown) =>
+          report.errors.push(`late choice: ${String(error)}`),
+        );
+      }, NO_REPLY_WINDOW_MS);
+      return;
+    }
     if (!answerFirstCard) return;
     queueMicrotask(() => {
       const answers = { [event.questions[0]?.id ?? "confirm"]: ["true"] };
@@ -223,14 +240,17 @@ try {
   limit.lateAnswer = late;
   assert.match(late, /^refused: /, "A late answer after the limit was accepted.");
 
-  const consent = await run("CONSENT");
-  assert.equal(consent.closedCards, 1, "The unanswered tool request did not close at the limit.");
-  assert.equal(consent.status, "expired");
-  assert.deepEqual(
-    consent.replies,
-    [{ action: "cancel", content: null, _meta: { codex_approval_cancellation_reason: "non_interactive" } }],
-    "Codex would tell the agent that the user cancelled the tool call.",
-  );
+  choiceAfterLimit = true;
+  for (const { kind, content } of [
+    { kind: "CONSENT", content: {} },
+    { kind: "RECONNECT", content: null },
+  ]) {
+    const waiting = await run(kind);
+    assert.equal(waiting.cards, 1);
+    assert.equal(waiting.status, "answered", `${kind}: a choice after the limit was lost.`);
+    assert.deepEqual(waiting.replies, [{ action: "accept", content, _meta: null }]);
+  }
+  choiceAfterLimit = false;
 
   answerFirstCard = true;
   const answered = await run("ANSWER");

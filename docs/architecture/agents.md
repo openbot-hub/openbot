@@ -2573,7 +2573,8 @@ action OpenBot does itself (an email or an archive) closes when a new card shows
 cannot run after a corrected one, and it does not leave its turn while the action runs. An app form
 (an MCP elicitation) closes after the same 10 minutes, also in a routine thread: OpenBot answers the app with
 `cancel`, the card shows that it expired, and it takes no late answer, because the app no longer waits for
-one. These hold
+one. Two cards use the same path but come from Codex, which keeps waiting (`codexAsksItself`), so they have no
+limit: the permission to run an MCP tool, and the request to connect a ChatGPT app again. These hold
 their turn until the answer: permission approvals, secret questions, app forms with a secret field, location
 and health cards, a question in a routine thread while the provider can wait, and a question in a chat with
 no route for a late answer.
