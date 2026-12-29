@@ -2014,7 +2014,7 @@ function pageGuardPress(_input: null) {
     if (!event.isTrusted || Date.now() > until) return;
     if (missed === undefined) {
       const path = event.composedPath();
-      missed = Boolean(target?.isConnected && !path.includes(target) && !(cover && path.includes(cover)));
+      missed = Boolean(target?.isConnected && !path.includes(target) && !(cover && path[0] === cover));
     }
     if (!missed) return;
     event.preventDefault();

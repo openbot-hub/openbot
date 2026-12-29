@@ -68,6 +68,7 @@ const MOVES: Record<string, string> = {
   smooth: `<div class="side">${TOOLBAR}</div>`,
   covered: `${TOOLBAR}<script>const cover = document.createElement("button"); cover.textContent = "Cover";
 cover.style = "position:fixed;inset:0;width:100%;height:100%;opacity:0"; document.body.append(cover);</script>`,
+  passive: `${TOOLBAR}<style>button:nth-last-child(2){pointer-events:none}</style><script>addEventListener("mousemove", () => { ${grow} }, { once: true });</script>`,
   changed: `${TOOLBAR}<script>addEventListener("mousemove", () => { ${grow} [...document.querySelectorAll("button")].find((button) => button.textContent === "Warnings").textContent = "Delete all"; }, { once: true });</script>`,
   shadow: `<x-bar></x-bar><script>const root = document.querySelector("x-bar").attachShadow({ mode: "open" });
 root.innerHTML = ${JSON.stringify(TOOLBAR)}; addEventListener("mousemove", () => { ${grow.replace("document.querySelector", "root.querySelector")} }, { once: true });</script>`,
@@ -484,8 +485,12 @@ try {
       assert.equal(clicks, "", `No other button gets the click: ${name}.`);
       continue;
     }
-    const reached = name.endsWith("covered") ? "Cover" : "Warnings";
     assert.equal(answer, "Clicked", `The click succeeds: ${name}.`);
+    if (name.endsWith("passive")) {
+      assert.equal(clicks, "", `A button that takes no clicks does not give the click to another button: ${name}.`);
+      continue;
+    }
+    const reached = name.endsWith("covered") ? "Cover" : "Warnings";
     assert.equal(clicks, `pointerdown:${reached} click:${reached}`, `Only the right button gets the click: ${name}.`);
   }
   report.passed = true;
