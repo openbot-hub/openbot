@@ -47,12 +47,6 @@ const SEARCH_LIVE_CHECK_EVERY_ROWS = 256;
 
 const NEXT_STEP_NOTICE = sourceText("status.agent.nextStepContinues", { current: "*", limit: "*" });
 
-const CHANNEL_THREAD_EXCLUSION = "AND message.thread_id NOT IN (SELECT thread_id FROM projection_channel_contexts)";
-export const SIDE_THREAD_EXCLUSION = `${CHANNEL_THREAD_EXCLUSION}
-             AND message.thread_id NOT IN (SELECT thread_id FROM projection_agent_threads)`;
-const ARCHIVED_SIDE_THREAD_EXCLUSION = `${CHANNEL_THREAD_EXCLUSION}
-             AND message.thread_id NOT IN (SELECT thread_id FROM projection_agent_threads WHERE archived_at IS NOT NULL)`;
-
 function threadSideExclusion(threadIdExpr: string, includeSideThreads: boolean): string {
   return includeSideThreads
     ? `AND ${threadIdExpr} NOT IN (SELECT thread_id FROM projection_channel_contexts)
@@ -144,7 +138,7 @@ export function runMessageSearch(
              JOIN projection_threads thread ON thread.thread_id = message.thread_id
              WHERE ${liveCheck}${textFilter}
                ${messageFilters}
-               ${plan.includeSideThreads ? ARCHIVED_SIDE_THREAD_EXCLUSION : SIDE_THREAD_EXCLUSION}
+               ${threadSideExclusion("message.thread_id", plan.includeSideThreads)}
                ${agentFilter}
            )`;
   const parameters =
