@@ -74,7 +74,12 @@ const Providers = createSimpleContext({
   init: () => {
     const { agentStatus, setAgentStatus, refreshHostAccounts, refreshHostAccountUsage } = useAgents();
     const { activeServer } = useServers();
-    const { appInfo } = usePlatform();
+    const { appInfo, appInfoLoadedFromHost } = usePlatform();
+    function signInPlatform() {
+      const info = appInfo();
+      return appInfoLoadedFromHost() ? info?.platform : undefined;
+    }
+
     const [refreshingProviders, setRefreshingProviders] = createSignal(false);
     onCleanup(dismissCodexMissingNotices);
     function systemCliVersion(provider: AgentProviderId, runtime: ProviderRuntimeStatus): string | null {
@@ -193,7 +198,7 @@ const Providers = createSimpleContext({
     }
 
     function connectProvider(provider: AgentProviderId): Promise<void> {
-      if (!browserSignInOnThisComputer(provider, appInfo()?.platform ?? "")) return connection.connect(provider);
+      if (!browserSignInOnThisComputer(provider, signInPlatform())) return connection.connect(provider);
       return startBrowserSignIn(provider, () => providersPort().connectProvider(provider));
     }
 
@@ -460,7 +465,7 @@ const Providers = createSimpleContext({
       };
       return {
         connect: async (provider, accountId) => {
-          if (!browserSignInOnThisComputer(provider, appInfo()?.platform ?? ""))
+          if (!browserSignInOnThisComputer(provider, signInPlatform()))
             return connection.connectAccountWithCode(provider, accountId);
           await providersPort().connectProviderAccount({ provider, accountId });
         },
@@ -649,7 +654,7 @@ const Providers = createSimpleContext({
           ? { kind: "app-server", server: activeServer() }
           : activeServer()?.kind === "remote"
             ? null
-            : { kind: "computer", platform: appInfo()?.platform },
+            : { kind: "computer", platform: signInPlatform() },
       connectInBrowser: connectProvider,
       connectInMainlandChina: connectProviderInMainlandChina,
       openVerificationUrl: (url) =>

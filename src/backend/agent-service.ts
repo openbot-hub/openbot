@@ -302,7 +302,7 @@ import {
   isFolderAccessRefused,
   type ProviderHistoryChoice,
 } from "./agent/agent-removal";
-import { AgentSettingsRefused } from "./agent/agent-settings-refused";
+import { AgentSettingsRefused, WorkspaceModelUnavailable } from "./agent/agent-settings-refused";
 import { automaticApiReference } from "./agent/api-reference";
 import { type AgentAppLinks, agentChatUrl } from "./agent/app-links";
 import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION } from "./agent/approval-automation";
@@ -642,7 +642,7 @@ import { isAnswer, MessagingThreads, PLATFORM_NAMES, toMessagingThreadFailed } f
 import type { NearWallet } from "./near-wallet";
 import type { CustomProviderConfig } from "./opencode-config";
 import type { PasswordVault } from "./password-vault";
-import { workspaceOnlyRefusedText, workspaceOnlyUnavailable } from "./process-confinement";
+import { startsOwnSandbox, workspaceOnlyRefusedText, workspaceOnlyUnavailable } from "./process-confinement";
 import {
   type AppServerNotification,
   decodeRecordResponse,
@@ -5929,10 +5929,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     needsModel: boolean,
     startOnRunnableProvider = false,
     keepUnlistedModel = false,
+    workspaceProvider: AgentProvider | null = null,
   ) {
     return this.#endpoints
       .runExclusive(() =>
         Effect.gen({ self: this }, function* () {
+          if (workspaceProvider) {
+            const starting = yield* this.#workspaceStartingChoice(
+              (provider) => provider === workspaceProvider || !startsOwnSandbox(provider),
+            );
+            return yield* this.#landOnStartingChoice(agent, starting);
+          }
           const available = this.#endpoints.available();
           const { provider, model, reasoningEffort } = input;
           if (
@@ -6045,6 +6052,46 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
   }
 
+  readonly #workspaceProvider = Effect.fn("AgentService.workspaceProvider")(function* (this: AgentService) {
+    const refused = new Set<AgentProvider>();
+    while (true) {
+      const { provider } = yield* this.#workspaceStartingChoice((candidate) => !refused.has(candidate));
+      if (!startsOwnSandbox(provider) || (yield* this.#startsWorkspaceSandbox(provider))) return provider;
+      refused.add(provider);
+    }
+  });
+
+  #startsWorkspaceSandbox(provider: AgentProvider): Effect.Effect<boolean> {
+    return this.#providers.ensureProvider(provider).pipe(
+      Effect.andThen(() => this.#providers.currentClient(provider)?.startsWorkspaceSandbox?.() ?? Effect.succeed(true)),
+      Effect.orElseSucceed(() => false),
+    );
+  }
+
+  #workspaceStartingChoice(accepts: (provider: AgentProvider) => boolean) {
+    return lifecycleStep("select workspace model", () => {
+      const ready = new Set(
+        this.getStatus()
+          .providers?.filter(
+            (row) =>
+              !row.off &&
+              (row.state === "available" ||
+                (row.state === "checking" && this.#providers.currentClient(row.id) !== null)) &&
+              !workspaceOnlyUnavailable(row.id) &&
+              accepts(row.id),
+          )
+          .map((row) => row.id),
+      );
+      const choice = startingChoice(
+        this.#startingModels().filter((model) => ready.has(model.provider)),
+        this.#preference(),
+        { developmentDefaults: this.#developmentDefaults, providerAvailable: (provider) => ready.has(provider) },
+      );
+      if (choice) return choice;
+      throw new WorkspaceModelUnavailable();
+    });
+  }
+
   #runnableStartingChoice(): ModelChoice | null {
     return runnableStartingChoice(this.#startingModels(), this.#preference(), this.getStatus().providers ?? [], {
       developmentDefaults: this.#developmentDefaults,
@@ -6084,6 +6131,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       newAgentSkills?: boolean;
     },
   ) {
+    const workspaceProvider = input.workspaceOnly ? yield* this.#workspaceProvider() : null;
     let agent = yield* this.#store.createAgent(input).pipe(toLifecycleFailed("create agent profile"));
     const result = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
@@ -6094,6 +6142,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           false,
           input.startOnRunnableProvider,
           input.keepUnlistedModel,
+          workspaceProvider,
         );
         if (input.title)
           agent = yield* this.#store
@@ -13295,6 +13344,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#liveVoice?.observe(event);
     this.#geminiLive?.observe(event);
     if (event.type === "turn-started") {
+      this.#memoryHold.turnStarted(event.agentId);
       this.#silentTurns.watch();
       this.#skipStartedWelcome(event.agentId, event.threadId, event.turnId);
       this.#steerAfterTurnStart(event.agentId, event.threadId);

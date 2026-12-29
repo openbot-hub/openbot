@@ -503,6 +503,7 @@ export function continuesInNewSession(provider: AgentProvider, refusedFailure: s
     refusesUnreadableSound(provider, refusedFailure) ||
     isGeneralOpenCodeRefusal(provider, refusedFailure) ||
     refusedFailure === sourceText("error.provider.antigravitySessionRejected") ||
+    refusedFailure === sourceText("error.provider.claudeContextFull") ||
     ((runsOnPiClient(provider) || provider === "antigravity") &&
       refusedFailure === sourceText("error.provider.requestTooLarge", { provider: agentProviderName(provider) }))
   );

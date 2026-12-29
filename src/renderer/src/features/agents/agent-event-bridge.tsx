@@ -35,6 +35,7 @@ import { flush, onSettled } from "solid-js";
 import { agentBackdropPages, showNewAgentBackdrop } from "../../agent-backdrops";
 import { withoutAgent } from "../../app-message-projection";
 import { playCompletionSoundForAgentEvent } from "../../completion-sound";
+import { onNextFrame } from "../../delta-frame";
 import { rendererPerfCount } from "../../perf-count";
 import { usePlatform } from "../../platform";
 import { useProviders } from "../../providers";
@@ -77,6 +78,7 @@ import {
   providerErrorTitle,
   readableAgentError,
   remoteAgentError,
+  runningThreadTurns,
 } from "./agent-error-text";
 import { createAgentEventSounds } from "./agent-event-sounds";
 import {
@@ -214,6 +216,7 @@ export function AgentEventBridge() {
       soundLevel(agentId) !== "nothing" && soundAgents().some((agent) => agent.id === agentId && agent.notifications),
   );
   const errorBanners = createTurnErrorBanners();
+  const bannerKeyOf = (agentId: string) => composerDraftKey({ agentId, serverId: activeServerId() });
   const isMainThread = (agentId: string, threadId: string) =>
     agentList().some((agent) => agent.id === agentId && agent.threadId === threadId);
   const ownsSuggestion = (agentId: string, threadId: string) =>
@@ -226,6 +229,23 @@ export function AgentEventBridge() {
   const endedDuringPromptListRead = new Set<string>();
   const askedDuringPromptListRead = new Set<string>();
   let modelRead: "idle" | "reading" | "again" = "idle";
+
+  const queuedSteps: (Extract<AgentEvent, { type: "agent-task-step" }> & { at: number })[] = [];
+  let stopStepFrame: (() => void) | undefined;
+
+  function applyQueuedSteps(): void {
+    stopStepFrame?.();
+    stopStepFrame = undefined;
+    const steps = queuedSteps.splice(0);
+    if (steps.length === 0) return;
+    setTurnStepLines((current) =>
+      steps.reduce(
+        (lines, { turnId, detail, error, at, step, callId }) =>
+          appendTurnStepLine(lines, turnId, detail, error, at, step, callId),
+        current,
+      ),
+    );
+  }
 
   function handleAgentEvent(event: AgentEvent) {
     if (
@@ -371,15 +391,23 @@ export function AgentEventBridge() {
         );
         return;
       case "agent-task-step": {
-        const { turnId, step, error, callId } = event;
-        const detail = cleanAgentMessageText(event.detail);
-        setTurnStepLines((current) => appendTurnStepLine(current, turnId, detail, error, Date.now(), step, callId));
+        queuedSteps.push({ ...event, detail: cleanAgentMessageText(event.detail), at: Date.now() });
+        stopStepFrame ??= onNextFrame(applyQueuedSteps);
         return;
       }
       case "running-turn-steps":
+        applyQueuedSteps();
         setTurnStepLines((current) => withRunningTurnSteps(current, event));
         return;
       case "agent-tasks-changed":
+        errorBanners.clearAtNewTurn(
+          runningThreadTurns(event.snapshot),
+          bannerKeyOf,
+          setConversationErrors,
+          setConversationErrorRuns,
+        );
+        agentTasks.applyEvent(event);
+        return;
       case "agent-task-conversation":
       case "agent-task-conversation-delta":
       case "agent-thread-reads-changed":
@@ -397,10 +425,11 @@ export function AgentEventBridge() {
         if (platform.landingPreview) return;
         setBrowserControlState(event.state);
         return;
-      case "turn-started":
+      case "turn-started": {
         completedTurnByAgent.delete(event.agentId);
-        if (isMainThread(event.agentId, event.threadId))
-          errorBanners.noteTurnStarted(composerDraftKey({ agentId: event.agentId, serverId: activeServerId() }));
+        const bannerKey = bannerKeyOf(event.agentId);
+        errorBanners.clearAtNewTurn([event], bannerKeyOf, setConversationErrors, setConversationErrorRuns);
+        if (isMainThread(event.agentId, event.threadId)) errorBanners.noteTurnStarted(bannerKey);
         setTurnProgress((current) => {
           delete current[event.agentId];
         });
@@ -410,6 +439,7 @@ export function AgentEventBridge() {
           current[event.agentId] === event.turnId ? current : { ...current, [event.agentId]: event.turnId },
         );
         return;
+      }
       case "turn-completed": {
         completedTurnByAgent.set(event.agentId, event.turnId);
         const bannerKey = composerDraftKey({ agentId: event.agentId, serverId: activeServerId() });
@@ -708,9 +738,10 @@ export function AgentEventBridge() {
         Object.fromEntries((snapshot.threadContextStates ?? []).map((state) => [state.threadId, state])),
       ),
     );
-    errorBanners.clearAfterCompaction(
-      snapshot,
-      (agentId) => composerDraftKey({ agentId, serverId: activeServerId() }),
+    errorBanners.clearAfterCompaction(snapshot, bannerKeyOf, setConversationErrors, setConversationErrorRuns);
+    errorBanners.clearAtNewTurn(
+      snapshot.channelTurns ?? [],
+      bannerKeyOf,
       setConversationErrors,
       setConversationErrorRuns,
     );
@@ -855,6 +886,8 @@ export function AgentEventBridge() {
       promptListScope += 1;
       unsubscribe();
       stopSync();
+      stopStepFrame?.();
+      queuedSteps.length = 0;
       syncedReloads.clear();
       setAgentSpeechVoices(undefined);
       setVoiceSettingOpener(undefined);

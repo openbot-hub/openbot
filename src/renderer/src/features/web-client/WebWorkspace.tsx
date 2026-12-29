@@ -411,6 +411,7 @@ import {
   mcpFailureFixableInMarketplace,
   readableAgentError,
   remoteAgentError,
+  runningThreadTurns,
 } from "../agents/agent-error-text";
 import { channelWorkFor, keepEqualRecord } from "../agents/agent-runtime-snapshot";
 import {
@@ -2929,8 +2930,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       const serverId = server()?.id;
       if (serverId) trackPromptSuggestion(event, serverId, ownsSuggestion);
       if (event.type === "turn-started") {
-        if (serverId && isMainThread(event.agentId, event.threadId))
-          errorBanners.noteTurnStarted(composerDraftKey({ agentId: event.agentId, serverId }));
+        if (!serverId) return;
+        const key = composerDraftKey({ agentId: event.agentId, serverId });
+        errorBanners.clearAtNewTurn(
+          [event],
+          () => key,
+          controller.setConversationErrors,
+          controller.setConversationErrorRuns,
+        );
+        if (isMainThread(event.agentId, event.threadId)) errorBanners.noteTurnStarted(key);
         return;
       }
       if (event.type === "conversation-delta") {
@@ -2953,14 +2961,27 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         );
         return;
       }
-      if (event.type === "runtime-snapshot") {
+      if (event.type === "agent-tasks-changed") {
         if (serverId)
-          errorBanners.clearAfterCompaction(
-            event.snapshot,
+          errorBanners.clearAtNewTurn(
+            runningThreadTurns(event.snapshot),
             (agentId) => composerDraftKey({ agentId, serverId }),
             controller.setConversationErrors,
             controller.setConversationErrorRuns,
           );
+        return;
+      }
+      if (event.type === "runtime-snapshot") {
+        if (!serverId) return;
+        const { setConversationErrors, setConversationErrorRuns } = controller;
+        const bannerKeyOf = (agentId: string) => composerDraftKey({ agentId, serverId });
+        errorBanners.clearAfterCompaction(event.snapshot, bannerKeyOf, setConversationErrors, setConversationErrorRuns);
+        errorBanners.clearAtNewTurn(
+          event.snapshot.channelTurns ?? [],
+          bannerKeyOf,
+          setConversationErrors,
+          setConversationErrorRuns,
+        );
         return;
       }
       if (event.type === "model-switch-error") {

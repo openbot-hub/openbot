@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { realpath } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { extname, join, relative, sep } from "node:path";
-import { chatVisualStandaloneUrl, isChatVisualMimeType } from "@openbot/contracts/chat-visual";
+import {
+  type ChatVisualDocumentOptions,
+  chatVisualStandaloneUrl,
+  isChatVisualMimeType,
+} from "@openbot/contracts/chat-visual";
 import { ATTACHMENT_LIMITS, PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import { isFilePreviewPageUrl } from "@openbot/contracts/ipc";
 import { runCauseEffect } from "../backend/effect-boundary";
@@ -14,6 +18,7 @@ import {
 } from "./chat-visual-protocol";
 import { inlineContentDisposition } from "./content-disposition";
 import { fileResponse } from "./file-response";
+import { rendererOrigin } from "./trusted-renderer";
 
 const PAGE_ASSET_TYPES: Readonly<Record<string, string>> = {
   ".aac": "audio/aac",
@@ -21,6 +26,8 @@ const PAGE_ASSET_TYPES: Readonly<Record<string, string>> = {
   ".css": "text/css; charset=utf-8",
   ".flac": "audio/flac",
   ".gif": "image/gif",
+  ".htm": "text/html",
+  ".html": "text/html",
   ".jpeg": "image/jpeg",
   ".jpg": "image/jpeg",
   ".m4a": "audio/mp4",
@@ -40,11 +47,17 @@ const PAGE_ASSET_TYPES: Readonly<Record<string, string>> = {
 
 const STANDALONE_QUERY = new URL(chatVisualStandaloneUrl("openbot-visual://preview/")).search;
 
+interface PageView {
+  standalone: boolean;
+  staticOptions: ChatVisualDocumentOptions | null;
+}
+
 interface FilePreviewPage {
   bytes: Uint8Array;
   pdf: boolean;
   folder?: string;
   name?: string;
+  shownAs?: PageView;
 }
 
 function isPdfMimeType(mimeType: string): boolean {
@@ -65,6 +78,19 @@ function pdfResponse(bytes: Uint8Array, name = ""): Response {
       "Content-Disposition": inlineContentDisposition(name),
     },
   });
+}
+
+function pageResponse(bytes: Uint8Array, view: PageView, base?: string): Response {
+  return chatVisualResponse(
+    bytes,
+    { standalone: view.standalone, ...(base ? { head: base } : {}) },
+    view.staticOptions,
+  );
+}
+
+function shownOnlyByOpenBot(response: Response): Response {
+  response.headers.append("Content-Security-Policy", `frame-ancestors ${rendererOrigin()}`);
+  return response;
 }
 
 function pageAssetType(path: string): string | undefined {
@@ -130,8 +156,9 @@ export class FilePreviewPages {
         page.folder && !/<base\b[^>]*\bhref\s*=/iu.test(new TextDecoder().decode(page.bytes))
           ? `<base href="${url.protocol}//${url.host}${url.pathname}/">`
           : undefined;
-      const options = { standalone: isStandaloneChatVisual(url), ...(base ? { head: base } : {}) };
-      return chatVisualResponse(page.bytes, options, staticChatVisualOptions(url));
+      const view = { standalone: isStandaloneChatVisual(url), staticOptions: staticChatVisualOptions(url) };
+      page.shownAs = view;
+      return pageResponse(page.bytes, view, base);
     }
     const asset = request.method === "GET" ? await this.#asset(url, request.headers.get("Range")) : undefined;
     return asset ?? new Response("Not found", { status: 404 });
@@ -140,7 +167,8 @@ export class FilePreviewPages {
   async #asset(url: URL, range: string | null): Promise<Response | undefined> {
     const match = /^\/([^/]+)\/(.+)$/u.exec(url.pathname);
     if (url.username || url.password || !match?.[1] || !match[2]) return undefined;
-    const folder = this.#renderer.entries.get(`${url.protocol}//${url.host}/${match[1]}`)?.folder;
+    const page = this.#renderer.entries.get(`${url.protocol}//${url.host}/${match[1]}`);
+    const folder = page?.folder;
     if (!folder) return undefined;
     let path: string;
     try {
@@ -154,6 +182,10 @@ export class FilePreviewPages {
       const inside = relative(folder, file);
       const type = inside && isPathInside(folder, file) ? pageAssetType(inside.split(sep).join("/")) : undefined;
       if (!type) return undefined;
+      if (isChatVisualMimeType(type)) {
+        if (!page.shownAs || (await stat(file)).size > PAGE_FILE_LIMIT) return undefined;
+        return shownOnlyByOpenBot(pageResponse(await readFile(file), page.shownAs));
+      }
       return await runCauseEffect(
         fileResponse(
           file,

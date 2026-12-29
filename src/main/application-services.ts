@@ -1795,6 +1795,7 @@ export async function createApplicationServices({
   const centralAuth = createCentralAuthManager({
     companySignInBrowser,
     confirmSessionAtStart: hostedServer !== null,
+    selfHostedServer: serverModeEnvironment !== null,
   });
   teardown.push(TEARDOWN_ORDER.centralAuth, "the account runtime", () => Effect.runPromise(centralAuth.dispose()));
   centralAuth.on("changed", forwardCentralAuth);

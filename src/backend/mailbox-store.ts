@@ -3124,11 +3124,18 @@ export class MailboxStore {
     return [...result];
   }
 
-  nextQueued(agentId: string, taskId: string | null = null): DeliveryContext | null {
+  nextQueued(
+    agentId: string,
+    taskId: string | null = null,
+    accepts: (deliveryId: string) => boolean = () => true,
+  ): DeliveryContext | null {
     if (this.laneActive(agentId, taskId)) return null;
     const messages = this.#messagesById();
     const delivery = this.#queuedFor(agentId).find(
-      (candidate) => this.#laneOf(candidate, messages) === taskId && !this.#isHeldReply(candidate, messages),
+      (candidate) =>
+        this.#laneOf(candidate, messages) === taskId &&
+        !this.#isHeldReply(candidate, messages) &&
+        accepts(candidate.id),
     );
     return delivery && this.#mayStart(delivery) ? this.#context(delivery, undefined, messages) : null;
   }

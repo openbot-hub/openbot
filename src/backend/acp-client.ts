@@ -230,6 +230,7 @@ import {
   toProviderClientOperationError,
 } from "./provider-client-effects";
 import {
+  ACP_HISTORY_SLICE_MS,
   collectHistoryTurns,
   type ProviderHistoryConsumer,
   type ProviderHistoryFragment,
@@ -264,6 +265,7 @@ const SESSION_MCP_LIST_TIMEOUT_MS = 5_000;
 const UNCLAIMED_MCP_FAILURE_LIMIT = 50;
 
 const ACP_HISTORY_REPLAY_QUEUE_LIMIT = 256;
+const ACP_HISTORY_BATCH_SIZE = 32;
 const ACP_UNSAVED_HISTORY_LIMIT = 8;
 
 const ACP_PROMPT_AUDIO_BASE64_BYTES = 19 * 1024 * 1024;
@@ -418,6 +420,8 @@ type StoppedSessionPrompts = Pick<AcpThread, "instructionsSent" | "contextUsed" 
 const STOPPED_SESSION_PROMPTS_LIMIT = 200;
 
 const stoppedSessionPrompts = new Map<string, StoppedSessionPrompts>();
+
+const toolsUnreachedShown = new Set<string>();
 
 const ACP_WORK_HOLD_QUIET_RELEASE_MS = 10 * 60_000;
 
@@ -737,6 +741,7 @@ interface HistoryReplay {
   readonly consume: ProviderHistoryConsumer;
   readonly items: "none" | "full";
   readonly itemsById: Map<string, ThreadItem>;
+  readonly textOffsets: Map<string, number>;
   readonly queue: ProviderHistoryFragment[];
   readonly controller: AbortController;
   currentTurnId: string | null;
@@ -749,7 +754,8 @@ interface HistoryReplay {
   hasUpdates: boolean;
   stopped: boolean;
   sourceDone: boolean;
-  draining: boolean;
+  draining: Promise<void> | null;
+  yieldAt: number;
   done: Promise<void>;
   resolveDone: () => void;
   ended: Promise<void>;
@@ -1204,6 +1210,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   #newTransport(chatFolder: string | null, exit: (error: Error) => void): AcpConnection {
     const permissionRequests: PermissionRequestCalls = new Map();
+    let historyDrain: Promise<void> | undefined;
     const processFolder = this.options.processFolder;
     return new AcpConnection({
       provider: this.options.provider,
@@ -1220,6 +1227,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       label: () => this.#label,
       redact: (text) => this.#redact(text),
       consume: (message) => this.#consumeMessage(message, permissionRequests),
+      historyBackpressure: () => historyDrain,
       retriesRefusedRequestsTyped: this.options.flavor.retriesRefusedRequestsTyped === true,
       diagnostic: (message, origin) => {
         const failedSession = this.options.flavor.sdkHarness?.failedSession(message);
@@ -1235,7 +1243,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               Effect.ensuring(Effect.sync(() => this.#forgetPermissionRequest(permissionRequests, params))),
             ),
           ),
-        sessionUpdate: (params) => this.#sessionUpdate(params),
+        sessionUpdate: (params) => {
+          historyDrain = this.#sessionUpdate(params);
+        },
         createElicitation: (params) => runCauseEffect(this.#createElicitation(params)),
         extMethod: (method, params) =>
           runCauseEffect(
@@ -1310,6 +1320,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         durableReplay && append ? (fragment) => append(request.threadId, fragment).pipe(Effect.as(true)) : consume,
       items: request.items,
       itemsById: new Map(),
+      textOffsets: new Map(),
       currentTurnId: null,
       currentUserMessageId: null,
       currentUserItemId: null,
@@ -1322,7 +1333,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       controller,
       stopped: false,
       sourceDone: false,
-      draining: false,
+      draining: null,
+      yieldAt: performance.now() + ACP_HISTORY_SLICE_MS,
       done,
       resolveDone,
       ended,
@@ -2856,6 +2868,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return thread.restore.mcpServers.length === 0 && thread.mcp.servers.length > 0;
   }
 
+  #firstToolsUnreached(thread: AcpThread): boolean {
+    const shown = `${thread.agentId ?? thread.cwd}\u0000${this.#label}`;
+    if (toolsUnreachedShown.has(shown)) return false;
+    toolsUnreachedShown.add(shown);
+    return true;
+  }
+
   #openBotToolsDropped(thread: AcpThread): boolean {
     const limit = this.#flavor.mcpConnectLimitMs;
     if (limit === undefined || !this.#supportsSessionResume || Date.now() - thread.mcpSentAt < limit) return false;
@@ -3792,20 +3811,38 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   #enqueueHistoryFragment(replay: HistoryReplay, fragment: ProviderHistoryFragment): void {
     if (replay.stopped || replay.error) return;
+    const item = fragment.items[0];
+    if (fragment.replayTextOffset !== undefined && item?.id && item.text) {
+      const pending = replay.queue.findLast(
+        (entry) => entry.turnId === fragment.turnId && entry.items[0]?.id === item.id,
+      );
+      const earlier = pending?.items[0];
+      if (
+        pending?.replayTextOffset !== undefined &&
+        earlier?.text &&
+        pending.replayTextOffset + earlier.text.length === fragment.replayTextOffset
+      ) {
+        earlier.text += item.text;
+        return;
+      }
+    }
     if (replay.pending >= ACP_HISTORY_REPLAY_QUEUE_LIMIT) {
       this.#abortHistoryReplay(replay, new Error("ACP history consumer is too slow."));
       return;
     }
     replay.pending += 1;
     replay.queue.push(fragment);
-    void this.#drainHistoryReplay(replay);
+    replay.draining ??= Promise.resolve().then(() => this.#drainHistoryReplay(replay));
   }
 
   async #drainHistoryReplay(replay: HistoryReplay): Promise<void> {
-    if (replay.draining) return;
-    replay.draining = true;
     try {
       while (replay.queue.length > 0 && !replay.stopped && !replay.error) {
+        if (performance.now() >= replay.yieldAt) {
+          await new Promise<void>((resume) => setImmediate(resume));
+          replay.yieldAt = performance.now() + ACP_HISTORY_SLICE_MS;
+          continue;
+        }
         const fragment = replay.queue.shift();
         if (!fragment) break;
         try {
@@ -3820,7 +3857,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         }
       }
     } finally {
-      replay.draining = false;
+      replay.draining = null;
       this.#resolveHistoryReplay(replay);
     }
   }
@@ -3982,6 +4019,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       complete: true,
     });
     replay.itemsById.clear();
+    replay.textOffsets.clear();
     replay.currentTurnId = null;
     replay.currentUserMessageId = null;
     replay.currentUserItemId = null;
@@ -3993,8 +4031,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const item = replay.itemsById.get(id);
     if (!item || !replay.currentTurnId) return;
     replay.itemsById.delete(id);
+    const replayTextOffset =
+      this.provider === "devin" && item.type === "agentMessage" && typeof item.text === "string"
+        ? (replay.textOffsets.get(id) ?? 0)
+        : undefined;
+    if (replayTextOffset !== undefined) replay.textOffsets.set(id, replayTextOffset + (item.text?.length ?? 0));
     this.#enqueueHistoryFragment(replay, {
       turnId: replay.currentTurnId,
+      ...(replayTextOffset === undefined ? {} : { replayTextOffset }),
       recordsOnly: true,
       items: this.#flavor.leadingTaggedThoughts ? withLeadingThought(item) : [item],
       complete: false,
@@ -4658,6 +4702,28 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           listed: thread.mcpListed,
           dropped: thread.mcpDropped,
           bridge: thread.mcp.trace(thread.mcpSentAt),
+        });
+      }
+      const toolsUnreached = this.#flavor.openBotToolsUnreached;
+      if (
+        toolsUnreached &&
+        !promptedAgain &&
+        !turn.wake &&
+        !turn.providerError &&
+        !turn.stopped &&
+        response.stopReason === "end_turn" &&
+        thread.mcp.servers.length > 0 &&
+        !this.#openedWithoutMcp(thread) &&
+        thread.mcp.reachedNone() &&
+        this.#firstToolsUnreached(thread)
+      ) {
+        logger.warn("A custom ACP agent finished a message and never reached OpenBot's tools.", {
+          provider: this.provider,
+          bridge: thread.mcp.trace(thread.mcpSentAt),
+        });
+        this.emit("notification", {
+          method: "warning",
+          params: { threadId: thread.id, turnId: turn.id, message: toolsUnreached(this.#label) },
         });
       }
       const textToolCallFailure =
@@ -5868,7 +5934,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       : sourceText("error.provider.acpOwnMcpServerFailed", { provider: this.#label, name: failure.name });
   }
 
-  #sessionUpdate(notification: SessionNotification): void {
+  #sessionUpdate(notification: SessionNotification): Promise<void> | undefined {
     if (this.#reopeningSessions.has(notification.sessionId)) return;
     if (notification.sessionId === this.#privateSession?.sessionId) {
       const update = notification.update;
@@ -5879,7 +5945,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const replay = this.#historyReplays.get(notification.sessionId);
     if (replay) {
       this.#historyUpdate(replay, notification);
-      return;
+      return replay.pending >= ACP_HISTORY_BATCH_SIZE ? (replay.draining ?? undefined) : undefined;
     }
     const background = this.#backgroundReplays.get(notification.sessionId);
     if (background) {

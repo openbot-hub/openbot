@@ -22,6 +22,7 @@ const logger = createOpenBotLogger("openbot-mcp");
 const actionError = z.enum([
   "not_found",
   "workflow_changed",
+  "workspace_model_unavailable",
   "unavailable",
   "invalid_column",
   "redacted_value",

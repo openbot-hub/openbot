@@ -40,6 +40,7 @@ export function centralAuthApiUrl(): string {
 export function createCentralAuthManager(options: {
   companySignInBrowser?: CompanySignInBrowser;
   confirmSessionAtStart: boolean;
+  selfHostedServer?: boolean;
   keepsSessionInMemory?: boolean;
 }): CentralAuthManager {
   const apiUrl = centralAuthApiUrl();
@@ -49,7 +50,8 @@ export function createCentralAuthManager(options: {
     storagePath: join(app.getPath("userData"), CENTRAL_AUTH_FILE),
     fetch: sessionFetch,
     ...safeStorageCipher("error.app.macSecureStorageUnavailable"),
-    keyringChanged: () => secretStorage().madeKeyFile(),
+    keyringChanged: (encrypted) =>
+      options.selfHostedServer ? encrypted.subarray(0, 3).toString("latin1") === "v11" : secretStorage().madeKeyFile(),
     ...(options.companySignInBrowser ? { companySignInBrowser: options.companySignInBrowser } : {}),
     confirmSessionAtStart: options.confirmSessionAtStart,
     keepsSessionInMemory: options.keepsSessionInMemory ?? false,

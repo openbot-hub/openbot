@@ -255,7 +255,7 @@ async function readDrafts(): Promise<EmailMessage[]> {
         [{ folderPath: DRAFTS, uid: ORIGINAL_UID }],
         { sent: null, drafts: DRAFTS, readsDrafts: true },
         new BoundedCache(10),
-        { listedIds: null, empty: () => false },
+        { listedIds: null, empty: () => false, confirmNoReply: false, optionalReplies: null },
       );
       yield* closeImap(client);
       return thread.reads.map((read) => read.message);

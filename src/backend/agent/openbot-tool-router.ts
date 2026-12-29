@@ -1985,7 +1985,7 @@ export class OpenBotToolRouter {
         vault && !vault.ready()
           ? `${vaultClosedText(vault.status())} Until the Vault opens, this list has no Vault keys. Tell the user this before you call request_api_key.`
           : null;
-      return yield* apiKeys.list(agentId).pipe(
+      return yield* apiKeys.list(agentId, "skip").pipe(
         Effect.map((keys) => openBotToolResult(closedVault ? { keys, vault: closedVault } : { keys })),
         Effect.catch((failure) =>
           Effect.sync(() => {
