@@ -74,10 +74,29 @@ const PLUSH_BODY_STYLE = { transform: "scale(1.15)" } as const;
 const avatarSizeListeners = new WeakMap<Element, (size: number) => void>();
 let avatarResizeObserver: ResizeObserver | undefined;
 
+const unmeasuredAvatars = new Set<Element>();
+
+function queueAvatarMeasure(element: Element) {
+  if (unmeasuredAvatars.size === 0) queueMicrotask(measureAvatars);
+  unmeasuredAvatars.add(element);
+}
+
+function measureAvatars() {
+  const avatars = [...unmeasuredAvatars];
+  unmeasuredAvatars.clear();
+  const widths = avatars.map((element) =>
+    element.clientWidth > 0 ? Number.parseFloat(getComputedStyle(element).width) : 0,
+  );
+  for (const [index, element] of avatars.entries()) {
+    const width = widths[index] ?? 0;
+    if (width > 0 || typeof ResizeObserver === "undefined") avatarSizeListeners.get(element)?.(width);
+  }
+}
+
 function observeAvatarSize(element: Element, setSize: (size: number) => void) {
-  const width = element.clientWidth > 0 ? Number.parseFloat(getComputedStyle(element).width) : 0;
-  if (width > 0 || typeof ResizeObserver === "undefined") setSize(width);
-  if (typeof ResizeObserver === "undefined") return;
+  avatarSizeListeners.set(element, setSize);
+  queueAvatarMeasure(element);
+  if (typeof ResizeObserver === "undefined") return () => avatarSizeListeners.delete(element);
   avatarResizeObserver ??= new ResizeObserver((entries) => {
     requestAnimationFrame(() => {
       for (const { target, contentRect } of entries) {
@@ -85,7 +104,6 @@ function observeAvatarSize(element: Element, setSize: (size: number) => void) {
       }
     });
   });
-  avatarSizeListeners.set(element, setSize);
   avatarResizeObserver.observe(element);
   return () => {
     avatarResizeObserver?.unobserve(element);
@@ -139,8 +157,17 @@ export function AgentAvatar(props: AgentAvatarProps) {
     },
   );
   const className = () => `agent-avatar agent-avatar-motion-${motion()} ${props.class ?? ""}`;
+  const [photoOnScreen, setPhotoOnScreen] = createSignal(true);
+  const [photoElement, setPhotoElement] = createSignal<HTMLSpanElement>();
+  createEffect(photoElement, (element) => {
+    if (!element) {
+      setPhotoOnScreen(true);
+      return;
+    }
+    return observeOnScreen(element, setPhotoOnScreen);
+  });
   const ambientMotion = useAmbientMotion();
-  const breathe = () => (PLUSH_MOODS[mood()].busy && ambientMotion() ? PHOTO_BREATHE : undefined);
+  const breathe = () => (PLUSH_MOODS[mood()].busy && ambientMotion() && photoOnScreen() ? PHOTO_BREATHE : undefined);
   const photoStyle = (): Record<string, string> => {
     const amount = breathe();
     return amount ? { ...props.style, "--agent-avatar-breathe": amount } : { ...props.style };
@@ -170,6 +197,7 @@ export function AgentAvatar(props: AgentAvatarProps) {
       }
     >
       <span
+        ref={setPhotoElement}
         class={`${className()} agent-avatar-custom`}
         style={photoStyle()}
         data-avatar="image"
@@ -268,7 +296,7 @@ function GeneratedAvatar(props: {
     { equals: sameAppearance },
   );
   const flatBreathe = () => {
-    const amount = flat() && ambientMotion() ? avatarMoodPresentation(props.mood).breathe : 0;
+    const amount = flat() && ambientMotion() && onScreen() ? avatarMoodPresentation(props.mood).breathe : 0;
     return amount > 0 ? String(amount) : undefined;
   };
   const spanStyle = () => {
@@ -277,12 +305,13 @@ function GeneratedAvatar(props: {
   };
   const animated = () =>
     !props.paused &&
-    ((props.followPointer && documentFocused() && onScreen()) ||
-      (plushMood().busy && ambientMotion()) ||
-      (!STATIC_MOTIONS.has(props.motion) && documentFocused()) ||
+    ((props.followPointer && documentFocused() && ambientMotion() && onScreen()) ||
+      (plushMood().busy && ambientMotion() && onScreen()) ||
+      (!STATIC_MOTIONS.has(props.motion) && documentFocused() && ambientMotion() && onScreen()) ||
       interacting());
   const frameRate = () =>
     interacting() || props.followPointer || !STATIC_MOTIONS.has(props.motion) ? AVATAR_FPS : BACKGROUND_AVATAR_FPS;
+  const follow = () => props.followPointer && animated();
 
   createEffect(
     () => cyclesFaces() && !reducedMotion() && ambientMotion() && onScreen(),
@@ -342,24 +371,32 @@ function GeneratedAvatar(props: {
     };
   });
 
+  const [dotsHost, setDotsHost] = createSignal<HTMLElement>();
+  const hasThought = createMemo((before?: boolean) => before === true || appearance().state === "thinking");
   const avatar = () => (
-    <PlushBot
-      size={100}
-      shape={appearance().shape}
-      color={appearance().color}
-      expression={plushExpression(appearance().expression)}
-      state={appearance().state}
-      transition={props.transition}
-      paused={!animated()}
-      fps={frameRate()}
-      autoPause
-      initialPhase={props.animationOffset ?? avatarAnimationPhase(props.seed)}
-      follow={props.followPointer}
-      eyeScale={props.eyeScale ?? 1}
-      ariaLabel=""
-      class="bloub-avatar-svg"
-      style={PLUSH_BODY_STYLE}
-    />
+    <>
+      <PlushBot
+        size={100}
+        shape={appearance().shape}
+        color={appearance().color}
+        expression={plushExpression(appearance().expression)}
+        state={appearance().state}
+        transition={props.transition}
+        paused={!animated()}
+        fps={frameRate()}
+        autoPause
+        initialPhase={props.animationOffset ?? avatarAnimationPhase(props.seed)}
+        follow={follow()}
+        eyeScale={props.eyeScale ?? 1}
+        ariaLabel=""
+        class="bloub-avatar-svg"
+        style={PLUSH_BODY_STYLE}
+        dotsHost={dotsHost()}
+      />
+      <Show when={hasThought()}>
+        <span ref={setDotsHost} class="agent-avatar-dots" style={PLUSH_BODY_STYLE} />
+      </Show>
+    </>
   );
 
   const flatAvatar = () => (
@@ -373,7 +410,7 @@ function GeneratedAvatar(props: {
       fps={frameRate()}
       autoPause
       initialPhase={props.animationOffset ?? avatarAnimationPhase(props.seed)}
-      follow={props.followPointer}
+      follow={follow()}
       ariaLabel=""
       class="bloub-avatar-svg"
     />

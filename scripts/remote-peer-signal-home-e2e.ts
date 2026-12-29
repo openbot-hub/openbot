@@ -1,14 +1,31 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import {
+  SIGNAL_PROTOCOL_VERSION,
+  SIGNAL_TEAM_RELAY_CAPABILITY,
+  SIGNAL_TEAM_RELAY_PATH,
+  SIGNAL_TEAM_RELAY_READY,
+} from "@openbot/contracts/signal-protocol/messages";
+import {
+  decodeTeamProtocolV2AuthFrame,
+  encodeTeamProtocolV2Frame,
+  teamProtocolV2AuthenticationTranscript,
+} from "@openbot/contracts/team-protocol";
 import type { ServerWebSocket } from "bun";
+import { Effect } from "effect";
 import { MobileAnalytics } from "../apps/mobile/src/features/analytics/analytics-core";
 import { MobileConnectionAnalytics } from "../apps/mobile/src/features/analytics/connection";
 import type { SafeProperties } from "../apps/mobile/src/features/analytics/events";
+import { bytesToBase64Url } from "../packages/team-client/src/base64";
+import { createEd25519Identity, signEd25519 } from "../packages/team-client/src/ed25519";
 import {
   createRemoteTeamPeer,
   type RemoteSignalHomes,
+  type RemoteTeamDiagnostic,
   type RemoteTeamPeerActions,
 } from "../packages/team-client/src/remote-peer";
+import { TeamRelay } from "../packages/team-client/src/team-relay";
+import { type E2eCheck, makeRecord } from "./e2e-report";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "remote-peer-signal-home-e2e");
@@ -16,18 +33,8 @@ const SIGNAL_CONNECT_DELAY_MS = 300;
 const STEP_LIMIT_MS = 10_000;
 const HOST_ID = "host-e2e";
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function settled<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve: (value: T) => void = () => {};
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 async function within<T>(promise: Promise<T>): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -67,7 +74,7 @@ function record(event: SignalEvent) {
 function nextEvent(test: (event: SignalEvent) => boolean, after: number): Promise<SignalEvent> {
   const seen = events.slice(after).find(test);
   if (seen) return Promise.resolve(seen);
-  const waiter = settled<SignalEvent>();
+  const waiter = Promise.withResolvers<SignalEvent>();
   eventWaiters.add({ test, resolve: waiter.resolve });
   return waiter.promise;
 }
@@ -135,7 +142,7 @@ interface CaseResult {
 async function connectCase(name: string, savedHome: string | null, ticketHome: string): Promise<CaseResult> {
   const start = events.length;
   const saved: { hostId: string; signalUrl: string }[] = [];
-  const savedOnce = settled<void>();
+  const savedOnce = Promise.withResolvers<void>();
   const signalHomes: RemoteSignalHomes = {
     get: (hostId) => (hostId === HOST_ID && savedHome ? homeUrl(savedHome) : undefined),
     set: (hostId, signalUrl) => {
@@ -181,6 +188,48 @@ async function connectCase(name: string, savedHome: string | null, ticketHome: s
   };
 }
 
+async function cancelBeforeTicket(action: "background" | "disconnect" | "reject") {
+  const start = events.length;
+  const home = `pending-${action}`;
+  const ticket = Promise.withResolvers<void>();
+  let ended = 0;
+  const actions: RemoteTeamPeerActions = {
+    async getBootstrap() {
+      await ticket.promise;
+      if (action === "reject") throw new Error("The ticket request failed.");
+      return { sessionId: home, signalUrl: homeUrl(home), ticket: "unused" };
+    },
+    async endSession() {
+      ended++;
+    },
+    async onConnectionUpdate() {},
+    async onTeamEvent() {},
+  };
+  const peer = createRemoteTeamPeer(
+    { current: actions },
+    { clientKind: "phone", signalHomes: { get: () => homeUrl(home), set() {} } },
+  );
+  try {
+    const connecting = peer.execute({ id: home, type: "connect", hostId: HOST_ID, hostPublicKey: "host-key" });
+    const opened = await within(nextEvent((event) => event.home === home && event.kind === "open", start));
+    if (action === "background") peer.setActive(false);
+    else if (action === "disconnect") await peer.execute({ id: "disconnect", type: "disconnect" });
+    else ticket.resolve();
+    const closed = await within(nextEvent((event) => event.socket === opened?.socket && event.kind === "close", start));
+    ticket.resolve();
+    const result = await within(connecting);
+    const sentHello = events.slice(start).some((event) => event.home === home && event.kind === "hello");
+    check(
+      `${action} closes the early socket without sending a ticket`,
+      !!opened && !!closed && result?.ok === false && !sentHello && ended === (action === "reject" ? 0 : 1),
+      { opened: !!opened, closed: !!closed, sentHello, ended },
+    );
+  } finally {
+    ticket.resolve();
+    await peer.dispose();
+  }
+}
+
 async function mobileFailures() {
   const sent: SafeProperties[] = [];
   const analytics = new MobileAnalytics(() => ({
@@ -216,7 +265,7 @@ async function mobileFailures() {
     ["refused/private_code", "signal", "unknown"],
     ["closed", "signal", "network"],
   ] as const) {
-    const limited = settled<void>();
+    const limited = Promise.withResolvers<void>();
     const actions: RemoteTeamPeerActions = {
       async getBootstrap() {
         if (home.startsWith("ticket/"))
@@ -272,6 +321,409 @@ async function mobileFailures() {
   }
 }
 
+async function authStallRelayFallback() {
+  const hostIdentity = await Effect.runPromise(
+    createEd25519Identity((size) => crypto.getRandomValues(new Uint8Array(size))),
+  );
+  const clientFingerprint =
+    "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99";
+  const hostFingerprint =
+    "11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00";
+  const encoder = new TextEncoder();
+  let connectionId = "";
+  let grantSeq = 0;
+  const sessionId = "session-auth-stall";
+  const ticket = "ticket-auth-stall";
+
+  class StalledDataChannel {
+    binaryType = "arraybuffer";
+    bufferedAmount = 0;
+    bufferedAmountLowThreshold = 0;
+    readyState: RTCDataChannelState = "connecting";
+    onopen: (() => void) | null = null;
+    onmessage: ((event: MessageEvent<unknown>) => void) | null = null;
+    onerror: (() => void) | null = null;
+    onclose: (() => void) | null = null;
+    constructor(readonly label: string) {}
+    send(_data: string | ArrayBuffer) {}
+    close() {
+      this.readyState = "closed";
+    }
+    addEventListener() {}
+    removeEventListener() {}
+  }
+
+  let openDelayMs = 0;
+  let errorAfterOpenMs: number | null = null;
+  let grantDelayMs = 0;
+  let resendReadyAfterAnswerMs: number | null = null;
+  let grantMode: "grant" | "unavailable" = "grant";
+  let relayRequestsForConnection = 0;
+  const grantedConnections = new Set<string>();
+
+  class StalledPeerConnection {
+    connectionState: RTCPeerConnectionState = "new";
+    iceConnectionState: RTCIceConnectionState = "new";
+    iceGatheringState: RTCIceGatheringState = "complete";
+    signalingState: RTCSignalingState = "stable";
+    localDescription: RTCSessionDescriptionInit | null = null;
+    remoteDescription: RTCSessionDescriptionInit | null = null;
+    onicecandidate: (() => void) | null = null;
+    ondatachannel: (() => void) | null = null;
+    onicecandidateerror: (() => void) | null = null;
+    onicegatheringstatechange: (() => void) | null = null;
+    oniceconnectionstatechange: (() => void) | null = null;
+    onconnectionstatechange: (() => void) | null = null;
+    readonly channels: StalledDataChannel[] = [];
+    closed = false;
+
+    createDataChannel(label: string) {
+      const channel = new StalledDataChannel(label);
+      this.channels.push(channel);
+      return channel;
+    }
+    async createOffer() {
+      return { type: "offer" as const, sdp: `v=0\r\na=fingerprint:sha-256 ${clientFingerprint}\r\n` };
+    }
+    async setLocalDescription(description: RTCSessionDescriptionInit) {
+      this.localDescription = description;
+      this.signalingState = "have-local-offer";
+    }
+    async setRemoteDescription(description: RTCSessionDescriptionInit) {
+      this.remoteDescription = description;
+      this.signalingState = "stable";
+      const delay = openDelayMs;
+      const failAfter = errorAfterOpenMs;
+      const openAll = () => {
+        if (this.closed) return;
+        this.connectionState = "connected";
+        this.iceConnectionState = "connected";
+        this.onconnectionstatechange?.();
+        for (const channel of this.channels) {
+          channel.readyState = "open";
+          channel.onopen?.();
+        }
+        if (failAfter !== null) {
+          setTimeout(() => {
+            if (this.closed) return;
+            const rpc = this.channels[0];
+            if (rpc) {
+              rpc.readyState = "closed";
+              rpc.onerror?.();
+            }
+          }, failAfter);
+        }
+      };
+      if (delay > 0) setTimeout(openAll, delay);
+      else queueMicrotask(openAll);
+    }
+    async addIceCandidate() {}
+    setConfiguration() {}
+    async getStats() {
+      return new Map();
+    }
+    close() {
+      this.closed = true;
+      this.connectionState = "closed";
+    }
+  }
+
+  interface RelaySocketData {
+    mode: "signal" | "relay";
+    grant?: string;
+    peer?: ServerWebSocket<RelaySocketData>;
+  }
+
+  const waitingRelays = new Map<string, ServerWebSocket<RelaySocketData>>();
+  const hostRelays = new Set<TeamRelay>();
+
+  function startHostRelay(relayUrl: string, relayConnectionId: string, grant: string) {
+    const hostNonce = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+    let binding: { localFingerprint: string; remoteFingerprint: string } | null = null;
+    const hostRelay = new TeamRelay({
+      role: "host",
+      signalUrl: relayUrl,
+      connectionId: relayConnectionId,
+      grant,
+      accept: () => true,
+      connected(nextBinding) {
+        binding = nextBinding;
+      },
+      data(channel, data) {
+        if (channel !== "rpc" || typeof data !== "string" || !binding) return;
+        const authFrame = decodeTeamProtocolV2AuthFrame(data);
+        if (authFrame.type === "auth-init") {
+          const transcript = teamProtocolV2AuthenticationTranscript({
+            hostId: HOST_ID,
+            sessionId,
+            ticket: authFrame.ticket,
+            clientPublicKey: authFrame.clientPublicKey,
+            clientNonce: authFrame.clientNonce,
+            hostNonce,
+            clientFingerprint: binding.remoteFingerprint,
+            hostFingerprint: binding.localFingerprint,
+          });
+          void Effect.runPromise(signEd25519(encoder.encode(transcript), hostIdentity.secretKey)).then((sig) =>
+            hostRelay.send(
+              "rpc",
+              encodeTeamProtocolV2Frame({
+                version: 2,
+                type: "auth-ready",
+                clientNonce: authFrame.clientNonce,
+                hostNonce,
+                signature: bytesToBase64Url(sig),
+              }),
+            ),
+          );
+        } else if (authFrame.type === "auth-complete") {
+          void hostRelay.send(
+            "rpc",
+            encodeTeamProtocolV2Frame({
+              version: 2,
+              type: "auth-confirmed",
+              clientNonce: authFrame.clientNonce,
+              hostNonce,
+            }),
+          );
+        }
+      },
+      lost() {
+        hostRelays.delete(hostRelay);
+      },
+    });
+    hostRelays.add(hostRelay);
+  }
+
+  const relayServer = Bun.serve<RelaySocketData>({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch(request, bunServer) {
+      const mode = new URL(request.url).pathname === SIGNAL_TEAM_RELAY_PATH ? "relay" : "signal";
+      if (bunServer.upgrade(request, { data: { mode } })) return undefined;
+      return new Response("upgrade required", { status: 426 });
+    },
+    websocket: {
+      message(socket, message) {
+        if (socket.data.mode === "relay") {
+          if (typeof message === "string" && !socket.data.grant) {
+            socket.data.grant = message;
+            const other = waitingRelays.get(message);
+            if (other) {
+              waitingRelays.delete(message);
+              socket.data.peer = other;
+              other.data.peer = socket;
+              other.send(SIGNAL_TEAM_RELAY_READY);
+              socket.send(SIGNAL_TEAM_RELAY_READY);
+            } else {
+              waitingRelays.set(message, socket);
+            }
+            return;
+          }
+          if (typeof message !== "string")
+            socket.data.peer?.sendBinary(message instanceof Uint8Array ? message : new Uint8Array(message));
+          return;
+        }
+        const frame = JSON.parse(String(message));
+        if (frame.type === "hello") {
+          connectionId = `stall-${Date.now()}-${grantSeq++}`;
+          socket.send(
+            JSON.stringify({
+              type: "ready",
+              version: SIGNAL_PROTOCOL_VERSION,
+              connectionId,
+              resumeToken: "resume-auth-stall",
+              capabilities: [SIGNAL_TEAM_RELAY_CAPABILITY],
+              iceServers: [{ urls: "stun:127.0.0.1:9" }],
+            }),
+          );
+        } else if (frame.type === "offer") {
+          socket.send(
+            JSON.stringify({
+              type: "answer",
+              version: SIGNAL_PROTOCOL_VERSION,
+              connectionId: frame.connectionId,
+              channel: "team",
+              sdp: `v=0\r\na=fingerprint:sha-256 ${hostFingerprint}\r\n`,
+            }),
+          );
+          if (resendReadyAfterAnswerMs !== null) {
+            const delay = resendReadyAfterAnswerMs;
+            resendReadyAfterAnswerMs = null;
+            setTimeout(() => {
+              if (socket.readyState !== 1) return;
+              connectionId = `stall-resumed-${Date.now()}-${grantSeq++}`;
+              socket.send(
+                JSON.stringify({
+                  type: "ready",
+                  version: SIGNAL_PROTOCOL_VERSION,
+                  connectionId,
+                  resumeToken: "resume-auth-stall-resumed",
+                  capabilities: [SIGNAL_TEAM_RELAY_CAPABILITY],
+                  iceServers: [{ urls: "stun:127.0.0.1:9" }],
+                }),
+              );
+            }, delay);
+          }
+        } else if (frame.type === "team-relay-request") {
+          relayRequestsForConnection += 1;
+          if (grantedConnections.has(frame.connectionId)) return;
+          grantedConnections.add(frame.connectionId);
+          const reply = () => {
+            if (grantMode === "unavailable") {
+              socket.send(
+                JSON.stringify({
+                  type: "team-relay-unavailable",
+                  version: SIGNAL_PROTOCOL_VERSION,
+                  connectionId: frame.connectionId,
+                }),
+              );
+              return;
+            }
+            const grant = `r_${String(grantSeq++).padStart(43, "a")}`;
+            startHostRelay(`ws://127.0.0.1:${relayServer.port}/signal`, frame.connectionId, grant);
+            socket.send(
+              JSON.stringify({
+                type: "team-relay-grant",
+                version: SIGNAL_PROTOCOL_VERSION,
+                connectionId: frame.connectionId,
+                grant,
+              }),
+            );
+          };
+          if (grantDelayMs > 0) setTimeout(reply, grantDelayMs);
+          else reply();
+        }
+      },
+      close(socket) {
+        if (socket.data.grant && waitingRelays.get(socket.data.grant) === socket)
+          waitingRelays.delete(socket.data.grant);
+        socket.data.peer?.close();
+      },
+    },
+  });
+
+  const previousRtc = Object.getOwnPropertyDescriptor(globalThis, "RTCPeerConnection");
+  Object.defineProperty(globalThis, "RTCPeerConnection", {
+    configurable: true,
+    writable: true,
+    value: StalledPeerConnection,
+  });
+  const diagnostics: RemoteTeamDiagnostic[] = [];
+  const actions: RemoteTeamPeerActions = {
+    async getBootstrap() {
+      return { sessionId, signalUrl: `ws://127.0.0.1:${relayServer.port}/signal`, ticket };
+    },
+    async endSession() {},
+    async onConnectionUpdate() {},
+    async onTeamEvent() {},
+    async onDiagnostic(diagnostic) {
+      diagnostics.push(diagnostic);
+    },
+  };
+  const peer = createRemoteTeamPeer({ current: actions }, { clientKind: "phone" });
+  try {
+    const startedAt = performance.now();
+    const result = await within(
+      peer.execute({
+        id: "auth-stall-fallback",
+        type: "connect",
+        hostId: HOST_ID,
+        hostPublicKey: hostIdentity.publicKeyPem,
+      }),
+    );
+    const elapsedMs = Math.round(performance.now() - startedAt);
+    check(
+      "stalled auth after 4/4 open channels falls back to TeamRelay and authenticates",
+      result?.ok === true &&
+        diagnostics.some((entry) => entry.step === "route" && entry.detail === "websocket") &&
+        diagnostics.some((entry) => entry.step === "authenticated"),
+      { ok: result?.ok, elapsedMs, steps: diagnostics.map((entry) => entry.step) },
+    );
+    await peer.execute({ id: "auth-stall-disconnect", type: "disconnect" });
+
+    diagnostics.length = 0;
+    relayRequestsForConnection = 0;
+    openDelayMs = 2_100;
+    grantDelayMs = 250;
+    errorAfterOpenMs = 450;
+    grantMode = "grant";
+    const standbyStart = performance.now();
+    const standbyResult = await within(
+      peer.execute({
+        id: "slow-ice-standby-promote",
+        type: "connect",
+        hostId: HOST_ID,
+        hostPublicKey: hostIdentity.publicKeyPem,
+      }),
+    );
+    const standbyMs = Math.round(performance.now() - standbyStart);
+    check(
+      "slow ICE promotes standby TeamRelay on RTC error without requesting a second grant",
+      standbyResult?.ok === true &&
+        relayRequestsForConnection === 1 &&
+        standbyMs < 5_000 &&
+        diagnostics.some((entry) => entry.step === "route" && entry.detail === "websocket"),
+      { ok: standbyResult?.ok, relayRequestsForConnection, standbyMs },
+    );
+    await peer.execute({ id: "standby-disconnect", type: "disconnect" });
+
+    diagnostics.length = 0;
+    relayRequestsForConnection = 0;
+    openDelayMs = 2_100;
+    grantDelayMs = 0;
+    errorAfterOpenMs = 250;
+    grantMode = "unavailable";
+    const failFastStart = performance.now();
+    const failFastResult = await within(
+      peer.execute({
+        id: "slow-ice-single-grant-exhausted",
+        type: "connect",
+        hostId: HOST_ID,
+        hostPublicKey: hostIdentity.publicKeyPem,
+      }),
+    );
+    const failFastMs = Math.round(performance.now() - failFastStart);
+    check(
+      "slow ICE fails fast on RTC error when Signal's single relay grant was already unavailable",
+      failFastResult?.ok === false && relayRequestsForConnection === 1 && failFastMs < 5_000,
+      { ok: failFastResult?.ok, relayRequestsForConnection, failFastMs, reference: failFastResult?.reference },
+    );
+
+    diagnostics.length = 0;
+    relayRequestsForConnection = 0;
+    openDelayMs = 0;
+    grantDelayMs = 0;
+    errorAfterOpenMs = null;
+    grantMode = "grant";
+    resendReadyAfterAnswerMs = 200;
+    const readyResumeStart = performance.now();
+    const readyResumeResult = await within(
+      peer.execute({
+        id: "ready-during-rtc-auth-stall",
+        type: "connect",
+        hostId: HOST_ID,
+        hostPublicKey: hostIdentity.publicKeyPem,
+      }),
+    );
+    const readyResumeMs = Math.round(performance.now() - readyResumeStart);
+    check(
+      "a new ready during stalled RTC auth keeps the auth-stall timer and promotes the standby relay",
+      readyResumeResult?.ok === true &&
+        relayRequestsForConnection === 1 &&
+        diagnostics.some((entry) => entry.step === "route" && entry.detail === "websocket"),
+      { ok: readyResumeResult?.ok, relayRequestsForConnection, readyResumeMs },
+    );
+    await peer.execute({ id: "ready-resume-disconnect", type: "disconnect" });
+  } finally {
+    await peer.dispose();
+    for (const relay of hostRelays) relay.close();
+    relayServer.stop(true);
+    if (previousRtc) Object.defineProperty(globalThis, "RTCPeerConnection", previousRtc);
+    else
+      Object.defineProperty(globalThis, "RTCPeerConnection", { configurable: true, writable: true, value: undefined });
+  }
+}
+
 async function run() {
   const known = await connectCase("known-home", "home-a", "home-a");
   check("a saved home opens the Signal socket before the ticket arrives", known.opensBeforeTicket === 1, known);
@@ -306,7 +758,9 @@ async function run() {
     stale,
   );
 
+  for (const action of ["background", "disconnect", "reject"] as const) await cancelBeforeTicket(action);
   await mobileFailures();
+  await authStallRelayFallback();
   server.stop(true);
   const passed = checks.every((entry) => entry.passed);
   await mkdir(OUT, { recursive: true });

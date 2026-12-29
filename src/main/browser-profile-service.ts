@@ -42,6 +42,7 @@ export interface BrowserProfileServiceDependencies {
   proxies: Pick<
     BrowserProxyStore,
     | "list"
+    | "moveComputer"
     | "get"
     | "password"
     | "assignments"
@@ -80,6 +81,7 @@ export interface BrowserProfileService {
   tabProfiles(): BrowserTabProfile[];
   listProxies(memberId?: string): BrowserProxyList;
   saveOwnComputer(memberId: string): Effect.Effect<BrowserProxyComputer, BrowserProfileFailure>;
+  moveComputer(memberId: string, nextMemberId: string): Effect.Effect<void, BrowserProfileFailure>;
   saveProxy(input: SaveBrowserProxyInput): Effect.Effect<BrowserProxySummary, BrowserProfileFailure>;
   deleteProxy(input: DeleteBrowserProxyInput): Effect.Effect<void, BrowserProfileFailure>;
   setProfileProxy(input: SetBrowserProfileProxyInput): Effect.Effect<void, BrowserProfileFailure>;
@@ -158,7 +160,8 @@ export function createBrowserProfileService({
   const check = <T>(run: () => T) => Effect.try({ try: run, catch: (cause) => new BrowserProfileFailure({ cause }) });
 
   const closeAndClear = Effect.fn("BrowserProfiles.closeAndClear")(function* (tabSession: BrowserTabSession) {
-    for (const tabId of browser.tabIdsInSession(tabSession)) yield* browser.close(tabId).pipe(toBrowserProfileFailure);
+    for (const tabId of browser.tabIdsInSession(tabSession))
+      yield* browser.close(tabId, "settings").pipe(toBrowserProfileFailure);
     yield* browser.clearTabSession(tabSession).pipe(toBrowserProfileFailure);
   });
 
@@ -209,7 +212,7 @@ export function createBrowserProfileService({
   const closeProfileTabs = Effect.fn("BrowserProfiles.closeProfileTabs")(function* (profileIds: readonly string[]) {
     for (const profileId of profileIds) {
       for (const tabId of browser.tabIdsInSession({ kind: "profile", profileId }))
-        yield* browser.close(tabId).pipe(toBrowserProfileFailure);
+        yield* browser.close(tabId, "settings").pipe(toBrowserProfileFailure);
       yield* browser.releaseProfileProxy(profileId).pipe(toBrowserProfileFailure);
     }
   });
@@ -276,6 +279,17 @@ export function createBrowserProfileService({
         );
       return computerSummary(proxies.ensureComputer(memberId), memberId);
     });
+  });
+
+  const moveComputer = Effect.fn("BrowserProfiles.moveComputer")(function* (memberId: string, nextMemberId: string) {
+    const profileIds = yield* check(() => {
+      const proxy = proxies.list().find((entry) => entry.kind === "computer" && entry.memberId === memberId);
+      if (!proxy) return [];
+      proxies.moveComputer(memberId, nextMemberId);
+      browser.forgetProxyFailure(proxy.id);
+      return profilesOf(proxy.id, proxies.assignments());
+    });
+    yield* closeProfileTabs(profileIds);
   });
 
   const deleteProxy = Effect.fn("BrowserProfiles.deleteProxy")(function* ({
@@ -405,6 +419,7 @@ export function createBrowserProfileService({
       };
     },
     saveOwnComputer: (memberId) => serialized(saveOwnComputer(memberId)),
+    moveComputer: (memberId, nextMemberId) => serialized(moveComputer(memberId, nextMemberId)),
     saveProxy: (input) => serialized(saveProxy(input)),
     deleteProxy: (input) => serialized(deleteProxy(input)),
     setProfileProxy: (input) => serialized(setProfileProxy(input)),

@@ -21,9 +21,13 @@ export const messages = {
   "mobile.link.plugin.view": "Bekijk plug-in",
   "mobile.link.email.title": "Open deze e-mail op een computer",
   "mobile.link.email.description":
-    "De e-mailpagina staat in OpenBot op je computer. Je kunt de e-mail ook in een browser openen.",
+    "OpenBot kan deze e-mail nu niet op deze telefoon openen. Je kunt de e-mail wel in een browser openen.",
   "mobile.link.email.browser": "Openen in browser",
   "mobile.link.email.openFailed": "De e-mail kan niet in de browser worden geopend.",
+  "mobile.link.chat.signInTitle": "Log in om deze chat te openen",
+  "mobile.link.chat.signInDescription": "Scan de QR-code in OpenBot op je computer. Daarna wordt de chat geopend.",
+  "mobile.link.chat.noServer": "Je bent geen lid van de OpenBot-server van deze chat.",
+  "mobile.link.chat.localOnly": "Deze link werkt alleen op de computer waarop hij is gekopieerd.",
   "mobile.link.unavailable.title": "Link niet beschikbaar",
   "mobile.link.unavailable.description":
     "Deze link is ongeldig, niet meer beschikbaar of wordt niet ondersteund op mobiel.",
@@ -55,4 +59,24 @@ export const messages = {
   "mobile.link.template.error.loadFailed": "Kan de gedeelde agent niet lezen. Probeer opnieuw.",
   "mobile.link.template.error.unsupported":
     "Deze server kan geen gedeelde agents toevoegen. Werk OpenBot bij op de computer waarop de server draait.",
+  "mobile.link.mcpInstall.signInTitle": "Log in om deze MCP-server toe te voegen",
+  "mobile.link.mcpInstall.signInDescription":
+    "Scan de QR-code in OpenBot op je computer. Daarna kun je de MCP-server controleren voordat je hem toevoegt.",
+  "mobile.link.mcpInstall.description": "Een externe link vraagt om de MCP-server {name} op {url} toe te voegen.",
+  "mobile.link.mcpInstall.notSaved":
+    "OpenBot bewaart niets tot je de gegevens controleert en op de volgende pagina op Toevoegen tikt. Ga alleen verder als je deze link vertrouwt.",
+  "mobile.link.mcpInstall.server.title": "Toevoegen aan server",
+  "mobile.link.mcpInstall.server.footer": "Alleen servers waar je MCP-servers kunt beheren, staan in de lijst.",
+  "mobile.link.mcpInstall.server.none":
+    "Je kunt op je servers geen MCP-servers toevoegen. Vraag het aan een eigenaar of beheerder, of werk OpenBot op de server bij.",
+  "mobile.link.mcpInstall.refused.title": "Kan deze MCP-server niet toevoegen",
+  "mobile.link.mcpInstall.refused.config": "Deze link is beschadigd of heeft een indeling die OpenBot niet kan lezen.",
+  "mobile.link.mcpInstall.refused.name": "Deze link heeft geen geldige servernaam.",
+  "mobile.link.mcpInstall.refused.stdio":
+    "Deze link vraagt om een opdracht uit te voeren. Links kunnen alleen externe (HTTP) MCP-servers toevoegen. Voeg een opdracht handmatig toe in de serverinstellingen.",
+  "mobile.link.mcpInstall.refused.transport":
+    "Deze link gebruikt het SSE-transport. Links kunnen alleen MCP-servers met Streamable HTTP toevoegen.",
+  "mobile.link.mcpInstall.refused.credentials":
+    "Deze link bevat headers of omgevingswaarden, bijvoorbeeld sleutels. OpenBot neemt die niet over uit een link. Voeg de server handmatig toe.",
+  "mobile.link.mcpInstall.refused.url": "Deze link heeft geen geldig http- of https-serveradres.",
 } as const satisfies PartialTranslation<typeof source>;

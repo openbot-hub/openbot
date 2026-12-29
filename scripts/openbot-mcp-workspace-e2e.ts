@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentProviderId } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -15,7 +15,7 @@ await mkdir(home);
 const fake = await writeFakeCodex(join(root, "codex"), { deltas: 1, deltaMs: 1 });
 const executable = join(root, "bin", "opencode");
 Object.assign(process.env, fake.environment, { HOME: home, OPENBOT_OPENCODE_PATH: executable });
-const { installFakeAgent } = await import("./provider-fakes/host");
+const { installFakeAgent, waitForProvider } = await import("./provider-fakes/host");
 await installFakeAgent(executable, "opencode-compaction", { FAKE_LOG: join(root, "opencode.jsonl") });
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
@@ -73,6 +73,13 @@ const server = new OpenBotMcpServer(store.mcpRoot, {
   actions: () => actionFixture(agents, tables),
   turnAnswer: () => null,
 });
+const providerReady = (provider: AgentProviderId) =>
+  waitForProvider(
+    `${provider} to be ready`,
+    () =>
+      agents.getStatus().providers?.some((row) => row.id === provider && row.state === "available") &&
+      agents.listModels().some((model) => model.provider === provider),
+  );
 async function grant(name: string, agentIds: string[], actions: string[]) {
   const { connection } = await Effect.runPromise(
     server.manage({
@@ -113,7 +120,7 @@ async function grant(name: string, agentIds: string[], actions: string[]) {
 
 try {
   await runCauseEffect(agents.initialize());
-  await runCauseEffect(agents.ensureProvider("opencode"));
+  await providerReady("opencode");
   assert.equal(agents.newAgentProvider(), "opencode");
   const create = await grant("creator", [], ["agents"]);
   const input = { name: "Scout", requestId: "create-scout" };
@@ -124,6 +131,7 @@ try {
     assert.deepEqual(refused.content, [{ type: "text", text: "workspace_model_unavailable" }]);
     assert.equal(agents.listAgents().length, count);
     await runCauseEffect(agents.setProviderOn("codex", true));
+    await providerReady("codex");
     hideOnSetup = true;
     const changed = await create("create_agent", input);
     assert.equal(changed.isError, true);
