@@ -197,6 +197,33 @@ async function main() {
   };
 
   try {
+    const neverSeen = await tool({ action: "list_machines" });
+    const unknownRequester = await Effect.runPromise(
+      runUserComputerTool(hub, "unknown", AGENT, { action: "list_machines" }),
+    );
+    const scriptRequester = await Effect.runPromise(
+      runUserComputerTool(hub, "script", AGENT, { action: "list_machines" }),
+    );
+    check(
+      "before any computer is shared, the agent learns that the server has seen none; with no known requester, sharing is not blamed",
+      !neverSeen.success &&
+        text(neverSeen).includes("cannot reach a computer of the person") &&
+        text(neverSeen).includes("has not seen a shared computer of this person") &&
+        !unknownRequester.success &&
+        text(unknownRequester).includes("send the request again in a new message") &&
+        !text(unknownRequester).includes("Share this computer"),
+      { neverSeen, unknownRequester },
+    );
+    check(
+      "for a message from a local script, the agent names the script, does not blame sharing and keeps its own computer",
+      !scriptRequester.success &&
+        text(scriptRequester).includes("A local script sent this message") &&
+        text(scriptRequester).includes("use your own shell, files and browser") &&
+        text(scriptRequester).includes("in their own message in the OpenBot app") &&
+        !text(scriptRequester).includes("Share this computer"),
+      scriptRequester,
+    );
+
     client.reconcile();
     const announced = await until(() => shared() !== null);
     check(
@@ -217,6 +244,30 @@ async function main() {
         asked[0]?.agentName === "Ada" &&
         asked[0]?.serverName === "Team VPS",
       { ran, asked },
+    );
+
+    const channelQuestionsBefore = asked.length;
+    const channelResultsBefore = results();
+    const channelCalls = await Promise.all(
+      [{ action: "list_machines" }, { action: "run", command: "echo channel" }].map((args) =>
+        Effect.runPromise(runUserComputerTool(hub, [MEMBER_ID], AGENT, args, "channel")),
+      ),
+    );
+    const directList = await tool({ action: "list_machines" });
+    check(
+      "a channel turn reaches no computer and sends the agent to the direct chat, not to the sharing switch",
+      channelCalls.every(
+        (call) =>
+          !call.success &&
+          text(call).includes("does not work in a channel") &&
+          text(call).includes("direct chat") &&
+          !text(call).includes("Share this computer"),
+      ) &&
+        asked.length === channelQuestionsBefore &&
+        results() === channelResultsBefore &&
+        directList.success &&
+        text(directList).includes(machine.id),
+      { channelCalls, directList },
     );
 
     answers.push("deny");
@@ -368,6 +419,22 @@ async function main() {
       { slow, elapsed, pids, ended },
     );
 
+    const waits: string[] = [];
+    const noteWait = (name: string) => waits.push(name);
+    const questionsBeforeWait = asked.length;
+    const unanswered = Effect.runFork(
+      runUserComputerTool(hub, [MEMBER_ID], OTHER_AGENT, { action: "screenshot" }, "chat", false, noteWait),
+    );
+    const askedFirst = await until(() => asked.length === questionsBeforeWait + 1);
+    const quietAtFirst = waits.length === 0;
+    const noted = await until(() => waits.length > 0);
+    await Effect.runPromise(Fiber.interrupt(unanswered));
+    check(
+      "while a question stays open on the computer, the chat is told once which computer to look at, and not at once",
+      askedFirst && quietAtFirst && noted && waits.length === 1 && waits[0] === machine.name,
+      { askedFirst, quietAtFirst, waits },
+    );
+
     const picture = await tool({ action: "screenshot" });
     const opening = await tool({ action: "open", target: "https://example.com/" });
     check(
@@ -464,11 +531,22 @@ async function main() {
     client.reconcile();
     await until(() => shared()?.access === "full");
     const before = asked.length;
-    const fullRun = await tool({ action: "run", command: "echo full" });
+    const fullWaits: string[] = [];
+    const fullRun = await Effect.runPromise(
+      runUserComputerTool(
+        hub,
+        [MEMBER_ID],
+        AGENT,
+        { action: "run", command: "sleep 4; echo full" },
+        "chat",
+        false,
+        (name) => fullWaits.push(name),
+      ),
+    );
     check(
-      "with full access the host sees the mode and no question is shown",
-      fullRun.success && text(fullRun).includes("full") && asked.length === before,
-      { fullRun, questions: asked.length - before },
+      "with full access the host sees the mode, no question is shown and a slow command gives the chat no wait line",
+      fullRun.success && text(fullRun).includes("full") && asked.length === before && fullWaits.length === 0,
+      { fullRun, questions: asked.length - before, fullWaits },
     );
 
     const refreshPresence = () => {
@@ -501,9 +579,10 @@ async function main() {
     socketOpen = true;
     refreshPresence();
     check(
-      "when the live connection does not come back within the reconnect wait, the action fails with not-shared and the host forgets the computer",
+      "when the live connection does not come back within the reconnect wait, the action fails, the agent hears that the server lost the computer, and the host forgets it",
       !neverDelivered.success &&
-        text(neverDelivered).includes("does not share a computer") &&
+        text(neverDelivered).includes("the server lost it") &&
+        text(neverDelivered).includes("Do not tell them to change a setting now") &&
         neverDeliveredElapsed >= 2_900 &&
         forgottenAfterWait &&
         shared() !== null,
@@ -523,7 +602,10 @@ async function main() {
     const shareEnded = sharePid !== null && (await until(() => !alive(sharePid)));
     check(
       "turning sharing off after a failed presence post still stops a running command and its process, and the agent gets not-shared",
-      blipped && !sharingStopped.success && text(sharingStopped).includes("does not share a computer") && shareEnded,
+      blipped &&
+        !sharingStopped.success &&
+        text(sharingStopped).includes("cannot reach a computer of the person") &&
+        shareEnded,
       { sharingStopped, sharePid, shareEnded, blipped },
     );
 
@@ -547,7 +629,7 @@ async function main() {
         dialogClosed &&
         neverRan &&
         !stopped.success &&
-        text(stopped).includes("does not share a computer") &&
+        text(stopped).includes("cannot reach a computer of the person") &&
         shared() === null,
       { stopped, dialogOpen, dialogClosed, neverRan },
     );
@@ -557,6 +639,67 @@ async function main() {
       "while sharing is off the agent gets not-shared and no command reaches the computer",
       !afterStop.success && text(afterStop) === text(stopped),
       { afterStop },
+    );
+
+    const otherMember = await Effect.runPromise(
+      runUserComputerTool(hub, ["member-other"], AGENT, { action: "list_machines" }),
+    );
+    const now = Date.now;
+    Date.now = () => now() + 12 * 60_000;
+    const laterStop = await tool({ action: "list_machines" });
+    Date.now = now;
+    check(
+      "after a computer is lost, its member's agent learns its name, how long ago and to wait after a recent loss; another member learns nothing of it",
+      text(afterStop).includes(`"${machine.name}" less than a minute ago`) &&
+        text(afterStop).includes("try again in about a minute") &&
+        text(laterStop).includes(`"${machine.name}" 12 min ago`) &&
+        !text(laterStop).includes("try again in about a minute") &&
+        !text(otherMember).includes(machine.name) &&
+        text(otherMember).includes("has not seen a shared computer of this person"),
+      { afterStop, laterStop, otherMember },
+    );
+
+    const sentHere = await Effect.runPromise(
+      runUserComputerTool(hub, [MEMBER_ID], AGENT, { action: "screenshot" }, "chat", true),
+    );
+    const namedComputer = await Effect.runPromise(
+      runUserComputerTool(
+        hub,
+        [MEMBER_ID],
+        AGENT,
+        { action: "screenshot", machine: "Office Linux workstation" },
+        "chat",
+        true,
+      ),
+    );
+    const sentHereList = await Effect.runPromise(
+      runUserComputerTool(hub, [MEMBER_ID], AGENT, { action: "list_machines" }, "chat", true),
+    );
+    check(
+      "with no shared computer, list_machines from the computer that runs the agent gives both the own-computer text and the steps to share another computer",
+      !sentHereList.success &&
+        text(sentHereList).includes("you already run on that computer") &&
+        text(sentHereList).includes("Your computer, and make sure that Share this computer with agents is on"),
+      { sentHereList },
+    );
+    check(
+      "with no shared computer, a message typed on the computer that runs the agent gets the own-computer text, and a request for another named computer still gets not-shared",
+      !sentHere.success &&
+        text(sentHere).includes("you already run on that computer") &&
+        !namedComputer.success &&
+        text(namedComputer) === text(stopped),
+      { sentHere, namedComputer },
+    );
+
+    settings.sharing = true;
+    client.reconcile();
+    const cameBack = await until(() => shared() !== null);
+    check(
+      "a computer that comes back is listed and is no longer lost",
+      cameBack &&
+        (await tool({ action: "list_machines" })).success &&
+        !hub.lostComputers(MEMBER_ID).some(({ name }) => name === machine.name),
+      { computers: hub.computers(MEMBER_ID), lost: hub.lostComputers(MEMBER_ID) },
     );
   } finally {
     client.dispose();
