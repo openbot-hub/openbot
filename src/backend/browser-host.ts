@@ -2855,6 +2855,15 @@ export class BrowserHost {
                 args.tabId,
                 (_tab, keepQueueBlocked) =>
                   Effect.gen({ self: this }, function* () {
+                    const checkMovedInPage = Effect.gen(function* () {
+                      movedInPage = yield* boundEngineOperation(
+                        tab,
+                        entry.fieldsGone(),
+                        10_000,
+                        "Authentication field check timed out.",
+                        keepQueueBlocked,
+                      ).pipe(Effect.catch(() => Effect.succeed(false)));
+                    });
                     const requirePageMovedOn = Effect.fnUntraced(function* (
                       error: BrowserOperationError,
                       typedAt: number,
@@ -2863,13 +2872,7 @@ export class BrowserHost {
                         yield* waitForNewDocument(newDocumentWaitMs(error, Date.now() - typedAt));
                       if (protection.replaced && !leaked) return;
                       if (leaked || contents.isDestroyed() || contents.getURL() === addressBefore) return yield* error;
-                      movedInPage = yield* boundEngineOperation(
-                        tab,
-                        entry.fieldsGone(),
-                        10_000,
-                        "Authentication field check timed out.",
-                        keepQueueBlocked,
-                      ).pipe(Effect.catch(() => Effect.succeed(false)));
+                      yield* checkMovedInPage;
                       if (!movedInPage && !protection.replaced) return yield* error;
                     });
                     yield* boundEngineOperation(
@@ -2886,6 +2889,8 @@ export class BrowserHost {
                       ),
                     );
                     if (!protection.replaced && !leaked && !movedInPage) yield* waitForNewDocument();
+                    const stillOpen = !protection.replaced && !leaked && !contents.isDestroyed();
+                    if (questionCancelled && stillOpen && contents.getURL() !== addressBefore) yield* checkMovedInPage;
                     if (!protection.replaced) {
                       const cleared = yield* boundEngineOperation(
                         tab,

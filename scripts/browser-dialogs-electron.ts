@@ -89,6 +89,8 @@ const SIGN_IN_DIALOG_SCRIPTS = {
   answered:
     "if (confirm('answered first?') && confirm('answered second?')) form.submit(); else document.title = 'cancelled';",
   optional: "confirm('optional?'); form.submit();",
+  inPage:
+    "confirm('in page?'); fetch('/done').then(() => { history.pushState(null, '', '/home'); document.body.textContent = 'Home'; document.title = 'home'; });",
   pressed: "alert('pressed ' + document.getElementById('pw').value); document.title = 'refused';",
 } as const;
 type SignInDialogKind = keyof typeof SIGN_IN_DIALOG_SCRIPTS;
@@ -101,7 +103,7 @@ document.getElementById('user').onclick = () => { window.clicks += 1; };
 document.getElementById('go').onclick = () => { ${SIGN_IN_DIALOG_SCRIPTS[kind]} };</script>`;
 const signInDialogKind = (url: string | undefined) =>
   z
-    .enum(["unanswered", "answered", "optional", "pressed"])
+    .enum(["unanswered", "answered", "optional", "inPage", "pressed"])
     .safeParse(url?.startsWith("/sign-in-dialog/") ? url.slice("/sign-in-dialog/".length) : undefined).data;
 
 let passwordChecks = 0;
@@ -578,6 +580,13 @@ async function main(): Promise<void> {
         recordCases("sign-in-question-optional-still-signs-in");
       };
 
+      const inPage = async () => {
+        const { contents, outcome } = await signIn("inPage");
+        assert.equal(await title(contents), "home");
+        assert.equal(submitted(outcome), "submitted");
+        recordCases("sign-in-question-single-page-still-signs-in");
+      };
+
       const pressed = async () => {
         const box = boxShowing(`pressed ${SIGN_IN_PASSWORD}`);
         const { contents, secret, outcome } = await signIn("pressed");
@@ -589,7 +598,7 @@ async function main(): Promise<void> {
         recordCases("sign-in-alert-after-person-key-closed");
       };
 
-      await Promise.all([unanswered(), answered(), optional(), pressed()]);
+      await Promise.all([unanswered(), answered(), optional(), inPage(), pressed()]);
     }
 
     {
