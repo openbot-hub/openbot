@@ -9,6 +9,7 @@ private typealias CarStepCompletion = (Bool, Error?) -> Void
 private struct CarStep {
   let name: String
   let run: (CPInterfaceController, @escaping CarStepCompletion) -> Bool
+  let applied: (CPInterfaceController) -> Bool
   let finished: (Bool) -> Void
   var retries = 2
 }
@@ -115,7 +116,7 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
     }
     let template = CPAlertTemplate(titleVariants: alert.titles, actions: [action])
     dismissPresented()
-    change("show the alert") { controller, done in
+    change("show the alert", applied: { $0.presentedTemplate === template }) { controller, done in
       controller.presentTemplate(template, animated: true, completion: done)
       return true
     }
@@ -123,11 +124,12 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
 
   private func change(
     _ name: String,
+    applied: @escaping (CPInterfaceController) -> Bool = { _ in false },
     finished: @escaping (Bool) -> Void = { _ in },
     run: @escaping (CPInterfaceController, @escaping CarStepCompletion) -> Bool
   ) {
     guard interfaceController != nil else { return }
-    steps.append(CarStep(name: name, run: run, finished: finished))
+    steps.append(CarStep(name: name, run: run, applied: applied, finished: finished))
     runNextStep()
   }
 
@@ -140,6 +142,10 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
   private func runNextStep() {
     while !stepRuns, let controller = interfaceController, !steps.isEmpty {
       let step = steps.removeFirst()
+      if step.applied(controller) {
+        step.finished(true)
+        continue
+      }
       stepNumber += 1
       let number = stepNumber
       stepRuns = true
@@ -158,7 +164,7 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
 
   private func finish(_ step: CarStep, number: Int, done: Bool, reason: String) {
     guard stepRuns, number == stepNumber else { return }
-    if done {
+    if done || interfaceController.map(step.applied) == true {
       stepRuns = false
       step.finished(true)
       runNextStep()
@@ -248,7 +254,11 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
   private func showRoot(
     _ name: String, _ template: CPTemplate, wanted: @escaping () -> Bool, failed: @escaping () -> Void
   ) {
-    change(name, finished: { done in if !done, wanted() { failed() } }) { controller, done in
+    change(
+      name,
+      applied: { $0.templates.contains { $0 === template } },
+      finished: { done in if !done, wanted() { failed() } }
+    ) { controller, done in
       guard wanted() else { return false }
       controller.setRootTemplate(template, animated: false, completion: done)
       return true
@@ -312,6 +322,7 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
     fillServers(snapshot)
     change(
       "open the servers",
+      applied: { $0.templates.contains { $0 === list } },
       finished: { [weak self] done in if !done, self?.serverList === list { self?.serverList = nil } }
     ) { [weak self] controller, done in
       guard self?.serverList === list else { return false }
@@ -469,6 +480,7 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
     let animated = previous == nil || previousSession != screen.session
     change(
       "open the voice screen",
+      applied: { $0.templates.contains { $0 === template } },
       finished: { [weak self] done in
         guard let self, self.voice === template else { return }
         guard done else {
@@ -533,6 +545,7 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
     shownSheet = sheet.id
     change(
       "show the answers",
+      applied: { $0.presentedTemplate === template },
       finished: { [weak self] done in if !done, self?.shownSheet == sheet.id { self?.shownSheet = nil } }
     ) { [weak self] controller, done in
       guard self?.shownSheet == sheet.id else { return false }
