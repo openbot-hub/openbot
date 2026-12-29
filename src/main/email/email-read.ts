@@ -27,6 +27,7 @@ const SOURCE_BATCH_BYTES = 8 * 1024 * 1024;
 const SENT_REPLY_LIMIT = 50;
 const SENT_SEARCH_IDS = 10;
 const REPLY_SEARCH_TIMEOUT_MS = 30_000;
+const HEADER_SEARCH_MESSAGES = 100_000;
 const REPLY_HEADER_FIELDS = {
   uid: true,
   envelope: true,
@@ -433,17 +434,12 @@ function sameSearch(left: readonly string[], right: readonly string[]): boolean 
   return known.size === other.length && other.every((id) => known.has(id));
 }
 
-function replySearches(
-  session: ImapSession,
-  ids: readonly string[],
-  threads: readonly string[],
-  confirmNoReply: boolean,
-): SearchObject[][] {
+function replySearches(ids: readonly string[], threads: readonly string[], confirmNoReply: boolean): SearchObject[][] {
   const byHeader = ids.flatMap((id): SearchObject[] => [
     { header: { "in-reply-to": id } },
     { header: { references: id } },
   ]);
-  if (!isGmail(session.client) || threads.length === 0) return [byHeader];
+  if (threads.length === 0) return [byHeader];
   const byThread = threads.slice(0, SENT_SEARCH_IDS).map((threadId): SearchObject => ({ threadId }));
   return confirmNoReply ? [byThread, byHeader] : [byThread];
 }
@@ -455,16 +451,16 @@ const findReplies = Effect.fn("EmailRead.replies")(function* (
   threads: readonly string[] | null,
   confirmNoReply: boolean,
 ) {
-  if (threads === null && isGmail(session.client)) return null;
   const searched = searchedIds(ids);
   if (searched.length === 0) return [];
   const wanted = new Set(searched.map((id) => id.toLowerCase()));
-  return yield* session.withMailbox(folderPath, () =>
+  return yield* session.withMailbox(folderPath, (mailbox) =>
     Effect.gen(function* () {
-      for (const terms of replySearches(session, searched, threads ?? [], confirmNoReply)) {
+      const byThread = isGmail(session.client) && mailbox.exists > HEADER_SEARCH_MESSAGES;
+      if (byThread && threads === null) return null;
+      for (const terms of replySearches(searched, byThread ? (threads ?? []) : [], confirmNoReply)) {
         const found = yield* session.call((client) => client.search({ or: terms }, { uid: true }));
-        if (found === false) return yield* Effect.fail(emailError("server"));
-        const newest = [...(found ?? [])].sort((left, right) => right - left).slice(0, SENT_REPLY_LIMIT);
+        const newest = [...(found || [])].sort((left, right) => right - left).slice(0, SENT_REPLY_LIMIT);
         if (newest.length === 0) continue;
         const fetched = yield* session.call((client) => client.fetchAll(newest, REPLY_HEADER_FIELDS, { uid: true }));
         const replies = fetched
