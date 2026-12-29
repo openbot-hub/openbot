@@ -1619,6 +1619,128 @@ async function programReplacedOutsideOpenBot() {
   }
 }
 
+async function signInChangesWhileStopped() {
+  const cases = [
+    { name: "stopped-plan", key: null, addsAccount: false },
+    { name: "stopped-added", key: null, addsAccount: true },
+    { name: "stopped-key", key: KEY, addsAccount: false },
+  ];
+  await writeFile(
+    codexExecutable,
+    fakeCodexProgram({
+      logPath: codexLog,
+      callMark: "CODEX-CALL",
+      models: [{ model: CODEX_MODEL, displayName: "Luna" }],
+    }),
+    { mode: 0o755 },
+  );
+  for (const { name, key, addsAccount } of cases) {
+    writeSignIn(`rt-${name}`);
+    serve({ ...FIRST_PARTY_ACCOUNT, subscriptionType: "Claude Max" }, [SONNET, OLDER_SONNET]);
+    const idleRelease = { afterMs: Number.MAX_SAFE_INTEGER, checkMs: 100 };
+    const service = await openService(name, key, {}, idleRelease, ["claude", "codex"]);
+    try {
+      const added = addsAccount ? await service.addPlanAccount() : key ? CLAUDE_API_KEY_ACCOUNT_ID : null;
+      await runCauseEffect(service.agents.initialize());
+      const own = await service.create("Own", `OWN-${name}`, OLDER_SONNET);
+      await waitFor("Codex to list its model", () => service.agents.listModels().some(({ id }) => id === CODEX_MODEL));
+      const createCaller = (callerName: string) =>
+        runCauseEffect(
+          service.agents.createAgent({
+            name: callerName,
+            description: callerName,
+            avatarSeed: callerName.toLowerCase(),
+            avatarHue: null,
+            initialMessage: "CODEX-FIRST",
+            provider: "codex",
+            model: CODEX_MODEL,
+          }),
+        );
+      const callers = [await createCaller("Caller"), await createCaller("Second")];
+      const answers = () => readJsonLines<unknown>(codexLog).map((entry) => JSON.stringify(entry));
+      const callFromCodex = async (tool: string, args: DynamicRecord, from = callers.slice(0, 1)) => {
+        const answered = answers().length;
+        const call = JSON.stringify({ __tool: tool, ...args });
+        await Promise.all(
+          from.map(({ id }) =>
+            runCauseEffect(service.agents.sendMessage({ agentId: id, text: `CODEX-CALL <<ARGS${call}ARGS>>` })),
+          ),
+        );
+        await waitFor(`the answers of ${tool}`, () => answers().length >= answered + from.length);
+        return answers().slice(answered);
+      };
+      const ownState = () => service.account(DEFAULT_PROVIDER_ACCOUNT_ID)?.state;
+      const listModels = () => callFromCodex("list_models", { provider: "claude" }, callers);
+      const stopClaude = async () => {
+        let stopped = false;
+        const stopTee = teeLogLines(["provider-runtime"], (line) => {
+          stopped ||= line.includes("Stopped an idle provider CLI.") && line.includes("claude");
+        });
+        idleRelease.afterMs = 0;
+        await waitFor("the idle Claude to stop", () => stopped);
+        idleRelease.afterMs = Number.MAX_SAFE_INTEGER;
+        stopTee();
+      };
+
+      await stopClaude();
+      const sessions = service.starts();
+      await listModels();
+      pass(
+        `${name}: list_models keeps a signed-in Claude stopped and connected`,
+        ownState() === "connected" && service.starts() === sessions,
+        { state: ownState(), sessions, now: service.starts() },
+      );
+
+      writeSignIn("");
+      await callFromCodex("list_models", { provider: "codex" });
+      pass(`${name}: list_models for Codex does not check Claude`, ownState() === "connected", ownState());
+      const signedOut = await listModels();
+      const update = await callFromCodex("update_agents", { agentIds: [own], model: SONNET });
+      if (added) {
+        pass(
+          `${name}: list_models shows the own sign-in as ended and keeps the other account`,
+          ownState() === "signed-out" && service.account(added)?.state === "connected" && service.starts() === sessions,
+          { signedOut, accounts: service.claude()?.accounts },
+        );
+      } else {
+        pass(
+          `${name}: list_models says that Claude needs a sign-in`,
+          signedOut.length === 2 && signedOut.every((answer) => answer.includes("sign-in-required")),
+          signedOut,
+        );
+        pass(
+          `${name}: update_agents refuses the switch and keeps the model`,
+          service.store.get(own)?.model === OLDER_SONNET,
+          update,
+        );
+      }
+
+      writeSignIn(`rt-back-${name}`);
+      const back = await listModels();
+      pass(
+        `${name}: list_models shows Claude as connected after the sign-in returns`,
+        ownState() === "connected" && back.every((answer) => answer.includes(SONNET)),
+        { state: ownState(), back },
+      );
+      if (added) continue;
+
+      writeSignIn("");
+      await runCauseEffect(service.agents.restartProvider("claude"));
+      await waitFor("Claude to need a sign-in", () => service.claude()?.state === "sign-in-required");
+      writeSignIn(`rt-restarted-${name}`);
+      const restarted = await listModels();
+      pass(
+        `${name}: list_models finds the sign-in that returns after a start with no sign-in`,
+        ownState() === "connected" && restarted.every((answer) => answer.includes(SONNET)),
+        { state: ownState(), restarted },
+      );
+    } finally {
+      await service.close();
+      await rm(servedFile, { force: true });
+    }
+  }
+}
+
 const { apiKeySet, apiKeyClear } = PROVIDERS_ADMIN_ROUTES;
 const NEW_KEY = `${KEY}-new`;
 const LOST_WORK_NOTE = "This background work stopped";
@@ -2001,6 +2123,7 @@ try {
   await plansWithTheirOwnList();
   await addedAccountModels();
   await programReplacedOutsideOpenBot();
+  await signInChangesWhileStopped();
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

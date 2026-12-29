@@ -283,6 +283,7 @@ export class QueueControls {
           context.delivery.sender.kind === "routine" ? this.#routines.runForDelivery(input.deliveryId) : null;
         const routineTurn =
           this.#hooks.routineRunsTurn(agent, publicThreadId, turnId) ||
+          this.#routines.answersWorkflowStep(input.deliveryId) ||
           Boolean(routineRun && this.#routines.cards.route(routineRun));
         const turnModel = this.#drain.modelForTurn(agent.id, turnId) ?? agent.model;
         if (!this.#endpoints.servesClient(turnModel, client.provider, this.#providers.configRevision(client)))
@@ -423,6 +424,7 @@ export class QueueControls {
               sender: this.#mailbox.senderMember(context.delivery.messageId),
               senderRole: this.#hooks.senderRole(this.#mailbox.senderMember(context.delivery.messageId)?.id),
               closedQuestions: this.#hooks.closedQuestions(input.deliveryId),
+              answeredWorkflowStep: this.#routines.answeredWorkflowStep(input.deliveryId),
               chatGuidance: !routineTurn && publicThreadId === agent.threadId ? this.#hooks.chatGuidance : undefined,
               steerFramedAsUser: provider === "claude",
               steersQuietTurn,

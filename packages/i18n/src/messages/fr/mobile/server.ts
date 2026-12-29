@@ -671,7 +671,7 @@ export const messages = {
     "Mettez à jour OpenBot sur ce serveur pour changer sa limite de fils ici.",
   "mobile.server.settings.agentTaskLimit": "Fils en parallèle par agent",
   "mobile.server.settings.agentTaskLimitDescription":
-    "Le nombre de fils que chaque agent sans limite propre peut exécuter en même temps.",
+    "Le nombre de fils que chaque agent sans limite propre peut exécuter en même temps. Au-delà de 8, un agent peut aussi lancer lui-même plus de fils.",
   "mobile.server.settings.agentTaskLimitDefault": "Par défaut ({count})",
   "mobile.server.settings.agentLimit": "Agents sur ce serveur",
   "mobile.server.settings.agentLimitDescription": {

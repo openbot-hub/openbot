@@ -621,7 +621,8 @@ export const messages = {
   "mobile.server.settings.turnLimitsSaveFailed": "ไม่สามารถบันทึกขีดจำกัดเธรดได้ ลองอีกครั้ง",
   "mobile.server.settings.turnLimitsUnsupported": "อัปเดต OpenBot บนเซิร์ฟเวอร์นี้เพื่อเปลี่ยนขีดจำกัดเธรดจากที่นี่",
   "mobile.server.settings.agentTaskLimit": "เธรดคู่ขนานต่อเอเจนต์",
-  "mobile.server.settings.agentTaskLimitDescription": "จำนวนเธรดที่เอเจนต์แต่ละตัวรันพร้อมกันได้ เมื่อเอเจนต์ไม่มีขีดจำกัดของตัวเอง",
+  "mobile.server.settings.agentTaskLimitDescription":
+    "จำนวนเธรดที่เอเจนต์แต่ละตัวรันพร้อมกันได้ เมื่อเอเจนต์ไม่มีขีดจำกัดของตัวเอง หากตั้งค่ามากกว่า 8 เอเจนต์จะเริ่มเธรดเองได้มากขึ้นด้วย",
   "mobile.server.settings.agentTaskLimitDefault": "ค่าเริ่มต้น ({count})",
   "mobile.server.settings.agentLimit": "เอเจนต์บนเซิร์ฟเวอร์นี้",
   "mobile.server.settings.agentLimitDescription": { other: "จำนวนเอเจนต์ที่เซิร์ฟเวอร์นี้มีได้ ขณะนี้มีเอเจนต์ {count} ตัว" },

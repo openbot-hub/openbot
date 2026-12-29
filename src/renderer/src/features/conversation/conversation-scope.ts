@@ -2011,6 +2011,7 @@ export function createConversationViewScope(props: ConversationProps) {
   let answerStartFrame: number | undefined;
   let answerStop: { answerId: string; waitingIds: ReadonlySet<string> } | undefined;
   function followSentMessage(): void {
+    readingPlace.forget();
     setStickToLatest(true);
     stopChatGlides();
     sentMessagePinUntil = performance.now() + SENT_MESSAGE_PIN_MS;

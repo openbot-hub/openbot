@@ -1118,7 +1118,9 @@ plus `inactive_file`, half of `active_file` and `slab_reclaimable` from `memory.
 takes that file cache and the reclaimable dentry and inode cache back before the OOM killer acts.
 The other half of the active cache counts as used, because it can
 be program code that runs). Each turn that started in the last 60 s counts 300 MB more, so routines that start together
-do not all pass the check before their processes grow. A start that fails counts nothing.
+do not all pass the check before their processes grow. A start that fails counts nothing. A turn that
+ended stops counting at the next reading, because that reading includes the memory that its process
+still holds.
 
 | Level | When | What happens |
 | --- | --- | --- |
@@ -1830,13 +1832,13 @@ and the cancel terms of a 12-month order.
 
 #### Automatic refill
 
-The production Worker keeps 3 free machines of `VPS01` (Starter) and of `VPS03` (Pro) in the pool. It
+The production Worker keeps 3 free machines of `VPS01` (Starter) and 1 free machine of `VPS03` (Pro) in the pool. It
 counts each free machine of the product that is ready at any provider (it asked for a server in the
 last 150 seconds) in a location of a euro purchase (`poolLocations("eur")`), and each of its own Contabo
 machines that Contabo shows alive and that has not asked for a server since its self-prepare. A free machine that is neither, such as a Leaseweb VPS that waits for `prepare` or
 a Contabo machine that is `stopped` or in `error`, does not count, and a dead Contabo machine of the
 Worker is named in a pool alert once an hour. It never buys `VPS02`. Decided by the developer on
-2026-12-02, with no daily limit on orders. Each run of the 5-minute cron (`refillContaboPool` in
+2026-12-02 (no daily limit on orders) and on 2026-12-29 (1 `VPS03` instead of 3). Each run of the 5-minute cron (`refillContaboPool` in
 `apps/auth-api/src/server/contabo-pool-refill.ts`) holds a 10-minute lease in
 `hosted_pool_refill_lease`, so two runs never buy at the same time, and:
 

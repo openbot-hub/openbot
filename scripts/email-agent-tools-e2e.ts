@@ -180,6 +180,7 @@ const live: {
   sendError: EmailErrorCode | null;
   refusals: EmailErrorCode[];
   lateAnswers: boolean;
+  stepId: string | null;
   shownSender: string | null | undefined;
   staleTotals: boolean;
   requestedByAdministrator: boolean;
@@ -194,6 +195,7 @@ const live: {
   sendError: null,
   refusals: [],
   lateAnswers: false,
+  stepId: null,
   shownSender: undefined,
   staleTotals: false,
   requestedByAdministrator: true,
@@ -670,13 +672,20 @@ const snapshot: ConversationSnapshot = {
 };
 const retryDelays = [20, 20, 20];
 const lateAnswers: string[] = [];
+const answeredSteps: (string | undefined)[] = [];
 const registry = new AttentionRegistry({
   ...idleAttentionOptions,
   autoAnswerRetryDelaysMs: retryDelays,
   userAnswerLimitMs: 50,
   lateAnswerTarget: () => (live.lateAnswers ? {} : null),
-  sendLateAnswer: (_agentId, _target, text) => {
+  routines: {
+    ...idleAttentionOptions.routines,
+    workflowStepOfTurn: () => live.stepId,
+    workflowStepRuns: (stepId) => stepId === live.stepId,
+  },
+  sendLateAnswer: (_agentId, target, text) => {
     lateAnswers.push(text);
+    answeredSteps.push(target.workflowStepId);
     changed();
   },
   conversation: {
@@ -1620,6 +1629,28 @@ try {
     assert.equal(calls.tries, card.before.tries + 1);
     assert.equal(closed.outcome, sourceText("status.agent.emailNotSent", { reason: sourceText("error.email.auth") }));
     return closed;
+  });
+
+  await step("a failed automatic send goes to the workflow step that waits for the card", async () => {
+    const result = await plan({ to: ["dana@client.test"], subject: "Step", text: "News." });
+    assert.ok(result.kind === "confirm");
+    live.lateAnswers = true;
+    live.stepId = "step-email";
+    live.sendError = "auth";
+    const answered = answeredSteps.length;
+    const card = showCard(result.card, result.letter, false, 100);
+    registry.releaseForUserMessage(AGENT, THREAD, `turn-${card.id}`, false);
+    assert.equal(registry.workflowStepCard("step-email"), "open");
+    await waitFor("the failure to reach the agent", () => answeredSteps.length > answered || undefined);
+    const sent = answeredSteps.at(-1);
+    const whileSent = registry.workflowStepCard("step-email");
+    registry.workflowStepAnswerEnded("step-email", true);
+    const afterwards = registry.workflowStepCard("step-email");
+    live.lateAnswers = false;
+    live.stepId = null;
+    live.sendError = null;
+    assert.deepEqual({ sent, whileSent, afterwards }, { sent: "step-email", whileSent: "open", afterwards: null });
+    return { sent, text: lateAnswers.at(-1) };
   });
 
   await step("an email that may be sent is never sent again", async () => {

@@ -291,6 +291,9 @@ export const messages = {
   "status.agent.health.submit": "Отправить",
   "status.agent.health.shared": "Данные о здоровье отправлены",
   "status.agent.health.saved": "Сохранено в «Здоровье»",
+  "status.agent.health.lateDenied": "Нет разрешения в «Здоровье»: {entries}",
+  "status.agent.health.lateFailed": "Не сохранено в «Здоровье»: {entries}",
+  "status.agent.health.lateTyped": "Ответ введён в карточке. Спросите меня о нём в этом чате.",
   "status.agent.nextStepContinues": "Агент остановился перед следующим шагом. Он продолжает ({current} из {limit}).",
   "status.agent.planContinues": "В плане есть незавершённые шаги. Агент продолжает ({current} из {limit}).",
   "status.agent.planStopped":

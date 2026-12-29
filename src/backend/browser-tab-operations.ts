@@ -489,6 +489,7 @@ export const runTabAction = Effect.fn("BrowserTab.action")(
           const timeoutMessage = `Browser ${action} timed out.`;
           let actionRecorded = false;
           let dispatched = false;
+          let documentAtClick: number | undefined;
           let cancellationConfirmed = false;
           let pageKeepsLoading = false;
           let pageSettled = false;
@@ -510,6 +511,7 @@ export const runTabAction = Effect.fn("BrowserTab.action")(
                   deadline,
                   () => {
                     dispatched = true;
+                    if (action === "click") documentAtClick = tab.engine.documentGeneration;
                   },
                   () => {
                     pageKeepsLoading = true;
@@ -578,7 +580,14 @@ export const runTabAction = Effect.fn("BrowserTab.action")(
                     const cause = error instanceof TimeoutError ? error : error.cause;
                     if (!isTimeoutError(cause)) return yield* browserFailure(cause);
                     stalledSettle = settle;
-                    if (tab.contents.isLoading()) yield* tab.engine.stopLoading().pipe(Effect.ignore);
+                    if (!tab.contents.isLoading()) return;
+                    if (
+                      documentAtClick !== undefined &&
+                      tab.engine.documentArrived &&
+                      tab.engine.documentGeneration > documentAtClick
+                    )
+                      pageKeepsLoading = true;
+                    else yield* tab.engine.stopLoading().pipe(Effect.ignore);
                   }),
                 ),
               );
@@ -605,6 +614,7 @@ export const runTabAction = Effect.fn("BrowserTab.action")(
           }).pipe(
             Effect.onInterrupt(() =>
               Effect.sync(() => {
+                if (action === "click") pageKeepsLoading = false;
                 cancellationConfirmed = tab.engine.cancelPendingCommands();
                 if (cancellationConfirmed) completion.interruptUnsafe();
                 keepQueueBlocked(Fiber.await(completion));

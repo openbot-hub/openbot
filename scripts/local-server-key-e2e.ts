@@ -183,6 +183,7 @@ async function child(userData: string) {
       members: { answer: () => false },
       marketplace: { answer: () => false, setSignedIn: () => {} },
       setTelemetryOff: () => Effect.void,
+      recheckComputerUse: () => undefined,
       publisher: {
         publish: () => Effect.sync(() => writeFileSync(publishedMark, "")),
         unpublish: () => Effect.sync(() => rmSync(publishedMark, { force: true })),

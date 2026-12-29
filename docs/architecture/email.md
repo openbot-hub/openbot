@@ -152,12 +152,50 @@ Each request uses HTTPS only, a 5 s deadline and a size limit. The parser takes 
 `smtp` servers with SSL or STARTTLS.
 
 `auth` tells the form what to show: `password`, `app-password` (a link to `helpUrl`) or `oauth-only`
-(Outlook.com and Microsoft 365, which refuse basic sign-in; the form stops there).
+(Outlook.com and Microsoft 365, which refuse basic sign-in). The form has the same shape for each kind:
+address, password row, one button. With `oauth-only` and `signIn: "microsoft"`, the password row says that
+the user enters the password on the Microsoft page, and Connect opens that page. An older host does not
+send `signIn`, so the form stops there. See [Microsoft sign-in](#microsoft-sign-in).
 
 A refused sign-in at an `app-password` provider has the code `app-password`, also when the user name is
 wrong. The connect form shows `error.email.appPasswordRefused` for that code, because it has the user
 name field. A saved mailbox shows `error.email.appPassword`. The host sends the English of that text to
 released clients, so do not change it.
+
+## Microsoft sign-in
+
+Outlook.com, Hotmail, Live and Microsoft 365 mailboxes use the same IMAP and SMTP code as each other
+mailbox, but with an OAuth token (XOAUTH2) in place of a password. There is no Microsoft Graph mail
+adapter: Graph only sends, and only when SMTP is off.
+
+- `email-microsoft.ts` has the authorize page, the token requests and the token cache. It uses the
+  public Entra client of the Outlook apps (`MICROSOFT_CLIENT_ID`) with PKCE, and the loopback address
+  `http://127.0.0.1:28417/mcp-auth`. It asks for `IMAP.AccessAsUser.All`, `SMTP.Send` and the Graph scope
+  `Mail.Send`. Microsoft gives a token for one resource at a time, so each resource has its own refresh.
+- The host makes the page (`EmailService.startSignIn`), keeps the PKCE verifier and redeems the code. A
+  client only opens the page and returns the callback, so it never sees a token.
+- The local app and a joined server use one path. `SignInRelayHost.startEmail` holds the flow, and
+  `SignInRelayClient` opens the page and gets the callback. On a joined server the flow starts at
+  `POST /v1/email/sign-in` (owners and admins) and continues on the `sign-in-relay-v1` routes. The web
+  client cannot listen on the loopback address, so its user pastes the last address of the browser.
+- The host connects to IMAP, opens INBOX and tests SMTP before it saves the mailbox. The servers come
+  from the presets, never from the client, so a token goes only to Microsoft. Microsoft refuses a token
+  of another account, so a sign-in with the wrong account saves nothing.
+- `email-accounts.json` keeps the refresh token in the encrypted `secret` field, with the prefix
+  `openbot-microsoft-refresh-token:`. The file version stays 1. An older release reads the field as a
+  password, which Microsoft refuses, and keeps it, so a later update works again.
+- Access tokens are only in memory. OpenBot renews a token 5 minutes before it expires, one request at a
+  time for each mailbox, and saves a new refresh token when Microsoft sends one. Tokens and codes are
+  registered for redaction.
+- When Microsoft ends the sign-in, the mailbox gets the code `oauth-only`, and OpenBot does not send that
+  refresh token again until a restart. The list shows "Sign in again" to an owner or an admin.
+  A sign-in for an address that is already there replaces only its sign-in: the ID, name, aliases, rules
+  and default stay.
+- Many organizations turn off SMTP sign-in (`SmtpClientAuthentication is disabled`, status 5.7.139). The
+  mailbox still connects, and OpenBot sends the finished message through Graph `/me/sendMail`. Graph
+  takes at most 4 MB, so a larger email fails with `too-large`. Graph saves the Sent copy.
+- There is no capability for this, because the protocol 10 list is full. `EmailDetectResult.signIn` and
+  `EmailAccount.signIn` are optional, and an older client ignores them.
 
 ## Connections
 
@@ -926,7 +964,8 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
 
 ## Not in v1
 
-- OAuth sign-in (Outlook.com, Microsoft 365, Gmail without an app password).
+- OAuth sign-in for Gmail (Gmail needs an app password).
+- A shared Microsoft 365 mailbox that has no sign-in of its own.
 - Attachments and signature cards in mail that an agent sends. A draft keeps the text of a template,
   not its design.
 - Agent changes to the default mailbox, the Email switch and the mailbox accounts. Only owners and
@@ -941,6 +980,11 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
   refused send, draft mode, Email off, and the folders, tags, rules, icons and order of
   `email_mailboxes` and `email_organize`, and the signatures and templates of `email_templates`
   with a template send. It writes `.openbot-build/email-agent-tools-e2e/report.json`.
+- `scripts/email-microsoft-sign-in-e2e.ts` (`bun run test:email-microsoft-sign-in`) signs in through the
+  real relay against a stand-in for Microsoft that checks PKCE and accepts each refresh token once, and
+  against IMAP and SMTP servers that accept only XOAUTH2. It covers a declined, cancelled and
+  wrong-account sign-in, a restart, token renewal, redaction, an ended sign-in, the Graph send and the
+  Team API route. It writes `.openbot-build/email-microsoft-sign-in-e2e/report.json`.
 - `scripts/email-move-e2e.ts` moves mail on a local IMAP server: old message numbers, a server that
   ignores a move or does not confirm it, mail that arrived after the folder was opened, and the undo
   of an archive from All Mail. It writes `.openbot-build/email-move-e2e/report.json`.

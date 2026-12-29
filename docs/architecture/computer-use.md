@@ -229,7 +229,9 @@ task — neither of which opens a window — reaches them too. A user who grante
 process, and no prompt is raised either way: only using the driver asks for a grant. Every other
 start is lazy, on a state read from the panel. On macOS there is one more: while a grant is missing and
 an agent has Computer Use on, `recheckMissingPermissions()` reads the state again when an OpenBot window
-gets focus, at most once in 5 s (#29438).
+gets focus, at most once in 5 s (#29438). An extra server on the same Mac has its own driver state and
+no visible window, so the desktop app passes each focus on to it with the control pipe command
+`recheck-computer-use`, also when no agent of the desktop app has Computer Use on (#44065).
 
 The control socket lives in the private per-user runtime directory, mode `0o700`, not in `/tmp`:
 whoever reaches it can drive the whole desktop. It cannot live under `userData`, because

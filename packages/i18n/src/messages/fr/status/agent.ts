@@ -292,6 +292,9 @@ export const messages = {
   "status.agent.health.submit": "Envoyer",
   "status.agent.health.shared": "Données de santé partagées",
   "status.agent.health.saved": "Enregistré dans Santé",
+  "status.agent.health.lateDenied": "Non autorisé dans Santé : {entries}",
+  "status.agent.health.lateFailed": "Non enregistré dans Santé : {entries}",
+  "status.agent.health.lateTyped": "J’ai saisi une réponse dans la carte. Demandez-la-moi dans cette discussion.",
   "status.agent.nextStepContinues": "L’agent s’est arrêté avant l’étape suivante. Il continue ({current} sur {limit}).",
   "status.agent.planContinues": "Le plan a des étapes en cours. L’agent continue ({current} sur {limit}).",
   "status.agent.planStopped":

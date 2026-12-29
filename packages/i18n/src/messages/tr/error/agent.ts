@@ -317,4 +317,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "Ajan yeniden çalışıyor. Mesaj tekrar gönderilmedi.",
   "error.agent.retryModelUnavailable": "Bu model şu anda bu ajan için kullanılamıyor.",
   "error.agent.memorySourceAccount": "Önce bu ajan için bellek uygulamasında oturum açın.",
+  "error.agent.subagentTimedOut": "Alt ajan zaman aşımına uğradı.",
+  "error.agent.subagentStartFailed": "Alt ajan dizisi başlatılamadı.",
+  "error.agent.subagentDisconnected": "Alt ajan sağlayıcısının bağlantısı kesildi.",
+  "error.agent.subagentFailed": "Alt ajan başarısız oldu.",
 } as const satisfies PartialTranslation<typeof source>;

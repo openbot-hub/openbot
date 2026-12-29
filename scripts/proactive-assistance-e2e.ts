@@ -68,6 +68,7 @@ const answer = {
 };
 const checks: { name: string; starts: number; posts: number; bytes: number }[] = [];
 const prompts: string[] = [];
+let offerPrompts = 0;
 const starts: { id: string; bytes: number; investigation: boolean }[] = [];
 const posts: string[] = [];
 const alerts: string[] = [];
@@ -215,6 +216,10 @@ function open() {
               assert.ok(!request.prompt.includes("maya@example.test"));
               const sessionId = request.start();
               assert.ok(sessionId && !starts.some((entry) => entry.id === sessionId));
+              if (/"(?:offer|conflict)":\{/u.test(request.prompt)) {
+                assert.match(request.prompt, /speak to them directly as "you", never about "the user"/u);
+                offerPrompts++;
+              }
               prompts.push(request.prompt);
               starts.push({
                 id: sessionId,
@@ -3649,6 +3654,9 @@ try {
   assert.ok(hasDraft(service.chatGuidance(agent.id, agent.threadId, owner, "yes", secondPost)));
   assert.match(ask("No thanks.") ?? "none", /^(?!.*declined)/su);
   pass("With two suggestions in the chat, a question about the draft gives both and a direct reply selects one");
+
+  assert.ok(offerPrompts > 0);
+  pass("Each review that can write a suggestion is told to speak to the user directly");
 
   writeFileSync(
     join(output, "report.json"),

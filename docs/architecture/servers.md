@@ -570,6 +570,9 @@ On an older host, the client skips this request. The web client uses live voice 
 live voice. `POST /v1/live-voice/start` takes `{ agentId, sdp, voice? }`: the client's WebRTC offer of
 one audio track and the `oai-events` data channel. The host starts a Codex process with its own Codex
 sign-in, or the Codex account of the agent, and answers `{ sessionId, sdp }` with the answer of OpenAI.
+After an idle stop of the shared Codex process, the call does not wait for that process
+(`prepareBackgroundProfile`, #40889). The host starts it at the same time only when the agent uses
+Codex, so the first request does not wait for it later.
 Audio goes between the client and OpenAI, never through the host. The member must be able to chat with
 the agent. Each request that the voice sends to the agent goes into the chat as the member's message.
 The start needs an open event connection of the same logical session, or it answers 409. A missing
@@ -1157,6 +1160,10 @@ Format 6 adds `runIn` on an agent step (see [Workflows](agents.md#workflows)). O
 value `thread` has this format. A host before it ignores the field and uses the main chat, so a client
 shows the switch only when `hostFormat` is 6 or higher.
 
+Format 7 adds trigger fields behind a step that declares answer fields. Only a graph with a step that
+reads such a name has this format. A host before it fails that step, so the editor offers these names,
+and checks names against them, only when `hostFormat` is 7 or higher (`WorkflowAnswerScope`).
+
 Format 2 adds the output `message` and `{{name}}` in the output title, labels and person. A host of
 format 1 sends the input and keeps `{{...}}` text as it is, so a client shows the message field only
 when `hostFormat` is 2 or higher, or when the field already has a value.
@@ -1429,7 +1436,9 @@ can chat with the agent may approve, as with Archive in the thread menu.
 `reply-steps-v1` (`team-protocol/reply-steps-v1.ts`, protocol 10 only) adds `trace` to a reply of an
 agent in the same way (`withReplySteps`, `addReplySteps`), so a client can show the steps of an old
 turn after a reload. A step has its ID, kind, text, start and end times, failure and error: the same
-strings that a member gets live in `turn-progress`, masked when the host records them. The host does
+strings that a member gets live in `turn-progress`, masked when the host records them. `trace` also has
+two optional numbers when the agent reported them: the model calls of the turn (`modelRequests`) and the
+measured time of a tool (`durationMs`). A client that does not know them ignores them. The host does
 not send the tool name, the command, the agents that a message went to, the tokens or the cost.
 Channel messages get no steps. One reply has at most 32 KiB of steps (`REPLY_STEPS_BYTES_LIMIT`),
 and the first steps stay. An event stays below 1 MiB and a response below the WebRTC frame budget:
@@ -2140,7 +2149,8 @@ desktop does not use that list.
 `turnLimit` is the most turns that run at the same time on the host; `null` is automatic: 2, 8 or 16 by
 the memory of a server, no limit on a desktop computer. `automaticTurnLimit` gives that value. A chosen
 value can be above it; low memory still holds a new turn. `agentTaskLimit` is the task limit of an
-agent with no limit of its own; `null` is `defaultAgentTaskLimit` (4). A save starts the turns that a
+agent with no limit of its own; `null` is `defaultAgentTaskLimit` (4). A value above 8 also raises the
+number of unfinished threads that an agent can start (#20682). A save starts the turns that a
 higher limit lets start. `openbot status` shows the limit that runs.
 
 `host-agent-limit-v1` reads and sets the most agents on the host (`openbot-host-agent-limit-v1.json`,

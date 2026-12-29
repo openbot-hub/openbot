@@ -338,4 +338,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "エージェントが作業を再開しました。メッセージは再送信されていません。",
   "error.agent.retryModelUnavailable": "このモデルは今このエージェントで使用できません。",
   "error.agent.memorySourceAccount": "先にこのエージェントでメモリーアプリにサインインしてください。",
+  "error.agent.subagentTimedOut": "サブエージェントがタイムアウトしました。",
+  "error.agent.subagentStartFailed": "サブエージェントのスレッドを開始できませんでした。",
+  "error.agent.subagentDisconnected": "サブエージェントのプロバイダーが切断されました。",
+  "error.agent.subagentFailed": "サブエージェントに失敗しました。",
 } as const satisfies PartialTranslation<typeof source>;

@@ -44,6 +44,7 @@ import {
 import { DASHBOARD_PAGE_TOOL_DESCRIPTION, dashboardPageToolSchema } from "./agent/dashboard-page-tools";
 import { dashboardToolSchema } from "./agent/dashboard-tools";
 import { DATA_TOOL_DEFINITIONS } from "./agent/data-tools";
+import { DELEGATE_TASK_TOOL, delegateTaskToolSchema } from "./agent/delegate-task-tool";
 import { deleteAgentToolSchema } from "./agent/delete-agent-tool";
 import { readDocumentToolShape } from "./agent/document-reader";
 import { EMAIL_TOOL_DEFINITIONS } from "./agent/email-tool";
@@ -619,8 +620,14 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "list_models",
     description:
-      "List the models each provider offers: id, name, reasoning efforts, and the default model that create_agent uses for a provider only. With no query, each provider lists its default, the models in use and its first models; omittedModels counts the rest. A provider with more than one account lists them: id, label and state, its own sign-in (id default) first. Read-only.",
+      "List the models each provider offers. To change or switch an agent's model or provider, or yours, call update_profile next. Gives id, name, efforts, and the default for a provider only. With no query, each provider lists its default, the models in use and its first models; omittedModels counts the rest. A provider with more than one account lists them: id, label and state, its own sign-in (id default) first. Read-only.",
     shape: listModelsToolSchema.shape,
+  },
+  {
+    name: DELEGATE_TASK_TOOL,
+    description:
+      "Run a scoped subagent job on any connected provider or model (from list_models). Pass a self-contained task with no secrets and a short task title (no provider/model prefix). Call in parallel for independent subtasks; set tools: false for pure reasoning.",
+    shape: delegateTaskToolSchema.shape,
   },
   {
     name: READ_USAGE_TOOL,
@@ -655,7 +662,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "update_profile",
     description:
-      "Update a local OpenBot agent’s name, title, description, avatar, provider, model, reasoning effort, account, backup models, access, Computer Use, or notifications from the user’s request. You can restrict access to workspace and turn Computer Use off; only the user can widen them again. For an avatar color, use avatarHue. For an image, use avatarPath with a PNG, JPEG, or WebP copy up to 512 KB. Call list_models before you change a model, an account, or the backup models. A new model, provider or account applies from the agent's next turn; other fields apply now. While it works, access with a provider change fails. backupModels replaces the whole list. To give several agents the same settings, use update_agents.",
+      "Update a local OpenBot agent’s, or your own, name, title, description, avatar, provider, model, reasoning effort, account, backup models, access, Computer Use, or notifications from the user’s request. You can restrict access to workspace and turn Computer Use off; only the user can widen them again. For an avatar color, use avatarHue; for an image, avatarPath. Call list_models before you change a model, an account, or the backup models. A new model, provider or account applies from the agent's next turn; other fields apply now. While it works, access with a provider change fails. backupModels replaces the whole list. For several agents, use update_agents.",
     shape: updateProfileToolSchema.shape,
   },
   {
@@ -996,7 +1003,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
       "Read the user's Apple Health data on their iPhone when the request needs it. The user allows it on the phone.",
       "Units: steps count; distance m; activeEnergy, dietaryEnergy kcal; heartRate, restingHeartRate bpm; heartRateVariability ms; sleep, mindfulMinutes min; weight kg; bodyFat %; water mL; caffeine mg; protein, carbohydrates, fat g.",
       `You get a sum, or average, min and max, for each period; sleep minutes by stage; up to ${HEALTH_LIMITS.workouts} workouts. At most ${HEALTH_LIMITS.values} values (types other than workouts × periods) and ${HEALTH_LIMITS.rangeDays} days.`,
-      'Result: "shared" with data and noData; "declined"; or "expired". Not in a channel or an external chat.',
+      'Result: "shared" with data and noData; "declined"; "expired"; or "waiting": when a later message says the data is shared, repeat the call to get it. Not in a channel or an external chat.',
     ].join(" "),
     shape: readHealthToolSchema.shape,
   },
@@ -1005,7 +1012,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
     description: [
       "Save entries in the user's Apple Health on their iPhone when the user asks you to log something. The user allows it on the phone.",
       "value in the units of read_health; start defaults to now. sleep, mindfulMinutes and workouts need start and end, at most 24 hours apart; workouts need activity. No future times.",
-      'Result: "saved" with a status for each entry (saved, denied, failed); "declined"; or "expired". Not in a channel or an external chat.',
+      'Result: "saved" with a status for each entry (saved, denied, failed); "declined"; "expired"; or "waiting": a later message says what was saved, so do not repeat the call. Not in a channel or an external chat.',
     ].join(" "),
     shape: writeHealthToolSchema.shape,
   },

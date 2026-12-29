@@ -1023,6 +1023,12 @@ still compacts in the turn.
   after the cut to the copy with `forkedFrom`, and `ThreadLifecycle.adoptCompactedSession` binds the
   copy as the active provider session. The source transcript stays unchanged. The history reader maps
   `forkedFrom` entries back to their source ids, so items are not repeated.
+  A session file can be larger than the heap limit of the main process, mostly because of screenshots and
+  other tool output (#33137). `readClaudeTranscript` reads one line at a time and leaves the tool output
+  out of memory. `writeClaudeCopy` writes one line at a time, and reads the left out values of that line
+  from the source again. A left out value that is not read again stops the preparation, so it cannot get
+  into the copy. Other content, such as pasted pictures and the input of tools, stays in memory one
+  time while OpenBot prepares the copy. OpenBot reads the entries after the cut in full.
   Claude Code writes parallel tool calls and results as side branches. `tailWithParallelCalls` puts them
   after the last entry of their message: first the calls, then the results, each in file order. OpenBot
   keeps the source session when another side branch, such as a rewound one, follows the cut.
@@ -1072,6 +1078,13 @@ because it was idle is read with a short-lived process. The added accounts are a
 at most 20 seconds. After a failed read the last list stays, and OpenBot tries the same file again after 30
 seconds. A launcher script that an update does not change is not found this way; the 10-minute read then shows the
 new models.
+
+The Claude driver also sets `readsSignInWhileStopped` (#33976). The same agent calls read the sign-in of a Claude that
+is stopped or signed out, and start no Claude session for the read. When the result differs from the shown state,
+OpenBot uses the normal start, which asks for a sign-in or connects Claude again. With an added account or a saved
+key, only the own sign-in changes to signed out, and Claude stays stopped. Calls at the same time share one read.
+After a failed read the last state stays, and OpenBot does not read again for 30 seconds. A Claude that still runs is
+not read this way.
 
 ## Provider CLI updates
 

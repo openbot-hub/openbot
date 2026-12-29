@@ -629,6 +629,10 @@ export class LocalServers {
     for (const id of this.#running.keys()) this.#send(id, { type: "telemetry", off });
   }
 
+  recheckComputerUse(): void {
+    for (const id of this.#running.keys()) this.#send(id, { type: "recheck-computer-use" });
+  }
+
   sendMembers(serverId: string): void {
     const entry = this.#registry.findByServerId(serverId);
     if (entry) this.#readMembers(entry.id);

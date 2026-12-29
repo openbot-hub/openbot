@@ -329,4 +329,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.retryWorksAgain": "The agent works again. The message was not sent again.",
   "error.agent.retryModelUnavailable": "This model is not available for this agent now.",
   "error.agent.memorySourceAccount": "Sign in to the memory app for this agent first.",
+  "error.agent.subagentTimedOut": "Subagent timed out.",
+  "error.agent.subagentStartFailed": "Subagent thread failed to start.",
+  "error.agent.subagentDisconnected": "Subagent provider disconnected.",
+  "error.agent.subagentFailed": "Subagent failed.",
 });

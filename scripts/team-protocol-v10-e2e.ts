@@ -1790,8 +1790,14 @@ try {
         { id: "openbot-thread-1", title: "Morning brief", updatedAt: "2026-12-22T00:10:00.000Z" },
       ];
       const stepTimes = { startedAt: "2026-12-22T00:13:00.000Z", endedAt: "2026-12-22T00:14:00.000Z" };
-      const shownStep = { id: "read", kind: "tool" as const, text: "Reading the notes", ...stepTimes };
-      const replySteps = { ...stepTimes, steps: [shownStep] };
+      const shownStep = {
+        id: "read",
+        kind: "tool" as const,
+        text: "Reading the notes",
+        ...stepTimes,
+        durationMs: 1_200,
+      };
+      const replySteps = { ...stepTimes, modelRequests: 3, steps: [shownStep] };
       const requests = {
         health: {
           action: "read",
@@ -1833,7 +1839,7 @@ try {
       messages.push({
         id: "card-admin",
         turnId: "turn-card",
-        trace: { ...stepTimes, costUsd: 0.4242, steps: [{ ...shownStep, command: "cat private.txt" }] },
+        trace: { ...replySteps, costUsd: 0.4242, steps: [{ ...shownStep, command: "cat private.txt" }] },
         author: "assistant",
         source: "assistant",
         text: "Approve?",

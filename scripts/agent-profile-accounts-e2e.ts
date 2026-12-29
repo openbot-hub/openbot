@@ -66,6 +66,7 @@ mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { discoverTools } = await import("../src/backend/agent/tool-catalog");
 const { ProviderAccountStore } = await import("../src/backend/agent/provider-account-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
@@ -770,6 +771,57 @@ try {
     JSON.stringify(refreshedRow),
   );
   await runCauseEffect(agents.setProviderOn("hermes", false));
+
+  for (const query of ["change model", "change my model", "switch model", "use another model", "switch provider"]) {
+    const { tools } = discoverTools(
+      {
+        threadId: "search",
+        turnId: "search",
+        callId: "search",
+        namespace: "openbot",
+        tool: "tool_search",
+        arguments: { query },
+      },
+      "claude",
+    );
+    pass(
+      `A tool search for "${query}" leads to update_profile`,
+      tools.some(({ name, description }) => `${name} ${description}`.includes("update_profile")),
+      JSON.stringify(tools),
+    );
+  }
+
+  for (const [setting, changesItself] of [
+    ["change agent model", true],
+    ["dark mode", false],
+  ] as const) {
+    const found = await callTool(`search the settings for ${setting}`, coordinator.id, "show_setting", { setting });
+    pass(
+      `A settings search for "${setting}" ${changesItself ? "says" : "does not say"} that the agent can change its model`,
+      found.success && found.text.includes("update_profile") === changesItself,
+      found.text,
+    );
+  }
+
+  const mover = await create("Mover");
+  await waitFor("the mover's first turn to end", () => idle(mover.id));
+  const { threadId: moverThread, workspacePath: moverWorkspace } = storedAgent(mover.id);
+  const movedItself = await callTool("change the own provider in the chat", mover.id, "update_profile", {
+    agentId: mover.id,
+    provider: "grok",
+    model: GROK_MODEL,
+  });
+  pass("An agent can change its own provider and model from its chat", movedItself.success, movedItself.text);
+  await waitFor("the mover to use Grok", () => {
+    const agent = storedAgent(mover.id);
+    return agent.provider === "grok" && agent.model === GROK_MODEL && !agent.pendingRuntime;
+  });
+  const movedAgent = storedAgent(mover.id);
+  pass(
+    "An agent that changed its own provider keeps its chat and workspace",
+    movedAgent.threadId === moverThread && movedAgent.workspacePath === moverWorkspace,
+    JSON.stringify({ threadId: movedAgent.threadId, workspacePath: movedAgent.workspacePath }),
+  );
 
   const updated = await callTool("set account and backups", coordinator.id, "update_profile", {
     agentId: worker.id,

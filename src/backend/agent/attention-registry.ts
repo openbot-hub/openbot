@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { CreditMediaGenerationKind } from "@openbot/contracts/credit-media";
 import type { FeedbackPhone } from "@openbot/contracts/feedback";
-import type { UiBlockHealthRequest } from "@openbot/contracts/health";
+import type { HealthReadRequest, UiBlockHealthRequest } from "@openbot/contracts/health";
 import type {
   AgentApproval,
   AgentApprovalKind,
@@ -84,6 +84,7 @@ import { repairBrowserToolInput } from "../browser-tool-input";
 import { type BrowserToolArguments, parseBrowserToolCall } from "../browser-tools";
 import { causeHelpers } from "../effect-boundary";
 import { LINK_CARD_ID_PREFIX, type LinkWallet } from "../link-wallet";
+import { heldCallLimitMs } from "../mcp-approval-filter";
 import type { McpFormAnswer } from "../mcp-approval-relay";
 import type { NearPaymentResult, NearWallet } from "../near-wallet";
 import {
@@ -164,6 +165,9 @@ import {
   editedPreviewQuestions,
   expiredPromptResult,
   healthAnswered,
+  healthCardOpenNote,
+  healthExpiredResult,
+  healthLateAnswerText,
   healthPromptResult,
   lateAnswerText,
   locationPromptResult,
@@ -189,11 +193,11 @@ import {
   savedLoginWaitNote,
   secureSubmitAlertNote,
   skippedLateAnswerText,
+  skippedQuestionsText,
   spokenTurnPromptNote,
   type TakeoverPageChange,
   teammateAnswerNote,
   UNANSWERED_QUESTION_NOTE,
-  UNANSWERED_WORKFLOW_STEP_QUESTION_NOTE,
   type UserFinishedStep,
   uiBlockPromptResult,
   unknownLoginNote,
@@ -204,7 +208,8 @@ import {
   vaultLateAnswerText,
   vaultPromptResult,
   vaultRequestFormSpec,
-  WORKFLOW_STEP_QUESTION_OPEN_NOTE,
+  WORKFLOW_STEP_CARD_OPEN_NOTE,
+  WORKFLOW_STEP_CONFIRMED_ACTION_OPEN_NOTE,
 } from "./prompts";
 import { compactRuntimeApproval, compactRuntimeQuestion } from "./runtime-snapshot";
 import { isDynamicToolCall } from "./thread-items";
@@ -327,6 +332,10 @@ function closesWithWorkflowStep(pending: PendingPrompt): boolean {
   );
 }
 
+function belongsToWorkflowStep(pending: PendingPrompt): boolean {
+  return pending.workflowStepId !== undefined && !pending.subagent;
+}
+
 function waitsAfterRoutineRun(pending: PendingPrompt | undefined): boolean {
   return pending?.detached?.untilNextRun === true;
 }
@@ -344,19 +353,24 @@ function mayWaitAfterRoutineRun(pending: PendingPrompt): boolean {
 }
 
 function openCardNote(pending: PendingPrompt): string | undefined {
+  if (belongsToWorkflowStep(pending) && !staysOpenForMessage(pending)) {
+    if (pending.uiBlock?.health) return `${WORKFLOW_STEP_CARD_OPEN_NOTE} ${healthCardOpenNote(pending.uiBlock.health)}`;
+    return pending.uiBlock?.confirmed ? WORKFLOW_STEP_CONFIRMED_ACTION_OPEN_NOTE : WORKFLOW_STEP_CARD_OPEN_NOTE;
+  }
   if (waitsAfterRoutineRun(pending)) {
     if (pending.uiBlock?.confirmed) return ROUTINE_CONFIRMED_ACTION_OPEN_NOTE;
     return asksForDecision(pending) ? ROUTINE_DECISION_OPEN_NOTE : ROUTINE_QUESTION_OPEN_NOTE;
   }
   if (staysOpenForMessage(pending)) return VAULT_FORM_OPEN_NOTE;
+  if (pending.uiBlock?.health) return healthCardOpenNote(pending.uiBlock.health);
   if (pending.uiBlock?.confirmed) return CONFIRMED_ACTION_OPEN_NOTE;
-  if (pending.workflowStepId) return WORKFLOW_STEP_QUESTION_OPEN_NOTE;
   return staysOpenForNextCard(pending) ? CONFIRM_CARD_OPEN_NOTE : undefined;
 }
 
 function unansweredNote(pending: PendingPrompt): string | undefined {
-  if (asksForDecision(pending)) return undefined;
-  return pending.workflowStepId ? UNANSWERED_WORKFLOW_STEP_QUESTION_NOTE : UNANSWERED_QUESTION_NOTE;
+  return asksForDecision(pending) || belongsToWorkflowStep(pending) || pending.uiBlock?.health
+    ? undefined
+    : UNANSWERED_QUESTION_NOTE;
 }
 
 function waitsForPrivilegedAnswer(pending: PendingPrompt): boolean {
@@ -417,6 +431,48 @@ function requestAfter(request: AppServerRequest, elapsedMs: number): AppServerRe
     : request;
 }
 
+function withHealthCardLimit(request: AppServerRequest, provider: AgentProvider): AppServerRequest {
+  const holdsLongCalls = provider === "opencode" || heldCallLimitMs(provider, null) > SHORT_CALL_LIMIT_MS;
+  return providerStopsCall(request) || holdsLongCalls ? request : { ...request, detachAfterMs: HEALTH_CARD_LIMIT_MS };
+}
+
+interface HeldHealthRead {
+  agentId: string;
+  publicThreadId: string;
+  request: HealthReadRequest;
+  askedAt: number;
+  result: DynamicToolResult;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+function sameHealthMoment(left: string, leftAskedAt: number, right: string): boolean {
+  const isNow = (value: string, askedAt: number) => Math.abs(Date.parse(value) - askedAt) <= HEALTH_NOW_TOLERANCE_MS;
+  return left === right || (isNow(left, leftAskedAt) && isNow(right, Date.now()));
+}
+
+function sameHealthRequest(asked: UiBlockHealthRequest, askedAt: number, request: UiBlockHealthRequest): boolean {
+  if (asked.action === "read")
+    return (
+      request.action === "read" &&
+      asked.interval === request.interval &&
+      asked.start === request.start &&
+      sameHealthMoment(asked.end, askedAt, request.end) &&
+      isDeepStrictEqual([...asked.types].sort(), [...request.types].sort())
+    );
+  return (
+    request.action === "write" &&
+    asked.entries.length === request.entries.length &&
+    asked.entries.every((entry, index) => {
+      const other = request.entries[index];
+      return (
+        other !== undefined &&
+        sameHealthMoment(entry.start, askedAt, other.start) &&
+        isDeepStrictEqual({ ...entry, start: "" }, { ...other, start: "" })
+      );
+    })
+  );
+}
+
 export type AgentPersonWait = "approval" | "answer" | "browser";
 
 export type LateAnswerKind = "answer" | "takeover";
@@ -425,7 +481,10 @@ export interface LateAnswerTarget {
   taskId?: string;
   untilNextRun?: true;
   requestTurnId?: string;
+  workflowStepId?: string;
 }
+
+export type WorkflowStepCard = "open" | "closed";
 
 export interface ConfirmedActionFailure {
   temporary: boolean;
@@ -678,6 +737,10 @@ const AUTO_ANSWER_RETRY_DELAYS_MS: readonly number[] = [15_000, 30_000, 60_000];
 const AUTO_ANSWER_RETRY_WINDOW_MS = 2 * 60_000;
 const AUTO_ANSWER_TRY_MS = 10_000;
 const SAVING_RECHECK_MS = 1_000;
+const SHORT_CALL_LIMIT_MS = 60_000;
+const HEALTH_CARD_LIMIT_MS = 45_000;
+const HELD_HEALTH_READ_MS = 30 * 60_000;
+const HEALTH_NOW_TOLERANCE_MS = 60_000;
 const RELEASED_TAKEOVER_LIMIT_MS = 60 * 60_000;
 const TAKEOVER_RECOVERY_LIMIT_MS = 30_000;
 const DETACHED_QUESTION_RESTART_HOLD_MS = 24 * 60 * 60_000;
@@ -1040,6 +1103,7 @@ export interface RoutineAttention {
   markRunningForTurn(turnId: string | null): void;
   runsTurn(turnId: string): boolean;
   workflowStepOfTurn?(turnId: string): string | null;
+  workflowStepRuns?(stepId: string): boolean;
 }
 
 export interface AttentionBrowserHost {
@@ -1093,7 +1157,7 @@ export interface AttentionRegistryOptions {
   apiKeys?: AgentApiKeys | null | undefined;
   codexSubagentParent?: CodexSubagentLookup;
   lateAnswerTarget?(agentId: string, publicThreadId: string): LateAnswerTarget | null;
-  routineAnswerTarget?(agentId: string, publicThreadId: string): LateAnswerTarget | null;
+  routineAnswerTarget?(agentId: string, publicThreadId: string, turnId: string): LateAnswerTarget | null;
   userStoppedTurn?(agentId: string, publicThreadId: string, turnId: string): boolean;
   sendLateAnswer?(
     agentId: string,
@@ -1159,7 +1223,7 @@ export class AttentionRegistry {
   readonly #apiKeys: AgentApiKeys | null;
   readonly #codexSubagentParent: CodexSubagentLookup;
   readonly #lateAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
-  readonly #routineAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
+  readonly #routineAnswerTarget: NonNullable<AttentionRegistryOptions["routineAnswerTarget"]>;
   readonly #userStoppedTurn: NonNullable<AttentionRegistryOptions["userStoppedTurn"]>;
   readonly #sendLateAnswer: NonNullable<AttentionRegistryOptions["sendLateAnswer"]>;
   readonly #takeoverAnswerDelivery: (deliveryId: string) => boolean;
@@ -1169,6 +1233,8 @@ export class AttentionRegistry {
   readonly #takeoverRecoveryLimitMs: number;
   readonly #prompts = new Map<RequestId, PendingPrompt>();
   readonly #closedQuestions = new Map<string, string[]>();
+  readonly #stepAnswersOnTheWay = new Set<string>();
+  readonly #stepsWithUnansweredCard = new Set<string>();
   readonly #routineQuestionsSince = new Map<string, number>();
   readonly #approvals = new Map<RequestId, PendingApproval>();
   readonly #requestAllowances = new Set<string>();
@@ -1183,6 +1249,7 @@ export class AttentionRegistry {
     { turnId: string; pending: PendingBrowserTakeover; done: Deferred.Deferred<void> }
   >();
   readonly #heldOwnerAnswers = new Map<string, HeldOwnerAnswer>();
+  readonly #heldHealthReads = new Map<string, HeldHealthRead>();
   readonly #handedOverCalls = new Set<RequestId>();
   readonly #loginChecks = new Map<string, { threadId: string; turnId: string; origin: string; pending?: boolean }>();
   readonly #filledLogins = new Map<string, { agentId: string; origin: string }>();
@@ -1724,6 +1791,8 @@ export class AttentionRegistry {
       const appSignIn = getString(result, "action") === "accept" ? this.#appSignIn(pending) : null;
       if (appSignIn) this.#continuedAppSignIns.add(appSignIn);
       if (!pending.detached) pending.client.respond(pending.id, result);
+      const heldStepId = pending.detached ? this.#heldWorkflowStep(pending) : null;
+      if (heldStepId) this.#stepAnswersOnTheWay.add(heldStepId);
       this.#prompts.delete(input.requestId);
       clearTimeout(pending.autoAnswer?.timer);
       clearTimeout(pending.detach?.timer);
@@ -1779,16 +1848,24 @@ export class AttentionRegistry {
           ? apiKeyLateAnswerText(pending.uiBlock.spec.title ?? "", saved?.key ?? null)
           : pending.uiBlock?.vault
             ? vaultLateAnswerText(pending.uiBlock.spec.title ?? "", savedItem ? savedItem.item.name : null)
-            : pending.uiBlock
-              ? [
-                  lateAnswerText(editedPreviewQuestions(pending.questions, pending.uiBlock.spec, preview), answers),
-                  done ? pending.uiBlock.confirmed?.lateNote?.() : "",
-                ]
-                  .filter(Boolean)
-                  .join("\n\n")
-              : lateAnswerText(pending.questions, answers) || skippedLateAnswerText(pending.questions, answers);
-      if (pending.detached && lateAnswer)
-        this.#sendLateAnswer(pending.agentId, pending.detached, lateAnswer, responder?.sender);
+            : pending.uiBlock?.health
+              ? this.#lateHealthAnswer(pending, pending.uiBlock.health, uiBlockResponse)
+              : pending.uiBlock
+                ? [
+                    lateAnswerText(editedPreviewQuestions(pending.questions, pending.uiBlock.spec, preview), answers),
+                    done ? pending.uiBlock.confirmed?.lateNote?.() : "",
+                  ]
+                    .filter(Boolean)
+                    .join("\n\n")
+                : lateAnswerText(pending.questions, answers) || skippedLateAnswerText(pending.questions, answers);
+      const answerForAgent = lateAnswer || (heldStepId ? skippedQuestionsText(pending.questions.slice(0, 1)) : "");
+      if (pending.detached && answerForAgent)
+        this.#sendLateAnswer(
+          pending.agentId,
+          { ...pending.detached, ...(heldStepId ? { workflowStepId: heldStepId } : {}) },
+          answerForAgent,
+          responder?.sender,
+        );
       if (typedTarget) this.#sendLateAnswer(pending.agentId, typedTarget, typedText, responder?.sender);
       this.#emitRuntimeSnapshot();
     });
@@ -3514,9 +3591,9 @@ export class AttentionRegistry {
   #publishPrompt(pending: PendingPrompt): void {
     const { id, turnId, publicThreadId, agentId, questions, subagent } = pending;
     const takesLateAnswer = this.#lateAnswerTarget(agentId, publicThreadId) !== null;
-    const workflowStepId =
-      takesLateAnswer && closesWithWorkflowStep(pending) ? this.#routines.workflowStepOfTurn?.(turnId) : null;
-    if (workflowStepId) pending.workflowStepId = workflowStepId;
+    const askingStepId = this.#routines.workflowStepOfTurn?.(turnId);
+    if (askingStepId && !subagent) this.#stepsWithUnansweredCard.delete(askingStepId);
+    if (askingStepId && takesLateAnswer && closesWithWorkflowStep(pending)) pending.workflowStepId = askingStepId;
     this.#prompts.set(id, pending);
     this.#askedAt.set(pending, Date.now());
     this.#routines.markNeedsAttention(turnId);
@@ -3631,7 +3708,91 @@ export class AttentionRegistry {
     };
     if (block.vault || plainBlock(block, auto, questions) || (block.apiKey && providerStopsCall(request)))
       this.#scheduleDetach(request, pending);
+    if (block.health) this.#limitHealthCard(request, pending, block.blockId, block.health);
     this.#publishPrompt(pending);
+  }
+
+  #limitHealthCard(
+    request: AppServerRequest,
+    pending: PendingPrompt,
+    blockId: string,
+    health: UiBlockHealthRequest,
+  ): void {
+    const call = withHealthCardLimit(request, pending.client.provider);
+    if (this.#lateAnswerTarget(pending.agentId, pending.publicThreadId)) {
+      this.#scheduleDetach(call, pending);
+      return;
+    }
+    if (!providerStopsCall(call)) return;
+    const expire = () => {
+      if (this.#prompts.get(request.id) !== pending) return;
+      this.#routines.markRunningForTurn(pending.turnId);
+      this.#closePrompt(
+        request.id,
+        pending,
+        healthExpiredResult(blockId, health),
+        { status: "expired" },
+        { status: "expired" },
+      );
+      this.#emitRuntimeSnapshot();
+    };
+    pending.expiry = setTimeout(expire, providerLimitMs(call));
+  }
+
+  #lateHealthAnswer(pending: PendingPrompt, health: UiBlockHealthRequest, response: UiBlockResponse | null): string {
+    const { agentId, publicThreadId, uiBlock } = pending;
+    const text = healthLateAnswerText(uiBlock?.spec.title ?? "", health, response);
+    if (!text) this.#noteClosedPrompt(pending);
+    else if (uiBlock && health.action === "read") {
+      this.dropHealthReads(agentId, publicThreadId);
+      const key = closedQuestionKey(agentId, publicThreadId);
+      const timer = setTimeout(() => this.#heldHealthReads.delete(key), HELD_HEALTH_READ_MS);
+      timer.unref?.();
+      const result = healthPromptResult(uiBlock.blockId, health, response);
+      const askedAt = this.#askedAt.get(pending) ?? 0;
+      this.#heldHealthReads.set(key, { agentId, publicThreadId, request: health, askedAt, result, timer });
+    }
+    return text;
+  }
+
+  dropHealthReads(agentId: string | null, publicThreadId: string | null): void {
+    for (const [key, held] of this.#heldHealthReads) {
+      if (agentId !== null && held.agentId !== agentId) continue;
+      if (publicThreadId !== null && held.publicThreadId !== publicThreadId) continue;
+      clearTimeout(held.timer);
+      this.#heldHealthReads.delete(key);
+    }
+  }
+
+  endHealthReads(agentId: string, publicThreadId: string): void {
+    this.dropHealthReads(agentId, publicThreadId);
+    for (const [requestId, pending] of this.#prompts) {
+      if (!pending.detached || pending.uiBlock?.health?.action !== "read") continue;
+      if (pending.agentId === agentId && pending.publicThreadId === publicThreadId)
+        this.#expirePrompt(requestId, pending);
+    }
+    this.#emitRuntimeSnapshot();
+  }
+
+  repeatedHealthCall(
+    agentId: string,
+    publicThreadId: string,
+    turnId: string,
+    request: UiBlockHealthRequest,
+  ): DynamicToolResult | null {
+    if (this.#messagingThread(publicThreadId) || this.#messagingRequestTurn(agentId, turnId)) return null;
+    const held = this.#heldHealthReads.get(closedQuestionKey(agentId, publicThreadId));
+    if (held && sameHealthRequest(held.request, held.askedAt, request)) {
+      this.dropHealthReads(agentId, publicThreadId);
+      return held.result;
+    }
+    for (const pending of this.#prompts.values()) {
+      const open = pending.uiBlock?.health;
+      if (!pending.detached || pending.agentId !== agentId || pending.publicThreadId !== publicThreadId) continue;
+      if (open && sameHealthRequest(open, this.#askedAt.get(pending) ?? 0, request))
+        return openBotToolResult({ status: "waiting", next: healthCardOpenNote(open) });
+    }
+    return null;
   }
 
   #answerAutomatically(requestId: RequestId): void {
@@ -3671,6 +3832,9 @@ export class AttentionRegistry {
 
   #closeFailedAutoAnswer(requestId: RequestId, pending: PendingPrompt, failure: ConfirmedActionFailure): void {
     this.#routines.markRunningForTurn(pending.turnId);
+    const [question] = pending.questions;
+    const heldStepId = pending.detached && question ? this.#heldWorkflowStep(pending) : null;
+    if (heldStepId) this.#stepAnswersOnTheWay.add(heldStepId);
     this.#closePrompt(
       requestId,
       pending,
@@ -3682,11 +3846,10 @@ export class AttentionRegistry {
         respondedAt: new Date().toISOString(),
       },
     );
-    const [question] = pending.questions;
     if (pending.detached && question)
       this.#sendLateAnswer(
         pending.agentId,
-        pending.detached,
+        { ...pending.detached, ...(heldStepId ? { workflowStepId: heldStepId } : {}) },
         lateAnswerText([question], { [question.id]: [failure.outcome] }),
         undefined,
       );
@@ -4024,12 +4187,38 @@ export class AttentionRegistry {
     for (const [requestId, pending] of this.#prompts) {
       if (!waitsAfterRoutineRun(pending) || pending.saving) continue;
       if (pending.agentId !== agentId || pending.publicThreadId !== publicThreadId) continue;
+      if (this.#heldWorkflowStep(pending)) continue;
       this.#expirePrompt(requestId, pending);
       this.#noteClosedPrompt(pending);
       this.#routineQuestionsSince.set(key, unansweredSince ?? pending.detachedAt ?? Date.now());
       changed = true;
     }
     if (changed) this.#emitRuntimeSnapshot();
+  }
+
+  #heldWorkflowStep(pending: PendingPrompt): string | null {
+    const { workflowStepId } = pending;
+    return workflowStepId && belongsToWorkflowStep(pending) && this.#routines.workflowStepRuns?.(workflowStepId)
+      ? workflowStepId
+      : null;
+  }
+
+  workflowStepCard(workflowStepId: string): WorkflowStepCard | null {
+    if (this.#stepAnswersOnTheWay.has(workflowStepId)) return "open";
+    for (const pending of this.#prompts.values())
+      if (pending.detached && belongsToWorkflowStep(pending) && pending.workflowStepId === workflowStepId)
+        return "open";
+    return this.#stepsWithUnansweredCard.has(workflowStepId) ? "closed" : null;
+  }
+
+  workflowStepAnswerEnded(workflowStepId: string, sent: boolean): void {
+    this.#stepAnswersOnTheWay.delete(workflowStepId);
+    if (sent) this.#stepsWithUnansweredCard.delete(workflowStepId);
+    else this.noteWorkflowStepUnanswered(workflowStepId);
+  }
+
+  noteWorkflowStepUnanswered(workflowStepId: string): void {
+    this.#stepsWithUnansweredCard.add(workflowStepId);
   }
 
   #expireDetachedInChat(agentId: string, publicThreadId: string, turnId: string, next?: UiBlockSpec): void {
@@ -4039,6 +4228,8 @@ export class AttentionRegistry {
       if (!pending.detached || pending.saving || pending.heldForOwner) continue;
       if (pending.agentId !== agentId || pending.publicThreadId !== publicThreadId) continue;
       if (staysOpenForNextCard(pending) && !isDeepStrictEqual(pending.uiBlock?.spec, next)) continue;
+      const heldStepId = this.#heldWorkflowStep(pending);
+      if (heldStepId && heldStepId !== this.#routines.workflowStepOfTurn?.(turnId)) continue;
       if (routineQuestion && !this.#routines.runsTurn(pending.turnId)) continue;
       this.#expirePrompt(requestId, pending);
       this.#noteClosedPrompt(pending);
@@ -4051,14 +4242,17 @@ export class AttentionRegistry {
     let changed = false;
     for (const [requestId, pending] of this.#prompts) {
       if (pending.workflowStepId !== workflowStepId || !outlivesTurn(pending) || pending.saving) continue;
+      if (!closesWithWorkflowStep(pending)) continue;
       this.#expirePrompt(requestId, pending);
       this.#noteClosedPrompt(pending);
       changed = true;
     }
+    this.#stepsWithUnansweredCard.delete(workflowStepId);
     if (changed) this.#emitRuntimeSnapshot();
   }
 
   expireDetached(agentId: string | null, publicThreadId: string | null): void {
+    this.dropHealthReads(agentId, publicThreadId);
     let changed = false;
     for (const [requestId, pending] of this.#prompts) {
       if (!outlivesTurn(pending)) continue;
@@ -4082,6 +4276,7 @@ export class AttentionRegistry {
   }
 
   clearPrompts(client?: AgentClient): void {
+    if (!client) this.dropHealthReads(null, null);
     for (const [requestId, pending] of this.#prompts) {
       if (client && (pending.client !== client || pending.detached)) continue;
       this.#expirePrompt(requestId, pending, client !== undefined || !this.#recoveredAtStart(pending));
@@ -4091,9 +4286,9 @@ export class AttentionRegistry {
   #recoveredAtStart(pending: PendingPrompt): boolean {
     return (
       pending.detached !== undefined &&
-      pending.detached.taskId === undefined &&
       !pending.subagent &&
-      pending.responseKind !== "mcp-elicitation"
+      (belongsToWorkflowStep(pending) ||
+        (pending.detached.taskId === undefined && pending.responseKind !== "mcp-elicitation"))
     );
   }
 
@@ -4198,7 +4393,7 @@ export class AttentionRegistry {
 
   #targetUntilNextRun(pending: PendingPrompt): LateAnswerTarget | null {
     if (!mayWaitAfterRoutineRun(pending)) return null;
-    const target = this.#routineAnswerTarget(pending.agentId, pending.publicThreadId);
+    const target = this.#routineAnswerTarget(pending.agentId, pending.publicThreadId, pending.turnId);
     return target && { ...target, requestTurnId: pending.turnId };
   }
 
@@ -4219,8 +4414,9 @@ export class AttentionRegistry {
   }
 
   #detachForLateAnswer(requestId: RequestId, pending: PendingPrompt, note?: string): boolean {
-    const savesOnlyOnHost = pending.uiBlock?.apiKey !== undefined || pending.uiBlock?.vault !== undefined;
-    if (pending.saving || (!savesOnlyOnHost && pending.questions.some((question) => question.isSecret))) return false;
+    const block = pending.uiBlock;
+    const sendsNoValues = block?.apiKey !== undefined || block?.vault !== undefined || block?.health !== undefined;
+    if (pending.saving || (!sendsNoValues && pending.questions.some((question) => question.isSecret))) return false;
     const target = this.#lateAnswerTarget(pending.agentId, pending.publicThreadId);
     return target !== null && this.#detachPrompt(requestId, pending, target, note);
   }
@@ -4230,6 +4426,9 @@ export class AttentionRegistry {
     clearTimeout(pending.detach?.timer);
     delete pending.detach;
     pending.detached = target;
+    const workflowStepId =
+      pending.workflowStepId ?? (pending.subagent ? null : this.#routines.workflowStepOfTurn?.(pending.turnId));
+    if (workflowStepId) pending.workflowStepId = workflowStepId;
     pending.detachedAt =
       (target.untilNextRun
         ? this.#routineQuestionsSince.get(closedQuestionKey(pending.agentId, pending.publicThreadId))
@@ -4298,6 +4497,8 @@ export class AttentionRegistry {
     clearTimeout(pending.autoAnswer?.timer);
     clearTimeout(pending.detach?.timer);
     clearTimeout(pending.expiry);
+    const unansweredStepId = pending.detached ? this.#heldWorkflowStep(pending) : null;
+    if (unansweredStepId) this.noteWorkflowStepUnanswered(unansweredStepId);
     this.#emitInputResolved("prompt", requestId, pending.agentId);
     if (pending.client.running && !pending.detached) {
       try {

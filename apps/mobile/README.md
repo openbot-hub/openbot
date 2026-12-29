@@ -34,6 +34,30 @@ prebuilt AAR of an Expo module and ignores a patch to its Kotlin source, so
 A patch to the native code of another Expo module needs the same entry. iOS also links precompiled
 Expo modules by default, so a patch to Expo Swift code needs `expo.autolinking.ios.buildFromSource`.
 
+These patches and config plugins stop crashes and "not responding" reports of Android 1.4.19. They make
+a new runtime version, so they need a store build and cannot go to 1.4.19 as an update:
+
+- `patches/expo-image@58.0.19.patch` limits each picture to the largest bitmap that Android can draw,
+  also with `allowDownscaling={false}` and for placeholders.
+- `patches/expo-modules-core@58.2.1.patch` finds the `copy` function of Compose props one time for each
+  class. Reflection for each property of a widget blocked the main thread.
+- `patches/react-native-screens@4.31.0.patch` also adds the mutations listener on the JavaScript thread
+  after a resume. The main thread waited there for the layout of long text.
+- `patches/react-native-svg@15.16.0.patch` sends no layout event for each SVG shape, so `onLayout` on a
+  shape does nothing on Android. `onLayout` on `Svg` works.
+- `patches/react-native-webview@14.0.1.patch` reports `onRenderProcessGone` when there is not enough
+  memory to load an HTML string.
+- `patches/react-native-reanimated@4.7.1.patch` also has upstream
+  [#11090](https://github.com/software-mansion/react-native-reanimated/pull/11090).
+- `plugins/with-android-literal-font.js` sets the font of text views as a literal. With the font from a
+  string resource, AppCompat posts one message to the main thread for each text view.
+- `plugins/with-android-activity-guards.js` restarts the app when Android starts it without its
+  `Application` class during a backup, and ignores the touch error of a text field when Shift goes down
+  during the touch.
+
+An Expo `AsyncFunction` must take a `ByteArray` on Android, not a `Uint8Array`: it runs on another
+thread, and a read of the typed array there breaks the JavaScript heap.
+
 React Native 0.88.2 is patched in `patches/react-native@0.88.2.patch` so
 `ReactCommon/react/utils/SimpleThreadSafeCache.h` measures text without its lock. On iOS 27 a removed
 search field leaves an observer that makes a text measurement on the JavaScript thread wait for the
