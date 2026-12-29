@@ -7020,7 +7020,7 @@ export class TurnLifecycle {
           turnStoppedNotice(turnId, stoppedText(this.#hooks.stoppedMedia(publicThreadId, turnId))),
         );
       }
-      if (status === "interrupted") dropEmptyAttempts(snapshot.messages, turnId);
+      if (status === "interrupted") dropEmptyAttempts(snapshot.messages, turnId, { keepsNotes: true });
       const signInExpired = provider !== undefined && signInHasExpired(provider, failure);
       const needsFailureNotice =
         outcome === "failed" &&
@@ -8992,9 +8992,10 @@ function teammateReply(delivery: QueueDelivery): boolean {
   return delivery.sender.kind === "agent" && Boolean(delivery.replyToMessageId);
 }
 
-function dropEmptyAttempts(messages: ConversationMessage[], turnId: string): void {
+function dropEmptyAttempts(messages: ConversationMessage[], turnId: string, { keepsNotes = false } = {}): void {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
+    if (keepsNotes && message?.itemType === "commentary") continue;
     const row = message?.itemType === "final_answer" ? { ...message, itemType: "agentMessage" } : message;
     if (isEmptyAttemptText(row, turnId)) messages.splice(index, 1);
   }

@@ -151,6 +151,15 @@ class LostTurnStandIn extends ClaudeStandIn {
     if (startedTurn && startedThread) turnThreads.set(startedTurn, startedThread);
     const endedTurn = notification.method === "turn/completed" ? turnIdOf(notification) : null;
     if (endedTurn) claudeEnds.push(endedTurn);
+    if (endedTurn && endedTurn === emptyNote.turnId)
+      this.emit("notification", {
+        method: "item/started",
+        params: {
+          threadId: threadIdOf(notification),
+          turnId: endedTurn,
+          item: { id: `${endedTurn}:empty-note`, type: "agentMessage", phase: "commentary", text: "" },
+        },
+      });
     if (lostTurnEvents.drop.includes(notification.method)) {
       lostTurnEvents.dropped.push(notification.method);
       const droppedTurn = notification.method === "turn/completed" ? turnIdOf(notification) : null;
@@ -223,8 +232,11 @@ interface RepeatedPromptCase {
   next: string | undefined;
 }
 
+const emptyNote: { turnId: string | null } = { turnId: null };
+
 interface TurnRow {
   id: string;
+  tracedSteps: number;
   itemType: string | undefined;
   text: string;
 }
@@ -524,10 +536,11 @@ try {
   const turnRows = (messages: readonly ConversationMessage[], turnId: string): TurnRow[] =>
     messages
       .filter((message) => message.turnId === turnId && message.author !== "user")
-      .map(({ id, itemType, text }) => ({ id, itemType, text }));
+      .map(({ id, itemType, text, trace }) => ({ id, itemType, text, tracedSteps: trace?.steps.length ?? 0 }));
   const heldId = await send(agent.id, HELD_PROMPT);
   const heldRows = async () => turnRows((await runCauseEffect(agents.readConversation(agent.id))).messages, heldId);
   await waitFor("the note of the turn to stop", async () => (await heldRows()).some(({ text }) => text === HELD_NOTE));
+  emptyNote.turnId = heldId;
   await runCauseEffect(agents.interrupt(agent.id, heldId));
   await waitFor("the turn to stop", () => deliveryStatus(agent.id, heldId) === "interrupted");
   await waitFor("the stop notice", async () => (await heldRows()).some(({ id }) => id === `${heldId}:stopped`));
@@ -546,7 +559,14 @@ try {
       rows.some(({ id }) => id === `${heldId}:stopped`),
       "A stopped turn says that the agent stopped.",
     );
-    assert.ok(!rows.some(({ text }) => !text.trim()), "A stopped turn saves no empty reply.");
+    assert.ok(
+      !rows.some(({ itemType, text }) => itemType !== "commentary" && !text.trim()),
+      "A stopped turn saves no empty reply.",
+    );
+    assert.ok(
+      rows.some(({ tracedSteps }) => tracedSteps > 0),
+      "A stopped turn keeps its saved tool steps, also when its last note is empty.",
+    );
   }
 
   const account = await runCauseEffect(accounts.create("claude"));
