@@ -6,15 +6,17 @@ import {
 } from "@openbot/contracts/team-protocol/v2";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
-import { bytesToBase64 } from "./base64";
+import { base64ToBytes, bytesToBase64 } from "./base64";
 import { type ClientTimer, clientRuntime } from "./client-runtime";
 import { FileTransferError, fileTransferError, MOBILE_ATTACHMENT_BYTES } from "./file-upload";
+import { EncodedFileChunk, joinedPartText } from "./webrtc-packet-text";
 
 function transferFailure(message: string): FileTransferError {
   return new FileTransferError({ message });
 }
 
 const SAVED_PART_BYTES = 960 * 1024;
+const DOWNLOAD_IDLE_MS = 60_000;
 const ACK_BYTES = 1024 * 1024;
 
 export interface DownloadTarget {
@@ -28,8 +30,16 @@ export interface NativeDownloadDigest {
   file: (ref: string) => Effect.Effect<string, FileTransferError>;
 }
 
-function joinedBytes(parts: readonly Uint8Array[]): Uint8Array {
-  if (parts.length === 1 && parts[0]) return parts[0];
+function partBytes(part: Uint8Array | string): Uint8Array {
+  return typeof part === "string" ? base64ToBytes(part) : part;
+}
+
+function joinedBytes(encodedParts: readonly (Uint8Array | string)[]): Uint8Array<ArrayBuffer> {
+  const parts = encodedParts.map(partBytes);
+  if (parts.length === 1 && parts[0]) {
+    const only = parts[0];
+    if (only.buffer instanceof ArrayBuffer) return new Uint8Array(only.buffer, only.byteOffset, only.byteLength);
+  }
   const joined = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
   let offset = 0;
   for (const part of parts) {
@@ -37,6 +47,13 @@ function joinedBytes(parts: readonly Uint8Array[]): Uint8Array {
     offset += part.length;
   }
   return joined;
+}
+
+function receivedChunk(data: ArrayBuffer | EncodedFileChunk) {
+  if (data instanceof EncodedFileChunk)
+    return { transferId: data.transferId, offset: data.offset, size: data.size, part: data.base64 };
+  const { transferId, offset, bytes } = decodeTeamProtocolV2FileChunk(data);
+  return { transferId, offset, size: bytes.length, part: bytes };
 }
 
 const hexDigest = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -49,30 +66,35 @@ interface Download {
   acknowledged: number;
   hash: ReturnType<typeof sha256.create> | null;
   native: NativeDownloadDigest | null;
-  parts: Uint8Array[];
+  parts: (Uint8Array | string)[];
   base64: string[];
   buffered: number;
   carry: Uint8Array;
   target: DownloadTarget | undefined;
+  binary: boolean;
   saved: boolean;
   digest: string;
   complete: boolean;
+  saving: boolean;
   allowed: boolean;
   requestId: string | undefined;
   timer: ClientTimer;
 }
 
-type ReceivedFile =
-  | { name: string; mimeType: string; base64: string }
+export type ReceivedFile =
+  | { name: string; mimeType: string; base64: string; bytes?: Uint8Array<ArrayBuffer> | undefined }
   | { name: string; mimeType: string; base64: string; file: { ref: string; size: number } };
 
 function receivedFile(entry: Download): ReceivedFile {
-  if (!entry.target)
+  if (!entry.target) {
+    if (entry.binary)
+      return { name: entry.name, mimeType: entry.mimeType, base64: "", bytes: joinedBytes(entry.parts) };
     return {
       name: entry.name,
       mimeType: entry.mimeType,
       base64: entry.hash ? entry.base64.join("") : bytesToBase64(joinedBytes(entry.parts)),
     };
+  }
   return { name: entry.name, mimeType: entry.mimeType, base64: "", file: { ref: entry.target.ref, size: entry.size } };
 }
 
@@ -80,11 +102,13 @@ interface DownloadAllowance {
   maxBytes: number;
   mimeType: string | undefined;
   target: DownloadTarget | undefined;
+  binary: boolean;
   taken: boolean;
   requestId: string | undefined;
 }
 
 interface DownloadWatch {
+  timer: ClientTimer | undefined;
   size: number;
   onProgress: (received: number, size: number) => void;
   transferId: string | null;
@@ -139,24 +163,36 @@ export function createRemoteFileReceiver<E, R>(
   }
   function expire(id: string) {
     const entry = downloads.get(id);
+    if (entry?.saving) return;
     const stopped = entry !== undefined && !entry.complete;
     if (stopped && !waiters.has(id) && paused()) return touch(id);
     fail(id, sourceText("error.remote.downloadTimeout"));
     if (!stopped) return;
     rememberCancelled(id);
-    stalled(entry.requestId, cancelInactive(id).pipe(Effect.tapError(() => Effect.sync(() => cancelled.delete(id)))));
+    const requestId = entry.requestId ?? [...watches].find((watch) => watch.transferId === id)?.requestId;
+    stalled(requestId, cancelInactive(id).pipe(Effect.tapError(() => Effect.sync(() => cancelled.delete(id)))));
   }
   function touch(id: string) {
     const entry = downloads.get(id);
     if (entry) {
       clientRuntime.clearTimeout(entry.timer);
-      entry.timer = clientRuntime.setTimeout(() => expire(id), 60_000);
+      entry.timer = clientRuntime.setTimeout(() => expire(id), DOWNLOAD_IDLE_MS);
     }
     const waiter = waiters.get(id);
     if (waiter) {
       clientRuntime.clearTimeout(waiter.timer);
-      waiter.timer = clientRuntime.setTimeout(() => expire(id), 60_000);
+      waiter.timer = clientRuntime.setTimeout(() => expire(id), DOWNLOAD_IDLE_MS);
     }
+  }
+  function startWatchTimer(watch: DownloadWatch) {
+    const { requestId } = watch;
+    if (requestId === undefined) return;
+    if (watch.timer !== undefined) clientRuntime.clearTimeout(watch.timer);
+    watch.timer = clientRuntime.setTimeout(() => {
+      if (watch.transferId !== null) expire(watch.transferId);
+      else if (paused()) startWatchTimer(watch);
+      else if (isRequestPending(requestId)) stalled(requestId, Effect.void);
+    }, DOWNLOAD_IDLE_MS);
   }
   const sendFrame = (data: string) => send(data).pipe(Effect.mapError(fileTransferError));
   const cancelInactive = (transferId: string) =>
@@ -174,8 +210,11 @@ export function createRemoteFileReceiver<E, R>(
       entry.base64 = [];
       return target.write(base64, entry.saved);
     }
-    const bytes = joinedBytes(entry.parts);
+    const { parts } = entry;
     entry.parts = [];
+    const text = joinedPartText(parts);
+    if (text !== null) return target.write(text, entry.saved);
+    const bytes = joinedBytes(parts);
     return target.writeBytes ? target.writeBytes(bytes, entry.saved) : target.write(bytesToBase64(bytes), entry.saved);
   };
   const save = Effect.fn("RemoteFileReceiver.save")(function* (id: string, entry: Download) {
@@ -201,10 +240,32 @@ export function createRemoteFileReceiver<E, R>(
     );
     return false;
   });
+  const cancelTarget = Effect.fn("RemoteFileReceiver.cancelTarget")(function* (
+    ref: string,
+    stop: (requestId: string, error: Error) => void,
+  ) {
+    const stopped = new Error(sourceText("error.remote.downloadStopped"));
+    const requested = [...allowances].filter((allowance) => allowance.target?.ref === ref);
+    const untargeted = [...downloads].filter(
+      ([, entry]) =>
+        !entry.complete &&
+        !entry.target &&
+        entry.requestId === undefined &&
+        requested.some(({ maxBytes, mimeType }) => entry.size === maxBytes && entry.mimeType === mimeType),
+    );
+    const running = [...downloads].filter(([, entry]) => !entry.complete && entry.target?.ref === ref);
+    const matches = running.length === 0 && untargeted.length === 1 ? untargeted : running;
+    for (const [id] of matches) {
+      rememberCancelled(id);
+      fail(id, stopped.message);
+      yield* cancelInactive(id).pipe(Effect.catch(() => Effect.sync(() => cancelled.delete(id))));
+    }
+    for (const { requestId } of requested) if (requestId !== undefined) stop(requestId, stopped);
+  });
   const nativeFileDigest = (entry: Download): Effect.Effect<string | null, FileTransferError> => {
     if (!entry.native) return Effect.succeed(null);
     if (entry.target) return entry.native.file(entry.target.ref);
-    return entry.native.bytes(entry.parts[0] ?? new Uint8Array(0));
+    return entry.native.bytes(joinedBytes(entry.parts));
   };
   const take = Effect.fn("RemoteFileReceiver.take")(function* (id: string) {
     const reason = ended.get(id);
@@ -216,7 +277,7 @@ export function createRemoteFileReceiver<E, R>(
       if (waiters.has(id) || waiters.size >= 10)
         return yield* transferFailure(sourceText("error.remote.tooManyDownloads"));
       yield* Effect.callback<void, FileTransferError>((resume) => {
-        const timer = clientRuntime.setTimeout(() => expire(id), 60_000);
+        const timer = clientRuntime.setTimeout(() => expire(id), DOWNLOAD_IDLE_MS);
         const waiter = {
           resolve: () => resume(Effect.void),
           reject: (error: Error) => resume(Effect.fail(fileTransferError(error))),
@@ -235,38 +296,51 @@ export function createRemoteFileReceiver<E, R>(
     return receivedFile(entry);
   });
   const receive = Effect.fn("RemoteFileReceiver.receive")(function* (
-    data: string | ArrayBuffer,
+    data: string | ArrayBuffer | EncodedFileChunk,
     fileRequestId: boolean = false,
   ) {
     if (typeof data !== "string") {
-      const chunk = yield* Effect.try({ try: () => decodeTeamProtocolV2FileChunk(data), catch: fileTransferError });
+      const chunk = yield* Effect.try({ try: () => receivedChunk(data), catch: fileTransferError });
       const entry = downloads.get(chunk.transferId);
       if (!entry) {
         if (!cancelled.has(chunk.transferId)) yield* cancelInactive(chunk.transferId);
         return true;
       }
-      if (chunk.offset < entry.received && chunk.offset + chunk.bytes.length <= entry.received) return true;
-      if (entry.complete || chunk.offset !== entry.received || chunk.offset + chunk.bytes.length > entry.size)
+      if (chunk.offset < entry.received && chunk.offset + chunk.size <= entry.received) return true;
+      if (entry.complete || chunk.offset !== entry.received || chunk.offset + chunk.size > entry.size)
         return yield* transferFailure("The host sent an invalid attachment chunk.");
-      entry.received += chunk.bytes.length;
+      entry.received += chunk.size;
       if (entry.hash) {
-        entry.hash.update(chunk.bytes);
-        let pending = chunk.bytes;
-        if (entry.carry.length > 0) {
-          pending = new Uint8Array(entry.carry.length + chunk.bytes.length);
-          pending.set(entry.carry);
-          pending.set(chunk.bytes, entry.carry.length);
+        const bytes = partBytes(chunk.part);
+        entry.hash.update(bytes);
+        if (entry.binary) {
+          entry.parts.push(bytes);
+          entry.buffered += chunk.size;
+        } else {
+          let pending = bytes;
+          if (entry.carry.length > 0) {
+            pending = new Uint8Array(entry.carry.length + bytes.length);
+            pending.set(entry.carry);
+            pending.set(bytes, entry.carry.length);
+          }
+          const whole = pending.length - (pending.length % 3);
+          entry.base64.push(bytesToBase64(pending.subarray(0, whole)));
+          entry.buffered += whole;
+          entry.carry = pending.slice(whole);
         }
-        const whole = pending.length - (pending.length % 3);
-        entry.base64.push(bytesToBase64(pending.subarray(0, whole)));
-        entry.buffered += whole;
-        entry.carry = pending.slice(whole);
       } else {
-        entry.parts.push(chunk.bytes);
-        entry.buffered += chunk.bytes.length;
+        entry.parts.push(entry.target ? chunk.part : partBytes(chunk.part));
+        entry.buffered += chunk.size;
       }
-      if (entry.buffered >= SAVED_PART_BYTES && !(yield* save(chunk.transferId, entry))) return true;
-      if (chunk.bytes.length > 0) touch(chunk.transferId);
+      if (entry.target && entry.buffered >= SAVED_PART_BYTES) {
+        entry.saving = true;
+        if (!(yield* save(chunk.transferId, entry))) return true;
+        entry.saving = false;
+      }
+      if (chunk.size > 0) {
+        touch(chunk.transferId);
+        for (const watch of watches) if (watch.transferId === null) startWatchTimer(watch);
+      }
       report(chunk.transferId, entry.received, entry.size);
       if (entry.received < entry.size && entry.received - entry.acknowledged < ACK_BYTES) return true;
       entry.acknowledged = entry.received;
@@ -294,7 +368,6 @@ export function createRemoteFileReceiver<E, R>(
           yield* cancelInactive(frame.transferId);
           return true;
         }
-        touch(frame.transferId);
         yield* sendFrame(
           encodeTeamProtocolV2Frame({
             version: 2,
@@ -354,7 +427,18 @@ export function createRemoteFileReceiver<E, R>(
         );
         return true;
       }
+      const watch = [...watches].find(
+        (item) =>
+          item.transferId === null &&
+          (frame.requestId === undefined ? item.size === frame.size : item.requestId === frame.requestId),
+      );
       const native = nativeDigest();
+      const target = allowance !== undefined && allowance === onlyTarget ? allowance.target : undefined;
+      const binary =
+        target === undefined &&
+        (allowance?.binary === true ||
+          (frame.requestId !== undefined &&
+            open.some((entry) => entry.binary && !entry.target && frame.size <= entry.maxBytes)));
       downloads.set(frame.transferId, {
         name: frame.name,
         mimeType: frame.mimeType,
@@ -367,19 +451,18 @@ export function createRemoteFileReceiver<E, R>(
         base64: [],
         buffered: 0,
         carry: new Uint8Array(0),
-        target: allowance !== undefined && allowance === onlyTarget ? allowance.target : undefined,
+        target,
+        binary,
         saved: false,
         digest: frame.sha256,
         complete: false,
+        saving: false,
         allowed: allowance !== undefined,
         requestId: frame.requestId,
-        timer: clientRuntime.setTimeout(() => expire(frame.transferId), 60_000),
+        timer: watch?.timer ?? clientRuntime.setTimeout(() => expire(frame.transferId), DOWNLOAD_IDLE_MS),
       });
-      touch(frame.transferId);
-      const watch = [...watches].find(
-        (item) => item.transferId === null && item.size === frame.size && forRequest(item, frame.requestId),
-      );
       if (watch) {
+        watch.timer = undefined;
         watch.transferId = frame.transferId;
         watch.onProgress(0, frame.size);
       }
@@ -395,6 +478,7 @@ export function createRemoteFileReceiver<E, R>(
         fail(frame.transferId, sourceText("error.remote.downloadIncomplete"));
         return yield* transferFailure(sourceText("error.remote.downloadIncomplete"));
       }
+      entry.saving = true;
       if (entry.hash) {
         if (hexDigest(entry.hash.digest()) !== entry.digest) {
           fail(frame.transferId, sourceText("error.remote.downloadDamaged"));
@@ -412,6 +496,7 @@ export function createRemoteFileReceiver<E, R>(
           return yield* transferFailure(sourceText("error.remote.downloadDamaged"));
         }
       }
+      entry.saving = false;
       entry.complete = true;
       touch(frame.transferId);
       const waiter = waiters.get(frame.transferId);
@@ -429,21 +514,25 @@ export function createRemoteFileReceiver<E, R>(
     return false;
   });
   return {
-    allow(maxBytes: number, mimeType?: string, target?: DownloadTarget, requestId?: string) {
-      const allowance: DownloadAllowance = { maxBytes, mimeType, target, taken: false, requestId };
+    allow(maxBytes: number, mimeType?: string, target?: DownloadTarget, requestId?: string, binary = false) {
+      const allowance: DownloadAllowance = { maxBytes, mimeType, target, binary, taken: false, requestId };
       allowances.add(allowance);
       return () => {
         allowances.delete(allowance);
       };
     },
     watch(size: number, onProgress: (received: number, size: number) => void, requestId?: string) {
-      const watch: DownloadWatch = { size, onProgress, transferId: null, requestId };
+      const watch: DownloadWatch = { size, onProgress, transferId: null, requestId, timer: undefined };
+      startWatchTimer(watch);
       watches.add(watch);
       return () => {
+        if (watch.timer !== undefined) clientRuntime.clearTimeout(watch.timer);
         watches.delete(watch);
       };
     },
     clear() {
+      for (const watch of watches) if (watch.timer !== undefined) clientRuntime.clearTimeout(watch.timer);
+      watches.clear();
       for (const id of downloads.keys()) remove(id);
       ended.clear();
       cancelled.clear();
@@ -453,6 +542,7 @@ export function createRemoteFileReceiver<E, R>(
       }
       waiters.clear();
     },
+    cancelTarget,
     take,
     receive,
   };

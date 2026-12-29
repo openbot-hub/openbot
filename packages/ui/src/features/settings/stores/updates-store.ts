@@ -3,7 +3,7 @@ import { isUpdateActivePhase } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import { createMemo, createSignal } from "solid-js";
 import { currentText } from "../../../text";
-import { presentUpdateStatus } from "../../updates/update-status";
+import { needsManualDownload, presentUpdateStatus } from "../../updates/update-status";
 import type { GeneralSettingsValue } from "../app-settings";
 
 interface UpdatesStoreProps {
@@ -94,9 +94,11 @@ export function createSettingsUpdatesStore(props: UpdatesStoreProps) {
   async function runAction(): Promise<void> {
     if (presentation().busy || !presentation().supported) return;
     setError(null);
+    const installing = props.updateStatus.phase === "ready" && !needsManualDownload(props.updateStatus);
     try {
       await props.onUpdateAction();
     } catch (failure) {
+      if (installing && needsManualDownload(props.updateStatus)) return;
       const text = currentText();
       setError(text.errorMessage(failure, text.t("settings.updates.actionFailed")));
     }
@@ -122,7 +124,8 @@ export function createSettingsUpdatesStore(props: UpdatesStoreProps) {
 
   const [idleRestartBusy, setIdleRestartBusy] = createSignal(false);
   const idleRestart = () => (props.updateStatus.phase === "installing" ? undefined : props.updateStatus.idleRestart);
-  const idleRestartInstalls = () => props.updateStatus.phase === "ready" && !presentation().managed;
+  const idleRestartInstalls = () =>
+    props.updateStatus.phase === "ready" && !presentation().managed && !needsManualDownload(props.updateStatus);
   const idleRestartOffered = () => Boolean(props.onRestartWhenIdle) && props.updateStatus.phase !== "installing";
 
   async function changeIdleRestart(action: (() => Promise<void>) | undefined, fallback: AppTextKey): Promise<void> {

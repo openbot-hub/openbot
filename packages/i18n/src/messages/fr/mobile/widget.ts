@@ -24,15 +24,29 @@ export const messages = {
   "mobile.widget.routines.failed": "Dernière exécution échouée : {name}",
   "mobile.widget.locked.title": "OpenBot est verrouillé",
   "mobile.widget.locked.detail": "Ouvrez OpenBot et déverrouillez-le pour voir vos agents.",
+  "mobile.widget.appLock.title": "Verrouillage de l’app activé",
+  "mobile.widget.appLock.detail": "Désactivez-le dans les réglages OpenBot pour voir ce widget.",
   "mobile.widget.signedOut.title": "Connectez-vous à OpenBot",
   "mobile.widget.signedOut.detail": "Connectez-vous pour voir vos agents ici.",
   "mobile.widget.actions.ask": "Demander à {name}",
   "mobile.widget.actions.choose.title": "Choisissez un agent pour les raccourcis",
-  "mobile.widget.actions.choose.detail": "Choisissez-le dans OpenBot, Réglages > Raccourcis.",
+  "mobile.widget.actions.choose.detail": "Choisissez-le dans OpenBot, Réglages > Widgets et raccourcis.",
   "mobile.widget.actions.camera": "Prendre une photo",
   "mobile.widget.actions.photos": "Ajouter des photos",
   "mobile.widget.actions.dictate": "Dicter",
   "mobile.widget.actions.voice": "Démarrer une conversation vocale",
+  "mobile.widget.gallery.needsYou": "Voyez les agents qui attendent votre accord ou votre réponse.",
+  "mobile.widget.gallery.agents": "Ouvrez la discussion d’un agent épinglé et voyez son état.",
+  "mobile.widget.gallery.agentChoice": "Choisissez l’agent affiché par le petit widget.",
+  "mobile.widget.gallery.chats": "Lisez les dernières réponses de vos agents.",
+  "mobile.widget.gallery.routines": "Voyez les prochaines exécutions de vos routines et la dernière qui a échoué.",
+  "mobile.widget.gallery.custom": "Widget personnalisé",
+  "mobile.widget.gallery.customDetail":
+    "Affichez un widget créé pour vous par un agent. Demandez-en un à un agent dans une discussion.",
+  "mobile.widget.gallery.customChoice": "Choisissez le widget à afficher.",
+  "mobile.widget.gallery.ask": "Demander à votre agent",
+  "mobile.widget.gallery.askDetail":
+    "Interrogez l’agent choisi dans Réglages > Raccourcis, ajoutez une photo, dictez ou démarrez une conversation vocale.",
   "mobile.widget.custom.unsupported":
     "Ce serveur n’a pas de widgets d’écran d’accueil. Mettez le serveur à jour pour les utiliser.",
   "mobile.widget.custom.trend": "Tendance : {values}",
@@ -46,6 +60,7 @@ export const messages = {
   "mobile.widget.custom.goneDetail":
     "Modifiez ce widget pour en choisir un autre, ou demandez à un agent d’en créer un nouveau.",
   "mobile.widget.custom.newest": "Widget le plus récent",
+  "mobile.widget.custom.choose": "Choisir un widget",
   "mobile.widget.custom.settings.title": "Widgets",
   "mobile.widget.custom.settings.detailTitle": "Widget",
   "mobile.widget.custom.settings.emptyTitle": "Aucun widget pour l’instant",
@@ -76,12 +91,14 @@ export const messages = {
   "mobile.widget.custom.settings.openChat": "Ouvrir la discussion",
   "mobile.widget.custom.settings.androidUse": "Afficher dans le widget Android",
   "mobile.widget.custom.settings.androidFooter":
-    "Le widget personnalisé de votre écran d’accueil affiche ce widget. Si vous n’en choisissez aucun, il affiche le plus récent.",
+    "Ce choix concerne les widgets personnalisés de votre écran d’accueil qui n’ont pas leur propre choix. Si vous n’en choisissez aucun, ils affichent le plus récent.",
   "mobile.widget.custom.settings.howTitle": "Comment l’ajouter",
   "mobile.widget.custom.settings.howIos":
-    "Maintenez le doigt sur l’écran d’accueil, touchez Modifier, puis Ajouter un widget. Trouvez OpenBot et ajoutez Custom widget. Maintenez ensuite le doigt sur le widget, touchez Modifier le widget et choisissez ce widget.",
+    "Maintenez le doigt sur l’écran d’accueil, touchez Modifier, puis Ajouter un widget. Trouvez OpenBot et ajoutez « {widget} ». Maintenez ensuite le doigt sur le widget, touchez Modifier le widget et choisissez ce widget.",
   "mobile.widget.custom.settings.howAndroid":
-    "Maintenez le doigt sur l’écran d’accueil et touchez Widgets. Trouvez OpenBot et faites glisser Custom widget sur l’écran d’accueil. Pour afficher ce widget, choisissez Afficher dans le widget Android ci-dessus.",
+    "Maintenez le doigt sur l’écran d’accueil et touchez Widgets. Trouvez OpenBot, faites glisser Custom widget sur l’écran d’accueil et choisissez ce widget. Pour le changer plus tard sous Android 12 ou version ultérieure, maintenez le doigt sur le widget et ouvrez ses paramètres.",
+  "mobile.widget.custom.settings.appLock":
+    "Le verrouillage de l’app est activé : vos widgets restent vides sur l’écran d’accueil. Pour les utiliser, désactivez-le dans Réglages > Confidentialité et sécurité > Verrouillage de l’app.",
   "mobile.widget.custom.refresh.title": "Mises à jour",
   "mobile.widget.custom.refresh.auto": "Mettre à jour automatiquement",
   "mobile.widget.custom.refresh.interval": "Mettre à jour",

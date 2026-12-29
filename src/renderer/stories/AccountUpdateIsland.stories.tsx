@@ -22,6 +22,7 @@ const args: Parameters<typeof AccountUpdateIsland>[0] = {
   updateStatus: status({}),
   errorMessage: null,
   onUpdateAction: fn(() => Promise.resolve()),
+  onOpenUpdateSettings: fn(),
 };
 
 const meta = {
@@ -57,9 +58,25 @@ export const Ready: Story = {
   args: { updateStatus: status({ phase: "ready", progress: 100 }) },
 };
 
+export const WaitingForIdle: Story = {
+  args: {
+    updateStatus: status({
+      phase: "ready",
+      progress: 100,
+      idleRestart: { target: "update", waitingFor: ["agent-turn", "routine-run"] },
+    }),
+  },
+};
+
 export const NotInstalled: Story = {
   args: {
     updateStatus: status({ phase: "ready", progress: 100, message: sourceText("error.update.notInstalled") }),
+  },
+};
+
+export const NotInstalledAgain: Story = {
+  args: {
+    updateStatus: status({ phase: "ready", progress: 100, message: sourceText("error.update.notInstalledAgain") }),
   },
 };
 

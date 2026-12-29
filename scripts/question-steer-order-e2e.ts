@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import {
   AGENT_PROVIDERS,
   type AgentEvent,
@@ -11,20 +11,18 @@ import {
   defaultProviderModel,
 } from "@openbot/contracts/ipc";
 import { keepWholePrompts, withWholePromptText } from "@openbot/team-client/runtime-attention";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
-import type { ClaudeCliInfo } from "../src/backend/cli";
-import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
-import { providerSync } from "../src/backend/provider-client-effects";
-import type { ReadProviderHistory } from "../src/backend/provider-history";
+import type { AppServerRequest } from "../src/backend/protocol";
 import {
   attentionKey,
   reconcileAttentionPrompts,
   withListedPrompts,
 } from "../src/renderer/src/features/agents/agent-runtime-snapshot";
 import { messagePromptRequestKey, promptRequestKey } from "../src/renderer/src/features/conversation/conversation-keys";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
+import { claudeProgram } from "./provider-fakes/claude-program";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/question-steer-order-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-question-steer-order-"));
@@ -47,8 +45,13 @@ const DOG_DESCRIPTION =
   `Choose Dog, ${"and plan a long walk in the morning and a short walk in the evening ".repeat(3)}`.trim();
 const MESSAGE = "Please list three launch risks.";
 const ANSWER = "Here are three launch risks.";
+const ANSWER_WINDOW_MS = 500;
 const NO_MESSAGE_ANSWER = "You did not pick a pet. I wait for your new message.";
+const SCRIPT_MESSAGE = "The nightly build finished.";
+const SCRIPT_ANSWER = "I read the build result.";
+const LATE_ANSWER = "I read the late answer.";
 const SHOWN_ORDER = [`Question: ${QUESTION}`, MESSAGE, ANSWER];
+const JOINED_ORDER = [`Question: ${QUESTION}`, MESSAGE, ANSWER, SCRIPT_MESSAGE, SCRIPT_ANSWER];
 
 process.env.HOME = home;
 process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
@@ -62,21 +65,9 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const STAND_IN_CLAUDE = `#!${process.execPath}
-const fs = require("node:fs");
-const { randomUUID } = require("node:crypto");
-const args = process.argv.slice(2);
-if (args.includes("--version")) {
-  process.stdout.write("2.1.302 (Claude Code)\\n");
-  process.exit(0);
-}
-const option = (name) => {
-  const index = args.findIndex((arg) => arg === name || arg.startsWith(name + "="));
-  if (index < 0) return null;
-  return args[index] === name ? (args[index + 1] ?? null) : args[index].slice(name.length + 1);
-};
-const sessionId = option("--resume") ?? option("--session-id") ?? randomUUID();
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const STAND_IN_CLAUDE = claudeProgram({
+  version: "2.1.302",
+  body: `const sessionId = option("--resume") ?? option("--session-id") ?? randomUUID();
 const log = (event) => fs.appendFileSync(${JSON.stringify(standInLog)}, JSON.stringify({ event }) + "\\n");
 const frame = (message) => ({ ...message, parent_tool_use_id: null, session_id: sessionId });
 const assistant = (content, extra = {}) =>
@@ -95,10 +86,9 @@ const answerMessage = (message, text) => {
 };
 let question = null;
 let queued = [];
-let asked = false;
 setInterval(() => {
-  if (asked || !fs.existsSync(${JSON.stringify(askTrigger)})) return;
-  asked = true;
+  if (question || !fs.existsSync(${JSON.stringify(askTrigger)})) return;
+  fs.rmSync(${JSON.stringify(askTrigger)});
   const toolUseId = "toolu_" + randomUUID().replaceAll("-", "");
   const input = { questions: [{ question: ${JSON.stringify(QUESTION)}, header: "Pet", multiSelect: false,
     options: [{ label: "Cat", description: "Choose Cat" }, { label: "Dog", description: ${JSON.stringify(DOG_DESCRIPTION)} }] }] };
@@ -108,109 +98,40 @@ setInterval(() => {
     request: { subtype: "can_use_tool", tool_name: "AskUserQuestion", input, tool_use_id: toolUseId } });
   fs.writeFileSync(${JSON.stringify(asking)}, question);
 }, 25).unref();
-let buffer = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline).trim();
-    buffer = buffer.slice(newline + 1);
-    newline = buffer.indexOf("\\n");
-    if (!line) continue;
-    const message = JSON.parse(line);
-    if (message.type === "control_request") {
-      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
-    } else if (message.type === "control_response" && question && message.response?.request_id === question) {
-      log("question-result");
-      question = null;
-      const text = queued.length > 0 ? ${JSON.stringify(ANSWER)} : ${JSON.stringify(NO_MESSAGE_ANSWER)};
-      assistant([{ type: "text", text }]);
-      result(text);
-      queued = [];
-    } else if (message.type === "user") {
-      if (question) {
-        log(message.priority === "now" ? "message-during-question-stops-it" : "message-during-question");
-        queued.push(message);
-      } else if (JSON.stringify(message.message).includes(${JSON.stringify(MESSAGE)})) {
-        log("message-after-question");
-        answerMessage(message, ${JSON.stringify(ANSWER)});
-      } else answerMessage(message, "Started.");
-    }
-  }
+const endQuestion = () => {
+  log("question-result");
+  question = null;
+  const text = queued.length > 0 ? ${JSON.stringify(ANSWER)} : ${JSON.stringify(NO_MESSAGE_ANSWER)};
+  assistant([{ type: "text", text }]);
+  result(text);
+  queued = [];
+};
+const turn = (message) => {
+  if (question) {
+    log(message.priority === "now" ? "message-during-question-stops-it" : "message-during-question");
+    queued.push(message);
+  } else if (JSON.stringify(message.message).includes(${JSON.stringify(MESSAGE)})) {
+    log("message-after-question");
+    answerMessage(message, ${JSON.stringify(ANSWER)});
+  } else if (JSON.stringify(message.message).includes(${JSON.stringify(SCRIPT_MESSAGE)})) {
+    log("script-after-question");
+    answerMessage(message, ${JSON.stringify(SCRIPT_ANSWER)});
+  } else if (JSON.stringify(message.message).includes("Cat")) {
+    log("late-answer");
+    answerMessage(message, ${JSON.stringify(LATE_ANSWER)});
+  } else answerMessage(message, "Started.");
+};`,
+  onMessage:
+    'if (message.type === "control_response" && question && message.response?.request_id === question) endQuestion();',
 });
-process.stdin.on("end", () => process.exit(0));
-`;
 
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
-}
+let answerWindowMs: number | undefined;
 
-class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
-  readonly provider = "claude";
-  readonly contextCompaction = "native";
-  readonly #real: InstanceType<typeof ClaudeAgentClient>;
-  readonly readHistory: ReadProviderHistory;
+class QuestionStandIn extends ClaudeStandIn {
+  readonly userInputNote = true;
 
-  constructor(cli: ClaudeCliInfo) {
-    super();
-    this.#real = new ClaudeAgentClient(cli);
-    this.readHistory = this.#real.readHistory;
-    this.#real.on("notification", (notification) => this.emit("notification", notification));
-    this.#real.on("request", (request) => this.emit("request", request));
-    this.#real.on("diagnostic", (message) => this.emit("diagnostic", message));
-    this.#real.on("exit", (error) => this.emit("exit", error));
-  }
-
-  get running(): boolean {
-    return this.#real.running;
-  }
-
-  start(): void {
-    this.#real.start();
-  }
-
-  stop() {
-    return this.#real.stop();
-  }
-
-  canReleaseProcess = () => this.#real.canReleaseProcess();
-
-  releaseThread(externalThreadId: string) {
-    return this.#real.releaseThread(externalThreadId);
-  }
-
-  releaseIdleThreads() {
-    return this.#real.releaseIdleThreads();
-  }
-
-  request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
-    if (!this.#real.running) return this.#real.request(method, params, decoder, timeoutMs);
-    switch (method) {
-      case "account/read":
-        return providerSync(() => decoder({ account: { type: "claude", email: "claude@example.com" } }));
-      case "account/rateLimits/read":
-        return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
-      case "model/list":
-        return providerSync(() => decoder({ data: [{ model: CLAUDE_MODEL, displayName: "Claude" }] }));
-      default:
-        return this.#real.request(method, params, decoder, timeoutMs);
-    }
-  }
-
-  notify(): void {
-    this.#real.notify();
-  }
-
-  respond(id: RequestId, result: unknown): void {
-    this.#real.respond(id, result);
-  }
-
-  respondError(id: RequestId, error: Parameters<AgentClient["respondError"]>[1]): void {
-    this.#real.respondError(id, error);
+  protected override passRequest(request: AppServerRequest): void {
+    super.passRequest(answerWindowMs === undefined ? request : { ...request, detachAfterMs: answerWindowMs });
   }
 }
 
@@ -222,6 +143,12 @@ interface ShownText {
   hasThirdItem: boolean;
 }
 
+interface ScriptMessageResult {
+  openAfterScript: number;
+  statusAfterScript: string | null;
+  standInEvents: string[];
+}
+
 const report: {
   fullText?: Record<string, ShownText>;
   standInEvents?: string[];
@@ -229,50 +156,14 @@ const report: {
   messageTurnId?: string | null;
   shownLive?: string[];
   shownStored?: string[];
+  scriptMessages?: Record<string, ScriptMessageResult>;
+  joinedAfterWaiting?: Record<string, string[]>;
+  unreadAfterRead?: { unreadCount: number; firstUnread: string | undefined };
   passed: boolean;
   error?: string;
 } = { passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(
-  label: string,
-  read: () => Promise<T | null | undefined | false> | T | null | undefined | false,
-  timeoutMs = 20_000,
-): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-const standInEvents = () =>
-  existsSync(standInLog)
-    ? completeLines(readFileSync(standInLog, "utf8")).map((line) => String(JSON.parse(line).event))
-    : [];
+const standInEvents = () => readJsonLines<{ event: string }>(standInLog).map((entry) => entry.event);
 
 await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
@@ -285,7 +176,7 @@ const agents = new AgentService({
   preferredProvider: "claude",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
   busyMessageMode: () => "steer",
-  clientFactory: (_provider, cli) => new ClaudeStandIn(cli),
+  clientFactory: (_provider, cli) => new QuestionStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL),
 });
 const shownText = (questions: readonly AgentPromptQuestion[]): ShownText => {
   const question = questions[0];
@@ -388,6 +279,132 @@ try {
     .readConversationPage(agent.id, threadId, { type: "latest" }, 100)
     .messages.flatMap((message) => checked(message.text) ?? []);
   assert.deepEqual(report.shownStored, SHOWN_ORDER, "The stored page shows the message under the question.");
+
+  const openPrompts = () => agents.getLocalAttention(agent.id).prompts;
+  const askAgain = async (windowMs?: number) => {
+    answerWindowMs = windowMs;
+    writeFileSync(askTrigger, "");
+    return waitFor("the next question card", () => openPrompts()[0]);
+  };
+  const sendFromScript = async (clientMessageId: string) => {
+    const sent = await runCauseEffect(
+      agents.sendQueuedMessage({ agentId: agent.id, text: SCRIPT_MESSAGE, clientMessageId }),
+    );
+    const id = sent.deliveries[0]?.id;
+    assert.ok(id, "The script message has a delivery.");
+    return id;
+  };
+  const statusOf = (id: string) => mailbox.getDelivery(id)?.delivery.status ?? null;
+  const pickCat = (prompt: Awaited<ReturnType<typeof askAgain>>) => {
+    const questionId = prompt.questions[0]?.id;
+    assert.ok(questionId, "The card has a question ID.");
+    return runCauseEffect(
+      agents.respondToLocalAttention(agent.id, {
+        kind: "prompt",
+        requestId: prompt.requestId,
+        answers: { [questionId]: ["Cat"] },
+      }),
+    );
+  };
+  const finishedWith = (text: string, count: number) =>
+    waitFor(
+      `${text} (${count}) and the end of all turns`,
+      async () => (await live()).messages.filter((message) => message.text === text).length === count && (await idle()),
+    );
+
+  let seen = standInEvents().length;
+  const waiting = await askAgain();
+  assert.equal(waiting.detached, undefined, "A card that holds the turn is not marked.");
+  const waitingScript = await sendFromScript("script-while-waiting");
+  const whileWaiting = { openAfterScript: openPrompts().length, statusAfterScript: statusOf(waitingScript) };
+  assert.deepEqual(
+    whileWaiting,
+    { openAfterScript: 1, statusAfterScript: "queued" },
+    "A script message waits behind the open card.",
+  );
+  await pickCat(waiting);
+  await finishedWith(SCRIPT_ANSWER, 1);
+  const waitingEvents = standInEvents().slice(seen);
+  assert.deepEqual(
+    waitingEvents,
+    ["question-result", "script-after-question"],
+    "The script message starts after the answer.",
+  );
+
+  seen = standInEvents().length;
+  await askAgain(ANSWER_WINDOW_MS);
+  await waitFor("the turn to go on without the answer", idle);
+  const late = openPrompts()[0];
+  assert.equal(late?.detached, true, "A card that no longer holds the turn is marked.");
+  const lateScript = await sendFromScript("script-after-window");
+  await finishedWith(SCRIPT_ANSWER, 2);
+  const afterWindow = { openAfterScript: openPrompts().length, statusAfterScript: statusOf(lateScript) };
+  assert.deepEqual(
+    afterWindow,
+    { openAfterScript: 1, statusAfterScript: "completed" },
+    "A script message runs and leaves the older card open.",
+  );
+  await pickCat(late);
+  await finishedWith(LATE_ANSWER, 1);
+  const lateEvents = standInEvents().slice(seen);
+  assert.deepEqual(
+    lateEvents,
+    ["question-result", "script-after-question", "late-answer"],
+    "The late answer still reaches the agent.",
+  );
+  report.scriptMessages = {
+    whileWaiting: { ...whileWaiting, standInEvents: waitingEvents },
+    afterWindow: { ...afterWindow, standInEvents: lateEvents },
+  };
+
+  await askAgain();
+  const runningTurnId = (await live()).activeTurnId;
+  assert.ok(runningTurnId, "The question holds a running turn.");
+  const waitingBetween = await sendFromScript("script-before-join");
+  const joined = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: MESSAGE }));
+  const joinedId = joined.deliveries[0]?.id;
+  await finishedWith(SCRIPT_ANSWER, 3);
+  const joinedChat = (await live()).messages;
+  const turnOf = (id: string | undefined) => joinedChat.find((message) => message.id === id)?.turnId;
+  assert.equal(turnOf(joinedId), runningTurnId, "The message joins the running turn.");
+  assert.notEqual(turnOf(waitingBetween), runningTurnId, "The waiting message starts its own turn.");
+  const laterTurns = new Set([runningTurnId, turnOf(waitingBetween)]);
+  const texts = [`Question: ${QUESTION}`, MESSAGE, ANSWER, SCRIPT_MESSAGE, SCRIPT_ANSWER];
+  const shownOf = (messages: typeof joinedChat) =>
+    messages
+      .filter((message) => laterTurns.has(message.turnId))
+      .flatMap((message) => texts.find((text) => message.text.startsWith(text)) ?? []);
+  const page = (limit: number) => database.readConversationPage(agent.id, threadId, { type: "latest" }, limit).messages;
+  report.joinedAfterWaiting = {
+    live: shownOf(joinedChat),
+    stored: shownOf(page(100)),
+    phone: shownOf(sortConversationMessages(joinedChat.toReversed())),
+  };
+  for (const [view, shown] of Object.entries(report.joinedAfterWaiting))
+    assert.deepEqual(
+      shown,
+      JOINED_ORDER,
+      `The turn of the waiting message shows below the turn that ran before it: ${view}.`,
+    );
+  const readAnswer = joinedChat.findLast((message) => message.text === ANSWER)?.id;
+  assert.ok(readAnswer, "The person reads the answer to the joined message.");
+  const readState = await runCauseEffect(agents.markConversationRead(agent.id, "smoke-member", readAnswer));
+  report.unreadAfterRead = {
+    unreadCount: readState.unreadCount,
+    firstUnread: joinedChat.find((message) => message.id === readState.firstUnreadMessageId)?.text,
+  };
+  assert.deepEqual(
+    report.unreadAfterRead,
+    { unreadCount: 1, firstUnread: SCRIPT_ANSWER },
+    "A reply that the agent writes after the read answer is unread.",
+  );
+
+  await askAgain(ANSWER_WINDOW_MS);
+  await waitFor("the last turn to go on without the answer", idle);
+  assert.equal(openPrompts().length, 1, "The last card is open.");
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: MESSAGE }));
+  assert.equal(openPrompts().length, 0, "A message that the person writes closes the older card.");
+  await finishedWith(ANSWER, 3);
   report.passed = true;
 } catch (error) {
   report.standInEvents ??= standInEvents();

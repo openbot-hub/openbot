@@ -1,7 +1,9 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
-import { openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
+import { openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
+import { type RoutineAnswerPlace, routineAnswersNote, routineAnswersSentTo } from "../agent/routine-tools";
 import { ToolOperationFailed, toolStep } from "../agent/tool-operation";
 import { RoutineFlowError } from "./routine-flow-store";
 import type { RoutineFlowsShape } from "./routine-flows";
@@ -24,7 +26,7 @@ export const ROUTINE_FLOW_TOOL_DEFINITIONS = [
   {
     name: "list_routine_flows",
     description:
-      "List the routines on an agent's routine canvas, yours when you omit agentId, and the links of each routine. A link hands one agent's answer in a routine run to the next agent.",
+      "List an agent's routines, yours when you omit agentId, with links and last-run steps, and why any step was skipped. A link hands one agent's answer in a run to the next agent.",
     shape: listSchema.shape,
   },
   {
@@ -49,6 +51,7 @@ export const handleRoutineFlowTool = Effect.fn("RoutineFlowTools.handle")(functi
   senderAgentId: string,
   flows: RoutineFlowTools | null,
   agentIds: ReadonlySet<string>,
+  answerPlace: (routineId: string) => RoutineAnswerPlace | null,
 ) {
   if (!NAMES.has(tool)) return null;
   if (!flows) return yield* new ToolOperationFailed({ cause: new Error("Routine flows are unavailable.") });
@@ -60,12 +63,19 @@ export const handleRoutineFlowTool = Effect.fn("RoutineFlowTools.handle")(functi
       if (unknownAgent([agentId])) return openBotToolFailure(`Unknown agent: ${agentId}.`);
       const canvas = yield* flows.canvas(agentId);
       return openBotToolResult({
-        routines: canvas.routines.map(({ routine }) => ({
+        routines: canvas.routines.map(({ routine, steps }) => ({
           routineId: routine.id,
           name: routine.name,
           agentId: routine.agentId,
           active: routine.active,
+          ...routineAnswersSentTo(answerPlace(routine.id)),
+          lastRunSteps: steps.map((step) => ({
+            agentId: step.agentId,
+            status: step.status,
+            ...(step.error ? { reason: redactText(step.error) } : {}),
+          })),
         })),
+        ...routineAnswersNote(canvas.routines.map(({ routine }) => answerPlace(routine.id))),
         links: canvas.links.map((link) => ({
           linkId: link.id,
           routineId: link.routineId,
