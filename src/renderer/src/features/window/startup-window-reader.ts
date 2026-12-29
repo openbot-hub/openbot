@@ -651,13 +651,10 @@ export function avatarSignatures(): string {
   const app = findApp();
   if (!app) return "";
   const parts: string[] = [];
-  let count = 0;
   for (const avatar of app.querySelectorAll(PICTURES)) {
-    if (count >= 32) break;
     if (avatar.closest(SPLASH)) continue;
     const source = avatar.matches("img") ? avatar : (avatar.querySelector("svg, img") ?? avatar);
     parts.push(hostPicture(source) ?? sourceSignature(source) ?? "");
-    count += 1;
   }
   return hashText(parts.join("\n"));
 }

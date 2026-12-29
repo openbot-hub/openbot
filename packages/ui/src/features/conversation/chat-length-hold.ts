@@ -125,7 +125,7 @@ export function createChatLengthHold(
   function captureBaseline(scrollTop = scroller.scrollTop): void {
     const end = measureEnd(scrollTop);
     width = scroller.clientWidth;
-    heldEnd = end;
+    heldEnd = end + room;
     lastEnd = end;
     watchOpenedCard();
   }
