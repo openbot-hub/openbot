@@ -78,6 +78,7 @@ import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CLIENT_COMPUTER_USE_CAPABILITY } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { NEAR_WALLET_SIGNING_ORIGIN } from "@openbot/contracts/team-protocol/near-wallet-v1";
 import { OPENBOT_MCP_LINK_ROUTE } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
+import { createFormat } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { localizeSourceText } from "@openbot/i18n/source-languages";
 import { createOpenBotLogger, redactSecrets, registerSecretValue, toLogValue } from "@openbot/logging";
@@ -361,7 +362,7 @@ import { CustomProviderStore } from "./custom-provider-store";
 import { DASHBOARD_PAGE_PUBLISH_FOLDER, DashboardPagePublisher } from "./dashboard-page-publisher";
 import { DashboardPagesService } from "./dashboard-pages-service";
 import { DashboardService } from "./dashboard-service";
-import { whileDatabaseCheckWindowShows } from "./database-check-window";
+import { createDatabaseStartWindow, type DatabaseStartStep } from "./database-start-window";
 import { MCP_OAUTH_REDIRECT_URL } from "./deep-link-router";
 import { DesktopMemory } from "./desktop-memory";
 import { desktopRulesAgentEventLevel, desktopShowsAgentEvent, showRetainedNotification } from "./desktop-notifications";
@@ -1904,27 +1905,41 @@ export async function createApplicationServices({
   const workspaceData = defaultServerDeleted
     ? join(app.getPath("userData"), "desktop-client")
     : app.getPath("userData");
-  const whileStartWindowShows = <A>(work: Effect.Effect<A>): Effect.Effect<A> =>
-    showsStartWindows
-      ? whileDatabaseCheckWindowShows(
-          {
-            locale: language.locale,
-            translate: language.translate,
-            iconPath: appIconPath,
-            showWithoutFocus: windowsOpenInBackground(),
-          },
-          work,
-        )
-      : work;
+  const databaseStartWindow = showsStartWindows
+    ? createDatabaseStartWindow({
+        locale: language.locale,
+        translate: language.translate,
+        format: createFormat(language.locale),
+        iconPath: appIconPath,
+        showWithoutFocus: windowsOpenInBackground(),
+      })
+    : null;
+  let databaseWasReadAhead = false;
+  const showDatabaseStep = (step: DatabaseStartStep) => databaseStartWindow?.showStep(step) ?? Effect.void;
+  const checkDatabaseAtStart = (databasePath: string) =>
+    showDatabaseStep("checking").pipe(
+      Effect.andThen(
+        checkDatabaseIntegrityOffMainThread(databasePath, (progress) => {
+          if (databaseWasReadAhead) return;
+          if (progress.readBytes < progress.totalBytes) databaseStartWindow?.showReadProgress(progress);
+          else Effect.runFork(showDatabaseStep("checking"));
+        }),
+      ),
+    );
+  const readDatabaseBeforeMigration = (databasePath: string) =>
+    showDatabaseStep("reading").pipe(
+      Effect.andThen(
+        readDatabaseAheadInHost(databasePath, (progress) => {
+          databaseWasReadAhead = true;
+          databaseStartWindow?.showReadProgress(progress);
+        }),
+      ),
+      Effect.andThen(showDatabaseStep("updating")),
+    );
   const store = new AgentStore(
     workspaceData,
     homedir(),
-    new OpenBotDatabase(
-      workspaceData,
-      (databasePath) => whileStartWindowShows(checkDatabaseIntegrityOffMainThread(databasePath)),
-      findDamagedIndexesInHost,
-      (databasePath) => whileStartWindowShows(readDatabaseAheadInHost(databasePath)),
-    ),
+    new OpenBotDatabase(workspaceData, checkDatabaseAtStart, findDamagedIndexesInHost, readDatabaseBeforeMigration),
     () => agentDefaults.get(),
     defaultServerDeleted ? join(workspaceData, "workspace") : localServerChild?.agentRoot,
     () => hostAgentLimitPreference.agentLimit(),
@@ -1932,7 +1947,7 @@ export async function createApplicationServices({
   const hostAgentLimit = hostAgentLimitSetting(hostAgentLimitPreference, () => store.agentCount());
   performance.mark("openbot:services.pre-store");
   const databaseAtStartup = await Effect.runPromise(startupDatabaseState(store.database.path));
-  await runCauseEffect(store.initialize());
+  await runCauseEffect(store.initialize().pipe(Effect.ensuring(Effect.sync(() => databaseStartWindow?.close()))));
   performance.mark("openbot:services.store");
   const closeDatabase = () => store.database.close();
   teardown.push(TEARDOWN_ORDER.database, "the database", closeDatabase, { afterAbandonedSteps: true });

@@ -234,6 +234,12 @@ when a server is idle or boat stops a sandbox; and `error` and `deleted`. The Wo
    existing database, the host process does the same read in order, with the same memory limit. On a
    10 GB file that was not in the system cache, one migration stopped the main thread for 22 seconds
    without this step. When the host process cannot start, the migration runs without the read.
+
+   On a desktop app, a small window (`src/main/database-start-window.ts`) shows the step when one
+   takes more than a second: read, update, check. It stays open until the last step ends. The host
+   process reports the read bytes. A migration and the check report no progress, so the bar only
+   moves. The page has no script of its own and no preload: the main process sends it the text and
+   the percentage.
 6. **Start after a failure.** A client that cannot reach the host first calls
    `GET /v2/hosting/servers/:id/status` (owner or member; 404 for a host that is not a hosted
    server). It returns `{serverId, state, error, sleeping}` and writes nothing, so it does not count

@@ -79,7 +79,13 @@ export interface AgentDatabaseHostReady {
   kind: "ready";
 }
 
-export type AgentDatabaseHostMessage = AgentDatabaseResponse | AgentDatabaseHostReady;
+export interface DatabaseReadProgress {
+  kind: "read-progress";
+  readBytes: number;
+  totalBytes: number;
+}
+
+export type AgentDatabaseHostMessage = AgentDatabaseResponse | AgentDatabaseHostReady | DatabaseReadProgress;
 
 export const AGENT_DATABASE_LIMITS = {
   maxSqlLength: 20_000,

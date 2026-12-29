@@ -16,6 +16,7 @@ import { constants, DatabaseSync, type StatementSync } from "node:sqlite";
 import { Context, Effect, Layer, ManagedRuntime, Result, Schema } from "effect";
 import type {
   AgentDatabaseFailure,
+  AgentDatabaseHostMessage,
   AgentDatabaseHostReady,
   AgentDatabaseLimits,
   AgentDatabaseMode,
@@ -41,6 +42,7 @@ const MODULE_PRAGMAS = new Set(["data_version", "page_size"]);
 
 const READ_AHEAD_CHUNK_BYTES = 8 * 1024 * 1024;
 const READ_AHEAD_MEMORY_SHARE = 0.8;
+const READ_PROGRESS_INTERVAL_MS = 100;
 
 const SQLITE_BUSY = 5;
 const SQLITE_FULL = 13;
@@ -397,9 +399,20 @@ function loadFileIntoSystemCache(path: string): void {
   try {
     const file = openSync(path, "r");
     try {
-      if (fstatSync(file).size > memoryForFileCache() * READ_AHEAD_MEMORY_SHARE) return;
+      const totalBytes = fstatSync(file).size;
+      if (totalBytes > memoryForFileCache() * READ_AHEAD_MEMORY_SHARE) return;
       const chunk = Buffer.allocUnsafe(READ_AHEAD_CHUNK_BYTES);
-      while (readSync(file, chunk, 0, chunk.length, null) > 0);
+      let readBytes = 0;
+      let reportedAt = Number.NEGATIVE_INFINITY;
+      for (;;) {
+        const chunkBytes = readSync(file, chunk, 0, chunk.length, null);
+        if (chunkBytes === 0) break;
+        readBytes = Math.min(readBytes + chunkBytes, totalBytes);
+        if (performance.now() - reportedAt < READ_PROGRESS_INTERVAL_MS) continue;
+        reportedAt = performance.now();
+        send({ kind: "read-progress", readBytes, totalBytes });
+      }
+      send({ kind: "read-progress", readBytes: totalBytes, totalBytes });
     } finally {
       closeSync(file);
     }
@@ -659,9 +672,14 @@ function isParentPort(value: unknown): value is ParentPort {
 
 const parentPort: ParentPort | undefined = isParentPort(process.parentPort) ? process.parentPort : undefined;
 
-function accept(value: unknown, respond: (response: AgentDatabaseResponse) => void): void {
+function send(message: AgentDatabaseHostMessage): void {
+  if (parentPort) parentPort.postMessage(message);
+  else process.stdout.write(`${JSON.stringify(message)}\n`);
+}
+
+function accept(value: unknown): void {
   if (!isRequest(value)) return;
-  respond(handle(value));
+  send(handle(value));
 }
 
 function isRequest(value: unknown): value is AgentDatabaseRequest {
@@ -675,9 +693,9 @@ function closeEverything(): void {
 const READY: AgentDatabaseHostReady = { kind: "ready" };
 
 if (parentPort) {
-  parentPort.on("message", (message) => accept(message.data, (response) => parentPort.postMessage(response)));
+  parentPort.on("message", (message) => accept(message.data));
   parentPort.start();
-  parentPort.postMessage(READY);
+  send(READY);
 } else {
   const lines = createInterface({ input: process.stdin });
   lines.on("line", (line) => {
@@ -688,11 +706,11 @@ if (parentPort) {
     } catch {
       return;
     }
-    accept(parsed, (response) => process.stdout.write(`${JSON.stringify(response)}\n`));
+    accept(parsed);
   });
   lines.on("close", () => {
     Effect.runSync(runtime.disposeEffect);
     process.exit(0);
   });
-  process.stdout.write(`${JSON.stringify(READY)}\n`);
+  send(READY);
 }
