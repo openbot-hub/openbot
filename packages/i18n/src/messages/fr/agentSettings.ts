@@ -88,7 +88,12 @@ export const messages = {
     "Quand {model} atteint sa limite d’utilisation avant que {name} commence à écrire, {name} vous demande quel modèle utiliser.",
   "agentSettings.backupModels.introAutomatic":
     "Quand {model} atteint sa limite d’utilisation ou de dépenses, {name} passe au premier modèle disponible dans l’ordre. {name} peut aussi changer de modèle quand {model} échoue sur une erreur du fournisseur.",
+  "agentSettings.backupModels.introLowUsage":
+    "Quand il reste {percent} ou moins d’une limite d’utilisation de {model}, {name} commence le message suivant avec le premier modèle disponible dans l’ordre. {name} revient à {model} après la réinitialisation. {name} peut aussi changer de modèle quand {model} échoue sur une erreur du fournisseur.",
   "agentSettings.backupModels.ask": "Demander avant de changer",
+  "agentSettings.backupModels.switchAt": "Changer à",
+  "agentSettings.backupModels.switchAtLimit": "À la limite",
+  "agentSettings.backupModels.switchAtPercent": "{percent} restants",
   "agentSettings.backupModels.order": "Ordre",
   "agentSettings.backupModels.listLabel": "Modèles de secours, dans l’ordre",
   "agentSettings.backupModels.position": "Modèle de secours {position}",
@@ -104,6 +109,19 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "Si une limite d’utilisation arrête {name} après le début du travail, {name} poursuit le même travail avec le premier modèle disponible dans l’ordre. Il revient à {model} quand la limite prend fin, ou 10 minutes après une erreur du fournisseur.",
+  "agentSettings.backupModels.copy": "Copier vers les agents sur {model}",
+  "agentSettings.backupModels.copyTitle": {
+    one: "Copier vers {count} agent ?",
+    many: "Copier vers {count} agents ?",
+    other: "Copier vers {count} agents ?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "Les modèles de secours de ces agents sont remplacés par la liste de {name}. Leur propre modèle ne change pas.",
+  "agentSettings.backupModels.copyConfirm": "Copier la liste",
+  "agentSettings.backupModels.copyReading": "Vérification des agents…",
+  "agentSettings.backupModels.copyNone": "Aucun autre agent sur {model} n’a besoin de cette liste.",
+  "agentSettings.backupModels.copyUnread": "Impossible de vérifier {names}.",
+  "agentSettings.backupModels.copyFailed": "Impossible de copier vers {names} : {reason}",
   "agentSettings.groups.brain": "Cerveau",
   "agentSettings.groups.knows": "Connaissances",
   "agentSettings.groups.does": "Actions",
@@ -177,7 +195,7 @@ export const messages = {
   "agentSettings.runtime.fullAccessNote":
     "L’agent s’exécute avec un accès complet à l’ordinateur depuis son espace de travail et le dossier partagé.",
   "agentSettings.runtime.askNote":
-    "Il vous demande avant d’utiliser un outil OpenBot ou de publier un site, et quand son fournisseur demande une approbation.",
+    "Il vous demande avant les actions sensibles, comme publier un site, et quand son fournisseur demande une approbation.",
   "agentSettings.runtime.fullNote": "Il agit sans demander, sauf pour les questions qu’il vous pose.",
 
   "agentSettings.access.workspace": "Espace de travail seul",
@@ -193,8 +211,7 @@ export const messages = {
     "{provider} ne peut pas orienter un tour en cours. Les messages envoyés pendant son travail attendent dans la file.",
   "agentSettings.notificationLevel.title": "Me notifier",
   "agentSettings.notificationLevel.server": "Par défaut du serveur ({level})",
-  "agentSettings.notificationLevel.note":
-    "Ce choix ne concerne que vous, sur tous vos appareils. Si le serveur est en sourdine ou réglé sur « Rien », cet agent reste aussi silencieux.",
+  "agentSettings.notificationLevel.note": "Ce choix ne concerne que vous, sur tous vos appareils.",
 
   "agentSettings.newChat.title": "Nouvelle discussion",
   "agentSettings.newChat.description":
@@ -213,7 +230,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "Supprimer",
   "agentSettings.deleteHistory.confirmTitle": "Supprimer l’historique de la discussion avec {name} ?",
   "agentSettings.deleteHistory.confirmDescription":
-    "Tous les messages et fichiers de cette discussion sont supprimés d’OpenBot et l’agent les oublie. Cette action est irréversible. Les fils secondaires, les instructions, le modèle, les outils, les mémoires, l’espace de travail et le navigateur ne changent pas.",
+    "Tous les messages et fichiers de cette discussion sont supprimés d’OpenBot et l’agent les oublie. Cette action est irréversible. Les fils secondaires, les instructions, le modèle, les outils, les mémoires, l’espace de travail et le navigateur ne changent pas. OpenBot supprime aussi l’historique conservé par le fournisseur CLI. Une partie peut rester : Codex archive seulement ses discussions, certains fournisseurs ne peuvent pas supprimer le leur, et un serveur avec une version plus ancienne le conserve.",
   "agentSettings.deleteHistory.confirm": "Supprimer l’historique",
   "agentSettings.deleteHistory.failed": "Impossible de supprimer l’historique.",
   "agentSettings.deleteAgent.title": "Supprimer l’agent",
@@ -232,7 +249,7 @@ export const messages = {
 
   "agentSettings.links.usage": "Utilisation",
   "agentSettings.links.apps": "Apps",
-  "agentSettings.links.appsScope": "Tous les agents",
+  "agentSettings.links.appsCount": { one: "{used} sur {count} app", other: "{used} sur {count} apps" },
   "agentSettings.links.memories": "Souvenirs",
   "agentSettings.links.memoriesCount": { one: "{count} enregistré", other: "{count} enregistrés" },
   "agentSettings.links.skills": "Compétences",
@@ -247,7 +264,10 @@ export const messages = {
   "agentSettings.checkIn.failed": "Impossible de modifier le point régulier. Réessayez.",
   "agentSettings.runtime.workspaceNote":
     "« Espace de travail uniquement » limite les écritures à l’espace de travail de cet agent, au dossier partagé et aux dossiers temporaires. La lecture et le réseau restent disponibles.",
-  "agentSettings.runtime.workspaceEnforcedCommand": "Une commande qui doit écrire à l’extérieur vous demande d’abord.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "« Espace de travail uniquement » limite les écritures à l’espace de travail de cet agent, au dossier partagé et aux dossiers temporaires. La lecture reste disponible, mais les commandes ne peuvent pas se connecter directement à d’autres ordinateurs, par exemple avec ssh ou à une base de données. Pour ces connexions, choisissez « Accès complet ».",
+  "agentSettings.runtime.workspaceEnforcedCommand":
+    "Une commande qui doit écrire à l’extérieur, ou utiliser le GPU sur un Mac, vous demande d’abord. Si vous acceptez, seule cette commande s’exécute hors du bac à sable.",
   "agentSettings.runtime.workspaceEnforcedClaude":
     "Une modification de fichier à l’extérieur vous demande d’abord. Une commande ne peut pas écrire à l’extérieur.",
   "agentSettings.runtime.workspaceUnlimited":
@@ -260,6 +280,10 @@ export const messages = {
   "agentSettings.agentNewChat.title": "L’agent démarre de nouvelles discussions",
   "agentSettings.agentNewChat.description":
     "L’agent peut démarrer une nouvelle discussion quand la sienne devient longue. Il enregistre d’abord des notes. D’autres agents peuvent aussi en démarrer une pour lui.",
+  "agentSettings.autoContinue.title": "Continuer le travail inachevé",
+  "agentSettings.autoContinue.description":
+    "Après une réponse, OpenBot vérifie si la demande est terminée et peut relancer l’agent. Si cette option est désactivée, l’agent s’arrête après sa réponse.",
+  "agentSettings.compactionSize.provider": "Comme le fournisseur",
   "agentSettings.quickAcknowledgement.title": "Montrer le plan avant les longues tâches",
   "agentSettings.quickAcknowledgement.description": "Avant une longue tâche, l’agent montre son plan.",
   "agentSettings.emailSendWithoutAsking.title": "Envoyer des e-mails sans demander",

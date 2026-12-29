@@ -58,6 +58,7 @@ export interface TransferServerPreferencePort {
   claudeUserSetup: Preference<boolean>;
   cacheExpiryCompaction: Preference<boolean>;
   backgroundCompaction: Preference<boolean>;
+  appStudio: Preference<boolean>;
   promptSuggestions: Preference<boolean>;
   mediaApprovalCredits: Preference<MediaApprovalCreditsSetting>;
   claudeCompactWindow: Preference<number | null>;
@@ -169,6 +170,7 @@ function savers(
     claudeUserSetup: (value) => save(port.claudeUserSetup, parseBoolean, value),
     cacheExpiryCompaction: (value) => save(port.cacheExpiryCompaction, parseBoolean, value),
     backgroundCompaction: (value) => save(port.backgroundCompaction, parseBoolean, value),
+    appStudio: (value) => save(port.appStudio, parseBoolean, value),
     promptSuggestions: (value) => save(port.promptSuggestions, parseBoolean, value),
     mediaApprovalCredits: (value) => save(port.mediaApprovalCredits, parseMediaApprovalCredits, value),
     claudeCompactWindow: (value) =>
@@ -180,32 +182,6 @@ function savers(
     googleAppsUsage: (value) => save(port.googleAppsUsage, parseGoogleAppsUsage, value),
   };
 }
-
-const KEYS: readonly (keyof TransferServerPreferencePort)[] = [
-  "timezone",
-  "personality",
-  "sharedInstructions",
-  "busyMessageMode",
-  "agentDefaults",
-  "memoryLimit",
-  "skillLimit",
-  "memoryReview",
-  "skillLearning",
-  "promptCacheTtl",
-  "ownerNotificationLevel",
-  "browsingMemory",
-  "claudeUserSetup",
-  "cacheExpiryCompaction",
-  "backgroundCompaction",
-  "promptSuggestions",
-  "mediaApprovalCredits",
-  "claudeCompactWindow",
-  "contextCompactionSizes",
-  "machineAlerts",
-  "modelVisibility",
-  "turnLimits",
-  "googleAppsUsage",
-];
 
 export function readServerPreferences(port: TransferServerPreferencePort, owner: boolean): TransferServerPreferences {
   return {
@@ -223,6 +199,7 @@ export function readServerPreferences(port: TransferServerPreferencePort, owner:
     claudeUserSetup: port.claudeUserSetup.get(),
     cacheExpiryCompaction: port.cacheExpiryCompaction.get(),
     backgroundCompaction: port.backgroundCompaction.get(),
+    appStudio: port.appStudio.get(),
     promptSuggestions: port.promptSuggestions.get(),
     mediaApprovalCredits: port.mediaApprovalCredits.get(),
     claudeCompactWindow: port.claudeCompactWindow.get(),
@@ -242,10 +219,9 @@ export const applyServerPreferences = Effect.fn("InstanceTransfer.applyServerPre
   warnings: string[],
 ) {
   let skipped = 0;
-  const saveKey = savers(port);
-  for (const key of KEYS) {
+  for (const [key, saveValue] of Object.entries(savers(port))) {
     if (!(key in preferences) || (key === "ownerNotificationLevel" && !owner)) continue;
-    yield* saveKey[key](preferences[key]).pipe(
+    yield* saveValue(preferences[key]).pipe(
       Effect.catch(() =>
         Effect.sync(() => {
           skipped += 1;

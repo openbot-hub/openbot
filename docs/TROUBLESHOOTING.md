@@ -116,6 +116,16 @@ agent dock above other apps can still move OpenBot to XWayland (see below).
 - If OpenBot stops at each start, start it with `OPENBOT_DISABLE_GPU=1` to always render on the CPU.
   This value also turns off WebGL.
 
+## 3D stops working on a Mac
+
+When the GPU process stops on a Mac, OpenBot starts it again. After some stops in a short time, Chromium
+blocks 3D (WebGL) in all pages for about 2 minutes. 3D then returns by itself: load the page or start
+the game again. Earlier versions showed no 3D until you opened OpenBot again.
+
+When the GPU process stops 6 times in 10 minutes, the next stop makes Chromium draw on the CPU, with no
+3D, until you quit and open OpenBot. OpenBot saves no file for this. The log names each stop
+(`mac-gpu`).
+
 ## OpenBot stops after a GPU driver reset on Windows
 
 On Windows, a GPU driver reset (for example a LiveKernelEvent 141 in Reliability Monitor) stops the
@@ -161,6 +171,20 @@ Restart button.
 
 On Hyprland, OpenBot pins the island and the dock, so they show on each workspace, and turns off blur and shadow
 for them. When Hyprland refuses this, the log shows "Hyprland refused", and a window rule can do the same.
+
+On KDE Plasma 6.5 and later, KWin ignores the X11 request to show a window on all virtual desktops. Each time the
+island or the dock shows, OpenBot runs a short KWin script that puts only these windows on all desktops. A window
+rule of your own still wins. When KWin refuses the script, the log shows "KWin refused". On these versions, `xprop`
+always shows `_NET_WM_DESKTOP = 0`, also for a window on all desktops.
+
+On XWayland, the island and the dock are windows of their own, so a taskbar can show them as separate windows.
+
+On XWayland, an app takes its size from `GDK_SCALE`, not from the scale of the monitor. On Hyprland, some setups,
+such as Omarchy, set `GDK_SCALE=2` also for a monitor with scale 1. When OpenBot moves to XWayland for any reason
+and `GDK_SCALE` is larger than the scale of every monitor, it uses the largest monitor scale. The log then shows
+"GDK_SCALE is larger than the monitor scale". To use a different size, start OpenBot with
+`--force-device-scale-factor=2`, for example. OpenBot does not change the scale when you start it with
+`--ozone-platform=x11` yourself.
 
 ## Computer Use is unavailable
 
@@ -259,9 +283,13 @@ Do not post a sign-in link, code or access token in the issue.
 
 1. In the OpenBot Chrome extension, open **Settings** and turn on **Share browser tabs**.
    Agents can see open tab titles and addresses without query parameters.
-2. Ask the agent to use the open tab. Check the site and the agent before you select **Allow once**.
-   Select **Deny** if you do not recognize the request.
-3. To stop sharing, turn off **Share browser tabs**. To remove an earlier site approval, open
+2. To let the agent use a tab that you have open, send the message from the OpenBot side panel in
+   Chrome. In the OpenBot app, ask the agent to open the site in your Chrome: it opens a new tab there.
+3. The request to use a site shows in the OpenBot side panel in Chrome. To open the panel, click the
+   Extensions icon in the Chrome toolbar, then click **OpenBot**. Keep it open while the agent works.
+   Check the site and the agent before you select **Allow once**. Select **Deny** if you do not
+   recognize the request.
+4. To stop sharing, turn off **Share browser tabs**. To remove an earlier site approval, open
    **Shared tabs** and remove the site.
 
 ## OpenBot shows setup again or your agents are missing
@@ -374,8 +402,8 @@ A routine runs only while the computer is awake and OpenBot is open.
 
 - After a sleep, each overdue routine runs one time, when the network is back. OpenBot does not run
   each occurrence that it missed.
-- After OpenBot was closed, the routine setting "If OpenBot was closed at the scheduled time"
-  decides: skip the run, or run it one time when OpenBot opens.
+- After OpenBot was closed, the routine setting "If OpenBot was closed or busy at the scheduled time"
+  ("If OpenBot was closed at the scheduled time" for channels and one-time routines) decides: skip the run, or run it one time when OpenBot opens.
 
 On macOS and Windows, turn on Settings → App behavior → **Keep this computer awake**. While the computer
 is connected to power, it then does not sleep when idle. The display can still turn off. A closed
@@ -464,8 +492,8 @@ remove `~/.codex` or `~/.claude` unless you intentionally want to manage CLI log
 
 Quit OpenBot. On macOS remove `OpenBot.app` from Applications; on Windows use the installer's
 uninstaller; on Linux delete the AppImage, `~/.local/share/applications/openbot.desktop`,
-`~/.local/share/icons/hicolor/256x256/apps/openbot.png`, `~/.local/share/icons/openbot.png`, and
-`/etc/apparmor.d/openbot` if you installed the profile. If
+`~/.local/share/icons/hicolor/256x256/apps/openbot.png`, `~/.local/share/icons/openbot.png`, the
+`~/.local/share/openbot` folder, and `/etc/apparmor.d/openbot` if you installed the profile. If
 you also want to remove local OpenBot data, follow the reset steps above. Agent CLIs and their data
 are independent and are not removed with OpenBot.
 
@@ -479,7 +507,7 @@ menu and paste the result into the form.
 
 For a problem in the iPhone or Android app, use the
 [mobile app bug report form](https://github.com/openbot-hub/openbot/issues/new?template=mobile_bug_report.yml).
-It asks for the full app version line from Settings → About. Settings → Support → **Save log file**
+It asks for the full app version line from Settings → About. Settings → Support → Support log → **Save log file**
 makes a log that you can attach. Attach it for a connection or network problem: we will most
 probably close such a report without it.
 

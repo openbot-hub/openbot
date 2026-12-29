@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.link.copy": "リンクをコピー",
+  "chat.link.copyApp": "アプリのリンクをコピー",
+  "chat.link.copied": "リンクをコピーしました",
+  "chat.link.copyFailed": "リンクをコピーできませんでした。",
+  "chat.link.noServer": "このチャットの OpenBot サーバーのメンバーではありません。",
+  "chat.link.noAgent": "OpenBot はこのエージェントを見つけられません。削除されたか、表示する権限がありません。",
+  "chat.link.openFailed": "チャットを開けませんでした。",
   "chat.activity.workingOnIt": "作業しています…",
   "chat.activity.thinking": "よく考えています…",
   "chat.activity.connectingDots": "点と点をつないでいます…",
@@ -64,6 +71,7 @@ export const messages = {
   "chat.subagents.progress": "{finished} / {total}",
   "chat.subagents.progressLabel": "完了したサブエージェント",
   "chat.subagents.done": { other: "{count} 件完了" },
+  "chat.subagents.stopped": { other: "{count} 件停止" },
   "chat.subagents.failed": { other: "{count} 件失敗" },
   "chat.subagents.state.running": "作業中",
   "chat.subagents.state.completed": "完了",
@@ -177,6 +185,10 @@ export const messages = {
   "chat.googleAppsStop.limitMember": "オーナーか管理者に上限を上げてもらうか、来月までお待ちください。",
   "chat.googleAppsStop.credits":
     "Gmail、Google Calendar、Google Drive は毎月 {free} 回の無料呼び出しの後にクレジットが必要です。",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail、Google Calendar、Google Drive は毎月の無料呼び出しの後にクレジットが必要です。",
+  "chat.googleAppsStop.search": "検索は {search} 回として数えます。",
+  "chat.googleAppsStop.resets": "新しい無料呼び出しは {date} に始まります。",
   "chat.googleAppsStop.balance": "このサーバーには {amount} あります。",
   "chat.googleAppsStop.creditsMember": "オーナーか管理者にクレジットを購入してもらってください。",
   "chat.googleAppsStop.thanks": "ありがとうございます！",
@@ -194,6 +206,12 @@ export const messages = {
     "メッセージはまだ開始されていません。今すぐ別のモデルに送信するか、{reset} までお待ちください。",
   "chat.usageLimit.body":
     "メッセージはまだ開始されていません。今すぐ別のモデルに送信するか、上限が解除されるまでお待ちください。",
+  "chat.usageLimit.connectBodyReset":
+    "メッセージはまだ開始されていません。{reset} に自動的に開始されます。今すぐ送信するには、別のプロバイダーにサインインしてください。",
+  "chat.usageLimit.connectBody":
+    "メッセージはまだ開始されていません。上限が解除されると自動的に開始されます。今すぐ送信するには、別のプロバイダーにサインインしてください。",
+  "chat.usageLimit.connect": "別のプロバイダーにサインイン",
+  "chat.usageLimit.continued": "{model} にメッセージを送信しました",
   "chat.usageLimit.channelBodyReset":
     "{name} はまだこの作業を開始していません。今すぐ {name} を別のモデルに切り替えるか、{reset} までお待ちください。",
   "chat.usageLimit.channelBody":
@@ -303,6 +321,7 @@ export const messages = {
   "chat.preview.switchLabel": "プレビューまたはコード",
   "chat.preview.code": "コード",
   "chat.preview.preview": "プレビュー",
+  "chat.preview.table": "表",
   "chat.preview.expandLabel": "拡大",
   "chat.preview.htmlTitle": "HTML プレビュー",
   "chat.preview.mermaidTitle": "Mermaid 図",
@@ -332,6 +351,8 @@ export const messages = {
   "chat.table.data": "データ表",
   "chat.table.copyMarkdown": "Markdown としてコピー",
   "chat.table.copyCsv": "CSV としてコピー",
+  "chat.table.filterPlaceholder": "行を絞り込む…",
+  "chat.table.filterMatches": "{shown} / {total}",
   "chat.file.openShared": "共有ファイル {name} を開く",
   "chat.file.openWorkspace": "ワークスペースのファイル {name} を開く",
   "chat.file.openWorkspaceFolder": "ワークスペースのフォルダー {name} を開く",
@@ -393,6 +414,7 @@ export const messages = {
   "chat.video.didNotComplete": "動画の生成が完了しませんでした。",
   "chat.video.previewUnavailable": "生成された動画を表示できません。",
   "chat.video.didNotLoad": "この動画を読み込めませんでした。",
+  "chat.video.noPicture": "OpenBot ではこのファイルの映像を表示できません。音声は再生できます。",
   "chat.video.play": "動画を再生",
   "chat.video.pause": "動画を一時停止",
   "chat.video.position": "再生位置",
@@ -479,6 +501,7 @@ export const messages = {
   "chat.selection.send": "編集の指示を送信",
   "chat.row.label": "{name} からのメッセージ",
   "chat.row.pinned": "ピン留め済み",
+  "chat.row.stillWorking": "まだ作業中です",
   "chat.row.openChat": "{name} のチャットを開く",
   "chat.row.reactions": "リアクション: {emoji}",
   "chat.row.agentReaction": "{name} が {emoji} でリアクションしました",
@@ -501,10 +524,14 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "メッセージを削除できませんでした",
   "chat.errorStatus.send": "メッセージを送信できませんでした",
   "chat.send.failed": "未送信",
+  "chat.send.connectionLost": "サーバーとの接続が切れました。「再試行」を選ぶと、もう一度送信します。",
   "chat.send.unconfirmed": "未確認です。もう一度送信する前にチャットを確認してください。",
   "chat.send.edit": "編集",
-  "chat.send.dismiss": "閉じる",
+  "chat.send.dismiss": "メッセージ欄に戻す",
   "chat.send.waitingForFailed": "送信されなかったメッセージを待っています",
+  "chat.send.held": "{server} が復帰したら送信します",
+  "chat.send.expired": "このメッセージは24時間以上待っていました。今すぐ送信しますか？",
+  "chat.send.now": "今すぐ送信",
   "chat.history.olderFailed": "以前のメッセージを読み込めませんでした。",
   "chat.messageUnavailable": "このメッセージはもう利用できません。",
   "chat.activity.workingIn": "{channel} で作業しています",
@@ -529,7 +556,6 @@ export const messages = {
   "chat.suggestion.detailsNamed": "マーケットプレイスで {name} を開く",
   "chat.suggestion.dismissed": "{name} の提案を閉じました。",
   "chat.suggestion.undo": "元に戻す",
-  "chat.suggestion.localOnly": "{name} は自分のコンピューターの OpenBot で接続してください。",
   "chat.suggestion.unavailable": "このサーバーでは {name} を接続できません。",
   "chat.suggestion.notAllowed": "{name} を接続できるのはサーバーの所有者または管理者だけです。",
   "chat.mcpSignIn.notNeeded": "{name} はサインインなしで使えるようになりました。",

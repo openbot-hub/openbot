@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "Waar de app draait",
+  "server.mcp.placeLocal": "Op de computer van deze server",
+  "server.mcp.placeLocalHint": "Gebruikt een lokaal adres. Andere computers kunnen geen verbinding maken.",
+  "server.mcp.placeRemote": "Op een andere computer of in de cloud",
   "server.mcp.relayHint": "Verzoeken en antwoorden gaan via OpenBot. OpenBot slaat ze niet op.",
   "server.connection.planEnded": "Het abonnement voor {name} is beëindigd",
   "server.connection.wakeFailed": "Kan {name} niet starten",
@@ -26,6 +30,17 @@ export const messages = {
   "server.connection.loadingHint": "Je kunt een andere server kiezen terwijl deze laadt.",
   "server.connection.cachedHint":
     "Geladen inhoud en concepten blijven bewaard. Serveracties gaan verder zodra de verbinding terug is.",
+  "server.connection.waitingMessages": {
+    one: "{count} bericht wordt verstuurd als {name} terug is.",
+    other: "{count} berichten worden verstuurd als {name} terug is.",
+  },
+  "server.connection.editWaiting": "Naar concepten",
+  "server.connection.offlineReason":
+    "De computer slaapt waarschijnlijk of staat uit, of OpenBot is daar gesloten. OpenBot maakt automatisch weer verbinding als hij terug is.",
+  "server.connection.offlineOwnerStep":
+    "Is het een Mac of Windows-computer? Zet dan ‘{setting}’ aan in de OpenBot-instellingen daarvan. Controleer ook of ‘{publish}’ aanstaat.",
+  "server.connection.offlineMemberStep": "Blijft hij offline? Vraag de eigenaar om hem te starten.",
+  "server.connection.lastOnline": "Laatst online: {time}",
   "server.connection.computerOffline":
     "{name} is offline. Controleer of de computer aan staat, OpenBot open is en Publiceer deze server aan staat in Serverinstellingen > Leden.",
   "server.connection.conversationFailed": "Het gesprek kon niet laden. Probeer het opnieuw.",
@@ -389,6 +404,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Toon de CRM-pagina aan eigenaren en beheerders, laat agents het CRM lezen en synchroniseer Stripe. Als je het uitzet, blijven de gegevens bewaard.",
+  "server.settings.appStudio": "App Studio",
+  "server.settings.appStudioDescription":
+    "Toon App Studio aan alle leden van deze server. Ze kunnen er via chat apps maken. Als je het uitzet, blijven de apps bewaard. Leden op andere computers zien de wijziging als ze opnieuw verbinden.",
+  "server.settings.appStudioLoadFailed": "Kan de App Studio-instelling van deze server niet laden.",
   "server.settings.backgroundCompaction": "Comprimeren op de achtergrond",
   "server.settings.backgroundCompactionDescription":
     "Claude- en Pi-agents bereiden een compressie voor terwijl ze werken, zodat een lange chat er niet op wacht. Elke voorbereide compressie is een extra modelaanroep.",
@@ -525,6 +544,7 @@ export const messages = {
     "Wijzigingen in de leden, rollen en agenttoegang van deze server, nieuwste eerst. De host bewaart de nieuwste 500 wijzigingen.",
   "server.settings.remoteOnline": "De host is online. De publicatie wordt beheerd door de eigenaar.",
   "server.settings.remoteOffline": "De host is offline. De publicatie wordt beheerd door de eigenaar.",
+  "server.settings.thisComputerPublication": "OpenBot publiceert de servers op deze computer zolang je bent ingelogd.",
   "server.settings.reachable": "Online bereikbaar. Alleen uitgenodigde mensen kunnen inloggen.",
   "server.settings.notReachable": "Niet online bereikbaar. Bestaande leden en uitnodigingen blijven.",
   "server.settings.notPublished": "Niet online bereikbaar.",
@@ -690,6 +710,18 @@ export const messages = {
     one: "Deze server heeft het maximum van {count} lid. Verwijder een lid om een nieuwe persoon uit te nodigen.",
     other: "Deze server heeft het maximum van {count} leden. Verwijder een lid om een nieuwe persoon uit te nodigen.",
   },
+  "server.invite.planFull": {
+    one: "Het abonnement van deze server staat {count} lid toe, inclusief de eigenaar. Wijzig het abonnement bij Facturering om meer mensen uit te nodigen.",
+    other:
+      "Het abonnement van deze server staat {count} leden toe, inclusief de eigenaar. Wijzig het abonnement bij Facturering om meer mensen uit te nodigen.",
+  },
+  "server.invite.planFullAskOwner": {
+    one: "Het abonnement van deze server staat {count} lid toe, inclusief de eigenaar. Vraag de eigenaar het abonnement te wijzigen om meer mensen uit te nodigen.",
+    other:
+      "Het abonnement van deze server staat {count} leden toe, inclusief de eigenaar. Vraag de eigenaar het abonnement te wijzigen om meer mensen uit te nodigen.",
+  },
+  "server.invite.planFullLicense":
+    "Je licentie heeft geen vrije gebruiker, dus een nieuwe persoon voegt ook 1 gebruiker toe aan je licentie.",
   "server.invite.qrLabel": "QR-code van uitnodiging",
   "server.invite.qrDescription": "Scan deze code in OpenBot Mobile om lid te worden van deze server.",
   "server.invite.accepted": "Uitnodiging geaccepteerd",
@@ -833,6 +865,8 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "Download voorbereiden…",
   "server.update.dialog.downloadRunning": "{progress} · Agents blijven werken.",
   "server.update.dialog.downloadDone": "Gedownload.",
+  "server.update.dialog.downloadFailed":
+    "De laatste download is mislukt. Neem contact op met de beheerder van de host als het weer mislukt.",
   "server.update.dialog.restartStep": "Herstart {name}",
   "server.update.dialog.restartPending": "Leden verliezen de verbinding ongeveer een minuut.",
   "server.update.dialog.restartWaiting": "Wacht tot {reasons} klaar is.",
@@ -865,8 +899,18 @@ export const messages = {
   "server.update.reason.fileTransfer": "een bestandsoverdracht",
   "server.update.reason.browserControl": "browserbesturing door een agent",
   "server.update.reason.updateOperation": "een andere updatestap",
+  "server.update.reason.temporarySpace": "vrije ruimte voor tijdelijke bestanden op de server",
   "server.update.reason.initialization": "het starten van OpenBot",
   "server.update.reason.openQuestion": "een antwoord op de vraag van een agent",
+  "server.update.reason.computerInUse": "een pauze van jou achter de computer",
+  "server.update.reason.unsavedWork": "niet-opgeslagen tekst of bestanden",
+  "server.update.reason.openWindow": "een open OpenBot-venster",
+  "server.update.reason.openTerminal": "een open terminal",
+  "server.update.reason.voiceCall": "een spraakoproep of opname",
+  "server.update.reason.battery": "de voedingsadapter",
+  "server.update.reason.routineDue": "een routine die zo begint",
+  "server.update.reason.releaseCheck": "een controle van de release",
+  "server.update.reason.clientUse": "iemand die deze server gebruikt",
   "server.update.reason.other": "ander werk",
   "server.restartNotice.waitingTitle": "{name} herstart om een update te installeren",
   "server.restartNotice.waitingVersionTitle": "{name} herstart om OpenBot {version} te installeren",

@@ -89,7 +89,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "배경을 저장하지 못했습니다.",
   "settings.chatBackdrop.removeFailed": "배경을 제거하지 못했습니다.",
   "settings.chatColor.title": "채팅 색상",
-  "settings.chatColor.description": "내 메시지 말풍선에 색을 입혀요. 내 서버의 사람들에게도 보여요.",
+  "settings.chatColor.description":
+    "내 메시지 말풍선에 색을 입혀요. 내 서버의 사람들에게도 보여요. '없음'이면 내 말풍선이 에이전트의 색이 될 수 있어요.",
   "settings.chatColor.yours": "내 채팅 색상",
   "settings.chatColor.agentLabel": "{name}의 채팅 색상",
   "settings.chatColor.none": "없음",
@@ -108,7 +109,8 @@ export const messages = {
   "settings.chatColor.green": "초록",
   "settings.chatColor.blue": "파랑",
   "settings.bubbleStyle.title": "내 말풍선",
-  "settings.bubbleStyle.description": "에이전트와의 채팅에서 내 말풍선이 에이전트의 색이 돼요. 나에게만 보여요.",
+  "settings.bubbleStyle.description":
+    "에이전트와의 채팅에서 '채우기'와 '옅게'는 내 채팅 색상을 써요. '없음'이면 에이전트의 색을 써요. 이 스타일은 나에게만 보여요.",
   "settings.bubbleStyle.solid": "채우기",
   "settings.bubbleStyle.tint": "옅게",
   "settings.bubbleStyle.classic": "클래식",
@@ -124,6 +126,13 @@ export const messages = {
   "settings.showInDock.description": "끄면 OpenBot 창이 열려 있을 때만 Dock에 아이콘이 표시돼요.",
   "settings.keepAwake.title": "이 컴퓨터를 절전 모드로 전환하지 않기",
   "settings.keepAwake.description": "컴퓨터가 전원에 연결되어 있으면 루틴이 제시간에 실행돼요. 화면은 꺼질 수 있어요.",
+  "settings.keepAwakeOffer.title": "전원에 연결된 동안 이 컴퓨터를 절전 모드로 전환하지 않을까요?",
+  "settings.keepAwakeOffer.body":
+    "이 컴퓨터가 깨어 있을 때만 휴대폰과 멤버가 에이전트에 연결할 수 있어요. 화면은 꺼질 수 있어요. 배터리를 사용하거나 덮개를 닫으면 컴퓨터가 절전 모드로 전환될 수 있어요.",
+  "settings.keepAwakeOffer.accept": "절전 방지",
+  "settings.keepAwakeOffer.decline": "괜찮아요",
+  "settings.keepAwakeOffer.accepted":
+    "전원에 연결된 동안 이 컴퓨터는 절전 모드로 전환되지 않아요. 설정 > 앱 동작에서 바꿀 수 있어요.",
   "settings.keepAwakeOnBattery.title": "배터리 사용 중에도 적용",
   "settings.keepAwakeOnBattery.description":
     "배터리 전원일 때도 컴퓨터를 절전 모드로 전환하지 않아요. 배터리가 더 빨리 닳아요.",
@@ -175,7 +184,7 @@ export const messages = {
     "메시지 옆에 반응, 답장, 더 보기를 표시하고 메시지 사이에 시간을 표시합니다. 끄면 모든 작업과 시간이 각 메시지 아래에 표시됩니다.",
   "settings.busyMessage.title": "작업 중인 에이전트에 방향 지시",
   "settings.busyMessage.description":
-    "새 메시지가 대기열이 아니라 에이전트의 현재 작업에 반영돼요. 지원하지 않는 에이전트에서는 대기열에서 기다려요.",
+    "새 메시지가 대기열이 아니라 에이전트의 현재 작업에 반영돼요. 지원하지 않는 에이전트에서는 대기열에서 기다려요. 에이전트가 다른 에이전트의 요청을 처리하는 동안에는 내 메시지가 대기열에서 기다려요.",
   "settings.agentDefaults.title": "기본값",
   "settings.agentDefaults.description": "에이전트별로 따로 바꾸지 않으면 이 기본값을 따라요.",
   "settings.agentDefaults.value": "기본값: {value}",
@@ -392,6 +401,9 @@ export const messages = {
     "활성 상태가 없을 때 OpenBot 로고와 인사말을 표시해요. 노치가 있는 디스플레이에서는 포인터를 노치로 옮기면 나타나요.",
   "settings.notch.displays.title": "추가 디스플레이에 표시",
   "settings.notch.displays.description": "연결된 외부 디스플레이에 Dynamic Island를 표시해요.",
+  "settings.notch.position.title": "위치",
+  "settings.notch.position.description": "아일랜드를 화면 어디로든 끌어 놓을 수 있어요.",
+  "settings.notch.position.reset": "재설정",
   "settings.notch.haptics.title": "햅틱 피드백",
   "settings.notch.haptics.description": "Force Touch 트랙패드로 Dynamic Island 조작을 확인해 줘요.",
   "settings.notch.servers.title": "서버",
@@ -463,9 +475,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "끄기",
   "settings.tab.general.title": "일반",
   "settings.tab.general.description": "채팅 동작과 OpenBot이 공유하는 내용을 설정해요.",
-  "settings.tab.agents.title": "에이전트",
-  "settings.tab.agents.description":
-    "에이전트별로 따로 설정하지 않았을 때 이 컴퓨터의 에이전트가 할 수 있는 일을 선택해요.",
   "settings.tab.notifications.title": "알림",
   "settings.tab.notifications.description": "OpenBot이 알려주는 방식을 선택해요.",
   "settings.tab.voice.title": "음성",
@@ -501,8 +510,6 @@ export const messages = {
   "settings.preferences.loadFailed": "설정을 불러올 수 없어요.",
   "settings.preferences.saveFailed": "이 설정을 저장할 수 없어요. 다시 시도해 주세요.",
   "settings.agentSelect.placeholder": "에이전트 선택",
-  "settings.agentSelect.empty": "로컬 에이전트 없음",
-  "settings.agentSelect.label": "설치 대상",
   "settings.disconnect.action": "연결 해제",
   "settings.disconnect.pending": "연결 해제 중…",
   "settings.mobileConnect.phones.title": "내 휴대폰",
@@ -666,7 +673,7 @@ export const messages = {
   },
   "settings.profile.deletion.sharedServers": {
     other:
-      "다른 사람이 사용하는 서버를 {count}개 소유하고 있어요. 다른 사람을 제거하거나 서버를 새 소유자에게 넘겨주세요.",
+      "다른 사람이 사용하는 서버를 {count}개 소유하고 있어요. 각 서버의 서버 설정 > 멤버에서 다른 사람을 제거하세요. 그곳에 “소유권 이전”이 표시되면 대신 그 서버를 새 소유자에게 넘겨줄 수 있어요.",
   },
   "settings.profile.deletion.openBilling": "결제 열기",
   "settings.profile.deletion.action": "계정 삭제",
@@ -756,7 +763,7 @@ export const messages = {
   "settings.updates.actionFailed": "OpenBot을 업데이트할 수 없어요.",
   "settings.updates.autoInstall.title": "업데이트 자동 설치",
   "settings.updates.autoInstall.description":
-    "에이전트가 유휴 상태일 때 OpenBot이 다운로드한 업데이트로 다시 시작해요. 서버 멤버의 연결이 잠시 끊겨요.",
+    "컴퓨터 앞에 없고 에이전트가 유휴 상태일 때 OpenBot이 다운로드한 업데이트로 다시 시작해요. 저장되지 않은 텍스트가 있으면 기다리고, 비밀번호를 묻지 않아요. 서버 멤버의 연결이 잠시 끊겨요.",
   "settings.updates.idleRestart.title": "OpenBot 다시 시작",
   "settings.updates.idleRestart.relaunchDescription":
     "에이전트가 작업하지 않을 때 OpenBot이 다시 시작돼요. 그때까지 루틴은 계속 실행돼요.",
@@ -784,9 +791,6 @@ export const messages = {
   "settings.hostedSites.deleting": "삭제 중…",
   "settings.hostedSites.loadFailed": "호스팅 사이트를 불러올 수 없어요.",
   "settings.hostedSites.deleteFailed": "사이트를 삭제할 수 없어요.",
-  "settings.hostedSites.reloadFailed": "호스팅 사이트를 다시 불러올 수 없어요.",
-  "settings.hostedServers.title": "내 서버",
-  "settings.hostedServers.description": "각 서버는 자체 에이전트, 파일, 루틴을 가져요.",
   "settings.hostedServers.add": "서버 추가",
   "settings.hostedServers.planSpec": "{plan} · vCPU {vcpu}개, 메모리 {memory}GB, 저장소 {disk}GB",
   "settings.hostedServers.creating": "생성 중…",
@@ -870,11 +874,11 @@ export const messages = {
   "settings.voice.language.description": "말하는 언어예요. 자동을 선택하면 녹음에서 언어를 찾아내요.",
   "settings.voice.language.modelLanguages": "말하는 언어예요. 이 모델은 이 언어들만 알고, 언어를 스스로 찾지 않아요.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet는 말하는 언어를 스스로 찾아내요. 다른 언어로 적힌다면 여기에서 언어를 선택해 주세요. 그러면 받아쓰기는 Whisper large-v3 turbo({size})를 사용하고, 텍스트는 멈춘 뒤에만 나타나요.",
+    "Parakeet는 말하는 언어를 스스로 찾아내요. 다른 언어로 적힌다면 여기에서 언어를 선택해 주세요. 영어는 Parakeet Unified EN({englishSize})을 사용해요. 중국어와 광둥어는 언어를 스스로 찾아내는 Qwen3-ASR({chineseSize})을 사용해요. 다른 언어는 Whisper large-v3 turbo({size})를 사용해요. 두 모델 모두 텍스트는 멈춘 뒤에만 나타나요.",
   "settings.voice.language.englishOnly":
     "Bark는 영어만 인식해요. 언어를 지정하려면 Whisper, Cohere 또는 ElevenLabs를 사용해 주세요.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified는 영어만 인식해요. 언어를 지정하려면 Whisper, Cohere 또는 ElevenLabs를 사용해 주세요.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified는 영어만 인식해요. 자동을 선택하면 Parakeet TDT({automaticSize})를 사용해요. 중국어와 광둥어는 언어를 스스로 찾아내는 Qwen3-ASR({chineseSize})을 사용해요. 다른 언어는 Whisper large-v3 turbo({size})를 사용해요. 두 모델 모두 텍스트는 멈춘 뒤에만 나타나요.",
   "settings.voice.language.automatic": "자동",
   "settings.voice.pause.title": "보내기 전 멈춤",
   "settings.voice.pause.description":
@@ -931,6 +935,10 @@ export const messages = {
   "settings.voice.talkKey.recording": "키를 눌러 주세요",
   "settings.voice.talkKey.refused": "키를 하나 더 추가해 주세요",
   "settings.voice.talkKey.reset": "초기화",
+  "settings.voice.talkKey.typesNote":
+    "이 키는 텍스트를 입력해요. 커서가 텍스트 상자에 있으면 말하기를 시작하지 않아요. Ctrl 같은 키를 하나 더 추가하거나 초기화해 주세요.",
+  "settings.voice.talkKey.pressesNote":
+    "이 키는 텍스트를 입력하고 버튼을 눌러요. 커서가 텍스트 상자나 버튼에 있으면 말하기를 시작하지 않아요. Ctrl 같은 키를 하나 더 추가하거나 초기화해 주세요.",
   "settings.tab.keyboard.title": "키보드",
   "settings.tab.keyboard.description": "이 기기의 키보드 단축키를 변경합니다.",
   "settings.tab.readAloud.title": "소리 내어 읽기",
@@ -1018,6 +1026,7 @@ export const messages = {
   "settings.voice.model.results": "결과",
   "settings.voice.model.noMatches": "검색과 일치하는 모델이 없습니다.",
   "settings.voice.model.noSuggested": "여기에는 모든 언어를 잘 아는 모델이 없습니다.",
+  "settings.voice.model.noneKnowsWell": "아직 이 언어를 잘 아는 모델이 여기에 없어요: {languages}",
   "settings.voice.model.gradeHelp":
     "등급은 모델이 각 언어를 얼마나 잘 아는지에 대한 OpenBot의 추정치로, A(최고)부터 C까지입니다. 언어가 3개 이상이면 행에 가장 낮은 등급이 표시됩니다. 대시는 모델이 그 언어를 지원하지 않는다는 뜻입니다.",
   "settings.voice.model.parakeetUltra.description":
@@ -1034,9 +1043,11 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open는 태국어만 인식해요. 언어를 지정하려면 Whisper, Cohere 또는 ElevenLabs를 사용해 주세요.",
   "settings.voice.languages.title": "선호 언어",
-  "settings.voice.languages.description": "이 언어를 잘 아는 모델이 맨 위에 추천으로 표시됩니다.",
+  "settings.voice.languages.description":
+    "이 언어를 잘 아는 모델이 맨 위에 추천으로 표시됩니다. Codex 라이브 음성도 이 언어를 예상하고 듣습니다.",
   "settings.voice.languages.edit": "선호 언어 편집",
-  "settings.voice.languages.dialogDescription": "OpenBot이 이 언어를 가장 잘 아는 음성 모델을 추천합니다.",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot이 이 언어를 가장 잘 아는 음성 모델을 추천합니다. Codex 라이브 음성도 이 언어를 예상하고 듣습니다.",
   "settings.voice.languages.search": "언어 검색",
   "settings.voice.languages.chosen": "내 언어",
   "settings.voice.languages.all": "모든 언어",

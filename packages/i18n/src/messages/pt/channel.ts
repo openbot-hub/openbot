@@ -52,9 +52,11 @@ export const messages = {
   "channel.conversation.waitLimit": "Aguardando - {name} atingiu o limite de uso",
   "channel.conversation.waitLimitReset": "Aguardando - {name} atingiu o limite de uso até {reset}",
   "channel.conversation.askSomeoneElse": "Perguntar a outro",
+  "channel.conversation.serviceSilent":
+    "{name} aguarda {service}, que não envia nada há alguns minutos. Espere ou pare o trabalho.",
   "channel.conversation.waitWork": "Aguardando - {name} começa quando o trabalho atual terminar",
   "channel.conversation.waitStart": "Aguardando - {name} ainda não começou",
-  "channel.conversation.waitRestart": "Aguardando - {name} começa depois de reiniciar",
+  "channel.conversation.waitRestart": "Aguardando - {name} reinicia quando as tarefas em execução terminarem",
   "channel.conversation.waitServerBusy":
     "Aguardando - {name} começa quando este computador puder executar outro tópico",
   "channel.conversation.waitOneTurn": "Aguardando - o provedor de {name} executa um turno por vez",
@@ -65,9 +67,10 @@ export const messages = {
   "channel.conversation.waitReasonFull": "Começa quando uma tarefa em andamento terminar",
   "channel.conversation.waitReasonFolder": "{holder} usa a pasta {folder} primeiro",
   "channel.conversation.waitReasonBrowser": "{holder} usa o navegador primeiro",
+  "channel.conversation.serviceSilentReason": "{service} não envia nada há alguns minutos",
   "channel.conversation.waitReasonWork": "Começa quando o trabalho atual terminar",
   "channel.conversation.waitReasonStart": "Ainda não começou",
-  "channel.conversation.waitReasonRestart": "Começa depois de reiniciar",
+  "channel.conversation.waitReasonRestart": "Reinicia quando as tarefas em execução terminarem",
   "channel.conversation.waitReasonServerBusy": "Começa quando este computador puder executar outro tópico",
   "channel.conversation.waitReasonOneTurn": "O provedor executa um turno por vez",
   "channel.conversation.waitReasonLimit": "Atingiu o limite de uso",
@@ -108,13 +111,15 @@ export const messages = {
   "channel.settings.compact.title": "Compactar contexto",
   "channel.settings.compact.description": "Os membros mantêm um resumo curto da sessão do canal e usam menos tokens.",
   "channel.settings.compact.failed": "Não foi possível compactar o contexto do canal.",
+  "channel.settings.compact.started":
+    "A compactação começou. Os membros encurtam o contexto do canal em segundo plano.",
   "channel.settings.deleteHistory.title": "Excluir histórico",
   "channel.settings.deleteHistory.description":
     "As mensagens são excluídas e os membros as esquecem. A configuração do canal continua.",
   "channel.settings.deleteHistory.button": "Excluir",
   "channel.settings.deleteHistory.confirmTitle": "Excluir o histórico de {name}?",
   "channel.settings.deleteHistory.confirmDescription":
-    "Todas as mensagens e arquivos deste canal são excluídos do OpenBot e os membros os esquecem. Não é possível desfazer. Membros, instruções, memórias, rotinas e tarefas não mudam.",
+    "Todas as mensagens e arquivos deste canal são excluídos do OpenBot e os membros os esquecem. Não é possível desfazer. Membros, instruções, memórias, rotinas e tarefas não mudam. O OpenBot também exclui o histórico guardado pelo provedor de CLI. Parte dele pode ficar: o Codex só arquiva os chats dele, alguns provedores não podem excluir o deles, e um servidor com uma versão mais antiga mantém o histórico.",
   "channel.settings.deleteHistory.confirm": "Excluir histórico",
   "channel.settings.deleteHistory.failed": "Não foi possível excluir o histórico.",
   "channel.settings.routines": "Rotinas",

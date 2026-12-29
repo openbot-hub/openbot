@@ -21,7 +21,7 @@ Features — the `src/renderer/src/features/<domain>/` directories — import pr
 
 Colours must come from the semantic `--openbot-*` variables. Text sizes, radii and animation durations use tokens. Hover applies only inside `@media (hover: hover) and (pointer: fine)`, pressable controls use `scale(0.97)`, and animations respect `prefers-reduced-motion`. Keep animations below 300 ms, except for the shared icon animations that need more time to return to rest.
 
-`bun run check:ui` blocks native buttons and switches, custom dialogs, menus, tabs and listboxes, and imports from the blocked icon libraries. It permits direct Kobalte imports only in the UI primitives. It checks renderer stylesheets and inline declarations in TSX for colour literals and for text sizes, radii and transition durations that do not use tokens. Put colour literals in `packages/brand/src/tokens.css`. It also checks that the complex namespaces have not gone back to direct Kobalte aliases. Every migration budget is zero, including the `data-testid` budget.
+`bun run check:ui` blocks native buttons and switches, custom dialogs, menus, tabs and listboxes, and imports from the blocked icon libraries. It permits direct Kobalte imports only in the UI primitives. It checks renderer stylesheets and inline declarations in TSX for colour literals and for text sizes, radii and transition durations that do not use tokens. Put colour literals in `packages/brand/src/tokens.css`. It also checks that the complex namespaces have not gone back to direct Kobalte aliases. Each of these counts must be zero, including the count of `data-testid` hooks.
 
 ## Verification
 
@@ -51,7 +51,7 @@ Each card in the chat that asks for an answer or shows a result uses `UiBlockCar
 - Notes about a field, such as "This value is not added to chat.", are under the field, not beside the buttons.
 - Report: a card that only tells what happened (`report`) has a grey icon. When it opens a page, the full top line is the button and shows a chevron.
 - Closed: a card becomes a record of one line, only as wide as its text: a check, an X or a clock, the muted title, then the answer. A chevron opens the details. Do not show a disabled control.
-- Other surfaces: files, the task list, subagents, routine runs, Meet transcripts and failed or interrupted media are not `UiBlockCard`, but use the same surface, width, corners, mark column and text styles. They have no border.
+- Other surfaces: files, the task list, subagents, routine runs, Meet transcripts and failed or interrupted media are not `UiBlockCard`, but use the same surface, width, corners, mark column and text styles. They have no border. A task list with more than 7 steps shows about 7 rows, scrolls, and follows the current step until the user scrolls away from it (`TaskListWindow`; `PlanWindow` on the phone).
 - Channels: a card starts in line with the bubbles, after the avatar column. `data-authors` on `.virtual-chat-list` and `.conversation-live` sets this in `timeline.css`; a new kind of card must be in that rule.
 - Buy credits: `CreditsBuyButton` is the only button with its own look. Use it only to buy OpenBot credits, as the one main action of the card. All other buttons, also an approval that shows a price, are normal buttons.
 - Words: "Skip" continues without an answer, "Deny" refuses a permission, "Not now" closes an offer. A question has no X: "Skip" does that work.

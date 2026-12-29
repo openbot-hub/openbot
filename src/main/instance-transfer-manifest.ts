@@ -2,6 +2,7 @@ import { isAgentProvider } from "@openbot/contracts/agent-providers";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   FIXED_AGENT_SKILL_LIMIT,
+  isAgentBackupModelChoice,
   isAgentImportKey,
   isAgentTaskLimit,
   isAvatarHue,
@@ -51,14 +52,17 @@ const Routine = Schema.Struct({
   runIn: Schema.optionalKey(Schema.Literals(ROUTINE_RUN_PLACES)),
   checkScript: Schema.optionalKey(guarded(isRoutineCheckScriptName)),
   endsAt: Schema.optionalKey(guarded(isRoutineEndTime)),
+  model: Schema.optionalKey(guarded(isAgentBackupModelChoice)),
   runs: Schema.optionalKey(Schema.Array(Schema.Unknown).check(Schema.isMaxLength(INPUT_LIMITS.routineRunsPage))),
 });
 
 const MORE_SKILLS = INPUT_LIMITS.agentSkills - FIXED_AGENT_SKILL_LIMIT;
+const MemoryInclusion = Schema.Literals(["essential", "searchable"]);
 
 const Memory = Schema.Struct({
   text: name(INPUT_LIMITS.agentMemoryText),
-  inclusion: Schema.optionalKey(Schema.Literals(["essential", "searchable"])),
+  inclusion: Schema.optionalKey(MemoryInclusion),
+  agentInclusion: Schema.optionalKey(MemoryInclusion),
 });
 
 const Agent = Schema.Struct({
