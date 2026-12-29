@@ -6181,10 +6181,23 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   readonly #releaseLostTasks = Effect.fn("AgentService.releaseLostTasks")(function* (this: AgentService) {
     for (const [taskId, agentId] of this.#tasksToRelease) {
+      const agent = this.#store.get(agentId);
+      const provider = agent ? this.#laneRunAgent(agent, taskId).provider : "codex";
       const recovering = this.#mailbox
         .unresolvedDeliveries()
         .some(({ delivery }) => delivery.recipientAgentId === agentId && this.#boot.awaitsRecovery(delivery.id));
-      if (recovering || this.#providers.startsLate(this.#store.providerOf(agentId) ?? "codex")) continue;
+      if (recovering || this.#providers.startsLate(provider)) continue;
+      this.#tasksToRelease.delete(taskId);
+      yield* this.#tasks.releaseAfterLostWork(taskId);
+    }
+  });
+
+  readonly #releaseTasksOfFailedStart = Effect.fn("AgentService.releaseTasksOfFailedStart")(function* (
+    this: AgentService,
+  ) {
+    yield* this.#providers.awaitLateStarts("opencode");
+    if (this.#stopping || this.#providers.currentClient("opencode")) return;
+    for (const taskId of [...this.#tasksToRelease.keys()]) {
       this.#tasksToRelease.delete(taskId);
       yield* this.#tasks.releaseAfterLostWork(taskId);
     }
@@ -9619,6 +9632,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         if (openCodeStartsLate) this.#tasksToRelease.set(taskId, agent.id);
         else yield* this.#tasks.releaseAfterLostWork(taskId);
     yield* this.#releaseLostTasks();
+    if (openCodeStartsLate) yield* this.#releaseTasksOfFailedStart().pipe(Effect.forkIn(this.#scope));
     yield* this.#routines.resumePendingRuns(this.#forkRoutineRun).pipe(toLifecycleFailed("resume agent routines"));
     yield* this.#channelRoutines
       .resumePendingRuns(this.#forkRoutineRun)

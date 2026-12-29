@@ -698,6 +698,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #modelCatalog: ModelCatalog;
   readonly #off: Set<AgentProvider>;
   readonly #lateStarts = new Set<AgentProvider>();
+  readonly #startWaitEnds = new Map<AgentProvider, Deferred.Deferred<void>>();
   readonly #openStarts = new Set<ReadonlySet<AgentProvider>>();
   readonly #saveProviderUse: (provider: AgentProvider, on: boolean) => Effect.Effect<void, ProviderOperationFailed>;
   readonly #idleRelease: ProviderIdleRelease | null;
@@ -1043,6 +1044,7 @@ export class ProviderRuntime implements ProviderPort {
           cause: new Error(sourceText("error.provider.inUse", { provider: agentProviderName(provider) })),
         });
       yield* this.#endAgentStart(provider);
+      yield* this.#endStartWait(provider);
       if (
         this.#providerRefresh ||
         this.#providerStarts.has(provider) ||
@@ -2688,6 +2690,16 @@ export class ProviderRuntime implements ProviderPort {
     yield* this.#startEnded(provider);
   });
 
+  readonly #endStartWait = Effect.fn("ProviderRuntime.endStartWait")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    const end = this.#startWaitEnds.get(provider);
+    if (!end) return;
+    yield* Deferred.succeed(end, undefined);
+    yield* this.#startEnded(provider);
+  });
+
   readonly #startEnded = Effect.fn("ProviderRuntime.startEnded")(function* (
     this: ProviderRuntime,
     provider: AgentProvider,
@@ -2796,7 +2808,11 @@ export class ProviderRuntime implements ProviderPort {
         ? Effect.interrupt
         : this.#connect(phase, [provider], wait ? { ...options, afterStarts } : options),
     );
-    const exit = yield* Effect.exit(Effect.andThen(wait ?? Effect.void, connect));
+    const end = Deferred.makeUnsafe<void>();
+    if (wait) this.#startWaitEnds.set(provider, end);
+    const waited = wait ? Effect.interruptible(Effect.raceFirst(wait, Deferred.await(end))) : Effect.void;
+    const exit = yield* Effect.exit(Effect.andThen(waited, connect));
+    this.#startWaitEnds.delete(provider);
     this.#lateStarts.delete(provider);
     this.#backgroundStarts.delete(provider);
     yield* Deferred.done(completion, exit);
@@ -2824,6 +2840,7 @@ export class ProviderRuntime implements ProviderPort {
     const state = () => this.#status.providers?.find((row) => row.id === provider)?.state;
     const before = state();
     yield* this.#endAgentStart(provider);
+    yield* this.#endStartWait(provider);
     this.#forgetStartFailures(provider);
     const start = this.#providerStarts.get(provider);
     if (start) yield* Deferred.await(start);
@@ -3419,6 +3436,7 @@ export class ProviderRuntime implements ProviderPort {
       throw new Error(sourceText("error.provider.noCodeSignIn", { provider: agentProviderName(provider) }));
     }
     yield* this.#endAgentStart(provider);
+    yield* this.#endStartWait(provider);
     const start = this.#providerStarts.get(provider);
     if (start) yield* Deferred.await(start);
     return yield* this.#runProviderConnectionCommand(provider, () =>
@@ -3746,6 +3764,7 @@ export class ProviderRuntime implements ProviderPort {
     change: () => Effect.Effect<void, ProviderOperationFailed>,
   ) {
     yield* this.#endAgentStart(provider);
+    yield* this.#endStartWait(provider);
     const start = this.#providerStarts.get(provider);
     if (start) yield* Deferred.await(start);
     if (this.#hooks.isProviderBusy(provider)) {

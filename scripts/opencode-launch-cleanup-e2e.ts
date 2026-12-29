@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -24,6 +24,7 @@ for (const folder of ["home", "control", "data/opencode"]) mkdirSync(join(root, 
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { AgentThreadStore } = await import("../src/backend/agent-threads/agent-thread-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -43,6 +44,8 @@ interface Report {
   launches: LaunchReport[];
   fewListsStartedWhileLocked?: boolean;
   duringWait?: { refreshedWhileLocked: boolean; newAgentProvider: string; lostThreadState: string | undefined };
+  failedStart?: { outcomeDuringWait: string | null | undefined; outcome: string | null | undefined; phase: string };
+  connect?: { connected: boolean; ms: number; databaseLocked: boolean };
   onlyAgentProvider?: string;
   stopMs?: number;
   error?: string;
@@ -105,7 +108,7 @@ function openService(on: readonly AgentProviderId[]) {
     await runCauseEffect(store.initialize());
     await runCauseEffect(mailbox.initialize());
   };
-  return { agents, close, loadStores };
+  return { agents, mailbox, threads: new AgentThreadStore(database), close, loadStores };
 }
 
 const createAgent = (service: ReturnType<typeof openService>, name: string) =>
@@ -237,6 +240,67 @@ try {
   assert.equal(refreshedWhileLocked, true, "A refresh must not wait for the cleanup.");
   assert.equal(newAgent.provider, "opencode", "A new agent must wait for its provider.");
   await waiting.close();
+
+  addOldLists(lock);
+  lock.exec("BEGIN IMMEDIATE");
+  const settings = openService(["opencode"]);
+  await runCauseEffect(settings.agents.initialize());
+  const connectAt = Date.now();
+  const connected = await Promise.race([
+    runCauseEffect(settings.agents.connectProvider("opencode", async () => {})).then(() => true),
+    delay(10_000, false, { ref: false }),
+  ]);
+  report.connect = { connected, ms: Date.now() - connectAt, databaseLocked: lock.isTransaction };
+  lock.exec("ROLLBACK");
+  assert.equal(connected, true, "Connect must not wait for the cleanup.");
+  await settings.close();
+
+  const stores = openService(["opencode"]);
+  await stores.loadStores();
+  const owing = stores.threads.create({
+    agentId: agent.id,
+    title: "Owes an answer",
+    origin: "user",
+    titleSource: "auto",
+  }).taskId;
+  stores.threads.setOutcome(owing, "completed");
+  const finished = async (message: Parameters<typeof stores.mailbox.enqueue>[0]) => {
+    const { messageId, deliveries } = await runCauseEffect(stores.mailbox.enqueue(message));
+    const [delivery] = deliveries;
+    assert.ok(delivery);
+    const at = new Date().toISOString();
+    await runCauseEffect(stores.mailbox.markStarting(delivery.id, { takenAt: at }));
+    await runCauseEffect(stores.mailbox.markRunning(delivery.id, `turn-${messageId}`, at));
+    await runCauseEffect(stores.mailbox.markTerminal(delivery.id, "completed"));
+    return messageId;
+  };
+  const request = await finished({
+    sender: { kind: "agent", agentId: newAgent.id },
+    recipientAgentIds: [agent.id],
+    text: "Check the order.",
+    expectsReply: true,
+  });
+  await finished({
+    sender: { kind: "agent", agentId: agent.id },
+    recipientAgentIds: [agent.id],
+    taskId: owing,
+    heldRequestIds: [request],
+    text: "Check the order in a thread.",
+  });
+  await stores.close();
+  addOldLists(lock);
+  lock.exec("BEGIN IMMEDIATE");
+  const failing = openService(["opencode"]);
+  await runCauseEffect(failing.agents.initialize());
+  const outcome = () => failing.agents.listTasks(agent.id).tasks.find((task) => task.id === owing)?.outcome;
+  const outcomeDuringWait = outcome();
+  const works = await readFile(executable, "utf8");
+  await writeFile(executable, "#!/bin/sh\nexit 1\n");
+  lock.exec("ROLLBACK");
+  await waitForProvider("the release of the thread after a failed start", () => outcome() === "interrupted");
+  report.failedStart = { outcomeDuringWait, outcome: outcome(), phase: failing.agents.getStatus().phase };
+  await failing.close();
+  await writeFile(executable, works);
 
   addOldLists(lock);
   lock.exec("BEGIN IMMEDIATE");

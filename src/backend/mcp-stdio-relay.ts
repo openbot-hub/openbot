@@ -142,6 +142,8 @@ const STOP_GRACE_MS = 2_000;
 
 const OUTPUT_DRAIN_MS = 1_000;
 
+const LISTS_CHECK_LIMIT_MS = 10_000;
+
 const LEFT_SESSION_GRACE_MS = 5 * 60_000;
 
 function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions: boolean) {
@@ -654,7 +656,10 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
           const learned = learnedList(key, method);
           return learned !== null && sameAnswer(learned, list);
         });
-      return (unchanged ? Effect.succeed(true) : startResting({ ...session, key })).pipe(
+      const check = startResting({ ...session, key }).pipe(
+        Effect.timeoutOrElse({ duration: LISTS_CHECK_LIMIT_MS, orElse: () => Effect.succeed(false) }),
+      );
+      return (unchanged ? Effect.succeed(true) : check).pipe(
         Effect.tap((same) =>
           Effect.sync(() => {
             if (!same) return;

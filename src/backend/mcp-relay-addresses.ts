@@ -103,7 +103,10 @@ export class McpRelayAddresses {
         Effect.suspend(() => {
           if (kept.idle) return Effect.void;
           const stopped = this.#newest.get(owner) === kept ? relay.rest() : null;
-          if (!stopped) return relay.close();
+          if (!stopped) {
+            if (this.#newest.get(owner) === kept) this.#newest.delete(owner);
+            return relay.close();
+          }
           kept.idle = true;
           return Effect.andThen(stopped, this.#closeOldest(owner, kept));
         }),

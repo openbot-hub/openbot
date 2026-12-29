@@ -1502,7 +1502,7 @@ the relay stops the server and puts the MCP session of OpenCode in the same stan
 equal server (`mcp-stdio-lists.ts`): the next tool call starts the server. When a session opens there again,
 the relay starts nothing while the remembered lists are valid. When they are not, or when the program, the
 settings or the environment of the server changed, the relay starts the server first and compares all pages
-of its lists. OpenCode 2.7.0 closes its MCP session with the chat, and each new OpenCode process connects
+of its lists. This check ends after 10 s, and the server then gets a new token. OpenCode 2.7.0 closes its MCP session with the chat, and each new OpenCode process connects
 again; OpenCode then gets the server that the relay started. A server that asks its client a question during
 this check, such as `roots/list`, starts one more time, because the relay cannot answer for OpenCode. A
 server that stops by itself also goes to standby, so OpenCode does not connect again: a new connection cuts
@@ -1514,7 +1514,8 @@ OpenBot to `opencode.db`. It runs one time for each OpenBot start, in a worker t
 and the database has 200 lists or more. It deletes only `mcp/tools/` keys that OpenCode did not update for
 a day, 20 in one transaction, with a lock wait of 100 ms. It tries for 10 minutes while the database is
 busy. At launch, OpenCode starts when the cleanup ends, at most 3 minutes later, and no other provider
-waits for it. It does nothing when the `kv` table has other columns. The lists are a cache: OpenCode saves
+waits for it. Connect, a code sign-in, a key change and turning OpenCode off end this wait. When OpenCode
+then does not start, OpenBot releases the threads that lost their work, as at a launch with no wait. It does nothing when the `kv` table has other columns. The lists are a cache: OpenCode saves
 a list again when it connects to the server. `scripts/opencode-mcp-address-reuse-e2e.ts` and
 `scripts/opencode-tool-list-cleanup-e2e.ts` (`OLD_LISTS=<count>`) check both parts with the real CLI.
 
