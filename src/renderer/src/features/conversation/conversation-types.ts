@@ -325,7 +325,7 @@ export interface ConversationProps {
   onActivateBrowserTab: (tabId: string) => void;
   onCloseBrowserTab: (tabId: string) => void | Promise<void>;
   onOpenRemoteDesktop: (serverId: string, trigger: HTMLElement) => Promise<void>;
-  onStop: () => void;
+  onStop: () => Promise<boolean>;
 }
 
 export type AgentSendMessageResult =
@@ -404,7 +404,7 @@ export interface ConversationThreads {
   model?: ConversationThreadModel | undefined;
   acceptsReplies: boolean;
   onSend: (text: string, attachmentDraftIds: string[], replyToMessageId?: string | null) => Promise<boolean>;
-  onStop: () => void;
+  onStop: () => Promise<boolean>;
   onRead: ((messageId: string) => void) | undefined;
   onRespondApproval: (decision: "accept" | "decline", options?: PromptAnswerOptions) => Promise<boolean>;
   contextState: AgentContextState | undefined;
@@ -468,7 +468,7 @@ export interface SideThread {
   model?: ConversationThreadModel | undefined;
   onSend: (text: string, attachmentDraftIds: string[], replyToMessageId?: string | null) => Promise<boolean>;
   onSpeak?: ((text: string) => Promise<string | null>) | undefined;
-  onStop: () => void;
+  onStop: () => Promise<boolean>;
   onRead: ((messageId: string) => void) | undefined;
   onRespondApproval: (decision: "accept" | "decline", options?: PromptAnswerOptions) => Promise<boolean>;
   contextState: AgentContextState | undefined;

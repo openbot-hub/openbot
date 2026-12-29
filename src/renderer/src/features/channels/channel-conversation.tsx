@@ -268,8 +268,8 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
   }
 
   let rowStopping = false;
-  async function stopWork() {
-    if (!env.connectionReady()) return;
+  async function stopWork(): Promise<boolean> {
+    if (!env.connectionReady()) return false;
     for (const taskId of activeRuns()) {
       const stopped = await channels.command({
         type: "stop",
@@ -278,8 +278,9 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
         taskId,
         recipientAgentId: null,
       });
-      if (!stopped) return;
+      if (!stopped) return false;
     }
+    return true;
   }
 
   const source: ConversationChannelSource = {
@@ -437,7 +438,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
       if (requestId === undefined) return Promise.resolve(false);
       return respond(() => channels.port().agent.respondToBrowserTakeover({ requestId, decision }));
     },
-    onStop: () => void stopWork(),
+    onStop: stopWork,
     deleteMessageAction: () => (channels.messageDeletionSupported() ? deleteMessage : undefined),
     canDeleteMessage,
   };

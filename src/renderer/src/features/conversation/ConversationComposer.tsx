@@ -709,6 +709,8 @@ export function ConversationComposer() {
           !composerHasContent() &&
           voicePhase() !== "recording",
       )}
+      chatId={channel?.id ?? props.agent?.id ?? null}
+      turnId={props.activeTurnId ?? props.subagentTurnId ?? null}
       onStop={props.onStop}
       label={sendLabel()}
       keyShortcuts={sendKeyShortcuts()}
