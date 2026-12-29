@@ -1405,6 +1405,13 @@ keep their place and stay pinned.
   each approval, the executor reads the origin again, and stops when the tab went to another site.
   `reload` is refused there, because it can erase the page. `scripts/browser-extension-frames-e2e.ts`
   checks this in Chromium.
+  A `click` on an element (not on a point) checks in the page which element the press reaches, before it
+  releases the button. When the page moved and the press reaches another element of the same frame, the
+  executor stops the press events, measures the same element again and clicks again, at most 3 times, then
+  fails. It also fails when the element has another name or link by then, because the approvals were for
+  the first one. An element that covered the target when it was measured still gets the click. The
+  executor does not see a press that lands in another frame, and a capture listener that the page put on
+  `window` still sees a stopped press. The same script checks this.
   `select` sets the option in the page and sends `input` and `change`. It does not click, because
   Chrome can show the list of a `<select>` outside the page. It finds an option by the text that the
   snapshot shows, then by its value, because the agent does not see the values. It fails on a missing,

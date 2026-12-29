@@ -59,6 +59,34 @@ const framed = Bun.serve({
 <iframe title="Inner editor" srcdoc="<body contenteditable=true aria-label=Inner></body>" style="width:300px;height:60px"></iframe>`),
 });
 const framedOrigin = `http://localhost:${framed.port}`;
+const TOOLBAR = `<style>button{width:90px;height:32px}.bar{display:flex;width:1200px}.side{width:200px;overflow:auto;scroll-behavior:smooth}</style>
+<div class="bar"><button>Undo</button><button>Redo</button><button>Import</button><button>Export</button><button>Warnings</button><button>Save</button></div>`;
+const grow = `const added = document.createElement("button"); added.textContent = "New"; document.querySelector(".bar").prepend(added);`;
+const MOVES: Record<string, string> = {
+  still: TOOLBAR,
+  hover: `${TOOLBAR}<script>addEventListener("mousemove", () => { ${grow} }, { once: true });</script>`,
+  smooth: `<div class="side">${TOOLBAR}</div>`,
+  covered: `${TOOLBAR}<script>const cover = document.createElement("button"); cover.textContent = "Cover";
+cover.style = "position:fixed;inset:0;width:100%;height:100%;opacity:0"; document.body.append(cover);</script>`,
+  changed: `${TOOLBAR}<script>addEventListener("mousemove", () => { ${grow} [...document.querySelectorAll("button")].find((button) => button.textContent === "Warnings").textContent = "Delete all"; }, { once: true });</script>`,
+  always: `${TOOLBAR}<script>addEventListener("mousemove", () => { ${grow} });</script>`,
+};
+const RECORD_CLICKS = `<script>document.body.dataset.clicks = "";
+for (const button of document.querySelectorAll("button"))
+  for (const type of ["pointerdown", "click"]) button.addEventListener(type, () => (document.body.dataset.clicks += type + ":" + button.textContent + " "));</script>`;
+const moving = Bun.serve({
+  port: 0,
+  hostname: "127.0.0.1",
+  fetch: (request) => {
+    const { pathname, host } = new URL(request.url);
+    const [, where, how = ""] = pathname.split("/");
+    if (where === "framed")
+      return htmlPage(
+        `<title>Framed</title><iframe src="http://${host.replace("127.0.0.1", "localhost")}/top/${how}" style="width:900px;height:300px;margin:40px"></iframe>`,
+      );
+    return htmlPage(`<title>Toolbar</title>${MOVES[how] ?? ""}${RECORD_CLICKS}`);
+  },
+});
 const editor = "<body contenteditable=true style=min-height:80px></body>";
 const top = Bun.serve({
   port: 0,
@@ -121,6 +149,7 @@ interface Report {
   script?: string;
   multiline?: string;
   made?: Record<string, string>;
+  moves?: Record<string, { answer: string; clicks: string }>;
   asks?: Ask[];
   passed: boolean;
 }
@@ -328,12 +357,41 @@ try {
   made.sandboxed = await refused({ kind: "snapshot", tabId: opaque });
   assert.match(made.sandboxed, /Agents can use only web pages/, "A page of a sandboxed frame has no site.");
   assert.equal((await asks()).length, asksBefore, "A page with no site asks for nothing.");
+
+  const moves: Record<string, { answer: string; clicks: string }> = {};
+  report.moves = moves;
+  for (const where of ["top", "framed"]) {
+    for (const how of Object.keys(MOVES)) {
+      const url = `http://127.0.0.1:${moving.port}/${where}/${how}`;
+      const toolbar = await context.newPage();
+      await toolbar.goto(url);
+      const id = await extensionTabId(worker, url);
+      const ref = /\[(e\d+)\] button "Warnings"/.exec(await command({ kind: "snapshot", tabId: id }))?.[1];
+      assert.ok(ref, `The snapshot gives a ref on the ${where} ${how} page.`);
+      const answer = await refused({ kind: "click", tabId: id, target: { ref } }).then((error) => error || "Clicked");
+      const frame = where === "top" ? toolbar.mainFrame() : toolbar.frames()[1];
+      const clicks = (await frame?.evaluate(() => document.body.dataset.clicks))?.trim() ?? "";
+      moves[`${where} ${how}`] = { answer, clicks };
+      await toolbar.close();
+    }
+  }
+  for (const [name, { answer, clicks }] of Object.entries(moves)) {
+    if (/always|changed/.test(name)) {
+      assert.match(answer, /Nothing was clicked.*button "Warnings"/, `The answer tells of the missed click: ${name}.`);
+      assert.equal(clicks, "", `No other button gets the click: ${name}.`);
+      continue;
+    }
+    const reached = name.endsWith("covered") ? "Cover" : "Warnings";
+    assert.equal(answer, "Clicked", `The click succeeds: ${name}.`);
+    assert.equal(clicks, `pointerdown:${reached} click:${reached}`, `Only the right button gets the click: ${name}.`);
+  }
   report.passed = true;
 } finally {
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await context.close();
   framed.stop(true);
   opener.stop(true);
+  moving.stop(true);
   top.stop(true);
   rmSync(profile, { recursive: true, force: true });
 }
