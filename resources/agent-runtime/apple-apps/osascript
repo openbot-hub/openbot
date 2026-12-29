@@ -38,7 +38,9 @@ batched_list_read() {
         const dueDates = rows.dueDate();
         const priorities = rows.priority();
         const completed = includeCompleted ? rows.completed() : ids.map(() => false);
-        if ([names, bodies, dueDates, priorities, completed].some((column) => column.length !== ids.length)) {
+        const idsAfterRead = rows.id();
+        const columns = [names, bodies, dueDates, priorities, completed, idsAfterRead];
+        if (columns.some((column) => column.length !== ids.length) || ids.some((id, j) => id !== idsAfterRead[j])) {
           throw new Error('Reminders changed during the read.');
         }
         const listName = list.name();
