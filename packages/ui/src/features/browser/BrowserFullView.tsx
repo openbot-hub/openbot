@@ -1,9 +1,10 @@
+import { BROWSER_DOCK_STRIP_HEIGHT } from "@openbot/contracts/ipc";
 import { Alert, AlertContent, AlertDescription, AlertTitle, ArrowLeft, Button, Tabs } from "@openbot/ui";
 import { BrowserPreviewCard } from "@openbot/ui/features/conversation/BrowserPreviewSidebar";
 import { CloseIcon, PlusIcon } from "@openbot/ui/features/conversation/ConversationIcons";
 import { useText } from "@openbot/ui/text";
 import { clamp, holdFlag } from "@openbot/ui/utils";
-import { createEffect, createMemo, createSignal, flush, onCleanup, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onCleanup, onSettled, Show, untrack } from "solid-js";
 import { BrowserAddressRow } from "./BrowserAddressRow";
 import { BrowserHttpSignInPopover } from "./BrowserHttpSignInPopover";
 import BrowserLiveView, { browserPageSite } from "./BrowserLiveView";
@@ -13,8 +14,6 @@ import { BrowserTeachBar } from "./BrowserTeachBar";
 import type { BrowserFullViewProps } from "./browser-full-view-types";
 import { BrowserPageCover, menuCoversPage } from "./browser-page-cover";
 import { type BrowserViewCommand, browserAriaShortcut, browserViewCommand } from "./browser-view-shortcuts";
-
-export type { BrowserFullViewProps } from "./browser-full-view-types";
 
 const NARROW_QUERY = "(max-width: 720px)";
 
@@ -33,8 +32,12 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
   const { t, sourceText } = useText();
   if (!props.pane) onCleanup(holdFlag(document.body, "browser-full-view"));
   const narrow = createNarrow();
-  const [dismissedPopupFailures, setDismissedPopupFailures] = createSignal<ReadonlySet<string>>(new Set());
+  const [dismissedNotices, setDismissedNotices] = createSignal<ReadonlySet<string>>(new Set());
   const popupFailure = () => props.activeTab?.popupFailure;
+  const appLinkId = () => {
+    const id = props.activeTab?.appLink?.id;
+    return id && !dismissedNotices().has(id) ? id : undefined;
+  };
   const [httpSignInAnswering, setHttpSignInAnswering] = createSignal<string | undefined>(undefined);
   const [httpSignInUsername, setHttpSignInUsername] = createSignal({ key: "", value: "" });
   const httpSignInKey = () => {
@@ -106,6 +109,9 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
       return () => cancelAnimationFrame(frame);
     },
   );
+
+  const pageStopped = () => props.activeTab?.pageStopped === true && !props.pageShownElsewhere;
+  createEffect(pageStopped, (stopped) => (stopped ? cover() : undefined));
 
   createEffect(
     () => viewOpen() && settled() && covers().size === 0 && !overlapped() && !props.pageShownElsewhere,
@@ -277,7 +283,7 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                     const answer = async (value: { username: string; password: string } | null) => {
                       if (value) setHttpSignInAnswering(key);
                       try {
-                        await props.onHttpSignIn?.(tabId, value);
+                        await props.onHttpSignIn?.(tabId, value ? { ...value, origin } : null);
                       } finally {
                         if (value) setHttpSignInAnswering((current) => (current === key ? undefined : current));
                       }
@@ -285,6 +291,7 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                     return (
                       <BrowserHttpSignInPopover
                         site={httpSignInSite(origin)}
+                        insecure={origin.startsWith("http:")}
                         refused={props.activeTab?.httpSignIn?.refused === true}
                         username={httpSignInUsername().key === key ? httpSignInUsername().value : ""}
                         onUsernameChange={(value) => setHttpSignInUsername({ key, value })}
@@ -297,7 +304,7 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
               }
             />
           </BrowserPageCover>
-          <Show when={popupFailure() && !dismissedPopupFailures().has(popupFailure()?.id ?? "")}>
+          <Show when={popupFailure() && !dismissedNotices().has(popupFailure()?.id ?? "")}>
             <Alert tone="warning" role="alert" class="browser-full-alert">
               <AlertContent>
                 <AlertTitle>{t("browser.popupBlocked.title")}</AlertTitle>
@@ -310,12 +317,31 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                 data-cuelume-tap="close"
                 onClick={() => {
                   const failure = popupFailure();
-                  if (failure) setDismissedPopupFailures((current) => new Set([...current, failure.id]));
+                  if (failure) setDismissedNotices((current) => new Set([...current, failure.id]));
                 }}
               >
                 <CloseIcon />
               </Button>
             </Alert>
+          </Show>
+          <Show when={appLinkId()} keyed>
+            {(id) => (
+              <Alert tone="warning" role="alert" class="browser-full-alert">
+                <AlertContent>
+                  <AlertTitle>{t("browser.appLink.title")}</AlertTitle>
+                  <AlertDescription>{t("browser.appLink.description")}</AlertDescription>
+                </AlertContent>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={t("common.close")}
+                  data-cuelume-tap="close"
+                  onClick={() => setDismissedNotices((current) => new Set([...current, id]))}
+                >
+                  <CloseIcon />
+                </Button>
+              </Alert>
+            )}
           </Show>
           <Show when={props.teach}>
             {(teach) => (
@@ -342,8 +368,12 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                   tabId={tabId()}
                   active={props.open}
                   clipboard={props.liveViewClipboard}
+                  focus={props.liveViewFocus === true}
+                  onFocused={props.onLiveViewFocused}
                   site={browserPageSite(props.tabs.find((entry) => entry.id === tabId())?.url)}
                   onFrameSize={setFrameSize}
+                  onPersonPress={props.onLiveViewPress}
+                  onPersonLeave={props.onLiveViewLeave}
                 />
               )}
             </Show>
@@ -361,8 +391,16 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                 </div>
               )}
             </Show>
-            <Show when={props.open && props.tabs.length > 0 && !props.teach && !props.pageShownElsewhere}>
-              {props.dock}
+            <Show when={pageStopped() && props.activeTab}>
+              {(tab) => (
+                <div class="browser-empty-state browser-page-stopped" role="alert">
+                  <strong>{t("browser.pageStopped.title")}</strong>
+                  <span>{t("browser.pageStopped.description")}</span>
+                  <Button size="sm" onClick={() => props.onReload(tab().id)}>
+                    {t("browser.reload")}
+                  </Button>
+                </div>
+              )}
             </Show>
             <Show when={props.tabs.length === 0}>
               <div class="browser-empty-state">
@@ -371,6 +409,11 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
               </div>
             </Show>
           </div>
+          <Show when={props.dock && props.open && props.tabs.length > 0 && !props.teach && !props.pageShownElsewhere}>
+            <div class="browser-dock-strip" style={`--browser-dock-strip-height: ${BROWSER_DOCK_STRIP_HEIGHT}px;`}>
+              {untrack(() => props.dock?.())}
+            </div>
+          </Show>
         </Tabs.Content>
       </div>
       {props.dialogs}

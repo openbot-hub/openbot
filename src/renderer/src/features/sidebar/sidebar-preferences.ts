@@ -5,7 +5,7 @@ import {
   type SidebarPinnedItem,
   sidebarPinnedItemKey,
 } from "@openbot/ui/features/sidebar/sidebar-pins";
-import { createMemo, createSignal } from "solid-js";
+import { createMemo, createSignal, untrack } from "solid-js";
 import {
   readPendingSidebarPinScopes,
   readSidebarFolderPins,
@@ -21,7 +21,7 @@ import { readSidebarTabs, type SidebarTabsByServer, writeSidebarTabs } from "./s
 export function createSidebarPreferences(options: {
   scope: () => string;
   folderPinsSupported: () => boolean;
-  sync?: SidebarPinSync;
+  sync: SidebarPinSync;
 }) {
   let pinsByServer = readSidebarPins();
   const [sidebarPinsByServer, setSidebarPinsByServer] = createSignal<SidebarPinsByServer>(pinsByServer);
@@ -106,13 +106,13 @@ export function createSidebarPreferences(options: {
 
   function scopePins(scope: string): SetSidebarPinsInput {
     const items = syncedPins(pinsByServer[scope] ?? []);
-    if (!options.sync?.supportsFolderPins(scope)) return { items };
+    if (!options.sync.supportsFolderPins(scope)) return { items };
     return { items, folderItems: syncedPins(folderPinsByServer[scope] ?? []) };
   }
 
   function pushScopePins(scope: string): void {
     const sync = options.sync;
-    if (!sync?.supports(scope)) return;
+    if (!sync.supports(scope)) return;
     const change = (localChanges.get(scope) ?? 0) + 1;
     localChanges.set(scope, change);
     setPending(scope, true);
@@ -125,7 +125,7 @@ export function createSidebarPreferences(options: {
   async function syncActiveServerPins(): Promise<void> {
     const sync = options.sync;
     const scope = options.scope();
-    if (!sync?.supports(scope)) return;
+    if (!sync.supports(scope)) return;
     const local = scopePins(scope);
     if (pendingScopes.has(scope)) {
       pushScopePins(scope);
@@ -195,6 +195,31 @@ export function createSidebarPreferences(options: {
     updateActiveServerPins(() => items);
   }
 
+  function adoptScope(from: string, to: string): void {
+    const adopted = <Value>(current: Record<string, Value>): Record<string, Value> | null => {
+      const { [from]: value, ...others } = current;
+      return value === undefined ? null : { [to]: value, ...others };
+    };
+    const pins = adopted(pinsByServer);
+    if (pins) savePins(pins);
+    const folderPins = adopted(folderPinsByServer);
+    if (folderPins) saveFolderPins(folderPins);
+    if (pendingScopes.has(from)) {
+      setPending(from, false);
+      setPending(to, true);
+    }
+    const collapsed = adopted(untrack(sidebarCollapsedByServer));
+    if (collapsed) {
+      writeSidebarCollapsed(collapsed);
+      setSidebarCollapsedByServer(collapsed);
+    }
+    const tabs = adopted(untrack(sidebarTabsByServer));
+    if (tabs) {
+      writeSidebarTabs(tabs);
+      setSidebarTabsByServer(tabs);
+    }
+  }
+
   function removePinnedSidebarItemEverywhere(item: SidebarPinnedItem): void {
     const key = sidebarPinnedItemKey(item);
     const changed = new Set([...scopesWithPin(pinsByServer, key), ...scopesWithPin(folderPinsByServer, key)]);
@@ -218,6 +243,7 @@ export function createSidebarPreferences(options: {
     unpinSidebarItemFromFolder,
     reorderPinnedSidebarItems,
     removePinnedSidebarItemEverywhere,
+    adoptScope,
     syncActiveServerPins,
     receiveServerPins,
   };

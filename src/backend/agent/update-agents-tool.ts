@@ -10,7 +10,20 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import type { DynamicToolCallParams } from "../protocol";
-import { agentReasoningEffort, requestedRuntime, requestedToolModel, requireRunnableChange } from "./model-tools";
+import {
+  agentAccountSetup,
+  agentReasoningEffort,
+  type HiddenModels,
+  ownBackupNote,
+  ownModelAfterUpdate,
+  recheckRequestedProviders,
+  requestedBackupModels,
+  requestedRuntime,
+  requestedToolModel,
+  requireRunnableChange,
+  skippedBackupsNote,
+} from "./model-tools";
+import { type OpenBotToolResponse, openBotToolResult } from "./openbot-tool-result";
 import type { OpenBotToolRouterHooks } from "./openbot-tool-router";
 import {
   profileToolErrorMessage,
@@ -18,7 +31,6 @@ import {
   updateAgentsToolSchema,
   widensAgentSettings,
 } from "./profile-tools";
-import { type OpenBotToolResponse, openBotToolResult } from "./routine-tools";
 import { ToolOperationFailed, toolStep } from "./tool-operation";
 import { unknownAgentMessage } from "./unknown-agent";
 
@@ -38,7 +50,12 @@ function agentSettings(agent: AgentSummary, models: AgentModelOption[]) {
 }
 
 type AgentResult =
-  | ({ agentId: string; ok: true } & ReturnType<typeof agentSettings>)
+  | ({
+      agentId: string;
+      ok: true;
+      backupModels?: ReturnType<typeof agentAccountSetup>["backupModels"];
+      note?: string;
+    } & ReturnType<typeof agentSettings>)
   | { agentId: string; ok: false; error: string };
 
 export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
@@ -49,28 +66,43 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
       OpenBotToolRouterHooks,
       | "listAgents"
       | "listModels"
+      | "hiddenModels"
       | "agentModels"
       | "poolModel"
       | "providerAccounts"
       | "providerStatuses"
+      | "recheckMissingProviders"
+      | "customEndpoints"
       | "updateAgent"
       | "redactMcp"
     >,
   ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
-    const { agentIds, provider, model, reasoningEffort, access, computerUse, notifications } =
+    const { agentIds, provider, model, reasoningEffort, backupModels, access, computerUse, notifications } =
       updateAgentsToolSchema.parse(params.arguments, { reportInput: true });
     const runtimeRequest = { provider, model, reasoningEffort };
-    if ([provider, model, reasoningEffort, access, computerUse, notifications].every((value) => value === undefined)) {
+    const hiddenModels: HiddenModels = (id) => hooks.hiddenModels(id);
+    if (
+      [provider, model, reasoningEffort, backupModels, access, computerUse, notifications].every(
+        (value) => value === undefined,
+      )
+    ) {
       throw new Error("At least one setting is required.");
     }
     if (!hooks.listAgents().some((agent) => agent.id === senderAgentId)) {
       throw new Error("The calling agent no longer exists.");
     }
+    yield* recheckRequestedProviders([runtimeRequest, ...(backupModels?.order ?? [])], hooks);
     if (provider !== undefined || model !== undefined) {
       const accountOnly = AGENT_PROVIDERS.flatMap((id) =>
         (hooks.providerAccounts(id) ?? []).flatMap((account) => account.models ?? []),
       );
-      requestedToolModel(runtimeRequest, [...hooks.listModels(), ...accountOnly], hooks.providerStatuses());
+      requestedToolModel(
+        runtimeRequest,
+        [...hooks.listModels(), ...accountOnly],
+        hooks.providerStatuses(),
+        hiddenModels,
+        () => hooks.customEndpoints(),
+      );
     }
     const failed = (agentId: string, message: string): AgentResult => ({ agentId, ok: false, error: message });
     const failure = (agentId: string, cause: unknown) =>
@@ -96,14 +128,37 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
         const poolModel = model === undefined ? undefined : hooks.poolModel?.(ownProvider, model);
         const statuses = hooks.providerStatuses();
         const runtime = yield* toolStep(() =>
-          requestedRuntime(target, runtimeRequest, poolModel ? [...models, poolModel] : models, statuses),
+          requestedRuntime(
+            target,
+            runtimeRequest,
+            poolModel ? [...models, poolModel] : models,
+            statuses,
+            hiddenModels,
+            () => hooks.customEndpoints(),
+          ),
         );
         yield* toolStep(() => requireRunnableChange(target, runtime, statuses));
+        const { own, returnsToOwn } = ownModelAfterUpdate(target, runtime);
+        const requested =
+          backupModels === undefined
+            ? undefined
+            : yield* toolStep(() =>
+                requestedBackupModels(
+                  backupModels,
+                  (choice) => hooks.agentModels(choice),
+                  hooks.providerAccounts,
+                  own,
+                  statuses,
+                  target.backupModels,
+                  () => hooks.customEndpoints(),
+                ),
+              );
         const updated = yield* hooks.updateAgent(
           {
             agentId,
             ...(notifications === undefined ? {} : { notifications }),
             ...runtime,
+            ...(requested ? { backupModels: requested.backups } : {}),
             ...restrictionInput(access, computerUse),
           },
           senderAgentId,
@@ -112,7 +167,17 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
           provider: updated.provider,
           providerAccountId: updated.providerAccountId,
         });
-        return { agentId, ok: true, ...agentSettings(updated, updatedModels) } satisfies AgentResult;
+        const notes = [
+          requested?.ownRequested ? ownBackupNote(own, returnsToOwn) : null,
+          requested || access === "workspace" ? skippedBackupsNote(updated) : null,
+        ].filter((note) => note !== null);
+        return {
+          agentId,
+          ok: true,
+          ...agentSettings(updated, updatedModels),
+          ...(requested ? { backupModels: agentAccountSetup(updated).backupModels } : {}),
+          ...(notes.length > 0 ? { note: notes.join(" ") } : {}),
+        } satisfies AgentResult;
       }).pipe(
         Effect.catch((error) => failure(agentId, error.cause)),
         Effect.catchDefect((defect) => failure(agentId, defect)),

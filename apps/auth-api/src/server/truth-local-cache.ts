@@ -10,7 +10,8 @@ export type TruthAnswerKey =
   | `user:${string}`
   | `host:${string}`
   | `credential:${string}`
-  | `hostsession:${string}`;
+  | `hostsession:${string}`
+  | `ticketaccount:${string}`;
 
 export interface TruthLocalCacheBindings {
   readonly TRUTH_LOCAL_CACHE?: string | undefined;
@@ -41,7 +42,7 @@ export type TruthLocalCache = LocalAnswerCache<TruthAnswerKey>;
 
 export interface LocalAnswerCacheOptions {
   readonly mode: string | undefined;
-  readonly ttl: string | undefined;
+  readonly ttl?: string | undefined;
   readonly cacheName: string;
   readonly namespace: string;
   readonly purgeSettleS?: number;
