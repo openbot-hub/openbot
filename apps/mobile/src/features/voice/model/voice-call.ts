@@ -5,6 +5,7 @@ import type { LiveConversation } from "@/features/chat/components/use-live-conve
 import { outboxChatKey } from "@/features/chat/model/outbox";
 import { storedFields } from "@/features/settings/model/stored-fields";
 import { isIOS } from "@/shared/lib/platform";
+import { registerPhoneAudioUse, returnPhoneAudioSoon } from "./phone-audio";
 import { speechNative } from "./speech-native";
 
 export type VoiceCallMode = "gpt" | "phone";
@@ -15,7 +16,12 @@ export interface VoiceCallTarget {
   id: string;
 }
 
+export interface VoiceCallOwner {
+  canResume: () => boolean;
+}
+
 export interface VoiceCallRequest {
+  owner?: VoiceCallOwner;
   id: string;
   key: string;
   target: VoiceCallTarget;
@@ -49,10 +55,11 @@ interface VoiceCallState {
 export const voiceCallRunsInBackground = isIOS && typeof speechNative?.holdAudio === "function";
 
 export const useVoiceCall = create<VoiceCallState>(() => ({ request: null, live: null, display: null, shown: [] }));
+registerPhoneAudioUse(() => useVoiceCall.getState().request !== null);
 
 let sequence = 0;
 
-export function beginVoiceCall(target: VoiceCallTarget, mode: VoiceCallMode): void {
+export function beginVoiceCall(target: VoiceCallTarget, mode: VoiceCallMode, owner?: VoiceCallOwner): void {
   const running = useVoiceCall.getState().live;
   if (running?.open && !running.exit) running.end();
   sequence += 1;
@@ -64,6 +71,7 @@ export function beginVoiceCall(target: VoiceCallTarget, mode: VoiceCallMode): vo
       target: { kind: target.kind, serverId: target.serverId, id: target.id },
       mode,
       startedAt,
+      ...(owner ? { owner } : {}),
     },
     live: null,
     display: null,
@@ -93,6 +101,7 @@ export function closeVoiceCall(id?: string): void {
   const current = useVoiceCall.getState().request;
   if (!current || (id !== undefined && current.id !== id)) return;
   useVoiceCall.setState({ request: null, live: null, display: null });
+  returnPhoneAudioSoon();
 }
 
 export function showVoiceCallChat(key: string): () => void {
@@ -139,6 +148,7 @@ function sameLive(previous: LiveConversation, next: LiveConversation): boolean {
     previous.error === next.error &&
     previous.exit === next.exit &&
     previous.speakerId === next.speakerId &&
+    previous.spoke === next.spoke &&
     previous.available === next.available &&
     previous.micOpen === next.micOpen &&
     previous.level === next.level &&

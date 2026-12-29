@@ -1,4 +1,5 @@
 import type { AvatarColor, AvatarHue } from "./ipc-agent-identity";
+import type { AttachmentDataInput } from "./ipc-attachments";
 import type { BrowserTabProfile } from "./ipc-browser-profiles";
 import { isDynamicRecord, isString } from "./runtime-values";
 
@@ -16,9 +17,11 @@ export interface BrowserTab {
   popupFailure?: { id: string; message: string };
   permissionRequest?: BrowserPermissionRequest;
   userControl?: true;
+  pageStopped?: true;
   canGoBack?: boolean;
   canGoForward?: boolean;
   httpSignIn?: BrowserHttpSignIn;
+  appLink?: { id: string };
   elementNotes?: BrowserElementNotes;
 }
 
@@ -54,7 +57,16 @@ export function browserHttpSignInPrompts(
   );
 }
 
-export type BrowserHttpSignInInput = { tabId: string } & ({ username: string; password: string } | { cancel: true });
+export function browserAppLinks(
+  tabs: readonly { id: string; appLink?: { id: string } | undefined }[],
+): { tabId: string; id: string }[] {
+  return tabs.flatMap((tab) => (tab.appLink ? [{ tabId: tab.id, id: tab.appLink.id }] : []));
+}
+
+export type BrowserHttpSignInInput = { tabId: string } & (
+  | { username: string; password: string; origin?: string }
+  | { cancel: true }
+);
 
 export interface BrowserElementNote {
   id: string;
@@ -93,16 +105,6 @@ export interface BrowserElementPickerLabels {
   parent: string;
   openNote: string;
 }
-
-export const BROWSER_ELEMENT_PICKER_LABEL_KEYS = [
-  "placeholder",
-  "add",
-  "save",
-  "remove",
-  "close",
-  "parent",
-  "openNote",
-] as const satisfies readonly (keyof BrowserElementPickerLabels)[];
 
 export type BrowserElementNotesChange = { tabId: string } & (
   | { kind: "start"; labels: BrowserElementPickerLabels }
@@ -232,6 +234,7 @@ export interface BrowserSnapshot {
   elements: BrowserElement[];
   truncated: boolean;
   elementsNote?: string;
+  emptyPageNote?: string;
   focus: BrowserFocus | null;
   diagnostics: BrowserDiagnosticEntry[];
   actions: BrowserActionHistoryEntry[];
@@ -251,7 +254,7 @@ export interface BrowserRecordingArtifact {
   mimeType: "video/webm";
   bytes: number;
   durationMs: number;
-  stoppedReason: "requested" | "duration-limit" | "size-limit" | "tab-closed" | "error";
+  stoppedReason: "requested" | "duration-limit" | "size-limit" | "secret-entry" | "tab-closed" | "error";
 }
 
 export type BrowserJsonValue = string | number | boolean | null | BrowserJsonValue[] | BrowserJsonObject;
@@ -420,10 +423,17 @@ export type BrowserNavigateInput =
   | { tabId: string; direction: BrowserNavigationDirection }
   | { tabId: string; url: string };
 
+export interface BrowserLiveViewStart {
+  tabId: string;
+  viewport?: { width: number; height: number } | undefined;
+}
+
 export interface BrowserVisibilityInput {
   visible: boolean;
   bounds?: BrowserBounds | undefined;
   target?: BrowserViewTarget;
+  focus?: boolean;
+  offersUserControl?: boolean;
 }
 
 export type BrowserLiveViewInput =
@@ -444,7 +454,8 @@ export type BrowserLiveViewInput =
   | { type: "paste"; text: string }
   | { type: "copy" }
   | { type: "cut"; text: string }
-  | { type: "dialog"; id: string; accept: boolean };
+  | { type: "dialog"; id: string; accept: boolean }
+  | { type: "files"; id: string; attachmentIds: string[] };
 
 export const BROWSER_LIVE_VIEW_MAX_PASTE_TEXT = 100_000;
 
@@ -453,7 +464,19 @@ export type BrowserLiveViewEvent =
   | { type: "stopped"; tabId: string; reason: string }
   | { type: "copied"; tabId: string; text: string }
   | { type: "copyTooLarge"; tabId: string }
-  | { type: "dialog"; tabId: string; dialog: BrowserLiveViewDialog | null };
+  | { type: "dialog"; tabId: string; dialog: BrowserLiveViewDialog | null }
+  | { type: "fileChooser"; tabId: string; chooser: BrowserLiveViewFileChooser | null; failed: boolean };
+
+export interface BrowserLiveViewFileChooser {
+  id: string;
+  multiple: boolean;
+  accept: string;
+}
+
+export interface BrowserLiveViewFilesInput {
+  id: string;
+  files: AttachmentDataInput[];
+}
 
 export interface BrowserLiveViewDialog {
   id: string;
