@@ -1015,13 +1015,15 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         message: null,
         version: this.#statuses[runtime].version,
       });
+      const failed = (error: unknown) => {
+        this.#controllers.delete(runtime);
+        this.#tasks.delete(runtime);
+        return this.#handleDownloadFailure(this.#transfers.get(runtime) ?? spec, error);
+      };
       const task = yield* Effect.forkIn(
         this.#updateProviderRuntime(spec, controller.signal).pipe(
-          Effect.catch((error) => {
-            this.#controllers.delete(runtime);
-            this.#tasks.delete(runtime);
-            return this.#handleDownloadFailure(this.#transfers.get(runtime) ?? spec, error.cause);
-          }),
+          Effect.catch((error) => failed(error.cause)),
+          Effect.catchDefect(failed),
           Effect.ensuring(
             Effect.sync(() => {
               this.#controllers.delete(runtime);
