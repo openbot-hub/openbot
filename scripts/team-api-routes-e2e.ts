@@ -25900,32 +25900,19 @@ try {
         { memory: "Private memory" },
         { actions: [] },
         { mode: "ask" },
+        { mode: "follow" },
         { summary: " " },
         { edits: { ...wire.edits, items: [] } },
         { edits: { ...wire.edits, items: Array.from({ length: SCREEN_ASSISTANT_EDIT_LIMIT + 1 }, () => items[0]) } },
         { edits: { ...wire.edits, command: "paste" } },
       ])
         assert.throws(() => optionalTeamEvent({ ...expectedEdits[0], text: JSON.stringify({ ...wire, ...invalid }) }));
-      const actionsWire = {
-        mode: "done",
-        summary: "Click Save",
-        actions: [{ kind: "click", x: 100, y: 200 }],
-      };
-      assert.deepEqual(
-        optionalTeamEvent({ ...expected[0], text: JSON.stringify(actionsWire) }),
-        { ...expected[0], text: JSON.stringify(actionsWire) },
+      assert.throws(() =>
+        optionalTeamEvent({
+          ...expected[0],
+          text: JSON.stringify({ mode: "done", summary: "Click Save", actions: [{ kind: "click", x: 100, y: 200 }] }),
+        }),
       );
-      for (const invalid of [
-        { mode: "ask" },
-        { summary: " " },
-        { memory: "Private" },
-        { actions: [] },
-        { actions: [{ kind: "open", url: "https://example.com" }] },
-        { actions: Array.from({ length: 13 }, () => ({ kind: "click", x: 10, y: 20 })) },
-      ])
-        assert.throws(() =>
-          optionalTeamEvent({ ...expected[0], text: JSON.stringify({ ...actionsWire, ...invalid }) }),
-        );
     } finally {
       for (const { socket } of clients) socket.close();
       await call("POST", TEAM_API_ROUTES.auth.logout, { token: otherToken, json: {} });
