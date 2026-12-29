@@ -1339,13 +1339,19 @@ export class RoutineScheduler implements RoutineDueSource {
         ...(routines.some((routine) => "instructionLength" in routine)
           ? { omittedInstructions: ROUTINE_LIST_OMITTED_NOTE }
           : {}),
-        ...routineAnswersNote(routines.map((routine) => this.answerPlace(routine.id))),
+        ...routineAnswersNote(
+          this.#routines
+            .listRecords(agentId)
+            .filter(shown)
+            .map((routine) => this.answerPlace(routine.id)),
+        ),
         webhookRoutines: this.#routines.listRecords(agentId).flatMap((routine) =>
           routine.trigger.kind === "webhook" && shown(routine)
             ? [
                 {
                   ...webhookRoutineSummary({ ...routine, trigger: routine.trigger }),
                   ...(onlyId === null ? {} : { instruction: routine.instruction }),
+                  ...routineAnswersSentTo(this.answerPlace(routine.id)),
                   lastRun: this.#lastRun(agentId, routine.id),
                   lastEvent: this.#lastWebhookEvent(routine.id),
                 },

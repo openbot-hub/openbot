@@ -1733,12 +1733,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         answerPlace: (routineId) => {
           const { store } = this.messaging;
           const saved = routineResults.destination(routineId);
-          if (saved)
-            return {
-              ...saved,
-              app: PLATFORM_NAMES[saved.platform],
-              off: !store.connection(saved.connectionId)?.enabled,
-            };
+          if (saved) {
+            const connection = store.connection(saved.connectionId);
+            const off =
+              !connection?.enabled ||
+              connection.lastErrorCode !== null ||
+              this.messaging.liveState(saved.connectionId) === "secret_storage_unavailable";
+            return { ...saved, app: PLATFORM_NAMES[saved.platform], off };
+          }
           return store.connections().some((connection) => connection.enabled) ? "openbot" : null;
         },
         signInFailed: (account) => this.#accountsThatAnswered.delete(runAccountKey(account)),

@@ -337,10 +337,10 @@ in OpenBot. The app name is necessary: a connection and its chat can both have t
 agent, and an agent then took the place for a chat in OpenBot. With `null`, `answersSentToNote`
 tells the agent to say so, and that only the user can select a chat in **Send answers to**. Without
 a chat app the settings do not show that field, so the results do not name it. A selected chat whose
-connection is off gets "(off)" after its name, as in the settings, and a note that the answers do
-not arrive there. `list_routine_flows` also gives the place of webhook routines. Without it, an
-agent took a flow with no links as proof that the answers stay in OpenBot. The other webhook routine
-tools, the webhook list of `list_routines` and the channel routine tools give neither field.
+connection is off, or whose access has ended, gets "(off)" after its name, and a note that the
+answers do not arrive there. The two list tools also give the place of webhook routines. Each list
+needs it: an agent took a flow with no links as proof that the answers stay in OpenBot. The tools
+that create and update webhook routines and the channel routine tools give neither field.
 
 The scheduler counts consecutive provider failures for each active agent routine. A scheduled
 delivery must have a turn ID and end with `failed`. A missed run does not count. A successful run,
