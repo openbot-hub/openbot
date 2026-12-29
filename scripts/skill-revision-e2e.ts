@@ -52,6 +52,10 @@ const decodeLock = Schema.decodeUnknownSync(
 
 const decodeNotice = Schema.decodeUnknownSync(Schema.Struct({ notice: Schema.optional(Schema.String) }));
 
+const decodeInstructionsFile = Schema.decodeUnknownSync(
+  Schema.Struct({ state: Schema.String, instructionsFile: Schema.optional(Schema.String) }),
+);
+
 const SLUG = "report-format";
 const ROOTS = [".agents/skills", ".claude/skills"];
 const skillFile = (body: string) =>
@@ -378,13 +382,14 @@ async function main(): Promise<void> {
   await mkdir(repairWorkspace);
   await mkdir(pathsWorkspace);
   await mkdir(readerWorkspace);
-  const agents = [
+  const agents: AgentSummary[] = [
     agent("caller", callerWorkspace),
     agent("other", otherWorkspace),
     agent("learner", learnerWorkspace),
     agent("repair", repairWorkspace),
     agent("paths", pathsWorkspace),
     agent("reader", readerWorkspace),
+    { ...agent("claude-reader", readerWorkspace), provider: "claude" },
   ];
   const library = new LocalSkillLibrary(join(base, "library"), () => agents);
   const network = () => Effect.die(new Error("A local skill must not use the marketplace."));
@@ -538,8 +543,9 @@ async function main(): Promise<void> {
           library,
         ),
       );
-      const read = (args: unknown) =>
-        Effect.runPromiseExit(runLocalSkillTool(readerTools, "reader", "read_local_skill", args, () => "reader"));
+      const readAs = (agentId: string, args: unknown) =>
+        Effect.runPromiseExit(runLocalSkillTool(readerTools, agentId, "read_local_skill", args, () => agentId));
+      const read = (args: unknown) => readAs("reader", args);
       const entry = (slug: string, enabled: boolean) => ({
         skillId: `openbot-curated-skill-${slug}`,
         slug,
@@ -593,17 +599,22 @@ async function main(): Promise<void> {
       assert.ok(Exit.isFailure(otherRevision));
       assert.ok(String(otherRevision.cause).includes("Skill not found."));
 
-      await rm(join(readerWorkspace, ".agents/skills/notes/SKILL.md"));
-      const repair = await read({ skillId: "openbot-curated-skill-notes" });
-      assert.ok(Exit.isSuccess(repair));
-      assert.deepEqual(repair.value, {
-        id: "openbot-curated-skill-notes",
-        name: "notes",
-        origin: "marketplace",
-        enabled: true,
-        state: "needs-repair",
-        installedVersion: 1,
+      const fileOf = async (agentId: string) => {
+        const exit = await readAs(agentId, { skillId: "openbot-curated-skill-notes" });
+        assert.ok(Exit.isSuccess(exit));
+        return decodeInstructionsFile(exit.value);
+      };
+      const claudeCopy = ".claude/skills/notes/SKILL.md";
+      await writeFile(join(readerWorkspace, claudeCopy), V2);
+      assert.deepEqual(await fileOf("reader"), {
+        state: "modified",
+        instructionsFile: ".agents/skills/notes/SKILL.md",
       });
+      assert.deepEqual(await fileOf("claude-reader"), { state: "modified", instructionsFile: claudeCopy });
+      await rm(join(readerWorkspace, ".agents/skills/notes"), { recursive: true });
+      assert.deepEqual(await fileOf("reader"), { state: "modified", instructionsFile: claudeCopy });
+      await rm(join(readerWorkspace, claudeCopy));
+      assert.deepEqual(await fileOf("reader"), { state: "needs-repair" });
 
       const damaged = await read({ skillId: "openbot-curated-skill-damaged" });
       assert.ok(Exit.isSuccess(damaged));

@@ -438,7 +438,6 @@ import {
   type SidebarChatUnpin,
 } from "./sidebar-tools";
 import {
-  installedSkillFile,
   LOCAL_SKILL_TOOL_DEFINITIONS,
   type LocalSkillTools,
   runLocalSkillTool,
@@ -3056,8 +3055,12 @@ export class OpenBotToolRouter {
         const installed = yield* tools.listInstalled(agent.id).pipe(toToolOperationFailed);
         const shown = firstSkills(installed, READ_AGENT_SKILLS);
         skillsNotShown = installed.length - shown.length;
+        const files =
+          agent.id === senderAgentId
+            ? yield* Effect.forEach(shown, (skill) => tools.instructionsFile({ agentId: agent.id, skill }))
+            : [];
         return shown.map((skill, index) => {
-          const file = agent.id === senderAgentId ? installedSkillFile(skill) : undefined;
+          const file = files[index];
           return {
             skillId: skill.skillId,
             name: skill.name,

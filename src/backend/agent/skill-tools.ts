@@ -1,4 +1,3 @@
-import { MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   CreateLocalSkillInput,
@@ -83,6 +82,7 @@ export interface LocalSkillTools {
     input: LocalSkillRevisionInput & { agentId: string; revision: number },
   ): Effect.Effect<StaleOwnFolders>;
   separateFolders(input: { agentId: string; skillId: string }): Effect.Effect<string[]>;
+  instructionsFile(input: { agentId: string; skill: InstalledSkill }): Effect.Effect<string | undefined>;
   list(): Effect.Effect<LocalSkillListing, ToolOperationFailed>;
   get(
     input: LocalSkillRevisionInput & SkillToolCaller,
@@ -139,14 +139,7 @@ export const LOCAL_SKILL_TOOL_DEFINITIONS = [
   },
 ];
 
-export function installedSkillFile(skill: InstalledSkill): string | undefined {
-  if (isFolderSkill(skill)) return skill.location ? `${skill.location}/SKILL.md` : undefined;
-  if (!isSkillEnabled(skill) || skill.problem || skill.state === "needs-repair") return undefined;
-  return `${MANAGED_SKILL_FOLDERS[0]}/${skill.slug}/SKILL.md`;
-}
-
-function installedSkillRead(skill: InstalledSkill) {
-  const file = installedSkillFile(skill);
+function installedSkillRead(skill: InstalledSkill, file: string | undefined) {
   return {
     id: skill.skillId,
     name: skill.name,
@@ -287,7 +280,7 @@ export const runLocalSkillTool = Effect.fn("SkillTools.run")(function* (
             (input.revision === undefined || input.revision === skill.installedVersion),
         );
         if (!installed) return yield* new ToolOperationFailed({ cause: new Error(sourceText("error.skill.notFound")) });
-        return installedSkillRead(installed);
+        return installedSkillRead(installed, yield* api.instructionsFile({ agentId, skill: installed }));
       }
       const skill = yield* api.get({
         callerId: agentId,
