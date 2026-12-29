@@ -31,3 +31,7 @@
   overflow: hidden;
   outline: none;
 }
+
+.app-frame-edge-layout > .window-page > .dashboard-window-page > .dashboard-file-viewer {
+  inset-block-start: var(--left-header-height);
+}
