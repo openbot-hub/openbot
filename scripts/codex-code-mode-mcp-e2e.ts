@@ -12,13 +12,16 @@ import {
   GITHUB_CONNECTOR_MCP_SERVER_NAME,
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import { readCodexMcpConfig } from "../src/backend/agent/codex-mcp-config";
 import { codexFeaturesConfig } from "../src/backend/agent/thread-lifecycle";
 import { visibleDynamicTools } from "../src/backend/agent/tool-catalog";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { codexTakesMcpMixedOutput, resolveCodexCli } from "../src/backend/cli";
+import type { CodexLeftOutTools } from "../src/backend/codex-mcp-tools";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { inspectMcpServer } from "../src/backend/mcp-probe";
 import {
   type CodexOwnTransports,
   codexDirectMcpNamespaces,
@@ -47,6 +50,37 @@ const STRUCTURED = "calendar_fixture_structured";
 const GITHUB_READ = "list_issues";
 const GITHUB_END = "last_issue_from_github";
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+const ASK_TOOLS = "name the lesson tools";
+const pair = { type: "array", items: [{ type: "number" }, { type: "string" }] };
+const lesson = (name: string, field: DynamicRecord, more: DynamicRecord = {}) => ({
+  name,
+  description: name,
+  inputSchema: { type: "object" as const, properties: { field }, ...more },
+});
+const READABLE_LESSONS = [
+  lesson("get_course", { type: "string" }),
+  lesson("save_one_type", { type: "array", items: { anyOf: [{ type: "number" }, { type: "string" }] }, minItems: 2 }),
+  lesson("save_prefix_items", { type: "array", prefixItems: [{ type: "number" }, { type: "string" }] }),
+  lesson("save_unused_definition", { type: "string" }, { $defs: { Pair: pair } }),
+  lesson(
+    "save_nested_definition",
+    { type: "object", $defs: { Local: { $ref: "#/$defs/Pair" } } },
+    { $defs: { Pair: pair } },
+  ),
+  lesson("save_untyped", { description: { en: "text" } }),
+];
+const REFUSED_LESSONS = [
+  lesson("save_tuple", pair),
+  lesson("save_tuple_definition", { $ref: "#/$defs/Pair" }, { $defs: { Pair: pair } }),
+  lesson("save_required_flag", { type: "string", required: true }),
+  lesson("save_text_items", { type: "array", items: "string" }),
+  lesson("save_part_item", { type: "array", items: {}, minItems: 1.5 }),
+  lesson("save_long", pair, { description: "d".repeat(70_000) }),
+];
+const APP_LESSON = { ...lesson("save_from_view", { type: "string" }), _meta: { ui: { visibility: ["app"] } } };
+const LESSONS = [...READABLE_LESSONS, ...REFUSED_LESSONS, APP_LESSON];
+const namesOf = (tools: readonly { name: string }[]) => tools.map(({ name }) => name).sort();
 
 interface ModelTool {
   type?: string;
@@ -80,14 +114,21 @@ interface Offer {
   hasStructured: boolean;
   hasImage: boolean;
   hasLastPage: boolean;
+  lessons: string[];
 }
 
 function modelResponse(
   tools: ModelTool[],
   results: NonNullable<ModelRequest["input"]>,
   readIssues: boolean,
+  nameTools: boolean,
 ): ModelItem {
   const done = modelMessage("done");
+  if (nameTools) {
+    const id = `call-${crypto.randomUUID()}`;
+    const input = 'text(ALL_TOOLS.map((tool) => tool.name).join(" "));';
+    return results.length > 0 ? done : { type: "custom_tool_call", id, call_id: id, name: "exec", input };
+  }
   const cursor = readIssues ? /[a-f0-9-]{36}\.\d+/u.exec(JSON.stringify(results.at(-1) ?? {}))?.[0] : undefined;
   if (results.length > 0 && (!cursor || results.length >= 5)) return done;
   if (!readIssues && tools.some((tool) => tool.tools?.some((t) => t.name === GITHUB_READ))) return done;
@@ -129,8 +170,9 @@ async function startFakeModel() {
       hasStructured: output.includes(STRUCTURED),
       hasImage: output.includes('"input_image"'),
       hasLastPage: output.includes(GITHUB_END),
+      lessons: [...output.matchAll(/mcp__openbot_lessons__(\w+)/gu)].flatMap(([, name]) => name ?? []).sort(),
     });
-    return modelResponse(tools, results, body.includes("read the issues"));
+    return modelResponse(tools, results, body.includes("read the issues"), body.includes(ASK_TOOLS));
   });
   return { offers, ...(await listenLocally(server)) };
 }
@@ -143,21 +185,24 @@ async function startHttpMcp() {
     const github = request.url === "/github";
     const mcp = new Server({ name: "calendar", version: "1.0.0" }, { capabilities: { tools: {} } });
     mcp.setRequestHandler(ListToolsRequestSchema, async () => ({
-      tools: github
-        ? [
-            {
-              name: GITHUB_READ,
-              description: "List issues.",
-              inputSchema: { type: "object" },
-              outputSchema: {
-                type: "object",
-                properties: { marker: { type: "string" } },
-                required: ["marker"],
-                additionalProperties: false,
-              },
-            },
-          ]
-        : [{ name: TOOL, description: "Lists calendars.", inputSchema: { type: "object", properties: {} } }],
+      tools:
+        request.url === "/lessons"
+          ? LESSONS
+          : github
+            ? [
+                {
+                  name: GITHUB_READ,
+                  description: "List issues.",
+                  inputSchema: { type: "object" },
+                  outputSchema: {
+                    type: "object",
+                    properties: { marker: { type: "string" } },
+                    required: ["marker"],
+                    additionalProperties: false,
+                  },
+                },
+              ]
+            : [{ name: TOOL, description: "Lists calendars.", inputSchema: { type: "object", properties: {} } }],
     }));
     mcp.setRequestHandler(CallToolRequestSchema, async (message) => {
       calls.push(message.params.name);
@@ -199,6 +244,7 @@ interface Case {
   model?: string;
   resume?: boolean;
   openBotFeatures?: boolean;
+  ask?: string;
 }
 
 interface Outcome {
@@ -212,6 +258,8 @@ interface Outcome {
   structuredReturned: boolean;
   imageReturned: boolean;
   lastPageReturned: boolean;
+  lessons: string[];
+  leftOut: CodexLeftOutTools | null;
 }
 
 async function open(home: string) {
@@ -299,7 +347,7 @@ async function run(test: Case): Promise<Outcome> {
     const firstCall = http.calls.length;
     await session.turn(
       threadId,
-      test.rows.some((config) => config.id === GITHUB_CONNECTOR_MCP_SERVER_ID) ? "read the issues" : undefined,
+      test.rows.some((config) => config.id === GITHUB_CONNECTOR_MCP_SERVER_ID) ? "read the issues" : test.ask,
     );
     const offers = model.offers.slice(firstOffer);
     return {
@@ -313,6 +361,8 @@ async function run(test: Case): Promise<Outcome> {
       structuredReturned: offers.some((offer) => offer.hasStructured),
       imageReturned: offers.some((offer) => offer.hasImage),
       lastPageReturned: offers.some((offer) => offer.hasLastPage),
+      lessons: offers.at(-1)?.lessons ?? [],
+      leftOut: test.ask ? await runCauseEffect(session.client.leftOutMcpTools(threadId, "openbot_lessons")) : null,
     };
   } finally {
     await runCauseEffect(session.client.stop());
@@ -448,6 +498,20 @@ try {
       },
     );
   }
+
+  const inspected = await runCauseEffect(inspectMcpServer(row("lessons", { url: `${httpOrigin}/lessons` })));
+  await step(
+    "issue #44431: OpenBot names exactly the tools that Codex does not give to the model",
+    { name: "left-out", rows: [row("lessons", { url: `${httpOrigin}/lessons` })], ask: ASK_TOOLS },
+    ({ lessons, leftOut }) => {
+      assert.deepEqual(lessons, namesOf(READABLE_LESSONS), "Codex changed the tools that it accepts");
+      for (const found of [leftOut, inspected.codexLeftOut]) {
+        assert.deepEqual([...(found?.refused ?? [])].sort(), namesOf(REFUSED_LESSONS));
+        assert.deepEqual(found?.appOnly, [APP_LESSON.name]);
+        assert.equal(found?.othersWork, true);
+      }
+    },
+  );
 
   await runCauseEffect(github.start(null));
   const url = github.url();

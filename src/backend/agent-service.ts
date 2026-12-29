@@ -2079,6 +2079,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#store.list().some((agent) => this.#usesProvider(agent, provider)),
         isProviderAssignedToListedAgent: (provider) =>
           withoutWorkflowBuilder(this.#store.list()).some((agent) => this.#usesProvider(agent, provider)),
+        isProviderReservedByAgent: (provider) =>
+          this.#store
+            .list()
+            .some(
+              ({ backupModels, usageLimitReturn }) =>
+                usageLimitReturn?.provider === provider ||
+                backupModels?.order.some((choice) => choice.provider === provider) === true,
+            ),
         afterIdleCheck: () => this.#leftFolderCheck.withPermitsIfAvailable(1)(this.#removeLeftFolders()),
         captureConfigRevision: () => this.#endpoints.committedRevision(),
         endpointsPending: (harness) => this.#endpoints.pending(harness),
@@ -2165,6 +2173,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
       emit: (event) => this.#emit(event),
       emitError: (code, error, agentId, context) => this.#emitError(code, error, agentId, context),
+      reportFailure: (code, error) => {
+        this.#reportFailure(code, error);
+      },
       requestTimeoutMs,
       preferredProvider,
       preferredModel,
@@ -3964,6 +3975,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           waitsForBackground: (agentId, threadId) => this.#threads.runtimeRefreshWaitsForBackground(agentId, threadId),
           missingChatTools: (agentId, threadId, config, tested) =>
             this.#threads.missingChatTools(agentId, threadId, config, tested),
+          leftOutTools: (agentId, threadId, tested) => this.#threads.leftOutTools(agentId, threadId, tested),
           callsFailUntilReload: (agentId, threadId, config) =>
             this.#threads.mcpCallsFailUntilRefresh(agentId, threadId, config),
           savedKeyRefused: (agentId, config) => this.#threads.mcpSavedKeyRefused(agentId, config),
@@ -9134,7 +9146,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         throw new ContextCompactRefusedError(sourceText("error.agent.compactContextUnavailable"));
       return externalSessionId;
     });
-    yield* this.#compaction.request(agentId, externalThreadId);
+    const start = yield* this.#compaction.request(agentId, externalThreadId);
+    if (start === "cancelled") yield* refuseCancelledCompaction("compact agent context");
   }, Effect.uninterruptible).bind(this);
 
   #mainChatSessionToCompact(agentId: string): string {
@@ -9166,7 +9179,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         throw new ContextCompactRefusedError(sourceText("error.agent.compactContextUnavailable"));
       return externalSessionId;
     });
-    yield* this.#compaction.request(input.agentId, externalThreadId);
+    const start = yield* this.#compaction.request(input.agentId, externalThreadId);
+    if (start === "cancelled") yield* refuseCancelledCompaction("compact task context");
   }, Effect.uninterruptible).bind(this);
 
   #taskSessionToCompact(input: AgentTaskInput): { agentId: string; threadId: string; externalSessionId: string } {
@@ -9434,6 +9448,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           sourceText("error.backend.channelMemberCompactNotStarted"),
           agentId,
         );
+      else if (start === "cancelled")
+        this.#emitError("context_compaction_failed", sourceText("error.backend.contextCompactionCancelled"), agentId);
   }, Effect.uninterruptible).bind(this);
 
   #channelCompactCandidates(
@@ -14212,7 +14228,14 @@ function stopKey(agentId: string, taskId: string | null): string {
 function channelCompactStartRefusal(starts: readonly CompactionStart[]): string {
   if (starts.includes("sessionUnavailable")) return sourceText("error.backend.channelCompactSessionUnavailable");
   if (starts.includes("providerUnavailable")) return sourceText("error.backend.channelCompactProviderUnavailable");
+  if (starts.includes("cancelled")) return sourceText("error.backend.contextCompactionCancelled");
   return sourceText("error.backend.channelCompactStartFailed");
+}
+
+function refuseCancelledCompaction(operation: string): Effect.Effect<never, AgentLifecycleFailed> {
+  return lifecycleStep(operation, () => {
+    throw new ContextCompactRefusedError(sourceText("error.backend.contextCompactionCancelled"));
+  });
 }
 
 function lifecycleStep<A>(operation: string, run: () => A): Effect.Effect<A, AgentLifecycleFailed> {

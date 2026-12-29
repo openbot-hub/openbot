@@ -4,6 +4,7 @@ import {
   containsSecretBesidesSavedValues,
   createOpenBotLogger,
   type LogValue,
+  redactBeforeSend,
   redactPostText,
   redactSecrets,
   redactText,
@@ -835,6 +836,80 @@ describe("containsSecretBesidesSavedValues", () => {
     expect(containsSecretBesidesSavedValues(`${prose} key sk-ant-abcdefgh1234`)).toBe(true);
     expect(containsSecret(prose)).toBe(true);
     replaceSecretValueGroup("test-publish", []);
+  });
+});
+
+describe("redactBeforeSend", () => {
+  const UNUSED = [
+    "Garden-Gate-42",
+    "hunter2x",
+    "ab1!",
+    "1299",
+    "20261229",
+    "Sunshine",
+    "Солнышко",
+    "correct horse battery",
+  ];
+  beforeEach(() =>
+    replaceSecretValueGroup("test-send", [
+      { values: ["filled-Pass-9", "path"], allowShort: true },
+      { values: UNUSED, allowShort: true, onlyBeforePublish: true },
+    ]),
+  );
+  afterEach(() => replaceSecretValueGroup("test-send", []));
+
+  it.each(["Garden-Gate-42", "hunter2x", "correct horse battery"])(
+    "finds a login password that was never filled: %s",
+    (password) => {
+      const text = `Hello Ada,\nuse ${password}.`;
+      expect(redactPostText(text)).toBe(text);
+      expect(redactBeforeSend(text)).toBe("Hello Ada,\nuse [redacted].");
+    },
+  );
+
+  it.each([
+    "It costs 1299 and ships on 20261229.",
+    "Sunshine again today, and ab1! is a typo.",
+    "Солнышко светит",
+    "Garden-Gate-421 and xhunter2x stay.",
+  ])("keeps ordinary text that equals an unused password: %s", (text) => {
+    expect(containsSecret(text)).toBe(true);
+    expect(redactBeforeSend(text)).toBe(text);
+  });
+
+  it.each([
+    ["The PIN is 1299", "The PIN is [redacted]"],
+    ["Wi-Fi Kennwort: Sunshine", "Wi-Fi Kennwort: [redacted]"],
+    ["Password: ab1!", "Password: [redacted]"],
+    ["Пароль: Солнышко", "Пароль: [redacted]"],
+    ["The passcode is 20261229.", "The passcode is [redacted]."],
+  ])("finds an ordinary value next to a label: %s", (text, redacted) => {
+    expect(redactBeforeSend(text)).toBe(redacted);
+  });
+
+  it("finds all that the chat mask finds", () => {
+    for (const text of ["use filled-Pass-9 now", "open path now", "key sk-abcdefghijklmnop1234 now"]) {
+      expect(redactPostText(text)).toContain("[redacted]");
+      expect(redactBeforeSend(text)).toBe(redactPostText(text));
+    }
+  });
+
+  it("keeps a saved value that the only recipient wrote, but not a part of a longer word", () => {
+    const answer = "You wrote Garden-Gate-42. The PIN is 1299.";
+    expect(redactBeforeSend(answer, "Is it Garden-Gate-42?")).toBe("You wrote Garden-Gate-42. The PIN is [redacted].");
+    expect(redactBeforeSend(answer, "Order 51299, Garden-Gate-421")).toBe(
+      "You wrote [redacted]. The PIN is [redacted].",
+    );
+  });
+
+  it("still finds a known key format that the recipient wrote", () => {
+    const key = "sk-abcdefghijklmnop1234";
+    expect(redactBeforeSend(`You wrote ${key}`, key)).toBe("You wrote [redacted]");
+  });
+
+  it("does not change what the chat mask hides", () => {
+    redactBeforeSend("Garden-Gate-42");
+    expect(redactPostText("Garden-Gate-42 filled-Pass-9")).toBe("Garden-Gate-42 [redacted]");
   });
 });
 

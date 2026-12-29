@@ -260,6 +260,20 @@ function resultItems(result: ClientComputerResult): DynamicToolResult["contentIt
   ];
 }
 
+function profileAccessStep(computer: ClientComputerInfo): string {
+  return `OpenBot runs the driver on "${computer.name}", and its access to signed-in browser profiles is off there. Do not follow advice to stop or configure cua-driver or to run cua-driver grant, and do not try again yet. Ask the person to open the main OpenBot window on "${computer.name}" and turn on "${PROFILE_ACCESS_SWITCH}" in Settings > Computer Use. If that switch is not there, OpenBot on "${computer.name}" is older than version 0.93.0: ask the person to update it there in Settings > Updates. The switch is on by default after the update. Never turn it on yourself. When the person says that it is on, call list_windows again and then browser_prepare one more time.`;
+}
+
+function withProfileAccessStep(
+  computer: ClientComputerInfo,
+  command: ClientComputerCommand,
+  result: ClientComputerResult,
+): ClientComputerResult {
+  if (command.kind !== "computer_use" || command.tool !== "browser_prepare") return result;
+  if (!PROFILE_ACCESS_OFF.test(result.text) || result.text.includes(PROFILE_ACCESS_SWITCH)) return result;
+  return { ...result, text: `${result.text}\n${profileAccessStep(computer)}` };
+}
+
 function renameCheck(
   computers: readonly ClientComputerInfo[],
   target: ClientComputerInfo,
@@ -274,6 +288,9 @@ function renameCheck(
   if (taken) return failure(`Another shared computer already has the name "${taken.name}". Choose a different name.`);
   return null;
 }
+
+const PROFILE_ACCESS_SWITCH = "Use signed-in browser profiles";
+const PROFILE_ACCESS_OFF = /launch_grant_required|(?:requires|needs) --grant existing-profile/u;
 
 const COMPUTER_USE_NOTE = `Computer Use: action computer_tools once, then computer_use (tool, arguments); Chrome: get_browser_state (existing_profile only on request); user sees cursor and can stop you.`;
 
@@ -403,7 +420,7 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   return yield* computer.call(memberId, target.id, agent, command).pipe(
     Effect.raceFirst(waitLine),
     Effect.map((result): DynamicToolResult => {
-      const items = resultItems(result);
+      const items = resultItems(withProfileAccessStep(target, command, result));
       return { success: true, contentItems: items.length ? items : [{ type: "inputText", text: "Done." }] };
     }),
     Effect.catchTag("ClientComputerFailed", (error) =>

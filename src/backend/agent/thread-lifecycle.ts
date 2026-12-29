@@ -41,6 +41,7 @@ import {
   codexTakesMcpToolListChanged,
 } from "../cli";
 import { CODEX_COMMAND_WAIT_MS, codexSupportsNativeWait } from "../codex-command-waits";
+import type { CodexLeftOutTools } from "../codex-mcp-tools";
 import type { ProviderSession } from "../database/provider-sessions";
 import { providerCheckTimeoutMs } from "../disk-restore";
 import { causeHelpers } from "../effect-boundary";
@@ -341,6 +342,7 @@ const TOOL_REPAIR_RETRY_MS = { first: 60_000, max: 30 * 60_000 } as const;
 export interface TestedMcpTools {
   toolCount: number;
   tools: readonly string[];
+  codexLeftOut?: CodexLeftOutTools;
 }
 
 function repairKey(threadId: string, server: string): string {
@@ -354,6 +356,10 @@ function chatHasTestedTools(chat: readonly string[] | "loaded", tested: TestedMc
 
 function isMcpStart(chat: ThreadMcpTools): chat is "starting" | "retrying" | "failed" {
   return chat === "starting" || chat === "retrying" || chat === "failed";
+}
+
+function leftOutBy(client: AgentClient, { codexLeftOut }: TestedMcpTools): CodexLeftOutTools | null {
+  return client.provider === "codex" ? (codexLeftOut ?? null) : null;
 }
 
 function toolsMissingFrom(chat: readonly string[], tools: readonly string[]): string[] {
@@ -854,6 +860,17 @@ export class ThreadLifecycle {
     return tools === "pending" ? null : { serverKey, tools };
   });
 
+  leftOutTools(agentId: string, threadId: string, tested: TestedMcpTools): CodexLeftOutTools | null {
+    const open = this.#openChat(agentId, threadId);
+    return open ? leftOutBy(open[1], tested) : null;
+  }
+
+  #openChat(agentId: string, threadId: string) {
+    return this.#conversation
+      .openAgentThreads(agentId)
+      .find(([externalThreadId]) => this.#conversation.publicThreadId(agentId, externalThreadId) === threadId);
+  }
+
   readonly missingChatTools = Effect.fn("ThreadLifecycle.missingChatTools")(function* (
     this: ThreadLifecycle,
     agentId: string,
@@ -862,15 +879,20 @@ export class ThreadLifecycle {
     tested: TestedMcpTools,
   ): Effect.fn.Return<MissingChatTools | null> {
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
-    const open = this.#conversation
-      .openAgentThreads(agentId)
-      .find(([externalThreadId]) => this.#conversation.publicThreadId(agentId, externalThreadId) === threadId);
+    const open = this.#openChat(agentId, threadId);
     if (!agent || !open || tested.toolCount === 0) return null;
     const [externalThreadId, client] = open;
-    const chat = (yield* this.#chatMcpTools(agent, client, externalThreadId, config))?.tools ?? null;
-    if (chat === null || chat === "loaded" || chat === "unreadable") return null;
+    const found = yield* this.#chatMcpTools(agent, client, externalThreadId, config);
+    const chat = found?.tools ?? null;
+    if (!found || chat === null || chat === "loaded" || chat === "unreadable") return null;
+    const { refused = [], appOnly = [] } = leftOutBy(client, tested) ?? {};
+    const usable = tested.tools.filter((name) => !refused.includes(name) && !appOnly.includes(name));
     if (chat === "off") return { state: "missing", tools: tested.tools, allTools: true };
-    const tools = toolsMissingFrom(isMcpStart(chat) ? [] : chat, tested.tools);
+    const kept = isMcpStart(chat)
+      ? null
+      : yield* client.leftOutMcpTools?.(externalThreadId, found.serverKey) ?? Effect.succeed(null);
+    const hidden = new Set([...(kept?.refused ?? []), ...(kept?.appOnly ?? [])]);
+    const tools = toolsMissingFrom(isMcpStart(chat) ? [] : chat.filter((name) => !hidden.has(name)), usable);
     const key = repairKey(threadId, config.id);
     if (tools.length === 0) {
       this.#promisedChatTools.delete(key);
@@ -884,7 +906,7 @@ export class ThreadLifecycle {
       (earlier.inVain || earlier.refreshes !== refreshes);
     const refreshPending = this.runtimeRefreshPendingSince(agentId, threadId) !== null;
     if (inVain || refreshPending) this.#promisedChatTools.set(key, { threadId, config, refreshes, tools, inVain });
-    const allTools = tools.length === tested.tools.length;
+    const allTools = tools.length === usable.length;
     if (chat === "starting" || (chat === "retrying" && !inVain)) return { state: "starting", tools, allTools };
     return { state: refreshPending && !inVain ? "next_message" : "missing", tools, allTools };
   }).bind(this);

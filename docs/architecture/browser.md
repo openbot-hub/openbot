@@ -1270,9 +1270,15 @@ second `Page.startScreencast` on the debugger session of a tab with "Screencast 
   of the gateway (1 MiB) and stop the picture of a phone. So a large desktop view is less sharp while a
   phone shows the same tab. When a view closes, the screencast starts again if a larger picture fits the
   views that stay. The last view to close stops it.
+- A page that is taller than wide, such as the `mobile` preset, can get a higher picture than a wide page:
+  as many pixels as the box of the client has, up to 1.6 million, so that dense text stays below the frame
+  limit. The picture is not made higher than the client's window for this. Before, the height limit for wide
+  pages made such a page blurry (#44610). The screencast starts again when the page changes its shape. It
+  uses the lease of an open view: a new lease sends the stored page size again, which can undo a size
+  change that is not finished.
 - Each view keeps its own frame rate, page copy, dialogs and check for a protected page.
 
-The `live-view` scenario of `scripts/browser-smoke.ts` covers two views of one tab.
+The `live-view` scenario of `scripts/browser-smoke.ts` covers two views of one tab and a tall page.
 
 ### File windows in the live view
 

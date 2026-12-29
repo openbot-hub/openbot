@@ -69,6 +69,13 @@ addresses and secrets. OpenBot refuses an update that saves such a mask over the
 name. The command ignores case in names. Use `default` for `<accountId>` to use the provider's
 own sign-in.
 
+The command finds the agents of each running server on this computer: the first server and the ones
+that you add with **New server on this computer**. For an agent on an added server, `list` also shows
+the server name, in a third column or in `server` with `--json`. If the first server has an agent with
+the name that you enter, the command uses that agent. To use an agent with the same name on an added
+server, enter its ID. If a server does not answer, `list` shows the other agents and writes a warning
+to standard error. Until that server answers, use the ID for an agent on an added server.
+
 - `run` returns the delivery ID when OpenBot queues the message. Give this ID to `status` to
   check the delivery later. Use `-` to read the task from standard input.
 - Add `--wait` to get the answer when all work of the task ends. After a turn that used tools, OpenBot can
@@ -93,7 +100,7 @@ own sign-in.
 
 The command reads the files below each time and sends the token only in a request header. When
 OpenBot restarts during a wait, the command reads the new files and continues the wait.
-For a different profile, set `OPENBOT_AUTOMATION_DIR` to its automation folder.
+To use only one server or a different profile, set `OPENBOT_AUTOMATION_DIR` to its automation folder.
 
 ## Turn it on
 
@@ -138,6 +145,9 @@ OpenBot quits, OpenBot stops listening and deletes the files.
 - Linux: `~/.config/OpenBot`
 - Windows: `%APPDATA%\OpenBot`
 
+A server that you add with **New server on this computer** has its own `<userData>`:
+`local-servers/<server ID>` in the folder above.
+
 ## Routes
 
 Each request needs `Authorization: Bearer <token>`.
@@ -148,7 +158,8 @@ Responses remove secrets from text. These ID fields always have their real value
 
 ### `GET /v1/agents`
 
-The agents that allow local scripts, with their status, avatar version and routines:
+The agents that allow local scripts, with their status, avatar version and routines. The
+`x-openbot-server-name` header has the URL-encoded server name, if the server has one.
 
 ```json
 [
