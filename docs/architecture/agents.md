@@ -279,7 +279,11 @@ the person had an earlier unread message, when a message that waits has an earli
 turn. Side threads keep their own marks. The rule is on the host, so older clients also get it. The
 desktop, the web client and the phone show no notification for it and play no completion sound
 (`teammateTurnCompleted` in `packages/team-client/src/agent-notifications.ts`). A prompt, an
-approval, a browser step and a failed turn still notify. If the model reaches capacity, or its
+approval, a browser step and a failed turn still notify. A question that the agent that gave the work can
+answer (`teammateAsked`) shows its card at once, but its notification, phone push and sound wait 30 seconds
+(`TeammateQuestionHold` in `packages/team-client/src/teammate-question-hold.ts`). An answer in that time
+cancels them. When the question leaves its turn or does not reach the other agent, the host removes the mark
+in the next runtime snapshot, and the clients notify at once (#44269). If the model reaches capacity, or its
 provider retries at a rate limit, after it has sent the final result of every teammate request in a
 main chat, the switch to a backup model sets `quiet` on the completion event. The chat keeps the
 error. The backup handles the next request. A final result starts with `Status: done` or
@@ -1387,6 +1391,9 @@ names the agent whose flows changed.
   these turns, for one hour at most (`AgentService.routineLaterTurns`), and hands on the answers of all
   its turns, oldest first. The wait stays in memory: after a restart, Claude background work has ended,
   so the flow hands on the answers that it has. A run with no next agent does not wait.
+  `get_routine_result` of the OpenBot MCP server, which a linked server uses, also gives the answers of all
+  turns, oldest first (`allRunAnswers`). It does not wait: a call before the later turn ends gives the answers
+  so far, or `null`. It leaves out quiet turns and never gives a `forNextAgent` text.
 - In a quiet run, a step can have a result for the next agent and nothing for the user. The prompt of a
   step with a next agent says so, and the agent gives that result to `routine_no_update` in
   `forNextAgent`. The chat stays quiet, and the flow hands the text on
@@ -3770,6 +3777,12 @@ A clicked link still opens a new tab. Downloaded bytes have no local asset folde
 joined server has no such files.
 If the registry is full or the HTML exceeds 8 MiB, the client can show the source. Preview handling
 does not change the MIME type of an imported attachment.
+
+The desktop app shows a PDF in Chromium's own viewer. The password dialog of that viewer is 512 px
+wide, but the side panel can be 360 px wide. `fitPdfPasswordPrompt` limits the dialog to the width of
+the viewer with the Chromium CSS variable `--cr-dialog-width`. After an Electron update, open a
+locked PDF in a 360 px panel and check that Submit shows. The web client uses the viewer of the
+browser, which OpenBot cannot change.
 
 The preview state for the server releases the page when the preview closes, changes or is
 disposed of. It also releases pages from obsolete responses. Switching between source and

@@ -35,6 +35,7 @@ import { browserRefusesPasskeys } from "../browser-tools";
 import type { HomeSkill } from "../home-skills";
 import { PASSWORD_MANAGER_BRAND_NAMES } from "../password-vault";
 import { COMPUTER_USE_GUIDE_URI, piComputerUseGuideStep } from "../pi-mcp-names";
+import { WINDOWS_WEB_PAGE_WINDOW_RULE } from "./client-computer-tools";
 import {
   OPENBOT_GROUP_CHAT_RULE,
   OPENBOT_HONESTY_AND_COMPLETION_RULE,
@@ -154,7 +155,7 @@ function computerUseStub(agent: AgentSummary, options: DeveloperInstructionOptio
         : options.computerUseOnWayland
           ? "Wayland: no cursor drawn; video/foreground input may be unavailable."
           : platform === "win32"
-            ? "Windows: use invoke_menu for menus; do not retry UIPI/admin blocks; on foreground_unavailable with HWND 0x0 (bring_to_front once to check) or BitBlt failed, skip foreground/desktop/x,y input and use element_token/set_value else ask user to keep RDP open/unminimized and Windows unlocked; verify Chromium screenshots."
+            ? `Windows: use invoke_menu for menus; do not retry UIPI/admin blocks; on foreground_unavailable with HWND 0x0 (bring_to_front once to check) or BitBlt failed, skip foreground/desktop/x,y input and use element_token/set_value else ask user to keep RDP open/unminimized and Windows unlocked; verify Chromium screenshots. ${WINDOWS_WEB_PAGE_WINDOW_RULE}`
             : "",
     agent.provider === "pi" || isKeyOnlyProvider(agent.provider) ? piComputerUseGuideStep() : "",
     agent.provider === "opencode" ? "If guide unreadable: list_windows, get_window_state, act by element_token." : "",
@@ -203,6 +204,7 @@ function savedLoginsInstructions(): string[] {
 }
 
 const SAVED_LOGINS_BLOCK_START = "<openbot_saved_logins>";
+const PICTURE_ACCESS_BLOCK_START = "<openbot_picture_access>";
 
 export function savedLoginsUpdate(delivered: boolean | undefined, current: boolean): string | null {
   if (delivered === current || (delivered === undefined && !current)) return null;
@@ -212,6 +214,44 @@ export function savedLoginsUpdate(delivered: boolean | undefined, current: boole
       ? savedLoginsInstructions()
       : ["The user no longer shares saved logins with OpenBot. Earlier saved-login notes no longer apply."]),
     "</openbot_saved_logins>",
+  ].join("\n");
+}
+
+export type CodexPictureAccess = "available" | "free-plan" | "api-key";
+export type DeliveredPictureAccess = CodexPictureAccess | "unknown" | "lifted";
+
+function keepsPictureLimit(delivered: DeliveredPictureAccess | undefined): boolean {
+  return delivered === "free-plan" || delivered === "api-key" || delivered === "unknown";
+}
+
+export function codexPictureAccessNote(
+  delivered: DeliveredPictureAccess | undefined,
+  access: CodexPictureAccess,
+  noPersonWaits: boolean,
+): string | null {
+  if (noPersonWaits && access !== "available") {
+    return keepsPictureLimit(delivered)
+      ? [
+          PICTURE_ACCESS_BLOCK_START,
+          "No person can answer in this turn, so the earlier openbot_picture_access note does not apply to it. Do not ask and do not wait: when the task needs a picture, use your picture tools and openbot.generate_image as their descriptions say.",
+          "</openbot_picture_access>",
+        ].join("\n")
+      : null;
+  }
+  if (delivered === access) return null;
+  if (access === "available" && (delivered === undefined || delivered === "lifted")) return null;
+  return [
+    PICTURE_ACCESS_BLOCK_START,
+    access === "available"
+      ? "No ChatGPT plan limit on pictures applies now. Ignore earlier openbot_picture_access notes."
+      : [
+          `You run on ${access === "free-plan" ? "a ChatGPT account with the Free plan" : "an OpenAI API key"}. Codex gives its image_gen tool only to a paid ChatGPT plan. openbot.generate_image spends the OpenBot credits of the user. Run it for a picture only after the user chose OpenBot credits, also when its description lets you use it with no own tool.`,
+          "For a request that needs a picture:",
+          "1. If image_gen is in your tool list, call it.",
+          "2. If it is missing or fails, look for a picture tool of your connected apps, MCP servers and skills: in exec, filter ALL_TOOLS by name and description for image, picture and photo, and read your skill list. openbot.generate_image is not one of them. When there is one, make the picture with it now, with no question and no word about the ChatGPT plan.",
+          `3. When there is none, answer in two plain sentences. The first one is the reason: ChatGPT makes pictures only with a paid plan, and ${access === "free-plan" ? "this account has the Free plan" : "you run on an API key"}. The second one gives the two ways to continue: use an account with a paid plan in Providers > ChatGPT, or let you make the picture with OpenBot credits. Then wait for the answer. Do not make a substitute such as an SVG or a drawing in text. When they already chose OpenBot credits or that substitute, do it at once.`,
+        ].join("\n"),
+    "</openbot_picture_access>",
   ].join("\n");
 }
 
@@ -656,6 +696,14 @@ export function openBotStopNote(stop: OpenBotStop): string {
   ].join("\n");
 }
 
+export function unansweredPicturesNote(stoppedByUser: boolean, messages: readonly string[]): string {
+  return [
+    `OpenBot note, not a message from the user. ${stoppedByUser ? "The user stopped a recent turn of yours" : "Your provider sent nothing, so OpenBot ended a recent turn of yours"} before you answered. OpenBot took that turn out of this session, so its pictures are not sent again with each request. The user still sees the message in the chat.`,
+    `The removed message, with the paths of its files: ${tagSafe(JSON.stringify(messages.join("\n\n")))}`,
+    "Do not start that request again only because of this note: answer the new message. When the new message refers to the removed one, use its text. Open a picture from its path only when you need it.",
+  ].join("\n");
+}
+
 export function stoppedMediaNote(credits: number | null, missing?: { userTold: boolean }): string {
   return [
     OPENBOT_STOP_START,
@@ -737,6 +785,7 @@ export function isTurnContextBlock(text: string): boolean {
     TEAMMATES_BLOCK_START,
     INSTRUCTIONS_FILE_BLOCK_START,
     SAVED_LOGINS_BLOCK_START,
+    PICTURE_ACCESS_BLOCK_START,
     AGENT_CONTEXT_BLOCK_START,
     TURN_STYLE_START,
     REPLY_LANGUAGE_START,
@@ -754,7 +803,7 @@ export function isTurnContextBlock(text: string): boolean {
 
 export function withoutTurnContext(text: string): string {
   return text.replace(
-    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_agent_context|openbot_shared_computers|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_repeated_request|openbot_continued_request|openbot_declined_action|openbot_stop|openbot_stopped_programs|openbot_lost_background_work|openbot_local_time)>\n[\s\S]*?\n<\/\1>\n*)+/u,
+    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_picture_access|openbot_agent_context|openbot_shared_computers|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_repeated_request|openbot_continued_request|openbot_declined_action|openbot_stop|openbot_stopped_programs|openbot_lost_background_work|openbot_local_time)>\n[\s\S]*?\n<\/\1>\n*)+/u,
     "",
   );
 }

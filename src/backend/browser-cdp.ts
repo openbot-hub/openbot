@@ -18,7 +18,7 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { Deferred, Effect, Exit, Fiber, Option, Result, Schedule, Scope, Semaphore } from "effect";
-import { type NativeImage, nativeImage, type WebContents } from "electron";
+import type { NativeImage, WebContents } from "electron";
 import { type CaptchaArea, findCaptchaArea, sameCaptchaArea } from "./browser-captcha-area";
 import {
   BROWSER_CARD_FIELDS,
@@ -261,6 +261,7 @@ const CHOOSER_ARM_WAIT_MS = 250;
 const CHOOSER_CLOSED_ERROR = "The page no longer waits for files.";
 const DROP_FRAME_WAIT_MS = 1_500;
 const SCALE_PROBE_SIZE = 100;
+const RECORDED_PAGE_MAX_SCALE = 2;
 const UNDRAWN_VIEW_ERROR = "UnknownVizError";
 const UNDRAWN_VIEW_RETRY_MS = 50;
 const UNDRAWN_VIEW_WAIT_MS = 3_000;
@@ -727,6 +728,12 @@ function requestedOption(index: number, values: string[], labels: string[]): Req
 function opensFileChooser(input: BrowserViewportInput): boolean {
   if (input.type === "key") return input.action === "down";
   return input.type === "pointer" && (input.action === "down" || input.action === "up");
+}
+
+function scaledPart(image: NativeImage, scale: number): NativeImage {
+  if (scale === 1) return image;
+  const { width, height } = image.getSize();
+  return image.crop({ x: 0, y: 0, width: Math.round(width * scale), height: Math.round(height * scale) });
 }
 
 const retryUndrawnView = <A>(capture: Effect.Effect<A, BrowserOperationError>) =>
@@ -4139,12 +4146,25 @@ export class BrowserCdpEngine {
     send: SendCommand,
     clip: Electron.Rectangle | undefined,
   ): Effect.fn.Return<NativeImage, BrowserOperationError> {
-    const shot = yield* send("Page.captureScreenshot", { format: "png" });
-    const image = yield* browserSync(() => nativeImage.createFromBuffer(Buffer.from(stringValue(shot.data), "base64")));
-    if (!clip) return image;
     const contextId = yield* automationContextId(send);
-    const result = yield* send("Runtime.evaluate", { expression: "innerWidth", contextId, returnByValue: true });
-    const cssWidth = numberValue(recordValue(result.result)?.value);
+    const result = yield* send("Runtime.evaluate", {
+      expression: "({ width: innerWidth, height: innerHeight })",
+      contextId,
+      returnByValue: true,
+    });
+    const viewport = recordValue(recordValue(result.result)?.value);
+    const cssWidth = numberValue(viewport?.width);
+    const maxScale = this.#contents.getZoomFactor() * RECORDED_PAGE_MAX_SCALE;
+    const surface = yield* browserCall(() =>
+      this.#contents.capturePage({
+        x: 0,
+        y: 0,
+        width: Math.ceil(cssWidth * maxScale),
+        height: Math.ceil(numberValue(viewport?.height) * maxScale),
+      }),
+    );
+    const image = scaledPart(surface, this.pageScale);
+    if (!clip) return image;
     const size = image.getSize();
     if (cssWidth < 1 || size.width < 1 || size.height < 1) return image;
     const scale = size.width / cssWidth / this.#contents.getZoomFactor();

@@ -14,6 +14,7 @@ import type {
 import { latestTurnFailureNotice } from "@openbot/contracts/ipc";
 import { type AppTextKey, sourceTextValues } from "@openbot/i18n";
 import { isAgentTaskActive } from "@openbot/team-client/agent-tasks";
+import type { WholeApprovalControls } from "@openbot/team-client/whole-approval-reads";
 import { Button, CopyButton, toast } from "@openbot/ui";
 import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import type {
@@ -338,6 +339,7 @@ export interface AgentThreadViewProps {
   approval?: AgentApproval | undefined;
   onRespondApproval: (decision: "accept" | "decline") => Promise<boolean>;
   media?: MediaApprovalControls | undefined;
+  wholeApproval?: WholeApprovalControls | undefined;
   approvalCard?: ((approval: AgentApproval) => JSX.Element | undefined) | undefined;
   modelPicker?: JSX.Element | undefined;
   context?: ContextUsageView | undefined;
@@ -1600,6 +1602,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                       onApprove={() => props.onRespondApproval("accept")}
                       onReject={() => props.onRespondApproval("decline")}
                       media={props.media}
+                      wholeApproval={props.wholeApproval}
                       onHold={answeredApproval.hold(approval)}
                     />
                   )}

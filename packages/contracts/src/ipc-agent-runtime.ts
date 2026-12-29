@@ -241,6 +241,7 @@ export interface AgentRuntimeSnapshot {
     turnId: string;
     questions: AgentPromptQuestion[];
     detached?: true;
+    teammateAsked?: true;
   }>;
   pendingApprovals: AgentRuntimeApproval[];
   pendingBrowserTakeovers: BrowserTakeoverRequest[];
@@ -449,6 +450,7 @@ export function isRuntimePrompt(value: unknown): value is AgentRuntimePrompt {
     Array.isArray(value.questions) &&
     value.questions.length <= INPUT_LIMITS.promptQuestions &&
     value.questions.every(isRuntimePromptQuestion) &&
-    (value.detached === undefined || value.detached === true)
+    (value.detached === undefined || value.detached === true) &&
+    (value.teammateAsked === undefined || value.teammateAsked === true)
   );
 }

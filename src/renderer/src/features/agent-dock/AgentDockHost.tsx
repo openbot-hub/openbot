@@ -916,6 +916,7 @@ function WindowAgentDock(props: { serverId: string }) {
   const ask = () =>
     screenShortcut.available() ? (agentId: string) => openScreenAsk(props.serverId, agentId) : undefined;
   const media = useDesktopMediaApproval();
+  const { wholeApproval } = useTurns();
   const voice = createAgentDockVoice(() => props.serverId);
   const openTakeoverPage = useTakeoverPageOpener((agentId) => dock.mainTabOf(agentId));
   const answers: AgentDockChatAnswers = {
@@ -929,6 +930,7 @@ function WindowAgentDock(props: { serverId: string }) {
     usageLimitSend: (limit, option, remember) => dock.sendOnBackup(limit.agentId, option.key, remember),
     usageLimitWait: (limit) => dock.waitForReset(limit.agentId),
     media,
+    wholeApproval,
   };
 
   return (

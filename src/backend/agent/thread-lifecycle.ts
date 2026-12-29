@@ -106,6 +106,7 @@ import {
   renderProviderHandoff,
   renderRoutineHandoff,
   renderRoutineHistory,
+  restoredHandoff,
   unsentHandoff,
 } from "./handoff-history";
 import { decodeCapturedSteps, readCapturedSteps } from "./handoff-tool-steps";
@@ -898,6 +899,24 @@ export class ThreadLifecycle {
   pendingHandoff(threadId: string): string | undefined {
     return this.#pendingHandoffs.get(threadId);
   }
+
+  readonly restoreHandoff = Effect.fn("ThreadLifecycle.restoreHandoff")(function* (
+    this: ThreadLifecycle,
+    threadId: string,
+    sent: string | undefined,
+    note: string | null,
+  ) {
+    const restore = Effect.gen({ self: this }, function* () {
+      const handoff = restoredHandoff(sent, this.#pendingHandoffs.get(threadId), note);
+      if (handoff === undefined) return;
+      this.#pendingHandoffs.set(threadId, handoff);
+      yield* threadIo(() =>
+        mkdir(join(this.#store.database.userDataPath, "provider-handoffs"), { recursive: true, mode: 0o700 }),
+      );
+      yield* threadIo(() => writeFile(this.handoffPath(threadId), handoff, { mode: 0o600 }));
+    });
+    yield* this.#handoffWrites.withPermit(restore);
+  }).bind(this);
 
   failedTurnImages(agentId: string, providerThreadId: string): string[] {
     const images = this.#failedTurnImages.get(this.#conversation.publicThreadId(agentId, providerThreadId)) ?? [];

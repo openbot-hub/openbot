@@ -130,7 +130,7 @@ export function WorkspaceSidebar(props: {
   const muteSupported = () => activeServerSupportsCapability(AGENT_NOTIFICATION_LEVELS_CAPABILITY);
   const hideAllowed = () =>
     activeServerSupportsCapability(AGENT_HIDDEN_CAPABILITY) && serverRoleCanAdminister(activeServer());
-  const { pendingPrompts, approvals, answerPromptRequest, respondToApprovalRequest } = useTurns();
+  const { pendingPrompts, approvals, answerPromptRequest, respondToApprovalRequest, wholeApproval } = useTurns();
   const mediaApproval = useDesktopMediaApproval();
   const { agentUnreadReplies, markAgentChatRead, markAgentChatUnread, markAllAgentMessagesRead } = useConversation();
   const { directPeople, teamPresence } = usePresence();
@@ -396,6 +396,7 @@ export function WorkspaceSidebar(props: {
                 items: openRequests.items(),
                 answerDraft: props.answerDrafts,
                 media: mediaApproval,
+                wholeApproval,
                 sendShortcut: deviceSendShortcut(platform.appInfo()?.platform),
                 onAnswer: (request, answers) =>
                   answerPromptRequest(

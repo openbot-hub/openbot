@@ -78,6 +78,7 @@ import {
   resolveMainWindowBounds,
   writeMainWindowBounds,
 } from "./main-window-state";
+import { fitPdfPasswordPrompt } from "./pdf-password-prompt";
 import { createQuitShortcut, isQuitGuarded, type QuitShortcut } from "./quit-shortcut";
 import type { RemoteServerManager } from "./remote-server-manager";
 import type { RemoteWorkflowError } from "./remote-service-effects";
@@ -469,6 +470,7 @@ export function createMainWindowController({
     attachAppInput(window, getServices, getTranslate, { closesBrowserTabs: true, quitShortcut });
     if (process.platform === "darwin") followNavigationSwipes(window);
     allowPinchZoom(window.webContents);
+    fitPdfPasswordPrompt(window.webContents);
     followWindowButtonSide(window, getLayoutDirection);
     window.webContents.on("will-navigate", (event, targetUrl) => {
       if (!isTrustedRendererUrl(targetUrl)) event.preventDefault();
@@ -600,6 +602,7 @@ export function createMainWindowController({
     });
     attachAppInput(window, getServices, getTranslate, { closesBrowserTabs: false, quitShortcut });
     allowPinchZoom(window.webContents);
+    fitPdfPasswordPrompt(window.webContents);
     followWindowButtonSide(window, getLayoutDirection);
     return window;
   }

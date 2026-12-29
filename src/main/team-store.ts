@@ -113,6 +113,7 @@ interface StoredTeam {
   version: 1;
   serverId: string;
   serverName: string;
+  automaticServerName?: string | undefined;
   enabledOnLaunch: boolean;
   publicKey: string;
   privateKey: string;
@@ -146,6 +147,7 @@ interface StoredTeamFile {
 export interface TeamIdentity {
   serverId: string;
   serverName: string;
+  chosenServerName: string | null;
   fingerprint: string;
   publicKey: string;
   enabledOnLaunch: boolean;
@@ -524,7 +526,7 @@ export class TeamStore {
       serverName: string,
       user: CentralAuthUser,
       logo?: AvatarImageInput | null,
-      options: { serverId?: string; enabledOnLaunch?: boolean } = {},
+      options: { serverId?: string; enabledOnLaunch?: boolean; automaticName?: boolean } = {},
     ): Effect.fn.Return<TeamIdentity, RemoteWorkflowError, TeamStoreFiles> {
       const email = yield* remoteDecode(() => normalizeEmail(user.email));
       yield* remoteDecode(() => this.#assertNoHostFor(user.id, email));
@@ -553,6 +555,7 @@ export class TeamStore {
         version: 1,
         serverId: options.serverId ?? randomUUID(),
         serverName: serverName.trim(),
+        ...(options.automaticName ? { automaticServerName: serverName.trim() } : {}),
         enabledOnLaunch: options.enabledOnLaunch ?? false,
         publicKey,
         privateKey,
@@ -613,6 +616,7 @@ export class TeamStore {
       }
 
       const previousName = state.serverName;
+      const previousAutomaticName = state.automaticServerName;
       const previousLogo = state.serverLogo;
       const previousAppearance = state.serverAppearance;
       const nextLogo =
@@ -627,7 +631,10 @@ export class TeamStore {
         }
         return yield* new RemoteWorkflowError({ cause: new TeamStoreError(sourceText("error.team.serverNotActive")) });
       }
-      if (input.serverName !== undefined) state.serverName = input.serverName.trim();
+      if (input.serverName !== undefined) {
+        state.serverName = input.serverName.trim();
+        delete state.automaticServerName;
+      }
       if (nextLogo === undefined) delete state.serverLogo;
       else state.serverLogo = nextLogo;
       if (input.appearance === null) delete state.serverAppearance;
@@ -635,6 +642,7 @@ export class TeamStore {
       const saved = yield* this.#persistEffect().pipe(Effect.result);
       if (Result.isFailure(saved)) {
         state.serverName = previousName;
+        if (previousAutomaticName !== undefined) state.automaticServerName = previousAutomaticName;
         if (previousLogo === undefined) delete state.serverLogo;
         else state.serverLogo = previousLogo;
         if (previousAppearance === undefined) delete state.serverAppearance;
@@ -865,6 +873,7 @@ export class TeamStore {
         return yield* new RemoteWorkflowError({ cause: new TeamStoreError(sourceText("error.team.serverNotActive")) });
       }
       state.enabledOnLaunch = enabled;
+      if (enabled) delete state.automaticServerName;
       yield* this.#persistEffect();
     },
     Effect.provide(TeamStoreFiles.layer),
@@ -1760,6 +1769,7 @@ function identityOf(host: StoredTeam): TeamIdentity {
   return {
     serverId: host.serverId,
     serverName: host.serverName,
+    chosenServerName: host.serverName === host.automaticServerName ? null : host.serverName,
     fingerprint: fingerprint(host.publicKey),
     publicKey: host.publicKey,
     enabledOnLaunch: host.enabledOnLaunch,
@@ -1798,6 +1808,13 @@ function reconcileHost(baseline: StoredTeam, mine: StoredTeam, theirs: StoredTea
     invites: reconcileEntries(baseline.invites, mine.invites, theirs.invites),
     sessions: reconcileEntries(baseline.sessions, mine.sessions, theirs.sessions),
   };
+  const automaticServerName = pickChanged(
+    baseline.automaticServerName,
+    mine.automaticServerName,
+    theirs.automaticServerName,
+  );
+  if (automaticServerName === undefined) delete merged.automaticServerName;
+  else merged.automaticServerName = automaticServerName;
   const serverLogo = pickChanged(baseline.serverLogo, mine.serverLogo, theirs.serverLogo);
   if (serverLogo === undefined) delete merged.serverLogo;
   else merged.serverLogo = serverLogo;

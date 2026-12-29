@@ -3989,6 +3989,15 @@ from the pool. `ProviderAccountPool.strategy` selects how
   reading. A new agent goes to the account with the largest share. An agent with an account stays on
   it until another account has a share 1.25 times larger, so agents do not move at each reading.
 
+A ChatGPT account with a known Free plan (`PoolCandidate.freePlan`) is open to both strategies only when no
+paid account is open, because Codex gives its `image_gen` tool only to a paid plan. An account with an
+unknown plan counts as paid. The plan comes from `account/read` and Codex's `account/updated`. When a
+Codex client runs on a Free plan or an API key, the turn carries an `<openbot_picture_access>` note
+(`codexPictureAccessNote`), so the agent can say why the tool is missing. The finish check gets the same fact
+(`FinishCheckInput.picturesNeedPaidPlan`), so it does not continue a turn that waits for the choice of the user. A turn that no person
+started (`openBotNoPersonWaits`: a routine, a workflow or another agent) does not get the note, so it keeps the
+normal rule of `openbot.generate_image`.
+
 The pool moves an agent only when a message waits, so an idle agent can stay on a spent account.
 `AgentService.#agentsWithPoolRoom` tells the clients that its next message still runs: a ready member that is
 below 100% has room. An agent that keeps its pinned account has room only when that account has room.

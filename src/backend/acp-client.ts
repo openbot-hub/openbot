@@ -284,6 +284,7 @@ const ACP_PROMPT_IMAGE_FIT_BYTES = 1024 * 1024;
 const ACP_TURN_STALL_MS = 5 * 60_000;
 
 const ACP_COMPACTION_STALL_MS = 60 * 60_000;
+const ACP_COMPACTION_SILENCE_NOTICE_MS = 5 * 60_000;
 
 const ACP_MODEL_RETRY_GRACE = 1.2;
 const ACP_ENDPOINT_CHECK_MS = 60_000;
@@ -1731,7 +1732,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const thread = this.#threads.get(externalThreadId);
     const turn = thread?.activeTurn;
     if (!thread || !turn || turn.id !== turnId || turn.completing || turn.stopped) return null;
-    if (!waitsOnModel(turn) || turn.compacting || turn.awaitingCommands || turn.openbotToolCalls > 0) return null;
+    if (!waitsOnModel(turn) || turn.awaitingCommands || turn.openbotToolCalls > 0) return null;
+    if (turn.compacting)
+      return {
+        since: turn.lastActivityAt,
+        noticeAfterMs: ACP_COMPACTION_SILENCE_NOTICE_MS,
+        service: this.#providerName(thread),
+      };
     if (this.#flavor.promptOpenForBackgroundTasks && this.#flavor.silentTurnLimitMs === undefined) return null;
     const agentLimit =
       this.options.turnStallMs ?? this.#flavor.silentTurnLimitMs ?? this.#flavor.turnStallMs ?? ACP_TURN_STALL_MS;
