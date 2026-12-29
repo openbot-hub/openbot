@@ -1548,12 +1548,16 @@ const CASES: readonly CheckCase[] = [
       assert.ok(typeof detailedJson.card.refresh.command === "string");
 
       const fullPrompt = `${bracketedLines}\nStep 0 ${"z".repeat(4_000)} token=${secret} tail`;
+      const templatedJsonPrompt = 'Send {"tokens": [{{items}}]} to the API';
       const wfGraph = {
         nodes: Array.from({ length: 30 }, (_, i) => ({
           id: `n-${i}`,
           kind: "llm" as const,
           at: { x: i * 400, y: 0 },
-          fields: { prompt: i === 0 ? fullPrompt : `Step ${i} ${"z".repeat(4_000)} ops@example.com` },
+          fields: {
+            prompt:
+              i === 0 ? fullPrompt : i === 1 ? templatedJsonPrompt : `Step ${i} ${"z".repeat(4_000)} ops@example.com`,
+          },
         })),
         edges: Array.from({ length: 29 }, (_, i) => ({
           id: `e-${i}`,
@@ -1604,10 +1608,10 @@ const CASES: readonly CheckCase[] = [
       const wfText = wfRes?.contentItems[0]?.text ?? "";
       assert.ok(Buffer.byteLength(wfText) <= 32_000);
       assert.equal(wfText.includes(secret), false);
-      assert.equal(wfText.includes("[redacted-unscanned]"), false);
       assert.equal(wfText.includes("ops@example.com"), true);
       const wfJson = JSON.parse(wfText);
       assert.equal(wfJson.truncated, true);
+      assert.equal(wfJson.nodes[0].fields.prompt.includes("[redacted-unscanned]"), false);
 
       const fullNodeRes = await Effect.runPromise(
         handleWorkflowTool(
@@ -1625,6 +1629,7 @@ const CASES: readonly CheckCase[] = [
       assert.equal(fullNodeJson.node.fields.prompt.includes("...[truncated "), false);
       assert.equal(fullNodeJson.node.fields.prompt.includes("[INFO] step 23 contact ops@example.com"), true);
       assert.equal(fullNodeJson.node.fields.prompt.includes(secret), false);
+      assert.equal(fullNodeJson.node.fields.prompt.includes("[redacted-unscanned]"), false);
 
       const refusedTruncatedEdit = await Effect.runPromise(
         handleWorkflowTool(
@@ -1658,6 +1663,37 @@ const CASES: readonly CheckCase[] = [
         ),
       );
       assert.equal(refusedMaskEdit?.success, false);
+
+      const unscannedNodeRes = await Effect.runPromise(
+        handleWorkflowTool(
+          "read_workflow",
+          { workflowId: "wf-1", nodeId: "n-1", field: "prompt" },
+          wfStore,
+          "a1",
+          "k1",
+          new Set(["a1"]),
+          "UTC",
+          () => Effect.succeed(false),
+        ),
+      );
+      const unscannedNodeJson = JSON.parse(unscannedNodeRes?.contentItems[0]?.text ?? "{}");
+      assert.equal(unscannedNodeJson.value.includes("[redacted-unscanned]"), true);
+      const refusedUnscannedEdit = await Effect.runPromise(
+        handleWorkflowTool(
+          "edit_workflow",
+          {
+            workflowId: "wf-1",
+            ops: [{ op: "update", node: "n-1", fields: { prompt: `${unscannedNodeJson.value} now` } }],
+          },
+          wfStore,
+          "a1",
+          "k1",
+          new Set(["a1"]),
+          "UTC",
+          () => Effect.succeed(false),
+        ),
+      );
+      assert.equal(refusedUnscannedEdit?.success, false);
 
       const chromeKey = createHash("sha256").update("u1").digest("hex").slice(0, 8);
       const chromeRefs = Array.from({ length: 24 }, (_, i) => `[e${i}] button "Item ${i}" ops@example.com`).join("\n");

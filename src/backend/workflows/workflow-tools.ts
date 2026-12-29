@@ -44,6 +44,7 @@ import { redactSecretsKeepingUnscanned } from "@openbot/logging";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { Effect } from "effect";
 import { z } from "zod";
+import { savesReadMask } from "../agent/agent-profile-text";
 import { type QueuedWait, queuedStepNote } from "../agent/delivery-content";
 import { openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
 import { ToolOperationFailed, toolStep } from "../agent/tool-operation";
@@ -279,7 +280,6 @@ const CANVAS_FIELDS: Partial<Record<WorkflowNodeKind, readonly string[]>> = {
 const OUTPUT_CHARS = 600;
 const READ_WORKFLOW_MAX_BYTES = 32_000;
 const READ_WORKFLOW_MIN_FIELD_CHARS = 160;
-const READ_REDACTION_MASK = "[redacted]";
 const READ_TRUNCATION_NOTICE = /\.\.\.\[truncated \d+ chars\]\.\.\./u;
 
 class WorkflowEditRefused extends Error {}
@@ -292,17 +292,7 @@ function savesReadArtifact(saved: unknown, next: unknown): boolean {
   if (typeof next !== "string") return false;
   const prior = typeof saved === "string" ? saved : "";
   if (READ_TRUNCATION_NOTICE.test(next) && !READ_TRUNCATION_NOTICE.test(prior)) return true;
-  if (!next.includes(READ_REDACTION_MASK) || !prior) return false;
-  const shown = redactSecretsKeepingUnscanned(prior);
-  if (shown === prior) return false;
-  const savedWords = prior.split(/\s+/u);
-  const shownWords = shown.split(/\s+/u);
-  const nextWords = next.split(/\s+/u);
-  const countOf = (list: readonly string[], word: string) => list.filter((item) => item === word).length;
-  return savedWords.some((word) => {
-    const count = countOf(savedWords, word);
-    return countOf(shownWords, word) < count && countOf(nextWords, word) < count;
-  });
+  return savesReadMask(prior, next, redactSecretsKeepingUnscanned);
 }
 
 function checkEditedFields(existing: WorkflowNode["fields"], patch: WorkflowOp["fields"], op: number): void {
