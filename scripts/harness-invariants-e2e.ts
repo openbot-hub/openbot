@@ -775,6 +775,38 @@ const CASES: readonly CheckCase[] = [
     },
   },
   {
+    name: "developerInstructionParts tells agents to discuss ideas first and clarify open-ended tasks before acting",
+    run: () => {
+      const claudeInstructions = developerInstructionParts(
+        { ...BASE_AGENT, provider: "claude" },
+        "/shared",
+        [],
+        "/automation",
+        DEFAULT_AGENT_DEFAULTS,
+        { platform: "linux" },
+      ).instructions;
+      const codexInstructions = developerInstructionParts(
+        { ...BASE_AGENT, provider: "codex" },
+        "/shared",
+        [],
+        "/automation",
+        DEFAULT_AGENT_DEFAULTS,
+        { platform: "linux" },
+      ).instructions;
+
+      for (const [instructions, askTool] of [
+        [claudeInstructions, "AskUserQuestion"],
+        [codexInstructions, "openbot.ask_user"],
+      ] as const) {
+        assert.ok(
+          instructions.includes("Discuss ideas first; do not draft or open openbot.ask_ui cards until asked to act."),
+        );
+        assert.ok(instructions.includes(`ask via ${askTool} to align on goals/direction before starting.`));
+        assert.ok(instructions.includes("Act with smart defaults on clear reversible steps."));
+      }
+    },
+  },
+  {
     name: "mcpToolCallResponse caps single MCP text items at 48,000 chars and aggregate multi-item responses at 96,000 chars",
     run: () => {
       const singleRaw = `HEAD_MARKER_${"a".repeat(80_000)}_TAIL_MARKER`;
