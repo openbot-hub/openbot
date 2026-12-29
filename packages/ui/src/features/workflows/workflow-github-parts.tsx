@@ -231,6 +231,9 @@ function AccessAlerts(props: {
     problems().some((entry) => entry.problem === "missing")
       ? t("connector.github.chooseRepositories")
       : t("connector.github.openGitHub");
+  const hostRemoved = () => problems().some((entry) => entry.problem === "hostRemoved");
+  const hostRefused = () =>
+    props.github.catalog()?.hostRefused === true && problems().some((entry) => entry.problem === "notReceiving");
   const repositoryAlerts = () =>
     problems().flatMap(({ repository, problem }) =>
       problem === "hostRemoved" ? [] : [t(ACCESS_ALERT[problem], { repository })],
@@ -241,8 +244,10 @@ function AccessAlerts(props: {
       <Show when={problems().some((entry) => !CONNECTION_PROBLEMS.has(entry.problem))}>
         <OpenGitHubButton github={props.github} label={buttonLabel()} />
       </Show>
-      <Show when={problems().some((entry) => entry.problem === "hostRemoved")}>
+      <Show when={hostRemoved()}>
         <Warning>{t("workflow.github.alert.hostRemoved")}</Warning>
+      </Show>
+      <Show when={hostRemoved() || hostRefused()}>
         <Show when={props.github.connectAgain()}>
           {(connect) => (
             <Button

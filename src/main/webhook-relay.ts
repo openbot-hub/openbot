@@ -31,6 +31,7 @@ export class WebhookRelay implements HostWebhookRelay {
   #publicOrigin: { hostId: string; url: string } | null = null;
   #removed = false;
   #credentialReplaced = false;
+  #refused = false;
   readonly #registration = Semaphore.makeUnsafe(1);
 
   constructor(options: WebhookRelayOptions) {
@@ -45,6 +46,10 @@ export class WebhookRelay implements HostWebhookRelay {
     return this.#removed && !this.connected();
   }
 
+  refused(): boolean {
+    return this.#refused && !this.connected();
+  }
+
   ensureHost(): Effect.Effect<void> {
     return this.#registration.withPermit(Effect.asVoid(this.#ensureHost(false)));
   }
@@ -52,7 +57,8 @@ export class WebhookRelay implements HostWebhookRelay {
   repairHost(refused: boolean): Effect.Effect<boolean> {
     return this.#registration.withPermit(
       Effect.suspend(() => {
-        if (this.#removed || (refused && this.#credentialReplaced)) return Effect.succeed(false);
+        if (refused) this.#refused = this.#credentialReplaced;
+        if (this.#removed || (refused && this.#refused)) return Effect.succeed(false);
         return this.#ensureHost(refused).pipe(
           Effect.tap((registered) =>
             Effect.sync(() => {
@@ -66,6 +72,7 @@ export class WebhookRelay implements HostWebhookRelay {
 
   hostConnected(): void {
     this.#removed = false;
+    this.#refused = false;
   }
 
   credentialChanged(): void {
@@ -75,7 +82,7 @@ export class WebhookRelay implements HostWebhookRelay {
   }
 
   #forgetRefusal(): void {
-    this.#removed = false;
+    this.hostConnected();
     this.#credentialReplaced = false;
   }
 

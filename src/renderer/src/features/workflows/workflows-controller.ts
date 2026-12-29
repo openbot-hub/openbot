@@ -152,6 +152,7 @@ const sameQueued = (left: WorkflowQueuedEvent, right: WorkflowQueuedEvent | unde
 const sameGitHubCatalog = (left: WorkflowGitHubCatalog | undefined, right: WorkflowGitHubCatalog | undefined) =>
   left?.connected === right?.connected &&
   left?.hostRemoved === right?.hostRemoved &&
+  left?.hostRefused === right?.hostRefused &&
   left?.reconnecting === right?.reconnecting &&
   left?.repositories.length === right?.repositories.length &&
   (left?.repositories ?? []).every((repository, index) => {

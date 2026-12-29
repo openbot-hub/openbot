@@ -4047,6 +4047,7 @@ export async function createApplicationServices({
     ingress: () => signalIngress,
     host: {
       removed: () => webhookRelay.removed(),
+      refused: () => webhookRelay.refused(),
       hostConnected: () => webhookRelay.hostConnected(),
     },
     held: githubRouteHeldFile(join(workspaceData, GITHUB_ROUTE_HELD_FILE)),

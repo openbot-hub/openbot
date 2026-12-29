@@ -26,7 +26,7 @@ export interface GitHubRelayOptions {
   account: GitHubRelayAccount;
   githubTokens(): Effect.Effect<readonly string[], unknown>;
   ingress(): Pick<SignalIngress, "acquireGitHub" | "reconnect" | "githubReady" | "handleGitHub" | "state">;
-  host: { removed(): boolean; hostConnected(): void };
+  host: { removed(): boolean; refused(): boolean; hostConnected(): void };
   held: GitHubRouteHeldFile;
   now?: () => number;
 }
@@ -99,6 +99,7 @@ export class GitHubRelay {
     );
     if (!repositories.some((repository) => repository.receiving === false)) return { ...catalog, repositories };
     if (this.#options.host.removed()) return { ...catalog, repositories, hostRemoved: true };
+    if (this.#options.host.refused()) return { ...catalog, repositories, hostRefused: true };
     if (this.#options.ingress().state() === "signed_out") return { ...catalog, repositories };
     return { ...catalog, repositories, reconnecting: true };
   }

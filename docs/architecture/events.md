@@ -168,8 +168,10 @@ The route needs a host credential. While a GitHub trigger is active, `SignalIngr
 `WebhookRelay.repairHost` to register the host before it opens the socket when the credential is
 missing, and once more after a `host_unauthorized` answer. It is an automatic register, so a removed
 host stays removed. The GitHub catalog then has `hostRemoved`, and the trigger shows **Connect again**
-on that computer (`events:connect-again`). For other faults the catalog has `reconnecting`. Both
-fields are optional: older clients drop them and show the general warning.
+on that computer (`events:connect-again`). A later refusal in the same run gives `hostRefused`: OpenBot does not replace the credential again, so two
+copies of one server do not take it from each other, and the trigger shows the general warning with
+**Connect again**. For other faults the catalog has `reconnecting`. The fields are optional: older
+clients drop them and show the general warning.
 
 `Workflows.receiveGitHub` records each delivery in `workflow_github_deliveries`, without the body,
 the newest 50 per trigger (`WORKFLOW_GITHUB_DELIVERY_LIMIT`). A delivery ID that is there already

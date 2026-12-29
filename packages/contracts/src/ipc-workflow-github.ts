@@ -149,6 +149,7 @@ export interface WorkflowGitHubCatalog {
   connected: boolean;
   repositories: WorkflowGitHubRepository[];
   hostRemoved?: boolean;
+  hostRefused?: boolean;
   reconnecting?: boolean;
 }
 
@@ -222,6 +223,7 @@ export function isWorkflowGitHubCatalog(value: unknown): value is WorkflowGitHub
     isDynamicRecord(value) &&
     isBoolean(value.connected) &&
     (value.hostRemoved === undefined || isBoolean(value.hostRemoved)) &&
+    (value.hostRefused === undefined || isBoolean(value.hostRefused)) &&
     (value.reconnecting === undefined || isBoolean(value.reconnecting)) &&
     Array.isArray(value.repositories) &&
     value.repositories.every(

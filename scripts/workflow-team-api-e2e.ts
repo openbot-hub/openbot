@@ -184,6 +184,7 @@ let githubNow = 0;
 let githubReady = false;
 let githubSignedOut = false;
 let githubHostRemoved = false;
+let githubHostRefused = false;
 const githubRelay = new GitHubRelay({
   account: {
     issueGitHubRoute: (_hostId, _tokens, repositories) =>
@@ -205,7 +206,7 @@ const githubRelay = new GitHubRelay({
     handleGitHub: () => undefined,
     state: () => (githubSignedOut ? "signed_out" : githubReady ? "online" : "unavailable"),
   }),
-  host: { removed: () => githubHostRemoved, hostConnected: () => undefined },
+  host: { removed: () => githubHostRemoved, refused: () => githubHostRefused, hostConnected: () => undefined },
   held: { read: Effect.succeed(null), write: () => Effect.void, clear: Effect.void },
   now: () => githubNow,
 });
@@ -969,29 +970,33 @@ try {
         protocol: TEAM_PROTOCOL_V9,
       });
       assert.equal(response.status, 200, JSON.stringify(response.body));
-      const { hostRemoved, reconnecting } = decodeRemoteWorkflowGitHubCatalog(
+      const { hostRemoved, hostRefused, reconnecting } = decodeRemoteWorkflowGitHubCatalog(
         codec.response(response.status, response.body),
       );
       const older = record(RELEASED_GITHUB_CATALOG.response(response.status, response.body), "older catalog");
       assert.deepEqual(Object.keys(older).sort(), ["connected", "repositories"]);
       assert.deepEqual(record(list(older.repositories, "repositories")[0], "repository").receiving, githubReady);
-      return { hostRemoved, reconnecting };
+      return { hostRemoved, hostRefused, reconnecting };
     };
     const lost = await read();
-    assert.deepEqual(lost, { hostRemoved: undefined, reconnecting: true });
+    assert.deepEqual(lost, { hostRemoved: undefined, hostRefused: undefined, reconnecting: true });
     githubSignedOut = true;
     const signedOut = await read();
-    assert.deepEqual(signedOut, { hostRemoved: undefined, reconnecting: undefined });
+    assert.deepEqual(signedOut, { hostRemoved: undefined, hostRefused: undefined, reconnecting: undefined });
     githubSignedOut = false;
+    githubHostRefused = true;
+    const refused = await read();
+    assert.deepEqual(refused, { hostRemoved: undefined, hostRefused: true, reconnecting: undefined });
     githubHostRemoved = true;
     const removed = await read();
-    assert.deepEqual(removed, { hostRemoved: true, reconnecting: undefined });
+    assert.deepEqual(removed, { hostRemoved: true, hostRefused: undefined, reconnecting: undefined });
     githubReady = true;
     const connected = await read();
-    assert.deepEqual(connected, { hostRemoved: undefined, reconnecting: undefined });
+    assert.deepEqual(connected, { hostRemoved: undefined, hostRefused: undefined, reconnecting: undefined });
     githubReady = false;
     githubHostRemoved = false;
-    return { lost, signedOut, removed, connected };
+    githubHostRefused = false;
+    return { lost, signedOut, refused, removed, connected };
   });
 
   await step("old client: a client without workflows-v1 is told the server is too old", async () => {

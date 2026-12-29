@@ -61,7 +61,7 @@ const catalog = fields(
       REPOSITORIES,
     ),
   },
-  { hostRemoved: boolean, reconnecting: boolean },
+  { hostRemoved: boolean, hostRefused: boolean, reconnecting: boolean },
 );
 const color: AdminDecoder = (value) => {
   if (typeof value !== "string" || !/^[0-9a-fA-F]{6}$/u.test(value)) throw new Error("Invalid GitHub label colour.");
