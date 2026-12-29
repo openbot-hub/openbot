@@ -384,10 +384,10 @@ export function createAgentTasks(options: AgentTasksOptions) {
     if (stored && snapshot.revision < stored.revision) return;
     const before = rememberNewest(taskId, snapshot);
     const oldest = snapshot.messages[0];
-    const olderCameBack =
+    const startsWithUnknown =
       stored !== undefined &&
+      stored.messages.length > 0 &&
       oldest !== undefined &&
-      state.history[taskId]?.hasOlder === true &&
       !stored.messages.some((message) => message.id === oldest.id);
     const changedOutside =
       stored !== undefined &&
@@ -435,7 +435,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     });
     keepHiddenConversation(taskId);
     if (changedOutside) void readPartAgain(snapshot.agentId, taskId);
-    if (olderCameBack && !keptPart) readHistory(snapshot.agentId, taskId, snapshot, true);
+    if (startsWithUnknown && !keptPart) readHistory(snapshot.agentId, taskId, snapshot, true);
   }
 
   async function readPartAgain(agentId: string, taskId: string): Promise<void> {
