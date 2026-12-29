@@ -36,7 +36,7 @@ export function remoteSiblingPath(pagePath: string, relativePath: string): strin
   return `${pagePath.slice(0, folderEnd + 1)}${relativePath}`;
 }
 
-export function remoteWorkspaceSiblingPath(pagePath: string, relativePath: string): string {
+function remoteWorkspaceSiblingPath(pagePath: string, relativePath: string): string {
   const decodedPagePath = decodeURIComponentSafely(pagePath.trim());
   return remoteSiblingPath(decodedPagePath, relativePath).split("/").map(encodeURIComponent).join("/");
 }
