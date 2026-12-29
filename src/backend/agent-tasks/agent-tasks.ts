@@ -985,7 +985,6 @@ export class AgentTasks implements TaskLanes {
     else this.#store.close(task.taskId);
     this.#archiveWhenIdle.delete(task.taskId);
     this.#progress.delete(task.taskId);
-    this.#errorLinks.delete(task.taskId);
     this.#stoppedTurns.delete(task.taskId);
     this.#userStops.delete(task.taskId);
     this.#personEndedTurns.delete(task.taskId);
