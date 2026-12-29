@@ -222,7 +222,8 @@ const Navigation = createSimpleContext({
         }
         return true;
       } catch (error) {
-        if (scopeIsCurrent() && activeAgentId() === agentId) {
+        const shownChat = openChat();
+        if (scopeIsCurrent() && shownChat?.kind === "agent" && shownChat.id === agentId) {
           const { t } = currentText();
           actionToast.error(t("app.errorStatus.messageLoad"), {
             id: MESSAGE_OPEN_FAILED_TOAST_ID,
