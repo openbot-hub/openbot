@@ -173,12 +173,18 @@ export function pickerScript(
     (!sameForm || node.querySelector(FORM_CONTROLS) !== null);
   const coversContent = (form, container) => {
     const top = form.getBoundingClientRect();
-    return [...container.querySelectorAll("*")].some((node) => {
-      if (node.contains(form) || form.contains(node)) return false;
-      const below = node.getBoundingClientRect();
-      return Math.min(top.right, below.right) - Math.max(top.left, below.left) > 1 &&
-        Math.min(top.bottom, below.bottom) - Math.max(top.top, below.top) > 1;
-    });
+    const range = document.createRange();
+    const nodes = document.createNodeIterator(container, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
+      if (node.contains(form) || form.contains(node)) continue;
+      range.selectNode(node);
+      const below = (node instanceof Element ? node : range).getBoundingClientRect();
+      if (
+        Math.min(top.right, below.right) - Math.max(top.left, below.left) > 1 &&
+        Math.min(top.bottom, below.bottom) - Math.max(top.top, below.top) > 1
+      ) return true;
+    }
+    return false;
   };
   const isDialogOrCard = (element) => {
     if (element.closest("dialog, [role=dialog], [role=alertdialog]")) return true;
