@@ -132,6 +132,7 @@ export interface WorkflowHost {
   mediaUrl(attachmentId: string, kind: WorkflowFileMediaKind): string | null | undefined;
   mediaPreviewUrl(attachmentId: string): string | null | undefined;
   githubConnector: GitHubConnectorPort;
+  connectAgain?(): (() => Promise<void>) | undefined;
   remote(): boolean;
   inBrowser(): boolean;
   openUrl(url: string): Promise<void>;
@@ -443,6 +444,7 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
     get githubConnector() {
       return local() ? githubConnectorPort() : hostGitHub;
     },
+    connectAgain: () => (local() ? () => window.openbot.events.connectAgain() : undefined),
     remote: () => !local(),
     inBrowser: () => false,
     openUrl: (url) => window.openbot.openUrl(url),

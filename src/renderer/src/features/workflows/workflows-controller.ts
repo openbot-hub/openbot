@@ -151,6 +151,8 @@ const sameQueued = (left: WorkflowQueuedEvent, right: WorkflowQueuedEvent | unde
 
 const sameGitHubCatalog = (left: WorkflowGitHubCatalog | undefined, right: WorkflowGitHubCatalog | undefined) =>
   left?.connected === right?.connected &&
+  left?.hostRemoved === right?.hostRemoved &&
+  left?.reconnecting === right?.reconnecting &&
   left?.repositories.length === right?.repositories.length &&
   (left?.repositories ?? []).every((repository, index) => {
     const other = right?.repositories[index];
@@ -420,6 +422,16 @@ export function createWorkflowsController(
     askedOptions.clear();
     setGitHubOptions(new Map());
     readGitHubCatalog();
+  };
+  const [connectingAgain, setConnectingAgain] = createSignal(false);
+  const connectAgain = (connect: () => Promise<void>) => {
+    if (connectingAgain()) return;
+    setConnectingAgain(true);
+    connect()
+      .then(readGitHubCatalog, report)
+      .finally(() => {
+        if (!disposed) setConnectingAgain(false);
+      });
   };
   let connectionState: string | undefined;
   createEffect(
@@ -1085,6 +1097,11 @@ export function createWorkflowsController(
       connector.detail.props.onOpenInstall();
     },
     opening: connector.busy,
+    connectAgain: () => {
+      const connect = host.connectAgain?.();
+      return connect && (() => connectAgain(connect));
+    },
+    connectingAgain,
     openItem: (item) => {
       host.openUrl(workflowGitHubItemUrl(item)).catch(report);
     },
