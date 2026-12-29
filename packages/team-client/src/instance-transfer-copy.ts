@@ -1,8 +1,12 @@
+import { concatBytes } from "@openbot/contracts/bytes";
+import { AGENT_IMPORT_LIMITS, type InstanceTransferPreview } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
 
 export const INSTANCE_TRANSFER_MANIFEST = "openbot-transfer.json";
 const MANIFEST_MAX_BYTES = 64 * 1024 * 1024;
 const LIBRARY_PREFIX = "library/";
+const MESSAGE_PART = /^(?:agents\/[^/]+\/history\/chat-|channels\/[^/]+\/messages-)\d/u;
 
 const END = 0x06054b50;
 const END_BYTES = 22;
@@ -220,7 +224,7 @@ export function copyTail(directory: Uint8Array, offset: number, manifest: Uint8A
   const count = kept.length + 1;
   const end = zipEnd(count, directoryBytes, directoryOffset);
   if (!end) return null;
-  return concat([local, manifest, ...kept.map(({ record }) => record), central, end]);
+  return concatBytes([local, manifest, ...kept.map(({ record }) => record), central, end]);
 }
 
 function zipEnd(count: number, directoryBytes: number, directoryOffset: number): Uint8Array | null {
@@ -255,14 +259,35 @@ export interface TransferFileReader {
   read(offset: number, length: number): Uint8Array;
 }
 
-export function copyTransfer(file: TransferFileReader): { offset: number; tail: Uint8Array } | null {
-  const read = (offset: number, length: number) => {
-    const bytes = file.read(offset, length);
-    return bytes.length === length ? bytes : null;
-  };
+function readExactly(file: TransferFileReader, offset: number, length: number): Uint8Array | null {
+  const bytes = file.read(offset, length);
+  return bytes.length === length ? bytes : null;
+}
+
+function directoryLocation(file: TransferFileReader): { offset: number; bytes: number } | null {
   const tailStart = Math.max(0, file.size - ZIP_TAIL_BYTES);
-  const end = read(tailStart, file.size - tailStart);
-  const location = end && zipDirectory(end, tailStart);
+  const end = readExactly(file, tailStart, file.size - tailStart);
+  return end && zipDirectory(end, tailStart);
+}
+
+function transferHasMessages(file: TransferFileReader): boolean {
+  const location = directoryLocation(file);
+  const directory = location && readExactly(file, location.offset, location.bytes);
+  return (directory && centralRecords(directory)?.some(({ name }) => MESSAGE_PART.test(name))) ?? false;
+}
+
+export function withMessagesLeftOutNotice(
+  preview: InstanceTransferPreview,
+  file: TransferFileReader,
+): InstanceTransferPreview {
+  if (!transferHasMessages(file)) return preview;
+  const notice = sourceText("error.import.transferMessagesHostUpdate");
+  return { ...preview, warnings: [notice, ...preview.warnings].slice(0, AGENT_IMPORT_LIMITS.warnings) };
+}
+
+export function copyTransfer(file: TransferFileReader): { offset: number; tail: Uint8Array } | null {
+  const read = (offset: number, length: number) => readExactly(file, offset, length);
+  const location = directoryLocation(file);
   if (!location) return null;
   const directory = read(location.offset, location.bytes);
   const entry = directory && centralRecords(directory)?.find(({ name }) => name === INSTANCE_TRANSFER_MANIFEST);
@@ -293,16 +318,6 @@ function setUint64(view: DataView, offset: number, value: number): void {
 
 function dataView(bytes: Uint8Array): DataView {
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-}
-
-function concat(parts: readonly Uint8Array[]): Uint8Array {
-  const result = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
-  let offset = 0;
-  for (const part of parts) {
-    result.set(part, offset);
-    offset += part.length;
-  }
-  return result;
 }
 
 const CRC_TABLE = (() => {

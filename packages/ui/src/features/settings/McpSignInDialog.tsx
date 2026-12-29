@@ -3,7 +3,7 @@ import { Alert, AlertDescription, Button, Copy, ExternalLink, Text } from "@open
 import { createSignal, onSettled, Show } from "solid-js";
 import { useText } from "../../text";
 import { createConnectRun, type McpConnectBaseProps, McpConnectShell } from "./McpConnectShell";
-import { McpSignInAddressForm, McpSignInPage, McpSignInPageNote, type McpSignInPageSource } from "./McpSignInPage";
+import { McpSignInAddressForm, McpSignInPageNote } from "./McpSignInPage";
 
 export type McpSignInLinkStage = "preparing" | "ready" | "finishing";
 
@@ -14,16 +14,15 @@ export interface McpSignInLinkSource {
 
 export interface McpSignInDialogProps extends McpConnectBaseProps {
   hostName?: string | undefined;
-  page?: McpSignInPageSource | undefined;
   onCancelSignIn?: (() => void) | undefined;
   link?: McpSignInLinkSource | undefined;
   onPasteSignInAddress?: ((address: string) => Promise<void>) | undefined;
+  onConnectAgain?: (() => Promise<void>) | undefined;
 }
 
 export function McpSignInDialog(props: McpSignInDialogProps) {
   const { t } = useText();
   const { state, busy, attempt } = createConnectRun(props);
-  const page = () => (busy() && props.hostName ? props.page : undefined);
   const link = () => (busy() && !props.hostName ? props.link : undefined);
   const waitingLabel = () => {
     const stage = link()?.stage;
@@ -31,9 +30,17 @@ export function McpSignInDialog(props: McpSignInDialogProps) {
     if (stage === "finishing") return t("common.connecting");
     return t("mcp.signIn.waiting");
   };
-  const connect = () => void attempt(async () => props.subject.config);
+  const connectAgain = () => (state.phase === "failed" ? props.onConnectAgain : undefined);
+  const failedLabel = () => (connectAgain() ? t("mcp.signIn.connectAgain") : t("common.tryAgain"));
+  const connect = () => {
+    const again = connectAgain();
+    void attempt(async () => {
+      await again?.();
+      return props.subject.config;
+    });
+  };
   onSettled(() => {
-    if (props.connectOnOpen) connect();
+    connect();
   });
 
   return (
@@ -41,22 +48,18 @@ export function McpSignInDialog(props: McpSignInDialogProps) {
       {...props}
       state={state}
       busy={busy}
-      wide={Boolean(page())}
       onCancelBusy={props.onCancelSignIn}
       description={t("mcp.signIn.description", { name: props.subject.name })}
       onSubmit={connect}
       action={
-        <Show when={!page()}>
-          <Button type="submit" size="sm" loading={busy()} loadingLabel={waitingLabel()}>
-            <Show when={state.phase !== "failed" && !props.hostName}>
-              <ExternalLink size={14} aria-hidden="true" />
-            </Show>
-            {state.phase === "failed" ? t("common.tryAgain") : t("mcp.signIn.continue", { name: props.subject.name })}
-          </Button>
-        </Show>
+        <Button type="submit" size="sm" loading={busy()} loadingLabel={waitingLabel()}>
+          <Show when={state.phase !== "failed" && !props.hostName}>
+            <ExternalLink size={14} aria-hidden="true" />
+          </Show>
+          {state.phase === "failed" ? failedLabel() : t("mcp.signIn.continue", { name: props.subject.name })}
+        </Button>
       }
     >
-      <Show when={page()}>{(source) => <McpSignInPage page={source()} />}</Show>
       <Show when={link()}>
         {(source) => <McpSignInLinkCopy link={source()} onPaste={props.onPasteSignInAddress} />}
       </Show>

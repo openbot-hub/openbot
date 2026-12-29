@@ -4,11 +4,16 @@ import { join } from "node:path";
 import { AGENT_PROVIDER_DESCRIPTORS, agentProviderCliName } from "@openbot/contracts/agent-providers";
 import { type AgentSummary, type InstalledSkill, SKILL_DESCRIPTION_MAX_LENGTH } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
-import { HOME_SKILL_FOLDER, homeSkillTagId, listHomeSkills } from "../backend/home-skills";
+import { Effect, Option } from "effect";
+import {
+  HOME_SKILL_FOLDER,
+  homeSkillTagId,
+  listHomeSkills,
+  SKILL_OWNERSHIP_MARKER,
+  skillFolderNames,
+} from "../backend/home-skills";
 import { readSkillFrontmatter } from "../backend/skill-frontmatter";
-import { type ArchiveOperationError, archiveCall, archiveResult } from "./archive-effects";
-import { OWNERSHIP_MARKER } from "./managed-skill-service";
+import { archiveCall } from "./archive-effects";
 
 const WORKSPACE_SKILL_FOLDERS = [
   ...new Set(AGENT_PROVIDER_DESCRIPTORS.flatMap((descriptor) => descriptor.skillFolders)),
@@ -20,14 +25,15 @@ export const listFolderSkills = Effect.fn("SkillFolder.listFolderSkills")(functi
   agent: Pick<AgentSummary, "provider" | "workspacePath">,
   exclude: ReadonlySet<string>,
   reads: readonly [string, ...string[]],
-): Effect.fn.Return<InstalledSkill[], ArchiveOperationError> {
+  providerHomeSkills: ReadonlySet<string> = new Set(),
+): Effect.fn.Return<InstalledSkill[]> {
   const skills: InstalledSkill[] = [];
   for (const [slug, folders] of yield* skillFoldersEffect(agent.workspacePath, reads, exclude)) {
     const readable = folders.find((folder) => reads.includes(folder));
     const folder = readable ?? folders[0] ?? reads[0];
     const skill = yield* readFolderSkillEffect(agent.workspacePath, folder, slug);
     skills.push(
-      readable || skill.problem
+      readable || skill.problem || providerHomeSkills.has(slug)
         ? skill
         : {
             ...skill,
@@ -40,6 +46,12 @@ export const listFolderSkills = Effect.fn("SkillFolder.listFolderSkills")(functi
     );
   }
   return skills.sort((left, right) => left.name.localeCompare(right.name));
+});
+
+export const providerHomeSkillNames = Effect.fn("SkillFolder.providerHomeSkillNames")(function* (
+  providerHome: string | null,
+) {
+  return providerHome === null ? new Set<string>() : yield* skillFolderNames(join(providerHome, "skills"));
 });
 
 export const listHomeFolderSkills = Effect.fn("SkillFolder.listHomeFolderSkills")(function* (
@@ -68,7 +80,7 @@ const skillFoldersEffect = Effect.fn("SkillFolder.skillFolders")(function* (
   root: string,
   reads: readonly string[],
   exclude: ReadonlySet<string>,
-): Effect.fn.Return<Map<string, string[]>, ArchiveOperationError> {
+): Effect.fn.Return<Map<string, string[]>> {
   const found = new Map<string, string[]>();
   const folders = [
     ...WORKSPACE_SKILL_FOLDERS.filter((folder) => reads.includes(folder)),
@@ -76,14 +88,9 @@ const skillFoldersEffect = Effect.fn("SkillFolder.skillFolders")(function* (
     ...WORKSPACE_SKILL_FOLDERS.filter((folder) => !reads.includes(folder)),
   ];
   for (const folder of folders) {
-    let entries: Dirent[];
-    try {
-      entries = archiveResult(
-        yield* Effect.result(archiveCall(() => readdir(join(root, folder), { withFileTypes: true }))),
-      );
-    } catch {
-      continue;
-    }
+    const entries = yield* archiveCall(() => readdir(join(root, folder), { withFileTypes: true })).pipe(
+      Effect.orElseSucceed((): Dirent[] => []),
+    );
     const names = entries
       .map((entry) => entry.name)
       .filter((name) => !name.startsWith(".") && !name.includes(".openbot-") && !exclude.has(name))
@@ -91,13 +98,10 @@ const skillFoldersEffect = Effect.fn("SkillFolder.skillFolders")(function* (
     for (const name of names) {
       if (found.size >= MAX_LISTED_SKILLS && !found.has(name)) continue;
       const directory = join(root, folder, name);
-      try {
-        if (!archiveResult(yield* Effect.result(archiveCall(() => stat(directory)))).isDirectory()) continue;
-        if (archiveResult(yield* Effect.result(pathExistsEffect(join(directory, OWNERSHIP_MARKER))))) continue;
-        if (!archiveResult(yield* Effect.result(pathExistsEffect(join(directory, "SKILL.md"))))) continue;
-      } catch {
-        continue;
-      }
+      const info = yield* Effect.option(archiveCall(() => stat(directory)));
+      if (Option.isNone(info) || !info.value.isDirectory()) continue;
+      if (yield* pathExistsEffect(join(directory, SKILL_OWNERSHIP_MARKER))) continue;
+      if (!(yield* pathExistsEffect(join(directory, "SKILL.md")))) continue;
       found.set(name, [...(found.get(name) ?? []), folder]);
     }
   }
@@ -108,7 +112,7 @@ const readFolderSkillEffect = Effect.fn("SkillFolder.readFolderSkill")(function*
   workspace: string,
   folder: string,
   slug: string,
-): Effect.fn.Return<InstalledSkill, ArchiveOperationError> {
+): Effect.fn.Return<InstalledSkill> {
   const directory = join(workspace, folder, slug);
   const skill: InstalledSkill = {
     skillId: `workspace:${slug}`,
@@ -121,16 +125,14 @@ const readFolderSkillEffect = Effect.fn("SkillFolder.readFolderSkill")(function*
     origin: "workspace",
     location: `${folder}/${slug}`,
   };
-  let text: string;
-  try {
-    const file = join(directory, "SKILL.md");
-    if (archiveResult(yield* Effect.result(archiveCall(() => stat(file)))).size > MAX_SKILL_FILE_BYTES)
-      return { ...skill, problem: sourceText("error.skill.markdownTooLarge") };
-    text = archiveResult(yield* Effect.result(archiveCall(() => readFile(file, "utf8"))));
-  } catch {
+  const file = join(directory, "SKILL.md");
+  const info = yield* Effect.option(archiveCall(() => stat(file)));
+  if (Option.isSome(info) && info.value.size > MAX_SKILL_FILE_BYTES)
+    return { ...skill, problem: sourceText("error.skill.markdownTooLarge") };
+  const text = yield* Effect.option(archiveCall(() => readFile(file, "utf8")));
+  if (Option.isNone(info) || Option.isNone(text))
     return { ...skill, problem: sourceText("error.skill.markdownUnreadable") };
-  }
-  const checked = readSkillFrontmatter(text, slug);
+  const checked = readSkillFrontmatter(text.value, slug);
   if (checked.problem === undefined) return { ...skill, description: checked.description };
   return {
     ...skill,
@@ -146,13 +148,8 @@ const readFolderSkillEffect = Effect.fn("SkillFolder.readFolderSkill")(function*
   };
 });
 
-const pathExistsEffect = Effect.fn("SkillFolder.pathExists")(function* (
-  path: string,
-): Effect.fn.Return<boolean, ArchiveOperationError> {
-  try {
-    archiveResult(yield* Effect.result(archiveCall(() => lstat(path))));
-    return true;
-  } catch {
-    return false;
-  }
-});
+const pathExistsEffect = (path: string) =>
+  archiveCall(() => lstat(path)).pipe(
+    Effect.as(true),
+    Effect.orElseSucceed(() => false),
+  );

@@ -7,6 +7,9 @@
 .storage-usage [data-group="workspaces"] {
   --storage-color: var(--openbot-chart-storage-workspaces);
 }
+.storage-usage [data-group="shared"] {
+  --storage-color: var(--openbot-chart-storage-shared);
+}
 .storage-usage [data-group="files"] {
   --storage-color: var(--openbot-chart-storage-files);
 }
@@ -1126,6 +1129,13 @@ div.storage-row {
 
 .library-search {
   width: min(320px, 40vw);
+}
+
+.library-left-out {
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  text-align: center;
 }
 
 .library-grid {

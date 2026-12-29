@@ -19,12 +19,16 @@ export const messages = {
   "preview.folder.empty": "В этой папке ничего нет.",
   "preview.folder.truncated": "Показаны только первые элементы: {limit}.",
   "preview.truncated": "Предпросмотр обрезан после {limit} символов.",
+  "preview.withoutColors": "Показано без цветов, потому что файл или одна из его строк очень длинные.",
   "preview.unavailable": "Предпросмотр недоступен.",
   "preview.unsupported.title": "Предпросмотр недоступен",
   "preview.unsupported.description": "Файл этого типа можно открыть в приложении по умолчанию.",
   "preview.unsupported.openExternally": "Открыть в программе",
   "preview.tooLarge.title": "Файл слишком большой для просмотра",
   "preview.tooLarge.description": "Просмотр работает до 100 МБ. Этот файл можно открыть в программе по умолчанию.",
+  "preview.tooLarge.pageDescription":
+    "HTML-страницы показываются здесь до {megabytes} МБ. Откройте файл вне OpenBot, чтобы посмотреть его.",
+  "preview.opening": "Открытие {name}…",
   "preview.spreadsheet.readFailed": "Эту таблицу прочитать не удалось.",
   "preview.spreadsheet.tooLarge":
     "Эта таблица слишком большая для просмотра. Откройте или скачайте файл, чтобы увидеть её целиком.",

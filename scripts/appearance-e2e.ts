@@ -2,18 +2,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { type AppAppearance, type AppAppearancePreference, isAppAppearance } from "@openbot/contracts/app-appearance";
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
 import { en } from "@openbot/i18n";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { Page } from "playwright-core";
-import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
-import { readDevInstanceRecords } from "./dev-automation/instance-registry";
-
-declare global {
-  interface Window {
-    openbot: OpenBotDesktopApi;
-  }
-}
+import { connectChannelE2e } from "./channel-e2e-support";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/appearance");
 const CANVAS = { dark: "#141414", light: "#f5f5f6" } as const;
@@ -23,23 +15,8 @@ const LABEL = {
   dark: en["settings.appearance.theme.dark"],
 } as const satisfies Record<AppAppearance, string>;
 
-const instances = readDevInstanceRecords().filter(
-  (record) => record.service === "app" && resolve(record.projectRoot) === resolve(process.cwd()),
-);
-assert.equal(instances.length, 1, "Start one dev app for this worktree first.");
-const instance = instances[0];
-assert.ok(instance);
-assertMutationAllowed({
-  command: "appearance-e2e",
-  allowMutations: process.argv.includes("--allow-mutations"),
-  instanceNamed: true,
-  target: instance.instanceId,
-});
 const logger = createOpenBotLogger("appearance-e2e");
-const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
-  expectedRendererPort: instance.rendererPort,
-  ownerPid: instance.pid,
-});
+const { page, close } = await connectChannelE2e("appearance-e2e");
 
 async function savedPreference(page: Page): Promise<AppAppearancePreference> {
   const preference = await page.evaluate(() => window.openbot.getAppAppearancePreference());
@@ -91,6 +68,43 @@ async function chooseBackdrop(page: Page, name: string) {
   await openSettings(page);
   await page.getByRole("button", { name: new RegExp(`^${en["settings.chatBackdrop.title"]} `) }).click();
   await page.getByRole("option", { name, exact: true }).click();
+}
+
+async function chooseChatWidth(page: Page, name: string) {
+  await openSettings(page);
+  await page.getByRole("button", { name: new RegExp(`^${en["settings.chatWidth.title"]} `) }).click();
+  await page.getByRole("option", { name, exact: true }).click();
+}
+
+async function shownChatWidth(page: Page): Promise<number> {
+  const column = page.locator(".conversation-panel > .conversation-scroll > .virtual-chat-list");
+  await column.waitFor();
+  return column.evaluate((element) => element.getBoundingClientRect().width);
+}
+
+async function checkChatWidth(page: Page) {
+  const previousSize = page.viewportSize();
+  await page.setViewportSize({ width: 2560, height: 1300 });
+  try {
+    const widths = { narrow: 0, default: 0, full: 0 };
+    for (const option of ["narrow", "full", "default"] as const) {
+      await chooseChatWidth(page, en[`settings.chatWidth.${option}`]);
+      await closeSettings(page);
+      widths[option] = await shownChatWidth(page);
+      await page.screenshot({ path: resolve(OUT, `chat-width-${option}.png`) });
+    }
+    assert.equal(widths.narrow, 960, "Narrow does not keep the chat in a 960 px column.");
+    assert.ok(widths.narrow < widths.default, "Default is not wider than Narrow.");
+    assert.ok(widths.default < widths.full, "Full is not wider than Default.");
+    await chooseChatWidth(page, en["settings.chatWidth.narrow"]);
+    await closeSettings(page);
+    await page.reload();
+    assert.equal(await shownChatWidth(page), widths.narrow, "The chat width did not stay after a reload.");
+    return widths;
+  } finally {
+    if (previousSize) await page.setViewportSize(previousSize);
+    else await (await page.context().newCDPSession(page)).send("Emulation.clearDeviceMetricsOverride");
+  }
 }
 
 async function chooseTransparentWindow(page: Page, next: boolean) {
@@ -167,7 +181,6 @@ async function waitForScheme(page: Page, scheme: "light" | "dark") {
 }
 
 mkdirSync(OUT, { recursive: true });
-const page = session.page;
 assert.equal(
   await page.evaluate(() => document.visibilityState),
   "visible",
@@ -175,6 +188,8 @@ assert.equal(
 );
 const original = await savedPreference(page);
 const originalBackdrop = await page.evaluate(() => localStorage.getItem("openbot:chat-backdrop"));
+const originalTextStyle = await page.evaluate(() => localStorage.getItem("openbot:text-style"));
+let chatWidths: Awaited<ReturnType<typeof checkChatWidth>> | null = null;
 const results = [];
 const glass = [];
 try {
@@ -212,6 +227,7 @@ try {
     results.push({ appearance: "system", system, shown });
   }
   await page.emulateMedia({ colorScheme: null });
+  chatWidths = await checkChatWidth(page);
 
   if (platform === "darwin") {
     const computerLight = light?.shown.systemLight;
@@ -281,14 +297,21 @@ try {
     else localStorage.setItem(key, saved);
     return true;
   }, originalBackdrop);
-  if (restoreBackdrop) await page.reload();
+  const restoreTextStyle = await page.evaluate((saved) => {
+    const key = "openbot:text-style";
+    if (localStorage.getItem(key) === saved) return false;
+    if (saved === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, saved);
+    return true;
+  }, originalTextStyle);
+  if (restoreBackdrop || restoreTextStyle) await page.reload();
   const backdropRestored = await page.evaluate(
     (saved) => localStorage.getItem("openbot:chat-backdrop") === saved,
     originalBackdrop,
   );
-  const report = { original, hadBackdrop: originalBackdrop !== null, backdropRestored, results, glass };
+  const report = { original, hadBackdrop: originalBackdrop !== null, backdropRestored, results, chatWidths, glass };
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-  await session.close();
+  await close();
   assert.ok(backdropRestored, "The original backdrop was not restored.");
 }
-logger.info(`Checked Light, Dark, System and Transparent window. Wrote ${resolve(OUT, "report.json")}.`);
+logger.info(`Checked Light, Dark, System, Chat width and Transparent window. Wrote ${resolve(OUT, "report.json")}.`);

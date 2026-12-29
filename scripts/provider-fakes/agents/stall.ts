@@ -1,5 +1,13 @@
+import { existsSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { setTimeout as setTimeoutAsync } from "node:timers/promises";
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
-import { type AcpParams, type AcpPeer, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpPeer, type AcpRequest, logEntry, promptText, serveFakeAcpAgent } from "../acp-agent";
+
+if (process.argv.includes("--version")) {
+  process.stdout.write("99.0.0\n");
+  process.exit(0);
+}
 
 interface HeldPrompt {
   request: AcpRequest;
@@ -36,7 +44,10 @@ const loadSession = process.env.FAKE_NO_LOAD !== "1";
 const silentNew = process.env.FAKE_SILENT_NEW === "1";
 const sessionCapabilities = process.env.FAKE_RESUME === "1" ? { sessionCapabilities: { resume: {} } } : {};
 const resumeDelayMs = Number(process.env.FAKE_RESUME_DELAY_MS ?? 0);
-const listAnswer = process.env.FAKE_LIST ?? "answer";
+const NO_SESSION_ID = "00000000-0000-0000-0000-000000000000";
+const checkAnswer = process.env.FAKE_CHECK ?? "answer";
+const holdRestore = process.env.FAKE_HOLD_RESTORE;
+const openCodeDatabase = process.env.FAKE_OPENCODE_DB;
 const resumed = new Set<string>();
 const held = new Map<string, HeldPrompt>();
 let count = 0;
@@ -48,19 +59,76 @@ function openStep(
   title: string,
   kind: "execute" | "other",
   status: "pending" | "in_progress" = "in_progress",
-  rawInput: Readonly<Record<string, string>> = {},
+  rawInput: Readonly<Record<string, string | boolean>> = {},
 ): SessionUpdate {
   return { sessionUpdate: "tool_call", toolCallId, title, kind, status, rawInput };
 }
 
 const OPEN_STEPS: Readonly<Record<string, SessionUpdate>> = {
   command: openStep("open-command", "backup.sh", "execute"),
+  daemon: openStep("open-daemon", "dev-server.sh", "execute", "in_progress", { IsDaemon: true }),
   "unstarted-command": openStep("open-unstarted", "shell", "execute", "pending", { command: "backup.sh" }),
   "code-app": openStep("open-code-app", "execute", "other", "in_progress", {
     code: 'return await tools.figma.get_file({ key: "design" })',
   }),
   app: openStep("open-app", "Read design file", "other"),
 };
+
+function sameStepInput(input: string, step: number): Readonly<Record<string, string>> {
+  if (input === "empty") return {};
+  if (input === "input") return { path: "missing.txt" };
+  return input === "shell" ? { command: `make part-${step}` } : { [`path${step % 3}`]: `missing-${step}.txt` };
+}
+
+function storeReply(sessionId: string, callIds: readonly string[], status: "completed" | "error"): void {
+  if (!openCodeDatabase) return;
+  const database = new DatabaseSync(openCodeDatabase);
+  database.exec(`PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS session_message (seq INTEGER PRIMARY KEY, id, session_id, type, time_created);
+    CREATE TABLE IF NOT EXISTS session_part (message_id, call_id, data)`);
+  const id = `reply-${process.pid}-${count}`;
+  database
+    .prepare("INSERT INTO session_message (id, session_id, type, time_created) VALUES (?, ?, 'assistant', ?)")
+    .run(id, sessionId, Date.now());
+  const part = database.prepare("INSERT INTO session_part VALUES (?, ?, ?)");
+  for (const callId of callIds) part.run(id, callId, JSON.stringify({ state: { status } }));
+  database.close();
+}
+
+async function failSameStep(
+  request: AcpRequest,
+  peer: AcpPeer,
+  sessionId: string,
+  { input, replies, calls }: { input: string; replies: number; calls: number },
+): Promise<void> {
+  const [title, kind] = input === "shell" ? (["bash", "execute"] as const) : (["read", "other"] as const);
+  for (let reply = 0; reply < replies; reply += 1) {
+    count += 1;
+    const reused = input === "reused";
+    const last = reply === replies - 1;
+    const steps = Array.from({ length: reused && !last ? 1 : calls }, (_, call) => ({
+      toolCallId: reused ? `call-${call}` : `same-step-${count}-${call}`,
+      rawInput: sameStepInput(input, reply * calls + call),
+    }));
+    const succeeds = reused ? reply > 0 && !last : input === "mixed" && reply % 4 === 3;
+    const status = succeeds ? "completed" : "failed";
+    storeReply(
+      sessionId,
+      steps.map((step) => step.toolCallId),
+      succeeds ? "completed" : "error",
+    );
+    const batches = input === "streamed" ? steps.map((step) => [step]) : [steps];
+    for (const batch of batches) {
+      for (const { toolCallId, rawInput } of batch)
+        peer.update(sessionId, openStep(toolCallId, title, kind, "pending", rawInput));
+      for (const step of batch) peer.update(sessionId, { sessionUpdate: "tool_call_update", status, ...step });
+    }
+  }
+  peer.say(sessionId, "Recovered");
+  await setTimeoutAsync(chunkGapMs);
+  peer.say(sessionId, " answer");
+  peer.reply(request, { stopReason: "end_turn" });
+}
 
 function retryNotice(
   peer: AcpPeer,
@@ -96,23 +164,23 @@ function setup(sessionId: string) {
 
 function restore(request: AcpRequest, peer: AcpPeer): void {
   const sessionId = request.params.sessionId ?? "";
+  if (sessionId === NO_SESSION_ID) {
+    answerCheck(request, peer);
+    return;
+  }
   logEntry({ event: request.method, sessionId });
+  if (holdRestore && existsSync(holdRestore)) return;
   if (request.method === "session/resume") resumed.add(sessionId);
   setTimeout(() => peer.reply(request, setup(sessionId)), request.method === "session/resume" ? resumeDelayMs : 0);
 }
 
-function listSessions(request: AcpRequest, peer: AcpPeer): void {
-  logEntry({ event: "session/list" });
-  if (listAnswer === "answer") peer.reply(request, {});
-  if (listAnswer === "busy") setInterval(() => peer.notify("_fake/working", {}), 100);
+function answerCheck(request: AcpRequest, peer: AcpPeer): void {
+  logEntry({ event: "check" });
+  if (checkAnswer === "answer") peer.fail(request, { code: -32603, message: "Failed to read session" });
+  if (checkAnswer === "busy") setInterval(() => peer.notify("_fake/working", {}), 100);
 }
 
-if (listAnswer === "noisy") setInterval(() => process.stderr.write("working\n"), 100);
-
-function promptText(params: AcpParams): string {
-  const text = (params.prompt ?? []).map((block) => block.text ?? "").join("");
-  return text.replace(/^[\s\S]*<\/openbot-developer-instructions>/u, "");
-}
+if (checkAnswer === "noisy") setInterval(() => process.stderr.write("working\n"), 100);
 
 serveFakeAcpAgent(
   {
@@ -134,12 +202,12 @@ serveFakeAcpAgent(
     },
     "session/load": restore,
     "session/resume": restore,
-    "session/list": listSessions,
+    "session/list": (request, peer) => peer.reply(request, {}),
     "session/set_config_option": (request, peer) =>
       peer.reply(request, { configOptions: setup(request.params.sessionId ?? "").configOptions }),
     "session/prompt": (request, peer) => {
       const sessionId = request.params.sessionId ?? "";
-      const text = promptText(request.params).trim();
+      const text = promptText(request);
       logEntry({ event: "prompt", sessionId, text });
       if (text === "hang") return;
       if (text === "answer-then-hang") {
@@ -243,6 +311,16 @@ serveFakeAcpAgent(
         }, quietMs);
         return;
       }
+      if (text === "hidden-wait") {
+        const toolCallId = "background-job-1";
+        peer.update(sessionId, openStep(toolCallId, "`long-job.sh &`", "execute"));
+        peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+        setTimeout(() => {
+          peer.say(sessionId, "job done");
+          peer.reply(request, { stopReason: "end_turn" });
+        }, quietMs);
+        return;
+      }
       if (text === "tool-hang") {
         peer.update(sessionId, {
           sessionUpdate: "tool_call",
@@ -250,6 +328,15 @@ serveFakeAcpAgent(
           title: "Read design file",
           kind: "other",
           status: "in_progress",
+        });
+        return;
+      }
+      const sameStep = /^same-step:(empty|input|changing|streamed|mixed|shell|reused):(\d+)x(\d+)$/u.exec(text);
+      if (sameStep) {
+        void failSameStep(request, peer, sessionId, {
+          input: sameStep[1] ?? "empty",
+          replies: Number(sameStep[2]),
+          calls: Number(sameStep[3]),
         });
         return;
       }

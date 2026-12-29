@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "Dove viene eseguita l'app",
+  "server.mcp.placeLocal": "Sul computer di questo server",
+  "server.mcp.placeLocalHint": "Usa un indirizzo locale. Gli altri computer non possono connettersi.",
+  "server.mcp.placeRemote": "Su un altro computer o nel cloud",
   "server.mcp.relayHint": "Le richieste e le risposte passano da OpenBot. OpenBot non le memorizza.",
   "server.connection.planEnded": "Il piano di {name} è scaduto",
   "server.connection.wakeFailed": "Non è stato possibile avviare {name}",
@@ -25,8 +29,19 @@ export const messages = {
   "server.connection.loadingHint": "Mentre questo server si carica, puoi sceglierne un altro.",
   "server.connection.cachedHint":
     "I contenuti caricati e le bozze vengono conservati. Le azioni del server riprenderanno dopo la riconnessione.",
+  "server.connection.waitingMessages": {
+    one: "{count} messaggio verrà inviato quando {name} tornerà.",
+    other: "{count} messaggi verranno inviati quando {name} tornerà.",
+  },
+  "server.connection.editWaiting": "Sposta nelle bozze",
+  "server.connection.offlineReason":
+    "Il computer è probabilmente in stop o spento, oppure OpenBot è chiuso. OpenBot si ricollega automaticamente quando torna.",
+  "server.connection.offlineOwnerStep":
+    "Se è un Mac o un computer Windows, attiva “{setting}” nelle sue impostazioni di OpenBot. Controlla anche che “{publish}” sia attivo.",
+  "server.connection.offlineMemberStep": "Se resta offline, chiedi al proprietario di avviarlo.",
+  "server.connection.lastOnline": "Ultima connessione: {time}",
   "server.connection.computerOffline":
-    "{name} è offline. Verifica che il suo computer sia acceso, che OpenBot sia aperto e che Pubblica questo server sia attivo in Impostazioni server > Membri.",
+    "{name} è offline. Verifica che il suo computer sia acceso, che OpenBot sia aperto e che «Pubblica il server» sia attivo in Impostazioni server > Membri.",
   "server.connection.conversationFailed": "Non è stato possibile caricare la conversazione. Riprova.",
   "server.connection.panelsFailed": "Non è stato possibile caricare alcuni pannelli del workspace. Riprova.",
   "server.connection.retry": "Prova di nuovo",
@@ -467,7 +482,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "Impossibile caricare i limiti dei thread di questo server.",
   "server.settings.agentTaskLimit": "Thread in parallelo per agente",
   "server.settings.agentTaskLimitDescription":
-    "Quanti thread può eseguire contemporaneamente ogni agente senza un limite proprio.",
+    "Quanti thread può eseguire contemporaneamente ogni agente senza un limite proprio. Oltre 8, un agente può anche avviare da solo più thread.",
   "server.settings.agentTaskLimitDefault": "Predefinito ({count})",
   "server.settings.agentLimit": "Agenti su questo server",
   "server.settings.agentLimitDescription": {
@@ -511,6 +526,8 @@ export const messages = {
     "Scegli gli agenti che i membri possono usare. Un membro ha l’accesso più alto tra Tutti e i suoi ruoli. Proprietari e admin possono usare tutti gli agenti.",
   "server.settings.remoteOnline": "L’host è online. La pubblicazione è controllata dal suo proprietario.",
   "server.settings.remoteOffline": "L’host è offline. La pubblicazione è controllata dal suo proprietario.",
+  "server.settings.thisComputerPublication":
+    "OpenBot pubblica i server su questo computer finché hai eseguito l’accesso.",
   "server.settings.reachable": "Raggiungibile da internet. Possono accedere solo le persone invitate.",
   "server.settings.notReachable": "Non raggiungibile da internet. I membri e gli inviti già presenti restano.",
   "server.settings.notPublished": "Non raggiungibile online.",
@@ -847,8 +864,18 @@ export const messages = {
   "server.update.reason.fileTransfer": "un trasferimento di file in corso",
   "server.update.reason.browserControl": "un agente che controlla il browser",
   "server.update.reason.updateOperation": "un altro passaggio dell’aggiornamento",
+  "server.update.reason.temporarySpace": "spazio libero per i file temporanei sul server",
   "server.update.reason.initialization": "l’avvio di OpenBot",
   "server.update.reason.openQuestion": "una risposta alla domanda di un agente",
+  "server.update.reason.computerInUse": "una tua pausa dal computer",
+  "server.update.reason.unsavedWork": "testo o file non salvati",
+  "server.update.reason.openWindow": "una finestra di OpenBot aperta",
+  "server.update.reason.openTerminal": "un terminale aperto",
+  "server.update.reason.voiceCall": "una chiamata vocale o una registrazione",
+  "server.update.reason.battery": "l’alimentatore",
+  "server.update.reason.routineDue": "una routine che inizia tra poco",
+  "server.update.reason.releaseCheck": "una verifica della versione",
+  "server.update.reason.clientUse": "una persona che usa questo server",
   "server.update.reason.other": "altre attività",
   "server.restartNotice.waitingTitle": "{name} si riavvierà per installare un aggiornamento",
   "server.restartNotice.waitingVersionTitle": "{name} si riavvierà per installare OpenBot {version}",
@@ -941,7 +968,7 @@ export const messages = {
   "server.computer.approve.computerUse": "Usa mouse, tastiera e schermo di questo computer: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Rifiuta",
   "server.computer.approve.allow": "Consenti",
-  "server.computer.approve.always": "Consenti sempre questo agente",
+  "server.computer.approve.always": "Consenti questo agente finché condividi",
   "server.settings.computerName": "Nome del computer",
   "server.settings.computerNameDescription":
     "Gli agenti usano questo nome per questo computer. Tutti i server con cui lo condividi vedono lo stesso nome. Lascialo vuoto per usare il nome di sistema.",

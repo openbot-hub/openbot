@@ -109,6 +109,18 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "Bir kullanım sınırı {name} işe başladıktan sonra onu durdurursa, {name} aynı işe sıradaki ilk kullanılabilir modelle devam eder. Sınır bittiğinde veya bir sağlayıcı hatasından 10 dakika sonra {model} modeline geri döner.",
+  "agentSettings.backupModels.copy": "{model} kullanan ajanlara kopyala",
+  "agentSettings.backupModels.copyTitle": {
+    one: "{count} ajana kopyalansın mı?",
+    other: "{count} ajana kopyalansın mı?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "Bu işlem, bu ajanların yedek modellerini {name} listesiyle değiştirir. Kendi modelleri değişmez.",
+  "agentSettings.backupModels.copyConfirm": "Listeyi kopyala",
+  "agentSettings.backupModels.copyReading": "Ajanlar kontrol ediliyor…",
+  "agentSettings.backupModels.copyNone": "{model} kullanan başka hiçbir ajanın bu listeye ihtiyacı yok.",
+  "agentSettings.backupModels.copyUnread": "{names} kontrol edilemedi.",
+  "agentSettings.backupModels.copyFailed": "{names} için kopyalanamadı: {reason}",
   "agentSettings.groups.brain": "Beyin",
   "agentSettings.groups.knows": "Bilgi",
   "agentSettings.groups.does": "Görevler",
@@ -178,7 +190,7 @@ export const messages = {
   "agentSettings.runtime.fullAccessNote":
     "Ajan, çalışma alanı ve paylaşılan klasör üzerinden bilgisayara tam erişimle çalışır.",
   "agentSettings.runtime.askNote":
-    "Bir OpenBot aracı kullanmadan veya bir site yayımlamadan önce ve sağlayıcısı onay istediğinde size sorar.",
+    "Site yayımlamak gibi hassas işlemlerden önce ve sağlayıcısı onay istediğinde size sorar.",
   "agentSettings.runtime.fullNote": "Size sorduğu sorular hariç, sormadan hareket eder.",
   "agentSettings.access.workspace": "Sadece çalışma alanı",
   "agentSettings.access.ask": "Önce sor",
@@ -210,7 +222,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "Sil",
   "agentSettings.deleteHistory.confirmTitle": "{name} ile sohbet geçmişi silinsin mi?",
   "agentSettings.deleteHistory.confirmDescription":
-    "Bu sohbetin tüm mesajları ve dosyaları OpenBot'tan silinir ve ajan onları unutur. Bu işlem geri alınamaz. Yan konular, talimatlar, model, araçlar, anılar, çalışma alanı ve tarayıcı değişmez.",
+    "Bu sohbetin tüm mesajları ve dosyaları OpenBot'tan silinir ve ajan onları unutur. Bu işlem geri alınamaz. Yan konular, talimatlar, model, araçlar, anılar, çalışma alanı ve tarayıcı değişmez. OpenBot, CLI sağlayıcısının sakladığı geçmişi de siler. Bir kısmı kalabilir: Codex sohbetlerini yalnızca arşivler, bazı sağlayıcılar kendi geçmişini silemez ve eski sürümlü bir sunucu bu geçmişi saklar.",
   "agentSettings.deleteHistory.confirm": "Geçmişi sil",
   "agentSettings.deleteHistory.failed": "Geçmiş silinemedi.",
   "agentSettings.deleteAgent.title": "Ajanı sil",
@@ -260,6 +272,10 @@ export const messages = {
   "agentSettings.agentNewChat.title": "Ajan yeni sohbetler başlatır",
   "agentSettings.agentNewChat.description":
     "Sohbeti uzadığında ajanın yeni bir sohbet başlatmasına izin verir. Önce notlarını kaydeder. Diğer ajanlar da onun için yeni bir sohbet başlatabilir.",
+  "agentSettings.autoContinue.title": "Bitmemiş işe devam et",
+  "agentSettings.autoContinue.description":
+    "Bir yanıttan sonra OpenBot isteğin tamamlanıp tamamlanmadığını kontrol eder ve ajanı yeniden başlatabilir. Kapalıyken ajan yanıtından sonra durur.",
+  "agentSettings.compactionSize.provider": "Sağlayıcıyla aynı",
   "agentSettings.quickAcknowledgement.title": "Uzun görevlerden önce planı göster",
   "agentSettings.quickAcknowledgement.description": "Uzun bir görevden önce ajan planını gösterir.",
   "agentSettings.emailSendWithoutAsking.title": "E-postaları sormadan gönder",

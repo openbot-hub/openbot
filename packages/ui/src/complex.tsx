@@ -27,13 +27,12 @@ import {
 } from "solid-js";
 import { useMenuMotion } from "./menu-motion";
 import { useTypeAheadSpaceGuard } from "./menu-type-ahead";
-import { createPressedPopupCue } from "./utils";
+import { createPressedPopupCue, cx } from "./utils";
 
 type OpenChangeHandler = (open: boolean) => void;
 
-function withBaseClass(baseClass: string, className: string | undefined): string {
-  return className ? `${baseClass} ${className}` : baseClass;
-}
+const MENU_SUBMENU_GUTTER = 10;
+const MENU_SUBMENU_SHIFT = -6;
 
 function returnsFromSubmenu(event: FocusEvent): boolean {
   const from = event.relatedTarget;
@@ -255,12 +254,10 @@ function ListboxRootAdapter<Option, OptGroup = never, T extends ValidComponent =
 interface DialogApi {
   Root: typeof DialogPrimitive.Root;
   Portal: typeof DialogPrimitive.Portal;
-  Trigger: typeof DialogPrimitive.Trigger;
   Overlay: typeof DialogPrimitive.Overlay;
   Content: typeof DialogPrimitive.Content;
   Title: typeof DialogPrimitive.Title;
   Description: typeof DialogPrimitive.Description;
-  CloseButton: typeof DialogPrimitive.CloseButton;
 }
 
 export function dialogOpen(): boolean {
@@ -287,13 +284,12 @@ function DialogScope(props: ParentProps) {
 export const Dialog: DialogApi = {
   Root: (props) => <DialogPrimitive.Root {...props} onOpenChange={focusRestoreHandler(() => props.onOpenChange)} />,
   Portal: (props) => <DialogPrimitive.Portal {...props} />,
-  Trigger: (props) => <DialogPrimitive.Trigger data-cuelume-open="" {...props} />,
-  Overlay: (props) => <DialogPrimitive.Overlay {...props} class={withBaseClass("ui-dialog-overlay", props.class)} />,
+  Overlay: (props) => <DialogPrimitive.Overlay {...props} class={cx("ui-dialog-overlay", props.class)} />,
   Content: (props) => (
     <DialogScope>
       <DialogPrimitive.Content
         {...props}
-        class={withBaseClass("ui-dialog-content", props.class)}
+        class={cx("ui-dialog-content", props.class)}
         onInteractOutside={(event) => {
           props.onInteractOutside?.(event);
           const target = event.detail.originalEvent.target;
@@ -304,18 +300,15 @@ export const Dialog: DialogApi = {
   ),
   Title: (props) => <DialogPrimitive.Title {...props} />,
   Description: (props) => <DialogPrimitive.Description {...props} />,
-  CloseButton: (props) => <DialogPrimitive.CloseButton data-cuelume-close="" {...props} />,
 };
 
 interface AlertDialogApi {
   Root: typeof AlertDialogPrimitive.Root;
   Portal: typeof AlertDialogPrimitive.Portal;
-  Trigger: typeof AlertDialogPrimitive.Trigger;
   Overlay: typeof AlertDialogPrimitive.Overlay;
   Content: typeof AlertDialogPrimitive.Content;
   Title: typeof AlertDialogPrimitive.Title;
   Description: typeof AlertDialogPrimitive.Description;
-  CloseButton: typeof AlertDialogPrimitive.CloseButton;
 }
 
 export const AlertDialog: AlertDialogApi = {
@@ -323,18 +316,14 @@ export const AlertDialog: AlertDialogApi = {
     <AlertDialogPrimitive.Root {...props} onOpenChange={focusRestoreHandler(() => props.onOpenChange)} />
   ),
   Portal: (props) => <AlertDialogPrimitive.Portal {...props} />,
-  Trigger: (props) => <AlertDialogPrimitive.Trigger data-cuelume-open="" {...props} />,
-  Overlay: (props) => (
-    <AlertDialogPrimitive.Overlay {...props} class={withBaseClass("ui-dialog-overlay", props.class)} />
-  ),
+  Overlay: (props) => <AlertDialogPrimitive.Overlay {...props} class={cx("ui-dialog-overlay", props.class)} />,
   Content: (props) => (
     <DialogScope>
-      <AlertDialogPrimitive.Content {...props} class={withBaseClass("ui-dialog-content", props.class)} />
+      <AlertDialogPrimitive.Content {...props} class={cx("ui-dialog-content", props.class)} />
     </DialogScope>
   ),
   Title: (props) => <AlertDialogPrimitive.Title {...props} />,
   Description: (props) => <AlertDialogPrimitive.Description {...props} />,
-  CloseButton: (props) => <AlertDialogPrimitive.CloseButton data-cuelume-close="" {...props} />,
 };
 
 interface DropdownMenuApi {
@@ -378,11 +367,13 @@ export const DropdownMenu: DropdownMenuApi = {
         ref={[props.ref, motion, typeAheadSpace, focus.ref]}
         onOpenAutoFocus={focus.enter}
         onCloseAutoFocus={focus.leave}
-        class={withBaseClass("ui-action-menu", props.class)}
+        class={cx("ui-action-menu", props.class)}
       />
     );
   },
-  Sub: (props) => <DropdownMenuPrimitive.Sub overlap {...props} />,
+  Sub: (props) => (
+    <DropdownMenuPrimitive.Sub overlap gutter={MENU_SUBMENU_GUTTER} shift={MENU_SUBMENU_SHIFT} {...props} />
+  ),
   SubTrigger: DropdownMenuPrimitive.SubTrigger,
   SubContent: (props) => {
     const motion = useMenuMotion();
@@ -433,11 +424,13 @@ export const ContextMenu: ContextMenuApi = {
         ref={[props.ref, motion, typeAheadSpace, focus.ref]}
         onOpenAutoFocus={focus.enter}
         onCloseAutoFocus={focus.leave}
-        class={withBaseClass("ui-action-menu", props.class)}
+        class={cx("ui-action-menu", props.class)}
       />
     );
   },
-  Sub: (props) => <ContextMenuPrimitive.Sub overlap {...props} />,
+  Sub: (props) => (
+    <ContextMenuPrimitive.Sub overlap gutter={MENU_SUBMENU_GUTTER} shift={MENU_SUBMENU_SHIFT} {...props} />
+  ),
   SubTrigger: ContextMenuPrimitive.SubTrigger,
   SubContent: (props) => {
     const motion = useMenuMotion();
@@ -464,7 +457,6 @@ interface PopoverApi {
   Content: typeof PopoverPrimitive.Content;
   Title: typeof PopoverPrimitive.Title;
   Description: typeof PopoverPrimitive.Description;
-  CloseButton: typeof PopoverPrimitive.CloseButton;
 }
 
 export const Popover: PopoverApi = {
@@ -483,9 +475,6 @@ export const Popover: PopoverApi = {
   Content: (props) => <PopoverPrimitive.Content {...props} />,
   Title: (props) => <PopoverPrimitive.Title {...props} />,
   Description: (props) => <PopoverPrimitive.Description {...props} />,
-  CloseButton: (props) => (
-    <PopoverPrimitive.CloseButton data-cuelume-close="" data-cuelume-emphasis="subtle" {...props} />
-  ),
 };
 
 interface TooltipApi {
@@ -521,8 +510,6 @@ export const Tabs: TabsApi = {
 interface RadioGroupApi {
   Root: typeof RadioGroupPrimitive.Root;
   Label: typeof RadioGroupPrimitive.Label;
-  Description: typeof RadioGroupPrimitive.Description;
-  ErrorMessage: typeof RadioGroupPrimitive.ErrorMessage;
   Item: typeof RadioGroupPrimitive.Item;
   ItemInput: typeof RadioGroupPrimitive.ItemInput;
   ItemControl: typeof RadioGroupPrimitive.ItemControl;
@@ -534,8 +521,6 @@ interface RadioGroupApi {
 export const RadioGroup: RadioGroupApi = {
   Root: (props) => <RadioGroupPrimitive.Root {...props} />,
   Label: (props) => <RadioGroupPrimitive.Label {...props} />,
-  Description: (props) => <RadioGroupPrimitive.Description {...props} />,
-  ErrorMessage: (props) => <RadioGroupPrimitive.ErrorMessage {...props} />,
   Item: (props) => <RadioGroupPrimitive.Item {...props} />,
   ItemInput: (props) => <RadioGroupPrimitive.ItemInput {...props} />,
   ItemControl: (props) => <RadioGroupPrimitive.ItemControl {...props} />,
@@ -546,25 +531,17 @@ export const RadioGroup: RadioGroupApi = {
 
 interface SelectPrimitiveApi {
   Root: typeof KobalteSelect.Root;
-  Label: typeof KobalteSelect.Label;
-  Description: typeof KobalteSelect.Description;
-  ErrorMessage: typeof KobalteSelect.ErrorMessage;
   Trigger: typeof KobalteSelect.Trigger;
   Value: typeof KobalteSelect.Value;
-  HiddenSelect: typeof KobalteSelect.HiddenSelect;
   Portal: typeof KobalteSelect.Portal;
   Content: typeof KobalteSelect.Content;
   Listbox: typeof KobalteSelect.Listbox;
   Item: typeof KobalteSelect.Item;
   ItemLabel: typeof KobalteSelect.ItemLabel;
-  ItemIndicator: typeof KobalteSelect.ItemIndicator;
 }
 
 export const SelectPrimitive: SelectPrimitiveApi = {
   Root: SelectRootAdapter,
-  Label: (props) => <KobalteSelect.Label {...props} />,
-  Description: (props) => <KobalteSelect.Description {...props} />,
-  ErrorMessage: (props) => <KobalteSelect.ErrorMessage {...props} />,
   Trigger: (props) => {
     const press = createPressedPopupCue();
     return (
@@ -577,58 +554,34 @@ export const SelectPrimitive: SelectPrimitiveApi = {
     );
   },
   Value: (props) => <KobalteSelect.Value {...props} />,
-  HiddenSelect: (props) => <KobalteSelect.HiddenSelect {...props} />,
   Portal: (props) => <KobalteSelect.Portal {...props} />,
   Content: (props) => <KobalteSelect.Content {...props} />,
   Listbox: (props) => <KobalteSelect.Listbox {...props} />,
   Item: (props) => <KobalteSelect.Item data-cuelume-select="" {...props} />,
   ItemLabel: (props) => <KobalteSelect.ItemLabel {...props} />,
-  ItemIndicator: (props) => <KobalteSelect.ItemIndicator {...props} />,
 };
 
 interface ComboboxApi {
   Root: typeof ComboboxPrimitive.Root;
-  Label: typeof ComboboxPrimitive.Label;
-  Description: typeof ComboboxPrimitive.Description;
-  ErrorMessage: typeof ComboboxPrimitive.ErrorMessage;
   Control: typeof ComboboxPrimitive.Control;
   Input: typeof ComboboxPrimitive.Input;
-  Trigger: typeof ComboboxPrimitive.Trigger;
-  HiddenSelect: typeof ComboboxPrimitive.HiddenSelect;
   Portal: typeof ComboboxPrimitive.Portal;
   Content: typeof ComboboxPrimitive.Content;
   Listbox: typeof ComboboxPrimitive.Listbox;
   Item: typeof ComboboxPrimitive.Item;
   ItemLabel: typeof ComboboxPrimitive.ItemLabel;
-  ItemIndicator: typeof ComboboxPrimitive.ItemIndicator;
   Section: typeof ComboboxPrimitive.Section;
 }
 
 export const Combobox: ComboboxApi = {
   Root: ComboboxRootAdapter,
-  Label: (props) => <ComboboxPrimitive.Label {...props} />,
-  Description: (props) => <ComboboxPrimitive.Description {...props} />,
-  ErrorMessage: (props) => <ComboboxPrimitive.ErrorMessage {...props} />,
   Control: (props) => <ComboboxPrimitive.Control {...props} />,
   Input: (props) => <ComboboxPrimitive.Input data-cuelume-type="" {...props} />,
-  Trigger: (props) => {
-    const press = createPressedPopupCue();
-    return (
-      <ComboboxPrimitive.Trigger
-        data-cuelume-open={press.cue()}
-        data-cuelume-emphasis="subtle"
-        {...props}
-        ref={[props.ref, press.ref]}
-      />
-    );
-  },
-  HiddenSelect: (props) => <ComboboxPrimitive.HiddenSelect {...props} />,
   Portal: (props) => <ComboboxPrimitive.Portal {...props} />,
   Content: (props) => <ComboboxPrimitive.Content {...props} />,
   Listbox: (props) => <ComboboxPrimitive.Listbox {...props} />,
   Item: (props) => <ComboboxPrimitive.Item data-cuelume-select="" {...props} />,
   ItemLabel: (props) => <ComboboxPrimitive.ItemLabel {...props} />,
-  ItemIndicator: (props) => <ComboboxPrimitive.ItemIndicator {...props} />,
   Section: (props) => <ComboboxPrimitive.Section {...props} />,
 };
 
@@ -636,8 +589,6 @@ interface ListboxApi {
   Root: typeof ListboxPrimitive.Root;
   Item: typeof ListboxPrimitive.Item;
   ItemLabel: typeof ListboxPrimitive.ItemLabel;
-  ItemDescription: typeof ListboxPrimitive.ItemDescription;
-  ItemIndicator: typeof ListboxPrimitive.ItemIndicator;
   Section: typeof ListboxPrimitive.Section;
 }
 
@@ -645,7 +596,5 @@ export const Listbox: ListboxApi = {
   Root: ListboxRootAdapter,
   Item: (props) => <ListboxPrimitive.Item data-cuelume-select="" {...props} />,
   ItemLabel: (props) => <ListboxPrimitive.ItemLabel {...props} />,
-  ItemDescription: (props) => <ListboxPrimitive.ItemDescription {...props} />,
-  ItemIndicator: (props) => <ListboxPrimitive.ItemIndicator {...props} />,
   Section: (props) => <ListboxPrimitive.Section {...props} />,
 };

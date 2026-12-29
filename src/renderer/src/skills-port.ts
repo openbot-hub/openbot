@@ -32,6 +32,7 @@ export interface SkillsPort {
     | "mcpSignInRelay"
     | "openMcpSignInRelay"
     | "onEvent"
+    | "onScopedEvent"
     | "readGithubSkills"
     | "removeMcpServer"
     | "removeMcpSignInApp"

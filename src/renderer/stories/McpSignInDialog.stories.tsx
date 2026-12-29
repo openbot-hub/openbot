@@ -1,6 +1,8 @@
 import type { McpServerConfig, McpTestResult } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { McpSignInDialog, type McpSignInLinkStage } from "@openbot/ui/features/settings/McpSignInDialog";
+import { McpSignInPageDialog } from "@openbot/ui/features/settings/McpSignInPage";
+import { Show } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import {
   CONNECT_GLOBALS,
@@ -39,6 +41,7 @@ function SignInPlayground(props: SignInPlaygroundProps) {
     });
   };
   const link = () => (props.linkStage ? { stage: props.linkStage, copy: async () => undefined } : undefined);
+  const cancelSignIn = () => finish({ toolCount: 0, error: sourceText("error.backend.mcpSignInCancelled") });
   const page = () => {
     const tabId = host.pages[subject.config.url];
     return tabId ? { runtime: host.runtime, tabId, clipboard: true } : undefined;
@@ -49,13 +52,22 @@ function SignInPlayground(props: SignInPlaygroundProps) {
         open={stage.open()}
         subject={subject}
         hostName={props.hostName}
-        page={page()}
         link={link()}
-        onCancelSignIn={() => finish({ toolCount: 0, error: sourceText("error.backend.mcpSignInCancelled") })}
+        onCancelSignIn={cancelSignIn}
         onTest={test}
         onConnected={stage.onConnected}
         onCancel={stage.close}
       />
+      <Show when={page()}>
+        {(source) => (
+          <McpSignInPageDialog
+            name={subject.name}
+            hostName={props.hostName ?? ""}
+            page={source()}
+            onCancel={cancelSignIn}
+          />
+        )}
+      </Show>
     </ConnectStage>
   );
 }

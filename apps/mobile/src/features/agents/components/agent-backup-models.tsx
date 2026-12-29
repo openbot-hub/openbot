@@ -13,6 +13,7 @@ import {
   withAgentBackupSwitchPercent,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
+import { agentOwnModel } from "@openbot/team-client/backup-model-copies";
 import { useQuery } from "@tanstack/react-query";
 import { router, useNavigation } from "expo-router";
 import { Typography } from "heroui-native";
@@ -20,6 +21,7 @@ import { type ReactNode, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { useAgentAdminSettings } from "@/features/agents/components/agent-access-fields";
+import { AgentBackupModelsCopy } from "@/features/agents/components/agent-backup-models-copy";
 import { type AgentHostFieldsProps, useAgentHostRecord } from "@/features/agents/components/agent-host-fields";
 import { useProviderAccountName, useProviderAccounts } from "@/features/agents/components/agent-runtime-fields";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -37,6 +39,7 @@ import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { LoadFailedView, RetryLine, UnavailableView } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
+import { movedTo } from "@/shared/lib/moved-to";
 import { useText } from "@/shared/lib/text";
 import { ArrowLeftRight, ChevronDown, ChevronUp, Plus, Trash2 } from "@/shared/ui/icons";
 
@@ -48,11 +51,9 @@ interface BackupModelOption {
   blocked: boolean;
 }
 
-type BackupModelsProps = AgentHostFieldsProps;
-
 const SWITCH_AT_LIMIT = 0;
 
-function useAgentBackupModels(props: BackupModelsProps) {
+function useAgentBackupModels(props: AgentHostFieldsProps) {
   const workspace = useMobileWorkspaceActions();
   const canManage = useMobileWorkspaceSelector((current) => current.canManageAgentBackupModels(props.agent.serverId));
   const record = useAgentHostRecord<AgentBackupModelSettings, Pick<AgentBackupModelSettings, "backupModels">>(
@@ -75,7 +76,7 @@ function useBackupModelSummary() {
   };
 }
 
-export function AgentBackupModelsRow(props: BackupModelsProps) {
+export function AgentBackupModelsRow(props: AgentHostFieldsProps) {
   const { t } = useText();
   const summary = useBackupModelSummary();
   const { current } = useAgentBackupModels(props);
@@ -99,14 +100,6 @@ export function AgentBackupModelsRow(props: BackupModelsProps) {
       <Typography.Paragraph>{t("mobile.agent.backupModels.title")}</Typography.Paragraph>
     </SettingsRow>
   );
-}
-
-function move<T>(list: readonly T[], index: number, by: -1 | 1): T[] {
-  const item = list[index];
-  const other = index + by;
-  if (item === undefined || other < 0 || other >= list.length) return [...list];
-  const rest = list.filter((_, position) => position !== index);
-  return [...rest.slice(0, other), item, ...rest.slice(other)];
 }
 
 function choiceKey(choice: AgentModelChoice): string {
@@ -173,7 +166,7 @@ function useBackupModelOptions(
   return { option, all };
 }
 
-function useBackupModelEditor(props: BackupModelsProps) {
+function useBackupModelEditor(props: AgentHostFieldsProps) {
   const { agent, available } = props;
   const workspace = useMobileWorkspaceActions();
   const canChangeSwitchPercent = useMobileWorkspaceSelector((state) =>
@@ -204,14 +197,17 @@ function useBackupModelEditor(props: BackupModelsProps) {
   const ownAccount =
     accounts?.agents.find((entry) => entry.agentId === agent.id)?.accountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
   const own: AgentModelChoice | null =
-    current.usageLimitReturn ??
-    (agent.provider && agent.model
-      ? {
-          provider: agent.provider,
-          model: agent.model,
-          ...(ownAccount === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: ownAccount }),
-        }
-      : null);
+    agent.provider && agent.model
+      ? agentOwnModel(
+          {
+            provider: agent.provider,
+            model: agent.model,
+            ...(ownAccount === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: ownAccount }),
+            pendingRuntime: agent.pendingRuntime,
+          },
+          current.usageLimitReturn,
+        )
+      : current.usageLimitReturn;
   const ownModel = own
     ? (models.data?.find((candidate) => candidate.provider === own.provider && candidate.id === own.model)?.name ??
       own.model)
@@ -224,7 +220,9 @@ function useBackupModelEditor(props: BackupModelsProps) {
       switchPercent,
       canChangeSwitchPercent,
       order,
+      own,
       ownModel,
+      backupModels: current.backupModels,
       entries: order.map((choice) => option(choice, true)),
       addable: all(own ? [own, ...order] : order).filter(
         (candidate) =>
@@ -261,7 +259,7 @@ function EditorStatus({
   available,
 }: {
   status: ReturnType<typeof useBackupModelEditor>["status"];
-  server: BackupModelsProps["server"];
+  server: AgentHostFieldsProps["server"];
   available: boolean;
 }) {
   const { t } = useText();
@@ -280,7 +278,7 @@ function EditorStatus({
   return <Typography.Paragraph>{t("mobile.agent.edit.loading")}</Typography.Paragraph>;
 }
 
-export function AgentBackupModelsPage(props: BackupModelsProps) {
+export function AgentBackupModelsPage(props: AgentHostFieldsProps) {
   const { agent, available } = props;
   const { t, format } = useText();
   const { theme } = useUniwind();
@@ -394,13 +392,13 @@ export function AgentBackupModelsPage(props: BackupModelsProps) {
                 {iconButton(
                   t("mobile.agent.backupModels.moveUp", { model: entry.label }),
                   !enabled || index === 0,
-                  () => void save({ order: move(order, index, -1) }),
+                  () => void save({ order: movedTo(order, entry.choice, index - 1) }),
                   <ChevronUp size={20} color={String(muted)} />,
                 )}
                 {iconButton(
                   t("mobile.agent.backupModels.moveDown", { model: entry.label }),
                   !enabled || index === entries.length - 1,
-                  () => void save({ order: move(order, index, 1) }),
+                  () => void save({ order: movedTo(order, entry.choice, index + 1) }),
                   <ChevronDown size={20} color={String(muted)} />,
                 )}
                 {iconButton(
@@ -449,11 +447,20 @@ export function AgentBackupModelsPage(props: BackupModelsProps) {
         ) : null}
       </SettingsSection>
       <SaveError error={error} cause={errorCause} />
+      {editor.own && editor.backupModels ? (
+        <AgentBackupModelsCopy
+          agent={agent}
+          own={editor.own}
+          ownModel={ownModel}
+          backupModels={editor.backupModels}
+          enabled={enabled}
+        />
+      ) : null}
     </>
   );
 }
 
-export function AgentBackupModelPicker(props: BackupModelsProps) {
+export function AgentBackupModelPicker(props: AgentHostFieldsProps) {
   const { available } = props;
   const { t } = useText();
   const navigation = useNavigation();

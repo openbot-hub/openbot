@@ -36,6 +36,12 @@ interface AgentDatabaseIntegrityCheck {
   databasePath: string;
 }
 
+interface AgentDatabaseReadAhead {
+  kind: "read-ahead";
+  id: number;
+  databasePath: string;
+}
+
 interface AgentDatabaseIndexCheck {
   kind: "index-check";
   id: number;
@@ -46,6 +52,7 @@ export type AgentDatabaseRequest =
   | AgentDatabaseStatement
   | AgentDatabaseClose
   | AgentDatabaseIntegrityCheck
+  | AgentDatabaseReadAhead
   | AgentDatabaseIndexCheck;
 
 export type AgentDatabaseRequestInput = Omit<AgentDatabaseStatement, "id"> | Omit<AgentDatabaseClose, "id">;
@@ -72,7 +79,13 @@ export interface AgentDatabaseHostReady {
   kind: "ready";
 }
 
-export type AgentDatabaseHostMessage = AgentDatabaseResponse | AgentDatabaseHostReady;
+export interface DatabaseReadProgress {
+  kind: "read-progress";
+  readBytes: number;
+  totalBytes: number;
+}
+
+export type AgentDatabaseHostMessage = AgentDatabaseResponse | AgentDatabaseHostReady | DatabaseReadProgress;
 
 export const AGENT_DATABASE_LIMITS = {
   maxSqlLength: 20_000,
@@ -93,8 +106,6 @@ export const AGENT_DATABASE_LIMITS = {
   queueWaitMs: 50_000,
   busyTimeoutMs: 2_000,
 } as const;
-
-export const AGENT_DATABASE_SCHEMA_VERSION = 1;
 
 export const AGENT_DATABASE_METADATA_TABLE = "openbot_metadata";
 

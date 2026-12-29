@@ -13,19 +13,25 @@ import { redactSecrets } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { AgentStore } from "../agent-store";
+import type { ThreadWork } from "../agent-tasks/agent-tasks";
 import type { AgentThreadRecord, ThreadListPosition } from "../agent-threads/agent-thread-store";
 import { HistoryReferenceUnavailable, type TurnProgressNote } from "../database/agent-history-queries";
 import type { ProviderSession } from "../database/provider-sessions";
-import { stoppedBeforeStart } from "./delivery-content";
+import { stoppedBeforeStart, TASK_HOLD_REASON } from "./delivery-content";
 import { capturedNote } from "./handoff-tool-steps";
-import { openBotToolResult } from "./routine-tools";
+import { openBotToolResult } from "./openbot-tool-result";
 import { type ToolOperationFailed, toolStep } from "./tool-operation";
 
 export const MAIN_CHAT_TASK_ID = "main";
 const THREADS_RESULT_CHARACTERS = 8_000;
+const EXTERNAL_CHATS_LIMIT = 10;
+const EXTERNAL_CHATS_KEPT = 3;
+const EXTERNAL_CHATS_HINT =
+  "externalChats are your chat app conversations, not in threads: read one with openbot.messaging_history and its connection and place before you say what arrived there. A failed read is not an empty chat. messaging_list_places lists every place.";
 const RELATIVE_BOUND = /^(\d{1,4})([mhdw])$/;
 const DATE_BOUND = /^(\d{4})-(\d{2})-(\d{2})$/;
-const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+const ISO_TIME = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}/;
+const REAL_DAY = z.iso.date();
 const UNIT_MS: Readonly<Record<string, number>> = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
 
 function windowBound(text: string, now: number): string | null {
@@ -38,7 +44,7 @@ function windowBound(text: string, now: number): string | null {
     const day = new Date(Number(date[1]), Number(date[2]) - 1, Number(date[3]));
     return day.getDate() === Number(date[3]) && day.getMonth() === Number(date[2]) - 1 ? day.toISOString() : null;
   }
-  const time = ISO_TIME.test(text) ? Date.parse(text) : Number.NaN;
+  const time = REAL_DAY.safeParse(ISO_TIME.exec(text)?.[1]).success ? Date.parse(text) : Number.NaN;
   return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
 
@@ -90,6 +96,8 @@ const SEARCH_ALL_CHARACTERS = 8_000;
 const SEARCH_SCAN_ROWS = 200;
 const SEARCH_SCAN_BUDGET = 2_000;
 const SEARCH_TERMS = /"([^"]+)"|(\S+)/gu;
+const SENT_TO_TEAMMATE_SHOWN =
+  "A message to a teammate, not a reply to the user. The chat shows it only as a closed row, which can be inside a closed group of rows.";
 
 function searchTerms(query: string): string[] {
   return [...query.toLowerCase().matchAll(SEARCH_TERMS)].flatMap((match) => {
@@ -275,6 +283,12 @@ function cursorRefused(argument: "cursor" | "before" | "query" | "taskId", messa
   return new z.ZodError([{ code: "custom", path: [argument], input: undefined, message }]);
 }
 
+function refusePastEnd(argument: "offset" | "workStepsOffset", offset: number, length: number): void {
+  if (offset <= length) return;
+  const message = `This is past the end. It counts characters, and this text has ${length}. Use 0 to read from the start.`;
+  throw new z.ZodError([{ code: "custom", path: [argument], input: offset, message }]);
+}
+
 function sameSearch(left: string, right: string): boolean {
   return JSON.stringify(searchTerms(left).sort()) === JSON.stringify(searchTerms(right).sort());
 }
@@ -330,9 +344,49 @@ const WAITING_SEARCH_CHARACTERS = 400;
 const WAITING_HINT =
   "The user sent these messages in that chat. They wait in its queue and start by themselves: do not do their work here.";
 
+const OWN_CHAT_WAITING_NOTE =
+  "Messages from agents, such as replies of teammates, wait for this chat. This result does not show them. OpenBot gives them to you by itself after this turn ends, so do not check for them again: finish the work that does not need them, then end your turn.";
+
+function stateNote({ state, hold, outcome }: ThreadWork): string {
+  const note =
+    state === "running"
+      ? "This chat works now. A message from an agent and the steps of the current turn show here only when that turn ends, so a missing entry does not mean that the chat is stuck."
+      : `A message waits in the queue of this chat${hold ? `: it ${TASK_HOLD_REASON[hold]}` : ""}. OpenBot starts it by itself, so do not send it again.`;
+  return outcome ? `${note} The answers here are from earlier turns.` : note;
+}
+
+interface ThreadProgress {
+  running?: true;
+  waitingAgentMessages?: number;
+  outcome?: string | null;
+  previousOutcome?: string | null;
+  openWork?: string;
+}
+
+function isUnfinished({ state }: ThreadWork): boolean {
+  return state === "running" || state === "queued";
+}
+
+function threadProgress(work: ThreadWork | null): ThreadProgress {
+  if (!work) return {};
+  const { state, outcome, waitingAgentMessages, openWork } = work;
+  const result = isUnfinished(work) ? { previousOutcome: outcome } : { outcome };
+  return {
+    ...(state === "running" ? { running: true as const } : {}),
+    ...(waitingAgentMessages ? { waitingAgentMessages } : {}),
+    ...(outcome ? result : {}),
+    ...(openWork && !isUnfinished(work) ? { openWork } : {}),
+  };
+}
+
+interface UnfinishedWork extends ThreadProgress {
+  stateNote?: string;
+}
+
 interface HistoryToolOptions {
   waitingMessages?(agentId: string, threadId: string): readonly WaitingMessage[];
-  taskWorks?(task: AgentThreadRecord): boolean;
+  waitingAgentMessages?(agentId: string, threadId: string): number;
+  threadWork?(threadId: string): ThreadWork | null;
   store: AgentStore;
   redact(text: string): string;
   capturedSteps(session: ProviderSession): Effect.Effect<Map<string, string> | null, ToolOperationFailed>;
@@ -343,16 +397,25 @@ interface HistoryToolOptions {
     limit: number,
     last: ThreadListPosition | null,
   ): readonly AgentThreadRecord[];
+  externalChats?(agentId: string): readonly ExternalChatEntry[];
 }
 
-interface ThreadEntry {
+export interface ExternalChatEntry {
+  platform: string;
+  name: string;
+  connection: string;
+  place: string;
+  lastActivityAt: string;
+  stopped?: string;
+  unreadable?: string;
+}
+
+interface ThreadEntry extends ThreadProgress {
   taskId: string;
   title: string;
   kind?: "chat" | "routine" | "branch";
   archived?: true;
   current?: true;
-  running?: true;
-  outcome?: string;
   lastActivityAt: string | null;
   lastRequest?: string;
   lastReply?: string;
@@ -388,6 +451,7 @@ interface HistoryEntry {
   messageId: string;
   author: string;
   sentTo?: string[];
+  shown?: string;
   createdAt: string;
   answeredBy?: { id: string; name: string };
   status?: "interrupted" | "failed" | "notStarted";
@@ -419,6 +483,7 @@ export class HistoryTools {
     agentId: string,
     currentThreadId: string,
     args: unknown,
+    scope: { externalChats: boolean } = { externalChats: true },
   ) {
     const input = yield* toolStep(() => searchSchema.parse(args ?? {}));
     if (input.query !== undefined || input.taskId !== undefined)
@@ -451,8 +516,7 @@ export class HistoryTools {
           ...(kind ? { kind } : {}),
           ...(record?.closedAt ? { archived: true as const } : {}),
           ...(threadId === currentThreadId ? { current: true as const } : {}),
-          ...(record && this.#options.taskWorks?.(record) ? { running: true as const } : {}),
-          ...(record?.outcome ? { outcome: record.outcome } : {}),
+          ...(record ? threadProgress(this.#threadWork(threadId)) : {}),
           lastActivityAt: activity.sort().at(-1) ?? null,
           ...(lastRequest && lastRequest !== title ? { lastRequest } : {}),
           ...(reply ? { lastReply: excerptText(redact(reply.text), REPLY_EXCERPT) } : {}),
@@ -467,13 +531,19 @@ export class HistoryTools {
       const page = records
         .slice(0, limit - (mainShown ? 1 : 0))
         .map((record) => ({ record, entry: entry(record.taskId, record.threadId, record) }));
-      return { main: mainShown, page, more: records.length > page.length };
+      const chats =
+        scope.externalChats && input.cursor === undefined ? (this.#options.externalChats?.(agentId) ?? []) : [];
+      const external = chats
+        .slice(0, EXTERNAL_CHATS_LIMIT)
+        .map((chat) => ({ ...chat, name: excerptText(redact(chat.name), REQUEST_EXCERPT) }));
+      return { main: mainShown, page, external, externalTotal: chats.length, more: records.length > page.length };
     });
-    const { main, page } = listed;
+    const { main, page, external, externalTotal } = listed;
     let more = listed.more;
     const answer = () => {
       const last = page.at(-1)?.record;
       return openBotToolResult({
+        ...this.#ownChatWaiting(agentId, currentThreadId),
         now: new Date(now).toISOString(),
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
         threads: [...(main ? [main] : []), ...page.map((item) => item.entry).filter(shown)].sort((left, right) =>
@@ -483,12 +553,21 @@ export class HistoryTools {
         ...(more
           ? { nextCursor: listCursor(after, last ? { updatedAt: last.updatedAt, threadId: last.threadId } : null) }
           : {}),
-        next: more
-          ? "Send nextCursor as cursor, with no query, for older chats. history_read with a taskId reads one."
-          : "history_read with a taskId reads one.",
+        ...(external.length > 0 ? { externalChats: external } : {}),
+        ...(external.length < externalTotal ? { moreExternalChats: true } : {}),
+        next: [
+          more
+            ? "Send nextCursor as cursor, with no query, for older chats. history_read with a taskId reads one."
+            : "history_read with a taskId reads one.",
+          ...(external.length > 0 ? [EXTERNAL_CHATS_HINT] : []),
+        ].join(" "),
       });
     };
     let result = answer();
+    while (JSON.stringify(result).length > THREADS_RESULT_CHARACTERS && external.length > EXTERNAL_CHATS_KEPT) {
+      external.pop();
+      result = answer();
+    }
     while (JSON.stringify(result).length > THREADS_RESULT_CHARACTERS && page.length > (main ? 0 : 1)) {
       page.pop();
       more = true;
@@ -503,7 +582,35 @@ export class HistoryTools {
     tool: string,
     args: unknown,
     currentThreadId: string | null = null,
-  ) => this.#page(agentId, threadId, tool, args, currentThreadId).pipe(Effect.map(openBotToolResult));
+  ) =>
+    Effect.suspend(() =>
+      this.#page(
+        agentId,
+        threadId,
+        tool,
+        args,
+        currentThreadId,
+        SEARCH_SCAN_BUDGET,
+        threadId === currentThreadId ? this.#ownChatWaiting(agentId, threadId) : this.#unfinishedWork(threadId),
+      ),
+    ).pipe(Effect.map(openBotToolResult));
+
+  #threadWork(threadId: string): ThreadWork | null {
+    const work = this.#options.threadWork?.(threadId) ?? null;
+    return work?.openWork ? { ...work, openWork: this.#options.redact(redactSecrets(work.openWork)) } : work;
+  }
+
+  #ownChatWaiting(agentId: string, threadId: string): UnfinishedWork {
+    const waitingAgentMessages = this.#options.waitingAgentMessages?.(agentId, threadId) ?? 0;
+    return waitingAgentMessages > 0 ? { waitingAgentMessages, stateNote: OWN_CHAT_WAITING_NOTE } : {};
+  }
+
+  #unfinishedWork(threadId: string): UnfinishedWork {
+    const work = this.#threadWork(threadId);
+    if (!work) return {};
+    if (!isUnfinished(work)) return work.openWork ? { openWork: work.openWork } : {};
+    return { ...threadProgress(work), stateNote: stateNote(work) };
+  }
 
   #waitingMessages(agentId: string, threadId: string, currentThreadId: string | null): readonly WaitingMessage[] {
     return threadId === currentThreadId ? [] : (this.#options.waitingMessages?.(agentId, threadId) ?? []);
@@ -527,6 +634,7 @@ export class HistoryTools {
       const attachments = message.attachments.map((file) => redact(file.name));
       const match = searchMatch([text, ...attachments].join("\n"), terms);
       if (match < 0) return [];
+      refusePastEnd("offset", offset, text.length);
       const start = terms.length && match < text.length ? Math.max(0, match - 100) : offset;
       const excerpt = text.slice(start, start + size);
       return [
@@ -563,7 +671,7 @@ export class HistoryTools {
     ];
     if (!ordered.some((conversation) => conversation.threadId === currentThreadId))
       ordered.unshift({ taskId: null, threadId: currentThreadId, record: null });
-    const result: {
+    const result: UnfinishedWork & {
       messages: HistoryEntry[];
       waiting?: WaitingEntry[];
       waitingNote?: string;
@@ -575,6 +683,7 @@ export class HistoryTools {
       partlySearched?: string[];
       next: string;
     } = {
+      ...this.#ownChatWaiting(agentId, currentThreadId),
       messages: [],
       more: capped,
       searched: 0,
@@ -704,7 +813,8 @@ export class HistoryTools {
     tool: string,
     args: unknown,
     currentThreadId: string | null,
-    scanBudget: number = SEARCH_SCAN_BUDGET,
+    scanBudget: number,
+    unfinishedWork: UnfinishedWork = {},
   ) {
     const search = tool === "history_search" ? yield* toolStep(() => searchSchema.parse(args)) : null;
     const read = search ? null : yield* toolStep(() => readSchema.parse(args));
@@ -740,6 +850,7 @@ export class HistoryTools {
     const waitingRead = waitingMessages.filter((message) => message.id === read?.messageId);
     if (waitingRead.length > 0)
       return {
+        ...unfinishedWork,
         messages: [],
         waiting: this.#waitingEntries(waitingRead, [], WAITING_READ_CHARACTERS, read?.offset),
         waitingNote: WAITING_HINT,
@@ -784,7 +895,7 @@ export class HistoryTools {
           query: query ?? null,
         }),
       ).toString("base64url");
-    const result: {
+    const result: UnfinishedWork & {
       messages: HistoryEntry[];
       waiting?: WaitingEntry[];
       waitingNote?: string;
@@ -793,6 +904,7 @@ export class HistoryTools {
       searched?: number;
       next?: string;
     } = {
+      ...unfinishedWork,
       messages: [],
       nextCursor: null,
       order: "newest-first",
@@ -887,7 +999,7 @@ export class HistoryTools {
         continue;
       }
       let offset = read?.offset ?? 0;
-      if (offset > text.length) throw new Error(sourceText("error.agent.historyUnavailable"));
+      refusePastEnd("offset", offset, text.length);
       if (search) offset = match < text.length ? Math.max(0, match - 100) : 0;
       const excerpt = text.slice(offset, offset + (search ? 400 : 12000));
       const sentTo = message.exchange?.direction === "outgoing" ? message.exchange.recipientAgentIds : null;
@@ -895,7 +1007,7 @@ export class HistoryTools {
       const entry: HistoryEntry = {
         messageId: message.id,
         author: sentTo ? "assistant" : message.author,
-        ...(sentTo ? { sentTo } : {}),
+        ...(sentTo ? { sentTo, shown: SENT_TO_TEAMMATE_SHOWN } : {}),
         createdAt: message.createdAt,
         ...(answeredBy ? { answeredBy: { id: answeredBy.id, name: redact(answeredBy.name) } } : {}),
         ...(row.beforeReset ? { beforeNewChat: true as const } : {}),
@@ -945,7 +1057,7 @@ export class HistoryTools {
         const steps = turnId ? turnSteps.get(turnId) : undefined;
         const stepText = redact(steps ?? "Captured work steps are unavailable.");
         const stepOffset = read.workStepsOffset ?? 0;
-        if (stepOffset > stepText.length) throw new Error(sourceText("error.agent.historyUnavailable"));
+        refusePastEnd("workStepsOffset", stepOffset, stepText.length);
         let size = Math.min(4000, stepText.length - stepOffset);
         while (JSON.stringify(JSON.stringify(stepText.slice(stepOffset, stepOffset + size))).length > 6000)
           size = Math.floor(size / 2);

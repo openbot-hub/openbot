@@ -1,9 +1,12 @@
 import {
+  type ConversationSubagent,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   githubConnectorAccountsState,
   isAgentMemoryAppServerId,
+  isRoutineRun,
   LOCAL_SERVER_ID,
   type McpServerAccess,
+  type RoutineRunFields,
   type ServerSummary,
   type SpreadsheetFileTarget,
 } from "@openbot/contracts/ipc";
@@ -47,6 +50,7 @@ import type {
   SpreadsheetCellEditing,
 } from "@openbot/ui/features/conversation/SpreadsheetFilePreview";
 import { SubagentPanel } from "@openbot/ui/features/conversation/Subagents";
+import { agentThreadHoldText } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import { ThreadsPane } from "@openbot/ui/features/conversation/threads/ThreadsPane";
 import { VoicePill } from "@openbot/ui/features/conversation/VoicePill";
 import { McpSignInRelayDialog } from "@openbot/ui/features/settings/McpSignInPage";
@@ -63,7 +67,7 @@ import {
 } from "../../components/side-panel-width";
 import { reportNotification } from "../../error-reports";
 import { usePlatform } from "../../platform";
-import { deviceQuoteShortcut } from "../../send-shortcut-preference";
+import { deviceQuoteShortcut, deviceSendShortcut } from "../../send-shortcut-preference";
 import { serverAgentTemplatePublishCalls } from "../agent-templates/agent-templates-port";
 import { createPublishAgent } from "../agent-templates/PublishAgent";
 import { desktopBrowserProfileCalls } from "../browser/browser-profiles-port";
@@ -72,7 +76,12 @@ import type { AgentFilesOptions } from "../files/AgentFilesSettings";
 import type { ChatFilesSource } from "../files/ChatFilesPanel";
 import { canManageStorage, serverHasChannelStorage, serverHasStorage } from "../files/storage-usage";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
-import { serverCanAdminister, serverCanManageMcp, serverSupportsCapability } from "../servers/server-capabilities";
+import {
+  serverCanAdminister,
+  serverCanManageMcp,
+  serverHidesWebhookRoutines,
+  serverSupportsCapability,
+} from "../servers/server-capabilities";
 import { MeetModelSetting } from "../settings/MeetModelSetting";
 import { codexLiveAccess } from "../speech/codex-live-access";
 import { speechPort } from "../speech/speech-port";
@@ -87,6 +96,7 @@ import { type AgentNotificationLevelCalls, conversationRuntime } from "./convers
 import { useConversationViewScope } from "./conversation-scope";
 import { agentSkillsMode } from "./installed-skills-source";
 import { codexKnownMissing, rememberCodexMissing } from "./live-voice-fallback";
+import { ownChatColor } from "./own-chat-color";
 import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
 import type { RoutineResultsCalls } from "./routines-port";
 import { pageTabsShown, showPageTabs } from "./side-panel-page-tabs";
@@ -215,6 +225,7 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
     serverId,
     agentName: () => pillAgent()?.name,
     end: () => controller.voiceSessions.stop(chat),
+    keepWords: (words: string) => keepSpokenWords(chat, serverId, words),
   };
   const conversation = controller.voiceSessions.open(chat, kind, (startMuted) => {
     if (kind === "codex-live")
@@ -224,7 +235,6 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
     if (kind === "gemini-live")
       return createGeminiLiveConversation({
         ...live,
-        keepWords: (words) => keepSpokenWords(chat, serverId, words),
         ...(ports?.gemini ? { port: ports.gemini } : {}),
       });
     return startVoiceConversation(chat, startMuted);
@@ -264,6 +274,12 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
       )}
     </Show>
   );
+}
+
+interface OpenSubagent {
+  cardId: string;
+  subagent: ConversationSubagent;
+  left?: true;
 }
 
 export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLButtonElement) => void) | undefined }) {
@@ -645,7 +661,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     ...(terminalAvailable() ? (["terminal"] as const) : []),
     ...(props.agent || channel ? (["settings"] as const) : []),
   ]);
-  const panelSubagent = createMemo(() => {
+  const openSubagent = createMemo<OpenSubagent | undefined>((last) => {
     const subagentId = panelSubagentId();
     if (!subagentId) return undefined;
     const threads = props.threads;
@@ -653,12 +669,15 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
       (tab) => threads?.side.thread(tab.id)?.conversation?.messages ?? [],
     );
     const openThreadMessages = threads?.conversation?.messages ?? [];
+    let cardStays = false;
     for (const messages of [props.messages, openThreadMessages, ...sideMessages])
       for (let index = messages.length - 1; index >= 0; index -= 1) {
-        const found = messages[index]?.subagents?.find((subagent) => subagent.id === subagentId);
-        if (found) return found;
+        const card = messages[index];
+        const subagent = card?.subagents?.find((candidate) => candidate.id === subagentId);
+        if (card && subagent) return { cardId: card.id, subagent };
+        if (card?.subagents && card.id === last?.cardId) cardStays = true;
       }
-    return undefined;
+    return cardStays && last?.subagent.id === subagentId ? { ...last, left: true } : undefined;
   });
   const teammateThreadTitle = () => {
     const target = panelTeammateThread();
@@ -682,9 +701,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                 .storage.openLocation({ agentId })
                 .catch((error) =>
                   actionToast.error(t("conversation.panels.openWorkspaceFailed"), {
-                    ...{
-                      description: errorMessage(error, t("conversation.panels.tryAgain")),
-                    },
+                    description: errorMessage(error, t("conversation.panels.tryAgain")),
                     report: { operation: "turn", source: "action", cause_code: classifyFailure(error) },
                   }),
                 )
@@ -770,6 +787,17 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     const opened = (await props.threads?.onOpenRoutineThread(routineId)) ?? false;
     if (opened) setActiveRightPanel("none");
     return opened;
+  };
+  const queuedRoutineRunNote = (run: RoutineRunFields): string | null => {
+    const threads = props.threads;
+    const deliveryId = isRoutineRun(run) ? run.deliveryId : null;
+    if (!threads || !deliveryId) return null;
+    const task = threads.tasks.find((candidate) =>
+      candidate.queuedMessages.some((message) => message.deliveryId === deliveryId),
+    );
+    if (!task) return null;
+    const compacting = threads.side.thread(task.id)?.contextState?.compaction?.status === "running";
+    return agentThreadHoldText(task, threads.limit, t, compacting);
   };
   const sidePanelResizer = (controls: string) => (
     <PanelResizer
@@ -930,6 +958,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
         <SideQuestionPanel
           agent={agent()}
           bubbleStyle={bubbleStyle()}
+          ownChatColor={ownChatColor(props)}
           agents={props.agents}
           exchanges={sideQuestion().exchanges}
           skills={installedSkills()}
@@ -938,6 +967,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
           error={sideQuestion().error}
           draft={sideQuestion().draft}
           focusRequest={sideQuestion().focusRequest}
+          sendShortcut={deviceSendShortcut(props.platform)}
           onDraftChange={setSideQuestionDraft}
           onAsk={askSideQuestion}
           onClosePanel={() => closeSidePanelPane("question")}
@@ -1101,7 +1131,8 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   );
   const subagentPane = (split: boolean) => (
     <SubagentPanel
-      subagent={panelSubagent()}
+      subagent={openSubagent()?.subagent}
+      left={openSubagent()?.left}
       agentName={props.agent?.name ?? ""}
       onClosePanel={() => closeSidePanelPane("subagent")}
       resizer={paneResizer(split, "subagent-panel")}
@@ -1177,6 +1208,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               providerHistoryDeleted={serverSupportsCapability(props.server, AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY)}
               remoteClient={Boolean(props.runtime)}
               localHost={props.server?.kind === "local"}
+              webhookRoutinesHidden={serverHidesWebhookRoutines(props.server)}
               routineCards={serverSupportsCapability(props.server, "routine-cards-v1")}
               routineRunPlace={
                 props.server?.kind === "remote" && serverSupportsCapability(props.server, "routine-run-place-v1")
@@ -1228,6 +1260,8 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               busyMessageDefaultIsHost={props.server?.kind === "remote"}
               newChatEditable={props.server?.kind === "local" || props.remoteNewChatLoaded === true}
               quickAcknowledgementEditable={props.server?.kind === "local" || props.remotePlanCardLoaded === true}
+              autoContinueEditable={props.server?.kind === "local" || props.remoteAutoContinueLoaded === true}
+              compactionSizeEditable={props.server?.kind === "local" || props.remoteCompactionSizeLoaded === true}
               builtinMemoryEditable={
                 !memorySourceEditable() && (props.server?.kind === "local" || props.remoteBuiltinMemoryLoaded === true)
               }
@@ -1240,6 +1274,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               backupModelsEditable={props.server?.kind === "local" || props.remoteBackupModelsLoaded === true}
               backupModelEffortEditable={serverCanAdminister(props.server, "agent-backup-model-effort-v1")}
               backupSwitchPercentEditable={serverCanAdminister(props.server, "agent-backup-switch-percent-v1")}
+              backupModelCalls={props.backupModelCalls}
               usageLimited={props.usageLimited}
               providerFailed={props.providerFailed}
               defaultBusyMessageMode={props.defaultBusyMessageMode}
@@ -1324,6 +1359,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               onRoutineSelectionRequestHandled={handleRoutineSettingsRequest}
               onOpenRoutineRun={props.onOpenSearchMessage ? openRoutineRunMessage : undefined}
               onOpenRoutineThread={props.threads ? openRoutineThread : undefined}
+              queuedRoutineRunNote={props.threads ? queuedRoutineRunNote : undefined}
               files={agentFiles(props.server, agent().id)}
               eventRoutines={desktopChatEventRoutinesApi(props.server, props.runtime)}
               routines={props.runtime?.routines}

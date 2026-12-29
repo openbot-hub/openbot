@@ -194,7 +194,7 @@ migrations to a local main D1 and a local `openbot-hosts`, and writes
   - `HOST_D1_MODE` `off` with the production `TRUTH_ADD_BACK_CUTS`, and `HOST_D1_MODE` `off` with
     `host-d1-read`.
   - `shadow` with no `HOST_DB`.
-- `truthAddBackCuts` gives the same 16 cuts for the production `TRUTH_ADD_BACK_CUTS` (read from
+- `truthAddBackCuts` gives the same cuts for the production `TRUTH_ADD_BACK_CUTS` (read from
   `wrangler.jsonc`) with and without `host-d1-compare`, and with `host-d1-read` in place of it. The
   production value has `host-d1-write`.
 - `HOST_D1_MODE` takes precedence over `TRUTH_ADD_BACK_CUTS`. An empty `HOST_D1_MODE` uses
@@ -298,7 +298,21 @@ databases (`d1SplitMode`), and the host split accepts these values:
 | `read` | As `compare`. Also, while the copy is settled for the current epoch, the display reads that can be 3 minutes old (`hostD1DisplayReads`) go to `HOST_DB` through the request session. If `host_d1_state.truth` is still `host` (during a rollback from `write`), requests keep using `HOST_DB` until the cron completes rollback to `main`. |
 | `write` | The cron fences `main`, drains pending changes, verifies aggregates and flips `host_d1_state.truth` to `host` with `reverse = 1`. Requests and Durable Objects resolve `host_d1_state.truth` via `withHostD1Truth` (2 s TTL during transitions, 60 s TTL when settled, invalidated immediately on `host_d1_moved` with body-cloned retry on `fetch`). |
 
-Unknown values run as `off`. `bun run test:host-d1-dual-write` (`apps/auth-api/scripts/host-d1-dual-write-e2e.ts`) verifies pre-cutover safety, `tickHostD1` cutover, in-flight `host_d1_moved` retry (including caught 500s), settled 60 s caching, `AccountLive` dynamic truth rebuild, pre-rollback safety, `tickHostD1` rollback, in-flight rollback retry and unreachable-`HOST_DB` fallback rules. Production runs `host-d1-write` from the first deploy after 2026-12-20 (developer approval).
+Unknown values run as `off`. `bun run test:host-d1-dual-write` (`apps/auth-api/scripts/host-d1-dual-write-e2e.ts`) verifies pre-cutover safety, `tickHostD1` cutover, in-flight `host_d1_moved` retry (including caught 500s), settled 60 s caching, `AccountLive` dynamic truth rebuild, pre-rollback safety, `tickHostD1` rollback, in-flight rollback retry, the carried settled time and unreachable-`HOST_DB` fallback rules. Production runs `host-d1-write` from the first deploy after 2026-12-20 (developer approval).
+
+In write mode, the main Worker sends the time of its own settled `host_d1_state` read with the calls
+that it already makes to `AccountLive` (`hostList`, `sessionTruthRead`, `sessionTruthTicket`) and
+`HostState` (`readTruthSession`). The measured reads show that the colo cache does not serve most
+object calls, so without this time each object isolate reads the state from D1 itself.
+
+- `settledHostD1At` gives a time only from a live entry with the 60 s TTL, which comes from a D1 read
+  or the colo cache. A carried entry is not sent again.
+- `noteSettledHostD1` keeps the carried time for at most 58 s after the read. Thus an object forgets
+  the state no later than the 60 s limit, also with a clock difference of up to 2 s.
+- An isolate that sees `host_d1_moved`, a cron tick or an unsettled state ignores carried times for
+  2 minutes. A time that is absent, not a number, in the future or too old is ignored too.
+- The time is an optional last argument. An old objects Worker ignores it, and an old main Worker
+  does not send it, so the deploy order and a rollback of one Worker are safe.
 
 #### Why `TRUTH_ADD_BACK_CUTS`
 
@@ -418,7 +432,7 @@ Reads that stay on `hostD1` (the main D1), with the reason:
 | `request-auth.ts` (the account sessions, the mobile links and tickets, the devices list) | Sign-in, session and device checks. A new link or session must work at once, and a revoke must act at once. |
 | `remote-control-plane.ts`: session start, session tickets, resume claims, `sessionOpen`, host tickets, `findSignedInSession` (`SIGNED_IN_SESSION_SQL`) | Access decisions. A new host or session must pass its first check, and a removed member must be refused at once. |
 | `remote-control-plane.ts`: `hostCopyRows`, `#hostCopies`, `memberHostRows` | They fill and repair the host state object and the list copy, which keep the rows. An old row would stay in the copy. |
-| `remote-control-plane.ts`: `listHosts`, `listHostsWithTransfers`, `listMembers`, owner transfers | The host and member lists show a write of the same user (a new host, an invite, a removal, a transfer) at once. A 3-minute lag makes read-after-write worse. |
+| `remote-control-plane.ts`: `listHosts`, `listHostsWithTransfers`, `listMembers`, owner transfers | The host and member lists show a write of the same user (a new host, an invite, a removal, a transfer) at once. A 3-minute lag makes read-after-write worse. In `write` mode, `listMembers` can use a replica (see [Member list reads](#member-list-reads)). |
 | `billing-entitlement.ts`, `hosted-billing.ts`, `billing-service.ts` | Plan, storage and member limit decisions, and the billing state after a checkout. |
 | `credit-codes.ts`, `credit-service.ts`, `credit-spending.ts`, the credit media and Google apps credit services | Spend and redeem decisions. |
 | `license-service.ts` (`getState`) | `used` gates license seats, and the same state feeds the member and owner lists. |
@@ -503,6 +517,45 @@ bound is about 4.5%. The change reads use the primary key.
 A backfill copies up to 400 rows each minute, so it takes about (host rows / 400) minutes. For
 example, 400,000 rows take about 17 hours. This step did not count the production host rows (see
 [Not confirmed](#not-confirmed)). The change drain runs during the backfill too.
+
+## Member list reads
+
+`listMembers` first asks the `HostState` object of the host for the role of the reader
+(`MEMBERSHIP_TRUTH_MODE=read`). When the truth of the object comes from `HOST_DB`, the answer also
+has `host_bookmark`: the `HOST_DB` bookmark of the last truth that the object applied. The member
+read then uses a `HOST_DB` session that starts at the newer of that bookmark and the client bookmark,
+so a replica can answer. An invite acceptance, a role change, a removal and a host delete update the
+object in the same request. Thus the list shows each change that the object knows, and each write of
+the reader.
+
+An object whose truth comes from the main D1 (`truth_source` is `main`) has no such bookmark. Each
+membership change after the switch to `write` mode gives the object a `HOST_DB` truth, so this host
+has no change since the switch, and each replica has its members. The read then starts at the client
+bookmark, or at the nearest instance when there is none. On 2026-12-27, about 70% of the list reads
+were for hosts with no change since the switch on 2026-12-20. For a few seconds after a new switch, a
+replica can be behind the switch.
+
+With the `member-rows` cut, the object also gives the member rows, and this read does not run. With
+`member-rows-compare`, this read still gives the list. See
+[Member list rows](host-truth-shadow.md#member-list-rows).
+
+The read stays on the `HOST_DB` primary in these cases:
+
+- The role answer comes from the 60 s cache, because the object did not answer.
+- An older version of the object Worker answers.
+
+When the main D1 is the host truth (a rollback), the read ignores the bookmark, because it is a
+position in `HOST_DB`. The user names and pictures come from the main D1, as before.
+
+When the object could not get a membership change, a different reader can see the old list until the
+replica has the change. The role check of each action does not use this list.
+
+The reason is load: from 0.96.0 the desktop host reads this list each 5 minutes while a member is
+connected. On 2026-12-26 this was 2,401 of the 4,231 `HOST_DB` primary queries each minute.
+
+Most servers have only their owner. When the last read shows no other active member, the desktop host
+reads the list at most once an hour. A new member is still read when they connect, and the owner's own
+profile reaches the host through the account events.
 
 ## Bookmarks for each database
 
@@ -641,15 +694,14 @@ statement or batch that names a host table (`host-d1-tables.ts`) and a table of 
 
 - `HOST_D1_KEPT_STATEMENTS`: a write that must stay atomic while truth is on the main D1, with the
   plan for it.
-- `HOST_D1_PENDING_STATEMENTS`: a read that must still move. It is empty after this step.
 
-A kept entry can have `writeModeTest`: the name of the E2E script that proves the path that runs in
+Each kept entry has a `writeModeTest`: the name of the E2E script that proves the path that runs in
 `write` mode in place of the crossing. The crossing then runs only while truth is on the main D1.
 
 The scan fails when a crossing is not listed, when an entry does not match a statement, when a read
-is kept, when a `writeModeTest` has no E2E script or no package script, or when `HostD1Mode` has a
-`write` mode while a kept entry without `writeModeTest` or a pending entry remains. This last check
-is the guard for the host writes, as the mixed-batch check (`routedBatch`) is for Apps D1. It writes
+is kept, or when a `writeModeTest` has no E2E script or no package script. The type check refuses a
+kept entry without `writeModeTest`. This is the guard for the host writes, as the mixed-batch check
+(`routedBatch`) is for Apps D1. The scan writes
 `.openbot-build/host-d1-statements/report.json` with each crossing, its tables, its lines and its
 state.
 
@@ -664,7 +716,7 @@ These statements read one database now. The host part reads `dependencies.hosts`
 | `remote-control-plane.ts` | `validateResumeClaims`, `validateResumeClaimsBatch` | `remote_sessions`, `remote_memberships`, `remote_hosts` | `auth_sessions` | The session read gives `auth_session_hash`. One `sessionsSignedIn` read checks all claimed sessions. |
 | `remote-control-plane.ts` | `findSignedInSession` | `remote_sessions`, `remote_memberships`, `remote_hosts` | `auth_sessions`, `users` | The account read and the session read run in parallel, each on its own database, and join on the user and the account session hash. |
 | `remote-control-plane.ts` | `issueSessionTicket`, `sessionOpen` | `remote_sessions`, `remote_memberships`, `remote_hosts` | `auth_sessions` | The session read, then `sessionsSignedIn`. `sessionOpen` checks the replica pair first, then the primary pair. |
-| `remote-control-plane.ts` | `hostCopyRows`, `#hostCopies` | `remote_host_credentials`, `remote_sessions` | `auth_sessions` | `auth_live` is not a column. `hostCopyRows` reads the account session owners on the main D1 with the bookmark or `first-primary` of the session read, and sets `auth_live`. |
+| `remote-control-plane.ts` | `hostCopyRows`, `#hostCopies` | `remote_hosts`, `remote_sessions` | `auth_sessions` | `auth_live` is not a column. `hostCopyRows` reads the account session owners on the main D1 with the bookmark or `first-primary` of the session read, and sets `auth_live`. |
 | `d1-auth-repository.ts` | `redeemMobileAuthTicket` | `remote_hosts` | `team_auth_tickets` | The ticket read on the main D1, then `#bindingHost` when the ticket has a host. |
 | `d1-auth-repository.ts` | `redeemMobileConnectLink` | `mobile_connect_links`, `remote_hosts` | `auth_sessions` | The link and its host on the host database, then the desktop account session on the main D1. |
 | `d1-auth-repository.ts` | `listMobileAuthDevices` | `remote_memberships`, `remote_hosts` | `auth_sessions`, `mobile_auth_sessions` | With a host, the host check first. No row gives no devices. Then the devices read without the `EXISTS`. |
@@ -722,7 +774,7 @@ counts when the host reads are on `HOST_DB`, which needs the mode `write`.
 | Host list (`listHosts`, `listHostsWithTransfers`) with servers | 1 | 2, + 1 with a pending incoming transfer | 1-2 + 1 |
 | Host list of an account with no server | 1 | 1, + 1 with a pending incoming transfer | 0-1 + 1 |
 | `getServerEntitlement` (member limits, registration) | 1 | 2, in parallel | 1 + 1 |
-| Credit spend from a user wallet (`spenderAllowed`) | 1 | 2, in parallel | 1 + 1 |
+| Credit spend from a user wallet | 1 | 2, in parallel | 1 + 1 |
 | Credit spend from a server wallet | 1 | 1 | 0 + 1 |
 | Server usage report | 1 | 2, in parallel | 1 + 1 |
 | License state (`getState`) | 2 | 3-4 | 2 + 1-2 |
@@ -1073,7 +1125,7 @@ Failure and retry for each function:
   changes no row (the claim expired or another redeem won), the old session stays revoked.
 
   When step 1 revoked a session and step 2 or step 3 fails or changes no row, the redeem calls
-  `sessionTruth.changedNow` and `flushSessionRevocations` before it returns `invalid_claim`, as a
+  `sessionTruth.changedNow` and `flushSessionRevocations` before it returns `server_claim_invalid`, as a
   successful redeem does. So the session caches drop the old session at once. The server then has
   no live session until it redeems a claim:
 
@@ -1281,7 +1333,7 @@ These sites read the gate:
 - `request-auth.ts` gives it as `hostTruth` to `D1AuthRepository` (also the one of the contact
   message route), `CompanySignInService`, `SlackAppService` and `DiscordAppService`, and gives
   `hostD1Rows` as the host database of account deletion, the hosted site scope, the hosted site
-  service, the unlinked site adoption, `CreditMediaService` and `GoogleAppsCreditService`.
+  service, the unlinked site adoption, `CreditMediaService` and `GoogleAppsCreditsService`.
 - `AccountLive` (`account-live-object.ts`) gives it as `hostTruth` to its `D1AuthRepository`.
 - The five-minute cron gives `hostD1Rows` as the `hosts` database of the credit hold sweep
   (`CreditMediaService`) and of the credit grant sweep (`CreditGrants`).
@@ -1477,9 +1529,10 @@ These read-only reads of `RemoteControlPlane` read `HOST_DB` in `write` mode:
 - The pending transfer read of `pendingOwnerTransfer`. The sender read on `users` stays on the
   main D1.
 - `listHosts`, `listHostsWithTransfers` and `listMembers` already read their host rows from
-  `HOST_DB`.
-- The route lookup of `routeHost`: first a `HOST_DB` replica, then the `HOST_DB` primary when the
-  replica has no row. The route cache stays as before.
+  `HOST_DB`. `listMembers` can use a replica (see [Member list reads](#member-list-reads)).
+- The route lookup of `routeTarget`, with the ingress home and the hosted server row: first a
+  `HOST_DB` replica, then the `HOST_DB` primary when the replica has no row. The route cache stays
+  as before.
 - The guild reads of `issueDiscordRoute` and `validateDiscordRoute`.
 - The chat read of `issueTelegramRoute`.
 - The Slack, Discord, Telegram and webhook route reads of `issueIngressTickets`. With
@@ -1509,7 +1562,7 @@ they read `HOST_DB`:
   `HOST_DB` primary for each host that the replica finds. The primary step confirms each result,
   and the function writes nothing.
 - The `remote_hosts` read of `ingressHome`: first a `HOST_DB` replica, then the `HOST_DB` primary
-  when the replica has no row. The result only fills the route cache, as `routeHost` does.
+  when the replica has no row. The result only fills the route cache, as `routeTarget` does.
 - `SESSION_HOST_CANDIDATES_SQL` of `#sessionHostsFor` (`remote_sessions` and `remote_memberships`):
   first a `HOST_DB` replica, then the `HOST_DB` primary for the sessions that the replica does not
   find. The result only selects the host state objects to ask, and their answer decides if the
@@ -1535,7 +1588,7 @@ replica and primary steps as before.
 runs these functions with two databases. The host rows are only on `HOST_DB`, and the main D1 has
 no host rows. With the option, each check fails when the result is not the `HOST_DB` data or when
 the main D1 gets a read of a host table. A stale `HOST_DB` replica checks the primary step of
-`routeHost`, `signalHostsHomedElsewhere`, `ingressHome` and `#sessionHostsFor` (through
+`routeTarget`, `signalHostsHomedElsewhere`, `ingressHome` and `#sessionHostsFor` (through
 `issueSessionTicket`), and the `HOST_DB` primary fallback of `validateResumeClaimsBatch` after the
 replica read of `#truthHosts`. The `endSession` check of `#sessionHost` runs in a `GET` request
 session and fails when the read goes to the main D1 or to a `HOST_DB` replica session. The
@@ -1577,7 +1630,7 @@ Open points for the step that sets the option:
   (2 rows) and writes 1 row, and each switch writes the bookmark of each truth row again. A source
   that changes at each sync (an old and a new version that run at the same time) writes these rows
   at each sync.
-- `HostTruth` keeps the flush bookmarks and the database of the last flush (`#copiedTo`) only in
+- `HostTruthTables` keeps the flush bookmarks and the database of the last flush (`#copiedTo`) only in
   memory, as the one flush bookmark before this step. After a restart, a snapshot uses the time rule
   of the last flush (`HOST_TRUTH_MARK_SLACK_MS`), as before.
 
@@ -1812,7 +1865,8 @@ In `write` mode:
 - `#storedCredential` reads the stored credential on the `HOST_DB` primary only.
 - The host truth sync (`host-truth.ts`) reads the snapshots, the verify rows and the sweep rows of
   the host tables on `HOST_DB` (`first-primary`). The snapshot names its database
-  (`database: "host"`). The sweep cursor, the counters, the queue and the retries stay on the main
+  (`database: "host"`). The sweep cursor (`host_truth_sweep`) is also in
+  `HOST_DB`. The counters, the queue and the retries stay on the main
   D1.
 
 If `HostCopySink` cannot determine which database accepts writes, it returns `copied: false`
@@ -1822,7 +1876,7 @@ does not stop the next group.
 
 Each truth copy keeps one bookmark for each database:
 
-- `HostTruth` (`host-truth-object.ts`) keeps the bookmark of the last outbox flush for each
+- `HostTruthTables` (`host-truth-object.ts`) keeps the bookmark of the last outbox flush for each
   database. A snapshot writes the sessions only when its bookmark is not older than the flush
   bookmark of its own database. A snapshot of one database never meets a bookmark of the other. When
   the last flush went to the other database, the snapshot does not change the sessions, because it
@@ -1873,7 +1927,7 @@ The auth event outbox does this. With `hostTruth`, the host batch writes the eve
 
 ### Pending reads
 
-None. `HOST_D1_PENDING_STATEMENTS` is empty. A new read that joins a host table with another
+None. A new read that joins a host table with another
 database fails the scan.
 
 ## Later steps

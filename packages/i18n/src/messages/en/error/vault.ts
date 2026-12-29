@@ -1,6 +1,7 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.vault", {
+  "error.vault.closed": "OpenBot cannot read the Vault. Server settings > Vault shows what to do.",
   "error.vault.unavailable": "This computer has no secret storage, so the Vault cannot save items.",
   "error.vault.unreadable": "The Vault file is unreadable. Reset the Vault to use it again.",
   "error.vault.tooLarge": "The Vault is full. Delete some items, then try again.",
@@ -23,4 +24,18 @@ export const messages = defineMessages("error.vault", {
   "error.vault.agentsRequired": "Choose at least one agent.",
   "error.vault.csvInvalid": "This file is not a password export in CSV format.",
   "error.vault.csvTooLarge": "The CSV file is too large.",
+  "error.vault.csvRowTooLarge":
+    "One item in the CSV file is larger than {size} KB. Delete its notes, or delete the item from the file, then import the file again.",
+  "error.vault.csvListTooLarge":
+    "This file has too many logins for the Vault of this server, so nothing was imported. The Vault can show {limit} items from a server, and fewer when items have long notes. Import a file with fewer logins or shorter notes.",
+  "error.vault.csvListFull": {
+    one: "The Vault imported {count} login of this file and has no room for the others. It can show {limit} items from a server, and fewer when items have long notes. Delete some items, then import the file again.",
+    other:
+      "The Vault imported {count} logins of this file and has no room for the others. It can show {limit} items from a server, and fewer when items have long notes. Delete some items, then import the file again.",
+  },
+  "error.vault.csvPartlyImported": {
+    one: "{reason} The Vault imported {count} login before this error. Import the file again to add the other logins. The Vault skips the logins that it has already.",
+    other:
+      "{reason} The Vault imported {count} logins before this error. Import the file again to add the other logins. The Vault skips the logins that it has already.",
+  },
 });

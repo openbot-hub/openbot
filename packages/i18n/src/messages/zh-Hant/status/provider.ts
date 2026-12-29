@@ -39,7 +39,12 @@ export const messages = {
   "status.provider.claudeFastModeUnavailable": "Claude 以標準速度回答。Claude Code 無法在本輪使用快速模式。",
   "status.provider.claudeOwnApiKey":
     "Claude Code 已設定為使用 Anthropic API 金鑰。Anthropic 會從該金鑰的 API 額度中扣除每次請求的費用，而不是從你的 Claude 方案中扣除。要使用你的方案，請從 Claude Code 設定或環境變數中移除該金鑰，然後重新啟動 OpenBot。",
+  "status.provider.claudeCustomApiHost":
+    "Claude Code 將這個帳戶的請求傳送到 {host}，而不是 Anthropic。Claude Code 設定或環境變數中指定了這個地址。",
   "status.provider.codexAccountShared":
     "此 {provider} 帳戶也在另一行（{account}）中連線，因此兩行使用相同的方案限額。要在這裡使用其他帳戶，請選擇「斷開連線」，在瀏覽器中登出 chatgpt.com，然後選擇「再次登入」。",
   "status.provider.accountRemovesAfterTurn": "目前輪次結束後，OpenBot 會移除這個帳號。之後它的助手使用其他帳號。",
+  "status.provider.usageNoConnection": "無法連線到 {provider}。請檢查執行 OpenBot 的電腦的網路連線和 VPN。",
+  "status.provider.usageRateLimited": "{provider} 限制了讀取用量的頻率。OpenBot 稍後會重試。",
+  "status.provider.usageRefused": "{provider} 拒絕傳送你的用量。OpenBot 稍後會重試。",
 } as const satisfies PartialTranslation<typeof source>;

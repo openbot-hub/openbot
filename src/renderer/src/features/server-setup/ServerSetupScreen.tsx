@@ -1,6 +1,6 @@
-import { AppLogo } from "@openbot/brand";
 import type { AppVariant, CentralAuthIssue, CentralAuthState } from "@openbot/contracts/ipc";
 import { Button } from "@openbot/ui";
+import { AccountBrand } from "@openbot/ui/features/account/AccountBrand";
 import { AccountLogin } from "@openbot/ui/features/account/AccountLogin";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createStore, onCleanup, onSettled, Show } from "solid-js";
@@ -17,7 +17,6 @@ import {
 } from "./server-setup-port";
 
 const APP_URL = "https://openbot.run/app";
-const PRODUCT_NAME = "OpenBot";
 const DEFAULT_SERVER_NAME = "OpenBot";
 const STATUS_POLL_MS = 2_000;
 const ERROR_POLL_MS = 10_000;
@@ -32,12 +31,18 @@ interface ServerView {
 interface SetupState {
   login: CentralAuthState;
   server: ServerView | null;
+  keyringRecovery: boolean;
 }
 
 export function ServerSetupScreen() {
   const { t, sourceText } = useText();
   const variant: AppVariant = import.meta.env.DEV ? "dev" : "production";
-  const [state, setState] = createStore<SetupState>({ login: { status: "loading" }, server: null });
+  const [state, setState] = createStore<SetupState>({
+    login: { status: "loading" },
+    server: null,
+    keyringRecovery: false,
+  });
+  const recoveryMessage = () => (state.keyringRecovery ? t("status.host.sessionRecovery") : undefined);
   let pollTimer: number | undefined;
 
   onCleanup(() => window.clearTimeout(pollTimer));
@@ -100,6 +105,7 @@ export function ServerSetupScreen() {
       };
       setState((draft) => {
         draft.server = server;
+        draft.keyringRecovery = false;
       });
       if (!server.online) poll();
       return;
@@ -115,6 +121,7 @@ export function ServerSetupScreen() {
     const keepChallenge = !issue && !loading && state.login.status === "code_sent";
     setState((draft) => {
       draft.server = null;
+      draft.keyringRecovery = text(answer, "account_reason") === "keyring_changed";
       if (issue) draft.login = { status: "error", issue };
       else if (loading) draft.login = { status: "loading" };
       else if (!keepChallenge) draft.login = { status: "signed_out" };
@@ -181,6 +188,7 @@ export function ServerSetupScreen() {
           variant={variant}
           scene={() => <SignInScene />}
           state={state.login}
+          recoveryMessage={recoveryMessage()}
           onRetry={async () => showStatus(await setupRetry())}
           onRequestEmailCode={requestEmailCode}
           onVerifyEmailCode={verifyEmailCode}
@@ -195,10 +203,7 @@ export function ServerSetupScreen() {
       {(server) => (
         <main class="account-login-screen">
           <div class="account-login-shell">
-            <header class="account-login-brand-lockup">
-              <AppLogo variant={variant} animation="blink" interactive class="account-login-logo" />
-              <span class="account-login-wordmark">{PRODUCT_NAME}</span>
-            </header>
+            <AccountBrand variant={variant} />
             <section class="account-login" aria-labelledby="server-setup-title" aria-live="polite">
               <h1 id="server-setup-title" class="account-login-title">
                 {server().online

@@ -25,6 +25,8 @@ export const messages = {
   "error.workflow.agentStepEnded": "エージェントが回答する前に、このステップのメッセージが削除されました。",
   "error.workflow.agentStepStopped":
     "エージェントはこのステップに回答する前に停止しました。ステップをもう一度実行してください。",
+  "error.workflow.questionClosed":
+    "このステップの質問は、回答される前に閉じられました。ステップをもう一度実行してください。",
   "error.workflow.conditionUnclear": "モデルが「はい」か「いいえ」で回答しませんでした。",
   "error.workflow.answerInvalid":
     "回答に、このステップが求めるフィールドがありませんでした: {fields}。ステップをもう一度実行してください。",
@@ -131,6 +133,8 @@ export const messages = {
   "error.workflow.githubRepositoryMissing": "この出力のリポジトリを選択してください。",
   "error.workflow.githubItemMissing":
     "この出力には Issue もプルリクエストもありません。GitHub イベントから実行を開始するか、入力に番号を入れてください。",
+  "error.workflow.githubItemOtherRepository":
+    "GitHub イベントは {eventRepository} からのものですが、この出力は {repository} に設定されています。リポジトリを「トリガーと同じ」にするか、入力に番号を入れてください。",
   "error.workflow.githubPullRequestOnly": "この操作はプルリクエストでのみ使えます。",
   "error.workflow.githubTextMissing":
     "この出力には送信するテキストがありません。テキストを書くステップを接続してください。",

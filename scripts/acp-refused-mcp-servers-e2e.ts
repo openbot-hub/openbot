@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { McpServerDrop } from "../src/backend/mcp-provider-shapes";
-import { getRecord, getString } from "../src/backend/protocol";
+import { type AppServerNotification, getRecord, getString } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { CustomAgentStore } from "../src/main/custom-agent-store";
+import { mcpServerConfig } from "./mcp-e2e-support";
 import { installFakeAgent, readJsonl, runTurn, stopClients, xorCipher } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-refused-mcp-servers-e2e");
@@ -23,24 +23,19 @@ const DYNAMIC_TOOLS = [
   },
 ];
 
-const USER_SERVER: McpServerConfig = {
-  id: "user-server",
-  name: "user_server",
-  transport: "stdio",
-  enabled: true,
-  command: "/bin/sh",
-  args: ["-c", "sleep 120"],
-  env: [],
-  envPassthrough: [],
-  workingDirectory: "",
-  url: "",
-  headers: [],
-};
+function userServer(name: string) {
+  return mcpServerConfig({ id: name, name, transport: "stdio", command: "/bin/sh", args: ["-c", "sleep 120"] });
+}
+
+const USER_SERVER = userServer("user_server");
+const LONG_NAME = "Lenovo_workstation_in_the_back_office";
+const LONG_NAME_IN_HARNESS = "Lenovo_workstation_i_0dfd3bdb";
 
 interface LogLine {
   event: "open" | "prompt";
   method?: string;
   servers?: number;
+  names?: string[];
   sessionId?: string | null;
   refused?: boolean;
   toolsNote?: boolean;
@@ -67,6 +62,7 @@ interface Report {
   typed: Record<string, TypedLine[]>;
   phases: Record<string, Phase>;
   drops?: McpServerDrop[];
+  unreachedWarnings?: Record<string, string[]>;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-refused-mcp-e2e-"));
@@ -78,7 +74,7 @@ const workspace = join(root, "workspace");
 async function agentClient(
   name: string,
   http: "false" | "omit",
-  error: "refusal" | "other" = "refusal",
+  error: "refusal" | "other" | "none" = "refusal",
   sessions: "kept" | "lost" = "kept",
 ): Promise<{ client: AgentClient; log: string }> {
   return customAgent(name, "refused-mcp", { FAKE_HTTP: http, FAKE_ERROR: error, FAKE_SESSIONS: sessions });
@@ -88,8 +84,10 @@ async function customAgent(
   name: string,
   agent: string,
   env: Readonly<Record<string, string>>,
+  command = "fake-acp-agent",
+  servers = [USER_SERVER],
 ): Promise<{ client: AgentClient; log: string }> {
-  const executable = join(root, name, "fake-acp-agent");
+  const executable = join(root, name, command);
   const log = join(root, name, "requests.jsonl");
   await installFakeAgent(executable, agent, { ...env, FAKE_LOG: log });
   const store = new CustomAgentStore({ path: join(root, name, "custom-agents.json"), cipher: xorCipher });
@@ -101,7 +99,7 @@ async function customAgent(
   const context = {
     apiKey: () => null,
     customProviders: () => [],
-    mcpServers: () => [USER_SERVER],
+    mcpServers: () => servers,
     reportMcpDrops: (_provider: string, dropped: readonly McpServerDrop[]) => drops.push(...dropped),
     customAgents: () => store.configs(),
   };
@@ -112,10 +110,21 @@ async function customAgent(
   return { client, log };
 }
 
+function chatWarnings(client: AgentClient): string[] {
+  const threads: string[] = [];
+  client.on("notification", (notification: AppServerNotification) => {
+    if (notification.method !== "warning") return;
+    const message = getString(notification.params, "message") ?? "";
+    assert.ok(sourceTextValues(message, "error.provider.acpToolsUnreached"), "The warning uses the catalog text.");
+    threads.push(getString(notification.params, "threadId") ?? "");
+  });
+  return threads;
+}
+
 async function openThread(
   client: AgentClient,
   method: "thread/start" | "thread/resume",
-  params: { model: string; threadId?: string },
+  params: { model: string; threadId?: string; openbotAgentId?: string },
 ): Promise<string> {
   const response = await runCauseEffect(
     client.request(
@@ -229,10 +238,7 @@ try {
 
   const forgetful = await agentClient("refused", "false", "refusal", "lost");
   const [lost] = await phase(forgetful.log, (await readJsonl<LogLine>(forgetful.log)).length, async () => {
-    const failed = await openThread(forgetful.client, "thread/resume", { threadId, model }).then(
-      () => null,
-      (error: unknown) => String(error),
-    );
+    const failed = await startFailure(openThread(forgetful.client, "thread/resume", { threadId, model }));
     assert.ok(failed, "A session that the agent lost does not open again.");
     return { startError: failed };
   });
@@ -245,10 +251,7 @@ try {
 
   const unchanged = await agentClient("unchanged", "omit");
   const [control] = await phase(unchanged.log, 0, async () => {
-    const failed = await openThread(unchanged.client, "thread/start", { model: "unchanged/default" }).then(
-      () => null,
-      (error: unknown) => String(error),
-    );
+    const failed = await startFailure(openThread(unchanged.client, "thread/start", { model: "unchanged/default" }));
     assert.ok(failed, "An agent that does not say that it refuses HTTP servers keeps the error.");
     return { startError: failed };
   });
@@ -261,10 +264,7 @@ try {
 
   const otherError = await agentClient("other", "false", "other");
   const [other] = await phase(otherError.log, 0, async () => {
-    const failed = await openThread(otherError.client, "thread/start", { model: "other/default" }).then(
-      () => null,
-      (error: unknown) => String(error),
-    );
+    const failed = await startFailure(openThread(otherError.client, "thread/start", { model: "other/default" }));
     assert.ok(failed, "An error that does not name MCP servers stays an error.");
     return { startError: failed };
   });
@@ -274,6 +274,52 @@ try {
     [["session/new", true]],
     "OpenBot does not open the session again for an error that is not a refusal of MCP servers.",
   );
+
+  const quiet = await agentClient("unreached", "omit", "none");
+  const quietModel = "unreached/default";
+  const quietWarnings = chatWarnings(quiet.client);
+  const chats = [
+    { openbotAgentId: "agent-a", threadId: "" },
+    { openbotAgentId: "agent-a", threadId: "" },
+    { openbotAgentId: "agent-b", threadId: "" },
+  ];
+  for (const chat of chats)
+    chat.threadId = await openThread(quiet.client, "thread/start", {
+      model: quietModel,
+      openbotAgentId: chat.openbotAgentId,
+    });
+  const [unreached, afterUnreached] = await phase(quiet.log, 0, async () => {
+    for (const { threadId } of [...chats, ...chats, ...chats]) {
+      const turn = await runTurn(quiet.client, threadId, { model: quietModel, text: "Reply with OK only." });
+      assert.deepEqual([turn.reply, turn.error], ["OK", null], "The warning does not fail the turn.");
+    }
+    return {};
+  });
+  report.phases.unreached = unreached;
+  assert.ok(
+    unreached.opens.some((line) => line.method === "session/resume"),
+    "OpenBot closes an idle chat and opens its session again.",
+  );
+  await runCauseEffect(quiet.client.stop());
+  const woken = await agentClient("unreached", "omit", "none");
+  const wokenWarnings = chatWarnings(woken.client);
+  const [reopened] = await phase(woken.log, afterUnreached, async () => {
+    for (const chat of chats) {
+      await openThread(woken.client, "thread/resume", { ...chat, model: quietModel });
+      await runTurn(woken.client, chat.threadId, { model: quietModel, text: "Reply with OK only." });
+    }
+    const fresh = await openThread(woken.client, "thread/start", { model: quietModel, openbotAgentId: "agent-a" });
+    await runTurn(woken.client, fresh, { model: quietModel, text: "Reply with OK only." });
+    return {};
+  });
+  report.phases.unreachedReopened = reopened;
+  report.unreachedWarnings = { firstProcess: quietWarnings, secondProcess: wokenWarnings };
+  assert.deepEqual(
+    quietWarnings,
+    [chats[0]?.threadId, chats[2]?.threadId],
+    "Each agent shows the warning once, also with more sessions that take turns.",
+  );
+  assert.deepEqual(wokenWarnings, [], "A new agent process or session does not show the warning again.");
 
   report.drops = drops;
   const refusedDrops = drops.filter((drop) => drop.name === "OpenBot");
@@ -285,6 +331,59 @@ try {
       "The note uses the catalog text.",
     );
   }
+
+  const offlineEnv = {
+    FAKE_HTTP: "true",
+    FAKE_OFFLINE: JSON.stringify({ notion: "notion", [LONG_NAME]: LONG_NAME_IN_HARNESS }),
+  };
+  const apps = [userServer("notion"), USER_SERVER, userServer(LONG_NAME)];
+  const appNames = apps.map((app) => app.name);
+  const ownAnd = (names: readonly string[]) => [...names, "openbot"];
+  const harness = await customAgent("Harness", "refused-mcp", offlineEnv, "dsh", apps);
+  const harnessModel = "harness/default";
+  const dropsBefore = drops.length;
+  let harnessThread = "";
+  const [offline, afterOffline] = await phase(harness.log, 0, async () => {
+    harnessThread = await openThread(harness.client, "thread/start", { model: harnessModel });
+    const turn = await runTurn(harness.client, harnessThread, { model: harnessModel, text: "Reply with OK only." });
+    return { reply: turn.reply, error: turn.error };
+  });
+  report.phases.offline = offline;
+  assert.deepEqual([offline.reply, offline.error], ["OK", null], "The chat answers while two apps are offline.");
+  assert.deepEqual(
+    fromFirstRefusal(offline.opens).map((line) => [line.method, line.names]),
+    [
+      ["session/new", ownAnd(appNames)],
+      ["session/new", ownAnd(["user_server", LONG_NAME])],
+      ["session/new", ownAnd(["user_server"])],
+    ],
+    "Only the apps that DeepSeek Harness names are left out, one at a time.",
+  );
+  assert.deepEqual(
+    drops.slice(dropsBefore).map((drop) => [drop.name, drop.reason]),
+    [
+      ["notion", "failed_to_start"],
+      [LONG_NAME, "failed_to_start"],
+    ],
+    "The user is told which apps did not start, with their saved names.",
+  );
+
+  const harnessAgain = await customAgent("Harness", "refused-mcp", offlineEnv, "dsh", apps);
+  const [offlineResumed] = await phase(harnessAgain.log, afterOffline, async () => {
+    await openThread(harnessAgain.client, "thread/resume", { threadId: harnessThread, model: harnessModel });
+    const turn = await runTurn(harnessAgain.client, harnessThread, {
+      model: harnessModel,
+      text: "Reply with OK only.",
+    });
+    return { reply: turn.reply, error: turn.error };
+  });
+  report.phases.offlineResumed = offlineResumed;
+  assert.deepEqual([offlineResumed.reply, offlineResumed.error], ["OK", null], "The resumed chat answers.");
+  assert.deepEqual(
+    fromFirstRefusal(offlineResumed.opens).map((line) => [line.method, line.names?.length, line.sessionId]),
+    [4, 3, 2].map((count) => ["session/resume", count, offline.prompts[0]?.sessionId]),
+    "A saved chat keeps its session when its apps are offline.",
+  );
 
   const typed = await customAgent("Tagger", "typed-requests", { FAKE_MODE: "typed" });
   let taggedThread = "";
@@ -348,6 +447,44 @@ try {
     [["none"], ["stdio"]],
     "OpenBot tries the types before it opens the session without servers.",
   );
+
+  const hermes = await customAgent("Harbor", "hermes-refused-start", {}, "hermes");
+  const hermesModel = "harbor/default";
+  const hermesWarnings: string[] = [];
+  hermes.client.on("notification", (notification: AppServerNotification) => {
+    if (notification.method === "warning") hermesWarnings.push(getString(notification.params, "message") ?? "");
+  });
+  let seen = 0;
+  const hermesTurn = async (key: string, text: string) => {
+    const thread = await openThread(hermes.client, "thread/start", { model: hermesModel });
+    const before = drops.length;
+    const [result, lines] = await phase(hermes.log, seen, async () => {
+      const turn = await runTurn(hermes.client, thread, { model: hermesModel, text, timeoutMs: 30_000 });
+      return { reply: turn.reply, error: turn.error };
+    });
+    seen = lines;
+    report.phases[key] = result;
+    return { ...result, drops: drops.slice(before) };
+  };
+  const repeated = await hermesTurn("hermesAppDown", "Reply with OK only.");
+  assert.equal(repeated.error, null, "A Hermes turn that did not start because an app is down has no error.");
+  assert.equal(repeated.reply, "OK", "The chat shows only the answer, not the Hermes notice or the old history.");
+  assert.equal(repeated.prompts.length, 2, "OpenBot sends the message again once.");
+  assert.deepEqual(
+    repeated.drops.map((drop) => [drop.name, drop.reason]),
+    [[USER_SERVER.name, "failed_in_provider"]],
+    "The user is told which app the chat does not have.",
+  );
+  const refusedAgain = await hermesTurn("hermesAlwaysRefuses", "ALWAYS-REFUSE");
+  assert.equal(refusedAgain.error, sourceText("error.provider.hermesTurnFailed"), "A second refusal fails the turn.");
+  assert.equal(refusedAgain.prompts.length, 2, "OpenBot repeats a refused message only once.");
+  const worked = await hermesTurn("hermesFailsAfterTool", "RUN-TOOL");
+  assert.equal(worked.error, sourceText("error.provider.hermesTurnFailed"), "A failure after a tool call stays.");
+  assert.equal(worked.prompts.length, 1, "OpenBot does not repeat a message that already ran a tool.");
+  const reported = await hermesTurn("hermesReportsReason", "PROVIDER-SAID");
+  assert.match(reported.error ?? "", /Upstream closed the stream/u, "The error shows what the provider said.");
+  assert.equal(reported.prompts.length, 1, "OpenBot does not repeat a message that reached the model provider.");
+  assert.deepEqual(hermesWarnings, [], "The opened chat has OpenBot's tools, so there is no warning.");
 
   report.passed = true;
 } finally {

@@ -19,6 +19,7 @@ export const messages = {
   "error.workflow.handoffFailed": "OpenBot ไม่สามารถส่งขั้นตอนนี้ไปยังเอเจนต์ได้",
   "error.workflow.agentStepEnded": "ข้อความของเอเจนต์สำหรับขั้นตอนนี้ถูกลบก่อนที่เอเจนต์จะตอบ",
   "error.workflow.agentStepStopped": "เอเจนต์หยุดก่อนตอบขั้นตอนนี้ รันขั้นตอนอีกครั้ง",
+  "error.workflow.questionClosed": "คำถามของขั้นตอนนี้ปิดไปก่อนที่จะมีคนตอบ รันขั้นตอนอีกครั้ง",
   "error.workflow.conditionUnclear": "โมเดลไม่ได้ตอบว่าใช่หรือไม่ใช่",
   "error.workflow.answerInvalid": "คำตอบไม่มีฟิลด์ที่ขั้นตอนนี้ต้องการ: {fields} รันขั้นตอนอีกครั้ง",
   "error.workflow.answerSetup": "ฟิลด์คำตอบของเวิร์กโฟลว์นี้มีปัญหาที่: {fields} แก้ไขเวิร์กโฟลว์ แล้วรันขั้นตอนอีกครั้ง",
@@ -96,6 +97,8 @@ export const messages = {
   "error.workflow.githubActionMissing": "เลือกสิ่งที่เอาต์พุตนี้ทำบน GitHub",
   "error.workflow.githubRepositoryMissing": "เลือกรีโพสิทอรีสำหรับเอาต์พุตนี้",
   "error.workflow.githubItemMissing": "เอาต์พุตนี้ไม่มี issue หรือ pull request เริ่มการรันจากเหตุการณ์ GitHub หรือใส่หมายเลขในอินพุต",
+  "error.workflow.githubItemOtherRepository":
+    "เหตุการณ์ GitHub มาจาก {eventRepository} แต่เอาต์พุตนี้ตั้งค่าเป็น {repository} ตั้งค่าที่เก็บเป็น “เหมือนกับทริกเกอร์” หรือใส่หมายเลขในอินพุต",
   "error.workflow.githubPullRequestOnly": "การดำเนินการนี้ใช้ได้กับ pull request เท่านั้น",
   "error.workflow.githubTextMissing": "เอาต์พุตนี้ไม่มีข้อความที่จะส่ง เชื่อมต่อขั้นตอนที่เขียนข้อความ",
   "error.workflow.githubEventText": "เอาต์พุตนี้ไม่สามารถส่งเหตุการณ์ดิบของทริกเกอร์ได้ ใส่เอเจนต์ไว้ระหว่างทริกเกอร์และเอาต์พุตนี้",
