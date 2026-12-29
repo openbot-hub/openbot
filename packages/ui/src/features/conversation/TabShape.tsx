@@ -6,6 +6,7 @@ const WATCHED_ATTRIBUTES = [
   "data-fold",
   "data-mode",
   "data-model-fit",
+  "data-model-measure",
   "data-dragged",
   "style",
   "hidden",
@@ -41,6 +42,7 @@ export function TabShape(props: { selected: string; sized: string; scroller?: st
     let sizedDirty = true;
     let slideEnd = 0;
     let list: HTMLElement | null = null;
+    let lastModelFit = row.getAttribute("data-model-fit");
     const schedule = () => {
       if (frame === 0)
         frame = requestAnimationFrame(() => {
@@ -70,12 +72,33 @@ export function TabShape(props: { selected: string; sized: string; scroller?: st
       return false;
     };
     const changed = (records: MutationRecord[]) => {
+      const measuringModel = row.hasAttribute("data-model-measure");
       let fitChanged = false;
       let layoutChanged = false;
       for (const record of records) {
         const { target, type, attributeName } = record;
         if (target === element) continue;
         if (type === "attributes") {
+          if (attributeName === "data-model-fit" && target === row) {
+            if (measuringModel) continue;
+            const currentModelFit = row.getAttribute("data-model-fit");
+            if (currentModelFit !== lastModelFit) {
+              lastModelFit = currentModelFit;
+              fitChanged = true;
+              break;
+            }
+            continue;
+          }
+          if (attributeName === "data-model-measure" && target === row) {
+            if (measuringModel) continue;
+            const currentModelFit = row.getAttribute("data-model-fit");
+            if (currentModelFit !== lastModelFit) {
+              lastModelFit = currentModelFit;
+              fitChanged = true;
+              break;
+            }
+            continue;
+          }
           if (attributeName !== null && FIT_ATTRIBUTES.has(attributeName)) {
             fitChanged = true;
             break;
@@ -96,7 +119,7 @@ export function TabShape(props: { selected: string; sized: string; scroller?: st
       }
       if (fitChanged) {
         sizedDirty = true;
-        place();
+        schedule();
         return;
       }
       if (layoutChanged) schedule();
@@ -138,6 +161,7 @@ export function TabShape(props: { selected: string; sized: string; scroller?: st
     const place = () => {
       cancelAnimationFrame(frame);
       frame = 0;
+      lastModelFit = row.getAttribute("data-model-fit");
       const parent = element.offsetParent;
       if (!(parent instanceof HTMLElement)) {
         hide();
