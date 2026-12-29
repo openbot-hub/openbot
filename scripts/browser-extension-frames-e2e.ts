@@ -573,7 +573,7 @@ try {
     assert.match(refs[`${where} scroll`] ?? "", /is now option "Tag 05"/, "A row that the scroll changes is refused.");
     assert.equal(await applied(), "", `No option is applied from a row that the scroll changes: ${where}.`);
     const fresh = refIn(await command({ kind: "snapshot", tabId: id }), 'option "Tag 05"');
-    assert.notEqual(fresh, reused, "A reused row gets a new ref.");
+    assert.notEqual(fresh, scrolled, "A reused row gets a new ref.");
     await command({ kind: "click", tabId: id, target: { ref: fresh } });
     assert.equal(await applied(), "Tag 05;", `The new ref clicks the option that it names: ${where}.`);
     await list.close();
