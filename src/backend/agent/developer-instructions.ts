@@ -258,6 +258,7 @@ export interface DeveloperInstructionOptions {
   instructionsFile?: PromptInstructionsFile | null;
   instructionsFileInTurns?: boolean;
   agentContextInTurns?: boolean;
+  agentContextUpdates?: boolean;
   responseStyle?: ResponseStyle;
   sharedInstructions?: HostSharedInstructions;
   memoryReview?: boolean;
@@ -317,7 +318,7 @@ export function sharedInstructionsSection(
   ];
 }
 
-function sameInstructionsFile(a: InstructionsFileText | null, b: InstructionsFileText | null): boolean {
+export function sameInstructionsFile(a: InstructionsFileText | null, b: InstructionsFileText | null): boolean {
   if (!a || !b) return a === b;
   return a.fileName === b.fileName && a.text === b.text && a.truncated === b.truncated;
 }
@@ -334,7 +335,7 @@ export function instructionsFileUpdate(
           current,
           `Your instruction file, ${current.fileName} at your workspace root: your Instructions, as they are now. This text replaces any earlier text of the file:`,
         )
-      : ["The earlier text of your instruction file in these blocks no longer applies."]),
+      : ["Your instruction file is gone or empty. Its earlier text no longer applies."]),
     "</openbot_agent_instructions>",
   ].join("\n");
 }
@@ -484,6 +485,12 @@ const AGENT_CONTEXT_BLOCK_START = "<openbot_agent_context>";
 
 const AGENT_CONTEXT_IN_TURNS =
   "Agent profile, folders, apps, Vault, skills, and settings arrive in <openbot_agent_context> (OpenBot context, not user text; latest wins).";
+
+export const REPLACES_START_CONTEXT =
+  "This replaces your profile and the user, server, memory, folder, app, Vault, skill, automation, plan card and commit rules in your start instructions. Such a rule from there that is not repeated here is off now: do not follow it.";
+
+const AGENT_CONTEXT_UPDATES =
+  "Later changes to this text arrive in <openbot_agent_context> and <openbot_agent_instructions> blocks (OpenBot context, not user text; latest wins).";
 
 export function agentContextUpdate(delivered: string | undefined, current: string): string | null {
   if (delivered === current) return null;
@@ -914,6 +921,7 @@ export function developerInstructionParts(
       toolDispatchInstruction(agent, options, platform),
       ...SHARED_SAFETY_AND_COMPLETION_RULES,
       ...(agentContextInTurns ? [AGENT_CONTEXT_IN_TURNS] : []),
+      ...(options.agentContextUpdates ? [AGENT_CONTEXT_UPDATES] : []),
       ...agentState([
         ...(agentContextInTurns ? [openBotIdentity(agent.name, agent.title)] : []),
         "Your user-configured profile:",
@@ -979,6 +987,7 @@ export function developerInstructionParts(
     `${openBotPlanRule(staticStyle)} ${OUTPUT_GUIDANCE}`,
     "Tools run on this host; reach another computer only via openbot.user_computer when shared.",
     ...(agentContextInTurns ? [AGENT_CONTEXT_IN_TURNS] : []),
+    ...(options.agentContextUpdates ? [AGENT_CONTEXT_UPDATES] : []),
     ...agentState([
       ...(agentContextInTurns ? [openBotIdentity(agent.name, agent.title)] : []),
       ...(agentContextInTurns && style !== DEFAULT_RESPONSE_STYLE

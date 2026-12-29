@@ -27,10 +27,11 @@ import {
   fitAgentTaskTitle,
   isAgentErrorLink,
   isReasoningEffort,
+  type QueueDelivery,
 } from "@openbot/contracts/ipc";
 import { agentThreadRequestsOf } from "@openbot/contracts/team-protocol/agent-thread-requests-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { Deferred, Effect, Result, Schema, Semaphore } from "effect";
 import { z } from "zod";
 import { AgentSettingsRefused } from "../agent/agent-settings-refused";
@@ -60,6 +61,7 @@ import {
 } from "../agent-threads/agent-thread-store";
 import {
   type MailboxStore,
+  MESSAGE_TASK_KEY_PREFIX,
   type ReportBriefs,
   type RoutineRunBrief,
   SHOWN_TASK_REPORT_KEY_PREFIX,
@@ -139,6 +141,7 @@ const taskIdSchema = z.string().trim().min(1).max(INPUT_LIMITS.identifier);
 
 export const messageTaskToolSchema = z.strictObject({
   taskId: taskIdSchema,
+  expectsReply: z.boolean().optional(),
   text: z.string().trim().min(1).max(INPUT_LIMITS.messageText),
 });
 
@@ -308,6 +311,40 @@ export class AgentTasks implements TaskLanes {
   oneTurnAtATime(agentId: string): boolean {
     const agent = this.#hooks.agent(agentId);
     return agent !== undefined && !agentProviderDescriptor(agent.provider).concurrentTurns;
+  }
+
+  followUpFailure(taskId: string, delivery: QueueDelivery, reason: string): string | null {
+    if (
+      delivery.sender.kind !== "agent" ||
+      delivery.sender.agentId !== delivery.recipientAgentId ||
+      !this.#mailbox.isTaskFollowUp(delivery.messageId)
+    )
+      return null;
+    const task = this.#store.task(taskId);
+    if (!task || !isStartedTask(task)) return null;
+    return sourceText("error.backend.taskFollowUpFailed", {
+      title: redactText(task.title),
+      time: delivery.createdAt.slice(11, 19),
+      reason: redactText(reason),
+    });
+  }
+
+  followUpsFailed(
+    taskId: string,
+    deliveries: readonly QueueDelivery[],
+    reason: string,
+    redact: (text: string) => string,
+  ): ReadonlyMap<string, string> {
+    const shownReason = this.#store.task(taskId)?.error ?? reason;
+    const failures = new Map<string, string>();
+    for (const delivery of deliveries) {
+      const failure = this.followUpFailure(taskId, delivery, shownReason);
+      if (failure === null) continue;
+      const message = redact(failure);
+      failures.set(delivery.id, message);
+      this.failed(taskId, message, this.#errorLinks.get(taskId));
+    }
+    return failures;
   }
 
   failed(taskId: string, message: string, link?: string): void {
@@ -1252,11 +1289,12 @@ export class AgentTasks implements TaskLanes {
   ): Effect.fn.Return<OpenBotToolResponse> {
     const task = this.#startedBy(caller.agentId, input.taskId);
     if (!task) return openBotToolFailure(sourceText("error.backend.taskNotFound"));
-    const idempotencyKey = `message-task:${createHash("sha256")
+    const idempotencyKey = `${MESSAGE_TASK_KEY_PREFIX}${createHash("sha256")
       .update(JSON.stringify([caller.agentId, params.turnId, params.callId]))
       .digest("hex")}`;
-    if (this.#mailbox.deliveryForKey(idempotencyKey))
-      return messagedTaskResult(task, false, this.#routineRunOf(task) !== null);
+    const previous = this.#mailbox.deliveryForKey(idempotencyKey);
+    if (previous)
+      return messagedTaskResult(task, false, this.#routineRunOf(task) !== null, false, previous.delivery.expectsReply);
     const running = task.closedAt === null && !this.#finished(task);
     if (!running && this.#atUnfinishedLimit(caller.agentId))
       return openBotToolFailure(
@@ -1276,6 +1314,7 @@ export class AgentTasks implements TaskLanes {
         taskId: task.taskId,
         recipientAgentIds: [caller.agentId],
         text: input.text,
+        expectsReply: input.expectsReply,
         replyToMessageId: null,
         ...(caller.laneTaskId ? { requestTurnId: params.turnId } : {}),
         idempotencyKey,
@@ -1290,12 +1329,13 @@ export class AgentTasks implements TaskLanes {
         ),
       );
     if (queued === false) return openBotToolFailure(sourceText("error.backend.taskMessageFailed"));
-    this.#briefedIn(task.taskId, { turnId: params.turnId, laneTaskId: caller.laneTaskId });
+    if (input.expectsReply !== false)
+      this.#briefedIn(task.taskId, { turnId: params.turnId, laneTaskId: caller.laneTaskId });
     this.changed(caller.agentId);
     const waitsForThread = publicHold(this.#hooks.hold(caller.agentId, task.taskId)) === "task-limit";
     if (queued) this.#hooks.messagedTask(caller.agentId, task.threadId, queued);
     this.#hooks.queued(caller.agentId);
-    return messagedTaskResult(task, running, this.#routineRunOf(task) !== null, waitsForThread);
+    return messagedTaskResult(task, running, this.#routineRunOf(task) !== null, waitsForThread, input.expectsReply);
   });
 
   readonly #close = Effect.fn("AgentTasks.close")(function* (
@@ -1669,9 +1709,10 @@ export class AgentTasks implements TaskLanes {
     if (!this.#startedItself(task) || task.closedAt !== null) return false;
     const heldForTeammates = this.#mailbox.openRequestsHeldByTask(task.agentId, task.taskId).length > 0;
     if (event.origin === "user" && !heldForTeammates) return false;
+    const runsAgain = event.endReason !== undefined && event.endReason !== "user_stop";
     if (
       (event.status === "interrupted" || heldForTeammates) &&
-      this.#mailbox.taskAwaitsAgent(task.agentId, task.taskId)
+      this.#mailbox.taskAwaitsAgent(task.agentId, task.taskId, runsAgain)
     )
       return false;
     const stopped = this.#stoppedTurns.get(task.taskId) === event.turnId;
@@ -1816,9 +1857,16 @@ export class AgentTasks implements TaskLanes {
     for (const [taskId, brief] of this.#briefTurns) {
       if (brief.laneTaskId !== laneTaskId || (turnIds !== null && !turnIds.has(brief.turnId))) continue;
       const task = this.#startedBy(agentId, taskId);
-      if (task && !this.#finished(task)) return true;
+      if (task && !this.#finished(task) && !this.#onlyReadsUpdates(task)) return true;
     }
     return false;
+  }
+
+  #onlyReadsUpdates({ agentId, taskId, threadId }: AgentThreadRecord): boolean {
+    if (this.#hooks.sideProgress?.(taskId)) return false;
+    const turnId = this.#conversation.loadedExecutionSnapshot(threadId)?.activeTurnId ?? null;
+    if (turnId === null ? this.#hooks.turnActive(agentId, threadId) : this.#inSelfStartedTurn(turnId)) return false;
+    return this.#mailbox.onlyReadsInformationalUpdates(agentId, taskId, turnId);
   }
 
   #briefedIn(taskId: string, brief: TaskBrief): void {
@@ -2264,6 +2312,7 @@ function messagedTaskResult(
   running: boolean,
   inRoutineRun: boolean,
   waitsForThread = false,
+  expectsReply = true,
 ): OpenBotToolResponse {
   return openBotToolResult({
     taskId: task.taskId,
@@ -2273,9 +2322,11 @@ function messagedTaskResult(
       : running
         ? "queued after the current turn of the task"
         : "sent",
-    note: inRoutineRun
-      ? `The task answers in its own conversation. When its turn ends, ${ROUTINE_TASK_REPORT_NOTE} Continue with other work or end your turn.`
-      : "The task answers in its own conversation, and OpenBot shows that answer to the user in your main chat and wakes you with a task report. Continue with other work or end your turn.",
+    note: !expectsReply
+      ? "Information sent. No reply is required."
+      : inRoutineRun
+        ? `The task answers in its own conversation. When its turn ends, ${ROUTINE_TASK_REPORT_NOTE} Continue with other work or end your turn.`
+        : "The task answers in its own conversation, and OpenBot shows that answer to the user in your main chat and wakes you with a task report. Continue with other work or end your turn.",
   });
 }
 

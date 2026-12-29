@@ -256,6 +256,41 @@ try {
       report.failures.push(`${label}: the new session did not get the completed step.`);
   }
 
+  const thread = await runCauseEffect(agents.startTask({ agentId: agent.id, text: "PLAIN thread" }));
+  await waitForProvider("the thread to end", () => isIdle(agents, agent.id));
+  for (const [name, status, runs] of [
+    ["UPDATEONCE", "completed", 2],
+    ["UPDATEBUSY", "failed", 1],
+  ] as const) {
+    const text = `FULL-SESSION-${name}`;
+    const label = `an informational update in a full session (${name})`;
+    const { messageId } = await runCauseEffect(
+      mailbox.enqueue({
+        sender: { kind: "agent", agentId: agent.id },
+        taskId: thread.id,
+        recipientAgentIds: [agent.id],
+        text,
+        expectsReply: false,
+        replyToMessageId: null,
+        idempotencyKey: `message-task:${name}`,
+      }),
+    );
+    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "PLAIN" }));
+    const deliveryId = mailbox.deliveryForKey(`message-task:${name}`)?.delivery.id;
+    if (!deliveryId) throw new Error(`${label}: ${messageId} has no delivery.`);
+    const delivery = await waitForProvider(`${label} to settle`, () => {
+      const found = mailbox.getDelivery(deliveryId)?.delivery;
+      return found && ["completed", "failed"].includes(found.status) && isIdle(agents, agent.id) ? found : null;
+    });
+    const sessions = promptEntries()
+      .filter((entry) => entry.text.includes(text))
+      .map((entry) => entry.sessionFile);
+    if (delivery.status !== status || sessions.length !== runs || new Set(sessions).size !== runs)
+      report.failures.push(`${label}: ${delivery.status} with ${delivery.error} after ${sessions.length} runs.`);
+    if (status === "failed" && !delivery.error?.includes(NO_ANSWER))
+      report.failures.push(`${label}: the reason is ${delivery.error}.`);
+  }
+
   const guarded = await runCauseEffect(
     agents.createAgent({
       name: "Guarded",

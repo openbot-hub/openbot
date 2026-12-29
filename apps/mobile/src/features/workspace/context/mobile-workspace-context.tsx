@@ -963,6 +963,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       liveState.update("unreadAgentIds", (current) => current.filter((id) => !removedAgentIds.has(id)));
       liveState.update("unreadCounts", (current) => withoutKeys(current, removedAgentIds));
       liveState.update("firstUnreadMessageIds", (current) => withoutKeys(current, removedAgentIds));
+      liveState.update("lastReadMessageIds", (current) => withoutKeys(current, removedAgentIds));
       liveState.update("activityByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("workingAgentIdsByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("silentTurnsByServer", (current) => withoutKeys(current, serverIds));
@@ -1755,7 +1756,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       openingChat = false,
     ) => {
       const generation = loadGeneration.current;
-      const readLive = async () => (serverId ? syncCollections.conversationLogs.read(serverId, agentId) : null);
+      const readLive = async () => {
+        const live = serverId ? await syncCollections.conversationLogs.read(serverId, agentId) : null;
+        return live && conversationStore.coversLiveText(live) ? live : null;
+      };
       const page = await conversationStore.loadLatest(
         agentId,
         async () =>
@@ -1785,9 +1789,32 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   );
   const loadLatestMessages = useCallback(
     async (agentId: string, serverId?: string) => {
+      if (conversationStore.showLatest(agentId)) {
+        void loadConversation(agentId, serverId, true).catch(() => undefined);
+        return;
+      }
       await loadConversation(agentId, serverId, true, true);
     },
-    [loadConversation],
+    [conversationStore, loadConversation],
+  );
+  const loadNewerMessages = useCallback(
+    async (agentId: string, serverId: string) => {
+      const generation = loadGeneration.current;
+      const load = await conversationStore.loadNewer(
+        agentId,
+        (messageId) =>
+          request(
+            "GET",
+            `${TEAM_API_ROUTES.agent.conversationPage(agentId)}?limit=100&around=${encodeURIComponent(messageId)}`,
+            decodeConversationPage,
+            undefined,
+            serverId,
+          ),
+        () => generation === loadGeneration.current && !removedServers.current.has(serverId),
+      );
+      if (load === "end") await loadConversation(agentId, serverId, true, true);
+    },
+    [request, conversationStore, loadConversation],
   );
   const loadConversationAround = useCallback(
     async (agentId: string, messageId: string, serverId: string, stillFocused: () => boolean): Promise<AroundLoad> => {
@@ -1804,9 +1831,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         return "cancelled";
       if (!page.messages.some((message) => message.id === messageId)) return "missing";
       conversationStore.applyAround(page);
+      if (liveState.get().firstUnreadMessageIds[agentId] === messageId)
+        conversationStore.saveUnreadPage(page, messageId);
       return "loaded";
     },
-    [request, conversationStore],
+    [request, conversationStore, liveState],
   );
   const loadOlderMessages = useCallback(
     async (agentId: string, serverId = activeServerIdRef.current) => {
@@ -1876,13 +1905,23 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       const readPage = (id: string, refresh: boolean) => {
         const path = TEAM_API_ROUTES.agent.conversationPage(id);
         const fetchPage = () => client.request("GET", `${path}?limit=${latestPageSize(id)}`, decodeConversationPage);
-        const readLive = () => syncCollections.conversationLogs.read(serverId, id);
+        const readLive = async () => {
+          const live = await syncCollections.conversationLogs.read(serverId, id);
+          return live && conversationStore.coversLiveText(live) ? live : null;
+        };
         return conversationStore
           .loadLatest(id, fetchPage, context.isCurrent, refresh, false, readLive)
           .catch(() => null);
       };
 
       const mayWarmUp = () => eligible() && !lowPowerReduces("chats");
+      const readUnreadPage = async (id: string) => {
+        const messageId = liveState.get().firstUnreadMessageIds[id];
+        if (!messageId || conversationStore.isObserved(id) || !conversationStore.lacksMessage(id, messageId)) return;
+        const path = `${TEAM_API_ROUTES.agent.conversationPage(id)}?limit=50&around=${encodeURIComponent(messageId)}`;
+        const page = await client.request("GET", path, decodeConversationPage).catch(() => null);
+        if (page && context.isCurrent()) conversationStore.saveUnreadPage(page, messageId);
+      };
 
       const warmUp = async (ids: readonly string[]): Promise<boolean> => {
         let changed = false;
@@ -1893,6 +1932,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           const wasSaved = conversationStore.has(id);
           if (!(await readPage(id, false))) continue;
           if (!wasSaved) conversationStore.markWarmed(id);
+          await readUnreadPage(id);
           changed = true;
         }
         return changed;
@@ -1931,7 +1971,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         const visible = agents.map(({ id }) => id).filter((id) => conversationStore.isObserved(id));
         for (const id of visible) {
           if (!context.isCurrent()) return;
-          if (conversationStore.isObserved(id) && conversationStore.get(id)) await readPage(id, true);
+          if (conversationStore.isObserved(id) && conversationStore.get(id) && !conversationStore.isUpToDate(id))
+            await readPage(id, false);
         }
         if (!context.isCurrent()) return;
         persistServer(serverId);
@@ -1986,6 +2027,12 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         return;
       }
       conversationStore.markStale();
+      loadOpenChats(
+        serverId,
+        agentsRef.current.filter((agent) => agent.serverId === serverId),
+        client,
+        context,
+      );
       markSidebarLayoutStale(serverId);
       const known = serverCapabilities.current.get(serverId) ?? keptCapabilities.current.get(serverId);
       const loadReads = () =>
@@ -3456,6 +3503,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         loadConversation(agentId, serverId, false, false, openingChat),
       loadConversationAround,
       loadLatestMessages,
+      loadNewerMessages,
       loadOlderMessages,
       uploadAttachment: async (agentId, input, targetServerId, onProgress) => {
         const serverId = agentServerId(agentId, targetServerId);
@@ -3709,6 +3757,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     loadConversation,
     loadConversationAround,
     loadLatestMessages,
+    loadNewerMessages,
     loadOlderMessages,
     markAgentRead,
     markAgentUnreadFrom,

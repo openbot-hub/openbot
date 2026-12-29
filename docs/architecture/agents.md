@@ -3603,6 +3603,12 @@ thread is archived, unless another Codex app continued it. The delete also clear
 `provider_history_staging` rows of these sessions and marks their imports complete, so that the next start
 does not read the deleted chat again. The host keeps the provider history when a client does not send
 `deleteProviderHistory` ([servers.md](servers.md#delete-history-and-channel-context)).
+OpenCode keeps the output of each command in `shell/<project ID>` of its data folder, and other cut tool
+output in `tool-output`, also after it deletes the session. So after the delete of an OpenCode session, the
+host deletes these files too (`src/backend/agent/opencode-output-files.ts`, #29488). When the project has no
+session left, it deletes all output files of the project. Otherwise it deletes only the files that the rows
+of the deleted session name: cut output, background commands and some failed ones. No row names a short
+output, so that file stays for the chats that share the project, and OpenCode deletes it after 7 days.
 
 `openbot.set_commit_co_author` turns off, or on again, the `commitCoAuthor` agent default: the
 OpenBot co-author trailer that the developer instructions tell each agent to add to its git commits.
@@ -3752,8 +3758,10 @@ Only after the switch is stored, `saveWorkSteps` writes the rendered steps of th
 are retired before the write, so a turn that starts during it keeps its new session and reads the
 provider instead. The file is
 deleted and reconciled with the other session files, and a file that does not parse counts as no
-capture. The handoff does not read a provider. A session without a capture, such as one that no
-client held, gives no steps. `readCapturedSteps` (`src/backend/agent/handoff-tool-steps.ts`) renders
+capture. "Delete history" of an agent chat or a channel deletes the handoff and work-step files
+of each session of that thread after the sessions are released; the session rows stay inactive.
+The handoff does not read a provider. A session without a capture, such as one that no client
+held, gives no steps. `readCapturedSteps` (`src/backend/agent/handoff-tool-steps.ts`) renders
 the work log: commands with exit code and output tail, changed file paths, tool
 calls, searches and progress notes. The handoff adds the steps of each turn that matches a
 transcript message. Each field is redacted before it is cut, and each turn has a

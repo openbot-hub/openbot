@@ -170,6 +170,10 @@ export const messages = {
   "mcp.signIn.relayPasteHint": "Jeśli przeglądarka nie wróci do OpenBot, skopiuj wyświetlany adres i wklej go tutaj.",
   "mcp.signIn.relayPasteRequired":
     "OpenBot nie może sam odebrać logowania z przeglądarki. Gdy skończysz, skopiuj wyświetlany adres i wklej go tutaj.",
+  "mcp.signIn.relayStepAllow": "Zaloguj się i zezwól na dostęp.",
+  "mcp.signIn.relayStepNotLoaded": "Ostatnia strona się nie wczyta. To prawidłowe.",
+  "mcp.signIn.relayStepCopy": "Kliknij pasek adresu i skopiuj cały adres.",
+  "mcp.signIn.relayStepPaste": "Wróć do OpenBot i wklej adres poniżej.",
   "mcp.signIn.relayAddress": "Adres z przeglądarki",
   "mcp.signIn.relaySend": "Wyślij",
   "mcp.panel.callbackUrlRelayed":

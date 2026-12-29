@@ -3472,10 +3472,16 @@ try {
       )}`,
     );
     assert.equal(await settled(id), "completed");
+    const [stage] = current.service.listTasks(lead.id).tasks;
+    assert.ok(stage);
+    const inform = {
+      tool: "message_task",
+      arguments: { taskId: stage.id, text: plan({ steps: [], noAnswer: true }), expectsReply: false },
+    };
     for (const index of [1, 2, 3]) {
       const status = await send(
         lead.id,
-        `Status ${index}? ${verdicts({ verdict: "done" })} ${plan({ steps: [], answer: `Stage 1 still runs (${index}).` })}`,
+        `Status ${index}? ${verdicts({ verdict: "done" })} ${plan({ steps: [], answer: `Stage 1 still runs (${index}).`, calls: index === 2 ? [inform] : [] })}`,
       );
       assert.equal(await settled(status), "completed");
     }

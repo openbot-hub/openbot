@@ -323,6 +323,7 @@ const analyticsCaptureUrl = !app.isPackaged ? readAnalyticsCaptureUrl(process.en
 const disabledChromiumFeatures = [
   "FedCm",
   "WebRtcAllowInputVolumeAdjustment",
+  "WebRtcSuspendInhibition",
   ...(process.platform === "darwin" ? ["RWHVMacHasFocusReturnsFalseForNonKeyWindow"] : []),
 ];
 app.commandLine.appendSwitch("disable-features", disabledChromiumFeatures.join(","));

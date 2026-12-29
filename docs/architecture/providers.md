@@ -277,6 +277,28 @@ turn (`turnContext` in `app-server-client.ts`). A resume also sends `CODEX_FEATU
 it, the goal tools come back and the cached prompt prefix changes. `scripts/codex-turn-context-e2e.ts`
 tests this with a fake model.
 
+A Codex session also stays when the agent's name, title, description, `AGENTS.md`, prompt settings
+or the shared instructions change. Before, each of these changes started a new session: the prompt cache was
+lost, and the model got only excerpts of the chat. The start instructions stay in
+`developerInstructions`, and the next turn gets the current text in `<openbot_agent_context>` or
+`<openbot_agent_instructions>`, only when it is different from the text of the session start:
+
+- The block says that it replaces the profile and settings rules of the start text (`REPLACES_START_CONTEXT`).
+  Without this line, Codex models still follow a rule that is off now, because the start text keeps it.
+- The session's file in `provider-toolsets` has a state for the context (third line) and for the instruction file
+  (fourth line): the hash of the start text (`start:<hash>`), or `changed` after the first difference. `start` alone is a
+  session of an older version. A text that changed goes again after an OpenBot restart and after a
+  compaction, because Codex then puts its start instructions back.
+- Codex reads `AGENTS.md` itself when it loads a thread, and adds a changed file to the end of the chat
+  (checked with 0.180.0). It does not see a change while the thread stays loaded, so OpenBot sends it. It
+  also does not know the blocks that OpenBot sent. So OpenBot sends a changed file again after a restart, and
+  the model can get it twice.
+- A change of access, folders, memory provider, MCP servers or visible tools still starts a new session,
+  because it changes the sandbox or the tools.
+
+`scripts/provider-session-reuse-e2e.ts` (`codex-profile-change-keeps-session`) and
+`scripts/codex-turn-context-e2e.ts` test this.
+
 Codex keeps its own inline web search (`web__run`, about 2,450 tokens in each request). Agents on a
 provider with no web search of its own (the Pi-based providers and custom ACP agents) get the deferred
 `openbot.web_search` instead (`AgentService.searchWeb`; `OWN_WEB_SEARCH_PROVIDERS` in
@@ -4299,6 +4321,15 @@ The CLI remains an optional download, outside the OpenBot package. OpenBot does 
 provider account files or run upstream self-updaters against managed installations. Both Pi and
 Muse use the existing process confinement boundary. Workspace-only mode fails closed on hosts
 without confinement support.
+
+Meta's model API refuses the full request when one tool schema refers back to itself. Before a chat
+opens, `McpToolCheck` thus reads the tool list of each app. It leaves out only the tools with a loop, and a
+notice names them (#34920). `mcp-tool-filter-relay.ts` removes these tools from `tools/list` answers on
+`127.0.0.1`, for one session. A local (stdio) app with such a tool also gets `mcp-stdio-relay.ts` in front:
+OpenBot starts it in the session folder, with the short environment that Muse gives its apps and in the
+sandbox of a Workspace only agent. Both relays stop with the session. An app with no other tools is held
+back, and so is an app that does not send its tool list in 15 seconds, when no loop was found until then.
+Muse 1.5.1 and later also leave out such tools, but not a loop through `$anchor` or `$id`.
 
 ## Protocol compatibility
 
