@@ -135,6 +135,8 @@ export async function appSoundContext(): Promise<AudioContext> {
   }
 }
 
+const classicToneEnds = new WeakMap<AudioContext, number>();
+
 async function playClassicTone(): Promise<void> {
   if (!completionAudioContext) {
     await playCompletionTone().catch(() => undefined);
@@ -144,6 +146,8 @@ async function playClassicTone(): Promise<void> {
     const context = await appSoundContext();
 
     const startedAt = context.currentTime;
+    if (startedAt < (classicToneEnds.get(context) ?? 0)) return;
+    classicToneEnds.set(context, startedAt + COMPLETION_SOUND_DURATION_SECONDS);
     const oscillator = context.createOscillator();
     const gain = context.createGain();
 
