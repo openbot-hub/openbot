@@ -1107,6 +1107,12 @@ function main(): void {
     });
     const wide = run(giant, { base: large });
     assert(wide.claudeCalls.length >= 3);
+    const foundTwice = run(giant, {
+      base: large,
+      responses: wide.claudeCalls.map((_, index) => respond([index ? lateBlocker : anotherLocation])),
+      exitCode: 1,
+    });
+    assert.deepEqual(foundTwice.posted().data.findings, [anotherLocation, second]);
     const chunks = wide.claudeCalls.map(({ prompt }) => {
       const diff = /^(`{3,})diff\n([\s\S]*?)\n\1$/m.exec(prompt);
       assert(diff?.[2] && diff[1]);
