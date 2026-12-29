@@ -291,6 +291,10 @@ function isStuckAcpTurn(provider: AgentProvider, message: string): boolean {
   return (provider === "mistral" || provider === "acp") && /\bA turn is already running\b/.test(message);
 }
 
+function isFullVibeSession(provider: AgentProvider, message: string): boolean {
+  return (provider === "mistral" || provider === "acp") && /\bstored JSON document is at capacity\b/.test(message);
+}
+
 function isFailedOpenCodeCompaction(provider: AgentProvider, message: string): boolean {
   return (
     provider === "opencode" &&
@@ -412,7 +416,7 @@ function mayNotFitWindow({ contextWindow, localServer }: ModelWindow): boolean {
 
 function openCodeCompactionFailure(modelWindow: ModelWindow): string {
   return mayNotFitWindow(modelWindow)
-    ? sourceText("error.provider.opencodeContextTooSmall")
+    ? sourceText("error.provider.contextOverflow")
     : sourceText("error.provider.opencodeCompactionFailed");
 }
 
@@ -452,7 +456,7 @@ export function refusedSessionFailure(
     return sourceText("error.provider.imageUnreadable", { provider: agentProviderName(provider) });
   if (isMediaUnreadableDiagnostic(message))
     return sourceText("error.provider.mediaUnreadable", { provider: agentProviderName(provider) });
-  if (isRequestBodyLimitDiagnostic(message))
+  if (isRequestBodyLimitDiagnostic(message) || isFullVibeSession(provider, message))
     return sourceText("error.provider.requestTooLarge", { provider: agentProviderName(provider) });
   if (provider === "opencode" && isUnreadableContentDiagnostic(message))
     return sourceText("error.provider.opencodeUnreadableContent");
@@ -695,6 +699,44 @@ export function codexMcpCallResult(item: DynamicRecord): { server: string; faile
   const failed = getString(item, "status") === "failed";
   if (failed && resultParts(item).some((part) => MCP_CALL_NOT_ABOUT_CONNECTION.test(part))) return null;
   return { server, failed };
+}
+
+const MCP_CHALLENGE_META = "mcp/www_authenticate";
+const CODEX_MCP_KEY_REFUSED = /\bunexpected server response: HTTP 401\b(?![^\n]*(?:session|not initialized))/iu;
+const CLAUDE_MCP_KEY_REFUSED = /^MCP server "[^"]*" rejected the \S+ header in its config\b/u;
+
+export function mcpSavedKeyAnswer(
+  provider: AgentProvider,
+  item: DynamicRecord,
+): { toolName: string; refused: boolean } | null {
+  const toolName = savedKeyToolName(provider, item);
+  if (toolName === null) return null;
+  if (getString(item, "status") === "completed") {
+    const answered = provider === "codex" || Boolean(getString(item, "output")) || item.returnedPicture === true;
+    return answered ? { toolName, refused: false } : null;
+  }
+  const refused = provider === "codex" ? codexMcpKeyRefused(item) : claudeMcpKeyRefused(item);
+  return refused ? { toolName, refused } : null;
+}
+
+function savedKeyToolName(provider: AgentProvider, item: DynamicRecord): string | null {
+  const type = getString(item, "type");
+  if (provider === "codex" && type === "mcpToolCall") {
+    const server = getString(item, "server");
+    return server ? `mcp__${server}__` : null;
+  }
+  const name = provider === "claude" && type === "toolCall" ? getString(item, "name") : null;
+  return name?.startsWith("mcp__") ? name : null;
+}
+
+function codexMcpKeyRefused(item: DynamicRecord): boolean {
+  const challenges = getArray(getRecord(getRecord(item, "result"), "_meta"), MCP_CHALLENGE_META).filter(isString);
+  if (challenges.length > 0) return !challenges.some((challenge) => challenge.includes("insufficient_scope"));
+  return CODEX_MCP_KEY_REFUSED.test(getString(getRecord(item, "error"), "message") ?? "");
+}
+
+function claudeMcpKeyRefused(item: DynamicRecord): boolean {
+  return CLAUDE_MCP_KEY_REFUSED.test(getString(item, "error") ?? "");
 }
 
 const WEB_SEARCH_NAME = /^(?:[a-z]+_)*web[ _-]?search|^search(?:ing|ed)?(?: the)?[ _-]?web\b/iu;

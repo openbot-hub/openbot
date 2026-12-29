@@ -1794,16 +1794,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         queueHold: (agentId, taskId) => this.#drain.laneHold(agentId, taskId),
         endNoticeShown: (report) => this.#reportShown(report),
         pauseNoticeShown: ({ agentId, text }) => this.#updateMessagePreview(agentId, text, "report"),
-        checkScriptSkips: (run, checkScript) => {
+        runCheckScript: (run, checkScript) => {
           const agent = this.listAgents().find((entry) => entry.id === run.agentId);
-          if (!agent) return Effect.succeed(false);
+          if (!agent) return Effect.succeed({ kind: "wake", scriptName: checkScript });
           return runRoutineCheckScript({
             agent,
             sharedRoot: this.#store.sharedRoot,
             checkScript,
             routineId: run.routineId,
             scheduledFor: run.scheduledFor,
-          }).pipe(Effect.map((outcome) => outcome === "skip"));
+            redact: (text) => this.#mcp.redactForAgent(text),
+          });
         },
         forkRun: this.#forkRoutineRun,
         routineDeleted: (agentId, routineId) => {
@@ -3273,6 +3274,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         restartWakeNote: (threadId) => this.#restartStops.wakeNote(threadId),
         isStopping: () => this.#stopping,
         isDeleting: (agentId) => this.#removal.deleting().has(agentId),
+        reportBriefs: (agentId) => this.#tasks.reportBriefs(agentId),
         servesModel: (model, provider, configRevision) => this.#endpoints.servesClient(model, provider, configRevision),
         requeueChannelDelivery: (deliveryId, continueWork, backupWait) =>
           this.channels.requeueForLimit(deliveryId, continueWork, backupWait),
@@ -3571,6 +3573,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         emitToolUsage: (usage) => this.emit("toolUsage", usage),
         noteMcpCall: (externalThreadId, server, failed) => this.#threads.noteMcpCall(externalThreadId, server, failed),
         forgetMcpCalls: (externalThreadId) => this.#threads.forgetMcpCalls(externalThreadId),
+        noteMcpKeyAnswer: (provider, externalThreadId, toolName, refused) =>
+          this.#threads.noteMcpKeyAnswer(provider, externalThreadId, toolName, refused),
         turnModel: (agentId, turnId) => this.#drain.modelForTurn(agentId, turnId),
         followProviderModel: (agentId, from, to) => {
           Effect.runFork(
@@ -3901,6 +3905,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             this.#threads.missingChatTools(agentId, threadId, config, tested),
           callsFailUntilReload: (agentId, threadId, config) =>
             this.#threads.mcpCallsFailUntilRefresh(agentId, threadId, config),
+          savedKeyRefused: (agentId, config) => this.#threads.mcpSavedKeyRefused(agentId, config),
         },
         () => options.mcpAgentAccessReadable?.() ?? true,
       ),
@@ -6317,7 +6322,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #offeredToStart(model: AgentModelOption, accountId: string | null = null): boolean {
-    return !this.#usageLimits.offersNoMore({ provider: model.provider, accountId, model: model.id });
+    return (
+      model.listing !== "kept" &&
+      !this.#usageLimits.offersNoMore({ provider: model.provider, accountId, model: model.id })
+    );
   }
 
   #startingChoice(): ModelChoice | null {
@@ -13588,7 +13596,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const accountId = current.providerAccountId;
     const backups = (agent.backupModels?.order ?? []).map((choice) => agentModelChoice(choice));
     const sameProvider = this.agentModels(agent)
-      .filter((option) => option.provider === current.provider && option.listing !== "older")
+      .filter(
+        (option) => option.provider === current.provider && option.listing !== "older" && option.listing !== "kept",
+      )
       .map(
         (option): AgentModelChoice => ({
           provider: option.provider,

@@ -90,7 +90,7 @@ export const routineMissedPolicyUpdateZodSchema = z
 export const routineRunPlaceZodSchema = z.enum(ROUTINE_RUN_PLACES).describe("chat (default) or thread.");
 
 const ROUTINE_CHECK_SCRIPT_RULE =
-  'Executable file name in workspace scripts/ (Windows: .exe .cmd .bat .ps1); last line {"wakeAgent":false} skips the run. Own routines only.';
+  'Executable in workspace scripts/ (Win: .exe .cmd .bat .ps1). Stdout passes to the run; last line {"wakeAgent":false} skips. Own only.';
 
 const routineCheckScriptNameZodSchema = z
   .string()

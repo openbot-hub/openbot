@@ -359,6 +359,10 @@ export const messages = {
     "Deze chat past niet in het contextvenster van het model. Laad het model in Ollama of LM Studio met een grotere contextlengte, en vul hetzelfde venster in bij de providerinstellingen in OpenBot. Of kies een groter model.",
   "error.provider.customEndpointContextTooSmall":
     "Deze chat past niet in het contextvenster van het model. Vul het echte contextvenster van het model in bij de providerinstellingen in OpenBot, of kies een model met een groter venster.",
+  "error.provider.customEndpointContextOverflow":
+    "De instructies en tools van de agent en deze chat passen niet in het contextvenster van “{provider}”. Laad het model daar met een grotere contextlengte en vul hetzelfde venster in OpenBot in. Of kies een groter model.",
+  "error.provider.contextOverflow":
+    "De instructies en tools van de agent en deze chat passen niet in het contextvenster van het model. Kies een groter model. Draai je het model zelf, dan kun je het ook met een grotere contextlengte laden en hetzelfde venster invullen bij de providerinstellingen in OpenBot.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "Het abonnement van de modelaanbieder accepteert maar {limit} tokens per minuut. Dit bericht heeft {requested} tokens nodig, omdat het ook de instructies en tools van de agent bevat. Wachten of een korter bericht lost dit niet op. Kies een ander model, of een groter abonnement in het account van de aanbieder.",
   "error.provider.opencodeFreeLimit":

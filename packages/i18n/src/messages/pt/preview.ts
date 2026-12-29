@@ -19,6 +19,7 @@ export const messages = {
   "preview.folder.empty": "Esta pasta está vazia.",
   "preview.folder.truncated": "Somente os primeiros {limit} itens são mostrados.",
   "preview.truncated": "Pré-visualização cortada após {limit} caracteres.",
+  "preview.withoutColors": "Exibido sem cores porque o arquivo é muito longo ou tem uma linha muito longa.",
   "preview.unavailable": "Pré-visualização indisponível.",
   "preview.unsupported.title": "Pré-visualização indisponível",
   "preview.unsupported.description": "Este tipo de arquivo pode ser aberto no aplicativo padrão dele.",

@@ -360,6 +360,10 @@ export const messages = {
     "Obrolan ini melebihi kapasitas jendela konteks model. Di Ollama atau LM Studio, muat model dengan konteks lebih panjang dan masukkan ukuran jendela yang sama di pengaturan penyedianya di OpenBot. Anda juga dapat memilih model lebih besar.",
   "error.provider.customEndpointContextTooSmall":
     "Obrolan ini melebihi kapasitas jendela konteks model. Masukkan jendela konteks model yang sebenarnya di pengaturan penyedianya di OpenBot, atau pilih model dengan jendela lebih besar.",
+  "error.provider.customEndpointContextOverflow":
+    "Instruksi dan alat agen serta obrolan ini melebihi jendela konteks “{provider}”. Muat model di sana dengan konteks lebih panjang dan masukkan ukuran jendela yang sama di OpenBot. Atau pilih model lebih besar.",
+  "error.provider.contextOverflow":
+    "Instruksi dan alat agen serta obrolan ini melebihi jendela konteks model. Pilih model lebih besar. Jika Anda menjalankan model sendiri, Anda juga dapat memuatnya dengan konteks lebih panjang dan memasukkan ukuran jendela yang sama di pengaturan penyedianya di OpenBot.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "Paket penyedia model hanya menerima {limit} token per menit. Pesan ini memerlukan {requested} token karena juga memuat instruksi dan alat agen. Menunggu atau mempersingkat pesan tidak akan membantu. Pilih model lain atau paket yang lebih besar di akun penyedia.",
   "error.provider.opencodeFreeLimit":

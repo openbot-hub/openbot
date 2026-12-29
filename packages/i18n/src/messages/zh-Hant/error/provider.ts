@@ -316,6 +316,10 @@ export const messages = {
     "此聊天超出了模型的上下文視窗。請在 Ollama 或 LM Studio 中以更大的上下文長度載入模型，並在 OpenBot 中該模型提供方的設定裡填寫相同的視窗。或者選擇更大的模型。",
   "error.provider.customEndpointContextTooSmall":
     "此聊天超出了模型的上下文視窗。請在 OpenBot 中該模型提供方的設定裡填寫模型的真實上下文視窗，或者選擇視窗更大的模型。",
+  "error.provider.customEndpointContextOverflow":
+    "助手的指令、工具和該對話超出了「{provider}」的上下文視窗。請在那裡以更大的上下文長度載入模型，並在 OpenBot 中填寫相同的視窗。或者選擇更大的模型。",
+  "error.provider.contextOverflow":
+    "助手的指令、工具和該對話超出了模型的上下文視窗。請選擇更大的模型。如果模型由你自己執行，也可以用更大的上下文長度載入它，並在 OpenBot 中該模型提供方的設定裡填寫相同的視窗。",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "模型供應商的方案每分鐘只接受 {limit} 個 token。此訊息需要 {requested} 個 token，因為它還包含智慧體的指令和工具。等待或縮短訊息都無法解決。請改用其他模型，或在供應商帳號中選擇更大的方案。",
   "error.provider.opencodeFreeLimit":

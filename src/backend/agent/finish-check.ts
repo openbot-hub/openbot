@@ -113,6 +113,7 @@ export interface FinishCheckInput {
   openStep?: string;
   turnModel?: string;
   stoppedPrograms?: readonly StoppedProgram[];
+  picturesNeedPaidPlan?: boolean;
   takeoverFinished?: boolean;
   clock?: FinishCheckClock;
 }
@@ -920,6 +921,11 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     '- "user": needs user-only input (missing goal or direction on open-ended work, result-changing choice, missing info, user-only sign-in, payment, cost acceptance, or approval for sending, posting, publishing, buying, spending, deleting, or external changes). Only small defaults (filename, format, order) are "continue".',
     '- "blocked": agent tried available alternatives and cannot proceed without the user fixing the cause (one failed try with no alternative tried is "continue").',
     'Verify evidence before accepting a block. Choose "continue" if a safe fix, permitted alternative, or independent work remains. When stopped at a website password/sign-in field or asking the user to sign in, choose "continue" if available sessions/saved logins were skipped (tell it to check list_tabs and list_logins on the sign-in tab and use submit_secret with a matching loginId). A page showing the signed-in account or protected destination completes a sign-in step even if the request, plan, or an earlier check names a password step (do not ask for a password or saved login), unless signed in to a different account than requested. Respect cancellations, refusals, security limits, or human-only steps (e.g. passkey); never suggest bypassing a refusal.',
+    ...(input.picturesNeedPaidPlan
+      ? [
+          'The ChatGPT sign-in of this agent has no picture tool: that needs a paid ChatGPT plan. When the request needs a picture, and the answer gives this reason and asks the user to use a paid account or to agree to OpenBot credits, that part is "user", also when the answer is not written as a question. Only the user can choose OpenBot credits or a substitute, such as an SVG or a drawing in text: never name one in "missing". When a tool step shows a picture tool of a connected app or MCP server that the agent did not try, choose "continue" and name that tool. This does not cover other parts of the request, or a picture for which the user already chose credits or a substitute.',
+        ]
+      : []),
     ...(certificateRefusedLastPage(input)
       ? [
           'A tool step shows that the browser refused the security certificate of a page. If that page did not open later, it has no sign-in field, and only the user can fix the certificate. The sign-in there and the work that needs that page are "blocked", also when the request, the plan or an earlier check names the password step: do not ask for list_logins or submit_secret for it. First look at the parts of the request that do not need that page: when one of them is not done, choose "continue" and name only that part. The plan of the agent is a record, not a part of the request: never choose "continue" to update it, to mark its steps or to report again. When each open part needs that page, choose "blocked", not "done".',

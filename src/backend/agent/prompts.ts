@@ -51,6 +51,7 @@ import {
 import { vaultWebsiteAddresses } from "@openbot/contracts/vault-website";
 import { sourceText } from "@openbot/i18n/source";
 import type { SavedApiKey } from "../agent-api-keys";
+import { SUBMIT_BUTTON_NOT_READY } from "../browser-effects";
 import type { BrowserToolArguments } from "../browser-tools";
 import { splitsSurrogatePair } from "../model-text-limit";
 import { isWebProtocol, OPENBOT_VAULT_LOGIN_PREFIX, websiteUrl } from "../password-vault";
@@ -1368,11 +1369,19 @@ const USER_FINISHED_STEP_NEXT =
 const USER_FINISHED_PAGE_CLEARED_NEXT =
   "The user did this step before the page closed. Open the site again in this tab and check if the step is done. Repeat the step only if the site still asks for it.";
 
-export interface UserFinishedStep {
+export interface UserEndedStep {
+  finished: boolean;
   tabMoved: boolean;
 }
 
-function userFinishedStepNote({ tabMoved }: UserFinishedStep): string {
+function userEndedStepNote({ finished, tabMoved }: UserEndedStep, secureInputFailed: string | undefined): string {
+  if (!finished) {
+    const button = secureInputFailed === SUBMIT_BUTTON_NOT_READY ? " OpenBot did not press the button." : "";
+    const page = tabMoved
+      ? "Before that, the tab moved to another page, so the value can be sent already. This does not prove that the site accepted it."
+      : "OpenBot did not see the tab move to another page. This does not prove that nothing was sent: some pages send the value without the button.";
+    return `OpenBot stopped first.${button} The user then took over the page and selected “Cancel”. ${page}`;
+  }
   const page = tabMoved
     ? "After OpenBot stopped, the tab moved to another page. This does not prove that the site accepted the step."
     : "OpenBot did not see the tab move to another page. This does not mean that the step failed: some sites continue on the same page.";
@@ -1421,7 +1430,7 @@ function browserTakeoverNotes(
   page: TakeoverPageChange,
   clearedCode: ClearedSecretCode | undefined,
   pageAlert: string | undefined,
-  userFinished: UserFinishedStep | undefined,
+  userEnded: UserEndedStep | undefined,
 ) {
   return {
     ...(page === "reloaded" ? { page: TAKEOVER_PAGE_RELOADED } : {}),
@@ -1436,7 +1445,7 @@ function browserTakeoverNotes(
       : {
           secureInput: `OpenBot could not finish entering the value.${secureInputFailed ? ` ${secureInputFailed}` : ""} The page went to the user.`,
         }),
-    ...(userFinished ? { user: userFinishedStepNote(userFinished) } : {}),
+    ...(userEnded ? { user: userEndedStepNote(userEnded, secureInputFailed) } : {}),
     ...(pageAlert === undefined ? {} : { pageAlert: secureSubmitAlertNote(pageAlert) }),
   };
 }
@@ -1450,7 +1459,7 @@ export function browserTakeoverLateNotes(
   signInUnchecked = false,
   clearedCode?: ClearedSecretCode,
   pageAlert?: string,
-  userFinished?: UserFinishedStep,
+  userEnded?: UserEndedStep,
 ): string {
   const notes = browserTakeoverNotes(
     vault,
@@ -1460,8 +1469,9 @@ export function browserTakeoverLateNotes(
     page,
     clearedCode,
     pageAlert,
-    userFinished,
+    userEnded,
   );
+  const userFinished = userEnded?.finished === true;
   const next =
     signInMissing || signInUnchecked || clearedCode || page === "cleared" || page === "loading" || userFinished
       ? completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page, userFinished)
@@ -1475,7 +1485,7 @@ function completedTakeoverNext(
   signInUnchecked: boolean,
   clearedCode: ClearedSecretCode | undefined,
   page: TakeoverPageChange,
-  userFinished: UserFinishedStep | undefined,
+  userFinished: boolean,
 ) {
   if (signInMissing) return TAKEOVER_SIGN_IN_MISSING_NEXT;
   if (page === "cleared") return userFinished ? USER_FINISHED_PAGE_CLEARED_NEXT : TAKEOVER_PAGE_CLEARED_NEXT;
@@ -1497,7 +1507,7 @@ export function browserTakeoverResult(
   signInUnchecked = false,
   clearedCode?: ClearedSecretCode,
   pageAlert?: string,
-  userFinished?: UserFinishedStep,
+  userEnded?: UserEndedStep,
 ): DynamicToolResult {
   return openBotToolResult({
     status: decision === "complete" ? "completed" : "cancelled",
@@ -1509,10 +1519,10 @@ export function browserTakeoverResult(
       page,
       clearedCode,
       pageAlert,
-      userFinished,
+      userEnded,
     ),
     ...(decision === "complete"
-      ? { next: completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page, userFinished) }
+      ? { next: completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page, userEnded?.finished === true) }
       : userCancelled
         ? { next: TAKEOVER_USER_CANCELLED_NEXT }
         : {}),

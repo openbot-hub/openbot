@@ -158,7 +158,7 @@ import type { ConversationRuntime } from "./conversation-runtime";
 import type { FailureContext } from "./failure-signal";
 import { ModelCatalog, type ModelRefreshScope } from "./model-catalog";
 import { startMuseDeviceLogin } from "./muse-login";
-import type { PoolCandidate } from "./provider-account-pool";
+import { CHATGPT_FREE_PLAN, type PoolCandidate } from "./provider-account-pool";
 import type { ProviderAccountStore, StoredProviderAccount } from "./provider-account-store";
 import { defaultUsageModel, ownAccountNotice, ProviderAccountFailed, ProviderAccounts } from "./provider-accounts";
 import {
@@ -3307,14 +3307,18 @@ export class ProviderRuntime implements ProviderPort {
             {
               accountId: DEFAULT_PROVIDER_ACCOUNT_ID,
               limit: this.#usageUnreported.has(provider) ? null : (this.#lastUsage.get(provider) ?? null),
+              plan: this.#clients.get(provider)?.accountPlan?.() ?? this.#accounts.get(provider)?.planType,
             },
           ]
         : []),
-      ...this.#providerAccounts
-        .planAccounts(provider)
-        .map((accountId) => ({ accountId, limit: this.#providerAccounts?.keptUsage(accountId) ?? null })),
-    ].map(({ accountId, limit }) => ({
+      ...this.#providerAccounts.planAccounts(provider).map((accountId) => ({
+        accountId,
+        limit: this.#providerAccounts?.keptUsage(accountId) ?? null,
+        plan: this.#providerAccounts?.plan(accountId),
+      })),
+    ].map(({ accountId, limit, plan }) => ({
       accountId,
+      freePlan: provider === "codex" && plan === CHATGPT_FREE_PLAN,
       windows: limit ? usageQuotaForModel(limit, model) : undefined,
       namesModels: limit?.groups?.some((group) => group.models.length > 0) === true,
     }));
@@ -3325,9 +3329,10 @@ export class ProviderRuntime implements ProviderPort {
           !pool.leftOut.includes(member.accountId) && !this.#providerAccounts?.removing(provider, member.accountId),
       )
       .filter((member) => !(named && member.namesModels && member.windows === undefined))
-      .map(({ accountId, windows }) => ({
+      .map(({ accountId, freePlan, windows }) => ({
         accountId,
         reading: windows ? { primary: windows.primary, secondary: windows.secondary } : null,
+        ...(freePlan ? { freePlan } : {}),
       }));
   }
 
@@ -7229,6 +7234,12 @@ export class ProviderRuntime implements ProviderPort {
         Effect.catch((failure) => this.#checkRefusedSignIn(client, failure, released)),
       );
     if (rateLimits.signedInEmail) yield* this.#followSignedInAccount(client, rateLimits.signedInEmail);
+    if (client.provider === "codex") {
+      yield* client
+        .request("account/read", { refreshToken: false }, accountReadDecoder("codex"), 5_000)
+        .pipe(Effect.ignore);
+      if (this.#clients.get("codex") === client) this.#noteOwnPlan(client);
+    }
     if (rateLimits.rateLimitResetCredits !== undefined) {
       const available = rateLimits.rateLimitResetCredits?.availableCount ?? null;
       this.#resetCredits.set(client, available);
@@ -7246,6 +7257,12 @@ export class ProviderRuntime implements ProviderPort {
     if (emit) this.#emit({ type: "usage-changed", usage: { limits: structuredClone(usage.limits) } });
     return structuredClone(usage);
   });
+
+  #noteOwnPlan(client: AgentClient): void {
+    const own = this.#accounts.get(client.provider);
+    const planType = client.accountPlan?.();
+    if (own && planType) this.#accounts.set(client.provider, { ...own, planType });
+  }
 
   readonly #checkRefusedSignIn = Effect.fn("ProviderRuntime.checkRefusedSignIn")(function* (
     this: ProviderRuntime,

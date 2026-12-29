@@ -342,6 +342,10 @@ joined server use it for Mark unread. After it, the open chat does not read itse
 opens again. The chat shows a NEW line above the first unread message. The line keeps the message
 that the host had as first unread when the chat opened, because the open chat then reads itself.
 Mobile external links enter through Expo Router's `+native-intent` and the links feature.
+iOS and Android keep the link that opened the app when only the JavaScript restarts. `reloadAppOnce`
+clears Expo's copy before the restart, so the app does not open that link again. On Android the router
+reads the launch intent instead, so `+native-intent` ignores a launch link when Expo's copy is empty.
+A share is the exception: `expo-sharing` writes its link after Expo saves its copy.
 Invitation and Mobile Connect tokens stay in a bounded memory store; navigation carries only a
 local request ID. Invitations wait through sign-in and show a verified host preview before an
 explicit join. Mobile Connect links require confirmation and cannot replace a signed-in account.

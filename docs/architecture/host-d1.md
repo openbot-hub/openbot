@@ -1361,14 +1361,16 @@ own session targets and list cache on its `hosts` database (see
   [RemoteControlPlane in `write` mode](#remotecontrolplane-in-write-mode).
 
 The credit services read the server owner (`remote_hosts`) on their `hosts` database:
-`#serverOwner` and `#displayServerOwner` of `CreditMediaService`, `#withAccounts` of
-`CreditSpending` and `#withAccount` of `CreditGrants`. `CreditMediaService` gives its `hosts` to
-`CreditSpending` and `CreditGrants`. No statement joins `remote_hosts` with a main or billing
-table. In `write` mode, `hosts` is the `HOST_DB` binding, so the owner read of `#serverOwner` (the
-owner welcome hold) and of `#displayServerOwner` (the owner welcome grant of the balance read) runs
-on the `HOST_DB` primary: `#displayServerOwner` uses the replica read of `TOKEN_OWNER_READS` only
-when `hosts` is the main D1. The owner reads of `#withAccounts` and `#withAccount` give only the
-account of an analytics event.
+`#displayServerOwner` of `CreditMediaService`, `#withAccounts` of `CreditSpending` and
+`#withAccount` of `CreditGrants`. `CreditMediaService` gives its `hosts` to `CreditSpending` and
+`CreditGrants`. No statement joins `remote_hosts` with a main or billing table. In `write` mode,
+`hosts` is the `HOST_DB` binding. With `TOKEN_OWNER_READS` `on`, `#displayServerOwner` (the balance
+read) reads the owner and the private server check in one statement on a `HOST_DB` replica, and on
+the primary only when the replica does not have the server. The welcome grant that the balance read
+issues is once for each account, so an old owner cannot make more credits. When the balance would
+show paid personal credits of the owner, `#confirmsPersonalServer` checks the owner and the members
+on the primary first. A payment does not use these reads. The owner reads of `#withAccounts` and
+`#withAccount` give only the account of an analytics event.
 
 When the host database controls writes, `CreditService` checks the current owner for transfers
 and active membership for checkouts on the `HOST_DB` primary. Wallet lists and credit activity
@@ -1401,13 +1403,14 @@ server credit grant and an expired remote session, and the retention cron with a
 session. With the gate off, each flow sends the same SQL, in the same order, to the same database as
 the code before this step. The baseline is
 `apps/auth-api/scripts/host-d1-write-outer-wiring.unset.json`; `--write-baseline` writes it again.
-With the gate on, each host row statement runs on the `HOST_DB` primary and not on the main D1.
-The hosted server list is the exception: it reads a `HOST_DB` replica with the
-[bookmark rule](#bookmarks-for-each-database) of the request. Also,
+With the gate on, `TOKEN_OWNER_READS` is `on`, as in production, and each host row statement runs on
+the `HOST_DB` primary and not on the main D1. There are three exceptions. The hosted server list
+reads a `HOST_DB` replica with the [bookmark rule](#bookmarks-for-each-database) of the request. The
+credit media balance and the account of an expired grant event read a `HOST_DB` replica first. Also,
 the flows give the same results as with the gate off, and the Signal cron sends the host outbox
 event. The only host table statements on the main D1 are the main prunes of `remote_sessions`.
 Both crons delete the expired remote session on the `HOST_DB` primary with a bounded `LIMIT`, and
-the credit sweeps read the server owner on the `HOST_DB` primary. The report is `.openbot-build/host-d1-write-outer-wiring/report.json`.
+the credit hold sweep reads the server owner on the `HOST_DB` primary. The report is `.openbot-build/host-d1-write-outer-wiring/report.json`.
 
 `bun run test:host-d1-auth-event-outbox` runs the two crons with the local D1 adapter. With the gate
 off (no `HOST_DB`; `HOST_DB` with no host member; `HOST_DB` with the production

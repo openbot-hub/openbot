@@ -161,7 +161,7 @@ const createScheduler = () =>
       openReportThread: tasks.openReportThread.bind(tasks),
       queueHold: () => null,
       routineDeleted: () => Effect.void,
-      checkScriptSkips: () => Effect.succeed(false),
+      runCheckScript: (_run, checkScript) => Effect.succeed({ kind: "wake", scriptName: checkScript }),
       forkRun: (run) => {
         forks.push(Effect.runPromise(run));
       },

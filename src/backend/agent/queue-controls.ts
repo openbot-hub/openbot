@@ -408,6 +408,10 @@ export class QueueControls {
                 context.delivery.sender.kind === "routine"
                   ? this.#routines.endTimeForDelivery(input.deliveryId)
                   : undefined,
+              checkScriptResult:
+                context.delivery.sender.kind === "routine"
+                  ? this.#routines.checkScriptResultForDelivery(input.deliveryId)
+                  : null,
               answeredRoutine: this.#drain.answeredRoutine(context.delivery),
               followsUpOwnAnswer: this.#mailbox.followsUpOwnAnswer(context.delivery),
               repeatsHandledResult: this.#mailbox.answersHandledRequest(input.deliveryId),
