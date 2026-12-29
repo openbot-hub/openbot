@@ -524,6 +524,7 @@ try {
             payment: { customerId, label: "Setup", amount: "10.00", dueOn: "2027-01-15" },
           },
           { kind: "customer-update", customerId, patch: { notes: "Overwrites a hidden field" } },
+          { kind: "customer-create", customer: { name: "Import three", currency: "EUR", notes: "Hidden" } },
         ],
         "Import",
         true,
@@ -531,10 +532,10 @@ try {
     );
     assert.deepEqual(
       batch.map((outcome) => outcome.status),
-      ["applied", "applied", "applied", "pending", "pending"],
+      ["applied", "applied", "applied", "pending", "pending", "pending"],
     );
     const after = await overview();
-    assert.equal(after.proposals.length, 2);
+    assert.equal(after.proposals.length, 3);
     const booked = after.statuses.find((status) => status.label === "Demo booked");
     const [one, two] = batch;
     assert.ok(booked && one?.status === "applied" && two?.status === "applied");

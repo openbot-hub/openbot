@@ -806,6 +806,8 @@ const ACCESS_DETAIL_KEY = {
   edit: "crm.access.editDetail",
 } as const;
 
+const SUGGEST_LEVELS: CrmAgentLevel[] = ["none", "suggest"];
+const EDIT_LEVELS: CrmAgentLevel[] = ["none", "suggest", "edit"];
 const ACCESS_SEARCH_MINIMUM = 8;
 
 function AccessOption(props: { level: CrmAgentLevel }) {
@@ -826,8 +828,7 @@ function AgentAccessRow(props: { crm: CrmViewModel; agent: CrmAgent }) {
     if (!props.crm.access().includes(props.agent.id)) return "none";
     return props.crm.trusted()?.includes(props.agent.id) ? "edit" : "suggest";
   };
-  const levels = (): CrmAgentLevel[] =>
-    props.crm.trusted() === undefined ? ["none", "suggest"] : ["none", "suggest", "edit"];
+  const levels = createMemo(() => (props.crm.trusted() === undefined ? SUGGEST_LEVELS : EDIT_LEVELS));
   return (
     <li class="crm-access-row">
       <AgentAvatar agent={props.agent} class="crm-avatar-sm" />

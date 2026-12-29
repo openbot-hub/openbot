@@ -133,9 +133,7 @@ export interface CrmAgentProposeInput {
   threadId: string | null;
 }
 
-export type CrmAgentChangeOutcome =
-  | { status: "applied"; customerId: string }
-  | { status: "pending"; proposalId: string };
+type CrmAgentChangeOutcome = { status: "applied"; customerId: string } | { status: "pending"; proposalId: string };
 
 export interface CrmAgentProposeResult {
   outcomes: CrmAgentChangeOutcome[];
@@ -191,7 +189,7 @@ interface MissingLabels {
 
 const MISSING_LABEL_CHOICES = 50;
 const TRUSTED_CHANGES =
-  "New customers, customer fields and tags apply at once. Plans, payments and changes to hidden fields wait for a person.";
+  "New customers, customer fields and tags apply at once. Plans, payments and values for hidden fields wait for a person.";
 
 function missingLabel(key: "error.crm.statusMissing" | "error.crm.tagMissing", choices: readonly string[]): CrmError {
   if (choices.length === 0) return crmMissing(key);
@@ -206,19 +204,23 @@ const PATCH_PARTS = [
   ["method", "method"],
 ] as const;
 
+function setsHiddenField(fields: AgentCustomerFields, hidden: Hidden): boolean {
+  return (
+    CRM_TEXT_FIELDS.some((field) => fields[field] !== undefined && hidden.has(field)) ||
+    PATCH_PARTS.some(([field, part]) => fields[field] !== undefined && hidden.has(part))
+  );
+}
+
 function appliesAtOnce(change: CrmAgentChange, hidden: Hidden): boolean {
   switch (change.kind) {
-    case "customer-create":
-      return true;
+    case "customer-create": {
+      const { tags, ...fields } = change.customer;
+      return !setsHiddenField(fields, hidden) && (!tags?.length || !hidden.has("tags"));
+    }
     case "customer-tags":
       return !hidden.has("tags");
-    case "customer-update": {
-      const { patch } = change;
-      return (
-        CRM_TEXT_FIELDS.every((field) => patch[field] === undefined || !hidden.has(field)) &&
-        PATCH_PARTS.every(([field, part]) => patch[field] === undefined || !hidden.has(part))
-      );
-    }
+    case "customer-update":
+      return !setsHiddenField(change.patch, hidden);
     default:
       return false;
   }
