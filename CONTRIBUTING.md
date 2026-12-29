@@ -29,16 +29,15 @@ To propose one, open a [feature request](https://github.com/openbot-hub/openbot/
 and wait. A maintainer adds `approved` when the change fits OpenBot. Then link the issue in your
 pull request with `Closes #<number>`.
 
-The `Contribution policy` workflow applies these labels:
+No workflow checks this rule on a pull request, and no workflow closes a pull request.
+
+These labels show the state of an issue:
 
 | Label | Meaning |
 | --- | --- |
-| `external` | The author is outside the organization. The workflow adds it. |
-| `needs-approved-issue` | A maintainer decided that the pull request needs an approved issue. The `Contribution policy` check fails until the pull request closes an issue with the `approved` label. If it does not do this in 7 days, the workflow closes the pull request. |
-| `approved` | A maintainer accepts the issue. Pull requests that close it pass the check. |
-| `policy-exempt` | A maintainer turned off the check for this pull request. |
-
-A maintainer who reopens a closed pull request starts a new 7-day period.
+| `external` | The author is outside the organization. The `Contribution policy` workflow adds it to a new issue. |
+| `approved` | A maintainer accepts the issue, so you can write code for it. |
+| `invalid` | The issue did not come from a form, or a required answer is empty. The `Contribution policy` workflow adds it and closes the issue. |
 
 ## Before opening an issue
 
@@ -131,7 +130,7 @@ Two ways past a finding:
 1. Fix it and push. For each resolved blocker, the reviewer gives the original ID, the file, the
    line and the reason in `fixed`. The runner checks the line against the changes since the last
    review, including changes that restore another file to its base version. For a deletion with no
-   replacement, it checks the old line. Neon checks how the cited change corrects the problem.
+   replacement, it checks the old line. The model checks how the cited change corrects the problem.
 2. Show it is wrong. Comment the finding `id` and the concrete code reason (the guard or contract
    with `file:line`), and include `/norbiai review` in the same comment when no push follows. The
    reviewer verifies the reason against the code and moves the finding to `withdrawn` so later
@@ -139,7 +138,7 @@ Two ways past a finding:
 
 A rebuttal needs checkable evidence. "Intended", "out of scope", or a promise to fix it later
 leaves the finding active. Put the finding ID and the exact `file:line` in the same comment.
-The runner checks that the cited line exists at the PR head. Neon checks the explanation.
+The runner checks that the cited line exists at the PR head. The model checks the explanation.
 The runner reads only comments from someone with `write` or `admin` access, and
 only those written after the last review plus the triggering comment. A review command alone
 starts a review and supplies no evidence for a withdrawal. If evidence for a blocker is missing,
@@ -147,9 +146,8 @@ the check fails and the last completed report stays on the PR.
 
 ### The reviewer
 
-NorbiAI uses `gemini-4-neon` through Antigravity CLI (`agy`) on the runner Mac. Routine reviews use
-`medium` effort. Sensitive paths, large diffs, open blockers and `/norbiai full review` use `high`.
-The [runner](scripts/norbiai-review.ts) lists the sensitive paths in `HIGH_EFFORT_PATHS`.
+NorbiAI uses `claude-opus-5-6` through Claude Code CLI (`claude`) on the runner Mac, always at `high`
+effort.
 
 The [workflow](.github/workflows/norbiai-review.yml) loads the runner, the
 [review profile](.github/norbiai-review-prompt.md) and the applicable nested `AGENTS.md` files from one
@@ -168,14 +166,14 @@ in a rebuttal. The runner keeps the previous report if it cannot verify a fix.
 The runner skips release notes, lockfiles, generated files, binary assets and changes to text alone
 in existing non-English catalogs. It reviews English text and code changes in all catalogs.
 A changed file with an open finding stays in the review.
-If there are no files to review and no open findings, it posts a pass without starting `agy`.
+If there are no files to review and no open findings, it posts a pass without starting `claude`.
 
 The runner supplies six lines of context on each side of a change and numbers added lines when
 they fit. Each prompt has a limit of 180,000 bytes, including rules, PR details and review history.
 This leaves space for the CLI to add its own text. The runner masks known keys, bearer tokens and
 quoted credential values before it divides a diff. If three lines of context still do not fit, the
 runner reviews the changes in sections, one at a time. It keeps file changes together when possible.
-The first section also checks open findings. All sections share a 15-minute limit. Each must return
+The first section also checks open findings. All sections share a 75-minute limit. Each must return
 a valid result with the unique code at the end of its prompt. A missing code or a failed section
 leaves the previous report in place.
 For a review with multiple sections, `meta.sections` gives the total and `meta.completed` gives the
@@ -188,11 +186,16 @@ successful tool calls (`toolCalls`). `repeatReads` counts repeated successful re
 commands with the same arguments, excluding tool summaries. It is `null` if tools ran but no read
 had comparable arguments. The report does not include the arguments.
 
-Antigravity CLI runs in a separate workspace without GitHub credentials. The `norbiai` profile
-replaces the general coding instructions and requests only `read_file`, `run_command` and
-`finish` for the structured result. The CLI can also manage a running command. The terminal sandbox
-has read-only access to the checkout. The runner denies file writes, URL access and MCP tools.
-Its own workspace hook blocks web searches, browser tools, subagents and workflows. It does
+Claude Code runs in an empty temporary workspace without GitHub credentials. The review profile
+replaces the default system prompt. Only `Read`, `Grep`, `Glob`, `Bash` and `StructuredOutput` for
+the structured result are available. `Read`, `Grep` and `Glob` can open only the checkout. With
+`--permission-prompts none`, other tools and paths that are not allowed are refused. `Bash` runs in the sandbox. It cannot
+read the home folder except the checkout, cannot write to the checkout, and has no network. Git commands
+in the sandbox do not read the global or system Git configuration. The runner loads no user,
+project or local settings, hooks, MCP servers or slash commands, and saves no session.
+From the `env` of `~/.claude/settings.json` on the runner Mac, it uses only the sign-in values
+(`ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN`).
+`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` removes the credentials from the `Bash` environment. It does
 not load the pull request's rules, skills, hooks, plugins or MCP servers.
 
 ### Check NorbiAI review quality
@@ -203,20 +206,26 @@ and the scoring rules with scripted replies. Neither command needs a model or wr
 Use a checkout with the recorded Git history.
 
 The [benchmark](scripts/norbiai-review-bench.ts) copies the full tree of the first parent of each
-fix, so the reviewer can read callers as it does in CI. The broken review adds the parent's target
-file as a new file, so the whole file is in scope. The fixed review gets the real fix as its
-change. A blocker after the fix is then a possible false alarm. Each run has a separate temporary repository
-with a neutral title and no original commit messages, prior findings or expected answers.
+fix, so the reviewer can read callers as it does in CI. The broken review is a small pull request:
+its base does not have the code unit that holds the bug, and its change adds that unit back. A
+unit is the declaration, class member, switch case or object property around the target lines. If
+one unit is 150 lines or more, the benchmark goes into its outermost block that holds the target
+lines. The result file gives the added lines in `added`. The fixed review gets the real fix as its
+change, with the real title and body of the fix pull request from
+[`norbiai-review-case-prs.json`](scripts/norbiai-review-case-prs.json), as CI sends them. A blocker
+after the fix is then a possible false alarm. The broken review gets a neutral title and no body,
+because the real text describes the bug. Each run has a separate temporary repository with no
+original commit messages, prior findings or expected answers.
 
 - Add `--case=34502` for one pair. By default, the benchmark reads the local runner, profile and
   directory rules once at the start. To compare the same cases across the input reduction,
   run with `--reviewer=bf21c48fad` and then with `--reviewer=937dc880fc`.
-- Add `--live` to use the signed-in local Neon CLI at high effort. A full benchmark uses 40
-  reviews in sequence. GitHub stays local to the test. The benchmark does not run in CI.
+- Add `--live` to use the signed-in local `claude` with `claude-opus-5-6` at high effort. A full
+  benchmark uses 40 reviews in sequence. GitHub stays local to the test. The benchmark does not run in CI.
 - Read `.openbot-build/norbiai-review-bench-*.json`. Only a complete live run gives a score.
   A match needs a blocker in the expected file and line range. Its text must match patterns for
   both the trigger and the failure. The PR title alone cannot give a match.
-  `failedReviews` lists reviews that did not complete, for example after the 15-minute limit. A
+  `failedReviews` lists reviews that did not complete, for example after the 75-minute limit. A
   failed review counts as a miss or as a blocked fix. `missed` lists cases without a match.
   `blockedAfterFix` lists fixes with any blocker.
   `repeatedAfterFix` lists fixes that still match the original issue. Check the recorded findings

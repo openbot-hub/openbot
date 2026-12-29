@@ -42,7 +42,7 @@ export interface BillingPlan {
 }
 
 export const BILLING_PLANS: readonly BillingPlan[] = [
-  { id: "starter", storageGb: 25, memberLimit: 1, siteLimit: 3, relativeSpeed: 1 },
+  { id: "starter", storageGb: 25, memberLimit: 1, siteLimit: 5, relativeSpeed: 1 },
   { id: "standard", storageGb: 75, memberLimit: 5, siteLimit: 10, relativeSpeed: 2 },
   { id: "pro", storageGb: 150, memberLimit: 25, siteLimit: 50, relativeSpeed: 4 },
 ];
@@ -247,6 +247,16 @@ export interface BillingState {
   servers: BillingServerPlan[];
 }
 
+export type BillingPaymentDueProduct = "server" | "license";
+export const BILLING_PAYMENT_DUE_PRODUCTS: readonly BillingPaymentDueProduct[] = ["server", "license"];
+
+export interface BillingPaymentDue {
+  products: BillingPaymentDueProduct[];
+}
+
+export const WEB_APP_BILLING_PARAM = "billing";
+export const WEB_APP_BILLING_PAYMENT = "payment";
+
 export type BillingPortalRequest = { flow: "manage" } | { flow: "update" | "cancel"; subscriptionId: string };
 
 export function isOpenBillingStatus(status: BillingSubscriptionStatus): boolean {
@@ -442,6 +452,12 @@ export function parseBillingState(value: unknown): BillingState | null {
     if (server) servers.push(server);
   }
   return { available: value.available, hasCustomer: value.hasCustomer, servers };
+}
+
+export function parseBillingPaymentDue(value: unknown): BillingPaymentDue | null {
+  if (!isDynamicRecord(value) || !Array.isArray(value.products)) return null;
+  const { products } = value;
+  return { products: BILLING_PAYMENT_DUE_PRODUCTS.filter((product) => products.includes(product)) };
 }
 
 export function parseBillingPortalRequest(value: unknown): BillingPortalRequest | null {
