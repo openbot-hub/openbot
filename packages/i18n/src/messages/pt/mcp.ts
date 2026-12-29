@@ -26,6 +26,7 @@ export const messages = {
     "Entre na sua conta do {name}. O OpenBot recebe as ferramentas que essa conta alcança, e nenhuma senha.",
   "mcp.signIn.waiting": "Esperando o navegador…",
   "mcp.signIn.continue": "Continuar para o {name}",
+  "mcp.signIn.connectAgain": "Conectar de novo",
   "mcp.signIn.pageDescription": "Esta página está aberta no navegador de {host}. Entre aqui.",
   "mcp.signIn.copyHint": "Se a página não carregar, copie o link e abra-o em outro navegador.",
   "mcp.signIn.copyLink": "Copiar link",
@@ -124,10 +125,6 @@ export const messages = {
   "mcp.panel.signInWaiting": {
     one: "Conclua o login no navegador. O OpenBot para de esperar após {count} minuto.",
     other: "Conclua o login no navegador. O OpenBot para de esperar após {count} minutos.",
-  },
-  "mcp.panel.signInWaitingOn": {
-    one: "Abrindo a página de login em {host}. O OpenBot para de esperar após {count} minuto.",
-    other: "Abrindo a página de login em {host}. O OpenBot para de esperar após {count} minutos.",
   },
   "mcp.panel.addSignInApp": "Adicionar app de login",
   "mcp.panel.appTitle": "App de login",

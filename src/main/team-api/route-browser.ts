@@ -18,6 +18,7 @@ import {
 import {
   BROWSER_HTTP_SIGN_IN_CAPABILITY,
   BROWSER_HTTP_SIGN_IN_ROUTES,
+  BROWSER_LOCAL_HTTP_SIGN_IN_CAPABILITY,
   decodeBrowserHttpSignInAnswer,
 } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
 import {
@@ -30,10 +31,7 @@ import {
   browserPermissionRequests,
   decodeBrowserPermissionAnswer,
 } from "@openbot/contracts/team-protocol/browser-permissions-v1";
-import {
-  BROWSER_SIGN_IN_SITE_CAPABILITY,
-  BROWSER_SIGN_IN_SITE_ROUTES,
-} from "@openbot/contracts/team-protocol/browser-sign-in-site-v1";
+import { BROWSER_SIGN_IN_SITE_ROUTES } from "@openbot/contracts/team-protocol/browser-sign-in-site-v1";
 import {
   BROWSER_SIGN_IN_STORAGE_CAPABILITY,
   BROWSER_SIGN_IN_STORAGE_ROUTES,
@@ -63,7 +61,14 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiBrowser, TeamApiBrowserView } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { nullableString, parseBrowserBounds, pathIdentifier, readJson, stringField } from "./request-helpers";
+import {
+  nullableString,
+  parseBrowserBounds,
+  pathIdentifier,
+  readJson,
+  stringField,
+  validInput,
+} from "./request-helpers";
 
 export interface BrowserRouteDependencies {
   browser: TeamApiBrowser;
@@ -72,6 +77,17 @@ export interface BrowserRouteDependencies {
 }
 
 const TEAM_BROWSER_TAB_TITLE_LIMIT = 2_000;
+
+function httpSignInVisible(capabilities: ReadonlySet<string>, origin: string): boolean {
+  return capabilities.has(BROWSER_LOCAL_HTTP_SIGN_IN_CAPABILITY) || origin.startsWith("https:");
+}
+
+export function teamHttpSignInPrompts<Prompt extends { origin: string }>(
+  prompts: readonly Prompt[],
+  capabilities: ReadonlySet<string>,
+): Prompt[] {
+  return prompts.filter((prompt) => httpSignInVisible(capabilities, prompt.origin));
+}
 
 export function teamBrowserTabs(tabs: BrowserTab[]): BrowserTab[] {
   return tabs.every(fitsTeamBrowserTab) ? tabs : tabs.map(teamBrowserTab);
@@ -204,7 +220,7 @@ export async function routeBrowser(
   }
   if (method === "POST" && url.pathname === TEAM_API_ROUTES.browser.close) {
     const body = await readJson(request);
-    await runCauseEffect(browser.close(tabId(body)));
+    await runCauseEffect(browser.close(tabId(body), "person"));
     return empty(204);
   }
   if (method === "POST" && url.pathname === TEAM_API_ROUTES.browser.preview) {
@@ -269,12 +285,7 @@ export async function routeBrowser(
       throw new HttpError(400, sourceText("error.backend.browserSiteDataUnsupported"));
     const body = await readJson(request);
     const id = tabId(body);
-    let clear: ReturnType<typeof decodeBrowserSiteDataClear>;
-    try {
-      clear = decodeBrowserSiteDataClear({ ...body, tabId: id });
-    } catch {
-      throw new HttpError(400, "Invalid browser site data request.");
-    }
+    const clear = validInput(decodeBrowserSiteDataClear, { ...body, tabId: id }, "Invalid browser site data request.");
     await runCauseEffect(browser.clearSiteData(clear.tabId, clear.origin));
     return json(200, {});
   }
@@ -300,15 +311,18 @@ export async function routeBrowser(
     const body = await readJson(request);
     if (url.pathname === BROWSER_HTTP_SIGN_IN_ROUTES.answer) {
       const id = tabId(body);
-      let answer: ReturnType<typeof decodeBrowserHttpSignInAnswer>;
-      try {
-        answer = decodeBrowserHttpSignInAnswer({ ...body, tabId: id });
-      } catch {
-        throw new HttpError(400, "Invalid browser HTTP sign-in answer.");
-      }
+      const prompt = browser.listTabs().find((tab) => tab.id === id)?.httpSignIn;
+      if (prompt && !httpSignInVisible(capabilities, prompt.origin))
+        throw new HttpError(404, sourceText("error.backend.browserHttpSignInInactive"));
+      const answer = validInput(
+        decodeBrowserHttpSignInAnswer,
+        { ...body, tabId: id },
+        "Invalid browser HTTP sign-in answer.",
+      );
       await runCauseEffect(browser.answerHttpSignIn(answer));
     }
-    return json(200, { tabs: browserHttpSignInPrompts(browser.listTabs().filter((tab) => !hidden(tab.id))) });
+    const prompts = browserHttpSignInPrompts(browser.listTabs().filter((tab) => !hidden(tab.id)));
+    return json(200, { tabs: teamHttpSignInPrompts(prompts, capabilities) });
   }
 
   if (method === "POST" && Object.values(BROWSER_ELEMENT_NOTES_ROUTES).some((path) => path === url.pathname)) {
@@ -317,22 +331,20 @@ export async function routeBrowser(
     const body = await readJson(request);
     if (url.pathname === BROWSER_ELEMENT_NOTES_ROUTES.take) {
       const id = tabId(body);
-      let take: ReturnType<typeof decodeBrowserElementNotesTakeRequest>;
-      try {
-        take = decodeBrowserElementNotesTakeRequest({ ...body, tabId: id });
-      } catch {
-        throw new HttpError(400, "Invalid browser element notes request.");
-      }
+      const take = validInput(
+        decodeBrowserElementNotesTakeRequest,
+        { ...body, tabId: id },
+        "Invalid browser element notes request.",
+      );
       return json(200, { notes: await runCauseEffect(browser.takeElementNotes(take.tabId)) });
     }
     if (url.pathname === BROWSER_ELEMENT_NOTES_ROUTES.change) {
       const id = tabId(body);
-      let change: ReturnType<typeof decodeBrowserElementNotesChange>;
-      try {
-        change = decodeBrowserElementNotesChange({ ...body, tabId: id });
-      } catch {
-        throw new HttpError(400, "Invalid browser element notes request.");
-      }
+      const change = validInput(
+        decodeBrowserElementNotesChange,
+        { ...body, tabId: id },
+        "Invalid browser element notes request.",
+      );
       await runCauseEffect(browser.changeElementNotes(change));
     }
     return json(200, { tabs: browserElementNotes(browser.listTabs().filter((tab) => !hidden(tab.id))) });
@@ -354,8 +366,6 @@ export async function routeBrowser(
     return json(200, await runCauseEffect(browser.importSignIn(signIn.tabId, signIn.cookies, signIn.storage)));
   }
   if (method === "POST" && url.pathname === BROWSER_SIGN_IN_SITE_ROUTES.import) {
-    if (!capabilities.has(BROWSER_SIGN_IN_SITE_CAPABILITY))
-      throw new HttpError(400, sourceText("error.backend.browserSignInUnsupported"));
     const body = await readJson(request);
     const signIn = decodeBrowserSignInStorageImport({ ...body, tabId: tabId(body) });
     return json(200, await runCauseEffect(browser.importSignIn(signIn.tabId, signIn.cookies, signIn.storage, true)));

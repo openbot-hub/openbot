@@ -91,7 +91,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "De achtergrond is niet opgeslagen.",
   "settings.chatBackdrop.removeFailed": "De achtergrond is niet verwijderd.",
   "settings.chatColor.title": "Chatkleur",
-  "settings.chatColor.description": "Geeft de ballonnen van je berichten een tint. Mensen op je servers zien hem ook.",
+  "settings.chatColor.description":
+    "Geeft de ballonnen van je berichten een tint. Mensen op je servers zien hem ook. Met 'Geen' kunnen je ballonnen de kleur van de agent krijgen.",
   "settings.chatColor.yours": "Jouw chatkleur",
   "settings.chatColor.agentLabel": "Chatkleur van {name}",
   "settings.chatColor.none": "Geen",
@@ -111,7 +112,7 @@ export const messages = {
   "settings.chatColor.blue": "Blauw",
   "settings.bubbleStyle.title": "Jouw ballonnen",
   "settings.bubbleStyle.description":
-    "In een chat met een agent krijgen je ballonnen de kleur van de agent. Alleen jij ziet dit.",
+    "In een chat met een agent gebruiken 'Vol' en 'Tint' jouw chatkleur. Staat die op 'Geen', dan gebruiken ze de kleur van de agent. Alleen jij ziet deze stijl.",
   "settings.bubbleStyle.solid": "Vol",
   "settings.bubbleStyle.tint": "Tint",
   "settings.bubbleStyle.classic": "Klassiek",
@@ -129,6 +130,13 @@ export const messages = {
   "settings.keepAwake.title": "Houd deze computer wakker",
   "settings.keepAwake.description":
     "Routines starten op tijd zolang de computer op netstroom is aangesloten. Het scherm kan nog steeds uitgaan.",
+  "settings.keepAwakeOffer.title": "Deze computer wakker houden als hij aan de stroom hangt?",
+  "settings.keepAwakeOffer.body":
+    "Je telefoon en leden kunnen je agents alleen bereiken als deze computer wakker is. Het scherm kan nog steeds uitgaan. Op de accu of met de klep dicht kan de computer nog steeds in slaap gaan.",
+  "settings.keepAwakeOffer.accept": "Wakker houden",
+  "settings.keepAwakeOffer.decline": "Nee, bedankt",
+  "settings.keepAwakeOffer.accepted":
+    "Deze computer blijft wakker als hij aan de stroom hangt. Je kunt dit wijzigen in Instellingen > Gedrag van de app.",
   "settings.keepAwakeOnBattery.title": "Ook op batterij",
   "settings.keepAwakeOnBattery.description":
     "Houd de computer ook op batterijstroom wakker. De batterij loopt dan sneller leeg.",
@@ -180,7 +188,7 @@ export const messages = {
     "Toont Reageren, Beantwoorden en Meer naast een bericht, en de tijd tussen berichten. Als dit uit staat, staan alle acties en de tijd onder elk bericht.",
   "settings.busyMessage.title": "Stuur agents bij terwijl ze werken",
   "settings.busyMessage.description":
-    "Nieuwe berichten gaan naar het huidige werk van de agent, niet naar de wachtrij. Bij agents die dit niet kunnen, wachten ze in de wachtrij.",
+    "Nieuwe berichten gaan naar het huidige werk van de agent, niet naar de wachtrij. Bij agents die dit niet kunnen, wachten ze in de wachtrij. Terwijl de agent aan een verzoek van een andere agent werkt, wacht je bericht in de wachtrij.",
   "settings.agentDefaults.title": "Standaarden",
   "settings.agentDefaults.description": "Agents volgen deze standaarden, tenzij je ze voor een agent wijzigt.",
   "settings.agentDefaults.value": "Standaard: {value}",
@@ -413,6 +421,9 @@ export const messages = {
     "Toon het OpenBot-logo en een begroeting wanneer er geen status actief is. Op een scherm met een notch beweeg je de aanwijzer naar de notch om ze te zien.",
   "settings.notch.displays.title": "Toon op extra schermen",
   "settings.notch.displays.description": "Toon het Dynamic Island op aangesloten externe schermen.",
+  "settings.notch.position.title": "Positie",
+  "settings.notch.position.description": "Sleep het eiland naar elke plek op het scherm.",
+  "settings.notch.position.reset": "Herstellen",
   "settings.notch.haptics.title": "Haptische feedback",
   "settings.notch.haptics.description":
     "Gebruik het Force Touch-trackpad om interacties met het Dynamic Island te bevestigen.",
@@ -486,9 +497,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "Uitzetten",
   "settings.tab.general.title": "Algemeen",
   "settings.tab.general.description": "Bepaal hoe chats werken en wat OpenBot deelt.",
-  "settings.tab.agents.title": "Agents",
-  "settings.tab.agents.description":
-    "Kies wat de agents op deze computer kunnen doen wanneer je het niet voor een agent instelt.",
   "settings.tab.notifications.title": "Meldingen",
   "settings.tab.notifications.description": "Kies hoe OpenBot je waarschuwt.",
   "settings.tab.voice.title": "Spraak",
@@ -524,8 +532,6 @@ export const messages = {
   "settings.preferences.loadFailed": "Kan je instellingen niet laden.",
   "settings.preferences.saveFailed": "Kan deze instelling niet opslaan. Probeer het opnieuw.",
   "settings.agentSelect.placeholder": "Kies een agent",
-  "settings.agentSelect.empty": "Geen lokale agents",
-  "settings.agentSelect.label": "Installeren bij",
   "settings.disconnect.action": "Verbreken",
   "settings.disconnect.pending": "Verbreken…",
   "settings.mobileConnect.phones.title": "Je telefoons",
@@ -696,9 +702,9 @@ export const messages = {
     other: "Je betaalt voor {count} abonnementen. Zeg ze op in Facturering en wacht tot hun betaalde periode afloopt.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Je bent eigenaar van {count} server die andere mensen gebruiken. Verwijder de andere mensen of draag de server over aan een nieuwe eigenaar.",
+    one: "Je bent eigenaar van {count} server die andere mensen gebruiken. Verwijder de andere mensen in Serverinstellingen > Leden. Als daar “Eigendom overdragen” staat, kun je de server in plaats daarvan overdragen aan een nieuwe eigenaar.",
     other:
-      "Je bent eigenaar van {count} servers die andere mensen gebruiken. Verwijder de andere mensen of draag de servers over aan nieuwe eigenaren.",
+      "Je bent eigenaar van {count} servers die andere mensen gebruiken. Verwijder voor elke server de andere mensen in Serverinstellingen > Leden. Als daar “Eigendom overdragen” staat, kun je die server in plaats daarvan overdragen aan een nieuwe eigenaar.",
   },
   "settings.profile.deletion.openBilling": "Facturering openen",
   "settings.profile.deletion.action": "Account verwijderen",
@@ -792,7 +798,7 @@ export const messages = {
   "settings.updates.actionFailed": "Kan OpenBot niet bijwerken.",
   "settings.updates.autoInstall.title": "Installeer updates automatisch",
   "settings.updates.autoInstall.description":
-    "OpenBot start opnieuw met een gedownloade update wanneer de agents inactief zijn. Leden van je servers worden kort losgekoppeld.",
+    "OpenBot start opnieuw met een gedownloade update wanneer je niet achter de computer zit en de agents inactief zijn. OpenBot wacht zolang er niet-opgeslagen tekst is en vraagt nooit om een wachtwoord. Leden van je servers worden kort losgekoppeld.",
   "settings.updates.idleRestart.title": "OpenBot opnieuw starten",
   "settings.updates.idleRestart.relaunchDescription":
     "OpenBot start opnieuw op als geen enkele agent aan het werk is. Routines blijven tot dan draaien.",
@@ -820,9 +826,6 @@ export const messages = {
   "settings.hostedSites.deleting": "Verwijderen…",
   "settings.hostedSites.loadFailed": "Kan gehoste sites niet laden.",
   "settings.hostedSites.deleteFailed": "Kan de site niet verwijderen.",
-  "settings.hostedSites.reloadFailed": "Kan gehoste sites niet opnieuw laden.",
-  "settings.hostedServers.title": "Je servers",
-  "settings.hostedServers.description": "Elke server heeft eigen agents, bestanden en routines.",
   "settings.hostedServers.add": "Server toevoegen",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU, {memory} GB geheugen, {disk} GB opslag",
   "settings.hostedServers.creating": "Maken…",
@@ -907,11 +910,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "De taal die je spreekt. Dit model kent alleen deze talen en herkent de taal niet zelf.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet herkent zelf de gesproken taal. Schrijft het de verkeerde taal, kies hier dan je taal. Dicteren gebruikt dan Whisper large-v3 turbo ({size}), en de tekst verschijnt pas na het stoppen.",
+    "Parakeet herkent zelf de gesproken taal. Schrijft het de verkeerde taal, kies dan hier je taal. Engels gebruikt Parakeet Unified EN ({englishSize}). Chinees en Kantonees gebruiken Qwen3-ASR ({chineseSize}), dat zelf de taal herkent. Andere talen gebruiken Whisper large-v3 turbo ({size}). Beide tonen de tekst pas na het stoppen.",
   "settings.voice.language.englishOnly":
     "Bark herkent alleen Engels. Gebruik Whisper, Cohere of ElevenLabs om een taal in te stellen.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified herkent alleen Engels. Gebruik Whisper, Cohere of ElevenLabs om een taal in te stellen.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified herkent alleen Engels. Automatisch gebruikt Parakeet TDT ({automaticSize}). Chinees en Kantonees gebruiken Qwen3-ASR ({chineseSize}), dat zelf de taal herkent. Andere talen gebruiken Whisper large-v3 turbo ({size}). Beide tonen de tekst pas na het stoppen.",
   "settings.voice.language.automatic": "Automatisch",
   "settings.voice.pause.title": "Pauze voor verzenden",
   "settings.voice.pause.description":
@@ -1060,6 +1063,7 @@ export const messages = {
   "settings.voice.model.results": "Resultaten",
   "settings.voice.model.noMatches": "Geen model past bij de zoekopdracht.",
   "settings.voice.model.noSuggested": "Geen model hier kent al je talen goed.",
+  "settings.voice.model.noneKnowsWell": "Nog geen model hier kent deze talen goed: {languages}.",
   "settings.voice.model.gradeHelp":
     "De cijfers zijn de schatting van OpenBot van hoe goed een model elk van je talen kent, van A (best) tot C. Met 3 of meer talen toont de rij het zwakste cijfer. Een streepje betekent dat het model de taal niet ondersteunt.",
   "settings.voice.model.parakeetUltra.description":
@@ -1079,7 +1083,8 @@ export const messages = {
   "settings.voice.languages.description":
     "Modellen die deze talen goed kennen, staan bovenaan, als voorgesteld. Codex live spraak verwacht ook deze talen.",
   "settings.voice.languages.edit": "Voorkeurstalen bewerken",
-  "settings.voice.languages.dialogDescription": "OpenBot stelt de spraakmodellen voor die deze talen het best kennen.",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot stelt de spraakmodellen voor die deze talen het best kennen. Codex live spraak verwacht ook deze talen.",
   "settings.voice.languages.search": "Talen zoeken",
   "settings.voice.languages.chosen": "Jouw talen",
   "settings.voice.languages.all": "Alle talen",

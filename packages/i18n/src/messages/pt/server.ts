@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "Onde o app é executado",
+  "server.mcp.placeLocal": "No computador deste servidor",
+  "server.mcp.placeLocalHint": "Usa um endereço local. Outros computadores não podem se conectar.",
+  "server.mcp.placeRemote": "Em outro computador ou na nuvem",
   "server.mcp.relayHint": "As solicitações e respostas passam pelo OpenBot. O OpenBot não as armazena.",
   "server.connection.planEnded": "O plano de {name} terminou",
   "server.connection.wakeFailed": "Não foi possível iniciar {name}",
@@ -26,6 +30,17 @@ export const messages = {
   "server.connection.loadingHint": "Você pode selecionar outro servidor enquanto este carrega.",
   "server.connection.cachedHint":
     "O conteúdo carregado e os rascunhos são mantidos. As ações do servidor serão retomadas após a reconexão.",
+  "server.connection.waitingMessages": {
+    one: "{count} mensagem será enviada quando {name} voltar.",
+    other: "{count} mensagens serão enviadas quando {name} voltar.",
+  },
+  "server.connection.editWaiting": "Mover para rascunhos",
+  "server.connection.offlineReason":
+    "O computador provavelmente está em repouso ou desligado, ou o OpenBot está fechado nele. O OpenBot se conecta de novo automaticamente quando ele voltar.",
+  "server.connection.offlineOwnerStep":
+    "Se for um Mac ou um computador com Windows, ative “{setting}” nas configurações do OpenBot dele. Verifique também se “{publish}” está ativado.",
+  "server.connection.offlineMemberStep": "Se ele continuar offline, peça ao proprietário para ligá-lo.",
+  "server.connection.lastOnline": "Última vez online: {time}",
   "server.connection.computerOffline":
     "{name} está offline. Verifique se o computador dele está ligado, se o OpenBot está aberto e se Publicar este servidor está ativado em Configurações do servidor > Membros.",
   "server.connection.conversationFailed": "A conversa não pôde ser carregada. Tente de novo.",
@@ -513,6 +528,8 @@ export const messages = {
     "Escolha os agentes que os membros podem usar. Um membro tem o maior acesso entre Todos e suas funções. Proprietários e administradores podem usar todos os agentes.",
   "server.settings.remoteOnline": "O anfitrião está online. A publicação é controlada pelo dono dele.",
   "server.settings.remoteOffline": "O anfitrião está offline. A publicação é controlada pelo dono dele.",
+  "server.settings.thisComputerPublication":
+    "O OpenBot publica os servidores deste computador enquanto você estiver conectado.",
   "server.settings.reachable": "Acessível online. Só as pessoas convidadas podem entrar.",
   "server.settings.notReachable": "Inacessível online. Os membros e os convites existentes continuam.",
   "server.settings.notPublished": "Não acessível online.",
@@ -658,6 +675,18 @@ export const messages = {
     one: "Este servidor atingiu o máximo de {count} membro. Remova um membro para convidar uma nova pessoa.",
     other: "Este servidor atingiu o máximo de {count} membros. Remova um membro para convidar uma nova pessoa.",
   },
+  "server.invite.planFull": {
+    one: "O plano deste servidor permite {count} membro, incluindo o dono. Para convidar mais pessoas, altere o plano em Faturamento.",
+    other:
+      "O plano deste servidor permite {count} membros, incluindo o dono. Para convidar mais pessoas, altere o plano em Faturamento.",
+  },
+  "server.invite.planFullAskOwner": {
+    one: "O plano deste servidor permite {count} membro, incluindo o dono. Para convidar mais pessoas, peça ao dono para alterar o plano.",
+    other:
+      "O plano deste servidor permite {count} membros, incluindo o dono. Para convidar mais pessoas, peça ao dono para alterar o plano.",
+  },
+  "server.invite.planFullLicense":
+    "Sua licença não tem usuário livre, então uma nova pessoa também adiciona 1 usuário à sua licença.",
   "server.invite.qrLabel": "QR code do convite",
   "server.invite.qrDescription": "Escaneie este código no OpenBot Mobile para entrar neste servidor.",
   "server.invite.accepted": "Convite aceito",
@@ -837,8 +866,18 @@ export const messages = {
   "server.update.reason.fileTransfer": "uma transferência de arquivos",
   "server.update.reason.browserControl": "o controle do navegador por um agente",
   "server.update.reason.updateOperation": "outro passo da atualização",
+  "server.update.reason.temporarySpace": "espaço livre para arquivos temporários no servidor",
   "server.update.reason.initialization": "o início do OpenBot",
   "server.update.reason.openQuestion": "uma resposta à pergunta de um agente",
+  "server.update.reason.computerInUse": "você sair do computador",
+  "server.update.reason.unsavedWork": "texto ou arquivos não salvos",
+  "server.update.reason.openWindow": "uma janela aberta do OpenBot",
+  "server.update.reason.openTerminal": "um terminal aberto",
+  "server.update.reason.voiceCall": "uma chamada de voz ou gravação",
+  "server.update.reason.battery": "o carregador",
+  "server.update.reason.routineDue": "uma rotina que começa em breve",
+  "server.update.reason.releaseCheck": "uma verificação da versão",
+  "server.update.reason.clientUse": "uma pessoa que usa este servidor",
   "server.update.reason.other": "outro trabalho",
   "server.restartNotice.waitingTitle": "{name} vai reiniciar para instalar uma atualização",
   "server.restartNotice.waitingVersionTitle": "{name} vai reiniciar para instalar o OpenBot {version}",

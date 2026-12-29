@@ -87,7 +87,8 @@ export const messages = defineMessages("settings", {
   "settings.chatBackdrop.saveFailed": "The backdrop was not saved.",
   "settings.chatBackdrop.removeFailed": "The backdrop was not removed.",
   "settings.chatColor.title": "Chat color",
-  "settings.chatColor.description": "Tints the bubbles of your messages. People on your servers see it too.",
+  "settings.chatColor.description":
+    "Colors the bubbles of your messages. People on your servers see it too. With None, your bubbles can take the agent's color.",
   "settings.chatColor.yours": "Your chat color",
   "settings.chatColor.agentLabel": "Chat color of {name}",
   "settings.chatColor.none": "None",
@@ -106,7 +107,8 @@ export const messages = defineMessages("settings", {
   "settings.chatColor.green": "Green",
   "settings.chatColor.blue": "Blue",
   "settings.bubbleStyle.title": "Your bubbles",
-  "settings.bubbleStyle.description": "In a chat with an agent, your bubbles take the agent's color. Only you see it.",
+  "settings.bubbleStyle.description":
+    "In a chat with an agent, Solid and Tint use your chat color. If it is None, they use the agent's color. Only you see this style.",
   "settings.bubbleStyle.solid": "Solid",
   "settings.bubbleStyle.tint": "Tint",
   "settings.bubbleStyle.classic": "Classic",
@@ -123,6 +125,13 @@ export const messages = defineMessages("settings", {
   "settings.keepAwake.title": "Keep this computer awake",
   "settings.keepAwake.description":
     "Routines run on time while the computer is connected to power. The display can still turn off.",
+  "settings.keepAwakeOffer.title": "Keep this computer awake while it is plugged in?",
+  "settings.keepAwakeOffer.body":
+    "Your phone and members can reach your agents only while this computer is awake. The screen can still turn off. On battery, or with the lid closed, the computer can still go to sleep.",
+  "settings.keepAwakeOffer.accept": "Keep awake",
+  "settings.keepAwakeOffer.decline": "No, thanks",
+  "settings.keepAwakeOffer.accepted":
+    "This computer stays awake while it is plugged in. You can change this in Settings > App behavior.",
   "settings.keepAwakeOnBattery.title": "Also on battery",
   "settings.keepAwakeOnBattery.description":
     "Keep the computer awake on battery power too. The battery runs down faster.",
@@ -173,7 +182,7 @@ export const messages = defineMessages("settings", {
     "Show React, Reply and More beside a message, and the time between messages. When this is off, every action and the time show under each message.",
   "settings.busyMessage.title": "Steer agents while they work",
   "settings.busyMessage.description":
-    "New messages join the agent’s current work, not the queue. Agents that cannot do this keep new messages in the queue.",
+    "New messages join the agent’s current work, not the queue. Agents that cannot do this keep new messages in the queue. While the agent works on another agent’s request, your message waits in the queue.",
   "settings.agentDefaults.title": "Defaults",
   "settings.agentDefaults.description": "Agents follow these defaults, unless you change them for an agent.",
   "settings.agentDefaults.value": "Default: {value}",
@@ -404,6 +413,9 @@ export const messages = defineMessages("settings", {
     "Show the OpenBot logo and greeting when no status is active. On a display with a notch, move the pointer onto the notch to see them.",
   "settings.notch.displays.title": "Show on additional displays",
   "settings.notch.displays.description": "Show Dynamic Island on connected external displays.",
+  "settings.notch.position.title": "Position",
+  "settings.notch.position.description": "Drag the island anywhere on the screen.",
+  "settings.notch.position.reset": "Reset",
   "settings.notch.haptics.title": "Haptic feedback",
   "settings.notch.haptics.description": "Use the Force Touch trackpad to confirm Dynamic Island interactions.",
   "settings.notch.servers.title": "Servers",
@@ -475,9 +487,6 @@ export const messages = defineMessages("settings", {
   "settings.telemetryOff.confirm": "Turn off",
   "settings.tab.general.title": "General",
   "settings.tab.general.description": "Choose how chats work and what OpenBot shares.",
-  "settings.tab.agents.title": "Agents",
-  "settings.tab.agents.description":
-    "Choose what the agents on this computer can do when you do not set it for an agent.",
   "settings.tab.notifications.title": "Notifications",
   "settings.tab.notifications.description": "Choose how OpenBot alerts you.",
   "settings.tab.voice.title": "Voice",
@@ -515,8 +524,6 @@ export const messages = defineMessages("settings", {
   "settings.preferences.loadFailed": "Could not load your settings.",
   "settings.preferences.saveFailed": "Could not save this setting. Try again.",
   "settings.agentSelect.placeholder": "Choose an agent",
-  "settings.agentSelect.empty": "No local agents",
-  "settings.agentSelect.label": "Install to",
   "settings.disconnect.action": "Disconnect",
   "settings.disconnect.pending": "Disconnecting…",
   "settings.mobileConnect.phones.title": "Your phones",
@@ -682,8 +689,9 @@ export const messages = defineMessages("settings", {
     other: "You pay for {count} plans. Cancel them in Billing, and wait until their paid time ends.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "You own {count} server that other people use. Remove the other people, or give the server to a new owner.",
-    other: "You own {count} servers that other people use. Remove the other people, or give the servers to new owners.",
+    one: "You own {count} server that other people use. Remove the other people in Server settings > Members. If “Transfer ownership” is shown there, you can give the server to a new owner instead.",
+    other:
+      "You own {count} servers that other people use. For each server, remove the other people in Server settings > Members. If “Transfer ownership” is shown there, you can give that server to a new owner instead.",
   },
   "settings.profile.deletion.openBilling": "Open Billing",
   "settings.profile.deletion.action": "Delete account",
@@ -774,7 +782,7 @@ export const messages = defineMessages("settings", {
   "settings.updates.actionFailed": "Could not update OpenBot.",
   "settings.updates.autoInstall.title": "Install updates automatically",
   "settings.updates.autoInstall.description":
-    "OpenBot restarts into a downloaded update when the agents are idle. Members of your servers are disconnected for a short time.",
+    "OpenBot restarts into a downloaded update when you are away from the computer and the agents are idle. It waits while text is unsaved, and never asks for a password. Members of your servers are disconnected for a short time.",
   "settings.updates.idleRestart.title": "Restart OpenBot",
   "settings.updates.idleRestart.relaunchDescription":
     "OpenBot restarts when no agent works. Routines continue to run until then.",
@@ -802,9 +810,6 @@ export const messages = defineMessages("settings", {
   "settings.hostedSites.deleting": "Deleting…",
   "settings.hostedSites.loadFailed": "Could not load hosted sites.",
   "settings.hostedSites.deleteFailed": "Could not delete the site.",
-  "settings.hostedSites.reloadFailed": "Could not reload hosted sites.",
-  "settings.hostedServers.title": "Your servers",
-  "settings.hostedServers.description": "Each server has its own agents, files and routines.",
   "settings.hostedServers.add": "Add server",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU, {memory} GB memory, {disk} GB storage",
   "settings.hostedServers.creating": "Creating…",
@@ -890,11 +895,11 @@ export const messages = defineMessages("settings", {
   "settings.voice.language.modelLanguages":
     "The language that you speak. This model knows only these languages and does not find the language itself.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet finds the spoken language itself. If it writes the wrong language, select your language here. Dictation then uses Whisper large-v3 turbo ({size}), and the text shows only after you stop.",
+    "Parakeet finds the spoken language itself. If it writes the wrong language, select yours here. English uses Parakeet Unified EN ({englishSize}). Chinese and Cantonese use Qwen3-ASR ({chineseSize}), which finds the language itself. Other languages use Whisper large-v3 turbo ({size}). Both show the text only after you stop.",
   "settings.voice.language.englishOnly":
     "Bark recognizes English only. To set a language, use Whisper, Cohere or ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified recognizes English only. To set a language, use Whisper, Cohere or ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified recognizes English only. Automatic uses Parakeet TDT ({automaticSize}). Chinese and Cantonese use Qwen3-ASR ({chineseSize}), which finds the language itself. Other languages use Whisper large-v3 turbo ({size}). Both show the text only after you stop.",
   "settings.voice.language.automatic": "Automatic",
   "settings.voice.pause.title": "Pause before sending",
   "settings.voice.pause.description":
@@ -1090,6 +1095,7 @@ export const messages = defineMessages("settings", {
   "settings.voice.model.results": "Results",
   "settings.voice.model.noMatches": "No model matches the search.",
   "settings.voice.model.noSuggested": "No model here knows all your languages well.",
+  "settings.voice.model.noneKnowsWell": "No model here knows {languages} well yet.",
   "settings.voice.model.gradeHelp":
     "Letter grades are OpenBot's estimate of how well a model knows each of your languages, from A (best) to C. With 3 or more languages, the row shows the weakest grade. A dash means that the model does not support the language.",
   "settings.voice.model.parakeetUltra.description":
@@ -1109,7 +1115,8 @@ export const messages = defineMessages("settings", {
   "settings.voice.languages.description":
     "Models that know these languages well show first, as suggested. Codex live voice also expects to hear these languages.",
   "settings.voice.languages.edit": "Edit preferred languages",
-  "settings.voice.languages.dialogDescription": "OpenBot suggests the speech models that know these languages best.",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot suggests the speech models that know these languages best. Codex live voice also expects to hear these languages.",
   "settings.voice.languages.search": "Search languages",
   "settings.voice.languages.chosen": "Your languages",
   "settings.voice.languages.all": "All languages",

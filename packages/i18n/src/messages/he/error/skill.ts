@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "ה-frontmatter של SKILL.md אינו YAML תקין.",
   "error.skill.descriptionLength": "SKILL.md דורש תיאור באורך של 1 עד {limit} תווים.",
   "error.skill.nameMismatch": 'SKILL.md דורש "name: {slug}", זהה לשם התיקייה שלו.',
-  "error.skill.draftExpired": "תוקף חבילת המיומנות שנבחרה פג. יש לבחור אותה שוב.",
   "error.skill.localHasNoVersion": "למיומנות מקומית אין גרסה שפורסמה.",
   "error.skill.publishLocalFirst": "יש לפרסם מיומנויות מקומיות בנפרד לפני פרסום הסוכן הזה.",
   "error.skill.bundleMismatch": "המיומנות שהורדה אינה תואמת לרשומת הקטלוג החתומה שלה.",
@@ -29,6 +28,8 @@ export const messages = {
   "error.skill.replaceModified": "במיומנות הזו יש שינויים מקומיים. יש לאשר את ההחלפה כדי להמשיך.",
   "error.skill.removeModified": "במיומנות הזו יש שינויים מקומיים. יש לאשר את ההסרה כדי למחוק אותם.",
   "error.skill.notFound": "המיומנות לא נמצאה.",
+  "error.skill.folderSkillToggle":
+    "OpenBot לא התקין את המיומנות הזאת, ולכן אין לו אפשרות להפעיל או לכבות אותה. אפשר לערוך או להסיר אותה ב-{location}.",
   "error.skill.disableModified": "במיומנות הזו יש שינויים מקומיים. יש לשמור או ליישב את שני עותקי הספק לפני ההשבתה.",
   "error.skill.disableDifferentChanges":
     "המיומנות הזו שונתה בשתי דרכים שונות. יש לבקש מהסוכן לשמור רק גרסה אחת, ואז להשבית שוב את המיומנות.",
@@ -47,11 +48,15 @@ export const messages = {
   "error.skill.tooManySkills": "לסוכן יכולות להיות עד {limit} מיומנויות.",
   "error.skill.ownSkillExists":
     "לסוכן הזה כבר יש מיומנות משלו בשם {slug}. יש לבקש מהסוכן לשנות את שם המיומנות הזו או למחוק אותה, ואז להוסיף את המיומנות הזו שוב.",
+  "error.skill.ownCopyOlder":
+    "המיומנות {slug} של הסוכן הזה היא גרסה ישנה יותר של המיומנות הזו. יש להחליף את הקבצים שלה בגרסה הזו, ואז להוסיף את המיומנות שוב.",
   "error.skill.managedSlug": "OpenBot נותן לכל סוכן מיומנות {slug} משלו. יש לתת למיומנות הזו שם אחר.",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md גדול מ-64 KB. יש לקצר אותו לפני הפרסום.",
   "error.skill.localNoRevisions": "למיומנות מקומית אין גרסאות שפורסמו.",
   "error.skill.localNotFound": "המיומנות המקומית הזו לא קיימת. יש לבדוק את המזהה שלה ברשימת המיומנויות המקומיות.",
   "error.skill.localRevisionNotFound": "למיומנות המקומית הזו אין גרסה {revision}. הגרסה האחרונה שלה היא {latest}.",
+  "error.skill.localRevisionDamaged":
+    "גרסה {revision} של המיומנות הזו פגומה. יש לשמור שוב את המיומנות מהתיקייה שלה. אם זה נכשל, יש להעתיק את התיקייה שלה, להסיר את התקנת המיומנות וליצור אותה מחדש מההעתק.",
   "error.skill.localRevisionAhead":
     "גרסה {revision} של המיומנות הזו עדיין לא קיימת. הגרסה האחרונה שלה היא {latest}. יש להגדיר את expectedRevision ל-{latest}.",
   "error.skill.localRevisionChanged":

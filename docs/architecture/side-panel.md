@@ -107,7 +107,9 @@ its user can view.
 - On this computer, a link opens any file or folder that the OpenBot process can read, also for a
   Workspace only agent (`resolveLocalWorkspaceFile` and `listLocalWorkspaceDirectory` in
   `agent-service.ts`). A relative link still finds a file in the agent's added folders.
-  "Open file externally" shows a file outside the workspace in Finder or Explorer; it does not run it.
+  "Open file externally" opens a file outside the workspace in its default app only when its type is
+  on the openable list (`OPENABLE_ATTACHMENT_EXTENSIONS`), as for shared files. It shows all other
+  files outside the workspace in Finder or Explorer, so it does not run a program.
 - An owner or admin on a joined computer opens files the same way through `/v1/workspace-files`.
   A folder list from a joined computer (`route-workspace-directory.ts`) still shows only the workspace.
 - A read with `exactPath`, such as an inline picture that loads with no click, keeps the agent's
@@ -123,6 +125,9 @@ its user can view.
   applies to the files that an answer names and to files for chat apps, so each person in that chat gets
   the file, also a member who cannot open the link. A Workspace only agent gets a
   refusal that names the Folders setting. A file that is itself a link is always refused.
+- A stored chat file opens when its saved path is in `Shared/Transfers`, also when a folder on that path is a link
+  to a different drive (`resolveManagedAttachmentEffect` in `attachment-files.ts`). Its size and SHA-256 must
+  match the saved values, so a link cannot show other contents. A delete in the Library does not follow such a link.
 - When a click finds no file, the client asks the host to search the subfolders of the workspace
   (`findWorkspacePath`) and opens the path that the host answers. The tab keeps that path. A refresh, a
   reopened tab and a cell edit do not search. The host answers a path only when one file matches. It
