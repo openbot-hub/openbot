@@ -91,7 +91,7 @@ try {
           quietRoutineDelivery: () => false,
         }),
       );
-      const turns = database.stagedProviderHistoryTurns(sessionId);
+      const turns = database.stagedProviderHistoryTurnPage(sessionId).turns;
       assert.equal(turns.length, 2);
       assert.ok(turns.every((turn) => turn.complete && turn.imported));
       const first = `${sessionId}:history:000000000001`;

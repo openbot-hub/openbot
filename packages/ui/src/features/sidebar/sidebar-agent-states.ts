@@ -16,6 +16,7 @@ export interface SidebarAgentStatesInput {
   agentIds: readonly string[];
   activeTurns: Record<string, string | null>;
   queues: Record<string, QueueSnapshot>;
+  workingAgentIds?: ReadonlySet<string>;
   unreadReplies: Record<string, number>;
   unreadThreadReplies?: Record<string, number>;
   recentReplies: Record<string, boolean>;
@@ -30,21 +31,35 @@ export function isAgentWorking(
   agentId: string,
   activeTurns: Record<string, string | null>,
   queues: Record<string, QueueSnapshot>,
+  workingAgentIds?: ReadonlySet<string>,
 ): boolean {
-  const queue = queues[agentId];
+  return runsTurn(agentId, activeTurns, queues, workingAgentIds) || queueHoldWorker(queues[agentId]?.hold) === agentId;
+}
+
+function runsTurn(
+  agentId: string,
+  activeTurns: Record<string, string | null>,
+  queues: Record<string, QueueSnapshot>,
+  workingAgentIds?: ReadonlySet<string>,
+): boolean {
   return (
+    workingAgentIds?.has(agentId) === true ||
     Boolean(activeTurns[agentId]) ||
-    queueHoldWorker(queue?.hold) === agentId ||
-    Boolean(queue?.deliveries.some((delivery) => delivery.status === "starting" || delivery.status === "running"))
+    Boolean(
+      queues[agentId]?.deliveries.some((delivery) => delivery.status === "starting" || delivery.status === "running"),
+    )
   );
 }
 
 export function computeSidebarAgentStates(input: SidebarAgentStatesInput): Record<string, SidebarAgentState> {
   const states: Record<string, SidebarAgentState> = {};
   for (const agentId of input.agentIds) {
-    const marked = sidebarAgentWait(agentId, input) ?? routineBadge(agentId, input);
+    const working = isAgentWorking(agentId, input.activeTurns, input.queues, input.workingAgentIds);
+    const marked =
+      sidebarAgentWait(agentId, input, runsTurn(agentId, input.activeTurns, input.queues, input.workingAgentIds)) ??
+      routineBadge(agentId, input, working);
     if (marked) states[agentId] = marked;
-    else if (isAgentWorking(agentId, input.activeTurns, input.queues)) states[agentId] = { kind: "working" };
+    else if (working) states[agentId] = { kind: "working" };
     else if (input.mutedAgentIds?.has(agentId)) continue;
     else {
       const own = input.unreadReplies[agentId] ?? 0;
@@ -59,28 +74,40 @@ export function computeSidebarAgentStates(input: SidebarAgentStatesInput): Recor
 
 export type SidebarAgentWait = Extract<SidebarAgentState, { kind: "waiting" | "limited" }>;
 
-export function sidebarAgentWait(
+function sidebarAgentWait(
   agentId: string,
   input: Pick<SidebarAgentStatesInput, "pendingPrompts" | "pendingApprovals" | "usageLimits">,
+  turnRuns: boolean,
 ): SidebarAgentWait | undefined {
   return (
     waitingState(input.pendingPrompts[agentId], input.pendingApprovals[agentId]) ??
-    limitedState(input.usageLimits, agentId)
+    (turnRuns ? undefined : limitedState(input.usageLimits, agentId))
   );
 }
 
 export function sidebarAgentWaits(
-  input: Pick<SidebarAgentStatesInput, "agentIds" | "pendingPrompts" | "pendingApprovals" | "usageLimits">,
+  input: Pick<
+    SidebarAgentStatesInput,
+    "agentIds" | "activeTurns" | "queues" | "workingAgentIds" | "pendingPrompts" | "pendingApprovals" | "usageLimits"
+  >,
 ): Record<string, SidebarAgentWait> {
   const waits: Record<string, SidebarAgentWait> = {};
   for (const agentId of input.agentIds) {
-    const wait = sidebarAgentWait(agentId, input);
+    const wait = sidebarAgentWait(
+      agentId,
+      input,
+      runsTurn(agentId, input.activeTurns, input.queues, input.workingAgentIds),
+    );
     if (wait) waits[agentId] = wait;
   }
   return waits;
 }
 
-function routineBadge(agentId: string, input: SidebarAgentStatesInput): SidebarAgentState | undefined {
+function routineBadge(
+  agentId: string,
+  input: SidebarAgentStatesInput,
+  working: boolean,
+): SidebarAgentState | undefined {
   const deliveries = (input.queues[agentId]?.deliveries ?? []).filter((delivery) => delivery.sender.kind === "routine");
   if (deliveries.length === 0) return undefined;
 
@@ -91,6 +118,7 @@ function routineBadge(agentId: string, input: SidebarAgentStatesInput): SidebarA
   const failed = deliveries.filter((delivery) => delivery.status === "failed" && delivery.turnId === failedTurnId);
   if (failedTurnId && failed.length > 0) return routineState("failed", failed.length);
 
+  if (working) return undefined;
   const queued = deliveries.filter((delivery) => delivery.status === "queued");
   if (queued.length > 0) return routineState("queued", queued.length);
   return undefined;
@@ -120,11 +148,13 @@ function waitingState(
 
 const TAKEOVER_WAIT: SidebarChannelWait = { kind: "waiting", reason: "takeover", detail: null };
 
-function questionWait(questions: readonly { question: string }[] | undefined): SidebarChannelWait {
+export function questionWait(questions: readonly { question: string }[] | undefined): SidebarChannelWait {
   return { kind: "waiting", reason: "question", detail: questions?.[0]?.question.trim() || null };
 }
 
-function approvalWait(approval: Pick<SidebarApproval, "command" | "reason" | "permissions">): SidebarChannelWait {
+export function approvalWait(
+  approval: Pick<SidebarApproval, "command" | "reason" | "permissions">,
+): SidebarChannelWait {
   const command = approval.command?.trim() || null;
   const reason = approval.reason?.trim() || null;
   return { kind: "waiting", reason: "approval", detail: approval.permissions ? reason || command : command || reason };

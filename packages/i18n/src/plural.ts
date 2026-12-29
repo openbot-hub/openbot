@@ -43,6 +43,7 @@ const BUILT_IN_RULES: Readonly<Record<string, PluralRule>> = {
     if (absolute === 1 || (absolute > 0 && absolute < 1)) return "one";
     return absolute === 2 ? "two" : "other";
   },
+  id: invariant,
   it: romancePlural,
   ja: invariant,
   ko: invariant,
@@ -61,12 +62,7 @@ function intlRules(locale: string): Intl.PluralRules | undefined {
   if (typeof Intl === "undefined" || typeof Intl.PluralRules !== "function") return undefined;
   const cached = rulesByLocale.get(locale);
   if (cached) return cached;
-  let rules: Intl.PluralRules;
-  try {
-    rules = new Intl.PluralRules(locale);
-  } catch {
-    rules = new Intl.PluralRules("en");
-  }
+  const rules = new Intl.PluralRules(locale);
   rulesByLocale.set(locale, rules);
   return rules;
 }
