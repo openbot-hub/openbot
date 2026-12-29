@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "ترويسة SKILL.md ليست YAML صالحًا.",
   "error.skill.descriptionLength": "يحتاج SKILL.md إلى وصف من 1 إلى {limit} حرف.",
   "error.skill.nameMismatch": "يحتاج SKILL.md إلى «name: {slug}»، مطابقًا لاسم مجلده.",
-  "error.skill.draftExpired": "انتهت صلاحية حزمة المهارة المحددة. اخترها مرة أخرى.",
   "error.skill.localHasNoVersion": "لا توجد نسخة منشورة للمهارة المحلية.",
   "error.skill.publishLocalFirst": "انشر المهارات المحلية كلًّا على حدة قبل نشر هذا الوكيل.",
   "error.skill.bundleMismatch": "المهارة التي تم تنزيلها لا تطابق سجلها الموقّع في الفهرس.",
@@ -29,6 +28,8 @@ export const messages = {
   "error.skill.replaceModified": "توجد تغييرات محلية في هذه المهارة. أكّد الاستبدال للمتابعة.",
   "error.skill.removeModified": "توجد تغييرات محلية في هذه المهارة. أكّد الإزالة لحذفها.",
   "error.skill.notFound": "لم يتم العثور على المهارة.",
+  "error.skill.folderSkillToggle":
+    "لم يثبّت OpenBot هذه المهارة، لذلك لا يمكنه تشغيلها أو إيقافها. عدّلها أو أزلها في {location}.",
   "error.skill.disableModified": "توجد تغييرات محلية في هذه المهارة. احفظ نسختي المزوّدين أو وفّق بينهما قبل تعطيلها.",
   "error.skill.disableDifferentChanges":
     "تم تغيير هذه المهارة بطريقتين مختلفتين. اطلب من الوكيل الإبقاء على نسخة واحدة فقط، ثم أوقف المهارة مرة أخرى.",
@@ -46,11 +47,15 @@ export const messages = {
   "error.skill.tooManySkills": "يمكن أن يكون للوكيل {limit} مهارة كحد أقصى.",
   "error.skill.ownSkillExists":
     "لدى هذا الوكيل بالفعل مهارة خاصة به باسم {slug}. اطلب من الوكيل إعادة تسمية تلك المهارة أو حذفها، ثم أضف هذه المهارة مرة أخرى.",
+  "error.skill.ownCopyOlder":
+    "مهارة {slug} الخاصة بهذا الوكيل هي مراجعة أقدم من هذه المهارة. استبدل ملفاتها بهذه المراجعة، ثم أضف المهارة مرة أخرى.",
   "error.skill.managedSlug": "يمنح OpenBot كل وكيل مهارة {slug} خاصة به. أعطِ هذه المهارة اسمًا مختلفًا.",
   "error.skill.templateMarkdownTooLarge": "{name}: حجم SKILL.md أكبر من 64 KB. اختصره قبل النشر.",
   "error.skill.localNoRevisions": "لا توجد مراجعات منشورة للمهارة المحلية.",
   "error.skill.localNotFound": "هذه المهارة المحلية غير موجودة. تحقّق من معرّفها في قائمة المهارات المحلية.",
   "error.skill.localRevisionNotFound": "لا توجد للمهارة المحلية المراجعة {revision}. أحدث مراجعة لها هي {latest}.",
+  "error.skill.localRevisionDamaged":
+    "المراجعة {revision} من هذه المهارة تالفة. احفظ المهارة مجددًا من مجلدها. إذا فشل ذلك، فانسخ مجلدها، ثم أزل تثبيت المهارة وأنشئها من جديد من النسخة.",
   "error.skill.localRevisionAhead":
     "المراجعة {revision} لهذه المهارة غير موجودة بعد. أحدث مراجعة لها هي {latest}. اضبط expectedRevision على {latest}.",
   "error.skill.localRevisionChanged":

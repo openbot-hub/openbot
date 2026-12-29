@@ -8,6 +8,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect } from "effect";
 import { retryRefusedRequestsTyped } from "./acp-typed-retry";
 import { AgentProcessExitError, type DiagnosticOrigin, ProviderExitedBeforeStartError } from "./agent-client";
+import { isPlacedInAgentScope, withLowMemoryExit } from "./agent-process-scope";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
 import { LineTooLongError, limitLineLength, PROVIDER_LINE_LIMIT_BYTES } from "./jsonl";
 import type { SpawnTarget } from "./process-confinement";
@@ -34,6 +35,7 @@ interface ProcessEnd {
   ending: string;
   detail: string | null;
   windowsBlock?: WindowsBlockedStartError | null;
+  child?: StreamedProcess;
 }
 export type AcpFailureContext = "beforePrompt" | "serverLost" | "request";
 export interface AcpConnectionOptions {
@@ -46,10 +48,12 @@ export interface AcpConnectionOptions {
   causeLine?: ((message: string) => boolean) | undefined;
   privateTemp?: Omit<ProviderTempOptions, "provider"> | undefined;
   launchProcess?: ProcessLaunch | undefined;
+  cwd?: (() => string) | undefined;
   namesWindowsBlock?: boolean;
   label(): string;
   redact(text: string): string;
   consume?: ((message: unknown) => boolean) | undefined;
+  historyBackpressure?: () => Promise<void> | undefined;
   retriesRefusedRequestsTyped?: boolean | undefined;
   diagnostic(message: string, origin: DiagnosticOrigin): void;
   exit(error: Error): void;
@@ -58,6 +62,7 @@ export interface AcpConnectionOptions {
 
 export class AcpConnection {
   #process: StreamedProcess | null = null;
+  #started: StreamedProcess | null = null;
   #connection: ClientSideConnection | null = null;
   #ended: Deferred.Deferred<ProcessEnd> | null = null;
   #stopping = false;
@@ -105,6 +110,7 @@ export class AcpConnection {
     const target = this.options.confine ? this.options.confine(direct) : direct;
     const privateTemp = this.options.privateTemp;
     const launchProcess = this.options.launchProcess;
+    const cwd = this.options.cwd?.();
     const spawnedAt = Date.now();
     const child = spawnWithProviderTemp(
       privateTemp && { ...privateTemp, provider: this.options.label() },
@@ -120,12 +126,14 @@ export class AcpConnection {
           return launchProcess({
             command: target.command,
             args: target.args,
+            cwd,
             env,
             windowsVerbatimArguments: target.windowsVerbatimArguments,
           });
-        const launch = withParentDeathSignal(target.command, target.args, { env });
+        const launch = withParentDeathSignal(target.command, target.args, { cwd, env });
         const spawned = spawn(launch.command, launch.args, {
           stdio: ["pipe", "pipe", "pipe"],
+          cwd,
           env,
           windowsVerbatimArguments: target.windowsVerbatimArguments,
           windowsHide: true,
@@ -136,6 +144,7 @@ export class AcpConnection {
       },
     );
     this.#process = child;
+    this.#started = child;
     this.#startedAt = spawnedAt;
     this.#lastOutputAt = Date.now();
     const wrote = () => {
@@ -172,15 +181,23 @@ export class AcpConnection {
         return error;
       }),
     );
+    const { consume, historyBackpressure } = this.options;
+    const input = Readable.toWeb(stdout, { strategy: { highWaterMark: 1 } });
     const wire = ndJsonStream(
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: Node and DOM declare the same Web Stream ABI with incompatible generic variance.
       Writable.toWeb(child.stdin) as unknown as WritableStream<Uint8Array>,
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: Node and DOM declare the same Web Stream ABI with incompatible generic variance.
-      Readable.toWeb(stdout) as unknown as ReadableStream<Uint8Array>,
+      (input as unknown as ReadableStream<Uint8Array>).pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            controller.enqueue(chunk);
+            return historyBackpressure?.();
+          },
+        }),
+      ),
       { maxMessageBytes: PROVIDER_LINE_LIMIT_BYTES },
     );
     const lines = this.options.retriesRefusedRequestsTyped ? retryRefusedRequestsTyped(wire) : wire;
-    const consume = this.options.consume;
     const stream = consume
       ? {
           writable: lines.writable,
@@ -188,6 +205,7 @@ export class AcpConnection {
             new TransformStream({
               transform(message, controller) {
                 if (!consume(message)) controller.enqueue(message);
+                return historyBackpressure?.();
               },
             }),
           ),
@@ -225,6 +243,7 @@ export class AcpConnection {
         Effect.succeed({
           ending: signal ? `signal ${signal}` : `exit code ${code ?? "unknown"}`,
           detail: crashDiagnostic ?? blockDiagnostic ?? causeDiagnostic ?? lastDiagnostic,
+          child,
         }),
       );
     });
@@ -242,7 +261,7 @@ export class AcpConnection {
     child.once("exit", (code, signal) => {
       if (this.#process === child && !this.#stopping) this.#unexpectedExits.add(ended);
       const suffix = signal ? `signal ${signal}` : `code ${code ?? "unknown"}`;
-      this.#fail(new Error(`ACP process exited with ${suffix}.`), child);
+      this.#fail(withLowMemoryExit(child, new Error(`ACP process exited with ${suffix}.`)), child);
       Deferred.doneUnsafe(exited, Effect.void);
     });
   }
@@ -295,7 +314,7 @@ export class AcpConnection {
     ended: Deferred.Deferred<ProcessEnd> | null,
     context: AcpFailureContext,
   ): Effect.fn.Return<unknown, ProviderClientOperationError> {
-    if (!ended || (context !== "serverLost" && !isClosedConnection(error))) return yield* providerSync(() => error);
+    if (!ended || (context !== "serverLost" && !isClosedConnection(error))) return error;
     const ending = this.#stopping
       ? null
       : yield* Deferred.await(ended).pipe(
@@ -310,6 +329,7 @@ export class AcpConnection {
             { cause: error },
           )
         : null;
+      if (exit && ending?.child) withLowMemoryExit(ending.child, exit);
       if (context === "beforePrompt" && this.#unexpectedExits.has(ended))
         return new ProviderExitedBeforeStartError(this.options.label(), exit);
       return exit ?? error;
@@ -326,14 +346,19 @@ export class AcpConnection {
     );
   });
 
+  awaitScopedExitAfterClose(error: unknown): Effect.Effect<void> {
+    return this.#started && isPlacedInAgentScope(this.#started) ? this.awaitExitAfterClose(error) : Effect.void;
+  }
+
   explainClose(error: unknown, providerLost: boolean): unknown {
     if (!this.#ended || !isClosedConnection(error)) return error;
     if (this.#stopping && !providerLost) return error;
-    return new AgentProcessExitError(
+    const exit = new AgentProcessExitError(
       sourceText("error.provider.acpProcessStopped", { provider: this.options.label() }),
       null,
       { cause: error },
     );
+    return this.#started ? withLowMemoryExit(this.#started, exit) : exit;
   }
 
   #connectionLost(reason: unknown, child: StreamedProcess): void {
@@ -354,7 +379,7 @@ function isClosedConnection(error: unknown): boolean {
   return message === "ACP connection closed" || message === "ACP client is not running.";
 }
 
-const endProcess = Effect.fn("AcpAgentClient.endProcess")(function* (child: StreamedProcess) {
+const endProcess = Effect.fn("AcpConnection.endProcess")(function* (child: StreamedProcess) {
   if (process.platform !== "win32") child.stdin.end();
   if (stopUnspawned(child)) return;
   yield* endProcessTree(child).pipe(Effect.mapError((failure) => providerFailure(failure.cause)));

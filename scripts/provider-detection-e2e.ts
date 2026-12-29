@@ -3,21 +3,24 @@ import { chmod, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "no
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { type AgentModelOption, isDiscoverModelsResult } from "@openbot/contracts/ipc";
+import { type AgentModelOption, detectedModelServerKey, isDiscoverModelsResult } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { creationModel, startingModel } from "../src/backend/agent/model-choice";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { type CustomProviderCipher, CustomProviderStore } from "../src/main/custom-provider-store";
+import { CustomProviderStore } from "../src/main/custom-provider-store";
 import { probeModels } from "../src/main/model-server-probe";
 import { ModelReleaseCatalog } from "../src/main/model-visibility";
 import { createProviderDetection } from "../src/main/provider-detection";
 import { ProviderDetectionSettingsStore } from "../src/main/provider-detection-settings-store";
+import { xorCipher } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-detection-e2e");
 const KEY = "sk-e2e-endpoint-key";
 const HEADER = { name: "X-Team", value: "e2e-header-value" };
 
 interface Seen {
+  chatCheckBytes?: string | undefined;
   path: string;
   authorization: string | null;
   team: string | null;
@@ -41,16 +44,32 @@ interface ListedModel {
   supports_image_input?: boolean | string;
 }
 
-async function fakeServer(models: (string | ListedModel)[], redirectTo?: string): Promise<FakeServer> {
+async function fakeServer(
+  models: (string | ListedModel)[],
+  redirectTo?: string,
+  answers?: readonly string[],
+  refused?: readonly string[],
+  hanging?: readonly string[],
+): Promise<FakeServer> {
   const seen: Seen[] = [];
   const server: Server = createServer((request: IncomingMessage, response) => {
     seen.push({
+      ...(request.method === "POST" ? { chatCheckBytes: request.headers["content-length"] } : {}),
       path: request.url ?? "",
       authorization: request.headers.authorization ?? null,
       team: typeof request.headers["x-team"] === "string" ? request.headers["x-team"] : null,
     });
     if (redirectTo) {
       response.writeHead(302, { location: `${redirectTo}/models` }).end();
+      return;
+    }
+    if (hanging?.includes(request.url ?? "")) return;
+    if (refused?.includes(request.url ?? "")) {
+      response.writeHead(401, { "content-type": "application/json" }).end('{"message":"bad key"}');
+      return;
+    }
+    if (answers && !answers.includes(request.url ?? "")) {
+      response.writeHead(404, { "content-type": "application/json" }).end('{"message":"not found"}');
       return;
     }
     response.writeHead(200, { "content-type": "application/json" });
@@ -63,7 +82,11 @@ async function fakeServer(models: (string | ListedModel)[], redirectTo?: string)
   return {
     baseUrl: `http://127.0.0.1:${address.port}/v1`,
     seen,
-    close: () => new Promise((done) => server.close(() => done())),
+    close: () =>
+      new Promise((done) => {
+        server.close(() => done());
+        server.closeAllConnections();
+      }),
   };
 }
 
@@ -125,31 +148,14 @@ interface Report {
   ollamaShowHangMs?: number;
   scan?: {
     servers: { id: string; baseUrl: string; models: number }[];
-    redirectFollowed: boolean;
-    scanSentKey: boolean;
     agentFound: string;
-    agentStarted: boolean;
   };
   catalogLimits?: unknown;
   tornCatalog?: unknown;
-  edit?: {
-    keyKeptOnEdit: boolean;
-    ciphertextUnchanged: boolean;
-    storedKeyReachedSameOrigin: boolean;
-    storedKeyReachedOtherOrigin: boolean;
-    newAddressWithKeptKeyRefused: boolean;
-  };
-  headers?: Record<string, boolean>;
-  disabled?: { requestsSent: number; savedAcrossRestart: boolean };
+  versionedAddress?: Record<string, string | undefined>;
   catalog?: unknown[];
   firstModels?: Record<string, string | undefined>;
 }
-
-const cipher: CustomProviderCipher = {
-  canPersist: () => true,
-  encrypt: (value) => Buffer.from(Buffer.from(value, "utf8").map((byte) => byte ^ 0x5a)),
-  decrypt: (value) => Buffer.from(value.map((byte) => byte ^ 0x5a)).toString("utf8"),
-};
 
 const root = await mkdtemp(join(tmpdir(), "openbot-provider-detection-e2e-"));
 const report: Report = { passed: false };
@@ -195,14 +201,13 @@ try {
 
   const settings = new ProviderDetectionSettingsStore(join(root, "openbot-provider-detection-v1.json"));
   await runCauseEffect(settings.load());
-  const endpoints = new CustomProviderStore({ path: join(root, "custom-providers.json"), cipher });
+  const endpoints = new CustomProviderStore({ path: join(root, "custom-providers.json"), cipher: xorCipher });
   await runCauseEffect(endpoints.load());
   const detection = await Effect.runPromise(
     createProviderDetection({
       settings,
       customProviders: endpoints,
       customAgents: { configs: () => [] },
-      probe: probeModels,
     }),
   );
   detections.push(detection);
@@ -243,10 +248,7 @@ try {
   await assert.rejects(stat(marker), { code: "ENOENT" }, "The scan does not start the agent.");
   report.scan = {
     servers: found.map((server) => ({ id: server.id, baseUrl: server.baseUrl, models: server.models.length })),
-    redirectFollowed: false,
-    scanSentKey: false,
     agentFound: goose.name,
-    agentStarted: false,
   };
 
   await runCauseEffect(
@@ -294,6 +296,7 @@ try {
   assert.equal(other.seen.at(-1)?.team, null, "Another origin gets no stored header.");
   await assert.rejects(
     runCauseEffect(endpoints.update({ id: row.id, name: "Local server", baseUrl: other.baseUrl, models: [] })),
+    { message: sourceText("error.provider.endpointKeyForNewAddress") },
     "A new address with a kept key is refused.",
   );
   const savedHeaders = endpoints.list().find((summary) => summary.id === row.id)?.headerNames;
@@ -329,10 +332,12 @@ try {
         headers: [{ name: HEADER.name, value: null }],
       }),
     ),
+    { message: sourceText("error.provider.endpointKeyForNewAddress") },
     "A new address with a kept header is refused.",
   );
   await assert.rejects(
     runCauseEffect(endpoints.update({ ...editBase, headers: [{ name: "X-Unknown", value: null }] })),
+    { message: sourceText("error.provider.headerValueMissing", { name: "X-Unknown" }) },
     "A kept value for a name that is not saved is refused.",
   );
   await runCauseEffect(
@@ -352,31 +357,12 @@ try {
     "A removed row removes its header.",
   );
   assert.equal(afterRemove?.apiKey, KEY, "A header edit keeps the key.");
-  const reopened = new CustomProviderStore({ path: join(root, "custom-providers.json"), cipher });
+  const reopened = new CustomProviderStore({ path: join(root, "custom-providers.json"), cipher: xorCipher });
   await runCauseEffect(reopened.load());
   assert.deepEqual(reopened.list().find((summary) => summary.id === row.id)?.headerNames, ["X-Extra"]);
   await runCauseEffect(endpoints.update({ ...editBase, headers: [] }));
   assert.deepEqual(endpoints.list().find((summary) => summary.id === row.id)?.headerNames, [], "No rows clear them.");
   assert.equal(endpoints.configs().find((config) => config.id === row.id)?.apiKey, KEY);
-  report.headers = {
-    namesListed: true,
-    keptCiphertextUnchanged: true,
-    keptValueReachedSameOrigin: true,
-    keptValueReachedOtherOrigin: false,
-    newAddressWithKeptHeaderRefused: true,
-    unknownKeptNameRefused: true,
-    removedRowRemoved: true,
-    namesSurviveReload: true,
-    emptyListClears: true,
-  };
-  report.edit = {
-    keyKeptOnEdit: true,
-    ciphertextUnchanged: true,
-    storedKeyReachedSameOrigin: true,
-    storedKeyReachedOtherOrigin: false,
-    newAddressWithKeptKeyRefused: true,
-  };
-
   const listed = await Effect.runPromise(
     detection.discoverModels({ baseUrl: catalog.baseUrl, apiKey: null, headers: [] }),
   );
@@ -455,7 +441,6 @@ try {
       settings,
       customProviders: endpoints,
       customAgents: { configs: () => [] },
-      probe: probeModels,
       catalog: new ModelReleaseCatalog({ XDG_CACHE_HOME: cache }, root),
     }),
   );
@@ -540,6 +525,162 @@ try {
   );
   assert.ok(report.ollamaShowHangMs < 1_500, "A slow /api/show ends at the discovery timeout.");
 
+  const chatAtVersion = ["/models", "/v1/models", "/v1/chat/completions"];
+  const bothPaths = await fakeServer(["root-and-v1"], undefined, chatAtVersion);
+  const versionOnly = await fakeServer(["v1-only"], undefined, ["/v1/models", "/v1/chat/completions"]);
+  const chatAtRoot = await fakeServer(["agent-model"], undefined, ["/v1/models", "/chat/completions"]);
+  const listAtVersion = ["/v1/models", "/v1/chat/completions", "/chat/completions"];
+  const listOnlyAtVersion = await fakeServer(["v1-list"], undefined, listAtVersion);
+  const hangingRoot = await fakeServer(["slow-root"], undefined, listAtVersion, [], ["/models"]);
+  const chatAtBoth = await fakeServer(["mirrored"], undefined, [...chatAtVersion, "/chat/completions"]);
+  const rootOnly = await fakeServer(["root-only"], undefined, ["/models"]);
+  const hiddenServer = await fakeServer(["hidden"], undefined, chatAtVersion);
+  const keyed = await fakeServer([], undefined, [], ["/v1/models"]);
+  servers.push(
+    bothPaths,
+    versionOnly,
+    chatAtRoot,
+    listOnlyAtVersion,
+    hangingRoot,
+    chatAtBoth,
+    rootOnly,
+    hiddenServer,
+    keyed,
+  );
+  const bare = (server: FakeServer) => server.baseUrl.slice(0, -"/v1".length);
+  const discoveredBoth = await Effect.runPromise(
+    detection.discoverModels({ baseUrl: `${bare(bothPaths)}/`, apiKey: null, headers: [], readsBaseUrl: true }),
+  );
+  assert.ok(isDiscoverModelsResult(discoveredBoth), "The preload decoder accepts a list with an address.");
+  assert.equal(discoveredBoth.baseUrl, bothPaths.baseUrl, "A bare address that also answers /v1 gets /v1.");
+  const discoveredRoot = await Effect.runPromise(
+    detection.discoverModels({ baseUrl: bare(rootOnly), apiKey: null, headers: [], readsBaseUrl: true }),
+  );
+  assert.equal(discoveredRoot.baseUrl, bare(rootOnly), "A bare address with no /v1 list stays as typed.");
+  assert.deepEqual(
+    discoveredRoot.models.map((model) => model.id),
+    ["root-only"],
+  );
+  const keyedFailure = await Effect.runPromise(
+    Effect.flip(
+      detection.discoverModels({ baseUrl: bare(keyed), apiKey: "sk-wrong", headers: [], readsBaseUrl: true }),
+    ),
+  );
+  assert.equal(keyedFailure._tag, "ModelServerRejected", "A refused key at /v1 beats a missing list at the root.");
+  const discoveredVersionOnly = await Effect.runPromise(
+    detection.discoverModels({ baseUrl: bare(versionOnly), apiKey: null, headers: [], readsBaseUrl: true }),
+  );
+  assert.equal(discoveredVersionOnly.baseUrl, versionOnly.baseUrl, "A server that answers only at /v1 gets /v1.");
+  const chatAtRootFailure = await Effect.runPromise(
+    Effect.flip(detection.discoverModels({ baseUrl: bare(chatAtRoot), apiKey: null, headers: [], readsBaseUrl: true })),
+  );
+  assert.equal(chatAtRootFailure._tag, "ModelListNotFound", "A server with chat only at the root never gets /v1.");
+  const discoveredVersionList = await Effect.runPromise(
+    detection.discoverModels({ baseUrl: bare(listOnlyAtVersion), apiKey: null, headers: [], readsBaseUrl: true }),
+  );
+  assert.equal(discoveredVersionList.baseUrl, listOnlyAtVersion.baseUrl, "A list only at /v1 with chat there is used.");
+  const releasedClientFailure = await Effect.runPromise(
+    Effect.flip(detection.discoverModels({ baseUrl: bare(listOnlyAtVersion), apiKey: null, headers: [] })),
+  );
+  assert.equal(
+    releasedClientFailure._tag,
+    "ModelListNotFound",
+    "A client that cannot read an address gets no /v1 list.",
+  );
+  const askedBefore = bothPaths.seen.length;
+  const releasedClientList = await Effect.runPromise(
+    detection.discoverModels({ baseUrl: bare(bothPaths), apiKey: null, headers: [] }),
+  );
+  assert.equal(
+    releasedClientList.baseUrl,
+    bare(bothPaths),
+    "A client that cannot read an address keeps the typed one.",
+  );
+  assert.deepEqual(
+    bothPaths.seen.slice(askedBefore).map((entry) => entry.path),
+    ["/models"],
+    "For that client only the typed address is asked.",
+  );
+  const discoveredMirrored = await Effect.runPromise(
+    detection.discoverModels({ baseUrl: bare(chatAtBoth), apiKey: null, headers: [], readsBaseUrl: true }),
+  );
+  assert.equal(discoveredMirrored.baseUrl, bare(chatAtBoth), "An address where chat works stays as typed.");
+  assert.ok(
+    [bothPaths, versionOnly, chatAtRoot, chatAtBoth]
+      .flatMap((server) => server.seen)
+      .filter((entry) => entry.path.endsWith("/chat/completions"))
+      .every((entry) => entry.chatCheckBytes === String("{}".length)),
+    "The chat check sends an empty request.",
+  );
+  assert.ok(
+    !rootOnly.seen.some((entry) => entry.path.endsWith("/chat/completions")),
+    "No chat check without a list at /v1.",
+  );
+  const explicit = await Effect.runPromise(
+    detection.discoverModels({ baseUrl: bothPaths.baseUrl, apiKey: null, headers: [], readsBaseUrl: true }),
+  );
+  assert.equal(explicit.baseUrl, bothPaths.baseUrl, "An address with a path stays as typed.");
+  await runCauseEffect(
+    settings.set({
+      enabled: true,
+      addresses: [bare(bothPaths), bothPaths.baseUrl, bare(hiddenServer), bare(hangingRoot), bare(chatAtRoot)],
+      folders: [],
+      hiddenIds: [detectedModelServerKey(bare(hiddenServer))],
+    }),
+  );
+  const versionedScan = await Effect.runPromise(detection.scanModelServers());
+  const scannedBoth = versionedScan.filter((server) => server.baseUrl.startsWith(bare(bothPaths)));
+  assert.deepEqual(
+    scannedBoth.map((server) => server.baseUrl),
+    [bothPaths.baseUrl],
+    "The scan saves the /v1 address once.",
+  );
+  assert.ok(
+    versionedScan.some((server) => server.baseUrl === hangingRoot.baseUrl),
+    "A root list that hangs does not hide the server at /v1.",
+  );
+  assert.ok(
+    !versionedScan.some((server) => server.baseUrl.startsWith(bare(chatAtRoot))),
+    "The scan does not offer /v1 for a server with chat only at the root.",
+  );
+  assert.ok(
+    versionedScan.some((server) => server.baseUrl === bare(hiddenServer)),
+    "A hidden address keeps its key, so it stays hidden.",
+  );
+  let changing = settings.get();
+  const changingDetection = await Effect.runPromise(
+    createProviderDetection({
+      settings: { get: () => changing },
+      customProviders: endpoints,
+      customAgents: { configs: () => [] },
+    }),
+  );
+  detections.push(changingDetection);
+  const scanWhileHidden = Effect.runPromise(changingDetection.scanModelServers());
+  const joinedScan = Effect.runPromise(changingDetection.scanModelServers());
+  changing = { ...changing, hiddenIds: [] };
+  const scanAfterUnhide = await Effect.runPromise(changingDetection.scanModelServers());
+  assert.ok(
+    scanAfterUnhide.some((server) => server.baseUrl === hiddenServer.baseUrl),
+    "A scan after a settings change does not reuse the running scan.",
+  );
+  assert.deepEqual(await joinedScan, await scanWhileHidden, "Two scans with the same settings give the same list.");
+  report.versionedAddress = {
+    unhiddenDuringScan: scanAfterUnhide.find((server) => server.baseUrl.startsWith(bare(hiddenServer)))?.baseUrl,
+    discoveredBare: discoveredBoth.baseUrl,
+    discoveredRootOnly: discoveredRoot.baseUrl,
+    discoveredExplicit: explicit.baseUrl,
+    keyedFailure: keyedFailure.message,
+    discoveredVersionOnly: discoveredVersionOnly.baseUrl,
+    chatAtRootFailure: chatAtRootFailure.message,
+    releasedClientFailure: releasedClientFailure.message,
+    releasedClientList: releasedClientList.baseUrl,
+    discoveredVersionList: discoveredVersionList.baseUrl,
+    discoveredMirrored: discoveredMirrored.baseUrl,
+    scannedBare: scannedBoth[0]?.baseUrl,
+    scannedHidden: versionedScan.find((server) => server.baseUrl.startsWith(bare(hiddenServer)))?.baseUrl,
+  };
+
   const before = primary.seen.length;
   await runCauseEffect(settings.set({ ...settings.get(), enabled: false }));
   assert.deepEqual(await Effect.runPromise(detection.scanModelServers()), []);
@@ -548,7 +689,6 @@ try {
   const reloaded = new ProviderDetectionSettingsStore(join(root, "openbot-provider-detection-v1.json"));
   await runCauseEffect(reloaded.load());
   assert.equal(reloaded.get().enabled, false, "The switch survives a restart.");
-  report.disabled = { requestsSent: 0, savedAcrossRestart: true };
 
   report.passed = true;
 } finally {

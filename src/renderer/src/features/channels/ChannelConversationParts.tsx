@@ -58,11 +58,24 @@ interface WaitText {
   reason: string;
 }
 
+function waitsWork(t: ReturnType<typeof useText>["t"], name: string): WaitText {
+  return {
+    name,
+    sentence: t("channel.conversation.waitWork", { name }),
+    reason: t("channel.conversation.waitReasonWork"),
+  };
+}
+
 function useWaitText(channelId: string) {
   const channels = useChannels();
   const { t, format } = useText();
   const agentName = (id: string | undefined) =>
     id === undefined ? undefined : channels.agents().find((agent) => agent.id === id)?.name;
+  const waitsFull = (name: string): WaitText => ({
+    name,
+    sentence: t("channel.conversation.waitFull", { name }),
+    reason: t("channel.conversation.waitReasonFull"),
+  });
   return (wait: ChannelTaskWait): WaitText | null => {
     const name = agentName(wait.agentId);
     if (!name) return null;
@@ -80,11 +93,7 @@ function useWaitText(channelId: string) {
           sentence: t("channel.conversation.waitFolder", { name, folder: wait.folderName, holder }),
           reason: t("channel.conversation.waitReasonFolder", { folder: wait.folderName, holder }),
         };
-      return {
-        name,
-        sentence: t("channel.conversation.waitFull", { name }),
-        reason: t("channel.conversation.waitReasonFull"),
-      };
+      return waitsFull(name);
     }
     if (wait.reason === "channel-full") {
       const working = (wait.workingAgentIds ?? []).flatMap((id) => agentName(id) ?? []);
@@ -94,25 +103,17 @@ function useWaitText(channelId: string) {
             sentence: t("channel.conversation.waitPlace", { name, working: format.list(working) }),
             reason: t("channel.conversation.waitReasonPlace"),
           }
-        : {
-            name,
-            sentence: t("channel.conversation.waitFull", { name }),
-            reason: t("channel.conversation.waitReasonFull"),
-          };
+        : waitsFull(name);
     }
-    if (wait.reason === "agent-working")
+    if (wait.reason === "agent-working") return waitsWork(t, name);
+    if (wait.reason === "service-silent")
       return {
         name,
-        sentence: t("channel.conversation.waitWork", { name }),
-        reason: t("channel.conversation.waitReasonWork"),
+        sentence: t("channel.conversation.serviceSilent", { name, service: wait.service }),
+        reason: t("channel.conversation.serviceSilentReason", { service: wait.service }),
       };
     if (wait.reason === "queue-held") {
-      if (wait.hold === "agent-busy" || wait.hold === "task-limit")
-        return {
-          name,
-          sentence: t("channel.conversation.waitWork", { name }),
-          reason: t("channel.conversation.waitReasonWork"),
-        };
+      if (wait.hold === "agent-busy" || wait.hold === "task-limit") return waitsWork(t, name);
       if (wait.hold === "agent-restarting")
         return {
           name,
@@ -154,9 +155,10 @@ function useWaitText(channelId: string) {
 function useLimitWaitText() {
   const channels = useChannels();
   const { t, format } = useText();
-  return (wait: ChannelLimitWait): WaitText | null => {
+  return (wait: ShownLimitWait): WaitText | null => {
     const name = channels.agents().find((agent) => agent.id === wait.agentId)?.name;
     if (!name) return null;
+    if (wait.changesModel) return waitsWork(t, name);
     const reset =
       wait.resetsAt !== null && wait.resetsAt * 1_000 > Date.now()
         ? sidebarUsageResetTime(wait.resetsAt, format)
@@ -175,7 +177,11 @@ function useLimitWaitText() {
   };
 }
 
-type LimitWaits = () => readonly ChannelLimitWait[];
+interface ShownLimitWait extends ChannelLimitWait {
+  changesModel?: boolean;
+}
+
+type LimitWaits = () => readonly ShownLimitWait[];
 
 export function ChannelErrorNotice() {
   const channels = useChannels();

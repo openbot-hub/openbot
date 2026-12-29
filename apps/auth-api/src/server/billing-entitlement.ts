@@ -56,12 +56,20 @@ export interface ServerPayersColumns {
   payer_legacy_member_limits: number | null;
 }
 
-export function serverPayersColumnsSql(server: string): string {
+function serverPayersColumnsSql(server: string): string {
   return `(SELECT ph.owner_user_id FROM remote_hosts ph WHERE ph.host_id = ${server}) AS payer_owner_user_id,
     (SELECT json_group_array(pt.from_user_id) FROM remote_owner_transfers pt
       WHERE pt.host_id = ${server} AND pt.status = 'accepted') AS payer_transfer_from_user_ids,
     (SELECT phs.owner_user_id FROM hosted_servers phs WHERE phs.server_id = ${server}) AS payer_hosted_owner_user_id,
     (SELECT phs.legacy_member_limits FROM hosted_servers phs WHERE phs.server_id = ${server}) AS payer_legacy_member_limits`;
+}
+
+export function joinedServerPayersColumnsSql(hostAlias: string, hostedAlias: string): string {
+  return `${hostAlias}.owner_user_id AS payer_owner_user_id,
+    (SELECT json_group_array(pt.from_user_id) FROM remote_owner_transfers pt
+      WHERE pt.host_id = ${hostAlias}.host_id AND pt.status = 'accepted') AS payer_transfer_from_user_ids,
+    ${hostedAlias}.owner_user_id AS payer_hosted_owner_user_id,
+    ${hostedAlias}.legacy_member_limits AS payer_legacy_member_limits`;
 }
 
 const SERVER_PAYERS_SQL = `SELECT ${serverPayersColumnsSql("?1")}`;
@@ -265,20 +273,9 @@ export const accountLicense = Effect.fn("Billing.accountLicense")(function* (
   database: D1Database,
   userId: string,
   now = Date.now(),
-): Effect.fn.Return<{ users: number; entitled: boolean } | null, BillingEntitlementError> {
-  const rows = yield* Effect.tryPromise({
-    try: () =>
-      database
-        .prepare(
-          `SELECT users, status, current_period_end FROM licenses
-            WHERE user_id = ? AND status IN ${OPEN_STATUSES_SQL} ORDER BY updated_at DESC`,
-        )
-        .bind(userId)
-        .all<{ users: number; status: string; current_period_end: number | null }>(),
-    catch: () => new BillingEntitlementError({}),
-  });
-  const row = rows.results.find((license) => licenseEntitled(license, now)) ?? rows.results[0];
-  return row ? { users: row.users, entitled: licenseEntitled(row, now) } : null;
+): Effect.fn.Return<OwnerLicense | null, BillingEntitlementError> {
+  const rows = yield* entitlementRead(() => database.prepare(OWNER_LICENSES_SQL).bind(userId).all<OwnerLicenseRow>());
+  return ownerLicenseFromRows(rows.results, now);
 });
 
 const ENTITLED_PLANS_SQL = `(${BILLING_PLANS.map((plan) => `'${plan.id}'`).join(", ")})`;
@@ -351,7 +348,3 @@ function serverMemberLimitSql(server: string): string {
 }
 
 export const SERVER_MEMBER_LIMIT_SQL = serverMemberLimitSql("?");
-
-export function serverMemberLimitValueSql(server: string): string {
-  return `(${serverMemberLimitSql(server)} LIMIT 1)`;
-}

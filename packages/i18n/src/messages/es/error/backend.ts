@@ -81,6 +81,8 @@ export const messages = {
   "error.backend.browserHttpSignInUnsupported": "Este host remoto no puede recibir un inicio de sesión en un sitio.",
   "error.backend.browserElementNotesUnavailable":
     "Las notas sobre elementos de la página no están disponibles en esta pestaña o este host.",
+  "error.backend.browserElementNotesLimit":
+    "Esta pestaña puede tener un máximo de {limit} notas. Envía o elimina notas para añadir más.",
   "error.backend.sharedDataLocalOnly": "Los datos compartidos se gestionan en el equipo que ejecuta estos agentes.",
   "error.backend.browserUrlProtocol": "Solo se permiten URL HTTP(S) en el navegador.",
   "error.backend.sunshineNotReady": "Sunshine no llegó a estar listo.",
@@ -102,6 +104,10 @@ export const messages = {
     "La compactación de este chat tardó demasiado, así que OpenBot la detuvo. El chat no cambió. Los mensajes en espera se envían ahora al agente.",
   "error.backend.providerModelAtCapacity":
     "El modelo está al límite de su capacidad. El proveedor lo intentará de nuevo en unos minutos. Para continuar ahora, detén el turno y elige otro modelo.",
+  "error.backend.providerModelRerouted":
+    "OpenAI respondió con {toModel} en lugar de {fromModel}. Los ajustes de tu agente no cambiaron.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI respondió con {toModel} en lugar de {fromModel} porque marcó esta cuenta por una posible actividad cibernética de alto riesgo. Para volver a usar el modelo seleccionado, verifica la cuenta con OpenAI.",
   "error.backend.providerRetrying":
     "El proveedor falló esta solicitud {attempts} veces y lo vuelve a intentar. Si el agente no continúa, detén el turno.",
   "error.backend.providerRetryingNetwork":
@@ -218,6 +224,8 @@ export const messages = {
   "error.backend.routineRunGone": "Esta ejecución de la rutina ya no existe.",
   "error.backend.routineProviderFailures":
     "Las solicitudes al proveedor fallaron en las últimas tres ejecuciones programadas de «{name}». La programación sigue activa. Revisa el historial de ejecuciones y el modelo del agente.",
+  "error.backend.routineProviderFailuresSlowed":
+    "Las solicitudes al proveedor fallaron en las últimas tres ejecuciones programadas de «{name}». OpenBot la ejecuta con menos frecuencia hasta que una ejecución funcione. Revisa el historial de ejecuciones y el modelo del agente.",
   "error.backend.routineRunFailedNoReason":
     "La ejecución se detuvo con un error, pero no llegó ningún motivo. Abre la ejecución para ver qué hizo el agente.",
   "error.backend.routineRunNotStarted":
@@ -337,6 +345,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "Este agente ya tiene {count} esperas abiertas. Cierra una espera con openbot.close_wait antes de abrir otra.",
   "error.backend.agentWaitGone": "Esta espera no está abierta. El agente la cerró o alguien la canceló.",
+  "error.backend.agentWaitOtherAgent":
+    "Esta espera está abierta, pero pertenece a otro agente. Para cerrarla, llama de nuevo a openbot.close_wait con agentId {agentId}.",
+  "error.backend.agentWaitUnknown":
+    "Ninguna espera abierta tiene este ID. La espera ya está cerrada o el ID es incorrecto. El resultado incluye las esperas abiertas.",
   "error.backend.agentWaitNoRequest":
     "Una espera necesita un mensaje para continuar. Este turno no tiene ningún mensaje.",
   "error.backend.agentWaitOwnChatOnly":
@@ -380,6 +392,12 @@ export const messages = {
     "Primero inicia sesión en tu cuenta de OpenBot. OpenBot la necesita para completar un inicio de sesión con Google.",
   "error.backend.googleSignInUnavailable":
     "OpenBot no pudo completar el inicio de sesión con Google. Inténtalo de nuevo más tarde.",
+  "error.backend.googleSignInHostRemoved":
+    "Este OpenBot se quitó de tu cuenta, así que no puede completar un inicio de sesión con Google. Vuelve a conectarlo para continuar.",
+  "error.backend.googleSignInOtherAccount":
+    "Este OpenBot pertenece a otra cuenta de OpenBot. Inicia sesión con esa cuenta para conectar las apps de Google.",
+  "error.backend.googleSignInServerDeleted":
+    "Se eliminó el servidor local de este equipo, así que no puede completar un inicio de sesión con Google. Restaura el servidor para continuar.",
   "error.backend.googleMcpDailyLimit":
     "{service} alcanzó el límite de hoy de OpenBot para esta cuenta de Google. Volverá a funcionar mañana.",
   "error.backend.googleMcpLimited": "Google limitó el uso de {service} por ahora. Inténtalo de nuevo más tarde.",
@@ -448,6 +466,8 @@ export const messages = {
     "El servidor se detuvo con el código de salida {code} antes de responder y no escribió ningún texto de error. OpenBot lo inicia con menos variables de entorno que una terminal, y no en la carpeta de la terminal. Si necesita una variable, como una clave de API, añade su nombre en Transferencia de variables de entorno: el servidor obtiene entonces el valor del equipo que ejecuta OpenBot. Si lee archivos de una carpeta, establece Directorio de trabajo en esa carpeta: entonces solo los agentes de Claude y Codex reciben este servidor.",
   "error.backend.mcpServerDownloadFailed":
     "El servidor no se inició porque su descarga falló. Comprueba la conexión a internet y vuelve a intentarlo.",
+  "error.backend.mcpServerCaFileUnusable":
+    "El servidor no se inició porque el archivo de certificado {path} no existe o no es válido. Corrige o elimina la línea cafile del archivo .npmrc o .bunfig.toml de la carpeta personal del ordenador que ejecuta OpenBot y vuelve a intentarlo.",
   "error.backend.mcpServerFailedToStart": "El servidor no se inició: {reason}",
   "error.backend.mcpServerProgramMissing":
     "OpenBot no pudo iniciar el servidor MCP {name}, porque su programa no está instalado en el equipo que ejecuta OpenBot. Instala la aplicación que ofrece {name} en ese equipo, o desactiva {name} en Marketplace, Apps.",
@@ -455,6 +475,8 @@ export const messages = {
     "{provider} no puede usar el servidor MCP {name} porque no acepta el nombre de herramienta {tool}. Otros proveedores pueden seguir usando {name}.",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} no puede usar el servidor MCP {name}, porque su herramienta {tool} tiene un formato de entrada que {provider} no admite. Los agentes de {provider} funcionan sin {name}. Los agentes con otros proveedores aún pueden usarlo.",
+  "error.backend.mcpServerToolsLeftOut":
+    "{provider} no acepta estas herramientas del servidor MCP {name}: {tools}. Las demás herramientas de {name} funcionan. Los agentes con otros proveedores pueden usar todas sus herramientas.",
   "error.backend.mcpServerToolCheckPending":
     "Los agentes de {provider} no usan el servidor MCP {name} en este chat, porque {name} no envió su lista de herramientas a tiempo. Un chat posterior puede usar {name} cuando OpenBot haya revisado sus herramientas.",
   "error.backend.mcpServerStartAbandoned":
@@ -480,6 +502,20 @@ export const messages = {
     "{provider} no pudo iniciar el servidor MCP {name}, porque el servidor no está disponible ahora. Espera unos minutos y luego inicia un chat nuevo para intentarlo de nuevo.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} no pudo conectar con el servidor MCP {name}. Abre {name} en Marketplace, Apps, y comprueba que su dirección es correcta y que el servidor está en marcha. Luego inicia un chat nuevo para intentarlo de nuevo.",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider} se conectó al servidor MCP {name}, pero no recibió una lista de herramientas utilizable. Comprueba que la app que ejecuta el servidor esté abierta, lista y actualizada. Espera un minuto y envía un mensaje nuevo.",
+  "error.backend.mcpServerProgramNotFoundForProvider":
+    "{provider} no pudo iniciar el servidor MCP {name} porque OpenBot no encontró su programa. Inicia un chat nuevo para volver a intentarlo. Si sigue sin iniciarse, abre {name} en Marketplace, Apps, elige Editar y revisa su comando.",
+  "error.backend.mcpServerNameConflictForProvider":
+    "{provider} no puede usar el servidor MCP {name} porque otro servidor MCP tiene el mismo nombre para {provider}. Abre {name} en Marketplace, Apps, elige Editar y ponle otro nombre.",
+  "error.backend.mcpServerWorkingDirectoryForProvider":
+    "{provider} no puede iniciar el servidor MCP {name} porque {provider} no puede iniciar un servidor en un directorio de trabajo. Los agentes con otros proveedores aún pueden usar {name}.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} no pudo iniciar el servidor MCP {name} porque un agente con «Solo espacio de trabajo» no puede iniciar un servidor MCP en un directorio de trabajo. Borra el directorio de trabajo de {name} o elige Acceso completo en los ajustes del agente.",
+  "error.backend.mcpServerOverLimitForProvider":
+    "Los agentes de {provider} no reciben el servidor MCP {name} porque solo pueden usar un número limitado de servidores MCP. Para usar {name}, desactiva un servidor MCP que los agentes no necesiten.",
+  "error.backend.mcpServerConnectionForProvider":
+    "{provider} no pudo usar el servidor MCP {name} porque OpenBot no pudo preparar su conexión. Reinicia OpenBot y vuelve a intentarlo.",
   "error.backend.githubToolsNotStarted":
     "{provider} no pudo obtener las herramientas de GitHub, porque GitHub no respondió. Abre GitHub en Marketplace, Apps, y vuelve a conectarlo si te lo pide. Luego inicia un chat nuevo para intentarlo de nuevo.",
   "error.backend.computerUseNotStarted":
@@ -503,6 +539,8 @@ export const messages = {
     "Este servidor pide una comprobación de navegador que guarda una cookie. OpenBot no puede conservar esa cookie, así que no puede conectarse. Pide al propietario del servidor que quite esta comprobación para esta dirección o usa otra dirección.",
   "error.backend.mcpServerIncompatible":
     "Algo respondió en esta dirección, pero no como un servidor MCP por Streamable HTTP. Revisa la URL y actualiza la app que ejecuta el servidor.",
+  "error.backend.mcpServerNoToolList":
+    "El servidor respondió, pero no dio una lista de herramientas que OpenBot pueda usar. Comprueba que la app que ejecuta el servidor esté abierta, lista y actualizada, y vuelve a probar.",
   "error.backend.mcpServerKeyNotAccepted":
     "El servidor no aceptó la clave de API. Revisa la clave y vuelve a intentarlo.",
   "error.backend.mcpRemoteBridge":
@@ -635,8 +673,14 @@ export const messages = {
     "La página sigue abierta: tiene cambios sin guardar. Guárdalos o cierra la pestaña para descartarlos.",
   "error.backend.browserLowMemory":
     "Este servidor tiene poca memoria disponible, por lo que el navegador no puede abrir otra pestaña. Cierra una pestaña o espera a que terminen otros agentes.",
+  "error.backend.browserLowMemoryComputer":
+    "Este equipo tiene poca memoria disponible, por lo que el navegador no puede abrir otra pestaña. Cierra una pestaña o espera a que terminen otros agentes.",
   "error.backend.browserNoMemory":
     "Este servidor casi no tiene memoria libre, por lo que el navegador no puede abrir una pestaña ahora. Espera a que terminen otros agentes y vuelve a intentarlo.",
+  "error.backend.browserNoMemoryComputer":
+    "Este equipo casi no tiene memoria libre, por lo que el navegador no puede abrir una pestaña ahora. Espera a que terminen otros agentes y vuelve a intentarlo.",
+  "error.backend.browserProcessLimit":
+    "El navegador no pudo ejecutar esta página, probablemente porque este servidor alcanzó su límite de {limit} procesos e hilos. Pide al propietario del servidor que aumente ese límite, por ejemplo el límite de procesos de su contenedor, y luego reinicia OpenBot. {detail}",
   "error.backend.browserOpenFailed": "No se pudo abrir {url}: {reason}",
   "error.backend.popupSecureInput":
     "Las ventanas emergentes están bloqueadas durante la entrada segura. Termina o cancela la entrada segura y vuelve a intentarlo desde la página.",
@@ -654,12 +698,18 @@ export const messages = {
   "error.backend.authDigitsRange": "Los códigos de autenticación requieren entre 4 y 12 dígitos.",
   "error.backend.authExpired": "La solicitud de autenticación caducó.",
   "error.backend.authDigitsRequired": "Introduce el número de dígitos solicitado.",
+  "error.backend.authCodeRequired": "Introduce el código completo.",
   "error.backend.browserViewProtected": "La vista del navegador está protegida durante la autenticación.",
   "error.backend.browserPreviewPageChanged":
     "La página del navegador cambió durante la vista previa. Inténtalo de nuevo.",
   "error.backend.browserInputProtected": "La entrada del navegador está protegida durante la autenticación.",
   "error.backend.browserScreenshotViewportCut":
     "La captura de pantalla no pudo mostrar toda la ventana gráfica emulada, porque la vista del navegador cambió de tamaño durante la captura. Vuelve a hacer la captura de pantalla.",
+  "error.backend.browserTypingValueRefused":
+    "El campo no aceptó el texto y conservó su valor. Usa el formato {format}.",
+  "error.backend.browserTypingReadOnly": "El campo es de solo lectura y conservó su valor.",
+  "error.backend.browserTypingValueChanged":
+    "La página cambió el valor después de introducirlo. Lee el valor del campo antes de continuar.",
   "error.backend.mcpServerHttpCredentials":
     "El servidor respondió {status}. Comprueba la clave de API u otras credenciales.",
   "error.backend.mcpServerHttpUrl":
