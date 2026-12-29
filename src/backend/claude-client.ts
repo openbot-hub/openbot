@@ -5975,6 +5975,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   });
 
   #idleReleaseMs(runtime: ThreadRuntime): number {
+    if (runtime.awaitsResultTurn || runtime.unreadSteers.size > 0) return CLAUDE_THREAD_IDLE_RELEASE_MS;
     const cacheTtl = this.promptCacheTtlMs(runtime.id);
     return cacheTtl !== null && cacheTtl >= CLAUDE_ONE_HOUR_CACHE_TTL_MS
       ? CLAUDE_ONE_HOUR_CACHE_IDLE_RELEASE_MS

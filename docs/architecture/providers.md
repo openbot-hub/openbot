@@ -3288,14 +3288,13 @@ Hermes hides all MCP tools behind its own `tool_search`, `tool_describe` and `to
 off. Behind OpenBot's own search, the model had to find OpenBot's `tool_call` with the Hermes search,
 and the Hermes `tool_call` refused `openbot.channel_result` (#9312). So the Hermes flavors, also that of
 a custom `hermes` agent, set `catalogAsMcpTools`: `AcpAgentClient` gives the bridge `withCatalogTools`,
-which adds each catalog tool to its namespace and removes OpenBot's `tool_search` and `tool_describe`.
-OpenBot's `tool_call` stays for the instructions that name it. Hermes names a tool
-`mcp__editor_openbot_<tag>__<tool>`, and the developer instructions give that form. A tool's guidance
-goes in the root `description` of its schema, which the Hermes `tool_describe` shows and its search
-does not read; in the tool description it moved results down. The tools that every agent has directly
-get it too, because OpenBot's `tool_describe` is not listed. The browser core guidance comes with the
-first browser result (`browserToolsPrimer`), as for the other providers. With the Hermes search off,
-the model gets all tools: about 230 KB of schemas with 142 catalog tools.
+which adds each catalog tool to its namespace and removes only OpenBot's `tool_search`.
+OpenBot's `tool_describe` and `tool_call` stay listed, so Hermes agents get tool guidance on demand
+from OpenBot's `tool_describe` instead of duplicating guidance across each schema's root
+`description`. Hermes names a tool `mcp__editor_openbot_<tag>__<tool>`, and the developer
+instructions give that form. The browser core guidance comes with the first browser result
+(`browserToolsPrimer`), as for the other providers. With the Hermes search off, the model gets all
+tools without duplicated guidance essays in the schemas.
 
 Hermes saves each ACP session, and its `session/close` keeps the transcript. It has no
 `session/delete`. So OpenBot deletes the sessions that it opened for itself with
