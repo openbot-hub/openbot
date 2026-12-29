@@ -1,4 +1,4 @@
-import { type AcpHandler, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpError, type AcpHandler, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 const MODEL = process.env.FAKE_MODEL ?? "gemini-flash";
 
@@ -12,6 +12,19 @@ const models = {
   currentModelId: MODEL,
 };
 const reopen: AcpHandler = (request, peer) => peer.reply(request, { sessionId: request.params.sessionId, models });
+const ERRORS: Readonly<Record<string, Omit<AcpError, "code">>> = {
+  QUOTA: { message: "You exceeded your current quota", data: { errorName: "provider.quota" } },
+  OFFLINE: { message: "connect ECONNREFUSED 127.0.0.1:11434", data: { errorName: "provider.transport" } },
+  TIMEOUT: { message: "The operation timed out", data: { errorName: "provider.timeout" } },
+  KEY: { message: "Invalid API key", data: { errorName: "provider.auth", status: 401 } },
+  BALANCE: { message: "Insufficient balance", data: { errorName: "provider.unknown", status: 402 } },
+  RATE: { message: "Too many requests", data: { errorName: "provider.rate-limit", status: 429 } },
+  MODEL: { message: "Model unavailable: opencode/big-pickle", data: { errorName: "provider.no-route" } },
+  LOCKED: { message: "database is locked" },
+  LENGTH: { message: "The reply reached the output limit", data: { errorName: "output-limit" } },
+  CUT: { message: "The stream ended early", data: { errorName: "provider.invalid-output" } },
+  HISTORY: { message: "Missing function_call_output for call_id" },
+};
 let sessions = 0;
 
 serveFakeAcpAgent({
@@ -33,12 +46,8 @@ serveFakeAcpAgent({
     const text = prompt.map((block) => block.text ?? "").join("");
     const fail = text.includes("FAIL") && !text.includes("PELICAN");
     logEntry({ sessionId, fail, text, images: prompt.filter((block) => block.type === "image").length });
-    if (text.trimEnd().endsWith("QUOTA"))
-      return peer.fail(request, {
-        code: -32603,
-        message: "Internal error: You exceeded your current quota",
-        data: { errorName: "provider.quota" },
-      });
+    const error = ERRORS[text.trimEnd().split(/\s/u).at(-1) ?? ""];
+    if (error) return peer.fail(request, { ...error, code: -32603, message: `Internal error: ${error.message}` });
     if (fail)
       return peer.fail(request, {
         code: -32603,

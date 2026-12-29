@@ -365,7 +365,17 @@ function keepNewest(turns: Set<string>, turnId: string): void {
   if (oldest !== undefined) turns.delete(oldest);
 }
 const SESSION_FAILURE_LIMIT = 2;
-const SESSION_FAILURE_PROVIDERS: ReadonlySet<AgentClient["provider"]> = new Set(["antigravity", "opencode"]);
+const UNEXPLAINED_CAUSES: ReadonlySet<CauseCode> = new Set([
+  "provider_internal_error",
+  "invalid_request",
+  "context_too_long",
+  "unknown",
+]);
+
+function mayComeFromOpenCodeSession(cause: CauseCode | undefined, error: string | undefined): boolean {
+  if (cause === undefined || error === undefined) return false;
+  return cause === "provider_unavailable" || (UNEXPLAINED_CAUSES.has(cause) && matchingSourceKeys(error).length === 0);
+}
 const HANDOFF_COMPACTION_LIMIT = 3;
 const HANDOFF_PROGRESS_TOOL_CALLS = 3;
 
@@ -5942,7 +5952,7 @@ export class TurnLifecycle {
             threadId,
             status,
             !limited &&
-              failureCause !== "usage_limit" &&
+              (running.client.provider !== "opencode" || mayComeFromOpenCodeSession(failureCause, reportedError)) &&
               failover?.context.causeCode !== "usage_limit" &&
               compactionFailure === undefined &&
               !transientRoutine,
@@ -7391,7 +7401,7 @@ export class TurnLifecycle {
     count: boolean,
     needsFreshSession: boolean,
   ): boolean {
-    if (!SESSION_FAILURE_PROVIDERS.has(running.client.provider)) return false;
+    if (running.client.provider !== "antigravity" && running.client.provider !== "opencode") return false;
     if (status === "completed") this.#sessionFailures.delete(threadId);
     if (status !== "failed" || !count) return false;
     const failures = (this.#sessionFailures.get(threadId) ?? 0) + 1;

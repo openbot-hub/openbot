@@ -151,22 +151,31 @@ async function checkFailingSession(provider: AgentProviderId, model: string): Pr
   return agent.id;
 }
 
+async function sessionsAroundFailures(agentId: string, cause: string): Promise<Set<string>> {
+  const steps = [
+    await send("opencode", agentId, `First ${cause}`),
+    await send("opencode", agentId, `Second ${cause}`),
+    await send("opencode", agentId, "Does it work now?"),
+  ];
+  assert.deepEqual(
+    steps.map((step) => step.status),
+    ["failed", "failed", "completed"],
+    `${cause}: two messages fail, and the next one answers.`,
+  );
+  return new Set(steps.flatMap((step) => step.sessions));
+}
+
 try {
   await runCauseEffect(agents.initialize());
   await checkFailingSession("antigravity", "gemini-flash");
   await waitFor("OpenCode to list its models", () => agents.listModels().some(({ id }) => id === OPENCODE_MODEL));
   const openCodeAgent = await checkFailingSession("opencode", OPENCODE_MODEL);
-  const quota = [
-    await send("opencode", openCodeAgent, "First QUOTA"),
-    await send("opencode", openCodeAgent, "Second QUOTA"),
-    await send("opencode", openCodeAgent, "Is the quota back?"),
-  ];
-  assert.deepEqual(
-    quota.map((step) => step.status),
-    ["failed", "failed", "completed"],
-    "A used-up quota fails its turns only.",
-  );
-  assert.equal(new Set(quota.flatMap((step) => step.sessions)).size, 1, "A used-up quota keeps the session.");
+  for (const cause of ["QUOTA", "OFFLINE", "TIMEOUT", "KEY", "BALANCE", "RATE", "MODEL", "LOCKED", "LENGTH", "CUT"]) {
+    const sessions = await sessionsAroundFailures(openCodeAgent, cause);
+    assert.equal(sessions.size, 1, `${cause}: a failure from outside the session keeps the session.`);
+  }
+  const broken = await sessionsAroundFailures(openCodeAgent, "HISTORY");
+  assert.equal(broken.size, 2, "HISTORY: a chat that the model cannot read moves to a new session.");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
