@@ -322,6 +322,13 @@ async function main(): Promise<void> {
     assert.equal(requests.filter((entry) => entry.path === "/form").length, loads, "The answer loaded the page again.");
     recordCases("background-answer-continues-every-request-without-reload");
 
+    const polling = await openForm("limit");
+    for (const index of [1, 2, 3, 4, 5, 6]) await send(polling.contents, `/api/limit-${index}`);
+    assert.deepEqual(await answers(polling.contents, 2), [401, 401], "More than 4 requests wait.");
+    await runCauseEffect(host.answerHttpSignIn({ tabId: polling.id, ...right }));
+    assert.deepEqual(await answers(polling.contents, 6), [401, 401, 200, 200, 200, 200]);
+    recordCases("background-requests-that-wait-have-a-limit");
+
     const cancelled = await openForm("cancel");
     await send(cancelled.contents, "/api/cancel");
     await boxOpen(cancelled.id);

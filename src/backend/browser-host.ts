@@ -311,6 +311,7 @@ const PROFILE_PROXY_TIMEOUT_MS = 30_000;
 const AGENT_OPEN_SETTLE_MS = 5_000;
 const HELD_SIGN_IN_TIMEOUT_MS = 10 * 60_000;
 const HELD_SIGN_IN_RESULT_WAIT_MS = 3_000;
+const MAX_HELD_SIGN_IN_REQUESTS = 4;
 const SIGN_IN_STORAGE_WRITE_TIMEOUT_MS = 5_000;
 const SIGN_IN_STORAGE_WORLD = 1_021;
 const SERVICE_WORKER_CLEAR_WAIT_MS = 10_000;
@@ -1565,7 +1566,7 @@ export class BrowserHost {
     const { view, contents, engine } = tab;
     engine.releaseDialogs();
     this.#forgetLocation(tab.id);
-    settleHeldSignIn(tab, null);
+    this.#endHeldSignIn(tab);
     yield* engine.destroy();
     const replaced = yield* browserSync(() => {
       if (tab.closing || this.#destroying || this.#tabs.get(tab.id) !== tab) return false;
@@ -5700,13 +5701,16 @@ export class BrowserHost {
     this.#pageRequests.ended(details);
     for (const tab of this.#tabs.values()) {
       const held = tab.httpSignIn?.held;
-      if (held?.requests.delete(details.id) && held.requests.size === 0) {
-        settleHeldSignIn(tab, null);
-        this.#emitChanged();
-      }
+      if (held?.requests.delete(details.id) && held.requests.size === 0) this.#endHeldSignIn(tab);
       const answered = tab.httpSignInAnswered;
       if (answered?.requests.delete(details.id) && answered.requests.size === 0) this.#heldSignInDone(tab);
     }
+  }
+
+  #endHeldSignIn(tab: BrowserHostTab): void {
+    if (!tab.httpSignIn?.held) return;
+    settleHeldSignIn(tab, null);
+    this.#emitChanged();
   }
 
   #heldSignInDone(tab: BrowserHostTab): void {
@@ -5730,7 +5734,8 @@ export class BrowserHost {
       origin !== webPageOrigin(tab.contents.getURL()) ||
       !isHttpSignInOrigin(url) ||
       (url.protocol === "http:" && this.#tabProxy(tab) !== null) ||
-      (open && (!open.held || open.origin !== origin || open.realm !== realm))
+      (open && (!open.held || open.origin !== origin || open.realm !== realm)) ||
+      (open?.held && open.held.requests.size >= MAX_HELD_SIGN_IN_REQUESTS)
     )
       return;
     const request = this.#pageRequests.backgroundRequest(
@@ -5743,12 +5748,12 @@ export class BrowserHost {
     if (open?.held) {
       open.held.requests.add(request);
       open.held.answers.push(answer);
+      if (!refused || open.refused) return;
+      open.refused = true;
+      this.#emitChanged();
       return;
     }
-    const deadline = setTimeout(() => {
-      settleHeldSignIn(tab, null);
-      this.#emitChanged();
-    }, HELD_SIGN_IN_TIMEOUT_MS);
+    const deadline = setTimeout(() => this.#endHeldSignIn(tab), HELD_SIGN_IN_TIMEOUT_MS);
     deadline.unref();
     tab.httpSignIn = { origin, realm, refused, held: { requests: new Set([request]), answers: [answer], deadline } };
     this.#heldSignInDone(tab);

@@ -1860,7 +1860,8 @@ when the host has the capability. The host never sends the answer back or record
 
 A background request (`fetch` or `XMLHttpRequest`) to the origin of the page also opens this prompt (#44707). Here the
 host holds the request (`#holdSignIn`) and does not load the page again: the answer goes to each request that waits
-for the same origin and realm, and the requests continue. A cancel, a page load, a closed or sleeping tab, or 10 minutes
+for the same origin and realm, and the requests continue. At most 4 requests wait, because a waiting request can keep one
+of the few connections to the site; the others get their `401`. A cancel, a page load, a closed or sleeping tab, or 10 minutes
 gives the page its `401`. After a cancel, the prompt stays closed for that origin until the next page load. The prompt closes when the page
 ends its requests. During a secure fill it shows only after the fill ends. An image, a frame or a request to another
 origin still gets no prompt. The wire format is the same, so older clients show and answer it.

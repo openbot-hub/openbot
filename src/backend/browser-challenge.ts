@@ -233,7 +233,7 @@ const HTTP_SIGN_IN_NEXT =
   "The site asks for a username and password in its own sign-in prompt, not in the page, so the page has no fields to fill. Call request_takeover: the user types them in the sign-in box of the browser. Never ask for them in chat. In a routine run, report the sign-in requirement.";
 
 const HELD_HTTP_SIGN_IN_NEXT =
-  "A request of this page waits, because the site asks for a username and password in its own sign-in prompt. That sign-in is not the form in the page, and it does not mean that the account data in the form is wrong. Do not submit the form again. Call request_takeover: the user types the username and password in the sign-in box of the browser, and the request continues. Never ask for them in chat. In a routine run, report the sign-in requirement.";
+  "A request of this page waits, because the site answered it with its own sign-in prompt. That sign-in can be separate from a form in the page, so do not decide that the account data in the form is wrong, and do not submit the form again. Call request_takeover: the user answers or closes the sign-in box of the browser, and then the request ends. Never ask for the username or password in chat. In a routine run, report the sign-in requirement.";
 
 export function httpSignInChallenge(held: boolean): BrowserChallenge {
   return {
