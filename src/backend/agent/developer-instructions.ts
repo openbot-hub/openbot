@@ -35,6 +35,7 @@ import { browserRefusesPasskeys } from "../browser-tools";
 import type { HomeSkill } from "../home-skills";
 import { PASSWORD_MANAGER_BRAND_NAMES } from "../password-vault";
 import { COMPUTER_USE_GUIDE_URI, piComputerUseGuideStep } from "../pi-mcp-names";
+import { WINDOWS_WEB_PAGE_WINDOW_RULE } from "./client-computer-tools";
 import {
   OPENBOT_GROUP_CHAT_RULE,
   OPENBOT_HONESTY_AND_COMPLETION_RULE,
@@ -154,7 +155,7 @@ function computerUseStub(agent: AgentSummary, options: DeveloperInstructionOptio
         : options.computerUseOnWayland
           ? "Wayland: no cursor drawn; video/foreground input may be unavailable."
           : platform === "win32"
-            ? "Windows: use invoke_menu for menus; do not retry UIPI/admin blocks; on foreground_unavailable with HWND 0x0 (bring_to_front once to check) or BitBlt failed, skip foreground/desktop/x,y input and use element_token/set_value else ask user to keep RDP open/unminimized and Windows unlocked; verify Chromium screenshots."
+            ? `Windows: use invoke_menu for menus; do not retry UIPI/admin blocks; on foreground_unavailable with HWND 0x0 (bring_to_front once to check) or BitBlt failed, skip foreground/desktop/x,y input and use element_token/set_value else ask user to keep RDP open/unminimized and Windows unlocked; verify Chromium screenshots. ${WINDOWS_WEB_PAGE_WINDOW_RULE}`
             : "",
     agent.provider === "pi" || isKeyOnlyProvider(agent.provider) ? piComputerUseGuideStep() : "",
     agent.provider === "opencode" ? "If guide unreadable: list_windows, get_window_state, act by element_token." : "",
