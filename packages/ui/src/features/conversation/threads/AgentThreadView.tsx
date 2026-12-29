@@ -273,6 +273,8 @@ export interface AgentThreadViewProps {
   agent: AgentProfile;
   channel?: AgentThreadChannel | undefined;
   agents: AgentProfile[];
+  namedAgents?: AgentProfile[] | undefined;
+  canOpenAgent?: ((agentId: string) => boolean) | undefined;
   messages: readonly AgentMessage[];
   skills?: InstalledSkill[] | undefined;
   skillsLoadFailed?: boolean | undefined;
@@ -397,8 +399,9 @@ export interface AgentThreadSelectionActions {
 export function AgentThreadView(props: AgentThreadViewProps) {
   const { t, format, errorMessage, sourceText } = useText();
   const canSend = () => !props.readOnly;
+  const namedAgents = () => props.namedAgents ?? props.agents;
   const starterName = () =>
-    props.agents.find((agent) => agent.id === props.task?.startedByAgentId)?.name ??
+    namedAgents().find((agent) => agent.id === props.task?.startedByAgentId)?.name ??
     (props.task?.startedByAgentId ? t("chat.marker.unavailableAgent") : props.agent.name);
   const readOnly = createMemo(() => props.readOnly === true);
   const attention = children(() => !readOnly() && props.attention);
@@ -849,11 +852,12 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const senderId = message.senderAgentId;
     if (senderId === undefined || senderId === props.agent.id)
       return { kind: "agent", name: props.agent.name, agent: props.agent };
-    const sender = props.agents.find((candidate) => candidate.id === senderId);
+    const sender = namedAgents().find((candidate) => candidate.id === senderId);
     return {
       kind: "agent",
       name: sender?.name ?? t("chat.message.agentFallback"),
       agent: sender,
+      opensChat: props.canOpenAgent?.(senderId),
       avatarSeed: senderId,
     };
   };
@@ -1422,7 +1426,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                         <article data-chat-search-message={message().id}>
                           <ChatActionMarker
                             marker={marker()}
-                            agents={props.agents}
+                            agents={namedAgents()}
+                            canOpenAgent={props.canOpenAgent}
                             onSelectAgent={(agentId, tabId) => props.onSelectAgent?.(agentId, tabId)}
                             onToggleAgentMessage={toggleAgentMessage}
                             agentMessageText={agentMessageText}
@@ -1452,7 +1457,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                             fallback={
                               <ChatActionMarker
                                 marker={marker()}
-                                agents={props.agents}
+                                agents={namedAgents()}
+                                canOpenAgent={props.canOpenAgent}
                                 onSelectAgent={(agentId, tabId) => props.onSelectAgent?.(agentId, tabId)}
                                 routineCard={props.changeMarkerActions?.routineCard}
                                 hasRoutine={props.changeMarkerActions?.hasRoutine}

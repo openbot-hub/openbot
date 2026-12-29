@@ -223,7 +223,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
   const mediaApproval = useDesktopMediaApproval();
   const auth = useAuth();
   const { teamPresence, readerMemberId } = usePresence();
-  const { selectAgent, openAgentMessage, messageFocusRequest } = useNavigation();
+  const { selectAgent, canOpenAgent, openAgentMessage, messageFocusRequest } = useNavigation();
   const channels = useChannels();
   const conversationController = useConversationController();
   const sendToChannel = () => {
@@ -649,6 +649,8 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         agent={conversationAgent()}
         agents={agentList()}
         mentionAgents={agentList().filter((agent) => !userPausedAgentIds().has(agent.id))}
+        namedAgents={agents.allProfiles()}
+        canOpenAgent={canOpenAgent}
         availableRoutineIds={activeRoutineIds()}
         routines={activeRoutines()}
         modelOptions={agents.modelOptions()}

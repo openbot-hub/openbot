@@ -137,12 +137,12 @@ function DesktopChannelConversation(props: {
   const device = () => platform.appInfo()?.platform;
   const scope = useServerScope();
   const connectors = useConnectors();
-  const { selectAgent, messageFocusRequest } = useNavigation();
+  const { selectAgent, canOpenAgent, messageFocusRequest } = useNavigation();
   const { teamPresence } = usePresence();
   const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
   const appLinks = useConversationAppLinks();
   const { skillsMarketplaceOpen, openMarketplaceApp, generalSettings } = useSettings();
-  const { agentStatus, agentList, updateAgent, setAgentAvatar } = useAgents();
+  const { agentStatus, agentList, allProfiles, updateAgent, setAgentAvatar } = useAgents();
   const { usageLimits } = useTurns();
   const {
     browserTabs,
@@ -193,6 +193,8 @@ function DesktopChannelConversation(props: {
       agent={undefined}
       agents={agentList()}
       mentionAgents={view.mentionAgents()}
+      namedAgents={allProfiles()}
+      canOpenAgent={canOpenAgent}
       modelOptions={[]}
       messages={view.messages()}
       unreadCount={view.unreadCount()}

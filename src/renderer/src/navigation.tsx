@@ -83,10 +83,16 @@ const Navigation = createSimpleContext({
       windowPage.openGameStudio(null);
     }
 
+    const isStudioAgent = (agentId: string) => studioProjects().some((project) => project.id === agentId);
+
+    function canOpenAgent(agentId: string): boolean {
+      return !isStudioAgent(agentId) || (!platform.secondaryWindow && gameStudioAvailable());
+    }
+
     function openAgent(agentId: string, tabId?: string): boolean {
       cancelChatLinkRequest();
-      if (studioProjects().some((project) => project.id === agentId)) {
-        if (!platform.secondaryWindow && gameStudioAvailable()) {
+      if (isStudioAgent(agentId)) {
+        if (canOpenAgent(agentId)) {
           gameStudioDraft().selectProject(agentId);
           windowPage.openGameStudio(null);
         }
@@ -308,6 +314,7 @@ const Navigation = createSimpleContext({
 
     return {
       selectAgent,
+      canOpenAgent,
       playGame,
       openCreatedAgent,
       selectDirectMember,

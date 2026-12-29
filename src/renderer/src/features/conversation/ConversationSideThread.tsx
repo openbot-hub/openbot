@@ -384,6 +384,8 @@ export function ConversationSideThread(props: {
             agent={current().agent}
             channel={channelChat(current().thread)}
             agents={view.agents}
+            namedAgents={view.namedAgents}
+            canOpenAgent={view.canOpenAgent}
             messages={shownMessages()}
             placedPages={placedPages()}
             skills={forOwnThread(installedSkills)}

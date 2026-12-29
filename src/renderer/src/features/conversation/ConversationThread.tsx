@@ -358,6 +358,8 @@ export function ConversationThread() {
             limit={current().threads.limit}
             agent={current().agent}
             agents={props.agents}
+            namedAgents={props.namedAgents}
+            canOpenAgent={props.canOpenAgent}
             messages={shownMessages()}
             placedPages={placedPages()}
             skills={installedSkills()}
