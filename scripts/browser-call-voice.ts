@@ -12,6 +12,7 @@ import {
   meetModelChoices,
   parseMeetModelRequest,
 } from "@openbot/contracts/ipc";
+import { TINYASR_MODEL_DIRECTORY } from "@openbot/contracts/tinyasr-models";
 import { decodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { Effect, Fiber } from "effect";
 import { utilityProcess } from "electron";
@@ -78,7 +79,7 @@ export async function checkMeetSpeech(root: string) {
     preferences: new VoicePreferenceStore(join(root, "dictation.json")),
     resourcesRoot: resolve(".openbot-build/voice"),
     modelDirectories: {
-      tinyasr: join(root, "tinyasr"),
+      tinyasr: resolve(".openbot-build/voice", TINYASR_MODEL_DIRECTORY),
       "parakeet-tdt-0.6b-v3": resolve(".openbot-build/voice/model"),
       "parakeet-unified-en-0.6b": join(root, "unified"),
       "bark-3.0-plus": join(root, "bark"),

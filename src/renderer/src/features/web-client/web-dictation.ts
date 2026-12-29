@@ -42,12 +42,21 @@ function browserLanguages(): string[] {
   return [...new Set(raw.map((entry) => entry.trim()).filter(Boolean))];
 }
 
+function localizedLocalFailure(error: unknown, kind: "download" | "transcribe"): string {
+  const { t } = currentText();
+  if (kind === "transcribe") return t("error.voice.transcriptionFailed");
+  const message = error instanceof Error ? error.message : "";
+  if (message.includes("integrity") || message.includes("exceeded") || message.includes("incomplete"))
+    return t("error.voice.downloadDamaged");
+  return t("error.voice.downloadFailed");
+}
+
 export interface WebDictationPortOptions {
-  hostRequest?: (() => TeamApiRequest) | undefined;
+  hostRequest?: (() => TeamApiRequest | undefined) | undefined;
   localClient?: WebTinyAsrClient | null | undefined;
 }
 
-export function webDictationPort(requestOrOptions?: (() => TeamApiRequest) | WebDictationPortOptions) {
+export function webDictationPort(requestOrOptions?: (() => TeamApiRequest | undefined) | WebDictationPortOptions) {
   const options: WebDictationPortOptions =
     typeof requestOrOptions === "function" ? { hostRequest: requestOrOptions } : (requestOrOptions ?? {});
   const hostRequest = options.hostRequest;
@@ -61,7 +70,8 @@ export function webDictationPort(requestOrOptions?: (() => TeamApiRequest) | Web
   }
 
   async function transcribeOnHost({ audio }: VoiceTranscriptionInput): Promise<VoiceTranscriptionResult> {
-    if (!hostRequest) throw new Error(currentText().t("webClient.voice.notSetUp"));
+    const request = hostRequest?.();
+    if (!request) throw new Error(currentText().t("webClient.voice.notSetUp"));
     const upload = {
       name: "dictation.wav",
       mimeType: "audio/wav",
@@ -69,11 +79,10 @@ export function webDictationPort(requestOrOptions?: (() => TeamApiRequest) | Web
       maxBytes: VOICE_AUDIO_LIMITS.maximumWavBytes,
     };
     try {
-      return await hostRequest()("POST", VOICE_TRANSCRIPTION_ROUTES.transcribe, decodeVoiceTranscription, {}, upload);
+      return await request("POST", VOICE_TRANSCRIPTION_ROUTES.transcribe, decodeVoiceTranscription, {}, upload);
     } catch (error) {
       if (sentByHost(error, "error.voice.host.notSetUp")) throw new Error(currentText().t("webClient.voice.notSetUp"));
-      if (sentByHost(error, "error.voice.notUnderstood"))
-        throw new Error(currentText().t("webClient.voice.notUnderstood"));
+      if (sentByHost(error, "error.voice.notUnderstood")) throw new Error(currentText().t("error.voice.notUnderstood"));
       throw error;
     }
   }
@@ -99,16 +108,15 @@ export function webDictationPort(requestOrOptions?: (() => TeamApiRequest) | Web
         emitStatus(READY_STATUS);
         return READY_STATUS;
       } catch (error) {
-        if (hostRequest) {
+        if (hostRequest?.()) {
           useLocal = false;
           return READY_STATUS;
         }
-        const message = error instanceof Error ? error.message : currentText().t("webClient.voice.notSetUp");
         const failed: VoiceModelStatus = {
           modelId: DEFAULT_VOICE_MODEL_ID,
           phase: "error",
           progress: null,
-          message,
+          message: localizedLocalFailure(error, "download"),
         };
         emitStatus(failed);
         return failed;
@@ -120,7 +128,7 @@ export function webDictationPort(requestOrOptions?: (() => TeamApiRequest) | Web
           const text = await localClient.transcribe(input.audio, browserLanguages(), input.context);
           return { text };
         } catch (error) {
-          if (!hostRequest) throw error;
+          if (!hostRequest?.()) throw new Error(localizedLocalFailure(error, "transcribe"));
           useLocal = false;
         }
       }

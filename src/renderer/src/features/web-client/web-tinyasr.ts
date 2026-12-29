@@ -14,7 +14,11 @@ interface PendingCall {
 
 export function webTinyAsrSupported(): boolean {
   return (
-    typeof Worker !== "undefined" && typeof WebAssembly !== "undefined" && typeof DecompressionStream !== "undefined"
+    typeof Worker !== "undefined" &&
+    typeof WebAssembly !== "undefined" &&
+    typeof DecompressionStream !== "undefined" &&
+    typeof crypto !== "undefined" &&
+    typeof crypto.subtle !== "undefined"
   );
 }
 

@@ -289,6 +289,8 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
       modelLanguages() && !automatic ? "settings.voice.language.modelLanguages" : "settings.voice.language.description",
     );
   };
+  const allowAutomaticLanguage = () => serverDictates() || Boolean(activeModel()?.supportsAutomaticLanguage);
+  const canBeAutomatic = () => !tinyAsrActive() && props.store.canBeAutomatic();
   const languageLocked = () =>
     !settings() || (!serverDictates() && activeModel()?.supportsLanguage === false && !languageChoosesModel());
   const chooseLanguage = (language: VoiceLanguage) => {
@@ -535,7 +537,7 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
           <VoiceLanguageRow
             value={shownLanguage()}
             languages={modelLanguages()}
-            allowAutomatic={serverDictates() || activeModel()?.supportsAutomaticLanguage}
+            allowAutomatic={allowAutomaticLanguage()}
             description={languageDescription()}
             disabled={languageLocked()}
             mount={props.selectMount}
@@ -841,7 +843,7 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
       <Show when={panel.languages}>
         <VoiceLanguagesDialog
           chosen={chosenLanguages()}
-          canBeAutomatic={!tinyAsrActive() && props.store.canBeAutomatic()}
+          canBeAutomatic={canBeAutomatic()}
           onChange={(languages) => props.store.setPreferredLanguages(languages)}
           onClose={() =>
             setPanel((current) => {

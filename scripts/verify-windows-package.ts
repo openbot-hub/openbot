@@ -34,6 +34,7 @@ const voiceRuntimeFiles = [
   "sherpa-onnx-c-api.dll",
   "onnxruntime.dll",
   "onnxruntime_providers_shared.dll",
+  "tinyasr.dll",
   "no-arena.cfg",
   "silero_vad_v5.onnx",
 ];

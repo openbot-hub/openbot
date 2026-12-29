@@ -75,12 +75,8 @@ export function parseVoiceTranscription(input: unknown): VoiceTranscriptionInput
   ) {
     throw new Error("Voice audio must be a 16 kHz mono PCM WAV file.");
   }
-  return {
-    audio,
-    ...(parseVoiceTranscriptionContext(input.context)
-      ? { context: parseVoiceTranscriptionContext(input.context) }
-      : {}),
-  };
+  const context = parseVoiceTranscriptionContext(input.context);
+  return context ? { audio, context } : { audio };
 }
 
 const CONTEXT_TITLE_LIMIT = 256;

@@ -2,18 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import type { VoiceTranscriptionContext } from "@openbot/contracts/ipc";
-import {
-  joinTinyAsrWords,
-  normalizeTinyAsrLanguage,
-  TINYASR_LID_FILE,
-  TINYASR_PACKS,
-  TINYASR_PARA_FILE,
-  type TinyAsrPack,
-  type TinyAsrWord,
-  tinyAsrCodeForLanguage,
-  tinyAsrPackForLanguage,
-} from "@openbot/contracts/tinyasr-models";
 import type * as Koffi from "koffi";
+import type { TinyAsrCandidate } from "./voice-transcription-protocol";
 
 const MAX_LOADED_PACKS = 3;
 const PACK_IDLE_TTL_MS = 600_000;
@@ -24,10 +14,9 @@ const ERROR_BUFFER_BYTES = 512;
 const LANG_BUFFER_BYTES = 32;
 const requireModule = createRequire(import.meta.url);
 
-export function tinyAsrLibraryName(platform: NodeJS.Platform = process.platform): string {
-  if (platform === "darwin") return "libtinyasr.dylib";
-  if (platform === "win32") return "tinyasr.dll";
-  return "libtinyasr.so";
+interface TinyAsrWord {
+  text: string;
+  join?: boolean;
 }
 
 interface TinyAsrFfi {
@@ -201,43 +190,6 @@ function getOrLoadLid(ffi: TinyAsrFfi, lidPath: string, vadPath: string, threads
   return loadedLid;
 }
 
-function installedPacksIn(modelDirectory: string): TinyAsrPack[] {
-  return TINYASR_PACKS.filter((entry) => existsSync(join(modelDirectory, entry.unpackedName)));
-}
-
-interface CandidateChoice {
-  language: string;
-  code: string;
-  pack: TinyAsrPack;
-}
-
-function resolveCandidates(
-  installed: readonly TinyAsrPack[],
-  requested: readonly string[] | undefined,
-): CandidateChoice[] {
-  const installedIds = new Set(installed.map((pack) => pack.id));
-  const choices: CandidateChoice[] = [];
-  const seen = new Set<string>();
-  const addLanguage = (language: string) => {
-    const normalized = normalizeTinyAsrLanguage(language);
-    if (seen.has(normalized)) return;
-    const pack = tinyAsrPackForLanguage(normalized);
-    const code = tinyAsrCodeForLanguage(normalized);
-    if (!pack || !code || !installedIds.has(pack.id)) return;
-    seen.add(normalized);
-    choices.push({ language: normalized, code, pack });
-  };
-  if (requested && requested.length > 0) {
-    for (const language of requested) addLanguage(language);
-  }
-  if (choices.length === 0) {
-    for (const pack of installed) {
-      for (const language of pack.languages) addLanguage(language);
-    }
-  }
-  return choices;
-}
-
 function parseWordsChunk(raw: string): TinyAsrWord[] {
   const parsed = JSON.parse(raw);
   if (!Array.isArray(parsed)) return [];
@@ -249,6 +201,16 @@ function parseWordsChunk(raw: string): TinyAsrWord[] {
     }
   }
   return words;
+}
+
+function joinWords(words: readonly TinyAsrWord[]): string {
+  let output = "";
+  for (const word of words) {
+    if (!word.text) continue;
+    if (output.length > 0 && !word.join && !output.endsWith("\n") && !output.endsWith(" ")) output += " ";
+    output += word.text;
+  }
+  return output.trim();
 }
 
 export class TinyAsrFailure extends Error {
@@ -264,8 +226,9 @@ export interface TinyAsrTranscribeOptions {
   libraryPath: string;
   modelDirectory: string;
   speechDetector: string;
-  language: string;
-  candidateLanguages?: readonly string[] | undefined;
+  candidates: readonly TinyAsrCandidate[];
+  lidFile?: string | undefined;
+  paraFile?: string | undefined;
   numThreads: number;
   context?: VoiceTranscriptionContext | undefined;
   samples: Float32Array;
@@ -279,49 +242,29 @@ export function transcribeWithTinyAsr(options: TinyAsrTranscribeOptions): string
     throw new TinyAsrFailure("runtime-unavailable", error instanceof Error ? error.message : String(error));
   }
   const threads = tinyAsrThreads(options.numThreads);
-  const installed = installedPacksIn(options.modelDirectory);
-  if (installed.length === 0) throw new TinyAsrFailure("model-load-failed", "No TinyASR language packs installed.");
-  const paraCandidate = join(options.modelDirectory, TINYASR_PARA_FILE.unpackedName);
-  const paraPath = existsSync(paraCandidate) ? paraCandidate : null;
-  const lidPath = join(options.modelDirectory, TINYASR_LID_FILE.unpackedName);
-
-  const explicit = options.language.trim();
-  let chosen: CandidateChoice | undefined;
-  if (explicit) {
-    const normalized = normalizeTinyAsrLanguage(explicit);
-    const pack = tinyAsrPackForLanguage(normalized);
-    const code = tinyAsrCodeForLanguage(normalized);
-    if (pack && code && existsSync(join(options.modelDirectory, pack.unpackedName))) {
-      chosen = { language: normalized, code, pack };
-    }
-  }
-
-  const candidates = chosen ? [chosen] : resolveCandidates(installed, options.candidateLanguages);
-  const primary = candidates[0];
+  const available = options.candidates.filter((entry) => existsSync(join(options.modelDirectory, entry.packFile)));
+  const primary = available[0];
   if (!primary) throw new TinyAsrFailure("model-load-failed", "No matching TinyASR language pack found.");
+  const paraCandidate = options.paraFile ? join(options.modelDirectory, options.paraFile) : null;
+  const paraPath = paraCandidate && existsSync(paraCandidate) ? paraCandidate : null;
+  const lidPath = options.lidFile ? join(options.modelDirectory, options.lidFile) : null;
 
   if (options.samples.length === 0) {
-    getOrLoadPack(
-      ffi,
-      join(options.modelDirectory, primary.pack.unpackedName),
-      options.speechDetector,
-      paraPath,
-      threads,
-    );
-    if (candidates.length > 1) getOrLoadLid(ffi, lidPath, options.speechDetector, threads);
+    getOrLoadPack(ffi, join(options.modelDirectory, primary.packFile), options.speechDetector, paraPath, threads);
+    if (available.length > 1 && lidPath) getOrLoadLid(ffi, lidPath, options.speechDetector, threads);
     return "";
   }
 
   let selected = primary;
-  if (chosen || candidates.length <= 1) {
+  if (available.length <= 1) {
     if (loadedLid) {
       ffi.tinylid_free(loadedLid.handle);
       loadedLid = null;
     }
-  } else {
+  } else if (lidPath) {
     const lid = getOrLoadLid(ffi, lidPath, options.speechDetector, threads);
     if (lid) {
-      const candidateList = candidates.map((entry) => entry.code).join(",");
+      const candidateList = available.map((entry) => entry.code).join(",");
       const langOut = Buffer.alloc(LANG_BUFFER_BYTES);
       const probOut = new Float32Array(1);
       const detected = ffi.tinylid_detect(
@@ -336,7 +279,7 @@ export function transcribeWithTinyAsr(options: TinyAsrTranscribeOptions): string
       if (detected === 0) return "";
       if (detected === 1) {
         const detectedCode = readCString(langOut);
-        const match = candidates.find((entry) => entry.code.toLowerCase() === detectedCode.toLowerCase());
+        const match = available.find((entry) => entry.code.toLowerCase() === detectedCode.toLowerCase());
         if (match) selected = match;
       }
     }
@@ -344,7 +287,7 @@ export function transcribeWithTinyAsr(options: TinyAsrTranscribeOptions): string
 
   const model = getOrLoadPack(
     ffi,
-    join(options.modelDirectory, selected.pack.unpackedName),
+    join(options.modelDirectory, selected.packFile),
     options.speechDetector,
     paraPath,
     threads,
@@ -369,23 +312,11 @@ export function transcribeWithTinyAsr(options: TinyAsrTranscribeOptions): string
       if (!raw) break;
       words.push(...parseWordsChunk(raw));
     }
-    return joinTinyAsrWords(words);
+    return joinWords(words);
   } catch (error) {
     if (error instanceof TinyAsrFailure) throw error;
     throw new TinyAsrFailure("inference-failed", error instanceof Error ? error.message : String(error));
   } finally {
     ffi.tinyasr_file_free(file);
-  }
-}
-
-export function clearTinyAsrCache(): void {
-  if (packEvictTimer) clearTimeout(packEvictTimer);
-  packEvictTimer = null;
-  if (!loadedLibrary) return;
-  for (const pack of loadedPacks.values()) loadedLibrary.ffi.tinyasr_free(pack.handle);
-  loadedPacks.clear();
-  if (loadedLid) {
-    loadedLibrary.ffi.tinylid_free(loadedLid.handle);
-    loadedLid = null;
   }
 }

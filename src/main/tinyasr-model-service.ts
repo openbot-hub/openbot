@@ -9,11 +9,15 @@ import { type TinyAsrGzFile, tinyAsrFilesForLanguages } from "@openbot/contracts
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Exit, Fiber, Result, Scope } from "effect";
-import { VoiceOperationError } from "./voice-model-service";
+import {
+  downloadFailureMessage,
+  downloadFailureReason,
+  type StallDeadline,
+  startStallDeadline,
+  VoiceOperationError,
+} from "./voice-model-service";
 
 const logger = createOpenBotLogger("tinyasr-model-service");
-
-const DOWNLOAD_STALL_TIMEOUT_MS = 60_000;
 
 type TinyAsrModelStatus = Omit<VoiceModelStatus, "modelId"> & { modelId: "tinyasr" };
 
@@ -36,54 +40,6 @@ interface VerifiedEntry {
 
 function tinyAsrIO<A>(work: () => Promise<A>): Effect.Effect<A, VoiceOperationError> {
   return Effect.tryPromise({ try: work, catch: (cause) => new VoiceOperationError({ cause }) });
-}
-
-interface StallDeadline {
-  signal: AbortSignal;
-  extend(): void;
-  race<A>(promise: Promise<A>): Promise<A>;
-  clear(): void;
-}
-
-function startStallDeadline(): StallDeadline {
-  const controller = new AbortController();
-  let timer: NodeJS.Timeout | undefined;
-  let rejectStall: ((error: Error) => void) | undefined;
-  const stalled = new Promise<never>((_resolve, reject) => {
-    rejectStall = reject;
-  });
-  void stalled.catch(() => undefined);
-  const arm = () => {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
-      const error = new Error("download-stalled");
-      controller.abort(error);
-      rejectStall?.(error);
-    }, DOWNLOAD_STALL_TIMEOUT_MS);
-    timer.unref();
-  };
-  arm();
-  return {
-    signal: controller.signal,
-    extend: arm,
-    race: <A>(promise: Promise<A>) => Promise.race([promise, stalled]),
-    clear: () => {
-      if (timer) clearTimeout(timer);
-      timer = undefined;
-    },
-  };
-}
-
-function downloadFailureReason(cause: unknown): string {
-  if (!(cause instanceof Error)) return "unknown";
-  if (cause.message.startsWith("download-")) return cause.message;
-  return cause.name === "AbortError" ? "download-aborted" : "download-network";
-}
-
-function downloadFailureMessage(reason: string): string {
-  if (reason === "download-too-large" || reason === "download-hash-mismatch" || reason === "download-incomplete")
-    return sourceText("error.voice.downloadDamaged");
-  return sourceText("error.voice.downloadFailed");
 }
 
 export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
@@ -288,6 +244,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
                     );
                     writtenBytes += result.bytesWritten;
                   }
+                  deadline.extend();
                   const progress = Math.min(99, Math.round(((completedBytes + receivedBytes) / totalBytes) * 100));
                   if (progress !== lastProgress) {
                     lastProgress = progress;
@@ -295,18 +252,20 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
                   }
                 }
               }),
-            (reader) => Effect.promise(() => reader.cancel().catch(() => undefined)),
+            (reader) =>
+              tinyAsrIO(() => deadline.race(reader.cancel())).pipe(
+                Effect.catch(() => Effect.void),
+                Effect.ensuring(Effect.sync(() => reader.releaseLock())),
+              ),
           ),
         (destination) => Effect.promise(() => destination.close().catch(() => undefined)),
       );
-      if (receivedBytes !== file.bytes)
-        return yield* new VoiceOperationError({ cause: new Error("download-incomplete") });
-      if (hash.digest("hex") !== file.sha256)
-        return yield* new VoiceOperationError({ cause: new Error("download-hash-mismatch") });
+      if (receivedBytes !== file.bytes || hash.digest("hex") !== file.sha256)
+        return yield* new VoiceOperationError({ cause: new Error("download-integrity-failed") });
       const compressed = yield* tinyAsrIO(() => readFile(partialGzPath));
       const unpacked = yield* Effect.try({
         try: () => gunzipSync(compressed),
-        catch: () => new VoiceOperationError({ cause: new Error("download-hash-mismatch") }),
+        catch: () => new VoiceOperationError({ cause: new Error("download-integrity-failed") }),
       });
       yield* tinyAsrIO(() => writeFile(partialUnpackedPath, unpacked, { mode: 0o600 }));
       yield* tinyAsrIO(() => rename(partialUnpackedPath, unpackedPath));
@@ -328,6 +287,8 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
   #readStatus(): Effect.Effect<TinyAsrModelStatus, VoiceOperationError> {
     return this.#isComplete(this.#requiredFiles()).pipe(
       Effect.map((complete) => {
+        if (!complete && (this.#preparation || this.#removal || this.#status.phase === "downloading"))
+          return this.#copyStatus();
         this.#status = complete
           ? { phase: "ready", progress: 100, message: null }
           : { phase: "missing", progress: null, message: null };

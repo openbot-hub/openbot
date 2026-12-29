@@ -82,6 +82,7 @@ function readCString(ex: TinyAsrWasmExports, ptr: number): string {
 
 function allocBytes(ex: TinyAsrWasmExports, data: Uint8Array): number {
   const ptr = ex.tinyasr_alloc(data.byteLength);
+  if (!ptr) throw new Error("TinyASR WebAssembly allocation failed.");
   memoryBytes(ex).set(data, ptr);
   return ptr;
 }
@@ -138,10 +139,11 @@ async function fetchVerifiedBytes(file: SpeechModelFile, onBytes?: (received: nu
     combined.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  if (typeof crypto !== "undefined" && crypto.subtle) {
-    const digest = toHex(await crypto.subtle.digest("SHA-256", combined));
-    if (digest !== file.sha256) throw new Error("Downloaded file failed SHA-256 verification.");
+  if (typeof crypto === "undefined" || !crypto.subtle) {
+    throw new Error("download-integrity-failed");
   }
+  const digest = toHex(await crypto.subtle.digest("SHA-256", combined));
+  if (digest !== file.sha256) throw new Error("download-integrity-failed");
   if (cache) {
     await cache
       .put(file.url, new Response(combined, { headers: { "Content-Type": "application/octet-stream" } }))
@@ -151,28 +153,10 @@ async function fetchVerifiedBytes(file: SpeechModelFile, onBytes?: (received: nu
 }
 
 async function gunzipBytes(compressed: Uint8Array): Promise<Uint8Array> {
-  const stream = new DecompressionStream("gzip");
-  const writer = stream.writable.getWriter();
   const payload = new Uint8Array(compressed.byteLength);
   payload.set(compressed);
-  await writer.write(payload);
-  await writer.close();
-  const reader = stream.readable.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    total += value.byteLength;
-  }
-  const output = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    output.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return output;
+  const decompressed = new Blob([payload]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Uint8Array(await new Response(decompressed).arrayBuffer());
 }
 
 function isTinyAsrExports(exports: WebAssembly.Exports): exports is TinyAsrWasmExports {
@@ -429,9 +413,13 @@ async function transcribe(
       if (description) ex.tinyasr_dealloc(description.ptr, description.len);
     }
     const pAudio = ex.tinyasr_alloc(samples.byteLength);
-    new Float32Array(ex.memory.buffer, pAudio, samples.length).set(samples);
-    ex.tinyasr_file_push(file, pAudio, samples.length);
-    ex.tinyasr_dealloc(pAudio, samples.byteLength);
+    if (!pAudio) throw new Error("TinyASR WebAssembly allocation failed.");
+    try {
+      new Float32Array(ex.memory.buffer, pAudio, samples.length).set(samples);
+      ex.tinyasr_file_push(file, pAudio, samples.length);
+    } finally {
+      ex.tinyasr_dealloc(pAudio, samples.byteLength);
+    }
     ex.tinyasr_file_finish(file);
     const words: TinyAsrWord[] = [];
     while (true) {

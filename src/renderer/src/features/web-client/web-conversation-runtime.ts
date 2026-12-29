@@ -425,16 +425,13 @@ export function createWebConversationRuntime(
     throw new Error(currentText().t("webClient.error.desktopOnly"));
   };
   let cachedDictation: ReturnType<typeof webDictationPort> | undefined;
-  let cachedDictationHasHost = false;
   const dictationPort = () => {
     const canUseHost = Boolean(adminRequest && hasCapability(VOICE_TRANSCRIPTION_CAPABILITY));
     const canUseLocal = webTinyAsrSupported();
     if (!canUseHost && !canUseLocal) return undefined;
-    if (!cachedDictation || cachedDictationHasHost !== canUseHost) {
-      cachedDictation?.dispose();
-      cachedDictationHasHost = canUseHost;
-      cachedDictation = webDictationPort({ hostRequest: canUseHost ? adminRequest : undefined });
-    }
+    cachedDictation ??= webDictationPort({
+      hostRequest: () => (adminRequest && hasCapability(VOICE_TRANSCRIPTION_CAPABILITY) ? adminRequest() : undefined),
+    });
     return cachedDictation;
   };
   const emit = (event: AttachmentImportEvent) => {

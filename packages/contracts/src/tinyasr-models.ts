@@ -82,9 +82,7 @@ export const TINYASR_VAD_FILE: TinyAsrGzFile = gzFile(
   "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
 );
 
-export const TINYASR_SHARED_FILES: readonly TinyAsrGzFile[] = [TINYASR_LID_FILE, TINYASR_PARA_FILE];
-
-export const TINYASR_DEFAULT_PACK: TinyAsrPack = pack(
+const TINYASR_DEFAULT_PACK: TinyAsrPack = pack(
   "en-ru-uk",
   33_400_935,
   "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53",
@@ -160,9 +158,7 @@ export const TINYASR_PACKS: readonly TinyAsrPack[] = [
 export const TINYASR_TYPICAL_BYTES = TINYASR_DEFAULT_PACK.bytes + TINYASR_PARA_FILE.bytes;
 
 const PACK_BY_LANGUAGE = new Map<string, TinyAsrPack>();
-const PACK_BY_ID = new Map<string, TinyAsrPack>();
 for (const entry of TINYASR_PACKS) {
-  PACK_BY_ID.set(entry.id, entry);
   for (const language of entry.languages) {
     if (!PACK_BY_LANGUAGE.has(language)) PACK_BY_LANGUAGE.set(language, entry);
   }
@@ -188,8 +184,10 @@ export function normalizeTinyAsrLanguage(language: string): string {
   return LANGUAGE_ALIASES[base] ?? base;
 }
 
-export function tinyAsrPackById(id: string): TinyAsrPack | undefined {
-  return PACK_BY_ID.get(id);
+export function tinyAsrLibraryName(platform: string): string {
+  if (platform === "darwin") return "libtinyasr.dylib";
+  if (platform === "win32") return "tinyasr.dll";
+  return "libtinyasr.so";
 }
 
 export function tinyAsrPackForLanguage(language: string): TinyAsrPack | undefined {

@@ -30,12 +30,18 @@ import {
   type VoiceTranscriptionContext,
   type VoiceTranscriptionResult,
 } from "@openbot/contracts/ipc";
+import {
+  TINYASR_LID_FILE,
+  TINYASR_PARA_FILE,
+  tinyAsrCodeForLanguage,
+  tinyAsrLibraryName,
+  tinyAsrPackForLanguage,
+} from "@openbot/contracts/tinyasr-models";
 import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Exit, Fiber, Scope, Semaphore } from "effect";
 import { TinyAsrModelService } from "./tinyasr-model-service";
-import { tinyAsrLibraryName } from "./tinyasr-native";
 import { savedKeyError, type VoiceApiKeyStore } from "./voice-api-key-store";
 import {
   type OpenVoiceStreamSocket,
@@ -56,6 +62,7 @@ import type { VoicePreferenceStore } from "./voice-preference-store";
 import { transcribeRecording } from "./voice-server-service";
 import type {
   HeardTranscript,
+  TinyAsrCandidate,
   VoiceSpeechCheckRequest,
   VoiceTranscriptionEngine,
   VoiceTranscriptionFailure,
@@ -198,7 +205,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   constructor(options: VoiceTranscriptionServiceOptions) {
     super();
     this.#addonPath = join(options.resourcesRoot, "runtime", VOICE_RUNTIME_ADDON);
-    this.#tinyAsrLibraryPath = join(options.resourcesRoot, "runtime", tinyAsrLibraryName());
+    this.#tinyAsrLibraryPath = join(options.resourcesRoot, "runtime", tinyAsrLibraryName(process.platform));
     this.#speechDetector = join(options.resourcesRoot, "runtime", VOICE_SPEECH_DETECTOR);
     this.#defaultLanguages = options.defaultLanguages ?? (() => ["en"]);
     this.#spawnHost = options.spawnHost;
@@ -709,6 +716,24 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     return [...new Set(selected.filter(Boolean))];
   }
 
+  #tinyAsrCandidates(language: VoiceSettings["language"]): readonly TinyAsrCandidate[] {
+    const requested = language !== AUTOMATIC_VOICE_LANGUAGE ? [language] : this.#tinyAsrTargetLanguages();
+    const candidates: TinyAsrCandidate[] = [];
+    const seen = new Set<string>();
+    for (const entry of requested) {
+      const pack = tinyAsrPackForLanguage(entry);
+      const code = tinyAsrCodeForLanguage(entry);
+      if (!pack || !code || seen.has(code)) continue;
+      seen.add(code);
+      candidates.push({ code, packFile: pack.unpackedName });
+    }
+    if (candidates.length === 0) {
+      const fallbackPack = tinyAsrPackForLanguage("en");
+      if (fallbackPack) candidates.push({ code: "en", packFile: fallbackPack.unpackedName });
+    }
+    return candidates;
+  }
+
   #runtimeMissing(modelId: LocalVoiceModelId): VoiceModelStatus | null {
     if (this.#hasRuntimeFor(modelId)) return null;
     const status: VoiceModelStatus = { modelId, phase: "error", progress: null, message: RUNTIME_UNAVAILABLE_MESSAGE };
@@ -722,15 +747,22 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     language: VoiceSettings["language"],
     context?: VoiceTranscriptionContext,
   ): Effect.Effect<HeardTranscript, VoiceOperationError> {
-    const candidateLanguages = modelId === "tinyasr" ? this.#tinyAsrTargetLanguages() : undefined;
+    const tinyAsrFields =
+      modelId === "tinyasr"
+        ? {
+            tinyAsrLibraryPath: this.#tinyAsrLibraryPath,
+            tinyAsrCandidates: this.#tinyAsrCandidates(language),
+            tinyAsrLidFile: TINYASR_LID_FILE.unpackedName,
+            tinyAsrParaFile: TINYASR_PARA_FILE.unpackedName,
+          }
+        : {};
     return this.#ask(
       {
         addonPath: this.#addonPath,
-        ...(modelId === "tinyasr" ? { tinyAsrLibraryPath: this.#tinyAsrLibraryPath } : {}),
+        ...tinyAsrFields,
         modelDirectory: this.#models[modelId].directory,
         engine: MODEL_ENGINES[modelId],
         language: hostLanguage(modelId, language),
-        ...(candidateLanguages ? { candidateLanguages } : {}),
         ...(context ? { context } : {}),
         leadingSilenceSamples: LEADING_SILENCE_SAMPLES[modelId],
         numThreads: HOST_THREADS,

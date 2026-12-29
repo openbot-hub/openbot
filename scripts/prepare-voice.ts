@@ -152,8 +152,9 @@ async function prepareTinyAsrRuntime(targetKey: TinyAsrTarget): Promise<void> {
     }
   }
   if (!hasCommand("cargo", ["--version"])) {
-    logger.warn("Skipping local TinyASR shared library build because cargo is not installed.");
-    return;
+    throw new Error(
+      `Cannot prepare ${libraryName}: no pinned release artifact in tinyasr-runtime.lock.json and cargo is not installed.`,
+    );
   }
   logger.info(`Building ${libraryName} from pinned TinyASR commit ${lock.commit.slice(0, 10)}…`);
   await buildTinyAsrSharedLibrary(destination);

@@ -52,7 +52,12 @@ const packagedIconCatalogPath = resolve(resourcesPath, "Assets.car");
 const sourceIconCatalogPath = resolve("build/macos/Assets.car");
 const plistPath = resolve(contentsPath, "Info.plist");
 const voiceRuntimePath = resolve(resourcesPath, "voice/runtime");
-const voiceRuntimeLibraries = ["sherpa-onnx.node", "libsherpa-onnx-c-api.dylib", "libonnxruntime.dylib"];
+const voiceRuntimeLibraries = [
+  "sherpa-onnx.node",
+  "libsherpa-onnx-c-api.dylib",
+  "libonnxruntime.dylib",
+  "libtinyasr.dylib",
+];
 const voiceSessionSettingsPath = resolve(voiceRuntimePath, "no-arena.cfg");
 const remoteRuntimePath = resolve(resourcesPath, "remote-desktop-runtime/darwin", architecture);
 const cuaDriverPath = resolve(resourcesPath, "cua-driver/darwin", architecture);

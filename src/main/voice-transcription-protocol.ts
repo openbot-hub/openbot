@@ -10,14 +10,21 @@ export type VoiceTranscriptionEngine =
   | "sense-voice"
   | "zipformer-transducer";
 
+export interface TinyAsrCandidate {
+  code: string;
+  packFile: string;
+}
+
 export interface VoiceTranscriptionRequest {
   id: number;
   addonPath: string;
   tinyAsrLibraryPath?: string;
+  tinyAsrCandidates?: readonly TinyAsrCandidate[];
+  tinyAsrLidFile?: string;
+  tinyAsrParaFile?: string;
   modelDirectory: string;
   engine: VoiceTranscriptionEngine;
   language: string;
-  candidateLanguages?: readonly string[];
   context?: VoiceTranscriptionContext;
   leadingSilenceSamples: number;
   numThreads: number;
