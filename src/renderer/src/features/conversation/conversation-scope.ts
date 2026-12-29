@@ -759,6 +759,8 @@ export function createConversationViewScope(props: ConversationProps) {
   };
   const browser = createBrowserStore({
     props,
+    browserErrors: resources.browserErrors,
+    composerErrorOf: (target) => untrack(composerErrors)[composerDraftKey(target)],
     browserOpenRequests: resources.browserOpenRequests,
     browserAddress,
     setBrowserAddress,

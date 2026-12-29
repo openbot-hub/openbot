@@ -86,6 +86,7 @@ function draftWithoutFix(text: string, fix: FeedbackFix): string {
 interface ConversationResources {
   agentActivityLabels: Map<string, { activityId: string; label: AgentActivityLabel }>;
   turnRuntimes: Map<string, TurnRuntime>;
+  browserErrors: Map<string, string>;
   browserOpenRequests: Map<
     string,
     {
@@ -401,6 +402,7 @@ export function createStableConversationState(
   const resources: ConversationResources = {
     agentActivityLabels: new Map(),
     turnRuntimes: new Map(),
+    browserErrors: new Map(),
     browserOpenRequests: new Map(),
     importTargetAgents: new Map<string, { agentId: string; serverId: string }>(),
     threadImports: new Map<string, ThreadImport>(),
