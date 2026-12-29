@@ -357,18 +357,24 @@ port, and the viewer stopped with `ConnectionTerminated with code -100`. Upstrea
 `c10125088da1f61e72fe1c65faa996a297490d36`. Remove this part of the patch when the pinned Sunshine
 version contains that commit.
 
-### Linux runtime (recipe 16)
+### Linux runtime
 
-The `linux-x64` target builds on Ubuntu 24.04 with GCC 14, X11 capture and software encoding only
-(CUDA, DRM, KWin, VAAPI, Vulkan, Wayland, portal and tray are off). The OpenBot patch adds an XTest
-input backend, because Xvfb does not read uinput devices. It also links libcap when DRM is off and
-adds a `vaMapBuffer2` shim, because the prebuilt FFmpeg needs libva 2.21 and Ubuntu 24.04 has 2.20.
-The runtime uses the system libraries of Ubuntu 24.04 that Ubuntu 26.04 also has; the hosted server
-template installs them (the remote desktop part of `scripts/hosting/packages.txt`). Since recipe 16,
+The `linux-x64` target builds in an Ubuntu 22.04 container with GCC 14, X11 capture and software
+encoding only (CUDA, DRM, KWin, VAAPI, Vulkan, Wayland, portal and tray are off).
+`scripts/remote-desktop-runtime.Dockerfile` pins the image, CMake, Node.js and rustup, and gets GCC 14
+from the `ubuntu-toolchain-r/test` PPA. A program needs at least the glibc of the system that built it,
+so this container sets the oldest supported system: glibc 2.35 (Ubuntu 22.04). Debian 12 has 2.36. A
+build on Ubuntu 24.04 needs glibc 2.38 and does not start on them. The workflow uses a container because
+GitHub removes its Ubuntu 22.04 runner image in April 2027.
+
+The OpenBot patch adds an XTest input backend, because Xvfb does not read uinput devices. It also links
+libcap when DRM is off and adds a `vaMapBuffer2` shim, because the prebuilt FFmpeg needs libva 2.21 and
+Ubuntu 22.04 has 2.14. The runtime uses the system libraries that Ubuntu 22.04, 24.04 and 26.04 have;
+the hosted server template installs them (the remote desktop part of `scripts/hosting/packages.txt`).
 Boost.Locale has no ICU backend, and the runtime carries `lib/libminiupnpc.so.17` with its Debian
 licence, because Ubuntu 26.04 has only `libminiupnpc21`. Sunshine finds it through its RUNPATH
-`$ORIGIN/lib`. The build job checks with `ldd` that each executable finds all its libraries on
-Ubuntu 26.04.
+`$ORIGIN/lib`. The build job checks with `ldd` that each executable finds all its libraries and glibc
+versions on Ubuntu 22.04 and 26.04.
 Linux arm64 builds only for local development and has no release artifact.
 
 ## Pin the Gemini CLI

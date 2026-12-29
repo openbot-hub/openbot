@@ -66,6 +66,9 @@ and sends mouse and keyboard input through the XTest extension. Under Wayland, o
 remote desktop reports that it needs an X11 session. Log in with an Xorg session, or start OpenBot
 under `xvfb-run` on a server. The arm64 AppImage does not include the runtime.
 
+The runtime needs glibc 2.35 or later, such as Ubuntu 22.04, Linux Mint 21 or Debian 12. It does not
+start on Debian 11 or RHEL 9. Use a newer distribution.
+
 ## Voice prompts fail on an older Linux
 
 The voice runtime of the x64 AppImage needs glibc 2.32 or later, such as Ubuntu 22.04 or Debian 12.

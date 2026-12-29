@@ -14,6 +14,7 @@ on:
       - "scripts/package-remote-desktop-runtime.ts"
       - "scripts/pin-remote-desktop-runtime.ts"
       - "scripts/remote-desktop-runtime-release.ts"
+      - "scripts/remote-desktop-runtime.Dockerfile"
       - "scripts/remote-desktop-runtime-smoke.ts"
       - "scripts/verify-remote-desktop-runtime.ts"
       - "vendor/remote-desktop/**"
@@ -30,6 +31,7 @@ on:
       - "scripts/package-remote-desktop-runtime.ts"
       - "scripts/pin-remote-desktop-runtime.ts"
       - "scripts/remote-desktop-runtime-release.ts"
+      - "scripts/remote-desktop-runtime.Dockerfile"
       - "scripts/verify-remote-desktop-runtime.ts"
       - "vendor/remote-desktop/**"
   workflow_dispatch:
@@ -82,7 +84,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           changed="$(git diff --name-only "$BASE_SHA" "$GITHUB_SHA")"
-          if printf '%s\n' "$changed" | grep -Eq '^(\.github/workflows/remote-desktop-runtime\.yml|scripts/build-remote-desktop-runtime\.ts|scripts/create-remote-desktop-release-manifest\.ts|scripts/mac-runtime-dylibs\.ts|scripts/native-runtime-lock\.ts|scripts/package-remote-desktop-runtime\.ts|scripts/remote-desktop-runtime-release\.ts)$'; then
+          if printf '%s\n' "$changed" | grep -Eq '^(\.github/workflows/remote-desktop-runtime\.yml|scripts/build-remote-desktop-runtime\.ts|scripts/create-remote-desktop-release-manifest\.ts|scripts/mac-runtime-dylibs\.ts|scripts/native-runtime-lock\.ts|scripts/package-remote-desktop-runtime\.ts|scripts/remote-desktop-runtime-release\.ts|scripts/remote-desktop-runtime\.Dockerfile)$'; then
             current="$(jq -r '.remoteDesktop.recipeVersion' native-runtime.lock.json)"
             base="$(git show "$BASE_SHA:native-runtime.lock.json" 2>/dev/null | jq -r '.remoteDesktop.recipeVersion // 0' || echo 0)"
             if (( current <= base )); then
@@ -250,6 +252,7 @@ jobs:
             mingw-w64-ucrt-x86_64-curl-winssl
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-graphviz
+            mingw-w64-ucrt-x86_64-libatomic
             mingw-w64-ucrt-x86_64-MinHook
             mingw-w64-ucrt-x86_64-miniupnpc
             mingw-w64-ucrt-x86_64-ninja
@@ -259,29 +262,18 @@ jobs:
             mingw-w64-ucrt-x86_64-opus
             mingw-w64-ucrt-x86_64-toolchain
 
-      # The Linux build captures X11 and encodes in software; the packages match
-      # LINUX_SUNSHINE_OPTIONS in scripts/build-remote-desktop-runtime.ts.
-      - name: Install Linux build dependencies
-        if: runner.os == 'Linux' && steps.runtime-cache.outputs.cache-hit != 'true'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            cmake gcc-14 g++-14 ninja-build pkg-config clang libclang-dev \
-            libcap-dev libcurl4-openssl-dev libdrm-dev libevdev-dev libgbm-dev libminiupnpc-dev libnuma-dev \
-            libopus-dev libpulse-dev libssl-dev libsystemd-dev systemd-dev libudev-dev libva-dev libwayland-dev \
-            libx11-dev libxcb-shm0-dev libxcb-xfixes0-dev libxcb1-dev libxfixes-dev libxrandr-dev libxtst-dev \
-            python3-jinja2 python3-setuptools
-
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
       - name: Build runtime on Linux
         if: runner.os == 'Linux' && steps.runtime-cache.outputs.cache-hit != 'true'
-        env:
-          CC: gcc-14
-          CXX: g++-14
-          CMAKE_GENERATOR: Ninja
-        run: bun run build:remote-desktop-runtime
+        run: |
+          docker build --tag openbot-remote-desktop-build - < scripts/remote-desktop-runtime.Dockerfile
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$PWD:$PWD" -w "$PWD" \
+            -v "$(readlink -f "$(command -v bun)"):/usr/local/bin/bun:ro" \
+            openbot-remote-desktop-build \
+            bun scripts/build-remote-desktop-runtime.ts
 
       - name: Build runtime on macOS
         if: runner.os == 'macOS' && steps.runtime-cache.outputs.cache-hit != 'true'
@@ -313,24 +305,28 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb libxtst6
+          sed -n '/^# The remote desktop runtime\./,$p' scripts/hosting/packages.txt | grep -v '^#' |
+            xargs sudo apt-get install -y --no-install-recommends xvfb
           xvfb-run -a bun run test:remote-desktop-runtime
 
-      # The runner is Ubuntu 24.04. On Ubuntu 26.04 with only the runtime libraries of
-      # scripts/hosting/packages.txt, each executable must find every library that it loads.
-      - name: Check Linux runtime libraries on Ubuntu 26.04
+      - name: Check Linux runtime libraries on Ubuntu 22.04 and 26.04
         if: runner.os == 'Linux'
         run: |
-          docker run --rm \
-            -v "$PWD/build/remote-desktop-runtime/linux/x64:/runtime:ro" \
-            -v "$PWD/scripts/hosting/packages.txt:/packages.txt:ro" \
-            ubuntu:26.04@sha256:c098726dd9b9733f3e885f8de0ef375206a311b0a317eadc40d347b1115fb944 \
-            bash -euo pipefail -c '
-              apt-get update -qq
-              sed -n "/^# The remote desktop runtime\./,\$p" /packages.txt | grep -v "^#" |
-                xargs apt-get install -y -qq --no-install-recommends >/dev/null
-              missing=$(ldd /runtime/sunshine /runtime/web-server /runtime/streamer | grep "not found" || true)
-              if [ -n "$missing" ]; then echo "$missing" >&2; exit 1; fi'
+          for image in \
+            ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f \
+            ubuntu:26.04@sha256:c098726dd9b9733f3e885f8de0ef375206a311b0a317eadc40d347b1115fb944; do
+            docker run --rm \
+              -v "$PWD/build/remote-desktop-runtime/linux/x64:/runtime:ro" \
+              -v "$PWD/scripts/hosting/packages.txt:/packages.txt:ro" \
+              "$image" \
+              bash -euo pipefail -c '
+                apt-get update -qq
+                packages=$(sed -n "/^# The remote desktop runtime\./,\$p" /packages.txt | grep -v "^#")
+                if grep -q "^VERSION_ID=\"22.04\"" /etc/os-release; then packages=$(sed "s/t64$//" <<< "$packages"); fi
+                xargs apt-get install -y -qq --no-install-recommends <<< "$packages" >/dev/null
+                missing=$(ldd /runtime/sunshine /runtime/web-server /runtime/streamer 2>&1 | grep "not found" || true)
+                if [ -n "$missing" ]; then echo "$missing" >&2; exit 1; fi'
+          done
 
       - name: Create deterministic archive
         run: bun scripts/package-remote-desktop-runtime.ts ${{ matrix.platform }} ${{ matrix.architecture }}
