@@ -147,6 +147,10 @@ export const messages = {
   "mcp.signIn.relayCopy": "複製連結",
   "mcp.signIn.relayPasteHint": "如果瀏覽器沒有返回 OpenBot，請複製它顯示的地址並貼上到這裡。",
   "mcp.signIn.relayPasteRequired": "OpenBot 無法自行從瀏覽器取得登入資訊。完成後，請複製瀏覽器顯示的地址並貼上到這裡。",
+  "mcp.signIn.relayStepAllow": "完成登入，並授權訪問。",
+  "mcp.signIn.relayStepNotLoaded": "最後一個頁面不會載入。這是正常的。",
+  "mcp.signIn.relayStepCopy": "點選位址列並複製完整地址。",
+  "mcp.signIn.relayStepPaste": "回到 OpenBot，把地址貼上到下方。",
   "mcp.signIn.relayAddress": "瀏覽器位址列",
   "mcp.signIn.relaySend": "發出",
   "mcp.panel.callbackUrlRelayed":

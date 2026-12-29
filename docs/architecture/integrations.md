@@ -546,6 +546,8 @@ TradingView registers clients, but it accepts neither a loopback address on its 
 `openbot://` at registration. `RELAY_RETURN_MCP_SERVERS` gives it the same `openbot.run` redirect with a
 client that OpenBot registers. The dialog of a joined server shows that OpenBot waits for the browser
 only when the listener of that computer has port 28417, and always takes a pasted address.
+When the page returns to a loopback address, or through this redirect, and OpenBot cannot receive it, the
+dialog shows the paste steps and says that the last page does not load (`signInPageReturnsToLoopback`).
 
 The one exception is Google's MCP servers (Gmail, Drive, Docs, Sheets, Slides, Calendar). OpenBot brings its
 own Google sign-in app for them ([`google-mcp-sign-in.ts`](../../src/backend/google-mcp-sign-in.ts)):

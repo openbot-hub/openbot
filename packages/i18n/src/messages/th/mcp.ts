@@ -145,6 +145,10 @@ export const messages = {
   "mcp.signIn.relayPasteHint": "หากเบราว์เซอร์ไม่กลับมาที่ OpenBot ให้คัดลอกที่อยู่ที่แสดงแล้ววางที่นี่",
   "mcp.signIn.relayPasteRequired":
     "OpenBot รับการลงชื่อเข้าใช้จากเบราว์เซอร์เองไม่ได้ เมื่อเสร็จแล้ว ให้คัดลอกที่อยู่ที่เบราว์เซอร์แสดงแล้ววางที่นี่",
+  "mcp.signIn.relayStepAllow": "ลงชื่อเข้าใช้และอนุญาตการเข้าถึง",
+  "mcp.signIn.relayStepNotLoaded": "หน้าสุดท้ายจะไม่โหลด ซึ่งถูกต้องแล้ว",
+  "mcp.signIn.relayStepCopy": "คลิกแถบที่อยู่และคัดลอกที่อยู่ทั้งหมด",
+  "mcp.signIn.relayStepPaste": "กลับมาที่ OpenBot แล้ววางที่อยู่ด้านล่าง",
   "mcp.signIn.relayAddress": "ที่อยู่ในเบราว์เซอร์",
   "mcp.signIn.relaySend": "ส่ง",
   "mcp.panel.callbackUrlRelayed":

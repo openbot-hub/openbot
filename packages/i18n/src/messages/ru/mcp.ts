@@ -166,6 +166,10 @@ export const messages = {
   "mcp.signIn.relayPasteHint": "Если браузер не вернулся в OpenBot, скопируйте показанный адрес и вставьте его сюда.",
   "mcp.signIn.relayPasteRequired":
     "OpenBot не может сам получить вход из браузера. Когда закончите, скопируйте показанный адрес и вставьте его сюда.",
+  "mcp.signIn.relayStepAllow": "Войдите и разрешите доступ.",
+  "mcp.signIn.relayStepNotLoaded": "Последняя страница не загрузится. Так и должно быть.",
+  "mcp.signIn.relayStepCopy": "Нажмите на адресную строку и скопируйте весь адрес.",
+  "mcp.signIn.relayStepPaste": "Вернитесь в OpenBot и вставьте адрес ниже.",
   "mcp.signIn.relayAddress": "Адрес в браузере",
   "mcp.signIn.relaySend": "Отправить",
   "mcp.panel.callbackUrlRelayed":
