@@ -74,10 +74,11 @@ export function createDatabaseStartWindow(options: DatabaseStartWindowOptions): 
     showStepNow: (step) =>
       Effect.suspend(() => {
         clearTimeout(showTimer);
-        const opens = window === null;
         window ??= createWindow(options, pageState(options, step, null));
-        const painted = push(pageState(options, step, null));
-        return Effect.promise(() => Promise.race([painted, wait(opens ? OPEN_DEADLINE_MS : PAINT_DEADLINE_MS)]));
+        const opening = !window.isDestroyed() && !window.isVisible();
+        const shown = opening ? untilShown(window) : Promise.resolve();
+        const painted = Promise.all([shown, push(pageState(options, step, null))]);
+        return Effect.promise(() => Promise.race([painted, wait(opening ? OPEN_DEADLINE_MS : PAINT_DEADLINE_MS)]));
       }),
     showReadProgress: (progress) => {
       void push(pageState(options, "reading", progress));
@@ -87,6 +88,10 @@ export function createDatabaseStartWindow(options: DatabaseStartWindowOptions): 
       if (window && !window.isDestroyed()) window.destroy();
     },
   };
+}
+
+function untilShown(window: BrowserWindow): Promise<void> {
+  return new Promise((done) => window.once("show", () => done()));
 }
 
 function wait(ms: number): Promise<void> {
