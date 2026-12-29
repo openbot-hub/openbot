@@ -2,7 +2,6 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/app";
 
 export const messages = {
-  "mobile.app.route.scanQrCode": "Scan QR-code",
   "mobile.app.route.actionsNeeded": "Actie nodig",
   "mobile.app.route.newChannel": "Nieuw kanaal",
   "mobile.app.route.createAgent": "Maak een agent",
@@ -14,11 +13,11 @@ export const messages = {
   "mobile.app.route.about": "Over",
   "mobile.app.route.support": "Ondersteuning",
   "mobile.app.route.supportLog": "Ondersteuningslog",
-  "mobile.app.route.hiddenChats": "Verborgen chats",
   "mobile.app.route.share": "Delen",
   "mobile.app.route.deletedChannels": "Verwijderde kanalen",
   "mobile.app.route.cropPhoto": "Verplaats en schaal",
   "mobile.app.route.queuedMessages": "Berichten in wachtrij",
+  "mobile.app.route.channelWaits": "Wachtend",
   "mobile.app.route.pinnedMessages": "Vastgemaakte berichten",
   "mobile.app.route.thinking": "Denkproces",
   "mobile.app.route.subagents": "Subagents",
