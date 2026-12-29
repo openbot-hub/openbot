@@ -27,6 +27,12 @@ import {
 import { isBoolean, isDynamicRecord, isFunction, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { normalizeEmailAddress } from "@openbot/contracts/validation";
 import { ANALYTICS_GENERATIONS } from "@openbot/telemetry";
+import {
+  PAGE_RAIL_OPEN_SOURCES,
+  PAGE_RAIL_PINNABLE_PAGES,
+  type PageRailOpenSource,
+  type PageRailPinnablePage,
+} from "@openbot/ui/features/window/rail-pages";
 import { OpenPanelBase } from "@openpanel/web";
 import {
   ANALYTICS_SCHEMA_VERSION,
@@ -480,6 +486,7 @@ interface DesktopAnalyticsEvents {
     result: AnalyticsOutcome;
     failure_code?: string;
   };
+  rail_page_opened: { page: PageRailPinnablePage; source: PageRailOpenSource };
   usage_viewed: { scope: "agent" | "server"; range?: "7d" | "30d" | "90d" | "1y"; filtered?: boolean };
   analytics_preference_changed: { enabled: false };
 }
@@ -620,6 +627,7 @@ const EVENT_PROPERTY_ALLOWLIST = {
   help_link_opened: ["destination"],
   channel_action: ["action", "result", "failure_code"],
   server_transfer_action: ["action", "result", "failure_code"],
+  rail_page_opened: ["page", "source"],
   usage_viewed: ["scope", "range", "filtered"],
   analytics_preference_changed: ["enabled"],
 } as const satisfies Record<AnalyticsEventName, readonly string[]>;
@@ -794,6 +802,7 @@ const EVENT_ENUMS: Partial<Record<AnalyticsEventName, Readonly<Record<string, re
   sales_contact_clicked: { entry_point: ["add_server", "license", "license_reminder", "members"] },
   billing_return_viewed: { kind: ["plan", "license", "portal"] },
   agent_template_action: { entry_point: ["deep_link", "in_app"] },
+  rail_page_opened: { page: PAGE_RAIL_PINNABLE_PAGES, source: PAGE_RAIL_OPEN_SOURCES },
   usage_viewed: { scope: ["agent", "server"] },
   workflow_action: { node_kind: WORKFLOW_NODE_KINDS },
   game_studio_action: { problem: GAME_STUDIO_PROBLEMS },

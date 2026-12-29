@@ -46,8 +46,8 @@ last seen UID of that mailbox.
   device has its own state. A mailbox with no saved UID starts at its newest mail, so old unread mail
   does not show the dot.
 - Mail that a sender rule moves to a different folder does not show the dot.
-- When Email is pinned but the rail has no room for it, the More button shows the dot. When the user
-  unpins Email, the rail shows no dot.
+- When Email is not in the rail, because it is not pinned or the rail has no room for it, the More
+  button shows the dot. When the user unpins Email, the rail shows no dot.
 - A read makes the host sync the mailbox as active for 5 minutes (see [Sync](#sync)).
 
 ## Data

@@ -4334,7 +4334,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               logo={{ variant: "production", href: "/" }}
               current={railPage()}
               pinned={layout.railPinned()}
+              unpinned={layout.railUnpinned()}
               onPinChange={layout.setRailPinned}
+              onPageOpened={(page, source) => desktopAnalytics.track("rail_page_opened", { page, source })}
               creditModels={creditModels()}
               usageRows={usageRows()}
               onRefreshUsage={refreshRailUsage}
