@@ -149,6 +149,7 @@ export const messages = {
   "chat.trace.toolCalls": "Вызовы инструментов",
   "chat.trace.errors": "Ошибки",
   "chat.trace.slowest": "Самый долгий",
+  "chat.trace.unknownDuration": "Длительность неизвестна",
   "chat.trace.legend": "Типы шагов",
   "chat.trace.replay": "Воспроизвести",
   "chat.trace.pauseReplay": "Приостановить воспроизведение",

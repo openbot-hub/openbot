@@ -502,7 +502,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
   const showNow = () => state.replay !== null || running();
 
   const barLabel = (span: TraceSpan) => {
-    if (span.durationMs === null) return t("chat.marker.unknownTime");
+    if (span.durationMs === null) return t("chat.trace.unknownDuration");
     const duration = formatDuration(span.durationMs ?? spanEnd(span, view().now) - span.start, format);
     const cost = subtreeCost().get(span.id);
     return cost === null || cost === undefined ? duration : `${duration} · ${formatCost(cost, format)}`;
