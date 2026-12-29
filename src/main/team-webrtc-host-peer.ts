@@ -356,9 +356,13 @@ export class TeamWebRtcHostPeer {
   readonly #verifyClientTicket:
     | ((ticket: string) => Effect.Effect<VerifiedRemoteSessionTicket, RemoteWorkflowError>)
     | null;
+  overWebRtc = true;
   readonly #responses = new Map<string, string>();
   #responseCharacters = 0;
-  readonly #responsesInFlight = new Map<string, Fiber.Fiber<string, RemoteWorkflowError>>();
+  readonly #responsesInFlight = new Map<
+    string,
+    { response: Fiber.Fiber<string, RemoteWorkflowError>; startedAt: number }
+  >();
   readonly #inlineBodies = new Map<string, number>();
   #inlineBodyBytes = 0;
   readonly #events: (QueuedEvent | undefined)[] = [];
@@ -457,6 +461,11 @@ export class TeamWebRtcHostPeer {
 
   hasActiveTransfers(): boolean {
     return this.#files.hasActiveTransfers();
+  }
+
+  hasRequestRunningFor(milliseconds: number): boolean {
+    const startedBefore = Date.now() - milliseconds;
+    return [...this.#responsesInFlight.values()].some((request) => request.startedAt <= startedBefore);
   }
 
   #dispatch(operation: Effect.Effect<void, RemoteWorkflowError, HostPeerTransport>): void {
@@ -884,7 +893,7 @@ export class TeamWebRtcHostPeer {
     }
     const sessionId = this.#localSessionId;
     const inFlightKey = `${sessionId}\0${request.requestId}`;
-    let responseOperation = this.#responsesInFlight.get(inFlightKey);
+    let responseOperation = this.#responsesInFlight.get(inFlightKey)?.response;
     if (!responseOperation) {
       responseOperation = yield* Effect.forkIn(
         this.#createRpcResponse(request).pipe(
@@ -899,10 +908,10 @@ export class TeamWebRtcHostPeer {
         this.#runtime.scope,
         { startImmediately: false },
       );
-      this.#responsesInFlight.set(inFlightKey, responseOperation);
+      this.#responsesInFlight.set(inFlightKey, { response: responseOperation, startedAt: Date.now() });
       const pending = responseOperation;
       pending.addObserver(() => {
-        if (this.#responsesInFlight.get(inFlightKey) === pending) this.#responsesInFlight.delete(inFlightKey);
+        if (this.#responsesInFlight.get(inFlightKey)?.response === pending) this.#responsesInFlight.delete(inFlightKey);
       });
     }
     yield* Effect.gen({ self: this }, function* () {

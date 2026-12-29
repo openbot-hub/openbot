@@ -2682,6 +2682,7 @@ export class BrowserHost {
                 : `Invalid authentication targets: use one field target for the whole code, or ${args.digits} digit field targets.`,
         ),
       );
+    const codeFields = args.method === "password" ? args.targets.length - 1 : args.targets.length;
     const pageAlerts: string[] = [];
     const protection = { origin: url.origin, submitted: false, replaced: false, running: false, pageAlerts };
     let pageAlert: string | undefined;
@@ -2703,6 +2704,7 @@ export class BrowserHost {
                 args.submission,
                 args.submitTarget,
                 args.method === "password" && args.targets.length === 1,
+                codeFields,
               ),
               10_000,
               "Authentication target resolution timed out.",
@@ -2735,7 +2737,6 @@ export class BrowserHost {
             "A password and its confirmation must both be password fields. A form that also asks for the authenticator code needs loginId.",
           ),
         );
-      const codeFields = args.method === "password" ? args.targets.length - 1 : args.targets.length;
       const agentScriptedOrigin =
         this.#agentCodeReaches(tab, [url.origin]) ||
         (yield* this.#agentCodeCanRead(tab, [fieldOrigin], entry.servedByWorker));

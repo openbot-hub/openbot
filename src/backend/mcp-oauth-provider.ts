@@ -34,7 +34,7 @@ import { GOOGLE_MCP_SCOPES } from "@openbot/contracts/google-mcp";
 import { MCP_SIGN_IN_TIMEOUT_MS, relayCallbackQuery } from "@openbot/contracts/ipc";
 import { KNOWN_APPS_ONLY_MCP_SERVERS } from "@openbot/contracts/known-apps-only-mcp";
 import { mcpAccountFragment } from "@openbot/contracts/mcp-accounts";
-import { isMcpSignInReturnUrl, META_ADS_MCP_URL } from "@openbot/contracts/mcp-sign-in-return";
+import { isMcpSignInReturnUrl, MCP_OAUTH_RELAY_URL, META_ADS_MCP_URL } from "@openbot/contracts/mcp-sign-in-return";
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
 import { sourceText } from "@openbot/i18n/source";
 import type { Logger } from "@openbot/logging";
@@ -88,8 +88,6 @@ const CLIENT_DOCUMENT_TIMEOUT_MS = 3_000;
 const clientDocumentSchema = z.object({ redirect_uris: z.array(z.string()) });
 
 const MCP_CLIENT_NAME = "OpenBot";
-
-export const MCP_OAUTH_RELAY_URL = "https://openbot.run/oauth/mcp-callback";
 
 export const MCP_OAUTH_REDIRECT_PORT = 28_417;
 
