@@ -34,7 +34,7 @@ export function createGappedRuns(gapMs: number): GappedRuns {
       if (!gap) return;
       clearTimeout(gap.timer);
       gaps.delete(key);
-      if (gap.pending) start(key, gap.pending);
+      gap.pending?.();
     },
   };
 }

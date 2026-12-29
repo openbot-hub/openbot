@@ -562,6 +562,9 @@ try {
       assert.equal(client.getQueryState(queryKeys.assistance(scope, SERVER))?.isInvalidated, false);
       expectConnectionSnapshot(scope, SERVER);
       assert.equal(client.getQueryState(queryKeys.assistance(scope, SERVER))?.isInvalidated, true);
+      client.setQueryData(queryKeys.assistance(scope, SERVER), { revision: 3 });
+      syncEventQueries(client, scope, SERVER, { type: "runtime-snapshot", snapshot: service.getRuntimeSnapshot() });
+      assert.equal(client.getQueryState(queryKeys.assistance(scope, SERVER))?.isInvalidated, true);
       syncEventQueries(client, scope, SERVER, { type: "agent-access-changed", revision: 1 });
       assert.equal(client.getQueryData(queryKeys.followUps(scope, SERVER)), undefined);
       assert.equal(client.getQueryData(queryKeys.followUpServer(scope, SERVER)), undefined);

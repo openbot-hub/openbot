@@ -61,7 +61,6 @@ export function useDrawerServerValues(server: MobileServer | undefined, open: bo
   const to = new Date(start + ROUTINE_LOOKAHEAD_DAYS * DAY).toISOString();
   const serverTasks = useServerTaskLists(serverId, {
     enabled,
-    subscribed: open,
     staleTime: TASK_LISTS_KEPT_BY_EVENTS_MS,
   });
   const {

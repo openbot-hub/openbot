@@ -39,9 +39,9 @@ function serverAgentsOf(
 
 export function useServerTaskLists(
   serverId: string,
-  options: { agentId?: string; enabled?: boolean; subscribed?: boolean; staleTime?: number } = {},
+  options: { agentId?: string; enabled?: boolean; staleTime?: number } = {},
 ): ServerTaskLists {
-  const { agentId, enabled = true, subscribed = true, staleTime } = options;
+  const { agentId, enabled = true, staleTime } = options;
   const queryScope = useQueryScope();
   const { loadAgentTasks } = useMobileWorkspaceActions();
   const online = useMobileWorkspaceSelector((current) =>
@@ -62,7 +62,6 @@ export function useServerTaskLists(
       ...(staleTime === undefined ? {} : { staleTime }),
       queryFn: () => loadAgentTasks(id, serverId),
     })),
-    subscribed,
   });
   const known = new Set(agentIds);
   const failed = lists.filter((list) => list.isError);

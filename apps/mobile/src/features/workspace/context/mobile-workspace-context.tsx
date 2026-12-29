@@ -2656,7 +2656,18 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       syncCollections,
     ],
   );
-  useEffect(() => workloadProbe?.receiveTeamEvents(handleTeamEvent, () => agentsRef.current), [handleTeamEvent]);
+  useEffect(
+    () =>
+      workloadProbe?.receiveTeamEvents(
+        (serverId, event) => {
+          if (event.type === "agents-changed" && syncCollections.agents.synced(serverId))
+            syncHandlers.current?.agents(serverId, event.agents.map(remoteAgentOf));
+          handleTeamEvent(serverId, event);
+        },
+        () => agentsRef.current,
+      ),
+    [handleTeamEvent, syncCollections],
+  );
   const syncedWorkflows = useRef(new Map<string, ReadonlyMap<string, WorkflowSummary>>());
   useEffect(() => {
     const kept = (serverId: string) => !removedServers.current.has(serverId);
