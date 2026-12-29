@@ -174,8 +174,10 @@ try {
     const sessions = await sessionsAroundFailures(openCodeAgent, cause);
     assert.equal(sessions.size, 1, `${cause}: a failure from outside the session keeps the session.`);
   }
-  const broken = await sessionsAroundFailures(openCodeAgent, "HISTORY");
-  assert.equal(broken.size, 2, "HISTORY: a chat that the model cannot read moves to a new session.");
+  for (const cause of ["HISTORY", "UNKNOWN", "DEFECT"]) {
+    const sessions = await sessionsAroundFailures(openCodeAgent, cause);
+    assert.equal(sessions.size, 2, `${cause}: an error with no known reason moves the chat to a new session.`);
+  }
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -24,6 +24,8 @@ const ERRORS: Readonly<Record<string, Omit<AcpError, "code">>> = {
   LENGTH: { message: "The reply reached the output limit", data: { errorName: "output-limit" } },
   CUT: { message: "The stream ended early", data: { errorName: "provider.invalid-output" } },
   HISTORY: { message: "Missing function_call_output for call_id" },
+  UNKNOWN: { message: "Missing function_call_output for call_id", data: { errorName: "provider.unknown" } },
+  DEFECT: { message: "Internal service failure", data: { errorName: "UnknownError" } },
 };
 let sessions = 0;
 

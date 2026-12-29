@@ -371,10 +371,15 @@ const UNEXPLAINED_CAUSES: ReadonlySet<CauseCode> = new Set([
   "context_too_long",
   "unknown",
 ]);
+const GENERAL_OPENCODE_FAILURES: ReadonlySet<string> = new Set([
+  "error.provider.opencodeProviderFailed",
+  "error.provider.opencodeServiceFailure",
+]);
 
 function mayComeFromOpenCodeSession(cause: CauseCode | undefined, error: string | undefined): boolean {
   if (cause === undefined || error === undefined) return false;
-  return cause === "provider_unavailable" || (UNEXPLAINED_CAUSES.has(cause) && matchingSourceKeys(error).length === 0);
+  if (cause === "provider_unavailable") return true;
+  return UNEXPLAINED_CAUSES.has(cause) && matchingSourceKeys(error).every((key) => GENERAL_OPENCODE_FAILURES.has(key));
 }
 const HANDOFF_COMPACTION_LIMIT = 3;
 const HANDOFF_PROGRESS_TOOL_CALLS = 3;
