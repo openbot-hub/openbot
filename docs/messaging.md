@@ -276,7 +276,10 @@ text and the audio file. A voice message that the person replies to gets its tex
 - OpenBot reads the first 10 minutes of a recording, for at most 2 minutes. The agent is told when a part is
   missing. A recording larger than 4 MB gets no text.
 - Later messages of the same conversation wait for the text, so the agent gets them in order. `stop` does
-  not wait.
+  not wait: it ends the transcription, and the agent gets neither the voice message nor the messages of the same
+  person that wait for it.
+- WhatsApp gives a message again after a crash until OpenBot has saved it: the journal entry of a linked number
+  and the saved position of a WhatsApp agent change only then.
 - The text goes to the agent only. `messaging_history` still shows the name and the path of the file. An audio
   file that is not a voice message gets no text.
 

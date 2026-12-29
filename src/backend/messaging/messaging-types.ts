@@ -280,7 +280,7 @@ export interface MessagingAdapter {
 
 export interface TransportSink {
   state(state: MessagingConnectionState, detail?: { retryAt?: string; migratedTo?: string }): void;
-  message(message: InboundMessage): void;
+  message(message: InboundMessage, settled?: () => void): void;
   action(action: InboundAction): void;
   placeCreated?(platformChannelId: string): void;
   renamed?(workspaceName: string): void;

@@ -608,24 +608,66 @@ try {
       return { heard, long, missing };
     });
 
-    await step("voice message: a later text waits for it, and stop does not (#9443)", async () => {
+    await step("voice message: later messages wait for it, and its place in WhatsApp is saved after it", async () => {
       const heard = Promise.withResolvers<VoiceNoteText>();
       const reading = Promise.withResolvers<void>();
-      readVoiceNote = () =>
-        Effect.promise(() => {
+      const offset = () => credentials.get(connectionId(agents))?.whatsappAgentOffset;
+      const before = offset();
+      let reads = 0;
+      readVoiceNote = () => {
+        reads += 1;
+        const text = `recording ${reads}`;
+        return Effect.promise(async () => {
           reading.resolve();
-          return heard.promise;
+          await heard.promise;
+          return { text, complete: true };
         });
+      };
       sendVoice("wamid.voice-slow");
       await reading.promise;
+      sendVoice("wamid.voice-slow-2");
       platform.text("wamid.after-voice", "And tomorrow?");
-      platform.text("wamid.stop-now", "stop");
-      await until(() => received(agents, "wamid.stop-now"), "the stop that does not wait");
+      const next = String((platform.entries.at(-1)?.offset ?? 0) + 1);
+      await until(() => platform.polls.at(-1)?.offset === next, "the poll after the messages");
       assert.equal(received(agents, "wamid.after-voice"), false, "A later text passed the voice message.");
+      assert.equal(offset(), before, "A crash now would lose the voice message.");
       heard.resolve(HEARD);
-      await until(() => received(agents, "wamid.after-voice"), "the text after the voice message");
+      await until(() => received(agents, "wamid.after-voice"), "the text after the voice messages");
+      await until(() => Number(offset()) >= Number(before) + 3, "the saved place after the messages");
       const texts = queuedTexts(agents, mailbox).join("\n");
-      assert.ok(texts.indexOf(HEARD.text) >= 0 && texts.indexOf(HEARD.text) < texts.indexOf("And tomorrow?"), texts);
+      const places = ["recording 1", "recording 2", "And tomorrow?"].map((text) => texts.indexOf(text));
+      assert.ok(
+        places[0] !== -1 && places.every((place, index) => index === 0 || place > (places[index - 1] ?? 0)),
+        texts,
+      );
+      clearQueue(agents, mailbox);
+      return { texts, before, after: offset() };
+    });
+
+    await step("voice message: stop drops it and the text that waits for it (#9443)", async () => {
+      const reading = Promise.withResolvers<void>();
+      let ended = false;
+      readVoiceNote = () =>
+        Effect.sync(reading.resolve).pipe(
+          Effect.andThen(Effect.never),
+          Effect.onInterrupt(() =>
+            Effect.sync(() => {
+              ended = true;
+            }),
+          ),
+        );
+      sendVoice("wamid.voice-stopped");
+      await reading.promise;
+      platform.text("wamid.text-stopped", "And do it now");
+      platform.text("wamid.stop-now", "stop");
+      await until(() => ended, "the end of the transcription");
+      readVoiceNote = () => Effect.succeed(HEARD);
+      platform.text("wamid.after-stop", "New request");
+      await until(() => received(agents, "wamid.after-stop"), "the message after the stop");
+      for (const id of ["wamid.voice-stopped", "wamid.text-stopped", "wamid.stop-now"])
+        assert.equal(received(agents, id), false, `${id} reached the agent after the stop.`);
+      const texts = queuedTexts(agents, mailbox);
+      assert.deepEqual(texts, ["New request"]);
       clearQueue(agents, mailbox);
       return { texts };
     });
