@@ -576,9 +576,9 @@ try {
       ...saved().filter((name) => !pins.includes(name)),
     ];
     const row = (name: string) => ({ kind: "agent" as const, id: text(names.get(name), name) });
-    const dropBelowPins = async (name: string, pins: string[]) => {
+    const dropBelowPins = async (name: string, pins: string[], unpinnedAbove = 0) => {
       const rows = shown(pins);
-      const next = rows[pins.length];
+      const next = rows[pins.length + unpinnedAbove];
       assert.ok(next);
       const move = sidebarFolderPinMove(
         current().sidebar.getSnapshot(),
@@ -591,27 +591,36 @@ try {
       await act(setup.memberToken, { ...move });
       return { shown: shown(pins).join(" "), saved: saved().join(" ") };
     };
+    const saveOrder = async (names: string[]) => {
+      for (const name of names)
+        await act(setup.memberToken, {
+          type: "move-agent",
+          agentId: row(name).id,
+          sectionId: tree.internal,
+          beforeAgentId: null,
+        });
+    };
     const start = saved();
     assert.ok(!current().sidebar.getSnapshot().agentOrder.includes(row("A").id), "The new chats already have a place.");
     const [first, second, ...others] = start;
     assert.ok(first && second);
     const unranked = await dropBelowPins(first, [first, second]);
     assert.equal(unranked.saved, [second, first, ...others].join(" "), "The first move changed other chats.");
-    for (const name of names.keys())
-      await act(setup.memberToken, {
-        type: "move-agent",
-        agentId: row(name).id,
-        sectionId: tree.internal,
-        beforeAgentId: null,
-      });
+    await saveOrder(["A", "B", "C", "D"]);
     const twoPins = await dropBelowPins("B", ["B", "D"]);
     assert.deepEqual(twoPins, { shown: "D B A C", saved: "A C D B" });
     const threePins = await dropBelowPins("A", ["A", "D", "B"]);
     assert.deepEqual(threePins, { shown: "D B A C", saved: "C D B A" });
+    await saveOrder(["A", "B", "C", "D"]);
+    const belowUnpinned = await dropBelowPins("C", ["C", "D"], 1);
+    assert.deepEqual(belowUnpinned, { shown: "D C A B", saved: "A B D C" });
+    await saveOrder(["A", "B", "C", "D"]);
+    const lastPin = await dropBelowPins("D", ["C", "D"], 1);
+    assert.deepEqual(lastPin, { shown: "C D A B", saved: "A B C D" });
     await stopHost();
     host = await startHost();
-    assert.equal(shown(["A", "D", "B"]).join(" "), threePins.shown, "The order changed after a restart.");
-    return { start: start.join(" "), unranked, twoPins, threePins };
+    assert.equal(shown(["C", "D"]).join(" "), lastPin.shown, "The order changed after a restart.");
+    return { start: start.join(" "), unranked, twoPins, threePins, belowUnpinned, lastPin };
   });
 
   report.passed = true;
