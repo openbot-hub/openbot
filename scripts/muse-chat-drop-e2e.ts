@@ -14,6 +14,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { McpServerDrop } from "../src/backend/mcp-provider-shapes";
 import { MuseAgentClient, type MuseProviderOptions } from "../src/backend/muse-client";
 import { getRecord, getString } from "../src/backend/protocol";
+import { asTransport } from "./mcp-e2e-support";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/muse-chat-drop-e2e");
@@ -183,7 +184,7 @@ interface AppAnswer {
 
 async function useApp({ url, headers }: GivenApp): Promise<AppAnswer> {
   const app = new Client({ name: "muse-e2e", version: "1" });
-  await app.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } }));
+  await app.connect(asTransport(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } })));
   const { tools } = await app.listTools();
   const call = await app.callTool({ name: "plain", arguments: {} });
   await app.close();
