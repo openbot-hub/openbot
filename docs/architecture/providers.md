@@ -1194,7 +1194,10 @@ provider for a waiting routine also read the shell again. The version probe and 
 Claude sessions, sign-in and sign-out) start with the resolved `launchPath`: the login-shell
 folders, then OpenBot's own, then the CLI's folder for a system copy. An app that Finder starts can
 then run a `#!/usr/bin/env node` CLI. A CLI that exists but does not start reports whether the
-managed copy or the user's copy failed.
+managed copy or the user's copy failed. For OpenCode, when the managed copy is not on disk and the
+user's copy does not start, the state is `not-installed` and the text offers the download (#44315).
+It stays "could not start" when `OPENBOT_OPENCODE_PATH` is set, when there is no download for the
+computer, and when Windows blocked the managed copy.
 
 A native system Codex with no `codex-code-mode-host` beside it, or in `codex-resources`, is
 `incomplete`: GPT-6 and other code-mode models cannot run tools with it. A launcher is followed to
