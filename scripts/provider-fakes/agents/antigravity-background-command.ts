@@ -164,6 +164,7 @@ function startCommand(peer: AcpPeer, sessionId: string, toolCallId: string): voi
 const SELF_WAKE_TOOLS = {
   subagent: { title: "Run invoke_subagent", rawInput: { Prompt: "Read.", Role: "Reader", TypeName: "self" } },
   timer: { title: "Run schedule", rawInput: { DurationSeconds: "900" } },
+  daemon: { title: "Run schedule", rawInput: { CronExpression: "*/5 * * * *", IsDaemon: true } },
 };
 
 function runSelfWakeTool(peer: AcpPeer, sessionId: string, tool: keyof typeof SELF_WAKE_TOOLS): void {
@@ -175,7 +176,12 @@ function runSelfWakeTool(peer: AcpPeer, sessionId: string, tool: keyof typeof SE
     kind: "other",
     status: "in_progress",
   });
-  peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+  if (tool !== "daemon") peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+}
+
+function selfWakeTool(text: string): keyof typeof SELF_WAKE_TOOLS | null {
+  const word = text.split(/\s/u).at(-1);
+  return word === "subagent" || word === "timer" || word === "daemon" ? word : null;
 }
 
 function promptWhileHeld(request: AcpRequest, peer: AcpPeer, sessionId: string, text: string): void {
@@ -290,8 +296,9 @@ serveFakeAcpAgent(
       }
       if (holdsPrompt) return promptWhileHeld(request, peer, sessionId, text);
       const session = sessions.get(sessionId);
-      if (text.endsWith("subagent") || text.endsWith("timer")) {
-        runSelfWakeTool(peer, sessionId, text.endsWith("timer") ? "timer" : "subagent");
+      const wakeTool = selfWakeTool(text);
+      if (wakeTool) {
+        runSelfWakeTool(peer, sessionId, wakeTool);
         peer.say(sessionId, "The report is ready.");
       } else if (text.endsWith("linger") && session) {
         session.commandAt = Date.now();

@@ -209,16 +209,16 @@ async function wakesFromChatFiles() {
   return { saved: saved.seen, savedLists, damaged: damaged.seen };
 }
 
-async function waitsAfterPromptOfOldAgentOnly() {
+async function waitsOnlyForWorkAfterPrompt() {
   const chats = await Promise.all(
     ["1.5.14", "1.5.15"].flatMap((version) =>
-      ["subagent", "timer"].map(async (tool) => {
+      ["subagent", "timer", "daemon"].map(async (tool) => {
         const name = `${tool}-${version}`;
         const { client, log, thread } = await open(name, { FAKE_VERSION: version });
         const seen = record(client, thread);
         await startTurn(client, thread, true, tool);
         await waitFor(() => completions(seen) === 1, `the ${name} turn completes`);
-        return { name, holds: version === "1.5.14", client, log };
+        return { name, holds: version === "1.5.14" || tool === "daemon", client, log };
       }),
     ),
   );
@@ -234,7 +234,7 @@ async function waitsAfterPromptOfOldAgentOnly() {
   for (const { name, client, log } of chats)
     results[name] = { holdsProcess: client.canReleaseProcess?.() === false, sessionChecks: await lists(log) };
   for (const { name, holds } of chats) {
-    assert.equal(results[name]?.holdsProcess, holds, `Only an agent that ends its prompt early is held (${name}).`);
+    assert.equal(results[name]?.holdsProcess, holds, `Only work that outlives the prompt is held (${name}).`);
     if (!holds) assert.equal(results[name]?.sessionChecks, 0, `An ended prompt leaves no work to wait for (${name}).`);
   }
 }
@@ -762,7 +762,7 @@ try {
     teammateTurn: teammateTurnDuringCommand,
   };
   const [, ...openPrompt] = await Promise.all([
-    Promise.all([serviceCases(), waitsAfterPromptOfOldAgentOnly()]),
+    Promise.all([serviceCases(), waitsOnlyForWorkAfterPrompt()]),
     ...Object.entries(cases).map(async ([name, run]) => [name, await run()] as const),
   ]);
   report.openPrompt = Object.fromEntries(openPrompt);
