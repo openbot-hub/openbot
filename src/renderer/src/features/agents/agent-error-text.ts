@@ -86,6 +86,24 @@ function isCompactionRetryNotice(message: string): boolean {
   return matchingSourceKeys(message.trim()).includes(COMPACTION_RETRY_NOTICE_KEY);
 }
 
+const SEEN_TURN_LIMIT = 1_000;
+
+interface StartedTurn {
+  agentId: string;
+  turnId: string;
+}
+
+export function runningThreadTurns({ agentId, tasks }: AgentTasksSnapshot): StartedTurn[] {
+  return tasks.flatMap(({ activeTurnId }) => (activeTurnId ? [{ agentId, turnId: activeTurnId }] : []));
+}
+
+export function runningSnapshotTurns({ channelTurns = [], work }: AgentRuntimeSnapshot): StartedTurn[] {
+  const running = work.flatMap(({ agentId, turnId, status }) =>
+    turnId && status !== "failed" ? [{ agentId, turnId }] : [],
+  );
+  return [...channelTurns, ...running];
+}
+
 export function createTurnErrorBanners() {
   const retryNotices = new Map<string, string>();
   const waitingNotices = new Map<string, string>();
@@ -97,8 +115,7 @@ export function createTurnErrorBanners() {
     { readable: string; seenRunning: boolean; mainCompactionBefore: string | undefined }
   >();
   const keptThroughNextTurn = new Set<string>();
-  const threadTurns = new Map<string, ReadonlySet<string>>();
-  let channelTurns: ReadonlySet<string> | undefined;
+  const seenTurns = new Set<string>();
   function clearNotice<Run extends { message: string }>(
     notices: Map<string, string>,
     key: string,
@@ -173,38 +190,19 @@ export function createTurnErrorBanners() {
         setRuns((current) => (current[key]?.message === notice.readable ? withoutBanner(current, key) : current));
       }
     },
-    clearAtThreadTurnStart<Run extends { message: string }>(
-      snapshot: AgentTasksSnapshot,
+    clearAtNewTurn<Run extends { message: string }>(
+      turns: readonly StartedTurn[],
       keyOf: (agentId: string) => string,
       setErrors: BannerUpdate<string>,
       setRuns: BannerUpdate<Run>,
     ): void {
-      const key = keyOf(snapshot.agentId);
-      const before = threadTurns.get(key);
-      const running = new Set(snapshot.tasks.flatMap(({ activeTurnId }) => activeTurnId ?? []));
-      threadTurns.set(key, running);
-      if (before && [...running].some((turnId) => !before.has(turnId)))
-        clearNotice(waitingNotices, key, setErrors, setRuns);
-    },
-    clearAtChannelTurnStart<Run extends { message: string }>(
-      snapshot: AgentRuntimeSnapshot,
-      keyOf: (agentId: string) => string,
-      setErrors: BannerUpdate<string>,
-      setRuns: BannerUpdate<Run>,
-    ): void {
-      if (snapshot.channelTurns === undefined) return;
-      const before = channelTurns;
-      channelTurns = new Set(snapshot.channelTurns.map(({ turnId }) => turnId));
-      if (!before) return;
-      for (const { agentId, turnId } of snapshot.channelTurns)
-        if (!before.has(turnId)) clearNotice(waitingNotices, keyOf(agentId), setErrors, setRuns);
-    },
-    clearAtTurnStart<Run extends { message: string }>(
-      key: string,
-      setErrors: BannerUpdate<string>,
-      setRuns: BannerUpdate<Run>,
-    ): void {
-      clearNotice(waitingNotices, key, setErrors, setRuns);
+      for (const { agentId, turnId } of turns) {
+        if (seenTurns.has(turnId)) continue;
+        seenTurns.add(turnId);
+        const [oldest] = seenTurns;
+        if (oldest !== undefined && seenTurns.size > SEEN_TURN_LIMIT) seenTurns.delete(oldest);
+        clearNotice(waitingNotices, keyOf(agentId), setErrors, setRuns);
+      }
     },
     noteTurnStarted(key: string): void {
       if (keptThroughNextTurn.delete(key)) return;

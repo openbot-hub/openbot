@@ -411,6 +411,8 @@ import {
   mcpFailureFixableInMarketplace,
   readableAgentError,
   remoteAgentError,
+  runningSnapshotTurns,
+  runningThreadTurns,
 } from "../agents/agent-error-text";
 import { channelWorkFor, keepEqualRecord } from "../agents/agent-runtime-snapshot";
 import {
@@ -2930,7 +2932,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (event.type === "turn-started") {
         if (!serverId) return;
         const key = composerDraftKey({ agentId: event.agentId, serverId });
-        errorBanners.clearAtTurnStart(key, controller.setConversationErrors, controller.setConversationErrorRuns);
+        errorBanners.clearAtNewTurn(
+          [event],
+          () => key,
+          controller.setConversationErrors,
+          controller.setConversationErrorRuns,
+        );
         if (isMainThread(event.agentId, event.threadId)) errorBanners.noteTurnStarted(key);
         return;
       }
@@ -2956,8 +2963,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       }
       if (event.type === "agent-tasks-changed") {
         if (serverId)
-          errorBanners.clearAtThreadTurnStart(
-            event.snapshot,
+          errorBanners.clearAtNewTurn(
+            runningThreadTurns(event.snapshot),
             (agentId) => composerDraftKey({ agentId, serverId }),
             controller.setConversationErrors,
             controller.setConversationErrorRuns,
@@ -2969,8 +2976,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         const { setConversationErrors, setConversationErrorRuns } = controller;
         const bannerKeyOf = (agentId: string) => composerDraftKey({ agentId, serverId });
         errorBanners.clearAfterCompaction(event.snapshot, bannerKeyOf, setConversationErrors, setConversationErrorRuns);
-        errorBanners.clearAtChannelTurnStart(
-          event.snapshot,
+        errorBanners.clearAtNewTurn(
+          runningSnapshotTurns(event.snapshot),
           bannerKeyOf,
           setConversationErrors,
           setConversationErrorRuns,

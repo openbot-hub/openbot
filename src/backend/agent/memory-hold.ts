@@ -67,9 +67,9 @@ export class MemoryHold {
     return (this.#memory?.level() ?? "ok") === "ok";
   }
 
-  held(agentId: string): void {
+  held(agentId: string, warns: boolean): void {
     this.#held.add(agentId);
-    if (this.#warned.has(agentId)) return;
+    if (!warns || this.#warned.has(agentId)) return;
     this.#warned.add(agentId);
     this.#hooks.emitError("host_memory_low", new Error(lowMemoryWaitText(this.#memory)), agentId);
   }

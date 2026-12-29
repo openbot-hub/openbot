@@ -1116,13 +1116,21 @@ export class DrainScheduler {
 
   #heldByMachine(lane: Lane): boolean {
     if (!this.#memory.mayDrain()) {
-      if (this.#mailbox.nextQueued(lane.agentId, lane.taskId)) this.#memory.held(lane.agentId);
+      if (this.#mailbox.nextQueued(lane.agentId, lane.taskId))
+        this.#memory.held(lane.agentId, this.#clientsWillSeeStart(lane));
       return true;
     }
     const key = laneKey(lane);
     if (this.#slots.mayStart(key)) return false;
     this.#slotWaiters.add(key);
     return true;
+  }
+
+  #clientsWillSeeStart(lane: Lane): boolean {
+    if (lane.taskId !== MESSAGING_LANE) return true;
+    return !this.#lanesOf(lane.agentId).some(
+      (other) => this.#laneTurnActive(other) || this.#mailbox.laneActive(other.agentId, other.taskId),
+    );
   }
 
   #mayStartNow(lane: Lane): boolean {

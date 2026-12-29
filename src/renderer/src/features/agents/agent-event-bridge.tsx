@@ -77,6 +77,8 @@ import {
   providerErrorTitle,
   readableAgentError,
   remoteAgentError,
+  runningSnapshotTurns,
+  runningThreadTurns,
 } from "./agent-error-text";
 import { createAgentEventSounds } from "./agent-event-sounds";
 import {
@@ -381,8 +383,8 @@ export function AgentEventBridge() {
         setTurnStepLines((current) => withRunningTurnSteps(current, event));
         return;
       case "agent-tasks-changed":
-        errorBanners.clearAtThreadTurnStart(
-          event.snapshot,
+        errorBanners.clearAtNewTurn(
+          runningThreadTurns(event.snapshot),
           bannerKeyOf,
           setConversationErrors,
           setConversationErrorRuns,
@@ -409,7 +411,7 @@ export function AgentEventBridge() {
       case "turn-started": {
         completedTurnByAgent.delete(event.agentId);
         const bannerKey = bannerKeyOf(event.agentId);
-        errorBanners.clearAtTurnStart(bannerKey, setConversationErrors, setConversationErrorRuns);
+        errorBanners.clearAtNewTurn([event], bannerKeyOf, setConversationErrors, setConversationErrorRuns);
         if (isMainThread(event.agentId, event.threadId)) errorBanners.noteTurnStarted(bannerKey);
         setTurnProgress((current) => {
           delete current[event.agentId];
@@ -720,7 +722,12 @@ export function AgentEventBridge() {
       ),
     );
     errorBanners.clearAfterCompaction(snapshot, bannerKeyOf, setConversationErrors, setConversationErrorRuns);
-    errorBanners.clearAtChannelTurnStart(snapshot, bannerKeyOf, setConversationErrors, setConversationErrorRuns);
+    errorBanners.clearAtNewTurn(
+      runningSnapshotTurns(snapshot),
+      bannerKeyOf,
+      setConversationErrors,
+      setConversationErrorRuns,
+    );
     const usageLimits = Object.fromEntries(
       (snapshot.usageLimits ?? []).map((limit) => [limit.agentId, limit.resetsAt]),
     );
