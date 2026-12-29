@@ -90,6 +90,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "«Automatica» usa la lingua della tastiera con cui scrivi, poi la prima lingua nelle impostazioni del telefono che supporta.",
   "mobile.settings.dictation.serviceFooter": "Con «Automatica» il servizio vocale riconosce la lingua da solo.",
+  "mobile.settings.dictation.modelFooter":
+    "Con «Automatica» il modello riconosce la lingua da solo. Se scegli una lingua, anche ciò che dici in altre lingue può essere scritto in quella lingua.",
   "mobile.settings.dictation.automatic": "Rilevata automaticamente",
   "mobile.settings.dictation.otherEngineInUse":
     "{model} è in uso per il riconoscimento vocale. Non usa la lingua del dettato. Per dettare in questa lingua, usa il riconoscimento del telefono.",

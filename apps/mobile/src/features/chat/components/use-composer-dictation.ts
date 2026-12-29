@@ -20,6 +20,12 @@ export interface ComposerDictation {
   finishDraft: () => Promise<string | null>;
 }
 
+export function showNoWordsNotice(): boolean {
+  if (AppState.currentState !== "active") return false;
+  showNotice(noWordsNotice);
+  return true;
+}
+
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const PRESENCE_MS = 220;
 
@@ -92,9 +98,8 @@ export function useComposerDictation({
 
   const finish = useCallback(async () => {
     if (!recording.current?.active) return true;
-    if ((await endSession()) !== "empty" || sendWaits.current || AppState.currentState !== "active") return true;
-    showNotice(noWordsNotice);
-    return false;
+    if ((await endSession()) !== "empty" || sendWaits.current) return true;
+    return !showNoWordsNotice();
   }, [endSession]);
 
   const finishDraft = useCallback(async (): Promise<string | null> => {

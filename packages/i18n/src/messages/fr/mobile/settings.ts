@@ -89,6 +89,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "« Automatique » utilise la langue du clavier avec lequel vous écrivez, sinon la première langue des réglages de votre téléphone qu’elle prend en charge.",
   "mobile.settings.dictation.serviceFooter": "Avec « Automatique », le service vocal détecte la langue.",
+  "mobile.settings.dictation.modelFooter":
+    "Avec « Automatique », le modèle détecte la langue. Si vous choisissez une langue, ce que vous dites dans d’autres langues peut aussi être écrit dans celle-ci.",
   "mobile.settings.dictation.automatic": "Automatique",
   "mobile.settings.dictation.otherEngineInUse":
     "{model} est utilisé pour la reconnaissance vocale. Il n’utilise pas la langue de dictée. Pour dicter dans cette langue, utilisez la reconnaissance du téléphone.",

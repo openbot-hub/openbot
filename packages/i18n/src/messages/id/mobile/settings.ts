@@ -172,6 +172,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "Otomatis menggunakan bahasa papan ketik Anda, lalu bahasa pertama yang didukung dalam pengaturan ponsel.",
   "mobile.settings.dictation.serviceFooter": "Otomatis mengizinkan layanan suara mendeteksi bahasanya.",
+  "mobile.settings.dictation.modelFooter":
+    "Otomatis mengizinkan model mendeteksi bahasanya. Jika Anda memilih satu bahasa, ucapan dalam bahasa lain juga bisa ditulis dalam bahasa itu.",
   "mobile.settings.dictation.automatic": "Otomatis",
   "mobile.settings.dictation.otherEngineInUse":
     "Pengenalan ucapan menggunakan {model}. Model ini tidak menggunakan pengaturan Bahasa dikte. Untuk mendikte dalam bahasa ini, gunakan Pengenal ucapan ponsel.",

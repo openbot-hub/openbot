@@ -87,6 +87,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "「自動」は、入力に使っているキーボードの言語を使い、なければスマートフォンの設定の言語のうち、対応している最初の言語を使います。",
   "mobile.settings.dictation.serviceFooter": "「自動」では、音声サービスが言語を判別します。",
+  "mobile.settings.dictation.modelFooter":
+    "「自動」では、モデルが言語を判別します。言語を選ぶと、ほかの言語で話した内容もその言語で書かれることがあります。",
   "mobile.settings.dictation.automatic": "自動",
   "mobile.settings.dictation.otherEngineInUse":
     "音声認識には {model} を使用中です。このモデルは音声入力の言語を使いません。この言語で音声入力するには、端末の音声認識を使ってください。",

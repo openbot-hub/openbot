@@ -85,6 +85,8 @@ export const messages = {
   "mobile.settings.sessions.disconnectFailed": "无法断开该设备。",
   "mobile.settings.dictation.footer": "“自动”会使用你打字所用键盘的语言，其次是手机设置中第一个受支持的语言。",
   "mobile.settings.dictation.serviceFooter": "选择“自动”时，语音服务会自己识别语言。",
+  "mobile.settings.dictation.modelFooter":
+    "选择“自动”时，模型会自己识别语言。选择一种语言后，用其他语言说的话也可能会写成该语言。",
   "mobile.settings.dictation.automatic": "自动识别",
   "mobile.settings.dictation.otherEngineInUse":
     "当前使用 {model} 进行语音识别。它不使用语音输入语言。要用这种语言进行语音输入，请使用手机语音识别。",

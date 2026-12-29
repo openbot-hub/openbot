@@ -178,6 +178,18 @@ private final class OfflineSpeechRecognizer {
   let directory: String
   let model: Model
   let recognizer: OpaquePointer
+  var language = "" {
+    didSet {
+      guard model == .whisper, language != oldValue else { return }
+      let strings = [strdup(language), strdup("transcribe")]
+      defer { strings.forEach { free($0) } }
+      var config = SherpaOnnxOfflineRecognizerConfig()
+      config.model_config.whisper.language = UnsafePointer(strings[0])
+      config.model_config.whisper.task = UnsafePointer(strings[1])
+      config.model_config.whisper.tail_paddings = -1
+      SherpaOnnxOfflineRecognizerSetConfig(recognizer, &config)
+    }
+  }
 
   init(directory: String, model: Model, threads: Int) throws {
     let file = { (name: String) in strdup((directory as NSString).appendingPathComponent(name)) }
@@ -270,6 +282,7 @@ private final class OfflineSpeechRecognizer {
     guard !samples.isEmpty, let stream = SherpaOnnxCreateOfflineStream(recognizer) else { return "" }
     defer { SherpaOnnxDestroyOfflineStream(stream) }
     if model == .whisper { SherpaOnnxOfflineStreamSetOption(stream, "max_tokens_per_second", "15") }
+    if model == .qwen3Asr, !language.isEmpty { SherpaOnnxOfflineStreamSetOption(stream, "language", language) }
     samples.withUnsafeBufferPointer { buffer in
       SherpaOnnxAcceptWaveformOffline(stream, Int32(captureSampleRate), buffer.baseAddress, Int32(buffer.count))
     }
@@ -1360,11 +1373,16 @@ public class SpeechModule: Module {
   private var voice: SupertonicVoice?
   /// Only `recognitionQueue` reads and writes it.
   private var recognizer: OfflineSpeechRecognizer?
+  private var recognizerLanguage = ""
   private let recognitionQueue = DispatchQueue(label: "run.openbot.speech.recognition", qos: .userInitiated)
   private var observers: [NSObjectProtocol] = []
   private lazy var capture: SpeechCapture = SpeechCapture(
     recognition: recognitionQueue,
-    recognizer: { [weak self] in self?.recognizer },
+    recognizer: { [weak self] in
+      guard let self, let recognizer = self.recognizer else { return nil }
+      recognizer.language = self.recognizerLanguage
+      return recognizer
+    },
     send: { [weak self] name, body in self?.sendEvent(name, body) },
     interrupt: { [weak self] in
       guard let self else { return }
@@ -1539,6 +1557,10 @@ public class SpeechModule: Module {
 
     AsyncFunction("loadSenseVoiceRecognizer") { (directory: URL, threads: Int, promise: Promise) in
       self.loadRecognizer(directory, model: .senseVoice, threads: threads, promise: promise)
+    }
+
+    Function("setRecognizerLanguage") { (language: String) in
+      self.recognitionQueue.async { self.recognizerLanguage = language }
     }
 
     /// Frees the recognizer, such as before its files are deleted.

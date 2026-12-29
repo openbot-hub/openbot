@@ -114,6 +114,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "يستخدم الخيار التلقائي لغة لوحة المفاتيح التي تكتب بها، ثم أول لغة مدعومة في إعدادات هاتفك.",
   "mobile.settings.dictation.serviceFooter": "مع الخيار التلقائي تكتشف خدمة الكلام اللغة بنفسها.",
+  "mobile.settings.dictation.modelFooter":
+    "مع الخيار التلقائي يكتشف النموذج اللغة بنفسه. إذا اخترت لغة، فقد يُكتب بها أيضًا الكلام بلغات أخرى.",
   "mobile.settings.dictation.automatic": "تلقائي",
   "mobile.settings.dictation.otherEngineInUse":
     "{model} قيد الاستخدام للتعرّف على الكلام. وهو لا يستخدم لغة الإملاء. للإملاء بهذه اللغة، استخدم أداة التعرّف في الهاتف.",

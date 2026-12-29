@@ -566,8 +566,12 @@ conversation settings and GPT live voice.
   file to `api.groq.com`, as the voice server path does (`src/features/voice/model/groq.ts`).
 - Whisper large-v3 turbo uses the files of the desktop (`WHISPER_TURBO_MODEL_FILES` in
   `@openbot/contracts/speech-models`) through sherpa-onnx (`loadWhisperRecognizer` in `modules/speech`).
-  The language is automatic, and each decode allows 15 tokens per second, as on the desktop, so noise
-  does not make it repeat words. It needs 6 GB of memory or more.
+  Each decode allows 15 tokens per second, as on the desktop, so noise does not make it repeat words.
+  It needs 6 GB of memory or more.
+- Whisper large-v3 turbo and Qwen3-ASR use the Dictation language (`recognition-language.ts`,
+  `setRecognizerLanguage` in `modules/speech`). Automatic, or a language that the model does not know,
+  lets the model find the language. sherpa-onnx stops the app on an unknown Whisper language code, so
+  only codes of `WHISPER_LANGUAGES` go to it. The other models on the phone take no language.
 - The grades and speeds in `voice-models.ts` are OpenBot's estimates from the published language
   lists of each model, not measurements. Change them there.
 - Preferred languages (`voice-languages-screen.tsx`) are saved in the voice settings

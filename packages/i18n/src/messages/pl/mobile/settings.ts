@@ -106,6 +106,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "Automatyczny używa języka klawiatury, na której piszesz, a potem pierwszego obsługiwanego języka z ustawień telefonu.",
   "mobile.settings.dictation.serviceFooter": "W trybie Automatyczny usługa mowy sama rozpoznaje język.",
+  "mobile.settings.dictation.modelFooter":
+    "W trybie Automatyczny model sam rozpoznaje język. Jeśli wybierzesz język, mowa w innych językach też może zostać zapisana w tym języku.",
   "mobile.settings.dictation.automatic": "Automatyczny",
   "mobile.settings.dictation.otherEngineInUse":
     "Do rozpoznawania mowy używany jest model {model}. Nie używa on języka dyktowania. Aby dyktować w tym języku, użyj rozpoznawania telefonu.",

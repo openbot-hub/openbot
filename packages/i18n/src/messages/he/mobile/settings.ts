@@ -93,6 +93,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "אוטומטי משתמש בשפת המקלדת שבה מקלידים, ואחריה בשפה הראשונה בהגדרות הטלפון שנתמכת.",
   "mobile.settings.dictation.serviceFooter": "באוטומטי, שירות הדיבור מזהה את השפה בעצמו.",
+  "mobile.settings.dictation.modelFooter":
+    "באוטומטי, המודל מזהה את השפה בעצמו. אם בוחרים שפה, גם דיבור בשפות אחרות עלול להיכתב בה.",
   "mobile.settings.dictation.automatic": "אוטומטי",
   "mobile.settings.dictation.otherEngineInUse":
     "{model} משמש לזיהוי דיבור. הוא לא משתמש בשפת ההכתבה. כדי להכתיב בשפה הזו, צריך להשתמש במזהה הדיבור של הטלפון.",

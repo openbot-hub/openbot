@@ -36,6 +36,7 @@ import { PauseSlider } from "../components/pause-slider";
 import { useVoicePreview } from "../components/use-voice-preview";
 import { loadElevenLabsVoices, useElevenLabsVoices } from "../model/elevenlabs-voices";
 import { liveVoiceWebRtc } from "../model/live-voice-webrtc";
+import { takesModelLanguage } from "../model/recognition-language";
 import { checkRecognitionModels } from "../model/recognition-models";
 import { canChangeReplySpeed } from "../model/reply-voice";
 import { conversationAudioSupported, speechNative } from "../model/speech-native";
@@ -290,6 +291,7 @@ export function VoiceSettingsScreen() {
   const canRecognize = modelCaptureAvailable() || layoutPreview;
   const activeRecognition = useActiveRecognition();
   const languages = useChosenLanguages(useCanBeAutomatic(takesDictationLanguage(activeRecognition)));
+  const languageModel = takesModelLanguage(activeRecognition) ? activeRecognition : null;
   const showsDictationLanguage =
     (speechRecognition !== null || layoutPreview) && (!canRecognize || takesDictationLanguage(activeRecognition));
   const [error, setError] = useState<{ text: string; cause: unknown } | null>(null);
@@ -352,8 +354,11 @@ export function VoiceSettingsScreen() {
           footer={
             activeRecognition === "system"
               ? t("mobile.settings.dictation.footer")
-              : t("mobile.settings.dictation.serviceFooter")
+              : languageModel
+                ? t("mobile.settings.dictation.modelFooter")
+                : t("mobile.settings.dictation.serviceFooter")
           }
+          model={languageModel}
           serviceLanguages={activeRecognition === "system" ? undefined : WHISPER_LANGUAGES}
         />
       ) : null}
