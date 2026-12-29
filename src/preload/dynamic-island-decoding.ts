@@ -1,10 +1,12 @@
 import {
   type DynamicIslandAction,
+  type DynamicIslandDisplayGeometry,
   type DynamicIslandGeometry,
   type DynamicIslandLayout,
   type DynamicIslandPreference,
   type DynamicIslandPresentation,
   isDynamicIslandAction,
+  isDynamicIslandDisplayGeometry,
   isDynamicIslandLayout,
   isDynamicIslandNotchSize,
   isDynamicIslandPreference,
@@ -20,6 +22,11 @@ export function decodeDynamicIslandPreference(value: unknown): DynamicIslandPref
 export function decodeDynamicIslandGeometry(value: unknown): DynamicIslandGeometry {
   if (value === null) return null;
   if (!isDynamicIslandNotchSize(value)) throw new Error("Invalid Dynamic Island geometry.");
+  return value;
+}
+
+export function decodeDynamicIslandDisplayGeometry(value: unknown): DynamicIslandDisplayGeometry {
+  if (!isDynamicIslandDisplayGeometry(value)) throw new Error("Invalid Dynamic Island geometry.");
   return value;
 }
 

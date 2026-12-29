@@ -443,7 +443,7 @@ export const messages = {
   "settings.notch.servers.later": "הצגת שרתים שיתווספו בהמשך",
   "settings.notch.size.title": "גודל",
   "settings.notch.size.description":
-    "בתצוגה עם חריץ, האי אינו קטן מהחריץ. ברוחב הקטן ביותר, האי נשאר בתוך החריץ ומציג סטטוס רק כשפותחים אותו.",
+    "במיקום ברירת המחדל, האי אינו גבוה משורת התפריטים. בתצוגה עם חריץ, האי אינו קטן מהחריץ. ברוחב הקטן ביותר, האי נשאר בתוך החריץ ומציג סטטוס רק כשפותחים אותו.",
   "settings.notch.size.reset": "איפוס לברירת המחדל",
   "settings.notch.size.width": "רוחב",
   "settings.notch.size.height": "גובה",

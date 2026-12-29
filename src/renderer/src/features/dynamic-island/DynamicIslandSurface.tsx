@@ -16,7 +16,7 @@ import type { DynamicIslandNotchSize, DynamicIslandStateChangeReason, DynamicIsl
 import { OpenBotDynamicIsland } from "@openbot/ui/features/dynamic-island/OpenBotDynamicIsland";
 import { useText } from "@openbot/ui/text";
 import { errorReference, type UserErrorDetails } from "@openbot/user-errors";
-import { createEffect, createSignal, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
 import { currentDevicePlatform } from "../../send-shortcut-preference";
 import { windowShape } from "../../window-shape";
 import { dynamicIslandPort } from "./dynamic-island-port";
@@ -53,10 +53,12 @@ export function DynamicIslandSurface() {
           height: readPositivePixelValue(query.get("notch-height"), DEFAULT_NOTCH_HEIGHT),
         };
   const [notchSize, setNotchSize] = createSignal<DynamicIslandNotchSize | undefined>(initialNotchSize);
+  const [menuBarHeight, setMenuBarHeight] = createSignal(readMenuBarHeight(query.get("menu-bar-height")));
   const [layout, setLayout] = createSignal<DynamicIslandLayout>(DEFAULT_DYNAMIC_ISLAND_LAYOUT);
   const [presentation, setPresentation] = createSignal(IDLE_DYNAMIC_ISLAND_PRESENTATION);
   const [preference, setPreference] = createSignal<DynamicIslandPreference>(DEFAULT_DYNAMIC_ISLAND_PREFERENCE);
   const [viewState, setViewState] = createSignal<DynamicIslandViewState>("compact");
+  const [dragInProgress, setDragInProgress] = createSignal(false);
   const [actionError, setActionError] = createSignal<UserErrorDetails>();
   let actionGeneration = 0;
   let pointerInside = false;
@@ -70,9 +72,21 @@ export function DynamicIslandSurface() {
   const followedMotions = new WeakSet<Animation>();
   let shapeStopped = false;
   const shapeObserver = SHAPED_WINDOW ? new MutationObserver(() => followShape()) : undefined;
-  const visible = () => presentation().mode !== "idle" || preference().idleVisible;
   const displayMode = () => (layout().detached ? "island" : baseDisplayMode);
   const activeNotchSize = () => (displayMode() === "notch" ? notchSize() : undefined);
+  const heightLimit = () => {
+    const menuBar = menuBarHeight();
+    if (menuBar === undefined || layout().detached) return undefined;
+    return Math.max(menuBar, activeNotchSize()?.height ?? 0);
+  };
+  const restsWithoutRoom = createMemo(
+    () =>
+      heightLimit() === 0 &&
+      !dragInProgress() &&
+      viewState() === "compact" &&
+      (presentation().mode === "idle" || presentation().mode === "working"),
+  );
+  const visible = () => (presentation().mode !== "idle" || preference().idleVisible) && !restsWithoutRoom();
   const idleInsideNotch = () => displayMode() === "notch";
   const expandDirection = () => layout().expandDirection;
   const surfaceLabel = () => (activeNotchSize() ? t("island.surface.label") : t("island.surface.labelIsland"));
@@ -131,6 +145,9 @@ export function DynamicIslandSurface() {
   });
   createEffect(layout, () => {
     queueMicrotask(followShape);
+  });
+  createEffect(restsWithoutRoom, (hidden) => {
+    if (hidden) closeInteraction();
   });
 
   function applyPresentation(next: DynamicIslandPresentation): void {
@@ -192,6 +209,7 @@ export function DynamicIslandSurface() {
   function handleDrag(phase: DynamicIslandDragPhase): void {
     if (phase === "start") {
       dragging = true;
+      setDragInProgress(true);
       void syncInteractive();
     }
     void dynamicIslandPort()
@@ -199,6 +217,7 @@ export function DynamicIslandSurface() {
       .catch(() => undefined);
     if (phase === "end") {
       dragging = false;
+      setDragInProgress(false);
       pointerInside = anchor?.matches(":hover") ?? false;
       if (viewState() === "compact" && !pointerInside && !focusInside) applyQueuedPresentation();
       void syncInteractive();
@@ -308,13 +327,17 @@ export function DynamicIslandSurface() {
       .catch(() => undefined);
     const stopPreference = dynamicIslandPort().dynamicIsland.onPreference(applyPreference);
     const stopPresentation = dynamicIslandPort().dynamicIsland.onPresentation(applyPresentation);
-    const stopGeometry = dynamicIslandPort().dynamicIsland.onGeometry((next) => setNotchSize(next ?? undefined));
+    const stopGeometry = dynamicIslandPort().dynamicIsland.onGeometry((next) => {
+      setNotchSize(next.notch ?? undefined);
+      setMenuBarHeight(next.menuBarHeight ?? undefined);
+    });
     const stopLayout = dynamicIslandPort().dynamicIsland.onLayout(setLayout);
     const close = () => {
       pointerInside = false;
       focusInside = false;
       keyboardInside = false;
       dragging = false;
+      setDragInProgress(false);
       setViewState("compact");
       clearActionError();
       applyQueuedPresentation();
@@ -364,6 +387,7 @@ export function DynamicIslandSurface() {
             notchSize={activeNotchSize()}
             widthPercent={preference().widthPercent}
             heightPercent={preference().heightPercent}
+            heightLimit={heightLimit()}
             extendedHoverArea
             idleInsideNotch={idleInsideNotch()}
             inlineReply
@@ -386,6 +410,12 @@ function isTextField(target: EventTarget | null): target is HTMLInputElement | H
 
 function readAppVariant(value: string | null): AppVariant {
   return value === "dev" || value === "preview" ? value : "production";
+}
+
+function readMenuBarHeight(value: string | null): number | undefined {
+  if (value === null) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
 }
 
 function readPositivePixelValue(value: string | null, fallback: number): number {

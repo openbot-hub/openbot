@@ -428,7 +428,7 @@ export const messages = defineMessages("settings", {
   "settings.notch.servers.later": "Show servers that you add later",
   "settings.notch.size.title": "Size",
   "settings.notch.size.description":
-    "On a display with a notch, the island is never smaller than the notch. At the smallest width, it stays inside the notch and shows the status only when you open it.",
+    "At its default position, the island is never taller than the menu bar. On a display with a notch, the island is never smaller than the notch. At the smallest width, it stays inside the notch and shows the status only when you open it.",
   "settings.notch.size.reset": "Reset to default",
   "settings.notch.size.width": "Width",
   "settings.notch.size.height": "Height",

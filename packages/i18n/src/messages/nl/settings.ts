@@ -437,7 +437,7 @@ export const messages = {
   "settings.notch.servers.later": "Toon servers die je later toevoegt",
   "settings.notch.size.title": "Grootte",
   "settings.notch.size.description":
-    "Op een scherm met een notch is het eiland nooit kleiner dan de notch. Bij de kleinste breedte blijft het in de notch en toont het de status pas als je het opent.",
+    "Op de standaardpositie is het eiland nooit hoger dan de menubalk. Op een scherm met een notch is het eiland nooit kleiner dan de notch. Bij de kleinste breedte blijft het in de notch en toont het de status pas als je het opent.",
   "settings.notch.size.reset": "Standaard herstellen",
   "settings.notch.size.width": "Breedte",
   "settings.notch.size.height": "Hoogte",

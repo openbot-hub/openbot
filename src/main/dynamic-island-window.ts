@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import type {
   AgentDockInputRect,
   DynamicIslandAction,
+  DynamicIslandDisplayGeometry,
   DynamicIslandDisplayPosition,
   DynamicIslandDragPhase,
   DynamicIslandLayout,
@@ -116,7 +117,7 @@ export class DynamicIslandWindowController {
   readonly #windows = new Map<number, BrowserWindow>();
   readonly #interactiveDisplays = new Set<number>();
   readonly #criticalActions = new Map<string, Deferred.Deferred<void, DynamicIslandFailed>>();
-  readonly #notchSizes = new Map<number, { width: number; height: number }>();
+  readonly #geometries = new Map<number, DynamicIslandDisplayGeometry>();
   #measuredNotches: ReadonlyMap<number, DynamicIslandNotchSize | null> = new Map();
   readonly #layouts = new Map<number, DynamicIslandLayout>();
   readonly #collapseTimers = new Map<number, ReturnType<typeof setTimeout>>();
@@ -624,7 +625,7 @@ export class DynamicIslandWindowController {
       if (displayIds.has(displayId) && !window.isDestroyed()) continue;
       this.#windows.delete(displayId);
       this.#interactiveDisplays.delete(displayId);
-      this.#notchSizes.delete(displayId);
+      this.#geometries.delete(displayId);
       this.#layouts.delete(displayId);
       this.#inputRegions.delete(displayId);
       this.#keyboardReturn.delete(displayId);
@@ -636,7 +637,6 @@ export class DynamicIslandWindowController {
     for (const display of displays) {
       if (this.#destroyed) return;
       const placement = this.#placement(display);
-      const notchSize = this.#notchSize(display);
       const current = this.#windows.get(display.id);
       if (current && !current.isDestroyed()) {
         this.#syncLayout(display.id, current, placement.layout);
@@ -650,11 +650,9 @@ export class DynamicIslandWindowController {
           ),
         );
         if (this.#options.windowKind === "x11") this.#applyShape(display.id, current);
-        if (notchSizeChanged(this.#notchSizes.get(display.id), notchSize)) {
-          if (sendToRenderer(current, IPC_ENDPOINTS.dynamicIsland.geometry, notchSize ?? null)) {
-            this.#rememberNotchSize(display.id, notchSize);
-          }
-        }
+        const geometry = this.#geometry(display);
+        if (!isDeepStrictEqual(this.#geometries.get(display.id), geometry))
+          this.#sendGeometry(display.id, current, geometry);
         this.#show(current);
         current.webContents.invalidate();
         continue;
@@ -719,10 +717,7 @@ export class DynamicIslandWindowController {
       if (sendToRenderer(window, IPC_ENDPOINTS.dynamicIsland.layout, currentPlacement.layout)) {
         this.#layouts.set(display.id, { ...currentPlacement.layout });
       }
-      const notchSize = this.#notchSize(currentDisplay);
-      if (sendToRenderer(window, IPC_ENDPOINTS.dynamicIsland.geometry, notchSize ?? null)) {
-        this.#rememberNotchSize(display.id, notchSize);
-      }
+      this.#sendGeometry(display.id, window, this.#geometry(currentDisplay));
     });
     window.once("ready-to-show", () => {
       if (this.#windows.get(display.id) !== window || window.isDestroyed()) return;
@@ -750,7 +745,7 @@ export class DynamicIslandWindowController {
       if (this.#windows.get(display.id) === window) {
         this.#windows.delete(display.id);
         this.#interactiveDisplays.delete(display.id);
-        this.#notchSizes.delete(display.id);
+        this.#geometries.delete(display.id);
         this.#layouts.delete(display.id);
         this.#inputRegions.delete(display.id);
         this.#keyboardReturn.delete(display.id);
@@ -765,7 +760,7 @@ export class DynamicIslandWindowController {
       Effect.tapError(() =>
         Effect.sync(() => {
           if (this.#windows.get(display.id) === window) this.#windows.delete(display.id);
-          this.#notchSizes.delete(display.id);
+          this.#geometries.delete(display.id);
           this.#layouts.delete(display.id);
           if (this.#drag?.displayId === display.id) this.#drag = null;
           if (!window.isDestroyed()) window.destroy();
@@ -785,9 +780,18 @@ export class DynamicIslandWindowController {
     }
   }
 
-  #rememberNotchSize(displayId: number, notchSize: DynamicIslandNotchSize | undefined): void {
-    if (notchSize) this.#notchSizes.set(displayId, notchSize);
-    else this.#notchSizes.delete(displayId);
+  #geometry(display: Display): DynamicIslandDisplayGeometry {
+    return {
+      notch: this.#notchSize(display) ?? null,
+      menuBarHeight:
+        this.#options.windowKind === "panel" ? (dynamicIslandMenuBarHeight(display, "darwin") ?? null) : null,
+    };
+  }
+
+  #sendGeometry(displayId: number, window: BrowserWindow, geometry: DynamicIslandDisplayGeometry): void {
+    if (sendToRenderer(window, IPC_ENDPOINTS.dynamicIsland.geometry, geometry))
+      this.#geometries.set(displayId, geometry);
+    else this.#geometries.delete(displayId);
   }
 
   private destroyWindows(): void {
@@ -795,7 +799,7 @@ export class DynamicIslandWindowController {
     const windows = [...this.#windows.values()];
     this.#windows.clear();
     this.#interactiveDisplays.clear();
-    this.#notchSizes.clear();
+    this.#geometries.clear();
     this.#layouts.clear();
     this.#inputRegions.clear();
     this.#keyboardReturn.clear();
@@ -821,11 +825,12 @@ function isRecognizedNotchedMacBookDisplay(display: Pick<Display, "bounds">): bo
   return Math.abs(width / height - referenceAspectRatio) <= MACBOOK_NOTCH_ASPECT_RATIO_TOLERANCE;
 }
 
-function notchSizeChanged(
-  previous: { width: number; height: number } | undefined,
-  next: { width: number; height: number } | undefined,
-): boolean {
-  return previous?.width !== next?.width || previous?.height !== next?.height;
+export function dynamicIslandMenuBarHeight(
+  display: Pick<Display, "bounds" | "workArea">,
+  platform: NodeJS.Platform,
+): number | undefined {
+  if (platform !== "darwin") return undefined;
+  return Math.max(0, display.workArea.y - display.bounds.y);
 }
 
 function layoutChanged(previous: DynamicIslandLayout | undefined, next: DynamicIslandLayout): boolean {
@@ -882,7 +887,7 @@ function dynamicIslandDragRange(
   const defaultPillTop =
     topMode === "work-area"
       ? display.workArea.y + DYNAMIC_ISLAND_VERTICAL_PAD
-      : notchHeight !== undefined
+      : notchHeight !== undefined || display.workArea.y > display.bounds.y
         ? display.bounds.y
         : display.bounds.y + DYNAMIC_ISLAND_VERTICAL_PAD;
   return {

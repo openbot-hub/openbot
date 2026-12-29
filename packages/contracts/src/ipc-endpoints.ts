@@ -437,6 +437,7 @@ import type {
 import type {
   BrowserTakeoverPage,
   DynamicIslandAction,
+  DynamicIslandDisplayGeometry,
   DynamicIslandDragPhase,
   DynamicIslandGeometry,
   DynamicIslandLayout,
@@ -1198,7 +1199,7 @@ export const IPC_ENDPOINTS = {
     getPresentation: request<undefined, DynamicIslandPresentation>()("dynamic-island:get-presentation"),
     presentation: event<DynamicIslandPresentation>()("dynamic-island:presentation"),
     preference: event<DynamicIslandPreference>()("dynamic-island:preference"),
-    geometry: event<DynamicIslandGeometry>()("dynamic-island:geometry"),
+    geometry: event<DynamicIslandDisplayGeometry>()("dynamic-island:geometry"),
     getLayout: request<undefined, DynamicIslandLayout>()("dynamic-island:get-layout"),
     layout: event<DynamicIslandLayout>()("dynamic-island:layout"),
     getBuiltInDisplayGeometry: request<undefined, DynamicIslandGeometry>()(

@@ -51,6 +51,7 @@ import { keepOnlyCopiedPicture } from "./chat-image-clipboard";
 import type { HighlightDisplay } from "./computer-use-highlight-window";
 import type { PermissionGuide } from "./computer-use-permission-help-window";
 import { shouldShowDevelopmentWindow } from "./development-profile";
+import { dynamicIslandMenuBarHeight } from "./dynamic-island-window";
 import { filePreviewPages } from "./file-preview-pages";
 import { type InterfaceSizeService, type InterfaceSizeStep, interfaceSizeShortcut } from "./interface-size-service";
 import { withLocalHostSummary } from "./ipc/team-handlers";
@@ -1487,6 +1488,8 @@ export function loadDynamicIslandRenderer(
     url.searchParams.set("notch-width", String(notch.width));
     url.searchParams.set("notch-height", String(notch.height));
   }
+  const menuBarHeight = dynamicIslandMenuBarHeight(display, process.platform);
+  if (menuBarHeight !== undefined) url.searchParams.set("menu-bar-height", String(menuBarHeight));
   return window.loadURL(url.toString());
 }
 

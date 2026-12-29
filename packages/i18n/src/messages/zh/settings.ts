@@ -401,7 +401,7 @@ export const messages = {
   "settings.notch.servers.later": "显示你之后添加的服务器",
   "settings.notch.size.title": "大小",
   "settings.notch.size.description":
-    "在有刘海的显示器上，灵动岛不会比刘海更小。宽度设为最小时，灵动岛会留在刘海内，只在你打开时显示状态。",
+    "在默认位置时，灵动岛不会比菜单栏更高。在有刘海的显示器上，灵动岛不会比刘海更小。宽度设为最小时，灵动岛会留在刘海内，只在你打开时显示状态。",
   "settings.notch.size.reset": "还原为默认值",
   "settings.notch.size.width": "宽",
   "settings.notch.size.height": "高",

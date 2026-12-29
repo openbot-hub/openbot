@@ -457,7 +457,7 @@ export const messages = {
   "settings.notch.servers.later": "Mostrar los servidores que añadas más adelante",
   "settings.notch.size.title": "Tamaño",
   "settings.notch.size.description":
-    "En una pantalla con muesca, la isla nunca es más pequeña que la muesca. Con el ancho mínimo, se queda dentro de la muesca y muestra el estado solo cuando la abres.",
+    "En su posición predeterminada, la isla nunca es más alta que la barra de menús. En una pantalla con muesca, la isla nunca es más pequeña que la muesca. Con el ancho mínimo, se queda dentro de la muesca y muestra el estado solo cuando la abres.",
   "settings.notch.size.reset": "Restablecer",
   "settings.notch.size.width": "Ancho",
   "settings.notch.size.height": "Alto",

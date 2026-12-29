@@ -454,7 +454,7 @@ export const messages = {
   "settings.notch.servers.later": "Mostrar servidores adicionados depois",
   "settings.notch.size.title": "Tamanho",
   "settings.notch.size.description":
-    "Em uma tela com entalhe, a ilha nunca fica menor que o entalhe. Na menor largura, ela fica dentro do entalhe e mostra o status só quando você a abre.",
+    "Na posição padrão, a ilha nunca fica mais alta que a barra de menus. Em uma tela com entalhe, a ilha nunca fica menor que o entalhe. Na menor largura, ela fica dentro do entalhe e mostra o status só quando você a abre.",
   "settings.notch.size.reset": "Restaurar o padrão",
   "settings.notch.size.width": "Largura",
   "settings.notch.size.height": "Altura",

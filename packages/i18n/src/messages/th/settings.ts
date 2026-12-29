@@ -402,7 +402,7 @@ export const messages = {
   "settings.notch.servers.later": "แสดงเซิร์ฟเวอร์ที่คุณเพิ่มภายหลัง",
   "settings.notch.size.title": "ขนาด",
   "settings.notch.size.description":
-    "บนจอที่มีรอยบาก Island จะไม่เล็กกว่ารอยบาก เมื่อตั้งความกว้างต่ำสุด Island จะอยู่ในรอยบากและแสดงสถานะเมื่อคุณเปิดเท่านั้น",
+    "ที่ตำแหน่งเริ่มต้น Island จะไม่สูงกว่าแถบเมนู บนจอที่มีรอยบาก Island จะไม่เล็กกว่ารอยบาก เมื่อตั้งความกว้างต่ำสุด Island จะอยู่ในรอยบากและแสดงสถานะเมื่อคุณเปิดเท่านั้น",
   "settings.notch.size.reset": "รีเซ็ตเป็นค่าเริ่มต้น",
   "settings.notch.size.width": "ความกว้าง",
   "settings.notch.size.height": "ความสูง",

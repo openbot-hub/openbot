@@ -426,7 +426,7 @@ export const messages = {
   "settings.notch.servers.later": "Daha sonra eklediğiniz sunucuları göster",
   "settings.notch.size.title": "Ölçü",
   "settings.notch.size.description":
-    "Çentikli bir ekranda ada, çentikten hiçbir zaman küçük olmaz. En küçük genişlikte çentiğin içinde kalır ve durumu yalnızca siz açtığınızda gösterir.",
+    "Varsayılan konumunda ada, menü çubuğundan hiçbir zaman yüksek olmaz. Çentikli bir ekranda ada, çentikten hiçbir zaman küçük olmaz. En küçük genişlikte çentiğin içinde kalır ve durumu yalnızca siz açtığınızda gösterir.",
   "settings.notch.size.reset": "Öntanımlıya dön",
   "settings.notch.size.width": "En",
   "settings.notch.size.height": "Boy",

@@ -880,7 +880,7 @@ div.dynamic-island-surface-context-line span {
 
 .dynamic-island-surface-question-panel {
   --dynamic-island-question-window-height: 380px;
-  --dynamic-island-question-top-inset: var(--dynamic-island-notch-height);
+  --dynamic-island-question-top-inset: var(--dynamic-island-expanded-top, var(--dynamic-island-notch-height));
   --dynamic-island-question-bottom-room: calc(20px + 10px);
   max-height: calc(
     var(--dynamic-island-question-window-height) -
@@ -894,7 +894,10 @@ div.dynamic-island-surface-context-line span {
 }
 
 .dynamic-island-external .dynamic-island-surface-question-panel {
-  --dynamic-island-question-top-inset: calc(var(--dynamic-island-hover-hit-top) + var(--dynamic-island-notch-height));
+  --dynamic-island-question-top-inset: calc(
+    var(--dynamic-island-hover-hit-top) +
+    var(--dynamic-island-expanded-top, var(--dynamic-island-notch-height))
+  );
 }
 
 .dynamic-island-surface-question-panel > :not(.dynamic-island-surface-question-body) {

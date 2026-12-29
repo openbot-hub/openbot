@@ -422,7 +422,7 @@ export const messages = {
   "settings.notch.servers.later": "後で追加するサーバーを表示",
   "settings.notch.size.title": "サイズ",
   "settings.notch.size.description":
-    "ノッチのあるディスプレイでは、アイランドはノッチより小さくなりません。幅を最小にすると、ノッチの中に収まり、開いたときだけ状況を表示します。",
+    "デフォルトの位置では、アイランドはメニューバーより高くなりません。ノッチのあるディスプレイでは、アイランドはノッチより小さくなりません。幅を最小にすると、ノッチの中に収まり、開いたときだけ状況を表示します。",
   "settings.notch.size.reset": "デフォルトに戻す",
   "settings.notch.size.width": "幅",
   "settings.notch.size.height": "高さ",
