@@ -317,8 +317,12 @@ has no such list and sends the request to the system at once, so Windows opened 
 window over the user's apps with no click (Electron pull request 56372). On Windows, the tab preload keeps
 this request pending until the page stops it. It does not refuse it, because a site can ask again after
 each refusal. All other passkey requests still open Windows Hello, also after a click of the agent. On
-macOS and Linux, where Electron has no passkey window, the preload refuses the other requests at once,
-except those that a security key can answer.
+macOS and Linux, Electron has no passkey window, so a request that reaches it shows nothing until it is
+answered or ends at the 30-second limit below. There, the preload refuses the other sign-in requests at once with
+`NotAllowedError`, and the site can show its other sign-in methods. A request goes to Electron only when
+a security key alone can answer it: each listed credential names only `usb`, `nfc`, `ble` or `smart-card`,
+or the hints name `security-key` and not `client-device` or `hybrid`. A USB security key thus does not work
+for a request that also allows this device or a phone, or that names no transports.
 
 A page can also ask to create a passkey in the background after a sign-in
 (`navigator.credentials.create()` with `mediation: "conditional"`), and wait for the answer before it goes

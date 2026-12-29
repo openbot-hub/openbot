@@ -42,7 +42,7 @@ function browserGuidance(tool: string): string[] {
     `Call ${OPENBOT_BROWSER_NAMESPACE}.list_logins once per site/tab; type username, pass loginId to submit_secret (omit if none/refused/new password; reload after evaluate unless one-time link).`,
     "Popups: list_tabs (openerTabId), snapshot popup, verify on opener after close. X Google sign-in: https://x.com/, clear cookies, reload once on Input2SSO: Unsupported provider, else request_takeover.",
     "submit_secret: pick method, fresh snapshot; set method (password|otp|authenticator), digits (omit with loginId+1 field), submission=click+submitTarget if any submit button exists (even disabled), on_input only with no button; no username; 1 step/doc; never repeat refused/uncertain submits.",
-    `request_takeover: unclear method/digits/OAuth, recovery/symbol codes, CAPTCHA, ${browserRefusesPasskeys() ? "security keys, " : "passkeys, "}bank approval, unsupported frames, or no handoff. Wait for return (turn end cancels; in routines, report a sign-in that needs the user, not a takeover).`,
+    `request_takeover: unclear method/digits/OAuth, recovery/symbol codes, CAPTCHA, ${browserRefusesPasskeys() ? "security-key-only, " : "passkeys, "}bank approval, unsupported frames, or no handoff. Await it (turn end cancels; in routines, report a sign-in that needs the user, not a takeover).`,
   ].join("\n");
   const vault = [
     `Call ${OPENBOT_BROWSER_NAMESPACE}.list_vault_items before checkout/address forms (contacts: fill_fields in main frame, type/select_option in frames).`,
