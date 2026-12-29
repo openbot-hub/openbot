@@ -106,6 +106,7 @@ function fakeDriver(platform: MessagingPlatform, log: DriverLog): MessagingDrive
             missingScopes: [],
           };
         }),
+      fits: () => true,
       post: unusedInCheck,
       edit: unusedInCheck,
       postPrivate: unusedInCheck,
