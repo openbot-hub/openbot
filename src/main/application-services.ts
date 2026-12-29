@@ -319,6 +319,7 @@ import {
   createClaudeUserSetupPreferenceStore,
 } from "./claude-user-setup-preference-store";
 import { ClientBrowserHub } from "./client-browser-hub";
+import type { ClientComputerClient } from "./client-computer-client";
 import { electronComputerDevice, encodeComputerUseImage } from "./client-computer-device";
 import { ClientComputerHub } from "./client-computer-hub";
 import { RemoteComputerUse } from "./client-computer-use";
@@ -336,6 +337,7 @@ import {
   liveSession,
   pointerOnDesktop,
 } from "./computer-use-target-window";
+import { holdSleepWhileConnectionsAreUsed } from "./connection-sleep-hold";
 import {
   type ContextCompactionSizesControl,
   contextCompactionSizesControl,
@@ -884,6 +886,7 @@ const TEARDOWN_ORDER = {
   providerRuntimes: 50,
   pluginCatalog: 56,
   localServers: 57,
+  connectionSleepHold: 58,
   remoteServers: 60,
   voice: 70,
   speech: 71,
@@ -5765,6 +5768,7 @@ export async function createApplicationServices({
       roundTripMs: developmentRoundTripMs,
     }),
   );
+  let sharedComputer: ClientComputerClient | null = null;
   const remoteServers: RemoteServerManager | null = desktop
     ? new desktop.RemoteServerManager(
         join(app.getPath("userData"), REMOTE_SERVERS_FILE),
@@ -5936,6 +5940,7 @@ export async function createApplicationServices({
       },
       remoteComputerUse,
     );
+    sharedComputer = clientComputerClient;
     remoteServers.on("changed", clientComputerClient.reconcile);
     remoteServers.on("clientComputerCommand", clientComputerClient.receive);
     const stopComputerUseReconcile = cuaDriver.onMcpServerChanged(() => {
@@ -6179,6 +6184,20 @@ export async function createApplicationServices({
   if (remoteDesktop) {
     teardown.push(TEARDOWN_ORDER.remoteDesktop, "remote desktop", () => Effect.runPromise(remoteDesktop.stop()));
   }
+  teardown.push(
+    TEARDOWN_ORDER.connectionSleepHold,
+    "the sleep hold of used connections",
+    holdSleepWhileConnectionsAreUsed({
+      agents: service,
+      bridge: teamWebRtcBridge,
+      linkBridge,
+      linkTransport,
+      host,
+      remoteServers,
+      remoteDesktop,
+      clientComputer: sharedComputer,
+    }),
+  );
   const whisperTurboDirectory = voiceModelDirectory(WHISPER_TURBO_MODEL_DIRECTORY);
   const qwen3AsrDirectory = voiceModelDirectory(QWEN3_ASR_MODEL_DIRECTORY);
   const onlyWhisperTurboDownloaded =

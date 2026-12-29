@@ -910,14 +910,14 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           'Check any separate task the user requests now. Apply saved limits on sources and actions, including any explicit one-time exception from the user. If the agent skipped a permitted source the user requested, choose "continue" to check it. Choose "done" when the agent checked all applicable permitted sources and explained why they cannot answer. Never suggest a forbidden method.',
         ]
       : []),
-    '- "done": completes the whole request, or finished all possible work and showed why the rest is impossible (a failed attempt alone is not enough). Questions, chat messages, or opinion requests are done once answered.',
+    '- "done": completes the whole request, or finished all possible work and showed why the rest is impossible (a failed attempt alone is not enough). Questions, ideas, chat messages, or opinion requests are done once answered.',
     ...(takeoverFinished
       ? [
           `The user finished a browser takeover. If a post-takeover tool result shows the wanted end state (signed-in account/linked session), intermediate steps (pairing/QR code, password, phone step) are done even if the request asked for the code, unless needed after sign-in. Still check post-sign-in work.`,
         ]
       : []),
     '- "continue": unfinished work the agent can do now without the user (partial items, stating next steps and stopping, offering already-requested work, skipping a checkable test/build/page/file, or not trying an alternative after a failure).',
-    '- "user": needs user-only input (result-changing choice, missing info, user-only sign-in, payment, cost acceptance, or approval for sending, posting, publishing, buying, spending, deleting, or external changes). Only small defaults (filename, format, order) are "continue".',
+    '- "user": needs user-only input (missing goal or direction on open-ended work, result-changing choice, missing info, user-only sign-in, payment, cost acceptance, or approval for sending, posting, publishing, buying, spending, deleting, or external changes). Only small defaults (filename, format, order) are "continue".',
     '- "blocked": agent tried available alternatives and cannot proceed without the user fixing the cause (one failed try with no alternative tried is "continue").',
     'Verify evidence before accepting a block. Choose "continue" if a safe fix, permitted alternative, or independent work remains. When stopped at a website password/sign-in field or asking the user to sign in, choose "continue" if available sessions/saved logins were skipped (tell it to check list_tabs and list_logins on the sign-in tab and use submit_secret with a matching loginId). A page showing the signed-in account or protected destination completes a sign-in step even if the request, plan, or an earlier check names a password step (do not ask for a password or saved login), unless signed in to a different account than requested. Respect cancellations, refusals, security limits, or human-only steps (e.g. passkey); never suggest bypassing a refusal.',
     ...(certificateRefusedLastPage(input)

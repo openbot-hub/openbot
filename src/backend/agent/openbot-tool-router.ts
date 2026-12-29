@@ -168,6 +168,7 @@ import {
   type MailboxStore,
   type TeammateRequestSender,
 } from "../mailbox-store";
+import { heldCallAnswerMs, heldCallLimitMs } from "../mcp-approval-filter";
 import type { McpOperationError } from "../mcp-effects";
 import { agentMcpServers, openCodeMcpServers, searchableMcpServers } from "../mcp-provider-shapes";
 import { type MessagingThreads, PLATFORM_NAMES } from "../messaging/messaging-threads";
@@ -1100,6 +1101,7 @@ export class OpenBotToolRouter {
           Effect.catch(() => Effect.succeed(null)),
         ),
       recentThreads: (agentId, after, limit, last) => options.tasks.recent(agentId, after, limit, last),
+      externalChats: (agentId) => options.messaging.externalChats(agentId),
       threadWork: (threadId) => options.tasks.threadWork(threadId),
       waitingMessages: (agentId, threadId) => {
         const taskId = options.tasks.taskForThread(threadId);
@@ -1427,7 +1429,9 @@ export class OpenBotToolRouter {
               params.arguments.cursor === undefined;
             const limit = isRecord(params.arguments) ? params.arguments.limit : undefined;
             const history = browse
-              ? this.#history.threads(scope.agentId, scope.threadId, params.arguments)
+              ? this.#history.threads(scope.agentId, scope.threadId, params.arguments, {
+                  externalChats: !this.#mailbox.turnServesExternalChat(scope.agentId, params.turnId),
+                })
               : searchAll
                 ? this.#history.searchAll(scope.agentId, scope.threadId, params.arguments)
                 : readsOne
@@ -1657,6 +1661,7 @@ export class OpenBotToolRouter {
                     toolRequest.params.callId,
                     sourceText("status.agent.sharedComputerWaiting", { computer: computerName }),
                   ),
+                this.#longestToolWaitMs(client, toolRequest.params.threadId),
               ).pipe(
                 Effect.raceFirst(requestAborted(signal)),
                 Effect.ensuring(
@@ -5347,6 +5352,13 @@ export class OpenBotToolRouter {
     if (memberId !== undefined) return [memberId];
     if (deliveries.some(({ delivery }) => this.#mailbox.isScriptDelivery(delivery.id))) return "script";
     return deliveries.length === 0 || deliveries.some((context) => this.#namesNoMember(context)) ? "unknown" : [];
+  }
+
+  #longestToolWaitMs(client: AgentClient, externalThreadId: string): number {
+    return heldCallAnswerMs(
+      client.mcpToolCallLimitMs?.(externalThreadId) ??
+        heldCallLimitMs(client.provider, this.#hooks.providerVersion("opencode")),
+    );
   }
 
   #allSentHere(deliveries: readonly DeliveryContext[]): boolean {

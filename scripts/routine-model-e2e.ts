@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -464,6 +464,53 @@ try {
     assert.deepEqual(await run(old, "OLDCHAT"), [`codex ${SMALL} low`]);
     await runCauseEffect(service.deleteRoutine({ agentId, routineId: old }));
   });
+
+  await check(
+    "a provider switch applies while a main-chat routine waits for a provider that cannot start",
+    async () => {
+      const codexPath = process.env.OPENBOT_CODEX_PATH ?? "";
+      const codexIs = (state: string) =>
+        waitFor(`codex to be ${state}`, () =>
+          service.getStatus().providers?.some((row) => row.id === "codex" && row.state === state),
+        );
+      const waiting = service.createRoutine(
+        {
+          agentId,
+          name: "WAITING",
+          instruction: "CHAT-WAITS: check for changes.",
+          active: true,
+          timezone: "UTC",
+          schedule: { kind: "daily", time: "05:00" },
+          runIn: "chat",
+        },
+        { legacyChat: true },
+      ).id;
+      await rename(codexPath, `${codexPath}-away`);
+      clients.get("codex")?.crash();
+      await runCauseEffect(service.refreshProvider("codex"));
+      await codexIs("error");
+      const from = turns.length;
+      const runId = await start(waiting);
+      await waitFor("the wait for the provider", () => {
+        const deliveryId = runOf(waiting, runId)?.deliveryId;
+        return deliveryId && service.deliveryStartWait(deliveryId)?.retryAt;
+      });
+      await runCauseEffect(
+        service.updateAgent({ agentId, provider: "claude", model: OPUS, reasoningEffort: "medium" }),
+      );
+      await waitFor("the switch", () => agent().provider === "claude");
+      const settings = await runCauseEffect(service.readAgentSessionSettings(agentId));
+      assert.equal(settings.providerIdentity, "claude", "The settings read uses the new provider.");
+      await waitFor("the end of the run", () => runOf(waiting, runId)?.status === "succeeded");
+      assert.deepEqual(turnsSince(from, "CHAT-WAITS").map(ran), [`claude ${OPUS} medium`]);
+      assert.deepEqual([agent().provider, agent().pendingRuntime], ["claude", undefined]);
+      await rename(`${codexPath}-away`, codexPath);
+      await runCauseEffect(service.refreshProvider("codex"));
+      await codexIs("available");
+      await runCauseEffect(service.updateAgent({ agentId, provider: "codex", model: BIG, reasoningEffort: "high" }));
+      await runCauseEffect(service.deleteRoutine({ agentId, routineId: waiting }));
+    },
+  );
 
   await check("a provider exit ends only the runs of that provider", async () => {
     holdText = "PINNED";

@@ -101,6 +101,7 @@ export function HtmlPageView({
         contentInsetAdjustmentBehavior="never"
         contentInset={coveredBottom > 0 ? { top: 0, left: 0, right: 0, bottom: coveredBottom } : undefined}
         scrollEnabled={screen}
+        decelerationRate={ANDROID ? undefined : "normal"}
         javaScriptEnabled={scripts}
         injectedJavaScript={measured ? HEIGHT_REPORT : bridged ? READY_REPORT : undefined}
         onLoadEnd={onReady}

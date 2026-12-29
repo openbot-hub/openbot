@@ -786,6 +786,44 @@ try {
       return { scope: read.result.scope };
     });
 
+    await step("the agent's external chats keep an old chat behind 205 newer Slack threads", async () => {
+      const slack = threads.store.ensureConnection("slack", "T-external-chats-e2e", "Nightly Slack").connectionId;
+      threads.store.updateConnection(slack, { enabled: true });
+      const slackLink = (platformChannelId: string, threadKey: string, isDirect: boolean, title = platformChannelId) =>
+        threads.store.ensureLink({
+          connectionId: slack,
+          agentId: AGENT,
+          platformChannelId,
+          threadKey,
+          isDirect,
+          title,
+        });
+      slackLink("D-direct", "direct", true);
+      slackLink("G-group", "group", false, "#mpdm-anna--tom--openbot-1 · Who books the room?");
+      for (let index = 0; index < 205; index++) slackLink("C-support", `thread-${index}`, false);
+      const chats = threads.externalChats(AGENT);
+      assert.deepEqual(chats.map((chat) => [chat.platform, chat.place, chat.unreadable !== undefined]).sort(), [
+        ["Discord", CHANNEL, false],
+        ["Slack", "C-support", false],
+        ["Slack", "D-direct", true],
+        ["Slack", "G-group", true],
+      ]);
+      assert.deepEqual(threads.externalChatPlatforms(AGENT).sort(), ["Discord", "Slack"]);
+      assert.deepEqual(
+        threads.externalChatPlatforms("agent-without-chats-e2e"),
+        [],
+        "An agent with no chat app chat has one.",
+      );
+      threads.store.updateConnection(slack, { enabled: false });
+      assert.deepEqual(threads.externalChatPlatforms(AGENT), ["Discord"], "A connection that is off has a chat.");
+      assert.deepEqual(
+        threads.externalChats(AGENT).map((chat) => chat.place),
+        [CHANNEL],
+        "A connection that is off is in the list.",
+      );
+      return { chats };
+    });
+
     await step("a connection that is off is not read", async () => {
       threads.store.updateConnection(connection, { enabled: false });
       const read = await call(threads, "messaging_history", { connection, place: CHANNEL });

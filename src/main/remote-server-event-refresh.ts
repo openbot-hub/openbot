@@ -53,6 +53,7 @@ const MODEL_SOURCE_READ_INTERVAL_MS = 1_000;
 const USAGE_LIMIT_READ_INTERVAL_MS = 1_000;
 const WAITS_READ_INTERVAL_MS = 500;
 const INVALIDATED_CONVERSATION_LIMIT = 50;
+const CONVERSATION_READ_INTERVAL_MS = 250;
 const INVALIDATED_CONVERSATION_RETRY_DELAYS_MS = [1_000, 2_000, 4_000] as const;
 const AGENT_STATE_REFRESH_CONCURRENCY = 4;
 
@@ -132,7 +133,12 @@ export class RemoteEventRefresh {
     if (event.type === "agents-changed") this.#rosterLoads.delete(serverId);
     if (event.type === "conversation-invalidated") {
       if (!this.#hasSyncedConversation(serverId, event.agentId))
-        yield* this.refreshConversationPage(serverId, event.agentId, event.revision);
+        yield* this.refreshConversationPage(
+          serverId,
+          event.agentId,
+          event.revision,
+          bufferedLive ? 0 : CONVERSATION_READ_INTERVAL_MS,
+        );
     } else if (event.type === "queue-invalidated") {
       yield* this.#refreshQueue(serverId, event.agentId);
     } else if (event.type === "waits-invalidated") {
@@ -562,6 +568,7 @@ export class RemoteEventRefresh {
     serverId: string,
     agentId: string,
     revision: number,
+    intervalMs = CONVERSATION_READ_INTERVAL_MS,
   ) {
     const key = `${serverId}\0${agentId}`;
     const pending = this.#conversations.get(key);
@@ -579,21 +586,29 @@ export class RemoteEventRefresh {
       !this.#hasSyncedConversation(serverId, agentId);
     yield* Effect.gen({ self: this }, function* () {
       let retries = 0;
+      let emitted = { revision: -1, sequence: 0 };
       while (current()) {
         const requestedRevision = request.revision;
         const requestedSequence = request.sequence;
+        const startedAt = yield* Clock.currentTimeMillis;
         const result = yield* this.#conversationPageEffect(serverId, agentId, INVALIDATED_CONVERSATION_LIMIT).pipe(
           Effect.result,
         );
+        const page = Result.isSuccess(result) ? result.success : null;
         if (
-          Result.isSuccess(result) &&
-          request.sequence === requestedSequence &&
-          result.success.revision >= request.revision
+          page &&
+          current() &&
+          (page.revision > emitted.revision ||
+            (page.revision === emitted.revision && requestedSequence > emitted.sequence))
         ) {
-          if (current()) this.#emit(serverId, { type: "conversation-page", page: result.success });
-          return;
+          emitted = { revision: page.revision, sequence: requestedSequence };
+          this.#emit(serverId, { type: "conversation-page", page });
         }
-        if (request.sequence !== requestedSequence || request.revision !== requestedRevision) {
+        const upToDate = () =>
+          page !== null && request.sequence === requestedSequence && page.revision >= request.revision;
+        if (upToDate() || request.sequence !== requestedSequence || request.revision !== requestedRevision) {
+          yield* waitForInterval(startedAt, intervalMs);
+          if (upToDate()) return;
           retries = 0;
           continue;
         }

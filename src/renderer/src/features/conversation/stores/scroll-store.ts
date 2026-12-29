@@ -734,7 +734,12 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     clearNewMessages();
     if (deps.props.discontinuous) {
       const conversation = shownConversation();
-      await deps.props.onLoadLatest?.();
+      try {
+        await deps.props.onLoadLatest?.();
+      } catch {
+        actionToast.error(currentText().t("app.errorStatus.messageLoad"));
+        return;
+      }
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       if (shownConversation() !== conversation) return;
     }
@@ -742,12 +747,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   }
 
   async function leaveOldMessages(): Promise<void> {
-    if (!deps.props.discontinuous) return;
-    try {
-      await jumpToLatestMessage();
-    } catch {
-      actionToast.error(currentText().t("app.errorStatus.messageLoad"));
-    }
+    if (deps.props.discontinuous) await jumpToLatestMessage();
   }
 
   return {

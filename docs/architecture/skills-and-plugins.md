@@ -145,7 +145,8 @@ lets the saved login fill, and a scheduled routine has nobody to answer a card (
 turn, a call that names a `loginId` never opens a card: when OpenBot skips the saved login for any
 reason, or its fill does not finish, the agent gets the reason at once and reports the sign-in (#16283).
 In a chat, a call with a `loginId` that `list_logins` does not show for the site also gets an error at once, with no
-card, because the agent can correct the id (#41419). A login of the OpenBot Vault that is for another site has a
+card, because the agent can correct the id (#41419). The same applies when the target is not a password field or a
+code field: the agent can correct the target, or call `submit_secret` without `loginId` to open the card (#44149). A login of the OpenBot Vault that is for another site has a
 correct id, so it opens the card.
 A reload can remove the form of a page from a one-time link, such as a password reset. On such a page the
 skip text tells the agent not to reload, but to call `submit_secret` without `loginId`, so that the user
