@@ -6529,6 +6529,8 @@ export class ProviderRuntime implements ProviderPort {
     for (const driver of BUILT_IN_PROVIDER_DRIVERS) {
       const provider = driver.id;
       this.#retryUsageAfterWake(provider);
+      if (this.#providerAccounts && !this.#off.has(provider))
+        Effect.runFork(this.#providerAccounts.recheckFailed(provider));
       if (
         !driver.hasSavedSignIn?.() ||
         !this.signInRequired(provider) ||

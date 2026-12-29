@@ -3664,6 +3664,13 @@ protects their per-login usage endpoint. An account after the first whose read f
 `readFailed` when it has no valid reading, as the provider's own sign-in does. An account check or a usage reset of an
 account after the first also counts as a read.
 
+An account after the first whose check failed for a reason other than its sign-in, for example because the
+provider could not be reached at the start of OpenBot, also stays in the usage with `readFailed`
+(`#noteFailedCheck` in `ProviderAccounts`). Agents do not use it until a check passes. **Refresh usage** checks it
+again, at most once a minute for each account, and waits for the check. A wake of the computer also
+checks it again, after the network check (#43799). An account that is signed out, or that uses a key with no
+plan usage, does not get this row.
+
 A usage-limit hold reads the usage of its own account and model. When no agent process of that account runs,
 `ProviderRuntime.usage` (first account) and `ProviderAccounts.usageFor` (each account after the first) start
 the provider for this one read and stop it; a key account with a plan reads over HTTP. `PacedUsageReads`
