@@ -284,7 +284,7 @@ const MCP_TOOL_SESSION_TERMINATE_TIMEOUT_MS = 5_000;
 interface KeptMcpToolSession extends McpToolConnection {
   readonly key: string;
   readonly fingerprint: string;
-  readonly transport: StreamableHTTPClientTransport;
+  readonly transport: Transport & StreamableHTTPClientTransport;
   readonly connect: Effect.Effect<void, McpProbeFailure>;
   connected: boolean;
   retired: boolean;
@@ -779,10 +779,30 @@ const connectAndCountModernEffect = Effect.fnUntraced(function* (
   checkTool?: McpToolRule,
 ) {
   const startedAt = Date.now();
-  const opened = yield* openNewerConnection(server, PROBE_CLIENT_INFO, access).pipe(failAfter(timeoutMs));
-  return yield* countOverEffect(timeoutMs - (Date.now() - startedAt), () => ({ ...opened, checkTool })).pipe(
-    Effect.mapError(opened.explain),
+  const { client, transport, connect, explain } = yield* openNewerConnection(server, PROBE_CLIENT_INFO, access).pipe(
+    failAfter(timeoutMs),
   );
+  const page = checkTool ? CHECKED_TOOLS_PAGE : LISTED_TOOLS_PAGE;
+  let answer: unknown;
+  transport.onmessage = (message) => {
+    if ("result" in message) answer = message.result;
+  };
+  const lister: ProbeClient = {
+    listTools: async (params, options) => {
+      answer = undefined;
+      await client.request({ method: "tools/list", ...(params ? { params } : {}) }, options).catch((error: unknown) => {
+        if (answer === undefined) throw error;
+      });
+      return page.parse(answer);
+    },
+    close: () => client.close(),
+  };
+  return yield* countOverEffect(timeoutMs - (Date.now() - startedAt), () => ({
+    client: lister,
+    transport,
+    connect,
+    checkTool,
+  })).pipe(Effect.mapError(explain));
 });
 
 const openNewerConnection = Effect.fnUntraced(function* (

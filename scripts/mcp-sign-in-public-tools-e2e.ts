@@ -109,6 +109,7 @@ interface NewerOnly {
   refusalStatus: 200 | 400;
   supported: string;
   needsToken: "tools/call" | "every-request";
+  malformedTool?: boolean;
 }
 
 const NEWER_VERSION = "2026-07-28";
@@ -196,7 +197,9 @@ async function fakeServer(metadata: Metadata, redirects?: Redirect, newer?: Newe
         state.toolLists.push(request.headers.authorization === `Bearer ${ACCESS_TOKEN}`);
       const tool = (name: string) => ({ name, description: name, inputSchema: { type: "object", properties: {} } });
       const tools = [tool("list_spaces"), tool("read_messages"), tool("send_message"), tool("search")];
-      if (newer) return answerNewerOnly(newer, request, response, message, tools);
+      const malformed = { name: "malformed", description: null, inputSchema: { anyOf: [] }, outputSchema: null };
+      if (newer)
+        return answerNewerOnly(newer, request, response, message, newer.malformedTool ? [...tools, malformed] : tools);
       answerMcp(response, message, "public-tools", tools);
     })().catch((error: unknown) => {
       response.writeHead(500).end(String(error));
@@ -379,6 +382,14 @@ async function checkNewerOnlyServer(): Promise<void> {
     report.cases.push(entry);
   }
 
+  const malformed = await runCase("newer-only-malformed-tool", "published", "test", undefined, {
+    ...newerOnly,
+    malformedTool: true,
+  });
+  check(malformed, malformed.result.error === null, `one malformed tool failed the test: ${malformed.result.error}`);
+  check(malformed, malformed.result.toolCount === 5, "the malformed tool was not counted");
+  report.cases.push(malformed);
+
   const unknown = await runCase("unknown-version-only", "published", "test", undefined, {
     ...newerOnly,
     supported: "2099-01-01",
@@ -389,7 +400,7 @@ async function checkNewerOnlyServer(): Promise<void> {
 }
 
 async function checkNewerOnlyToolCalls(): Promise<void> {
-  const server = await fakeServer("published", undefined, newerOnly);
+  const server = await fakeServer("published", undefined, { ...newerOnly, malformedTool: true });
   const config = mcpServerConfig({ id: "newer-only", name: "newer_only", url: server.url });
   const access = (token: string | null) => ({ accessToken: () => Effect.succeed(token) });
   const sessions = new McpToolSessions();
@@ -434,9 +445,9 @@ async function checkNewerOnlyToolCalls(): Promise<void> {
     };
     assert.equal(await runCauseEffect(mcpServerAnswer(resolved, 10_000)), "works");
     const unsupported = await runCauseEffect(
-      findUnsupportedMcpTool(resolved, 10_000, (name) => (name === "search" ? "unsupported_schema" : null)),
+      findUnsupportedMcpTool(resolved, 10_000, (name) => (name === "malformed" ? "unsupported_schema" : null)),
     );
-    assert.equal(unsupported?.detail, "search", "a tool that a provider refuses is found");
+    assert.equal(unsupported?.detail, "malformed", "a tool that a provider refuses is found");
   } finally {
     await runCauseEffect(sessions.close());
     await server.close();
