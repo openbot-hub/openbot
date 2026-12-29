@@ -28,7 +28,7 @@ import {
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import { LIVE_LIMITS } from "@openbot/contracts/live-apps";
-import { redactPostText, redactSecrets, redactText } from "@openbot/logging";
+import { redactOwnText, redactPostText, redactText } from "@openbot/logging";
 import { shownFailureDetail } from "../acp-flavor";
 import { automationRunCommand } from "../automation-command";
 import { browserRefusesPasskeys } from "../browser-tools";
@@ -470,7 +470,7 @@ export function memoryContext(
   for (const memory of memories) {
     const safe = {
       id: memory.id,
-      text: redactSecrets(memory.text),
+      text: redactOwnText(memory.text),
       origin: memory.origin,
       ...(memory.site ? { site: memory.site } : {}),
     };

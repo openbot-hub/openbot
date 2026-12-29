@@ -657,7 +657,7 @@ try {
   await check("a saved secret in one memory stays masked and the agent can still read every memory", async () => {
     const secret = "juniper-lantern-42";
     registerSecretValue(secret);
-    const plainId = service.createMemory({ agentId, text: "Router model is Juniper." }).id;
+    const plainId = service.createMemory({ agentId, text: "Router model is Juniper. Secretaria: agenda e atas." }).id;
     const secretId = service.createMemory({ agentId, text: `Router login:\n${secret}` }).id;
     const bodies: Record<string, string> = {};
     for (const [tool, call] of [
@@ -671,7 +671,7 @@ try {
       assert.deepEqual(
         new Map(memories.map((memory) => [memory.id, memory.text])),
         new Map([
-          [plainId, "Router model is Juniper."],
+          [plainId, "Router model is Juniper. Secretaria: agenda e atas."],
           [secretId, "Router login:\n[redacted]"],
         ]),
       );

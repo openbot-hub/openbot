@@ -1,6 +1,6 @@
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import type { ConversationMessage, RoutineRun } from "@openbot/contracts/ipc";
-import { redactSecrets, redactText } from "@openbot/logging";
+import { redactOwnText, redactText } from "@openbot/logging";
 import { splitsSurrogatePair } from "../model-text-limit";
 import type { OpenBotDatabase } from "../openbot-database";
 import { isBareCompactCommand } from "../slash-command";
@@ -50,7 +50,7 @@ function tailExcerpt(text: string, limit: number, marker = EXCERPT_MARKER): stri
 }
 
 function render(message: ConversationMessage, names: ReadonlyMap<string, string>): string {
-  return redactSecrets(`[messageId: ${message.id}]\n${renderHandoffMessage(message, names)}`);
+  return redactOwnText(`[messageId: ${message.id}]\n${renderHandoffMessage(message, names)}`);
 }
 
 function isTypedCompact({ message }: HistoryRow): boolean {
@@ -240,7 +240,7 @@ export function appendRoutineDigest(
   run: Pick<RoutineRun, "id" | "routineName">,
   answer: string,
 ): string {
-  const result = redactSecrets(
+  const result = redactOwnText(
     historyExcerpt(`[routine: ${run.routineName}]\n${answer.trim()}`, ROUTINE_DIGEST_CHARACTERS),
   );
   const digest = `[runId: ${run.id}] ${result}`;
@@ -257,7 +257,7 @@ export function restoredHandoff(
 ): string | undefined {
   if (sent === undefined && note === null) return pending;
   const before = handoffParts(sent);
-  const history = note === null ? before.history : [before.history, redactSecrets(note)].join("\n\n");
+  const history = note === null ? before.history : [before.history, redactOwnText(note)].join("\n\n");
   return handoffPacket(history, [...new Set([...before.digests, ...handoffParts(pending).digests])]);
 }
 

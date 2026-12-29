@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES } from "@openbot/contracts/agent-memory-context";
-import { redactSecretsKeepingUnscanned } from "@openbot/logging";
+import { redactOwnTextKeepingUnscanned, redactSecretsKeepingUnscanned } from "@openbot/logging";
 import type { AgentMemoryListPage, AgentMemorySearchResult } from "../agent-memory-store";
 import type { OpenBotToolResponse } from "./openbot-tool-result";
 
@@ -19,6 +19,7 @@ export class MemoryToolReferences {
     agentId: string,
     result: AgentMemorySearchResult | AgentMemoryListPage,
     redact: (text: string) => string,
+    redactOwn = redact,
   ): { response: OpenBotToolResponse; count: number } {
     const mask = (value: string) => redactSecretsKeepingUnscanned(redact(value));
     const showId = (id: string) => (turnId === null ? redact(id) : this.show(turnId, agentId, id, redact));
@@ -29,7 +30,7 @@ export class MemoryToolReferences {
         id: showId(memory.id),
         agentId: redact(memory.agentId),
         sourceTurnId: memory.sourceTurnId === null ? null : redact(memory.sourceTurnId),
-        text: mask(memory.text),
+        text: redactOwnTextKeepingUnscanned(redactOwn(memory.text)),
         ...(memory.site === undefined ? {} : { site: mask(memory.site) }),
       })),
     };

@@ -15,7 +15,7 @@ import {
   type HostSharedInstructions,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
-import { redactSecrets } from "@openbot/logging";
+import { redactOwnText } from "@openbot/logging";
 import { instructionsFileSection, MEMORY_LABEL, sharedInstructionsSection, tagSafe } from "./developer-instructions";
 import { openBotSideQuestionPersonality } from "./openbot-personality";
 import type { PromptInstructionsFile } from "./workspace-instructions";
@@ -150,7 +150,7 @@ function memoriesWithinBudget(memories: readonly AgentMemory[]) {
   const entries: { text: string; site?: string }[] = [];
   let bytes = 0;
   for (const { text, site } of memories) {
-    const entry = { text: redactSecrets(text), ...(site ? { site } : {}) };
+    const entry = { text: redactOwnText(text), ...(site ? { site } : {}) };
     bytes += Buffer.byteLength(JSON.stringify(entry));
     if (bytes > MEMORY_BUDGET_BYTES) break;
     entries.push(entry);

@@ -816,6 +816,7 @@ export interface OpenBotToolRouterHooks {
   endWaitLine(turnId: string, callId: string): void;
   redactMcp(text: string): string;
   redactMcpForAgent(text: string): string;
+  redactMcpOwnText(text: string): string;
   redactModelText(text: string): string;
   workingAgentIds(): ReadonlySet<string>;
   isDeleting(agentId: string): boolean;
@@ -1094,6 +1095,7 @@ export class OpenBotToolRouter {
     this.#history = new HistoryTools({
       store: options.store,
       redact: options.hooks.redactMcpForAgent,
+      redactOwnText: options.hooks.redactMcpOwnText,
       capturedSteps: options.capturedSteps,
       pageText: (attachmentId) =>
         options.mailbox.resolveAttachment(attachmentId).pipe(
@@ -4188,6 +4190,7 @@ export class OpenBotToolRouter {
       senderAgentId,
       this.#hooks.redactMcpForAgent,
       this.#hooks.turnUnfinished(params.turnId),
+      this.#hooks.redactMcpOwnText,
     );
     if (memoryResult) return memoryResult;
 

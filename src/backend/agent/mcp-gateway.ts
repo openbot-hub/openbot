@@ -27,7 +27,7 @@ import {
 import { mcpAccountFragment, mcpAccountUrl, withoutMcpAccountFragment } from "@openbot/contracts/mcp-accounts";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { matchingSourceKeys, type SourceMessages, sourceText, sourceTextValues } from "@openbot/i18n/source";
-import { type Logger, redactSecrets, redactTextKeepingUnscanned, toLogValue } from "@openbot/logging";
+import { type Logger, redactOwnText, redactSecrets, redactTextKeepingUnscanned, toLogValue } from "@openbot/logging";
 import { USER_ERROR_MESSAGE_LIMIT } from "@openbot/user-errors";
 import { Effect, Exit, Fiber, Result, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
@@ -1086,6 +1086,10 @@ export class McpGateway {
 
   redactForAgent(text: string): string {
     return redactMcpValues(text, this.#secretValues(), redactSecrets);
+  }
+
+  redactOwnText(text: string): string {
+    return redactMcpValues(text, this.#secretValues(), redactOwnText);
   }
 
   redactModelText(text: string): string {

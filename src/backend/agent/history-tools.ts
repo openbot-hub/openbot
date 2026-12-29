@@ -9,7 +9,7 @@ import {
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { redactSecrets } from "@openbot/logging";
+import { redactOwnText, redactSecrets } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { AgentStore } from "../agent-store";
@@ -389,6 +389,7 @@ interface HistoryToolOptions {
   threadWork?(threadId: string): ThreadWork | null;
   store: AgentStore;
   redact(text: string): string;
+  redactOwnText?(text: string): string;
   capturedSteps(session: ProviderSession): Effect.Effect<Map<string, string> | null, ToolOperationFailed>;
   pageText(attachmentId: string): Effect.Effect<string | null>;
   recentThreads(
@@ -507,8 +508,8 @@ export class HistoryTools {
         );
         const activity = messages.length > 0 ? messages : record ? [record.updatedAt] : [];
         const kind = !record ? "chat" : record.routineId ? "routine" : record.branch ? "branch" : null;
-        const title = record ? excerptText(redact(record.title), REQUEST_EXCERPT) : "Main chat";
-        const lastRequest = request ? excerptText(redact(request.text), REQUEST_EXCERPT) : null;
+        const title = record ? excerptText(this.#redactOwnText(record.title), REQUEST_EXCERPT) : "Main chat";
+        const lastRequest = request ? excerptText(this.#redactOwnText(request.text), REQUEST_EXCERPT) : null;
         const waiting = record ? this.#waitingMessages(agentId, threadId, currentThreadId).length : 0;
         return {
           taskId,
@@ -519,7 +520,7 @@ export class HistoryTools {
           ...(record ? threadProgress(this.#threadWork(threadId)) : {}),
           lastActivityAt: activity.sort().at(-1) ?? null,
           ...(lastRequest && lastRequest !== title ? { lastRequest } : {}),
-          ...(reply ? { lastReply: excerptText(redact(reply.text), REPLY_EXCERPT) } : {}),
+          ...(reply ? { lastReply: excerptText(this.#redactOwnText(reply.text), REPLY_EXCERPT) } : {}),
           ...(waiting ? { waitingMessages: waiting } : {}),
         };
       };
@@ -595,6 +596,11 @@ export class HistoryTools {
       ),
     ).pipe(Effect.map(openBotToolResult));
 
+  #redactOwnText(text: string): string {
+    const redact = this.#options.redactOwnText ?? this.#options.redact;
+    return redact(redactOwnText(text));
+  }
+
   #threadWork(threadId: string): ThreadWork | null {
     const work = this.#options.threadWork?.(threadId) ?? null;
     return work?.openWork ? { ...work, openWork: this.#options.redact(redactSecrets(work.openWork)) } : work;
@@ -630,7 +636,7 @@ export class HistoryTools {
   ): WaitingEntry[] {
     const redact = (text: string) => this.#options.redact(redactSecrets(text));
     return messages.flatMap((message) => {
-      const text = redact(message.text);
+      const text = this.#redactOwnText(message.text);
       const attachments = message.attachments.map((file) => redact(file.name));
       const match = searchMatch([text, ...attachments].join("\n"), terms);
       if (match < 0) return [];
@@ -983,7 +989,8 @@ export class HistoryTools {
       searched += 1;
       const visual = chatVisualReply(message);
       const pageText = visual && read?.messageId ? yield* this.#options.pageText(visual.attachment.id) : null;
-      const text = redact(pageText ? `${message.text}\n\n${pageText}` : message.text);
+      const ownText = this.#redactOwnText(message.text);
+      const text = pageText ? `${ownText}\n\n${redact(pageText)}` : ownText;
       const attachments = (message.attachments ?? []).map((file) => ({
         id: file.id,
         name: redact(file.name),

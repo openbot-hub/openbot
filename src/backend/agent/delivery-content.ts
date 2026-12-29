@@ -24,7 +24,7 @@ import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { parseSelectionInstruction } from "@openbot/contracts/selection-instruction";
 import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { redactSecrets, redactText } from "@openbot/logging";
+import { redactOwnText, redactSecrets, redactText } from "@openbot/logging";
 import { Effect, Result } from "effect";
 import { CLOSE_WAIT_TOOL, wokenWaitsPromptText } from "../agent-waits/agent-waits";
 import { attachmentCall } from "../attachment-effects";
@@ -1239,7 +1239,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       if (message.turnId !== undefined && turns.has(message.turnId))
         excerpts.push(renderHandoffMessage(message, agentNames));
     }
-    const progress = redactSecrets(excerpts.join("\n\n"));
+    const progress = redactOwnText(excerpts.join("\n\n"));
     const sections = [
       HANDOFF_START,
       "The previous provider stopped after starting this task: it reached its usage limit, failed with an error, or the user left its account out of the account pool.",

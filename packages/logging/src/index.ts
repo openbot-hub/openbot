@@ -113,6 +113,12 @@ function isPublicToken(token: string, secret: string): boolean {
   return token.endsWith(".") && isPublicValueAround(token.replace(/\.+$/u, ""), secret);
 }
 
+const appValues = new Set<string>();
+
+export function registerAppValues(values: Iterable<string>): void {
+  for (const value of values) appValues.add(value);
+}
+
 interface SecretValueOptions {
   allowShort?: boolean;
   oneTimeCode?: boolean;
@@ -328,6 +334,14 @@ export function redactSecretsKeepingUnscanned(value: string): string {
   return redact(value, false, "keep");
 }
 
+export function redactOwnText(value: string): string {
+  return redact(value, false, "keepPastScanBound", redactOwnAssignedValue);
+}
+
+export function redactOwnTextKeepingUnscanned(value: string): string {
+  return redact(value, false, "keep", redactOwnAssignedValue);
+}
+
 export function containsSecret(value: string): boolean {
   return withSavedValues(publishCheckValues, () => redact(value, true, "keep") !== value);
 }
@@ -450,10 +464,16 @@ function isWholeToken(value: string, start: number, end: number): boolean {
 
 type UnscannedText = "drop" | "keepPastScanBound" | "keep";
 
-function redact(value: string, emails: boolean, unscanned: UnscannedText = "drop"): string {
+function redact(
+  value: string,
+  emails: boolean,
+  unscanned: UnscannedText = "drop",
+  assignedValue = redactAssignedValue,
+): string {
   const marked = markRegisteredSecrets(markLabeledNumbers(value, savedValues.values, () => true));
   const redacted =
-    redactSerializedJson(marked, emails) ?? applyTextRules(redactEmbeddedJson(marked, emails, unscanned), emails);
+    redactSerializedJson(marked, emails) ??
+    applyTextRules(redactEmbeddedJson(marked, emails, unscanned), emails, assignedValue);
   return marked === value ? redacted : redacted.replace(MARKERS, "[redacted]");
 }
 
@@ -530,9 +550,9 @@ function redactKeyFormatsAfterLabels(value: string): string {
   return result;
 }
 
-function applyTextRules(value: string, emails: boolean): string {
+function applyTextRules(value: string, emails: boolean, assignedValue = redactAssignedValue): string {
   const labeled = redactKeyFormatsBeforeLabels(value)
-    .replace(CREDENTIAL_ASSIGNMENT, redactAssignedValue)
+    .replace(CREDENTIAL_ASSIGNMENT, assignedValue)
     .replace(JSON_BARE_KEY, redactAssignedValue)
     .replace(QUERY_SECRET, "$1[redacted]");
   const redacted = redactKeyFormatsAfterLabels(labeled);
@@ -717,6 +737,32 @@ function findBalancedEnd(value: string, start: number): number {
 function redactAssignedValue(_match: string, label: string, value: string): string {
   const quote = value.startsWith('"') ? '"' : value.startsWith("'") ? "'" : "";
   return `${label}${quote}[redacted]${quote}`;
+}
+
+const ORDINARY_LABEL = /^(?:tokens|cookies|(?:tokeni[sz]|secretar)\p{L}{1,7}):(\s*)$/iu;
+const LIST_OR_EMPHASIS_MARK = /^(?:[*_`]{1,3}|[-–—+•>#|])$/u;
+const PLAIN_WORD_OR_COUNT =
+  /^[*_(]{0,3}((?:\p{Lu}?[\p{Ll}\p{Lo}\p{M}]+|\p{Lu}{1,6})(?:[-'’](?:\p{Lu}?[\p{Ll}\p{Lo}\p{M}]+|\p{Lu}{1,6}))?|\d{1,5})[.!?:…*_]{0,4}$/u;
+
+function redactOwnAssignedValue(match: string, label: string, value: string): string {
+  return isOrdinaryAssignment(label, value) ? match : redactAssignedValue(match, label, value);
+}
+
+function isOrdinaryAssignment(label: string, value: string): boolean {
+  const gap = ORDINARY_LABEL.exec(label)?.[1];
+  if (gap === undefined) return false;
+  if (LIST_OR_EMPHASIS_MARK.test(value)) return true;
+  const word = PLAIN_WORD_OR_COUNT.exec(value)?.[1];
+  return gap !== "" && word !== undefined && word.length <= ORDINARY_WORD_MAX_LENGTH && !isPartOfSavedValue(word);
+}
+
+const WORD_BREAK = /[^\p{L}\p{M}\p{N}]+/u;
+
+function isPartOfSavedValue(word: string): boolean {
+  const parts = word.split(WORD_BREAK);
+  const holdsPart = (value: string) =>
+    parts.some((part) => value.includes(part)) && value.split(WORD_BREAK).some((piece) => parts.includes(piece));
+  return publishCheckValues.values.some(holdsPart) || [...appValues].some(holdsPart);
 }
 
 function redactSerializedJson(value: string, emails: boolean): string | null {

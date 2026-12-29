@@ -5,10 +5,13 @@ import {
   createOpenBotLogger,
   type LogValue,
   redactBeforeSend,
+  redactOwnText,
+  redactOwnTextKeepingUnscanned,
   redactPostText,
   redactSecrets,
   redactText,
   redactTextKeepingUnscanned,
+  registerAppValues,
   registerPublicValues,
   registerSecretValue,
   replaceSecretValueGroup,
@@ -820,6 +823,79 @@ describe("redactTextKeepingUnscanned", () => {
       expect(redactTextKeepingUnscanned(`${list}\nkey Zq7-saved-value-91xk`)).toBe(`${list}\nkey [redacted]`);
     } finally {
       replaceSecretValueGroup("test-kept-unscanned", []);
+    }
+  });
+});
+
+describe("redactOwnText", () => {
+  const group = "own-text";
+  afterEach(() => replaceSecretValueGroup(group, []));
+
+  it.each([
+    "Regras de poupança de tokens: respostas curtas.",
+    "Secretaria: agenda, correio e atas",
+    "Secretaria: atenção. Secretary: J. Smith",
+    "**Secretaria:** agenda e atas",
+    "**Secretaria: agenda**",
+    "Tokens:\n- respostas curtas\n- sem repetir",
+    "Cookies: aceitar sempre",
+    "Max tokens: 4096",
+  ])("keeps the ordinary words of %j", (text) => {
+    expect(redactOwnText(text)).toBe(text);
+    expect(redactOwnTextKeepingUnscanned(text)).toBe(text);
+    expect(redactText(text)).not.toBe(text);
+    expect(redactSecrets(text)).not.toBe(text);
+  });
+
+  it.each([
+    "password: hunter2",
+    "Password: sunshine",
+    "Token: sunflower",
+    "secret: sunflower",
+    "secrets: sunflower",
+    "secreto: girasol",
+    "tokens: 9f3kQ27xLm",
+    "tokens: abcdefghijklmnop",
+    "tokens: QWERTYUIOP",
+    "tokens: 123456",
+    "tokens=sunflower",
+    "tokens:sunflower",
+    'tokens: "sunflower"',
+    "secretkey: sunflower",
+    "secretphrase: sunflower",
+    "tokenvalue: sunflower",
+    "secretpwd: sunflower",
+    "secretanswer: Fluffy",
+    "secretnumber: 48213",
+    "accesstoken: qwertyuiop",
+    "secretAccess: sunflower",
+    "client_secret: abcdefgh",
+    "API_KEY=k9f8e7d6c5",
+    "credentials: sunflower",
+    '{"tokens":"sunflower"}',
+    'note {"tokens": "sunflower"} end',
+  ])("masks %j as before", (text) => {
+    expect(redactOwnText(text)).toContain("[redacted]");
+    expect(redactOwnText(text)).toBe(redactSecrets(text));
+  });
+
+  it("masks a login password that is not filled yet and a value of a connected app after an ordinary label", () => {
+    const passwords = ["moonlight!", "48213", "quiet river", "amber-fox_9"];
+    replaceSecretValueGroup(group, [{ values: passwords, allowShort: true, onlyBeforePublish: true }]);
+    registerAppValues(["key=magpie"]);
+    for (const value of ["moonlight!", "moonlight", "48213", "quiet", "amber-fox", "magpie"]) {
+      expect(redactOwnText(`Tokens: ${value}.`)).toBe("Tokens: [redacted]");
+      expect(redactOwnText(`**Secretaria: ${value}**`)).toBe("**Secretaria: [redacted]");
+    }
+    expect(redactOwnText("Tokens: magpies")).toBe("Tokens: magpies");
+  });
+
+  it("masks a saved secret and a known key format after an ordinary label, here and in the logs", () => {
+    replaceSecretValueGroup(group, [{ values: ["sunflower", "4096"], allowShort: true }]);
+    for (const value of ["sunflower", "4096", "sk-ant-api03-abcdefghijkl"]) {
+      expect(redactOwnText(`Secretaria: ${value} e atas`)).toBe("Secretaria: [redacted] e atas");
+      expect(redactOwnText(`Tokens: ${value}`)).toBe("Tokens: [redacted]");
+      expect(redactText(`Tokens: ${value}`)).toBe("Tokens: [redacted]");
     }
   });
 });

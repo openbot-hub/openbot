@@ -86,7 +86,7 @@ import { TINYASR_MODEL_DIRECTORY } from "@openbot/contracts/tinyasr-models";
 import { createFormat } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { localizeSourceText } from "@openbot/i18n/source-languages";
-import { createOpenBotLogger, redactSecrets, registerSecretValue, toLogValue } from "@openbot/logging";
+import { createOpenBotLogger, redactOwnText, registerSecretValue, toLogValue } from "@openbot/logging";
 import { REMOTE_ACCOUNT_CHECK_INTERVAL_MS } from "@openbot/team-client";
 import { ACCOUNT_LIVE_CHECK_INTERVAL_MS } from "@openbot/team-client/account-live";
 import { agentEventRequestThread } from "@openbot/team-client/agent-notifications";
@@ -2698,7 +2698,7 @@ export async function createApplicationServices({
       agentMemoryOn(agentId)
         ? siteMemoryStore
             .forHost(agentId, hostname)
-            .flatMap(({ id, site, text }) => (site ? [{ id, site, text: redactSecrets(text) }] : []))
+            .flatMap(({ id, site, text }) => (site ? [{ id, site, text: redactOwnText(text) }] : []))
         : [],
     userBrowsing: {
       enabled: () => browsingMemory.get().enabled,

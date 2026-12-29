@@ -6,6 +6,7 @@ import {
   longestSpacedValue,
   redactPostText,
   redactText,
+  registerAppValues,
   registerSecretValue,
   secretHoldBackLength,
   toSecretSafeValue,
@@ -132,6 +133,7 @@ function maskWithCompiled(text: string, compiled: CompiledMask): string {
 }
 
 export function registerMcpSecretValues(config: McpServerConfig): void {
+  registerAppValues(mcpSecretValues([config]));
   for (const [name, value] of Object.entries(mcpEnvironment(config))) {
     if (isSecretName(name)) registerSecretValue(value);
   }

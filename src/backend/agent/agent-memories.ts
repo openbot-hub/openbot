@@ -343,9 +343,10 @@ export class AgentMemories {
     senderAgentId: string,
     redact: (value: string) => string = redactSecrets,
     turnRunning = true,
+    redactOwn = redact,
   ): OpenBotToolResponse | null {
     try {
-      return this.#handleTool(params, senderAgentId, redact, turnRunning);
+      return this.#handleTool(params, senderAgentId, redact, turnRunning, redactOwn);
     } catch (error) {
       if (error instanceof MemoryReferenceExpired)
         return openBotToolFailure(
@@ -362,6 +363,7 @@ export class AgentMemories {
     senderAgentId: string,
     redact: (value: string) => string,
     turnRunning: boolean,
+    redactOwn: (value: string) => string,
   ): OpenBotToolResponse | null {
     const turnId = turnRunning ? params.turnId : null;
     const receiptId = (id: string) => {
@@ -382,6 +384,7 @@ export class AgentMemories {
         senderAgentId,
         this.#restoreFound(senderAgentId, this.#memories.search(senderAgentId, parsed.data.query, parsed.data.limit)),
         redact,
+        redactOwn,
       );
       this.#emitRecallProgress(params, senderAgentId, result.count);
       return result.response;
@@ -396,6 +399,7 @@ export class AgentMemories {
         senderAgentId,
         this.#memories.listPage(senderAgentId, after),
         redact,
+        redactOwn,
       );
       this.#emitRecallProgress(params, senderAgentId, result.count);
       return result.response;
