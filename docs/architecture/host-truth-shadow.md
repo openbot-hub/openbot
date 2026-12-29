@@ -352,8 +352,11 @@ and is refused, also inside the TTL.
 - Read: in `read`, an answer `unsynced` or `stale` starts one background sync of that host (at most
   1 in 60 s for each host in each isolate).
 - Sweep: the `*/1` cron reads up to `HOST_TRUTH_SWEEP` hosts after the cursor in
-  `host_truth_sweep` and syncs them. With about 91k hosts and 50 hosts a run, one pass takes about
-  30 h. Then the cursor starts again and `passes` increases.
+  `host_truth_sweep` and syncs them. With about 91k hosts and 200 hosts a run, one pass takes about
+  8 h. Then the cursor starts again and `passes` increases. The cursor is in the database that has the
+  host rows: `HOST_DB` in `write` mode, the main D1 in the other modes. `updated_at` must be less than
+  a few minutes old. From 2026-12-20 to 2026-12-29 the sweep wrote the cursor to the closed table of
+  the main D1, so it stopped, and no counter showed it.
 
 ## Counters
 
@@ -362,6 +365,11 @@ row update (one upsert for all kinds). A read-only query shows them:
 
 ```sql
 SELECT day, kind, count FROM host_truth_differences ORDER BY day DESC, kind;
+```
+
+The position of the sweep, in the database that has the host rows:
+
+```sql
 SELECT cursor, passes, updated_at FROM host_truth_sweep;
 ```
 
