@@ -118,13 +118,13 @@ function useLargeMessageFile(serverId: string) {
   const { toast } = useToast();
   const automatic = useAutomaticDownload();
   const shown = useRef(true);
-  const running = useRef(new Map<string, () => void>());
+  const running = useRef(new Map<string, { stop: () => void; showNotice: () => void }>());
   useEffect(() => {
-    const stops = running.current;
+    const downloads = running.current;
     shown.current = true;
     return () => {
       shown.current = false;
-      for (const stop of stops.values()) stop();
+      for (const download of downloads.values()) download.stop();
     };
   }, []);
 
@@ -137,6 +137,7 @@ function useLargeMessageFile(serverId: string) {
     ): Promise<LocalFile> => {
       const { name, size } = refusal.file;
       const copy = messageFileCopy(serverId, JSON.stringify(source), name);
+      running.current.get(copy.uri)?.showNotice();
       if (!shown.current || running.current.has(copy.uri)) throw new OpeningCancelled();
       const wanted = (automatic && !ask) || (await confirmLargeFile(name, format.fileSize(size), t));
       if (!wanted || !shown.current) throw new OpeningCancelled();
@@ -147,16 +148,19 @@ function useLargeMessageFile(serverId: string) {
         cancelled = true;
         cancelMessageFileDownload(serverId, copy.uri);
       };
-      running.current.set(copy.uri, stop);
+      const showNotice = () => {
+        toast.show({
+          id: copy.uri,
+          duration: "persistent",
+          label: t("mobile.chat.attachment.downloading"),
+          description: `${name} · ${format.fileSize(size)}`,
+          actionLabel: t("common.cancel"),
+          onActionPress: stop,
+        });
+      };
+      running.current.set(copy.uri, { stop, showNotice });
       onStart();
-      const notice = toast.show({
-        duration: "persistent",
-        isSwipeable: false,
-        label: t("mobile.chat.attachment.downloading"),
-        description: `${name} · ${format.fileSize(size)}`,
-        actionLabel: t("common.cancel"),
-        onActionPress: stop,
-      });
+      showNotice();
       try {
         const data = await downloadMessageFile(serverId, source, { uri: copy.uri, size });
         if (data.file) noteChatMediaWritten(size);
@@ -165,7 +169,7 @@ function useLargeMessageFile(serverId: string) {
         throw cancelled ? new OpeningCancelled() : error;
       } finally {
         running.current.delete(copy.uri);
-        toast.hide(notice);
+        toast.hide(copy.uri);
       }
       if (cancelled) throw new OpeningCancelled();
       return { uri: copy.uri, name, mimeType: attachmentMimeTypeForName(name), size: copy.size };
