@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "98d46d3ab519ff7792514bed9d3e9fe5560604ed900a8c5a55f17f58791a4264",
+  catalogSha256: "8d28e46d0361ae4371b69f1e62e6e7cb861e103e09fb130d8e490a861c314f60",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -155,6 +155,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "folk", version: "1.0.0", featured: false },
     { slug: "freee", version: "1.0.0", featured: false },
     { slug: "futu", version: "1.0.0", featured: false },
+    { slug: "getstack", version: "1.0.0", featured: false },
     { slug: "gitbook", version: "1.0.0", featured: false },
     { slug: "godaddy", version: "1.0.1", featured: false },
     { slug: "gojiberry", version: "1.0.0", featured: false },
@@ -5266,6 +5267,53 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.futunn.com",
     privacyPolicyUrl: "https://www.futunn.com/about/disclaimer?lang=en-us",
     termsUrl: "https://www.futunn.com/about/services?lang=en-us",
+    skills: [],
+  },
+  getstack: {
+    slug: "getstack",
+    name: "STACK",
+    tagline: "Everything your agents need to do anything",
+    description:
+      "A STACK Account gives your agents everything they need to do real work, with one sign-in. They can email, call, text, send post and join meetings. They can order 3D prints and machined parts, hire people for jobs in the real world and buy things online. They can publish a website, take payments, run code on their own computer, use paid tools and remember what they learn. Each agent has its own identity, and you set what it can spend. 1,000 actions a month are free, with no card. Paid parts use credit that you add, from $5.",
+    category: "automation",
+    creatorName: "STACK",
+    iconUrl: "https://getstack.run/apple-touch-icon.png",
+    version: "1.0.0",
+    prompts: [
+      {
+        id: "prompt-errand",
+        text: "Find three plumbers, call each for a quote, book the cheapest and email me the time.",
+      },
+      {
+        id: "prompt-part",
+        text: "Get this part CNC-machined from my drawing, pay for it and text me the tracking number.",
+      },
+      { id: "prompt-hire", text: "Hire someone nearby to photograph this shop front today. Tell me the price first." },
+      {
+        id: "prompt-meeting",
+        text: "Join my weekly call, write up the action items and email them to everyone on it.",
+      },
+      { id: "prompt-shop", text: "Build a one-page site for my workshop and take payments on it." },
+      { id: "prompt-free", text: "What can you do with my STACK account, and which parts cost money?" },
+    ],
+    apps: [
+      {
+        id: "app-getstack-mcp",
+        name: "STACK",
+        description:
+          "Communication, post, making, hiring, payments, a computer and memory for agents, over STACK's MCP server with browser sign-in.",
+        iconUrl: "https://getstack.run/apple-touch-icon.png",
+        server: {
+          name: "getstack",
+          transport: "http",
+          url: "https://mcp.getstack.run/mcp",
+          auth: [{ id: "getstack-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://getstack.run",
+    privacyPolicyUrl: "https://getstack.run/privacy",
+    termsUrl: "https://getstack.run/terms",
     skills: [],
   },
   gitbook: {

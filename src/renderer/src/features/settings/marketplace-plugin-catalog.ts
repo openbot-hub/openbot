@@ -5741,6 +5741,56 @@ const FUTU: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/futu",
 };
 
+const GETSTACK: MarketplacePluginDetail = {
+  id: "plugin-getstack",
+  slug: "getstack",
+  name: "STACK",
+  tagline: "Everything your agents need to do anything",
+  description:
+    "A STACK Account gives your agents everything they need to do real work, with one sign-in. They can email, call, text, send post and join meetings. They can order 3D prints and machined parts, hire people for jobs in the real world and buy things online. They can publish a website, take payments, run code on their own computer, use paid tools and remember what they learn. Each agent has its own identity, and you set what it can spend. 1,000 actions a month are free, with no card. Paid parts use credit that you add, from $5.",
+  category: "automation",
+  creatorName: "STACK",
+  iconUrl: "https://getstack.run/apple-touch-icon.png",
+  version: "1.0.0",
+  prompts: [
+    {
+      id: "prompt-errand",
+      text: "Find three plumbers, call each for a quote, book the cheapest and email me the time.",
+    },
+    {
+      id: "prompt-part",
+      text: "Get this part CNC-machined from my drawing, pay for it and text me the tracking number.",
+    },
+    { id: "prompt-hire", text: "Hire someone nearby to photograph this shop front today. Tell me the price first." },
+    { id: "prompt-meeting", text: "Join my weekly call, write up the action items and email them to everyone on it." },
+    { id: "prompt-shop", text: "Build a one-page site for my workshop and take payments on it." },
+    { id: "prompt-free", text: "What can you do with my STACK account, and which parts cost money?" },
+  ],
+  apps: [
+    {
+      id: "app-getstack-mcp",
+      name: "STACK",
+      description:
+        "Communication, post, making, hiring, payments, a computer and memory for agents, over STACK's MCP server with browser sign-in.",
+      iconUrl: "https://getstack.run/apple-touch-icon.png",
+      server: {
+        name: "getstack",
+        transport: "http",
+        url: "https://mcp.getstack.run/mcp",
+        auth: [{ id: "getstack-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://getstack.run",
+  privacyPolicyUrl: "https://getstack.run/privacy",
+  termsUrl: "https://getstack.run/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/getstack",
+};
+
 const GITBOOK: MarketplacePluginDetail = {
   id: "plugin-gitbook",
   slug: "gitbook",
@@ -11450,6 +11500,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   FOLK,
   FREEE,
   FUTU,
+  GETSTACK,
   GITBOOK,
   GODADDY,
   GOJIBERRY,
