@@ -6741,8 +6741,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     const subagentCall =
       update.sessionUpdate === "tool_call" && this.#flavor.subagentToolCallId?.test(update.toolCallId) === true;
-    if (!subagentCall && endsAnswerMarker(turn, update)) this.#settleAnswerMarker(thread, turn);
-    if (!subagentCall && turn.steerCut === "pending" && endsSteeredReply(turn, update))
+    const replyGoesOn = subagentCall && turn.text.length > turn.lastResponse.end;
+    if (!replyGoesOn && endsAnswerMarker(turn, update)) this.#settleAnswerMarker(thread, turn);
+    if (!replyGoesOn && turn.steerCut === "pending" && endsSteeredReply(turn, update))
       this.#closeReplyBeforeSteer(thread, turn);
     if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text") {
       if (turn.stoppedAtUsageLimit) return;
@@ -6933,7 +6934,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
       turn.allowEmptyTaskUpdate = false;
       turn.receivedOutput = true;
-      if (update.sessionUpdate === "tool_call" && !subagentCall) {
+      if (update.sessionUpdate === "tool_call" && !replyGoesOn) {
+        if (subagentCall) turn.answeredTextLength = turn.text.length;
         this.#completeThought(thread, turn);
         this.#completeAnswerBeforeWake(thread, turn);
         this.#completeMessage(thread, turn, "commentary");

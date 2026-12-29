@@ -201,6 +201,14 @@ serveFakeAcpAgent(
         sayStep(peer, sessionId, "def a():\n", codeSendsIds ? "step-1" : undefined);
         return;
       }
+      if (text === "report after a subagent") {
+        sayStep(peer, sessionId, "The helper works.", "step-1");
+        peer.update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
+        runSubagentCommand(peer, sessionId, "after-reply");
+        sayStep(peer, sessionId, "The helper is done.", "step-3");
+        answer(peer, request);
+        return;
+      }
       if (text === "explain") {
         open.set(sessionId, request);
         explaining.add(sessionId);
