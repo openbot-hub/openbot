@@ -118,6 +118,8 @@ export const messages = {
   "error.remote.tooManyStreams": "打开的主机流太多。",
   "error.remote.streamSocketFailed": "主机流套接字失败。",
   "error.remote.signalRecoveryFailed": "远程 Signal 恢复失败。",
+  "error.remote.hostConnectionServiceTimeout":
+    "此电脑未能及时连接到 OpenBot 连接服务。请检查网络连接、VPN 或代理，然后重试。",
   "error.remote.signalTimeout": "远程 Signal 连接超时。",
   "error.remote.serverConnectionReplaced": "服务器连接被新的连接取代。",
   "error.remote.selectedServerOffline": "所选服务器已离线。",
