@@ -2590,7 +2590,7 @@ export class ProviderRuntime implements ProviderPort {
   ) {
     const result = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
-        const cli = this.#cli.get(provider) ?? (yield* this.#resolveProviderCli(provider, { wake: true }));
+        const cli = this.#cli.get(provider) ?? (yield* this.#resolveProviderCli(provider));
         return yield* this.#withShortLivedClient(provider, cli, (client) =>
           client.request("account/read", { refreshToken: false }, accountReadDecoder(provider)),
         );
