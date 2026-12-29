@@ -407,7 +407,8 @@ export class VideoReader implements VideoReaderHost {
           }),
         catch: (error) => failure(ytDlpReason(error)),
       });
-    const { stdout } = yield* run(["--dump-single-json", "--", request.url], INFO_TIMEOUT_MS);
+    const readInfo = (args: string[]) => run([...args, "--dump-single-json", "--", request.url], INFO_TIMEOUT_MS);
+    const { stdout } = yield* readInfo(["--write-subs"]).pipe(Effect.catchTag("VideoReadFailed", () => readInfo([])));
     const decodedInfo = decodeInfo(stdout);
     if (Option.isNone(decodedInfo)) return yield* failure("OpenBot could not read the details of the video.");
     const info = decodedInfo.value;
