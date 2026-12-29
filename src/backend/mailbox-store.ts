@@ -836,6 +836,13 @@ export class MailboxStore {
     return delivery ? this.#context(delivery) : null;
   }
 
+  deliveriesForKeyPrefix(prefix: string): QueueDelivery[] {
+    return Object.entries(this.#state.idempotency)
+      .filter(([key]) => key.startsWith(prefix))
+      .flatMap(([, messageId]) => this.#deliveriesOfMessage(messageId))
+      .map((delivery) => this.#context(delivery).delivery);
+  }
+
   messagingOrigin(deliveryId: string): MessagingOrigin | null {
     const delivery = this.#deliveryById(deliveryId);
     const message = delivery ? this.#messageById(delivery.messageId) : undefined;

@@ -2316,7 +2316,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             { agentId, text, ...(taskId ? { taskId } : {}) },
             sender,
             undefined,
-            undefined,
+            workflowStepId && `workflow-step:${workflowStepId}:late-answer:${randomUUID()}`,
             false,
             false,
             undefined,
@@ -5029,7 +5029,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   closeWorkflowStepQuestions(workflowStepId: string): void {
     this.#attention.expireWorkflowStepQuestions(workflowStepId);
-    this.#routines.forgetStepDeliveries(workflowStepId);
   }
 
   workflowStepCard(workflowStepId: string): WorkflowStepCard | null {

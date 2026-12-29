@@ -340,7 +340,6 @@ export class RoutineScheduler implements RoutineDueSource {
   readonly #hooks: RoutineHooks;
   readonly #routines: AgentRoutineStore;
   readonly cards: RoutineCards;
-  readonly #earlierStepDeliveries = new Map<string, readonly string[]>();
   readonly #workflowRuns: WorkflowRunStore;
   readonly #waits: AgentWaits;
   readonly #deletionAgents = new Set<string>();
@@ -536,18 +535,12 @@ export class RoutineScheduler implements RoutineDueSource {
 
   continueWorkflowStep(stepId: string, deliveryId: string): boolean {
     const current = this.#workflowRuns.step(stepId)?.deliveryId;
-    if (!current || !this.#workflowRuns.replaceDelivery(stepId, current, deliveryId)) return false;
-    this.#earlierStepDeliveries.set(stepId, [...(this.#earlierStepDeliveries.get(stepId) ?? []), current]);
-    return true;
+    return current ? this.#workflowRuns.replaceDelivery(stepId, current, deliveryId) : false;
   }
 
   earlierStepDeliveries(deliveryId: string): readonly string[] {
     const step = this.#workflowRuns.runningAgentStep(deliveryId);
-    return (step && this.#earlierStepDeliveries.get(step.id)) ?? [];
-  }
-
-  forgetStepDeliveries(stepId: string): void {
-    this.#earlierStepDeliveries.delete(stepId);
+    return step ? this.#stepDeliveryIds(step.id).filter((id) => id !== deliveryId) : [];
   }
 
   answersWorkflowStep(deliveryId: string): boolean {
@@ -562,11 +555,19 @@ export class RoutineScheduler implements RoutineDueSource {
 
   #stepOfAnswer(deliveryId: string): string | null {
     if (this.#mailbox.getDelivery(deliveryId)?.delivery.sender.kind !== "user") return null;
-    const current = this.#workflowRuns.runningAgentStep(deliveryId);
-    if (current) return current.id;
-    for (const [stepId, deliveryIds] of this.#earlierStepDeliveries)
-      if (deliveryIds.includes(deliveryId) && this.workflowStepRuns(stepId)) return stepId;
-    return null;
+    const step = this.#workflowRuns
+      .openSteps()
+      .find(
+        ({ id, kind, status, deliveryId: current }) =>
+          kind === "agent" &&
+          status === "running" &&
+          (current === deliveryId || this.#stepDeliveryIds(id).includes(deliveryId)),
+      );
+    return step?.id ?? null;
+  }
+
+  #stepDeliveryIds(stepId: string): string[] {
+    return this.#mailbox.deliveriesForKeyPrefix(`workflow-step:${stepId}`).map(({ id }) => id);
   }
 
   answeredWorkflowStep(deliveryId: string): AnsweredWorkflowStep | null {
@@ -583,18 +584,15 @@ export class RoutineScheduler implements RoutineDueSource {
   }
 
   idleWorkflowStepOfTurn(turnId: string): string | null {
-    const stepId = this.workflowStepOfTurn(turnId);
-    const deliveryId = stepId && this.#workflowRuns.step(stepId)?.deliveryId;
-    return deliveryId && this.#mailbox.getDelivery(deliveryId)?.delivery.status === "completed" ? stepId : null;
+    const ended = this.#mailbox.findDeliveryByTurn(turnId)?.delivery.status === "completed";
+    return ended ? this.workflowStepOfTurn(turnId) : null;
   }
 
   #workflowStepOf(runId: string, agentId: string, deliveryId: string) {
     return this.#workflowRuns
       .agentStepsOf(runId, agentId)
       .find(
-        (candidate) =>
-          candidate.deliveryId === deliveryId ||
-          this.#mailbox.deliveryForKey(`workflow-step:${candidate.id}`)?.delivery.id === deliveryId,
+        (candidate) => candidate.deliveryId === deliveryId || this.#stepDeliveryIds(candidate.id).includes(deliveryId),
       );
   }
 

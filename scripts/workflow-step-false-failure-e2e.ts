@@ -146,14 +146,14 @@ const answer = (message) => {
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: config });
     case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
+    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } } });
     case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
     case "thread/turns/list":
     case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
     case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "turn/start": {
-      const turnId = "turn-" + (++turns);
+      const turnId = "turn-" + process.pid + "-" + (++turns);
       const text = (params.input || []).map((item) => item.text || "").join("\\n");
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
@@ -799,15 +799,17 @@ try {
     JSON.stringify(secondTurns),
   );
 
+  const followUpWaits = (asked: number) =>
+    waitFor("the follow-up card and the turn of the second answer", async () => {
+      const working = mailbox.unresolvedDeliveries().some(({ delivery }) => delivery.recipientAgentId === approver.id);
+      return !working && askedCards[asked + 2] !== undefined;
+    });
   const followUp = await startCard("answer that asks again", ASKS_AGAIN);
   const turnsBefore = startedTurns().length;
   await publish(followUp.requestId, FIRST_TITLE);
   await waitFor("the turn of the first answer", async () => startedTurns().length > turnsBefore);
   await publish(askedCards[followUp.asked + 1], SECOND_TITLE);
-  await waitFor("the follow-up card and the turn of the second answer", async () => {
-    const working = mailbox.unresolvedDeliveries().some(({ delivery }) => delivery.recipientAgentId === approver.id);
-    return !working && askedCards[followUp.asked + 2] !== undefined;
-  });
+  await followUpWaits(followUp.asked);
   await Effect.runPromise(workflows.sweep());
   const followUpRun = await followUp.read();
   pass(
@@ -843,15 +845,47 @@ try {
     JSON.stringify(askingEnds),
   );
 
+  const restart = async () => {
+    assert.ok(workflows);
+    await Effect.runPromise(workflows.close());
+    workflows = null;
+    await runCauseEffect(agents.stop());
+    database.close();
+    ({ database, store, mailbox, agents } = openServices());
+    await runCauseEffect(agents.initialize());
+    workflows = await openWorkflows();
+    await Effect.runPromise(workflows.sweep());
+  };
+  const answerFirst = async (asked: number) => {
+    const turnsBefore = startedTurns().length;
+    await publish(askedCards[asked], FIRST_TITLE);
+    await waitFor("the turn of the first answer", async () => startedTurns().length > turnsBefore);
+  };
+
+  const openSecond = await startCard("restart with one of two cards open", ASKS_TWICE);
+  await answerFirst(openSecond.asked);
+  await restart();
+  const openSecondEnd = await openSecond.ended();
+  pass(
+    "A restart that closes the second card fails the step while the first answer works",
+    unanswered(openSecondEnd),
+    JSON.stringify(openSecondEnd),
+  );
+
+  const openFollowUp = await startCard("restart with a new card open", ASKS_AGAIN);
+  await answerFirst(openFollowUp.asked);
+  await publish(askedCards[openFollowUp.asked + 1], SECOND_TITLE);
+  await followUpWaits(openFollowUp.asked);
+  await restart();
+  const openFollowUpEnd = await openFollowUp.ended();
+  pass(
+    "A restart that closes a new card of an earlier answer fails the step",
+    unanswered(openFollowUpEnd),
+    JSON.stringify(openFollowUpEnd),
+  );
+
   const restartCard = await startCard("restart");
-  await Effect.runPromise(workflows.close());
-  workflows = null;
-  await runCauseEffect(agents.stop());
-  database.close();
-  ({ database, store, mailbox, agents } = openServices());
-  await runCauseEffect(agents.initialize());
-  workflows = await openWorkflows();
-  await Effect.runPromise(workflows.sweep());
+  await restart();
   const restartEnd = await restartCard.ended();
   pass("A restart that closes the card fails the step", unanswered(restartEnd), JSON.stringify(restartEnd));
 

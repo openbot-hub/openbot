@@ -2600,7 +2600,10 @@ therefore has the task, the files and the earlier work of the step (`answeredWor
 only the answer. **Skip** sends a line that says that the user skipped the question. The answer always has a
 turn of its own (`RoutineScheduler.answersWorkflowStep`): it does not join another turn, and no message joins
 its turn, so two steps of one agent keep their own results. A step with two open cards waits for both. When the answer comes while an
-earlier turn of the step still works, **Stop** ends that turn too (`earlierStepDeliveries`). When a card
+earlier turn of the step still works, **Stop** ends that turn too (`earlierStepDeliveries`).
+The mailbox keeps the link between each answer and its step in the idempotency key of the answer
+(`workflow-step:<step>:late-answer:<id>`), so a card that the turn of an earlier answer asks also holds the
+step, and a restart finds it. When a card
 closes with no answer (the user writes in the chat, the context is cleared, or OpenBot restarts), the step
 fails with `error.workflow.questionClosed`, so the text of an agent that still waits does not go to the next
 step. `BootRecovery` finds these steps after a restart. A question of another step or chat does not close the
