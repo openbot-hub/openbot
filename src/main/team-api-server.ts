@@ -474,6 +474,7 @@ import {
   QUEUE_HOLD_SIGN_IN_CAPABILITY,
   QUEUE_HOLD_WORK_CAPABILITY,
 } from "@openbot/contracts/team-protocol/queue-hold-v1";
+import { QUEUE_REQUEST_OUTCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-request-outcome-v1";
 import { QUEUE_WELCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import { TEAM_REASONING_EFFORTS_CAPABILITY } from "@openbot/contracts/team-protocol/reasoning-efforts-v1";
 import {
@@ -3918,6 +3919,7 @@ export class TeamApiServer {
       queueHoldSignIn: route.capabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
       queueHoldWork: route.capabilities.has(QUEUE_HOLD_WORK_CAPABILITY),
       queueWelcome: route.capabilities.has(QUEUE_WELCOME_CAPABILITY),
+      queueRequestOutcome: route.capabilities.has(QUEUE_REQUEST_OUTCOME_CAPABILITY),
     };
     const projected = Boolean(
       status < 400 && route.hiddenAgentIds && (route.protocol < 8 || route.hiddenAgentIds.size > 0),

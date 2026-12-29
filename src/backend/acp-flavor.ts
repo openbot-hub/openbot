@@ -307,6 +307,7 @@ export interface AcpFlavor {
   mcpListedBeforeOpenReply?: true;
   openWaitEnded?(error: unknown): boolean;
   mcpListLimit?: { ms: number; since: string };
+  openBotToolsUnreached?(provider: string): string;
   relayStdioMcpServers?: true | "unconfined" | "unconfined-working-directory";
   retriesRefusedRequestsTyped?: true;
   mcpServerFailure?(method: string, params: DynamicRecord): AcpMcpServerFailure | null;
@@ -1230,8 +1231,19 @@ const CUSTOM_HERMES_FLAVOR: AcpFlavor = {
     customReportedFailure(answer, response, redact) ?? hermesReportedFailure(answer, response, redact),
 };
 
+const GENERIC_CUSTOM_ACP_FLAVOR: AcpFlavor = {
+  ...CUSTOM_ACP_FLAVOR,
+  openBotToolsUnreached: (provider) => sourceText("error.provider.acpToolsUnreached", { provider }),
+};
+
+const WSL_CUSTOM_ACP_FLAVOR: AcpFlavor = {
+  ...CUSTOM_ACP_FLAVOR,
+  openBotToolsUnreached: (provider) => sourceText("error.provider.acpToolsUnreachedWsl", { provider }),
+};
+
 const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
   omp: OMP_ACP_FLAVOR,
+  wsl: WSL_CUSTOM_ACP_FLAVOR,
   agy: CUSTOM_ANTIGRAVITY_FLAVOR,
   antigravity: CUSTOM_ANTIGRAVITY_FLAVOR,
   "antigravity-acp": CUSTOM_ANTIGRAVITY_FLAVOR,
@@ -1277,7 +1289,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
 };
 
 export function customAgentFlavor(command: string): AcpFlavor {
-  return CUSTOM_AGENT_FLAVORS[customAgentCommandName(command)] ?? CUSTOM_ACP_FLAVOR;
+  return CUSTOM_AGENT_FLAVORS[customAgentCommandName(command)] ?? GENERIC_CUSTOM_ACP_FLAVOR;
 }
 
 const FAILURE_DETAIL_LIMIT = 200;

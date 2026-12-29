@@ -7,10 +7,10 @@ import type { SidebarAgentWait } from "../sidebar/sidebar-agent-states";
 import { SIDEBAR_WAIT_ACTION, SIDEBAR_WAIT_TITLE, sidebarUsageResetTime } from "../sidebar/sidebar-filtering";
 import { createTaskListPlayState, TaskListHeader, TaskMark, type TaskMarkState } from "./TaskList";
 
-export type AwaitingReplyState = "asked" | "working" | "replied" | "failed" | "stopped";
+export type AwaitingReplyState = "asked" | "working" | "replied" | "failed" | "interrupted" | "stopped";
 
 export function awaitingReplyEnded(state: AwaitingReplyState): boolean {
-  return state === "replied" || state === "failed" || state === "stopped";
+  return state === "replied" || state === "failed" || state === "interrupted" || state === "stopped";
 }
 
 export interface AwaitingReplyItem {
@@ -53,6 +53,7 @@ const MARK_STATE: Record<AwaitingReplyState, TaskMarkState> = {
   working: "active",
   replied: "done",
   failed: "failed",
+  interrupted: "failed",
   stopped: "failed",
 };
 
@@ -61,6 +62,7 @@ const STATE_LABEL = {
   working: "chat.awaiting.state.working",
   replied: "chat.awaiting.state.replied",
   failed: "chat.awaiting.state.failed",
+  interrupted: "chat.awaiting.state.interrupted",
   stopped: "chat.awaiting.state.stopped",
 } as const;
 
@@ -129,7 +131,7 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
   const steerAction = (item: AwaitingReplyItem) => {
     const deliveryId = item.deliveryId;
     const steer = props.onSteer;
-    if (item.state !== "replied" || !deliveryId || !steer) return undefined;
+    if (!awaitingReplyEnded(item.state) || !deliveryId || !steer) return undefined;
     return () => steer(deliveryId);
   };
   const stopAction = (item: AwaitingReplyItem) => {
@@ -139,7 +141,7 @@ function AwaitingReplyList(props: AwaitingReplyListProps) {
   };
   const settled = () => props.items.every((item) => awaitingReplyEnded(item.state));
   const stopIcon = () => props.stopDisplay === "icon";
-  const failed = () => props.items.filter((item) => item.state === "failed").length;
+  const failed = () => props.items.filter((item) => item.state === "failed" || item.state === "interrupted").length;
   const ended = () => failed() > 0 && done() + failed() === total();
   const title = () => {
     if (ended() || (settled() && done() < total())) return t("chat.awaiting.ended");

@@ -267,6 +267,7 @@ describe("mcpSecretValues", () => {
         setThreadId: () => {},
         linkChildSession: () => {},
         reached: () => false,
+        reachedNone: () => true,
         dropped: () => false,
         unlistedSince: () => false,
         listedWithin: () => false,

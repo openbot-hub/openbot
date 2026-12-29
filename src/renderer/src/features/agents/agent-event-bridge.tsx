@@ -35,6 +35,7 @@ import { flush, onSettled } from "solid-js";
 import { agentBackdropPages, showNewAgentBackdrop } from "../../agent-backdrops";
 import { withoutAgent } from "../../app-message-projection";
 import { playCompletionSoundForAgentEvent } from "../../completion-sound";
+import { onNextFrame } from "../../delta-frame";
 import { rendererPerfCount } from "../../perf-count";
 import { usePlatform } from "../../platform";
 import { useProviders } from "../../providers";
@@ -229,6 +230,23 @@ export function AgentEventBridge() {
   const askedDuringPromptListRead = new Set<string>();
   let modelRead: "idle" | "reading" | "again" = "idle";
 
+  const queuedSteps: (Extract<AgentEvent, { type: "agent-task-step" }> & { at: number })[] = [];
+  let stopStepFrame: (() => void) | undefined;
+
+  function applyQueuedSteps(): void {
+    stopStepFrame?.();
+    stopStepFrame = undefined;
+    const steps = queuedSteps.splice(0);
+    if (steps.length === 0) return;
+    setTurnStepLines((current) =>
+      steps.reduce(
+        (lines, { turnId, detail, error, at, step, callId }) =>
+          appendTurnStepLine(lines, turnId, detail, error, at, step, callId),
+        current,
+      ),
+    );
+  }
+
   function handleAgentEvent(event: AgentEvent) {
     if (
       event.type === "conversation" ||
@@ -373,12 +391,12 @@ export function AgentEventBridge() {
         );
         return;
       case "agent-task-step": {
-        const { turnId, step, error, callId } = event;
-        const detail = cleanAgentMessageText(event.detail);
-        setTurnStepLines((current) => appendTurnStepLine(current, turnId, detail, error, Date.now(), step, callId));
+        queuedSteps.push({ ...event, detail: cleanAgentMessageText(event.detail), at: Date.now() });
+        stopStepFrame ??= onNextFrame(applyQueuedSteps);
         return;
       }
       case "running-turn-steps":
+        applyQueuedSteps();
         setTurnStepLines((current) => withRunningTurnSteps(current, event));
         return;
       case "agent-tasks-changed":
@@ -868,6 +886,8 @@ export function AgentEventBridge() {
       promptListScope += 1;
       unsubscribe();
       stopSync();
+      stopStepFrame?.();
+      queuedSteps.length = 0;
       syncedReloads.clear();
       setAgentSpeechVoices(undefined);
       setVoiceSettingOpener(undefined);

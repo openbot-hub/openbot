@@ -265,6 +265,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
         if (conversation.agentId === snapshot.agentId && !ids.has(taskId)) {
           delete current.conversations[taskId];
           delete current.history[taskId];
+          queuedConversations.delete(taskId);
           hidden.delete(taskId);
           newestMessages.delete(taskId);
         }
@@ -429,7 +430,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
   }
 
   async function readPartAgain(agentId: string, taskId: string): Promise<void> {
-    flushDeltas();
+    flushUpdates();
     const read = port().readTaskAround;
     const messages = state.conversations[taskId]?.messages ?? [];
     if (messages.length === 0) return;
@@ -504,7 +505,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
   }
 
   async function loadLatest(agentId: string, taskId: string): Promise<void> {
-    flushDeltas();
+    flushUpdates();
     const history = state.history[taskId];
     if (!history?.hasNewer || history.loadingLatest) return;
     const request = (readRequests.get(taskId) ?? 0) + 1;
@@ -534,42 +535,45 @@ export function createAgentTasks(options: AgentTasksOptions) {
   }
 
   const queuedDeltas: Extract<AgentTaskEvent, { type: "agent-task-conversation-delta" }>[] = [];
-  let stopDeltaFrame: (() => void) | null = null;
-  function cancelDeltaFrame(): void {
-    stopDeltaFrame?.();
-    stopDeltaFrame = null;
+  const queuedConversations = new Map<string, ConversationSnapshot>();
+  let stopUpdateFrame: (() => void) | null = null;
+  function cancelUpdateFrame(): void {
+    stopUpdateFrame?.();
+    stopUpdateFrame = null;
   }
-  function scheduleDeltaFlush(): void {
-    stopDeltaFrame ??= onNextFrame(flushDeltas);
+  function scheduleUpdates(): void {
+    stopUpdateFrame ??= onNextFrame(flushUpdates);
   }
   onCleanup(() => {
-    cancelDeltaFrame();
+    cancelUpdateFrame();
     queuedDeltas.length = 0;
+    queuedConversations.clear();
   });
 
-  function flushDeltas(): void {
-    cancelDeltaFrame();
-    if (!scopeIsCurrent() || queuedDeltas.length === 0) {
-      queuedDeltas.length = 0;
-      return;
-    }
+  function flushUpdates(): void {
+    cancelUpdateFrame();
+    const conversations = [...queuedConversations];
     const batch = queuedDeltas.splice(0);
-    const merged = joinConsecutiveDeltas(
-      batch,
-      (event) => {
-        const stored = state.conversations[event.taskId];
-        return Boolean(stored && event.revision > stored.revision && !state.history[event.taskId]?.hasNewer);
-      },
-      (event) => event.taskId,
-      (previous, event) =>
-        previous.taskId === event.taskId && previous.turnId === event.turnId && previous.messageId === event.messageId,
-    );
-    if (merged.length === 0) return;
+    queuedConversations.clear();
+    if (!scopeIsCurrent()) return;
+    for (const [taskId, snapshot] of conversations) applyConversation(taskId, snapshot);
+    if (batch.length === 0) return;
     setState((current) => {
+      const merged = joinConsecutiveDeltas(
+        batch,
+        (event) => {
+          const stored = current.conversations[event.taskId];
+          return Boolean(stored && event.revision > stored.revision && !current.history[event.taskId]?.hasNewer);
+        },
+        (event) => event.taskId,
+        (previous, event) =>
+          previous.taskId === event.taskId &&
+          previous.turnId === event.turnId &&
+          previous.messageId === event.messageId,
+      );
       for (const event of merged) {
         const conversation = current.conversations[event.taskId];
-        if (!conversation || event.revision <= conversation.revision || current.history[event.taskId]?.hasNewer)
-          continue;
+        if (!conversation) continue;
         conversation.revision = event.revision;
         const existing = conversation.messages.find((message) => message.id === event.messageId);
         if (existing) {
@@ -592,13 +596,37 @@ export function createAgentTasks(options: AgentTasksOptions) {
   }
 
   function applyDelta(event: Extract<AgentTaskEvent, { type: "agent-task-conversation-delta" }>): void {
-    const stored = state.conversations[event.taskId];
-    if (!stored || event.revision <= stored.revision || state.history[event.taskId]?.hasNewer) return;
+    const queued = queuedConversations.get(event.taskId);
+    const known = queued ?? state.conversations[event.taskId];
+    if (!known || event.revision <= known.revision || (!queued && state.history[event.taskId]?.hasNewer)) return;
     queuedDeltas.push(event);
-    scheduleDeltaFlush();
+    scheduleUpdates();
+  }
+
+  function queueConversation(taskId: string, snapshot: ConversationSnapshot): void {
+    if (state.history[taskId]?.hasNewer) {
+      flushUpdates();
+      applyConversation(taskId, snapshot);
+      return;
+    }
+    const queued = queuedConversations.get(taskId);
+    if (queued && snapshot.revision < queued.revision) return;
+    queuedConversations.set(taskId, snapshot);
+    scheduleUpdates();
+  }
+
+  function turnChangedWithQueuedConversation(snapshot: AgentTasksSnapshot): boolean {
+    if (queuedConversations.size === 0) return false;
+    const stored = state.snapshots[snapshot.agentId]?.tasks;
+    return snapshot.tasks.some(
+      (task) =>
+        queuedConversations.has(task.id) &&
+        stored?.find((held) => held.id === task.id)?.activeTurnId !== task.activeTurnId,
+    );
   }
 
   function applyTasksChanged(snapshot: AgentTasksSnapshot): void {
+    if (untrack(() => turnChangedWithQueuedConversation(snapshot))) flushUpdates();
     const stored = untrack(() => state.snapshots[snapshot.agentId]);
     const known = stored && untrack(branchable) ? new Set(stored.tasks.map((task) => task.id)) : undefined;
     const before = stored ? untrack(() => unreadKey(stored)) : undefined;
@@ -667,10 +695,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
     if (event.type === "agent-tasks-changed") applyTasksChanged(event.snapshot);
     else if (event.type === "agent-thread-reads-changed") loadUnread(event.agentId);
     else if (event.type === "agent-thread-requests-changed") applyRequestsChanged(event.requests);
-    else if (event.type === "agent-task-conversation") {
-      flushDeltas();
-      applyConversation(event.taskId, event.snapshot);
-    } else applyDelta(event);
+    else if (event.type === "agent-task-conversation") queueConversation(event.taskId, event.snapshot);
+    else applyDelta(event);
   }
 
   function loadTasks(agentId: string): Promise<boolean> {
@@ -780,7 +806,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
   });
 
   function openTask(agentId: string, taskId: string, openingChat = true): void {
-    flushDeltas();
+    flushUpdates();
     if (!openingChat) {
       if (readingPreviews.has(taskId)) return;
       readingPreviews.add(taskId);
@@ -1073,6 +1099,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
       delete current.history[taskId];
     });
     updateArchivedPage(agentId, taskId, (tasks) => tasks.filter((task) => task.id !== taskId));
+    queuedConversations.delete(taskId);
     hidden.delete(taskId);
     newestMessages.delete(taskId);
     return true;
@@ -1082,6 +1109,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     if (!messageDeletable()) throw new Error(currentText().t("error.team.messageDeleteUnsupported"));
     await port().deleteTaskMessage({ agentId, taskId, messageId });
     if (!scopeIsCurrent()) return;
+    flushUpdates();
     setState((current) => {
       const conversation = current.conversations[taskId];
       if (conversation) conversation.messages = conversation.messages.filter((message) => message.id !== messageId);
@@ -1121,7 +1149,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
 
   const aroundRequests = new Map<string, number>();
   async function loadMessage(agentId: string, taskId: string, messageId: string): Promise<boolean> {
-    flushDeltas();
+    flushUpdates();
     const has = (messages: readonly { id: string }[]) => messages.some((message) => message.id === messageId);
     const loaded = () => has(state.conversations[taskId]?.messages ?? []);
     if (loaded()) return true;

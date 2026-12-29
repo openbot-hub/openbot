@@ -44,6 +44,7 @@ export interface McpEndpoint {
   url: string;
   authorization: string | null;
   proxied: boolean;
+  signInEnded?: () => boolean;
 }
 
 export interface McpEndpointRefusal {
@@ -110,6 +111,7 @@ export type UsableMcpServer =
       url: string;
       authorization: string | null;
       proxied: boolean;
+      signInEnded?: () => boolean;
       error?: undefined;
       reason?: undefined;
     }

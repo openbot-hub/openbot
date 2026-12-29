@@ -53,6 +53,7 @@ export interface AcpConnectionOptions {
   label(): string;
   redact(text: string): string;
   consume?: ((message: unknown) => boolean) | undefined;
+  historyBackpressure?: () => Promise<void> | undefined;
   retriesRefusedRequestsTyped?: boolean | undefined;
   diagnostic(message: string, origin: DiagnosticOrigin): void;
   exit(error: Error): void;
@@ -180,15 +181,23 @@ export class AcpConnection {
         return error;
       }),
     );
+    const { consume, historyBackpressure } = this.options;
+    const input = Readable.toWeb(stdout, { strategy: { highWaterMark: 1 } });
     const wire = ndJsonStream(
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: Node and DOM declare the same Web Stream ABI with incompatible generic variance.
       Writable.toWeb(child.stdin) as unknown as WritableStream<Uint8Array>,
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: Node and DOM declare the same Web Stream ABI with incompatible generic variance.
-      Readable.toWeb(stdout) as unknown as ReadableStream<Uint8Array>,
+      (input as unknown as ReadableStream<Uint8Array>).pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            controller.enqueue(chunk);
+            return historyBackpressure?.();
+          },
+        }),
+      ),
       { maxMessageBytes: PROVIDER_LINE_LIMIT_BYTES },
     );
     const lines = this.options.retriesRefusedRequestsTyped ? retryRefusedRequestsTyped(wire) : wire;
-    const consume = this.options.consume;
     const stream = consume
       ? {
           writable: lines.writable,
@@ -196,6 +205,7 @@ export class AcpConnection {
             new TransformStream({
               transform(message, controller) {
                 if (!consume(message)) controller.enqueue(message);
+                return historyBackpressure?.();
               },
             }),
           ),
