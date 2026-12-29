@@ -27,12 +27,12 @@ function decodeAvatar(value: unknown): NotificationAvatar | null {
   return { serverId: value.serverId, id: value.id, avatar: value.avatar };
 }
 
-export function readNotificationAvatars(): NotificationAvatar[] {
+export async function readNotificationAvatars(): Promise<NotificationAvatar[]> {
   if (!notificationAvatarsSupported) return [];
   try {
     const file = new File(Paths.document, INDEX_FILE);
     if (!file.exists) return [];
-    const value = JSON.parse(file.textSync());
+    const value = JSON.parse(await file.text());
     if (!isDynamicRecord(value) || value.version !== 1 || !Array.isArray(value.agents)) return [];
     return value.agents.flatMap((agent: unknown) => decodeAvatar(agent) ?? []);
   } catch {
@@ -41,25 +41,47 @@ export function readNotificationAvatars(): NotificationAvatar[] {
 }
 
 let writtenIndex: string | null = null;
+let queuedIndex: string | null = null;
+let writeGeneration = 0;
+let writeChain: Promise<void> = Promise.resolve();
 
-export function writeNotificationAvatars(
+export function syncNotificationAvatarFiles(
   index: readonly NotificationAvatar[],
   agents: readonly AvatarFileAgent[],
 ): void {
-  const text = JSON.stringify({ version: 1, agents: index });
-  if (!notificationAvatarsSupported || text === writtenIndex) return;
+  if (!notificationAvatarsSupported) return;
   try {
     const named = new Set(index.map((agent) => agent.avatar));
     syncAvatarFolder(new Directory(Paths.document, AVATAR_FOLDER), named, agents, AVATAR_PIXELS, "Notification avatar");
-    new File(Paths.document, INDEX_FILE).writeSync(text);
-    writtenIndex = text;
   } catch (error) {
     supportLog.add("warn", "app", `Notification avatars not saved: ${supportLogValue(error)}`);
   }
 }
 
+export function writeNotificationAvatars(index: readonly NotificationAvatar[]): Promise<void> {
+  const text = JSON.stringify({ version: 1, agents: index });
+  if (!notificationAvatarsSupported || (text === writtenIndex && text === queuedIndex)) return Promise.resolve();
+  const generation = writeGeneration;
+  queuedIndex = text;
+  const write = writeChain.then(async () => {
+    if (generation !== writeGeneration || text === writtenIndex) return;
+    try {
+      await new File(Paths.document, INDEX_FILE).write(text);
+      if (generation === writeGeneration) writtenIndex = text;
+    } catch (error) {
+      if (queuedIndex === text) queuedIndex = null;
+      supportLog.add("warn", "app", `Notification avatars not saved: ${supportLogValue(error)}`);
+    }
+  });
+  writeChain = write;
+  return write;
+}
+
 export function resetNotificationAvatars(): void {
   writtenIndex = null;
+  queuedIndex = null;
+  writeGeneration += 1;
+  const resetGeneration = writeGeneration;
   if (!notificationAvatarsSupported) return;
   try {
     const file = new File(Paths.document, INDEX_FILE);
@@ -69,4 +91,11 @@ export function resetNotificationAvatars(): void {
   } catch (error) {
     supportLog.add("warn", "app", `Notification avatars not removed: ${supportLogValue(error)}`);
   }
+  writeChain = writeChain.then(() => {
+    if (resetGeneration !== writeGeneration) return;
+    try {
+      const file = new File(Paths.document, INDEX_FILE);
+      if (file.exists) file.delete();
+    } catch {}
+  });
 }

@@ -23,7 +23,11 @@ import {
   type RemoteDesktopRelayEvent,
 } from "@/features/remote-desktop/model/remote-desktop-relay";
 import { supportLog } from "@/features/support/model/support-log";
-import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
+import {
+  getLiveVoiceWebRtc,
+  hasWebRtcNativeModule,
+  type LiveVoiceWebRtcModule,
+} from "@/features/voice/model/live-voice-webrtc";
 import { countQueuedBytes } from "@/features/workspace/model/channel-send-queue";
 import { trackFileChannel } from "@/features/workspace/model/file-packets";
 import { referencedError } from "@/features/workspace/model/referenced-error";
@@ -59,9 +63,9 @@ export interface NativeTeamTransport {
   close(options: { keepsSession: boolean }): void;
 }
 
-export const nativeTeamTransportAvailable = liveVoiceWebRtc !== null;
+export const nativeTeamTransportAvailable = hasWebRtcNativeModule;
 
-function installRuntime(webrtc: NonNullable<typeof liveVoiceWebRtc>): void {
+function installRuntime(webrtc: LiveVoiceWebRtcModule): void {
   const runtime: { crypto?: object; RTCPeerConnection?: unknown; TextDecoder?: unknown } = globalThis;
   const crypto: { getRandomValues?: unknown } = runtime.crypto ?? {};
   if (typeof crypto.getRandomValues !== "function")
@@ -111,7 +115,7 @@ export function createNativeTeamTransport(
   handlers: { current: NativeTeamTransportHandlers },
   options: { endsSession: boolean },
 ): NativeTeamTransport | null {
-  const webrtc = liveVoiceWebRtc;
+  const webrtc = getLiveVoiceWebRtc();
   if (!webrtc) return null;
   installRuntime(webrtc);
   let closed = false;

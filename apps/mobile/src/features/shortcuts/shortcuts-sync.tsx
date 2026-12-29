@@ -1,5 +1,6 @@
 import type { RemoteWorkspacePreferences } from "@openbot/team-client";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppState } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { useAppLock } from "@/features/app-lock/model/app-lock";
 import { appLockEnabled } from "@/features/app-lock/model/app-lock-storage";
@@ -11,6 +12,7 @@ import { loadShortcutAgent, shortcutAccountKey, useShortcutAgent } from "./model
 import {
   lockShortcutDirectory,
   readShortcutDirectory,
+  type SavedShortcutDirectory,
   type ShortcutDirectory,
   type ShortcutDirectoryAgent,
   writeShortcutDirectory,
@@ -18,6 +20,8 @@ import {
 import { ShortcutSendHandler } from "./shortcut-send";
 import { shortcutsSupported } from "./shortcuts-native";
 import { useBackgroundVoiceReady } from "./use-background-voice-ready";
+
+const WRITE_DELAY_MS = 500;
 
 interface ShortcutsSyncProps {
   apiUrl: string;
@@ -52,10 +56,28 @@ function ShortcutsDirectorySync({
   const { t } = useText();
   const accent = String(useCSSVariable("--openbot-accent"));
   const locked = useAppLock((state) => state.status !== "ready" || appLockEnabled(state.config));
-  const [saved] = useState(() => readShortcutDirectory(apiUrl, userId));
+  const [savedState, setSavedState] = useState<{ ready: boolean; data: SavedShortcutDirectory | null }>({
+    ready: false,
+    data: null,
+  });
+  const saved = savedState.data;
+  const pendingWrite = useRef<ShortcutDirectory | null>(null);
+  const writeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const target = useShortcutAgent((state) => state.target);
   const targetReady = useShortcutAgent((state) => state.account === shortcutAccountKey(apiUrl, userId));
   const voiceReady = useBackgroundVoiceReady() ?? saved?.voiceReady;
+
+  useEffect(() => {
+    let cancelled = false;
+    setSavedState({ ready: false, data: null });
+    void readShortcutDirectory(apiUrl, userId).then((loaded) => {
+      if (cancelled) return;
+      setSavedState({ ready: true, data: loaded });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiUrl, userId]);
 
   const text = useMemo(
     () => ({
@@ -87,7 +109,7 @@ function ShortcutsDirectorySync({
   );
 
   const directory = useMemo((): ShortcutDirectory | null => {
-    if (!targetReady || (!serversReady && agents.length === 0)) return null;
+    if (!savedState.ready || !targetReady || (!serversReady && agents.length === 0)) return null;
     const listed: ShortcutDirectoryAgent[] = [];
     let chosen: ShortcutDirectoryAgent | null = null;
     const isTarget = (agent: Pick<ShortcutDirectoryAgent, "serverId" | "id">) =>
@@ -124,6 +146,7 @@ function ShortcutsDirectorySync({
       ...(voiceReady === undefined ? {} : { voiceReady }),
     };
   }, [
+    savedState.ready,
     serversReady,
     targetReady,
     servers,
@@ -139,13 +162,45 @@ function ShortcutsDirectorySync({
     voiceReady,
   ]);
 
+  const flushWrite = useCallback(() => {
+    if (writeTimer.current !== null) {
+      clearTimeout(writeTimer.current);
+      writeTimer.current = null;
+    }
+    const nextDirectory = pendingWrite.current;
+    if (!nextDirectory) return;
+    pendingWrite.current = null;
+    void writeShortcutDirectory(nextDirectory);
+  }, []);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") flushWrite();
+    });
+    return () => {
+      subscription.remove();
+      if (writeTimer.current !== null) {
+        clearTimeout(writeTimer.current);
+        writeTimer.current = null;
+      }
+      pendingWrite.current = null;
+    };
+  }, [flushWrite]);
+
   useEffect(() => {
     if (!directory) {
+      pendingWrite.current = null;
+      if (writeTimer.current !== null) {
+        clearTimeout(writeTimer.current);
+        writeTimer.current = null;
+      }
       if (locked) lockShortcutDirectory();
       return;
     }
-    writeShortcutDirectory(directory);
-  }, [directory, locked]);
+    pendingWrite.current = directory;
+    if (writeTimer.current !== null) clearTimeout(writeTimer.current);
+    writeTimer.current = setTimeout(flushWrite, WRITE_DELAY_MS);
+  }, [directory, locked, flushWrite]);
 
   return null;
 }

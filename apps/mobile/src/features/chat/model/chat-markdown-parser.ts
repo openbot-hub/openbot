@@ -62,12 +62,33 @@ const options: MarkedExtension = {
     },
   ],
 };
-const markdown = new Marked(options, chatMathMarked, markedCjkFriendly());
-const markdownWithoutMath = new Marked(options, markedCjkFriendly());
-const replyMarkdown = new Marked(options, chatMathMarked, markedCjkFriendly(), replyTables);
+let cjkFriendly: MarkedExtension | undefined;
+let markdownInstance: Marked | undefined;
+let markdownWithoutMathInstance: Marked | undefined;
+let replyMarkdownInstance: Marked | undefined;
+
+function getCjkFriendly(): MarkedExtension {
+  cjkFriendly ??= markedCjkFriendly();
+  return cjkFriendly;
+}
+
+function getMarkdown(): Marked {
+  markdownInstance ??= new Marked(options, chatMathMarked, getCjkFriendly());
+  return markdownInstance;
+}
+
+function getMarkdownWithoutMath(): Marked {
+  markdownWithoutMathInstance ??= new Marked(options, getCjkFriendly());
+  return markdownWithoutMathInstance;
+}
+
+function getReplyMarkdown(): Marked {
+  replyMarkdownInstance ??= new Marked(options, chatMathMarked, getCjkFriendly(), replyTables);
+  return replyMarkdownInstance;
+}
 
 export function parseChatMarkdownDocument(body: string, math = true): TokensList {
-  return (math ? markdown : markdownWithoutMath).lexer(body);
+  return (math ? getMarkdown() : getMarkdownWithoutMath()).lexer(body);
 }
 
 const MAX_STREAMING_BODIES = 8;
@@ -77,7 +98,7 @@ interface StreamingBody extends StreamedMarkdown {
 const streamingBodies: StreamingBody[] = [];
 
 export function parseStreamingChatMarkdown(source: string, looseTables = false, agentReply = false): TokensList {
-  const parser = looseTables ? replyMarkdown : markdown;
+  const parser = looseTables ? getReplyMarkdown() : getMarkdown();
   const body = source.replace(/\r\n?/gu, "\n");
   let index = -1;
   for (const [candidate, entry] of streamingBodies.entries()) {
@@ -128,7 +149,7 @@ export function parseFinishedChatMarkdown(body: string, looseTables = false, age
     parsedBodies.set(key, cached);
     return cached;
   }
-  const parser = math ? (looseTables ? replyMarkdown : markdown) : markdownWithoutMath;
+  const parser = math ? (looseTables ? getReplyMarkdown() : getMarkdown()) : getMarkdownWithoutMath();
   const tokens = (agentReply ? lexWrappedReply(parser, body) : undefined) ?? parser.lexer(body);
   const oldest = parsedBodies.keys().next().value;
   if (parsedBodies.size >= MAX_CACHED_BODIES && oldest !== undefined) parsedBodies.delete(oldest);
@@ -137,11 +158,11 @@ export function parseFinishedChatMarkdown(body: string, looseTables = false, age
 }
 
 export function parseInlineChatMarkdown(body: string, math = true): Token[] {
-  const parser = math ? markdown : markdownWithoutMath;
+  const parser = math ? getMarkdown() : getMarkdownWithoutMath();
   const tokens = new parser.Lexer(parser.defaults).inlineTokens(body);
   return [{ type: "paragraph", raw: body, text: body, tokens }];
 }
 
 export function walkChatMarkdown(tokens: Token[], visit: (token: Token) => void): void {
-  void markdown.walkTokens(tokens, visit);
+  void getMarkdown().walkTokens(tokens, visit);
 }

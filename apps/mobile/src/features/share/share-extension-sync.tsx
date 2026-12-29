@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppState } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { useAppLock } from "@/features/app-lock/model/app-lock";
 import { appLockEnabled } from "@/features/app-lock/model/app-lock-storage";
@@ -11,14 +12,19 @@ import {
   forgetShareTargets,
   lockShareExtension,
   readShareExtensionTargets,
+  type SavedShareTargets,
   type ShareExtensionAgent,
   type ShareExtensionChannel,
   type ShareExtensionDirectory,
   setShareExtensionSession,
   shareAvatarName,
   shareConversationId,
+  syncShareExtensionAvatars,
   writeShareExtensionDirectory,
 } from "./model/share-extension";
+
+const WRITE_DELAY_MS = 500;
+const AVATAR_DELAY_MS = 2_500;
 
 interface ShareExtensionSyncProps {
   apiUrl: string;
@@ -42,13 +48,32 @@ export function ShareExtensionSync({
   const { t } = useText();
   const accent = String(useCSSVariable("--openbot-accent"));
   const locked = useAppLock((state) => state.status !== "ready" || appLockEnabled(state.config));
-  const [saved] = useState(() => readShareExtensionTargets(apiUrl, userId) ?? { agents: [], channels: [] });
-  const offered = useRef(new Set(saved.agents.map((agent) => shareConversationId(agent.serverId, agent.id))));
+  const [saved, setSaved] = useState<SavedShareTargets | null>(null);
+  const offered = useRef(new Set<string>());
+  const pendingWrite = useRef<ShareExtensionDirectory | null>(null);
+  const writeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingAvatars = useRef<{ directory: ShareExtensionDirectory; agents: readonly MobileAgent[] } | null>(null);
+  const avatarTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const avatarsSynced = useRef(false);
   const lastTarget = useLastShareTarget(apiUrl, userId);
   const channels = useShareChannels(
     channelStore,
     servers.map((server) => server.id),
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    setSaved(null);
+    void readShareExtensionTargets(apiUrl, userId).then((loaded) => {
+      if (cancelled) return;
+      const targets = loaded ?? { agents: [], channels: [] };
+      offered.current = new Set(targets.agents.map((agent) => shareConversationId(agent.serverId, agent.id)));
+      setSaved(targets);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiUrl, userId]);
 
   useEffect(() => {
     setShareExtensionSession({ apiUrl, userId, sessionToken });
@@ -75,7 +100,7 @@ export function ShareExtensionSync({
   );
 
   const directory = useMemo((): ShareExtensionDirectory | null => {
-    if (!serversReady) return null;
+    if (!serversReady || !saved) return null;
     const reachable = servers.filter((server) => server.publicKey);
     const offeredAgents: ShareExtensionAgent[] = [];
     const offeredChannels: ShareExtensionChannel[] = [];
@@ -117,16 +142,82 @@ export function ShareExtensionSync({
     };
   }, [serversReady, servers, agents, channels, saved, apiUrl, userId, locked, lastTarget, text, accent]);
 
+  const flushWrite = useCallback(() => {
+    if (writeTimer.current !== null) {
+      clearTimeout(writeTimer.current);
+      writeTimer.current = null;
+    }
+    const nextDirectory = pendingWrite.current;
+    if (!nextDirectory) return;
+    pendingWrite.current = null;
+    void writeShareExtensionDirectory(nextDirectory);
+    const next = new Set(nextDirectory.agents.map((agent) => shareConversationId(agent.serverId, agent.id)));
+    forgetShareTargets([...offered.current].filter((id) => !next.has(id)));
+    offered.current = next;
+  }, []);
+
+  const flushAvatars = useCallback(() => {
+    if (avatarTimer.current !== null) {
+      clearTimeout(avatarTimer.current);
+      avatarTimer.current = null;
+    }
+    const next = pendingAvatars.current;
+    if (!next) return;
+    pendingAvatars.current = null;
+    avatarsSynced.current = true;
+    syncShareExtensionAvatars(next.directory, next.agents);
+  }, []);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") {
+        flushWrite();
+        flushAvatars();
+      }
+    });
+    return () => {
+      subscription.remove();
+      if (writeTimer.current !== null) {
+        clearTimeout(writeTimer.current);
+        writeTimer.current = null;
+      }
+      pendingWrite.current = null;
+      if (avatarTimer.current !== null) {
+        clearTimeout(avatarTimer.current);
+        avatarTimer.current = null;
+      }
+      pendingAvatars.current = null;
+    };
+  }, [flushWrite, flushAvatars]);
+
   useEffect(() => {
     if (!directory) {
+      pendingWrite.current = null;
+      if (writeTimer.current !== null) {
+        clearTimeout(writeTimer.current);
+        writeTimer.current = null;
+      }
       if (locked) lockShareExtension();
       return;
     }
-    writeShareExtensionDirectory(directory, agents);
-    const next = new Set(directory.agents.map((agent) => shareConversationId(agent.serverId, agent.id)));
-    forgetShareTargets([...offered.current].filter((id) => !next.has(id)));
-    offered.current = next;
-  }, [directory, agents, locked]);
+    pendingWrite.current = directory;
+    if (writeTimer.current !== null) clearTimeout(writeTimer.current);
+    writeTimer.current = setTimeout(flushWrite, WRITE_DELAY_MS);
+  }, [directory, locked, flushWrite]);
+
+  useEffect(() => {
+    if (!directory) {
+      pendingAvatars.current = null;
+      if (avatarTimer.current !== null) {
+        clearTimeout(avatarTimer.current);
+        avatarTimer.current = null;
+      }
+      return;
+    }
+    pendingAvatars.current = { directory, agents };
+    if (avatarTimer.current !== null) clearTimeout(avatarTimer.current);
+    avatarTimer.current = setTimeout(flushAvatars, avatarsSynced.current ? WRITE_DELAY_MS : AVATAR_DELAY_MS);
+  }, [directory, agents, flushAvatars]);
 
   return null;
 }

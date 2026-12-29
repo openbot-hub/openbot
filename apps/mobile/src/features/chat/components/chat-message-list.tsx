@@ -968,25 +968,26 @@ const MessageRow = memo(function MessageRow({
     agentReply,
     remoteContent: shared.remoteContent,
   };
+  const messageKind = message.kind;
+  const messageAuthor = message.kind === "message" ? message.author : null;
+  const hasAttachments = message.kind === "message" && Boolean(message.attachments?.length);
   const bubbleFor = useCallback(
     (children: ReactNode, key?: string) =>
-      message.kind === "message" ? (
+      messageKind === "message" ? (
         <ChatBubble
           key={key}
-          agent={message.author === "agent"}
+          agent={messageAuthor === "agent"}
           fill={replyBubbleFill}
           collapsed={waiting}
           className={
-            message.author === "user"
+            messageAuthor === "user"
               ? `max-w-full self-end px-4 py-3 ${userBubbleStyle || memberColor || plainBubbleFill ? "" : "bg-control/60"}`
               : `max-w-full self-start ${waiting ? "" : "px-4 py-3"}`
           }
           style={[
             { overflow: "hidden" },
-            message.author === "user" && message.attachments?.length
-              ? { maxWidth: shared.listWidth * USER_BUBBLE_WIDTH }
-              : undefined,
-            message.author === "user"
+            messageAuthor === "user" && hasAttachments ? { maxWidth: shared.listWidth * USER_BUBBLE_WIDTH } : undefined,
+            messageAuthor === "user"
               ? memberColor
                 ? {
                     backgroundColor:
@@ -1001,7 +1002,9 @@ const MessageRow = memo(function MessageRow({
         </ChatBubble>
       ) : null,
     [
-      message,
+      messageKind,
+      messageAuthor,
+      hasAttachments,
       waiting,
       shared.listWidth,
       userBubbleStyle,
