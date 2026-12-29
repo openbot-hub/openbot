@@ -251,11 +251,12 @@ export function createRendererForwarders({
     const scoped = bufferedLive ? { serverId, event, bufferedLive } : { serverId, event };
     const agentId = conversationAgentId(event);
     for (const target of appWindows()) {
+      const listKey = SIDEBAR_LIST_EVENTS.has(event.type) ? `${serverId}\n${event.type}` : null;
       if (windowShowsConversation(target, serverId, agentId) && windowShowsServerEvent(target, serverId, event)) {
         const send = () => sendToRenderer(target, IPC_ENDPOINTS.agent.scopedEvent, scoped);
-        if (SIDEBAR_LIST_EVENTS.has(event.type)) sendNewestAfterLoad(target, `${serverId}\n${event.type}`, send);
+        if (listKey) sendNewestAfterLoad(target, listKey, send);
         else send();
-      }
+      } else if (listKey) missedSends.get(target)?.delete(listKey);
     }
     if (event.type === "browser-changed" && serverId !== LOCAL_SERVER_ID) {
       forwardBrowserDisplayState(serverId, { tabs: event.tabs, activeTabId: event.activeTabId });
