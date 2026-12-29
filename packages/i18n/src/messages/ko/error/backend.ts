@@ -546,6 +546,10 @@ export const messages = {
   "error.backend.dashboardChart": "카드의 차트가 올바르지 않아요.",
   "error.backend.dashboardContent": "카드 제목이나 내용이 비어 있거나 너무 길어요.",
   "error.backend.dashboardRefresh": "자동 업데이트에는 명령과 10초에서 1일 사이의 간격이 필요해요.",
+  "error.backend.dashboardTabLimit": "대시보드에는 탭을 {limit}개까지만 둘 수 있습니다.",
+  "error.backend.dashboardTabGone": "탭이 없거나 이미 삭제되었습니다.",
+  "error.backend.dashboardTabAccess":
+    "이 탭에는 사용할 수 없는 에이전트의 카드가 있습니다. 관리자에게 변경을 요청하세요.",
   "error.backend.dashboardPageLimit": "대시보드에는 페이지를 {limit}개까지만 둘 수 있어요.",
   "error.backend.dashboardPageGone": "페이지가 없거나 이미 삭제되었어요.",
   "error.backend.dashboardPagePublishUnavailable": "페이지를 게시하려면 OpenBot에 로그인하세요.",

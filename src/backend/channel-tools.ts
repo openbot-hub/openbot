@@ -121,7 +121,7 @@ export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: str
     shape: {
       routineId: z.string().min(1).max(INPUT_LIMITS.identifier),
       name: z.string().min(1).max(INPUT_LIMITS.routineName).optional(),
-      instruction: routineInstructionZodSchema.describe("Updated instruction.").optional(),
+      instruction: routineInstructionZodSchema.describe("New text").optional(),
       schedule: routineScheduleZodSchema.optional(),
       active: z.boolean().optional(),
       limitPolicy: routineLimitPolicyZodSchema.optional(),

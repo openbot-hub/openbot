@@ -589,6 +589,10 @@ export const messages = {
   "error.backend.dashboardChart": "Bagan pada kartu tidak valid.",
   "error.backend.dashboardContent": "Judul atau isi kartu kosong atau terlalu panjang.",
   "error.backend.dashboardRefresh": "Pembaruan otomatis memerlukan perintah dan interval antara 10 detik dan 1 hari.",
+  "error.backend.dashboardTabLimit": "Dasbor hanya dapat memuat {limit} tab.",
+  "error.backend.dashboardTabGone": "Tab tidak ada atau sudah dihapus.",
+  "error.backend.dashboardTabAccess":
+    "Tab ini berisi kartu dari agen yang tidak dapat Anda gunakan. Minta admin untuk mengubahnya.",
   "error.backend.dashboardPageLimit": "Dasbor hanya dapat memuat {limit} halaman.",
   "error.backend.dashboardPageGone": "Halaman tidak ada atau sudah dihapus.",
   "error.backend.dashboardPagePublishUnavailable": "Masuk ke OpenBot untuk memublikasikan halaman.",

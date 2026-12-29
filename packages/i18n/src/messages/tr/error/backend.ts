@@ -555,6 +555,10 @@ export const messages = {
   "error.backend.dashboardContent": "Kartın başlığı veya içeriği boş ya da çok uzun.",
   "error.backend.dashboardRefresh":
     "Otomatik güncelleme için bir komut ve 10 saniye ile 1 gün arasında bir aralık gerekir.",
+  "error.backend.dashboardTabLimit": "Pano yalnızca {limit} sekme içerebilir.",
+  "error.backend.dashboardTabGone": "Sekme yok veya zaten silinmiş.",
+  "error.backend.dashboardTabAccess":
+    "Bu sekmede kullanamadığınız ajanların kartları var. Değiştirmesi için bir yöneticiye sorun.",
   "error.backend.dashboardPageLimit": "Pano yalnızca {limit} sayfa tutabilir.",
   "error.backend.dashboardPageGone": "Sayfa yok veya zaten kaldırılmış.",
   "error.backend.dashboardPagePublishUnavailable": "Sayfa yayımlamak için OpenBot'ta oturum açın.",

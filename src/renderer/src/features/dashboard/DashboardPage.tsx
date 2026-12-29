@@ -1,12 +1,20 @@
 import { type ChatLink, parseChatLinkUrl } from "@openbot/contracts/chat-links";
-import { activeDashboardPageId, DASHBOARD_CARDS_VIEW } from "@openbot/contracts/dashboard-page-document";
+import {
+  activeDashboardView,
+  DASHBOARD_CARDS_VIEW,
+  dashboardTabView,
+} from "@openbot/contracts/dashboard-page-document";
 import { agentAccessRank, type DashboardCard, LOCAL_SERVER_ID, type ServerSummary } from "@openbot/contracts/ipc";
 import { AGENT_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-access-v1";
 import { DASHBOARD_REFRESH_CAPABILITY } from "@openbot/contracts/team-protocol/dashboard-v1";
 import { classifyFailure } from "@openbot/telemetry";
 import type { ComposerAgent } from "@openbot/ui/data";
 import type { AgentPickerAgent } from "@openbot/ui/features/agents/AgentPicker";
-import { type DashboardModelPicker, DashboardView } from "@openbot/ui/features/dashboard/DashboardView";
+import {
+  type DashboardCardTabsControl,
+  type DashboardModelPicker,
+  DashboardView,
+} from "@openbot/ui/features/dashboard/DashboardView";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -74,7 +82,42 @@ export function DashboardScreen(props: {
   );
   const pagesLoaded = () => props.pagesEnabled !== true || pages.listed();
   const hasCards = () => !store.ready() || store.cards().length > 0;
-  const activePage = () => activeDashboardPageId(pages.pages(), hasCards(), pages.selected(), pages.mainPageId());
+  const activePage = () =>
+    activeDashboardView({
+      pages: pages.pages(),
+      tabs: store.tabs(),
+      hasCards: hasCards(),
+      selected: pages.selected(),
+      mainPageId: pages.mainPageId(),
+    }).pageId;
+  const tabControl: DashboardCardTabsControl = {
+    get tabs() {
+      return store.tabs();
+    },
+    onAdd: (name, cardId) => {
+      const tabId = crypto.randomUUID();
+      store.change({ type: "add-tab", tabId, name });
+      if (cardId !== undefined) store.change({ type: "place", cardId, tabId });
+      return tabId;
+    },
+    onRename: (tabId, name) => store.change({ type: "rename-tab", tabId, name }),
+    onMove: (tabId, beforeTabId) => store.change({ type: "move-tab", tabId, beforeTabId }),
+    onRemove: (tabId) => {
+      if (pages.selected() === dashboardTabView(tabId)) pages.select(DASHBOARD_CARDS_VIEW);
+      store.change({ type: "remove-tab", tabId });
+    },
+    onPlace: (cardId, tabId) => {
+      const from = store.cards().find((card) => card.id === cardId)?.tabId ?? null;
+      if (from === tabId) return;
+      const { t } = currentText();
+      const tab = store.tabs().find((entry) => entry.id === tabId)?.name ?? t("dashboard.cardTabs.overview");
+      store.change({ type: "place", cardId, tabId });
+      actionToast.success(t("dashboard.cardTabs.moved", { tab }), {
+        action: { label: t("common.open"), onClick: () => pages.select(dashboardTabView(tabId)) },
+      });
+    },
+  };
+  const cardTabs = () => (store.hasTabs() ? tabControl : undefined);
   const tabs = createDashboardTabs({
     serverId: () => props.serverId,
     activeView: () => activePage() ?? DASHBOARD_CARDS_VIEW,
@@ -165,6 +208,7 @@ export function DashboardScreen(props: {
           onOpenAgentChat={props.onOpenAgentChat}
           modelPicker={(agentId) => (access(agentId) === "manage" ? props.modelPicker?.(agentId) : undefined)}
           tabs={tabs}
+          cardTabs={cardTabs()}
         />
       </div>
       <Show when={viewedFile()} keyed>

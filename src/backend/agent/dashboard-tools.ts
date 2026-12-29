@@ -9,10 +9,12 @@ import {
   type DashboardCard,
   type DashboardCardBody,
   type DashboardCardButton,
+  type DashboardCardTab,
   type DashboardChange,
   type DashboardRefreshChange,
   type DashboardSnapshot,
   type DashboardStatBody,
+  type DashboardTabAction,
   dashboardChartSource,
   dashboardChartType,
   dashboardNearestSize,
@@ -86,6 +88,7 @@ export const dashboardToolSchema = z.strictObject({
     .nullable()
     .refine((cardId) => cardId !== "", "before needs a cardId, or null for the last place.")
     .optional(),
+  tab: z.string().optional(),
   request: z.string().max(DASHBOARD_LIMITS.request).optional(),
   buttons: z
     .array(
@@ -139,7 +142,30 @@ function listedContent(body: DashboardCardBody, withSource: boolean) {
   }
 }
 
-function listedCard(card: DashboardCard, agentId: string, withSource: boolean) {
+const OVERVIEW_TAB = "Overview";
+
+function tabNamed(tabs: readonly DashboardCardTab[], name: string): DashboardCardTab | undefined {
+  const wanted = name.trim().toLowerCase();
+  return tabs.find((tab) => tab.name.toLowerCase() === wanted);
+}
+
+function chosenTab(
+  tabs: readonly DashboardCardTab[],
+  name: string | undefined,
+  newId: () => string,
+): DashboardCardTab | null | undefined {
+  if (name === undefined) return undefined;
+  const known = tabNamed(tabs, name);
+  if (known) return known;
+  return name.trim().toLowerCase() === OVERVIEW_TAB.toLowerCase() ? null : { id: newId(), name };
+}
+
+function listedTab(card: DashboardCard, tabs: readonly DashboardCardTab[]) {
+  if (tabs.length === 0) return {};
+  return { tab: tabs.find((tab) => tab.id === card.tabId)?.name ?? OVERVIEW_TAB };
+}
+
+function listedCard(card: DashboardCard, tabs: readonly DashboardCardTab[], agentId: string, withSource: boolean) {
   const content = listedContent(card.body, withSource);
   return {
     cardId: card.id,
@@ -148,6 +174,7 @@ function listedCard(card: DashboardCard, agentId: string, withSource: boolean) {
     ...content,
     cols: card.cols,
     rows: card.rows,
+    ...listedTab(card, tabs),
     madeByYou: card.agentId === agentId,
     ...(card.request === undefined ? {} : { request: card.request }),
     ...(card.buttons === undefined ? {} : { buttons: card.buttons }),
@@ -188,14 +215,16 @@ function ignoredFieldsText(fields: readonly string[]): string {
 }
 
 function listDashboard(snapshot: DashboardSnapshot, agentId: string, cardId: string | undefined): OpenBotToolResponse {
+  const tabs = snapshot.tabs ?? [];
   if (cardId !== undefined) {
     const card = snapshot.cards.find((candidate) => candidate.id === cardId);
     return card
-      ? openBotToolResult({ card: listedCard(card, agentId, true) })
+      ? openBotToolResult({ card: listedCard(card, tabs, agentId, true) })
       : openBotToolFailure("No Dashboard card has this cardId. List the cards first.");
   }
   return openBotToolResult({
-    cards: snapshot.cards.map((card) => listedCard(card, agentId, false)),
+    cards: snapshot.cards.map((card) => listedCard(card, tabs, agentId, false)),
+    ...(tabs.length === 0 ? {} : { tabs: [OVERVIEW_TAB, ...tabs.map((tab) => tab.name)] }),
     cardLimit: DASHBOARD_LIMITS.cards,
   });
 }
@@ -290,10 +319,18 @@ function refusalResponse(
 function changeFor(
   args: DashboardToolArguments,
   agentId: string,
+  tabs: readonly DashboardCardTab[],
   newCardId: () => string,
-): { change: Exclude<DashboardChange, DashboardRefreshChange>; body?: DashboardCardBody } | { error: string } {
+):
+  | { change: Exclude<DashboardChange, DashboardRefreshChange | DashboardTabAction>; body?: DashboardCardBody }
+  | { error: string } {
   const body = args.action === "add" || args.action === "update" ? bodyFrom(args) : null;
   if (body && "error" in body) return body;
+  if (args.tab !== undefined && (args.tab.trim() === "" || args.tab.trim().length > DASHBOARD_LIMITS.tabName))
+    return { error: `tab needs a name of 1 to ${DASHBOARD_LIMITS.tabName} characters.` };
+  const tab = chosenTab(tabs, args.tab, newCardId);
+  if (tab !== undefined && args.action !== "add" && args.action !== "update")
+    return { error: "Give tab only with add or update." };
   const needsCardId = { error: `${args.action} needs cardId.` };
   switch (args.action) {
     case "add": {
@@ -315,6 +352,7 @@ function changeFor(
             ...(args.buttons ? { buttons: buttonsFrom(args.buttons) } : {}),
             refresh: args.refresh,
             ...(args.before === undefined ? {} : { beforeCardId: args.before }),
+            ...(tab === undefined ? {} : { tab }),
           },
         },
       };
@@ -326,9 +364,12 @@ function changeFor(
         args.title === undefined &&
         args.request === undefined &&
         args.buttons === undefined &&
-        args.refresh === undefined
+        args.refresh === undefined &&
+        tab === undefined
       )
-        return { error: "update needs title, request, buttons, refresh, or one of chart, number, numbers or text." };
+        return {
+          error: "update needs title, request, buttons, refresh, tab, or one of chart, number, numbers or text.",
+        };
       return {
         ...(body ? { body: body.body } : {}),
         change: {
@@ -340,6 +381,7 @@ function changeFor(
             ...(args.request === undefined ? {} : { request: args.request }),
             ...(args.buttons === undefined ? {} : { buttons: buttonsFrom(args.buttons) }),
             ...(args.refresh === undefined ? {} : { refresh: args.refresh }),
+            ...(tab === undefined ? {} : { tab }),
           },
         },
       };
@@ -366,7 +408,7 @@ export function runDashboardTool(
   newCardId: () => string,
 ): Effect.Effect<OpenBotToolResponse, StoredStateFailure> {
   if (args.action === "list") return Effect.succeed(listDashboard(dashboard.getSnapshot(), agentId, args.cardId));
-  const planned = changeFor(args, agentId, newCardId);
+  const planned = changeFor(args, agentId, dashboard.getSnapshot().tabs ?? [], newCardId);
   if ("error" in planned) return Effect.succeed(openBotToolFailure(planned.error));
   const { change } = planned;
   if (change.type === "update" && change.patch.refresh !== undefined) {
