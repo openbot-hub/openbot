@@ -671,12 +671,10 @@ const UNANSWERED_ASSUMPTION_NOTE =
 
 export const UNANSWERED_QUESTION_NOTE = `${UNANSWERED_ASSUMPTION_NOTE} ${OPEN_QUESTION_NOTE} If a later answer is different from what you assumed, change the work to match it.`;
 
-const WORKFLOW_STEP_QUESTION_NOTE =
-  "The question closes when this workflow step ends. An answer does not reach this step: if the user answers before the step ends, the answer arrives later as a separate message in the chat. Do not ask it again in this step.";
+export const WORKFLOW_STEP_CARD_OPEN_NOTE =
+  "The user has not answered yet and can be away for hours. This workflow step waits for the answer. The card stays open in the chat, and an answer arrives as the user's next message, which quotes the question. Finish the step then: your reply to that message is the result of the step, and if the step has answer fields, give them then. Do not assume the answer, do not ask it again while it is open, and do not report a failure because it is missing. No answer is not an approval: do not do the action. Do the work that does not need the answer, say what still waits for the user, then end your turn.";
 
-export const UNANSWERED_WORKFLOW_STEP_QUESTION_NOTE = `${UNANSWERED_ASSUMPTION_NOTE} ${WORKFLOW_STEP_QUESTION_NOTE}`;
-
-export const WORKFLOW_STEP_QUESTION_OPEN_NOTE = `The user has not answered yet. ${WORKFLOW_STEP_QUESTION_NOTE} Do not assume the answer. Do the work that does not need it, say in your final reply what still needs the answer, then end your turn.`;
+export const WORKFLOW_STEP_CONFIRMED_ACTION_OPEN_NOTE = `${WORKFLOW_STEP_CARD_OPEN_NOTE} OpenBot does the action itself when the user chooses its button, and that message arrives after the action is done, so do not do it or ask for it again.`;
 
 export const ROUTINE_QUESTION_OPEN_NOTE =
   "The user has not answered yet and can be away for hours. The question stays open in this routine's thread after this run, until the user answers it, writes in the thread, you ask something else in it, this routine runs again, or OpenBot restarts. An answer arrives as the user's next message, which quotes the question, and you continue then. Do not ask it again in this run, and do not assume the answer. Do the work that does not need it, say in your final reply what still waits for the user, then end your turn.";
@@ -788,6 +786,10 @@ export function mcpAnswersWithinChoices(
 export function skippedLateAnswerText(questions: AgentPromptQuestion[], answers: Record<string, string[]>): string {
   if (Object.keys(answers).length === 0) return "";
   if (questions.some((question) => answerValues(answers, question.id).length > 0)) return "";
+  return skippedQuestionsText(questions);
+}
+
+export function skippedQuestionsText(questions: readonly AgentPromptQuestion[]): string {
   const skipped = sourceText("status.agent.questionLateSkipped");
   return questions.map((question) => `${quoted(question.question)}\n\n${skipped}`).join("\n\n");
 }
@@ -1520,10 +1522,17 @@ export function browserTakeoverResult(
 const TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER =
   "Do not call browser tools again until the user answers the card. When nobody answers, the card closes by itself within about one hour, and then the browser tools work again.";
 
-export function browserTakeoverBlocksTools(reason: BrowserTakeoverReason | undefined): string {
+export function browserTakeoverBlocksTools(reason: BrowserTakeoverReason | undefined, task?: string): string {
+  const place = task === undefined ? "one of your chats" : `your task “${task}”, not in this chat,`;
+  const opened = task === undefined ? "that chat" : "that task";
+  const waits =
+    task === undefined
+      ? "waits for the user in one of your chats"
+      : `waits for the user in your task “${task}”, not in this chat`;
+  const openTask = task === undefined ? "" : "open that task, ";
   return reason === "sign-in-blocked"
-    ? `Browser tools are unavailable during user takeover. A browser card in one of your chats asks the user to sign in on their own computer. Tell the user in one or two short sentences to open that chat in the OpenBot desktop app, select “Sign in on this computer” on the card, sign in in the window that opens, and then select “Done” in OpenBot. When that window is closed, OpenBot shows “Open the sign-in window”. Name “I’m done” only when the user says that the card has no “Sign in on this computer”. “Cancel” stops the step. ${TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER}`
-    : `Browser tools are unavailable during user takeover. A browser card waits for the user in one of your chats. Tell the user in one short sentence to finish the browser step and select “I’m done” on that card, or “Cancel” to stop it. ${TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER}`;
+    ? `Browser tools are unavailable during user takeover. A browser card in ${place} asks the user to sign in on their own computer. Tell the user in one or two short sentences to open ${opened} in the OpenBot desktop app, select “Sign in on this computer” on the card, sign in in the window that opens, and then select “Done” in OpenBot. When that window is closed, OpenBot shows “Open the sign-in window”. Name “I’m done” only when the user says that the card has no “Sign in on this computer”. “Cancel” stops the step. ${TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER}`
+    : `Browser tools are unavailable during user takeover. A browser card ${waits}. Tell the user in one short sentence to ${openTask}finish the browser step and select “I’m done” on that card, or “Cancel” to stop it. ${TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER}`;
 }
 
 export type SavedLoginSkip =

@@ -59,6 +59,7 @@ import {
   rubberBandClamp,
   shouldDismiss,
 } from "../model/image-viewer-geometry";
+import { limitPlayerBuffer } from "../model/player-buffer";
 import { ChatGlassButton, ChatGlassIconButton, ChatGlassLabel } from "./chat-glass-icon-button";
 import { restoreMediaPlaybackAudio, useMediaPhoneAudio } from "./media-playback-audio";
 import { useVideoProgress, VideoSeekBar } from "./video-seek-bar";
@@ -241,6 +242,7 @@ function VideoViewerContent({
   const [firstFrame, setFirstFrame] = useState(false);
   const player = useVideoPlayer(uri, (created) => {
     created.loop = false;
+    limitPlayerBuffer(created, "video");
     restoreMediaPlaybackAudio();
     created.play();
   });

@@ -279,8 +279,16 @@ the person had an earlier unread message, when a message that waits has an earli
 turn. Side threads keep their own marks. The rule is on the host, so older clients also get it. The
 desktop, the web client and the phone show no notification for it and play no completion sound
 (`teammateTurnCompleted` in `packages/team-client/src/agent-notifications.ts`). A prompt, an
-approval, a browser step and a failed turn still notify. So does the result of a task: its turn has
-the same origin, because the agent sends the brief to itself, but it arrives as
+approval, a browser step and a failed turn still notify. If the model reaches capacity, or its
+provider retries at a rate limit, after it has sent the final result of every teammate request in a
+main chat, the switch to a backup model sets `quiet` on the completion event. The chat keeps the
+error. The backup handles the next request. A final result starts with `Status: done` or
+`Status: blocked` and expects no answer (`hasFinalResultFrom`). After an acknowledgement, a partial
+result or a question, the work can be unfinished, so the turn still notifies. A turn that a teammate's
+result started also still notifies, because its answer to the person or teammate who asked can be
+missing.
+The result of a task also notifies. Its turn has the same origin because the agent sends the brief
+to itself, but it arrives as
 `thread-turn-completed`. The clients decide this from the released
 `origin` field, so it needs no capability and also applies with an older host. The host decides it
 for the phone push.
@@ -1533,11 +1541,20 @@ changed, on this computer and on a joined host.
   fails with `answerSourceEnded` when a required field that it uses comes only from steps that
   failed or were stopped, or skipped after a failure (`stepAnswerGap`). A field that a skipped
   branch did not give stays empty. In a check, a missing value makes every test false except
-  `not name`. In a model or agent text, a text value comes in JSON quotes and a list comes as a JSON array,
+  `not name`. When a typed step is before a step and no connected step gives a name that it uses, the
+  name comes from a trigger behind the agent and model steps (`farTriggerSources`): the answer fields
+  of a webhook trigger or the built-in fields. A nearer step always wins, and with no typed step before
+  it, `{{...}}` text stays as it is. The step still fails with `answerSetup` when such a
+  required field has no value, or when the trigger of an optional one did not start the run. An empty
+  built-in field of a real event (an email with no subject) is blank text. The step follows the recorded
+  `sources` of the answers that it reads to their trigger steps (`triggerStepsBehind`). It gets the
+  fields only when all of them lead to one event (`isOneEvent`); a run from a later step and "Run one
+  step" can hold answers to different events, and then the step fails. A manual trigger gives no fields.
+  In a model or agent text, a text value comes in JSON quotes and a list comes as a JSON array,
   because they can hold text from outside OpenBot, also when a model or an agent copies webhook text
   into its answer. An approval question is for a person, so it gets plain text. In a check, a quote
   starts only at the start of a value, so `it's` is a word. A step reads the answers of the connected steps before it, through conditions and
-  approvals, in run order (`workflowAnswerSources`); an output shows them as `name: value` lines.
+  approvals, in run order (`workflowAnswerSources`, which also gives the trigger fields above); an output shows them as `name: value` lines.
   In a manual run, the trigger reads its answer from the run input as a JSON object. When the run
   input is given (`run_workflow`), `startRun` checks it against the answer fields of each trigger
   that runs (`runInputProblems`, as strict as a webhook body) and refuses the start with
@@ -2037,7 +2054,9 @@ each branch under its source. The branch has no provider session, so its first t
 its own transcript, with a note that workspace files were not rolled back. A branch counts toward the
 open-thread limit.
 
-The agent starts a side thread with the `start_task` OpenBot tool, up to 8 open tasks. On desktop and
+The agent starts a side thread with the `start_task` OpenBot tool. The tool fails when the agent has as many
+unfinished tasks as its task limit (`agentTaskLimit`), or 8 when that limit is lower
+(`AgentTasks.#unfinishedLimit`, #20682). On desktop and
 the web, it opens as a tab of the agent and does not take focus. An agent has at most 50
 open tasks (`INPUT_LIMITS.agentTasks`, the size of the task list), so each open task stays visible. Below that
 limit, `start_task` archives nothing. When a new task would leave no free place, it archives the oldest
@@ -2560,7 +2579,7 @@ still finds the messages that an older version stored.
 
 An agent can start a side thread in a teammate: `openbot.send_message` with `newThreadTitle` and one
 recipient (#7559). `AgentTasks.startForTeammate` creates the thread in the recipient's task list, with the
-limits of `start_task`: 8 unfinished threads, and room in the list. When the recipient is at a limit,
+limits of `start_task` for the recipient: its unfinished threads, and room in the list. When the recipient is at a limit,
 nothing is sent and no thread stays. The request runs in the lane of that thread (`taskId` of the stored
 message), so it does not wait for the recipient's main chat. The agent that sent the first message of a
 thread is its starter (`MailboxStore.teammateStarter`). A thread that a teammate started makes no task
@@ -2595,13 +2614,37 @@ their turn until the answer: permission approvals, secret questions, app forms w
 and health cards, a question in a routine thread while the provider can wait, and a question in a chat with
 no route for a late answer.
 
-A question, a choice or a form of a workflow agent step in the main chat expires when its step ends
-(`agentStepEnded`, `expireWorkflowStepQuestions`), because an answer cannot reach a run that
-went on without it. A step can go on in a second turn that corrects its answer fields, so the end of the
-step closes the question, not the end of the turn. Before that, the question stays open, and an answer after
-the limit arrives in the chat as a new message. The agent's next user message says that the question closed.
-Confirm, email, API key and Vault cards of a step stay open as in a chat. A step in its own thread holds its
-turn until the answer.
+A routine run and a workflow agent step work alone. Their prompt (`ROUTINE_WORKS_ALONE_LINES`) tells the agent
+to ask nothing, to choose an option itself and name it in the result, to use a placeholder for a missing fact,
+and to leave out a part that needs an approval that nobody gave. The agent asks with a card only when the
+task itself tells it to ask or to get an approval.
+
+A workflow agent step waits while a card of it is open (`AttentionRegistry.workflowStepCard`, #20481).
+The card leaves its turn at the same limits, so the chat of the agent stays free, but the step stays
+`running` after the turn ends and the run does not go on. The agent does not get permission to assume an
+answer. The answer goes to the chat as a message, and `RoutineScheduler.continueWorkflowStep` makes its
+delivery the delivery of the step, so the reply to it is the result of the step. A step in the main chat runs
+in a session of its own, so the answer reaches a session that does not know the step. The prompt of the answer
+therefore has the task, the files and the earlier work of the step (`answeredWorkflowStepNote`); the chat shows
+only the answer. **Skip** sends a line that says that the user skipped the question. The answer always has a
+turn of its own (`RoutineScheduler.answersWorkflowStep`): it does not join another turn, and no message joins
+its turn, so two steps of one agent keep their own results. A step with two open cards waits for both. When the answer comes while an
+earlier turn of the step still works, **Stop** ends that turn too (`earlierStepDeliveries`).
+The mailbox keeps the link between each answer and its step in the idempotency key of the answer
+(`workflow-step:<step>:late-answer:<id>`), so a card that the turn of an earlier answer asks also holds the
+step, and a restart finds it. When a card
+closes with no answer (the user writes in the chat, the context is cleared, or OpenBot restarts), the step
+fails with `error.workflow.questionClosed`, so the text of an agent that still waits does not go to the next
+step. `BootRecovery` finds these steps after a restart. A question of another step or chat does not close the
+card of a step that waits. A run that waits counts as an open run for the concurrency setting. An Apple
+Health card of a step also holds it: the agent repeats `read_health` after the answer and gets the values.
+
+A step in its own thread holds its turn until the answer. When the provider stops the call, as Antigravity
+does after 180 s, the card stays open in the thread and the step waits in the same way.
+
+A question, a choice or a form of a step closes when the step ends another way, such as **Stop**
+(`agentStepEnded`, `expireWorkflowStepQuestions`). Confirm, email, API key and Vault cards then stay open as
+in a chat. A question of a provider subagent does not hold the step.
 
 A question that stops a teammate also goes to the agent that asked for the work
 (`src/backend/agent/teammate-question-relay.ts`). When a turn that handles a teammate request opens

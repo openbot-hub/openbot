@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
 import { readdir, readFile, rm } from "node:fs/promises";
 import { homedir, hostname, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
@@ -54,6 +54,7 @@ import {
   type VoiceModelStatus,
   type VoiceServerSettings,
   type VoiceStreamTranscript,
+  withoutWorkflowBuilder,
 } from "@openbot/contracts/ipc";
 import { decodeRecord, requiredString } from "@openbot/contracts/ipc-decoding";
 import type { LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
@@ -122,7 +123,7 @@ import { AgentMemoryStore } from "../backend/agent-memory-store";
 import { useAgentProcessScopes } from "../backend/agent-process-scope";
 import { AgentRoutineStore } from "../backend/agent-routine-store";
 import { AgentLifecycleFailed, AgentService } from "../backend/agent-service";
-import { AgentStore } from "../backend/agent-store";
+import { AgentStore, LEGACY_AGENTS_STATE_FILE } from "../backend/agent-store";
 import { AgentThreadStore } from "../backend/agent-threads/agent-thread-store";
 import { TRANSFERS_FOLDER } from "../backend/attachment-files";
 import { type BrowserAgentChat, BrowserHost } from "../backend/browser-host";
@@ -141,6 +142,7 @@ import { DASHBOARD_FILE, DashboardStore } from "../backend/dashboard-store";
 import { diskRestoreEnded, diskRestoring } from "../backend/disk-restore";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { followUpMemberActive } from "../backend/follow-ups/sources";
+import { agentFoldersWithoutData, KEPT_DATA_FOLDER, KeptData } from "../backend/kept-data";
 import { LIBRARY_FOLDERS_FILE, LibraryFoldersStore } from "../backend/library-folders-store";
 import { MailboxStore } from "../backend/mailbox-store";
 import { MCP_OAUTH_REDIRECT_PORT, McpOAuth } from "../backend/mcp-oauth-provider";
@@ -202,7 +204,12 @@ import {
   safeStorageCipher,
 } from "./account-service-access";
 import { AcpRegistry } from "./acp-registry";
-import { AGENT_ACCESS_FILE, AgentAccessStore, otherMembersAgentIds } from "./agent-access-store";
+import {
+  AGENT_ACCESS_FILE,
+  AgentAccessStore,
+  otherMembersAgentIds,
+  removeDeletedAgentAccess,
+} from "./agent-access-store";
 import { type AgentAdminSettingsService, createAgentAdminSettings } from "./agent-admin-settings";
 import { AgentAvatarPngRenderer } from "./agent-avatar-png";
 import {
@@ -392,7 +399,7 @@ import { githubSkillSource } from "./github-skill-source";
 import { GoogleAppsAllowance, type GoogleAppsUsageControl, googleAppsCreditsClient } from "./google-apps-allowance";
 import { googleHost } from "./google-host";
 import { googleSignIn } from "./google-token-broker";
-import { hermesRoot } from "./hermes-import-reader";
+import { hermesImportRoot } from "./hermes-import-reader";
 import { HermesImportService } from "./hermes-import-service";
 import { HermesInstaller } from "./hermes-installer";
 import {
@@ -538,6 +545,7 @@ import {
 import { createMemoryReviewPreferenceStore, type MemoryReviewPreferenceStore } from "./memory-review-preference-store";
 import { MessagingCredentialStore } from "./messaging-credential-store";
 import { MessagingInstallAttempts } from "./messaging-install-attempts";
+import { askToStartWithoutData, takeMissingDataTest } from "./missing-data-question";
 import { MissingLinkHosts } from "./missing-link-hosts";
 import { createModelReasoningSupport, MODEL_REASONING_RETRY_WAITS_MS } from "./model-reasoning-probe";
 import { ModelReleaseCatalog, ModelVisibility } from "./model-visibility";
@@ -817,6 +825,19 @@ const ONEPASSWORD_CONNECTOR_FILE = "openbot-onepassword-connector-v1.json";
 const BITWARDEN_CONNECTOR_FILE = "openbot-bitwarden-connector-v1.json";
 const PROTONPASS_CONNECTOR_FILE = "openbot-protonpass-connector-v1.json";
 const VAULT_FILE = "openbot-vault-v1.json";
+const KEPT_WORKSPACE_FILES = [
+  TEAM_STORE_FILE,
+  LEGACY_TEAM_STORE_FILE,
+  SETUP_FILE,
+  SIDEBAR_LAYOUT_FILE,
+  LIBRARY_FOLDERS_FILE,
+  DASHBOARD_FILE,
+  DASHBOARD_PAGES_FILE,
+  SHARED_GAMES_FILE,
+  CUSTOM_WIDGETS_FILE,
+  WORKFLOW_FOLDERS_FILE,
+  AGENT_ACCESS_FILE,
+] as const;
 const HERMES_IMPORT_LINKS_FILE = "openbot-hermes-imports-v1.json";
 
 const PACKAGED_BUNDLE_IDENTIFIER = "app.openbot.desktop";
@@ -929,6 +950,7 @@ export interface ApplicationServiceContext {
   localServerControl: Readable | null;
   systemTimezone: () => string;
   previousUncleanExit: UncleanExitProperties | null;
+  dataFolderOpened: (path: string) => void;
   installedAutomatically: boolean;
   closedPeriod: ClosedPeriod | undefined;
   macHapticFeedback: MacHapticFeedback;
@@ -964,6 +986,8 @@ export interface ApplicationServices extends RemoteSessionServices {
   teamWebRtcBridge: TeamWebRtcBridge;
   mcpOAuth: McpOAuth;
   signInRelayClient: SignInRelayClient;
+  signInRelayHost: SignInRelayHost;
+  signInRedirectUrl: string | undefined;
   localSignInPages: LocalSignInPages;
   messagingInstallAttempts: MessagingInstallAttempts;
   relayedMessagingInstalls: RelayedMessagingInstalls | null;
@@ -1168,6 +1192,7 @@ interface MessagingServicesContext {
   readHostId: () => string | null;
   issueGitHubRoute: (hostId: string) => Effect.Effect<GitHubRouteIssue, RemoteWorkflowError>;
   repairHost: (refused: boolean) => Effect.Effect<boolean>;
+  webhookRoutesMissing: () => void;
   openLink: (url: string) => Promise<void>;
 }
 
@@ -1199,6 +1224,7 @@ async function createMessagingServices({
   readHostId,
   issueGitHubRoute,
   repairHost,
+  webhookRoutesMissing,
   openLink,
 }: MessagingServicesContext): Promise<{ messaging: MessagingService; signalIngress: SignalIngress }> {
   const messagingCredentials = new MessagingCredentialStore(
@@ -1229,6 +1255,7 @@ async function createMessagingServices({
       centralAuth.issueIngressTickets(hostId, routes, ingressHome).pipe(toRemoteWorkflowError),
     issueGitHubRoute,
     repairHost,
+    webhookRoutesMissing,
     queueKey: () => loadIngressQueueKey(join(workspaceData, INGRESS_QUEUE_KEY_FILE), secretCipher),
     resolveProxy: resolveSessionProxy,
   });
@@ -1424,6 +1451,7 @@ export async function createApplicationServices({
   localServerControl,
   systemTimezone,
   previousUncleanExit,
+  dataFolderOpened,
   installedAutomatically,
   closedPeriod,
   macHapticFeedback,
@@ -1476,6 +1504,7 @@ export async function createApplicationServices({
             "telegram",
             "messaging-downloads",
             "openbot-messaging-status-v1.json",
+            KEPT_DATA_FOLDER,
           ],
           trash: (path) => shell.trashItem(path),
           warn: (cause) => logger.warn("Could not finish the default server file operation.", toLogValue(cause)),
@@ -1920,10 +1949,28 @@ export async function createApplicationServices({
   );
   const hostAgentLimit = hostAgentLimitSetting(hostAgentLimitPreference, () => store.agentCount());
   performance.mark("openbot:services.pre-store");
+  const keptData = new KeptData(workspaceData, KEPT_WORKSPACE_FILES);
+  dataFolderOpened(workspaceData);
+  keptData.restore();
   const databaseAtStartup = await Effect.runPromise(startupDatabaseState(store.database.path));
+  if (
+    (databaseAtStartup === "missing" || databaseAtStartup === "empty") &&
+    !defaultServerDeleted &&
+    !existsSync(join(workspaceData, LEGACY_AGENTS_STATE_FILE)) &&
+    agentFoldersWithoutData(join(dirname(store.sharedRoot), "Agents")) > 0
+  ) {
+    logger.warn("The database is missing, but agent folders of an earlier use are on this computer.");
+    const ownDataFolder = app.isPackaged && !app.commandLine.hasSwitch("user-data-dir");
+    if (!runsAsServer && (ownDataFolder || takeMissingDataTest(process.env, app.isPackaged)))
+      await askToStartWithoutData(language.translate);
+  }
   await runCauseEffect(store.initialize());
+  keptData.start();
   performance.mark("openbot:services.store");
-  const closeDatabase = () => store.database.close();
+  const closeDatabase = () => {
+    store.database.close();
+    keptData.stop();
+  };
   teardown.push(TEARDOWN_ORDER.database, "the database", closeDatabase, { afterAbandonedSteps: true });
   const managedSkills = managedSkillsAt(
     app.isPackaged
@@ -3469,8 +3516,10 @@ export async function createApplicationServices({
     deleteWithRevokedApproval: (agentId, remove) =>
       Effect.suspend(() => {
         const workflowIds = workflowStore.workflowsOfAgent(agentId);
+        const serverId = teamStore.getIdentity()?.serverId;
         return approvalAutomation.deleteAgent(agentId, remove).pipe(
           toAgentRemovalFailed,
+          Effect.tap(() => removeDeletedAgentAccess(agentAccess, mcpAccessStore, serverId, agentId)),
           Effect.tap(() =>
             Effect.sync(() => {
               for (const workflowId of workflowIds) service.notifyWorkflowsChanged(workflowId);
@@ -3720,7 +3769,7 @@ export async function createApplicationServices({
   });
   const automation = new AutomationServer({
     root: store.automationRoot,
-    listAgents: () => service.listAgents(),
+    listAgents: () => withoutWorkflowBuilder(service.listAgents()),
     renderAvatar: (agent, options) => avatarPngRenderer.render(agent, options),
     agentDefaults: () => agentDefaults.get(),
     agentModels: (choice) => service.agentModels(choice),
@@ -3806,6 +3855,7 @@ export async function createApplicationServices({
       attachmentFile: (attachmentId) => mailbox.resolveAttachment(attachmentId),
       stopDelivery: (agentId, deliveryId) => service.stopHandoff(agentId, deliveryId),
       agentStepEnded: (stepId) => service.closeWorkflowStepQuestions(stepId),
+      agentStepCard: (stepId) => service.workflowStepCard(stepId),
       generateText: (request) =>
         service.generateWorkflowText(request).pipe(Effect.mapError(workflowFailure("error.workflow.modelFailed"))),
       chooseTextModel: (request) =>
@@ -3987,6 +4037,7 @@ export async function createApplicationServices({
       discard: (ids) => Effect.forEach(ids, (id) => Effect.ignore(mailbox.discardDraft(id)), { discard: true }),
     },
     agentIds: () => service.listAgents().map((agent) => agent.id),
+    microsoft: { fetch: sessionFetch },
   });
   const receiveEmailArrival = Effect.fn("receiveEmailArrival")(function* (arrival: EmailArrival) {
     if (!workflowsOpen || !workflowRuntime.matchesEmail(arrival)) return;
@@ -4061,6 +4112,7 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.routineFeed, "the routine feed", () => Effect.runPromise(routineFeed.stop()));
   let ingressHostId: () => string | null = () => null;
   let repairIngressHost: (refused: boolean) => Effect.Effect<boolean> = () => Effect.succeed(false);
+  let registerWebhookRoutes: () => void = () => {};
   performance.mark("openbot:services.routines");
   const githubRelay = new GitHubRelay({
     account: centralAuth,
@@ -4086,6 +4138,7 @@ export async function createApplicationServices({
     readHostId: () => ingressHostId(),
     issueGitHubRoute: (hostId) => githubRelay.issueRoute(hostId),
     repairHost: (refused) => repairIngressHost(refused),
+    webhookRoutesMissing: () => registerWebhookRoutes(),
     openLink,
   });
   githubConnector.onAgentAccessChanged(() => {
@@ -4122,18 +4175,18 @@ export async function createApplicationServices({
       void Effect.runPromise(computerUseReads.close());
     }
   });
+  const computerUsePermissionChecks = new Set<Fiber.Fiber<void>>();
+  const recheckComputerUsePermissions = () => {
+    if (!service.listAgents().some(agentComputerUseEnabled)) return;
+    const check = Effect.runFork(cuaDriver.recheckMissingPermissions());
+    computerUsePermissionChecks.add(check);
+    check.addObserver(() => computerUsePermissionChecks.delete(check));
+  };
   if (process.platform === "darwin") {
-    const focusChecks = new Set<Fiber.Fiber<void>>();
-    const recheckComputerUseOnFocus = () => {
-      if (!service.listAgents().some(agentComputerUseEnabled)) return;
-      const check = Effect.runFork(cuaDriver.recheckMissingPermissions());
-      focusChecks.add(check);
-      check.addObserver(() => focusChecks.delete(check));
-    };
-    app.on("browser-window-focus", recheckComputerUseOnFocus);
+    app.on("browser-window-focus", recheckComputerUsePermissions);
     teardown.push(TEARDOWN_ORDER.computerUsePermissionHelp, "the Computer Use permission check on focus", async () => {
-      app.removeListener("browser-window-focus", recheckComputerUseOnFocus);
-      await Effect.runPromise(Fiber.interruptAll(focusChecks));
+      app.removeListener("browser-window-focus", recheckComputerUsePermissions);
+      await Effect.runPromise(Fiber.interruptAll(computerUsePermissionChecks));
     });
   }
   const computerUseWarmUp = Effect.runFork(
@@ -4334,6 +4387,10 @@ export async function createApplicationServices({
     onDelivery: (report) => reportWebhookDelivery?.(report),
   });
   const eventsRuntime = new HostEventsRuntime(events);
+  registerWebhookRoutes = () => {
+    eventsRuntime.syncRoutes({ all: true });
+    Effect.runFork(openbotMcp.resumePublicAddress());
+  };
   signalIngress.handleWebhooks((input) => events.receive(input));
   signalIngress.handleMcp((delivery) => openbotMcp.handlePublicRequest(delivery));
   githubRelay.handle({
@@ -5025,7 +5082,7 @@ export async function createApplicationServices({
     hostedSites,
     agentImport,
     hermesImport: {
-      read: () => hermesImport.stage(hermesRoot()),
+      read: () => hermesImportRoot().pipe(Effect.flatMap((root) => hermesImport.stage(root))),
       apply: (input) => hermesImport.apply(input),
       discard: (token) => hermesImport.discard(token),
     },
@@ -5944,9 +6001,12 @@ export async function createApplicationServices({
         });
   if (localServers) {
     localServersForTeam = localServers;
-    teardown.push(TEARDOWN_ORDER.localServers, "the servers on this computer", () =>
-      Effect.runPromise(localServers.stop()),
-    );
+    const recheckComputerUseOnServers = () => localServers.recheckComputerUse();
+    if (process.platform === "darwin") app.on("browser-window-focus", recheckComputerUseOnServers);
+    teardown.push(TEARDOWN_ORDER.localServers, "the servers on this computer", () => {
+      app.removeListener("browser-window-focus", recheckComputerUseOnServers);
+      return Effect.runPromise(localServers.stop());
+    });
     centralAuth.on("changed", () => {
       Effect.runFork(localServers.accountChanged());
     });
@@ -5991,6 +6051,7 @@ export async function createApplicationServices({
         marketplace: localServerMarketplace,
         keys: localKeys,
         setTelemetryOff: (off) => telemetry.set(off),
+        recheckComputerUse: recheckComputerUsePermissions,
         readCommands: (onLine) => {
           if (localServerControl) createInterface({ input: localServerControl }).on("line", onLine);
         },
@@ -6650,6 +6711,8 @@ export async function createApplicationServices({
     teamWebRtcBridge,
     mcpOAuth,
     signInRelayClient,
+    signInRelayHost,
+    signInRedirectUrl: mcpOAuthRedirect?.redirectUrl,
     localSignInPages,
     messagingInstallAttempts: new MessagingInstallAttempts(),
     relayedMessagingInstalls: desktop && remoteServers ? new desktop.RelayedMessagingInstalls(remoteServers) : null,

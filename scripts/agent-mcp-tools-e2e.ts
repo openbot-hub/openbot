@@ -209,7 +209,15 @@ interface ToolAnswer {
   toolCount?: number;
   tools?: string[];
   server?: { signedIn?: boolean };
-  servers?: Array<{ name: string; headerNames?: string[]; builtIn?: boolean; serverLink?: string; forYou?: boolean }>;
+  servers?: Array<{
+    name: string;
+    headerNames?: string[];
+    builtIn?: boolean;
+    serverLink?: string;
+    forYou?: boolean;
+    signedIn?: boolean;
+    usesSavedKey?: boolean;
+  }>;
   enabled?: boolean;
   removed?: boolean;
   setupSteps?: string[];
@@ -920,6 +928,11 @@ try {
   const listed = await call("list shows no secret", "list_mcp_servers", {});
   const crmListed = listed.result.servers?.find((entry) => entry.name === "crm");
   assert.deepEqual(crmListed?.headerNames, ["Authorization"]);
+  assert.equal(crmListed?.usesSavedKey, true, "A server with a saved key shows that it uses the key.");
+  assert.equal(crmListed?.signedIn, undefined, "A server with a saved key does not show that it is signed out.");
+  const docsListed = listed.result.servers?.find((entry) => entry.name === "docs");
+  assert.equal(docsListed?.signedIn, false, "A server with no key header and no sign-in shows that it is signed out.");
+  assert.equal(docsListed?.usesSavedKey, undefined);
   assert.equal(crmListed?.forYou, true, "A server with no selected agents goes to every agent.");
 
   const linkUrls = ["http://127.0.0.1:28418/link/host-peer/mcp", "https://example.com/link/host-peer/mcp"];

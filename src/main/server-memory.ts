@@ -70,10 +70,15 @@ interface MemorySample {
   available: number;
 }
 
+interface TurnReservation {
+  at: number;
+  turnEnded: () => boolean;
+}
+
 export class ServerMemory implements HostMemory {
   readonly #options: ServerMemoryOptions;
   readonly #listeners = new Set<() => void>();
-  readonly #reservations = new Set<{ at: number }>();
+  readonly #reservations = new Set<TurnReservation>();
   readonly #agentProcesses = new AgentProcesses();
   #timer: ReturnType<typeof setInterval> | null = null;
   #pending: Deferred.Deferred<void> | null = null;
@@ -138,8 +143,8 @@ export class ServerMemory implements HostMemory {
       : INPUT_LIMITS.browserTabs;
   }
 
-  reserveTurn(): () => void {
-    const reservation = { at: this.#now() };
+  reserveTurn(turnEnded: () => boolean): () => void {
+    const reservation = { at: this.#now(), turnEnded };
     this.#reservations.add(reservation);
     this.#level = this.#nextLevel();
     return () => {
@@ -169,7 +174,9 @@ export class ServerMemory implements HostMemory {
   }
 
   #tick = Effect.fn("ServerMemory.tick")(function* (this: ServerMemory) {
+    const endedBeforeRead = [...this.#reservations].filter((reservation) => reservation.turnEnded());
     this.#sample = yield* this.#read();
+    for (const reservation of endedBeforeRead) this.#reservations.delete(reservation);
     if (!this.#oomKillsFile) this.#oomKillsFile = yield* findOomKillsFile();
     const sample = this.#sample;
     if (sample && isMemoryLow(sample)) this.#shortAt = this.#now();

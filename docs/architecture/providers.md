@@ -1023,6 +1023,12 @@ still compacts in the turn.
   after the cut to the copy with `forkedFrom`, and `ThreadLifecycle.adoptCompactedSession` binds the
   copy as the active provider session. The source transcript stays unchanged. The history reader maps
   `forkedFrom` entries back to their source ids, so items are not repeated.
+  A session file can be larger than the heap limit of the main process, mostly because of screenshots and
+  other tool output (#33137). `readClaudeTranscript` reads one line at a time and leaves the tool output
+  out of memory. `writeClaudeCopy` writes one line at a time, and reads the left out values of that line
+  from the source again. A left out value that is not read again stops the preparation, so it cannot get
+  into the copy. Other content, such as pasted pictures and the input of tools, stays in memory one
+  time while OpenBot prepares the copy. OpenBot reads the entries after the cut in full.
   Claude Code writes parallel tool calls and results as side branches. `tailWithParallelCalls` puts them
   after the last entry of their message: first the calls, then the results, each in file order. OpenBot
   keeps the source session when another side branch, such as a rewound one, follows the cut.
@@ -1072,6 +1078,13 @@ because it was idle is read with a short-lived process. The added accounts are a
 at most 20 seconds. After a failed read the last list stays, and OpenBot tries the same file again after 30
 seconds. A launcher script that an update does not change is not found this way; the 10-minute read then shows the
 new models.
+
+The Claude driver also sets `readsSignInWhileStopped` (#33976). The same agent calls read the sign-in of a Claude that
+is stopped or signed out, and start no Claude session for the read. When the result differs from the shown state,
+OpenBot uses the normal start, which asks for a sign-in or connects Claude again. With an added account or a saved
+key, only the own sign-in changes to signed out, and Claude stays stopped. Calls at the same time share one read.
+After a failed read the last state stays, and OpenBot does not read again for 30 seconds. A Claude that still runs is
+not read this way.
 
 ## Provider CLI updates
 
@@ -1485,6 +1498,39 @@ that accepts only a few new connections at the same time can refuse some of them
 agent then works without that app until its next connection. `scripts/opencode-mcp-reconnect-e2e.ts`
 drives the real OpenCode CLI; its side-by-side cases run only before 2.5.0, because the shared attempts of
 later versions do not wait in line.
+
+OpenCode saves the tool list of each MCP server in the `kv` table of `opencode.db` for 30 days, with a
+key made from the URL and the headers. Each OpenCode process reads all of these lists once while it
+holds the write lock, and the other processes lose a write after a wait of 5 s (`database is locked`,
+#28616, #34273). So `opencode-host.ts` keeps the addresses until OpenBot stops, also when it releases an
+idle OpenCode client: `AcpAgentClient` takes a bridge and the relay addresses (`mcp-relay-addresses.ts`)
+at its start and parks them at its stop. Two running clients never share them. The port stays open and
+refuses the token while no session of the directory is open. Nothing is saved on disk, so an OpenBot
+restart adds one list for each directory and server.
+
+A stdio server gets a new token when it did not list its tools, because OpenCode does not connect again to
+a server that failed with the same settings, and when its tools or instructions changed since the last
+session, because OpenCode shows the list that it knows. When the last session of a directory closes,
+the relay stops the server and puts the MCP session of OpenCode in the same standby as a new session of an
+equal server (`mcp-stdio-lists.ts`): the next tool call starts the server. When a session opens there again,
+the relay starts nothing while the remembered lists are valid. When they are not, or when the program, the
+settings or the environment of the server changed, the relay starts the server first and compares all pages
+of its lists. This check ends after 10 s, and the server then gets a new token. OpenCode 2.7.0 closes its MCP session with the chat, and each new OpenCode process connects
+again; OpenCode then gets the server that the relay started. A server that asks its client a question during
+this check, such as `roots/list`, starts one more time, because the relay cannot answer for OpenCode. A
+server that stops by itself also goes to standby, so OpenCode does not connect again: a new connection cuts
+off the other calls that run at the same time. A server whose tools change while a session of the directory
+is open keeps its address, as before.
+
+`opencode-tool-list-cleanup.ts` removes the lists that earlier versions left. This is the only write of
+OpenBot to `opencode.db`. It runs one time for each OpenBot start, in a worker thread, when OpenBot starts
+and the database has 200 lists or more. It deletes only `mcp/tools/` keys that OpenCode did not update for
+a day, 20 in one transaction, with a lock wait of 100 ms. It tries for 10 minutes while the database is
+busy. At launch, OpenCode starts when the cleanup ends, at most 3 minutes later, and no other provider
+waits for it. Connect, a code sign-in, a key change and turning OpenCode off end this wait. When OpenCode
+then does not start, OpenBot releases the threads that lost their work, as at a launch with no wait. It does nothing when the `kv` table has other columns. The lists are a cache: OpenCode saves
+a list again when it connects to the server. `scripts/opencode-mcp-address-reuse-e2e.ts` and
+`scripts/opencode-tool-list-cleanup-e2e.ts` (`OLD_LISTS=<count>`) check both parts with the real CLI.
 
 The relay does not cover the MCP servers in the user's own OpenCode config. OpenCode starts them one
 time for each directory, and keeps them until the directory has had no session activity for
@@ -3157,6 +3203,13 @@ A stdio MCP server gets the same merged `PATH` (`windowsLaunchPath`), and OpenBo
 there, so `npx` finds a Node.js that was installed while OpenBot was open. OpenBot does not add these
 folders for a server that has its own `PATH` setting. Each MCP server test reads the registry again.
 Custom agents (`agentLaunchPath`) keep the start-time `PATH`.
+When OpenBot got no `HERMES_HOME` at start, each Hermes check on Windows reads the User, then the
+Machine `HERMES_HOME` that the registry holds now. OpenBot then uses that folder for the program
+search, the version check, the start, the sign-in and the import, and gives it to Hermes, so a custom
+Hermes folder that the user saved while OpenBot was open works without a restart. A `HERMES_HOME`
+that OpenBot got at start always wins. `reg.exe` writes in the code page of the console, which damages
+a folder name such as `José`, so it only tells whether a value exists. Windows PowerShell then gives the
+value as character codes. When that read fails, OpenBot keeps the last folder that it read.
 
 OpenBot looks again for the CLI of a `not-installed` or `outdated` provider (`recheckMissingProviders`)
 when the Providers page of this computer opens or gets focus, and when an agent calls `list_models`,
@@ -3254,6 +3307,14 @@ is a billing failure, with any HTTP status. A plan limit in the notice stays a u
 reply starts with that notice, it does not count as work, so the backup model answers the message again.
 An unknown failure keeps the general Hermes error. Team API protocols below 8 hide Hermes.
 Protocol 8 and newer carry it as any other provider ID.
+
+Hermes 0.22.7 to 1.1.2 refuses a turn when one MCP server of the session does not connect in 5
+seconds (`acp_mcp_discovery_failed` in its log), and sends only `admitted_turn_failed` and a general
+notice. When the turn has no other text, no thought and no tool call, OpenBot opens the session again
+one time and repeats the message (`refusedStart` in `acp-flavor.ts`). It renews the tokens of its own
+servers for this, because Hermes finds the servers again only when the list changes. Hermes then
+leaves out a server that still does not connect, and names the servers that it kept. OpenBot reports
+the other ones as not available in that chat (#11387).
 
 OpenBot gives its Hermes agents two `agent` settings, `HERMES_AGENT_SETTINGS` in
 `src/backend/hermes-settings.ts`: `coding_context: focus` shows the skills of non-coding categories

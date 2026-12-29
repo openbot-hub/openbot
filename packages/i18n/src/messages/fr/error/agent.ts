@@ -338,4 +338,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "L’agent travaille à nouveau. Le message n’a pas été renvoyé.",
   "error.agent.retryModelUnavailable": "Ce modèle n’est pas disponible pour cet agent en ce moment.",
   "error.agent.memorySourceAccount": "Connectez-vous d’abord à l’app de mémoire pour cet agent.",
+  "error.agent.subagentTimedOut": "Le sous-agent a expiré.",
+  "error.agent.subagentStartFailed": "Impossible de démarrer le fil du sous-agent.",
+  "error.agent.subagentDisconnected": "Le fournisseur du sous-agent s’est déconnecté.",
+  "error.agent.subagentFailed": "Le sous-agent a échoué.",
 } as const satisfies PartialTranslation<typeof source>;

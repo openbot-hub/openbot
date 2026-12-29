@@ -1,4 +1,5 @@
 import { type AgentProviderRef, isAgentProviderRef } from "./agent-providers";
+import { INPUT_LIMITS } from "./input-limits";
 import { isAgentModel } from "./ipc-agent-identity";
 import { integerInRange, isBoundedString, isCount, isIdentifier } from "./ipc-bounded-values";
 import {
@@ -96,6 +97,8 @@ export type EmailErrorCode = (typeof EMAIL_ERROR_CODES)[number];
 
 export const EMAIL_IMAP_OFF_REASON = "imap-off";
 
+export const EMAIL_MICROSOFT_SIGN_IN = "microsoft";
+
 export const EMAIL_ACCOUNT_STATES = ["ok", "error"] as const;
 export type EmailAccountState = (typeof EMAIL_ACCOUNT_STATES)[number];
 
@@ -122,6 +125,7 @@ export interface EmailAccount {
   catchAll: boolean;
   state: EmailAccountState;
   errorCode: EmailErrorCode | null;
+  signIn?: string;
 }
 
 export interface EmailFolder {
@@ -325,6 +329,20 @@ export interface EmailDetectResult {
   imap: EmailServer | null;
   smtp: EmailServer | null;
   helpUrl: string | null;
+  signIn?: string;
+}
+
+export interface EmailSignInInput {
+  address: string;
+}
+
+export interface EmailSignInPasteInput {
+  address: string;
+  callback: string;
+}
+
+export interface EmailSignInResult {
+  error: string | null;
 }
 
 export interface EmailAccountInput {
@@ -794,8 +812,13 @@ export function isEmailAccount(value: unknown): value is EmailAccount {
     isEmailAliasList(value.aliases) &&
     isBoolean(value.catchAll) &&
     isOneOf(EMAIL_ACCOUNT_STATES, value.state) &&
-    isNullable(value.errorCode, isErrorCode)
+    isNullable(value.errorCode, isErrorCode) &&
+    isOptional(value.signIn, isIdentifier)
   );
+}
+
+export function needsMicrosoftSignIn({ signIn, errorCode }: EmailAccount): boolean {
+  return signIn === EMAIL_MICROSOFT_SIGN_IN && (errorCode === "oauth-only" || errorCode === "auth");
 }
 
 export function isEmailFolder(value: unknown): value is EmailFolder {
@@ -1153,8 +1176,26 @@ export function isEmailDetectResult(value: unknown): value is EmailDetectResult 
     isNullable(
       value.helpUrl,
       (url): url is string => isBoundedString(url, EMAIL_LIMITS.url) && HELP_URL_PATTERN.test(url),
-    )
+    ) &&
+    isOptional(value.signIn, isIdentifier)
   );
+}
+
+export function isEmailSignInInput(value: unknown): value is EmailSignInInput {
+  return isDynamicRecord(value) && hasOnly(value, ["address"]) && isEmailAddress(value.address);
+}
+
+export function isEmailSignInPasteInput(value: unknown): value is EmailSignInPasteInput {
+  return (
+    isDynamicRecord(value) &&
+    hasOnly(value, ["address", "callback"]) &&
+    isEmailAddress(value.address) &&
+    isBoundedString(value.callback, INPUT_LIMITS.signInRelayAddress)
+  );
+}
+
+export function isEmailSignInResult(value: unknown): value is EmailSignInResult {
+  return isDynamicRecord(value) && isNullable(value.error, (error): error is string => typeof error === "string");
 }
 
 function isPassword(value: unknown): value is string {

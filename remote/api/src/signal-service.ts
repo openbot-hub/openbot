@@ -220,7 +220,7 @@ interface AuthenticatedPeer {
   largeWebhookBodies: boolean;
   goAway: boolean;
   waitsForHost: boolean;
-  turnCredentials: { iceServers: IceServer[]; issuedAt: number } | null;
+  refresh: { resumeToken: string; iceServers: IceServer[]; issuedAt: number } | null;
   ingressResume: IngressResumeState | null;
 }
 
@@ -546,7 +546,7 @@ const GOOGLE_TOKEN_RATE_FACTOR = 1 / 20;
 const MAXIMUM_GOOGLE_MCP_ACCOUNTS = 200_000;
 const SIGNAL_HELLO_DEADLINE_MILLISECONDS = 30_000;
 const HOST_PROBE_DEADLINE_MILLISECONDS = 15_000;
-const TURN_CREDENTIAL_REUSE_MILLISECONDS = 5 * 60_000;
+const REFRESH_REUSE_MILLISECONDS = 5 * 60_000;
 const MAXIMUM_SOCKETS_PER_HOST = 4;
 const TICKET_CLOCK_SKEW_SECONDS = 5;
 const INGRESS_RESUME_REFRESH_MINIMUM_MILLISECONDS = 5_000;
@@ -1046,17 +1046,17 @@ export class SignalService {
           this.#fail(socket, "permission_denied", "The connection does not belong to this peer.");
           return;
         }
-        const resumeToken = yield* tokens.issueResumeToken(peer.claims);
         const now = Date.now();
-        if (!peer.turnCredentials || now - peer.turnCredentials.issuedAt >= TURN_CREDENTIAL_REUSE_MILLISECONDS) {
-          peer.turnCredentials = { iceServers: this.#tokens.iceServers(peer.claims), issuedAt: now };
+        if (!peer.refresh || now - peer.refresh.issuedAt >= REFRESH_REUSE_MILLISECONDS) {
+          const resumeToken = yield* tokens.issueResumeToken(peer.claims);
+          peer.refresh = { resumeToken, iceServers: this.#tokens.iceServers(peer.claims), issuedAt: now };
         }
         this.#send(socket, {
           type: "ready",
           version: 1,
           connectionId: message.connectionId,
-          resumeToken,
-          iceServers: peer.turnCredentials.iceServers,
+          resumeToken: peer.refresh.resumeToken,
+          iceServers: peer.refresh.iceServers,
           ...this.#capabilities(peer),
         });
         return;
@@ -2570,7 +2570,7 @@ export class SignalService {
           largeWebhookBodies: message.peer === "ingress" && message.largeWebhookBodies === true,
           goAway: message.peer !== "ingress" && message.goAway === true,
           waitsForHost: message.peer === "client" && message.waitForHost === true,
-          turnCredentials: null,
+          refresh: null,
           ingressResume:
             message.peer === "ingress" && message.ingressResume === true && this.#ingressResumeAvailable()
               ? ingressResumeState(routeKinds)
