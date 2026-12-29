@@ -223,6 +223,7 @@ export interface AcpFlavor {
   refusesDamagedPictures?: true;
   modelHearsAudio?(modelId: string): boolean;
   sessionProcesses?: true;
+  continuesCutSessionProcess?: true;
   modelsLoadWithSession?: true;
   listFixedAtStart?: true;
   sessionProcessesBefore?: string;
@@ -1251,6 +1252,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     ...COPILOT_SESSION_EVENTS,
     openToolStallMs: 30 * 60_000,
     sessionProcesses: true,
+    continuesCutSessionProcess: true,
     untrustedReadPaths: copilotReadPaths,
   },
   "cursor-agent": { ...CUSTOM_ACP_FLAVOR, trustFolder: trustCursorFolder, turnStallMs: CURSOR_TURN_STALL_MS },

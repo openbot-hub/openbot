@@ -3245,7 +3245,9 @@ with Copilot CLI 1.0.127 and 1.0.129 on Linux; not checked on Windows. Each open
 one process (about 110 MB with one short chat, 1.0.129), and opening a saved chat takes about 1 second instead of 0.5 seconds.
 `ACP_IDLE_SESSION_LIMIT` keeps one idle session open. After an error that a process gives until it
 restarts (`refusesUntilRestart`), the next message of that chat gets a new process.
-`scripts/acp-flavor-e2e.ts` checks these cases.
+When that process exits in the middle of an answer, the answer continues one time by itself, as with a
+shared process (`continuesCutSessionProcess`). `scripts/acp-flavor-e2e.ts` and
+`scripts/acp-cut-answer-e2e.ts` check these cases.
 
 `src/main/custom-agent-store.ts` keeps `custom-agents.json`: env names in plain text and all env
 values in one `safeStorage` ciphertext. `list()` returns summaries; only the backend gets the

@@ -4769,7 +4769,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #cutAnswer(thread: AcpThread, turn: AcpTurn): boolean {
     return (
       turn.continuesWhenCut &&
-      (!thread.transport || this.#separatesFolderChats) &&
+      (!thread.transport || this.#separatesFolderChats || this.#flavor.continuesCutSessionProcess === true) &&
       !turn.stopped &&
       turn.textToolCallAt === null &&
       turn.sdkFailureAt === null &&
