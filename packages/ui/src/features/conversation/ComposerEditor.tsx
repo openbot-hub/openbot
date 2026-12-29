@@ -41,6 +41,7 @@ import {
   automaticMentionSpaceAtCaretBoundary,
   type ComposerPasteResult,
   type ComposerSelection,
+  canUseNativePlainInsert,
   editorLineRange,
   editorText,
   editorTextOffset,
@@ -158,6 +159,9 @@ interface MentionContext {
 }
 
 const DICTATION_INTERIM_WORDS = 6;
+const EMPTY_SKILLS: ComposerSkill[] = [];
+const EMPTY_MCP_SERVERS: ComposerMcpServer[] = [];
+const EMPTY_ATTACHMENTS: DraftAttachment[] = [];
 const EMPTY_TABS: ComposerBrowserTab[] = [];
 const EMPTY_THREADS: ComposerThread[] = [];
 const THREAD_SEARCH_MIN_QUERY = 3;
@@ -244,26 +248,31 @@ export function ComposerEditor(props: ComposerEditorProps) {
     { equals: (previous, next) => previous.mount === next.mount && previous.bottom === next.bottom },
   );
   const matchingAgents = createMemo(() => {
+    const context = mention();
+    if (context?.trigger !== "@") return [];
     const others = props.agents.filter((agent) => agent.id !== props.agentId);
-    return rankAgentMentions(others, mention()?.query ?? "");
+    return rankAgentMentions(others, context.query);
   });
   const matchesEveryone = createMemo(() => {
-    const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
-    if (!props.everyoneMention) return false;
+    const context = mention();
+    if (context?.trigger !== "@" || !props.everyoneMention) return false;
+    const query = context.query.trim().toLocaleLowerCase();
     return (
       EVERYONE_MENTION.slice(1).startsWith(query) || t("composer.picker.everyone").toLocaleLowerCase().startsWith(query)
     );
   });
   const matchingAttachments = createMemo(() => {
-    const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
+    const context = mention();
+    if (context?.trigger !== "@") return [];
+    const query = context.query.trim().toLocaleLowerCase();
     const referencedIds = attachmentReferenceIds(props.value);
-    return (props.attachments ?? []).filter(
+    return (props.attachments ?? EMPTY_ATTACHMENTS).filter(
       (attachment) =>
         !referencedIds.has(attachment.id) && (!query || attachment.name.toLocaleLowerCase().includes(query)),
     );
   });
   const usableSkills = createMemo(() =>
-    (props.skills ?? []).filter(
+    (props.skills ?? EMPTY_SKILLS).filter(
       (skill) => skill.state !== "needs-repair" && skill.enabled !== false && skill.problem === undefined,
     ),
   );
@@ -271,14 +280,16 @@ export function ComposerEditor(props: ComposerEditorProps) {
     const context = mention();
     if (context?.trigger !== "$") return [];
     const query = context.query.trim().toLocaleLowerCase();
-    return (props.skills ?? []).flatMap(({ problem, ...skill }) =>
+    return (props.skills ?? EMPTY_SKILLS).flatMap(({ problem, ...skill }) =>
       problem !== undefined && skill.enabled !== false && skillMatchRank(skill, query) !== null
         ? [{ name: skill.name, problem }]
         : [],
     );
   });
   const matchingSkills = createMemo(() => {
-    const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
+    const context = mention();
+    if (context?.trigger !== "$") return [];
+    const query = context.query.trim().toLocaleLowerCase();
     const ranked = usableSkills().flatMap((skill) => {
       const rank = skillMatchRank(skill, query);
       return rank === null ? [] : [{ skill, rank }];
@@ -295,8 +306,10 @@ export function ComposerEditor(props: ComposerEditorProps) {
     }));
   });
   const matchingMcpServers = createMemo(() => {
-    const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
-    return (props.mcpServers ?? []).filter(
+    const context = mention();
+    if (context?.trigger !== "$") return [];
+    const query = context.query.trim().toLocaleLowerCase();
+    return (props.mcpServers ?? EMPTY_MCP_SERVERS).filter(
       (server) => server.enabled && (!query || server.name.toLocaleLowerCase().includes(query)),
     );
   });
@@ -324,11 +337,15 @@ export function ComposerEditor(props: ComposerEditorProps) {
     },
   );
   const matchingTabs = createMemo(() => {
-    const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
+    const context = mention();
+    if (context?.trigger !== "@") return [];
+    const query = context.query.trim().toLocaleLowerCase();
     return browserTabs().filter((tab) => referenceMatches({ tab }, query));
   });
   const matchingThreads = createMemo(() => {
-    const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
+    const context = mention();
+    if (context?.trigger !== "@") return [];
+    const query = context.query.trim().toLocaleLowerCase();
     return threads().filter((thread) => referenceMatches({ thread }, query));
   });
   const threadSearchQuery = createMemo(() => {
@@ -482,7 +499,12 @@ export function ComposerEditor(props: ComposerEditorProps) {
     else editor?.removeAttribute("aria-activedescendant");
   });
   let pickerElement: HTMLDivElement | undefined;
+  let hasRenderedOnce = false;
   let lastAgentId: string | undefined;
+  let lastCompositionRevision = 0;
+  let lastAttachmentsRef: DraftAttachment[] | undefined;
+  let lastSkillsRef: ComposerSkill[] | undefined;
+  let lastMcpServersRef: ComposerMcpServer[] | undefined;
   let lastAttachmentKey = "";
   let lastSkillKey = "";
   let lastMcpKey = "";
@@ -532,6 +554,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
       disabled: props.disabled,
     }),
     ({
+      compositionRevision: currentCompositionRevision,
       agentId,
       value,
       agents,
@@ -547,21 +570,63 @@ export function ComposerEditor(props: ComposerEditorProps) {
     }) => {
       if (focusRequest < lastFocusRequest) lastFocusRequest = focusRequest;
       if (!editor || (isComposing && agentId === lastAgentId)) return;
-      const attachmentKey = attachments.map((attachment) => `${attachment.id}:${attachment.name}`).join("|");
-      const skillKey = skills
-        .map((skill) => `${skill.skillId}:${skill.name}:${skill.state}:${skill.enabled}:${skill.description ?? ""}`)
-        .join("|");
-      const mcpKey = mcpServers.map((server) => `${server.id}:${server.name}:${server.enabled}`).join("|");
-      const draftChanged = agentId !== lastAgentId;
+      const focusRequested = focusRequest > lastFocusRequest;
+      if (
+        hasRenderedOnce &&
+        currentCompositionRevision === lastCompositionRevision &&
+        agentId === lastAgentId &&
+        value === lastEmittedValue &&
+        attachments === lastAttachmentsRef &&
+        skills === lastSkillsRef &&
+        mcpServers === lastMcpServersRef &&
+        references === lastReferences &&
+        text === lastTokenText
+      ) {
+        if (focusRequested) {
+          lastFocusRequest = focusRequest;
+          const draftSelection = readEditorSelection(editor);
+          editor.focus({ preventScroll: true });
+          if (!draftSelection || draftSelection.anchor === draftSelection.focus) placeCaretAtEnd(editor);
+          scheduleCaretScroll();
+        }
+        if (skillPickerRequest > lastSkillPickerRequest) {
+          lastSkillPickerRequest = skillPickerRequest;
+          openSkillPicker();
+        }
+        if (quoteRequest && quoteRequest.id > lastQuoteRequest && !disabled) {
+          lastQuoteRequest = quoteRequest.id;
+          insertQuote(quoteRequest.messageId, quoteRequest.text, text.t);
+        }
+        return;
+      }
+      const attachmentKey =
+        attachments === lastAttachmentsRef
+          ? lastAttachmentKey
+          : attachments.map((attachment) => `${attachment.id}:${attachment.name}`).join("|");
+      const skillKey =
+        skills === lastSkillsRef
+          ? lastSkillKey
+          : skills
+              .map(
+                (skill) => `${skill.skillId}:${skill.name}:${skill.state}:${skill.enabled}:${skill.description ?? ""}`,
+              )
+              .join("|");
+      const mcpKey =
+        mcpServers === lastMcpServersRef
+          ? lastMcpKey
+          : mcpServers.map((server) => `${server.id}:${server.name}:${server.enabled}`).join("|");
+      const draftChanged = !hasRenderedOnce || agentId !== lastAgentId;
       const attachmentsChanged = attachmentKey !== lastAttachmentKey;
-      const renderedAttachments = new Set(
-        Array.from(
-          editor.querySelectorAll<HTMLElement>("[data-attachment-reference-id]"),
-          (token) => token.dataset.attachmentReferenceId,
-        ),
-      );
+      const renderedAttachments = attachmentsChanged
+        ? new Set(
+            Array.from(
+              editor.querySelectorAll<HTMLElement>("[data-attachment-reference-id]"),
+              (token) => token.dataset.attachmentReferenceId,
+            ),
+          )
+        : undefined;
       const attachmentResolved =
-        attachmentsChanged &&
+        renderedAttachments !== undefined &&
         [...attachmentReferenceIds(value)].some(
           (id) => attachments.some((attachment) => attachment.id === id) && !renderedAttachments.has(id),
         );
@@ -574,7 +639,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
       const mcpChanged = mcpKey !== lastMcpKey;
       const referencesChanged = references !== lastReferences;
       const tagsChange =
-        (attachmentsChanged && renderedAttachments.size > 0) ||
+        (renderedAttachments !== undefined && renderedAttachments.size > 0) ||
         (skillsChanged && editor.querySelector("[data-skill-id]") !== null) ||
         (mcpChanged && editor.querySelector("[data-mcp-id]") !== null) ||
         (referencesChanged && editor.querySelector("[data-tab-id], [data-thread-id]") !== null);
@@ -584,7 +649,6 @@ export function ComposerEditor(props: ComposerEditorProps) {
           ? readEditorSelection(editor)
           : null;
       const scrollTop = draftChanged ? 0 : editorChanges ? editor.scrollTop : null;
-      const focusRequested = focusRequest > lastFocusRequest;
       if (draftChanged) savedCaret = null;
       if (contentChanged) {
         lastAgentId = agentId;
@@ -608,6 +672,11 @@ export function ComposerEditor(props: ComposerEditorProps) {
         scheduleCaretScroll();
       }
       if (scrollTop !== null) editor.scrollTop = scrollTop;
+      hasRenderedOnce = true;
+      lastCompositionRevision = currentCompositionRevision;
+      lastAttachmentsRef = attachments;
+      lastSkillsRef = skills;
+      lastMcpServersRef = mcpServers;
       lastAttachmentKey = attachmentKey;
       lastSkillKey = skillKey;
       lastMcpKey = mcpKey;
@@ -725,9 +794,9 @@ export function ComposerEditor(props: ComposerEditorProps) {
   function tagSources(): EditorTagSources {
     return {
       agents: props.agents,
-      skills: props.skills ?? [],
-      mcpServers: props.mcpServers ?? [],
-      attachments: props.attachments ?? [],
+      skills: props.skills ?? EMPTY_SKILLS,
+      mcpServers: props.mcpServers ?? EMPTY_MCP_SERVERS,
+      attachments: props.attachments ?? EMPTY_ATTACHMENTS,
       references: references(),
       text: tokenText(),
     };
@@ -751,6 +820,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
     if (!editor || props.disabled || isComposing || event.isComposing || isEditCommandRunning()) return;
     const lineBreak = event.inputType === "insertLineBreak" || event.inputType === "insertParagraph";
     if (!lineBreak && (event.inputType !== "insertText" || !event.data)) return;
+    if (!lineBreak && event.data && canUseNativePlainInsert(editor, event.data)) return;
     event.preventDefault();
     if (lineBreak) insertLineBreak(editor);
     else if (event.data) {
@@ -778,6 +848,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
     const selection = readEditorSelection(editor);
     if (!selection || selection.anchor !== selection.focus) return null;
     const beforeCaret = editorText(editor).slice(0, selection.focus);
+    const searchStart = Math.max(0, beforeCaret.length - 121);
+    if (beforeCaret.indexOf("@", searchStart) === -1 && beforeCaret.indexOf("$", searchStart) === -1) return null;
     const match = beforeCaret.match(/(?:^|\s)([@$])([^@$\n\uFFFC]{0,60})$/u);
     if (!match) return null;
     const trigger = match[1] === "$" ? "$" : "@";
@@ -1076,10 +1148,13 @@ export function ComposerEditor(props: ComposerEditorProps) {
       event.preventDefault();
       return;
     }
-    ensureEditorSelection();
 
-    if (event.key === "Backspace" && removeTrailingLineBreak()) {
-      event.preventDefault();
+    if (event.key === "Backspace") {
+      ensureEditorSelection();
+      if (removeTrailingLineBreak()) {
+        event.preventDefault();
+        return;
+      }
       return;
     }
 
@@ -1095,6 +1170,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
     }
 
     if (event.key !== "Enter") return;
+    ensureEditorSelection();
     event.preventDefault();
     if (submitsOnEnter(event, props.sendShortcut)) {
       props.onSubmit();
@@ -1265,7 +1341,9 @@ export function ComposerEditor(props: ComposerEditorProps) {
         data-cuelume-type=""
         onFocus={ensureEditorSelection}
         onInput={() => {
+          if (isEditCommandRunning()) return;
           emitValue();
+          if (editor) savedCaret = readEditorSelection(editor)?.focus ?? savedCaret;
           updateMention();
         }}
         onClick={handleEditorClick}
