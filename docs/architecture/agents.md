@@ -611,10 +611,9 @@ a queued message. When the user wrote two messages in a row, `continuesSource` n
 the same review. The review uses this text only to understand the source. An evidence quote must still come
 from the user's message. When no text names the task of a new item, the prompt tells the model to skip the item.
 When a retried review of the primary agent has too much text, it goes on without the agent messages.
-The review also gets what the agent said after the message, with the user's short replies, up to the next full message
-or automatic suggestion (`agentAnswer` in `src/backend/follow-ups/sources.ts`). It is redacted and cut in the same
-way. The review uses it only to skip agent work that is finished or stopped, not what the user will do personally
-(#44411).
+The review also gets what the agent said after the message, with the user's short replies, up to the next full
+message or automatic suggestion (`agentAnswer`), redacted and cut in the same way. It uses this only to skip
+agent work that is finished or stopped, not what the user will do personally (#44411).
 The host skips short acknowledgements and empty sources. With no custom priorities, it can
 skip an unrelated question before a standard review. Different project references keep
 unrelated plans out of the review. If a chat review fails, later messages in the same
@@ -1029,14 +1028,14 @@ draft as a quote. Phone and desktop notifications get only the short text. A sho
 reply answers one current offer. The agent also gets the draft as background data with the message
 right after the post, and with a later message that names a draft (at most the three newest offers).
 This does not count as an answer.
-A conflict and an approval need no extra model call to deliver a message. A next step can become old. If the chat has
-rows that the review did not read, the host asks the background model one question just before a post or a private
-alert (`#stillOpen` in `assistance.ts`, #44411). It sends the plan, the suggestion and up to 40 later messages,
-redacted and cut to 500 characters each, with no messages of other people or answers to them. If the work is finished
-or stopped, the host posts nothing and closes the goal. The model must quote the chat, and the user can reopen the
-goal in History. A step that the user still must do personally keeps the goal open, and the host never closes a
-`commitment` here. The question uses the agent's budget. After three failed answers, the suggestion stays only in the
-private list until the user selects Later.
+A conflict and an approval need no extra model call to deliver a message. A next step can become old. If the
+chat has rows that the review did not read, the host asks the background model one question just before a post
+or a private alert (`#stillOpen` in `assistance.ts`, #44411). It sends the plan, the suggestion and up to 40
+later messages, redacted and cut to 500 characters each, with no messages of other people or answers to them. If
+the work is finished or stopped, the host posts nothing and closes the goal. The model must quote the chat, and
+the user can reopen the goal in History. A step that the user still must do personally keeps the goal open, and
+the host never closes a `commitment` here. The question uses the agent's budget. After three failed answers, the
+suggestion stays only in the private list until the user selects Later.
 
 A private alert contains no suggestion text. With the main window or browser tab in focus,
 the app shows a short notice. Open takes the user to the private list on the correct server.
