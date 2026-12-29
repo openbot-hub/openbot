@@ -49,15 +49,17 @@ import {
   type BillingCopySync,
 } from "./billing-copy-store";
 import { D1AuthRepository } from "./d1-auth-repository";
-import { withD1ReplicaReads } from "./d1-request-session";
+import { earliest } from "./earliest";
 import { runApiEffect } from "./effect-runtime";
 import { hostCopySinkName } from "./host-copy-sink-shard";
 import { hostD1WriteTruth, withHostD1Truth } from "./host-d1";
 import { HostListCopy, type HostListCopyReply } from "./host-list-copy";
+import { HostListReads } from "./host-list-reads";
 import { outboxRetriesSpent, outboxRetryAt } from "./host-truth-outbox";
+import { countObjectCall } from "./object-call-counts";
 import { OBJECT_RESTORE_RESTART, type ObjectRestorePoint, objectRestorePoint } from "./object-restore-point";
 import { observedD1 } from "./observed-d1";
-import { RemoteControlPlane, RemoteControlPlaneError, type SignedInAccount } from "./remote-control-plane";
+import { RemoteControlPlane, RemoteControlPlaneError, signedInAccountOf } from "./remote-control-plane";
 import { sessionActivity } from "./session-truth";
 import {
   type SessionTruthAuthRow,
@@ -78,6 +80,7 @@ const ACCOUNT_LIVE_SOCKET_MAX_AGE_MS = 24 * 60 * 60_000;
 const ACCOUNT_LIVE_TICKETS_IN_FLIGHT = 8;
 const SESSION_TRUTH_PRUNE_EVERY_MS = 24 * 60 * 60_000;
 const ACCOUNT_LIVE_HOSTS_IN_FLIGHT = 4;
+const ACTIVITY_COPY_SINK_CALL_LIMIT = "15 seconds";
 const SIGN_IN_LIST_FRESH_MS = 60_000;
 const SIGN_IN_LIST_STORED_MS = 24 * 60 * 60_000;
 
@@ -137,12 +140,6 @@ function wantsPresence(request: Request): boolean {
   return accountLiveCaps(new URL(request.url).searchParams.get(ACCOUNT_LIVE_CAPS_PARAM)).has(ACCOUNT_LIVE_PRESENCE_CAP);
 }
 
-function signedInAccount(account: AccountLiveAccount): SignedInAccount {
-  return "authSessionHash" in account
-    ? { authSessionHash: account.authSessionHash }
-    : { authSessionId: account.authSessionId, userId: account.userId };
-}
-
 function endedSessions(snapshot: SessionTruthSnapshot, now: number): readonly SessionTruthAuthRow[] {
   return snapshot.auth.filter((row) => row.revokedAt !== null || row.expiresAt <= now);
 }
@@ -156,11 +153,6 @@ function accountEnded(
   return "authSessionHash" in account
     ? ended.some((row) => row.tokenHash === account.authSessionHash)
     : ended.some((row) => row.id === account.authSessionId);
-}
-
-function earliest(left: number | null, right: number | null): number | null {
-  if (left === null) return right;
-  return right === null ? left : Math.min(left, right);
 }
 
 function ticketError(id: string, status: number, code: string): AccountLiveTicketReply {
@@ -221,16 +213,25 @@ export class AccountLive extends DurableObject<WorkerBindings> {
   #copyFailures = 0;
   #copyRetryAt: number | null = null;
   #copiedAt: number | null = null;
-  #copying: Promise<void> | null = null;
   readonly #madeAt = Date.now();
+  readonly #hostListReads = new HostListReads(this.ctx.storage.sql);
   readonly #hostListCopy = new HostListCopy({
-    read: (user, bookmark) =>
+    read: (user, client) =>
       withHostD1Truth(this.env, () =>
-        withD1ReplicaReads(this.env.DB, newerAccountBookmark(this.#bookmark, bookmark), () =>
-          runApiEffect(this.#remoteControlPlane().listHostsWithTransfers(user)),
+        this.#hostListReads.read(
+          this.env.DB,
+          newerAccountBookmark(this.#bookmark, client.main),
+          this.env.HOST_DB,
+          client,
+          () => runApiEffect(this.#remoteControlPlane().listHostsWithTransfers(user)),
         ),
-      ).then((listed) => ({ body: listed.value, bookmark: listed.bookmark })),
+      ).then((listed) => ({ body: listed.value, bookmark: listed.bookmark, hostBookmark: listed.hostBookmark })),
   });
+
+  #countCall(method: string): void {
+    const sending = countObjectCall(this.env, "AccountLive", method, Date.now());
+    if (sending) this.ctx.waitUntil(sending);
+  }
 
   constructor(ctx: DurableObjectState, env: WorkerBindings) {
     super(ctx, env);
@@ -304,7 +305,7 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     const remote = this.#remoteControlPlane();
     return Effect.gen(function* () {
       const signedIn = yield* remote.findSignedInSession({
-        ...signedInAccount(account),
+        ...signedInAccountOf(account),
         sessionId: request.sessionId,
         boundToAuthSession: "browser" in account && account.browser,
       });
@@ -326,8 +327,12 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     this.#hostsInFlight += 1;
     try {
       const listed = await withHostD1Truth(this.env, () =>
-        withD1ReplicaReads(this.env.DB, newerAccountBookmark(this.#bookmark, request.bookmark), () =>
-          runApiEffect(this.#listHosts(account)),
+        this.#hostListReads.read(
+          this.env.DB,
+          newerAccountBookmark(this.#bookmark, request.bookmark),
+          this.env.HOST_DB,
+          null,
+          () => runApiEffect(this.#listHosts(account)),
         ),
       );
       if (!listed.value) return hostsError(request.id, 401, "unauthorized");
@@ -401,14 +406,19 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     closeSocket(socket, 1011, "");
   }
 
-  hostList(user: AuthUser, bookmark: string | null): Promise<HostListCopyReply> {
-    return this.#hostListCopy.list(user, bookmark, Date.now());
+  hostList(user: AuthUser, bookmark: string | null, hostBookmark: string | null = null): Promise<HostListCopyReply> {
+    this.#countCall("hostList");
+    return this.#hostListCopy.list(user, { main: bookmark, host: hostBookmark }, Date.now());
   }
 
   changed(topics: readonly AccountLiveTopic[], bookmark: string | null): number {
+    this.#countCall("changed");
     const previous = this.#currentVersion();
     this.#bookmark = newerAccountBookmark(this.#bookmark, bookmark);
-    if (topics.includes("servers") || topics.includes("profile")) this.#hostListCopy.clear();
+    if (topics.includes("servers") || topics.includes("profile")) {
+      this.#hostListReads.changed();
+      this.#hostListCopy.clear();
+    }
     if (!this.#schema) {
       this.ctx.storage.sql.exec(SCHEMA);
       this.#schema = true;
@@ -430,6 +440,7 @@ export class AccountLive extends DurableObject<WorkerBindings> {
   }
 
   presence(host: string, online: boolean, at: number): number {
+    this.#countCall("presence");
     const message = encodeAccountLivePresence({ type: "presence", host, online, at });
     let sent = 0;
     for (const socket of this.ctx.getWebSockets()) {
@@ -443,18 +454,26 @@ export class AccountLive extends DurableObject<WorkerBindings> {
   }
 
   restorePoint(at: number | null): Promise<ObjectRestorePoint> {
+    this.#countCall("restorePoint");
     return objectRestorePoint(this.ctx.storage, at);
   }
 
   restoreTo(bookmark: string): Promise<string> {
+    this.#countCall("restoreTo");
     return this.ctx.storage.onNextSessionRestoreBookmark(bookmark);
   }
 
   restart(): void {
+    this.#countCall("restart");
     this.ctx.abort(OBJECT_RESTORE_RESTART);
   }
 
   signInRequests(bookmark: string | null = null): number {
+    this.#countCall("signInRequests");
+    return this.#signInRequests(bookmark);
+  }
+
+  #signInRequests(bookmark: string | null): number {
     this.#signInListChanges += 1;
     this.#signInListed = null;
     const stored = this.#signInStored();
@@ -472,6 +491,11 @@ export class AccountLive extends DurableObject<WorkerBindings> {
   }
 
   signInList(now: number, store = false): SignInListRead {
+    this.#countCall("signInList");
+    return this.#signInList(now, store);
+  }
+
+  #signInList(now: number, store: boolean): SignInListRead {
     const cached = this.#signInListed;
     const fresh = cached !== null && now >= cached.at && now - cached.at < SIGN_IN_LIST_FRESH_MS;
     const stored = store && !fresh && this.#signInStoredEmpty(now);
@@ -483,6 +507,7 @@ export class AccountLive extends DurableObject<WorkerBindings> {
   }
 
   signInListed(version: string, listed: ExtensionSignInRequests, now: number, store = false): boolean {
+    this.#countCall("signInListed");
     if (version !== this.#signInListVersion()) return false;
     this.#signInListed = { at: now, listed };
     if (!store) return true;
@@ -492,9 +517,10 @@ export class AccountLive extends DurableObject<WorkerBindings> {
   }
 
   signInPending(id: string, bookmark: string | null, now: number): boolean {
-    const listed = this.signInList(now, true).listed;
+    this.#countCall("signInPending");
+    const listed = this.#signInList(now, true).listed;
     if (listed === null || listed.requests.some((request) => request.id === id)) return false;
-    this.signInRequests(bookmark);
+    this.#signInRequests(bookmark);
     return true;
   }
 
@@ -545,33 +571,38 @@ export class AccountLive extends DurableObject<WorkerBindings> {
   }
 
   async sessionTruthSync(snapshot: SessionTruthSnapshot): Promise<void> {
+    this.#countCall("sessionTruthSync");
     this.#sessionTruth().sync(snapshot);
     this.#closeEndedSessions(snapshot);
     await this.#armPrune();
   }
 
   sessionTruthTouch(sessionId: string, usedAt: number): SessionTruthTouch {
+    this.#countCall("sessionTruthTouch");
     return this.#sessionTruth().touch(sessionId, usedAt);
   }
 
   async sessionTruthUse(kind: ActivityKind, id: string, usedAt: number): Promise<SessionTruthTouch> {
+    this.#countCall("sessionTruthUse");
     const touch = this.#sessionTruth().use(kind, id, usedAt);
     if (touch === "updated") await this.#armActivityCopy();
     return touch;
   }
 
   sessionTruthRead(sessionId: string, now: number): SessionTruthRead & { readonly ageMs: number } {
+    this.#countCall("sessionTruthRead");
     return { ...this.#sessionTruth().read(sessionId, now), ageMs: Date.now() - this.#madeAt };
   }
 
   sessionTruthWatchRead(tokenHash: string, now: number): SessionTruthWatchRead {
+    this.#countCall("sessionTruthWatchRead");
     return this.#sessionTruth().watchRead(tokenHash, now);
   }
 
   override async alarm(): Promise<void> {
     const copyAt = this.#activityCopyAt();
     const copyDue = copyAt !== null && copyAt <= Date.now();
-    if (copyDue) await this.#copyActivity();
+    if (copyDue) await this.#runActivityCopy();
     const now = Date.now();
     if (!copyDue || this.#pruneAt === undefined || (this.#pruneAt !== null && this.#pruneAt <= now)) {
       this.#pruneArmed = this.#sessionTruth().prune(now);
@@ -595,15 +626,6 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     if (current === null || current > due) await this.ctx.storage.setAlarm(due);
   }
 
-  #copyActivity(): Promise<void> {
-    if (this.#copying) return this.#copying;
-    const copying = this.#runActivityCopy().finally(() => {
-      this.#copying = null;
-    });
-    this.#copying = copying;
-    return copying;
-  }
-
   async #runActivityCopy(): Promise<void> {
     const rows = this.#sessionTruth().activityRows(ACTIVITY_COPY_ROWS);
     if (rows.length === 0) return;
@@ -625,7 +647,10 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     const shardKey = rows[0]?.id;
     if (sinks && shardKey && truthAddBackCuts(this.env).has("activity")) {
       try {
-        return await sinks.get(sinks.idFromName(hostCopySinkName(shardKey))).activity(rows);
+        const sink = sinks.get(sinks.idFromName(hostCopySinkName(shardKey)));
+        return await runApiEffect(
+          Effect.tryPromise(() => sink.activity(rows)).pipe(Effect.timeout(ACTIVITY_COPY_SINK_CALL_LIMIT)),
+        );
       } catch {
         console.error("Activity copy sink call failed.");
       }
@@ -648,18 +673,22 @@ export class AccountLive extends DurableObject<WorkerBindings> {
   }
 
   sessionTruthTicket(input: SessionTruthTicketInput, now: number): SessionTruthTicketRead {
+    this.#countCall("sessionTruthTicket");
     return this.#sessionTruth().ticketRead(input, now);
   }
 
   sessionTruthStale(at: number): void {
+    this.#countCall("sessionTruthStale");
     this.#sessionTruth().markStale(at);
   }
 
   sessionTruthCheck(input: SessionTruthCheckInput): SessionTruthCheckResult & { readonly ageMs: number } {
+    this.#countCall("sessionTruthCheck");
     return { ...this.#sessionTruth().check(input), ageMs: Date.now() - this.#madeAt };
   }
 
   sessionTruthPing(): boolean {
+    this.#countCall("sessionTruthPing");
     return true;
   }
 
@@ -669,14 +698,17 @@ export class AccountLive extends DurableObject<WorkerBindings> {
   }
 
   billingCopySync(snapshot: BillingCopySnapshot): BillingCopySync {
+    this.#countCall("billingCopySync");
     return this.#billingCopyStore().sync(snapshot);
   }
 
   billingCopyRead(input: BillingCopyReadInput): BillingCopyRead {
+    this.#countCall("billingCopyRead");
     return this.#billingCopyStore().read(input);
   }
 
   billingCopyStale(at: number): void {
+    this.#countCall("billingCopyStale");
     this.#billingCopyStore().markStale(at);
   }
 
