@@ -842,18 +842,9 @@ try {
   );
   const silent = await saveTrigger({ ...available, eventsOff: ["acme/one"] }, "acme/one");
   check(
-    "a note names a repository that sends no events",
-    silent.notes.length === 1 && silent.notes.join().includes("Open GitHub"),
+    "a note names a repository that sends no events, and both labels of the button on its trigger",
+    silent.notes.length === 1 && silent.notes.join().includes("Choose repositories or Open GitHub"),
     silent,
-  );
-  const both = await saveTrigger(
-    { connected: true, missing: ["acme/two"], eventsOff: ["acme/one"] },
-    "acme/one\nacme/two",
-  );
-  check(
-    "the events note does not name only a button that the trigger hides when a repository is missing",
-    both.notes.length === 2 && both.notes[1]?.includes("Choose repositories or Open GitHub") === true,
-    both,
   );
   const watched = await saveTrigger(available, "acme/one");
   const unknown = await saveTrigger(null, "acme/one");

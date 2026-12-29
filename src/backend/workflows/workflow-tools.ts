@@ -882,7 +882,7 @@ function gitHubAccessNotes(access: WorkflowGitHubAccess | null): string[] {
     );
   if (access.eventsOff.length > 0)
     notes.push(
-      `GitHub does not send events from ${access.eventsOff.join(", ")} yet, so they do not start runs: ${press(access.missing.length > 0 ? "Choose repositories or Open GitHub, the one that it shows" : "Open GitHub")}`,
+      `GitHub does not send events from ${access.eventsOff.join(", ")} yet, so they do not start runs: ${press("Choose repositories or Open GitHub, the one that it shows")}`,
     );
   return notes;
 }
