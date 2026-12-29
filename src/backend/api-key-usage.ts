@@ -99,10 +99,11 @@ function spendWindow(
   remaining: number,
   interval: string | null,
   resetsAt: string | null,
-): AccountRateLimitWindowResult {
+): AccountRateLimitWindowResult | null {
+  if (limit <= 0) return null;
   const resetMs = resetsAt ? Date.parse(resetsAt) : Number.NaN;
   return {
-    usedPercent: remaining <= 0 || limit <= 0 ? 100 : Math.max(0, (1 - remaining / limit) * 100),
+    usedPercent: remaining <= 0 ? 100 : Math.max(0, (1 - remaining / limit) * 100),
     windowDurationMins: interval ? (INTERVAL_MINS[interval] ?? null) : null,
     resetsAt: Number.isFinite(resetMs) ? resetMs / 1_000 : null,
   };
