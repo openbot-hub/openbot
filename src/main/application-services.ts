@@ -1719,6 +1719,8 @@ export async function createApplicationServices({
           ),
       }),
   });
+  const hasScreenAccess = () =>
+    process.platform !== "darwin" || systemPreferences.getMediaAccessStatus("screen") === "granted";
   const desktopShortcuts = { shortcuts: globalShortcut, heldByAnotherApp: macHotkeyHeldByAnotherApp };
   const screenAsk: ScreenAskWindowController | null = desktop
     ? new desktop.ScreenAskWindowController({
@@ -1726,6 +1728,7 @@ export async function createApplicationServices({
         onShortcutRecording: (recording) => selectionSpeech?.setShortcutSuspended(recording),
         screen,
         ...desktopShortcuts,
+        hasScreenAccess,
         captureDisplay: (displayId) => {
           computerUsePermissionHelp?.closeScreenRecordingHelp();
           return screenCapturer.captureBitmap(displayId);
@@ -1736,11 +1739,7 @@ export async function createApplicationServices({
         loadWindow: loadScreenAskRenderer,
         showInDock: (target, displayId) => agentDock?.showScreenChat(target, displayId) ?? false,
         reportFailure(reason) {
-          if (
-            reason === "permission" &&
-            process.platform === "darwin" &&
-            systemPreferences.getMediaAccessStatus("screen") !== "granted"
-          ) {
+          if (reason === "permission" && !hasScreenAccess()) {
             void shell
               .openExternal(MAC_PERMISSION_URLS["screen-recording"])
               .then(() =>

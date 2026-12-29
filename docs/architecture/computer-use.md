@@ -164,6 +164,15 @@ therefore holds a nonblocking exclusive lock for its shortcut in the user’s te
 The empty file name contains a hash of the accelerator. The system releases the lock when the
 file closes or the process exits. Other apps can still use the same shortcut on macOS.
 
+macOS does not say when another app takes the shortcut after OpenBot. So on each press on a Mac that opens the
+selection, `DesktopShortcut` releases its own shortcut, checks for another app, and registers the shortcut
+again. When another app holds it, OpenBot keeps it released, sends `screen-ask:shortcut-taken`, and the
+main window shows the notice that lets the user choose another shortcut. The press is handled after the
+native callback returns, because Electron must not lose a shortcut inside its own callback.
+
+Without Screen Recording access, a press of the shortcut opens System Settings and the help window only
+once in each app run. Later presses do nothing until macOS reports access. The menus always open the help.
+
 To check the crop and delivery, start `bun run dev:test-client` and select a test agent on the
 local host. Run `bun scripts/screen-ask-e2e.ts --agent=<id> --allow-mutations` for the host.
 Add `--service=test-client` to run it from the joined desktop. Each run sends two questions about

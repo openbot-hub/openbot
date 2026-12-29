@@ -151,6 +151,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     about: "Short sounds that confirm actions, such as sending a message.",
     words: "sound effects click audio feedback",
   },
+  "keyboard.ask-screen": {
+    title: "Ask about the screen",
+    place: `${APP} > Keyboard`,
+    about:
+      "The shortcut that works in any app and selects a part of the screen to ask an agent about it (Option+Space on Mac, Alt+Q on Windows and Linux). A switch turns the shortcut off. To change it, the user clicks the keys and presses new ones. Only in the OpenBot desktop app.",
+    words: "keyboard shortcut shortcuts hotkey hotkeys keybinding option space selection overlay raycast spotlight",
+  },
   "voice.dictation": {
     title: "Dictation",
     place: `${APP} > Voice`,
