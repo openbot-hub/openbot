@@ -712,6 +712,7 @@ export interface TurnHooks {
   computerOffline(provider: AgentProviderId): Effect.Effect<boolean>;
   offlineBackupReady(agentId: string): boolean;
   waitForConnection(): Effect.Effect<void>;
+  wakeChannels(): Effect.Effect<void>;
   threadAgent(agent: AgentSummary, threadId: string): AgentSummary;
   runsOnBackup(agentId: string, model: string | null): boolean;
   automaticBackupReady(agentId: string): boolean;
@@ -1733,6 +1734,7 @@ export class TurnLifecycle {
     this.#failoverTurns.clear();
     this.#failoverRetries.clear();
     this.#offlineRuns.clear();
+    this.#offlineWaits.clear();
     this.#emptyAnswerRetries.clear();
     this.#runningTurns.clear();
     this.#noUpdateTurns.clear();
@@ -2831,14 +2833,20 @@ export class TurnLifecycle {
     const { keys, shownFor } = this.#offlineWaits.get(agentId) ?? { keys: new Set(), shownFor: new Set() };
     this.#offlineWaits.set(agentId, { keys: keys.add(key), shownFor });
     if (waiting) return;
-    const release = Effect.sync(() => {
+    const release = Effect.suspend(() => {
       const waiters = [...this.#offlineWaits.keys()];
       this.#offlineWaits.clear();
       for (const waiter of waiters) this.#hooks.scheduleDrain(waiter);
+      return this.#hooks.wakeChannels();
     });
     this.#hooks
       .waitForConnection()
-      .pipe(Effect.ensuring(release), Effect.forkIn(this.#scope, { startImmediately: true }), Effect.runFork);
+      .pipe(
+        Effect.exit,
+        Effect.andThen(release),
+        Effect.forkIn(this.#scope, { startImmediately: true }),
+        Effect.runFork,
+      );
   }
 
   #showFailoverError(agentId: string, threadId: string, failover: HeldProviderError, showQuiet = false): void {

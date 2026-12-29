@@ -3504,6 +3504,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         computerOffline: (provider) => this.#computerOffline(provider),
         offlineBackupReady: (agentId) => this.#offlineBackupReady(agentId),
         waitForConnection: () => this.#connection.waitUntilOnline(),
+        wakeChannels: () =>
+          this.channels
+            .wake()
+            .pipe(
+              Effect.catch((failure) =>
+                Effect.sync(() => this.#emitError("offline_wait_release_failed", failure.cause)),
+              ),
+            ),
         backupReadyAt: (agentId) => this.#backupReadyAt(agentId),
         blockedBackups: (agentId, turnId) => this.#retryBlockedBackups(agentId, turnId),
         poolHasOtherAccount: (agentId) => this.#poolHasOtherAccount(agentId),
