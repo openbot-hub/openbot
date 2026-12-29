@@ -3242,7 +3242,7 @@ effort setting that failed after the load left the session open in Copilot, and 
 got this refusal until OpenBot restarted. With a process for each session, a failed opening, an idle
 release and a reopen stop that process, and a new one loads the session with its history. Checked
 with Copilot CLI 1.0.127 and 1.0.129 on Linux; not checked on Windows. Each open Copilot chat costs
-one process, and opening a saved chat takes about 1 second instead of 0.5 seconds.
+one process (about 110 MB with one short chat, 1.0.129), and opening a saved chat takes about 1 second instead of 0.5 seconds.
 `ACP_IDLE_SESSION_LIMIT` keeps one idle session open. After an error that a process gives until it
 restarts (`refusesUntilRestart`), the next message of that chat gets a new process.
 `scripts/acp-flavor-e2e.ts` checks these cases.
