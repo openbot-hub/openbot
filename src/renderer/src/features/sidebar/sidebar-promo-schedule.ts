@@ -64,17 +64,16 @@ function readSidebarPromoState(): SidebarPromoState {
   const saved = readStored(SIDEBAR_PROMO_STATE_KEY);
   const decoded =
     saved === null ? EMPTY_SIDEBAR_PROMO_STATE : Option.getOrElse(decodeState(saved), () => EMPTY_SIDEBAR_PROMO_STATE);
-  if (sessionLastDismissedAt === null) return decoded;
-  const lastDismissedAt =
-    decoded.lastDismissedAt === null
-      ? sessionLastDismissedAt
-      : Math.max(decoded.lastDismissedAt, sessionLastDismissedAt);
-  return lastDismissedAt === decoded.lastDismissedAt ? decoded : { ...decoded, lastDismissedAt };
+  if (sessionLastDismissedAt === null || decoded.lastDismissedAt !== null) return decoded;
+  return { ...decoded, lastDismissedAt: sessionLastDismissedAt };
 }
 
-function writeSidebarPromoState(state: SidebarPromoState): void {
-  writeStored(SIDEBAR_PROMO_STATE_KEY, JSON.stringify(state));
+function writeSidebarPromoState(state: SidebarPromoState): boolean {
+  const serialized = JSON.stringify(state);
+  writeStored(SIDEBAR_PROMO_STATE_KEY, serialized);
+  const persisted = readStored(SIDEBAR_PROMO_STATE_KEY) === serialized;
   notifyStateChanged();
+  return persisted;
 }
 
 function readDismissedPromoIds(
@@ -198,9 +197,9 @@ export function createSidebarPromoSchedule(options: {
 
   function recordDismissTime(): void {
     const now = Date.now();
-    sessionLastDismissedAt = now;
     const current = readSidebarPromoState();
-    writeSidebarPromoState({ ...current, lastDismissedAt: now });
+    const persisted = writeSidebarPromoState({ ...current, lastDismissedAt: now });
+    sessionLastDismissedAt = persisted ? null : now;
   }
 
   return {
@@ -215,8 +214,9 @@ export function createSidebarPromoSchedule(options: {
     },
     dismiss: (rule: Pick<SidebarPromoRule, "id" | "kind" | "dismissStorageKey">): void => {
       if (rule.kind === "evergreen") {
-        sessionDismissedIds.add(rule.id);
-        writeStored(promoDismissStorageKey(rule), "true");
+        const key = promoDismissStorageKey(rule);
+        writeStored(key, "true");
+        if (readStored(key) !== "true") sessionDismissedIds.add(rule.id);
       }
       recordDismissTime();
     },
