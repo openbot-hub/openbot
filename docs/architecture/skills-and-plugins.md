@@ -171,7 +171,7 @@ complete, for at most 5 seconds, so a new worker cannot start before it. When an
 ones runs before that all the same, the page gets the mark again and needs one more reload.
 A fill on a page with no mark also clears the site data first, and waits for that. So a site with no
 service worker needs no reload. When a clear fails, the marks come back.
-`openbot-browser-state-v1.json` keeps the origins that are not clear, for each persistent session (`scriptedSites`, at most 500 per
+`openbot-browser-state-v1.json` keeps the origins that are not clear or that an open page has a mark for, for each persistent session (`scriptedSites`, at most 500 per
 session), because Cache Storage stays on disk after a restart. Above the limit, OpenBot clears the site data
 of the oldest origin that is not open. An older release ignores and removes this list.
 A page whose navigation a service worker handled must reload once with `navigate direction=reload`.

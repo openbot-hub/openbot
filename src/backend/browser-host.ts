@@ -3078,7 +3078,10 @@ export class BrowserHost {
       ([partition, target]) => ({
         partition,
         origins: [...(this.#scriptedCaches.get(target) ?? [])]
-          .filter(([, cache]) => cache.state !== "cleared")
+          .filter(
+            ([origin, cache]) =>
+              cache.state !== "cleared" || this.#sessionTabs(target).some((tab) => hasScriptMark(tab, origin)),
+          )
           .map(([origin]) => origin),
       }),
     );
@@ -3183,7 +3186,7 @@ export class BrowserHost {
     const cache = origin === null ? undefined : this.#scriptedCaches.get(target)?.get(origin);
     if (origin !== null && cache && (marked || cache.state !== "cleared")) {
       if (!marked) this.#clearReloadedCache(tab, origin);
-      if (!this.#agentCodeOpen(target, origin)) this.#notePageLoaded(tab, origin);
+      this.#notePageLoaded(tab, origin);
     }
     delete tab.workersDeletedFor;
   }

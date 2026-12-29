@@ -72,6 +72,7 @@ const reportSchema = z.object({
   cases: z.array(z.string()),
   restartPort: z.number(),
   clearedPort: z.number(),
+  exposedPort: z.number(),
 });
 
 let browser: BrowserHost | undefined;
@@ -321,7 +322,7 @@ async function reloadAfterWorkerServedPageKeepsNewWorker(steps: Steps) {
   await site.stop();
 }
 
-async function twoScriptedTabsFillAfterReloads(steps: Steps) {
+async function scriptedTabBlocksReloadedTabUntilItCloses(steps: Steps, host: BrowserHost) {
   const site = await startSite();
   const first = await steps.open(`${site.origin}/app/`);
   const second = await steps.open(`${site.origin}/app/?second`);
@@ -329,10 +330,23 @@ async function twoScriptedTabsFillAfterReloads(steps: Steps) {
   await steps.evaluate(second.id);
   await steps.reload(first.id);
   await loadedState(first.contents);
-  assert.equal(await steps.fillBlocked(first.id), true);
+  await steps.reload(second.id);
+  await loadedState(second.contents);
+  assert.equal(await steps.fillBlocked(second.id), true);
+  await runCauseEffect(host.close(first.id));
   await fillsAfterReload(steps, second);
-  await fillsAfterReload(steps, first);
   await site.stop();
+}
+
+async function saveAgentCodeFromExposedTab(steps: Steps) {
+  const site = await startSite();
+  const exposed = await steps.open(`${site.origin}/app/`);
+  const scripted = await steps.open(`${site.origin}/app/?scripted`);
+  await steps.evaluate(scripted.id);
+  await fillsAfterReload(steps, scripted);
+  assert.equal(await steps.fillBlocked(exposed.id), true);
+  await exposed.contents.executeJavaScript(SAVE_AGENT_CODE);
+  return site;
 }
 
 async function clearSiteBeforeRestart(steps: Steps) {
@@ -374,6 +388,7 @@ async function main(): Promise<void> {
   const failures: string[] = [];
   let restartPort = 0;
   let clearedPort = 0;
+  let exposedPort = 0;
   const check = (name: string, run: Promise<unknown>) =>
     run.then(
       () => cases.push(name),
@@ -393,11 +408,15 @@ async function main(): Promise<void> {
     await runCauseEffect(host.setVisible({ visible: true, bounds: { x: 0, y: 0, width: 1024, height: 768 } }));
     const steps = browserSteps(host);
     if (stage === "scripts") {
-      const [restartSite, clearedSite] = await Promise.all([
+      const [restartSite, clearedSite, exposedSite] = await Promise.all([
         saveAgentCodeBeforeRestart(steps),
         clearSiteBeforeRestart(steps),
+        saveAgentCodeFromExposedTab(steps),
         check("reload-after-a-worker-served-page-permits-a-fill", reloadAfterWorkerServedPageKeepsNewWorker(steps)),
-        check("two-scripted-tabs-fill-after-one-reload-each", twoScriptedTabsFillAfterReloads(steps)),
+        check(
+          "scripted-tab-blocks-a-reloaded-tab-until-it-closes",
+          scriptedTabBlocksReloadedTabUntilItCloses(steps, host),
+        ),
         check("page-loads-after-scripts-keep-the-service-worker-and-cache", keepsSiteDataOnline(steps)),
         check("saved-pages-open-offline-after-scripts-and-a-reload", opensSavedPagesOffline(steps)),
         check("reload-removes-agent-code-and-permits-a-fill", reloadRemovesAgentCode(steps)),
@@ -413,12 +432,17 @@ async function main(): Promise<void> {
       ]);
       restartPort = restartSite.port;
       clearedPort = clearedSite.port;
-      await Promise.all([restartSite.stop(), clearedSite.stop()]);
+      exposedPort = exposedSite.port;
+      await Promise.all([restartSite.stop(), clearedSite.stop(), exposedSite.stop()]);
     } else {
       const report = reportSchema.parse(JSON.parse(await readFile(reportPath, "utf8")));
       cases.push(...report.cases);
       await Promise.all([
         check("agent-code-saved-before-a-restart-refuses-a-fill", refusesFillAfterRestart(steps, report.restartPort)),
+        check(
+          "agent-code-saved-by-an-exposed-tab-refuses-a-fill-after-a-restart",
+          refusesFillAfterRestart(steps, report.exposedPort),
+        ),
         check("cleared-site-stays-clear-after-a-restart", clearedSiteStaysClearAfterRestart(steps, report.clearedPort)),
       ]);
     }
@@ -437,6 +461,7 @@ async function main(): Promise<void> {
       failures,
       restartPort,
       clearedPort,
+      exposedPort,
       reloadsRefused,
       scope:
         "Real BrowserHost in a temporary profile with loopback sites. Two app starts. No network and no provider calls.",
