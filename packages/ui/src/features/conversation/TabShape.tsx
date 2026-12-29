@@ -6,7 +6,6 @@ const WATCHED_ATTRIBUTES = [
   "data-fold",
   "data-mode",
   "data-model-fit",
-  "data-model-measure",
   "data-dragged",
   "style",
   "hidden",
@@ -72,7 +71,6 @@ export function TabShape(props: { selected: string; sized: string; scroller?: st
       return false;
     };
     const changed = (records: MutationRecord[]) => {
-      const measuringModel = row.hasAttribute("data-model-measure");
       let fitChanged = false;
       let layoutChanged = false;
       for (const record of records) {
@@ -80,17 +78,6 @@ export function TabShape(props: { selected: string; sized: string; scroller?: st
         if (target === element) continue;
         if (type === "attributes") {
           if (attributeName === "data-model-fit" && target === row) {
-            if (measuringModel) continue;
-            const currentModelFit = row.getAttribute("data-model-fit");
-            if (currentModelFit !== lastModelFit) {
-              lastModelFit = currentModelFit;
-              fitChanged = true;
-              break;
-            }
-            continue;
-          }
-          if (attributeName === "data-model-measure" && target === row) {
-            if (measuringModel) continue;
             const currentModelFit = row.getAttribute("data-model-fit");
             if (currentModelFit !== lastModelFit) {
               lastModelFit = currentModelFit;
@@ -119,7 +106,7 @@ export function TabShape(props: { selected: string; sized: string; scroller?: st
       }
       if (fitChanged) {
         sizedDirty = true;
-        schedule();
+        place();
         return;
       }
       if (layoutChanged) schedule();

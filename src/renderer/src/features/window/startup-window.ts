@@ -2,6 +2,7 @@ import type { AppWindowView } from "@openbot/ui/features/account/window-drawing"
 import { createEffect } from "solid-js";
 import { nextStartupLook } from "./startup-look";
 import {
+  avatarSignatures,
   drawWindowPictures,
   missesPictures,
   readAppWindow,
@@ -76,6 +77,7 @@ function windowContextKey(): string {
     threadTabs,
     selectedTab?.getAttribute("data-thread-id") ?? "",
     sidePanel ? sidePanel.className : "",
+    avatarSignatures(),
   ].join("|");
 }
 

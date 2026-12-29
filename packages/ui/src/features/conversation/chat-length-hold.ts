@@ -33,6 +33,7 @@ export function createChatLengthHold(
   let lastEnd: number | undefined;
   let width = scroller.clientWidth;
   let steadyTop = scroller.scrollTop;
+  let wasFollowing = false;
   let layoutChangedAt = Number.NEGATIVE_INFINITY;
   let pressedAt = Number.NEGATIVE_INFINITY;
   let card: Element | undefined;
@@ -117,6 +118,18 @@ export function createChatLengthHold(
     return Math.max(MAX_ROOM_PX, Math.min(maxRoom, clientHeight - MIN_CONTENT_PX));
   }
 
+  function measureEnd(scrollTop = scroller.scrollTop): number {
+    return Math.round(tail.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + scrollTop);
+  }
+
+  function captureBaseline(scrollTop = scroller.scrollTop): void {
+    const end = measureEnd(scrollTop);
+    width = scroller.clientWidth;
+    heldEnd = end;
+    lastEnd = end;
+    watchOpenedCard();
+  }
+
   function forgetRoom(): void {
     setRoom(0);
     heldEnd = undefined;
@@ -133,7 +146,7 @@ export function createChatLengthHold(
       const clientWidth = scroller.clientWidth;
       const clientHeight = scroller.clientHeight;
       const scrollHeight = scroller.scrollHeight;
-      const end = Math.round(tail.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + scrollTop);
+      const end = measureEnd(scrollTop);
       if (clientWidth !== width) {
         width = clientWidth;
         if (heldEnd !== undefined) noteLayoutChange();
@@ -165,22 +178,30 @@ export function createChatLengthHold(
     },
     noteScroll(following) {
       const steady = following && closing?.playState !== "running";
-      steadyTop = steady ? Math.max(steadyTop, scroller.scrollTop) : scroller.scrollTop;
+      const scrollTop = scroller.scrollTop;
+      steadyTop = steady ? Math.max(steadyTop, scrollTop) : scrollTop;
+      if (following && !wasFollowing && heldEnd === undefined) captureBaseline(scrollTop);
+      wasFollowing = following;
     },
     notePress() {
       pressedAt = performance.now();
+      if (heldEnd === undefined) captureBaseline();
     },
     noteReaderAction(click) {
       const pressClosedCard = click.detail > 0 && closedAt !== undefined && pressedAt < closedAt;
       if (pressClosedCard) return;
       noteLayoutChange();
       const pressed = click.target instanceof Element ? click.target.closest(WAITING_CARD) : null;
-      if (pressed) watch(pressed);
+      if (pressed) {
+        if (heldEnd === undefined) captureBaseline();
+        watch(pressed);
+      }
     },
     notePageChange() {
       heldEnd = undefined;
       lastEnd = undefined;
       steadyTop = 0;
+      wasFollowing = false;
       noteLayoutChange();
     },
     heldRoom: () => room,
@@ -192,6 +213,7 @@ export function createChatLengthHold(
     reset() {
       forgetRoom();
       steadyTop = 0;
+      wasFollowing = false;
     },
   };
 }
