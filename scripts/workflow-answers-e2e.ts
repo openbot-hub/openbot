@@ -1574,6 +1574,51 @@ try {
     );
   }
 
+  const mixGraph: WorkflowGraph = {
+    nodes: [
+      node("start", "trigger", 0, { trigger: "discord" }),
+      node("second", "trigger", 0, { trigger: "slack" }),
+      node("prep", "agent", 300, { agentId: AGENT, task: "Prepare it.", answer: "topic: text" }),
+      node("note", "llm", 300, { prompt: "Note it." }),
+      node("left", "agent", 600, { agentId: AGENT, task: "Check A.", answer: "passed: yes/no" }),
+      node("right", "agent", 600, { agentId: AGENT, task: "Check B.", answer: "passed: yes/no" }),
+      node("tell", "output", 900, { target: "notify", message: "{{author}} is {{passed}}" }),
+    ],
+    edges: [
+      { id: "start-prep", from: "start", to: "prep", type: "text" },
+      { id: "start-note", from: "start", to: "note", type: "text" },
+      { id: "prep-left", from: "prep", to: "left", type: "text" },
+      { id: "second-right", from: "second", to: "right", type: "text" },
+      { id: "left-tell", from: "left", to: "tell", type: "text" },
+      { id: "right-tell", from: "right", to: "tell", type: "text" },
+      { id: "note-tell", from: "note", to: "tell", type: "text" },
+    ],
+    strokes: [],
+  };
+  const mix = await runCauseEffect(workflows.create({ title: "Two chats", graph: mixGraph }));
+  const mixRun = async (from: string, replies: string[], input?: string) => {
+    const handoffs = report.handoffs.length;
+    const notices = report.notices.length;
+    modelReplies = ["A note."];
+    const { run } = await runCauseEffect(
+      workflows.startRun({ workflowId: mix.summary.id, requestId: crypto.randomUUID(), fromNodeId: from }, input),
+    );
+    for (const [index, reply] of replies.entries()) {
+      await runUntil(workflows, run.id, () => report.handoffs.length > handoffs + index);
+      complete(report.handoffs[handoffs + index]?.deliveryId ?? "", reply);
+    }
+    await runUntil(workflows, run.id, ended);
+    return report.notices.slice(notices);
+  };
+  const slackFirst = await mixRun("second", ['{"passed":true}'], chat("Sam", "s1"));
+  const discordLast = await mixRun("start", ['{"topic":"x"}', '{"passed":false}'], chat("Dana", "d1"));
+  const fromNote = await mixRun("note", []);
+  check(
+    "a run from a step that reads its trigger directly keeps the newest answer with its own event",
+    slackFirst[0] === "Sam is yes" && discordLast[0] === "Dana is no" && fromNote[0] === "Dana is no",
+    [slackFirst, discordLast, fromNote],
+  );
+
   const reportGraph = (answer: string): WorkflowGraph => ({
     nodes: [
       node("start", "trigger", 0, hookTrigger),

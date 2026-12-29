@@ -1588,25 +1588,32 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
 
         const stepGraph = (step: StoredWorkflowStep, run: StoredWorkflowRun | null) => {
           const graph = run?.graph ?? store.detail(step.workflowId)?.graph;
-          return graph
-            ? { graph, latest: run ? latestSteps(run.id) : aloneAnswers(graph, step.nodeId, step.workflowId) }
-            : null;
+          if (!graph) return null;
+          const latest = run ? latestSteps(run.id) : runs.latestDone(step.workflowId);
+          return { graph, latest: withFarTriggers(graph, step.nodeId, latest) };
         };
-        const aloneAnswers = (graph: WorkflowGraph, nodeId: string, workflowId: string) => {
-          const latest = runs.latestDone(workflowId);
+        const withFarTriggers = (
+          graph: WorkflowGraph,
+          nodeId: string,
+          latest: ReadonlyMap<string, StoredWorkflowStep>,
+        ): ReadonlyMap<string, StoredWorkflowStep> => {
           const node = graph.nodes.find((candidate) => candidate.id === nodeId);
           const far = node ? workflowFarTriggersRead(graph, node) : [];
           if (far.length === 0) return latest;
-          const near = workflowAnswerSources(graph, nodeId).flatMap((source) =>
-            source.far ? [] : (latest.get(source.node.id) ?? []),
+          const doneOf = (ids: readonly string[]) =>
+            ids.flatMap((id) => {
+              const done = latest.get(id);
+              return done?.status === "done" ? [done] : [];
+            });
+          const near = doneOf(workflowAnswerSources(graph, nodeId).flatMap(({ node, far }) => (far ? [] : [node.id])));
+          const connected = graph.edges.flatMap((edge) => (edge.to === nodeId ? [edge.from] : []));
+          const behind = triggersOfNewestAnswer(near.length > 0 ? near : doneOf(connected), (stepId) =>
+            runs.step(stepId),
           );
-          const behind = triggersOfNewestAnswer(near, (stepId) => runs.step(stepId));
-          const answers = new Map([...latest].filter(([id]) => !far.includes(id)));
-          for (const id of far) {
-            const trigger = behind.get(id);
-            if (trigger) answers.set(id, trigger);
-          }
-          return answers;
+          return new Map([
+            ...[...latest].filter(([id]) => !far.includes(id)),
+            ...[...behind].filter(([id]) => far.includes(id)),
+          ]);
         };
         const answerOf = (step: StoredWorkflowStep, run: StoredWorkflowRun | null) => {
           const found = stepGraph(step, run);
@@ -1646,8 +1653,9 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           workflowId: string,
           inputs: readonly WalkInput[],
           graph: WorkflowGraph,
-          latest: ReadonlyMap<string, StoredWorkflowStep>,
+          latestAnswers: ReadonlyMap<string, StoredWorkflowStep>,
         ) => {
+          const latest = withFarTriggers(graph, node.id, latestAnswers);
           if (node.kind === "output") {
             const texts = inputs.map((input) => input.text);
             const message = fieldText(node, "message");
@@ -2103,16 +2111,13 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           if (detail.graph.nodes.some((node) => scope.nodes.has(node.id) && unsupportedNode(node)))
             return yield* refuse("refused", sourceText("error.workflow.nodeUnsupported"));
           const reused = [...scope.reused].flatMap((nodeId) => answered.get(nodeId) ?? []);
-          const farTriggers = new Set(
-            detail.graph.nodes.flatMap((node) =>
-              scope.nodes.has(node.id) && !scope.reused.has(node.id) ? workflowFarTriggersRead(detail.graph, node) : [],
-            ),
+          const readsFarTrigger = detail.graph.nodes.some(
+            (node) =>
+              scope.nodes.has(node.id) &&
+              !scope.reused.has(node.id) &&
+              workflowFarTriggersRead(detail.graph, node).length > 0,
           );
-          const behind =
-            farTriggers.size > 0 ? [...triggersOfNewestAnswer(reused, (stepId) => runs.step(stepId)).values()] : [];
-          const carried = behind.filter((step) => farTriggers.has(step.nodeId) && !scope.reused.has(step.nodeId));
-          const copied =
-            carried.length > 0 ? [...carried, ...reused].sort((left, right) => left.sequence - right.sequence) : reused;
+          if (readsFarTrigger) reused.sort((left, right) => left.sequence - right.sequence);
           markPendingSweep();
           const started = yield* attempt(() =>
             runs.startRun(
@@ -2120,7 +2125,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               now(),
               (run) => {
                 store.addRunVersion(workflowId, detail.revision, detail.graph, now());
-                for (const earlier of copied) {
+                for (const earlier of reused) {
                   runs.addStep(
                     {
                       workflowId,
@@ -2849,7 +2854,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                 return status === "failed" || status === "stopped";
               };
               if (sourceIds.some(ended)) return yield* refuse("refused", sourceText("error.workflow.sourceNotDone"));
-              const answered = aloneAnswers(detail.graph, node.id, input.workflowId);
+              const answered = runs.latestDone(input.workflowId);
               const inputs = soloInputs(detail.graph, node.id, answered);
               markPendingSweep();
               const step = yield* attempt(() =>
@@ -2950,7 +2955,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               markPendingSweep();
               if (run && runs.reopenRun(run.id, now())) changed(run.workflowId);
               const graph = run?.graph ?? current;
-              const latest = run ? latestSteps(run.id) : aloneAnswers(graph, failed.nodeId, failed.workflowId);
+              const latest = run ? latestSteps(run.id) : runs.latestDone(failed.workflowId);
               const step = yield* attempt(() =>
                 runs.addStep(
                   {
