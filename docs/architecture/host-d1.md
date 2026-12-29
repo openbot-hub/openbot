@@ -18,7 +18,7 @@ The account service will move the host, membership, session, chat route and host
 from the main D1 to a separate database, `openbot-hosts` (binding `HOST_DB`, migrations in
 `apps/auth-api/migrations-hosts/`). The test environments (`env.test` and `env.preview`) use
 `openbot-hosts-test`. Both databases are in the `EEUR` region, as the other split databases are.
-This is the next step of the [main D1 split plan](main-d1-split-plan.md). It uses the same pattern
+This split follows the same pattern
 as [Apps D1](apps-d1.md) and [Billing D1](billing-d1.md).
 
 ## Purpose
@@ -536,8 +536,7 @@ were for hosts with no change since the switch on 2026-12-20. For a few seconds 
 replica can be behind the switch.
 
 With the `member-rows` cut, the object also gives the member rows, and this read does not run. With
-`member-rows-compare`, this read still gives the list. See
-[Member list rows](host-truth-shadow.md#member-list-rows).
+`member-rows-compare`, this read still gives the list.
 
 The read stays on the `HOST_DB` primary in these cases:
 

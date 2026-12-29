@@ -276,8 +276,7 @@ Go back at any step: set `HOST_STATE_MODE` to `off` and deploy. To remove the cl
 | Rollback across a Durable Object migration is refused | Not tested; no Cloudflare API call was made |
 | `wrangler versions upload` does not apply a Durable Object migration | Cloudflare Versions documentation as remembered; not tested. Checked in the installed Wrangler that `migrations` is inherited and `durable_objects` is not |
 
-The copy of the host truth (host credential, memberships, sessions) for step 5.3 is in
-[host-truth-shadow.md](host-truth-shadow.md).
+Host truth (host credential, memberships, sessions) runs in object-source mode (`HOST_TRUTH_SOURCE=object`).
 
 ## Restore
 
