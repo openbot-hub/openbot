@@ -387,7 +387,6 @@ export function createEmailController(
   const pending = new Map<PendingEdit, number | null>();
   const overviewEdits = new Map<OverviewEdit, number | null>();
   const queuedSends = new Set<QueuedSend>();
-  const pendingArchives = new Set<string | number>();
   let holds = 0;
   let heldRefresh = false;
   const places = memory?.places ?? new Map<string, CachedPlace>();
@@ -1114,8 +1113,6 @@ export function createEmailController(
     stop();
     stopSync();
     hideSync();
-    for (const id of pendingArchives) toast.dismiss(id);
-    pendingArchives.clear();
     const saved = remembered();
     if (saved) saveMemory(host, serverId, saved);
   });
@@ -1304,6 +1301,7 @@ export function createEmailController(
   }
 
   function archive(key: string): void {
+    let undone = false;
     let failure: string | undefined;
     const relocation = relocate([key], null, (description) => {
       failure = description;
@@ -1312,14 +1310,13 @@ export function createEmailController(
     const action = {
       label: t("email.toast.undo"),
       onClick: () => {
-        pendingArchives.delete(id);
+        undone = true;
         undoRelocation(relocation, null);
       },
     };
     const id = toast.loading(t("email.toast.archiving"), { action });
-    pendingArchives.add(id);
     void relocation.done.then(() => {
-      if (!pendingArchives.delete(id)) return;
+      if (undone) return;
       if (failure !== undefined) {
         toast.error(t("email.toast.archiveFailed"), { id, description: failure, action: null });
       } else {
