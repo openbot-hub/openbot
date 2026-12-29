@@ -19,6 +19,7 @@ export interface AwaitingReply {
   deliveryId: string | null;
   wait: MobileAgentWait | null;
   threadTitle?: string;
+  messageId?: string;
   channel?: { id: string; name: string; agentIds: string[] };
 }
 
@@ -71,7 +72,7 @@ export function awaitingReplies(
         preview: null,
         deliveryId: null,
         wait: null,
-        ...(thread ? { threadTitle: thread.title } : {}),
+        ...(thread ? { threadTitle: thread.title } : { messageId: exchange.messageId }),
       };
       rows.push(row);
       if (state !== "failed" && !thread) claimWait(waitHolders, row);

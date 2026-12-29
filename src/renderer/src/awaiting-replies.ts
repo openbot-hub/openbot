@@ -31,7 +31,22 @@ export interface AgentAwaitingInput {
   agents: readonly AgentProfile[];
   self: AgentProfile | undefined;
   waits?: Record<string, SidebarAgentWait> | undefined;
+  teammateStep?: TeammateStep | undefined;
   teammateThreads?: TeammateThreads | undefined;
+}
+
+export type TeammateStep = (agentId: string, messageId: string) => string | undefined;
+
+export function stepForMessage(
+  messageId: string,
+  step: { turnId: string; detail: string } | undefined,
+  queue: QueueSnapshot | undefined,
+): string | undefined {
+  if (!step) return undefined;
+  const worksOnMessage = queue?.deliveries.some(
+    (delivery) => delivery.messageId === messageId && delivery.turnId === step.turnId,
+  );
+  return worksOnMessage ? step.detail : undefined;
 }
 
 export interface TeammateThreads {
@@ -139,6 +154,7 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
       const stoppable = state === "asked" && row.agent !== undefined;
       const openRow: AwaitingReplyItem = {
         ...row,
+        ...workingStep(row, exchange.messageId, input.waits, input.teammateStep),
         ...(stoppable ? { deliveryId: delivery.id } : { stoppable: false }),
       };
       rows.push(openRow);
@@ -256,23 +272,37 @@ export function threadAwaitingReplies(
   agents: readonly AgentProfile[],
   waits: Record<string, SidebarAgentWait> | undefined,
   queue: QueueSnapshot | undefined,
+  teammateStep: TeammateStep | undefined,
 ): AwaitingReplyItem[] {
   const { t } = currentText();
   const waitHolders = new Map<string, AwaitingReplyItem>();
   const rows = (task?.awaitedReplies ?? []).map(({ messageId, recipientAgentId, status }) => {
     const agent = agents.find((candidate) => candidate.id === recipientAgentId);
-    const row: AwaitingReplyItem = {
+    const asked: AwaitingReplyItem = {
       id: `${messageId}:${recipientAgentId}`,
       agent,
       name: agent?.name ?? t("chat.activity.agentFallback"),
       state: deliveryState(status) ?? "working",
     };
+    const row = { ...asked, ...workingStep(asked, messageId, waits, teammateStep) };
     claimWait(waitHolders, recipientAgentId, row);
     return row;
   });
   attachWaits(waitHolders, waits);
   if (task && queue?.agentId === task.agentId) rows.push(...channelRequestRows(queue, task.id, agents));
   return rows;
+}
+
+function workingStep(
+  row: AwaitingReplyItem,
+  messageId: string,
+  waits: Record<string, SidebarAgentWait> | undefined,
+  teammateStep: TeammateStep | undefined,
+): Pick<AwaitingReplyItem, "preview"> {
+  const agentId = row.agent?.id;
+  if (row.state !== "working" || !agentId || waits?.[agentId]) return {};
+  const step = teammateStep?.(agentId, messageId)?.trim();
+  return step ? { preview: currentText().sourceText(step).slice(0, PREVIEW_LIMIT) } : {};
 }
 
 function claimWait(holders: Map<string, AwaitingReplyItem>, agentId: string, row: AwaitingReplyItem): void {

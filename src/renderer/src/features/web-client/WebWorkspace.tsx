@@ -365,6 +365,7 @@ import type { CreationPreference } from "@openbot/ui/features/agents/agent-creat
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
 import { collectThreadMessageMatches, formatMessageTime, toAgentMessage } from "../../app-message-projection";
+import { stepForMessage } from "../../awaiting-replies";
 import { ProviderSignInDialogs } from "../../components/ProviderSignInDialogs";
 import { LayoutProvider, useLayout } from "../../layout";
 import {
@@ -5758,6 +5759,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     void select(id);
                   }}
                   agentWaits={agentWaits()}
+                  teammateStep={(agentId, messageId) =>
+                    stepForMessage(messageId, workspace.state.progress[agentId], workspace.state.queues[agentId])
+                  }
                   teammateThreads={shownTeammateThreads()}
                   agentTakeoverTabIds={agentTakeoverTabs()}
                   takeoverTabIds={workspace.state.takeovers.map((request) => request.tabId)}

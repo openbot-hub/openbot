@@ -53,6 +53,7 @@ export function createQueueStore(deps: QueueStoreDeps) {
       agents: deps.props.agents,
       self: deps.props.agent,
       waits: deps.props.agentWaits,
+      teammateStep: deps.props.teammateStep,
       teammateThreads: deps.props.teammateThreads,
     }).filter((row) => !(hidden.has(row.id) && awaitingReplyEnded(row.state)));
   });

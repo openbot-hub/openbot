@@ -25,6 +25,7 @@ import { createEffect, createMemo, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { findPromptMessage } from "../../app-message-projection";
 import { appPort } from "../../app-port";
+import { stepForMessage } from "../../awaiting-replies";
 import { ProviderSignInDialogs } from "../../components/ProviderSignInDialogs";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
@@ -720,6 +721,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         messageFocusRequest={messageFocusRequest()}
         onSelectAgent={selectAgent}
         agentWaits={agentWaits()}
+        teammateStep={(agentId, messageId) => stepForMessage(messageId, turnProgress()[agentId], queues()[agentId])}
         teammateThreads={shownTeammateThreads()}
         agentTakeoverTabIds={agentTakeoverTabs()}
         takeoverTabIds={pendingTakeovers().map((request) => request.tabId)}

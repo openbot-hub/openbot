@@ -11,6 +11,7 @@ import { lineDirectionStyle } from "@/shared/lib/text-direction";
 import { UsersRound } from "@/shared/ui/icons";
 import { type AwaitingReply, type AwaitingReplyState, awaitingRepliesEnded } from "../model/awaiting-replies";
 import { ThinkingTextGradient } from "./thinking-text-gradient";
+import { useTeammateStep } from "./use-teammate-step";
 
 const AVATAR_SIZE = 28;
 const CHANNEL_GLYPH_SIZE = 16;
@@ -21,6 +22,25 @@ const STATE_KEYS = {
   replied: "mobile.chat.queue.replyState.replied",
   failed: "mobile.chat.queue.replyState.failed",
 } as const satisfies Record<AwaitingReplyState, MobileTextKey>;
+
+function RowPreview({ text }: { text: string }) {
+  return (
+    <Typography.Paragraph
+      type="body-sm"
+      numberOfLines={2}
+      className="text-grouped-secondary"
+      style={lineDirectionStyle(text)}
+    >
+      {text}
+    </Typography.Paragraph>
+  );
+}
+
+function TeammateStep(request: { agentId: string; serverId: string; messageId: string }) {
+  const { sourceText } = useText();
+  const step = useTeammateStep(request);
+  return step ? <RowPreview text={sourceText(step)} /> : null;
+}
 
 export function AwaitingRepliesSection({
   rows,
@@ -141,14 +161,9 @@ export function AwaitingRepliesSection({
                   {sourceText(wait.detail)}
                 </Typography.Paragraph>
               ) : preview ? (
-                <Typography.Paragraph
-                  type="body-sm"
-                  numberOfLines={2}
-                  className="text-grouped-secondary"
-                  style={lineDirectionStyle(preview)}
-                >
-                  {preview}
-                </Typography.Paragraph>
+                <RowPreview text={preview} />
+              ) : agent && row.messageId && row.state === "working" && !wait ? (
+                <TeammateStep agentId={agent.id} serverId={agent.serverId} messageId={row.messageId} />
               ) : null}
             </SettingsRow>
           );

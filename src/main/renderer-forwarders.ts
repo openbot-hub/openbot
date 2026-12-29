@@ -175,11 +175,12 @@ export function createRendererForwarders({
     return window.isFocused() || getSecondaryWindows().some((secondary) => secondary.isFocused());
   }
 
-  function windowShowsConversation(window: BrowserWindow, serverId: string, agentId: string | null): boolean {
+  function windowShowsConversation(window: BrowserWindow, serverId: string, event: AgentEvent): boolean {
+    const agentId = conversationAgentId(event);
     if (agentId === null) return true;
     const chat = chatWindowTarget(window);
     if (chat === null) return window === getMainWindow();
-    return chat.serverId === serverId && chat.agentId === agentId;
+    return chat.serverId === serverId && (event.type === "turn-progress" || chat.agentId === agentId);
   }
 
   function windowServerId(window: BrowserWindow): string | null {
@@ -200,9 +201,8 @@ export function createRendererForwarders({
     const window = getMainWindow();
     if (!window || window.isDestroyed()) return;
     const scoped = bufferedLive ? { serverId, event, bufferedLive } : { serverId, event };
-    const agentId = conversationAgentId(event);
     for (const target of appWindows()) {
-      if (windowShowsConversation(target, serverId, agentId) && windowShowsServerEvent(target, serverId, event)) {
+      if (windowShowsConversation(target, serverId, event) && windowShowsServerEvent(target, serverId, event)) {
         sendToRenderer(target, IPC_ENDPOINTS.agent.scopedEvent, scoped);
       }
     }
