@@ -495,10 +495,12 @@ export function codexAppNeedsAutoReview(item: unknown): boolean {
     getString(getRecord(item, "error"), "message"),
     ...getArray(getRecord(item, "result"), "content").map((part) => getString(part, "text")),
   ];
-  return texts.some((text) => {
-    const lower = text?.toLowerCase() ?? "";
-    return lower.includes("automatic approval review") && lower.includes("full access");
-  });
+  return texts.some((text) => text !== null && refusesFullAccess(text));
+}
+
+export function refusesFullAccess(text: string): boolean {
+  const lower = text.toLowerCase();
+  return lower.includes("automatic approval review") && lower.includes("full access");
 }
 
 export const MCP_TOOL_CONSENT_ALLOW_ONCE: Record<string, string[]> = {

@@ -176,6 +176,7 @@ import {
   codexToolFormShown,
   codexToolViewShown,
   isHostNoteId,
+  refusesFullAccess,
   TOOL_VIEW_NOTE_ID_PREFIX,
   toolFormNote,
   toolViewNote,
@@ -2310,12 +2311,16 @@ export class TurnLifecycle {
       })
       .sort((first, second) => snapshot.messages.indexOf(first) - snapshot.messages.indexOf(second))
       .map((message) => redactAnswer(message.text));
+    const agent = this.#store.get(agentId);
+    const fullAccess = agent !== undefined && codexSandboxMode(agent) === "danger-full-access";
+    const stepError = (error: string) =>
+      fullAccess && refusesFullAccess(error) ? sourceText("error.backend.mcpAppAutoReview") : redact(error);
     const redactStep = (step: ConversationTraceStep) => ({
       ...step,
       ...(step.text === undefined ? {} : { text: redact(step.text) }),
       ...(step.toolName === undefined ? {} : { toolName: redact(step.toolName) }),
       ...(step.command === undefined ? {} : { command: redact(step.command) }),
-      ...(step.error === undefined ? {} : { error: redact(step.error) }),
+      ...(step.error === undefined ? {} : { error: stepError(step.error) }),
     });
     const earlierSteps = [...earlierTurnIds]
       .flatMap((id) => traceMessage(snapshot.messages, id)?.trace ?? this.#unshownTraces.get(id) ?? [])
