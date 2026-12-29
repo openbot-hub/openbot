@@ -676,7 +676,8 @@ export const messages = {
   "mobile.server.settings.turnLimitsSaveFailed": "לא ניתן לשמור את מגבלת השרשורים. אפשר לנסות שוב.",
   "mobile.server.settings.turnLimitsUnsupported": "יש לעדכן את OpenBot בשרת הזה כדי לשנות כאן את מגבלת השרשורים שלו.",
   "mobile.server.settings.agentTaskLimit": "שרשורים במקביל לכל סוכן",
-  "mobile.server.settings.agentTaskLimitDescription": "כמה שרשורים כל סוכן ללא מגבלה משלו יכול להריץ בו־זמנית.",
+  "mobile.server.settings.agentTaskLimitDescription":
+    "כמה שרשורים כל סוכן ללא מגבלה משלו יכול להריץ בו־זמנית. מעל 8, סוכן יכול גם להתחיל יותר שרשורים בעצמו.",
   "mobile.server.settings.agentTaskLimitDefault": "ברירת מחדל ({count})",
   "mobile.server.settings.agentLimit": "סוכנים בשרת הזה",
   "mobile.server.settings.agentLimitDescription": {

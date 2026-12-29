@@ -148,6 +148,12 @@ same. For this reason OpenBot does not request thinking summaries. The history i
 the chat already shows as a progress message. `bun --conditions=browser scripts/claude-thinking-boundary-e2e.ts`
 tests this with a stand-in CLI.
 
+The text of such an update is a summary of one or two sentences, and it can be empty. The full text does not reach
+OpenBot, so an explanation before a question, confirm or key card was lost (#20111). Claude agents have the
+`openbot.show_message` tool for text that the user must read before a card (`claude-show-message.ts`).
+`claude-client.ts` shows its `text` word for word as a progress message, with no step for the call, and the history
+import does the same. Other providers send the text before a tool call in full and do not have this tool.
+
 Text before a hidden or redacted thinking block gets the id `<turn>:narration:<n>:aside` when more text follows. A
 Natural chat shows it only when the turn has a later note. The text above a waiting question card uses the same rule
 in both styles and in channels, so the user can read the explanation before the answer. The agent dock keeps its own
@@ -837,8 +843,11 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   slower idle check applies.
 - A message to a provider CLI that stopped for idleness is stored at once
   (`ProviderRuntime.wakesAfterIdleStop`), and the drain starts the CLI again, so the chat shows the
-  agent working during the start. After a failed start, or after any other stop, a send waits for
-  the start and returns its error (#26012). `scripts/opencode-idle-wake-send-e2e.ts` checks both.
+  agent working during the start. While another provider is ready, the same applies to a start that
+  already runs, such as at launch, and to a CLI that exited and comes back
+  (`ProviderRuntime.startsAfterStore`, #42174). Before, the phone got no answer during such a start and
+  held the next messages of the chat. After a failed start, or after any other stop, a send waits for
+  the start and returns its error (#26012). `scripts/opencode-idle-wake-send-e2e.ts` checks these cases.
 - When the memory of a server is critical, `MemoryHold` releases every idle session of each kind at once.
 - A routine session is ephemeral and is not released.
 - Outside Windows, the Claude, Codex and Pi CLIs start as the leaders of their own process groups
@@ -858,6 +867,32 @@ The process launcher closes the readers in the process that owns them. An earlie
 still applies. If a command expires or is cancelled before the launcher is ready, OpenBot removes
 it from the queue. The direct fallback cannot start it later. `bun run test:process-launcher` checks
 both launch paths and the last Pi response when another process holds the pipes open.
+
+### Work that a restart stops
+
+A stop of OpenBot ends the background work of each provider. `RestartStops`
+(`src/backend/agent/restart-stops.ts`) keeps what stopped, so the agent hears about it after the start (#29295):
+
+- **At the quit:** `AgentService.saveUnfinishedWork` runs first in `prepareForShutdown`, before a provider
+  process ends. It writes `openbot-restart-stops-v1.json` in the user data folder: one note for each chat
+  with background work. The Claude note names each task. The note of another provider has no names. Codex has
+  a note only for the commands that its Linux sandbox keeps.
+- **Programs that agents left running:** on a server, `ServerMemory` keeps a list of the marked programs that
+  have no OpenBot parent, and reads it again every 5 seconds. A stop signal of systemd ends these programs at
+  the same time as OpenBot, so the list must exist before the quit. The file has the name, folder, ports and
+  process ID, and not the command line. At the start, a program that still runs is left out. The folder
+  gives the agent. A program outside each agent folder has no agent and gives no note.
+- **After the start:** the note waits for the next turn of its chat, on the path of `openBotStopNote`. When
+  OpenBot was closed for 30 minutes or less (`RESTART_WAKE_LIMIT_MS`), it also starts a turn in the agent's main
+  chat. This turn is a reminder delivery with no reference, which an older release cancels. The chat does not
+  show its message. Its prompt starts with plain text (`restartWakeText`): the history import gives a prompt that
+  starts with an OpenBot tag another turn, and the answer then shows two times. When another message starts first, it takes the note, and the wake ends with no turn.
+  A wake that still waits at the next quit, for example for a usage limit, starts again only when OpenBot was
+  closed for 30 minutes or less. After a longer stop, it ends with no turn and the note waits for the next message.
+- The note stays in the file until the turn that has it ends. A turn that fails, waits for a usage limit or a
+  sign-in, moves to a backup model, or stops with OpenBot keeps the note, and the next turn has it again. A new context or a deleted agent removes it. A thread that
+  works on a teammate's request gets no note, because its request already goes back as interrupted.
+- A crash, a power loss or a forced stop saves nothing.
 
 ## Local turn measurements
 
@@ -2533,6 +2568,7 @@ OpenBot does not call Google's internal Code Assist API (`cloudcode-pa`, `daily-
 `v1internal`) for the quota or for an account verification link: the terms forbid other software to
 use the Antigravity credentials directly, and Google can flag an account that calls its internal API.
 The verification link comes only from the answer text or the CLI's own log (`antigravityAccountLink`).
+The main chat gets it in the `error` event, and a thread in `errorLink` of its task.
 The token file is read only for the account's email (`readAntigravityEmail`).
 A saved Gemini API key comes before the Google sign-in, so the provider
 status sets `apiKeyInUse`, and the API key section of the Gemini provider page says that the key,
@@ -2812,6 +2848,13 @@ confined process cannot write them. Their parent folders, `.github` and the work
 renamed or removed, so the rules stay on those paths. The CLI reads `.github/instructions` and
 `.github/copilot-instructions.md` as well; a confined process can write them, as it can write
 `AGENTS.md`.
+
+A Copilot model can read a long chat or think for more than 5 minutes with no update (#10444). OpenBot
+cannot tell this wait from a hung turn. So `turnStallMs` of `COPILOT_ACP_FLAVOR` is 15 minutes, as for
+Codex, and not the plain 5 minutes. Custom agents have the same limit, because OpenBot does not know
+their models. A custom Devin, Hermes or Cursor agent keeps the limit of its provider. After 5 minutes
+with no update, the chat shows "No answer yet" with a Stop button. The limits for sign-in and for
+opening a session do not change.
 
 OpenBot asks Copilot for its session events on `initialize` (`COPILOT_CLIENT_META` in
 `copilot-session-events.ts`). A Copilot custom agent uses the same rules (`COPILOT_SESSION_EVENTS`).

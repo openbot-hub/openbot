@@ -112,6 +112,7 @@ export function hasTypedAnswerSource(graph: WorkflowGraph, nodeId: string): bool
 export function stepAnswerGap(
   graph: WorkflowGraph,
   node: WorkflowNode,
+  latest: ReadonlyMap<string, StoredWorkflowStep>,
   endedWithoutAnswer: (nodeId: string) => boolean,
 ): AnswerGap | null {
   const sources = workflowAnswerSources(graph, node.id);
@@ -121,6 +122,8 @@ export function stepAnswerGap(
     return { kind: "setup", names: [...new Set(problems.map(workflowAnswerProblemName))].join(", ") };
   const used = workflowNodeAnswerNames(node);
   if (used.length === 0) return null;
+  const empty = emptyFarFields(sources, latest).filter((name) => used.includes(name));
+  if (empty.length > 0) return { kind: "setup", names: empty.join(", ") };
   const lost = used.filter((name) => {
     const giving = sources.flatMap((source) => {
       const field = source.fields.find((candidate) => candidate.name === name);
@@ -133,6 +136,46 @@ export function stepAnswerGap(
     );
   });
   return lost.length > 0 ? { kind: "source", names: lost.join(", ") } : null;
+}
+
+function emptyFarFields(
+  sources: readonly WorkflowAnswerSource[],
+  latest: ReadonlyMap<string, StoredWorkflowStep>,
+): string[] {
+  const far = sources.filter((source) => source.far);
+  const given = new Set(
+    far.flatMap((source) => {
+      const step = latest.get(source.node.id);
+      if (step?.status !== "done") return [];
+      const answer = step.output ? givenAnswer(source, step.output) : {};
+      const hasEvent = source.builtIn && Object.keys(answer).length > 0;
+      return source.fields.flatMap((field) =>
+        field.optional || hasEvent || Object.hasOwn(answer, field.name) ? [field.name] : [],
+      );
+    }),
+  );
+  return [...new Set(far.flatMap((source) => source.fields.map((field) => field.name)))].filter(
+    (name) => !given.has(name),
+  );
+}
+
+export function triggerStepsBehind(
+  answers: readonly StoredWorkflowStep[],
+  readStep: (stepId: string) => StoredWorkflowStep | null,
+): StoredWorkflowStep[] {
+  const seen = new Set<string>();
+  const triggers: StoredWorkflowStep[] = [];
+  const pending = [...answers];
+  for (let step = pending.pop(); step; step = pending.pop()) {
+    if (seen.has(step.id)) continue;
+    seen.add(step.id);
+    if (step.kind === "trigger") triggers.push(step);
+    for (const { stepId } of step.sources ?? []) {
+      const earlier = stepId === null || seen.has(stepId) ? null : readStep(stepId);
+      if (earlier) pending.push(earlier);
+    }
+  }
+  return triggers;
 }
 
 export function readableAnswerInputs(

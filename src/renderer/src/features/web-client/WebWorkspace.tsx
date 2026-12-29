@@ -1264,6 +1264,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         : null,
     readAgentLevels: workspace.runtime.listAgentNotificationLevels,
     readRules: workspace.runtime.notificationRules,
+    pictures: workspace.runtime,
     hiddenAgentIds: (hostId) =>
       hostId === workspace.state.host?.hostId && hiddenAgentsWork() ? hiddenAgentIds() : noAgentIds,
   });

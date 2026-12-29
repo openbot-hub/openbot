@@ -771,7 +771,7 @@ export const messages = {
   "mobile.server.settings.turnLimitsUnsupported": "حدّث OpenBot على هذا الخادم لتغيير حد السلاسل من هنا.",
   "mobile.server.settings.agentTaskLimit": "السلاسل المتوازية لكل وكيل",
   "mobile.server.settings.agentTaskLimitDescription":
-    "عدد السلاسل التي يمكن لكل وكيل ليس له حد خاص تشغيلها في الوقت نفسه.",
+    "عدد السلاسل التي يمكن لكل وكيل ليس له حد خاص تشغيلها في الوقت نفسه. إذا تجاوزت القيمة 8، يمكن للوكيل أيضًا بدء المزيد من السلاسل بنفسه.",
   "mobile.server.settings.agentTaskLimitDefault": "افتراضي ({count})",
   "mobile.server.settings.agentLimit": "الوكلاء على هذا الخادم",
   "mobile.server.settings.agentLimitDescription": {

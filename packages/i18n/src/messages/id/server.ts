@@ -588,7 +588,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "Gagal memuat batas utas server ini.",
   "server.settings.agentTaskLimit": "Utas paralel per agen",
   "server.settings.agentTaskLimitDescription":
-    "Jumlah utas yang dapat dijalankan setiap agen secara bersamaan jika agen tidak memiliki batas sendiri.",
+    "Jumlah utas yang dapat dijalankan setiap agen secara bersamaan jika agen tidak memiliki batas sendiri. Di atas 8, agen juga dapat memulai lebih banyak utas sendiri.",
   "server.settings.agentTaskLimitDefault": "Bawaan ({count})",
   "server.settings.agentLimit": "Agen di server ini",
   "server.settings.agentLimitDescription": {

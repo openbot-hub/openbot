@@ -76,7 +76,7 @@ interface Download {
   digest: string;
   complete: boolean;
   saving: boolean;
-  allowed: boolean;
+  allowance: DownloadAllowance | undefined;
   requestId: string | undefined;
   timer: ClientTimer;
 }
@@ -104,6 +104,7 @@ interface DownloadAllowance {
   target: DownloadTarget | undefined;
   binary: boolean;
   taken: boolean;
+  released: boolean;
   requestId: string | undefined;
 }
 
@@ -240,6 +241,13 @@ export function createRemoteFileReceiver<E, R>(
     );
     return false;
   });
+  const stopDownload = Effect.fn("RemoteFileReceiver.stopDownload")(function* (id: string) {
+    rememberCancelled(id);
+    fail(id, sourceText("error.remote.downloadStopped"));
+    yield* cancelInactive(id).pipe(Effect.catch(() => Effect.sync(() => cancelled.delete(id))));
+  });
+  const isAbandoned = ({ allowance, requestId, target }: Download) =>
+    allowance?.released === true && (requestId !== undefined || target !== undefined);
   const cancelTarget = Effect.fn("RemoteFileReceiver.cancelTarget")(function* (
     ref: string,
     stop: (requestId: string, error: Error) => void,
@@ -255,11 +263,7 @@ export function createRemoteFileReceiver<E, R>(
     );
     const running = [...downloads].filter(([, entry]) => !entry.complete && entry.target?.ref === ref);
     const matches = running.length === 0 && untargeted.length === 1 ? untargeted : running;
-    for (const [id] of matches) {
-      rememberCancelled(id);
-      fail(id, stopped.message);
-      yield* cancelInactive(id).pipe(Effect.catch(() => Effect.sync(() => cancelled.delete(id))));
-    }
+    for (const [id] of matches) yield* stopDownload(id);
     for (const { requestId } of requested) if (requestId !== undefined) stop(requestId, stopped);
   });
   const nativeFileDigest = (entry: Download): Effect.Effect<string | null, FileTransferError> => {
@@ -304,6 +308,10 @@ export function createRemoteFileReceiver<E, R>(
       const entry = downloads.get(chunk.transferId);
       if (!entry) {
         if (!cancelled.has(chunk.transferId)) yield* cancelInactive(chunk.transferId);
+        return true;
+      }
+      if (isAbandoned(entry)) {
+        yield* stopDownload(chunk.transferId);
         return true;
       }
       if (chunk.offset < entry.received && chunk.offset + chunk.size <= entry.received) return true;
@@ -383,7 +391,7 @@ export function createRemoteFileReceiver<E, R>(
         return true;
       }
       const total = [...downloads.values()]
-        .filter((entry) => !entry.allowed)
+        .filter((entry) => !entry.allowance)
         .reduce((sum, entry) => sum + entry.size, 0);
       const open = [...allowances].filter(
         (entry) =>
@@ -457,7 +465,7 @@ export function createRemoteFileReceiver<E, R>(
         digest: frame.sha256,
         complete: false,
         saving: false,
-        allowed: allowance !== undefined,
+        allowance,
         requestId: frame.requestId,
         timer: watch?.timer ?? clientRuntime.setTimeout(() => expire(frame.transferId), DOWNLOAD_IDLE_MS),
       });
@@ -474,6 +482,10 @@ export function createRemoteFileReceiver<E, R>(
     if (frame.type === "file-complete") {
       const entry = downloads.get(frame.transferId);
       if (!entry || entry.complete) return true;
+      if (isAbandoned(entry)) {
+        remove(frame.transferId);
+        return true;
+      }
       if (entry.received !== entry.size) {
         fail(frame.transferId, sourceText("error.remote.downloadIncomplete"));
         return yield* transferFailure(sourceText("error.remote.downloadIncomplete"));
@@ -515,9 +527,18 @@ export function createRemoteFileReceiver<E, R>(
   });
   return {
     allow(maxBytes: number, mimeType?: string, target?: DownloadTarget, requestId?: string, binary = false) {
-      const allowance: DownloadAllowance = { maxBytes, mimeType, target, binary, taken: false, requestId };
+      const allowance: DownloadAllowance = {
+        maxBytes,
+        mimeType,
+        target,
+        binary,
+        taken: false,
+        released: false,
+        requestId,
+      };
       allowances.add(allowance);
       return () => {
+        allowance.released = true;
         allowances.delete(allowance);
       };
     },

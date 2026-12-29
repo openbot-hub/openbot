@@ -7,6 +7,7 @@ export function agentThreadModels(store: AgentStore): ThreadModels {
     hooks: {
       agent: (agentId) => store.get(agentId),
       allowed: () => true,
+      backupOrder: (agent) => agent.backupModels?.order ?? [],
       offered: () => true,
       held: () => false,
       mayTryRefused: () => false,

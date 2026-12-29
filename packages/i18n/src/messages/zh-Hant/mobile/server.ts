@@ -637,7 +637,8 @@ export const messages = {
   "mobile.server.settings.turnLimitsSaveFailed": "無法儲存討論串數限制，請重試。",
   "mobile.server.settings.turnLimitsUnsupported": "請更新該伺服器上的 OpenBot，才能在此更改其討論串數限制。",
   "mobile.server.settings.agentTaskLimit": "每個助手的並行討論串數",
-  "mobile.server.settings.agentTaskLimitDescription": "沒有自身限制的每個助手可以同時執行的討論串數。",
+  "mobile.server.settings.agentTaskLimitDescription":
+    "沒有自身限制的每個助手可以同時執行的討論串數。大於 8 時，助手還可以自行啟動更多討論串。",
   "mobile.server.settings.agentTaskLimitDefault": "預設（{count}）",
   "mobile.server.settings.agentLimit": "此伺服器上的助手",
   "mobile.server.settings.agentLimitDescription": {

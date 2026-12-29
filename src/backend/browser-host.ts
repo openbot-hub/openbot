@@ -777,6 +777,8 @@ function answersHttpSignInPrompt(input: BrowserHttpSignInInput, promptOrigin: st
   return input.origin === undefined ? promptOrigin.startsWith("https:") : input.origin === promptOrigin;
 }
 
+const CAPTCHA_SCREENSHOT_HINT = " To see a CAPTCHA, call screenshot without a ref.";
+
 export class BrowserHost {
   readonly #window: BrowserWindow | null;
   readonly #session: Session;
@@ -3384,7 +3386,9 @@ export class BrowserHost {
     return yield* this.#enqueue(tabId, (tab, keepQueueBlocked) =>
       Effect.gen({ self: this }, function* () {
         yield* browserSync(() => this.#requireNoFilledCard(tab, "Browser screenshot"));
-        yield* browserSync(() => this.#requireNoKeptPassword(tab, "Browser screenshot"));
+        yield* browserSync(() =>
+          this.#requireNoKeptPassword(tab, "Browser screenshot", target ? CAPTCHA_SCREENSHOT_HINT : ""),
+        );
         const image = yield* boundEngineOperation(
           tab,
           this.#elementNotes.withoutPassivePins(tab, tab.engine.screenshot(target, Date.now() + 10_000, true)),
@@ -3817,13 +3821,7 @@ export class BrowserHost {
           Effect.gen({ self: this }, function* () {
             if (mode === "always" && !readsOnlyText) {
               yield* browserSync(() => this.#requireNoFilledCard(tab, "A snapshot image"));
-              yield* browserSync(() =>
-                this.#requireNoKeptPassword(
-                  tab,
-                  "A snapshot image",
-                  " To see a CAPTCHA, call screenshot without a ref.",
-                ),
-              );
+              yield* browserSync(() => this.#requireNoKeptPassword(tab, "A snapshot image", CAPTCHA_SCREENSHOT_HINT));
             }
             let imageUrl: string | null = null;
             const result = yield* readTabSnapshot(
@@ -4423,10 +4421,27 @@ export class BrowserHost {
 
   #markCheckTried(tabId: string): void {
     const tab = this.#tabs.get(tabId);
-    if (!tab?.untriedCheckOrigin) return;
+    if (!tab?.untriedCheckOrigin || tab.untriedPicture) return;
     tab.triedCheckOrigin = tab.untriedCheckOrigin;
     tab.untriedCheckOrigin = undefined;
   }
+
+  readonly #countPictureTry = Effect.fn("BrowserHost.countPictureTry")(function* <A>(
+    this: BrowserHost,
+    tab: BrowserHostTab,
+    action: string,
+    run: Effect.Effect<A, BrowserOperationError>,
+  ): Effect.fn.Return<A, BrowserOperationError> {
+    const origin = tab.untriedCheckOrigin;
+    if (!origin || !tab.untriedPicture) return yield* run;
+    const document = tab.documents;
+    const result = yield* run;
+    const answered = yield* tab.engine.hasPictureAnswer();
+    if (!answered && !(action === "type" && tab.documents !== document)) return result;
+    tab.triedCheckOrigin = origin;
+    tab.untriedCheckOrigin = undefined;
+    return result;
+  });
 
   readonly #runInputTool = Effect.fn("BrowserHost.runInputTool")(function* (
     this: BrowserHost,
@@ -6635,7 +6650,15 @@ export class BrowserHost {
   ): Effect.fn.Return<A | ClosedTabResult | DialogTabResult, BrowserOperationError> {
     const tab = yield* this.#requireTab(tabId);
     this.#allowNextAppLinkNote(tabId);
-    return yield* runTabAction(tab, action, target, operation, readResult, timeoutMs, onOperationStarted);
+    return yield* runTabAction(
+      tab,
+      action,
+      target,
+      (current, ...rest) => this.#countPictureTry(current, action, operation(current, ...rest)),
+      readResult,
+      timeoutMs,
+      onOperationStarted,
+    );
   });
 
   readonly #runEvaluation = Effect.fn("BrowserHost.runEvaluation")(function* (

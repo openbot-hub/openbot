@@ -6,7 +6,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -37,15 +36,17 @@ import { ServerDrawerContent } from "@/features/servers/components/server-drawer
 import {
   activeAppStack,
   drawerNavigation,
-  drawerRoutePath,
   isDrawerPage,
+  shownServerId,
   usePushFromAgentList,
 } from "@/features/servers/model/drawer-navigation";
 import { useDrawerSwipePreference } from "@/features/settings/model/drawer-swipe";
 import {
   useMobileWorkspaceActions,
+  useMobileWorkspaceReader,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
+import { findChatAgent } from "@/features/workspace/model/directory-agents";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
@@ -147,17 +148,25 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
   }, []);
   const settleDrawer = useCallback(() => setDrawerSettled(true), []);
   const pendingServerId = useRef<string | null>(null);
-  const shownPage = useRef({ drawerPage, pageServerId });
-  useLayoutEffect(() => {
-    shownPage.current = { drawerPage, pageServerId };
-  }, [drawerPage, pageServerId]);
+  const navigation = useNavigationContainerRef();
+  const workspace = useMobileWorkspaceReader();
+  const openPageServerId = useCallback(
+    (unknownAgentServerId: string) => {
+      const { agents, activeServer } = workspace();
+      return shownServerId(
+        activeAppStack(navigation.current?.getRootState()),
+        (agentId) => findChatAgent(agents, agentId, undefined, activeServer.id)?.serverId ?? unknownAgentServerId,
+      );
+    },
+    [navigation, workspace],
+  );
   const changeServer = useCallback(
     (serverId: string) => {
+      const shown = openPageServerId(workspace().activeServer.id);
       selectServer(serverId);
-      const shown = shownPage.current;
-      if (shown.drawerPage && shown.pageServerId !== serverId) returnToAgents();
+      if (shown !== null && shown !== serverId) returnToAgents();
     },
-    [selectServer],
+    [openPageServerId, selectServer, workspace],
   );
   const selectPendingServer = useCallback(() => {
     const serverId = pendingServerId.current;
@@ -184,20 +193,11 @@ export function AppDrawerShell({ children }: PropsWithChildren) {
     [commitDrawerState, drawerOpenOnUI, selectPendingServer],
   );
 
-  const navigation = useNavigationContainerRef();
   const closeServerPage = useCallback(
     (serverId: string) => {
-      const stack = activeAppStack(navigation.current?.getRootState());
-      const route = stack?.routes[stack.index];
-      if (
-        route?.params &&
-        "serverId" in route.params &&
-        route.params.serverId === serverId &&
-        isDrawerPage(drawerRoutePath(route.name), route.params)
-      )
-        returnToAgents();
+      if (openPageServerId(serverId) === serverId) returnToAgents();
     },
-    [navigation],
+    [openPageServerId],
   );
   const pushFromAgentList = usePushFromAgentList();
   const navigate = useCallback(

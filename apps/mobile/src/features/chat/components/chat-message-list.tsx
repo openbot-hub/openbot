@@ -1096,6 +1096,8 @@ const MessageRow = memo(function MessageRow({
         serverId={serverId}
         prompt={message.prompt}
         uiBlock={message.uiBlock}
+        agentId={shared.fileAgentId}
+        routineId={message.routineId}
         controller={questionForm}
         canSend={canAnswer}
         onLoadPrompt={shared.loadPrompt}
@@ -3587,7 +3589,7 @@ export const ChatMessageList = memo(function ChatMessageList({
           </ChatImageViewerProvider>
         </ChatSolidSurfaceProvider>
       </ChatListStage>
-      {messageFiles.sheet}
+      {messageFiles.viewer}
     </Animated.View>
   );
   const pulled = pullGesture ? <GestureDetector gesture={pullGesture}>{body}</GestureDetector> : body;

@@ -2,6 +2,7 @@ import {
   EMAIL_LIMITS,
   EMAIL_MICROSOFT_SIGN_IN,
   EMAIL_SECURITY,
+  type EmailAccountRefusal,
   type EmailDetectResult,
   type EmailSecurity,
   isEmailAddress,
@@ -126,12 +127,20 @@ export function ConnectAccount(props: {
   const [detecting, setDetecting] = createSignal(false);
   const [servers, setServers] = createSignal(kept?.servers ?? false);
   const [checking, setChecking] = createSignal(false);
-  const [error, setError] = createSignal("");
+  const [error, setError] = createSignal<EmailAccountRefusal | null>(null);
 
   let submitButton: HTMLButtonElement | undefined;
   let focusPassword = false;
 
   const address = () => draft.address.trim();
+  const addressErrorId = () => (error()?.error === "duplicate" ? errorId : undefined);
+  const errorMessage = () => {
+    const refusal = error();
+    if (refusal === null) return "";
+    return refusal.error === "duplicate"
+      ? t("email.connect.taken", { address: address() })
+      : t(emailConnectErrorKey(refusal));
+  };
   const ready = () => detectedFor() !== "" && detectedFor() === address() && !detecting();
   const oauthOnly = () => ready() && detected()?.auth === "oauth-only";
   const microsoft = () => oauthOnly() && detected()?.signIn === EMAIL_MICROSOFT_SIGN_IN;
@@ -149,7 +158,7 @@ export function ConnectAccount(props: {
   const canConnect = () =>
     microsoft() ||
     (ready() && !oauthOnly() && draft.password !== "" && imap() !== null && smtp() !== null && !checking());
-  const problem = () => error() || (microsoft() ? signIn.error() : "");
+  const problem = () => errorMessage() || (microsoft() ? signIn.error() : "");
   const found = () => {
     const result = detected();
     return result !== null && result.imap !== null && result.smtp !== null;
@@ -185,7 +194,7 @@ export function ConnectAccount(props: {
     if (!isEmailAddress(typed) || typed === detectedFor()) return;
     setDetectedFor(typed);
     setDetecting(true);
-    setError("");
+    setError(null);
     const result = await props.model.detect(typed);
     if (detectedFor() !== typed) return;
     setDetecting(false);
@@ -206,7 +215,7 @@ export function ConnectAccount(props: {
     const smtpServer = smtp();
     if (!canConnect() || imapServer === null || smtpServer === null) return;
     setChecking(true);
-    setError("");
+    setError(null);
     const typed = address();
     const refusal = await props.model.addAccount({
       address: typed,
@@ -222,9 +231,7 @@ export function ConnectAccount(props: {
       props.onDone?.();
       return;
     }
-    setError(
-      refusal.error === "duplicate" ? t("email.connect.taken", { address: typed }) : t(emailConnectErrorKey(refusal)),
-    );
+    setError(refusal);
   };
 
   return (
@@ -253,13 +260,13 @@ export function ConnectAccount(props: {
             placeholder={t("email.connect.addressPlaceholder")}
             value={draft.address}
             readonly={checking() || signIn.signingIn()}
-            aria-invalid={problem() ? "true" : undefined}
-            aria-describedby={problem() ? errorId : undefined}
+            invalid={Boolean(addressErrorId())}
+            aria-describedby={addressErrorId()}
             onValueChange={(value) => {
               setDraft((current) => {
                 current.address = value;
               });
-              setError("");
+              setError(null);
               signIn.clearError();
             }}
             onBlur={(event: FocusEvent) => {
@@ -295,7 +302,7 @@ export function ConnectAccount(props: {
                 setDraft((current) => {
                   current.password = value;
                 });
-                setError("");
+                setError(null);
               }}
             />
           </label>

@@ -293,6 +293,7 @@ export interface AcpFlavor {
   modelStallFactor?: (modelId: string | null) => number;
   attemptRetry?: (update: SessionUpdate) => boolean;
   finishedCompaction?: (update: SessionUpdate) => string | null;
+  compactionNoOp?: (update: SessionUpdate) => boolean;
   turnStallMs?: number;
   stallMovesToBackup?: true;
   openToolStallMs?: number;
@@ -408,7 +409,10 @@ const COPILOT_SESSION_EVENTS = {
     error instanceof RequestError && error.code === -32603 && COPILOT_LOST_SESSION.test(errorText(error)),
 } satisfies Partial<AcpFlavor>;
 
+const SILENT_REASONING_STALL_MS = 15 * 60_000;
+
 export const COPILOT_ACP_FLAVOR: AcpFlavor = {
+  turnStallMs: SILENT_REASONING_STALL_MS,
   relayStdioMcpServers: true,
   turnFailure: copilotTurnFailure,
   planUsedUpChunk: COPILOT_PLAN_USED_UP,
@@ -1100,6 +1104,12 @@ const customTurnFailure: NonNullable<AcpFlavor["turnFailure"]> = (
   label,
 ) => customRefusal(error, detail, label);
 
+function customAgentFailure(error: unknown, detail: string, label: string): string {
+  return customSessionEnded(error)
+    ? sourceText("error.provider.acpTurnStuck", { provider: label })
+    : customRefusal(error, detail, label);
+}
+
 const customAgentTurnFailure: NonNullable<AcpFlavor["turnFailure"]> = (
   error,
   detail,
@@ -1110,10 +1120,7 @@ const customAgentTurnFailure: NonNullable<AcpFlavor["turnFailure"]> = (
   _savedKey,
   _providerKeyStored,
   label,
-) =>
-  customSessionEnded(error)
-    ? sourceText("error.provider.acpTurnStuck", { provider: label })
-    : customRefusal(error, detail, label);
+) => customAgentFailure(error, detail, label);
 
 function customFailureCause(error: unknown): CauseCode | null {
   return error === "refusal" ? "unknown" : null;
@@ -1156,6 +1163,7 @@ const customReportedFailure: NonNullable<AcpFlavor["failureFromReply"]> = (answe
 };
 
 const OMP_ACP_FLAVOR: AcpFlavor = {
+  turnStallMs: SILENT_REASONING_STALL_MS,
   relayStdioMcpServers: "unconfined-working-directory",
   reopenKeepsPrompts: true,
   opensWithoutRefusedMcp: true,
@@ -1167,6 +1175,7 @@ const OMP_ACP_FLAVOR: AcpFlavor = {
 };
 
 const CUSTOM_ACP_FLAVOR: AcpFlavor = {
+  turnStallMs: SILENT_REASONING_STALL_MS,
   relayStdioMcpServers: "unconfined-working-directory",
   retriesRefusedRequestsTyped: true,
   sessionNotFound: customSessionNotFound,
@@ -1208,6 +1217,14 @@ function startsKiroSubagent(update: SessionUpdate): boolean {
   const mark = isRecord(update._meta) ? update._meta.kiro : undefined;
   return isRecord(mark) && (mark.toolName === "subagent" || mark.kind === "agent-subtask");
 }
+
+const KIRO_CLI_FLAVOR: AcpFlavor = {
+  ...CUSTOM_ACP_FLAVOR,
+  mcpToolCallLimitMs: 120_000,
+  modelConfigId: "model",
+  openToolStallMs: 30 * 60_000,
+  startsSubagent: startsKiroSubagent,
+};
 
 const CUSTOM_HERMES_FLAVOR: AcpFlavor = {
   ...CUSTOM_ACP_FLAVOR,
@@ -1279,18 +1296,28 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     quietAnswerMarker: true,
   },
   droid: { ...CUSTOM_ACP_FLAVOR, sessionNotFound: droidSessionNotFound },
-  "kiro-cli": {
-    ...CUSTOM_ACP_FLAVOR,
-    mcpToolCallLimitMs: 120_000,
-    modelConfigId: "model",
-    openToolStallMs: 30 * 60_000,
-    startsSubagent: startsKiroSubagent,
-  },
+  "kiro-cli": KIRO_CLI_FLAVOR,
   opencode: { ...CUSTOM_ACP_FLAVOR, openCodeExecute: true },
 };
 
-export function customAgentFlavor(command: string): AcpFlavor {
-  return CUSTOM_AGENT_FLAVORS[customAgentCommandName(command)] ?? GENERIC_CUSTOM_ACP_FLAVOR;
+const KIRO_TOP_LEVEL_SCHEMA_REFUSAL = /input_schema does not support oneOf, allOf, or anyOf at the top level/iu;
+
+const KIRO_CLI_DEFAULT_ENGINE_FLAVOR: AcpFlavor = {
+  ...KIRO_CLI_FLAVOR,
+  turnFailure: (error, detail, _redact, _log, _model, _endpoint, _savedKey, _providerKeyStored, label) =>
+    KIRO_TOP_LEVEL_SCHEMA_REFUSAL.test(detail)
+      ? sourceText("error.provider.kiroNeedsV3Engine", { provider: label })
+      : customAgentFailure(error, detail, label),
+};
+
+function choosesKiroEngine(args: readonly string[]): boolean {
+  return args.some((arg) => arg === "--agent-engine" || arg.startsWith("--agent-engine="));
+}
+
+export function customAgentFlavor(command: string, args: readonly string[] = []): AcpFlavor {
+  const name = customAgentCommandName(command);
+  if (name === "kiro-cli" && !choosesKiroEngine(args)) return KIRO_CLI_DEFAULT_ENGINE_FLAVOR;
+  return CUSTOM_AGENT_FLAVORS[name] ?? GENERIC_CUSTOM_ACP_FLAVOR;
 }
 
 const FAILURE_DETAIL_LIMIT = 200;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -63,6 +63,7 @@ const { toAgentMessages }: { toAgentMessages(messages: readonly ConversationMess
   await import(desktopProjection);
 const { AgentApiKeys } = await import("../src/backend/agent-api-keys");
 const { AgentService } = await import("../src/backend/agent-service");
+const { RESTART_STOPS_FILE } = await import("../src/backend/agent/restart-stops");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
@@ -464,10 +465,15 @@ function openService(dataPath = userData, vaultItems: VaultItems | null = null, 
   const database = new OpenBotDatabase(dataPath);
   const store = new AgentStore(dataPath, home, database);
   const mailbox = new MailboxStore(dataPath, store.sharedRoot, store.database);
-  const service = new AgentService({
+  const service: InstanceType<typeof AgentService> = new AgentService({
     store,
     mailbox,
     browser,
+    restartStops: {
+      file: join(dataPath, RESTART_STOPS_FILE),
+      leftPrograms: () => [],
+      endedPrograms: () => Effect.succeed([]),
+    },
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
     finishCheck,
@@ -667,6 +673,41 @@ try {
       "The first answer and the line show between the request and the continuation's answer.",
     );
     return { turns: turns.length, line: continuationLines(agent.id)[0]?.id, shown };
+  });
+
+  await check("a note about work that a restart stopped does not come again in a continuation", async () => {
+    const agent = await createAgent("Restartnote");
+    const threadId = current.service.listAgents().find(({ id }) => id === agent.id)?.threadId;
+    assert.ok(threadId);
+    const stoppedAt = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
+    const text = "The nightly import stopped at the restart.";
+    await runCauseEffect(current.service.stop());
+    current.database.close();
+    await writeFile(
+      join(userData, RESTART_STOPS_FILE),
+      JSON.stringify({
+        version: 1,
+        savedAt: stoppedAt,
+        chats: [{ agentId: agent.id, threadId, text, stoppedAt }],
+        programs: [],
+      }),
+    );
+    current = openService();
+    await runCauseEffect(current.service.initialize());
+    const mark = loggedTurns().length;
+    const id = await send(agent.id, `Build it. ${plan(...BUILD_TURNS)}`);
+    assert.equal(await settled(id), "completed");
+    const turns = turnsSince(mark);
+    assert.deepEqual(
+      turns.map((turn) => [turn.note, turn.text.includes(text)]),
+      [
+        [false, true],
+        [true, false],
+      ],
+      "Only the first turn has the note.",
+    );
+    assert.equal(existsSync(join(userData, RESTART_STOPS_FILE)), false, "A told note leaves no file.");
+    return { turns: turns.length };
   });
 
   await check("the finish check reads the routines that list_routines returned", async () => {

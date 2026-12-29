@@ -527,7 +527,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "ללא הגבלה",
   "server.settings.turnLimitsLoadFailed": "לא ניתן לטעון את מגבלות השרשורים של השרת הזה.",
   "server.settings.agentTaskLimit": "שרשורים במקביל לכל סוכן",
-  "server.settings.agentTaskLimitDescription": "כמה שרשורים כל סוכן ללא מגבלה משלו יכול להריץ בו־זמנית.",
+  "server.settings.agentTaskLimitDescription":
+    "כמה שרשורים כל סוכן ללא מגבלה משלו יכול להריץ בו־זמנית. מעל 8, סוכן יכול גם להתחיל יותר שרשורים בעצמו.",
   "server.settings.agentTaskLimitDefault": "ברירת מחדל ({count})",
   "server.settings.agentLimit": "סוכנים בשרת הזה",
   "server.settings.agentLimitDescription": {

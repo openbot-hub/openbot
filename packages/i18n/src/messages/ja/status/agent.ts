@@ -262,6 +262,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name}がこの質問に回答しました。",
   "status.agent.uiBlockClosedByMessage": "新しいメッセージで閉じられました",
   "status.agent.emailClosedByMessage": "メールは送信されていません。新しいメッセージで閉じられました。",
+  "status.agent.emailNotSent": "OpenBotはこのメールを送信しませんでした。{reason}",
   "status.agent.vaultPasswordNotSaved": "パスワードは Vault に保存されませんでした: {name}",
   "status.agent.apiKeyScope.label": "保存先",
   "status.agent.apiKeyScope.vault": "すべてのエージェント（Vault）",
@@ -276,6 +277,9 @@ export const messages = {
   "status.agent.health.submit": "送信",
   "status.agent.health.shared": "ヘルスケアデータを共有しました",
   "status.agent.health.saved": "ヘルスケアに保存しました",
+  "status.agent.health.lateDenied": "ヘルスケアで許可されていません: {entries}",
+  "status.agent.health.lateFailed": "ヘルスケアに保存されませんでした: {entries}",
+  "status.agent.health.lateTyped": "カードに回答を入力しました。このチャットで私に聞いてください。",
   "status.agent.nextStepContinues": "エージェントが次のステップの前で止まりました。続けます（{current}/{limit}）。",
   "status.agent.planContinues": "プランに未完了のステップがあります。エージェントが続けます（{current}/{limit}）。",
   "status.agent.planStopped":

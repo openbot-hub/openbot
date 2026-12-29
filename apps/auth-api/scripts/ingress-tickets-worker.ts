@@ -290,8 +290,7 @@ async function signalService(path: string, text: string): Promise<Response> {
     if (routeId === undefined) return Response.json({ hostId: null, state: "not_hosted" });
     const plane = planes.withoutTelegram;
     const located = Effect.gen(function* () {
-      const hostId = yield* plane.routeHost({ platform: "webhook", routeId });
-      const home = yield* plane.ingressHome(hostId);
+      const { hostId, home } = yield* plane.routeTarget({ platform: "webhook", routeId });
       return { hostId, state: "not_hosted", ...(home ? { home } : {}) };
     });
     return answer(located);

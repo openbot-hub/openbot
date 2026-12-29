@@ -96,7 +96,7 @@ import { BoundedCache, listedKey, messageKey, validityKey } from "./email-cache"
 import { detectEmailSettings } from "./email-detect";
 import { enhanceDictation } from "./email-dictation";
 import { draftReplyHeaders, draftsFolder, knownDraftsFolder, removeDraft, writeDraft } from "./email-drafts";
-import { emailError, SMTP_OFF_REASON } from "./email-errors";
+import { emailError, logAccountCheckFailure, SMTP_OFF_REASON } from "./email-errors";
 import { type FolderList, folderWithRole, listFolders, versionTracksChanges, versionValidity } from "./email-folders";
 import {
   closeImap,
@@ -290,7 +290,9 @@ function accountRefused({ code, reason }: EmailError): EmailAccountRefusal {
 
 const testAccount = Effect.fn("EmailService.testAccount")(function* (access: MailAccess) {
   const savesSent = yield* Effect.acquireUseRelease(
-    connectImap(access, false),
+    connectImap(access, false).pipe(
+      Effect.tapError((error) => Effect.sync(() => logAccountCheckFailure("imap", error))),
+    ),
     (client) =>
       "tokens" in access
         ? imapSession(client, failureContext(access.account)).withMailbox("INBOX", () => Effect.succeed(false))
@@ -301,6 +303,7 @@ const testAccount = Effect.fn("EmailService.testAccount")(function* (access: Mai
     Effect.catch((error) =>
       "tokens" in access && error.reason === SMTP_OFF_REASON ? Effect.asVoid(access.tokens.send) : Effect.fail(error),
     ),
+    Effect.tapError((error) => Effect.sync(() => logAccountCheckFailure("smtp", error))),
   );
   return savesSent;
 });

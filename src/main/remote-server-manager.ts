@@ -4,6 +4,7 @@ import { open } from "node:fs/promises";
 import { hostname } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { AccountLivePresence } from "@openbot/contracts/account-live";
+import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
 import { isValidAvatarImage } from "@openbot/contracts/avatar-images";
 import type { BillingPlanId } from "@openbot/contracts/billing";
 import { FEEDBACK_CHECK_CAPABILITY, feedbackChatPath } from "@openbot/contracts/feedback";
@@ -78,6 +79,8 @@ import {
   decodeRemoteInstanceTransferPreview,
   EMAIL_LIMITS,
   EMPTY_AGENT_NOTIFICATION_LEVELS,
+  type FilePreview,
+  filePreviewKindForFile,
   LOCAL_SERVER_ID,
   type NotificationRules,
   REMOTE_DESKTOP_SETUP_CAPABILITY,
@@ -87,7 +90,7 @@ import {
   type SetNotificationExceptionInput,
 } from "@openbot/contracts/ipc";
 import { isMobileConnectHostBinding, type MobileConnectHostBinding } from "@openbot/contracts/mobile-connect";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { decodeURIComponentSafely, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES, WORKSPACE_FILE_EXACT_PATH_QUERY } from "@openbot/contracts/team-api-routes";
 import { AGENT_COLORS_CAPABILITY, AGENT_COLORS_ROUTES } from "@openbot/contracts/team-protocol/agent-colors-v1";
 import { AGENT_IMPORT_ROUTES } from "@openbot/contracts/team-protocol/agent-import-v1";
@@ -137,6 +140,12 @@ import {
 } from "@openbot/contracts/team-protocol/computer-activity-v1";
 import { TEAM_MEMBER_LEAVE_CAPABILITY, type TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import { EMAIL_ROUTES } from "@openbot/contracts/team-protocol/email-v1";
+import {
+  decodeHostFileInfo,
+  FILE_INFO_ROUTE,
+  FILE_RANGES_CAPABILITY,
+  type HostFileTarget,
+} from "@openbot/contracts/team-protocol/file-ranges-v1";
 import { FOCUS_USE_CAPABILITY, FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
 import type { GeminiLiveVoiceEvent } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import type { HostAppearanceEvent, ServerAppearance } from "@openbot/contracts/team-protocol/host-appearance-v1";
@@ -185,6 +194,7 @@ import {
 } from "@openbot/team-client/hosted-server-wake";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { Deferred, Effect, Exit, Layer, Option, Result, Scope, Semaphore } from "effect";
+import { withoutLocationSuffix } from "../backend/workspace-paths";
 import type { CentralAuthOperationError } from "./central-auth-effects";
 import type { RemoteInvitePreview } from "./central-auth-records";
 import { ComputerActivityReport } from "./computer-activity-report";
@@ -222,6 +232,7 @@ import {
 } from "./remote-conversation-decoding";
 import { decodeRemoteDesktopSetupFromHost, decodeRemoteDesktopTestFromHost } from "./remote-desktop-setup-decoding";
 import { decodeRemoteDesktopSession } from "./remote-device-decoding";
+import { isPlayableFileName, RemoteFileStreams } from "./remote-file-streams";
 import { acceptEmpty, decodeComputerActivityReply, decodeVoid, type ResponseDecoder } from "./remote-host-decoding";
 import { type RemotePicture, RemotePictureCache } from "./remote-picture-cache";
 import { type RemoteRequestInit, RemoteServerClient } from "./remote-server-client";
@@ -242,7 +253,12 @@ import { RemoteServerStore, type StoredRemoteServerView, type TokenCipher } from
 import type { StoredRemoteServer } from "./remote-server-stored-shape";
 import { remoteServerSummaries } from "./remote-server-summaries";
 import { RemoteServerSync } from "./remote-server-sync";
-import { addRemotePreviewUrls, isLocalDevelopmentApi, pageQuery } from "./remote-server-urls";
+import {
+  addRemotePreviewUrls,
+  isLocalDevelopmentApi,
+  pageQuery,
+  remoteAttachmentPreviewUrl,
+} from "./remote-server-urls";
 import {
   type RemoteFileProgress,
   RemoteRequest,
@@ -407,6 +423,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #attachments = new RemoteAttachmentCache();
   readonly #attachmentPreviews = new RemoteAttachmentCache(REMOTE_ATTACHMENT_PREVIEW_LIMITS);
   readonly #attachmentPieces = new RemoteAttachmentPieces();
+  readonly #fileStreams = new RemoteFileStreams();
   readonly #noPreview = new Set<string>();
   readonly #pictures: RemotePictureCache;
   readonly #attachmentStops = new Map<string, Set<Deferred.Deferred<never, RemoteWorkflowError>>>();
@@ -2188,6 +2205,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#attachments.forget(serverId);
     this.#attachmentPreviews.forget(serverId);
     this.#attachmentPieces.forget(serverId);
+    this.#fileStreams.forget(serverId);
     this.#forgetNoPreview(serverId);
   }
 
@@ -3212,7 +3230,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       return yield* this.#attachmentPieces.get(server.id, attachmentId, index, () =>
         this.#owned(
           Effect.gen({ self: this }, function* () {
-            const url = new URL(attachmentRangePath(attachmentId, range), server.apiUrl);
+            const filePiece = this.#fileStreams.piece(server.id, attachmentId, range);
+            const url = new URL(filePiece?.path ?? attachmentRangePath(attachmentId, range), server.apiUrl);
             const response = yield* this.#client.fetch(server, url);
             yield* this.#rejectHostError(response, url);
             const bytes = new Uint8Array(yield* remoteCall(() => response.arrayBuffer()));
@@ -3221,7 +3240,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
             return {
               bytes,
               name: contentDispositionFileName(response.headers.get("content-disposition"), attachmentId),
-              mimeType: response.headers.get("content-type") ?? "application/octet-stream",
+              mimeType: filePiece?.mimeType ?? response.headers.get("content-type") ?? "application/octet-stream",
             };
           }),
         ),
@@ -3229,6 +3248,26 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     },
     (operation) => this.#owned(operation),
   ).bind(this);
+
+  readonly previewMediaFile = Effect.fn("RemoteManager.previewMediaFile")(function* (
+    this: RemoteServerManager,
+    file: HostFileTarget,
+    serverId: string,
+  ): Effect.fn.Return<FilePreview | null, RemoteWorkflowError> {
+    const writtenPath = withoutLocationSuffix(decodeURIComponentSafely(file.path.trim()));
+    if (!isPlayableFileName(writtenPath) || !this.supportsCapability(serverId, FILE_RANGES_CAPABILITY)) return null;
+    const info = yield* this.request(serverId, FILE_INFO_ROUTE, decodeHostFileInfo, { method: "POST", body: file });
+    if (info.size === 0 || !isPlayableFileName(info.name)) return null;
+    const mimeType = attachmentMimeTypeForName(info.name);
+    return {
+      name: info.name,
+      size: info.size,
+      mimeType,
+      previewKind: filePreviewKindForFile(info.name, mimeType),
+      bytes: null,
+      mediaUrl: remoteAttachmentPreviewUrl(serverId, this.#fileStreams.add({ serverId, file, info }), info.size),
+    };
+  }).bind(this);
 
   readonly attachmentPresence = Effect.fn("RemoteManager.attachmentPresence")(
     function* (
@@ -3403,6 +3442,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       this.#attachments.clear();
       this.#attachmentPreviews.clear();
       this.#attachmentPieces.clear();
+      this.#fileStreams.clear();
       this.#noPreview.clear();
       if (this.#remoteViewerProxy) yield* this.#remoteViewerProxy.stop().pipe(Effect.catch(() => Effect.void));
       if (this.#webrtcTransport) yield* this.#webrtcTransport.stop().pipe(Effect.catch(() => Effect.void));
@@ -3434,6 +3474,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       this.#attachments.clear();
       this.#attachmentPreviews.clear();
       this.#attachmentPieces.clear();
+      this.#fileStreams.clear();
       this.#noPreview.clear();
       yield* this.#pictures.clear();
       for (const server of this.#store.servers)

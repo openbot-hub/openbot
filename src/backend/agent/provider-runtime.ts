@@ -1235,11 +1235,20 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   wakesAfterIdleStop(provider: AgentProvider): boolean {
+    return this.#mayStartInQueue(provider) && this.#stoppedForIdleness.has(provider) && this.#released.has(provider);
+  }
+
+  startsAfterStore(provider: AgentProvider): boolean {
+    return (
+      this.wakesAfterIdleStop(provider) ||
+      (this.#mayStartInQueue(provider) && (this.#providerStarts.has(provider) || this.#exitRecovery.has(provider)))
+    );
+  }
+
+  #mayStartInQueue(provider: AgentProvider): boolean {
     return (
       this.#status.phase === "ready" &&
       !this.#hooks.isStopping() &&
-      this.#stoppedForIdleness.has(provider) &&
-      this.#released.has(provider) &&
       !this.#clients.has(provider) &&
       !this.#off.has(provider) &&
       !this.#startFailures.has(provider) &&
@@ -4737,6 +4746,10 @@ export class ProviderRuntime implements ProviderPort {
     );
   }).bind(this);
 
+  runningClients(): AgentClient[] {
+    return [...this.#clients.values(), ...[...this.#confined.values()].map((confined) => confined.client)];
+  }
+
   readonly dispose = Effect.fn("ProviderRuntime.dispose")(function* (this: ProviderRuntime) {
     this.#disposals += 1;
     for (const timer of this.#restartTimers.values()) clearTimeout(timer);
@@ -4760,11 +4773,7 @@ export class ProviderRuntime implements ProviderPort {
     const stopCliLogins = this.#cliLogin.dispose();
     this.#providerConnectionCommands.clear();
     yield* stopCliLogins;
-    const clients = [
-      ...this.#clients.values(),
-      ...[...this.#confined.values()].map((confined) => confined.client),
-      ...(loginClient ? [loginClient] : []),
-    ];
+    const clients = [...this.runningClients(), ...(loginClient ? [loginClient] : [])];
     this.#clients.clear();
     this.#confined.clear();
     yield* Scope.close(this.#scope, Exit.void);

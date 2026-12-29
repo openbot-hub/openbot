@@ -81,7 +81,7 @@ import {
   type TaskReportState,
   zonedTime,
 } from "./delivery-content";
-import { localTimeBlock, type StopNote } from "./developer-instructions";
+import { localTimeBlock, restartWakeText, type StopNote } from "./developer-instructions";
 import type { DuplicationGate } from "./duplication-gate";
 import { handoffHasHistory, unsentHandoff } from "./handoff-history";
 import type { LiveVoiceRelayed } from "./live-voice";
@@ -181,6 +181,7 @@ export interface DrainHooks extends TurnInputHooks {
   hasMeetingTranscript(threadId: string): boolean;
   reminderText(agent: AgentSummary, threadId: string, ref: ReminderReference): string | null;
   reminderFailed(ref: ReminderReference): void;
+  restartWakeNote(threadId: string): StopNote | undefined;
   requeueChannelDelivery(deliveryId: string, continueWork?: boolean, backupWait?: boolean): Effect.Effect<boolean>;
   blockedBackups(agentId: string): BlockedBackups | null;
   mayFailOver(agentId: string): boolean;
@@ -207,7 +208,7 @@ export interface DrainHooks extends TurnInputHooks {
   routineRunOpen(deliveryId: string): boolean;
   stopNote(threadId: string): StopNote | undefined;
   runsAgainAfterEmptyAnswer(deliveryId: string): boolean;
-  clearStopNote(threadId: string, sent: StopNote | undefined): void;
+  clearStopNote(threadId: string, sent: StopNote | undefined, turnId?: string): void;
   stoppedProgramsNote(agentId: string): StoppedProgramsNote | undefined;
   stoppedProgramsTold(agentId: string, note: StoppedProgramsNote): void;
   deliveriesStarting(deliveryIds: readonly string[], start: DeliveryStart): void;
@@ -218,6 +219,9 @@ export interface DrainHooks extends TurnInputHooks {
   signInWait(agentId: string, provider: AgentProvider): void;
   stoppedTurnBlocks(agentId: string): boolean;
   waitsForStoppedTurn(agentId: string): boolean;
+  waitsForConnection(agent: AgentSummary): boolean;
+  offlineBackupReady(agentId: string): boolean;
+  offlineWait(agentId: string, deliveryIds: readonly string[], provider: AgentProvider, model: string): void;
   routineRunStarts(agentId: string, threadId: string): void;
   waitsForPersonInTurn(agentId: string, turnId: string): boolean;
 }
@@ -609,6 +613,8 @@ export class DrainScheduler {
     if (this.#hooks.pendingRuntimeWaits(agentId)) return "pending-runtime";
     if (taskId === null && this.#nextRunsOnMainThread(agentId) && this.#hooks.waitsForStoppedTurn(agentId))
       return "stopped-turn";
+    if (agent && this.#hooks.waitsForConnection(agent))
+      return this.#hooks.offlineBackupReady(agentId) ? "provider-failover" : "offline";
     return null;
   }
 
@@ -627,6 +633,14 @@ export class DrainScheduler {
   #reportHold(lane: Lane, reason: string, moveFailed = false): void {
     if (reason === "usage-limit")
       this.#routines.noteUsageLimitHold(this.#mailbox.laneQueuedIds(lane.agentId, lane.taskId));
+    const offlineAgent = reason === "offline" ? this.#runAgent(lane) : null;
+    if (offlineAgent)
+      this.#hooks.offlineWait(
+        lane.agentId,
+        this.#mailbox.laneQueuedIds(lane.agentId, lane.taskId),
+        offlineAgent.provider,
+        offlineAgent.model,
+      );
     const key = laneKey(lane);
     const waits = this.#mailbox.nextQueued(lane.agentId, lane.taskId) !== null;
     const provider = reason === "sign-in" ? this.#laneProvider(lane) : null;
@@ -1539,7 +1553,7 @@ export class DrainScheduler {
           agent,
           batch.map((item) => item.delivery.id),
         );
-      const execution: { threadId: string; text?: string } | null | undefined =
+      const execution: { threadId: string; text?: string; preface?: string } | null | undefined =
         taskId !== null
           ? taskThreadId
             ? { threadId: taskThreadId }
@@ -1813,8 +1827,12 @@ export class DrainScheduler {
       const inputForThread = (providerThreadId: string) => {
         if (reminder) {
           const thread = this.#conversation.publicThreadId(agent.id, providerThreadId);
-          const text = ref && mainLane && this.#hooks.reminderText(agent, thread, ref);
+          const restartNote = ref ? undefined : this.#hooks.restartWakeNote(thread);
+          const text =
+            mainLane &&
+            (ref ? this.#hooks.reminderText(agent, thread, ref) : restartNote && restartWakeText(restartNote));
           if (!text) throw new ReminderCancelled();
+          if (restartNote) sentStopNotes.set(providerThreadId, restartNote);
           return [{ type: "text" as const, text }];
         }
         const current = this.#threads.pendingHandoff(providerThreadId);
@@ -1843,7 +1861,7 @@ export class DrainScheduler {
           unreadReplies.filter(({ delivery: reply }) => !handoff?.includes(`[messageId: ${reply.id}]`)),
           agentNames,
         );
-        const preface = [handoff, note, missed]
+        const preface = [handoff, note, missed, execution?.preface]
           .flatMap((text) => (text ? [`${text}${CURRENT_MESSAGE_SEPARATOR}`] : []))
           .join("");
         if (!preface) return input;
@@ -2031,7 +2049,7 @@ export class DrainScheduler {
       confirmedTurnId = response.turn.id;
       acceptRoutineContext?.();
       if (routineRun) this.#hooks.routineRunStarts(agent.id, this.#conversation.publicThreadId(agent.id, threadId));
-      this.#hooks.clearStopNote(threadId, sentStopNotes.get(threadId));
+      this.#hooks.clearStopNote(threadId, sentStopNotes.get(threadId), response.turn.id);
       if (stoppedPrograms) this.#hooks.stoppedProgramsTold(agent.id, stoppedPrograms);
       this.#clearRefusals(agent.id);
       this.#turnModels.set(laneKey({ agentId: agent.id, taskId: laneId }), {
@@ -2147,12 +2165,12 @@ export class DrainScheduler {
               agentId,
               reason: this.#hooks.redactMcp(error instanceof Error ? error.message : String(error)),
             });
-            if (!ref) this.#reportHeldStart(agentId, error);
+            if (!reminder) this.#reportHeldStart(agentId, error);
             if (!startSaved) return;
             const ids = batch.map(({ delivery: item }) => item.id);
             this.#forgetStartAttempt(ids, attempt);
-            if (!(yield* this.#returnToQueue(agentId, ids, !ref)))
-              yield* Effect.forkDetach(this.#returnToQueueLater(agentId, ids, !ref));
+            if (!(yield* this.#returnToQueue(agentId, ids, !reminder)))
+              yield* Effect.forkDetach(this.#returnToQueueLater(agentId, ids, !reminder));
             return;
           }
           const providerStopped = error instanceof ProviderStoppedError;
@@ -2492,7 +2510,7 @@ export class DrainScheduler {
               .deliveryFailed(
                 delivery.id,
                 !startReason && blockedBackups ? usageLimitBackupsText(blockedBackups, plainReason) : plainReason,
-                { startErrorShown: !ref && !reported },
+                { startErrorShown: !reminder && !reported },
               )
               .pipe(toDeliveryStartFailed);
           this.#messaging?.deliverySettled(delivery.id, "failed", startReason);
@@ -2503,7 +2521,7 @@ export class DrainScheduler {
             ...blockLog,
           });
           if (ref) this.#hooks.reminderFailed(ref);
-          else if (!reported)
+          else if (!reported && !reminder)
             this.#hooks.emitError(
               "delivery_start_failed",
               threadInUse || managedPolicyRefused || historyLocked || stoppedReason || sessionError ? reason : error,

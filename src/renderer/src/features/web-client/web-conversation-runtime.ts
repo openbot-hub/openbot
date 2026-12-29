@@ -333,14 +333,14 @@ export function createWebConversationRuntime(
       await remote.cancelUpload();
     } catch {}
   }
-  async function uploadFiles(job: AttachmentImportJob, batch: readonly File[]) {
+  async function uploadFiles(job: AttachmentImportJob, batch: readonly File[], onProgress?: (sent: number) => void) {
     const uploaded: AttachmentSummary[] = [];
     const active = () => !job.cancelled && job.serverId === hostId();
     let complete = false;
     try {
       for (const file of batch) {
         if (!active()) return null;
-        const draft = await remote.upload(file);
+        const draft = await remote.upload(file, onProgress);
         uploaded.push(draft);
       }
       complete = active();
@@ -399,8 +399,11 @@ export function createWebConversationRuntime(
       return;
     }
     await runImport(serverId, async (job) => {
+      const total = files.reduce((size, file) => size + file.size, 0);
+      const reportProgress = (sent: number) => emit({ type: "progress", serverId, requestId, sent, total });
       try {
-        const attachments = (await uploadFiles(job, files)) ?? [];
+        reportProgress(0);
+        const attachments = (await uploadFiles(job, files, reportProgress)) ?? [];
         emit({ type: "completed", serverId, requestId, attachments });
       } catch (error) {
         if (job.cancelled) {
