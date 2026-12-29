@@ -106,13 +106,14 @@ async function seed() {
       late: "completed",
       starting: "failed",
       waited: "failed",
+      retried: "failed",
       unrecorded: "failed",
       superseded: "completed",
     } satisfies Record<string, AgentTaskOutcome>;
     for (const [turnId, expected] of Object.entries(expectedOutcomes)) {
       const { threadId, taskId } = threads.create({ agentId, title: turnId, origin: "user", titleSource: "auto" });
       threads.setOutcome(taskId, turnId === "completed" ? "failed" : "completed");
-      const startLost = turnId === "starting" || turnId === "waited";
+      const startLost = turnId === "starting" || turnId === "waited" || turnId === "retried";
       const missing = startLost || turnId === "unrecorded" || turnId === "superseded";
       const active = !missing && turnId !== "background" && turnId !== "older";
       const createdAt = new Date().toISOString();
@@ -181,6 +182,14 @@ async function seed() {
           effort: "high",
         });
         if (turnId === "waited") recordOtherTurn();
+        if (turnId === "retried") {
+          const takenAt = new Date(Date.now() - 1_000).toISOString();
+          await runCauseEffect(mailbox.markStarting(delivery.id, { takenAt }));
+          recordOtherTurn();
+          await runCauseEffect(mailbox.markRunning(delivery.id, "retried:recorded", takenAt));
+          await runCauseEffect(mailbox.markTerminal(delivery.id, "failed"));
+          await runCauseEffect(mailbox.requeueFailed(delivery.id));
+        }
         await runCauseEffect(mailbox.markStarting(delivery.id, { takenAt: new Date(Date.now() + 1).toISOString() }));
         if (!startLost) {
           const startedAt = new Date(Date.now() + (turnId === "superseded" ? -10_000 : 1)).toISOString();

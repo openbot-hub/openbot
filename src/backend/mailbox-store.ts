@@ -262,6 +262,7 @@ interface StoredDelivery extends UsageLimitState {
   steeredAt?: string;
   joinedAt?: string;
   takenAt?: string;
+  startingAt?: string;
   steerFallback?: QueueSteerFallback;
   planContinuation?: PlanContinuationMarker;
   turnStarts?: DeliveryTurnStarts;
@@ -481,6 +482,7 @@ export interface DeliveryContext extends UsageLimitState {
   restartedResult?: true;
   restartedTurnId?: string;
   shownAt?: string | undefined;
+  startingAt?: string;
   turnStarts?: DeliveryTurnStarts;
   waitClosed?: true;
   takeoverAnswer?: true;
@@ -4673,6 +4675,7 @@ export class MailboxStore {
       yield* this.#updateDeliveryEffect(deliveryId, ["queued"], {
         status: "starting",
         error: null,
+        startingAt: takenAt,
         ...(steeredAt === undefined ? firstStart : { steeredAt }),
       });
     } catch (cause) {
@@ -6079,6 +6082,7 @@ export class MailboxStore {
       ...(restartedTurnId ? { restartedTurnId } : {}),
       ...(delivery.turnStarts ? { turnStarts: delivery.turnStarts } : {}),
       shownAt: deliveryShownAt(delivery),
+      ...(delivery.startingAt ? { startingAt: delivery.startingAt } : {}),
       ...(delivery.waitClosed ? { waitClosed: true as const } : {}),
       ...(message.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
       ...(message.workflowRunReport ? { workflowRunReport: message.workflowRunReport } : {}),
@@ -6107,6 +6111,7 @@ export class MailboxStore {
       steeredAt: _steeredAt,
       joinedAt: _joinedAt,
       takenAt: _takenAt,
+      startingAt: _startingAt,
       steerFallback,
       resumeAfterUsageLimit: _resumeAfterUsageLimit,
       planContinuation: _planContinuation,
@@ -6984,6 +6989,7 @@ function isStoredDelivery(value: unknown): value is StoredDelivery {
     (value.steeredAt === undefined || (isString(value.steeredAt) && Number.isFinite(Date.parse(value.steeredAt)))) &&
     (value.joinedAt === undefined || (isString(value.joinedAt) && Number.isFinite(Date.parse(value.joinedAt)))) &&
     (value.takenAt === undefined || (isString(value.takenAt) && Number.isFinite(Date.parse(value.takenAt)))) &&
+    (value.startingAt === undefined || (isString(value.startingAt) && Number.isFinite(Date.parse(value.startingAt)))) &&
     (value.waitReminders === undefined ||
       (Array.isArray(value.waitReminders) && value.waitReminders.every(isString))) &&
     (value.waitClosed === undefined || value.waitClosed === true) &&

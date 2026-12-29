@@ -483,7 +483,7 @@ export class BootRecovery {
 
   readonly #reconcileOrphanedDelivery = Effect.fn("BootRecovery.reconcileOrphanedDelivery")(function* (
     this: BootRecovery,
-    { delivery, turnStarts, shownAt }: DeliveryContext,
+    { delivery, turnStarts, startingAt, shownAt }: DeliveryContext,
     batchIds: ReadonlySet<string> | null,
     mayContinue: boolean,
   ) {
@@ -778,7 +778,8 @@ export class BootRecovery {
             status: terminal,
           },
           pending: Boolean(continuation) || requeued.has(delivery.id),
-          startedAt: turnStartedAt(turnStarts, target.turnId).turnStartedAt ?? shownAt ?? delivery.createdAt,
+          startedAt:
+            turnStartedAt(turnStarts, target.turnId).turnStartedAt ?? startingAt ?? shownAt ?? delivery.createdAt,
         });
         if (restartLine) this.#restartNoticeThreads.add(threadId);
         const snapshot = structuredClone(this.#conversation.ensureSnapshot(agent.id, threadId));
