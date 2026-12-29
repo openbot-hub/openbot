@@ -1713,9 +1713,10 @@ export class AttentionRegistry {
     remainingAttention -= newestDetached.length;
     const routineTakeovers = takeovers.filter(waitsForNextRun);
     const newestRoutineTakeovers = routineTakeovers.slice(Math.max(0, routineTakeovers.length - remainingAttention));
-    const pendingBrowserTakeovers = [...newestRoutineTakeovers, ...chatTakeovers].map((pending) =>
-      structuredClone(pending.request),
-    );
+    const pendingBrowserTakeovers = [...newestRoutineTakeovers, ...chatTakeovers].map((pending) => ({
+      ...structuredClone(pending.request),
+      turnEnded: pending.released !== undefined,
+    }));
     const reported = new Set([...inTurn, ...newestDetached]);
     const pendingPrompts = prompts.filter((prompt) => reported.has(prompt));
     return { attentionComplete, pendingPrompts, pendingApprovals, pendingBrowserTakeovers };

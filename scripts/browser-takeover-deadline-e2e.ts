@@ -1395,6 +1395,11 @@ try {
       attention.pendingBrowserTakeovers.map((card) => card.threadId),
       ["routine-thread-3", "routine-thread-4", chatThread],
     );
+    assert.deepEqual(
+      attention.pendingBrowserTakeovers.map((card) => card.turnEnded),
+      [true, true, false],
+      "a waiting routine card was not told from the live card",
+    );
     assert.equal(attention.pendingPrompts.length, 1, "the waiting routine cards hid the question of the chat");
     assert.equal(attention.attentionComplete, false);
     const requestId = attention.pendingBrowserTakeovers.at(-1)?.requestId;
@@ -1470,6 +1475,11 @@ try {
         pendingPrompts: [{ ...prompt, detached: true }],
         pendingBrowserTakeovers: [{ ...chatCard, requestId: "side-card", threadId: "side", turnId: "side-turn" }],
       }),
+      endedCardOfWorkingAgent: island({
+        activeTurns,
+        pendingPrompts: [{ ...prompt, detached: true }],
+        pendingBrowserTakeovers: [{ ...routineCard, turnEnded: true }],
+      }),
       oldQuestionOfIdleAgent: island({
         pendingPrompts: [{ ...prompt, detached: true }],
         pendingBrowserTakeovers: [routineCard],
@@ -1481,6 +1491,7 @@ try {
       withChatCard: "takeover:chat-card",
       runningOverQuestion: "takeover:chat-card",
       sideCardOverOldQuestion: "takeover:side-card",
+      endedCardOfWorkingAgent: "question:chat-question",
       oldQuestionOfIdleAgent: "question:chat-question",
     });
 
