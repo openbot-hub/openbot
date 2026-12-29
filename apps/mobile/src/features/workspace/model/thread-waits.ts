@@ -125,6 +125,13 @@ export function reduceThreadWaits(
   }
 }
 
+export function withoutQuestion(
+  current: readonly MobileThreadWait[],
+  requestId: string | number,
+): readonly MobileThreadWait[] {
+  return without(current, (wait) => wait.reason === "question" && String(wait.requestId) === String(requestId));
+}
+
 export function questionPromptMessageId(turnId: string, requestId: string | number): string {
   return `question-prompt:${turnId}:${String(requestId)}`;
 }

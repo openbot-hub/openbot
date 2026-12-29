@@ -408,6 +408,7 @@ export class BootRecovery {
         this.#leftToStart.add(delivery.id);
         continue;
       }
+      if (this.#providers.startsLate(this.#laneAgent(delivery)?.provider ?? "codex")) continue;
       if (!this.#orphanedDeliveryIds.delete(delivery.id)) continue;
       const batchIds = delivery.turnId ? null : (unconfirmedStarts.get(laneOf(delivery)) ?? null);
       yield* this.#recover(
@@ -418,9 +419,13 @@ export class BootRecovery {
     }
   });
 
-  #waitsForProvider(delivery: UnresolvedDelivery): boolean {
+  #laneAgent(delivery: UnresolvedDelivery): AgentSummary | undefined {
     const saved = this.#store.list().find((candidate) => candidate.id === delivery.recipientAgentId);
-    const agent = saved && this.#hooks.threadAgent(saved, this.#hooks.deliveryThreadId(delivery.id));
+    return saved && this.#hooks.threadAgent(saved, this.#hooks.deliveryThreadId(delivery.id));
+  }
+
+  #waitsForProvider(delivery: UnresolvedDelivery): boolean {
+    const agent = this.#laneAgent(delivery);
     return (
       agent !== undefined &&
       this.#providers.clientForAgent(agent) === null &&

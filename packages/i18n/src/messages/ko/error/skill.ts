@@ -59,6 +59,8 @@ export const messages = {
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md가 64KB보다 커요. 게시하기 전에 줄여 주세요.",
   "error.skill.localNoRevisions": "로컬 스킬에 게시된 수정본이 없어요.",
   "error.skill.localNotFound": "이 로컬 스킬은 없어요. 로컬 스킬 목록에서 ID를 확인해 주세요.",
+  "error.skill.localIdNear":
+    "ID가 {id}인 로컬 스킬이 없어요. 스킬 {name}의 ID {nearId}가 거의 같아요. 이 스킬을 말한 거라면 해당 ID로 다시 시도해 주세요.",
   "error.skill.localRevisionNotFound": "이 로컬 스킬에는 수정본 {revision}이(가) 없어요. 최신 수정본은 {latest}이에요.",
   "error.skill.localRevisionDamaged":
     "이 스킬의 수정본 {revision}이(가) 손상됐어요. 스킬 폴더에서 다시 저장해 주세요. 저장되지 않으면 폴더를 복사하고 스킬을 제거한 다음 복사본으로 다시 만들어 주세요.",

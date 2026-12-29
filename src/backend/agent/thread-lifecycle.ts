@@ -192,12 +192,15 @@ const CODEX_TOOLS_CONFIG = {
   experimental_request_user_input: { enabled: false },
 } as const;
 
+const CODEX_ASYNC_COMPACT_THRESHOLD_PERCENT = 85;
+
 export const CODEX_FEATURES_CONFIG = {
   "features.goals": false,
   "features.request_permissions_tool": false,
   "features.multi_agent_v2_dynamic_tools": true,
   "features.mcp_tool_list_changed": true,
   "features.async_compaction.enabled": true,
+  "features.async_compaction.model_async_compact_threshold_percent": CODEX_ASYNC_COMPACT_THRESHOLD_PERCENT,
 } as const;
 
 const CODEX_MCP_MIXED_OUTPUT_CONFIG = { "features.mcp_direct_call_mixed_output": true } as const;
@@ -213,8 +216,11 @@ export function codexFeaturesConfig(cliVersion: string | undefined) {
       "features.code_mode.default_exec_yield_time_ms": CODEX_CELL_WAIT_MS,
     };
   if (cliVersion === undefined || codexCompactsInBackground(cliVersion)) return CODEX_FEATURES_CONFIG;
-  const { "features.async_compaction.enabled": _untestedBeforeCodex174, ...featuresBeforeCodex174 } =
-    CODEX_FEATURES_CONFIG;
+  const {
+    "features.async_compaction.enabled": _untestedBeforeCodex174,
+    "features.async_compaction.model_async_compact_threshold_percent": _thresholdBeforeCodex174,
+    ...featuresBeforeCodex174
+  } = CODEX_FEATURES_CONFIG;
   if (codexTakesMcpToolListChanged(cliVersion)) return featuresBeforeCodex174;
   const { "features.mcp_tool_list_changed": _unknownBeforeCodex164, ...featuresBeforeCodex164 } =
     featuresBeforeCodex174;
@@ -223,8 +229,12 @@ export function codexFeaturesConfig(cliVersion: string | undefined) {
   return knownFeatures;
 }
 
-type CodexThreadFeatures = Omit<ReturnType<typeof codexFeaturesConfig>, "features.async_compaction.enabled"> & {
+type CodexThreadFeatures = Omit<
+  ReturnType<typeof codexFeaturesConfig>,
+  "features.async_compaction.enabled" | "features.async_compaction.model_async_compact_threshold_percent"
+> & {
   "features.async_compaction.enabled"?: true;
+  "features.async_compaction.model_async_compact_threshold_percent"?: number;
   "features.async_compaction"?: true;
 };
 
@@ -233,11 +243,35 @@ function codexUserSwitchesBackgroundCompaction(read: DynamicRecord): boolean {
   return isBoolean(features?.async_compaction) || isBoolean(getRecord(features, "async_compaction")?.enabled);
 }
 
+function codexUserDisablesBackgroundCompaction(read: DynamicRecord): boolean {
+  const features = getRecord(getRecord(read, "config"), "features");
+  return features?.async_compaction === false || getRecord(features, "async_compaction")?.enabled === false;
+}
+
+function codexUserSetsAsyncCompactThreshold(read: DynamicRecord): boolean {
+  const features = getRecord(getRecord(read, "config"), "features");
+  const asyncCompaction = getRecord(features, "async_compaction");
+  return isBoolean(features?.async_compaction) || asyncCompaction?.model_async_compact_threshold_percent !== undefined;
+}
+
 function codexThreadFeatures(cliVersion: string | undefined, read: DynamicRecord | null): CodexThreadFeatures {
   const features: CodexThreadFeatures = codexFeaturesConfig(cliVersion);
-  if (read && !codexUserSwitchesBackgroundCompaction(read)) return features;
-  const { "features.async_compaction.enabled": enabled, ...otherFeatures } = features;
-  return read || !enabled ? otherFeatures : { ...otherFeatures, "features.async_compaction": enabled };
+  const {
+    "features.async_compaction.enabled": enabled,
+    "features.async_compaction.model_async_compact_threshold_percent": threshold,
+    ...otherFeatures
+  } = features;
+  if (!read) return enabled ? { ...otherFeatures, "features.async_compaction": enabled } : otherFeatures;
+  const keepEnabled = enabled !== undefined && !codexUserSwitchesBackgroundCompaction(read);
+  const keepThreshold =
+    threshold !== undefined &&
+    !codexUserDisablesBackgroundCompaction(read) &&
+    !codexUserSetsAsyncCompactThreshold(read);
+  return {
+    ...otherFeatures,
+    ...(keepEnabled ? { "features.async_compaction.enabled": enabled } : {}),
+    ...(keepThreshold ? { "features.async_compaction.model_async_compact_threshold_percent": threshold } : {}),
+  };
 }
 
 const CODEX_UNFIT_PLUGINS_OFF = {
@@ -677,8 +711,10 @@ export class ThreadLifecycle {
   readonly refreshAllAgentRuntimes = Effect.fn("ThreadLifecycle.refreshAllAgentRuntimes")(function* (
     this: ThreadLifecycle,
     timing: RuntimeRefreshTiming,
+    affected?: (agentId: string) => boolean,
   ) {
     for (const agent of this.#store.list()) {
+      if (affected && !affected(agent.id)) continue;
       this.#requestRuntimeRefresh(agent);
       if (timing === "now") this.#mcpRuntimeRefreshes.add(agent.id);
       yield* this.applyPendingRuntimeRefresh(agent);
@@ -1001,7 +1037,7 @@ export class ThreadLifecycle {
         });
       if (!(yield* this.#hasCurrentSessionSetup(currentAgent, client, session.externalSessionId)))
         return yield* replaceSession("configuration-change");
-      const turnContext = yield* this.#turnContextKey(currentAgent, client);
+      const turnContext = yield* this.#turnContextKey(currentAgent, client, publicThreadId);
       if (yield* this.#canDropEffort(client, session.externalSessionId, currentAgent.model)) {
         this.#conversation.unloadThread(session.externalSessionId);
         yield* this.#releaseProviderSession(session.externalSessionId, client, true);
@@ -1454,7 +1490,7 @@ export class ThreadLifecycle {
     reason?: Extract<ProviderSessionStartReason, "configuration-change" | "held-session" | "missing-session">,
   ) {
     const refreshAtStart = this.#pendingRuntimeRefreshes.get(owner.id);
-    const givenContext = yield* this.#turnContextKey(owner, client);
+    const givenContext = yield* this.#turnContextKey(owner, client, publicThreadId);
     const givenSharedInstructions = sharedInstructionsFingerprint(this.#sharedInstructions());
     const { agent, mcpServers, toolRuntimes, own, environment, proxy, instructionsFile, params } =
       yield* this.#startParams(owner, client, publicThreadId);
@@ -1851,19 +1887,68 @@ export class ThreadLifecycle {
 
   readonly #turnContextKey = Effect.fn("ThreadLifecycle.turnContextKey")(function* (
     this: ThreadLifecycle,
-    agent: AgentSummary,
+    owner: AgentSummary,
     client: AgentClient,
+    publicThreadId?: string,
   ) {
-    const file = this.#instructionsFileInTurns(client) ? (yield* this.#instructionsFile(agent, client)).file : null;
+    const agent = publicThreadId ? this.withThreadFolders(owner, publicThreadId) : owner;
+    const instructionsFile =
+      this.#instructionsFileInTurns(client) || this.#agentContextInTurns(client)
+        ? yield* this.#instructionsFile(agent, client)
+        : null;
+    const file = this.#instructionsFileInTurns(client) ? (instructionsFile?.file ?? null) : null;
+    const agentContextKey = this.#agentContextInTurns(client)
+      ? yield* this.#agentContextKey(agent, client, publicThreadId, instructionsFile?.fileName ?? "AGENTS.md")
+      : null;
     return JSON.stringify([
       this.#sectionTeammates(agent.id),
       this.#passwordVaultConnected(),
       file && [file.fileName, file.text, file.truncated],
+      agentContextKey,
     ]);
   }).bind(this);
 
-  #claudeTurnContext(client: AgentClient): boolean {
-    return client.provider === "claude" && client.turnContext === true;
+  readonly #agentContextKey = Effect.fn("ThreadLifecycle.agentContextKey")(function* (
+    this: ThreadLifecycle,
+    agent: AgentSummary,
+    client: AgentClient,
+    publicThreadId: string | undefined,
+    instructionsFileName: AgentInstructionFileName,
+  ) {
+    const mcpServers = publicThreadId ? this.#agentMcpServers(agent, publicThreadId) : [];
+    return createHash("sha256")
+      .update(
+        JSON.stringify([
+          agent.name,
+          agent.title,
+          agent.description,
+          agent.access,
+          agent.additionalFolders,
+          agent.excludedFolders,
+          agent.computerUse,
+          agent.allowAutomation,
+          agent.quickAcknowledgement,
+          agentMemoryChoice(agent),
+          agent.model,
+          this.#store.agentDefaults(),
+          this.#responseStyle(),
+          this.#sharedInstructions(),
+          this.#vaultItems(agent.id),
+          this.#hostedStorageGb(),
+          this.#memoryReview(),
+          this.#skillRevision(),
+          this.#computerUseInputRefused(),
+          mcpServers.map((config) => [config.id, config.name, config.transport]),
+          yield* this.#homeSkills(agent, client),
+          yield* this.#workspaceSkills(agent, client),
+          instructionsFileName,
+        ]),
+      )
+      .digest("hex");
+  }).bind(this);
+
+  #agentContextInTurns(client: AgentClient): boolean {
+    return client.turnContext === true && client.provider !== "codex";
   }
 
   #instructionsFileInTurns(client: AgentClient): boolean {
@@ -2123,11 +2208,10 @@ export class ThreadLifecycle {
       teammatesInTurns: client.turnContext === true,
       savedLoginsInTurns: client.turnContext === true,
       instructionsFileInTurns: this.#instructionsFileInTurns(client),
-      agentContextInTurns: this.#claudeTurnContext(client),
+      agentContextInTurns: this.#agentContextInTurns(client),
       sectionTeammates: section,
       homeSkills,
       workspaceSkills,
-      httpMcpServers: mcpServers.some((config) => config.transport === "http"),
       mcpApps: mcpServers.some((config) => config.id !== COMPUTER_USE_MCP_SERVER_ID),
       higgsfieldApp: mcpServers.some(isHiggsfieldServer),
       deferredMcpServers:
@@ -2313,10 +2397,10 @@ export class ThreadLifecycle {
     if (releasing) yield* Deferred.await(releasing);
     if (client.provider === "codex") yield* this.#archiveRetries.forget(externalThreadId);
     this.#conversation.bindThread(externalThreadId, agent.id);
-    const givenContext = yield* this.#turnContextKey(agent, client);
+    const publicThreadId = this.#conversation.publicThreadId(agent.id, externalThreadId);
+    const givenContext = yield* this.#turnContextKey(agent, client, publicThreadId);
     yield* this.#approvalsReviewers.refresh(client);
     const { mcpServers, params: threadParams } = yield* this.#resumeParams(agent, client, externalThreadId);
-    const publicThreadId = this.#conversation.publicThreadId(agent.id, externalThreadId);
     const routine = this.#hooks.isRoutineThread(publicThreadId);
     if (!routine) this.#conversation.registerChatSession(externalThreadId);
     const params = routine ? this.#routineParams(agent.id, threadParams) : threadParams;

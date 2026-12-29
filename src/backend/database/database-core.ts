@@ -36,12 +36,14 @@ interface ReceiptRow {
 export interface DatabaseCoreOptions {
   userDataPath: string;
   checkIntegrity?: ((databasePath: string) => Effect.Effect<readonly unknown[] | null>) | undefined;
+  readAhead?: ((databasePath: string) => Effect.Effect<void>) | undefined;
 }
 
 export class DatabaseCore {
   readonly path: string;
   readonly #legacyBackupRoot: string;
   readonly #checkIntegrity: DatabaseCoreOptions["checkIntegrity"];
+  readonly #readAhead: DatabaseCoreOptions["readAhead"];
   #db: DatabaseSync | null = null;
   #checkpointer: WalCheckpointer | null = null;
   #searchIndexer: MessageSearchIndexer | null = null;
@@ -52,6 +54,7 @@ export class DatabaseCore {
     this.path = join(options.userDataPath, "openbot.db");
     this.#legacyBackupRoot = join(options.userDataPath, "legacy-backup-v1");
     this.#checkIntegrity = options.checkIntegrity;
+    this.#readAhead = options.readAhead;
   }
 
   initialize = Effect.fn("DatabaseCore.initialize")(function* (this: DatabaseCore) {
@@ -72,6 +75,7 @@ export class DatabaseCore {
         });
         const inspection = yield* storedSync(() => inspectOpenBotSchema(db));
         if (!closedCleanly && !inspection.needsMigration) yield* this.#assertIntact(db);
+        if (inspection.hasSchema && inspection.needsMigration && this.#readAhead) yield* this.#readAhead(this.path);
         const checkAfterMigration = yield* storedSync(() => {
           this.#db = db;
           return applyOpenBotMigrations(db, {

@@ -835,7 +835,7 @@ export interface OpenBotToolRouterHooks {
     threadId: string,
     turnId: string,
     channelRun: boolean,
-  ): "quiet" | "shown" | "unanswered" | "wait-closed" | null;
+  ): "quiet" | "repeated" | "shown" | "unanswered" | "wait-closed" | null;
   reportRoutineFailure(
     agentId: string,
     turnId: string,
@@ -3845,6 +3845,7 @@ export class OpenBotToolRouter {
           redactSecretsKeepingUnscanned(this.#hooks.redactModelText(forNextAgent.slice(0, INPUT_LIMITS.messageText))),
           this.#hooks.routineDeliveryBehindTurn(senderAgentId, params.turnId),
         );
+      if (outcome === "repeated") return openBotToolFailure(QUIET_REPEAT_NOTE);
       if (
         outcome === "quiet" &&
         this.#mailbox
@@ -6270,7 +6271,7 @@ export class OpenBotToolRouter {
       (delivery) =>
         this.#hooks.steerAgentMessage(delivery.recipientAgentId, delivery.id).pipe(
           Effect.map((steer) => {
-            this.#mailboxSync.emitQueue(delivery.recipientAgentId);
+            this.#mailboxSync.emitQueueOrRetry(delivery.recipientAgentId);
             this.#drain.scheduleDrain(delivery.recipientAgentId);
             return sentDelivery(
               delivery,
@@ -6456,9 +6457,11 @@ export class OpenBotToolRouter {
         started?.status === "started" ? { thread: { taskId: started.taskId, note: TEAMMATE_THREAD_NOTE } } : {};
       if (repeated) return openBotToolResult({ ...receipt, ...thread });
       const deliveries = yield* this.#steerDeliveries(receipt.deliveries);
-      const snapshot = this.#conversation.ensureSnapshot(senderAgentId, params.threadId);
-      this.#mailboxSync.syncMailboxMessages(snapshot);
-      this.#conversation.emitConversation(snapshot);
+      this.#mailboxSync.refreshOrRetry(() => {
+        const snapshot = this.#conversation.ensureSnapshot(senderAgentId, params.threadId);
+        this.#mailboxSync.syncMailboxMessages(snapshot);
+        this.#conversation.emitConversation(snapshot);
+      });
       return openBotToolResult({
         ...receipt,
         deliveries,
@@ -6520,6 +6523,9 @@ type SentDelivery = QueuedMessageReceipt["deliveries"][number] & {
 const EMAIL_EXTERNAL_CHAT =
   "Email tools do not work in an external chat, because other people can read it. Ask the user in OpenBot.";
 const QUIET_NOTE = "This turn ends without a message or a notification. End your turn now.";
+
+const QUIET_REPEAT_NOTE =
+  "You already ended this turn with nothing to report. Do not call this tool or any other tool again. End your turn now with no text.";
 
 const QUIET_MARKER_NOTE = `This turn ends without a message or a notification. End your turn now with only ${ROUTINE_NO_UPDATE_MARKER} as your answer: no other text.`;
 

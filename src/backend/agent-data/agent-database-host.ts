@@ -388,12 +388,16 @@ function redactFailure(failure: AgentDatabaseFailure, databasePath: string): Age
   return { ...failure, message: failure.message.replaceAll(databasePath, basename(databasePath)) };
 }
 
+function memoryForFileCache(): number {
+  const available = process.platform === "darwin" ? process.availableMemory() : freemem();
+  return Math.min(available, process.constrainedMemory() || Number.POSITIVE_INFINITY);
+}
+
 function loadFileIntoSystemCache(path: string): void {
   try {
     const file = openSync(path, "r");
     try {
-      const memory = Math.min(freemem(), process.constrainedMemory() || Number.POSITIVE_INFINITY);
-      if (fstatSync(file).size > memory * READ_AHEAD_MEMORY_SHARE) return;
+      if (fstatSync(file).size > memoryForFileCache() * READ_AHEAD_MEMORY_SHARE) return;
       const chunk = Buffer.allocUnsafe(READ_AHEAD_CHUNK_BYTES);
       while (readSync(file, chunk, 0, chunk.length, null) > 0);
     } finally {
@@ -576,6 +580,10 @@ class AgentDatabaseHost extends Context.Service<
       const execute = Effect.fn("AgentDatabaseHost.execute")(function* (request: AgentDatabaseRequest) {
         if (request.kind === "close") {
           yield* Effect.sync(() => closePath(request.databasePath));
+          return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null };
+        }
+        if (request.kind === "read-ahead") {
+          yield* Effect.sync(() => loadFileIntoSystemCache(request.databasePath));
           return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null };
         }
         if (request.kind === "integrity-check")

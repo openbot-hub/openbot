@@ -58,6 +58,14 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     about: "Open links from chats in the OpenBot browser or the default browser of the computer.",
     words: "links browser chrome safari default open url",
   },
+  "general.analytics": {
+    title: "Link analytics to my account",
+    place:
+      "Desktop app: Settings > General > Permissions. Web client: Settings > Preferences. Phone app: Settings > Privacy and security.",
+    about:
+      "Links analytics to your account ID and email on this device. When you turn it off, OpenBot still sends basic usage data with a random install ID.",
+    words: "privacy data sharing telemetry tracking",
+  },
   "appearance.theme": {
     title: "Theme",
     place: `${APP} > Appearance`,
@@ -522,10 +530,32 @@ const proactivityNames = [
   ),
 ];
 
+const USAGE_METRICS = ["usage", "tokens", "cost", "costs"];
+const USAGE_SETTINGS: readonly SettingLinkId[] = ["agent.compaction-size"];
+const USAGE_WORDS = [...USAGE_METRICS, ...terms("token by per agent agents server page show open statistics")];
+
+function isUsagePageQuery(query: readonly string[]): boolean {
+  return query.some((term) => USAGE_METRICS.includes(term)) && query.every((term) => USAGE_WORDS.includes(term));
+}
+
+function asksAboutDataPrivacy(query: readonly string[]): boolean {
+  return (
+    query.some((term) => hits(term, ["telemetry", "privacy"])) || (query.includes("data") && query.includes("sharing"))
+  );
+}
+
+function asksAboutAnalytics(query: readonly string[]): boolean {
+  return asksAboutDataPrivacy(query) || query.some((term) => hits(term, ["analytics", "tracking"]));
+}
+
 const SETTING_LINK_RESULTS = 5;
 
 export function searchSettingLinks(query: string): SettingLinkSummary[] {
-  const ranked = rank(SETTING_LINK_IDS, (id) => SETTING_LINKS[id], terms(query), SETTING_LINK_RESULTS, true);
+  const queryTerms = terms(query);
+  const ids = isUsagePageQuery(queryTerms)
+    ? USAGE_SETTINGS
+    : SETTING_LINK_IDS.filter((id) => id !== "general.analytics" || asksAboutAnalytics(queryTerms));
+  const ranked = rank(ids, (id) => SETTING_LINKS[id], queryTerms, SETTING_LINK_RESULTS, true);
   const text = normalized(query);
   if (proactivityNames.some((name) => text.includes(name)))
     return [
@@ -734,6 +764,15 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
       "Any member copies agents from another app into this server: Grok Bot (an export agent there makes a .zip file) or Hermes Agent (its folder or an exported .zip file). Owners and admins also see Another OpenBot computer, which opens Transfer. The user sees every item before anything changes.",
     words: "importing grok hermes bot bring",
     foundWithoutServerWord: ["import", "hermes"],
+  },
+  {
+    title: "Usage",
+    place:
+      "Desktop app and web client: in the narrow bar on the left, select More > Usage, or select Usage directly if pinned. Phone app: open the server sidebar and select Usage. If hidden, use Edit sidebar to pin Usage.",
+    about: "Shows token counts and estimated costs for the selected server, with a breakdown by agent.",
+    words: USAGE_WORDS.join(" "),
+    matchesQuery: (query) => isUsagePageQuery(query) || (query.includes("usage") && !asksAboutDataPrivacy(query)),
+    shownBesideOthers: true,
   },
   {
     title: "Vault",
