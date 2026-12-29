@@ -5,7 +5,7 @@ const SERVER_WALLET_COPY_MAX_AGE_MS = 120_000;
 const MAIN_OPEN = " AND EXISTS (SELECT 1 FROM host_d1_capture WHERE id = 1 AND closed = 0)";
 const HOST_OPEN = " AND EXISTS (SELECT 1 FROM host_d1_state WHERE id = 1 AND truth = 'host' AND closed = 0)";
 
-export function creditHostFence(separate: boolean, checkFence: boolean): string {
+export function creditHostFence(separate: boolean, checkFence: boolean) {
   return separate ? HOST_OPEN : checkFence ? MAIN_OPEN : "";
 }
 
