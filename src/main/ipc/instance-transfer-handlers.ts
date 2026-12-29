@@ -284,7 +284,7 @@ export function instanceTransferIpcHandlers({
     const { fromServerId } = request;
     if (fromServerId === serverId) throw new Error("Invalid copy request: the servers are the same.");
     if (request.includeHistory && !(carriesHistory(fromServerId) && carriesHistory(serverId)))
-      throw new Error(sourceText("error.team.instanceTransferUnsupported"));
+      throw new Error(sourceText("error.import.transferCopyHistoryUnavailable"));
     const reportStep =
       (step: InstanceTransferCopyStep): ReportProgress =>
       (sent, total) =>

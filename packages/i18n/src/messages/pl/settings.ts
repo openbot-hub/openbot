@@ -1290,7 +1290,7 @@ export const messages = {
   "settings.transfer.copy.notCopiedNoFilesWithHistory":
     "Ich kanały, przepływy rutyn i przepływy pracy też są kopiowane. Klucze API, logowania i konektory nie są kopiowane. Skonfiguruj je ponownie na drugim serwerze.",
   "settings.transfer.copy.historyDescription":
-    "Czaty, wątki boczne i wiadomości z kanałów wraz z ich plikami. Kopiowanie może potrwać dłużej.",
+    "Czaty, wątki boczne i wiadomości z kanałów wraz z ich plikami. Wiadomości z kanałów od niewybranych agentów nie są kopiowane. Kopiowanie może potrwać dłużej.",
   "settings.transfer.copy.submit": {
     one: "Kopiuj {count} agenta",
     few: "Kopiuj {count} agentów",

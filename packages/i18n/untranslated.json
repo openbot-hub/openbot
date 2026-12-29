@@ -1728,13 +1728,12 @@
     "tr",
     "zh"
   ],
-  "error.backend.mcpCallNoAnswer": [
+  "error.backend.mcpApprovalUnavailable": [
     "ar",
     "de",
     "es",
     "fr",
     "he",
-    "id",
     "it",
     "ja",
     "ko",
@@ -1746,12 +1745,13 @@
     "tr",
     "zh"
   ],
-  "error.backend.mcpApprovalUnavailable": [
+  "error.backend.mcpCallNoAnswer": [
     "ar",
     "de",
     "es",
     "fr",
     "he",
+    "id",
     "it",
     "ja",
     "ko",

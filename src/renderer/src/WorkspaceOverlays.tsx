@@ -788,7 +788,7 @@ function ServerSettings() {
         name: entry.name,
         logoUrl: entry.logoUrl,
         appearance: entry.appearance,
-        chatHistory: entry.kind === "local" || serverCanAdminister(entry, "instance-transfer-chunks-v1"),
+        chatHistory: serverCanAdminister(entry, "instance-transfer-chunks-v1"),
       })),
       onOpenServer: (serverId) => {
         setServerSettingsOpen(false);

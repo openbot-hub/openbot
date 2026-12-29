@@ -133,6 +133,7 @@ export function createServerCopyStore(
     draft.progress = null;
     draft.result = null;
     draft.error = null;
+    if (!bothCarryHistory(draft)) draft.includeHistory = false;
   }
 
   function followCopy(copying: RunningCopy): void {
@@ -177,12 +178,14 @@ export function createServerCopyStore(
   }
 
   const carriesHistory = (id: string | null) => servers().find((server) => server.id === id)?.chatHistory === true;
-  const historyAvailable = () => carriesHistory(state.fromId) && carriesHistory(state.toId);
+  const bothCarryHistory = ({ fromId, toId }: Pick<ServerCopyState, "fromId" | "toId">) =>
+    carriesHistory(fromId) && carriesHistory(toId);
+  const historyAvailable = () => state.includeHistory || bothCarryHistory(state);
 
   function copy(agentIds: string[]): void {
     const toId = state.toId;
     const includeFiles = state.includeFiles;
-    const includeHistory = historyAvailable() && state.includeHistory;
+    const includeHistory = state.includeHistory;
     if (!toId || agentIds.length === 0) return;
     setState((draft) => {
       draft.phase = "copying";

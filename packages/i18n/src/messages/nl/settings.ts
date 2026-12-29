@@ -1213,7 +1213,7 @@ export const messages = {
   "settings.transfer.copy.notCopiedNoFilesWithHistory":
     "Hun kanalen, routineflows en workflows worden ook gekopieerd. API-sleutels, aanmeldingen en connectors worden niet gekopieerd. Stel ze opnieuw in op de andere server.",
   "settings.transfer.copy.historyDescription":
-    "De chats, zijthreads en kanaalberichten, met hun bestanden. Het kopiëren kan langer duren.",
+    "De chats, zijthreads en kanaalberichten, met hun bestanden. Kanaalberichten van niet-geselecteerde agents worden niet gekopieerd. Het kopiëren kan langer duren.",
   "settings.transfer.copy.submit": { one: "Kopieer {count} agent", other: "Kopieer {count} agents" },
   "settings.transfer.copy.duplicatesTitle": "Dubbele agents kopiëren?",
   "settings.transfer.copy.duplicatesDescription":

@@ -1231,7 +1231,7 @@ export const messages = {
   "settings.transfer.copy.notCopiedNoFilesWithHistory":
     "גם הערוצים שלהם, זרימות השגרה ותהליכי העבודה מועתקים. מפתחות API, התחברויות ומחברים לא מועתקים. יש להגדיר אותם מחדש בשרת השני.",
   "settings.transfer.copy.historyDescription":
-    "הצ'אטים, השרשורים הצדדיים והודעות הערוצים, עם הקבצים שלהם. ההעתקה עשויה להימשך זמן רב יותר.",
+    "הצ'אטים, השרשורים הצדדיים והודעות הערוצים, עם הקבצים שלהם. הודעות ערוצים של סוכנים שלא נבחרו לא מועתקות. ההעתקה עשויה להימשך זמן רב יותר.",
   "settings.transfer.copy.submit": { one: "העתקת סוכן אחד", two: "העתקת שני סוכנים", other: "העתקת {count} סוכנים" },
   "settings.transfer.copy.duplicatesTitle": "להעתיק סוכנים כפולים?",
   "settings.transfer.copy.duplicatesDescription":

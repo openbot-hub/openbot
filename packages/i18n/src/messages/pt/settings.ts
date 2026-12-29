@@ -1238,7 +1238,7 @@ export const messages = {
   "settings.transfer.copy.notCopiedNoFilesWithHistory":
     "Os canais deles, os fluxos de rotinas e os fluxos de trabalho também são copiados. Chaves de API, logins e conectores não são copiados. Configure-os de novo no outro servidor.",
   "settings.transfer.copy.historyDescription":
-    "Os chats, as threads laterais e as mensagens dos canais, com seus arquivos. A cópia pode demorar mais.",
+    "Os chats, as threads laterais e as mensagens dos canais, com seus arquivos. As mensagens de canais de agentes não selecionados não são copiadas. A cópia pode demorar mais.",
   "settings.transfer.copy.submit": { one: "Copiar {count} agente", other: "Copiar {count} agentes" },
   "settings.transfer.copy.duplicatesTitle": "Copiar agentes duplicados?",
   "settings.transfer.copy.duplicatesDescription":

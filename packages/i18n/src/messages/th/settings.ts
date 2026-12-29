@@ -1182,7 +1182,8 @@ export const messages = {
     "ช่อง โฟลว์งานประจำ เวิร์กโฟลว์ และโฟลเดอร์ Shared ของเอเจนต์จะถูกคัดลอกด้วย API key การลงชื่อเข้าใช้ และตัวเชื่อมต่อจะไม่ถูกคัดลอก ตั้งค่าอีกครั้งบนเซิร์ฟเวอร์อื่น",
   "settings.transfer.copy.notCopiedNoFilesWithHistory":
     "ช่อง โฟลว์งานประจำ และเวิร์กโฟลว์ของเอเจนต์จะถูกคัดลอกด้วย API key การลงชื่อเข้าใช้ และตัวเชื่อมต่อจะไม่ถูกคัดลอก ตั้งค่าอีกครั้งบนเซิร์ฟเวอร์อื่น",
-  "settings.transfer.copy.historyDescription": "แชท เธรดย่อย และข้อความในช่อง พร้อมไฟล์ การคัดลอกอาจใช้เวลานานขึ้น",
+  "settings.transfer.copy.historyDescription":
+    "แชท เธรดย่อย และข้อความในช่อง พร้อมไฟล์ ข้อความในช่องจากเอเจนต์ที่ไม่ได้เลือกจะไม่ถูกคัดลอก การคัดลอกอาจใช้เวลานานขึ้น",
   "settings.transfer.copy.submit": { other: "คัดลอกเอเจนต์ {count} ตัว" },
   "settings.transfer.copy.duplicatesTitle": "คัดลอกเอเจนต์ที่ซ้ำกันไหม",
   "settings.transfer.copy.duplicatesDescription":
