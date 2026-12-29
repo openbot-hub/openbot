@@ -1,12 +1,12 @@
 import type { RemoteWorkspacePreferences } from "@openbot/team-client";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState } from "react-native";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { useCSSVariable } from "uniwind";
 import { useAppLock } from "@/features/app-lock/model/app-lock";
 import { appLockEnabled } from "@/features/app-lock/model/app-lock-storage";
 import { shareAvatarName } from "@/features/share/model/share-extension";
 import type { MobileAgent, MobileServer } from "@/features/workspace/model/workspace-types";
 import { useText } from "@/shared/lib/text";
+import { useDebouncedFlush } from "@/shared/lib/use-debounced-flush";
 import { assistant } from "./assistant-native";
 import { loadShortcutAgent, shortcutAccountKey, useShortcutAgent } from "./model/shortcut-agent";
 import {
@@ -61,8 +61,6 @@ function ShortcutsDirectorySync({
     data: null,
   });
   const saved = savedState.data;
-  const pendingWrite = useRef<ShortcutDirectory | null>(null);
-  const writeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const target = useShortcutAgent((state) => state.target);
   const targetReady = useShortcutAgent((state) => state.account === shortcutAccountKey(apiUrl, userId));
   const voiceReady = useBackgroundVoiceReady() ?? saved?.voiceReady;
@@ -162,45 +160,15 @@ function ShortcutsDirectorySync({
     voiceReady,
   ]);
 
-  const flushWrite = useCallback(() => {
-    if (writeTimer.current !== null) {
-      clearTimeout(writeTimer.current);
-      writeTimer.current = null;
-    }
-    const nextDirectory = pendingWrite.current;
-    if (!nextDirectory) return;
-    pendingWrite.current = null;
+  const writeDirectory = useCallback((nextDirectory: ShortcutDirectory) => {
     void writeShortcutDirectory(nextDirectory);
   }, []);
 
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state !== "active") flushWrite();
-    });
-    return () => {
-      subscription.remove();
-      if (writeTimer.current !== null) {
-        clearTimeout(writeTimer.current);
-        writeTimer.current = null;
-      }
-      pendingWrite.current = null;
-    };
-  }, [flushWrite]);
+  useDebouncedFlush(directory, WRITE_DELAY_MS, writeDirectory);
 
   useEffect(() => {
-    if (!directory) {
-      pendingWrite.current = null;
-      if (writeTimer.current !== null) {
-        clearTimeout(writeTimer.current);
-        writeTimer.current = null;
-      }
-      if (locked) lockShortcutDirectory();
-      return;
-    }
-    pendingWrite.current = directory;
-    if (writeTimer.current !== null) clearTimeout(writeTimer.current);
-    writeTimer.current = setTimeout(flushWrite, WRITE_DELAY_MS);
-  }, [directory, locked, flushWrite]);
+    if (!directory && locked) lockShortcutDirectory();
+  }, [directory, locked]);
 
   return null;
 }

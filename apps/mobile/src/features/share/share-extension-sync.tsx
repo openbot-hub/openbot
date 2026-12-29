@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { useAppLock } from "@/features/app-lock/model/app-lock";
 import { appLockEnabled } from "@/features/app-lock/model/app-lock-storage";
 import type { MobileChannelStore } from "@/features/channels/model/channel-store";
 import type { MobileAgent, MobileServer } from "@/features/workspace/model/workspace-types";
 import { useText } from "@/shared/lib/text";
+import { useDebouncedFlush } from "@/shared/lib/use-debounced-flush";
 import { useShareChannels } from "./components/use-share-channels";
 import { useLastShareTarget } from "./model/last-share-target";
 import {
@@ -50,10 +50,6 @@ export function ShareExtensionSync({
   const locked = useAppLock((state) => state.status !== "ready" || appLockEnabled(state.config));
   const [saved, setSaved] = useState<SavedShareTargets | null>(null);
   const offered = useRef(new Set<string>());
-  const pendingWrite = useRef<ShareExtensionDirectory | null>(null);
-  const writeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingAvatars = useRef<{ directory: ShareExtensionDirectory; agents: readonly MobileAgent[] } | null>(null);
-  const avatarTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const avatarsSynced = useRef(false);
   const lastTarget = useLastShareTarget(apiUrl, userId);
   const channels = useShareChannels(
@@ -142,82 +138,26 @@ export function ShareExtensionSync({
     };
   }, [serversReady, servers, agents, channels, saved, apiUrl, userId, locked, lastTarget, text, accent]);
 
-  const flushWrite = useCallback(() => {
-    if (writeTimer.current !== null) {
-      clearTimeout(writeTimer.current);
-      writeTimer.current = null;
-    }
-    const nextDirectory = pendingWrite.current;
-    if (!nextDirectory) return;
-    pendingWrite.current = null;
+  const writeDirectory = useCallback((nextDirectory: ShareExtensionDirectory) => {
     void writeShareExtensionDirectory(nextDirectory);
     const next = new Set(nextDirectory.agents.map((agent) => shareConversationId(agent.serverId, agent.id)));
     forgetShareTargets([...offered.current].filter((id) => !next.has(id)));
     offered.current = next;
   }, []);
 
-  const flushAvatars = useCallback(() => {
-    if (avatarTimer.current !== null) {
-      clearTimeout(avatarTimer.current);
-      avatarTimer.current = null;
-    }
-    const next = pendingAvatars.current;
-    if (!next) return;
-    pendingAvatars.current = null;
+  useDebouncedFlush(directory, WRITE_DELAY_MS, writeDirectory);
+
+  useEffect(() => {
+    if (!directory && locked) lockShareExtension();
+  }, [directory, locked]);
+
+  const avatarPayload = useMemo(() => (directory ? { directory, agents } : null), [directory, agents]);
+  const writeAvatars = useCallback((next: { directory: ShareExtensionDirectory; agents: readonly MobileAgent[] }) => {
     avatarsSynced.current = true;
     syncShareExtensionAvatars(next.directory, next.agents);
   }, []);
 
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state !== "active") {
-        flushWrite();
-        flushAvatars();
-      }
-    });
-    return () => {
-      subscription.remove();
-      if (writeTimer.current !== null) {
-        clearTimeout(writeTimer.current);
-        writeTimer.current = null;
-      }
-      pendingWrite.current = null;
-      if (avatarTimer.current !== null) {
-        clearTimeout(avatarTimer.current);
-        avatarTimer.current = null;
-      }
-      pendingAvatars.current = null;
-    };
-  }, [flushWrite, flushAvatars]);
-
-  useEffect(() => {
-    if (!directory) {
-      pendingWrite.current = null;
-      if (writeTimer.current !== null) {
-        clearTimeout(writeTimer.current);
-        writeTimer.current = null;
-      }
-      if (locked) lockShareExtension();
-      return;
-    }
-    pendingWrite.current = directory;
-    if (writeTimer.current !== null) clearTimeout(writeTimer.current);
-    writeTimer.current = setTimeout(flushWrite, WRITE_DELAY_MS);
-  }, [directory, locked, flushWrite]);
-
-  useEffect(() => {
-    if (!directory) {
-      pendingAvatars.current = null;
-      if (avatarTimer.current !== null) {
-        clearTimeout(avatarTimer.current);
-        avatarTimer.current = null;
-      }
-      return;
-    }
-    pendingAvatars.current = { directory, agents };
-    if (avatarTimer.current !== null) clearTimeout(avatarTimer.current);
-    avatarTimer.current = setTimeout(flushAvatars, avatarsSynced.current ? WRITE_DELAY_MS : AVATAR_DELAY_MS);
-  }, [directory, agents, flushAvatars]);
+  useDebouncedFlush(avatarPayload, avatarsSynced.current ? WRITE_DELAY_MS : AVATAR_DELAY_MS, writeAvatars);
 
   return null;
 }

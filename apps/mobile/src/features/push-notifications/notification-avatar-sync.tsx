@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState } from "react-native";
 import type { MobileAgent, MobileServer } from "@/features/workspace/model/workspace-types";
+import { useDebouncedFlush } from "@/shared/lib/use-debounced-flush";
 import {
   type NotificationAvatar,
   notificationAvatarName,
@@ -21,10 +21,6 @@ interface NotificationAvatarSyncProps {
 
 export function NotificationAvatarSync({ servers, serversReady, agents }: NotificationAvatarSyncProps): null {
   const [saved, setSaved] = useState<NotificationAvatar[] | null>(null);
-  const pendingWrite = useRef<NotificationAvatar[] | null>(null);
-  const writeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingAvatars = useRef<{ index: NotificationAvatar[]; agents: readonly MobileAgent[] } | null>(null);
-  const avatarTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const avatarsSynced = useRef(false);
 
   useEffect(() => {
@@ -48,79 +44,24 @@ export function NotificationAvatarSync({ servers, serversReady, agents }: Notifi
     });
   }, [serversReady, servers, agents, saved]);
 
-  const flushWrite = useCallback(() => {
-    if (writeTimer.current !== null) {
-      clearTimeout(writeTimer.current);
-      writeTimer.current = null;
-    }
-    const nextIndex = pendingWrite.current;
-    if (!nextIndex) return;
-    pendingWrite.current = null;
+  const writeIndex = useCallback((nextIndex: NotificationAvatar[]) => {
     void writeNotificationAvatars(nextIndex);
   }, []);
 
-  const flushAvatars = useCallback(() => {
-    if (avatarTimer.current !== null) {
-      clearTimeout(avatarTimer.current);
-      avatarTimer.current = null;
-    }
-    const next = pendingAvatars.current;
-    if (!next) return;
-    pendingAvatars.current = null;
+  useDebouncedFlush(index, WRITE_DELAY_MS, writeIndex, notificationAvatarsSupported);
+
+  const avatarPayload = useMemo(() => (index ? { index, agents } : null), [index, agents]);
+  const writeAvatars = useCallback((next: { index: NotificationAvatar[]; agents: readonly MobileAgent[] }) => {
     avatarsSynced.current = true;
     syncNotificationAvatarFiles(next.index, next.agents);
   }, []);
 
-  useEffect(() => {
-    if (!notificationAvatarsSupported) return;
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state !== "active") {
-        flushWrite();
-        flushAvatars();
-      }
-    });
-    return () => {
-      subscription.remove();
-      if (writeTimer.current !== null) {
-        clearTimeout(writeTimer.current);
-        writeTimer.current = null;
-      }
-      pendingWrite.current = null;
-      if (avatarTimer.current !== null) {
-        clearTimeout(avatarTimer.current);
-        avatarTimer.current = null;
-      }
-      pendingAvatars.current = null;
-    };
-  }, [flushWrite, flushAvatars]);
-
-  useEffect(() => {
-    if (!index) {
-      pendingWrite.current = null;
-      if (writeTimer.current !== null) {
-        clearTimeout(writeTimer.current);
-        writeTimer.current = null;
-      }
-      return;
-    }
-    pendingWrite.current = index;
-    if (writeTimer.current !== null) clearTimeout(writeTimer.current);
-    writeTimer.current = setTimeout(flushWrite, WRITE_DELAY_MS);
-  }, [index, flushWrite]);
-
-  useEffect(() => {
-    if (!index) {
-      pendingAvatars.current = null;
-      if (avatarTimer.current !== null) {
-        clearTimeout(avatarTimer.current);
-        avatarTimer.current = null;
-      }
-      return;
-    }
-    pendingAvatars.current = { index, agents };
-    if (avatarTimer.current !== null) clearTimeout(avatarTimer.current);
-    avatarTimer.current = setTimeout(flushAvatars, avatarsSynced.current ? WRITE_DELAY_MS : AVATAR_DELAY_MS);
-  }, [index, agents, flushAvatars]);
+  useDebouncedFlush(
+    avatarPayload,
+    avatarsSynced.current ? WRITE_DELAY_MS : AVATAR_DELAY_MS,
+    writeAvatars,
+    notificationAvatarsSupported,
+  );
 
   return null;
 }

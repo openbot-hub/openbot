@@ -104,7 +104,7 @@ let directoryGeneration = 0;
 let directoryWriteChain: Promise<void> = Promise.resolve();
 let avatarUris = new Map<string, string>();
 
-export function updateShareExtensionAvatarUris(directory: ShareExtensionDirectory): void {
+function updateShareExtensionAvatarUris(directory: ShareExtensionDirectory): void {
   const folder = appGroupDirectory(AVATAR_FOLDER);
   if (!folder) return;
   avatarUris = new Map(

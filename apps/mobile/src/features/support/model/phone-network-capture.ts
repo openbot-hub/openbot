@@ -1,7 +1,7 @@
 import * as Network from "expo-network";
 import { AppState } from "react-native";
 import { startupContentShown, subscribeStartup } from "@/features/analytics/startup-timing";
-import { getLiveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
+import { getLiveVoiceWebRtc, onLiveVoiceWebRtcLoaded } from "@/features/voice/model/live-voice-webrtc";
 import { createListeners } from "@/shared/lib/listeners";
 import {
   candidateLineAddress,
@@ -26,6 +26,7 @@ let text = NOT_READ;
 let vpn: PhoneVpnState = "unknown";
 let lastAddresses: InterfaceAddress[] | null = null;
 let lastProbeCompletedAt = 0;
+let initialProbeStarted = false;
 let deferredProbeTimer: ReturnType<typeof setTimeout> | null = null;
 let reading: Promise<string> | null = null;
 let again = false;
@@ -121,7 +122,10 @@ function scheduleProbe(delayMs: number): void {
 }
 
 function refresh(probeInterfaces: boolean): Promise<string> {
-  if (probeInterfaces) clearDeferredProbe();
+  if (probeInterfaces) {
+    initialProbeStarted = true;
+    clearDeferredProbe();
+  }
   if (reading) {
     again = true;
     if (probeInterfaces) againProbe = true;
@@ -169,6 +173,7 @@ export const subscribePhoneNetwork = subscribe;
 
 function scheduleInitialProbe(): void {
   const start = () => {
+    if (initialProbeStarted) return;
     scheduleProbe(INITIAL_PROBE_DELAY_MS);
   };
   if (startupContentShown()) {
@@ -185,6 +190,9 @@ function scheduleInitialProbe(): void {
 export function installPhoneNetwork(): void {
   if (installed) return;
   installed = true;
+  onLiveVoiceWebRtcLoaded(() => {
+    if (!initialProbeStarted) void refresh(true);
+  });
   Network.addNetworkStateListener(() => {
     if (startupContentShown()) scheduleProbe(NETWORK_CHANGE_PROBE_DELAY_MS);
     else void refresh(false);
