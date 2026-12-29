@@ -1708,11 +1708,11 @@ try {
   };
   await chainRun("second", ['{"topic":"x"}', '{"detail":"y"}'], chat("Sam", "s1"));
   await chainRun("start", ['{"other":"z"}'], chat("Dana", "d1"));
-  await chainRun("second", ['{"topic":"x"}', null], chat("Sam", "s1"));
+  await chainRun("second", ['{"topic":"x"}', null], chat("Eve", "s2"));
   const fromTellAgain = await chainRun("tell", []);
   check(
     "the newest answer keeps its place when a step after it has an older answer",
-    fromTellAgain[0] === "From Sam",
+    fromTellAgain[0] === "From Eve",
     fromTellAgain,
   );
 

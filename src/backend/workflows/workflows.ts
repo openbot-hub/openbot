@@ -57,6 +57,7 @@ import {
   type WorkflowSaveResult,
   type WorkflowStep,
   type WorkflowStepSettings,
+  type WorkflowStepSource,
   type WorkflowStepStartWait,
   type WorkflowStopAllRunsResult,
   type WorkflowSummary,
@@ -2127,8 +2128,13 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               now(),
               (run) => {
                 store.addRunVersion(workflowId, detail.revision, detail.graph, now());
+                const copies = new Map<string, string>();
+                const copiedSource = (source: WorkflowStepSource): WorkflowStepSource => {
+                  const copy = readsFarTrigger && source.stepId !== null ? copies.get(source.from) : undefined;
+                  return copy ? { ...source, stepId: copy } : source;
+                };
                 for (const earlier of reused) {
-                  runs.addStep(
+                  const copy = runs.addStep(
                     {
                       workflowId,
                       runId: run.id,
@@ -2140,12 +2146,13 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                       input: earlier.input,
                       name: earlier.name,
                       settings: earlier.settings,
-                      sources: earlier.sources,
+                      sources: earlier.sources?.map(copiedSource) ?? null,
                       output: earlier.output,
                       branch: earlier.branch,
                     },
                     now(),
                   );
+                  copies.set(earlier.nodeId, copy.id);
                 }
                 record(run);
               },
