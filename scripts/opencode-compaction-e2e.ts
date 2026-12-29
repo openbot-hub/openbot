@@ -41,6 +41,12 @@ interface FakeLine {
   failed?: boolean;
 }
 
+interface NoOpResult {
+  message: string;
+  statuses: string[];
+  errors: string[];
+}
+
 interface UnmarkedResult {
   message: string;
   statuses: string[];
@@ -80,7 +86,7 @@ interface Report {
   automatic?: { compaction: AgentContextState["compaction"]; usedTokens: number | null };
   manual?: { compaction: AgentContextState["compaction"]; usedTokens: number | null };
   failed?: { compaction: AgentContextState["compaction"]; errors: string[] };
-  alreadyCompact?: { compactions: AgentContextState["compaction"][]; errors: string[] };
+  noOps?: NoOpResult[];
   tooSmall?: { compaction: AgentContextState["compaction"]; errors: { code: string; message: string }[] };
   unmarked?: UnmarkedResult[];
   longTurns?: LongTurnsResult;
@@ -127,6 +133,37 @@ const finished = (agentId: string, previous: string | null = null) => {
   const compaction = contextState(agentId)?.compaction;
   return compaction && compaction.status !== "running" && compaction.id !== previous ? compaction : null;
 };
+async function noOpCompactions(message: string): Promise<NoOpResult> {
+  const { id: agentId } = await runCauseEffect(
+    agents.createAgent({
+      name: message,
+      description: "Checks a manual compaction that OpenCode has nothing for.",
+      avatarSeed: "opencode-compaction-no-op",
+      avatarHue: null,
+      initialMessage: message,
+    }),
+  );
+  await waitForProvider(`${message} first reply`, () => idle(agentId) && contextState(agentId)?.usage);
+  let previous: string | null = null;
+  if (message === "Compacts once.")
+    previous = (await waitForProvider(`${message} first compaction`, () => idle(agentId) && finished(agentId))).id;
+  const statuses: string[] = [];
+  for (const attempt of [1, 2]) {
+    await runCauseEffect(agents.compactAgentContext(agentId));
+    const last: string | null = previous;
+    const compaction = await waitForProvider(
+      `${message} manual compaction ${attempt}`,
+      () => idle(agentId) && finished(agentId, last),
+    );
+    statuses.push(compaction.status);
+    previous = compaction.id;
+  }
+  return {
+    message,
+    statuses,
+    errors: errors.filter((error) => error.agentId === agentId).map((error) => error.code),
+  };
+}
 async function unmarkedCompactions(message: string): Promise<UnmarkedResult> {
   const agent = await runCauseEffect(
     agents.createAgent({
@@ -368,38 +405,12 @@ try {
   if (!report.failed.errors.includes("context_compaction_failed"))
     report.failures.push("The failed compaction did not report context_compaction_failed.");
 
-  const compact = await runCauseEffect(
-    agents.createAgent({
-      name: "Already compact",
-      description: "Checks a manual compaction that OpenCode has nothing for.",
-      avatarSeed: "opencode-compaction-no-op",
-      avatarHue: null,
-      initialMessage: "Already compact.",
-    }),
-  );
-  await waitForProvider(
-    "the first reply of the compact chat",
-    () => idle(compact.id) && contextState(compact.id)?.usage,
-  );
-  const noOps: NonNullable<AgentContextState["compaction"]>[] = [];
-  for (const attempt of [1, 2]) {
-    await runCauseEffect(agents.compactAgentContext(compact.id));
-    const previous = noOps.at(-1)?.id ?? null;
-    noOps.push(
-      await waitForProvider(
-        `manual compaction ${attempt} of the compact chat`,
-        () => idle(compact.id) && finished(compact.id, previous),
-      ),
-    );
+  report.noOps = [await noOpCompactions("Already compact."), await noOpCompactions("Compacts once.")];
+  for (const { message, statuses, errors: codes } of report.noOps) {
+    if (statuses.join() !== "completed,completed")
+      report.failures.push(`${message} Compactions with nothing to compact ended as ${statuses.join()}.`);
+    if (codes.length > 0) report.failures.push(`${message} The chat reported ${codes.join()}.`);
   }
-  report.alreadyCompact = {
-    compactions: noOps,
-    errors: errors.filter((error) => error.agentId === compact.id).map((error) => error.code),
-  };
-  if (noOps.some((compaction) => compaction.status !== "completed"))
-    report.failures.push("A compaction with nothing to compact did not show as completed.");
-  if (report.alreadyCompact.errors.length > 0)
-    report.failures.push(`The compact chat reported ${report.alreadyCompact.errors.join(", ")}.`);
 
   const tooSmall = await runCauseEffect(
     agents.createAgent({
@@ -430,9 +441,9 @@ try {
   const prompted = new Set(lines.filter((line) => line.event === "prompt").map((line) => line.sessionId));
   const lastPrompt = lines.findLastIndex((line) => line.event === "prompt");
   const opensAfterPrompt = lines.slice(lastPrompt + 1).filter((line) => line.event === "session-new").length;
-  if (prompted.size !== 4) report.failures.push(`OpenCode got messages in ${prompted.size} sessions, not 4.`);
+  if (prompted.size !== 5) report.failures.push(`OpenCode got messages in ${prompted.size} sessions, not 5.`);
   if (opensAfterPrompt !== 0) report.failures.push(`OpenCode opened ${opensAfterPrompt} sessions after a compaction.`);
-  if (compacts.length !== 6) report.failures.push(`OpenCode got ${compacts.length} compactions, not 6.`);
+  if (compacts.length !== 9) report.failures.push(`OpenCode got ${compacts.length} compactions, not 9.`);
   if (compacts.some((line) => line.blocks !== 1 || line.text !== "/compact"))
     report.failures.push("A compaction prompt was not the bare /compact command.");
   if (compacts.some((line) => !prompted.has(line.sessionId)))

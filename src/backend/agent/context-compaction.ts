@@ -1029,13 +1029,12 @@ export class ContextCompaction {
     const refusal = budget?.refusal ?? null;
     if (budget) budget.refusal = null;
     const noOp = nothingToCompact && status === "completed";
-    const usedShare = budget && budget.contextWindow > 1 ? budget.usedTokens / budget.compactionWindow : null;
-    const alreadyCompact = noOp && usedShare !== null && usedShare < CONTEXT_COMPACTION_THRESHOLD;
-    const tooFull =
+    const known = budget && budget.contextWindow > 1 ? budget : null;
+    const compactedBefore = budget?.awaitingUsage === true;
+    const alreadyCompact =
       noOp &&
-      budget !== undefined &&
-      budget.contextWindow > 1 &&
-      budget.usedTokens / budget.contextWindow >= CONTEXT_COMPACTION_THRESHOLD;
+      (compactedBefore || (known !== null && known.usedTokens / known.compactionWindow < CONTEXT_COMPACTION_THRESHOLD));
+    const tooFull = noOp && known !== null && known.usedTokens / known.contextWindow >= CONTEXT_COMPACTION_THRESHOLD;
     const outcome = alreadyCompact || !noOp ? status : "failed";
     if (budget && outcome === "completed") budget.failedCompactions = 0;
     if (budget && outcome !== "completed") {

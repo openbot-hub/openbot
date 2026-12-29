@@ -27,6 +27,7 @@ const setup = (sessionId: string | undefined) => ({
 const failing = new Set<string>();
 const nothingToCompact = new Set<string>();
 const small = new Set<string>();
+const compactsOnce = new Set<string>();
 const UNMARKED = {
   "Unmarked summary.": { before: FULL_TOKENS, summary: "## Goal\n- Unmarked summary text", used: FULL_TOKENS },
   "Unmarked refusal.": { before: FULL_TOKENS, summary: "", used: 0 },
@@ -98,7 +99,8 @@ serveFakeAcpAgent({
           },
         },
       });
-      if (!error && !longTurns.has(sessionId))
+      if (!error && compactsOnce.has(sessionId)) nothingToCompact.add(sessionId);
+      else if (!error && !longTurns.has(sessionId))
         peer.update(sessionId, { sessionUpdate: "usage_update", used: COMPACTED_TOKENS, size: WINDOW_TOKENS });
       peer.reply(request, { stopReason: "end_turn" });
       return;
@@ -107,6 +109,7 @@ serveFakeAcpAgent({
     if (text.includes("Fail first.")) failing.add(sessionId);
     if (text.includes("Already compact.") || text.includes("Too small.")) nothingToCompact.add(sessionId);
     if (text.includes("Already compact.")) small.add(sessionId);
+    if (text.includes("Compacts once.")) compactsOnce.add(sessionId);
     for (const [name, compaction] of Object.entries(UNMARKED))
       if (text.includes(name)) unmarked.set(sessionId, compaction);
     logEntry({ event: "prompt", sessionId, text: text.slice(-120) });
