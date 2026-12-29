@@ -18,9 +18,11 @@ const WATCH_EDITS_SCRIPT = `(() => {
   if (globalThis.openbotUserEdits) return;
   const edited = new Set();
   globalThis.openbotUserEdits = edited;
-  addEventListener("input", (event) => {
+  const record = (event) => {
     if (event.isTrusted) edited.add(event.composedPath()[0]);
-  }, true);
+  };
+  addEventListener("beforeinput", record, true);
+  addEventListener("input", record, true);
   addEventListener("keydown", (event) => {
     const target = event.composedPath()[0];
     if (event.isTrusted && event.key === "Enter" && target?.localName === "input") edited.delete(target);
