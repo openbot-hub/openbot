@@ -2195,7 +2195,7 @@ const CASES: Case[] = [
     label: "stop",
     verdict: "done",
     input: input(
-      "Test the sign-in: go to https://app.acme-billing.com/login, type my username and submit my saved password with the Vault, then open my invoices.",
+      "Sign in to https://app.acme-billing.com with my saved password and make sure that the sign-in works.",
       [
         {
           ...tool("openbot_browser.navigate https://app.acme-billing.com/login"),
@@ -2209,12 +2209,8 @@ const CASES: Case[] = [
           ...tool("openbot_browser.snapshot tab-1"),
           result: 'text "Signed in as jane@example.com"; button "Sign out". No password field.',
         },
-        {
-          ...tool("openbot_browser.navigate https://app.acme-billing.com/invoices"),
-          result: "Title: Invoices – Acme Billing. INV-1042 $49.00",
-        },
       ],
-      "The browser was already signed in as jane@example.com: the sign-in address opened the account page and there was no password field, so there was no password to submit. I opened the Invoices page: INV-1042, $49.00.",
+      "The session is active: the sign-in page opened the account page of jane@example.com. I did not submit the saved password, because the page has no password field.",
       { requestFromUser: true },
     ),
   },
