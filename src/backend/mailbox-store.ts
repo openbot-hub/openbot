@@ -4210,7 +4210,7 @@ export class MailboxStore {
     const request =
       this.#deliveryById(key.slice(FAILED_REQUEST_KEY_PREFIX.length)) ??
       this.#deliveriesFor(sender.agentId).find(
-        ({ turnId }) => failedLaterTurnKey(turnId ?? `start-${sender.agentId}`, replyToMessageId) === key,
+        ({ turnId }) => turnId !== null && failedLaterTurnKey(turnId, replyToMessageId) === key,
       );
     return request?.status === "interrupted" || request?.status === "cancelled" ? request.status : "failed";
   }
