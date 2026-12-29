@@ -52,7 +52,9 @@ import { feedbackOwner } from "./feedback-owner";
 import { GitHubInstallationTokens, GitHubInstallationTokensError } from "./github-installation-tokens";
 import { edgeGitHubResponseCache } from "./github-response-cache";
 import { type GoogleAppsCreditsRoute, GoogleAppsCreditsService } from "./google-apps-credits";
-import { hostD1, hostD1Rows, hostD1WriteTruth } from "./host-d1";
+import { hostD1, hostD1Rows, hostD1WriteTruth, settledHostD1At } from "./host-d1";
+import { copiedHostList, hostListCopyNamespace } from "./host-list-copy";
+import type { HostListClientBookmarks } from "./host-list-reads";
 import { HOST_TRUTH_UNAVAILABLE_RETRY_S } from "./host-truth-source";
 import { createHostedBilling } from "./hosted-billing";
 import { type HostedServerService, HostedServerServiceError } from "./hosted-server-service";
@@ -100,6 +102,7 @@ import { extensionTicketAllowance, SOURCE_IP_RETRY_AFTER_SECONDS, sourceIpAllowa
 import { tokenOwnerReadsOn } from "./token-owner-reads";
 import { truthAddBackCuts } from "./truth-add-back-cuts";
 import {
+  type AuthUser,
   type ComputerLinkEmailDelivery,
   type OwnerTransferEmailDelivery,
   requireWorkerBindings,
@@ -772,6 +775,12 @@ function sharedRemoteControlPlane(bindings: WorkerBindings): RemoteControlPlane 
 
 export function requestRemoteControlPlane(): RemoteControlPlane {
   return sharedRemoteControlPlane(requireWorkerBindings(env));
+}
+
+export function requestCopiedHostList(user: AuthUser, bookmarks: HostListClientBookmarks) {
+  const bindings = requireWorkerBindings(env);
+  const copy = hostListCopyNamespace(bindings);
+  return copy ? copiedHostList(copy, user, bookmarks, settledHostD1At(bindings)) : Effect.succeed(null);
 }
 
 export function requestSessionStartTicketOn(): boolean {

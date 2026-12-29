@@ -27,9 +27,9 @@ export type HostD1CopyBindings = Pick<WorkerBindings, "DB"> &
 
 const DEFAULT_BACKFILL_ROWS = 2000;
 const TRUTH_TTL_MS = 2_000;
-const SETTLED_TRUTH_TTL_MS = 60_000;
-const CARRIED_TRUTH_TTL_MS = 58_000;
-const CARRIED_TRUTH_HOLD_MS = 120_000;
+const SETTLED_TRUTH_TTL_MS = 240_000;
+const CARRIED_TRUTH_TTL_MS = 238_000;
+const CARRIED_TRUTH_HOLD_MS = 480_000;
 const POP_CACHE_NAME = "host-d1-truth";
 const POP_CACHE_ORIGIN = "https://openbot.run";
 const POP_CACHE_PATH = "/__openbot/host-d1-truth/v1/";

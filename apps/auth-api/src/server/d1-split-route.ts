@@ -4,10 +4,13 @@ import { observedD1, replicaD1, setReplicaRoute } from "./observed-d1";
 export type D1SplitTruth = "main" | "split";
 
 const TRUTH_TTL_MS = 2_000;
-const SETTLED_TRUTH_TTL_MS = 60_000;
+const SETTLED_TRUTH_TTL_MS = 240_000;
 const TRUTH_SETTLE_MARGIN_MS = 500;
 export const D1_SPLIT_TRUTH_SETTLE_MS = TRUTH_TTL_MS + TRUTH_SETTLE_MARGIN_MS;
 export const D1_SPLIT_SETTLED_TRUTH_SETTLE_MS = SETTLED_TRUTH_TTL_MS + TRUTH_SETTLE_MARGIN_MS;
+const POP_CACHE_NAME = "d1-split-truth";
+const POP_CACHE_ORIGIN = "https://openbot.run";
+const POP_CACHE_PATH = "/__openbot/d1-split-truth/v1/";
 const MOVED_TRIES = 8;
 const MOVED_BASE_DELAY_MS = 100;
 const MOVED_MAX_DELAY_MS = 2_000;
@@ -29,6 +32,89 @@ interface StateRow {
 }
 
 const truthCache = new WeakMap<D1Database, CachedTruth>();
+const truthGeneration = new WeakMap<D1Database, number>();
+const sharedTruthCache = new Map<string, CachedTruth>();
+let sharedTruthGeneration = 0;
+
+function sharedTruthKey(prefix: string, version: string | undefined, mode: D1SplitMode): string | null {
+  const id = version?.trim();
+  return id ? `${prefix}:${id}:${mode}` : null;
+}
+
+function popTruthRequest(sharedKey: string): Request {
+  return new Request(`${POP_CACHE_ORIGIN}${POP_CACHE_PATH}${encodeURIComponent(sharedKey)}`);
+}
+
+function parseCachedTruth(value: unknown): CachedTruth | null {
+  if (!value || typeof value !== "object") return null;
+  if (!("truth" in value) || !("at" in value) || !("ttl" in value)) return null;
+  const { truth, at, ttl } = value;
+  if (truth !== "main" && truth !== "split") return null;
+  if (typeof at !== "number" || !Number.isFinite(at)) return null;
+  if (typeof ttl !== "number" || !Number.isFinite(ttl) || ttl <= 0 || ttl > SETTLED_TRUTH_TTL_MS) return null;
+  return { truth, at, ttl };
+}
+
+async function openPopCache(): Promise<Cache | null> {
+  if (typeof caches === "undefined") return null;
+  try {
+    return await caches.open(POP_CACHE_NAME);
+  } catch {
+    return null;
+  }
+}
+
+async function readPopTruth(sharedKey: string): Promise<CachedTruth | null> {
+  const cache = await openPopCache();
+  if (!cache) return null;
+  try {
+    const response = await cache.match(popTruthRequest(sharedKey));
+    if (!response) return null;
+    const parsed = parseCachedTruth(await response.json());
+    if (!parsed) return null;
+    const age = Date.now() - parsed.at;
+    return age >= 0 && age < parsed.ttl ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writePopTruth(sharedKey: string, entry: CachedTruth): Promise<void> {
+  const cache = await openPopCache();
+  if (!cache) return;
+  const remainingMs = entry.ttl - Math.max(0, Date.now() - entry.at);
+  if (remainingMs <= 0) return;
+  const maxAge = Math.max(1, Math.ceil(remainingMs / 1000));
+  try {
+    await cache.put(
+      popTruthRequest(sharedKey),
+      new Response(JSON.stringify(entry), {
+        headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${maxAge}` },
+      }),
+    );
+  } catch {
+    return;
+  }
+}
+
+async function deletePopTruth(sharedKey: string): Promise<void> {
+  const cache = await openPopCache();
+  if (!cache) return;
+  try {
+    await cache.delete(popTruthRequest(sharedKey));
+  } catch {
+    return;
+  }
+}
+
+export async function deleteD1SplitPopTruth(
+  prefix: string,
+  version: string | undefined,
+  mode: D1SplitMode,
+): Promise<void> {
+  const sharedKey = sharedTruthKey(prefix, version, mode);
+  if (sharedKey) await deletePopTruth(sharedKey);
+}
 
 function isMoved(error: unknown, moved: string): boolean {
   let current = error;
@@ -50,8 +136,12 @@ function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-export function forgetD1SplitTruth(split: D1Database): void {
+export function forgetD1SplitTruth(split: D1Database | undefined): void {
+  if (!split) return;
+  truthGeneration.set(split, (truthGeneration.get(split) ?? 0) + 1);
   truthCache.delete(split);
+  sharedTruthGeneration += 1;
+  sharedTruthCache.clear();
 }
 
 export function settledD1SplitTruth(split: D1Database, now = Date.now()): boolean {
@@ -68,6 +158,7 @@ export function settledD1SplitTruth(split: D1Database, now = Date.now()): boolea
 class D1SplitRoute {
   #truth: Promise<D1SplitTruth> | null = null;
   #truthAt = 0;
+  readonly sharedKey: string | null;
 
   constructor(
     readonly prefix: string,
@@ -75,7 +166,10 @@ class D1SplitRoute {
     readonly split: D1Database,
     readonly splitSource: D1Database,
     readonly mode: D1SplitMode,
-  ) {}
+    version?: string,
+  ) {
+    this.sharedKey = sharedTruthKey(prefix, version, mode);
+  }
 
   get fallback(): D1SplitTruth | null {
     return this.mode === "write" ? null : "main";
@@ -94,22 +188,57 @@ class D1SplitRoute {
     );
   }
 
-  async #read(): Promise<D1SplitTruth> {
-    const cached = truthCache.get(this.splitSource);
-    if (cached && Date.now() - cached.at < cached.ttl) return cached.truth;
+  async #readStateRow(fresh: boolean): Promise<StateRow | null> {
+    const sql = `SELECT truth, closed, reverse, hold, updated_at, synced_at FROM ${this.prefix}_d1_state WHERE id = 1`;
+    if (!fresh && this.mode === "write") {
+      const replica = await this.splitSource.withSession("first-unconstrained").prepare(sql).first<StateRow>();
+      if (this.#settled(replica)) return replica;
+    }
+    return this.splitSource.prepare(sql).first<StateRow>();
+  }
+
+  async #read(fresh: boolean): Promise<D1SplitTruth> {
+    const key = this.splitSource;
+    const sharedKey = this.sharedKey;
+    const generation = sharedKey ? sharedTruthGeneration : (truthGeneration.get(key) ?? 0);
+    const store = (entry: CachedTruth) => {
+      if (sharedKey) {
+        if (sharedTruthGeneration === generation) {
+          sharedTruthCache.set(sharedKey, entry);
+          truthCache.set(key, entry);
+        }
+        return;
+      }
+      if ((truthGeneration.get(key) ?? 0) === generation) truthCache.set(key, entry);
+    };
+    if (!fresh) {
+      const cached = sharedKey ? sharedTruthCache.get(sharedKey) : truthCache.get(key);
+      if (cached && Date.now() - cached.at < cached.ttl) {
+        if (sharedKey) truthCache.set(key, cached);
+        return cached.truth;
+      }
+      if (sharedKey) {
+        const pop = await readPopTruth(sharedKey);
+        if (pop) {
+          store(pop);
+          return pop.truth;
+        }
+      }
+    }
     try {
-      const row = await this.splitSource
-        .prepare(`SELECT truth, closed, reverse, hold, updated_at, synced_at FROM ${this.prefix}_d1_state WHERE id = 1`)
-        .first<StateRow>();
+      const row = await this.#readStateRow(fresh);
       const truth: D1SplitTruth = row?.truth === this.prefix ? "split" : "main";
       const ttl = this.#settled(row) ? SETTLED_TRUTH_TTL_MS : TRUTH_TTL_MS;
-      truthCache.set(this.splitSource, { truth, at: Date.now(), ttl });
+      const entry: CachedTruth = { truth, at: Date.now(), ttl };
+      store(entry);
+      if (sharedKey && sharedTruthGeneration === generation) await writePopTruth(sharedKey, entry);
       return truth;
     } catch (error) {
-      truthCache.delete(this.splitSource);
+      if (sharedKey) sharedTruthCache.delete(sharedKey);
+      truthCache.delete(key);
       const fallback = this.fallback;
       if (fallback === null || !(await this.#mainOpen())) throw error;
-      truthCache.set(this.splitSource, { truth: fallback, at: Date.now(), ttl: TRUTH_TTL_MS });
+      store({ truth: fallback, at: Date.now(), ttl: TRUTH_TTL_MS });
       return fallback;
     }
   }
@@ -125,9 +254,9 @@ class D1SplitRoute {
     }
   }
 
-  #current(): Promise<D1SplitTruth> {
-    if (this.#truth && Date.now() - this.#truthAt < TRUTH_TTL_MS) return this.#truth;
-    const truth = this.#read();
+  #current(fresh: boolean): Promise<D1SplitTruth> {
+    if (!fresh && this.#truth && Date.now() - this.#truthAt < TRUTH_TTL_MS) return this.#truth;
+    const truth = this.#read(fresh);
     this.#truth = truth;
     this.#truthAt = Date.now();
     truth.catch(() => {
@@ -136,20 +265,24 @@ class D1SplitRoute {
     return truth;
   }
 
-  #moved(truth: Promise<D1SplitTruth>): void {
+  async #moved(truth: Promise<D1SplitTruth>): Promise<void> {
     if (this.#truth === truth) this.#truth = null;
-    truthCache.delete(this.splitSource);
+    forgetD1SplitTruth(this.splitSource);
+    if (this.sharedKey) {
+      await deletePopTruth(this.sharedKey);
+      forgetD1SplitTruth(this.splitSource);
+    }
   }
 
   async run<T>(call: (truth: D1SplitTruth) => Promise<T>): Promise<T> {
     for (let attempt = 1; ; attempt += 1) {
-      const pending = this.#current();
+      const pending = this.#current(attempt > 1);
       const truth = await pending;
       try {
         return await call(truth);
       } catch (error) {
         if (!isMoved(error, `${this.prefix}_d1_moved`) || attempt >= MOVED_TRIES) throw error;
-        this.#moved(pending);
+        await this.#moved(pending);
         await wait(movedDelay(attempt));
       }
     }
@@ -280,8 +413,14 @@ class RoutedDatabase implements D1Database {
   }
 }
 
-export function routedD1Split(prefix: string, main: D1Database, split: D1Database, mode: D1SplitMode): D1Database {
-  const route = new D1SplitRoute(prefix, main, observedD1(split), split, mode);
+export function routedD1Split(
+  prefix: string,
+  main: D1Database,
+  split: D1Database,
+  mode: D1SplitMode,
+  version?: string,
+): D1Database {
+  const route = new D1SplitRoute(prefix, main, observedD1(split), split, mode, version);
   const primary = (truth: D1SplitTruth) => (truth === "split" ? route.split : route.main);
   const routed = new RoutedDatabase(route, primary);
   const replica = new RoutedDatabase(route, (truth) => replicaD1(primary(truth)));

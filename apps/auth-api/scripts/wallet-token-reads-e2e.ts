@@ -180,7 +180,32 @@ async function walletOnCachesAndPurges(probe: Probe) {
         servers(live).join() === "h-current:owner",
       { servers: live.value, reads: walletReads(live) },
     );
+    if (reads === "replica") {
+      const hostCached = await probe({ ...wallet("on"), hostPrimary: true }, { op: "credits-state", userId, reads });
+      check(
+        "G8 on: a repeat credits GET on separate HOST_DB in 30 s reads no server wallets from D1",
+        hostCached.ok && walletReads(hostCached).length === 0 && servers(hostCached).join() === "h-current:owner",
+        { servers: hostCached.value, reads: walletReads(hostCached) },
+      );
+    }
   }
+  const zeroFirst = await probe(
+    { ...wallet("on"), hostPrimary: true },
+    { op: "credits-state", userId: "u-welcome-on", reads: "replica" },
+  );
+  const zeroSecond = await probe(
+    { ...wallet("on"), hostPrimary: true },
+    { op: "credits-state", userId: "u-welcome-on", reads: "replica" },
+  );
+  check(
+    "G8 on: a 0-server user on separate HOST_DB caches the empty server list and skips D1 on repeat GET",
+    zeroFirst.ok &&
+      zeroSecond.ok &&
+      servers(zeroFirst).length === 0 &&
+      servers(zeroSecond).length === 0 &&
+      walletReads(zeroSecond).length === 0,
+    { first: walletReads(zeroFirst), second: walletReads(zeroSecond) },
+  );
   const stale = await probe(wallet("on"), { op: "credits-state", userId, reads: "replica" });
   const expired = await probe(wallet("on", clock + STALE_LIMIT_MS), { op: "credits-state", userId, reads: "replica" });
   clock += STALE_LIMIT_MS;
