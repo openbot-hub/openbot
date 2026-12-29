@@ -183,6 +183,7 @@ import {
   defaultBrowserEnvironment,
   isPersistableBrowserUrl,
   persistentBrowserUrl,
+  publicBrowserEnvironment,
   readBrowserState,
   reownStoredBrowserTab,
   resolveEnvironment,
@@ -574,11 +575,28 @@ function keepNewPagesDrawing(contents: WebContents): void {
 
 const MIN_HIDDEN_VIEWPORT = { width: 800, height: 600 };
 const ONE_PIXEL = { x: 0, y: 0, width: 1, height: 1 };
-const HELD_FRAME_PAUSE_MS = 33;
-const MAX_HELD_FRAME_PAUSE_MS = 250;
-const FRAME_HOLD_ACTIVITY_MS = 30_000;
-const MAX_CONCURRENT_FRAME_CAPTURES = 2;
+const HELD_FRAME_PAUSE_MS = 250;
+const IDLE_HELD_FRAME_PAUSE_MS = 500;
+const MAX_HELD_FRAME_PAUSE_MS = 1_000;
+const FRAME_HOLD_ACTIVITY_MS = 5_000;
+const MAX_CONCURRENT_FRAME_CAPTURES = 1;
 const CHROME_TOOLBAR_HEIGHT = 85;
+
+interface DormantRestoredTab {
+  id: string;
+  requestedUrl: string;
+  ownerThreadId: string | null;
+  ownerAgentId: string | null;
+  environment: BrowserTabEnvironment;
+  tabSession?: BrowserTabSession;
+  sharedThreadIds?: Set<string>;
+  openedByPerson?: boolean;
+  kept?: boolean;
+  lastUsedAt: number;
+  focusOnVisible: boolean;
+  pendingToolTurns?: Map<string, string>;
+  lastToolChat?: { threadId: string; at: number };
+}
 
 function browserWebPreferences(preload: string | undefined) {
   return preload === undefined
@@ -847,6 +865,10 @@ export class BrowserHost {
   readonly #statePath: string;
   #stateWritePath: string;
   readonly #tabs = new Map<string, BrowserHostTab>();
+  readonly #dormantTabs = new Map<string, DormantRestoredTab>();
+  readonly #tabOrder: string[] = [];
+  readonly #materializing = new Map<string, Deferred.Deferred<BrowserHostTab, BrowserOperationError>>();
+  readonly #recordingOpsPending = new Map<string, number>();
   readonly #closingTabDrains = new Map<
     string,
     { tab: BrowserHostTab; drain: Fiber.Fiber<void, BrowserOperationError> }
@@ -1076,40 +1098,153 @@ export class BrowserHost {
     this.#restoreScriptedSites(state.scriptedSites ?? []);
     if (state.tabs.length === 0) return;
 
-    const tabs: BrowserHostTab[] = [];
+    const now = Date.now();
+    const restoredIds: string[] = [];
     for (const saved of state.tabs) {
       const stored = reownStoredBrowserTab(saved, agents);
       const tabSession = storedTabSession(stored);
       if (tabSession?.kind === "profile" && !this.#profileExists(tabSession.profileId)) continue;
-      if (Exit.isFailure(yield* Effect.exit(this.#applyProfileProxy(tabSession)))) {
-        logger.warn("Unable to apply the proxy of a restored browser tab");
-        continue;
-      }
-      const tab = this.#createTab(
-        stored.id,
-        stored.url,
-        stored.ownerThreadId,
-        stored.ownerAgentId,
-        stored.environment,
-        undefined,
-        undefined,
-        tabSession,
-      );
-      if (stored.sharedThreadIds) tab.sharedThreadIds = new Set(stored.sharedThreadIds);
-      if (stored.openedBy === "person") tab.openedByPerson = true;
-      if (stored.kept) tab.kept = true;
-      this.#tabs.set(tab.id, tab);
-      this.#bindTabEvents(tab);
-      tabs.push(tab);
+      const dormant: DormantRestoredTab = {
+        id: stored.id,
+        requestedUrl: stored.url,
+        ownerThreadId: stored.ownerThreadId,
+        ownerAgentId: stored.ownerAgentId,
+        environment: stored.environment ?? defaultBrowserEnvironment(),
+        ...(tabSession ? { tabSession } : {}),
+        ...(stored.sharedThreadIds ? { sharedThreadIds: new Set(stored.sharedThreadIds) } : {}),
+        ...(stored.openedBy === "person" ? { openedByPerson: true } : {}),
+        ...(stored.kept ? { kept: true } : {}),
+        lastUsedAt: now,
+        focusOnVisible: false,
+      };
+      this.#dormantTabs.set(dormant.id, dormant);
+      this.#addTabOrder(dormant.id);
+      restoredIds.push(dormant.id);
     }
-    this.#activeTabId = this.#tabs.has(state.activeTabId ?? "") ? state.activeTabId : (tabs[0]?.id ?? null);
+    this.#activeTabId = this.#hasTab(state.activeTabId ?? "") ? state.activeTabId : (restoredIds[0] ?? null);
     this.#syncAttachedView();
     this.#emitChanged();
 
-    for (const tab of tabs) tab.pendingRestore = loadSavedPage;
-    const activeTab = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : undefined;
-    if (activeTab && this.#visible) yield* this.#wake(activeTab);
+    if (this.#activeTabId && this.#visible) {
+      const woken = yield* Effect.exit(this.#materializeDormantTab(this.#activeTabId));
+      if (Exit.isSuccess(woken)) {
+        yield* this.#wake(woken.value);
+      } else {
+        logger.warn("Unable to restore the active browser tab");
+      }
+    }
   }).bind(this);
+
+  #hasTab(tabId: string): boolean {
+    return this.#tabs.has(tabId) || this.#dormantTabs.has(tabId);
+  }
+
+  #addTabOrder(tabId: string): void {
+    if (!this.#tabOrder.includes(tabId)) this.#tabOrder.push(tabId);
+  }
+
+  #removeTabOrder(tabId: string): void {
+    const index = this.#tabOrder.indexOf(tabId);
+    if (index >= 0) this.#tabOrder.splice(index, 1);
+  }
+
+  #toPublicDormantTab(dormant: DormantRestoredTab, hiddenBounds?: Rectangle): BrowserTab {
+    const bounds =
+      dormant.environment.viewport.mode === "fill" ? (hiddenBounds ?? this.#hiddenViewBounds(this.#window)) : null;
+    const environment = bounds
+      ? {
+          ...dormant.environment,
+          viewport: {
+            ...dormant.environment.viewport,
+            width: bounds.width,
+            height: bounds.height,
+          },
+        }
+      : dormant.environment;
+    let title = "New tab";
+    try {
+      title = new URL(dormant.requestedUrl).hostname || "New tab";
+    } catch {}
+    return {
+      id: dormant.id,
+      title,
+      url: dormant.requestedUrl,
+      loading: false,
+      ownerThreadId: dormant.ownerThreadId,
+      ownerAgentId: dormant.ownerAgentId,
+      environment: publicBrowserEnvironment(environment),
+      recording: false,
+      diagnosticErrorCount: 0,
+      canGoBack: false,
+      canGoForward: false,
+    };
+  }
+
+  readonly #materializeDormantTab = Effect.fn("BrowserHost.materializeDormantTab")(function* (
+    this: BrowserHost,
+    tabId: string,
+  ): Effect.fn.Return<BrowserHostTab, BrowserOperationError> {
+    const existing = this.#tabs.get(tabId);
+    if (existing) return existing;
+    const pending = this.#materializing.get(tabId);
+    if (pending) return yield* Deferred.await(pending);
+    const dormant = this.#dormantTabs.get(tabId);
+    if (!dormant) return yield* browserFailure(new Error(`Unknown browser tab: ${tabId}`));
+    const ready = Deferred.makeUnsafe<BrowserHostTab, BrowserOperationError>();
+    this.#materializing.set(tabId, ready);
+    const outcome = yield* Effect.exit(
+      Effect.gen({ self: this }, function* () {
+        if (dormant.tabSession?.kind === "profile" && !this.#profileExists(dormant.tabSession.profileId)) {
+          this.#dormantTabs.delete(tabId);
+          this.#removeTabOrder(tabId);
+          if (this.#activeTabId === tabId) this.#activeTabId = this.#tabOrder[0] ?? null;
+          this.#syncAttachedView();
+          this.#emitChanged();
+          yield* this.#persistState().pipe(Effect.ignore);
+          return yield* browserFailure(new Error(sourceText("error.backend.browserProfileMissing")));
+        }
+        yield* this.#applyProfileProxy(dormant.tabSession).pipe(
+          Effect.timeoutOrElse({
+            duration: PROFILE_PROXY_TIMEOUT_MS,
+            orElse: () => Effect.fail(pageLoadFailure(navigationTimeoutBeforeCommit())),
+          }),
+        );
+        if (this.#destroying || this.#dormantTabs.get(tabId) !== dormant) {
+          return yield* browserFailure(new Error("Browser tab was closed."));
+        }
+        const tab = this.#createTab(
+          dormant.id,
+          dormant.requestedUrl,
+          dormant.ownerThreadId,
+          dormant.ownerAgentId,
+          dormant.environment,
+          undefined,
+          undefined,
+          dormant.tabSession,
+        );
+        if (dormant.sharedThreadIds) tab.sharedThreadIds = new Set(dormant.sharedThreadIds);
+        if (dormant.openedByPerson) tab.openedByPerson = true;
+        if (dormant.kept) tab.kept = true;
+        tab.lastUsedAt = dormant.lastUsedAt;
+        tab.focusOnVisible = dormant.focusOnVisible;
+        if (dormant.pendingToolTurns?.size) {
+          tab.activeToolTurns = new Map(dormant.pendingToolTurns);
+          tab.frameHoldUntil = Date.now() + FRAME_HOLD_ACTIVITY_MS;
+        }
+        if (dormant.lastToolChat) tab.lastToolChat = dormant.lastToolChat;
+        tab.pendingRestore = loadSavedPage;
+        this.#dormantTabs.delete(tabId);
+        this.#tabs.set(tab.id, tab);
+        this.#bindTabEvents(tab);
+        this.#syncAttachedView();
+        this.#syncFrameHolds();
+        return tab;
+      }),
+    );
+    if (this.#materializing.get(tabId) === ready) this.#materializing.delete(tabId);
+    yield* Deferred.done(ready, outcome);
+    return yield* outcome;
+  }, Effect.uninterruptible);
 
   readonly #wake = Effect.fn("BrowserHost.wake")(function* (this: BrowserHost, tab: BrowserHostTab) {
     const pending = tab.pendingRestore;
@@ -1159,13 +1294,21 @@ export class BrowserHost {
   readonly #closeIdleTabs = Effect.fn("BrowserHost.closeIdleTabs")(function* (this: BrowserHost, now: number) {
     for (const tab of this.#tabs.values()) if (this.#tabInUse(tab)) tab.lastUsedAt = now;
     const idle = [...this.#tabs.values()].filter((tab) => this.#mayAutoClose(tab, now, this.#idleTabCloseMs));
-    if (idle.length === 0) return;
+    const idleDormant = [...this.#dormantTabs.values()].filter((tab) =>
+      this.#mayAutoCloseDormant(tab, now, this.#idleTabCloseMs),
+    );
+    if (idle.length === 0 && idleDormant.length === 0) return;
     const running = this.#runningOwners(this.#runningThreadIds());
     let closed = 0;
     for (const tab of idle) {
       if (this.#destroying) return;
       if (!this.#mayAutoClose(tab, Date.now(), this.#idleTabCloseMs, running)) continue;
       if (yield* this.#autoClose(tab, "idle")) closed += 1;
+    }
+    for (const dormant of idleDormant) {
+      if (this.#destroying) return;
+      if (!this.#mayAutoCloseDormant(dormant, Date.now(), this.#idleTabCloseMs, running)) continue;
+      if (yield* this.#autoCloseDormant(dormant, "idle")) closed += 1;
     }
     if (closed > 0) logger.info("Closed browser tabs that no one used for some time.", { count: closed });
   });
@@ -1181,14 +1324,28 @@ export class BrowserHost {
     const running = this.#runningOwners(runningThreadIds);
     if (!this.#hasOwnedTabCapacity(ownerThreadId, ownerAgentId)) {
       const now = Date.now();
-      const candidates = this.#ownedTabs(ownerThreadId, ownerAgentId)
-        .filter((tab) => this.#mayAutoClose(tab, now, this.#roomTabIdleMs))
-        .sort((left, right) => left.lastUsedAt - right.lastUsedAt);
-      for (const tab of candidates) {
+      const candidates: Array<
+        | { kind: "live"; tab: BrowserHostTab; lastUsedAt: number }
+        | { kind: "dormant"; tab: DormantRestoredTab; lastUsedAt: number }
+      > = [
+        ...this.#ownedTabs(ownerThreadId, ownerAgentId)
+          .filter((tab) => this.#mayAutoClose(tab, now, this.#roomTabIdleMs))
+          .map((tab) => ({ kind: "live" as const, tab, lastUsedAt: tab.lastUsedAt })),
+        ...this.#ownedDormantTabs(ownerThreadId, ownerAgentId)
+          .filter((tab) => this.#mayAutoCloseDormant(tab, now, this.#roomTabIdleMs))
+          .map((tab) => ({ kind: "dormant" as const, tab, lastUsedAt: tab.lastUsedAt })),
+      ].sort((left, right) => left.lastUsedAt - right.lastUsedAt);
+      for (const candidate of candidates) {
         if (this.#hasOwnedTabCapacity(ownerThreadId, ownerAgentId)) break;
-        if (!this.#mayAutoClose(tab, Date.now(), this.#roomTabIdleMs, running)) continue;
-        if (yield* this.#autoClose(tab, "room"))
-          logger.info("Closed the least recently used browser tab at the tab limit.");
+        if (candidate.kind === "live") {
+          if (!this.#mayAutoClose(candidate.tab, Date.now(), this.#roomTabIdleMs, running)) continue;
+          if (yield* this.#autoClose(candidate.tab, "room"))
+            logger.info("Closed the least recently used browser tab at the tab limit.");
+        } else {
+          if (!this.#mayAutoCloseDormant(candidate.tab, Date.now(), this.#roomTabIdleMs, running)) continue;
+          if (yield* this.#autoCloseDormant(candidate.tab, "room"))
+            logger.info("Closed the least recently used browser tab at the tab limit.");
+        }
       }
     }
     if (!this.#hasGlobalTabCapacity()) {
@@ -1266,6 +1423,39 @@ export class BrowserHost {
       const unsentText = member.pendingRestore ? member.unsentText === true : yield* this.#holdsUnsentText(member);
       if (unsentText) return true;
     }
+    return false;
+  });
+
+  #mayAutoCloseDormant(dormant: DormantRestoredTab, now: number, idleMs: number, running?: RunningTabOwners): boolean {
+    if (
+      (dormant.ownerThreadId === null && dormant.ownerAgentId === null) ||
+      this.#dormantTabs.get(dormant.id) !== dormant ||
+      now - dormant.lastUsedAt < idleMs ||
+      dormant.openedByPerson ||
+      dormant.kept ||
+      this.#teachRecordings.has(dormant.id) ||
+      this.#takeoverSignInTabIds.has(dormant.id) ||
+      this.#takeoverTabIds.has(dormant.id) ||
+      this.#userControlTabIds.has(dormant.id)
+    )
+      return false;
+    if (!running) return true;
+    if (dormant.ownerAgentId !== null && running.agentIds.has(dormant.ownerAgentId)) return false;
+    return ![dormant.ownerThreadId, ...(dormant.sharedThreadIds ?? [])].some(
+      (threadId) => threadId !== null && running.threadIds.has(threadId),
+    );
+  }
+
+  readonly #autoCloseDormant = Effect.fn("BrowserHost.autoCloseDormant")(function* (
+    this: BrowserHost,
+    dormant: DormantRestoredTab,
+    reason: Exclude<ClosedTabReason, "page">,
+  ) {
+    if (this.#dormantTabs.get(dormant.id) !== dormant) return false;
+    this.#noteClosedTab(dormant, reason);
+    const result = yield* Effect.result(this.close(dormant.id));
+    if (Result.isSuccess(result)) return true;
+    logger.warn("Unable to close an unused browser tab", { error: toLogValue(result.failure) });
     return false;
   });
 
@@ -1619,6 +1809,9 @@ export class BrowserHost {
       }
       tab.engine.handOffDialogs(threadId, turnId);
     }
+    for (const dormant of this.#dormantTabs.values()) {
+      if (dormant.pendingToolTurns?.get(threadId) === turnId) dormant.pendingToolTurns.delete(threadId);
+    }
     this.#syncFrameHolds();
   }
 
@@ -1628,6 +1821,9 @@ export class BrowserHost {
       tab.activeToolTurns?.clear();
       if (this.#pressHolds.has(tab.id)) this.#endPressHoldWithTurn(tab);
       tab.engine.handOffDialogs();
+    }
+    for (const dormant of this.#dormantTabs.values()) {
+      dormant.pendingToolTurns?.clear();
     }
     this.#syncFrameHolds();
   }
@@ -1645,12 +1841,25 @@ export class BrowserHost {
   }
 
   listTabs(): BrowserTab[] {
-    return [...this.#tabs.values()]
-      .filter((tab) => !tab.closing && !tab.contents.isDestroyed())
-      .map((tab) => {
+    const listed: BrowserTab[] = [];
+    let hiddenBounds: Rectangle | undefined;
+    for (const id of this.#tabOrder) {
+      const tab = this.#tabs.get(id);
+      if (tab) {
+        if (tab.closing || tab.contents.isDestroyed()) continue;
         const publicTab = toPublicTab(tab);
-        return this.#userControlTabIds.has(tab.id) ? { ...publicTab, userControl: true as const } : publicTab;
-      });
+        listed.push(this.#userControlTabIds.has(tab.id) ? { ...publicTab, userControl: true as const } : publicTab);
+        continue;
+      }
+      const dormant = this.#dormantTabs.get(id);
+      if (!dormant) continue;
+      if (dormant.environment.viewport.mode === "fill" && hiddenBounds === undefined) {
+        hiddenBounds = this.#hiddenViewBounds(this.#window);
+      }
+      const publicTab = this.#toPublicDormantTab(dormant, hiddenBounds);
+      listed.push(this.#userControlTabIds.has(dormant.id) ? { ...publicTab, userControl: true as const } : publicTab);
+    }
+    return listed;
   }
 
   #liveTab(tabId: string): BrowserHostTab | undefined {
@@ -1822,6 +2031,7 @@ export class BrowserHost {
     if (openedBy === "person") tab.openedByPerson = true;
     if (kept) tab.kept = true;
     this.#tabs.set(tab.id, tab);
+    this.#addTabOrder(tab.id);
     this.#bindTabEvents(tab);
     if (openedBy === "person" || (openedBy === "agent" && !this.#pageWatched())) this.#activeTabId = tab.id;
     tab.focusOnVisible = focus;
@@ -1857,6 +2067,7 @@ export class BrowserHost {
             if (this.#tabs.get(tab.id) === tab && (closeOnFailure || tab.contents.isDestroyed())) {
               this.#unmountView(tab.view);
               this.#tabs.delete(tab.id);
+              this.#removeTabOrder(tab.id);
               this.#forgetLocation(tab.id);
               this.#userControlTabIds.delete(tab.id);
               this.#teachRecordings.delete(tab.id);
@@ -1864,7 +2075,16 @@ export class BrowserHost {
               yield* tab.engine.destroy();
               tab.contents.close();
               if (this.#activeTabId === tab.id) {
-                this.#activeTabId = this.#tabs.keys().next().value ?? null;
+                this.#activeTabId = this.#tabOrder[0] ?? null;
+                if (this.#activeTabId && this.#visible) {
+                  const nextLive = this.#tabs.get(this.#activeTabId);
+                  if (nextLive) {
+                    yield* this.#wake(nextLive);
+                  } else if (this.#dormantTabs.has(this.#activeTabId)) {
+                    const woken = yield* Effect.exit(this.#materializeDormantTab(this.#activeTabId));
+                    if (Exit.isSuccess(woken)) yield* this.#wake(woken.value);
+                  }
+                }
               }
               this.#syncAttachedView();
             }
@@ -1893,7 +2113,10 @@ export class BrowserHost {
   }
 
   #hasOwnedTabCapacity(ownerThreadId: string | null, ownerAgentId: string | null): boolean {
-    return this.#ownedTabs(ownerThreadId, ownerAgentId).length < this.#tabLimit();
+    return (
+      this.#ownedTabs(ownerThreadId, ownerAgentId).length + this.#ownedDormantTabs(ownerThreadId, ownerAgentId).length <
+      this.#tabLimit()
+    );
   }
 
   #hasGlobalTabCapacity(): boolean {
@@ -1926,6 +2149,12 @@ export class BrowserHost {
 
   #ownedTabs(ownerThreadId: string | null, ownerAgentId: string | null): BrowserHostTab[] {
     return this.#liveTabs().filter(
+      (tab) => tab.ownerThreadId === ownerThreadId && (tab.ownerAgentId === null || tab.ownerAgentId === ownerAgentId),
+    );
+  }
+
+  #ownedDormantTabs(ownerThreadId: string | null, ownerAgentId: string | null): DormantRestoredTab[] {
+    return [...this.#dormantTabs.values()].filter(
       (tab) => tab.ownerThreadId === ownerThreadId && (tab.ownerAgentId === null || tab.ownerAgentId === ownerAgentId),
     );
   }
@@ -2276,15 +2505,58 @@ export class BrowserHost {
     tabId: string,
     reason?: BrowserTabCloseReason | "opener",
   ): Effect.fn.Return<void, BrowserOperationError> {
+    const dormant = this.#dormantTabs.get(tabId);
+    if (dormant) {
+      if (reason && !this.#pageClosedTabs.has(tabId)) this.#noteClosedTab(dormant, reason);
+      const tabIds = [...this.#tabOrder];
+      const closedIndex = tabIds.indexOf(tabId);
+      const browserHadFocus = this.#tabHasFocus();
+      this.#dormantTabs.delete(tabId);
+      this.#removeTabOrder(tabId);
+      this.#forgetLocation(tabId);
+      this.#takeoverTabIds.delete(tabId);
+      this.#takeoverSignInTabIds.delete(tabId);
+      this.#userControlTabIds.delete(tabId);
+      this.#teachRecordings.delete(tabId);
+      this.#completeUserControlWaiters(tabId);
+      if (this.#activeTabId === tabId) {
+        this.#activeTabId =
+          tabIds.slice(closedIndex + 1).find((id) => this.#hasTab(id)) ??
+          tabIds
+            .slice(0, closedIndex)
+            .reverse()
+            .find((id) => this.#hasTab(id)) ??
+          null;
+        if (this.#activeTabId) {
+          const nextLive = this.#tabs.get(this.#activeTabId);
+          const nextDormant = this.#dormantTabs.get(this.#activeTabId);
+          if (nextLive) {
+            nextLive.focusOnVisible = browserHadFocus;
+            if (this.#visible) yield* this.#wake(nextLive);
+          } else if (nextDormant) {
+            nextDormant.focusOnVisible = browserHadFocus;
+            if (this.#visible) {
+              const woken = yield* Effect.exit(this.#materializeDormantTab(nextDormant.id));
+              if (Exit.isSuccess(woken)) yield* this.#wake(woken.value);
+            }
+          }
+        }
+      }
+      this.#syncAttachedView();
+      this.#emitChanged();
+      yield* this.#persistState();
+      return;
+    }
     const tab = this.#tabs.get(tabId);
     if (!tab) return;
     if (reason && !this.#pageClosedTabs.has(tabId)) this.#noteClosedTab(tab, reason);
-    const tabIds = [...this.#tabs.keys()];
+    const tabIds = [...this.#tabOrder];
     const closedIndex = tabIds.indexOf(tabId);
     const browserHadFocus = tab.focusedAtPageClose === true || this.#tabHasFocus();
     this.#unmountView(tab.view);
     this.#releaseScriptedDocument(tab);
     this.#tabs.delete(tabId);
+    this.#removeTabOrder(tabId);
     this.#forgetLocation(tabId);
     const signInSession = tab.popup ? undefined : tab.privateSession;
     const childDrains = [...this.#tabs.values()]
@@ -2298,17 +2570,24 @@ export class BrowserHost {
 
     if (this.#activeTabId === tabId) {
       this.#activeTabId =
-        (tab.openerTabId && this.#tabs.has(tab.openerTabId) ? tab.openerTabId : null) ??
-        tabIds.slice(closedIndex + 1).find((id) => this.#tabs.has(id)) ??
+        (tab.openerTabId && this.#hasTab(tab.openerTabId) ? tab.openerTabId : null) ??
+        tabIds.slice(closedIndex + 1).find((id) => this.#hasTab(id)) ??
         tabIds
           .slice(0, closedIndex)
           .reverse()
-          .find((id) => this.#tabs.has(id)) ??
+          .find((id) => this.#hasTab(id)) ??
         null;
       const active = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : undefined;
+      const activeDormant = this.#activeTabId ? this.#dormantTabs.get(this.#activeTabId) : undefined;
       if (active) {
         active.focusOnVisible = browserHadFocus;
         if (this.#visible) yield* this.#wake(active);
+      } else if (activeDormant) {
+        activeDormant.focusOnVisible = browserHadFocus;
+        if (this.#visible) {
+          const woken = yield* Effect.exit(this.#materializeDormantTab(activeDormant.id));
+          if (Exit.isSuccess(woken)) yield* this.#wake(woken.value);
+        }
       }
     }
     this.#syncAttachedView();
@@ -2357,10 +2636,17 @@ export class BrowserHost {
     this: BrowserHost,
     tabId: string,
   ): Effect.fn.Return<boolean, BrowserOperationError> {
-    const tab = this.#tabs.get(tabId);
+    let tab = this.#tabs.get(tabId);
+    if (!tab && this.#dormantTabs.has(tabId)) {
+      tab = yield* this.#materializeDormantTab(tabId).pipe(
+        Effect.mapError(() => browserFailure(new Error(sourceText("error.backend.browserTabNotFound")))),
+      );
+    }
     if (!tab) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
+    const wasPendingRestore = tab.pendingRestore !== undefined;
+    if (wasPendingRestore) yield* this.#wake(tab);
     tab.takeoverStartPage = currentPageWithoutQuery(tab);
-    const reloaded = yield* this.#leaveSilentPage(tabId);
+    const reloaded = wasPendingRestore ? false : yield* this.#leaveSilentPage(tabId);
     if (reloaded) yield* this.#reloadPage(tabId).pipe(Effect.timeoutOption(CRASH_RELOAD_TIMEOUT_MS), Effect.ignore);
     if (this.#tabs.get(tabId) !== tab || tab.closing)
       return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
@@ -2398,7 +2684,13 @@ export class BrowserHost {
     holder: BrowserUserControlHolder,
     pressedDuring: ReadonlyMap<string, string> | null,
   ): Effect.fn.Return<void, BrowserOperationError> {
-    const tab = this.#tabs.get(tabId);
+    let tab = this.#tabs.get(tabId);
+    if (!tab && this.#dormantTabs.has(tabId)) {
+      tab = yield* this.#materializeDormantTab(tabId).pipe(
+        Effect.mapError(() => browserFailure(new Error(sourceText("error.backend.browserTabNotFound")))),
+      );
+      yield* this.#wake(tab);
+    }
     if (!tab || tab.closing) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
     if (tab.secret) return yield* browserFailure(new Error(sourceText("error.backend.browserUserControlBusy")));
     this.#pressHolds.delete(tabId);
@@ -2421,12 +2713,31 @@ export class BrowserHost {
 
   #discardRecordingForPerson(tabId: string): Effect.Effect<void, BrowserOperationError> {
     const recordedAtStart = this.#recorder.isRecording(tabId);
+    const pendingRecordingOps = this.#recordingOpsPending.get(tabId) ?? 0;
+    const tab = this.#tabs.get(tabId);
+    const hasRunningAction = tab !== undefined && tab.pendingOperations > (tab.previewCapture ? 1 : 0);
+    if (!recordedAtStart && pendingRecordingOps === 0 && !hasRunningAction) return Effect.void;
     return this.#enqueue(
       tabId,
       () =>
         recordedAtStart || this.#recorder.isRecording(tabId) ? this.#recorder.discardWithVideo(tabId) : Effect.void,
       true,
     );
+  }
+
+  #withRecordingOp<A, E>(tabId: string, effect: Effect.Effect<A, E>): Effect.Effect<A, E> {
+    return Effect.suspend(() => {
+      this.#recordingOpsPending.set(tabId, (this.#recordingOpsPending.get(tabId) ?? 0) + 1);
+      return effect.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            const remaining = (this.#recordingOpsPending.get(tabId) ?? 1) - 1;
+            if (remaining <= 0) this.#recordingOpsPending.delete(tabId);
+            else this.#recordingOpsPending.set(tabId, remaining);
+          }),
+        ),
+      );
+    });
   }
 
   releaseUserControl(tabId: string): void {
@@ -2444,7 +2755,13 @@ export class BrowserHost {
     tabId: string,
     holder: BrowserUserControlHolder,
   ): Effect.fn.Return<void, BrowserOperationError> {
-    const tab = this.#tabs.get(tabId);
+    let tab = this.#tabs.get(tabId);
+    if (!tab && this.#dormantTabs.has(tabId)) {
+      tab = yield* this.#materializeDormantTab(tabId).pipe(
+        Effect.mapError(() => browserFailure(new Error(sourceText("error.backend.browserTabNotFound")))),
+      );
+      yield* this.#wake(tab);
+    }
     if (!tab || tab.closing) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
     if (tab.ownerAgentId === null || tab.privateSession)
       return yield* browserFailure(new Error(sourceText("error.backend.browserTeachUnavailable")));
@@ -3516,9 +3833,24 @@ export class BrowserHost {
     this: BrowserHost,
     input: BrowserVisibilityInput,
   ) {
+    if (input.visible) {
+      const tried = new Set<string>();
+      while (this.#activeTabId && !this.#tabs.has(this.#activeTabId) && this.#dormantTabs.has(this.#activeTabId)) {
+        const id = this.#activeTabId;
+        if (tried.has(id)) break;
+        tried.add(id);
+        const materialized = yield* Effect.exit(this.#materializeDormantTab(id));
+        if (Exit.isFailure(materialized)) logger.warn("Unable to restore the active browser tab");
+      }
+    }
     const active = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : undefined;
-    if (active) active.lastUsedAt = Date.now();
-    if (active && input.visible) yield* this.#wake(active);
+    if (active) {
+      active.lastUsedAt = Date.now();
+      if (input.visible) yield* this.#wake(active);
+    } else if (this.#activeTabId) {
+      const dormant = this.#dormantTabs.get(this.#activeTabId);
+      if (dormant) dormant.lastUsedAt = Date.now();
+    }
     yield* browserSync(() => {
       if (!input.visible && input.target !== undefined && input.target !== this.#target) return;
       const restoreRendererFocus = !input.visible && this.#attachedView?.webContents.isFocused();
@@ -3693,7 +4025,8 @@ export class BrowserHost {
     this: BrowserHost,
     tabId: string,
   ): Effect.fn.Return<BrowserPreview, BrowserOperationError> {
-    const tab = this.#tabs.get(tabId);
+    let tab = this.#tabs.get(tabId);
+    if (!tab && this.#dormantTabs.has(tabId)) tab = yield* this.#materializeDormantTab(tabId);
     if (!tab) return yield* browserFailure(new Error(`Unknown browser tab: ${tabId}`));
     if (tab.sleeping) {
       if (tab.sleeping.preview) return tab.sleeping.preview;
@@ -3914,6 +4247,7 @@ export class BrowserHost {
     reportDialog();
     return yield* Effect.gen({ self: this }, function* () {
       stopStream = yield* this.#startViewStream(tab, () => openStream(generation));
+      this.#syncFrameHolds();
       const stopOnce = () =>
         Effect.gen({ self: this }, function* () {
           tab.viewInvalidations.delete(invalidate);
@@ -3924,6 +4258,7 @@ export class BrowserHost {
           if (paused) yield* Fiber.await(paused);
           tab.engine.releaseViewButton();
           if (stopStream) yield* stopStream();
+          this.#syncFrameHolds();
         });
       if (invalidated) yield* stopOnce();
       return stopOnce;
@@ -4228,28 +4563,34 @@ export class BrowserHost {
       Effect.gen({ self: this }, function* () {
         const tabId = args.tabId;
         yield* browserSync(() => this.#requireToolTab(params, tabId));
-        yield* this.#enqueue(tabId, (tab, keepQueueBlocked) => {
-          this.#requireNoSecretDocument(tab, "Recording");
-          return Effect.gen({ self: this }, function* () {
-            const frameSize = recordingFrameSize(tab.environment);
-            yield* this.#recorder.start(tabId, tab.contents, frameSize);
-            if (!frameSize) return;
-            yield* boundEngineOperation(
-              tab,
-              tab.engine.setEnvironment(tab.environment),
-              10_000,
-              "Browser environment change timed out.",
-              keepQueueBlocked,
-            ).pipe(Effect.ignore);
-          });
-        });
+        yield* this.#withRecordingOp(
+          tabId,
+          this.#enqueue(tabId, (tab, keepQueueBlocked) => {
+            this.#requireNoSecretDocument(tab, "Recording");
+            return Effect.gen({ self: this }, function* () {
+              const frameSize = recordingFrameSize(tab.environment);
+              yield* this.#recorder.start(tabId, tab.contents, frameSize);
+              if (!frameSize) return;
+              yield* boundEngineOperation(
+                tab,
+                tab.engine.setEnvironment(tab.environment),
+                10_000,
+                "Browser environment change timed out.",
+                keepQueueBlocked,
+              ).pipe(Effect.ignore);
+            });
+          }),
+        );
         return textResult({ recording: true, tabId, limits: { durationMs: 300_000, bytes: 104_857_600 } });
       }),
     recording_stop: ({ args }, params) =>
       Effect.gen({ self: this }, function* () {
         const tabId = args.tabId;
         yield* browserSync(() => this.#requireToolTab(params, tabId));
-        const artifact = yield* this.#enqueue(tabId, () => this.#recorder.stop(tabId));
+        const artifact = yield* this.#withRecordingOp(
+          tabId,
+          this.#enqueue(tabId, () => this.#recorder.stop(tabId)),
+        );
         return textResult({
           artifact,
           ...(artifact.stoppedReason === "secret-entry" ? { note: RECORDING_ENDED_BEFORE_SECRET } : {}),
@@ -4279,6 +4620,7 @@ export class BrowserHost {
       Effect.gen({ self: this }, function* () {
         const tabId = args.tabId;
         yield* browserSync(() => this.#requireToolTab(params, tabId));
+        yield* this.#requireTab(tabId);
         const crashesAtStart = this.#tabs.get(tabId)?.crashes ?? 0;
         const crashed = () => (this.#tabs.get(tabId)?.crashes ?? 0) !== crashesAtStart;
         let evaluatedWhileLoading = false;
@@ -4389,7 +4731,7 @@ export class BrowserHost {
         const tabId = args.tabId;
         if (!this.#closingTabDrains.has(tabId))
           yield* browserSync(() => this.#requireToolTab(params, tabId, true, true));
-        const tab = this.#tabs.get(tabId);
+        const tab = this.#tabs.get(tabId) ?? this.#dormantTabs.get(tabId);
         if (tab) {
           logger.info("Agent closed a browser tab.", {
             tabId,
@@ -4441,6 +4783,17 @@ export class BrowserHost {
       yield* browserSync(() => this.#controls.begin(params, call));
       const run = runBrowserTool(this.#toolHandlers, call.tool, call, params, hooks);
       if (calledTabId === undefined || call.tool === "run_script") return { result: yield* run };
+      if (call.tool !== "close_tab") {
+        const dormant = this.#dormantTabs.get(calledTabId);
+        if (
+          dormant &&
+          this.#canUseToolTab(params, dormant) &&
+          !this.#takeoverTabIds.has(calledTabId) &&
+          !this.#userControlTabIds.has(calledTabId)
+        ) {
+          yield* this.#materializeDormantTab(calledTabId);
+        }
+      }
       return { result: yield* Effect.raceFirst(run, this.#pageCrashFailure(calledTabId)) };
     })
       .pipe(
@@ -4522,10 +4875,11 @@ export class BrowserHost {
       .map((listed): ToolTab => {
         const { elementNotes: _userNotes, ...tab } = listed;
         const hostTab = this.#tabs.get(tab.id);
+        const dormantTab = hostTab ? undefined : this.#dormantTabs.get(tab.id);
         const engine = hostTab?.engine;
         const scrubbed = engine ? { ...tab, title: engine.scrubText(tab.title), url: engine.scrubText(tab.url) } : tab;
-        const lastChat = hostTab?.lastToolChat;
-        const turns = hostTab?.activeToolTurns;
+        const lastChat = hostTab?.lastToolChat ?? dormantTab?.lastToolChat;
+        const turns = hostTab?.activeToolTurns ?? dormantTab?.pendingToolTurns;
         const working =
           otherChatTabIds.has(tab.id) ||
           (turns !== undefined && turns.size > (turns.has(params.threadId) ? 1 : 0)) ||
@@ -5046,6 +5400,8 @@ export class BrowserHost {
           );
         }
         this.#tabs.clear();
+        this.#dormantTabs.clear();
+        this.#tabOrder.length = 0;
         this.#locations.clear();
         this.#sharedLocations.clear();
         this.#alwaysLocations.clear();
@@ -5127,15 +5483,26 @@ export class BrowserHost {
 
   tabIdsInSession(tabSession: BrowserTabSession): string[] {
     const partition = browserTabPartition(tabSession);
-    return [...this.#tabs.values()]
-      .filter((tab) => tab.tabSession && browserTabPartition(tab.tabSession) === partition)
-      .map((tab) => tab.id);
+    const ids: string[] = [];
+    for (const id of this.#tabOrder) {
+      const tab = this.#tabs.get(id) ?? this.#dormantTabs.get(id);
+      if (tab?.tabSession && browserTabPartition(tab.tabSession) === partition) ids.push(tab.id);
+    }
+    return ids;
   }
 
   listTabSessions(): { tabId: string; tabSession: BrowserTabSession }[] {
-    return [...this.#tabs.values()].flatMap((tab) =>
-      tab.tabSession && !tab.closing ? [{ tabId: tab.id, tabSession: tab.tabSession }] : [],
-    );
+    const listed: { tabId: string; tabSession: BrowserTabSession }[] = [];
+    for (const id of this.#tabOrder) {
+      const tab = this.#tabs.get(id);
+      if (tab) {
+        if (tab.tabSession && !tab.closing) listed.push({ tabId: tab.id, tabSession: tab.tabSession });
+        continue;
+      }
+      const dormant = this.#dormantTabs.get(id);
+      if (dormant?.tabSession) listed.push({ tabId: dormant.id, tabSession: dormant.tabSession });
+    }
+    return listed;
   }
 
   readonly #agentTabSession = Effect.fn("BrowserHost.agentTabSession")(function* (
@@ -5839,7 +6206,8 @@ export class BrowserHost {
         return;
       }
       if (!isCloseBrowserTabShortcut(input)) {
-        if (input.type === "keyDown" && !MODIFIER_KEYS.has(input.key)) this.#notePersonPress(tab);
+        if (input.type === "keyDown" && !MODIFIER_KEYS.has(input.key) && !tab.engine.takeSentKeyPress())
+          this.#notePersonPress(tab);
         return;
       }
       event.preventDefault();
@@ -6098,6 +6466,7 @@ export class BrowserHost {
             tab.hasSharedBrowsingContext = true;
           }
           this.#tabs.set(popup.id, popup);
+          this.#addTabOrder(popup.id);
           this.#bindTabEvents(popup);
           tab.popupFailure = undefined;
           popup.focusOnVisible = this.#tabHasFocus();
@@ -6400,9 +6769,16 @@ export class BrowserHost {
         this.#frameHoldActive.delete(contents);
         continue;
       }
-      const recentlyUsed = Boolean(tab.activeToolTurns?.size) && (tab.frameHoldUntil ?? 0) > now;
-      const used = recentlyUsed || activelyDrivenByAgent(state, tab);
-      const hold = used && !tab.closing && !tab.view.getVisible() && !contents.getBackgroundThrottling();
+      const hasActiveWork = tab.pendingOperations > (tab.previewCapture ? 1 : 0);
+      const recentlyUsed =
+        (Boolean(tab.activeToolTurns?.size) || activelyDrivenByAgent(state, tab)) && (tab.frameHoldUntil ?? 0) > now;
+      const used = hasActiveWork || recentlyUsed;
+      const hold =
+        used &&
+        !tab.closing &&
+        !tab.view.getVisible() &&
+        !contents.getBackgroundThrottling() &&
+        !tab.engine.hasActiveScreencast;
       if (!hold) {
         this.#frameHolds.delete(contents);
         this.#frameHoldActive.delete(contents);
@@ -6418,33 +6794,55 @@ export class BrowserHost {
     this.#frameHolds.set(contents, hold);
     this.#frameHoldActive.add(contents);
     const keepHolding = () => {
-      if (contents.isDestroyed() || this.#frameHolds.get(contents) !== hold) return false;
+      if (
+        contents.isDestroyed() ||
+        this.#frameHolds.get(contents) !== hold ||
+        tab.closing ||
+        tab.view.getVisible() ||
+        contents.getBackgroundThrottling() ||
+        tab.engine.hasActiveScreencast
+      ) {
+        this.#frameHolds.delete(contents);
+        this.#frameHoldActive.delete(contents);
+        return false;
+      }
+      const hasActiveWork = tab.pendingOperations > (tab.previewCapture ? 1 : 0);
       const active =
-        activelyDrivenByAgent(this.#controls.state(), tab) ||
-        (Boolean(tab.activeToolTurns?.size) && (tab.frameHoldUntil ?? 0) > Date.now());
+        hasActiveWork ||
+        ((Boolean(tab.activeToolTurns?.size) || activelyDrivenByAgent(this.#controls.state(), tab)) &&
+          (tab.frameHoldUntil ?? 0) > Date.now());
       if (active) return true;
       this.#frameHolds.delete(contents);
       this.#frameHoldActive.delete(contents);
       return false;
     };
-    const pauseMs = () =>
-      Math.min(MAX_HELD_FRAME_PAUSE_MS, HELD_FRAME_PAUSE_MS * Math.max(1, this.#frameHoldActive.size));
+    const pauseMs = () => {
+      const base =
+        tab.pendingOperations > (tab.previewCapture ? 1 : 0) ? HELD_FRAME_PAUSE_MS : IDLE_HELD_FRAME_PAUSE_MS;
+      return Math.min(MAX_HELD_FRAME_PAUSE_MS, base * Math.max(1, this.#frameHoldActive.size));
+    };
     Effect.runFork(
-      this.#frameHoldLimit
-        .withPermits(1)(Effect.tryPromise(() => contents.capturePage(ONE_PIXEL)).pipe(Effect.ignore))
-        .pipe(
-          Effect.andThen(Effect.suspend(() => Effect.sleep(pauseMs()))),
-          Effect.repeat({ while: keepHolding }),
-          Effect.ensuring(
-            Effect.sync(() => {
-              if (this.#frameHolds.get(contents) === hold) {
-                this.#frameHolds.delete(contents);
-                this.#frameHoldActive.delete(contents);
-              }
-            }),
+      Effect.suspend(() => Effect.sleep(pauseMs())).pipe(
+        Effect.andThen(
+          Effect.suspend(() =>
+            keepHolding()
+              ? this.#frameHoldLimit.withPermits(1)(
+                  Effect.tryPromise(() => contents.capturePage(ONE_PIXEL)).pipe(Effect.ignore),
+                )
+              : Effect.void,
           ),
-          Effect.forkIn(scope, { startImmediately: true }),
         ),
+        Effect.repeat({ while: keepHolding }),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (this.#frameHolds.get(contents) === hold) {
+              this.#frameHolds.delete(contents);
+              this.#frameHoldActive.delete(contents);
+            }
+          }),
+        ),
+        Effect.forkIn(scope, { startImmediately: true }),
+      ),
     );
   }
 
@@ -6710,7 +7108,8 @@ export class BrowserHost {
   }
 
   readonly #requireTab = Effect.fn("BrowserHost.requireTab")(function* (this: BrowserHost, tabId: string) {
-    const tab = this.#tabs.get(tabId);
+    let tab = this.#tabs.get(tabId);
+    if (!tab && this.#dormantTabs.has(tabId)) tab = yield* this.#materializeDormantTab(tabId);
     if (!tab) return yield* browserFailure(new Error(`Unknown browser tab: ${tabId}`));
     yield* this.#wake(tab);
     tab.lastUsedAt = Date.now();
@@ -6721,6 +7120,16 @@ export class BrowserHost {
   #requireToolTab(params: DynamicToolCallParams, tabId: string, dialogTool = false, closing = false): void {
     const tab = this.#liveTab(tabId);
     if (!tab) {
+      const dormant = this.#dormantTabs.get(tabId);
+      if (dormant) {
+        if (!this.#canUseToolTab(params, dormant)) throw new Error(`Unknown browser tab: ${tabId}`);
+        if (this.#takeoverTabIds.has(tabId)) throw new Error(`Browser tab is under user takeover: ${tabId}`);
+        if (this.#userControlTabIds.has(tabId)) throw new BrowserUserControlHeld(tabId);
+        dormant.lastToolChat = { threadId: params.threadId, at: Date.now() };
+        dormant.pendingToolTurns ??= new Map();
+        dormant.pendingToolTurns.set(params.threadId, params.turnId);
+        return;
+      }
       const closed = this.#pageClosedTabs.get(tabId);
       if (closed && this.#canUseToolTab(params, { ...closed, id: tabId }))
         throw new Error(CLOSED_TAB_ERRORS[closed.reason](tabId));
@@ -6754,12 +7163,22 @@ export class BrowserHost {
     const ownerAgentId = params.ownerAgentId ?? null;
     if (tab.ownerThreadId === params.threadId) return tab.ownerAgentId === null || tab.ownerAgentId === ownerAgentId;
     if (tab.ownerAgentId === null || tab.ownerAgentId !== ownerAgentId) return false;
-    if ((tab.sharedThreadIds ?? this.#tabs.get(tab.id)?.sharedThreadIds)?.has(params.threadId)) return true;
+    if (
+      (
+        tab.sharedThreadIds ??
+        this.#tabs.get(tab.id)?.sharedThreadIds ??
+        this.#dormantTabs.get(tab.id)?.sharedThreadIds
+      )?.has(params.threadId)
+    )
+      return true;
     if (chatOf(params.threadId)?.agentId !== ownerAgentId) return false;
     return tab.ownerThreadId === null || chatOf(tab.ownerThreadId)?.agentId === ownerAgentId;
   }
 
-  #noteClosedTab(tab: BrowserHostTab, reason: ClosedTabReason): void {
+  #noteClosedTab(
+    tab: Pick<BrowserHostTab, "id" | "requestedUrl" | "ownerThreadId" | "ownerAgentId" | "sharedThreadIds">,
+    reason: ClosedTabReason,
+  ): void {
     if (tab.ownerThreadId === null && tab.ownerAgentId === null) return;
     if (reason === "page")
       logger.info("A page closed its own browser tab.", { tabId: tab.id, host: logUrlHost(tab.requestedUrl) });
@@ -6783,17 +7202,35 @@ export class BrowserHost {
 
   toolCanUseTab(params: DynamicToolCallParams, tabId: string, access?: "use"): boolean {
     const tab = this.#liveTab(tabId);
-    if (!tab || !this.#canUseToolTab(params, tab)) return false;
-    if (access === "use") this.#noteToolTurn(tab, params);
+    if (tab) {
+      if (!this.#canUseToolTab(params, tab)) return false;
+      if (access === "use") this.#noteToolTurn(tab, params);
+      return true;
+    }
+    const dormant = this.#dormantTabs.get(tabId);
+    if (!dormant || !this.#canUseToolTab(params, dormant)) return false;
+    if (access === "use") {
+      dormant.pendingToolTurns ??= new Map();
+      dormant.pendingToolTurns.set(params.threadId, params.turnId);
+    }
     return true;
   }
 
   shareTab(tabId: string, target: { agentId: string; threadId: string }): void {
     const tab = this.#tabs.get(tabId);
-    if (!tab || tab.closing || tab.privateSession || tab.ownerAgentId === null) return;
-    if (tab.ownerAgentId !== target.agentId || tab.ownerThreadId === target.threadId) return;
-    if (tab.sharedThreadIds?.has(target.threadId)) return;
-    tab.sharedThreadIds = (tab.sharedThreadIds ?? new Set()).add(target.threadId);
+    if (tab) {
+      if (tab.closing || tab.privateSession || tab.ownerAgentId === null) return;
+      if (tab.ownerAgentId !== target.agentId || tab.ownerThreadId === target.threadId) return;
+      if (tab.sharedThreadIds?.has(target.threadId)) return;
+      tab.sharedThreadIds = (tab.sharedThreadIds ?? new Set()).add(target.threadId);
+      this.#schedulePersist();
+      return;
+    }
+    const dormant = this.#dormantTabs.get(tabId);
+    if (!dormant || dormant.ownerAgentId === null) return;
+    if (dormant.ownerAgentId !== target.agentId || dormant.ownerThreadId === target.threadId) return;
+    if (dormant.sharedThreadIds?.has(target.threadId)) return;
+    dormant.sharedThreadIds = (dormant.sharedThreadIds ?? new Set()).add(target.threadId);
     this.#schedulePersist();
   }
 
@@ -6804,14 +7241,22 @@ export class BrowserHost {
   unshareThread(threadId: string): void {
     let changed = false;
     for (const tab of this.#tabs.values()) changed = tab.sharedThreadIds?.delete(threadId) === true || changed;
+    for (const dormant of this.#dormantTabs.values())
+      changed = dormant.sharedThreadIds?.delete(threadId) === true || changed;
     if (changed) this.#schedulePersist();
   }
 
   agentTab(tabId: string, agentId: string): { title: string; url: string } | null {
     const tab = this.#tabs.get(tabId);
-    if (!tab || tab.closing || tab.contents.isDestroyed() || tab.ownerAgentId !== agentId) return null;
-    const { title, url } = toPublicTab(tab);
-    return { title: tab.engine.scrubText(title), url: tab.engine.scrubText(url) };
+    if (tab) {
+      if (tab.closing || tab.contents.isDestroyed() || tab.ownerAgentId !== agentId) return null;
+      const { title, url } = toPublicTab(tab);
+      return { title: tab.engine.scrubText(title), url: tab.engine.scrubText(url) };
+    }
+    const dormant = this.#dormantTabs.get(tabId);
+    if (!dormant || dormant.ownerAgentId !== agentId) return null;
+    const { title, url } = this.#toPublicDormantTab(dormant);
+    return { title, url };
   }
 
   readonly #startViewStream = Effect.fn("BrowserHost.startViewStream")(function* (
@@ -7120,24 +7565,45 @@ export class BrowserHost {
   );
 
   readonly #persistState = Effect.fn("BrowserHost.persistState")(function* (this: BrowserHost) {
-    const saved = [...this.#tabs.values()].filter(
-      (tab) => !tab.closing && !tab.contents.isDestroyed() && !tab.privateSession,
-    );
+    const savedTabs: StoredBrowserStateV2<StoredBrowserEnvironment>["tabs"] = [];
+    for (const id of this.#tabOrder) {
+      const tab = this.#tabs.get(id);
+      if (tab) {
+        if (tab.closing || tab.contents.isDestroyed() || tab.privateSession) continue;
+        savedTabs.push({
+          id: tab.id,
+          url: tab.secret?.origin ?? persistentBrowserUrl(currentTabUrl(tab), { popup: tab.popup }),
+          ownerThreadId: tab.ownerThreadId,
+          ownerAgentId: tab.ownerAgentId,
+          environment: storedBrowserEnvironment(tab.environment),
+          ...storedSessionFields(tab.tabSession),
+          ...(tab.sharedThreadIds?.size ? { sharedThreadIds: [...tab.sharedThreadIds] } : {}),
+          ...(tab.openedByPerson ? { openedBy: "person" as const } : {}),
+          ...(tab.kept ? { kept: true as const } : {}),
+        });
+        continue;
+      }
+      const dormant = this.#dormantTabs.get(id);
+      if (!dormant) continue;
+      savedTabs.push({
+        id: dormant.id,
+        url: persistentBrowserUrl(dormant.requestedUrl, { popup: false }),
+        ownerThreadId: dormant.ownerThreadId,
+        ownerAgentId: dormant.ownerAgentId,
+        environment: storedBrowserEnvironment(dormant.environment),
+        ...storedSessionFields(dormant.tabSession),
+        ...(dormant.sharedThreadIds?.size ? { sharedThreadIds: [...dormant.sharedThreadIds] } : {}),
+        ...(dormant.openedByPerson ? { openedBy: "person" as const } : {}),
+        ...(dormant.kept ? { kept: true as const } : {}),
+      });
+    }
     const scriptedSites = this.#scriptedSites();
     const state: StoredBrowserStateV2<StoredBrowserEnvironment> = {
       version: 2,
-      activeTabId: saved.some((tab) => tab.id === this.#activeTabId) ? this.#activeTabId : (saved[0]?.id ?? null),
-      tabs: saved.map((tab) => ({
-        id: tab.id,
-        url: tab.secret?.origin ?? persistentBrowserUrl(currentTabUrl(tab), { popup: tab.popup }),
-        ownerThreadId: tab.ownerThreadId,
-        ownerAgentId: tab.ownerAgentId,
-        environment: storedBrowserEnvironment(tab.environment),
-        ...storedSessionFields(tab.tabSession),
-        ...(tab.sharedThreadIds?.size ? { sharedThreadIds: [...tab.sharedThreadIds] } : {}),
-        ...(tab.openedByPerson ? { openedBy: "person" as const } : {}),
-        ...(tab.kept ? { kept: true as const } : {}),
-      })),
+      activeTabId: savedTabs.some((tab) => tab.id === this.#activeTabId)
+        ? this.#activeTabId
+        : (savedTabs[0]?.id ?? null),
+      tabs: savedTabs,
       ...(scriptedSites.length === 0 ? {} : { scriptedSites }),
     };
     yield* this.#persistLock.withPermit(
