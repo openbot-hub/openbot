@@ -1651,6 +1651,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
     }
     this.#turnContext.rememberUserLanguage(thread.id, params);
+    if (isRecord(params) && Array.isArray(params.input)) this.#turnContext.noteSteer(thread.id, params.input);
     this.#addUserMessage(turn, withoutTurnContext(prompt.message));
     return { turn: { id: turn.id, status: "inProgress" }, turnId: turn.id };
   });

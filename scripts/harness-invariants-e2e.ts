@@ -660,7 +660,7 @@ const CASES: readonly CheckCase[] = [
       );
       assert.equal(
         openbotNamespace?.tools.some((tool) => tool.name === "tool_describe"),
-        false,
+        true,
       );
 
       const catalogByName = new Map(BUILTIN_TOOL_CATALOG.map((entry) => [entry.name, entry]));

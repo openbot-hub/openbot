@@ -433,11 +433,15 @@ export const BROWSER_TOOL_DEFINITIONS = [
         .describe("Card targets (same shape as number; use expiry or expMonth+expYear)."),
       payment: z
         .strictObject({
-          amountUsd: z.number(),
-          item: z.string(),
+          amountUsd: z
+            .number()
+            .describe("Final total incl. tax, shipping, fees; convert other currencies and round up."),
+          item: z.string().describe("What the user buys, in the user's language."),
         })
         .optional()
-        .describe("Final total (omit only if none shown)."),
+        .describe(
+          "Never split or lower amount; a corrected refill on the same page counts once. Omit only if no total shown.",
+        ),
       timeoutMs: timeout,
     }),
   }),
@@ -613,7 +617,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
   browserTool({
     name: "run_script",
     description:
-      "Run sandboxed JS on one tab (<=200 steps, default 60s) and return final snapshot. Await: navigate, click, type, press, hover, scroll, selectOption, fillDate, setChecked, waitFor, sleep, evaluate (page JSON), snapshot, declareCommits/enteringCommit/notCommitted/confirmCommit, saveAndReadBack, step. Target: CSS, role(r,name?), text(s), or object (.nth(i)). On possibleCommit, read back before retry. log(...); return JSON.",
+      "Run sandboxed JS on one tab (<=200 steps, default 60s; no network/files/require/process) and return final snapshot. Await: navigate(url), click(target, opts?), type(target, text, opts?), press(key, target?), hover(target), scroll(deltaY, target?), selectOption(target, values), fillDate(target, isoDate, format?, opts?), setChecked(target, checked), waitFor(text|cond|fn), sleep(ms), evaluate(expr|fn) (page JSON), snapshot(), declareCommits(names, settings?), enteringCommit(name), notCommitted(name), confirmCommit(kind?), saveAndReadBack({ save, read, wanted, freeText? }), step({ action, ...fields }). Target: CSS, role(role, name?), text(s), or object (.nth(i)). Failed helpers throw; earlier steps stay done. On possibleCommit, read back before retry. log(...); return JSON.",
     shape: {
       tabId,
       script: requiredString(BROWSER_SCRIPT_MAX_CHARS).describe(

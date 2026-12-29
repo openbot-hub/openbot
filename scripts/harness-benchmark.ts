@@ -83,7 +83,6 @@ const typicalOptions = (provider: AgentSummary["provider"]): DeveloperInstructio
   agentCursorDrawn: true,
   mcpApps: true,
   deferredMcpServers: ["github", "linear", "notion"],
-  httpMcpServers: true,
   storedMemoryCount: 8,
   memoriesInTurns: true,
   teammatesInTurns: true,

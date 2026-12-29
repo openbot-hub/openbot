@@ -180,7 +180,7 @@ function toolDefinitions(catalog: typeof BUILTIN_TOOL_CATALOG) {
     },
     {
       name: "tool_describe",
-      description: "Load up to 10 tool schemas.",
+      description: "Load up to 10 tool schemas and guidance.",
       shape: describeShape,
     },
     {
@@ -298,7 +298,7 @@ function mcpCatalogTools(catalog: typeof BUILTIN_TOOL_CATALOG): Map<string, Dyna
 
 const mcpCatalogs = new Map<typeof BUILTIN_TOOL_CATALOG, ReturnType<typeof mcpCatalogTools>>();
 
-const OWN_SEARCH_TOOLS: ReadonlySet<string> = new Set(["tool_search", "tool_describe"]);
+const OWN_SEARCH_TOOLS: ReadonlySet<string> = new Set(["tool_search"]);
 
 export function withCatalogTools(
   namespaces: readonly DynamicToolNamespace[],

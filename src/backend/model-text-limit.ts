@@ -26,10 +26,9 @@ export function splitsSurrogatePair(text: string, index: number): boolean {
   return before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff;
 }
 
-export function capHeadTailText(text: string, maxChars: number, label?: string): string {
+export function capHeadTailText(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
-  const prefix = label ? `${label}: ` : "";
-  const notice = (omitted: number) => `\n...[${prefix}truncated ${omitted} chars]...\n`;
+  const notice = (omitted: number) => `\n...[truncated ${omitted} chars]...\n`;
   const reserve = notice(text.length).length;
   if (maxChars <= reserve) {
     const end = Math.max(0, maxChars);

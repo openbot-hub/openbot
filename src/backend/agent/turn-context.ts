@@ -10,6 +10,7 @@ import {
   type MemoryContext,
   memoryContextUpdate,
   type SectionTeammates,
+  SHARED_COMPUTERS_START,
   savedLoginsUpdate,
   sectionTeammatesUpdate,
 } from "./developer-instructions";
@@ -77,6 +78,19 @@ export class TurnContext {
   rememberUserLanguage(threadId: string, params: unknown): void {
     if (isDynamicRecord(params) && isString(params.userLanguageSample) && params.userLanguageSample.length > 0)
       this.#userLanguageSamples.set(threadId, params.userLanguageSample);
+  }
+
+  noteSteer(threadId: string, input: readonly unknown[]): void {
+    if (
+      input.some(
+        (item) =>
+          isDynamicRecord(item) &&
+          item.type === "text" &&
+          isString(item.text) &&
+          item.text.includes(SHARED_COMPUTERS_START),
+      )
+    )
+      this.#sharedComputers.set(threadId, SHARED_COMPUTERS_START);
   }
 
   take(threadId: string, params: unknown, command = false): string[] {

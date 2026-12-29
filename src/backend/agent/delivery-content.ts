@@ -1266,7 +1266,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   if (delivery.sender.kind === "user" && /https:\/\/meet\.google\.com\//iu.test(delivery.text))
     text = `${MEET_LINK_NOTE}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   if (delivery.sender.kind === "user" && sources.sharedComputers?.length)
-    text = `${userComputerTurnNote(sources.sharedComputers)}\n\n${text}`;
+    text = `${userComputerTurnNote(sources.sharedComputers, sources.sender?.name, true)}\n\n${text}`;
   if (sources.answeredWorkflowStep)
     text = `${answeredWorkflowStepNote(sources.answeredWorkflowStep, snapshot.messages, agentNames)}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   if (sources.closedQuestions?.length) text = `${closedQuestionsNote(sources.closedQuestions)}\n\n${text}`;

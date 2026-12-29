@@ -740,15 +740,17 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   (`SESSION_RELOAD_NOTE`): no server restarted, and the agent's teammates and OpenBot tasks still run.
   Antigravity puts its notice after this note and asks the agent to check the status, so the note also
   says not to ask the teammates for their status because of the notice (#40339).
-- An ACP client keeps one idle session open for 5 minutes. An OpenCode chat with Computer Use has its own
-  process, so with one idle session, two agents in turn started OpenCode again at each message
-  (#41841). The OpenCode client counts these chats apart and keeps the last 3 open for the same
-  5 minutes (`ACP_IDLE_COMPUTER_USE_PROCESS_LIMIT`). When the memory of a server is low,
-  `releaseExtraIdleThreads` closes all but the newest idle session.
+- An ACP client keeps up to 4 idle sessions open for 15 minutes (`ACP_IDLE_SESSION_LIMIT`,
+  `ACP_SESSION_IDLE_RELEASE_MS`). An OpenCode chat with Computer Use has its own process, so the
+  OpenCode client counts these chats apart and keeps the last 3 open for the same 15 minutes
+  (`ACP_IDLE_COMPUTER_USE_PROCESS_LIMIT`, #41841). Claude keeps up to 4 idle threads for 15 minutes
+  (55 minutes when the prompt cache TTL is 1 hour). Pi keeps up to 4 idle threads for 30 minutes.
+  When the memory of a server is low, `releaseExtraIdleThreads` closes all but the newest idle session.
 - One Codex app server holds every thread of its account, and stops the MCP servers of a thread only
   when it unloads that thread. `CodexIdleSessions` (`src/backend/agent/codex-idle-sessions.ts`)
-  releases an agent session 5 minutes after its last turn ends. When a turn ends, it releases at once
-  each idle session of the same app server except the newest one. `ThreadLifecycle.releaseIdleSession`
+  releases an agent session 15 minutes after its last turn ends (`CODEX_SESSION_IDLE_RELEASE_MS`).
+  When a turn ends, it keeps up to 4 newest idle sessions of the same app server and releases the
+  older ones at once (`CODEX_IDLE_SESSION_LIMIT`). `ThreadLifecycle.releaseIdleSession`
   keeps a session whose agent has a running, starting or compacting turn, a pending approval,
   question or browser takeover, or whose thread has a background terminal (`thread/backgroundTerminals/list`). It drops
   the routing before it sends `thread/unsubscribe`, so the next turn sends `thread/resume` after the
@@ -756,7 +758,7 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   default) with no activity. That unload ends the thread's unified exec processes and its MCP servers.
   When an MCP server is switched off, edited or removed while a turn runs or starts, the session keeps its old copy
   (`ThreadLifecycle.holdsRetiredApp`). `CodexIdleSessions` then releases that session 15 s after the turn ends, and
-  not after 5 minutes. A background terminal or a working subagent still holds it, and OpenBot checks again every
+  not after 15 minutes. A background terminal or a working subagent still holds it, and OpenBot checks again every
   15 s, so the old copy stops soon after that work ends and not before it (#42916).
   An agent delete sends `thread/archive` after the unsubscribe: Codex ends the thread before it answers,
   so Windows can remove the workspace (#6266).
@@ -1409,7 +1411,7 @@ other agents of the provider; the update runs at the first moment with no turn. 
 that moment also starts the hold, in one step. Background work also makes the update wait, for 4 hours at
 most (`PROVIDER_BACKGROUND_WORK_WAIT_MS`). For Claude, this includes the time between the end of the last
 background task and the turn that Claude starts to report it (`awaitsResultTurn`, #22005). If that turn does
-not come, the idle release closes the thread after 5 minutes and the wait ends. When an update still cuts
+not come, the idle release closes the thread after 15 minutes and the wait ends. When an update still cuts
 such a turn, the next message tells the agent which work it lost. No turn may start on that provider until the new client is ready: the drain
 scheduler skips an agent whose provider reports `isReplacingCli`, before it can reschedule the
 delivery, and `onProviderResumed` schedules the held deliveries when the replacement ends, after a
@@ -2328,7 +2330,7 @@ refreshes the token when its session opens. When Google refuses it, 1.5.4 answer
 ACP's `authRequired` error and opens no browser; the flavor's `authRequiredSignsOut` then reports the
 sign-out. Runtime installation alone does not confirm authentication.
 A session process that already runs keeps its access token, so it still answers while each new process
-refuses. A process that refused never recovers. OpenBot closes an idle session after 5 minutes, so a
+refuses. A process that refused never recovers. OpenBot closes an idle session after 15 minutes, so a
 routine run and also a chat message can need a new process. When a new process refuses, OpenBot reads
 the log of that process (`sessionSignInRefusal`, by its process ID) before it asks the main connection
 (#30384):
@@ -3334,7 +3336,7 @@ got this refusal until OpenBot restarted. With a process for each session, a fai
 release and a reopen stop that process, and a new one loads the session with its history. Checked
 with Copilot CLI 1.0.127 and 1.0.129 on Linux; not checked on Windows. Each open Copilot chat costs
 one process (about 110 MB with one short chat, 1.0.129), and opening a saved chat takes about 1 second instead of 0.5 seconds.
-`ACP_IDLE_SESSION_LIMIT` keeps one idle session open. After an error that a process gives until it
+`ACP_IDLE_SESSION_LIMIT` keeps up to 4 idle sessions open. After an error that a process gives until it
 restarts (`refusesUntilRestart`), the next message of that chat gets a new process.
 When that process exits in the middle of an answer, the answer continues one time by itself, as with a
 shared process (`continuesCutSessionProcess`). `scripts/acp-flavor-e2e.ts` and

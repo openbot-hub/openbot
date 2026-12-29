@@ -797,7 +797,8 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: START_TASK_TOOL,
-    description: "Start a background task thread; final reply reports here.",
+    description:
+      "Start a background task thread; final reply reports here. The brief must stand alone: the task does not see this chat.",
     shape: startTaskToolSchema.shape,
   },
   {
@@ -862,13 +863,13 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "acknowledge_request",
     description:
-      'Only when plan card is enabled in instructions: show plan card first for >1 min work and wait (not quick/small/routine/teammate/approved work or external chats; user language). Result: {"status":"answered","actionId":"start"|"alternative"|"cancel"|"_text"} or skipped/expired.',
+      'Only when plan card is enabled in instructions: show plan card first for >1 min work and wait (not quick/small/routine/teammate/approved work or external chats; user language). Result: {"status":"answered","actionId":"start"|"alternative"|"cancel"|"_text"}, skipped, or expired. skipped/expired: do not start.',
     shape: acknowledgeRequestToolSchema.shape,
   },
   {
     name: "ask_ui",
     description:
-      'Show a confirm card with optional Markdown preview and 1-4 buttons and wait (facts in reply, questions in ask_user). Result: {"status":"answered","actionId","values"} (or "_text"+"text"), skipped, or expired. Skip is built in (never add Hold/Later/Cancel; name refusals after the action, never danger). Owner/admin only for danger/confirm. Ids: 1-64 [A-Za-z0-9_.:-], no leading _.',
+      'Show a confirm card with optional Markdown preview and 1-4 buttons and wait (facts in reply, questions in ask_user). For an editable draft, add an action with id edit_preview; the result returns the edited preview. Result: {"status":"answered","actionId","values"} (or "_text"+"text"), skipped, or expired. skipped/expired: do not act. Skip is built in (never add Hold/Later/Cancel; name refusals after the action, never danger). Owner/admin only for danger/confirm. Ids: 1-64 [A-Za-z0-9_.:-], no leading _.',
     shape: askUiToolSchema.shape,
   },
   {
@@ -961,7 +962,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
       regression: z.enum(BUG_REPORT_REGRESSIONS).optional(),
       verification: z
         .enum(["observed", "reproduced", "at_risk", "external", "uncertain"])
-        .describe("observed|reproduced|at_risk|external|uncertain.")
+        .describe("observed: direct mismatch; reproduced: after safe check; at_risk: crash or possible lost work.")
         .optional(),
       operation: z.string().max(80).describe("Failed OpenBot tool name.").optional(),
       found_by: z.enum(FEEDBACK_FINDERS).optional(),

@@ -2212,7 +2212,6 @@ export class ThreadLifecycle {
       sectionTeammates: section,
       homeSkills,
       workspaceSkills,
-      httpMcpServers: mcpServers.some((config) => config.transport === "http"),
       mcpApps: mcpServers.some((config) => config.id !== COMPUTER_USE_MCP_SERVER_ID),
       higgsfieldApp: mcpServers.some(isHiggsfieldServer),
       deferredMcpServers:

@@ -2332,6 +2332,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           yield* turn.steerLock.withPermit(
             this.#steerByPrompt(thread, turn, blocks, isRecord(params) && params.steerDuringCommand === true),
           );
+        if (isRecord(params) && Array.isArray(params.input)) this.#turnContext.noteSteer(threadId, params.input);
         turn.lastActivityAt = Date.now();
         turn.modelRetries = 0;
         return yield* providerSync(() => decoder({ turnId: turn.id }));

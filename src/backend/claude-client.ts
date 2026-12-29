@@ -1376,7 +1376,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly threadOpen = (externalThreadId: string): boolean => this.#threads.has(externalThreadId);
   readonly #threads = new IdleThreadPool<ThreadRuntime, ThreadConfig>({
     scope: () => this.#scope,
-    releaseAfterMs: CLAUDE_THREAD_IDLE_RELEASE_MS,
+    releaseAfterMs: (runtime) => this.#idleReleaseMs(runtime),
     idleLimit: CLAUDE_IDLE_THREAD_LIMIT,
     canRelease: (runtime) => claudeReleasePolicy(runtime) === "idle",
     snapshot: (runtime) => runtime.config,
@@ -1879,8 +1879,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     yield* this.#threads.wake(threadId).pipe(toProviderClientOperationError);
     const runtime = this.#threads.get(threadId);
     if (!runtime || runtime.activeTurn) return;
-    if (lost.joinsNextTurn && !this.#lostWork.delete(threadId)) return;
     yield* this.#disablePromptSuggestions(runtime);
+    if (this.#threads.get(threadId) !== runtime || runtime.activeTurn) return;
+    if (lost.joinsNextTurn && !this.#lostWork.delete(threadId)) return;
     runtime.endedTaskTurns = [...runtime.endedTaskTurns, ...lost.work.origins];
     const turnId = randomUUID();
     const turn = this.#beginTurn(runtime, turnId, true);
@@ -3567,13 +3568,18 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this: ClaudeAgentClient,
     runtime: ThreadRuntime,
   ): Effect.fn.Return<void> {
-    const planned = this.#planPromptSuggestionsPatch(runtime, false);
-    if (!planned) return;
-    const applied = yield* providerCall(() => runtime.query.applyFlagSettings(planned.patch)).pipe(
-      Effect.as(true),
-      Effect.catch(() => Effect.succeed(false)),
+    yield* runtime.modelChanges.withPermit(
+      Effect.gen({ self: this }, function* () {
+        if (runtime.activeTurn || this.#threads.get(runtime.id) !== runtime) return;
+        const planned = this.#planPromptSuggestionsPatch(runtime, false);
+        if (!planned) return;
+        const applied = yield* providerCall(() => runtime.query.applyFlagSettings(planned.patch)).pipe(
+          Effect.as(true),
+          Effect.catch(() => Effect.succeed(false)),
+        );
+        if (applied) runtime.appliedPromptSuggestions = planned.next;
+      }),
     );
-    if (applied) runtime.appliedPromptSuggestions = planned.next;
   });
 
   readonly #applyTurnSettings = Effect.fn("ClaudeAgentClient.applyTurnSettings")(function* (
@@ -3961,6 +3967,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const runtime = yield* providerSync(() => this.#requireThread(threadId));
     if (runtime.activeTurn) return yield* providerFailure(this.#turnActiveError(runtime.activeTurn));
     yield* this.#disablePromptSuggestions(runtime);
+    if (runtime.activeTurn) return yield* providerFailure(this.#turnActiveError(runtime.activeTurn));
+    if (this.#threads.get(threadId) !== runtime) return yield* this.#stoppedBeforeStart();
     runtime.contextRequest += 1;
     const turnId = randomUUID();
     const turn = this.#beginTurn(runtime, turnId, false);
@@ -4548,6 +4556,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const interrupts = !waitsForRunningTools && turn.personRequests === 0 && turn.toolCalls.size === 0;
     if (interrupts && turn.modelStep === "reply") turn.heldSteers.push(steer);
     else this.#pushSteer(runtime, steer, interrupts && turn.modelStep === "working" && !runtime.compacting);
+    if (isRecord(params) && Array.isArray(params.input)) this.#turnContext.noteSteer(threadId, params.input);
     return { turnId: turn.id };
   });
 
@@ -5962,38 +5971,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       return;
     }
     if (runtime.unreadSteers.size > 0) this.#threads.awaitOwnTurn(runtime);
-    else yield* this.#markThreadIdle(runtime);
+    else yield* this.#threads.markIdle(runtime);
   });
 
-  #idleReleaseMs(threadId: string): number {
-    const cacheTtl = this.promptCacheTtlMs(threadId);
+  #idleReleaseMs(runtime: ThreadRuntime): number {
+    const cacheTtl = this.promptCacheTtlMs(runtime.id);
     return cacheTtl !== null && cacheTtl >= CLAUDE_ONE_HOUR_CACHE_TTL_MS
       ? CLAUDE_ONE_HOUR_CACHE_IDLE_RELEASE_MS
       : CLAUDE_THREAD_IDLE_RELEASE_MS;
   }
-
-  readonly #markThreadIdle = Effect.fn("ClaudeAgentClient.markThreadIdle")(function* (
-    this: ClaudeAgentClient,
-    runtime: ThreadRuntime,
-  ) {
-    yield* this.#threads.markIdle(runtime);
-    const releaseAfterMs = this.#idleReleaseMs(runtime.id);
-    if (
-      releaseAfterMs <= CLAUDE_THREAD_IDLE_RELEASE_MS ||
-      runtime.idleRelease === null ||
-      this.#threads.get(runtime.id) !== runtime
-    )
-      return;
-    clearTimeout(runtime.idleRelease);
-    runtime.idleRelease = setTimeout(() => {
-      runtime.idleRelease = null;
-      if (this.#threads.get(runtime.id) !== runtime) return;
-      Effect.runFork(
-        this.#threads.releaseWhere((candidate) => candidate === runtime && claudeReleasePolicy(candidate) === "idle"),
-      );
-    }, releaseAfterMs);
-    runtime.idleRelease.unref?.();
-  });
 
   #createOpenBotServers(threadId: string, channelTools: boolean) {
     const call = (namespace: string, name: string, args: unknown, signal?: AbortSignal) => {

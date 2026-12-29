@@ -1703,6 +1703,8 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         this.#linuxSandboxTurns.add(turnKey);
         this.#checkLinuxSandbox(params.threadId, turn.id, params.cwd);
       }
+    } else if (method === "turn/steer") {
+      if (Array.isArray(params.input)) this.#turnContext.noteSteer(params.threadId, params.input);
     } else if (method === "thread/resume") {
       this.#turnContext.set(params.threadId, params, true);
       this.#silentThreads.delete(params.threadId);

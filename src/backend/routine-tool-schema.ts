@@ -89,7 +89,8 @@ export const routineMissedPolicyUpdateZodSchema = z
 
 export const routineRunPlaceZodSchema = z.enum(ROUTINE_RUN_PLACES).describe("chat (default) or thread.");
 
-const ROUTINE_CHECK_SCRIPT_RULE = 'Workspace script; last line {"wakeAgent":false} skips run.';
+const ROUTINE_CHECK_SCRIPT_RULE =
+  'Executable file name in workspace scripts/ (Windows: .exe .cmd .bat .ps1); last line {"wakeAgent":false} skips the run. Own routines only.';
 
 const routineCheckScriptNameZodSchema = z
   .string()
@@ -102,7 +103,7 @@ export const routineCheckScriptZodSchema = routineCheckScriptNameZodSchema.descr
 export const routineCheckScriptUpdateZodSchema = routineCheckScriptNameZodSchema
   .or(z.literal(""))
   .nullable()
-  .describe("Workspace script; null removes.");
+  .describe("Executable file name in workspace scripts/; null removes.");
 
 export const webhookEventTypeZodSchema = z
   .string()

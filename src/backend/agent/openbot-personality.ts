@@ -121,6 +121,10 @@ export function openBotOpeningPersonality(
   return `${openBotIdentity(name, title)} ${styleDefaultsLead(instructionsFileName)} ${OPENBOT_CORE_VOICE} ${STYLE_PROGRESS[style]}`;
 }
 
+export function openBotProgressRule(style: ResponseStyle): string {
+  return STYLE_PROGRESS[style];
+}
+
 export function openBotPlanRule(style: ResponseStyle): string {
   return STYLE_PLAN[style];
 }

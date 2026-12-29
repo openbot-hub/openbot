@@ -91,7 +91,11 @@ export const dashboardPageToolSchema = z.strictObject({
   sources: z.array(z.string().max(DASHBOARD_PAGE_LIMITS.source)).max(DASHBOARD_PAGE_LIMITS.sources).optional(),
   routineId: z.string().nullable().optional(),
   icon: z.enum(DASHBOARD_PAGE_ICONS).nullable().optional(),
-  password: z.string().nullable().optional(),
+  password: z
+    .string()
+    .nullable()
+    .optional()
+    .describe("8-128 chars to protect; omit to keep existing password; null removes password protection."),
   offset: z.number().int().min(0).optional(),
   replace: z.string().max(DASHBOARD_PAGE_LIMITS.html).optional(),
 });
@@ -100,7 +104,7 @@ export const DASHBOARD_PAGE_TOOL_DESCRIPTION = [
   "Dashboard reports: list, read (offset for long pages), show (chat card) by pageId; link via chatLink (publicUrl only on request).",
   `write: create with title, icon, markdown|html, <=8 sources (${DASHBOARD_PAGE_LIMITS.source}ch), optional routineId (null clears). With pageId, updates own page (use replace for exact text edits).`,
   'Markdown: finding first, ## cards, tables, ```chart, ```stats (<=8 lines: val|label|note|good/bad), action links [Approve](action:id "primary"). HTML: follow html_preview rules and preview first.',
-  "publish/unpublish: direct owner/admin request only (never routines/delegated); password 8-128 chars or null; republish to update.",
+  "publish/unpublish: direct owner/admin request only (never routines/delegated). Ask user before publishing private data; anyone with the link can open an unprotected page. password: 8-128 chars to set, omit to keep, null removes; republish to update.",
 ].join(" ");
 
 type DashboardPageToolArguments = z.infer<typeof dashboardPageToolSchema>;
