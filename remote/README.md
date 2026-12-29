@@ -253,6 +253,7 @@ to the `listen 443` lines of the Signal server, so that new sockets go to all wo
 
 ```nginx
 worker_rlimit_nofile 65535;
+timer_resolution 50ms;
 events {
   worker_connections 8192;
 }
@@ -313,6 +314,15 @@ Before you reload Nginx with `proxy_bind`, make sure that Signal accepts a conne
 loopback address: `curl -fsS --interface 127.0.0.2 http://127.0.0.1:8081/health/live` (use the
 Signal port of the machine).
 
+Loopback traffic between the stream router (`:443`), Nginx (`127.0.0.1:8444`), and Signal (`127.0.0.1:8081`) does not need Netfilter connection tracking. After checking that `iptables -t nat -S` has no rule targeting `127.0.0.0/8`, disable `conntrack` on `lo` to reduce kernel CPU in both Nginx and Signal:
+
+```sh
+sudo iptables -t raw -I PREROUTING -i lo -j NOTRACK
+sudo iptables -t raw -I OUTPUT -o lo -j NOTRACK
+```
+
+To roll back, replace `-I` with `-D` in both commands.
+
 The configurations in `nginx/signal.openbot.run.conf` and `nginx/hooks.openbot.run.conf` use the certificate
 from the ACME volume. `hooks.openbot.run` needs its name in `ACME_EXTRA_DOMAINS` (see
 [Hooks name](../docs/remote-session-deployment.md#hooks-name)). Install
@@ -367,7 +377,7 @@ These settings are optional:
 | `REMOTE_DRAIN_SECONDS` | 90 | Time in which the old process closes its host and client sockets in waves |
 | `REMOTE_DRAIN_INGRESS_PER_SECOND` | 10 | Ingress sockets that the old process closes each second, at the same time as the host and client waves |
 | `REMOTE_STATE_DIR` | none | Directory of the sealed state snapshot. Without it, no snapshot is written. |
-| `REMOTE_STATE_SNAPSHOT_SECONDS` | 30 | Time between two snapshot writes |
+| `REMOTE_STATE_SNAPSHOT_SECONDS` | 180 | Time between two snapshot writes |
 | `REMOTE_HOST_HOME_CHECK_SECONDS` | 300 | Time between two checks that close host sockets whose stored Signal home is another home |
 
 ## Two Signal machines
