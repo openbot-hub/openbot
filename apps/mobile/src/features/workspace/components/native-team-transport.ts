@@ -121,8 +121,16 @@ export function createNativeTeamTransport(
   let closed = false;
   let endsSession = options.endsSession;
   let appliedActive: boolean | null = null;
-  let previousPeerClosed: Promise<void> = Promise.resolve();
-  const tickets = createBootstrapTickets(() => directory);
+  const endingSessions = new Map<string, Promise<void>>();
+  const endSession = (sessionId: string) => {
+    if (!endsSession) return Promise.resolve();
+    const ending = runTeamEffect(directory.endSession(sessionId)).finally(() => {
+      if (endingSessions.get(sessionId) === ending) endingSessions.delete(sessionId);
+    });
+    endingSessions.set(sessionId, ending);
+    return ending;
+  };
+  const tickets = createBootstrapTickets(() => directory, endSession);
   const runRequest = createReadScheduler();
   const viewListeners = new Map<string, (event: BrowserViewBridgeEvent) => void>();
   const desktopListeners = new Map<string, (event: RemoteDesktopRelayEvent) => void>();
@@ -136,12 +144,17 @@ export function createNativeTeamTransport(
   const actions: { current: RemoteTeamPeerActions } = {
     current: {
       getBootstrap: async (target, clientPublicKey, existingSessionId) => {
-        await previousPeerClosed;
-        const ticket = await tickets.ticket(target, clientPublicKey, existingSessionId);
+        const endingBefore = new Map(endingSessions);
+        let ticket = await tickets.ticket(target, clientPublicKey, existingSessionId);
+        const ending = endingBefore.get(ticket.sessionId) ?? endingSessions.get(ticket.sessionId);
+        if (ending) {
+          await ending.catch(() => undefined);
+          ticket = await tickets.ticket(target, clientPublicKey, null);
+        }
         handlers.current.onPhase("ticket");
         return ticket;
       },
-      endSession: (sessionId) => (endsSession ? runTeamEffect(directory.endSession(sessionId)) : Promise.resolve()),
+      endSession,
       onConnectionUpdate: async (update) => {
         if (update.state !== "online") {
           views.disconnect(update.message);
@@ -265,7 +278,7 @@ export function createNativeTeamTransport(
       desktopStreams.disconnect(null);
       peer = createPeer();
       peer.setActive(appliedActive ?? true);
-      previousPeerClosed = previous.dispose().catch(() => undefined);
+      void previous.dispose().catch(() => undefined);
       handlers.current.onNewPage();
     },
     cancelDownload(file) {
@@ -333,13 +346,17 @@ export function createNativeTeamTransport(
     setActive(value) {
       if (closed || appliedActive === value) return;
       appliedActive = value;
-      if (value) tickets.startEarly(hostId);
       peer.setActive(value);
+      if (value) {
+        peer.prepareEarly(hostId);
+        tickets.startEarly(hostId, () => peer.prepareIdentity(hostId));
+      }
     },
     close({ keepsSession }) {
       if (closed) return;
       closed = true;
       if (keepsSession) endsSession = false;
+      tickets.cancel(endsSession);
       stopNetworkWatch();
       views.disconnect(null);
       desktopStreams.disconnect(null);

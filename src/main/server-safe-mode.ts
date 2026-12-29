@@ -14,7 +14,11 @@ import { HOSTED_RUNTIME_DIRECTORY, HOSTED_UPDATE_TRIGGER, usesHostedRuntimeDirec
 import { listenLoopback } from "./listen-loopback";
 import { toRemoteWorkflowError } from "./remote-service-effects";
 import { ensureDefaultSessionConfigured } from "./session-configuration";
-import { handleServerSafeModeRequest, refuseServerSafeModeUpgrade } from "./team-api/server-safe-mode-api";
+import {
+  handleServerSafeModeRequest,
+  refuseServerSafeModeUpgrade,
+  serverSafeModeCompatibility,
+} from "./team-api/server-safe-mode-api";
 import { TEAM_STORE_FILE, TeamStore } from "./team-store";
 import { TeamWebRtcBridge } from "./team-webrtc-bridge";
 import { TeamWebRtcHostGateway } from "./team-webrtc-host-gateway";
@@ -110,6 +114,7 @@ const open = Effect.fn("ServerSafeMode.open")(function* (options: ServerSafeMode
           store,
           appVersion: options.reason.appVersion,
           transferDirectory: join(app.getPath("temp"), "openbot-safe-mode-transfers"),
+          readCompatibility: (protocol) => serverSafeModeCompatibility(options.reason.appVersion, protocol),
           renewSignal: (hostId, failedSignalUrl) =>
             centralAuth
               .issueRemoteHostTicket(
