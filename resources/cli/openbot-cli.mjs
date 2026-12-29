@@ -164,9 +164,18 @@ async function readAgents(target) {
   }
 }
 
+/** @param {unknown[]} failures */
+function warnAboutMissingAgents(failures) {
+  for (const failure of failures) {
+    console.error(`Some agents can be missing. ${failure instanceof Error ? failure.message : failure}`);
+  }
+}
+
 async function listAgents() {
   const answers = await Promise.all((await connections()).map(readAgents));
-  if (answers.every(({ error }) => error)) throw answers[0]?.error;
+  const failures = answers.flatMap(({ error }) => (error ? [error] : []));
+  if (failures.length === answers.length) throw failures[0];
+  warnAboutMissingAgents(failures);
   return answers.flatMap(({ agents }) => agents);
 }
 
@@ -179,8 +188,9 @@ async function selectAgent(reference) {
   const added = targets.filter(({ addedServer }) => addedServer !== undefined);
   /** @type {{agent: Agent, target: Connection}[]} */
   let named = [];
-  let failure;
-  let answered = false;
+  /** @type {unknown[]} */
+  const failures = [];
+  let mainFailed = false;
   for (const group of [main, added]) {
     const answers = await Promise.all(group.map(readAgents));
     const found = answers.flatMap(({ target, agents }) =>
@@ -189,12 +199,15 @@ async function selectAgent(reference) {
     const exact = found.find(({ agent }) => agent.id === reference);
     if (exact) return exact;
     if (!named.length) named = found.filter(({ agent }) => agent.name.trim().toLocaleLowerCase() === key);
-    answered ||= answers.some(({ error }) => !error);
-    if (group === main || !answered) failure ??= answers.find(({ error }) => error)?.error;
-    if (group === main && !isId && (named.length || failure)) break;
+    failures.push(...answers.flatMap(({ error }) => (error ? [error] : [])));
+    if (group === main) mainFailed = failures.length > 0;
+    if (group === main && !isId && (named.length || mainFailed)) break;
   }
   if (named.length === 1 && named[0]) return named[0];
-  if (failure && !named.length) throw failure;
+  if (!named.length) {
+    if (mainFailed || failures.length === targets.length) throw failures[0];
+    warnAboutMissingAgents(failures);
+  }
   const reason = named.length
     ? `${named.length} agents are named "${reference}". Use the agent ID.`
     : `No agent "${reference}" with Local scripts on. Run "openbot-cli list".`;

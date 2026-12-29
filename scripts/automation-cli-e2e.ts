@@ -468,8 +468,9 @@ async function serversOnThisComputer(): Promise<void> {
     const both = await run("list", "--json");
     const listed = parsed(both).agents.map((agent: { id: string; server?: string }) => [agent.id, agent.server]);
     add(
-      "List all servers, and skip old files of a stopped one",
+      "List all servers, and warn about one that does not answer",
       both.code === 0 &&
+        both.stderr.includes("Some agents can be missing. OpenBot does not answer") &&
         isDeepStrictEqual(listed, [
           ["agent-ada", undefined],
           ["agent-cy", undefined],
