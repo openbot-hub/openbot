@@ -51,9 +51,12 @@ export function createDatabaseStartWindow(options: DatabaseStartWindowOptions): 
   let showTimer: ReturnType<typeof setTimeout> | undefined;
   let state = pageState(options, "reading", null);
 
-  const showLater = () => {
+  const cancelShow = () => {
     clearTimeout(showTimer);
-    if (window) return;
+    showTimer = undefined;
+  };
+  const showLater = () => {
+    if (window || showTimer) return;
     showTimer = setTimeout(() => {
       window = createWindow(options, state);
     }, SHOW_DELAY_MS);
@@ -67,13 +70,14 @@ export function createDatabaseStartWindow(options: DatabaseStartWindowOptions): 
   return {
     showStep: (step) =>
       Effect.suspend(() => {
-        showLater();
+        if (step === "updating") cancelShow();
+        else showLater();
         const painted = push(pageState(options, step, null));
         return Effect.promise(() => Promise.race([painted, wait(PAINT_DEADLINE_MS)]));
       }),
     showStepNow: (step) =>
       Effect.suspend(() => {
-        clearTimeout(showTimer);
+        cancelShow();
         window ??= createWindow(options, pageState(options, step, null));
         const opening = !window.isDestroyed() && !window.isVisible();
         const shown = opening ? untilShown(window) : Promise.resolve();
@@ -84,7 +88,7 @@ export function createDatabaseStartWindow(options: DatabaseStartWindowOptions): 
       void push(pageState(options, "reading", progress));
     },
     close: () => {
-      clearTimeout(showTimer);
+      cancelShow();
       if (window && !window.isDestroyed()) window.destroy();
     },
   };
@@ -196,7 +200,7 @@ img { display: block; width: 100%; -webkit-user-drag: none; }
 .progress { width: 100%; }
 .bar { height: 3px; overflow: hidden; border-radius: 999px; background: var(--track); }
 .fill { height: 100%; border-radius: inherit; background: var(--fill); transition: width 160ms cubic-bezier(0.23, 1, 0.32, 1); }
-.moving .fill { width: 35%; transition: none; }
+.moving .fill { transition: none; animation: pulse 2.4s ease-in-out infinite; }
 .line { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; color: var(--muted); font-size: 13px; line-height: 18px; text-align: start; }
 .amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (prefers-reduced-motion: no-preference) {
@@ -206,11 +210,12 @@ img { display: block; width: 100%; -webkit-user-drag: none; }
 .balls img { animation: bounce 1.2s ease-in-out 700ms infinite; }
 .balls img:nth-child(2) { animation-delay: 850ms; }
 .balls img:nth-child(3) { animation-delay: 1s; }
-.moving .fill { animation: travel 1.4s cubic-bezier(0.77, 0, 0.175, 1) infinite; }
+.moving .fill { width: 35%; animation: travel 1.4s cubic-bezier(0.77, 0, 0.175, 1) infinite; }
 .moving .fill:dir(rtl) { animation-name: travel-rtl; }
 }
 @keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.012, 0.978); } }
 @keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
+@keyframes pulse { 0%, 100% { opacity: 0.2; } 50% { opacity: 0.6; } }
 @keyframes travel { from { transform: translateX(-100%); } to { transform: translateX(286%); } }
 @keyframes travel-rtl { from { transform: translateX(100%); } to { transform: translateX(-286%); } }
 @keyframes follow { 0%, 18%, 100% { transform: translate(-2.6px, 1.8px); } 32% { transform: translate(0, 1.8px); } 46%, 70% { transform: translate(2.6px, 1.8px); } }

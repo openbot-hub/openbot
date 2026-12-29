@@ -1944,7 +1944,10 @@ export async function createApplicationServices({
           else Effect.runFork(showDatabaseStep("checking"));
         }),
       ),
+      Effect.ensuring(Effect.sync(() => databaseStartWindow?.close())),
     );
+  const isLargeDatabase = (databasePath: string) =>
+    Effect.try(() => statSync(databasePath).size >= LARGE_DATABASE_BYTES).pipe(Effect.orElseSucceed(() => false));
   const readDatabaseBeforeMigration = (databasePath: string) =>
     showDatabaseStep("reading").pipe(
       Effect.andThen(
@@ -1954,10 +1957,8 @@ export async function createApplicationServices({
         }),
       ),
       Effect.andThen(
-        Effect.suspend(() =>
-          statSync(databasePath).size >= LARGE_DATABASE_BYTES
-            ? (databaseStartWindow?.showStepNow("updating") ?? Effect.void)
-            : showDatabaseStep("updating"),
+        Effect.flatMap(isLargeDatabase(databasePath), (large) =>
+          large ? (databaseStartWindow?.showStepNow("updating") ?? Effect.void) : showDatabaseStep("updating"),
         ),
       ),
     );
