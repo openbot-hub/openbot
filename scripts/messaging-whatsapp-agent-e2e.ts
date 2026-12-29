@@ -890,6 +890,37 @@ try {
     },
   );
 
+  await step(
+    "stop during a slow download of a voice message: the text behind it is saved in time (#9443)",
+    async () => {
+      await boot(async ({ agents, messaging, mailbox }) => {
+        await until(() => connected(messaging), "connected before the slow download");
+        clearQueue(agents, mailbox);
+        const gate = Promise.withResolvers<void>();
+        platform.mediaGate = gate.promise;
+        const downloads = platform.contentAuth.length;
+        sendVoice("wamid.voice-slow-download");
+        platform.text("wamid.text-behind-download", "Do not lose me");
+        const next = String((platform.entries.at(-1)?.offset ?? 0) + 1);
+        await until(
+          () => platform.contentAuth.length > downloads && platform.polls.at(-1)?.offset === next,
+          "the slow download and the waiting text",
+        );
+        const stopped = runCauseEffect(messaging.stop());
+        try {
+          await until(() => received(agents, "wamid.text-behind-download"), "the text saved during the stop", 6_000);
+          assert.equal(received(agents, "wamid.voice-slow-download"), false, "The download did not hold the message.");
+        } finally {
+          gate.resolve();
+          platform.mediaGate = null;
+          await stopped;
+        }
+        assert.ok(received(agents, "wamid.voice-slow-download"), "The voice message was lost.");
+        clearQueue(agents, mailbox);
+      });
+    },
+  );
+
   await step("limit: up to 5 WhatsApp agents connect, a sixth key is refused", async () => {
     await boot(async ({ messaging }) => {
       const extras = [1, 2, 3, 4, 5].map((index) => `EAAG-extra-token-${index}-0123456789abcdef`);

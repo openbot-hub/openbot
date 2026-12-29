@@ -250,6 +250,7 @@ const RECEIVE_NAME_DEADLINE_MS = 5_000;
 const RECEIVE_CONTEXT_DEADLINE_MS = 5_000;
 const FILE_LINKS_DEADLINE_MS = 60_000;
 const DOWNLOAD_DEADLINE_MS = 15 * 60_000;
+const STOP_WAIT_FOR_VOICE_NOTE = "3 seconds";
 const MENTION_MARKERS = /[\uE000-\uE001]/g;
 const RESULT_REPORT = /^\s*[*_]*Status:?[*_]*:?\s*(?:done|partial|blocked)\b/i;
 const PROVIDER_WARNING_LINE = /^\s*⚠/;
@@ -2242,7 +2243,13 @@ export class MessagingService {
     const ahead = [...arriving].findLast((earlier) => earlier.voice);
     this.#arriving.set(conversation, arriving.add(entry));
     return Effect.gen({ self: this }, function* () {
-      if (ahead) yield* Deferred.await(ahead.done);
+      if (ahead)
+        yield* Effect.raceFirst(
+          Effect.interruptible(Deferred.await(ahead.done)),
+          Effect.interruptible(
+            Deferred.await(this.#voiceNotesStopped).pipe(Effect.andThen(Effect.sleep(STOP_WAIT_FOR_VOICE_NOTE))),
+          ),
+        );
       if (!Deferred.isDoneUnsafe(entry.dropped)) yield* Effect.scoped(this.#receive(live, message, entry, false));
     }).pipe(
       Effect.ensuring(
