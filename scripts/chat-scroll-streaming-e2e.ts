@@ -670,8 +670,12 @@ class LiveChat {
     assert.equal(await this.row(id).count(), 0, `${label}: ${id} is shown.`);
   }
 
-  async openOriginal(): Promise<void> {
+  async clickOriginal(): Promise<void> {
     await this.#page.getByRole("button", { name: english("chat.reply.showOriginal") }).click();
+  }
+
+  async openOriginal(): Promise<void> {
+    await this.clickOriginal();
     await this.row("old").waitFor({ timeout: LIVE_WAIT_MS });
     const stay = this.#page.getByRole("button", { name: english("chat.reply.stay") });
     if (await stay.isVisible()) await stay.click();
@@ -679,6 +683,10 @@ class LiveChat {
 
   async toast(text: string): Promise<void> {
     await this.#page.getByText(text, { exact: true }).first().waitFor({ timeout: LIVE_WAIT_MS });
+  }
+
+  chatText(text: string): Promise<number> {
+    return this.#page.locator(SCROLL).getByText(text, { exact: true }).count();
   }
 
   async readsUntil(found: (read: LiveRead) => boolean): Promise<LiveRead[]> {
@@ -930,6 +938,16 @@ async function checkLiveText(surface: "desktop" | "web", browser: Browser, check
   });
 
   if (surface === "desktop") {
+    await check("a quoted message that does not load leaves no error in the chat", async (chat) => {
+      await chat.set({ around: chat.pageOf({ revision: base + 40, messages: [OLD] }), fails: true });
+      await chat.clickOriginal();
+      const text = english("app.errorStatus.messageLoad");
+      await chat.toast(text);
+      assert.equal(await chat.chatText(text), 0, "The error is in the chat.");
+      await chat.set({ fails: false });
+      await chat.openOriginal();
+      assert.equal(await chat.chatText(text), 0, "The error is in the chat after the message loads.");
+    });
     await check("the open chat asks for a synced page, and idle chats ask for a small page", async (chat) => {
       const reads = await chat.readsUntil((read) => read.agentId !== "chief");
       const open = reads.filter((read) => read.agentId === "chief" && read.kind === "latest");
