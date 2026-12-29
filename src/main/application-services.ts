@@ -1576,12 +1576,14 @@ export async function createApplicationServices({
   if (dynamicIsland) {
     teardown.push(TEARDOWN_ORDER.dynamicIsland, "the Dynamic Island", () => dynamicIsland.destroy());
   }
+  const agentDockFitsWindow = windowKind === "panel" || hyprlandWorkAreas !== null;
   const agentDock: AgentDockWindowController | null = desktop
     ? new desktop.AgentDockWindowController({
         windowKind,
+        fitWindow: agentDockFitsWindow,
         desktopIgnoresWindowShape: hyprlandWorkAreas !== null,
         createWindow: (bounds) => createAgentDockWindow(bounds, language.translate),
-        loadWindow: loadAgentDockRenderer,
+        loadWindow: (window) => loadAgentDockRenderer(window, agentDockFitsWindow),
         screen: overlayScreen,
         getMainWindow: windows.getMainWindow,
         ensureMainWindow: windows.ensureMainWindow,

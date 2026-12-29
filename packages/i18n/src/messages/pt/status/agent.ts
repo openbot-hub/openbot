@@ -36,6 +36,7 @@ export const messages = {
     "Pulada: a última execução espera capacidade livre no computador que executa o OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Pulada: a última execução espera o provedor iniciar",
   "status.agent.routineSkippedUsageLimit": "Pulada: o limite de uso foi atingido",
+  "status.agent.routineSkippedTooLate": "Pulada: o próximo horário chegou antes que esta execução pudesse começar",
   "status.agent.routineSkippedNotRunning": "Pulada: o OpenBot não estava em execução",
   "status.agent.routineSkippedFailures":
     "Pulada: as últimas execuções falharam, então o OpenBot executa esta rotina com menos frequência",

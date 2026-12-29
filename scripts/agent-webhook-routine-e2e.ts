@@ -48,6 +48,7 @@ const { agentWebhookRoutineWriter, HostEventsService, hostAgentWebhookKeys } = a
 );
 const { AgentApiKeys } = await import("../src/backend/agent-api-keys");
 const { insertWebhookReceipt } = await import("../src/backend/webhook-route-store");
+const { RoutineResultStore } = await import("../src/backend/routine-results/routine-result-store");
 const { VaultService } = await import("../src/main/vault-service");
 const { VaultStore } = await import("../src/main/vault-store");
 
@@ -72,7 +73,15 @@ const FAKE_CODEX = fakeCodexProgram({
 });
 
 interface WebhookToolArgs {
-  __tool?: "create_webhook_routine" | "update_webhook_routine" | "list_routines" | "delete_routine" | "test_routine";
+  __tool?:
+    | "create_webhook_routine"
+    | "update_webhook_routine"
+    | "create_routine"
+    | "update_routine"
+    | "list_routines"
+    | "delete_routine"
+    | "test_routine";
+  schedule?: { kind: "daily"; time: string };
   agentId?: string;
   routineId?: string;
   name?: string;
@@ -89,10 +98,14 @@ interface WebhookToolBody {
     eventType: string | null;
     filters: unknown[];
     instruction?: string;
+    answersSentTo?: string | null;
     lastRun?: { status: string; at: string } | null;
     lastEvent?: { at: string; eventType: string; status: string; reason: string | null } | null;
   }[];
-  routines?: { id: string; instruction?: string; instructionLength?: number }[];
+  routines?: { id: string; instruction?: string; instructionLength?: number; answersSentTo?: string | null }[];
+  id?: string;
+  answersSentTo?: string | null;
+  answersSentToNote?: string;
   omittedInstructions?: string;
   routineId?: string;
   url?: string | null;
@@ -1187,6 +1200,109 @@ try {
     pendingKeyGiven,
     pendingKeyAfterSchedule,
   };
+
+  const createNews = (name: string) =>
+    callTool(name, agent.id, {
+      __tool: "create_routine",
+      name,
+      instruction: "Write the news summary.",
+      schedule: { kind: "daily", time: "09:00" },
+    });
+  const noApp = await createNews("News with no chat app");
+  pass(
+    "With no chat app, a routine result does not name a place for the answers (#43630)",
+    noApp.body?.id !== undefined && !noApp.text.includes("answersSentTo"),
+    noApp.text,
+  );
+  const { connectionId } = agents.messaging.store.ensureConnection("whatsapp", "48600100200", "Ana");
+  agents.messaging.store.updateConnection(connectionId, { enabled: true });
+  const stays = await createNews("News that stays");
+  const newsId = stays.body?.id ?? "";
+  const listedStays = await callTool("list the news", agent.id, { __tool: "list_routines", routineId: newsId });
+  pass(
+    "With no chat selected, the agent hears that the answers stay in OpenBot (#43630)",
+    [stays.body, listedStays.body].every((body) => body?.answersSentToNote?.includes("Send answers to") === true) &&
+      stays.body?.answersSentTo === null &&
+      listedStays.body?.routines?.[0]?.answersSentTo === null,
+    `${stays.text}\n${listedStays.text}`,
+  );
+  new RoutineResultStore(database).setDestination(newsId, {
+    connectionId,
+    platform: "whatsapp",
+    connectionName: "Ana",
+    placeId: "48600100200@s.whatsapp.net",
+    placeName: "Message yourself",
+  });
+  const sent = await callTool("rename the news", agent.id, {
+    __tool: "update_routine",
+    routineId: newsId,
+    name: "News on WhatsApp",
+  });
+  pass(
+    "With a chat selected, the agent hears its app and name and no note (#43630)",
+    sent.body?.answersSentTo === "WhatsApp: Ana · Message yourself" && sent.body.answersSentToNote === undefined,
+    sent.text,
+  );
+  agents.messaging.store.updateConnection(connectionId, { enabled: false });
+  const off = await callTool("list the news with the app off", agent.id, {
+    __tool: "list_routines",
+    routineId: newsId,
+  });
+  pass(
+    "With the chat app off, the agent hears that the answers do not arrive (#43630)",
+    off.body?.routines?.[0]?.answersSentTo === "WhatsApp: Ana · Message yourself (off)" &&
+      off.body.answersSentToNote?.includes("do not arrive there") === true,
+    off.text,
+  );
+  agents.messaging.store.updateConnection(connectionId, { enabled: true, lastErrorCode: "invalid_token" });
+  const ended = await callTool("list the news with the access ended", agent.id, {
+    __tool: "list_routines",
+    routineId: newsId,
+  });
+  pass(
+    "With the access of the chat app ended, the agent hears that the answers do not arrive (#43630)",
+    ended.body?.routines?.[0]?.answersSentTo === "WhatsApp: Ana · Message yourself (off)" &&
+      ended.body.answersSentToNote?.includes("do not arrive there") === true,
+    ended.text,
+  );
+  const webhookPlace = () =>
+    callTool("list the webhook routine", owner2.id, { __tool: "list_routines", routineId: otherId });
+  const hookStays = await webhookPlace();
+  new RoutineResultStore(database).setDestination(otherId, {
+    connectionId,
+    platform: "whatsapp",
+    connectionName: "Ana",
+    placeId: "48600100200@s.whatsapp.net",
+    placeName: "Message yourself",
+  });
+  agents.messaging.store.updateConnection(connectionId, { enabled: true, lastErrorCode: null });
+  const hookSent = await webhookPlace();
+  pass(
+    "list_routines gives the place of a webhook routine (#43630)",
+    hookStays.body?.webhookRoutines?.[0]?.answersSentTo === null &&
+      hookStays.body.answersSentToNote?.includes("Send answers to") === true &&
+      hookSent.body?.webhookRoutines?.[0]?.answersSentTo === "WhatsApp: Ana · Message yourself" &&
+      hookSent.body.answersSentToNote === undefined,
+    `${hookStays.text}\n${hookSent.text}`,
+  );
+  const agentChat = agents.messaging.store.ensureConnection("whatsapp-agent", "wa-e2e", agent.name);
+  agents.messaging.store.updateConnection(agentChat.connectionId, { enabled: true });
+  new RoutineResultStore(database).setDestination(newsId, {
+    connectionId: agentChat.connectionId,
+    platform: "whatsapp-agent",
+    connectionName: agent.name,
+    placeId: "user:48600100200",
+    placeName: agent.name,
+  });
+  const sameName = await callTool("list the news of the WhatsApp agent", agent.id, {
+    __tool: "list_routines",
+    routineId: newsId,
+  });
+  pass(
+    "A WhatsApp chat with the name of the agent still reads as WhatsApp (#43630)",
+    sameName.body?.routines?.[0]?.answersSentTo === `WhatsApp: ${agent.name} · ${agent.name}`,
+    sameName.text,
+  );
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

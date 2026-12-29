@@ -620,6 +620,8 @@ export class DrainScheduler {
   }
 
   #reportHold(lane: Lane, reason: string, moveFailed = false): void {
+    if (reason === "usage-limit")
+      this.#routines.noteUsageLimitHold(this.#mailbox.laneQueuedIds(lane.agentId, lane.taskId));
     const key = laneKey(lane);
     const waits = this.#mailbox.nextQueued(lane.agentId, lane.taskId) !== null;
     const provider = reason === "sign-in" ? this.#laneProvider(lane) : null;
@@ -1136,7 +1138,10 @@ export class DrainScheduler {
 
   #nextOpenQueued({ agentId, taskId }: Lane): DeliveryContext | null {
     let context = this.#mailbox.nextQueued(agentId, taskId);
-    while (context && this.#hooks.dropClosedTeammateQuestion(context.delivery.id))
+    while (
+      context &&
+      (this.#hooks.dropClosedTeammateQuestion(context.delivery.id) || this.#routines.skipStaleRun(context.delivery.id))
+    )
       context = this.#mailbox.nextQueued(agentId, taskId);
     return context;
   }

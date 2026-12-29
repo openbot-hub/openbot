@@ -287,6 +287,26 @@ function endpointRefusal(provider: string, savedReason: string): string {
   return userErrorMessage(withReason, withoutReason) === withReason ? withReason : withoutReason;
 }
 
+const PROVIDER_REFUSAL_ROOM = 140;
+
+function storedKeyRefusal(
+  provider: string,
+  refused: AcpProviderRefusal | null,
+  redact: (text: string) => string,
+): string {
+  const withoutReason = sourceText(
+    refused?.status === 401 ? "error.provider.opencodeProviderKeyRefused" : "error.provider.opencodeProviderRefused",
+    { provider },
+  );
+  const reason = readableRefusalReason(redact(refused?.reason ?? ""));
+  if (reason === null || isOneWord(reason)) return withoutReason;
+  const withReason = sourceText("error.provider.opencodeProviderRefusedReason", {
+    provider,
+    detail: shownFailureDetail(reason, PROVIDER_REFUSAL_ROOM - provider.length),
+  });
+  return userErrorMessage(withReason, withoutReason) === withReason ? withReason : withoutReason;
+}
+
 const GO_REFUSAL_ROOM = 175;
 
 function isOneWord(text: string): boolean {
@@ -345,8 +365,7 @@ function openCodeAuthRequired(
       ownGoKeyRefusal(refusal(), hasKey, redact) ?? sourceText("error.provider.opencodeAuthRequired", { provider })
     );
   if (!hasKey) return sourceText("error.provider.opencodeAuthRequired", { provider });
-  if (refusal()?.status === 401) return sourceText("error.provider.opencodeProviderKeyRefused", { provider });
-  return sourceText("error.provider.opencodeProviderRefused", { provider });
+  return storedKeyRefusal(provider, refusal(), redact);
 }
 
 const NVIDIA_MODEL_NOT_SERVED = /\bFunction '[^']*': Not found for account\b/u;

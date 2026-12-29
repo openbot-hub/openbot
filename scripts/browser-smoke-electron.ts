@@ -4857,7 +4857,7 @@ async function pointUploadReport(browser: BrowserHost, port: string, path: strin
         ),
     },
     isStopping: () => false,
-    hasTakeover: () => false,
+    takeoverBlock: () => undefined,
   });
   const upload = (tabId: string, y: number) => {
     browserToolCall += 1;
@@ -6252,7 +6252,7 @@ function smokeUploads(browser: BrowserHost): BrowserUploads {
         ),
     },
     isStopping: () => false,
-    hasTakeover: () => false,
+    takeoverBlock: () => undefined,
   });
 }
 

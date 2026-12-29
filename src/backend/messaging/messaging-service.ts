@@ -243,6 +243,13 @@ const DOWNLOAD_DEADLINE_MS = 15 * 60_000;
 const MENTION_MARKERS = /[\uE000-\uE001]/g;
 const RESULT_REPORT = /^\s*[*_]*Status:?[*_]*:?\s*(?:done|partial|blocked)\b/i;
 const PROVIDER_WARNING_LINE = /^\s*⚠/;
+const SILENCE_NOTE_LIMIT = 160;
+const DASHES_OR_DOTS = /^[-–—.…\s]+$/;
+const BRACKETED_NOTE = /^\(([^()]+)\)$|^\[([^[\]]+)\]$/;
+const TURN_ENDED_EMPTY =
+  /^(?:I(?:['’]ve| have|['’]m| am)? )?(?:end|ended|ending|finished|finishing) (?:the|this|my) turn (?:with no|without(?: an?| any)?) (?:text|reply|answer|response|message|output)(?:,? (?:as|per) [^.!?]+)?$/i;
+const EMPTY_OUTPUT =
+  /^(?:no (?:output|text|reply)|(?:intentionally )?empty (?:output|text|reply|answer|response|message)(?: ?[:;,–—-] ?[^.!?]+)?)$/i;
 
 export class MessagingService {
   readonly #locale: () => TranslatedLocale;
@@ -3642,6 +3649,21 @@ function isProviderWarningAfterQuietLine(lines: readonly string[]): boolean {
   return lines.length === 2 && isQuietLine(first ?? "") && PROVIDER_WARNING_LINE.test(second ?? "");
 }
 
+function isSilenceNote(answer: string): boolean {
+  const text = answer.trim();
+  if (text === "" || text.length > SILENCE_NOTE_LIMIT || text.includes("\n")) return false;
+  if (DASHES_OR_DOTS.test(text)) return true;
+  const line = withoutNoteEdges(text);
+  const bracketed = BRACKETED_NOTE.exec(line);
+  if (!bracketed) return TURN_ENDED_EMPTY.test(line);
+  const note = withoutNoteEdges(bracketed[1] ?? bracketed[2] ?? "");
+  return TURN_ENDED_EMPTY.test(note) || EMPTY_OUTPUT.test(note);
+}
+
+function withoutNoteEdges(text: string): string {
+  return text.replace(/^[`*_"'\s]+|[`*_"'.\s]+$/g, "");
+}
+
 function token(): string {
   return randomBytes(16).toString("hex");
 }
@@ -3712,7 +3734,8 @@ function finalPost(
       ? delegated(true)
       : null;
   if (quietHandoff) return { answer: false, text: quietHandoff, status: "delegated", reaction };
-  if (activity.answer && isQuietAnswer(activity.answer) && whatsapp)
+  const heldNote = quiet && activity.link.isDirect && activity.answer !== null && isSilenceNote(activity.answer);
+  if (activity.answer && (isQuietAnswer(activity.answer) || heldNote) && whatsapp)
     return reacts && handled()
       ? { answer: false, text: "", reaction }
       : { answer: false, text: "", reaction: null, ...(reacts ? { clearsReceived: true } : {}) };

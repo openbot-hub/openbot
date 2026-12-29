@@ -32,6 +32,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsComputer": "已跳過：上一次執行在等待執行 OpenBot 的電腦空出資源",
   "status.agent.routineSkippedRunWaitsProvider": "已跳過：上一次執行在等待供應商啟動",
   "status.agent.routineSkippedUsageLimit": "已跳過：已達到使用額度上限",
+  "status.agent.routineSkippedTooLate": "已跳過：此次執行開始前，下一個計劃時間已到",
   "status.agent.routineSkippedNotRunning": "已跳過：OpenBot 當時未在執行",
   "status.agent.routineSkippedFailures": "已跳過：最近幾次執行失敗，因此 OpenBot 降低了此自動化任務的執行頻率",
   "status.agent.routinePausedNotice": "自動化任務「{name}」多次執行失敗，OpenBot 已將其暫停。",

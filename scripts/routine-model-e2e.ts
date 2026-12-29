@@ -269,6 +269,23 @@ async function start(routineId: string) {
   return (await runCauseEffect(service.testRoutine({ agentId, routineId }))).id;
 }
 
+async function startScheduled(routineId: string) {
+  database.connection
+    .prepare("UPDATE projection_routine_triggers SET next_run_at = ? WHERE routine_id = ?")
+    .run(new Date(Date.now() - 1_000).toISOString(), routineId);
+  service.armRoutines();
+  return waitFor("the scheduled run in the queue", () => {
+    const runs = service.listRoutineRuns({ agentId, routineId, limit: 20 });
+    return runs.find((run) => run.kind === "scheduled" && run.status === "queued" && run.deliveryId)?.id;
+  });
+}
+
+function moveSlotToYesterday(runId: string) {
+  database.connection
+    .prepare("UPDATE projection_routine_runs SET scheduled_for = ? WHERE run_id = ?")
+    .run(new Date(Date.now() - 26 * 60 * 60_000).toISOString(), runId);
+}
+
 async function run(routineId: string, name: string) {
   const from = turns.length;
   const runId = await start(routineId);
@@ -514,22 +531,53 @@ try {
     );
   });
 
-  await check("a run that waits at the limit of its model starts when the limit ends", async () => {
+  await check(
+    "a scheduled run that waits at the limit of its model starts when the limit ends, also one day later",
+    async () => {
+      setModel(pinned, { provider: "codex", model: SMALL, reasoningEffort: "low" });
+      const from = turns.length;
+      const runId = await startScheduled(pinned);
+      await chat("CHAT-AT-LIMIT");
+      assert.equal(runOf(pinned, runId)?.status, "queued");
+      moveSlotToYesterday(runId);
+      limited.delete(SMALL);
+      for (const wake of limitTimers) wake();
+      await waitFor("the run after the limit", () => runOf(pinned, runId)?.status === "succeeded");
+      assert.deepEqual(
+        turnsSince(from, "PINNED").map((turn) => turn.model),
+        [SMALL],
+      );
+      setModel(pinned, { provider: "codex", model: MIDDLE, reasoningEffort: "low" });
+      const notices = events.filter((event) => event.type === "usage-limit-reached");
+      assert.deepEqual(notices, [], "The agent's chat shows no limit of a model that only a routine uses.");
+    },
+  );
+
+  await check("a scheduled run that never started keeps its wait for the limit after a restart", async () => {
+    limited.add(SMALL);
     setModel(pinned, { provider: "codex", model: SMALL, reasoningEffort: "low" });
+    const first = await start(pinned);
+    await waitFor("the run that reaches the limit", () => runOf(pinned, first)?.status === "queued");
+    await waitFor("the end of its turn", () => turns.at(-1)?.ended === "failed");
+    const late = createRoutine("OLDCHAT");
+    setModel(late, { provider: "codex", model: SMALL, reasoningEffort: "low" });
     const from = turns.length;
-    const runId = await start(pinned);
+    const runId = await startScheduled(late);
     await chat("CHAT-AT-LIMIT");
-    assert.equal(runOf(pinned, runId)?.status, "queued");
+    assert.deepEqual(turnsSince(from, "OLDCHAT"), [], "The run waits with no turn.");
+    moveSlotToYesterday(runId);
+    await runCauseEffect(service.stop());
+    database.close();
+    longTimers.clear();
+    ({ database, store, service } = await startService());
+    await waitFor("the turn that reaches the limit again", () => turnsSince(from, "OLDCHAT")[0]?.ended === "failed");
+    await waitFor("the wait at the limit", () => runOf(late, runId)?.status === "queued");
     limited.delete(SMALL);
-    for (const wake of limitTimers) wake();
-    await waitFor("the run after the limit", () => runOf(pinned, runId)?.status === "succeeded");
-    assert.deepEqual(
-      turnsSince(from, "PINNED").map((turn) => turn.model),
-      [SMALL],
-    );
+    for (const wake of [...longTimers]) wake();
+    await waitFor("the run after the limit", () => runOf(late, runId)?.status === "succeeded");
+    await waitFor("the first run after the limit", () => runOf(pinned, first)?.status === "succeeded");
+    await runCauseEffect(service.deleteRoutine({ agentId, routineId: late }));
     setModel(pinned, { provider: "codex", model: MIDDLE, reasoningEffort: "low" });
-    const notices = events.filter((event) => event.type === "usage-limit-reached");
-    assert.deepEqual(notices, [], "The agent's chat shows no limit of a model that only a routine uses.");
   });
 
   await check("a sign-out moves only the runs on that provider to a backup model", async () => {

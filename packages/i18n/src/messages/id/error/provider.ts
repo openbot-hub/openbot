@@ -289,6 +289,8 @@ export const messages = {
     "Penyedia model “{provider}” menolak permintaan. OpenCode memiliki kunci untuk penyedia ini sehingga penyebabnya mungkin jaringan Anda. Beberapa penyedia memblokir VPN, proksi, atau negara tertentu. Nonaktifkan VPN atau gunakan jaringan lain, lalu coba lagi. Jika kesalahan berlanjut, kunci mungkin salah. Jalankan `opencode auth login` di terminal dan masukkan kembali kunci.",
   "error.provider.opencodeProviderKeyRefused":
     "Penyedia model “{provider}” menolak kunci API yang disimpan OpenCode untuknya. Jalankan `opencode auth login` di terminal dan masukkan kunci yang benar untuk penyedia ini. Lalu coba lagi.",
+  "error.provider.opencodeProviderRefusedReason":
+    "Penyedia model “{provider}” menolak permintaan. Periksa paket, saldo, dan kunci API Anda di sana, atau pilih model lain. Alasan:\n{detail}",
   "error.provider.opencodeFreeModelRefused":
     "OpenCode menolak model gratis ini. Beberapa model gratis tidak tersedia di semua negara. Pilih model lain berlabel Gratis atau tempelkan kunci OpenCode Go di pengaturan OpenCode dan pilih model OpenCode Go.",
   "error.provider.customEndpointKeyRefused":

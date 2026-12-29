@@ -40,6 +40,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider":
     "Übersprungen: Die letzte Ausführung wartet auf den Start des Anbieters",
   "status.agent.routineSkippedUsageLimit": "Übersprungen: Nutzungslimit erreicht",
+  "status.agent.routineSkippedTooLate": "Übersprungen: Der nächste Termin kam, bevor diese Ausführung starten konnte",
   "status.agent.routineSkippedNotRunning": "Übersprungen: OpenBot lief nicht",
   "status.agent.routineSkippedFailures":
     "Übersprungen: Die letzten Ausführungen sind fehlgeschlagen, daher führt OpenBot diese Routine seltener aus",

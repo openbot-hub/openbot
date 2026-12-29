@@ -1526,6 +1526,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
               </Show>
               <Show when={props.port.missedPolicy && current().triggerKind === "schedule"}>
                 <RoutineMissedPolicyField
+                  skipsLateRuns={props.port.ownerNoun === "agent" && current().scheduleDraft.kind !== "once"}
                   value={current().missedPolicy}
                   onChange={(missedPolicy) => changeDraft((value) => ({ ...value, missedPolicy }))}
                 />

@@ -331,6 +331,7 @@ export const messages = {
   "mobile.agent.record.minute": "Minuto",
   "mobile.agent.record.timeZone": "Fuso horário",
   "mobile.agent.record.missedPolicy": "Se o servidor estava desligado no horário agendado",
+  "mobile.agent.record.missedPolicyBusy": "Se o servidor estava desligado ou ocupado no horário agendado",
   "mobile.agent.record.missedPolicy.skip": "Pular esta execução",
   "mobile.agent.record.missedPolicy.runOnce": "Executar uma vez quando o servidor voltar",
   "mobile.agent.record.checkScript": "Script de verificação",

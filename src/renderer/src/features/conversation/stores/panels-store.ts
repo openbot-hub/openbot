@@ -1183,7 +1183,7 @@ function linkedFileName(path: string): string {
   return decodeURIComponentSafely(path).replaceAll("\\", "/").split("/").pop() || t("attachment.error.fileFallback");
 }
 
-function filePreviewError(error: unknown, path: string): string {
+export function filePreviewError(error: unknown, path: string): string {
   const name = linkedFileName(path);
   if (error instanceof Error && /\bENOENT\b/u.test(error.message)) {
     return t("attachment.error.fileNotFound", { name });
@@ -1221,7 +1221,7 @@ function fileMissing(error: unknown): boolean {
   return targetMissing(error, MISSING_FILE_KEYS);
 }
 
-function sharedFileMayBeMissing(error: unknown): boolean {
+export function sharedFileMayBeMissing(error: unknown): boolean {
   return linkTargetMissing(error) || /^(?:http|host)\/500(?:\/|$)/u.test(errorReference(error) ?? "");
 }
 
@@ -1237,7 +1237,7 @@ function rootedLink(link: string): boolean {
   );
 }
 
-function pageLinkPath(documentPath: string, link: string): string | null {
+export function pageLinkPath(documentPath: string, link: string): string | null {
   const relative = decodeURIComponentSafely(link.split(/[?#]/u, 1)[0] ?? "");
   if (!relative || /[\0\r\n]/u.test(relative)) return null;
   const parts = documentPath.split(/[/\\]/u).slice(0, -1);

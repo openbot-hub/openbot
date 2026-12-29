@@ -402,8 +402,8 @@ A routine runs only while the computer is awake and OpenBot is open.
 
 - After a sleep, each overdue routine runs one time, when the network is back. OpenBot does not run
   each occurrence that it missed.
-- After OpenBot was closed, the routine setting "If OpenBot was closed at the scheduled time"
-  decides: skip the run, or run it one time when OpenBot opens.
+- After OpenBot was closed, the routine setting "If OpenBot was closed or busy at the scheduled time"
+  ("If OpenBot was closed at the scheduled time" for channels and one-time routines) decides: skip the run, or run it one time when OpenBot opens.
 
 On macOS and Windows, turn on Settings → App behavior → **Keep this computer awake**. While the computer
 is connected to power, it then does not sleep when idle. The display can still turn off. A closed

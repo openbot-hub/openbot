@@ -341,6 +341,7 @@ export const messages = {
   "mobile.agent.record.minute": "Минута",
   "mobile.agent.record.timeZone": "Часовой пояс",
   "mobile.agent.record.missedPolicy": "Если сервер был выключен в запланированное время",
+  "mobile.agent.record.missedPolicyBusy": "Если сервер был выключен или занят в запланированное время",
   "mobile.agent.record.missedPolicy.skip": "Пропустить запуск",
   "mobile.agent.record.missedPolicy.runOnce": "Запустить один раз, когда сервер вернётся",
   "mobile.agent.record.checkScript": "Скрипт проверки",

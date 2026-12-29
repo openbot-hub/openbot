@@ -316,6 +316,7 @@ export const messages = {
   "mobile.agent.record.minute": "分",
   "mobile.agent.record.timeZone": "所在時區",
   "mobile.agent.record.missedPolicy": "如果伺服器在計劃時間處於關閉狀態",
+  "mobile.agent.record.missedPolicyBusy": "如果伺服器在計劃時間處於關閉或忙碌狀態",
   "mobile.agent.record.missedPolicy.skip": "跳過此次執行",
   "mobile.agent.record.missedPolicy.runOnce": "伺服器恢復後補跑一次",
   "mobile.agent.record.checkScript": "檢查指令碼",

@@ -1134,7 +1134,7 @@ try {
     const answer = answerOf(await callOn(expiring, "request_takeover", "turn-expiry-1"));
     assert.equal(answer.status, "waiting");
     expiring.clearForTurn(THREAD, "turn-expiry-1", true);
-    assert.equal(expiring.browserTakeoverBlocks(AGENT, THREAD, "tab-new"), true, "the released card did not lock");
+    assert.match(expiring.browserTakeoverBlock(AGENT, THREAD, "tab-new") ?? "", /select “I’m done” on that card/u);
     await withinFiveSeconds(inputChecked, "the released card was never checked for expiry");
     await Promise.resolve();
     assert.equal(expiring.runtimeAttention().pendingBrowserTakeovers.length, 1, "the card closed on a user at work");
@@ -1142,9 +1142,14 @@ try {
     assert(inputAt !== undefined);
     assert(Date.now() - inputAt >= USER_ANSWER_LIMIT_MS, "the card closed before the limit after the last input");
     assert.equal(expiring.runtimeAttention().pendingBrowserTakeovers.length, 0, "the card stayed open");
-    assert.equal(expiring.browserTakeoverBlocks(AGENT, THREAD, "tab-new"), false, "the chat stayed locked");
-    assert.equal(expiring.browserTakeoverBlocks(AGENT, THREAD, TAB), false, "the tab stayed locked");
+    assert.equal(expiring.browserTakeoverBlock(AGENT, THREAD, "tab-new"), undefined, "the chat stayed locked");
+    assert.equal(expiring.browserTakeoverBlock(AGENT, THREAD, TAB), undefined, "the tab stayed locked");
     assert.equal(releasedAnswers.length, late, "the expiry started a new turn for the agent");
+    await callOn(expiring, "request_takeover", "turn-blocked", undefined, { reason: "sign-in-blocked" });
+    const signInBlocked = expiring.browserTakeoverBlock(AGENT, "thread-other", TAB) ?? "";
+    assert.match(signInBlocked, /select “Sign in on this computer” on the card/u);
+    assert.doesNotMatch(signInBlocked, /select “I’m done”/u);
+    expiring.clearForTurn(THREAD, "turn-blocked", false);
     assert(limitedLog.includes(`expired-end:${TAB}`), "the takeover of the tab did not end");
     return { answer, resolved: expiryEvents.filter((event) => event.type === "browser-takeover-resolved").length };
   });

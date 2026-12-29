@@ -1464,8 +1464,9 @@ export function loadScreenAskRenderer(window: BrowserWindow): Promise<void> {
   return window.loadURL(url.toString());
 }
 
-export function loadAgentDockRenderer(window: BrowserWindow): Promise<void> {
+export function loadAgentDockRenderer(window: BrowserWindow, fitWindow: boolean): Promise<void> {
   const url = helperRendererUrl("agent-dock");
+  if (fitWindow) url.searchParams.set("fit-window", "true");
   return window.loadURL(url.toString());
 }
 

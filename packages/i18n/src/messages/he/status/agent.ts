@@ -32,6 +32,7 @@ export const messages = {
     "דולגה ריצה: הריצה הקודמת ממתינה למשאבים פנויים במחשב שמריץ את OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "דולגה ריצה: הריצה הקודמת ממתינה להפעלת הספק",
   "status.agent.routineSkippedUsageLimit": "דולגה ריצה: הגעת למכסת השימוש",
+  "status.agent.routineSkippedTooLate": "דולגה ריצה: מועד ההפעלה הבא הגיע לפני שהריצה הזו יכלה להתחיל",
   "status.agent.routineSkippedNotRunning": "דולגה ריצה: OpenBot לא פעל",
   "status.agent.routineSkippedFailures":
     "דולגה ריצה: הריצות האחרונות נכשלו, ולכן OpenBot מריץ את השגרה הזו לעיתים רחוקות יותר",

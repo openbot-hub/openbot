@@ -40,6 +40,8 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider":
     "Non exécutée : la dernière exécution attend le démarrage du fournisseur",
   "status.agent.routineSkippedUsageLimit": "Non exécutée : limite d’utilisation atteinte",
+  "status.agent.routineSkippedTooLate":
+    "Non exécutée : le créneau suivant est arrivé avant que cette exécution puisse démarrer",
   "status.agent.routineSkippedNotRunning": "Non exécutée : OpenBot n’était pas en cours d’exécution",
   "status.agent.routineSkippedFailures":
     "Non exécutée : les dernières exécutions ont échoué, OpenBot exécute donc cette routine moins souvent",

@@ -312,7 +312,10 @@ An answer, a picture, a file or a result that it posts with a tool does not take
 the prompt asks for an answer after a failure too (#42654). `workflow_answer` does, because it gives the
 result of the step. A run that waits for a teammate or a channel member (`#ownWorkWaits`,
 `ChannelService.waitsForMember`) does not fail yet. A second report in the same turn confirms the
-failure, and the agent cannot take that one back. A routine that the run paused is on again when the run
+failure, and the agent cannot take that one back. A workflow agent step with answer fields is the
+exception: when it has an answer that fits the fields, from `workflow_answer` or its reply, the step ends
+done with that answer, also when the report came after it or was confirmed (`settleFromDelivery`), so a
+check on an error answer takes its branch (#31542). A routine that the run paused is on again when the run
 fails or stops. After the first report, `routine_no_update` answers `shown`, until the agent takes the
 report back. The history import follows the same calls (`isAcceptedFailureReport`,
 `withdrawsFailureReport`), because a withdrawn failure leaves no error on the delivery. A
@@ -329,6 +332,18 @@ the delivery then ends `failed` or `interrupted` with its own error. The run his
 a failed run. A result destination gets the answer of a failed run whose delivery completed; a provider
 failure has no answer and sends nothing. Outside a routine run the tool returns the same error as
 `routine_no_update`.
+
+When a chat app is connected or the routine has a result destination, `create_routine`,
+`update_routine`, `list_routines` and `list_routine_flows` give `answersSentTo`: the chat app, the
+connection and the chat, such as "WhatsApp: Ana · Message yourself", or `null` when the answers stay
+in OpenBot. The app name is necessary: a connection and its chat can both have the name of the
+agent, and an agent then took the place for a chat in OpenBot. With `null`, `answersSentToNote`
+tells the agent to say so, and that only the user can select a chat in **Send answers to**. Without
+a chat app the settings do not show that field, so the results do not name it. A selected chat whose
+connection is off, or whose access has ended, gets "(off)" after its name, and a note that the
+answers do not arrive there. The two list tools also give the place of webhook routines. Each list
+needs it: an agent took a flow with no links as proof that the answers stay in OpenBot. The tools
+that create and update webhook routines and the channel routine tools give neither field.
 
 The scheduler counts consecutive provider failures for each active agent routine. A scheduled
 delivery must have a turn ID and end with `failed`. A missed run does not count. A successful run,

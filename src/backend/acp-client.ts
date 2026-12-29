@@ -919,8 +919,8 @@ export interface AcpProviderOptions {
   localModel?: (modelId: string | null) => boolean;
   modelReadsOnlyText?: (modelId: string, cwd: string) => Effect.Effect<boolean>;
   savedKey?: (modelId: string | null) => boolean;
-  providerKeyStored?: (provider: string) => boolean;
-  providerRefusal?: (sessionId: string) => AcpProviderRefusal | null;
+  providerKeyStored?: (provider: string, cwd: string) => boolean;
+  providerRefusal?: (sessionId: string, cwd: string) => AcpProviderRefusal | null;
   truncatedReplyTokens?: (sessionId: string) => number | null;
   storedTurnUsage?: (sessionId: string, sinceMs: number) => AcpStoredTurnUsage | null;
   storedSessionTotals?: (sessionId: string) => AcpSessionTotals | null;
@@ -8033,9 +8033,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           thread.currentModelId,
           endpoint,
           this.options.savedKey?.(thread.currentModelId) ?? false,
-          (provider) => this.options.providerKeyStored?.(provider) ?? false,
+          (provider) => this.options.providerKeyStored?.(provider, thread.cwd) ?? false,
           this.#label,
-          () => this.options.providerRefusal?.(thread.id) ?? null,
+          () => this.options.providerRefusal?.(thread.id, thread.cwd) ?? null,
           () => this.options.savedKeyShadowed?.() ?? false,
           answer,
           () => this.#truncatedContextUse(thread, endpoint),
@@ -8095,6 +8095,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           ...(this.#stalledWithoutWork(turn) ? { silentWithoutWork: true } : {}),
           ...(turn.accountLink ? { link: turn.accountLink } : {}),
           ...(turn.needsFreshSession ? { freshSession: true } : {}),
+          ...(this.#flavor.serverLost?.(error) ? { serverLost: true } : {}),
           ...(turn.failureCause === null && this.#flavor.continuesAfterWork?.(error)
             ? { continuesAfterWork: true }
             : {}),

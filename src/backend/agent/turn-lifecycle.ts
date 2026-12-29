@@ -171,9 +171,12 @@ import {
 import { isStepListTool, PLAN_UPDATED_METHOD, planFromNotification } from "./plan-updates";
 import { PromptSuggestions, recentUserText } from "./prompt-suggestions";
 import {
+  APP_ACCESS_NOTE,
   codexAppNeedsAutoReview,
+  codexAppStepNeedsAutoReview,
   codexToolFormShown,
   codexToolViewShown,
+  isHostNoteId,
   TOOL_VIEW_NOTE_ID_PREFIX,
   toolFormNote,
   toolViewNote,
@@ -365,6 +368,22 @@ function keepNewest(turns: Set<string>, turnId: string): void {
   if (oldest !== undefined) turns.delete(oldest);
 }
 const SESSION_FAILURE_LIMIT = 2;
+const UNEXPLAINED_CAUSES: ReadonlySet<CauseCode> = new Set([
+  "provider_internal_error",
+  "invalid_request",
+  "context_too_long",
+  "unknown",
+]);
+const GENERAL_OPENCODE_FAILURES: ReadonlySet<string> = new Set([
+  "error.provider.opencodeProviderFailed",
+  "error.provider.opencodeServiceFailure",
+]);
+
+function mayComeFromOpenCodeSession(cause: CauseCode | undefined, error: string | undefined): boolean {
+  if (cause === undefined || error === undefined) return false;
+  if (cause === "provider_unavailable") return true;
+  return UNEXPLAINED_CAUSES.has(cause) && matchingSourceKeys(error).every((key) => GENERAL_OPENCODE_FAILURES.has(key));
+}
 const HANDOFF_COMPACTION_LIMIT = 3;
 const HANDOFF_PROGRESS_TOOL_CALLS = 3;
 
@@ -864,6 +883,8 @@ interface LimitFailure extends UsageLimitKey {
   startedModel: string;
 }
 
+type ToolNoteKind = "form" | "view" | "access";
+
 interface RunningTurn {
   client: AgentClient;
   agentId: string;
@@ -902,13 +923,14 @@ interface RunningTurn {
   lastEventAt: number;
   ownFailureAt: number | null;
   credentialReplaced?: true;
+  serverLost?: true;
   unprompted: boolean;
   startedOn: UsageLimitKey | null;
   openRetry?: { startedAt: number; detail: string; wait: TurnRetryWait | null };
   reports: Map<string, string>;
   continues: readonly string[];
   taskReports: Map<string, string[]>;
-  toolNotes: Set<"form" | "view">;
+  toolNotes: Set<ToolNoteKind>;
 }
 
 interface SelfStartedOrigins {
@@ -2306,12 +2328,16 @@ export class TurnLifecycle {
       })
       .sort((first, second) => snapshot.messages.indexOf(first) - snapshot.messages.indexOf(second))
       .map((message) => redactAnswer(message.text));
+    const agent = this.#store.get(agentId);
+    const appsRefuse = agent?.provider === "codex" && codexSandboxMode(agent) === "danger-full-access";
+    const stepError = (step: ConversationTraceStep, error: string) =>
+      appsRefuse && codexAppStepNeedsAutoReview(step) ? sourceText("error.backend.mcpAppAutoReview") : redact(error);
     const redactStep = (step: ConversationTraceStep) => ({
       ...step,
       ...(step.text === undefined ? {} : { text: redact(step.text) }),
       ...(step.toolName === undefined ? {} : { toolName: redact(step.toolName) }),
       ...(step.command === undefined ? {} : { command: redact(step.command) }),
-      ...(step.error === undefined ? {} : { error: redact(step.error) }),
+      ...(step.error === undefined ? {} : { error: stepError(step, step.error) }),
     });
     const earlierSteps = [...earlierTurnIds]
       .flatMap((id) => traceMessage(snapshot.messages, id)?.trace ?? this.#unshownTraces.get(id) ?? [])
@@ -2692,17 +2718,22 @@ export class TurnLifecycle {
   }
 
   #noteToolView(client: AgentClient, threadId: string, turnId: string, item: unknown): void {
-    const running = this.#runningTurns.get(turnId);
     const kind = codexToolFormShown(item) ? "form" : codexToolViewShown(item) ? "view" : null;
-    if (!running || !kind || running.toolNotes.has(kind)) return;
-    running.toolNotes.add(kind);
+    if (!kind) return;
     const note = kind === "form" ? toolFormNote : toolViewNote;
+    this.#steerToolNote(client, threadId, turnId, kind, note(getString(item, "server"), getString(item, "tool")));
+  }
+
+  #steerToolNote(client: AgentClient, threadId: string, turnId: string, kind: ToolNoteKind, text: string): void {
+    const running = this.#runningTurns.get(turnId);
+    if (!running || running.toolNotes.has(kind)) return;
+    running.toolNotes.add(kind);
     const steer = {
       threadId,
       expectedTurnId: turnId,
       clientUserMessageId: `${TOOL_VIEW_NOTE_ID_PREFIX}${randomUUID()}`,
       hostNote: true,
-      input: [{ type: "text", text: note(getString(item, "server"), getString(item, "tool")) }],
+      input: [{ type: "text", text }],
     };
     Effect.runFork(
       client.request("turn/steer", steer, decodeRecordResponse).pipe(
@@ -4176,8 +4207,10 @@ export class TurnLifecycle {
         );
         if (notification.method === "item/completed" && source.provider === "codex" && codexAppNeedsAutoReview(item)) {
           const agent = this.#store.get(agentId);
-          if (agent && codexSandboxMode(agent) === "danger-full-access")
+          if (agent && codexSandboxMode(agent) === "danger-full-access") {
             this.#hooks.emitError("mcp_app_auto_review", sourceText("error.backend.mcpAppAutoReview"), agentId);
+            this.#steerToolNote(source, threadId, turnId, "access", APP_ACCESS_NOTE);
+          }
         }
         const itemId = getString(item, "id");
         if (itemId) this.trackItem(itemId, turnId);
@@ -4744,6 +4777,7 @@ export class TurnLifecycle {
           const failedTurn = this.#runningTurns.get(errorTurnId);
           if (failedTurn && isRecord(params) && params.credentialReplaced === true)
             failedTurn.credentialReplaced = true;
+          if (failedTurn && isRecord(params) && params.serverLost === true) failedTurn.serverLost = true;
           if (
             isRecord(params) &&
             params.refusedRequest === true &&
@@ -5941,6 +5975,8 @@ export class TurnLifecycle {
             threadId,
             status,
             !limited &&
+              !running.serverLost &&
+              (running.client.provider !== "opencode" || mayComeFromOpenCodeSession(failureCause, reportedError)) &&
               failover?.context.causeCode !== "usage_limit" &&
               compactionFailure === undefined &&
               !transientRoutine,
@@ -7389,7 +7425,7 @@ export class TurnLifecycle {
     count: boolean,
     needsFreshSession: boolean,
   ): boolean {
-    if (running.client.provider !== "antigravity") return false;
+    if (running.client.provider !== "antigravity" && running.client.provider !== "opencode") return false;
     if (status === "completed") this.#sessionFailures.delete(threadId);
     if (status !== "failed" || !count) return false;
     const failures = (this.#sessionFailures.get(threadId) ?? 0) + 1;
@@ -8120,6 +8156,7 @@ export class TurnLifecycle {
   ) {
     if (!completed && this.#endedTurns.has(turnId)) return;
     if (isString(item.id)) this.#lastTurnItems.set(turnId, item.id);
+    if (item.type === "userMessage" && item.clientId && isHostNoteId(item.clientId)) return;
     if (item.type === "userMessage") this.#retriedAnswers.delete(turnId);
     const usage = completed ? toolUsage(item) : null;
     if (usage) this.#hooks.emitToolUsage({ ...usage, agentId, turnId });

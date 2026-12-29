@@ -39,6 +39,7 @@ export const messages = {
     "Overgeslagen: de vorige uitvoering wacht op vrije capaciteit op de computer waarop OpenBot draait",
   "status.agent.routineSkippedRunWaitsProvider": "Overgeslagen: de vorige uitvoering wacht tot de aanbieder start",
   "status.agent.routineSkippedUsageLimit": "Overgeslagen: gebruikslimiet bereikt",
+  "status.agent.routineSkippedTooLate": "Overgeslagen: het volgende tijdstip kwam voordat deze uitvoering kon starten",
   "status.agent.routineSkippedNotRunning": "Overgeslagen: OpenBot was niet actief",
   "status.agent.routineSkippedFailures":
     "Overgeslagen: de vorige uitvoeringen zijn mislukt, dus voert OpenBot deze routine minder vaak uit",

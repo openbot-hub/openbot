@@ -33,6 +33,7 @@ export const messages = {
     "تشغيل متخطى: ينتظر التشغيل السابق سعة متاحة على الكمبيوتر الذي يشغّل OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "تشغيل متخطى: ينتظر التشغيل السابق بدء المزوّد",
   "status.agent.routineSkippedUsageLimit": "تشغيل متخطى: تم بلوغ حد الاستخدام",
+  "status.agent.routineSkippedTooLate": "تشغيل متخطى: حان الموعد التالي قبل أن يبدأ هذا التشغيل",
   "status.agent.routineSkippedNotRunning": "تشغيل متخطى: لم يكن OpenBot قيد التشغيل",
   "status.agent.routineSkippedFailures":
     "تشغيل متخطى: فشلت عمليات التشغيل الأخيرة، لذلك يشغّل OpenBot هذه المهمة الدورية بوتيرة أقل",
