@@ -3,10 +3,11 @@ import {
   type SidebarLayoutAction,
   type SidebarLayoutSnapshot,
   type SidebarPin,
+  samePinList,
+  sidebarFolderPinMove,
   sidebarPinKey,
 } from "@openbot/contracts/ipc";
-import { samePinList } from "./agent-pins";
-import { moveSidebarChat } from "./sidebar-layout";
+import { type MobileSidebarItem, moveSidebarChat } from "./sidebar-layout";
 
 export interface DraggedChat {
   chat: SidebarPin;
@@ -75,7 +76,7 @@ export function chatDropTarget(
 ): { target: ChatDropTarget; mark: DropMark } | null {
   if (frames.pinArea && contains(frames.pinArea, x, y, PIN_AREA_SLOP)) {
     if (!dragged.pinned && !options.canPin) return null;
-    return pinTarget(frames, dragged, x, y);
+    return pinTarget(frames.pins, frames.pinArea, dragged, x, y);
   }
   if (dragged.pinned) {
     if (options.drops === "none") return unpinTarget(frames.list, y);
@@ -125,20 +126,15 @@ function unpinTarget(list: readonly ListFrame[], y: number): { target: ChatDropT
 }
 
 function pinTarget(
-  frames: DropFrames,
+  pins: DropFrames["pins"],
+  pinArea: DragRect,
   dragged: DraggedChat,
   x: number,
   y: number,
 ): { target: ChatDropTarget; mark: DropMark } | null {
   const draggedKey = sidebarPinKey(dragged.chat);
-  const group = frames.pins.filter(
-    (tile) => tile.chat.kind === dragged.chat.kind && sidebarPinKey(tile.chat) !== draggedKey,
-  );
-  if (group.length === 0 || !frames.pinArea) {
-    return frames.pinArea
-      ? { target: { area: "pins", beforeKey: null }, mark: { shape: "zone", rect: frames.pinArea } }
-      : null;
-  }
+  const group = pins.filter((tile) => tile.chat.kind === dragged.chat.kind && sidebarPinKey(tile.chat) !== draggedKey);
+  if (group.length === 0) return { target: { area: "pins", beforeKey: null }, mark: { shape: "zone", rect: pinArea } };
   let nearest = group[0];
   let best = Number.POSITIVE_INFINITY;
   for (const tile of group) {
@@ -235,6 +231,9 @@ export function chatDropChange(
   target: ChatDropTarget,
   pins: readonly SidebarPin[],
   layout: SidebarLayoutSnapshot | null,
+  rows: readonly MobileSidebarItem[],
+  folderPins: readonly SidebarPin[] | undefined,
+  naturalOrder: () => readonly string[],
 ): DropChange {
   if (target.area === "pins") {
     const next = placePin(pins, dragged.chat, target.beforeKey);
@@ -255,6 +254,8 @@ export function chatDropChange(
     sectionId: target.sectionId === SIDEBAR_UNASSIGNED_SECTION_ID ? null : target.sectionId,
     beforeAgentId: target.beforeChatId,
   };
-  if (!sameLayoutPlace(layout, moveSidebarChat(layout, move), dragged.chat.id)) change.move = move;
+  const action = dragged.pinned ? move : sidebarFolderPinMove(layout, move, rows, folderPins, naturalOrder);
+  if (action && (action !== move || !sameLayoutPlace(layout, moveSidebarChat(layout, action), dragged.chat.id)))
+    change.move = action;
   return change;
 }

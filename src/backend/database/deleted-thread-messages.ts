@@ -62,13 +62,14 @@ export function recordDeletedThreadMessage(
   threadId: string,
   messageId: string,
   deletedAt: string,
+  scrubEvents = true,
 ): void {
   db.prepare(
     "INSERT OR IGNORE INTO projection_deleted_thread_messages (thread_id, message_id, deleted_at) VALUES (?, ?, ?)",
   ).run(threadId, messageId, deletedAt);
   unpinThreadMessage(db, threadId, messageId);
   moveReadCursorsBeforeRemoval(db, threadId, messageId);
-  scrubDeletedMessageEvents(db, threadId, messageId);
+  if (scrubEvents) scrubDeletedMessageEvents(db, threadId, messageId);
 }
 
 export function moveReadCursorsBeforeRemoval(db: DatabaseSync, threadId: string, messageId: string): void {
@@ -86,6 +87,19 @@ export function moveReadCursorsBeforeRemoval(db: DatabaseSync, threadId: string,
   db.prepare(
     "UPDATE projection_thread_read_baselines SET through_message_id = ? WHERE thread_id = ? AND through_message_id = ?",
   ).run(previous, threadId, messageId);
+}
+
+export function moveReadCursorsBeforePostponed(
+  db: DatabaseSync,
+  threadId: string,
+  messageIds: readonly string[],
+): void {
+  const newestFirst = db.prepare(
+    `${ORDERED_THREAD_MESSAGES}
+     SELECT message_id FROM ordered WHERE message_id IN (SELECT value FROM json_each(?)) ORDER BY ${ORDER_KEY_DESC}`,
+  );
+  for (const row of databaseRows(newestFirst.all(threadId, JSON.stringify(messageIds))))
+    moveReadCursorsBeforeRemoval(db, threadId, requiredStringColumn(row, "message_id"));
 }
 
 function previousShownMessageId(db: DatabaseSync, threadId: string, messageId: string): string | null {
@@ -153,7 +167,7 @@ function scrubMessages(
   }
 }
 
-function scrubbedPayload(payload: DynamicRecord, isDeleted: (value: unknown) => boolean): DynamicRecord | null {
+export function scrubbedPayload(payload: DynamicRecord, isDeleted: (value: unknown) => boolean): DynamicRecord | null {
   const without = (messages: readonly unknown[]) => messages.filter((message) => !isDeleted(message));
   const next = { ...payload };
   let changed = false;

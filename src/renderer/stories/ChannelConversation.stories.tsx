@@ -1,4 +1,4 @@
-import { CHANNEL_ASSIGNMENT_LIMIT_ERROR } from "@openbot/contracts/ipc";
+import { CHANNEL_ASSIGNMENT_LIMIT, CHANNEL_ASSIGNMENT_LIMIT_ERROR } from "@openbot/contracts/ipc";
 import type { AgentMessage } from "@openbot/ui/data";
 import type { AwaitingReplyItem } from "@openbot/ui/features/conversation/AwaitingReplies";
 import { createSignal, onCleanup } from "solid-js";
@@ -131,17 +131,14 @@ const stoppedTask = (agentId: string, long = false) => ({
   ...(long
     ? {
         error: CHANNEL_ASSIGNMENT_LIMIT_ERROR,
-        runAgentIds: [
-          agentId,
-          ...[chief.id, sales.id, research.id].filter((id) => id !== agentId).slice(0, agentId === chief.id ? 1 : 2),
-        ],
+        assignmentCount: CHANNEL_ASSIGNMENT_LIMIT,
       }
     : { error: "The agent could not complete this task." }),
 });
 
 const longHistory = (length: number): AgentMessage[] =>
   Array.from({ length }, (_, index) => {
-    const createdAt = new Date(2026, 8, 1 + Math.floor(index / 24), 9, (index % 24) * 2);
+    const createdAt = new Date(2026, 7, 28 + Math.floor(index / 24), 9, (index % 24) * 2);
     const time = `${String(createdAt.getHours()).padStart(2, "0")}:${String(createdAt.getMinutes()).padStart(2, "0")}`;
     const message =
       index % 3 === 0
@@ -235,23 +232,8 @@ function ReplyBurstChannel(props: { args: ChannelStoryProps; history: AgentMessa
   );
 }
 
-const readingHistory = (length: number): AgentMessage[] =>
-  Array.from({ length }, (_, index) =>
-    index % 2 === 0
-      ? channelStoryMemberMessage(
-          `reading-history-${index + 1}`,
-          `Can you check step ${index + 1} of the launch plan?`,
-          "13:00",
-        )
-      : channelStoryAgentMessage(
-          `reading-history-${index + 1}`,
-          [chief, sales, research][index % 3]?.id ?? chief.id,
-          `I checked step ${index + 1}. The owner, the date and the open risk are in the plan now.`,
-          "13:00",
-        ),
-  );
-const shortReadingHistory = readingHistory(40);
-const longReadingHistory = readingHistory(120);
+const shortReadingHistory = longHistory(40);
+const longReadingHistory = longHistory(120);
 
 export const StreamingWhileReadingHistory: Story = {
   render: (args) => <StreamingWhileReadingHistoryChannel args={args} history={shortReadingHistory} />,

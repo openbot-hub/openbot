@@ -82,6 +82,7 @@ const meta = {
       startLiveView: fn(async () => undefined),
       stopLiveView: fn(async () => undefined),
       sendLiveViewInput: fn(async () => undefined),
+      sendLiveViewFiles: fn(async () => undefined),
       onLiveViewEvent: fn(() => () => undefined),
     },
     liveViewClipboard: false,
@@ -271,7 +272,7 @@ function remoteLiveViewRuntime(
     for (const listener of listeners) listener(event);
   };
   return {
-    async startLiveView(tabId) {
+    async startLiveView({ tabId }) {
       if (question) emit({ type: "dialog", tabId, dialog: question.dialog });
       if (question && !question.showsPage) return;
       const width = 1024;
@@ -290,6 +291,7 @@ function remoteLiveViewRuntime(
       emit({ type: "frame", tabId, sequence: 1, width, height, image });
     },
     stopLiveView: async () => undefined,
+    sendLiveViewFiles: fn(async () => undefined),
     async sendLiveViewInput(input) {
       if (input.type === "dialog") emit({ type: "dialog", tabId: tab.id, dialog: null });
     },

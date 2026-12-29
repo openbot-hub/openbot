@@ -15,8 +15,6 @@ import type { BrowserFullViewProps } from "./browser-full-view-types";
 import { BrowserPageCover, menuCoversPage } from "./browser-page-cover";
 import { type BrowserViewCommand, browserAriaShortcut, browserViewCommand } from "./browser-view-shortcuts";
 
-export type { BrowserFullViewProps } from "./browser-full-view-types";
-
 const NARROW_QUERY = "(max-width: 720px)";
 
 function createNarrow() {
@@ -282,7 +280,7 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                     const answer = async (value: { username: string; password: string } | null) => {
                       if (value) setHttpSignInAnswering(key);
                       try {
-                        await props.onHttpSignIn?.(tabId, value);
+                        await props.onHttpSignIn?.(tabId, value ? { ...value, origin } : null);
                       } finally {
                         if (value) setHttpSignInAnswering((current) => (current === key ? undefined : current));
                       }
@@ -290,6 +288,7 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                     return (
                       <BrowserHttpSignInPopover
                         site={httpSignInSite(origin)}
+                        insecure={origin.startsWith("http:")}
                         refused={props.activeTab?.httpSignIn?.refused === true}
                         username={httpSignInUsername().key === key ? httpSignInUsername().value : ""}
                         onUsernameChange={(value) => setHttpSignInUsername({ key, value })}

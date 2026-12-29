@@ -2,7 +2,7 @@ import { isIP } from "node:net";
 import type { ConnectionOptions } from "node:tls";
 import type { EmailServer } from "@openbot/contracts/ipc";
 import { type Cause, Effect } from "effect";
-import { ImapFlow, type ImapFlowOptions, type MailboxObject } from "imapflow";
+import type { ImapFlow, ImapFlowOptions, MailboxObject } from "imapflow";
 import type { StoredEmailAccount } from "./email-account-store";
 import { emailError, imapReplyLogger, type MailFailureContext, mailFailure, requestRefused } from "./email-errors";
 import type { EmailError } from "./email-operations";
@@ -12,6 +12,7 @@ import type { EmailThrottle } from "./email-throttle";
 export const CONNECT_TIMEOUT_MS = 20_000;
 export const OPERATION_TIMEOUT_MS = 60_000;
 const LOGOUT_TIMEOUT_MS = 5_000;
+const GMAIL_EXTENSION = "X-GM-EXT-1";
 
 export interface MailAccess {
   account: StoredEmailAccount;
@@ -59,6 +60,10 @@ export const connectImap = Effect.fn("EmailImap.connect")(function* (
   throttle?: EmailThrottle,
 ) {
   const context = failureContext(access.account, throttle);
+  const { ImapFlow } = yield* Effect.tryPromise({
+    try: () => import("imapflow"),
+    catch: (cause) => mailFailure(cause, context),
+  });
   const client = yield* Effect.try({
     try: () => new ImapFlow(imapOptions(access, watcher, context)),
     catch: (cause) => mailFailure(cause, context),
@@ -108,6 +113,10 @@ export function imapSession(client: ImapFlow, context: MailFailureContext): Imap
       );
     },
   };
+}
+
+export function isGmail(client: ImapFlow): boolean {
+  return client.capabilities.has(GMAIL_EXTENSION);
 }
 
 const CLIENTS_PER_ACCOUNT = 3;

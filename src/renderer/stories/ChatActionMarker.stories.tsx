@@ -126,6 +126,19 @@ export const AllStates: Story = {
           onSelectAgent={onSelectAgent}
           onSignInProvider={onSignInProvider}
         />
+        <ChatActionMarker
+          marker={{
+            kind: "routine-paused",
+            action: "resume",
+            provider: "claude",
+            routineId: "routine",
+            text: "OpenBot paused the routine “Morning report” because its runs kept failing.",
+            timestamp,
+          }}
+          agents={agents}
+          onSelectAgent={onSelectAgent}
+          routineFix={({ action }) => ({ action, run: onSignInProvider })}
+        />
       </section>
     </main>
   ),
@@ -218,7 +231,7 @@ function FeedbackSentStory(props: {
 }) {
   return (
     <main class="foundation-story">
-      <section class="chat-primitives-stage chat-primitives-stage-narrow" aria-label="Feedback sent card">
+      <section aria-label="Feedback sent card">
         <ChatActionMarker
           marker={{
             kind: "feedback-sent",
