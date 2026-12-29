@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
 import { chatPageLink } from "@openbot/contracts/chat-page-links";
 import {
@@ -37,7 +38,6 @@ import {
   feedbackSentItemType,
   mobileBugReportFormUrl,
   parseFeedback,
-  withFeedbackPhone,
 } from "@openbot/contracts/feedback";
 import { isGameStudioProfile, isStudioProject } from "@openbot/contracts/game-studio";
 import {
@@ -64,7 +64,6 @@ import {
 } from "@openbot/contracts/hosted-servers";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
-  AgentApproval,
   AgentModelChoice,
   AgentModelOption,
   AgentSummary,
@@ -75,12 +74,13 @@ import type {
   CreateAgentInput,
   McpServerConfig,
   PasswordManagerId,
+  QueueDeliveryStatus,
   QueuedMessageReceipt,
   SidebarLayoutSnapshot,
   UpdateAgentInput,
 } from "@openbot/contracts/ipc";
 import {
-  type AccountUsage,
+  type AgentBackupModelChoice,
   type AgentMemorySource,
   type AgentPermissionLevel,
   agentAccessRank,
@@ -97,8 +97,10 @@ import {
   channelBrowserAgent,
   dashboardPageEvent,
   dashboardPageEventItemType,
+  isContextCompactionSizeProvider,
   isMessageReaction,
   isPasswordManagerId,
+  isQueuedAgentReply,
   isSettingLinkId,
   isWorkflowBuilderAgentId,
   type MacPermissionId,
@@ -106,17 +108,17 @@ import {
   mcpSignInItemType,
   SETTING_LINK_SCOPES,
   SIGNED_OUT_CHANNEL_MEMBER_ID,
-  sameAgentModelChoice,
+  type SkillConversationEvent,
   settingLinkItemType,
   skillConversationEventItemType,
   USAGE_READING_ITEM_TYPE,
+  type UsageReading,
   usageReadingText,
   VAULT_CHANGE_ITEM_TYPE,
   withoutWorkflowBuilder,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import { isOneOf, isString } from "@openbot/contracts/runtime-values";
-import { usageWithoutMoney } from "@openbot/contracts/team-protocol/usage-money-v1";
 import { isUiBlockId, normalizeUiBlockSpec } from "@openbot/contracts/ui-blocks";
 import { sourceText } from "@openbot/i18n/source";
 import {
@@ -129,13 +131,18 @@ import {
 } from "@openbot/logging";
 import { planLimitRows } from "@openbot/team-client/plan-limits";
 import { skillEditsFileList } from "@openbot/team-client/skill-edits-approval";
-import { Duration, Effect, Fiber, Option, Result } from "effect";
+import { Deferred, Duration, Effect, Fiber, Option, Result } from "effect";
 import { z } from "zod";
 import { type AgentApiKeys, apiKeyFailureLog, type SavedApiKey } from "../agent-api-keys";
 import type { AgentClient, AgentProvider, CommandWaitResult } from "../agent-client";
 import type { AgentTables } from "../agent-data/agent-tables";
 import type { AgentStore } from "../agent-store";
-import { type AgentTasks, ARCHIVE_THREADS_TOOL, archiveThreadsToolSchema } from "../agent-tasks/agent-tasks";
+import {
+  type AgentTasks,
+  ARCHIVE_THREADS_TOOL,
+  archiveThreadsToolSchema,
+  type TaskModelRequest,
+} from "../agent-tasks/agent-tasks";
 import { ARCHIVE_THREADS_ACTION_ID, archiveThreadsCardSpec } from "../agent-tasks/archive-threads-card";
 import { type AgentWaits, AWAIT_EVENT_TOOL } from "../agent-waits/agent-waits";
 import { attachmentCall } from "../attachment-effects";
@@ -149,7 +156,6 @@ import {
   findGmailDraft,
   GMAIL_SEND_ACTION_ID,
   type GmailAccountToken,
-  type GmailApi,
   GmailDraftFailed,
   gmailRedirectNote,
   gmailSendCardSpec,
@@ -163,7 +169,7 @@ import {
   type TeammateRequestSender,
 } from "../mailbox-store";
 import type { McpOperationError } from "../mcp-effects";
-import { agentMcpServers, codexDeferredMcpServers, openCodeMcpServers } from "../mcp-provider-shapes";
+import { agentMcpServers, openCodeMcpServers, searchableMcpServers } from "../mcp-provider-shapes";
 import { type MessagingThreads, PLATFORM_NAMES } from "../messaging/messaging-threads";
 import { isMessagingOutboundCall } from "../messaging/messaging-tools";
 import {
@@ -194,7 +200,6 @@ import {
   findOutlookDraft,
   OUTLOOK_SEND_ACTION_ID,
   type OutlookAccountToken,
-  type OutlookApi,
   OutlookDraftFailed,
   outlookSendCardSpec,
   sendOutlookDraft,
@@ -208,7 +213,7 @@ import {
   isRecord,
   PROVIDER_STOPPED_WAITING,
 } from "../protocol";
-import { rememberNewest } from "../remember-newest";
+import { rememberNewest, rememberNewestEntry } from "../remember-newest";
 import { handleRoutineFlowTool, type RoutineFlowTools } from "../routine-flows/routine-flow-tools";
 import { firstSkills } from "../skill-list-limit";
 import type { StoredStateFailure } from "../stored-state-effects";
@@ -232,9 +237,10 @@ import {
 import { AgentInterruptTool } from "./agent-interrupt-tool";
 import type { AgentMemories } from "./agent-memories";
 import { AgentSettingsRefused } from "./agent-settings-refused";
+import { type AgentAppLinks, agentChatUrlPattern } from "./app-links";
 import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION } from "./approval-automation";
 import type { AttachmentGateway } from "./attachment-gateway";
-import type { AttentionRegistry, CodexSubagentParent, SurfacedUiBlock } from "./attention-registry";
+import type { AgentPersonWait, AttentionRegistry, CodexSubagentLookup, SurfacedUiBlock } from "./attention-registry";
 import { type AvatarImageDecoder, loadAvatarFile } from "./avatar-file";
 import {
   type AgentBrowserProfiles,
@@ -252,8 +258,22 @@ import {
   listChannelsToolSchema,
 } from "./channel-agent-tools";
 import type { ChatVisualPreviewHost } from "./chat-visual-preview";
-import { type ClientBrowser, isClientBrowserCall, runClientBrowserTool, withClientTabs } from "./client-browser-tools";
-import { type ClientComputer, runUserComputerTool, USER_COMPUTER_TOOL } from "./client-computer-tools";
+import {
+  answersOthersRefusal,
+  type ChromeTurn,
+  type ClientBrowser,
+  isClientBrowserCall,
+  OpenedChromeTabs,
+  runClientBrowserTool,
+  withClientTabs,
+  withOpenedTabs,
+} from "./client-browser-tools";
+import {
+  type ClientComputer,
+  type ComputerRequesters,
+  runUserComputerTool,
+  USER_COMPUTER_TOOL,
+} from "./client-computer-tools";
 import { handleSetCommitCoAuthorTool, type SetCommitCoAuthor } from "./commit-co-author-tool";
 import type { ConversationRuntime } from "./conversation-runtime";
 import {
@@ -281,17 +301,12 @@ import {
 import { type AgentDashboard, dashboardToolSchema, runDashboardTool } from "./dashboard-tools";
 import { dataToolErrorMessage, handleDataTool, isDataTool } from "./data-tools";
 import { handleDeleteAgentTool } from "./delete-agent-tool";
-import {
-  backdropMessageId,
-  responseAttachmentMessageId,
-  visualReplyFileName,
-  visualReplyMessageId,
-} from "./delivery-content";
+import { callMessageId, type QueuedWait, visualReplyFileName } from "./delivery-content";
+import type { AgentStop } from "./developer-instructions";
 import { READ_DOCUMENT_MAX_FILE_BYTES, readDocumentToolSchema, readPdfText } from "./document-reader";
 import type { DrainScheduler } from "./drain-scheduler";
 import {
   type AgentEmail,
-  type AgentEmailLinks,
   AgentEmailTools,
   EMAIL_AUTO_SEND_AFTER_MS,
   EMAIL_SEND_ACTION_ID,
@@ -309,7 +324,12 @@ import { type GamePlaytestHost, PLAYTEST_GAME_TOOL, playtestGame } from "./game-
 import { HistoryTools, historyCursorThread, isHistoryBrowse, MAIN_CHAT_TASK_ID } from "./history-tools";
 import type { HostedSiteCoordinator } from "./hosted-site-coordinator";
 import { isHostedSiteMutationTool } from "./hosted-site-events";
-import { type ImageFitter, READ_IMAGE_MAX_FILE_BYTES, readImageToolSchema } from "./image-reader";
+import {
+  DAMAGED_PICTURE_FAILURE,
+  type ImageFitter,
+  READ_IMAGE_MAX_FILE_BYTES,
+  readImageToolSchema,
+} from "./image-reader";
 import {
   type AgentLibraryFolders,
   libraryFileAgents,
@@ -329,21 +349,24 @@ import {
   isMcpServerTool,
   type MarketplaceAppServer,
   marketplaceAppStatus,
+  mcpServerNotForAgent,
   mcpToolCallFallback,
   mcpToolCallResponse,
   searchSignIns,
 } from "./mcp-tools";
 import type { AgentPinRefusal, MessagePins } from "./message-pins";
+import { type MissingChatToolsNote, namesMissingTool } from "./missing-chat-tools";
 import {
   agentAccountSetup,
   agentReasoningEffort,
   type ListedCustomEndpoint,
   listModelsPayload,
   ownBackupNote,
+  ownModelAfterUpdate,
   type ProviderAccountRows,
   type ProviderStatusRow,
   providerAccountIdForEmail,
-  requestedAccount,
+  recheckRequestedProviders,
   requestedBackupModels,
   requestedRuntime,
   requestedToolModel,
@@ -351,8 +374,10 @@ import {
   requireReasoningEffort,
   requireRunnableChange,
   requireRunnableProvider,
+  skippedBackupsNote,
   unlistedModelText,
 } from "./model-tools";
+import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 import {
   type AgentProactivity,
   PROACTIVITY_TOOL,
@@ -372,15 +397,22 @@ import {
 } from "./profile-tools";
 import {
   apiKeyFormSpec,
-  BROWSER_TAKEOVER_BLOCKS_TOOLS,
   browserUserControlResult,
   healthFormSpec,
+  hiddenMcpToolWaitingResult,
   locationFormSpec,
   ownerCardWaitingResult,
+  permissionApproval,
 } from "./prompts";
-import { ROUTINE_NO_UPDATE_MARKER, ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
+import {
+  ROUTINE_NO_UPDATE_MARKER,
+  ROUTINE_NO_UPDATE_TOOL,
+  ROUTINE_REPORT_FAILURE_TOOL,
+  type RoutineFailureReport,
+  type RoutineFailureWithdrawal,
+  saysNothingFailed,
+} from "./routine-quiet-runs";
 import type { RoutineScheduler } from "./routine-scheduler";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
 import {
   captureScreenToolSchema,
   type ScreenCaptureFailed,
@@ -411,12 +443,15 @@ import {
   runLocalSkillTool,
   type SkillEditsQuestion,
 } from "./skill-tools";
+import { DOWNLOAD_FILE_TOOL, type SoundFiles } from "./sound-files";
 import { handleStartNewChatTool, type NewChatStart } from "./start-new-chat-tool";
 import { PREVIOUS_GAME_FILE_TOOL } from "./studio-history";
+import type { StudioShareHost } from "./studio-share";
+import { STUDIO_VISITOR_DATA_TOOL, studioVisitorData } from "./studio-visitor-data";
 import { keepTeammateApprovals, teammateLimits } from "./teammate-limits";
 import { ANSWER_TEAMMATE_QUESTION_TOOL, type TeammateQuestionRelay } from "./teammate-question-relay";
-import { isDynamicToolCall, providerLabel } from "./thread-items";
-import { toolCallIdempotencyKey } from "./tool-call-idempotency";
+import { isDynamicToolCall } from "./thread-items";
+import { messageSendIdempotencyKey, toolCallIdempotencyKey } from "./tool-call-idempotency";
 import {
   ANTIGRAVITY_DEFERRED_MCP_NOTE,
   browserToolsPrimer,
@@ -427,6 +462,7 @@ import {
   deferredCallArgumentsError,
   deferredNullValueError,
   discoverTools,
+  GROK_DEFERRED_MCP_NOTE,
   givesBrowserSchemas,
   mayNameMcpTool,
   namesInSearch,
@@ -442,12 +478,13 @@ import {
   READ_USAGE_TOOL,
   readUsageToolSchema,
   type UsageToolRequest,
-  usageOfAccounts,
+  usageCardReading,
   usageToolPayload,
 } from "./usage-tool";
 import { READ_VIDEO_DEFAULT_FRAMES, readVideoToolSchema, type VideoReaderHost } from "./video-reader";
 import { visualPageText } from "./visual-page-text";
 import type { WebhookRoutineRequester } from "./webhook-routine-tool";
+import { handleWhatsAppReadOnlyTool, isWhatsAppReadOnlyRequest } from "./whatsapp-read-only-tool";
 
 const logger = createOpenBotLogger("openbot-tool-router");
 
@@ -516,6 +553,9 @@ const MARKETPLACE_APP_PLATFORMS: Readonly<Record<string, readonly string[]>> = {
   whatsapp: ["whatsapp", "whatsapp-agent"],
 };
 
+const WHATSAPP_CONNECT_WAYS =
+  ' WhatsApp connects in two ways, and Marketplace > Apps > WhatsApp is not the same on a computer and in the OpenBot phone app. On a computer (the desktop app or openbot.run/app) it has both ways. One: an API key from Settings > Agents in the WhatsApp app on the phone. That menu is in WhatsApp, not in OpenBot, so no OpenBot role hides it, but not every WhatsApp account has it. Two: a linked number with a QR code, with "Link a number instead" in the connect dialog or the switch "Link a number as a device". When the user has no Agents menu in WhatsApp, tell them to use the second way. In the OpenBot phone app, that page has only a linked number, with a pairing code: "Link WhatsApp", then "Get code". It has no API key, no QR code and no switch, so do not send a user of the phone app to Settings > Agents.';
+
 const LINKED_NUMBER_DOWN_STATES: ReadonlySet<string> = new Set(["connecting", "reconnecting", "error"]);
 
 const PIN_REFUSALS: Record<AgentPinRefusal, string> = {
@@ -527,12 +567,14 @@ const PIN_REFUSALS: Record<AgentPinRefusal, string> = {
 const FEEDBACK_URL_LIMIT = 8000;
 const REMEMBERED_THREAD_LIMIT = 4_096;
 const COMMAND_OUTPUT_LIMIT = 32_000;
+const STILL_RUNNING_ADVICE =
+  "The command still runs. Check its progress, such as its output, process and files. If it works, wait again without a message to the user. If it is stuck, stop it before you try another way, or tell the user. Never start it twice.";
 
 function commandResults(results: readonly CommandWaitResult[], multiple: boolean, redact: (text: string) => string) {
   const limit = Math.floor(COMMAND_OUTPUT_LIMIT / results.length);
-  const entries = results.map(({ sessionId, result }) => {
+  const entries = results.map(({ sessionId, result, stillRunning }) => {
     const id = multiple ? { session_id: Number(sessionId) } : {};
-    if (!result) return { ...id, status: "check_output" };
+    if (!result) return { ...id, status: stillRunning ? "still_running" : "check_output" };
     const call = multiple ? { call_id: redactText(redact(result.itemId)) } : {};
     const text = redactText(redact(result.output));
     const truncated = text.length > limit;
@@ -540,7 +582,9 @@ function commandResults(results: readonly CommandWaitResult[], multiple: boolean
     const output = truncated ? `${text.slice(0, side)}\n…\n${text.slice(-side)}` : text;
     return { ...id, ...call, status: "completed", exitCode: result.exitCode, output, truncated };
   });
-  return openBotToolResult(multiple ? { status: "completed", results: entries } : entries[0]);
+  const answer = multiple ? { status: "completed", results: entries } : entries[0];
+  if (!results.some(({ stillRunning }) => stillRunning)) return openBotToolResult(answer);
+  return openBotToolResult({ ...answer, status: "still_running", next: STILL_RUNNING_ADVICE });
 }
 
 export type FeedbackSendResult =
@@ -564,10 +608,11 @@ export type FeedbackWithdrawResult =
 
 export type OwnTurnReason = "reply-expects-answer" | "group-answer" | "person-turn" | "new-chat" | "own-turn";
 
-export interface ProviderWait {
-  reason: "sign-in" | "provider-restart";
-  provider: AgentProvider;
-}
+export type ProviderWait =
+  | { reason: "sign-in" | "provider-restart"; provider: AgentProvider }
+  | { reason: "usage-limit"; provider: AgentProvider; endsAt: number | null }
+  | { reason: "server-busy"; lowMemory: boolean }
+  | { reason: "model-change" };
 
 export type AgentMessageSteer =
   | OwnTurnReason
@@ -592,6 +637,11 @@ const FEEDBACK_ERROR_THREADS = 200;
 const FEEDBACK_NEW_REPORT_MS = 60 * 60_000;
 const FEEDBACK_NEW_REPORT_RECHECK_MS = 2 * 60_000;
 const ROUTINE_RUN_TURNS = 200;
+const ROUTINE_FAILURE_QUESTION =
+  "This run ends as failed with your reason, unless you take the report back. Compare your reason with the results of your steps in this run. When a tool or service that the task needs failed once, or you did not call it, try it now if that is safe. When the whole task is done, call this tool again with only withdraw set to true, then give your answer as usual: an answer alone does not take the report back. When a part of the task still could not be done, do not take it back: give your answer as usual. A failure is not a reason to pause this routine.";
+
+const FAILURE_WITHDRAWN_NOTE =
+  "OpenBot removed your failure report, so this run does not end as failed. Give your answer as usual.";
 
 interface RoutineRunTurn {
   ended: "failed" | "quiet" | null;
@@ -716,11 +766,12 @@ function computerUseNext(arrival: ComputerUseArrival): string {
 export interface OpenBotToolRouterHooks {
   listAgents(): AgentSummary[];
   listModels(): AgentModelOption[];
-  hiddenModels?(provider: AgentProvider): ReadonlySet<string> | undefined;
+  hiddenModels(provider: AgentProvider): ReadonlySet<string> | undefined;
   agentModels(choice: Pick<AgentModelChoice, "provider" | "providerAccountId">): AgentModelOption[];
   poolModel?(provider: AgentProvider, model: string): AgentModelOption | undefined;
   providerAccounts: ProviderAccountRows;
   providerStatuses(): readonly ProviderStatusRow[];
+  recheckMissingProviders(providers?: readonly AgentProvider[]): Effect.Effect<void>;
   accountUsage(): Effect.Effect<Pick<UsageToolRequest, "usage" | "statuses">, ToolOperationFailed>;
   customEndpoints(): readonly ListedCustomEndpoint[];
   preferredProvider(): AgentProvider;
@@ -732,39 +783,59 @@ export interface OpenBotToolRouterHooks {
   updateAgent(input: UpdateAgentInput, initiatingAgentId: string): Effect.Effect<AgentSummary, ToolOperationFailed>;
   ensureAgentDeletable(agentId: string): Effect.Effect<void, ToolOperationFailed>;
   deleteAgent(agentId: string): Effect.Effect<void, ToolOperationFailed>;
+  agentFolderLeft(agentId: string): boolean;
   setAvatar(agentId: string, image: AvatarImageInput | null): Effect.Effect<AgentSummary, ToolOperationFailed>;
   enabledMcpServers(agentId?: string): McpServerConfig[];
-  computerUseMissingPermissions?(): readonly MacPermissionId[];
-  computerUseArrival?(
+  computerUseMissingPermissions(): readonly MacPermissionId[];
+  computerUseProblem(): string | null;
+  computerUseArrival(
     agentId: string,
     threadId: string,
     externalThreadId: string,
   ): Effect.Effect<ComputerUseArrival | null>;
   emitError(code: string, error: unknown, agentId?: string): void;
+  showWaitLine(agentId: string, threadId: string, turnId: string, callId: string, text: string): void;
+  endWaitLine(turnId: string, callId: string): void;
   redactMcp(text: string): string;
   redactMcpForAgent(text: string): string;
   redactModelText(text: string): string;
   workingAgentIds(): ReadonlySet<string>;
   isDeleting(agentId: string): boolean;
-  interrupt(agentId: string, turnId: string, mayStop: () => boolean): Effect.Effect<boolean, ToolOperationFailed>;
+  interrupt(
+    agentId: string,
+    turnId: string,
+    mayStop: () => boolean,
+    stop: AgentStop,
+  ): Effect.Effect<boolean, ToolOperationFailed>;
   turnActivity(agentId: string, turnId: string | null): { startedAt: number | null; lastEventAt: number | null };
   storedActivity(): ReadonlyMap<string, number>;
+  turnStoppedByAgent(turnId: string): boolean;
   turnUnfinished(turnId: string): boolean;
   requestsBehindSelfStartedTurn(agentId: string, turnId: string): readonly DeliveryContext[];
   startedTask(turnId: string): void;
   toolSucceeded(turnId: string, tool: string, args: unknown): void;
+  routineDeliveryBehindTurn(agentId: string, turnId: string): string | undefined;
   requestNoUpdate(
     agentId: string,
     threadId: string,
     turnId: string,
     channelRun: boolean,
-  ): "quiet" | "shown" | "unanswered" | null;
-  reportRoutineFailure(agentId: string, turnId: string, reason: string, channelRun: boolean): boolean;
+  ): "quiet" | "shown" | "unanswered" | "wait-closed" | null;
+  reportRoutineFailure(
+    agentId: string,
+    turnId: string,
+    reason: string,
+    channelRun: boolean,
+    alreadyAsked: boolean,
+  ): RoutineFailureReport | null;
+  withdrawRoutineFailure(agentId: string, turnId: string, channelRun: boolean): RoutineFailureWithdrawal | null;
   requestNewChat(agentId: string, routineDeliveryId: string | null): void;
   requestChannelContext(agentId: string, channelId: string, taskId: string): void;
   startNewChatFor(agentId: string, requesterId: string): Effect.Effect<NewChatStart>;
   steerAgentMessage(recipientAgentId: string, deliveryId: string): Effect.Effect<AgentMessageSteer>;
   providerWait(agentId: string, deliveryId: string): ProviderWait | null;
+  threadQueue(agentId: string): { messages: number; wait: QueuedWait | null };
+  personWaits(agentId: string, deliveryId: string): AgentPersonWait[];
   searchWeb(agentId: string, query: string): Effect.Effect<string, ToolOperationFailed>;
   providerVersion(provider: AgentProvider): string | null;
   mcpSignInRequested(agentId: string, threadId: string, server: string): void;
@@ -772,7 +843,7 @@ export interface OpenBotToolRouterHooks {
 }
 
 export interface OpenBotToolRouterOptions {
-  capturedSteps?: (session: ProviderSession) => Effect.Effect<Map<string, string> | null, ToolOperationFailed>;
+  capturedSteps: (session: ProviderSession) => Effect.Effect<Map<string, string> | null, ToolOperationFailed>;
   store: AgentStore;
   mailbox: MailboxStore;
   mailboxSync: MailboxSync;
@@ -784,6 +855,7 @@ export interface OpenBotToolRouterOptions {
   channels: ChannelService;
   messaging: MessagingThreads;
   hostedSites: HostedSiteCoordinator;
+  soundFiles: SoundFiles;
   routines: RoutineScheduler;
   memories: AgentMemories;
   waits: AgentWaits;
@@ -798,7 +870,7 @@ export interface OpenBotToolRouterOptions {
   dashboard?: AgentDashboard | null | undefined;
   dashboardPages?: AgentDashboardPages | null | undefined;
   customWidgets?: AgentCustomWidgets | null | undefined;
-  proactivity?: (() => AgentProactivity) | undefined;
+  proactivity: () => AgentProactivity;
   localSkillTools?: (() => LocalSkillTools) | undefined;
   routineFlowTools?: (() => RoutineFlowTools) | undefined;
   workflowTools?: (() => WorkflowTools) | undefined;
@@ -807,46 +879,45 @@ export interface OpenBotToolRouterOptions {
   visualPreview?: ChatVisualPreviewHost | null | undefined;
   gamePlaytest?: GamePlaytestHost | undefined;
   gameBuild?: GameBuildHost | undefined;
+  studioShare?: StudioShareHost | null | undefined;
   setCommitCoAuthor?: SetCommitCoAuthor | undefined;
   screenCapture?: ScreenCaptureHost | null | undefined;
   videoReader?: VideoReaderHost | null | undefined;
   fitImage?: ImageFitter | null | undefined;
-  creditMediaTools?: CreditMediaTools | null | undefined;
+  creditMediaTools: CreditMediaTools;
   avatarDecoder?: AvatarImageDecoder | null | undefined;
-  mcpServers?: AgentMcpServers | null | undefined;
+  mcpServers: AgentMcpServers;
   marketplaceAppServer?: ((appId: string) => MarketplaceAppServer | null) | undefined;
   listedMarketplaceApps?: (() => readonly string[]) | undefined;
   loadMarketplaceApps?: (() => Effect.Effect<void>) | undefined;
   marketplaceAppNeedsMac?: ((appId: string) => boolean) | undefined;
-  githubConnected?: (() => boolean) | undefined;
-  threadMissesGitHub?: ((threadId: string) => boolean) | undefined;
-  withholdsGitHub?: ((agentId: string) => boolean) | undefined;
+  githubConnected: () => boolean;
+  threadMissesGitHub: (threadId: string) => boolean;
+  withholdsGitHub: (agentId: string) => boolean;
   remoteChatContent?: (() => boolean) | undefined;
   passwordManagerConnected?: ((manager: PasswordManagerId) => boolean) | undefined;
   feedbackFacts?: FeedbackFacts | null | undefined;
   feedback?: AgentFeedback | null | undefined;
-  feedbackWithdrawal?: FeedbackWithdrawal | undefined;
+  feedbackWithdrawal: FeedbackWithdrawal;
   serverClaims?: AgentServerClaims | null | undefined;
   browserProfiles?: (() => AgentBrowserProfiles | null) | undefined;
   agentFolders?: (() => AgentFolderGrants | null) | undefined;
   crm?: (() => CrmHandle | null) | undefined;
   crmAgentVisibleToMembers?: ((agentId: string) => boolean) | undefined;
   email?: (() => AgentEmail | null) | undefined;
-  emailLinks?: (() => AgentEmailLinks | null) | undefined;
+  appLinks?: (() => AgentAppLinks | null) | undefined;
   personCanAdminister?: ((personId: string) => boolean) | undefined;
   mcpServerOwners?: McpServerOwnerHooks | undefined;
   apiKeys?: AgentApiKeys | null | undefined;
-  gmailAccounts?: ((agentId?: string) => Effect.Effect<GmailAccountToken[], McpOperationError>) | null | undefined;
-  gmailApi?: GmailApi | undefined;
-  outlookAccounts?: ((agentId?: string) => Effect.Effect<OutlookAccountToken[], McpOperationError>) | null | undefined;
-  outlookApi?: OutlookApi | undefined;
+  gmailAccounts: (agentId: string) => Effect.Effect<GmailAccountToken[], McpOperationError>;
+  outlookAccounts: (agentId: string) => Effect.Effect<OutlookAccountToken[], McpOperationError>;
   vaultItems?: VaultItems | null | undefined;
-  codexSubagentParent?: ((childThreadId: string) => CodexSubagentParent | undefined) | undefined;
+  codexSubagentParent: CodexSubagentLookup;
   clientBrowser?: ClientBrowser | null | undefined;
   clientComputer?: ClientComputer | null | undefined;
-  fromChrome?: ((deliveryId: string) => boolean) | undefined;
-  sentHere?: ((deliveryId: string) => boolean) | undefined;
-  channelPeople?: ((deliveryId: string) => ReadonlySet<string> | undefined) | undefined;
+  fromChrome: (deliveryId: string) => boolean;
+  sentHere: (deliveryId: string) => boolean;
+  channelPeople: (deliveryId: string) => ReadonlySet<string> | undefined;
   hooks: OpenBotToolRouterHooks;
 }
 
@@ -903,6 +974,11 @@ function healthWriteRequest(params: DynamicToolCallParams): PreparedHealthReques
   return health ? { reason: parsed.data.reason, health } : { error: "The entries are not valid." };
 }
 
+interface WorkflowRequest {
+  requestId: string;
+  reportedRunIds?: readonly string[];
+}
+
 export class OpenBotToolRouter {
   readonly #history: HistoryTools;
   readonly #store: AgentStore;
@@ -910,10 +986,11 @@ export class OpenBotToolRouter {
   readonly #mailboxSync: MailboxSync;
   readonly #conversation: ConversationRuntime;
   readonly #attention: AttentionRegistry;
-  readonly #codexSubagentParent: (childThreadId: string) => CodexSubagentParent | undefined;
+  readonly #codexSubagentParent: CodexSubagentLookup;
   readonly #browser: AgentBrowserHost;
   readonly #browserUploads: BrowserUploads;
   readonly #clientBrowser: ClientBrowser | null;
+  readonly #openedChromeTabs = new OpenedChromeTabs();
   readonly #clientComputer: ClientComputer | null;
   readonly #fromChrome: (deliveryId: string) => boolean;
   readonly #sentHere: (deliveryId: string) => boolean;
@@ -922,6 +999,7 @@ export class OpenBotToolRouter {
   readonly #channels: ChannelService;
   readonly #messaging: MessagingThreads;
   readonly #hostedSites: HostedSiteCoordinator;
+  readonly #soundFiles: SoundFiles;
   readonly #routines: RoutineScheduler;
   readonly #memories: AgentMemories;
   readonly #waits: AgentWaits;
@@ -935,7 +1013,7 @@ export class OpenBotToolRouter {
   readonly #dashboard: AgentDashboard | null;
   readonly #dashboardPages: AgentDashboardPages | null;
   readonly #customWidgets: AgentCustomWidgets | null;
-  readonly #proactivity: (() => AgentProactivity) | null;
+  readonly #proactivity: () => AgentProactivity;
   readonly #localSkillTools: (() => LocalSkillTools) | undefined;
   readonly #routineFlowTools: (() => RoutineFlowTools) | undefined;
   readonly #workflowTools: (() => WorkflowTools) | undefined;
@@ -944,14 +1022,15 @@ export class OpenBotToolRouter {
   readonly #visualPreview: ChatVisualPreviewHost | null;
   readonly #gamePlaytest: GamePlaytestHost | undefined;
   readonly #gameBuild: GameBuildHost | undefined;
+  readonly #studioShare: StudioShareHost | null;
   readonly #setCommitCoAuthor: SetCommitCoAuthor | null;
   readonly #screenCapture: ScreenCaptureHost | null;
   readonly #videoReader: VideoReaderHost | null;
   readonly #fitImage: ImageFitter | null;
   readonly #stalledFileReads = new Map<string, number>();
-  readonly #creditMediaTools: CreditMediaTools | null;
+  readonly #creditMediaTools: CreditMediaTools;
   readonly #avatarDecoder: AvatarImageDecoder | null;
-  readonly #mcpServers: AgentMcpServers | null;
+  readonly #mcpServers: AgentMcpServers;
   readonly #marketplaceAppServer: (appId: string) => MarketplaceAppServer | null;
   readonly #listedMarketplaceApps: () => readonly string[];
   readonly #loadMarketplaceApps: () => Effect.Effect<void>;
@@ -963,27 +1042,29 @@ export class OpenBotToolRouter {
   readonly #passwordManagerConnected: (manager: PasswordManagerId) => boolean;
   readonly #feedbackFacts: FeedbackFacts | null;
   readonly #feedback: AgentFeedback | null;
-  readonly #feedbackWithdrawal: FeedbackWithdrawal | null;
+  readonly #feedbackWithdrawal: FeedbackWithdrawal;
   readonly #toolFailures = new Map<
     string,
     { at: number; turn: string; tool: string; text: string; count: number; laterSuccess: boolean }[]
   >();
+  readonly #pendingMessageSends = new Map<string, Deferred.Deferred<QueuedMessageReceipt, ToolOperationFailed>>();
   readonly #feedbackChecks = new Map<number, number>();
   readonly #routineRunTurns = new Map<string, RoutineRunTurn>();
+  readonly #failureAskedTurns = new Set<string>();
   readonly #taskSignInCards = new Set<string>();
+  readonly #missingChatTools = new Map<string, { turnId: string; notes: Map<string, MissingChatToolsNote> }>();
   readonly #serverClaims: AgentServerClaims | null;
   readonly #browserProfiles: () => AgentBrowserProfiles | null;
   readonly #agentFolders: () => AgentFolderGrants | null;
   readonly #crm: () => CrmHandle | null;
   readonly #crmAgentVisibleToMembers: (agentId: string) => boolean;
+  readonly #appLinks: () => AgentAppLinks | null;
   readonly #email: AgentEmailTools;
   readonly #personCanAdminister: (personId: string) => boolean;
   readonly #mcpServerOwners: McpServerOwnerHooks | null;
   readonly #apiKeys: AgentApiKeys | null;
-  readonly #gmailAccounts: ((agentId?: string) => Effect.Effect<GmailAccountToken[], McpOperationError>) | null;
-  readonly #gmailApi: GmailApi;
-  readonly #outlookAccounts: ((agentId?: string) => Effect.Effect<OutlookAccountToken[], McpOperationError>) | null;
-  readonly #outlookApi: OutlookApi;
+  readonly #gmailAccounts: (agentId: string) => Effect.Effect<GmailAccountToken[], McpOperationError>;
+  readonly #outlookAccounts: (agentId: string) => Effect.Effect<OutlookAccountToken[], McpOperationError>;
   readonly #vaultItems: VaultItems | null;
   readonly #hooks: OpenBotToolRouterHooks;
   readonly #interruptTool: AgentInterruptTool;
@@ -994,7 +1075,7 @@ export class OpenBotToolRouter {
     this.#history = new HistoryTools({
       store: options.store,
       redact: options.hooks.redactMcpForAgent,
-      capturedSteps: options.capturedSteps ?? (() => Effect.succeed(null)),
+      capturedSteps: options.capturedSteps,
       pageText: (attachmentId) =>
         options.mailbox.resolveAttachment(attachmentId).pipe(
           Effect.flatMap((file) =>
@@ -1004,11 +1085,17 @@ export class OpenBotToolRouter {
           Effect.catch(() => Effect.succeed(null)),
         ),
       recentThreads: (agentId, after, limit, last) => options.tasks.recent(agentId, after, limit, last),
+      threadWork: (threadId) => options.tasks.threadWork(threadId),
       waitingMessages: (agentId, threadId) => {
         const taskId = options.tasks.taskForThread(threadId);
         return taskId === null
           ? []
           : options.mailbox.waitingUserMessages(agentId, taskId).map(({ delivery }) => delivery);
+      },
+      waitingAgentMessages: (agentId, threadId) => {
+        const taskId = options.tasks.taskForThread(threadId);
+        const inMainChat = options.store.get(agentId)?.threadId === threadId;
+        return taskId !== null || inMainChat ? options.mailbox.waitingAgentMessages(agentId, taskId) : 0;
       },
     });
     this.#store = options.store;
@@ -1016,18 +1103,19 @@ export class OpenBotToolRouter {
     this.#mailboxSync = options.mailboxSync;
     this.#conversation = options.conversation;
     this.#attention = options.attention;
-    this.#codexSubagentParent = options.codexSubagentParent ?? (() => undefined);
+    this.#codexSubagentParent = options.codexSubagentParent;
     this.#browser = options.browser;
     this.#browserUploads = options.browserUploads;
     this.#clientBrowser = options.clientBrowser ?? null;
     this.#clientComputer = options.clientComputer ?? null;
-    this.#fromChrome = options.fromChrome ?? (() => false);
-    this.#sentHere = options.sentHere ?? (() => false);
-    this.#channelPeople = options.channelPeople ?? (() => undefined);
+    this.#fromChrome = options.fromChrome;
+    this.#sentHere = options.sentHere;
+    this.#channelPeople = options.channelPeople;
     this.#attachments = options.attachments;
     this.#channels = options.channels;
     this.#messaging = options.messaging;
     this.#hostedSites = options.hostedSites;
+    this.#soundFiles = options.soundFiles;
     this.#routines = options.routines;
     this.#memories = options.memories;
     this.#waits = options.waits;
@@ -1041,7 +1129,7 @@ export class OpenBotToolRouter {
     this.#dashboard = options.dashboard ?? null;
     this.#dashboardPages = options.dashboardPages ?? null;
     this.#customWidgets = options.customWidgets ?? null;
-    this.#proactivity = options.proactivity ?? null;
+    this.#proactivity = options.proactivity;
     this.#localSkillTools = options.localSkillTools;
     this.#routineFlowTools = options.routineFlowTools;
     this.#workflowTools = options.workflowTools;
@@ -1050,38 +1138,38 @@ export class OpenBotToolRouter {
     this.#visualPreview = options.visualPreview ?? null;
     this.#gamePlaytest = options.gamePlaytest;
     this.#gameBuild = options.gameBuild;
+    this.#studioShare = options.studioShare ?? null;
     this.#setCommitCoAuthor = options.setCommitCoAuthor ?? null;
     this.#screenCapture = options.screenCapture ?? null;
     this.#videoReader = options.videoReader ?? null;
     this.#fitImage = options.fitImage ?? null;
-    this.#creditMediaTools = options.creditMediaTools ?? null;
+    this.#creditMediaTools = options.creditMediaTools;
     this.#avatarDecoder = options.avatarDecoder ?? null;
-    this.#mcpServers = options.mcpServers ?? null;
+    this.#mcpServers = options.mcpServers;
     this.#marketplaceAppServer = options.marketplaceAppServer ?? (() => null);
     this.#listedMarketplaceApps = options.listedMarketplaceApps ?? (() => []);
     this.#loadMarketplaceApps = options.loadMarketplaceApps ?? (() => Effect.void);
     this.#marketplaceAppNeedsMac = options.marketplaceAppNeedsMac ?? (() => false);
-    this.#githubConnected = options.githubConnected ?? (() => false);
-    this.#threadMissesGitHub = options.threadMissesGitHub ?? (() => false);
-    this.#withholdsGitHub = options.withholdsGitHub ?? (() => false);
+    this.#githubConnected = options.githubConnected;
+    this.#threadMissesGitHub = options.threadMissesGitHub;
+    this.#withholdsGitHub = options.withholdsGitHub;
     this.#remoteChatContent = options.remoteChatContent ?? (() => true);
     this.#passwordManagerConnected = options.passwordManagerConnected ?? (() => false);
     this.#feedbackFacts = options.feedbackFacts ?? null;
     this.#feedback = options.feedback ?? null;
-    this.#feedbackWithdrawal = options.feedbackWithdrawal ?? null;
+    this.#feedbackWithdrawal = options.feedbackWithdrawal;
     this.#serverClaims = options.serverClaims ?? null;
     this.#browserProfiles = options.browserProfiles ?? (() => null);
     this.#agentFolders = options.agentFolders ?? (() => null);
     this.#crm = options.crm ?? (() => null);
     this.#crmAgentVisibleToMembers = options.crmAgentVisibleToMembers ?? (() => true);
-    this.#email = new AgentEmailTools(options.email ?? (() => null), options.emailLinks);
+    this.#appLinks = options.appLinks ?? (() => null);
+    this.#email = new AgentEmailTools(options.email ?? (() => null), this.#appLinks);
     this.#personCanAdminister = options.personCanAdminister ?? (() => true);
     this.#mcpServerOwners = options.mcpServerOwners ?? null;
     this.#apiKeys = options.apiKeys ?? null;
-    this.#gmailAccounts = options.gmailAccounts ?? null;
-    this.#gmailApi = options.gmailApi ?? {};
-    this.#outlookAccounts = options.outlookAccounts ?? null;
-    this.#outlookApi = options.outlookApi ?? {};
+    this.#gmailAccounts = options.gmailAccounts;
+    this.#outlookAccounts = options.outlookAccounts;
     this.#vaultItems = options.vaultItems ?? null;
     this.#hooks = options.hooks;
     this.#teammateQuestions = options.teammateQuestions;
@@ -1094,14 +1182,14 @@ export class OpenBotToolRouter {
       drain: options.drain,
       hooks: {
         listAgents: () => withoutWorkflowBuilder(options.hooks.listAgents()),
-        interrupt: (agentId, turnId, mayStop) => options.hooks.interrupt(agentId, turnId, mayStop),
+        interrupt: (agentId, turnId, mayStop, stop) => options.hooks.interrupt(agentId, turnId, mayStop, stop),
       },
     });
   }
 
-  #asSubagentParent(params: DynamicToolCallParams): DynamicToolCallParams {
+  #asSubagentParent(client: AgentClient, params: DynamicToolCallParams): DynamicToolCallParams {
     if (this.#conversation.agentForThread(params.threadId)) return params;
-    const parent = this.#codexSubagentParent(params.threadId);
+    const parent = this.#codexSubagentParent(params.threadId, params.turnId, client);
     if (!parent || this.#conversation.agentForThread(parent.threadId) !== parent.agentId) return params;
     return { ...params, threadId: parent.threadId, turnId: parent.turnId };
   }
@@ -1143,14 +1231,14 @@ export class OpenBotToolRouter {
           return;
         case "item/tool/call": {
           if (!isDynamicToolCall(request.params)) throw new Error("Invalid dynamic tool request.");
-          let params = this.#asSubagentParent(request.params);
+          let params = this.#asSubagentParent(client, request.params);
           const fromSubagent = params.threadId !== request.params.threadId;
           const caller = this.#conversation.agentForThread(params.threadId);
           const mcpSender = caller && this.#turnRequesters(caller, params.turnId).find(isMcpTaskSender);
           if (caller && mcpSender) {
             const call = params.tool === "tool_call" ? resolveDeferredTool(params, client.provider) : params;
             const delegated =
-              call && this.#mcpServers && !fromSubagent
+              call && !fromSubagent
                 ? yield* delegateMcpTask(this.#store, this.#mailbox, this.#mcpServers, caller, mcpSender, call).pipe(
                     Effect.orElseSucceed(() => openBotToolFailure(sourceText("error.agent.toolRequestInvalid"))),
                   )
@@ -1171,7 +1259,7 @@ export class OpenBotToolRouter {
           if (params.namespace === "openbot") {
             const { threadId } = params;
             const invalid = (text = sourceText("error.agent.toolRequestInvalid")) => {
-              const note = this.#deferredMcpNote(client, threadId);
+              const note = this.#deferredMcpNote(client, threadId, params.turnId);
               return note ? `${text} ${note}` : text;
             };
             if (params.tool === "tool_search" || params.tool === "tool_describe") {
@@ -1201,7 +1289,7 @@ export class OpenBotToolRouter {
               const deferredMcp =
                 params.tool === "tool_search" ||
                 ("notFound" in result && Array.isArray(result.notFound) && mayNameMcpTool(result.notFound))
-                  ? this.#deferredMcpNote(client, threadId)
+                  ? this.#deferredMcpNote(client, threadId, params.turnId)
                   : null;
               const found = deferredMcp ? { ...result, mcpTools: deferredMcp } : result;
               client.respond(
@@ -1220,9 +1308,10 @@ export class OpenBotToolRouter {
                 client.respond(
                   request.id,
                   mcpResult ??
+                    this.#mcpServerOffForAgent(params) ??
                     openBotToolFailure(
                       deferredCallArgumentsError(params, client.provider, () =>
-                        this.#deferredMcpNote(client, threadId),
+                        this.#deferredMcpNote(client, threadId, params.turnId, deferredCall(params)?.name),
                       ) ?? invalid(),
                     ),
                 );
@@ -1299,7 +1388,15 @@ export class OpenBotToolRouter {
               return;
             }
             if (!browse && targetThreadId === null) {
-              client.respond(request.id, openBotToolFailure(sourceText("error.backend.threadNotFound")));
+              const thread = typeof taskId === "string" ? this.#tasks.record(taskId) : null;
+              const startedInTeammate =
+                thread !== null && this.#mailbox.teammateStarter(thread.agentId, thread.taskId) === scope.agentId;
+              client.respond(
+                request.id,
+                openBotToolFailure(
+                  startedInTeammate ? TEAMMATE_THREAD_UNREADABLE : sourceText("error.backend.threadNotFound"),
+                ),
+              );
               return;
             }
             const searchAll =
@@ -1380,12 +1477,19 @@ export class OpenBotToolRouter {
               const signal = toolRequest.signal;
               if (signal?.aborted) return;
               const agent = this.#conversation.requireKnownAgent(agentId);
+              const turn = this.#chromeTurn(agentId, toolRequest.params.turnId, toolRequest.params.threadId);
+              if (turn.answersOthers) {
+                client.respond(toolRequest.id, answersOthersRefusal(this.#clientBrowser, turn.requesters));
+                return;
+              }
               const result = yield* runClientBrowserTool(
                 this.#clientBrowser,
-                this.#chromeRequesters(agentId, toolRequest.params.turnId),
+                turn.requesters,
                 { id: agentId, name: agent.name },
                 toolRequest.params.tool,
                 callArgs,
+                this.#openedChromeTabs,
+                turn.fromApp,
               ).pipe(
                 Effect.flatMap((chromeResult) =>
                   toolRequest.params.tool === "screenshot"
@@ -1428,28 +1532,21 @@ export class OpenBotToolRouter {
               return;
             }
             if (toolRequest.params.tool === "request_vault_item") {
-              const result = yield* this.#attention.requestVaultItem(client, toolRequest, {
-                ...toolRequest.params,
-                threadId: this.#conversation.publicThreadId(agentId, toolRequest.params.threadId),
-                ownerAgentId: agentId,
-              });
+              const result = yield* this.#attention.requestVaultItem(client, toolRequest, params);
               if (result && client.running) client.respond(toolRequest.id, result);
               return;
             }
             if (toolRequest.params.tool === "request_near_payment") {
-              const result = yield* this.#attention.requestNearPayment(client, toolRequest, {
-                ...toolRequest.params,
-                threadId: this.#conversation.publicThreadId(agentId, toolRequest.params.threadId),
-                ownerAgentId: agentId,
-              });
+              const result = yield* this.#attention.requestNearPayment(client, toolRequest, params);
               if (client.running && !toolRequest.signal?.aborted) client.respond(toolRequest.id, result);
               return;
             }
             const callTabId = isRecord(callArgs) && isString(callArgs.tabId) ? callArgs.tabId : undefined;
-            if (this.#attention.browserTakeoverBlocks(agentId, params.threadId, callTabId)) {
+            const takeoverBlock = this.#attention.browserTakeoverBlock(agentId, params.threadId, callTabId);
+            if (takeoverBlock) {
               client.respond(toolRequest.id, {
                 success: false,
-                contentItems: [{ type: "inputText", text: BROWSER_TAKEOVER_BLOCKS_TOOLS }],
+                contentItems: [{ type: "inputText", text: takeoverBlock }],
               });
               return;
             }
@@ -1483,7 +1580,7 @@ export class OpenBotToolRouter {
                       (yield* readsOnlyText(client, toolRequest.params.threadId)),
                   });
                   if (params.tool === "list_tabs")
-                    return withClientTabs(result, this.#clientBrowser, this.#chromeRequesters(agentId, params.turnId));
+                    return this.#withChromeTabs(result, agentId, params.turnId, params.threadId);
                   if (params.tool !== "screenshot") return result;
                   const workspacePath = () => this.#conversation.requireKnownAgent(agentId).workspacePath;
                   return yield* saveBrowserScreenshot(workspacePath, params.arguments, result);
@@ -1527,14 +1624,28 @@ export class OpenBotToolRouter {
               if (!agentId) throw new Error("The OpenBot agent is unknown.");
               const agent = this.#conversation.requireKnownAgent(agentId);
               const threadId = this.#conversation.publicThreadId(agentId, toolRequest.params.threadId);
+              const work = this.#computerWork(agentId, toolRequest.params.turnId);
               const result = yield* runUserComputerTool(
                 this.#clientComputer,
-                this.#computerRequesters(agentId, toolRequest.params.turnId),
+                this.#computerRequesters(work),
                 { id: agentId, name: agent.name },
                 toolRequest.params.arguments,
                 this.#channels.store.channelForThread(threadId) ? "channel" : "chat",
-                this.#allSentHere(agentId, toolRequest.params.turnId),
-              ).pipe(Effect.raceFirst(requestAborted(signal)));
+                this.#allSentHere(work),
+                (computerName) =>
+                  this.#hooks.showWaitLine(
+                    agentId,
+                    threadId,
+                    toolRequest.params.turnId,
+                    toolRequest.params.callId,
+                    sourceText("status.agent.sharedComputerWaiting", { computer: computerName }),
+                  ),
+              ).pipe(
+                Effect.raceFirst(requestAborted(signal)),
+                Effect.ensuring(
+                  Effect.sync(() => this.#hooks.endWaitLine(toolRequest.params.turnId, toolRequest.params.callId)),
+                ),
+              );
               if (!signal?.aborted && client.running)
                 client.respond(toolRequest.id, this.#observeTool(toolRequest.params, result));
               return;
@@ -1603,6 +1714,7 @@ export class OpenBotToolRouter {
               isDataTool(tool) ||
               tool.startsWith("channel_") ||
               tool === "list_channels" ||
+              tool === "send_to_channel" ||
               tool === READ_USAGE_TOOL ||
               tool === "attach_files_to_response" ||
               tool === "read_image" ||
@@ -1646,7 +1758,8 @@ export class OpenBotToolRouter {
               tool === "web_search" ||
               tool === "read_video" ||
               tool === "read_image" ||
-              tool === "read_document"
+              tool === "read_document" ||
+              tool === DOWNLOAD_FILE_TOOL.name
             ) {
               if (toolRequest.signal?.aborted) return;
               yield* response.pipe(Effect.raceFirst(requestAborted(toolRequest.signal)));
@@ -1676,16 +1789,50 @@ export class OpenBotToolRouter {
     );
   }).bind(this);
 
-  #deferredMcpNote(client: AgentClient, threadId: string): string | null {
+  #inMcpTask(threadId: string): boolean {
+    const agentId = this.#conversation.agentForThread(threadId);
+    return agentId !== undefined && this.#tasks.isMcpTaskThread(this.#conversation.publicThreadId(agentId, threadId));
+  }
+
+  #deferredMcpNote(client: AgentClient, threadId: string, turnId: string, called?: string): string | null {
+    const checked = this.#missingChatTools.get(threadId);
+    const missing = checked?.turnId === turnId ? [...checked.notes.values()] : [];
+    const named = called === undefined ? undefined : missing.find((note) => namesMissingTool(note, called));
+    if (named) return named.text;
+    const search = this.#mcpSearchNote(client, threadId);
+    return search === null ? null : [search, ...missing.map((note) => note.text)].join(" ");
+  }
+
+  #rememberMissingChatTools(threadId: string, turnId: string, server: string, note: MissingChatToolsNote | null): void {
+    const checked = this.#missingChatTools.get(threadId);
+    const notes = checked?.turnId === turnId ? checked.notes : new Map<string, MissingChatToolsNote>();
+    if (note === null) notes.delete(server);
+    else notes.set(server, note);
+    if (notes.size === 0) this.#missingChatTools.delete(threadId);
+    else rememberNewestEntry(this.#missingChatTools, threadId, { turnId, notes }, REMEMBERED_THREAD_LIMIT);
+  }
+
+  #mcpSearchNote(client: AgentClient, threadId: string): string | null {
+    if (this.#inMcpTask(threadId)) return null;
     if (client.deferredMcpTools?.(threadId)) return DEFERRED_MCP_NOTE;
     if (client.provider === "opencode")
-      return openCodeMcpServers(this.#mcpServers?.list() ?? []).length > 0 ? OPENCODE_DEFERRED_MCP_NOTE : null;
+      return openCodeMcpServers(this.#mcpServers.list()).length > 0 ? OPENCODE_DEFERRED_MCP_NOTE : null;
     if (this.#runsHiddenMcpTools(client, threadId)) {
       const agentId = this.#conversation.agentForThread(threadId);
-      return agentId && (this.#mcpServers?.forAgent(agentId).length ?? 0) > 0 ? ANTIGRAVITY_DEFERRED_MCP_NOTE : null;
+      return agentId && this.#mcpServers.forAgent(agentId).length > 0 ? ANTIGRAVITY_DEFERRED_MCP_NOTE : null;
     }
-    if (client.provider !== "codex") return null;
-    return codexDeferredMcpServers(this.#mcpServers?.list() ?? []).length > 0 ? CODEX_DEFERRED_MCP_NOTE : null;
+    if (client.provider !== "codex" && client.provider !== "grok") return null;
+    if (searchableMcpServers(this.#mcpServers.list()).length === 0) return null;
+    return client.provider === "grok" ? GROK_DEFERRED_MCP_NOTE : CODEX_DEFERRED_MCP_NOTE;
+  }
+
+  #mcpServerOffForAgent(params: DynamicToolCallParams): OpenBotToolResponse | null {
+    if (this.#inMcpTask(params.threadId)) return null;
+    const servers = this.#mcpServers;
+    const agentId = this.#conversation.agentForThread(params.threadId);
+    const call = deferredCall(params);
+    const text = agentId && call ? mcpServerNotForAgent(servers, agentId, call.name) : null;
+    return text ? openBotToolFailure(text) : null;
   }
 
   #runsHiddenMcpTools(client: AgentClient, threadId: string): boolean {
@@ -1699,33 +1846,30 @@ export class OpenBotToolRouter {
     request: AppServerRequest,
     params: DynamicToolCallParams,
   ) {
+    if (this.#inMcpTask(params.threadId)) return null;
     const startedAt = Date.now();
     const servers = this.#mcpServers;
     const agentId = this.#conversation.agentForThread(params.threadId);
     const call = deferredCall(params);
-    const found = servers && agentId && call ? findAgentMcpTool(servers.forAgent(agentId), call.name) : null;
-    if (!servers || !agentId || !call || !found) return null;
+    const found = agentId && call ? findAgentMcpTool(servers.forAgent(agentId), call.name) : null;
+    if (!agentId || !call || !found) return null;
     const computerUse = found.config.id === COMPUTER_USE_MCP_SERVER_ID;
     if (computerUse && client.relaysMcpServer?.(params.threadId, found.config) !== true) return null;
     const decision = yield* this.#attention
       .awaitToolApproval(
         client,
         request,
-        {
+        permissionApproval({
           requestId: request.id,
           agentId,
           threadId: this.#conversation.publicThreadId(agentId, params.threadId),
           turnId: params.turnId,
-          kind: "permissions",
-          command: null,
-          cwd: null,
           reason: sourceText("status.agent.mcpToolCall", { tool: found.tool, name: found.config.name }),
-          grantRoot: null,
-          permissions: null,
-        },
-        { appTool: [found.config.id, found.tool].join("\u0000") },
+        }),
+        { appTool: [found.config.id, found.tool].join("\u0000"), callAgain: true, subject: found.config.id },
       )
       .pipe(Effect.catch(() => Effect.succeed("cancel" as const)));
+    if (this.#attention.takeOwnerCardHandOver(request.id)) return hiddenMcpToolWaitingResult();
     if (decision !== "accept") return openBotToolFailure(sourceText("error.agent.mcpToolDeclined"));
     const relayed =
       client.callRelayedMcpTool?.(params.threadId, found.config, found.tool, call.arguments) ?? Effect.succeed(null);
@@ -1744,7 +1888,7 @@ export class OpenBotToolRouter {
       return openBotToolFailure(servers.redact(profileToolErrorMessage(outcome.failure.cause)));
     return "error" in outcome.success
       ? openBotToolFailure(servers.redact(outcome.success.error))
-      : mcpToolCallResponse(outcome.success.result);
+      : mcpToolCallResponse(outcome.success.result, computerUse);
   });
 
   #describeFailure(tool: string, error: unknown) {
@@ -1835,9 +1979,14 @@ export class OpenBotToolRouter {
           failure.cause instanceof Error ? failure.cause.message : sourceText("error.backend.apiKeySaveFailed"),
         ),
       );
-    if (params.tool === "list_api_keys")
+    if (params.tool === "list_api_keys") {
+      const vault = this.#vaultItems;
+      const closedVault =
+        vault && !vault.ready()
+          ? `${vaultClosedText(vault.status())} Until the Vault opens, this list has no Vault keys. Tell the user this before you call request_api_key.`
+          : null;
       return yield* apiKeys.list(agentId).pipe(
-        Effect.map((keys) => openBotToolResult({ keys })),
+        Effect.map((keys) => openBotToolResult(closedVault ? { keys, vault: closedVault } : { keys })),
         Effect.catch((failure) =>
           Effect.sync(() => {
             logger.warn("Unable to list the saved API keys of an agent", { error: apiKeyFailureLog(failure) });
@@ -1845,6 +1994,7 @@ export class OpenBotToolRouter {
           }),
         ),
       );
+    }
     if (params.tool === "remove_api_key") {
       const parsed = removeApiKeyToolSchema.safeParse(params.arguments);
       if (!parsed.success)
@@ -1879,7 +2029,12 @@ export class OpenBotToolRouter {
     if (this.#messaging.store.linkForThread(this.#conversation.publicThreadId(agentId, params.threadId))) {
       const keys = yield* apiKeys.list(agentId).pipe(Effect.catch(() => Effect.succeed<SavedApiKey[]>([])));
       const vaultKey = keys.find((key) => key.name === parsed.data.name && key.source === "vault");
-      if (vaultKey) return openBotToolResult({ status: "saved", ...vaultKey });
+      if (vaultKey)
+        return openBotToolResult({
+          status: "already_saved",
+          ...vaultKey,
+          next: `This external chat cannot show the form, so nobody entered a key and nothing changed. The path has the ${parsed.data.name} that was saved before. When it must change, tell the user to ask you for the form in your OpenBot chat, or to change the key in Server settings > Vault.`,
+        });
       return openBotToolFailure(
         "request_api_key does not work in an external chat. Ask the user to give you the key in OpenBot.",
       );
@@ -1960,9 +2115,10 @@ export class OpenBotToolRouter {
     const threads = this.#tasks.idleThreads(agentId, parsed.data.taskIds);
     const ids = threads.map((thread) => thread.taskId);
     const notShown = parsed.data.taskIds.filter((taskId) => !ids.includes(taskId));
+    const reasons = this.#tasks.whyNotArchivable(agentId, notShown);
     if (threads.length === 0)
       return openBotToolFailure(
-        "None of these threads can be archived. Each one is unknown, already archived, still working, or waits for an answer.",
+        `None of these threads can be archived now. ${reasons} A thread can be archived when its open work ends.`,
       );
     const spec = archiveThreadsCardSpec(threads);
     if (!spec) return openBotToolFailure("OpenBot could not show this card. Send fewer taskIds and retry.");
@@ -1971,9 +2127,7 @@ export class OpenBotToolRouter {
       blockId: randomUUID(),
       spec,
       archiveThreads,
-      ...(notShown.length > 0
-        ? { note: `Not on the card, because they are unknown, archived or in use: ${notShown.join(", ")}` }
-        : {}),
+      ...(notShown.length > 0 ? { note: `Not on the card: ${reasons}` } : {}),
       confirmed: {
         actionId: ARCHIVE_THREADS_ACTION_ID,
         members: true,
@@ -2016,15 +2170,14 @@ export class OpenBotToolRouter {
       return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
     if (this.#messaging.store.linkForThread(this.#conversation.publicThreadId(agentId, params.threadId)))
       return openBotToolFailure("send_gmail_draft does not work in an external chat. Ask the user in OpenBot.");
-    const readAccounts = this.#gmailAccounts;
-    const accounts = readAccounts
-      ? yield* readAccounts().pipe(Effect.catch(() => Effect.succeed<GmailAccountToken[]>([])))
-      : [];
+    const accounts = yield* this.#gmailAccounts(agentId).pipe(
+      Effect.catch(() => Effect.succeed<GmailAccountToken[]>([])),
+    );
     if (accounts.length === 0)
       return openBotToolFailure(
-        "No Gmail account is signed in on this OpenBot server. Ask the user to install Gmail from Apps and sign in.",
+        "No signed-in Gmail account is available to this agent. Ask the user to check the Gmail sign-in and agent access in Apps.",
       );
-    const draft = yield* findGmailDraft(accounts, parsed.data.draftId, this.#gmailApi).pipe(
+    const draft = yield* findGmailDraft(accounts, parsed.data.draftId).pipe(
       Effect.catch((failure) => Effect.succeed(failure)),
     );
     if (draft instanceof GmailDraftFailed) return openBotToolFailure(draft.message);
@@ -2034,7 +2187,6 @@ export class OpenBotToolRouter {
       );
     const spec = gmailSendCardSpec(draft);
     if (!spec) return openBotToolFailure("OpenBot could not show this draft.");
-    const api = this.#gmailApi;
     const note = gmailRedirectNote(draft);
     this.#attention.surfaceUiBlock(client, request, {
       blockId: randomUUID(),
@@ -2044,7 +2196,7 @@ export class OpenBotToolRouter {
         sendsEmail: true,
         actionId: GMAIL_SEND_ACTION_ID,
         run: () =>
-          sendGmailDraft(draft, readAccounts ? readAccounts() : Effect.succeed([]), api).pipe(
+          sendGmailDraft(draft, this.#gmailAccounts(agentId)).pipe(
             Effect.map((sent) => gmailSentOutput(draft, sent)),
             Effect.mapError((failure) => ({ cause: new Error(failure.message) })),
           ),
@@ -2066,15 +2218,14 @@ export class OpenBotToolRouter {
       return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
     if (this.#messaging.store.linkForThread(this.#conversation.publicThreadId(agentId, params.threadId)))
       return openBotToolFailure("send_outlook_draft does not work in an external chat. Ask the user in OpenBot.");
-    const readAccounts = this.#outlookAccounts;
-    const accounts = readAccounts
-      ? yield* readAccounts(agentId).pipe(Effect.catch(() => Effect.succeed<OutlookAccountToken[]>([])))
-      : [];
+    const accounts = yield* this.#outlookAccounts(agentId).pipe(
+      Effect.catch(() => Effect.succeed<OutlookAccountToken[]>([])),
+    );
     if (accounts.length === 0)
       return openBotToolFailure(
         "No Outlook Mail account is signed in on this OpenBot server. Ask the user to install Outlook Mail from Apps and sign in.",
       );
-    const draft = yield* findOutlookDraft(accounts, parsed.data.draftId, this.#outlookApi).pipe(
+    const draft = yield* findOutlookDraft(accounts, parsed.data.draftId).pipe(
       Effect.catch((failure) => Effect.succeed(failure)),
     );
     if (draft instanceof OutlookDraftFailed) return openBotToolFailure(draft.message);
@@ -2084,7 +2235,6 @@ export class OpenBotToolRouter {
       );
     const spec = outlookSendCardSpec(draft);
     if (!spec) return openBotToolFailure("OpenBot could not show this draft.");
-    const api = this.#outlookApi;
     this.#attention.surfaceUiBlock(client, request, {
       blockId: randomUUID(),
       spec,
@@ -2092,7 +2242,7 @@ export class OpenBotToolRouter {
         sendsEmail: true,
         actionId: OUTLOOK_SEND_ACTION_ID,
         run: () =>
-          sendOutlookDraft(draft, readAccounts ? readAccounts(agentId) : Effect.succeed([]), api).pipe(
+          sendOutlookDraft(draft, this.#outlookAccounts(agentId)).pipe(
             Effect.map((sent) => ({
               status: "sent",
               messageId: sent.messageId,
@@ -2113,20 +2263,16 @@ export class OpenBotToolRouter {
     const parsed = saveGmailAttachmentsToolSchema.safeParse(args);
     if (!parsed.success)
       return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
-    const readAccounts = this.#gmailAccounts;
-    const accounts = readAccounts
-      ? yield* readAccounts(agentId).pipe(Effect.catch(() => Effect.succeed<GmailAccountToken[]>([])))
-      : [];
+    const accounts = yield* this.#gmailAccounts(agentId).pipe(
+      Effect.catch(() => Effect.succeed<GmailAccountToken[]>([])),
+    );
     if (accounts.length === 0)
       return openBotToolFailure(
         "No signed-in Gmail account is available to this agent. Check Gmail sign-in and agent access in Apps.",
       );
     const workspacePath = () => this.#conversation.requireKnownAgent(agentId).workspacePath;
-    const result = yield* saveGmailAttachments(
-      accounts,
-      parsed.data.id,
-      (file) => writeWorkspaceFile(workspacePath, file),
-      this.#gmailApi,
+    const result = yield* saveGmailAttachments(accounts, parsed.data.id, (file) =>
+      writeWorkspaceFile(workspacePath, file),
     );
     switch (result.kind) {
       case "not-found":
@@ -2210,7 +2356,8 @@ export class OpenBotToolRouter {
     const keys = yield* apiKeys.list(agentId).pipe(Effect.catch(() => Effect.succeed<SavedApiKey[]>([])));
     const path = keys.find((entry) => entry.name === name)?.path ?? null;
     const status = saved.success.created ? "added" : "updated";
-    const apps = (this.#mcpServers?.list() ?? [])
+    const apps = this.#mcpServers
+      .list()
       .filter((config) => config.transport === "stdio" && config.env.some((pair) => pair.key === name))
       .map((config) => config.name);
     if (apps.length === 0) return openBotToolResult({ status, name, path });
@@ -2301,8 +2448,7 @@ export class OpenBotToolRouter {
       if (check.status?.kind === "open" && now - Date.parse(message.createdAt) < FEEDBACK_NEW_REPORT_MS)
         this.#feedbackChecks.set(issue.number, now + FEEDBACK_NEW_REPORT_RECHECK_MS);
       if (!sender.signedIn()) return;
-      if (check.status)
-        yield* this.#feedbackWithdrawal?.showStatus(agentId, threadId, issue.number, check.status) ?? Effect.void;
+      if (check.status) yield* this.#feedbackWithdrawal.showStatus(agentId, threadId, issue.number, check.status);
       const request = check.followUp;
       if (!request) return;
       const itemType = `feedback-request:${issue.number}:${request.id}:${request.question}`;
@@ -2446,23 +2592,19 @@ export class OpenBotToolRouter {
         "Only a person's message, in your OpenBot chat or a thread they opened, can send feedback. Describe the problem in your reply instead. Do not open an OpenBot issue with GitHub tools, gh, or a browser: the repository closes issues that do not use its forms. A person can report it at https://github.com/openbot-hub/openbot/issues/new/choose.",
       );
     if (!sender.signedIn()) return form(FEEDBACK_SIGNED_OUT_NEXT);
-    const approval: AgentApproval = {
+    const approval = permissionApproval({
       requestId: request.id,
       agentId: senderAgentId,
       threadId: this.#conversation.publicThreadId(senderAgentId, params.threadId),
       turnId: params.turnId,
-      kind: "permissions",
       command: feedbackPreview(feedback, {
         recentErrors: sourceText("status.agent.feedbackRecentErrors"),
         sameAs: (issue) => sourceText("status.agent.feedbackSameAs", { issue: String(issue) }),
       }),
-      cwd: null,
       reason: sourceText(
         idea ? "status.agent.sendIdea" : phoneReport ? "status.agent.reportPhoneProblem" : "status.agent.reportProblem",
       ),
-      grantRoot: null,
-      permissions: null,
-    };
+    });
     const answer = yield* this.#attention.awaitFeedbackApproval(client, request, approval, phoneReport);
     if (answer.decision === "message")
       return openBotToolResult({
@@ -2484,7 +2626,7 @@ export class OpenBotToolRouter {
           : "The user selected Not now. Confirm in one sentence that the report was not sent. Do not speculate about their choice or offer another attempt. When the user later asks to send it, call send_feedback again. Never send it another way. Continue to help the user.",
       });
     const phone = "phone" in answer && answer.phone ? redactedPhone(answer.phone) : undefined;
-    const report = feedback.kind === "bug" && phone ? withFeedbackPhone(feedback, phone) : feedback;
+    const report = feedback.kind === "bug" && phone ? { ...feedback, phone } : feedback;
     if (feedbackLacksPhone(report))
       return openBotToolFailure("The report has no data from the phone app, so OpenBot did not send it.");
     const sent = yield* Effect.result(sender.send(report));
@@ -2501,8 +2643,8 @@ export class OpenBotToolRouter {
     }
     if (sent.success.status === "closed")
       return openBotToolResult({
-        status: "closed",
-        next: "That issue does not accept a comment from this user. Nothing was posted. Do not open a new issue without a fresh user request.",
+        status: "not_accepted",
+        next: "Nothing was posted. OpenBot adds a comment only to an open report that this account sent. That issue is closed, locked or missing, or OpenBot cannot confirm that this account sent it. OpenBot does not know which, so do not name one reason as certain. Tell the user, and offer to send the text as a new report. Only when they agree, call send_feedback again without same_as: a new card asks them.",
       });
     if (sameAs !== null && sent.success.status !== "sent")
       return openBotToolFailure(
@@ -2554,7 +2696,7 @@ export class OpenBotToolRouter {
     const issue = isRecord(params.arguments) ? params.arguments.issue : undefined;
     if (!isIssueNumber(issue)) return openBotToolFailure("issue must be the number of a sent report.");
     const withdrawal = this.#feedbackWithdrawal;
-    if (!withdrawal || !this.#feedback?.signedIn())
+    if (!this.#feedback?.signedIn())
       return openBotToolFailure(
         "OpenBot cannot remove the report, because the user is not signed in to OpenBot. Ask them to sign in and try again.",
       );
@@ -2563,22 +2705,13 @@ export class OpenBotToolRouter {
         "Only a person's message, in your OpenBot chat or a thread they opened, can remove a report.",
       );
     const threadId = this.#conversation.publicThreadId(senderAgentId, params.threadId);
-    const decision = yield* this.#attention.awaitToolApproval(
+    const decision = yield* this.#ownerApproval(
       client,
       request,
-      {
-        requestId: request.id,
-        agentId: senderAgentId,
-        threadId,
-        turnId: params.turnId,
-        kind: "permissions",
-        command: sourceText("status.agent.feedbackWithdrawCommand", { issue: String(issue) }),
-        cwd: null,
-        reason: sourceText("status.agent.feedbackWithdrawReason"),
-        grantRoot: null,
-        permissions: null,
-      },
-      { ownerOnly: true, callAgain: true },
+      params,
+      senderAgentId,
+      sourceText("status.agent.feedbackWithdrawReason"),
+      { command: sourceText("status.agent.feedbackWithdrawCommand", { issue: String(issue) }) },
     );
     if (decision === "cancel")
       return openBotToolResult({
@@ -2751,23 +2884,19 @@ export class OpenBotToolRouter {
     params: DynamicToolCallParams,
     senderAgentId: string,
     reason: string,
-    subject?: string,
+    { command, subject }: { command?: string; subject?: string } = {},
   ) {
     return this.#attention.awaitToolApproval(
       client,
       request,
-      {
+      permissionApproval({
         requestId: request.id,
         agentId: senderAgentId,
         threadId: this.#conversation.publicThreadId(senderAgentId, params.threadId),
         turnId: params.turnId,
-        kind: "permissions",
-        command: null,
-        cwd: null,
+        command,
         reason,
-        grantRoot: null,
-        permissions: null,
-      },
+      }),
       { ownerOnly: true, callAgain: true, ...(subject === undefined ? {} : { subject }) },
     );
   }
@@ -2798,22 +2927,13 @@ export class OpenBotToolRouter {
         "Only a person's message, in your OpenBot chat or a thread they opened, can ask for an install command.",
       );
     const threadId = this.#conversation.publicThreadId(senderAgentId, params.threadId);
-    const decision = yield* this.#attention.awaitToolApproval(
+    const decision = yield* this.#ownerApproval(
       client,
       request,
-      {
-        requestId: request.id,
-        agentId: senderAgentId,
-        threadId,
-        turnId: params.turnId,
-        kind: "permissions",
-        command: installServerCommand("<one-time code>", name),
-        cwd: null,
-        reason: sourceText("status.agent.serverInstallCommand", { name }),
-        grantRoot: null,
-        permissions: null,
-      },
-      { ownerOnly: true, callAgain: true },
+      params,
+      senderAgentId,
+      sourceText("status.agent.serverInstallCommand", { name }),
+      { command: installServerCommand("<one-time code>", name) },
     );
     if (decision === "cancel")
       return openBotToolResult({
@@ -2916,11 +3036,12 @@ export class OpenBotToolRouter {
     const computerUseReady = mcpServers.some((server) => server.id === COMPUTER_USE_MCP_SERVER_ID);
     const computerUseMissing =
       computerUse && !computerUseReady
-        ? (this.#hooks.computerUseMissingPermissions?.() ?? []).map((id) => MAC_PERMISSION_NAMES[id])
+        ? this.#hooks.computerUseMissingPermissions().map((id) => MAC_PERMISSION_NAMES[id])
         : [];
+    const computerUseProblem = computerUse && !computerUseReady ? this.#hooks.computerUseProblem() : null;
     const computerUseArrival =
       computerUseReady && agentId === senderAgentId
-        ? yield* this.#hooks.computerUseArrival?.(agentId, executionThreadId, externalThreadId) ?? Effect.succeed(null)
+        ? yield* this.#hooks.computerUseArrival(agentId, executionThreadId, externalThreadId)
         : null;
     let skills: unknown[] | undefined;
     let skillsNotShown = 0;
@@ -2974,6 +3095,7 @@ export class OpenBotToolRouter {
       ...(computerUse ? { computerUseReady } : {}),
       ...(computerUseArrival ? { computerUseNext: computerUseNext(computerUseArrival) } : {}),
       ...(computerUseMissing.length > 0 ? { computerUseMissingPermissions: computerUseMissing } : {}),
+      ...(computerUseProblem ? { computerUseProblem } : {}),
       notifications: agent.notifications,
       ...this.#agentBrowserProfile(agent),
       ...(skills ? { skills, ...(skillsNotShown > 0 ? { skillsNotShown } : {}) } : { skillsError }),
@@ -3019,32 +3141,18 @@ export class OpenBotToolRouter {
             params.tool,
             params.arguments,
             (agentId) => this.#requireAgent(agentId ?? senderAgentId, senderAgentId).id,
-            (event) => {
-              const executionThreadId = this.#conversation.publicThreadId(senderAgentId, params.threadId);
-              const snapshot = structuredClone(this.#conversation.ensureSnapshot(senderAgentId, executionThreadId));
-              const message: ConversationMessage = {
-                id: randomUUID(),
-                turnId: params.turnId,
-                author: "system",
-                source: "system",
-                status: "completed",
-                createdAt: new Date().toISOString(),
-                itemType: skillConversationEventItemType(event),
-                text: redactText(event.skillName),
-              };
-              snapshot.messages.push(message);
-              snapshot.revision = this.#store.database.persistConversationChanges({
-                agentId: senderAgentId,
-                threadId: executionThreadId,
-                activeTurnId: snapshot.activeTurnId,
-                changedMessages: [message],
-                eventType: `skill.${event.action}`,
-                detail: event,
-              });
-              const persisted = snapshot;
-              this.#conversation.setSnapshot(senderAgentId, persisted);
-              this.#conversation.publishConversation(persisted);
-            },
+            (event) =>
+              this.#postSystemCard(
+                senderAgentId,
+                this.#conversation.publicThreadId(senderAgentId, params.threadId),
+                params.turnId,
+                {
+                  itemType: skillConversationEventItemType(event),
+                  text: redactText(event.skillName),
+                  eventType: `skill.${event.action}`,
+                  detail: event,
+                },
+              ),
             this.#requestedByAdministrator(senderAgentId, params.turnId, params.threadId)
               ? (question) =>
                   this.#ownerApproval(
@@ -3053,7 +3161,7 @@ export class OpenBotToolRouter {
                     params,
                     senderAgentId,
                     this.#skillEditsReason(senderAgentId, question),
-                    question.fingerprint,
+                    { subject: question.fingerprint },
                   )
               : undefined,
           ),
@@ -3069,6 +3177,12 @@ export class OpenBotToolRouter {
     }
 
     const executionThreadId = this.#conversation.publicThreadId(senderAgentId, params.threadId);
+    if (params.tool === "messaging_change_post" && isWhatsAppReadOnlyRequest(params.arguments))
+      return yield* handleWhatsAppReadOnlyTool(params, {
+        store: this.#messaging.store,
+        requestedByAdministrator: this.#requestedByAdministrator(senderAgentId, params.turnId, params.threadId),
+        approve: (reason) => this.#ownerApproval(client, request, params, senderAgentId, reason),
+      });
     if (
       isMessagingOutboundCall(params.tool, params.arguments) ||
       (params.tool === "messaging_history" &&
@@ -3214,6 +3328,24 @@ export class OpenBotToolRouter {
       );
     }
 
+    if (params.tool === STUDIO_VISITOR_DATA_TOOL.name) {
+      const forPerson = this.#studioWorkForPerson(senderAgentId, params.turnId, executionThreadId);
+      if (
+        channelId ||
+        this.#messaging.store.linkForThread(executionThreadId) ||
+        !(forPerson || this.#routineRunDelivery(senderAgentId, executionThreadId, params.turnId))
+      )
+        return openBotToolFailure(
+          "Only a person's request in App Studio or a routine of this project can read what visitors did.",
+        );
+      return yield* studioVisitorData(
+        { data: this.#store.studioAppData, share: this.#studioShare },
+        this.#conversation.requireKnownAgent(senderAgentId),
+        params.arguments,
+        forPerson,
+      );
+    }
+
     if (params.tool === "html_preview") {
       return yield* this.#previewVisual(params);
     }
@@ -3244,6 +3376,11 @@ export class OpenBotToolRouter {
       return yield* this.#readDocument(senderAgentId, params);
     }
 
+    if (params.tool === DOWNLOAD_FILE_TOOL.name) {
+      const workspacePath = () => this.#conversation.requireKnownAgent(senderAgentId).workspacePath;
+      return yield* this.#soundFiles.save(senderAgentId, workspacePath, params.arguments);
+    }
+
     if (params.tool === "list_sites") {
       return openBotToolResult(yield* this.#hostedSites.listSites());
     }
@@ -3262,7 +3399,7 @@ export class OpenBotToolRouter {
       }
       if (args.folder !== undefined && !isString(args.folder)) throw new Error("folder must be a string.");
 
-      const messageId = responseAttachmentMessageId(params.threadId, params.turnId, params.callId);
+      const messageId = callMessageId("agent-attachments", params.threadId, params.turnId, params.callId);
       return yield* this.#attachments.attachFiles(senderAgentId, params, args.paths, messageId, args.folder);
     }
 
@@ -3332,7 +3469,6 @@ export class OpenBotToolRouter {
         this.#mailbox.turnServesExternalChat(senderAgentId, params.turnId)
       )
         return openBotToolFailure("The Proactivity list is private. Ask in a direct OpenBot chat.");
-      if (!this.#proactivity) return openBotToolFailure("Proactivity is not available on this OpenBot.");
       const names = new Map(this.#hooks.listAgents().map((agent) => [agent.id, agent.name]));
       return runProactivityTool(this.#proactivity(), args, {
         memberId,
@@ -3380,18 +3516,17 @@ export class OpenBotToolRouter {
               : protectedPage
                 ? sourceText("status.site.publishLockedDashboard", { title })
                 : sourceText("status.site.publishDashboard", { title });
-        const decision = yield* this.#attention.awaitToolApproval(client, request, {
-          requestId: request.id,
-          agentId: senderAgentId,
-          threadId: executionThreadId,
-          turnId: params.turnId,
-          kind: "permissions",
-          command: null,
-          cwd: null,
-          reason,
-          grantRoot: null,
-          permissions: null,
-        });
+        const decision = yield* this.#attention.awaitToolApproval(
+          client,
+          request,
+          permissionApproval({
+            requestId: request.id,
+            agentId: senderAgentId,
+            threadId: executionThreadId,
+            turnId: params.turnId,
+            reason,
+          }),
+        );
         if (decision !== "accept") return openBotToolFailure("The Dashboard change was declined.");
         const current = pages.getSnapshot().pages.find((page) => page.id === target.id);
         if (
@@ -3423,6 +3558,7 @@ export class OpenBotToolRouter {
       const awaitedTeammates = this.#mailbox.awaitedTeammates();
       const requesterIds = this.#memberRequesters(senderAgentId, params.turnId);
       const storedActivity = this.#hooks.storedActivity();
+      const queuedInChannels = this.#channels.queuedTaskCounts();
       const reachable = this.#reachableAgents(senderAgentId, requesterIds);
       const reachableIds = new Set(reachable.map((agent) => agent.id));
       const agents = reachable.map((agent) => {
@@ -3432,7 +3568,11 @@ export class OpenBotToolRouter {
         const queued = deliveries.filter((delivery) => delivery.status === "queued");
         const queuedMessages = queued.length;
         const working = workingAgentIds.has(agent.id);
-        const providerWait = working ? null : this.#firstProviderWait(agent.id, queued);
+        const threadQueue = this.#hooks.threadQueue(agent.id);
+        const queuedChannelMessages = queuedInChannels.get(agent.id) ?? 0;
+        const wait = this.#firstProviderWait(agent.id, queued) ?? threadQueue.wait;
+        const queuedWait = working && wait?.reason !== "model-change" ? null : wait;
+        const limitResetsAt = queuedWait && limitResetTime(queuedWait);
         const activeTurnId =
           this.#conversation.workingSnapshot(agent.id)?.activeTurnId ??
           this.#conversation.workingChannelSnapshots(agent.id).find((snapshot) => snapshot.activeTurnId)
@@ -3453,13 +3593,16 @@ export class OpenBotToolRouter {
             ? "deleting"
             : working
               ? "working"
-              : queuedMessages > 0
+              : queuedMessages + threadQueue.messages + queuedChannelMessages > 0
                 ? "queued"
                 : awaited
                   ? "waiting"
                   : "ready",
           queuedMessages,
-          ...(providerWait ? { queuedBecause: providerWait.reason } : {}),
+          ...(threadQueue.messages > 0 ? { queuedThreadMessages: threadQueue.messages } : {}),
+          ...(queuedChannelMessages > 0 ? { queuedChannelMessages } : {}),
+          ...(queuedWait ? { queuedBecause: queuedWait.reason } : {}),
+          ...(limitResetsAt ? { limitResetsAt } : {}),
           ...(working && startedAt !== null ? { turnStartedAt: new Date(startedAt).toISOString() } : {}),
           ...(waitingFor.length > 0 ? { waitingFor } : {}),
           ...(waitingForAgents.length > 0 ? { waitingForAgents } : {}),
@@ -3467,11 +3610,13 @@ export class OpenBotToolRouter {
           ...(openWaits.has(agent.id) ? { openWaits: openWaits.get(agent.id) } : {}),
         };
       });
-      return openBotToolResult({ agents });
+      const chatLink = agentChatUrlPattern(this.#appLinks());
+      return openBotToolResult({ agents, ...(chatLink === null ? {} : { chatLink }) });
     }
 
     if (params.tool === "list_models") {
       const args = listModelsToolSchema.parse(params.arguments ?? {});
+      yield* this.#hooks.recheckMissingProviders(args.provider && [args.provider]);
       const payload = listModelsPayload(
         this.#hooks.listModels(),
         this.#hooks.preferredProvider(),
@@ -3489,7 +3634,7 @@ export class OpenBotToolRouter {
               ...(agent.usageLimitReturn ? [agent.usageLimitReturn] : []),
             ]),
           customEndpoints: this.#hooks.customEndpoints(),
-          hiddenModels: (provider) => this.#hooks.hiddenModels?.(provider),
+          hiddenModels: (provider) => this.#hooks.hiddenModels(provider),
         },
       );
       return { success: true, contentItems: [{ type: "inputText", text: redactText(JSON.stringify(payload)) }] };
@@ -3514,9 +3659,11 @@ export class OpenBotToolRouter {
           senderAgentId,
           executionThreadId,
           params.turnId,
-          usageOfAccounts({
+          usageCardReading({
             ...read,
-            onlyAccountsOf: this.#crmAgentVisibleToMembers(senderAgentId) ? [reader] : onlyAccountsOf,
+            reader,
+            onlyAccountsOf,
+            membersCanOpenChat: this.#crmAgentVisibleToMembers(senderAgentId),
           }),
         ) === payload.accounts.length;
       const answer = {
@@ -3535,12 +3682,7 @@ export class OpenBotToolRouter {
       );
     }
 
-    if (params.tool === "interrupt_agent")
-      return yield* this.#interruptTool.handle(
-        params,
-        senderAgentId,
-        this.#memberRequesters(senderAgentId, params.turnId),
-      );
+    if (params.tool === "interrupt_agent") return yield* this.#interruptTool.handle(params, senderAgentId);
 
     if (params.tool === "read_agent") {
       const args = readAgentToolSchema.parse(params.arguments ?? {});
@@ -3624,7 +3766,7 @@ export class OpenBotToolRouter {
         : this.#hooks.requestNoUpdate(senderAgentId, executionThreadId, params.turnId, channelRun?.part === "owner");
       if (outcome === null)
         return openBotToolFailure(
-          "Use this tool only in a routine run, for a teammate's message (an update that wants no answer, a request after your reply to it, a result that comes after you answered in this chat, or a channel result that has nothing new for the user), for a report of your own completed task that has nothing new for the user, or when your background work wakes you again after your report. Give your answer as usual.",
+          "Use this tool only in a routine run, for a teammate's message (an update that wants no answer, a request after your reply to it, a result that comes after you answered in this chat, or a channel result that has nothing new for the user), for a report of your own completed task that has nothing new for the user, for an event that wakes a wait you keep open, or when your background work wakes you again after your report. Give your answer as usual.",
         );
       if (outcome === "unanswered")
         return openBotToolFailure(
@@ -3635,6 +3777,7 @@ export class OpenBotToolRouter {
           senderAgentId,
           params.turnId,
           redactSecretsKeepingUnscanned(this.#hooks.redactModelText(forNextAgent.slice(0, INPUT_LIMITS.messageText))),
+          this.#hooks.routineDeliveryBehindTurn(senderAgentId, params.turnId),
         );
       if (
         outcome === "quiet" &&
@@ -3652,12 +3795,18 @@ export class OpenBotToolRouter {
                   ? QUIET_MARKER_NOTE
                   : QUIET_NOTE,
             }
-          : { status: "shown", note: "Someone waits for this answer. Report the result as usual." },
+          : {
+              status: "shown",
+              note:
+                outcome === "wait-closed"
+                  ? "You closed a wait in this turn, so its request needs an answer. Write the full result for the user as your final answer."
+                  : "Someone waits for this answer. Report the result as usual.",
+            },
       );
     }
 
     if (params.tool === ROUTINE_REPORT_FAILURE_TOOL) {
-      const { reason } = routineReportFailureToolSchema.parse(params.arguments ?? {});
+      const { reason, withdraw } = routineReportFailureToolSchema.parse(params.arguments ?? {});
       const channelRun = channelId
         ? // A turn with no active assignment, such as one that the provider started itself, has no run.
           yield* this.#channels
@@ -3668,8 +3817,37 @@ export class OpenBotToolRouter {
         return openBotToolFailure(
           "In a channel routine run, only the owner of the request can end the run as failed. Say in your result that the task could not be done, and why.",
         );
-      if (!this.#hooks.reportRoutineFailure(senderAgentId, params.turnId, reason, channelRun?.part === "owner"))
-        return openBotToolFailure("Use this tool only in a routine run.");
+      if (withdraw === true) {
+        const withdrawal = this.#hooks.withdrawRoutineFailure(
+          senderAgentId,
+          params.turnId,
+          channelRun?.part === "owner",
+        );
+        if (withdrawal === null) return openBotToolFailure("Use this tool only in a routine run.");
+        return withdrawal === "withdrawn"
+          ? openBotToolResult({ status: "withdrawn", note: FAILURE_WITHDRAWN_NOTE })
+          : openBotToolFailure(
+              "You reported the failure two times, so this run ends as failed. Give your answer as usual.",
+            );
+      }
+      if (!reason) return openBotToolFailure("Give the cause of the failure as the reason.");
+      if (saysNothingFailed(reason) && this.#inWorkflowStep(senderAgentId, params.turnId)) {
+        this.#noteFailureAsked(params.turnId);
+        this.#hooks.withdrawRoutineFailure(senderAgentId, params.turnId, false);
+        return openBotToolFailure(
+          "This reason says that nothing failed, so OpenBot did not end the run as failed. When the task was done, do not call this tool again: give your answer as usual. When the task could not be done, call it again with only the cause as the reason.",
+        );
+      }
+      const report = this.#hooks.reportRoutineFailure(
+        senderAgentId,
+        params.turnId,
+        reason,
+        channelRun?.part === "owner",
+        this.#failureAskedTurns.has(params.turnId),
+      );
+      if (report === null) return openBotToolFailure("Use this tool only in a routine run.");
+      if (report === "questioned")
+        return openBotToolResult({ status: "check-your-reason", note: ROUTINE_FAILURE_QUESTION });
       const results = this.#endRoutineRunTurn(params.turnId, "failed", params);
       return openBotToolResult({
         status: "failed",
@@ -3725,6 +3903,7 @@ export class OpenBotToolRouter {
       senderAgentId,
       this.#routineFlowTools?.() ?? null,
       new Set(withoutWorkflowBuilder(this.#hooks.listAgents()).map((agent) => agent.id)),
+      (routineId) => this.#routines.answerPlace(routineId),
     );
     if (flowResult) return flowResult;
 
@@ -3768,17 +3947,24 @@ export class OpenBotToolRouter {
       );
     }
 
-    if (params.tool === WORKFLOW_ANSWER_TOOL)
-      return yield* handleWorkflowAnswerTool(
+    if (params.tool === WORKFLOW_ANSWER_TOOL) {
+      const answered = yield* handleWorkflowAnswerTool(
         params.arguments,
         this.#workflowTools?.() ?? null,
         this.#mailbox.findDeliveriesByTurn(senderAgentId, params.turnId).map(({ delivery }) => delivery.id),
       );
+      if (answered.success) this.#hooks.withdrawRoutineFailure(senderAgentId, params.turnId, false);
+      return answered;
+    }
 
-    if (
-      WORKFLOW_CHANGE_TOOL_NAMES.has(params.tool) &&
-      !this.#requestedInPersonChat(senderAgentId, params.turnId, executionThreadId)
-    )
+    const workflowRequest = WORKFLOW_CHANGE_TOOL_NAMES.has(params.tool)
+      ? this.#workflowRequest(senderAgentId, params.turnId, executionThreadId)
+      : null;
+    if (workflowRequest === "stopped")
+      return openBotToolFailure(
+        "The user stopped this work, so this turn cannot change, delete or run a workflow. Do not retry in this turn: ask the user to send a new message when they want to continue.",
+      );
+    if (WORKFLOW_CHANGE_TOOL_NAMES.has(params.tool) && !workflowRequest)
       return openBotToolFailure(
         "Only a person's message, in your OpenBot chat or a thread they opened, can change, delete or run a workflow. This turn did not start with one, and an answer to ask_user or ask_ui does not change that. Do not retry in this turn: ask the user to send the request there as a new message.",
       );
@@ -3796,18 +3982,13 @@ export class OpenBotToolRouter {
             .awaitToolApproval(
               client,
               request,
-              {
+              permissionApproval({
                 requestId: request.id,
                 agentId: senderAgentId,
                 threadId: this.#conversation.publicThreadId(senderAgentId, params.threadId),
                 turnId: params.turnId,
-                kind: "permissions",
-                command: null,
-                cwd: null,
                 reason: sourceText("status.agent.workflowDelete", { title }),
-                grantRoot: null,
-                permissions: null,
-              },
+              }),
               { alwaysAsk: true },
             )
             .pipe(
@@ -3820,7 +4001,9 @@ export class OpenBotToolRouter {
           taskId: this.#tasks.taskForThread(executionThreadId),
           turnId: params.turnId,
           requesterIds: this.#memberRequesters(senderAgentId, params.turnId),
+          ...(workflowRequest ? { requestId: workflowRequest.requestId } : {}),
         },
+        workflowRequest?.reportedRunIds,
       );
       if (workflowResult) return workflowResult;
     }
@@ -3886,6 +4069,7 @@ export class OpenBotToolRouter {
         !(callerTaskId !== null && this.#tasks.isRoutineThread(callerTaskId)),
       laneTaskId: callerTaskId,
       requesterIds: this.#memberRequesters(senderAgentId, params.turnId),
+      requestedModel: (request: TaskModelRequest) => this.#requestedTaskModel(senderAgentId, request),
     };
     const waitResult = this.#waits.handleTool(params, {
       agentId: senderAgentId,
@@ -3909,7 +4093,10 @@ export class OpenBotToolRouter {
 
     if (params.tool === "suggest_marketplace_app") {
       const args = params.arguments;
-      if (!isRecord(args) || !isString(args.app)) throw new Error("app must be a Marketplace app slug.");
+      if (!isRecord(args) || !isString(args.app))
+        throw new Error(
+          'The app id is missing. Send it as text in the field app, such as {"app":"notion"}. Correct the arguments and retry.',
+        );
       const listedAppIds = () => [...new Set([...this.#listedMarketplaceApps(), ...MARKETPLACE_APP_IDS])];
       let appIds = listedAppIds();
       if (!appIds.includes(args.app)) {
@@ -3991,11 +4178,14 @@ export class OpenBotToolRouter {
       const enabled = this.#messaging.store
         .connections()
         .filter((record) => record.enabled && record.lastErrorCode === null && appPlatforms.includes(record.platform));
-      const connected = enabled.filter((record) => !this.#messaging.keysUnreadable(record.connectionId));
+      const connected = enabled.filter(
+        (record) => this.#messaging.liveState(record.connectionId) !== "secret_storage_unavailable",
+      );
       const running = connected.filter(
         (record) =>
-          record.platform !== "whatsapp" ||
-          !LINKED_NUMBER_DOWN_STATES.has(this.#messaging.liveState(record.connectionId) ?? ""),
+          this.#messaging.startProblem(record) === null &&
+          (record.platform !== "whatsapp" ||
+            !LINKED_NUMBER_DOWN_STATES.has(this.#messaging.liveState(record.connectionId) ?? "")),
       );
       const connection = running[0];
       if (connection) {
@@ -4024,13 +4214,16 @@ export class OpenBotToolRouter {
         const name = PLATFORM_NAMES[down.platform];
         suggestCard();
         const failed = this.#messaging.liveState(down.connectionId) === "error";
+        const problem = this.#messaging.startProblem(down);
         const now = failed
           ? `OpenBot cannot reach ${name} now, and the user must use Reconnect`
-          : `${name} is not connected now. OpenBot connects again by itself, and the user can wait a few minutes or use Reconnect`;
+          : problem?.limited
+            ? `${name} is not connected now. OpenBot connects again by itself after the limit ends, and the user can see the state`
+            : `${name} is not connected now. OpenBot connects again by itself, and the user can wait a few minutes or use Reconnect`;
         return openBotToolResult({
           status: "not_connected_now",
           app: args.app,
-          next: `${name} is linked on this server, but it is not connected now, so a post waits or fails. Do not say that ${name} is connected. ${
+          next: `${name} is linked on this server, but it is not connected now, so a post waits or fails. ${problem ? `${problem.text} Tell the user this cause too. ` : ""}Do not say that ${name} is connected. ${
             inAgentTask
               ? `${taskHasNoCard} End your report: ${now} in Marketplace > Apps > ${name}, and you ${mainChatCall}.`
               : `The card is in ${cardPlace}. End your answer: tell the user in plain words that ${now} in the card or in Marketplace > Apps > ${name}.${channelPath}`
@@ -4052,8 +4245,12 @@ export class OpenBotToolRouter {
         });
       }
       const installed = this.#marketplaceAppServer(args.app);
-      if (installed && this.#mcpServers) {
-        const caller = { agentId: senderAgentId, threadId: executionThreadId };
+      if (installed) {
+        const caller = {
+          agentId: senderAgentId,
+          threadId: executionThreadId,
+          inMcpTask: this.#inMcpTask(params.threadId),
+        };
         if (!inAgentTask)
           return yield* marketplaceAppStatus(this.#mcpServers, installed, caller, (config) =>
             toolStep(() => this.#postMcpSignInCard(senderAgentId, executionThreadId, params.turnId, config)),
@@ -4080,7 +4277,7 @@ export class OpenBotToolRouter {
         next:
           args.app === "github"
             ? `The card is in ${cardPlace}. When you can do the task now another way, such as with gh, git, or public pages, do it, and tell the user in one sentence that connecting GitHub in Marketplace > Apps > GitHub also signs in gh and git. Otherwise end your answer: tell the user to connect GitHub there.${channelPath}`
-            : `The card is in ${cardPlace}. When you can do the task now another way, such as with web search, the shell, or the browser, do it, and mention the card in one sentence. Otherwise end your answer: tell the user to connect the app with the card or in Marketplace, on the Apps tab, so that every agent can use it directly; you have no tools for it until then.${channelPath}`,
+            : `The card is in ${cardPlace}. When you can do the task now another way, such as with web search, the shell, or the browser, do it, and mention the card in one sentence. Otherwise end your answer: tell the user to connect the app with the card or in Marketplace, on the Apps tab, so that every agent can use it directly; you have no tools for it until then.${args.app === "whatsapp" ? WHATSAPP_CONNECT_WAYS : ""}${channelPath}`,
       });
     }
 
@@ -4096,7 +4293,7 @@ export class OpenBotToolRouter {
         const phonePlaces = searchPhonePlaces(setting);
         const found = matches.length > 0 || serverPlaces.length > 0 || chatPlaces.length > 0 || phonePlaces.length > 0;
         const apps =
-          "An app in Marketplace, such as Telegram, Slack or Notion, is not a setting: for one, call suggest_marketplace_app with its id.";
+          "To connect or test a Marketplace app, such as Telegram, Slack or Notion, call suggest_marketplace_app with its id.";
         return openBotToolResult({
           status: found ? "matches" : "not_found",
           matches,
@@ -4129,6 +4326,11 @@ export class OpenBotToolRouter {
             : `No setting matches. ${apps} For a setting, try other English words once, such as the name of the feature. Otherwise say that you found no setting for it, and offer openbot.send_feedback with an idea.`,
         });
       }
+      const caller = this.#store.get(senderAgentId);
+      if (setting === "agent.compaction-size" && caller && !isContextCompactionSizeProvider(caller.provider))
+        return openBotToolFailure(
+          "Your provider has no compaction size in OpenBot, so your settings do not show this row. Tell the user that they can start a new chat for you instead.",
+        );
       const shown = this.#settingForCaller(settingLinkSummary(setting), senderAgentId);
       this.#postSystemCard(senderAgentId, executionThreadId, params.turnId, {
         itemType: settingLinkItemType(setting),
@@ -4193,6 +4395,7 @@ export class OpenBotToolRouter {
         listAgents: () => this.#peerAgents(senderAgentId),
         ensureDeletable: (agentId) => this.#hooks.ensureAgentDeletable(agentId),
         deleteAgent: (agentId) => this.#hooks.deleteAgent(agentId),
+        folderLeft: (agentId) => this.#hooks.agentFolderLeft(agentId),
         requestedByPerson: this.#requestedByPerson(senderAgentId, params.turnId, params.threadId),
         approve: (reason) => this.#ownerApproval(client, request, params, senderAgentId, reason),
         redactMcp: (text) => this.#hooks.redactMcp(text),
@@ -4212,9 +4415,9 @@ export class OpenBotToolRouter {
     executionThreadId: string,
   ) {
     const parsed = htmlRenderToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return openBotToolFailure(this.#hooks.redactMcp(profileToolErrorMessage(parsed.error)));
     const args = parsed.data;
-    const messageId = visualReplyMessageId(params.threadId, params.turnId, params.callId);
+    const messageId = callMessageId("visual-reply", params.threadId, params.turnId, params.callId);
     const servesExternalChat =
       Boolean(this.#messaging.store.linkForThread(executionThreadId)) ||
       this.#mailbox.turnServesExternalChat(senderAgentId, params.turnId);
@@ -4263,9 +4466,9 @@ export class OpenBotToolRouter {
       return openBotToolFailure("Set the backdrop from your own chat, not from a task thread.");
     }
     const parsed = setBackdropToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return openBotToolFailure(this.#hooks.redactMcp(profileToolErrorMessage(parsed.error)));
     const args = parsed.data;
-    const messageId = backdropMessageId(params.threadId, params.turnId, params.callId);
+    const messageId = callMessageId("window-backdrop", params.threadId, params.turnId, params.callId);
     if (
       this.#conversation.ensureSnapshot(senderAgentId, executionThreadId).messages.some(({ id }) => id === messageId)
     ) {
@@ -4302,7 +4505,7 @@ export class OpenBotToolRouter {
     params: DynamicToolCallParams,
   ) {
     const parsed = htmlPreviewToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return openBotToolFailure(this.#hooks.redactMcp(profileToolErrorMessage(parsed.error)));
     const args = parsed.data;
     const preview = this.#visualPreview;
     if (!preview) return openBotToolFailure("This OpenBot cannot draw a page. Call html_render without a preview.");
@@ -4333,7 +4536,7 @@ export class OpenBotToolRouter {
     params: DynamicToolCallParams,
   ) {
     const parsed = readImageToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return openBotToolFailure(this.#hooks.redactMcp(profileToolErrorMessage(parsed.error)));
     const fitImage = this.#fitImage;
     if (!fitImage) return openBotToolFailure("This OpenBot cannot open images.");
     const file = yield* this.#readLocalFile(senderAgentId, parsed.data.path, IMAGE_FILE);
@@ -4341,6 +4544,7 @@ export class OpenBotToolRouter {
     const image = fitImage(file.success);
     if (image === "unsupported")
       return openBotToolFailure("OpenBot can open only PNG and JPEG images. Make a PNG or JPEG copy first.");
+    if (image === "damaged") return openBotToolFailure(DAMAGED_PICTURE_FAILURE);
     if (image === "tooLarge")
       return openBotToolFailure("The image has too many pixels. Make a smaller copy first, such as 4000 pixels wide.");
     const { dataUrl, ...size } = image;
@@ -4426,7 +4630,7 @@ export class OpenBotToolRouter {
     params: DynamicToolCallParams,
   ) {
     const parsed = readDocumentToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return openBotToolFailure(this.#hooks.redactMcp(profileToolErrorMessage(parsed.error)));
     const file = yield* this.#readLocalFile(senderAgentId, parsed.data.path, PDF_FILE);
     if (Result.isFailure(file)) return openBotToolFailure(file.failure);
     const { firstPage = 1, offset = 0 } = parsed.data;
@@ -4451,7 +4655,7 @@ export class OpenBotToolRouter {
     params: DynamicToolCallParams,
   ) {
     const parsed = readVideoToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return openBotToolFailure(this.#hooks.redactMcp(profileToolErrorMessage(parsed.error)));
     const reader = this.#videoReader;
     if (!reader) return openBotToolFailure("This OpenBot cannot read videos. Use openbot_browser to read the page.");
     return yield* reader.read({ url: parsed.data.url, frames: parsed.data.frames ?? READ_VIDEO_DEFAULT_FRAMES }).pipe(
@@ -4499,9 +4703,9 @@ export class OpenBotToolRouter {
       return Result.isFailure(sources) ? captureFailure(sources.failure) : openBotToolResult(sources.success);
     }
     const parsed = captureScreenToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return openBotToolFailure(this.#hooks.redactMcp(profileToolErrorMessage(parsed.error)));
     const capture = parsed.data;
-    const messageId = responseAttachmentMessageId(params.threadId, params.turnId, params.callId);
+    const messageId = callMessageId("agent-attachments", params.threadId, params.turnId, params.callId);
     if (this.#conversation.ensureSnapshot(agent.id, threadId).messages.some(({ id }) => id === messageId)) {
       return openBotToolResult({ status: "shown", messageId });
     }
@@ -4519,18 +4723,13 @@ export class OpenBotToolRouter {
     const decision = yield* this.#attention.awaitToolApproval(
       client,
       request,
-      {
+      permissionApproval({
         requestId: request.id,
         agentId: agent.id,
         threadId,
         turnId: params.turnId,
-        kind: "permissions",
-        command: null,
-        cwd: null,
         reason,
-        grantRoot: null,
-        permissions: null,
-      },
+      }),
       { alwaysAsk: channelId !== null || promptsForPermission },
     );
     if (decision !== "accept") return openBotToolFailure(sourceText("error.agent.screenCaptureDeclined"));
@@ -4548,39 +4747,40 @@ export class OpenBotToolRouter {
     const calledAt = Date.now();
     const agentId = this.#conversation.agentForThread(params.threadId);
     const tools = this.#creditMediaTools;
-    if (!agentId || !tools) return openBotToolFailure(sourceText("error.billing.mediaSignInRequired"));
+    if (!agentId) return openBotToolFailure(sourceText("error.billing.mediaSignInRequired"));
     const threadId = this.#conversation.publicThreadId(agentId, params.threadId);
-    const sendLate = request.answerBeforeMs === undefined ? null : this.#attention.lateNoteSender(agentId, threadId);
     const answerBefore =
-      sendLate && request.answerBeforeMs !== undefined
-        ? { at: calledAt + request.answerBeforeMs, late: sendLate }
-        : undefined;
-    const messageId = responseAttachmentMessageId(params.threadId, params.turnId, params.callId);
+      request.answerBeforeMs === undefined && request.timedOut === undefined
+        ? undefined
+        : {
+            at: request.answerBeforeMs === undefined ? null : calledAt + request.answerBeforeMs,
+            timedOut: request.timedOut,
+            late: this.#attention.lateNoteSender(agentId, threadId),
+          };
+    const messageId = callMessageId("agent-attachments", params.threadId, params.turnId, params.callId);
     if (
       params.tool !== LIST_MEDIA_MODELS_TOOL &&
       this.#conversation.ensureSnapshot(agentId, threadId).messages.some(({ id }) => id === messageId)
     )
       return openBotToolResult({ status: "shown", messageId });
     const channelId = this.#channels.store.channelForThread(threadId);
-    const approval = (reason: string) => ({
-      requestId: request.id,
+    const approval = (reason: string) =>
+      permissionApproval({
+        requestId: request.id,
+        agentId,
+        threadId,
+        turnId: params.turnId,
+        reason: channelId
+          ? `${reason} ${sourceText("status.agent.creditMediaChannel", { channel: this.#channels.store.channelName(channelId) })}`
+          : reason,
+      });
+    return yield* tools.handle({
       agentId,
       threadId,
       turnId: params.turnId,
-      kind: "permissions" as const,
-      command: null,
-      cwd: null,
-      reason: channelId
-        ? `${reason} ${sourceText("status.agent.creditMediaChannel", { channel: this.#channels.store.channelName(channelId) })}`
-        : reason,
-      grantRoot: null,
-      permissions: null,
-    });
-    return yield* tools.handle({
-      agentId,
-      turnId: params.turnId,
       tool: params.tool,
       arguments: params.arguments,
+      closeCard: () => this.#attention.closeCard(request.id),
       readInputs: (paths) => this.#readCreditMediaInputs(agentId, paths),
       approve: (reason, offer) =>
         this.#attention.awaitMediaApproval(client, request, approval(reason), offer).pipe(
@@ -4662,7 +4862,7 @@ export class OpenBotToolRouter {
   ) {
     const agentId = this.#conversation.agentForThread(params.threadId);
     const servers = this.#mcpServers;
-    if (!agentId || !servers || !isMcpServerTool(params.tool))
+    if (!agentId || !isMcpServerTool(params.tool))
       return openBotToolFailure(sourceText("error.agent.toolRequestInvalid"));
     const threadId = this.#conversation.publicThreadId(agentId, params.threadId);
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
@@ -4672,27 +4872,30 @@ export class OpenBotToolRouter {
       tool: params.tool,
       agentId,
       threadId,
+      inMcpTask: this.#inMcpTask(params.threadId),
       arguments: params.arguments,
       approve: (reason, cwd) =>
         this.#attention
-          .awaitToolApproval(client, request, {
-            requestId: request.id,
-            agentId,
-            threadId,
-            turnId: params.turnId,
-            kind: "permissions",
-            command: null,
-            cwd: cwd ?? null,
-            reason,
-            grantRoot: null,
-            permissions: null,
-          })
+          .awaitToolApproval(
+            client,
+            request,
+            permissionApproval({
+              requestId: request.id,
+              agentId,
+              threadId,
+              turnId: params.turnId,
+              cwd: cwd ?? null,
+              reason,
+            }),
+          )
           .pipe(
             Effect.map((decision) => decision === "accept"),
             toToolOperationFailed,
           ),
       keysFromPerson: (values) => this.#keysFromPerson(agentId, params.turnId, threadId, values),
       ...this.#mcpSignInRequest(agentId, threadId, params.turnId),
+      personReads: this.#personReadsTurn(agentId, params.turnId),
+      toolsChecked: (server, note) => this.#rememberMissingChatTools(params.threadId, params.turnId, server, note),
       added: (config) => this.#recordMcpServerAdder(agentId, params.turnId, config),
       removed: (mcpServerId) => this.#keepMcpServerOwners(this.#mcpServerOwners?.removed(mcpServerId)),
     });
@@ -4724,7 +4927,7 @@ export class OpenBotToolRouter {
     params: DynamicToolCallParams,
   ) {
     const servers = this.#mcpServers;
-    if (!servers || params.tool !== "tool_search") return [];
+    if (params.tool !== "tool_search") return [];
     const configs = servers.list();
     const names = new Set(
       namesInSearch(
@@ -4825,6 +5028,22 @@ export class OpenBotToolRouter {
     if (this.#routineRunTurns.has(turnId)) this.#endRoutineRunTurn(turnId, "quiet", null);
   }
 
+  reopenQuietRoutineRun(turnId: string): void {
+    const runTurn = this.#routineRunTurns.get(turnId);
+    if (runTurn?.ended === "quiet") this.#noteRoutineRunTurn(turnId, { ...runTurn, ended: null });
+  }
+
+  endFailedRoutineRun(turnId: string): void {
+    if (this.#routineRunTurns.has(turnId)) this.#endRoutineRunTurn(turnId, "failed", null);
+  }
+
+  #noteFailureAsked(turnId: string): void {
+    this.#failureAskedTurns.add(turnId);
+    if (this.#failureAskedTurns.size <= ROUTINE_RUN_TURNS) return;
+    const [oldest] = this.#failureAskedTurns;
+    if (oldest !== undefined) this.#failureAskedTurns.delete(oldest);
+  }
+
   #endRoutineRunTurn(
     turnId: string,
     ended: "failed" | "quiet",
@@ -4870,6 +5089,21 @@ export class OpenBotToolRouter {
     );
   }
 
+  #personReadsTurn(agentId: string, turnId: string): boolean {
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    return deliveries.length === 0 || deliveries.some(({ delivery }) => delivery.sender.kind === "user");
+  }
+
+  #inWorkflowStep(agentId: string, turnId: string): boolean {
+    const routineDeliveries = this.#mailbox
+      .findDeliveriesByTurn(agentId, turnId)
+      .filter(({ delivery }) => delivery.sender.kind === "routine");
+    return (
+      routineDeliveries.length > 0 &&
+      routineDeliveries.every(({ delivery }) => this.#routines.workflowRunSource(delivery.id) !== null)
+    );
+  }
+
   #requestedOnlyByTeammates(agentId: string, turnId: string): boolean {
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     return (
@@ -4902,6 +5136,21 @@ export class OpenBotToolRouter {
       deliveries.every(({ delivery }) => delivery.sender.kind === "user") &&
       this.#isPersonChat(agentId, threadId)
     );
+  }
+
+  #workflowRequest(agentId: string, turnId: string, threadId: string): WorkflowRequest | "stopped" | null {
+    if (!this.#isPersonChat(agentId, threadId)) return null;
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    const reports = deliveries.flatMap(({ workflowRunReport }) => (workflowRunReport ? [workflowRunReport] : []));
+    const messages = deliveries.filter(({ delivery }) => delivery.sender.kind === "user");
+    if (messages.length + reports.length < deliveries.length) return null;
+    if (messages[0]) return { requestId: messages[0].delivery.id };
+    const requestId = reports[0]?.requestId;
+    if (requestId === undefined || reports.some((report) => report.requestId !== requestId)) return null;
+    const { stoppedByUser, reportedRunIds } = this.#mailbox.workflowRequest(agentId, requestId);
+    const runs = this.#workflowTools?.().requestRuns(agentId, requestId) ?? [];
+    if (stoppedByUser || runs.some(({ status }) => status === "stopping" || status === "stopped")) return "stopped";
+    return { requestId, reportedRunIds };
   }
 
   #studioWorkForPerson(agentId: string, turnId: string, threadId: string): boolean {
@@ -4987,20 +5236,23 @@ export class OpenBotToolRouter {
         this.#mailbox.turnServesExternalChat(agentId, turnId)
       )
         return Effect.void;
-      const [requester, ...others] = this.#allSentHere(agentId, turnId)
+      const [requester, ...others] = this.#allSentHere(this.#mailbox.findDeliveriesByTurn(agentId, turnId))
         ? [SIGNED_OUT_CHANNEL_MEMBER_ID]
         : this.#turnRequesters(agentId, turnId);
       return requester !== undefined && others.length === 0 ? unpin(requester, chat) : Effect.void;
     };
   }
 
-  #turnRequesters(
-    agentId: string,
-    turnId: string,
+  #turnRequesters(agentId: string, turnId: string): string[] {
+    return this.#requestersOf(this.#mailbox.findDeliveriesByTurn(agentId, turnId));
+  }
+
+  #requestersOf(
+    deliveries: readonly DeliveryContext[],
     channelPeople: (deliveryId: string) => ReadonlySet<string> | undefined = () => undefined,
   ): string[] {
     const ids = new Set<string>();
-    for (const { delivery } of this.#mailbox.findDeliveriesByTurn(agentId, turnId)) {
+    for (const { delivery } of deliveries) {
       if (delivery.sender.kind !== "user") continue;
       const sender = this.#mailbox.senderMember(delivery.messageId)?.id ?? SIGNED_OUT_CHANNEL_MEMBER_ID;
       for (const id of channelPeople(delivery.id) ?? [sender]) ids.add(id);
@@ -5008,25 +5260,69 @@ export class OpenBotToolRouter {
     return [...ids];
   }
 
-  #computerRequesters(agentId: string, turnId: string): string[] | null {
-    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+  #computerWork(agentId: string, turnId: string): DeliveryContext[] {
+    const open = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    return open.length > 0 ? open : this.#mailbox.completedDeliveriesOfTurn(agentId, turnId);
+  }
+
+  #namesNoMember({ delivery }: DeliveryContext): boolean {
+    return this.#mailbox.isReminderDelivery(delivery.id) || this.#mailbox.messagingOrigin(delivery.id) !== null;
+  }
+
+  #computerRequesters(deliveries: readonly DeliveryContext[]): ComputerRequesters {
     if (deliveries.some(({ delivery }) => delivery.sender.kind !== "user")) return null;
     const members = new Set(deliveries.map(({ delivery }) => this.#mailbox.senderMember(delivery.messageId)?.id));
     if (members.size > 1) return null;
     const [memberId] = [...members];
-    return memberId === undefined ? [] : [memberId];
+    if (memberId !== undefined) return [memberId];
+    if (deliveries.some(({ delivery }) => this.#mailbox.isScriptDelivery(delivery.id))) return "script";
+    return deliveries.length === 0 || deliveries.some((context) => this.#namesNoMember(context)) ? "unknown" : [];
   }
 
-  #allSentHere(agentId: string, turnId: string): boolean {
-    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+  #allSentHere(deliveries: readonly DeliveryContext[]): boolean {
     return deliveries.length > 0 && deliveries.every(({ delivery }) => this.#sentHere(delivery.id));
   }
 
-  #chromeRequesters(agentId: string, turnId: string): string[] {
-    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
-    return deliveries.some(({ delivery }) => this.#fromChrome(delivery.id))
-      ? this.#turnRequesters(agentId, turnId, this.#channelPeople)
-      : [];
+  appChrome(agentId: string, threadId: string | null, deliveries: readonly DeliveryContext[]): boolean {
+    const { requesters, fromApp, answersOthers } = this.#chromeTurnOf(agentId, threadId ?? agentId, deliveries);
+    const [requester, ...others] = requesters;
+    return (
+      fromApp &&
+      !answersOthers &&
+      requester !== undefined &&
+      !others.length &&
+      Boolean(this.#clientBrowser?.tabs(requester))
+    );
+  }
+
+  #chromeTurn(agentId: string, turnId: string, threadId: string): ChromeTurn {
+    return this.#chromeTurnOf(agentId, threadId, this.#mailbox.findDeliveriesByTurn(agentId, turnId));
+  }
+
+  #chromeTurnOf(agentId: string, threadId: string, deliveries: readonly DeliveryContext[]): ChromeTurn {
+    if (deliveries.some(({ delivery }) => this.#fromChrome(delivery.id)))
+      return {
+        requesters: this.#requestersOf(deliveries, this.#channelPeople),
+        fromApp: false,
+        answersOthers: false,
+      };
+    const work = deliveries.filter(({ delivery }) => !this.#mailbox.isReminderDelivery(delivery.id));
+    const requesters = this.#isPersonChat(agentId, threadId) ? this.#requestersOf(work) : [];
+    const [requester, ...others] = requesters;
+    const answersOthers =
+      requester !== undefined &&
+      !others.length &&
+      !work.every(({ delivery }) => this.#mailbox.answersOnlyPerson(delivery.id, requester));
+    return { requesters, fromApp: true, answersOthers };
+  }
+
+  #withChromeTabs(result: DynamicToolResult, agentId: string, turnId: string, threadId: string): DynamicToolResult {
+    const { requesters, fromApp, answersOthers } = this.#chromeTurn(agentId, turnId, threadId);
+    if (!fromApp) return withClientTabs(result, this.#clientBrowser, requesters);
+    const [requester, ...others] = requesters;
+    return requester === undefined || others.length || answersOthers
+      ? result
+      : withOpenedTabs(result, this.#clientBrowser, requester, agentId, this.#openedChromeTabs);
   }
 
   #turnRequestContext(agentId: string, turnId: string, threadId: string) {
@@ -5101,6 +5397,10 @@ export class OpenBotToolRouter {
       .some(({ delivery }) => this.#remoteMember(delivery.messageId));
   }
 
+  reachableTeammates(agentId: string, turnId: string): AgentSummary[] {
+    return this.#reachableAgents(agentId, this.#memberRequesters(agentId, turnId));
+  }
+
   postGoogleAppsStop(agentId: string, stop: GoogleAppsStopEvent): void {
     const snapshot = this.#conversation.workingSnapshot(agentId);
     const turnId = snapshot?.activeTurnId;
@@ -5130,8 +5430,7 @@ export class OpenBotToolRouter {
     });
   }
 
-  #postUsageCard(agentId: string, threadId: string, turnId: string, usage: AccountUsage): number {
-    const shown = usageWithoutMoney(usage);
+  #postUsageCard(agentId: string, threadId: string, turnId: string, shown: UsageReading): number {
     const accounts = planLimitRows(shown).length;
     if (accounts === 0) return 0;
     this.#postSystemCard(agentId, threadId, turnId, {
@@ -5253,6 +5552,7 @@ export class OpenBotToolRouter {
         | { settingId: string }
         | { pageId: string }
         | { widgetId: string }
+        | SkillConversationEvent
         | Record<string, never>;
       replaces?: string | undefined;
     },
@@ -5350,6 +5650,26 @@ export class OpenBotToolRouter {
     return result;
   }, Effect.uninterruptible);
 
+  #requestedTaskModel(agentId: string, request: TaskModelRequest): AgentBackupModelChoice | null {
+    const agent = this.#requireAgent(agentId);
+    const statuses = this.#hooks.providerStatuses();
+    const runtime = requestedRuntime(
+      agent,
+      request,
+      requestModels(agent, request, this.#hooks),
+      statuses,
+      (provider) => this.#hooks.hiddenModels(provider),
+      () => this.#hooks.customEndpoints(),
+    );
+    if (Object.keys(runtime).length === 0) return null;
+    requireRunnableChange(agent, runtime, statuses);
+    return {
+      provider: runtime.provider ?? agent.provider,
+      model: runtime.model ?? agent.model,
+      ...(runtime.reasoningEffort ? { reasoningEffort: runtime.reasoningEffort } : {}),
+    };
+  }
+
   readonly #createAgent = Effect.fn("OpenBotToolRouter.createAgent")(
     function* (
       this: OpenBotToolRouter,
@@ -5359,6 +5679,7 @@ export class OpenBotToolRouter {
     ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
       const args = createAgentToolSchema.parse(params.arguments, { reportInput: true });
       const hue = args.avatarHue ?? null;
+      yield* recheckRequestedProviders([args], this.#hooks);
       const caller = this.#requireAgent(senderAgentId);
       const listed = this.#hooks.listModels();
       const statuses = this.#hooks.providerStatuses();
@@ -5377,7 +5698,7 @@ export class OpenBotToolRouter {
               args,
               listed,
               statuses,
-              (provider) => this.#hooks.hiddenModels?.(provider),
+              (provider) => this.#hooks.hiddenModels(provider),
               () => this.#hooks.customEndpoints(),
             );
       if (named) requireRunnableProvider(named, statuses);
@@ -5453,7 +5774,7 @@ export class OpenBotToolRouter {
                       agent.provider,
                       models,
                       this.#hooks.providerStatuses(),
-                      (provider) => this.#hooks.hiddenModels?.(provider),
+                      (provider) => this.#hooks.hiddenModels(provider),
                       () => this.#hooks.customEndpoints(),
                     ),
                   );
@@ -5487,25 +5808,17 @@ export class OpenBotToolRouter {
       const snapshot = this.#conversation.ensureSnapshot(senderAgentId, params.threadId);
       this.#mailboxSync.syncMailboxMessages(snapshot);
       this.#conversation.emitConversation(snapshot);
-      return {
-        success: true,
-        contentItems: [
-          {
-            type: "inputText",
-            text: JSON.stringify({
-              ...created,
-              ...(foldersAdded.length > 0
-                ? {
-                    foldersAdded,
-                    foldersNext:
-                      "The user approved these folders on the card. The new agent can already change files in them.",
-                  }
-                : {}),
-              ...(folderNotes.length > 0 ? { foldersNotAdded: folderNotes } : {}),
-            }),
-          },
-        ],
-      };
+      return openBotToolResult({
+        ...created,
+        ...(foldersAdded.length > 0
+          ? {
+              foldersAdded,
+              foldersNext:
+                "The user approved these folders on the card. The new agent can already change files in them.",
+            }
+          : {}),
+        ...(folderNotes.length > 0 ? { foldersNotAdded: folderNotes } : {}),
+      });
     },
     Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
     Effect.uninterruptible,
@@ -5552,6 +5865,7 @@ export class OpenBotToolRouter {
       ) {
         throw new Error("At least one profile field is required.");
       }
+      yield* recheckRequestedProviders([runtimeRequest, ...(backupModels?.order ?? [])], this.#hooks);
       const sender = this.#hooks.listAgents().find((agent) => agent.id === senderAgentId);
       if (!sender) throw new Error("The calling agent no longer exists.");
       const target = this.#requireAgent(agentId, senderAgentId);
@@ -5566,7 +5880,6 @@ export class OpenBotToolRouter {
         providerAccountEmail === undefined
           ? requestedAccountId
           : providerAccountIdForEmail(this.#hooks.providerAccounts(emailProvider), providerAccountEmail);
-      const accountFor = (ownProvider: AgentProvider) => requestedAccount(target, ownProvider, providerAccountId);
       const statuses = this.#hooks.providerStatuses();
       const endpoints = () => this.#hooks.customEndpoints();
       const runtime = requestedRuntime(
@@ -5574,7 +5887,7 @@ export class OpenBotToolRouter {
         runtimeRequest,
         requestModels(target, { provider, model, providerAccountId }, this.#hooks),
         statuses,
-        (ownProvider) => this.#hooks.hiddenModels?.(ownProvider),
+        (ownProvider) => this.#hooks.hiddenModels(ownProvider),
         endpoints,
       );
       requireRunnableChange(target, runtime, statuses);
@@ -5582,26 +5895,7 @@ export class OpenBotToolRouter {
       if (providerAccountEmail !== undefined && ownProvider !== emailProvider) {
         throw new Error("This model is of another provider. Pass provider with providerAccountEmail.");
       }
-      const queued =
-        runtime.provider === undefined &&
-        runtime.model === undefined &&
-        runtime.reasoningEffort === undefined &&
-        providerAccountId === undefined
-          ? target.pendingRuntime
-          : undefined;
-      const after: AgentModelChoice = queued
-        ? { provider: queued.provider, model: queued.model, providerAccountId: queued.providerAccountId }
-        : { provider: ownProvider, model: runtime.model ?? target.model, providerAccountId: accountFor(ownProvider) };
-      const current: AgentModelChoice = {
-        provider: target.provider,
-        model: target.model,
-        providerAccountId: target.providerAccountId,
-      };
-      const returnTo =
-        target.usageLimitReturn && runtime.model === undefined && sameAgentModelChoice(after, current)
-          ? target.usageLimitReturn
-          : undefined;
-      const own = returnTo ?? after;
+      const { own, returnsToOwn } = ownModelAfterUpdate(target, runtime, providerAccountId);
       const requested =
         backupModels === undefined
           ? undefined
@@ -5638,35 +5932,31 @@ export class OpenBotToolRouter {
       } else if (args.avatarSeed !== undefined) {
         updated = yield* this.#hooks.setAvatar(agentId, null).pipe(toToolOperationFailed);
       }
-      return {
-        success: true,
-        contentItems: [
-          {
-            type: "inputText",
-            text: JSON.stringify({
-              id: updated.id,
-              name: updated.name,
-              title: updated.title,
-              description: updated.description,
-              avatarSeed: updated.avatarSeed,
-              avatarHue: updated.avatarHue,
-              avatarUrl: updated.avatarUrl,
-              provider: updated.provider,
-              model: updated.model,
-              ...agentReasoningEffort(
-                updated,
-                this.#hooks.agentModels({ provider: updated.provider, providerAccountId: updated.providerAccountId }),
-              ),
-              ...(updated.pendingRuntime ? { pendingRuntime: updated.pendingRuntime } : {}),
-              ...agentAccountSetup(updated),
-              access: workspaceAccessEnforced(updated) ? "workspace" : "full",
-              computerUse: agentComputerUseEnabled(updated),
-              notifications: updated.notifications,
-              ...(requested?.ownRequested ? { note: ownBackupNote(own, returnTo !== undefined) } : {}),
-            }),
-          },
-        ],
-      };
+      const notes = [
+        requested?.ownRequested ? ownBackupNote(own, returnsToOwn) : null,
+        backups !== undefined || access === "workspace" ? skippedBackupsNote(updated) : null,
+      ].filter((note) => note !== null);
+      return openBotToolResult({
+        id: updated.id,
+        name: updated.name,
+        title: updated.title,
+        description: updated.description,
+        avatarSeed: updated.avatarSeed,
+        avatarHue: updated.avatarHue,
+        avatarUrl: updated.avatarUrl,
+        provider: updated.provider,
+        model: updated.model,
+        ...agentReasoningEffort(
+          updated,
+          this.#hooks.agentModels({ provider: updated.provider, providerAccountId: updated.providerAccountId }),
+        ),
+        ...(updated.pendingRuntime ? { pendingRuntime: updated.pendingRuntime } : {}),
+        ...agentAccountSetup(updated),
+        access: workspaceAccessEnforced(updated) ? "workspace" : "full",
+        computerUse: agentComputerUseEnabled(updated),
+        notifications: updated.notifications,
+        ...(notes.length > 0 ? { note: notes.join(" ") } : {}),
+      });
     },
     Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
     Effect.uninterruptible,
@@ -5725,7 +6015,7 @@ export class OpenBotToolRouter {
         .map((candidate) => candidate.delivery.id);
       const target = quote
         ? this.#messagePins.findByQuote(threadId, quote, {
-            exclude: new Set(turnMessages),
+            turnMessages: new Set(turnMessages),
             pinned,
           })?.id
         : turnMessages.at(-1);
@@ -5805,19 +6095,23 @@ export class OpenBotToolRouter {
       const requesterIds = yield* this.#channels
         .remoteRequesterIds(channelId, senderAgentId, params.turnId)
         .pipe(toToolOperationFailed);
-      const receipt = yield* this.#mailbox
-        .enqueue({
+      const text = args.text;
+      const fileVersions = yield* sentFileVersions(paths);
+      const messageKey = this.#messageSendKey(params, senderAgentId, { channelId, text, paths, fileVersions });
+      const { receipt, repeated } = yield* this.#enqueueMessageOnce(messageKey, (idempotencyKey) =>
+        this.#mailbox.enqueue({
           sender: { kind: "agent", agentId: senderAgentId },
           senderChannelId: this.#channels.store.parentId(channelId),
           ...(requesterIds.length > 0 ? { requesterIds } : {}),
           recipientAgentIds: [senderAgentId],
-          text: args.text,
+          text,
           sourcePaths: paths,
           replyToMessageId: null,
           expectsReply: false,
-          idempotencyKey: toolCallIdempotencyKey(params),
-        })
-        .pipe(toToolOperationFailed);
+          idempotencyKey,
+        }),
+      );
+      if (repeated) return openBotToolResult({ ...receipt, note: OWN_CHAT_NOTE_SENT });
       const deliveries = yield* this.#steerDeliveries(receipt.deliveries);
       return openBotToolResult({ ...receipt, deliveries, note: OWN_CHAT_NOTE_SENT });
     },
@@ -5825,12 +6119,62 @@ export class OpenBotToolRouter {
     Effect.uninterruptible,
   );
 
+  #messageSendKey(params: DynamicToolCallParams, senderAgentId: string, content: SentMessageContent): string {
+    const turnDeliveryIds = this.#mailbox
+      .findDeliveriesByTurn(senderAgentId, params.turnId)
+      .map(({ delivery }) => delivery.id)
+      .sort();
+    for (let attempt = 0; ; attempt += 1) {
+      const key = messageSendIdempotencyKey(params, senderAgentId, { ...content, turnDeliveryIds, attempt });
+      const sent = this.#mailbox.receiptForKey(key);
+      if (!sent?.deliveries.every(({ id, status }) => this.#deliveryStopped(id, status))) return key;
+    }
+  }
+
+  #deliveryStopped(deliveryId: string, status: QueueDeliveryStatus): boolean {
+    if (STOPPED_DELIVERY_STATUSES.has(status)) return true;
+    const turnId = this.#mailbox.getDelivery(deliveryId)?.delivery.turnId;
+    return !!turnId && this.#hooks.turnStoppedByAgent(turnId);
+  }
+
+  #enqueueMessageOnce(
+    idempotencyKey: string,
+    enqueue: (idempotencyKey: string) => Effect.Effect<QueuedMessageReceipt, StoredStateFailure>,
+  ): Effect.Effect<EnqueuedMessage, ToolOperationFailed> {
+    return Effect.suspend((): Effect.Effect<EnqueuedMessage, ToolOperationFailed> => {
+      const stored = this.#mailbox.receiptForKey(idempotencyKey);
+      if (stored) return Effect.succeed({ receipt: stored, repeated: true });
+      const pending = this.#pendingMessageSends.get(idempotencyKey);
+      if (pending) return Deferred.await(pending).pipe(Effect.map((receipt) => ({ receipt, repeated: true })));
+      const send = Deferred.makeUnsafe<QueuedMessageReceipt, ToolOperationFailed>();
+      this.#pendingMessageSends.set(idempotencyKey, send);
+      return enqueue(idempotencyKey).pipe(
+        toToolOperationFailed,
+        Effect.onExit((exit) => Deferred.done(send, exit)),
+        Effect.ensuring(Effect.sync(() => this.#pendingMessageSends.delete(idempotencyKey))),
+        Effect.map((receipt) => ({ receipt, repeated: false })),
+      );
+    });
+  }
+
   #firstProviderWait(agentId: string, queued: readonly { id: string }[]): ProviderWait | null {
+    let serverBusy: ProviderWait | null = null;
     for (const { id } of queued) {
       const wait = this.#hooks.providerWait(agentId, id);
-      if (wait) return wait;
+      if (wait && wait.reason !== "server-busy") return wait;
+      serverBusy ??= wait;
     }
-    return null;
+    return serverBusy;
+  }
+
+  #providerUnsupportedNote({ id, recipientAgentId }: QueuedMessageReceipt["deliveries"][number]): string {
+    const waits = this.#hooks.personWaits(recipientAgentId, id).map((wait) => PERSON_WAITS[wait]);
+    if (waits.length > 0)
+      return `${PROVIDER_UNSUPPORTED_NOTE} The recipient waits for ${waits.join(" and ")}: tell the user now.`;
+    const queued = this.#mailbox.getDelivery(id)?.delivery;
+    return queued && !isQueuedAgentReply(queued)
+      ? `${PROVIDER_UNSUPPORTED_NOTE} If it is urgent, the user can click Send now on it in the recipient's chat, which stops the current turn.`
+      : PROVIDER_UNSUPPORTED_NOTE;
   }
 
   #steerDeliveries(deliveries: QueuedMessageReceipt["deliveries"]) {
@@ -5845,6 +6189,7 @@ export class OpenBotToolRouter {
               delivery,
               steer,
               steer === null ? this.#hooks.providerWait(delivery.recipientAgentId, delivery.id) : null,
+              steer === "provider-unsupported" ? this.#providerUnsupportedNote(delivery) : null,
             );
           }),
         ),
@@ -5971,23 +6316,34 @@ export class OpenBotToolRouter {
           : null;
       const messaging = this.#mailbox.answerReturn(answeredRequestIds, recipientValues, senderAgentId);
       const text = params.arguments.text;
-      const idempotencyKey = toolCallIdempotencyKey(params);
+      const fileVersions = yield* sentFileVersions(paths);
+      const messageKey = this.#messageSendKey(params, senderAgentId, {
+        recipientAgentIds: [...recipientValues].sort(),
+        text,
+        paths,
+        fileVersions,
+        replyTo,
+        expectsReply: expectsReply ?? null,
+        newThreadTitle: newThreadTitle ?? null,
+      });
       const enqueue = (laneTaskId: string | undefined) =>
-        this.#mailbox.enqueue({
-          sender: { kind: "agent", agentId: senderAgentId },
-          ...(requesterIds.length > 0 ? { requesterIds } : {}),
-          recipientAgentIds: recipientValues,
-          text,
-          sourcePaths: paths,
-          replyToMessageId: replyTo,
-          ...(expectsReply === undefined ? {} : { expectsReply }),
-          ...(messaging ? { messaging } : {}),
-          ...(messagingReturn ? { messagingReturn } : {}),
-          ...(senderTaskId ? { senderTaskId } : {}),
-          ...(laneTaskId ? { taskId: laneTaskId } : {}),
-          idempotencyKey,
-        });
-      const sentTaskId = () => this.#mailbox.taskIdForKey(idempotencyKey);
+        this.#enqueueMessageOnce(messageKey, (idempotencyKey) =>
+          this.#mailbox.enqueue({
+            sender: { kind: "agent", agentId: senderAgentId },
+            ...(requesterIds.length > 0 ? { requesterIds } : {}),
+            recipientAgentIds: recipientValues,
+            text,
+            sourcePaths: paths,
+            replyToMessageId: replyTo,
+            ...(expectsReply === undefined ? {} : { expectsReply }),
+            ...(messaging ? { messaging } : {}),
+            ...(messagingReturn ? { messagingReturn } : {}),
+            ...(senderTaskId ? { senderTaskId } : {}),
+            ...(laneTaskId ? { taskId: laneTaskId } : {}),
+            idempotencyKey,
+          }),
+        );
+      const sentTaskId = () => this.#mailbox.taskIdForKey(messageKey);
       const started =
         threadAgentId === undefined
           ? null
@@ -6004,27 +6360,19 @@ export class OpenBotToolRouter {
         return openBotToolFailure(
           (newThreadTitle === undefined ? TEAMMATE_FOLLOW_UP_REFUSED : TEAMMATE_THREAD_REFUSED)[started.status],
         );
-      const receipt =
-        started?.status === "started" ? started.receipt : yield* enqueue(taskId).pipe(toToolOperationFailed);
+      const { receipt, repeated } = started?.status === "started" ? started.receipt : yield* enqueue(taskId);
+      const thread =
+        started?.status === "started" ? { thread: { taskId: started.taskId, note: TEAMMATE_THREAD_NOTE } } : {};
+      if (repeated) return openBotToolResult({ ...receipt, ...thread });
       const deliveries = yield* this.#steerDeliveries(receipt.deliveries);
       const snapshot = this.#conversation.ensureSnapshot(senderAgentId, params.threadId);
       this.#mailboxSync.syncMailboxMessages(snapshot);
       this.#conversation.emitConversation(snapshot);
-      return {
-        success: true,
-        contentItems: [
-          {
-            type: "inputText",
-            text: JSON.stringify({
-              ...receipt,
-              deliveries,
-              ...(started?.status === "started"
-                ? { thread: { taskId: started.taskId, note: TEAMMATE_THREAD_NOTE } }
-                : {}),
-            }),
-          },
-        ],
-      };
+      return openBotToolResult({
+        ...receipt,
+        deliveries,
+        ...thread,
+      });
     },
     Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
     Effect.uninterruptible,
@@ -6043,6 +6391,32 @@ function sendsOnlyToSelf(args: unknown, senderAgentId: string): boolean {
 const OWN_CHAT_NOTE_SENT =
   "OpenBot sent the note to your main chat for the user to read. It starts no task and gets no reply. Do not wait. If the person asked for a new task thread there, tell them what to type in your main chat to start it. Otherwise continue the channel work here.";
 
+const STOPPED_DELIVERY_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["failed", "interrupted", "cancelled"]);
+
+const sentFileVersions = (paths: readonly string[]) =>
+  Effect.forEach(
+    paths,
+    (path) =>
+      attachmentCall(() => stat(path, { bigint: true })).pipe(
+        Effect.map(({ size, mtimeNs }) => `${size}:${mtimeNs}`),
+        Effect.orElseSucceed(() => null),
+      ),
+    { concurrency: "unbounded" },
+  );
+
+interface SentMessageContent {
+  text: string;
+  paths: string[];
+  fileVersions: (string | null)[];
+  channelId?: string;
+  recipientAgentIds?: string[];
+  replyTo?: string | null;
+  expectsReply?: boolean | null;
+  newThreadTitle?: string | null;
+}
+
+type EnqueuedMessage = { receipt: QueuedMessageReceipt; repeated: boolean };
+
 type SentDelivery = QueuedMessageReceipt["deliveries"][number] & {
   outcome?: "steered" | "queued";
   queuedBecause?: Exclude<AgentMessageSteer, "steered" | null> | ProviderWait["reason"];
@@ -6060,6 +6434,9 @@ const STATIC_PAGE_NOTE =
 
 const TEAMMATE_THREAD_NOTE =
   "The work runs in its own thread of the recipient, and its result comes back to you. To continue it later, reply to that result with replyToMessageId.";
+
+const TEAMMATE_THREAD_UNREADABLE =
+  "This thread belongs to the teammate that you gave the work to, so you cannot read it. Its result comes back to you by itself, often only after this turn ends, so do not check for it: finish the work that does not need it, then end your turn. To continue the thread, reply to its result with replyToMessageId.";
 
 const TEAMMATE_FOLLOW_UP_REFUSED = {
   busy: "The recipient already has 8 unfinished threads, so this follow-up was not sent. Send it when one of them ends.",
@@ -6089,22 +6466,53 @@ const OWN_TURN_NOTES = {
 const isOwnTurnReason = (steer: AgentMessageSteer): steer is OwnTurnReason =>
   steer !== null && Object.hasOwn(OWN_TURN_NOTES, steer);
 
-function providerWaitNote({ reason, provider }: ProviderWait): string {
-  const name = providerLabel(provider);
-  return reason === "sign-in"
+function limitResetTime(wait: ProviderWait | QueuedWait): string | null {
+  return "endsAt" in wait && wait.endsAt !== null ? new Date(wait.endsAt).toISOString() : null;
+}
+
+const LOW_MEMORY_NOTE =
+  "OpenBot's computer is low on memory, so the message waits. It starts by itself when memory is free, so do not send it again. If it is urgent, tell the user about the wait.";
+
+const THREAD_LIMIT_NOTE =
+  'OpenBot already runs as many threads as its limit allows, so the message waits. It starts by itself when a thread ends, so do not send it again. Your turn uses one of these threads: do not wait for the answer in this turn. If it is urgent, tell the user about the wait: the owner or an admin can raise "Threads at the same time" in the server settings.';
+
+const MODEL_CHANGE_NOTE =
+  "The recipient waits to change its model, provider or account, usually until its other work ends, such as a side thread. New messages wait for the change. The message starts by itself after it, so do not send it again. If it is urgent, tell the user about the wait: they can stop that work, or choose the recipient's current model again to cancel the change.";
+
+function providerWaitNote(wait: ProviderWait): string {
+  if (wait.reason === "model-change") return MODEL_CHANGE_NOTE;
+  if (wait.reason === "server-busy") return wait.lowMemory ? LOW_MEMORY_NOTE : THREAD_LIMIT_NOTE;
+  const name = agentProviderName(wait.provider);
+  if (wait.reason === "usage-limit") {
+    const resetsAt = limitResetTime(wait);
+    return `The recipient's model on ${name} is at its usage limit, so the message waits. It starts by itself when the limit resets${resetsAt ? ` at ${resetsAt}` : ""} or when the recipient moves to another account or model, so do not send it again. Tell the user about the wait: they can choose another model in the chat where the message waits.`;
+  }
+  return wait.reason === "sign-in"
     ? `The recipient's provider, ${name}, needs a sign-in, so the message waits. It starts by itself after the sign-in or on a ready backup model, so do not send it again. Tell the user to sign in to ${name} in OpenBot.`
     : `The recipient's provider, ${name}, restarts when its running tasks end. The message starts by itself after the restart, so do not send it again.`;
 }
+
+const PERSON_WAITS = {
+  approval: "a person's approval",
+  answer: "a person's answer",
+  browser: "a person in the browser",
+} as const satisfies Record<AgentPersonWait, string>;
+
+const PROVIDER_UNSUPPORTED_NOTE =
+  "The recipient works on a turn, and its provider cannot take a message during a turn. Your message is saved and starts by itself after that turn, so do not send it again.";
 
 function sentDelivery(
   delivery: QueuedMessageReceipt["deliveries"][number],
   steer: AgentMessageSteer,
   providerWait: ProviderWait | null,
+  providerUnsupportedNote: string | null,
 ): SentDelivery {
   if (steer === "steered") return { ...delivery, status: "running", position: null, outcome: "steered" };
   if (delivery.status !== "queued") return delivery;
   if (steer === "recipient-queues")
     return { ...delivery, outcome: "queued", queuedBecause: steer, note: RECIPIENT_QUEUES_NOTE };
+  if (steer === "provider-unsupported" && providerUnsupportedNote)
+    return { ...delivery, outcome: "queued", queuedBecause: steer, note: providerUnsupportedNote };
   if (isOwnTurnReason(steer))
     return { ...delivery, outcome: "queued", queuedBecause: steer, note: OWN_TURN_NOTES[steer] };
   if (providerWait)

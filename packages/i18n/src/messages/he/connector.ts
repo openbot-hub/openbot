@@ -81,6 +81,9 @@ export const messages = {
   "connector.dangerZone": "אזור מסוכן",
   "connector.statusUnknown": "לא ידוע",
   "connector.readFailed": "OpenBot לא הצליח לקרוא את מצב החיבור הזה.",
+  "connector.statusReconnecting": "מתחבר מחדש",
+  "connector.summaryReconnecting": "OpenBot מתחבר מחדש ל-{app}",
+  "connector.helpReconnecting": "OpenBot מתחבר מחדש ל-{app} לבד. עד אז הוא לא עונה שם להודעות.",
 
   "connector.slack.title": "Slack",
   "connector.slack.description":
@@ -217,6 +220,12 @@ export const messages = {
   "connector.discord.connectInDiscord": "חיבור ב-Discord",
   "connector.discord.connectWaiting": "ממתין ל-Discord. יש לסיים את האישור בדפדפן.",
   "connector.discord.connectFailed": "החיבור ל-Discord לא הושלם. יש לבחור את הכפתור למטה כדי לנסות שוב.",
+  "connector.messaging.pasteLinkLabel": "קישור מדף הדפדפן",
+  "connector.messaging.pasteLinkHint":
+    "OpenBot לא נפתח מהדפדפן? בדף ההוא, בחרו 'פתיחת OpenBot', אחר כך 'העתקת הקישור', והדביקו את הקישור כאן.",
+  "connector.messaging.pasteLinkFinish": "סיום החיבור",
+  "connector.messaging.pasteLinkFailed":
+    "הקישור הזה לא עבד. העתיקו את הקישור שוב מדף הדפדפן, או סגרו את החלון הזה והתחברו מחדש.",
   "connector.discord.agentStepTitle": "הוספת מתזמר Discord",
   "connector.discord.agentStepDescription": "הסוכן החדש הזה עונה על כל מה שנשלח אל @OpenBot ב-{workspace}.",
   "connector.discord.orchestratorName": "מתזמר Discord",
@@ -358,7 +367,6 @@ export const messages = {
   "connector.whatsapp.descriptionHost": "אפשר לקשר מספר WhatsApp לשרת הזה. מתזמר WhatsApp פונה לסוכן המתאים ועונה.",
   "connector.whatsapp.statusConnected": "מחובר",
   "connector.whatsapp.statusAttention": "דורש תשומת לב",
-  "connector.whatsapp.statusReconnecting": "מתחבר מחדש",
   "connector.whatsapp.summaryConnected": {
     one: "מספר אחד · מתזמר WhatsApp עונה",
     two: "שני מספרים · מתזמר WhatsApp עונה",
@@ -369,7 +377,6 @@ export const messages = {
     two: "שני מספרים · אין עדיין סוכן שעונה",
     other: "{count} מספרים · אין עדיין סוכן שעונה",
   },
-  "connector.whatsapp.summaryReconnecting": "OpenBot מתחבר מחדש ל-WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "מספר אחד דורש תשומת לב",
     two: "שני מספרים דורשים תשומת לב",
@@ -406,13 +413,15 @@ export const messages = {
   "connector.whatsapp.disconnectAllSummary": "כל המספרים מתנתקים. אי אפשר עוד להגיע לסוכנים שלך דרך WhatsApp.",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "כל המספרים מתנתקים. מתזמר WhatsApp והשיחות שלו נמחקים מ-OpenBot.",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "כל המספרים מתנתקים. השיחות ומתזמר WhatsApp נשארים ב-OpenBot. אפשר למחוק את הסוכן אם אין בו עוד צורך.",
   "connector.whatsapp.rowAction": "{action}: {name}",
   "connector.whatsapp.ownNumber": "מספר אישי",
   "connector.whatsapp.ownNumberDescription":
     "רק הצ'אט ״הודעה לעצמך״ והאנשים שאישרת יכולים לכתוב. אנשים אחרים לא מקבלים תשובה. כשהאפשרות כבויה, OpenBot משיב לאנשים לא מוכרים עם קוד.",
   "connector.whatsapp.workingMessage": "הודעת ״עובד על זה…״",
   "connector.whatsapp.workingMessageDescription":
-    "OpenBot שולח אותה בזמן שהסוכן עובד, ואז מחליף אותה בתשובה. בקשה שממתינה לבקשה קודמת מקבלת גם הודעת המתנה. רק הצ'אט ״הודעה לעצמך״ מקבל את ההודעות האלה, ולא צ'אטים וקבוצות אחרים. יש לכבות כדי לשלוח רק את התשובה.",
+    "OpenBot שולח אותה בזמן שהסוכן עובד, ואז מחליף אותה בתשובה. בקשה שממתינה לבקשה קודמת מקבלת גם הודעת המתנה. רק הצ'אט ״הודעה לעצמך״ מקבל את ההודעות האלה, ולא צ'אטים וקבוצות אחרים. כאשר ״מספר אישי״ כבוי, צ'אט ישיר עדיין מקבל את הטקסט שלך עבור ״הועבר לחבר צוות״, והודעה קצרה כשבקשה נעצרת או מסתיימת ללא תשובה. יש לכבות כדי לשלוח רק את התשובה.",
   "connector.whatsapp.statusReactions": "תגובות סטטוס",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot מגיב עם 👀 כשהודעה מגיעה ועם ✅ כשהתשובה מוכנה. יש לכבות כדי לא לשלוח תגובות.",
@@ -481,6 +490,8 @@ export const messages = {
     "OpenBot מתנתק מ-WhatsApp ב-{number}. אם OpenBot היה כבוי, יש להסיר את המכשיר גם ב-WhatsApp > מכשירים מקושרים.",
   "connector.whatsapp.disconnectEffect": "אי אפשר עוד להגיע לסוכנים שלך דרך {number}.",
   "connector.whatsapp.removeEffectKept": "השיחות ומתזמר WhatsApp נשארים ב-OpenBot.",
+  "connector.whatsapp.removeEffectKeptLast":
+    "השיחות ומתזמר WhatsApp נשארים ב-OpenBot. אפשר למחוק את הסוכן אם אין בו עוד צורך.",
   "connector.whatsapp.removeEffectDeleted": "זה המספר האחרון, ולכן מתזמר WhatsApp והשיחות שלו נמחקים מ-OpenBot.",
   "connector.whatsapp.keep": "השארת הקישור",
   "connector.whatsapp.close": "סגירה",

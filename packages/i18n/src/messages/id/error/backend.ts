@@ -79,6 +79,8 @@ export const messages = {
     "Situs ini tidak lagi meminta Anda masuk. Muat ulang halaman untuk mencoba lagi.",
   "error.backend.browserHttpSignInUnsupported": "Host jarak jauh ini tidak dapat menerima data masuk situs.",
   "error.backend.browserElementNotesUnavailable": "Catatan pada elemen halaman tidak tersedia di tab atau host ini.",
+  "error.backend.browserElementNotesLimit":
+    "Tab ini dapat memiliki maksimal {limit} catatan. Kirim atau hapus catatan untuk menambahkan lagi.",
   "error.backend.sharedDataLocalOnly": "Data bersama dikelola di komputer yang menjalankan agen ini.",
   "error.backend.browserUrlProtocol": "Hanya URL browser HTTP(S) yang diizinkan.",
   "error.backend.sunshineNotReady": "Sunshine gagal disiapkan.",
@@ -100,6 +102,10 @@ export const messages = {
     "Waktu pemadatan obrolan ini habis sehingga OpenBot menghentikannya. Obrolan tidak berubah. Pesan yang menunggu kini dikirim ke agen.",
   "error.backend.providerModelAtCapacity":
     "Kapasitas model sudah penuh. Penyedia akan mencoba lagi dalam beberapa menit. Untuk langsung melanjutkan, hentikan giliran dan pilih model lain.",
+  "error.backend.providerModelRerouted":
+    "OpenAI menjawab dengan {toModel}, bukan {fromModel}. Pengaturan agen Anda tidak berubah.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI menjawab dengan {toModel}, bukan {fromModel}, karena akun ini ditandai atas kemungkinan aktivitas siber berisiko tinggi. Untuk menggunakan lagi model yang dipilih, verifikasi akun di OpenAI.",
   "error.backend.providerRetrying":
     "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Jika agen tidak melanjutkan, hentikan giliran.",
   "error.backend.providerRetryingNetwork":
@@ -209,6 +215,8 @@ export const messages = {
   "error.backend.routineRunGone": "Pelaksanaan rutinitas ini sudah tidak ada.",
   "error.backend.routineProviderFailures":
     "Permintaan ke penyedia gagal dalam tiga pelaksanaan terjadwal terakhir “{name}”. Jadwal masih aktif. Periksa riwayat pelaksanaan dan model agen.",
+  "error.backend.routineProviderFailuresSlowed":
+    "Permintaan ke penyedia gagal dalam tiga pelaksanaan terjadwal terakhir “{name}”. OpenBot lebih jarang menjalankannya sampai ada pelaksanaan yang berhasil. Periksa riwayat pelaksanaan dan model agen.",
   "error.backend.routineRunFailedNoReason":
     "Pelaksanaan terhenti karena kesalahan tanpa keterangan penyebab. Buka pelaksanaan untuk melihat tindakan agen.",
   "error.backend.routineRunNotStarted":
@@ -328,6 +336,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "Agen ini sudah memiliki {count} penantian aktif. Tutup satu penantian dengan openbot.close_wait sebelum membuka yang baru.",
   "error.backend.agentWaitGone": "Penantian ini tidak aktif. Agen telah menutupnya atau seseorang membatalkannya.",
+  "error.backend.agentWaitOtherAgent":
+    "Penantian ini aktif, tetapi milik agen lain. Untuk menutupnya, panggil lagi openbot.close_wait dengan agentId {agentId}.",
+  "error.backend.agentWaitUnknown":
+    "Tidak ada penantian aktif dengan ID ini. Penantian sudah ditutup, atau ID-nya salah. Hasilnya memuat penantian yang aktif.",
   "error.backend.agentWaitNoRequest": "Penantian memerlukan pesan untuk melanjutkan. Giliran ini tidak memiliki pesan.",
   "error.backend.agentWaitOwnChatOnly":
     "Buka penantian di obrolan Anda sendiri atau di utas samping. Saluran atau percakapan di aplikasi perpesanan tidak dapat menunggu.",
@@ -370,6 +382,12 @@ export const messages = {
   "error.backend.googleSignInNeedsAccount":
     "Masuk ke akun OpenBot terlebih dahulu. OpenBot memerlukan akun ini untuk menyelesaikan proses masuk dengan Google.",
   "error.backend.googleSignInUnavailable": "OpenBot gagal menyelesaikan proses masuk dengan Google. Coba lagi nanti.",
+  "error.backend.googleSignInHostRemoved":
+    "OpenBot ini telah dihapus dari akun Anda sehingga tidak dapat menyelesaikan proses masuk dengan Google. Hubungkan kembali untuk melanjutkan.",
+  "error.backend.googleSignInOtherAccount":
+    "OpenBot ini milik akun OpenBot lain. Masuk dengan akun tersebut untuk menghubungkan aplikasi Google.",
+  "error.backend.googleSignInServerDeleted":
+    "Server lokal di komputer ini telah dihapus sehingga tidak dapat menyelesaikan proses masuk dengan Google. Pulihkan server untuk melanjutkan.",
   "error.backend.googleMcpDailyLimit":
     "{service} telah mencapai batas harian OpenBot untuk akun Google ini. Layanan dapat digunakan lagi besok.",
   "error.backend.googleMcpLimited": "Google membatasi penggunaan {service} untuk sementara. Coba lagi nanti.",
@@ -418,6 +436,8 @@ export const messages = {
     "Server ini hanya menerima proses masuk di {url}. Ubah URL ke alamat ini, lalu masuk lagi.",
   "error.backend.mcpSignInCancelled": "Proses masuk dibatalkan.",
   "error.backend.mcpSignInTimedOut": "Proses masuk di browser belum selesai.",
+  "error.backend.mcpSignInReturnTaken":
+    "Program lain di komputer ini memblokir jalan kembali dari halaman masuk. Tutup salinan OpenBot lainnya, mulai ulang OpenBot, lalu masuk lagi. Anda juga dapat masuk dari aplikasi ponsel OpenBot atau openbot.run/app.",
   "error.backend.mcpSignInRefused": "Halaman masuk menolak akses. Masuk lagi.",
   "error.backend.mcpSignInResponseTimedOut": "Respons masuk tidak tiba tepat waktu.",
   "error.backend.mcpSignInMetadataUnreadable":
@@ -435,6 +455,8 @@ export const messages = {
     "Server berhenti dengan kode keluar {code} sebelum merespons dan tidak menulis teks kesalahan. OpenBot menjalankannya dengan lebih sedikit variabel lingkungan daripada terminal, dan tidak di folder terminal. Jika server memerlukan variabel, seperti kunci API, tambahkan nama variabel di Variabel lingkungan yang diteruskan: server lalu mendapat nilainya dari komputer yang menjalankan OpenBot. Jika server membaca file dari sebuah folder, atur Direktori kerja ke folder tersebut: maka hanya agen Claude dan Codex yang mendapat server ini.",
   "error.backend.mcpServerDownloadFailed":
     "Server gagal dimulai karena unduhan gagal. Periksa koneksi internet, lalu coba lagi.",
+  "error.backend.mcpServerCaFileUnusable":
+    "Server gagal dimulai karena file sertifikat {path} tidak ada atau tidak valid. Perbaiki atau hapus baris cafile di file .npmrc atau .bunfig.toml dalam folder utama komputer yang menjalankan OpenBot, lalu coba lagi.",
   "error.backend.mcpServerFailedToStart": "Server gagal dimulai: {reason}",
   "error.backend.mcpServerProgramMissing":
     "OpenBot gagal memulai server MCP {name} karena programnya belum terinstal di komputer yang menjalankan OpenBot. Instal aplikasi yang menyediakan {name} di komputer itu, atau nonaktifkan {name} di Marketplace > Aplikasi.",
@@ -442,6 +464,8 @@ export const messages = {
     "{provider} tidak dapat menggunakan server MCP {name} karena tidak menerima nama alat {tool}. Penyedia lain tetap dapat menggunakan {name}.",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} tidak dapat menggunakan server MCP {name} karena format masukan alat {tool} tidak didukung oleh {provider}. Agen {provider} bekerja tanpa {name}. Agen dengan penyedia lain tetap dapat menggunakannya.",
+  "error.backend.mcpServerToolsLeftOut":
+    "{provider} tidak menerima alat berikut dari server MCP {name}: {tools}. Alat lain dari {name} berfungsi. Agen dengan penyedia lain dapat menggunakan semua alatnya.",
   "error.backend.mcpServerToolCheckPending":
     "Agen {provider} tidak menggunakan server MCP {name} di obrolan ini karena {name} tidak mengirim daftar alatnya tepat waktu. Obrolan berikutnya dapat menggunakan {name} setelah OpenBot memeriksa alatnya.",
   "error.backend.mcpServerStartAbandoned":
@@ -467,6 +491,20 @@ export const messages = {
     "{provider} gagal memulai server MCP {name} karena server sedang tidak tersedia. Tunggu beberapa menit, lalu mulai obrolan baru untuk mencoba lagi.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} gagal menghubungi server MCP {name}. Buka {name} di Marketplace > Aplikasi, lalu pastikan alamatnya benar dan server berjalan. Mulai obrolan baru untuk mencoba lagi.",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider} terhubung ke server MCP {name}, tetapi tidak mendapat daftar alat yang bisa digunakan. Pastikan aplikasi yang menjalankan server terbuka, siap, dan versi terbaru. Tunggu satu menit, lalu kirim pesan baru.",
+  "error.backend.mcpServerProgramNotFoundForProvider":
+    "{provider} gagal memulai server MCP {name} karena OpenBot tidak menemukan programnya. Mulai obrolan baru untuk mencoba lagi. Jika server masih gagal dimulai, buka {name} di Marketplace > Aplikasi, pilih Edit, lalu periksa perintahnya.",
+  "error.backend.mcpServerNameConflictForProvider":
+    "{provider} tidak dapat menggunakan server MCP {name} karena server MCP lain memiliki nama yang sama untuk {provider}. Buka {name} di Marketplace > Aplikasi, pilih Edit, lalu beri nama lain.",
+  "error.backend.mcpServerWorkingDirectoryForProvider":
+    "{provider} tidak dapat memulai server MCP {name} karena {provider} tidak dapat memulai server di direktori kerja. Agen dengan penyedia lain tetap dapat menggunakan {name}.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} gagal memulai server MCP {name} karena agen dengan izin Hanya ruang kerja tidak dapat memulai server MCP di direktori kerja. Kosongkan direktori kerja {name}, atau pilih Akses penuh di pengaturan agen.",
+  "error.backend.mcpServerOverLimitForProvider":
+    "Agen {provider} tidak mendapatkan server MCP {name} karena jumlah server MCP yang dapat digunakannya terbatas. Untuk menggunakan {name}, nonaktifkan server MCP yang tidak dibutuhkan agen.",
+  "error.backend.mcpServerConnectionForProvider":
+    "{provider} gagal menggunakan server MCP {name} karena OpenBot gagal menyiapkan koneksinya. Mulai ulang OpenBot, lalu coba lagi.",
   "error.backend.githubToolsNotStarted":
     "{provider} gagal mendapatkan alat GitHub karena GitHub tidak merespons. Buka GitHub di Marketplace > Aplikasi dan hubungkan kembali jika diminta. Lalu mulai obrolan baru untuk mencoba lagi.",
   "error.backend.computerUseNotStarted":
@@ -512,6 +550,8 @@ export const messages = {
     "Server ini meminta pemeriksaan browser yang menyetel cookie. OpenBot tidak dapat menyimpan cookie ini, jadi tidak dapat terhubung. Minta pemilik server menghapus pemeriksaan ini untuk alamat ini, atau gunakan alamat lain.",
   "error.backend.mcpServerIncompatible":
     "Ada respons dari alamat ini, tetapi bukan dari server MCP melalui Streamable HTTP. Periksa URL dan perbarui aplikasi yang menjalankan server.",
+  "error.backend.mcpServerNoToolList":
+    "Server merespons, tetapi tidak memberikan daftar alat yang bisa digunakan OpenBot. Pastikan aplikasi yang menjalankan server terbuka, siap, dan versi terbaru, lalu uji lagi.",
   "error.backend.mcpServerKeyNotAccepted": "Server tidak menerima kunci API. Periksa kunci, lalu coba lagi.",
   "error.backend.mcpRemoteBridge":
     "{reason} Perintah ini menjalankan penghubung mcp-remote. Pilih Streamable HTTP dengan URL {url} agar OpenBot menangani proses masuk Anda.",
@@ -645,8 +685,14 @@ export const messages = {
     "Halaman tetap terbuka: ada perubahan yang belum disimpan. Simpan, atau tutup tab untuk membuangnya.",
   "error.backend.browserLowMemory":
     "Memori server ini hampir habis sehingga browser tidak dapat membuka tab lain. Tutup satu tab atau tunggu hingga agen lain selesai.",
+  "error.backend.browserLowMemoryComputer":
+    "Memori komputer ini hampir habis sehingga browser tidak dapat membuka tab lain. Tutup satu tab atau tunggu hingga agen lain selesai.",
   "error.backend.browserNoMemory":
     "Memori server ini hampir habis sehingga browser belum dapat membuka tab. Tunggu hingga agen lain selesai, lalu coba lagi.",
+  "error.backend.browserNoMemoryComputer":
+    "Memori komputer ini hampir habis sehingga browser belum dapat membuka tab. Tunggu hingga agen lain selesai, lalu coba lagi.",
+  "error.backend.browserProcessLimit":
+    "Browser tidak dapat menjalankan halaman ini, kemungkinan karena server ini mencapai batas {limit} proses dan thread. Minta pemilik server untuk menaikkan batas itu, misalnya batas proses kontainernya, lalu mulai ulang OpenBot. {detail}",
   "error.backend.browserOpenFailed": "Gagal membuka {url}: {reason}",
   "error.backend.popupSecureInput":
     "Pop-up diblokir selama proses input aman. Selesaikan atau batalkan input aman, lalu coba lagi dari halaman.",
@@ -662,6 +708,7 @@ export const messages = {
   "error.backend.authDigitsRange": "Kode autentikasi harus terdiri dari 4–12 digit.",
   "error.backend.authExpired": "Permintaan autentikasi kedaluwarsa.",
   "error.backend.authDigitsRequired": "Masukkan jumlah digit yang diminta.",
+  "error.backend.authCodeRequired": "Masukkan kode lengkap.",
   "error.backend.browserViewProtected": "Tampilan browser dilindungi selama autentikasi.",
   "error.backend.browserPreviewPageChanged": "Halaman browser berubah selama pratinjau. Coba lagi.",
   "error.backend.browserInputProtected": "Input browser dilindungi selama autentikasi.",
@@ -679,6 +726,11 @@ export const messages = {
     "Kolom ini tersembunyi, jadi tidak ada yang diketik. Klik kontrol yang menampilkannya, misalnya baris atau tombol di sekitarnya, ambil snapshot baru, lalu ketik lagi.",
   "error.backend.browserTypingTargetNotFocusable":
     "Kolom ini tidak dapat menerima fokus sekarang, jadi tidak ada yang diketik. Kolom mungkin nonaktif atau berada di belakang dialog yang terbuka. Ambil snapshot baru.",
+  "error.backend.browserTypingValueRefused":
+    "Kolom ini tidak menerima teks tersebut dan nilainya tetap. Gunakan format {format}.",
+  "error.backend.browserTypingReadOnly": "Kolom ini hanya dapat dibaca dan nilainya tetap.",
+  "error.backend.browserTypingValueChanged":
+    "Halaman mengubah nilai setelah dimasukkan. Baca nilai kolom sebelum melanjutkan.",
   "error.backend.browserTargetNoMatch":
     "Tidak ada elemen yang cocok dengan {target}. Jika elemen tersembunyi, klik dulu kontrol yang menampilkannya.",
   "error.backend.mcpServerHttpCredentials":

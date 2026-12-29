@@ -108,6 +108,19 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "Si un límite de uso detiene a {name} después de empezar a trabajar, {name} continúa el mismo trabajo con el primer modelo disponible del orden. Vuelve a {model} cuando termina el límite, o 10 minutos después de un error del proveedor.",
+  "agentSettings.backupModels.copy": "Copiar a los agentes con {model}",
+  "agentSettings.backupModels.copyTitle": {
+    one: "¿Copiar a {count} agente?",
+    many: "¿Copiar a {count} agentes?",
+    other: "¿Copiar a {count} agentes?",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "Esto sustituye los modelos de respaldo de estos agentes por la lista de {name}. Su propio modelo no cambia.",
+  "agentSettings.backupModels.copyConfirm": "Copiar lista",
+  "agentSettings.backupModels.copyReading": "Comprobando los agentes…",
+  "agentSettings.backupModels.copyNone": "Ningún otro agente con {model} necesita esta lista.",
+  "agentSettings.backupModels.copyUnread": "No se pudo comprobar {names}.",
+  "agentSettings.backupModels.copyFailed": "No se pudo copiar a {names}: {reason}",
   "agentSettings.groups.brain": "Cerebro",
   "agentSettings.groups.knows": "Sabe",
   "agentSettings.groups.does": "Hace",
@@ -177,7 +190,7 @@ export const messages = {
   "agentSettings.runtime.fullAccessNote":
     "El agente se ejecuta con acceso completo al equipo desde su espacio de trabajo y la carpeta compartida.",
   "agentSettings.runtime.askNote":
-    "Te pregunta antes de usar una herramienta de OpenBot o publicar un sitio, y cuando su proveedor pide aprobación.",
+    "Te pregunta antes de acciones delicadas, como publicar un sitio, y cuando su proveedor pide aprobación.",
   "agentSettings.runtime.fullNote": "Actúa sin preguntar, salvo las preguntas que te haga.",
   "agentSettings.access.workspace": "Solo espacio de trabajo",
   "agentSettings.access.ask": "Preguntar antes",
@@ -192,8 +205,7 @@ export const messages = {
     "{provider} no puede orientar un turno en curso. Los mensajes enviados mientras trabaja esperan en la cola.",
   "agentSettings.notificationLevel.title": "Avisarme",
   "agentSettings.notificationLevel.server": "Predeterminado del servidor ({level})",
-  "agentSettings.notificationLevel.note":
-    "Esta opción es solo para ti y se aplica en todos tus dispositivos. Si el servidor está silenciado o en «Nada», este agente también queda en silencio.",
+  "agentSettings.notificationLevel.note": "Esta opción es solo para ti y se aplica en todos tus dispositivos.",
   "agentSettings.newChat.title": "Nuevo chat",
   "agentSettings.newChat.description":
     "El agente empieza de cero en el chat principal y puede consultar los mensajes anteriores cuando lo necesite. Se conservan los hilos secundarios y su configuración.",
@@ -211,7 +223,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "Eliminar",
   "agentSettings.deleteHistory.confirmTitle": "¿Eliminar el historial del chat con {name}?",
   "agentSettings.deleteHistory.confirmDescription":
-    "Todos los mensajes y archivos de este chat se eliminan de OpenBot y el agente los olvida. No se puede deshacer. Los hilos secundarios, las instrucciones, el modelo, las herramientas, las memorias, el espacio de trabajo y el navegador no cambian.",
+    "Todos los mensajes y archivos de este chat se eliminan de OpenBot y el agente los olvida. No se puede deshacer. Los hilos secundarios, las instrucciones, el modelo, las herramientas, las memorias, el espacio de trabajo y el navegador no cambian. OpenBot también elimina el historial que guarda el proveedor CLI. Una parte puede quedar: Codex solo archiva sus chats, algunos proveedores no pueden eliminar el suyo y un servidor con una versión anterior lo conserva.",
   "agentSettings.deleteHistory.confirm": "Eliminar historial",
   "agentSettings.deleteHistory.failed": "No se pudo eliminar el historial.",
   "agentSettings.deleteAgent.title": "Eliminar agente",
@@ -228,7 +240,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Usar Preguntar antes",
   "agentSettings.links.usage": "Uso",
   "agentSettings.links.apps": "Apps",
-  "agentSettings.links.appsScope": "Todos los agentes",
+  "agentSettings.links.appsCount": { one: "{used} de {count} app", other: "{used} de {count} apps" },
   "agentSettings.links.memories": "Recuerdos",
   "agentSettings.links.memoriesCount": {
     one: "{count} guardado",
@@ -255,6 +267,8 @@ export const messages = {
   "agentSettings.checkIn.failed": "No se pudo cambiar la revisión. Inténtalo de nuevo.",
   "agentSettings.runtime.workspaceNote":
     "Solo espacio de trabajo limita la escritura al espacio de trabajo de este agente, la carpeta compartida y las carpetas temporales. La lectura y la red siguen disponibles.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "Solo espacio de trabajo limita la escritura al espacio de trabajo de este agente, la carpeta compartida y las carpetas temporales. La lectura sigue disponible, pero los comandos no pueden conectarse directamente a otros ordenadores, por ejemplo con ssh o a una base de datos. Para estas conexiones, elige Acceso completo.",
   "agentSettings.runtime.workspaceEnforcedCommand":
     "Un comando que necesite escribir fuera, o usar la GPU en un Mac, te pedirá permiso primero. Si aceptas, solo ese comando se ejecuta fuera del entorno aislado.",
   "agentSettings.runtime.workspaceEnforcedClaude":
@@ -269,6 +283,10 @@ export const messages = {
   "agentSettings.agentNewChat.title": "El agente inicia chats nuevos",
   "agentSettings.agentNewChat.description":
     "Permite que el agente inicie un chat nuevo cuando su chat sea largo. Antes guarda notas. Otros agentes también pueden iniciar uno para él.",
+  "agentSettings.autoContinue.title": "Continuar el trabajo sin terminar",
+  "agentSettings.autoContinue.description":
+    "Después de una respuesta, OpenBot comprueba si la solicitud está terminada y puede iniciar de nuevo el agente. Si está desactivado, el agente se detiene tras su respuesta.",
+  "agentSettings.compactionSize.provider": "Igual que el proveedor",
   "agentSettings.quickAcknowledgement.title": "Mostrar el plan antes de tareas largas",
   "agentSettings.quickAcknowledgement.description": "Antes de una tarea larga, el agente muestra su plan.",
   "agentSettings.emailSendWithoutAsking.title": "Enviar correos sin preguntar",

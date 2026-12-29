@@ -28,8 +28,7 @@ export const messages = {
   "customProvider.error.modelIdRequired": "输入模型 ID。",
   "customProvider.error.modelIdDuplicate": "该服务商已列出 {id}。",
   "customProvider.error.modelIdInvalid": "无法使用此模型 ID。请删除引号和其他标点。",
-  "customProvider.error.contextWindowInvalid": "请输入 {min} 到 {max} 之间的整数个 token。",
-  "customProvider.error.maxOutputInvalid": "请输入 {min} 到 {max} 之间的整数个 token。",
+  "customProvider.error.tokenCountInvalid": "请输入 {min} 到 {max} 之间的整数个 token。",
   "customProvider.error.maxOutputNeedsWindow": "最大输出需要上下文窗口。",
   "customProvider.error.maxOutputAboveWindow": "最大输出必须小于上下文窗口。",
   "customProvider.error.headerNameRequired": "输入请求头名称。",
@@ -75,10 +74,9 @@ export const messages = {
   "customProvider.model.name": "第 {number} 个模型的显示名称",
   "customProvider.model.namePlaceholder": "显示名称示例",
   "customProvider.model.contextWindow": "模型 {number} 的上下文窗口",
-  "customProvider.model.contextWindowPlaceholder": "Token",
+  "customProvider.model.tokensPlaceholder": "Token",
   "customProvider.model.contextWindowColumn": "上下文窗口",
   "customProvider.model.maxOutput": "模型 {number} 的最大输出",
-  "customProvider.model.maxOutputPlaceholder": "Token",
   "customProvider.model.maxOutputColumn": "最大输出",
   "customProvider.model.efforts": "模型 {number} 的推理强度",
   "customProvider.model.effortsLabel": "推理强度",
@@ -106,6 +104,8 @@ export const messages = {
   "customProvider.discovery.found": {
     other: "该端点列出了 {count} 个模型。选择要添加的模型。",
   },
+  "customProvider.discovery.cut":
+    "该端点列出的模型可能比此列表显示的更多，搜索也只能找到这些模型。要添加其他模型，请使用“新增模型”并输入其 ID。",
   "customProvider.discovery.empty": "该端点没有列出任何模型。请自行添加模型 ID。",
 
   "customProvider.discovery.choose": "选择模型",

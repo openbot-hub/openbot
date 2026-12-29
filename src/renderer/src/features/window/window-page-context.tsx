@@ -1,4 +1,8 @@
-import { type CreditsMenu, createCreditsSummary } from "@openbot/ui/features/credits/credits-store";
+import {
+  type CreditsMenu,
+  createCreditsSummary,
+  creditServerPictures,
+} from "@openbot/ui/features/credits/credits-store";
 import type { SettingsPageBack, SettingsPagePlacement } from "@openbot/ui/features/settings/SettingsDialogShell";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { appPort } from "../../app-port";
@@ -50,12 +54,13 @@ const context = createSimpleContext({
     const settings = useSettings();
     const serverSettings = useServerSettings();
     const usage = useUsage();
-    const { activeServerId, hostStatus } = useServers();
+    const { activeServerId, hostStatus, servers } = useServers();
     const { signedInAccount } = useAuth();
     const credits = createCreditsSummary(
       () => appPort().credits,
       () => signedInAccount()?.id ?? null,
     );
+    const serverPictures = creditServerPictures(servers, () => hostStatus().serverId);
     const [creditsChanges, setCreditsChanges] = createSignal(0);
     onCleanup(
       appPort().agent.onScopedEvent(({ event }) => {
@@ -76,6 +81,12 @@ const context = createSimpleContext({
       setPricingLeave(null);
       setPricingMount(undefined);
       leave();
+    }
+
+    function openOnActiveServer(open: (serverId: string) => void) {
+      leavePricing();
+      const serverId = activeServerId();
+      if (serverId) open(serverId);
     }
     const [creditsOpen, setCreditsOpen] = createSignal<{ serverId: string | null } | null>(null);
     function closeCredits() {
@@ -206,17 +217,18 @@ const context = createSimpleContext({
       setPricingMount: (element: HTMLElement | undefined) => setPricingMount(element),
       leavePricing,
       creditsServerId: () => creditsOpen()?.serverId ?? null,
+      creditServerPictures: serverPictures,
       creditsAvailable: credits.available,
       adoptCredits: credits.adopt,
       creditsChanges,
       creditsMenu: (): CreditsMenu => ({
         state: credits.state(),
         localServerId: hostStatus().serverId,
+        serverPictures,
         onOpen: openCredits,
         onRefresh: credits.refresh,
       }),
       openCredits,
-      closeCredits,
       showAgents,
       toggleAgentList() {
         const listShown = page() === "agents" && layout.narrowPane() === "workspace";
@@ -224,14 +236,10 @@ const context = createSimpleContext({
         if (!listShown) layout.setNarrowPane("workspace");
       },
       openTasks(source: HTMLElement | null) {
-        leavePricing();
-        const serverId = activeServerId();
-        if (serverId) usage.openTasks(serverId, source);
+        openOnActiveServer((serverId) => usage.openTasks(serverId, source));
       },
       openSchedule(source: HTMLElement | null) {
-        leavePricing();
-        const serverId = activeServerId();
-        if (serverId) usage.openSchedule(serverId, source);
+        openOnActiveServer((serverId) => usage.openSchedule(serverId, source));
       },
       openWorkflows(source: HTMLElement | null, workflow?: { serverId: string; workflowId: string }) {
         leavePricing();
@@ -239,39 +247,25 @@ const context = createSimpleContext({
         if (serverId) usage.openWorkflows(serverId, source, workflow?.workflowId);
       },
       openUsage(source: HTMLElement | null) {
-        leavePricing();
-        const serverId = activeServerId();
-        if (serverId) usage.openUsage(serverId, source);
+        openOnActiveServer((serverId) => usage.openUsage(serverId, source));
       },
       openLibrary(source: HTMLElement | null) {
-        leavePricing();
-        const serverId = activeServerId();
-        if (serverId) usage.openLibrary(serverId, source);
+        openOnActiveServer((serverId) => usage.openLibrary(serverId, source));
       },
       openCrm(source: HTMLElement | null, connectors = false) {
-        leavePricing();
-        const serverId = activeServerId();
-        if (serverId) usage.openCrm(serverId, source, connectors);
+        openOnActiveServer((serverId) => usage.openCrm(serverId, source, connectors));
       },
       openGameStudio(source: HTMLElement | null) {
-        leavePricing();
-        const serverId = activeServerId();
-        if (serverId) usage.openGameStudio(serverId, source);
+        openOnActiveServer((serverId) => usage.openGameStudio(serverId, source));
       },
-      openTables(source: HTMLElement | null, name?: string) {
-        leavePricing();
-        const serverId = activeServerId();
-        if (serverId) usage.openTables(serverId, source, name);
+      openTables(name: string) {
+        openOnActiveServer((serverId) => usage.openTables(serverId, name));
       },
       openEmail(source: HTMLElement | null) {
-        leavePricing();
-        const serverId = activeServerId();
-        if (serverId) usage.openEmail(serverId, source);
+        openOnActiveServer((serverId) => usage.openEmail(serverId, source));
       },
       openDashboard(source: HTMLElement | null) {
-        leavePricing();
-        const serverId = activeServerId();
-        if (serverId) usage.openDashboard(serverId, source);
+        openOnActiveServer((serverId) => usage.openDashboard(serverId, source));
       },
       openSettings(source: HTMLElement | null) {
         leavePricing();

@@ -25,7 +25,6 @@ import {
   Upload,
 } from "@openbot/ui";
 import { SettingsLinkGroup, SettingsLinkRow } from "@openbot/ui/components/SettingsPanel";
-import type { AgentProfile } from "@openbot/ui/data";
 import type { BrowserProfileSelectProfile } from "@openbot/ui/features/browser/BrowserProfileSelect";
 import { browserProfileProxyNames } from "@openbot/ui/features/browser/BrowserProxies";
 import {
@@ -105,6 +104,7 @@ interface AgentSettingsPanelProps
   onPublish?: (() => void) | undefined;
   onOpenUsage?: ((trigger: HTMLButtonElement) => void) | undefined;
   onOpenApps?: (() => void) | undefined;
+  appsValue?: string | undefined;
   onWidthChange: (width: number) => void;
   skillSelectionRequest?: { skillId: string } | null | undefined;
   onSkillsClosed?: (() => void) | undefined;
@@ -122,11 +122,11 @@ interface AgentSettingsPanelProps
   workspaceCovered?: boolean | undefined;
   tablesVisible?: boolean | undefined;
   onOpenTable?: ((name: string) => void) | undefined;
-  agents?: readonly AgentProfile[] | undefined;
   eventRoutines?: EventRoutinesApi | undefined;
   routines?: AgentRoutinesApi | undefined;
   routineRunPlace?: boolean | undefined;
   routineCards?: boolean | undefined;
+  webhookRoutinesHidden?: boolean | undefined;
   routinesOnce?: boolean | undefined;
   routineCheckScripts?: boolean | undefined;
   routineEndTimes?: boolean | undefined;
@@ -146,8 +146,6 @@ interface AgentSettingsPanelProps
   serverNotificationLevel?: ServerNotificationLevel | undefined;
   onOpenNotificationSettings?: ((trigger: HTMLElement) => void) | undefined;
 }
-
-export type { AgentSkillsMode };
 
 function profilesWithProxies(
   state: {
@@ -428,11 +426,20 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     },
   );
 
+  const listsWebhookRoutines = createMemo(() => routinesShown() && routinesPort().events !== undefined);
+  createEffect(listsWebhookRoutines, (lists, listed) => {
+    if (lists && listed === false) untrack(() => loadRoutinesCount(routinesPort()));
+  });
+
+  let memoriesLoad = 0;
   function loadMemoriesCount(port: MemoriesPort): void {
+    const load = ++memoriesLoad;
+    const agentId = currentAgentId();
     void port
       .list()
       .catch(() => [])
       .then((items) => {
+        if (load !== memoriesLoad || agentId !== currentAgentId()) return;
         setDraft((state) => {
           state.memories.count = items.length;
         });
@@ -485,7 +492,10 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     },
   );
 
+  let skillsLoad = 0;
   async function loadSkillsCount(agentId: string): Promise<void> {
+    const load = ++skillsLoad;
+    const outdated = () => load !== skillsLoad || agentId !== currentAgentId();
     if (skillsMode() === "hidden") {
       setDraft((state) => {
         state.skills.count = 0;
@@ -497,10 +507,12 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
         skillsMode() === "readonly"
           ? await skillsPort().agent.listInstalledSkills(agentId)
           : await skillCalls().listInstalled(agentId);
+      if (outdated()) return;
       setDraft((state) => {
         state.skills.count = userAssignedSkills(items).length;
       });
     } catch {
+      if (outdated()) return;
       setDraft((state) => {
         state.skills.count = 0;
       });
@@ -729,7 +741,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                 <SettingsLinkRow
                   icon={<Blocks aria-hidden="true" />}
                   label={t("agentSettings.links.apps")}
-                  value={t("agentSettings.links.appsScope")}
+                  value={props.appsValue}
                   onClick={() => props.onOpenApps?.()}
                 />
               </Show>
@@ -780,6 +792,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
         <div class="agent-routines-overlay">
           <AgentRoutinesSettings
             port={routinesPort()}
+            webhooksHidden={props.webhookRoutinesHidden}
             modelPicker={routineModelPicker()}
             onCountChange={(count) =>
               setDraft((state) => {

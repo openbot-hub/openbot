@@ -6,13 +6,23 @@ import {
   type ConversationPlan,
   type ConversationTraceStep,
   isRoutineFields,
+  ROUTINE_RUN_STATUSES,
 } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import {
+  type DynamicRecord,
+  isBoolean,
+  isDynamicRecord,
+  isNumber,
+  isOneOf,
+  isString,
+} from "@openbot/contracts/runtime-values";
 import type { UiBlockSpec } from "@openbot/contracts/ui-blocks";
-import { Schema } from "effect";
+import { sourceTextValues } from "@openbot/i18n/source";
+import { Option, Schema } from "effect";
 import { isWithin } from "../workspace-paths";
-import { tagSafe } from "./developer-instructions";
+import { stoppedProgramLine, tagSafe } from "./developer-instructions";
 import { ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
+import type { StoppedProgram } from "./stopped-programs";
 
 export const FINISH_CHECK_DEADLINE_MS = 30_000;
 
@@ -26,13 +36,16 @@ const REQUEST_CHARACTERS = 12_000;
 const REQUEST_MESSAGE_MIN_CHARACTERS = 2_000;
 const REPLY_CHARACTERS = 2_000;
 const CONTEXT_CHARACTERS = 600;
+const SHORT_REPLY_CHARACTERS = 120;
 const ANSWER_CHARACTERS = 4_000;
 const STEP_LINES = 40;
 const STEP_CHARACTERS = 160;
 const FOLDER_CHARACTERS = 80;
 const INPUT_CHARACTERS = 200;
 const RESULT_CHARACTERS = 240;
+const ROUTINE_LIST_CHARACTERS = 480;
 const MISSING_CHARACTERS = 600;
+const WAIT_CHARACTERS = 300;
 const EARLIER_ANSWERS = 3;
 const EARLIER_ANSWER_CHARACTERS = 2_000;
 const FORM_LINES = 10;
@@ -50,6 +63,7 @@ export const FinishCheckResult = Schema.Struct({
   asksApproval: Schema.optional(Schema.NullOr(Schema.Boolean)),
   alreadyApproved: Schema.optional(Schema.NullOr(Schema.Boolean)),
   waitsForUser: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  stepNeedsFrom: Schema.optional(Schema.NullOr(Schema.String)),
 });
 export type FinishCheckResult = typeof FinishCheckResult.Type;
 
@@ -58,6 +72,7 @@ interface FinishCheckStep extends ConversationTraceStep {
   input?: string | undefined;
   result?: string | undefined;
   folder?: string | undefined;
+  picture?: boolean | undefined;
 }
 
 export const ROUTINE_RUN_AUTHOR = "routine run";
@@ -90,10 +105,19 @@ export interface FinishCheckInput {
   continuations: number;
   searched?: boolean;
   awaitsTeammate?: boolean;
-  awaitsEvent?: boolean;
+  openWaits?: readonly FinishCheckWait[];
   briefedThread?: boolean;
   decidesOpenPlan?: boolean;
+  openStep?: string;
+  turnModel?: string;
+  stoppedPrograms?: readonly StoppedProgram[];
+  takeoverFinished?: boolean;
   clock?: FinishCheckClock;
+}
+
+interface FinishCheckWait {
+  note: string;
+  request: string;
 }
 
 interface FinishCheckClock {
@@ -104,6 +128,25 @@ interface FinishCheckClock {
 }
 
 const ROUTINE_CHANGE_TOOL = /(?:^|[._])(?:create_routine|update_routine)$/;
+
+const TAKEOVER_TOOL = /(?:^|[._])request_takeover$/;
+
+const COMPLETED_TAKEOVER_RESULT = '"status":"completed"';
+
+export function completedTakeoverStep(step: Pick<FinishCheckStep, "failed" | "tool" | "result">): boolean {
+  return (
+    !step.failed &&
+    step.tool !== undefined &&
+    TAKEOVER_TOOL.test(step.tool) &&
+    step.result?.includes(COMPLETED_TAKEOVER_RESULT) === true
+  );
+}
+
+function lateTakeoverRequest(request: readonly string[]): boolean {
+  return request.some(
+    (text) => sourceTextValues(text.trim().split("\n")[0] ?? "", "status.agent.takeoverLateCompleted") !== null,
+  );
+}
 
 function localTime(iso: string, timeZone: string): string | null {
   const date = new Date(iso);
@@ -127,15 +170,20 @@ function localTime(iso: string, timeZone: string): string | null {
   }
 }
 
-function waitedResults(input: Pick<FinishCheckInput, "awaitsTeammate" | "awaitsEvent">): string {
+function waitedResults(input: Pick<FinishCheckInput, "awaitsTeammate" | "openWaits">): string {
   const results = [
     ...(input.awaitsTeammate ? ["the results of these teammates, threads, subagents or workflow runs"] : []),
-    ...(input.awaitsEvent ? ["the event that the agent waits for"] : []),
+    ...(input.openWaits ? ["the event that the agent waits for"] : []),
   ];
   return results.join(" and ");
 }
 
-function clockLines(clock: FinishCheckClock | undefined): string[] {
+function waitLine({ note, request }: FinishCheckWait): string {
+  const part = (text: string) => JSON.stringify(clip(tagSafe(oneLine(text)), WAIT_CHARACTERS));
+  return `- note ${part(note)}, for the request ${part(request)}`;
+}
+
+export function clockLines(clock: FinishCheckClock | undefined): string[] {
   if (!clock) return [];
   const requestedAt = localTime(clock.requestedAt, clock.timezone);
   const now = localTime(clock.now, clock.timezone);
@@ -147,6 +195,54 @@ function clockLines(clock: FinishCheckClock | undefined): string[] {
 }
 
 const ACTIVE_ROUTINE = "active routine:";
+
+const BROWSER_TOOL = /(?:^|[._])openbot_browser(?:[._]|__)/;
+
+const BrowserPageResult = Schema.Struct({
+  title: Schema.String,
+  url: Schema.String,
+  loading: Schema.Boolean,
+  text: Schema.optional(Schema.String),
+  diff: Schema.optional(
+    Schema.Struct({
+      textChanges: Schema.optional(
+        Schema.Array(Schema.Struct({ added: Schema.optional(Schema.String), removed: Schema.optional(Schema.String) })),
+      ),
+    }),
+  ),
+  challenge: Schema.optional(Schema.Struct({ status: Schema.String })),
+});
+
+function pageMarks({ loading, challenge }: typeof BrowserPageResult.Type): string {
+  const marks = loading ? ["still loading"] : [];
+  if (challenge?.status === "blocked") marks.push("the site blocks this browser");
+  else if (challenge && challenge.status !== "cleared") marks.push("asks for a human check");
+  return marks.length > 0 ? ` (${marks.join(", ")})` : "";
+}
+
+function pageText({ text, diff }: typeof BrowserPageResult.Type): string | null {
+  if (text !== undefined) return text;
+  if (diff === undefined) return null;
+  const changes = diff.textChanges ?? [];
+  if (changes.length === 0) return "the text did not change since the earlier read";
+  const quoted = (texts: readonly (string | undefined)[]) =>
+    texts.flatMap((part) => (part ? [`"${part}"`] : [])).join(", ");
+  const added = quoted(changes.map((change) => change.added));
+  const removed = quoted(changes.map((change) => change.removed));
+  return [
+    ...(added ? [`new text since the earlier read: ${added}`] : []),
+    ...(removed ? [`text that is gone: ${removed}`] : []),
+  ].join("; ");
+}
+
+export function browserPageSummary(tool: string | null, result: string): string | null {
+  if (!tool || !BROWSER_TOOL.test(tool)) return null;
+  const decoded = Schema.decodeUnknownOption(BrowserPageResult)(parsedRecord(result));
+  if (Option.isNone(decoded)) return null;
+  const page = decoded.value;
+  const text = pageText(page);
+  return text === null ? null : `page "${oneLine(page.title)}" ${page.url}${pageMarks(page)}: ${oneLine(text)}`;
+}
 
 export function routineResultSummary(tool: string | null, result: string): string | null {
   if (!tool || !ROUTINE_CHANGE_TOOL.test(tool)) return null;
@@ -160,6 +256,91 @@ export function routineResultSummary(tool: string | null, result: string): strin
   const { schedule, nextRunAt } = routine.trigger;
   const nextRun = localTime(nextRunAt, routine.timezone) ?? nextRunAt;
   return `${routine.active ? ACTIVE_ROUTINE : "paused routine:"} schedule ${JSON.stringify(schedule)}, next run ${nextRun} in ${routine.timezone}, name "${oneLine(routine.name)}", task: ${oneLine(routine.instruction)}`;
+}
+
+const ROUTINE_LIST_TOOL = /(?:^|[._])list_routines$/;
+const ROUTINES_LEFT_OUT = "more active, not shown here";
+const ALL_ROUTINES = "all routines";
+const ONE_ROUTINE = "only the routine asked for";
+
+interface ListedRoutine {
+  state: "active, with the next run" | "active, runs on an event" | "one-time, its time is over" | "paused" | "ended";
+  text: string;
+}
+
+export function shortTime(iso: string, timeZone: string): string {
+  return localTime(iso, timeZone)?.replace(/^\p{L}+, /u, "") ?? iso;
+}
+
+function listedLastRun(value: unknown, timeZone: string): { at: string; text: string } | null {
+  if (!isDynamicRecord(value) || !isOneOf(ROUTINE_RUN_STATUSES, value.status) || !isString(value.at)) return null;
+  const { skipped, linkedAgents } = value;
+  if (isDynamicRecord(skipped)) {
+    const { scheduledFor, until } = skipped;
+    const first = isString(scheduledFor) ? shortTime(scheduledFor, timeZone) : null;
+    if (first !== null && isString(until))
+      return { at: value.at, text: `, each run from ${first} to ${shortTime(until, timeZone)} skipped, none started` };
+    return { at: value.at, text: `, last run skipped, it did not start${first === null ? "" : ` at ${first}`}` };
+  }
+  const linked =
+    isDynamicRecord(linkedAgents) && isString(linkedAgents.status) ? `, its linked agents: ${linkedAgents.status}` : "";
+  return { at: value.at, text: `, last run ${value.status}${linked}, updated ${shortTime(value.at, timeZone)}` };
+}
+
+function listedSchedule(value: unknown): ListedRoutine | null {
+  if (!isDynamicRecord(value)) return null;
+  const routine = { instruction: "", ...value };
+  if (!isRoutineFields(routine)) return null;
+  const name = `"${routine.name}"`;
+  const { schedule, nextRunAt } = routine.trigger;
+  const lastRun = listedLastRun(value.lastRun, routine.timezone);
+  const lastRunText = lastRun?.text ?? "";
+  if (routine.active) {
+    const nextRun = shortTime(routine.failureHold?.nextAt ?? nextRunAt, routine.timezone);
+    return { state: "active, with the next run", text: `${name} ${nextRun}${lastRunText}` };
+  }
+  const text = `${name}${lastRunText}`;
+  if (routine.ended) return { state: "ended", text };
+  const timeIsOver = schedule.kind === "once" && lastRun !== null && Date.parse(lastRun.at) >= Date.parse(nextRunAt);
+  return { state: timeIsOver ? "one-time, its time is over" : "paused", text };
+}
+
+function listedWebhook(value: unknown): ListedRoutine | null {
+  if (!isDynamicRecord(value) || !isString(value.name) || !isBoolean(value.active)) return null;
+  const lastRun = listedLastRun(value.lastRun, "UTC");
+  return {
+    state: value.active ? "active, runs on an event" : "paused",
+    text: `"${value.name}"${lastRun?.text ?? ""}`,
+  };
+}
+
+export function routineListSummary(tool: string | null, input: string | null, result: string): string | null {
+  if (!tool || !ROUTINE_LIST_TOOL.test(tool)) return null;
+  const list = parsedRecord(result);
+  if (!Array.isArray(list?.routines)) return null;
+  const webhooks = Array.isArray(list.webhookRoutines) ? list.webhookRoutines : [];
+  const listed = [...list.routines.map(listedSchedule), ...webhooks.map(listedWebhook)];
+  const known = listed.filter((routine) => routine !== null);
+  if (known.length !== listed.length) return null;
+  const active = known.filter(({ state }) => state.startsWith("active"));
+  const routines = [...active, ...known.filter(({ state }) => !state.startsWith("active"))];
+  const sent = parsedRecord(input);
+  const scope = `${sent?.routineId ? ONE_ROUTINE : ALL_ROUTINES}${sent?.agentId ? " of the agent that the step asked for" : ""}`;
+  const summary = (shown: number) => {
+    const lines = routines
+      .slice(0, shown)
+      .map(({ state, text }, index) => (routines[index - 1]?.state === state ? text : `${state}: ${text}`));
+    const activeLeft = Math.max(0, active.length - shown);
+    const inactiveLeft = routines.length - shown - activeLeft;
+    const rest = [
+      ...(inactiveLeft > 0 ? [`${inactiveLeft} more not active`] : []),
+      ...(activeLeft > 0 ? [`${activeLeft} ${ROUTINES_LEFT_OUT}`] : []),
+    ];
+    return [`${scope}, ${routines.length} in total`, ...lines, ...rest].join("; ");
+  };
+  let shown = Math.min(1, routines.length);
+  while (shown < routines.length && summary(shown + 1).length <= ROUTINE_LIST_CHARACTERS) shown += 1;
+  return summary(shown);
 }
 
 const HISTORY_SEARCH_TOOL = "openbot.history_search";
@@ -234,7 +415,7 @@ function requestParts(request: readonly string[]): string[] {
   return messages.map((text) => startAndEnd(text, limit, REQUEST_MIDDLE_LEFT_OUT));
 }
 
-const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+export const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 function laterChatLines(later: readonly FinishCheckChatLine[]): string[] {
   const lines = later.map((message) => ({ ...message, text: oneLine(message.text) }));
@@ -245,12 +426,19 @@ function laterChatLines(later: readonly FinishCheckChatLine[]): string[] {
   );
 }
 
-function resultPart(result: string): string {
+const listsRoutines = ({ failed, tool, result }: FinishCheckStep) =>
+  !failed &&
+  ROUTINE_LIST_TOOL.test(tool ?? "") &&
+  (result?.startsWith(ALL_ROUTINES) || result?.startsWith(ONE_ROUTINE)) === true;
+
+const resultLimit = (step: FinishCheckStep) => (listsRoutines(step) ? ROUTINE_LIST_CHARACTERS : RESULT_CHARACTERS);
+
+function resultPart(result: string, limit: number): string {
   const text = oneLine(result);
-  return text.startsWith("…") ? clipEnd(text, RESULT_CHARACTERS) : clip(text, RESULT_CHARACTERS);
+  return text.startsWith("…") ? clipEnd(text, limit) : clip(text, limit);
 }
 
-function earlierTurnLines(answers: readonly string[], gaps: readonly string[]): string[] {
+function earlierTurnLines(answers: readonly string[], gaps: readonly string[], toolRefused: boolean): string[] {
   if (answers.length === 0 && gaps.length === 0) return [];
   return [
     "",
@@ -274,6 +462,11 @@ function earlierTurnLines(answers: readonly string[], gaps: readonly string[]): 
           "<earlier-checks>",
           ...gaps.map((gap) => `- ${clip(oneLine(gap), MISSING_CHARACTERS)}`),
           "</earlier-checks>",
+          ...(toolRefused
+            ? [
+                "When one of these lines asks to try again an item that a tool refused, and the request itself or the saved instructions exclude every other way to do that item, the line is wrong: the same command gives the same refusal. Do not repeat it.",
+              ]
+            : []),
         ]
       : []),
   ];
@@ -431,25 +624,76 @@ function withRetryInputs(steps: readonly FinishCheckStep[]): FinishCheckStep[] {
   return steps.map((step) => (failedTools.has(step.tool) ? step : { ...step, input: undefined }));
 }
 
+const PICTURE_MARK = "[returned a picture: the agent saw it, you cannot]";
+
 function stepLine(step: FinishCheckStep): string {
   const named = [step.tool, step.command].filter((part) => part !== undefined && part.trim() !== "").join(": ");
   const what = oneLine(named || (step.text ?? "tool"));
   const input = step.input ? ` with input ${clip(oneLine(step.input), INPUT_CHARACTERS)}` : "";
   const outcome = step.failed
     ? clip(` (failed${step.error ? `: ${oneLine(step.error)}` : ""})`, RESULT_CHARACTERS)
-    : step.result
-      ? ` → ${resultPart(step.result)}`
+    : step.picture || step.result
+      ? ` → ${[...(step.picture ? [PICTURE_MARK] : []), ...(step.result ? [resultPart(step.result, resultLimit(step))] : [])].join(" ")}`
       : "";
   const place = step.folder ? `[in folder ${clipEnd(oneLine(step.folder), FOLDER_CHARACTERS)}] ` : "";
   return `- ${place}${clip(what, STEP_CHARACTERS)}${input}${outcome}`;
+}
+
+function agentModelLine(turnModel: string | undefined): string {
+  const model = turnModel ? `The agent's last turn ran on the model ${oneLine(turnModel)}. ` : "";
+  return `${model}You are a separate check, not the agent. What your own instructions or environment say about your model, tools or knowledge is only about you: never use it to judge what the agent says about itself.`;
+}
+
+const EVIDENCE_RULE = [
+  "Tool results and sources that the agent read are newer than your own knowledge of the world. Your own knowledge is not evidence against them, and neither is a calculation that you make from it.",
+  "Before you call a fact in the answer wrong, look for it in the tool results: when a result shows the same value, such as the same time, number or name, the fact is right and you must not calculate it again yourself.",
+  "When one of them gives the fact in the answer, the fact is right, also when it looks wrong to you: it shows a change that you do not know, such as a new time zone rule, law or version. Do not call it wrong, do not ask for a correction and do not ask to check it again, also when an earlier check said so.",
+  'This rule does not ask for sources: an answer about a thing that no tool step looked up is normal. That a file or a tool result does not mention it is no reason to choose "continue", to call it unsupported or to ask for a check.',
+  "When you know that such a thing is wrong, only tell the agent to check it with a tool, and never say what the right value is.",
+  "An answer that says something else than its own tool results is still wrong.",
+].join(" ");
+
+function stoppedProgramLines(programs: readonly StoppedProgram[]): string[] {
+  if (programs.length === 0) return [];
+  return [
+    "OpenBot stopped these programs of the agent at the time shown, because the server was almost out of memory, and told the agent:",
+    ...programs.map(stoppedProgramLine),
+    "This is a fact, also when no tool step shows it, when no log has it, or when the server has free memory now. Do not tell the agent to prove, check or take back this cause. Whether such a program runs again now is a different question: judge that from the tool steps.",
+  ];
+}
+
+const REPORTED_REFUSAL = /\b(?:error|fatal|failed|refused|rejected|denied|cannot)\b/i;
+
+const reportsRefusal = (step: FinishCheckStep) => step.failed || REPORTED_REFUSAL.test(step.result ?? "");
+
+const toolRefusedItem = (input: FinishCheckInput) =>
+  [...input.steps, ...(input.earlierSteps ?? [])].some(reportsRefusal) ||
+  [...(input.earlierAnswers ?? []), input.answer].some((answer) => REPORTED_REFUSAL.test(answer));
+
+const PAGE_LOAD_TOOL = /(?:^|[._])(?:open|navigate)$/;
+const CERTIFICATE_REFUSAL = /\bERR_CERT_(?!COMMON_NAME_INVALID)/;
+
+const loadsPage = (step: FinishCheckStep) =>
+  [step.tool, step.toolName].some((name) => name !== undefined && PAGE_LOAD_TOOL.test(name));
+
+const certificateRefused = (step: FinishCheckStep) =>
+  step.failed === true && CERTIFICATE_REFUSAL.test(step.error ?? "");
+
+function certificateRefusedLastPage(input: FinishCheckInput): boolean {
+  const lastPage = [...(input.earlierSteps ?? []), ...input.steps].findLast(
+    (step) => loadsPage(step) && (!step.failed || certificateRefused(step)),
+  );
+  return lastPage !== undefined && certificateRefused(lastPage);
 }
 
 export function finishCheckPrompt(input: FinishCheckInput): string {
   const tools = input.steps.filter((step) => step.kind === "tool");
   const shownTools = withRetryInputs(tools).slice(-STEP_LINES);
   const inputsShown = shownTools.some((step) => step.input);
+  const toolRefused = toolRefusedItem(input);
   const plan = input.plan?.steps.map((step) => `- [${step.status}] ${oneLine(step.text)}`) ?? [];
-  const earlier = earlierTurnLines(input.earlierAnswers ?? [], input.earlierGaps ?? []);
+  const waitingStep = input.decidesOpenPlan && input.awaitsTeammate ? input.openStep : undefined;
+  const earlier = earlierTurnLines(input.earlierAnswers ?? [], input.earlierGaps ?? [], toolRefused);
   const forms = completedFormLines(input.completedForms ?? []);
   const skipped = input.skippedForms ?? [];
   const files = shownFileLines(input.shownFiles ?? []);
@@ -461,15 +705,32 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
   const answer = answerPart(input.answer.trim(), ANSWER_CHARACTERS);
   const partShown = answer.includes(MIDDLE_LEFT_OUT) || earlier.some((line) => line.includes(MIDDLE_LEFT_OUT));
   const resultsShortened = shownTools.some(
-    (step) => !step.failed && step.result !== undefined && oneLine(step.result).length > RESULT_CHARACTERS,
+    (step) => !step.failed && step.result !== undefined && oneLine(step.result).length > resultLimit(step),
   );
-  const routineRunShown = [...(input.later ?? []), ...input.context.slice(-FINISH_CHECK_CONTEXT_MESSAGES)].some(
-    (message) => message.author === ROUTINE_RUN_AUTHOR,
-  );
+  const routineLists = shownTools.filter(listsRoutines);
+  const routinesLeftOut = routineLists.some((step) => step.result?.endsWith(ROUTINES_LEFT_OUT));
+  const picturesReturned = shownTools.some((step) => step.picture && !step.failed);
+  const context = input.context.slice(-FINISH_CHECK_CONTEXT_MESSAGES);
+  const reply = input.request.length === 1 ? input.request[0]?.trim() : undefined;
+  const previous = context.at(-1);
+  const precedingQuestion =
+    input.requestFromUser &&
+    !input.replies?.length &&
+    !input.reports?.length &&
+    reply &&
+    reply.length <= SHORT_REPLY_CHARACTERS &&
+    previous?.author === "assistant"
+      ? previous
+      : undefined;
+  const routineRunShown = [...(input.later ?? []), ...context].some((message) => message.author === ROUTINE_RUN_AUTHOR);
   const routineToolUsed = tools.some((step) => step.tool?.includes("routine"));
   const routineChanged = tools.some((step) => !step.failed && step.result?.startsWith(ACTIVE_ROUTINE));
+  const takeoverFinished =
+    input.takeoverFinished === true || tools.some(completedTakeoverStep) || lateTakeoverRequest(input.request);
   return [
     `${FINISH_CHECK_MARKER}. You check whether an AI agent finished the user's request. You do not do the work, and you do not talk to the user. Answer with one JSON object only.`,
+    agentModelLine(input.turnModel),
+    ...stoppedProgramLines(input.stoppedPrograms ?? []),
     "",
     "The user's request, oldest message first:",
     "<request>",
@@ -532,14 +793,16 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
             : []),
         ]
       : []),
-    ...(input.context.length > 0
+    ...(context.length > 0
       ? [
           "",
           'The chat before the request, oldest first. It only explains words in the request such as "this", "it", or "the same", which point to the newest messages here. It is not a part of the request: an earlier topic or task in it is not missing work, unless the request asks for it:',
           "<context>",
-          ...input.context
-            .slice(-FINISH_CHECK_CONTEXT_MESSAGES)
-            .map((message) => `${message.author}: ${clip(oneLine(message.text), CONTEXT_CHARACTERS)}`),
+          ...context.map((message) =>
+            message === precedingQuestion
+              ? `assistant (possible question for this reply): ${answerPart(tagSafe(message.text.trim()), EARLIER_ANSWER_CHARACTERS)}`
+              : `${message.author}: ${clip(oneLine(message.text), CONTEXT_CHARACTERS)}`,
+          ),
           "</context>",
         ]
       : []),
@@ -579,6 +842,16 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
                 `OpenBot shortened each tool result that is longer than ${RESULT_CHARACTERS} characters for this check. A shortened result does not show that the output of the tool was cut off. Do not tell the agent to run a step again only to show more of its result.`,
               ]
             : []),
+          ...(routineLists.length > 0
+            ? [
+                "OpenBot made the result of list_routines shorter for this check. The agent saw more of each routine, such as its task, its schedule and the errors of its last run. When the answer gives such a fact and the short list says nothing about it, the fact is right: do not ask to check it again.",
+              ]
+            : []),
+          ...(routinesLeftOut
+            ? [
+                `OpenBot shortened a list of routines for this check ("${ROUTINES_LEFT_OUT}"). The agent saw all of them. When the answer speaks of an active routine that this list does not show, it can be one of those: do not tell the agent to look for it, to list the routines again or to create it.`,
+              ]
+            : []),
         ]),
     ...(plan.length > 0 ? ["", "The agent's plan:", ...plan] : []),
     "",
@@ -602,14 +875,21 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           "The agent sent requests to teammate agents, to its own background threads or to its own background subagents, or it started a workflow run, and they still work on them. OpenBot gives each result to the agent or shows it to the user automatically, with no step of the agent. A background subagent wakes the agent when it ends.",
         ]
       : []),
-    ...(input.awaitsEvent
+    ...(input.openWaits
       ? [
           "",
-          'The agent opened a wait for an event, such as the end of a background job, and the wait is still open. OpenBot wakes the agent with the event automatically, with no step of the agent. A part or a plan step that only waits for this event or checks for it again is "waiting". When another part can be done now without the event, choose "continue" and name only that part.',
+          "The agent opened a wait for an event, such as the end of a background job, and the wait is still open. What each open wait is for:",
+          ...input.openWaits.map(waitLine),
+          'A wait covers only its event. Work of this request that no wait covers does not wake the agent. OpenBot wakes the agent with the event of a wait automatically, with no step of the agent. A part or a plan step that only waits for such an event or checks for it again is "waiting". When another part can be done now without the event, choose "continue" and name only that part.',
         ]
       : []),
     "",
     "Choose one verdict:",
+    ...(precedingQuestion
+      ? [
+          'If the user picked an option, use the preceding question to interpret the choice. If the choice only keeps things unchanged, a confirmation completes that part. Check any required action and any separate request. Do not infer a choice or approval from an ambiguous reply. Choose "user" if the choice or approval is still needed.',
+        ]
+      : []),
     ...(input.agentInstructions
       ? [
           'For a request to save or confirm a rule, compare the answer with <agent_instructions>. If the rule is there, a confirmation completes that part. Do not apply the rule to itself or carry out future work described in the confirmation. If the requested edit failed and the file still contradicts the request, choose "continue" to correct the edit even if the answer claims success.',
@@ -617,20 +897,38 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
         ]
       : []),
     '- "done": the answer completes the whole request, or the agent finished all possible work and showed why the remaining goal is impossible. A failed attempt alone is insufficient. A question, a chat message, or a request for an opinion is done when it is answered.',
+    ...(takeoverFinished
+      ? [
+          `The user finished a browser takeover for this request: the user saw the page and did the step there. When a tool result of the agent's last turn after the takeover, such as a fresh snapshot, shows the end state that the request wanted, such as the signed-in account or the linked session, each item that served only to reach that end state is done: a pairing code, a QR code, a password, or a phone number step. This is also true when the request said "give me the code": the user already used it, and the answer does not need to repeat it. The way that the user did the step in the takeover, such as the QR code instead of the phone number, does not matter. Do not tell the agent to get, give, or show it again. Still check an item that the request wants for a use after the sign-in, such as a code to keep in a file or to give to another person, and the work after the sign-in.`,
+        ]
+      : []),
     '- "continue": a part of the request is not done and the agent can do it now without the user. For example: it did only some of the items; it says what it will do next and stops; it offers to do work that the request already asked for; it says done but did not check a result that it can check, such as a test, a build, a page or a file it changed; a step failed and it did not try another way.',
     '- "user": the agent needs something that only the user can give: a choice that changes the result, missing information, a sign-in step only the user can do, a payment, or approval of an action that sends, posts, publishes, buys, spends money or credits, deletes, or changes something outside the agent\'s own work. A question of this kind in the answer is "user". A question that asks to accept a cost is "user", also when the request already asked for the work. Only a question about a small detail of the work of the agent that has a sensible default, such as a file name, a format, or an order, is "continue": tell the agent to choose, say what it chose, and go on. A question about an action that deletes, sends, posts, publishes, buys, or changes something outside the work of the agent stays "user".',
     '- "blocked": the agent tried the other ways that it has, and it cannot go on for a reason that the user must fix. One failed step with no other try is "continue", not "blocked".',
-    'Check the evidence before accepting a block. Choose "continue" if a safe correction, a different permitted method or independent work remains. For a website password prompt, choose "continue" if the agent skipped available sessions or saved logins. Tell it to check list_tabs and list_logins on the sign-in tab and use submit_secret with a matching loginId. Respect a cancellation, a refusal, a security restriction or a step that needs a person, such as a passkey. Never suggest another way to do a refused action.',
-    ...(input.awaitsTeammate || input.awaitsEvent
+    'Check the evidence before accepting a block. Choose "continue" if a safe correction, a different permitted method or independent work remains. When the agent stopped at a website password or sign-in field, or asked the user to sign in, choose "continue" if it skipped available sessions or saved logins. Tell it to check list_tabs and list_logins on the sign-in tab and use submit_secret with a matching loginId. A page that shows the signed-in account or the protected destination completes a sign-in step, also when the request, the plan or an earlier check names the password step: then do not ask for a password or a saved login. A page that is signed in to a different account than the request names does not complete it. Respect a cancellation, a refusal, a security restriction or a step that needs a person, such as a passkey. Never suggest another way to do a refused action.',
+    ...(certificateRefusedLastPage(input)
+      ? [
+          'A tool step shows that the browser refused the security certificate of a page. If that page did not open later, it has no sign-in field, and only the user can fix the certificate. The sign-in there and the work that needs that page are "blocked", also when the request, the plan or an earlier check names the password step: do not ask for list_logins or submit_secret for it. First look at the parts of the request that do not need that page: when one of them is not done, choose "continue" and name only that part. The plan of the agent is a record, not a part of the request: never choose "continue" to update it, to mark its steps or to report again. When each open part needs that page, choose "blocked", not "done".',
+        ]
+      : []),
+    ...(input.awaitsTeammate || input.openWaits
       ? [
           `- "waiting": the parts that are not done need ${waitedResults(input)} first. Do not choose "continue" only to make the agent check again or say again that it waits.`,
         ]
       : []),
+    EVIDENCE_RULE,
+    "Read what each number counts in the answer. Compare it with the request and tool results only for the same items and scope.",
+    'For example, "3 tests passed, 4 model calls" reports 3 passed tests. The number of calls is no reason to check the tests again.',
     'When the request names a number of items or asks for all or each of a list, compare that number with the items that the agent finished. Fewer is "continue". When the agent stops after a part, such as a batch, and asks whether to go on with work that the request already asked for, choose "continue", not "user". These two rules do not count things that the answer says the agent kept unchanged on purpose, with a reason, because the request did not name them.',
     'An approval in the request to commit, push, merge, send, post, publish, or delete covers only the work that the request names or describes for that action. Words such as "then start the next step" do not name the work that the agent chooses for that step. When the answer waits for the user\'s go-ahead before such an action on work that the request does not name for that action, choose "user", also when the rule for a part or a batch says "continue". In "missing", do not tell the agent to do such an action on work that the request does not name for it.',
     ...(input.searched
       ? [
           "A search is different, because it can always find one more source. When the request asks for a wide or complete search and gives no number, the search is done when the agent names at least three sources that it checked and the last ones gave nothing new. Do not ask for more sources then, but a source that the request names must still be checked.",
+        ]
+      : []),
+    ...(toolRefused
+      ? [
+          'An item that a tool refused is a special case. When the request itself or the saved instructions exclude every other way to do that item, such as force or a changed setting, and the answer names the item and the refusal, the item is done: the same command gives the same refusal, so never ask to try it again, also when an earlier check asked for it. When a way that neither of them excludes can remove the cause of the refusal, such as closing a file or leaving a branch that is in use, choose "continue" and name that way.',
         ]
       : []),
     'A number that the request sets as a target, such as a load time, is a special case. When the agent already improved and measured that number, and the answer says that the rest comes from a limit that the agent cannot change, such as a closed library or the limit of an outside service, choose "done" and do not suggest other ways. A missed target with no such limit, or with a way to improve it that the answer names and that the agent can do now without the user, is "continue". A step that failed is not such a limit.',
@@ -649,6 +947,11 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     ...(input.briefedThread
       ? [
           'In a background thread, choose "continue" only when a part of the work in the brief is not done and the agent can do it now. Do not choose "continue" to change the form, the length or the words of the answer, to add sources or dates, or to check again a result that the agent already got from a tool. When the answer says that the agent could not get an item, and why, that item is done.',
+        ]
+      : []),
+    ...(picturesReturned
+      ? [
+          `You cannot see the picture of a step marked "${PICTURE_MARK}". It shows the state at that step, not what a later step changed. When the answer gives values that the agent read from such a picture, those values are read and checked: do not choose "continue" only to read, verify, confirm or show them again, also not in different words. When the answer says that a later step, such as a click, changed something, a picture from before that step does not show it: choose "continue" to check the result, as for a step with no picture. Judge the other parts of the request as usual.`,
         ]
       : []),
     'Do not ask for more than the request asked for. When the request limits its scope or can be read in more than one way, and the answer says what the agent kept unchanged and why, keep the reading of the agent: never tell it to change, pause, stop, or delete things that the request did not name, and a question about them is "user". Do not choose "continue" for extra polish, a nice-to-have, or a risky action. When you are not sure whether the request asked for more work, choose "done".',
@@ -684,7 +987,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
         ]
       : []),
     "",
-    `JSON shape: {${attached.length > 0 ? '"workVerb":"...","onlyFeedback":true|false,"standingFileTask":true|false,' : ""}"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate || input.awaitsEvent ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""},"asksApproval":true|false,"alreadyApproved":true|false${input.decidesOpenPlan ? ',"waitsForUser":true|false' : ""}}`,
+    `JSON shape: {${attached.length > 0 ? '"workVerb":"...","onlyFeedback":true|false,"standingFileTask":true|false,' : ""}"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate || input.openWaits ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""},${waitingStep === undefined ? "" : '"stepNeeds":"...","stepNeedsFrom":"running"|"user"|"agent",'}"asksApproval":true|false,"alreadyApproved":true|false${input.decidesOpenPlan ? ',"waitsForUser":true|false' : ""}}`,
     'For "continue", set "otherSubject" to true when the missing work is on an earlier topic of the chat than the newest chat messages, the request does not name that earlier topic, and the agent did the request on the topic of the newest chat messages. Else set it to false.',
     ...(input.searched
       ? [
@@ -698,6 +1001,11 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           '"standingFileTask": true only when the saved instructions of the agent or an earlier message of the user tell the agent to do work with files such as this one when the user sends them, for example to build each picture. Set it to false when they only say how to do work, or when they do not speak of files that the user sends.',
         ]
       : []),
+    ...(waitingStep === undefined
+      ? []
+      : [
+          `"stepNeeds": for the plan step ${JSON.stringify(oneLine(waitingStep))}, say in at most 12 words what the agent must have to do this step. "stepNeedsFrom": who gives it. "running" when it is the result of a teammate, a thread, a subagent or a workflow run that still works, such as for a step that reviews, checks, uses or reports that work, also when the step is marked as in progress. "user" when the user must give it. "agent" when the agent has it or can get it by itself now, such as files, commands or a website, also when another step needs a running result.`,
+        ]),
     'Set "asksApproval" and "alreadyApproved" for each verdict, apart from the verdict itself.',
     '"asksApproval": true when the last answer shows a plan, a proposal, options, or a set of changes that the agent made up, and asks the user to approve, confirm, answer, or choose before the agent starts it. Set it to false when the answer only offers to do or to finish work that the request already names, with no plan or proposal to look at, or when it only asks about a small detail such as a file name or a format.',
     '"alreadyApproved": true only when a message of the user or the saved instructions of the agent say to go ahead with this plan, or to work without asking. A request that names the work is not an approval of a plan that the user did not see yet, also when it says to make a plan and then do the work.',
@@ -720,6 +1028,25 @@ export function finishCheckNeedsUser(result: FinishCheckResult): boolean {
     waitsForApproval(result) ||
     (result.waitsForUser === true && result.verdict !== "continue")
   );
+}
+
+export function finishCheckAwaitsWork(
+  result: FinishCheckResult,
+  input: Pick<FinishCheckInput, "awaitsTeammate">,
+): boolean {
+  if (input.awaitsTeammate !== true || result.verdict === "continue" || stepSource(result) === "agent") return false;
+  return result.verdict === "waiting" || stepMustWait(result);
+}
+
+const STEP_SOURCES = ["running", "user", "agent"] as const;
+
+export function stepSource(result: FinishCheckResult): (typeof STEP_SOURCES)[number] | null {
+  return STEP_SOURCES.find((source) => source === result.stepNeedsFrom) ?? null;
+}
+
+export function stepMustWait(result: FinishCheckResult): boolean {
+  const source = stepSource(result);
+  return source === "running" || source === "user";
 }
 
 export function describesSharedFile(result: FinishCheckResult): boolean {
