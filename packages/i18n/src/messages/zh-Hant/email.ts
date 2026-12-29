@@ -21,6 +21,7 @@ export const messages = {
   "email.list.label": "會話",
   "email.list.empty": "沒有郵件",
   "email.list.noMatch": "沒有匹配的郵件",
+  "email.list.unsearchable": "{mailboxes} 的郵件伺服器無法搜尋郵件。請在郵件供應商的網頁電子郵件中搜尋。",
   "email.list.clear": "清除搜尋和篩選",
   "email.list.loading": "正在載入郵件",
 
@@ -71,6 +72,10 @@ export const messages = {
   "email.filter.remove": "移除 {name} 篩選",
   "email.filter.fromName": "來自 {name}",
   "email.filter.showAnyone": "顯示所有人的郵件",
+  "email.filter.anyTag": "任何標籤",
+  "email.sort.label": "排序方式",
+  "email.sort.date": "日期",
+  "email.sort.tags": "標籤",
 
   "email.senders.label": "郵件歸入 {folder} 的發件人",
   "email.senders.add": "添加發件人",
@@ -102,6 +107,7 @@ export const messages = {
   "email.thread.attachments": "附件",
   "email.attachment.save": "儲存 {name}",
   "email.thread.truncated": "此郵件太長，無法完整顯示。",
+  "email.thread.draftNotEditable": "此草稿包含格式或附件，或者太長，因此無法在此處更改。請在撰寫它的郵件應用中更改。",
   "email.thread.content": "郵件內容",
   "email.thread.showPictures": "顯示圖片",
   "email.thread.loading": "正在載入會話",
@@ -217,6 +223,9 @@ export const messages = {
   "email.compose.send": "傳送",
   "email.compose.sent": "已傳送",
   "email.compose.saveFailed": "草稿未儲存",
+  "email.compose.senderReplaced": "已從 {address} 傳送",
+  "email.compose.senderReplacedHint":
+    "Gmail 沒有使用 {alias}。請在 Gmail 的「設定 > 帳號 > 用這個地址傳送郵件」中檢查它是否已新增並通過驗證。",
   "email.compose.failed": "無法傳送郵件。",
   "email.compose.tooManyRecipients": "收件人、抄送和密送中最多使用 {limit} 個地址。",
   "email.compose.invalidRecipients": "請更正標為紅色的地址。",

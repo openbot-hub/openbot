@@ -13,6 +13,9 @@ export type McpGrantSettings = {
   budgetUsd?: number;
 };
 
+export const MCP_LINK_CHECK_CAPABILITY = "mcp-link-check-v1";
+export type McpLinkIssue = "ineligible" | "unverified";
+
 export type McpServerLink = { hostId: string; name: string };
 
 export type McpManagementInput =
@@ -30,6 +33,10 @@ export const MCP_LINK_RESPONSE_LIMIT = 1536 * 1024;
 
 export type McpLinkRequest = { body: string };
 export type McpLinkResult = { status: number; body: string };
+
+export function isMcpServerLinkUrl(url: string): boolean {
+  return /^http:\/\/127\.0\.0\.1:\d{1,5}\/link\/[A-Za-z0-9-]{1,64}\/mcp$/.test(url);
+}
 
 export function isMcpPeerHostId(value: unknown): value is string {
   return typeof value === "string" && HOST_ID_PATTERN.test(value);
@@ -56,8 +63,11 @@ export type McpManagementState = {
   invite?: string;
   config?: string;
   publicOrigin?: string;
+  publicRelay?: boolean;
   hostId?: string;
   links?: McpServerLink[];
+  linkIssues?: { hostId: string; reason: McpLinkIssue }[];
+  registrationRefused?: boolean;
 };
 
 function invalid(): never {
@@ -166,7 +176,21 @@ export function decodeMcpManagementState(value: unknown): McpManagementState {
     ...(value.invite === undefined ? {} : { invite: text(value.invite, 16384) }),
     ...(value.config === undefined ? {} : { config: text(value.config, 65536) }),
     ...(value.publicOrigin === undefined ? {} : { publicOrigin: text(value.publicOrigin, 2048) }),
+    ...(value.publicRelay === undefined
+      ? {}
+      : { publicRelay: isBoolean(value.publicRelay) ? value.publicRelay : invalid() }),
     ...(value.hostId === undefined ? {} : { hostId: hostId(value.hostId) }),
+    ...(value.linkIssues === undefined
+      ? {}
+      : {
+          linkIssues: rows(value.linkIssues, (row) => ({
+            hostId: hostId(row.hostId),
+            reason: row.reason === "ineligible" || row.reason === "unverified" ? row.reason : invalid(),
+          })),
+        }),
+    ...(value.registrationRefused === undefined
+      ? {}
+      : { registrationRefused: isBoolean(value.registrationRefused) ? value.registrationRefused : invalid() }),
     ...(value.links === undefined
       ? {}
       : { links: rows(value.links, (row) => ({ hostId: hostId(row.hostId), name: text(row.name, 256) })) }),

@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type {
   AgentDockAction,
+  AgentDockDisplay,
   AgentDockDisplayInfo,
   AgentDockDragPhase,
   AgentDockEdge,
@@ -13,14 +14,16 @@ import type {
 import {
   AGENT_DOCK_LIMITS,
   AGENT_DOCK_SIZE_LIMITS,
+  findAgentDockDisplay,
   IPC_ENDPOINTS,
   sameAgentDockDisplayBounds,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, type Logger, toLogValue } from "@openbot/logging";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Deferred, Effect, Schema, Semaphore } from "effect";
 import type { BrowserWindow, Display, Rectangle, Screen } from "electron";
 import { causeHelpers } from "../backend/effect-boundary";
+import { showOverlaysOnAllKwinDesktops } from "./linux-kwin-overlay";
 import { forceActivateX11Window } from "./linux-x11-activation";
 import { setX11InputShape } from "./linux-x11-input-shape";
 import { keepPanelStationary } from "./mac-panel-activation";
@@ -47,6 +50,7 @@ type AgentDockWindowKind = "panel" | "tool" | "x11";
 
 export interface AgentDockWindowControllerOptions {
   windowKind: AgentDockWindowKind | null;
+  fitWindow: boolean;
   createWindow: (bounds: Rectangle) => BrowserWindow;
   loadWindow: (window: BrowserWindow) => Promise<void>;
   screen: Pick<Screen, "getAllDisplays" | "getPrimaryDisplay" | "getDisplayMatching" | "getCursorScreenPoint">;
@@ -54,9 +58,9 @@ export interface AgentDockWindowControllerOptions {
   ensureMainWindow?: () => Promise<BrowserWindow>;
   presentMainWindow: (window: BrowserWindow) => void;
   sendMessage: (action: AgentDockSendAction) => Effect.Effect<void, AgentDockFailed>;
+  desktopIgnoresWindowShape?: boolean;
   pointerForwarding?: PointerForwardingGate | null;
   topmost?: WindowsTopmostKeeper | null;
-  logger?: Logger;
 }
 
 interface DockWindow {
@@ -71,6 +75,14 @@ interface DockWindow {
   inputShapeTimer?: ReturnType<typeof setTimeout> | undefined;
 }
 
+type DisplayChoice = Extract<AgentDockDisplay, { kind: "display" }>;
+
+interface DisplayMatch {
+  id: number;
+  bounds: Rectangle;
+  seenIds: Set<number>;
+}
+
 export class AgentDockWindowController {
   readonly #options: AgentDockWindowControllerOptions;
   #presentation: AgentDockPresentation | null = null;
@@ -79,8 +91,11 @@ export class AgentDockWindowController {
   readonly #sends = new Map<string, Deferred.Deferred<void, AgentDockFailed>>();
   readonly #reconciliation = Semaphore.makeUnsafe(1);
   #offsets = new Map<number, number>();
+  #displayChoice: DisplayChoice | null = null;
+  #displayMatches: DisplayMatch[] = [];
   #drag: { rendererId: number; pointerY: number; windowY: number } | null = null;
   readonly #followedWindows = new WeakSet<BrowserWindow>();
+  readonly #appliedShapes = new WeakMap<BrowserWindow, string>();
   #reopens: number[] = [];
   #destroyed = false;
 
@@ -149,6 +164,7 @@ export class AgentDockWindowController {
 
   listDisplays(): AgentDockDisplayInfo[] {
     const primary = this.#options.screen.getPrimaryDisplay();
+    const chosen = this.#chosenDisplay();
     return this.#options.screen
       .getAllDisplays()
       .slice(0, AGENT_DOCK_LIMITS.displays)
@@ -157,7 +173,40 @@ export class AgentDockWindowController {
         label: display.label.slice(0, AGENT_DOCK_LIMITS.displayLabel),
         primary: display.id === primary.id,
         internal: display.internal,
+        bounds: { ...display.bounds },
+        ...(display.id === chosen?.id && { savedId: this.#displayChoice?.id }),
       }));
+  }
+
+  #chooseDisplay(choice: DisplayChoice): Display | undefined {
+    if (this.#displayChoice?.id !== choice.id) this.#displayMatches = [];
+    this.#displayChoice = choice;
+    return this.#chosenDisplay();
+  }
+
+  #chosenDisplay(): Display | undefined {
+    const choice = this.#displayChoice;
+    if (!choice) return undefined;
+    const displays = this.#options.screen.getAllDisplays();
+    const connected = (id: number) => displays.find((display) => display.id === id);
+    const saved = connected(choice.id);
+    if (saved) {
+      this.#displayMatches = [];
+      return saved;
+    }
+    const matches = this.#displayMatches;
+    const index = matches.findIndex(({ id }) => connected(id));
+    const current = matches[index];
+    const arrived = current
+      ? displays.filter(({ id }) => !current.seenIds.has(id) && !matches.some((match) => match.id === id))
+      : displays;
+    const found =
+      findAgentDockDisplay({ ...choice, bounds: current?.bounds ?? choice.bounds }, arrived) ??
+      (current && connected(current.id));
+    if (!found) return undefined;
+    const seenIds = new Set([...(current?.seenIds ?? []), ...displays.map(({ id }) => id)]);
+    matches[current ? index : matches.length] = { id: found.id, bounds: { ...found.bounds }, seenIds };
+    return found;
   }
 
   #targetDisplays(): Display[] {
@@ -166,7 +215,7 @@ export class AgentDockWindowController {
     if (choice?.kind === "all") return screen.getAllDisplays().slice(0, AGENT_DOCK_LIMITS.displays);
     if (choice?.kind === "primary") return [screen.getPrimaryDisplay()];
     if (choice?.kind === "display") {
-      const chosen = screen.getAllDisplays().find((display) => display.id === choice.id);
+      const chosen = this.#chooseDisplay(choice);
       if (chosen) return [chosen];
     }
     const main = this.#options.getMainWindow();
@@ -215,7 +264,7 @@ export class AgentDockWindowController {
   }
 
   setExtent(rendererId: number, extent: AgentDockExtent | null): void {
-    if (this.#options.windowKind !== "panel") return;
+    if (!this.#options.fitWindow) return;
     const entry = this.#liveWindows().find((item) => item.rendererId === rendererId);
     if (!entry) return;
     entry.reportedExtent = extent;
@@ -228,24 +277,45 @@ export class AgentDockWindowController {
     const display = this.#displayOf(entry);
     if (!display) return;
     const bounds = this.#placedBounds(entry, display);
-    if (!isDeepStrictEqual(entry.window.getBounds(), bounds)) entry.window.setBounds(bounds, false);
+    const current = entry.window.getBounds();
+    if (isDeepStrictEqual(current, bounds)) return;
+    entry.window.setBounds(bounds, false);
+    this.#keepShapeOnScreen(entry, current, bounds);
+  }
+
+  #keepShapeOnScreen(entry: DockWindow, from: Rectangle, to: Rectangle): void {
+    if (this.#options.windowKind !== "x11" || !entry.shape) return;
+    const zoom = this.#zoom();
+    const dx = (from.x - to.x) / zoom;
+    const dy = (from.y - to.y) / zoom;
+    if (dx === 0 && dy === 0) return;
+    entry.shape = entry.shape.map((rect) => ({ ...rect, x: rect.x + dx, y: rect.y + dy }));
+    this.#applyShape(entry);
+  }
+
+  #setShape(window: BrowserWindow, rects: Rectangle[], scaleFactor: number | undefined): void {
+    const key = `${scaleFactor ?? ""}:${shapeKey(rects)}`;
+    if (this.#appliedShapes.get(window) === key) return;
+    window.setShape(rects);
+    this.#appliedShapes.set(window, key);
   }
 
   #applyShape(entry: DockWindow): void {
     if (!entry.shape) return;
     const rects = entry.shape.map((rect) => zoomedRect(rect, this.#zoom()));
+    const scaleFactor = this.#displayOf(entry)?.scaleFactor;
     if (this.#options.windowKind === "x11") {
-      entry.window.setShape(rects);
+      if (!this.#options.desktopIgnoresWindowShape) this.#setShape(entry.window, rects, scaleFactor);
       this.#scheduleInputShape(entry);
     }
     if (this.#options.windowKind !== "tool") return;
-    if (rects.length > 0) entry.window.setShape(rects);
+    if (rects.length > 0) this.#setShape(entry.window, rects, scaleFactor);
     this.#letPointerThrough(entry);
-    if (rects.length === 0) entry.window.setShape([]);
+    if (rects.length === 0) this.#setShape(entry.window, [], scaleFactor);
   }
 
   #scheduleInputShape(entry: DockWindow): void {
-    if (this.#options.windowKind !== "x11" || entry.inputShapeTimer !== undefined) return;
+    if (entry.inputShapeTimer !== undefined) return;
     entry.inputShapeTimer = setTimeout(() => {
       entry.inputShapeTimer = undefined;
       if (!this.#windows.includes(entry)) return;
@@ -314,7 +384,7 @@ export class AgentDockWindowController {
 
   #placedBounds(entry: DockWindow, display: Display): Rectangle {
     const bounds = this.#boundsFor(display);
-    if (this.#options.windowKind !== "panel" || !entry.extent) return bounds;
+    if (!this.#options.fitWindow || !entry.extent) return bounds;
     return fittedAgentDockBounds(bounds, this.#presentation?.edge ?? "right", entry.extent, this.#zoom());
   }
 
@@ -435,9 +505,7 @@ export class AgentDockWindowController {
           return Effect.forEach(opens, (display) =>
             this.#openWindow(display).pipe(
               Effect.catch((error) =>
-                Effect.sync(() =>
-                  (this.#options.logger ?? logger).error("Unable to load the agent dock:", toLogValue(error.cause)),
-                ),
+                Effect.sync(() => logger.error("Unable to load the agent dock:", toLogValue(error.cause))),
               ),
             ),
           );
@@ -464,7 +532,7 @@ export class AgentDockWindowController {
           keepPanelStationary(window);
         }
         if (this.#options.windowKind === "x11") {
-          window.setShape([]);
+          if (!this.#options.desktopIgnoresWindowShape) this.#setShape(window, [], display.scaleFactor);
           const restoreInputShape = () => {
             if (owned()) this.#scheduleInputShape(entry);
           };
@@ -529,7 +597,9 @@ export class AgentDockWindowController {
 
   #show(window: BrowserWindow): void {
     window.showInactive();
-    if (this.#options.windowKind === "x11") window.setVisibleOnAllWorkspaces(true);
+    if (this.#options.windowKind !== "x11") return;
+    window.setVisibleOnAllWorkspaces(true);
+    showOverlaysOnAllKwinDesktops();
   }
 
   destroy(): void {
@@ -597,6 +667,10 @@ function fittedAgentDockBounds(full: Rectangle, edge: AgentDockEdge, extent: Age
     width,
     height: full.height - trim * 2,
   };
+}
+
+function shapeKey(rects: readonly Rectangle[]): string {
+  return rects.map((rect) => `${rect.x},${rect.y},${rect.width},${rect.height}`).join(";");
 }
 
 function zoomedRect(rect: AgentDockInputRect, zoom: number): AgentDockInputRect {
