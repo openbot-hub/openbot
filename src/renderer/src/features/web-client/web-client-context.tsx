@@ -41,7 +41,6 @@ import type {
 } from "@openbot/contracts/ipc";
 import {
   canAdministerServer,
-  keepsEarlierMessages,
   NO_AGENT_VOICE,
   openExchangesOutside,
   withAgentVoiceChange,
@@ -105,9 +104,14 @@ import { channelTurnsByAgent, sameData, silentTurnsById } from "../agents/agent-
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { messagePromptRequestKey, promptRequestKey } from "../conversation/conversation-keys";
 import {
+  type LoadedPageInfo,
   mergeConversationPage,
   mergeReplyOriginals,
   missingReplyOriginals,
+  olderPageCursor,
+  olderPageInfo,
+  rejoinedPageInfo,
+  trimmedPageInfo,
   windowedSnapshotMessages,
 } from "../conversation/conversation-merge";
 import {
@@ -162,12 +166,13 @@ import { orderWebHosts, readWebServerOrder, writeWebServerOrder } from "./web-se
 import { readWebServerSelection, writeWebServerSelection } from "./web-server-selection";
 
 interface WebConversation {
-  page: ConversationPage | null;
+  page: (ConversationPage & { pageInfo: LoadedPageInfo }) | null;
   missingReferences?: Record<string, true>;
   loading: boolean;
   olderLoading?: boolean;
   error?: string | null;
   trimmed?: boolean;
+  detached?: boolean;
   olderError?: string | null;
   around?: boolean;
 }
@@ -183,6 +188,7 @@ const UNSYNCED_AGENTS_LIMIT_MS = 120_000;
 function trimToLatestPage(conversation: WebConversation): void {
   const page = conversation.page;
   if (!page) return;
+  if (conversation.around) conversation.detached = true;
   conversation.around = false;
   conversation.trimmed = true;
   if (page.messages.length <= LATEST_PAGE_SIZE) return;
@@ -196,7 +202,7 @@ function trimToLatestPage(conversation: WebConversation): void {
   }
   page.messages = kept;
   page.references = references;
-  page.pageInfo = { ...page.pageInfo, hasOlder: true };
+  page.pageInfo = trimmedPageInfo(page.pageInfo, removedById.size);
 }
 
 function patchEqualRecord<Value>(target: Record<string, Value>, next: Record<string, Value>): void {
@@ -2072,7 +2078,10 @@ export function createWebWorkspace(
   }
 
   function latestPageSize(id: string) {
-    return (state.reads[id]?.unreadCount ?? 0) > 0 ? LATEST_PAGE_SIZE : INITIAL_PAGE_SIZE;
+    const conversation = state.conversations[id];
+    const keptMessages = conversation?.trimmed ? (conversation.page?.messages.length ?? 0) : 0;
+    const readsMore = (state.reads[id]?.unreadCount ?? 0) > 0 || keptMessages > INITIAL_PAGE_SIZE;
+    return readsMore ? LATEST_PAGE_SIZE : INITIAL_PAGE_SIZE;
   }
 
   async function load(id: string, older = false, openingChat = false, limitOverride?: number) {
@@ -2083,7 +2092,7 @@ export function createWebWorkspace(
       if (!conversationReads.has(id)) await load(id);
       return;
     }
-    const before = older ? (previous?.page?.pageInfo.olderCursor ?? undefined) : undefined;
+    const before = older ? (olderPageCursor(previous?.page?.pageInfo) ?? undefined) : undefined;
     if (older && !before) return;
     if (older)
       setState((draft) => {
@@ -2101,7 +2110,7 @@ export function createWebWorkspace(
         if (!item) return;
         const old = item.page?.threadId === page.threadId ? item.page : null;
         if (old && page.revision < old.revision) return;
-        if (older && (item.trimmed || old?.pageInfo.olderCursor !== before)) return;
+        if (older && (item.trimmed || olderPageCursor(old?.pageInfo) !== before)) return;
         if (
           !older &&
           old &&
@@ -2129,11 +2138,11 @@ export function createWebWorkspace(
             prompt.threadId !== page.threadId ||
             !resolvedRequests.has(promptRequestKey(prompt.turnId, prompt.requestId)),
         );
-        const tail = !older && old && !item.trimmed && page.pageInfo.hasOlder;
+        const reopened = item.trimmed && !item.around && !item.detached;
+        const tail = !older && old && (!item.trimmed || reopened) && page.pageInfo.hasOlder;
         const around = tail && item.around === true;
-        const keepHistory =
-          tail && (around || keepsEarlierMessages(old.messages, old.pageInfo, page.messages[0], page.pageInfo));
-        const merge = older ? "older" : keepHistory ? "latest" : "replace";
+        const keptInfo = !tail ? undefined : around ? old.pageInfo : rejoinedPageInfo(old.messages, old.pageInfo, page);
+        const merge = older ? "older" : keptInfo ? "latest" : "replace";
         const replies = mergeReplyOriginals(
           page,
           page.references,
@@ -2145,13 +2154,14 @@ export function createWebWorkspace(
             ? windowedSnapshotMessages(old?.messages ?? [], page.messages, { mode: "around", capped: true })
             : mergeConversationPage(old?.messages ?? [], page.messages, merge),
           references: replies.references,
-          pageInfo: keepHistory ? old.pageInfo : page.pageInfo,
+          pageInfo: older ? olderPageInfo(old?.messages ?? [], old?.pageInfo, page) : (keptInfo ?? page.pageInfo),
           revision: older && old ? old.revision : page.revision,
         };
         item.missingReferences = replies.missingReferences;
         if (!older && page.readState) draft.reads[id] = page.readState;
         if (!older && draft.selectedId === id) item.trimmed = false;
         if (!older && !around) item.around = false;
+        if (!older) item.detached = false;
         item.loading = false;
         item.olderLoading = false;
         item.error = null;
@@ -3137,11 +3147,11 @@ export function createWebWorkspace(
         }
         while (!state.conversations[id]?.page?.messages.some((message) => message.id === messageId)) {
           const page = state.conversations[id]?.page;
-          if (!page?.pageInfo.hasOlder || !page.pageInfo.olderCursor) break;
-          const cursor = page.pageInfo.olderCursor;
+          const cursor = olderPageCursor(page?.pageInfo);
+          if (!page?.pageInfo.hasOlder || !cursor) break;
           await load(id, true);
           if (disposed || current !== generation || selectedId !== id) return false;
-          if (state.conversations[id]?.page?.pageInfo.olderCursor === cursor) break;
+          if (olderPageCursor(state.conversations[id]?.page?.pageInfo) === cursor) break;
         }
       } catch (error) {
         if (current === generation) report(error);
