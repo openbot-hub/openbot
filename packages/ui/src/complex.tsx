@@ -34,10 +34,6 @@ type OpenChangeHandler = (open: boolean) => void;
 const MENU_SUBMENU_GUTTER = 10;
 const MENU_SUBMENU_SHIFT = -6;
 
-function withBaseClass(baseClass: string, className: JSX.HTMLAttributes<HTMLElement>["class"]): string {
-  return cx(baseClass, className);
-}
-
 function returnsFromSubmenu(event: FocusEvent): boolean {
   const from = event.relatedTarget;
   const menu = event.currentTarget;
@@ -288,12 +284,12 @@ function DialogScope(props: ParentProps) {
 export const Dialog: DialogApi = {
   Root: (props) => <DialogPrimitive.Root {...props} onOpenChange={focusRestoreHandler(() => props.onOpenChange)} />,
   Portal: (props) => <DialogPrimitive.Portal {...props} />,
-  Overlay: (props) => <DialogPrimitive.Overlay {...props} class={withBaseClass("ui-dialog-overlay", props.class)} />,
+  Overlay: (props) => <DialogPrimitive.Overlay {...props} class={cx("ui-dialog-overlay", props.class)} />,
   Content: (props) => (
     <DialogScope>
       <DialogPrimitive.Content
         {...props}
-        class={withBaseClass("ui-dialog-content", props.class)}
+        class={cx("ui-dialog-content", props.class)}
         onInteractOutside={(event) => {
           props.onInteractOutside?.(event);
           const target = event.detail.originalEvent.target;
@@ -320,12 +316,10 @@ export const AlertDialog: AlertDialogApi = {
     <AlertDialogPrimitive.Root {...props} onOpenChange={focusRestoreHandler(() => props.onOpenChange)} />
   ),
   Portal: (props) => <AlertDialogPrimitive.Portal {...props} />,
-  Overlay: (props) => (
-    <AlertDialogPrimitive.Overlay {...props} class={withBaseClass("ui-dialog-overlay", props.class)} />
-  ),
+  Overlay: (props) => <AlertDialogPrimitive.Overlay {...props} class={cx("ui-dialog-overlay", props.class)} />,
   Content: (props) => (
     <DialogScope>
-      <AlertDialogPrimitive.Content {...props} class={withBaseClass("ui-dialog-content", props.class)} />
+      <AlertDialogPrimitive.Content {...props} class={cx("ui-dialog-content", props.class)} />
     </DialogScope>
   ),
   Title: (props) => <AlertDialogPrimitive.Title {...props} />,
@@ -373,7 +367,7 @@ export const DropdownMenu: DropdownMenuApi = {
         ref={[props.ref, motion, typeAheadSpace, focus.ref]}
         onOpenAutoFocus={focus.enter}
         onCloseAutoFocus={focus.leave}
-        class={withBaseClass("ui-action-menu", props.class)}
+        class={cx("ui-action-menu", props.class)}
       />
     );
   },
@@ -430,7 +424,7 @@ export const ContextMenu: ContextMenuApi = {
         ref={[props.ref, motion, typeAheadSpace, focus.ref]}
         onOpenAutoFocus={focus.enter}
         onCloseAutoFocus={focus.leave}
-        class={withBaseClass("ui-action-menu", props.class)}
+        class={cx("ui-action-menu", props.class)}
       />
     );
   },
