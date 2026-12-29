@@ -311,8 +311,11 @@ export function agentAnswer(rows: readonly ChatRow[], messageId: string): Pick<R
   if (start < 0) return {};
   const later = rows.slice(start + 1);
   const next = later.findIndex(({ from, text }) => from === "user" && canReviewText(text));
-  const answer = later.slice(0, next < 0 ? undefined : next).findLast(({ from }) => from === "agent");
-  return answer ? { agentAnswer: { id: answer.id, text: answer.text } } : {};
+  const answers = later.slice(0, next < 0 ? undefined : next).filter(({ from }) => from !== "automatic suggestion");
+  const last = answers.at(-1);
+  if (!last || !answers.some(({ from }) => from === "agent")) return {};
+  const text = answers.length > 1 ? answers.map(({ from, text }) => `${from}: ${text}`).join("\n") : last.text;
+  return { agentAnswer: { id: text.length > ANSWERED_TEXT ? messageId : last.id, text: excerpt(text) } };
 }
 
 export function chatSignal(agent: AgentSummary, message: ConversationMessage): FollowUpSignal {

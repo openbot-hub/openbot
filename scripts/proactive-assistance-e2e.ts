@@ -3852,6 +3852,47 @@ try {
   sharing = false;
   pass("The question has no answer that the agent gave to another person");
 
+  const readAnswer = () => JSON.parse(prompts.at(-1)?.split("\n").at(-1) ?? "{}").sources[0].agentAnswer;
+  const saveWith = async (day: string, rows: () => void) => {
+    now = Date.parse(day);
+    await choose({ contact: false });
+    const plan = `I will clean up mailbox M-${3000 + ++cleanups}.`;
+    reply = () => ({ ...nextStep(plan), offer: { ...nextStep(plan).offer, ...opening } });
+    say(plan);
+    rows();
+    await fire(20 * MINUTE);
+    return plan;
+  };
+  await saveWith("2042-04-07T10:00:00.000Z", () => {
+    agentSays("All folders are checked. The cleanup is complete.");
+    userSays("thanks");
+    agentSays("You are welcome!");
+  });
+  assert.equal(
+    readAnswer(),
+    "agent: All folders are checked. The cleanup is complete.\nuser: thanks\nagent: You are welcome!",
+  );
+  const thanked = await saveWith("2042-04-14T10:00:00.000Z", () => {
+    agentSays(`${"First detail. ".repeat(40)}The cleanup is complete.`);
+    userSays("thanks");
+    agentSays(`You are welcome! ${"One more tip. ".repeat(30)}`);
+  });
+  assert.ok(readAnswer().length <= 500 && !readAnswer().includes("The cleanup is complete."));
+  checkReply = () => ({ state: "finished", quote: "The cleanup is complete." });
+  assert.deepEqual(await deliver(), { posts: 0, alerts: 0, checks: 1 });
+  assert.equal(stateOf(thanked), "done");
+  pass("Short replies before the review do not hide the finished answer. When it does not fit, the host asks later");
+
+  await saveCleanup("2042-04-21T10:00:00.000Z", "Round 1 is done.");
+  agentSays("The cleanup is complete.");
+  for (let i = 0; i < 60; i++) agentSays(`Other work ${i}.`);
+  checkReply = () => ({ state: "finished", quote: "The cleanup is complete." });
+  assert.deepEqual(await deliver(), { posts: 0, alerts: 0, checks: 1 });
+  const longChat = JSON.parse(openChecks.at(-1)?.split("\n").at(-1) ?? "{}").chat;
+  assert.equal(longChat.length, 40);
+  assert.equal(longChat.at(-1).text, "Other work 59.");
+  pass("In a long chat, the question keeps the first and the last messages after the plan");
+
   assert.ok(offerPrompts > 0);
   pass("Each review that can write a suggestion is told to speak to the user directly");
 

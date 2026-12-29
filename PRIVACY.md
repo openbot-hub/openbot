@@ -1488,8 +1488,8 @@ it in your Settings. A connected client sends your settings to each supported se
 save settings, it uses your device time zone. A disconnected server can use the last settings until
 a client reconnects. Each server checks only the messages you sent there. With each message, OpenBot
 also sends up to 500 characters of the agent message directly before it, so that the check knows what
-you answered, and up to 500 characters of the agent's answer after it, so that the check skips finished
-work. OpenBot sends the agent's
+you answered, and up to 500 characters of the agent's answer after it, with your short replies, so that
+the check skips finished work. OpenBot sends the agent's
 model provider short excerpts, the date and time, your topics, your priorities for that server and
 relevant open items for that agent. OpenBot applies secret redaction first.
 All agents can review new information throughout the day. There is no fixed daily number of
