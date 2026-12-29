@@ -355,6 +355,8 @@ const ACP_STOP_GRACE_MS = 10_000;
 
 const ACP_STOP_CHECK_MS = 2_000;
 
+const ACP_STOP_LAST_TEXT_MS = 250;
+
 const ACP_SUBAGENT_STOP_MS = 3_000;
 
 const ACP_SUBAGENT_STOP_POLL_MS = 50;
@@ -2407,7 +2409,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         const turn = thread.activeTurn;
         if (!turn || (requestedTurnId !== null && requestedTurnId !== turn.id))
           return yield* providerSync(() => decoder(notRunning));
-        const onlyBackgroundWork = turn.unprompted && (yield* this.#onlyBackgroundWorkRuns(thread));
+        const onlyBackgroundWork = turn.unprompted && !turn.stopped && (yield* this.#onlyBackgroundWorkRuns(thread));
         if (thread.activeTurn !== turn) return yield* providerSync(() => decoder(notRunning));
         turn.stopped = true;
         turn.stop.abort();
@@ -7956,8 +7958,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   #onlyBackgroundWorkRuns(thread: AcpThread): Effect.Effect<boolean> {
     if (!this.#flavor.steeringTellsRunningTurn || !this.#sendsBackgroundTurns("tasks")) return Effect.succeed(false);
-    return providerSync(() => this.#sessionConnection(thread)).pipe(
+    const idle = providerSync(() => this.#sessionConnection(thread)).pipe(
       Effect.flatMap((connection) => acpSessionIsIdle(connection, thread.id)),
+    );
+    const staysIdle = Effect.sleep(ACP_STOP_LAST_TEXT_MS).pipe(Effect.andThen(idle));
+    return idle.pipe(
+      Effect.flatMap((first) => (first ? staysIdle : Effect.succeed(false))),
       this.#backgroundTimeout("_session/steering", ACP_STOP_CHECK_MS),
       Effect.orElseSucceed(() => false),
     );
@@ -7968,14 +7974,31 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     thread: AcpThread,
   ) {
     if (!this.#flavor.steeringTellsRunningTurn) return;
-    const running = new Set(this.#runningSubagents(thread).map((subagent) => subagent.id));
-    const nested = [...this.#subagents.aliases].flatMap(([id, top]) => (running.has(top) ? [id] : [])).reverse();
-    const ended = Effect.gen({ self: this }, function* () {
-      for (const sessionId of [...nested, ...running])
-        yield* providerCall(() => this.#sessionConnection(thread).closeSession({ sessionId })).pipe(Effect.ignore);
-      while (this.#runningSubagents(thread).length > 0) yield* Effect.sleep(ACP_SUBAGENT_STOP_POLL_MS);
-    });
-    yield* ended.pipe(Effect.timeoutOption(ACP_SUBAGENT_STOP_MS));
+    const closed = new Set<string>();
+    const close = (sessionIds: string[]) =>
+      Effect.forEach(
+        sessionIds.filter((sessionId) => !closed.has(sessionId)),
+        (sessionId) => {
+          closed.add(sessionId);
+          return providerCall(() => this.#sessionConnection(thread).closeSession({ sessionId })).pipe(Effect.ignore);
+        },
+        { concurrency: "unbounded", discard: true },
+      );
+    const ended = yield* Effect.gen({ self: this }, function* () {
+      for (;;) {
+        const running = this.#runningSubagents(thread).map((subagent) => subagent.id);
+        if (running.length === 0) return;
+        const nested = [...this.#subagents.aliases].flatMap(([id, top]) => (running.includes(top) ? [id] : []));
+        yield* close(nested.reverse());
+        yield* close(running);
+        yield* Effect.sleep(ACP_SUBAGENT_STOP_POLL_MS);
+      }
+    }).pipe(Effect.timeoutOption(ACP_SUBAGENT_STOP_MS));
+    if (Option.isNone(ended))
+      logger.warn("OpenCode did not confirm in time that the subagents of a stopped agent ended.", {
+        provider: this.provider,
+        subagents: this.#runningSubagents(thread).length,
+      });
     this.#stopThreadSubagents(thread.id);
   });
 
