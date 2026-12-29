@@ -87,11 +87,11 @@ let savedValuesVersion = 0;
 let savedValuesMayMatchIsoTimestamp = false;
 const publicValues = new Set<string>();
 
-export function secretRegistryVersion(): number {
+export function secretRegistryVersion() {
   return savedValuesVersion;
 }
 
-export function secretRegistryMayMatchIsoTimestamp(): boolean {
+export function secretRegistryMayMatchIsoTimestamp() {
   return savedValuesMayMatchIsoTimestamp;
 }
 
