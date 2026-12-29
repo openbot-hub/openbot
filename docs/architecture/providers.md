@@ -1819,10 +1819,12 @@ apply: one line, under the 300 characters of the chat, and no web page or raw JS
 `error.provider.opencodeProviderRefused`: the provider refused the request, and a VPN, a proxy or a
 blocked country can be the cause.
 
-`providerRefusal` replaces these values in the message with `[redacted]`: the config keys and the
-secret headers of each provider (`isSecretHeader`) with their resolved references, the keys and tokens in `auth.json` (or `OPENCODE_AUTH_CONTENT`) and in the active
-`credential` rows, and the values of the `*_API_KEY` and `*_TOKEN` variables of the agent. Then the
-client's redaction masks the known key formats.
+`providerRefusal` replaces these values in the message with `[redacted]`: each option of a
+provider in the config with a secret name (such as `apiKey` or `secretAccessKey`) and its secret
+headers (`isSecretHeader`), with their resolved references and also without an auth scheme such as
+`Bearer`, the keys and tokens in `auth.json` (or `OPENCODE_AUTH_CONTENT`) and in
+the active `credential` rows, and the values of the `*_API_KEY` and `*_TOKEN` variables of the agent.
+Then the client's redaction masks the known key formats.
 
 For a custom provider with a saved key or secret header, OpenBot also shows the provider's message from
 that row (`error.provider.customEndpointRefusalReason`, #9172), for example a rate limit or a blocked

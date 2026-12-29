@@ -182,14 +182,15 @@ const StoredSecretFields = Schema.Struct({
   key: Schema.optional(Schema.String),
   access: Schema.optional(Schema.String),
   refresh: Schema.optional(Schema.String),
+  token: Schema.optional(Schema.String),
 });
 const decodeStoredSecretFields = Schema.decodeUnknownOption(StoredSecretFields);
 const decodeStoredSecretRow = Schema.decodeUnknownOption(Schema.fromJsonString(StoredSecretFields));
 
 function storedSecretValues(fields: Option.Option<typeof StoredSecretFields.Type>): string[] {
   if (Option.isNone(fields)) return [];
-  const { key, access, refresh } = fields.value;
-  return [key, access, refresh].flatMap((value) => (value?.trim() ? [value.trim()] : []));
+  const { key, access, refresh, token } = fields.value;
+  return [key, access, refresh, token].flatMap((value) => (value?.trim() ? [value.trim()] : []));
 }
 
 const ACTIVE_CREDENTIAL_VALUES_QUERY = "SELECT value FROM credential WHERE active IS NOT 0";

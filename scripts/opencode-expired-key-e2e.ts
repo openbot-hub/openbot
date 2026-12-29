@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -40,7 +40,7 @@ interface Report {
   refusedV2?: { saved: string; notSaved: string; refused401: string | null; refused403: string | null };
   goRefusals?: Record<string, string | null>;
   providerRefused?: { error: string; keyRefused: string };
-  configKey?: Record<"unsetReference" | "refused" | "word" | "reason", string | null>;
+  configKey?: Record<"unsetReference" | "refused" | "word" | "reason" | "bareToken", string | null>;
   inheritedEnvKey?: { envKey: string | null; configKey: string | null };
   ownGoKey?: { error: string; firstMajorError: string; pluginError: string; plugins: string[] };
   endpointPlugins?: string[];
@@ -448,6 +448,7 @@ try {
   let configRefused: string | null;
   let configWord: string | null;
   let configReason: string | null;
+  let configBareToken: string | null;
   try {
     unsetReference = (await runTurn(configKeyClient, await startThread(configKeyClient, { cwd: workspace }))).error;
     assert.equal(
@@ -471,8 +472,8 @@ try {
       JSON.stringify({
         providers: {
           anthropic: {
-            settings: { apiKey: "{env:OPENBOT_E2E_PROJECT_KEY}" },
-            headers: { "x-api-key": "gateway-pass" },
+            settings: { apiKey: "{env:OPENBOT_E2E_PROJECT_KEY}", secretAccessKey: "second-secret" },
+            headers: { "x-api-key": "gateway-pass", Authorization: "Bearer gateway-token" },
           },
         },
       }),
@@ -508,13 +509,40 @@ try {
       }),
       "A key in the project's OpenCode config is a key, and the chat shows the provider's reason without the config key, its secret header or OpenCode's stored key (#32530).",
     );
+    const authFile = join(openCodeData, "auth.json");
+    const storedSignIns = await readFile(authFile, "utf8");
+    await writeFile(
+      authFile,
+      JSON.stringify({
+        ...JSON.parse(storedSignIns),
+        "https://corp.example": { type: "wellknown", key: "CORP_TOKEN", token: "corp-sign-in" },
+      }),
+    );
+    configBareToken = await refusedWith(
+      401,
+      "The key gateway-token is not valid. Sign-in: corp-sign-in, secret: second-secret",
+    ).finally(() => writeFile(authFile, storedSignIns));
+    assert.equal(
+      configBareToken,
+      sourceText("error.provider.opencodeProviderRefusedReason", {
+        provider: "anthropic",
+        detail: "The key [redacted] is not valid. Sign-in: [redacted], secret: [redacted]",
+      }),
+      "The token of a Bearer header, an organization sign-in and another secret option are masked.",
+    );
   } finally {
     delete process.env.OPENBOT_E2E_PROJECT_KEY;
     await rm(configKeyFile, { force: true });
     await rm(join(configKeyFolder, "anthropic.key"), { force: true });
     await rm(join(workspace, "opencode.json"), { force: true });
   }
-  report.configKey = { unsetReference, refused: configRefused, word: configWord, reason: configReason };
+  report.configKey = {
+    unsetReference,
+    refused: configRefused,
+    word: configWord,
+    reason: configReason,
+    bareToken: configBareToken,
+  };
   await runCauseEffect(configKeyClient.stop());
 
   const database = new DatabaseSync(join(openCodeData, "opencode.db"));

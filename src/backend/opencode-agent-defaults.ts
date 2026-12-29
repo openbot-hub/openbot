@@ -263,29 +263,19 @@ export function openCodeUserConfigSetsModel(env: NodeJS.ProcessEnv, modelId: str
   });
 }
 
-const ProviderHeaders = Schema.optional(Schema.Record(Schema.String, Schema.Json));
+const JsonFields = Schema.Record(Schema.String, Schema.Json);
 
-const ProviderAccess = Schema.Struct({
-  apiKey: Schema.optional(Schema.String),
-  authToken: Schema.optional(Schema.String),
-  accessToken: Schema.optional(Schema.String),
-  gatewayApiKey: Schema.optional(Schema.String),
-  headers: ProviderHeaders,
-});
-
-const ProviderEntries = Schema.Record(Schema.String, Schema.Json);
+const decodeJsonFields = Schema.decodeUnknownOption(JsonFields);
 
 const decodeUserProviderEntries = Schema.decodeUnknownOption(
   Schema.fromJsonString(
-    Schema.Struct({ provider: Schema.optional(ProviderEntries), providers: Schema.optional(ProviderEntries) }),
+    Schema.Struct({ provider: Schema.optional(JsonFields), providers: Schema.optional(JsonFields) }),
   ),
 );
 
-const decodeLegacyProviderEntry = Schema.decodeUnknownOption(Schema.Struct({ options: ProviderAccess }));
+const PROVIDER_KEY_FIELDS: ReadonlySet<string> = new Set(["apiKey", "authToken", "accessToken", "gatewayApiKey"]);
 
-const decodeProviderEntry = Schema.decodeUnknownOption(
-  Schema.Struct({ settings: Schema.optional(ProviderAccess), headers: ProviderHeaders }),
-);
+const SECRET_FIELD = /key|token|secret|password|credential/iu;
 
 const CONFIG_REFERENCE = /\{(env|file):([^}]+)\}/gu;
 
@@ -299,6 +289,8 @@ function referencedFileText(path: string, source: ConfigSource): string | undefi
   return readTextOrNull(file)?.trim();
 }
 
+const AUTH_SCHEME = /^(?:bearer|basic|token|key|api-?key)\s+/iu;
+
 function resolvedKeySecrets(raw: string, source: ConfigSource): string[] {
   const parts: string[] = [];
   const resolved = raw
@@ -308,20 +300,7 @@ function resolvedKeySecrets(raw: string, source: ConfigSource): string[] {
       return value ?? "";
     })
     .trim();
-  return resolved ? [resolved, ...parts] : [];
-}
-
-function keySecrets(access: typeof ProviderAccess.Type, source: ConfigSource): string[] {
-  return [access.apiKey, access.authToken, access.accessToken, access.gatewayApiKey].flatMap((value) =>
-    value ? resolvedKeySecrets(value, source) : [],
-  );
-}
-
-function headerSecrets(headers: typeof ProviderHeaders.Type, source: ConfigSource): string[] {
-  return Object.entries(headers ?? {}).flatMap(([name, raw]) => {
-    const values = typeof raw === "string" ? resolvedKeySecrets(raw, source) : [];
-    return values[0] !== undefined && isSecretHeader({ name, value: values[0] }) ? values : [];
-  });
+  return resolved ? [resolved, ...parts, resolved.replace(AUTH_SCHEME, "")] : [];
 }
 
 interface UserConfigSecrets {
@@ -329,23 +308,37 @@ interface UserConfigSecrets {
   readonly values: string[];
 }
 
+function jsonFields(value: Schema.Json | undefined): readonly (readonly [string, Schema.Json])[] {
+  return Object.entries(Option.getOrElse(decodeJsonFields(value), () => ({})));
+}
+
+function fieldSecrets(raw: Schema.Json, source: ConfigSource): string[] {
+  return typeof raw === "string" ? resolvedKeySecrets(raw, source) : [];
+}
+
+function headerSecrets(headers: Schema.Json | undefined, source: ConfigSource): string[] {
+  return jsonFields(headers).flatMap(([name, raw]) => {
+    const values = fieldSecrets(raw, source);
+    return values[0] !== undefined && isSecretHeader({ name, value: values[0] }) ? values : [];
+  });
+}
+
 function collectConfigSecrets(text: string, source: ConfigSource, secrets: UserConfigSecrets): void {
   const config = decodeUserProviderEntries(stripJsonc(text));
   if (Option.isNone(config)) return;
-  const collect = (
-    id: string,
-    access: typeof ProviderAccess.Type | undefined,
-    headers?: typeof ProviderHeaders.Type,
-  ) => {
-    const keys = access ? keySecrets(access, source) : [];
-    if (keys.length > 0) secrets.providersWithKey.add(id);
-    secrets.values.push(...keys, ...headerSecrets(access?.headers, source), ...headerSecrets(headers, source));
+  const collect = (id: string, access: Schema.Json | undefined, headers: Schema.Json | undefined) => {
+    for (const [name, raw] of jsonFields(access)) {
+      const values = SECRET_FIELD.test(name) ? fieldSecrets(raw, source) : [];
+      if (values.length > 0 && PROVIDER_KEY_FIELDS.has(name)) secrets.providersWithKey.add(id);
+      secrets.values.push(...values, ...(name === "headers" ? headerSecrets(raw, source) : []));
+    }
+    secrets.values.push(...headerSecrets(headers, source));
   };
   for (const [id, entry] of Object.entries(config.value.provider ?? {}))
-    collect(id, Option.getOrUndefined(decodeLegacyProviderEntry(entry))?.options);
+    collect(id, Object.fromEntries(jsonFields(entry)).options, undefined);
   for (const [id, entry] of Object.entries(config.value.providers ?? {})) {
-    const decoded = Option.getOrUndefined(decodeProviderEntry(entry));
-    collect(id, decoded?.settings, decoded?.headers);
+    const { settings, headers } = Object.fromEntries(jsonFields(entry));
+    collect(id, settings, headers);
   }
 }
 
