@@ -16,6 +16,7 @@ import {
   WHISPER_TURBO_MODEL_FILES,
   ZIPFORMER_THAI_MODEL_FILES,
 } from "@openbot/contracts/speech-models";
+import { TINYASR_PARA_FILE } from "@openbot/contracts/tinyasr-models";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Exit, Fiber, Result, Schema, Scope, Stream } from "effect";
@@ -32,6 +33,7 @@ export const VOICE_SESSION_CONFIGS = {
 export type VoiceSessionConfig = keyof typeof VOICE_SESSION_CONFIGS | "";
 
 export const TRANSCRIPTION_SESSION_CONFIGS: Readonly<Record<LocalVoiceModelId, VoiceSessionConfig>> = {
+  tinyasr: "",
   "parakeet-tdt-0.6b-v3": "no-arena.cfg",
   "parakeet-unified-en-0.6b": "no-arena.cfg",
   "bark-3.0-plus": "no-arena.cfg",
@@ -122,7 +124,7 @@ const COHERE_TRANSCRIBE_MODEL_FILES: readonly VoiceModelFile[] = [
   },
 ];
 
-type DownloadedModelId = LocalVoiceModelId | LocalSpeechModelId;
+type DownloadedModelId = Exclude<LocalVoiceModelId, "tinyasr"> | LocalSpeechModelId;
 
 const VOICE_MODEL_FILES: Record<DownloadedModelId, readonly VoiceModelFile[]> = {
   "parakeet-tdt-0.6b-v3": PARAKEET_MODEL_FILES,
@@ -138,7 +140,8 @@ const VOICE_MODEL_FILES: Record<DownloadedModelId, readonly VoiceModelFile[]> = 
   "supertonic-3": SUPERTONIC_MODEL_FILES,
 };
 
-export function hasVoiceModelFiles(modelId: DownloadedModelId, directory: string): boolean {
+export function hasVoiceModelFiles(modelId: LocalVoiceModelId | LocalSpeechModelId, directory: string): boolean {
+  if (modelId === "tinyasr") return existsSync(join(directory, TINYASR_PARA_FILE.unpackedName));
   return VOICE_MODEL_FILES[modelId].every((file) => existsSync(join(directory, file.name)));
 }
 

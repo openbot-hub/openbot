@@ -88,6 +88,7 @@ await Promise.all([
   access(resolve(resourcesPath, "licenses/Underdog-Bark-3.0-Plus-LICENSE")),
   access(resolve(resourcesPath, "licenses/OpenAI-Whisper-LICENSE")),
   access(resolve(resourcesPath, "licenses/Cohere-Transcribe-LICENSE")),
+  access(resolve(resourcesPath, "licenses/Telegram-TinyASR-LICENSE")),
   access(resolve(resourcesPath, "licenses/Supertone-Supertonic-3-LICENSE")),
   ...voiceRuntimeLibraries.map((name) => access(resolve(voiceRuntimePath, name))),
   access(voiceSessionSettingsPath),

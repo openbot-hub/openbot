@@ -139,6 +139,7 @@ import {
   readWebSpreadsheetPreviewCell,
   renderWebSpreadsheetViewport,
 } from "./web-spreadsheet-preview";
+import { webTinyAsrSupported } from "./web-tinyasr";
 import { webVaultCalls } from "./web-vault";
 
 type HostEvents = (listener: (event: AgentEvent | TeamRealtimeEvent) => void) => () => void;
@@ -423,12 +424,25 @@ export function createWebConversationRuntime(
   const unavailable = async (): Promise<never> => {
     throw new Error(currentText().t("webClient.error.desktopOnly"));
   };
-  const hostDictation = () =>
-    adminRequest && hasCapability(VOICE_TRANSCRIPTION_CAPABILITY) ? webDictationPort(adminRequest) : undefined;
+  let cachedDictation: ReturnType<typeof webDictationPort> | undefined;
+  let cachedDictationHasHost = false;
+  const dictationPort = () => {
+    const canUseHost = Boolean(adminRequest && hasCapability(VOICE_TRANSCRIPTION_CAPABILITY));
+    const canUseLocal = webTinyAsrSupported();
+    if (!canUseHost && !canUseLocal) return undefined;
+    if (!cachedDictation || cachedDictationHasHost !== canUseHost) {
+      cachedDictation?.dispose();
+      cachedDictationHasHost = canUseHost;
+      cachedDictation = webDictationPort({ hostRequest: canUseHost ? adminRequest : undefined });
+    }
+    return cachedDictation;
+  };
   const emit = (event: AttachmentImportEvent) => {
     for (const listener of listeners) listener(event);
   };
   onCleanup(() => {
+    cachedDictation?.dispose();
+    cachedDictation = undefined;
     void cancelImportFiles();
     attachmentMedia.dispose();
   });
@@ -598,14 +612,14 @@ export function createWebConversationRuntime(
       setVisible: async () => {},
     },
     voice: {
-      getSettings: () => hostDictation()?.getSettings() ?? unavailable(),
+      getSettings: () => dictationPort()?.getSettings() ?? unavailable(),
       setSettings: unavailable,
-      getServer: async () => (await hostDictation()?.getServer()) ?? null,
-      onModelStatus: () => () => {},
+      getServer: async () => (await dictationPort()?.getServer()) ?? null,
+      onModelStatus: (listener) => dictationPort()?.onModelStatus(listener) ?? (() => {}),
       getModelStatus: unavailable,
-      prepareModel: () => hostDictation()?.prepareModel() ?? unavailable(),
+      prepareModel: () => dictationPort()?.prepareModel() ?? unavailable(),
       downloadModel: unavailable,
-      transcribe: (input) => hostDictation()?.transcribe(input) ?? unavailable(),
+      transcribe: (input) => dictationPort()?.transcribe(input) ?? unavailable(),
       startStream: unavailable,
       appendStream: unavailable,
       finishStream: unavailable,
@@ -614,7 +628,7 @@ export function createWebConversationRuntime(
     },
     openUrl: openWebLink,
     get dictation() {
-      return hostDictation() !== undefined;
+      return dictationPort() !== undefined;
     },
     get liveVoice() {
       if (!adminRequest || !hasCapability(LIVE_VOICE_CAPABILITY) || !webLiveVoice()) return undefined;

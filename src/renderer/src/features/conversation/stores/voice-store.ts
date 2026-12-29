@@ -2,6 +2,7 @@ import {
   DEFAULT_VOICE_MODEL_ID,
   type LocalVoiceModelId,
   multilingualVoiceModelId,
+  TINYASR_LANGUAGES,
   VOICE_AUDIO_LIMITS,
   VOICE_MODELS,
   VOICE_STREAM_LIMITS,
@@ -9,6 +10,7 @@ import {
   type VoiceModelStatus,
   type VoiceServerSettings,
   type VoiceSettingsState,
+  type VoiceTranscriptionContext,
   type WhisperLanguage,
 } from "@openbot/contracts/ipc";
 import { joinTranscriptText } from "@openbot/contracts/transcript-text";
@@ -75,9 +77,12 @@ async function onePassText(
   samples: Float32Array,
   segments: LiveSegments,
   joinedText: string,
+  context?: VoiceTranscriptionContext,
 ): Promise<string> {
   if (!joinedText || segments.samples === 0 || samples.length > segments.onePassSamples) return joinedText;
-  const whole = await voice.transcribe({ audio: samplesToWav(samples) }).catch(() => ({ text: "" }));
+  const whole = await voice
+    .transcribe({ audio: samplesToWav(samples), ...(context ? { context } : {}) })
+    .catch(() => ({ text: "" }));
   const wholeText = whole.text.trim();
   return wholeText && keepsHeardWords(joinedText, wholeText) ? wholeText : joinedText;
 }
@@ -106,11 +111,48 @@ interface VoiceSubmitHooks {
   restoreTranscript: (target: ConversationTarget, transcript: string) => void;
 }
 
+type MaybeAccessor<Value> = Value | (() => Value);
+
+function readText(value: MaybeAccessor<string | undefined> | undefined): string {
+  const resolved = typeof value === "function" ? value() : value;
+  return typeof resolved === "string" ? resolved.trim() : "";
+}
+
 type VoiceStoreProps = Pick<ConversationProps, "runtime"> & {
-  agent: Pick<NonNullable<ConversationProps["agent"]>, "id"> | undefined;
-  channel?: Pick<NonNullable<ConversationProps["channel"]>, "id"> | undefined;
-  server: Pick<NonNullable<ConversationProps["server"]>, "id"> | undefined;
+  agent:
+    | (Pick<NonNullable<ConversationProps["agent"]>, "id"> & {
+        name?: MaybeAccessor<string | undefined> | undefined;
+        description?: MaybeAccessor<string | undefined> | undefined;
+        workspacePath?: MaybeAccessor<string | undefined> | undefined;
+      })
+    | undefined;
+  channel?:
+    | (Pick<NonNullable<ConversationProps["channel"]>, "id"> & {
+        name?: MaybeAccessor<string | undefined> | undefined;
+        description?: MaybeAccessor<string | undefined> | undefined;
+      })
+    | undefined;
+  server:
+    | (Pick<NonNullable<ConversationProps["server"]>, "id"> & { name?: MaybeAccessor<string | undefined> | undefined })
+    | undefined;
 };
+
+function transcriptionContextFor(props: VoiceStoreProps): VoiceTranscriptionContext | undefined {
+  const title = readText(props.channel?.name) || readText(props.agent?.name);
+  const workspaceName = readText(props.agent?.workspacePath).split(/[/\\]/u).filter(Boolean).at(-1);
+  const descriptionParts = [
+    readText(props.channel?.description),
+    readText(props.agent?.description),
+    workspaceName,
+    readText(props.server?.name),
+  ].filter((part): part is string => Boolean(part));
+  const description = descriptionParts.join(" ");
+  if (!title && !description) return undefined;
+  return {
+    ...(title ? { title } : {}),
+    ...(description ? { description } : {}),
+  };
+}
 
 export interface VoiceStoreDeps {
   props: VoiceStoreProps;
@@ -518,7 +560,11 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       const samples = await recordingToSamples(new Blob(resources.voiceChunks, { type: recorder.mimeType }));
       const end = liveSegmentEnd(samples, segments.samples);
       const audio = samplesToWav(samples.subarray(segments.samples, end ?? samples.length));
-      const result = await conversationRuntime(deps.props).voice.transcribe({ audio });
+      const context = transcriptionContextFor(deps.props);
+      const result = await conversationRuntime(deps.props).voice.transcribe({
+        audio,
+        ...(context ? { context } : {}),
+      });
       const text = joinTranscriptText(segments.text, result.text.trim());
       if (end !== null) {
         segments.samples = end;
@@ -601,9 +647,10 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
           audio: wholeRecordingUnheard ? samplesToWav(samples) : audio,
           earlierText: segments.text,
         };
-        const rest = await voice.transcribe({ audio });
+        const context = transcriptionContextFor(deps.props);
+        const rest = await voice.transcribe({ audio, ...(context ? { context } : {}) });
         const joinedText = joinTranscriptText(segments.text, rest.text.trim());
-        result = { text: await onePassText(voice, samples, segments, joinedText) };
+        result = { text: await onePassText(voice, samples, segments, joinedText, context) };
       }
       if (!result.text.trim()) {
         if (retryable) retryable = { ...retryable, otherLanguage: await otherLanguageOffer(retryable) };
@@ -765,7 +812,9 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
 
   async function chooseOtherLanguage(kept: KeptVoiceRecording, language: WhisperLanguage): Promise<void> {
     if (kept.otherLanguage?.phase !== "offered") return;
-    const modelId = multilingualVoiceModelId([language]);
+    const modelId: LocalVoiceModelId = TINYASR_LANGUAGES.some((code) => code === language)
+      ? "tinyasr"
+      : multilingualVoiceModelId([language]);
     changeKeptRecording(kept, { otherLanguage: { phase: "downloading", modelId, progress: null } });
     try {
       const { preferredLanguages } = await kept.voice.getSettings();
@@ -853,10 +902,13 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     deps.setVoiceThreadKey(threadKey);
     deps.setVoicePhase("transcribing");
     try {
-      const rest = await kept.voice.transcribe({ audio: kept.audio }).catch((error: unknown) => {
-        reportFailure({ ...withoutHeardText(kept, error), otherLanguage: undefined }, voiceTranscriptionError(error));
-        return null;
-      });
+      const context = transcriptionContextFor(deps.props);
+      const rest = await kept.voice
+        .transcribe({ audio: kept.audio, ...(context ? { context } : {}) })
+        .catch((error: unknown) => {
+          reportFailure({ ...withoutHeardText(kept, error), otherLanguage: undefined }, voiceTranscriptionError(error));
+          return null;
+        });
       if (!rest || resources.voiceDisposed) return;
       const text = joinTranscriptText(kept.earlierText, rest.text.trim());
       if (!text.trim()) {

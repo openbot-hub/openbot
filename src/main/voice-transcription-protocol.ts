@@ -1,6 +1,8 @@
+import type { VoiceTranscriptionContext } from "@openbot/contracts/ipc";
 import type { VoiceHostProcess } from "./voice-host-process";
 
 export type VoiceTranscriptionEngine =
+  | "tinyasr"
   | "nemo-transducer"
   | "whisper"
   | "cohere-transcribe"
@@ -11,9 +13,12 @@ export type VoiceTranscriptionEngine =
 export interface VoiceTranscriptionRequest {
   id: number;
   addonPath: string;
+  tinyAsrLibraryPath?: string;
   modelDirectory: string;
   engine: VoiceTranscriptionEngine;
   language: string;
+  candidateLanguages?: readonly string[];
+  context?: VoiceTranscriptionContext;
   leadingSilenceSamples: number;
   numThreads: number;
   sessionConfig: string;

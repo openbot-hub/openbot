@@ -11,10 +11,12 @@ import {
   WHISPER_TURBO_MODEL_DIRECTORY,
   ZIPFORMER_THAI_MODEL_DIRECTORY,
 } from "@openbot/contracts/speech-models";
+import { TINYASR_MODEL_DIRECTORY } from "@openbot/contracts/tinyasr-models";
 import { BARK_PLUS_MODEL_DIRECTORY, COHERE_TRANSCRIBE_MODEL_DIRECTORY } from "../src/main/voice-model-service";
 
 export const VOICE_RESOURCES_ROOT = resolve(".openbot-build/voice");
 export const VOICE_MODEL_DIRECTORIES: Record<LocalVoiceModelId, string> = {
+  tinyasr: join(VOICE_RESOURCES_ROOT, TINYASR_MODEL_DIRECTORY),
   "parakeet-tdt-0.6b-v3": join(VOICE_RESOURCES_ROOT, "model"),
   "parakeet-unified-en-0.6b": join(VOICE_RESOURCES_ROOT, PARAKEET_UNIFIED_MODEL_DIRECTORY),
   "bark-3.0-plus": join(VOICE_RESOURCES_ROOT, BARK_PLUS_MODEL_DIRECTORY),

@@ -1175,6 +1175,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "لا يوجد هنا بعد نموذج يعرف هذه اللغات جيدًا: {languages}.",
   "settings.voice.model.gradeHelp":
     "الدرجات هي تقدير OpenBot لمدى معرفة النموذج بكل لغة من لغاتك، من A (الأفضل) إلى C. مع 3 لغات أو أكثر، يعرض الصف أضعف درجة. تعني الشرطة أن النموذج لا يدعم اللغة.",
+  "settings.voice.model.tinyasr.description":
+    "الأسرع. تنزيل صغير لكل لغة، عبر 65 لغة. يكتشف اللغة المنطوقة تلقائيًا، أو يمكنك تحديد لغة.",
   "settings.voice.model.parakeetUltra.description":
     "أخطاء أقل من Parakeet TDT، في اللغات الأوروبية الـ25 نفسها. يتعرّف على اللغة المنطوقة بنفسه.",
   "settings.voice.model.qwen.description":
@@ -1189,6 +1191,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "يتعرّف Lomasub-open على التايلاندية فقط. لتحديد لغة، استخدم Whisper أو Cohere أو ElevenLabs.",
   "settings.voice.languages.title": "اللغات المفضلة",
+  "settings.voice.languages.tinyasrDescription":
+    "اختر اللغات التي تتحدثها. يثبّت TinyASR الإنجليزية وحزمة صغيرة لكل لغة هنا، ويكتشفها تلقائيًا.",
   "settings.voice.languages.description":
     "تظهر النماذج التي تعرف هذه اللغات جيدًا أولًا، كمقترحة. ويتوقع صوت Codex المباشر أيضًا سماع هذه اللغات.",
   "settings.voice.languages.edit": "تعديل اللغات المفضلة",

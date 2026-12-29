@@ -78,6 +78,7 @@ export async function checkMeetSpeech(root: string) {
     preferences: new VoicePreferenceStore(join(root, "dictation.json")),
     resourcesRoot: resolve(".openbot-build/voice"),
     modelDirectories: {
+      tinyasr: join(root, "tinyasr"),
       "parakeet-tdt-0.6b-v3": resolve(".openbot-build/voice/model"),
       "parakeet-unified-en-0.6b": join(root, "unified"),
       "bark-3.0-plus": join(root, "bark"),
