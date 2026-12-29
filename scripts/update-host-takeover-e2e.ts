@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { UpdateStatus } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import type { ProgressInfo, UpdateInfo } from "electron-updater";
@@ -199,6 +200,44 @@ const record = (name: string, status: UpdateStatus) => steps.push({ name, status
   assert.equal(updater.downloads.length, 0, "the late check result starts no download");
   record("a late check result does not replace the host state", service.getStatus());
   await Effect.runPromise(service.stop());
+}
+
+{
+  const startTimer = globalThis.setTimeout;
+  const shortened = (run: () => void, ms?: number) =>
+    startTimer(run, ms === 120_000 || ms === 300_000 ? ms / 1_000 : ms);
+  globalThis.setTimeout = Object.assign(shortened, startTimer);
+  const updater = new ProbeUpdater();
+  const service = newService(updater);
+  const errors: UpdateStatus[] = [];
+  let failed = Promise.withResolvers<void>();
+  service.on("status", (status) => {
+    if (status.phase !== "error") return;
+    errors.push(status);
+    failed.resolve();
+  });
+  const checked = Effect.runPromise(service.checkForUpdates());
+  (await updater.nextCheck()).resolve(available(TENANT_RELEASE));
+  await checked;
+  const download = await updater.nextDownload();
+  updater.emit("download-progress", { percent: 100 });
+  await failed.promise;
+  assert.equal(errors[0]?.message, sourceText("error.update.downloadNotChecked"));
+  assert.equal(download.token.cancelled, false, "the limit after the last byte keeps the download");
+  record("a slow step after the last byte does not report a lost connection", service.getStatus());
+
+  failed = Promise.withResolvers();
+  await Effect.runPromise(service.downloadUpdate());
+  assert.deepEqual([service.getStatus().phase, service.getStatus().progress], ["downloading", 100]);
+  assert.equal(updater.downloads.length, 1, "Retry joins the running download");
+  record("Retry waits for the same download", service.getStatus());
+
+  await failed.promise;
+  updater.emit("update-downloaded", { version: TENANT_RELEASE });
+  assert.equal(service.getStatus().phase, "ready");
+  record("a late end of the download makes the update ready", service.getStatus());
+  await Effect.runPromise(service.stop());
+  globalThis.setTimeout = startTimer;
 }
 
 await mkdir(OUT, { recursive: true });
