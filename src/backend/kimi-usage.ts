@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect, Option, Schema } from "effect";
+import { UsageSignInExpired } from "./agent/account-usage";
 import { kimiCodeHomeDirectory, kimiHomeDirectory } from "./process-confinement";
 import {
   type AccountRateLimitsReadResult,
@@ -9,6 +10,7 @@ import {
   getArray,
   getRecord,
 } from "./protocol";
+import { type UsageFetch, withUsageFetch } from "./usage-fetch";
 
 const KIMI_CODE_BASE_URL = "https://api.kimi.com/coding/v1";
 const KIMI_USAGE_TIMEOUT_MS = 10_000;
@@ -67,6 +69,7 @@ const KimiToken = Schema.Struct({
   refresh_token: Schema.optional(Schema.NullOr(Schema.String)),
   expires_at: Schema.optional(Schema.Finite),
 });
+const decodeKimiToken = Schema.decodeUnknownOption(Schema.fromJsonString(KimiToken));
 
 const readText = (path: string) =>
   Effect.tryPromise({ try: () => readFile(path, "utf8"), catch: (cause) => new KimiUsageFailed({ cause }) }).pipe(
@@ -96,7 +99,7 @@ export const readKimiSavedSignIn = Effect.fn("Kimi.readSavedSignIn")(function* (
   const path = join(home, "credentials", `${name}.json`);
   const text = yield* readText(path);
   if (Option.isNone(text)) return Option.none<KimiSavedSignIn>();
-  const token = Schema.decodeUnknownOption(Schema.fromJsonString(KimiToken))(text.value);
+  const token = decodeKimiToken(text.value);
   if (Option.isNone(token)) return Option.none<KimiSavedSignIn>();
   return Option.some<KimiSavedSignIn>({
     managed: provider.key !== null,
@@ -108,23 +111,29 @@ export const readKimiSavedSignIn = Effect.fn("Kimi.readSavedSignIn")(function* (
   });
 });
 
+export function kimiSignInExpired(signIn: KimiSavedSignIn): boolean {
+  return signIn.expiresAt !== null && signIn.expiresAt * 1_000 <= Date.now();
+}
+
 export const readKimiUsage = Effect.fn("Kimi.readUsage")(function* (python: boolean, env: NodeJS.ProcessEnv) {
   const signIn = yield* readKimiSavedSignIn(python, env);
   if (Option.isNone(signIn)) return NO_USAGE;
-  if (signIn.value.expiresAt !== null && signIn.value.expiresAt * 1_000 <= Date.now())
-    return yield* new KimiUsageFailed({ cause: new Error("The Kimi sign-in token has expired.") });
-  const usage = yield* getUsages(`${signIn.value.apiUrl}/usages`, signIn.value.accessToken);
+  if (kimiSignInExpired(signIn.value))
+    return yield* new KimiUsageFailed({ cause: new UsageSignInExpired("The Kimi sign-in token has expired.") });
+  const usage = yield* withUsageFetch(`${signIn.value.apiUrl}/usages`, (fetch) =>
+    getUsages(signIn.value.accessToken, fetch),
+  );
   return usage === null ? NO_USAGE : kimiRateLimits(usage);
 });
 
-const getUsages = Effect.fn("Kimi.getUsages")(function* (url: string, accessToken: string) {
+const getUsages = Effect.fn("Kimi.getUsages")(function* (accessToken: string, fetch: UsageFetch) {
   return yield* Effect.acquireUseRelease(
     Effect.sync(() => new AbortController()),
     (controller) =>
       Effect.gen(function* () {
         const response = yield* Effect.tryPromise({
           try: () =>
-            fetch(url, {
+            fetch({
               headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
               redirect: "error",
               signal: AbortSignal.any([controller.signal, AbortSignal.timeout(KIMI_USAGE_TIMEOUT_MS)]),
@@ -150,8 +159,11 @@ const QuotaDetail = Schema.Struct({
   remaining: Schema.optional(Count),
   resetTime: Schema.optional(Schema.String),
 });
+const decodeQuotaDetail = Schema.decodeUnknownOption(QuotaDetail);
 const QuotaWindow = Schema.Struct({ duration: Count, timeUnit: Schema.String });
+const decodeQuotaWindow = Schema.decodeUnknownOption(QuotaWindow);
 const QuotaRatio = Schema.Struct({ used_ratio: Count, reset_time: Schema.optional(Schema.String) });
+const decodeQuotaRatio = Schema.decodeUnknownOption(QuotaRatio);
 
 const TIME_UNIT_MINS: Readonly<Record<string, number>> = {
   TIME_UNIT_MINUTE: 1,
@@ -171,7 +183,7 @@ function percent(used: number): number {
 type KimiWindow = AccountRateLimitWindowResult & { usedPercent: number };
 
 function detailWindow(value: unknown, windowDurationMins: number | null): KimiWindow | null {
-  const detail = Schema.decodeUnknownOption(QuotaDetail)(value);
+  const detail = decodeQuotaDetail(value);
   if (Option.isNone(detail)) return null;
   const { limit, used, remaining, resetTime } = detail.value;
   const spent = used ?? (limit !== undefined && remaining !== undefined ? limit - remaining : undefined);
@@ -180,7 +192,7 @@ function detailWindow(value: unknown, windowDurationMins: number | null): KimiWi
 }
 
 function ratioWindow(value: unknown, windowDurationMins: number): KimiWindow | null {
-  const ratio = Schema.decodeUnknownOption(QuotaRatio)(value);
+  const ratio = decodeQuotaRatio(value);
   if (Option.isNone(ratio)) return null;
   return {
     usedPercent: percent(ratio.value.used_ratio * 100),
@@ -192,7 +204,7 @@ function ratioWindow(value: unknown, windowDurationMins: number): KimiWindow | n
 function rollingWindow(value: unknown[]): AccountRateLimitWindowResult | null {
   let shortest: AccountRateLimitWindowResult | null = null;
   for (const item of value) {
-    const window = Schema.decodeUnknownOption(QuotaWindow)(getRecord(item, "window") ?? {});
+    const window = decodeQuotaWindow(getRecord(item, "window") ?? {});
     const unit = Option.isSome(window) ? TIME_UNIT_MINS[window.value.timeUnit] : undefined;
     const mins = Option.isSome(window) && unit ? window.value.duration * unit : null;
     const reading = detailWindow(getRecord(item, "detail") ?? item, mins);

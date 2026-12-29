@@ -7,6 +7,7 @@ import {
   type BillingPlanId,
   isBillingAmount,
 } from "@openbot/contracts/billing";
+import { CANCEL_REASONS, type CancelFeedback } from "@openbot/contracts/cancel-feedback";
 import {
   CREDIT_MEDIA_KINDS,
   CREDIT_MEDIA_WALLETS,
@@ -49,7 +50,7 @@ import {
 } from "./observed-objects";
 
 const OPENPANEL_API_URL = "https://analytics.openbot.run/api";
-export const ACCOUNT_ANALYTICS_SCHEMA_VERSION = 31;
+export const ACCOUNT_ANALYTICS_SCHEMA_VERSION = 34;
 const SEND_TIMEOUT_MS = 5_000;
 const ACCOUNT_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/u;
 const ACTIVITY_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
@@ -63,6 +64,7 @@ const BILLING_ACTIONS = [
   "payment_failed",
   "plan_changed",
   "cancel_scheduled",
+  "cancel_reason_given",
   "cancel_withdrawn",
   "plan_ended",
   "portal_opened",
@@ -128,6 +130,8 @@ const EMAIL_KINDS = [
   "license",
   "owner_transfer",
   "server_ready",
+  "payment_failed",
+  "computer_link",
 ] as const;
 export type EmailKind = (typeof EMAIL_KINDS)[number];
 const EMAIL_RESULTS = ["accepted", "rate_limited", "unknown", "failed"] as const;
@@ -204,11 +208,14 @@ export type AccountAnalyticsEvent =
       direction?: PlanChangeDirection;
       entryPoint?: HostedServerEntryPoint;
       interval?: BillingInterval;
+      defaultInterval?: BillingInterval;
       currency?: BillingCurrency;
       amount?: number | null;
       flow?: (typeof PORTAL_FLOWS)[number];
       reactivated?: boolean;
       endReason?: PlanEndReason;
+      beforeFirstPayment?: boolean;
+      cancelFeedback?: CancelFeedback | null;
     }
   | { name: "account_created"; surface: AccountSurface; firstTouch: FirstTouch | null }
   | { name: "account_attributed"; via: AttributionSource; firstTouch: FirstTouch }
@@ -385,6 +392,8 @@ function accountEventProperties(event: AccountAnalyticsEvent): AnalyticsProperti
       properties.direction = event.direction;
     if (event.action === "checkout_started" && isOneOf(HOSTED_SERVER_ENTRY_POINTS, event.entryPoint))
       properties.entry_point = event.entryPoint;
+    if (event.action === "checkout_started" && isOneOf(BILLING_INTERVALS, event.defaultInterval))
+      properties.default_interval = event.defaultInterval;
     if (isOneOf(BILLING_INTERVALS, event.interval)) properties.interval = event.interval;
     if (isOneOf(BILLING_CURRENCIES, event.currency)) {
       properties.currency = event.currency;
@@ -395,6 +404,13 @@ function accountEventProperties(event: AccountAnalyticsEvent): AnalyticsProperti
       properties.reactivated = event.reactivated;
     if (event.action === "plan_ended" && isOneOf(PLAN_END_REASONS, event.endReason))
       properties.end_reason = event.endReason;
+    if (event.action === "plan_ended" && typeof event.beforeFirstPayment === "boolean")
+      properties.before_first_payment = event.beforeFirstPayment;
+    if (event.action === "cancel_scheduled" || event.action === "cancel_reason_given") {
+      const reason = event.cancelFeedback?.reason;
+      properties.cancel_reason = isOneOf(CANCEL_REASONS, reason) ? reason : "not_given";
+      properties.cancel_comment = Boolean(event.cancelFeedback?.comment);
+    }
     return properties;
   }
   if (event.name === "account_created") {
@@ -426,7 +442,7 @@ function accountEventProperties(event: AccountAnalyticsEvent): AnalyticsProperti
   if (event.name === "credit_action") return creditActionProperties(properties, event);
   if (event.name === "credit_code_redeem") return creditCodeRedeemProperties(properties, event);
   if (event.name === "object_call_failed") return objectCallFailedProperties(properties, event);
-  if (event.name !== "hosted_server_action" || !isOneOf(HOSTED_SERVER_ACTIONS, event.action)) return null;
+  if (!isOneOf(HOSTED_SERVER_ACTIONS, event.action)) return null;
   properties.action = event.action;
   if (isOneOf(BILLING_PLAN_IDS, event.plan)) properties.plan = event.plan;
   if (isOneOf(HOSTED_SERVER_SIZE_NAMES, event.size)) properties.size = event.size;

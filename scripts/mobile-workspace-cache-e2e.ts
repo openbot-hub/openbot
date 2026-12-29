@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CHANNEL_CHATS_CAPABILITY, decodeChannelPage, decodeChannelSummaries } from "@openbot/contracts/ipc";
+import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { AGENTS_SYNC_COLLECTION, CHANNELS_SYNC_COLLECTION } from "@openbot/contracts/team-protocol/sync-collections";
 import { AGENT_MESSAGES_SYNC_LOG, CHANNEL_MESSAGES_SYNC_LOG } from "@openbot/contracts/team-protocol/sync-logs";
 import { syncName } from "@openbot/contracts/team-protocol/sync-v1";
@@ -35,17 +36,11 @@ const SIGNAL_HOME = {
   ],
 };
 const MAX_CACHE_JSON = 6 * 1024 * 1024;
-const FORMAT_ONE_COMMIT = "36f908b57e~1";
+const FORMAT_ONE_COMMIT = "9808f168b7e470c1025cda2d2b765f27f6bd5e83";
 const require = createRequire(import.meta.url);
 const logger = createOpenBotLogger("mobile-workspace-cache-e2e");
 
 const keychain = new Map<string, string>();
-
-interface SealedData {
-  iv: Buffer;
-  ciphertext: Buffer;
-  tag: Buffer;
-}
 
 class TestAesKey {
   constructor(readonly bytes: Buffer) {}
@@ -60,7 +55,7 @@ class TestAesKey {
   }
 }
 
-class TestSealedData implements SealedData {
+class TestSealedData {
   constructor(
     readonly iv: Buffer,
     readonly ciphertext: Buffer,
@@ -89,26 +84,14 @@ class TestFile {
     return readFile(filePath(this.uri), "utf8");
   }
   async bytes() {
-    return new Uint8Array(readFileSync(filePath(this.uri)));
-  }
-  textSync() {
-    return readFileSync(filePath(this.uri), "utf8");
-  }
-  bytesSync() {
-    return new Uint8Array(readFileSync(filePath(this.uri)));
+    return new Uint8Array(await readFile(filePath(this.uri)));
   }
   async write(content: string | Uint8Array) {
     await writeFile(filePath(this.uri), content);
   }
-  writeSync(content: string | Uint8Array) {
-    writeFileSync(filePath(this.uri), content);
-  }
-  moveSync(destination: TestFile, options?: { overwrite?: boolean }) {
+  async move(destination: TestFile, options?: { overwrite?: boolean }) {
     if (existsSync(filePath(destination.uri)) && !options?.overwrite) throw new Error("The destination exists.");
-    renameSync(filePath(this.uri), filePath(destination.uri));
-  }
-  delete() {
-    rmSync(filePath(this.uri));
+    await rename(filePath(this.uri), filePath(destination.uri));
   }
 }
 
@@ -126,11 +109,6 @@ plugin({
         },
         deleteItemAsync: async (key: string, options?: { keychainService?: string }) => {
           keychain.delete(`${options?.keychainService ?? ""}:${key}`);
-        },
-        getItem: (key: string, options?: { keychainService?: string }) =>
-          keychain.get(`${options?.keychainService ?? ""}:${key}`) ?? null,
-        setItem: (key: string, value: string, options?: { keychainService?: string }) => {
-          keychain.set(`${options?.keychainService ?? ""}:${key}`, value);
         },
       },
     }));
@@ -151,7 +129,7 @@ plugin({
           const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
           return new TestSealedData(iv, ciphertext, cipher.getAuthTag());
         },
-        aesDecryptAsync: async (sealed: SealedData, key: TestAesKey, options: { additionalData: Uint8Array }) => {
+        aesDecryptAsync: async (sealed: TestSealedData, key: TestAesKey, options: { additionalData: Uint8Array }) => {
           const decipher = createDecipheriv("aes-256-gcm", key.bytes, sealed.iv);
           decipher.setAAD(options.additionalData);
           decipher.setAuthTag(sealed.tag);
@@ -227,8 +205,25 @@ interface SplitRead {
   agents: { id: string }[];
   drawer: { memberCount?: number; signalHome?: unknown } | null;
   channels: unknown[] | null;
+  remoteChatContent?: boolean | null;
   syncCollections?: ReadonlyMap<string, readonly SeedEntry[]>;
-  readPages(): Promise<SplitPages | null>;
+  readPages(
+    onPage?: (
+      entry:
+        | {
+            kind: "conversation";
+            page: { agentId: string };
+            warmed: boolean;
+            syncLog?: { name: string; log: SeedLog } | null;
+          }
+        | {
+            kind: "channel";
+            page: { channel: { id: string } };
+            warmed: boolean;
+            syncLog?: { name: string; log: SeedLog } | null;
+          },
+    ) => void,
+  ): Promise<SplitPages | null>;
 }
 
 interface LegacyRead {
@@ -352,6 +347,7 @@ function workspaceValue(agentCount = AGENTS) {
     sidebar: null,
     conversations,
     capabilities: ["chat-channels"],
+    remoteChatContent: true,
     drawer: { memberCount: 3, signalHome: SIGNAL_HOME },
     channels: { channels, pages },
   };
@@ -492,10 +488,7 @@ const withoutTextDecoder = await loadCurrentWithoutTextDecoder();
 const releasedCache: CacheApi<SplitRead> = required(released.createWorkspaceCache(SCOPE));
 const currentCache: CacheApi<SplitRead> = required(current.createWorkspaceCache(SCOPE));
 
-const formatOne = await loadCopiedModule<LegacyRead>(
-  execFileSync("git", ["show", `${FORMAT_ONE_COMMIT}:${CACHE_SOURCE}`], { cwd: ROOT, encoding: "utf8" }),
-  "format-one",
-);
+const formatOne = await loadReleasedModule<LegacyRead>(FORMAT_ONE_COMMIT, "format-one");
 
 const timings: Record<
   | "releasedRead"
@@ -591,7 +584,8 @@ await check("a channel refresh removes a deleted first message from the released
   const latest = { ...saved, messages: saved.messages.slice(1) };
   const store = new MobileChannelStore(async (method: string) => (method === "GET" ? channels : latest));
   const serverId = "8f0c2c4e-6b1f-4f0e-9d55-cache0000003";
-  store.restore(serverId, [CHANNEL_CHATS_CAPABILITY], channels, [saved]);
+  store.restore(serverId, [CHANNEL_CHATS_CAPABILITY], channels);
+  store.restorePages(serverId, [saved]);
   const writes: Promise<boolean>[] = [];
   const stopSaving = store.subscribeCachedChannels(serverId, (id: string) => {
     writes.push(currentCache.write(id, { ...value, conversations: [], channels: store.cachedChannels(id) }));
@@ -614,6 +608,46 @@ await check("a channel refresh removes a deleted first message from the released
     leave();
     store.dispose();
     await currentCache.remove(serverId);
+  }
+});
+
+await check("a write on another channel during a page read does not lose the new message", async () => {
+  const { MobileChannelStore } = await import(
+    pathToFileURL(join(MOBILE_SRC, "features/channels/model/channel-store.ts")).href
+  );
+  const channels = decodeChannelSummaries(value.channels.channels);
+  const latest = decodeChannelPage(value.channels.pages[0]);
+  const other = channels[1];
+  assert.ok(other);
+  const channelId = latest.channel.id;
+  const serverId = "8f0c2c4e-6b1f-4f0e-9d55-cache0000004";
+  const older = { ...latest, messages: latest.messages.slice(0, -1) };
+  let served = older;
+  const started = Promise.withResolvers<void>();
+  const answered = Promise.withResolvers<void>();
+  const store = new MobileChannelStore(async (method: string, path: string) => {
+    if (method === "GET") return channels;
+    if (path === CHANNEL_ROUTES.command) return { ...other, archived: true, revision: other.revision + 1 };
+    if (served === older) return older;
+    started.resolve();
+    await answered.promise;
+    return latest;
+  });
+  store.restore(serverId, [CHANNEL_CHATS_CAPABILITY], channels);
+  store.restorePages(serverId, [older]);
+  const leave = store.observe(serverId, channelId);
+  try {
+    await store.refreshHistory(serverId, channelId);
+    served = latest;
+    const refreshed = store.refreshHistory(serverId, channelId);
+    await started.promise;
+    await store.command(serverId, { type: "archive", channelId: other.id, operationId: randomUUID() });
+    answered.resolve();
+    await refreshed;
+    assert.deepEqual(decodeChannelPage(store.channelView(serverId, channelId).page).messages, latest.messages);
+  } finally {
+    leave();
+    store.dispose();
   }
 });
 
@@ -696,6 +730,25 @@ await check("the drawer snapshot keeps the Signal server settings and drops a da
   assert.deepEqual(reread?.drawer, { memberCount: 3 });
   assert.equal(await currentCache.write(SERVER_ID, value), true);
   return read.drawer;
+});
+
+await check("the remote content setting stays over a restart, and an unknown one stays unknown", async () => {
+  const settingAfterRestart = async () =>
+    (await required(current.createWorkspaceCache(SCOPE)).read(SERVER_ID))?.remoteChatContent;
+  const withoutSetting = Object.fromEntries(Object.entries(value).filter(([key]) => key !== "remoteChatContent"));
+  for (const [name, remoteChatContent, expected] of [
+    ["on", true, true],
+    ["off", false, false],
+    ["unknown", null, null],
+    ["damaged", "yes", null],
+  ] as const) {
+    assert.equal(await currentCache.write(SERVER_ID, { ...value, remoteChatContent }), true);
+    assert.equal(await settingAfterRestart(), expected, name);
+  }
+  await currentCache.remove(SERVER_ID);
+  assert.equal(await releasedCache.write(SERVER_ID, withoutSetting), true);
+  assert.equal(await settingAfterRestart(), null, "released copy");
+  assert.equal(await currentCache.write(SERVER_ID, value), true);
 });
 
 await check("the code without TextDecoder reads the same page files", async () => {
@@ -949,6 +1002,65 @@ await check("a damaged workspace part is deleted and reads as empty", async () =
   assert.equal(existsSync(join(folder, headName)), false);
 });
 
+await check("streaming readPages emits every conversation and channel page as it decrypts", async () => {
+  const cache = required(current.createWorkspaceCache(SCOPE));
+  await cache.write(SERVER_ID, value);
+  const fresh = required(current.createWorkspaceCache(SCOPE));
+  const head = await fresh.read(SERVER_ID);
+  assert.ok(head);
+  const streamedConversations: string[] = [];
+  const streamedChannels: string[] = [];
+  const pages = await head.readPages((entry) => {
+    if (entry.kind === "conversation") streamedConversations.push(entry.page.agentId);
+    else streamedChannels.push(entry.page.channel.id);
+  });
+  assert.ok(pages);
+  assert.equal(streamedConversations.length, pages.conversations.length);
+  assert.equal(streamedChannels.length, pages.channelPages.length);
+  assert.deepEqual([...streamedConversations].sort(), pages.conversations.map((page) => page.agentId).sort());
+  return { streamedConversations: streamedConversations.length, streamedChannels: streamedChannels.length };
+});
+
+await check(
+  "StrictUtf8Decoder matches native TextDecoder across ASCII, multi-byte, emoji, and invalid bytes",
+  async () => {
+    const { StrictUtf8Decoder } = await import(join(MODEL_DIR, "strict-utf8-decoder.ts"));
+    const strict = new StrictUtf8Decoder();
+    const strictFatal = new StrictUtf8Decoder("utf-8", { fatal: true });
+    const native = new TextDecoder();
+    const nativeFatal = new TextDecoder("utf-8", { fatal: true });
+    const validInputs = [
+      new Uint8Array(0),
+      new Uint8Array([0xef, 0xbb, 0xbf]),
+      new TextEncoder().encode("a".repeat(25_000)),
+      new TextEncoder().encode(`prefix ${"x".repeat(400)} ${UNICODE_TAIL} ${"y".repeat(400)} 🚀🎉👩‍💻`),
+      new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(`bom ${"z".repeat(100)} 漢字`)]),
+      new TextEncoder().encode("a😀b漢字cżd".repeat(200)),
+    ];
+    for (const sample of validInputs) {
+      assert.equal(strict.decode(sample), native.decode(sample));
+      assert.equal(strictFatal.decode(sample), nativeFatal.decode(sample));
+    }
+    const invalidInputs = [
+      new Uint8Array([0x80]),
+      new Uint8Array([0xc0, 0xaf]),
+      new Uint8Array([0xc1, 0xbf]),
+      new Uint8Array([0xe0, 0x80, 0xaf]),
+      new Uint8Array([0xed, 0xa0, 0x80]),
+      new Uint8Array([0xed, 0xbf, 0xbf]),
+      new Uint8Array([0xf0, 0x80, 0x80, 0xaf]),
+      new Uint8Array([0xf4, 0x90, 0x80, 0x80]),
+      new Uint8Array([0xf5, 0x80, 0x80, 0x80]),
+      new Uint8Array([0x61, 0x62, 0xc2]),
+      new Uint8Array([...new TextEncoder().encode("hello ".repeat(20)), 0xe2, 0x28, 0xa1, 0x21]),
+    ];
+    for (const sample of invalidInputs) {
+      assert.equal(strict.decode(sample), native.decode(sample));
+      assert.throws(() => strictFatal.decode(sample), TypeError);
+    }
+  },
+);
+
 await check("server removal deletes every cache file of the server", async () => {
   await currentCache.write(SERVER_ID, value);
   await currentCache.remove(SERVER_ID);
@@ -1004,6 +1116,56 @@ await check("sign-out with the new bundle deletes the page files and the key", a
     [...keychain.keys()].some((key) => key.includes("workspace-cache-key")),
     false,
   );
+});
+
+const savedCacheKeys = () => [...keychain.keys()].filter((key) => key.includes("workspace-cache-key"));
+
+await check("a write that starts after sign-out saves nothing", async () => {
+  const cache = required(current.createWorkspaceCache(SCOPE));
+  await cache.write(SERVER_ID, value);
+  await current.deleteWorkspaceCaches();
+  await cache.writeHosts(HOSTS);
+  assert.equal(await cache.write(SERVER_ID, value), false);
+  assert.equal(await cache.read(SERVER_ID), null);
+  assert.deepEqual(await listedFiles(), []);
+  assert.deepEqual(savedCacheKeys(), []);
+});
+
+await check("a write in progress at sign-out leaves no file and no key", async () => {
+  const cache = required(current.createWorkspaceCache(SCOPE));
+  await cache.readHosts();
+  const writes = [cache.write(SERVER_ID, value), cache.write(SERVER_ID, changedOne(1)), cache.writeHosts(HOSTS)];
+  await new Promise((done) => setImmediate(done));
+  await Promise.all([current.deleteWorkspaceCaches(), Promise.allSettled(writes)]);
+  assert.deepEqual(await listedFiles(), []);
+  assert.deepEqual(savedCacheKeys(), []);
+});
+
+await check("a sign-in directly after sign-out keeps its own cache, also after a restart", async () => {
+  const old = required(current.createWorkspaceCache(SCOPE));
+  await old.readHosts();
+  const oldWrites = [old.write(SERVER_ID, value), old.writeHosts([])];
+  await new Promise((done) => setImmediate(done));
+  const deleted = current.deleteWorkspaceCaches();
+  const cache = required(current.createWorkspaceCache(SCOPE));
+  const newAgents = { ...value, agents: value.agents.slice(0, 5) };
+  const newWrites = [cache.write(SERVER_ID, newAgents), cache.writeHosts(HOSTS)];
+  oldWrites.push(old.write(SERVER_ID, value));
+  await Promise.allSettled([deleted, ...oldWrites]);
+  assert.equal((await Promise.all(newWrites))[0], true);
+  const restarted = await loadCopiedModule<SplitRead>(
+    await readFile(join(ROOT, CACHE_SOURCE), "utf8"),
+    "current-restarted-sign-in",
+  );
+  const fresh = required(restarted.createWorkspaceCache(SCOPE));
+  assert.equal((await fresh.readHosts())?.length, HOSTS.length);
+  const { head, pages } = await readAll(fresh);
+  assert.equal(head.agents.length, 5);
+  assert.equal(pages?.channelPages.length, CHANNELS);
+  await rm(join(OUT, "current-restarted-sign-in"), { recursive: true, force: true });
+  await current.deleteWorkspaceCaches();
+  assert.deepEqual(await listedFiles(), []);
+  assert.deepEqual(savedCacheKeys(), []);
 });
 
 const report = {

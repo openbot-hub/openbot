@@ -23,6 +23,10 @@ import {
   type RoutineEndTimeEntry,
 } from "@openbot/contracts/team-protocol/routine-end-times-v1";
 import {
+  decodeRoutineFailureHolds,
+  ROUTINE_FAILURE_HOLDS_ROUTES,
+} from "@openbot/contracts/team-protocol/routine-failure-holds-v1";
+import {
   decodeRoutinePauseReasons,
   ROUTINE_PAUSE_REASONS_CAPABILITY,
   ROUTINE_PAUSE_REASONS_ROUTES,
@@ -37,7 +41,10 @@ import {
   ROUTINE_RUN_PLACE_CAPABILITY,
   ROUTINE_RUN_PLACE_ROUTES,
 } from "@openbot/contracts/team-protocol/routine-run-place-v1";
-import { ROUTINES_ONCE_CAPABILITY } from "@openbot/contracts/team-protocol/routines-once-v1";
+import {
+  ROUTINES_ONCE_CAPABILITY,
+  ROUTINES_ONCE_TIMEZONE_CAPABILITY,
+} from "@openbot/contracts/team-protocol/routines-once-v1";
 import {
   WEBHOOK_AGENT_SECRET_CAPABILITY,
   WEBHOOK_AGENT_SECRET_ROUTES,
@@ -48,6 +55,7 @@ import {
   WEBHOOK_SENDER_SECRET_ROUTES,
 } from "@openbot/contracts/team-protocol/webhook-sender-secret-v1";
 import { WEBHOOK_TESTS_CAPABILITY, WEBHOOK_TESTS_ROUTES } from "@openbot/contracts/team-protocol/webhook-tests-v1";
+import { WORK_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/work-recovery-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import {
@@ -61,6 +69,7 @@ import {
   routineEndTimeInput,
   withRoutineEndTime,
   withRoutineEndTimes,
+  withRoutineFailureHolds,
   withRoutinePauseReasons,
   withRoutineRunPlaces,
 } from "@openbot/team-client/team-api-requests";
@@ -76,37 +85,15 @@ import {
   parseSetWebhookSecret,
   parseWebhookDomainSettings,
 } from "../host-events-inputs";
-import { acceptEmpty, type ResponseDecoder } from "../remote-host-decoding";
-import type { RemoteRequestInit } from "../remote-server-client";
-import type { RemoteWorkflowError } from "../remote-service-effects";
+import { acceptEmpty } from "../remote-host-decoding";
+import type { RemoteServerManager } from "../remote-server-manager";
 import { handler, type IpcGroupHandlers } from "./define-ipc-group";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 
 const runPlaceLogger = createOpenBotLogger("routine-run-place");
 const WEBHOOK_DOMAIN_REQUEST_TIMEOUT_MS = 60_000;
 
-interface EventsRemoteServers {
-  supportsCapability(
-    serverId: string,
-    capability:
-      | typeof EVENTS_CAPABILITY
-      | typeof ROUTINE_RECOVERY_CAPABILITY
-      | typeof ROUTINE_PAUSE_REASONS_CAPABILITY
-      | typeof ROUTINE_END_TIMES_CAPABILITY
-      | typeof ROUTINE_RUN_PLACE_CAPABILITY
-      | typeof ROUTINES_ONCE_CAPABILITY
-      | typeof WEBHOOK_TESTS_CAPABILITY
-      | typeof WEBHOOK_SENDER_SECRET_CAPABILITY
-      | typeof WEBHOOK_AGENT_SECRET_CAPABILITY
-      | typeof WEBHOOK_DOMAIN_CAPABILITY,
-  ): boolean;
-  request<T>(
-    serverId: string,
-    path: string,
-    decoder: ResponseDecoder<T>,
-    init?: RemoteRequestInit,
-  ): Effect.Effect<T, RemoteWorkflowError>;
-}
+type EventsRemoteServers = Pick<RemoteServerManager, "request" | "supportsCapability">;
 
 interface EventsIpcDependencies {
   events: HostEventsApi & { connectAgain(): Effect.Effect<void, HostEventsFailure> };
@@ -144,8 +131,12 @@ export function eventsIpcHandlers({ events, remoteServers }: EventsIpcDependenci
       input.owner.kind === "agent" && remoteServers.supportsCapability(serverId, ROUTINE_END_TIMES_CAPABILITY)
         ? input.owner.id
         : null;
-    if (agentId === null && pausedAgentId === null && endAgentId === null) return routines;
-    const [list, places, reasons, endTimes] = await Promise.all([
+    const heldAgentId =
+      input.owner.kind === "agent" && remoteServers.supportsCapability(serverId, WORK_RECOVERY_CAPABILITY)
+        ? input.owner.id
+        : null;
+    if (agentId === null && pausedAgentId === null && endAgentId === null && heldAgentId === null) return routines;
+    const [list, places, reasons, endTimes, holds] = await Promise.all([
       routines,
       agentId === null ? [] : remote(serverId, ROUTINE_RUN_PLACE_ROUTES.list, decodeRoutineRunPlaces, { agentId }),
       pausedAgentId === null
@@ -156,8 +147,16 @@ export function eventsIpcHandlers({ events, remoteServers }: EventsIpcDependenci
         : remote(serverId, ROUTINE_END_TIMES_ROUTES.list, decodeRoutineEndTimes, { agentId: endAgentId }).catch(
             () => [],
           ),
+      heldAgentId === null
+        ? []
+        : remote(serverId, ROUTINE_FAILURE_HOLDS_ROUTES.list, decodeRoutineFailureHolds, {
+            agentId: heldAgentId,
+          }).catch(() => []),
     ]);
-    return withRoutineEndTimes(withRoutinePauseReasons(withRoutineRunPlaces(list, places), reasons), endTimes);
+    return withRoutineFailureHolds(
+      withRoutineEndTimes(withRoutinePauseReasons(withRoutineRunPlaces(list, places), reasons), endTimes),
+      holds,
+    );
   }
   function runPlaceAgent(serverId: string, owner: EventRoutineOwner): string | null {
     return owner.kind === "agent" && remoteServers.supportsCapability(serverId, ROUTINE_RUN_PLACE_CAPABILITY)
@@ -194,7 +193,11 @@ export function eventsIpcHandlers({ events, remoteServers }: EventsIpcDependenci
   ): Promise<SaveEventRoutineResult> {
     const send = onceSend(serverId);
     if (send) {
-      const once = await saveOnceEventRoutine(send, input);
+      const once = await saveOnceEventRoutine(
+        send,
+        input,
+        remoteServers.supportsCapability(serverId, ROUTINES_ONCE_TIMEZONE_CAPABILITY),
+      );
       if (once) return once;
     } else if (input.trigger.kind === "schedule") requireReleasedScheduleOn(input.trigger.schedule, false);
     const saved = await remote(

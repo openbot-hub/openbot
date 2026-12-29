@@ -10,7 +10,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
   indexDescription:
     "How OpenBot works and how to run a team of AI agents. Start with how to set up your first agent, then explore practical guides to models, agents, and the Marketplace.",
   indexSocialImage: {
-    path: "/social/guides.jpg",
+    path: "/social/guides.png",
     alt: "From idea to done. OpenBot agents on a folded paper path",
   },
   feedTitle: "OpenBot guides",
@@ -20,6 +20,15 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
   imageBackgrounds: true,
   imageLayout: "headline",
   articles: publishedFirst([
+    {
+      slug: "server-links",
+      title: "Server Links: Let Agents on Different OpenBot Servers Work Together",
+      description:
+        "Link two of your OpenBot servers so their agents can send each other tasks and files. Set up Server Links, run a first task and control access.",
+      publishedAt: "2026-12-28",
+      author: NEWS_AUTHOR,
+      imageHeadline: { topic: "SERVER LINKS", lines: ["Agents across", "your servers."] },
+    },
     {
       slug: "ai-agents-for-content-creation",
       title: "Build a Content Research Team With Codex, Claude, and Grok",
@@ -35,6 +44,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "Build a research agent in OpenBot. Set its instructions and permissions, collect evidence from official sources, and save a report you can verify.",
       publishedAt: "2026-12-08",
+      updatedAt: "2026-12-22",
       author: NEWS_AUTHOR,
       imageHeadline: { topic: "AI AGENT TUTORIAL", lines: ["Build a research", "teammate."] },
     },
@@ -44,6 +54,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "Link a WhatsApp number to OpenBot and send tasks to your agents from your phone. Allow contacts and groups, send routine results and run it on a server.",
       publishedAt: "2026-12-04",
+      updatedAt: "2026-12-22",
       author: NEWS_AUTHOR,
       imageHeadline: { topic: "OPENBOT + WHATSAPP", lines: ["Your agents,", "in WhatsApp."] },
     },
@@ -67,10 +78,11 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
     },
     {
       slug: "fix-agent-errors",
-      title: "OpenCode and Codex Errors: What They Mean and How to Fix Them",
+      title: "Fix “Response Still Truncated” and Other OpenCode and Codex Errors",
       description:
-        "Fix common coding agent errors: response still truncated, CERT_NOT_YET_VALID, paginated_threads is not supported yet, and workspace routing discovery unauthorized (401) or failed.",
+        "What “response still truncated after two output token limit continuations” means and how to fix it. Also: workspace routing discovery timed out, and more.",
       publishedAt: "2026-11-27",
+      updatedAt: "2026-12-25",
       author: NEWS_AUTHOR,
       imageHeadline: { topic: "OPENCODE / CODEX", lines: ["Stuck on", "an error?"] },
     },
@@ -126,7 +138,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "Import your Hermes Agent profiles into OpenBot. Choose what to bring over, review instructions, memories and skills, and check your agents after import.",
       publishedAt: "2026-10-27",
-      updatedAt: "2026-11-29",
+      updatedAt: "2026-12-22",
       author: NEWS_AUTHOR,
       imageHeadline: { topic: "HERMES → OPENBOT", lines: ["Move Hermes", "agents."] },
     },
@@ -151,11 +163,11 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
     },
     {
       slug: "ai-agents-vs-agentic-ai",
-      title: "Agentic AI vs AI Agents: What Is the Difference?",
+      title: "Agentic AI vs AI Agents: The Difference, With Examples",
       description:
-        "AI agents vs agentic AI: an AI agent is the worker, agentic AI is how it works. See the key differences in one table, with a simple OpenBot example.",
+        "An AI agent is one worker; agentic AI is the whole system that reaches a goal. Compare them in one table, with the same job done three ways.",
       publishedAt: "2026-10-16",
-      updatedAt: "2026-11-27",
+      updatedAt: "2026-12-25",
       author: NEWS_AUTHOR,
       imageHeadline: { topic: "AGENTS / AGENTIC AI", lines: ["AI agents vs", "agentic AI."] },
     },
@@ -174,15 +186,17 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "Compare OpenBot hosted server plans, pricing, storage, and team limits. Learn how to set one up and when self-hosting may suit you better.",
       publishedAt: "2026-10-07",
+      updatedAt: "2026-12-22",
       author: NEWS_AUTHOR,
       imageHeadline: { topic: "OPENBOT HOSTED SERVERS", lines: ["Your server,", "your team."] },
     },
     {
       slug: "openbot-marketplace",
-      title: "How to Use the OpenBot Marketplace: Agents, Skills, and Plugins",
+      title: "How to Use the OpenBot Marketplace: Agents, Skills, and Apps",
       description:
-        "Browse the OpenBot Marketplace, install agents, plugins, and skills, and submit your own agent for review.",
+        "Browse the OpenBot Marketplace, install agents, skills, and apps, and share your own agent with a link.",
       publishedAt: "2026-09-29",
+      updatedAt: "2026-12-22",
       author: NEWS_AUTHOR,
       imageHeadline: { topic: "OPENBOT MARKETPLACE", lines: ["Find your next", "AI teammate."] },
     },
@@ -201,6 +215,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "What OpenBot is, what an agent keeps between runs, and how to get one doing real work on your computer. Start here if you have not opened the app yet.",
       publishedAt: "2026-09-12",
+      updatedAt: "2026-12-22",
       author: NEWS_AUTHOR,
       imageHeadline: { topic: "GETTING STARTED", lines: ["Meet your", "first agent."] },
     },
@@ -210,6 +225,7 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
       description:
         "A practical explanation of models, providers, agents, and the local-first workspace that brings them together.",
       publishedAt: "2026-09-15",
+      updatedAt: "2026-12-22",
       author: NEWS_AUTHOR,
       imageHeadline: { topic: "OPENBOT EXPLAINED", lines: ["What is", "OpenBot?"] },
     },

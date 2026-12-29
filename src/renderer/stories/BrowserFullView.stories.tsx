@@ -82,6 +82,7 @@ const meta = {
       startLiveView: fn(async () => undefined),
       stopLiveView: fn(async () => undefined),
       sendLiveViewInput: fn(async () => undefined),
+      sendLiveViewFiles: fn(async () => undefined),
       onLiveViewEvent: fn(() => () => undefined),
     },
     liveViewClipboard: false,
@@ -147,13 +148,13 @@ export const AgentActing: Story = {
   args: {
     controlForTab: (entry: BrowserTab) => (entry.id === tab.id ? control : undefined),
     controllerForTab: (entry: BrowserTab) => (entry.id === tab.id ? chief : undefined),
-    dock: <StoryDock island={{ kind: "activity", control: "agent", label: "Clicking “Sign in”" }} working />,
+    dock: () => <StoryDock island={{ kind: "activity", control: "agent", label: "Clicking “Sign in”" }} working />,
   },
 };
 
 export const AgentAsks: Story = {
   args: {
-    dock: (
+    dock: () => (
       <StoryDock
         island={{
           kind: "prompt",
@@ -181,7 +182,7 @@ export const AgentAsks: Story = {
 
 export const AgentNeedsApproval: Story = {
   args: {
-    dock: (
+    dock: () => (
       <StoryDock
         island={{
           kind: "approval",
@@ -228,6 +229,14 @@ export const PopupBlocked: Story = {
   },
 };
 
+export const PageStopped: Story = {
+  args: { activeTab: { ...tab, pageStopped: true } },
+};
+
+export const AppLinkBlocked: Story = {
+  args: { activeTab: { ...tab, appLink: { id: "app-link" } } },
+};
+
 const siteSignInTab = {
   ...tab,
   title: "401 Unauthorized",
@@ -267,7 +276,7 @@ function remoteLiveViewRuntime(
     for (const listener of listeners) listener(event);
   };
   return {
-    async startLiveView(tabId) {
+    async startLiveView({ tabId }) {
       if (question) emit({ type: "dialog", tabId, dialog: question.dialog });
       if (question && !question.showsPage) return;
       const width = 1024;
@@ -286,6 +295,7 @@ function remoteLiveViewRuntime(
       emit({ type: "frame", tabId, sequence: 1, width, height, image });
     },
     stopLiveView: async () => undefined,
+    sendLiveViewFiles: fn(async () => undefined),
     async sendLiveViewInput(input) {
       if (input.type === "dialog") emit({ type: "dialog", tabId: tab.id, dialog: null });
     },
