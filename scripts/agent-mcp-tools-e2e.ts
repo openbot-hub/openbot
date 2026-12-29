@@ -1349,7 +1349,7 @@ try {
       pendingSince: (_agentId, threadId) => pendingChats.get(threadId) ?? null,
       waitsForBackground: () => Effect.succeed(false),
       callsFailUntilReload: () => Effect.succeed(lastCallFailed),
-      savedKeyRefused: (config) => config.name === refusedKeyServer,
+      savedKeyRefused: (_agentId, config) => config.name === refusedKeyServer,
     });
     const pasted = runCauseEffect(accountGateway.signIn({ config: accountApp }));
     const signInPage = await openedPage.promise;

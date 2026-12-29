@@ -698,27 +698,34 @@ export function codexMcpCallResult(item: DynamicRecord): { server: string; faile
 }
 
 const MCP_CHALLENGE_META = "mcp/www_authenticate";
-const CODEX_MCP_HTTP_401 = /\bunexpected server response: HTTP 401\b/u;
+const CODEX_MCP_KEY_REFUSED = /\bunexpected server response: HTTP 401\b(?![^\n]*(?:session|not initialized))/iu;
 const CLAUDE_MCP_KEY_REFUSED = /^MCP server "[^"]*" rejected the \S+ header in its config\b/u;
 
 export function mcpSavedKeyAnswer(
   provider: AgentProvider,
   item: DynamicRecord,
-): { server: string; refused: boolean } | null {
-  if (provider !== "codex" && provider !== "claude") return null;
-  const type = getString(item, "type");
-  const usage = type ? toolUsage({ ...item, type }) : null;
-  if (usage?.kind !== "mcp" || !usage.server) return null;
-  const { server } = usage;
-  if (getString(item, "status") === "completed") return { server, refused: false };
+): { toolName: string; refused: boolean } | null {
+  const toolName = savedKeyToolName(provider, item);
+  if (toolName === null) return null;
+  if (getString(item, "status") === "completed") return { toolName, refused: false };
   const refused = provider === "codex" ? codexMcpKeyRefused(item) : claudeMcpKeyRefused(item);
-  return refused ? { server, refused } : null;
+  return refused ? { toolName, refused } : null;
+}
+
+function savedKeyToolName(provider: AgentProvider, item: DynamicRecord): string | null {
+  const type = getString(item, "type");
+  if (provider === "codex" && type === "mcpToolCall") {
+    const server = getString(item, "server");
+    return server ? `mcp__${server}__` : null;
+  }
+  const name = provider === "claude" && type === "toolCall" ? getString(item, "name") : null;
+  return name?.startsWith("mcp__") ? name : null;
 }
 
 function codexMcpKeyRefused(item: DynamicRecord): boolean {
   const challenges = getArray(getRecord(getRecord(item, "result"), "_meta"), MCP_CHALLENGE_META).filter(isString);
   if (challenges.length > 0) return !challenges.some((challenge) => challenge.includes("insufficient_scope"));
-  return CODEX_MCP_HTTP_401.test(getString(getRecord(item, "error"), "message") ?? "");
+  return CODEX_MCP_KEY_REFUSED.test(getString(getRecord(item, "error"), "message") ?? "");
 }
 
 function claudeMcpKeyRefused(item: DynamicRecord): boolean {

@@ -159,7 +159,7 @@ export interface AgentRuntimeReloads {
     tested: Pick<McpProbeOutcome, "toolCount" | "tools">,
   ): Effect.Effect<MissingChatTools | null>;
   callsFailUntilReload(agentId: string, threadId: string, config: McpServerConfig): Effect.Effect<boolean>;
-  savedKeyRefused?(config: McpServerConfig): boolean;
+  savedKeyRefused?(agentId: string, config: McpServerConfig): boolean;
 }
 
 const NO_RUNTIME_RELOADS: AgentRuntimeReloads = {
@@ -180,7 +180,7 @@ export interface AgentMcpServers {
     tested: Pick<McpProbeOutcome, "toolCount" | "tools">,
   ): Effect.Effect<MissingChatTools | null>;
   callsFailUntilReload(config: McpServerConfig, caller: McpToolCaller): Effect.Effect<boolean>;
-  savedKeyRefused(config: McpServerConfig): boolean;
+  savedKeyRefused(config: McpServerConfig, caller: McpToolCaller): boolean;
   signInFailure(config: McpServerConfig): string | null;
   additionalScopes(config: McpServerConfig): string[] | undefined;
   accountConfig(config: McpServerConfig): McpServerConfig;
@@ -342,7 +342,7 @@ export function mcpServersFromGateway(
         ? (reloads.missingChatTools?.(agentId, threadId, config, tested) ?? Effect.succeed(null))
         : Effect.succeed(null),
     callsFailUntilReload: (config, { agentId, threadId }) => reloads.callsFailUntilReload(agentId, threadId, config),
-    savedKeyRefused: (config) => reloads.savedKeyRefused?.(config) ?? false,
+    savedKeyRefused: (config, { agentId }) => reloads.savedKeyRefused?.(agentId, config) ?? false,
     signInFailure: (config) => gateway.signInFailure(config.url),
     additionalScopes: (config) => gateway.additionalScopes(config),
     accountConfig: (config) => gateway.accountConfig(config),
@@ -406,7 +406,7 @@ const runMarketplaceAppStatus = Effect.fn("McpServerTools.marketplaceAppStatus")
       next: "The app is installed and turned off. Tell the user to turn it on in Marketplace, Apps, or call openbot.set_mcp_server_enabled when the user asks.",
     });
   const outcome = yield* servers.inspect(config);
-  if (outcome.error === null && !servers.savedKeyRefused(config) && !(yield* awaitsSignIn(servers, config)))
+  if (outcome.error === null && !servers.savedKeyRefused(config, caller) && !(yield* awaitsSignIn(servers, config)))
     return openBotToolResult({
       status: "ready",
       server,
@@ -753,7 +753,7 @@ const report = Effect.fnUntraced(function* (
 ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
   const saved = servers.list().find((candidate) => candidate.name === config.name) ?? config;
   const server = describeServer(saved, servers.signIns());
-  if (outcome.error === null && !call.inMcpTask && "usesSavedKey" in server && servers.savedKeyRefused(saved))
+  if (outcome.error === null && !call.inMcpTask && "usesSavedKey" in server && servers.savedKeyRefused(saved, call))
     return openBotToolResult({
       status: "needs_key",
       server,
