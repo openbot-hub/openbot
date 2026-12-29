@@ -219,6 +219,7 @@ import {
   type BrowserCardVault,
   type BrowserDynamicToolHooks,
   type BrowserInputCall,
+  type BrowserToolTurn,
   browserInputAction,
   browserToolTimeout,
   cardFillKey,
@@ -314,6 +315,7 @@ const SITE_DATA_STORAGES = [
 ] satisfies NonNullable<Parameters<Session["clearStorageData"]>[0]>["storages"];
 const OPEN_REDIRECT_READS = 2;
 const TOOL_QUEUE_WAIT_MS = 120_000;
+const USER_CONTROL_WAIT_MS = 10 * 60_000;
 const CLOSE_QUEUE_WAIT_MS = 10_000;
 const CLOSED_PAGE_DRAIN_MS = 2_000;
 const FORWARDED_KEY_CODES: Partial<Record<string, string>> = { ArrowLeft: "Left", ArrowRight: "Right" };
@@ -853,6 +855,8 @@ export class BrowserHost {
   readonly #pressHolds = new Map<string, Map<string, string>>();
   readonly #teachRecordings = new Map<string, BrowserTeachRecording>();
   readonly #userControlWaiters = new Map<string, Set<Deferred.Deferred<void>>>();
+  readonly #userControlWaitedOut = new Map<string, Map<string, string>>();
+  readonly #userControlWaitMs: number;
   readonly #cacheTaintedOrigins = new WeakMap<Session, Set<string>>();
   readonly #originPurges = new WeakMap<Session, Map<string, Promise<boolean>>>();
   #persistLock = Semaphore.makeUnsafe(1);
@@ -931,9 +935,11 @@ export class BrowserHost {
       userBrowsing?: BrowserUserBrowsing;
       hideFromWindowSwitchers?: (window: BaseWindow) => void;
       downloadStallMs?: number;
+      userControlWaitMs?: number;
     } = {},
   ) {
     this.#window = window;
+    this.#userControlWaitMs = options.userControlWaitMs ?? USER_CONTROL_WAIT_MS;
     if (window) {
       const syncBackgroundWindow = () => {
         if (this.#syncBackgroundWindow()) this.#syncAttachedView();
@@ -2450,7 +2456,7 @@ export class BrowserHost {
     if (TAB_SET_TOOLS.has(params.tool)) {
       for (const id of this.#userControlTabIds.keys()) {
         const tab = this.#liveTab(id);
-        if (!tab || !this.#canUseToolTab(params, tab)) continue;
+        if (!tab || !this.#canUseToolTab(params, tab) || this.#userControlWaitIsOver(id, params)) continue;
         if (
           tab.ownerThreadId === null ||
           tab.ownerThreadId === params.threadId ||
@@ -2468,14 +2474,33 @@ export class BrowserHost {
     return this.toolCanUseTab(params, tabId) ? tabId : null;
   }
 
-  awaitUserControlRelease(tabId: string): Effect.Effect<void> {
+  #userControlWaitIsOver(tabId: string, turn: BrowserToolTurn): boolean {
+    return this.#userControlWaitedOut.get(tabId)?.get(turn.threadId) === turn.turnId;
+  }
+
+  #endUserControlWait(tabId: string, turn: BrowserToolTurn): void {
+    const turns = this.#userControlWaitedOut.get(tabId) ?? new Map<string, string>();
+    this.#userControlWaitedOut.set(tabId, turns.set(turn.threadId, turn.turnId));
+  }
+
+  awaitUserControlRelease(tabId: string, turn: BrowserToolTurn): Effect.Effect<boolean> {
     return Effect.suspend(() => {
-      if (!this.#userControlTabIds.has(tabId)) return Effect.void;
+      if (!this.#userControlTabIds.has(tabId)) return Effect.succeed(true);
+      if (this.#userControlWaitIsOver(tabId, turn)) return Effect.succeed(false);
       const released = Deferred.makeUnsafe<void>();
       const waiters = this.#userControlWaiters.get(tabId) ?? new Set<Deferred.Deferred<void>>();
       this.#userControlWaiters.set(tabId, waiters);
       waiters.add(released);
       return Deferred.await(released).pipe(
+        Effect.as(true),
+        Effect.timeoutOrElse({
+          duration: this.#userControlWaitMs,
+          orElse: () =>
+            Effect.sync(() => {
+              this.#endUserControlWait(tabId, turn);
+              return false;
+            }),
+        }),
         Effect.ensuring(
           Effect.sync(() => {
             waiters.delete(released);
@@ -2568,6 +2593,7 @@ export class BrowserHost {
   #completeUserControlWaiters(tabId: string): void {
     const waiters = this.#userControlWaiters.get(tabId);
     this.#userControlWaiters.delete(tabId);
+    this.#userControlWaitedOut.delete(tabId);
     for (const released of waiters ?? []) Deferred.doneUnsafe(released, Exit.void);
   }
 

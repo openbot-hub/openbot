@@ -1505,7 +1505,7 @@ export class OpenBotToolRouter {
               ownerAgentId: agentId,
             };
             const userControl = (tabId: string) =>
-              this.#browser.awaitUserControlRelease(tabId).pipe(Effect.as(browserUserControlResult()));
+              this.#browser.awaitUserControlRelease(tabId, params).pipe(Effect.map(browserUserControlResult));
             const secretTabId = params.tool === "submit_secret" ? this.#browser.userControlTabFor(params) : null;
             if (secretTabId) {
               const signal = toolRequest.signal;

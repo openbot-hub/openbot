@@ -1661,9 +1661,9 @@ either one.
 `browser-user-control-v1` lets any member who can see a tab take it from its agent and give it back:
 `POST /v1/browser/user-control` (state), `/take` and `/release`, each with `{ tabId }` except the
 state, and each answering with the held tab ids. While a person holds a tab, the owning agent's
-browser tool calls on it wait until the release. The host refuses a take while a secret request is
-active on the tab, and releases the holds of a session when it ends. Each change sends
-`browser-user-control-changed { tabIds }`.
+browser tool calls on it wait until the release, for at most 10 minutes. The host refuses a take while
+a secret request is active on the tab, and releases the holds of a session when it ends. Each change
+sends `browser-user-control-changed { tabIds }`.
 
 `browser-teach-v1` (protocol 9 only) lets a member show a task in an agent's tab that they can see:
 `POST /v1/browser/teach/start` (`{ tabId }`, answers `{}`) takes the tab for the member and starts
