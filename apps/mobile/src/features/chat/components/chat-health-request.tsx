@@ -11,11 +11,15 @@ import { type ConversationUiBlock, UI_HEALTH_FIELD_ID } from "@openbot/contracts
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Linking, View } from "react-native";
 import { useChatCardSurface } from "@/features/chat/components/chat-bubble-fill";
 import type { QuestionPromptController } from "@/features/chat/components/use-question-prompt";
-import { setHealthAlwaysAllowed, useHealthAlwaysAllowed } from "@/features/chat/model/health-always-allowed";
+import {
+  type HealthAccess,
+  setHealthAlwaysAllowed,
+  useHealthAlwaysAllowed,
+} from "@/features/chat/model/health-always-allowed";
 import { answerHealthRequest, healthAvailable, writtenHealthAnswer } from "@/features/chat/model/health-request";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
@@ -82,6 +86,16 @@ const UNIT_LABEL = {
   min: "mobile.chat.healthRequest.unit.min",
 } as const satisfies Record<HealthUnit, string>;
 
+const AGENT_CHOICE_LABEL = {
+  read: "mobile.chat.healthRequest.alwaysAllowedRead",
+  write: "mobile.chat.healthRequest.alwaysAllowedWrite",
+} as const satisfies Record<HealthAccess, MobileTextKey>;
+
+const ROUTINE_CHOICE_LABEL = {
+  read: "mobile.chat.healthRequest.alwaysAllowedRoutineRead",
+  write: "mobile.chat.healthRequest.alwaysAllowedRoutineWrite",
+} as const satisfies Record<HealthAccess, MobileTextKey>;
+
 const DAY = { month: "short", day: "numeric" } as const;
 const MOMENT = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" } as const;
 
@@ -144,6 +158,101 @@ function HealthRequestIcon({ answered, color }: { answered: boolean; color: stri
   );
 }
 
+export function ChatHealthRequestLoading({
+  prompt,
+  controller,
+  canSend,
+  onActivate,
+  onLoad,
+}: {
+  prompt: ConversationQuestionPrompt;
+  controller?: QuestionPromptController | undefined;
+  canSend: boolean;
+  onActivate?: (() => void) | undefined;
+  onLoad?: ((byUser: boolean) => Promise<void>) | undefined;
+}) {
+  const { t } = useText();
+  const card = useChatCardSurface();
+  const muted = useThemeColor("muted");
+  const [load, setLoad] = useState<"loading" | "done" | "failed">(onLoad ? "loading" : "done");
+  const onLoadRef = useRef(onLoad);
+  onLoadRef.current = onLoad;
+  const reload = useCallback((byUser: boolean) => {
+    const run = onLoadRef.current;
+    if (!run) return;
+    setLoad("loading");
+    void run(byUser).then(
+      () => setLoad("done"),
+      () => setLoad("failed"),
+    );
+  }, []);
+  useEffect(() => reload(false), [reload]);
+  const resolution = prompt.resolution ?? controller?.resolution ?? null;
+  const open = !resolution && Boolean(controller?.question);
+  const busy = Boolean(controller?.disabled) || !canSend;
+
+  return (
+    <View className="w-full gap-2.5" accessibilityLabel={t("mobile.chat.question.form")}>
+      <View
+        className={`max-w-[92%] flex-row items-start gap-3 self-start rounded-[20px] ${card.fillClass} px-4 py-3`}
+        style={card.style}
+      >
+        <HealthRequestIcon answered={false} color={String(muted)} />
+        <View className="min-w-0 flex-1 gap-1">
+          <Typography type="body-xs" className="text-text-secondary">
+            {t("mobile.chat.healthRequest.appName")}
+          </Typography>
+          <Typography type="body-xs" className="text-text-secondary" accessibilityLiveRegion="polite">
+            {t(
+              resolution
+                ? resolution.status === "expired"
+                  ? "mobile.chat.question.formExpired"
+                  : "mobile.chat.healthRequest.declined"
+                : load === "loading"
+                  ? "mobile.chat.healthRequest.loading"
+                  : load === "failed"
+                    ? "mobile.chat.history.loadFailed"
+                    : "mobile.chat.healthRequest.notLoaded",
+            )}
+          </Typography>
+        </View>
+      </View>
+      {open && controller ? (
+        <View className="flex-row flex-wrap gap-2">
+          {onLoad && load !== "loading" ? (
+            <Button size="sm" className="rounded-full" onPress={() => reload(true)}>
+              <Button.Label className="font-sans font-semibold">{t("common.tryAgain")}</Button.Label>
+            </Button>
+          ) : null}
+          <Button
+            size="sm"
+            variant="tertiary"
+            className="rounded-full"
+            isDisabled={busy}
+            onPress={() => {
+              void haptics.selection();
+              void controller.submit({});
+            }}
+          >
+            <Button.Label className="font-sans font-semibold">{t("mobile.chat.question.skip")}</Button.Label>
+          </Button>
+        </View>
+      ) : !resolution && onActivate ? (
+        <View className="flex-row">
+          <Button size="sm" variant="ghost" className="rounded-full" onPress={onActivate}>
+            <Button.Label>{t("mobile.chat.question.answerForm")}</Button.Label>
+          </Button>
+        </View>
+      ) : null}
+      {open && controller?.failedAnswers ? (
+        <Typography type="body-xs" accessibilityRole="alert">
+          {t("mobile.chat.question.sendFailed")}
+        </Typography>
+      ) : null}
+    </View>
+  );
+}
+
 function showDenied(): void {
   const { t } = currentText();
   Alert.alert(t("mobile.chat.healthRequest.deniedTitle"), t("mobile.chat.healthRequest.denied"), [
@@ -157,6 +266,8 @@ export function ChatHealthRequest({
   prompt,
   uiBlock,
   request,
+  agentId: chatAgentId,
+  routineId,
   controller,
   canSend,
   onActivate,
@@ -165,6 +276,8 @@ export function ChatHealthRequest({
   prompt: ConversationQuestionPrompt;
   uiBlock: ConversationUiBlock;
   request: UiBlockHealthRequest;
+  agentId: string | undefined;
+  routineId: string | undefined;
   controller?: QuestionPromptController | undefined;
   canSend: boolean;
   onActivate?: (() => void) | undefined;
@@ -172,10 +285,10 @@ export function ChatHealthRequest({
   const { t } = useText();
   const card = useChatCardSurface();
   const muted = useThemeColor("muted");
-  const agentId = controller?.agentId;
+  const agentId = controller?.agentId ?? chatAgentId;
   const access = request.action;
   const reads = access === "read";
-  const alwaysAllowed = useHealthAlwaysAllowed(serverId, agentId, access);
+  const alwaysAllowed = useHealthAlwaysAllowed(serverId, agentId, access, routineId);
   const appActive = useAppActive();
   const [available] = useState(healthAvailable);
   const [working, setWorking] = useState(false);
@@ -184,6 +297,7 @@ export function ChatHealthRequest({
   const resolution =
     prompt.resolution ?? controller?.resolution ?? (controller || onActivate ? null : { status: "expired" as const });
   const open = !resolution && Boolean(controller?.question);
+  const showsSavedChoice = routineId ? resolution?.status === "answered" : Boolean(controller?.resolution);
   const busy = working || Boolean(controller?.disabled);
   const savedAny = writtenHealthAnswer(serverId, controller?.messageId)?.saved ?? Boolean(uiBlock.state.outcome);
   const detail = resolution
@@ -217,7 +331,7 @@ export function ChatHealthRequest({
     if (!current || current.messageId !== messageId || current.disabled) return;
     if (outcome.status === "answered") {
       const sent = await current.submit({ [UI_HEALTH_FIELD_ID]: [outcome.text] });
-      if (sent && mode === "always") setHealthAlwaysAllowed(serverId, agentId, access, true);
+      if (sent && mode === "always") setHealthAlwaysAllowed(serverId, agentId, access, routineId, true);
       if (sent && outcome.denied && mode !== "automatic") showDenied();
       return;
     }
@@ -234,7 +348,7 @@ export function ChatHealthRequest({
     alwaysAllowed &&
     appActive &&
     canSend &&
-    Boolean(controller?.automaticAnswer) &&
+    (Boolean(routineId) || Boolean(controller?.automaticAnswer)) &&
     !controller?.disabled;
   useEffect(() => {
     if (!canAnswerAutomatically || automaticTried.current) return;
@@ -278,7 +392,9 @@ export function ChatHealthRequest({
               onPress={() => void answer("always")}
             >
               <Button.Label className="font-sans font-semibold">
-                {t("mobile.chat.healthRequest.alwaysAllow")}
+                {t(
+                  routineId ? "mobile.chat.healthRequest.alwaysAllowRoutine" : "mobile.chat.healthRequest.alwaysAllow",
+                )}
               </Button.Label>
             </Button>
           ) : null}
@@ -320,10 +436,10 @@ export function ChatHealthRequest({
           </Button>
         </View>
       ) : null}
-      {alwaysAllowed && agentId && controller?.resolution ? (
+      {alwaysAllowed && agentId && showsSavedChoice ? (
         <View className="flex-row flex-wrap items-center gap-2">
           <Typography type="body-xs" className="text-text-secondary">
-            {t(reads ? "mobile.chat.healthRequest.alwaysAllowedRead" : "mobile.chat.healthRequest.alwaysAllowedWrite")}
+            {t((routineId ? ROUTINE_CHOICE_LABEL : AGENT_CHOICE_LABEL)[access])}
           </Typography>
           <Button
             size="sm"
@@ -331,7 +447,7 @@ export function ChatHealthRequest({
             className="rounded-full"
             onPress={() => {
               void haptics.selection();
-              setHealthAlwaysAllowed(serverId, agentId, access, false);
+              setHealthAlwaysAllowed(serverId, agentId, access, routineId, false);
             }}
           >
             <Button.Label>{t("mobile.chat.healthRequest.askEveryTime")}</Button.Label>

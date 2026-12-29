@@ -1,8 +1,9 @@
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle, Switch } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { Show } from "solid-js";
-import { createCrmEnabled } from "../crm/crm-enabled";
+import { createHostSwitch } from "../../host-switch";
 import type { CrmHost } from "../crm/crm-port";
+import { createSwitchChoice } from "./switch-choice";
 
 export function ServerCrmSetting(props: {
   host: CrmHost;
@@ -10,7 +11,8 @@ export function ServerCrmSetting(props: {
   run: (key: string, action: () => Promise<void>) => Promise<boolean>;
 }) {
   const { t } = useText();
-  const crm = createCrmEnabled(() => props.host);
+  const crm = createHostSwitch(() => props.host);
+  const choice = createSwitchChoice(() => props.host);
   return (
     <Item>
       <ItemContent>
@@ -20,9 +22,12 @@ export function ServerCrmSetting(props: {
       <Show when={crm.enabled() !== undefined}>
         <ItemActions>
           <Switch
-            checked={crm.enabled() === true}
+            checked={choice.shown(crm.enabled() === true)}
             disabled={props.disabled}
-            onChange={(enabled) => void props.run("crm", () => crm.set(enabled))}
+            onChange={(enabled) => {
+              const host = props.host;
+              choice.choose(enabled, () => props.run("crm", () => crm.set(enabled, host)));
+            }}
             aria-labelledby="server-settings-crm-label"
           />
         </ItemActions>

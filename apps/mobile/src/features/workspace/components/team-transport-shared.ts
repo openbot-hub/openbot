@@ -27,7 +27,8 @@ import { referenceFrom } from "@openbot/user-errors";
 import * as Crypto from "expo-crypto";
 import { File } from "expo-file-system";
 import { supportLog, supportLogUrl } from "@/features/support/model/support-log";
-import { InactiveRequestError } from "@/features/workspace/model/pending-approvals";
+import { LargeFileRefusal } from "@/features/workspace/model/large-file-refusal";
+import { InactiveRequestError, RefusedActionError } from "@/features/workspace/model/pending-approvals";
 import { referencedError } from "@/features/workspace/model/referenced-error";
 import { uploadCancelled } from "@/features/workspace/model/upload-cancels";
 import { readFileBase64Part } from "@/shared/lib/read-file-base64";
@@ -35,7 +36,6 @@ import { currentText } from "@/shared/lib/text";
 
 export type RemoteTeamCommandInput =
   | { type: "connect"; hostId: string; hostPublicKey: string }
-  | { type: "disconnect" }
   | {
       type: "request";
       method: string;
@@ -48,7 +48,6 @@ export type RemoteTeamCommandInput =
 
 export function teamCommand(id: string, next: RemoteTeamCommandInput): RemoteTeamCommand {
   if (next.type === "connect") return { id, type: "connect", hostId: next.hostId, hostPublicKey: next.hostPublicKey };
-  if (next.type === "disconnect") return { id, type: "disconnect" };
   return {
     id,
     type: "request",
@@ -232,6 +231,15 @@ function liveVoiceErrorText(path: string, status: number, body: unknown): string
   return isDynamicRecord(body) && isString(body.error) && body.error ? body.error : null;
 }
 
+function refusesMemberAction(path: string, status: number | undefined, body: unknown): boolean {
+  return (
+    status === 403 &&
+    path === TEAM_API_ROUTES.respond.prompt &&
+    isDynamicRecord(body) &&
+    body.error === sourceText("error.backend.uiBlockActionNotAllowed")
+  );
+}
+
 function liveVoiceHostFailure(path: string, reference: string | undefined): string | null {
   return path === LIVE_VOICE_ROUTES.start && reference?.startsWith("host/500/")
     ? sourceText("error.voice.live.hostFailed")
@@ -260,6 +268,12 @@ export function settleTeamRequest<T>(
       "connection",
       `${request} -> ${result.status ?? "no status"} ${time}`,
     );
+  if (!result.ok && result.refusedFile)
+    throw new LargeFileRefusal(
+      result.error ?? sourceText("error.remote.attachmentTooLarge"),
+      result.refusedFile,
+      result.reference,
+    );
   if (!result.ok)
     throw referencedError(
       liveVoiceHostFailure(path, result.reference) ?? result.error ?? sourceText("error.remote.serverRequestFailed"),
@@ -277,6 +291,8 @@ export function settleTeamRequest<T>(
     throw new InactiveRequestError(currentText().t("mobile.workspace.error.approvalInactive"));
   if (result.status === 409 && method === "POST" && path === TEAM_API_ROUTES.respond.prompt)
     throw new InactiveRequestError(currentText().t("mobile.workspace.error.formUnavailable"));
+  if (refusesMemberAction(path, result.status, result.body))
+    throw new RefusedActionError(currentText().t("error.backend.uiBlockActionNotAllowed"));
   if (
     result.status === 409 &&
     method === "POST" &&

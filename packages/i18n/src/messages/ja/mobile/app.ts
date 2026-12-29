@@ -2,7 +2,6 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/app";
 
 export const messages = {
-  "mobile.app.route.scanQrCode": "QR コードをスキャン",
   "mobile.app.route.actionsNeeded": "必要な操作",
   "mobile.app.route.newChannel": "新しいチャンネル",
   "mobile.app.route.createAgent": "エージェントを作成",
@@ -14,11 +13,11 @@ export const messages = {
   "mobile.app.route.about": "情報",
   "mobile.app.route.support": "サポート",
   "mobile.app.route.supportLog": "サポートログ",
-  "mobile.app.route.hiddenChats": "非表示のチャット",
   "mobile.app.route.share": "共有",
   "mobile.app.route.deletedChannels": "削除したチャンネル",
   "mobile.app.route.cropPhoto": "移動と拡大縮小",
   "mobile.app.route.queuedMessages": "待機中のメッセージ",
+  "mobile.app.route.channelWaits": "待機中",
   "mobile.app.route.pinnedMessages": "ピン留めしたメッセージ",
   "mobile.app.route.thinking": "思考",
   "mobile.app.route.subagents": "サブエージェント",
@@ -93,4 +92,5 @@ export const messages = {
   "mobile.app.rate.feedbackThanks": "ありがとうございます。すべてのメッセージを読んでいます。",
   "mobile.app.rate.openFailed": "ページを開けませんでした。",
   "mobile.app.notification.unreadable": "新しい通知があります。OpenBot を開いて確認してください。",
+  "mobile.app.screenError.title": "この画面を開けませんでした",
 } as const satisfies PartialTranslation<typeof source>;

@@ -30,14 +30,17 @@ interface ScreenAskOptions extends DesktopShortcutOptions {
   available: boolean;
   onShortcutRecording: (recording: boolean) => void;
   screen: Pick<Screen, "getDisplayNearestPoint" | "getCursorScreenPoint">;
+  hasScreenAccess: () => boolean;
   captureDisplay: (displayId: string) => Effect.Effect<ScreenAskImage, ScreenCaptureFailed>;
   getMainWindow: () => BrowserWindow | null;
   presentMainWindow: (window: BrowserWindow) => void;
   createWindow: (bounds: Rectangle) => BrowserWindow;
   loadWindow: (window: BrowserWindow) => Promise<void>;
   showInDock: (target: ScreenAskTarget, displayId: number) => boolean;
-  reportFailure: (reason: "permission" | "denied" | "capture" | "send") => void;
+  reportFailure: (reason: ScreenAskFailure) => void;
 }
+
+export type ScreenAskFailure = "permission" | "denied" | "capture" | "monitor" | "send";
 
 interface SelectionWindow {
   window: BrowserWindow;
@@ -50,6 +53,7 @@ interface SelectionWindow {
   abort: AbortController;
   target: ScreenAskTarget | null;
   opened: boolean;
+  openedByShortcut: boolean;
   shown: boolean;
   deadline: ReturnType<typeof setTimeout> | undefined;
 }
@@ -69,9 +73,10 @@ function relativeWorkArea({ bounds, workArea }: Display): Rectangle {
   return { ...workArea, x: Math.max(0, workArea.x - bounds.x), y: Math.max(0, workArea.y - bounds.y) };
 }
 
-function failureReason(reason: string): "permission" | "denied" | "capture" {
+function failureReason(reason: string): ScreenAskFailure {
   if (reason === sourceText("error.agent.screenCapturePermissionMissing")) return "permission";
-  return reason === sourceText("error.agent.screenCaptureDenied") ? "denied" : "capture";
+  if (reason === sourceText("error.agent.screenCaptureDenied")) return "denied";
+  return reason === sourceText("error.agent.screenCaptureMonitorUnknown") ? "monitor" : "capture";
 }
 
 export class ScreenAskWindowController {
@@ -84,16 +89,30 @@ export class ScreenAskWindowController {
   #standby: ReturnType<typeof setTimeout> | undefined;
   #used = false;
   #standbyFailed = false;
+  #accessHelpShown = false;
   #destroyed = false;
   readonly #followed = new WeakSet<BrowserWindow>();
 
   constructor(options: ScreenAskOptions) {
     this.#options = options;
     this.#shortcut = new DesktopShortcut(options, () => {
-      if (this.#selection?.sending) return;
-      if (this.#selection?.opened && !this.#selection.target) this.close();
-      else this.open();
+      if (process.platform === "darwin") setImmediate(() => this.#pressShortcut());
+      else this.#pressShortcut();
     });
+  }
+
+  #pressShortcut(): void {
+    if (this.#selection?.sending) return;
+    if (this.#selection?.opened && !this.#selection.target) {
+      this.close();
+      return;
+    }
+    if (this.#shortcut.releaseIfHeldByAnotherApp()) {
+      sendToRenderer(this.#options.getMainWindow(), IPC_ENDPOINTS.screenAsk.shortcutTaken);
+      return;
+    }
+    if (this.#options.hasScreenAccess()) this.#accessHelpShown = false;
+    if (!this.#accessHelpShown) this.open(undefined, true);
   }
 
   get rendererId(): number | undefined {
@@ -165,7 +184,7 @@ export class ScreenAskWindowController {
     return this.#shortcut.configure(shortcut);
   }
 
-  open(target?: ChatWindowTarget): void {
+  open(target?: ChatWindowTarget, byShortcut = false): void {
     const workspace = this.#workspace;
     if (!this.available || !workspace) return;
     if (
@@ -179,14 +198,14 @@ export class ScreenAskWindowController {
     }
     if (this.#selection?.opened) this.close();
     try {
-      this.#start({ ...workspace, agentId: target?.agentId ?? workspace.agentId });
+      this.#start({ ...workspace, agentId: target?.agentId ?? workspace.agentId }, byShortcut);
     } catch {
       this.close();
       this.#options.reportFailure("capture");
     }
   }
 
-  #start(workspace: ScreenAskWorkspace): void {
+  #start(workspace: ScreenAskWorkspace, byShortcut: boolean): void {
     if (this.#draft?.serverId !== workspace.serverId || this.#draft.agentId !== workspace.agentId) this.#clearDraft();
     this.#cancelStandby();
     this.#used = true;
@@ -197,6 +216,7 @@ export class ScreenAskWindowController {
     const entry = standby && sameDisplay(standby.display, display) ? standby : this.#prepare(display);
     entry.display = display;
     entry.opened = true;
+    entry.openedByShortcut = byShortcut;
     entry.deadline = setTimeout(() => this.#fail(entry, "capture"), STARTUP_LIMIT_MS);
     void Effect.runPromise(this.#capture(entry, workspace), { signal: entry.abort.signal }).catch(() =>
       this.#fail(entry, "capture"),
@@ -219,6 +239,7 @@ export class ScreenAskWindowController {
       abort: new AbortController(),
       target: null,
       opened: false,
+      openedByShortcut: false,
       shown: false,
       deadline: undefined,
     };
@@ -274,9 +295,10 @@ export class ScreenAskWindowController {
     );
   }
 
-  #fail(entry: SelectionWindow, reason: "permission" | "denied" | "capture"): void {
+  #fail(entry: SelectionWindow, reason: ScreenAskFailure): void {
     if (this.#selection !== entry) return;
     if (!entry.opened) this.#standbyFailed = true;
+    if (reason === "permission" && entry.openedByShortcut) this.#accessHelpShown = true;
     this.close();
     if (entry.opened) this.#options.reportFailure(reason);
   }
