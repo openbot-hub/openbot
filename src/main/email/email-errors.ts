@@ -354,11 +354,14 @@ function refusedPart(record: FailureRecord, envelope: SendEnvelope): EmailErrorC
   return recipientText ? "recipient-refused" : "message-refused";
 }
 
-function sendRefusal(cause: unknown, envelope: SendEnvelope): EmailErrorCode | null {
+function sendRefusal(cause: unknown, envelope: SendEnvelope, dataSent: boolean): EmailErrorCode | null {
   for (const record of causeChain(cause)) {
     const reply = Number(record.responseCode);
-    if (!SEND_STEPS.has(record.command) || !Number.isInteger(reply)) continue;
-    if (reply < 400 || reply >= 600) continue;
+    if (!Number.isInteger(reply) || reply < 400 || reply >= 600) continue;
+    if (!SEND_STEPS.has(record.command)) {
+      if (reply < 500 && !dataSent) return "busy";
+      continue;
+    }
     return reply < 500 || isThrottle(record) ? "busy" : refusedPart(record, envelope);
   }
   return null;
@@ -372,7 +375,7 @@ export function sendFailure(
 ): EmailError {
   const failure = mailFailure(cause, context);
   if (!UNCONFIRMED_SEND_CODES.has(failure.code)) return failure;
-  const refusal = sendRefusal(cause, envelope);
+  const refusal = sendRefusal(cause, envelope, dataSent);
   if (refusal) return emailError(refusal);
   return dataSent ? emailError("maybe-sent") : failure;
 }

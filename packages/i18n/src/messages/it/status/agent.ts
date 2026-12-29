@@ -277,6 +277,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} ha risposto a questa domanda.",
   "status.agent.uiBlockClosedByMessage": "Chiuso da un nuovo messaggio",
   "status.agent.emailClosedByMessage": "L'email non è stata inviata. Chiuso da un nuovo messaggio.",
+  "status.agent.emailNotSent": "OpenBot non ha inviato questa email. {reason}",
   "status.agent.vaultPasswordNotSaved": "Password non salvata nel Vault: {name}",
   "status.agent.apiKeyScope.label": "Salva per",
   "status.agent.apiKeyScope.vault": "Tutti gli agenti (Vault)",
@@ -291,6 +292,9 @@ export const messages = {
   "status.agent.health.submit": "Invia",
   "status.agent.health.shared": "Dati sulla salute condivisi",
   "status.agent.health.saved": "Salvato in Salute",
+  "status.agent.health.lateDenied": "Non consentito in Salute: {entries}",
+  "status.agent.health.lateFailed": "Non salvato in Salute: {entries}",
+  "status.agent.health.lateTyped": "Ho scritto una risposta nella scheda. Chiedimela in questa chat.",
   "status.agent.nextStepContinues":
     "L'agente si è fermato prima del passaggio successivo. Continua ({current} di {limit}).",
   "status.agent.planContinues": "Il piano ha passaggi aperti. L'agente continua ({current} di {limit}).",

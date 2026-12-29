@@ -482,7 +482,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "Impossibile caricare i limiti dei thread di questo server.",
   "server.settings.agentTaskLimit": "Thread in parallelo per agente",
   "server.settings.agentTaskLimitDescription":
-    "Quanti thread può eseguire contemporaneamente ogni agente senza un limite proprio.",
+    "Quanti thread può eseguire contemporaneamente ogni agente senza un limite proprio. Oltre 8, un agente può anche avviare da solo più thread.",
   "server.settings.agentTaskLimitDefault": "Predefinito ({count})",
   "server.settings.agentLimit": "Agenti su questo server",
   "server.settings.agentLimitDescription": {

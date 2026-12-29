@@ -54,7 +54,11 @@ const settings = (threadId) => ({ model: models.get(threadId), reasoningEffort: 
 const archivedPath = path.join(codexHome, "fake-archived.json");
 const archived = () => { try { return new Set(JSON.parse(fs.readFileSync(archivedPath, "utf8"))); } catch { return new Set(); } };
 const saveArchived = (threads) => fs.writeFileSync(archivedPath, JSON.stringify([...threads]));`,
-  cases: `    case "thread/read":
+  cases: `    case "initialize": {
+      const send = () => (control().holdSharedStart && params.clientInfo?.name === "openbot" ? setTimeout(send, 25) : reply(message, {}));
+      return send();
+    }
+    case "thread/read":
     case "turn/interrupt": return refuse(message);
     case "model/list": return reply(message, { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }, { model: "local-plain", defaultReasoningEffort: "none", supportedReasoningEfforts: [] }] });
     case "thread/start": {
@@ -206,6 +210,7 @@ interface Report {
   backgroundTerminal?: { thread: string; checksWhileHeld: number; releasedWhileHeld: boolean };
   race?: { thread: string; turnResumed: boolean; releasedAfterTurnEnd: boolean };
   voice?: { resumedWhileSpeaking: boolean; turnsBeforeHangup: number; reusedAfterHangup: boolean };
+  voiceAfterIdleStop?: { startedBeforeSharedCodex: boolean; sharedCodexStarting: boolean; next: ResumedTurn };
   transcribedVoice?: { resumes: number; turnsWhilePreparing: number; next: ResumedTurn };
   refreshedVoice?: { resumes: number; turnsWhilePreparing: number; next: ResumedTurn };
   limit?: {
@@ -303,6 +308,7 @@ const control = (value: {
   usage?: boolean;
   keepsLoaded?: boolean;
   refuseResume?: boolean;
+  holdSharedStart?: boolean;
 }) => writeFileSync(controlPath, JSON.stringify(value));
 const requested = (method: string, threadId: string, from = 0) =>
   protocol()
@@ -1038,6 +1044,30 @@ async function stopDuringStatusReads(): Promise<NonNullable<Report["statusReads"
   return { threadsWithUsage, stoppedDuringReads, next: await nextTurn(app, agentId, thread) };
 }
 
+async function callAfterIdleStop(): Promise<NonNullable<Report["voiceAfterIdleStop"]>> {
+  const { agentId, thread } = await createAgent(app, "Recall");
+  await waitFor("Codex to stop before the live voice call", () => !codexRuns());
+  control({ holdSharedStart: true });
+  const from = protocol().length;
+  const starting = runCauseEffect(app.agents.startLiveVoice({ agentId, sdp: "offer" }, null));
+  const startedBeforeSharedCodex = await waitFor(
+    "the live voice call to start before the shared Codex",
+    () =>
+      protocol()
+        .slice(from)
+        .some((line) => line.method === "thread/realtime/start"),
+    5_000,
+  ).catch(() => false);
+  const sharedCodexStarting =
+    protocol()
+      .slice(from)
+      .filter((line) => line.method === "initialize").length === 2;
+  control({});
+  const call = await starting;
+  await runCauseEffect(app.agents.stopLiveVoice(call.sessionId));
+  return { startedBeforeSharedCodex, sharedCodexStarting, next: await nextTurn(app, agentId, thread) };
+}
+
 control({});
 let app = await startApp({ releaseAfterMs: 300, idleLimit: 1 });
 const errors: Report["errors"] = [];
@@ -1192,6 +1222,7 @@ try {
   await runCauseEffect(app.agents.initialize());
   await waitFor("Codex to be ready for the status reads", () => app.agents.getStatus().phase === "ready");
   report.statusReads = await stopDuringStatusReads();
+  report.voiceAfterIdleStop = await callAfterIdleStop();
   errors.push(...app.errors);
   report.errors = errors;
 
@@ -1249,6 +1280,9 @@ try {
     report.statusReads.threadsWithUsage === 1 &&
     report.statusReads.stoppedDuringReads &&
     resumedCleanly(report.statusReads.next) &&
+    report.voiceAfterIdleStop.startedBeforeSharedCodex &&
+    report.voiceAfterIdleStop.sharedCodexStarting &&
+    resumedCleanly(report.voiceAfterIdleStop.next) &&
     errors.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

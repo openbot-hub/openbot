@@ -108,9 +108,11 @@ import {
 } from "electron";
 import { toAgentRemovalFailed } from "../backend/agent/agent-removal";
 import { pasteCodeLoginSupported } from "../backend/agent/cli-code-login";
+import { connectionCheck } from "../backend/agent/connection-check";
 import { toHostedSiteOperationFailed } from "../backend/agent/hosted-site-coordinator";
 import { toMcpGatewayFailed } from "../backend/agent/mcp-gateway";
 import { ProviderAccountStore } from "../backend/agent/provider-account-store";
+import { RESTART_STOPS_FILE } from "../backend/agent/restart-stops";
 import { routineRunAnswer } from "../backend/agent/routine-run-answer";
 import { toToolOperationFailed } from "../backend/agent/tool-operation";
 import { AgentApiKeys, apiKeyFailureLog } from "../backend/agent-api-keys";
@@ -152,6 +154,7 @@ import { slackDriver } from "../backend/messaging/slack/slack-driver";
 import { telegramDriver } from "../backend/messaging/telegram/telegram-driver";
 import { WhatsAppAgentRuntime, whatsAppAgentDriver } from "../backend/messaging/whatsapp-agent/whatsapp-agent-driver";
 import { microsoftSignIn } from "../backend/microsoft-mcp-sign-in";
+import { systemAddressLookup } from "../backend/network-address";
 import { OpenBotDatabase } from "../backend/openbot-database";
 import { openRouterToolOnlyModels } from "../backend/openrouter-tool-only-models";
 import { OPENBOT_VAULT_LOGIN_PREFIX, PASSWORD_MANAGER_BRANDS } from "../backend/password-vault";
@@ -257,7 +260,12 @@ import {
   backgroundCompactionControl,
   createBackgroundCompactionPreferenceStore,
 } from "./background-compaction-preference-store";
-import { agentOfFolder, listBackgroundProcesses, stopBackgroundProcess } from "./background-processes";
+import {
+  agentOfFolder,
+  endedAgentPrograms,
+  listBackgroundProcesses,
+  stopBackgroundProcess,
+} from "./background-processes";
 import { BillingDesktopService } from "./billing-service";
 import { managedBitwardenCli } from "./bitwarden-cli-installer";
 import { BitwardenConnectorService } from "./bitwarden-connector-service";
@@ -3159,6 +3167,11 @@ export async function createApplicationServices({
   if (!runsAsServer) configureGameEngineProtocol(gameEngine);
   const gameWebTest = new GameWebTest(gameEngine);
   const service: AgentService = new AgentService({
+    restartStops: {
+      file: join(app.getPath("userData"), RESTART_STOPS_FILE),
+      leftPrograms: () => hostMemory?.leftPrograms() ?? [],
+      endedPrograms: (programs) => endedAgentPrograms(programs, service.listAgents()),
+    },
     meet: {
       browser,
       models: meetModels,
@@ -3170,6 +3183,7 @@ export async function createApplicationServices({
     browser,
     usageReportWorkerPath: join(__dirname, "usage-report-worker.js"),
     conversationSearch,
+    connection: connectionCheck(systemAddressLookup, resolveSessionProxy),
     finishCheck: true,
     cacheExpiryCompaction: () => cacheExpiryCompaction.get().enabled,
     backgroundCompaction: () => backgroundCompaction.get().enabled,

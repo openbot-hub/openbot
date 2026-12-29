@@ -498,7 +498,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "Geen limiet",
   "server.settings.turnLimitsLoadFailed": "Kan de threadlimieten van deze server niet laden.",
   "server.settings.agentTaskLimit": "Parallelle threads per agent",
-  "server.settings.agentTaskLimitDescription": "Hoeveel threads elke agent zonder eigen limiet tegelijk kan draaien.",
+  "server.settings.agentTaskLimitDescription":
+    "Hoeveel threads elke agent zonder eigen limiet tegelijk kan draaien. Boven 8 kan een agent ook zelf meer threads starten.",
   "server.settings.agentTaskLimitDefault": "Standaard ({count})",
   "server.settings.agentLimit": "Agents op deze server",
   "server.settings.agentLimitDescription": {

@@ -59,6 +59,8 @@ const profileFields = {
     .describe(`Color, only ${AVATAR_HUE_CHOICES}. Else use the nearest.`),
 };
 
+const providerAccountId = z.string().refine(isProviderAccountId, "Use an account id from list_models.");
+
 export const createAgentToolSchema = z
   .object({
     ...profileFields,
@@ -83,6 +85,11 @@ export const createAgentToolSchema = z
         "Effort from list_models. Omit for your effort if the new agent gets your model, else the model default.",
       )
       .optional(),
+    providerAccountId: providerAccountId
+      .describe(
+        "Account id from list_models, of provider or else your provider. Omit for your account with your model, else the provider's own sign-in or pool.",
+      )
+      .optional(),
     folders: agentFoldersArgument
       .describe(
         "Absolute paths of folders on the computer that runs OpenBot that the new agent can change. The owner approves them on a card.",
@@ -103,8 +110,6 @@ export const listModelsToolSchema = z
       .optional(),
   })
   .strict();
-
-const providerAccountId = z.string().refine(isProviderAccountId, "Use an account id from list_models.");
 
 const backupModelFields = {
   provider: z.string().refine(isAgentProvider, "Use a provider from list_models."),

@@ -231,6 +231,7 @@ import {
   decodeAgentDefaults,
   decodeAgentImportSkill,
   decodeAgentMemoryLimitPreference,
+  decodeAgentPictureRequest,
   decodeAnalyticsPreference,
   decodeAppAppearancePreference,
   decodeAppBehaviorPreference,
@@ -2081,6 +2082,8 @@ const openbotApi: OpenBotDesktopApi = {
     followUpsOpened: decodeFollowUpsOpenedEvent,
     followUpsNotice: decodeFollowUpsOpenedEvent,
     workflowOpened: decodeWorkflowNotificationOpenedEvent,
+    agentPictureRequested: decodeAgentPictureRequest,
+    answerAgentPicture: decodeVoid,
   }),
   maintenance: bridgeGroup(IPC_ENDPOINTS.maintenance, {
     exportData: decodeExportResult,

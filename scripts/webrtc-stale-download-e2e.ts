@@ -4,7 +4,11 @@ import { EventEmitter } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeTeamProtocolV2FileControlFrame, encodeTeamProtocolV2Frame } from "@openbot/contracts/team-protocol/v2";
+import {
+  decodeTeamProtocolV2FileChunk,
+  decodeTeamProtocolV2FileControlFrame,
+  encodeTeamProtocolV2Frame,
+} from "@openbot/contracts/team-protocol/v2";
 import { Effect, Result } from "effect";
 import { createRemoteFileReceiver } from "../packages/team-client/src/file-download";
 import { MOBILE_ATTACHMENT_BYTES } from "../packages/team-client/src/file-upload";
@@ -25,6 +29,16 @@ const STOPPED_REQUEST = "request-stopped";
 const REPEATED_RESUMED_CHUNK = 5;
 const FAILED_RESUMED_CHUNK = 10;
 const HOST_RESUME_MILLISECONDS = 30_000;
+const LEFT_AFTER_CHUNKS = 40;
+const LEFT_CASE_DEADLINE_MS = 15_000;
+const CHUNKS_SENT_BEFORE_CANCEL_ARRIVES = 3;
+
+interface LeftDownloadReport {
+  leftResult: string;
+  leftChunksSent: number;
+  retryResult: string;
+  retryBytesEqual: boolean;
+}
 
 interface StaleDownloadReport {
   status: "failed" | "passed";
@@ -40,6 +54,9 @@ interface StaleDownloadReport {
   resumedResult: string | null;
   resumedBytesEqual: boolean;
   stoppedResult: string | null;
+  left: Record<string, LeftDownloadReport>;
+  answeredFirstBytesEqual: boolean;
+  otherRequestEndedBytesEqual: boolean;
   phoneErrors: string[];
   error?: string;
 }
@@ -58,20 +75,26 @@ const report: StaleDownloadReport = {
   resumedResult: null,
   resumedBytesEqual: false,
   stoppedResult: null,
+  left: {},
+  answeredFirstBytesEqual: false,
+  otherRequestEndedBytesEqual: false,
   phoneErrors: [],
 };
 
 class HostBridge extends EventEmitter<BridgeEvents> {
   deliver: (data: string | ArrayBuffer) => void = () => {};
+  settled: (() => Promise<void>) | null = null;
   chunkFate: () => "deliver" | "refuse" | "repeat" = () => "deliver";
   readonly send: TeamWebRtcBridge["send"] = (_peerId, _channel, data) => {
     const fate = typeof data === "string" ? "deliver" : this.chunkFate();
     if (fate === "refuse")
       return Effect.fail(new RemoteWorkflowError({ cause: new Error("The channel did not take the frame.") }));
-    return Effect.sync(() => {
+    const { settled } = this;
+    const delivered = Effect.sync(() => {
       this.deliver(data);
       if (fate === "repeat") this.deliver(data);
     });
+    return settled ? delivered.pipe(Effect.andThen(Effect.promise(settled))) : delivered;
   };
   readonly disconnectPeer: TeamWebRtcBridge["disconnectPeer"] = () => Effect.void;
 }
@@ -121,6 +144,122 @@ const target = {
 };
 const savedBytesEqual = (file: { base64: string } | { file: { size: number } }) =>
   "file" in file && file.file.size === FILE_BYTES && Buffer.from(written.join(""), "base64").equals(Buffer.from(bytes));
+const sendFile = (name: string, requestId: string | undefined) =>
+  Effect.runPromise(
+    Effect.result(
+      host.sendStream(PHONE, { name, mimeType: MIME_TYPE, body: [bytes], expectedSize: FILE_BYTES, requestId }),
+    ),
+  );
+
+async function withinDeadline<T>(work: Promise<T>, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), LEFT_CASE_DEADLINE_MS);
+  });
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
+}
+
+async function leaveAndDownloadAgain(name: string, sendsRequestIds: boolean): Promise<LeftDownloadReport> {
+  const start = (requestId: string) => {
+    pendingRequests.add(requestId);
+    const release = phone.allow(FILE_BYTES, MIME_TYPE, target, requestId);
+    const end = () => {
+      pendingRequests.delete(requestId);
+      release();
+    };
+    return { end, sent: sendFile(`${requestId}.pdf`, sendsRequestIds ? requestId : undefined) };
+  };
+  written.length = 0;
+  const chunks = new Map<string, number>();
+  let leave = () => {};
+  const left = new Promise<void>((resolve) => {
+    leave = resolve;
+  });
+  let leftTransferId: string | null = null;
+  const deliver = bridge.deliver;
+  bridge.settled = () => phoneQueue;
+  bridge.deliver = (data) => {
+    deliver(data);
+    if (typeof data === "string") return;
+    const { transferId } = decodeTeamProtocolV2FileChunk(data);
+    leftTransferId ??= transferId;
+    const count = (chunks.get(transferId) ?? 0) + 1;
+    chunks.set(transferId, count);
+    if (transferId === leftTransferId && count === LEFT_AFTER_CHUNKS) leave();
+  };
+  try {
+    const first = start(`${name}-left`);
+    await left;
+    first.end();
+    const second = start(`${name}-retry`);
+    const retry = await withinDeadline(second.sent, `${name}: the download after the return did not finish.`);
+    const retryBytesEqual =
+      Result.isSuccess(retry) && savedBytesEqual(await Effect.runPromise(phone.take(retry.success.transferId)));
+    second.end();
+    return {
+      leftResult: describe(await first.sent),
+      leftChunksSent: chunks.get(leftTransferId ?? "") ?? 0,
+      retryResult: describe(retry),
+      retryBytesEqual,
+    };
+  } finally {
+    bridge.deliver = deliver;
+    bridge.settled = null;
+  }
+}
+
+async function downloadAnsweredBeforeItsLastFrame(): Promise<boolean> {
+  const requestId = "request-answered-first";
+  const deliver = bridge.deliver;
+  let deliverLastFrame = () => {};
+  written.length = 0;
+  pendingRequests.add(requestId);
+  const release = phone.allow(FILE_BYTES, MIME_TYPE, target, requestId);
+  bridge.deliver = (data) => {
+    if (typeof data === "string" && decodeTeamProtocolV2FileControlFrame(data).type === "file-complete")
+      deliverLastFrame = () => deliver(data);
+    else deliver(data);
+  };
+  try {
+    const sent = await sendFile("answered-first.pdf", requestId);
+    if (Result.isFailure(sent)) return false;
+    pendingRequests.delete(requestId);
+    const taken = Effect.runPromise(phone.take(sent.success.transferId));
+    deliverLastFrame();
+    return savedBytesEqual(await withinDeadline(taken, "The answered download did not finish."));
+  } finally {
+    release();
+    bridge.deliver = deliver;
+  }
+}
+
+async function downloadWhileAnotherRequestEnds(): Promise<boolean> {
+  const endOther = phone.allow(FILE_BYTES, MIME_TYPE, undefined, "request-other");
+  const release = phone.allow(FILE_BYTES, MIME_TYPE, undefined, "request-live");
+  const deliver = bridge.deliver;
+  let chunks = 0;
+  bridge.settled = () => phoneQueue;
+  bridge.deliver = (data) => {
+    deliver(data);
+    if (typeof data === "string") return;
+    chunks += 1;
+    if (chunks === LEFT_AFTER_CHUNKS) endOther();
+  };
+  try {
+    const sent = await withinDeadline(
+      sendFile("other-request-ended.pdf", undefined),
+      "The download did not finish after another request ended.",
+    );
+    if (Result.isFailure(sent)) return false;
+    const file = await Effect.runPromise(phone.take(sent.success.transferId));
+    return "base64" in file && Buffer.from(file.base64, "base64").equals(Buffer.from(bytes));
+  } finally {
+    release();
+    bridge.deliver = deliver;
+    bridge.settled = null;
+  }
+}
+
 const describe = (result: Result.Result<unknown, { cause: unknown }>) =>
   Result.isSuccess(result)
     ? "delivered"
@@ -264,6 +403,11 @@ try {
   report.stoppedResult = describe(stopped);
   releaseStopped();
 
+  report.left.requestIds = await leaveAndDownloadAgain("request-ids", true);
+  report.left.noRequestIds = await leaveAndDownloadAgain("no-request-ids", false);
+  report.answeredFirstBytesEqual = await downloadAnsweredBeforeItsLastFrame();
+  report.otherRequestEndedBytesEqual = await downloadWhileAnotherRequestEnds();
+
   assert.ok(report.staleOpensSent >= 2, "The host must send the stale file-open again after the reconnect.");
   assert.equal(report.retryResult, "delivered", "The retried download must not lose its place to the stale one.");
   assert.ok(report.retryBytesEqual, "The phone must save the same bytes for the retried download.");
@@ -282,6 +426,24 @@ try {
     report.stoppedResult,
     "The attachment download is no longer active.",
     "The phone must not resume a download that it stopped.",
+  );
+  for (const [hostKind, result] of Object.entries(report.left)) {
+    assert.equal(result.retryResult, "delivered", `${hostKind}: the download after the return must finish.`);
+    assert.ok(result.retryBytesEqual, `${hostKind}: the left download must not write to the new file.`);
+    assert.equal(
+      result.leftResult,
+      "The attachment download is no longer active.",
+      `${hostKind}: the phone must stop the download that it left.`,
+    );
+    assert.ok(
+      result.leftChunksSent <= LEFT_AFTER_CHUNKS + CHUNKS_SENT_BEFORE_CANCEL_ARRIVES,
+      `${hostKind}: the host must stop at the cancel, but it sent ${result.leftChunksSent} chunks.`,
+    );
+  }
+  assert.ok(report.answeredFirstBytesEqual, "A download must finish when the answer arrives before its last frame.");
+  assert.ok(
+    report.otherRequestEndedBytesEqual,
+    "An old host's download must finish when another request ends during it.",
   );
   assert.deepEqual(report.phoneErrors, [], "The phone must not fail a frame.");
   report.status = "passed";

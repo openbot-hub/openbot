@@ -912,6 +912,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     return [...new Set(Array.from(this.#linuxSandboxCommands.values(), (running) => running.threadId))];
   }
 
+  unfinishedWorkThreads(): string[] {
+    return this.backgroundWorkThreads();
+  }
+
   #endLateCommands(threadId: string, commands: ReadonlyMap<string, string | null>): void {
     Effect.runFork(
       this.#endCommands(threadId, commands).pipe(

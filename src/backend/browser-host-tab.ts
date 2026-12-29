@@ -79,6 +79,7 @@ export interface BrowserHostTab {
   checkOrigin?: string;
   checkAfterTakeover?: string;
   untriedCheckOrigin?: string | undefined;
+  untriedPicture?: boolean;
   triedCheckOrigin?: string | undefined;
   siteRecall?: { turnId: string; host: string };
   preview?: (BrowserPreviewPage & { frame: BrowserPreview }) | undefined;

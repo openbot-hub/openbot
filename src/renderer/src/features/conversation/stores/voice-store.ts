@@ -22,7 +22,7 @@ import {
   samplesToWav,
   startVoiceMeter as startLevelMeter,
 } from "@openbot/ui/voice-recording";
-import { liveSegmentEnd, steadyLiveText } from "@openbot/ui/voice-segments";
+import { keepsHeardWords, liveSegmentEnd, steadyLiveText } from "@openbot/ui/voice-segments";
 import { onCleanup } from "solid-js";
 import { desktopAnalytics } from "../../../analytics";
 import { unlockCompletionSound } from "../../../completion-sound";
@@ -63,10 +63,23 @@ interface LiveSegments {
   text: string;
   heardText: string;
   shownText: string;
+  onePassSamples: number;
 }
 
-function noLiveSegments(): LiveSegments {
-  return { samples: 0, text: "", heardText: "", shownText: "" };
+function noLiveSegments(onePassSamples = 0): LiveSegments {
+  return { samples: 0, text: "", heardText: "", shownText: "", onePassSamples };
+}
+
+async function onePassText(
+  voice: ConversationRuntime["voice"],
+  samples: Float32Array,
+  segments: LiveSegments,
+  joinedText: string,
+): Promise<string> {
+  if (!joinedText || segments.samples === 0 || samples.length > segments.onePassSamples) return joinedText;
+  const whole = await voice.transcribe({ audio: samplesToWav(samples) }).catch(() => ({ text: "" }));
+  const wholeText = whole.text.trim();
+  return wholeText && keepsHeardWords(joinedText, wholeText) ? wholeText : joinedText;
 }
 
 export function usesUnsavedDefaultModel(settings: VoiceSettingsState, server: VoiceServerSettings | null): boolean {
@@ -220,6 +233,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     try {
       const voice = conversationRuntime(deps.props).voice;
       let livePreview = true;
+      let onePassSamples = 0;
       let streamed = false;
       const [, modelStatus] = await Promise.all([
         Promise.all([voice.getSettings(), voice.getServer()]).then(([settings, server]) => {
@@ -227,6 +241,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
           const model = VOICE_MODELS.find((candidate) => candidate.id === settings.modelId);
           const own = server?.routes.dictation === true;
           livePreview = !own && (model?.livePreview ?? true);
+          onePassSamples = (model?.onePassSeconds ?? 0) * VOICE_AUDIO_LIMITS.sampleRate;
           usesDefaultParakeet = usesUnsavedDefaultModel(settings, server);
           streamed = !own && model?.kind === "cloud" && model.provider === "elevenlabs";
           if (!own && model?.kind === "local") showRunningDownload(voice, generation);
@@ -273,7 +288,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       resources.voiceServerId = serverId;
       resources.voiceThreadSend = false;
       resources.voiceChunks = [];
-      const segments = noLiveSegments();
+      const segments = noLiveSegments(onePassSamples);
       liveSegments = segments;
       let nextLiveTranscriptAt = 0;
       deps.setVoiceLiveTranscript(null);
@@ -585,7 +600,8 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
           earlierText: segments.text,
         };
         const rest = await voice.transcribe({ audio });
-        result = { text: joinTranscriptText(segments.text, rest.text.trim()) };
+        const joinedText = joinTranscriptText(segments.text, rest.text.trim());
+        result = { text: await onePassText(voice, samples, segments, joinedText) };
       }
       if (!result.text.trim()) {
         if (retryable) retryable = { ...retryable, otherLanguage: await otherLanguageOffer(retryable) };

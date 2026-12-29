@@ -314,6 +314,7 @@ import {
   EMAIL_TOOL_NAMES,
   type EmailToolContext,
   emailSendCardSpec,
+  emailSendFailure,
   writeWorkspaceFile,
 } from "./email-tool";
 import { handleExternalMemoryTool } from "./external-memory";
@@ -370,6 +371,7 @@ import {
   requestedRuntime,
   requestedToolModel,
   requestModels,
+  requireListedAccount,
   requireReasoningEffort,
   requireRunnableChange,
   requireRunnableProvider,
@@ -769,6 +771,8 @@ export interface OpenBotToolRouterHooks {
   hiddenModels(provider: AgentProvider): ReadonlySet<string> | undefined;
   agentModels(choice: Pick<AgentModelChoice, "provider" | "providerAccountId">): AgentModelOption[];
   poolModel?(provider: AgentProvider, model: string): AgentModelOption | undefined;
+  namedAccountModels(provider: AgentProvider, accountId: string): AgentModelOption[];
+  poolsAccount(provider: AgentProvider, accountId: string | undefined): boolean;
   providerAccounts: ProviderAccountRows;
   providerStatuses(): readonly ProviderStatusRow[];
   recheckMissingProviders(providers?: readonly AgentProvider[]): Effect.Effect<void>;
@@ -1956,6 +1960,9 @@ export class OpenBotToolRouter {
       );
     const prepared = params.tool === "read_health" ? healthReadRequest(params) : healthWriteRequest(params);
     if ("error" in prepared) return openBotToolFailure(`${prepared.error}\nCorrect the arguments and retry.`);
+    if (request.signal?.aborted || !client.running) return null;
+    const repeated = this.#attention.repeatedHealthCall(agentId, threadId, params.turnId, prepared.health);
+    if (repeated) return repeated;
     const spec = healthFormSpec(prepared.reason, prepared.health);
     if (!spec) return openBotToolFailure("OpenBot could not show this card. Use a shorter reason and retry.");
     this.#attention.surfaceUiBlock(client, request, { blockId: randomUUID(), spec, health: prepared.health });
@@ -2087,6 +2094,7 @@ export class OpenBotToolRouter {
           members: true,
           run: (responder) =>
             responder?.automatic ? this.#email.sendWithoutAsking(agentId, letter) : this.#email.send(letter),
+          failure: emailSendFailure,
           ...(automatic
             ? {}
             : {
@@ -4324,6 +4332,7 @@ export class OpenBotToolRouter {
           ...(phonePlaces.length > 0 ? { phonePlaces } : {}),
           next: found
             ? [
+                matches[0] && AGENT_CHANGED_SETTINGS.has(matches[0].id) ? CHANGE_OWN_MODEL_NOTE : "",
                 matches.length > 0
                   ? "No card shows yet. Choose the one setting that does what the user wants and call show_setting again with its id."
                   : "",
@@ -5704,10 +5713,22 @@ export class OpenBotToolRouter {
       const caller = this.#requireAgent(senderAgentId);
       const listed = this.#hooks.listModels();
       const statuses = this.#hooks.providerStatuses();
+      const omitsModel = args.provider === undefined && args.model === undefined;
+      const accountProvider = args.provider ?? caller.provider;
+      const accountId =
+        args.providerAccountId === undefined
+          ? undefined
+          : requireListedAccount(
+              accountProvider,
+              args.providerAccountId,
+              this.#hooks.providerAccounts(accountProvider),
+            );
       const sameAsCaller =
-        (args.provider === undefined || args.provider === caller.provider) && args.model === caller.model;
+        accountId === undefined &&
+        (args.provider === undefined || args.provider === caller.provider) &&
+        args.model === caller.model;
       const callerModel =
-        sameAsCaller || (args.provider === undefined && args.model === undefined)
+        sameAsCaller || (accountId === undefined && omitsModel)
           ? (this.#hooks
               .agentModels({ provider: caller.provider, providerAccountId: caller.providerAccountId })
               .find((model) => model.provider === caller.provider && model.id === caller.model) ?? null)
@@ -5716,8 +5737,10 @@ export class OpenBotToolRouter {
         sameAsCaller && callerModel
           ? callerModel
           : requestedToolModel(
-              args,
-              listed,
+              accountId === undefined
+                ? args
+                : { ...args, provider: accountProvider, model: omitsModel ? caller.model : args.model },
+              accountId === undefined ? listed : this.#hooks.namedAccountModels(accountProvider, accountId),
               statuses,
               (provider) => this.#hooks.hiddenModels(provider),
               () => this.#hooks.customEndpoints(),
@@ -5751,7 +5774,8 @@ export class OpenBotToolRouter {
       let folderNotes = folderPlan?.notes ?? [];
       let foldersAdded: string[] = [];
       const requested = named ?? inherited;
-      const reasoningEffort = args.reasoningEffort ?? (inherited ? caller.reasoningEffort : undefined);
+      const reasoningEffort = args.reasoningEffort ?? (omitsModel && requested ? caller.reasoningEffort : undefined);
+      const newAgentAccount = accountId ?? (callerAccount ? caller.providerAccountId : undefined);
       const lateEffort = requested === null ? args.reasoningEffort : undefined;
       const sectionId = this.#sidebarLayout?.getSnapshot().agentAssignments[senderAgentId] ?? null;
       const limits = teammateLimits(caller);
@@ -5775,7 +5799,7 @@ export class OpenBotToolRouter {
                   provider: requested.provider,
                   model: requested.id,
                   ...(reasoningEffort ? { reasoningEffort } : {}),
-                  ...(callerAccount && caller.providerAccountId ? { providerAccountId: caller.providerAccountId } : {}),
+                  ...(newAgentAccount ? { providerAccountId: newAgentAccount } : {}),
                 }
               : {}),
           },
@@ -5808,14 +5832,19 @@ export class OpenBotToolRouter {
                 folderNotes = [...folderNotes, ...granted.notes];
               }
               const configured = this.#store.get(agent.id) ?? agent;
-              if (args.title === undefined && lateEffort === undefined && Object.keys(limits).length === 0)
+              const pin =
+                accountId !== undefined && this.#hooks.poolsAccount(agent.provider, accountId)
+                  ? { pinnedAccountId: accountId }
+                  : {};
+              const settings = { ...limits, ...pin };
+              if (args.title === undefined && lateEffort === undefined && Object.keys(settings).length === 0)
                 return configured;
               return yield* this.#store
                 .updateAgent({
                   agentId: agent.id,
                   ...(args.title === undefined ? {} : { title: args.title }),
                   ...(lateEffort === undefined ? {} : { reasoningEffort: lateEffort }),
-                  ...limits,
+                  ...settings,
                 })
                 .pipe(toToolOperationFailed);
             }).pipe(Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause })))),
@@ -6382,10 +6411,9 @@ export class OpenBotToolRouter {
                   .continueForTeammate(threadAgentId, continuedTaskId, sentTaskId, enqueue)
                   .pipe(toToolOperationFailed)
               : null;
-      if (started?.status === "busy" || started?.status === "full")
-        return openBotToolFailure(
-          (newThreadTitle === undefined ? TEAMMATE_FOLLOW_UP_REFUSED : TEAMMATE_THREAD_REFUSED)[started.status],
-        );
+      const refused = newThreadTitle === undefined ? TEAMMATE_FOLLOW_UP_REFUSED : TEAMMATE_THREAD_REFUSED;
+      if (started?.status === "busy") return openBotToolFailure(refused.busy(started.limit));
+      if (started?.status === "full") return openBotToolFailure(refused.full);
       const { receipt, repeated } = started?.status === "started" ? started.receipt : yield* enqueue(taskId);
       const thread =
         started?.status === "started" ? { thread: { taskId: started.taskId, note: TEAMMATE_THREAD_NOTE } } : {};
@@ -6468,12 +6496,14 @@ const TEAMMATE_THREAD_UNREADABLE =
   "This thread belongs to the teammate that you gave the work to, so you cannot read it. Its result comes back to you by itself, often only after this turn ends, so do not check for it: finish the work that does not need it, then end your turn. To continue the thread, reply to its result with replyToMessageId.";
 
 const TEAMMATE_FOLLOW_UP_REFUSED = {
-  busy: "The recipient already has 8 unfinished threads, so this follow-up was not sent. Send it when one of them ends.",
+  busy: (limit: number) =>
+    `The recipient already has ${limit} unfinished threads, so this follow-up was not sent. Send it when one of them ends.`,
   full: "The thread is archived and the recipient has no room to open it again, so this follow-up was not sent. Tell the user, who can archive another thread of the recipient.",
 } as const;
 
 const TEAMMATE_THREAD_REFUSED = {
-  busy: "The recipient already has 8 unfinished threads, so no thread started and nothing was sent. Send this work when one of them ends, or send it without newThreadTitle to the recipient's main chat.",
+  busy: (limit: number) =>
+    `The recipient already has ${limit} unfinished threads, so no thread started and nothing was sent. Send this work when one of them ends, or send it without newThreadTitle to the recipient's main chat.`,
   full: "The recipient has no room for a new thread, so no thread started and nothing was sent. Send the work without newThreadTitle to the recipient's main chat.",
 } as const;
 
@@ -6504,6 +6534,11 @@ const LOW_MEMORY_NOTE =
 
 const THREAD_LIMIT_NOTE =
   'OpenBot already runs as many threads as its limit allows, so the message waits. It starts by itself when a thread ends, so do not send it again. Your turn uses one of these threads: do not wait for the answer in this turn. If it is urgent, tell the user about the wait: the owner or an admin can raise "Threads at the same time" in the server settings.';
+
+const AGENT_CHANGED_SETTINGS: ReadonlySet<string> = new Set(["agent.model", "agent.backup-models"]);
+
+const CHANGE_OWN_MODEL_NOTE =
+  "You can change your own model, provider and backup models. When the user asks you to change them, show no card: call list_models, then update_profile with your id from read_agent. Show the card only when the user wants to change them by hand.";
 
 const MODEL_CHANGE_NOTE =
   "The recipient waits to change its model, provider or account, usually until its other work ends, such as a side thread. New messages wait for the change. The message starts by itself after it, so do not send it again. If it is urgent, tell the user about the wait: they can stop that work, or choose the recipient's current model again to cancel the change.";

@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { encodeHealthReadAnswer } from "@openbot/contracts/health";
 import {
   AGENT_PROVIDERS,
   type ChannelTask,
@@ -10,7 +11,7 @@ import {
   type WorkflowGraph,
   type WorkflowRunDetail,
 } from "@openbot/contracts/ipc";
-import { uiBlockAnswersFromResponse } from "@openbot/contracts/ui-blocks";
+import { UI_HEALTH_FIELD_ID, uiBlockAnswersFromResponse } from "@openbot/contracts/ui-blocks";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -62,6 +63,14 @@ const SECOND_TITLE = "Send the report?";
 const FOLLOW_UP_TITLE = "Delete the draft?";
 const KEEPS_WORKING = `${CARD_MARK} KEEP-WORKING`;
 const ASKS_TWICE = `${CARD_MARK} TWICE`;
+const ASKS_HEALTH = `${CARD_MARK} HEALTH`;
+const HEALTH_TITLE = "Share your steps?";
+const HEALTH_STEPS = 4321;
+const HEALTH_READ = {
+  reason: HEALTH_TITLE,
+  types: ["steps"],
+  start: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+};
 const ASKS_AGAIN = `${ASKS_TWICE} THEN-AGAIN`;
 const STEERED = "STEERED";
 const CARD_WAIT_REPLY = "I wait for your approval.";
@@ -131,6 +140,11 @@ const askWithCard = (threadId, turnId, [title, ...titles] = [${JSON.stringify(CA
   const block = { type: "confirm", title, actions: [{ id: "publish", label: "Publish" }] };
   write({ id, method: "item/tool/call", params: { threadId, turnId, callId: id, namespace: "openbot", tool: "ask_ui", arguments: { block } } });
 };
+const askHealth = (threadId, turnId, reply = "") => {
+  const id = "health-" + turnId;
+  waiting.set(id, { threadId, turnId, reasons: [], givesAnswer: false, healthReply: reply, reply: ${JSON.stringify(CARD_WAIT_REPLY)} });
+  write({ id, method: "item/tool/call", params: { threadId, turnId, callId: id, namespace: "openbot", tool: "read_health", arguments: ${JSON.stringify(HEALTH_READ)} } });
+};
 const reachLimit = (threadId, turnId) => {
   const error = { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded", additionalDetails: null };
   write({ method: "error", params: { threadId, turnId, error, willRetry: false } });
@@ -158,12 +172,14 @@ const answer = (message) => {
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       logTurn(text);
-      const newest = [${JSON.stringify(CARD_MARK)}, "> " + ${JSON.stringify(CARD_TITLE)}, "> " + ${JSON.stringify(FIRST_TITLE)}, "> " + ${JSON.stringify(SECOND_TITLE)}, "> " + ${JSON.stringify(FOLLOW_UP_TITLE)}, "Write the summary.", ${JSON.stringify(OTHER_MESSAGE)}]
+      const newest = [${JSON.stringify(CARD_MARK)}, "> " + ${JSON.stringify(CARD_TITLE)}, "> " + ${JSON.stringify(FIRST_TITLE)}, "> " + ${JSON.stringify(SECOND_TITLE)}, "> " + ${JSON.stringify(FOLLOW_UP_TITLE)}, "> " + ${JSON.stringify(HEALTH_TITLE)}, "Write the summary.", ${JSON.stringify(OTHER_MESSAGE)}]
         .map((mark) => ({ mark, at: text.lastIndexOf(mark) }))
         .sort((left, right) => right.at - left.at)[0];
       if (text.includes(${JSON.stringify(CARD_MARK)})) {
         const task = text.slice(newest.at);
         if (task.startsWith(${JSON.stringify(KEEPS_WORKING)})) return askWithCard(params.threadId, turnId, undefined, true);
+        if (task.startsWith(${JSON.stringify(ASKS_HEALTH)})) return askHealth(params.threadId, turnId);
+        if (newest.mark === "> " + ${JSON.stringify(HEALTH_TITLE)}) return askHealth(params.threadId, turnId, cardReply(text));
         if (task.startsWith(${JSON.stringify(ASKS_TWICE)})) return askWithCard(params.threadId, turnId, [${JSON.stringify(FIRST_TITLE)}, ${JSON.stringify(SECOND_TITLE)}]);
         if (newest.mark === ${JSON.stringify(CARD_MARK)}) return askWithCard(params.threadId, turnId);
         if (newest.mark === "> " + ${JSON.stringify(FIRST_TITLE)} && text.includes(${JSON.stringify(ASKS_AGAIN)})) return void setTimeout(() => askWithCard(params.threadId, turnId, [${JSON.stringify(FOLLOW_UP_TITLE)}]), 1500);
@@ -214,6 +230,7 @@ process.stdin.on("data", (chunk) => {
           return write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
         }
         if (turn.keepsWorking) return;
+        if (turn.healthReply && JSON.stringify(message.result).includes("${HEALTH_STEPS}")) return finish(turn.threadId, turn.turnId, turn.healthReply);
         if (turn.titles && turn.titles.length > 0) askWithCard(turn.threadId, turn.turnId, turn.titles);
         else if (turn.reasons.length > 0) callTool(turn.threadId, turn.turnId, turn.reasons);
         else finish(turn.threadId, turn.turnId, turn.reply || ${JSON.stringify(ANSWER)});
@@ -749,6 +766,24 @@ try {
   await runCauseEffect(agents.respondToPrompt({ requestId: skippedCard.requestId, answers: {} }));
   const skippedEnd = await skippedCard.ended();
   pass("Skip continues the run and tells the agent", continued(skippedEnd), JSON.stringify(skippedEnd));
+
+  const healthCard = await startCard("health card", ASKS_HEALTH);
+  const healthAnswer = encodeHealthReadAnswer({
+    timeZone: "UTC",
+    buckets: [HEALTH_READ.start.slice(0, 10)],
+    totals: { steps: [HEALTH_STEPS] },
+    ranges: {},
+    latest: {},
+  });
+  await runCauseEffect(
+    agents.respondToPrompt({ requestId: healthCard.requestId, answers: { [UI_HEALTH_FIELD_ID]: [healthAnswer] } }),
+  );
+  const healthEnd = await healthCard.ended();
+  pass(
+    "A late Apple Health answer continues the run, and the agent reads the values",
+    continued(healthEnd),
+    JSON.stringify(healthEnd),
+  );
 
   const messageCard = await startCard("message instead of an answer");
   await runCauseEffect(agents.sendMessage({ agentId: approver.id, text: OTHER_MESSAGE }));

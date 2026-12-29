@@ -51,6 +51,7 @@ const EARLIER_ANSWER_CHARACTERS = 2_000;
 const FORM_LINES = 10;
 const FORM_CHARACTERS = 800;
 const SHOWN_FILES = 20;
+const SHOWN_MESSAGES = 3;
 
 export const FinishCheckResult = Schema.Struct({
   verdict: Schema.Literals(["done", "continue", "user", "blocked", "waiting"]),
@@ -102,6 +103,7 @@ export interface FinishCheckInput {
   completedForms?: readonly string[];
   skippedForms?: readonly string[];
   shownFiles?: readonly string[];
+  shownMessages?: readonly string[];
   continuations: number;
   searched?: boolean;
   awaitsTeammate?: boolean;
@@ -599,6 +601,17 @@ function shownFileLines(files: readonly string[]): string[] {
   ];
 }
 
+function shownMessageLines(messages: readonly string[]): string[] {
+  if (messages.length === 0) return [];
+  return [
+    "",
+    "Messages that the agent already showed to the user in the chat during this request, before its last answer:",
+    ...messages
+      .slice(-SHOWN_MESSAGES)
+      .flatMap((text) => ["<shown-message>", answerPart(tagSafe(text.trim()), ANSWER_CHARACTERS), "</shown-message>"]),
+  ];
+}
+
 export function requestAttachmentLine(attachment: Pick<AttachmentSummary, "kind" | "name">): string {
   return `${attachment.kind === "image" ? "picture" : "file"}: ${attachment.name}`;
 }
@@ -697,13 +710,14 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
   const forms = completedFormLines(input.completedForms ?? []);
   const skipped = input.skippedForms ?? [];
   const files = shownFileLines(input.shownFiles ?? []);
+  const shownMessages = shownMessageLines(input.shownMessages ?? []);
   const attached = requestAttachmentLines(input.requestAttachments ?? []);
   const request = requestParts(input.request);
   const requestPartShown = request.some((text) => text.includes(REQUEST_MIDDLE_LEFT_OUT));
   const later = laterChatLines(input.later ?? []);
   const laterPartShown = later.some((line) => line.includes(LATER_MIDDLE_LEFT_OUT));
   const answer = answerPart(input.answer.trim(), ANSWER_CHARACTERS);
-  const partShown = answer.includes(MIDDLE_LEFT_OUT) || earlier.some((line) => line.includes(MIDDLE_LEFT_OUT));
+  const partShown = [answer, ...earlier, ...shownMessages].some((line) => line.includes(MIDDLE_LEFT_OUT));
   const resultsShortened = shownTools.some(
     (step) => !step.failed && step.result !== undefined && oneLine(step.result).length > resultLimit(step),
   );
@@ -824,6 +838,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
         ]
       : []),
     ...files,
+    ...shownMessages,
     "",
     ...(tools.length === 0
       ? ["The agent used no tools in its last turn."]
@@ -984,6 +999,11 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     ...(files.length > 0
       ? [
           "The user already has each file in <shown-files>, also when the answer text does not mention it. Do not tell the agent to attach, send, or show it again, also not in different words. A file that the answer gives for the request is the result of that request. Judge the other parts of the request as usual.",
+        ]
+      : []),
+    ...(shownMessages.length > 0
+      ? [
+          "The user already read each <shown-message>. An explanation, a comparison, a list, or a draft in it is given to the user, also when the last answer does not contain it: do not tell the agent to give, show, or repeat it, also not in different words. A sentence there that says what the agent will do is not proof that the agent did it. Judge the other parts of the request as usual.",
         ]
       : []),
     "",
