@@ -78,8 +78,8 @@ import {
   type AgentCliInfo,
   ANTIGRAVITY_UPDATE_ENV,
   antigravityTakesStateFolders,
-  COPILOT_ENV,
   cliPathEnvironment,
+  copilotEnvironment,
   kimiLoginArgs,
   resolveAntigravityCli,
   resolveClaudeCli,
@@ -124,9 +124,12 @@ import { acceptsConnections, isPublicAddress } from "./network-address";
 import { OPENCODE_ACCOUNT_MODELS_PLUGIN } from "./opencode-account-models-plugin";
 import {
   openCodeAgentDefaultsEnv,
+  openCodeKeyVariableValues,
   openCodeUserConfigFiles,
   openCodeUserConfigHasMediaSetup,
+  openCodeUserConfigSecrets,
   openCodeUserExperimental,
+  withoutSecretValues,
 } from "./opencode-agent-defaults";
 import {
   CUSTOM_ENDPOINT_SILENCE_MS,
@@ -160,6 +163,7 @@ import {
   readOpenCodeMediaProviders,
   readOpenCodeRefusal,
   readOpenCodeStoredKey,
+  readOpenCodeStoredSecrets,
   readOpenCodeTruncatedReplyTokens,
   readOpenCodeTurnUsage,
 } from "./opencode-usage";
@@ -723,6 +727,7 @@ interface ProviderModelCatalog {
   readonly relistWhileRunning?: true;
   readonly listFixedAtStart?: true;
   readonly accountListsFollowCli?: true;
+  readonly listFollowsProgram?: true;
   readonly emptyEffortsAreFixed?: true;
   modelName?(id: string): string | null;
   modelRank?(model: AgentModelOption): number;
@@ -1062,6 +1067,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       modelFields: serviceTierFields,
       relistWhileRunning: true,
       accountListsFollowCli: true,
+      listFollowsProgram: true,
     },
     resolveCli: resolveClaudeCli,
     createClient: (cli, requestTimeoutMs, context) =>
@@ -1271,10 +1277,24 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         },
         savedKey: (modelId) =>
           Boolean(openCodeGoKey(context)) && (modelId?.toLowerCase().startsWith("opencode-go/") ?? false),
-        providerKeyStored: (provider) =>
-          Effect.runSync(hasOpenCodeProviderKey(provider, { ...process.env, ...context.agentEnvironment?.() })),
-        providerRefusal: (sessionId) =>
-          Effect.runSync(readOpenCodeRefusal(sessionId, { ...process.env, ...context.agentEnvironment?.() })),
+        providerKeyStored: (provider, cwd) => {
+          const env = { ...process.env, ...context.agentEnvironment?.() };
+          return (
+            Effect.runSync(hasOpenCodeProviderKey(provider, env)) ||
+            openCodeUserConfigSecrets(env, cwd).providersWithKey.has(provider)
+          );
+        },
+        providerRefusal: (sessionId, cwd) => {
+          const env = { ...process.env, ...context.agentEnvironment?.() };
+          const refusal = Effect.runSync(readOpenCodeRefusal(sessionId, env));
+          if (!refusal?.reason) return refusal;
+          const secrets = [
+            ...openCodeUserConfigSecrets(env, cwd).values,
+            ...Effect.runSync(readOpenCodeStoredSecrets(env)),
+            ...openCodeKeyVariableValues(env),
+          ];
+          return { ...refusal, reason: withoutSecretValues(refusal.reason, secrets) };
+        },
         truncatedReplyTokens: (sessionId) =>
           Effect.runSync(
             readOpenCodeTruncatedReplyTokens(sessionId, { ...process.env, ...context.agentEnvironment?.() }),
@@ -1631,19 +1651,19 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     id: "copilot",
     signIn: {
       kind: "cli-command",
-      command: { argv: ["login"], env: () => ({ ...COPILOT_ENV }), timeoutMs: CLI_LOGIN_TIMEOUT_MS },
+      command: { argv: ["login"], env: copilotEnvironment, timeoutMs: CLI_LOGIN_TIMEOUT_MS },
     },
     codeSignIn: {
       kind: "cli",
       flow: "device",
       command: {
         argv: ["login", "--device-code"],
-        env: () => ({ ...COPILOT_ENV }),
+        env: copilotEnvironment,
         timeoutMs: CLI_LOGIN_TIMEOUT_MS,
         closeInput: true,
       },
     },
-    signOut: { argv: COPILOT_ARGV, env: () => ({ ...COPILOT_ENV }), timeoutMs: 30_000, acpLogout: true },
+    signOut: { argv: COPILOT_ARGV, env: copilotEnvironment, timeoutMs: 30_000, acpLogout: true },
     signInFiles: () => [join(copilotHomeDirectory(), "config.json")],
     catalog: { modelFields: steeringFields, relistWhileRunning: true },
     resolveCli: resolveCopilotCli,
@@ -1653,7 +1673,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         provider: "copilot",
         flavor: COPILOT_ACP_FLAVOR,
         argv: COPILOT_ARGV,
-        env: { ...COPILOT_ENV },
+        env: copilotEnvironment(cli),
         ...(confinement
           ? {
               confine: (target) =>
@@ -1674,7 +1694,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         flavor: COPILOT_ACP_FLAVOR,
         argv: COPILOT_ARGV,
         profileGeneration: true,
-        env: { ...COPILOT_ENV },
+        env: copilotEnvironment(cli),
         signInMessage: sourceText("error.provider.copilotSignIn"),
         noModelsWhenSignedOut: true,
       }),

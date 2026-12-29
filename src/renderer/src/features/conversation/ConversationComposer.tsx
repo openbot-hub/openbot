@@ -782,6 +782,7 @@ export function ConversationComposer() {
                 items={items()}
                 title={channel ? t("chat.awaiting.subtasks") : undefined}
                 onDismiss={dismissAwaitingReplies}
+                canOpenAgent={props.canOpenAgent}
                 onOpenAgent={openWaitingAgent}
                 onOpenChannel={channel ? undefined : props.onOpenChannel}
                 onOpenThread={channel ? undefined : props.onSelectAgent}

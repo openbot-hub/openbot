@@ -15,6 +15,18 @@ import { waitFor as waitForLabel } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-background-command-e2e");
 const WAIT_MS = 60_000;
+const NO_UPDATE_TOOLS = {
+  type: "namespace",
+  name: "openbot",
+  tools: [
+    {
+      type: "function",
+      name: "routine_no_update",
+      description: "End the run with no message.",
+      inputSchema: { type: "object", properties: {} },
+    },
+  ],
+};
 
 interface LogEntry {
   event: string;
@@ -43,6 +55,7 @@ interface Report {
   };
   otherTurn?: { events: Seen[]; turnsStarted: number; listedWhileOpen: boolean; answeredWhileOpen: boolean };
   chatFiles?: { saved: Seen[]; savedLists: number; damaged: Seen[] };
+  selfWakes?: Record<string, { holdsProcess: boolean; sessionChecks: number }>;
   silentWake?: { events: Seen[] };
   answeredInNextTurn?: { events: Seen[]; waitsAfterTurn: boolean };
   ownReply?: { events: Seen[]; prompts: number; waitsAfterReply: boolean };
@@ -91,6 +104,7 @@ function record(client: AgentClient, thread: string): Seen[] {
 async function open(
   name: string,
   env: Record<string, string> = {},
+  dynamicTools: readonly object[] = [],
 ): Promise<{ client: AgentClient; log: string; thread: string }> {
   const executable = join(root, name, "bin", "antigravity");
   const log = join(root, name, "agent.jsonl");
@@ -105,11 +119,16 @@ async function open(
     NO_PROVIDER_CREDENTIALS,
   );
   clients.push(client);
-  client.on("request", (request) =>
-    client.respondError(request.id, { code: -32601, message: `The test does not answer ${request.method}.` }),
-  );
+  client.on("request", (request) => {
+    if (request.method === "item/tool/call" && getString(request.params, "tool") === "routine_no_update")
+      client.respond(request.id, {
+        success: true,
+        contentItems: [{ type: "inputText", text: JSON.stringify({ status: "quiet" }) }],
+      });
+    else client.respondError(request.id, { code: -32601, message: `The test does not answer ${request.method}.` });
+  });
   client.start();
-  const thread = await startThread(client, { cwd: root });
+  const thread = await startThread(client, { cwd: root, dynamicTools });
   return { client, log, thread };
 }
 
@@ -208,18 +227,48 @@ async function wakesFromChatFiles() {
   return { saved: saved.seen, savedLists, damaged: damaged.seen };
 }
 
-async function openHeld(name: string, ownChat = true, usageBefore = "") {
-  const { client, log, thread } = await open(`held-${name}`, {
-    FAKE_HOLD_PROMPT: "1",
-    FAKE_VERSION: "1.6.3",
-    FAKE_USAGE_BEFORE: usageBefore,
-  });
+async function waitsOnlyForWorkAfterPrompt() {
+  const chats = await Promise.all(
+    ["1.5.14", "1.5.15"].flatMap((version) =>
+      ["subagent", "timer", "daemon"].map(async (tool) => {
+        const name = `${tool}-${version}`;
+        const { client, log, thread } = await open(name, { FAKE_VERSION: version });
+        const seen = record(client, thread);
+        await startTurn(client, thread, true, tool);
+        await waitFor(() => completions(seen) === 1, `the ${name} turn completes`);
+        return { name, holds: version === "1.5.14" || tool === "daemon", client, log };
+      }),
+    ),
+  );
+  await Promise.all(
+    chats
+      .filter(({ holds }) => holds)
+      .map(({ name, log }) =>
+        waitFor(async () => (await lists(log)) > 1, `the ${name} chat is checked for a wake after its prompt`),
+      ),
+  );
+  const results: NonNullable<Report["selfWakes"]> = {};
+  report.selfWakes = results;
+  for (const { name, client, log } of chats)
+    results[name] = { holdsProcess: client.canReleaseProcess?.() === false, sessionChecks: await lists(log) };
+  for (const { name, holds } of chats) {
+    assert.equal(results[name]?.holdsProcess, holds, `Only work that outlives the prompt is held (${name}).`);
+    if (!holds) assert.equal(results[name]?.sessionChecks, 0, `An ended prompt leaves no work to wait for (${name}).`);
+  }
+}
+
+async function openHeld(name: string, ownChat = true, usageBefore = "", text = "linger", tools: object[] = []) {
+  const { client, log, thread } = await open(
+    `held-${name}`,
+    { FAKE_HOLD_PROMPT: "1", FAKE_VERSION: "1.6.3", FAKE_USAGE_BEFORE: usageBefore },
+    tools,
+  );
   const seen = record(client, thread);
   const usageTurns: string[] = [];
   client.on("notification", (notification: AppServerNotification) => {
     if (notification.method === "openbot/usage") usageTurns.push(getString(notification.params, "turnId") ?? "");
   });
-  const turnId = await startTurn(client, thread, ownChat);
+  const turnId = await startTurn(client, thread, ownChat, text);
   const entries = async (event: string) => (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === event);
   await waitFor(async () => (await entries("prompt")).length === 1, `the ${name} prompt reaches the agent`);
   const sessionId = (await entries("prompt"))[0]?.sessionId ?? "";
@@ -476,6 +525,43 @@ async function messageWhileAnswerStreams(): Promise<Seen[]> {
   return own.seen;
 }
 
+async function quietRunsDuringCommand(text: "quiet" | "quiet-silent"): Promise<Seen[]> {
+  const run = await openHeld(text, false, "", text, [NO_UPDATE_TOOLS]);
+  await run.turns(1);
+  assert.equal((await run.entries("answered")).length, 0, "A quiet run must end while its command holds the prompt.");
+  assert.deepEqual(run.client.backgroundWorkThreads?.(), [run.thread], "The command must keep the session open.");
+  await startTurn(run.client, run.thread, false, "quiet");
+  await run.turns(2);
+  assert.equal((await run.entries("answered")).length, 1, "The command of a quiet run must not hold the next run.");
+  await startTurn(run.client, run.thread, false, "answer");
+  await run.turns(3);
+  assert.equal((await run.entries("answered")).length, 2, "The command of a quiet run must not hold an answer.");
+  assert.equal(finalAnswers(run.seen).at(-1), "Answer to answer.");
+  assert.equal((await run.entries("cancel")).length, 0, "The command must run on.");
+  await run.signal("end");
+  await waitFor(async () => (await run.entries("answered")).length === 3, `the ${text} command ends`);
+  assert.deepEqual(
+    run.seen.filter((entry) => entry.method === "turn/completed").map((entry) => entry.status),
+    ["completed", "completed", "completed"],
+  );
+  assert.ok(!run.seen.some((entry) => entry.method === "background-work"));
+  return run.seen;
+}
+
+async function questionAfterQuietTurn(): Promise<Seen[]> {
+  const own = await openHeld("quiet-own-chat", true, "", "quiet", [NO_UPDATE_TOOLS]);
+  await own.turns(1);
+  assert.equal(await waits(own.client, own.thread), false, "A quiet turn must not show a wait.");
+  await startTurn(own.client, own.thread, true, "question");
+  await own.turns(2);
+  assert.equal(await waits(own.client, own.thread), true, "The chat must wait for the command after an answer.");
+  await own.signal("end");
+  await own.turns(3);
+  assert.deepEqual(finalAnswers(own.seen).slice(-2), ["Answer to question.", "The command finished by itself."]);
+  assert.equal(await waits(own.client, own.thread), false);
+  return own.seen;
+}
+
 async function teammateTurnDuringCommand(): Promise<Seen[]> {
   const own = await openHeld("teammate-turn");
   await own.turns(1);
@@ -729,9 +815,12 @@ try {
     lateRefusalDuringSlowAnswer: () => refusedMessageDuringSlowAnswer("refuse-late"),
     messageWhileAnswerStreams,
     teammateTurn: teammateTurnDuringCommand,
+    quietRun: () => quietRunsDuringCommand("quiet"),
+    questionAfterQuietTurn,
+    quietRunWithNoText: () => quietRunsDuringCommand("quiet-silent"),
   };
   const [, ...openPrompt] = await Promise.all([
-    serviceCases(),
+    Promise.all([serviceCases(), waitsOnlyForWorkAfterPrompt()]),
     ...Object.entries(cases).map(async ([name, run]) => [name, await run()] as const),
   ]);
   report.openPrompt = Object.fromEntries(openPrompt);

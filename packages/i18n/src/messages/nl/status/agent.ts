@@ -39,6 +39,7 @@ export const messages = {
     "Overgeslagen: de vorige uitvoering wacht op vrije capaciteit op de computer waarop OpenBot draait",
   "status.agent.routineSkippedRunWaitsProvider": "Overgeslagen: de vorige uitvoering wacht tot de aanbieder start",
   "status.agent.routineSkippedUsageLimit": "Overgeslagen: gebruikslimiet bereikt",
+  "status.agent.routineSkippedTooLate": "Overgeslagen: het volgende tijdstip kwam voordat deze uitvoering kon starten",
   "status.agent.routineSkippedNotRunning": "Overgeslagen: OpenBot was niet actief",
   "status.agent.routineSkippedFailures":
     "Overgeslagen: de vorige uitvoeringen zijn mislukt, dus voert OpenBot deze routine minder vaak uit",
@@ -87,6 +88,8 @@ export const messages = {
     "{previous} beëindigde de beurt zonder antwoord. Overgeschakeld naar {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} heeft geen tegoed meer. Overgeschakeld naar {model}. Voeg tegoed toe en selecteer het daarna om het weer te gebruiken.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Je opgeslagen Gemini API-sleutel heeft geen tegoed meer. Overgeschakeld naar {model}. De sleutel wordt gebruikt in plaats van je Google-abonnement. Voeg tegoed toe aan de sleutel, of verwijder de sleutel in Instellingen om je Google-abonnement te gebruiken. Kies daarna opnieuw {previous}.",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google heeft dit Google-account uitgeschakeld voor Gemini. Overgeschakeld naar {model}. Vraag Google hier om het account weer in te schakelen: {link}",
   "status.agent.modelSwitchedForNoLicense":

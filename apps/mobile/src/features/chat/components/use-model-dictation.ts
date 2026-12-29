@@ -12,6 +12,7 @@ import { AUTOMATIC_DICTATION_LANGUAGE, useDictationLanguage } from "@/features/s
 import { ElevenLabsError, scribeToken } from "@/features/voice/model/elevenlabs";
 import { GroqError, transcribeWithGroq } from "@/features/voice/model/groq";
 import { returnPhoneAudioSoon } from "@/features/voice/model/phone-audio";
+import { setRecognizerLanguage } from "@/features/voice/model/recognition-language";
 import { type LocalRecognition, loadLocalRecognizer } from "@/features/voice/model/recognition-models";
 import { type ScribeFailure, ScribeRealtimeSession } from "@/features/voice/model/scribe-realtime";
 import { speechNative } from "@/features/voice/model/speech-native";
@@ -497,6 +498,7 @@ export function useModelDictation({
             if (!useVoiceSettings.getState().hasGroqKey) throw new GroqError("invalid-key");
           } else if (engine !== "elevenlabs") {
             current.loading = true;
+            setRecognizerLanguage(engine, useDictationLanguage.getState().value);
             current.ready = loadLocalRecognizer(engine, LOCAL_MODEL_THREADS)
               .then(
                 () => null,

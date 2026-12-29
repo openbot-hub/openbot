@@ -239,6 +239,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "Ondertekeningsgeheim",
   "mobile.agent.webhook.secretHidden": "Ondertekeningsgeheim, verborgen",
   "mobile.agent.webhook.secretOnce": "Kopieer dit geheim nu. Het wordt niet opnieuw getoond.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot kan het ondertekeningsgeheim van deze routine niet lezen en weigert daarom elk verzoek. Genereer het geheim opnieuw en geef het nieuwe geheim aan de afzender.",
   "mobile.agent.webhook.copySecret": "Kopieer geheim",
   "mobile.agent.webhook.secretUrl": "URL met geheim",
   "mobile.agent.webhook.copySecretUrl": "URL met geheim kopiëren",
@@ -319,6 +321,7 @@ export const messages = {
   "mobile.agent.record.minute": "Minuut",
   "mobile.agent.record.timeZone": "Tijdzone",
   "mobile.agent.record.missedPolicy": "Als de server uitstond op het geplande tijdstip",
+  "mobile.agent.record.missedPolicyBusy": "Als de server uitstond of bezig was op het geplande tijdstip",
   "mobile.agent.record.missedPolicy.skip": "Deze run overslaan",
   "mobile.agent.record.missedPolicy.runOnce": "Eenmaal uitvoeren als de server terug is",
   "mobile.agent.record.checkScript": "Controlescript",

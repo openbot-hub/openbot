@@ -2,6 +2,7 @@ import {
   type AgentTask,
   type ConversationMessage,
   isQueuedAgentReply,
+  isQueueWorkHold,
   type QueueDelivery,
   type QueueSnapshot,
   routineRunsTurn,
@@ -202,7 +203,7 @@ export function useChatQueue(
   const waiting = useMemo(() => {
     const agentName = (id: string) => agents.find((agent) => agent.serverId === serverId && agent.id === id)?.name;
     const rows = awaitingReplies(messages, replies, waits, agentName, query.data?.channelRequests).filter(
-      (row) => !(hiddenReplyIds.has(row.id) && (row.state === "replied" || row.state === "failed")),
+      (row) => !(hiddenReplyIds.has(row.id) && row.state !== "asked" && row.state !== "working"),
     );
     lastWaiting.current = replaceEqualDeep(lastWaiting.current, rows);
     return lastWaiting.current;
@@ -462,6 +463,7 @@ export function useChatQueue(
       deliveries: query.data?.deliveries ?? EMPTY_DELIVERIES,
       restartingProvider: query.data?.hold?.reason === "provider-restart" ? query.data.hold.provider : null,
       signInProvider: query.data?.hold?.reason === "sign-in" ? query.data.hold.provider : null,
+      workHold: query.data?.hold && isQueueWorkHold(query.data.hold.reason) ? query.data.hold.reason : null,
       usageLimit,
       compacting,
       edit,

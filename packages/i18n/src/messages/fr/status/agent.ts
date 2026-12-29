@@ -40,6 +40,8 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsProvider":
     "Non exécutée : la dernière exécution attend le démarrage du fournisseur",
   "status.agent.routineSkippedUsageLimit": "Non exécutée : limite d’utilisation atteinte",
+  "status.agent.routineSkippedTooLate":
+    "Non exécutée : le créneau suivant est arrivé avant que cette exécution puisse démarrer",
   "status.agent.routineSkippedNotRunning": "Non exécutée : OpenBot n’était pas en cours d’exécution",
   "status.agent.routineSkippedFailures":
     "Non exécutée : les dernières exécutions ont échoué, OpenBot exécute donc cette routine moins souvent",
@@ -89,6 +91,8 @@ export const messages = {
   "status.agent.modelSwitchedForNoAnswer": "{previous} a terminé le tour sans réponse. Passage à {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} n’a plus de crédits. Passage à {model}. Pour l’utiliser à nouveau, ajoutez des crédits, puis sélectionnez-le.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Votre clé d’API Gemini enregistrée n’a plus de crédits. Passage à {model}. La clé est utilisée à la place de votre abonnement Google. Ajoutez des crédits à la clé, ou supprimez la clé dans les Réglages pour utiliser votre abonnement Google. Puis sélectionnez de nouveau {previous}.",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google a désactivé ce compte Google pour Gemini. Passage à {model}. Pour demander à Google de réactiver le compte : {link}",
   "status.agent.modelSwitchedForNoLicense":

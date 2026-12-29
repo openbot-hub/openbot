@@ -33,6 +33,7 @@ export const messages = {
     "تشغيل متخطى: ينتظر التشغيل السابق سعة متاحة على الكمبيوتر الذي يشغّل OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "تشغيل متخطى: ينتظر التشغيل السابق بدء المزوّد",
   "status.agent.routineSkippedUsageLimit": "تشغيل متخطى: تم بلوغ حد الاستخدام",
+  "status.agent.routineSkippedTooLate": "تشغيل متخطى: حان الموعد التالي قبل أن يبدأ هذا التشغيل",
   "status.agent.routineSkippedNotRunning": "تشغيل متخطى: لم يكن OpenBot قيد التشغيل",
   "status.agent.routineSkippedFailures":
     "تشغيل متخطى: فشلت عمليات التشغيل الأخيرة، لذلك يشغّل OpenBot هذه المهمة الدورية بوتيرة أقل",
@@ -74,6 +75,8 @@ export const messages = {
   "status.agent.modelSwitchedForNoAnswer": "أنهى {previous} الدور بدون إجابة. تم التبديل إلى {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "لم يتبق رصيد في {previous}. تم التبديل إلى {model}. لاستخدامه مرة أخرى، أضف رصيدًا ثم اختره.",
+  "status.agent.modelSwitchedForSpentKey":
+    "لم يتبق رصيد في مفتاح Gemini API المحفوظ. تم التبديل إلى {model}. يُستخدم المفتاح بدلًا من خطة Google. أضف رصيدًا إلى المفتاح، أو أزل المفتاح في الإعدادات لاستخدام خطة Google. ثم اختر {previous} مرة أخرى.",
   "status.agent.modelSwitchedForDisabledAccount":
     "عطّلت Google حساب Google هذا لاستخدام Gemini. تم التبديل إلى {model}. لطلب تفعيل الحساب مرة أخرى من Google: {link}",
   "status.agent.modelSwitchedForNoLicense":

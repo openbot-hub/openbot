@@ -36,6 +36,7 @@ export const messages = {
     "Pulada: a última execução espera capacidade livre no computador que executa o OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Pulada: a última execução espera o provedor iniciar",
   "status.agent.routineSkippedUsageLimit": "Pulada: o limite de uso foi atingido",
+  "status.agent.routineSkippedTooLate": "Pulada: o próximo horário chegou antes que esta execução pudesse começar",
   "status.agent.routineSkippedNotRunning": "Pulada: o OpenBot não estava em execução",
   "status.agent.routineSkippedFailures":
     "Pulada: as últimas execuções falharam, então o OpenBot executa esta rotina com menos frequência",
@@ -83,6 +84,8 @@ export const messages = {
   "status.agent.modelSwitchedForNoAnswer": "{previous} encerrou o turno sem resposta. O modelo mudou para {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} ficou sem créditos. Trocado para {model}. Para usá-lo de novo, adicione créditos e depois selecione-o.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Sua chave de API do Gemini salva não tem mais créditos. Mudou para {model}. A chave é usada no lugar do seu plano do Google. Adicione créditos à chave ou remova a chave em Configurações para usar seu plano do Google. Depois selecione {previous} de novo.",
   "status.agent.modelSwitchedForDisabledAccount":
     "O Google desativou esta conta do Google para o Gemini. Trocado para {model}. Para pedir ao Google que reative a conta: {link}",
   "status.agent.modelSwitchedForNoLicense":

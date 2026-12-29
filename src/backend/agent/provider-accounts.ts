@@ -66,7 +66,7 @@ import { signInCodexAccountWithAppServer } from "./codex-account-login";
 import { lightModelId } from "./model-choice";
 import type { ProviderAccountStore, StoredProviderAccount, StoredProviderAccountPool } from "./provider-account-store";
 import { ProviderProcessFailed, waitForSignInProcess, waitForSuccessfulProcess } from "./provider-status";
-import { PacedUsageReads, UsageReadGate } from "./usage-read-gate";
+import { PacedUsageReads, USAGE_ASKED_READ_INTERVAL_MS, UsageReadGate } from "./usage-read-gate";
 
 const logger = createOpenBotLogger("provider-accounts");
 const keyCheckLogger = createOpenBotLogger("provider-key-check");
@@ -199,6 +199,7 @@ export class ProviderAccounts {
   readonly #pasteLogins = new Map<string, CliCodeLogin>();
   readonly #checks = new Map<string, Fiber.Fiber<void>>();
   readonly #modelRechecks = new Map<string, Fiber.Fiber<void>>();
+  readonly #askedRechecks = new Map<string, number>();
   readonly #agentGenerations = new Map<string, number>();
   readonly #clientGenerations = new WeakMap<AgentClient, number>();
   readonly #clientCliVersions = new WeakMap<AgentClient, string>();
@@ -930,6 +931,7 @@ export class ProviderAccounts {
   }
 
   #setSignedOut(account: StoredProviderAccount, message: string): void {
+    this.#usageFailures.delete(account.id);
     this.#setState(account.id, {
       state: "signed-out",
       message: this.#refusedLogin(account) ?? this.#savedRefusal(account) ?? message,
@@ -1063,6 +1065,7 @@ export class ProviderAccounts {
               message: this.#message(provider, error),
               checkFailed: true,
             });
+            this.#noteFailedCheck(account);
           }),
         ),
         Effect.ensuring(Effect.sync(() => this.#checks.delete(account.id))),
@@ -1081,7 +1084,10 @@ export class ProviderAccounts {
     if (!this.#support(provider)) return [];
     const readings = yield* Effect.forEach(
       this.#store.list(provider).filter((account) => !this.#planless(account)),
-      (account) => this.#accountUsage(account, model, asked),
+      (account) =>
+        (asked ? this.#recheckAsked(account) : Effect.void).pipe(
+          Effect.andThen(Effect.suspend(() => this.#accountUsage(account, model, asked))),
+        ),
       { concurrency: ACCOUNT_CLI_CONCURRENCY },
     );
     return readings.filter((limit): limit is AccountUsageLimit => limit !== null);
@@ -1090,12 +1096,58 @@ export class ProviderAccounts {
   unreadUsageAccounts(provider: AgentProviderId): string[] {
     return this.#store
       .list(provider)
-      .filter(
-        (account) =>
-          this.#states.get(account.id)?.state === "connected" &&
-          this.#usageGates.get(account.id)?.waitsAfterFailure === true,
-      )
+      .filter((account) => {
+        const state = this.#states.get(account.id)?.state;
+        if (state === "connected") return this.#usageGates.get(account.id)?.waitsAfterFailure === true;
+        return (state === "checking" || state === "error") && this.#waitsAfterFailedCheck(account);
+      })
       .map((account) => account.id);
+  }
+
+  recheckFailed(provider: AgentProviderId): Effect.Effect<void> {
+    if (!this.#support(provider) || !this.#host.cli(provider)) return Effect.void;
+    return Effect.forEach(
+      this.#store.list(provider).filter((account) => this.#canRecheck(account)),
+      (account) => this.#startCheck(account),
+      { discard: true },
+    );
+  }
+
+  #recheckAsked(account: StoredProviderAccount): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const askedAt = this.#askedRechecks.get(account.id) ?? 0;
+      if (this.#canRecheck(account) && Date.now() - askedAt >= USAGE_ASKED_READ_INTERVAL_MS) {
+        this.#askedRechecks.set(account.id, Date.now());
+        yield* this.#startCheck(account);
+      }
+      const running = this.#waitsAfterFailedCheck(account) ? this.#checks.get(account.id) : undefined;
+      if (running) yield* Fiber.await(running).pipe(Effect.timeoutOption(ACCOUNT_USAGE_READ_TIMEOUT_MS));
+    });
+  }
+
+  #canRecheck(account: StoredProviderAccount): boolean {
+    return (
+      this.#states.get(account.id)?.checkFailed === true &&
+      !this.#signIns.has(account.id) &&
+      !this.#checks.has(account.id) &&
+      !this.#removing.has(removalKey(account.provider, account.id))
+    );
+  }
+
+  #waitsAfterFailedCheck(account: StoredProviderAccount): boolean {
+    return this.#usageFailures.has(account.id) && !this.#planless(account);
+  }
+
+  #noteFailedCheck(account: StoredProviderAccount): void {
+    if (!agentProviderDescriptor(account.provider).reportsUsage || this.#planless(account)) return;
+    if (!this.#usageFailures.has(account.id)) this.#usageFailures.set(account.id, { reason: null, readCause: null });
+    const limit = this.#uncheckedUsage(account);
+    if (limit) this.#host.usageChanged(limit);
+  }
+
+  #uncheckedUsage(account: StoredProviderAccount): AccountUsageLimit | null {
+    const reading = this.#usage.get(account.id)?.limit ?? null;
+    return this.#keptOrFailedUsage(account, reading && !usageWindowResetSince(reading, 0) ? reading : null);
   }
 
   endUsageFailureWaits(provider: AgentProviderId): void {
@@ -1114,7 +1166,7 @@ export class ProviderAccounts {
     };
     const kept = () => readingSince(this.#usageGate(account.id).readAt);
     const state = this.#states.get(account.id)?.state;
-    if (state === "checking" || state === "error") return Effect.succeed(readingSince(0));
+    if (state === "checking" || state === "error") return Effect.succeed(this.#uncheckedUsage(account));
     if (state !== "connected") return Effect.succeed(null);
     const forgets = this.#usageForgets.get(account.id) ?? 0;
     let signedOut = false;
@@ -1458,9 +1510,9 @@ export class ProviderAccounts {
     return this.#agentListedGenerations.get(accountId) === this.agentGeneration(accountId);
   }
 
-  readAgentModels(provider: AgentProviderId, accountId: string, started?: AgentClient): Effect.Effect<void> {
+  readAgentModels(provider: AgentProviderId, accountId: string, started?: AgentClient): Effect.Effect<boolean> {
     if (accountListsFollowCli(provider)) return this.#rereadModels(provider, accountId);
-    if (!relistsAfterStart(provider)) return Effect.void;
+    if (!relistsAfterStart(provider)) return Effect.succeed(true);
     return Effect.gen({ self: this }, function* () {
       const current = () =>
         this.#host.agentClients(provider, accountId).filter((client) => this.#isCurrentAgent(accountId, client));
@@ -1479,7 +1531,7 @@ export class ProviderAccounts {
       this.#modelsRevision += 1;
       this.#models.set(accountId, shown);
       this.#host.changed();
-    });
+    }).pipe(Effect.as(true));
   }
 
   readonly #rereadModels = Effect.fn("ProviderAccounts.rereadModels")(function* (
@@ -1495,13 +1547,16 @@ export class ProviderAccounts {
       this.#clientCliVersions.get(client) === this.#host.cli(provider)?.version &&
       this.#host.agentClients(provider, accountId).includes(client);
     const client = this.#host.agentClients(provider, accountId).findLast(mayRead);
-    if (!client) return;
+    if (!client) return true;
     const models = yield* this.#checkPermits.withPermit(this.#host.readModels(client));
-    if (!models?.length || !mayRead(client) || isDeepStrictEqual(this.#models.get(accountId), models)) return;
+    if (!mayRead(client)) return true;
+    if (!models?.length) return false;
+    if (isDeepStrictEqual(this.#models.get(accountId), models)) return true;
     this.#checkedModels.set(accountId, models);
     this.#modelsRevision += 1;
     this.#models.set(accountId, models);
     this.#host.changed();
+    return true;
   });
 
   readonly #readUsage = Effect.fn("ProviderAccounts.readUsage")(function* (
@@ -1825,6 +1880,7 @@ export class ProviderAccounts {
     this.#checkedCliVersions.delete(accountId);
     this.#states.delete(accountId);
     this.#codeResults.delete(accountId);
+    this.#askedRechecks.delete(accountId);
     this.#forgetUsage(accountId);
     this.#usageGates.delete(accountId);
     this.#agentGenerations.delete(accountId);

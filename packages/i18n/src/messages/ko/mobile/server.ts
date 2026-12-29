@@ -9,8 +9,6 @@ export const messages = {
   "mobile.server.remoteDesktop.connecting": "컴퓨터에 연결하는 중…",
   "mobile.server.remoteDesktop.unsupported":
     "이 서버는 화면을 공유할 수 없어요. 컴퓨터에서 OpenBot을 업데이트해 주세요.",
-  "mobile.server.remoteDesktop.notReady":
-    "이 컴퓨터에 원격 데스크톱이 설정되지 않았어요. 컴퓨터의 OpenBot 설정에서 설정해 주세요.",
   "mobile.server.remoteDesktop.offline": "서버가 연결되지 않았어요. 서버가 온라인이 되면 다시 시도해 주세요.",
   "mobile.server.remoteDesktop.appUpdate": "컴퓨터를 제어하려면 앱을 업데이트해 주세요.",
   "mobile.server.remoteDesktop.streamNotReady": "컴퓨터가 화면을 보내지 않았어요. 다시 시도해 주세요.",

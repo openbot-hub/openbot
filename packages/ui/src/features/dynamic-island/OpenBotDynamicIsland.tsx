@@ -435,10 +435,15 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
       height: DYNAMIC_ISLAND_DEFAULT_COMPACT_HEIGHT,
     };
   };
+  const insideNotch = () =>
+    props.displayMode !== "island" &&
+    props.notchSize !== undefined &&
+    widthPercent() === DYNAMIC_ISLAND_SIZE_LIMITS.widthPercent.min;
   const compactGeometry = createMemo(() => {
     const geometry = compactStatusGeometry(t, compactLayoutPresentation(), physicalNotchWidth());
     const percent = widthPercent();
     if (!geometry || percent === DEFAULT_DYNAMIC_ISLAND_PREFERENCE.widthPercent) return geometry;
+    if (insideNotch()) return { ...geometry, notch: { width: physicalNotchWidth(), minimum: physicalNotchWidth() } };
     return {
       notch: {
         width: scaleCompactWidth(geometry.notch.width, physicalNotchWidth(), percent, geometry.notch.minimum),
@@ -459,7 +464,7 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
   const compactWidth = () => {
     const geometry = compactGeometry();
     if (geometry) return props.displayMode === "island" ? geometry.island.width : geometry.notch.width;
-    if (idleFoldedIntoNotch()) return props.notchSize?.width;
+    if (insideNotch() || idleFoldedIntoNotch()) return props.notchSize?.width;
     return openBotIdleCompactWidth(props.displayMode, props.notchSize, widthPercent());
   };
   const compactHeight = () => {
@@ -628,6 +633,7 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
             `dynamic-island-${visiblePresentation().mode === "message" ? "message-first" : visiblePresentation().mode}`,
             config().badge ? "dynamic-island-status" : undefined,
             idleFoldedIntoNotch() ? "dynamic-island-idle-in-notch" : undefined,
+            insideNotch() ? "dynamic-island-inside-notch" : undefined,
             visiblePresentation().mode !== "idle" && visiblePresentation().mode !== "working"
               ? "dynamic-island-panel-wide"
               : undefined,

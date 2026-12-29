@@ -428,6 +428,8 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot มองไม่เห็น {repository} บน GitHub",
   "workflow.github.alert.readOnly": "OpenBot เปลี่ยนแปลง Issue และ Pull request ใน {repository} ไม่ได้",
   "workflow.github.alert.eventsOff": "GitHub ยังไม่ได้ส่งเหตุการณ์จาก {repository}",
+  "workflow.github.alert.hostRemoved": "OpenBot นี้ถูกนำออกจากบัญชีของคุณแล้ว จึงไม่ได้รับเหตุการณ์ GitHub",
+  "workflow.github.alert.reconnecting": "ไม่มีเหตุการณ์จาก {repository} OpenBot กำลังพยายามเชื่อมต่อใหม่",
   "workflow.github.alert.notReceiving":
     "OpenBot ไม่ได้รับเหตุการณ์จาก {repository} ในขณะนี้ เหตุการณ์ใหม่จะไม่เริ่มการรันจนกว่าจะเชื่อมต่อได้อีกครั้ง",
   "workflow.github.alert.noEvent": "ทริกเกอร์ไม่ใช่เหตุการณ์ GitHub เลือกที่เก็บ และนำหมายเลขจากอินพุต",

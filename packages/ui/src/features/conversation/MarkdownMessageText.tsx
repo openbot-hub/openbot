@@ -1615,6 +1615,11 @@ function isEscapedMarkdownCharacter(value: string, index: number): boolean {
   return slashCount % 2 === 1;
 }
 
+export function markdownDirection(body: string): "ltr" | "rtl" | undefined {
+  const tokens = lexInlineTokens(body);
+  return blockDirectionOverride(proseText(tokens)) ?? tokensDirection(tokens);
+}
+
 export function markdownPlainText(body: string): string {
   return markdownInlinePlainText(lexInlineTokens(body));
 }

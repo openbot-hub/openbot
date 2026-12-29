@@ -64,6 +64,7 @@ import {
   closeDecision,
   MESSAGE_ACK,
   NODE_HANDLING,
+  PAIRING_CODE_REFRESH,
   type WhatsAppAck,
   WhatsAppSession,
   type WhatsAppSocket,
@@ -256,6 +257,10 @@ class FakeSocket implements WhatsAppSocket {
     this.close(515);
   }
 
+  refreshCode(byUser: boolean): void {
+    this.#ws.emit(PAIRING_CODE_REFRESH, byUser);
+  }
+
   close(code: number): void {
     this.emit("connection.update", {
       connection: "close",
@@ -304,8 +309,11 @@ class FakeSocket implements WhatsAppSocket {
   }
 
   async requestPairingCode(_phoneNumber: string): Promise<string> {
+    this.#phone.codeRequests += 1;
     const hold = this.#phone.holdPairing;
-    if (!hold) return PAIRING_CODE;
+    const refusal = this.#phone.codeRefusal;
+    if (refusal) throw refusal;
+    if (!hold) return this.#phone.nextCodes.shift() ?? PAIRING_CODE;
     this.#phone.pairingWaits += 1;
     try {
       await hold;
@@ -370,6 +378,9 @@ class FakePhone {
   onOpen: WAMessage | null = null;
   holdPairing: Promise<void> | null = null;
   pairingWaits = 0;
+  codeRequests = 0;
+  codeRefusal: Boom | null = null;
+  readonly nextCodes: string[] = [];
   pairingDone = 0;
 
   readonly create = (config: UserFacingSocketConfig): WhatsAppSocket => {
@@ -951,7 +962,12 @@ async function run() {
         "the welcome message in the owner's own chat",
       );
       await until(
-        () => phone.textsTo(OWNER_JID).some((text) => text.includes("No agent can answer here yet")),
+        () =>
+          phone
+            .textsTo(OWNER_JID)
+            .includes(
+              "No agent can answer here yet. In OpenBot, open Marketplace > Apps > WhatsApp and add the WhatsApp Orchestrator.",
+            ),
         "the answer to the message that came before the transport listened",
       );
       const answer = phone.sent.find(
@@ -1504,6 +1520,10 @@ async function run() {
           t("status.messaging.whatsappWelcomeOwn"),
           t("error.provider.codexThreadInUse"),
           t("status.messaging.whatsappWelcomeDedicated"),
+          t("status.messaging.whatsappNoAgent"),
+          "No agent can answer here yet. Add the WhatsApp Orchestrator in OpenBot.",
+          "Nenhum agente pode responder aqui ainda. Adicione o Orquestrador do WhatsApp no OpenBot.",
+          "這裡還沒有助手能回答。請在 OpenBot 中新增 WhatsApp 排程助手。",
         ].map((text) => message({ chat: OWNER_JID, fromMe: true, text })),
       ];
       phone.current().receive(otherPosts);
@@ -2491,6 +2511,63 @@ async function run() {
         assert.ok(!reacted(quietId, "✅"), "A quiet direct turn got the done reaction.");
         assert.ok(reacted(quietId, "👀") && reacted(askedId, "👀"), "A direct message did not get 👀.");
         return { directSends: toChat.length };
+      },
+    );
+
+    await reactionStep(
+      "own number direct chat: a note about the agent's own silence reaches no contact, and a real short answer does (#34807)",
+      async () => {
+        const account = messaging.whatsappOverview().accounts[0];
+        assert.ok(account, "No linked number.");
+        const chat = `${MENU_CONTACT}@s.whatsapp.net`;
+        const sentBefore = phone.sent.length;
+        const texts = () =>
+          phone.sent
+            .slice(sentBefore)
+            .flatMap((sent) =>
+              sent.jid === chat && "text" in sent.content && typeof sent.content.text === "string"
+                ? [sent.content.text]
+                : [],
+            );
+        const ask = async (turnId: string, answer: string) => {
+          const asked = message({ chat, text: `question for ${turnId}` });
+          phone.current().receive([asked]);
+          const id = asked.key.id ?? "";
+          await finishMessage(chat, id, turnId, answer);
+          return id;
+        };
+        const notes = [
+          "I ended the turn with no text, as instructed.",
+          "*(Empty output: the request was delegated.)*",
+          "-",
+        ];
+        const answers = [
+          "I ended the turn with no text. The price is 20 euros.",
+          "No answer from the hotel yet, as I said.",
+          "👍",
+        ];
+        try {
+          await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, true));
+          const noteIds: string[] = [];
+          for (const [index, note] of notes.entries()) noteIds.push(await ask(`turn-silence-note-${index}`, note));
+          for (const [index, answer] of answers.entries()) await ask(`turn-short-answer-${index}`, answer);
+          await until(() => texts().includes("👍"), "the last short answer", 30_000);
+          assert.deepEqual(texts(), answers, "The contact got a note about the turn, or lost a real answer.");
+          for (const id of noteIds)
+            assert.ok(
+              !phone.sent.some(
+                (sent) =>
+                  "react" in sent.content && sent.content.react.key?.id === id && sent.content.react.text === "✅",
+              ),
+              "A held note got the done reaction.",
+            );
+          await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, false));
+          await ask("turn-separate-number", "-");
+          await until(() => texts().includes("-"), "the answer of a separate number", 30_000);
+          return { posted: texts() };
+        } finally {
+          await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, account.ownNumber));
+        }
       },
     );
 
@@ -5512,6 +5589,76 @@ async function run() {
       assert.notEqual(after.qr, null);
       await runCauseEffect(messaging.cancelWhatsAppLink());
       return { status: after.status };
+    });
+
+    const startCodeLink = () =>
+      runCauseEffect(
+        messaging.startWhatsAppLink(
+          parseStartWhatsAppLinkInput({ method: "code", phoneNumber: "+48 600 100 200", ownNumber: false }),
+        ),
+      );
+
+    await step("a pairing code that WhatsApp refuses never shows, and the link fails (#41818)", async () => {
+      const errors: Array<string | null> = [];
+      try {
+        for (const refusal of [
+          new Boom("rate-overlimit", { data: 429 }),
+          new Boom("No answer to the pairing code request", { statusCode: 408 }),
+        ]) {
+          phone.codeRefusal = refusal;
+          await startCodeLink();
+          const failed = await linkState(messaging, (state) => state.status !== "waiting", "the refused code");
+          assert.equal(failed.code, null, "A refused pairing code stayed on screen.");
+          errors.push(failed.error);
+        }
+      } finally {
+        phone.codeRefusal = null;
+      }
+      assert.deepEqual(errors, ["refused", "unavailable"]);
+      return { errors };
+    });
+
+    await step("WhatsApp asks for a new pairing code: the new code replaces the old one (#41818)", async () => {
+      phone.nextCodes.push("AAAA1111", "BBBB2222");
+      await startCodeLink();
+      await linkState(messaging, (state) => state.code === "AAAA1111", "the first code");
+      phone.current().refreshCode(false);
+      const renewed = await linkState(messaging, (state) => state.code === "BBBB2222", "the new code");
+      assert.equal(renewed.status, "waiting");
+      phone.current().refreshCode(true);
+      const byUser = await linkState(messaging, (state) => state.status === "failed", "the end of the link");
+      assert.deepEqual([byUser.code, byUser.error], [null, "timeout"]);
+
+      const before = phone.codeRequests;
+      await startCodeLink();
+      for (let codes = 1; codes <= 5; codes += 1) {
+        await until(
+          () => phone.codeRequests === before + codes && messaging.whatsappLinkState().code !== null,
+          `code ${codes}`,
+        );
+        phone.current().refreshCode(false);
+      }
+      const limited = await linkState(messaging, (state) => state.status === "failed", "the limit of codes");
+      assert.equal(limited.error, "refused");
+      assert.equal(phone.codeRequests, before + 5, "One link asked for more than five codes.");
+      return { codes: phone.codeRequests - before };
+    });
+
+    await step("a connection that closes while a pairing code shows gives a new code (#41818)", async () => {
+      phone.nextCodes.push("CCCC3333", "DDDD4444", "EEEE5555", "FFFF6666");
+      await startCodeLink();
+      await linkState(messaging, (state) => state.code === "CCCC3333", "the first code");
+      for (const code of ["DDDD4444", "EEEE5555"]) {
+        phone.current().close(428);
+        assert.equal(messaging.whatsappLinkState().code, null, "The code of a closed connection stayed on screen.");
+        await linkState(messaging, (state) => state.code === code, `the code ${code}`);
+      }
+      phone.current().close(408);
+      await linkState(messaging, (state) => state.code === "FFFF6666", "the code after the first one expired");
+      phone.current().close(408);
+      const expired = await linkState(messaging, (state) => state.status === "failed", "the expired link");
+      assert.deepEqual([expired.code, expired.error], [null, "timeout"]);
+      return { error: expired.error };
     });
 
     await step(

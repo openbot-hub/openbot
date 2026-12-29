@@ -200,7 +200,7 @@ import {
   type PathWatch,
   TRANSPORT_PROGRESS_MIN_BYTES,
 } from "./remote-path-watch";
-import { startRemoteRequestDeadline } from "./remote-recovery";
+import { createLegacyDownloadQueue, startRemoteRequestDeadline } from "./remote-recovery";
 import { createTeamRequestId } from "./request-id";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "./webrtc-framing";
 import { EncodedFileChunk, readFileChunkText, WebRtcPacketText } from "./webrtc-packet-text";
@@ -513,6 +513,7 @@ interface PeerState {
   waitingForHost: boolean;
   hostWaitTimer: ClientTimer | null;
   failedOpens: number;
+  ticketSpent: boolean;
   signalAnswered: boolean;
   hostWaitingSince: number | null;
   hostWaitTicketMs: number;
@@ -681,6 +682,8 @@ export function createRemoteTeamPeer(
     return Math.max(0, signalRetryAt - Date.now());
   }
   const pendingRequests = new Map<string, PendingRequest>();
+  const legacyDownload = createLegacyDownloadQueue();
+  const queuedDownloads = new Set<{ file: string | undefined; stopped: Deferred.Deferred<never, RemotePeerError> }>();
   const files = createRemoteFileSender(
     (data) =>
       Effect.suspend(() => {
@@ -768,14 +771,21 @@ export function createRemoteTeamPeer(
       await runPeerEffect(sendPayload(state, "desktop", data));
     },
     cancelUpload: () => runPeerEffect(files.cancelUpload()),
-    cancelDownload: (file: string) =>
-      runPeerEffect(
+    cancelDownload: (file: string) => {
+      for (const queued of queuedDownloads)
+        if (queued.file === file)
+          Deferred.doneUnsafe(
+            queued.stopped,
+            Effect.fail(new RemotePeerError({ message: sourceText("error.remote.downloadStopped") })),
+          );
+      return runPeerEffect(
         downloads.cancelTarget(file, (requestId, error) => {
           const pending = pendingRequests.get(requestId);
           pendingRequests.delete(requestId);
           pending?.reject(error);
         }),
-      ),
+      );
+    },
     setTyping(agentId: string | null, typing: boolean) {
       const state = peer;
       if (!state || !isPeerOnline(state)) return;
@@ -881,7 +891,7 @@ export function createRemoteTeamPeer(
             away >= ICE_CONSENT_TIMEOUT_MS ? "renew Signal" : state.socket ? "keep path and Signal" : "open Signal",
           );
           if (away >= ICE_CONSENT_TIMEOUT_MS) renewSignal(state);
-          else if (!state.socket) openSignal(state);
+          else if (!state.socket) reopenSignal(state);
           watchPath(state);
         }
       }
@@ -1041,7 +1051,7 @@ export function createRemoteTeamPeer(
   function reopenSignal(state: PeerState): void {
     const hostWait = state.hostWaitingSince !== null && Date.now() - state.hostWaitingSince >= state.hostWaitTicketMs;
     const failedHome = state.failedOpens >= FAILED_OPENS_BEFORE_NEW_TICKET && ticketNamesSignalHome(state.ticket);
-    if (failedHome || hostWait) void runPeerEffect(followHost(state)).catch(() => undefined);
+    if (state.ticketSpent || failedHome || hostWait) void runPeerEffect(followHost(state)).catch(() => undefined);
     else openSignal(state);
   }
 
@@ -1099,6 +1109,7 @@ export function createRemoteTeamPeer(
         else {
           moved = bootstrap.signalUrl !== state.signalUrl;
           state.ticket = bootstrap.ticket;
+          state.ticketSpent = false;
           if (moved) {
             state.signalUrl = bootstrap.signalUrl;
             state.resumeFrom = state.resumeToken ?? state.resumeFrom;
@@ -1114,6 +1125,7 @@ export function createRemoteTeamPeer(
       }
       if (!active) return;
       if (moved && state.socket) renewSignal(state);
+      else if (state.ticketSpent) scheduleReconnect(state);
       else if (!state.socket && state.reconnectTimer === null) openSignal(state);
     })();
   }
@@ -1147,6 +1159,24 @@ export function createRemoteTeamPeer(
           lostAfterMs: peerLostAfterMs(state),
         }),
       ),
+    );
+  }
+
+  function queueLegacyDownload(
+    state: PeerState,
+    size: number,
+    file: string | undefined,
+    request: ReturnType<typeof requestEffect>,
+  ): ReturnType<typeof requestEffect> {
+    const queued = { file, stopped: Deferred.makeUnsafe<never, RemotePeerError>() };
+    queuedDownloads.add(queued);
+    const download = Effect.suspend(() => {
+      queuedDownloads.delete(queued);
+      if (peer === state) return request;
+      return Effect.fail(new RemotePeerError({ message: sourceText("error.remote.attachmentConnectionChanged") }));
+    });
+    return Effect.raceFirst(legacyDownload(state.hostId, size, download), Deferred.await(queued.stopped)).pipe(
+      Effect.ensuring(Effect.sync(() => queuedDownloads.delete(queued))),
     );
   }
 
@@ -1195,7 +1225,7 @@ export function createRemoteTeamPeer(
         }
         let reported = -1;
         let downloaded = -1;
-        const response = yield* requestEffect(
+        const request = requestEffect(
           command.method,
           command.path,
           command.body,
@@ -1224,6 +1254,12 @@ export function createRemoteTeamPeer(
                 },
               },
         );
+        const state = peer;
+        const response = yield* state &&
+        command.downloadSize !== undefined &&
+        !state.hostCapabilities.includes(FILE_REQUEST_ID_CAPABILITY)
+          ? queueLegacyDownload(state, command.downloadSize, command.largeDownload?.file, request)
+          : request;
         return {
           commandId: command.id,
           ok: true,
@@ -1348,6 +1384,7 @@ export function createRemoteTeamPeer(
         waitingForHost: false,
         hostWaitTimer: null,
         failedOpens: 0,
+        ticketSpent: false,
         signalAnswered: false,
         hostWaitingSince: null,
         hostWaitTicketMs: HOST_WAIT_TICKET_MS,
@@ -1623,6 +1660,11 @@ export function createRemoteTeamPeer(
               ),
             );
           }
+          return;
+        }
+        if (message.code === "host_unavailable" && isPeerOnline(state)) {
+          if (!state.resumeToken) state.ticketSpent = true;
+          probePath(state, "host not on Signal");
           return;
         }
         if (message.code === "session_revoked")

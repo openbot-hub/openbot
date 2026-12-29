@@ -13,6 +13,7 @@ import {
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
   type ConversationMessage,
   defaultProviderModel,
+  ownChannelTurns,
   type QueueDelivery,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
@@ -2428,6 +2429,39 @@ try {
     return outcome;
   });
 
+  await check("in a channel, Stop frees an agent whose task end could not be saved (#32405)", async () => {
+    const { store: channelStore } = agents.channels;
+    const save = channelStore.update.bind(channelStore);
+    let refused = false;
+    channelStore.update = (channel, change, operationId) => {
+      if (!refused && change?.assignments?.some((assignment) => assignment.state === "failed")) {
+        refused = true;
+        throw new Error("database is locked");
+      }
+      return save(channel, change, operationId);
+    };
+    try {
+      const channel = await stepsInChannel(lead.id, "channel-own-work-refused", "person");
+      await waitFor("the end of the task that is not saved", () => refused);
+      const assignment = () => channelStore.assignments(channel.channelId)[0];
+      const delivery = mailbox.getDelivery(assignment()?.deliveryId ?? "")?.delivery.status;
+      const task = await channel.task(lead.id, "running");
+      const before = { assignment: assignment()?.state, delivery };
+      await channel.end("stop", task.id);
+      const next = await channel.send("TEAM-RESULT mode:channel-own-work-next");
+      await waitFor("the next message to complete", () => channel.state(next) === "completed");
+      const outcome = { before, after: assignment()?.state, stopped: channel.state(task.id) };
+      assert.deepEqual(
+        outcome,
+        { before: { assignment: "running", delivery: "failed" }, after: "failed", stopped: "paused" },
+        JSON.stringify(outcome),
+      );
+      return outcome;
+    } finally {
+      Reflect.deleteProperty(channelStore, "update");
+    }
+  });
+
   await check("in a channel, Stop on a waiting message ends the agent's own work (#43707)", async () => {
     const channel = await stepsInChannel(lead.id, "channel-own-work-done", "person");
     const done = await channel.task(lead.id, "completed");
@@ -2439,6 +2473,25 @@ try {
     const next = await channel.send("TEAM-RESULT mode:channel-own-work-next");
     await waitFor("the next message to complete", () => channel.state(next) === "completed");
     return { done: channel.state(done.id), stopped: channel.state(waiting), next: channel.state(next) };
+  });
+
+  await check("in a channel, a client can stop own work that goes on after its task completed (#43911)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-done", "person");
+    const done = await channel.task(lead.id, "completed");
+    const ownTurn = await channel.ownTurn();
+    const shown = () =>
+      ownChannelTurns(agents.channels.page(channel.channelId), agents.getRuntimeSnapshot().channelTurns ?? []).map(
+        ({ turnId }) => turnId,
+      );
+    assert.deepEqual(shown(), [ownTurn], "The runtime snapshot names the own work.");
+    await runCauseEffect(agents.interrupt(lead.id, ownTurn, undefined, { dropsQueued: true }));
+    await waitFor("the channel to be idle", () => channel.activeTurn() === null);
+    assert.equal(wasStopped(ownTurn), true);
+    assert.deepEqual(shown(), []);
+    assert.equal(channel.state(done.id), "completed", "The task stays complete.");
+    const next = await channel.send("TEAM-RESULT mode:channel-own-work-next");
+    await waitFor("the next message to complete", () => channel.state(next) === "completed");
+    return { done: channel.state(done.id), next: channel.state(next) };
   });
 
   await check("in a channel, Stop keeps own work that continues another open task (#43707)", async () => {

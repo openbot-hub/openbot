@@ -42,6 +42,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsComputer": "ข้าม: การรันครั้งก่อนรอทรัพยากรว่างบนคอมพิวเตอร์ที่รัน OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "ข้าม: การรันครั้งก่อนรอให้ผู้ให้บริการเริ่มทำงาน",
   "status.agent.routineSkippedUsageLimit": "ข้าม: ถึงขีดจำกัดการใช้งานแล้ว",
+  "status.agent.routineSkippedTooLate": "ข้าม: ถึงเวลารอบถัดไปก่อนที่การรันนี้จะเริ่มได้",
   "status.agent.routineSkippedNotRunning": "ข้าม: OpenBot ไม่ได้ทำงานอยู่",
   "status.agent.routineSkippedFailures": "ข้าม: การรันล่าสุดล้มเหลว OpenBot จึงรันงานประจำนี้น้อยลง",
   "status.agent.routinePausedNotice": "OpenBot หยุดงานประจำ “{name}” ชั่วคราว เพราะการรันล้มเหลวซ้ำๆ",
@@ -81,6 +82,8 @@ export const messages = {
   "status.agent.modelSwitchedForNoAnswer": "{previous} จบรอบโดยไม่มีคำตอบ สลับไปใช้ {model}",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} ไม่มีเครดิตเหลือ สลับไปใช้ {model} หากต้องการใช้อีกครั้ง ให้เติมเครดิตแล้วเลือกโมเดลนั้น",
+  "status.agent.modelSwitchedForSpentKey":
+    "Gemini API key ที่บันทึกไว้ไม่มีเครดิตเหลือ สลับไปใช้ {model} ระบบใช้คีย์นี้แทนแพ็กเกจ Google ของคุณ เติมเครดิตให้คีย์ หรือลบคีย์ในการตั้งค่าเพื่อใช้แพ็กเกจ Google ของคุณ จากนั้นเลือก {previous} อีกครั้ง",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google ปิดใช้งาน Gemini สำหรับบัญชี Google นี้ สลับไปใช้ {model} หากต้องการขอให้ Google เปิดใช้งานบัญชีอีกครั้ง: {link}",
   "status.agent.modelSwitchedForNoLicense":

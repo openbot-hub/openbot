@@ -54,9 +54,10 @@ export interface RoutineWebhookTrigger {
   url: string | null;
   eventType: string | null;
   filters: EventFilter[];
+  secretUnreadable?: true;
 }
 
-export type RoutineWebhookTriggerInput = Omit<RoutineWebhookTrigger, "url">;
+export type RoutineWebhookTriggerInput = Omit<RoutineWebhookTrigger, "url" | "secretUnreadable">;
 
 export type EventRoutineTrigger = RoutineScheduleTrigger | RoutineWebhookTrigger;
 export type EventRoutineTriggerInput = RoutineScheduleTrigger | RoutineWebhookTriggerInput;
@@ -251,7 +252,10 @@ export function isEventRoutineTriggerInput(value: unknown): value is EventRoutin
 export function isEventRoutineTrigger(value: unknown): value is EventRoutineTrigger {
   return (
     isRoutineScheduleTrigger(value) ||
-    (isDynamicRecord(value) && isNullableString(value.url) && isRoutineWebhookTriggerInput(value))
+    (isDynamicRecord(value) &&
+      isNullableString(value.url) &&
+      (value.secretUnreadable === undefined || value.secretUnreadable === true) &&
+      isRoutineWebhookTriggerInput(value))
   );
 }
 

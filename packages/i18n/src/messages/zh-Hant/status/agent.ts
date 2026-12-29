@@ -32,6 +32,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsComputer": "已跳過：上一次執行在等待執行 OpenBot 的電腦空出資源",
   "status.agent.routineSkippedRunWaitsProvider": "已跳過：上一次執行在等待供應商啟動",
   "status.agent.routineSkippedUsageLimit": "已跳過：已達到使用額度上限",
+  "status.agent.routineSkippedTooLate": "已跳過：此次執行開始前，下一個計劃時間已到",
   "status.agent.routineSkippedNotRunning": "已跳過：OpenBot 當時未在執行",
   "status.agent.routineSkippedFailures": "已跳過：最近幾次執行失敗，因此 OpenBot 降低了此自動化任務的執行頻率",
   "status.agent.routinePausedNotice": "自動化任務「{name}」多次執行失敗，OpenBot 已將其暫停。",
@@ -72,6 +73,8 @@ export const messages = {
   "status.agent.modelSwitchedForNoAnswer": "{previous} 結束本輪對話時沒有給出回答。已切換到 {model}。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} 的額度已用完。已切換到 {model}。要再次使用它，請新增額度，然後選擇它。",
+  "status.agent.modelSwitchedForSpentKey":
+    "已儲存的 Gemini API 金鑰額度已用完。已切換到 {model}。該金鑰正在代替你的 Google 方案使用。請為該金鑰新增額度，或在設定中移除該金鑰以使用 Google 方案。然後再次選擇 {previous}。",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google 已停用此 Google 帳戶的 Gemini 使用權限。已切換到 {model}。要請 Google 重新啟用該帳戶：{link}",
   "status.agent.modelSwitchedForNoLicense":
