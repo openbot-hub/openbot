@@ -2354,6 +2354,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       stop: (id, serverId) => runTeamRequest(stopHostBackgroundProcess(hostRequest(serverId), id)),
     },
   };
+  const onlinePromoServerId = () => (workspace.state.status === "online" ? server()?.id : undefined);
   const alertCards = createSidebarAlertCards(
     server,
     () => serverSettings.state.open,
@@ -4989,11 +4990,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                           />
                           <SidebarPromoSlot
                             surface="web"
+                            serverId={onlinePromoServerId()}
                             agents={searchAgents()}
                             signedIn
                             mobileConnectAvailable={false}
                             blocked={alertCards.shown()}
                             wrapped={wrapped}
+                            readStats={readMemberMessageStats}
                             openExternal={(destination) => void openWebDestination(destination)}
                           />
                         </>

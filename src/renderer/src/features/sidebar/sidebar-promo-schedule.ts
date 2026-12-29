@@ -1,16 +1,16 @@
 import type { SentMessageStats } from "@openbot/contracts/ipc";
 import { Option, Schema } from "effect";
-import { createSignal, onSettled } from "solid-js";
+import { createEffect, createSignal, onSettled } from "solid-js";
 import { readStored, writeStored } from "../../stored-value";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export const FIRST_PROMO_MIN_AGE_MS = DAY_MS;
-export const FIRST_PROMO_MIN_MESSAGES = 5;
-export const PROMO_COOLDOWN_MS = 3 * DAY_MS;
+const FIRST_PROMO_MIN_AGE_MS = DAY_MS;
+const FIRST_PROMO_MIN_MESSAGES = 5;
+const PROMO_COOLDOWN_MS = 3 * DAY_MS;
 
-export const SIDEBAR_PROMO_STATE_KEY = "openbot:sidebar-promo-state:v1";
-export const SIDEBAR_PROMO_DISMISSED_PREFIX = "openbot:sidebar-promo-dismissed:";
+const SIDEBAR_PROMO_STATE_KEY = "openbot:sidebar-promo-state:v1";
+const SIDEBAR_PROMO_DISMISSED_PREFIX = "openbot:sidebar-promo-dismissed:";
 
 export const SIDEBAR_PROMO_DISMISSED_KEYS = {
   "chrome-extension": "openbot:chrome-extension-card-dismissed",
@@ -36,31 +36,40 @@ const SidebarPromoStateSchema = Schema.Struct({
   lastDismissedAt: Schema.NullOr(Schema.Finite),
 });
 
-export type SidebarPromoState = Schema.Schema.Type<typeof SidebarPromoStateSchema>;
+type SidebarPromoState = Schema.Schema.Type<typeof SidebarPromoStateSchema>;
 
 const decodeState = Schema.decodeUnknownOption(Schema.fromJsonString(SidebarPromoStateSchema));
 
-export const EMPTY_SIDEBAR_PROMO_STATE: SidebarPromoState = {
+const EMPTY_SIDEBAR_PROMO_STATE: SidebarPromoState = {
   firstSentAt: null,
   sentCount: 0,
   lastDismissedAt: null,
 };
 
+const KNOWN_DISMISSED_KEYS = new Set<string>(Object.values(SIDEBAR_PROMO_DISMISSED_KEYS));
+
 const [stateVersion, setStateVersion] = createSignal(0);
+const sessionDismissedIds = new Set<string>();
+let sessionLastDismissedAt: number | null = null;
 
 function notifyStateChanged(): void {
   setStateVersion((version) => version + 1);
 }
 
-export function promoDismissStorageKey(rule: Pick<SidebarPromoRule, "id" | "dismissStorageKey">): string {
+function promoDismissStorageKey(rule: Pick<SidebarPromoRule, "id" | "dismissStorageKey">): string {
   return rule.dismissStorageKey ?? `${SIDEBAR_PROMO_DISMISSED_PREFIX}${rule.id}`;
 }
 
-export function readSidebarPromoState(): SidebarPromoState {
+function readSidebarPromoState(): SidebarPromoState {
   const saved = readStored(SIDEBAR_PROMO_STATE_KEY);
-  return saved === null
-    ? EMPTY_SIDEBAR_PROMO_STATE
-    : Option.getOrElse(decodeState(saved), () => EMPTY_SIDEBAR_PROMO_STATE);
+  const decoded =
+    saved === null ? EMPTY_SIDEBAR_PROMO_STATE : Option.getOrElse(decodeState(saved), () => EMPTY_SIDEBAR_PROMO_STATE);
+  if (sessionLastDismissedAt === null) return decoded;
+  const lastDismissedAt =
+    decoded.lastDismissedAt === null
+      ? sessionLastDismissedAt
+      : Math.max(decoded.lastDismissedAt, sessionLastDismissedAt);
+  return lastDismissedAt === decoded.lastDismissedAt ? decoded : { ...decoded, lastDismissedAt };
 }
 
 function writeSidebarPromoState(state: SidebarPromoState): void {
@@ -68,10 +77,10 @@ function writeSidebarPromoState(state: SidebarPromoState): void {
   notifyStateChanged();
 }
 
-export function readDismissedPromoIds(
+function readDismissedPromoIds(
   rules: readonly Pick<SidebarPromoRule, "id" | "kind" | "dismissStorageKey">[],
 ): ReadonlySet<string> {
-  const dismissed = new Set<string>();
+  const dismissed = new Set<string>(sessionDismissedIds);
   for (const rule of rules) {
     if (rule.kind === "evergreen" && readStored(promoDismissStorageKey(rule)) === "true") {
       dismissed.add(rule.id);
@@ -80,7 +89,7 @@ export function readDismissedPromoIds(
   return dismissed;
 }
 
-export function mergeSentMessageStats(
+function mergeSentMessageStats(
   state: SidebarPromoState,
   stats: SentMessageStats | null,
   now: number,
@@ -97,22 +106,27 @@ export function mergeSentMessageStats(
   return { ...state, firstSentAt, sentCount };
 }
 
-export function evergreenPromoDue(
+function hasEnoughHistory(
+  state: SidebarPromoState,
+  now: number,
+  thresholds?: Pick<SidebarPromoRule, "minAgeMs" | "minMessages">,
+): boolean {
+  const minAgeMs = thresholds?.minAgeMs ?? FIRST_PROMO_MIN_AGE_MS;
+  const minMessages = thresholds?.minMessages ?? FIRST_PROMO_MIN_MESSAGES;
+  return state.firstSentAt !== null && state.sentCount >= minMessages && now - state.firstSentAt >= minAgeMs;
+}
+
+function evergreenPromoDue(
   state: SidebarPromoState,
   now: number,
   thresholds?: Pick<SidebarPromoRule, "minAgeMs" | "minMessages" | "cooldownMs">,
 ): boolean {
-  const minAgeMs = thresholds?.minAgeMs ?? FIRST_PROMO_MIN_AGE_MS;
-  const minMessages = thresholds?.minMessages ?? FIRST_PROMO_MIN_MESSAGES;
+  if (!hasEnoughHistory(state, now, thresholds)) return false;
   const cooldownMs = thresholds?.cooldownMs ?? PROMO_COOLDOWN_MS;
-  if (state.firstSentAt === null) return false;
-  if (state.sentCount < minMessages) return false;
-  if (now - state.firstSentAt < minAgeMs) return false;
-  if (state.lastDismissedAt !== null && now - state.lastDismissedAt < cooldownMs) return false;
-  return true;
+  return state.lastDismissedAt === null || now - state.lastDismissedAt >= cooldownMs;
 }
 
-export function selectActiveSidebarPromo(input: {
+function selectActiveSidebarPromo(input: {
   rules: readonly SidebarPromoRule[];
   state: SidebarPromoState;
   dismissed: ReadonlySet<string>;
@@ -137,46 +151,56 @@ export function noteSidebarPromoMessageSent(now: number = Date.now()): void {
   });
 }
 
-function isPromoStorageKey(key: string, watchedKeys: ReadonlySet<string>): boolean {
-  return key === SIDEBAR_PROMO_STATE_KEY || key.startsWith(SIDEBAR_PROMO_DISMISSED_PREFIX) || watchedKeys.has(key);
+function isPromoStorageKey(key: string): boolean {
+  return (
+    key === SIDEBAR_PROMO_STATE_KEY || key.startsWith(SIDEBAR_PROMO_DISMISSED_PREFIX) || KNOWN_DISMISSED_KEYS.has(key)
+  );
 }
 
-export function createSidebarPromoSchedule(options?: {
-  readStats?: (() => Promise<SentMessageStats | null>) | undefined;
-  watchedDismissKeys?: readonly string[] | undefined;
-  now?: (() => number) | undefined;
+export function createSidebarPromoSchedule(options: {
+  serverId: () => string | undefined;
+  readStats: () => ((serverId: string) => Promise<SentMessageStats | null>) | undefined;
 }) {
-  const now = options?.now ?? Date.now;
-  const watchedKeys = new Set<string>([
-    ...Object.values(SIDEBAR_PROMO_DISMISSED_KEYS),
-    ...(options?.watchedDismissKeys ?? []),
-  ]);
-  let statsSynced = false;
+  const checkedServers = new Set<string>();
 
   onSettled(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key === null || isPromoStorageKey(event.key, watchedKeys)) notifyStateChanged();
+      if (event.key === null || isPromoStorageKey(event.key)) notifyStateChanged();
     };
     window.addEventListener("storage", onStorage);
-    if (!statsSynced && options?.readStats && !evergreenPromoDue(readSidebarPromoState(), now())) {
-      statsSynced = true;
-      void options
-        .readStats()
-        .then((stats) => {
-          const current = readSidebarPromoState();
-          const merged = mergeSentMessageStats(current, stats, now());
-          if (merged !== current) writeSidebarPromoState(merged);
-        })
-        .catch(() => undefined);
-    }
     return () => {
       window.removeEventListener("storage", onStorage);
     };
   });
 
+  createEffect(
+    () => ({ serverId: options.serverId(), readStats: options.readStats() }),
+    ({ serverId, readStats }) => {
+      if (!serverId || !readStats || checkedServers.has(serverId)) return;
+      if (hasEnoughHistory(readSidebarPromoState(), Date.now())) return;
+      checkedServers.add(serverId);
+      let cancelled = false;
+      void readStats(serverId)
+        .then((stats) => {
+          if (cancelled) return;
+          const current = readSidebarPromoState();
+          const merged = mergeSentMessageStats(current, stats, Date.now());
+          if (merged !== current) writeSidebarPromoState(merged);
+        })
+        .catch(() => {
+          checkedServers.delete(serverId);
+        });
+      return () => {
+        cancelled = true;
+      };
+    },
+  );
+
   function recordDismissTime(): void {
+    const now = Date.now();
+    sessionLastDismissedAt = now;
     const current = readSidebarPromoState();
-    writeSidebarPromoState({ ...current, lastDismissedAt: now() });
+    writeSidebarPromoState({ ...current, lastDismissedAt: now });
   }
 
   return {
@@ -186,11 +210,12 @@ export function createSidebarPromoSchedule(options?: {
         rules,
         state: readSidebarPromoState(),
         dismissed: readDismissedPromoIds(rules),
-        now: now(),
+        now: Date.now(),
       });
     },
     dismiss: (rule: Pick<SidebarPromoRule, "id" | "kind" | "dismissStorageKey">): void => {
       if (rule.kind === "evergreen") {
+        sessionDismissedIds.add(rule.id);
         writeStored(promoDismissStorageKey(rule), "true");
       }
       recordDismissTime();

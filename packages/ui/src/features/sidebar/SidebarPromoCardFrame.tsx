@@ -36,7 +36,7 @@ export function SidebarPromoCardFrame(props: SidebarPromoCardFrameProps) {
   return (
     <section
       ref={section}
-      class={["sidebar-mobile-app sidebar-mobile-app-crew sidebar-promo-card", props.class]}
+      class={["sidebar-mobile-app sidebar-mobile-app-crew", props.class]}
       data-pointer-in-sidebar={pointerAttribute()}
       aria-labelledby={titleId}
     >

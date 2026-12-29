@@ -487,12 +487,17 @@ export function WorkspaceSidebar(props: {
             />
             <SidebarPromoSlot
               surface="desktop"
+              serverId={activeServerId()}
               agents={orderedAgents()}
               signedIn={centralAuth().status === "signed_in"}
               mobileConnectAvailable={mobileConnectAvailable()}
               blocked={promoBlocked()}
               wrapped={wrapped}
-              readStats={() => appPort().getSentMessageStats()}
+              readStats={(serverId) =>
+                activeServer()?.kind === "remote"
+                  ? appPort().agent.getMemberMessageStats(serverId)
+                  : appPort().getSentMessageStats()
+              }
               openExternal={(destination) => void appPort().openExternal(destination)}
               openMobileInstall={(phone) => openMobileInstall(phone)}
             />

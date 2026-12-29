@@ -17,12 +17,12 @@ import {
   type SidebarPromoRule,
 } from "./sidebar-promo-schedule";
 
-export type SidebarPromoSurface = "desktop" | "web";
+type SidebarPromoSurface = "desktop" | "web";
 
 type PromoAgent = Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl">;
 type Translate = ReturnType<typeof useText>["t"];
 
-export interface SidebarPromoContext {
+interface SidebarPromoContext {
   surface: SidebarPromoSurface;
   agents: readonly PromoAgent[];
   signedIn: boolean;
@@ -32,12 +32,12 @@ export interface SidebarPromoContext {
   openMobileInstall?: ((platform: MobilePlatformLogoVariant) => void) | undefined;
 }
 
-export interface SidebarPromoControls {
+interface SidebarPromoControls {
   dismiss: () => void;
   noteDismissed: () => void;
 }
 
-export interface SidebarPromoDefinition {
+interface SidebarPromoDefinition {
   id: string;
   kind: SidebarPromoKind;
   surfaces: readonly SidebarPromoSurface[];
@@ -50,7 +50,7 @@ export interface SidebarPromoDefinition {
   render: (context: SidebarPromoContext, controls: SidebarPromoControls) => JSX.Element;
 }
 
-export const SIDEBAR_PROMO_CATALOG: readonly SidebarPromoDefinition[] = [
+const SIDEBAR_PROMO_CATALOG: readonly SidebarPromoDefinition[] = [
   {
     id: "wrapped",
     kind: "priority",
@@ -123,61 +123,57 @@ export const SIDEBAR_PROMO_CATALOG: readonly SidebarPromoDefinition[] = [
   },
 ];
 
-export interface SidebarPromoSlotProps extends SidebarPromoContext {
+interface SidebarPromoSlotProps extends SidebarPromoContext {
   blocked: boolean;
-  readStats?: (() => Promise<SentMessageStats | null>) | undefined;
-  catalog?: readonly SidebarPromoDefinition[] | undefined;
-  now?: (() => number) | undefined;
+  serverId?: string | undefined;
+  readStats?: ((serverId: string) => Promise<SentMessageStats | null>) | undefined;
 }
 
 export function SidebarPromoSlot(props: SidebarPromoSlotProps) {
   const { t } = useText();
-  const catalog = () => props.catalog ?? SIDEBAR_PROMO_CATALOG;
-  const watchedDismissKeys = (props.catalog ?? SIDEBAR_PROMO_CATALOG).flatMap((entry) =>
-    entry.dismissStorageKey ? [entry.dismissStorageKey] : [],
-  );
   const schedule = createSidebarPromoSchedule({
-    readStats: props.readStats,
-    watchedDismissKeys,
-    now: props.now,
+    serverId: () => props.serverId,
+    readStats: () => props.readStats,
   });
 
-  const deckCardFor = (entry: SidebarPromoDefinition): SidebarPromoCard => ({
-    id: entry.id,
-    get label() {
-      return entry.label(t);
-    },
-    content: () =>
-      entry.render(props, {
-        dismiss: () => schedule.dismiss(entry),
-        noteDismissed: schedule.noteDismissed,
-      }),
-  });
-
-  const rules = createMemo<SidebarPromoRule[]>(() =>
-    catalog()
-      .filter((entry) => entry.surfaces.includes(props.surface))
-      .map((entry) => ({
+  const deckCardsById = new Map<string, SidebarPromoCard>(
+    SIDEBAR_PROMO_CATALOG.map((entry) => [
+      entry.id,
+      {
         id: entry.id,
-        kind: entry.kind,
-        eligible: entry.eligible(props),
-        dismissStorageKey: entry.dismissStorageKey,
-        minAgeMs: entry.minAgeMs,
-        minMessages: entry.minMessages,
-        cooldownMs: entry.cooldownMs,
-      })),
+        get label() {
+          return entry.label(t);
+        },
+        content: () =>
+          entry.render(props, {
+            dismiss: () => schedule.dismiss(entry),
+            noteDismissed: schedule.noteDismissed,
+          }),
+      },
+    ]),
   );
 
+  const hasAgents = createMemo(() => props.agents.length > 0);
+  const rules = createMemo<SidebarPromoRule[]>(() =>
+    SIDEBAR_PROMO_CATALOG.filter((entry) => entry.surfaces.includes(props.surface)).map((entry) => ({
+      id: entry.id,
+      kind: entry.kind,
+      eligible: entry.eligible(props),
+      dismissStorageKey: entry.dismissStorageKey,
+      minAgeMs: entry.minAgeMs,
+      minMessages: entry.minMessages,
+      cooldownMs: entry.cooldownMs,
+    })),
+  );
+  const activeId = createMemo(() => (props.blocked || !hasAgents() ? null : schedule.activeId(rules())));
   const activeCards = createMemo<SidebarPromoCard[]>(() => {
-    if (props.blocked || props.agents.length === 0) return [];
-    const activeId = schedule.activeId(rules());
-    if (!activeId) return [];
-    const entry = catalog().find((candidate) => candidate.id === activeId);
-    return entry ? [deckCardFor(entry)] : [];
+    const id = activeId();
+    const card = id ? deckCardsById.get(id) : undefined;
+    return card ? [card] : [];
   });
 
   return (
-    <Show when={activeCards().length > 0}>
+    <Show when={activeId()}>
       <SidebarPromoDeck cards={activeCards()} />
     </Show>
   );
