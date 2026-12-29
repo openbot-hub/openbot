@@ -2826,7 +2826,7 @@ export class TurnLifecycle {
     );
   }
 
-  #holdUntilOnline(agentId: string, key: string): void {
+  holdUntilOnline(agentId: string, key: string): void {
     const waiting = this.#offlineWaits.size > 0;
     const { keys, shownFor } = this.#offlineWaits.get(agentId) ?? { keys: new Set(), shownFor: new Set() };
     this.#offlineWaits.set(agentId, { keys: keys.add(key), shownFor });
@@ -6446,7 +6446,7 @@ export class TurnLifecycle {
         this.#hooks.scheduleDrain(agentId);
         return;
       }
-      if (localOutage) this.#holdUntilOnline(agentId, failedKey);
+      if (localOutage) this.holdUntilOnline(agentId, failedKey);
       if (failover && (failedOver || runsAgainHere) && failedKey !== null) {
         if (failedOver && this.#showsRefusedCredential(agentId, threadId, failover))
           this.#hooks.emitError("agent_error", failover.message, agentId, failover.context, failover.link);

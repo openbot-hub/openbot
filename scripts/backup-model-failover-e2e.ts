@@ -2172,6 +2172,44 @@ try {
     return { ran: modelsSince(before) };
   });
 
+  await check("an offline channel lead moves to its backup on this computer, not to a cloud backup", async () => {
+    writeFileSync(customSignedIn, "1");
+    await restart(undefined, "acp");
+    await waitFor("the custom agent to list its model", () =>
+      service.listModels().some(({ provider, id }) => provider === "acp" && id === CUSTOM_MODEL),
+    );
+    const lead = await createReady("OfflineLead");
+    const member = await createCodex("Offline lead member");
+    const order = [
+      { provider: "claude" as const, model: BACKUP },
+      { provider: "acp" as const, model: CUSTOM_MODEL },
+    ];
+    await runCauseEffect(service.updateAgent({ agentId: lead.id, backupModels: { automatic: true, order } }));
+    const channelId = randomUUID();
+    const operation = () => ({ channelId, operationId: randomUUID() });
+    const author = { id: "local", name: "Alex" };
+    const members = [{ agentId: lead.id }, { agentId: member.id }];
+    const draft = { name: "Offline", title: "", instructions: "Answer.", leadAgentId: lead.id, members };
+    await runCauseEffect(service.channels.command({ ...operation(), type: "save", draft }, author));
+    failing([PRIMARY, BACKUP]);
+    computerOffline = true;
+    const before = turns().length;
+    const target = { recipientAgentId: null, replyToMessageId: null, attachmentDraftIds: [] };
+    await runCauseEffect(
+      service.channels.command({ ...operation(), type: "send", text: "offline-dns notes", ...target }, author),
+    );
+    await waitFor("the lead to move", () => agentOf(lead.id).model === CUSTOM_MODEL);
+    assert.deepEqual(modelsSince(before), [PRIMARY], "No Claude backup runs while the computer is offline.");
+    failing([]);
+    computerOffline = false;
+    await waitFor("the lead to go back", () => agentOf(lead.id).model === PRIMARY);
+    await waitFor("the channel message to end", () =>
+      service.channels.store.tasks(channelId).every((task) => ["completed", "failed", "paused"].includes(task.state)),
+    );
+    await restart();
+    return { ran: modelsSince(before) };
+  });
+
   await check("a computer that uses a proxy does not count as offline", async () => {
     const failingLookup = () => Effect.fail(new AddressLookupError({ cause: new Error("ENOTFOUND") }));
     const direct = connectionCheck(failingLookup);
@@ -5988,6 +6026,36 @@ try {
       return { failed, models, notes };
     }),
   );
+
+  await check("an offline pooled agent moves to its backup on this computer, not to another account", async () => {
+    const { accounts } = await connectSecondAccount("claude", { pool: { leftOut: [], strategy: "fillFirst" } });
+    try {
+      writeFileSync(customSignedIn, "1");
+      await restart(accounts, "acp");
+      await waitFor("the custom agent to list its model", () =>
+        service.listModels().some(({ provider, id }) => provider === "acp" && id === CUSTOM_MODEL),
+      );
+      const agent = await createReady("OfflinePool");
+      const backupModels = { automatic: true, order: [{ provider: "acp" as const, model: CUSTOM_MODEL }] };
+      await runCauseEffect(service.updateAgent({ agentId: agent.id, backupModels }));
+      failing([PRIMARY]);
+      computerOffline = true;
+      const before = turns().length;
+      const outcome = await send(agent.id, "offline-dns");
+      assert.equal(outcome.status, "completed", `The backup on this computer answers: ${outcome.error}`);
+      assert.deepEqual(modelsSince(before), [PRIMARY], "Only one account ran while the computer is offline.");
+      assert.equal(agentOf(agent.id).model, CUSTOM_MODEL, "The agent is on the backup on this computer.");
+      failing([]);
+      computerOffline = false;
+      await waitFor("the agent to go back", () => agentOf(agent.id).model === PRIMARY);
+      return { ran: modelsSince(before) };
+    } finally {
+      failing([]);
+      computerOffline = false;
+      await runCauseEffect(accounts.setPool("claude", null));
+      await restart();
+    }
+  });
 
   await check("a provider error of one pooled agent does not move another agent off the account", () =>
     withSecondAccount(

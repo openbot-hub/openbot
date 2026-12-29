@@ -2698,8 +2698,9 @@ model gets no provider failure hold. What the agent does in that time depends on
 One wait runs for all agents. A message runs again this way up to 3 times, and the count is separate
 from the backup retry guard, so a later provider error can still move it to a backup. After 3 times
 the error shows (#32049).
-A routing turn of a channel lead does not hold the lead's model in the same case, unless a backup that
-may work without the internet is ready.
+In an account pool the wait covers each account of the model. A routing turn of a channel lead gives the
+lead's model no provider failure hold. With a ready backup that may work without the internet, the
+lead moves to it in the same way.
 A timeout before the turn starts does the same for a message in the agent's own chat, in a task or in
 a channel: a provider that does not answer a session or model setting (`TimeoutError`, such as
 `error.provider.acpSettingsTimedOut`) or a new session that does not open

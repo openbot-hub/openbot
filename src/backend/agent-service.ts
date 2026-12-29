@@ -2733,10 +2733,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                   const spent = resetDelayMs === null && isBalanceDiagnostic(failed.message);
                   const refused = failed.causeCode === "authentication";
                   const run = runAccountOf(lead);
-                  const online =
-                    isOfflineDiagnostic(failed.message) && !this.#offlineBackup(lead)
-                      ? this.#computerOffline(lead.provider).pipe(Effect.map((offline) => !offline))
-                      : Effect.succeed(true);
+                  const offline = isOfflineDiagnostic(failed.message)
+                    ? this.#computerOffline(lead.provider)
+                    : Effect.succeed(false);
+                  const waitOffline = Effect.sync(() => {
+                    const key = this.#usageLimits.failureKey(lead.id, lead.model, run);
+                    if (key !== null && this.#offlineBackup(lead)) this.#turn.holdUntilOnline(lead.id, key);
+                  });
                   const moveLead = Effect.sync(() =>
                     logger.info("A provider error stopped a routing turn, so the lead moves to its backup model.", {
                       provider: lead.provider,
@@ -2750,7 +2753,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                         : Effect.succeed(null),
                     ),
                   );
-                  return moveLead.pipe(
+                  const failLead = moveLead.pipe(
                     Effect.flatMap((windowReset) =>
                       windowReset !== null
                         ? this.#usageLimits.reached(lead.id, windowReset, lead.model, run, false, true)
@@ -2772,8 +2775,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                             this.#usageLimits.refused(lead.id, failed.causeCode, balanceEmpty, lead.model, run);
                           }),
                     ),
-                    Effect.when(online),
                   );
+                  return offline.pipe(Effect.flatMap((isOffline) => (isOffline ? waitOffline : failLead)));
                 }
                 return Effect.void;
               }),
@@ -2877,7 +2880,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       waitsAtLimit: (agentId, taskId) => this.#startPausedBackupsForNewWork(agentId, [taskId]),
       failedOver: (agentId) => {
         const agent = this.#store.get(agentId);
-        return agent !== undefined && this.#usageLimits.passesOver(agentId) && this.#mayFailOver(agentId);
+        if (agent === undefined) return false;
+        if (this.#waitsForConnection(agentModelChoice(agent), agentId)) return this.#offlineBackup(agent) !== undefined;
+        return this.#usageLimits.passesOver(agentId) && this.#mayFailOver(agentId);
       },
       steersWhenBusy: (agentId) => {
         const agent = this.#store.get(agentId);
@@ -3273,7 +3278,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         signInWait: (agentId, provider) => this.signInWaits.note(agentId, provider),
         stoppedTurnBlocks: (agentId) => this.#stoppedTurnBlocks(agentId),
         waitsForStoppedTurn: (agentId) => this.#waitsForStoppedTurn(agentId),
-        waitsForConnection: (agentId, model, run) => this.#turn.waitsForConnection(agentId, model, run),
+        waitsForConnection: (agent) => this.#waitsForConnection(agentModelChoice(agent), agent.id),
         offlineBackupReady: (agentId) => this.#offlineBackupReady(agentId),
         offlineWait: (agentId, deliveryIds, provider, model) =>
           this.#turn.offlineWait(agentId, deliveryIds, provider, model),
@@ -6958,8 +6963,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): { input: UpdateAgentInput; move: ModelMove | null; continuesStartedWork?: boolean } | null {
     const agent = this.#store.get(agentId);
     if (!agent) return null;
+    const offline = this.#waitsForConnection(agentModelChoice(agent), agentId);
     const pooled =
       returnOnly ||
+      offline ||
       this.#runsTurn(agentId) ||
       this.#mailbox.hasStartedDelivery(agentId) ||
       !(this.#hasWaitingWork(agentId) || this.#leavesOutAccountWithWork(agent))
@@ -7008,7 +7015,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const limited = !this.#usageLimits.mayDrain(agentId);
     if (limited && this.#usageLimits.mayTry(agentId) && this.#modelChoiceReady(agentModelChoice(agent))) return null;
     const signedOut = this.#drain.waitsForMissingSignIn(agentId);
-    const offline = this.#waitsForConnection(agentModelChoice(agent), agentId);
     if (offline && !this.#offlineBackup(agent)) return null;
     const failed = !limited && (signedOut || offline || this.#usageLimits.passesOver(agentId));
     if (!this.#hasWaitingWork(agentId)) return null;
@@ -7878,7 +7884,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #waitsForConnection(choice: AgentModelChoice, agentId: string | null): boolean {
-    return agentId !== null && this.#turn.waitsForConnection(agentId, choice.model, runAccountOf(choice));
+    if (agentId === null) return false;
+    const { provider, model } = choice;
+    const accounts = this.#pooled(choice)
+      ? this.#providers.poolMembers(provider, model).map(({ accountId }) => ({
+          provider,
+          accountId: accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? null : accountId,
+        }))
+      : [];
+    return [runAccountOf(choice), ...accounts].some((run) => this.#turn.waitsForConnection(agentId, model, run));
   }
 
   readonly #computerOffline = Effect.fn("AgentService.computerOffline")(function* (
