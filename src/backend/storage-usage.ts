@@ -1,3 +1,4 @@
+import type { BigIntStats } from "node:fs";
 import { lstat, readdir, realpath, rm, statfs } from "node:fs/promises";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -149,7 +150,7 @@ export const measureTree = Effect.fn("StorageUsage.measureTree")(function* (
           if (countedLinks.has(file.linkId)) continue;
           countedLinks.add(file.linkId);
         }
-        bytes += file.bytes;
+        bytes = cappedBytes(bytes + file.bytes);
       }
   }
   return { bytes, complete: true };
@@ -167,7 +168,7 @@ const treeFile = Effect.fn("StorageUsage.treeFile")((path: string) =>
     Effect.map(
       (info): TreeFile =>
         info.isFile()
-          ? { bytes: Number(info.blocks * 512n), linkId: info.nlink > 1n ? `${info.dev}:${info.ino}` : null }
+          ? { bytes: allocatedBytes(info), linkId: info.nlink > 1n ? `${info.dev}:${info.ino}` : null }
           : NO_TREE_FILE,
     ),
     Effect.catch(() => Effect.succeed(NO_TREE_FILE)),
@@ -193,6 +194,14 @@ const logFiles = Effect.fn("StorageUsage.logFiles")((directory: string) =>
 
 function safeBytes(value: number): number | null {
   return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+function cappedBytes(value: number): number {
+  return Math.min(value, Number.MAX_SAFE_INTEGER);
+}
+
+function allocatedBytes(info: BigIntStats): number {
+  return safeBytes(Number(info.blocks * 512n)) ?? safeBytes(Number(info.size)) ?? 0;
 }
 
 export const diskSpace = Effect.fn("StorageUsage.diskSpace")((path: string) =>
@@ -225,7 +234,7 @@ interface MeasuredFile {
 }
 
 function breakdownRow(category: StorageCategory, bytes: number): StorageBreakdown {
-  return { category, bytes, removable: isOneOf(CLEARABLE_STORAGE_CATEGORIES, category) };
+  return { category, bytes: cappedBytes(bytes), removable: isOneOf(CLEARABLE_STORAGE_CATEGORIES, category) };
 }
 
 function libraryFilesFirst(sortedRows: readonly StoredFileRow[], libraryFiles: ReadonlySet<string>): StoredFileRow[] {
@@ -515,7 +524,7 @@ export class StorageUsageScanner {
       id,
       title: thread.title.slice(0, STORAGE_LIMITS.title),
       agentId,
-      bytes: size.bytes + uniqueBytes(shown),
+      bytes: cappedBytes(size.bytes + uniqueBytes(shown)),
       fileCount: shown.length,
       messageCount: size.messageCount,
     };
@@ -538,7 +547,7 @@ export class StorageUsageScanner {
     const chatBytes = chats.reduce((total, thread) => total + (threadSizes.get(thread.threadId)?.bytes ?? 0), 0);
     return {
       agentId,
-      bytes: workspaceBytes + uniqueBytes(owned) + chatBytes,
+      bytes: cappedBytes(workspaceBytes + uniqueBytes(owned) + chatBytes),
       fileCount: owned.length,
       conversationCount: chats.length,
     };

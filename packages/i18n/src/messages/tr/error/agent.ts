@@ -152,6 +152,8 @@ export const messages = {
     "Ajan bağlamını sıkıştırırken bağlantı kesildi, bu yüzden görev durdu. İnternet bağlantınızı kontrol edin, ardından devam etmek için bir mesaj gönderin.",
   "error.agent.compactionConnectionLostAddress":
     "Ajan bağlamını sıkıştırırken bağlantı kesildi, bu yüzden görev durdu. İnternet bağlantınızı kontrol edin. {provider} ayarlarında Değişkenler altındaki {variable} değerinin model hizmetinizin API adresi olduğundan da emin olun (çoğu zaman /v1 ile biter). Ardından bir mesaj gönderin.",
+  "error.agent.offlineRunsAgain":
+    "Bu bilgisayarın internet bağlantısı olmadığı için {provider} yanıt veremedi. Bağlantı geri geldiğinde mesaj yeniden çalışır.",
   "error.agent.compactionLoopStopped":
     "{provider} bağlamı tekrar tekrar sıkıştırdı ve her seferinde devam edemeyecek kadar dolu kaldı, bu yüzden OpenBot bu turu durdurdu. Daha büyük bağlam penceresi olan bir model seçin. Siz veya ajan {provider} uygulamasının ne zaman sıkıştırdığını değiştirdiyseniz, bu değişikliği geri alın.",
   "error.agent.compactionLoopFreshSession":
@@ -315,4 +317,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "Ajan yeniden çalışıyor. Mesaj tekrar gönderilmedi.",
   "error.agent.retryModelUnavailable": "Bu model şu anda bu ajan için kullanılamıyor.",
   "error.agent.memorySourceAccount": "Önce bu ajan için bellek uygulamasında oturum açın.",
+  "error.agent.subagentTimedOut": "Alt ajan zaman aşımına uğradı.",
+  "error.agent.subagentStartFailed": "Alt ajan dizisi başlatılamadı.",
+  "error.agent.subagentDisconnected": "Alt ajan sağlayıcısının bağlantısı kesildi.",
+  "error.agent.subagentFailed": "Alt ajan başarısız oldu.",
 } as const satisfies PartialTranslation<typeof source>;

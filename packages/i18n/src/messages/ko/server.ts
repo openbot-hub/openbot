@@ -476,7 +476,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "제한 없음",
   "server.settings.turnLimitsLoadFailed": "이 서버의 스레드 제한을 불러올 수 없습니다.",
   "server.settings.agentTaskLimit": "에이전트별 병렬 스레드",
-  "server.settings.agentTaskLimitDescription": "자체 제한이 없는 각 에이전트가 동시에 실행할 수 있는 스레드 수입니다.",
+  "server.settings.agentTaskLimitDescription":
+    "자체 제한이 없는 각 에이전트가 동시에 실행할 수 있는 스레드 수입니다. 8보다 크게 설정하면 에이전트가 스스로 시작할 수 있는 스레드도 늘어납니다.",
   "server.settings.agentTaskLimitDefault": "기본값({count})",
   "server.settings.agentLimit": "이 서버의 에이전트",
   "server.settings.agentLimitDescription": {
@@ -964,7 +965,7 @@ export const messages = {
   "server.computer.approve.computerUse": "이 컴퓨터의 마우스, 키보드, 화면 사용: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "거부",
   "server.computer.approve.allow": "허용",
-  "server.computer.approve.always": "이 에이전트 항상 허용",
+  "server.computer.approve.always": "공유를 끌 때까지 이 에이전트 허용",
   "server.settings.computerName": "컴퓨터 이름",
   "server.settings.computerNameDescription":
     "에이전트가 이 컴퓨터를 이 이름으로 불러요. 공유하는 모든 서버에 같은 이름이 보여요. 비워 두면 시스템 이름을 사용해요.",

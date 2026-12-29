@@ -64,7 +64,7 @@ import {
 import { type OpenWaitItem, OpenWaits } from "@openbot/ui/features/conversation/OpenWaits";
 import { SpeakingBar } from "@openbot/ui/features/conversation/SpeakingBar";
 import { localizeTeammateAnswer, teammateTurnIds } from "@openbot/ui/features/conversation/teammate-reply-labels";
-import { ComposerVoiceControls } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
+import { ComposerVoiceControls, voicePlaceholder } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
 import { useText } from "@openbot/ui/text";
 import { usesTouchLayout } from "@openbot/ui/utils";
 import {
@@ -193,6 +193,7 @@ export function ConversationComposer() {
     dismissVoiceLanguageNotice,
     chooseOtherVoiceLanguage,
     voiceLiveText,
+    voiceLivePreview,
     voicePhase: sharedVoicePhase,
     voiceThreadKey,
     voiceModelProgress,
@@ -230,6 +231,10 @@ export function ConversationComposer() {
   );
   const connectApp = (appId: string) => props.onOpenMarketplaceApp?.({ appId, connect: true });
   const voicePhase = () => (voiceThreadKey() === undefined ? sharedVoicePhase() : "idle");
+  const voiceStatusText = () => {
+    const key = voicePlaceholder(voicePhase(), voiceLivePreview());
+    return key ? t(key) : undefined;
+  };
   const threadVoiceBusy = () => voiceThreadKey() !== undefined && sharedVoicePhase() !== "idle";
   const messageLabel = () =>
     channel
@@ -367,7 +372,7 @@ export function ConversationComposer() {
   };
   const errorBannerHasAction = () =>
     Boolean(updateOpenCodeKey() || currentChatErrorRetry() || currentChatErrorLink() || currentChatErrorDetails());
-  const retryModelName = (choice: AgentModelChoice) =>
+  const modelNameOf = (choice: AgentModelChoice) =>
     findModelOption(props.modelOptions, props.agentStatus.providers, choice.provider, choice.model)?.name ??
     choice.model;
   const chatErrorTitle = () => {
@@ -381,9 +386,7 @@ export function ConversationComposer() {
   const retriedText = () => {
     const retried = currentRetriedTurn();
     if (!retried) return null;
-    return retried.model
-      ? t("chat.retry.retriedOn", { model: retryModelName(retried.model) })
-      : t("chat.retry.retried");
+    return retried.model ? t("chat.retry.retriedOn", { model: modelNameOf(retried.model) }) : t("chat.retry.retried");
   };
   const retryActions = (models: readonly AgentModelChoice[]) => (
     <>
@@ -406,7 +409,7 @@ export function ConversationComposer() {
             disabled={retryingTurn()}
             onClick={() => void retryCurrentTurn(model())}
           >
-            {t("chat.retry.retryOn", { model: retryModelName(model()) })}
+            {t("chat.retry.retryOn", { model: modelNameOf(model()) })}
           </Button>
         )}
       </Show>
@@ -420,7 +423,7 @@ export function ConversationComposer() {
               <For each={models}>
                 {(model) => (
                   <DropdownMenu.Item onSelect={() => void retryCurrentTurn(model)}>
-                    {retryModelName(model)}
+                    {modelNameOf(model)}
                   </DropdownMenu.Item>
                 )}
               </For>
@@ -644,6 +647,11 @@ export function ConversationComposer() {
     const chat = currentChatConversationKey() ?? "";
     return dismissedUsageLimits[usageNoticeAccount()]?.[chat] === limit.key ? null : limit;
   };
+  const modelAfterOtherWork = (provider: AgentModelChoice["provider"]) => {
+    const next = props.agent?.pendingRuntime;
+    if (!next || !heldAtUsageLimit(provider)) return undefined;
+    return props.usageLimited?.(next) || props.providerFailed?.(next) ? undefined : modelNameOf(next);
+  };
   const recoveredAccount = () => {
     if (usageExhausted()) return null;
     const reported = props.accountUsage?.limits.some(
@@ -779,6 +787,7 @@ export function ConversationComposer() {
                 items={items()}
                 title={channel ? t("chat.awaiting.subtasks") : undefined}
                 onDismiss={dismissAwaitingReplies}
+                canOpenAgent={props.canOpenAgent}
                 onOpenAgent={openWaitingAgent}
                 onOpenChannel={channel ? undefined : props.onOpenChannel}
                 onOpenThread={channel ? undefined : props.onSelectAgent}
@@ -1027,6 +1036,7 @@ export function ConversationComposer() {
                 resetsAt={spent().resetsAt}
                 onCredits={spent().onCredits}
                 group={spent().group}
+                nextModel={modelAfterOtherWork(spent().provider)}
                 onDismiss={() => {
                   const account = usageNoticeAccount();
                   const chat = currentChatConversationKey() ?? "";
@@ -1137,7 +1147,8 @@ export function ConversationComposer() {
               draftSaved
               disabled={submitting() || voicePhase() === "transcribing" || editorLocked() || savePending()}
               placeholder={
-                !agentReady()
+                voiceStatusText() ??
+                (!agentReady()
                   ? props.agentsConnecting
                     ? t("common.connecting")
                     : props.runtime || props.server?.kind === "remote"
@@ -1155,7 +1166,7 @@ export function ConversationComposer() {
                     ? t("composer.placeholder.reply")
                     : composerAnswersPrompt()
                       ? t("composer.placeholder.answer")
-                      : messageLabel()
+                      : messageLabel())
               }
               suggestion={promptSuggestion()}
               onDismissSuggestion={dismissPromptSuggestion}

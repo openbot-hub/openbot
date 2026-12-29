@@ -310,6 +310,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "لدى هذا الوكيل بالفعل {count} انتظارات مفتوحة. أغلق انتظارًا باستخدام openbot.close_wait قبل فتح انتظار آخر.",
   "error.backend.agentWaitGone": "هذا الانتظار غير مفتوح. أغلقه الوكيل، أو ألغاه شخص ما.",
+  "error.backend.agentWaitOtherAgent":
+    "هذا الانتظار مفتوح، لكنه يخص وكيلًا آخر. لإغلاقه، استدعِ openbot.close_wait مرة أخرى مع agentId {agentId}.",
+  "error.backend.agentWaitUnknown":
+    "لا يوجد انتظار مفتوح بهذا المعرّف. أُغلق الانتظار بالفعل، أو أن المعرّف غير صحيح. تعرض النتيجة الانتظارات المفتوحة.",
   "error.backend.agentWaitNoRequest": "يحتاج الانتظار إلى رسالة للمتابعة. لا توجد رسالة في هذا الدور.",
   "error.backend.agentWaitOwnChatOnly":
     "افتح انتظارًا في دردشتك أو في سلسلة جانبية. لا يمكن لمحادثة قناة أو مراسلة أن تنتظر.",
@@ -348,6 +352,12 @@ export const messages = {
   "error.backend.googleSignInNeedsAccount":
     "سجّل الدخول إلى حساب OpenBot أولًا. يحتاج OpenBot إليه لإكمال تسجيل الدخول إلى Google.",
   "error.backend.googleSignInUnavailable": "تعذّر على OpenBot إكمال تسجيل الدخول إلى Google. حاول مرة أخرى لاحقًا.",
+  "error.backend.googleSignInHostRemoved":
+    "أُزيل OpenBot هذا من حسابك، لذا لا يمكنه إكمال تسجيل الدخول إلى Google. أعد توصيله للمتابعة.",
+  "error.backend.googleSignInOtherAccount":
+    "ينتمي OpenBot هذا إلى حساب OpenBot آخر. سجّل الدخول بذلك الحساب لتوصيل تطبيقات Google.",
+  "error.backend.googleSignInServerDeleted":
+    "حُذف الخادم المحلي على هذا الكمبيوتر، لذا لا يمكنه إكمال تسجيل الدخول إلى Google. استعد الخادم للمتابعة.",
   "error.backend.googleMcpDailyLimit": "بلغ {service} الحد اليومي في OpenBot لحساب Google هذا. سيعمل مرة أخرى غدًا.",
   "error.backend.googleMcpLimited": "حدّت Google من استخدام {service} مؤقتًا. حاول مرة أخرى لاحقًا.",
   "error.backend.googleAppsLimitReached":
@@ -465,6 +475,8 @@ export const messages = {
     "تعذّر على {provider} الحصول على أدوات GitHub، لأن GitHub لم يردّ. افتح GitHub في المتجر، التطبيقات، واربطه مرة أخرى إذا طلب منك ذلك. ثم ابدأ محادثة جديدة للمحاولة مرة أخرى.",
   "error.backend.computerUseNotStarted":
     "تعذّر على {provider} تشغيل التحكم في الحاسوب، لذلك لا يمكن للوكلاء استخدام التطبيقات الأخرى الآن. ابدأ دردشة جديدة لتحاول مرة أخرى. إذا فشل ذلك مرة أخرى، فأعد تشغيل OpenBot وتحقق من الإعداد في الإعدادات، التحكم في الحاسوب.",
+  "error.backend.codexAutoReviewRequired":
+    "تفرض سياسة Codex في مؤسستك المراجعة التلقائية. يوافق Codex على إجراءات هذا الوكيل أو يرفضها، لذلك لا يسألك OpenBot أولاً.",
   "error.backend.mcpOAuthProxyUnavailable":
     "تعذّر على OpenBot بدء اتصال تسجيل الدخول المحلي لهذا الخادم. أعد تشغيل OpenBot، ثم حاول مرة أخرى.",
   "error.backend.mcpOAuthSignInNeeded":
@@ -474,6 +486,8 @@ export const messages = {
   "error.backend.mcpOAuthScopeUnavailable":
     "يحتاج خادم MCP لهذا الطلب إلى وصول أكثر مما يستطيع تسجيل دخول Google في OpenBot أن يمنحه. يبقى تسجيل الدخول للأدوات الأخرى، ولا يستطيع تسجيل دخول جديد أن يمنح هذا الوصول. يستطيع المستخدم تنفيذ هذا الإجراء في التطبيق نفسه، مثلًا في صفحته على الويب، أو حفظ تطبيق تسجيل دخول خاص به لهذا الخادم في OpenBot.",
   "error.backend.mcpServerUnreachable": "تعذّر على OpenBot الوصول إلى الخادم. تحقق من URL ومن شبكتك.",
+  "error.backend.mcpServerUnreachableAt":
+    "تعذّر على الكمبيوتر الذي يشغّل OpenBot الاتصال بـ {host}. تأكد من أن جدار الحماية أو VPN أو الوكيل أو مرشح DNS على ذلك الكمبيوتر لا يحظر هذا العنوان.",
   "error.backend.mcpServerCertificateUntrusted":
     "لا يثق OpenBot بشهادة الأمان لهذا الخادم. تأكد من أن الكمبيوتر الذي يشغّل OpenBot يثق بها. إذا وثقت بها بعد بدء OpenBot، فأغلق OpenBot على ذلك الكمبيوتر ثم افتحه مرة أخرى.",
   "error.backend.mcpLocalServerOff":
@@ -695,6 +709,8 @@ export const messages = {
     "لدى هذا الوكيل بالفعل {count} مهام غير مكتملة. ابدأ مهمة أخرى عند انتهاء إحداها.",
   "error.backend.taskOpenLimitReached": "لدى هذا الوكيل {count} مهام مفتوحة. أغلق مهمة، ثم ابدأ مهمة أخرى أو افتحها.",
   "error.backend.taskRemoteUnsupported": "المهام متاحة فقط للوكلاء على هذا الحاسوب.",
+  "error.backend.taskFollowUpFailed":
+    "تعذّر إكمال المتابعة في «{title}» عند الساعة {time} بالتوقيت العالمي المنسق. {reason}",
   "error.backend.taskMessageFailed": "تعذّر على OpenBot إرسال الرسالة إلى المهمة. حاول مرة أخرى لاحقًا.",
   "error.backend.taskStartFailed": "تعذّر على OpenBot بدء المهمة. أنجز العمل في هذا الدور بدلًا من ذلك.",
   "error.backend.uiBlockActionRunning": "لا يزال OpenBot ينفّذ هذا. انتظر حتى ينتهي.",

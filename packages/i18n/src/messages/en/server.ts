@@ -12,7 +12,8 @@ export const messages = defineMessages("server", {
   "server.links.pair": "{first} and {second}",
   "server.links.linking": "Linking…",
   "server.links.linked": "Linked. Agents on each server can use all MCP tools of the other.",
-  "server.links.waiting": "Links when {name} is online",
+  "server.links.unchecked":
+    "Linked on {saved}. {name} cannot be checked now. If this row later shows “Not linked”, link the servers again.",
   "server.links.isAsleep": "{name} is asleep",
   "server.links.notLinked": "Not linked",
   "server.links.switchPair": "Link {first} and {second}",
@@ -597,7 +598,7 @@ export const messages = defineMessages("server", {
   "server.settings.turnLimitsLoadFailed": "Could not load the thread limits of this server.",
   "server.settings.agentTaskLimit": "Parallel threads per agent",
   "server.settings.agentTaskLimitDescription":
-    "How many threads each agent can run at the same time when the agent has no limit of its own.",
+    "How many threads each agent can run at the same time when the agent has no limit of its own. Above 8, an agent can also start more threads by itself.",
   "server.settings.agentTaskLimitDefault": "Default ({count})",
   "server.settings.agentLimit": "Agents on this server",
   "server.settings.agentLimitDescription": {
@@ -1101,7 +1102,7 @@ export const messages = defineMessages("server", {
   "server.computer.approve.computerUse": "Use the mouse, keyboard and screen of this computer: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Deny",
   "server.computer.approve.allow": "Allow",
-  "server.computer.approve.always": "Always allow this agent",
+  "server.computer.approve.always": "Allow this agent until you stop sharing",
   "server.settings.computerName": "Computer name",
   "server.settings.computerNameDescription":
     "Agents use this name for this computer. All servers that you share it with see the same name. Leave it empty to use the system name.",

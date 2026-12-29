@@ -260,6 +260,7 @@ interface HostServiceOptions {
   getRemoteDesktopDisplayScreenOrigin?: (displayId: string) => { x: number; y: number } | undefined;
   remoteDesktopScreenLocked?: () => boolean;
   wakeRemoteDesktopScreen?: () => void;
+  holdRemoteDesktopDisplayAwake?: (ended: () => void) => () => void;
   getRemoteDesktopIceServers?: () => Effect.Effect<IceServer[], RemoteWorkflowError>;
   writeRemoteDesktopClipboard?: (text: string) => void;
   remoteControlPolicy?: RemoteControlPolicyStore;
@@ -422,6 +423,7 @@ export class HostService extends EventEmitter<HostEvents> {
       sessionDisconnected: windowsSessionDisconnected,
       screenLocked: options.remoteDesktopScreenLocked,
       wakeScreen: options.wakeRemoteDesktopScreen,
+      holdDisplayAwake: options.holdRemoteDesktopDisplayAwake,
       getIceServers:
         options.getRemoteDesktopIceServers ??
         (() => Effect.fail(new RemoteWorkflowError({ cause: new Error(sourceText("error.host.iceServersMissing")) }))),
@@ -898,6 +900,14 @@ export class HostService extends EventEmitter<HostEvents> {
     return reasons;
   }
 
+  hasRequestRunningFor(milliseconds: number): boolean {
+    return this.#webrtcGateway?.hasRequestRunningFor(milliseconds) ?? false;
+  }
+
+  hasWebRtcDevices(): boolean {
+    return this.#webrtcGateway?.hasWebRtcDevices() ?? false;
+  }
+
   unbindChangedAccount(user: CentralAuthUser | null): void {
     const nextAccountId = user?.id ?? null;
     if (this.#boundAccountId === undefined || this.#boundAccountId === nextAccountId) return;
@@ -1294,6 +1304,7 @@ export class HostService extends EventEmitter<HostEvents> {
     yield* remoteDecode(() => this.#options.store.assertOwnerAccount(this.#options.getSignedInUser()));
     const publicKey = this.#options.store.getIdentity()?.publicKey;
     yield* this.#registerRemoteHost(register, yield* remoteDecode(() => this.#requiredOwnerMemberId()));
+    if (this.#status.message === sourceText("status.host.removed")) this.#setStatus({ message: null });
     const identity = this.#options.store.getIdentity();
     if (identity && identity.publicKey !== publicKey && this.#isActiveHost(identity.serverId))
       this.#api.refreshIdentity();

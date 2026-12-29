@@ -114,7 +114,11 @@ import {
   localizeTeammateReply,
   teammateTurnIds,
 } from "@openbot/ui/features/conversation/teammate-reply-labels";
-import { ComposerVoiceControls, type VoicePhase } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
+import {
+  ComposerVoiceControls,
+  type VoicePhase,
+  voicePlaceholder,
+} from "@openbot/ui/features/conversation/VoiceRecordingMorph";
 import { type TextValue, useText } from "@openbot/ui/text";
 import { userErrorKeepsDetails } from "@openbot/user-errors";
 import type { JSX } from "@solidjs/web";
@@ -210,9 +214,15 @@ function shownInThread(message: AgentMessage): boolean {
   );
 }
 
-export function agentThreadHoldText(task: AgentTask, limit: number, t: TextValue["t"]): string | null {
+export function agentThreadHoldText(
+  task: AgentTask,
+  limit: number,
+  t: TextValue["t"],
+  compacting: boolean,
+): string | null {
   if (task.state !== "queued" || task.hold === null) return null;
   if (task.hold === "task-limit") return t("conversation.threads.hold.threadLimit", { count: limit });
+  if (task.hold === "agent-busy" && compacting) return t("chat.compaction.running");
   return t(HOLD_TEXT[task.hold]);
 }
 
@@ -220,6 +230,7 @@ export interface AgentThreadVoice {
   phase: VoicePhase;
   blocked: boolean;
   liveText: string;
+  livePreview?: boolean;
   levels: readonly number[];
   elapsedSeconds: number;
   modelProgress: number | null;
@@ -267,6 +278,8 @@ export interface AgentThreadViewProps {
   agent: AgentProfile;
   channel?: AgentThreadChannel | undefined;
   agents: AgentProfile[];
+  namedAgents?: AgentProfile[] | undefined;
+  canOpenAgent?: ((agentId: string) => boolean) | undefined;
   messages: readonly AgentMessage[];
   skills?: InstalledSkill[] | undefined;
   skillsLoadFailed?: boolean | undefined;
@@ -305,7 +318,7 @@ export interface AgentThreadViewProps {
   sending?: boolean | undefined;
   onSend: (text: string) => Promise<boolean>;
   onStop: () => void;
-  onOpenLink: (url: string) => void;
+  onOpenLink: (url: string, options?: { ownBrowser: true }) => void;
   mailLinks?: boolean | undefined;
   onOpenFile?:
     | ((
@@ -328,6 +341,7 @@ export interface AgentThreadViewProps {
   approvalCard?: ((approval: AgentApproval) => JSX.Element | undefined) | undefined;
   modelPicker?: JSX.Element | undefined;
   context?: ContextUsageView | undefined;
+  compacting?: boolean | undefined;
   onCompactContext?: (() => Promise<void>) | undefined;
   waitsForAnswer?: boolean | undefined;
   locationAsked?: boolean | undefined;
@@ -390,8 +404,9 @@ export interface AgentThreadSelectionActions {
 export function AgentThreadView(props: AgentThreadViewProps) {
   const { t, format, errorMessage, sourceText } = useText();
   const canSend = () => !props.readOnly;
+  const namedAgents = () => props.namedAgents ?? props.agents;
   const starterName = () =>
-    props.agents.find((agent) => agent.id === props.task?.startedByAgentId)?.name ??
+    namedAgents().find((agent) => agent.id === props.task?.startedByAgentId)?.name ??
     (props.task?.startedByAgentId ? t("chat.marker.unavailableAgent") : props.agent.name);
   const readOnly = createMemo(() => props.readOnly === true);
   const attention = children(() => !readOnly() && props.attention);
@@ -810,6 +825,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const recording = () => voicePhase() === "recording";
   const voiceDownloading = () => voicePhase() === "preparing" && (props.voice?.modelProgress ?? null) !== null;
   const voiceBusy = () => voicePhase() !== "idle" && !recording() && !voiceDownloading();
+  const voiceStatusText = () => {
+    const key = voicePlaceholder(voicePhase(), props.voice?.livePreview);
+    return key ? t(key) : undefined;
+  };
   const send = async () => {
     if (!canSend()) return;
     if (recording()) {
@@ -842,11 +861,12 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const senderId = message.senderAgentId;
     if (senderId === undefined || senderId === props.agent.id)
       return { kind: "agent", name: props.agent.name, agent: props.agent };
-    const sender = props.agents.find((candidate) => candidate.id === senderId);
+    const sender = namedAgents().find((candidate) => candidate.id === senderId);
     return {
       kind: "agent",
       name: sender?.name ?? t("chat.message.agentFallback"),
       agent: sender,
+      opensChat: props.canOpenAgent?.(senderId),
       avatarSeed: senderId,
     };
   };
@@ -1146,7 +1166,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     if (props.approval) return props.approval.turnId === last.turnId;
     return props.waitsForAnswer === true && attention.toArray().length > 0;
   });
-  const hold = () => (props.task ? agentThreadHoldText(props.task, props.limit, t) : null);
+  const compacting = () => props.compacting ?? props.context?.compacting === true;
+  const hold = () => (props.task ? agentThreadHoldText(props.task, props.limit, t, compacting()) : null);
   const editingQueued = () => Boolean(props.queue?.editingDeliveryId);
   const sendLabel = () =>
     t(recording() ? "composer.send.voice" : editingQueued() ? "composer.send.saveQueued" : "composer.send.message");
@@ -1414,7 +1435,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                         <article data-chat-search-message={message().id}>
                           <ChatActionMarker
                             marker={marker()}
-                            agents={props.agents}
+                            agents={namedAgents()}
+                            canOpenAgent={props.canOpenAgent}
                             onSelectAgent={(agentId, tabId) => props.onSelectAgent?.(agentId, tabId)}
                             onToggleAgentMessage={toggleAgentMessage}
                             agentMessageText={agentMessageText}
@@ -1444,7 +1466,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                             fallback={
                               <ChatActionMarker
                                 marker={marker()}
-                                agents={props.agents}
+                                agents={namedAgents()}
+                                canOpenAgent={props.canOpenAgent}
                                 onSelectAgent={(agentId, tabId) => props.onSelectAgent?.(agentId, tabId)}
                                 routineCard={props.changeMarkerActions?.routineCard}
                                 hasRoutine={props.changeMarkerActions?.hasRoutine}
@@ -1490,6 +1513,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                             onAttachmentAction={props.onAttachmentAction}
                             onOpenSharedFile={sharedFileOpener(props.agent.id)}
                             onOpenWorkspaceFile={workspaceFileOpener(props.agent.id)}
+                            onQuote={canSend() ? (text) => quoteSelection(message().id, text) : undefined}
                             mediaSource={props.mediaSource}
                             imageCopies={props.imageCopies}
                             downloads={props.downloads}
@@ -1624,15 +1648,31 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                   title={t("conversation.threads.view.failed")}
                   body={composerFailure() ?? shown().body}
                   action={
-                    <Show when={shown().details}>
-                      {(details) => (
-                        <CopyButton
-                          value={details()}
+                    <Show
+                      when={task().errorLink}
+                      fallback={
+                        <Show when={shown().details}>
+                          {(details) => (
+                            <CopyButton
+                              value={details()}
+                              variant="outline"
+                              size="sm"
+                              label={t("agent.error.copyDetails")}
+                              onCopyError={() => toast.error(t("app.clipboard.copyFailed"))}
+                            />
+                          )}
+                        </Show>
+                      }
+                    >
+                      {(link) => (
+                        <Button
                           variant="outline"
                           size="sm"
-                          label={t("agent.error.copyDetails")}
-                          onCopyError={() => toast.error(t("app.clipboard.copyFailed"))}
-                        />
+                          type="button"
+                          onClick={() => props.onOpenLink(link(), { ownBrowser: true })}
+                        >
+                          {t("composer.verifyAccount.action")}
+                        </Button>
                       )}
                     </Show>
                   }
@@ -1647,6 +1687,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             {(items) => (
               <AwaitingReplies
                 items={items()}
+                canOpenAgent={props.canOpenAgent}
                 onOpenAgent={props.onOpenWaitingAgent ?? props.onSelectAgent}
                 onOpenChannel={props.onOpenWaitingChannel}
               />
@@ -1750,7 +1791,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               attachments={props.draftAttachments}
               value={props.draft}
               draftSaved={props.draftSaved}
-              placeholder={props.replyTo ? t("composer.placeholder.reply") : placeholder()}
+              placeholder={voiceStatusText() ?? (props.replyTo ? t("composer.placeholder.reply") : placeholder())}
               ariaLabel={placeholder()}
               focusRequest={(props.focusRequest ?? 0) + replyFocus()}
               quoteRequest={quoteRequest()}

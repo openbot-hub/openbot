@@ -142,7 +142,7 @@ export function ConversationHeader() {
   const pendingModel = () => {
     const agent = props.agent;
     const waitsForBackground = backgroundWorkHoldsModel();
-    if (!agent || !(working() || runningThreads() > 0 || waitsForBackground)) return undefined;
+    if (!agent || !(working() || runningThreads() > 0 || agent.pendingRuntime)) return undefined;
     const running: BadgeRuntime = (working() && !waitsForBackground ? runningTurnRuntime() : null) ?? agent;
     const next: BadgeRuntime = agent.pendingRuntime ?? {
       provider: settingsProvider(),
@@ -159,7 +159,8 @@ export function ConversationHeader() {
       return undefined;
     const labels = { running: runtimeLabel(running, next), next: runtimeLabel(next, running) };
     if (!agent.pendingRuntime || (working() && !waitsForBackground)) return labels;
-    const waitsFor = !working() && runningThreads() > 0 ? ("threads" as const) : ("backgroundWork" as const);
+    const onlyBackground = waitsForBackground && (working() || runningThreads() === 0);
+    const waitsFor = onlyBackground ? ("backgroundWork" as const) : ("otherWork" as const);
     return { ...labels, waitsFor, onKeepRunning: keepRunningRuntime() };
   };
   const threadModel = () => props.threads?.model;

@@ -5,6 +5,7 @@ import { AppState, Platform } from "react-native";
 import { type SharedValue, useSharedValue, withTiming } from "react-native-reanimated";
 import { AUTOMATIC_DICTATION_LANGUAGE, useDictationLanguage } from "@/features/settings/model/dictation-language";
 import { registerPhoneAudioUse, returnPhoneAudioSoon } from "@/features/voice/model/phone-audio";
+import { takesModelLanguage } from "@/features/voice/model/recognition-language";
 import {
   isLocalRecognition,
   localRecognitionSupported,
@@ -446,7 +447,13 @@ function useSystemDictation({
 }
 
 export function takesDictationLanguage(engine: "system" | ModelRecognition): boolean {
-  return engine === "system" || engine === "elevenlabs" || engine === "groq" || engine === "voice-server";
+  return (
+    engine === "system" ||
+    engine === "elevenlabs" ||
+    engine === "groq" ||
+    engine === "voice-server" ||
+    takesModelLanguage(engine)
+  );
 }
 
 export function useActiveRecognition(): "system" | ModelRecognition {

@@ -117,6 +117,8 @@ export const messages = {
   "onboarding.server.label": "اختر مزوّد الذكاء الاصطناعي لهذا الخادم",
   "onboarding.server.hint": "يبقى تسجيل الدخول على هذا الخادم.",
   "onboarding.server.continue": "متابعة",
+  "onboarding.server.saveFailed": "تعذّر على OpenBot حفظ مزوّد الذكاء الاصطناعي لـ {server}.",
+  "onboarding.server.saveFailedHint": "اختره في إعدادات الخادم ← المزوّدون.",
   "onboarding.chat.title": "مرحبًا، أنا OpenBot.",
   "onboarding.chat.plan": "هل تدفع بالفعل مقابل أحد هذه الخيارات؟",
   "onboarding.chat.plans.free": "لا، البدء مجانًا",

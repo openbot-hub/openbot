@@ -151,8 +151,10 @@ agents.
 
 - A mention starts, or continues, the conversation of its reply chain. In a supergroup, Telegram
   gives each reply chain its own thread, so a reply to the bot, or to a message in the chain, reaches
-  the same agent without a mention. In a forum, each topic is one conversation. A direct chat is one
-  conversation.
+  the same agent without a mention. In a forum, each topic is one conversation, but a message in the
+  topic reaches the agent only as in other groups: with a mention, as a reply to the bot, or as a
+  reply in the reply chain of such a message. The agent gets the other messages of the topic as context
+  with the next one that reaches it. A direct chat is one conversation.
 - The OpenBot bot has privacy mode off, so Telegram sends it every message of a group, and Signal
   passes each one to this computer. OpenBot answers only a mention, a reply to the bot, or a message
   of a reply chain that an agent answers. It keeps the others for 90 days, and an agent can read
@@ -250,7 +252,9 @@ this change deletes the agent with the last number, and the dialog says so.
 - Personal WhatsApp has no buttons. An approval ends with "Reply 1 to approve or 2 to deny." Only the
   person who wrote the request can answer it. `stop` stops the request.
 - Short messages that one person sends within 1.5 seconds become one request.
-- Files up to 64 MB go both ways. A voice message arrives as an audio file.
+- Files up to 64 MB go both ways. A voice message arrives as an audio file. When an agent sends a mono
+  Opus file in an Ogg container (`.ogg`, `.oga` or `.opus`), WhatsApp shows it as a voice message. The
+  text of the post is then a message of its own. All other audio goes as a document.
 - A message that arrives while OpenBot is off waits on WhatsApp's servers and arrives when the number
   connects again. OpenBot answers messages up to one day old. It saves an older message and its
   files in the chat history, but does not answer it.
@@ -363,13 +367,18 @@ routine prompt, for example "post the summary to #bot-inflow on Discord".
   With `connection`, it lists the places OpenBot can post in: the Slack channels it is a member of,
   the Discord text and announcement channels and active threads that its permissions let it view
   and post in, or the Telegram chat itself.
+  Slack direct messages are never in the list, and its `note` says how to send one: `place` is then
+  the Slack member ID of the person (`U…`). The person does not have to write first. OpenBot opens the
+  direct message with `conversations.open` before the post.
 - `openbot.messaging_post` posts markdown as OpenBot to `place`. `replyTo` puts the post in a
   thread: a Slack thread ts, a Discord message ID, a Telegram message ID, or `t<topic ID>` for a
   Telegram forum topic. The text is redacted before it leaves this computer. A Slack or Discord
   `<@user ID>` or a Telegram `@username` notifies that person. A Telegram connection posts only in
   its own chat. The result has `messageId`, the ID of the first post, and for Discord a `url` to it.
 - A long text goes in more than one post. When a later part fails, the earlier parts stay posted.
-- A routine posts only when its run calls the tool. The scheduler does not post the run's answer.
+- A routine uses this tool only when its run calls it. OpenBot also sends the answer of a run to a chat
+  app when the user selects a chat in **Send answers to** in the routine settings. An agent cannot set
+  that field; the results of its routine tools say where the answers go.
 - A reply to the post reaches an agent only as usual: it must mention OpenBot, and it goes to the
   Orchestrator. One exception, on Slack: when the post pings a person with `<@user ID>`, that
   person's reply in the post's thread reaches the Slack Orchestrator without a mention. The
@@ -448,7 +457,8 @@ while this computer has no Signal connection is lost, except for a hosted server
   while it cannot reach Signal, is lost. A hosted server that sleeps starts for a message or a button
   press, and gets it when it connects.
 - In a basic Telegram group (not a supergroup), OpenBot finds the reply chain in memory. After a
-  restart, a reply to an older message starts a new conversation.
+  restart, a reply to an older message starts a new conversation. In a forum, after a restart, a reply to
+  an older message of another person does not reach the agent. A mention or a reply to the bot does.
 - When a Telegram group becomes a supergroup, it gets a new ID. OpenBot shows the chat as removed.
   When OpenBot misses that update, it shows the chat as removed after Telegram refuses the first call
   to the old ID.

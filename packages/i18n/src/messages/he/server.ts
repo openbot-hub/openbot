@@ -527,7 +527,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "ללא הגבלה",
   "server.settings.turnLimitsLoadFailed": "לא ניתן לטעון את מגבלות השרשורים של השרת הזה.",
   "server.settings.agentTaskLimit": "שרשורים במקביל לכל סוכן",
-  "server.settings.agentTaskLimitDescription": "כמה שרשורים כל סוכן ללא מגבלה משלו יכול להריץ בו־זמנית.",
+  "server.settings.agentTaskLimitDescription":
+    "כמה שרשורים כל סוכן ללא מגבלה משלו יכול להריץ בו־זמנית. מעל 8, סוכן יכול גם להתחיל יותר שרשורים בעצמו.",
   "server.settings.agentTaskLimitDefault": "ברירת מחדל ({count})",
   "server.settings.agentLimit": "סוכנים בשרת הזה",
   "server.settings.agentLimitDescription": {
@@ -1030,7 +1031,7 @@ export const messages = {
   "server.computer.approve.computerUse": "שימוש בעכבר, במקלדת ובמסך של המחשב הזה: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "דחייה",
   "server.computer.approve.allow": "אישור",
-  "server.computer.approve.always": "אישור תמיד לסוכן הזה",
+  "server.computer.approve.always": "לאשר את הסוכן הזה עד לכיבוי השיתוף",
   "server.settings.computerName": "שם המחשב",
   "server.settings.computerNameDescription":
     "הסוכנים משתמשים בשם הזה עבור המחשב הזה. כל השרתים שמשתפים איתם את המחשב רואים את אותו השם. אפשר להשאיר ריק כדי להשתמש בשם המערכת.",

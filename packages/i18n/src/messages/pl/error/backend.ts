@@ -335,6 +335,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "Ten agent ma już maksymalną liczbę otwartych oczekiwań: {count}. Zamknij oczekiwanie za pomocą openbot.close_wait, zanim otworzysz kolejne.",
   "error.backend.agentWaitGone": "To oczekiwanie nie jest otwarte. Agent je zamknął albo ktoś je anulował.",
+  "error.backend.agentWaitOtherAgent":
+    "To oczekiwanie jest otwarte, ale należy do innego agenta. Aby je zamknąć, wywołaj ponownie openbot.close_wait z agentId {agentId}.",
+  "error.backend.agentWaitUnknown":
+    "Żadne otwarte oczekiwanie nie ma tego identyfikatora. Zostało już zamknięte albo identyfikator jest błędny. Wynik zawiera otwarte oczekiwania.",
   "error.backend.agentWaitNoRequest": "Oczekiwanie potrzebuje wiadomości, aby kontynuować. Ta tura nie ma wiadomości.",
   "error.backend.agentWaitOwnChatOnly":
     "Otwieraj oczekiwanie we własnym czacie lub w wątku bocznym. Rozmowa kanału lub komunikatora nie może czekać.",
@@ -375,6 +379,12 @@ export const messages = {
   "error.backend.googleSignInNeedsAccount":
     "Najpierw zaloguj się do konta OpenBot. OpenBot potrzebuje go, aby dokończyć logowanie do Google.",
   "error.backend.googleSignInUnavailable": "OpenBot nie mógł dokończyć logowania do Google. Spróbuj ponownie później.",
+  "error.backend.googleSignInHostRemoved":
+    "Ten OpenBot został usunięty z Twojego konta, więc nie może dokończyć logowania do Google. Połącz go ponownie, aby kontynuować.",
+  "error.backend.googleSignInOtherAccount":
+    "Ten OpenBot należy do innego konta OpenBot. Zaloguj się na to konto, aby połączyć aplikacje Google.",
+  "error.backend.googleSignInServerDeleted":
+    "Lokalny serwer na tym komputerze został usunięty, więc nie może dokończyć logowania do Google. Przywróć serwer, aby kontynuować.",
   "error.backend.googleMcpDailyLimit":
     "{service} osiągnął dzisiejszy limit OpenBot dla tego konta Google. Zadziała ponownie jutro.",
   "error.backend.googleMcpLimited": "Google tymczasowo ograniczył użycie {service}. Spróbuj ponownie później.",
@@ -496,6 +506,8 @@ export const messages = {
     "{provider} nie może pobrać narzędzi GitHub, ponieważ GitHub nie odpowiedział. Otwórz GitHub w Marketplace, Aplikacje, i połącz go ponownie, jeśli o to poprosi. Potem rozpocznij nowy czat, aby spróbować ponownie.",
   "error.backend.computerUseNotStarted":
     "{provider} nie może uruchomić Sterowania PC, więc agenci nie mogą teraz używać innych aplikacji. Rozpocznij nowy czat, aby spróbować ponownie. Jeśli znowu się nie uda, uruchom ponownie OpenBot i sprawdź konfigurację w Ustawienia, Sterowanie PC.",
+  "error.backend.codexAutoReviewRequired":
+    "Zasady Codex w twojej organizacji wymagają automatycznej weryfikacji. Codex zatwierdza lub odrzuca działania tego agenta, więc OpenBot nie pyta cię wcześniej.",
   "error.backend.mcpOAuthProxyUnavailable":
     "OpenBot nie mógł uruchomić lokalnego połączenia logowania dla tego serwera. Uruchom ponownie OpenBot i spróbuj jeszcze raz.",
   "error.backend.mcpOAuthSignInNeeded":
@@ -505,6 +517,8 @@ export const messages = {
   "error.backend.mcpOAuthScopeUnavailable":
     "Serwer MCP potrzebuje do tego żądania większego dostępu, niż może dać logowanie Google w OpenBot. Logowanie zostaje zachowane dla innych narzędzi, a nowe logowanie nie może dać tego dostępu. Użytkownik może wykonać tę czynność w samej aplikacji, na przykład na jej stronie internetowej, albo zapisać w OpenBot własną aplikację logowania dla tego serwera.",
   "error.backend.mcpServerUnreachable": "OpenBot nie mógł połączyć się z serwerem. Sprawdź URL i sieć.",
+  "error.backend.mcpServerUnreachableAt":
+    "Komputer, na którym działa OpenBot, nie mógł połączyć się z {host}. Sprawdź, czy zapora, VPN, proxy lub filtr DNS na tym komputerze nie blokuje tego adresu.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot nie ufa certyfikatowi bezpieczeństwa tego serwera. Upewnij się, że komputer, na którym działa OpenBot, mu ufa. Jeśli oznaczono go jako zaufany po uruchomieniu OpenBota, zamknij OpenBota na tym komputerze i otwórz go ponownie.",
   "error.backend.mcpLocalServerOff":
@@ -726,6 +740,8 @@ export const messages = {
   "error.backend.taskOpenLimitReached":
     "Liczba otwartych zadań tego agenta: {count}. Zamknij zadanie, a potem rozpocznij lub otwórz inne.",
   "error.backend.taskRemoteUnsupported": "Zadania są dostępne tylko dla agentów na tym komputerze.",
+  "error.backend.taskFollowUpFailed":
+    "Nie udało się przetworzyć kolejnej wiadomości z godziny {time} UTC w wątku „{title}”. {reason}",
   "error.backend.taskMessageFailed": "OpenBot nie może wysłać wiadomości do zadania. Spróbuj ponownie później.",
   "error.backend.taskStartFailed": "OpenBot nie może rozpocząć zadania. Zamiast tego wykonaj pracę w tej turze.",
   "error.backend.uiBlockActionRunning": "OpenBot jeszcze to wykonuje. Poczekaj, aż skończy.",

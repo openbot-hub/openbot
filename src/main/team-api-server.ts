@@ -10,6 +10,7 @@ import {
   type AgentSummary,
   AnalyticsInputError,
   agentAccessRank,
+  browserAppLinks,
   browserElementNotes,
   browserHttpSignInPrompts,
   type ChatColors,
@@ -46,6 +47,7 @@ import {
   AGENT_BACKUP_SWITCH_PERCENT_CAPABILITY,
 } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
+import { AGENT_CHANNEL_TURNS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-channel-turns-v1";
 import { AGENT_COLORS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-colors-v1";
 import { AGENT_COMPACTION_SIZE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
 import { AGENT_DEFAULTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-defaults-v1";
@@ -104,6 +106,7 @@ import {
 } from "@openbot/contracts/team-protocol/attachment-thumbhash-v1";
 import { BACKGROUND_COMPACTION_CAPABILITY } from "@openbot/contracts/team-protocol/background-compaction-v1";
 import { BACKGROUND_PROCESSES_CAPABILITY } from "@openbot/contracts/team-protocol/background-processes-v1";
+import { BROWSER_APP_LINKS_CAPABILITY } from "@openbot/contracts/team-protocol/browser-app-links-v1";
 import { BROWSER_EGRESS_CAPABILITY } from "@openbot/contracts/team-protocol/browser-egress-v1";
 import { BROWSER_ELEMENT_NOTES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-element-notes-v1";
 import { BROWSER_HTTP_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
@@ -352,7 +355,6 @@ import {
   EMAIL_LINKS_CAPABILITY,
   EMAIL_MULTI_ACCOUNT_CAPABILITY,
   EMAIL_ORDER_CAPABILITY,
-  EMAIL_SEND_REFUSALS_CAPABILITY,
   EMAIL_SENT_RECIPIENT_CAPABILITY,
   EMAIL_SIGNATURE_CARDS_CAPABILITY,
   EMAIL_SUGGEST_CAPABILITY,
@@ -469,7 +471,12 @@ import { PROVIDER_USE_CAPABILITY } from "@openbot/contracts/team-protocol/provid
 import { PROVIDERS_V8_CAPABILITY } from "@openbot/contracts/team-protocol/providers-v8";
 import { PUSH_NOTIFICATION_VOICE_CALL_CAPABILITY } from "@openbot/contracts/team-protocol/push-notification-voice-call-v1";
 import { PUSH_NOTIFICATION_WORKFLOWS_CAPABILITY } from "@openbot/contracts/team-protocol/push-notification-workflows-v1";
-import { QUEUE_HOLD_CAPABILITY, QUEUE_HOLD_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/queue-hold-v1";
+import {
+  QUEUE_HOLD_CAPABILITY,
+  QUEUE_HOLD_SIGN_IN_CAPABILITY,
+  QUEUE_HOLD_WORK_CAPABILITY,
+} from "@openbot/contracts/team-protocol/queue-hold-v1";
+import { QUEUE_REQUEST_OUTCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-request-outcome-v1";
 import { QUEUE_WELCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import { TEAM_REASONING_EFFORTS_CAPABILITY } from "@openbot/contracts/team-protocol/reasoning-efforts-v1";
 import {
@@ -609,7 +616,10 @@ import {
 import { VOICE_TRANSCRIPTION_CAPABILITY } from "@openbot/contracts/team-protocol/voice-transcription-v1";
 import { WATCH_RELAY_TEAM_CAPABILITY } from "@openbot/contracts/team-protocol/watch-relay-v1";
 import { WHATSAPP_AGENT_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-agent-connector-v1";
-import { WHATSAPP_FAILURE_NOTICES_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
+import {
+  WHATSAPP_FAILURE_NOTICES_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+} from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_UNLINK_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-unlink-v1";
 import { WORK_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/work-recovery-v1";
@@ -663,6 +673,7 @@ import type {
 import { seesEveryMailbox, singleMailboxSync } from "./team-api/email-single-mailbox";
 import { HttpError } from "./team-api/http-error";
 import { messageAttachmentsForPeer } from "./team-api/message-attachments";
+import { peerAgent } from "./team-api/peer-instructions";
 import {
   clientHiddenAgentIds,
   hiddenAgentView,
@@ -683,6 +694,8 @@ import {
   requestCapabilityListsV10,
   requestProtocol,
   stringField,
+  THREAD_EVENT_BODY_BUDGET,
+  threadSnapshotWithin,
   WEBRTC_FRAME_BODY_BUDGET,
 } from "./team-api/request-helpers";
 import { routeAcpRegistry } from "./team-api/route-acp-registry";
@@ -743,7 +756,13 @@ import { routeAttentionQueue } from "./team-api/route-attention-queue";
 import { routeBackgroundCompaction } from "./team-api/route-background-compaction";
 import { routeBackgroundProcesses } from "./team-api/route-background-processes";
 import { routeBitwardenConnector } from "./team-api/route-bitwarden-connector";
-import { hiddenTabTest, routeBrowser, teamBrowserTabs, visibleControlState } from "./team-api/route-browser";
+import {
+  hiddenTabTest,
+  routeBrowser,
+  teamBrowserTabs,
+  teamHttpSignInPrompts,
+  visibleControlState,
+} from "./team-api/route-browser";
 import { routeBrowserProfiles } from "./team-api/route-browser-profiles";
 import { routeBrowserProxies } from "./team-api/route-browser-proxies";
 import { routeBrowsingMemory } from "./team-api/route-browsing-memory";
@@ -1190,7 +1209,11 @@ export class TeamApiServer {
         ]),
       channelHiddenAgentIds: (member) => this.hiddenAgentIds(TEAM_PROTOCOL_V10, TEAM_WATCH_CAPABILITIES, member),
       openSession: (input) => store.openRemoteSession(input),
-      closeSession: (sessionId) => store.closeRemoteSession(sessionId),
+      closeSession: (sessionId) => {
+        this.#sessionUse.delete(sessionId);
+        this.#sessionFocus.delete(sessionId);
+        store.closeRemoteSession(sessionId);
+      },
     };
   }
 
@@ -1441,6 +1464,7 @@ export class TeamApiServer {
     const client = sentClient ?? (sessionId ? this.#sessionUse.get(sessionId)?.client : undefined);
     this.#options.onMemberUse?.(memberId, client);
     if (!sessionId) return;
+    this.#sessionUse.delete(sessionId);
     this.#sessionUse.set(sessionId, { memberId, at: now, client });
     pruneSessions(this.#sessionUse, now);
   }
@@ -1460,6 +1484,7 @@ export class TeamApiServer {
     const previous = this.#sessionFocus.get(sessionId);
     const start = previous && now - previous.at <= FOCUS_GAP_MS ? previous.since : now;
     const since = Math.max(start, this.#sessionUse.get(sessionId)?.at ?? 0);
+    this.#sessionFocus.delete(sessionId);
     this.#sessionFocus.set(sessionId, { since, at: now });
     pruneSessions(this.#sessionFocus, now);
     if (now - since < FOCUS_USE_LIMIT_MS) this.#lastClientUseAt = now;
@@ -1499,6 +1524,10 @@ export class TeamApiServer {
       for (const hub of waiting) if (!waits(hub)) hub.sessionEnded(sessionId);
       if (waiting.some(waits)) continue;
       this.#clientReconnects.delete(sessionId);
+      if (!signedIn && !dropped) {
+        this.#sessionUse.delete(sessionId);
+        this.#sessionFocus.delete(sessionId);
+      }
     }
   }
 
@@ -1898,7 +1927,7 @@ export class TeamApiServer {
       if ((await this.#routeRemoteScreen(context)) === "handled") return;
       if ((await this.#routeDirect(context)) === "handled") return;
       if ((await this.#routeBrowser(context)) === "handled") return;
-      if ((await this.#routeFiles(context)) === "handled") return;
+      if ((await this.#routeFiles(context, hidden)) === "handled") return;
       const { channels, agents } = this.#options;
       if ((await routeChannels(context, channels, agents, hidden)) === "handled") return;
       if ((await routeChannelThreads(context, channels, hidden)) === "handled") return;
@@ -2319,7 +2348,7 @@ export class TeamApiServer {
       )
         return;
       if ((await routeCrm(context, this.#options.crm)) === "handled") return;
-      if ((await routeEmail(context, this.#options.email)) === "handled") return;
+      if ((await routeEmail(context, this.#options.email, this.#options.signInRelay)) === "handled") return;
       if ((await this.#routeEvents(context)) === "handled") return;
       if ((await routeAgentImport(context, this.#options.agentImport, newAgentHidden)) === "handled") return;
       if ((await routeHermesImport(context, this.#options.hermesImport, newAgentHidden)) === "handled") return;
@@ -2433,8 +2462,9 @@ export class TeamApiServer {
     });
   }
 
-  #routeFiles(context: TeamApiRequestContext): Promise<RouteOutcome> {
+  #routeFiles(context: TeamApiRequestContext, hiddenAgentIds: ReadonlySet<string>): Promise<RouteOutcome> {
     return routeFiles(context, {
+      hiddenAgentIds,
       agents: this.#options.agents,
       mailbox: this.#options.mailbox,
       attachmentPreviews: this.#options.attachmentPreviews,
@@ -2579,6 +2609,7 @@ export class TeamApiServer {
         planSteps: capabilities.has(AGENT_PLAN_STEPS_CAPABILITY),
         workingAgents: capabilities.has(AGENT_WORKING_LIST_CAPABILITY),
         silentTurns: capabilities.has(WORK_RECOVERY_CAPABILITY),
+        channelTurns: capabilities.has(AGENT_CHANNEL_TURNS_CAPABILITY),
         usageTertiary: capabilities.has(TEAM_USAGE_TERTIARY_CAPABILITY),
         usageGroups: capabilities.has(TEAM_USAGE_GROUPS_CAPABILITY),
         usageReadFailed: capabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY),
@@ -2588,6 +2619,7 @@ export class TeamApiServer {
         agentSetupGuide: capabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
         queueHold: capabilities.has(QUEUE_HOLD_CAPABILITY),
         queueHoldSignIn: capabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
+        queueHoldWork: capabilities.has(QUEUE_HOLD_WORK_CAPABILITY),
         queueWelcome: capabilities.has(QUEUE_WELCOME_CAPABILITY),
         errorLink: capabilities.has(AGENT_ERROR_LINK_CAPABILITY),
         turnRetry: capabilities.has(AGENT_TURN_RETRY_CAPABILITY),
@@ -2636,6 +2668,21 @@ export class TeamApiServer {
       current = JSON.stringify(parsed);
     }
     return capabilities.has(TEAM_REPLY_STEPS_CAPABILITY) ? withReplySteps(current, source, replyStepsLimit) : current;
+  }
+
+  #shorterThreadEvent(
+    connection: EventClientState,
+    event: Extract<AgentEvent, { type: "agent-task-conversation" }>,
+  ): { outgoing: string; threadUpdate: ThreadConversationUpdate | null } | null {
+    const { capabilities } = connection;
+    const snapshot = conversationSnapshotForCapabilities(event.snapshot, capabilities);
+    const shorter = { ...event, snapshot: threadSnapshotWithin(snapshot, THREAD_EVENT_BODY_BUDGET) };
+    const threadUpdate = this.#threadConversationUpdate(connection, shorter);
+    const source = threadUpdate?.change ?? shorter;
+    const optional = optionalTeamEvent(source, optionalEventOptions(capabilities));
+    if (!optional) return null;
+    const encoded = JSON.stringify(noticeTurnsForPeer(optional, capabilities));
+    return { outgoing: this.#withMessageExtensions(encoded, source, capabilities, JSON_LIMIT), threadUpdate };
   }
 
   #broadcastAgentEvent(event: AgentEvent, memberId?: string): void {
@@ -2727,11 +2774,13 @@ export class TeamApiServer {
   }
 
   #broadcastAgentEventToClients(
-    broadcast: AgentEvent,
+    hostEvent: AgentEvent,
     audience: ConversationEventAudience = "all",
     memberId?: string,
     agentList?: readonly AgentSummary[],
   ): void {
+    const broadcast =
+      hostEvent.type === "agents-changed" ? { ...hostEvent, agents: hostEvent.agents.map(peerAgent) } : hostEvent;
     this.#hiddenAgentIdsMemo = null;
     this.#signalSync(broadcast);
     this.#signalSyncLog(broadcast);
@@ -2901,12 +2950,7 @@ export class TeamApiServer {
                           ),
                         }
                       : event,
-                  {
-                    routineCards: connection.capabilities.has(ROUTINE_CARDS_CAPABILITY),
-                    agentTaskUiBlocks: connection.capabilities.has(AGENT_TASK_UI_BLOCKS_CAPABILITY),
-                    promptMultiSelect: connection.capabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY),
-                    deltaItemType: connection.capabilities.has(CONVERSATION_DELTA_ITEM_TYPE_CAPABILITY),
-                  },
+                  optionalEventOptions(connection.capabilities),
                 );
       } catch (error) {
         (this.#options.logger ?? logger).warn("Team API event could not be encoded:", toLogValue(error));
@@ -2991,14 +3035,18 @@ export class TeamApiServer {
                     }
                   : noticeTurnsForPeer(optional, connection.capabilities),
         );
-        if (event.type === "agent-task-conversation")
+        if (event.type === "agent-task-conversation") {
           outgoing = this.#withMessageExtensions(
             outgoing,
             threadUpdate?.change ?? event,
             connection.capabilities,
             JSON_LIMIT,
           );
-        else if (
+          if (Buffer.byteLength(outgoing) > JSON_LIMIT) {
+            const shorter = this.#shorterThreadEvent(connection, event);
+            if (shorter) ({ outgoing, threadUpdate } = shorter);
+          }
+        } else if (
           connection.capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY) &&
           !eventSkipsMessageExtensions(optional.type)
         )
@@ -3198,6 +3246,11 @@ export class TeamApiServer {
     this.#sendEventFor(client, connection, { type: "browser-permissions-changed", requests });
   }
 
+  #sendBrowserAppLinks(client: Ws.WebSocket, connection: EventClientState): void {
+    const tabs = browserAppLinks(this.#options.browser.listTabs());
+    this.#sendEventFor(client, connection, { type: "browser-app-links-changed", tabs });
+  }
+
   #sendBrowserHttpSignIn(client: Ws.WebSocket, connection: EventClientState): void {
     const tabs = browserHttpSignInPrompts(this.#options.browser.listTabs());
     this.#sendEventFor(client, connection, { type: "browser-http-sign-in-changed", tabs });
@@ -3253,9 +3306,13 @@ export class TeamApiServer {
       const tabs = this.#shownTabRows(connection, event.tabs, access);
       return tabs ? { ...event, tabs } : event;
     }
-    if (event.type === "browser-http-sign-in-changed") {
+    if (event.type === "browser-app-links-changed") {
       const tabs = this.#shownTabRows(connection, event.tabs, access);
       return tabs ? { ...event, tabs } : event;
+    }
+    if (event.type === "browser-http-sign-in-changed") {
+      const visible = teamHttpSignInPrompts(event.tabs, connection.capabilities);
+      return { ...event, tabs: this.#shownTabRows(connection, visible, access) ?? visible };
     }
     if (event.type === "browser-control-changed") {
       const tabIds = event.state.sessions.flatMap((session) => (session.tabId === null ? [] : [session.tabId]));
@@ -3414,6 +3471,7 @@ export class TeamApiServer {
             const pageStateWasSent = connection.capabilities.has(BROWSER_PAGE_STATE_CAPABILITY);
             const permissionsWereSent = connection.capabilities.has(BROWSER_PERMISSIONS_CAPABILITY);
             const httpSignInWasSent = connection.capabilities.has(BROWSER_HTTP_SIGN_IN_CAPABILITY);
+            const appLinksWereSent = connection.capabilities.has(BROWSER_APP_LINKS_CAPABILITY);
             const elementNotesWereSent = connection.capabilities.has(BROWSER_ELEMENT_NOTES_CAPABILITY);
             const machineAlertsWereSent = connection.capabilities.has(MACHINE_RESOURCES_CAPABILITY);
             const colorsWereSent = connection.capabilities.has(AGENT_COLORS_CAPABILITY);
@@ -3448,6 +3506,8 @@ export class TeamApiServer {
               this.#sendBrowserPermissions(client, connection);
             if (!httpSignInWasSent && connection.capabilities.has(BROWSER_HTTP_SIGN_IN_CAPABILITY))
               this.#sendBrowserHttpSignIn(client, connection);
+            if (!appLinksWereSent && connection.capabilities.has(BROWSER_APP_LINKS_CAPABILITY))
+              this.#sendBrowserAppLinks(client, connection);
             if (!elementNotesWereSent && connection.capabilities.has(BROWSER_ELEMENT_NOTES_CAPABILITY))
               this.#sendBrowserElementNotes(client, connection);
             if (!colorsWereSent && connection.capabilities.has(AGENT_COLORS_CAPABILITY))
@@ -3891,7 +3951,9 @@ export class TeamApiServer {
       agentSetupGuide: route.capabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
       queueHold: route.capabilities.has(QUEUE_HOLD_CAPABILITY),
       queueHoldSignIn: route.capabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
+      queueHoldWork: route.capabilities.has(QUEUE_HOLD_WORK_CAPABILITY),
       queueWelcome: route.capabilities.has(QUEUE_WELCOME_CAPABILITY),
+      queueRequestOutcome: route.capabilities.has(QUEUE_REQUEST_OUTCOME_CAPABILITY),
     };
     const projected = Boolean(
       status < 400 && route.hiddenAgentIds && (route.protocol < 8 || route.hiddenAgentIds.size > 0),
@@ -3960,7 +4022,7 @@ export class TeamApiServer {
       if (representable === null) {
         representable = true;
         try {
-          const listed = withPeerReasoningEfforts([agent], efforts);
+          const listed = withPeerReasoningEfforts([peerAgent(agent)], efforts);
           codec.encodeResponse("GET", TEAM_API_ROUTES.agents.all, 200, listed, options);
         } catch {
           representable = false;
@@ -4424,6 +4486,7 @@ export class TeamApiServer {
         if (capability === WHATSAPP_WORKING_MESSAGE_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === WHATSAPP_STATUS_REACTIONS_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === WHATSAPP_FAILURE_NOTICES_CAPABILITY) return this.#options.connectors !== undefined;
+        if (capability === WHATSAPP_NOTICE_LANGUAGE_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === WHATSAPP_READ_ONLY_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === WHATSAPP_AGENT_CONNECTOR_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === ONEPASSWORD_CONNECTOR_CAPABILITY) return this.#options.onePasswordConnector !== undefined;
@@ -4695,8 +4758,7 @@ export class TeamApiServer {
           capability === EMAIL_TEMPLATES_CAPABILITY ||
           capability === EMAIL_SIGNATURE_CARDS_CAPABILITY ||
           capability === EMAIL_DOMAIN_RULES_CAPABILITY ||
-          capability === EMAIL_LINKS_CAPABILITY ||
-          capability === EMAIL_SEND_REFUSALS_CAPABILITY
+          capability === EMAIL_LINKS_CAPABILITY
         )
           return this.#options.email !== undefined;
         if (capability === WORKFLOWS_GITHUB_CAPABILITY) return this.#options.workflows?.github !== undefined;
@@ -4872,6 +4934,10 @@ function requestClientKind(request: IncomingMessage): TeamClientUseKind {
 function pruneSessions(sessions: Map<string, { at: number }>, now: number): void {
   if (sessions.size <= SESSION_USE_LIMIT) return;
   for (const [sessionId, use] of sessions) if (now - use.at > SESSION_USE_MAX_AGE_MS) sessions.delete(sessionId);
+  for (const sessionId of sessions.keys()) {
+    if (sessions.size <= SESSION_USE_LIMIT) return;
+    sessions.delete(sessionId);
+  }
 }
 
 function forgetOldestOverLimit(values: Set<string>, limit: number): void {
@@ -5044,6 +5110,15 @@ function answersWithoutAgentList(method: string, path: string): boolean {
   return isAgentMessageRoute(method, path);
 }
 
+function optionalEventOptions(capabilities: ReadonlySet<string>) {
+  return {
+    routineCards: capabilities.has(ROUTINE_CARDS_CAPABILITY),
+    agentTaskUiBlocks: capabilities.has(AGENT_TASK_UI_BLOCKS_CAPABILITY),
+    promptMultiSelect: capabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY),
+    deltaItemType: capabilities.has(CONVERSATION_DELTA_ITEM_TYPE_CAPABILITY),
+  };
+}
+
 function eventProtocol(capabilities: ReadonlySet<string>): 1 | 4 | 5 | 6 | 7 | 8 {
   if (capabilities.has(TEAM_OPEN_PROVIDERS_CAPABILITY)) return 8;
   if (capabilities.has(TEAM_PI_MUSE_CAPABILITY)) return 7;
@@ -5063,6 +5138,7 @@ const EVENT_ENCODING_CAPABILITIES = [
   AGENT_PLAN_STEPS_CAPABILITY,
   AGENT_WORKING_LIST_CAPABILITY,
   WORK_RECOVERY_CAPABILITY,
+  AGENT_CHANNEL_TURNS_CAPABILITY,
   TEAM_USAGE_GROUPS_CAPABILITY,
   TEAM_USAGE_READ_FAILED_CAPABILITY,
   TEAM_USAGE_READ_FAILED_REASON_CAPABILITY,
@@ -5091,6 +5167,7 @@ const EVENT_ENCODING_CAPABILITIES = [
   TEAMMATE_THREADS_CAPABILITY,
   QUEUE_HOLD_CAPABILITY,
   QUEUE_HOLD_SIGN_IN_CAPABILITY,
+  QUEUE_HOLD_WORK_CAPABILITY,
   QUEUE_WELCOME_CAPABILITY,
   AGENT_ERROR_LINK_CAPABILITY,
   TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY,
@@ -5145,6 +5222,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
   if (event.type === "browser-page-state-changed") return BROWSER_PAGE_STATE_CAPABILITY;
   if (event.type === "browser-permissions-changed") return BROWSER_PERMISSIONS_CAPABILITY;
   if (event.type === "browser-http-sign-in-changed") return BROWSER_HTTP_SIGN_IN_CAPABILITY;
+  if (event.type === "browser-app-links-changed") return BROWSER_APP_LINKS_CAPABILITY;
   if (event.type === "browser-element-notes-changed") return BROWSER_ELEMENT_NOTES_CAPABILITY;
   if (
     event.type === "agent-tasks-changed" ||

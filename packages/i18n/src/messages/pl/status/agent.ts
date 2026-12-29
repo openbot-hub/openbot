@@ -37,6 +37,7 @@ export const messages = {
     "Pominięto: poprzednie uruchomienie czeka na wolne zasoby komputera, na którym działa OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Pominięto: poprzednie uruchomienie czeka na uruchomienie dostawcy",
   "status.agent.routineSkippedUsageLimit": "Pominięto: osiągnięto limit użycia",
+  "status.agent.routineSkippedTooLate": "Pominięto: następny termin nadszedł, zanim to uruchomienie mogło się zacząć",
   "status.agent.routineSkippedNotRunning": "Pominięto: OpenBot nie był uruchomiony",
   "status.agent.routineSkippedFailures":
     "Pominięto: ostatnie uruchomienia nie powiodły się, więc OpenBot uruchamia tę rutynę rzadziej",
@@ -84,6 +85,8 @@ export const messages = {
   "status.agent.modelSwitchedForNoAnswer": "{previous} zakończył turę bez odpowiedzi. Przełączono na {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} nie ma już kredytów. Przełączono na {model}. Aby znowu go używać, dodaj kredyty, a potem go wybierz.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Zapisany klucz API Gemini nie ma już środków. Przełączono na {model}. Klucz jest używany zamiast Twojego planu Google. Doładuj klucz lub usuń klucz w Ustawieniach, aby używać planu Google. Potem wybierz ponownie {previous}.",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google wyłączył to konto Google dla Gemini. Przełączono na {model}. Aby poprosić Google o ponowne włączenie konta: {link}",
   "status.agent.modelSwitchedForNoLicense":
@@ -286,6 +289,7 @@ export const messages = {
   "status.agent.teammateAnswered": "Na to pytanie odpowiada {name}.",
   "status.agent.uiBlockClosedByMessage": "Zamknięto po nowej wiadomości",
   "status.agent.emailClosedByMessage": "E-mail nie został wysłany. Zamknięto po nowej wiadomości.",
+  "status.agent.emailNotSent": "OpenBot nie wysłał tego e-maila. {reason}",
   "status.agent.vaultPasswordNotSaved": "Nie zapisano hasła w Sejfie: {name}",
   "status.agent.apiKeyScope.label": "Zapisz dla",
   "status.agent.apiKeyScope.vault": "Wszyscy agenci (Sejf)",
@@ -300,6 +304,9 @@ export const messages = {
   "status.agent.health.submit": "Wyślij",
   "status.agent.health.shared": "Dane zdrowotne udostępnione",
   "status.agent.health.saved": "Zapisano w aplikacji Zdrowie",
+  "status.agent.health.lateDenied": "Brak zgody w aplikacji Zdrowie: {entries}",
+  "status.agent.health.lateFailed": "Nie zapisano w aplikacji Zdrowie: {entries}",
+  "status.agent.health.lateTyped": "Odpowiedź jest wpisana na karcie. Zapytaj mnie o nią w tym czacie.",
   "status.agent.nextStepContinues": "Agent zatrzymał się przed następnym krokiem. Kontynuuje ({current} z {limit}).",
   "status.agent.planContinues": "Plan ma otwarte kroki. Agent kontynuuje ({current} z {limit}).",
   "status.agent.planStopped": "Agent zatrzymał się z otwartymi krokami w planie. Wyślij wiadomość, aby kontynuować.",

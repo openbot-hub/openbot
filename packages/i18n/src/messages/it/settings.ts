@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Compatta",
   "settings.chatLineSpacing.regular": "Normale",
   "settings.chatLineSpacing.relaxed": "Ampia",
+  "settings.chatWidth.title": "Larghezza della chat",
+  "settings.chatWidth.description": "Quanto spazio occupano i messaggi in una finestra larga.",
+  "settings.chatWidth.narrow": "Stretta",
+  "settings.chatWidth.default": "Predefinita",
+  "settings.chatWidth.full": "Piena",
   "settings.motion.title": "Movimento",
   "settings.backgroundBlur.title": "Sfocatura dello sfondo",
   "settings.backgroundBlur.description":
@@ -443,13 +448,17 @@ export const messages = {
     "Mostra il logo e il saluto di OpenBot quando nessuno stato è attivo. Su un display con notch, porta il puntatore sul notch per vederli.",
   "settings.notch.displays.title": "Mostra sui display aggiuntivi",
   "settings.notch.displays.description": "Mostra la Dynamic Island sui display esterni collegati.",
+  "settings.notch.position.title": "Posizione",
+  "settings.notch.position.description": "Trascina l’isola in qualsiasi punto dello schermo.",
+  "settings.notch.position.reset": "Ripristina",
   "settings.notch.haptics.title": "Risposta tattile",
   "settings.notch.haptics.description": "Il trackpad Force Touch conferma le interazioni con la Dynamic Island.",
   "settings.notch.servers.title": "Server",
   "settings.notch.servers.description": "Scegli i server di cui l'isola mostra gli elementi.",
   "settings.notch.servers.later": "Mostra i server aggiunti in seguito",
   "settings.notch.size.title": "Dimensioni",
-  "settings.notch.size.description": "Su un display con notch, l’isola non è mai più piccola del notch.",
+  "settings.notch.size.description":
+    "Su un display con notch, l’isola non è mai più piccola del notch. Con la larghezza minima, resta nel notch e mostra lo stato solo quando la apri.",
   "settings.notch.size.reset": "Torna al valore predefinito",
   "settings.notch.size.width": "Larghezza",
   "settings.notch.size.height": "Altezza",
@@ -489,6 +498,8 @@ export const messages = {
     "Trascina per cambiare la dimensione del dock sopra le altre app. Nella finestra principale, il dock segue la dimensione dell'interfaccia.",
   "settings.agentDock.autoHide.title": "Nascondi quando non in uso",
   "settings.agentDock.autoHide.description": "Il dock scivola nel bordo. Porta il puntatore sul bordo per mostrarlo.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Il dock scivola nel bordo. Porta il puntatore sul bordo per mostrarlo. Con la scelta attuale in “Schermo”, il dock si nasconde quando la finestra di OpenBot è in primo piano, anche se questa opzione è disattivata.",
   "settings.agentDock.edgeStrip.title": "Mostra una striscia sul bordo",
   "settings.agentDock.edgeStrip.description":
     "Una striscia sottile resta dove il dock si nasconde. Avvicina il puntatore per mostrare il dock. Un'onda di colore sale lungo la striscia quando un agente ti chiede qualcosa.",
@@ -1224,6 +1235,12 @@ export const messages = {
     "Vengono copiati anche i loro canali, i flussi di routine, i flussi di lavoro e la cartella condivisa. Chiavi API, accessi, connettori e cronologia delle chat non vengono copiati. Configurali di nuovo sull'altro server.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Vengono copiati anche i loro canali, i flussi di routine e i flussi di lavoro. Chiavi API, accessi, connettori e cronologia delle chat non vengono copiati. Configurali di nuovo sull'altro server.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Vengono copiati anche i loro canali, i flussi di routine, i flussi di lavoro e la cartella condivisa. Chiavi API, accessi e connettori non vengono copiati. Configurali di nuovo sull'altro server.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Vengono copiati anche i loro canali, i flussi di routine e i flussi di lavoro. Chiavi API, accessi e connettori non vengono copiati. Configurali di nuovo sull'altro server.",
+  "settings.transfer.copy.historyDescription":
+    "Le chat, i thread laterali e i messaggi dei canali, con i loro file. I messaggi dei canali di agenti non selezionati non vengono copiati. La copia può richiedere più tempo.",
   "settings.transfer.copy.submit": { one: "Copia {count} agente", other: "Copia {count} agenti" },
   "settings.transfer.copy.duplicatesTitle": "Copiare gli agenti duplicati?",
   "settings.transfer.copy.duplicatesDescription":

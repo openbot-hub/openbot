@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "緊湊",
   "settings.chatLineSpacing.regular": "常規",
   "settings.chatLineSpacing.relaxed": "寬鬆",
+  "settings.chatWidth.title": "聊天寬度",
+  "settings.chatWidth.description": "訊息在寬視窗中佔用的寬度。",
+  "settings.chatWidth.narrow": "窄",
+  "settings.chatWidth.default": "預設",
+  "settings.chatWidth.full": "全寬",
   "settings.motion.title": "動效",
   "settings.backgroundBlur.title": "背景模糊",
   "settings.backgroundBlur.description": "選單和對話方塊背後的模糊效果。在沒有 GPU 的電腦上預設關閉。",
@@ -387,13 +392,17 @@ export const messages = {
     "沒有活動狀態時，顯示 OpenBot 徽標和問候語。在有劉海的顯示器上，將指標移到劉海即可看到。",
   "settings.notch.displays.title": "在其他螢幕上也顯示",
   "settings.notch.displays.description": "在連線的外部顯示器上也顯示靈動島。",
+  "settings.notch.position.title": "位置",
+  "settings.notch.position.description": "可將靈動島拖動到螢幕上的任意位置。",
+  "settings.notch.position.reset": "重置",
   "settings.notch.haptics.title": "觸感回饋",
   "settings.notch.haptics.description": "用 Force Touch 觸控板確認靈動島上的操作。",
   "settings.notch.servers.title": "顯示哪些伺服器",
   "settings.notch.servers.description": "選擇在靈動島中顯示事項的伺服器。",
   "settings.notch.servers.later": "顯示你之後新增的伺服器",
   "settings.notch.size.title": "大小",
-  "settings.notch.size.description": "在有劉海的顯示器上，靈動島不會比劉海更小。",
+  "settings.notch.size.description":
+    "在有劉海的顯示器上，靈動島不會比劉海更小。寬度設為最小時，靈動島會留在劉海內，只在你開啟時顯示狀態。",
   "settings.notch.size.reset": "還原為預設值",
   "settings.notch.size.width": "寬",
   "settings.notch.size.height": "高",
@@ -430,6 +439,8 @@ export const messages = {
   "settings.agentDock.size.description": "拖動以更改顯示在其他應用上方的停靠欄大小。在主視窗中，停靠欄跟隨介面大小。",
   "settings.agentDock.autoHide.title": "不使用時隱藏",
   "settings.agentDock.autoHide.description": "停靠欄會滑入邊緣。將指標移到邊緣即可顯示。",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "停靠欄會滑入邊緣。將指標移到邊緣即可顯示。按目前的「顯示器」選項，即使關閉此項，OpenBot 視窗在最前面時停靠欄也會隱藏。",
   "settings.agentDock.edgeStrip.title": "在邊緣顯示細條",
   "settings.agentDock.edgeStrip.description":
     "停靠欄隱藏後，邊緣會留下一條細條。將指標移近即可顯示停靠欄。當代理向你提問時，細條上會有一道彩色波浪經過。",
@@ -1123,6 +1134,12 @@ export const messages = {
     "助手所在的頻道、自動化任務流程、工作流和共享資料夾也會被複制。API 金鑰、登入、聯結器和聊天記錄不會被複制。請在另一台伺服器上重新設定。",
   "settings.transfer.copy.notCopiedNoFiles":
     "助手所在的頻道、自動化任務流程和工作流也會被複制。API 金鑰、登入、聯結器和聊天記錄不會被複制。請在另一台伺服器上重新設定。",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "助手所在的頻道、自動化任務流程、工作流和共享資料夾也會被複制。API 金鑰、登入和聯結器不會被複制。請在另一台伺服器上重新設定。",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "助手所在的頻道、自動化任務流程和工作流也會被複制。API 金鑰、登入和聯結器不會被複制。請在另一台伺服器上重新設定。",
+  "settings.transfer.copy.historyDescription":
+    "對話、側邊執行緒和頻道訊息，以及其檔案。未選中的助手的頻道訊息不會被複制。複製可能需要更長時間。",
   "settings.transfer.copy.submit": { one: "複製 {count} 個助手", other: "複製 {count} 個助手" },
   "settings.transfer.copy.duplicatesTitle": "複製重複的助手？",
   "settings.transfer.copy.duplicatesDescription":

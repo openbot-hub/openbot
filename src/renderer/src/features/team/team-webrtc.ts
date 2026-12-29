@@ -162,7 +162,7 @@ const SIGNAL_RENEW_DELAY_MS = 8_000;
 const HOST_WAIT_RENEW_MS = 60_000;
 const DISCONNECT_GRACE_MS = 15_000;
 const SIGNAL_READY_DEADLINE_MS = 30_000;
-const SIGNAL_PROBE_INTERVAL_MS = 4 * 60_000;
+const SIGNAL_PROBE_INTERVAL_MS = 60_000;
 const RELAYED_FRAME_DEADLINE_MS = 30_000;
 const SIGNAL_HOLD_SPREAD_MS = 5_000;
 export const CLIENT_RECONFIRM_MS = SIGNAL_CLIENT_RECONNECT_GRACE_MS + 60_000;
@@ -170,6 +170,7 @@ export const CLIENT_RECONFIRM_MS = SIGNAL_CLIENT_RECONNECT_GRACE_MS + 60_000;
 const peers = new Map<string, PeerState>();
 const remoteCandidateCounts = new WeakMap<RTCPeerConnection, { count: number; privateOnly: boolean }>();
 const connectedPeers = new WeakSet<RTCPeerConnection>();
+const announcedPeers = new WeakSet<RTCPeerConnection>();
 const reportedIceFailures = new WeakSet<RTCPeerConnection>();
 let signalRetryAt = 0;
 
@@ -191,6 +192,8 @@ const preparedPeers = new Map<string, PreparedPeer>();
 const dataChannelNames = ["rpc", "events", "files", "desktop"] as const;
 const DATA_CHANNEL_QUEUE_BYTES = 1024 * 1024;
 const DATA_CHANNEL_LOW_BYTES = 256 * 1024;
+const EVENT_CHANNEL_QUEUE_BYTES = 64 * 1024;
+const EVENT_CHANNEL_LOW_BYTES = 16 * 1024;
 const EGRESS_QUEUE_BYTES = 4 * 1024 * 1024;
 const TRANSPORT_PROGRESS_INTERVAL_MS = 1_000;
 const CHANNEL_STALL_MS = 60_000;
@@ -1282,28 +1285,39 @@ function bindDataChannel(
   channel: RTCDataChannel,
 ): void {
   channel.binaryType = "arraybuffer";
-  channel.bufferedAmountLowThreshold = DATA_CHANNEL_LOW_BYTES;
+  channel.bufferedAmountLowThreshold = kind === "events" ? EVENT_CHANNEL_LOW_BYTES : DATA_CHANNEL_LOW_BYTES;
   state.channels[kind] = channel;
   state.payloadDecoders[kind]?.reset();
   const decoder = new TeamWebRtcPayloadDecoder();
   state.payloadDecoders[kind] = decoder;
-  channel.onopen = () => {
-    if (state.closed || state.channels[kind] !== channel) return;
+  const checkAllOpen = () => {
+    const connection = state.peerConnection;
+    if (
+      !connection ||
+      state.closed ||
+      state.channels[kind] !== channel ||
+      channel.readyState !== "open" ||
+      announcedPeers.has(connection)
+    )
+      return;
     if (dataChannelNames.every((name) => state.channels[name]?.readyState === "open")) {
+      announcedPeers.add(connection);
       try {
         if (state.role === "client") selectRtc(state);
         post({
           type: "peer-connected",
           peerId: state.id,
           connectionId: state.connectionId,
-          localFingerprint: descriptionFingerprint(state.peerConnection?.localDescription ?? null),
-          remoteFingerprint: descriptionFingerprint(state.peerConnection?.remoteDescription ?? null),
+          localFingerprint: descriptionFingerprint(connection.localDescription ?? null),
+          remoteFingerprint: descriptionFingerprint(connection.remoteDescription ?? null),
         });
       } catch {
         failPeer(state);
       }
     }
   };
+  channel.onopen = checkAllOpen;
+  if (channel.readyState === "open") checkAllOpen();
   channel.onmessage = (event) => {
     if (state.channels[kind] !== channel) return;
     try {
@@ -1392,7 +1406,10 @@ async function sendChannelPayload(
 ): Promise<void> {
   const maximumMessageSize = state.peerConnection?.sctp?.maxMessageSize ?? Number.POSITIVE_INFINITY;
   for (const frame of encodeTeamWebRtcPayload(data, maximumMessageSize, undefined, { deflate })) {
-    await waitForWritableChannel(channel, DATA_CHANNEL_QUEUE_BYTES);
+    await waitForWritableChannel(
+      channel,
+      channel === state.channels.events ? EVENT_CHANNEL_QUEUE_BYTES : DATA_CHANNEL_QUEUE_BYTES,
+    );
     sendQueued(channel, frame);
   }
 }

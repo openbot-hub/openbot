@@ -129,6 +129,7 @@ class SpeechModule : Module() {
   /** Only the recognition executor reads and writes it. */
   private var recognizer: OfflineSpeechRecognizer? = null
   private var recognizerSource: RecognizerSource? = null
+  private var recognizerLanguage = ""
   private var memoryCallbacks: ComponentCallbacks2? = null
   private var memoryContext: Context? = null
   private var speakerModel: SpeakerModel? = null
@@ -137,7 +138,7 @@ class SpeechModule : Module() {
   private val capture = SpeechCapture(
     executor = captureExecutor,
     recognition = recognition,
-    recognizer = { recognizer ?: reloadedRecognizer() },
+    recognizer = { (recognizer ?: reloadedRecognizer())?.also { it.language = recognizerLanguage } },
     send = { name, body -> sendEvent(name, body) },
     interrupt = {
       pausePlayback()
@@ -253,6 +254,10 @@ class SpeechModule : Module() {
       loadRecognizer(location, RecognizerModel.SENSE_VOICE, threads, promise)
     }
 
+    Function("setRecognizerLanguage") { language: String ->
+      recognition.execute { recognizerLanguage = language }
+    }
+
     /** Frees the recognizer, such as before its files are deleted. */
     AsyncFunction("unloadRecognizer") { promise: Promise ->
       recognition.execute {
@@ -292,15 +297,14 @@ class SpeechModule : Module() {
       }
     }
 
-    AsyncFunction("speakerEmbedding") { pcm: Uint8Array, promise: Promise ->
-      val bytes = ByteArray(pcm.byteLength).also { pcm.read(it, 0, pcm.byteLength) }
+    AsyncFunction("speakerEmbedding") { pcm: ByteArray, promise: Promise ->
       recognition.execute {
         val model = speakerModel
         if (model == null) {
           promise.reject(SpeakerModelException())
           return@execute
         }
-        val shorts = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val shorts = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         val samples = FloatArray(shorts.remaining()) { shorts.get(it) / 32_768f }
         val embedding = profileEmbedding(model, capture.speechOnlySamples(samples), CAPTURE_SAMPLE_RATE * 3 / 2)
         if (embedding == null) promise.reject(SpeakerEmbeddingException())

@@ -498,7 +498,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "Geen limiet",
   "server.settings.turnLimitsLoadFailed": "Kan de threadlimieten van deze server niet laden.",
   "server.settings.agentTaskLimit": "Parallelle threads per agent",
-  "server.settings.agentTaskLimitDescription": "Hoeveel threads elke agent zonder eigen limiet tegelijk kan draaien.",
+  "server.settings.agentTaskLimitDescription":
+    "Hoeveel threads elke agent zonder eigen limiet tegelijk kan draaien. Boven 8 kan een agent ook zelf meer threads starten.",
   "server.settings.agentTaskLimitDefault": "Standaard ({count})",
   "server.settings.agentLimit": "Agents op deze server",
   "server.settings.agentLimitDescription": {
@@ -1004,7 +1005,7 @@ export const messages = {
     "Gebruik de muis, het toetsenbord en het scherm van deze computer: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Weigeren",
   "server.computer.approve.allow": "Toestaan",
-  "server.computer.approve.always": "Deze agent altijd toestaan",
+  "server.computer.approve.always": "Deze agent toestaan tot je het delen uitzet",
   "server.settings.computerName": "Computernaam",
   "server.settings.computerNameDescription":
     "Agents gebruiken deze naam voor deze computer. Alle servers waarmee je hem deelt, zien dezelfde naam. Laat het leeg om de systeemnaam te gebruiken.",

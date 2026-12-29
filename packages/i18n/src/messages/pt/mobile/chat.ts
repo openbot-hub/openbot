@@ -467,7 +467,6 @@ export const messages = {
   "mobile.chat.imageGallery.shareNeedsUpdate":
     "Para compartilhar várias imagens, é necessário ter a versão mais recente do app.",
   "mobile.chat.fileGallery.count": { one: "{count} arquivo", other: "{count} arquivos" },
-  "mobile.chat.fileGallery.seeAll": { one: "Ver {count} arquivo", other: "Ver todos os {count} arquivos" },
   "mobile.chat.fileGallery.position": "{current} de {total}",
   "mobile.chat.fileGallery.options": "Opções de arquivos",
   "mobile.chat.fileGallery.downloadAll": "Baixar tudo",
@@ -701,6 +700,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "Solicitações encerradas",
   "mobile.chat.queue.providerRestart": "Aguardando {provider} reiniciar",
   "mobile.chat.queue.signIn": "Aguardando o login no {provider}",
+  "mobile.chat.queue.serverBusy": "Aguardando memória livre no host",
+  "mobile.chat.queue.turnLimit": "Aguardando um tópico livre no host",
+  "mobile.chat.queue.agentBusy": "Aguardando outro trabalho deste agente",
+  "mobile.chat.queue.oneTurn": "Aguardando o outro turno do agente",
   "mobile.chat.queue.usageLimit": "Limite de uso atingido",
   "mobile.chat.queue.usageLimitResets": "Limite de uso atingido · Renova em {time}",
   "mobile.chat.providerSignIn.title": "{provider} não está conectado",
@@ -709,6 +712,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "Em andamento",
   "mobile.chat.queue.replyState.replied": "Respondeu",
   "mobile.chat.queue.replyState.failed": "Com falha",
+  "mobile.chat.queue.replyState.interrupted": "Interrompido",
   "mobile.chat.queue.repliesReadNext": "{name} lê as respostas em seguida.",
   "mobile.chat.queue.repliesWaitForAll": "{name} lê as respostas quando todos os colegas terminarem.",
   "mobile.chat.queue.repliesHide": "Ocultar esta lista",
@@ -821,11 +825,16 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Compartilhar uma vez",
   "mobile.chat.healthRequest.save": "Salvar uma vez",
   "mobile.chat.healthRequest.alwaysAllow": "Permitir sempre",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Permitir sempre esta rotina",
   "mobile.chat.healthRequest.decline": "Não compartilhar",
   "mobile.chat.healthRequest.declineSave": "Não salvar",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Este agente lê seus dados do Saúde sem perguntar enquanto você usa o app.",
   "mobile.chat.healthRequest.alwaysAllowedWrite": "Este agente salva no Saúde sem perguntar enquanto você usa o app.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Esta rotina lê seus dados do Saúde sem perguntar enquanto este chat está aberto.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Esta rotina salva no Saúde sem perguntar enquanto este chat está aberto.",
   "mobile.chat.healthRequest.askEveryTime": "Perguntar sempre",
   "mobile.chat.healthRequest.reading": "Lendo o Saúde…",
   "mobile.chat.healthRequest.loading": "Carregando a solicitação do Saúde…",

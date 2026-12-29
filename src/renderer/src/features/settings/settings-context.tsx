@@ -56,6 +56,7 @@ function islandSettings(preference: DynamicIslandPreference) {
     macBookNotchHeightPercent: preference.heightPercent,
     macBookNotchServers: preference.serverVisibility,
     macBookNotchNewServers: preference.newServersVisible,
+    macBookNotchPositions: preference.positions,
   } satisfies Partial<GeneralSettingsValue>;
 }
 
@@ -390,7 +391,8 @@ const Settings = createSimpleContext({
         previous.macBookNotchWidthPercent !== value.macBookNotchWidthPercent ||
         previous.macBookNotchHeightPercent !== value.macBookNotchHeightPercent ||
         previous.macBookNotchServers !== value.macBookNotchServers ||
-        previous.macBookNotchNewServers !== value.macBookNotchNewServers
+        previous.macBookNotchNewServers !== value.macBookNotchNewServers ||
+        !samePlainValue(previous.macBookNotchPositions, value.macBookNotchPositions)
       ) {
         const save = ++dynamicIslandSaveCount;
         void settingsPort()
@@ -403,6 +405,7 @@ const Settings = createSimpleContext({
             heightPercent: value.macBookNotchHeightPercent,
             serverVisibility: value.macBookNotchServers,
             newServersVisible: value.macBookNotchNewServers,
+            positions: value.macBookNotchPositions,
           })
           .then((preference) => {
             if (save !== dynamicIslandSaveCount) return;
@@ -424,6 +427,7 @@ const Settings = createSimpleContext({
               macBookNotchHeightPercent: previous.macBookNotchHeightPercent,
               macBookNotchServers: previous.macBookNotchServers,
               macBookNotchNewServers: previous.macBookNotchNewServers,
+              macBookNotchPositions: previous.macBookNotchPositions,
             }));
           });
       }
@@ -697,12 +701,18 @@ const Settings = createSimpleContext({
         .getApprovalAutomation()
         .then(setApprovalAutomation)
         .catch(() => undefined);
-      if (platform.secondaryWindow) return;
-      void settingsPort()
-        .dynamicIsland.getBuiltInDisplayGeometry()
-        .then((geometry) => setBuiltInDisplayGeometry(geometry))
-        .catch(() => undefined);
     });
+
+    createEffect(
+      () => appSettingsOpen() && !platform.secondaryWindow,
+      (load) => {
+        if (!load) return;
+        void settingsPort()
+          .dynamicIsland.getBuiltInDisplayGeometry()
+          .then((geometry) => setBuiltInDisplayGeometry(geometry))
+          .catch(() => undefined);
+      },
+    );
 
     async function turnOnKeepAwake(): Promise<boolean> {
       appBehaviorChanged.add("keepAwake");
