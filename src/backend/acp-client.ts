@@ -355,7 +355,7 @@ const ACP_STOP_GRACE_MS = 10_000;
 
 const ACP_STOP_CHECK_MS = 2_000;
 
-const ACP_STOP_LAST_TEXT_MS = 250;
+const ACP_STOP_SETTLE_MS = 250;
 
 const ACP_SUBAGENT_STOP_MS = 3_000;
 
@@ -2409,7 +2409,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         const turn = thread.activeTurn;
         if (!turn || (requestedTurnId !== null && requestedTurnId !== turn.id))
           return yield* providerSync(() => decoder(notRunning));
-        const onlyBackgroundWork = turn.unprompted && !turn.stopped && (yield* this.#onlyBackgroundWorkRuns(thread));
+        const onlyBackgroundWork =
+          turn.unprompted && !turn.stopped && (yield* this.#onlyBackgroundWorkRuns(thread, turn));
         if (thread.activeTurn !== turn) return yield* providerSync(() => decoder(notRunning));
         turn.stopped = true;
         turn.stop.abort();
@@ -7956,18 +7957,23 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     );
   }
 
-  #onlyBackgroundWorkRuns(thread: AcpThread): Effect.Effect<boolean> {
-    if (!this.#flavor.steeringTellsRunningTurn || !this.#sendsBackgroundTurns("tasks")) return Effect.succeed(false);
+  readonly #onlyBackgroundWorkRuns = Effect.fn("AcpAgentClient.onlyBackgroundWorkRuns")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+    turn: AcpTurn,
+  ) {
+    if (!this.#flavor.steeringTellsRunningTurn || !this.#sendsBackgroundTurns("tasks")) return false;
     const idle = providerSync(() => this.#sessionConnection(thread)).pipe(
       Effect.flatMap((connection) => acpSessionIsIdle(connection, thread.id)),
-    );
-    const staysIdle = Effect.sleep(ACP_STOP_LAST_TEXT_MS).pipe(Effect.andThen(idle));
-    return idle.pipe(
-      Effect.flatMap((first) => (first ? staysIdle : Effect.succeed(false))),
       this.#backgroundTimeout("_session/steering", ACP_STOP_CHECK_MS),
       Effect.orElseSucceed(() => false),
     );
-  }
+    if (!(yield* idle)) return false;
+    yield* Effect.sleep(ACP_STOP_SETTLE_MS);
+    if (!(yield* idle)) return false;
+    if (turn.waitingOnUser > 0) yield* Effect.sleep(ACP_STOP_SETTLE_MS);
+    return turn.waitingOnUser === 0;
+  });
 
   readonly #endRunningSubagents = Effect.fn("AcpAgentClient.endRunningSubagents")(function* (
     this: AcpAgentClient,

@@ -254,9 +254,13 @@ async function stopsBesideSubagents(workspace: string, version: string): Promise
   const cli: AgentCliInfo = { executable, version, source: "managed" };
   const client = requireProviderDriver("opencode").createClient(cli, 10_000, NO_PROVIDER_CREDENTIALS);
   clients.push(client);
-  client.on("request", (request) => client.respond(request.id, { decision: "accept" }));
+  const unanswered = new Set<string>();
+  client.on("request", (request) => {
+    if (!unanswered.has(getString(request.params, "threadId") ?? ""))
+      client.respond(request.id, { decision: "accept" });
+  });
   client.start();
-  const stopped = async (text: string) => {
+  const stopped = async (text: string, beforeStop?: (thread: string) => Promise<void>) => {
     const thread = await startThread(client, { cwd: workspace });
     const events = record(client, thread);
     assert.equal((await runTurn(client, thread, { text })).status, "completed");
@@ -265,6 +269,7 @@ async function stopsBesideSubagents(workspace: string, version: string): Promise
       (event) => event.method === "turn/started" && event.unprompted,
     );
     await logged(besideLog, "own-turn", thread);
+    await beforeStop?.(thread);
     await runCauseEffect(client.request("turn/interrupt", { threadId: thread, turnId: own.turnId }, (value) => value));
     const ended = await events.until(
       "the stopped turn's end",
@@ -317,7 +322,20 @@ async function stopsBesideSubagents(workspace: string, version: string): Promise
       "When OpenCode does not say that the agent is idle, OpenBot stops it.",
     );
   };
-  await Promise.all([idle(), busy(), unknown()]);
+  const openCard = async () => {
+    const { thread, events } = await stopped("own subagent", async (id) => {
+      unanswered.add(id);
+      await writeFile(join(release, id), "");
+      await logged(besideLog, "asked", id);
+    });
+    assert.deepEqual(cardOf(events.events), ["stopped"]);
+    const entries = await entriesOf(besideLog, thread);
+    assert.ok(
+      entries.includes("child-closed-1") && entries.includes("closed"),
+      "A stop with an open approval of a subagent stops both, so its refusal does not start the agent again.",
+    );
+  };
+  await Promise.all([idle(), busy(), unknown(), openCard()]);
 }
 
 async function polledJob(workspace: string): Promise<void> {
