@@ -1690,12 +1690,19 @@ try {
     ],
     strokes: [],
   };
-  const chain = await runCauseEffect(workflows.create({ title: "Chain", graph: chainGraph }));
-  const chainRun = async (from: string, replies: (string | null)[], input?: string) => {
+  const joinGraph: WorkflowGraph = {
+    ...chainGraph,
+    edges: [
+      ...chainGraph.edges.filter((edge) => edge.to !== "older" && edge.from !== "older"),
+      { id: "start-older", from: "start", to: "older", type: "text" },
+      { id: "older-child", from: "older", to: "child", type: "text" },
+    ],
+  };
+  const chainRun = async (workflowId: string, from: string, replies: (string | null)[], input?: string) => {
     const handoffs = report.handoffs.length;
     const notices = report.notices.length;
     const { run } = await runCauseEffect(
-      workflows.startRun({ workflowId: chain.summary.id, requestId: crypto.randomUUID(), fromNodeId: from }, input),
+      workflows.startRun({ workflowId, requestId: crypto.randomUUID(), fromNodeId: from }, input),
     );
     for (const [index, reply] of replies.entries()) {
       await runUntil(workflows, run.id, () => report.handoffs.length > handoffs + index);
@@ -1706,15 +1713,21 @@ try {
     await runUntil(workflows, run.id, ended);
     return report.notices.slice(notices);
   };
-  await chainRun("second", ['{"topic":"x"}', '{"detail":"y"}'], chat("Sam", "s1"));
-  await chainRun("start", ['{"other":"z"}'], chat("Dana", "d1"));
-  await chainRun("second", ['{"topic":"x"}', null], chat("Eve", "s2"));
-  const fromTellAgain = await chainRun("tell", []);
-  check(
-    "the newest answer keeps its place when a step after it has an older answer",
-    fromTellAgain[0] === "From Eve",
-    fromTellAgain,
-  );
+  for (const [title, graph, discordReplies] of [
+    ["Chain", chainGraph, ['{"other":"z"}']],
+    ["Join", joinGraph, ['{"other":"z"}', '{"detail":"d"}']],
+  ] as const) {
+    const id = (await runCauseEffect(workflows.create({ title, graph }))).summary.id;
+    await chainRun(id, "second", ['{"topic":"x"}', '{"detail":"y"}'], chat("Sam", "s1"));
+    await chainRun(id, "start", [...discordReplies], chat("Dana", "d1"));
+    await chainRun(id, "second", ['{"topic":"x"}', null], chat("Eve", "s2"));
+    const fromTellAgain = await chainRun(id, "tell", []);
+    check(
+      `${title}: a run from a step uses the newest event, also when an answer after it is older`,
+      fromTellAgain[0] === "From Eve",
+      fromTellAgain,
+    );
+  }
 
   const reportGraph = (answer: string): WorkflowGraph => ({
     nodes: [

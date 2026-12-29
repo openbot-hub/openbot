@@ -91,13 +91,18 @@ export function runScope(
   return { nodes, reused: new Set(graphOrder(graph.nodes, forward, reused)) };
 }
 
-export function newestAnswersLast(graph: WorkflowGraph, ordered: readonly StoredWorkflowStep[]): StoredWorkflowStep[] {
+export function newestAnswersLast(
+  graph: WorkflowGraph,
+  ordered: readonly StoredWorkflowStep[],
+  event: ReadonlySet<string>,
+): StoredWorkflowStep[] {
   const loops = workflowLoopEdges(graph.nodes, graph.edges);
   const before = incoming(graph.edges.filter((edge) => !loops.has(edge.id)));
   const ages = new Map<string, number>();
   for (const step of ordered) {
     const inputs = (before.get(step.nodeId) ?? []).map((edge) => ages.get(edge.from) ?? 0);
-    ages.set(step.nodeId, Math.max(step.sequence, ...inputs));
+    const otherEvent = step.kind === "trigger" && !event.has(step.nodeId);
+    ages.set(step.nodeId, otherEvent ? 0 : Math.max(step.sequence, ...inputs));
   }
   return [...ordered].sort((left, right) => (ages.get(left.nodeId) ?? 0) - (ages.get(right.nodeId) ?? 0));
 }
