@@ -2160,7 +2160,9 @@ refuses a branch with `error.backend.branchRemoteUnsupported`. The phone does no
 newest 100 messages of the thread. When they do not fit in `WEBRTC_FRAME_BODY_BUDGET`, the host leaves out the
 oldest ones, and cuts the text of the newest message when that message alone does not fit, as the main chat does
 (`threadSnapshotWithin` in `src/main/team-api/request-helpers.ts`). A live `agent-task-conversation` event larger
-than `JSON_LIMIT` gets the same fit with `THREAD_EVENT_BODY_BUDGET`; a smaller event does not change. The optional
+than `JSON_LIMIT` gets the same fit with `THREAD_EVENT_BODY_BUDGET`; a smaller event does not change. With
+`agent-task-conversation-changes-v1`, the next change starts from the shorter thread, so it stays small, and it
+brings the older messages back when they fit in one event. The optional
 `agent-thread-pages-v1` capability
 (`packages/contracts/src/team-protocol/agent-thread-pages-v1.ts`, host route `routeAgentThreadPages` in
 `src/main/team-api/route-agent-threads.ts`) adds `POST /v1/agent-threads/read-older` with
