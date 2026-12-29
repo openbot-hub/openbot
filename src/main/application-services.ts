@@ -4741,7 +4741,7 @@ export async function createApplicationServices({
         const identity = teamStore.configured ? teamStore.getIdentity() : null;
         if (!identity) return null;
         const logo = teamStore.resolveLogo();
-        return { name: identity.serverName, logo: logo ? { path: logo.path, mimeType: logo.mimeType } : null };
+        return { name: identity.chosenServerName, logo: logo ? { path: logo.path, mimeType: logo.mimeType } : null };
       },
       save: (input) => host.updateIdentity(input),
     },
