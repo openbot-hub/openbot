@@ -1,5 +1,6 @@
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
-import { ROUTINE_MINIMUM_INTERVAL_MINUTES } from "@openbot/contracts/ipc";
+import { ROUTINE_MINIMUM_INTERVAL_MINUTES, type SidebarLayoutSnapshot, type SidebarPin } from "@openbot/contracts/ipc";
+import { watchAgentsWithinLimit } from "@openbot/contracts/watch-protocol";
 import { type UseQueryResult, useQueries, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useRef } from "react";
 import { useCSSVariable } from "uniwind";
@@ -15,13 +16,14 @@ import { phoneSidebarPins } from "@/features/workspace/model/agent-pins";
 import { isConnectionStop } from "@/features/workspace/model/connection-waits";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
-import type { MobileAgent, WorkspaceSyncProps } from "@/features/workspace/model/workspace-types";
+import { mobileSidebarItems } from "@/features/workspace/model/sidebar-layout";
+import type { MobileAgent, MobileServer, WorkspaceSyncProps } from "@/features/workspace/model/workspace-types";
 import { currentText, type MobileText, useText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import { CustomWidgetSync, resetCustomWidget } from "./custom-widget-sync";
 import { resetWidgetLinks } from "./model/widget-links";
 import { removeWidgetPictures, syncWidgetPictures, widgetPicture } from "./model/widget-pictures";
-import { buildWidgetProps, WIDGET_ROUTINE_LIMIT, type WidgetPropsSet } from "./model/widget-props";
+import { buildWidgetProps, WIDGET_AGENT_LIMIT, WIDGET_ROUTINE_LIMIT, type WidgetPropsSet } from "./model/widget-props";
 import { widgetKit } from "./widget-kit";
 import type { WidgetKit } from "./widget-kit.types";
 
@@ -92,6 +94,70 @@ type AgentOption = { name: string; value: string };
 
 function firstAgentOption(t: MobileText["t"]): AgentOption {
   return { name: t("mobile.widget.agents.first"), value: "first" };
+}
+
+function favoriteAgentOptions(
+  servers: readonly MobileServer[],
+  agents: readonly MobileAgent[],
+  preferences: WorkspaceSyncProps["preferences"],
+  sidebarByServer: Record<string, { layout: SidebarLayoutSnapshot | null; error: string | null }>,
+  folderPinsByServer: Readonly<Record<string, readonly SidebarPin[]>>,
+  text: MobileText,
+): AgentOption[] {
+  const listed: { serverId: string; state: "idle"; pinned: boolean; name: string; server: string; key: string }[] = [];
+  for (const server of servers) {
+    const hidden = new Set(preferences[server.id]?.hidden ?? []);
+    const visible = agents.filter((agent) => agent.serverId === server.id && !hidden.has(agent.id));
+    const agentsById = new Map(visible.map((agent) => [agent.id, agent]));
+    const pinned: MobileAgent[] = [];
+    const current = preferences[server.id];
+    for (const pin of current ? phoneSidebarPins(current) : []) {
+      if (pin.kind !== "agent") continue;
+      const agent = agentsById.get(pin.id);
+      if (agent) pinned.push(agent);
+    }
+    const pinnedIds = new Set(pinned.map((agent) => agent.id));
+    for (const agent of pinned) {
+      listed.push({
+        serverId: server.id,
+        state: "idle",
+        pinned: true,
+        name: agent.name,
+        server: server.name,
+        key: `${server.id}/${agent.id}`,
+      });
+    }
+    for (const item of mobileSidebarItems(
+      sidebarByServer[server.id]?.layout ?? null,
+      visible.filter((agent) => !pinnedIds.has(agent.id)),
+      [],
+      text.t,
+      { folderPins: folderPinsByServer[server.id] ?? [] },
+    )) {
+      if (item.kind !== "agent") continue;
+      listed.push({
+        serverId: server.id,
+        state: "idle",
+        pinned: false,
+        name: item.agent.name,
+        server: server.name,
+        key: `${server.id}/${item.agent.id}`,
+      });
+    }
+  }
+  const shown = watchAgentsWithinLimit(listed);
+  const favorites = [...shown.filter((agent) => agent.pinned), ...shown.filter((agent) => !agent.pinned)].slice(
+    0,
+    WIDGET_AGENT_LIMIT,
+  );
+  const multiServer = servers.length > 1;
+  return [
+    firstAgentOption(text.t),
+    ...favorites.map((agent) => ({
+      name: multiServer ? `${agent.name} · ${agent.server}` : agent.name,
+      value: agent.key,
+    })),
+  ];
 }
 
 function configureAgents(kit: WidgetKit, options: AgentOption[]): void {
@@ -220,10 +286,11 @@ function WidgetKitSync({
           accent,
         });
       }
-      const byKey = new Map(agents.map((agent) => [`${agent.serverId}/${agent.id}`, agent]));
+      const snapshotAgents = actions.agentRecords.seeded() ? actions.agentRecords.all() : agents;
+      const byKey = new Map(snapshotAgents.map((agent) => [`${agent.serverId}/${agent.id}`, agent]));
       const snapshot = buildWatchSnapshot({
         servers,
-        agents,
+        agents: snapshotAgents,
         hidden: (serverId) => preferences[serverId]?.hidden ?? [],
         hiddenChannels: (serverId) => preferences[serverId]?.hiddenChannels ?? [],
         pins: (serverId) => {
@@ -250,7 +317,7 @@ function WidgetKitSync({
       });
       const serverIds = new Set(servers.map((server) => server.id));
       const shortcutKey = shortcutTarget ? `${shortcutTarget.serverId}/${shortcutTarget.agentId}` : null;
-      const shortcutServerLoaded = agents.some((agent) => agent.serverId === shortcutTarget?.serverId);
+      const shortcutServerLoaded = snapshotAgents.some((agent) => agent.serverId === shortcutTarget?.serverId);
       const shortcutServerKept = shortcutTarget ? serverIds.has(shortcutTarget.serverId) : false;
       const lastShortcut = shortcutServerLoaded || !shortcutServerKept ? null : lastShortcutRef.current;
       const shortcut = shortcutKey
@@ -386,9 +453,11 @@ function WidgetKitSync({
       }, wait);
     };
     const unsubscribe = liveState.subscribeKeys(WATCH_SNAPSHOT_LIVE_KEYS, schedule);
+    const unsubscribeAgents = actions.agentRecords.subscribeAll(schedule);
     const channelUnsubscribes = servers.map((server) => actions.channelStore.subscribe(server.id, schedule));
     return () => {
       unsubscribe();
+      unsubscribeAgents();
       for (const stop of channelUnsubscribes) stop();
       if (timer) clearTimeout(timer);
     };
@@ -396,30 +465,28 @@ function WidgetKitSync({
 
   useEffect(() => {
     if (!serversReady && !locked) return;
-    const set = build(false);
-    const interval = foregroundRef.current ? FOREGROUND_SEND_INTERVAL_MS : SEND_INTERVAL_MS;
-    const after = (delay: number) => Math.max(delay, sentAt.current + interval - Date.now());
-    const now = setTimeout(() => send(), after(SEND_DELAY_MS));
-    const pictures = setTimeout(() => send(), after(PICTURE_DELAY_MS));
-    const options = [
-      firstAgentOption(text.t),
-      ...(locked
-        ? []
-        : set.favoriteAgents.agents.map((agent) => ({
-            name: agent.server ? `${agent.name} · ${agent.server}` : agent.name,
-            value: agent.key,
-          }))),
-    ];
+    const options = locked
+      ? [firstAgentOption(text.t)]
+      : favoriteAgentOptions(servers, agents, preferences, sidebarByServer, folderPinsByServer, text);
     const key = JSON.stringify(options);
     if (key !== configuredKey.current) {
       configuredKey.current = key;
       configureAgents(kit, options);
     }
+  }, [serversReady, locked, servers, agents, preferences, sidebarByServer, folderPinsByServer, kit, text]);
+
+  useEffect(() => {
+    buildRef.current = build;
+    if (!serversReady && !locked) return;
+    const interval = foregroundRef.current ? FOREGROUND_SEND_INTERVAL_MS : SEND_INTERVAL_MS;
+    const after = (delay: number) => Math.max(delay, sentAt.current + interval - Date.now());
+    const now = setTimeout(() => send(), after(SEND_DELAY_MS));
+    const pictures = setTimeout(() => send(), after(PICTURE_DELAY_MS));
     return () => {
       clearTimeout(now);
       clearTimeout(pictures);
     };
-  }, [serversReady, locked, build, send, kit, text]);
+  }, [serversReady, locked, build, send]);
 
   return null;
 }

@@ -102,8 +102,9 @@ export function MobileSearchResults({
 }) {
   const { t } = useText();
   const {
-    activeAgents,
+    activeAgents: listedActiveAgents,
     activeServer,
+    agentRecords,
     hiddenAgents,
     hiddenChannelIds,
     searchMessages,
@@ -111,6 +112,10 @@ export function MobileSearchResults({
     searchFiles,
     loadRoutineCalendar,
   } = useMobileWorkspace();
+  const activeAgents = useMemo(
+    () => listedActiveAgents.map((agent) => agentRecords.get(agent.serverId, agent.id) ?? agent),
+    [listedActiveAgents, agentRecords],
+  );
   const { session } = useMobileSession();
   const queryScope = useQueryScope();
   const serverId = activeServer.id;
