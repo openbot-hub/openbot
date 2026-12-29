@@ -1023,6 +1023,11 @@ still compacts in the turn.
   after the cut to the copy with `forkedFrom`, and `ThreadLifecycle.adoptCompactedSession` binds the
   copy as the active provider session. The source transcript stays unchanged. The history reader maps
   `forkedFrom` entries back to their source ids, so items are not repeated.
+  A session file can be larger than the heap limit of the main process, mostly because of screenshots and
+  other tool output (#33137). `readClaudeTranscript` reads one line at a time and leaves the tool output
+  out of memory. `writeClaudeCopy` writes one line at a time, and reads the left out values of that line
+  from the source again. A left out value that is not read again stops the preparation, so it cannot get
+  into the copy. OpenBot keeps only the entries after the cut in full.
   Claude Code writes parallel tool calls and results as side branches. `tailWithParallelCalls` puts them
   after the last entry of their message: first the calls, then the results, each in file order. OpenBot
   keeps the source session when another side branch, such as a rewound one, follows the cut.
