@@ -162,6 +162,10 @@ export const messages = {
   "mcp.signIn.relayPasteHint": "Tarayıcı OpenBot'a geri dönmezse gösterdiği adresi kopyalayıp buraya yapıştırın.",
   "mcp.signIn.relayPasteRequired":
     "OpenBot oturum açmayı tarayıcıdan kendisi alamaz. Bitirdiğinizde tarayıcının gösterdiği adresi kopyalayıp buraya yapıştırın.",
+  "mcp.signIn.relayStepAllow": "Giriş yapın ve erişime izin verin.",
+  "mcp.signIn.relayStepNotLoaded": "Son sayfa yüklenmez. Bu doğrudur.",
+  "mcp.signIn.relayStepCopy": "Adres çubuğuna tıklayın ve adresin tamamını kopyalayın.",
+  "mcp.signIn.relayStepPaste": "OpenBot'a dönün ve adresi aşağıya yapıştırın.",
   "mcp.signIn.relayAddress": "Tarayıcı adresi",
   "mcp.signIn.relaySend": "Gönder",
   "mcp.panel.callbackUrlRelayed":

@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "좁게",
   "settings.chatLineSpacing.regular": "보통",
   "settings.chatLineSpacing.relaxed": "넓게",
+  "settings.chatWidth.title": "채팅 너비",
+  "settings.chatWidth.description": "넓은 창에서 메시지가 차지하는 너비예요.",
+  "settings.chatWidth.narrow": "좁게",
+  "settings.chatWidth.default": "기본",
+  "settings.chatWidth.full": "전체",
   "settings.motion.title": "모션",
   "settings.backgroundBlur.title": "배경 흐림",
   "settings.backgroundBlur.description":
@@ -401,13 +406,17 @@ export const messages = {
     "활성 상태가 없을 때 OpenBot 로고와 인사말을 표시해요. 노치가 있는 디스플레이에서는 포인터를 노치로 옮기면 나타나요.",
   "settings.notch.displays.title": "추가 디스플레이에 표시",
   "settings.notch.displays.description": "연결된 외부 디스플레이에 Dynamic Island를 표시해요.",
+  "settings.notch.position.title": "위치",
+  "settings.notch.position.description": "아일랜드를 화면 어디로든 끌어 놓을 수 있어요.",
+  "settings.notch.position.reset": "재설정",
   "settings.notch.haptics.title": "햅틱 피드백",
   "settings.notch.haptics.description": "Force Touch 트랙패드로 Dynamic Island 조작을 확인해 줘요.",
   "settings.notch.servers.title": "서버",
   "settings.notch.servers.description": "아일랜드에 항목을 표시할 서버를 선택해요.",
   "settings.notch.servers.later": "나중에 추가하는 서버도 표시",
   "settings.notch.size.title": "크기",
-  "settings.notch.size.description": "노치가 있는 디스플레이에서는 아일랜드가 노치보다 작아지지 않아요.",
+  "settings.notch.size.description":
+    "노치가 있는 디스플레이에서는 아일랜드가 노치보다 작아지지 않아요. 너비를 가장 작게 하면 노치 안에 머물고, 열 때만 상태를 보여 줘요.",
   "settings.notch.size.reset": "기본값으로 재설정",
   "settings.notch.size.width": "너비",
   "settings.notch.size.height": "높이",
@@ -447,6 +456,8 @@ export const messages = {
     "드래그하여 다른 앱 위에 표시되는 독의 크기를 바꿉니다. 기본 창에서는 독이 인터페이스 크기를 따릅니다.",
   "settings.agentDock.autoHide.title": "사용하지 않을 때 숨기기",
   "settings.agentDock.autoHide.description": "독이 가장자리 안으로 들어갑니다. 포인터를 가장자리로 옮기면 나타납니다.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "독이 가장자리 안으로 들어갑니다. 포인터를 가장자리로 옮기면 나타납니다. 현재 ‘디스플레이’ 설정에서는 이 옵션이 꺼져 있어도 OpenBot 창이 앞에 있는 동안 독이 숨겨집니다.",
   "settings.agentDock.edgeStrip.title": "가장자리에 띠 표시",
   "settings.agentDock.edgeStrip.description":
     "독이 숨은 자리에 얇은 띠가 남습니다. 포인터를 가까이 가져가면 독이 나타납니다. 에이전트가 질문하면 띠에 색 물결이 올라갑니다.",
@@ -1159,6 +1170,12 @@ export const messages = {
     "에이전트의 채널, 루틴 흐름, 워크플로, 공유 폴더도 복사돼요. API 키, 로그인, 커넥터, 채팅 기록은 복사되지 않아요. 다른 서버에서 다시 설정하세요.",
   "settings.transfer.copy.notCopiedNoFiles":
     "에이전트의 채널, 루틴 흐름, 워크플로도 복사돼요. API 키, 로그인, 커넥터, 채팅 기록은 복사되지 않아요. 다른 서버에서 다시 설정하세요.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "에이전트의 채널, 루틴 흐름, 워크플로, 공유 폴더도 복사돼요. API 키, 로그인, 커넥터는 복사되지 않아요. 다른 서버에서 다시 설정하세요.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "에이전트의 채널, 루틴 흐름, 워크플로도 복사돼요. API 키, 로그인, 커넥터는 복사되지 않아요. 다른 서버에서 다시 설정하세요.",
+  "settings.transfer.copy.historyDescription":
+    "채팅, 사이드 스레드, 채널 메시지와 그 파일이에요. 선택하지 않은 에이전트의 채널 메시지는 복사되지 않아요. 복사 시간이 더 걸릴 수 있어요.",
   "settings.transfer.copy.submit": { other: "에이전트 {count}개 복사" },
   "settings.transfer.copy.duplicatesTitle": "중복된 에이전트를 복사할까요?",
   "settings.transfer.copy.duplicatesDescription":

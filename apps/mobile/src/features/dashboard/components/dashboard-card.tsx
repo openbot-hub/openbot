@@ -1,11 +1,13 @@
 import type { ChatChartSpec } from "@openbot/contracts/chat-chart";
-import { type DashboardCard, dashboardCardChart } from "@openbot/contracts/ipc";
+import { dashboardActionSubject } from "@openbot/contracts/dashboard-page-document";
+import { type DashboardCard, type DashboardCardButton, dashboardCardChart } from "@openbot/contracts/ipc";
 import { useIsFocused } from "expo-router";
 import { Button, Spinner, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { type AccessibilityActionInfo, View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
+import { MarkdownActionsContext } from "@/features/chat/components/chat-dashboard-links";
 import { ChatMarkdown } from "@/features/chat/components/chat-markdown";
 import { cardAgeText, useMinuteClock } from "@/features/dashboard/model/card-age";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
@@ -26,11 +28,17 @@ export interface CardTitleAccessibility {
   onAction: (actionName: string) => void;
 }
 
+export interface DashboardCardChoice {
+  label: string;
+  action: string;
+}
+
 export interface DashboardCardActions {
   agentName: string | undefined;
   canAct: boolean;
   onRefresh: ((card: DashboardCard) => Promise<boolean>) | undefined;
   onAskUpdate: (card: DashboardCard) => void;
+  onMessage: (card: DashboardCard, request: string, choice?: DashboardCardChoice) => void;
   onRemove: (card: DashboardCard) => void;
 }
 
@@ -205,16 +213,61 @@ function CardHeader({
   );
 }
 
+function CardText({ card, text, actions }: { card: DashboardCard; text: string; actions: DashboardCardActions }) {
+  const { t } = useText();
+  const [foreground] = useThemeColor(["foreground"]);
+  const choices = {
+    disabled: !actions.canAct,
+    state: () => null,
+    choose: (action: string, label: string) => {
+      const part = dashboardActionSubject(text, action);
+      const request = part === "" ? label : t("dashboard.doc.choice.row", { choice: label, part });
+      actions.onMessage(card, request, { label, action });
+    },
+  };
+  return (
+    <MarkdownActionsContext value={choices}>
+      <ChatMarkdown body={text} color={foreground} compact finished selectable={false} />
+    </MarkdownActionsContext>
+  );
+}
+
+function CardButtons({
+  card,
+  buttons,
+  actions,
+}: {
+  card: DashboardCard;
+  buttons: readonly DashboardCardButton[];
+  actions: DashboardCardActions;
+}) {
+  return (
+    <View className="flex-row flex-wrap gap-2">
+      {buttons.map((button) => (
+        <Button
+          key={button.label}
+          size="sm"
+          variant={button.primary ? "primary" : "secondary"}
+          onPress={() => actions.onMessage(card, button.message)}
+        >
+          <Button.Label numberOfLines={1}>{button.label}</Button.Label>
+        </Button>
+      ))}
+    </View>
+  );
+}
+
 function CardBody({
   card,
   chart,
   showTable,
+  actions,
 }: {
   card: DashboardCard;
+  actions: DashboardCardActions;
   chart: ChatChartSpec | null;
   showTable: boolean;
 }) {
-  const [foreground] = useThemeColor(["foreground"]);
   const body = card.body;
   switch (body.kind) {
     case "stat":
@@ -222,7 +275,7 @@ function CardBody({
     case "numbers":
       return <DashboardNumbers numbers={body} />;
     case "text":
-      return <ChatMarkdown body={body.text} color={foreground} compact finished selectable={false} />;
+      return <CardText card={card} text={body.text} actions={actions} />;
     case "chart":
       return (
         <DashboardChart
@@ -272,7 +325,8 @@ export function DashboardCardView({
           <DashboardChartToggle showTable={showTable} title={title} onToggle={() => setShowTable((shown) => !shown)} />
         ) : null}
       </CardHeader>
-      <CardBody card={card} chart={chart} showTable={showTable} />
+      <CardBody card={card} chart={chart} showTable={showTable} actions={actions} />
+      {actions.canAct && card.buttons ? <CardButtons card={card} buttons={card.buttons} actions={actions} /> : null}
     </CardFrame>
   );
 }

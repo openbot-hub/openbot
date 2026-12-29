@@ -2,7 +2,8 @@ import type { AgentTaskQueuedMessage } from "@openbot/contracts/ipc";
 import { Typography } from "heroui-native";
 import { Pressable, View } from "react-native";
 import { ExpandChevron, useActivityColors } from "@/features/chat/components/chat-activity-line";
-import { ChatFoldItem, ChatFoldPanel, useChatFold } from "@/features/chat/components/chat-fold";
+import { ChatFoldPanel, useChatFold } from "@/features/chat/components/chat-fold";
+import { DisclosureItem } from "@/shared/components/disclosure";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { lineDirectionStyle } from "@/shared/lib/text-direction";
@@ -64,9 +65,9 @@ function FoldedMessages({ messages, foldKey }: { messages: QueuedMessages; foldK
       </Pressable>
       <ChatFoldPanel open={open} className="gap-2 pt-2">
         {messages.map((message, index) => (
-          <ChatFoldItem key={message.deliveryId} index={index}>
+          <DisclosureItem key={message.deliveryId} index={index}>
             <QueuedMessageBubble text={message.text} />
-          </ChatFoldItem>
+          </DisclosureItem>
         ))}
       </ChatFoldPanel>
     </View>

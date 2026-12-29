@@ -57,6 +57,7 @@ import { ATTENTION_QUEUE_CODECS } from "./attention-queue-v1";
 import { BACKGROUND_COMPACTION_CODECS } from "./background-compaction-v1";
 import { BACKGROUND_PROCESSES_CODECS } from "./background-processes-v1";
 import { BITWARDEN_CONNECTOR_CODECS } from "./bitwarden-connector-v1";
+import { BROWSER_APP_LINKS_CODECS } from "./browser-app-links-v1";
 import { BROWSER_ELEMENT_NOTES_CODECS } from "./browser-element-notes-v1";
 import { BROWSER_HTTP_SIGN_IN_CODECS } from "./browser-http-sign-in-v1";
 import { BROWSER_PAGE_STATE_CODECS } from "./browser-page-state-v1";
@@ -64,6 +65,7 @@ import { BROWSER_PERMISSIONS_CODECS } from "./browser-permissions-v1";
 import { BROWSER_PROFILES_CODECS } from "./browser-profiles-v1";
 import { BROWSER_PROXIES_CODECS } from "./browser-proxies-v1";
 import { BROWSER_SECRET_VAULT_CODECS } from "./browser-secret-vault-v1";
+import { BROWSER_SIGN_IN_SITE_CODECS } from "./browser-sign-in-site-v1";
 import { BROWSER_SIGN_IN_STORAGE_CODECS } from "./browser-sign-in-storage-v1";
 import { BROWSER_SIGN_IN_CODECS } from "./browser-sign-in-v1";
 import { BROWSER_SITE_DATA_CODECS } from "./browser-site-data-v1";
@@ -105,6 +107,7 @@ import { EMAIL_DRAFTS_CODECS } from "./email-drafts-v1";
 import { EMAIL_CODECS } from "./email-v1";
 import { EVENTS_CODECS } from "./events-v1";
 import { FEEDBACK_WITHDRAW_CODECS } from "./feedback-withdraw-v1";
+import { FILE_RANGES_CODECS } from "./file-ranges-v1";
 import { FOCUS_USE_CODECS } from "./focus-use-v1";
 import { FOLLOW_UP_CONTROLS_CODECS } from "./follow-up-controls-v1";
 import { FOLLOW_UP_CODECS } from "./follow-ups-v1";
@@ -377,6 +380,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [STUDIO_APPS_ROUTE, STUDIO_APPS_CODEC],
   ...WORKSPACE_PATH_FIND_CODECS,
   ...SPREADSHEET_CELLS_CODECS,
+  ...FILE_RANGES_CODECS,
   ...AGENT_HOST_SETTINGS_CODECS,
   ...AGENT_BACKUP_MODELS_CODECS,
   ...AGENT_TASK_LIMIT_CODECS,
@@ -506,10 +510,12 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...BROWSER_PAGE_STATE_CODECS,
   ...BROWSER_PERMISSIONS_CODECS,
   ...BROWSER_HTTP_SIGN_IN_CODECS,
+  ...BROWSER_APP_LINKS_CODECS,
   ...BROWSER_ELEMENT_NOTES_CODECS,
   ...BROWSER_SIGN_IN_CODECS,
   ...BROWSER_SITE_DATA_CODECS,
   ...BROWSER_SIGN_IN_STORAGE_CODECS,
+  ...BROWSER_SIGN_IN_SITE_CODECS,
   ...AGENT_TASKS_CODECS,
   ...AGENT_THREADS_CODECS,
   ...AGENT_THREAD_READS_CODECS,

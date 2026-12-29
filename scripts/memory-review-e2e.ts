@@ -189,6 +189,7 @@ const report: {
 } = { checks: [], passed: false };
 
 const LOCAL_SKILL_TOOLS: LocalSkillTools = {
+  managedSkillSlugs: new Set(),
   create: unusedInCheck,
   revise: () =>
     Effect.succeed({
@@ -210,6 +211,7 @@ const LOCAL_SKILL_TOOLS: LocalSkillTools = {
     }),
   staleOwnFolders: () => Effect.succeed({ older: [], changed: [] }),
   separateFolders: () => Effect.succeed([]),
+  instructionsFile: () => Effect.succeed(undefined),
   list: unusedInCheck,
   get: unusedInCheck,
   install: unusedInCheck,

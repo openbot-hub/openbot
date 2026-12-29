@@ -91,7 +91,7 @@ import {
   type RemoteTeamInvite,
 } from "@openbot/team-client/remote-directory";
 import { referenceFrom, safeReference } from "@openbot/user-errors";
-import { Deferred, Duration, Effect, Exit, type Layer, Result, Schema, Semaphore } from "effect";
+import { Deferred, Duration, Effect, Exit, type Fiber, type Layer, Result, Schema, Semaphore } from "effect";
 import { createLocalJWKSet, type JWTPayload, jwtVerify } from "jose";
 import { z } from "zod";
 import { runCauseEffect } from "../backend/effect-boundary";
@@ -141,7 +141,7 @@ interface CentralAuthManagerOptions {
   encrypt: (value: string) => Buffer;
   decrypt: (value: Buffer) => string;
   canPersist?: () => boolean;
-  keyringChanged?: () => boolean;
+  keyringChanged?: (encrypted: Buffer) => boolean;
   fetch?: AuthFetcher;
   startupRetryWindowMs?: number;
   startupRequestTimeoutMs?: number;
@@ -277,6 +277,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
   #state: CentralAuthState = { status: "loading" };
   #sessionToken: string | null = null;
   #storedSessionToken: string | null = null;
+  #unreadableKeyringSession = false;
   #sessionUser: { token: string; user: CentralAuthUser } | null = null;
   #storedUserJson: string | null = null;
   readonly #teamHostTokens = new Map<string, string>();
@@ -293,6 +294,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
     CentralAuthOperationError,
     CentralAuthTransport
   > | null = null;
+  #ticketKeyLoad: Fiber.Fiber<void> | null = null;
   #initialization: Deferred.Deferred<CentralAuthState, CentralAuthOperationError> | null = null;
   #emailCodeRequest: EmailCodeRequest | null = null;
   #profileRefresh: Deferred.Deferred<CentralAuthState, CentralAuthOperationError> | null = null;
@@ -327,6 +329,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
   readonly dispose = Effect.fn("CentralAuth.dispose")(function* (this: CentralAuthManager) {
     this.#disposed = true;
     this.#cancelUnavailableRetry();
+    this.#ticketKeyLoad?.interruptUnsafe();
     this.stopProfileRefresh();
     this.#endCompanySignIn();
     this.#endCompanySignInTest();
@@ -353,6 +356,10 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
 
   getState(): CentralAuthState {
     return structuredClone(this.#state);
+  }
+
+  hasUnreadableKeyringSession(): boolean {
+    return this.#unreadableKeyringSession;
   }
 
   stopProfileRefresh(): void {
@@ -886,6 +893,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
       home?: RemoteHostTicketHome,
     ): Effect.fn.Return<RemoteSessionTicket, CentralAuthOperationError, CentralAuthTransport> {
       const machineToken = yield* this.#hostMachineToken(hostId);
+      if (home) this.#loadTicketKeysInBackground();
       const body = home
         ? {
             machineToken,
@@ -1505,11 +1513,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
     audience: string,
   ): Effect.fn.Return<JWTPayload, CentralAuthOperationError, CentralAuthTransport> {
     const verify = Effect.gen({ self: this }, function* () {
-      if (!this.#remoteTicketJwks)
-        this.#remoteTicketJwks = yield* this.#fetchRemoteTicketJwks().pipe(
-          Effect.cachedWithTTL((exit) => (Exit.isSuccess(exit) ? Duration.infinity : 0)),
-        );
-      const jwks = yield* this.#remoteTicketJwks;
+      const jwks = yield* this.#loadRemoteTicketJwks();
       const keySet = yield* authDecode(() => createLocalJWKSet(jwks));
       return yield* authCall(() => jwtVerify(ticket, keySet, { audience, algorithms: ["ES256"] }));
     });
@@ -1522,6 +1526,34 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
       }),
     );
     return payload;
+  });
+
+  #loadTicketKeysInBackground(): void {
+    if (this.#disposed || (this.#ticketKeyLoad && !this.#ticketKeyLoad.pollUnsafe())) return;
+    this.#ticketKeyLoad = Effect.runFork(this.#retryTicketKeyLoad().pipe(Effect.provide(this.#transport)));
+  }
+
+  readonly #retryTicketKeyLoad = Effect.fn("CentralAuth.retryTicketKeyLoad")(function* (
+    this: CentralAuthManager,
+  ): Effect.fn.Return<void, never, CentralAuthTransport> {
+    for (let failures = 0; ; failures += 1) {
+      const loaded = yield* Effect.result(this.#loadRemoteTicketJwks());
+      if (Result.isSuccess(loaded)) return;
+      const error = loaded.failure.cause;
+      if (failures === 0) logger.warn("The keys for remote sign-in did not load.", toLogValue(error));
+      if (!(error instanceof NetworkBlockedError) && !isTransientStartupError(error)) return;
+      yield* Effect.sleep(unavailableRetryDelayMs(failures, error));
+    }
+  });
+
+  readonly #loadRemoteTicketJwks = Effect.fn("CentralAuth.loadRemoteTicketJwks")(function* (
+    this: CentralAuthManager,
+  ): Effect.fn.Return<z.infer<typeof remoteTicketJwksSchema>, CentralAuthOperationError, CentralAuthTransport> {
+    if (!this.#remoteTicketJwks)
+      this.#remoteTicketJwks = yield* this.#fetchRemoteTicketJwks().pipe(
+        Effect.cachedWithTTL((exit) => (Exit.isSuccess(exit) ? Duration.infinity : 0)),
+      );
+    return yield* this.#remoteTicketJwks;
   });
 
   readonly #fetchRemoteTicketJwks = Effect.fn("CentralAuth.fetchRemoteTicketJwks")(function* (
@@ -2030,22 +2062,14 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
   #scheduleUnavailableRetry(error?: unknown): void {
     this.#cancelUnavailableRetry();
     if (this.#disposed) return;
-    const delays = UNAVAILABLE_RETRY_DELAYS_MS;
-    const retryAfterMs =
-      error instanceof AuthApiError
-        ? Math.min(error.retryAfterSeconds ?? 0, MAX_UNAVAILABLE_RETRY_AFTER_SECONDS) * 1_000
-        : 0;
-    const delayMs = Math.max(delays[Math.min(this.#unavailableRetryFailures, delays.length - 1)] ?? 0, retryAfterMs);
+    const delayMs = unavailableRetryDelayMs(this.#unavailableRetryFailures, error);
     this.#unavailableRetryFailures += 1;
-    this.#unavailableRetryTimer = setTimeout(
-      () => {
-        this.#unavailableRetryTimer = null;
-        void runCauseEffect(this.#owned(this.#unavailableRetryEffect())).catch((error) =>
-          logger.warn("The account service retry failed.", toLogValue(error)),
-        );
-      },
-      Math.round(delayMs * (0.75 + Math.random() * 0.5)),
-    );
+    this.#unavailableRetryTimer = setTimeout(() => {
+      this.#unavailableRetryTimer = null;
+      void runCauseEffect(this.#owned(this.#unavailableRetryEffect())).catch((error) =>
+        logger.warn("The account service retry failed.", toLogValue(error)),
+      );
+    }, delayMs);
     this.#unavailableRetryTimer.unref?.();
   }
 
@@ -2083,7 +2107,6 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
     this: CentralAuthManager,
   ): Effect.fn.Return<CentralAuthState, CentralAuthOperationError, CentralAuthTransport> {
     this.#setState({ status: "loading" });
-    let keyringChanged = false;
     if (this.#options.keepsSessionInMemory) {
       logger.info("The account session of this sign-in is kept in memory only.");
     } else if (this.#options.canPersist()) {
@@ -2091,18 +2114,24 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
       const restored = yield* Effect.gen({ self: this }, function* () {
         const encrypted = Buffer.from(yield* authCall(() => readFile(this.#options.storagePath, "utf8")), "base64");
         stage = "decrypt";
-        const value = yield* authDecode(() => this.#options.decrypt(encrypted));
+        const decrypted = yield* Effect.result(authDecode(() => this.#options.decrypt(encrypted)));
+        if (Result.isFailure(decrypted)) {
+          this.#unreadableKeyringSession = this.#options.keyringChanged(encrypted);
+          return yield* decrypted.failure;
+        }
+        this.#unreadableKeyringSession = false;
         stage = "decode";
-        yield* authDecode(() => this.#restoreStoredSession(value));
+        yield* authDecode(() => this.#restoreStoredSession(decrypted.success));
         this.#storedSessionToken = this.#sessionToken;
       }).pipe(Effect.result);
       if (Result.isFailure(restored)) {
         const error = restored.failure.cause;
-        if (!isMissingFileError(error)) {
+        if (isMissingFileError(error)) {
+          this.#unreadableKeyringSession = false;
+        } else {
           this.#forgetSession();
           const failure = storedSessionFailure(stage, error);
           logger.warn("The stored account session could not be restored.", failure);
-          keyringChanged = failure.stage === "decrypt" && this.#options.keyringChanged();
         }
       }
     } else {
@@ -2111,7 +2140,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
     if (!this.#sessionToken) {
       yield* this.#startupRequestEffect("/health/live", { method: "GET" }, decodeRecordHealth);
       return this.#setState(
-        keyringChanged ? { status: "signed_out", reason: "keyring_changed" } : { status: "signed_out" },
+        this.#unreadableKeyringSession ? { status: "signed_out", reason: "keyring_changed" } : { status: "signed_out" },
       );
     }
     const sessionToken = this.#sessionToken;
@@ -3184,6 +3213,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
       .withPermit(authCall(() => rm(this.#options.storagePath, { force: true })))
       .pipe(Effect.uninterruptible);
     this.#storedSessionToken = null;
+    this.#unreadableKeyringSession = false;
     this.#storedUserJson = null;
   });
 
@@ -3266,6 +3296,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
 
   #setState(state: CentralAuthState): CentralAuthState {
     if (state.status === "signed_in") {
+      this.#unreadableKeyringSession = false;
       this.#sessionAccountId = state.user.id;
       const sessionToken = this.#sessionToken;
       if (sessionToken) {
@@ -3569,6 +3600,16 @@ function inviteEmailFailure(error: CentralAuthOperationError): CentralAuthOperat
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
+}
+
+function unavailableRetryDelayMs(failures: number, error: unknown): number {
+  const delays = UNAVAILABLE_RETRY_DELAYS_MS;
+  const retryAfterMs =
+    error instanceof AuthApiError
+      ? Math.min(error.retryAfterSeconds ?? 0, MAX_UNAVAILABLE_RETRY_AFTER_SECONDS) * 1_000
+      : 0;
+  const delayMs = Math.max(delays[Math.min(failures, delays.length - 1)] ?? 0, retryAfterMs);
+  return Math.round(delayMs * (0.75 + Math.random() * 0.5));
 }
 
 function isTransientStartupError(error: unknown): boolean {

@@ -161,6 +161,10 @@ export const messages = {
     "Si le navigateur ne revient pas vers OpenBot, copiez l’adresse qu’il affiche et collez-la ici.",
   "mcp.signIn.relayPasteRequired":
     "OpenBot ne peut pas récupérer seul la connexion depuis le navigateur. Quand vous avez terminé, copiez l’adresse affichée et collez-la ici.",
+  "mcp.signIn.relayStepAllow": "Connectez-vous et autorisez l’accès.",
+  "mcp.signIn.relayStepNotLoaded": "La dernière page ne se charge pas. C'est normal.",
+  "mcp.signIn.relayStepCopy": "Cliquez sur la barre d’adresse et copiez l’adresse complète.",
+  "mcp.signIn.relayStepPaste": "Revenez dans OpenBot et collez l'adresse ci-dessous.",
   "mcp.signIn.relayAddress": "Adresse du navigateur",
   "mcp.signIn.relaySend": "Envoyer",
   "mcp.panel.callbackUrlRelayed":

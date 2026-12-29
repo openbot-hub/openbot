@@ -58,7 +58,13 @@ and state which default you set aside. Do not argue by citing this file.
   are masked from the start. A saved value of 4 to 7 digits, with no other characters, is masked only
   next to a label such as `PIN` or `password` (`NUMBER_LABEL`), on all paths. The publish checks find it
   without a label, and a filled one-time code is masked without a label. Decided by the developer on
-  2026-12-28.
+  2026-12-28. The replies of `search_memories` and `list_memories` mask the text and the site of each
+  memory (`MemoryToolReferences`), not the finished JSON. An ID that contains a saved value stays hidden:
+  the agent gets a temporary reference. The dates, revisions and flags that OpenBot makes stay readable.
+  Logs, exports and the other send paths do not change. Decided by the developer on 2026-12-29. The
+  title and description of an agent in a `read_agent` result use the `redactPostText` rule
+  (`readAgentText`). The other fields of the result, logs, exports, diagnostics and analytics keep the
+  full mask. Decided by the developer on 2026-12-29.
 - **Keep PolyForm Noncommercial 1.0.0.** Do not add incompatible dependencies or relicense files.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md#security-sensitive-changes) when a change touches the trust
@@ -69,9 +75,10 @@ adding a module or moving ownership between workspaces.
 
 - Workspaces, conversations, attachments, browser data, and team data stay on the computer that
   runs OpenBot. Providers, visited pages, and plugins can use the network. Exception: a signed-in
-  phone keeps an encrypted, read-only copy of the agents, sections, recent chats, channels and drawer
-  values of its servers (`apps/mobile/src/features/workspace/model/workspace-cache.ts`). The copy stays
-  on that phone, the host stays the source of truth, and sign-out, session expiry and server removal delete it.
+  phone keeps an encrypted, read-only copy of the agents, sections, recent chats, channels, drawer
+  values and "Load remote content in chats" setting of its servers
+  (`apps/mobile/src/features/workspace/model/workspace-cache.ts`). The copy stays on that phone, the
+  host stays the source of truth, and sign-out, session expiry and server removal delete it.
   The phone also keeps the newest backdrop page that an agent set for its user with `set_backdrop`
   (`apps/mobile/src/features/settings/model/chat-backdrop.ts`); sign-out, session expiry and server
   removal delete it too.

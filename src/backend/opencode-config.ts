@@ -56,7 +56,7 @@ const SECRET_HEADER_NAME_PARTS = new Set([
 ]);
 const PLAIN_WORD = /^[a-z]+(?:[-_.][a-z]+)*$/u;
 
-function isSecretHeader(header: { readonly name: string; readonly value: string }): boolean {
+export function isSecretHeader(header: { readonly name: string; readonly value: string }): boolean {
   const name = header.name.trim().toLowerCase();
   if (PUBLIC_HEADER_NAMES.has(name)) return false;
   const secretName = name.split(/[-_]/u).some((part) => SECRET_HEADER_NAME_PARTS.has(part));
@@ -349,6 +349,7 @@ interface OpenCodePluginAddresses {
   readonly accountModels?: string | null;
   readonly nulText?: string | null;
   readonly thinkingLimit?: string | null;
+  readonly mediaProvider?: string | null;
 }
 
 function savedOutputLimits(providers: readonly CustomProviderConfig[]): Readonly<Record<string, boolean>> {
@@ -379,7 +380,7 @@ function mergeOpenCodeConfig(
   const thinkingLimit = plugins.thinkingLimit
     ? { package: plugins.thinkingLimit, options: { savedLimits: savedOutputLimits(providers) } }
     : null;
-  const loaded = [goPlugin, plugins.nulText, thinkingLimit].filter((plugin) => plugin != null);
+  const loaded = [goPlugin, plugins.nulText, thinkingLimit, plugins.mediaProvider].filter((plugin) => plugin != null);
   return {
     ...base,
     agent: OPENCODE_TITLE_OFF,

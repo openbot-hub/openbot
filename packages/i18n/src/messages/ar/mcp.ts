@@ -168,6 +168,10 @@ export const messages = {
   "mcp.signIn.relayPasteHint": "إذا لم يعد المتصفح إلى OpenBot، فانسخ العنوان الذي يعرضه والصقه هنا.",
   "mcp.signIn.relayPasteRequired":
     "لا يمكن لـ OpenBot الحصول على تسجيل الدخول من المتصفح بنفسه. عند الانتهاء، انسخ العنوان الذي يعرضه المتصفح والصقه هنا.",
+  "mcp.signIn.relayStepAllow": "سجّل الدخول واسمح بالوصول.",
+  "mcp.signIn.relayStepNotLoaded": "لا تُحمّل الصفحة الأخيرة. هذا صحيح.",
+  "mcp.signIn.relayStepCopy": "انقر شريط العنوان وانسخ العنوان الكامل.",
+  "mcp.signIn.relayStepPaste": "عد إلى OpenBot والصق العنوان أدناه.",
   "mcp.signIn.relayAddress": "عنوان المتصفح",
   "mcp.signIn.relaySend": "إرسال",
   "mcp.panel.callbackUrlRelayed":

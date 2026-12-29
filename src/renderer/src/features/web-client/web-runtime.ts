@@ -183,6 +183,11 @@ import {
 } from "@openbot/contracts/team-protocol/agent-waits-v1";
 import { attachmentPosterPath } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import {
+  BROWSER_APP_LINKS_CAPABILITY,
+  BROWSER_APP_LINKS_ROUTES,
+  decodeBrowserAppLinksSnapshot,
+} from "@openbot/contracts/team-protocol/browser-app-links-v1";
+import {
   BROWSER_ELEMENT_NOTES_CAPABILITY,
   BROWSER_ELEMENT_NOTES_ROUTES,
   decodeBrowserElementNotesSnapshot,
@@ -493,6 +498,8 @@ interface WebOwnerTransfers {
   listedKey?(): string | null;
 }
 
+type UploadProgressListener = (sent: number) => void;
+
 export interface WebWorkspaceRuntime {
   admin?: WebAdminRuntime;
   hosts?: WebHostConnections;
@@ -590,7 +597,7 @@ export interface WebWorkspaceRuntime {
   reorderQueue(input: ReorderQueueInput): Promise<void>;
   approve(input: RespondToApprovalInput): Promise<void>;
   answer(input: RespondToPromptInput): Promise<void>;
-  upload(file: File): Promise<AttachmentSummary>;
+  upload(file: File, onProgress?: UploadProgressListener): Promise<AttachmentSummary>;
   cancelUpload(): Promise<void>;
   discard(attachmentId: string): Promise<void>;
   download(attachmentId: string, progress?: RemoteDownloadWatch): Promise<WebFile>;
@@ -639,6 +646,7 @@ export interface WebWorkspaceRuntime {
   setAvatar(agentId: string, image: AvatarImageInput | null): Promise<void>;
   agentAvatar(agentId: string, avatarUrl: string): Promise<string>;
   hostAgentPicture?: (hostId: string, agentId: string, source: string) => Promise<string>;
+  hostAgentColors?: (hostId: string) => Promise<AgentColors>;
   models(): Promise<ClientAgentModelOption[]>;
   status(): Promise<AgentStatus>;
   modelSources?: () => Promise<ProviderModelSourceEntry[]>;
@@ -816,6 +824,7 @@ export function createWebWorkspaceRuntime(
     },
   };
   const downloadProgress = new Map<string, RemoteDownloadWatch["onProgress"]>();
+  const uploadProgress = new Map<string, UploadProgressListener>();
   let waitingHostId: string | null = null;
   let sync: { hostId: string; state: ClientSync; paused: boolean } | null = null;
   const parkedAgents = new Map<string, AgentsSync>();
@@ -903,6 +912,7 @@ export function createWebWorkspaceRuntime(
     onAccountProfileChanged: events.accountChanged,
     onAccountServersChanged: async () => events.serversChanged?.(),
     onDownloadProgress: async ({ commandId, received, total }) => downloadProgress.get(commandId)?.(received, total),
+    onUploadProgress: async ({ commandId, sent }) => uploadProgress.get(commandId)?.(sent),
   };
   const hostProtocols = {
     get: (id: string) => savedHostProtocol(accountId, id),
@@ -1104,6 +1114,7 @@ export function createWebWorkspaceRuntime(
     upload?: RemoteFileUploadSource,
     largeDownload?: RemoteLargeDownload,
     download?: RemoteDownloadWatch,
+    onUploadProgress?: UploadProgressListener,
   ) {
     if (disposed) throw new Error(currentText().t("webClient.error.connectionClosed"));
     const current = generation;
@@ -1112,6 +1123,7 @@ export function createWebWorkspaceRuntime(
       method === "GET" && path === TEAM_API_ROUTES.me ? 15_000 : remoteWorkspaceReadTimeout(method, path);
     const id = crypto.randomUUID();
     if (download) downloadProgress.set(id, download.onProgress);
+    if (onUploadProgress) uploadProgress.set(id, onUploadProgress);
     const result = await peer
       .execute({
         id,
@@ -1126,6 +1138,7 @@ export function createWebWorkspaceRuntime(
       })
       .finally(() => {
         downloadProgress.delete(id);
+        uploadProgress.delete(id);
         noteSyncWrite(method, path, requestHostId);
       });
     if (disposed || generation !== current) throw new Error(currentText().t("webClient.error.hostChanged"));
@@ -1159,8 +1172,9 @@ export function createWebWorkspaceRuntime(
     upload?: RemoteFileUploadSource,
     largeDownload?: RemoteLargeDownload,
     download?: RemoteDownloadWatch,
+    onUploadProgress?: UploadProgressListener,
   ) {
-    return (await requestResult(method, path, body, upload, largeDownload, download)).body;
+    return (await requestResult(method, path, body, upload, largeDownload, download, onUploadProgress)).body;
   }
   async function requestFile(
     method: string,
@@ -1212,6 +1226,10 @@ export function createWebWorkspaceRuntime(
       () => ({ ...agent, providerAccountId: accountId }),
       () => agent,
     );
+  }
+  async function listOwnAgentColors(): Promise<AgentColors> {
+    if (!capabilities.includes(AGENT_COLORS_CAPABILITY)) return { agents: [] };
+    return runTeamEffect(readAgentColors(teamApi).pipe(Effect.mapError((error) => error.cause)));
   }
   async function writeAgentVoices(input: AgentVoiceChanges): Promise<AgentVoices> {
     if (!capabilities.includes(AGENT_VOICES_CAPABILITY))
@@ -1393,9 +1411,13 @@ export function createWebWorkspaceRuntime(
     if (!isSupportedAttachmentNameFor(name, support)) throw new Error(currentText().t("webClient.error.fileType"));
     if (size > WEB_FILE_BYTES) throw new Error(currentText().t("error.remote.fileTooLarge"));
   }
-  const uploadWebFile = (file: AttachmentDataInput) =>
+  const uploadRequest =
+    (onProgress: UploadProgressListener): TeamApiRequest =>
+    async (method, path, decode, body, upload) =>
+      decode(await request(method, path, body, upload, undefined, undefined, onProgress));
+  const uploadWebFile = (file: AttachmentDataInput, onProgress?: UploadProgressListener) =>
     Effect.runPromise(
-      uploadAttachmentDraft(teamApi, {
+      uploadAttachmentDraft(onProgress ? uploadRequest(onProgress) : teamApi, {
         ...file,
         bytes: new Uint8Array(file.bytes),
         base64: "",
@@ -1662,6 +1684,13 @@ export function createWebWorkspaceRuntime(
             ),
           )
         : new Map<string, BrowserHttpSignIn>();
+      const appLinks = capabilities.includes(BROWSER_APP_LINKS_CAPABILITY)
+        ? new Map(
+            decodeBrowserAppLinksSnapshot(await request("POST", BROWSER_APP_LINKS_ROUTES.state, {})).tabs.map(
+              ({ tabId, id }) => [tabId, { id }],
+            ),
+          )
+        : new Map<string, { id: string }>();
       const elementNotes = capabilities.includes(BROWSER_ELEMENT_NOTES_CAPABILITY)
         ? new Map(
             decodeBrowserElementNotesSnapshot(await request("POST", BROWSER_ELEMENT_NOTES_ROUTES.state, {})).tabs.map(
@@ -1671,12 +1700,14 @@ export function createWebWorkspaceRuntime(
         : new Map<string, BrowserElementNotes>();
       return value.map(decodeWebBrowserTab).map((tab) => {
         const httpSignIn = httpSignIns.get(tab.id);
+        const appLink = appLinks.get(tab.id);
         const notes = elementNotes.get(tab.id);
         return {
           ...tab,
           ...(held.has(tab.id) ? { userControl: true as const } : {}),
           ...pageStates.get(tab.id),
           ...(httpSignIn ? { httpSignIn } : {}),
+          ...(appLink ? { appLink } : {}),
           ...(notes ? { elementNotes: notes } : {}),
         };
       });
@@ -2096,6 +2127,9 @@ export function createWebWorkspaceRuntime(
         );
       return backgroundHosts().agentPicture(hostId, agentId, source);
     },
+    async hostAgentColors(hostId) {
+      return hostId === lockedHostId ? listOwnAgentColors() : backgroundHosts().agentColors(hostId);
+    },
     async send(id, text, attachmentDraftIds, replyToMessageId = null, clientMessageId, voiceRecordingDraftId, spoken) {
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       if (
@@ -2159,18 +2193,21 @@ export function createWebWorkspaceRuntime(
     async answer(input) {
       await request("POST", TEAM_API_ROUTES.respond.prompt, { ...input });
     },
-    async upload(file) {
+    async upload(file, onProgress) {
       const uploadHostGeneration = generation;
       const currentUpload = ++uploadGeneration;
       assertWebUpload(file.name, file.size);
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (currentUpload !== uploadGeneration || uploadHostGeneration !== generation)
         throw new Error(currentText().t("webClient.error.uploadCancelled"));
-      const value = await uploadWebFile({
-        name: file.name,
-        mimeType: file.type || "application/octet-stream",
-        bytes,
-      });
+      const value = await uploadWebFile(
+        {
+          name: file.name,
+          mimeType: file.type || "application/octet-stream",
+          bytes,
+        },
+        onProgress,
+      );
       if (currentUpload !== uploadGeneration) {
         if (uploadHostGeneration === generation)
           await Effect.runPromise(
@@ -2281,10 +2318,7 @@ export function createWebWorkspaceRuntime(
       runTeamEffect(listHiddenAgents(teamApi).pipe(Effect.mapError((error) => error.cause))),
     setAgentHidden: (input) =>
       runTeamEffect(setAgentHidden(teamApi, input).pipe(Effect.mapError((error) => error.cause))),
-    async listAgentColors() {
-      if (!capabilities.includes(AGENT_COLORS_CAPABILITY)) return { agents: [] };
-      return runTeamEffect(readAgentColors(teamApi).pipe(Effect.mapError((error) => error.cause)));
-    },
+    listAgentColors: listOwnAgentColors,
     async listAgentVoices() {
       if (!capabilities.includes(AGENT_VOICES_CAPABILITY)) return { agents: [] };
       return runTeamEffect(readAgentVoices(teamApi).pipe(Effect.mapError((error) => error.cause)));
@@ -2685,18 +2719,28 @@ export function decodeWebFile(value: unknown): WebFile {
 }
 
 const UPLOAD_FAILURE_KEYS = [
-  "error.remote.uploadTimeout",
-  "error.remote.attachmentConnectionClosed",
-  "error.remote.attachmentConnectionChanged",
   "error.remote.attachmentRejected",
   "error.remote.attachmentChanged",
   "error.remote.fileTooLarge",
   "error.remote.uploadCancelled",
 ] as const;
 
+const STOPPED_UPLOAD_KEYS = [
+  "error.remote.uploadTimeout",
+  "error.remote.attachmentConnectionClosed",
+  "error.remote.attachmentConnectionChanged",
+  "error.remote.channelBackpressure",
+  "error.remote.channelNotOpen",
+  "error.remote.requestNotSent",
+  "error.remote.selectedServerOffline",
+  "error.remote.serverDisconnected",
+] as const;
+
 function uploadFailure(result: RemoteTeamCommandResult): string | null {
   if (result.ok || result.status !== undefined || result.reference?.startsWith("host/") || !result.error) return null;
   const keys = matchingSourceKeys(result.error.trim());
+  if (STOPPED_UPLOAD_KEYS.some((candidate) => keys.includes(candidate)))
+    return currentText().t("error.remote.uploadStopped");
   const key = UPLOAD_FAILURE_KEYS.find((candidate) => keys.includes(candidate));
   return key ? currentText().t(key) : null;
 }

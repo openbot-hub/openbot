@@ -287,6 +287,8 @@ export function createConversationViewScope(props: ConversationProps) {
     setVoiceElapsedSeconds,
     voiceLiveTranscript,
     setVoiceLiveTranscript,
+    voiceLivePreview,
+    setVoiceLivePreview,
     voiceThreadKey,
     setVoiceThreadKey,
     voiceLevels,
@@ -488,10 +490,10 @@ export function createConversationViewScope(props: ConversationProps) {
       const save = props.runtime
         ? props.runtime.saveSkillSuggestion?.(input)
         : conversationPort().agent.saveSkillSuggestion(input, props.server?.id);
-      const result = await save?.catch(() => null);
+      const result = await save;
       if (result?.saved === true) return "saved";
     }
-    return sendCardReplyNow(reply, target) ? "sent" : null;
+    return sendCardReplyNow(reply, target);
   }
   const skills = createSkillsStore({ props, settingsOpen });
   const { installedSkills, installedSkillsLoadFailed } = skills;
@@ -723,6 +725,7 @@ export function createConversationViewScope(props: ConversationProps) {
   });
   const {
     renderedAgentActivity,
+    mainChatActivityShown,
     activeStepActivity,
     thinkingAfterStep,
     agentActivitySpaceReserved,
@@ -931,8 +934,9 @@ export function createConversationViewScope(props: ConversationProps) {
     closeSidePanel();
   }
   function toggleTeammateThread(agentId: string, taskId: string) {
+    const hasChat = props.agents.some((agent) => agent.id === agentId);
     if (shownTeammateThread()?.taskId === taskId) closeTeammateThread();
-    else if (teammateThreadMissing(agentId, taskId)) props.onSelectAgent(agentId, taskId);
+    else if (!hasChat || teammateThreadMissing(agentId, taskId)) props.onSelectAgent(agentId, taskId);
     else openTeammateThread({ agentId, taskId });
   }
   createEffect(
@@ -1451,6 +1455,7 @@ export function createConversationViewScope(props: ConversationProps) {
     voiceElapsedSeconds,
     setVoiceElapsedSeconds,
     setVoiceLiveTranscript,
+    setVoiceLivePreview,
     voiceThreadKey,
     setVoiceThreadKey,
     setVoiceLevels,
@@ -1583,6 +1588,7 @@ export function createConversationViewScope(props: ConversationProps) {
       phase: owned ? voicePhase() : "idle",
       blocked: (!owned && voicePhase() !== "idle") || voiceConversationOpen(),
       liveText: threadVoiceLiveText(key),
+      livePreview: voiceLivePreview(),
       levels: voiceLevels(),
       elapsedSeconds: voiceElapsedSeconds(),
       modelProgress: voiceModelProgress(),
@@ -2009,6 +2015,7 @@ export function createConversationViewScope(props: ConversationProps) {
   let answerStartFrame: number | undefined;
   let answerStop: { answerId: string; waitingIds: ReadonlySet<string> } | undefined;
   function followSentMessage(): void {
+    readingPlace.forget();
     setStickToLatest(true);
     stopChatGlides();
     sentMessagePinUntil = performance.now() + SENT_MESSAGE_PIN_MS;
@@ -3983,6 +3990,7 @@ export function createConversationViewScope(props: ConversationProps) {
     answerBrowserHttpSignIn,
     removeAttachment,
     renderedAgentActivity,
+    mainChatActivityShown,
     activeStepActivity,
     thinkingAfterStep,
     providerSilentMinutes,
@@ -4089,6 +4097,7 @@ export function createConversationViewScope(props: ConversationProps) {
     dismissVoiceLanguageNotice,
     chooseOtherVoiceLanguage,
     voiceLiveText,
+    voiceLivePreview,
     voicePhase,
     voiceThreadKey,
     voiceModelProgress,

@@ -53,7 +53,15 @@ export interface CommandWaitResult {
 
 export type CommandWaitTarget = { readonly newCommands: number } | { readonly sessionIds: readonly string[] };
 
-export type ThreadMcpTools = readonly string[] | "loaded" | "pending" | "unreadable";
+export type ThreadMcpTools =
+  | readonly string[]
+  | "loaded"
+  | "starting"
+  | "retrying"
+  | "failed"
+  | "off"
+  | "pending"
+  | "unreadable";
 
 export interface UnsentPrompt {
   readonly handoff: string | undefined;
@@ -75,7 +83,7 @@ export interface ModelResponseSignal {
   precedesCalls: boolean;
 }
 
-export type BackgroundMoveCause = "accountLeftOut" | "agentMoved";
+export type BackgroundMoveCause = "accountLeftOut" | "agentMoved" | "openBotRestarted";
 
 export interface UnfinishedBackgroundWork {
   readonly origin: string | null;
@@ -95,6 +103,7 @@ export interface AgentClient {
   modelResponseSignal?(externalThreadId: string): ModelResponseSignal | undefined;
   readsOnlyText?(externalThreadId: string): Effect.Effect<boolean>;
   readonly compactsItself?: (externalThreadId: string) => boolean;
+  readonly usageOnlyAtTurnEnd?: boolean;
   readonly provisionalAnswers?: boolean;
   readonly turnContext?: boolean;
   readonly userInputNote?: boolean;
@@ -126,6 +135,7 @@ export interface AgentClient {
   runsTurn?(externalThreadId: string, turnId: string): boolean;
   turnSilence?(externalThreadId: string, turnId: string): TurnSilence | null;
   unsentPrompt?(externalThreadId: string): UnsentPrompt | null;
+  failedStartWasUnsent?(externalThreadId: string): boolean;
   runsTypedCommand?(externalThreadId: string, text: string): Effect.Effect<boolean>;
   blockedThreads?(): ReadonlySet<string>;
   mustResume?(externalThreadId: string): boolean;
@@ -179,9 +189,11 @@ export interface AgentClient {
   reloadMcpServers?(): Effect.Effect<void>;
   threadMcpTools?(externalThreadId: string, serverKey: string): Effect.Effect<ThreadMcpTools>;
   releaseFolderProcesses?(folder: string): Effect.Effect<boolean | null>;
+  startsWorkspaceSandbox?(): Effect.Effect<boolean>;
   releaseQuietBackgroundThreads?(options?: QuietBackgroundRelease): Effect.Effect<void, ProviderClientOperationError>;
   stopBackgroundWork?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
   unfinishedBackgroundWork?(externalThreadId: string, cause: BackgroundMoveCause): UnfinishedBackgroundWork[];
+  unfinishedWorkThreads?(): readonly string[];
   readSessionSettings?(
     externalThreadId: string,
   ): Effect.Effect<AgentSessionSettingsSnapshot, ProviderClientOperationError>;

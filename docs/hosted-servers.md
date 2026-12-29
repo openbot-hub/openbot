@@ -229,6 +229,19 @@ when a server is idle or boat stops a sandbox; and `error` and `deleted`. The Wo
    1,500 reads a second and 443 MB/s, the check of a 422 MB file took 1 second and not 55 seconds. A
    larger file gets the same check without this step. The worker and main threads never do this step:
    when a process closes a second descriptor of the database, it loses its SQLite locks.
+
+   Migrations run on the main thread, so a slow read there stops the app. Before a migration of an
+   existing database, the host process does the same read in order, with the same memory limit. On a
+   10 GB file that was not in the system cache, one migration stopped the main thread for 22 seconds
+   without this step. When the host process cannot start, the migration runs without the read.
+
+   On a desktop app, a small window (`src/main/database-start-window.ts`) shows the step when one
+   takes more than a second: read, update, check. It stays open until the last step ends. A migration
+   blocks the main thread, so no timer can open the window then. Thus the window opens before the
+   migration of a database of 1 GB or more, and the start waits at most 2 seconds for it. The host
+   process reports the read bytes. A migration and the check report no progress, so the bar only
+   moves. The page has no script of its own and no preload: the main process sends it the text and
+   the percentage.
 6. **Start after a failure.** A client that cannot reach the host first calls
    `GET /v2/hosting/servers/:id/status` (owner or member; 404 for a host that is not a hosted
    server). It returns `{serverId, state, error, sleeping}` and writes nothing, so it does not count
@@ -686,7 +699,9 @@ On a server, root runs `openbot-hosted-update`:
    agents do not. Each background task holds the update for at most
    4 hours, and after the maximum wait the update ignores it. While the restart waits only for
    background work, routines run. A process that an agent starts with `setsid` or `nohup` is not
-   background work: the restart stops it with the unit (#18631).
+   background work: the restart stops it with the unit (#18631). After the start, OpenBot tells the
+   agent which work and which programs stopped
+   ([Work that a restart stops](architecture/providers.md#work-that-a-restart-stops)).
 
 boat saves `/opt` by the paths that change, and it does not look into a directory that a rename
 moves. After the next stop, such a directory is empty or has its old files. So a release gets to
@@ -966,8 +981,16 @@ or unwritable record, and a shutdown before the check.
 One systemd unit holds OpenBot, its browser tabs and every agent process: one `claude` process for
 each thread, one set of MCP servers for each ACP session, and one set for each loaded Codex thread.
 A Starter server has 4 GB. The guards are on a hosted server, a
-[self-hosted server](self-hosted-server.md#memory) and a [container](docker.md#memory); the desktop
-app does not change.
+[self-hosted server](self-hosted-server.md#memory) and a [container](docker.md#memory). The desktop
+app on Linux does not use them. When it runs under a systemd user manager, it moves each provider
+process into its own scope, `app.slice/openbot-agent-<pid>-<id>.scope`, with `OOMPolicy=continue`
+(`src/backend/agent-process-scope.ts`). An OOM kill in that scope then does not stop the scope of the
+app, which has the default `OOMPolicy=stop`. Scopes take `OOMPolicy` from systemd 253; on an older
+systemd, or when `busctl` fails, the provider stays in the app scope. When a provider stops with
+SIGKILL and its scope counted a new OOM kill in the 10 s before (OpenBot watches the scope's
+`memory.events`), the chat says that the computer was low on memory. A `busctl` timeout skips only that
+process; other failures keep all later providers in the app scope for the session. A child that a
+provider starts before the move (about 10 to 30 ms) stays in the app scope.
 
 The unit (`openbot.service`):
 
@@ -1108,7 +1131,9 @@ plus `inactive_file`, half of `active_file` and `slab_reclaimable` from `memory.
 takes that file cache and the reclaimable dentry and inode cache back before the OOM killer acts.
 The other half of the active cache counts as used, because it can
 be program code that runs). Each turn that started in the last 60 s counts 300 MB more, so routines that start together
-do not all pass the check before their processes grow. A start that fails counts nothing.
+do not all pass the check before their processes grow. A start that fails counts nothing. A turn that
+ended stops counting at the next reading, because that reading includes the memory that its process
+still holds.
 
 | Level | When | What happens |
 | --- | --- | --- |
@@ -1820,13 +1845,13 @@ and the cancel terms of a 12-month order.
 
 #### Automatic refill
 
-The production Worker keeps 3 free machines of `VPS01` (Starter) and of `VPS03` (Pro) in the pool. It
+The production Worker keeps 3 free machines of `VPS01` (Starter) and 1 free machine of `VPS03` (Pro) in the pool. It
 counts each free machine of the product that is ready at any provider (it asked for a server in the
 last 150 seconds) in a location of a euro purchase (`poolLocations("eur")`), and each of its own Contabo
 machines that Contabo shows alive and that has not asked for a server since its self-prepare. A free machine that is neither, such as a Leaseweb VPS that waits for `prepare` or
 a Contabo machine that is `stopped` or in `error`, does not count, and a dead Contabo machine of the
 Worker is named in a pool alert once an hour. It never buys `VPS02`. Decided by the developer on
-2026-12-02, with no daily limit on orders. Each run of the 5-minute cron (`refillContaboPool` in
+2026-12-02 (no daily limit on orders) and on 2026-12-29 (1 `VPS03` instead of 3). Each run of the 5-minute cron (`refillContaboPool` in
 `apps/auth-api/src/server/contabo-pool-refill.ts`) holds a 10-minute lease in
 `hosted_pool_refill_lease`, so two runs never buy at the same time, and:
 

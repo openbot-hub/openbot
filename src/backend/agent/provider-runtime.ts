@@ -97,6 +97,7 @@ import { customProvidersOn, openCodeSignInMessage } from "./../opencode-config";
 import { readOpenCodeGoUsage } from "./../opencode-usage";
 import type { ProcessConfinement } from "../process-confinement";
 import type { RunningProcess } from "../process-launch";
+import { ProcessLimitStartError, processLimitStart, processLimitStartOf } from "../process-limit-start";
 import {
   type AccountLoginCompletedResult,
   type AccountReadResult,
@@ -182,6 +183,7 @@ import {
   MCP_PROVIDER_FAILURE_TEXT,
   mcpProviderFailureKind,
 } from "./provider-diagnostics";
+import { withKnownModels } from "./provider-models";
 import { PROVIDER_FOLDER_KEYS, PROVIDER_MISSING_KEYS } from "./provider-refusal";
 import type { SessionHistoryEnvironment } from "./provider-session-history";
 import { ProviderSignOutBusy } from "./provider-sign-out-busy";
@@ -239,9 +241,16 @@ interface WakeCli {
   installedChosen: boolean;
   preferInstalled: boolean;
 }
+interface ProgramVersion {
+  readonly cli: AgentCliInfo;
+  readonly fileVersion: string;
+}
+
 const LAUNCH_START_CONCURRENCY = 2;
 const RECHECKED_STATES: ReadonlySet<AgentProviderState> = new Set(["not-installed", "outdated", "checking"]);
 const AGENT_RECHECK_WAIT_MS = 20_000;
+const FAILED_PROGRAM_READ_GAP_MS = 30_000;
+const FAILED_SIGN_IN_READ_GAP_MS = 30_000;
 const AGENT_RECHECK_FRESH_LOOKUP_GAP_MS = 15_000;
 const NAMED_PAUSED_START_GAP_MS = 30_000;
 const UNNAMED_PAUSED_START_GAP_MS = 5 * 60_000;
@@ -282,6 +291,11 @@ const LONG_SIGN_IN_RECHECK_DELAYS_MS: readonly number[] = [...SIGN_IN_RECHECK_DE
 
 function releasedUsageKey(provider: AgentProvider, model: string): string {
   return `${provider}\u0000${model}`;
+}
+
+function currentSignInFiles(provider: AgentProvider, known: readonly string[]): readonly string[] {
+  const paths = requireProviderDriver(provider).signInFiles?.() ?? known;
+  return paths.length === known.length && paths.every((path, index) => path === known[index]) ? known : paths;
 }
 
 function filesVersion(paths: readonly string[]): string {
@@ -522,7 +536,7 @@ export interface ProviderHooks {
     lowMemoryStop: string | null,
     ranOn: (agent: AgentSummary) => boolean,
   ): Effect.Effect<void>;
-  lowMemoryStopText?(provider: AgentProvider): string | null;
+  lowMemoryStopText?(provider: AgentProvider, exit: Error): string | null;
   sharedRoot(): string;
   onProviderResumed(provider: AgentProvider): void;
   onProviderHeld?(provider: AgentProvider): void;
@@ -620,7 +634,13 @@ export class ProviderRuntime implements ProviderPort {
   readonly #relisting = new Set<AgentProvider>();
   readonly #lateRelists = new Set<AgentProvider>();
   readonly #heldListTimeouts = new Map<AgentProvider, unknown>();
+  readonly #listedPrograms = new Map<AgentProvider, ProgramVersion>();
+  readonly #failedProgramReads = new Map<AgentProvider, { fileVersion: string; at: number }>();
+  readonly #programReads = new Map<AgentProvider, Fiber.Fiber<void>>();
+  readonly #failedSignInReads = new Map<AgentProvider, number>();
+  readonly #signInReads = new Map<AgentProvider, Fiber.Fiber<void>>();
   #modelsReadAt = 0;
+  #fixedListsReadAt = 0;
   #catalogRefreshes = 0;
   readonly #modelFiles = new Map<AgentProvider, WatchedModelFiles>();
   readonly #relistedAfterFailure = new WeakSet<AgentClient>();
@@ -646,6 +666,7 @@ export class ProviderRuntime implements ProviderPort {
   #readingCustomAgentUsage = false;
   #idleCheck: NodeJS.Timeout | null = null;
   readonly #signInFiles = new Map<AgentProvider, { paths: readonly string[]; seen: string }>();
+  readonly #signInFileRechecks = new Set<AgentProvider>();
   #signInCheck: NodeJS.Timeout | null = null;
   #signInChecking = false;
   #status: AgentStatus = structuredClone(INITIAL_STATUS);
@@ -684,6 +705,8 @@ export class ProviderRuntime implements ProviderPort {
   #disposals = 0;
   readonly #modelCatalog: ModelCatalog;
   readonly #off: Set<AgentProvider>;
+  readonly #lateStarts = new Set<AgentProvider>();
+  readonly #startWaitEnds = new Map<AgentProvider, Deferred.Deferred<void>>();
   readonly #openStarts = new Set<ReadonlySet<AgentProvider>>();
   readonly #saveProviderUse: (provider: AgentProvider, on: boolean) => Effect.Effect<void, ProviderOperationFailed>;
   readonly #idleRelease: ProviderIdleRelease | null;
@@ -887,9 +910,9 @@ export class ProviderRuntime implements ProviderPort {
             this.#idleUsageRead(provider, accountEnvironment, model)?.pipe(
               Effect.mapError((error) => new ProviderAccountFailed({ cause: error.cause })),
             ),
-          readModels: (client) => {
+          readModels: (client, newProcess) => {
             const catalog = requireProviderDriver(client.provider).catalog;
-            return this.#modelCatalog.read(client, catalog).pipe(
+            return this.#modelCatalog.read(client, catalog, undefined, newProcess ? { newProcess } : {}).pipe(
               Effect.catch((failure) =>
                 isProviderTimeout(failure.cause) && !catalog?.slowList
                   ? this.#modelCatalog.read(client, catalog, this.#requestTimeoutMs)
@@ -1029,6 +1052,7 @@ export class ProviderRuntime implements ProviderPort {
           cause: new Error(sourceText("error.provider.inUse", { provider: agentProviderName(provider) })),
         });
       yield* this.#endAgentStart(provider);
+      yield* this.#endStartWait(provider);
       if (
         this.#providerRefresh ||
         this.#providerStarts.has(provider) ||
@@ -1073,7 +1097,7 @@ export class ProviderRuntime implements ProviderPort {
       const remaining = [...this.#clients.keys(), ...this.#released];
       const primary = remaining.includes(this.#preferredProvider) ? this.#preferredProvider : remaining[0];
       this.#setStatus({
-        phase: primary ? "ready" : this.#openStarts.size > 0 ? "starting" : "blocked",
+        phase: primary ? "ready" : this.#startsOpen() ? "starting" : "blocked",
         cliVersion: primary ? (this.#status.providers?.find((row) => row.id === primary)?.version ?? null) : null,
         auth: primary
           ? requireProviderDriver(primary).authState(this.#accounts.get(primary) ?? null)
@@ -1222,11 +1246,20 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   wakesAfterIdleStop(provider: AgentProvider): boolean {
+    return this.#mayStartInQueue(provider) && this.#stoppedForIdleness.has(provider) && this.#released.has(provider);
+  }
+
+  startsAfterStore(provider: AgentProvider): boolean {
+    return (
+      this.wakesAfterIdleStop(provider) ||
+      (this.#mayStartInQueue(provider) && (this.#providerStarts.has(provider) || this.#exitRecovery.has(provider)))
+    );
+  }
+
+  #mayStartInQueue(provider: AgentProvider): boolean {
     return (
       this.#status.phase === "ready" &&
       !this.#hooks.isStopping() &&
-      this.#stoppedForIdleness.has(provider) &&
-      this.#released.has(provider) &&
       !this.#clients.has(provider) &&
       !this.#off.has(provider) &&
       !this.#startFailures.has(provider) &&
@@ -1495,7 +1528,7 @@ export class ProviderRuntime implements ProviderPort {
     return this.#sideClient(provider, accountId, "media");
   }
 
-  #sideClient(provider: AgentProvider, accountId: string | undefined, purpose: "profile" | "media"): AgentClient {
+  #prepareSideClient(provider: AgentProvider, accountId?: string) {
     this.requireProviderOn(provider);
     if (provider === "acp" && this.#removingCustomRuntime)
       throw new Error(sourceText("error.provider.registryRemoveBusy"));
@@ -1506,6 +1539,42 @@ export class ProviderRuntime implements ProviderPort {
     if (account && !this.#providerAccounts?.supported(provider))
       throw new Error(sourceText("error.provider.accountsUnsupported", { provider: agentProviderName(provider) }));
     const accountEnvironment = account ? this.#providerAccounts?.environment(account) : undefined;
+    return { cli, accountEnvironment };
+  }
+
+  createSubagentClient(
+    provider: AgentProvider,
+    accountId?: string,
+    tools = true,
+    confinement?: ProcessConfinement,
+  ): AgentClient {
+    if (!tools) return this.#sideClient(provider, accountId, "profile");
+    const { cli, accountEnvironment } = this.#prepareSideClient(provider, accountId);
+    if (this.#clientFactory) return this.#clientFactory(provider, cli, confinement, accountEnvironment);
+    const {
+      mcpEndpoint: _mcpEndpoint,
+      mcpToolRuntimes: _mcpToolRuntimes,
+      reportMcpDrops: _reportMcpDrops,
+      promptSuggestions: _promptSuggestions,
+      history: _history,
+      codexTurnContext: _codexTurnContext,
+      claudeTurnContext: _claudeTurnContext,
+      waitsForPerson: _waitsForPerson,
+      endsQuietWithCallText: _endsQuietWithCallText,
+      judgeUnfinishedReply: _judgeUnfinishedReply,
+      openBotAgents: _openBotAgents,
+      ...baseCredentials
+    } = this.#credentials;
+    const context = {
+      ...baseCredentials,
+      mcpServers: () => [],
+      ...(accountEnvironment ? { accountEnvironment } : {}),
+    };
+    return requireProviderDriver(provider).createClient(cli, this.#requestTimeoutMs, context, confinement);
+  }
+
+  #sideClient(provider: AgentProvider, accountId: string | undefined, purpose: "profile" | "media"): AgentClient {
+    const { cli, accountEnvironment } = this.#prepareSideClient(provider, accountId);
     if (this.#clientFactory) return this.#clientFactory(provider, cli, undefined, accountEnvironment);
     const context = accountEnvironment ? { ...this.#credentials, accountEnvironment } : this.#credentials;
     const driver = requireProviderDriver(provider);
@@ -2052,6 +2121,32 @@ export class ProviderRuntime implements ProviderPort {
     );
   }
 
+  cleanOpenCodeToolLists(): void {
+    const { openCodeHost, agentEnvironment } = this.#credentials;
+    if (!this.#off.has("opencode")) openCodeHost?.toolLists.startOnce({ ...process.env, ...agentEnvironment?.() });
+  }
+
+  #startWait(provider: AgentProvider): Effect.Effect<void> | null {
+    if (provider !== "opencode" || this.#clients.has(provider)) return null;
+    this.cleanOpenCodeToolLists();
+    return this.#credentials.openCodeHost?.toolLists.ended() ?? null;
+  }
+
+  #startsOpen(): boolean {
+    return this.#openStarts.size > 0 || this.#lateStarts.size > 0;
+  }
+
+  startsLate(provider: AgentProvider): boolean {
+    return this.#lateStarts.has(provider) || this.#startWait(provider) !== null;
+  }
+
+  awaitLateStarts(only?: AgentProvider): Effect.Effect<void> {
+    const starts = [...this.#lateStarts]
+      .filter((provider) => only === undefined || provider === only)
+      .flatMap((provider) => this.#providerStarts.get(provider) ?? []);
+    return Effect.forEach(starts, (start) => Deferred.await(start).pipe(Effect.ignore), { discard: true });
+  }
+
   readonly start = Effect.fn("ProviderRuntime.start")(function* (this: ProviderRuntime) {
     if (this.#scope.state._tag === "Closed") this.#scope = Scope.makeUnsafe();
     this.#idleCheck ??= setInterval(
@@ -2066,9 +2161,16 @@ export class ProviderRuntime implements ProviderPort {
       this.#idleRelease?.checkMs ?? PROVIDER_IDLE_CHECK_MS,
     );
     this.#idleCheck.unref();
+    this.#fixedListsReadAt = Date.now();
     this.#watchSignInFiles();
     const providers = BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id);
-    const canStart = providers.filter((provider) => !this.#off.has(provider) && !this.#startStopped(provider));
+    const startable = providers.filter((provider) => !this.#off.has(provider) && !this.#startStopped(provider));
+    if (startable.includes("opencode") && this.#startWait("opencode"))
+      yield* this.#startProvider("opencode", {}).pipe(
+        Effect.ignore,
+        Effect.forkIn(this.#scope, { startImmediately: true }),
+      );
+    const canStart = startable.filter((provider) => !this.#lateStarts.has(provider));
     const first = canStart.includes(this.#preferredProvider) ? this.#preferredProvider : canStart[0];
     const startsPi = (provider: AgentProvider) => (requireProviderDriver(provider).cliProvider ?? provider) === "pi";
     const others = providers
@@ -2125,7 +2227,7 @@ export class ProviderRuntime implements ProviderPort {
   }).bind(this);
 
   #endLaunchPhase(): void {
-    const startRuns = this.#clients.size > 0 || this.#released.size > 0 || this.#openStarts.size > 0;
+    const startRuns = this.#clients.size > 0 || this.#released.size > 0 || this.#startsOpen();
     if (this.#status.phase !== "starting" || startRuns || this.#hooks.isStopping()) return;
     this.#setStatus({ phase: "blocked", message: null });
   }
@@ -2163,6 +2265,12 @@ export class ProviderRuntime implements ProviderPort {
     candidates: readonly (readonly [AgentProvider, { paths: readonly string[]; seen: string }])[],
   ) {
     for (const [provider, file] of candidates) {
+      const paths = currentSignInFiles(provider, file.paths);
+      if (paths !== file.paths) {
+        file.paths = paths;
+        file.seen = yield* readFilesVersion(paths);
+        continue;
+      }
       const version = yield* readFilesVersion(file.paths);
       if (version === file.seen || !this.#waitsForSignInFile(provider)) continue;
       const ownSignInReturns = this.#ownSignedOut.has(provider) && this.#clients.has(provider);
@@ -2214,6 +2322,10 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   #canReadModelFiles(provider: AgentProvider): boolean {
+    return !this.#ownSignedOut.has(provider) && this.#canReadModels(provider);
+  }
+
+  #canReadModels(provider: AgentProvider): boolean {
     return (
       this.isReady() &&
       !this.#hooks.isStopping() &&
@@ -2221,7 +2333,6 @@ export class ProviderRuntime implements ProviderPort {
       !this.#catalogRefreshes &&
       !this.#off.has(provider) &&
       !this.#startFailures.has(provider) &&
-      !this.#ownSignedOut.has(provider) &&
       !this.signInRequired(provider) &&
       !(isCustomProviderHarness(provider) && this.#hooks.endpointsPending?.(provider)) &&
       !this.#environmentReloadPending.has(provider) &&
@@ -2254,18 +2365,7 @@ export class ProviderRuntime implements ProviderPort {
             Effect.andThen(Effect.suspend(() => readOnce(client))),
           )
         : readOnce(client);
-    const discovery = () =>
-      live
-        ? read(live)
-        : Effect.acquireUseRelease(
-            providerStep(() =>
-              this.#clientFactory
-                ? this.#clientFactory(provider, cli)
-                : driver.createClient(cli, this.#requestTimeoutMs, this.#credentials),
-            ),
-            (client) => providerStep(() => client.start()).pipe(Effect.andThen(read(client))),
-            (client) => client.stop().pipe(Effect.ignore),
-          );
+    const discovery = () => (live ? read(live) : this.#withShortLivedClient(provider, cli, read));
     const isCurrent = () =>
       Effect.gen({ self: this }, function* () {
         return (
@@ -2301,9 +2401,44 @@ export class ProviderRuntime implements ProviderPort {
     yield* this.#hooks.onModelsRelisted?.(provider, revision) ?? Effect.void;
   });
 
+  #withShortLivedClient<A, E>(
+    provider: AgentProvider,
+    cli: AgentCliInfo,
+    use: (client: AgentClient) => Effect.Effect<A, E>,
+  ): Effect.Effect<A, E | ProviderOperationFailed> {
+    return Effect.acquireUseRelease(
+      providerStep(() =>
+        this.#clientFactory
+          ? this.#clientFactory(provider, cli)
+          : requireProviderDriver(provider).createClient(cli, this.#requestTimeoutMs, this.#credentials),
+      ),
+      (client) => providerStep(() => client.start()).pipe(Effect.andThen(use(client))),
+      (client) => client.stop().pipe(Effect.ignore),
+    );
+  }
+
   #markSignInFilesSeen(provider: AgentProvider): void {
     const file = this.#signInFiles.get(provider);
-    if (file) file.seen = filesVersion(file.paths);
+    if (!file) return;
+    file.paths = currentSignInFiles(provider, file.paths);
+    file.seen = filesVersion(file.paths);
+  }
+
+  #signInFilesVersion(provider: AgentProvider): string {
+    return filesVersion(this.#signInFiles.get(provider)?.paths ?? []);
+  }
+
+  #settleSignInFiles(provider: AgentProvider, versionBeforeCheck: string): void {
+    const file = this.#signInFiles.get(provider);
+    if (!file) return;
+    const changedDuringCheck = this.#signInFilesVersion(provider) !== versionBeforeCheck;
+    if (changedDuringCheck && !this.#signInFileRechecks.has(provider)) {
+      this.#signInFileRechecks.add(provider);
+      file.seen = versionBeforeCheck;
+      return;
+    }
+    this.#signInFileRechecks.delete(provider);
+    this.#markSignInFilesSeen(provider);
   }
 
   #reconnectOwnSignIn(provider: AgentProvider): Effect.Effect<AgentStatus, ProviderOperationFailed> {
@@ -2377,11 +2512,9 @@ export class ProviderRuntime implements ProviderPort {
     );
     if (this.#clients.has(provider)) return;
     const status = this.#status.providers?.find((candidate) => candidate.id === provider);
-    return yield* new ProviderOperationFailed({
-      cause: new Error(
-        status?.message ?? sourceText("error.provider.cliNotReady", { provider: agentProviderName(provider) }),
-      ),
-    });
+    const message =
+      status?.message ?? sourceText("error.provider.cliNotReady", { provider: agentProviderName(provider) });
+    return yield* new ProviderOperationFailed({ cause: processLimitStartOf(message) ?? new Error(message) });
   }).bind(this);
 
   readonly refreshProviders = Effect.fn("ProviderRuntime.refreshProviders")(function* (
@@ -2472,7 +2605,17 @@ export class ProviderRuntime implements ProviderPort {
       (row) => RECHECKED_STATES.has(row.state) && !this.#off.has(row.id) && (!providers || providers.includes(row.id)),
     );
     const paused = this.#pausedProvidersToStart(providers);
-    if (!mayChange && paused.length === 0) return;
+    const updated = BUILT_IN_PROVIDER_DRIVERS.map(({ id }) => id).filter(
+      (provider) =>
+        (!providers || providers.includes(provider)) &&
+        (this.#programReads.has(provider) || this.#updatedProgram(provider) !== null),
+    );
+    const stopped = BUILT_IN_PROVIDER_DRIVERS.map(({ id }) => id).filter(
+      (provider) =>
+        (!providers || providers.includes(provider)) &&
+        (this.#signInReads.has(provider) || this.#mayReadStoppedSignIn(provider)),
+    );
+    if (!mayChange && paused.length === 0 && updated.length === 0 && stopped.length === 0) return;
     if (paused.length > 0) {
       forgetLoginPath();
       forgetWindowsLookups();
@@ -2484,11 +2627,138 @@ export class ProviderRuntime implements ProviderPort {
           concurrency: "unbounded",
           discard: true,
         }),
+        Effect.forEach(updated, (provider) => this.#readUpdatedProgram(provider), {
+          concurrency: "unbounded",
+          discard: true,
+        }),
+        Effect.forEach(stopped, (provider) => this.#readStoppedSignIn(provider), {
+          concurrency: "unbounded",
+          discard: true,
+        }),
       ],
       { concurrency: "unbounded", discard: true },
     ).pipe(Effect.forkDetach({ startImmediately: true }));
     yield* Effect.interruptible(Fiber.await(recheck).pipe(Effect.timeoutOption(AGENT_RECHECK_WAIT_MS)));
   }).bind(this);
+
+  #mayReadStoppedSignIn(provider: AgentProvider): boolean {
+    return (
+      requireProviderDriver(provider).readsSignInWhileStopped === true &&
+      (this.#released.has(provider) || this.signInRequired(provider)) &&
+      !this.#clients.has(provider) &&
+      !this.#off.has(provider) &&
+      !this.#startFailures.has(provider) &&
+      !this.#providerRefresh &&
+      !this.#providerChanging(provider) &&
+      !this.#hooks.isStopping() &&
+      Date.now() - (this.#failedSignInReads.get(provider) ?? 0) >= FAILED_SIGN_IN_READ_GAP_MS
+    );
+  }
+
+  readonly #readStoppedSignIn = Effect.fn("ProviderRuntime.readStoppedSignIn")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    let read = this.#signInReads.get(provider);
+    if (!read) {
+      read = yield* this.#followStoppedSignIn(provider).pipe(Effect.forkIn(this.#scope));
+      this.#signInReads.set(provider, read);
+    }
+    yield* Fiber.await(read);
+    if (this.#signInReads.get(provider) === read) this.#signInReads.delete(provider);
+  });
+
+  readonly #followStoppedSignIn = Effect.fn("ProviderRuntime.followStoppedSignIn")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    const result = yield* Effect.result(
+      Effect.gen({ self: this }, function* () {
+        const cli = this.#cli.get(provider) ?? (yield* this.#resolveProviderCli(provider));
+        return yield* this.#withShortLivedClient(provider, cli, (client) =>
+          client.request("account/read", { refreshToken: false }, accountReadDecoder(provider)),
+        );
+      }),
+    );
+    if (Result.isFailure(result)) {
+      logger.warn("The sign-in of a stopped provider was not read.", { provider });
+      this.#failedSignInReads.set(provider, Date.now());
+      return;
+    }
+    this.#failedSignInReads.delete(provider);
+    const signedIn = result.success.account !== null;
+    const shownSignedIn = !this.signInRequired(provider) && !this.#ownSignedOut.has(provider);
+    if (signedIn === shownSignedIn || !this.#mayReadStoppedSignIn(provider)) return;
+    logger.info("The sign-in of a stopped provider changed.", { provider, signedIn });
+    if (signedIn || !this.#runsWithoutOwnSignIn(provider))
+      return yield* this.ensureProvider(provider).pipe(Effect.ignore);
+    this.#forgetUsage(provider);
+    this.#setOwnAccount(provider, null);
+    this.#setStatus({
+      providers: updateProviderStatus(this.#status.providers, provider, {
+        state: "available",
+        version: this.#cli.get(provider)?.version ?? null,
+        message: null,
+        email: null,
+      }),
+    });
+  });
+
+  #programOnDisk(provider: AgentProvider): ProgramVersion | null {
+    const cli = this.#cli.get(provider);
+    if (!cli || !requireProviderDriver(provider).catalog?.listFollowsProgram) return null;
+    const fileVersion = filesVersion([cli.executable]);
+    return fileVersion === "missing" || fileVersion === "unreadable" ? null : { cli, fileVersion };
+  }
+
+  #updatedProgram(provider: AgentProvider): ProgramVersion | null {
+    const program = this.#programOnDisk(provider);
+    if (!program || this.#relisting.has(provider) || this.#providerChanging(provider) || !this.#canReadModels(provider))
+      return null;
+    const failed = this.#failedProgramReads.get(provider);
+    if (failed?.fileVersion === program.fileVersion)
+      return Date.now() - failed.at < FAILED_PROGRAM_READ_GAP_MS ? null : program;
+    const listed = [this.#listedPrograms.get(provider), this.#wakeClis.get(provider)].find(
+      (known) => known?.cli === program.cli,
+    );
+    if (!listed) this.#listedPrograms.set(provider, program);
+    return !listed || listed.fileVersion === program.fileVersion ? null : program;
+  }
+
+  readonly #readUpdatedProgram = Effect.fn("ProviderRuntime.readUpdatedProgram")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    let read = this.#programReads.get(provider);
+    if (!read) {
+      const program = this.#updatedProgram(provider);
+      if (!program) return;
+      logger.info("A provider program changed, so OpenBot reads its models for an agent.", { provider });
+      read = yield* this.#readProgramModels(provider, program).pipe(Effect.forkIn(this.#scope));
+      this.#programReads.set(provider, read);
+    }
+    yield* Fiber.await(read);
+    if (this.#programReads.get(provider) === read) this.#programReads.delete(provider);
+  });
+
+  readonly #readProgramModels = Effect.fn("ProviderRuntime.readProgramModels")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+    { cli, fileVersion }: ProgramVersion,
+  ) {
+    this.#relisting.add(provider);
+    const ownModels = Effect.suspend(() =>
+      this.#clients.has(provider) ? this.#rereadRunningModels(provider) : this.#rereadStoppedProvider(provider, cli),
+    ).pipe(Effect.ensuring(Effect.sync(() => this.#releaseRelisting(provider))));
+    const [ownListed, accountsListed] = yield* Effect.all(
+      [ownModels, this.#rereadAccountModels((id) => id === provider)],
+      {
+        concurrency: "unbounded",
+      },
+    );
+    if (ownListed && accountsListed) this.#failedProgramReads.delete(provider);
+    else this.#failedProgramReads.set(provider, { fileVersion, at: Date.now() });
+  });
 
   #pausedProvidersToStart(named?: readonly AgentProvider[]): AgentProvider[] {
     return (this.#status.providers ?? [])
@@ -2540,6 +2810,16 @@ export class ProviderRuntime implements ProviderPort {
     const end = this.#agentStartEnds.get(provider);
     if (!end) return;
     this.#agentStartedAt.set(provider, Date.now());
+    yield* Deferred.succeed(end, undefined);
+    yield* this.#startEnded(provider);
+  });
+
+  readonly #endStartWait = Effect.fn("ProviderRuntime.endStartWait")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    const end = this.#startWaitEnds.get(provider);
+    if (!end) return;
     yield* Deferred.succeed(end, undefined);
     yield* this.#startEnded(provider);
   });
@@ -2639,7 +2919,25 @@ export class ProviderRuntime implements ProviderPort {
     this.#providerStarts.set(provider, completion);
     if (options.background) this.#backgroundStarts.add(provider);
     else recordRestartActivity();
-    const exit = yield* Effect.exit(this.#connect(phase, [provider], options));
+    const wait = this.#startWait(provider);
+    if (wait) {
+      this.#lateStarts.add(provider);
+      const checking = { state: "checking", version: null, message: null } as const;
+      const providers = updateProviderStatus(this.#status.providers, provider, checking);
+      this.#setStatus(this.#clients.size > 0 ? { providers } : { phase, providers });
+    }
+    const afterStarts = Effect.sync(() => this.#lateStarts.delete(provider));
+    const connect = Effect.suspend(() =>
+      wait && this.#hooks.isStopping()
+        ? Effect.interrupt
+        : this.#connect(phase, [provider], wait ? { ...options, afterStarts } : options),
+    );
+    const end = Deferred.makeUnsafe<void>();
+    if (wait) this.#startWaitEnds.set(provider, end);
+    const waited = wait ? Effect.interruptible(Effect.raceFirst(wait, Deferred.await(end))) : Effect.void;
+    const exit = yield* Effect.exit(Effect.andThen(waited, connect));
+    this.#startWaitEnds.delete(provider);
+    this.#lateStarts.delete(provider);
     this.#backgroundStarts.delete(provider);
     yield* Deferred.done(completion, exit);
     if (this.#providerStarts.get(provider) === completion) this.#providerStarts.delete(provider);
@@ -2668,6 +2966,7 @@ export class ProviderRuntime implements ProviderPort {
     yield* this.#endAgentStart(provider);
     this.#forgetStartFailures(provider);
     const start = this.#providerStarts.get(provider);
+    yield* this.#endStartWait(provider);
     if (start) yield* Deferred.await(start);
     if (start && this.#clients.has(provider) && this.#accounts.has(provider)) return this.status();
     let waited = false;
@@ -3261,6 +3560,7 @@ export class ProviderRuntime implements ProviderPort {
       throw new Error(sourceText("error.provider.noCodeSignIn", { provider: agentProviderName(provider) }));
     }
     yield* this.#endAgentStart(provider);
+    yield* this.#endStartWait(provider);
     const start = this.#providerStarts.get(provider);
     if (start) yield* Deferred.await(start);
     return yield* this.#runProviderConnectionCommand(provider, () =>
@@ -3588,6 +3888,7 @@ export class ProviderRuntime implements ProviderPort {
     change: () => Effect.Effect<void, ProviderOperationFailed>,
   ) {
     yield* this.#endAgentStart(provider);
+    yield* this.#endStartWait(provider);
     const start = this.#providerStarts.get(provider);
     if (start) yield* Deferred.await(start);
     if (this.#hooks.isProviderBusy(provider)) {
@@ -3718,7 +4019,7 @@ export class ProviderRuntime implements ProviderPort {
     while (true) {
       yield* this.#awaitIdleForUpdate(provider, signal, onWait, waitingSince);
       const status = yield* this.#runProviderConnectionCommand(provider, () =>
-        this.#updateProviderCli(provider, install, keepsWorkingCopy),
+        this.#updateProviderCli(provider, install, keepsWorkingCopy, waitingSince),
       );
       if (status) return status;
     }
@@ -3764,6 +4065,7 @@ export class ProviderRuntime implements ProviderPort {
     provider: AgentProvider,
     install: () => Effect.Effect<string, ProviderOperationFailed>,
     keepsWorkingCopy: boolean,
+    waitingSince: number,
   ) {
     yield* this.#endAgentStart(provider);
     const start = this.#providerStarts.get(provider);
@@ -3784,7 +4086,7 @@ export class ProviderRuntime implements ProviderPort {
       providerStep(() => {
         if ((provider === "codex" && this.#codexLogin.pending) || this.#cliLogin.has(provider))
           throw new Error(sourceText("error.provider.cliSigningIn", { provider: agentProviderName(provider) }));
-        if (this.#hooks.isProviderBusy(provider)) return false;
+        if (this.#hooks.isProviderBusy(provider) || this.#holdsBackgroundWork(provider, waitingSince)) return false;
         this.#updatesWhenIdle.delete(provider);
         this.#setProviderConnectionState(provider, false);
         this.#replacingCli.add(provider);
@@ -4634,6 +4936,10 @@ export class ProviderRuntime implements ProviderPort {
     );
   }).bind(this);
 
+  runningClients(): AgentClient[] {
+    return [...this.#clients.values(), ...[...this.#confined.values()].map((confined) => confined.client)];
+  }
+
   readonly dispose = Effect.fn("ProviderRuntime.dispose")(function* (this: ProviderRuntime) {
     this.#disposals += 1;
     for (const timer of this.#restartTimers.values()) clearTimeout(timer);
@@ -4649,6 +4955,7 @@ export class ProviderRuntime implements ProviderPort {
     if (this.#signInCheck) clearInterval(this.#signInCheck);
     this.#signInCheck = null;
     this.#signInFiles.clear();
+    this.#signInFileRechecks.clear();
     this.#modelFiles.clear();
     this.#released.clear();
     this.#notFoundWithoutShell.clear();
@@ -4656,11 +4963,7 @@ export class ProviderRuntime implements ProviderPort {
     const stopCliLogins = this.#cliLogin.dispose();
     this.#providerConnectionCommands.clear();
     yield* stopCliLogins;
-    const clients = [
-      ...this.#clients.values(),
-      ...[...this.#confined.values()].map((confined) => confined.client),
-      ...(loginClient ? [loginClient] : []),
-    ];
+    const clients = [...this.runningClients(), ...(loginClient ? [loginClient] : [])];
     this.#clients.clear();
     this.#confined.clear();
     yield* Scope.close(this.#scope, Exit.void);
@@ -4727,9 +5030,12 @@ export class ProviderRuntime implements ProviderPort {
       discard: true,
     });
 
-    const providers = BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id).filter(
-      (provider) => !this.#off.has(provider) && !(automatic && this.#startPaused(provider)),
-    );
+    const providers = BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id).filter((provider) => {
+      if (this.#off.has(provider) || this.#lateStarts.has(provider)) return false;
+      if (!automatic) return true;
+      if (provider === "copilot" && this.signInRequired(provider)) return false;
+      return !this.#startPaused(provider);
+    });
     yield* this.#connectTogether(providers);
     return this.status();
   }, Effect.uninterruptible);
@@ -4832,6 +5138,10 @@ export class ProviderRuntime implements ProviderPort {
       });
     }
   });
+
+  #startError(provider: AgentProvider, error: unknown): unknown {
+    return processLimitStart(agentProviderName(provider), error) ?? this.#withExitDetail(error);
+  }
 
   #withExitDetail<E>(error: E): E | AgentProcessExitError {
     if (!(error instanceof AgentProcessExitError)) return error;
@@ -4970,7 +5280,15 @@ export class ProviderRuntime implements ProviderPort {
         (client) => (transferred ? Effect.void : client.stop().pipe(Effect.catch(() => Effect.void))),
       );
     },
-    Effect.mapError((failure) => new ProviderOperationFailed({ cause: this.#withExitDetail(failure.cause) })),
+    (effect, provider) =>
+      effect.pipe(
+        Effect.mapError(
+          ({ cause }) =>
+            new ProviderOperationFailed({
+              cause: this.#startError(provider, cause),
+            }),
+        ),
+      ),
   );
 
   readonly #activateProviderClient = Effect.fn("ProviderRuntime.activateClient")(function* (
@@ -5164,7 +5482,7 @@ export class ProviderRuntime implements ProviderPort {
           message,
           email: this.#accounts.get(provider)?.email ?? null,
         }
-      : error instanceof CodexCliError || cliFailed
+      : error instanceof CodexCliError || error instanceof ProcessLimitStartError || cliFailed
         ? providerFailureStatus(provider, error, version)
         : {
             state: "sign-in-required" as const,
@@ -5514,7 +5832,7 @@ export class ProviderRuntime implements ProviderPort {
       preferInstalled?: boolean;
       concurrency?: number;
       othersFollow?: boolean;
-      afterStarts?: Effect.Effect<void>;
+      afterStarts?: Effect.Effect<unknown>;
       skipReadyHook?: boolean;
       wake?: boolean;
       quietWindowsBlock?: boolean;
@@ -5571,6 +5889,7 @@ export class ProviderRuntime implements ProviderPort {
         let startTimeoutMs: number | undefined;
         const stageMs = () => Math.round(performance.now() - stageStartedAt);
         const agentEnd = options.forAgent ? this.#agentStartEnds.get(provider) : undefined;
+        const signInFilesBefore = this.#signInFilesVersion(provider);
         return Effect.gen({ self: this }, function* () {
           if (this.#clients.has(provider)) return null;
           const driver = requireProviderDriver(provider);
@@ -5644,6 +5963,7 @@ export class ProviderRuntime implements ProviderPort {
             this.#endOutage(provider);
             this.#noteSignInAfterExit(provider);
             yield* candidate.stop().pipe(Effect.catch(() => Effect.void));
+            if (provider === "copilot") this.#settleSignInFiles(provider, signInFilesBefore);
             this.#setStatus({
               providers: updateProviderStatus(this.#status.providers, provider, {
                 state: "sign-in-required",
@@ -5670,6 +5990,7 @@ export class ProviderRuntime implements ProviderPort {
           this.#cli.set(provider, resolvedCli);
           this.#clients.set(provider, candidate);
           this.#firstSignInFailureRechecked.delete(provider);
+          this.#signInFileRechecks.delete(provider);
           this.#compactionModes.set(provider, candidate.contextCompaction ?? "unsupported");
           this.#activatedAt.set(provider, Date.now());
           this.#setOwnAccount(provider, authenticated, candidate.withoutModelsReason ?? null);
@@ -5695,7 +6016,7 @@ export class ProviderRuntime implements ProviderPort {
               const thrown = problem.cause;
               if (this.#clients.has(provider)) return null;
               if (thrown instanceof AgentStartEnded) return this.#showStartStopped(provider);
-              const error = this.#withExitDetail(thrown);
+              const error = this.#startError(provider, thrown);
               logger.warn("A provider did not start.", {
                 provider,
                 stage,
@@ -5703,7 +6024,8 @@ export class ProviderRuntime implements ProviderPort {
                 timeout: isProviderTimeout(error),
                 message: shortenDiagnostic(this.#redactMcp(error instanceof Error ? error.message : String(error))),
               });
-              if (stage === "initialize" && cli?.source === "managed" && !isProviderTimeout(error))
+              const processLimited = error instanceof ProcessLimitStartError;
+              if (stage === "initialize" && cli?.source === "managed" && !isProviderTimeout(error) && !processLimited)
                 noteManagedStartFailure(cli.executable);
               const timedOut = isProviderTimeout(error);
               if (timedOut && stage === "initialize" && !options.forAgent)
@@ -5749,6 +6071,8 @@ export class ProviderRuntime implements ProviderPort {
               if (failed instanceof ProviderSignInError) this.#noteSignInAfterExit(provider);
               const message = this.#redactMcp(failed instanceof Error ? failed.message : String(failed));
               const failure = providerFailureStatus(provider, failed, cli?.version);
+              if (provider === "copilot" && failure.state === "sign-in-required")
+                this.#settleSignInFiles(provider, signInFilesBefore);
               this.#setStatus({
                 providers: updateProviderStatus(this.#status.providers, provider, {
                   ...failure,
@@ -5768,7 +6092,7 @@ export class ProviderRuntime implements ProviderPort {
                 const quiet = options.quietWindowsBlock && message === sourceText("error.provider.windowsBlocked");
                 if (alreadyReported || options.forAgent) this.#recordProviderError(provider, failed);
                 else if (!quiet) this.#emitProviderError(provider, "start_failed", failed);
-                if (!(failed instanceof ProviderTempDiskSpaceError) && !unreachable) {
+                if (!(failed instanceof ProviderTempDiskSpaceError) && !unreachable && !processLimited) {
                   if (this.#countStartFailure(provider, message))
                     return stage === "initialize" &&
                       !disposed() &&
@@ -5814,7 +6138,7 @@ export class ProviderRuntime implements ProviderPort {
       this.#setStatus({ providers: finalProviderStatuses });
       return;
     }
-    if (this.#clients.size === 0 && (options.othersFollow || this.#openStarts.size > 0)) {
+    if (this.#clients.size === 0 && (options.othersFollow || this.#startsOpen())) {
       this.#setStatus({ providers: finalProviderStatuses });
       return;
     }
@@ -6165,7 +6489,7 @@ export class ProviderRuntime implements ProviderPort {
     const detailed = this.#withExitDetail(exit);
     const lowMemoryStop =
       KILLED.test(exit.message) && KILLED.test(detailed.message)
-        ? (this.#hooks.lowMemoryStopText?.(client.provider) ?? null)
+        ? (this.#hooks.lowMemoryStopText?.(client.provider, exit) ?? null)
         : null;
     if (lowMemoryStop !== null) {
       logger.warn("A provider stopped while the server was low on memory.", {
@@ -6493,6 +6817,8 @@ export class ProviderRuntime implements ProviderPort {
     for (const driver of BUILT_IN_PROVIDER_DRIVERS) {
       const provider = driver.id;
       this.#retryUsageAfterWake(provider);
+      if (this.#providerAccounts && !this.#off.has(provider))
+        Effect.runFork(this.#providerAccounts.recheckFailed(provider));
       if (
         !driver.hasSavedSignIn?.() ||
         !this.signInRequired(provider) ||
@@ -6659,59 +6985,109 @@ export class ProviderRuntime implements ProviderPort {
   readonly #rereadModels = Effect.fn("ProviderRuntime.rereadModels")(function* (this: ProviderRuntime) {
     if (this.#hooks.isStopping() || this.#status.phase !== "ready") return;
     const now = Date.now();
-    if (now - this.#modelsReadAt < MODEL_LIST_REREAD_MS) return;
-    this.#modelsReadAt = now;
-    yield* this.#rereadAccountModels().pipe(Effect.forkIn(this.#scope));
+    const listsDue = now - this.#modelsReadAt >= MODEL_LIST_REREAD_MS;
+    const fixedListsDue = now - this.#fixedListsReadAt >= MODEL_LIST_REREAD_MS;
+    if (!listsDue && !fixedListsDue) return;
+    if (listsDue) this.#modelsReadAt = now;
+    if (fixedListsDue) this.#fixedListsReadAt = now;
+    const isDue = (provider: AgentProvider) =>
+      requireProviderDriver(provider).catalog?.listFixedAtStart ? fixedListsDue : listsDue;
+    yield* this.#rereadAccountModels(isDue).pipe(Effect.forkIn(this.#scope));
+    if (fixedListsDue) yield* this.#rereadStoppedModels().pipe(Effect.forkIn(this.#scope));
     const providers = [...this.#clients.keys()].filter(
       (provider) =>
         BUILT_IN_PROVIDER_DRIVERS.find((driver) => driver.id === provider)?.catalog?.relistWhileRunning &&
+        isDue(provider) &&
         !this.#off.has(provider) &&
         !this.#relisting.has(provider),
     );
     if (providers.length === 0) return;
-    const errorSerialAtStart = this.#errorSerial;
-    const listOf = (provider: AgentProvider) =>
-      JSON.stringify([
-        this.#modelCatalog.list().filter((model) => model.provider === provider),
-        this.#modelCatalog.source(provider) ?? null,
-      ]);
-    let changed = false;
     for (const provider of providers) this.#relisting.add(provider);
     yield* Effect.forEach(
       providers,
       (provider) =>
-        Effect.gen({ self: this }, function* () {
-          const before = listOf(provider);
-          const showHeldTimeout = () => {
-            if (!this.#heldListTimeouts.has(provider)) return;
-            this.#recordProviderError(provider, this.#heldListTimeouts.get(provider));
-            changed = true;
-          };
-          if (!(yield* this.#modelCatalog.relist(provider, { quiet: true, onQuietFailure: showHeldTimeout }))) return;
-          yield* this.#hooks.onModelsReread?.(provider) ?? Effect.void;
-          if (listOf(provider) !== before) changed = true;
-          const lastError = this.#lastErrors.get(provider);
-          if (lastError && lastError.serial <= errorSerialAtStart) {
-            this.#lastErrors.delete(provider);
-            changed = true;
-          }
-        }).pipe(Effect.ensuring(Effect.sync(() => this.#releaseRelisting(provider)))),
+        this.#rereadRunningModels(provider).pipe(Effect.ensuring(Effect.sync(() => this.#releaseRelisting(provider)))),
       { concurrency: "unbounded", discard: true },
     );
-    if (changed) this.#setStatus({});
   });
 
-  #rereadAccountModels(): Effect.Effect<void> {
+  readonly #rereadRunningModels = Effect.fn("ProviderRuntime.rereadRunningModels")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    const errorSerialAtStart = this.#errorSerial;
+    const program = this.#programOnDisk(provider);
+    const list = () =>
+      JSON.stringify([
+        this.#modelCatalog.list().filter((model) => model.provider === provider),
+        this.#modelCatalog.source(provider) ?? null,
+      ]);
+    const before = list();
+    const showHeldTimeout = () => {
+      if (!this.#heldListTimeouts.has(provider)) return;
+      this.#recordProviderError(provider, this.#heldListTimeouts.get(provider));
+      this.#setStatus({});
+    };
+    const listed = yield* this.#modelCatalog.relist(provider, {
+      quiet: true,
+      onQuietFailure: showHeldTimeout,
+      newProcess: true,
+    });
+    if (!listed) return false;
+    if (program) this.#listedPrograms.set(provider, program);
+    yield* this.#hooks.onModelsReread?.(provider) ?? Effect.void;
+    const lastError = this.#lastErrors.get(provider);
+    const errorEnded = lastError !== undefined && lastError.serial <= errorSerialAtStart;
+    if (errorEnded) this.#lastErrors.delete(provider);
+    if (errorEnded || list() !== before) this.#setStatus({});
+    return true;
+  });
+
+  readonly #rereadStoppedModels = Effect.fn("ProviderRuntime.rereadStoppedModels")(function* (this: ProviderRuntime) {
+    for (const provider of this.#stoppedForIdleness) {
+      const cli = this.#cli.get(provider);
+      if (cli && requireProviderDriver(provider).catalog?.listFixedAtStart)
+        yield* this.#rereadStoppedProvider(provider, cli);
+    }
+  });
+
+  readonly #rereadStoppedProvider = Effect.fn("ProviderRuntime.rereadStoppedProvider")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+    cli: AgentCliInfo,
+  ) {
+    const mayRead = () =>
+      this.wakesAfterIdleStop(provider) && !this.#providerChanging(provider) && this.#cli.get(provider) === cli;
+    if (!mayRead()) return false;
+    const program = this.#programOnDisk(provider);
+    const result = yield* Effect.result(
+      this.#withShortLivedClient(provider, cli, (client) =>
+        this.#modelCatalog.read(client, requireProviderDriver(provider).catalog, this.#requestTimeoutMs),
+      ),
+    );
+    if (Result.isFailure(result)) logger.warn("A stopped provider did not list its models.", { provider });
+    if (Result.isFailure(result) || !result.success.listed || !mayRead()) return false;
+    if (program) this.#listedPrograms.set(provider, program);
+    const previous = this.#modelCatalog.list().filter((model) => model.provider === provider);
+    const models = withKnownModels(result.success.models, previous);
+    if (isDeepStrictEqual(previous, models)) return true;
+    this.#modelCatalog.replaceProviderModels(provider, models);
+    yield* this.#hooks.onModelsReread?.(provider) ?? Effect.void;
+    this.#setStatus({});
+    return true;
+  });
+
+  #rereadAccountModels(isDue: (provider: AgentProvider) => boolean): Effect.Effect<boolean> {
     const accounts = new Map<string, AgentProvider>();
     for (const { client, accountId } of this.#confined.values()) {
-      if (accountId === null || this.#off.has(client.provider)) continue;
+      if (accountId === null || this.#off.has(client.provider) || !isDue(client.provider)) continue;
       if (requireProviderDriver(client.provider).catalog?.relistWhileRunning) accounts.set(accountId, client.provider);
     }
     return Effect.forEach(
       accounts,
-      ([id, provider]) => this.#providerAccounts?.readAgentModels(provider, id) ?? Effect.void,
-      { concurrency: "unbounded", discard: true },
-    );
+      ([id, provider]) => this.#providerAccounts?.readAgentModels(provider, id) ?? Effect.succeed(true),
+      { concurrency: "unbounded" },
+    ).pipe(Effect.map((listed) => listed.every(Boolean)));
   }
 
   #relistLateModels(client: AgentClient): void {

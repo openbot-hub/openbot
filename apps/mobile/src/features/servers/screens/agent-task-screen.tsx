@@ -30,6 +30,7 @@ import { ChatEndPullRing, useChatEndPull } from "@/features/chat/components/chat
 import { FoldToggleContext } from "@/features/chat/components/chat-fold";
 import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
 import { ChatHeader } from "@/features/chat/components/chat-header";
+import { openMessageLink } from "@/features/chat/components/chat-markdown";
 import { ChatMessageList } from "@/features/chat/components/chat-message-list";
 import { ChatSyncStatus } from "@/features/chat/components/chat-sync-status";
 import { DRAFT_THREAD_ID, useChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
@@ -89,7 +90,7 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import type { MobileAgentActivity } from "@/features/workspace/model/agent-activity";
-import type { PendingApproval } from "@/features/workspace/model/pending-approvals";
+import { InactiveRequestError, type PendingApproval } from "@/features/workspace/model/pending-approvals";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import { addStartedTask, loadNewestTaskConversation } from "@/features/workspace/model/task-cache";
@@ -485,8 +486,16 @@ function AgentTaskChat({
         hostAwaitsQuestion(threadWaits, agentId, row.turnId, row.prompt.requestId)),
   );
   const respond = useCallback(
-    (_agentId: string, input: RespondToPromptInput) => respondToTaskPrompt(input, serverId),
-    [respondToTaskPrompt, serverId],
+    (_agentId: string, input: RespondToPromptInput) =>
+      respondToTaskPrompt(input, serverId).catch((error: unknown) => {
+        if (error instanceof InactiveRequestError) void refetch();
+        throw error;
+      }),
+    [respondToTaskPrompt, serverId, refetch],
+  );
+  const returnUnsentText = useCallback(
+    (text: string) => setDraft((current) => (current.trim() ? `${current.trimEnd()}\n${text}` : text)),
+    [],
   );
   const questionForm = useQuestionPrompt(
     serverId,
@@ -494,7 +503,7 @@ function AgentTaskChat({
     canChat && activePrompt?.kind === "question" ? activePrompt : undefined,
     online,
     respond,
-    (text) => setDraft((current) => (current.trim() ? `${current.trimEnd()}\n${text}` : text)),
+    returnUnsentText,
     promptAskedByThisPerson(messages, activePrompt?.id),
   );
   const answersQuestion = Boolean(questionForm.question && !questionForm.question.isSecret && questionForm.replyInChat);
@@ -798,6 +807,7 @@ function AgentTaskChat({
   const taskNotes = useMemo(() => {
     const compactionRowShowsHold = task?.hold === "agent-busy" && compaction?.status === "running";
     const hold = task && !compactionRowShowsHold ? agentTaskHoldText(task, listLimit, t) : null;
+    const errorLink = task?.errorLink;
     return isDraft ? (
       <Typography.Paragraph type="body-xs" align="center" className="px-6 pb-3 text-text-secondary">
         {t("mobile.chat.threads.draftNote", { name: target.name })}
@@ -824,6 +834,9 @@ function AgentTaskChat({
                   ? errorMessage(task.error, t("mobile.chat.failure.fallback"))
                   : t("mobile.server.threads.failedBody")}
             </Typography.Paragraph>
+            {errorLink ? (
+              <InlineAction label={t("mobile.chat.failure.verifyAccount")} onPress={() => openMessageLink(errorLink)} />
+            ) : null}
           </View>
         ) : null}
       </View>

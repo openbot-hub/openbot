@@ -231,6 +231,8 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.webhook.secret": "Signing secret",
   "mobile.agent.webhook.secretHidden": "Signing secret, hidden",
   "mobile.agent.webhook.secretOnce": "Copy this secret now. It is not shown again.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot cannot read the signing secret of this routine, so it rejects every request. Get a new secret, and give it to the sender.",
   "mobile.agent.webhook.copySecret": "Copy secret",
   "mobile.agent.webhook.secretUrl": "URL with secret",
   "mobile.agent.webhook.copySecretUrl": "Copy URL with secret",
@@ -311,6 +313,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.record.minute": "Minute",
   "mobile.agent.record.timeZone": "Time zone",
   "mobile.agent.record.missedPolicy": "If the server was off at the scheduled time",
+  "mobile.agent.record.missedPolicyBusy": "If the server was off or busy at the scheduled time",
   "mobile.agent.record.missedPolicy.skip": "Skip this run",
   "mobile.agent.record.missedPolicy.runOnce": "Run once when the server is back",
   "mobile.agent.record.checkScript": "Check script",

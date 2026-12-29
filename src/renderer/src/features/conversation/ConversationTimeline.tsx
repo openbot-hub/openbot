@@ -254,6 +254,7 @@ export function ConversationTimeline() {
     reactToMessage,
     withPendingReaction,
     renderedAgentActivity,
+    mainChatActivityShown,
     activeStepActivity,
     thinkingAfterStep,
     providerOffline,
@@ -604,10 +605,17 @@ export function ConversationTimeline() {
         props.messages.flatMap((message) => (message.exchange ? [[message.exchange.messageId, message] as const] : [])),
       ),
   );
+  const namedAgents = () => props.namedAgents ?? props.agents;
   const exchangeAuthor = (message: AgentMessage): ChatMessageAuthor => {
     const agentId = message.exchange?.senderAgentId;
-    const agent = props.agents.find((candidate) => candidate.id === agentId);
-    return { kind: "agent", name: agent?.name ?? t("chat.message.agentFallback"), agent, avatarSeed: agentId };
+    const agent = namedAgents().find((candidate) => candidate.id === agentId);
+    return {
+      kind: "agent",
+      name: agent?.name ?? t("chat.message.agentFallback"),
+      agent,
+      opensChat: agent && props.canOpenAgent?.(agent.id),
+      avatarSeed: agentId,
+    };
   };
   const exchangeRequest = (replyToMessageId: string | null | undefined) =>
     replyToMessageId
@@ -968,7 +976,7 @@ export function ConversationTimeline() {
     !props.activeTurnId &&
     presentedQueueDeliveries().length === 0 &&
     !(props.queue?.welcome && props.queue.agentId === props.agent?.id) &&
-    !renderedAgentActivity() &&
+    !mainChatActivityShown() &&
     !props.prompt &&
     !props.firstChat
       ? props.agent
@@ -976,7 +984,7 @@ export function ConversationTimeline() {
   );
   const firstTaskArrival = createFirstTaskArrival({
     agentId: () => props.agent?.id,
-    working: () => Boolean(renderedAgentActivity()),
+    working: mainChatActivityShown,
     finished: () => {
       const latest = timelineMessages().at(-1);
       return Boolean(latest && (latest.author !== "you" || pendingSendFor(latest.id)?.state === "failed"));
@@ -1383,7 +1391,8 @@ export function ConversationTimeline() {
                                                                       <ChatActionMarker
                                                                         onOpenSkill={changeMarkerActions.onOpenSkill}
                                                                         marker={marker()}
-                                                                        agents={props.agents}
+                                                                        agents={namedAgents()}
+                                                                        canOpenAgent={props.canOpenAgent}
                                                                         announce={arrives}
                                                                         routineAvailable={routineMarkerAvailable(
                                                                           marker(),

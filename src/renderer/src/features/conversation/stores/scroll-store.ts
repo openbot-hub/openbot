@@ -47,7 +47,8 @@ import {
   placeUpdatesAfterSteers,
   progressOrVisualUpdate,
   questionContextRows,
-  visualUpdate,
+  steerAnswerIds,
+  visualUpdateOrSteerAnswer,
 } from "../narration-rows";
 import { createPlacedPages } from "../placed-pages";
 import { foldRoutineReports } from "../routine-report-timeline";
@@ -102,6 +103,7 @@ export interface ScrollStoreDeps {
 }
 
 const ROW_ARRIVALS_SLACK = 200;
+const NO_STEER_ANSWERS: ReadonlySet<string> = new Set();
 
 export function createScrollStore(deps: ScrollStoreDeps) {
   const scrollFades = createScrollFades();
@@ -171,8 +173,14 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     () => new Set([...updateAnswers().values()].flatMap((answers) => answers.map((answer) => answer.id))),
   );
   const showAcpNotes = useShowAcpNotes();
+  const steerAnswers = createMemo(
+    (): ReadonlySet<string> =>
+      deps.props.channel || deps.props.responseStyle === "natural" ? NO_STEER_ANSWERS : steerAnswerIds(chatMessages()),
+    { equals: (previous, next) => previous.size === next.size && [...next].every((id) => previous.has(id)) },
+  );
+  const classicUpdate = createMemo(() => visualUpdateOrSteerAnswer(steerAnswers()));
   const shownUpdate = (progressUpdates: boolean): NarrationItemFilter => {
-    if (!progressUpdates) return visualUpdate;
+    if (!progressUpdates) return classicUpdate();
     return deps.props.channel ? progressOrVisualUpdate : agentChatUpdate(showAcpNotes());
   };
   const shownProgressRows = (message: AgentMessage) =>
@@ -565,7 +573,8 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     let first = rows.length;
     for (const row of element.querySelectorAll<HTMLElement>(".virtual-chat-row[data-index]")) {
       const index = Number(row.dataset.index);
-      if (Number.isInteger(index) && index < first && row.getBoundingClientRect().bottom > keepFrom) first = index;
+      if (!Number.isInteger(index) || index >= first) continue;
+      if (row.contains(document.activeElement) || row.getBoundingClientRect().bottom > keepFrom) first = index;
     }
     return rows.slice(topRowIndex(rows, first, untrack(routineRunTurns))).find((message) => storedIds.has(message.id))
       ?.id;
@@ -725,7 +734,12 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     clearNewMessages();
     if (deps.props.discontinuous) {
       const conversation = shownConversation();
-      await deps.props.onLoadLatest?.();
+      try {
+        await deps.props.onLoadLatest?.();
+      } catch {
+        actionToast.error(currentText().t("app.errorStatus.messageLoad"));
+        return;
+      }
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       if (shownConversation() !== conversation) return;
     }
@@ -733,12 +747,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   }
 
   async function leaveOldMessages(): Promise<void> {
-    if (!deps.props.discontinuous) return;
-    try {
-      await jumpToLatestMessage();
-    } catch {
-      actionToast.error(currentText().t("app.errorStatus.messageLoad"));
-    }
+    if (deps.props.discontinuous) await jumpToLatestMessage();
   }
 
   return {

@@ -131,6 +131,8 @@ export const messages = {
     "การเชื่อมต่อหยุดลงระหว่างที่เอเจนต์ย่อบริบท งานจึงหยุด ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตของคุณ แล้วส่งข้อความเพื่อดำเนินการต่อ",
   "error.agent.compactionConnectionLostAddress":
     "การเชื่อมต่อหยุดลงระหว่างที่เอเจนต์ย่อบริบท งานจึงหยุด ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตของคุณ และตรวจสอบด้วยว่า {variable} ในส่วนตัวแปรของการตั้งค่า {provider} เป็นที่อยู่ API ของบริการโมเดลของคุณ ซึ่งมักลงท้ายด้วย /v1 แล้วส่งข้อความ",
+  "error.agent.offlineRunsAgain":
+    "{provider} ตอบกลับไม่ได้เพราะคอมพิวเตอร์เครื่องนี้ไม่ได้เชื่อมต่ออินเทอร์เน็ต ข้อความจะทำงานอีกครั้งเมื่อการเชื่อมต่อกลับมา",
   "error.agent.compactionLoopStopped":
     "{provider} ย่อบริบทซ้ำแล้วซ้ำอีก และทุกครั้งบริบทยังเต็มเกินกว่าจะทำงานต่อได้ OpenBot จึงหยุดรอบนี้ เลือกโมเดลที่มีหน้าต่างบริบทใหญ่กว่า หากคุณหรือเอเจนต์ได้เปลี่ยนเวลาที่ {provider} ย่อบริบท ให้เลิกทำการเปลี่ยนแปลงนั้น",
   "error.agent.compactionLoopFreshSession":
@@ -291,4 +293,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "เอเจนต์กลับมาทำงานแล้ว ไม่ได้ส่งข้อความซ้ำ",
   "error.agent.retryModelUnavailable": "โมเดลนี้ใช้กับเอเจนต์นี้ไม่ได้ในตอนนี้",
   "error.agent.memorySourceAccount": "ลงชื่อเข้าใช้แอปความจำสำหรับเอเจนต์นี้ก่อน",
+  "error.agent.subagentTimedOut": "เอเจนต์ย่อยหมดเวลาแล้ว",
+  "error.agent.subagentStartFailed": "เริ่มเธรดของเอเจนต์ย่อยไม่สำเร็จ",
+  "error.agent.subagentDisconnected": "ผู้ให้บริการของเอเจนต์ย่อยขาดการเชื่อมต่อ",
+  "error.agent.subagentFailed": "เอเจนต์ย่อยทำงานล้มเหลว",
 } as const satisfies PartialTranslation<typeof source>;

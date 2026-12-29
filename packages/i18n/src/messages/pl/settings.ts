@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Zwarta",
   "settings.chatLineSpacing.regular": "Normalna",
   "settings.chatLineSpacing.relaxed": "Luźna",
+  "settings.chatWidth.title": "Szerokość czatu",
+  "settings.chatWidth.description": "Ile miejsca zajmują wiadomości w szerokim oknie.",
+  "settings.chatWidth.narrow": "Wąska",
+  "settings.chatWidth.default": "Domyślna",
+  "settings.chatWidth.full": "Pełna",
   "settings.motion.title": "Ruch",
   "settings.backgroundBlur.title": "Rozmycie tła",
   "settings.backgroundBlur.description":
@@ -449,13 +454,17 @@ export const messages = {
     "Pokazuj logo OpenBot i powitanie, gdy żaden status nie jest aktywny. Na ekranie z wycięciem przesuń wskaźnik na wycięcie, aby je zobaczyć.",
   "settings.notch.displays.title": "Pokazuj na dodatkowych ekranach",
   "settings.notch.displays.description": "Pokazuj Dynamic Island na podłączonych ekranach zewnętrznych.",
+  "settings.notch.position.title": "Położenie",
+  "settings.notch.position.description": "Przeciągnij wyspę w dowolne miejsce na ekranie.",
+  "settings.notch.position.reset": "Przywróć",
   "settings.notch.haptics.title": "Reakcja haptyczna",
   "settings.notch.haptics.description": "Używaj gładzika Force Touch do potwierdzania interakcji z Dynamic Island.",
   "settings.notch.servers.title": "Serwery",
   "settings.notch.servers.description": "Wybierz serwery, których elementy pokazuje wyspa.",
   "settings.notch.servers.later": "Pokazuj serwery dodane później",
   "settings.notch.size.title": "Rozmiar",
-  "settings.notch.size.description": "Na ekranie z wycięciem wyspa nigdy nie jest mniejsza niż wycięcie.",
+  "settings.notch.size.description":
+    "Na ekranie z wycięciem wyspa nigdy nie jest mniejsza niż wycięcie. Przy najmniejszej szerokości zostaje w wycięciu i pokazuje status dopiero po otwarciu.",
   "settings.notch.size.reset": "Przywróć domyślne",
   "settings.notch.size.width": "Szerokość",
   "settings.notch.size.height": "Wysokość",
@@ -495,6 +504,8 @@ export const messages = {
     "Przeciągnij, aby zmienić rozmiar doku nad innymi aplikacjami. W oknie głównym dok ma rozmiar interfejsu.",
   "settings.agentDock.autoHide.title": "Ukrywaj, gdy nieużywany",
   "settings.agentDock.autoHide.description": "Dok chowa się w krawędzi. Przesuń wskaźnik do krawędzi, aby go pokazać.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Dok chowa się w krawędzi. Przesuń wskaźnik do krawędzi, aby go pokazać. Przy obecnym wyborze w polu „Ekran” dok chowa się, gdy okno OpenBot jest na wierzchu, nawet jeśli ta opcja jest wyłączona.",
   "settings.agentDock.edgeStrip.title": "Pokazuj pasek przy krawędzi",
   "settings.agentDock.edgeStrip.description":
     "Cienki pasek zostaje tam, gdzie chowa się dok. Zbliż do niego wskaźnik, aby pokazać dok. Gdy agent o coś pyta, przez pasek przechodzi fala kolorów.",
@@ -1274,6 +1285,12 @@ export const messages = {
     "Ich kanały, przepływy rutyn, przepływy pracy i folder współdzielony też są kopiowane. Klucze API, logowania, konektory i historia czatów nie są kopiowane. Skonfiguruj je ponownie na drugim serwerze.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Ich kanały, przepływy rutyn i przepływy pracy też są kopiowane. Klucze API, logowania, konektory i historia czatów nie są kopiowane. Skonfiguruj je ponownie na drugim serwerze.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Ich kanały, przepływy rutyn, przepływy pracy i folder współdzielony też są kopiowane. Klucze API, logowania i konektory nie są kopiowane. Skonfiguruj je ponownie na drugim serwerze.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Ich kanały, przepływy rutyn i przepływy pracy też są kopiowane. Klucze API, logowania i konektory nie są kopiowane. Skonfiguruj je ponownie na drugim serwerze.",
+  "settings.transfer.copy.historyDescription":
+    "Czaty, wątki boczne i wiadomości z kanałów wraz z ich plikami. Wiadomości z kanałów od niewybranych agentów nie są kopiowane. Kopiowanie może potrwać dłużej.",
   "settings.transfer.copy.submit": {
     one: "Kopiuj {count} agenta",
     few: "Kopiuj {count} agentów",

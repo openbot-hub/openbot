@@ -80,6 +80,7 @@ import { headerFontOptions, navigationFonts } from "@/shared/lib/app-font";
 import { nativeSplash } from "@/shared/lib/native-splash";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { queryClient } from "@/shared/lib/query-client";
+import { installStorageCleanup } from "@/shared/lib/storage-cleanup";
 import { currentText, useText } from "@/shared/lib/text";
 import { untilForeground } from "@/shared/lib/until-foreground";
 import { SplashContentReadyContext, useSplashGate } from "@/shared/lib/use-splash-gate";
@@ -89,6 +90,7 @@ export const unstable_settings = {
 };
 
 installSupportLog();
+installStorageCleanup();
 installQuickActions();
 installShortcuts();
 installAssistant();

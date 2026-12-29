@@ -487,7 +487,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "No se pudieron cargar los límites de hilos de este servidor.",
   "server.settings.agentTaskLimit": "Hilos en paralelo por agente",
   "server.settings.agentTaskLimitDescription":
-    "Cuántos hilos puede ejecutar a la vez cada agente que no tiene un límite propio.",
+    "Cuántos hilos puede ejecutar a la vez cada agente que no tiene un límite propio. Con más de 8, un agente también puede iniciar más hilos por su cuenta.",
   "server.settings.agentTaskLimitDefault": "Predeterminado ({count})",
   "server.settings.agentLimit": "Agentes en este servidor",
   "server.settings.agentLimitDescription": {
@@ -974,7 +974,7 @@ export const messages = {
     "Usar el ratón, el teclado y la pantalla de este ordenador: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Rechazar",
   "server.computer.approve.allow": "Permitir",
-  "server.computer.approve.always": "Permitir siempre a este agente",
+  "server.computer.approve.always": "Permitir a este agente hasta que dejes de compartir",
   "server.settings.computerName": "Nombre del ordenador",
   "server.settings.computerNameDescription":
     "Los agentes usan este nombre para este ordenador. Todos los servidores con los que lo compartes ven el mismo nombre. Déjalo vacío para usar el nombre del sistema.",

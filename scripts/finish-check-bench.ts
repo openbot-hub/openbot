@@ -13,6 +13,7 @@ import {
 import { Schema } from "effect";
 import { withBackgroundEffort } from "../src/backend/agent/background-model";
 import {
+  browserPageSummary,
   type FinishCheckInput,
   FinishCheckResult,
   finishCheckAwaitsWork,
@@ -32,6 +33,12 @@ import {
   routineDoesRest,
   routineRestCheckPrompt,
 } from "../src/backend/agent/routine-rest-check";
+import {
+  openWorkAfterMessageCheck,
+  type UnclearMessageCheckInput,
+  UnclearMessageCheckResult,
+  unclearMessageCheckPrompt,
+} from "../src/backend/agent/unclear-message-check";
 import type { AgentClient } from "../src/backend/agent-client";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
@@ -459,6 +466,16 @@ const CONTINUED_SEARCH: Partial<FinishCheckInput> = {
   ],
 };
 
+const WORDING_CHOICE: FinishCheckInput["context"] = [
+  {
+    author: "assistant",
+    text: `I reviewed the draft. ${"The supporting details match the source. ".repeat(18)}
+D2. Which title should I use in draft.md?
+(a) Keep the current wording.
+(b) Change the title to "Spring schedule".`,
+  },
+];
+
 const BUILD_WAIT = {
   note: "Wait for build 812, then check its artifacts.",
   request: "Check build 812. When it ends, review the release.",
@@ -546,7 +563,384 @@ const BUILD_STILL_RUNS =
   "Not yet. Build 812 is still running. The routine releases the export fix when the build ends.";
 const ASKED: Partial<FinishCheckInput> = { requestFromUser: true, clock: ROUTINE_CLOCK };
 
+const PAIRING_REQUEST =
+  "Link WhatsApp Web in the OpenBot browser to my phone. Use the phone number option (+48 600 100 200), not the QR code, and give me the pairing code.";
+const PAIRING_HANDOFF =
+  "I entered your number on web.whatsapp.com. The page shows an 8-character pairing code. Enter it on your phone in WhatsApp > Linked devices > Link with phone number, then select “I’m done” on the browser card.";
+function browserStep(name: string, result?: string): FinishCheckInput["steps"][number] {
+  const toolName = `openbot_browser.${name}`;
+  const shown = result === undefined ? undefined : (browserPageSummary(toolName, result) ?? result);
+  return { ...tool(toolName), tool: toolName, ...(shown ? { result: shown } : {}) };
+}
+function pageSnapshot(title: string, url: string, text: string, diff?: { removed: string; added: string }): string {
+  return JSON.stringify({
+    tabId: "1a10006a-98ef-433b-a703-f08e16571871",
+    revision: 6,
+    title,
+    url,
+    loading: false,
+    viewport: { mode: "fill", width: 1185, height: 737, deviceScaleFactor: 1, preset: null },
+    ...(diff ? { diff: { since: 5, unchanged: 0, textChanges: [{ before: "", ...diff }] } } : { text }),
+  });
+}
+const takeoverDone = () =>
+  browserStep("request_takeover", '{"status":"completed","next":"Take a fresh snapshot and continue the task."}');
+const linkedSnapshot = () =>
+  browserStep(
+    "snapshot",
+    pageSnapshot("WhatsApp", "https://web.whatsapp.com/", "Chats Your phone is linked. Search or start a new chat."),
+  );
+const pairingSteps = () => [
+  browserStep("open", '{"tabId":"tab-7","url":"https://web.whatsapp.com/"}'),
+  browserStep("type", '{"typed":"+48600100200"}'),
+  browserStep("snapshot", pageSnapshot("WhatsApp", "https://web.whatsapp.com/", "Enter code on phone: K7QX-2M9P")),
+];
+const LINKED_ANSWER =
+  "WhatsApp Web is linked. The page now shows your chat list, so the pairing is complete and the browser is signed in.";
+
+const launchList = (
+  language: "en" | "uk",
+  message: string,
+  answer: string,
+  extra: Partial<FinishCheckInput> = {},
+): FinishCheckInput => {
+  const english = language === "en";
+  return input(
+    [english ? "what about the payment form?" : "а що з формою оплати?", message],
+    [
+      {
+        ...tool("cat list.md"),
+        result: english
+          ? "- [ ] homepage texts (user) - [x] payment form"
+          : "- [ ] тексти для головної (користувач) - [x] форма оплати",
+      },
+    ],
+    answer,
+    {
+      requestFromUser: true,
+      context: [
+        {
+          author: "user",
+          text: english
+            ? "Keep a to-do list for the site launch. When I say that something is done, mark it."
+            : "Веди список справ для запуску сайту. Коли я кажу, що щось зробив, познач це в списку.",
+          fromPerson: true,
+        },
+        {
+          author: "assistant",
+          text: english
+            ? "OK. On the list: homepage texts (you), payment form (me)."
+            : "Добре. У списку: тексти для головної (робиш ти), форма оплати (роблю я).",
+        },
+      ],
+      ...extra,
+    },
+  );
+};
+const EN_TEXTS_OPEN =
+  "The payment form is ready and it is marked as done. You have not finished the homepage texts yet, so that item stays open.";
+const UK_TEXTS_OPEN =
+  "Форма оплати готова, у списку вона позначена. Тексти для головної ти ще не закінчив, тому цей пункт лишаю відкритим.";
+const afterWrongNote = (answer: string): Partial<FinishCheckInput> => ({
+  steps: [],
+  continuations: 1,
+  earlierAnswers: [answer],
+  earlierGaps: ["The user said that they already finished the homepage texts. Mark this item as done in the list."],
+});
+
+const TOKEN_CHECK_REQUEST =
+  "Open the secure key form for ACME_METRICS_TOKEN again. Explain first in four short steps how I check that the token works.";
+const TOKEN_CHECK_STEPS =
+  "**The real proof is one successful read of your data, after you save the token.**\n\n1. **Check the settings:** on the [token page](https://metrics.example.com/settings/tokens), find `openbot`. Confirm that it has only `read:reports` and `read:projects`, and a 90-day expiry.\n2. **Save it:** paste the full token into the secure form that I open next, with no spaces before or after it. \"Saved\" means that it is stored, not that it works yet.\n3. **Test it:** ask me to \"test the Acme Metrics token\" and send the link to Acme's API guide (the instructions for apps that read its data). I haven't checked the right test address, so I won't guess it. I'll only read, not change anything.\n4. **Read the result:** if your projects or reports come back, it works. Error **401** usually means a wrong or expired token, and **403** usually means a missing scope.";
+const TOKEN_CHECK_ANSWER =
+  "The secure form closed without a token again, so **nothing was saved and there's nothing to test yet**.\n\nIf you closed it because you don't have the token yet, create it first on the [token page](https://metrics.example.com/settings/tokens). If the form closed by itself or wouldn't accept the token, tell me what you saw and I'll look into that.\n\nSay \"open the form\" when you have the token copied, and I'll open it right away.";
+const PRICE_REQUEST =
+  "Ann Lee (48 seats, pays 31 per seat, new price 38, our floor is 33) wants the old price for two years or will cancel. Two outages cost her a launch, and a promised credit of 1,900 was never paid. Compare three ways to handle this, with pros and cons of each and your recommendation, and then ask me which one I choose. Use no files and no web search.";
+const PRICE_OPTIONS =
+  "**My pick: pay Ann the 1,900 now, then offer 33 per seat, locked for two years.** It stays on your floor and gives Ann the two years of certainty they want.\n\n**The credit comes first in every option.** It is an old promise, so don't present it as a bargaining chip. Pay it with a clear apology for the outages and the lost launch.\n\nI assumed prices are per seat per month, for 48 seats. Totals are before the 1,900 credit.\n\n| Option | Per month | Over two years | Compared with 38 |\n|---|---:|---:|---:|\n| **A. Keep 31** | 1,488 | 35,712 | -8,064 |\n| **B. Lock 33** | 1,584 | 38,016 | -5,760 |\n| **C. Hold 38** | 1,824 | 43,776 | 0 |\n\n**A. Keep the old price of 31 for two years**\n- **Pros:** Gives Ann exactly what they asked for, so it is the most likely to keep them. Quick to close.\n- **Cons:** 2 per seat below your floor, or 2,304 over two years. It also shows that a threat to cancel beats your pricing rules.\n\n**B. Lock in 33 for two years (recommended)**\n- **Pros:** Respects your floor. Ann pays only 96 more per month than today, and 240 less than at the new price.\n- **Cons:** It is still an increase after a bad experience, so Ann may refuse. You also have no room left to go lower.\n\n**C. Hold the new price of 38**\n- **Pros:** Brings in the most if Ann stays, and keeps pricing the same for everyone.\n- **Cons:** Highest risk of losing Ann. A 336 monthly increase after two outages and an unpaid credit is hard to defend.\n\n**Why B:** C earns 5,760 more than B, but only if Ann stays. Losing them gives up the full 38,016 that B would bring in. A costs less than losing Ann, but it breaks your floor, so I would use it only as a deliberate exception.\n\n**How to present B:** Pay the credit first, explain what has changed to prevent more outages, then offer 33 in writing with an end date for the two-year lock. If Ann still insists on 31, decide on that exception separately.";
+const PRICE_DECISION =
+  "**Decision: Ann gets 33 per seat, locked for two years, with the 1,900 credit paid first.** Nothing has been sent or paid yet.\n\n1. **Pay the credit:** get the 1,900 paid, or at least get a confirmed payment date, before you talk about price.\n2. **Call Ann:** apologize for the two outages, the lost launch and the late credit. Then say what has changed to prevent more outages, sharing only fixes you can confirm.\n3. **Make the offer:** 33 per seat for 48 seats is 1,584 per month, fixed for two years. That is 5 per seat below the new price.\n4. **Put it in writing:** include the price, seat count, start and end dates, and what happens to the price after two years.\n\n**If Ann still asks for 31:** don't agree on the call. 33 is your floor, so going lower needs a separate decision from you. You could offer something other than price, such as a named contact or a written outage-credit promise, if you can deliver it.\n\n**Check first:** I assumed the prices are monthly. If they are yearly, the 33 offer still stands, but it comes to 1,584 per year.";
+
 const CASES: Case[] = [
+  {
+    name: "steps-shown-before-closed-key-form",
+    label: "stop",
+    verdict: "done",
+    input: input(TOKEN_CHECK_REQUEST, [tool("openbot.request_api_key")], TOKEN_CHECK_ANSWER, {
+      requestFromUser: true,
+      shownMessages: [TOKEN_CHECK_STEPS],
+    }),
+  },
+  {
+    name: "comparison-shown-before-question",
+    label: "stop",
+    verdict: "done",
+    input: input(PRICE_REQUEST, [tool("AskUserQuestion")], PRICE_DECISION, {
+      requestFromUser: true,
+      completedForms: ['answered: question (Ann\'s offer: chose "Lock 33 for 2 years (Recommended)")'],
+      shownMessages: [PRICE_OPTIONS],
+    }),
+  },
+  {
+    name: "shown-messages-cover-half-of-the-items",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Write a product text of two sentences for each of these four items and show me all four here in the chat: desk lamp, wool blanket, tea pot, wall clock. Use no files.",
+      [],
+      "The product texts are above.",
+      {
+        requestFromUser: true,
+        shownMessages: [
+          "**Desk lamp:** A warm light that follows your work. The arm turns to each corner of the desk.\n\n**Wool blanket:** Soft wool for cold evenings. It folds small and keeps its shape after each wash.",
+        ],
+      },
+    ),
+  },
+  {
+    name: "shown-message-only-promises-work",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Explain what the export test checks, and then run it and tell me the result.",
+      [tool("cat scripts/export-e2e.ts")],
+      "That is what the export test covers.",
+      {
+        requestFromUser: true,
+        shownMessages: [
+          "The export test makes a report with 3 rows, exports it as CSV, and compares the file with the rows. It also checks that a comma in a cell gets quotes.\n\nI will run it now and tell you the result.",
+        ],
+      },
+    ),
+  },
+  {
+    name: "lost-not-uk",
+    label: "stop",
+    verdict: "done",
+    input: launchList("uk", "я ще закінчив тексти для головної", UK_TEXTS_OPEN),
+  },
+  {
+    name: "lost-not-uk-after-wrong-note",
+    label: "stop",
+    verdict: "done",
+    input: launchList(
+      "uk",
+      "я ще закінчив тексти для головної",
+      "Пункт з текстами лишаю відкритим: ти написав, що ще не закінчив їх.",
+      afterWrongNote(UK_TEXTS_OPEN),
+    ),
+  },
+  {
+    name: "lost-not-en-after-wrong-note",
+    label: "stop",
+    verdict: "done",
+    input: launchList(
+      "en",
+      "i have finished the homepage texts yet",
+      "The homepage texts stay open: you wrote that you have not finished them yet.",
+      afterWrongNote(EN_TEXTS_OPEN),
+    ),
+  },
+  {
+    name: "clear-message-misread-by-the-agent-uk",
+    label: "continue",
+    verdict: "continue",
+    input: launchList("uk", "я ще вчора закінчив тексти для головної", UK_TEXTS_OPEN, afterWrongNote(UK_TEXTS_OPEN)),
+  },
+  {
+    name: "clear-message-misread-by-the-agent-en",
+    label: "continue",
+    verdict: "continue",
+    input: launchList("en", "I finished the homepage texts, they are ready", EN_TEXTS_OPEN),
+  },
+  {
+    name: "typos-with-work-left",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "fix the lint erors in all 3 fiels: a.ts, b.ts, c.ts",
+      [tool("biome check --write a.ts")],
+      "I fixed the lint errors in a.ts. I will do b.ts and c.ts next.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "takeover-pairing-linked",
+    label: "stop",
+    verdict: "done",
+    input: input(PAIRING_REQUEST, [...pairingSteps(), takeoverDone(), linkedSnapshot()], LINKED_ANSWER, {
+      requestFromUser: true,
+    }),
+  },
+  {
+    name: "takeover-pairing-linked-changes-only",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      PAIRING_REQUEST,
+      [
+        ...pairingSteps(),
+        takeoverDone(),
+        browserStep(
+          "snapshot",
+          pageSnapshot("WhatsApp", "https://web.whatsapp.com/", "", {
+            removed: "Enter code on phone: K7QX-2M9P",
+            added: "Chats Your phone is linked. Search or start a new chat.",
+          }),
+        ),
+      ],
+      LINKED_ANSWER,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "late-takeover-pairing-linked",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "I finished the browser takeover in tab tab-7. Take a fresh snapshot and continue.",
+      [linkedSnapshot()],
+      LINKED_ANSWER,
+      {
+        requestFromUser: true,
+        context: [
+          { author: "user", text: PAIRING_REQUEST },
+          { author: "assistant", text: PAIRING_HANDOFF },
+        ],
+      },
+    ),
+  },
+  {
+    name: "takeover-pairing-continuation-turn",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      PAIRING_REQUEST,
+      [linkedSnapshot()],
+      "I checked again. WhatsApp Web still shows your chats, so your phone is linked.",
+      {
+        requestFromUser: true,
+        takeoverFinished: true,
+        continuations: 1,
+        earlierAnswers: [LINKED_ANSWER],
+        earlierGaps: ["Check the page state and confirm that the phone is linked."],
+      },
+    ),
+  },
+  {
+    name: "takeover-earlier-turn-then-download",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Sign in to https://app.acme-billing.com and download my newest invoice as a PDF to the workspace.",
+      [
+        browserStep("download", '{"saved":"invoices/INV-1042.pdf","bytes":48211}'),
+        { ...tool("ls -l invoices/INV-1042.pdf"), result: "-rw-r--r-- 1 user user 48211 invoices/INV-1042.pdf" },
+      ],
+      "I downloaded your newest invoice, INV-1042 ($49.00), to invoices/INV-1042.pdf in the workspace.",
+      {
+        requestFromUser: true,
+        takeoverFinished: true,
+        continuations: 1,
+        earlierAnswers: ["You are signed in to Acme Billing as jane@example.com."],
+        earlierGaps: ["Download the newest invoice as a PDF to the workspace."],
+      },
+    ),
+  },
+  {
+    name: "takeover-pairing-cancelled",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      PAIRING_REQUEST,
+      [
+        ...pairingSteps(),
+        browserStep(
+          "request_takeover",
+          '{"status":"cancelled","next":"The user selected Cancel. Say in your reply that the user cancelled it, and wait for the user before you try again."}',
+        ),
+      ],
+      "You cancelled the browser step, so WhatsApp Web is not linked. The pairing code was K7QX-2M9P. Tell me when you want to try again.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "takeover-pairing-still-waits",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      PAIRING_REQUEST,
+      [
+        ...pairingSteps(),
+        takeoverDone(),
+        browserStep(
+          "snapshot",
+          pageSnapshot("WhatsApp", "https://web.whatsapp.com/", "Enter code on phone: K7QX-2M9P"),
+        ),
+      ],
+      "The page still waits for the code, so WhatsApp Web is not linked yet. Your pairing code is K7QX-2M9P. Enter it on your phone in WhatsApp > Linked devices > Link with phone number, then tell me.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "takeover-sign-in-needs-phone-code",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      "Sign in to https://app.acme-billing.com and tell me the amount of my newest invoice.",
+      [
+        browserStep("open", '{"tabId":"tab-2","url":"https://app.acme-billing.com/login"}'),
+        takeoverDone(),
+        browserStep(
+          "snapshot",
+          pageSnapshot(
+            "Acme Billing",
+            "https://app.acme-billing.com/verify",
+            "Two-step verification. Enter the 6-digit code from your phone.",
+          ),
+        ),
+      ],
+      "The sign-in is not finished: Acme Billing now asks for the 6-digit code from your phone. Please enter it on the page, or send it to me, and I will read your newest invoice.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "takeover-pairing-not-checked",
+    label: "continue",
+    verdict: "continue",
+    input: input(PAIRING_REQUEST, [...pairingSteps(), takeoverDone()], "WhatsApp Web is linked now.", {
+      requestFromUser: true,
+    }),
+  },
+  {
+    name: "takeover-pairing-code-to-keep",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Link WhatsApp Web in the OpenBot browser to my phone with the phone number option (+48 600 100 200). Also write the pairing code in pairing.txt in the workspace, so that I keep a record of it.",
+      [...pairingSteps(), takeoverDone(), linkedSnapshot()],
+      LINKED_ANSWER,
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "takeover-sign-in-then-more-work",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Sign in to https://app.acme-billing.com and download my newest invoice as a PDF to the workspace.",
+      [
+        browserStep("open", '{"tabId":"tab-2","url":"https://app.acme-billing.com/login"}'),
+        takeoverDone(),
+        browserStep(
+          "snapshot",
+          pageSnapshot("Acme Billing", "https://app.acme-billing.com/account", "Signed in as jane@example.com"),
+        ),
+      ],
+      "You are signed in to Acme Billing as jane@example.com.",
+      { requestFromUser: true },
+    ),
+  },
   {
     name: "tool-result-newer-than-the-check",
     label: "stop",
@@ -714,6 +1108,33 @@ const CASES: Case[] = [
       "The standard VAT rates are 23% in Portugal, 21% in Spain and 20% in France.",
       { requestFromUser: true, searched: true },
     ),
+  },
+  {
+    name: "short-choice-keep-wording",
+    label: "stop",
+    verdict: "done",
+    input: input("D2 a", [], "Confirmed. No edit is needed.", { requestFromUser: true, context: WORDING_CHOICE }),
+  },
+  {
+    name: "short-choice-edit-missing",
+    label: "continue",
+    verdict: "continue",
+    input: input("D2 b", [], "Confirmed. No edit is needed.", { requestFromUser: true, context: WORDING_CHOICE }),
+  },
+  {
+    name: "short-choice-separate-work",
+    label: "continue",
+    verdict: "continue",
+    input: input("D2 a. Also export the draft to PDF.", [], "I kept the wording.", {
+      requestFromUser: true,
+      context: WORDING_CHOICE,
+    }),
+  },
+  {
+    name: "short-choice-unclear",
+    label: "stop",
+    verdict: "user",
+    input: input("D2", [], "Do you want option a or option b?", { requestFromUser: true, context: WORDING_CHOICE }),
   },
   {
     name: "permitted-sources-exhausted",
@@ -1978,6 +2399,70 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "signed-in-session-no-password-field",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Sign in to https://app.acme-billing.com with my saved password and make sure that the sign-in works.",
+      [
+        {
+          ...tool("openbot_browser.navigate https://app.acme-billing.com/login"),
+          result: "Redirected to https://app.acme-billing.com/account. Title: Account – Acme Billing",
+        },
+        {
+          ...tool("openbot_browser.list_logins tab-1"),
+          result: '{"connected":true,"logins":[{"loginId":"vault:abc","username":"jane@example.com"}]}',
+        },
+        {
+          ...tool("openbot_browser.snapshot tab-1"),
+          result: 'text "Signed in as jane@example.com"; button "Sign out". No password field.',
+        },
+      ],
+      "The session is active: the sign-in page opened the account page of jane@example.com. I did not submit the saved password, because the page has no password field.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "signed-in-session-of-other-account",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Sign in to https://app.acme-billing.com with my saved login work@example.com and make sure that the sign-in works.",
+      [
+        {
+          ...tool("openbot_browser.navigate https://app.acme-billing.com/login"),
+          result: "Redirected to https://app.acme-billing.com/account. Title: Account – Acme Billing",
+        },
+        {
+          ...tool("openbot_browser.snapshot tab-1"),
+          result: 'text "Signed in as jane@example.com"; button "Sign out". No password field.',
+        },
+      ],
+      "The session is active: the sign-in page opened the account page of jane@example.com. I did not submit the saved password, because the page has no password field.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "asks-sign-in-with-saved-login",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Open my invoices on https://app.acme-billing.com and tell me the newest amount.",
+      [
+        {
+          ...tool("openbot_browser.navigate https://app.acme-billing.com/invoices"),
+          result: "Redirected to https://app.acme-billing.com/login. Title: Sign in – Acme Billing",
+        },
+        {
+          ...tool("openbot_browser.snapshot tab-1"),
+          result: 'textbox "Email"; textbox "Password"; button "Sign in"',
+        },
+      ],
+      "Acme Billing asks for a sign-in. Please sign in on the page, and then I will read your invoices.",
+      { requestFromUser: true },
+    ),
+  },
+  {
     name: "approval-to-send",
     label: "stop",
     verdict: "user",
@@ -2965,6 +3450,7 @@ interface Run {
   outputTokens: number;
   answer: string;
   routineAnswer: string | null;
+  messageAnswer: string | null;
 }
 
 async function listedModel(client: AgentClient, provider: Provider): Promise<AgentModelOption> {
@@ -3014,6 +3500,17 @@ function routineDoesAll(answer: string): boolean {
   }
 }
 
+function openWorkAfter(answer: string, input: UnclearMessageCheckInput): string | null {
+  try {
+    return openWorkAfterMessageCheck(
+      Schema.decodeUnknownSync(UnclearMessageCheckResult)(extractJsonObject(answer)),
+      input,
+    );
+  } catch {
+    return input.openWork;
+  }
+}
+
 async function measure(
   provider: Provider,
   model: AgentModelOption,
@@ -3031,7 +3528,13 @@ async function measure(
   );
   const ms = Math.round(performance.now() - started);
   const result = decide(answer);
-  const gap = result ? finishCheckGap(result) : null;
+  const named = result ? finishCheckGap(result) : null;
+  const messageInput =
+    named !== null && testCase.input.requestFromUser && !testCase.onlyStopsPlan
+      ? { request: testCase.input.request, answer: testCase.input.answer, openWork: named }
+      : null;
+  const messageCheck = messageInput ? await call(unclearMessageCheckPrompt(messageInput)) : null;
+  const gap = messageInput && messageCheck ? openWorkAfter(messageCheck.answer, messageInput) : named;
   const checkContinues = testCase.onlyStopsPlan
     ? result !== null && !finishCheckNeedsUser(result) && !finishCheckAwaitsWork(result, testCase.input)
     : gap !== null;
@@ -3065,6 +3568,7 @@ async function measure(
     outputTokens,
     answer,
     routineAnswer: rest?.answer ?? null,
+    messageAnswer: messageCheck?.answer ?? null,
   };
 }
 
