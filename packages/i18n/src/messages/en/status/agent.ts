@@ -4,6 +4,14 @@ export const messages = defineMessages("status.agent", {
   "status.agent.followUpsFailedTitle": "Fix the checks on {pull}",
   "status.agent.followUpsFailedReason": "A GitHub check failed on the latest commit.",
   "status.agent.followUpsMeetingReason": "With {people}",
+  "status.agent.mcpAppSignInPage":
+    "{name} on ChatGPT asks you to sign in again. [Reconnect on ChatGPT]({url}), then choose Continue.",
+  "status.agent.mcpAppPermissionsPage":
+    "{name} on ChatGPT needs more permissions for this request. [Reconnect on ChatGPT]({url}), then choose Continue.",
+  "status.agent.mcpAppConnectPage":
+    "{name} is not connected on ChatGPT. [Connect on ChatGPT]({url}), then choose Continue.",
+  "status.agent.mcpAppStillRefused":
+    "ChatGPT still refuses {name} after the last try. {detail} If you already did this, choose Don't sign in.",
   "status.agent.mcpSignInPage": "{name} asks you to sign in on `{address}`. [Sign in]({url}), then choose Continue.",
   "status.agent.mcpSignInPageDoneDetail": "The agent tries the request again.",
   "status.agent.mcpSignInPageDecline": "Don't sign in",
@@ -14,6 +22,7 @@ export const messages = defineMessages("status.agent", {
   "status.agent.mcpConsentAllowOnceDetail": "Allow this {name} request.",
   "status.agent.mcpConsentAllowAlways": "Always allow",
   "status.agent.mcpConsentAllowAlwaysDetail": "Remember this access for future {name} requests.",
+  "status.agent.mcpConsentAllowAlwaysToolDetail": "Don't ask again for this tool. Other {name} tools can still ask.",
   "status.agent.mcpConsentDecline": "Don't allow",
   "status.agent.mcpConsentDeclineDetail": "Keep access blocked.",
   "status.agent.planApprovalHeader": "Plan approval",
@@ -29,6 +38,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.modelSwitchedForLimit": "Usage limit reached. Switched to {model}.",
   "status.agent.modelSwitchedForLimitStartedWork":
     "Usage limit reached after the work started, so it continued on {model}, the first available model in the backup order.",
+  "status.agent.modelSwitchedForLowUsage": "{previous} has {percent}% or less usage left. Switched to {model}.",
+  "status.agent.modelReturnedWithoutBackup": "No backup model is ready. Switched back to {model}.",
   "status.agent.modelReturnedAfterLimit": "Usage limit ended. Switched back to {model}.",
   "status.agent.modelTriedAfterLimit":
     "Switched back to {model} to try it again. The provider did not show if the usage limit ended.",
@@ -41,11 +52,52 @@ export const messages = defineMessages("status.agent", {
     "Skipped: the last run waits for free capacity on the computer that runs OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Skipped: the last run waits for the provider to start",
   "status.agent.routineSkippedUsageLimit": "Skipped: usage limit reached",
+  "status.agent.routineSkippedTooLate": "Skipped: the next time slot came before this run could start",
   "status.agent.routineSkippedNotRunning": "Skipped: OpenBot was not running",
+  "status.agent.routineSkippedFailures": "Skipped: the last runs failed, so OpenBot runs this routine less often",
+  "status.agent.routinePausedNotice": "OpenBot paused the routine “{name}” because its runs kept failing.",
+  "status.agent.routinePausedAlert": "OpenBot paused a routine because its runs kept failing.",
+  "status.agent.routinePausedHold": "OpenBot paused this routine because its runs kept failing.",
+  "status.agent.routineSlowedHold": "OpenBot runs this routine less often because its last runs failed.",
+  "status.agent.routineSlowedNext": "Next run: {time}.",
+  "status.agent.routineCauseSignIn": "The AI provider needs you to sign in again.",
+  "status.agent.routineCauseBilling": "The AI provider account has no credits or no active plan.",
+  "status.agent.routineCauseModel": "The AI model is not available.",
+  "status.agent.routineCauseTemporary": "The AI provider did not answer, or its usage limit was reached.",
+  "status.agent.routineCauseReported": "The agent reported that it could not finish the task.",
+  "status.agent.routineCauseOther": "The run history shows the last error.",
+  "status.agent.routineFixSignIn": "Sign in, and OpenBot starts the routine again.",
+  "status.agent.routineFixModel": "Choose another provider or model, and OpenBot starts the routine again.",
+  "status.agent.routineFixOpen": "Open the routine, fix the problem, and turn the routine on again.",
+  "status.agent.routineFixResume": "Turn the routine on again when the provider works.",
+  "status.agent.routineActionSignIn": "Sign in",
+  "status.agent.routineActionModel": "Change model",
+  "status.agent.routineActionOpen": "Open routine",
+  "status.agent.routineActionResume": "Turn on again",
   "status.agent.modelSwitchedForError": "Provider error. Switched to {model}.",
+  "status.agent.modelSwitchedForErrorReason": "Switched to {model} after a provider error: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "The model's reply was longer than its output limit three times.",
+  "status.agent.modelSwitchCauseContextFull":
+    "This chat filled the model's context window, so the model had no room left to answer.",
+  "status.agent.modelSwitchCauseStalled": "{provider} stopped responding.",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} lost its connection.",
+  "status.agent.modelSwitchCauseGeminiLimit":
+    "Gemini refused the request because a rate limit or the plan's quota is reached.",
+  "status.agent.modelSwitchCauseGeminiKeyLimit":
+    "Gemini refused the request because your saved Gemini API key reached a rate limit or its quota.",
+  "status.agent.modelSwitchCauseGeminiCapacity": "Google had no free capacity for the previous model.",
+  "status.agent.modelSwitchCauseGeminiModelUnavailable": "Gemini could not use the previous model.",
+  "status.agent.modelSwitchCauseGeminiServiceFailure": "Google's Gemini service did not complete the request.",
+  "status.agent.modelSwitchCauseGeminiSignInRefused": "Google did not accept the Gemini sign-in for this request.",
+  "status.agent.modelSwitchCauseGeminiKeyRefused": "Gemini refused the saved API key.",
+  "status.agent.modelSwitchCauseGeminiVerification": "Google must verify your account before Gemini can answer.",
+  "status.agent.modelSwitchCauseGeminiLocation":
+    "Google does not let Gemini work from the network location of the computer that runs this agent.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} ended the turn with no answer. Switched to {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} has no credits left. Switched to {model}. To use it again, add credits and then select it.",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google disabled this Google account for Gemini. Switched to {model}. To ask Google to enable the account again: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Google says that your account cannot use {previous}. Switched to {model}. To try it again, select it.",
   "status.agent.modelReturnedAfterError": "Switched back to {model} after the provider error.",
@@ -121,6 +173,8 @@ export const messages = defineMessages("status.agent", {
     "Move {agents} to the browser profile {profile}. They get its sign-ins and cookies. Their open tabs close.",
   "status.agent.commitCoAuthorOff": "Stop adding OpenBot as a co-author to the commits of all agents.",
   "status.agent.commitCoAuthorOn": "Add OpenBot as a co-author to the commits of all agents again.",
+  "status.agent.whatsappReadOnly":
+    "Make {place} read only on the WhatsApp number {number}. OpenBot keeps reading it, but no longer posts or answers there.",
   "status.agent.browserProfileNew":
     "Make the new browser profile {profile} and move {agents} to it. It has no sign-ins. Their open tabs close.",
   "status.agent.browserProfileShared":
@@ -249,6 +303,9 @@ export const messages = defineMessages("status.agent", {
   "status.agent.browserActing": "Using the web page…",
   "status.agent.browserPaying": "Sending the payment…",
   "status.agent.browserReviewing": "Reviewing the web page…",
+  "status.agent.sharedComputerWaiting": "Waiting for {computer}. If it asks, allow the action there.",
+  "status.agent.nextStepWaiting": "Waiting before the next step…",
+  "status.agent.thinkingAgain": "Thinking it through…",
   "status.agent.memoriesSearching": "Searching its memories…",
   "status.agent.chatsSearching": "Searching its past chats…",
   "status.agent.memoriesSearched": {
@@ -275,7 +332,12 @@ export const messages = defineMessages("status.agent", {
   "status.agent.agentCoordinating": "Coordinating with another agent…",
   "status.agent.agentResponseReviewing": "Reviewing the other agent’s response…",
   "status.agent.commandRunningUnnamed": "Running a command…",
+  "status.agent.stepsRunning": { one: "Running {count} step…", other: "Running {count} steps…" },
   "status.agent.toolStepWorking": "Working through the next tool-assisted step…",
+  "status.agent.toolsFinding": "Looking for the right tool…",
+  "status.agent.toolsReading": "Reading how to use the tools…",
+  "status.agent.toolUsing": "Using the tool “{tool}”…",
+  "status.agent.appToolUsing": "Using “{tool}” in {app}…",
   "status.agent.webSearching": "Searching the web for “{query}”…",
   "status.agent.urlFetching": "Visiting {host}…",
   "status.agent.fileReading": "Reading the file {name}…",
@@ -308,6 +370,7 @@ export const messages = defineMessages("status.agent", {
   "status.agent.vaultAdded": "Saved to Vault: {name}",
   "status.agent.vaultUpdated": "Changed in Vault: {name}",
   "status.agent.vaultDeleted": "Deleted from Vault: {name}",
+  "status.agent.vaultPasswordNotSaved": "Password not saved to Vault: {name}",
   "status.agent.vaultSave": "Save to Vault",
   "status.agent.apiKeyScope.label": "Save for",
   "status.agent.apiKeyScope.vault": "All agents (Vault)",
@@ -344,6 +407,17 @@ export const messages = defineMessages("status.agent", {
   "status.agent.planContinues": "The plan has open steps. The agent continues ({current} of {limit}).",
   "status.agent.planStopped": "The agent stopped with open steps in its plan. Send a message to continue.",
   "status.agent.turnStopped": "The agent stopped.",
+  "status.agent.turnStoppedVideo":
+    "The agent stopped, but the video that it started does not stop. It uses {credits} credits and shows in this chat when it is ready.",
+  "status.agent.turnStoppedImage":
+    "The agent stopped, but the image that it started does not stop. It uses {credits} credits and shows in this chat when it is ready.",
+  "status.agent.turnStoppedMedia":
+    "The agent stopped, but the {files} videos and images that it started do not stop. They use {credits} credits and show in this chat when they are ready.",
+  "status.agent.turnStoppedMediaNotMade":
+    "The agent stopped. A video or image that it started was not made and used no credits.",
+  "status.agent.turnStoppedMediaMissing":
+    "The agent stopped. OpenBot could not get a video or image that it started. {reason}",
+  "status.agent.turnStoppedMediaPart": "{detail} OpenBot did not get another video or image that it started.",
   "status.agent.restartStopped": "OpenBot restarted before the agent finished. Send a message to continue.",
   "status.agent.restartContinues": "OpenBot restarted before the agent finished. The agent continues.",
   "status.agent.continuationLimitReached":

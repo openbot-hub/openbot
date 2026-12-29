@@ -85,7 +85,7 @@ export const messages = {
   "followUps.approvalUnconfirmed": "Ik kon niet op tijd bevestigen dat {person} ‘{subject}’ had goedgekeurd.",
   "followUps.next": "Volgende controle · {time}",
   "followUps.watchAgain": "Weer volgen",
-  "followUps.pending": "Wachten op controle · {total}",
+  "followUps.pending": "Berichten die je agent nog controleert · {total}",
   "followUps.provider": "Het model kon de controle niet afronden. OpenBot probeert het later opnieuw.",
   "followUps.capacity": "Wachten op een beschikbare agent.",
   "followUps.budget": "De dagelijkse limiet voor controles is bereikt. De controles worden morgen hervat.",
@@ -158,6 +158,7 @@ export const messages = {
   "followUps.reserveUnknown":
     "De aanbieder meldt niet hoeveel tegoed er nog is. Stel de reserve in op 0% om controles toe te staan.",
   "followUps.modelPause": "Kies opnieuw de agent en het model om de controles te hervatten.",
+  "followUps.selectAgain": "Kies opnieuw",
   "followUps.reviewFailed": "Het model kon deze controle niet afronden.",
   "followUps.conflict": "Overlappende afspraken",
   "followUps.conflictTiming": "Je afspraak begint om {meeting}. Je komt om {arrival} aan.",

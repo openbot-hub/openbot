@@ -149,8 +149,11 @@ scenario creates a real boat VM. Then, from the
 repository root:
 
 ```bash
-bun scripts/stripe-flows-e2e.ts --api http://127.0.0.1:<port> [scenario ...]
+bun scripts/stripe-flows-e2e.ts --api http://127.0.0.1:<port> [--sales-facts] [scenario ...]
 ```
+
+The sales fact checks run only with `--sales-facts`. Pass it when the Worker has an OpenPanel client: a
+payment with no sales fact then fails the scenario. Without the flag the report shows `SKIP`.
 
 The `promotion-link` scenario makes a coupon with two promotion codes in the sandbox and checks the
 Checkout pages of a discount link (`?promo=CODE`): an active code is applied, and a code that does not
@@ -225,6 +228,11 @@ Some pages use a card that a designer made in Figma and exported as a PNG. The f
 | Page | File |
 | --- | --- |
 | `/news/<slug>`, `/providers/<slug>` | `social/news/<slug>.png`, `social/providers/<slug>.png` (1200×630) |
+| `/guides/<slug>` with a designed card | `social/guides/<slug>.png` (1200×630) |
+| `/`, `/guides`, `/brand`, `/changelog`, `/contact`, `/download` | `social/home.png` (`/`), `social/<page>.png` (1600×900) |
+| The 404 page | `social/404.png` (1600×900) |
+| `/marketplace/agents/<id>` of an OpenBot agent | `social/marketplace/agents/<id>.png` (1200×630) |
+| `/marketplace/skills/<slug>` of an OpenBot skill | `social/marketplace/skills/<slug>.png` (1200×630) |
 | `/cla` | `social/cla.png` (1600×900) |
 | `/credits` | `social/credits.png` (1600×900) |
 | An agent page with no card of its own | `social/marketplace-agent.png` (1600×900) |
@@ -232,8 +240,10 @@ Some pages use a card that a designer made in Figma and exported as a PNG. The f
 | `/plugins/<slug>` with an official logo | `social/plugins/<slug>.png` (1200×630) |
 | Any other `/plugins/<slug>` | `social/plugins/marketplace-bg-NN.png` (1200×630) |
 
-An article of `news` or `providers` that has no file in `ARTICLE_SOCIAL_CARDS` keeps its drawn card
-from `content-art/`. To add a plugin logo card, add the PNG and the slug in
+An article of `guides`, `news` or `providers` that is not in `ARTICLE_SOCIAL_CARDS` keeps its drawn
+card from `content-art/`. A marketplace listing uses the card in `MARKETPLACE_AGENT_CARD_IDS` or
+`MARKETPLACE_SKILL_CARD_SLUGS` first, then its uploaded card, then the shared card. To add a plugin
+logo card, add the PNG and the slug in
 `PLUGIN_LOGO_CARD_SLUGS`. A plugin with no logo card gets card `hash(slug) % 40 + 1`, where the hash
 is 32-bit FNV-1a, so a plugin always has the same card. The share card of a published agent is not
 here: the desktop app draws it (see [Agent templates](../../docs/architecture/agents.md#agent-templates)).
@@ -306,6 +316,12 @@ registered server before it sends the notice. The table stores the server ID, ow
 number of attempts and status. An `accepted` status means the mail service accepted the message.
 An `unknown` status means the service might have accepted it. Do not retry an uncertain send.
 If the Worker cannot check the suppression list, it leaves the notice pending until the next check.
+
+The emails about a failed renewal payment use `billing_payment_reminders`: one row for each
+subscription, with its next email (`stage`) and the time to send it. The Worker claims the row before
+each send, so two checks send one email. `read_at` is the time of the last Stripe read: an older read
+that ends later does not change the row. It tries one email up to three times and does not retry an
+uncertain send. The Worker needs migration `0118_billing_payment_reminders.sql` before it starts.
 
 License emails (the first payment, a failed renewal payment, and the end of a license) go from
 `EMAIL_LICENSE_FROM`. The SMTP account must be allowed to send as that address: on Private Email,
@@ -552,6 +568,11 @@ to `LANDING`. The more specific Cloudflare routes serve static files directly. T
 route takes precedence over `/app*`. A query string on `/app` stays in the browser. The browser
 continues to use the same origin for its session cookie and `/api/browser/*` requests.
 
+Cloudflare applies the one-year cache rule in `_headers` to each path under `/app-assets/assets/`, also
+to a 404. During a deployment, a location can serve the new page before its new files. Thus
+`apps/web/worker.ts` answers each request that has no file with a 404 and `no-store`, so a browser
+does not keep the failure. Requests for files that exist do not run this Worker.
+
 The production account build uses `@openbot/i18n/source-english` for API messages. It excludes
 the browser translation loader from the server router. The landing site and browser app keep
 the translated catalogs. The combined development server keeps its normal language settings.
@@ -573,6 +594,11 @@ password. Use it to check the signed-out screen. Use the local development serve
 CI checks the files in each commit since the last deployment of each Worker. It includes reverted
 changes so that a late job cannot publish them again. If the deployment is older than the 64 commits
 in the checkout, CI publishes that Worker. It skips newer deployments.
+A change of a file in `packages/`, `patches/` or `vendor/` publishes all Workers. The exception is
+the source that the account, objects, email relay and site router Workers never load. The list is in
+`scripts/cloudflare-api-packages.ts`. The account build and `scripts/cloudflare-objects-e2e.ts` fail
+when one of these Workers starts to load a file on the list.
+
 The first deployment needs the existing account Worker. CI publishes the
 site first, then the static app, then the account Worker with its new site binding. Keep the
 site and app routes in place when you roll back an individual deployment. To roll back the first
@@ -597,6 +623,32 @@ Before a site or browser app deployment, CI runs `scripts/keep-previous-assets.t
 previous code files for 24 hours so an open tab can still load them. Each deployment keeps its
 own list at `/asset-history.json` or `/app-assets/asset-history.json`. If a file is missing,
 the browser can reload the page to get the new code.
+
+### Hold a Worker after a rollback
+
+CI cannot see that you rolled back a Worker. Without a hold, the next push to `main` can deploy the
+bad code again. The GitHub repository variable `CLOUDFLARE_DEPLOY_HOLD` stops this. Its value is a
+list of Worker names with a space or a comma between them. With no variable, or an empty one, CI
+deploys as usual.
+
+1. Set the hold: `gh variable set CLOUDFLARE_DEPLOY_HOLD --body "openbot-auth-api"`.
+2. Wait until the `Deploy Cloudflare production` job that runs now is complete. It does not read the new value.
+3. Roll back the Worker.
+4. Make sure that the next deploy job shows the warning `Cloudflare deploy hold`.
+5. When the fix is ready, clear the hold: `gh variable delete CLOUDFLARE_DEPLOY_HOLD`. Then merge the
+   fix. That push deploys all changes since the version that you rolled back to. If the fix is already
+   on `main`, the next push deploys it.
+
+| Name in the variable | CI skips |
+| --- | --- |
+| `openbot-auth-api`, `openbot-auth-api-objects`, `openbot-email-relay` or `openbot-site-router` | All four Workers and the D1 migrations. They share one build and one set of migrations |
+| `openbot-landing` | The public site |
+| `openbot-web` | The browser app |
+
+The public site and the browser app call the account Worker. If new pages need a method that the
+older account Worker does not have, hold all three: `openbot-auth-api openbot-landing openbot-web`. An
+unknown name stops the deploy job with an error, and CI deploys nothing. The hold applies only to CI:
+`bun run api:deploy` and `wrangler deploy` do not read it.
 
 ## Hosted sites
 

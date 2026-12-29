@@ -3,10 +3,16 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type QueueDeliveryStatus } from "@openbot/contracts/ipc";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { sourceText } from "@openbot/i18n/source";
 import type { AgentClient } from "../src/backend/agent-client";
-import { installFakeAgent, readJsonl, startThread, stopClients } from "./provider-fakes/host";
+import {
+  idleAgentBrowser,
+  installFakeAgent,
+  readJsonl,
+  startThread,
+  stopClients,
+  writeProviderReport,
+} from "./provider-fakes/host";
 
 const out = resolve(import.meta.dirname, "../.openbot-build/acp-provider-exit-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-provider-exit-"));
@@ -24,29 +30,6 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { WORKSPACE_ONLY_HINT } = await import("../src/backend/process-confinement");
 const { requireProviderDriver } = await import("../src/backend/provider-drivers");
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  prepareSecret: unused,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
 
 async function run(
   scenario:
@@ -91,7 +74,7 @@ async function run(
   const agents = new AgentService({
     store,
     mailbox,
-    browser,
+    browser: idleAgentBrowser,
     providerAccounts,
     preferredProvider: provider,
     offProviders: AGENT_PROVIDERS.filter((id) => id !== provider && !(second && id === "grok")),
@@ -157,6 +140,96 @@ async function run(
   }
 }
 
+async function smallContext() {
+  const home = join(root, "small-context");
+  const userData = join(home, "user-data");
+  const log = join(home, "requests.jsonl");
+  const hermes = join(home, "hermes");
+  process.env.OPENBOT_HERMES_PATH = hermes;
+  await installFakeAgent(hermes, "acp-provider-exit", {
+    FAKE_LOG: log,
+    FAKE_AGENTS_ROOT: join(home, "OpenBot", "Agents"),
+    FAKE_SCENARIO: "small-context",
+  });
+  const refusals = async () =>
+    (await readJsonl<{ event: string }>(log)).filter((item) => item.event === "refused").length;
+
+  async function withAgents<T>(
+    use: (session: {
+      agents: InstanceType<typeof AgentService>;
+      errorsOverAnyChat: string[];
+      settled(index: number): Promise<QueueDeliveryStatus>;
+      hermesRow(): { state: string | undefined; message: string | null | undefined };
+    }) => Promise<T>,
+  ): Promise<T> {
+    const database = new OpenBotDatabase(userData);
+    const store = new AgentStore(userData, home, database);
+    const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+    const agents = new AgentService({
+      store,
+      mailbox,
+      browser: idleAgentBrowser,
+      preferredProvider: "hermes",
+      offProviders: AGENT_PROVIDERS.filter((id) => id !== "hermes"),
+    });
+    const errorsOverAnyChat: string[] = [];
+    agents.on("event", (event) => {
+      if (event.type === "error" && !event.agentId) errorsOverAnyChat.push(event.code);
+    });
+    const settled = async (index: number) => {
+      const deadline = Date.now() + 30_000;
+      for (;;) {
+        const agent = agents.listAgents()[0];
+        const delivery = agent ? mailbox.listQueue(agent.id).deliveries[index] : undefined;
+        if (delivery && ["completed", "failed", "interrupted"].includes(delivery.status)) return delivery.status;
+        if (Date.now() > deadline) throw new Error(`Hermes delivery ${index} did not finish.`);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    };
+    const hermesRow = () => {
+      const row = agents.getStatus().providers?.find((candidate) => candidate.id === "hermes");
+      return { state: row?.state, message: row?.message };
+    };
+    try {
+      await runCauseEffect(agents.initialize());
+      return await use({ agents, errorsOverAnyChat, settled, hermesRow });
+    } finally {
+      await runCauseEffect(agents.stop());
+      database.close();
+    }
+  }
+
+  await withAgents(async ({ agents, settled }) => {
+    await runCauseEffect(
+      agents.createAgent({
+        name: "Context check",
+        description: "Checks a small Hermes model.",
+        avatarSeed: "context-check",
+        avatarHue: null,
+        initialMessage: "Check once.",
+      }),
+    );
+    assert.equal(await settled(0), "completed");
+  });
+  await writeFile(`${log}.small-context`, "");
+  return withAgents(async ({ agents, errorsOverAnyChat, settled, hermesRow }) => {
+    const agentId = agents.listAgents()[0]?.id;
+    assert.ok(agentId);
+    const atStart = { ...hermesRow(), refusals: await refusals(), errors: [...errorsOverAnyChat] };
+    for (let check = 0; check < 3; check += 1) await runCauseEffect(agents.refreshProviders({ automatic: true }));
+    const afterChecks = { refusals: await refusals(), errors: [...errorsOverAnyChat] };
+    const refused = await runCauseEffect(agents.sendMessage({ agentId, text: "Still small." })).then(
+      () => null,
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+    const whileSmall = { refused, refusals: await refusals(), errors: [...errorsOverAnyChat] };
+    await rm(`${log}.small-context`);
+    await runCauseEffect(agents.sendMessage({ agentId, text: "Fixed." }));
+    const afterFix = { delivery: await settled(1), ...hermesRow(), errors: [...errorsOverAnyChat] };
+    return { atStart, afterChecks, whileSmall, afterFix };
+  });
+}
+
 async function openFailure(scenario: "always" | "denied", workspaceOnly: boolean): Promise<Error[]> {
   const home = join(root, `${scenario}-client`);
   await mkdir(home);
@@ -206,6 +279,7 @@ const report: {
   broken?: Result;
   brokenSecond?: Result;
   repaired?: Result;
+  smallContext?: Awaited<ReturnType<typeof smallContext>>;
   afterExit?: string[];
   workspaceOnly?: string;
 } = { passed: false };
@@ -265,6 +339,14 @@ try {
     events: ["open", "open", "open", "open", "prompt"],
     errors: ["delivery_start_failed"],
   });
+  const tooSmall = sourceText("error.provider.hermesContextTooSmall");
+  report.smallContext = await smallContext();
+  assert.deepEqual(report.smallContext, {
+    atStart: { state: "error", message: tooSmall, refusals: 1, errors: [] },
+    afterChecks: { refusals: 1, errors: [] },
+    whileSmall: { refused: tooSmall, refusals: 2, errors: [] },
+    afterFix: { delivery: "completed", state: "available", message: null, errors: [] },
+  });
   const afterExit = await openFailure("always", false);
   report.afterExit = afterExit.map((failure) => failure.message);
   assert.equal(afterExit.length, 2);
@@ -275,8 +357,7 @@ try {
   assert.ok(denied.message.includes(WORKSPACE_ONLY_HINT.trim()), denied.message);
   report.passed = true;
 } finally {
-  await mkdir(out, { recursive: true });
-  await writeFile(join(out, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  await writeProviderReport(out, report);
   await rm(root, { recursive: true, force: true });
 }
 process.exit(0);

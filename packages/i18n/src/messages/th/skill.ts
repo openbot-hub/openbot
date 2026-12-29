@@ -62,9 +62,11 @@ export const messages = {
   "skill.local.add": "เพิ่มสกิล",
   "skill.local.loading": "กำลังโหลดสกิลในเครื่อง…",
   "skill.local.empty": "ยังไม่มีสกิลในเครื่อง",
+  "skill.local.deleteDescription":
+    "การดำเนินการนี้จะลบสกิลออกจากคลังสกิลและจากเอเจนต์ทุกตัวที่มีสกิลนี้ รวมถึงการเปลี่ยนแปลงในเครื่อง และยกเลิกไม่ได้",
+  "skill.local.deleteFailed": "ลบสกิลไม่ได้ ลองอีกครั้ง",
 
   "skill.preview.label": "ตัวอย่าง {name}",
-  "skill.preview.creator": "โดย {name}",
   "skill.preview.examplePrompt": "ช่วยฉันใช้สกิลนี้",
   "skill.preview.try": "ลองสกิล",
   "skill.preview.linkFailed": "เปิดลิงก์ไม่ได้",

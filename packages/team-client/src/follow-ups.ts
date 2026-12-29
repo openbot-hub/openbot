@@ -437,11 +437,16 @@ export interface FollowUpClearBatch {
   ids: string[];
 }
 
-function isOldFollowUp(item: FollowUpItem, timezone: string, now: number) {
+export function isOldFollowUp(item: FollowUpItem, timezone: string, now: number) {
   if (item.pinned || item.snoozedUntil) return false;
   if (!item.dueAt) return now - Date.parse(item.updatedAt) > 7 * 86_400_000;
   const end = followUpOrderAt(item, timezone) + (item.dueAt.length === 10 ? 86_400_000 : 0);
   return now - end > 86_400_000;
+}
+
+export function followUpListFull({ snapshot, controls }: FollowUpGroup): boolean {
+  const saved = [...(snapshot?.items ?? []), ...(controls?.events ?? [])];
+  return saved.filter(({ state }) => state === "open").length >= FOLLOW_UP_LIMITS.items;
 }
 
 function upcomingEvents({ snapshot, controls }: FollowUpGroup, now: number) {
@@ -630,6 +635,15 @@ export function primaryAgentChoice(snapshot: AssistanceSnapshot, agentId: string
   };
 }
 
+export function proposedPrimarySelection(
+  snapshot: AssistanceSnapshot,
+  agentId: string,
+): Partial<AssistanceSettings> | null {
+  const choice = snapshot.choices.find((entry) => entry.agentId === agentId);
+  if (!choice || choice.priced || snapshot.settings.agentId === agentId) return null;
+  return { ...primarySelection(snapshot, choice.selection), contact: snapshot.settings.contact };
+}
+
 export function primaryAgentUndo(
   before: AssistanceSnapshot,
   latest: AssistanceSnapshot,
@@ -808,13 +822,6 @@ export function followUpSourceStatus(group: FollowUpGroup, t: FollowUpTranslate,
     : `${last} · ${t("followUps.clear")}`;
 }
 
-export function followUpHours(preferences: FollowUpPreferences, format: AppFormat) {
-  if (!preferences.enabled || !preferences.alerts) return null;
-  const digits = (value: number) => format.number(value, { minimumIntegerDigits: 2 });
-  const hour = (value: number) => `${digits(value)}:${digits(0)}`;
-  return `${hour(preferences.startHour)} – ${hour(preferences.endHour)}`;
-}
-
 export function followUpOverview(groups: readonly FollowUpGroup[], view: FollowUpView, now = Date.now()) {
   const current = followUpRows(groups, view, now);
   const snapshots = connectedSnapshots(groups);
@@ -844,7 +851,7 @@ export function followUpOverview(groups: readonly FollowUpGroup[], view: FollowU
   return { rows, views, hasContent, title: upcoming ? "followUps.upcoming" : viewLabel[view] } as const;
 }
 
-export function followUpSummary(groups: readonly FollowUpGroup[]) {
+export function followUpSummary(groups: readonly FollowUpGroup[], view: FollowUpView | null = null) {
   const snapshots = connectedSnapshots(groups);
   const last = snapshots
     .flatMap((snapshot) => snapshot.lastCheckedAt ?? [])
@@ -869,11 +876,17 @@ export function followUpSummary(groups: readonly FollowUpGroup[]) {
     incomplete:
       groups.some((server) => server.failed || !server.online) ||
       snapshots.some((snapshot) => snapshot.settings.enabled && snapshot.issue),
-    reviewing: snapshots.some((snapshot) => snapshot.reviewing),
-    pending: snapshots.reduce((n, s) => n + s.pending, 0),
+    reviewing: view !== "history" && snapshots.some((snapshot) => snapshot.reviewing),
+    pending: view === "history" ? 0 : snapshots.reduce((n, s) => n + s.pending, 0),
     last,
     next,
   };
+}
+
+export function needsPrimaryAgent({ assistance }: Pick<FollowUpGroup, "assistance">) {
+  return (
+    !!assistance && !assistance.settings.agentId && (assistance.issue === "access" || assistance.issue === "model")
+  );
 }
 
 export const assistanceIssueLabel = {
