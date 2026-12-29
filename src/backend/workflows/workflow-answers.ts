@@ -157,17 +157,33 @@ function emptyFarFields(
   );
 }
 
-export function triggerStepsBehind(
-  steps: readonly StoredWorkflowStep[],
+export function triggersOfNewestAnswer(
+  answers: readonly StoredWorkflowStep[],
+  readStep: (stepId: string) => StoredWorkflowStep | null,
+): Map<string, StoredWorkflowStep> {
+  for (const answer of [...answers].sort((left, right) => right.sequence - left.sequence)) {
+    const triggers = triggersBehind(answer, readStep);
+    if (triggers.size > 0) return triggers;
+  }
+  return new Map();
+}
+
+function triggersBehind(
+  answer: StoredWorkflowStep,
   readStep: (stepId: string) => StoredWorkflowStep | null,
 ): Map<string, StoredWorkflowStep> {
   const triggers = new Map<string, StoredWorkflowStep>();
   const seen = new Set<string>();
-  const pending = [...steps];
+  const pending = [answer];
   for (let step = pending.pop(); step; step = pending.pop()) {
     if (seen.has(step.id)) continue;
     seen.add(step.id);
-    if (step.kind === "trigger" && step.status === "done") triggers.set(step.nodeId, step);
+    if (
+      step.kind === "trigger" &&
+      step.status === "done" &&
+      step.sequence > (triggers.get(step.nodeId)?.sequence ?? -1)
+    )
+      triggers.set(step.nodeId, step);
     for (const { stepId } of step.sources ?? []) {
       const earlier = stepId === null || seen.has(stepId) ? null : readStep(stepId);
       if (earlier) pending.push(earlier);

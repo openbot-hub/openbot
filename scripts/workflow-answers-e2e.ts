@@ -1519,6 +1519,61 @@ try {
     [aloneBeforeApproval, aloneInSecondRun],
   );
 
+  const branchGraph: WorkflowGraph = {
+    nodes: [
+      node("start", "trigger", 0, hookTrigger),
+      node("route", "condition", 300, { check: 'project = "A"' }),
+      node("left", "agent", 600, { agentId: AGENT, task: "Check A.", answer: "passed: yes/no" }),
+      node("right", "agent", 600, { agentId: AGENT, task: "Check B.", answer: "passed: yes/no" }),
+      node("tell", "output", 900, { target: "notify", message: "{{issue}} is {{passed}}" }),
+    ],
+    edges: [
+      { id: "start-route", from: "start", to: "route", type: "text" },
+      { id: "route-left", from: "route", to: "left", type: "text", branch: "yes" },
+      { id: "route-right", from: "route", to: "right", type: "text", branch: "no" },
+      { id: "left-tell", from: "left", to: "tell", type: "text" },
+      { id: "right-tell", from: "right", to: "tell", type: "text" },
+    ],
+    strokes: [],
+  };
+  const branches = await runCauseEffect(workflows.create({ title: "Branches", graph: branchGraph }));
+  const branchNotices = async (action: () => Promise<string | null>) => {
+    const notices = report.notices.length;
+    const runId = await action();
+    if (runId) await runUntil(workflows, runId, ended);
+    return report.notices.slice(notices);
+  };
+  const branchRun = (fromNodeId: string, input?: string) =>
+    runCauseEffect(
+      workflows.startRun({ workflowId: branches.summary.id, requestId: crypto.randomUUID(), fromNodeId }, input),
+    );
+  const branchEvents = [
+    { issue: "I-1", project: "A", passed: false, text: "I-1 is no" },
+    { issue: "I-2", project: "B", passed: true, text: "I-2 is yes" },
+    { issue: "I-3", project: "A", passed: false, text: "I-3 is no" },
+  ];
+  for (const { issue, project, passed, text } of branchEvents) {
+    const sent = await branchNotices(async () => {
+      const handoffs = report.handoffs.length;
+      const { run } = await branchRun("start", JSON.stringify({ issue, project }));
+      await runUntil(workflows, run.id, () => report.handoffs.length > handoffs);
+      complete(report.handoffs.at(-1)?.deliveryId ?? "", JSON.stringify({ passed }));
+      return run.id;
+    });
+    const stepAlone = await branchNotices(async () => {
+      await runCauseEffect(
+        workflows.runStep({ workflowId: branches.summary.id, nodeId: "tell", requestId: crypto.randomUUID() }),
+      );
+      return null;
+    });
+    const fromTell = await branchNotices(async () => (await branchRun("tell")).run.id);
+    check(
+      `after ${issue}, one step alone and a run from it use the event of the branch that ran last`,
+      sent[0] === text && stepAlone[0] === text && fromTell[0] === text,
+      [sent, stepAlone, fromTell],
+    );
+  }
+
   const reportGraph = (answer: string): WorkflowGraph => ({
     nodes: [
       node("start", "trigger", 0, hookTrigger),

@@ -180,7 +180,7 @@ import {
   type TemplateReader,
   templateValues,
   toolAnswerFixAsk,
-  triggerStepsBehind,
+  triggersOfNewestAnswer,
   webhookAnswerEvent,
   withRunAnswerSpec,
   workflowAnswerJsonSchema,
@@ -1600,7 +1600,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           const near = workflowAnswerSources(graph, nodeId).flatMap((source) =>
             source.far ? [] : (latest.get(source.node.id) ?? []),
           );
-          const behind = triggerStepsBehind(near, (stepId) => runs.step(stepId));
+          const behind = triggersOfNewestAnswer(near, (stepId) => runs.step(stepId));
           const answers = new Map([...latest].filter(([id]) => !far.includes(id)));
           for (const id of far) {
             const trigger = behind.get(id);
@@ -2108,11 +2108,11 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               scope.nodes.has(node.id) && !scope.reused.has(node.id) ? workflowFarTriggersRead(detail.graph, node) : [],
             ),
           );
-          const triggersBehind =
-            farTriggers.size > 0 ? [...triggerStepsBehind(reused, (stepId) => runs.step(stepId)).values()] : [];
-          const carried = triggersBehind.filter(
-            (step) => farTriggers.has(step.nodeId) && !scope.reused.has(step.nodeId),
-          );
+          const behind =
+            farTriggers.size > 0 ? [...triggersOfNewestAnswer(reused, (stepId) => runs.step(stepId)).values()] : [];
+          const carried = behind.filter((step) => farTriggers.has(step.nodeId) && !scope.reused.has(step.nodeId));
+          const copied =
+            carried.length > 0 ? [...carried, ...reused].sort((left, right) => left.sequence - right.sequence) : reused;
           markPendingSweep();
           const started = yield* attempt(() =>
             runs.startRun(
@@ -2120,7 +2120,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               now(),
               (run) => {
                 store.addRunVersion(workflowId, detail.revision, detail.graph, now());
-                for (const earlier of [...carried, ...reused]) {
+                for (const earlier of copied) {
                   runs.addStep(
                     {
                       workflowId,
