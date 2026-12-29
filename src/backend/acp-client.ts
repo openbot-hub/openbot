@@ -398,6 +398,7 @@ const ACP_BACKGROUND_WATCH_MS = 30 * 60_000;
 const ACP_OWN_REPLY_WAIT_MS = 30_000;
 
 const ACP_OWN_REPLY_SETTLE_MS = 3_000;
+const ACP_QUIET_RUN_SETTLE_MS = 20_000;
 
 const ACP_REPLY_IDLE_SETTLE_MS = 250;
 
@@ -459,6 +460,7 @@ interface AcpStep {
 type AcpTextKind = "thought" | "commentary";
 
 interface HeldCommand {
+  quiet: boolean;
   startedAt: number;
   origins: readonly string[];
 }
@@ -5018,21 +5020,22 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #waitsForCommands(turn: AcpTurn): boolean {
+    return !turn.quietNoUpdate && this.#mayLeaveCommands(turn);
+  }
+
+  #mayLeaveCommands(turn: AcpTurn): boolean {
     const failed =
       turn.providerError !== null ||
       turn.sdkFailureAt !== null ||
       this.#flavor.sdkHarness?.answerIsFailure.test(turn.text) === true;
-    return (
-      this.#flavor.wakesAfterPromptEnds === true &&
-      this.#steersByPrompt &&
-      !turn.stopped &&
-      !turn.quietNoUpdate &&
-      !failed
-    );
+    return this.#flavor.wakesAfterPromptEnds === true && this.#steersByPrompt && !turn.stopped && !failed;
   }
 
   #backgroundCommandIds(turn: AcpTurn): string[] {
-    if (!this.#waitsForCommands(turn)) return [];
+    return this.#waitsForCommands(turn) ? this.#openCommandIds(turn) : [];
+  }
+
+  #openCommandIds(turn: AcpTurn): string[] {
     const ids: string[] = [];
     for (const [id, item] of turn.toolItems) {
       if (item.toolKind !== "execute" || item.status !== "in_progress") continue;
@@ -5249,7 +5252,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#showCommandWait(thread, false);
   }
 
-  #noteReplyEnd(thread: AcpThread, turn: AcpTurn): void {
+  #noteReplyEnd(thread: AcpThread, turn: AcpTurn, settleMs = ACP_OWN_REPLY_SETTLE_MS): void {
     if (turn.openPrompt === null) return;
     const end = Symbol("reply end");
     turn.replyEnd = end;
@@ -5258,7 +5261,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       if (turn.replyEnd !== end || open === null || !this.#onlyCommandsHoldPrompt(thread, turn)) return;
       this.#letPromptOutliveTurn(thread, open);
     });
-    Effect.runFork(Effect.sleep(ACP_OWN_REPLY_SETTLE_MS).pipe(Effect.andThen(settle), Effect.forkIn(this.#scope)));
+    Effect.runFork(Effect.sleep(settleMs).pipe(Effect.andThen(settle), Effect.forkIn(this.#scope)));
   }
 
   #letPromptOutliveTurn(thread: AcpThread, open: AcpOpenPrompt): void {
@@ -5346,10 +5349,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (turnEnded(thread, turn) || turn.stallCancel !== null || turn.steerCut === "pending") return false;
     if (thread.openPrompts !== 1) return false;
     if (turn.waitingOnUser > 0 || turn.openbotToolCalls > 0 || turn.textToolCallAt !== null) return false;
-    if (awaitsCompaction(turn) || this.#selfWakesStarted(turn) > 0 || !this.#waitsForCommands(turn)) return false;
+    if (awaitsCompaction(turn) || this.#selfWakesStarted(turn) > 0 || !this.#mayLeaveCommands(turn)) return false;
     if ([...turn.toolItems.values()].some((item) => item.toolKind !== "execute")) return false;
-    if (this.#backgroundCommandIds(turn).length > 0) return thread.wakesAfterCommands;
-    return this.#earlierCommandRuns(thread);
+    if (this.#openCommandIds(turn).length > 0) return turn.quietNoUpdate || thread.wakesAfterCommands;
+    return (thread.workHold?.commands.size ?? 0) > 0;
   }
 
   readonly #sendPrompt = Effect.fn("AcpAgentClient.sendPrompt")(function* (
@@ -6095,6 +6098,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     this.#applyTurnUpdate(thread, turn, update);
     if (lateText) this.#noteReplyEnd(thread, turn);
+    else if (turn.quietNoUpdate && turn.replyEnd === null) this.#noteReplyEnd(thread, turn, ACP_QUIET_RUN_SETTLE_MS);
   }
 
   #isLateReplyText(thread: AcpThread, update: SessionUpdate): boolean {
@@ -8036,10 +8040,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       !turn.stopped &&
       [...turn.toolItems.values()].some((item) => item.status === "in_progress");
     const heldCommands = workRuns ? this.#backgroundCommandIds(turn) : [];
+    const quietCommands = workRuns && turn.quietNoUpdate ? this.#openCommandIds(turn) : [];
     if (turn.stopped) thread.workHold?.commands.clear();
-    const commands = thread.wakesAfterCommands ? heldCommands.join("\n") : "";
+    const awaitedCommands = [...heldCommands, ...this.#quietCommandsToReport(thread, turn, status)];
+    const commands = thread.wakesAfterCommands ? awaitedCommands.join("\n") : "";
     const earlierCommands = (this.#selfWakes.get(thread)?.commands ?? "").split("\n").filter(Boolean);
-    const commandWake = commands !== "" && heldCommands.some((id) => !earlierCommands.includes(id));
+    const commandWake = commands !== "" && awaitedCommands.some((id) => !earlierCommands.includes(id));
     const endedTools = new Set(turn.messages.flatMap((item) => (item.type === "toolCall" ? [item.id] : [])));
     const stillRunning = earlierCommands
       .filter((id) => thread.workHold?.commands.has(id))
@@ -8209,7 +8215,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (left > 0) {
       const keptCommands = kept ? stillRunning : "";
       const wakeCommands = commandWake
-        ? [...new Set([...keptCommands.split("\n"), ...heldCommands])].filter(Boolean).join("\n")
+        ? [...new Set([...keptCommands.split("\n"), ...awaitedCommands])].filter(Boolean).join("\n")
         : keptCommands;
       const wakeWindowMs = wakeCommands ? ACP_WORK_HOLD_MAX_MS : ACP_BACKGROUND_WATCH_MS;
       const until = selfWakes > 0 ? Date.now() + wakeWindowMs : (kept?.until ?? 0);
@@ -8218,7 +8224,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#showCommandWait(thread, wake.commands !== "");
       Effect.runFork(this.#watchSelfWake(thread, wake).pipe(Effect.forkIn(this.#scope)));
     } else this.#selfWakes.delete(thread);
-    if (workRuns || selfWakes > 0) this.#holdForWork(thread, heldCommands, turn.wake ? turn.wakeOrigins : [turn.id]);
+    if (quietCommands.length > 0) this.#holdForWork(thread, quietCommands, [], true);
+    else if (workRuns || selfWakes > 0)
+      this.#holdForWork(thread, heldCommands, turn.wake ? turn.wakeOrigins : [turn.id]);
     this.#followOwnWork(thread, !turn.stopped && !turn.abandoned);
     yield* this.#threads.markIdle(thread);
   }, Effect.uninterruptible);
@@ -8284,11 +8292,16 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     yield* Effect.forkIn(this.#watchStall(thread, turn), this.#scope);
   });
 
-  #holdForWork(thread: AcpThread, commands: readonly string[], origins: readonly string[] = []): void {
+  #quietCommandsToReport(thread: AcpThread, turn: AcpTurn, status: string): string[] {
+    if (status !== "completed" || turn.stopped || turn.quietNoUpdate || !thread.wakesAfterCommands) return [];
+    return [...(thread.workHold?.commands ?? [])].flatMap(([id, command]) => (command.quiet ? [id] : []));
+  }
+
+  #holdForWork(thread: AcpThread, commands: readonly string[], origins: readonly string[] = [], quiet = false): void {
     const watching = thread.workHold !== null;
     const now = Date.now();
     const running = new Map(thread.workHold?.commands);
-    for (const id of commands) if (!running.has(id)) running.set(id, { startedAt: now, origins });
+    for (const id of commands) if (!running.has(id)) running.set(id, { startedAt: now, origins, quiet });
     thread.workHold = { since: now, changedAt: now, commands: running };
     if (!watching) Effect.runFork(this.#watchHeldWork(thread).pipe(Effect.forkIn(this.#scope)));
   }

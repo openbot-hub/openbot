@@ -2,7 +2,15 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { type AcpPeer, type AcpRequest, logEntry, promptText, serveFakeAcpAgent } from "../acp-agent";
+import {
+  type AcpParams,
+  type AcpPeer,
+  type AcpRequest,
+  logEntry,
+  mcpRequest,
+  promptText,
+  serveFakeAcpAgent,
+} from "../acp-agent";
 
 const BACKUP_MODEL = "gemini-backup";
 const MODELS = {
@@ -27,6 +35,7 @@ let replies = 0;
 const heldPrompts = new Map<string, AcpRequest>();
 const followedSessions = new Map<string, AcpPeer>();
 const backupSessions = new Set<string>();
+const sessionServers = new Map<string, AcpParams["mcpServers"]>();
 
 const flag = (name: string) => process.argv.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1) ?? "";
 
@@ -184,6 +193,28 @@ function selfWakeTool(text: string): keyof typeof SELF_WAKE_TOOLS | null {
   return word === "subagent" || word === "timer" || word === "daemon" ? word : null;
 }
 
+async function endQuietly(peer: AcpPeer, sessionId: string, answers: boolean): Promise<void> {
+  const server = sessionServers.get(sessionId)?.find(({ name }) => name === "openbot");
+  if (!server) return;
+  const toolCallId = `tool-no-update-${randomUUID()}`;
+  peer.update(sessionId, {
+    sessionUpdate: "tool_call",
+    toolCallId,
+    title: "openbot/routine_no_update",
+    kind: "other",
+    status: "in_progress",
+  });
+  await mcpRequest(server, "initialize", {
+    protocolVersion: "2025-06-18",
+    capabilities: {},
+    clientInfo: { name: "antigravity", version: "1.0.0" },
+  });
+  await mcpRequest(server, "tools/call", { name: "routine_no_update", arguments: {} });
+  peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+  logEntry({ event: "no-update", sessionId });
+  if (answers) sayResponse(peer, sessionId, "[[no-update]]");
+}
+
 function promptWhileHeld(request: AcpRequest, peer: AcpPeer, sessionId: string, text: string): void {
   const held = heldPrompts.get(sessionId);
   const word = text.split(/[\s>]/u).at(-1);
@@ -201,8 +232,10 @@ function promptWhileHeld(request: AcpRequest, peer: AcpPeer, sessionId: string, 
   }
   heldPrompts.set(sessionId, request);
   if (held) answerPrompt(peer, held);
+  const quiet = word === "quiet" || word === "quiet-silent";
   if (followedSessions.has(sessionId)) {
     if (word === "slowly") return;
+    if (quiet) return void endQuietly(peer, sessionId, word === "quiet");
     if (word === "stream") {
       setTimeout(() => peer.say(sessionId, "The long "), LATER_THAN_POLL_MS);
       return;
@@ -224,7 +257,8 @@ function promptWhileHeld(request: AcpRequest, peer: AcpPeer, sessionId: string, 
   }
   followedSessions.set(sessionId, peer);
   startCommand(peer, sessionId, COMMAND);
-  sayResponse(peer, sessionId, "The report is ready.");
+  if (quiet) void endQuietly(peer, sessionId, word === "quiet");
+  else sayResponse(peer, sessionId, "The report is ready.");
   followHeldCommand(peer, sessionId);
 }
 
@@ -245,6 +279,7 @@ serveFakeAcpAgent(
     "session/new": (request, peer) => {
       opened += 1;
       const sessionId = chatFiles ? randomUUID() : `agy-${process.pid}-${opened}`;
+      sessionServers.set(sessionId, request.params.mcpServers);
       sessions.set(sessionId, {
         cwd: request.params.cwd ?? "",
         updatedAt: Date.now(),
@@ -322,6 +357,7 @@ serveFakeAcpAgent(
     onNotification: (method, params) => {
       const sessionId = params.sessionId ?? "";
       const held = heldPrompts.get(sessionId);
+      if (method === "session/cancel") logEntry({ event: "cancel", sessionId });
       if (method !== "session/cancel" || !held) return;
       heldPrompts.delete(sessionId);
       followedSessions.get(sessionId)?.reply(held, { stopReason: "cancelled" });
