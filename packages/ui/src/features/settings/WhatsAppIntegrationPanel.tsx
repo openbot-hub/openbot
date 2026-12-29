@@ -9,6 +9,7 @@ import type {
   WhatsAppSender,
 } from "@openbot/contracts/ipc";
 import { MESSAGING_LIMITS, parseWhatsAppPhoneNumber } from "@openbot/contracts/ipc";
+import { groupedPairingCode, maskedWhatsAppNumber, sharedOrchestrator } from "@openbot/contracts/messaging-connections";
 import { WHATSAPP_ORCHESTRATOR_AVATAR } from "@openbot/contracts/whatsapp-app";
 import type { AppTextKey } from "@openbot/i18n";
 import {
@@ -58,7 +59,6 @@ import {
   ChannelPage,
   type ChannelState,
   type ChannelText,
-  channelOrchestrator,
   messagingChannelState,
 } from "./ChannelParts";
 import {
@@ -89,6 +89,7 @@ export interface WhatsAppIntegrationPanelProps extends IntegrationPageSlots, Mes
   connections: MessagingConnection[];
   accounts: WhatsAppAccount[];
   keepsOrchestrator?: boolean | undefined;
+  noticeLanguageForAll?: boolean | undefined;
   busy: boolean;
   models?: ChannelOrchestratorModels | undefined;
   link: WhatsAppLinkState;
@@ -182,16 +183,8 @@ function phoneNumber(digits: string): string {
   return `+${digits}`;
 }
 
-function maskedNumber(digits: string): string {
-  return `+${digits.slice(0, 2)} ••• ${digits.slice(-3)}`;
-}
-
 export function whatsAppRequestName(request: WhatsAppPairingRequest): string {
-  return request.name || maskedNumber(request.senderId);
-}
-
-function groupedCode(code: string): string {
-  return `${code.slice(0, 4)}-${code.slice(4)}`;
+  return request.name || maskedWhatsAppNumber(request.senderId);
 }
 
 function numberName(connection: MessagingConnection): string {
@@ -204,7 +197,7 @@ export function whatsappIntegrationState(
   loadError?: string | null,
 ): ChannelState {
   if (messagingStateUnknown({ connections, loadError })) return { ...UNKNOWN_STATUS, attention: 0, missingAgent: 0 };
-  return messagingChannelState(connections, channelOrchestrator(connections, agents) ? 0 : connections.length, {
+  return messagingChannelState(connections, sharedOrchestrator(connections, agents) ? 0 : connections.length, {
     attention: "connector.whatsapp.statusAttention",
     connected: "connector.whatsapp.statusConnected",
   });
@@ -214,7 +207,7 @@ type DialogStart = "number" | "agent";
 
 export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
   const { t, format } = useText();
-  const orchestrator = () => channelOrchestrator(props.connections, props.agents);
+  const orchestrator = () => sharedOrchestrator(props.connections, props.agents);
   const addsAgent = untrack(() => props.setup === true && props.connections.length > 0 && orchestrator() === null);
   const [dialogOpen, setDialogOpen] = createSignal(addsAgent);
   const [dialogStart, setDialogStart] = createSignal<DialogStart>(addsAgent ? "agent" : "number");
@@ -370,6 +363,7 @@ export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
                               <FailureNoticeSettings
                                 number={numberName(connection())}
                                 notices={notices()}
+                                languageForAll={props.noticeLanguageForAll}
                                 busy={props.busy}
                                 onChange={(next) => props.onSetFailureNotices(connection().workspaceId, next)}
                               />
@@ -381,6 +375,7 @@ export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
                     <MessagingStatusRow
                       connection={connection()}
                       noticeLanguage={account(connection().workspaceId)?.failureNotices?.language}
+                      noticeLanguageForAll={props.noticeLanguageForAll}
                       labelFor={(action) => rowLabel(action, numberName(connection()))}
                       statusMessages={props.statusMessages}
                       statusServer={props.statusServer}
@@ -491,6 +486,7 @@ function orchestratorList(agent: ChannelAgent | null): ChannelAgent[] {
 function FailureNoticeSettings(props: {
   number: string;
   notices: WhatsAppFailureNotices;
+  languageForAll: boolean | undefined;
   busy: boolean;
   onChange: (notices: Partial<WhatsAppFailureNotices>) => void;
 }) {
@@ -514,6 +510,11 @@ function FailureNoticeSettings(props: {
       <Item class="settings-modal-row">
         <ItemContent>
           <ItemTitle>{t("connector.whatsapp.failureLanguage")}</ItemTitle>
+          <Show when={props.languageForAll}>
+            <ItemDescription class="whatsapp-notice-language">
+              {t("common.statusMessages.languageHint")}
+            </ItemDescription>
+          </Show>
         </ItemContent>
         <ItemActions>
           <LanguageSelect
@@ -700,7 +701,7 @@ function RequestsSection(props: {
                   <ItemDescription>
                     {t("connector.whatsapp.requestDetail", {
                       code: request.code,
-                      number: maskedNumber(request.senderId),
+                      number: maskedWhatsAppNumber(request.senderId),
                     })}
                   </ItemDescription>
                 </ItemContent>
@@ -1036,7 +1037,7 @@ export function WhatsAppLinkDialog(props: {
   };
   const step = (): LinkStep => {
     if (props.start === "number" && phase() !== "linked") return 0;
-    return channelOrchestrator(props.connections, props.agents) ? 2 : 1;
+    return sharedOrchestrator(props.connections, props.agents) ? 2 : 1;
   };
   const name = () => {
     const connection = current();
@@ -1198,7 +1199,7 @@ export function WhatsAppLinkDialog(props: {
                   class="whatsapp-pairing-digits"
                   aria-label={t("connector.whatsapp.codeLabel", { code: code().split("").join(" ") })}
                 >
-                  {groupedCode(code())}
+                  {groupedPairingCode(code())}
                 </output>
                 <CopyButton
                   value={code()}
@@ -1317,7 +1318,7 @@ function ChoiceCard(props: { value: string; label: string; description?: string 
   );
 }
 
-function LinkSteps(props: { steps: readonly AppTextKey[] }) {
+export function LinkSteps(props: { steps: readonly AppTextKey[]; firstStepNote?: JSX.Element }) {
   const { t } = useText();
   return (
     <ol class="channel-checklist whatsapp-link-steps">
@@ -1327,7 +1328,14 @@ function LinkSteps(props: { steps: readonly AppTextKey[] }) {
             <span class="whatsapp-link-step-index" aria-hidden="true">
               {index() + 1}
             </span>
-            {t(step)}
+            <Show when={index() === 0 && props.firstStepNote} fallback={t(step)}>
+              {(note) => (
+                <span class="channel-stack">
+                  {t(step)}
+                  {note()}
+                </span>
+              )}
+            </Show>
           </li>
         )}
       </For>

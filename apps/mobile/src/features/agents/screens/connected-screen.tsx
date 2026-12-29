@@ -1,6 +1,12 @@
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
-import type { ChannelSummary, SidebarLayoutSnapshot } from "@openbot/contracts/ipc";
+import {
+  type ChannelSummary,
+  SIDEBAR_CHAT_ORDERS,
+  type SidebarChatOrder,
+  type SidebarLayoutSnapshot,
+  sidebarChatOrderSortsSections,
+} from "@openbot/contracts/ipc";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { GlassView } from "expo-glass-effect";
 import { type Href, router, Stack, useIsFocused } from "expo-router";
@@ -37,7 +43,7 @@ import {
 } from "@/features/agents/components/agent-list-reveal";
 import { AgentListRow } from "@/features/agents/components/agent-list-row";
 import { chatRowSlideIn, chatRowSlideOut, usePinMotion } from "@/features/agents/components/agent-pin-motion";
-import { AgentUnreadGroupHeader, AgentWaitingGroupHeader } from "@/features/agents/components/agent-wait-badge";
+import { AgentGroupHeader } from "@/features/agents/components/agent-wait-badge";
 import {
   AgentThreadReplies,
   AttentionQueueSection,
@@ -123,10 +129,7 @@ import type { DropChange } from "@/features/workspace/model/chat-drag";
 import { sameAgentsApartFromMessage, sameAgentsApartFromPreview } from "@/features/workspace/model/directory-agents";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import {
-  MOBILE_CHAT_ORDERS,
-  type MobileChatOrder,
   type MobileSidebarItem,
-  mobileChatOrderSortsSections,
   mobileSidebarItems,
   mobileUnreadItems,
   mobileWaitingItems,
@@ -164,15 +167,33 @@ interface ChatRowTarget {
 }
 
 function CollapsingRow({ collapsed, children }: { collapsed: boolean; children: ReactNode }) {
-  const [initiallyExpanded] = useState(!collapsed);
   const [contentMounted, setContentMounted] = useState(!collapsed);
-  const [measuredHeight, setMeasuredHeight] = useState<number | null>(null);
   const [settled, setSettled] = useState(!collapsed);
+  const [expandTargetHeight, setExpandTargetHeight] = useState<number | null>(null);
+  const previousCollapsedRef = useRef(collapsed);
+  const measuredHeightRef = useRef<number | null>(null);
+  const pendingExpandRef = useRef(false);
   const height = useSharedValue(0);
+  const measuredHeight = useSharedValue(0);
   useLayoutEffect(() => {
+    const changed = previousCollapsedRef.current !== collapsed;
+    previousCollapsedRef.current = collapsed;
+    const expandingFromMeasure = !changed && !collapsed && pendingExpandRef.current && expandTargetHeight !== null;
+    if (!changed && !expandingFromMeasure) return;
+    pendingExpandRef.current = false;
     if (!collapsed) setContentMounted(true);
     else setSettled(false);
-    if (measuredHeight === null) return;
+    const targetHeight = measuredHeightRef.current ?? expandTargetHeight;
+    if (targetHeight === null) {
+      if (collapsed) {
+        height.set(0);
+        setContentMounted(false);
+      } else {
+        pendingExpandRef.current = true;
+      }
+      return;
+    }
+    measuredHeight.set(targetHeight);
     let active = true;
     const releaseContent = () => {
       if (active) setContentMounted(false);
@@ -182,7 +203,7 @@ function CollapsingRow({ collapsed, children }: { collapsed: boolean; children: 
     };
     height.set(
       withTiming(
-        collapsed ? 0 : measuredHeight,
+        collapsed ? 0 : targetHeight,
         {
           duration: 240,
           easing: EASE_OUT,
@@ -198,21 +219,19 @@ function CollapsingRow({ collapsed, children }: { collapsed: boolean; children: 
       active = false;
       cancelAnimation(height);
     };
-  }, [collapsed, height, measuredHeight]);
+  }, [collapsed, expandTargetHeight, height, measuredHeight]);
   const bodyStyle = useAnimatedStyle(() => ({
-    height: measuredHeight === null && initiallyExpanded ? undefined : height.get(),
+    height: height.get(),
     overflow: "hidden",
   }));
-  const contentStyle = useAnimatedStyle(() => ({
-    opacity:
-      measuredHeight !== null && measuredHeight > 0
-        ? Math.min(1, Math.max(0, height.get() / measuredHeight))
-        : initiallyExpanded
-          ? 1
-          : 0,
-  }));
+  const contentStyle = useAnimatedStyle(() => {
+    const target = measuredHeight.get();
+    return {
+      opacity: target > 0 ? Math.min(1, Math.max(0, height.get() / target)) : 0,
+    };
+  });
 
-  const resting = !collapsed && (settled || (measuredHeight === null && initiallyExpanded));
+  const resting = !collapsed && settled;
 
   return (
     <Animated.View
@@ -226,8 +245,15 @@ function CollapsingRow({ collapsed, children }: { collapsed: boolean; children: 
           style={resting ? undefined : [{ position: "absolute", top: 0, left: 0, right: 0 }, contentStyle]}
           onLayout={({ nativeEvent }) => {
             const nextHeight = nativeEvent.layout.height;
-            if (resting) height.set(nextHeight);
-            setMeasuredHeight(nextHeight);
+            const changedHeight = measuredHeightRef.current !== nextHeight;
+            measuredHeightRef.current = nextHeight;
+            measuredHeight.set(nextHeight);
+            if (resting) {
+              height.set(nextHeight);
+            } else if (!collapsed && (pendingExpandRef.current || changedHeight)) {
+              pendingExpandRef.current = true;
+              setExpandTargetHeight(nextHeight);
+            }
           }}
         >
           {children}
@@ -309,9 +335,9 @@ const CHAT_ORDER_LABEL = {
   recent: "mobile.agent.home.sort.recent",
   "unread-group": "mobile.agent.home.sort.unreadGroup",
   "unread-first": "mobile.agent.home.sort.unreadFirst",
-} as const satisfies Record<MobileChatOrder, MobileTextKey>;
+} as const satisfies Record<SidebarChatOrder, MobileTextKey>;
 
-function changeChatOrder(order: MobileChatOrder): void {
+function changeChatOrder(order: SidebarChatOrder): void {
   if (order === useChatOrderPreference.getState().order) return;
   void haptics.selection();
   void saveChatOrderPreference(order).catch(() => undefined);
@@ -646,6 +672,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     items.length === 0 &&
     !hasPins &&
     !sidebar?.error;
+  const showsEmptyMessage = items.length === 0 && (!hasSelectedServer || activeAgents.length === 0);
   const addAgent = () => {
     void haptics.impact("soft");
     router.push("/add-agent");
@@ -753,11 +780,11 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       const { item } = row;
       return item.kind === "waiting" ? (
         <AgentListRowReveal index={index + rowOffset} reveal={listReveal}>
-          <AgentWaitingGroupHeader count={item.count} />
+          <AgentGroupHeader kind="waiting" count={item.count} />
         </AgentListRowReveal>
       ) : item.kind === "unread" ? (
         <AgentListRowReveal index={index + rowOffset} reveal={listReveal}>
-          <AgentUnreadGroupHeader count={item.count} />
+          <AgentGroupHeader kind="unread" count={item.count} />
         </AgentListRowReveal>
       ) : item.kind === "section" ? (
         <CollapsingRow collapsed={row.hidden}>
@@ -843,12 +870,14 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const dragScreen = useMemo<ChatDragScreen>(
     () => ({
       items,
+      folderPins,
+      naturalOrder: () => [...openChannels.map((channel) => channel.id), ...activeAgentIds],
       pins: [
         ...pinnedAgents.map((agent) => ({ kind: "agent" as const, id: agent.id })),
         ...pinnedChannels.map((channel) => ({ kind: "channel" as const, id: channel.id })),
       ],
       collapsedSectionIds,
-      drops: editableLayout === null ? "none" : mobileChatOrderSortsSections(chatOrder) ? "folders" : "positions",
+      drops: editableLayout === null ? "none" : sidebarChatOrderSortsSections(chatOrder) ? "folders" : "positions",
       canPin: canAddChatPin(pinCount),
       scrollInsets: { top: headerHeight, bottom: insets.bottom + HOME_SEARCH_HEIGHT },
       beginScroll: () => {
@@ -875,6 +904,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       collapsedSectionIds,
       editableLayout,
       chatOrder,
+      folderPins,
+      openChannels,
+      activeAgentIds,
       pinCount,
       headerHeight,
       insets.bottom,
@@ -893,7 +925,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
               id: "sort",
               title: t("mobile.agent.home.sort.title"),
               image: "arrow.up.arrow.down",
-              subactions: MOBILE_CHAT_ORDERS.map(
+              subactions: SIDEBAR_CHAT_ORDERS.map(
                 (order): MenuAction => ({
                   id: `sort:${order}`,
                   title: t(CHAT_ORDER_LABEL[order]),
@@ -957,7 +989,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     if (event === "hidden-chats") router.push("/hidden-chats");
     if (event === "deleted-chats") router.push({ pathname: "/deleted-chats", params: { serverId: activeServer.id } });
     if (event === "mark-all-read") markAllChatsRead();
-    const order = MOBILE_CHAT_ORDERS.find((candidate) => event === `sort:${candidate}`);
+    const order = SIDEBAR_CHAT_ORDERS.find((candidate) => event === `sort:${candidate}`);
     if (order) changeChatOrder(order);
   };
   const openServersButton = (
@@ -971,26 +1003,23 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       <ConnectionHeaderStatus server={hasSelectedServer ? activeServer : undefined} fill={pane} />
     </View>
   );
+  const planLimitsButton = (
+    <PlanLimitsHeaderButton
+      serverId={activeServer.id}
+      rows={planLimits.rows}
+      accounts={planLimits.accounts}
+      disabled={!planLimits.online}
+      androidGlass={buttonGlass}
+    />
+  );
   const headerTrailing = (
     <View className="shrink-0 flex-row items-center gap-1">
       {showsPlanLimits ? (
         isAndroid ? (
-          <PlanLimitsHeaderButton
-            serverId={activeServer.id}
-            rows={planLimits.rows}
-            accounts={planLimits.accounts}
-            disabled={!planLimits.online}
-            androidGlass={buttonGlass}
-          />
+          planLimitsButton
         ) : (
           <HeaderGlass glass={buttonGlass} capsule>
-            <PlanLimitsHeaderButton
-              serverId={activeServer.id}
-              rows={planLimits.rows}
-              accounts={planLimits.accounts}
-              disabled={!planLimits.online}
-              androidGlass={buttonGlass}
-            />
+            {planLimitsButton}
           </HeaderGlass>
         )
       ) : null}
@@ -1092,7 +1121,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                   contentContainerStyle={{
                     paddingTop: scroll.ownsInset ? headerHeight : 0,
                     paddingBottom: insets.bottom + HOME_SEARCH_HEIGHT + 24,
-                    ...(items.length > 0 ? null : { flexGrow: 1 }),
+                    ...(showsEmptyMessage ? { flexGrow: 1 } : null),
                   }}
                   sharedValues={listSharedValues}
                   contentInsetAdjustmentBehavior={scroll.ownsInset ? "never" : "always"}
@@ -1203,6 +1232,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                             {t("mobile.agent.home.noServersBody")}
                           </Typography.Paragraph>
                         </View>
+                        <Button size="md" onPress={onboarding.setUpComputer}>
+                          <Button.Label>{t("mobile.onboarding.computer.title")}</Button.Label>
+                        </Button>
                         <Button size="md" variant="secondary" onPress={openDrawer}>
                           <Button.Label>{t("mobile.agent.home.openServers")}</Button.Label>
                         </Button>
@@ -1289,15 +1321,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
             </Stack.Toolbar.View>
           </Stack.Toolbar>
           <Stack.Toolbar placement="right">
-            <Stack.Toolbar.View hidden={search.open || !showsPlanLimits}>
-              <PlanLimitsHeaderButton
-                serverId={activeServer.id}
-                rows={planLimits.rows}
-                accounts={planLimits.accounts}
-                disabled={!planLimits.online}
-                androidGlass={buttonGlass}
-              />
-            </Stack.Toolbar.View>
+            <Stack.Toolbar.View hidden={search.open || !showsPlanLimits}>{planLimitsButton}</Stack.Toolbar.View>
             <Stack.Toolbar.Menu
               icon="ellipsis"
               accessibilityLabel={t("mobile.agent.home.chatOptions")}
@@ -1329,7 +1353,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                 <Stack.Toolbar.Menu inline>
                   {hasSelectedServer ? (
                     <Stack.Toolbar.Menu icon="arrow.up.arrow.down" title={t("mobile.agent.home.sort.title")}>
-                      {MOBILE_CHAT_ORDERS.map((order) => (
+                      {SIDEBAR_CHAT_ORDERS.map((order) => (
                         <Stack.Toolbar.MenuAction
                           key={order}
                           isOn={order === chatOrder}

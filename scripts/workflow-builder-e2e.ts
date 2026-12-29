@@ -49,22 +49,53 @@ const OWNER = { username: "owner-user", password: "owner-password-123" };
 const MEMBER = { username: "member-user", password: "member-password-123" };
 const STEP_DEADLINE_MS = 30_000;
 const MODEL = "gpt-6-luna";
+const CALL_MARK = "E2E_CALL";
+const TEAMMATE_RESULT = "Result: the brief covers sales and weather.";
 
 const root = await mkdtemp(join(tmpdir(), "openbot-builder-e2e-"));
 const userData = join(root, "user-data");
 const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
+const slowGrok = join(root, "grok");
+const endGrokStart = join(root, "end-grok-start");
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
+process.env.OPENBOT_GROK_PATH = slowGrok;
 mkdirSync(home, { recursive: true });
 
 const FAKE_CODEX = fakeCodexProgram({
   logPath: fakeLog,
+  callMark: CALL_MARK,
+  cases: String.raw`
+    case "turn/start": {
+      const text = inputText(message);
+      const turnId = startTurn(message);
+      const marked = markedCall(text);
+      if (marked) {
+        const { __tool, ...args } = marked;
+        return callTool(params.threadId, turnId, __tool, args);
+      }
+      const request = text.match(/recipientAgentIds \["([^"]+)"\], replyToMessageId "([^"]+)"/);
+      if (!request) return setTimeout(() => finish(params.threadId, turnId), 20);
+      return callTool(params.threadId, turnId, "send_message", {
+        recipientAgentIds: [request[1]],
+        replyToMessageId: request[2],
+        expectsReply: false,
+        text: "${TEAMMATE_RESULT}",
+      });
+    }
+`,
   onMessage:
     'if (message.method === "turn/start") log({ threadId: message.params.threadId, model: message.params.model ?? null, text: inputText(message) });',
 });
+
+const SLOW_GROK = `#!/bin/sh
+if [ "$1" = "--version" ]; then echo "grok 99.0.0 (e2e) [stable]"; exit 0; fi
+while [ ! -e "${endGrokStart}" ]; do sleep 0.1; done
+exit 1
+`;
 
 stubElectron("workflow-builder-electron-boundary", HOST_VERSION);
 
@@ -101,13 +132,27 @@ interface TurnLog {
   text: string;
 }
 
-const turnLogs = () => readJsonLines<TurnLog>(fakeLog);
+interface ToolLog {
+  turnId: string;
+  result: unknown;
+}
+
+const fakeLogs = () => readJsonLines<TurnLog | ToolLog>(fakeLog);
+const turnLogs = () => fakeLogs().filter((log): log is TurnLog => "text" in log);
+const toolResults = () =>
+  fakeLogs()
+    .filter((log): log is ToolLog => "result" in log)
+    .map((log) => JSON.stringify(log.result));
+
+const toolCall = (tool: string, args: DynamicRecord) =>
+  `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: tool, ...args })}ARGS>>`;
 
 const notUsed = (): never => {
   throw new Error("Not used by this check.");
 };
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
+await writeFile(slowGrok, SLOW_GROK, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
 const agentStore = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, agentStore.sharedRoot, agentStore.database);
@@ -541,6 +586,75 @@ try {
     return { owner: owner.agentId, member: member.agentId ?? null };
   });
 
+  await step("replies: an agent answers a request of the builder; the builder stays hidden from it", async () => {
+    const idle = () => waitFor("no running turn", () => agents.getRuntimeSnapshot().activeTurns.length === 0);
+    const helperCalls = async (tool: string, args: DynamicRecord) => {
+      await idle();
+      const before = toolResults().length;
+      await runCauseEffect(agents.sendMessage({ agentId: ids.helper, text: toolCall(tool, args) }));
+      return waitFor(`the result of ${tool}`, () => toolResults()[before]);
+    };
+    const refusal = sourceText("error.backend.agentIdUnknown", { id: WORKFLOW_BUILDER_AGENT_ID });
+    const toBuilder = { recipientAgentIds: [WORKFLOW_BUILDER_AGENT_ID], text: "Unasked note." };
+
+    const unasked = await helperCalls("send_message", toBuilder);
+    assert.ok(unasked.includes(refusal), unasked);
+
+    await idle();
+    const before = toolResults().length;
+    await builder(WORKFLOW_BUILDER_ROUTES.send, ownerToken, {
+      workflowId: ids.leads,
+      text: toolCall("send_message", { recipientAgentIds: [ids.helper], text: "Which topics does the brief cover?" }),
+    });
+    const answer = await waitFor("the reply of the agent", () => toolResults()[before + 1]);
+    assert.ok(!answer.includes(refusal), answer);
+    const received = await waitFor("the result in a builder turn", () =>
+      turnLogs().find((log) => log.text.includes(TEAMMATE_RESULT)),
+    );
+    await idle();
+    assert.equal(received.threadId, first.turn.threadId, "The result came to another builder thread.");
+    assert.equal(turnLogs().filter((log) => log.text.includes(TEAMMATE_RESULT)).length, 1);
+    assert.ok(JSON.stringify(agents.readTask(WORKFLOW_BUILDER_AGENT_ID, first.taskId)).includes(TEAMMATE_RESULT));
+
+    const requestId = received.text.match(/This replies to message: (\S+)/)?.[1];
+    assert.ok(requestId, received.text);
+    const later = await helperCalls("send_message", {
+      ...toBuilder,
+      text: "Later result.",
+      replyToMessageId: requestId,
+      expectsReply: false,
+    });
+    assert.ok(!later.includes(refusal), later);
+    const laterTurn = await waitFor("the later result in a builder turn", () =>
+      turnLogs().find((log) => log.text.includes("Later result.") && !log.text.includes(CALL_MARK)),
+    );
+    assert.equal(laterTurn.threadId, first.turn.threadId);
+
+    const other = await runCauseEffect(
+      agents.createAgentProfile({ name: "Other", description: "Other", avatarSeed: "other", avatarHue: null }),
+    );
+    const shared = await helperCalls("send_message", {
+      recipientAgentIds: [WORKFLOW_BUILDER_AGENT_ID, other.id],
+      text: "Shared result.",
+      replyToMessageId: requestId,
+      expectsReply: false,
+    });
+    assert.ok(shared.includes("Send the answer to the Workflow builder alone"), shared);
+    for (const agentId of [WORKFLOW_BUILDER_AGENT_ID, other.id])
+      assert.ok(!agents.listQueue(agentId).deliveries.some(({ text }) => text === "Shared result."), agentId);
+    await idle();
+    await runCauseEffect(agents.deleteAgent(other.id));
+
+    const newThread = await helperCalls("send_message", { ...toBuilder, newThreadTitle: "New work" });
+    assert.ok(newThread.includes(refusal), newThread);
+    const unaskedAgain = await helperCalls("send_message", toBuilder);
+    assert.ok(unaskedAgain.includes(refusal), unaskedAgain);
+    const listed = await helperCalls("list_agents", {});
+    assert.ok(listed.includes(ids.helper) && !listed.includes(WORKFLOW_BUILDER_AGENT_ID), listed);
+    await idle();
+    return { unasked, answer, later, shared, newThread, unaskedAgain };
+  });
+
   await step("peers: other agents and the agent limit do not count the builder", async () => {
     const count = agentStore.agentCount();
     assert.equal(count, 1, `The agent count is ${count}.`);
@@ -569,6 +683,13 @@ try {
       JSON.stringify(blocked.body),
     );
     await runCauseEffect(agents.deleteAgent(ids.helper));
+    await waitFor("ChatGPT to end the work of the deleted agent", async () => {
+      const response = await call("POST", PROVIDER_USE_ROUTES.set, {
+        token: ownerToken,
+        body: { provider: "codex", on: false },
+      });
+      return response.status === 200;
+    });
     const off = await setCodex(false);
     assert.ok(decodeProviderUseResponse(off.body).includes("codex"), JSON.stringify(off.body));
     const session = ok(await builder(WORKFLOW_BUILDER_ROUTES.open, ownerToken, { workflowId: ids.leads }), "Open");
@@ -577,6 +698,91 @@ try {
     const on = await setCodex(true);
     assert.ok(!decodeProviderUseResponse(on.body).includes("codex"), JSON.stringify(on.body));
     return { blocked: blocked.status, off: off.status, builderProvider: session.provider, on: on.status };
+  });
+
+  await step("provider switches: a slow start holds neither its own answer nor the other switches", async () => {
+    const setUse = (provider: string, on: boolean) =>
+      call("POST", PROVIDER_USE_ROUTES.set, { token: ownerToken, body: { provider, on } });
+    const providerState = (id: string) => agents.getStatus().providers?.find((row) => row.id === id)?.state;
+    const grokState = () => providerState("grok");
+    const startEnds = (id: string) => waitFor(`the start of ${id} to end`, () => providerState(id) !== "checking");
+    await startEnds("codex");
+    assert.equal((await setUse("openrouter", true)).status, 200);
+    await startEnds("openrouter");
+    assert.equal((await setUse("codex", false)).status, 200);
+
+    const started = await setUse("grok", true);
+    const stateAtAnswer = grokState();
+    const other = await setUse("openrouter", false);
+    const phaseAfterOff = agents.getStatus().phase;
+    const otherOn = await setUse("openrouter", true);
+    await startEnds("openrouter");
+    const phaseAfterOn = agents.getStatus().phase;
+    const sameOff = await setUse("grok", false);
+    const sameOn = await setUse("grok", true);
+    const stateBeforeEnd = grokState();
+    writeFileSync(endGrokStart, "");
+    await waitFor("Grok to fail", () => grokState() === "error");
+    await waitFor("the last start to end", () => agents.getStatus().phase === "blocked");
+
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    assert.ok(!decodeProviderUseResponse(started.body).includes("grok"), JSON.stringify(started.body));
+    assert.equal(stateAtAnswer, "checking", "The answer comes while Grok starts.");
+    assert.equal(stateBeforeEnd, "checking", "The other switches answer while Grok starts.");
+    assert.equal(other.status, 200, JSON.stringify(other.body));
+    const offAfterOther = decodeProviderUseResponse(other.body);
+    assert.ok(offAfterOther.includes("openrouter") && !offAfterOther.includes("grok"), JSON.stringify(other.body));
+    assert.equal(phaseAfterOff, "starting", "Turning off another provider does not end the start of Grok.");
+    assert.equal(otherOn.status, 200, JSON.stringify(otherOn.body));
+    assert.equal(phaseAfterOn, "starting", "A failed start of another provider does not end the start of Grok.");
+    assert.equal(sameOff.status, 409, JSON.stringify(sameOff.body));
+    assert.ok(
+      JSON.stringify(sameOff.body).includes(sourceText("error.provider.useBusy")),
+      JSON.stringify(sameOff.body),
+    );
+    assert.equal(sameOn.status, 200, JSON.stringify(sameOn.body));
+    return {
+      other: other.status,
+      phaseAfterOff,
+      phaseAfterOn,
+      sameOff: sameOff.status,
+      sameOn: sameOn.status,
+      started: started.status,
+      stateAtAnswer,
+      stateAfterEnd: grokState(),
+    };
+  });
+
+  await step("provider switches: a launch ends when its slow provider fails and the others are off", async () => {
+    await rm(endGrokStart);
+    const launchData = join(root, "launch-data");
+    const launchDatabase = new OpenBotDatabase(launchData);
+    const launchStore = new AgentStore(launchData, home, launchDatabase);
+    const launched = new AgentService({
+      store: launchStore,
+      mailbox: new MailboxStore(launchData, launchStore.sharedRoot, launchStore.database),
+      browser: agentBrowser,
+      sidebarLayout: new SidebarLayoutStore(join(launchData, "sidebar-layout.json")),
+      preferredProvider: "grok",
+      offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "grok" && provider !== "openrouter"),
+    });
+    const grokState = () => launched.getStatus().providers?.find((row) => row.id === "grok")?.state;
+    try {
+      const launch = runCauseEffect(launched.initialize());
+      await waitFor("Grok to start at launch", () => grokState() === "checking");
+      await runCauseEffect(launched.setProviderOn("openrouter", false));
+      const during = launched.getStatus().phase;
+      writeFileSync(endGrokStart, "");
+      await launch;
+      await waitFor("Grok to fail", () => grokState() === "error");
+      await waitFor("the launch to end", () => launched.getStatus().phase === "blocked");
+      assert.equal(during, "starting", "Turning off another provider does not end the launch.");
+      return { during, after: launched.getStatus().phase };
+    } finally {
+      writeFileSync(endGrokStart, "");
+      await runCauseEffect(launched.stop());
+      launchDatabase.close();
+    }
   });
 
   report.passed = true;

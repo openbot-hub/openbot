@@ -21,7 +21,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { normalizedSearchText, snippetAround } from "../../components/global-search-text";
+import { needleParts, normalizedSearchText, snippetAround } from "../../components/global-search-text";
 import { plainTextDirectionOverride } from "../../content-direction";
 import type {
   ComposerAgent,
@@ -92,7 +92,7 @@ import {
   syncSkillTokens,
   truncateComposerValue,
 } from "./composer-tokens";
-import { matchParts, trackEnteringPickerRows, trackPickerScrollFades } from "./mention-picker-motion";
+import { trackEnteringPickerRows, trackPickerScrollFades } from "./mention-picker-motion";
 import { bindParagraphSelection } from "./paragraph-selection";
 import { type SendShortcut, submitsOnEnter } from "./send-shortcut";
 
@@ -112,6 +112,7 @@ interface ComposerEditorProps {
   onSearchThreads?: ((query: string) => Promise<ComposerThreadMessageMatch[]>) | undefined;
   onOpenTag?: ((kind: "tab" | "thread", id: string) => void) | undefined;
   value: string;
+  draftSaved?: boolean | undefined;
   placeholder: string;
   suggestion?: string | null | undefined;
   onDismissSuggestion?: (() => void) | undefined;
@@ -523,12 +524,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
       compositionRevision: compositionRevision(),
       agentId: props.agentId,
       value: props.value,
-      agents: props.agents,
-      skills: props.skills ?? [],
-      mcpServers: props.mcpServers ?? [],
-      attachments: props.attachments ?? [],
-      references: references(),
-      text: tokenText(),
+      ...tagSources(),
       focusRequest: props.focusRequest ?? 0,
       skillPickerRequest: props.skillPickerRequest ?? 0,
       quoteRequest: props.quoteRequest,
@@ -642,12 +638,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
     () => ({
       shown: dictating(),
       value: props.value,
-      agents: props.agents,
-      skills: props.skills ?? [],
-      mcpServers: props.mcpServers ?? [],
-      attachments: props.attachments ?? [],
-      references: references(),
-      text: tokenText(),
+      ...tagSources(),
     }),
     ({ shown, value, ...sources }) => {
       if (!shown || !dictationDraft) return;
@@ -1247,6 +1238,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
           );
         }}
         class="composer-editor-surface"
+        data-draft-saved={props.draftSaved ? "" : undefined}
         data-open-tag={props.onOpenTag ? "" : undefined}
         data-open-quote={props.onOpenQuote ? "" : undefined}
         dir={plainTextDirectionOverride(props.value)}
@@ -1512,7 +1504,7 @@ function threadMessagePreview(body: string): string {
 
 function MatchedText(props: { text: string; query: string }) {
   return (
-    <For each={matchParts(props.text, props.query)}>
+    <For each={needleParts(props.text, props.query.trim().toLocaleLowerCase())}>
       {(part) => (part.match ? <mark class="mention-picker-match">{part.text}</mark> : part.text)}
     </For>
   );

@@ -1,14 +1,16 @@
 import { AppLogo } from "@openbot/brand";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
+  AgentPromptQuestion,
   AppVariant,
   DynamicIslandAction,
   DynamicIslandAgentIdentity,
   DynamicIslandApprovalItem,
+  DynamicIslandDragPhase,
+  DynamicIslandExpandDirection,
   DynamicIslandFailureItem,
   DynamicIslandPresentation,
   DynamicIslandPromptItem,
-  DynamicIslandQuestionItem,
   DynamicIslandTakeoverItem,
 } from "@openbot/contracts/ipc";
 import {
@@ -64,6 +66,7 @@ import { AgentAvatar } from "../agents/AgentAvatar";
 import { agentTint } from "../agents/agent-tint";
 import { agentAccentStyle } from "../conversation/CardAgent";
 import { StopIcon } from "../conversation/ConversationIcons";
+import { choiceNamed, ignoreEarlyPointerAnswers } from "../conversation/ui-blocks/ui-block-support";
 import { playIdleGreetingMotion } from "./idle-greeting-motion";
 import {
   animateModeLayers,
@@ -84,6 +87,7 @@ export interface OpenBotDynamicIslandProps {
   presentation: DynamicIslandPresentation;
   state: DynamicIslandViewState;
   displayMode?: "notch" | "island";
+  expandDirection?: DynamicIslandExpandDirection | undefined;
   builtInDisplay?: boolean;
   notchSize?: DynamicIslandNotchSize | undefined;
   variant?: AppVariant;
@@ -94,6 +98,7 @@ export interface OpenBotDynamicIslandProps {
   suppressInitialHover?: boolean;
   onStateChange: (state: DynamicIslandViewState, reason: DynamicIslandStateChangeReason) => void;
   onAction: (action: DynamicIslandAction) => Promise<boolean> | undefined;
+  onDrag?: ((phase: DynamicIslandDragPhase) => void) | undefined;
   actionError?: UserErrorDetails | undefined;
   onHaptic?: () => void;
   inlineReply?: boolean | undefined;
@@ -430,10 +435,15 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
       height: DYNAMIC_ISLAND_DEFAULT_COMPACT_HEIGHT,
     };
   };
+  const insideNotch = () =>
+    props.displayMode !== "island" &&
+    props.notchSize !== undefined &&
+    widthPercent() === DYNAMIC_ISLAND_SIZE_LIMITS.widthPercent.min;
   const compactGeometry = createMemo(() => {
     const geometry = compactStatusGeometry(t, compactLayoutPresentation(), physicalNotchWidth());
     const percent = widthPercent();
     if (!geometry || percent === DEFAULT_DYNAMIC_ISLAND_PREFERENCE.widthPercent) return geometry;
+    if (insideNotch()) return { ...geometry, notch: { width: physicalNotchWidth(), minimum: physicalNotchWidth() } };
     return {
       notch: {
         width: scaleCompactWidth(geometry.notch.width, physicalNotchWidth(), percent, geometry.notch.minimum),
@@ -454,7 +464,7 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
   const compactWidth = () => {
     const geometry = compactGeometry();
     if (geometry) return props.displayMode === "island" ? geometry.island.width : geometry.notch.width;
-    if (idleFoldedIntoNotch()) return props.notchSize?.width;
+    if (insideNotch() || idleFoldedIntoNotch()) return props.notchSize?.width;
     return openBotIdleCompactWidth(props.displayMode, props.notchSize, widthPercent());
   };
   const compactHeight = () => {
@@ -601,7 +611,9 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
           ariaLive={config().ariaLive}
           state={props.state}
           displayMode={props.displayMode}
+          expandDirection={props.expandDirection}
           notchSize={islandNotchSize()}
+          onDrag={props.onDrag}
           extendedHoverArea={props.extendedHoverArea}
           suppressInitialHover={props.suppressInitialHover}
           onStateChange={changeState}
@@ -621,6 +633,7 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
             `dynamic-island-${visiblePresentation().mode === "message" ? "message-first" : visiblePresentation().mode}`,
             config().badge ? "dynamic-island-status" : undefined,
             idleFoldedIntoNotch() ? "dynamic-island-idle-in-notch" : undefined,
+            insideNotch() ? "dynamic-island-inside-notch" : undefined,
             visiblePresentation().mode !== "idle" && visiblePresentation().mode !== "working"
               ? "dynamic-island-panel-wide"
               : undefined,
@@ -1348,7 +1361,7 @@ function QuestionContent(props: {
     return optionRows + (question?.detail ? 1 : 0) < ROWS_THAT_FILL_THE_QUESTION_CARD;
   };
   const choosingSeveral = () => directAnswerAvailable() && currentQuestion()?.multiSelect === true;
-  const pickedLabels = (question: DynamicIslandQuestionItem): string[] => {
+  const pickedLabels = (question: AgentPromptQuestion): string[] => {
     const picked = picks()[question.id] ?? [];
     return (question.options ?? []).map((option) => option.label).filter((label) => picked.includes(label));
   };
@@ -1381,7 +1394,9 @@ function QuestionContent(props: {
   function answerWith(label: string): boolean | Promise<boolean> | undefined {
     const question = currentQuestion();
     if (!question) return false;
-    return submitAnswer(question, question.multiSelect ? [...pickedLabels(question), label] : [label]);
+    const choice =
+      question.id === MCP_ELICITATION_DECISION_QUESTION_ID ? choiceNamed(label, question.options, sourceText) : label;
+    return submitAnswer(question, question.multiSelect ? [...pickedLabels(question), choice] : [choice]);
   }
 
   function submitPicks(): boolean | Promise<boolean> | undefined {
@@ -1391,7 +1406,7 @@ function QuestionContent(props: {
     return labels.length > 0 ? submitAnswer(question, labels) : false;
   }
 
-  async function submitAnswer(question: DynamicIslandQuestionItem, answer: string[]): Promise<boolean> {
+  async function submitAnswer(question: AgentPromptQuestion, answer: string[]): Promise<boolean> {
     if (!(directAnswerAvailable() || typedAnswerAvailable()) || pendingAnswer) return false;
     const submission = Symbol();
     pendingAnswer = submission;
@@ -1501,6 +1516,7 @@ function QuestionContent(props: {
                 <div>
                   <Show when={directAnswerAvailable()}>
                     <ul
+                      ref={(element) => ignoreEarlyPointerAnswers(element, () => true)}
                       class="dynamic-island-surface-question-options"
                       aria-label={t("island.question.suggestedAnswers")}
                     >

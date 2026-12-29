@@ -52,6 +52,7 @@ const toolResultSchema = z.object({
   error: z.string().optional(),
   firstUpdate: z.string().optional(),
   firstUpdateFailed: z.string().optional(),
+  notShown: z.string().optional(),
   schemaError: z.array(z.string()).optional(),
   card: listedCardSchema.optional(),
   cards: z.array(listedCardSchema).optional(),
@@ -93,6 +94,44 @@ function shellJson(value: unknown): string {
 function printing(content: unknown) {
   return { command: shellJson(content), everySeconds: 3600 };
 }
+
+const buttoned = await call("add a text card with buttons", {
+  action: "add",
+  title: "Needs you",
+  text: "- Q4 brief [Approve](action:approve-brief)",
+  buttons: [{ label: "Approve  all", message: "Approve all.", primary: true }],
+  refresh: { command: "printf '%s' '- Q4 brief is late [Approve](action:approve-brief)'", everySeconds: 3600 },
+});
+assert.equal(buttoned.result.firstUpdate, "done");
+const buttonedId = buttoned.result.cardId;
+assert.deepEqual(card(buttonedId).buttons, [
+  { label: "Approve all", message: "Approve all.", place: "bottom", primary: true },
+]);
+assert.deepEqual(card(buttonedId).body, { kind: "text", text: "- Q4 brief is late [Approve](action:approve-brief)" });
+await call("move the button", {
+  action: "update",
+  cardId: buttonedId,
+  buttons: [{ label: "Approve all", message: "Approve all.", place: "top" }],
+});
+await runCauseEffect(refresher.runNow(buttonedId ?? ""));
+await call("change only the title", { action: "update", cardId: buttonedId, title: "Needs you today" });
+assert.deepEqual(card(buttonedId).buttons, [{ label: "Approve all", message: "Approve all.", place: "top" }]);
+assert.equal(storedVersion(join(userData, DASHBOARD_FILE)), 4);
+const buttonStore = new DashboardStore(join(userData, DASHBOARD_FILE));
+await runCauseEffect(buttonStore.initialize());
+assert.deepEqual(buttonStore.getSnapshot(), store.getSnapshot());
+for (const [step, buttons] of [
+  ["refuse four buttons", ["A", "B", "C", "D"].map((label) => ({ label, message: label }))],
+  ["refuse two buttons with one label", ["A", "A"].map((label) => ({ label, message: label }))],
+  ["refuse a blank message", [{ label: "A", message: " " }]],
+] as const) {
+  const refused = await call(step, { action: "update", cardId: buttonedId, buttons: [...buttons] });
+  assert.equal(refused.success, false);
+}
+await call("remove the buttons", { action: "update", cardId: buttonedId, buttons: [] });
+assert.equal(card(buttonedId).buttons, undefined);
+assert.equal(storedVersion(join(userData, DASHBOARD_FILE)), 1);
+await call("remove the card with buttons", { action: "remove", cardId: buttonedId });
 
 const missingRefresh = await call("refuse a card with no refresh command", {
   action: "add",
@@ -286,6 +325,58 @@ assert.deepEqual(card(refreshedNumbers.result.cardId).body, {
     { value: "9", label: "Flagged" },
   ],
 });
+
+assert.equal(refreshedNumbers.result.notShown, undefined);
+
+const inboxId = refreshedNumbers.result.cardId;
+const inboxItems = [
+  { value: "131", label: "Unread" },
+  { value: "8", label: "Flagged" },
+];
+const captioned = await call("update numbers and name the fields that the card does not show", {
+  action: "update",
+  cardId: inboxId,
+  refresh: printing({ kind: "numbers", numbers: inboxItems, caption: "Since Monday", updatedAt: 5 }),
+});
+assert.equal(captioned.result.firstUpdate, "done");
+assert.match(captioned.result.notShown ?? "", /does not show these fields of the output: caption, updatedAt\./);
+assert.deepEqual(card(inboxId).body, { kind: "numbers", items: inboxItems });
+assert.equal(card(inboxId).refresh?.failure, undefined);
+const secretField = `sk-proj-${"a1B2".repeat(12)}`;
+const manyFields = await call("mask and limit the fields that the card does not show", {
+  action: "update",
+  cardId: inboxId,
+  refresh: printing({ numbers: inboxItems, [secretField]: 1, ["b".repeat(90)]: 1, c: 1, d: 1, e: 1, f: 1, g: 1 }),
+});
+assert.equal(manyFields.result.firstUpdate, "done");
+assert.ok(!manyFields.result.notShown?.includes("a1B2"));
+assert.ok(!manyFields.result.notShown?.includes("b".repeat(41)));
+assert.match(manyFields.result.notShown ?? "", /, c, d, e and 2 more\./);
+const numbersRule = /numbers: 2 to 4 items, each with only a value and a label\. It shows no caption or other field\./;
+for (const [step, numbers] of [
+  ["one item", inboxItems.slice(0, 1)],
+  ["five items", Array.from({ length: 5 }, () => inboxItems[0])],
+  ["an item with a caption", inboxItems.map((item) => ({ ...item, caption: "Since Monday" }))],
+] satisfies [string, unknown][]) {
+  const unfit = await call(`keep the numbers and give the rule for ${step}`, {
+    action: "update",
+    cardId: inboxId,
+    refresh: printing({ numbers }),
+  });
+  assert.match(unfit.result.firstUpdateFailed ?? "", numbersRule);
+  assert.deepEqual(card(inboxId).body, { kind: "numbers", items: inboxItems });
+  const failedNumbers = await call(`list the failed numbers for ${step}`, { action: "list", cardId: inboxId });
+  assert.match(failedNumbers.result.card?.refresh?.lastRunFailed ?? "", numbersRule);
+}
+await call("show the numbers again", { action: "update", cardId: inboxId, refresh: printing({ numbers: inboxItems }) });
+const misspelled = await call("refuse a misspelled field of a number card", {
+  action: "add",
+  title: "Misspelled",
+  number: "0",
+  refresh: printing({ number: "7", captoin: "Since Monday" }),
+});
+assert.ok(misspelled.result.firstUpdateFailed);
+await call("remove the misspelled card", { action: "remove", cardId: misspelled.result.cardId });
 
 const plainLines = await call("refresh number from plain lines", {
   action: "add",

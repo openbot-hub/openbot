@@ -175,15 +175,6 @@ body[data-skills-marketplace] :is(.integration-dialog-backdrop, .integration-wiz
   box-shadow: 0 12px 32px var(--openbot-shadow-dialog);
 }
 
-.marketplace-visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .marketplace-skill-group-head .ui-button > svg[class~="openbot-icon-chevron-right"]:dir(rtl) {
   transform: scaleX(-1);
 }
@@ -866,7 +857,7 @@ label.marketplace-skill-picker-row:hover {
 }
 
 .marketplace-skill-picker-agent:has(.agent-role-badge) {
-  --agent-role-badge-collapsed-width: calc(2ch + 9px);
+  --agent-role-badge-collapsed-width: calc(2 * var(--openbot-text-sm) + var(--openbot-space-3));
 
   display: grid;
   grid-template-columns:

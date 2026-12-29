@@ -11,6 +11,10 @@ import {
   type SyncServerMessage,
   type SyncUpsert,
 } from "@openbot/contracts/team-protocol/sync-v1";
+import {
+  TEAM_PROTOCOL_V2_MAX_JSON_DEPTH,
+  TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES,
+} from "@openbot/contracts/team-protocol/webrtc-framing";
 
 type MaybePromise<T> = T | Promise<T>;
 
@@ -151,7 +155,8 @@ interface ReadCache {
   readonly diffs: Map<string, MaybePromise<LogResult>>;
   readonly windows: Map<string, MaybePromise<SyncLogWindow | null>>;
   readonly changes: Map<string, readonly Outgoing[]>;
-  readonly logChanges: WeakMap<SyncLogDiff, Map<string, readonly Outgoing[]>>;
+  readonly logItems: WeakMap<SyncLogDiff | SyncLogWindow, readonly LogItem[]>;
+  readonly logChanges: WeakMap<SyncLogDiff | SyncLogWindow, Map<string, readonly Outgoing[]>>;
   readonly metas: Map<string, MaybePromise<LogMeta | null>>;
 }
 
@@ -161,6 +166,7 @@ function readCache(): ReadCache {
     diffs: new Map(),
     windows: new Map(),
     changes: new Map(),
+    logItems: new WeakMap(),
     logChanges: new WeakMap(),
     metas: new Map(),
   };
@@ -268,6 +274,15 @@ export class SyncHub<Viewer, Client> {
     return this.#clients.get(client)?.collections.has(name) === true;
   }
 
+  hasBaseSubscriber(base: string): boolean {
+    const prefix = `${base}:`;
+    for (const state of this.#clients.values()) {
+      for (const name of state.collections.keys()) if (name === base || name.startsWith(prefix)) return true;
+      for (const name of state.logs.keys()) if (name === base || name.startsWith(prefix)) return true;
+    }
+    return false;
+  }
+
   close(client: Client): void {
     const state = this.#clients.get(client);
     if (!state) return;
@@ -317,6 +332,7 @@ export class SyncHub<Viewer, Client> {
 
   changed(name: string, keys?: Iterable<string>): void {
     this.#subscribeBatch = null;
+    if (this.#clients.size === 0) return;
     const target = parseSyncName(name);
     if (!target || !this.#collections.has(target.base)) return;
     const current = this.#dirtyCollections.get(name);
@@ -332,6 +348,7 @@ export class SyncHub<Viewer, Client> {
 
   changedLog(name: string): void {
     this.#subscribeBatch = null;
+    if (this.#clients.size === 0) return;
     const target = parseSyncName(name);
     if (!target || !this.#logs.has(target.base)) return;
     this.#dirtyLogs.add(name);
@@ -340,6 +357,7 @@ export class SyncHub<Viewer, Client> {
 
   changedAll(): void {
     this.#subscribeBatch = null;
+    if (this.#clients.size === 0) return;
     for (const name of this.#collections.keys()) this.#dirtyCollections.set(name, null);
     for (const name of this.#logs.keys()) this.#dirtyLogs.add(name);
     this.#schedule();
@@ -501,17 +519,19 @@ export class SyncHub<Viewer, Client> {
     state.collections.set(name, subscription);
     const cache = this.#batchCache();
     state.queue.run(() =>
-      this.#guardReady(state, subscription, () =>
-        then(this.#readView(collection, target, cache, state.port.viewer()), (view) => {
+      this.#guardReady(state, subscription, () => {
+        const viewer = state.port.viewer();
+        const viewKey = viewCacheKey(target, cacheViewerKey(viewer, collection.shared));
+        return then(this.#readView(collection, target, cache, viewer), (view) => {
           if (!this.#live(state, subscription)) return;
           if (!view) return this.#unavailable(state, subscription.name);
           const upserts: ReadUpsert[] = [];
           for (const [key, row] of view) if (have.get(key) !== row.version) upserts.push({ key, row });
           const deletes = [...have.keys()].filter((key) => !view.has(key));
           subscription.versions = versionsOf(view);
-          this.#send(state, collectionChunks(name, upserts, deletes));
-        }),
-      ),
+          this.#send(state, sharedChanges(cache, viewKey, name, upserts, deletes));
+        });
+      }),
     );
   }
 
@@ -601,12 +621,7 @@ export class SyncHub<Viewer, Client> {
             if (!this.#live(state, subscription)) return;
             subscription.cursor = result.cursor;
             subscription.metaVersion = meta?.version ?? null;
-            this.#send(
-              state,
-              meta
-                ? logChunks(name, result.rows, result.deletes, result.cursor, false, null, result.references, meta)
-                : sharedLogChanges(cache, name, result),
-            );
+            this.#send(state, sharedLogChanges(cache, name, result, meta));
           });
         });
       }),
@@ -631,19 +646,7 @@ export class SyncHub<Viewer, Client> {
         if (!this.#live(state, subscription)) return;
         subscription.cursor = window.cursor;
         subscription.metaVersion = meta?.version ?? null;
-        this.#send(
-          state,
-          logChunks(
-            subscription.name,
-            window.rows,
-            [],
-            window.cursor,
-            true,
-            window.olderCursor,
-            window.references,
-            meta,
-          ),
-        );
+        this.#send(state, sharedLogWindow(cache, subscription.name, window, meta));
       });
     });
   }
@@ -673,21 +676,8 @@ export class SyncHub<Viewer, Client> {
           if (result.cursor === cursor && result.rows.length === 0 && result.deletes.length === 0 && !changedMeta)
             return;
           subscription.cursor = result.cursor;
-          if (!changedMeta) return this.#send(state, sharedLogChanges(cache, subscription.name, result));
-          subscription.metaVersion = changedMeta.version;
-          this.#send(
-            state,
-            logChunks(
-              subscription.name,
-              result.rows,
-              result.deletes,
-              result.cursor,
-              false,
-              null,
-              result.references,
-              changedMeta,
-            ),
-          );
+          if (changedMeta) subscription.metaVersion = changedMeta.version;
+          this.#send(state, sharedLogChanges(cache, subscription.name, result, changedMeta));
         });
       });
     });
@@ -843,13 +833,51 @@ function sharedChanges(
   return outgoing;
 }
 
-function sharedLogChanges(cache: ReadCache, log: string, diff: SyncLogDiff): readonly Outgoing[] {
-  const byLog = cache.logChanges.get(diff) ?? new Map<string, readonly Outgoing[]>();
-  cache.logChanges.set(diff, byLog);
-  const existing = byLog.get(log);
+function cachedLogItems(
+  cache: ReadCache,
+  source: SyncLogDiff | SyncLogWindow,
+  rows: readonly SyncLogRow[],
+  deletes: readonly string[],
+  references?: readonly SyncLogReference[],
+): readonly LogItem[] {
+  const existing = cache.logItems.get(source);
   if (existing) return existing;
-  const outgoing = logChunks(log, diff.rows, diff.deletes, diff.cursor, false, null, diff.references);
-  byLog.set(log, outgoing);
+  const items = logItems(rows, deletes, references);
+  cache.logItems.set(source, items);
+  return items;
+}
+
+function sharedLogChanges(
+  cache: ReadCache,
+  log: string,
+  diff: SyncLogDiff,
+  meta: LogMeta | null = null,
+): readonly Outgoing[] {
+  const byKey = cache.logChanges.get(diff) ?? new Map<string, readonly Outgoing[]>();
+  cache.logChanges.set(diff, byKey);
+  const key = meta ? `${log}\n${meta.version}` : log;
+  const existing = byKey.get(key);
+  if (existing) return existing;
+  const items = cachedLogItems(cache, diff, diff.rows, diff.deletes, diff.references);
+  const outgoing = logChunksFromItems(log, items, diff.cursor, false, null, meta);
+  byKey.set(key, outgoing);
+  return outgoing;
+}
+
+function sharedLogWindow(
+  cache: ReadCache,
+  log: string,
+  window: SyncLogWindow,
+  meta: LogMeta | null = null,
+): readonly Outgoing[] {
+  const byKey = cache.logChanges.get(window) ?? new Map<string, readonly Outgoing[]>();
+  cache.logChanges.set(window, byKey);
+  const key = meta ? `${log}\n${meta.version}` : log;
+  const existing = byKey.get(key);
+  if (existing) return existing;
+  const items = cachedLogItems(cache, window, window.rows, [], window.references);
+  const outgoing = logChunksFromItems(log, items, window.cursor, true, window.olderCursor, meta);
+  byKey.set(key, outgoing);
   return outgoing;
 }
 
@@ -874,10 +902,35 @@ function versionsOf(view: ReadView): Map<string, string> {
   return new Map([...view].map(([key, row]) => [key, row.version]));
 }
 
+const MAX_SYNC_JSON_DEPTH = TEAM_PROTOCOL_V2_MAX_JSON_DEPTH - 3;
+const MAX_SYNC_JSON_ENTRIES = TEAM_PROTOCOL_V2_MAX_JSON_ENTRIES;
+
+function isValidSyncJson(value: unknown, depth = 0): boolean {
+  if (depth > MAX_SYNC_JSON_DEPTH) return false;
+  if (value === undefined) return depth > 0;
+  if (value === null || typeof value === "boolean" || typeof value === "string") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (Array.isArray(value)) {
+    if (value.length > MAX_SYNC_JSON_ENTRIES) return false;
+    for (const item of value) if (!isValidSyncJson(item, depth + 1)) return false;
+    return true;
+  }
+  if (!isDynamicRecord(value)) return false;
+  if (typeof value.toJSON === "function") return value instanceof Date;
+  let count = 0;
+  for (const key in value) {
+    if (!Object.hasOwn(value, key)) continue;
+    count += 1;
+    if (count > MAX_SYNC_JSON_ENTRIES || !isValidSyncJson(value[key], depth + 1)) return false;
+  }
+  return true;
+}
+
 function readRows(entries: Iterable<readonly [string, unknown]>, full: boolean): ReadView {
   const view: ReadView = new Map();
   for (const [key, value] of entries) {
     if (!isSyncKey(key) || view.has(key)) throw new Error("Invalid sync key.");
+    if (!isValidSyncJson(value)) throw new Error("Invalid sync entity.");
     const json = JSON.stringify(value);
     const bytes = Buffer.byteLength(json);
     if (bytes > SYNC_LIMITS.rowBytes) throw new Error("Sync entity is too large.");
@@ -952,6 +1005,7 @@ type LogItem =
   | { readonly delete: string };
 
 function logValue(key: string, value: unknown): { json: string; bytes: number } {
+  if (!isValidSyncJson(value)) throw new Error("Invalid sync log row.");
   const json = JSON.stringify(value);
   const bytes = Buffer.byteLength(json);
   if (!isSyncKey(key) || bytes > SYNC_LIMITS.rowBytes) throw new Error("Invalid sync log row.");
@@ -1013,21 +1067,15 @@ function logGroup(items: readonly LogItem[]): LogGroup {
   };
 }
 
-function logChunks(
+function logChunksFromItems(
   log: string,
-  rows: readonly SyncLogRow[],
-  deletes: readonly string[],
+  items: readonly LogItem[],
   cursor: string,
   reset: boolean,
   olderCursor: string | null,
-  references?: readonly SyncLogReference[],
   meta: LogMeta | null = null,
 ): Outgoing[] {
-  const groups = chunked(
-    logItems(rows, deletes, references),
-    logItemBytes,
-    meta ? meta.bytes + LOG_META_OVERHEAD_BYTES : 0,
-  );
+  const groups = chunked(items, logItemBytes, meta ? meta.bytes + LOG_META_OVERHEAD_BYTES : 0);
   const head = `{"type":"sync-log-changes","log":${JSON.stringify(log)},"rows":`;
   const cursorJson = JSON.stringify(cursor);
   const olderJson = JSON.stringify(olderCursor);
@@ -1058,7 +1106,7 @@ const LOG_META_OVERHEAD_BYTES = 16;
 
 function logMeta(value: unknown): LogMeta | null {
   if (value === undefined) return null;
-  if (!isDynamicRecord(value)) throw new Error("Sync log meta is not a record.");
+  if (!isDynamicRecord(value) || !isValidSyncJson(value)) throw new Error("Sync log meta is not a record.");
   const json = JSON.stringify(value);
   const bytes = Buffer.byteLength(json);
   if (bytes > SYNC_LIMITS.metaBytes) throw new Error("Sync log meta is too large.");

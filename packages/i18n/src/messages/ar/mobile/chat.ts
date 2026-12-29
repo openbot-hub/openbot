@@ -7,6 +7,8 @@ export const messages = {
     "لإملاء رسالة، اسمح لـ OpenBot باستخدام الميكروفون والتعرّف على الكلام في الإعدادات.",
   "mobile.chat.dictation.stopped": "توقف الإملاء",
   "mobile.chat.dictation.tryAgain": "حاول مرة أخرى.",
+  "mobile.chat.dictation.microphoneUnavailable":
+    "تعذّر تشغيل الميكروفون. قد تكون هناك مكالمة أو تطبيق آخر يستخدمه. أنهِ ذلك، ثم حاول مرة أخرى.",
   "mobile.chat.dictation.unavailable": "الإملاء غير متاح",
   "mobile.chat.dictation.languageUnsupported": "لا يدعم التعرّف على الكلام لغتك.",
   "mobile.chat.dictation.serviceUnavailable": "التعرّف على الكلام متوقف أو غير متاح على هذا الجهاز.",
@@ -251,6 +253,7 @@ export const messages = {
   "mobile.chat.question.replyInChatActive": "اكتب إجابتك في حقل الرسالة، ثم أرسلها.",
   "mobile.chat.question.replyInChatHint": "اكتب إجابتك الخاصة في حقل الرسالة.",
   "mobile.chat.question.secretBelow": "اكتبها في الحقل الخاص أدناه.",
+  "mobile.chat.question.apiKeyBelow": "اكتب المفتاح في الحقل الخاص أسفل الشاشة.",
   "mobile.chat.question.skip": "تخطٍّ",
   "mobile.chat.question.privatePlaceholder": "أدخل إجابة خاصة",
   "mobile.chat.question.answerPlaceholder": "اكتب إجابتك",
@@ -321,6 +324,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "اختر ملفًا باسم أقصر.",
   "mobile.chat.attachment.damaged": "المرفق تالف. اختره مرة أخرى.",
   "mobile.chat.attachment.tooLarge": "{name} أكبر من {limit}.",
+  "mobile.chat.attachment.totalTooLarge":
+    "يمكن أن يصل إجمالي حجم ملفات الرسالة الواحدة إلى {limit} على هذا الهاتف. أرسل الملفات الأخرى في رسالة جديدة.",
   "mobile.chat.attachment.cameraPermission": "اسمح بالوصول إلى الكاميرا في الإعدادات لالتقاط صورة.",
   "mobile.chat.attachment.cameraUnavailable": "لا توجد كاميرا في هذا الجهاز.",
   "mobile.chat.attachment.photoNotLoaded":
@@ -718,7 +723,14 @@ export const messages = {
   "mobile.chat.outbox.waitingForFailed": "في انتظار الرسالة التي لم تُرسل",
   "mobile.chat.outbox.retryHeld": "إعادة محاولة إرسال الرسالة التي لم تُرسل",
   "mobile.chat.outbox.failed": "لم يُرسل",
+  "mobile.chat.outbox.expired": "انتظرت هذه الرسالة أكثر من 24 ساعة. هل تريد إرسالها الآن؟",
+  "mobile.chat.outbox.sendNow": "إرسال الآن",
   "mobile.chat.outbox.cancelSend": "عدم الإرسال",
+  "mobile.chat.outbox.cancelTitle": "هل تريد عدم إرسال هذه الرسالة؟",
+  "mobile.chat.outbox.cancelBody":
+    "يؤدي هذا إلى حذف الرسالة وملفاتها من هذا الهاتف. ويمكن بعد ذلك إرسال الرسائل التي تنتظرها.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "قد تكون هذه الرسالة قد وصلت إلى الخادم بالفعل. يؤدي هذا إلى إزالتها من هذا الهاتف فقط. ويمكن بعد ذلك إرسال الرسائل التي تنتظرها.",
   "mobile.chat.outbox.menuHint": "يعرض خيارات هذه الرسالة.",
   "mobile.chat.outbox.unconfirmed": "غير مؤكد. تحقق من الدردشة، ثم المس الرسالة مع الاستمرار لتعديلها أو إلغائها.",
   "mobile.chat.outbox.editFailed": "تعذّر فتح الرسالة لتعديلها.",
@@ -731,6 +743,7 @@ export const messages = {
   "mobile.chat.reply.to": "رد على: {text}",
   "mobile.chat.reply.attachment": "مرفق",
   "mobile.chat.reply.unavailable": "الرسالة غير متاحة",
+  "mobile.chat.reply.showOriginal": "إظهار الرسالة الأصلية",
   "mobile.chat.reply.stillWorking": "لا يزال العمل جاريًا",
   "mobile.chat.question.inputRequired": "مطلوب إدخال. {question}",
   "mobile.chat.activity.waitingForAnswer": "في انتظار إجابتك",
@@ -787,6 +800,12 @@ export const messages = {
     many: "لم يرسل {provider} أي تحديث منذ {count} دقيقة.",
     other: "لم يرسل {provider} أي تحديث منذ {count} دقيقة.",
   },
+  "mobile.chat.noAnswerTitle": "لا توجد إجابة بعد",
+  "mobile.chat.noAnswerRetry":
+    "لم يرسل {provider} أي شيء منذ عدة دقائق. تؤدي إعادة المحاولة إلى إيقاف هذا الدور وإرسال رسالتك مرة أخرى.",
+  "mobile.chat.noAnswerWorked":
+    "لم يرسل {provider} أي شيء منذ عدة دقائق. لا يمكن إعادة المحاولة لأن الوكيل ربما أنجز بعض العمل بالفعل. انتظر، أو أوقفه.",
+  "mobile.chat.noAnswerStop": "إيقاف",
   "mobile.chat.thinking.titleLive": "جارٍ التفكير",
   "mobile.chat.thinking.titleDone": "فكّر لمدة {duration}",
   "mobile.chat.thinking.summary": "فكّر لمدة {duration} · {steps}",
@@ -847,6 +866,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "انتهت الطلبات",
   "mobile.chat.queue.providerRestart": "في انتظار إعادة تشغيل {provider}",
   "mobile.chat.queue.signIn": "في انتظار تسجيل الدخول إلى {provider}",
+  "mobile.chat.queue.serverBusy": "في انتظار ذاكرة متاحة على المضيف",
+  "mobile.chat.queue.turnLimit": "في انتظار سلسلة متاحة على المضيف",
+  "mobile.chat.queue.agentBusy": "في انتظار عمل آخر لهذا الوكيل",
+  "mobile.chat.queue.oneTurn": "في انتظار الدور الآخر للوكيل",
   "mobile.chat.queue.usageLimit": "تم بلوغ حد الاستخدام",
   "mobile.chat.queue.usageLimitResets": "تم بلوغ حد الاستخدام · يُعاد التعيين {time}",
   "mobile.chat.providerSignIn.title": "لم يتم تسجيل الدخول إلى {provider}",
@@ -855,6 +878,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "يعمل",
   "mobile.chat.queue.replyState.replied": "تم الرد",
   "mobile.chat.queue.replyState.failed": "فشل",
+  "mobile.chat.queue.replyState.interrupted": "انقطع",
   "mobile.chat.queue.repliesReadNext": "يقرأ {name} الردود تاليًا.",
   "mobile.chat.queue.repliesWaitForAll": "يقرأ {name} الردود عندما ينتهي كل زميل.",
   "mobile.chat.queue.repliesHide": "إخفاء هذه القائمة",
@@ -997,11 +1021,16 @@ export const messages = {
   "mobile.chat.healthRequest.share": "مشاركة مرة واحدة",
   "mobile.chat.healthRequest.save": "حفظ مرة واحدة",
   "mobile.chat.healthRequest.alwaysAllow": "السماح دائمًا",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "السماح دائمًا لهذه المهمة الدورية",
   "mobile.chat.healthRequest.decline": "عدم المشاركة",
   "mobile.chat.healthRequest.declineSave": "عدم الحفظ",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "يقرأ هذا الوكيل بياناتك في «صحتي» دون أن يسأل أثناء استخدامك للتطبيق.",
   "mobile.chat.healthRequest.alwaysAllowedWrite": "يحفظ هذا الوكيل في «صحتي» دون أن يسأل أثناء استخدامك للتطبيق.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "تقرأ هذه المهمة الدورية بياناتك في «صحتي» دون أن تسأل أثناء فتح هذه الدردشة.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "تحفظ هذه المهمة الدورية في «صحتي» دون أن تسأل أثناء فتح هذه الدردشة.",
   "mobile.chat.healthRequest.askEveryTime": "السؤال في كل مرة",
   "mobile.chat.healthRequest.reading": "جارٍ القراءة من «صحتي»…",
   "mobile.chat.healthRequest.loading": "جارٍ تحميل طلب «صحتي»…",

@@ -22,11 +22,12 @@ import {
   RequestTimeoutError,
   reportsMissingClaudeSession,
 } from "../agent-client";
-import { AppServerError } from "../app-server-client";
+import { AppServerError, codexMcpConnectionClosed } from "../app-server-client";
 import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import { piOpenBotToolName } from "../pi-mcp-names";
 import {
   bridgedToolName,
+  calledToolName,
   type DynamicToolCallParams,
   getArray,
   getRecord,
@@ -39,11 +40,13 @@ import {
 import {
   GEMINI_INVALID_ARGUMENT,
   GEMINI_UNREADABLE_HISTORY,
+  isContextTooSmallFailure,
   isImageCountDiagnostic,
   isImageTooLargeDiagnostic,
   isImageTooSmallDiagnostic,
   isImageUnreadableDiagnostic,
   isMediaUnreadableDiagnostic,
+  isRefusedPromptPicture,
   isRequestBodyLimitDiagnostic,
   isUnreadableContentDiagnostic,
 } from "./provider-diagnostics";
@@ -114,7 +117,7 @@ export function codexRunningTurnId(error: unknown): string | null {
   return /^expected active turn id \S+ but found (\S+)$/.exec(error.message)?.[1] ?? null;
 }
 
-const MISSING_CODEX_HISTORY = [/thread not found:|\bno rollout found\b/i, CODEX_MISSING_SOURCE_ROLLOUT];
+const MISSING_CODEX_HISTORY = [/thread not found:|\bno (?:archived )?rollout found\b/i, CODEX_MISSING_SOURCE_ROLLOUT];
 
 function isCodexUnconfiguredThreadProvider(error: AppServerError): boolean {
   return (
@@ -227,13 +230,21 @@ function isCodexUnreadableAudio(provider: AgentProvider, message: string): boole
   );
 }
 
-export function isCodexRefusedImage(provider: AgentProvider, message: string): boolean {
+function isCodexRefusedImage(provider: AgentProvider, message: string): boolean {
   return (
     provider === "codex" &&
     /\bInvalid image in your last message\b|\bThe image data you provided does not represent a valid image\b|\bcould not parse image\b/i.test(
       message,
     )
   );
+}
+
+function isAntigravityRefusedPicture(provider: AgentProvider, message: string): boolean {
+  return provider === "antigravity" && isRefusedPromptPicture(message);
+}
+
+export function refusesSentPicture(provider: AgentProvider, message: string): boolean {
+  return isCodexRefusedImage(provider, message) || isAntigravityRefusedPicture(provider, message);
 }
 
 function isRejectedOpenCodeRequest(provider: AgentProvider, message: string): boolean {
@@ -261,6 +272,10 @@ function isClearedAntigravityHistory(provider: AgentProvider, message: string): 
 
 function isUnreadableAntigravityHistory(provider: AgentProvider, message: string): boolean {
   return provider === "antigravity" && GEMINI_UNREADABLE_HISTORY.test(message);
+}
+
+export function isUnencodableAntigravityText(provider: AgentProvider, message: string): boolean {
+  return provider === "antigravity" && /\bcontains invalid UTF-8\b/u.test(message);
 }
 
 function isUnsignedAntigravityThinking(provider: AgentProvider, message: string): boolean {
@@ -341,11 +356,15 @@ function isClaudeContextOverflow(provider: AgentProvider, message: string): bool
 export function isCodexContextOverflow(provider: AgentProvider, message: string, errorInfo: string | null): boolean {
   return (
     provider === "codex" &&
-    (errorInfo === "contextWindowExceeded" || /\bran out of room in the model's context window\b/iu.test(message))
+    (errorInfo === "contextWindowExceeded" ||
+      /\bran out of room in the model's context window\b|\bmaximum context length\b|\bexceeds the context window\b/iu.test(
+        message,
+      ) ||
+      isContextTooSmallFailure(message))
   );
 }
 
-function runsOnPiClient(provider: AgentProvider): boolean {
+export function runsOnPiClient(provider: AgentProvider): boolean {
   return provider === "pi" || isKeyOnlyProvider(provider);
 }
 
@@ -355,6 +374,7 @@ function isPiContextOverflow(provider: AgentProvider, message: string): boolean 
     (classifyFailure(message) === "context_too_long" ||
       isUnreadRequestBody(message) ||
       isCutPiSummary(message) ||
+      isRepeatedPiTruncation(message) ||
       hasNoRoomForReply(message))
   );
 }
@@ -367,6 +387,10 @@ function hasNoRoomForReply(message: string): boolean {
 
 function isCutPiSummary(message: string): boolean {
   return /\bgeneration hit the token cap and the summary is incomplete\b/u.test(message);
+}
+
+function isRepeatedPiTruncation(message: string): boolean {
+  return /^Truncated response recovery failed\b/u.test(message);
 }
 
 function isUnreadRequestBody(message: string): boolean {
@@ -423,7 +447,7 @@ export function refusedSessionFailure(
   if (
     isImageUnreadableDiagnostic(message) ||
     isUnsendableOpenCodeMedia(provider, message) ||
-    isCodexRefusedImage(provider, message)
+    refusesSentPicture(provider, message)
   )
     return sourceText("error.provider.imageUnreadable", { provider: agentProviderName(provider) });
   if (isMediaUnreadableDiagnostic(message))
@@ -466,6 +490,10 @@ export function refusesUnreadableFile(provider: AgentProvider | undefined, refus
   );
 }
 
+export function refusesUnreadableSound(provider: AgentProvider | undefined, refusedFailure: string | null): boolean {
+  return provider === "codex" && refusedFailure === sourceText("error.provider.codexAudioUnreadable");
+}
+
 function isGeneralOpenCodeRefusal(provider: AgentProvider, refusedFailure: string | null): boolean {
   if (provider !== "opencode" || refusedFailure === null) return false;
   return (
@@ -477,8 +505,10 @@ function isGeneralOpenCodeRefusal(provider: AgentProvider, refusedFailure: strin
 export function continuesInNewSession(provider: AgentProvider, refusedFailure: string | null): boolean {
   return (
     refusesUnreadableFile(provider, refusedFailure) ||
+    refusesUnreadableSound(provider, refusedFailure) ||
     isGeneralOpenCodeRefusal(provider, refusedFailure) ||
     refusedFailure === sourceText("error.provider.antigravitySessionRejected") ||
+    refusedFailure === sourceText("error.provider.claudeContextFull") ||
     ((runsOnPiClient(provider) || provider === "antigravity") &&
       refusedFailure === sourceText("error.provider.requestTooLarge", { provider: agentProviderName(provider) }))
   );
@@ -656,6 +686,17 @@ export function toolUsage(item: ThreadItem): ToolUsage | null {
   return { kind: "mcp", server: mcp[1], tool: mcp[2], failed };
 }
 
+const MCP_CALL_NOT_ABOUT_CONNECTION =
+  /user (?:rejected|cancelled) MCP tool call|MCP tool call (?:requires approval|blocked by app configuration)|MCP error:? -32602\b/iu;
+
+export function codexMcpCallResult(item: DynamicRecord): { server: string; failed: boolean } | null {
+  const server = getString(item, "server");
+  if (getString(item, "type") !== "mcpToolCall" || !server || codexMcpConnectionClosed(item)) return null;
+  const failed = getString(item, "status") === "failed";
+  if (failed && resultParts(item).some((part) => MCP_CALL_NOT_ABOUT_CONNECTION.test(part))) return null;
+  return { server, failed };
+}
+
 const WEB_SEARCH_NAME = /^(?:[a-z]+_)*web[ _-]?search|^search(?:ing|ed)?(?: the)?[ _-]?web\b/iu;
 const APP_SEARCH_NAME = /^[\w.-]*(?:(?<![A-Za-z])[Ss]earch|(?<=[a-z])Search)[\w.-]*$/u;
 const TOOL_DISCOVERY_NAME = /tools?[_-]?search|search[_-]?tool(?![a-z])|search[\w-]*tools(?![a-z])/iu;
@@ -706,7 +747,7 @@ function acpBridgedTool(item: ThreadItem) {
   if (!call?.named) return undefined;
   const { server, tool, named, input } = call;
   if (named === ACP_TOOL_CALL) {
-    const called = getString(input, "name") ?? getString(input, "tool");
+    const called = calledToolName(input);
     return called ? BUILTIN_TOOL_CATALOG.find((entry) => entry.name === qualifiedToolName(called)) : undefined;
   }
   return server && tool
@@ -1024,6 +1065,10 @@ function boundedResultText(
     : `${text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/u, "")}…`;
 }
 
+export function isTimedWait(item: ThreadItem): boolean {
+  return item.type === "sleep";
+}
+
 export function isToolItem(item: ThreadItem): boolean {
   return /(tool.*call|commandexecution|filechange|websearch|computeraction)/u.test(item.type.toLowerCase());
 }
@@ -1132,7 +1177,7 @@ function acpCalledToolName(item: ThreadItem): string | null {
   const name = acpMcpToolName(item);
   if (!name || !ACP_OPENBOT_TOOL_CALL.test(name)) return name;
   const input = acpCall(item)?.input;
-  const called = getString(input, "name") ?? getString(input, "tool");
+  const called = calledToolName(input);
   return called ? qualifiedToolName(called) : null;
 }
 

@@ -15,7 +15,8 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { ProviderSignInError } from "../src/backend/provider-client-effects";
 import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
-import { isProcessRunning, readJsonl } from "./provider-fakes/host";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { readJsonl } from "./provider-fakes/host";
 import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-accounts-e2e");
@@ -1063,7 +1064,7 @@ try {
   );
   const agent = { ...created, provider: "antigravity" as const, providerAccountId: account.id };
   await runCauseEffect(runtime.ensureAgentClient(agent));
-  assert.ok(runtime.runsOnOwnProcess(agent.id), "the agent runs on the account's own process");
+  assert.ok(runtime.runsOnOwnProcess(agent), "the agent runs on the account's own process");
   await rm(log, { force: true });
   busyAgents.add(agent.id);
   const busyExit = await Effect.runPromiseExit(
@@ -1073,7 +1074,7 @@ try {
   report.busyReconnect = {
     error: failureText(busyExit) ?? "",
     loggedOut: (await entries()).some((entry) => entry.event === "logout"),
-    agentProcessKept: runtime.runsOnOwnProcess(agent.id),
+    agentProcessKept: runtime.runsOnOwnProcess(agent),
   };
   assert.equal(report.busyReconnect.error, sourceText("error.provider.cliBusyReconnect", { provider: "Gemini" }));
   assert.equal(report.busyReconnect.loggedOut, false);
@@ -1086,7 +1087,7 @@ try {
   );
   report.reconnect = {
     logoutFirst: reconnect[0]?.event === "logout" && reconnect[1]?.methodId === "oauth-personal",
-    agentProcessStopped: !runtime.runsOnOwnProcess(agent.id),
+    agentProcessStopped: !runtime.runsOnOwnProcess(agent),
     accountState: accountRows(runtime)?.[1]?.state,
   };
   assert.ok(report.reconnect.logoutFirst);
@@ -1260,7 +1261,7 @@ try {
     new Set((await entries()).filter((entry) => entry.home === home).map((entry) => entry.pid));
   await until("the account checks to end", async () =>
     [...(await pidsIn(store.home(unread))), ...(await pidsIn(store.home(readAccount)))].every(
-      (pid) => !isProcessRunning(pid),
+      (pid) => !isProcessAlive(pid),
     ),
   );
   const afterShortCheck = ownModels(unread.id);
@@ -1310,7 +1311,7 @@ try {
     await until("the account check after a restart", async () => {
       const row = accountRows(accountsRuntime)?.find((entry) => entry.id === unread.id);
       const checks = (await entries()).filter((entry) => entry.home === store.home(unread) && entry.event === "start");
-      return row?.state === "connected" && checks.length > 0 && checks.every(({ pid }) => !isProcessRunning(pid));
+      return row?.state === "connected" && checks.length > 0 && checks.every(({ pid }) => !isProcessAlive(pid));
     });
     await rm(log, { force: true });
     await startAgent("after-restart", unread.id);

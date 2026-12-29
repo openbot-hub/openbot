@@ -10,6 +10,7 @@ import type { HostRestartEvent, HostRestartState } from "./team-protocol/host-up
 import type { LiveVoiceEvent } from "./team-protocol/live-voice-v1";
 import type { MachineAlertEvent } from "./team-protocol/machine-resources-v1";
 import type { RemoteChatContentEvent } from "./team-protocol/remote-chat-content-v1";
+import type { SpokenReplyEvent } from "./team-protocol/spoken-reply-v1";
 
 export type { HostAppearanceEvent, ServerAppearance, ServerAppearanceShape } from "./team-protocol/host-appearance-v1";
 
@@ -322,6 +323,7 @@ export type TeamRealtimeEvent =
   | RemoteChatContentEvent
   | LiveVoiceEvent
   | GeminiLiveVoiceEvent
+  | SpokenReplyEvent
   | MachineAlertEvent
   | ClientBrowserCommandEvent
   | ClientComputerEvent;
@@ -409,13 +411,7 @@ function isTimestamp(value: unknown): value is string {
 }
 
 function isHttpUrl(value: unknown, limit: number): value is string {
-  if (!isLimitedString(value, limit)) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:";
-  } catch {
-    return false;
-  }
+  return isLimitedString(value, limit) && parseHttpUrl(value) !== null;
 }
 
 function isLimitedString(value: unknown, limit: number): value is string {
@@ -582,4 +578,4 @@ export interface RemoteDesktopSelectDisplayInput {
 }
 
 import { INPUT_LIMITS } from "./input-limits";
-import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString, parseHttpUrl } from "./runtime-values";

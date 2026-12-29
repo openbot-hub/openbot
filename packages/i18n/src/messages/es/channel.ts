@@ -51,6 +51,8 @@ export const messages = {
   "channel.conversation.waitLimit": "En espera: {name} alcanzó su límite de uso",
   "channel.conversation.waitLimitReset": "En espera: {name} alcanzó su límite de uso hasta {reset}",
   "channel.conversation.askSomeoneElse": "Preguntar a otro",
+  "channel.conversation.serviceSilent":
+    "{name} espera a {service}, que no ha enviado nada en varios minutos. Espera o detén el trabajo.",
   "channel.conversation.waitWork": "En espera: {name} empieza cuando termine su trabajo actual",
   "channel.conversation.waitStart": "En espera: {name} todavía no ha empezado",
   "channel.conversation.waitRestart": "En espera: {name} se reinicia cuando terminen las tareas en curso",
@@ -63,6 +65,7 @@ export const messages = {
   "channel.conversation.waitReasonFull": "Empieza cuando termine una tarea en curso",
   "channel.conversation.waitReasonFolder": "{holder} usa primero la carpeta {folder}",
   "channel.conversation.waitReasonBrowser": "{holder} usa primero el navegador",
+  "channel.conversation.serviceSilentReason": "{service} no ha enviado nada en varios minutos",
   "channel.conversation.waitReasonWork": "Empieza cuando termine su trabajo actual",
   "channel.conversation.waitReasonStart": "Todavía no ha empezado",
   "channel.conversation.waitReasonRestart": "Se reinicia cuando terminen las tareas en curso",
@@ -115,7 +118,7 @@ export const messages = {
   "channel.settings.deleteHistory.button": "Eliminar",
   "channel.settings.deleteHistory.confirmTitle": "¿Eliminar el historial de {name}?",
   "channel.settings.deleteHistory.confirmDescription":
-    "Todos los mensajes y archivos de este canal se eliminan de OpenBot y los miembros los olvidan. No se puede deshacer. Los miembros, las instrucciones, las memorias, las rutinas y las tareas no cambian.",
+    "Todos los mensajes y archivos de este canal se eliminan de OpenBot y los miembros los olvidan. No se puede deshacer. Los miembros, las instrucciones, las memorias, las rutinas y las tareas no cambian. OpenBot también elimina el historial que guarda el proveedor CLI. Una parte puede quedar: Codex solo archiva sus chats, algunos proveedores no pueden eliminar el suyo y un servidor con una versión anterior lo conserva.",
   "channel.settings.deleteHistory.confirm": "Eliminar historial",
   "channel.settings.deleteHistory.failed": "No se pudo eliminar el historial.",
   "channel.settings.routines": "Rutinas",

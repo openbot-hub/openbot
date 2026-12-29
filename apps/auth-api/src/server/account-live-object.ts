@@ -49,16 +49,17 @@ import {
   type BillingCopySync,
 } from "./billing-copy-store";
 import { D1AuthRepository } from "./d1-auth-repository";
+import { earliest } from "./earliest";
 import { runApiEffect } from "./effect-runtime";
 import { hostCopySinkName } from "./host-copy-sink-shard";
-import { hostD1WriteTruth, withHostD1Truth } from "./host-d1";
+import { hostD1WriteTruth, noteSettledHostD1, withHostD1Truth } from "./host-d1";
 import { HostListCopy, type HostListCopyReply } from "./host-list-copy";
 import { HostListReads } from "./host-list-reads";
 import { outboxRetriesSpent, outboxRetryAt } from "./host-truth-outbox";
 import { countObjectCall } from "./object-call-counts";
 import { OBJECT_RESTORE_RESTART, type ObjectRestorePoint, objectRestorePoint } from "./object-restore-point";
 import { observedD1 } from "./observed-d1";
-import { RemoteControlPlane, RemoteControlPlaneError, type SignedInAccount } from "./remote-control-plane";
+import { RemoteControlPlane, RemoteControlPlaneError, signedInAccountOf } from "./remote-control-plane";
 import { sessionActivity } from "./session-truth";
 import {
   type SessionTruthAuthRow,
@@ -139,12 +140,6 @@ function wantsPresence(request: Request): boolean {
   return accountLiveCaps(new URL(request.url).searchParams.get(ACCOUNT_LIVE_CAPS_PARAM)).has(ACCOUNT_LIVE_PRESENCE_CAP);
 }
 
-function signedInAccount(account: AccountLiveAccount): SignedInAccount {
-  return "authSessionHash" in account
-    ? { authSessionHash: account.authSessionHash }
-    : { authSessionId: account.authSessionId, userId: account.userId };
-}
-
 function endedSessions(snapshot: SessionTruthSnapshot, now: number): readonly SessionTruthAuthRow[] {
   return snapshot.auth.filter((row) => row.revokedAt !== null || row.expiresAt <= now);
 }
@@ -158,11 +153,6 @@ function accountEnded(
   return "authSessionHash" in account
     ? ended.some((row) => row.tokenHash === account.authSessionHash)
     : ended.some((row) => row.id === account.authSessionId);
-}
-
-function earliest(left: number | null, right: number | null): number | null {
-  if (left === null) return right;
-  return right === null ? left : Math.min(left, right);
 }
 
 function ticketError(id: string, status: number, code: string): AccountLiveTicketReply {
@@ -315,7 +305,7 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     const remote = this.#remoteControlPlane();
     return Effect.gen(function* () {
       const signedIn = yield* remote.findSignedInSession({
-        ...signedInAccount(account),
+        ...signedInAccountOf(account),
         sessionId: request.sessionId,
         boundToAuthSession: "browser" in account && account.browser,
       });
@@ -416,8 +406,14 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     closeSocket(socket, 1011, "");
   }
 
-  hostList(user: AuthUser, bookmark: string | null, hostBookmark: string | null = null): Promise<HostListCopyReply> {
+  hostList(
+    user: AuthUser,
+    bookmark: string | null,
+    hostBookmark: string | null = null,
+    hostD1SettledAt?: number,
+  ): Promise<HostListCopyReply> {
     this.#countCall("hostList");
+    noteSettledHostD1(this.env, hostD1SettledAt);
     return this.#hostListCopy.list(user, { main: bookmark, host: hostBookmark }, Date.now());
   }
 
@@ -599,8 +595,13 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     return touch;
   }
 
-  sessionTruthRead(sessionId: string, now: number): SessionTruthRead & { readonly ageMs: number } {
+  sessionTruthRead(
+    sessionId: string,
+    now: number,
+    hostD1SettledAt?: number,
+  ): SessionTruthRead & { readonly ageMs: number } {
     this.#countCall("sessionTruthRead");
+    noteSettledHostD1(this.env, hostD1SettledAt);
     return { ...this.#sessionTruth().read(sessionId, now), ageMs: Date.now() - this.#madeAt };
   }
 
@@ -682,8 +683,9 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     }
   }
 
-  sessionTruthTicket(input: SessionTruthTicketInput, now: number): SessionTruthTicketRead {
+  sessionTruthTicket(input: SessionTruthTicketInput, now: number, hostD1SettledAt?: number): SessionTruthTicketRead {
     this.#countCall("sessionTruthTicket");
+    noteSettledHostD1(this.env, hostD1SettledAt);
     return this.#sessionTruth().ticketRead(input, now);
   }
 

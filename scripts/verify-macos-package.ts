@@ -13,7 +13,7 @@ import {
   verifyFuses,
   verifyLaunch,
 } from "./package-launch-check";
-import { verifyPackagedLibraries } from "./packaged-archive";
+import { verifyMainCodeFolder, verifyPackagedLibraries } from "./packaged-archive";
 
 const logger = createOpenBotLogger("verify-macos-package");
 
@@ -49,6 +49,8 @@ const voiceRuntimeLibraries = ["sherpa-onnx.node", "libsherpa-onnx-c-api.dylib",
 const voiceSessionSettingsPath = resolve(voiceRuntimePath, "no-arena.cfg");
 const remoteRuntimePath = resolve(resourcesPath, "remote-desktop-runtime/darwin", architecture);
 const cuaDriverPath = resolve(resourcesPath, "cua-driver/darwin", architecture);
+const cuaDriverApp = resolve(cuaDriverPath, "CuaDriver.app");
+const cuaDriverExecutable = resolve(cuaDriverApp, "Contents/MacOS/cua-driver");
 const databaseHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/agent-database-host.js");
 const voiceHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/voice-transcription-host.js");
 const speechHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/voice-speech-host.js");
@@ -106,7 +108,7 @@ await Promise.all([
   access(resolve(remoteRuntimePath, "streamer")),
   access(resolve(remoteRuntimePath, "static/stream.html")),
   access(resolve(remoteRuntimePath, "SHA256SUMS.txt")),
-  access(resolve(cuaDriverPath, "cua-driver")),
+  access(cuaDriverExecutable),
   access(resolve(cuaDriverPath, "LICENSE.md")),
 ]);
 await Promise.all(["win32", "linux"].map((name) => assertAbsent(resolve(resourcesPath, "cua-driver", name))));
@@ -116,7 +118,8 @@ await Promise.all(
     assertAbsent(resolve(resourcesPath, name, "darwin", otherArchitecture)),
   ),
 );
-assertCuaDriverSignature(resolve(cuaDriverPath, "cua-driver"));
+assertCuaDriverSignature(cuaDriverExecutable);
+assertCuaDriverHasNoDockIcon(cuaDriverApp);
 await verifyPackagedIcon(packagedIconPath, sourceIconPath);
 await verifyPackagedIconCatalog(packagedIconCatalogPath, sourceIconCatalogPath);
 await Promise.all(["codex", "claude", "grok"].map((name) => assertAbsent(resolve(resourcesPath, name))));
@@ -125,6 +128,7 @@ await assertAbsent(
   resolve(resourcesPath, `app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-${architecture}`),
 );
 await verifyPackagedLibraries(resolve(resourcesPath, "app.asar"));
+await verifyMainCodeFolder(resolve(resourcesPath, "app.asar"));
 
 const plist = JSON.parse(run("plutil", ["-convert", "json", "-o", "-", plistPath]));
 if (!isDynamicRecord(plist)) throw new Error("Info.plist is not a JSON object.");
@@ -239,6 +243,12 @@ function assertCuaDriverSignature(binary: string): void {
   if (!description.includes("flags=0x10000(runtime)")) {
     throw new Error("The Computer Use driver is not signed with the hardened runtime.");
   }
+}
+
+function assertCuaDriverHasNoDockIcon(app: string): void {
+  run("codesign", ["--verify", "--strict", "--verbose=2", app]);
+  const hidden = run("plutil", ["-extract", "LSUIElement", "raw", "-o", "-", resolve(app, "Contents/Info.plist")]);
+  expectEqual(hidden.trim(), "true", "LSUIElement of the Computer Use driver");
 }
 
 function run(command: string, args: string[], includeStderr = false): string {

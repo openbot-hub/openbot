@@ -1,15 +1,18 @@
 import { signatureCardText } from "@openbot/brand/email-designs";
 import {
   canSendFromEmailAddress,
+  EMAIL_MICROSOFT_SIGN_IN,
   EMAIL_PICTURE_ERROR,
   EMAIL_TEMPLATE_LIMITS,
   type EmailAccount,
+  type EmailAccountInput,
   type EmailAccountResult,
   type EmailApplyResult,
   type EmailAttachment,
   type EmailChange,
   type EmailDetectResult,
   type EmailDomainRule,
+  type EmailDraftInput,
   type EmailDraftResult,
   type EmailErrorCode,
   type EmailFolder,
@@ -23,6 +26,7 @@ import {
   type EmailPictureType,
   type EmailRewrite,
   type EmailRule,
+  type EmailSendInput,
   type EmailServer,
   type EmailSignature,
   type EmailSignatureCard,
@@ -580,7 +584,14 @@ function detect(address: string): EmailDetectResult {
       helpUrl: "https://support.google.com/accounts/answer/185833",
     };
   if (["outlook.com", "hotmail.com", "live.com"].includes(domain))
-    return { providerId: "outlook", auth: "oauth-only", imap: null, smtp: null, helpUrl: null };
+    return {
+      providerId: "outlook",
+      auth: "oauth-only",
+      imap: { host: "outlook.office365.com", port: 993, security: "tls" },
+      smtp: { host: "smtp-mail.outlook.com", port: 587, security: "starttls" },
+      helpUrl: null,
+      signIn: EMAIL_MICROSOFT_SIGN_IN,
+    };
   return {
     providerId: null,
     auth: "password",
@@ -622,8 +633,34 @@ export function mockEmail(
     folders.push(entry);
     return entry;
   };
+  const findMessage = (accountId: string, ref: EmailMessageRef) =>
+    messages.find((message) => message.accountId === accountId && sameRef(message.ref, ref));
   const findDraft = (accountId: string, ref: EmailMessageRef) =>
     messages.find((message) => message.accountId === accountId && message.draft === true && sameRef(message.ref, ref));
+  const person = (address: string): EmailPerson => ({ name: "", address });
+  const outgoingMessage = (
+    account: EmailAccount,
+    input: EmailSendInput | EmailDraftInput,
+    ref: EmailMessageRef,
+    threadId: string,
+  ): MockEmailMessage => ({
+    accountId: account.id,
+    threadId,
+    tagIds: [],
+    ref,
+    from: { name: account.name, address: input.from.trim() },
+    to: input.to.map(person),
+    cc: input.cc.map(person),
+    ...(input.bcc?.length ? { bcc: input.bcc.map(person) } : {}),
+    subject: input.subject,
+    at: new Date().toISOString(),
+    text: input.text,
+    truncated: false,
+    unread: false,
+    starred: false,
+    outgoing: true,
+    attachments: [],
+  });
   const nextUid = (accountId: string, path: string) =>
     messages
       .filter((message) => message.accountId === accountId && message.ref.folderPath === path)
@@ -906,6 +943,50 @@ export function mockEmail(
     }
   };
 
+  const signIns = new Map<string, (error: string | null) => void>();
+  const addAccount = (input: EmailAccountInput, signIn?: string): EmailAccountResult => {
+    const address = input.address.toLowerCase();
+    if (accounts.some((account) => account.address.toLowerCase() === address)) return failure("duplicate");
+    const detected = detect(address);
+    const account: EmailAccount = {
+      id: crypto.randomUUID(),
+      address: input.address,
+      name: input.name,
+      hue: ACCOUNT_HUES[accounts.length % ACCOUNT_HUES.length] ?? 155,
+      username: input.username,
+      imap: input.imap,
+      smtp: input.smtp,
+      providerId: detected.providerId,
+      savesSent: detected.providerId !== "gmail",
+      aliases: [],
+      catchAll: false,
+      state: "ok",
+      errorCode: null,
+      ...(signIn === undefined ? {} : { signIn }),
+    };
+    accounts.push(account);
+    folders.push(
+      folder(account.id, "INBOX", "inbox"),
+      folder(account.id, "Drafts", "drafts"),
+      folder(account.id, "Sent", "sent"),
+      folder(account.id, "Archive", "archive"),
+      folder(account.id, "Trash", "trash"),
+    );
+    return changed({ ok: true, account: structuredClone(account) });
+  };
+  const connectMicrosoft = (address: string) => {
+    const known = accounts.find((account) => account.address.toLowerCase() === address.toLowerCase());
+    if (known) {
+      known.state = "ok";
+      known.errorCode = null;
+      emit("email-changed");
+      return;
+    }
+    const { imap, smtp } = detect(address);
+    if (imap && smtp)
+      addAccount({ address, name: "", username: address, password: "", imap, smtp }, EMAIL_MICROSOFT_SIGN_IN);
+  };
+
   return {
     settings: async () => ({ enabled }),
     setSettings: async (input) => {
@@ -915,35 +996,27 @@ export function mockEmail(
     },
     overview: async () => overview(),
     detect: async (input) => detect(input.address),
-    addAccount: async (input): Promise<EmailAccountResult> => {
-      const address = input.address.toLowerCase();
-      if (accounts.some((account) => account.address.toLowerCase() === address)) return failure("duplicate");
-      const detected = detect(address);
-      const account: EmailAccount = {
-        id: crypto.randomUUID(),
-        address: input.address,
-        name: input.name,
-        hue: ACCOUNT_HUES[accounts.length % ACCOUNT_HUES.length] ?? 155,
-        username: input.username,
-        imap: input.imap,
-        smtp: input.smtp,
-        providerId: detected.providerId,
-        savesSent: detected.providerId !== "gmail",
-        aliases: [],
-        catchAll: false,
-        state: "ok",
-        errorCode: null,
-      };
-      accounts.push(account);
-      folders.push(
-        folder(account.id, "INBOX", "inbox"),
-        folder(account.id, "Drafts", "drafts"),
-        folder(account.id, "Sent", "sent"),
-        folder(account.id, "Archive", "archive"),
-        folder(account.id, "Trash", "trash"),
-      );
-      return changed({ ok: true, account: structuredClone(account) });
-    },
+    addAccount: async (input) => addAccount(input),
+    signIn: ({ address }) =>
+      new Promise((resolve) => {
+        signIns.set(address, (error) => {
+          signIns.delete(address);
+          if (error === null) connectMicrosoft(address);
+          resolve({ error });
+        });
+      }),
+    signInPage: async ({ address }) =>
+      signIns.has(address)
+        ? {
+            authorizeHost: "login.microsoftonline.com",
+            url: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+            listening: true,
+            pasteable: true,
+          }
+        : null,
+    openSignIn: async ({ address }) => signIns.get(address)?.(null),
+    pasteSignIn: async ({ address }) => signIns.get(address)?.(null),
+    cancelSignIn: async ({ address }) => signIns.get(address)?.(sourceText("error.mcp.relayEnded")),
     updateAccount: async (input): Promise<EmailAccountResult> => {
       const account = findAccount(input.accountId);
       if (!account) return failure("missing");
@@ -1020,34 +1093,14 @@ export function mockEmail(
       const sent = roleFolder(input.accountId, "sent");
       if (!account || !sent) return failure("missing");
       if (!canSendFromEmailAddress(account, input.from)) return failure("missing");
-      const from = input.from.trim();
       const replyTo = input.replyTo;
-      const original =
-        replyTo === null
-          ? undefined
-          : messages.find((message) => message.accountId === account.id && sameRef(message.ref, replyTo));
+      const original = replyTo === null ? undefined : findMessage(account.id, replyTo);
       if (replyTo !== null && !original) return failure("missing");
       const draft = input.draft ? findDraft(account.id, input.draft) : undefined;
       if (draft) messages = messages.filter((message) => message !== draft);
-      const person = (address: string): EmailPerson => ({ name: "", address });
-      messages.push({
-        accountId: account.id,
-        threadId: original?.threadId ?? draft?.threadId ?? crypto.randomUUID(),
-        tagIds: [],
-        ref: { folderPath: sent.path, uid: nextUid(account.id, sent.path) },
-        from: { name: account.name, address: from },
-        to: input.to.map(person),
-        cc: input.cc.map(person),
-        ...(input.bcc?.length ? { bcc: input.bcc.map(person) } : {}),
-        subject: input.subject,
-        at: new Date().toISOString(),
-        text: input.text,
-        truncated: false,
-        unread: false,
-        starred: false,
-        outgoing: true,
-        attachments: [],
-      });
+      const threadId = original?.threadId ?? draft?.threadId ?? crypto.randomUUID();
+      const ref = { folderPath: sent.path, uid: nextUid(account.id, sent.path) };
+      messages.push(outgoingMessage(account, input, ref, threadId));
       return changed({ ok: true });
     },
     saveDraft: async (input): Promise<EmailDraftResult> => {
@@ -1057,32 +1110,11 @@ export function mockEmail(
       const replaced = input.replaces ? findDraft(account.id, input.replaces) : undefined;
       if (input.replaces && !replaced) return failure("missing");
       const replyTo = input.replyTo;
-      const original =
-        replyTo === null
-          ? undefined
-          : messages.find((message) => message.accountId === account.id && sameRef(message.ref, replyTo));
+      const original = replyTo === null ? undefined : findMessage(account.id, replyTo);
       if (replaced) messages = messages.filter((message) => message !== replaced);
       const ref = { folderPath: drafts.path, uid: nextUid(account.id, drafts.path) };
-      const person = (address: string): EmailPerson => ({ name: "", address });
-      messages.push({
-        accountId: account.id,
-        threadId: replaced?.threadId ?? original?.threadId ?? crypto.randomUUID(),
-        tagIds: [],
-        ref,
-        from: { name: account.name, address: input.from.trim() },
-        to: input.to.map(person),
-        cc: input.cc.map(person),
-        ...(input.bcc?.length ? { bcc: input.bcc.map(person) } : {}),
-        subject: input.subject,
-        at: new Date().toISOString(),
-        text: input.text,
-        truncated: false,
-        unread: false,
-        starred: false,
-        outgoing: true,
-        draft: true,
-        attachments: [],
-      });
+      const threadId = replaced?.threadId ?? original?.threadId ?? crypto.randomUUID();
+      messages.push({ ...outgoingMessage(account, input, ref, threadId), draft: true });
       return changed({ ok: true, ref });
     },
     deleteDraft: async (input) => {
@@ -1196,6 +1228,7 @@ export function mockEmail(
       const [message] = matching(input.accountId, [input.ref]);
       return { messageId: message ? mockMessageId(message.threadId) : null };
     },
+    sentFrom: async () => ({ from: null }),
     locate: async (input) => {
       const group = messages.filter(
         (message) => message.accountId === input.accountId && mockMessageId(message.threadId) === input.messageId,

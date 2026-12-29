@@ -1,4 +1,5 @@
 import type {
+  AgentDockSecretVault,
   BrowserDockIsland,
   BrowserDockNote,
   LocalBrowserSecretResponse,
@@ -9,7 +10,6 @@ import type {
 import { ArrowUp, Button, ChevronDown, ChevronUp, X } from "@openbot/ui";
 import type { ComposerAgent, ComposerMcpServer, ComposerSkill } from "@openbot/ui/data";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
-import type { BrowserSecretVault } from "@openbot/ui/features/conversation/BrowserSecretCard";
 import { ComposerEditor } from "@openbot/ui/features/conversation/ComposerEditor";
 import { StopIcon } from "@openbot/ui/features/conversation/ConversationIcons";
 import { QueuePanel } from "@openbot/ui/features/conversation/QueuePanel";
@@ -71,6 +71,7 @@ export interface BrowserDockProps {
   skills?: ComposerSkill[] | undefined;
   mcpServers?: ComposerMcpServer[] | undefined;
   value: string;
+  draftSaved?: boolean | undefined;
   focusRequest?: number | undefined;
   sendShortcut?: SendShortcut | undefined;
   working: boolean;
@@ -91,7 +92,7 @@ export interface BrowserDockProps {
   onCancelEdit: () => void;
   onReorder: (deliveryIds: string[]) => void;
   onHandoff?: (() => void) | undefined;
-  vault?: BrowserSecretVault | undefined;
+  vault?: AgentDockSecretVault | undefined;
   onRespondSecret: (input: LocalBrowserSecretResponse) => Promise<void>;
   onAnswerPrompt: (requestId: string | number, answers: Record<string, string[]>) => Promise<boolean>;
   onRespondApproval: (requestId: string | number, decision: "accept" | "decline") => Promise<boolean>;
@@ -705,6 +706,7 @@ export function BrowserDock(props: BrowserDockProps) {
               skills={props.skills}
               mcpServers={props.mcpServers}
               value={props.value}
+              draftSaved={props.draftSaved}
               focusRequest={props.focusRequest}
               placeholder={placeholder()}
               ariaLabel={t("browser.dock.messageTo", { name: props.agent.name })}

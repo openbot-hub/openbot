@@ -39,11 +39,12 @@ if (process.argv[2] === "--version") {
 }
 const log = (entry) => fs.appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringify(entry) + NL);
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
-const models = { availableModels: [{ modelId: "gemini-flash", name: "gemini-flash" }], currentModelId: "gemini-flash" };
+const models = { availableModels: ["gemini-flash", "gemini-pro"].map((id) => ({ modelId: id, name: id })), currentModelId: "gemini-flash" };
 const update = (sessionId, value) => write({ method: "session/update", params: { sessionId, update: value } });
 const text = (sessionId, value) => update(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: value } });
 const poisoned = new Map();
 const INVALID = "INVALID_ARGUMENT (code 400): Request contains an invalid argument.";
+const SIGNATURE = "INVALID_ARGUMENT (code 400): Function call is missing a thought_signature in functionCall parts. This is required for tools to work correctly, and missing thought_signature may lead to degraded model performance. Additional data, function call default_api:read_file , position 2. Please refer to https://ai.google.dev/gemini-api/docs/thought-signatures for more details.";
 const OVERSIZED = "FAILED_PRECONDITION (code 400): The message size exceeds 30.000MB limit";
 const UNENCODABLE = "Agent execution error: agent executor error: generating and executing: proto: field google.protobuf.Value.string_value contains invalid UTF-8";
 const MEDIA = "INVALID_ARGUMENT (code 400): Unable to process input: the file or media data is empty, corrupted, or malformed";
@@ -57,17 +58,25 @@ const BUDGET = "Agent execution error: agent executor error: generating and exec
 const answer = (failure) => (failure.startsWith("Agent execution error: ") ? failure : NL + "\\u26A0 " + failure);
 let sessions = 0;
 let tools = 0;
+let hooksBroken = false;
 const logged = () => (fs.existsSync(process.env.FAKE_AGY_LOG) ? fs.readFileSync(process.env.FAKE_AGY_LOG, "utf8") : "");
 function handle(message) {
   const params = message.params ?? {};
   if (message.id === undefined) return;
   if (message.method === "initialize")
-    return write({ id: message.id, result: { protocolVersion: 1, authMethods: [], agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } } } });
+    return write({ id: message.id, result: { protocolVersion: 1, authMethods: [], agentCapabilities: { loadSession: true, promptCapabilities: { image: true }, sessionCapabilities: { resume: {} } } } });
   if (message.method === "session/new") return write({ id: message.id, result: { sessionId: "agy-" + process.pid + "-" + ++sessions, models } });
   if (message.method === "session/resume" || message.method === "session/load") return write({ id: message.id, result: { sessionId: params.sessionId, models } });
   if (message.method === "session/prompt") {
     const prompt = params.prompt.map((block) => block.text ?? "").join("");
+    const pictures = params.prompt.filter((block) => block.type === "image");
+    const bad = params.prompt.findIndex((block) => block.type === "image" && Buffer.from(block.data, "base64").includes("SHORT"));
+    if (bad >= 0) {
+      log({ sessionId: params.sessionId, refused: true, tool: false, pictures: pictures.length, text: prompt });
+      return write({ id: message.id, error: { code: -32602, message: "Invalid prompt: prompt[" + bad + "]: image: invalid image/jpeg payload: invalid or corrupt image/jpeg: invalid JPEG format: short Huffman data" } });
+    }
     if (prompt.includes("POISON") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, INVALID);
+    if (prompt.includes("SIGNATURE") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, SIGNATURE);
     if (prompt.includes("OVERSIZE") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, OVERSIZED);
     if (prompt.includes("UNENCODABLE") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, UNENCODABLE);
     if (prompt.includes("MEDIA") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, MEDIA);
@@ -84,20 +93,33 @@ function handle(message) {
     if (prompt.includes("GRANITE")) poisoned.set(params.sessionId, INVALID);
     if (prompt.includes("MARBLE")) poisoned.set(params.sessionId, BUDGET);
     const firstRunOf = (word) => prompt.includes(word) && !logged().includes(word);
-    const refused = poisoned.has(params.sessionId);
+    if ((prompt.split("--- current message ---").at(-1) ?? "").includes("CORRUPT")) poisoned.set(params.sessionId, UNENCODABLE);
+    if (prompt.includes("HOOKS BROKEN")) hooksBroken = true;
+    if (prompt.includes("HOOKS FIXED")) hooksBroken = false;
+    const failure = hooksBroken ? UNENCODABLE : poisoned.get(params.sessionId);
+    const refused = failure !== undefined;
     const fresh = !prompt.includes("PELICAN");
     const shattered = refused && prompt.endsWith("SHATTERED document.");
     const tool = shattered || (refused && ((prompt.includes("TOOL") && fresh) || firstRunOf("GRANITE") || firstRunOf("MARBLE")));
     const file = shattered ? "/work/shattered.docx" : "/work/broken.png";
-    log({ sessionId: params.sessionId, refused, tool, text: prompt });
+    log({ sessionId: params.sessionId, refused, tool, pictures: pictures.length, text: prompt });
     if (tool) {
       const toolCallId = "read-" + ++tools;
       update(params.sessionId, { sessionUpdate: "tool_call", toolCallId, title: "Read a file", kind: "read", status: "in_progress", locations: [{ path: file }] });
       update(params.sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
     }
     if (refused && prompt.includes("CHATTY") && fresh) text(params.sessionId, "Working on it." + NL);
-    text(params.sessionId, refused ? answer(poisoned.get(params.sessionId)) : "Done.");
-    return write({ id: message.id, result: { stopReason: "end_turn" } });
+    const finish = () => {
+      text(params.sessionId, refused ? answer(failure) : "Done.");
+      write({ id: message.id, result: { stopReason: "end_turn" } });
+    };
+    if (!prompt.endsWith("HOLD this turn.")) return finish();
+    const held = setInterval(() => {
+      if (!fs.existsSync(process.env.FAKE_AGY_LOG + ".release")) return;
+      clearInterval(held);
+      finish();
+    }, 25);
+    return;
   }
   write({ id: message.id, result: {} });
 }
@@ -119,6 +141,7 @@ interface Prompt {
   sessionId: string;
   refused: boolean;
   tool: boolean;
+  pictures: number;
   text: string;
 }
 
@@ -129,7 +152,7 @@ interface Step {
   prompts: Omit<Prompt, "text">[];
 }
 
-const report: { steps: Step[]; passed: boolean; error?: string } = { steps: [], passed: false };
+const report: { steps: Step[]; grouped?: object; passed: boolean; error?: string } = { steps: [], passed: false };
 
 const TOOLLESS_JOB = "Tools are unavailable: answer only with text.";
 
@@ -146,14 +169,21 @@ const agents = new AgentService({
   browser: idleAgentBrowser,
   preferredProvider: "antigravity",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
+  fitImage: (bytes) => (Buffer.from(bytes).includes("DAMAGED") ? "damaged" : "unsupported"),
 });
 
 const sessionText = (sessionId: string | undefined) =>
   prompts().find((prompt) => prompt.sessionId === sessionId)?.text ?? "";
 
-async function send(agentId: string, text: string): Promise<Step> {
+async function send(agentId: string, text: string, pictures: readonly string[] = []): Promise<Step> {
   const before = prompts().length;
-  const receipt = await runCauseEffect(agents.sendMessage({ agentId, text }));
+  const paths = pictures.map((name) => join(root, `${name}.jpg`));
+  for (const [index, path] of paths.entries())
+    await writeFile(path, Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(pictures[index] ?? "")]));
+  const drafts = paths.length > 0 ? await runCauseEffect(mailbox.prepareAttachments(paths)) : [];
+  const receipt = await runCauseEffect(
+    agents.sendMessage({ agentId, text, attachmentDraftIds: drafts.map(({ id }) => id) }),
+  );
   const deliveryId = receipt.deliveries[0]?.id;
   assert.ok(deliveryId, `${text}: the message has a delivery`);
   await waitFor(`${text}: the queue to be idle`, () => {
@@ -166,7 +196,7 @@ async function send(agentId: string, text: string): Promise<Step> {
     error: mailbox.getDelivery(deliveryId)?.delivery.error ?? null,
     prompts: prompts()
       .slice(before)
-      .map(({ sessionId, refused, tool }) => ({ sessionId, refused, tool })),
+      .map(({ sessionId, refused, tool, pictures: sent }) => ({ sessionId, refused, tool, pictures: sent })),
   };
   report.steps.push(step);
   return step;
@@ -397,6 +427,15 @@ try {
 
   await runsAgain(
     agent.id,
+    "SIGNATURE lost in this session.",
+    "A history with an unsigned tool call runs again and answers",
+  );
+
+  const signatureTool = await send(agent.id, "SIGNATURE lost with a TOOL step.");
+  assertContinuedAfterTool(signatureTool, "An unsigned tool call");
+
+  await runsAgain(
+    agent.id,
     "UNSIGNED thinking in this session.",
     "A history with an unsigned thinking block runs again and answers",
   );
@@ -428,6 +467,65 @@ try {
     shows: "The message shows the unreadable-history text.",
     nextText: "Are you still there?",
   });
+
+  const hooked = await send(agent.id, "HOOKS BROKEN on this computer.");
+  assert.equal(hooked.status, "failed", "An encoding failure that a new session also gets fails the message.");
+  assert.equal(
+    hooked.error,
+    sourceText("error.provider.antigravityStoppedInNewSession"),
+    "The message says that Gemini stopped also in a new session.",
+  );
+  assert.deepEqual(
+    hooked.prompts.map(({ refused }) => refused),
+    [true, true],
+    "The message ran two times: refused on the old session, then refused on a new session.",
+  );
+  assert.notEqual(hooked.prompts[0]?.sessionId, hooked.prompts[1]?.sessionId, "The second try ran on a new session.");
+  const afterHooks = await send(agent.id, "HOOKS FIXED. Are you back?");
+  assert.equal(afterHooks.status, "completed", `The next message answers: ${afterHooks.error ?? ""}`);
+  assert.deepEqual(
+    afterHooks.prompts.map(({ sessionId }) => sessionId),
+    [hooked.prompts[1]?.sessionId],
+    "The next message runs one time, on the new session that OpenBot kept.",
+  );
+
+  const groupStart = prompts().length;
+  const grouped: string[] = [];
+  for (const text of ["HOLD this turn.", "CORRUPT text in this message.", "A healthy message."]) {
+    const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+    const id = receipt.deliveries[0]?.id;
+    assert.ok(id, `${text}: the message has a delivery`);
+    grouped.push(id);
+    if (grouped.length === 1) await waitFor("the held turn", () => prompts().length > groupStart);
+  }
+  await writeFile(`${logPath}.release`, "");
+  await waitFor("the grouped messages", () => isIdle(agents, agent.id));
+  const groupPrompts = prompts()
+    .slice(groupStart + 1)
+    .map(({ sessionId, refused }) => ({ sessionId, refused }));
+  const [, corruptMessage, healthyMessage] = grouped.map((id) => mailbox.getDelivery(id)?.delivery);
+  report.grouped = {
+    prompts: groupPrompts,
+    corrupt: { status: corruptMessage?.status, error: corruptMessage?.error },
+    healthy: { status: healthyMessage?.status, error: healthyMessage?.error },
+  };
+  assert.deepEqual(
+    groupPrompts.map(({ refused }) => refused),
+    [true, true, true, false],
+    "Both messages ran together two times, then each one ran alone.",
+  );
+  assert.equal(corruptMessage?.status, "failed", "The message that Gemini cannot encode fails.");
+  assert.equal(
+    corruptMessage?.error,
+    sourceText("error.provider.antigravityStoppedInNewSession"),
+    "The failed message says that Gemini stopped also in a new session.",
+  );
+  assert.equal(healthyMessage?.status, "completed", "The other message answers.");
+  assert.equal(
+    new Set(groupPrompts.map(({ sessionId }) => sessionId)).size,
+    4,
+    "Each try ran on its own session, so the failed message does not damage the other one.",
+  );
 
   await runsAgain(
     agent.id,
@@ -477,6 +575,52 @@ try {
     assert.ok(continued.includes("Continue the unfinished task below."), "The new session gets the continuation note.");
     assert.ok(continued.includes("PELICAN"), "The new session gets the conversation so far.");
   }
+
+  const viewer = await runCauseEffect(
+    agents.createAgent({
+      name: "Picture reader",
+      description: "Checks damaged pictures.",
+      avatarSeed: "refused-history",
+      avatarHue: null,
+      provider: "antigravity",
+      model: "gemini-flash",
+      initialMessage: "Hello.",
+    }),
+  );
+  await waitFor("the picture agent", () => isIdle(agents, viewer.id));
+  await runCauseEffect(
+    agents.updateAgent({
+      agentId: viewer.id,
+      backupModels: { automatic: true, order: [{ provider: "antigravity", model: "gemini-pro" }] },
+    }),
+  );
+  const mixed = await send(viewer.id, "Look at these pictures.", ["DAMAGED", "GOOD"]);
+  assert.equal(mixed.status, "completed", `A damaged picture does not fail the message: ${mixed.error ?? ""}`);
+  assert.deepEqual(
+    mixed.prompts.map(({ pictures }) => pictures),
+    [1],
+    "Only the good picture goes to the model.",
+  );
+  const mixedText = prompts().at(-1)?.text ?? "";
+  assert.match(mixedText, /DAMAGED\.jpg" is not included: its file is damaged or incomplete/u);
+  assert.ok(!mixedText.includes('GOOD.jpg" is not included'), "The good picture has no note.");
+
+  const short = await send(viewer.id, "Look at this picture.", ["SHORT"]);
+  assert.equal(short.status, "failed", "A picture that Gemini refuses fails the message.");
+  assert.equal(
+    short.error,
+    sourceText("error.provider.imageUnreadable", { provider: agentProviderName("antigravity") }),
+    "The message shows the unreadable-image text.",
+  );
+  assert.equal(short.prompts.length, 1, "The refused picture goes out one time only.");
+  assert.equal(store.get(viewer.id)?.model, "gemini-flash", "The refusal does not start the backup model.");
+  const afterShort = await send(viewer.id, "Are you there without the picture?");
+  assert.equal(afterShort.status, "completed", `The next message answers: ${afterShort.error ?? ""}`);
+  assert.deepEqual(
+    afterShort.prompts.map(({ pictures }) => pictures),
+    [0],
+    "The next message does not send the refused picture again.",
+  );
 
   const stubborn = await send(agent.id, "STUBBORN IMAGES with a TOOL step.");
   assert.equal(stubborn.status, "failed", "A second image-count refusal of the same request fails it.");

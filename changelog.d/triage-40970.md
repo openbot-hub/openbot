@@ -1,7 +1,0 @@
-### Fixed
-
-- Let a Mistral agent finish the subagents and background commands that still run after its reply, and post their
-  result in the chat. Before, OpenBot stopped this work some minutes after the reply, and the next message started it
-  again.
-- Turn off the timers and goals of Mistral Vibe for Mistral agents, because they started work that the chat did not
-  show. Use OpenBot routines for timers.

@@ -99,6 +99,7 @@ const AUTH_WEBHOOK_SECRET = randomBytes(32).toString("base64url");
 const SESSION_SECRET = randomBytes(32).toString("base64url");
 const HANDOFF_TOKEN = randomBytes(32).toString("base64url");
 const METRICS_TOKEN = randomBytes(32).toString("base64url");
+const FLEET_TOKEN = randomBytes(32).toString("base64url");
 const TURN_SECRET = randomBytes(32).toString("base64url");
 const DISCORD_BOT_TOKEN = [randomBytes(18), randomBytes(6), randomBytes(27)]
   .map((part) => part.toString("base64url"))
@@ -476,6 +477,7 @@ function startSignal(
       REMOTE_AUTH_WEBHOOK_SECRET: AUTH_WEBHOOK_SECRET,
       TURN_SHARED_SECRET: TURN_SECRET,
       REMOTE_METRICS_TOKEN: METRICS_TOKEN,
+      REMOTE_FLEET_TOKEN: FLEET_TOKEN,
       REMOTE_HANDOFF_TOKEN: HANDOFF_TOKEN,
       REMOTE_HANDOFF_PEER_PORT: String(peerPort),
       REMOTE_STATE_DIR: STATE_DIR,
@@ -812,6 +814,16 @@ async function linkedStatus(port: number): Promise<boolean> {
   return status.linked;
 }
 
+async function connectedHosts(hostIds: string[]): Promise<{ connected: string[]; single: boolean }> {
+  const response = await fetch(`http://127.0.0.1:${signalPort}/internal/connected-hosts`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${FLEET_TOKEN}` },
+    body: JSON.stringify({ hostIds }),
+  });
+  expect(response.ok, `connected hosts: ${response.status}`);
+  return response.json();
+}
+
 async function socketCounts(port: number): Promise<SocketCounts> {
   const response = await handoffRequest(port, "/handoff/status");
   const status: { sockets: SocketCounts } = await response.json();
@@ -946,6 +958,14 @@ try {
     return "status without a token 404, wrong token 404, drain without a token 404";
   });
 
+  const hostIds = members.filter(({ kind }) => kind === "host").map(({ hostId }) => hostId);
+  await check("One process lists all connected hosts", async () => {
+    const answer = await connectedHosts([...hostIds, "host-that-is-not-here"]);
+    expect(answer.single, "One process said that it is not alone.");
+    expect(answer.connected.join() === hostIds.join(), `connected: ${answer.connected.join()}`);
+    return `${answer.connected.length} hosts, single: true`;
+  });
+
   phase = "handoff";
   const checksBeforeHandoff = resumeCheckCount();
   const second = startSignal("B", healthB, healthA);
@@ -962,6 +982,15 @@ try {
     return `both listen on ${signalPort}; 40 new sockets: A ${spread.first}, B ${spread.second}${
       process.platform === "linux" ? "" : " (the spread is checked on Linux only)"
     }`;
+  });
+
+  await check("The list of connected hosts is not complete while two processes listen", async () => {
+    const answers = await Promise.all(Array.from({ length: 10 }, () => connectedHosts(hostIds)));
+    expect(
+      answers.every(({ single }) => !single),
+      "A linked process said that it is alone.",
+    );
+    return "10 answers, single: false";
   });
 
   await check("A new process that does not answer for 15 s stays linked to the old process", async () => {

@@ -35,6 +35,7 @@ import { D1AuthRepository } from "./d1-auth-repository";
 import { DiscordAppError, DiscordAppService } from "./discord-app";
 import { runApiEffect } from "./effect-runtime";
 import {
+  createComputerLinkEmailDelivery,
   createContactMessageDelivery,
   createEmailCodeDelivery,
   createOwnerTransferEmailDelivery,
@@ -99,6 +100,7 @@ import { extensionTicketAllowance, SOURCE_IP_RETRY_AFTER_SECONDS, sourceIpAllowa
 import { tokenOwnerReadsOn } from "./token-owner-reads";
 import { truthAddBackCuts } from "./truth-add-back-cuts";
 import {
+  type ComputerLinkEmailDelivery,
   type OwnerTransferEmailDelivery,
   requireWorkerBindings,
   type SessionReads,
@@ -504,7 +506,8 @@ export const enforceGitHubTokenRateLimit = Effect.fn("GitHub.enforceTokenRateLim
   }
 });
 
-export const enforceFeedbackFollowUpRateLimit = Effect.fn("GitHub.enforceFeedbackFollowUpRateLimit")(function* (
+export const enforceFeedbackChangeRateLimit = Effect.fn("GitHub.enforceFeedbackChangeRateLimit")(function* (
+  change: "follow-up" | "withdraw",
   userId: string,
 ) {
   const limiter = requireWorkerBindings(env).FEEDBACK_RATE_LIMITER;
@@ -512,7 +515,7 @@ export const enforceFeedbackFollowUpRateLimit = Effect.fn("GitHub.enforceFeedbac
     new GitHubInstallationTokensError(503, "feedback_unavailable", "Feedback is not available.");
   if (!limiter) return yield* unavailable();
   const result = yield* Effect.tryPromise({
-    try: () => limiter.limit({ key: `follow-up:${userId}` }),
+    try: () => limiter.limit({ key: `${change}:${userId}` }),
     catch: unavailable,
   });
   if (!result.success) {
@@ -535,22 +538,6 @@ export function requestFeedbackWithdrawnRepository(): string | null {
   const owner = (name: string) => name.split("/")[0]?.toLowerCase();
   return owner(repository) === owner(FEEDBACK_REPOSITORY) ? repository : null;
 }
-
-export const enforceFeedbackWithdrawRateLimit = Effect.fn("GitHub.enforceFeedbackWithdrawRateLimit")(function* (
-  userId: string,
-) {
-  const limiter = requireWorkerBindings(env).FEEDBACK_RATE_LIMITER;
-  const unavailable = () =>
-    new GitHubInstallationTokensError(503, "feedback_unavailable", "Feedback is not available.");
-  if (!limiter) return yield* unavailable();
-  const result = yield* Effect.tryPromise({
-    try: () => limiter.limit({ key: `withdraw:${userId}` }),
-    catch: unavailable,
-  });
-  if (!result.success) {
-    return yield* new GitHubInstallationTokensError(429, "rate_limited", "Too many requests. Try again later.");
-  }
-});
 
 export const enforceFeedbackRateLimit = Effect.fn("GitHub.enforceFeedbackRateLimit")(function* (userId: string) {
   const bindings = requireWorkerBindings(env);
@@ -756,6 +743,11 @@ export function requestContactMessageServices(): ContactMessageServices {
 export function requestTeamInviteEmailDelivery(): TeamInviteEmailDelivery | null {
   const bindings = requireWorkerBindings(env);
   return createTeamInviteEmailDelivery(bindings, accountAnalytics(bindings));
+}
+
+export function requestComputerLinkEmailDelivery(): ComputerLinkEmailDelivery | null {
+  const bindings = requireWorkerBindings(env);
+  return createComputerLinkEmailDelivery(bindings, accountAnalytics(bindings));
 }
 
 export function requestOwnerTransferEmailDelivery(): OwnerTransferEmailDelivery | null {

@@ -25,6 +25,7 @@ const CLIENT_CHECK_MS = 4_000;
 const CRASH_CHILD_FLAG = "--crash-child";
 const CRASH_CHILD_STREAMING = "streaming for a while";
 const MAX_LOST_BYTES = 5_000;
+const CRASH_AFTER_FIRST_SAVE_MS = 6_000;
 const print = (line: string) => process.stdout.write(`${line}\n`);
 
 type Delta = Extract<AgentEvent, { type: "conversation-delta" }>;
@@ -202,9 +203,9 @@ async function measureReplyHeap() {
     collect();
     const before = process.memoryUsage().heapUsed;
     for (let index = 0; index < chunks; index += 1) {
-      const shown = mask.append(owner, message.id, message.text, chunk);
-      assert.ok(shown.startsWith(message.text));
-      streamChunk(stack, message, shown.slice(message.text.length), shown);
+      const next = mask.appendDelta(owner, message.id, message.text, chunk);
+      assert.equal(next.rewritten, false);
+      streamChunk(stack, message, next.delta, next.text);
     }
     collect();
     const retainedBytes = process.memoryUsage().heapUsed - before;
@@ -337,7 +338,7 @@ async function crashChild(root: string): Promise<void> {
   });
   seedOlderMessages(stack);
   const message = startReply(stack, "crash-turn");
-  await streamFor(stack, message, 1_500);
+  await streamFor(stack, message, CRASH_AFTER_FIRST_SAVE_MS);
   print(CRASH_CHILD_STREAMING);
   await streamFor(stack, message, 60_000);
 }

@@ -30,7 +30,8 @@ import { writeDirectoryZip } from "../src/main/directory-zip";
 import { HttpError } from "../src/main/team-api/http-error";
 import { readBinary } from "../src/main/team-api/request-helpers";
 import { TeamStore } from "../src/main/team-store";
-import { idleAgentBrowser, idleTeamBrowser, isProcessRunning, waitForProvider } from "./provider-fakes/host";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { idleAgentBrowser, idleTeamBrowser, waitForProvider } from "./provider-fakes/host";
 
 plugin({
   name: "desktop-host-ipc",
@@ -350,7 +351,7 @@ try {
     endProcessGroupOnExit(child);
     assert.equal(isProcessGroupLeader(child), true);
     child.kill("SIGTERM");
-    await waitForProvider("the end of the child process", () => !isProcessRunning(child.pid ?? 0), 5_000);
+    await waitForProvider("the end of the child process", () => !isProcessAlive(child.pid ?? 0), 5_000);
     checks.push({ name: "POSIX provider process group teardown", status: "pass" });
   }
 

@@ -229,10 +229,12 @@ function createService() {
 type PromptEvent = Extract<AgentEvent, { type: "prompt" }>;
 const prompts: PromptEvent[] = [];
 const resolved = new Set<string | number>();
+const endedTaskTurns: Extract<AgentEvent, { type: "turn-completed" }>[] = [];
 let agents = createService();
 const watch = () =>
   agents.on("event", (event) => {
     if (event.type === "prompt") prompts.push(event);
+    if (event.type === "thread-turn-completed") endedTaskTurns.push(event.turn);
     if (event.type === "agent-input-resolved") resolved.add(event.requestId);
   });
 watch();
@@ -296,7 +298,10 @@ async function scenario(name: string, run: (check: Check) => Promise<void>) {
   }
 }
 
-const question = (step: string, extra: { isSecret?: true; options?: undefined } = {}) => ({
+const question = (
+  step: string,
+  extra: { isSecret?: true | "true"; multiSelect?: "true"; options?: undefined } = {},
+) => ({
   tool: "ask_user",
   args: {
     questions: [
@@ -372,6 +377,95 @@ try {
         "Each agent is ready after the results",
         [lead, middle, worker].every((agent) => after.get(agent.id)?.status === "ready"),
         JSON.stringify([...after.values()].map((agent) => agent.status)),
+      );
+    }),
+
+    scenario("activity for local scripts", async (check) => {
+      const agent = await create("Scripted");
+      const activity = () => agents.agentActivity().get(agent.id);
+      const checkActivity = (name: string, working: boolean, queuedMessages: number) => {
+        const current = activity();
+        check(name, current?.working === working && current.queuedMessages === queuedMessages, JSON.stringify(current));
+      };
+      checkActivity("An idle agent does not work", false, 0);
+      plan["l-hold"] = { hold: true, text: "Done." };
+      plan["l-ask"] = question("l-none", { isSecret: true, options: undefined });
+      savePlan();
+      const before = Date.now();
+      await send(agent.id, "STEP:l-hold");
+      await waitFor("the held turn", () => stepInput("l-hold"));
+      await runCauseEffect(
+        agents.sendQueuedMessage({ agentId: agent.id, text: "STEP:l-ask", clientMessageId: "activity-1" }),
+      );
+      checkActivity("A working agent shows its queued message", true, 1);
+      const startedAt = activity()?.turnStartedAt ?? 0;
+      check("The turn start is the time of this turn", startedAt >= before && startedAt <= Date.now(), `${startedAt}`);
+      release("l-hold");
+      await promptOf(agent.id);
+      checkActivity("An agent that asks a question still holds its turn", true, 0);
+      check("The next turn has a later start", (activity()?.turnStartedAt ?? 0) > startedAt);
+      const { prompts: open } = agents.getLocalAttention(agent.id);
+      check("The open question waits for the person", open.length === 1 && open.every((prompt) => !prompt.detached));
+      const times = agents.openRequestTimes().filter(({ id }) => id.startsWith(`prompt:${agent.id}:`));
+      check(
+        "The list of open requests can answer a plain question",
+        times.length === 1 && times.every(({ chatOnly }) => !chatOnly),
+        JSON.stringify(times),
+      );
+      await closeCards(agent.id);
+      await stepResult("l-ask");
+      await idle(agent.id);
+      checkActivity("The agent is idle after the answer", false, 0);
+      check("An idle agent has no turn start", activity()?.turnStartedAt === null);
+    }),
+
+    scenario("question flags sent as text", async (check) => {
+      const [chooser, secret] = [await create("Chooser"), await create("Secret")];
+      plan["f-multi"] = question("f-none", { multiSelect: "true" });
+      plan["f-secret"] = question("f-none", { isSecret: "true", options: undefined });
+      savePlan();
+      await send(chooser.id, "STEP:f-multi");
+      await send(secret.id, "STEP:f-secret");
+      const multi = await promptOf(chooser.id);
+      check("The card takes more than one answer", multi.questions[0]?.multiSelect === true);
+      await runCauseEffect(agents.respondToPrompt({ requestId: multi.requestId, answers: { color: ["Blue", "Red"] } }));
+      const { text } = await stepResult("f-multi");
+      check("The agent gets each answer", text.includes("Blue") && text.includes("Red"), text);
+      check("The answer field is private", (await promptOf(secret.id)).questions[0]?.isSecret === true);
+      await closeCards(secret.id);
+      await Promise.all([idle(chooser.id), idle(secret.id)]);
+    }),
+
+    scenario("closed task", async (check) => {
+      const startedTask = z.object({ taskId: z.string() });
+      const closeRunningTask = async (name: string, close: (agentId: string, taskId: string) => Promise<unknown>) => {
+        const agent = await create(name);
+        const key = name.toLowerCase();
+        plan[`${key}-start`] = { tool: "start_task", args: { title: "Paint", brief: `Paint. STEP:${key}-work` } };
+        plan[`${key}-work`] = { hold: true, text: "Done." };
+        savePlan();
+        await send(agent.id, `STEP:${key}-start`);
+        const { taskId } = startedTask.parse(JSON.parse((await stepResult(`${key}-start`)).text));
+        await waitFor("the turn of the task", () => stepInput(`${key}-work`));
+        await close(agent.id, taskId);
+        return waitFor("the task turn to stop", () =>
+          endedTaskTurns.find((event) => event.agentId === agent.id && event.status === "interrupted"),
+        );
+      };
+      const byAgent = await closeRunningTask("Closer1", async (agentId, taskId) => {
+        plan["closer1-close"] = { tool: "close_task", args: { taskId } };
+        savePlan();
+        await send(agentId, "STEP:closer1-close");
+        await stepResult("closer1-close");
+      });
+      check("A task that its agent closed is not a stop by the user", !byAgent.endReason, byAgent.endReason ?? "");
+      const byPerson = await closeRunningTask("Closer2", (agentId, taskId) =>
+        runCauseEffect(agents.closeTask({ agentId, taskId })),
+      );
+      check(
+        "A task that the user closed is a stop by the user",
+        byPerson.endReason === "user_stop",
+        `${byPerson.endReason}`,
       );
     }),
 

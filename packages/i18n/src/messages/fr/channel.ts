@@ -51,6 +51,8 @@ export const messages = {
   "channel.conversation.waitLimit": "En attente – {name} a atteint sa limite d'utilisation",
   "channel.conversation.waitLimitReset": "En attente – {name} a atteint sa limite d'utilisation jusqu'à {reset}",
   "channel.conversation.askSomeoneElse": "Demander à un autre",
+  "channel.conversation.serviceSilent":
+    "{name} attend {service}, qui n’a rien envoyé depuis quelques minutes. Attendez ou arrêtez le travail.",
   "channel.conversation.waitWork": "En attente – {name} commence quand son travail en cours se termine",
   "channel.conversation.waitStart": "En attente – {name} n’a pas encore commencé",
   "channel.conversation.waitRestart": "En attente – {name} redémarre à la fin des tâches en cours",
@@ -63,6 +65,7 @@ export const messages = {
   "channel.conversation.waitReasonFull": "Commence quand une tâche en cours se termine",
   "channel.conversation.waitReasonFolder": "{holder} utilise d'abord le dossier {folder}",
   "channel.conversation.waitReasonBrowser": "{holder} utilise d'abord le navigateur",
+  "channel.conversation.serviceSilentReason": "{service} n’a rien envoyé depuis quelques minutes",
   "channel.conversation.waitReasonWork": "Commence quand son travail en cours se termine",
   "channel.conversation.waitReasonStart": "N’a pas encore commencé",
   "channel.conversation.waitReasonRestart": "Redémarre à la fin des tâches en cours",
@@ -113,7 +116,7 @@ export const messages = {
   "channel.settings.deleteHistory.button": "Supprimer",
   "channel.settings.deleteHistory.confirmTitle": "Supprimer l’historique de {name} ?",
   "channel.settings.deleteHistory.confirmDescription":
-    "Tous les messages et fichiers de ce canal sont supprimés d’OpenBot et les membres les oublient. Cette action est irréversible. Les membres, les instructions, les mémoires, les routines et les tâches ne changent pas.",
+    "Tous les messages et fichiers de ce canal sont supprimés d’OpenBot et les membres les oublient. Cette action est irréversible. Les membres, les instructions, les mémoires, les routines et les tâches ne changent pas. OpenBot supprime aussi l’historique conservé par le fournisseur CLI. Une partie peut rester : Codex archive seulement ses discussions, certains fournisseurs ne peuvent pas supprimer le leur, et un serveur avec une version plus ancienne le conserve.",
   "channel.settings.deleteHistory.confirm": "Supprimer l’historique",
   "channel.settings.deleteHistory.failed": "Impossible de supprimer l’historique.",
   "channel.settings.routines": "Routines",

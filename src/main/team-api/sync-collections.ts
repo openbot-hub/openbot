@@ -48,6 +48,7 @@ import type {
   TeamApiSidebarPins,
   TeamApiWorkflows,
 } from "./dependencies";
+import { peerAgent } from "./peer-instructions";
 import { visibleSnapshot } from "./route-agent-hidden";
 import { channelRequestViewFor, queueResponse } from "./route-agent-queue";
 import { isReleasedRoutine } from "./route-agent-routines";
@@ -78,13 +79,19 @@ export interface TeamSyncSources {
   response(viewer: TeamSyncViewer, method: string, path: string, value: object): unknown;
 }
 
+const sortedSetKeys = new WeakMap<ReadonlySet<string>, string>();
+
+function sortedSetKey(values: ReadonlySet<string>): string {
+  if (values.size === 0) return "";
+  const cached = sortedSetKeys.get(values);
+  if (cached !== undefined) return cached;
+  const key = [...values].sort().join(",");
+  sortedSetKeys.set(values, key);
+  return key;
+}
+
 export function teamSyncSharedKey(viewer: TeamSyncViewer): string {
-  return [
-    viewer.member.role ?? "",
-    String(viewer.protocol),
-    [...viewer.capabilities].sort().join(","),
-    [...viewer.hiddenAgentIds].sort().join(","),
-  ].join("\n");
+  return `${viewer.member.role ?? ""}\n${viewer.protocol}\n${sortedSetKey(viewer.capabilities)}\n${sortedSetKey(viewer.hiddenAgentIds)}`;
 }
 
 export function teamSyncViewer(viewer: TeamSyncViewer): SyncHubViewer<TeamSyncViewer> {
@@ -198,7 +205,12 @@ export function teamSyncCollections(sources: TeamSyncSources): SyncHostCollectio
         const rows = () =>
           listRows(
             encodedList(
-              encode(viewer, "GET", TEAM_API_ROUTES.agents.all, withoutWorkflowBuilder(sources.agents().listAgents())),
+              encode(
+                viewer,
+                "GET",
+                TEAM_API_ROUTES.agents.all,
+                withoutWorkflowBuilder(sources.agents().listAgents()).map(peerAgent),
+              ),
               null,
             ),
           );
@@ -212,7 +224,7 @@ export function teamSyncCollections(sources: TeamSyncSources): SyncHostCollectio
             .agents()
             .listAgents()
             .filter((agent) => wanted.has(agent.id) && !isWorkflowBuilderAgentId(agent.id));
-          return listRows(encodedList(encode(viewer, "GET", TEAM_API_ROUTES.agents.all, agents), null));
+          return listRows(encodedList(encode(viewer, "GET", TEAM_API_ROUTES.agents.all, agents.map(peerAgent)), null));
         };
         const ready = sources.agentsReady();
         return ready ? ready.then(rows) : rows();

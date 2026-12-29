@@ -48,6 +48,8 @@ export const messages = {
   "channel.conversation.waitLimit": "Menunggu - {name} mencapai batas penggunaan",
   "channel.conversation.waitLimitReset": "Menunggu - {name} mencapai batas penggunaan hingga {reset}",
   "channel.conversation.askSomeoneElse": "Minta yang lain",
+  "channel.conversation.serviceSilent":
+    "{name} menunggu {service}, yang tidak mengirim apa pun selama beberapa menit. Tunggu, atau hentikan pekerjaan.",
   "channel.conversation.waitWork": "Menunggu - {name} mulai setelah pekerjaannya saat ini selesai",
   "channel.conversation.waitStart": "Menunggu - {name} belum mulai",
   "channel.conversation.waitRestart": "Menunggu - {name} dimulai ulang saat tugas yang berjalan selesai",
@@ -60,6 +62,7 @@ export const messages = {
   "channel.conversation.waitReasonFull": "Mulai saat ada tugas yang selesai",
   "channel.conversation.waitReasonFolder": "{holder} menggunakan folder {folder} dahulu",
   "channel.conversation.waitReasonBrowser": "{holder} menggunakan browser dahulu",
+  "channel.conversation.serviceSilentReason": "{service} tidak mengirim apa pun selama beberapa menit",
   "channel.conversation.waitReasonWork": "Mulai setelah pekerjaan saat ini selesai",
   "channel.conversation.waitReasonStart": "Belum mulai",
   "channel.conversation.waitReasonRestart": "Dimulai ulang saat tugas yang berjalan selesai",
@@ -108,7 +111,7 @@ export const messages = {
   "channel.settings.deleteHistory.button": "Hapus",
   "channel.settings.deleteHistory.confirmTitle": "Hapus riwayat {name}?",
   "channel.settings.deleteHistory.confirmDescription":
-    "Semua pesan dan file saluran ini dihapus dari OpenBot dan anggota melupakannya. Tindakan ini tidak dapat diurungkan. Anggota, instruksi, memori, rutinitas, dan tugas tidak berubah.",
+    "Semua pesan dan file saluran ini dihapus dari OpenBot dan anggota melupakannya. Tindakan ini tidak dapat diurungkan. Anggota, instruksi, memori, rutinitas, dan tugas tidak berubah. OpenBot juga menghapus riwayat yang disimpan oleh penyedia CLI. Sebagian bisa tetap ada: Codex hanya mengarsipkan obrolannya, beberapa penyedia tidak dapat menghapus riwayatnya, dan server dengan versi lama tetap menyimpannya.",
   "channel.settings.deleteHistory.confirm": "Hapus riwayat",
   "channel.settings.deleteHistory.failed": "Gagal menghapus riwayat.",
   "channel.settings.routines": "Rutinitas",

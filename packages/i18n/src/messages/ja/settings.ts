@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "狭い",
   "settings.chatLineSpacing.regular": "標準",
   "settings.chatLineSpacing.relaxed": "広い",
+  "settings.chatWidth.title": "チャットの幅",
+  "settings.chatWidth.description": "広いウィンドウでメッセージが使う幅。",
+  "settings.chatWidth.narrow": "狭い",
+  "settings.chatWidth.default": "デフォルト",
+  "settings.chatWidth.full": "全幅",
   "settings.motion.title": "モーション",
   "settings.backgroundBlur.title": "背景のぼかし",
   "settings.backgroundBlur.description":
@@ -128,6 +133,13 @@ export const messages = {
   "settings.keepAwake.title": "このコンピュータをスリープさせない",
   "settings.keepAwake.description":
     "電源に接続している間、ルーティンが予定どおりに実行されます。ディスプレイはオフになることがあります。",
+  "settings.keepAwakeOffer.title": "電源接続中はこのコンピュータをスリープさせないようにしますか？",
+  "settings.keepAwakeOffer.body":
+    "スマートフォンやメンバーがエージェントを使えるのは、このコンピュータが起動している間だけです。画面はオフになることがあります。バッテリー使用時やふたを閉じたときは、スリープすることがあります。",
+  "settings.keepAwakeOffer.accept": "スリープさせない",
+  "settings.keepAwakeOffer.decline": "今はしない",
+  "settings.keepAwakeOffer.accepted":
+    "電源接続中、このコンピュータはスリープしません。設定 > アプリの動作 で変更できます。",
   "settings.keepAwakeOnBattery.title": "バッテリー駆動中も",
   "settings.keepAwakeOnBattery.description": "バッテリー駆動中もスリープさせません。バッテリーの消耗が早くなります。",
   "settings.restoreWorkspace.title": "起動時に前回のワークスペースを復元する",
@@ -400,13 +412,17 @@ export const messages = {
     "表示する状況がないときに OpenBot のロゴとあいさつを表示します。ノッチのあるディスプレイでは、ポインタをノッチに移動すると表示されます。",
   "settings.notch.displays.title": "追加のディスプレイにも表示する",
   "settings.notch.displays.description": "接続された外部ディスプレイにも Dynamic Island を表示します。",
+  "settings.notch.position.title": "位置",
+  "settings.notch.position.description": "アイランドを画面の好きな場所へドラッグできます。",
+  "settings.notch.position.reset": "リセット",
   "settings.notch.haptics.title": "触覚フィードバック",
   "settings.notch.haptics.description": "Force Touch トラックパッドで Dynamic Island の操作を確認します。",
   "settings.notch.servers.title": "サーバー",
   "settings.notch.servers.description": "アイランドに項目を表示するサーバーを選択します。",
   "settings.notch.servers.later": "後で追加するサーバーを表示",
   "settings.notch.size.title": "サイズ",
-  "settings.notch.size.description": "ノッチのあるディスプレイでは、アイランドはノッチより小さくなりません。",
+  "settings.notch.size.description":
+    "ノッチのあるディスプレイでは、アイランドはノッチより小さくなりません。幅を最小にすると、ノッチの中に収まり、開いたときだけ状況を表示します。",
   "settings.notch.size.reset": "デフォルトに戻す",
   "settings.notch.size.width": "幅",
   "settings.notch.size.height": "高さ",
@@ -446,6 +462,8 @@ export const messages = {
     "ドラッグして、他のアプリの上に表示するドックのサイズを変更します。メインウィンドウでは、ドックはインターフェイスのサイズに従います。",
   "settings.agentDock.autoHide.title": "使用していないときは隠す",
   "settings.agentDock.autoHide.description": "ドックが端に隠れます。ポインタを端に移動すると表示されます。",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "ドックが端に隠れます。ポインタを端に移動すると表示されます。現在の「ディスプレイ」の設定では、これがオフでも、OpenBot ウィンドウが前面にある間はドックが隠れます。",
   "settings.agentDock.edgeStrip.title": "端に細い帯を表示",
   "settings.agentDock.edgeStrip.description":
     "ドックが隠れた場所に細い帯が残ります。ポインタを近づけるとドックが表示されます。エージェントから質問があると、帯に色の波が流れます。",
@@ -768,7 +786,7 @@ export const messages = {
   "settings.updates.actionFailed": "OpenBot をアップデートできませんでした。",
   "settings.updates.autoInstall.title": "アップデートを自動的にインストールする",
   "settings.updates.autoInstall.description":
-    "エージェントがアイドル状態のときに、OpenBot はダウンロード済みのアップデートで再起動します。サーバーのメンバーは短時間切断されます。",
+    "離席中でエージェントがアイドル状態のときに、OpenBot はダウンロード済みのアップデートで再起動します。未保存のテキストがある間は待機し、パスワードを求めることはありません。サーバーのメンバーは短時間切断されます。",
   "settings.updates.idleRestart.title": "OpenBot を再起動",
   "settings.updates.idleRestart.relaunchDescription":
     "どのエージェントも作業していないときに OpenBot を再起動します。それまでルーティンは実行され続けます。",
@@ -881,11 +899,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "話す言語です。このモデルはこれらの言語のみに対応し、言語を自動で判別しません。",
   "settings.voice.language.parakeetChoose":
-    "Parakeet は話している言語を自動で判別します。違う言語で書かれる場合は、ここで言語を選んでください。英語は Parakeet Unified EN（{englishSize}）を使います。ほかの言語は Whisper large-v3 turbo（{size}）を使い、テキストは停止後に表示されます。",
+    "Parakeet は話している言語を自動で判別します。違う言語で書かれる場合は、ここで言語を選んでください。英語は Parakeet Unified EN（{englishSize}）を使います。中国語と広東語は、言語を自動で判別する Qwen3-ASR（{chineseSize}）を使います。ほかの言語は Whisper large-v3 turbo（{size}）を使います。どちらもテキストは停止後に表示されます。",
   "settings.voice.language.englishOnly":
     "Bark は英語のみ認識します。言語を指定するには Whisper、Cohere または ElevenLabs を使用してください。",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified は英語のみ認識します。「自動」は Parakeet TDT（{automaticSize}）を使います。ほかの言語は Whisper large-v3 turbo（{size}）を使い、テキストは停止後に表示されます。",
+    "Parakeet Unified は英語のみ認識します。「自動」は Parakeet TDT（{automaticSize}）を使います。中国語と広東語は、言語を自動で判別する Qwen3-ASR（{chineseSize}）を使います。ほかの言語は Whisper large-v3 turbo（{size}）を使います。どちらもテキストは停止後に表示されます。",
   "settings.voice.language.automatic": "自動",
   "settings.voice.pause.title": "送信までの間",
   "settings.voice.pause.description":
@@ -1054,7 +1072,8 @@ export const messages = {
   "settings.voice.languages.description":
     "これらの言語に強いモデルが、先頭に「おすすめ」として表示されます。Codex ライブ音声も、これらの言語で話されるものとして聞き取ります。",
   "settings.voice.languages.edit": "優先する言語を編集",
-  "settings.voice.languages.dialogDescription": "OpenBot は、これらの言語に最も強い音声モデルを提案します。",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot は、これらの言語に最も強い音声モデルを提案します。Codex ライブ音声も、これらの言語で話されるものとして聞き取ります。",
   "settings.voice.languages.search": "言語を検索",
   "settings.voice.languages.chosen": "あなたの言語",
   "settings.voice.languages.all": "すべての言語",

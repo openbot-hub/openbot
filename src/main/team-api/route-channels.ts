@@ -40,6 +40,7 @@ import {
   CHANNEL_TASK_WAITS_CAPABILITY,
   CHANNEL_TASK_WAITS_V2_CAPABILITY,
   CHANNEL_TASK_WAITS_V3_CAPABILITY,
+  CHANNEL_TASK_WAITS_V4_CAPABILITY,
 } from "@openbot/contracts/team-protocol/current";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@openbot/contracts/team-protocol/setting-link-markers-v1";
 import { sourceText } from "@openbot/i18n/source";
@@ -54,8 +55,9 @@ import {
   parseUpdateChannelMemory,
   parseUpdateChannelRoutine,
 } from "../ipc/agent-inputs";
-import type { TeamApiAgents } from "./dependencies";
+import type { ChannelSettingsMethod, TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
+import { peerInstructions, sendsBackCutInstructions } from "./peer-instructions";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import {
   messageTextCut,
@@ -67,20 +69,7 @@ import {
   WEBRTC_FRAME_BODY_BUDGET,
 } from "./request-helpers";
 
-export type ChannelSettingsAgents = Pick<
-  TeamApiAgents,
-  | "listChannelMemories"
-  | "createChannelMemory"
-  | "updateChannelMemory"
-  | "deleteChannelMemory"
-  | "clearChannelMemories"
-  | "listChannelRoutines"
-  | "createChannelRoutine"
-  | "updateChannelRoutine"
-  | "deleteChannelRoutine"
-  | "testChannelRoutine"
-  | "listChannelRoutineRuns"
->;
+export type ChannelSettingsAgents = Pick<TeamApiAgents, ChannelSettingsMethod>;
 
 function channelPageSize(
   store: ChannelService["store"],
@@ -189,33 +178,31 @@ export async function routeChannels(
   return json(200, peerChannel(channel));
 }
 
-export function channelReadPage(
+interface ChannelPageViewer {
+  capabilities: ReadonlySet<string>;
+  hiddenAgentIds: ReadonlySet<string>;
+  channelHiddenAgentIds: ReadonlySet<string>;
+  memberId?: string;
+}
+
+function channelTasksAndWaits(
   channels: Pick<ChannelService, "store" | "taskWaits" | "startingTaskIds">,
   channelId: string,
+  rawTasks: ChannelTask[],
   beforeSequence: number | undefined,
-  viewer: {
-    capabilities: ReadonlySet<string>;
-    hiddenAgentIds: ReadonlySet<string>;
-    channelHiddenAgentIds: ReadonlySet<string>;
-    memberId?: string;
-  },
+  viewer: ChannelPageViewer,
 ) {
-  const { capabilities, hiddenAgentIds, channelHiddenAgentIds, memberId } = viewer;
+  const { capabilities, hiddenAgentIds, channelHiddenAgentIds } = viewer;
   const seenSubtasks = capabilities.has(CHANNEL_SEEN_SUBTASKS_CAPABILITY);
   const taskWaits = capabilities.has(CHANNEL_TASK_WAITS_CAPABILITY) && beforeSequence === undefined;
   const taskStarts = capabilities.has(CHANNEL_TASK_STARTS_CAPABILITY) && beforeSequence === undefined;
-  const pageTasksOnly = capabilities.has(CHANNEL_PAGE_TASKS_CAPABILITY);
-  const initialLimit = channelPageSize(channels.store, channelId, memberId, beforeSequence);
-  const newest = channels.store.pageWithoutExtent(channelId, beforeSequence, initialLimit);
   const tasks = visibleTasks(
     channels,
     channelId,
-    seenSubtasks && beforeSequence === undefined
-      ? channels.store.withSeenDependencies(channelId, newest.tasks)
-      : newest.tasks,
+    seenSubtasks && beforeSequence === undefined ? channels.store.withSeenDependencies(channelId, rawTasks) : rawTasks,
     channelHiddenAgentIds,
   );
-  const hostWaits = taskWaits || taskStarts ? channels.taskWaits(channelId, newest.tasks) : [];
+  const hostWaits = taskWaits || taskStarts ? channels.taskWaits(channelId, rawTasks) : [];
   const waits = taskWaits
     ? visibleWaits(
         channels,
@@ -225,14 +212,15 @@ export function channelReadPage(
         capabilities.has(CHANNEL_TASK_WAITS_V2_CAPABILITY),
         taskStarts,
         capabilities.has(CHANNEL_TASK_WAITS_V3_CAPABILITY),
+        capabilities.has(CHANNEL_TASK_WAITS_V4_CAPABILITY),
       )
     : [];
   const unshownHeldStarts = hostWaits.flatMap((wait) =>
     wait.reason === "queue-held" && !waits.some((shown) => shown.taskId === wait.taskId) ? [wait.taskId] : [],
   );
   const starting = taskStarts
-    ? [...channels.startingTaskIds(channelId, newest.tasks), ...unshownHeldStarts].filter((taskId) =>
-        newest.tasks.some((task) => task.id === taskId && !hiddenAgentIds.has(task.ownerAgentId ?? "")),
+    ? [...channels.startingTaskIds(channelId, rawTasks), ...unshownHeldStarts].filter((taskId) =>
+        rawTasks.some((task) => task.id === taskId && !hiddenAgentIds.has(task.ownerAgentId ?? "")),
       )
     : [];
   const withWaits = <Page extends { tasks: ChannelTask[] }>(
@@ -246,6 +234,50 @@ export function channelReadPage(
       ...(startingTaskIds.length ? { startingTaskIds } : {}),
     };
   };
+  return { tasks, withWaits };
+}
+
+export function channelReadMeta(
+  channels: Pick<ChannelService, "store" | "taskWaits" | "startingTaskIds">,
+  channelId: string,
+  viewer: ChannelPageViewer,
+) {
+  const { capabilities, hiddenAgentIds } = viewer;
+  if (capabilities.has(SETTING_LINK_MARKERS_CAPABILITY) && capabilities.has(CHANNEL_APP_SUGGESTIONS_CAPABILITY)) {
+    const initialLimit = channelPageSize(channels.store, channelId, viewer.memberId, undefined);
+    const window = channels.store.latestMetaWindow(channelId, initialLimit, hiddenAgentIds);
+    if (window) {
+      const { tasks, withWaits } = channelTasksAndWaits(channels, channelId, window.tasks, undefined, viewer);
+      const pageTasksOnly = capabilities.has(CHANNEL_PAGE_TASKS_CAPABILITY);
+      const extent =
+        window.olderCursor === null ? undefined : channels.store.olderExtent(channelId, window.olderCursor);
+      const body = withWaits({
+        channel: peerChannel(window.channel),
+        tasks: pageTasksOnly ? channelPageTasks(tasks, window.messageRefs) : tasks,
+        olderCursor: window.olderCursor,
+        throughSequence: window.throughSequence,
+        messages: [],
+        ...(extent ?? {}),
+      });
+      const metaBytes = Buffer.byteLength(JSON.stringify(body));
+      if (metaBytes + window.messageBytes + window.messageRefs.length * 4 + 4_096 <= WEBRTC_FRAME_BODY_BUDGET)
+        return body;
+    }
+  }
+  return { ...channelReadPage(channels, channelId, undefined, viewer), messages: [] };
+}
+
+function channelReadPage(
+  channels: Pick<ChannelService, "store" | "taskWaits" | "startingTaskIds">,
+  channelId: string,
+  beforeSequence: number | undefined,
+  viewer: ChannelPageViewer,
+) {
+  const { capabilities, hiddenAgentIds, memberId } = viewer;
+  const pageTasksOnly = capabilities.has(CHANNEL_PAGE_TASKS_CAPABILITY);
+  const initialLimit = channelPageSize(channels.store, channelId, memberId, beforeSequence);
+  const newest = channels.store.pageWithoutExtent(channelId, beforeSequence, initialLimit);
+  const { tasks, withWaits } = channelTasksAndWaits(channels, channelId, newest.tasks, beforeSequence, viewer);
   for (let limit = initialLimit; ; limit = Math.floor(limit / 2)) {
     const messages = newest.messages.slice(-limit);
     const hasOlder = newest.olderCursor !== null || newest.messages.length > limit;
@@ -259,18 +291,27 @@ export function channelReadPage(
       messages: shown,
     };
     let extent: { olderCount: number; oldestAt?: string } | undefined;
-    const sized = <Page extends typeof base>(value: Page) => {
-      if (olderCursor !== null) extent ??= channels.store.olderExtent(channelId, olderCursor);
-      const page = extent ? { ...value, ...extent } : value;
-      return { body: page, bytes: Buffer.byteLength(JSON.stringify(page)) };
+    let extentBytes = 0;
+    const withExtent = <Page extends typeof base>(value: Page, baseBytes: number) => {
+      if (olderCursor !== null && extent === undefined) {
+        extent = channels.store.olderExtent(channelId, olderCursor);
+        extentBytes = Buffer.byteLength(JSON.stringify(extent));
+      }
+      if (!extent) return { body: value, bytes: baseBytes };
+      const page = { ...value, ...extent };
+      const estimated = baseBytes + extentBytes;
+      return {
+        body: page,
+        bytes: estimated <= WEBRTC_FRAME_BODY_BUDGET ? estimated : Buffer.byteLength(JSON.stringify(page)),
+      };
     };
     let body = withWaits(base);
     let bytes = Buffer.byteLength(JSON.stringify(body));
-    if (bytes <= WEBRTC_FRAME_BODY_BUDGET) ({ body, bytes } = sized(body));
+    if (bytes <= WEBRTC_FRAME_BODY_BUDGET) ({ body, bytes } = withExtent(body, bytes));
     if (bytes > WEBRTC_FRAME_BODY_BUDGET) {
       body = withWaits({ ...base, tasks: channelPageTasks(base.tasks, base.messages) });
       bytes = Buffer.byteLength(JSON.stringify(body));
-      if (bytes <= WEBRTC_FRAME_BODY_BUDGET || limit === 1) ({ body, bytes } = sized(body));
+      if (bytes <= WEBRTC_FRAME_BODY_BUDGET || limit === 1) ({ body, bytes } = withExtent(body, bytes));
     }
     if (bytes <= WEBRTC_FRAME_BODY_BUDGET) return body;
     if (limit === 1) {
@@ -387,9 +428,11 @@ function visibleWaits(
   blockers: boolean,
   agentWorking: boolean,
   queueHolds: boolean,
+  silentServices: boolean,
 ): ChannelTaskWait[] {
   return waits.flatMap((wait): ChannelTaskWait[] => {
     if (hiddenAgentIds.has(wait.agentId)) return [];
+    if (wait.reason === "service-silent") return silentServices ? [wait] : [];
     if (wait.reason === "agent-working") return agentWorking ? [wait] : [];
     if (wait.reason === "queue-held") {
       if (queueHolds) return [wait];
@@ -477,12 +520,6 @@ function restoreOmittedMembers(
   };
 }
 
-function peerInstructions(text: string): string {
-  if (text.length <= INPUT_LIMITS.agentDescription) return text;
-  const cut = text.slice(0, INPUT_LIMITS.agentDescription);
-  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
-}
-
 export function peerChannel<T extends { instructions: string }>(channel: T): T {
   const instructions = peerInstructions(channel.instructions);
   return instructions === channel.instructions ? channel : { ...channel, instructions };
@@ -494,8 +531,7 @@ function keepLongInstructions(
 ): ChannelCommand {
   if (!channels.store.exists(input.channelId)) return input;
   const stored = channels.store.get(input.channelId).instructions;
-  if (stored.length <= INPUT_LIMITS.agentDescription || input.draft.instructions !== peerInstructions(stored))
-    return input;
+  if (!sendsBackCutInstructions(input.draft.instructions, stored)) return input;
   return { ...input, draft: { ...input.draft, instructions: stored } };
 }
 

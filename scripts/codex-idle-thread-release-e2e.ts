@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, EMPTY_HOST_SHARED_INSTRUCTIONS } from "@openbot/contracts/ipc";
 import { readJsonLines } from "./complete-lines";
+import { isProcessAlive } from "./dev-automation/registry-files";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
-import { idleAgentBrowser as browser, isProcessRunning } from "./provider-fakes/host";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
 import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-idle-thread-release-e2e");
@@ -53,7 +54,11 @@ const settings = (threadId) => ({ model: models.get(threadId), reasoningEffort: 
 const archivedPath = path.join(codexHome, "fake-archived.json");
 const archived = () => { try { return new Set(JSON.parse(fs.readFileSync(archivedPath, "utf8"))); } catch { return new Set(); } };
 const saveArchived = (threads) => fs.writeFileSync(archivedPath, JSON.stringify([...threads]));`,
-  cases: `    case "thread/read":
+  cases: `    case "initialize": {
+      const send = () => (control().holdSharedStart && params.clientInfo?.name === "openbot" ? setTimeout(send, 25) : reply(message, {}));
+      return send();
+    }
+    case "thread/read":
     case "turn/interrupt": return refuse(message);
     case "model/list": return reply(message, { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }, { model: "local-plain", defaultReasoningEffort: "none", supportedReasoningEfforts: [] }] });
     case "thread/start": {
@@ -85,9 +90,12 @@ const saveArchived = (threads) => fs.writeFileSync(archivedPath, JSON.stringify(
       loaded.delete(params.threadId);
       return reply(message, { status: "unsubscribed" });
     case "thread/unarchive": {
+      const lostFile = control().lostArchive === params.threadId;
       const threads = archived();
-      threads.delete(params.threadId);
+      if (!lostFile) threads.delete(params.threadId);
       saveArchived(threads);
+      if (lostFile || control().restoredElsewhere === params.threadId)
+        return write({ id: message.id, error: { code: -32600, message: "no archived rollout found for thread id " + params.threadId } });
       return reply(message, {});
     }
     case "thread/archive":
@@ -202,6 +210,7 @@ interface Report {
   backgroundTerminal?: { thread: string; checksWhileHeld: number; releasedWhileHeld: boolean };
   race?: { thread: string; turnResumed: boolean; releasedAfterTurnEnd: boolean };
   voice?: { resumedWhileSpeaking: boolean; turnsBeforeHangup: number; reusedAfterHangup: boolean };
+  voiceAfterIdleStop?: { startedBeforeSharedCodex: boolean; sharedCodexStarting: boolean; next: ResumedTurn };
   transcribedVoice?: { resumes: number; turnsWhilePreparing: number; next: ResumedTurn };
   refreshedVoice?: { resumes: number; turnsWhilePreparing: number; next: ResumedTurn };
   limit?: {
@@ -221,6 +230,13 @@ interface Report {
     keptWithSubagentAfterRelease: boolean;
     replacedAfterSubagent: boolean;
     replacedAfterRestart: boolean;
+  };
+  switchedOffApp?: {
+    keptDuringTurn: boolean;
+    keptWithTerminal: boolean;
+    keptWithSubagent: boolean;
+    otherChatKept: boolean;
+    nextSessionKept: boolean;
   };
   delete?: { thread: string; archivedBeforeReturn: boolean; workspaceRemoved: boolean };
   archivedThreads?: {
@@ -244,6 +260,14 @@ interface Report {
     typedReplyRefused: boolean;
     typedReplyKeptSession: boolean;
     freeRoutineKeptSession: boolean;
+  };
+  lostArchiveRoutine?: {
+    ranInNewSession: boolean;
+    gotEarlierRuns: boolean;
+    nextRunKeptSession: boolean;
+    restoredElsewhereKeptSession: boolean;
+    refusedAfterRestoreKeptSession: boolean;
+    errors: number;
   };
   heldChannelRoutine?: {
     typedMessageRefused: boolean;
@@ -276,12 +300,15 @@ const control = (value: {
   holdAssignments?: boolean;
   otherWriter?: boolean;
   heldThread?: string;
+  lostArchive?: string;
+  restoredElsewhere?: string;
   subagent?: boolean;
   subagentReads?: boolean;
   exitOnRelease?: string;
   usage?: boolean;
   keepsLoaded?: boolean;
   refuseResume?: boolean;
+  holdSharedStart?: boolean;
 }) => writeFileSync(controlPath, JSON.stringify(value));
 const requested = (method: string, threadId: string, from = 0) =>
   protocol()
@@ -297,7 +324,7 @@ await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 let sharedInstructions = EMPTY_HOST_SHARED_INSTRUCTIONS;
 
 async function startApp(
-  codexIdleSessions: { releaseAfterMs: number; idleLimit: number },
+  codexIdleSessions: { releaseAfterMs: number; idleLimit: number; retiredAppReleaseMs?: number },
   providerIdleRelease?: { afterMs: number; checkMs: number },
 ) {
   const database = new OpenBotDatabase(userData);
@@ -470,6 +497,75 @@ async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> 
   };
 }
 
+async function switchOffAppDuringTurn(): Promise<NonNullable<Report["switchedOffApp"]>> {
+  await runCauseEffect(app.agents.stop());
+  app.database.close();
+  app = await startApp({ releaseAfterMs: 10 * 60_000, idleLimit: 10, retiredAppReleaseMs: 20 });
+  await runCauseEffect(app.agents.initialize());
+  await waitFor("Codex to be ready for the app", () => app.agents.getStatus().phase === "ready");
+  const servers = await runCauseEffect(
+    app.agents.saveMcpServer({
+      config: {
+        id: "",
+        name: "notes",
+        transport: "stdio",
+        enabled: false,
+        command: "notes-app",
+        args: [],
+        env: [],
+        envPassthrough: [],
+        workingDirectory: "",
+        url: "",
+        headers: [],
+      },
+    }),
+  );
+  const mcpServerId = servers.find(({ name }) => name === "notes")?.id ?? "";
+  const { agentId, thread } = await createAgent(app, "Apps");
+  const from = protocol().length;
+  const released = () => count("thread/unsubscribe", thread, from) > 0;
+  const checks = () => count("thread/backgroundTerminals/list", thread, from);
+  control({ holdTurns: true, subagent: true });
+  await runCauseEffect(app.agents.sendMessage({ agentId, text: "Start a server." }));
+  await waitFor("the turn that uses the app", () => count("turn/start", thread, from) > 0);
+  await waitFor("the running message", () =>
+    app.agents.listQueue(agentId).deliveries.some((delivery) => delivery.status === "running"),
+  );
+  await runCauseEffect(app.agents.setMcpServerEnabled({ mcpServerId, enabled: false }));
+  const keptDuringTurn = !released();
+  control({ subagent: true });
+  await waitFor("the turn to end", () => idle(app, agentId));
+  const other = await createAgent(app, "Other");
+  await nextTurn(app, other.agentId, other.thread);
+  control({ terminals: true });
+  const child = `child-of-${thread}`;
+  const keptWithSubagent = !released();
+  await waitFor("the subagent to end", () =>
+    protocol()
+      .slice(from)
+      .some((line) => line.sent && line.threadId === child),
+  );
+  const held = checks();
+  await waitFor("two more terminal checks", () => checks() >= held + 2);
+  const keptWithTerminal = !released();
+  control({});
+  await waitFor("the release after the background work", released);
+  const otherChatKept = count("thread/unsubscribe", other.thread, from) === 0;
+  await runCauseEffect(app.agents.sendMessage({ agentId, text: "Continue without the app." }));
+  const session = await waitFor("the next message to end", () => {
+    const current = app.store.activeProviderSession(agentId)?.externalSessionId;
+    return current && current !== thread && count("turn/start", current) > 0 && idle(app, agentId) ? current : null;
+  });
+  const again = await nextTurn(app, agentId, session);
+  return {
+    keptDuringTurn,
+    keptWithTerminal,
+    keptWithSubagent,
+    otherChatKept,
+    nextSessionKept: again.sameSession && !again.resumedBeforeTurn && again.newThreads === 0,
+  };
+}
+
 const servedAs = ({ model, effort, turn }: ServedEffort, expected: [string, string | null, boolean]) =>
   model === expected[0] &&
   effort === expected[1] &&
@@ -495,7 +591,7 @@ function addRolloutTurn(threadId: string, startedAt: number): void {
   writeFileSync(path, JSON.stringify([...turns, { threadId, turnId: `added-${threadId}`, startedAt }]));
 }
 
-const codexRuns = () => protocol().some((line) => line.start && isProcessRunning(line.pid));
+const codexRuns = () => protocol().some((line) => line.start && isProcessAlive(line.pid));
 
 async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>> {
   const { agentId } = await createAgent(app, "Threads");
@@ -628,8 +724,7 @@ async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>>
   };
 }
 
-async function runHeldRoutine(): Promise<NonNullable<Report["heldRoutine"]>> {
-  const { agentId } = await createAgent(app, "Routines");
+function routineRunner(agentId: string) {
   const create = (name: string) =>
     app.agents.createRoutine({
       agentId,
@@ -658,7 +753,48 @@ async function runHeldRoutine(): Promise<NonNullable<Report["heldRoutine"]>> {
     );
     return { status: status(), session, from };
   };
+  return { create, taskOf, sessionOf, run };
+}
 
+async function runLostArchiveRoutine(): Promise<NonNullable<Report["lostArchiveRoutine"]>> {
+  const { agentId } = await createAgent(app, "Archives");
+  const { create, run, sessionOf } = routineRunner(agentId);
+  const errorsFrom = app.errors.length;
+  const lost = create("Lighthouse check");
+  const first = await run(lost);
+  await waitFor("the archive of the routine session", () => count("thread/archive", first.session) > 0);
+  control({ lostArchive: first.session });
+  const second = await run(lost);
+  const third = await run(lost);
+
+  const elsewhere = create("Ferry check");
+  const before = await run(elsewhere);
+  control({ restoredElsewhere: before.session });
+  const after = await run(elsewhere);
+  const errors = app.errors.length - errorsFrom;
+
+  control({ restoredElsewhere: before.session, refuseResume: true });
+  await runCauseEffect(app.agents.testRoutine({ agentId, routineId: elsewhere }));
+  await waitFor("the refused resume of the restored session", () => app.errors.length > errorsFrom + errors);
+  app.errors.splice(errorsFrom + errors);
+  const refusedAfterRestoreKeptSession = sessionOf(elsewhere) === before.session;
+  control({});
+
+  return {
+    ranInNewSession: second.status === "succeeded" && second.session !== first.session,
+    gotEarlierRuns: protocol()
+      .slice(second.from)
+      .some((line) => line.earlierRuns && line.threadId === second.session),
+    nextRunKeptSession: third.status === "succeeded" && third.session === second.session,
+    restoredElsewhereKeptSession: after.status === "succeeded" && after.session === before.session,
+    refusedAfterRestoreKeptSession,
+    errors,
+  };
+}
+
+async function runHeldRoutine(): Promise<NonNullable<Report["heldRoutine"]>> {
+  const { agentId } = await createAgent(app, "Routines");
+  const { create, taskOf, sessionOf, run } = routineRunner(agentId);
   const held = create("Harbor check");
   const first = await run(held);
   control({ heldThread: first.session });
@@ -908,6 +1044,30 @@ async function stopDuringStatusReads(): Promise<NonNullable<Report["statusReads"
   return { threadsWithUsage, stoppedDuringReads, next: await nextTurn(app, agentId, thread) };
 }
 
+async function callAfterIdleStop(): Promise<NonNullable<Report["voiceAfterIdleStop"]>> {
+  const { agentId, thread } = await createAgent(app, "Recall");
+  await waitFor("Codex to stop before the live voice call", () => !codexRuns());
+  control({ holdSharedStart: true });
+  const from = protocol().length;
+  const starting = runCauseEffect(app.agents.startLiveVoice({ agentId, sdp: "offer" }, null));
+  const startedBeforeSharedCodex = await waitFor(
+    "the live voice call to start before the shared Codex",
+    () =>
+      protocol()
+        .slice(from)
+        .some((line) => line.method === "thread/realtime/start"),
+    5_000,
+  ).catch(() => false);
+  const sharedCodexStarting =
+    protocol()
+      .slice(from)
+      .filter((line) => line.method === "initialize").length === 2;
+  control({});
+  const call = await starting;
+  await runCauseEffect(app.agents.stopLiveVoice(call.sessionId));
+  return { startedBeforeSharedCodex, sharedCodexStarting, next: await nextTurn(app, agentId, thread) };
+}
+
 control({});
 let app = await startApp({ releaseAfterMs: 300, idleLimit: 1 });
 const errors: Report["errors"] = [];
@@ -1029,6 +1189,9 @@ try {
   errors.push(...app.errors.splice(0));
   report.sharedRules = await changeSharedRules();
 
+  report.switchedOffApp = await switchOffAppDuringTurn();
+  errors.push(...app.errors.splice(0));
+
   const deleted = await createAgent(app, "Delete");
   const workspace = app.store.list().find((agent) => agent.id === deleted.agentId)?.workspacePath ?? "";
   const deleteFrom = protocol().length;
@@ -1048,6 +1211,7 @@ try {
   await runCauseEffect(app.agents.initialize());
   await waitFor("Codex to be ready for the threads", () => app.agents.getStatus().phase === "ready");
   report.heldRoutine = await runHeldRoutine();
+  report.lostArchiveRoutine = await runLostArchiveRoutine();
   report.heldChannelRoutine = await runHeldChannelRoutine();
   report.archivedThreads = await archiveThreads();
   errors.push(...app.errors);
@@ -1058,6 +1222,7 @@ try {
   await runCauseEffect(app.agents.initialize());
   await waitFor("Codex to be ready for the status reads", () => app.agents.getStatus().phase === "ready");
   report.statusReads = await stopDuringStatusReads();
+  report.voiceAfterIdleStop = await callAfterIdleStop();
   errors.push(...app.errors);
   report.errors = errors;
 
@@ -1088,6 +1253,7 @@ try {
         voice.next.newThreads === 0 &&
         !voice.next.resumedBeforeTurn,
     ) &&
+    Object.values(report.switchedOffApp).every(Boolean) &&
     report.delete.archivedBeforeReturn &&
     report.delete.workspaceRemoved &&
     report.archivedThreads.archivedWhileAgentWorks &&
@@ -1104,10 +1270,19 @@ try {
     report.archivedThreads.continuedInOtherAppKept &&
     report.archivedThreads.openThreadKept &&
     Object.values(report.heldRoutine).every(Boolean) &&
+    report.lostArchiveRoutine.ranInNewSession &&
+    report.lostArchiveRoutine.gotEarlierRuns &&
+    report.lostArchiveRoutine.nextRunKeptSession &&
+    report.lostArchiveRoutine.restoredElsewhereKeptSession &&
+    report.lostArchiveRoutine.refusedAfterRestoreKeptSession &&
+    report.lostArchiveRoutine.errors === 0 &&
     Object.values(report.heldChannelRoutine).every(Boolean) &&
     report.statusReads.threadsWithUsage === 1 &&
     report.statusReads.stoppedDuringReads &&
     resumedCleanly(report.statusReads.next) &&
+    report.voiceAfterIdleStop.startedBeforeSharedCodex &&
+    report.voiceAfterIdleStop.sharedCodexStarting &&
+    resumedCleanly(report.voiceAfterIdleStop.next) &&
     errors.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

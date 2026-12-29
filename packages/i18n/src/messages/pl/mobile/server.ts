@@ -9,8 +9,6 @@ export const messages = {
   "mobile.server.remoteDesktop.connecting": "Łączenie z komputerem…",
   "mobile.server.remoteDesktop.unsupported":
     "Ten serwer nie może udostępnić swojego ekranu. Zaktualizuj OpenBot na komputerze.",
-  "mobile.server.remoteDesktop.notReady":
-    "Zdalny pulpit nie jest skonfigurowany na tym komputerze. Skonfiguruj go w OpenBot na komputerze, w Ustawieniach.",
   "mobile.server.remoteDesktop.offline": "Serwer nie jest połączony. Spróbuj ponownie, gdy będzie online.",
   "mobile.server.remoteDesktop.appUpdate": "Zaktualizuj aplikację, aby sterować komputerem.",
   "mobile.server.remoteDesktop.streamNotReady": "Komputer nie wysłał obrazu ekranu. Spróbuj ponownie.",
@@ -540,14 +538,11 @@ export const messages = {
   "mobile.server.route.settings": "Ustawienia serwera",
   "mobile.server.route.invite": "Zaproś osoby",
   "mobile.server.route.member": "Członek",
-  "mobile.server.route.timezone": "Strefa czasowa",
   "mobile.server.route.signalHome": "Serwer Signal",
   "mobile.server.route.personality": "Osobowość agenta",
   "mobile.server.route.agents": "Agenci",
   "mobile.server.route.voiceModel": "Rozpoznawanie mowy",
   "mobile.server.settings.storage": "Pamięć dyskowa",
-  "mobile.server.route.storage": "Pamięć dyskowa",
-  "mobile.server.route.storageFiles": "Wszystkie pliki",
   "mobile.server.storage.group.workspaces": "Obszary robocze agentów",
   "mobile.server.storage.group.shared": "Folder współdzielony",
   "mobile.server.storage.group.files": "Pliki czatów",
@@ -597,6 +592,7 @@ export const messages = {
   "mobile.server.library.fileType": "Typ pliku",
   "mobile.server.library.emptyTitle": "Nie ma jeszcze plików",
   "mobile.server.library.emptyBody": "Tu pojawiają się pliki, które załączasz, i pliki tworzone przez agentów.",
+  "mobile.server.library.leftOut": "Niektóre pliki nie są widoczne. Biblioteka pokazuje do {limit} plików.",
   "mobile.server.library.noMatches": "Brak pasujących plików",
   "mobile.server.library.showInChat": "Pokaż w czacie",
   "mobile.server.library.share": "Udostępnij",
@@ -628,9 +624,7 @@ export const messages = {
   "mobile.server.library.folders.fileGone": "Tego pliku nie ma już na serwerze albo nie możesz go przenieść.",
   "mobile.server.library.folders.unsupported":
     "Ten serwer nie ma folderów w Bibliotece. Zaktualizuj serwer, aby z nich korzystać.",
-  "mobile.server.route.providers": "Dostawcy",
   "mobile.server.route.provider": "Dostawca",
-  "mobile.server.route.providerModels": "Modele",
   "mobile.server.route.mcpServer": "Serwer MCP",
   "mobile.server.members.rowLabel": "{name}, {role}",
   "mobile.server.members.you": "{name} (ty)",
@@ -746,7 +740,7 @@ export const messages = {
     "Zaktualizuj OpenBot na tym serwerze, aby zmienić tu jego limit wątków.",
   "mobile.server.settings.agentTaskLimit": "Równoległe wątki na agenta",
   "mobile.server.settings.agentTaskLimitDescription":
-    "Ile wątków może jednocześnie prowadzić każdy agent, który nie ma własnego limitu.",
+    "Ile wątków może jednocześnie prowadzić każdy agent, który nie ma własnego limitu. Powyżej 8 agent może też sam rozpocząć więcej wątków.",
   "mobile.server.settings.agentTaskLimitDefault": "Domyślnie ({count})",
   "mobile.server.settings.agentLimit": "Agenci na tym serwerze",
   "mobile.server.settings.agentLimitDescription": {
@@ -950,6 +944,8 @@ export const messages = {
     "„Automatycznie” używa ustawień proxy komputera, na którym działa serwer. Zmiana zamyka otwarte karty profilu.",
   "mobile.server.browserProxies.shareHint":
     "Aby użyć swojego komputera, udostępnij go w aplikacji OpenBot na komputer.",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot na {host} nie może odczytać pliku Sejfu. Na {host} odblokuj systemowy pęk kluczy, a potem zakończ OpenBot i otwórz go ponownie. Zresetuj tam Sejf tylko wtedy, gdy to nie pomoże.",
   "mobile.server.vault.importFailedTitle": "Nie udało się zaimportować haseł",
   "mobile.server.vault.payWithoutAsking": "Płać bez pytania",
   "mobile.server.vault.cardLimitPayment": "Limit na płatność (USD)",
@@ -1847,6 +1843,8 @@ export const messages = {
   "mobile.server.planLimits.notReported": "Brak odczytu użycia",
   "mobile.server.planLimits.readFailed": "Nie można odczytać użycia",
   "mobile.server.planLimits.sameAccount": "To samo konto co {name}",
+  "mobile.server.planLimits.accountsLeftOut":
+    "Inne osoby mogą otworzyć ten czat, dlatego niektóre konta nie są tu widoczne. „Limity planu” nad listą agentów pokazują wszystkie konta, które możesz zobaczyć.",
   "mobile.server.planLimits.more": "+{number}",
   "mobile.server.planLimits.window.limit": "Limit",
   "mobile.server.planLimits.window.weekly": "Tydzień",
@@ -1868,7 +1866,6 @@ export const messages = {
   "mobile.server.planLimits.money.spentThisMonth": "Wydano w tym miesiącu",
   "mobile.server.settings.updates": "Aktualizacje",
   "mobile.server.settings.updateAvailable": "Dostępna aktualizacja",
-  "mobile.server.route.updates": "Aktualizacje",
   "mobile.server.update.hostTitle": "OpenBot na serwerze {name}",
   "mobile.server.update.version": "OpenBot {version}",
   "mobile.server.update.status.idle": "Sprawdź aktualizacje, aby znaleźć najnowsze wydanie.",
@@ -1956,7 +1953,6 @@ export const messages = {
   "mobile.server.update.actionFailedTitle": "Nie udało się wykonać akcji aktualizacji",
   "mobile.server.update.unavailable": "Połącz się z tym serwerem, aby zobaczyć jego aktualizacje OpenBot.",
   "mobile.server.update.loading": "Wczytywanie aktualizacji…",
-  "mobile.server.route.sites": "Witryny",
   "mobile.server.settings.sites": "Witryny",
   "mobile.server.settings.siteCount": {
     one: "{count} z {limit}",
@@ -2096,7 +2092,6 @@ export const messages = {
   "mobile.server.audit.roleMemberRemoved": "Usunięto {member} z roli {role}",
   "mobile.server.audit.agentLevel": "{agent} dla {role}: {change}",
   "mobile.server.settings.importAgents": "Importuj agentów",
-  "mobile.server.route.import": "Importuj agentów",
   "mobile.server.import.unsupported": "Zaktualizuj OpenBot na tym serwerze, aby importować tutaj agentów.",
   "mobile.server.import.unavailable": "Połącz się z tym serwerem, aby importować agentów.",
   "mobile.server.import.count.agent": {
@@ -2200,10 +2195,8 @@ export const messages = {
   "mobile.server.import.notImportedTitle": "Nie zaimportowano",
   "mobile.server.import.resultWarnings": "Niektóre elementy nie zostały przeniesione",
   "mobile.server.settings.transfer": "Przeniesienie",
-  "mobile.server.route.transfer": "Przeniesienie",
   "mobile.server.route.transferExport": "Eksport",
   "mobile.server.route.transferImport": "Import",
-  "mobile.server.route.transferCopy": "Kopiuj na inny serwer",
   "mobile.server.transfer.unsupported": "Zaktualizuj OpenBot na tym serwerze, aby go tutaj przenieść.",
   "mobile.server.transfer.unavailable":
     "Połącz się z tym serwerem jako właściciel lub administrator, aby go przenieść.",
@@ -2349,19 +2342,8 @@ export const messages = {
   "mobile.server.dashboard.reconnect": "Połącz ponownie, aby wczytać Pulpit.",
   "mobile.server.dashboard.loading": "Wczytywanie Pulpitu…",
   "mobile.server.dashboard.loadFailed": "Nie udało się wczytać Pulpitu.",
-  "mobile.server.dashboard.empty": "Poproś agenta, aby dodał do pulpitu wykres, liczbę lub notatkę.",
-  "mobile.server.dashboard.options": "Opcje: {title}",
-  "mobile.server.dashboard.askUpdate": "Poproś {agent} o aktualizację",
-  "mobile.server.dashboard.remove": "Usuń",
   "mobile.server.dashboard.moveUp": "Przenieś w górę",
   "mobile.server.dashboard.moveDown": "Przenieś w dół",
-  "mobile.server.dashboard.chartUnavailable": "Nie można pokazać wykresu.",
-  "mobile.server.dashboard.up": "Wzrost",
-  "mobile.server.dashboard.down": "Spadek",
-  "mobile.server.dashboard.flat": "Bez zmian",
-  "mobile.server.dashboard.trend": "Trend",
-  "mobile.server.dashboard.autoUpdate": "Aktualizuje się automatycznie",
-  "mobile.server.dashboard.autoUpdateFailed": "Ostatnia automatyczna aktualizacja się nie powiodła",
   "mobile.server.dashboard.source": "{agent} · „{request}”",
   "mobile.server.dashboard.updatedNow": "Zaktualizowano przed chwilą",
   "mobile.server.dashboard.updatedMinutes": {
@@ -2383,9 +2365,6 @@ export const messages = {
     other: "Zaktualizowano {count} dnia temu",
   },
   "mobile.server.dashboard.updatedOn": "Zaktualizowano {date}",
-  "mobile.server.dashboard.askUpdatePrompt": "Zaktualizuj kartę pulpitu „{title}” (ID {id}) aktualnymi danymi.",
-  "mobile.server.dashboard.changeFailed": "Nie zapisano zmiany na pulpicie.",
-  "mobile.server.dashboard.tryAgain": "Spróbuj ponownie.",
   "mobile.server.dashboard.dataTable": "Tabela danych",
   "mobile.server.dashboard.pageStatic":
     "Pokazano bez skryptów i treści zdalnych, bo treści zdalne są wyłączone na tym serwerze.",

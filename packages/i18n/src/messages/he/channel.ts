@@ -56,6 +56,8 @@ export const messages = {
   "channel.conversation.waitLimit": "ממתין - {name} הגיע למגבלת השימוש",
   "channel.conversation.waitLimitReset": "ממתין - {name} הגיע למגבלת השימוש עד {reset}",
   "channel.conversation.askSomeoneElse": "לשאול מישהו אחר",
+  "channel.conversation.serviceSilent":
+    "{name} ממתין ל-{service}, שלא שלח דבר במשך כמה דקות. אפשר להמתין או לעצור את העבודה.",
   "channel.conversation.waitWork": "ממתין - {name} יתחיל כשהעבודה הנוכחית שלו תסתיים",
   "channel.conversation.waitStart": "ממתין - {name} עוד לא התחיל",
   "channel.conversation.waitRestart": "ממתין - {name} יופעל מחדש אחרי שהמשימות שרצות יסתיימו",
@@ -68,6 +70,7 @@ export const messages = {
   "channel.conversation.waitReasonFull": "יתחיל כשמשימה פעילה תסתיים",
   "channel.conversation.waitReasonFolder": "{holder} משתמש קודם בתיקייה {folder}",
   "channel.conversation.waitReasonBrowser": "{holder} משתמש קודם בדפדפן",
+  "channel.conversation.serviceSilentReason": "{service} לא שלח דבר במשך כמה דקות",
   "channel.conversation.waitReasonWork": "יתחיל כשהעבודה הנוכחית שלו תסתיים",
   "channel.conversation.waitReasonStart": "עוד לא התחיל",
   "channel.conversation.waitReasonRestart": "יופעל מחדש אחרי שהמשימות שרצות יסתיימו",
@@ -116,7 +119,7 @@ export const messages = {
   "channel.settings.deleteHistory.button": "מחיקה",
   "channel.settings.deleteHistory.confirmTitle": "למחוק את ההיסטוריה של {name}?",
   "channel.settings.deleteHistory.confirmDescription":
-    "כל ההודעות והקבצים של הערוץ הזה יימחקו מ-OpenBot, והחברים ישכחו אותם. אי אפשר לבטל את הפעולה. חברים, הוראות, זיכרונות, שגרות ומשימות לא משתנים.",
+    "כל ההודעות והקבצים של הערוץ הזה יימחקו מ-OpenBot, והחברים ישכחו אותם. אי אפשר לבטל את הפעולה. חברים, הוראות, זיכרונות, שגרות ומשימות לא משתנים. OpenBot מוחק גם את ההיסטוריה שספק ה-CLI שומר. חלק ממנה עשוי להישאר: Codex רק מעביר את הצ'אטים שלו לארכיון, חלק מהספקים לא יכולים למחוק את ההיסטוריה שלהם, ושרת עם גרסה ישנה יותר שומר אותה.",
   "channel.settings.deleteHistory.confirm": "מחיקת היסטוריה",
   "channel.settings.deleteHistory.failed": "לא ניתן למחוק את ההיסטוריה.",
   "channel.settings.routines": "שגרות",

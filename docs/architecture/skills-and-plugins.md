@@ -156,11 +156,25 @@ A main-frame load that fails and shows an error page also ends it, when no frame
 A script can also write Cache Storage that a service worker serves as page code, also to a page that
 the worker claims after it loaded, so the origin stays tainted in that session. Thus, while a scripted
 page is open, no page of its origin in the same session fills. When it ends, a same-origin page of a
-connected popup or opener keeps that mark, each other open page of the origin must navigate before
-its own fill, and OpenBot clears the origin's Cache Storage and service workers. It deletes the service workers when
-no page of the origin loads, after at most 10 seconds, because a deleted worker fails the requests of a page that loads
-(#9981). A fill waits for the Cache Storage purge, and clears both again when no other page of
-the origin is open. A page whose navigation a service worker handled must reload once with `navigate direction=reload`.
+connected popup or opener keeps that mark, and each other open page of the origin must navigate before
+its own fill. OpenBot does not clear the site data at that time, because a site that works offline then
+loses its pages (#11293). Instead, a page of the origin that loads before the next clear gets the mark of
+a scripted page when a service worker of the origin ran since OpenBot started, because the worker can give it
+code of the script. A page that loads before the worker starts gets the mark when it starts.
+A network reload (`navigate direction=reload`, or Reload in the browser panel) ends the mark. When its response
+arrives, OpenBot clears Cache Storage and the service workers of the origin before the page starts, so the
+deletion cannot remove a worker that the new page registers. A reload that gets no response keeps the data.
+While another page of the origin loads, the service workers go later, after at most 10 seconds,
+because a deleted worker fails the requests of a page that loads (#9981). At the commit, OpenBot clears Cache
+Storage again, because the old page could write to it, and holds the responses of the origin until that is
+complete, for at most 5 seconds, so a new worker cannot start before it. When another worker of the origin than the deleted
+ones runs before that all the same, the page gets the mark again and needs one more reload.
+A fill on a page with no mark also clears the site data first, and waits for that. So a site with no
+service worker needs no reload. When a clear fails, the marks come back.
+`openbot-browser-state-v1.json` keeps the origins that are not clear or that an open page has a mark for, for each persistent session (`scriptedSites`, at most 500 per
+session), because Cache Storage stays on disk after a restart. Above the limit, OpenBot clears the site data
+of the oldest origin that is not open. An older release ignores and removes this list.
+A page whose navigation a service worker handled must reload once with `navigate direction=reload`.
 That reload uses `reloadIgnoringCache`, which skips the service worker, also when the page registered it
 again after the purge (#8017). A normal reload, a reload from `evaluate`, or opening the address again
 can go through the worker and refuse the fill again. Cookies, localStorage and
@@ -314,6 +328,9 @@ agent can give to the user. With no key it answers 503, and the desktop keeps th
   session to its token. A tool call with `owner` and `repo` arguments uses that repository's bot
   token. The port and the secret stay in the encrypted record, so a resumed Codex session keeps its
   URL and header.
+  One request can be at most 4 MiB. The proxy reads a larger request to its end, at most 256 MiB, and
+  does not send it. It answers JSON-RPC error `-32000` with the request ID, or 413 when it cannot
+  find the ID. The text gives the limit and tells the agent to split the files.
   The proxy masks secrets in text, metadata and structured data before it splits or stores a reply.
   It limits each tool result to 40,000 bytes of UTF-8 JSON, including the cursor notice.
   `openbot_read_result_page` reads the next part from host memory. It checks the current account
@@ -368,7 +385,7 @@ The page says so. Run `bun run test:github-agent-access` to check the list with 
 
 The shared package validator handles local and marketplace bundles. The existing installer owns per-agent files, hashes, disabled storage, and both provider directories. Local installations skip marketplace downloads and receipt requests. Installation operations are serialized per agent; a library revision updates only the installed copy of the agent that revises it (`revise_skill`), and other agents keep their revision until an explicit install.
 
-A pack is one bundle that holds skills of its own in `skills/<slug>-<name>/SKILL.md`. The installer writes each one as the sibling folder `<slug>-<name>` in both provider directories, so a provider finds it and `$<slug>-<name>` lists it, and keeps them all under the pack's one lock entry: install, update, disable, enable and removal act on every folder together, with one download and one install receipt.
+A pack is one bundle that holds skills of its own in `skills/<slug>-<name>/SKILL.md`. The installer writes each one as the sibling folder `<slug>-<name>` in both provider directories, so a provider finds it and `$<slug>-<name>` lists it, and keeps them all under the pack's one lock entry: install, update, disable, enable and removal act on every folder together, with one download and one install receipt. This rule also applies to a skill that an agent makes from a folder. The results of `create_skill`, `revise_skill` and `install_local_skill` have a `notice` that names the folders that the install record of the agent holds as separate skills; `read_local_skill` names the folders that an install separates.
 
 The backend local skill tools derive the agent from the calling provider session. Main-process IPC validates local library inputs independently of sender validation. The renderer reads local previews through that bridge. The released Team API adapters are unchanged; local creation and revision are not exposed as remote operations.
 

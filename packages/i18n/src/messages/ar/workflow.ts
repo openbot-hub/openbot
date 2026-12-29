@@ -477,6 +477,8 @@ export const messages = {
   "workflow.github.alert.missing": "لا يمكن لـ OpenBot رؤية {repository} على GitHub.",
   "workflow.github.alert.readOnly": "لا يمكن لـ OpenBot تغيير المشكلات وطلبات السحب في {repository}.",
   "workflow.github.alert.eventsOff": "لا يرسل GitHub أحداثًا من {repository} بعد.",
+  "workflow.github.alert.hostRemoved": "أُزيل OpenBot هذا من حسابك، لذا لا يتلقى أحداث GitHub.",
+  "workflow.github.alert.reconnecting": "لا تصل أحداث من {repository} الآن. يحاول OpenBot الاتصال مرة أخرى تلقائيًا.",
   "workflow.github.alert.notReceiving":
     "لا يتلقى OpenBot أحداثًا من {repository} الآن. لا تبدأ الأحداث الجديدة أي تشغيل حتى يتصل مرة أخرى.",
   "workflow.github.alert.noEvent": "المشغّل ليس حدثًا من GitHub. اختر مستودعًا، وخذ الرقم من المدخل.",
@@ -596,6 +598,8 @@ export const messages = {
   "workflow.canvas.label": "لوحة سير العمل: {name}",
   "workflow.canvas.untitled": "سير عمل بلا عنوان",
   "workflow.canvas.opening": "جارٍ فتح سير العمل…",
+  "workflow.canvas.failed.title": "تعذّر فتح سير العمل هذا",
+  "workflow.canvas.failed.open": "فتح {name}",
   "workflow.canvas.updating": "جارٍ التحديث…",
   "workflow.canvas.copyOf": "نسخة من {name}",
   "workflow.canvas.step": "خطوة",
@@ -868,6 +872,8 @@ export const messages = {
   "workflow.builder.change.removed": "تمت الإزالة",
   "workflow.builder.change.linked": "تم الربط",
   "workflow.page.failed": "تعذّر على OpenBot تنفيذ هذا. حاول مرة أخرى.",
-  "workflow.page.needsNewerApp": "يحتوي سير العمل هذا على خطوات من إصدار أحدث من OpenBot. حدّث OpenBot لتغييره.",
+  "workflow.page.needsNewerApp":
+    "يحتوي سير العمل هذا على خطوات من إصدار أحدث من OpenBot. حدّث تطبيق OpenBot على هذا الحاسوب لتغييره.",
+  "workflow.page.needsReload": "يحتوي سير العمل هذا على خطوات من إصدار أحدث من OpenBot. أعد تحميل هذه الصفحة لتغييره.",
   "workflow.page.manageOnly": "لتغيير سير العمل هذا، تحتاج إلى إذن «يمكنه الإدارة» على كل وكيل فيه.",
 } as const satisfies PartialTranslation<typeof source>;

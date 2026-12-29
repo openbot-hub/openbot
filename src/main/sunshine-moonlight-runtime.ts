@@ -20,6 +20,7 @@ import { listenLoopback } from "./listen-loopback";
 import { desktopCall, desktopFailure, desktopSync, type RemoteDesktopOperationError } from "./remote-desktop-effects";
 import type { RemoteDesktopRuntimePaths } from "./remote-desktop-runtime-artifact";
 import { forwardDiagnosticLines, stopRemoteProcess } from "./remote-diagnostics";
+import { windowsAsciiFolder } from "./windows-ascii-folder";
 import { windowsShortPath } from "./windows-short-path";
 
 export class SunshineApiError extends Schema.TaggedError<SunshineApiError>()("SunshineApiError", {
@@ -59,6 +60,7 @@ const MOONLIGHT_WEBRTC_RANGE_SIZE = 32;
 const MOONLIGHT_WEBRTC_RANGE_START = 40_000;
 const SUNSHINE_SCREEN_CAPTURE_DENIED = "No screen capture permission";
 const SUNSHINE_WINDOWS_CAPTURE_DENIED = "DuplicateOutput() test failed [0x80070005]";
+const SUNSHINE_NO_OUTPUT_AFTER_DISPLAY_WAKE = "Failed to locate an output device";
 
 function createOutputPhraseWatcher(phrase: string): (message: string) => boolean {
   let printed = "";
@@ -67,6 +69,26 @@ function createOutputPhraseWatcher(phrase: string): (message: string) => boolean
     const said = printed.includes(phrase);
     printed = printed.slice(-phrase.length);
     return said;
+  };
+}
+
+function createWindowsCaptureRefusalWatcher(): (message: string) => boolean {
+  let denied = false;
+  let printed = "";
+  return (message) => {
+    printed = `${printed}${message}`;
+    if (!denied) {
+      const deniedAt = printed.indexOf(SUNSHINE_WINDOWS_CAPTURE_DENIED);
+      if (deniedAt < 0) {
+        printed = printed.slice(-SUNSHINE_WINDOWS_CAPTURE_DENIED.length);
+        return false;
+      }
+      denied = true;
+      printed = printed.slice(deniedAt + SUNSHINE_WINDOWS_CAPTURE_DENIED.length);
+    }
+    const refused = printed.includes(SUNSHINE_NO_OUTPUT_AFTER_DISPLAY_WAKE);
+    printed = printed.slice(-SUNSHINE_NO_OUTPUT_AFTER_DISPLAY_WAKE.length);
+    return refused;
   };
 }
 
@@ -622,7 +644,7 @@ export class SunshineMoonlightRuntime {
   ): Effect.fn.Return<void, RemoteDesktopOperationError> {
     const basePort = this.#sunshineBasePort;
     if (basePort === null) return yield* desktopFailure(new Error("Sunshine ports have not been allocated yet."));
-    const directory = windowsShortPath(this.#options.stateDirectory);
+    const directory = yield* windowsAsciiFolder(this.#options.stateDirectory);
     this.#softwareEncoder = this.#options.platform === "win32" && (yield* this.#softwareEncoderActiveEffect());
     const values = [
       "sunshine_name = OpenBot Remote Desktop",
@@ -766,8 +788,9 @@ export class SunshineMoonlightRuntime {
     this.#screenCaptureDenied = false;
     this.#windowsCaptureDenied = false;
     const executable = windowsShortPath(this.#options.paths.sunshine);
+    const directory = yield* windowsAsciiFolder(this.#options.stateDirectory);
     this.#sunshine = yield* desktopSync(() =>
-      this.#spawn(executable, [join(windowsShortPath(this.#options.stateDirectory), "sunshine.conf")], {
+      this.#spawn(executable, [join(directory, "sunshine.conf")], {
         cwd: dirname(executable),
         env: {
           ...process.env,
@@ -1142,12 +1165,12 @@ export class SunshineMoonlightRuntime {
   #pipeDiagnostics(process: ChildProcess, source: "sunshine" | "moonlight"): void {
     for (const stream of [process.stdout, process.stderr]) {
       const saidCaptureDenied = createOutputPhraseWatcher(SUNSHINE_SCREEN_CAPTURE_DENIED);
-      const saidWindowsCaptureDenied = createOutputPhraseWatcher(SUNSHINE_WINDOWS_CAPTURE_DENIED);
+      const saidWindowsCaptureRefused = createWindowsCaptureRefusalWatcher();
       stream?.on("data", (chunk) => {
         if (source !== "sunshine") return;
         const text = chunk.toString("utf8");
         if (saidCaptureDenied(text)) this.#screenCaptureDenied = true;
-        if (saidWindowsCaptureDenied(text)) this.#windowsCaptureDenied = true;
+        if (saidWindowsCaptureRefused(text)) this.#windowsCaptureDenied = true;
       });
       forwardDiagnosticLines(stream, (text) =>
         this.#options.onDiagnostic?.(source, text.replaceAll(this.#moonlightHeader, "[REDACTED]")),

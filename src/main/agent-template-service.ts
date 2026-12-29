@@ -30,16 +30,17 @@ import {
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { containsSecret, containsSecretBesidesSavedValues, redactText } from "@openbot/logging";
+import { containsSecret, containsSecretBesidesSavedValues, redactTextBeforePublish } from "@openbot/logging";
 import { Effect, Result, Schema } from "effect";
 import type { AgentLifecycleFailed } from "../backend/agent-service";
 import { causeHelpers } from "../backend/effect-boundary";
-import { imageMimeType, localSchedule, toArrayBuffer, validTimezone } from "./agent-marketplace-service";
+import { imageMimeType, localSchedule, toArrayBuffer } from "./agent-marketplace-service";
 import type { CentralAuthOperationError } from "./central-auth-effects";
 import type { LocalSkillLibrary } from "./local-skill-library";
 import { MANAGED_SKILL_SLUGS } from "./managed-skill-service";
 import type { SkillMarketplaceFailure } from "./skill-marketplace-service";
 import { inspectSkillMarkdown, readSkillArchive, renameSkill } from "./skill-package";
+import { validTimezone } from "./valid-timezone";
 
 function snapshotProblemText(problem: AgentTemplateSnapshotProblem): string {
   switch (problem.kind) {
@@ -450,7 +451,7 @@ function assertNoSecrets(snapshot: AgentTemplateSnapshot): void {
     ...snapshot.routines.flatMap((routine): SecretField[] => {
       const message = sourceText("error.marketplace.secretInRoutine", { name: routine.name });
       const savedValueMessage = sourceText("error.marketplace.savedSecretInRoutine", {
-        name: redactText(routine.name),
+        name: redactTextBeforePublish(routine.name),
       });
       return [
         [message, savedValueMessage, routine.name],
@@ -462,7 +463,7 @@ function assertNoSecrets(snapshot: AgentTemplateSnapshot): void {
         ? [
             [
               sourceText("error.marketplace.secretInSkill", { name: skill.name }),
-              sourceText("error.marketplace.savedSecretInSkill", { name: redactText(skill.name) }),
+              sourceText("error.marketplace.savedSecretInSkill", { name: redactTextBeforePublish(skill.name) }),
               skill.markdown,
             ],
           ]

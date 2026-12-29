@@ -50,6 +50,8 @@ export const messages = defineMessages("channel", {
   "channel.conversation.waitLimit": "Waiting - {name} is at its usage limit",
   "channel.conversation.waitLimitReset": "Waiting - {name} is at its usage limit until {reset}",
   "channel.conversation.askSomeoneElse": "Ask someone else",
+  "channel.conversation.serviceSilent":
+    "{name} waits for {service}, which has sent nothing for some minutes. Wait, or stop the work.",
   "channel.conversation.waitWork": "Waiting - {name} starts when its current work ends",
   "channel.conversation.waitStart": "Waiting - {name} has not started yet",
   "channel.conversation.waitRestart": "Waiting - {name} restarts when the running tasks end",
@@ -62,6 +64,7 @@ export const messages = defineMessages("channel", {
   "channel.conversation.waitReasonFull": "Starts when a running task ends",
   "channel.conversation.waitReasonFolder": "{holder} uses the folder {folder} first",
   "channel.conversation.waitReasonBrowser": "{holder} uses the browser first",
+  "channel.conversation.serviceSilentReason": "{service} has sent nothing for some minutes",
   "channel.conversation.waitReasonWork": "Starts when its current work ends",
   "channel.conversation.waitReasonStart": "Has not started yet",
   "channel.conversation.waitReasonRestart": "Restarts when the running tasks end",
@@ -110,7 +113,7 @@ export const messages = defineMessages("channel", {
   "channel.settings.deleteHistory.button": "Delete",
   "channel.settings.deleteHistory.confirmTitle": "Delete the history of {name}?",
   "channel.settings.deleteHistory.confirmDescription":
-    "All messages and files of this channel go from OpenBot, and the members forget them. You cannot undo this. The members, instructions, memories, routines, and tasks do not change.",
+    "All messages and files of this channel go from OpenBot, and the members forget them. You cannot undo this. The members, instructions, memories, routines, and tasks do not change. OpenBot also deletes the history that the CLI provider keeps of this channel. Some of it can stay: Codex only archives its chats, some providers cannot delete theirs, and a server with an older version keeps it.",
   "channel.settings.deleteHistory.confirm": "Delete history",
   "channel.settings.deleteHistory.failed": "Could not delete the history.",
   "channel.settings.routines": "Routines",

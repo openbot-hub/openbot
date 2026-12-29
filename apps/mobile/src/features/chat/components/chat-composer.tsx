@@ -93,6 +93,7 @@ import {
 } from "../model/composer-field";
 import { applyMarkdownListEdit, markdownListReturn } from "../model/composer-lists";
 import { largePastedText } from "../model/composer-paste";
+import { type InlinePrediction, withoutInlinePrediction } from "../model/composer-prediction";
 import { createComposerSendGate } from "../model/composer-send";
 import { type MentionSkill, suggestMentionSkills } from "../model/mention-skills";
 import { composerAction } from "../model/voice-dictation";
@@ -106,7 +107,7 @@ import { addPastedFiles, ComposerPasteTarget, type PastedFiles } from "./compose
 import type { ComposerVoice } from "./composer-voice";
 import { ScanCropEditor } from "./scan-crop-editor";
 import type { ChatAttachments, ScanCrop } from "./use-chat-attachments";
-import type { ComposerDictation } from "./use-composer-dictation";
+import { type ComposerDictation, showNoWordsNotice } from "./use-composer-dictation";
 import { VoiceCallBar } from "./voice-call-bar";
 
 const MAX_INPUT_LINES = 5;
@@ -119,6 +120,7 @@ const CONTROL_SIZE = 40;
 const TOOLBAR_PADDING = 8;
 const CONTROL_GAP = 4;
 const REST_TEXT_GAP = 10;
+const SUGGESTION_HINT_GAP = 8;
 const REST_CONTROL_SCALE = 0.8;
 
 const VOICE_BUTTON_SIZE = 64;
@@ -317,7 +319,13 @@ export const ChatComposer = memo(function ChatComposer({
           .slice(0, 8)
       : [];
   const tagSuggestions = [...referenceSuggestions, ...skillSuggestions];
-  const hasDraft = Boolean(draft.trim()) || files.length > 0;
+  const inlinePrediction = useRef<InlinePrediction | null>(null);
+  const [shownPrediction, setShownPrediction] = useState<InlinePrediction | null>(null);
+  const keepInlinePrediction = (prediction: InlinePrediction | null) => {
+    inlinePrediction.current = prediction;
+    setShownPrediction(prediction);
+  };
+  const hasDraft = Boolean(withoutInlinePrediction(draft, shownPrediction).trim()) || files.length > 0;
   const inputRef = useRef<TextInputInstance>(null);
   const isFocused = useIsFocused();
   const latestTextRef = useRef(draft);
@@ -770,6 +778,10 @@ export const ChatComposer = memo(function ChatComposer({
     if (draft !== null) latestTextRef.current = draft;
     const { blocked, attachments } = draftState.current;
     const empty = attachments === 0 && !latestTextRef.current.trim();
+    if (empty && draft !== null && !deferredExit.current && !stateSheetOpen() && showNoWordsNotice()) {
+      inputRef.current?.blur();
+      return false;
+    }
     if (empty || blocked || draft === null) {
       editAfterDictation.current = !empty || !deferredExit.current;
       return empty && !stateSheetOpen();
@@ -785,8 +797,9 @@ export const ChatComposer = memo(function ChatComposer({
     if (dictation?.busy) {
       void submitDictation(() => commitSpeech(dictation));
     } else {
-      const draft = latestTextRef.current;
-      void sendAndCloseField(fieldText === undefined ? draft : editMentionDraft(draft, fieldText));
+      const source = latestTextRef.current;
+      const draft = fieldText === undefined ? source : editMentionDraft(source, fieldText);
+      void sendAndCloseField(withoutInlinePrediction(draft, inlinePrediction.current));
     }
   }
 
@@ -1098,7 +1111,11 @@ export const ChatComposer = memo(function ChatComposer({
                 <Animated.View
                   style={[{ position: "absolute", left: FIELD_INSET, right: FIELD_INSET, bottom: 0 }, fieldSlideStyle]}
                 >
-                  <ComposerPasteTarget onPasteFiles={pasteFiles} onSubmitKey={submitKey}>
+                  <ComposerPasteTarget
+                    onPasteFiles={pasteFiles}
+                    onSubmitKey={submitKey}
+                    onInlinePrediction={keepInlinePrediction}
+                  >
                     <TextInput
                       ref={inputRef}
                       nativeID="chat-composer-input"
@@ -1130,11 +1147,12 @@ export const ChatComposer = memo(function ChatComposer({
                         textAlignVertical: "top",
                         ...fieldDirection,
                       }}
-                      onSelectionChange={({ nativeEvent }) =>
-                        setCursor(
-                          nativeEvent.selection.start === nativeEvent.selection.end ? nativeEvent.selection.end : -1,
-                        )
-                      }
+                      onSelectionChange={({ nativeEvent: { selection } }) => {
+                        const caret = selection.start === selection.end ? selection.end : -1;
+                        if (inlinePrediction.current && caret !== inlinePrediction.current.start)
+                          keepInlinePrediction(null);
+                        setCursor(caret);
+                      }}
                       onFocus={() => {
                         sendGate.focus();
                         setFocused(true);
@@ -1223,6 +1241,7 @@ export const ChatComposer = memo(function ChatComposer({
                         position: "absolute",
                         left: FIELD_INSET,
                         right: trailingInset,
+                        maxWidth: rowTextWidth,
                         top: 0,
                         bottom: 0,
                         justifyContent: "center",
@@ -1252,7 +1271,14 @@ export const ChatComposer = memo(function ChatComposer({
                           <NativeText
                             numberOfLines={1}
                             className="font-sans"
-                            style={{ flexShrink: 0, marginStart: 8, color: String(muted), fontSize: 13, opacity: 0.7 }}
+                            style={{
+                              flexShrink: 0,
+                              maxWidth: rowTextWidth - SUGGESTION_HINT_GAP,
+                              marginStart: SUGGESTION_HINT_GAP,
+                              color: String(muted),
+                              fontSize: 13,
+                              opacity: 0.7,
+                            }}
                           >
                             {t("mobile.chat.composer.suggestionUse")}
                           </NativeText>

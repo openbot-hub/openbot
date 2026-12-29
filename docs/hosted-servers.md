@@ -229,6 +229,19 @@ when a server is idle or boat stops a sandbox; and `error` and `deleted`. The Wo
    1,500 reads a second and 443 MB/s, the check of a 422 MB file took 1 second and not 55 seconds. A
    larger file gets the same check without this step. The worker and main threads never do this step:
    when a process closes a second descriptor of the database, it loses its SQLite locks.
+
+   Migrations run on the main thread, so a slow read there stops the app. Before a migration of an
+   existing database, the host process does the same read in order, with the same memory limit. On a
+   10 GB file that was not in the system cache, one migration stopped the main thread for 22 seconds
+   without this step. When the host process cannot start, the migration runs without the read.
+
+   On a desktop app, a small window (`src/main/database-start-window.ts`) shows the step when one
+   takes more than a second: read, update, check. It stays open until the last step ends. A migration
+   blocks the main thread, so no timer can open the window then. Thus the window opens before the
+   migration of a database of 1 GB or more, and the start waits at most 2 seconds for it. The host
+   process reports the read bytes. A migration and the check report no progress, so the bar only
+   moves. The page has no script of its own and no preload: the main process sends it the text and
+   the percentage.
 6. **Start after a failure.** A client that cannot reach the host first calls
    `GET /v2/hosting/servers/:id/status` (owner or member; 404 for a host that is not a hosted
    server). It returns `{serverId, state, error, sleeping}` and writes nothing, so it does not count
@@ -286,6 +299,18 @@ when a server is idle or boat stops a sandbox; and `error` and `deleted`. The Wo
    "leave the subscription past-due", Stripe moves the period end at each renewal and the server
    runs with no payment. A cancel at the period end (`cancel_at_period_end` or `cancel_at`)
    shows the end date and keeps the server running until then.
+
+   Failed payment emails. The Worker emails the owner when a renewal payment fails, for a server
+   plan with or without added storage, a configured server, a custom server offer and a license. It
+   sends one more email 5 days after the failure and a last one after 11 days. The 14-day Smart Retries
+   default of Stripe is the reason for these times: check them when you change the retry setting. The Stripe webhook
+   stores one row for each subscription in `billing_payment_reminders`, and the check that runs each
+   minute sends the emails (`payment-reminders.ts`). Before each send, the Worker reads the
+   subscription from Stripe again. It sends nothing after a payment, a cancel or the end of the
+   subscription. A failed first payment makes no row. The first email of a license still comes from
+   the webhook. The desktop app and the web app show the owner a notice while the payment is past due
+   (`GET /v1/me/billing/payment-due`). `bun run test:payment-reminder` checks this with a fake Stripe
+   and a local mail relay.
 
    Refunds and disputes. A refund alone (`refund.created` or `refund.updated` with `succeeded`) changes
    no plan, so an operator can give back part of a payment and keep the server. To end a plan with a
@@ -649,7 +674,7 @@ On a server, root runs `openbot-hosted-update`:
    all hosting files, installs the packages in the `packages.txt` and `optional-packages.txt` of
    that release, and copies it to `/opt/OpenBot/staged`. The packages install with `--no-remove`.
    A package of `optional-packages.txt` is skipped when a command with its name already exists,
-   or when it needs a removal. `stage` runs the installed
+   when it needs a removal, or when its download or install fails. `stage` runs the installed
    script with the list of the new release, so a package that conflicts with a host package must
    not be in `packages.txt`: an older script would remove the host package or stop.
    `staged.ready` comes after the last file. OpenBot keeps running. The download and unpack use
@@ -674,7 +699,9 @@ On a server, root runs `openbot-hosted-update`:
    agents do not. Each background task holds the update for at most
    4 hours, and after the maximum wait the update ignores it. While the restart waits only for
    background work, routines run. A process that an agent starts with `setsid` or `nohup` is not
-   background work: the restart stops it with the unit (#18631).
+   background work: the restart stops it with the unit (#18631). After the start, OpenBot tells the
+   agent which work and which programs stopped
+   ([Work that a restart stops](architecture/providers.md#work-that-a-restart-stops)).
 
 boat saves `/opt` by the paths that change, and it does not look into a directory that a rename
 moves. After the next stop, such a directory is empty or has its old files. So a release gets to
@@ -954,8 +981,16 @@ or unwritable record, and a shutdown before the check.
 One systemd unit holds OpenBot, its browser tabs and every agent process: one `claude` process for
 each thread, one set of MCP servers for each ACP session, and one set for each loaded Codex thread.
 A Starter server has 4 GB. The guards are on a hosted server, a
-[self-hosted server](self-hosted-server.md#memory) and a [container](docker.md#memory); the desktop
-app does not change.
+[self-hosted server](self-hosted-server.md#memory) and a [container](docker.md#memory). The desktop
+app on Linux does not use them. When it runs under a systemd user manager, it moves each provider
+process into its own scope, `app.slice/openbot-agent-<pid>-<id>.scope`, with `OOMPolicy=continue`
+(`src/backend/agent-process-scope.ts`). An OOM kill in that scope then does not stop the scope of the
+app, which has the default `OOMPolicy=stop`. Scopes take `OOMPolicy` from systemd 253; on an older
+systemd, or when `busctl` fails, the provider stays in the app scope. When a provider stops with
+SIGKILL and its scope counted a new OOM kill in the 10 s before (OpenBot watches the scope's
+`memory.events`), the chat says that the computer was low on memory. A `busctl` timeout skips only that
+process; other failures keep all later providers in the app scope for the session. A child that a
+provider starts before the move (about 10 to 30 ms) stays in the app scope.
 
 The unit (`openbot.service`):
 
@@ -977,10 +1012,16 @@ The unit (`openbot.service`):
   | `main` | `cpu.weight` 100, `io.weight` 100, `memory.low` 15% of `MemoryMax` (at least 1 GiB) |
   | `agents` | `cpu.weight` 20, `io.weight` 20, `memory.max` `MemoryMax` minus the `memory.low` of `main` (at least half of `MemoryMax`), `memory.swap.max` the swap minus the `memory.low` of `main` (at least half of the swap) |
 
-  A background loop of the launcher (`follow_memory_limits`) reads the `memory.max` of the unit
-  every 60 s. When it changed, for example after `systemctl set-property openbot.service
-  MemoryMax=...`, the loop writes the three memory values again with the same formula, so the
-  agents do not keep the limit of the old `MemoryMax`. When a write fails, the next round tries again.
+  For these values, the launcher uses the smaller of the `memory.max` of the unit and the `MemTotal` of
+  the machine (`memory_ceiling`). In a Proxmox container, systemd cannot see the memory limit of the
+  container, so `MemoryMax=90%` is 90% of the memory of the Proxmox host. `MemTotal` shows the memory of
+  the container (LXCFS). Without it, the limit of the agents can be higher than the container, and a
+  leaking agent process fills the container.
+
+  A background loop of the launcher (`follow_memory_limits`) reads both values every 60 s. When the
+  smaller one changed, for example after `systemctl set-property openbot.service MemoryMax=...` or
+  after a new memory size of the container, the loop writes the three memory values again with the
+  same formula, so the agents do not keep the old limit. When a write fails, the next round tries again.
 
   The weights act only when the two children want more than the machine has. An idle server gives
   a build all of the CPU. At the `memory.max` of the agents, the kernel moves memory of the agents
@@ -1019,9 +1060,9 @@ The unit (`openbot.service`):
   `systemd-oomd`. Without the D-Bus reload, a `systemd-oomd` that is installed while D-Bus runs has
   no bus name (`org.freedesktop.oom1`), and `oomctl` waits 25 s and fails. It does not restart
   `systemd-oomd` in other cases: a restart clears the pressure history that the 30 s rule needs.
-  The Ubuntu package also sets `ManagedOOMSwap=auto` on `-.slice` (no action) and a 50% pressure
-  rule on `user@.service`; on a hosted server, the user managers hold only the `systemd` of SSH
-  logins.
+  The Ubuntu package also sets `ManagedOOMSwap=auto` on `-.slice` (no action, replaced by the rule
+  for the processes outside OpenBot below) and a 50% pressure rule on `user@.service`; on a hosted
+  server, the user managers hold only the `systemd` of SSH logins.
 
   Why: `MemoryMax` does not count swap, and zram keeps its compressed pages in memory outside the
   unit. On 2026-11-30 a 24 GB server (12 GB zram) had main at 7.4 GB and one renderer at 4.6 GB.
@@ -1034,8 +1075,28 @@ The unit (`openbot.service`):
   `scripts/hosting/memory-guard-e2e.ts root@<test machine> --fresh` installs the guard on a test
   machine without OpenBot, checks that a second run changes nothing, and runs a memory leak in a
   unit with the memory lines of `openbot.service`. `systemd-oomd` stops it, the unit starts again,
-  the kernel's OOM killer does not act and SSH answers. It writes
+  the kernel's OOM killer does not act and SSH answers. It also runs a leak in a cron job and in
+  another service, and checks that the unit does not stop. It writes
   `.openbot-build/memory-guard-e2e/report.json`.
+- Processes outside OpenBot: `install_memory_guard` also writes two drop-ins named
+  `50-openbot.conf` on a hosted server, and runs `systemctl daemon-reload` when one changed. The
+  limits then apply without a restart of cron.
+
+  | Drop-in | Setting | Effect |
+  | --- | --- | --- |
+  | `cron.service.d` | `MemoryMax=50%`, `MemorySwapMax=25%`, `OOMPolicy=continue` | At the limit, the kernel stops the largest process of the cron jobs. Cron and the other jobs continue. |
+  | `-.slice.d` | `ManagedOOMSwap=kill` | When the used memory and the used swap are above 80%, `systemd-oomd` stops the cgroup with the most swap on the machine, not only in `openbot.service`. |
+
+  Cron needs its own limit because all jobs, and the programs that they leave running, are in one
+  cgroup: `systemd-oomd` would stop all of them. `MemorySwapMax` in percent is a part of the
+  memory, not of the swap (measured with systemd 259; its manual says the swap). The zram swap is
+  half of the memory, so 25% is half of that swap. To change a limit for one server, use
+  `systemctl edit cron.service`: its `override.conf` comes after `50-openbot.conf`.
+
+  Why: on 2026-12-25 a cron job on a 16 GB server filled the memory and the 8 GB swap. Only
+  `openbot.service` had a `ManagedOOMSwap` rule, so `systemd-oomd` stopped `main`, which had 362 MB
+  in the swap. That freed almost nothing. The kernel stopped an `ffmpeg` of 14.7 GB in
+  `cron.service` 20 minutes later.
 - Temporary files stay on the disk. Ubuntu 26.04 mounts `/tmp` as tmpfs (`tmp.mount`, up to half of
   the memory). Files that agents leave there go to the zram swap and stay until a boot or for 10
   days. They then keep the used memory and the used swap above the `systemd-oomd` limits: it stops
@@ -1070,7 +1131,9 @@ plus `inactive_file`, half of `active_file` and `slab_reclaimable` from `memory.
 takes that file cache and the reclaimable dentry and inode cache back before the OOM killer acts.
 The other half of the active cache counts as used, because it can
 be program code that runs). Each turn that started in the last 60 s counts 300 MB more, so routines that start together
-do not all pass the check before their processes grow. A start that fails counts nothing.
+do not all pass the check before their processes grow. A start that fails counts nothing. A turn that
+ended stops counting at the next reading, because that reading includes the memory that its process
+still holds.
 
 | Level | When | What happens |
 | --- | --- | --- |
@@ -1258,9 +1321,10 @@ child at 500 in a unit at -500 that takes 32 MB each 250 ms) compared unit limit
 | 75% | 10% | 392 MiB | the unit's |
 
 In each case the killer took the child at 500, and the unit, its other process and sshd stayed.
-`MemorySwapMax` takes a percentage of all swap. The processes outside the unit use about 665 MB
-(17% of the memory), so above about 75% the machine is full before the unit is. The unit's own killer
-is not necessary, because the kernel's also picks the process with the highest value.
+`MemorySwapMax` takes a percentage of the memory, which was about equal to the swap here. The
+processes outside the unit use about 665 MB (17% of the memory), so above about 75% the machine is
+full before the unit is. The unit's own killer is not necessary, because the kernel's also picks the
+process with the highest value.
 
 A boat trial account refuses a sandbox with no auto-stop, or a TTL longer than 2 hours
 (`trial_auto_stop_required`), and the Worker shows it as `provider_billing`. The Worker sends a
@@ -1522,11 +1586,72 @@ that it had.
 
 Each message except `Moved` tags the backend team role, as the message of a new custom server does.
 The role ID is `BACKEND_TEAM_ROLE_ID` in `apps/auth-api/src/server/hosted-pool-alert.ts` and in
-`run-moves.sh`.
+`scripts/pool-operator/runner.sh`.
 
 The same `Move waits`, or the same error before the server stops, comes again after 6 hours, not at each
 run. `move-alerts.json` in `STATE_DIRECTORY`, or in `~/.openbot-ops`, keeps the times.
 `bun run test:pool-move-alerts` checks the messages of `leaseweb-pool.ts` and the order of its steps.
+
+#### Server watch
+
+The server watch tells the operators on Discord when a server is down, and posts one status each day. It
+runs on the core server beside the [pool operator](#pool-operator), with the same user and settings.
+`openbot-fleet-watch.timer` starts `scripts/pool-operator/run-watch.sh` 2 minutes after the end of the
+last run. The job has its own checkout of `main` in `/var/lib/openbot-fleet-watch`, so a long move does
+not stop it.
+
+The watch never signs in to a server and uses no SSH key. It asks each Signal home which of the hosted
+servers are connected (`POST /internal/connected-hosts`, see
+[remote session deployment](remote-session-deployment.md)), with the token `REMOTE_FLEET_TOKEN`. For
+machines that this does not cover, it opens a TCP connection to port 22 and closes it.
+
+Each run reads the lists again, so a new or a removed server needs no change: the machines of each
+Leaseweb account in the settings and of Contabo, the hosted servers in D1, and the Signal homes in
+`REMOTE_SIGNAL_HOMES`. When a list does not answer, the run uses the last one.
+
+| What | Check |
+| --- | --- |
+| Hosted server that must run, also on boat | OpenBot has a connection to a Signal home |
+| Free pool machine, `custom-*` and `internal-*` machine | The machine answers on port 22 |
+| Signal home | `/health/ready` answers 200 |
+
+D1 has no link from a `custom-*` or `internal-*` machine to its OpenBot server, so the watch does not see
+that OpenBot stopped on such a machine. The check does not include `pool-test-*` machines, a stopped
+server, and a Contabo machine that is not paid.
+
+- **Never connected**: a server that the watch never saw up, for example one that is signed out of
+  OpenBot. The status counts it, but it sends no alert. `--dry-run` lists these servers.
+- **Restart**: the machine answers, but OpenBot is not connected. An update restart looks like this, and
+  the watch cannot see the update itself. The check at a start (see [Lifecycle](#lifecycle)) of a
+  large database can take more than 10 minutes, so the alert comes after 10 runs. When more than
+  3% of the hosted servers, and more than 10, are not connected in the same run, it is not a normal
+  restart, and the alert comes after 2 runs. A restart that ends sooner is not in the daily status.
+- **OpenBot versions**: a hosted server gives its version when it connects to Signal, and the Signal home
+  gives it to the watch. The status shows the 6 newest versions and the sum of the others. A server with a
+  release that does not send its version, or on a Signal home without this field, is "not known". The table
+  is not in the status while no version is known.
+- **Not checked**: a server that is not connected while it moves or starts, or while a Signal home does
+  not give its full list (a handoff, or a home that is down). It sends no alert.
+
+| Message | Meaning |
+| --- | --- |
+| 🔴 Down | The check failed in 2 runs in a row, or in 10 runs (about 20 minutes) for a restart (above) and for a machine without a server, because a reinstall can take 15 minutes. It comes one time and tags the backend team. |
+| 🟠 Not read | A machine list, the server list or the connected servers of a Signal home did not come for 15 runs in a row (about 30 minutes). It comes one time and tags the backend team. |
+| 🟢 or 🔴 Daily server status | The status of the day, after 09:00 in Warsaw, with no tag. It is a Discord embed, green when all is OK and red when an issue is open. It gives how many are up in each group (hosted servers, custom and internal servers, free pool machines, Signal homes), the number of connected hosted servers on each OpenBot version, the change of the server list, the open issues, and the issues that were fixed since the last status with their duration. |
+| 🔴 Server watch | The watch itself failed 3 times in a row. It tags the backend team and comes again after 720 more failed runs (about one day). |
+
+A server or a watch that works again sends no message. The next daily status shows the server under the
+fixed issues.
+
+The messages go to `HOSTED_POOL_ALERT_WEBHOOK_URL`. They have the start of the server ID and the machine,
+and no email address. The watch cannot report that the core server itself is down: then no status comes
+after 09:00. It does not check the customer containers on the core server.
+
+All Signal homes must run a release with the route and have the same `REMOTE_FLEET_TOKEN` before the watch
+starts. `scripts/pool-operator/setup.sh` installs the units and the checkout. Then run
+`systemctl enable --now openbot-fleet-watch.timer`, and read `journalctl -u openbot-fleet-watch`. To see the
+status without a message, run `bun scripts/hosting/fleet-watch.ts --dry-run` with the production settings.
+`bun run test:fleet-watch` checks the messages, and `bun run test:pool-operator` checks the runner.
 
 #### Leaseweb references
 
@@ -1720,13 +1845,13 @@ and the cancel terms of a 12-month order.
 
 #### Automatic refill
 
-The production Worker keeps 3 free machines of `VPS01` (Starter) and of `VPS03` (Pro) in the pool. It
+The production Worker keeps 3 free machines of `VPS01` (Starter) and 1 free machine of `VPS03` (Pro) in the pool. It
 counts each free machine of the product that is ready at any provider (it asked for a server in the
 last 150 seconds) in a location of a euro purchase (`poolLocations("eur")`), and each of its own Contabo
 machines that Contabo shows alive and that has not asked for a server since its self-prepare. A free machine that is neither, such as a Leaseweb VPS that waits for `prepare` or
 a Contabo machine that is `stopped` or in `error`, does not count, and a dead Contabo machine of the
 Worker is named in a pool alert once an hour. It never buys `VPS02`. Decided by the developer on
-2026-12-02, with no daily limit on orders. Each run of the 5-minute cron (`refillContaboPool` in
+2026-12-02 (no daily limit on orders) and on 2026-12-29 (1 `VPS03` instead of 3). Each run of the 5-minute cron (`refillContaboPool` in
 `apps/auth-api/src/server/contabo-pool-refill.ts`) holds a 10-minute lease in
 `hosted_pool_refill_lease`, so two runs never buy at the same time, and:
 

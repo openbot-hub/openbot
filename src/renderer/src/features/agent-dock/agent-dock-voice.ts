@@ -7,7 +7,8 @@ import { composerDraftKey } from "../conversation/conversation-keys";
 import type { ConversationRuntime } from "../conversation/conversation-runtime";
 import type { ComposerDraft } from "../conversation/conversation-types";
 import { createVoiceStore, type VoiceStoreDeps } from "../conversation/stores/voice-store";
-import { voiceStopNoticeText } from "../conversation/voice-status";
+import { voiceStopText } from "../conversation/voice-status";
+import { reportUnsavedVoice } from "../updates/unsaved-work";
 
 export function composerVoice(
   voice: AgentDockVoice,
@@ -46,7 +47,9 @@ export function createAgentDockVoice(serverId: () => string, runtime?: Conversat
   const [elapsedSeconds, setElapsedSeconds] = createSignal(0);
   const [liveText, setLiveText] = createSignal("");
   const [modelProgress, setModelProgress] = createSignal<number | null>(null);
+  reportUnsavedVoice(() => phase() !== "idle");
   let current: AgentDockVoiceTarget | undefined;
+  let showLeftReason: ((message: string) => void) | undefined;
   const target = () => current;
   let mounted = true;
   const recordingTarget = () => ({ agentId: target()?.seatKey ?? "", serverId: serverId() });
@@ -101,8 +104,9 @@ export function createAgentDockVoice(serverId: () => string, runtime?: Conversat
     replaceConversationError: (_target, shown, next) => target()?.replaceError(shown, next),
     setConversationError: (_target, message) => showError(message),
     viewIsMounted: () => mounted,
-    setVoiceStopNotice: (_target, notice) => {
-      if (notice === "microphone") showError(voiceStopNoticeText(notice));
+    setVoiceStopNotice: (stop) => {
+      if (stop?.reason === "left") showLeftReason?.(voiceStopText(stop));
+      else if (stop) showError(voiceStopText(stop));
     },
     hooks: {
       saveEdit: async () => false,
@@ -158,6 +162,10 @@ export function createAgentDockVoice(serverId: () => string, runtime?: Conversat
     },
     onCancel: store.cancelVoiceRecording,
     onFinish: store.stopVoiceRecording,
+    onLeave(showReason) {
+      showLeftReason = showReason;
+      store.stopRecordingOfLeftChat();
+    },
     onSend() {
       if (phase() !== "recording") return;
       resources.voiceSubmitRequest = { ...recordingTarget(), draft: draft(), queuedEdit: undefined };

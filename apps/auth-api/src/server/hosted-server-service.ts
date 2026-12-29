@@ -87,6 +87,7 @@ import {
   rememberHostedList,
 } from "./hosted-list-cache";
 import { BACKEND_TEAM_ROLE_ID, createHostedPoolAlert, type HostedPoolAlert } from "./hosted-pool-alert";
+import { ARCHIVED_SQL, routeHostState } from "./hosted-route-state";
 import {
   clientBookmarkD1,
   d1Wrote,
@@ -169,8 +170,6 @@ const CLAIM_OPEN_SQL = `(hosted_servers.auth_session_id IS NULL OR NOT EXISTS(
 const OPEN_STATUSES_SQL = "('active', 'trialing', 'past_due', 'unpaid', 'paused')";
 const HAS_POOL_DATA_SQL = `(operator_host IS NOT NULL OR EXISTS(SELECT 1 FROM hosted_server_archives a
   WHERE a.server_id = hosted_servers.server_id AND a.deleted_at IS NULL))`;
-const ARCHIVED_SQL = `EXISTS(SELECT 1 FROM hosted_server_archives a
-  WHERE a.server_id = hosted_servers.server_id AND a.deleted_at IS NULL AND a.restored_at IS NULL)`;
 const POOL_RESTORE_SQL = `(operator_host IS NOT NULL AND observed_state = 'starting' AND ${ARCHIVED_SQL})`;
 
 const SERVER_PLAN_FACTS_SQL = `SELECT server_id, user_id, status IN ${OPEN_STATUSES_SQL} AS open,
@@ -441,6 +440,11 @@ interface HostedServerRow {
   archived: number;
 }
 
+type ReportedActivityRow = Pick<
+  HostedServerRow,
+  "server_id" | "desired_state" | "observed_state" | "provider_sandbox_id" | "lease_until"
+>;
+
 const ROW_COLUMNS = `configuration, delivery_host, server_id, owner_user_id, name, provider_sandbox_id, provider_template, operator_host, retired_sandbox_id, size, pending_size, plan, billing_interval, currency,
   checkout_session_id, idempotency_key, desired_state, observed_state, observed_error, provider_event_at, auth_session_id,
   last_active_at, lease_until, next_run_at, last_wake_reason, start_requested_at, created_at, updated_at, deletion_scheduled_at,
@@ -449,6 +453,7 @@ const ROW_COLUMNS = `configuration, delivery_host, server_id, owner_user_id, nam
 export type HostedServerBilling = Pick<
   BillingService,
   | "catalog"
+  | "defaultInterval"
   | "license"
   | "createCheckout"
   | "closeCheckout"
@@ -599,7 +604,8 @@ export class HostedServerService {
       user: AuthUser,
     ): Effect.fn.Return<HostedServerCatalog, HostedFailure, HostedServerDependencies> {
       const { billing } = yield* hostedValidate(() => this.#requireAvailable(user));
-      return yield* billing.catalog().pipe(Effect.mapError(hostedFailure));
+      const catalog = yield* billing.catalog().pipe(Effect.mapError(hostedFailure));
+      return { ...catalog, defaultInterval: billing.defaultInterval(user.id) };
     },
     (operation) => operation.pipe(Effect.provide(this.#layer)),
   ).bind(this);
@@ -1398,21 +1404,15 @@ export class HostedServerService {
             .bind(hostId)
             .first<HostedServerRow>(),
         );
-      const state = (row: HostedServerRow | null): RouteHostState => {
-        if (!row) return "not_hosted";
-        if (row.desired_state === "stopped" || (row.observed_state === "awaiting_payment" && !row.archived))
-          return "ended";
-        return row.desired_state === "idle" ? "sleeping" : "starting";
-      };
       if (!dependencies.d1Cuts) {
-        const replica = state(yield* read(replicaD1(dependencies.hosts)));
+        const replica = routeHostState(yield* read(replicaD1(dependencies.hosts)));
         if (replica !== "ended") return replica;
-        return state(yield* read(primaryD1(dependencies.hosts)));
+        return routeHostState(yield* read(primaryD1(dependencies.hosts)));
       }
       const now = dependencies.now();
       if (yield* knownRouteAbsent(dependencies.absence, hostId, now)) return "not_hosted";
-      const replica = state(yield* read(replicaD1(dependencies.hosts)));
-      const confirmed = replica === "ended" ? state(yield* read(primaryD1(dependencies.hosts))) : replica;
+      const replica = routeHostState(yield* read(replicaD1(dependencies.hosts)));
+      const confirmed = replica === "ended" ? routeHostState(yield* read(primaryD1(dependencies.hosts))) : replica;
       if (confirmed === "not_hosted") yield* rememberRouteAbsent(dependencies.absence, hostId, now);
       return confirmed;
     },
@@ -1476,12 +1476,7 @@ export class HostedServerService {
            RETURNING server_id, desired_state, observed_state, provider_sandbox_id, lease_until`,
                 )
                 .bind(keepsNextRun ? 1 : 0, nextRunAt, report.inUse ? 1 : 0, now, serverId, sessionTokenHash)
-                .first<
-                  Pick<
-                    HostedServerRow,
-                    "server_id" | "desired_state" | "observed_state" | "provider_sandbox_id" | "lease_until"
-                  >
-                >(),
+                .first<ReportedActivityRow>(),
             );
         if (written) {
           if (report.inUse && written.desired_state === "running") yield* this.#extendLease(written, now);
@@ -1535,14 +1530,7 @@ export class HostedServerService {
     sessionTokenHash: string,
     serverId: string,
     activity: { keepsNextRun: boolean; nextRunAt: number | null; inUse: boolean; now: number },
-  ): Effect.fn.Return<
-    Pick<
-      HostedServerRow,
-      "server_id" | "desired_state" | "observed_state" | "provider_sandbox_id" | "lease_until"
-    > | null,
-    HostedFailure,
-    HostedServerDependencies
-  > {
+  ): Effect.fn.Return<ReportedActivityRow | null, HostedFailure, HostedServerDependencies> {
     const dependencies = yield* HostedServerDependencies;
     const session = yield* hostedCall(() =>
       dependencies.database
@@ -1568,12 +1556,7 @@ export class HostedServerService {
           serverId,
           session.id,
         )
-        .first<
-          Pick<
-            HostedServerRow,
-            "server_id" | "desired_state" | "observed_state" | "provider_sandbox_id" | "lease_until"
-          >
-        >(),
+        .first<ReportedActivityRow>(),
     );
   });
 

@@ -12,7 +12,7 @@ export interface AgentClientEvents {
   diagnostic: [message: string, origin?: DiagnosticOrigin];
 }
 
-export interface StandInModel {
+interface StandInModel {
   model: string;
   displayName: string;
 }
@@ -102,6 +102,10 @@ export class ClaudeStandIn extends AgentStandIn<ClaudeAgentClient> {
 
   releaseIdleThreads() {
     return this.real.releaseIdleThreads();
+  }
+
+  connectMcpServers(externalThreadId: string) {
+    return this.real.connectMcpServers(externalThreadId);
   }
 
   override request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {

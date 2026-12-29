@@ -1,10 +1,16 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { once } from "node:events";
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { getHeapStatistics } from "node:v8";
 import { AGENT_PROVIDERS, type AgentContextState, defaultProviderModel } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect, Fiber } from "effect";
+import { build } from "esbuild";
 import { getString, isRecord } from "../src/backend/protocol";
 import { readJsonLines } from "./complete-lines";
 import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
@@ -12,6 +18,7 @@ import { claudeProgram } from "./provider-fakes/claude-program";
 import { idleAgentBrowser as browser, waitForProvider as waitFor } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-background-compaction-e2e");
+const LARGE_TRANSCRIPT_REPORT = join(OUT, "large-transcript.json");
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-background-compaction-"));
 const home = join(root, "home");
 const claudeConfig = join(home, ".claude");
@@ -22,6 +29,10 @@ const COPY_TOKENS = 40_000;
 const THRESHOLD = 800_000;
 const COMPACT_BUFFER = 33_000;
 const CACHE_EXPIRY_DELAY_MS = 4_000;
+const NODE_HEAP_FLAGS = ["--max-old-space-size=192", "--max-semi-space-size=16"];
+const LARGE_TRANSCRIPT_FLAG = "--large-transcript";
+const SCREENSHOTS = 150;
+const SCREENSHOT_CHARACTERS = 1024 ** 2;
 
 process.env.HOME = home;
 process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
@@ -36,7 +47,7 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const standIn = (logPath: string, releasePath: string) =>
+const standIn = (logPath: string, releasePath: string, finishPath: string, failuresPath: string) =>
   claudeProgram({
     version: "2.1.329",
     body: `const resumed = option("--resume");
@@ -98,7 +109,12 @@ const turn = (message) => {
     const timer = setInterval(() => {
       if (!fs.existsSync(${JSON.stringify(releasePath)})) return;
       clearInterval(timer);
-      compact(message);
+      const failures = fs.existsSync(${JSON.stringify(failuresPath)}) ? Number(fs.readFileSync(${JSON.stringify(failuresPath)}, "utf8")) : 0;
+      if (failures === 0) return compact(message);
+      fs.writeFileSync(${JSON.stringify(failuresPath)}, String(failures - 1));
+      log({ event: "compact-failed" });
+      write(frame({ type: "system", subtype: "status", status: null, compact_result: "failed", uuid: randomUUID() }));
+      result(message, "Not compacted.");
     }, 20);
     return;
   }
@@ -119,6 +135,16 @@ const turn = (message) => {
     model: ${JSON.stringify(CLAUDE_MODEL)}, content: [block], stop_reason: stopReason } });
   const callTool = (id) => says("msg_calls", { type: "tool_use", id, name: "Read", input: {} }, "tool_use");
   const toolResult = (id) => ({ message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: id }] } });
+  if (text.includes("SCREENSHOTS")) {
+    for (let index = 0; index < ${SCREENSHOTS}; index += 1) {
+      const id = "toolu_screenshot_" + index;
+      const image = String(index).padStart(8, "0").repeat(${SCREENSHOT_CHARACTERS / 8});
+      step("assistant", says("msg_" + id, { type: "tool_use", id, name: "Read", input: {} }, "tool_use"));
+      step("user", { toolUseResult: { file: { base64: image } }, message: { role: "user", content: [
+        { type: "tool_result", tool_use_id: id, content: [
+          { type: "image", source: { type: "base64", media_type: "image/png", data: image } } ] } ] } });
+    }
+  }
   if (text.includes("PARALLEL")) {
     const first = step("assistant", callTool("toolu_1"));
     const second = step("assistant", callTool("toolu_2"));
@@ -138,7 +164,15 @@ const turn = (message) => {
       cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 1000 } } };
   save({ type: "assistant", uuid, message: reply });
   write(frame({ type: "assistant", uuid, message: reply, user_message_uuid: message.uuid }));
-  result(message, "Answer " + tokens + ".");
+  if (!text.includes("HOLD")) {
+    result(message, "Answer " + tokens + ".");
+    return;
+  }
+  const timer = setInterval(() => {
+    if (!fs.existsSync(${JSON.stringify(finishPath)})) return;
+    clearInterval(timer);
+    result(message, "Answer " + tokens + ".");
+  }, 20);
 };
 let threshold = ${THRESHOLD};
 const controlResponse = (request) => {
@@ -195,7 +229,8 @@ class CompactingStandIn extends ClaudeStandIn {
     return this.real.prepareCompaction(externalThreadId, limitTokens).pipe(
       Effect.tap((prepared) =>
         Effect.sync(() => {
-          if (prepared !== null) this.#calls.prepared.push(prepared);
+          if (prepared.status === "ready" || prepared.status === "failed")
+            this.#calls.prepared.push(prepared.status === "ready");
         }),
       ),
     );
@@ -285,8 +320,26 @@ type CaseMode =
   | "parallelTools"
   | "queuedMessage"
   | "rewound"
+  | "failedOnce"
+  | "failedTwice"
   | "raisedSize"
-  | "loweredSize";
+  | "loweredSize"
+  | "largeTranscript";
+
+const BUN_CASES = [
+  "turn",
+  "cacheExpiry",
+  "off",
+  "changedCopy",
+  "discard",
+  "parallelTools",
+  "queuedMessage",
+  "rewound",
+  "failedOnce",
+  "failedTwice",
+  "raisedSize",
+  "loweredSize",
+] as const satisfies readonly CaseMode[];
 
 const THIRD_TURN_MARK: Partial<Record<CaseMode, string>> = {
   parallelTools: " PARALLEL",
@@ -323,10 +376,36 @@ interface CaseReport {
   messagesAfterRestart?: string[];
   compaction?: AgentContextState["compaction"];
   compactionAtSwitch?: AgentContextState["compaction"];
+  usageDuringFourthTurn?: number | null;
   usageAfter?: number | null;
   sourceUnchanged?: boolean;
+  largeCopy?: { transcriptMb: number; heapLimitMb: number; screenshots: number; sameScreenshots: number };
   errors: string[];
   failures: string[];
+}
+
+async function screenshotsOf(sessionId: string): Promise<Map<string, string>> {
+  const digests = new Map<string, string>();
+  const input = createReadStream(join(projectsDir, `${sessionId}.jsonl`));
+  for await (const line of createInterface({ input })) {
+    const entry = line ? JSON.parse(line) : null;
+    if (!isRecord(entry) || !entry.toolUseResult) continue;
+    const source = isRecord(entry.forkedFrom) ? entry.forkedFrom.messageUuid : entry.uuid;
+    const content = isRecord(entry.message) ? entry.message.content : null;
+    digests.set(
+      String(source),
+      createHash("sha256")
+        .update(JSON.stringify([entry.toolUseResult, content]))
+        .digest("hex"),
+    );
+  }
+  return digests;
+}
+
+async function transcriptDigest(sessionId: string): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(join(projectsDir, `${sessionId}.jsonl`))) hash.update(chunk);
+  return hash.digest("hex");
 }
 
 async function runCase(mode: CaseMode): Promise<CaseReport> {
@@ -337,8 +416,11 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
   const userData = join(dir, "user-data");
   const logPath = join(dir, "claude.jsonl");
   const releasePath = join(dir, "release");
+  const finishPath = join(dir, "finish");
+  const failuresPath = join(dir, "failures");
+  const preparationFailures = mode === "failedOnce" ? 1 : mode === "failedTwice" ? 9 : 0;
   mkdirSync(userData, { recursive: true });
-  await writeFile(claudeExecutable, standIn(logPath, releasePath), { mode: 0o755 });
+  await writeFile(claudeExecutable, standIn(logPath, releasePath, finishPath, failuresPath), { mode: 0o755 });
   const calls: Calls = { prepared: [], applied: [], discardOnApply: mode === "discard", compactWindow: null };
   if (mode === "raisedSize" || mode === "loweredSize") calls.compactWindow = THRESHOLD + COMPACT_BUFFER;
   const result: CaseReport = {
@@ -352,6 +434,7 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
   };
   const failures = result.failures;
   const database = new OpenBotDatabase(userData);
+  const clients: CompactingStandIn[] = [];
   const start = () => {
     const store = new AgentStore(userData, home, database);
     const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -361,8 +444,8 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
       browser,
       preferredProvider: "claude",
       offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
-      clientFactory: (_provider, cli) =>
-        new CompactingStandIn(
+      clientFactory: (_provider, cli) => {
+        const client = new CompactingStandIn(
           new ClaudeAgentClient(
             cli,
             undefined,
@@ -383,7 +466,10 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
             () => calls.compactWindow,
           ),
           calls,
-        ),
+        );
+        clients.push(client);
+        return client;
+      },
       cacheExpiryCompaction: () => cacheExpiry,
       cacheExpiryCompactionDelayMs: CACHE_EXPIRY_DELAY_MS,
       backgroundCompaction: () => enabled,
@@ -413,8 +499,9 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
         model: CLAUDE_MODEL,
       }),
     );
-    const runTurn = async (text: string) => {
+    const runTurn = async (text: string, whileRunning?: () => Promise<void>) => {
       await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+      await whileRunning?.();
       await waitFor(`the message "${text}" to end`, () => {
         const found = agents.listQueue(agent.id).deliveries.find((item) => item.text === text);
         return found && found.status === "completed" && idle(agent.id);
@@ -427,9 +514,29 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
     if (!first) throw new Error("The agent has no Claude session.");
     result.firstSession = first;
 
-    if (viaCacheExpiry) writeFileSync(releasePath, "");
-    await runTurn("Second message TOKENS=600000.");
-    let sourceBefore = readFileSync(join(projectsDir, `${first}.jsonl`), "utf8");
+    if (preparationFailures > 0) writeFileSync(failuresPath, String(preparationFailures));
+    if (viaCacheExpiry || preparationFailures > 0) writeFileSync(releasePath, "");
+    const large = mode === "largeTranscript";
+    await runTurn(`Second message TOKENS=600000.${large ? " SCREENSHOTS" : ""}`);
+    if (large) {
+      const copyId = await waitFor(
+        "the large copy to wait for its compaction",
+        () => readLog(logPath).find((entry) => entry.event === "compact-wait")?.session,
+      );
+      const screenshots = await screenshotsOf(first);
+      const copied = await screenshotsOf(copyId);
+      result.largeCopy = {
+        transcriptMb: Math.round(statSync(join(projectsDir, `${first}.jsonl`)).size / 1024 ** 2),
+        heapLimitMb: Math.round(getHeapStatistics().heap_size_limit / 1024 ** 2),
+        screenshots: screenshots.size,
+        sameScreenshots: [...screenshots].filter(([uuid, digest]) => copied.get(uuid) === digest).length,
+      };
+      if (screenshots.size !== SCREENSHOTS || result.largeCopy.sameScreenshots !== SCREENSHOTS)
+        failures.push(`The copy has ${result.largeCopy.sameScreenshots} of ${screenshots.size} screenshots unchanged.`);
+      if (result.largeCopy.heapLimitMb > result.largeCopy.transcriptMb)
+        failures.push("The heap limit is larger than the transcript, so this case proves nothing.");
+    }
+    let sourceBefore = await transcriptDigest(first);
     if (viaCacheExpiry) {
       await waitFor("the copy to be ready", () => calls.prepared.includes(true));
       await waitFor("the switch before the prompt cache expires", () => calls.applied.some(Boolean), 15_000);
@@ -441,13 +548,18 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
         }),
       );
       await runTurn("Third message on the copy TOKENS=300000.");
+    } else if (preparationFailures > 0) {
+      await waitFor("the first preparation to fail", () => calls.prepared.length === 1);
+      await runTurn("Third message after a failed preparation TOKENS=700000.");
+      await waitFor("the second preparation to end", () => calls.prepared.length === 2);
+      if (mode === "failedTwice") await runTurn("Extra message after two failed preparations TOKENS=710000.");
     } else {
       if (enabled)
         await waitFor("the copy to wait for its compaction", () =>
           readLog(logPath).some((e) => e.event === "compact-wait"),
         );
       await runTurn(`Third message while the copy compacts TOKENS=700000.${THIRD_TURN_MARK[mode] ?? ""}`);
-      sourceBefore = readFileSync(join(projectsDir, `${first}.jsonl`), "utf8");
+      sourceBefore = await transcriptDigest(first);
       writeFileSync(releasePath, "");
       if (enabled) await waitFor("the copy to be ready", () => calls.prepared.includes(true));
     }
@@ -463,15 +575,29 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
     }
     if (mode === "raisedSize") calls.compactWindow = 1_000_000;
     if (mode === "loweredSize") calls.compactWindow = 400_000;
-    await runTurn("Fourth message TOKENS=150000.");
+    if (!enabled) for (const client of clients) await runCauseEffect(client.releaseIdleThreads());
+    await runTurn("Fourth message TOKENS=150000. HOLD", async () => {
+      await waitFor("the fourth turn to answer", () => readLog(logPath).some((entry) => entry.tokens === 150000));
+      result.usageDuringFourthTurn = await waitFor(
+        "the context size of the running turn",
+        () => {
+          const used = contextState(agent.id)?.usage?.usedTokens;
+          return used === 150000 && used;
+        },
+        3_000,
+      ).catch(() => contextState(agent.id)?.usage?.usedTokens ?? null);
+      writeFileSync(finishPath, "");
+    });
 
     const log = readLog(logPath);
     result.copyCompactions = log.filter((entry) => entry.event === "compact" && entry.session !== first).length;
     result.liveCompactions = log.filter((entry) => entry.event === "live-compact").length;
-    const copyStart = log.find((entry) => entry.event === "start" && entry.copy === true);
+    const copyStarts = log.filter((entry) => entry.event === "start" && entry.copy === true);
+    const copyStart = preparationFailures > 0 ? copyStarts.at(-1) : copyStarts[0];
+    const failedCopies = new Set(log.filter((entry) => entry.event === "compact-failed").map((entry) => entry.session));
     result.copySession = copyStart?.session ?? null;
     result.activeSession = database.activeProviderSession(threadId, "claude")?.externalSessionId ?? null;
-    result.sourceUnchanged = readFileSync(join(projectsDir, `${first}.jsonl`), "utf8") === sourceBefore;
+    result.sourceUnchanged = (await transcriptDigest(first)) === sourceBefore;
     const copyPids = new Set(
       log
         .filter((entry) => entry.event === "compact" && entry.session === result.copySession)
@@ -523,7 +649,13 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
 
     if (mode === "raisedSize" && !log.some((entry) => entry.event === "new-size" && entry.tokens === 1_000_000))
       failures.push("Claude did not get the larger size.");
-    if (mode === "changedCopy" || mode === "discard" || mode === "rewound" || mode === "raisedSize") {
+    if ([...failedCopies].some((session) => existsSync(join(projectsDir, `${session}.jsonl`))))
+      failures.push("A failed copy still exists.");
+    if (mode === "failedTwice") {
+      if (calls.prepared.join() !== "false,false")
+        failures.push(`Claude prepared ${JSON.stringify(calls.prepared)}, not two failed copies.`);
+      if (result.activeSession !== first) failures.push("The active session changed after two failed preparations.");
+    } else if (mode === "changedCopy" || mode === "discard" || mode === "rewound" || mode === "raisedSize") {
       if (!calls.applied.includes(null) || calls.applied.some(Boolean) || result.activeSession !== first)
         failures.push(`Claude adopted the copy of the case ${mode}.`);
       if (log.find((entry) => entry.event === "turn" && entry.tokens === 150000)?.session !== first)
@@ -546,7 +678,8 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
       const messageIds = itemIds.filter((id) => !id.startsWith("toolu_"));
       if (new Set(messageIds).size !== messageIds.length) failures.push("The copy history repeats an item.");
       const turnIds = result.copyHistory?.map((turn) => turn.turnId) ?? [];
-      if (turnIds.join() !== [third?.uuid, fourth?.uuid].join())
+      const expectedTurns = mode === "failedOnce" ? [fourth?.uuid] : [third?.uuid, fourth?.uuid];
+      if (turnIds.join() !== expectedTurns.join())
         failures.push(`The copy history has the turns ${JSON.stringify(turnIds)}.`);
       if (mode in THIRD_TURN_ENTRIES) {
         if (
@@ -569,7 +702,10 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
           failures.push("The copy history of the third turn is not the history of the original.");
         if (!result.tail?.messageUuids.every((uuid) => itemIds.includes(uuid)))
           failures.push("The copy history does not use the ids of the original third turn.");
-      } else {
+      } else if (mode === "failedOnce") {
+        if (calls.prepared.join() !== "false,true")
+          failures.push(`Claude prepared ${JSON.stringify(calls.prepared)}, not a second copy after the failed one.`);
+      } else if (viaCacheExpiry) {
         if (third?.session !== result.copySession) failures.push("The third turn did not run on the copy.");
         const switched = result.compactionAtSwitch;
         if (switched?.status !== "completed" || switched.reason !== "cacheExpiry")
@@ -585,8 +721,12 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
       if (result.copyCompactions !== 0) failures.push("A copy was compacted while the switch was off.");
       if (result.activeSession !== first) failures.push("The active session changed while the switch was off.");
     }
+    if (result.usageDuringFourthTurn !== 150000)
+      failures.push(`The context during the fourth turn is ${result.usageDuringFourthTurn}, not 150000.`);
+    if (!enabled && log.filter((entry) => entry.event === "start" && entry.session === first).length !== 2)
+      failures.push("Claude did not close its idle process before the fourth turn.");
     if (result.liveCompactions !== 0) failures.push("The live session got a compact command.");
-    if ((mode in THIRD_TURN_ENTRIES || viaCacheExpiry) && result.sourceUnchanged !== true)
+    if ((mode in THIRD_TURN_ENTRIES || viaCacheExpiry || mode === "largeTranscript") && result.sourceUnchanged !== true)
       failures.push("The source transcript changed after the third turn.");
     if (!enabled && log.find((entry) => entry.event === "turn" && entry.tokens === 150000)?.session !== first)
       failures.push("The fourth turn did not run on the first session.");
@@ -594,10 +734,13 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
     const after = result.messagesAfterRestart ?? [];
     if (new Set(before.map((row) => row.split("|")[0])).size !== before.length)
       failures.push("The chat repeats a message.");
-    if (before.filter((row) => row.includes("|user|")).length !== 4)
-      failures.push(`The chat has ${before.filter((row) => row.includes("|user|")).length} user messages, not 4.`);
-    if (before.filter((row) => row.includes("Answer ")).length !== 4)
-      failures.push(`The chat has ${before.filter((row) => row.includes("Answer ")).length} answers, not 4.`);
+    const sent = mode === "failedTwice" ? 5 : 4;
+    if (before.filter((row) => row.includes("|user|")).length !== sent)
+      failures.push(
+        `The chat has ${before.filter((row) => row.includes("|user|")).length} user messages, not ${sent}.`,
+      );
+    if (before.filter((row) => row.includes("Answer ")).length !== sent)
+      failures.push(`The chat has ${before.filter((row) => row.includes("Answer ")).length} answers, not ${sent}.`);
     if (JSON.stringify([...before].sort()) !== JSON.stringify([...after].sort()))
       failures.push("The chat changed after a restart.");
     if (result.errors.length > 0) failures.push(`Errors: ${JSON.stringify(result.errors)}.`);
@@ -608,26 +751,73 @@ async function runCase(mode: CaseMode): Promise<CaseReport> {
   return result;
 }
 
+async function runLargeTranscriptInNode(): Promise<CaseReport> {
+  const bundle = join(OUT, "large-transcript.mjs");
+  await rm(LARGE_TRANSCRIPT_REPORT, { force: true });
+  await build({
+    entryPoints: [import.meta.path],
+    outfile: bundle,
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    external: ["electron", "esbuild", "@anthropic-ai/claude-agent-sdk"],
+    banner: {
+      js: 'import { createRequire as nodeRequire } from "node:module"; const require = nodeRequire(import.meta.url);',
+    },
+    define: { "import.meta.dirname": JSON.stringify(import.meta.dirname) },
+    logLevel: "error",
+  });
+  const child = spawn("node", [...NODE_HEAP_FLAGS, bundle, LARGE_TRANSCRIPT_FLAG], {
+    env: { ...process.env, TMPDIR: root, TEMP: root },
+    stdio: ["ignore", "ignore", "pipe"],
+    timeout: 120_000,
+  });
+  let stderr = "";
+  child.stderr.on("data", (chunk) => {
+    stderr += String(chunk);
+  });
+  await once(child, "close");
+  if (existsSync(LARGE_TRANSCRIPT_REPORT)) return JSON.parse(readFileSync(LARGE_TRANSCRIPT_REPORT, "utf8"));
+  const heapError = /FATAL ERROR: .*/.exec(stderr)?.[0];
+  return {
+    mode: "largeTranscript",
+    prepared: [],
+    applied: [],
+    copyCompactions: 0,
+    liveCompactions: 0,
+    errors: [],
+    failures: [`The process stopped: ${heapError ?? stderr.slice(-2_000)}`],
+  };
+}
+
+async function runCasesInBun(): Promise<CaseReport[]> {
+  const cases: CaseReport[] = [];
+  for (const mode of BUN_CASES) cases.push(await runCase(mode));
+  return cases;
+}
+
 const report: { passed: boolean; cases: CaseReport[]; error?: string } = { passed: false, cases: [] };
+const largeTranscriptOnly = process.argv.includes(LARGE_TRANSCRIPT_FLAG);
 
 try {
-  report.cases.push(await runCase("turn"));
-  report.cases.push(await runCase("cacheExpiry"));
-  report.cases.push(await runCase("off"));
-  report.cases.push(await runCase("changedCopy"));
-  report.cases.push(await runCase("discard"));
-  report.cases.push(await runCase("parallelTools"));
-  report.cases.push(await runCase("queuedMessage"));
-  report.cases.push(await runCase("rewound"));
-  report.cases.push(await runCase("raisedSize"));
-  report.cases.push(await runCase("loweredSize"));
+  mkdirSync(OUT, { recursive: true });
+  if (largeTranscriptOnly) report.cases.push(await runCase("largeTranscript"));
+  else {
+    const [cases, large] = await Promise.all([runCasesInBun(), runLargeTranscriptInNode()]);
+    report.cases.push(...cases, large);
+  }
   report.passed = report.cases.every((entry) => entry.failures.length === 0);
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
 } finally {
-  mkdirSync(OUT, { recursive: true });
-  writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await rm(root, { recursive: true, force: true });
-  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  if (largeTranscriptOnly) {
+    const [result] = report.cases;
+    if (result) writeFileSync(LARGE_TRANSCRIPT_REPORT, `${JSON.stringify(result, null, 2)}\n`);
+    else process.stderr.write(`${report.error}\n`);
+  } else {
+    writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  }
   if (!report.passed) process.exitCode = 1;
 }

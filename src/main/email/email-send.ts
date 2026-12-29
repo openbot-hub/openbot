@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { connect, type Socket } from "node:net";
 import {
   type EmailDesignPicture,
   type EmailDesignSignatureCard,
@@ -9,6 +10,7 @@ import {
 import type {
   EmailMessageRef,
   EmailSendInput,
+  EmailServer,
   EmailSignatureCard,
   EmailTemplatePicture,
   EmailTemplateStyle,
@@ -30,8 +32,9 @@ import {
   OPERATION_TIMEOUT_MS,
   tlsOptions,
 } from "./email-imap";
+import { person } from "./email-list";
 import type { EmailError } from "./email-operations";
-import { domainOf, isLoopbackHost } from "./email-presets";
+import { domainOf } from "./email-presets";
 import type { StoredPicture } from "./email-template-store";
 import { messageIds, parseHeaderBlock } from "./email-text";
 
@@ -41,6 +44,8 @@ const SENT_FALLBACK = "Sent";
 const HELLO_NAME = "[127.0.0.1]";
 const REFERENCES_LIMIT = 20;
 const SMTP_IDLE_MS = 60_000;
+const TOKEN_REUSE_MS = 60_000;
+const SENT_LOOKUP_MESSAGES = 16;
 
 export interface ReplyHeaders {
   inReplyTo: string;
@@ -61,6 +66,43 @@ export type ComposeInput = Pick<EmailSendInput, "from" | "to" | "cc" | "bcc" | "
   automatic?: EmailAutoSubmitted | null;
 };
 
+function connectWithSystemLookup(
+  { host, port }: EmailServer,
+  done: (error: Error | null, socketOptions?: { connection: Socket }) => void,
+): void {
+  const socket = connect({ host, port });
+  const deadline = setTimeout(
+    () => socket.destroy(Object.assign(new Error("Connection timeout"), { code: "ETIMEDOUT" })),
+    CONNECT_TIMEOUT_MS,
+  );
+  const fail = (error: Error) => {
+    clearTimeout(deadline);
+    done(error);
+  };
+  socket.once("error", fail);
+  socket.once("connect", () => {
+    clearTimeout(deadline);
+    socket.off("error", fail);
+    done(null, { connection: socket });
+  });
+}
+
+function smtpAuth(access: MailAccess): SMTPTransportOptions["auth"] {
+  const user = access.account.username;
+  if (!("tokens" in access)) return { user, pass: access.password };
+  const { mail, renewMail } = access.tokens;
+  return {
+    type: "OAuth2",
+    user,
+    provisionCallback: (_user, renew, done) => {
+      Effect.runPromise(renew ? renewMail : mail).then(
+        (token) => done(null, token, Date.now() + TOKEN_REUSE_MS),
+        () => done(new Error("The mail sign-in gave no token.")),
+      );
+    },
+  };
+}
+
 function smtpOptions(access: MailAccess): SMTPTransportOptions {
   const { smtp } = access.account;
   return {
@@ -69,7 +111,7 @@ function smtpOptions(access: MailAccess): SMTPTransportOptions {
     secure: smtp.security === "tls",
     requireTLS: smtp.security === "starttls",
     ignoreTLS: false,
-    auth: { user: access.account.username, pass: access.password },
+    auth: smtpAuth(access),
     name: HELLO_NAME,
     tls: tlsOptions(smtp),
     connectionTimeout: CONNECT_TIMEOUT_MS,
@@ -78,12 +120,13 @@ function smtpOptions(access: MailAccess): SMTPTransportOptions {
     logger: false,
     debug: false,
     transactionLog: false,
-    allowInternalNetworkInterfaces: isLoopbackHost(smtp.host),
+    getSocket: (_options, done) => connectWithSystemLookup(smtp, done),
   };
 }
 
 export const verifySmtp = Effect.fn("EmailSend.verify")(function* (access: MailAccess) {
   const context = failureContext(access.account);
+  if ("tokens" in access) yield* access.tokens.mail;
   yield* Effect.acquireUseRelease(
     Effect.tryPromise({
       try: async () => (await import("nodemailer")).createTransport(smtpOptions(access)),
@@ -301,7 +344,8 @@ export class SmtpPool {
   send(access: MailAccess, message: ComposedMessage): Effect.Effect<void, EmailError> {
     const accountId = access.account.id;
     const context = failureContext(access.account);
-    return Effect.flatMap(this.#transport(access), (pooled) => {
+    const ready = "tokens" in access ? access.tokens.mail : Effect.void;
+    return Effect.flatMap(Effect.andThen(ready, this.#transport(access)), (pooled) => {
       const dataSent = () => pooled.sentData.has(message.messageId);
       return Effect.tryPromise({
         try: () =>
@@ -412,6 +456,28 @@ export const sentFolder = Effect.fn("EmailSend.sentFolder")(function* (session: 
   const created = yield* session.call((client) => client.mailboxCreate(SENT_FALLBACK));
   yield* session.call((client) => client.mailboxSubscribe(created.path)).pipe(Effect.ignore);
   return { path: created.path, created: true };
+});
+
+interface SentCopy {
+  messageId: string;
+  from: string;
+}
+
+export const newestSentCopies = Effect.fn("EmailSend.newestSentCopies")(function* (session: ImapSession, path: string) {
+  return yield* session.withMailbox(path, (mailbox) =>
+    Effect.gen(function* () {
+      yield* session.call((client) => client.noop());
+      const { exists } = session.client.mailbox || mailbox;
+      if (exists === 0) return [] satisfies SentCopy[];
+      const newest = `${Math.max(1, exists - SENT_LOOKUP_MESSAGES + 1)}:*`;
+      const messages = yield* session.call((client) => client.fetchAll(newest, { uid: true, envelope: true }));
+      return messages.flatMap(({ envelope }): SentCopy[] =>
+        messageIds(envelope?.messageId)
+          .slice(0, 1)
+          .map((messageId) => ({ messageId, from: person(envelope?.from?.[0]).address })),
+      );
+    }),
+  );
 });
 
 export const appendSent = Effect.fn("EmailSend.appendSent")(function* (

@@ -10,7 +10,7 @@ import type { AgentCliInfo } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
-import { installFakeAgent, readJsonl, runTurn, startThread, stopClients } from "./provider-fakes/host";
+import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-background-turn-e2e");
 const WAIT_MS = 60_000;
@@ -39,6 +39,7 @@ interface Event {
 interface Report {
   passed: boolean;
   events: Record<string, Event[]>;
+  crowd: string[] | null;
   heldRead: { reply: string; elapsedMs: number } | null;
   heldReopen: { failure: string; elapsedMs: number } | null;
   ownCommands: Record<string, { status: string | null; lastText: string | null }> | null;
@@ -51,6 +52,7 @@ const log = join(root, "fake.jsonl");
 const report: Report = {
   passed: false,
   events: {},
+  crowd: null,
   heldRead: null,
   heldReopen: null,
   ownCommands: null,
@@ -131,24 +133,25 @@ function causes(error: unknown): unknown[] {
 }
 
 async function loadedAfterEnd(session: string): Promise<void> {
-  const deadline = Date.now() + WAIT_MS;
-  for (;;) {
-    const entries = await readJsonl<{ event: string; session: string }>(log);
-    const ended = entries.findIndex((entry) => entry.event === "background-ended" && entry.session === session);
-    if (ended >= 0 && entries.slice(ended).some((entry) => entry.event === "load" && entry.session === session)) return;
-    if (Date.now() > deadline) throw new Error("The fake did not reload the session after the background turn ended.");
-    await new Promise((next) => setTimeout(next, 200));
-  }
+  await waitForProvider(
+    "the fake to reload the session after the background turn ended",
+    async () => {
+      const entries = await readJsonl<{ event: string; session: string }>(log);
+      const ended = entries.findIndex((entry) => entry.event === "background-ended" && entry.session === session);
+      return ended >= 0 && entries.slice(ended).some((entry) => entry.event === "load" && entry.session === session);
+    },
+    WAIT_MS,
+    200,
+  );
 }
 
 async function logged(path: string, event: string, session: string): Promise<void> {
-  const deadline = Date.now() + WAIT_MS;
-  for (;;) {
-    const entries = await readJsonl<{ event: string; session: string }>(path);
-    if (entries.some((entry) => entry.event === event && entry.session === session)) return;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for the fake to log ${event}.`);
-    await new Promise((next) => setTimeout(next, 200));
-  }
+  await waitForProvider(
+    `the fake to log ${event}`,
+    async () => (await entriesOf(path, session)).includes(event),
+    WAIT_MS,
+    200,
+  );
 }
 
 async function entriesOf(path: string, session: string): Promise<string[]> {
@@ -417,6 +420,32 @@ async function slowReplies(workspace: string): Promise<void> {
   }
 }
 
+async function crowdedCard(workspace: string): Promise<void> {
+  const executable = join(root, "crowd", "bin", "opencode");
+  await installFakeAgent(executable, "opencode-background-turn", { FAKE_LOG: join(root, "crowd.jsonl") });
+  const cli: AgentCliInfo = { executable, version: "2.2.0", source: "managed" };
+  const client = requireProviderDriver("opencode").createClient(cli, 10_000, NO_PROVIDER_CREDENTIALS);
+  clients.push(client);
+  client.start();
+  const crowded = await startThread(client, { cwd: workspace });
+  const crowd = record(client, crowded);
+  assert.equal((await runTurn(client, crowded, { text: "crowd" })).status, "completed");
+  report.crowd = crowd.events.findLast((event) => event.subagents)?.subagents ?? [];
+  assert.deepEqual(
+    report.crowd,
+    [...Array.from({ length: 21 }, () => "completed"), "running", "running", "running"],
+    "The card of a turn with 30 subagents keeps the 3 that still run and the 21 that ended last.",
+  );
+  const busy = await startThread(client, { cwd: workspace });
+  const busyCrowd = record(client, busy);
+  assert.equal((await runTurn(client, busy, { text: "busy crowd" })).status, "completed");
+  assert.deepEqual(
+    busyCrowd.events.findLast((event) => event.subagents)?.subagents,
+    ["completed", ...Array.from({ length: 23 }, () => "running")],
+    "With 29 subagents at work, the card also shows the one that ended last.",
+  );
+}
+
 async function heldReadThread(
   name: string,
   workspace: string,
@@ -452,6 +481,7 @@ try {
     ownCommands(workspace),
     subagentAnswers(workspace),
     slowReplies(workspace),
+    crowdedCard(workspace),
   ]);
   versions.catch(() => undefined);
   const executable = join(root, "opencode", "bin", "opencode");

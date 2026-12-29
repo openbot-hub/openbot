@@ -172,6 +172,20 @@ Restart button.
 On Hyprland, OpenBot pins the island and the dock, so they show on each workspace, and turns off blur and shadow
 for them. When Hyprland refuses this, the log shows "Hyprland refused", and a window rule can do the same.
 
+On KDE Plasma 6.5 and later, KWin ignores the X11 request to show a window on all virtual desktops. Each time the
+island or the dock shows, OpenBot runs a short KWin script that puts only these windows on all desktops. A window
+rule of your own still wins. When KWin refuses the script, the log shows "KWin refused". On these versions, `xprop`
+always shows `_NET_WM_DESKTOP = 0`, also for a window on all desktops.
+
+On XWayland, the island and the dock are windows of their own, so a taskbar can show them as separate windows.
+
+On XWayland, an app takes its size from `GDK_SCALE`, not from the scale of the monitor. On Hyprland, some setups,
+such as Omarchy, set `GDK_SCALE=2` also for a monitor with scale 1. When OpenBot moves to XWayland for any reason
+and `GDK_SCALE` is larger than the scale of every monitor, it uses the largest monitor scale. The log then shows
+"GDK_SCALE is larger than the monitor scale". To use a different size, start OpenBot with
+`--force-device-scale-factor=2`, for example. OpenBot does not change the scale when you start it with
+`--ozone-platform=x11` yourself.
+
 ## Computer Use is unavailable
 
 Computer Use needs the `cua-driver` binary. An installed release carries it, so the panel reporting
@@ -279,6 +293,18 @@ Do not post a sign-in link, code or access token in the issue.
    **Shared tabs** and remove the site.
 
 ## OpenBot shows setup again or your agents are missing
+
+OpenBot keeps a second name for its data file and for its small workspace files in the `kept-data`
+folder of the data folder. When a file is missing at a start, OpenBot restores it from there, and
+`logs/main/main.log` has a `Restored missing or damaged data files:` line with the file names. This
+does not help when the whole data folder is gone, or when the disk format has no hard links (such as
+exFAT). The desktop app then asks before it starts empty, if agent folders of an earlier use are on
+the computer. A server, and an app with its own `--user-data-dir`, writes a line to the log and
+starts empty.
+
+When you put another `openbot.db` in the data folder, OpenBot uses it and keeps the earlier one as
+`kept-data/earlier-<time>.db`. OpenBot does not delete the `earlier-` and `unused-` files. They hold
+your old chats and can be large. Delete them when you do not need them.
 
 1. Check that you opened the same computer account and the same OpenBot server as before.
    If you used a joined server, select that server in the server list.
@@ -388,8 +414,8 @@ A routine runs only while the computer is awake and OpenBot is open.
 
 - After a sleep, each overdue routine runs one time, when the network is back. OpenBot does not run
   each occurrence that it missed.
-- After OpenBot was closed, the routine setting "If OpenBot was closed at the scheduled time"
-  decides: skip the run, or run it one time when OpenBot opens.
+- After OpenBot was closed, the routine setting "If OpenBot was closed or busy at the scheduled time"
+  ("If OpenBot was closed at the scheduled time" for channels and one-time routines) decides: skip the run, or run it one time when OpenBot opens.
 
 On macOS and Windows, turn on Settings → App behavior → **Keep this computer awake**. While the computer
 is connected to power, it then does not sleep when idle. The display can still turn off. A closed
@@ -471,6 +497,9 @@ To also reset agent workspaces, managed transfers, and downloads, move this fold
 ~/OpenBot
 ```
 
+Move the whole folder: when only `openbot.db` is gone, OpenBot restores it. If you keep `~/OpenBot`,
+the next start says that the data file is missing. Select **Start empty**.
+
 OpenBot creates fresh folders on the next launch. Review and back up their contents first. Do not
 remove `~/.codex` or `~/.claude` unless you intentionally want to manage CLI login and history.
 
@@ -493,7 +522,7 @@ menu and paste the result into the form.
 
 For a problem in the iPhone or Android app, use the
 [mobile app bug report form](https://github.com/openbot-hub/openbot/issues/new?template=mobile_bug_report.yml).
-It asks for the full app version line from Settings → About. Settings → Support → **Save log file**
+It asks for the full app version line from Settings → About. Settings → Support → Support log → **Save log file**
 makes a log that you can attach. Attach it for a connection or network problem: we will most
 probably close such a report without it.
 

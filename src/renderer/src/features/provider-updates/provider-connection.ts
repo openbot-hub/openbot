@@ -152,11 +152,7 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
 
   function browserSignInHere(provider: AgentProviderId): boolean {
     const place = options.place();
-    return (
-      place?.kind !== "computer" ||
-      place.platform === undefined ||
-      browserSignInOnThisComputer(provider, place.platform)
-    );
+    return place?.kind !== "computer" || browserSignInOnThisComputer(provider, place.platform);
   }
 
   function connectInBrowser(provider: AgentProviderId, opener: ProviderCodeLoginOpener | null): Promise<void> {
@@ -366,6 +362,11 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
     }
   }
 
+  function endWithResult(provider: AgentProviderId, result: { error: string | null }): void {
+    if (result.error) endProviderCodeLogin(provider, { kind: "failed", message: result.error });
+    else endProviderCodeLogin(provider, { kind: "connected", accountLabel: signedInLabel(provider) });
+  }
+
   async function followAccountCodeSignIn(
     provider: AgentProviderId,
     accountCode: ProviderAccountCodeTarget,
@@ -380,8 +381,7 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
       );
       if (generation !== codeLoginGeneration) return;
       if (status.result) {
-        if (status.result.error) endProviderCodeLogin(provider, { kind: "failed", message: status.result.error });
-        else endProviderCodeLogin(provider, { kind: "connected", accountLabel: signedInLabel(provider) });
+        endWithResult(provider, status.result);
         return;
       }
       await waitForNextPoll();
@@ -401,11 +401,7 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
       );
       if (generation !== codeLoginGeneration) return;
       if (status.result) {
-        if (status.result.error) {
-          endProviderCodeLogin(provider, { kind: "failed", message: status.result.error });
-        } else {
-          endProviderCodeLogin(provider, { kind: "connected", accountLabel: signedInLabel(provider) });
-        }
+        endWithResult(provider, status.result);
         return;
       }
       const state = codeLoginState();
@@ -441,11 +437,7 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
       );
       if (generation !== codeLoginGeneration) return;
       if (status.result) {
-        if (status.result.error) {
-          endProviderCodeLogin(provider, { kind: "failed", message: status.result.error });
-        } else {
-          endProviderCodeLogin(provider, { kind: "connected", accountLabel: signedInLabel(provider) });
-        }
+        endWithResult(provider, status.result);
         return;
       }
       const state = codeLoginState();

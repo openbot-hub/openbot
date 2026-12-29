@@ -1,3 +1,4 @@
+import { concatBytes } from "@openbot/contracts/bytes";
 import { base64ToBytes } from "@openbot/team-client/base64";
 import { Stack } from "expo-router";
 import { Typography } from "heroui-native";
@@ -14,6 +15,7 @@ import { speechRecognition } from "@/shared/lib/speech-recognition";
 import { showConfirmSheet, showPermissionSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
 import { Download, Mic, Square, Trash2 } from "@/shared/ui/icons";
+import { registerPhoneAudioUse, returnPhoneAudioSoon } from "../model/phone-audio";
 import { speechNative } from "../model/speech-native";
 import {
   deleteVoiceProfile,
@@ -32,16 +34,6 @@ const SAMPLE_BYTES_PER_SECOND = 32_000;
 
 type Recording = { phase: "idle" } | { phase: "recording"; seconds: number } | { phase: "saving" };
 
-function joinChunks(chunks: readonly Uint8Array[]): Uint8Array {
-  const joined = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.byteLength, 0));
-  let offset = 0;
-  for (const chunk of chunks) {
-    joined.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return joined;
-}
-
 function recordedMs(chunks: readonly Uint8Array[]): number {
   const bytes = chunks.reduce((total, chunk) => total + chunk.byteLength, 0);
   return (bytes / SAMPLE_BYTES_PER_SECOND) * 1_000;
@@ -56,6 +48,9 @@ export interface VoiceProfileError {
   text: string;
   cause?: unknown;
 }
+
+let microphoneOpen = false;
+registerPhoneAudioUse(() => microphoneOpen);
 
 export function useVoiceRecording(
   onError: (error: VoiceProfileError | null) => void,
@@ -146,15 +141,18 @@ export function useVoiceRecording(
       ended.remove();
       native.cancelCapture();
       native.setConversation(false, false);
+      microphoneOpen = false;
+      returnPhoneAudioSoon();
     };
     const finish = (keep: boolean) => {
       close();
-      if (keep) void save(joinChunks(chunks.current));
+      if (keep) void save(concatBytes(chunks.current));
       else busy.current = false;
     };
     stopper.current = finish;
     setRecording({ phase: "recording", seconds: 0 });
     void haptics.impact("light");
+    microphoneOpen = true;
     native.setVoiceProfile(null, 0);
     native.setConversation(true, isIOS || useVoiceSettings.getState().interruptions);
     try {

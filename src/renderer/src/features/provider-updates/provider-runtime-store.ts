@@ -65,6 +65,7 @@ const DOWNLOAD_FAILURE_CODES: Readonly<Record<string, string>> = {
   "error.provider.cliUpdateFailed": "cli_update_failed",
   "error.provider.cliActivateFailed": "cli_activate_failed",
   "error.provider.cliNewVersionNotStarted": "cli_activate_failed",
+  "error.provider.cliVersionNotStarted": "cli_activate_failed",
   "error.provider.cliSelectFailed": "cli_select_failed",
   "error.provider.cliSigningIn": "cli_signing_in",
   "error.provider.off": "provider_off",
@@ -192,31 +193,10 @@ export function createProviderRuntimeStore(
     const current = providerRuntimeSnapshot();
     if (snapshot.revision < current.revision && !hostReconnected) return;
     hostReconnected = false;
-    for (const provider of MANAGED_RUNTIME_PROVIDERS) {
-      const previousPhase = current.providers[provider].phase;
-      const nextPhase = snapshot.providers[provider].phase;
-      if (previousPhase !== "downloading" && previousPhase !== "finishing") continue;
-      if (nextPhase === "ready") {
-        desktopAnalytics.scope().track("provider_action", {
-          provider,
-          action: "download_completed",
-          result: "succeeded",
-        });
-      } else if (nextPhase === "download-error") {
-        desktopAnalytics.scope().track("provider_action", {
-          provider,
-          action: "download_completed",
-          result: "failed",
-          failure_code: downloadFailureCode(snapshot.providers[provider].message),
-        });
-      }
-    }
-    for (const provider of INSTALLER_PROVIDERS) {
-      const previousPhase = current.providers[provider]?.phase;
-      if (previousPhase !== "downloading" && previousPhase !== "finishing") continue;
-      const next = snapshot.providers[provider];
-      if (!next || next.phase === "downloading" || next.phase === "finishing" || next.phase === "not-downloaded")
-        continue;
+    for (const provider of DOWNLOADABLE_PROVIDERS) {
+      if (!downloadRuns(runtimeStatus(provider, current))) continue;
+      const next = runtimeStatus(provider, snapshot);
+      if (next?.phase !== "ready" && next?.phase !== "download-error") continue;
       desktopAnalytics.scope().track("provider_action", {
         provider,
         action: "download_completed",
@@ -310,7 +290,9 @@ export function createProviderRuntimeStore(
     if (downloadUpdate(provider)?.runtime.version === null) installing.add(provider);
     else installing.delete(provider);
     const update = downloadUpdate(provider);
-    const isUpdate = update !== null && (update.availableVersion !== null || update.install === true);
+    const isUpdate =
+      update !== null &&
+      (update.availableVersion !== null || update.install === true || update.runtime.phase === "download-error");
     if (update && isUpdate) {
       updating.add(provider);
       failed.delete(provider);
