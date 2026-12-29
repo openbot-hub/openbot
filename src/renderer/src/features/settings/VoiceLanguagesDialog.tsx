@@ -1,11 +1,12 @@
 import { PREFERRED_VOICE_LANGUAGES_LIMIT, WHISPER_LANGUAGES, type WhisperLanguage } from "@openbot/contracts/ipc";
+import { LANGUAGE_NAMES } from "@openbot/i18n";
 import { Button, Checkbox, Dialog, Globe2, Heading, IconButton, Input, Search, Text, X } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { VOICE_LANGUAGE_NAME } from "./voice-model-catalog";
 
 interface VoiceLanguagesDialogProps {
   chosen: readonly WhisperLanguage[];
+  canBeAutomatic: boolean;
   onChange: (languages: WhisperLanguage[]) => void;
   onClose: () => void;
 }
@@ -13,7 +14,7 @@ interface VoiceLanguagesDialogProps {
 export function VoiceLanguagesDialog(props: VoiceLanguagesDialogProps) {
   const { t, format } = useText();
   const [search, setSearch] = createSignal("");
-  const name = (language: WhisperLanguage) => t(VOICE_LANGUAGE_NAME[language]);
+  const name = (language: WhisperLanguage) => t(LANGUAGE_NAMES[language]);
   const sorted = createMemo(() => {
     const collator = new Intl.Collator(format.locale);
     return [...WHISPER_LANGUAGES].sort((left, right) => collator.compare(name(left), name(right)));
@@ -23,18 +24,23 @@ export function VoiceLanguagesDialog(props: VoiceLanguagesDialogProps) {
     return query ? sorted().filter((language) => name(language).toLocaleLowerCase().includes(query)) : sorted();
   };
   const chosen = () => matching().filter((language) => props.chosen.includes(language));
-  const rest = () => matching().filter((language) => !props.chosen.includes(language));
+  const rest = () => {
+    const languages = matching().filter((language) => !props.chosen.includes(language));
+    if (props.chosen.length > 0 || !languages.includes("en")) return languages;
+    return ["en" as const, ...languages.filter((language) => language !== "en")];
+  };
+  const lastLanguageLocked = () => props.chosen.length === 1 && !props.canBeAutomatic;
   const full = () => props.chosen.length >= PREFERRED_VOICE_LANGUAGES_LIMIT;
   const toggle = (language: WhisperLanguage, on: boolean) => {
     if (on) {
       if (!props.chosen.includes(language) && !full()) props.onChange([...props.chosen, language]);
       return;
     }
-    if (props.chosen.length > 1) props.onChange(props.chosen.filter((entry) => entry !== language));
+    if (!lastLanguageLocked()) props.onChange(props.chosen.filter((entry) => entry !== language));
   };
   const option = (language: WhisperLanguage) => {
     const on = () => props.chosen.includes(language);
-    const locked = () => (on() ? props.chosen.length === 1 : full());
+    const locked = () => (on() ? lastLanguageLocked() : full());
     const id = `voice-language-${language}`;
     return (
       <div class={["voice-language-option", { "voice-language-option-locked": locked() }]}>

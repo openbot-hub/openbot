@@ -1,4 +1,4 @@
-import type { BrowserTakeoverRequest, TurnRetryOffer } from "@openbot/contracts/ipc";
+import type { AgentRuntimeSilentTurn, BrowserTakeoverRequest, TurnRetryOffer } from "@openbot/contracts/ipc";
 import type { BrowserPermissionRequestState } from "@openbot/contracts/team-protocol/browser-permissions-v1";
 import type { MobileBrowserTabs, MobileHttpSignIns } from "../../browser/model/browser-tabs";
 import type { MobileAgentActivities } from "./agent-activity";
@@ -16,6 +16,8 @@ interface AgentErrorEntry {
 
 export interface LiveWorkspaceState {
   activityByServer: Record<string, MobileAgentActivities>;
+  workingAgentIdsByServer: Record<string, readonly string[]>;
+  silentTurnsByServer: Record<string, readonly AgentRuntimeSilentTurn[] | undefined>;
   contextByServer: Record<string, MobileContextStates>;
   threadWaitsByServer: Record<string, readonly MobileThreadWait[]>;
   turnLinesByServer: Record<string, TurnStepLines>;
@@ -33,6 +35,7 @@ export interface LiveWorkspaceState {
 
 export type LiveAgentKey =
   | "activityByServer"
+  | "workingAgentIdsByServer"
   | "threadWaitsByServer"
   | "unreadAgentIds"
   | "unreadCounts"
@@ -75,6 +78,17 @@ function changedWaitAgents(
   for (const agentId of after.keys()) if (!before.has(agentId)) into.add(agentId);
 }
 
+function changedListedAgents(
+  previous: readonly string[] | undefined,
+  next: readonly string[] | undefined,
+  into: Set<string>,
+) {
+  const before = new Set(previous);
+  const after = new Set(next);
+  for (const agentId of before) if (!after.has(agentId)) into.add(agentId);
+  for (const agentId of after) if (!before.has(agentId)) into.add(agentId);
+}
+
 function changedServerAgents<Value>(
   before: Readonly<Record<string, Value>>,
   after: Readonly<Record<string, Value>>,
@@ -90,14 +104,12 @@ function changedLiveAgentIds(key: LiveAgentKey, before: LiveWorkspaceState, afte
   const changed = new Set<string>();
   if (key === "activityByServer")
     changedServerAgents(before.activityByServer, after.activityByServer, changedRecordKeys, changed);
+  else if (key === "workingAgentIdsByServer")
+    changedServerAgents(before.workingAgentIdsByServer, after.workingAgentIdsByServer, changedListedAgents, changed);
   else if (key === "threadWaitsByServer")
     changedServerAgents(before.threadWaitsByServer, after.threadWaitsByServer, changedWaitAgents, changed);
-  else if (key === "unreadAgentIds") {
-    const previous = new Set(before.unreadAgentIds);
-    const next = new Set(after.unreadAgentIds);
-    for (const agentId of previous) if (!next.has(agentId)) changed.add(agentId);
-    for (const agentId of next) if (!previous.has(agentId)) changed.add(agentId);
-  } else if (key === "unreadCounts") changedRecordKeys(before.unreadCounts, after.unreadCounts, changed);
+  else if (key === "unreadAgentIds") changedListedAgents(before.unreadAgentIds, after.unreadAgentIds, changed);
+  else if (key === "unreadCounts") changedRecordKeys(before.unreadCounts, after.unreadCounts, changed);
   else changedRecordKeys(before.firstUnreadMessageIds, after.firstUnreadMessageIds, changed);
   return changed;
 }
@@ -105,6 +117,7 @@ function changedLiveAgentIds(key: LiveAgentKey, before: LiveWorkspaceState, afte
 function isAgentKey(key: keyof LiveWorkspaceState): key is LiveAgentKey {
   return (
     key === "activityByServer" ||
+    key === "workingAgentIdsByServer" ||
     key === "threadWaitsByServer" ||
     key === "unreadAgentIds" ||
     key === "unreadCounts" ||
@@ -128,6 +141,8 @@ function addListener<Id>(listeners: Map<Id, Set<Listener>>, id: Id, listener: Li
 export class LiveWorkspaceStore {
   #state: LiveWorkspaceState = {
     activityByServer: {},
+    workingAgentIdsByServer: {},
+    silentTurnsByServer: {},
     contextByServer: {},
     threadWaitsByServer: {},
     turnLinesByServer: {},
