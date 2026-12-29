@@ -155,11 +155,6 @@ expectEqual(
   "OpenBot uses the microphone to transcribe voice prompts locally on this Mac.",
   "microphone usage description",
 );
-expectEqual(
-  plist.NSContactsUsageDescription,
-  "OpenBot lets the commands that an agent runs read and change your contacts.",
-  "contacts usage description",
-);
 for (const key of ["NSLocationUsageDescription", "NSLocationWhenInUseUsageDescription"] as const) {
   expectEqual(
     plist[key],

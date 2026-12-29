@@ -135,16 +135,11 @@ listing `version`. Also move the pin in `CATALOG_PIN_MOVES`
 (`src/backend/mcp-server-store.ts`), so installed rows get the new version. The
 server has no read-only mode and no setting that limits it to some apps.
 
-The listing pins 2.2.1, but the host starts 2.3.3 in its place
-(`HOST_PACKAGE_MOVES` in `src/backend/mcp-provider-shapes.ts`). From 2.2.3, all
-Contacts tools use the Contacts framework, and macOS refuses that access to an
-app that does not declare it. The macOS app declares it
-(`NSContactsUsageDescription` and the
-`com.apple.security.personal-information.addressbook` entitlement) since the
-release that added `HOST_PACKAGE_MOVES`. A listing change reaches older apps
-too, and those apps would lose Contacts. So keep the listing at 2.2.1 until the
-older releases are out of use. Until then, move the version in
-`HOST_PACKAGE_MOVES`. When you move the listing, delete its entry there.
+Do not move the pin to 2.2.3 or later before the macOS app has
+`NSContactsUsageDescription` and the
+`com.apple.security.personal-information.addressbook` entitlement. From 2.2.3,
+all Contacts tools use the Contacts framework, and macOS refuses that access to
+an app that does not declare it. Version 2.2.1 reads Contacts through AppleScript.
 
 `list-events` reads the calendars through EventKit, and macOS asks for Calendars
 access in OpenBot's name the first time. Without that access, the server reads
@@ -164,14 +159,20 @@ a plain message. It never stops a write.
 - One `list-events` call can run two scripts: the EventKit read, then
   Calendar.app. The EventKit read has at most 30 seconds, enough for its
   25-second Calendars prompt. Calendar.app has all the time that is left. The
-  wrapper takes the start of the call from `rangeStart` in the script. A read
-  with its own date range has no such start, so Calendar.app has 30 seconds less.
+  wrapper takes the start of the call from `rangeStart` in the script.
 
 The wrapper finds a read by the text of its script, so check that text when you
-move the version: a Calendar or Reminders write in a JavaScript script must not
-match. `list-reminders` has its own limits in the server, 12 seconds for
-EventKit and then 60 seconds for Reminders.app, so the wrapper stops it only for
-an agent with a shorter call limit.
+move the pin: a Calendar or Reminders write in a JavaScript script must not
+match.
+
+`list-reminders` in 2.2.1 sends about 7 Apple Events for each reminder,
+completed ones too, so a long list took many minutes. The wrapper adds one read
+of each property for the whole list in front of that loop. When that read fails
+for a list, the loop of the server reads it as before. Version 2.2.3 has the
+same change, but its Contacts tools need a new macOS permission and cannot read
+or write contact notes. When you move the pin to a version with its own fast
+read, delete `batched_list_read` and its case. If the text of the script
+changes, the wrapper runs the script of the server.
 
 The listing uses local mode only: the server controls the apps on this Mac
 through AppleScript and needs no key. Its cloud mode needs
@@ -193,13 +194,10 @@ Troubleshooting:
   the prompts again.
 - `list-events` stops with no events: turn OpenBot on, with full access, in
   System Settings › Privacy & Security › Calendars.
-- `list-reminders` stops with no reminders: ask for one list by its name. The
-  read is fastest with full access in System Settings › Privacy & Security ›
-  Reminders.
+- `list-reminders` stops with no reminders: unlock the Mac and ask for one list
+  by its name.
 - `search-reminders` stops: it reads each reminder separately, completed ones
   too. Use `list-reminders`.
-- Contacts tools are refused: turn OpenBot on in System Settings › Privacy &
-  Security › Contacts.
 - Mail tools time out: AppleScript is slow on large mailboxes. Ask for one
   folder and a smaller count.
 

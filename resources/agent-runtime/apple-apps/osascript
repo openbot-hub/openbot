@@ -4,8 +4,6 @@ osascript=/usr/bin/osascript
 read_seconds=${OPENBOT_APPLE_READ_SECONDS:-600}
 limit_seconds=$read_seconds
 
-pending_reminders_seconds=12
-list_reminders_seconds=60
 event_store_seconds=30
 if [ "$read_seconds" -lt "$event_store_seconds" ]; then
   event_store_seconds=$read_seconds
@@ -16,16 +14,6 @@ seconds_of_day() {
 }
 
 seconds_since_call_start() {
-  case $script in
-    *"paged = true"*)
-      if [ "$read_seconds" -gt $((event_store_seconds * 2)) ]; then
-        echo "$event_store_seconds"
-      else
-        echo 0
-      fi
-      return
-      ;;
-  esac
   start=$(printf '%s\n' "$script" | sed -n 's/.*rangeStart = new Date("[0-9-]*T\([0-9][0-9]\):\([0-9][0-9]\):\([0-9][0-9]\).*/\1 \2 \3/p')
   if [ -z "$start" ]; then
     echo 0
@@ -39,6 +27,42 @@ seconds_since_call_start() {
   echo "$elapsed"
 }
 
+batched_list_read() {
+  cat <<'EOF'
+      try {
+        const rows = includeCompleted ? list.reminders : list.reminders.whose({ completed: false });
+        const ids = rows.id();
+        if (ids.length === 0) continue;
+        const names = rows.name();
+        const bodies = rows.body();
+        const dueDates = rows.dueDate();
+        const priorities = rows.priority();
+        const completed = includeCompleted ? rows.completed() : ids.map(() => false);
+        if ([names, bodies, dueDates, priorities, completed].some((column) => column.length !== ids.length)) {
+          throw new Error('Reminders changed during the read.');
+        }
+        const listName = list.name();
+        const batch = ids.map((id, j) => ({
+          id,
+          name: names[j],
+          body: bodies[j] || '',
+          completed: completed[j],
+          dueDate: dueDates[j] ? dueDates[j].toISOString() : null,
+          priority: priorities[j],
+          list: listName
+        }));
+        for (const reminder of batch) allReminders.push(reminder);
+        continue;
+      } catch (batchError) {}
+EOF
+}
+
+with_batched_list_read() {
+  printf '%s\n' "$script" | sed '/^      try {$/,$d'
+  batched_list_read
+  printf '%s\n' "$script" | sed -n '/^      try {$/,$p'
+}
+
 if [ "$*" != "-l JavaScript -" ]; then
   exec "$osascript" "$@"
 fi
@@ -47,7 +71,7 @@ script=$(cat)
 
 stuck_result=
 case $script in
-  *removeEvent* | *saveEvent* | *pendingReminders*) stuck_message= ;;
+  *removeEvent* | *saveEvent*) stuck_message= ;;
   *"ObjC.import('EventKit')"*)
     limit_seconds=$event_store_seconds
     stuck_message="Calendar did not answer in $limit_seconds seconds."
@@ -60,17 +84,12 @@ case $script in
     fi
     stuck_message="Calendar did not answer in $read_seconds seconds, so OpenBot stopped this read. Do not repeat the same read. Tell the user: unlock the Mac, open System Settings › Privacy & Security › Calendars, and check that OpenBot has full access. Without it, reading events is very slow."
     ;;
-  *"list.reminders.whose({ completed: false })"*)
-    stuck_message=
-    if [ "$read_seconds" -lt $((pending_reminders_seconds + list_reminders_seconds)) ]; then
-      case $script in
-        *"targetListName = null"*) limit_seconds=$((read_seconds - pending_reminders_seconds)) ;;
-      esac
-      if [ "$limit_seconds" -lt 1 ]; then
-        limit_seconds=1
-      fi
-      stuck_message="Reminders did not answer in $limit_seconds seconds, so OpenBot stopped this read. Ask for one list by its name. If that also stops, tell the user: the Mac must be unlocked, and a list with many reminders can take too long to read."
-    fi
+  *"const targetListName = "*"
+      try {
+        const rems = list.reminders();
+"*)
+    script=$(with_batched_list_read)
+    stuck_message="Reminders did not answer in $read_seconds seconds, so OpenBot stopped this read. Do not repeat the same read. Tell the user: the Mac must be unlocked, and a list with many reminders can take too long to read."
     ;;
   *"Application('Reminders')"*"results.length >="*)
     stuck_message="Reminders did not answer in $read_seconds seconds, so OpenBot stopped this read. Do not repeat it. A search reads each reminder separately, also completed ones. Use list-reminders, which is much faster, and find the reminder in its result."

@@ -134,7 +134,6 @@ mac:
     NSLocationWhenInUseUsageDescription: OpenBot shares the location of this Mac with a page in the OpenBot browser only when you allow it.
     NSScreenCaptureUsageDescription: OpenBot captures the screen so an agent can see the app windows you ask it to control.
     NSAppleEventsUsageDescription: OpenBot sends Automation events so an agent can control the apps you ask it to control.
-    NSContactsUsageDescription: OpenBot lets the commands that an agent runs read and change your contacts.
     NSCalendarsFullAccessUsageDescription: OpenBot lets the commands that an agent runs read and change your calendar events.
     NSCalendarsWriteOnlyAccessUsageDescription: OpenBot lets the commands that an agent runs add events to your calendars.
     NSCalendarsUsageDescription: OpenBot lets the commands that an agent runs use your calendars.

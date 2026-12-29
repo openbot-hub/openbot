@@ -37,10 +37,6 @@ interface McpCatalogCommand {
   firstPathDirectory?: string;
 }
 
-export const HOST_PACKAGE_MOVES: ReadonlyMap<string, string> = new Map([["mcp-icloud@2.2.1", "mcp-icloud@2.3.3"]]);
-
-const hostPackage = (listed: string): string => HOST_PACKAGE_MOVES.get(listed) ?? listed;
-
 export const NO_MCP_TOOL_RUNTIMES: McpToolRuntimes = { binDirectories: [], commandAliases: {} };
 
 export type McpToolRuntimeSource = () => McpToolRuntimes;
@@ -210,12 +206,11 @@ export const usableMcpServer = Effect.fnUntraced(function* (
   const environment = mcpEnvironment(config);
   const path = appendToolRuntimes(environment.PATH ?? (yield* defaultMcpPath(environment)), tools.binDirectories);
   const catalog = tools.catalogCommand?.(config) ?? null;
-  const args = catalog === null ? config.args : config.args.map(hostPackage);
   if (catalog !== null && catalog !== "pending")
     return {
       config,
       command: catalog.command,
-      args: [...catalog.args, ...args],
+      args: [...catalog.args, ...config.args],
       workingDirectory: expandHomePath(config.workingDirectory),
       path: catalog.firstPathDirectory ? prependToPath(path, catalog.firstPathDirectory) : path,
       ...(catalog.environment ? { runtimeEnvironment: catalog.environment } : {}),
@@ -237,7 +232,7 @@ export const usableMcpServer = Effect.fnUntraced(function* (
     config,
     command,
     ...(found?.name ? { commandName: found.name } : {}),
-    args: yield* withDockerInit(command, args, {
+    args: yield* withDockerInit(command, config.args, {
       ...process.env,
       ...mcpEnvironment(config),
       ...(path ? { PATH: path } : {}),

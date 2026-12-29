@@ -42,13 +42,7 @@ import {
 } from "../src/backend/agent/missing-chat-tools";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { McpOAuth, type McpOAuthRecord } from "../src/backend/mcp-oauth-provider";
-import {
-  codexMcpServers,
-  HOST_PACKAGE_MOVES,
-  MCP_RECONNECT_HEADER,
-  usableMcpServer,
-  usableMcpServers,
-} from "../src/backend/mcp-provider-shapes";
+import { codexMcpServers, MCP_RECONNECT_HEADER, usableMcpServers } from "../src/backend/mcp-provider-shapes";
 import { CATALOG_PIN_MOVES, McpServerStore } from "../src/backend/mcp-server-store";
 import { forgetLearnedServers } from "../src/backend/mcp-stdio-lists";
 import { startStdioMcpRelay } from "../src/backend/mcp-stdio-relay";
@@ -1466,27 +1460,6 @@ try {
       workingDirectory: root,
     });
   const npxRow = (name: string, args: readonly string[]) => store.save(npxConfig(name, args));
-  const catalogRuntimes = {
-    binDirectories: [],
-    commandAliases: {},
-    catalogCommand: (config: McpServerConfig) =>
-      catalogPluginSlug(config, catalog, homedir()) === null ? null : { command: "bunx", args: ["--bun"] },
-  };
-  for (const [listed, started] of HOST_PACKAGE_MOVES) {
-    const row = catalog.find((server) => server.args.includes(listed));
-    assert.ok(row, `${listed} is in the shipped catalog`);
-    const launch = await runCauseEffect(usableMcpServer(npxConfig(row.name, row.args), catalogRuntimes));
-    const startedArgs = row.args.map((arg) => (arg === listed ? started : arg));
-    assert.deepEqual(launch.args, ["--bun", ...startedArgs]);
-    const systemNpx = await runCauseEffect(
-      usableMcpServer(npxConfig(row.name, row.args), {
-        binDirectories: [],
-        commandAliases: { npx: "npx" },
-        catalogCommand: () => "pending",
-      }),
-    );
-    assert.deepEqual(systemNpx.args, startedArgs, "an npx outside OpenBot starts the same version");
-  }
   for (const pin of CATALOG_PIN_MOVES) {
     const listed = catalog.find((server) => server.name === pin.name);
     assert.ok(listed, `${pin.name} is in the shipped catalog`);
