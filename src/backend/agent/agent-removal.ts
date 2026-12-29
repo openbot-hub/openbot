@@ -400,6 +400,7 @@ export class AgentRemoval {
     let stage = "provider-files";
     let orchestratorOf: readonly string[] = [];
     let threadsWithoutAnswer: RemovedAgentWork["tasks"] = [];
+    let askingAgentIds: readonly string[] = [];
     const removal = yield* Effect.exit(
       Effect.gen({ self: this }, function* () {
         for (const session of providerSessions)
@@ -411,6 +412,7 @@ export class AgentRemoval {
         stage = "tasks";
         yield* this.#hooks.deleteTasks(agent.id);
         stage = "mailbox";
+        askingAgentIds = this.#mailbox.senderAgentIdsForRecipient(agent.id);
         const removedWork = yield* this.#mailbox
           .deleteAgentData(agent.id, this.#channels.store.allContextThreads())
           .pipe(toAgentRemovalFailed);
@@ -467,6 +469,7 @@ export class AgentRemoval {
       ),
     );
     yield* Effect.sync(() => {
+      if (Exit.isSuccess(removal)) this.#refreshQueues(askingAgentIds.filter((id) => this.#store.has(id)));
       for (const { agentId, taskId } of threadsWithoutAnswer) this.#hooks.taskAnswerLost(agentId, taskId);
     });
     const removedHistory = Exit.isSuccess(removal)

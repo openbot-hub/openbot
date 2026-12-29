@@ -2554,6 +2554,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#ownChatWorkHold(agentId),
         channelRequests: (agentId) => this.#channelRequestReturns.openRequests(agentId),
         threadRequestsChanged: (agentId) => this.#tasks.requestsChanged(agentId),
+        agentExists: (agentId) => store.has(agentId),
       },
     });
     this.#reader = new ConversationReader({
