@@ -7,7 +7,9 @@ import {
   type CreditsState,
   type CreditTransferDirection,
   type CreditTransferRequest,
+  creditsFromTenths,
   creditsMovable,
+  creditTenths,
   personalCreditServer,
   primaryCreditServer,
   serverCreditBalances,
@@ -40,7 +42,7 @@ interface CreditsStoreState {
   pending: CreditsAction | null;
   credits: CreditsState | null;
   checkout: CreditsCheckout | null;
-  added: { serverId: string | null; credits: number; nonce: number } | null;
+  added: { nonce: number } | null;
   activity: CreditActivity | null;
   activityFailed: boolean;
 }
@@ -54,6 +56,13 @@ export function creditsBalance(credits: CreditsState | null, serverId: string | 
 export function creditsServer(credits: CreditsState | null, serverId: string | null): CreditServerWallet | null {
   if (!credits || serverId === null) return null;
   return credits.servers.find((server) => server.serverId === serverId) ?? null;
+}
+
+function balanceAfterTransfer(checkout: CreditsCheckout, transfer: CreditTransferRequest | undefined): number {
+  if (!transfer || (checkout.serverId !== null && checkout.serverId !== transfer.serverId)) return checkout.balance;
+  const received = (transfer.direction === "to_server") === (checkout.serverId !== null);
+  const moved = creditTenths(transfer.credits);
+  return creditsFromTenths(creditTenths(checkout.balance) + (received ? moved : -moved));
 }
 
 export function movablePersonalCredits(credits: CreditsState | null | undefined): number {
@@ -87,6 +96,18 @@ export interface CreditsRailWallet {
   serverId: string | null;
   name: string | null;
   movable: CreditServerWallet | null;
+}
+
+export type CreditServerPicture = Pick<ServerSummary, "id" | "logoUrl" | "appearance">;
+
+export type CreditServerPictures = (walletId: string) => CreditServerPicture | null;
+
+export function creditServerPictures(
+  servers: () => readonly (CreditServerPicture & Pick<ServerSummary, "kind">)[],
+  localServerId: () => string | null | undefined,
+): CreditServerPictures {
+  return (walletId) =>
+    servers().find((server) => (server.kind === "local" ? localServerId() : server.id) === walletId) ?? null;
 }
 
 export function creditsRailWallet(
@@ -129,24 +150,33 @@ export function createCreditsStore(
   });
   let addedNonce = 0;
 
-  function announceAdded(credits: CreditsState, serverId: string | null, added: number) {
+  function walletName(credits: CreditsState | null, serverId: string | null): string | null {
+    return serverId === null
+      ? currentText().t("billing.credits.yours")
+      : (creditsServer(credits, serverId)?.name ?? null);
+  }
+
+  function announceAdded(name: string | null, added: number) {
+    if (name === null) return;
     const text = currentText();
-    const name = creditsServer(credits, serverId)?.name ?? text.t("billing.credits.yours");
     toast.success(text.t("billing.credits.added", { count: added, amount: text.format.number(added), name }));
   }
 
-  function apply(credits: CreditsState) {
-    const checkout = state.checkout;
+  function apply(credits: CreditsState, transfer?: CreditTransferRequest) {
+    const loadedDuringTransfer = state.pending === "transfer" && !transfer;
+    const checkout = loadedDuringTransfer ? null : state.checkout;
     const balance = checkout ? creditsBalance(credits, checkout.serverId) : 0;
-    const added = checkout && balance > checkout.balance ? balance - checkout.balance : 0;
+    const expected = checkout ? balanceAfterTransfer(checkout, transfer) : 0;
+    const added = checkout && balance > expected ? balance - expected : 0;
     setState((draft) => {
       draft.credits = credits;
+      if (checkout && draft.checkout) draft.checkout.balance = expected;
       if (!checkout || added === 0) return;
       addedNonce += 1;
-      draft.added = { serverId: checkout.serverId, credits: added, nonce: addedNonce };
+      draft.added = { nonce: addedNonce };
       draft.checkout = null;
     });
-    if (checkout && added > 0) announceAdded(credits, checkout.serverId, added);
+    if (checkout && added > 0) announceAdded(walletName(credits, checkout.serverId), added);
     onChange?.(credits);
   }
 
@@ -188,7 +218,11 @@ export function createCreditsStore(
     },
   });
 
-  async function run(action: CreditsAction, call: (api: CreditsCalls) => Promise<CreditsState | undefined>) {
+  async function run(
+    action: CreditsAction,
+    call: (api: CreditsCalls) => Promise<CreditsState | undefined>,
+    transfer?: CreditTransferRequest,
+  ) {
     const api = calls();
     if (!api || state.pending) return false;
     setState((draft) => {
@@ -197,7 +231,7 @@ export function createCreditsStore(
     try {
       const credits = await call(api);
       if (credits) {
-        apply(credits);
+        apply(credits, transfer);
         void loadActivity(api);
       }
       return true;
@@ -254,7 +288,12 @@ export function createCreditsStore(
         return opened;
       });
     },
-    transfer: (request: CreditTransferRequest) => run("transfer", (api) => api.transfer(request)),
+    transfer: async (request: CreditTransferRequest) => {
+      const destination = walletName(state.credits, request.direction === "to_server" ? request.serverId : null);
+      const moved = await run("transfer", (api) => api.transfer(request), request);
+      if (moved) announceAdded(destination, request.credits);
+      return moved;
+    },
   };
 }
 
@@ -270,6 +309,7 @@ export interface CreditsSummary {
 export interface CreditsMenu {
   state: CreditsState | null;
   localServerId?: string | null | undefined;
+  serverPictures?: CreditServerPictures | undefined;
   onOpen: (serverId: string | null) => void;
   onRefresh: () => void;
 }
@@ -278,6 +318,7 @@ export interface CreditsRailMenu extends CreditsRailWallet {
   primary: Pick<CreditsRailWallet, "balance" | "serverId" | "name">;
   credits: CreditsState;
   switches: ReadonlyMap<string, () => void>;
+  serverPictures?: CreditServerPictures | undefined;
   onRefresh: () => void;
 }
 
@@ -310,7 +351,7 @@ export function createRailCreditMove(wallet: () => CreditsRailMenu | null) {
 }
 
 export function creditsRailMenu(
-  menu: Pick<CreditsMenu, "state" | "localServerId" | "onRefresh">,
+  menu: Pick<CreditsMenu, "state" | "localServerId" | "serverPictures" | "onRefresh">,
   servers: readonly Pick<ServerSummary, "id" | "kind" | "active">[],
   select?: (serverId: string) => void,
 ): CreditsRailMenu | null {
@@ -325,7 +366,14 @@ export function creditsRailMenu(
     }
   }
   const summary = wallet.movable ? singleServerCreditSummary(menu.state) : null;
-  return { ...wallet, primary: summary ?? wallet, credits: menu.state, switches, onRefresh: menu.onRefresh };
+  return {
+    ...wallet,
+    primary: summary ?? wallet,
+    credits: menu.state,
+    switches,
+    serverPictures: menu.serverPictures,
+    onRefresh: menu.onRefresh,
+  };
 }
 
 export function createCreditsSummary(

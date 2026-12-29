@@ -1,16 +1,16 @@
 import type { TranslatedLocale } from "./locale";
-import { createTranslate, type Message, type MessageCatalog, type PartialTranslation, type Translate } from "./message";
+import { createTranslatorCache, type Message, type MessageCatalog, type PartialTranslation } from "./message";
+import { source as en } from "./messages/en/source";
 
-export interface SourceLocalizer {
-  localize: (text: string, locale: TranslatedLocale) => string;
+interface SourceMatcher {
+  candidates: (text: string) => readonly Template[];
   matchingKeys: (text: string) => readonly string[];
   values: (text: string, key: string) => Readonly<Record<string, string>> | null;
 }
 
 interface Template {
   readonly key: string;
-  readonly pattern: RegExp;
-  readonly names: readonly string[];
+  match(text: string): readonly (readonly [name: string, value: string])[] | null;
 }
 
 const NESTED_PLACEHOLDERS = new Set(["reason", "detail"]);
@@ -35,7 +35,7 @@ function placeholderPattern(name: string) {
   return "([^\\n]+?)";
 }
 
-function compile(key: string, text: string): Template {
+function compile(text: string): { pattern: RegExp; names: readonly string[] } {
   const names: string[] = [];
   let pattern = "";
   let last = 0;
@@ -47,7 +47,23 @@ function compile(key: string, text: string): Template {
     last = match.index + match[0].length;
   }
   pattern += escapeRegExp(text.slice(last));
-  return { key, pattern: new RegExp(`^${pattern}$`), names };
+  return { pattern: new RegExp(`^${pattern}$`), names };
+}
+
+function createTemplate(key: string, source: string): Template {
+  const prefix = literalPrefix(source);
+  const suffix = source.slice(source.lastIndexOf("}") + 1);
+  let compiled: ReturnType<typeof compile> | undefined;
+  return {
+    key,
+    match(text) {
+      if (prefix === source) return text === source ? [] : null;
+      if (!text.startsWith(prefix) || !text.endsWith(suffix)) return null;
+      compiled ??= compile(source);
+      const found = compiled.pattern.exec(text);
+      return found && compiled.names.map((name, position) => [name, found[position + 1] ?? ""] as const);
+    },
+  };
 }
 
 function literalPrefix(text: string): string {
@@ -55,26 +71,36 @@ function literalPrefix(text: string): string {
   return brace === -1 ? text : text.slice(0, brace);
 }
 
-export function createSourceLocalizer(input: {
-  source: MessageCatalog;
-  translation: (locale: TranslatedLocale) => PartialTranslation<MessageCatalog> | undefined;
-}): SourceLocalizer {
+function createSourceMatcher(source: MessageCatalog): SourceMatcher {
   let byPrefix: Map<string, Template[]> | undefined;
+  const byKey = new Map<string, readonly Template[]>();
   const unbucketed: Template[] = [];
+
+  function templates(key: string): readonly Template[] {
+    let known = byKey.get(key);
+    if (!known) {
+      const message = Object.hasOwn(source, key) ? source[key] : undefined;
+      known = message === undefined ? [] : forms(message).map((text) => createTemplate(key, text));
+      byKey.set(key, known);
+    }
+    return known;
+  }
 
   function buckets(): ReadonlyMap<string, readonly Template[]> {
     if (byPrefix) return byPrefix;
     byPrefix = new Map();
-    for (const [key, message] of Object.entries(input.source)) {
+    for (const [key, message] of Object.entries(source)) {
       for (const text of forms(message)) {
-        const template = compile(key, text);
+        const template = createTemplate(key, text);
         const prefix = literalPrefix(text);
         if (prefix.length < BUCKET_LENGTH) {
           unbucketed.push(template);
           continue;
         }
         const bucket = prefix.slice(0, BUCKET_LENGTH);
-        byPrefix.set(bucket, [...(byPrefix.get(bucket) ?? []), template]);
+        const known = byPrefix.get(bucket);
+        if (known) known.push(template);
+        else byPrefix.set(bucket, [template]);
       }
     }
     return byPrefix;
@@ -84,33 +110,40 @@ export function createSourceLocalizer(input: {
     return [...(buckets().get(text.slice(0, BUCKET_LENGTH)) ?? []), ...unbucketed];
   }
 
-  const translators = new Map<TranslatedLocale, Translate<MessageCatalog>>();
+  return {
+    candidates,
+    matchingKeys: (text) =>
+      candidates(text)
+        .filter((template) => template.match(text) !== null)
+        .map((template) => template.key),
+    values: (text, key) => {
+      for (const template of templates(key)) {
+        const found = template.match(text);
+        if (found) return Object.fromEntries(found);
+      }
+      return null;
+    },
+  };
+}
 
-  function translatorFor(locale: TranslatedLocale): Translate<MessageCatalog> {
-    const cached = translators.get(locale);
-    if (cached) return cached;
-    const translate = createTranslate<MessageCatalog>({
-      source: input.source,
-      translation: input.translation(locale),
-      locale,
-      sourceLocale: "en",
-    });
-    translators.set(locale, translate);
-    return translate;
-  }
+export const sourceMatcher = createSourceMatcher(en);
+
+export function createSourceLocalizer(
+  translation: (locale: TranslatedLocale) => PartialTranslation<MessageCatalog> | undefined,
+): (text: string, locale: TranslatedLocale) => string {
+  const translatorFor = createTranslatorCache<MessageCatalog>(en, translation);
 
   function localize(text: string, locale: TranslatedLocale, depth: number): string {
-    for (const template of candidates(text)) {
-      const match = template.pattern.exec(text);
-      if (!match) continue;
+    for (const template of sourceMatcher.candidates(text)) {
+      const found = template.match(text);
+      if (!found) continue;
       const values = new Map<string, string | number>();
-      template.names.forEach((name, position) => {
-        const value = match[position + 1] ?? "";
+      for (const [name, value] of found) {
         if (name === "count") values.set(name, Number(value));
         else if (NESTED_PLACEHOLDERS.has(name) && depth < MAX_NESTING)
           values.set(name, localize(value, locale, depth + 1));
         else values.set(name, value);
-      });
+      }
       return translatorFor(locale)(template.key, Object.fromEntries(values));
     }
     return text;
@@ -118,35 +151,22 @@ export function createSourceLocalizer(input: {
 
   const cache = new Map<string, string>();
 
-  return {
-    localize: (text, locale) => {
-      if (locale === "en") return text;
-      const cacheKey = `${locale}\u0000${text}`;
-      const cached = cache.get(cacheKey);
-      if (cached !== undefined) {
-        cache.delete(cacheKey);
-        cache.set(cacheKey, cached);
-        return cached;
-      }
-      if (!input.translation(locale)) return text;
-      const localized = localize(text, locale, 0);
-      cache.set(cacheKey, localized);
-      if (cache.size > CACHE_LIMIT) {
-        const oldest = cache.keys().next();
-        if (!oldest.done) cache.delete(oldest.value);
-      }
-      return localized;
-    },
-    matchingKeys: (text) =>
-      candidates(text)
-        .filter((template) => template.pattern.test(text))
-        .map((template) => template.key),
-    values: (text, key) => {
-      for (const template of candidates(text)) {
-        const match = template.key === key ? template.pattern.exec(text) : null;
-        if (match) return Object.fromEntries(template.names.map((name, position) => [name, match[position + 1] ?? ""]));
-      }
-      return null;
-    },
+  return (text, locale) => {
+    if (locale === "en") return text;
+    const cacheKey = `${locale}\u0000${text}`;
+    const cached = cache.get(cacheKey);
+    if (cached !== undefined) {
+      cache.delete(cacheKey);
+      cache.set(cacheKey, cached);
+      return cached;
+    }
+    if (!translation(locale)) return text;
+    const localized = localize(text, locale, 0);
+    cache.set(cacheKey, localized);
+    if (cache.size > CACHE_LIMIT) {
+      const oldest = cache.keys().next();
+      if (!oldest.done) cache.delete(oldest.value);
+    }
+    return localized;
   };
 }

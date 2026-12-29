@@ -60,13 +60,13 @@ export interface RemoteEventRefreshOptions {
   request: RemoteRequestFn;
   hasServer: (serverId: string) => boolean;
   emit: (serverId: string, event: AgentEvent, bufferedLive?: boolean) => void;
-  onReceivedRuntimeSnapshot?: (serverId: string, snapshot: AgentRuntimeSnapshot) => void;
-  onMemberChatColors?: (serverId: string) => void;
-  hasUsageLimits?: (serverId: string) => boolean;
-  hasModelSources?: (serverId: string) => boolean;
-  hasAgentWaits?: (serverId: string) => boolean;
-  hasSyncedQueue?: (serverId: string, agentId: string) => boolean;
-  hasSyncedConversation?: (serverId: string, agentId: string) => boolean;
+  onReceivedRuntimeSnapshot: (serverId: string, snapshot: AgentRuntimeSnapshot) => void;
+  onMemberChatColors: (serverId: string) => void;
+  hasUsageLimits: (serverId: string) => boolean;
+  hasModelSources: (serverId: string) => boolean;
+  hasAgentWaits: (serverId: string) => boolean;
+  hasSyncedQueue: (serverId: string, agentId: string) => boolean;
+  hasSyncedConversation: (serverId: string, agentId: string) => boolean;
 }
 
 export class RemoteEventRefresh {
@@ -89,6 +89,7 @@ export class RemoteEventRefresh {
   readonly #browserPageStates = new Map<string, ReadonlyMap<string, { canGoBack: boolean; canGoForward: boolean }>>();
   readonly #browserPermissions = new Map<string, ReadonlyMap<string, BrowserPermissionRequest>>();
   readonly #browserHttpSignIns = new Map<string, ReadonlyMap<string, BrowserHttpSignIn>>();
+  readonly #browserAppLinks = new Map<string, ReadonlyMap<string, { id: string }>>();
   readonly #browserElementNotes = new Map<string, ReadonlyMap<string, BrowserElementNotes>>();
   readonly #browserStates = new Map<string, { tabs: BrowserTab[]; activeTabId: string | null }>();
   readonly #agentColors = new Map<string, ReadonlyMap<string, AvatarColor>>();
@@ -108,13 +109,13 @@ export class RemoteEventRefresh {
     this.#request = options.request;
     this.#hasServer = options.hasServer;
     this.#emit = options.emit;
-    this.#onReceivedRuntimeSnapshot = options.onReceivedRuntimeSnapshot ?? (() => undefined);
-    this.#onMemberChatColors = options.onMemberChatColors ?? (() => undefined);
-    this.#hasUsageLimits = options.hasUsageLimits ?? (() => false);
-    this.#hasModelSources = options.hasModelSources ?? (() => false);
-    this.#hasAgentWaits = options.hasAgentWaits ?? (() => false);
-    this.#hasSyncedQueue = options.hasSyncedQueue ?? (() => false);
-    this.#hasSyncedConversation = options.hasSyncedConversation ?? (() => false);
+    this.#onReceivedRuntimeSnapshot = options.onReceivedRuntimeSnapshot;
+    this.#onMemberChatColors = options.onMemberChatColors;
+    this.#hasUsageLimits = options.hasUsageLimits;
+    this.#hasModelSources = options.hasModelSources;
+    this.#hasAgentWaits = options.hasAgentWaits;
+    this.#hasSyncedQueue = options.hasSyncedQueue;
+    this.#hasSyncedConversation = options.hasSyncedConversation;
   }
 
   readonly forward = Effect.fn("RemoteEvents.forward")(function* (
@@ -150,6 +151,7 @@ export class RemoteEventRefresh {
       event.type === "browser-page-state-changed" ||
       event.type === "browser-permissions-changed" ||
       event.type === "browser-http-sign-in-changed" ||
+      event.type === "browser-app-links-changed" ||
       event.type === "browser-element-notes-changed"
     ) {
       if (event.type === "browser-user-control-changed") this.#browserHolds.set(serverId, new Set(event.tabIds));
@@ -160,6 +162,8 @@ export class RemoteEventRefresh {
           serverId,
           new Map(event.requests.map(({ tabId, ...request }) => [tabId, request])),
         );
+      else if (event.type === "browser-app-links-changed")
+        this.#browserAppLinks.set(serverId, new Map(event.tabs.map(({ tabId, id }) => [tabId, { id }])));
       else if (event.type === "browser-element-notes-changed")
         this.#browserElementNotes.set(
           serverId,
@@ -242,6 +246,7 @@ export class RemoteEventRefresh {
     const pageStates = this.#browserPageStates.get(serverId);
     const permissions = this.#browserPermissions.get(serverId);
     const httpSignIns = this.#browserHttpSignIns.get(serverId);
+    const appLinks = this.#browserAppLinks.get(serverId);
     const elementNotes = this.#browserElementNotes.get(serverId);
     const tabs = state.tabs.map((tab) => {
       const {
@@ -250,12 +255,14 @@ export class RemoteEventRefresh {
         canGoForward: _forward,
         permissionRequest: _permissionRequest,
         httpSignIn: _signIn,
+        appLink: _appLink,
         elementNotes: _elementNotes,
         ...rest
       } = tab;
       const pageState = pageStates?.get(tab.id);
       const permissionRequest = permissions?.get(tab.id);
       const httpSignIn = httpSignIns?.get(tab.id);
+      const appLink = appLinks?.get(tab.id);
       const notes = elementNotes?.get(tab.id);
       return {
         ...rest,
@@ -263,6 +270,7 @@ export class RemoteEventRefresh {
         ...(pageState ? { canGoBack: pageState.canGoBack, canGoForward: pageState.canGoForward } : {}),
         ...(permissionRequest ? { permissionRequest } : {}),
         ...(httpSignIn ? { httpSignIn } : {}),
+        ...(appLink ? { appLink } : {}),
         ...(notes ? { elementNotes: notes } : {}),
       };
     });
@@ -274,8 +282,7 @@ export class RemoteEventRefresh {
     serverId: string,
   ) {
     const generation = this.#advance(serverId);
-    const request = { request: this.#request };
-    const agents = yield* request.request(serverId, TEAM_API_ROUTES.agents.all, decodeAgentSummaries);
+    const agents = yield* this.#request(serverId, TEAM_API_ROUTES.agents.all, decodeAgentSummaries);
     if (this.#generations.get(serverId) !== generation) return;
     this.#emitRoster(serverId, agents);
     yield* Effect.forEach(
@@ -285,7 +292,7 @@ export class RemoteEventRefresh {
           const [page, queue] = yield* Effect.all(
             [
               this.#conversationPageEffect(serverId, agent.id, FALLBACK_CONVERSATION_LIMIT),
-              request.request(serverId, TEAM_API_ROUTES.agent.queue(agent.id), decodeQueueSnapshot),
+              this.#request(serverId, TEAM_API_ROUTES.agent.queue(agent.id), decodeQueueSnapshot),
             ],
             { concurrency: "unbounded" },
           );
@@ -324,6 +331,10 @@ export class RemoteEventRefresh {
     if (!this.#hasServer(serverId)) return;
     this.#rosterLoads.delete(serverId);
     this.#emitRoster(serverId, agents);
+  }
+
+  startRoster(serverId: string, agents: readonly ClientAgentSummary[]): void {
+    if (this.#hasServer(serverId) && !this.#agentRosters.has(serverId)) this.#agentRosters.set(serverId, [...agents]);
   }
 
   rememberSyncedRoster(serverId: string, agents: readonly ClientAgentSummary[]): void {
@@ -498,6 +509,7 @@ export class RemoteEventRefresh {
     this.#browserPageStates.delete(serverId);
     this.#browserPermissions.delete(serverId);
     this.#browserHttpSignIns.delete(serverId);
+    this.#browserAppLinks.delete(serverId);
     this.#browserElementNotes.delete(serverId);
     this.#browserStates.delete(serverId);
     this.#runtimeSnapshots.delete(serverId);
@@ -530,6 +542,7 @@ export class RemoteEventRefresh {
     this.#browserPageStates.clear();
     this.#browserPermissions.clear();
     this.#browserHttpSignIns.clear();
+    this.#browserAppLinks.clear();
     this.#browserElementNotes.clear();
     this.#browserStates.clear();
     this.#runtimeSnapshots.clear();

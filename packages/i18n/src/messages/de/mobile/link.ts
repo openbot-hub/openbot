@@ -21,9 +21,14 @@ export const messages = {
   "mobile.link.plugin.view": "Plugin ansehen",
   "mobile.link.email.title": "Diese E-Mail am Computer öffnen",
   "mobile.link.email.description":
-    "Die E-Mail-Seite ist in OpenBot auf deinem Computer. Du kannst die E-Mail auch im Browser öffnen.",
+    "OpenBot kann diese E-Mail gerade nicht auf diesem Telefon öffnen. Du kannst sie stattdessen im Browser öffnen.",
   "mobile.link.email.browser": "Im Browser öffnen",
   "mobile.link.email.openFailed": "Die E-Mail konnte nicht im Browser geöffnet werden.",
+  "mobile.link.chat.signInTitle": "Melde dich an, um diesen Chat zu öffnen",
+  "mobile.link.chat.signInDescription":
+    "Scanne den QR-Code in OpenBot auf deinem Computer. Danach öffnet sich der Chat.",
+  "mobile.link.chat.noServer": "Du bist kein Mitglied des OpenBot-Servers dieses Chats.",
+  "mobile.link.chat.localOnly": "Dieser Link funktioniert nur auf dem Computer, auf dem er kopiert wurde.",
   "mobile.link.unavailable.title": "Link nicht verfügbar",
   "mobile.link.unavailable.description":
     "Dieser Link ist ungültig, nicht mehr verfügbar oder wird auf Mobilgeräten nicht unterstützt.",

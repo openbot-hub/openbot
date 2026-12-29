@@ -5,7 +5,11 @@ import { Typography } from "heroui-native";
 import { useEffect, useState } from "react";
 import { type NativeScrollEvent, type NativeSyntheticEvent, View } from "react-native";
 import { useCSSVariable } from "uniwind";
-import { useAgentModelPicker, withAccountModels } from "@/features/agents/model/agent-model-picker";
+import {
+  currentProviderFirst,
+  useAgentModelPicker,
+  withAccountModels,
+} from "@/features/agents/model/agent-model-picker";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import {
   SettingsContent,
@@ -15,10 +19,9 @@ import {
 } from "@/features/settings/components/settings-content";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
-import { SheetFormField } from "@/shared/components/sheet-form-field";
+import { ScreenSearchField } from "@/shared/components/screen-search-field";
 import { RetryLine } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
-import { isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { Check } from "@/shared/ui/icons";
 
@@ -44,12 +47,13 @@ export function AgentModelPickerScreen() {
     if (!request && router.canGoBack()) router.back();
   }, [request]);
   const words = search.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean);
-  const options = withAccountModels(
+  const listed = withAccountModels(
     models.data?.filter(
       (option) => request?.shows(option) === true && (option.listing !== "kept" || option.id === request.model),
     ) ?? [],
     request?.accountModels ?? [],
   );
+  const options = request?.anyProvider ? currentProviderFirst(listed, request.provider) : listed;
   const matches = options.filter((option) => {
     const provider = request?.anyProvider ? agentProviderName(option.provider) : "";
     const text = `${option.name} ${option.id} ${provider}`.toLocaleLowerCase();
@@ -67,28 +71,12 @@ export function AgentModelPickerScreen() {
   return (
     <SettingsContent onScroll={onScroll}>
       <Stack.Screen options={{ title: t("mobile.agent.runtime.model") }} />
-      {isIOS ? (
-        <Stack.SearchBar
-          placeholder={t("mobile.agent.runtime.searchModels")}
-          autoCapitalize="none"
-          hideWhenScrolling={false}
-          hideNavigationBar={false}
-          onChangeText={(event) => changeSearch(event.nativeEvent.text)}
-          onCancelButtonPress={() => changeSearch("")}
-        />
-      ) : (
-        <SheetFormField
-          label={t("mobile.agent.runtime.searchModels")}
-          hideLabel
-          appearance="soft"
-          placeholder={t("mobile.agent.runtime.searchModels")}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          value={search}
-          onChangeText={changeSearch}
-        />
-      )}
+      <ScreenSearchField
+        placeholder={t("mobile.agent.runtime.searchModels")}
+        value={search}
+        onChange={changeSearch}
+        returnKeyType="search"
+      />
       {!request ? null : models.isError ? (
         <View className="px-4">
           <RetryLine

@@ -24,6 +24,7 @@ export const messages = {
   "error.workflow.handoffFailed": "OpenBot не смог отправить этот шаг агенту.",
   "error.workflow.agentStepEnded": "Сообщение агенту было удалено до его ответа.",
   "error.workflow.agentStepStopped": "Агент остановился, не ответив на этот шаг. Запустите шаг снова.",
+  "error.workflow.questionClosed": "Вопрос этого шага закрылся до того, как на него ответили. Запустите шаг снова.",
   "error.workflow.conditionUnclear": "Модель не ответила «да» или «нет».",
   "error.workflow.answerInvalid": "В ответе нет полей, которые нужны этому шагу: {fields}. Запустите шаг снова.",
   "error.workflow.answerSetup":
@@ -121,6 +122,8 @@ export const messages = {
   "error.workflow.githubRepositoryMissing": "Выберите репозиторий для этого вывода.",
   "error.workflow.githubItemMissing":
     "У этого вывода нет задачи или пул-реквеста. Запустите процесс из события GitHub или укажите номер на его входе.",
+  "error.workflow.githubItemOtherRepository":
+    "Событие GitHub пришло из {eventRepository}, но для этого вывода задан {repository}. Выберите для него репозиторий «Как в триггере» или укажите номер на его входе.",
   "error.workflow.githubPullRequestOnly": "Это действие работает только с пул-реквестами.",
   "error.workflow.githubTextMissing": "У этого вывода нет текста для отправки. Подключите шаг, который его пишет.",
   "error.workflow.githubEventText":

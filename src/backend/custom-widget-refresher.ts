@@ -1,9 +1,13 @@
+import { parseRecord } from "@openbot/contracts/json-value";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { changeCustomWidgetValues } from "./agent/custom-widget-checks";
 import type { LoginPathCaller } from "./cli";
 import type { CustomWidgetRefreshResult, CustomWidgetStore, StoredCustomWidget } from "./custom-widget-store";
 import { commandFailure, type DashboardCommandRun, runShellCommand } from "./dashboard-refresher";
+
+const logger = createOpenBotLogger("custom-widget-refresher");
 
 const RUN_TIMEOUT_MS = 30_000;
 const MAX_RUNNING = 2;
@@ -21,6 +25,7 @@ export interface CustomWidgetRefresherSources {
   store: Pick<CustomWidgetStore, "all" | "find" | "onChanged" | "recordRefresh">;
   context: (agentId: string, caller: LoginPathCaller) => Effect.Effect<CustomWidgetCommandContext>;
   runCommand?: (run: DashboardCommandRun) => Promise<string>;
+  startSpacingMs?: number;
 }
 
 interface Slot {
@@ -37,22 +42,13 @@ function clip(text: string): string {
   return text.length > DETAIL_LIMIT ? `${text.slice(0, DETAIL_LIMIT)}…` : text;
 }
 
-function jsonRecord(text: string): DynamicRecord | null {
-  try {
-    const parsed = JSON.parse(text);
-    return isDynamicRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
 function outputValues(output: string): DynamicRecord | null {
   const lines = output
     .split(/\r?\n/u)
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
   for (const candidate of [output.trim(), lines.at(-1) ?? ""]) {
-    const values = jsonRecord(candidate)?.values;
+    const values = parseRecord(candidate)?.values;
     if (isDynamicRecord(values)) return values;
   }
   return null;
@@ -149,7 +145,7 @@ export class CustomWidgetRefresher {
       const slot = this.#slots.get(widget.id);
       if (slot && slot.command === scheduled.command && slot.everyMinutes === scheduled.everyMinutes) continue;
       slot?.controller?.abort();
-      delay += START_SPACING_MS;
+      delay += this.#sources.startSpacingMs ?? START_SPACING_MS;
       const last = lastRunAt(widget);
       this.#slots.set(widget.id, {
         ...scheduled,
@@ -270,7 +266,15 @@ export class CustomWidgetRefresher {
     detail: string,
   ): Promise<CustomWidgetRefreshResult> {
     await Effect.runPromise(
-      this.#sources.store.recordRefresh(widgetId, { at: new Date().toISOString(), failure }).pipe(Effect.ignore),
+      this.#sources.store
+        .recordRefresh(widgetId, { at: new Date().toISOString(), failure })
+        .pipe(
+          Effect.catch(({ cause }) =>
+            Effect.sync(() =>
+              logger.warn("Could not save a widget refresh failure.", { widgetId, error: toLogValue(cause) }),
+            ),
+          ),
+        ),
     );
     return { status: "failed", failure, detail };
   }
