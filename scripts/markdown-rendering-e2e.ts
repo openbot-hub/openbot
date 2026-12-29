@@ -8,7 +8,8 @@ import {
 } from "../apps/mobile/src/features/chat/model/chat-markdown-parser";
 import { decodeHtmlEntities } from "../apps/mobile/src/features/chat/model/html-entities";
 import { messageChipFileNames } from "../apps/mobile/src/features/chat/model/message-file-target";
-import { markdownCopyText } from "../packages/contracts/src/markdown-preview-text";
+import { orderedListNumbers } from "../packages/contracts/src/markdown-lists";
+import { markdownCopyText, markdownPlainText } from "../packages/contracts/src/markdown-preview-text";
 import { dockStoryOptions } from "./browser-fixture";
 import { updateStoryArgs } from "./storybook-args";
 
@@ -30,6 +31,49 @@ function reply(page: Page, body: string, streaming = false) {
   return updateStoryArgs(page, REVIEW, {
     message: { id: "markdown-review", author: "agent", time: "10:00", body, streaming, attachments: [] },
   });
+}
+
+async function shownMarkers(page: Page, body: string, author: "agent" | "you") {
+  await updateStoryArgs(page, REVIEW, {
+    message: { id: "markdown-review", author, time: "10:00", body: `${body} from ${author}`, attachments: [] },
+  });
+  const lastItem = `${body.split(/\s/u).at(-1)} from ${author}`;
+  await page.getByRole("listitem").filter({ hasText: lastItem }).last().waitFor();
+  const session = await page.context().newCDPSession(page);
+  const { nodes } = await session.send("Accessibility.getFullAXTree");
+  await session.detach();
+  return nodes.flatMap(({ role, name }) => (role?.value === "ListMarker" ? [String(name?.value).trim()] : []));
+}
+
+async function checkListNumbers(page: Page) {
+  await open(page, REVIEW);
+  await page.getByRole("listitem").first().waitFor();
+  const cases = [
+    { body: "1. Alpha\n3. Bravo", sent: ["1.", "3."], replied: ["1.", "2."] },
+    { body: "4. Charlie\n3. Delta\n100. Echo", sent: ["4.", "3.", "100."], replied: ["4.", "5.", "6."] },
+    { body: "1. Foxtrot\n1. Golf", sent: ["1.", "1."], replied: ["1.", "2."] },
+    { body: "0. Hotel\n1. India", sent: ["0.", "1."], replied: ["0.", "1."] },
+    { body: "- Juliett\n- Kilo", sent: ["•", "•"], replied: ["•", "•"] },
+    {
+      body: "2) Lima\n   1. Mike\n   9. November\n7) Oscar",
+      sent: ["2.", "7.", "1.", "9."],
+      replied: ["2.", "3.", "1.", "2."],
+    },
+  ];
+  for (const { body, sent, replied } of cases) {
+    assert.deepEqual(await shownMarkers(page, body, "you"), sent, `Sent: ${body}`);
+    if (body.includes("100.")) await page.screenshot({ path: resolve(OUT, "sent-list-numbers.png") });
+    assert.deepEqual(await shownMarkers(page, body, "agent"), replied, `Reply: ${body}`);
+    const [list] = parseFinishedChatMarkdown(body, true, false);
+    if (list?.type !== "list" || !list.ordered || body.includes("Mike")) continue;
+    const phone = (asTyped: boolean) =>
+      orderedListNumbers({ start: list.start, items: list.items }, asTyped).map((number) => `${number}.`);
+    assert.deepEqual(phone(true), sent);
+    assert.deepEqual(phone(false), replied);
+  }
+  assert.equal(markdownPlainText("1. Alpha\n3. Bravo", true), "1. Alpha\n3. Bravo");
+  assert.equal(markdownPlainText("1. Alpha\n3. Bravo"), "1. Alpha\n2. Bravo");
+  report.checks.push("A sent list keeps the typed numbers. An agent reply counts from its first number.");
 }
 
 async function checkCopy(button: Locator, expected: string) {
@@ -602,6 +646,7 @@ try {
     });
   });
   checkMessageCopy();
+  await checkListNumbers(page);
   await checkReview(page);
   await checkStreaming(page);
   await checkTableBoundaries(page);

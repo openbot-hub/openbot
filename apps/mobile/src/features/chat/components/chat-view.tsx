@@ -39,6 +39,7 @@ import { usePublishedQueuedChat } from "@/features/chat/context/queued-messages-
 import {
   type ChatBubbleMessage,
   type ChatMessage,
+  isWrittenByPerson,
   type PendingChatMessage,
   presentChatMessages,
   progressUpdateIds,
@@ -390,7 +391,9 @@ export function ChatView({
   ]);
   const [replyTarget, setReplyTarget] = useState<ChatBubbleMessage | null>(null);
   const [selection, setSelection] = useState<{ message: ChatBubbleMessage; selected: string } | null>(null);
-  const selectionQuote = selection ? selection.selected.trim() || markdownPlainText(selection.message.body) : "";
+  const selectionQuote = selection
+    ? selection.selected.trim() || markdownPlainText(selection.message.body, isWrittenByPerson(selection.message))
+    : "";
   const [replyFocusVersion, setReplyFocusVersion] = useState(0);
   const draftChat = useMemo(
     () => ({ kind: target.kind, serverId: target.serverId, id: target.id }),

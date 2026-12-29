@@ -97,6 +97,7 @@ export function ScreenAskConversation(props: {
                       <MarkdownMessageText
                         body={message().body}
                         agentText={message().author === "agent"}
+                        typedListNumbers={message().author !== "agent"}
                         agents={props.agents}
                         attachments={message().attachments}
                         streaming={streaming()}

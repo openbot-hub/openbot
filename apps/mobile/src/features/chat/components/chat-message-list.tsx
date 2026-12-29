@@ -123,6 +123,7 @@ import {
   chatRowIndex,
   firstChatRowOf,
   indexChatMessages,
+  isWrittenByPerson,
   stoppedReplyFailed,
 } from "@/features/chat/model/chat-messages";
 import { decodeHtmlEntities } from "@/features/chat/model/html-entities";
@@ -964,6 +965,7 @@ const MessageRow = memo(function MessageRow({
     animationEnabled: animate,
     align: message.kind === "message" && message.author === "user" ? ("end" as const) : ("start" as const),
     literalWordStars: message.kind === "message" && message.author === "user",
+    typedListNumbers: message.kind === "message" && isWrittenByPerson(message),
     looseTables,
     agentReply,
     remoteContent: shared.remoteContent,
@@ -1228,7 +1230,7 @@ const MessageRow = memo(function MessageRow({
                 </View>
                 {selecting ? (
                   <ChatSelectableText
-                    text={markdownPlainText(message.body)}
+                    text={markdownPlainText(message.body, isWrittenByPerson(message))}
                     color={textColor}
                     onHeight={setSelectionHeight}
                     onSelectionChange={actions.selectionChange}

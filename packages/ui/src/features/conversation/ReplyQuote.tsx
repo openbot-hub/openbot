@@ -30,6 +30,7 @@ export function ReplyQuote(props: ReplyQuoteProps) {
         <MarkdownMessageText
           body={props.body}
           agentText={props.agentText}
+          typedListNumbers={props.agentText === false}
           cut={props.cut}
           agents={props.agents}
           skills={props.skills}

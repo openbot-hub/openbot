@@ -870,6 +870,7 @@ export function MessageBody(props: {
                 <MarkdownMessageText
                   body={shownText()}
                   agentReply={props.message.author === "agent"}
+                  typedListNumbers={props.message.author !== "agent"}
                   cut={cut()}
                   wholeBody={cut() && streamed() ? wholeBody : undefined}
                   agents={props.agents}

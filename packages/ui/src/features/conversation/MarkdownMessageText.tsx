@@ -13,6 +13,7 @@ import {
   isDashboardStatsLanguage,
   mailLinkAddress,
 } from "@openbot/contracts/ipc";
+import { orderedListNumbers } from "@openbot/contracts/markdown-lists";
 import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
 import { lexStreamedMarkdown, type StreamedMarkdown } from "@openbot/contracts/markdown-stream";
 import { isLineBreakTag, replyTables, tableCellLines } from "@openbot/contracts/markdown-tables";
@@ -55,6 +56,7 @@ export interface MessagePages {
 type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter"> & {
   agentReply?: boolean;
   agentText?: boolean | undefined;
+  typedListNumbers?: boolean | undefined;
   showCitationFooter?: boolean;
   streaming?: boolean;
   arriving?: boolean | undefined;
@@ -313,6 +315,7 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
   const contentProps = createMemo(
     (): MarkdownContentProps => ({
       fromAgent: fromAgentText(),
+      typedListNumbers: props.typedListNumbers,
       wholeBlock: props.wholeBody ? wholeBlock : undefined,
       pages: props.pages,
       chatLinkAgent: props.chatLinkAgent,
@@ -797,10 +800,10 @@ function MarkdownList(props: {
   );
   const listTag = () => (props.token.ordered ? "ol" : "ul");
   const listStart = () => (props.token.start === "" ? undefined : props.token.start);
-  const markerWidth = () => {
-    const start = listStart();
-    return start === undefined ? undefined : `${String(start + items().length - 1).length}ch`;
-  };
+  const numbers = createMemo(() =>
+    props.token.ordered ? orderedListNumbers(props.token, props.content.typedListNumbers === true) : [],
+  );
+  const markerWidth = () => (numbers().length === 0 ? undefined : `${String(Math.max(...numbers())).length}ch`);
   const direction = createMemo(() => tokensDirection(items()));
   const listHoldsTable = createMemo(() => holdsTableAttribute(items().flatMap((item) => item.tokens)));
   return (
@@ -828,6 +831,7 @@ function MarkdownList(props: {
           return (
             <li
               class={item().task ? "message-markdown-task" : undefined}
+              value={props.content.typedListNumbers ? numbers()[index] : undefined}
               dir={blockDirectionOverride(blocksProseText(children())) ?? "auto"}
               data-holds-table={hasTable()}
             >

@@ -3,6 +3,7 @@ import { attachmentReferenceAt } from "./attachment-references";
 import { parseInlineSparkline } from "./chat-chart";
 import { blockChatMath, chatMathBlockStart, chatMathStart, inlineChatMath } from "./chat-math";
 import { chatTagReferenceAt, expandChatTagReferences } from "./chat-tag-references";
+import { orderedListNumbers } from "./markdown-lists";
 
 function mathExtension(level: "inline" | "block"): TokenizerExtension {
   const block = level === "block";
@@ -150,10 +151,10 @@ export function markdownInlinePlainText(body: string): string {
   return inlineText(new markdown.Lexer(markdown.defaults).inlineTokens(body)).replace(/\s+/gu, " ").trim();
 }
 
-function listLines(token: Tokens.List, depth: number): string[] {
-  const start = typeof token.start === "number" ? token.start : 1;
+function listLines(token: Tokens.List, depth: number, typedListNumbers: boolean): string[] {
+  const numbers = orderedListNumbers(token, typedListNumbers);
   return token.items.flatMap((item, index) => {
-    const marker = token.ordered ? `${start + index}.` : "•";
+    const marker = token.ordered ? `${numbers[index]}.` : "•";
     const indent = "  ".repeat(depth);
     const nested = item.tokens.filter(isList);
     const text = item.tokens
@@ -163,7 +164,7 @@ function listLines(token: Tokens.List, depth: number): string[] {
       .join(" ")
       .replace(/\n+/gu, " ")
       .trim();
-    return [`${indent}${marker} ${text}`, ...nested.flatMap((list) => listLines(list, depth + 1))];
+    return [`${indent}${marker} ${text}`, ...nested.flatMap((list) => listLines(list, depth + 1, typedListNumbers))];
   });
 }
 
@@ -171,14 +172,17 @@ function isList(token: Token): token is Tokens.List {
   return token.type === "list";
 }
 
-function blockText(token: Token): string {
-  if (isList(token)) return listLines(token, 0).join("\n");
+function blockText(token: Token, typedListNumbers: boolean): string {
+  if (isList(token)) return listLines(token, 0, typedListNumbers).join("\n");
   switch (token.type) {
     case "code":
     case "blockMath":
       return typeof token.text === "string" ? token.text : token.raw;
     case "blockquote":
-      return (token.tokens ?? []).map(blockText).filter(Boolean).join("\n");
+      return (token.tokens ?? [])
+        .map((child) => blockText(child, typedListNumbers))
+        .filter(Boolean)
+        .join("\n");
     case "table":
       return [token.header, ...token.rows].map((row) => row.map(plainTextOf).join("\t")).join("\n");
     case "paragraph":
@@ -189,10 +193,10 @@ function blockText(token: Token): string {
   return plainText(token).trim();
 }
 
-export function markdownPlainText(body: string): string {
+export function markdownPlainText(body: string, typedListNumbers = false): string {
   return markdown
     .lexer(body)
-    .map(blockText)
+    .map((token) => blockText(token, typedListNumbers))
     .filter((text) => text.trim())
     .join("\n\n")
     .trim();

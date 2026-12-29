@@ -1,3 +1,5 @@
+import type { Tokens } from "marked";
+
 export interface MarkdownListEdit {
   text: string;
   caret: number;
@@ -11,8 +13,19 @@ export interface MarkdownListReplacement {
 }
 
 const LIST_ITEM = /^([ \t]*)(?:([-*+])|(\d{1,9})([.)]))([ \t]+)(\[[ xX]\][ \t]+)?/u;
+const TYPED_NUMBER = /^[ \t]*(\d{1,9})[.)]/u;
 const THEMATIC_BREAK = /^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$/u;
 const CODE_FENCE = /^([ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?)(`{3,}|~{3,})(.*)$/u;
+
+export function orderedListNumbers(list: Pick<Tokens.List, "start" | "items">, asTyped: boolean): number[] {
+  let next = list.start === "" ? 1 : list.start;
+  return list.items.map((item) => {
+    const typed = asTyped ? TYPED_NUMBER.exec(item.raw)?.[1] : undefined;
+    const shown = typed === undefined ? next : Number(typed);
+    next = shown + 1;
+    return shown;
+  });
+}
 
 function numberedSiblings(
   input: string,

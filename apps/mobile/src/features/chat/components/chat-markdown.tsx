@@ -19,6 +19,7 @@ import {
   parseDashboardStats,
   parseStreamingDashboardStats,
 } from "@openbot/contracts/ipc";
+import { orderedListNumbers } from "@openbot/contracts/markdown-lists";
 import {
   isWordStarEmphasis,
   markdownInlinePlainText,
@@ -155,6 +156,7 @@ interface TextPresentation {
   tableFrame: ((card: ReactNode) => ReactNode) | undefined;
   align: "start" | "end";
   literalWordStars: boolean;
+  typedListNumbers: boolean;
   math: boolean;
   tallScript: boolean;
   linkLabel: boolean;
@@ -1534,6 +1536,7 @@ const MarkdownBlock = memo(function MarkdownBlock({
   }
   if (tokenIs(token, "list")) {
     const listDirection = textDirection(token.raw, presentation.direction);
+    const numbers = orderedListNumbers(token, presentation.typedListNumbers);
     return (
       <View className="gap-1.5">
         {sourceEntries(token.items, (item) => item.raw).map(({ value: item, offset: itemOffset }, itemIndex) => {
@@ -1547,7 +1550,7 @@ const MarkdownBlock = memo(function MarkdownBlock({
                   textDirectionStyle(direction, direction),
                 ]}
               >
-                {item.task ? (item.checked ? "☑" : "☐") : token.ordered ? `${Number(token.start) + itemIndex}.` : "•"}
+                {item.task ? (item.checked ? "☑" : "☐") : token.ordered ? `${numbers[itemIndex]}.` : "•"}
               </Text>
               <View className="min-w-0 shrink">{listBody(item.tokens, withDirection(presentation, direction))}</View>
             </View>
@@ -1723,6 +1726,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   chartWidth,
   align = "start",
   literalWordStars = false,
+  typedListNumbers = false,
   looseTables = false,
   agentReply = false,
   math = true,
@@ -1739,6 +1743,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   chartWidth?: number;
   align?: "start" | "end";
   literalWordStars?: boolean;
+  typedListNumbers?: boolean;
   looseTables?: boolean;
   agentReply?: boolean;
   math?: boolean;
@@ -1806,6 +1811,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
       tableFrame: undefined,
       align,
       literalWordStars,
+      typedListNumbers,
       math,
       tallScript: false,
       linkLabel: false,
@@ -1830,6 +1836,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
       chipBackground,
       align,
       literalWordStars,
+      typedListNumbers,
       math,
     ],
   );

@@ -262,6 +262,10 @@ export type ChatMessage =
 
 export type ChatBubbleMessage = Extract<ChatMessage, { kind: "message" }>;
 
+export function isWrittenByPerson(message: ChatBubbleMessage): boolean {
+  return message.author === "user" || message.speaker?.kind === "member";
+}
+
 export type ExchangeMarker = Extract<ChatMessage, { kind: "exchange" }>;
 
 export type RoutineMarker = Extract<ChatMessage, { kind: "routine" }>;
