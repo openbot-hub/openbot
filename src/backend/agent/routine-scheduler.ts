@@ -765,14 +765,14 @@ export class RoutineScheduler implements RoutineDueSource {
     for (const run of this.#routines.pendingRuns()) this.#leftoverRunIds.add(run.id);
     this.#routines.skipMissed(now, held, closedPeriod);
     this.#clearStreaksAhead(now);
-    this.#routines.lateRunCheckStart(now);
+    this.#routines.keepRunsQueuedBeforeLateRunCheck();
   }
 
   noteUsageLimitHold(queuedDeliveryIds: readonly string[]): void {
     try {
       for (const deliveryId of queuedDeliveryIds) {
         const run = this.#routines.runForDelivery(deliveryId);
-        if (run?.kind === "scheduled") this.#routines.rememberUsageLimitWait(run);
+        if (run?.kind === "scheduled") this.#routines.keepWhenLate(run);
       }
     } catch (error) {
       logger.warn("OpenBot could not save that a routine run waits for a usage limit.", {
@@ -823,8 +823,7 @@ export class RoutineScheduler implements RoutineDueSource {
     return (
       now - scheduledFor.getTime() >= STALE_RUN_MIN_DELAY_MS &&
       nextValidRoutineOccurrence(routine.trigger.schedule, routine.timezone, scheduledFor).getTime() <= now &&
-      !this.#routines.waitedAtUsageLimit(run.id) &&
-      run.createdAt >= this.#routines.lateRunCheckStart(new Date(now))
+      !this.#routines.keptWhenLate(run.id)
     );
   }
 

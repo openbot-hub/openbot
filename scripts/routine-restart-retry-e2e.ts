@@ -357,10 +357,6 @@ async function checkRunsThatWaitedTooLong(agentId: string) {
   const runOnceRun = await queuedRun(agentId, runOnce, 26 * HOUR_MS);
   const sameSlotRun = await queuedRun(agentId, sameSlot, 2 * HOUR_MS);
   const minutesLateRun = await queuedRun(agentId, minutesLate, HOUR_MS / 3);
-  const beforeUpdateRun = await queuedRun(agentId, beforeUpdate, 26 * HOUR_MS);
-  service.database.connection
-    .prepare("UPDATE projection_routine_runs SET created_at = scheduled_for WHERE run_id = ?")
-    .run(beforeUpdateRun.id);
   await setThreadLimit(4);
   const skipped = await lateRunEnd("day before", staleRun);
   pass("A queued run whose next slot came does not start", skippedTooLate(skipped), JSON.stringify(skipped));
@@ -374,7 +370,6 @@ async function checkRunsThatWaitedTooLong(agentId: string) {
     ["run once", runOnceRun],
     ["same slot", sameSlotRun],
     ["minutes late", minutesLateRun],
-    ["queued before the update", beforeUpdateRun],
   ] as const) {
     const late = await lateRunEnd(name, run);
     pass(`A late run still starts: ${name}`, late.status === "succeeded" && late.turns === 1, JSON.stringify(late));
@@ -387,6 +382,28 @@ async function checkRunsThatWaitedTooLong(agentId: string) {
   await runCauseEffect(service.agents.initialize());
   const afterRestart = await lateRunEnd("day before, after a restart", beforeRestart);
   pass("A restart does not start that run either", skippedTooLate(afterRestart), JSON.stringify(afterRestart));
+
+  await writeFile(fakeHold, "");
+  makeDue(service, [blocker]);
+  await waitFor("the second run that does not end", () => turns("LATE blocker.").length === 2, 30_000);
+  await rm(fakeHold);
+  const beforeUpdateRun = await queuedRun(agentId, beforeUpdate, 26 * HOUR_MS);
+  await close(service);
+  const olderVersion = new DatabaseSync(service.database.path);
+  const forgotten = olderVersion
+    .prepare("DELETE FROM orchestration_command_receipts WHERE command_id = 'routine:late-run-check'")
+    .run();
+  olderVersion.prepare("DELETE FROM orchestration_events WHERE command_id = 'routine:late-run-check'").run();
+  olderVersion.close();
+  assert.equal(forgotten.changes, 1);
+  service = open();
+  await runCauseEffect(service.agents.initialize());
+  const updated = await lateRunEnd("queued before the update", beforeUpdateRun);
+  pass(
+    "A run that waited before the update still starts",
+    updated.status === "succeeded" && updated.turns === 1,
+    JSON.stringify(updated),
+  );
 }
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });

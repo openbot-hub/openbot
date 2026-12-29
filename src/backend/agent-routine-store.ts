@@ -34,11 +34,11 @@ function quietRunKey(runId: string): string {
   return `routine:quiet-run:${runId}`;
 }
 
-function usageLimitWaitKey(runId: string): string {
-  return `routine:usage-limit-wait:${runId}`;
+function keptWhenLateKey(runId: string): string {
+  return `routine:kept-when-late:${runId}`;
 }
 
-const LATE_RUN_CHECK_START_COMMAND_ID = "routine:late-run-check-start";
+const LATE_RUN_CHECK_COMMAND_ID = "routine:late-run-check";
 
 function runWaitsKey(runId: string): string {
   return `routine:run-waits:${runId}`;
@@ -260,14 +260,14 @@ export class AgentRoutineStore extends RoutineStore {
     );
   }
 
-  rememberUsageLimitWait(run: RoutineRun): void {
+  keepWhenLate(run: RoutineRun): void {
     this.database.dispatch(
-      usageLimitWaitKey(run.id),
+      keptWhenLateKey(run.id),
       [
         {
           aggregateType: this.tables.runAggregate,
           aggregateId: run.routineId,
-          eventType: "routine.usage-limit-wait",
+          eventType: "routine.run-kept-when-late",
           payload: { runId: run.id },
         },
       ],
@@ -275,22 +275,24 @@ export class AgentRoutineStore extends RoutineStore {
     );
   }
 
-  waitedAtUsageLimit(runId: string): boolean {
-    return this.database.commandResult(usageLimitWaitKey(runId)) === true;
+  keptWhenLate(runId: string): boolean {
+    return this.database.commandResult(keptWhenLateKey(runId)) === true;
   }
 
-  lateRunCheckStart(now: Date): string {
-    return this.database.dispatch(
-      LATE_RUN_CHECK_START_COMMAND_ID,
+  keepRunsQueuedBeforeLateRunCheck(): void {
+    if (this.database.commandResult(LATE_RUN_CHECK_COMMAND_ID) !== undefined) return;
+    for (const run of this.queuedRunRows()) this.keepWhenLate(toRun(run));
+    this.database.dispatch(
+      LATE_RUN_CHECK_COMMAND_ID,
       [
         {
           aggregateType: "agent-routine-late-run-check",
-          aggregateId: LATE_RUN_CHECK_START_COMMAND_ID,
+          aggregateId: LATE_RUN_CHECK_COMMAND_ID,
           eventType: "routine.late-run-check-started",
           payload: {},
         },
       ],
-      () => now.toISOString(),
+      () => true,
     );
   }
 
