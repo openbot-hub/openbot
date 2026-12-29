@@ -47,7 +47,7 @@ import {
   ONBOARDING_FOCUSES,
   type OnboardingFocus,
 } from "./features/onboarding/first-run-profile";
-import { marketplacePlugins } from "./features/settings/marketplace-plugin-source";
+import { isKnownMarketplacePluginSlug } from "./features/settings/marketplace-plugin-source";
 
 const OPENPANEL_API_URL = "https://analytics.openbot.run/api";
 const OPENPANEL_CLIENT_ID = "6c989975-87ef-4f0c-857e-ab449a65b5c2";
@@ -969,7 +969,7 @@ function sanitizeDesktopProperty(
 }
 
 function listingSlug(value: string): string | undefined {
-  if (marketplacePlugins().some((plugin) => plugin.slug === value)) return value;
+  if (isKnownMarketplacePluginSlug(value)) return value;
   return CURATED_LISTING_PATTERN.exec(value)?.[1];
 }
 

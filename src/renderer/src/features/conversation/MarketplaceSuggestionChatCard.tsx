@@ -10,7 +10,11 @@ import { pluginNeedsMac } from "@openbot/ui/features/marketplace/marketplace-mod
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo } from "solid-js";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
-import { marketplacePlugins } from "../settings/marketplace-plugin-source";
+import {
+  ensureMarketplacePlugins,
+  isKnownMarketplacePluginSlug,
+  marketplacePlugins,
+} from "../settings/marketplace-plugin-source";
 import { localizedPlugin } from "../settings/marketplace-plugin-text";
 import { useConversationViewScope } from "./conversation-scope";
 import { connectorConnectState, conversationMacAppsUnavailable, pluginConnectState } from "./marketplace-app-state";
@@ -26,11 +30,17 @@ export interface MarketplaceSuggestionChatCardProps {
 }
 
 export function marketplaceSuggestionKnown(appId: string): boolean {
-  return isConnectorId(appId) || marketplacePlugins().some((plugin) => plugin.slug === appId);
+  return isConnectorId(appId) || isKnownMarketplacePluginSlug(appId);
 }
 
 export function MarketplaceSuggestionChatCard(props: MarketplaceSuggestionChatCardProps) {
   const { t } = useText();
+  createEffect(
+    () => (isConnectorId(props.appId) ? null : props.appId),
+    (slug) => {
+      if (slug) void ensureMarketplacePlugins();
+    },
+  );
   const plugin = createMemo(() => marketplacePlugins().find((candidate) => candidate.slug === props.appId));
   const connector = () => {
     const id = props.appId;

@@ -84,7 +84,7 @@ import { deviceSendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "..
 import { readableAgentError } from "../agents/agent-error-text";
 import { customProviderRestartMessage } from "../custom-providers/custom-provider-restart";
 import { screenAskForChat } from "../screen-ask/screen-ask-preference";
-import { marketplacePluginsForServer } from "../settings/marketplace-plugin-source";
+import { ensureMarketplacePlugins, marketplacePluginsForServer } from "../settings/marketplace-plugin-source";
 import { speechReading } from "../speech/speech-playback";
 import { stopSpokenReply } from "../speech/speech-replies";
 import { copyComposerSelection, pasteComposerCopy } from "./composer-clipboard";
@@ -218,16 +218,19 @@ export function ConversationComposer() {
     startNewMainChat,
   } = useConversationViewScope();
   const { t, format, errorMessage, sourceText: localizeSourceText } = useText();
-  const connectableApps = createMemo(() =>
-    props.onOpenMarketplaceApp && !channel
-      ? appsToConnect({
-          connectors: props.connectors,
-          plugins: marketplacePluginsForServer(props.server),
-          mcpServers: mcpServers(),
-          macAppsUnavailable: conversationMacAppsUnavailable(props),
-          t,
-        })
-      : [],
+  const connectableApps = createMemo(
+    () => {
+      if (!props.onOpenMarketplaceApp || channel) return [];
+      void ensureMarketplacePlugins();
+      return appsToConnect({
+        connectors: props.connectors,
+        plugins: marketplacePluginsForServer(props.server),
+        mcpServers: mcpServers(),
+        macAppsUnavailable: conversationMacAppsUnavailable(props),
+        t,
+      });
+    },
+    { lazy: true },
   );
   const connectApp = (appId: string) => props.onOpenMarketplaceApp?.({ appId, connect: true });
   const voicePhase = () => (voiceThreadKey() === undefined ? sharedVoicePhase() : "idle");
