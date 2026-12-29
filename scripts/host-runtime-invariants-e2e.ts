@@ -877,10 +877,26 @@ async function testCachedSnapshotCompletedToActiveTransition(): Promise<void> {
     }
     const firstIdleId = idleAgentIds[0];
     assert.ok(firstIdleId);
-    assert.notEqual(
+    assert.equal(
       conversation.loadedSnapshot(firstIdleId),
       undefined,
-      "cached.bytes updated when completed 5 MB message became active, avoiding false cache eviction",
+      "active message bytes count toward total cache budget so idle snapshots evict instead of bypassing the limit",
+    );
+
+    const streamingGrowth = "S".repeat(CONVERSATION_CACHE_BYTES_LIMIT);
+    const liveIndex = live.messages.findIndex((message) => message.id === liveStreaming.id);
+    assert.notEqual(liveIndex, -1);
+    live.messages[liveIndex] = { ...liveStreaming, text: streamingGrowth };
+    conversation.emitConversation(live, "e2e.streaming-growth", {});
+    const afterGrowth = conversation.loadedSnapshot(activeAgent.id);
+    assert.ok(afterGrowth, "active snapshot remains loaded after streaming growth");
+    assert.ok(
+      afterGrowth.messages.length < snapshot.messages.length,
+      "huge streaming message trims completed messages to respect CONVERSATION_CACHE_BYTES_LIMIT",
+    );
+    assert.ok(
+      afterGrowth.messages.some((message) => message.id === liveStreaming.id),
+      "active streaming message stays retained after completed messages trim",
     );
   } finally {
     conversation.dispose();

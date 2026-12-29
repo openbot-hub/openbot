@@ -6,13 +6,17 @@ import {
   type ConversationMessage,
   type ConversationSnapshot,
   type QueueDelivery,
-  type QueueDeliveryStatus,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { AgentClient } from "../agent-client";
 import type { AgentStore } from "../agent-store";
-import { isTurnEndEvent, withoutQueuePositions } from "../database/conversation-writer";
+import {
+  cloneConversationSnapshot,
+  hasActiveDelivery,
+  isTurnEndEvent,
+  withoutQueuePositions,
+} from "../database/conversation-writer";
 import { withTransaction } from "../database/sqlite-transaction";
 import { MAILBOX_CONVERSATION_MESSAGE_LIMIT } from "../mailbox-store";
 import type { OpenBotDatabase } from "../openbot-database";
@@ -414,7 +418,7 @@ export class ConversationRuntime {
     }
     messages.length = kept;
     const previousBytes = cached.bytes;
-    cached.bytes = completedCacheBytes(cached.snapshot, digests);
+    cached.bytes = snapshotCacheBytes(cached.snapshot, digests);
     cached.signature = conversationContentSignature(cached.snapshot, digests.hash);
     cached.textSize = textSize(cached.snapshot);
     cached.activeTurnId = cached.snapshot.activeTurnId;
@@ -802,12 +806,18 @@ export class ConversationRuntime {
       !isActiveMessage(message, snapshot.activeTurnId)
     )
       return false;
+    const nextBytes = snapshotCacheBytes(snapshot, digests);
+    if (nextBytes > CONVERSATION_CACHE_BYTES_LIMIT && snapshot.messages.length > cached.activeMessageIds.size)
+      return false;
     const now = Date.now();
+    this.#cachedSnapshotBytes += nextBytes - cached.bytes;
+    cached.bytes = nextBytes;
     cached.messageSignatures.set(message.id, digests.signature(message));
     cached.signature = signature;
     cached.textSize = textSize(snapshot);
     cached.usedAt = now;
     if (this.#cachedSnapshots.get(snapshot.agentId) === cached) this.#snapshotUsedAt.set(snapshot.agentId, now);
+    if (this.#cachedSnapshotBytes > CONVERSATION_CACHE_TOTAL_BYTES_LIMIT) this.#evictCachedSnapshots();
     return true;
   }
 
@@ -1132,7 +1142,9 @@ export class ConversationRuntime {
   ): T {
     const previousAgent = this.requireKnownAgent(agentId);
     const previousSnapshot = this.snapshot(agentId);
-    const previousSnapshotState = previousSnapshot ? cloneSnapshotCopyOnWrite(previousSnapshot) : undefined;
+    const previousSnapshotState = previousSnapshot
+      ? { ...previousSnapshot, messages: [...previousSnapshot.messages] }
+      : undefined;
     const restorePreviousState = () => {
       onRollback?.();
       if (previousAgent.threadId === null) {
@@ -1238,16 +1250,18 @@ function boundedConversationSnapshot(
     recentMessages,
     activeMessages,
   );
-  let completedBytes = digests.snapshotBytes(snapshot, completedMessages);
-  if (completedBytes > CONVERSATION_CACHE_BYTES_LIMIT) {
+  let totalBytes = digests.snapshotBytes(snapshot, [...completedMessages, ...activeMessages]);
+  if (totalBytes > CONVERSATION_CACHE_BYTES_LIMIT && completedMessages.length > 0) {
     const removed = oldestMessagesToRemove(
       completedMessages,
       activeMessages,
-      completedBytes - CONVERSATION_CACHE_BYTES_LIMIT,
+      totalBytes - CONVERSATION_CACHE_BYTES_LIMIT,
       digests,
     );
-    completedMessages = completedMessages.filter((message) => !removed.has(message));
-    completedBytes = digests.snapshotBytes(snapshot, completedMessages);
+    if (removed.size > 0) {
+      completedMessages = completedMessages.filter((message) => !removed.has(message));
+      totalBytes = digests.snapshotBytes(snapshot, [...completedMessages, ...activeMessages]);
+    }
   }
   const retainedAllMessages =
     completedMessages.length === allCompletedMessages.length &&
@@ -1276,7 +1290,7 @@ function boundedConversationSnapshot(
   }
   return {
     snapshot: bounded,
-    bytes: completedBytes,
+    bytes: totalBytes,
     usedAt: Date.now(),
     signature:
       signature !== undefined && bounded === snapshot ? signature : conversationContentSignature(bounded, digests.hash),
@@ -1322,54 +1336,14 @@ function isMailboxMessage(message: ConversationMessage): boolean {
   return message.delivery !== undefined || message.exchange !== undefined;
 }
 
-const ACTIVE_DELIVERY_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["queued", "starting", "running"]);
-
-function hasActiveDelivery(message: ConversationMessage): boolean {
-  if (message.delivery) return ACTIVE_DELIVERY_STATUSES.has(message.delivery.status);
-  return (
-    message.exchange?.direction === "outgoing" &&
-    message.exchange.deliveries.some((delivery) => ACTIVE_DELIVERY_STATUSES.has(delivery.status))
-  );
-}
-
 function isActiveMessage(message: ConversationMessage, activeTurnId: string | null): boolean {
   return activeTurnId !== null && (message.turnId === activeTurnId || message.status === "streaming");
 }
 
-function isImmutableCompletedMessage(message: ConversationMessage, activeTurnId: string | null): boolean {
-  if (message.status === "streaming") return false;
-  if (activeTurnId !== null && message.turnId === activeTurnId) return false;
-  if (hasActiveDelivery(message)) return false;
-  if (
-    message.imageGeneration !== undefined ||
-    message.videoGeneration !== undefined ||
-    message.questionPrompt !== undefined ||
-    message.uiBlock !== undefined ||
-    message.nearPayment !== undefined ||
-    message.skillSuggestion !== undefined ||
-    message.instructionsChange !== undefined ||
-    message.memoryChanges !== undefined ||
-    message.plan !== undefined ||
-    message.subagents !== undefined
-  )
-    return false;
-  return true;
-}
+export const cloneSnapshotCopyOnWrite = cloneConversationSnapshot;
 
-function cloneSnapshotCopyOnWrite(snapshot: ConversationSnapshot): ConversationSnapshot {
-  return {
-    ...snapshot,
-    messages: snapshot.messages.map((message) =>
-      isImmutableCompletedMessage(message, snapshot.activeTurnId) ? message : structuredClone(message),
-    ),
-  };
-}
-
-function completedCacheBytes(snapshot: ConversationSnapshot, digests: MessageDigests): number {
-  return digests.snapshotBytes(
-    snapshot,
-    snapshot.messages.filter((message) => !isActiveMessage(message, snapshot.activeTurnId)),
-  );
+function snapshotCacheBytes(snapshot: ConversationSnapshot, digests: MessageDigests): number {
+  return digests.snapshotBytes(snapshot, snapshot.messages);
 }
 
 function textSize(snapshot: ConversationSnapshot): number {

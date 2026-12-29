@@ -83,6 +83,8 @@ interface ThreadExtent {
 
 const THREAD_EXTENT_CACHE_LIMIT = 256;
 const LATEST_REPLY_CACHE_LIMIT = 1_024;
+const LATEST_REPLY_CACHE_BYTES_LIMIT = 8 * 1024 * 1024;
+const LATEST_REPLY_MAX_MESSAGE_BYTES = 256 * 1024;
 const RECOVERY_MESSAGE_FILTER_SQL = `(
   message.status = 'streaming'
   OR message.message_json GLOB '*"questionPrompt"*'
@@ -112,8 +114,9 @@ export class ConversationQueries {
   #backfillAfterRowid = 0;
   readonly #latestReplies = new Map<
     string,
-    { agentId: string; revision: number; message: ConversationMessage | null }
+    { agentId: string; revision: number; message: ConversationMessage | null; bytes: number }
   >();
+  #latestReplyBytes = 0;
 
   constructor(options: ConversationQueriesOptions) {
     this.#core = options.core;
@@ -437,7 +440,7 @@ export class ConversationQueries {
         .get(threadId, agentId),
     );
     if (!thread) {
-      this.#latestReplies.delete(threadId);
+      this.#deleteLatestReply(threadId);
       return { activeTurnId: null, latestMessage: null };
     }
     return this.#resolveConversationRuntime(
@@ -479,7 +482,7 @@ export class ConversationQueries {
     for (const pair of pairs) {
       const thread = threadRows.get(pair.threadId);
       if (!thread || thread.agentId !== pair.agentId) {
-        this.#latestReplies.delete(pair.threadId);
+        this.#deleteLatestReply(pair.threadId);
         results.set(pair.threadId, { activeTurnId: null, latestMessage: null });
         continue;
       }
@@ -519,20 +522,42 @@ export class ConversationQueries {
                    LIMIT 1 OFFSET ?`,
     );
     let latestMessage: ConversationMessage | null = null;
+    let latestMessageBytes = 0;
     for (let skipped = 0; !latestMessage && skipped < LATEST_REPLY_TRIES; skipped += 1) {
       const row = databaseRow(newestReply.get(threadId, skipped));
       if (!row) break;
-      latestMessage = decodeConversationMessageJson(requiredStringColumn(row, "message_json"), row.status)[0] ?? null;
+      const messageJson = requiredStringColumn(row, "message_json");
+      latestMessage = decodeConversationMessageJson(messageJson, row.status)[0] ?? null;
+      if (latestMessage) latestMessageBytes = messageJson.length * 2;
     }
     if (cached) {
-      this.#latestReplies.delete(threadId);
-      this.#latestReplies.set(threadId, { agentId, revision, message: latestMessage });
-      for (const oldest of this.#latestReplies.keys()) {
-        if (this.#latestReplies.size <= LATEST_REPLY_CACHE_LIMIT) break;
-        this.#latestReplies.delete(oldest);
+      this.#deleteLatestReply(threadId);
+      if (latestMessageBytes <= LATEST_REPLY_MAX_MESSAGE_BYTES) {
+        this.#latestReplies.set(threadId, {
+          agentId,
+          revision,
+          message: latestMessage,
+          bytes: latestMessageBytes,
+        });
+        this.#latestReplyBytes += latestMessageBytes;
+        for (const oldest of this.#latestReplies.keys()) {
+          if (
+            this.#latestReplies.size <= LATEST_REPLY_CACHE_LIMIT &&
+            this.#latestReplyBytes <= LATEST_REPLY_CACHE_BYTES_LIMIT
+          )
+            break;
+          this.#deleteLatestReply(oldest);
+        }
       }
     }
     return { activeTurnId, latestMessage };
+  }
+
+  #deleteLatestReply(threadId: string): void {
+    const existing = this.#latestReplies.get(threadId);
+    if (!existing) return;
+    this.#latestReplyBytes -= existing.bytes;
+    this.#latestReplies.delete(threadId);
   }
 
   findLastConversationMessage(

@@ -278,6 +278,51 @@ const UNCLAIMED_MCP_FAILURE_LIMIT = 50;
 
 const ACP_HISTORY_REPLAY_QUEUE_LIMIT = 256;
 const ACP_HISTORY_BATCH_SIZE = 32;
+const ACP_BACKGROUND_REPLAY_MAX_UPDATES = 4_096;
+const ACP_BACKGROUND_REPLAY_MAX_BYTES = 16 * 1024 * 1024;
+
+interface BackgroundReplayBuffer {
+  readonly thread: AcpThread;
+  updates: SessionUpdate[];
+  bytes: number;
+  hasUpdates: boolean;
+  seenShown: boolean;
+  overflowed: boolean;
+  openOverflowed: boolean;
+  afterTool: string | null;
+  chunks: number;
+}
+
+function estimateUpdateBytes(value: unknown, depth = 0): number {
+  if (value === null || value === undefined) return 8;
+  if (typeof value === "string") return 16 + value.length * 2;
+  if (typeof value !== "object" || depth > 8) return 16;
+  if (Array.isArray(value)) {
+    let bytes = 32;
+    for (const item of value) bytes += estimateUpdateBytes(item, depth + 1);
+    return bytes;
+  }
+  let bytes = 48;
+  for (const [key, nested] of Object.entries(value)) bytes += key.length * 2 + estimateUpdateBytes(nested, depth + 1);
+  return bytes;
+}
+
+function coalesceTextChunk(previous: SessionUpdate | undefined, next: SessionUpdate): SessionUpdate | null {
+  if (!previous || previous.sessionUpdate !== next.sessionUpdate) return null;
+  if (
+    (next.sessionUpdate !== "agent_message_chunk" && next.sessionUpdate !== "agent_thought_chunk") ||
+    (previous.sessionUpdate !== "agent_message_chunk" && previous.sessionUpdate !== "agent_thought_chunk")
+  )
+    return null;
+  if (previous.content.type !== "text" || next.content.type !== "text") return null;
+  const previousId = contentMessageId(previous);
+  const nextId = contentMessageId(next);
+  if (previousId === null || previousId !== nextId) return null;
+  return {
+    ...previous,
+    content: { ...previous.content, text: previous.content.text + next.content.text },
+  };
+}
 const ACP_UNSAVED_HISTORY_LIMIT = 8;
 
 const ACP_PROMPT_AUDIO_BASE64_BYTES = 19 * 1024 * 1024;
@@ -1160,7 +1205,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #historyReplays = new Map<string, HistoryReplay>();
   readonly #reopeningSessions = new Set<string>();
   readonly #serversLoadedOnReopen = new Map<string, string[][]>();
-  readonly #backgroundReplays = new Map<string, SessionUpdate[]>();
+  readonly #backgroundReplays = new Map<string, BackgroundReplayBuffer>();
   readonly #openingTurns = new Map<string, number>();
   readonly #stoppedBusySessions = new Map<string, { refusals: number; stoppedAt: number }>();
   #privateSession: { connection: ClientSideConnection; sessionId: string } | null = null;
@@ -1511,6 +1556,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           this.#initialized = null;
           for (const replay of this.#historyReplays.values()) this.#abortHistoryReplay(replay);
           this.#historyReplays.clear();
+          this.#backgroundReplays.clear();
           for (const [id, released] of this.#threads.releasedThreads()) this.#keepPrompts(id, released);
           const threads = this.#threads.clear();
           for (const thread of threads) this.#noteIdleStop(thread);
@@ -6321,7 +6367,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     const background = this.#backgroundReplays.get(notification.sessionId);
     if (background) {
-      background.push(notification.update);
+      this.#bufferBackgroundUpdate(background, notification.update);
       return;
     }
     const thread = this.#threads.get(notification.sessionId);
@@ -7863,7 +7909,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #sentHistory(sessionId: string): boolean {
     return (
       this.#historyReplays.get(sessionId)?.hasUpdates === true ||
-      (this.#backgroundReplays.get(sessionId)?.length ?? 0) > 0
+      this.#backgroundReplays.get(sessionId)?.hasUpdates === true
     );
   }
 
@@ -8107,11 +8153,21 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     )
       return false;
     const done = Deferred.makeUnsafe<void>();
-    const updates: SessionUpdate[] = [];
+    const buffer: BackgroundReplayBuffer = {
+      thread,
+      updates: [],
+      bytes: 0,
+      hasUpdates: false,
+      seenShown: false,
+      overflowed: false,
+      openOverflowed: false,
+      afterTool: null,
+      chunks: 0,
+    };
     thread.backgroundReplay = done;
-    this.#backgroundReplays.set(thread.id, updates);
+    this.#backgroundReplays.set(thread.id, buffer);
     const release = () => {
-      if (this.#backgroundReplays.get(thread.id) === updates) this.#backgroundReplays.delete(thread.id);
+      if (this.#backgroundReplays.get(thread.id) === buffer) this.#backgroundReplays.delete(thread.id);
       if (thread.backgroundReplay === done) thread.backgroundReplay = null;
       Deferred.doneUnsafe(done, Exit.void);
     };
@@ -8122,6 +8178,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       settled = true;
       if (givenUp) release();
     };
+    let applied = true;
     yield* Effect.gen({ self: this }, function* () {
       const connection = yield* providerSync(() => this.#sessionConnection(thread));
       const load = Promise.resolve().then(() => connection.loadSession({ sessionId: thread.id, ...thread.restore }));
@@ -8129,7 +8186,21 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       load.then(settle, settle);
       yield* providerCall(() => load).pipe(this.#backgroundTimeout("session/load"));
       yield* this.#sendOpenedSessionNotice(connection, thread.id);
-      if (this.#threads.get(thread.id) === thread) this.#applyBackgroundEntries(thread, updates);
+      if (this.#threads.get(thread.id) === thread) {
+        if (buffer.overflowed || buffer.openOverflowed) {
+          applied = false;
+          logger.warn(
+            "An ACP background session read exceeded its unseen tail buffer limit and was skipped without advancing background state.",
+            {
+              provider: this.provider,
+              maxUpdates: ACP_BACKGROUND_REPLAY_MAX_UPDATES,
+              maxBytes: ACP_BACKGROUND_REPLAY_MAX_BYTES,
+            },
+          );
+        } else {
+          this.#applyBackgroundEntries(thread, buffer.updates);
+        }
+      }
     }).pipe(
       Effect.ensuring(
         Effect.sync(() => {
@@ -8138,8 +8209,132 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         }),
       ),
     );
-    return true;
+    return applied;
   });
+
+  #bufferBackgroundUpdate(buffer: BackgroundReplayBuffer, rawUpdate: SessionUpdate): void {
+    buffer.hasUpdates = true;
+    if (
+      rawUpdate.sessionUpdate !== "tool_call" &&
+      rawUpdate.sessionUpdate !== "tool_call_update" &&
+      rawUpdate.sessionUpdate !== "agent_message_chunk" &&
+      rawUpdate.sessionUpdate !== "agent_thought_chunk"
+    )
+      return;
+    const { thread } = buffer;
+    const taskTurns = this.#flavor.unsentTaskTurns;
+    let update = rawUpdate;
+    if (taskTurns) {
+      if (rawUpdate.sessionUpdate === "tool_call" || rawUpdate.sessionUpdate === "tool_call_update") {
+        buffer.afterTool = taskTurns.toolCallKey(rawUpdate.toolCallId);
+        buffer.chunks = 0;
+      } else if (
+        buffer.afterTool !== null &&
+        (rawUpdate.sessionUpdate === "agent_message_chunk" || rawUpdate.sessionUpdate === "agent_thought_chunk") &&
+        contentMessageId(rawUpdate) === null
+      ) {
+        buffer.chunks += 1;
+        update = { ...rawUpdate, messageId: `loaded:${buffer.afterTool}:${buffer.chunks}` };
+      }
+    }
+    if (buffer.openOverflowed) return;
+    const open = thread.activeTurn?.unprompted ? thread.activeTurn : null;
+    const held = open?.leadingThought.hidden ? open.leadingThought.messageId : null;
+    const growingId = held ?? open?.textMessageId ?? null;
+    const openToolIds = open?.toolItems;
+    const toolCallKey = taskTurns?.toolCallKey;
+    const id = shownEntryId(update, toolCallKey);
+    if (id === null && !taskTurns) return;
+    const keepForOpen = (candidate: SessionUpdate): boolean => {
+      const candidateId = shownEntryId(candidate, toolCallKey);
+      if (candidateId !== null && candidateId === growingId) return true;
+      if (!openToolIds?.size) return false;
+      const itemId =
+        candidate.sessionUpdate === "tool_call" || candidate.sessionUpdate === "tool_call_update"
+          ? candidate.toolCallId
+          : candidateId;
+      return itemId !== null && openToolIds.has(itemId);
+    };
+    const isShown = id !== null && thread.shownIds.has(id);
+    const forOpen = keepForOpen(update);
+    if (thread.shownIds.size > 0 && !buffer.seenShown && !isShown && !forOpen) return;
+    const retainOpenOnly = (): { updates: SessionUpdate[]; bytes: number } => {
+      const updates: SessionUpdate[] = [];
+      let bytes = 0;
+      for (const existing of buffer.updates) {
+        if (!keepForOpen(existing)) continue;
+        updates.push(existing);
+        bytes += estimateUpdateBytes(existing);
+      }
+      return { updates, bytes };
+    };
+    const addedTextBytes =
+      (update.sessionUpdate === "agent_message_chunk" || update.sessionUpdate === "agent_thought_chunk") &&
+      update.content.type === "text"
+        ? update.content.text.length * 2
+        : 0;
+    const appendUpdate = (target: { updates: SessionUpdate[]; bytes: number }): void => {
+      const coalesced = coalesceTextChunk(target.updates.at(-1), update);
+      if (coalesced) {
+        target.updates[target.updates.length - 1] = coalesced;
+        target.bytes += addedTextBytes;
+      } else {
+        target.updates.push(update);
+        target.bytes += estimateUpdateBytes(update);
+      }
+    };
+    const withinLimit = (target: { updates: SessionUpdate[]; bytes: number }): boolean =>
+      target.updates.length <= ACP_BACKGROUND_REPLAY_MAX_UPDATES && target.bytes <= ACP_BACKGROUND_REPLAY_MAX_BYTES;
+    const overflowToOpenOnly = (): void => {
+      buffer.overflowed = true;
+      const openOnly = retainOpenOnly();
+      if (forOpen) {
+        appendUpdate(openOnly);
+        if (!withinLimit(openOnly)) {
+          buffer.openOverflowed = true;
+          buffer.updates = [];
+          buffer.bytes = 0;
+          return;
+        }
+      }
+      buffer.updates = openOnly.updates;
+      buffer.bytes = openOnly.bytes;
+    };
+    if (isShown) {
+      buffer.seenShown = true;
+      buffer.overflowed = false;
+      const retained = retainOpenOnly();
+      appendUpdate(retained);
+      if (!withinLimit(retained)) {
+        overflowToOpenOnly();
+        return;
+      }
+      buffer.updates = retained.updates;
+      buffer.bytes = retained.bytes;
+      return;
+    }
+    if (buffer.overflowed && !forOpen) return;
+    const coalesced = coalesceTextChunk(buffer.updates.at(-1), update);
+    if (coalesced) {
+      if (buffer.bytes + addedTextBytes > ACP_BACKGROUND_REPLAY_MAX_BYTES) {
+        overflowToOpenOnly();
+        return;
+      }
+      buffer.updates[buffer.updates.length - 1] = coalesced;
+      buffer.bytes += addedTextBytes;
+      return;
+    }
+    const updateBytes = estimateUpdateBytes(update);
+    if (
+      buffer.updates.length >= ACP_BACKGROUND_REPLAY_MAX_UPDATES ||
+      buffer.bytes + updateBytes > ACP_BACKGROUND_REPLAY_MAX_BYTES
+    ) {
+      overflowToOpenOnly();
+      return;
+    }
+    buffer.updates.push(update);
+    buffer.bytes += updateBytes;
+  }
 
   #backgroundTimeout(method: string, duration = this.#requestTimeoutMs) {
     return <A>(request: Effect.Effect<A, ProviderClientOperationError>) =>

@@ -970,12 +970,36 @@ export class ProviderRuntime implements ProviderPort {
     return account ? { type: account.type, planType: account.planType ?? null } : null;
   }
 
+  #effectiveProviderState(row: AgentProviderStatus): AgentProviderStatus["state"] {
+    if (this.#off.has(row.id)) return "not-started";
+    if (row.id === "muse" && row.state === "available" && this.#accounts.get(row.id)?.type === "muse-unverified")
+      return "sign-in-required";
+    return row.state;
+  }
+
+  #effectiveProviderRow(provider: AgentProvider): AgentProviderStatus | undefined {
+    const row = this.#status.providers?.find((candidate) => candidate.id === provider);
+    if (!row) return undefined;
+    if (this.#off.has(row.id)) return { id: row.id, state: "not-started", version: null, message: null, off: true };
+    const state = this.#effectiveProviderState(row);
+    if (state !== row.state) return { ...row, state, message: sourceText("error.provider.museAuthUnverified") };
+    return row;
+  }
+
   status(): AgentStatus {
-    const status = structuredClone(this.#status);
-    if (!status.providers) return status;
+    const current = this.#status;
+    const base: AgentStatus = {
+      phase: current.phase,
+      cliVersion: current.cliVersion,
+      auth: { ...current.auth },
+      capabilities: { ...current.capabilities },
+      message: current.message,
+      fullAccess: current.fullAccess,
+    };
+    if (!current.providers) return base;
     return {
-      ...status,
-      providers: status.providers.map((row) => {
+      ...base,
+      providers: current.providers.map((row) => {
         if (this.#off.has(row.id)) return { id: row.id, state: "not-started", version: null, message: null, off: true };
         const resolved = this.#cli.get(row.id) ?? this.#cliSources.get(row.id);
         const source = resolved?.source ?? this.#cliSources.get(row.id)?.source;
@@ -986,6 +1010,7 @@ export class ProviderRuntime implements ProviderPort {
         const modelSource = this.#modelCatalog.source(row.id);
         const withSource = {
           ...row,
+          ...(row.endpointsWaitFor ? { endpointsWaitFor: [...row.endpointsWaitFor] } : {}),
           ...(unverified
             ? { state: "sign-in-required" as const, message: sourceText("error.provider.museAuthUnverified") }
             : {}),
@@ -996,7 +1021,7 @@ export class ProviderRuntime implements ProviderPort {
           ...(row.id === "antigravity" && this.#credentials.apiKey("antigravity") ? { apiKeyInUse: true } : {}),
           ...(row.id === "codex" && this.#accounts.get("codex")?.type === "apiKey" ? { apiKeyInUse: true } : {}),
           ...(row.id === "muse" && this.#credentials.apiKey("muse") ? { apiKeyInUse: true } : {}),
-          ...(modelSource ? { modelSource } : {}),
+          ...(modelSource ? { modelSource: { ...modelSource } } : {}),
         };
         const accounts =
           row.state === "available" && row.id !== "acp"
@@ -1616,14 +1641,19 @@ export class ProviderRuntime implements ProviderPort {
     renewsSignIn = asked,
   ) {
     if (!scope) {
-      const statuses = (this.status().providers ?? []).filter(
+      const statuses = (this.#status.providers ?? []).filter(
         (item) =>
-          isAgentProvider(item.id) && !item.off && !(item.connectionState === "connecting" && item.signInPending),
+          isAgentProvider(item.id) &&
+          !this.#off.has(item.id) &&
+          !item.off &&
+          !(item.connectionState === "connecting" && item.signInPending),
       );
       const reconnecting = new Set(
         statuses.filter((item) => item.connectionState === "connecting").map((item) => item.id),
       );
-      const available = new Set(statuses.filter((item) => item.state === "available").map((item) => item.id));
+      const available = new Set(
+        statuses.filter((item) => this.#effectiveProviderState(item) === "available").map((item) => item.id),
+      );
       const providers = statuses
         .map((item) => item.id)
         .filter(isAgentProvider)
@@ -1901,8 +1931,8 @@ export class ProviderRuntime implements ProviderPort {
   });
 
   readonly accountUsage = Effect.fn("ProviderRuntime.accountUsage")(function* (this: ProviderRuntime) {
-    const providers = (this.status().providers ?? [])
-      .filter((item) => !item.off && item.connectionState !== "connecting")
+    const providers = (this.#status.providers ?? [])
+      .filter((item) => !this.#off.has(item.id) && !item.off && item.connectionState !== "connecting")
       .map((item) => item.id)
       .filter(isAgentProvider)
       .sort((left, right) => agentProviderDescriptor(left).pickerOrder - agentProviderDescriptor(right).pickerOrder);
@@ -3235,7 +3265,7 @@ export class ProviderRuntime implements ProviderPort {
 
   otherCodexAccounts(inUse: string): boolean {
     const ownSignIn =
-      this.status().providers?.find((row) => row.id === "codex")?.state === "available" &&
+      this.#effectiveProviderRow("codex")?.state === "available" &&
       !this.#ownSignedOut.has("codex") &&
       !this.ownSignInUsesKey("codex");
     const accounts = [
@@ -3309,7 +3339,7 @@ export class ProviderRuntime implements ProviderPort {
     if (!pool || !this.#providerAccounts) return [];
     const ownSignIn =
       this.#clients.has(provider) || this.#released.has(provider)
-        ? this.status().providers?.find((row) => row.id === provider)?.state === "available" &&
+        ? this.#effectiveProviderRow(provider)?.state === "available" &&
           !this.#ownSignedOut.has(provider) &&
           !this.ownSignInUsesKey(provider)
         : false;
@@ -5527,7 +5557,7 @@ export class ProviderRuntime implements ProviderPort {
       const timedOut = this.#slowStarts.has(provider);
       if (!timedOut && learnedWaitMs !== undefined) this.#slowStarts.set(provider, learnedWaitMs);
       if (firstInstall && timedOut) return;
-      const status = this.status().providers?.find((row) => row.id === provider);
+      const status = this.#effectiveProviderRow(provider);
       if (status?.message === sourceText("error.provider.codexStateBusy")) return;
       if (status?.message === sourceText("error.provider.realtimeLimitZero")) return;
       if (
@@ -5849,8 +5879,8 @@ export class ProviderRuntime implements ProviderPort {
     const disposals = this.#disposals;
     const disposed = () => this.#hooks.isStopping() || disposals !== this.#disposals;
     const hadClients = this.#clients.size > 0 || this.#released.size > 0;
-    const providerStatuses: AgentProviderStatus[] = structuredClone(
-      this.#status.providers ?? INITIAL_STATUS.providers ?? [],
+    const providerStatuses: AgentProviderStatus[] = (this.#status.providers ?? INITIAL_STATUS.providers ?? []).map(
+      (row) => ({ ...row }),
     );
     const previousVersions = new Map<AgentProvider, string | null>();
     for (const provider of requestedProviders) {
@@ -6132,7 +6162,7 @@ export class ProviderRuntime implements ProviderPort {
     if (disposed()) return;
     for (const provider of requestedProviders) this.#released.delete(provider);
     const failures = results.filter((message): message is string => message !== null);
-    const finalProviderStatuses = structuredClone(this.#status.providers ?? providerStatuses);
+    const finalProviderStatuses = (this.#status.providers ?? providerStatuses).map((row) => ({ ...row }));
 
     if (this.#clients.size === 0 && this.#released.size > 0) {
       this.#setStatus({ providers: finalProviderStatuses });

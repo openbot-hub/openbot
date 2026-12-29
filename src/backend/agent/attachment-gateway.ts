@@ -30,7 +30,7 @@ import {
   sharedPathFromInput,
   workspacePathFromInput,
 } from "../workspace-paths";
-import type { ConversationRuntime } from "./conversation-runtime";
+import { type ConversationRuntime, cloneSnapshotCopyOnWrite } from "./conversation-runtime";
 import { type AgentLibraryFolders, placeInLibraryFolder } from "./library-folder-tools";
 import { type OpenBotToolResponse, openBotToolResult } from "./openbot-tool-result";
 import { ToolOperationFailed, toToolOperationFailed } from "./tool-operation";
@@ -337,7 +337,7 @@ export class AttachmentGateway {
           try {
             this.#hooks.emit({
               type: "conversation",
-              snapshot: structuredClone(this.#conversation.publishedWindow(snapshot)),
+              snapshot: cloneSnapshotCopyOnWrite(this.#conversation.publishedWindow(snapshot)),
             });
           } catch (error) {
             try {

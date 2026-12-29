@@ -22,7 +22,7 @@ import {
   type ConversationPageOptions,
   ConversationQueries,
 } from "./database/conversation-queries";
-import { ConversationWriter } from "./database/conversation-writer";
+import { ConversationWriter, cloneConversationSnapshot } from "./database/conversation-writer";
 import { DatabaseCore, type DatabaseCoreOptions, type OrchestrationEventInput } from "./database/database-core";
 import { type DeletedEventCursor, scrubDeletedEventBatch } from "./database/deleted-event-scrub";
 import { deletedThreadMessageIds, threadMessageIds } from "./database/deleted-thread-messages";
@@ -457,7 +457,7 @@ export class OpenBotDatabase {
     );
   }
 
-  keepNewMessagesAfterStored(threadId: string, messages: readonly ConversationMessage[]): void {
+  keepNewMessagesAfterStored(threadId: string, messages: ConversationMessage[]): void {
     keepNewMessagesAfterStored(this.connection, threadId, messages);
   }
 
@@ -638,7 +638,7 @@ export class OpenBotDatabase {
         mailboxChanges,
         mailboxEventType,
       );
-      if (!snapshot.threadId) return structuredClone(snapshot);
+      if (!snapshot.threadId) return cloneConversationSnapshot(snapshot);
       const revision = this.#conversationWrites.persistConversationChanges({
         agentId: snapshot.agentId,
         threadId: snapshot.threadId,
@@ -648,7 +648,7 @@ export class OpenBotDatabase {
         detail: payload,
         commandId: `conversation:${eventType}:${randomUUID()}`,
       });
-      return { ...structuredClone(snapshot), revision };
+      return { ...cloneConversationSnapshot(snapshot), revision };
     });
   }
 
