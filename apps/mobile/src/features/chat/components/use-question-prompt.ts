@@ -56,6 +56,10 @@ function initialState(scope: string): PromptState {
   };
 }
 
+function typedAnswerKey(scope: string, questionId: string): string {
+  return `${scope}\n${questionId}`;
+}
+
 export function useQuestionPrompt(
   serverId: string,
   agentId: string,
@@ -74,6 +78,7 @@ export function useQuestionPrompt(
     setState(state);
   }
   const submitting = useRef(new Set<string>());
+  const typedAnswers = useRef(new Map<string, string>());
   const unsentPreview = useRef<{ scope: string; text: string } | undefined>(undefined);
   useEffect(() => {
     const unsent = unsentPreview.current;
@@ -144,7 +149,17 @@ export function useQuestionPrompt(
       }
     }
 
-    async function submit(answers: Record<string, string[]>, typed?: string): Promise<boolean> {
+    function returnTypedAnswers(answers: Record<string, string[]>): void {
+      const typed = questions.flatMap(({ id }) => {
+        const key = typedAnswerKey(scope, id);
+        const text = answers[id] && typedAnswers.current.get(key);
+        typedAnswers.current.delete(key);
+        return text ? [text] : [];
+      });
+      if (typed.length > 0) onUnsentPreview?.(typed.join("\n"));
+    }
+
+    async function submit(answers: Record<string, string[]>): Promise<boolean> {
       if (disabled || !prompt || submitting.current.has(scope)) return false;
       return send(answers).then(
         () => {
@@ -155,7 +170,7 @@ export function useQuestionPrompt(
           void haptics.notification("error");
           if (error instanceof InactiveRequestError) {
             showWarningAlert("turn", currentText().t("mobile.chat.approval.inactiveTitle"), error.message);
-            if (typed) onUnsentPreview?.(typed);
+            returnTypedAnswers(answers);
             return false;
           }
           update(error instanceof RefusedActionError ? { refusal: error.message } : { failedAnswers: answers });
@@ -168,6 +183,9 @@ export function useQuestionPrompt(
       if (disabled || !question || !prompt || submitting.current.has(scope)) return false;
       if (apiKeyForm && values.length === 0) return submit({});
       const answers = { ...state.answers, ...apiKeyScopeAnswer, [question.id]: values };
+      const typedKey = typedAnswerKey(scope, question.id);
+      if (typed) typedAnswers.current.set(typedKey, typed);
+      else typedAnswers.current.delete(typedKey);
       const next = nextUnansweredQuestion(questions, answers, index);
       update({
         answers,
@@ -177,7 +195,7 @@ export function useQuestionPrompt(
         index: next ?? index,
         replyInChat: false,
       });
-      return next === null ? submit(answers, typed) : false;
+      return next === null ? submit(answers) : false;
     }
 
     function chooseApiKeyScope(label: string): void {
