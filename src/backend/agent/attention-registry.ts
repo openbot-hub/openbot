@@ -2372,7 +2372,8 @@ export class AttentionRegistry {
       stoppedLoginId,
       pending.secureInputFailed || SECURE_INPUT_CAUSE_UNKNOWN,
     );
-    if (!pending.subagent) this.#detachBrowserTakeover(input.requestId, pending);
+    if (!pending.subagent && this.#takeoverAnswerTarget(pending.request))
+      this.#detachBrowserTakeover(input.requestId, pending);
   }, Effect.uninterruptible);
 
   #answerWithoutAsking(
@@ -3110,11 +3111,14 @@ export class AttentionRegistry {
   }
 
   #keepForLateAnswer(pending: PendingBrowserTakeover): boolean {
-    const { agentId, threadId } = pending.request;
-    const target = this.#lateAnswerTarget(agentId, threadId) ?? this.#takeoverTargetUntilNextRun(pending.request);
+    const target = this.#takeoverAnswerTarget(pending.request);
     if (!target) return false;
     pending.released = target;
     return true;
+  }
+
+  #takeoverAnswerTarget(request: BrowserTakeoverRequest): LateAnswerTarget | null {
+    return this.#lateAnswerTarget(request.agentId, request.threadId) ?? this.#takeoverTargetUntilNextRun(request);
   }
 
   #takeoverTargetUntilNextRun({ agentId, threadId, turnId }: BrowserTakeoverRequest): LateAnswerTarget | null {

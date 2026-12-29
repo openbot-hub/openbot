@@ -3051,10 +3051,24 @@ try {
     chat.clearForTurn(THREAD, "stopped-7", false);
     assert.equal(lateAnswers.length, 3, "a stopped turn got a late answer");
 
-    const noLateAnswer = stoppedRegistry(false);
-    await submit("stopped-8", { registry: noLateAnswer });
-    noLateAnswer.clearForTurn(THREAD, "stopped-8", true);
-    assert.equal(open(noLateAnswer).length, 0, "a chat that takes no late answer kept the card");
+    const channel = stoppedRegistry(false);
+    const shownInChannel = cards.length;
+    const channelCall = submit("stopped-8", { registry: channel });
+    await cardOrAnswer(channelCall, () => cards.length, shownInChannel);
+    const early = await Promise.race([
+      channelCall.then(() => "answered"),
+      new Promise((done) => setTimeout(() => done("waiting"), DEADLINE_MS * 2)),
+    ]);
+    assert.equal(early, "waiting", "a chat that takes no late answer let the turn end while the user signs in");
+    assert.equal(open(channel).length, 1, "the card closed before the user signed in");
+    await respond("complete", channel);
+    const channelDone = await channelCall;
+    assert.equal(channelDone.status, "completed");
+    assert.match(channelDone.secureInput ?? "", /Authentication submit button is not ready\./u);
+    const channelWaiting = await submit("stopped-11", { registry: channel, answerBeforeMs: DEADLINE_MS });
+    assert.equal(channelWaiting.status, "waiting");
+    assert.match(channelWaiting.secureInput ?? "", /Authentication submit button is not ready\./u);
+    channel.clearForTurn(THREAD, "stopped-11", false);
 
     const shown = cards.length;
     const helper = submit("stopped-9", { subagent: true });
