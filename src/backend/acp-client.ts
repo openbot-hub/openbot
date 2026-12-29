@@ -4751,6 +4751,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         );
         return;
       }
+      if (!turn.stopped && transport && this.#flavor.refusesUntilRestart?.(failure)) thread.needsResume = true;
       yield* this.#completeTurn(thread, turn, turn.stopped ? "interrupted" : "failed", turn.stopped ? null : failure);
       if (!turn.stopped && !transport) {
         if (this.#flavor.refusesUntilRestart?.(failure))

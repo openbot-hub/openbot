@@ -3236,15 +3236,16 @@ exits, the router exits, and every custom agent restarts. When a model list proc
 next list starts another.
 
 A custom agent whose command is `copilot` runs each session in a process of its own
-(`sessionProcesses`), as Mistral does (#32571). Copilot CLI 1.0.127 refuses `session/load` with
-"Session <id> is already loaded" while its process still holds the session: after a stalled turn
-whose prompt Copilot did not end, and after an idle release whose `session/close` failed. With a
-process for each session, the reopen stops that process and loads the session in a new one, and the
-other Copilot chats keep their processes. Each open Copilot chat costs one process (not measured for
-Copilot) and one process start on each new or reopened chat; `ACP_IDLE_SESSION_LIMIT` keeps one idle
-session open. `scripts/copilot-held-session-e2e.ts` drives a fake Copilot with this refusal. Not
-confirmed with a real Copilot: that a new process loads a session that a stopped process held, and
-that stopping `copilot` on Windows also ends its child processes.
+(`sessionProcesses`), as Mistral does (#32571). Copilot refuses `session/load` with "Session <id> is
+already loaded" (code -32602) while its process holds the session. In a shared process, a model or
+effort setting that failed after the load left the session open in Copilot, and each later message
+got this refusal until OpenBot restarted. With a process for each session, a failed opening, an idle
+release and a reopen stop that process, and a new one loads the session with its history. Checked
+with Copilot CLI 1.0.127 and 1.0.129 on Linux; not checked on Windows. Each open Copilot chat costs
+one process, and opening a saved chat takes about 1 second instead of 0.5 seconds.
+`ACP_IDLE_SESSION_LIMIT` keeps one idle session open. After an error that a process gives until it
+restarts (`refusesUntilRestart`), the next message of that chat gets a new process.
+`scripts/acp-flavor-e2e.ts` checks these cases.
 
 `src/main/custom-agent-store.ts` keeps `custom-agents.json`: env names in plain text and all env
 values in one `safeStorage` ciphertext. `list()` returns summaries; only the backend gets the
