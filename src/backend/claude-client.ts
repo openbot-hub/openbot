@@ -5977,7 +5977,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     }
     this.#speakText(runtime, turn, "", true);
     const reply = shownReplyText(runtime, finalReplyText(turn));
-    const onlyNotice = turn.unprompted && status === "completed" && !reply && turn.text.trim() !== "";
+    const tookMessage = turn.messageIds.size > 0 || turn.followUpSteers.size > 0;
+    const onlyNotice = turn.unprompted && !tookMessage && status === "completed" && !reply && turn.text.trim() !== "";
     this.emit("notification", {
       method: "item/completed",
       params: {

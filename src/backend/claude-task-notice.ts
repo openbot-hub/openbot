@@ -12,7 +12,7 @@ const HOOK_TEXT = "UserPromptSubmit hook additional context:";
 const NOTICE_START =
   /(?:<system-reminder>\s*)?(?:(?<=^[ \t]*)[Ss]ystem:?\s*)?\[SYSTEM NOTIFICATION - NOT USER INPUT\]\s*(?:This is an automated background-task event[^<]{0,1500})?<task-notification>|(?<=^[ \t]*)(?:<system-reminder>\s*)?<task-notification>/gmu;
 const NOTICE_REST =
-  /^\s*(?:(?:Read the output file to retrieve the result|Full transcript available at): [^\r\n<]+\s*)?(?:<\/system-reminder>\s*)?(?:(?:<system-reminder>\s*)?UserPromptSubmit hook additional context:\s*<openbot_reply_language>[\s\S]*?<\/openbot_reply_language>(?:\s*<\/system-reminder>)?)?/u;
+  /^(?:\s*(?:Read the output file to retrieve the result|Full transcript available at): [^\r\n<]+)?(?:\s*<\/system-reminder>)?(?:\s*(?:<system-reminder>\s*)?UserPromptSubmit hook additional context:\s*<openbot_reply_language>[\s\S]*?<\/openbot_reply_language>(?:\s*<\/system-reminder>)?)?/u;
 const BLANK_LINES = /^(?:[ \t]*\r?\n)*/u;
 const OPEN_NOTICE =
   /(?:(?<=^[ \t]*)[Ss]ystem:?\s*)?\[SYSTEM NOTIFICATION - NOT USER INPUT\]|<system-reminder>|(?<=^[ \t]*)<task-notification>/gmu;
@@ -87,7 +87,8 @@ function settledLength(text: string): number {
   const last = notices.at(-1);
   const from = last?.end ?? 0;
   const rest = text.slice(from);
-  if (last && (!rest || REST_STARTS.some((start) => start.startsWith(rest) || rest.startsWith(start))))
+  const next = rest.trimStart();
+  if (last && (!next || REST_STARTS.some((start) => start.startsWith(next) || next.startsWith(start))))
     return last.start;
   const before = shown.slice(0, shown.length - rest.length);
   for (const { index } of text.matchAll(OPEN_NOTICE))
