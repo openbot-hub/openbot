@@ -225,7 +225,14 @@ async function longTurnsAfterCompactions() {
     { name: "Shrinks", first: TOKENS_AFTER_REPLY, ends: LONG_TURN_ENDS, releases: false, compactions: 3, notices: 0 },
     { name: "Released", first: TOKENS_AFTER_REPLY, ends: LONG_TURN_ENDS, releases: true, compactions: 3, notices: 0 },
     { name: "Stays-full", first: null, ends: LONG_TURN_ENDS, releases: false, compactions: 2, notices: 1 },
-    { name: "Pi-compacts", first: FULL_TOKENS, ends: ["unknown"], releases: true, compactions: 0, notices: 0 },
+    {
+      name: "Pi-compacts",
+      first: FULL_TOKENS,
+      ends: ["unknown", "unknown"],
+      releases: true,
+      compactions: 0,
+      notices: 0,
+    },
   ];
   for (const { name, first, ends, releases, compactions, notices } of cases) {
     setContextTokens(TOKENS_AFTER_REPLY);
