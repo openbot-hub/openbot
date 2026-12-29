@@ -22,7 +22,10 @@ export function ServerBackgroundCompactionSetting(
     serverId: () => props.serverId,
     status: () => null,
     read: async (serverId) => (await calls().getBackgroundCompaction(serverId)).enabled,
-    save: async (enabled, serverId) => (await calls().setBackgroundCompaction(enabled, serverId)).enabled,
+    save: (serverId) => {
+      const host = calls();
+      return async (enabled) => (await host.setBackgroundCompaction(enabled, serverId)).enabled;
+    },
     loadFailed: () => t("server.settings.backgroundCompactionLoadFailed"),
     shows: (enabled) => enabled,
   });

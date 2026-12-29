@@ -32,7 +32,8 @@ export function ServerBrowsingMemorySetting(
 
   function change(enabled: boolean): void {
     if (!settings()) return;
-    choice.choose(enabled, () => save("browsingMemory", (serverId) => calls().setBrowsingMemory(enabled, serverId)));
+    const host = calls();
+    choice.choose(enabled, () => save("browsingMemory", (serverId) => host.setBrowsingMemory(enabled, serverId)));
   }
 
   return (

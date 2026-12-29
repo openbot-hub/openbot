@@ -87,10 +87,11 @@ export function ServerSharedInstructionsSetting(
 
   function store(build: (current: HostSharedInstructions) => HostSharedInstructions): Promise<boolean> {
     const serverId = props.serverId;
+    const host = calls();
     return props.run("sharedInstructions", async () => {
       const current = newest.get(serverId);
       if (!current) return;
-      const stored = await calls().setSharedInstructions(build(current), serverId);
+      const stored = await host.setSharedInstructions(build(current), serverId);
       newest.set(serverId, stored);
       if (untrack(() => props.serverId) !== serverId) return;
       generation += 1;

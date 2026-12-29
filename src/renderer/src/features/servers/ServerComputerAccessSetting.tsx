@@ -96,14 +96,15 @@ export function ServerComputerAccessSetting(
 
   function save(change: Partial<ComputerAccessSetting>): Promise<boolean> {
     const serverId = props.serverId;
+    const calls = props.calls;
     generation += 1;
     return props.run("computerAccess", async () => {
       const current = newest.get(serverId);
       if (!current) return;
       const next = { ...current, ...change };
-      await props.calls.setComputerAccess(next, serverId);
+      await calls.setComputerAccess(next, serverId);
       keep(serverId, next);
-      keep(serverId, await props.calls.getComputerAccess(serverId));
+      keep(serverId, await calls.getComputerAccess(serverId));
     });
   }
 

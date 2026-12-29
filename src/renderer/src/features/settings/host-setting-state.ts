@@ -1,5 +1,6 @@
 import { useText } from "@openbot/ui/text";
-import { createEffect, createStore, untrack } from "solid-js";
+import { createEffect, createStore, onCleanup, untrack } from "solid-js";
+import { actionToast } from "../../action-toast";
 
 export interface HostSettingState<Value> {
   readonly value: Value | null;
@@ -11,7 +12,7 @@ export function createHostSetting<Value, Input>(options: {
   serverId: () => string | undefined;
   status: () => unknown;
   read: (serverId: string) => Promise<Value>;
-  save: (input: Input, serverId: string) => Promise<Value>;
+  save: (serverId: string) => (input: Input) => Promise<Value>;
   loadFailed: () => string;
   shows?: (input: Input, current: Value) => Value;
 }): {
@@ -67,6 +68,10 @@ export function createHostSetting<Value, Input>(options: {
     if (serverId !== undefined) load(serverId, current);
   });
 
+  onCleanup(() => {
+    generation += 1;
+  });
+
   let opened = false;
   createEffect(options.status, () => {
     if (!opened) {
@@ -84,6 +89,7 @@ export function createHostSetting<Value, Input>(options: {
     const shown = state.value;
     if (serverId === undefined || shown === null) return Promise.resolve();
     const request = generation;
+    const save = options.save(serverId);
     reads++;
     waiting++;
     setState((draft) => {
@@ -92,17 +98,19 @@ export function createHostSetting<Value, Input>(options: {
     });
     queue = queue.then(async () => {
       try {
-        const saved = await options.save(input, serverId);
+        const saved = await save(input);
         if (request !== generation) return;
         confirmed = saved;
         setState((draft) => {
           draft.error = null;
         });
       } catch (error) {
+        const message = errorMessage(error, t("error.provider.useChangeFailed"));
         if (request === generation)
           setState((draft) => {
-            draft.error = errorMessage(error, t("error.provider.useChangeFailed"));
+            draft.error = message;
           });
+        else actionToast.error(message);
       } finally {
         if (request === generation && --waiting === 0) {
           setState((draft) => {
@@ -130,7 +138,7 @@ export function createHostSetting<Value, Input>(options: {
       draft.error = null;
     });
     try {
-      const saved = await options.save(input, serverId);
+      const saved = await options.save(serverId)(input);
       if (request === generation) {
         confirmed = saved;
         setState((draft) => {

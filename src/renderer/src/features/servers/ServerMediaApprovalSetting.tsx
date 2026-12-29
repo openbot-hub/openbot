@@ -55,8 +55,9 @@ export function ServerMediaApprovalSetting(
 
   function save(update: MediaApprovalCreditsUpdate): Promise<boolean> {
     const serverId = props.serverId;
+    const host = calls();
     return props.run("mediaApproval", async () => {
-      await saveMediaApprovalCredits(serverId, update, calls());
+      await saveMediaApprovalCredits(serverId, update, host);
     });
   }
 
