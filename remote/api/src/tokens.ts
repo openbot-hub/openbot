@@ -4,7 +4,7 @@ import {
   createSecretKey,
   type JsonWebKey,
   type KeyObject,
-  randomBytes,
+  randomUUID,
   timingSafeEqual,
   verify as verifySignature,
 } from "node:crypto";
@@ -74,26 +74,10 @@ const MAXIMUM_TRUSTED_RESUME_TOKENS = 100_000;
 const TRUSTED_RESUME_PRUNE_SECONDS = 10;
 const FULL_TRUSTED_RESUME_PRUNE_SECONDS = 1;
 const JWKS_RELOAD_COOLDOWN_MS = 30_000;
+const JWKS_CACHE_MAX_AGE_MS = 10 * 60_000;
 const HS256_HEADER_B64 = Buffer.from('{"alg":"HS256","typ":"JWT"}').toString("base64url");
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/u;
 const ES256_HEADER_CACHE_LIMIT = 32;
-const UUID_POOL_SIZE = 4_096;
-const HEX_BYTES = Array.from({ length: 256 }, (_, value) => value.toString(16).padStart(2, "0"));
-let uuidPool = randomBytes(UUID_POOL_SIZE);
-let uuidPoolOffset = 0;
-
-function randomUuid(): string {
-  if (uuidPoolOffset + 16 > UUID_POOL_SIZE) {
-    uuidPool = randomBytes(UUID_POOL_SIZE);
-    uuidPoolOffset = 0;
-  }
-  const o = uuidPoolOffset;
-  uuidPoolOffset += 16;
-  const b = uuidPool;
-  const b6 = ((b[o + 6] ?? 0) & 0x0f) | 0x40;
-  const b8 = ((b[o + 8] ?? 0) & 0x3f) | 0x80;
-  return `${HEX_BYTES[b[o] ?? 0]}${HEX_BYTES[b[o + 1] ?? 0]}${HEX_BYTES[b[o + 2] ?? 0]}${HEX_BYTES[b[o + 3] ?? 0]}-${HEX_BYTES[b[o + 4] ?? 0]}${HEX_BYTES[b[o + 5] ?? 0]}-${HEX_BYTES[b6]}${HEX_BYTES[b[o + 7] ?? 0]}-${HEX_BYTES[b8]}${HEX_BYTES[b[o + 9] ?? 0]}-${HEX_BYTES[b[o + 10] ?? 0]}${HEX_BYTES[b[o + 11] ?? 0]}${HEX_BYTES[b[o + 12] ?? 0]}${HEX_BYTES[b[o + 13] ?? 0]}${HEX_BYTES[b[o + 14] ?? 0]}${HEX_BYTES[b[o + 15] ?? 0]}`;
-}
 function asTicketRole(value: unknown): RemoteTicketClaims["role"] | null {
   if (value === "host" || value === "owner" || value === "admin" || value === "member" || value === "peer")
     return value;
@@ -307,6 +291,7 @@ export class RemoteTokenService {
   #es256KeysByKid = new Map<string, KeyObject[]>();
   #es256HeaderCache = new Map<string, string | undefined>();
   #lastJwksReloadAt = 0;
+  #es256KeysLoadedAt = 0;
   #pendingJwksReload: Promise<void> | null = null;
   readonly #sessionSecretKey: KeyObject;
   readonly #signalId: string | null;
@@ -439,6 +424,33 @@ export class RemoteTokenService {
     return { ok: true, kid };
   }
 
+  #es256KeysStale(nowMs = Date.now()): boolean {
+    return (
+      this.#remoteTicketKey !== null &&
+      (this.#es256Keys.length === 0 || nowMs - this.#es256KeysLoadedAt >= JWKS_CACHE_MAX_AGE_MS)
+    );
+  }
+
+  #reloadRemoteJwks(remote: RemoteJWKSet): Promise<void> {
+    const active = this.#pendingJwksReload;
+    if (active) return active;
+    const nowMs = Date.now();
+    if (this.#es256Keys.length > 0 && nowMs - this.#lastJwksReloadAt < JWKS_RELOAD_COOLDOWN_MS)
+      return Promise.reject(new Error("Signature verification failed."));
+    this.#lastJwksReloadAt = nowMs;
+    const reload = (async () => {
+      await remote.reload();
+      const jwks = remote.jwks();
+      if (!jwks) throw new Error("Ticket JWKS did not load.");
+      this.#loadEs256Keys(parseJwks(JSON.stringify(jwks)));
+      this.#es256KeysLoadedAt = Date.now();
+    })().finally(() => {
+      if (this.#pendingJwksReload === reload) this.#pendingJwksReload = null;
+    });
+    this.#pendingJwksReload = reload;
+    return reload;
+  }
+
   #verifyEs256Jwt(
     token: string,
     audience: string,
@@ -452,32 +464,18 @@ export class RemoteTokenService {
     const kid = parsedHeader.kid;
     const signatureBytes = Buffer.from(parts.signatureB64, "base64url");
     if (signatureBytes.length !== 64) return Effect.fail(new RemoteTokenError({ message: "Invalid ES256 signature." }));
-    try {
-      const verified = this.#verifyEs256Local(parts, kid, signatureBytes, audience, now, requiredClaims);
-      if (verified) return Effect.succeed(verified);
-    } catch (error) {
-      return Effect.fail(tokenError(error));
-    }
     const remote = this.#remoteTicketKey;
+    if (!this.#es256KeysStale()) {
+      try {
+        const verified = this.#verifyEs256Local(parts, kid, signatureBytes, audience, now, requiredClaims);
+        if (verified) return Effect.succeed(verified);
+      } catch (error) {
+        return Effect.fail(tokenError(error));
+      }
+    }
     if (!remote) return Effect.fail(new RemoteTokenError({ message: "Signature verification failed." }));
     return tokenCall(async () => {
-      let reload = this.#pendingJwksReload;
-      if (!reload) {
-        const nowMs = Date.now();
-        if (this.#es256Keys.length > 0 && nowMs - this.#lastJwksReloadAt < JWKS_RELOAD_COOLDOWN_MS)
-          throw new Error("Signature verification failed.");
-        this.#lastJwksReloadAt = nowMs;
-        reload = (async () => {
-          await remote.reload();
-          const jwks = remote.jwks();
-          if (!jwks) throw new Error("Ticket JWKS did not load.");
-          this.#loadEs256Keys(parseJwks(JSON.stringify(jwks)));
-        })().finally(() => {
-          if (this.#pendingJwksReload === reload) this.#pendingJwksReload = null;
-        });
-        this.#pendingJwksReload = reload;
-      }
-      await reload;
+      await this.#reloadRemoteJwks(remote);
       const verified = this.#verifyEs256Local(parts, kid, signatureBytes, audience, now, requiredClaims);
       if (!verified) throw new Error("Signature verification failed.");
       return verified;
@@ -524,7 +522,9 @@ export class RemoteTokenService {
       if (!jwks) return yield* new RemoteTokenError({ message: "Ticket JWKS did not load." });
       const parsed = yield* tokenDecode(() => parseJwks(JSON.stringify(jwks)));
       this.#loadEs256Keys(parsed);
-      this.#lastJwksReloadAt = Date.now();
+      const loadedAt = Date.now();
+      this.#es256KeysLoadedAt = loadedAt;
+      this.#lastJwksReloadAt = loadedAt;
     }),
   );
 
@@ -532,6 +532,7 @@ export class RemoteTokenService {
     token: string,
     now = new Date(),
   ): { ok: true; claims: RemoteTicketClaims } | { ok: false; error: RemoteTokenError } | "async" {
+    if (this.#es256KeysStale()) return "async";
     const parts = splitCompactJwt(token);
     if (!parts) return { ok: false, error: new RemoteTokenError({ message: "Invalid compact JWS." }) };
     const parsedHeader = this.#parseEs256HeaderKid(parts.headerB64);
@@ -562,7 +563,7 @@ export class RemoteTokenService {
   }
 
   issueResumeTokenSync(claims: RemoteTicketClaims, nowSeconds = Math.floor(Date.now() / 1_000)): string {
-    const jti = randomUuid();
+    const jti = randomUUID();
     const expiresAt = Math.min(claims.sessionExpiresAt, nowSeconds + RESUME_TTL_SECONDS);
     const token = this.#signHs256Jwt({
       ...sessionClaims(claims),
@@ -736,19 +737,7 @@ export class RemoteTokenService {
 
   readonly issueResumeToken = Effect.fn("RemoteTokens.issueResumeToken")(
     (claims: RemoteTicketClaims, nowSeconds = Math.floor(Date.now() / 1_000)) =>
-      tokenDecode(() => {
-        const jti = randomUuid();
-        const expiresAt = Math.min(claims.sessionExpiresAt, nowSeconds + RESUME_TTL_SECONDS);
-        const token = this.#signHs256Jwt({
-          ...sessionClaims(claims),
-          jti,
-          iat: nowSeconds,
-          aud: RESUME_AUDIENCE,
-          exp: expiresAt,
-        });
-        this.#trustResumeToken({ ...claims, jti, iat: nowSeconds, exp: expiresAt });
-        return token;
-      }),
+      tokenDecode(() => this.issueResumeTokenSync(claims, nowSeconds)),
   );
 
   readonly issueIngressResumeToken = Effect.fn("RemoteTokens.issueIngressResumeToken")(
@@ -758,7 +747,7 @@ export class RemoteTokenService {
         const token = this.#signHs256Jwt({
           ...sessionClaims(claims),
           routes,
-          jti: randomUuid(),
+          jti: randomUUID(),
           iat: nowSeconds,
           aud: INGRESS_RESUME_AUDIENCE,
           exp: expiresAt,
@@ -920,22 +909,7 @@ export class RemoteTokenService {
       for (let second = this.#earliestTrustedExpirySecond; second <= nowSeconds; second += 1) {
         const bucket = this.#trustedByExpirySecond.get(second);
         if (!bucket) continue;
-        this.#trustedByExpirySecond.delete(second);
-        for (const jti of bucket) {
-          const existing = this.#trustedResumeTokens.get(jti);
-          if (!existing) continue;
-          this.#trustedResumeTokens.delete(jti);
-          const byHost = this.#trustedResumeTokensByHost.get(existing.hostId);
-          if (byHost) {
-            byHost.delete(jti);
-            if (byHost.size === 0) this.#trustedResumeTokensByHost.delete(existing.hostId);
-          }
-          const bySession = this.#trustedResumeTokensBySession.get(existing.sessionId);
-          if (bySession) {
-            bySession.delete(jti);
-            if (bySession.size === 0) this.#trustedResumeTokensBySession.delete(existing.sessionId);
-          }
-        }
+        for (const jti of bucket) this.#deleteTrustedResumeToken(jti);
       }
       this.#earliestTrustedExpirySecond =
         this.#trustedResumeTokens.size === 0 ? Number.POSITIVE_INFINITY : nowSeconds + 1;
@@ -944,22 +918,7 @@ export class RemoteTokenService {
     let nextEarliest = Number.POSITIVE_INFINITY;
     for (const [second, bucket] of this.#trustedByExpirySecond) {
       if (second <= nowSeconds) {
-        this.#trustedByExpirySecond.delete(second);
-        for (const jti of bucket) {
-          const existing = this.#trustedResumeTokens.get(jti);
-          if (!existing) continue;
-          this.#trustedResumeTokens.delete(jti);
-          const byHost = this.#trustedResumeTokensByHost.get(existing.hostId);
-          if (byHost) {
-            byHost.delete(jti);
-            if (byHost.size === 0) this.#trustedResumeTokensByHost.delete(existing.hostId);
-          }
-          const bySession = this.#trustedResumeTokensBySession.get(existing.sessionId);
-          if (bySession) {
-            bySession.delete(jti);
-            if (bySession.size === 0) this.#trustedResumeTokensBySession.delete(existing.sessionId);
-          }
-        }
+        for (const jti of bucket) this.#deleteTrustedResumeToken(jti);
       } else if (second < nextEarliest) {
         nextEarliest = second;
       }
@@ -1112,7 +1071,7 @@ export class TelegramFileTokens {
     return signGrant(this.#uploadKey, {
       ...grant,
       exp: nowSeconds + TELEGRAM_FILE_TOKEN_TTL_SECONDS,
-      nonce: randomUuid(),
+      nonce: randomUUID(),
     });
   }
 

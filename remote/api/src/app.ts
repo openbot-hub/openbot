@@ -953,6 +953,7 @@ export function createRemoteApiApp(
         hostname: listenOptions.hostname,
         port: listenOptions.port,
         reusePort: listenOptions.reusePort,
+        idleTimeout: 120,
         ...(listenOptions.tls ? { tls: listenOptions.tls } : {}),
         routes: {
           "/health/ready": {
