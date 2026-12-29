@@ -127,7 +127,8 @@ restricted form above sets it for every command and never changes the default
 7. When `git diff --name-only origin/main...HEAD` lists a file in
    `.github/workflows/`, the account must have workflow write access. A normal
    token must list the `workflow` scope in `gh auth status`. A restricted token
-   must have the equivalent Actions permission selected when it was created.
+   must have the `Workflows` permission selected with read and write access
+   when it was created.
 8. Get `<email>`, the public address of the account. Do not use a private
    address: `<use-account> gh api users/<account> --jq '"\(.id)+\(.login)@users.noreply.github.com"'`.
 
@@ -176,7 +177,7 @@ Tell the user to create a fine-grained personal access token at
 - `Checks` has read access when the skill must verify CI.
 - `Issues` has read and write access when the skill must create issues.
 - `Metadata` has read access, which GitHub may grant automatically.
-- Workflow write access is selected only when the branch changes workflow files.
+- `Workflows` has read and write access only when the branch changes workflow files.
 
 3. Use `request_secret` to receive the token. Pass it directly through standard
 input to this command. Never put it in chat, a shell variable, a file, or a log:
@@ -229,12 +230,21 @@ a commit has another person as its author, keep it and name it in the report.
    - When it succeeds, HEAD has commits that are not on GitHub. Continue only when
      the user asked to push them. If not, list them with
      `git log --oneline <remote-sha>..HEAD`, and ask before you push them.
-3. List the commits: `git log --format='%h %an <%ae>' origin/main..HEAD`. When
+3. When the account uses a restricted token and the branch exists on GitHub, test
+   the token with this non-mutating push. Stop when it fails. This checks the
+   token's write permission before the author rewrite:
+
+```
+<use-account> git -c credential.helper= -c credential.helper='!gh auth git-credential' \
+  push --dry-run --force-with-lease=refs/heads/<branch>:<remote-sha> \
+  https://github.com/openbot-hub/openbot.git HEAD:refs/heads/<branch>
+```
+4. List the commits: `git log --format='%h %an <%ae>' origin/main..HEAD`. When
    `<account>` is already the author of each commit of the developer, go to
    Step 3. The developer can have more than one address in this list: write down
    each one. When you are not sure that an address is theirs, ask.
-4. Write down `<old-sha>`: `git rev-parse HEAD`.
-5. Rewrite the author. The files, the messages and the committer do not change,
+5. Write down `<old-sha>`: `git rev-parse HEAD`.
+6. Rewrite the author. The files, the messages and the committer do not change,
    and merge commits stay:
 
 ```
@@ -245,7 +255,7 @@ FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f --env-filter '
   esac' origin/main..HEAD
 ```
 
-6. List the commits again: no address of the developer remains. Then compare the
+7. List the commits again: no address of the developer remains. Then compare the
    two histories. This command must print nothing:
 
 ```
@@ -253,7 +263,7 @@ diff <(git log --format='%T %B' origin/main..<old-sha>) <(git log --format='%T %
 ```
 
    If not, run `git reset --keep <old-sha>` and stop.
-7. When the branch is on GitHub, push it with a lease:
+8. When the branch is on GitHub, push it with a lease:
 
 ```
 <use-account> git -c credential.helper= -c credential.helper='!gh auth git-credential' \
@@ -282,9 +292,10 @@ Auth for <branch>: fine-grained token. Target repository access verified for ope
 2. When the branch has an open pull request with auto-merge on, turn it off:
    `<use-account> gh pr merge <pr> --disable-auto`. If not, GitHub can merge it
    before the approval.
-3. Older versions of this skill kept a token in `~/.config/gh-merge-as/<account>`
-   and `~/.config/gh-merge-as-<branch>`, with `-` for each `/` in the branch name.
-   Delete these two folders when they exist.
+3. Older versions of this skill kept a branch-specific token in
+   `~/.config/gh-merge-as-<branch>`, with `-` for each `/` in the branch name.
+   Delete this old branch-specific folder when it exists. Keep the restricted
+   account folder because it holds the active token.
 
 Stop here and give the report. Do not approve the pull request and do not merge
 it.
@@ -512,14 +523,13 @@ Do this only for `/merge-as logout`, or when the user asks to sign out:
    other account in `gh` and in the folder names of `~/.config/gh-merge-as/`. When
    there is more than one, ask. When it is `<default>`, stop: other sessions use
    it.
-2. When the account has a restricted folder, remove that folder. Do not run
-   `gh auth logout` for it. Otherwise, when `gh auth status` lists the account,
-   run `gh auth logout --hostname github.com --user <account>`. Always give
-   `--user`.
+2. When the account has a restricted folder, remove that folder. When
+   `gh auth status` lists the account, also run `gh auth logout --hostname
+   github.com --user <account>`. Always give `--user`.
 3. For a normal `gh` sign-in, `gh api user --jq .login` must still print
    `<default>`, and `gh auth token --user <account>` must fail. For a restricted
-   sign-in, `GH_CONFIG_DIR=<folder> gh auth token --hostname github.com` must
-   fail. Do not print token output. If a check fails, tell the user.
+   sign-in, `<folder>` must not exist. Do not print token output. If a check
+   fails, tell the user.
 4. Delete the account and `Auth for` lines in `TASKS.md` when they name this
    account. Also delete them when the user says to use `<default>`. Always
    delete the two folders of Step 3, item 3, also when `gh` did not list the
