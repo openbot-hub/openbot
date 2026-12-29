@@ -15,6 +15,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result } from "effect";
 import { z } from "zod";
 import type { ToolApprovalDecision } from "./attention-registry";
+import { isNearId } from "./near-id";
 import { ToolOperationFailed, toolStep } from "./tool-operation";
 
 const sourcePath = z.string().min(1).max(INPUT_LIMITS.path);
@@ -246,7 +247,53 @@ const withSkillEdits = Effect.fn("SkillTools.withEdits")(function* <A>(input: {
   return yield* run(true);
 });
 
-export const runLocalSkillTool = Effect.fn("SkillTools.run")(function* (
+const LIBRARY_SKILL_TOOLS: ReadonlySet<string> = new Set(["read_local_skill", "revise_skill", "install_local_skill"]);
+const INSTALLED_SKILL_TOOLS: ReadonlySet<string> = new Set(["set_skill_enabled", "uninstall_skill"]);
+
+const knownSkills = Effect.fn("SkillTools.known")(function* (
+  api: LocalSkillTools,
+  tool: string,
+  target: () => string,
+): Effect.fn.Return<{ id: string; name: string }[], ToolOperationFailed> {
+  if (LIBRARY_SKILL_TOOLS.has(tool)) return (yield* api.list()).skills;
+  if (!INSTALLED_SKILL_TOOLS.has(tool)) return [];
+  const installed = yield* api.listInstalled(yield* toolStep(target));
+  return installed.map((skill) => ({ id: skill.skillId, name: skill.name }));
+});
+
+const nameNearSkill = Effect.fn("SkillTools.nameNear")(function* (
+  api: LocalSkillTools,
+  tool: string,
+  args: unknown,
+  targetAgent: (agentId: string | undefined) => string,
+  failure: ToolOperationFailed,
+): Effect.fn.Return<never, ToolOperationFailed> {
+  if (!isDynamicRecord(args) || typeof args.skillId !== "string") return yield* failure;
+  const { agentId, skillId: id } = args;
+  const target = () => targetAgent(typeof agentId === "string" ? agentId : undefined);
+  const known = yield* knownSkills(api, tool, target).pipe(Effect.orElseSucceed(() => []));
+  if (known.some((skill) => skill.id === id)) return yield* failure;
+  const [near, ...others] = known.filter((skill) => LOCAL_SKILL_ID.test(skill.id) && isNearId(id, skill.id));
+  if (!near || others.length > 0) return yield* failure;
+  return yield* new ToolOperationFailed({
+    cause: new Error(sourceText("error.skill.localIdNear", { id, name: JSON.stringify(near.name), nearId: near.id })),
+  });
+});
+
+export const runLocalSkillTool = (
+  api: LocalSkillTools,
+  agentId: string,
+  tool: string,
+  args: unknown,
+  targetAgent: (agentId: string | undefined) => string,
+  onChanged?: (event: SkillConversationEvent) => void,
+  askAboutEdits?: AskAboutSkillEdits,
+) =>
+  runSkillTool(api, agentId, tool, args, targetAgent, onChanged, askAboutEdits).pipe(
+    Effect.catch((failure) => nameNearSkill(api, tool, args, targetAgent, failure)),
+  );
+
+const runSkillTool = Effect.fn("SkillTools.run")(function* (
   api: LocalSkillTools,
   agentId: string,
   tool: string,
