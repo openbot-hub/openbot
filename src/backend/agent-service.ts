@@ -2326,6 +2326,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       noteVaultChange: (agentId, threadId, turnId, text) => this.#tools.postVaultNote(agentId, threadId, turnId, text),
       personAnsweredPrompt: (requestId, answers) => this.#teammateQuestions.answeredByPerson(requestId, answers),
       promptDetached: (requestId) => this.#teammateQuestions.detached(requestId),
+      asksTeammate: (requestId) => this.#teammateQuestions.asksRequester(requestId),
       apiKeys: options.agentApiKeys ?? null,
       codexSubagentParent: (...args) => this.#turn.codexSubagentParent(...args),
       lateAnswerTarget: (agentId, publicThreadId) => {
@@ -3274,6 +3275,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         restartWakeNote: (threadId) => this.#restartStops.wakeNote(threadId),
         isStopping: () => this.#stopping,
         isDeleting: (agentId) => this.#removal.deleting().has(agentId),
+        reportBriefs: (agentId) => this.#tasks.reportBriefs(agentId),
         servesModel: (model, provider, configRevision) => this.#endpoints.servesClient(model, provider, configRevision),
         requeueChannelDelivery: (deliveryId, continueWork, backupWait) =>
           this.channels.requeueForLimit(deliveryId, continueWork, backupWait),
@@ -3425,12 +3427,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       reply: (agentId, deliveryId) => this.#liveVoiceReply(agentId, deliveryId),
       turn: (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.turnId ?? null,
       questions: (agentId, turnId, requestId) => this.#attention.speakableQuestions(agentId, turnId, requestId),
+      waitingApprovals: (agentId, taskId) => this.#waitingApprovalsInCall(agentId, taskId),
       queued: (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.status === "queued",
       queueNoticeDelay: Effect.sleep(2_000),
       busy: (agentId, taskId) => this.#drain.busyWithOtherWork(agentId, taskId),
       answer: (agentId, threadId, turnId, taskId) => {
-        const calledThreadId = taskId === null ? this.#store.get(agentId)?.threadId : this.#tasks.threadId(taskId);
-        if (calledThreadId !== threadId) return null;
+        if (this.#calledThreadId(agentId, taskId) !== threadId) return null;
         return this.#turnAnswer(agentId, turnId, taskId === null ? undefined : threadId);
       },
       summarize: (agentId, prompt) => this.#liveVoiceSummary(agentId, prompt),
@@ -3458,6 +3460,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       earlierTurns: (deliveryId) => this.#mailbox.earlierTurnIds(deliveryId),
       answer: (agentId, turnId) => this.#turnAnswer(agentId, turnId),
       turn: (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.turnId ?? null,
+      waitingApprovals: (agentId, taskId) => this.#waitingApprovalsInCall(agentId, taskId),
       emit: (event, memberId) => this.emit("geminiLive", event, memberId),
       redact: (text) => this.#mcp.redact(text),
       ...(options.geminiLiveFetch ? { fetch: options.geminiLiveFetch } : {}),
@@ -3524,6 +3527,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#steerAgentMessage(recipientAgentId, deliveryId, false).pipe(Effect.asVoid),
         dropRefusedSession: (agentId, externalThreadId, failedTurnImages, refusedFiles) =>
           this.#threads.dropRefusedProviderSession(agentId, externalThreadId, failedTurnImages, refusedFiles),
+        restoreHandoff: (externalThreadId, sent, note) => this.#threads.restoreHandoff(externalThreadId, sent, note),
         forgetKeptToolPromises: (agentId, externalThreadId) => {
           Effect.runFork(
             this.#threads
@@ -4357,9 +4361,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     Effect.runFork(
       this.#teammateQuestions.opened(requestId).pipe(
         Effect.catchCause((cause) =>
-          Effect.sync(() =>
-            logger.warn("A teammate question did not reach the requester.", { agentId, error: toLogValue(cause) }),
-          ),
+          Effect.sync(() => {
+            logger.warn("A teammate question did not reach the requester.", { agentId, error: toLogValue(cause) });
+            this.#attention.teammateNotAsked(requestId);
+          }),
         ),
         Effect.forkIn(this.#scope),
       ),
@@ -6321,7 +6326,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #offeredToStart(model: AgentModelOption, accountId: string | null = null): boolean {
-    return !this.#usageLimits.offersNoMore({ provider: model.provider, accountId, model: model.id });
+    return (
+      model.listing !== "kept" &&
+      !this.#usageLimits.offersNoMore({ provider: model.provider, accountId, model: model.id })
+    );
   }
 
   #startingChoice(): ModelChoice | null {
@@ -10957,6 +10965,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
   }).bind(this);
 
+  #calledThreadId(agentId: string, taskId: string | null): string | null {
+    return (taskId === null ? this.#store.get(agentId)?.threadId : this.#tasks.threadId(taskId)) ?? null;
+  }
+
+  #waitingApprovalsInCall(agentId: string, taskId: string | null): (string | number)[] {
+    const threadId = this.#calledThreadId(agentId, taskId);
+    return threadId === null ? [] : this.#attention.waitingApprovalsInThread(agentId, threadId);
+  }
+
   #liveVoiceReply(agentId: string, deliveryId: string): LiveVoiceReply | null {
     const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
     if (!delivery) return { success: false, text: "The user removed the request." };
@@ -13592,7 +13609,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const accountId = current.providerAccountId;
     const backups = (agent.backupModels?.order ?? []).map((choice) => agentModelChoice(choice));
     const sameProvider = this.agentModels(agent)
-      .filter((option) => option.provider === current.provider && option.listing !== "older")
+      .filter(
+        (option) => option.provider === current.provider && option.listing !== "older" && option.listing !== "kept",
+      )
       .map(
         (option): AgentModelChoice => ({
           provider: option.provider,

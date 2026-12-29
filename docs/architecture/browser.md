@@ -982,7 +982,7 @@ it.
 | Not shown, 15 s after the turn of its agent ends | Frozen in the same way, if no chat that owns or shares the tab runs a turn and its page sent no data in these 15 s. |
 | Idle 15 min (5 min when memory is low) | Stays open, but its page unloads and its renderer process ends. The page first runs its own `beforeunload`, so a site such as Discord can save its sign-in. The next use loads the page again. A tab that a page opened does not unload. Its opener can sleep after the last linked popup closes. |
 | Close the selected tab while the browser is hidden | The replacement stays asleep until a person shows it or an agent uses it. |
-| Agent tab idle 1 hour while no chat of its agent runs | Closes, and the agent learns why on its next call. A tab that a person opened, a tab that an agent opened with `open` `keep: true` (for a page that the user wants to see), the shown tab, and a tab with typed text, picked upload files, a dialog, a teach recording or a sign-in takeover stay. At the tab limit, the least recently used tab that may close this way closes after 2 min idle. The `keep` mark is saved in the state file (`kept`). |
+| Agent tab idle 1 hour while no chat of its agent runs | Closes, and the agent learns why on its next call. A tab that a person opened, a tab that an agent opened with `open` `keep: true` (for a page that the user wants to see), the shown tab, and a tab with typed, pasted or dropped text, picked upload files, a dialog, a teach recording or a sign-in takeover stay. At the tab limit, the least recently used tab that may close this way closes after 2 min idle. The `keep` mark is saved in the state file (`kept`). |
 | More than 3 idle tabs loaded | The least recently used ones beyond 3 sleep as above once they are idle for 2 min. A tab in use (shown to a person, busy, held, recording, playing audio, or with a secret) does not count. |
 | Agent deleted | That agent's tabs are closed, including a legacy tab holding only its thread id. Its own browser session is cleared. |
 | Browser profile changed | That agent's tabs are closed. Its next tab opens in the profile it chose. Both profiles keep their data. |
@@ -1371,6 +1371,9 @@ the reason why the entry stopped, and also says that the user finished the step 
 another page. The host compares the tab address, without its query, from the start of the takeover and
 from "I'm done", before it loads a protected page again (`takeoverMoved`). So a reload does not count as
 a move. The address does not go to the agent, and a move does not prove that the site accepted the step.
+If the user selects "Cancel" there, the result says that OpenBot stopped first, if the tab moved, and,
+when the button was not ready, that OpenBot did not press it. It does not say that nothing was sent: a
+page can send a value without the button. The agent still must not try the step again.
 
 A password can also go to the Vault of the server that runs the agent. The local app sends
 `saveToVault` over IPC. A remote client sends the same submit on `browser-secret-vault-v1`; the

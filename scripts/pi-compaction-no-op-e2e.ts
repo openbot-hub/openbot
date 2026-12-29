@@ -284,7 +284,7 @@ try {
   setContextTokens(FULL_TOKENS);
   const compactsBefore = await logged("compact");
   const local = await createAgent("Local");
-  const windowMessage = sourceText("error.provider.opencodeContextTooSmall");
+  const windowMessage = sourceText("error.provider.contextOverflow");
   await waitForProvider("the context window message", () =>
     errors.some((error) => error.agentId === local.id && error.message === windowMessage),
   );

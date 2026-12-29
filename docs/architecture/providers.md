@@ -2827,6 +2827,14 @@ call with `cline`, as for Gemini. `CLINE_API_KEY` in the environment also signs 
 after that sign-in. `clineFreeModels` (`cline-free-models.ts`) adds the ClinePass and free models of
 Cline's public recommended-models list. Each one sets the session's `provider` option (`cline-pass`
 or `cline`) before the model, and a listed model sets the session's own provider back.
+The CLI's list is a catalog built into it, so it keeps free models that Cline ended.
+`clineRetiredFreeModels` reads Cline's public live catalog. A CLI model whose id ends in `:free` is
+retired when it is in neither that catalog nor the recommended list. Other models stay, because a paid
+model can work without an entry in the catalog. OpenBot keeps the last good catalog. It retires nothing
+before the first good read, or when `CLINE_PROVIDER` selects another provider. A retired model stays in
+the model catalog with the listing `kept`, so an agent that uses it does not move to a paid model. The
+model menus and the MCP tool `list_agent_models` show it only for an agent that uses it, and Settings,
+`list_models` and new agents do not offer it.
 `clineStatePaths` lets a confined process write `~/.cline/data` and protects the global settings,
 the MCP and connector settings, and the cron, task and connector databases there. The agents,
 skills, hooks and plugins in `~/.cline` and `~/Documents/Cline` stay read-only. Cline answers a lost
@@ -3980,6 +3988,15 @@ from the pool. `ProviderAccountPool.strategy` selects how
   account with no usage reading gets the mean room of the read accounts, or 50 when no account has a
   reading. A new agent goes to the account with the largest share. An agent with an account stays on
   it until another account has a share 1.25 times larger, so agents do not move at each reading.
+
+A ChatGPT account with a known Free plan (`PoolCandidate.freePlan`) is open to both strategies only when no
+paid account is open, because Codex gives its `image_gen` tool only to a paid plan. An account with an
+unknown plan counts as paid. The plan comes from `account/read` and Codex's `account/updated`. When a
+Codex client runs on a Free plan or an API key, the turn carries an `<openbot_picture_access>` note
+(`codexPictureAccessNote`), so the agent can say why the tool is missing. The finish check gets the same fact
+(`FinishCheckInput.picturesNeedPaidPlan`), so it does not continue a turn that waits for the choice of the user. A turn that no person
+started (`openBotNoPersonWaits`: a routine, a workflow or another agent) does not get the note, so it keeps the
+normal rule of `openbot.generate_image`.
 
 The pool moves an agent only when a message waits, so an idle agent can stay on a spent account.
 `AgentService.#agentsWithPoolRoom` tells the clients that its next message still runs: a ready member that is

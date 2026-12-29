@@ -267,8 +267,10 @@ function renameCheck(
 
 const COMPUTER_USE_NOTE = `Computer Use: action computer_tools once, then computer_use (tool, arguments); Chrome: get_browser_state (existing_profile only on request); user sees cursor and can stop you.`;
 
-const WINDOWS_COMPUTER_USE_TURN_NOTE =
-  "Win: blank Chromium capture -> bring_to_front, retry twice; foreground run_steps <=5, delay_ms <=100, else bring_to_front.";
+export const WINDOWS_WEB_PAGE_WINDOW_RULE =
+  "A msedgewebview2 window is often a page that another app shows in its own window: if a click there is refused or a reread shows no effect, take a new picture of that app's main window and, if it shows the item, click it there once by x,y (no element_token, delivery_mode foreground; allowed, do not ask), then reread.";
+
+const WINDOWS_COMPUTER_USE_TURN_NOTE = `Win: blank Chromium capture -> bring_to_front, retry twice; foreground run_steps <=5, delay_ms <=100, else bring_to_front. ${WINDOWS_WEB_PAGE_WINDOW_RULE}`;
 
 const MACOS_COMPUTER_USE_TURN_NOTE =
   "Mac: ax_window_unresolved/window_never_read -> get_window_state(include_accessibility_tree:false, include_screenshot:true).";

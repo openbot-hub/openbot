@@ -1061,7 +1061,7 @@ export class ContextCompaction {
         if (refusal === null)
           this.#emitError(
             "context_compaction_failed",
-            sourceText(tooFull ? "error.provider.opencodeContextTooSmall" : "error.backend.contextCompactionFailed"),
+            sourceText(tooFull ? "error.provider.contextOverflow" : "error.backend.contextCompactionFailed"),
             agentId,
           );
         else if (!stops) this.#emitError("context_compaction_failed", refusal.notice, agentId);

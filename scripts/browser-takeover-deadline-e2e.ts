@@ -14,7 +14,7 @@ import { AttentionRegistry, type AttentionRegistryOptions } from "../src/backend
 import { ownerCardWaitingResult, vaultRequestFormSpec } from "../src/backend/agent/prompts";
 import { DIRECT_BROWSER_TOOL_DEFINITIONS, discoverTools } from "../src/backend/agent/tool-catalog";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
-import { browserFailure } from "../src/backend/browser-effects";
+import { browserFailure, SUBMIT_BUTTON_NOT_READY } from "../src/backend/browser-effects";
 import type { AgentScriptTab, BrowserSecretOutcome, PreparedBrowserSecret } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type PasswordVault, PasswordVaultError } from "../src/backend/password-vault";
@@ -2019,8 +2019,13 @@ try {
     return answer;
   });
 
-  await step("a stopped fill that the user finished says so, and says if the tab moved on (#42843)", async () => {
-    const stoppedFill = async (target: AttentionRegistry, turnId: string, released: boolean) => {
+  await step("a stopped fill says how the user ended it, and if the tab moved on (#42843, #44351)", async () => {
+    const stoppedFill = async (
+      target: AttentionRegistry,
+      turnId: string,
+      released: boolean,
+      reason = "Authentication target changed.",
+    ) => {
       const answer = callOn(target, "submit_secret", turnId);
       if (released) {
         await answer;
@@ -2028,15 +2033,15 @@ try {
       } else while (target.runtimeAttention().pendingBrowserTakeovers.length === 0) await new Promise(setImmediate);
       const requestId = target.runtimeAttention().pendingBrowserTakeovers[0]?.requestId;
       assert(requestId !== undefined);
-      fillFailure = new Error("Secure authentication could not be completed. Authentication target changed.");
+      fillFailure = new Error(`Secure authentication could not be completed. ${reason}`);
       await runCauseEffect(
         target.respondToBrowserSecret({ requestId, agentId: AGENT, decision: "submit", secret: SECRET }),
       );
       fillFailure = undefined;
       return { answer, requestId };
     };
-    const userEnds = async (turnId: string, moved: boolean, decision: "complete" | "cancel") => {
-      const { answer, requestId } = await stoppedFill(registry, turnId, false);
+    const userEnds = async (turnId: string, moved: boolean, decision: "complete" | "cancel", reason?: string) => {
+      const { answer, requestId } = await stoppedFill(registry, turnId, false, reason);
       tabMoved = moved;
       await runCauseEffect(registry.respondToBrowserTakeover({ requestId, decision }));
       tabMoved = false;
@@ -2061,7 +2066,14 @@ try {
       pageRecovery = undefined;
       const cancelled = await userEnds("turn-cancelled", true, "cancel");
       assert.equal(cancelled.status, "cancelled");
-      assert.equal(cancelled.user, undefined, "a cancelled step was reported as finished");
+      assert.match(
+        cancelled.user ?? "",
+        /^OpenBot stopped first\. The user .*“Cancel”.*the tab moved to another page/u,
+      );
+      assert.doesNotMatch(cancelled.user ?? "", /I’m done|press the button/u, "a cancelled step has a wrong claim");
+      assert.match(cancelled.next ?? "", /^The user selected Cancel\. Do not call submit_secret/u);
+      const notReady = await userEnds("turn-cancelled-button", false, "cancel", SUBMIT_BUTTON_NOT_READY);
+      assert.match(notReady.user ?? "", /OpenBot did not press the button\..*does not prove that nothing was sent/u);
 
       const { requestId } = await stoppedFill(limited, "turn-limit-moved", true);
       tabMoved = true;
@@ -2071,11 +2083,19 @@ try {
       const lateAnswer = releasedAnswers.at(-1) ?? "";
       assert.match(lateAnswer, /the tab moved to another page/u);
       assert.match(lateAnswer, /Do not open the form again/u);
+      const lateStop = await stoppedFill(limited, "turn-limit-cancelled", true, SUBMIT_BUTTON_NOT_READY);
+      await runCauseEffect(limited.respondToBrowserTakeover({ requestId: lateStop.requestId, decision: "cancel" }));
+      assert.equal(releasedAnswers.length, late + 2, "the late cancel did not reach the agent once");
+      const lateCancel = releasedAnswers.at(-1) ?? "";
+      assert.match(lateCancel, /OpenBot did not press the button\..*the tab moved to another page/u);
+      assert.doesNotMatch(lateCancel, /I’m done|"next"/u, "a late cancel was reported as finished");
       assert(
-        !JSON.stringify([moved, stayed, cleared, loading, cancelled, lateAnswer]).includes(SECRET),
+        !JSON.stringify([moved, stayed, cleared, loading, cancelled, notReady, lateAnswer, lateCancel]).includes(
+          SECRET,
+        ),
         "the agent got the secret",
       );
-      return { moved, stayed, cleared, loading, cancelled, lateAnswer };
+      return { moved, stayed, cleared, loading, cancelled, notReady, lateAnswer, lateCancel };
     } finally {
       fillFailure = undefined;
       pageRecovery = undefined;

@@ -18,6 +18,7 @@ import type {
 import type { AppTextKey } from "@openbot/i18n";
 import { isAgentTaskListed, plainTaskTitle, taskApproval } from "@openbot/team-client/agent-tasks";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
+import type { WholeApprovalControls } from "@openbot/team-client/whole-approval-reads";
 import { Input } from "@openbot/ui";
 import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
 import type { AgentTaskWait } from "@openbot/ui/features/conversation/AgentTasks";
@@ -130,6 +131,7 @@ interface TasksViewProps {
   approvals: readonly AgentApproval[];
   onRespondApproval: (approval: AgentApproval, decision: "accept" | "decline") => Promise<boolean>;
   mediaApproval?: MediaApprovalControls | undefined;
+  wholeApproval?: WholeApprovalControls | undefined;
   approvalCard?: ((approval: AgentApproval) => JSX.Element | undefined) | undefined;
   taskReadHandler?: AgentTasks["taskReadHandler"] | undefined;
   waitsForAnswer?: ((task: AgentTask) => boolean) | undefined;
@@ -976,6 +978,7 @@ export function TasksView(props: TasksViewProps) {
               downloads={props.downloads}
               approval={approval()}
               media={props.mediaApproval}
+              wholeApproval={props.wholeApproval}
               approvalCard={props.approvalCard}
               onRespondApproval={async (decision) => {
                 const current = approval();

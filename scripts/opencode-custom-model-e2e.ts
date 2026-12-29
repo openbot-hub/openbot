@@ -293,6 +293,16 @@ const answeredFailures = [
   },
   { id: "dns-400", status: 400, message: UPSTREAM_DNS_FAILURE },
 ] as const;
+const OVERFLOW_PATH = "/overflow/v1";
+const OVERFLOW_REFUSAL = {
+  error: {
+    code: 400,
+    message: "request (17943 tokens) exceeds the available context size (16384 tokens), try increasing it",
+    type: "exceed_context_size_error",
+    n_prompt_tokens: 17_943,
+    n_ctx: 16_384,
+  },
+};
 const CLOSED_ENDPOINT = { id: "closed", host: "127.0.0.1:9" } as const;
 const modelLimits = [
   { config: { id: "capped-model", name: "Capped model", contextWindow: 131_072, maxOutput: 16_384 }, expected: 16_384 },
@@ -418,6 +428,8 @@ interface Report {
   turns: { reply: string; error: string | null; status: string | null }[];
   refusals: { name: string; status: number; error: string | null }[];
   longestRefusal?: Record<string, number>;
+  contextOverflows?: Record<string, string | null>;
+  longestContextOverflow?: Record<string, number>;
   effortRefusals?: { message: string; error: string | null }[];
   paymentRefusals?: { endpoint: string; error: string | null; cause: string | null }[];
   limitRefusals?: { endpoint: string; error: string | null; shown: string | null; cause: string | null }[];
@@ -587,6 +599,11 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
         ...(limited.waits ? { "retry-after": String(limited.waits.seconds), "x-should-retry": "false" } : {}),
       });
       response.end(limited.plainText ? limited.message : JSON.stringify({ error: { message: limited.message } }));
+      return;
+    }
+    if (path.startsWith(OVERFLOW_PATH)) {
+      response.writeHead(400, { "content-type": "application/json" });
+      response.end(JSON.stringify(OVERFLOW_REFUSAL));
       return;
     }
     const failure = answeredFailures.find(({ id }) => path.startsWith(`${ANSWERED_PATH}${id}/`));
@@ -1190,6 +1207,51 @@ try {
     `A refusal of another setting must keep its own text: ${otherSetting.error}`,
   );
   await stopClients([wordedClient]);
+
+  const overflowEndpoints = [
+    { id: "llama", name: "My llama server", baseUrl: `${origin}${OVERFLOW_PATH}` },
+    { id: "long-name", name: LONGEST_PROVIDER_NAME, baseUrl: `${origin}${OVERFLOW_PATH}` },
+    { id: "path-name", name: "/home/ana/models", baseUrl: `${origin}${OVERFLOW_PATH}` },
+    { id: "hosted", name: "Hosted", baseUrl: `http://localhost.:${address.port}${OVERFLOW_PATH}` },
+  ];
+  const overflowing = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () => overflowEndpoints.map((item) => ({ ...endpoint, ...item })),
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "overflow-state"),
+  });
+  clients.push(overflowing);
+  overflowing.start();
+  report.contextOverflows = Object.fromEntries(
+    await Promise.all(
+      overflowEndpoints.map(async ({ id }) => {
+        const session = await startThread(overflowing, { cwd: workspace, model: `${id}/${AGENT_MODEL}` });
+        const { error } = await runTurn(overflowing, session, { text: "Hi", timeoutMs: 60_000 });
+        return [id, error] as const;
+      }),
+    ),
+  );
+  assert.deepEqual(
+    report.contextOverflows,
+    {
+      llama: sourceText("error.provider.customEndpointContextOverflow", { provider: "My llama server" }),
+      "long-name": sourceText("error.provider.customEndpointContextOverflow", { provider: LONGEST_PROVIDER_NAME }),
+      "path-name": sourceText("error.provider.contextOverflow"),
+      hosted: sourceText("error.provider.customEndpointContextTooSmall"),
+    },
+    "A chat that does not fit must name the user's own provider and no other app (#44258).",
+  );
+  report.longestContextOverflow = Object.fromEntries(
+    TRANSLATED_LOCALES.map((locale) => [
+      locale,
+      Math.max(
+        ...Object.values(report.contextOverflows ?? {}).map((error) => userErrorMessage(error, "", locale).length),
+      ),
+    ]),
+  );
+  for (const [locale, length] of Object.entries(report.longestContextOverflow))
+    assert.ok(length > 0 && length <= CHAT_ERROR_LIMIT, `The chat cuts the context advice in ${locale}: ${length}.`);
+  await stopClients([overflowing]);
 
   const failing = requireProviderDriver("opencode").createClient(cli, 60_000, {
     apiKey: () => null,

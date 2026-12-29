@@ -138,7 +138,7 @@ export function createWebServerSettings(options: {
     });
   }
 
-  async function saveIdentity(input: { serverName: string; logo?: AvatarImageInput | null }): Promise<void> {
+  async function saveIdentity(input: { serverName?: string; logo?: AvatarImageInput | null }): Promise<void> {
     const { server, admin } = requireAdmin();
     if (!serverCanAdminister(server, "host-admin-v1"))
       throw new Error(currentText().t("server.settings.identityLocalOnly"));

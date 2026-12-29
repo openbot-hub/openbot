@@ -8,7 +8,8 @@ import { createOpenBotLogger } from "@openbot/logging";
 import type { CauseCode } from "@openbot/telemetry";
 import { Deferred, Effect, Fiber, Result, Schema } from "effect";
 import { retryNoticeCause } from "./agent/codex-error-cause";
-import { codexCommandSteerNote, isTurnContextBlock } from "./agent/developer-instructions";
+import { type CodexPictureAccess, codexCommandSteerNote, isTurnContextBlock } from "./agent/developer-instructions";
+import { CHATGPT_FREE_PLAN } from "./agent/provider-account-pool";
 import { isMcpSignInDiagnostic, LOG_TIMESTAMP_PREFIX } from "./agent/provider-diagnostics";
 import { TurnContext } from "./agent/turn-context";
 import { leaveOutRefusedFolders } from "./agent/workspace-sandbox";
@@ -327,7 +328,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   #nextId = 1;
   #stopping = false;
   #probing = false;
-  #chatgptSignIn = false;
+  #signIn: CodexSignIn | null = null;
 
   readonly #extraEnv: Readonly<Record<string, string>> | undefined;
   readonly #configOverrides: readonly string[];
@@ -374,7 +375,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
     this.#stopping = false;
     this.#linuxSandboxFailure = null;
-    this.#chatgptSignIn = false;
+    this.#signIn = null;
     this.#decoder = new JsonLineDecoder();
     this.#serverRequestIds.clear();
     this.#elicitations.clear();
@@ -465,7 +466,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this: CodexAppServerClient,
     threadId: string,
   ) {
-    if (!this.#chatgptSignIn) return;
+    if (this.#signIn?.type !== "chatgpt") return;
     const refreshed = yield* Effect.result(
       this.request("app/installed", { threadId, forceRefresh: true }, decodeRecordResponse, APP_TOOLS_REFRESH_WAIT_MS),
     );
@@ -1247,8 +1248,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
           if (!continuing) this.#trackTurnContext(method, params, value, sentAt);
           this.#readAutoCompactLimit(method, params, value);
           if (isRecord(params)) this.#noteOpenedEffort(method, params, value);
-          if (method === "account/read")
-            this.#chatgptSignIn = getString(getRecord(value, "account"), "type") === "chatgpt";
+          if (method === "account/read") this.#signIn = readSignIn(getRecord(value, "account"));
           if (steer) {
             this.#acceptSteer(steer);
             if (
@@ -1629,6 +1629,26 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     if (codexId !== undefined) this.#write({ id: codexId, error });
   }
 
+  accountPlan(): string | null {
+    return this.#signIn?.planType ?? null;
+  }
+
+  #noteSignInUpdate(params: unknown): void {
+    if (!this.#signIn) return;
+    const mode = getString(params, "authMode");
+    const type = mode === "apikey" ? "apiKey" : mode === "chatgpt" ? "chatgpt" : this.#signIn.type;
+    this.#signIn = mode ? { type, planType: getString(params, "planType") } : null;
+  }
+
+  pictureToolNeedsPaidPlan(): boolean {
+    return this.#pictureAccess() !== "available";
+  }
+
+  #pictureAccess(): CodexPictureAccess {
+    if (this.#signIn?.type === "apiKey") return "api-key";
+    return this.#signIn?.planType === CHATGPT_FREE_PLAN ? "free-plan" : "available";
+  }
+
   #wireParams(method: string, params: unknown): unknown {
     if (method === "thread/start") return withoutTurnContextParams(params);
     if (method === "thread/resume") return { ...withoutTurnContextParams(params), excludeTurns: true };
@@ -1654,13 +1674,14 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     }
     if (method !== "turn/start") return params;
     if (isString(params.model)) this.#turnModels.set(params.threadId, params.model);
-    const blocks = this.#turnContext.take(params.threadId, params);
+    const blocks = this.#turnContext.take(params.threadId, params, false, this.#pictureAccess());
     const input = this.#heardInput(isString(params.model) ? params.model : undefined, params.input);
     const {
       openBotApiReference: _reference,
       openBotLocalTime: _localTime,
       openBotSharedComputers: _sharedComputers,
       openBotStopNote: _stopNote,
+      openBotNoPersonWaits: _noPersonWaits,
       userLanguageSample: _languageSample,
       ...wire
     } = params;
@@ -1984,6 +2005,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         }
         if (turnKey !== null && message.method === "turn/started") this.#liveTurns.add(turnKey);
         this.#takeSteer(message.method, message.params, turnKey);
+        if (message.method === "account/updated") this.#noteSignInUpdate(message.params);
         const params =
           message.method === "turn/completed" ? this.#withUnreadSteers(message.params, turnKey) : message.params;
         if (turnKey !== null && message.method === "turn/completed") this.#endStopWatch(turnKey);
@@ -2544,6 +2566,15 @@ const linuxSandboxFailure = Effect.fn("CodexAppServer.linuxSandboxFailure")(func
   if (failure !== null) logger.warn("The Codex sandbox cannot start on this computer.", { detail: failure.trim() });
   return failure;
 });
+
+interface CodexSignIn {
+  type: string | null;
+  planType: string | null;
+}
+
+function readSignIn(account: DynamicRecord | null): CodexSignIn | null {
+  return account ? { type: getString(account, "type"), planType: getString(account, "planType") } : null;
+}
 
 function withoutTurnContextParams(params: unknown): DynamicRecord {
   if (!isRecord(params)) return {};

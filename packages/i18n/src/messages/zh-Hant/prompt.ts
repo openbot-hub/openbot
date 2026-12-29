@@ -28,6 +28,10 @@ export const messages = {
   "prompt.approval.allowForRequest": "本次請求中允許",
   "prompt.approval.deny": "不允許",
   "prompt.approval.cut": "此卡片只顯示請求的開頭，因此只能拒絕。如果「允許」沒有很快出現，請更新伺服器上的 OpenBot。",
+  "prompt.approval.loadingWhole": "正在載入完整請求…",
+  "prompt.approval.wholeFailed":
+    "OpenBot 無法載入完整請求。它可能太長，無法顯示。請重試，或拒絕後讓智慧體傳送更短的請求。",
+  "prompt.approval.wholeInChat": "此卡片只顯示請求的開頭，因此只能拒絕。開啟智慧體的聊天即可載入完整請求。",
   "prompt.approval.skill.replaceTitle": "要將技能 {skill} 替換為 v{version} 嗎？",
   "prompt.approval.skill.removeTitle": "要移除技能 {skill} 嗎？",
   "prompt.approval.skill.editsLost": "你在 {files} 中的編輯會丟失。",

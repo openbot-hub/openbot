@@ -417,6 +417,7 @@ export function ConversationThread() {
             remoteContent={remoteChatContent.enabled(props.server?.id ?? LOCAL_SERVER_ID)}
             approval={current().threads.approval}
             media={props.mediaApproval}
+            wholeApproval={props.wholeApproval}
             onRespondApproval={(decision) =>
               current().threads.onRespondApproval(decision, failureToast("prompt.approval.answerFailed"))
             }

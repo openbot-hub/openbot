@@ -86,6 +86,13 @@ import {
 } from "@openbot/team-client/runtime-attention";
 import { markRemoteSync } from "@openbot/team-client/sync-profile";
 import { shownTurnProgress } from "@openbot/team-client/turn-progress";
+import {
+  type CutApproval,
+  createWholeApprovalReads,
+  type WholeApprovalControls,
+  type WholeApprovalReadStates,
+  wholeApprovalKey,
+} from "@openbot/team-client/whole-approval-reads";
 import type { AgentProfile } from "@openbot/ui/data";
 import { toAgentProfile } from "@openbot/ui/features/agents/agent-profile";
 import { duplicateSection as duplicateSectionWith } from "@openbot/ui/features/sidebar/duplicate-section";
@@ -604,7 +611,6 @@ export function createWebWorkspace(
     },
   });
   const hostNoticeListeners = new Set<(hostId: string, event: WebHostNotice, agents: ClientAgentSummary[]) => void>();
-  const wholeApprovalReads = new Set<string>();
   let promptListRead: "idle" | "reading" | "again" = "idle";
   const resolvedDuringPromptListRead = new Set<string>();
   let listedPrompts: { generation: number; prompts: Array<Extract<AgentEvent, { type: "prompt" }>> } = {
@@ -667,26 +673,36 @@ export function createWebWorkspace(
         if (again && !disposed) readListedPrompts();
       });
   }
-  function readWholeApprovals(cut: readonly Pick<AgentRuntimeApproval, "agentId" | "turnId" | "requestId">[]): void {
-    const read = runtime.readPendingApproval;
-    if (!read) return;
-    const current = generation;
-    for (const approval of cut) {
-      const key = JSON.stringify([current, approval.agentId, approval.turnId, approval.requestId]);
-      if (wholeApprovalReads.has(key)) continue;
-      wholeApprovalReads.add(key);
-      void read({ agentId: approval.agentId, requestId: approval.requestId }).then(
-        (whole) => {
-          wholeApprovalReads.delete(key);
-          if (disposed || !whole || current !== generation) return;
-          setState((draft) => {
-            draft.approvals = [...withWholeApproval(draft.approvals, whole)];
-          });
-        },
-        () => wholeApprovalReads.delete(key),
-      );
+  const [wholeApprovalStates, setWholeApprovalStates] = createSignal<WholeApprovalReadStates>({});
+  const wholeApprovalReads = createWholeApprovalReads({
+    read: async ({ agentId, requestId }) =>
+      (await runtime.readPendingApproval?.({ agentId, requestId })) ?? "unsupported",
+    apply: (whole) => {
+      let applied = false;
+      setState((draft) => {
+        const current = draft.approvals;
+        const next = withWholeApproval(current, whole);
+        applied = next !== current;
+        if (applied) draft.approvals = [...next];
+      });
+      return applied;
+    },
+    show: (states) => {
+      if (!disposed) setWholeApprovalStates(states);
+    },
+  });
+  let approvalReadsGeneration = generation;
+  function followCutApprovals(cut: readonly CutApproval[]): void {
+    if (approvalReadsGeneration !== generation) {
+      approvalReadsGeneration = generation;
+      wholeApprovalReads.reset();
     }
+    wholeApprovalReads.follow(cut);
   }
+  const wholeApproval: WholeApprovalControls = {
+    state: (approval) => wholeApprovalStates()[wholeApprovalKey(approval)] ?? "loading",
+    retry: wholeApprovalReads.retry,
+  };
   let hostStatus: AgentStatus | null = null;
   let hostStatusChanges = 0;
   let hostSources: { hostId: string | null; sources: ProviderModelSourceEntry[] } = { hostId: null, sources: [] };
@@ -850,7 +866,7 @@ export function createWebWorkspace(
         if (event.type === "status") applyHostStatus(event.status);
         if (event.type === "runtime-snapshot") {
           const { attentionComplete } = event.snapshot;
-          let cutApprovals: Pick<AgentRuntimeApproval, "agentId" | "turnId" | "requestId">[] = [];
+          let cutApprovals: CutApproval[] = [];
           setState((draft) => {
             draft.approvalsComplete = attentionComplete;
             draft.approvals = reconcilePendingRequests(
@@ -914,7 +930,7 @@ export function createWebWorkspace(
               patchEqualRecord(draft.silentTurns, nextSilentTurns);
             }
           });
-          readWholeApprovals(cutApprovals);
+          followCutApprovals(cutApprovals);
           if (!attentionComplete) readListedPrompts();
         } else if (event.type === "prompt") {
           setState((draft) => {
@@ -3203,6 +3219,7 @@ export function createWebWorkspace(
       });
       await refresh();
     },
+    wholeApproval,
     readMediaApproval(input: ReadMediaApprovalInput) {
       return runtime.readMediaApproval?.(input) ?? Promise.resolve({ media: null, hold: null });
     },

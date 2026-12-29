@@ -357,6 +357,10 @@ export const messages = {
     "Bu sohbet modelin bağlam penceresine sığmıyor. Ollama veya LM Studio'da modeli daha büyük bir bağlam uzunluğuyla yükleyin ve OpenBot'taki sağlayıcı ayarlarına aynı pencereyi girin. Ya da daha büyük bir model seçin.",
   "error.provider.customEndpointContextTooSmall":
     "Bu sohbet modelin bağlam penceresine sığmıyor. Modelin gerçek bağlam penceresini OpenBot'taki sağlayıcı ayarlarına girin ya da daha büyük pencereli bir model seçin.",
+  "error.provider.customEndpointContextOverflow":
+    'Ajanın talimatları, araçları ve bu sohbet "{provider}" bağlam penceresine sığmıyor. Modeli orada daha büyük bir bağlam uzunluğuyla yükleyin ve OpenBot\'a aynı pencereyi girin. Ya da daha büyük bir model seçin.',
+  "error.provider.contextOverflow":
+    "Ajanın talimatları, araçları ve bu sohbet modelin bağlam penceresine sığmıyor. Daha büyük bir model seçin. Modeli kendiniz çalıştırıyorsanız, onu daha büyük bir bağlam uzunluğuyla yükleyip OpenBot'taki sağlayıcı ayarlarına aynı pencereyi de girebilirsiniz.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "Model sağlayıcısının planı dakikada yalnızca {limit} token kabul ediyor. Bu mesaj, ajanın talimatlarını ve araçlarını da içerdiği için {requested} token gerektiriyor. Beklemek veya daha kısa bir mesaj bunu düzeltmez. Başka bir model ya da sağlayıcı hesabında daha büyük bir plan seçin.",
   "error.provider.opencodeFreeLimit":

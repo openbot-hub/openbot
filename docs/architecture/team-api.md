@@ -764,7 +764,10 @@ on, as the `approval` event carries it. A runtime snapshot cuts each text of an 
 characters and sets `truncated`, so a client that did not get the event (a phone that connects
 later, a desktop after a restart) reads the whole copy here before it offers Allow. Each client keeps
 the whole copy when the next snapshot comes (`keepWholeApprovals` in
-`packages/team-client/src/runtime-attention.ts`), and shows a cut copy with Deny only.
+`packages/team-client/src/runtime-attention.ts`), and shows a cut copy with Deny only. The desktop, the web
+client and the Chrome extension follow these reads with `createWholeApprovalReads`
+(`packages/team-client/src/whole-approval-reads.ts`): the card says that the read runs, that it failed
+(with Try again), or that the host is too old.
 `src/main/team-api/route-pending-approval.ts` owns the authorization: a hidden or missing agent gets
 404, a member needs `chat` on the agent (else 403), and a request that no longer waits, or a request of
 another agent, gets 409.

@@ -18,7 +18,7 @@ import { createOpenBotLogger, type LogValue, redactSecrets, redactText } from "@
 import { type CauseCode, classifyFailure, httpStatusCause, structuredCause } from "@openbot/telemetry";
 import { Cause, Deferred, Effect, Exit, Fiber, Option, Schema, Scope, Semaphore } from "effect";
 import { shownFailureDetail } from "./acp-flavor";
-import { chineseAcceptedEfforts, endpointConnectionFailure } from "./acp-flavor-opencode";
+import { chineseAcceptedEfforts, contextOverflowText, endpointConnectionFailure } from "./acp-flavor-opencode";
 import { CONTEXT_COMPACTION_THRESHOLD } from "./agent/context-compaction";
 import { withoutTurnContext } from "./agent/developer-instructions";
 import { secretElicitationField } from "./agent/prompts";
@@ -554,9 +554,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       provider: this.provider,
       reason: this.#redact(reason),
     });
-    return endpointId !== null && this.options.hostedEndpoint?.(endpointId)
-      ? sourceText("error.provider.customEndpointContextTooSmall")
-      : sourceText("error.provider.opencodeContextTooSmall");
+    const endpoint = this.options.customEndpoints?.().find((candidate) => candidate.id === endpointId);
+    return contextOverflowText(
+      endpoint ? { name: endpoint.name, hosted: this.options.hostedEndpoint?.(endpoint.id) === true } : null,
+    );
   }
 
   readonly cancelCompaction = Effect.fn("PiAgentClient.cancelCompaction")(function* (

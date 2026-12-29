@@ -278,11 +278,11 @@ exact corresponding source for both GPL components with every binary release. A 
 a binary, license, source manifest, checksum, platform signature, or notarization result is missing.
 
 Use this source build only to make or reproduce a runtime version. The
-`.github/workflows/remote-desktop-runtime.yml` workflow builds macOS ARM64, macOS x64, Windows x64 and Linux x64
-when the recipe or a pinned input changes. It publishes an immutable GitHub prerelease named
-`remote-desktop-runtime-<input-digest>`. The prerelease contains the four deterministic archives, SPDX
-SBOMs, build provenance, and `remote-desktop-runtime-manifest.json`. It is not an OpenBot application
-update and it must never contain `latest.yml`.
+`.github/workflows/remote-desktop-runtime.yml` workflow builds macOS ARM64, macOS x64, Windows x64,
+Linux x64 and Linux ARM64 when the recipe or a pinned input changes. It publishes an immutable GitHub
+prerelease named `remote-desktop-runtime-<input-digest>`. The prerelease contains the five
+deterministic archives, SPDX SBOMs, build provenance, and `remote-desktop-runtime-manifest.json`. It
+is not an OpenBot application update and it must never contain `latest.yml`.
 
 PR pushes do not cancel an active runtime build. The next run reuses a successful native build
 from the same PR and platform when its native inputs and build tools are unchanged. It still runs
@@ -359,17 +359,17 @@ version contains that commit.
 
 ### Linux runtime (recipe 16)
 
-The `linux-x64` target builds on Ubuntu 24.04 with GCC 14, X11 capture and software encoding only
-(CUDA, DRM, KWin, VAAPI, Vulkan, Wayland, portal and tray are off). The OpenBot patch adds an XTest
-input backend, because Xvfb does not read uinput devices. It also links libcap when DRM is off and
-adds a `vaMapBuffer2` shim, because the prebuilt FFmpeg needs libva 2.21 and Ubuntu 24.04 has 2.20.
-The runtime uses the system libraries of Ubuntu 24.04 that Ubuntu 26.04 also has; the hosted server
-template installs them (the remote desktop part of `scripts/hosting/packages.txt`). Since recipe 16,
-Boost.Locale has no ICU backend, and the runtime carries `lib/libminiupnpc.so.17` with its Debian
-licence, because Ubuntu 26.04 has only `libminiupnpc21`. Sunshine finds it through its RUNPATH
-`$ORIGIN/lib`. The build job checks with `ldd` that each executable finds all its libraries on
-Ubuntu 26.04.
-Linux arm64 builds only for local development and has no release artifact.
+The `linux-x64` and `linux-arm64` targets build on Ubuntu 24.04 (`ubuntu-24.04` and
+`ubuntu-24.04-arm`) with GCC 14, X11 capture and software encoding only (CUDA, DRM, KWin, VAAPI,
+Vulkan, Wayland, portal and tray are off). The OpenBot patch adds an XTest input backend, because
+Xvfb does not read uinput devices. It also links libcap when DRM is off and adds a `vaMapBuffer2`
+shim, because the prebuilt FFmpeg needs libva 2.21 and Ubuntu 24.04 has 2.20. The runtime uses the
+system libraries of Ubuntu 24.04 that Ubuntu 26.04 also has; the hosted server template installs them
+(the remote desktop part of `scripts/hosting/packages.txt`). Since recipe 16, Boost.Locale has no ICU
+backend, and the runtime carries `lib/libminiupnpc.so.17` with its Debian licence, because Ubuntu
+26.04 has only `libminiupnpc21`. Sunshine finds it through its RUNPATH `$ORIGIN/lib`. The build job
+checks with `ldd` that each executable finds all its libraries on Ubuntu 26.04. Recipe 24 added
+`linux-arm64` to the published runtime targets and the Linux ARM64 AppImage.
 
 ## Pin the Gemini CLI
 
@@ -885,9 +885,7 @@ also holds the pinned Silero VAD v5 speech detector (`silero_vad_v5.onnx`, 2.3 M
 `NOTICE`), which `scripts/prepare-voice.ts` downloads and checks. Before a Whisper model (local or
 Groq) transcribes a recording, the transcription host runs the detector, and a recording with no
 speech gives an empty text and is not uploaded. When the file is missing, transcription works as
-before. Each Linux
-AppImage carries the runtime of its architecture. The Linux arm64 AppImage ships no remote desktop
-runtime. The NVIDIA Parakeet TDT 0.6B v3 int8 model is not part of an application or update
+before. Each Linux AppImage carries the voice and remote desktop runtimes of its architecture. The NVIDIA Parakeet TDT 0.6B v3 int8 model is not part of an application or update
 artifact. OpenBot downloads its four pinned files on first voice use, checks the size and SHA-256 of
 each, and keeps the verified files in `runtimes/parakeet-tdt-0.6b-v3-int8` in the user data directory
 for later offline use. The Whisper large-v3 turbo model (an int8 encoder and a full-precision
