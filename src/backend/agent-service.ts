@@ -11501,7 +11501,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         yield* this.#mailbox.cancel(agentId, deliveryId);
         this.#mailboxSync.emitQueue(agentId);
       }
-      this.#routines.noteUsageLimitHold(agentId);
       const skipped = new Set(
         this.#routines
           .listRecordsFor(agentId)

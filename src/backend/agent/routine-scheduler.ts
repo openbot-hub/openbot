@@ -768,16 +768,12 @@ export class RoutineScheduler implements RoutineDueSource {
     this.#clearStreaksAhead(now);
   }
 
-  noteUsageLimitHold(agentId: string): void {
+  noteUsageLimitHold(queuedDeliveryIds: readonly string[]): void {
     for (const deliveryId of this.#limitHeldDeliveries) {
       if (this.#mailbox.getDelivery(deliveryId)?.delivery.status !== "queued")
         this.#limitHeldDeliveries.delete(deliveryId);
     }
-    for (const routine of this.#routines.listRecords(agentId)) {
-      for (const run of this.#routines.activeRuns(agentId, routine.id)) {
-        if (run.status === "queued" && run.deliveryId) this.#limitHeldDeliveries.add(run.deliveryId);
-      }
-    }
+    for (const deliveryId of queuedDeliveryIds) this.#limitHeldDeliveries.add(deliveryId);
   }
 
   skipStaleRun(deliveryId: string, now = Date.now()): boolean {
@@ -2420,9 +2416,6 @@ export class RoutineScheduler implements RoutineDueSource {
         });
         return queued ?? { ...run, status: "cancelled" as const };
       }
-      yield* routineStep(() => {
-        if (this.#hooks.usageLimited(run.agentId, run.routineId)) this.#limitHeldDeliveries.add(deliveryId);
-      });
       const inRequestChats = yield* routineStep(() => {
         const waits = this.#waits.wakeForRun(run, deliveryId, waitId, thread?.taskId ?? null);
         if (waits.stillWaking.length > 0)

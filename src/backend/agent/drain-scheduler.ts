@@ -620,6 +620,8 @@ export class DrainScheduler {
   }
 
   #reportHold(lane: Lane, reason: string, moveFailed = false): void {
+    if (reason === "usage-limit")
+      this.#routines.noteUsageLimitHold(this.#mailbox.laneQueuedIds(lane.agentId, lane.taskId));
     const key = laneKey(lane);
     const waits = this.#mailbox.nextQueued(lane.agentId, lane.taskId) !== null;
     const provider = reason === "sign-in" ? this.#laneProvider(lane) : null;
