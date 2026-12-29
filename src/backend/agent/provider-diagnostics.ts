@@ -85,7 +85,7 @@ function isCodexRefusedListDiagnostic(message: string): boolean {
 }
 
 function isCodexRefusedAnswerDiagnostic(message: string): boolean {
-  return /\bhandshaking with MCP server failed: (?:expect initialized result, but received\b|invalid (?:server\/discover|initialize) result\b|no compatible protocol version \(|discover and legacy initialize both failed(?:: discover and legacy initialize both failed)?\s*$)/i.test(
+  return /\bhandshaking with MCP server failed: (?:invalid initialize result at \S|no compatible protocol version \()/i.test(
     message,
   );
 }

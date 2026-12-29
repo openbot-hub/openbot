@@ -857,7 +857,9 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   answers: an `outputSchema` that is not an object, and a usual result for `server/discover`. After Codex
   refused a server, the alert, the connection test and `test_mcp_server` say so
   (`McpGateway.recordFailedStart`). `codexToolsPageRefusal` only finds the name of the tool: it never
-  decides that Codex refuses a server (#44463).
+  decides that Codex refuses a server. Codex gives the same text for some
+  temporary first answers and for a refused one, such as "discover and legacy initialize both failed". These keep
+  the general text (#44463).
 - Codex keeps the closed connection of an MCP server that stopped, and sends no event: each later call
   fails with "Transport closed". `CodexAppServerClient` then sends `config/mcpServer/reload` at once.
   Codex connects only the closed servers again, so the session, the healthy servers, their calls in

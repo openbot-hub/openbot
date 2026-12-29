@@ -362,19 +362,16 @@ try {
   }
   const handshake = "MCP startup failed: handshaking with MCP server failed: ";
   const bothFailed = "discover and legacy initialize both failed";
+  const closedApp = 'Some(CallToolResult(CallToolResult { content: [Text(TextContent { text: "App is not open" })] }))';
   for (const [cause, kind] of [
-    [
-      "expect initialized result, but received: Some(CallToolResult(CallToolResult { result_type: None }))",
-      "refused_answer",
-    ],
-    ["invalid server/discover result: invalid type: null, expected struct DiscoverResult", "refused_answer"],
-    [`${bothFailed}: ${bothFailed}`, "refused_answer"],
     [
       'no compatible protocol version (client: [ProtocolVersion("2025-06-18")], server: [ProtocolVersion("1.0")])',
       "refused_answer",
     ],
     ["invalid initialize result at serverInfo: missing field `version`", "refused_answer"],
-    [`${bothFailed}: connection closed`, "failed"],
+    ["invalid initialize result: invalid type: null, expected struct InitializeResult", "failed"],
+    [`expect initialized result, but received: ${closedApp}`, "failed"],
+    [`${bothFailed}: ${bothFailed}`, "failed"],
     ["connection closed: initialize response: connection closed: initialize response", "failed"],
     ["JSON-RPC error: -32000: App is not open: JSON-RPC error: -32000: App is not open", "failed"],
   ])
