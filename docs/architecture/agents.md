@@ -3603,6 +3603,10 @@ thread is archived, unless another Codex app continued it. The delete also clear
 `provider_history_staging` rows of these sessions and marks their imports complete, so that the next start
 does not read the deleted chat again. The host keeps the provider history when a client does not send
 `deleteProviderHistory` ([servers.md](servers.md#delete-history-and-channel-context)).
+OpenCode keeps the full output of each command in the `shell` and `tool-output` folders of its own data
+folder, also after its session is deleted. Its rows name the file only when the output was cut, and the
+chats of one project share a `shell` folder, so the host cannot tell which files belong to the deleted chat
+and leaves them. OpenCode deletes them after 7 days (checked with 2.6.7 and 2.7.0, #29488).
 
 `openbot.set_commit_co_author` turns off, or on again, the `commitCoAuthor` agent default: the
 OpenBot co-author trailer that the developer instructions tell each agent to add to its git commits.
