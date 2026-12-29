@@ -1,5 +1,5 @@
 import { INPUT_LIMITS } from "./input-limits";
-import { isBoundedString, isIdentifier, isNullableBoundedString } from "./ipc-bounded-values";
+import { isBoundedString, isCount, isIdentifier, isNullableBoundedString } from "./ipc-bounded-values";
 import { isDynamicRecord, isNumber, isOneOf } from "./runtime-values";
 
 export const CONVERSATION_TRACE_STEP_KINDS = ["reasoning", "tool", "message"] as const;
@@ -9,10 +9,12 @@ export interface ConversationTraceStep {
   id: string;
   kind: ConversationTraceStepKind;
   text?: string | undefined;
+  toolName?: string | undefined;
   command?: string | undefined;
   recipientAgentIds?: string[] | undefined;
   startedAt: string;
   endedAt: string | null;
+  durationMs?: number | undefined;
   failed?: true | undefined;
   error?: string | undefined;
 }
@@ -21,6 +23,7 @@ export interface ConversationTurnTrace {
   startedAt: string;
   endedAt: string | null;
   steps: ConversationTraceStep[];
+  modelRequests?: number | undefined;
   tokens?: number | undefined;
   cachedInput?: number | undefined;
   costUsd?: number | null | undefined;
@@ -38,6 +41,7 @@ export function isConversationTurnTrace(value: unknown): value is ConversationTu
     Array.isArray(value.steps) &&
     value.steps.length <= CONVERSATION_TRACE_STEP_LIMIT &&
     value.steps.every(isConversationTraceStep) &&
+    (value.modelRequests === undefined || isCount(value.modelRequests)) &&
     (value.tokens === undefined || isCount(value.tokens)) &&
     (value.cachedInput === undefined || isCount(value.cachedInput)) &&
     (value.costUsd === undefined || value.costUsd === null || isCost(value.costUsd))
@@ -49,9 +53,10 @@ function isConversationTraceStep(value: unknown): value is ConversationTraceStep
     isDynamicRecord(value) &&
     isIdentifier(value.id) &&
     isOneOf(CONVERSATION_TRACE_STEP_KINDS, value.kind) &&
-    [value.text, value.command, value.error].every(
+    [value.text, value.toolName, value.command, value.error].every(
       (field) => field === undefined || isBoundedString(field, CONVERSATION_TRACE_TEXT_LIMIT),
     ) &&
+    (value.durationMs === undefined || isCount(value.durationMs)) &&
     (value.recipientAgentIds === undefined ||
       (Array.isArray(value.recipientAgentIds) &&
         value.recipientAgentIds.length <= INPUT_LIMITS.messageRecipients &&
@@ -60,10 +65,6 @@ function isConversationTraceStep(value: unknown): value is ConversationTraceStep
     isNullableBoundedString(value.endedAt, TIME_LIMIT) &&
     (value.failed === undefined || value.failed === true)
   );
-}
-
-function isCount(value: unknown): value is number {
-  return isNumber(value) && Number.isSafeInteger(value) && value >= 0;
 }
 
 function isCost(value: unknown): value is number {

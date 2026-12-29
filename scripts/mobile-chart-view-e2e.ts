@@ -12,6 +12,7 @@ const OUT = join(ROOT, ".openbot-build", "mobile-chart-view-e2e");
 const PHONE_CARD_WIDTH = 334;
 const CHART_HEIGHT = 280;
 const STILL_FRAMES = 10;
+const NARROW_WIDTHS = [1, 10, 40];
 const WAIT_MS = 15_000;
 const PHONE_HEIGHT = 700;
 const TAP_CHARTS = ["line", "bar", "funnel", "pie", "waterfall", "boxplot", "composed", "band", "candlestick"] as const;
@@ -97,6 +98,16 @@ async function waitForStillChart(page: Page): Promise<void> {
     STILL_FRAMES,
     { polling: "raf", timeout: WAIT_MS },
   );
+}
+
+async function setCardWidth(page: Page, width: string): Promise<void> {
+  await page.evaluate((value) => {
+    const card = globalThis.document.getElementById("chart");
+    if (card) card.style.width = value;
+    window.openbotStillMarkup = "";
+    window.openbotStillFrames = 0;
+  }, width);
+  await waitForStillChart(page);
 }
 
 async function tooltipInside(page: Page): Promise<boolean> {
@@ -193,6 +204,16 @@ async function main(): Promise<void> {
           assert.ok((box?.width ?? 0) > 0 && (box?.height ?? 0) > 0, "the chart has no size");
           assert.ok(marks > 0, "the chart drew no marks");
         });
+        if (scheme === "dark") {
+          await check(`${card.id} draws with no error while its card is very narrow`, async () => {
+            for (const width of NARROW_WIDTHS) {
+              await setCardWidth(page, `${width}px`);
+              assert.deepEqual(errors, [], `width ${width}`);
+            }
+            await setCardWidth(page, "");
+            assert.deepEqual(errors, []);
+          });
+        }
         if (card.id === "composed") {
           await check(`The ${scheme} chart uses the same colors as HTML replies and reports`, async () => {
             const differences = await page
@@ -301,6 +322,61 @@ async function main(): Promise<void> {
         }
       });
     }
+
+    for (const horizontal of [false, true]) {
+      await check(
+        `a ${horizontal ? "horizontal" : "vertical"} bar chart with no header draws its first row`,
+        async () => {
+          const page = await browser.newPage({ viewport: { width: PHONE_CARD_WIDTH, height: CHART_HEIGHT + 40 } });
+          try {
+            await openDocument(page, document);
+            await showChart(page, {
+              source: `type: bar\nhorizontal: ${horizontal}\nQuerétaro,4.24\nCancún,3.33\nPachuca,2.89`,
+              title: "Rate by city",
+              height: CHART_HEIGHT,
+              scheme: "dark",
+            });
+            await waitForMessage(page, "shown");
+            await waitForStillChart(page);
+            const rows = await page.locator("table tbody tr").allInnerTexts();
+            assert.deepEqual(
+              rows.map((row) => row.trim().split(/\s+/u)),
+              [
+                ["Querétaro", "4.24"],
+                ["Cancún", "3.33"],
+                ["Pachuca", "2.89"],
+              ],
+            );
+            assert.equal(await page.locator("#chart svg path").count(), 3);
+          } finally {
+            await page.close();
+          }
+        },
+      );
+    }
+
+    await check("a chart shows a legend only when its series have names", async () => {
+      const page = await browser.newPage({ viewport: { width: PHONE_CARD_WIDTH, height: CHART_HEIGHT + 40 } });
+      try {
+        await openDocument(page, document);
+        for (const [header, items] of [
+          ["", 0],
+          ["day,Open,Closed\n", 2],
+        ] as const) {
+          await showChart(page, {
+            source: `type: bar\n${header}Mon,10,12\nTue,11,15`,
+            title: "Tickets",
+            height: CHART_HEIGHT,
+            scheme: "dark",
+          });
+          await waitForMessage(page, "shown");
+          await waitForStillChart(page);
+          assert.equal(await page.locator(".openbot-chart-legend-item").count(), items);
+        }
+      } finally {
+        await page.close();
+      }
+    });
 
     await check("an invalid chart posts unavailable", async () => {
       const page = await browser.newPage();

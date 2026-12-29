@@ -71,6 +71,7 @@ export const messages = {
   "workflow.node.stop": "Parar",
   "workflow.node.retry": "Tentar de novo",
   "workflow.node.failed": "Falhou",
+  "workflow.node.failedAttempt": "Falhou · tentativa {attempt}",
   "workflow.node.runTime": "{seconds} s",
   "workflow.node.name": "Nome da etapa",
   "workflow.node.stepsDone": { one: "{count} etapa concluída", other: "{count} etapas concluídas" },
@@ -80,6 +81,10 @@ export const messages = {
   "workflow.node.result.title": "Resultado",
   "workflow.node.result.copy": "Copiar resultado",
   "workflow.node.result.empty": "Sem saída",
+  "workflow.node.startWait.retry": "{provider} não iniciou. O OpenBot tentará de novo às {time}.",
+  "workflow.node.startWait.notReady":
+    "{provider} não está pronto. Esta etapa começa quando {provider} estiver pronto. Para verificar, abra Provedores no computador que executa o OpenBot.",
+  "workflow.node.result.inputShortened": "A entrada era longa demais. Esta etapa não a recebeu inteira.",
   "workflow.node.result.yes": "Sim",
   "workflow.node.result.no": "Não",
   "workflow.node.result.list": "Resultados",
@@ -112,6 +117,7 @@ export const messages = {
   "workflow.agent.run": "Executar etapa",
   "workflow.agent.task": "Tarefa",
   "workflow.agent.taskPlaceholder": "Diga ao agente o que fazer",
+  "workflow.agent.runInThread": "Executar em um tópico separado",
   "workflow.agent.pill": "Agente: {name}",
   "workflow.agent.choose": "Escolher agente",
   "workflow.agent.removed": "Agente removido",
@@ -369,6 +375,9 @@ export const messages = {
   "workflow.telegram.event.mention": "OpenBot mencionado",
   "workflow.telegram.text": "O texto contém",
   "workflow.telegram.anyText": "Qualquer texto",
+  "workflow.telegram.directChat": "Chat direto",
+  "workflow.telegram.directChatText": "Uma mensagem com este texto o inicia",
+  "workflow.telegram.directChatNoText": "Adicione texto para iniciá-lo em um chat direto",
   "workflow.telegram.on": "Em",
   "workflow.telegram.sameMessage": "Mesma mensagem",
   "workflow.telegram.action": "Ação",
@@ -396,7 +405,7 @@ export const messages = {
   "workflow.github.event.issue.closed": "Issue fechada",
   "workflow.github.event.issue.labeled": "Issue rotulada",
   "workflow.github.event.pr.opened": "Pull request aberto",
-  "workflow.github.event.pr.updated": "Novos commits",
+  "workflow.github.event.pr.updated": "Commits no pull request",
   "workflow.github.event.pr.reviewRequested": "Revisão solicitada",
   "workflow.github.event.pr.reviewSubmitted": "Revisão enviada",
   "workflow.github.event.pr.checksFailed": "Checks falharam",
@@ -422,6 +431,11 @@ export const messages = {
   "workflow.github.alert.missing": "O OpenBot não consegue ver {repository} no GitHub.",
   "workflow.github.alert.readOnly": "O OpenBot não pode alterar issues e pull requests em {repository}.",
   "workflow.github.alert.eventsOff": "O GitHub ainda não envia eventos de {repository}.",
+  "workflow.github.alert.hostRemoved": "Este OpenBot foi removido da sua conta, então não recebe eventos do GitHub.",
+  "workflow.github.alert.reconnecting":
+    "Nenhum evento chega de {repository} agora. O OpenBot tenta se conectar de novo sozinho.",
+  "workflow.github.alert.notReceiving":
+    "O OpenBot não está recebendo eventos de {repository} agora. Novos eventos não iniciam execuções até ele se conectar de novo.",
   "workflow.github.alert.noEvent":
     "O gatilho não é um evento do GitHub. Escolha um repositório e use o número da entrada.",
   "workflow.github.alert.pullRequestOnly": "{action} funciona apenas em pull requests. O gatilho começa em issues.",
@@ -533,6 +547,8 @@ export const messages = {
   "workflow.canvas.label": "Tela do fluxo de trabalho: {name}",
   "workflow.canvas.untitled": "Fluxo de trabalho sem título",
   "workflow.canvas.opening": "Abrindo fluxo de trabalho…",
+  "workflow.canvas.failed.title": "Não foi possível abrir este fluxo de trabalho",
+  "workflow.canvas.failed.open": "Abrir {name}",
   "workflow.canvas.updating": "Atualizando…",
   "workflow.canvas.copyOf": "Cópia de {name}",
   "workflow.canvas.step": "Etapa",
@@ -677,6 +693,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "Cancelar",
   "workflow.runs.stopRun": "Parar {item}",
   "workflow.runs.retryRun": "Tentar {item} novamente",
+  "workflow.runs.retriedAt": "Repetido · {time}",
   "workflow.runs.removeQueued": "Remover {item}",
   "workflow.runs.next": "Próximo",
   "workflow.runs.stopped": "Parada",
@@ -788,7 +805,9 @@ export const messages = {
   "workflow.builder.change.linked": "Conectado",
   "workflow.page.failed": "O OpenBot não conseguiu fazer isso. Tente de novo.",
   "workflow.page.needsNewerApp":
-    "Este fluxo de trabalho tem etapas de uma versão mais recente do OpenBot. Atualize o OpenBot para alterá-lo.",
+    "Este fluxo de trabalho tem etapas de uma versão mais recente do OpenBot. Atualize o app OpenBot neste computador para alterá-lo.",
+  "workflow.page.needsReload":
+    "Este fluxo de trabalho tem etapas de uma versão mais recente do OpenBot. Recarregue esta página para alterá-lo.",
   "workflow.page.manageOnly":
     "Para alterar este fluxo de trabalho, você precisa de acesso de gerenciamento a cada um dos agentes dele.",
 } as const satisfies PartialTranslation<typeof source>;

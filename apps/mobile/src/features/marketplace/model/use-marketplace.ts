@@ -19,6 +19,7 @@ import {
   CONNECTOR_TAGLINES,
   connectorListing,
   customListing,
+  librarySkillListing,
   type MarketplaceFilter,
   type MarketplaceListing,
   matchesQuery,
@@ -27,6 +28,7 @@ import {
 import type { MobilePlugin } from "./plugin-catalog.generated";
 import { claimedByPlugin, pluginInstalled } from "./plugin-connect";
 import { useMobilePlugins } from "./use-mobile-plugins";
+import { useSkillLibrary } from "./use-skill-library";
 
 const CATALOG_FRESH_MS = 5 * 60_000;
 const SEARCH_DEBOUNCE_MS = 220;
@@ -70,6 +72,7 @@ export function useMarketplaceCatalog({
   const { session } = useMobileSession();
   const plugins = useMobilePlugins(serverId);
   const { apps: serverApps, mcpServers } = useServerApps(serverId, plugins);
+  const library = useSkillLibrary(serverId);
   const apiUrl = session?.apiUrl ?? null;
   const search = useDebounced(query.trim(), SEARCH_DEBOUNCE_MS);
   const category = filter.category;
@@ -81,6 +84,7 @@ export function useMarketplaceCatalog({
   };
   const showAgents = filter.kind === null || filter.kind === "agent";
   const showSkills = filter.kind === null || filter.kind === "skill";
+  const showLibrary = showSkills && category === null;
   const agents = useInfiniteQuery({
     queryKey: queryKeys.marketplace(apiUrl, "agents", search, category),
     enabled: apiUrl !== null && showAgents,
@@ -107,14 +111,22 @@ export function useMarketplaceCatalog({
       ...(skills.data?.pages ?? []).flatMap((page) => page.skills.map((skill) => skillListing(apiUrl, skill))),
     ];
   }, [apiUrl, agents.data, skills.data, search, serverApps, plugins]);
+  const librarySkills = useMemo(
+    () => library.skills.map(librarySkillListing).filter((skill) => matchesQuery(skill, search)),
+    [library.skills, search],
+  );
   const pending =
-    (agents.isPending && agents.fetchStatus !== "idle") || (skills.isPending && skills.fetchStatus !== "idle");
+    (showLibrary && library.loading) ||
+    (agents.isPending && agents.fetchStatus !== "idle") ||
+    (skills.isPending && skills.fetchStatus !== "idle");
   const { fetchNextPage: moreAgents } = agents;
   const { fetchNextPage: moreSkills } = skills;
   const agentsMore = showAgents && agents.hasNextPage;
   const skillsMore = showSkills && skills.hasNextPage;
   return {
     listings,
+    librarySkills,
+    library: { failed: showLibrary && library.failed, retrying: library.retrying, refetch: library.refetch },
     search,
     pending,
     failed: (agents.isError && !agents.data) || (skills.isError && !skills.data) || mcpServers.isError,
@@ -149,31 +161,44 @@ export function useMarketplaceInstalled(serverId: string) {
     });
     return byAgent;
   }, [agents, skillLists]);
+  const holdersBySkill = useMemo(() => {
+    const holders = new Map<string, Map<string, InstalledSkill[]>>();
+    for (const [agentId, skills] of skillsByAgent)
+      for (const skill of skills) {
+        const byAgent = holders.get(skill.skillId) ?? new Map<string, InstalledSkill[]>();
+        holders.set(skill.skillId, byAgent.set(agentId, [...(byAgent.get(agentId) ?? []), skill]));
+      }
+    return holders;
+  }, [skillsByAgent]);
+  const pluginIsInstalled = useMemo(() => {
+    const servers = mcpServers.data ?? [];
+    const known = new Map<MobilePlugin, boolean>();
+    return (plugin: MobilePlugin): boolean => {
+      const installed = known.get(plugin) ?? pluginInstalled(plugin, servers);
+      known.set(plugin, installed);
+      return installed;
+    };
+  }, [mcpServers.data]);
   return useMemo(() => {
     const agentFor = (listingId: string) => agents.find((agent) => agent.marketplaceSource?.listingId === listingId);
-    const skillAgentIds = (skillId: string) =>
-      [...skillsByAgent].filter(([, skills]) => skills.some((skill) => skill.skillId === skillId)).map(([id]) => id);
+    const skillAgentIds = (skillId: string) => [...(holdersBySkill.get(skillId)?.keys() ?? [])];
     const usableSkillAgentIds = (skillId: string, version: number) =>
-      [...skillsByAgent]
+      [...(holdersBySkill.get(skillId) ?? [])]
         .filter(([, skills]) =>
           skills.some(
-            (skill) =>
-              skill.skillId === skillId &&
-              skill.enabled !== false &&
-              skill.state !== "needs-repair" &&
-              skill.installedVersion >= version,
+            (skill) => skill.enabled !== false && skill.state !== "needs-repair" && skill.installedVersion >= version,
           ),
         )
         .map(([id]) => id);
     const installed = (listing: MarketplaceListing): boolean => {
       if (listing.kind === "agent") return agentFor(listing.id) !== undefined;
-      if (listing.kind === "skill") return skillAgentIds(listing.id).length > 0;
+      if (listing.kind === "skill") return holdersBySkill.has(listing.id);
       if (listing.source === "connector") return listing.connected;
       if (listing.source === "custom") return true;
-      return pluginInstalled(listing.plugin, mcpServers.data ?? []);
+      return pluginIsInstalled(listing.plugin);
     };
     return { agents, agentFor, skillAgentIds, usableSkillAgentIds, installed, mcpServers: mcpServers.data ?? null };
-  }, [agents, skillsByAgent, mcpServers.data]);
+  }, [agents, holdersBySkill, pluginIsInstalled, mcpServers.data]);
 }
 
 export type MarketplaceCatalog = ReturnType<typeof useMarketplaceCatalog>;

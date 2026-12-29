@@ -18,6 +18,7 @@ const pagePaths = new Set<string>(Object.values(DRAWER_PAGES));
 
 export function isDrawerPage(pathname: string, params?: Route<string>["params"]): boolean {
   if (pathname === DRAWER_PAGES.tasks && params && "agentId" in params && params.agentId) return false;
+  if (pathname === DRAWER_PAGES.dashboard && params && "pageId" in params && params.pageId) return false;
   return pagePaths.has(pathname);
 }
 
@@ -34,6 +35,19 @@ export function activeAppStack(root: NavigationState | undefined): NavigationSta
   const route = root?.routes[root.index];
   if (route?.state?.stale !== false) return undefined;
   return route.name === "(app)" ? route.state : activeAppStack(route.state);
+}
+
+type AgentServerId = (agentId: string) => string;
+
+function pageServerId({ params }: Route<string>, agentServerId: AgentServerId): string | null {
+  if (!params) return null;
+  if ("serverId" in params && typeof params.serverId === "string" && params.serverId) return params.serverId;
+  return "agentId" in params && typeof params.agentId === "string" ? agentServerId(params.agentId) : null;
+}
+
+export function shownServerId(stack: NavigationState | undefined, agentServerId: AgentServerId): string | null {
+  const openPages = stack?.routes.slice(0, stack.index + 1) ?? [];
+  return openPages.reduce<string | null>((shown, route) => pageServerId(route, agentServerId) ?? shown, null);
 }
 
 export function usePushFromAgentList() {
