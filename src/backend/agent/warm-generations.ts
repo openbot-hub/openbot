@@ -1,4 +1,4 @@
-import type { AgentModelOption } from "@openbot/contracts/ipc";
+import { type AgentModelOption, DEFAULT_PROVIDER_ACCOUNT_ID } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Fiber } from "effect";
@@ -38,12 +38,12 @@ export interface WarmGenerationsOptions {
 }
 
 export interface WarmGenerateOptions {
-  readonly accountId?: string;
-  readonly cancelled?: () => boolean;
-  readonly hooks?: GenerationHooks;
-  readonly images?: readonly string[];
-  readonly outputSchema?: DynamicRecord | null;
-  readonly promptCache?: boolean;
+  readonly accountId?: string | undefined;
+  readonly cancelled?: (() => boolean) | undefined;
+  readonly hooks?: GenerationHooks | undefined;
+  readonly images?: readonly string[] | undefined;
+  readonly outputSchema?: DynamicRecord | null | undefined;
+  readonly promptCache?: boolean | undefined;
 }
 
 function warmKey(provider: AgentProvider, accountId?: string): string {
@@ -208,6 +208,23 @@ export class WarmGenerations {
   ) {
     for (const [key, warm] of this.#warm) {
       if (warm.owner !== owner) continue;
+      if (warm.busy) warm.stale = true;
+      else yield* this.#drop(key, warm);
+    }
+  });
+
+  readonly stopAccount = Effect.fn("WarmGenerations.stopAccount")(function* (
+    this: WarmGenerations,
+    provider: AgentProvider,
+    accountId?: string,
+  ) {
+    const isDefault = accountId === undefined || accountId === DEFAULT_PROVIDER_ACCOUNT_ID;
+    for (const [key, warm] of this.#warm) {
+      if (warm.provider !== provider) continue;
+      const matches = isDefault
+        ? key === warmKey(provider, undefined) || key === warmKey(provider, DEFAULT_PROVIDER_ACCOUNT_ID)
+        : key === warmKey(provider, accountId);
+      if (!matches) continue;
       if (warm.busy) warm.stale = true;
       else yield* this.#drop(key, warm);
     }

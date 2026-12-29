@@ -20,10 +20,12 @@ import {
   asksForToolCall,
   asksForToolsList,
   boundedAnswerRewriter,
+  firstToolsListIds,
+  hasFirstToolsListId,
   McpResultPages,
   pageReadRequest,
   toolCallOverflowTarget,
-  withPageTool,
+  withBoundedTools,
 } from "./mcp-result-pages";
 
 type HttpMcpServer = Extract<AcpMcpServer, { type: "http" }>;
@@ -60,13 +62,19 @@ export const startMcpToolFilterRelay = Effect.fn("McpToolFilterRelay.start")(fun
     response.flushHeaders();
     const stream = upstream.body ?? new Blob().stream();
     const listsTools = method === "GET" || asksForToolsList(body);
+    const firstToolsPages = method === "POST" && listsTools ? firstToolsListIds(body) : null;
     const callsTool = method === "GET" || asksForToolCall(body);
     const rewriter =
       listsTools || callsTool
         ? boundedAnswerRewriter(
             upstream.headers.get("content-type"),
             (message) => {
-              const filtered = listsTools ? withPageTool(withAcceptedTools(message, accepts)) : message;
+              const filtered = listsTools
+                ? withBoundedTools(
+                    withAcceptedTools(message, accepts),
+                    firstToolsPages !== null && hasFirstToolsListId(message, firstToolsPages),
+                  )
+                : message;
               return callsTool ? pages.boundMessage(filtered, scope) : filtered;
             },
             toolCallOverflowTarget(body),

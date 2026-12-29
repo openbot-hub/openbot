@@ -51,12 +51,14 @@ import {
   asksForToolsList,
   boundedAnswerRewriter,
   chainRewriters,
+  firstToolsListIds,
+  hasFirstToolsListId,
   MAX_PENDING_MCP_RESULT_BYTES,
   McpResultPages,
   pageReadRequest,
   tooLargeMcpResult,
   toolCallOverflowTarget,
-  withPageTool,
+  withBoundedTools,
 } from "./mcp-result-pages";
 import { withResultAsText } from "./mcp-result-text";
 import { handleMicrosoftGraphMcpRequest } from "./microsoft-graph-mcp";
@@ -499,6 +501,7 @@ export class McpOAuthProxy {
     const refusedCallId =
       googleServer(target.url) && answersInBody(upstream.status) ? singleToolCallId(held.body) : null;
     const listsTools = scope !== null && method === "POST" && asksForToolsList(held.body);
+    const firstToolsPages = listsTools ? firstToolsListIds(held.body) : null;
     const callsTool = scope !== null && (method === "GET" || toolCallNames(held.body).length > 0);
     const overflow = callsTool ? toolCallOverflowTarget(held.body) : null;
     if (call) held.body = null;
@@ -517,7 +520,9 @@ export class McpOAuthProxy {
         ? boundedAnswerRewriter(
             upstream.headers.get("content-type"),
             (message) => {
-              const listed = listsTools ? withPageTool(message) : message;
+              const listed = listsTools
+                ? withBoundedTools(message, firstToolsPages !== null && hasFirstToolsListId(message, firstToolsPages))
+                : message;
               return callsTool ? this.#pages.boundMessage(listed, scope) : listed;
             },
             overflow,

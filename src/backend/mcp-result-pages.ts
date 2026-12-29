@@ -52,7 +52,7 @@ function failed(text: string): CallToolResult {
   return { isError: true, content: [{ type: "text", text }] };
 }
 
-function outcome(isError: boolean): string {
+function outcome(isError: boolean) {
   return isError ? "The tool reported an error." : "The tool completed the operation. Do not repeat a write.";
 }
 
@@ -135,7 +135,7 @@ function safeBlock(input: ContentBlock): ContentBlock {
   return block;
 }
 
-export function safeMcpResult(result: CallToolResult): CallToolResult {
+function safeMcpResult(result: CallToolResult): CallToolResult {
   const { content, ...details } = result;
   const masked = maskRecord(details);
   if (result.structuredContent && !isDynamicRecord(masked.structuredContent))
@@ -394,12 +394,56 @@ function withCursor(page: CallToolResult, id: string, next: number): CallToolRes
   return { ...page, content: [...page.content, { type: "text", text }] };
 }
 
-export function withPageTool<T extends object>(message: T): T {
+function withoutOutputSchema(tool: unknown) {
+  if (!isDynamicRecord(tool) || !("outputSchema" in tool)) return tool;
+  const { outputSchema: _schema, ...rest } = tool;
+  return rest;
+}
+
+export function withBoundedTools<T extends object>(message: T, appendPageTool = true): T {
   if (!("result" in message) || !isDynamicRecord(message.result) || !Array.isArray(message.result.tools))
     return message;
-  const tools: unknown[] = message.result.tools;
-  if (tools.some((tool) => isDynamicRecord(tool) && tool.name === MCP_RESULT_PAGE_TOOL.name)) return message;
-  return { ...message, result: { ...message.result, tools: [...tools, MCP_RESULT_PAGE_TOOL] } };
+  const rawTools: unknown[] = message.result.tools;
+  let changed = false;
+  const tools = rawTools.map((tool) => {
+    const stripped = withoutOutputSchema(tool);
+    if (stripped !== tool) changed = true;
+    return stripped;
+  });
+  const needsPageTool =
+    appendPageTool && !tools.some((tool) => isDynamicRecord(tool) && tool.name === MCP_RESULT_PAGE_TOOL.name);
+  if (!changed && !needsPageTool) return message;
+  return {
+    ...message,
+    result: { ...message.result, tools: needsPageTool ? [...tools, MCP_RESULT_PAGE_TOOL] : tools },
+  };
+}
+
+export function firstToolsListIds(body: Buffer | null): ReadonlySet<string | number> {
+  const ids = new Set<string | number>();
+  if (!body || body.length === 0 || !body.includes("tools/list")) return ids;
+  try {
+    for (const message of [JSON.parse(body.toString("utf8"))].flat()) {
+      if (
+        isDynamicRecord(message) &&
+        message.method === "tools/list" &&
+        (typeof message.id === "string" || typeof message.id === "number") &&
+        (!isDynamicRecord(message.params) || !message.params.cursor)
+      ) {
+        ids.add(message.id);
+      }
+    }
+  } catch {}
+  return ids;
+}
+
+export function hasFirstToolsListId(message: unknown, ids: ReadonlySet<string | number>): boolean {
+  return (
+    ids.size > 0 &&
+    isDynamicRecord(message) &&
+    (typeof message.id === "string" || typeof message.id === "number") &&
+    ids.has(message.id)
+  );
 }
 
 export function pageReadMessage(message: unknown): { id: string | number; cursor: unknown } | null {

@@ -1542,7 +1542,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       listAgents: () => this.listAgents(),
       models: (agent) =>
         this.#providers.prepareBackgroundProfile(agent.provider).pipe(Effect.map(() => this.agentModels(agent))),
-      createProfileClient: (agent) => this.#providers.createProfileClient(agent.provider, agent.providerAccountId),
       usageObserver: (agent, model) =>
         sideSessionUsageObserver("memory-review", this.#store.database.usage, agent.id, agent.provider, model.id),
       chat: (agentId, sideThreadId) => {
@@ -1596,7 +1595,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       warmGenerations: this.#warmGenerations,
       models: (agent) =>
         this.#providers.prepareBackgroundProfile(agent.provider).pipe(Effect.map(() => this.agentModels(agent))),
-      createProfileClient: (agent) => this.#providers.createProfileClient(agent.provider, agent.providerAccountId),
       usageObserver: (agent, model, sessionId) =>
         sideSessionUsageObserver("follow-up", store.database.usage, agent.id, agent.provider, model.id, sessionId),
       redact: (text) => this.#mcp.redact(text),
@@ -2104,9 +2102,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
         onProviderHeld: (provider) => this.#emitProviderQueues(provider),
         onSignInRecheckEnded: () => this.#retryHeldMoves(),
+        onAccountStopped: (provider, accountId) => this.#warmGenerations.stopAccount(provider, accountId),
         onAccountSignedIn: (provider, accountId) =>
-          this.#usageLimits.signedIn(provider, accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? null : accountId),
-        onAccountsChanged: () => this.#retryHeldMoves(),
+          this.#warmGenerations
+            .stopAccount(provider, accountId)
+            .pipe(
+              Effect.andThen(
+                this.#usageLimits.signedIn(provider, accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? null : accountId),
+              ),
+            ),
+        onAccountsChanged: () => {
+          Effect.runFork(this.#warmGenerations.stopIdle().pipe(Effect.forkIn(this.#scope)));
+          this.#retryHeldMoves();
+        },
         signedOutText: (agent) => this.#builderClaudeKeyText(agent) ?? this.#poolSignInText(agent),
         onProvidersUnready: () => this.#refreshHeldAgents(),
       },
@@ -4592,7 +4600,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   providerAccountsChanged(parts: readonly ProviderAccountsPart[]): void {
-    if (parts.includes("accounts")) Effect.runFork(this.#warmGenerations.stopIdle().pipe(Effect.forkIn(this.#scope)));
     this.#emit({ type: "provider-accounts-changed", parts });
   }
 

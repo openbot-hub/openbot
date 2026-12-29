@@ -548,6 +548,7 @@ export interface ProviderHooks {
   onModelsReread?(provider: AgentProvider): Effect.Effect<void>;
   onAccountModelsListed?(provider: AgentProvider, accountId: string): Effect.Effect<void>;
   onAccountSignedIn?(provider: AgentProvider, accountId: string): Effect.Effect<void>;
+  onAccountStopped?(provider: AgentProvider, accountId: string): Effect.Effect<void>;
   onAccountsChanged?(): void;
   signedOutText?(agent: AgentSummary): string | null;
   onProvidersUnready?(): void;
@@ -901,7 +902,10 @@ export class ProviderRuntime implements ProviderPort {
               ),
               ([agentId, confined]) => this.#stopConfined(agentId, confined).pipe(Effect.ignore),
               { concurrency: "unbounded", discard: true },
-            ).pipe(Effect.andThen(this.#stopAccountHistoryReads(provider, accountId))),
+            ).pipe(
+              Effect.andThen(this.#stopAccountHistoryReads(provider, accountId)),
+              Effect.andThen(this.#hooks.onAccountStopped?.(provider, accountId) ?? Effect.void),
+            ),
           readUsage: (client, model) =>
             this.#refreshUsage(client, model, false).pipe(
               Effect.mapError((error) => new ProviderAccountFailed({ cause: error.cause })),

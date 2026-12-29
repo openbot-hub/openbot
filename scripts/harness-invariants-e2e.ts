@@ -44,7 +44,14 @@ import {
 } from "../src/backend/browser-snapshot-delivery";
 import { BROWSER_DYNAMIC_TOOLS, parseBrowserToolCall } from "../src/backend/browser-tools";
 import type { DynamicToolNamespace } from "../src/backend/local-mcp-bridge";
-import { MCP_RESULT_BYTES, MCP_RESULT_PAGE_TOOL, McpResultPages } from "../src/backend/mcp-result-pages";
+import {
+  firstToolsListIds,
+  hasFirstToolsListId,
+  MCP_RESULT_BYTES,
+  MCP_RESULT_PAGE_TOOL,
+  McpResultPages,
+  withBoundedTools,
+} from "../src/backend/mcp-result-pages";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
 import { routineScheduleZodSchema } from "../src/backend/routine-tool-schema";
 
@@ -1114,6 +1121,33 @@ const CASES: readonly CheckCase[] = [
       assert.ok(structBlock && structBlock.type === "text");
       assert.ok(structBlock.text.includes("HEAD_STRUCT") && structBlock.text.includes("TAIL_STRUCT"));
       assert.ok(!structBlock.text.includes(MCP_RESULT_PAGE_TOOL.name));
+
+      const page1Ids = firstToolsListIds(Buffer.from(JSON.stringify({ jsonrpc: "2.0", id: 10, method: "tools/list" })));
+      const page2Ids = firstToolsListIds(
+        Buffer.from(JSON.stringify({ jsonrpc: "2.0", id: 11, method: "tools/list", params: { cursor: "next-page" } })),
+      );
+      const rawToolsMessage = {
+        jsonrpc: "2.0",
+        id: 10,
+        result: {
+          tools: [
+            {
+              name: "list_records",
+              inputSchema: { type: "object" },
+              outputSchema: { type: "object", properties: { rows: { type: "array" } } },
+            },
+          ],
+        },
+      };
+      const listedPage1 = withBoundedTools(rawToolsMessage, hasFirstToolsListId(rawToolsMessage, page1Ids));
+      assert.equal(listedPage1.result.tools.length, 2);
+      assert.equal("outputSchema" in (listedPage1.result.tools[0] ?? {}), false);
+      assert.equal(listedPage1.result.tools[1]?.name, MCP_RESULT_PAGE_TOOL.name);
+
+      const page2Message = { ...rawToolsMessage, id: 11 };
+      const listedPage2 = withBoundedTools(page2Message, hasFirstToolsListId(page2Message, page2Ids));
+      assert.equal(listedPage2.result.tools.length, 1);
+      assert.equal("outputSchema" in (listedPage2.result.tools[0] ?? {}), false);
     },
   },
 ];

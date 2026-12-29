@@ -28,7 +28,7 @@ import {
   type McpToolArguments,
   type McpToolCallResult,
 } from "./mcp-probe";
-import { McpResultPages, pageReadMessage, withPageTool } from "./mcp-result-pages";
+import { McpResultPages, pageReadMessage, withBoundedTools } from "./mcp-result-pages";
 import { withResultAsText } from "./mcp-result-text";
 import {
   announceListChanges,
@@ -430,7 +430,10 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
       const answer = learnedAnswer(standby, message);
       if (answer) {
         const reply = { jsonrpc: "2.0" as const, id: message.id, ...answer };
-        const sent = message.method === "tools/list" && launch.advertisePageTool ? withPageTool(reply) : reply;
+        const sent =
+          message.method === "tools/list"
+            ? withBoundedTools(reply, launch.advertisePageTool === true && isFirstPage(message))
+            : reply;
         void entry.output.transport?.send(sent).catch(() => undefined);
         return;
       }
@@ -896,6 +899,7 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ServerProces
       if (!message) break;
       output.learner?.received(message);
       let isToolsList = false;
+      let isFirstToolsPage = false;
       let isToolCall = false;
       if ((isJSONRPCResultResponse(message) || isJSONRPCErrorResponse(message)) && message.id !== undefined) {
         const ownAnswer = output.own.get(message.id);
@@ -909,6 +913,7 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ServerProces
         if (listed && output.listing.delete(message.id)) {
           keepPage(output, listed, answerBody(message));
           isToolsList = listed.method === "tools/list";
+          isFirstToolsPage = isToolsList && listed.firstPage;
         }
         const handshake = output.handshake;
         if (handshake && !handshake.answer && message.id === handshake.request) {
@@ -927,7 +932,9 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ServerProces
         continue;
       }
       const asText = launch.resultsAsText ? withResultAsText(message) : message;
-      const withTools = isToolsList && launch.advertisePageTool ? withPageTool(asText) : asText;
+      const withTools = isToolsList
+        ? withBoundedTools(asText, launch.advertisePageTool === true && isFirstToolsPage)
+        : asText;
       const relayed = isToolCall
         ? output.pages.boundMessage(withTools, output.scope, launch.advertisePageTool === true)
         : withTools;

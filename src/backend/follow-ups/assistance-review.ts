@@ -2,7 +2,7 @@ import { type AgentSummary, DEFAULT_PROVIDER_ACCOUNT_ID } from "@openbot/contrac
 import { type AssistanceChoice, OFFER_KINDS } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { Effect, Schema } from "effect";
 import { backgroundModel, withBackgroundEffort } from "../agent/background-model";
-import { type GenerationObserver, generateTextWithoutTools } from "../agent/profile-generation";
+import type { GenerationObserver } from "../agent/profile-generation";
 import { sideSessionUsageObserver } from "../agent/usage-collection";
 import { estimateUsageCost, inputPrice } from "../agent/usage-pricing";
 import type { AgentUsage } from "../database/agent-usage";
@@ -116,35 +116,16 @@ export function assistanceModel(
         },
         observe: (event: Parameters<GenerationObserver>[0]) => observer?.(event),
       };
-      if (options.warmGenerations)
-        return yield* options.warmGenerations.generateWith(
-          agent.provider,
-          withBackgroundEffort(model, investigation ? "minimal" : "none"),
-          request.prompt,
-          {
-            accountId: agent.providerAccountId,
-            cancelled: () => !request.current(),
-            hooks,
-            promptCache: true,
-          },
-        );
-      const client = yield* Effect.try(() => options.createProfileClient(agent));
-      return yield* options.profileClients.run(client, (cancelled) =>
-        generateTextWithoutTools(
-          client,
-          withBackgroundEffort(model, investigation ? "minimal" : "none"),
-          request.prompt,
-          () => cancelled() || !request.current(),
-          {
-            beforeStart: () => !cancelled() && hooks.beforeStart(),
-            observe: hooks.observe,
-          },
-          "text",
-          [],
-          null,
-          null,
-          true,
-        ),
+      return yield* options.warmGenerations.generateWith(
+        agent.provider,
+        withBackgroundEffort(model, investigation ? "minimal" : "none"),
+        request.prompt,
+        {
+          accountId: agent.providerAccountId,
+          cancelled: () => !request.current(),
+          hooks,
+          promptCache: true,
+        },
       );
     }),
   };

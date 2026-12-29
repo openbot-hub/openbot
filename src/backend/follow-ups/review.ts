@@ -11,11 +11,7 @@ import { followUpInstant, followUpLocalDate, followUpRank, isOldFollowUp } from 
 import { Effect, Schema } from "effect";
 import { backgroundModel, followUpCheckModel, withBackgroundEffort } from "../agent/background-model";
 import type { MemoryReviewOptions } from "../agent/memory-review";
-import {
-  type GenerationObserver,
-  generateTextWithoutTools,
-  ProfileGenerationFailed,
-} from "../agent/profile-generation";
+import { type GenerationObserver, ProfileGenerationFailed } from "../agent/profile-generation";
 import { extractJsonObject } from "../structured-output";
 import { otherLanguage } from "./assistance-language";
 import { calendarDayWord, clockMatches, dateMatches, statedTimeWithinSevenDays } from "./date-evidence";
@@ -58,10 +54,7 @@ export const Review = Schema.Struct({
 });
 
 export interface FollowUpModel
-  extends Pick<
-    MemoryReviewOptions,
-    "profileClients" | "warmGenerations" | "models" | "createProfileClient" | "redact"
-  > {
+  extends Pick<MemoryReviewOptions, "profileClients" | "warmGenerations" | "models" | "redact"> {
   usageObserver(agent: AgentSummary, model: AgentModelOption, sessionId?: string): GenerationObserver;
 }
 
@@ -236,33 +229,17 @@ export function followUpReviewer(options: FollowUpModel): Reviewer {
       },
       observe: (event: Parameters<GenerationObserver>[0]) => observer?.(event),
     };
-    const answer = options.warmGenerations
-      ? yield* options.warmGenerations.generateWith(agent.provider, withBackgroundEffort(model, "none"), body, {
-          accountId: agent.providerAccountId,
-          cancelled: () => !input.current(),
-          hooks,
-          promptCache: true,
-        })
-      : yield* Effect.gen(function* () {
-          const client = yield* Effect.try(() => options.createProfileClient(agent));
-          return yield* options.profileClients.run(client, (cancelled) =>
-            generateTextWithoutTools(
-              client,
-              withBackgroundEffort(model, "none"),
-              body,
-              () => cancelled() || !input.current(),
-              {
-                beforeStart: () => !cancelled() && hooks.beforeStart(),
-                observe: hooks.observe,
-              },
-              "text",
-              [],
-              null,
-              null,
-              true,
-            ),
-          );
-        });
+    const answer = yield* options.warmGenerations.generateWith(
+      agent.provider,
+      withBackgroundEffort(model, "none"),
+      body,
+      {
+        accountId: agent.providerAccountId,
+        cancelled: () => !input.current(),
+        hooks,
+        promptCache: true,
+      },
+    );
     const json = yield* Effect.try(() => extractJsonObject(answer));
     const result = yield* Schema.decodeUnknownEffect(Review)(json);
     return resolveReviewIds(input, result);
@@ -359,30 +336,12 @@ export function followUpComposer(options: FollowUpModel): Composer {
     const model = backgroundModel(agent, yield* options.models(agent));
     if (!model || !options.profileClients.hasSpare() || !input.current()) return yield* Effect.fail("unavailable");
     const body = composePrompt(input, options.redact);
-    const answer = options.warmGenerations
-      ? yield* options.warmGenerations.generateWith(agent.provider, withBackgroundEffort(model), body, {
-          accountId: agent.providerAccountId,
-          cancelled: () => !input.current(),
-          hooks: options.usageObserver(agent, model),
-          promptCache: true,
-        })
-      : yield* Effect.gen(function* () {
-          const client = yield* Effect.try(() => options.createProfileClient(agent));
-          return yield* options.profileClients.run(client, (cancelled) =>
-            generateTextWithoutTools(
-              client,
-              withBackgroundEffort(model),
-              body,
-              () => cancelled() || !input.current(),
-              options.usageObserver(agent, model),
-              "text",
-              [],
-              null,
-              null,
-              true,
-            ),
-          );
-        });
+    const answer = yield* options.warmGenerations.generateWith(agent.provider, withBackgroundEffort(model), body, {
+      accountId: agent.providerAccountId,
+      cancelled: () => !input.current(),
+      hooks: options.usageObserver(agent, model),
+      promptCache: true,
+    });
     const message = options.redact(
       answer
         .trim()

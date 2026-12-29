@@ -272,10 +272,10 @@ export function toolCatalogNames(provider: AgentProviderId): string {
 }
 
 export interface DirectToolCapabilities {
-  readonly memories?: boolean;
-  readonly reaction?: boolean;
-  readonly routineNoUpdate?: boolean;
-  readonly savedLogins?: boolean;
+  readonly memories?: boolean | undefined;
+  readonly reaction?: boolean | undefined;
+  readonly routineNoUpdate?: boolean | undefined;
+  readonly savedLogins?: boolean | undefined;
 }
 
 export function dynamicToolsKey(params: unknown): string | null {

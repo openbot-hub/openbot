@@ -14,7 +14,6 @@ import {
 } from "@openbot/contracts/ipc";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect, Exit, Fiber, Schema, Scope } from "effect";
-import type { AgentClient } from "../agent-client";
 import { extractJsonObject } from "../structured-output";
 import type { UserBrowsingLog, UserBrowsingStep } from "../user-browsing-log";
 import type { AgentMemories } from "./agent-memories";
@@ -33,7 +32,7 @@ import {
   withCardAnswers,
 } from "./memory-review-prompt";
 import type { ProfileClients } from "./profile-clients";
-import { type GenerationObserver, GenerationUsageLimitError, generateTextWithoutTools } from "./profile-generation";
+import { type GenerationObserver, GenerationUsageLimitError } from "./profile-generation";
 import type { ProviderOperationFailed } from "./provider-runtime";
 import {
   addsFilterMarker,
@@ -64,10 +63,9 @@ class MemoryReviewFailed extends Schema.TaggedError<MemoryReviewFailed>()("Memor
 export interface MemoryReviewOptions {
   memories: AgentMemories;
   profileClients: ProfileClients;
-  warmGenerations?: WarmGenerations;
+  warmGenerations: WarmGenerations;
   listAgents(): AgentSummary[];
   models(agent: AgentSummary): Effect.Effect<readonly AgentModelOption[], ProviderOperationFailed>;
-  createProfileClient(agent: AgentSummary): AgentClient;
   usageObserver(agent: AgentSummary, model: AgentModelOption): GenerationObserver;
   chat(agentId: string, threadId: string | null): readonly ConversationMessage[];
   skillQuestions(agentId: string): readonly string[];
@@ -413,29 +411,11 @@ export class MemoryReview {
         skillInput ?? undefined,
         browsing.map((step) => redactedStep(step, options.redact)),
       );
-      const answer = options.warmGenerations
-        ? yield* options.warmGenerations.generateWith(agent.provider, withBackgroundEffort(model), prompt, {
-            accountId: agent.providerAccountId,
-            hooks: options.usageObserver(agent, model),
-            promptCache: true,
-          })
-        : yield* Effect.gen(function* () {
-            const client = yield* Effect.try(() => options.createProfileClient(agent));
-            return yield* options.profileClients.run(client, (cancelled) =>
-              generateTextWithoutTools(
-                client,
-                withBackgroundEffort(model),
-                prompt,
-                cancelled,
-                options.usageObserver(agent, model),
-                "text",
-                [],
-                null,
-                null,
-                true,
-              ),
-            );
-          });
+      const answer = yield* options.warmGenerations.generateWith(agent.provider, withBackgroundEffort(model), prompt, {
+        accountId: agent.providerAccountId,
+        hooks: options.usageObserver(agent, model),
+        promptCache: true,
+      });
       const json = yield* Effect.try(() => extractJsonObject(answer));
       const result = yield* Schema.decodeUnknownEffect(MemoryReviewResult)(json);
       const lastStep = browsing.at(-1);
@@ -550,29 +530,11 @@ export class MemoryReview {
         excerpt.map((message) => redactedMessage(message, options.redact)),
         shown,
       );
-      const answer = options.warmGenerations
-        ? yield* options.warmGenerations.generateWith(agent.provider, withBackgroundEffort(model), prompt, {
-            accountId: agent.providerAccountId,
-            hooks: options.usageObserver(agent, model),
-            promptCache: true,
-          })
-        : yield* Effect.gen(function* () {
-            const client = yield* Effect.try(() => options.createProfileClient(agent));
-            return yield* options.profileClients.run(client, (cancelled) =>
-              generateTextWithoutTools(
-                client,
-                withBackgroundEffort(model),
-                prompt,
-                cancelled,
-                options.usageObserver(agent, model),
-                "text",
-                [],
-                null,
-                null,
-                true,
-              ),
-            );
-          });
+      const answer = yield* options.warmGenerations.generateWith(agent.provider, withBackgroundEffort(model), prompt, {
+        accountId: agent.providerAccountId,
+        hooks: options.usageObserver(agent, model),
+        promptCache: true,
+      });
       const written = yield* Schema.decodeUnknownEffect(SkillWriterResult)(
         yield* Effect.try(() => extractJsonObject(answer)),
       );
