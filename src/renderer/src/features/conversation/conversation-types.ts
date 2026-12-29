@@ -402,6 +402,7 @@ export interface ConversationThreads {
   running: number;
   conversation: ConversationSnapshot | undefined;
   olderMessages: AgentThreadOlderMessages | undefined;
+  onTrimOlderMessages?: ((oldestVisibleId?: string) => void) | undefined;
   newerMessages: AgentThreadOlderMessages | undefined;
   approval: AgentApproval | undefined;
   acceptsFiles: boolean;

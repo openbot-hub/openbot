@@ -17,11 +17,6 @@ import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { usePlatform } from "../../platform";
 import { deviceQuoteShortcut, deviceSendShortcut } from "../../send-shortcut-preference";
-import {
-  noteTaskReadingPlaceServer,
-  OPEN_THREAD_RETAINED_MESSAGES,
-  releaseOlderTaskMessages,
-} from "../agent-tasks/agent-tasks-state";
 import { remoteAgentError } from "../agents/agent-error-text";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { createAnsweredPrompt } from "./answered-prompt";
@@ -59,6 +54,7 @@ import { useTurnTrace } from "./turn-trace";
 import { useThreadUsageReadingCard } from "./UsageReadingChatCard";
 
 const EMPTY_CONVERSATION_MESSAGES: readonly ConversationMessage[] = [];
+const OPEN_THREAD_RETAINED_MESSAGES = 150;
 const BOTTOM_TRIM_DISTANCE_PX = 48;
 const BOTTOM_TRIM_SETTLE_MS = 400;
 
@@ -141,11 +137,7 @@ export function ConversationThread() {
     () => props.server,
     () => props.runtime,
   );
-  const readingPlaces = createMemo(() => {
-    const serverId = props.server?.id ?? LOCAL_SERVER_ID;
-    noteTaskReadingPlaceServer(serverId);
-    return threadReadingPlaces(serverId);
-  });
+  const readingPlaces = createMemo(() => threadReadingPlaces(props.server?.id ?? LOCAL_SERVER_ID));
   const [picker, setPicker] = createSignal<HTMLInputElement>();
   const [threadScroller, setThreadScroller] = createSignal<HTMLElement | undefined>(undefined);
   const failureToast = (fallback: AppTextKey) => ({
@@ -240,6 +232,7 @@ export function ConversationThread() {
     return (
       task !== null &&
       task !== undefined &&
+      threads?.onTrimOlderMessages !== undefined &&
       count > OPEN_THREAD_RETAINED_MESSAGES &&
       !threadSearchOpen() &&
       !task.activeTurnId &&
@@ -250,11 +243,11 @@ export function ConversationThread() {
   createEffect(
     () => ({
       scroller: threadScroller(),
-      taskId: props.threads?.open?.id,
+      trim: props.threads?.onTrimOlderMessages,
       trimmable: canTrimOlderThread(),
     }),
-    ({ scroller, taskId, trimmable }) => {
-      if (!scroller || !taskId || !trimmable) return;
+    ({ scroller, trim, trimmable }) => {
+      if (!scroller || !trim || !trimmable) return;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const clearTimer = () => {
         if (timer !== undefined) clearTimeout(timer);
@@ -271,7 +264,7 @@ export function ConversationThread() {
           timer = undefined;
           if (!scroller.isConnected) return;
           if (scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > BOTTOM_TRIM_DISTANCE_PX) return;
-          releaseOlderTaskMessages(taskId, oldestVisibleMessageId(scroller));
+          trim(oldestVisibleMessageId(scroller));
         }, BOTTOM_TRIM_SETTLE_MS);
       };
       checkBottom();

@@ -1,13 +1,12 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import {
-  type AgentEvent,
-  type AgentTask,
-  type AgentTaskAwaitedReply,
-  type AgentTasksSnapshot,
-  type ArchivedAgentTasksCursor,
-  type ConversationSnapshot,
-  LOCAL_SERVER_ID,
-  type ThreadModelChoice,
+import type {
+  AgentEvent,
+  AgentTask,
+  AgentTaskAwaitedReply,
+  AgentTasksSnapshot,
+  ArchivedAgentTasksCursor,
+  ConversationSnapshot,
+  ThreadModelChoice,
 } from "@openbot/contracts/ipc";
 import type { AgentThreadRequests } from "@openbot/contracts/team-protocol/agent-thread-requests-v1";
 import type { AppTextKey } from "@openbot/i18n";
@@ -20,7 +19,6 @@ import { desktopAnalytics } from "../../analytics";
 import { joinConsecutiveDeltas, onNextFrame } from "../../delta-frame";
 import { isQuietSteerRefusal } from "../../quiet-steer-refusal";
 import { createScopeGuard } from "../../scope-lifetime";
-import { threadReadingPlaces } from "../conversation/reading-places";
 import type { AgentTasksPort } from "./agent-tasks-port";
 
 export type AgentTaskEvent = Extract<
@@ -84,33 +82,11 @@ const OLDER_PAGE_SIZE = 50;
 
 const RETAINED_PAGE_SIZE = OLDER_PAGE_SIZE;
 
-export const OPEN_THREAD_RETAINED_MESSAGES = RETAINED_PAGE_SIZE * 3;
+const OPEN_THREAD_RETAINED_MESSAGES = RETAINED_PAGE_SIZE * 3;
 
 const AROUND_LIMIT = 100;
 
 const HIDDEN_CONVERSATION_LIMIT = 5;
-
-type TaskTrimHandler = (taskId: string, oldestVisibleId?: string) => void;
-
-const activeTrimHandlers = new Set<TaskTrimHandler>();
-
-const knownReadingPlaceServers = new Set<string>([LOCAL_SERVER_ID]);
-
-export function noteTaskReadingPlaceServer(serverId: string): void {
-  knownReadingPlaceServers.add(serverId);
-}
-
-function savedReadingPlaceMessageId(taskId: string): string | undefined {
-  for (const serverId of knownReadingPlaceServers) {
-    const place = threadReadingPlaces(serverId).read(taskId);
-    if (place?.messageId) return place.messageId;
-  }
-  return undefined;
-}
-
-export function releaseOlderTaskMessages(taskId: string, oldestVisibleId?: string): void {
-  for (const handler of activeTrimHandlers) handler(taskId, oldestVisibleId);
-}
 
 function withOlderMessages(held: ConversationSnapshot, snapshot: ConversationSnapshot): ConversationSnapshot | null {
   const first = snapshot.messages[0];
@@ -148,6 +124,7 @@ export interface AgentTasksOptions {
   archivable: () => boolean;
   queuesListed: () => boolean;
   modelsChoosable: () => boolean;
+  savedReadingPlace?: ((taskId: string) => string | undefined) | undefined;
   reloadKey: () => unknown;
 }
 
@@ -241,15 +218,18 @@ export function createAgentTasks(options: AgentTasksOptions) {
     const history = current.history[taskId];
     if (!conversation || history?.hasNewer || history?.loading || conversation.messages.length <= limit) return;
     let startIndex = conversation.messages.length - limit;
-    const keepMessageId = oldestVisibleId ?? savedReadingPlaceMessageId(taskId);
+    const keepMessageId = oldestVisibleId ?? options.savedReadingPlace?.(taskId);
     if (keepMessageId !== undefined) {
       const visibleIndex = conversation.messages.findIndex((message) => message.id === keepMessageId);
       if (visibleIndex < 0) return;
       if (visibleIndex < startIndex) startIndex = visibleIndex;
     }
     if (startIndex <= 0) return;
+    const keepPaged =
+      conversation.messages.length - startIndex > limit ||
+      (oldestVisibleId === undefined && keepMessageId !== undefined);
     conversation.messages = conversation.messages.slice(startIndex);
-    current.history[taskId] = { hasOlder: true, hasNewer: false, loading: false, paged: false };
+    current.history[taskId] = { hasOlder: true, hasNewer: false, loading: false, paged: keepPaged };
   }
 
   function trimOlderMessages(taskId: string, oldestVisibleId?: string): void {
@@ -269,11 +249,6 @@ export function createAgentTasks(options: AgentTasksOptions) {
       trimConversationInDraft(current, taskId, RETAINED_PAGE_SIZE, oldestVisibleId);
     });
   }
-
-  activeTrimHandlers.add(trimOlderMessages);
-  onCleanup(() => {
-    activeTrimHandlers.delete(trimOlderMessages);
-  });
 
   function keepHiddenConversation(taskId: string): void {
     if (shown.has(taskId) || hidden.has(taskId) || !untrack(() => state.conversations[taskId])) return;
@@ -502,7 +477,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
         return;
       }
       if (held && history?.paged) {
-        const savedPlaceId = savedReadingPlaceMessageId(taskId);
+        const savedPlaceId = options.savedReadingPlace?.(taskId);
         if (!shown.has(taskId) && untrack(pageable) && savedPlaceId === undefined) {
           current.conversations[taskId] = snapshot;
           history.paged = false;
@@ -513,7 +488,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
         const joined = withOlderMessages(held, snapshot);
         current.conversations[taskId] = joined ?? snapshot;
         if (joined) {
-          if (!shown.has(taskId)) trimConversationInDraft(current, taskId, RETAINED_PAGE_SIZE, savedPlaceId);
+          if (!shown.has(taskId)) trimConversationInDraft(current, taskId, RETAINED_PAGE_SIZE);
           return;
         }
         history.paged = false;
@@ -1371,6 +1346,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
       return history?.hasNewer ? { loading: history.loadingLatest === true } : undefined;
     },
     loadLatest,
+    trimOlderMessages,
     applyEvent,
     reload,
     loadTasks,
