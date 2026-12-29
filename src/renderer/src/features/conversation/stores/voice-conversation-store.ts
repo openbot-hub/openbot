@@ -212,6 +212,8 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
   let heldAt: number | undefined;
   let heldReplyEnded = false;
   let silentMicrophoneNotice: string | null = null;
+  let reopenedAfterEnd = false;
+  let reopenedAfterSilence = false;
   let followingReplies = 0;
   let sentHeard = "";
   let waitingSend = 0;
@@ -679,6 +681,10 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       heldCheck: undefined,
     };
     turn = current;
+    for (const track of stream.getAudioTracks())
+      track.addEventListener("ended", () => {
+        if (turn === current) microphoneEnded(current);
+      });
     record(current, current.recorder);
     startMeter(current);
     if (turn !== current) return;
@@ -689,6 +695,28 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
         else restartRecording(current);
       }, 1_000),
     );
+  }
+
+  function reopenMicrophone(): void {
+    releaseMicrophone();
+    void openTurn(generation);
+  }
+
+  function microphoneEnded(current: Turn): void {
+    const recording = current.recorder.state !== "inactive";
+    if (quick || (recording && step === "listening" && (current.spoke || held || keepsQuietSpeech(current)))) {
+      if (recording) current.recorder.stop();
+      return;
+    }
+    if (reopenedAfterEnd) {
+      applyMute(true);
+      setState((draft) => {
+        draft.error = currentText().t("composer.voice.microphoneUnavailable");
+      });
+      return;
+    }
+    reopenedAfterEnd = true;
+    reopenMicrophone();
   }
 
   function turnMaximumSeconds() {
@@ -792,10 +820,20 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
             loudFor = 0;
           }
           clearSilentMicrophone();
+          reopenedAfterEnd = false;
+          reopenedAfterSilence = false;
         }
         digitalSilenceFor =
           audible || current.spoke || talk.push() || !acceptingSpeech() ? 0 : digitalSilenceFor + LEVEL_INTERVAL_MS;
-        if (digitalSilenceFor >= SILENT_MICROPHONE_MS) showSilentMicrophone(current.stream);
+        if (digitalSilenceFor >= SILENT_MICROPHONE_MS) {
+          showSilentMicrophone(current.stream);
+          if (!reopenedAfterSilence) {
+            reopenedAfterSilence = true;
+            reopenMicrophone();
+            showSilentMicrophone(current.stream);
+            return;
+          }
+        }
         setState((draft) => {
           draft.levels = [...draft.levels.slice(1), shown];
           draft.speaking = current.spoke;
@@ -1396,6 +1434,8 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     if (disposed) return;
     setMuted(disableInput);
     if (!disableInput) {
+      reopenedAfterEnd = false;
+      reopenedAfterSilence = false;
       setState((draft) => {
         draft.error = null;
       });
