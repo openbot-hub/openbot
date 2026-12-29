@@ -194,7 +194,7 @@ migrations to a local main D1 and a local `openbot-hosts`, and writes
   - `HOST_D1_MODE` `off` with the production `TRUTH_ADD_BACK_CUTS`, and `HOST_D1_MODE` `off` with
     `host-d1-read`.
   - `shadow` with no `HOST_DB`.
-- `truthAddBackCuts` gives the same 16 cuts for the production `TRUTH_ADD_BACK_CUTS` (read from
+- `truthAddBackCuts` gives the same cuts for the production `TRUTH_ADD_BACK_CUTS` (read from
   `wrangler.jsonc`) with and without `host-d1-compare`, and with `host-d1-read` in place of it. The
   production value has `host-d1-write`.
 - `HOST_D1_MODE` takes precedence over `TRUTH_ADD_BACK_CUTS`. An empty `HOST_D1_MODE` uses
@@ -534,6 +534,10 @@ has no change since the switch, and each replica has its members. The read then 
 bookmark, or at the nearest instance when there is none. On 2026-12-27, about 70% of the list reads
 were for hosts with no change since the switch on 2026-12-20. For a few seconds after a new switch, a
 replica can be behind the switch.
+
+With the `member-rows` cut, the object also gives the member rows, and this read does not run. With
+`member-rows-compare`, this read still gives the list. See
+[Member list rows](host-truth-shadow.md#member-list-rows).
 
 The read stays on the `HOST_DB` primary in these cases:
 
