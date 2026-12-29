@@ -27,12 +27,15 @@ import type {
   EmailSaveResult,
   EmailSendInput,
   EmailSendResult,
+  EmailSentFromResult,
   EmailSettings,
   EmailSignatureCardInput,
   EmailSignatureCardList,
   EmailSignatureDefault,
   EmailSignatureInput,
   EmailSignatureResult,
+  EmailSignInInput,
+  EmailSignInResult,
   EmailSuggestInput,
   EmailSuggestResult,
   EmailSyncStatus,
@@ -50,11 +53,13 @@ import type { MailCheck } from "../../backend/follow-ups/sources";
 import type { FollowUpMail } from "../../backend/follow-ups/store";
 import type { SecretStorageCipher } from "../secret-storage-cipher";
 import type { DictationGenerator } from "./email-dictation";
+import type { MailFetch } from "./email-microsoft";
 import type { EmailArrival } from "./email-watcher";
 
 export class EmailError extends Schema.TaggedError<EmailError>()("EmailError", {
   code: Schema.Literals(EMAIL_ERROR_CODES),
   message: Schema.String,
+  reason: Schema.optionalKey(Schema.String),
 }) {}
 
 export interface EmailOperations {
@@ -63,11 +68,12 @@ export interface EmailOperations {
   overview(): Effect.Effect<EmailOverview, EmailError>;
   defaultAccountId(): string | null;
   detect(input: EmailDetectInput): Effect.Effect<EmailDetectResult, EmailError>;
+  startSignIn(input: EmailSignInInput, redirectUrl?: string): Effect.Effect<EmailSignInFlow, EmailError>;
   addAccount(input: EmailAccountInput): Effect.Effect<EmailAccountResult, EmailError>;
   updateAccount(patch: EmailAccountPatch): Effect.Effect<EmailAccountResult, EmailError>;
   removeAccount(ref: EmailAccountRef): Effect.Effect<EmailApplyResult, EmailError>;
   list(input: EmailListInput): Effect.Effect<EmailListPage, EmailError>;
-  thread(input: EmailThreadInput): Effect.Effect<EmailThread, EmailError>;
+  thread(input: EmailThreadInput, requireReplies?: boolean): Effect.Effect<EmailThread, EmailError>;
   apply(change: EmailChange): Effect.Effect<EmailApplyResult, EmailError>;
   send(input: EmailSendInput): Effect.Effect<EmailSendResult, EmailError>;
   saveDraft(input: EmailDraftInput): Effect.Effect<EmailDraftResult, EmailError>;
@@ -87,6 +93,14 @@ export interface EmailOperations {
   attachment(input: EmailAttachmentInput): Effect.Effect<EmailFile, EmailError>;
   messageLink(input: EmailMessageLinkInput): Effect.Effect<EmailMessageLinkResult, EmailError>;
   locate(input: EmailLocateInput): Effect.Effect<EmailLocateResult, EmailError>;
+  sentFrom(input: EmailLocateInput): Effect.Effect<EmailSentFromResult, EmailError>;
+}
+
+export interface EmailSignInFlow {
+  pageUrl: string;
+  result(): EmailSignInResult | null;
+  receive(query: URLSearchParams): boolean;
+  cancel: Effect.Effect<void>;
 }
 
 export interface EmailFile {
@@ -107,6 +121,11 @@ interface EmailDraftFiles {
   discard(ids: readonly string[]): Effect.Effect<void>;
 }
 
+interface MicrosoftMailOptions {
+  fetch: MailFetch;
+  servers?: Pick<EmailDetectResult, "imap" | "smtp">;
+}
+
 export interface EmailServiceOptions {
   directory: string;
   cipher: SecretStorageCipher;
@@ -117,6 +136,7 @@ export interface EmailServiceOptions {
   generateText: DictationGenerator;
   drafts: EmailDraftFiles;
   agentIds?: () => readonly string[];
+  microsoft?: MicrosoftMailOptions;
 }
 
 export interface EmailArrivalListener {

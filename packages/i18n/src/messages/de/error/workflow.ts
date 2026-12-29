@@ -25,6 +25,8 @@ export const messages = {
   "error.workflow.agentStepEnded": "Die Nachricht an den Agenten wurde entfernt, bevor er antwortete.",
   "error.workflow.agentStepStopped":
     "Der Agent hat angehalten, bevor er auf diesen Schritt antwortete. Führe den Schritt erneut aus.",
+  "error.workflow.questionClosed":
+    "Die Frage dieses Schritts wurde geschlossen, bevor sie beantwortet wurde. Führe den Schritt erneut aus.",
   "error.workflow.conditionUnclear": "Das Modell hat nicht mit Ja oder Nein geantwortet.",
   "error.workflow.answerInvalid":
     "Die Antwort hatte nicht die Felder, die dieser Schritt verlangt: {fields}. Führe den Schritt erneut aus.",
@@ -134,6 +136,8 @@ export const messages = {
   "error.workflow.githubRepositoryMissing": "Wähle ein Repository für diese Ausgabe.",
   "error.workflow.githubItemMissing":
     "Diese Ausgabe hat kein Issue und keinen Pull Request. Starte den Lauf über ein GitHub-Ereignis oder gib die Nummer in ihre Eingabe.",
+  "error.workflow.githubItemOtherRepository":
+    "Das GitHub-Ereignis kommt aus {eventRepository}, aber diese Ausgabe ist auf {repository} eingestellt. Stelle ihr Repository auf „Wie Auslöser“ oder gib die Nummer in ihre Eingabe.",
   "error.workflow.githubPullRequestOnly": "Diese Aktion funktioniert nur bei Pull Requests.",
   "error.workflow.githubTextMissing":
     "Diese Ausgabe hat keinen Text zum Senden. Verbinde einen Schritt, der ihn schreibt.",

@@ -53,9 +53,12 @@ export const messages = {
   "conversation.header.modelNextTurn": "Setelah giliran ini",
   "conversation.header.modelNextTurnDetail":
     "{running} menyelesaikan giliran ini. {next} mulai pada giliran berikutnya.",
-  "conversation.header.modelAfterThreads": "Setelah utas samping",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} dimulai saat utas samping selesai. Sampai saat itu, pesan baru menunggu.",
+  "conversation.header.modelAfterWork": "Setelah pekerjaan lain",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} dimulai saat pekerjaan lain agen selesai, seperti utas samping atau tugas saluran. Sampai saat itu, pesan baru menunggu.",
+  "conversation.header.modelAfterBackground": "Setelah latar belakang",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} dimulai saat pekerjaan latar belakang selesai. Sampai saat itu, {running} menjawab pesan baru.",
   "conversation.header.modelKeepRunning": "Pertahankan {running}",
   "conversation.header.modelSwitching": "Beralih…",
   "conversation.sidePanel.label": "Panel samping",
@@ -92,6 +95,7 @@ export const messages = {
   "conversation.threads.waitingCount": "Menunggu Anda: {count}",
   "conversation.threads.allUnread": "Semua utas, balasan baru",
   "conversation.threads.notShownCount": { other: "{count} utas" },
+  "conversation.threads.hiddenStatus": "{title}: {status}",
   "conversation.threads.open": "Buka utas",
   "conversation.threads.current": "Utas: {title}",
   "conversation.threads.actions": "Tindakan utas",
@@ -139,7 +143,7 @@ export const messages = {
   "conversation.threads.error.delete": "Gagal menghapus utas.",
   "conversation.threads.state.queued": "Menunggu",
   "conversation.threads.state.failed": "Gagal",
-  "conversation.threads.hold.agentRestarting": "Menunggu agen dimulai ulang.",
+  "conversation.threads.hold.agentRestarting": "Menunggu. Agen dimulai ulang sendiri saat tugas yang berjalan selesai.",
   "conversation.threads.hold.usageLimit": "Menunggu batas penggunaan penyedia direset.",
   "conversation.threads.hold.serverBusy":
     "Menunggu. Komputer ini menjalankan giliran sebanyak yang diizinkan oleh kapasitas memori.",
@@ -200,6 +204,7 @@ export const messages = {
   "conversation.voice.replyFailed": "Agen tidak dapat menjawab. Alasannya ada di obrolan.",
   "conversation.voice.offline": "Server tidak terhubung. Percakapan akan berlanjut saat server terhubung kembali.",
   "conversation.speech.label": "{name} membacakan balasan",
+  "conversation.speech.preparing": "Menyiapkan suara…",
   "conversation.speech.stop": "Hentikan pembacaan",
   "conversation.panels.openWorkspaceFailed": "Gagal membuka folder ruang kerja",
   "conversation.panels.tryAgain": "Coba lagi.",
@@ -252,8 +257,6 @@ export const messages = {
   "conversation.tasks.panel.resize": "Ubah ukuran panel utas",
   "conversation.tasks.section.needsYou": "Perlu perhatian Anda",
   "conversation.tasks.section.waiting": "Menunggu",
-  "conversation.tasks.section.unread": "Belum dibaca",
-  "conversation.tasks.section.read": "Sudah dibaca",
   "conversation.tasks.section.working": "Sedang bekerja",
   "conversation.tasks.showAll": { other: "Tampilkan semua ({count})" },
   "conversation.tasks.showLess": "Tampilkan lebih sedikit",
