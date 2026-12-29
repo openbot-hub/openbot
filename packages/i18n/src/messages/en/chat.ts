@@ -126,6 +126,7 @@ export const messages = defineMessages("chat", {
   "chat.trace.toolCalls": "Tool calls",
   "chat.trace.errors": "Errors",
   "chat.trace.slowest": "Slowest",
+  "chat.trace.unknownDuration": "Unknown time",
   "chat.trace.legend": "Span types",
   "chat.trace.replay": "Replay",
   "chat.trace.pauseReplay": "Pause replay",

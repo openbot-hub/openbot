@@ -905,7 +905,11 @@
     "expo-sharing@58.0.24": "patches/expo-sharing@58.0.24.patch",
     "@legendapp/list@3.10.0": "patches/@legendapp%2Flist@3.10.0.patch",
     "electron-vite@6.0.0": "patches/electron-vite@6.0.0.patch",
-    "electron-updater@6.8.11": "patches/electron-updater@6.8.11.patch"
+    "electron-updater@6.8.11": "patches/electron-updater@6.8.11.patch",
+    "expo-updates@58.0.23": "patches/expo-updates@58.0.23.patch",
+    "expo-modules-core@58.2.1": "patches/expo-modules-core@58.2.1.patch",
+    "react-native-webview@14.0.1": "patches/react-native-webview@14.0.1.patch",
+    "react-native-svg@15.16.0": "patches/react-native-svg@15.16.0.patch"
   },
   "trustedDependencies": [
     "electron-winstaller",

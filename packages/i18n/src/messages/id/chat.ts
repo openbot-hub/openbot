@@ -125,6 +125,7 @@ export const messages = {
   "chat.trace.toolCalls": "Panggilan alat",
   "chat.trace.errors": "Kesalahan",
   "chat.trace.slowest": "Paling lambat",
+  "chat.trace.unknownDuration": "Durasi tidak diketahui",
   "chat.trace.legend": "Jenis rentang",
   "chat.trace.replay": "Putar ulang",
   "chat.trace.pauseReplay": "Jeda pemutaran ulang",

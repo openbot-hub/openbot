@@ -97,6 +97,7 @@ export const messages = {
   "chat.trace.toolCalls": "Araç çağrıları",
   "chat.trace.errors": "Hatalar",
   "chat.trace.slowest": "En yavaş",
+  "chat.trace.unknownDuration": "Süre bilinmiyor",
   "chat.trace.legend": "Adım türleri",
   "chat.trace.replay": "Yeniden oynat",
   "chat.trace.pauseReplay": "Oynatmayı duraklat",

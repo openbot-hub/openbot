@@ -1533,11 +1533,20 @@ changed, on this computer and on a joined host.
   fails with `answerSourceEnded` when a required field that it uses comes only from steps that
   failed or were stopped, or skipped after a failure (`stepAnswerGap`). A field that a skipped
   branch did not give stays empty. In a check, a missing value makes every test false except
-  `not name`. In a model or agent text, a text value comes in JSON quotes and a list comes as a JSON array,
+  `not name`. When a typed step is before a step and no connected step gives a name that it uses, the
+  name comes from a trigger behind the agent and model steps (`farTriggerSources`): the answer fields
+  of a webhook trigger or the built-in fields. A nearer step always wins, and with no typed step before
+  it, `{{...}}` text stays as it is. The step still fails with `answerSetup` when such a
+  required field has no value, or when the trigger of an optional one did not start the run. An empty
+  built-in field of a real event (an email with no subject) is blank text. The step follows the recorded
+  `sources` of the answers that it reads to their trigger steps (`triggerStepsBehind`). It gets the
+  fields only when all of them lead to one event (`isOneEvent`); a run from a later step and "Run one
+  step" can hold answers to different events, and then the step fails. A manual trigger gives no fields.
+  In a model or agent text, a text value comes in JSON quotes and a list comes as a JSON array,
   because they can hold text from outside OpenBot, also when a model or an agent copies webhook text
   into its answer. An approval question is for a person, so it gets plain text. In a check, a quote
   starts only at the start of a value, so `it's` is a word. A step reads the answers of the connected steps before it, through conditions and
-  approvals, in run order (`workflowAnswerSources`); an output shows them as `name: value` lines.
+  approvals, in run order (`workflowAnswerSources`, which also gives the trigger fields above); an output shows them as `name: value` lines.
   In a manual run, the trigger reads its answer from the run input as a JSON object. When the run
   input is given (`run_workflow`), `startRun` checks it against the answer fields of each trigger
   that runs (`runInputProblems`, as strict as a webhook body) and refuses the start with
@@ -2037,7 +2046,9 @@ each branch under its source. The branch has no provider session, so its first t
 its own transcript, with a note that workspace files were not rolled back. A branch counts toward the
 open-thread limit.
 
-The agent starts a side thread with the `start_task` OpenBot tool, up to 8 open tasks. On desktop and
+The agent starts a side thread with the `start_task` OpenBot tool. The tool fails when the agent has as many
+unfinished tasks as its task limit (`agentTaskLimit`), or 8 when that limit is lower
+(`AgentTasks.#unfinishedLimit`, #20682). On desktop and
 the web, it opens as a tab of the agent and does not take focus. An agent has at most 50
 open tasks (`INPUT_LIMITS.agentTasks`, the size of the task list), so each open task stays visible. Below that
 limit, `start_task` archives nothing. When a new task would leave no free place, it archives the oldest
@@ -2336,6 +2347,11 @@ from such a picture are read. Without them, the check told an agent to read a li
 (#41136). Claude, Pi and ACP items carry only the text of a result, so their clients set `returnedPicture` on the item.
 A picture does not prove a change that a later step made, so the check still asks to look again after a click.
 A turn with no picture keeps the usual text.
+The check gets the last answer and the tool steps, but not the progress messages. A text that a Claude agent shows
+with `show_message` is a progress message with no step, so the check gets it as a `<shown-message>` and gets the rule
+that the user already read it. Without it, the check told the agent to explain again after a card that the user had
+answered (#20111). An ordinary progress update is not in the check: it is a summary and does not prove that the user
+got the full text.
 The check also answers two yes/no questions apart from its verdict: whether the answer asks the user to
 approve or choose a plan that the agent made (`asksApproval`), and whether the user already approved it
 (`alreadyApproved`). When only the first is true, OpenBot waits for the user, also on a "continue"
@@ -2555,7 +2571,7 @@ still finds the messages that an older version stored.
 
 An agent can start a side thread in a teammate: `openbot.send_message` with `newThreadTitle` and one
 recipient (#7559). `AgentTasks.startForTeammate` creates the thread in the recipient's task list, with the
-limits of `start_task`: 8 unfinished threads, and room in the list. When the recipient is at a limit,
+limits of `start_task` for the recipient: its unfinished threads, and room in the list. When the recipient is at a limit,
 nothing is sent and no thread stays. The request runs in the lane of that thread (`taskId` of the stored
 message), so it does not wait for the recipient's main chat. The agent that sent the first message of a
 thread is its starter (`MailboxStore.teammateStarter`). A thread that a teammate started makes no task
@@ -2695,6 +2711,28 @@ same, but only when the first ready backup is another model: another account of 
 the same limit.
 The ACP flavor marks the error with `continuesAfterWork`, and its cause stays
 `provider_internal_error`, so other errors of that cause still stop after work (#22756).
+A dropped connection that comes from this computer does not move the agent to a backup that also needs
+the internet. When the provider error names a name lookup or network failure (`NETWORK_FAILURE_TEXT`
+and a few more codes, `isOfflineDiagnostic` in `agent/connection-check.ts`), OpenBot asks the system's
+DNS for `openbot.run` and `github.com` while the turn still runs. The computer counts as offline only
+when both lookups fail and no proxy is in use: no proxy variable in the environment, in the provider's
+variables or in Claude's settings file, and no system proxy. A network that opens the internet only
+through a proxy often has no public DNS, so there the agent moves as before.
+The turn end then closes the answered messages, queues the others again with the work steps of the
+turn, and holds the agent on that model until a lookup works again, or for at most 10 minutes. The
+model gets no provider failure hold. What the agent does in that time depends on its backups:
+- An automatic backup that may work without the internet (`mayWorkOffline`: a custom agent, Hermes, or
+  a model on a local model server) takes over at once, also when a cloud backup is before it in the
+  order. The agent goes back to its own model when the connection returns.
+- With no such backup, `DrainScheduler` holds the lanes of the agent on that model with the reason
+  `offline`. The chat shows `error.agent.offlineRunsAgain`, a new message waits too and shows the warning
+  again, the agent takes no turn slot, and a change to another model starts at once.
+One wait runs for all agents. A message runs again this way up to 3 times, and the count is separate
+from the backup retry guard, so a later provider error can still move it to a backup. After 3 times
+the error shows (#32049).
+In an account pool the wait covers each account of the model. A routing turn of a channel lead gives the
+lead's model no provider failure hold. With a ready backup that may work without the internet, the
+lead moves to it in the same way.
 A timeout before the turn starts does the same for a message in the agent's own chat, in a task or in
 a channel: a provider that does not answer a session or model setting (`TimeoutError`, such as
 `error.provider.acpSettingsTimedOut`) or a new session that does not open
@@ -2849,6 +2887,13 @@ OpenBot continued. When an earlier turn of the request already gave a real answe
 turn keeps an announcement as a step note. It also keeps a line that marks a step as done or says that it will, and, when its
 only steps were `update_steps`, a line such as "All steps are done." (`closesStepsAfterAnswer`). Other
 text shows as a message. Such a turn can still end with no text. `scripts/acp-flavor-e2e.ts` checks these cases.
+
+The same rule applies around background work (#41289). A Gemini report after a command comes in a turn with no
+message, and an older CLI can end a turn while its command still runs. In both cases
+`#answerAroundBackgroundWork` makes the last note the answer when the turn has none, also when tool steps
+follow it. The last request must be from the user (`#showsTextBeforeWake`). Channels, teammate requests,
+routines and quiet turns keep the note in the steps. `scripts/antigravity-background-command-e2e.ts` checks
+both cases.
 
 An ACP agent can also end a turn with only an announcement, such as "Now I will check part 2", and OpenBot
 then continues the request up to 30 times (#25872). Each announcement was a message, and they hid the answer.
@@ -3424,6 +3469,13 @@ runs. OpenBot finds the caller's model in the models of the caller's account, so
 second account serves is inherited too (#31175). A request that names the caller's own model, with
 no provider or with the caller's provider, also gets the caller's account. For every other named model, the account choice is the
 same as before: the provider's own sign-in, or an account of its pool.
+A request can name the account with `providerAccountId`, an id from `list_models` of the named provider,
+or of the caller's provider when it names none (#15933). The first task then runs on that account.
+With only an account, the new agent gets the caller's model and effort. OpenBot refuses an account that
+the provider does not have, or a model that the account does not have, before it creates the agent.
+While OpenBot has no confirmed model list of the account, it also accepts the models of the provider's
+own list.
+With pooled accounts, the new agent is pinned to the named account, as with `update_profile`.
 When the caller's provider no longer lists its model, the new agent starts on the user's default only
 when that default is the caller's provider. When it is another provider, when the caller's provider
 lists no model now, or when the caller is a custom agent, the call fails and asks the caller to try

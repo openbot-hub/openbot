@@ -273,7 +273,7 @@ import {
 import { deleteServerQuestionProgress } from "@/features/chat/model/question-progress";
 import { deleteServerSideQuestions } from "@/features/chat/model/side-questions";
 import { forgetDashboardViews, retainDashboardViews } from "@/features/dashboard/model/dashboard-selection";
-import { publishEmailEvent } from "@/features/email/model/email-events";
+import { expectEmailResync, publishEmailEvent } from "@/features/email/model/email-events";
 import { useLiveActivity } from "@/features/live-activity/use-live-activity";
 import { lowPowerReduces } from "@/features/low-power/model/low-power-mode";
 import { AppBadgeSync } from "@/features/push-notifications/app-badge-sync";
@@ -426,8 +426,9 @@ import {
 import {
   applyAgentError,
   applyBrowserEvent,
-  invalidateAgentsChangedQueries,
+  expectConnectionSnapshot,
   resetRoutineQueries,
+  scheduleAgentsChangedQueries,
   syncEventQueries,
 } from "@/features/workspace/model/team-events";
 import { hostAwaitsQuestion, reduceThreadWaits } from "@/features/workspace/model/thread-waits";
@@ -797,6 +798,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const persistedInputs = useRef(new Map<string, readonly unknown[]>());
   const quietStarts = useRef(new Set<string>());
   const keptCapabilities = useRef(new Map<string, readonly string[]>());
+  const keptRemoteChatContent = useRef(new Map<string, boolean>());
   const keptHosts = useRef<readonly RemoteTeamHost[] | null>(null);
   const pendingHidden = useRef(new Map<string, boolean>());
   const directoryLoaded = useRef(false);
@@ -924,6 +926,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         serverAgentIds.current.delete(serverId);
         cachedSummaries.current.delete(serverId);
         keptCapabilities.current.delete(serverId);
+        keptRemoteChatContent.current.delete(serverId);
         serverCapabilities.current.delete(serverId);
         calendarChannels.current.delete(serverId);
         resetRoutineQueries(queryClient, queryScope, serverId, "remove");
@@ -939,6 +942,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           queryKeys.agentAvatar(queryScope, serverId),
           queryKeys.channelImage(queryScope, serverId),
           queryKeys.serverLogo(queryScope, serverId),
+          queryKeys.remoteChatContent(queryScope, serverId),
         ])
           queryClient.removeQueries({ queryKey });
       }
@@ -1452,6 +1456,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         return;
       }
       const capabilities = serverCapabilities.current.get(serverId) ?? keptCapabilities.current.get(serverId) ?? null;
+      const remoteChatContent = keptRemoteChatContent.current.get(serverId) ?? null;
       const warmedAgentIds = conversationStore.warmedAgentIds();
       const warmedConversations = new Set(agents.map((agent) => agent.id).filter((id) => warmedAgentIds.has(id)));
       const channels = channelStore.peek(serverId);
@@ -1468,6 +1473,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         hostColors.current[serverId],
         sidebarByServerRef.current[serverId]?.layout,
         capabilities,
+        remoteChatContent,
         drawerSnapshot(serverId),
         channels?.channels,
         channels?.pages,
@@ -1482,6 +1488,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       const snapshot = {
         agents,
         capabilities,
+        remoteChatContent,
         channels: channelStore.cachedChannels(serverId),
         conversations: agents.flatMap(({ id }) => conversationStore.cachedPage(id) ?? []),
         sidebar: sidebarByServerRef.current[serverId]?.layout ?? null,
@@ -1548,6 +1555,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     (id: string, cached: CachedWorkspace | null, restored: RestoredPages[]) => {
       if (!cached || removedServers.current.has(id)) return;
       if (cached.capabilities) keptCapabilities.current.set(id, cached.capabilities);
+      if (cached.remoteChatContent !== null && !keptRemoteChatContent.current.has(id))
+        keptRemoteChatContent.current.set(id, cached.remoteChatContent);
       if (cached.drawer) restoreDrawerSnapshot(id, cached.drawer);
       for (const [name, entries] of cached.syncCollections ?? []) serverSync.seedCollection(id, name, entries);
       if (cachedSummaries.current.has(id)) return;
@@ -1926,6 +1935,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       });
       context.stage = "connection";
       expireThreadUnread(queryClient, queryScope, serverId);
+      expectConnectionSnapshot(queryScope, serverId);
+      expectEmailResync(serverId);
       const { kept } = await client.connect(serverId, publicKey);
       if (!context.isCurrent()) return;
       context.stage = "compatibility";
@@ -1941,6 +1952,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         if (!context.isCurrent()) return;
         serverSync.configure(serverId, support.capabilities, (message) => client.sendSync(message));
         void queryClient.invalidateQueries({ queryKey: [...queryKeys.serverTasks(queryScope, serverId), "task"] });
+        void queryClient.invalidateQueries({
+          queryKey: [...queryKeys.serverTasks(queryScope, serverId), "agent"],
+          refetchType: "none",
+        });
         void queryClient.invalidateQueries({
           queryKey: queryKeys.agentThreadUnread(queryScope, serverId),
           exact: true,
@@ -2023,6 +2038,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       channelStore.configure(serverId, compatibility.capabilities);
       serverSync.configure(serverId, compatibility.capabilities, (message) => client.sendSync(message));
       void queryClient.invalidateQueries({ queryKey: [...queryKeys.serverTasks(queryScope, serverId), "task"] });
+      void queryClient.invalidateQueries({
+        queryKey: [...queryKeys.serverTasks(queryScope, serverId), "agent"],
+        refetchType: "none",
+      });
       void queryClient.invalidateQueries({ queryKey: queryKeys.agentThreadUnread(queryScope, serverId), exact: true });
       if (compatibility.capabilities.includes(SIDEBAR_PINS_CAPABILITY))
         trackUntilSettled(
@@ -2451,6 +2470,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         queryClient.setQueryData<RemoteChatContentPreference>(queryKeys.remoteChatContent(queryScope, serverId), {
           enabled: chatContent.enabled,
         });
+        keptRemoteChatContent.current.set(serverId, chatContent.enabled);
+        persistServer(serverId);
         return;
       }
       const colors = agentColorsEvent(event);
@@ -2571,7 +2592,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         void refreshConversationReads(serverId).catch(() => undefined);
       }
       if (event.type === "agents-changed") {
-        replaceServerAgents(serverId, event.agents.map(remoteAgentOf));
+        if (!syncCollections.agents.synced(serverId)) replaceServerAgents(serverId, event.agents.map(remoteAgentOf));
       } else if (event.type === "conversation") {
         const knownIds = serverAgentIds.current.get(serverId) ?? new Set<string>();
         knownIds.add(event.snapshot.agentId);
@@ -2642,9 +2663,21 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       queryScope,
       applyConversationReads,
       applyHostSidebarPins,
+      syncCollections,
     ],
   );
-  useEffect(() => workloadProbe?.receiveTeamEvents(handleTeamEvent, () => agentsRef.current), [handleTeamEvent]);
+  useEffect(
+    () =>
+      workloadProbe?.receiveTeamEvents(
+        (serverId, event) => {
+          if (event.type === "agents-changed" && syncCollections.agents.synced(serverId))
+            syncHandlers.current?.agents(serverId, event.agents.map(remoteAgentOf));
+          handleTeamEvent(serverId, event);
+        },
+        () => agentsRef.current,
+      ),
+    [handleTeamEvent, syncCollections],
+  );
   const syncedWorkflows = useRef(new Map<string, ReadonlyMap<string, WorkflowSummary>>());
   useEffect(() => {
     const kept = (serverId: string) => !removedServers.current.has(serverId);
@@ -2657,7 +2690,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           serverId,
           orderSyncedAgents(summaries, previousIds, layout ? syncedSnapshot(layout) : undefined),
         );
-        invalidateAgentsChangedQueries(queryClient, queryScope, serverId);
+        scheduleAgentsChangedQueries(queryClient, queryScope, serverId);
       },
       hiddenAgents: (serverId, snapshot) => {
         if (kept(serverId)) applyHostHidden(serverId, snapshot.agents);
@@ -3747,8 +3780,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         canManageBrowsingMemory: (serverId) => administers(serverId, BROWSING_MEMORY_CAPABILITY),
         canManageRemoteChatContent: (serverId) => administers(serverId, REMOTE_CHAT_CONTENT_CAPABILITY),
         servesRemoteChatContent: (serverId) => serves(serverId, REMOTE_CHAT_CONTENT_CAPABILITY),
-        predatesRemoteChatContent: (serverId) =>
-          capabilities.has(serverId) && !hasCapability(capabilities, serverId, REMOTE_CHAT_CONTENT_CAPABILITY),
+        predatesRemoteChatContent: (serverId) => {
+          const known = capabilities.get(serverId) ?? keptCapabilities.current.get(serverId);
+          return known !== undefined && !known.includes(REMOTE_CHAT_CONTENT_CAPABILITY);
+        },
         canManageServerPersonality: (serverId) => administers(serverId, HOST_PERSONALITY_CAPABILITY),
         canManageServerSharedInstructions: (serverId) => administers(serverId, HOST_SHARED_INSTRUCTIONS_CAPABILITY),
         servesServerPersonality: (serverId) => serves(serverId, HOST_PERSONALITY_CAPABILITY),
@@ -3857,6 +3892,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         const known = serverCapabilities.current.get(serverId) ?? keptCapabilities.current.get(serverId);
         return known ? serverChecks(new Map([[serverId, known]]), () => true) : null;
       },
+      savedRemoteChatContent: (serverId) => keptRemoteChatContent.current.get(serverId) === true,
       browserViewSupport: browser.browserViewSupport,
       sidebarByServer,
       servers: orderedServers,

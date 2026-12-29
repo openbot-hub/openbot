@@ -28,7 +28,7 @@ in preview and test.
 | --- | --- |
 | `off` | No object call, no host truth read, no host truth D1 write. |
 | `shadow` | After each committed D1 write of host truth rows, the Worker reads the new rows of that host and sends them to its object. The cron sweep backfills old hosts. |
-| `compare` | `shadow`, plus 1 in `HOST_TRUTH_SAMPLE` calls of `startSession`, `issueSessionTicket`, `issueHostTicket` and `routeHost` compare the D1 answer with the object copy. |
+| `compare` | `shadow`, plus 1 in `HOST_TRUTH_SAMPLE` calls of `startSession`, `issueSessionTicket`, `issueHostTicket` and `routeTarget` compare the D1 answer with the object copy. |
 | `read` | `compare`, plus the object copy answers host credential checks. A revoking write syncs the copy before the response. |
 
 `HOST_TRUTH_SAMPLE` (default 100, not set in production) and `HOST_TRUTH_SWEEP` (production `"200"`, at most 200)

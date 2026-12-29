@@ -94,6 +94,7 @@ export const messages = {
   "chat.trace.toolCalls": "การเรียกเครื่องมือ",
   "chat.trace.errors": "ข้อผิดพลาด",
   "chat.trace.slowest": "ช้าที่สุด",
+  "chat.trace.unknownDuration": "ไม่ทราบระยะเวลา",
   "chat.trace.legend": "ประเภทช่วง",
   "chat.trace.replay": "เล่นซ้ำ",
   "chat.trace.pauseReplay": "หยุดการเล่นซ้ำชั่วคราว",

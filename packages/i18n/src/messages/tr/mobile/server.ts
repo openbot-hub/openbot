@@ -667,7 +667,7 @@ export const messages = {
     "Mesaj dizisi sınırını burada değiştirmek için bu sunucudaki OpenBot'u güncelleyin.",
   "mobile.server.settings.agentTaskLimit": "Ajan başına paralel mesaj dizileri",
   "mobile.server.settings.agentTaskLimitDescription":
-    "Kendi sınırı olmayan her ajanın aynı anda kaç mesaj dizisi çalıştırabileceği.",
+    "Kendi sınırı olmayan her ajanın aynı anda kaç mesaj dizisi çalıştırabileceği. 8’in üzerinde, bir ajan kendisi de daha fazla mesaj dizisi başlatabilir.",
   "mobile.server.settings.agentTaskLimitDefault": "Varsayılan ({count})",
   "mobile.server.settings.agentLimit": "Bu sunucudaki ajanlar",
   "mobile.server.settings.agentLimitDescription": {

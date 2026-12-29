@@ -117,6 +117,7 @@ import {
   type CompactionPreparation,
   MissingClaudeSessionError,
   ProviderModelLimitedError,
+  ProviderSavedSessionOpenTimedOutError,
   ProviderStoppedError,
   ProviderTurnActiveError,
   type QuietBackgroundRelease,
@@ -155,6 +156,13 @@ import {
   readClaudeTranscript,
   sameClaudeCopy,
 } from "./claude-prepared-compaction";
+import {
+  isShowMessageCall,
+  SHOW_MESSAGE_TOOL,
+  SHOW_MESSAGE_TOOL_DEFINITION,
+  showMessageResult,
+  shownMessageText,
+} from "./claude-show-message";
 import {
   type ClaudeConfigFolderProblem,
   claudeRemembersSignIn,
@@ -553,7 +561,7 @@ interface ActiveTurn {
   hostToolCalls: Set<AbortController>;
   promptStarted: boolean;
   lastActivityAt: number;
-  stalled: "silent" | "connection" | null;
+  stalled: "silent" | "connection" | "unopened" | null;
   hostCallsStoppedAt: number | null;
   hostRequests: number;
   personRequests: number;
@@ -640,6 +648,7 @@ interface ThreadRuntime {
   subagentLimit: { resetsAt: number | null; text: string; creditsRefused?: true } | null;
   lastOutputAt: number;
   answered: boolean;
+  startHooks: Set<string>;
   promptIds: Set<string>;
   nextTurnId: string | null;
   unreadSteers: Map<string, { deliveryId: string; turnId: string; queued?: boolean; startedAfterTurn?: true }>;
@@ -765,7 +774,15 @@ const CLAUDE_TOOL_STALL_MS = 60 * 60_000;
 
 const CLAUDE_STALL_CHECK_MS = 60_000;
 
+const CLAUDE_START_SILENCE_CHECKS = 10;
+
 const CLAUDE_STOPPED_HOST_CALL_GRACE_MS = 2 * 60_000;
+
+const CLAUDE_STALLED_TEXTS = {
+  silent: "error.agent.turnStalled",
+  connection: "error.provider.serviceUnreachableTryAgain",
+  unopened: "error.provider.acpSessionOpenTimedOut",
+} as const;
 
 const STALLED_HOST_CALL = "stalled-host-call";
 
@@ -1113,6 +1130,7 @@ interface ClaudeStreamMessage {
   run_id?: unknown;
   task_type?: unknown;
   command_uuid?: unknown;
+  hook_id?: string;
   state?: unknown;
   user_message_uuid?: string;
   user_message_uuids?: unknown;
@@ -1171,7 +1189,7 @@ function claudeSettingSources(
   return config.workspaceOnly ? user : [...user, "project", "local"];
 }
 
-const readClaudeSettingsFile = Effect.fn("readClaudeSettingsFile")(function* (path: string) {
+export const readClaudeSettingsFile = Effect.fn("readClaudeSettingsFile")(function* (path: string) {
   const text = yield* Effect.tryPromise(() => readFile(path, "utf8")).pipe(Effect.option);
   if (Option.isNone(text)) return {};
   let parsed: unknown;
@@ -1371,6 +1389,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #lostWorkWakes = new Map<string, readonly (string | null)[]>();
   readonly #missingSessions = new Set<string>();
   readonly #sandboxlessThreads = new Set<string>();
+  readonly #unopenedThreads = new Set<string>();
   readonly #turnEndUsage = new Map<string, ClaudeTurnEndUsage>();
   readonly #prepared = new Map<string, ClaudePreparedCompaction>();
   readonly #adoptedCopies = new Set<string>();
@@ -1944,12 +1963,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         yield* this.#completeTurn(
           runtime,
           "failed",
-          sourceText(
-            turn.stalled === "connection" ? "error.provider.serviceUnreachableTryAgain" : "error.agent.turnStalled",
-            {
-              provider: agentProviderName("claude"),
-            },
-          ),
+          sourceText(CLAUDE_STALLED_TEXTS[turn.stalled], { provider: agentProviderName("claude") }),
           true,
         );
       else yield* this.#completeTurn(runtime, "interrupted", null, true);
@@ -1984,6 +1998,35 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         },
       });
   }
+
+  readonly #watchStart = Effect.fn("ClaudeAgentClient.watchStart")(function* (
+    this: ClaudeAgentClient,
+    runtime: ThreadRuntime,
+  ) {
+    const opened = providerCall(() => runtime.query.initializationResult?.()).pipe(Effect.exit, Effect.as(true));
+    if (yield* Effect.raceFirst(opened, this.#startSilence(runtime).pipe(Effect.as(false)))) return;
+    const turn = runtime.activeTurn;
+    if (this.#threads.get(runtime.id) !== runtime || turn?.stopRequested) return;
+    queryLogger.warn("Stopped a Claude process that did not open its session.", {
+      threadId: runtime.id,
+      activeTurn: turn !== null,
+    });
+    if (turn) turn.stalled = "unopened";
+    this.#unopenedThreads.add(runtime.id);
+    yield* (runtime.config.persistSession ? this.#threads.releaseNow(runtime) : this.#threads.close(runtime)).pipe(
+      Effect.ignore,
+    );
+  });
+
+  readonly #startSilence = Effect.fnUntraced(function* (this: ClaudeAgentClient, runtime: ThreadRuntime) {
+    let silentChecks = 0;
+    while (silentChecks < CLAUDE_START_SILENCE_CHECKS) {
+      const lastOutputAt = runtime.lastOutputAt;
+      yield* Effect.sleep(this.#requestTimeoutMs);
+      const works = runtime.lastOutputAt !== lastOutputAt || runtime.startHooks.size > 0;
+      silentChecks = works ? 0 : silentChecks + 1;
+    }
+  });
 
   readonly #watchStall = Effect.fn("ClaudeAgentClient.watchStall")(function* (
     this: ClaudeAgentClient,
@@ -3205,6 +3248,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       subagentLimit: null,
       lastOutputAt: Date.now(),
       answered: false,
+      startHooks: new Set(),
       promptIds: (resume && this.#takenPrompts.get(threadId)) || new Set<string>(),
       nextTurnId: null,
       unreadSteers: new Map(),
@@ -3257,6 +3301,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       );
     this.#threads.add(runtime);
     if (config.persistSession) this.#takenPrompts.set(threadId, runtime.promptIds);
+    yield* Effect.forkIn(this.#watchStart(runtime), this.#scope);
     yield* Effect.forkIn(this.#watchStall(runtime), this.#scope);
     const starting = runtime.starting;
     if (starting) {
@@ -3437,11 +3482,16 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     params: unknown,
   ): Effect.fn.Return<TurnResponse, ProviderClientOperationError> {
     const threadId = yield* providerSync(() => requiredString(params, "threadId"));
+    this.#unopenedThreads.delete(threadId);
     return yield* this.#threads
       .keepOpen(threadId, () => this.#openTurn(threadId, params))
       .pipe(
         toProviderClientOperationError,
-        Effect.mapError((failure) => this.#missingSessionFailure(threadId, failure)),
+        Effect.mapError((failure) =>
+          this.#unopenedThreads.delete(threadId)
+            ? this.#sessionOpenTimedOut()
+            : this.#missingSessionFailure(threadId, failure),
+        ),
       );
   });
 
@@ -4190,6 +4240,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     );
   }
 
+  #sessionOpenTimedOut(): ProviderClientOperationError {
+    return providerFailure(
+      new ProviderSavedSessionOpenTimedOutError(
+        sourceText(CLAUDE_STALLED_TEXTS.unopened, { provider: agentProviderName("claude") }),
+      ),
+    );
+  }
+
   #turnActiveError(turn: ActiveTurn): Error {
     return turn.unprompted
       ? new ProviderTurnActiveError("Claude")
@@ -4627,6 +4685,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       runtime.activeTurn.hostCallsStoppedAt = null;
     }
     runtime.answered = true;
+    if (message.hook_id && message.subtype === "hook_started") runtime.startHooks.add(message.hook_id);
+    if (message.hook_id && message.subtype === "hook_response") runtime.startHooks.delete(message.hook_id);
     if (!message.parent_tool_use_id) this.#takeListedSteers(runtime, message);
     if (message.type === "command_lifecycle") {
       this.#noteSteerLifecycle(runtime, message.command_uuid, message.state);
@@ -4957,6 +5017,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         if (turn.toolCalls.has(toolCall.id)) continue;
         const name = claudeBridgedToolName(toolCall.name, toolCall.input);
         turn.toolCalls.set(toolCall.id, { name, input: completedToolInput(toolCall.input) });
+        this.#showMessage(runtime, turn, shownMessageText(toolCall), true);
         if (name !== CLAUDE_REACTION_TOOL) turn.stepNeedsAnswer = true;
         this.#emitToolCall(runtime, toolCall.id, name, false, toolCall.input);
         const plan = foldClaudePlanCall(runtime.plan, toolCall);
@@ -5301,7 +5362,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     returnedPicture = false,
   ): void {
     const turn = runtime.activeTurn;
-    if (!turn) return;
+    if (!turn || isShowMessageCall(name)) return;
     const bridged =
       name === "mcp__openbot__tool_call" && isRecord(input) && calledToolName(input) === "openbot.send_message";
     const message = name === "mcp__openbot__send_message" ? input : bridged ? input.arguments : undefined;
@@ -5450,11 +5511,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const { key, text } = turn.heldUpdate;
     turn.heldUpdate = null;
     turn.updateBlocks.add(key);
-    const shownText = text.trim();
-    if (!shownText) return;
-    this.#speakText(runtime, turn, shownText, true);
+    this.#showMessage(runtime, turn, text.trim());
+  }
+
+  #showMessage(runtime: ThreadRuntime, turn: ActiveTurn, text: string, shownByTool = false): void {
+    if (!text) return;
+    this.#speakText(runtime, turn, text, true);
     const owner = claudeNoteBeforeSteersOwner(turn.id, this.#unreadSteerIds(runtime, turn));
-    this.#emitNarration(runtime, turn, shownText, `${owner}:narration:${turn.narrationCount}`);
+    this.#emitNarration(runtime, turn, text, `${owner}:narration:${turn.narrationCount}`, shownByTool);
   }
 
   #setThinkingBlock(runtime: ThreadRuntime, key: string, text: string, streamed: boolean): void {
@@ -5629,14 +5693,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     turn.text = "";
   }
 
-  #emitNarration(runtime: ThreadRuntime, turn: ActiveTurn, text: string, id: string): void {
+  #emitNarration(runtime: ThreadRuntime, turn: ActiveTurn, text: string, id: string, shownByTool = false): void {
     turn.narrationCount += 1;
     this.emit("notification", {
       method: "item/completed",
       params: {
         threadId: runtime.id,
         turnId: turn.id,
-        item: { id, type: "agentMessage", phase: "commentary", text },
+        item: { id, type: "agentMessage", phase: "commentary", text, ...(shownByTool ? { shownByTool } : {}) },
       },
     });
   }
@@ -5807,6 +5871,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
 
   #createOpenBotServers(threadId: string, channelTools: boolean) {
     const call = (namespace: string, name: string, args: unknown, signal?: AbortSignal) => {
+      if (name === SHOW_MESSAGE_TOOL) return Promise.resolve(showMessageResult(args));
       const direct = channelTools && name === "tool_call" ? claudeBridgedToolName(`mcp__openbot__${name}`, args) : "";
       return CLAUDE_TERMINAL_CHANNEL_TOOLS.includes(direct)
         ? Promise.resolve(bridgedTerminalChannelTool(direct))
@@ -6276,6 +6341,7 @@ export function claudeOpenBotTools(
           CLAUDE_ALWAYS_LOADED_OPENBOT_TOOLS.has(definition.name) ? { alwaysLoad: true } : undefined,
         ),
       ),
+    claudeTool(SHOW_MESSAGE_TOOL_DEFINITION, { alwaysLoad: true }),
     ...channel.map((definition) => claudeTool(definition, { alwaysLoad: true })),
   ];
 }

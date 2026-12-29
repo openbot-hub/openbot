@@ -84,6 +84,7 @@ import { DEFAULT_MODEL_ROUTES } from "@openbot/contracts/team-protocol/default-m
 import { DISCORD_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/discord-access-v1";
 import { EMAIL_LINK_ROUTES, EMAIL_ROUTES, EMAIL_SENT_FROM_ROUTE } from "@openbot/contracts/team-protocol/email-v1";
 import { EVENTS_ROUTES } from "@openbot/contracts/team-protocol/events-v1";
+import { FILE_INFO_ROUTE } from "@openbot/contracts/team-protocol/file-ranges-v1";
 import { FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
 import { FOLLOW_UP_CONTROLS_ROUTES } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import { FOLLOW_UP_ROUTES } from "@openbot/contracts/team-protocol/follow-ups-v1";
@@ -303,6 +304,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   STORAGE_DISK_ROUTES.disk,
   STORAGE_USER_FILES_ROUTES.disk,
   WORKSPACE_PATH_FIND_ROUTE,
+  FILE_INFO_ROUTE,
   LIBRARY_FOLDERS_ROUTES.read,
   DASHBOARD_ROUTES.read,
   DASHBOARD_PAGES_ROUTES.list,

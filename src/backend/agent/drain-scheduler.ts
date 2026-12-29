@@ -219,6 +219,9 @@ export interface DrainHooks extends TurnInputHooks {
   signInWait(agentId: string, provider: AgentProvider): void;
   stoppedTurnBlocks(agentId: string): boolean;
   waitsForStoppedTurn(agentId: string): boolean;
+  waitsForConnection(agent: AgentSummary): boolean;
+  offlineBackupReady(agentId: string): boolean;
+  offlineWait(agentId: string, deliveryIds: readonly string[], provider: AgentProvider, model: string): void;
   routineRunStarts(agentId: string, threadId: string): void;
   waitsForPersonInTurn(agentId: string, turnId: string): boolean;
 }
@@ -610,6 +613,8 @@ export class DrainScheduler {
     if (this.#hooks.pendingRuntimeWaits(agentId)) return "pending-runtime";
     if (taskId === null && this.#nextRunsOnMainThread(agentId) && this.#hooks.waitsForStoppedTurn(agentId))
       return "stopped-turn";
+    if (agent && this.#hooks.waitsForConnection(agent))
+      return this.#hooks.offlineBackupReady(agentId) ? "provider-failover" : "offline";
     return null;
   }
 
@@ -628,6 +633,14 @@ export class DrainScheduler {
   #reportHold(lane: Lane, reason: string, moveFailed = false): void {
     if (reason === "usage-limit")
       this.#routines.noteUsageLimitHold(this.#mailbox.laneQueuedIds(lane.agentId, lane.taskId));
+    const offlineAgent = reason === "offline" ? this.#runAgent(lane) : null;
+    if (offlineAgent)
+      this.#hooks.offlineWait(
+        lane.agentId,
+        this.#mailbox.laneQueuedIds(lane.agentId, lane.taskId),
+        offlineAgent.provider,
+        offlineAgent.model,
+      );
     const key = laneKey(lane);
     const waits = this.#mailbox.nextQueued(lane.agentId, lane.taskId) !== null;
     const provider = reason === "sign-in" ? this.#laneProvider(lane) : null;
@@ -1540,7 +1553,7 @@ export class DrainScheduler {
           agent,
           batch.map((item) => item.delivery.id),
         );
-      const execution: { threadId: string; text?: string } | null | undefined =
+      const execution: { threadId: string; text?: string; preface?: string } | null | undefined =
         taskId !== null
           ? taskThreadId
             ? { threadId: taskThreadId }
@@ -1848,7 +1861,7 @@ export class DrainScheduler {
           unreadReplies.filter(({ delivery: reply }) => !handoff?.includes(`[messageId: ${reply.id}]`)),
           agentNames,
         );
-        const preface = [handoff, note, missed]
+        const preface = [handoff, note, missed, execution?.preface]
           .flatMap((text) => (text ? [`${text}${CURRENT_MESSAGE_SEPARATOR}`] : []))
           .join("");
         if (!preface) return input;

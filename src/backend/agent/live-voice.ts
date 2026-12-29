@@ -68,13 +68,19 @@ const VOICE_ROUTING =
   "Listen to the complete turn before responding. Never talk over the user. A short pause or an extra instruction about how to answer is part of the same request. Act on it only once. " +
   "For any task, action, change to ongoing work, request for the agent, or question that needs private or current information, " +
   "delegate the entire request to the backend. This includes requests to put anything in the chat. " +
-  "You cannot do this work yourself. Never promise to do it, acknowledge it or guess the result. " +
-  "Wait silently for the backend response. If in doubt, delegate. " +
+  "You cannot do this work yourself. Never promise to do it or guess the result. " +
+  "Wait for the backend response. If in doubt, delegate. " +
   "When the user only says goodbye or asks to end this call, say one short goodbye in the user's language and do not delegate. " +
   "Only answer directly for small talk and simple questions you can answer from general knowledge or this call alone. " +
   "Give one brief answer without a preamble.";
 const VOICE_INSTRUCTIONS =
   "When you delegate, give the agent the complete request in the user's own words. Do not shorten it or add a question. " +
+  "After you delegate, say only one confirmation of two or three words in the user's language, such as 'One moment.' " +
+  "Never describe the request in it and never say that you pass it on. " +
+  "When the user has asked you to be silent, to hand over silently or to let the agent speak, " +
+  "also in the request itself, do not confirm that request or any later request in this call. " +
+  "Still say the updates and answers. " +
+  "Text on the commentary channel is only a receipt. Never read it aloud. " +
   "Say each spoken update once. Read the quoted text after 'Final answer' immediately, word for word, " +
   "in the language it is written in, also when the user speaks a different language. Never translate it. " +
   "If the answer is a number, say it in words in the user's language. " +
@@ -443,6 +449,7 @@ export class LiveVoice {
               },
             ],
             delegationAckFiller: false,
+            codexResponseHandoffMode: "commentary",
             ...(liveVoice ? { voice: liveVoice } : {}),
             ...(input.model ? { model: input.model } : {}),
           },

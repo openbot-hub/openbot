@@ -838,11 +838,16 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Condividi una volta",
   "mobile.chat.healthRequest.save": "Salva una volta",
   "mobile.chat.healthRequest.alwaysAllow": "Consenti sempre",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Consenti sempre questa routine",
   "mobile.chat.healthRequest.decline": "Non condividere",
   "mobile.chat.healthRequest.declineSave": "Non salvare",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Questo agente legge i tuoi dati di Salute senza chiedere mentre usi l’app.",
   "mobile.chat.healthRequest.alwaysAllowedWrite": "Questo agente salva in Salute senza chiedere mentre usi l’app.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Questa routine legge i tuoi dati di Salute senza chiedere mentre questa chat è aperta.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Questa routine salva in Salute senza chiedere mentre questa chat è aperta.",
   "mobile.chat.healthRequest.askEveryTime": "Chiedi ogni volta",
   "mobile.chat.healthRequest.reading": "Lettura di Salute…",
   "mobile.chat.healthRequest.loading": "Caricamento della richiesta di Salute…",

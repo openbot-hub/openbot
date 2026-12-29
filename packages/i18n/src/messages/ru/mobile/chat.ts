@@ -961,12 +961,17 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Поделиться один раз",
   "mobile.chat.healthRequest.save": "Сохранить один раз",
   "mobile.chat.healthRequest.alwaysAllow": "Разрешать всегда",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Всегда разрешать этой задаче",
   "mobile.chat.healthRequest.decline": "Не делиться",
   "mobile.chat.healthRequest.declineSave": "Не сохранять",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Этот агент читает ваши данные из «Здоровья» без вопроса, пока вы пользуетесь приложением.",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "Этот агент сохраняет данные в «Здоровье» без вопроса, пока вы пользуетесь приложением.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Эта регулярная задача читает ваши данные из «Здоровья» без вопроса, пока открыт этот чат.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Эта регулярная задача сохраняет данные в «Здоровье» без вопроса, пока открыт этот чат.",
   "mobile.chat.healthRequest.askEveryTime": "Спрашивать каждый раз",
   "mobile.chat.healthRequest.reading": "Читаем «Здоровье»…",
   "mobile.chat.healthRequest.loading": "Загружаем запрос «Здоровья»…",

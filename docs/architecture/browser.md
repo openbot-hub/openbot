@@ -351,7 +351,17 @@ Sourcepoint) are not handled. `bun run test:browser --scenario=cookie-banner` co
 Each snapshot also looks for a bot check (`browser-challenge.ts`). It reads the DOM of the main frame
 in an isolated world: vendor markers of the interstitial page (Cloudflare, DataDome, PerimeterX,
 Imperva, Akamai, AWS WAF) and, only on a short page, captcha frames and phrases such as "verify you
-are human". A long page that only mentions a captcha does not count. Akamai markers also count only
+are human". A long page that only mentions a captcha does not count. A picture CAPTCHA that the site makes
+itself has no vendor marker. It counts when a visible text field, or its label, is at most 100 px from a
+picture, and the name or label of the field, or the picture itself, says that it is a CAPTCHA. A field for
+a username, email or phone number does not count when only the picture says it, because a slider or a click
+puzzle has no answer field. The page must also
+have a password field or be short, so a comment form below an article does not count. Its `next` tells the
+agent to type the characters before it submits the form. While the field has text, the snapshot has no
+`challenge`, but the tab remembers the try, so a refused answer does not show the approval card again. Only an
+answer in the CAPTCHA field, or typed text that sends the form, is a try: a typed username is not. After a
+takeover, this check does not read as a site block. It does not stop the wait for a busy page, and the
+snapshot looks for a check again after that wait. Akamai markers also count only
 when they are visible on a short page, because Akamai can leave them, hidden, on the normal page after its
 check passed, and an empty view of a web app (such as a mail search with no results) is short too. A check that passes by itself
 (`non-interactive`) makes the tab read wait: it reads the page again every second for up to 15
@@ -1397,7 +1407,8 @@ next step, and blocks evaluation and recording in the opener group until a main-
 which also clears history. While it keeps a password, text, css and role-name targets, text or
 address waits, screenshots and snapshot images are refused, and network and load diagnostics stop.
 One image stays available: `screenshot` without a `ref` shows only the box of a CAPTCHA
-(`browser-captcha-area.ts`), so the agent can solve a check that opens after the password. The host
+(`browser-captcha-area.ts`), so the agent can solve a check that opens after the password. The box can also be a picture that is
+recognized only by the CAPTCHA field next to it (`browser-picture-captcha.ts`). The host
 finds the box, not the agent. It refuses the image when a password field, a frame that is not from a
 CAPTCHA vendor, or an element or text that holds the password touches the box, and it checks again
 after the capture. It cannot see a password that the page draws on a canvas, in a picture or in a closed

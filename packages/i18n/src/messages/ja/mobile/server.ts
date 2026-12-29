@@ -656,7 +656,7 @@ export const messages = {
     "ここでスレッド上限を変更するには、このサーバーの OpenBot を更新してください。",
   "mobile.server.settings.agentTaskLimit": "エージェントごとの並列スレッド",
   "mobile.server.settings.agentTaskLimitDescription":
-    "独自の上限がない各エージェントが同時に実行できるスレッド数です。",
+    "独自の上限がない各エージェントが同時に実行できるスレッド数です。8 を超える値にすると、エージェントが自分で開始できるスレッドも増えます。",
   "mobile.server.settings.agentTaskLimitDefault": "デフォルト ({count})",
   "mobile.server.settings.agentLimit": "このサーバーのエージェント",
   "mobile.server.settings.agentLimitDescription": {

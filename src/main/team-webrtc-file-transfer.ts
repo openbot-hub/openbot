@@ -1142,6 +1142,7 @@ export class TeamWebRtcFileTransfer {
         for (let start = transfer.acknowledged; start < transfer.size; start += FILE_PART_BYTES) {
           const part = yield* remoteCall(() => transfer.read(start, Math.min(transfer.size - start, FILE_PART_BYTES)));
           for (let index = 0; index < part.length; index += FILE_CHUNK_BYTES) {
+            if (transfer.cancelled) return yield* new RemoteWorkflowError({ cause: transfer.cancelled });
             const chunk = yield* remoteDecode(() =>
               encodeTeamProtocolV2FileChunk({
                 transferId: transfer.transferId,

@@ -1033,6 +1033,14 @@ export class MailboxStore {
     );
   }
 
+  messagingRequestText({ linkId, platformMessageId }: MessagingOrigin): string | null {
+    const request = this.#state.messages.find(
+      ({ sender, messaging }) =>
+        sender.kind === "user" && messaging?.linkId === linkId && messaging.platformMessageId === platformMessageId,
+    );
+    return request?.text ?? null;
+  }
+
   unresolvedMessagingDeliveries(linkId: string): DeliveryContext[] {
     return this.#contexts(
       this.#openDeliveries()

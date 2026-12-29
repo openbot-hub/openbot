@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Sıkı",
   "settings.chatLineSpacing.regular": "Normal",
   "settings.chatLineSpacing.relaxed": "Geniş",
+  "settings.chatWidth.title": "Sohbet genişliği",
+  "settings.chatWidth.description": "Mesajların geniş bir pencerede kapladığı alan.",
+  "settings.chatWidth.narrow": "Dar",
+  "settings.chatWidth.default": "Varsayılan",
+  "settings.chatWidth.full": "Tam",
   "settings.motion.title": "Hareket",
   "settings.backgroundBlur.title": "Arka plan bulanıklığı",
   "settings.backgroundBlur.description":

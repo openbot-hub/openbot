@@ -67,6 +67,7 @@ import {
   workflowCatalogMediaModel,
   workflowCatalogSource,
   workflowCheckPasses,
+  workflowFarTriggersRead,
   workflowMediaKind,
   workflowMediaModel,
   workflowMediaSpecs,
@@ -179,6 +180,7 @@ import {
   type TemplateReader,
   templateValues,
   toolAnswerFixAsk,
+  triggerStepsBehind,
   webhookAnswerEvent,
   withRunAnswerSpec,
   workflowAnswerJsonSchema,
@@ -1586,7 +1588,37 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
 
         const stepGraph = (step: StoredWorkflowStep, run: StoredWorkflowRun | null) => {
           const graph = run?.graph ?? store.detail(step.workflowId)?.graph;
-          return graph ? { graph, latest: run ? latestSteps(run.id) : runs.latestDone(step.workflowId) } : null;
+          if (!graph) return null;
+          const latest = run ? latestSteps(run.id) : runs.latestDone(step.workflowId);
+          return { graph, latest: withFarTriggers(graph, step.nodeId, latest) };
+        };
+        const isOneEvent = (triggers: readonly StoredWorkflowStep[]) => {
+          const outputs = new Map(triggers.map((step) => [step.nodeId, step.output]));
+          if (triggers.some((step) => step.status !== "done" || step.output !== outputs.get(step.nodeId))) return false;
+          if (outputs.size < 2) return true;
+          const [runId = null, ...others] = new Set(triggers.map((step) => step.runId));
+          return others.length === 0 && runId !== null && runs.run(runId)?.fromNodeId === null;
+        };
+        const withFarTriggers = (
+          graph: WorkflowGraph,
+          nodeId: string,
+          latest: ReadonlyMap<string, StoredWorkflowStep>,
+        ): ReadonlyMap<string, StoredWorkflowStep> => {
+          const sources = workflowAnswerSources(graph, nodeId);
+          const far = new Set(sources.flatMap((source) => (source.far ? [source.node.id] : [])));
+          if (far.size === 0) return latest;
+          const read = new Set([
+            ...sources.flatMap((source) => (source.far ? [] : [source.node.id])),
+            ...graph.edges.flatMap((edge) => (edge.to === nodeId ? [edge.from] : [])),
+          ]);
+          const answers = [...read].flatMap((id) => latest.get(id) ?? []).filter((step) => step.status === "done");
+          const triggers = triggerStepsBehind(answers, (stepId) => runs.step(stepId));
+          return new Map([
+            ...[...latest].filter(([id]) => !far.has(id)),
+            ...(isOneEvent(triggers) ? triggers.filter((step) => far.has(step.nodeId)) : []).map(
+              (step) => [step.nodeId, step] as const,
+            ),
+          ]);
         };
         const answerOf = (step: StoredWorkflowStep, run: StoredWorkflowRun | null) => {
           const found = stepGraph(step, run);
@@ -1595,7 +1627,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
         const answerGapOf = (step: StoredWorkflowStep, node: WorkflowNode, run: StoredWorkflowRun | null) => {
           const found = stepGraph(step, run);
           if (!found) return null;
-          const gap = stepAnswerGap(found.graph, node, (nodeId) =>
+          const gap = stepAnswerGap(found.graph, node, found.latest, (nodeId) =>
             endedWithoutAnswer(found.graph, nodeId, found.latest),
           );
           if (!gap) return null;
@@ -1626,8 +1658,9 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           workflowId: string,
           inputs: readonly WalkInput[],
           graph: WorkflowGraph,
-          latest: ReadonlyMap<string, StoredWorkflowStep>,
+          latestAnswers: ReadonlyMap<string, StoredWorkflowStep>,
         ) => {
+          const latest = withFarTriggers(graph, node.id, latestAnswers);
           if (node.kind === "output") {
             const texts = inputs.map((input) => input.text);
             const message = fieldText(node, "message");
@@ -2933,7 +2966,11 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                     agentId: nodeAgentId(node),
                     status: "running",
                     input:
-                      node.kind === "agent"
+                      node.kind === "agent" ||
+                      (node.kind === "output" &&
+                        [node, { ...node, fields: failed.settings ?? {} }].some(
+                          (attempt) => workflowFarTriggersRead(graph, attempt).length > 0,
+                        ))
                         ? stepInput(node, failed.workflowId, soloInputs(graph, failed.nodeId, latest), graph, latest)
                         : failed.input,
                     ...stepRecord(graph, node, latest),

@@ -148,6 +148,12 @@ same. For this reason OpenBot does not request thinking summaries. The history i
 the chat already shows as a progress message. `bun --conditions=browser scripts/claude-thinking-boundary-e2e.ts`
 tests this with a stand-in CLI.
 
+The text of such an update is a summary of one or two sentences, and it can be empty. The full text does not reach
+OpenBot, so an explanation before a question, confirm or key card was lost (#20111). Claude agents have the
+`openbot.show_message` tool for text that the user must read before a card (`claude-show-message.ts`).
+`claude-client.ts` shows its `text` word for word as a progress message, with no step for the call, and the history
+import does the same. Other providers send the text before a tool call in full and do not have this tool.
+
 Text before a hidden or redacted thinking block gets the id `<turn>:narration:<n>:aside` when more text follows. A
 Natural chat shows it only when the turn has a later note. The text above a waiting question card uses the same rule
 in both styles and in channels, so the user can read the explanation before the answer. The agent dock keeps its own
@@ -2842,6 +2848,13 @@ confined process cannot write them. Their parent folders, `.github` and the work
 renamed or removed, so the rules stay on those paths. The CLI reads `.github/instructions` and
 `.github/copilot-instructions.md` as well; a confined process can write them, as it can write
 `AGENTS.md`.
+
+A Copilot model can read a long chat or think for more than 5 minutes with no update (#10444). OpenBot
+cannot tell this wait from a hung turn. So `turnStallMs` of `COPILOT_ACP_FLAVOR` is 15 minutes, as for
+Codex, and not the plain 5 minutes. Custom agents have the same limit, because OpenBot does not know
+their models. A custom Devin, Hermes or Cursor agent keeps the limit of its provider. After 5 minutes
+with no update, the chat shows "No answer yet" with a Stop button. The limits for sign-in and for
+opening a session do not change.
 
 OpenBot asks Copilot for its session events on `initialize` (`COPILOT_CLIENT_META` in
 `copilot-session-events.ts`). A Copilot custom agent uses the same rules (`COPILOT_SESSION_EVENTS`).

@@ -555,6 +555,8 @@ async function runLiveViewScenario(browser: BrowserHost): Promise<void> {
   }
 }
 
+const UNMARKED_PICTURE_BODY = `const box = document.querySelector('#captcha-box'); box.id = 'box'; const picture = new Image(300, 200); picture.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#0f0"/></svg>'); picture.style.cssText = 'position:absolute;left:0;top:0'; box.prepend(picture); const answer = document.createElement('input'); answer.name = 'captcha'; answer.style.cssText = 'position:absolute;left:200px;top:420px'; document.body.append(answer);`;
+
 const CAPTCHA_PAGE_VARIANTS = {
   separate: { visible: true, body: "" },
   "password-text": { visible: false, body: "document.querySelector('#puzzle').append(value);" },
@@ -573,6 +575,15 @@ const CAPTCHA_PAGE_VARIANTS = {
   "vendor-name-in-address": {
     visible: false,
     body: "const frame = document.createElement('iframe'); frame.src = 'https://login.openbot.test/frame-form?next=hcaptcha.com/recaptcha/api2/'; frame.style.cssText = 'position:absolute;left:220px;top:220px;width:60px;height:40px'; document.body.append(frame);",
+  },
+  "picture-beside-field": { visible: true, body: UNMARKED_PICTURE_BODY },
+  "password-text-on-picture": {
+    visible: false,
+    body: `${UNMARKED_PICTURE_BODY} document.querySelector('#puzzle').append(value);`,
+  },
+  "drawn-box-beside-icon": {
+    visible: true,
+    body: `document.querySelector('#captcha-box').style.backgroundImage = 'linear-gradient(#0f0, #0f0)'; const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); icon.style.cssText = 'position:absolute;left:310px;top:420px;width:40px;height:40px'; const answer = document.createElement('input'); answer.name = 'captcha'; answer.style.cssText = 'position:absolute;left:360px;top:420px'; document.body.append(icon, answer);`,
   },
   "no-captcha": { visible: false, body: "document.querySelector('#captcha-box').remove();" },
 } as const;
@@ -621,6 +632,12 @@ async function runCaptchaAfterPasswordScenario(browser: BrowserHost): Promise<vo
         (result) => (result.success ? result : null),
         () => null,
       );
+      const refusal = await runCauseEffect(
+        browser.handleDynamicTool(params("screenshot", { tabId: tab.id, ref: "1:main:1" })),
+      ).then(
+        (result) => JSON.stringify(result.contentItems),
+        (error: unknown) => String(error),
+      );
       const full = await runCauseEffect(browser.screenshot(tab.id)).then(
         () => true,
         () => false,
@@ -650,6 +667,7 @@ async function runCaptchaAfterPasswordScenario(browser: BrowserHost): Promise<vo
       }
       const ok =
         !full &&
+        (!visible || refusal.includes("call screenshot without a ref")) &&
         (visible
           ? shot !== null && size?.width === 300 && size.height === 200 && outside === 0 && solved
           : shot === null);

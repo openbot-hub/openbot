@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "좁게",
   "settings.chatLineSpacing.regular": "보통",
   "settings.chatLineSpacing.relaxed": "넓게",
+  "settings.chatWidth.title": "채팅 너비",
+  "settings.chatWidth.description": "넓은 창에서 메시지가 차지하는 너비예요.",
+  "settings.chatWidth.narrow": "좁게",
+  "settings.chatWidth.default": "기본",
+  "settings.chatWidth.full": "전체",
   "settings.motion.title": "모션",
   "settings.backgroundBlur.title": "배경 흐림",
   "settings.backgroundBlur.description":

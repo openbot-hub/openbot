@@ -35,7 +35,7 @@ export const messages = {
   "mobile.channel.task.task": "Tarefa",
   "mobile.channel.task.failed": "Falhou",
   "mobile.channel.task.paused": "Pausada",
-  "mobile.channel.task.resume": "Retomar",
+  "mobile.channel.task.resume": "Continuar",
   "mobile.channel.task.reassign": "Reatribuir",
   "mobile.channel.task.cancel": "Cancelar tarefa",
   "mobile.channel.task.assignmentLoop":
