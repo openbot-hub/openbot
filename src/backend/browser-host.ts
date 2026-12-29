@@ -860,7 +860,7 @@ export class BrowserHost {
   readonly #idleMemoryLow: Effect.Effect<boolean>;
   readonly #memoryCritical: () => boolean;
   readonly #memoryHost: HostMemoryKind;
-  readonly #repairNetworkService: (probe: Session) => Effect.Effect<boolean>;
+  readonly #repairNetworkService: (probe: Session, failedOpenStartedAt: number) => Effect.Effect<boolean>;
   readonly #tabLimit: () => number;
   readonly #totalTabLimit: () => number;
   readonly #processLimit: HostProcessLimit | null;
@@ -891,7 +891,7 @@ export class BrowserHost {
       idleMemoryLow?: Effect.Effect<boolean>;
       memoryCritical?: () => boolean;
       memoryHost?: HostMemoryKind;
-      repairNetworkService?: (probe: Session) => Effect.Effect<boolean>;
+      repairNetworkService?: (probe: Session, failedOpenStartedAt: number) => Effect.Effect<boolean>;
       tabLimit?: () => number;
       totalTabLimit?: () => number;
       processLimit?: HostProcessLimit;
@@ -3671,6 +3671,7 @@ export class BrowserHost {
     open: ({ args }, params) =>
       Effect.gen({ self: this }, function* () {
         const startedAt = Date.now();
+        const openStartedAt = performance.now();
         const openTab = () =>
           this.#open(
             args.url,
@@ -3685,7 +3686,9 @@ export class BrowserHost {
             args.keep === true,
           );
         const tab = yield* openTab().pipe(
-          Effect.catchIf(stalledOpenFailure, (failure) => this.#reopenAfterNetworkRepair(failure, openTab)),
+          Effect.catchIf(stalledOpenFailure, (failure) =>
+            this.#reopenAfterNetworkRepair(failure, openStartedAt, openTab),
+          ),
         );
         this.#controls.updateTab(params, tab.id);
         if (this.#crashedAtLimit(tab.id)) return yield* this.#crashedOpenFailure(tab.id, args.url);
@@ -4086,11 +4089,12 @@ export class BrowserHost {
 
   #reopenAfterNetworkRepair<A>(
     failure: BrowserOperationError,
+    openStartedAt: number,
     reopen: () => Effect.Effect<A, BrowserOperationError>,
   ): Effect.Effect<A, BrowserOperationError> {
     return Effect.gen({ self: this }, function* () {
       if (this.#destroying || this.#memoryCritical() || this.#activeDownloads > 0) return yield* Effect.fail(failure);
-      if (!(yield* this.#repairNetworkService(this.#session))) return yield* Effect.fail(failure);
+      if (!(yield* this.#repairNetworkService(this.#session, openStartedAt))) return yield* Effect.fail(failure);
       return yield* reopen();
     });
   }
