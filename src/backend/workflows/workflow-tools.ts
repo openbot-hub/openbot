@@ -47,6 +47,7 @@ import { z } from "zod";
 import { type QueuedWait, queuedStepNote } from "../agent/delivery-content";
 import { openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
 import { ToolOperationFailed, toolStep } from "../agent/tool-operation";
+import { workflowEmailAddresses } from "./email-matching";
 import { githubTriggerRepositories } from "./github-matching";
 import {
   memberCanUseWorkflow,
@@ -439,6 +440,16 @@ function checkTriggerEvent(node: WorkflowNode, op: number): void {
   refuse(`Op ${op}: the ${trigger} trigger ${given}. Set event to one of: ${events.join(", ")}.`);
 }
 
+function checkEmailSender(node: WorkflowNode, op: number, names: ReadonlySet<string>): void {
+  if (node.kind !== "trigger" || node.fields.trigger !== "email") return;
+  if (!names.has("trigger") && !names.has("from")) return;
+  const from = String(node.fields.from ?? "").trim();
+  if (!from || workflowEmailAddresses(from).length > 0) return;
+  refuse(
+    `Op ${op}: from "${from}" has no email address, so the email trigger would start for every sender. Set from to an address or @domain, or leave it out for every sender.`,
+  );
+}
+
 function checkEmailMode(node: WorkflowNode, op: number, names: ReadonlySet<string>): void {
   if (node.kind !== "output" || node.fields.target !== "email") return;
   if (!names.has("target") && !names.has("mode")) return;
@@ -656,6 +667,7 @@ function applyWorkflowOps(
     const changed = valueChanges.get(node.id);
     if (changed !== undefined) {
       checkKnownValues(node, changed.op, changed.names);
+      checkEmailSender(node, changed.op, changed.names);
       checkEmailMode(node, changed.op, changed.names);
     }
   }

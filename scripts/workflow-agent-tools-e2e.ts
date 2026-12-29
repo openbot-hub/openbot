@@ -681,6 +681,23 @@ try {
     refusedWith(clearedMode, "has no mode"),
     clearedMode.value,
   );
+  const senderFilter = (requestId: string, from: string | null) =>
+    call(requestId, "edit_workflow", {
+      workflowId: mailId,
+      ops: [{ op: "update", node: mailIds.mail, fields: { from } }],
+    });
+  for (const from of ["acme.com", "Stripe"]) {
+    const noAddress = await senderFilter(`failure-email-from-${from}`, from);
+    check(
+      `an email trigger with from "${from}" is refused, because it would start for every sender`,
+      refusedWith(noAddress, "has no email address"),
+      noAddress.value,
+    );
+  }
+  for (const from of ["@acme.com", "Ann <ann@acme.test>, @acme.com", null]) {
+    const accepted = await senderFilter(`email-from-${from}`, from);
+    check(`an email trigger with from ${from} is saved`, accepted.ok, accepted.value);
+  }
   const mailDetail = await runCauseEffect(workflows.get(mailId));
   const canvasMail = await runCauseEffect(
     workflows.saveGraph({
