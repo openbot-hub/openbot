@@ -7,7 +7,7 @@ export const messages = {
   "preview.panel.copy": "Bestandstekst kopiëren",
   "preview.panel.openExternally": "Bestand extern openen",
   "preview.panel.download": "Bestand downloaden",
-  "preview.panel.reveal": "Toon bestand in Finder",
+  "preview.panel.reveal": "Toon bestand in map",
   "preview.panel.transfer.title": "Downloaden van server",
   "preview.panel.transfer.speed": "{size}/s",
   "preview.panel.transfer.timeLeft": "nog {time}",
@@ -25,6 +25,9 @@ export const messages = {
   "preview.unsupported.openExternally": "Extern openen",
   "preview.tooLarge.title": "Bestand te groot voor voorvertoning",
   "preview.tooLarge.description": "Voorvertoningen stoppen bij 100 MB. Je kunt dit bestand openen in de standaardapp.",
+  "preview.tooLarge.pageDescription":
+    "HTML-pagina's worden hier getoond tot {megabytes} MB. Open het bestand buiten OpenBot om het te bekijken.",
+  "preview.opening": "{name} openen…",
   "preview.spreadsheet.readFailed": "Kan deze spreadsheet niet lezen.",
   "preview.spreadsheet.tooLarge":
     "Deze spreadsheet is te groot voor een voorvertoning. Open of download het bestand om alles te zien.",

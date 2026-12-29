@@ -1,9 +1,7 @@
 import { Effect } from "effect";
-import { decodeJwt } from "jose";
 import { AccountLive } from "../src/server/account-live-object";
 import { D1AuthRepository } from "../src/server/d1-auth-repository";
 import { HostCredentialCache } from "../src/server/host-credential-cache";
-import { HostState } from "../src/server/host-state-object";
 import { HOST_TRUTH_RETRY_TARGETS, retryPendingHostTruthSyncs, sweepPendingHostTruth } from "../src/server/host-truth";
 import type {
   HostTruthApplied,
@@ -16,11 +14,12 @@ import type {
 import { deliverDueRemoteAuthEvents, RemoteControlPlane, type RemoteFailure } from "../src/server/remote-control-plane";
 import { type SessionTruth, sessionTruth, syncSessionTruthUsers } from "../src/server/session-truth";
 import { TruthCounterSink } from "../src/server/truth-counter-sink-object";
-import { TRUTH_COUNTER_SINK_NAME } from "../src/server/truth-counters";
+import { TRUTH_COUNTER_SINK_NAME, type TruthCounterTable, type TruthCounts } from "../src/server/truth-counters";
 import type { AuthUser } from "../src/server/types";
-import { countedDatabase, type D1Call, type D1Count, MeasuredHostState } from "./host-state-object-worker";
+import { countedDatabase, type D1Call, type D1Count, MeasuredHostState, ticketEpoch } from "./host-state-object-worker";
+import { outcome } from "./probe-outcome";
 
-export { AccountLive, HostState, MeasuredHostState };
+export { MeasuredHostState };
 
 export class CountedAccountLive extends AccountLive {
   #sessionReads = 0;
@@ -36,6 +35,17 @@ export class CountedAccountLive extends AccountLive {
 }
 
 export class ProbeTruthCounterSink extends TruthCounterSink {
+  readonly #sends: Record<TruthCounterTable, number> = { session: 0, host: 0 };
+
+  override async add(table: TruthCounterTable, day: string, counts: TruthCounts): Promise<void> {
+    this.#sends[table] += 1;
+    await super.add(table, day, counts);
+  }
+
+  sends(): Record<TruthCounterTable, number> {
+    return { ...this.#sends };
+  }
+
   async flushNow(): Promise<void> {
     await this.alarm();
   }
@@ -108,7 +118,7 @@ export type ProbeRequest =
   | { op: "inject"; sql: string; binds: (string | number | null)[] }
   | { op: "truth"; hostId: string }
   | { op: "old-sync"; hostId: string; signalHome: string }
-  | { op: "writes"; hostIds: string[] }
+  | { op: "writes"; hostId: string }
   | { op: "counters" }
   | { op: "session-count"; kind: string }
   | { op: "session-counters" }
@@ -116,7 +126,8 @@ export type ProbeRequest =
   | { op: "session-read"; userId: string; sessionId: string }
   | { op: "session-revoke"; userId: string; token: string }
   | { op: "session-rename"; userId: string; name: string }
-  | { op: "sink-flush" };
+  | { op: "sink-flush" }
+  | { op: "sink-sends" };
 
 export interface ProbeOptions {
   mode: string;
@@ -137,18 +148,6 @@ interface TruthState {
   host: HostTruthHost | null;
   memberships: HostTruthMembership[];
   sessions: HostTruthSession[];
-}
-
-async function outcome<A>(operation: Effect.Effect<A, RemoteFailure>) {
-  const result = await Effect.runPromise(Effect.result(operation));
-  if (result._tag === "Success") return { ok: true as const, value: result.success };
-  const failure = result.failure;
-  return { ok: false as const, code: "code" in failure ? String(failure.code) : failure.constructor.name };
-}
-
-function ticketEpoch(ticket: string): number | null {
-  const epoch = decodeJwt(ticket).authEpoch;
-  return typeof epoch === "number" ? epoch : null;
 }
 
 function byKey<Row>(key: keyof Row) {
@@ -370,12 +369,8 @@ async function run(
       return { ok: true, applied };
     }
     case "writes": {
-      const rows: Record<string, number> = {};
-      for (const hostId of request.hostIds) {
-        const namespace = probeNamespace(env, options.object);
-        rows[hostId] = await namespace.get(namespace.idFromName(hostId)).rowsWritten();
-      }
-      return { ok: true, rows };
+      const namespace = probeNamespace(env, options.object);
+      return { ok: true, rows: await namespace.get(namespace.idFromName(request.hostId)).rowsWritten() };
     }
     case "counters": {
       const differences = await env.DB.prepare(
@@ -453,6 +448,10 @@ async function run(
       );
       return { ok: true };
     }
+    case "sink-sends": {
+      const sends = await env.TRUTH_COUNTERS.get(env.TRUTH_COUNTERS.idFromName(TRUTH_COUNTER_SINK_NAME)).sends();
+      return { ok: true, counts: { session: sends.session, host: sends.host } };
+    }
     case "sink-flush": {
       await env.TRUTH_COUNTERS.get(env.TRUTH_COUNTERS.idFromName(TRUTH_COUNTER_SINK_NAME)).flushNow();
       return { ok: true };
@@ -496,12 +495,10 @@ export default {
       hostCredentials: new HostCredentialCache(),
     });
     const result = await run(plane, body.request, env, body.options, bindings);
-    let background = 0;
     const cut = body.options.backgroundCutMs;
     for (let effect = scheduled.shift(); effect; effect = scheduled.shift()) {
-      background += 1;
       await Effect.runPromise(Effect.exit(cut === undefined ? effect : effect.pipe(Effect.timeout(cut))));
     }
-    return Response.json({ ...result, background, d1: calls });
+    return Response.json({ ...result, d1: calls });
   },
 };
