@@ -166,17 +166,28 @@ export function pickerScript(
     const first = event.composedPath()[0];
     return first instanceof Element ? first : null;
   };
-  const coversText = (layer, container) => {
+  const coversText = (layer, path, at) => {
+    const shared = path[at];
+    const inside = path.slice(0, at);
+    const root = shared.getRootNode();
     const top = layer.getBoundingClientRect();
-    const isBelow = (rect) =>
-      Math.min(top.right, rect.right) - Math.max(top.left, rect.left) > 1 &&
-      Math.min(top.bottom, rect.bottom) - Math.max(top.top, rect.top) > 1;
+    const isBelow = (parent, rect) => {
+      const left = Math.max(top.left, rect.left, 0);
+      const right = Math.min(top.right, rect.right, innerWidth);
+      const upper = Math.max(top.top, rect.top, 0);
+      const lower = Math.min(top.bottom, rect.bottom, innerHeight);
+      if (right - left <= 1 || lower - upper <= 1) return false;
+      const painted = root.elementsFromPoint((left + right) / 2, (upper + lower) / 2);
+      const layerAt = painted.findIndex((node) => layer.contains(node) || inside.includes(node));
+      const textAt = painted.indexOf(parent);
+      return layerAt !== -1 && (textAt === -1 || layerAt < textAt);
+    };
     const range = document.createRange();
-    const texts = document.createNodeIterator(container, NodeFilter.SHOW_TEXT);
+    const texts = document.createNodeIterator(shared, NodeFilter.SHOW_TEXT);
     for (let node = texts.nextNode(); node; node = texts.nextNode()) {
       if (layer.contains(node) || !node.data.trim()) continue;
       range.selectNode(node);
-      if ([...range.getClientRects()].some(isBelow)) return true;
+      if ([...range.getClientRects()].some((rect) => isBelow(node.parentNode, rect))) return true;
     }
     return false;
   };
@@ -196,7 +207,7 @@ export function pickerScript(
       if (!isForm && !["absolute", "fixed"].includes(getComputedStyle(node).position)) return false;
       const holdsFields = isForm || node.querySelector("input, select, textarea") !== null;
       if (onPage && holdsFields) return true;
-      return (holdsFields || !sameForm) && coversText(node, shared);
+      return (holdsFields || !sameForm) && coversText(node, path, at);
     });
   };
   const dragTarget = (press, released) => {
