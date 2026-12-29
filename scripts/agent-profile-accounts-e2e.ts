@@ -89,24 +89,35 @@ const OWN_LIMITS = {
 };
 const TEAM_LIMITS = { ...OWN_LIMITS, primary: { ...OWN_LIMITS.primary, usedPercent: 91 } };
 const EXTRA_MODELS = Array.from({ length: 10 }, (_, index) => `gpt-6-extra-${index + 1}`);
+const EFFORT_MODEL = "gpt-6-extra-9";
+const PENDING_EFFORT_MODEL = "gpt-6-extra-8";
+const ACCOUNT_EFFORT = "xhigh";
+const ACCOUNT_EFFORTS = {
+  defaultReasoningEffort: "medium",
+  supportedReasoningEfforts: ["medium", ACCOUNT_EFFORT].map((reasoningEffort) => ({ reasoningEffort })),
+};
+const PENDING_EFFORTS = {
+  defaultReasoningEffort: "medium",
+  supportedReasoningEfforts: [{ reasoningEffort: "medium" }],
+  reasoningEffortConfigurable: false,
+  reasoningEffortsPending: true,
+};
 const CATALOG = [
   { model: MODEL, displayName: "GPT-6 Luna" },
-  ...EXTRA_MODELS.map((model, index) => ({ model, displayName: `GPT-6 Extra ${index + 1}` })),
+  ...EXTRA_MODELS.map((model, index) => ({
+    model,
+    displayName: `GPT-6 Extra ${index + 1}`,
+    ...(model === PENDING_EFFORT_MODEL ? ACCOUNT_EFFORTS : {}),
+  })),
   { model: OTHER_MODEL, displayName: "GPT-6 Sol" },
 ];
 const OWN_SIGN_IN_MODEL = "gpt-6-extra-10";
-const EFFORT_MODEL = "gpt-6-extra-9";
-const ACCOUNT_EFFORT = "xhigh";
 const ACCOUNT_CATALOG = [
-  ...CATALOG.filter(({ model }) => model !== OWN_SIGN_IN_MODEL).map((entry) =>
-    entry.model === EFFORT_MODEL
-      ? {
-          ...entry,
-          defaultReasoningEffort: "medium",
-          supportedReasoningEfforts: ["medium", ACCOUNT_EFFORT].map((reasoningEffort) => ({ reasoningEffort })),
-        }
-      : entry,
-  ),
+  ...CATALOG.filter(({ model }) => model !== OWN_SIGN_IN_MODEL).map((entry) => ({
+    ...entry,
+    ...(entry.model === EFFORT_MODEL ? ACCOUNT_EFFORTS : {}),
+    ...(entry.model === PENDING_EFFORT_MODEL ? PENDING_EFFORTS : {}),
+  })),
   { model: ACCOUNT_MODEL, displayName: "GPT-6.1 Sol" },
 ];
 const ENDPOINT = {
@@ -1249,6 +1260,25 @@ try {
       effortTeammate.agent.reasoningEffort === ACCOUNT_EFFORT &&
       effortTeammate.agent.providerAccountId === second.id,
     `${effortTeammate.call.text}\n${JSON.stringify(effortTeammate.agent ?? null)}`,
+  );
+  const pendingEffortAgent = await runCauseEffect(
+    agents.createAgent({
+      name: "Pending account effort",
+      description: "Pending account effort",
+      avatarSeed: "pending-account-effort",
+      avatarHue: null,
+      initialMessage: "Hello.",
+      provider: "codex",
+      model: PENDING_EFFORT_MODEL,
+      reasoningEffort: ACCOUNT_EFFORT,
+      providerAccountId: second.id,
+    }),
+  );
+  accountTeammates.push(pendingEffortAgent);
+  pass(
+    "A new agent keeps the chosen effort while the account's own efforts are not read",
+    pendingEffortAgent.reasoningEffort === ACCOUNT_EFFORT && pendingEffortAgent.providerAccountId === second.id,
+    JSON.stringify(pendingEffortAgent),
   );
   const agentsBeforeRefusals = store.list().length;
   const unknownCreateAccount = await createdBy("Unknown account", { providerAccountId: "a0123456789abcdef" });
