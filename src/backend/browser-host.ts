@@ -855,7 +855,7 @@ export class BrowserHost {
   readonly #pressHolds = new Map<string, Map<string, string>>();
   readonly #teachRecordings = new Map<string, BrowserTeachRecording>();
   readonly #userControlWaiters = new Map<string, Set<Deferred.Deferred<void>>>();
-  readonly #userControlWaitedOut = new Map<string, Map<string, string>>();
+  readonly #userControlWaitEnds = new Map<string, Map<string, { turnId: string; at: number }>>();
   readonly #userControlWaitMs: number;
   readonly #cacheTaintedOrigins = new WeakMap<Session, Set<string>>();
   readonly #originPurges = new WeakMap<Session, Map<string, Promise<boolean>>>();
@@ -2456,7 +2456,7 @@ export class BrowserHost {
     if (TAB_SET_TOOLS.has(params.tool)) {
       for (const id of this.#userControlTabIds.keys()) {
         const tab = this.#liveTab(id);
-        if (!tab || !this.#canUseToolTab(params, tab) || this.#userControlWaitIsOver(id, params)) continue;
+        if (!tab || !this.#canUseToolTab(params, tab) || this.#userControlWaitLeft(id, params) === 0) continue;
         if (
           tab.ownerThreadId === null ||
           tab.ownerThreadId === params.threadId ||
@@ -2474,19 +2474,22 @@ export class BrowserHost {
     return this.toolCanUseTab(params, tabId) ? tabId : null;
   }
 
-  #userControlWaitIsOver(tabId: string, turn: BrowserToolTurn): boolean {
-    return this.#userControlWaitedOut.get(tabId)?.get(turn.threadId) === turn.turnId;
+  #userControlWaitLeft(tabId: string, turn: BrowserToolTurn): number {
+    const end = this.#userControlWaitEnds.get(tabId)?.get(turn.threadId);
+    return end?.turnId === turn.turnId ? Math.max(0, end.at - performance.now()) : this.#userControlWaitMs;
   }
 
-  #endUserControlWait(tabId: string, turn: BrowserToolTurn): void {
-    const turns = this.#userControlWaitedOut.get(tabId) ?? new Map<string, string>();
-    this.#userControlWaitedOut.set(tabId, turns.set(turn.threadId, turn.turnId));
+  #setUserControlWaitEnd(tabId: string, turn: BrowserToolTurn, at: number): void {
+    const ends = this.#userControlWaitEnds.get(tabId) ?? new Map<string, { turnId: string; at: number }>();
+    this.#userControlWaitEnds.set(tabId, ends.set(turn.threadId, { turnId: turn.turnId, at }));
   }
 
   awaitUserControlRelease(tabId: string, turn: BrowserToolTurn): Effect.Effect<boolean> {
     return Effect.suspend(() => {
       if (!this.#userControlTabIds.has(tabId)) return Effect.succeed(true);
-      if (this.#userControlWaitIsOver(tabId, turn)) return Effect.succeed(false);
+      const waitMs = this.#userControlWaitLeft(tabId, turn);
+      if (waitMs === 0) return Effect.succeed(false);
+      this.#setUserControlWaitEnd(tabId, turn, performance.now() + waitMs);
       const released = Deferred.makeUnsafe<void>();
       const waiters = this.#userControlWaiters.get(tabId) ?? new Set<Deferred.Deferred<void>>();
       this.#userControlWaiters.set(tabId, waiters);
@@ -2494,10 +2497,10 @@ export class BrowserHost {
       return Deferred.await(released).pipe(
         Effect.as(true),
         Effect.timeoutOrElse({
-          duration: this.#userControlWaitMs,
+          duration: waitMs,
           orElse: () =>
             Effect.sync(() => {
-              this.#endUserControlWait(tabId, turn);
+              this.#setUserControlWaitEnd(tabId, turn, 0);
               return false;
             }),
         }),
@@ -2593,7 +2596,7 @@ export class BrowserHost {
   #completeUserControlWaiters(tabId: string): void {
     const waiters = this.#userControlWaiters.get(tabId);
     this.#userControlWaiters.delete(tabId);
-    this.#userControlWaitedOut.delete(tabId);
+    this.#userControlWaitEnds.delete(tabId);
     for (const released of waiters ?? []) Deferred.doneUnsafe(released, Exit.void);
   }
 

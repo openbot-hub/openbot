@@ -1067,6 +1067,20 @@ async function main(): Promise<void> {
       limited.releaseUserControl(tab.id);
       userControlEnded(success(await again));
       recordCases("new-hold-waits-again");
+
+      await runCauseEffect(limited.takeUserControl(tab.id, { kind: "local" }));
+      const provider = new AbortController();
+      const cutOff = routed(read(), provider.signal, limited);
+      await turn();
+      provider.abort();
+      assert(Exit.isFailure(await cutOff), "The provider did not end its call.");
+      assert.equal(limited.userControlTabFor(params("status", {})), tab.id, "A call that was cut off ended the wait.");
+      await new Promise((resolve) => setTimeout(resolve, 1_100));
+      assert.equal(limited.userControlTabFor(params("status", {})), null, "A retry started a new wait.");
+      heldSchema.parse(resultText(await routed(read(), never, limited)));
+      assert(held());
+      limited.releaseUserControl(tab.id);
+      recordCases("retry-after-cut-off-keeps-the-limit");
     }
 
     const report = passedReport({

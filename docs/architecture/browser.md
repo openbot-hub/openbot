@@ -151,10 +151,12 @@ When a person takes control of a tab, calls to that tab wait for release, for at
 that shares the tab, a turn that used the tab, or a tab without a thread. Other chats can still open
 and list their own tabs. The host omits the held tab and its download notes from their results.
 
-At the limit the call returns `user-control-held`. The agent tells the user what it needs and ends its
-turn. The person keeps the tab. In that turn, later calls to the tab return the same result at once, and
-`open`, `list_tabs` and `status` no longer wait. A later turn waits again. The limit also covers
-`submit_secret`. Without it, a forgotten "Take over" kept a turn on "working" for hours (#30394).
+The limit counts from the first wait of the turn, also when the provider ends a call earlier and the
+agent calls again. At the limit the call returns `user-control-held`. The agent tells the user what it
+needs and ends its turn. The person keeps the tab. In that turn, later calls to the tab return the same
+result at once, and `open`, `list_tabs` and `status` no longer wait. A later turn waits again. The limit
+also covers `submit_secret`. Without it, a forgotten "Take over" kept a turn on "working" for hours
+(#30394).
 
 An element reference includes its revision, frame target and node ID. If the agent sends only
 the first number, the tool explains how to copy the full reference. It sends no input to the page.
