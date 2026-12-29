@@ -211,11 +211,15 @@ function dropQueuedReplies(replies: readonly QueuedReply[]): void {
   followNextQueuedReply();
 }
 
-function skipWaitingUpdates(agent: SpeechAgent, read: ReadUpdates): void {
+function skipWaitingUpdates(
+  agent: SpeechAgent,
+  read: ReadUpdates,
+  isReplaced: (updateId: string) => boolean = () => true,
+): void {
   const key = agentKey(agent);
   const waiting = queuedReplies.filter(({ source, trigger }) => {
     if (trigger !== "progress_update" || !source.messageId || agentKey(source) !== key) return false;
-    return read.ids.has(source.messageId);
+    return read.ids.has(source.messageId) && isReplaced(source.messageId);
   });
   if (waiting.length === 0) return;
   for (const { source } of waiting) if (source.messageId) read.skippedIds.add(source.messageId);
@@ -677,15 +681,14 @@ function prepareReplyAndReadUpdates(messages: readonly ConversationMessage[], ag
   const progressUpdate = message?.progressUpdate;
   const turnId = message?.turnId;
   if (!message || !turnId) return;
-  if (message.always && !message.channel && !message.prepared && localSpeechReady()) {
-    const answer = latestTurnAnswer(messages, turnId);
-    if (answer?.status === "completed" && answer.itemType === "final_answer") {
-      const input = speechInput(answer.text, message.language, agentSpeechVoice({ ...agent, messageId: answer.id }));
-      if (input) {
-        input.startOfVoiceReply = true;
-        prepareFirstPart(input, true);
-        message.prepared = input;
-      }
+  const latest = latestTurnAnswer(messages, turnId);
+  const answer = latest?.status === "completed" && latest.itemType === "final_answer" ? latest : undefined;
+  if (answer && message.always && !message.channel && !message.prepared && localSpeechReady()) {
+    const input = speechInput(answer.text, message.language, agentSpeechVoice({ ...agent, messageId: answer.id }));
+    if (input) {
+      input.startOfVoiceReply = true;
+      prepareFirstPart(input, true);
+      message.prepared = input;
     }
   }
   if (!progressUpdate) return;
@@ -694,7 +697,10 @@ function prepareReplyAndReadUpdates(messages: readonly ConversationMessage[], ag
     read = { turnId, ids: new Set(), skippedIds: new Set() };
     readUpdates.set(key, read);
   }
-  for (const update of messages) {
+  const answerIndex = answer && speechTextFromMarkdown(answer.text) ? messages.indexOf(answer) : -1;
+  if (answerIndex >= 0)
+    skipWaitingUpdates(agent, read, (id) => messages.findIndex((entry) => entry.id === id) < answerIndex);
+  for (const [index, update] of messages.entries()) {
     if (
       update.turnId !== turnId ||
       update.author !== "assistant" ||
@@ -704,8 +710,12 @@ function prepareReplyAndReadUpdates(messages: readonly ConversationMessage[], ag
       !progressUpdate(update)
     )
       continue;
-    skipWaitingUpdates(agent, read);
+    if (speechTextFromMarkdown(update.text)) skipWaitingUpdates(agent, read);
     read.ids.add(update.id);
+    if (index < answerIndex) {
+      read.skippedIds.add(update.id);
+      continue;
+    }
     const source = { ...agent, messageId: update.id };
     void readAfterReadings(update.text, source, message.language, "progress_update");
   }
@@ -743,7 +753,7 @@ async function readReply(
     loading.delete(own);
     const read = readUpdates.get(agentKey(agent));
     const turnRead = read?.turnId === turnId ? read : undefined;
-    if (answer && turnRead) skipWaitingUpdates(agent, turnRead);
+    if (answer && turnRead && speechTextFromMarkdown(answer.text)) skipWaitingUpdates(agent, turnRead);
     const heard = answer !== undefined && turnRead?.ids.has(answer.id) && !turnRead.skippedIds.has(answer.id);
     await readAfterReadings(
       heard ? "" : (answer?.text ?? ""),

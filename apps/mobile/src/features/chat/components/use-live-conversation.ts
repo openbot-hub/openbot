@@ -9,6 +9,7 @@ import {
   latestTurnAnswer,
   type QueueDelivery,
 } from "@openbot/contracts/ipc";
+import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
 import type { SpokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 import {
   comparableWords,
@@ -863,7 +864,7 @@ function createController({
   function readSpokenTurn(turn: SpokenTurn, answer: ConversationMessage | null, active: boolean): boolean {
     if (turn.broken && !spokenText) return false;
     const firstPart = spokenFrom?.turnId === turn.turnId ? spokenFrom.part : 0;
-    const newest = turn.parts.findLastIndex((part) => part.text.trim());
+    const newest = turn.parts.findLastIndex((part) => speechTextFromMarkdown(part.text));
     if (newest >= firstPart && newest > (readParts.at(-1) ?? -1) && !(active && voiceIsBehind()))
       readParts.push(newest);
     const { settled, all, last } = spokenMarkdown(turn.parts.filter((_, index) => readParts.includes(index)));
@@ -890,7 +891,9 @@ function createController({
   ): void {
     const { provider } = input();
     const isUpdate = (message: ConversationMessage) => isProgressUpdate(message, turnId, provider);
-    const newest = messages.findLast((message) => message === answer || isUpdate(message));
+    const newest = messages.findLast(
+      (message) => (message === answer || isUpdate(message)) && speechTextFromMarkdown(message.text),
+    );
     for (const update of messages) {
       if (knownIds.has(update.id) || !isUpdate(update)) continue;
       const started = readTexts.has(update.id);
@@ -969,11 +972,13 @@ function createController({
     }
     const answer = turnId ? latestTurnAnswer(conversation.messages, turnId) : undefined;
     if (turnId && readUpdates?.turnId !== turnId) readUpdates = { turnId, ids: new Set() };
-    if (turnId && readUpdates) readNewestUpdate(conversation.messages, turnId, readUpdates.ids, answer, active);
-    if (answer && (answer.status === "streaming" || answer.status === "completed")) {
+    const spokenAnswer = answer?.status === "streaming" || answer?.status === "completed" ? answer : undefined;
+    if (turnId && readUpdates) readNewestUpdate(conversation.messages, turnId, readUpdates.ids, spokenAnswer, active);
+    if (spokenAnswer) {
       forgetGrace(current);
-      if (active && !readTexts.has(answer.id) && voiceIsBehind()) return;
-      readAnswer(answer, answer.status === "completed" && !active, answer.status === "completed");
+      if (active && !readTexts.has(spokenAnswer.id) && voiceIsBehind()) return;
+      const completed = spokenAnswer.status === "completed";
+      readAnswer(spokenAnswer, completed && !active, completed);
       return;
     }
     if (answer) {

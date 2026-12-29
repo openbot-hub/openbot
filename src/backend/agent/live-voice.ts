@@ -744,6 +744,7 @@ export class LiveVoice {
           if (Date.parse(message.createdAt) < updates.since || !showsNarration(message.text, updates.texts)) continue;
           const text = speechTextFromMarkdown(this.#hooks.redact(message.text));
           if (session.queueNotice && session.queueNotice !== "spoken") this.#updateQueueNotice(session);
+          if (!text) continue;
           const key = transcriptKey(text);
           for (const { speech } of this.#turnUpdates(session, turnId)) dropWaiting(speech, true);
           const request = { started: false, isUpdate: true as const };

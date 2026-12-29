@@ -902,6 +902,7 @@ try {
   server.voiceSays("I am checking", false);
   update("behind", "The disk is fine.", 1);
   update("behind", "The memory is fine.", 2);
+  update("behind", "```\nfree -h\n```", 9);
   await setImmediate();
   assert.equal(server.spoken.length, from + 1, "An update waits until the voice is quiet.");
   assert.equal(await server.speechAfter(() => server.voiceStops()), "The memory is fine.");
