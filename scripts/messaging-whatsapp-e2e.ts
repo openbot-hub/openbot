@@ -4021,6 +4021,17 @@ async function run() {
           rules: { contacts: new Map([[FRIEND, "Friend"]]), groups: new Set([GROUP]), readOnly: new Set([GROUP]) },
           chats,
         });
+        for (const ptt of [true, false]) {
+          const recording = await whatsAppInbound(
+            {
+              ...message({ chat: `${FRIEND}@s.whatsapp.net`, text: "" }),
+              message: { audioMessage: { mimetype: "audio/ogg; codecs=opus", fileLength: 4, ptt } },
+            },
+            context,
+          );
+          assert.ok(recording?.type === "message");
+          assert.equal(recording.message.files[0]?.voice ?? false, ptt, "Only a voice message gets a text (#9443).");
+        }
         const longQuestion = `Which day suits you ${"best ".repeat(30)}?`;
         const longOptions = Array.from({ length: 12 }, (_, index) => `Option ${index + 1} on a normal weekday`);
         const kinds: Record<string, proto.IMessage> = {

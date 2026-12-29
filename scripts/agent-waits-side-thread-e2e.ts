@@ -157,6 +157,8 @@ const createScheduler = () =>
       routineThread: tasks.routineThread.bind(tasks),
       archiveFinishedRoutine: tasks.archiveFinishedRoutine.bind(tasks),
       waitThread: (agentId, taskId) => tasks.waitThread(agentId, taskId),
+      reportThreadHasRoom: tasks.reportThreadHasRoom.bind(tasks),
+      openReportThread: tasks.openReportThread.bind(tasks),
       queueHold: () => null,
       routineDeleted: () => Effect.void,
       checkScriptSkips: () => Effect.succeed(false),

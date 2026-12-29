@@ -361,6 +361,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Annuler",
   "mobile.server.threads.reopen": "Restaurer",
   "mobile.server.threads.queued": "Messages en attente dans ce fil",
+  "mobile.server.threads.queuedCount": { one: "{count} message en attente", other: "{count} messages en attente" },
   "mobile.server.threads.failedTitle": "Le fil a échoué",
   "mobile.server.threads.failedBody": "Le fournisseur n’a donné aucune raison. Envoyez un message pour réessayer.",
   "mobile.server.threads.messagePlaceholder": "Message au fil",

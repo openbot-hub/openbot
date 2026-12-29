@@ -365,6 +365,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Rückgängig",
   "mobile.server.threads.reopen": "Wiederherstellen",
   "mobile.server.threads.queued": "Nachrichten, die in diesem Thread warten",
+  "mobile.server.threads.queuedCount": { one: "{count} Nachricht wartet", other: "{count} Nachrichten warten" },
   "mobile.server.threads.failedTitle": "Der Thread ist fehlgeschlagen",
   "mobile.server.threads.failedBody":
     "Der Anbieter hat keinen Grund genannt. Sende eine Nachricht, um es erneut zu versuchen.",

@@ -342,6 +342,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "เลิกทำ",
   "mobile.server.threads.reopen": "กู้คืน",
   "mobile.server.threads.queued": "ข้อความที่รออยู่ในเธรดนี้",
+  "mobile.server.threads.queuedCount": { other: "{count} ข้อความรออยู่" },
   "mobile.server.threads.failedTitle": "เธรดไม่สำเร็จ",
   "mobile.server.threads.failedBody": "ผู้ให้บริการไม่ได้ระบุเหตุผล ส่งข้อความเพื่อลองอีกครั้ง",
   "mobile.server.threads.messagePlaceholder": "ส่งข้อความถึงเธรด",

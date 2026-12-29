@@ -463,7 +463,6 @@ import { ProviderSignInWaits } from "./agent/provider-sign-in-waits";
 import { ProviderUnavailableError } from "./agent/provider-unavailable";
 import { QueueControls } from "./agent/queue-controls";
 import { RestartStops, type RestartStopsOptions, type UnfinishedChatWork } from "./agent/restart-stops";
-import type { RoutineCardRoute } from "./agent/routine-cards";
 import { runRoutineCheckScript } from "./agent/routine-check-script";
 import type { RoutineRunsOn } from "./agent/routine-failure-streak";
 import { RoutineModels } from "./agent/routine-models";
@@ -1477,8 +1476,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           const run = this.#routines.runForDelivery(deliveryId);
           if (!run || run.status === "cancelled") return null;
           const route = this.#routines.cards.route(run);
-          if (!route?.returnAnswer || !this.#routines.cards.hasSource(agentId, route)) return runThreadId;
-          return route.sideThreadId ?? store.get(agentId)?.threadId ?? runThreadId;
+          if (!route?.returnAnswer) return runThreadId;
+          return this.#routines.cards.reportThread(agentId, route) ?? store.get(agentId)?.threadId ?? runThreadId;
         },
         sideProgress: (taskId) => this.#meet?.taskProgress(taskId),
         sideSessionActive: (taskId) => this.#meet?.hasWorkThread(taskId) ?? false,
@@ -1790,6 +1789,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#tasks.routineThread(agentId, routineId, routineName, listed),
         archiveFinishedRoutine: (agentId, taskId) => this.#tasks.archiveFinishedRoutine(agentId, taskId),
         waitThread: (agentId, taskId) => this.#tasks.waitThread(agentId, taskId),
+        reportThreadHasRoom: (agentId, taskId) => this.#tasks.reportThreadHasRoom(agentId, taskId),
+        openReportThread: (agentId, taskId) => this.#tasks.openReportThread(agentId, taskId),
         queueHold: (agentId, taskId) => this.#drain.laneHold(agentId, taskId),
         endNoticeShown: (report) => this.#reportShown(report),
         pauseNoticeShown: ({ agentId, text }) => this.#updateMessagePreview(agentId, text, "report"),
@@ -13358,21 +13359,26 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const thread = this.#tasks.threadOfRoutine(agentId, run.routineId);
     const routineThread = thread && thread.taskId === this.#mailbox.taskIdForDelivery(deliveryId) ? thread : null;
     const route = this.#routines.cards.route(run);
-    if (route && !this.#routines.cards.hasSource(agentId, route)) return Effect.succeed(null);
+    const reportsRun = route !== null && routineThread?.taskId === route.taskId;
     const due = { agentId, deliveryId, turnId: answer.turnId ?? "" };
-    const report =
-      route && routineThread?.taskId === route.taskId
-        ? this.#postRoutineReport(run, route, answer, worker).pipe(
-            Effect.tap(() => Effect.sync(() => this.#routineReports.settled(due))),
-            Effect.catchCause((cause) =>
-              Effect.sync(() => {
-                this.#routineReports.failed(due, cause);
-                return null;
-              }),
-            ),
-          )
-        : Effect.succeed(null);
-    return this.#threads.addRoutineDigest(agent, run, answer.text, route?.sideThreadId ?? undefined).pipe(
+    const report = reportsRun
+      ? this.#postRoutineReport(run, answer, worker).pipe(
+          Effect.tap(() => Effect.sync(() => this.#routineReports.settled(due))),
+          Effect.catchCause((cause) =>
+            Effect.sync(() => {
+              this.#routineReports.failed(due, cause);
+              return null;
+            }),
+          ),
+        )
+      : Effect.succeed(null);
+    const destination = reportsRun
+      ? Effect.sync(() => this.#routines.cards.openRoute(run)).pipe(Effect.catchCause(() => Effect.succeed(route)))
+      : Effect.succeed(route);
+    return destination.pipe(
+      Effect.flatMap((shown) =>
+        this.#threads.addRoutineDigest(agent, run, answer.text, shown?.sideThreadId ?? undefined),
+      ),
       Effect.catch((failure) => Effect.sync(() => this.#emitError("routine_digest_failed", failure.cause, agentId))),
       Effect.andThen(report),
     );
@@ -13380,31 +13386,38 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #postRoutineReport(
     run: RoutineRun,
-    route: RoutineCardRoute,
     answer: ConversationMessage,
     worker: ConversationSnapshot,
-  ) {
-    if (!route.returnAnswer)
-      return Effect.sync(() => {
-        this.#routines.cards.restoreCard(run, route);
-        return null;
-      });
-    return this.#routines.cards
-      .report(run, route, answer, worker)
-      .pipe(
+  ): Effect.Effect<string | null> {
+    return Effect.suspend(() => {
+      const { cards } = this.#routines;
+      const route = cards.openRoute(run);
+      if (!route?.returnAnswer) {
+        if (route) cards.restoreCard(run, route);
+        return Effect.succeed(null);
+      }
+      return cards.report(run, route, answer, worker).pipe(
         Effect.tap((threadId) =>
           threadId && !route.sideThreadId && answer.text.trim()
             ? this.#updateMessagePreview(run.agentId, answer.text, "report")
             : Effect.void,
         ),
+        Effect.flatMap((threadId) =>
+          threadId === null && cards.route(run)?.sideThreadId !== route.sideThreadId
+            ? this.#postRoutineReport(run, answer, worker)
+            : Effect.succeed(threadId),
+        ),
       );
+    });
   }
 
   #expectRoutineReport(report: RoutineReport): void {
     const run = this.#routines.runForDelivery(report.deliveryId);
     const route = run && this.#routines.cards.route(run);
-    if (!run || !route || run.status === "cancelled" || !this.#routines.cards.hasSource(run.agentId, route)) return;
-    if (route.returnAnswer || this.#routines.cards.lacksCard(run, route)) this.#routineReports.expect(report);
+    if (!run || !route || run.status === "cancelled") return;
+    const { cards } = this.#routines;
+    if (route.returnAnswer || !cards.hasSource(run.agentId, route) || cards.lacksCard(run, route))
+      this.#routineReports.expect(report);
   }
 
   readonly #deliverLateRoutineReport = Effect.fn("AgentService.deliverLateRoutineReport")(function* (
@@ -13454,7 +13467,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     if (!answer) return;
     const posted = late
-      ? yield* this.#postRoutineReport(run, route, answer, worker)
+      ? yield* this.#postRoutineReport(run, answer, worker)
       : yield* this.#routineAnswered(run.agentId, deliveryId, answer, worker);
     if (!posted) return;
     const eventType = "routine.report-recovered";

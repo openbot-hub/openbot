@@ -546,6 +546,7 @@ import {
 import {
   DASHBOARD_CAPABILITY,
   DASHBOARD_NUMBER_FORMS_CAPABILITY,
+  DASHBOARD_CARD_TABS_CAPABILITY,
   DASHBOARD_REFRESH_CAPABILITY,
   DASHBOARD_ROUTES,
 } from "@openbot/contracts/team-protocol/dashboard-v1";
@@ -31967,6 +31968,81 @@ try {
         summary(actionMalformed),
       ],
     );
+    const useTabs = {
+      protocol: TEAM_PROTOCOL_V10,
+      capabilities: [DASHBOARD_CAPABILITY, DASHBOARD_CARD_TABS_CAPABILITY],
+    };
+    const readTabs = (token: string) => call("POST", DASHBOARD_ROUTES.read, { ...useTabs, token, json: {} });
+    const actTabs = (token: string, json: Json) =>
+      call("POST", DASHBOARD_ROUTES.actions, { ...useTabs, token, json });
+    const tabsIn = (reply: Reply) => field(reply.body, "tabs");
+    const tabOf = (reply: Reply, cardId: string) =>
+      field(
+        list(field(reply.body, "cards")).find((card) => field(card, "id") === cardId),
+        "tabId",
+      );
+    const tabsAtFirst = await readTabs(bobToken);
+    const tabAdded = await actTabs(bobToken, { type: "add-tab", tabId: "tab-sales", name: "Sales" });
+    const tabPlaced = await actTabs(bobToken, { type: "place", cardId: "card-oscar", tabId: "tab-sales" });
+    const tabRenamed = await actTabs(bobToken, { type: "rename-tab", tabId: "tab-sales", name: "Revenue" });
+    const tabsForOlder = await read(bobToken);
+    const tabRefused = await act(bobToken, { type: "add-tab", tabId: "tab-older", name: "Older" });
+    const tabUnknown = await actTabs(bobToken, { type: "place", cardId: "card-oscar", tabId: "tab-missing" });
+    const tabBlank = await actTabs(bobToken, { type: "rename-tab", tabId: "tab-sales", name: " " });
+    check(
+      "a member adds and renames a card tab and moves a card to it; a client without dashboard-card-tabs-v1 gets the released form and cannot change tabs (#23750)",
+      !list(field(compatibility.body, "capabilities")).includes(DASHBOARD_CARD_TABS_CAPABILITY) &&
+        isDeepStrictEqual(tabsIn(tabsAtFirst), []) &&
+        tabAdded.status === 200 &&
+        tabPlaced.status === 200 &&
+        isDeepStrictEqual(tabsIn(tabRenamed), [{ id: "tab-sales", name: "Revenue" }]) &&
+        tabOf(tabRenamed, "card-oscar") === "tab-sales" &&
+        tabOf(tabRenamed, "card-ada") === undefined &&
+        tabsForOlder.status === 200 &&
+        tabsIn(tabsForOlder) === undefined &&
+        !JSON.stringify(tabsForOlder.body).includes("tabId") &&
+        errorIs(tabRefused, 400, sourceText("error.team.dashboardUnsupported")) &&
+        errorIs(tabUnknown, 404, sourceText("error.backend.dashboardTabGone")) &&
+        tabBlank.status === 400,
+      [tabAdded, tabPlaced, tabRenamed, tabsForOlder, tabRefused, tabUnknown, tabBlank].map(summary),
+    );
+
+    await Effect.runPromise(
+      dashboardStore.mutate({
+        type: "add",
+        card: {
+          id: "card-hidden",
+          agentId: "agent-not-here",
+          title: "Hidden",
+          body: { kind: "stat", value: "1" },
+          tab: { id: "tab-hidden", name: "Private plans" },
+        },
+      }),
+    );
+    const hiddenTab = await readTabs(bobToken);
+    const hiddenRename = await actTabs(bobToken, { type: "rename-tab", tabId: "tab-hidden", name: "Found" });
+    const hiddenPlace = await actTabs(bobToken, { type: "place", cardId: "card-ada", tabId: "tab-hidden" });
+    const adminTabs = await readTabs(adaToken);
+    await actTabs(adaToken, { type: "place", cardId: "card-hidden", tabId: "tab-sales" });
+    const mixedDelete = await actTabs(bobToken, { type: "remove-tab", tabId: "tab-sales" });
+    const keptAfterRefusal = dashboardStore.getSnapshot().tabs?.some((tab) => tab.id === "tab-sales");
+    const adminDelete = await actTabs(adaToken, { type: "remove-tab", tabId: "tab-sales" });
+    check(
+      "a tab with only hidden cards stays hidden from a member, a member cannot delete a tab with a hidden card, and a deleted tab keeps its cards (#23750)",
+      !JSON.stringify(hiddenTab.body).includes("Private plans") &&
+        errorIs(hiddenRename, 404, sourceText("error.backend.dashboardTabGone")) &&
+        errorIs(hiddenPlace, 404, sourceText("error.backend.dashboardTabGone")) &&
+        JSON.stringify(adminTabs.body).includes("Private plans") &&
+        errorIs(mixedDelete, 403, sourceText("error.backend.dashboardTabAccess")) &&
+        keptAfterRefusal === true &&
+        adminDelete.status === 200 &&
+        storedCard("card-oscar")?.tabId === undefined &&
+        storedCard("card-oscar") !== undefined &&
+        storedCard("card-hidden") !== undefined,
+      [hiddenTab, hiddenRename, hiddenPlace, adminTabs, mixedDelete, adminDelete].map(summary),
+    );
+    await actTabs(adaToken, { type: "remove-tab", tabId: "tab-hidden" });
+    await actTabs(adaToken, { type: "remove", cardId: "card-hidden" });
     await Effect.runPromise(dashboardRefresher.dispose());
 
     const isDashboardChanged = (event: DynamicRecord) =>

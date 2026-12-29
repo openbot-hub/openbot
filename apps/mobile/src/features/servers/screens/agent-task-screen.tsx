@@ -67,6 +67,7 @@ import { useAgentMentionReferences } from "@/features/chat/model/use-agent-menti
 import { useAgentMentionSkills } from "@/features/chat/model/use-agent-mention-skills";
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
 import { voiceAccent, voicePalette } from "@/features/chat/model/voice-palette";
+import { ThreadQueuedMessages } from "@/features/servers/components/thread-queued-messages";
 import { agentTaskHoldText } from "@/features/servers/model/agent-task-text";
 import { useDraftThreadModel, useDraftThreadModels } from "@/features/servers/model/draft-thread-model";
 import { taskStartId } from "@/features/servers/model/task-start-id";
@@ -801,6 +802,7 @@ function AgentTaskChat({
   const refetchConversation = conversation.refetch;
   const retryHistory = useCallback(() => void refetchConversation(), [refetchConversation]);
   const listLimit = list.data?.limit ?? 1;
+  const { showUnfolded, settleBeforeFold } = motion;
   const taskNotes = useMemo(() => {
     const compactionRowShowsHold = task?.hold === "agent-busy" && compaction?.status === "running";
     const hold = task && !compactionRowShowsHold ? agentTaskHoldText(task, listLimit, t) : null;
@@ -816,24 +818,7 @@ function AgentTaskChat({
             {hold}
           </Typography.Paragraph>
         ) : null}
-        {task.queuedMessages.length > 0 ? (
-          <View className="gap-2">
-            <Typography.Paragraph type="body-xs" weight="semibold" className="px-1 text-text-secondary">
-              {t("mobile.server.threads.queued")}
-            </Typography.Paragraph>
-            {task.queuedMessages.map((queued) => (
-              <View
-                key={queued.deliveryId}
-                className="max-w-[92%] self-end rounded-[30px] bg-control/40 px-4 py-3"
-                style={{ borderCurve: "circular" }}
-              >
-                <Typography.Paragraph numberOfLines={3} className="text-text-secondary">
-                  {queued.text}
-                </Typography.Paragraph>
-              </View>
-            ))}
-          </View>
-        ) : null}
+        <ThreadQueuedMessages messages={task.queuedMessages} onOpen={showUnfolded} beforeClose={settleBeforeFold} />
         {task.state === "idle" && task.outcome === "failed" ? (
           <View accessibilityRole="alert" className="gap-1 px-1">
             <Typography.Paragraph weight="medium" className="text-danger-text">
@@ -853,7 +838,19 @@ function AgentTaskChat({
         ) : null}
       </View>
     ) : null;
-  }, [isDraft, task, listLimit, t, errorMessage, target.name, currentFailure, sourceText, compaction?.status]);
+  }, [
+    isDraft,
+    task,
+    listLimit,
+    t,
+    errorMessage,
+    target.name,
+    currentFailure,
+    sourceText,
+    compaction?.status,
+    showUnfolded,
+    settleBeforeFold,
+  ]);
 
   const { menu: threadMenuActions, run: runThreadAction } = threadActions;
   const browserShown = browserAllowed && online && browserViewAvailable;

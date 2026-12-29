@@ -355,6 +355,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "撤銷",
   "mobile.server.threads.reopen": "恢復",
   "mobile.server.threads.queued": "在此討論串中等待的訊息",
+  "mobile.server.threads.queuedCount": { other: "{count} 條訊息等待中" },
   "mobile.server.threads.failedTitle": "討論串失敗",
   "mobile.server.threads.failedBody": "供應商沒有給出原因，發一條訊息可以重試。",
   "mobile.server.threads.messagePlaceholder": "給討論串發訊息",

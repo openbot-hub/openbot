@@ -5,6 +5,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_PROVIDERS,
   type AgentEvent,
@@ -55,6 +56,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { SteerUnsupportedError } = await import("../src/backend/agent/queue-controls");
 const { CURRENT_MESSAGE_SEPARATOR, HANDOFF_START } = await import("../src/backend/agent/delivery-content");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { AgentThreadStore } = await import("../src/backend/agent-threads/agent-thread-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -1374,16 +1376,124 @@ try {
     workerFor(sideRoutine.id).id === sideWorker.id && workerFor(sideRoutine.id).state === "closed",
   );
   const sideInput = { agentId: agent.id, taskId: side.id };
-  await runCauseEffect(agents.closeTask(sideInput));
-  const archivedRun = await runCauseEffect(agents.testRoutine(sideRef));
-  assert.ok(archivedRun.deliveryId);
-  await settled(archivedRun.deliveryId, "archived source");
-  await waitFor("archived source completion", () => runStatus(sideRoutine.id, archivedRun.id) === "succeeded");
-  agents.reopenTask(sideInput);
+  const threads = new AgentThreadStore(store.database);
+  const sideArchived = () => threads.task(side.id)?.closedAt !== null;
+  const placesOf = async (runId: string) => {
+    const ids = new Set([routineCardMessageId(runId), routineReportMessageId(runId)]);
+    const shown = (messages: readonly { id: string }[]) => messages.filter((message) => ids.has(message.id)).length;
+    return { main: shown(await mainMessages()), side: shown(sideMessages()) };
+  };
+  const routineFromSide = (name: string, instruction: string, runIn: "chat" | "thread" = "chat") =>
+    agents.createRoutine(
+      {
+        agentId: agent.id,
+        name,
+        instruction,
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "16:30" },
+        runIn,
+      },
+      { sideThreadId: side.threadId },
+    );
+  const runWithArchivedSource = async (routineId: string, status = "succeeded") => {
+    if (!sideArchived()) await runCauseEffect(agents.closeTask(sideInput));
+    const run = await runCauseEffect(agents.testRoutine({ agentId: agent.id, routineId }));
+    await waitFor(`${routineId} with an archived source`, () => runStatus(routineId, run.id) === status);
+    return run;
+  };
+  const targetOf = (deliveryId: string | null) => {
+    const turnId = deliveryId && mailbox.getDelivery(deliveryId)?.delivery.turnId;
+    return routineNotices.find((notice) => notice.turn.turnId === turnId)?.turn.routineReport;
+  };
+
+  const quietSide = await runWithArchivedSource(routineFromSide("Quiet side check", `${QUIET_MARK}: side.`).id);
+  const quietPlaces = await placesOf(quietSide.id);
   pass(
-    "Reopening an archived source shows the report in that thread",
-    sideMessages().some((message) => message.id === routineReportMessageId(archivedRun.id)),
+    "A quiet run leaves an archived source archived and posts nothing (#44220)",
+    sideArchived() && quietPlaces.main === 0 && quietPlaces.side === 0,
   );
+  const archivedRun = await runWithArchivedSource(sideRoutine.id);
+  const archivedPlaces = await placesOf(archivedRun.id);
+  pass(
+    "A report opens its archived source and stays out of the main chat (#44220)",
+    !sideArchived() && archivedPlaces.side === 2 && archivedPlaces.main === 0,
+  );
+  await waitFor("the archived source notice", () => targetOf(archivedRun.deliveryId));
+  pass("The notification opens the restored source", targetOf(archivedRun.deliveryId)?.taskId === side.id);
+  const cardOnly = await runWithArchivedSource(routineFromSide("Side card", `${CARD_MARK}: side.`, "thread").id);
+  const cardPlaces = await placesOf(cardOnly.id);
+  pass(
+    "A report kept in the routine thread opens the archived source for its card",
+    !sideArchived() && cardPlaces.side === 1 && cardPlaces.main === 0,
+  );
+  const failedSide = await runWithArchivedSource(
+    routineFromSide("Side failure", "ARCHIVE-FAILURE-CHECK side").id,
+    "failed",
+  );
+  pass("A failed run opens its archived source", !sideArchived() && (await placesOf(failedSide.id)).side === 1);
+
+  const threadRow = () =>
+    sqlite().prepare("SELECT updated_at FROM projection_agent_threads WHERE thread_id = ?").get(side.threadId);
+  const longAgo = new Date(Date.now() - 20 * 86_400_000).toISOString();
+  store.database.connection
+    .prepare("UPDATE projection_agent_threads SET updated_at = ? WHERE thread_id = ?")
+    .run(longAgo, side.threadId);
+  const openSourceRun = await runCauseEffect(agents.testRoutine(sideRef));
+  await waitFor("a report in an open source", () => runStatus(sideRoutine.id, openSourceRun.id) === "succeeded");
+  pass(
+    "A report counts as activity of its open source (#44220)",
+    Date.parse(String(threadRow()?.updated_at)) > Date.parse(longAgo) + 86_400_000,
+  );
+
+  await runCauseEffect(agents.closeTask(sideInput));
+  const fillers: string[] = [];
+  while (threads.openTaskIds(agent.id, "ordinary").length < INPUT_LIMITS.agentTasks)
+    fillers.push(threads.create({ agentId: agent.id, title: "Filler", origin: "user", titleSource: "agent" }).taskId);
+  const fullRun = await runWithArchivedSource(sideRoutine.id);
+  const fullPlaces = await placesOf(fullRun.id);
+  pass(
+    "With no free thread place, the card and the report go to the main chat and no thread is archived",
+    sideArchived() &&
+      fullPlaces.main === 2 &&
+      fullPlaces.side === 0 &&
+      threads.openTaskIds(agent.id, "ordinary").length === INPUT_LIMITS.agentTasks,
+  );
+  for (const taskId of fillers) threads.delete(taskId);
+  agents.reopenTask(sideInput);
+
+  const copiedPath = join(root, "copied.csv");
+  await writeFile(copiedPath, "build,status\n42,green\n");
+  const duringCopy = async (sideThreadId: string, change: () => Promise<unknown>) => {
+    const copying = agents.createRoutine(
+      {
+        agentId: agent.id,
+        name: `Copy check ${sideThreadId.slice(-6)} ${fakeEntries().length}`,
+        instruction: `FILE-CHECK: <${copiedPath}>`,
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "16:45" },
+      },
+      { sideThreadId },
+    );
+    const stage = mailbox.stageGenerated;
+    let changes = 0;
+    mailbox.stageGenerated = Effect.fn("stageGeneratedAfterChange")(function* (input) {
+      if (input.ownerThreadId === sideThreadId && changes++ === 0) yield* Effect.promise(change);
+      return yield* stage.call(mailbox, input);
+    });
+    const run = await runCauseEffect(agents.testRoutine({ agentId: agent.id, routineId: copying.id }));
+    await waitFor("the run with a file copy", () => runStatus(copying.id, run.id) === "succeeded");
+    mailbox.stageGenerated = stage;
+    assert.ok(changes > 0, "The source changed during a file copy.");
+    return run.id;
+  };
+  const archivedInCopy = await duringCopy(side.threadId, () => runCauseEffect(agents.closeTask(sideInput)));
+  pass(
+    "A source that is archived while the report copies its files opens again",
+    !sideArchived() && (await placesOf(archivedInCopy)).side === 2,
+  );
+
   await writeFile(fakeHold, "");
   const orphaned = await runCauseEffect(agents.testRoutine(sideRef));
   const orphanDelivery = orphaned.deliveryId;
@@ -1396,12 +1506,21 @@ try {
   await rm(fakeHold);
   await settled(orphanDelivery, "deleted source");
   await waitFor("completion after source deletion", () => runStatus(sideRoutine.id, orphaned.id) === "succeeded");
+  const inMainChat = async (runId: string) =>
+    (await mainMessages()).filter(
+      (message) => message.id === routineCardMessageId(runId) || message.id === routineReportMessageId(runId),
+    ).length;
+  pass("A report of a deleted source goes to the main chat (#44220)", (await inMainChat(orphaned.id)) === 2);
+  await waitFor("the deleted source notice", () => targetOf(orphanDelivery));
+  pass("Its notification opens the main chat", targetOf(orphanDelivery)?.taskId === null);
+  const shortLived = await runCauseEffect(agents.startTask({ agentId: agent.id, text: "A short thread." }));
+  await waitFor("the short thread", () => threads.task(shortLived.id) && !mailbox.taskBusy(agent.id, shortLived.id));
+  const deletedInCopy = await duringCopy(shortLived.threadId, () =>
+    runCauseEffect(agents.deleteTask({ agentId: agent.id, taskId: shortLived.id })),
+  );
   pass(
-    "Deleting a source does not send its reports to the main chat",
-    !(await mainMessages()).some(
-      (message) =>
-        message.id === routineCardMessageId(orphaned.id) || message.id === routineReportMessageId(orphaned.id),
-    ),
+    "A source that is deleted while the report copies its files does not lose the report",
+    threads.task(shortLived.id) === null && (await inMainChat(deletedInCopy)) === 2,
   );
 
   const quietRoutine = agents.createRoutine({

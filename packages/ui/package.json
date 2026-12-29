@@ -187,6 +187,7 @@
     "./features/conversation/OpenWaits": "./src/features/conversation/OpenWaits.tsx",
     "./features/conversation/CodeBlock": "./src/features/conversation/CodeBlock.tsx",
     "./features/conversation/ComposerAddMenu": "./src/features/conversation/ComposerAddMenu.tsx",
+    "./features/conversation/composer-focus": "./src/features/conversation/composer-focus.ts",
     "./features/conversation/composer-file-preview": "./src/features/conversation/composer-file-preview.ts",
     "./features/conversation/ComposerAttachmentRow": "./src/features/conversation/ComposerAttachmentRow.tsx",
     "./features/conversation/ComposerSendControl": "./src/features/conversation/ComposerSendControl.tsx",

@@ -915,6 +915,11 @@ and no capability or client change is needed. `application-services.ts` gives th
   that turn cannot turn it on. Mail or other tool text from an earlier turn of the thread can still
   lead the agent to ask for it in a new admin turn; this risk is accepted, and the card and the
   settings switch show the consent. `ask` always works.
+- A workflow email output with the mode `send` sends with no card. So `edit_workflow` uses the same
+  rule (`AgentEmailTools.workflowAccess`): an agent can add or change such an output, or a step or
+  connection on the path into it, only in a turn that owners or admins started in their own chat
+  with the agent, and only before it read mail in that turn. The mode `draft` always works.
+  `run_workflow` does not check this: the person agreed to the send when the workflow was made.
 
 The consent is per agent, for all mailboxes, new mail and replies to any address. The host keeps the
 agent ids in `agentsSendWithoutAsking` of `email-preferences.json` (up to 500). When it adds an id,

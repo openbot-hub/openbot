@@ -379,6 +379,11 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "ביטול",
   "mobile.server.threads.reopen": "שחזור",
   "mobile.server.threads.queued": "הודעות שממתינות בשרשור הזה",
+  "mobile.server.threads.queuedCount": {
+    one: "הודעה אחת ממתינה",
+    two: "שתי הודעות ממתינות",
+    other: "{count} הודעות ממתינות",
+  },
   "mobile.server.threads.failedTitle": "השרשור נכשל",
   "mobile.server.threads.failedBody": "הספק לא מסר סיבה. אפשר לשלוח הודעה כדי לנסות שוב.",
   "mobile.server.threads.messagePlaceholder": "הודעה לשרשור",

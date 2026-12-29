@@ -704,6 +704,12 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     },
   });
   const live = foreground || backgroundRefreshing || watchAwake || carPlayConnected || voiceCallServerId !== null;
+  const usedOutsideApp = (serverId: string) =>
+    backgroundRefreshing ||
+    watchAwake ||
+    carPlayConnected ||
+    serverId === voiceCallServerId ||
+    serverId === shortcutVoiceServerId;
   const firstConnectionTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const [sidebarByServer, setSidebarByServer] = useState<
     Record<string, { layout: SidebarLayoutSnapshot | null; error: string | null; stale?: boolean }>
@@ -4093,14 +4099,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
               key={server.id}
               hostId={server.id}
               publicKey={server.publicKey}
-              active={
-                (foreground && (!othersHeld || server.id === activeServerId)) ||
-                backgroundRefreshing ||
-                watchAwake ||
-                carPlayConnected ||
-                server.id === voiceCallServerId ||
-                server.id === shortcutVoiceServerId
-              }
+              active={(foreground && (!othersHeld || server.id === activeServerId)) || usedOutsideApp(server.id)}
+              usedOutsideApp={usedOutsideApp(server.id)}
               handover={!foreground && nativeTeamTransportAvailable && server.id === voiceCallHandoverServerId}
               background={!foreground}
               fullLoad={backgroundRefreshing}

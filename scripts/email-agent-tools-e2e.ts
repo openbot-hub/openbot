@@ -597,6 +597,7 @@ interface TemplateArgs {
 const mailboxesSchema = z.object({
   mailboxes: z.array(
     z.object({
+      id: z.string(),
       address: z.string(),
       aliases: z.array(z.string()).optional(),
       default: z.boolean().optional(),
@@ -1047,6 +1048,10 @@ try {
       all.mailboxes.map((entry) => entry.address),
       [SUPPORT.address, BILLING.address],
     );
+    assert.deepEqual(
+      all.mailboxes.map((entry) => entry.id),
+      [SUPPORT.id, BILLING.id],
+    );
     const support = all.mailboxes[0];
     assert.ok(support);
     assert.deepEqual(support.aliases, ["help@acme.test"]);
@@ -1055,6 +1060,10 @@ try {
     assert.ok(inbox && inbox.total > 0 && (inbox.unread ?? 0) > 0, "the inbox counts are missing");
     assert.deepEqual(all.tags, [{ tag: "VIP", color: "red" }]);
     const one = mailboxesSchema.parse((await call("email_mailboxes", { mailbox: "Acme Billing" })).json);
+    assert.deepEqual(
+      one.mailboxes.map((entry) => entry.id),
+      [BILLING.id],
+    );
     assert.deepEqual(
       one.mailboxes.map((entry) => entry.address),
       [BILLING.address],
@@ -1409,6 +1418,25 @@ try {
       return { routine: routine.text, afterMail: afterMail.text };
     },
   );
+
+  await step("a workflow email that sends has the same consent rule, and knows the watched folders", async () => {
+    const access = (turnId: string) => tools.workflowAccess({ ...context, turnId });
+    assert.equal(access("turn-workflow").sendRefusal(), null);
+    const afterMail = access(context.turnId).sendRefusal();
+    assert.ok(afterMail?.includes("You read mail in this turn"), String(afterMail));
+    live.requestedByAdministrator = false;
+    const routine = access("turn-workflow").sendRefusal();
+    live.requestedByAdministrator = true;
+    assert.ok(routine?.includes("a message from an owner or admin"), String(routine));
+    const mailboxes = await Effect.runPromise(access("turn-workflow").mailboxes());
+    const support = mailboxes?.find((entry) => entry.accountId === SUPPORT.id);
+    assert.ok(support);
+    const watched = new Set(setup.rules.filter((rule) => rule.accountId === SUPPORT.id).map((rule) => rule.folderPath));
+    const paths = support.folders.map((folder) => folder.path);
+    assert.ok(paths.some((path) => path.toUpperCase() === "INBOX"));
+    assert.ok(paths.every((path) => path.toUpperCase() === "INBOX" || watched.has(path)));
+    return { afterMail, routine, paths };
+  });
 
   await step("the user turns automatic sending on in the chat, and off again", async () => {
     const on = await sendMode({ sendMode: "automatic" }, "turn-on");

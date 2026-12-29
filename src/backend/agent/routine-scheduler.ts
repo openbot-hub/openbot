@@ -80,7 +80,7 @@ import {
 import { OTHER_WORK_HOLDS } from "./drain-scheduler";
 import { historyExcerpt } from "./handoff-history";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
-import { RoutineCards, type RoutineProviderFailure } from "./routine-cards";
+import { RoutineCards, type RoutineProviderFailure, type RoutineReportThreads } from "./routine-cards";
 import {
   aheadOfClock,
   fixedByOtherModel,
@@ -146,7 +146,7 @@ export interface RoutineTriggerAccess {
   webhook?: boolean | undefined;
 }
 
-export interface RoutineHooks {
+export interface RoutineHooks extends RoutineReportThreads {
   emit(event: AgentEvent): void;
   emitError(code: string, error: unknown, agentId?: string): void;
   redactMcp(text: string): string;
@@ -369,7 +369,7 @@ export class RoutineScheduler implements RoutineDueSource {
     this.#timer = options.timer;
     this.#routines = new AgentRoutineStore(options.store.database);
     this.#streaks = new RoutineFailureStreaks(options.store.database);
-    this.cards = new RoutineCards(options.store, options.mailbox, options.conversation, this.#routines);
+    this.cards = new RoutineCards(options.store, options.mailbox, options.conversation, this.#routines, options.hooks);
     this.#workflowRuns = new WorkflowRunStore({ database: options.store.database });
     this.#waits = options.waits;
     this.#timezone = options.timezone ?? localTimezone;
@@ -478,10 +478,7 @@ export class RoutineScheduler implements RoutineDueSource {
 
   sourceThreadId(deliveryId: string): string | null | undefined {
     const run = this.runForDelivery(deliveryId);
-    if (!run) return undefined;
-    const route = this.cards.route(run);
-    if (route && !this.cards.hasSource(run.agentId, route)) return null;
-    return route?.sideThreadId ?? undefined;
+    return run ? this.cards.contextThread(run) : undefined;
   }
 
   skippedBefore(run: RoutineRun): SkippedRoutineRuns | null {
@@ -2724,7 +2721,7 @@ export class RoutineScheduler implements RoutineDueSource {
     failure?: RoutineProviderFailure,
   ): RoutineRun {
     if (run.status === status && run.error === error) return run;
-    const route = this.cards.route(run);
+    const route = status === "failed" ? this.cards.openRoute(run) : this.cards.route(run);
     if (!route && !run.deliveryId && status === "cancelled") return this.cards.endedBeforeStart(run, status, error);
     if (route) {
       if (status === "running" || status === "needs-attention") return this.cards.transition(run, route, status, error);

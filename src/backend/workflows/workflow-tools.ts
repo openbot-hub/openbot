@@ -54,6 +54,13 @@ import {
   workflowChangeNeedsAdmin,
 } from "./workflow-access";
 import { hasTypedAnswerSource, WORKFLOW_ANSWER_TOOL } from "./workflow-answers";
+import {
+  changedEmailNodes,
+  changesEmailSend,
+  emailFieldProblem,
+  emailMailboxProblem,
+  type WorkflowEmailAccess,
+} from "./workflow-email-checks";
 import { nodeTimezone, runtimeFields, stepNameOf } from "./workflow-graph";
 import type { WorkflowRunStarter } from "./workflow-run-starter";
 import { isOpenRun, retriedStepIds } from "./workflow-run-store";
@@ -644,7 +651,11 @@ function applyWorkflowOps(
     const op = eventChanges.get(node.id);
     if (op !== undefined) checkTriggerEvent(node, op);
     const changed = valueChanges.get(node.id);
-    if (changed !== undefined) checkKnownValues(node, changed.op, changed.names);
+    if (changed !== undefined) {
+      checkKnownValues(node, changed.op, changed.names);
+      const problem = emailFieldProblem(node, changed.names);
+      if (problem) refuse(`Op ${changed.op}: ${problem}`);
+    }
   }
   const empty = graph.nodes.every((node) => ANNOTATION_KINDS.has(node.kind));
   if (tidy || empty) {
@@ -945,6 +956,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
   member: WorkflowMemberAccess | null = null,
   starter?: WorkflowRunStarter,
   reportedRunIds?: readonly string[],
+  email: WorkflowEmailAccess | null = null,
 ) {
   if (!WORKFLOW_TOOL_NAMES.has(tool)) return null;
   if (!workflows) return yield* new ToolOperationFailed({ cause: new Error("Workflows are unavailable.") });
@@ -976,6 +988,23 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     return null;
   };
 
+  const emailChange = Effect.fn("WorkflowTools.emailChange")(function* (
+    before: WorkflowGraph,
+    applied: { graph: WorkflowGraph; ids: Record<string, string> },
+  ) {
+    if (!email) return null;
+    const refusal = changesEmailSend(before, applied.graph) ? email.sendRefusal() : null;
+    if (refusal) return refusal;
+    const nodes = changedEmailNodes(before, applied.graph);
+    const mailboxes = nodes.length > 0 ? yield* email.mailboxes() : null;
+    if (!mailboxes) return null;
+    for (const node of nodes) {
+      const problem = emailMailboxProblem(node, mailboxes);
+      if (problem) return `Node ${nodeRef(applied.ids, node.id)}: ${problem}`;
+    }
+    return null;
+  });
+
   const save = Effect.fn("WorkflowTools.save")(function* (
     workflowId: string,
     ops: readonly WorkflowOp[],
@@ -985,7 +1014,11 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const applied = yield* toolStep(() => applyWorkflowOps(detail.graph, ops, agentIds, tidy, scheduleTimezone));
       const answers = newAnswerProblems(detail.graph, applied);
-      const problem = graphProblem(applied) ?? answers.refusal ?? memberChange(detail.graph, applied.graph);
+      const problem =
+        graphProblem(applied) ??
+        answers.refusal ??
+        memberChange(detail.graph, applied.graph) ??
+        (yield* emailChange(detail.graph, applied));
       if (problem) return yield* toolStep(() => refuse(problem));
       const result = yield* workflows.saveGraph(
         { workflowId, baseRevision: detail.revision, graph: applied.graph },
@@ -1041,7 +1074,11 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
         const empty: WorkflowGraph = { nodes: [], edges: [], strokes: [] };
         const applied = yield* toolStep(() => applyWorkflowOps(empty, ops, agentIds, tidy, scheduleTimezone));
         const answers = newAnswerProblems(empty, applied);
-        const problem = graphProblem(applied) ?? answers.refusal ?? memberChange(empty, applied.graph);
+        const problem =
+          graphProblem(applied) ??
+          answers.refusal ??
+          memberChange(empty, applied.graph) ??
+          (yield* emailChange(empty, applied));
         if (problem) return openBotToolFailure(problem);
         const created = yield* workflows.create({ title: input.title, graph: applied.graph }, callerId);
         return openBotToolResult({

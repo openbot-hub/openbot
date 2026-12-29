@@ -1485,7 +1485,7 @@ export class HostService extends EventEmitter<HostEvents> {
       const apiPort = yield* HostApiRuntime.use((api) => api.start());
       this.#setStatus({
         phase: "online",
-        apiUrl: `http://localhost:${apiPort}`,
+        apiUrl: `http://127.0.0.1:${apiPort}`,
         apiOnline: true,
         message: "Local development host is ready.",
       });

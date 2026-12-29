@@ -731,6 +731,11 @@ export class HostState extends DurableObject<WorkerBindings> {
     return this.#hostTables().truth.readMembership(userId);
   }
 
+  readTruthMemberRows(userId: string): HostTruthMembershipAnswer {
+    this.#countCall("readTruthMemberRows");
+    return this.#hostTables().truth.readMemberRows(userId);
+  }
+
   readTruthMembers(): HostTruthMembersAnswer {
     this.#countCall("readTruthMembers");
     return this.#hostTables().truth.readMembers();

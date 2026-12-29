@@ -526,6 +526,10 @@ export const messages = {
   "error.backend.dashboardChart": "התרשים בכרטיס אינו תקין.",
   "error.backend.dashboardContent": "הכותרת או התוכן של הכרטיס ריקים או ארוכים מדי.",
   "error.backend.dashboardRefresh": "עדכון אוטומטי צריך פקודה ומרווח זמן בין 10 שניות ליום אחד.",
+  "error.backend.dashboardTabLimit": "לוח המחוונים יכול להכיל רק {limit} לשוניות.",
+  "error.backend.dashboardTabGone": "הלשונית לא קיימת או שכבר נמחקה.",
+  "error.backend.dashboardTabAccess":
+    "בלשונית הזו יש כרטיסים של סוכנים שאין לך אפשרות להשתמש בהם. יש לבקש ממנהל לשנות אותה.",
   "error.backend.dashboardPageLimit": "לוח המחוונים יכול להכיל רק {limit} דפים.",
   "error.backend.dashboardPageGone": "הדף לא קיים או שכבר הוסר.",
   "error.backend.dashboardPagePublishUnavailable": "יש להתחבר ל-OpenBot כדי לפרסם דף.",

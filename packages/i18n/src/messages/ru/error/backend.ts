@@ -562,6 +562,10 @@ export const messages = {
   "error.backend.dashboardChart": "Диаграмма на карточке недопустима.",
   "error.backend.dashboardContent": "Заголовок или содержимое карточки пустые или слишком длинные.",
   "error.backend.dashboardRefresh": "Для автоматического обновления нужны команда и интервал от 10 секунд до 1 дня.",
+  "error.backend.dashboardTabLimit": "На панели может быть не более {limit} вкладок.",
+  "error.backend.dashboardTabGone": "Вкладка не существует или уже удалена.",
+  "error.backend.dashboardTabAccess":
+    "На этой вкладке есть карточки агентов, которых вы не можете использовать. Попросите администратора изменить её.",
   "error.backend.dashboardPageLimit": "На Панели может быть только {limit} страниц.",
   "error.backend.dashboardPageGone": "Страница не существует или уже удалена.",
   "error.backend.dashboardPagePublishUnavailable": "Войдите в OpenBot, чтобы опубликовать страницу.",

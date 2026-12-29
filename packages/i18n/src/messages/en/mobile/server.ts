@@ -461,6 +461,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.threads.archiveFinished.undo": "Undo",
   "mobile.server.threads.reopen": "Restore",
   "mobile.server.threads.queued": "Messages that wait in this thread",
+  "mobile.server.threads.queuedCount": { one: "{count} message waiting", other: "{count} messages waiting" },
   "mobile.server.threads.failedTitle": "The thread failed",
   "mobile.server.threads.failedBody": "The provider gave no reason. Send a message to try again.",
   "mobile.server.threads.messagePlaceholder": "Message the thread",

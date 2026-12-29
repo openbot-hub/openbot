@@ -466,6 +466,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Urungkan",
   "mobile.server.threads.reopen": "Pulihkan",
   "mobile.server.threads.queued": "Pesan yang menunggu di utas ini",
+  "mobile.server.threads.queuedCount": { other: "{count} pesan menunggu" },
   "mobile.server.threads.failedTitle": "Utas gagal",
   "mobile.server.threads.failedBody": "Penyedia tidak memberi alasan. Kirim pesan untuk mencoba lagi.",
   "mobile.server.threads.messagePlaceholder": "Kirim pesan ke utas",

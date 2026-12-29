@@ -357,6 +357,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "元に戻す",
   "mobile.server.threads.reopen": "復元",
   "mobile.server.threads.queued": "このスレッドで待機中のメッセージ",
+  "mobile.server.threads.queuedCount": { other: "待機中のメッセージ {count} 件" },
   "mobile.server.threads.failedTitle": "スレッドが失敗しました",
   "mobile.server.threads.failedBody": "プロバイダーから理由が示されませんでした。メッセージを送ると再試行します。",
   "mobile.server.threads.messagePlaceholder": "スレッドにメッセージ",
