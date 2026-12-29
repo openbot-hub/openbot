@@ -19,6 +19,7 @@ export const messages = {
   "preview.folder.empty": "התיקייה ריקה.",
   "preview.folder.truncated": "מוצגים רק {limit} הפריטים הראשונים.",
   "preview.truncated": "התצוגה המקדימה קוצרה אחרי {limit} תווים.",
+  "preview.withoutColors": "מוצג ללא צבעים כי הקובץ ארוך מאוד או שיש בו שורה ארוכה מאוד.",
   "preview.unavailable": "התצוגה המקדימה אינה זמינה.",
   "preview.unsupported.title": "התצוגה המקדימה אינה זמינה",
   "preview.unsupported.description": "אפשר לפתוח סוג קובץ זה באפליקציית ברירת המחדל שלו.",

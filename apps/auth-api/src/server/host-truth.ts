@@ -718,7 +718,7 @@ export const sweepPendingHostTruth = Effect.fn("HostTruth.sweep")(function* (bin
   if (!target) return;
   const limit = positive(bindings.HOST_TRUTH_SWEEP, DEFAULT_SWEEP, MAX_SWEEP);
   const cursor =
-    (yield* attempt(() => target.database.prepare(SWEEP_CURSOR).first<{ cursor: string }>()))?.cursor ?? "";
+    (yield* attempt(() => hostRowsOf(target).prepare(SWEEP_CURSOR).first<{ cursor: string }>()))?.cursor ?? "";
   const hosts = yield* attempt(() =>
     hostRowsOf(target).prepare(SWEEP_HOSTS).bind(cursor, limit).all<{ host_id: string }>(),
   );
@@ -728,7 +728,7 @@ export const sweepPendingHostTruth = Effect.fn("HostTruth.sweep")(function* (bin
   const finished = hostIds.length < limit;
   const next = finished ? "" : (hostIds.at(-1) ?? "");
   const stored = yield* attempt(() =>
-    target.database
+    hostRowsOf(target)
       .prepare(STORE_SWEEP)
       .bind(next, finished ? 1 : 0, now)
       .run(),

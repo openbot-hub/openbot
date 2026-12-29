@@ -1401,6 +1401,9 @@ routes are `POST /v1/crm/<name>`: `overview`, `customers`, `payments`, `activity
   off by default. The routes answer while it is off, but the clients hide the CRM page and the CRM
   button, so the switch is data and not a capability. A change sends `crm-changed`, so each owner and
   admin client reads the switch again.
+- The `overview` of a new host has `trustedAgentIds`. An older client drops the field. A client shows
+  the "Edit customers" access level, and sends the `agent-level` change, only when the host sent the field. This needs no
+  capability: the protocol 10 capability lists are full.
 - A host without the CRM service, or a client without the capability, gets 400 `serverTooOld`. The
   client hides the CRM page until the host confirms `crm-v1`. Mobile does not show the CRM.
 

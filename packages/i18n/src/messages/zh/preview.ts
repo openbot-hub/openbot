@@ -19,6 +19,7 @@ export const messages = {
   "preview.folder.empty": "此文件夹为空。",
   "preview.folder.truncated": "只列出前 {limit} 项。",
   "preview.truncated": "预览已在 {limit} 个字符后截断。",
+  "preview.withoutColors": "文件或其中某一行太长，因此不显示颜色。",
   "preview.unavailable": "无法预览。",
   "preview.unsupported.title": "无法预览",
   "preview.unsupported.description": "此文件类型可以用其默认应用打开。",

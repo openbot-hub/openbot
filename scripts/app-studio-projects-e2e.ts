@@ -6,6 +6,7 @@ import type { AgentEvent, ChatWindowTarget, OpenBotDesktopApi } from "@openbot/c
 import { translateFor } from "@openbot/i18n";
 import { chromium, type Page } from "playwright-core";
 import { dockStoryOptions, fixtureOption } from "./browser-fixture";
+import { openRailPage } from "./page-rail-support";
 
 declare global {
   interface Window {
@@ -1098,7 +1099,7 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
   const ordinary = await page.locator("body").innerText();
   for (const text of [rocket, fox, firstDraft, followUp]) assert.ok(!ordinary.includes(text));
   assert.equal(await page.locator(".game-player").count(), 0);
-  await rail(t("app.rail.gameStudio")).click();
+  await openRailPage(page, t("app.rail.gameStudio"));
   await log.getByText(followUp, { exact: true }).waitFor();
   await switchProject(rocket);
   assert.equal(await editor.innerText(), firstDraft);
@@ -1133,7 +1134,7 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
   await delayed.dispose();
   assert.equal(await studio.count(), 0);
   assert.ok(!(await page.locator("body").innerText()).includes(t("app.gameStudio.farm")));
-  await rail(t("app.rail.gameStudio")).click();
+  await openRailPage(page, t("app.rail.gameStudio"));
   await log.getByText(t("app.gameStudio.starterReady"), { exact: true }).waitFor();
   assert.equal(await pageName.innerText(), farm);
   report.checks.push("A late response selects the new project.");
@@ -1312,9 +1313,14 @@ async function checkStudio(page: Page, story: (typeof stories)[number]) {
     await chooseServer("OpenBot team", "Research server");
     await page.locator(".studio-page").waitFor({ state: "detached" });
     assert.equal(await rail(t("app.rail.gameStudio")).count(), 0);
+    await rail(t("app.rail.more")).click();
+    await menuItem(t("app.rail.usage")).waitFor();
+    assert.equal(await menuItem(t("app.rail.gameStudio")).count(), 0);
+    await page.keyboard.press("Escape");
+    await menuItem(t("app.rail.usage")).waitFor({ state: "detached" });
     report.checks.push("A joined server that does not offer App Studio shows no App Studio button and no page.");
     await chooseServer("Research server", "Local");
-    await rail(t("app.rail.gameStudio")).click();
+    await openRailPage(page, t("app.rail.gameStudio"));
     await app(rocket).and(selectedApp).waitFor();
     assert.deepEqual(await appNames(), [rocket, farm]);
     report.checks.push("Servers with the same project IDs keep separate lists and selections.");

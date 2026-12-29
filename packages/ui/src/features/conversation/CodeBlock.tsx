@@ -26,6 +26,7 @@ export type CodeLine = CodeToken[];
 
 const HIGHLIGHT_LIMIT = 200_000;
 const HIGHLIGHT_LINE_LIMIT = 5_000;
+const LANGUAGES_READ_WITHOUT_COLORS = new Set<ShjBuiltinLanguage>(["plain", "log", "csv"]);
 
 interface HighlightedCode {
   code: string;
@@ -351,12 +352,16 @@ export async function highlightedCodeLines(
   return (await tokenizedCode(code, language))?.lines;
 }
 
+export function fileTooLongForColors(code: string, language: ShjBuiltinLanguage): boolean {
+  return !LANGUAGES_READ_WITHOUT_COLORS.has(language) && exceedsHighlightLimits(code);
+}
+
 function canHighlightFileCode(code: string, language: ShjBuiltinLanguage): boolean {
-  return (
-    language !== "plain" &&
-    code.length <= HIGHLIGHT_LIMIT &&
-    !code.split("\n").some((line) => line.length > HIGHLIGHT_LINE_LIMIT)
-  );
+  return language !== "plain" && !exceedsHighlightLimits(code);
+}
+
+function exceedsHighlightLimits(code: string): boolean {
+  return code.length > HIGHLIGHT_LIMIT || code.split("\n").some((line) => line.length > HIGHLIGHT_LINE_LIMIT);
 }
 
 function isSupportedLanguage(language: string): language is ShjBuiltinLanguage {

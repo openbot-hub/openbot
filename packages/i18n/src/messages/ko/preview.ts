@@ -19,6 +19,7 @@ export const messages = {
   "preview.folder.empty": "이 폴더는 비어 있어요.",
   "preview.folder.truncated": "처음 {limit}개 항목만 표시해요.",
   "preview.truncated": "{limit}자 이후는 미리 보기에서 잘렸어요.",
+  "preview.withoutColors": "파일이나 파일의 한 줄이 매우 길어서 색 없이 표시돼요.",
   "preview.unavailable": "미리 볼 수 없어요.",
   "preview.unsupported.title": "미리 볼 수 없음",
   "preview.unsupported.description": "이 파일 형식은 기본 앱에서 열 수 있어요.",
