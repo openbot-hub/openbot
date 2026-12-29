@@ -1397,6 +1397,28 @@ try {
     assert.equal(phoneLog.updates.length, updates, "The connection changed.");
     return { receivedAtCancel, fileBytes: bytes.length };
   });
+
+  await step("Leave the app during a download and download the file again", async () => {
+    const updates = phoneLog.updates.length;
+    const bytes = new Uint8Array(randomBytes(LARGE_FILE_BYTES));
+    const { id } = await uploadLargeFile(bytes);
+    const file = `file:///${randomUUID()}.bin`;
+    let receivedAtLeave = 0;
+    await assert.rejects(
+      downloadFile(id, bytes.length, file, (received) => {
+        if (received < bytes.length / 4 || receivedAtLeave > 0) return;
+        receivedAtLeave = received;
+        transport.setActive(false);
+      }),
+      { message: sourceText("error.remote.appInBackground") },
+    );
+    transport.setActive(true);
+    await downloadFile(id, bytes.length, file, () => undefined);
+    const saved = PhoneFile.contents.get(file);
+    assert.ok(saved && Buffer.from(saved).equals(bytes), "The download after the return is different.");
+    assert.equal(phoneLog.updates.length, updates, "The connection changed.");
+    return { receivedAtLeave, fileBytes: bytes.length };
+  });
   if (FILES_ONLY) throw FILES_DONE;
 
   await step("Keep both ICE sockets on the test interface", async () => {
