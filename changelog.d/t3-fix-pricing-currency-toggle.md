@@ -1,3 +1,3 @@
 ### Fixed
 
-- Pricing page currency toggle: changing currency now keeps the toggle buttons mounted, preserves keyboard focus for arrow-key switching, applies later pre-hydration currency clicks, and updates visible amounts in the same render as the currency symbol. Before, each currency change replaced the toggle elements, dropped keyboard focus after one arrow press, ignored any second currency click made before the page finished loading, and briefly showed the previous currency's number with the new symbol.
+- openbot.run pricing page: the currency switch now keeps keyboard focus as you move through currencies with the arrow keys, applies a second currency click made while the page still loads, and updates each price amount together with its currency symbol. Before, each currency change lost keyboard focus after one arrow key press, dropped a second currency click made during loading, and briefly showed the old amount with the new currency symbol.

@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 
 const SETTLE_MS = 400;
 
@@ -13,7 +13,7 @@ export function createDigitRoll(value: () => number, options: DigitRollOptions =
   let displayed: () => number;
 
   if (settleMs <= 0) {
-    displayed = value;
+    displayed = createMemo(value);
   } else {
     const [settled, setSettled] = createSignal(untrack(value));
     let latest = untrack(value);
@@ -31,12 +31,16 @@ export function createDigitRoll(value: () => number, options: DigitRollOptions =
     displayed = settled;
   }
 
-  createEffect(displayed, () => {
-    if (!group || options.animate?.() === false) return;
-    group.classList.remove("is-animating");
-    void group.offsetHeight;
-    group.classList.add("is-animating");
-  });
+  createEffect(
+    displayed,
+    () => {
+      if (!group || options.animate?.() === false) return;
+      group.classList.remove("is-animating");
+      void group.offsetHeight;
+      group.classList.add("is-animating");
+    },
+    { defer: true },
+  );
 
   return {
     displayed,

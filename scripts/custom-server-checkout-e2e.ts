@@ -39,18 +39,41 @@ async function clicksBeforeScripts(browser: Browser) {
 }
 
 async function currencyToggleKeyboardAndNodes(browser: Browser) {
-  const page = await browser.newPage({ locale: "en-US", reducedMotion: "reduce" });
+  const page = await browser.newPage({ locale: "en-US" });
   page.setDefaultTimeout(10000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(new URL("/pricing", origin).href, { waitUntil: "networkidle" });
+  const initialAnimated = await page.locator(".t-digit-group.is-animating").count();
+  assert.equal(initialAnimated, 0);
   const currency = page.getByRole("radiogroup", { name: "Currency" });
   const usdLabel = currency.getByText("USD", { exact: true });
   const usdHandle = await usdLabel.elementHandle();
   assert.ok(usdHandle);
+  const observer = await page.evaluateHandle(() => {
+    const amount = document.querySelector(".order-form-total .order-form-price-amount");
+    const sr = amount?.querySelector(".sr-only");
+    const digits = amount?.querySelector(".t-digit-group");
+    const mismatches: { sr: string | null; digits: string | null }[] = [];
+    const watcher = new MutationObserver(() => {
+      const srText = sr?.textContent ?? null;
+      const digitsText = digits?.textContent ?? null;
+      if (srText !== digitsText) mismatches.push({ sr: srText, digits: digitsText });
+    });
+    if (amount) watcher.observe(amount, { childList: true, characterData: true, subtree: true });
+    return {
+      stop() {
+        watcher.disconnect();
+        return mismatches;
+      },
+    };
+  });
   await usdLabel.click();
   await currency.getByRole("radio", { name: "USD", checked: true }).waitFor({ state: "attached" });
   assert.equal(await usdHandle.evaluate((node) => node.isConnected), true);
+  const mismatches = await observer.evaluate((handle) => handle.stop());
+  await observer.dispose();
+  assert.deepEqual(mismatches, []);
   const totalAmount = page.locator(".order-form-total .order-form-price-amount");
   const expectedUsdTotal = await totalAmount.locator(".sr-only").textContent();
   assert.equal(await totalAmount.locator(".t-digit-group").textContent(), expectedUsdTotal);
@@ -73,6 +96,18 @@ async function currencyToggleKeyboardAndNodes(browser: Browser) {
     return active instanceof HTMLInputElement ? active.value : null;
   });
   assert.equal(focusedAfterSecondArrow, "usd");
+  await page.evaluate(() => {
+    for (const element of document.querySelectorAll(".t-digit-group.is-animating")) {
+      element.classList.remove("is-animating");
+    }
+  });
+  await page.getByText("Pro", { exact: true }).first().click();
+  await page.getByRole("radio", { name: /^Pro/, checked: true }).waitFor({ state: "attached" });
+  const unchangedLicenseAnimated = await page
+    .locator(".order-form-choice", { hasText: "Starter license" })
+    .locator(".t-digit-group.is-animating")
+    .count();
+  assert.equal(unchangedLicenseAnimated, 0);
   assert.deepEqual(errors, []);
   await page.close();
 }
