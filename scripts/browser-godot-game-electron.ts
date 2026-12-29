@@ -319,7 +319,10 @@ void launchFixture(fixtureRoot, async () => {
       writeFile(join(workspacePath, "main.gd"), script(false).replace('print("stars 0")', `print("${line}")`));
     await printing("first version");
     for (const wait of [1, 1]) assert.match((await limited(wait)).text, /"status":"waiting".*same arguments/u);
+    const ideas = join(workspacePath, "ideas.json");
+    await writeFile(ideas, "[]");
     const late = await limited(60_000);
+    await rm(ideas);
     assert.match(late.text, /first version/u);
     assert.equal(late.pictures, 2);
     assert.equal(builds, 1);

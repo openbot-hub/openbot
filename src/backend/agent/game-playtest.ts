@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   GODOT_PROJECT_FILE,
   isGameStudioProfile,
+  STUDIO_IDEAS_FILE,
   THREE_GAME_FILE,
   WEB_GAME_FILE,
 } from "@openbot/contracts/game-studio";
@@ -194,11 +195,12 @@ const projectVersion = (workspace: string) =>
     const root = await realpath(workspace);
     const names = await readdir(root);
     const buildsPage = names.includes(GODOT_PROJECT_FILE) || names.includes(THREE_GAME_FILE);
+    const notSources = buildsPage ? [STUDIO_IDEAS_FILE, WEB_GAME_FILE] : [STUDIO_IDEAS_FILE];
     const version: string[] = [];
     const visit = async (folder: string) => {
       for (const entry of await readdir(join(root, folder), { withFileTypes: true })) {
         const path = folder + entry.name;
-        if (!validName(entry.name, entry.isDirectory()) || (buildsPage && path === WEB_GAME_FILE)) continue;
+        if (!validName(entry.name, entry.isDirectory()) || notSources.includes(path)) continue;
         if (entry.isDirectory() && !skipFolder(path)) await visit(`${path}/`);
         if (!entry.isFile() || !isGameFile(path)) continue;
         const { size, mtimeMs } = await stat(join(root, path));
