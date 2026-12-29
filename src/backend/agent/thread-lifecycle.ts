@@ -1310,7 +1310,6 @@ export class ThreadLifecycle {
           ...this.#routineParams(owner.id, params),
           ephemeral: false,
           persistSession: false,
-          connectsMcpServersBeforeTurn: true,
         },
         decodeThreadResponse,
       )

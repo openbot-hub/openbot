@@ -474,7 +474,6 @@ interface ThreadConfig extends SessionMcpScope {
   developerInstructions: string;
   additionalDirectories: string[];
   persistSession: boolean;
-  connectsMcpServersBeforeTurn: boolean;
   shortPromptCache: boolean;
   promptCache: boolean;
   profileGeneration: boolean;
@@ -3238,8 +3237,6 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         { ...claudeServers, ...openBotServers },
         Object.keys(claudeServers),
       );
-    if (handoff && !resume && !config.persistSession && !config.connectsMcpServersBeforeTurn)
-      yield* this.#settleMcpStartup(runtime, new Set(Object.keys(handoff.servers)));
   });
 
   readonly #addMcpServersAfterStart = Effect.fnUntraced(function* (
@@ -6788,7 +6785,6 @@ function readThreadConfig(params: unknown): ThreadConfig {
     developerInstructions: getString(params, "developerInstructions") ?? "",
     additionalDirectories: [...new Set([cwd, ...roots])],
     persistSession: !isRecord(params) || params.persistSession !== false,
-    connectsMcpServersBeforeTurn: isRecord(params) && params.connectsMcpServersBeforeTurn === true,
     shortPromptCache: isRecord(params) && params.shortPromptCache === true,
     promptCache: !isRecord(params) || params.promptCache !== false,
     profileGeneration: isRecord(params) && params.profileGeneration === true,

@@ -195,7 +195,7 @@ function openClient(name: string, app: App) {
   return {
     app,
     client,
-    open: (params: { persistSession?: false; connectsMcpServersBeforeTurn?: true } = {}) =>
+    open: (params: { persistSession?: false } = {}) =>
       startThread(client, { cwd: app.workspace, model: MODEL, developerInstructions: "Answer.", ...params }),
     connectMs: async (thread: string) => {
       const startedAt = Date.now();
@@ -320,7 +320,7 @@ const cases: Record<string, () => Promise<unknown>> = {
   "a one-run session": () =>
     withClient("one-run", "down", async ({ open, connectMs }) => {
       const startedAt = Date.now();
-      const thread = await open({ persistSession: false, connectsMcpServersBeforeTurn: true });
+      const thread = await open({ persistSession: false });
       const openMs = Date.now() - startedAt;
       within(openMs, 0, NO_WAIT_MS + 5_000, "the session opens with no wait of its own");
       const waitMs = await connectMs(thread);
