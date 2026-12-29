@@ -688,6 +688,11 @@ export const messages = {
   "mobile.chat.outbox.expired": "Это сообщение ждало больше 24 часов. Отправить сейчас?",
   "mobile.chat.outbox.sendNow": "Отправить",
   "mobile.chat.outbox.cancelSend": "Не отправлять",
+  "mobile.chat.outbox.cancelTitle": "Не отправлять это сообщение?",
+  "mobile.chat.outbox.cancelBody":
+    "Сообщение и его файлы будут удалены с этого телефона. После этого можно будет отправить сообщения, которые его ждут.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "Возможно, это сообщение уже есть на сервере. Оно будет удалено только с этого телефона. После этого можно будет отправить сообщения, которые его ждут.",
   "mobile.chat.outbox.menuHint": "Показывает действия для этого сообщения.",
   "mobile.chat.outbox.unconfirmed":
     "Не подтверждено. Проверьте чат, затем нажмите и удерживайте сообщение, чтобы изменить или отменить его.",
@@ -820,6 +825,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "Запросы завершены",
   "mobile.chat.queue.providerRestart": "Ожидание перезапуска {provider}",
   "mobile.chat.queue.signIn": "Ожидание входа в {provider}",
+  "mobile.chat.queue.serverBusy": "Ожидание свободной памяти на хосте",
+  "mobile.chat.queue.turnLimit": "Ожидание свободной ветки на хосте",
+  "mobile.chat.queue.agentBusy": "Ожидание другой работы этого агента",
+  "mobile.chat.queue.oneTurn": "Ожидание другого хода агента",
   "mobile.chat.queue.usageLimit": "Лимит использования исчерпан",
   "mobile.chat.queue.usageLimitResets": "Лимит использования исчерпан · Сброс: {time}",
   "mobile.chat.providerSignIn.title": "Вход в {provider} не выполнен",
@@ -828,6 +837,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "В работе",
   "mobile.chat.queue.replyState.replied": "Ответ получен",
   "mobile.chat.queue.replyState.failed": "Сбой",
+  "mobile.chat.queue.replyState.interrupted": "Прервано",
   "mobile.chat.queue.repliesReadNext": "Следующим ответы прочитает {name}.",
   "mobile.chat.queue.repliesWaitForAll": "{name} прочитает ответы, когда закончат все агенты.",
   "mobile.chat.queue.repliesHide": "Скрыть этот список",

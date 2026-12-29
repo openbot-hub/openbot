@@ -34,9 +34,11 @@ import {
   type ClientAgentModelOption,
   type CustomAgentSummary,
   type CustomProviderSummary,
+  claudeCompactWindowSizes,
   DEFAULT_AGENT_ACCESS,
   DEFAULT_AGENT_DEFAULTS,
   DEFAULT_BUSY_MESSAGE_MODE,
+  isContextCompactionSizeProvider,
   type ProviderRuntimeStatus,
   type ServerNotificationLevel,
   type UpdateAgentAdminSettingsInput,
@@ -164,6 +166,7 @@ export interface AgentSettingsPanelProps {
   newChatEditable?: boolean;
   quickAcknowledgementEditable?: boolean;
   autoContinueEditable?: boolean;
+  compactionSizeEditable?: boolean;
   builtinMemoryEditable?: boolean;
   emailSendWithoutAsking?: AgentEmailSendSwitch | undefined;
   voiceEditable?: boolean;
@@ -268,6 +271,7 @@ interface AgentSettingsDraft {
   allowNewChat: boolean;
   quickAcknowledgement: boolean;
   autoContinue: boolean;
+  compactChatsAt: number | null;
   memory: boolean;
   browserProfile: BrowserProfileChoice;
   browserProfileMoved: boolean;
@@ -287,7 +291,7 @@ interface TextSaveRequest {
 }
 
 export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
-  const { t, errorMessage } = useText();
+  const { t, format, errorMessage } = useText();
   const agentDefaults = () => props.agentDefaults ?? DEFAULT_AGENT_DEFAULTS;
   const [newChatOpen, setNewChatOpen] = createSignal(false);
   const [deleteHistoryOpen, setDeleteHistoryOpen] = createSignal(false);
@@ -308,6 +312,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     allowNewChat: false,
     quickAcknowledgement: false,
     autoContinue: true,
+    compactChatsAt: null,
     memory: true,
     browserProfile: "shared",
     browserProfileMoved: false,
@@ -478,6 +483,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           String(agentNewChatAllowed(agent, agentDefaults())),
           String(agentQuickAcknowledgementEnabled(agent, agentDefaults())),
           String(agentAutoContinueEnabled(agent)),
+          String(agent.compactChatsAt ?? null),
           String(agentMemoryEnabled(agent)),
           browserProfile,
           agent.busyMessageMode ?? "default",
@@ -522,6 +528,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           state.allowNewChat = agentNewChatAllowed(agent, agentDefaults());
           state.quickAcknowledgement = agentQuickAcknowledgementEnabled(agent, agentDefaults());
           state.autoContinue = agentAutoContinueEnabled(agent);
+          state.compactChatsAt = agent.compactChatsAt ?? null;
           state.memory = agentMemoryEnabled(agent);
           state.browserProfile = browserProfile;
           if (agentChanged) state.browserProfileMoved = false;
@@ -917,6 +924,24 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     if (!disposed && props.agent.id === agentId && draft.busyMessage === next) {
       setDraft((state) => {
         state.busyMessage = previous;
+      });
+    }
+  }
+
+  const compactionSizeLabel = (choice: CompactionSizeChoice) =>
+    choice === "provider"
+      ? t("agentSettings.compactionSize.provider")
+      : t("provider.settings.compactWindowTokens", { size: format.compact(Number(choice)) });
+
+  async function saveCompactionSize(next: number | null): Promise<void> {
+    const agentId = props.agent.id;
+    setDraft((state) => {
+      state.compactChatsAt = next;
+    });
+    if (await saveAgentPatch({ compactChatsAt: next }, agentId)) return;
+    if (!disposed && props.agent.id === agentId && draft.compactChatsAt === next) {
+      setDraft((state) => {
+        state.compactChatsAt = props.agent.compactChatsAt ?? null;
       });
     }
   }
@@ -1610,6 +1635,28 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     <SelectContent />
                   </Select>
                 </Show>
+                <Show when={props.compactionSizeEditable && isContextCompactionSizeProvider(draft.runtime.provider)}>
+                  <Select<CompactionSizeChoice>
+                    class="agent-settings-runtime-select"
+                    options={claudeCompactWindowSizes(draft.compactChatsAt).map(compactionSizeChoice)}
+                    value={compactionSizeChoice(draft.compactChatsAt)}
+                    onChange={(next) => {
+                      if (!next || next === compactionSizeChoice(draft.compactChatsAt)) return;
+                      void saveCompactionSize(next === "provider" ? null : Number(next));
+                    }}
+                    itemComponent={(item) => (
+                      <SelectItem item={item.item}>{compactionSizeLabel(item.item.rawValue)}</SelectItem>
+                    )}
+                  >
+                    <SelectTrigger class="agent-settings-runtime-row" aria-label={t("provider.settings.compactWindow")}>
+                      <span class="agent-settings-runtime-label">{t("provider.settings.compactWindow")}</span>
+                      <SelectValue<CompactionSizeChoice>>
+                        {(state) => compactionSizeLabel(state.selectedOption() ?? "provider")}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent />
+                  </Select>
+                </Show>
                 <Show when={props.browserProfiles}>
                   {(options) => (
                     <BrowserProfileSelect
@@ -1885,6 +1932,12 @@ function sameRuntimeSettings(current: AgentRuntimeSettings, settings: AgentRunti
 }
 
 const BUSY_MESSAGE_CHOICES = ["default", "queue", "steer"] as const;
+type CompactionSizeChoice = "provider" | `${number}`;
+
+function compactionSizeChoice(tokens: number | null): CompactionSizeChoice {
+  return tokens === null ? "provider" : `${tokens}`;
+}
+
 type BusyMessageChoice = (typeof BUSY_MESSAGE_CHOICES)[number];
 
 const BUSY_MESSAGE_LABEL = {

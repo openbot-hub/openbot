@@ -120,6 +120,7 @@ interface TasksViewProps {
   onBack?: (() => void) | undefined;
   source: TasksSource;
   agents: AgentProfile[];
+  namedAgents?: AgentProfile[] | undefined;
   voice?: ((controls: TasksVoiceControls) => TasksVoiceAdapter) | undefined;
   onOpenLink: (url: string) => void;
   onAttachmentAction: (attachment: AttachmentSummary, action: "open" | "reveal" | "download") => void;
@@ -132,6 +133,7 @@ interface TasksViewProps {
   approvalCard?: ((approval: AgentApproval) => JSX.Element | undefined) | undefined;
   taskReadHandler?: AgentTasks["taskReadHandler"] | undefined;
   waitsForAnswer?: ((task: AgentTask) => boolean) | undefined;
+  compactingThread?: ((threadId: string) => boolean) | undefined;
   onOpenInChat?: ((task: AgentTask) => void) | undefined;
   sendShortcut?: SendShortcut | undefined;
   ownChatColor?: AvatarColor | undefined;
@@ -884,6 +886,10 @@ export function TasksView(props: TasksViewProps) {
     const readOnly = () => state.snapshots[task()?.agentId ?? ""]?.readOnly;
     const takesFiles = () => filesAccepted() && !readOnly() && hosted() !== null;
     const chatAction = () => (props.onOpenInChat ? () => void openInChat() : undefined);
+    const compacting = () => {
+      const threadId = hosted()?.threadId;
+      return threadId !== undefined && props.compactingThread?.(threadId) === true;
+    };
     const answerCard = (agent: AgentProfile) => {
       if (wait() !== "answer") return undefined;
       return (
@@ -939,6 +945,8 @@ export function TasksView(props: TasksViewProps) {
               ownChatColor={props.ownChatColor}
               responseStyle={props.responseStyle}
               agents={props.agents}
+              namedAgents={props.namedAgents}
+              canOpenAgent={(agentId) => props.agents.some((agent) => agent.id === agentId)}
               messages={shownMessages()}
               draft={textOf(taskId)}
               draftAttachments={filesOf(taskId)}
@@ -974,6 +982,7 @@ export function TasksView(props: TasksViewProps) {
                 return current ? props.onRespondApproval(current, decision) : false;
               }}
               waitsForAnswer={wait() === "answer"}
+              compacting={compacting()}
               attention={answerCard(agent())}
               stepsAbove={turnSteps.stepsAbove}
               factsAbove={turnSteps.factsAbove}

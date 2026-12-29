@@ -296,6 +296,15 @@ export const messages = {
   "routine.calendar.upcoming": "Nadchodzące uruchomienia",
   "routine.calendar.upcomingEmpty": "Brak nadchodzących uruchomień.",
   "routine.calendar.dayEmpty": "Brak uruchomień tego dnia.",
+  "routine.calendar.dayOnlyRepeating": "Tego dnia działają tylko powtarzane rutyny.",
+  "routine.calendar.repeating": "Powtarzane",
+  "routine.calendar.failedToday": {
+    one: "{count} nieudane dzisiaj",
+    few: "{count} nieudane dzisiaj",
+    many: "{count} nieudanych dzisiaj",
+    other: "{count} nieudanego dzisiaj",
+  },
+  "routine.calendar.less": "Pokaż mniej",
   "routine.calendar.emptyLead": "Ustaw raz.",
   "routine.calendar.emptyTitle": "Rano wszystko {done}.",
   "routine.calendar.emptyDone": "gotowe",
@@ -383,6 +392,8 @@ export const messages = {
     "Host jest offline. Żądania do tego endpointu kończą się błędem, dopóki host się nie połączy.",
   "routine.webhook.hostRemoved":
     "Ten OpenBot został usunięty z Twojego konta, więc ten endpoint przestał działać. Połącz go ponownie, aby dostać nowy endpoint, i przekaż go nadawcy.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot nie może odczytać sekretu podpisu tej rutyny, więc odrzuca każde żądanie. Wygeneruj nowy sekret i przekaż go nadawcy.",
   "routine.webhook.connectAgain": "Połącz ponownie",
   "routine.webhook.connectAgainFailed": "Nie udało się ponownie połączyć tego OpenBota. Spróbuj jeszcze raz.",
   "routine.webhook.events": "Zdarzenia",
@@ -449,6 +460,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Zaczekaj i uruchom po resecie",
   "routine.settings.limitPolicy.skip": "Pomiń to uruchomienie",
   "routine.settings.missedPolicy": "Gdy OpenBot był zamknięty w zaplanowanym czasie",
+  "routine.settings.missedPolicyBusy": "Gdy OpenBot był zamknięty lub zajęty w zaplanowanym czasie",
   "routine.settings.missedPolicy.skip": "Pomiń to uruchomienie",
   "routine.settings.missedPolicy.runOnce": "Uruchom raz po otwarciu OpenBot",
   "routine.settings.runInThread": "Uruchamiaj w osobnym wątku",

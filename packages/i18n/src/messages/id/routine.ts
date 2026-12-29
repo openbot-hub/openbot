@@ -201,6 +201,10 @@ export const messages = {
   "routine.calendar.upcoming": "Pelaksanaan mendatang",
   "routine.calendar.upcomingEmpty": "Tidak ada jadwal mendatang.",
   "routine.calendar.dayEmpty": "Tidak ada jadwal pada hari ini.",
+  "routine.calendar.dayOnlyRepeating": "Hanya rutinitas berulang yang berjalan pada hari ini.",
+  "routine.calendar.repeating": "Berulang",
+  "routine.calendar.failedToday": { other: "{count} gagal hari ini" },
+  "routine.calendar.less": "Tampilkan lebih sedikit",
   "routine.calendar.emptyLead": "Atur sekali saja.",
   "routine.calendar.emptyTitle": "Saat Anda bangun, semua sudah {done}.",
   "routine.calendar.emptyDone": "selesai",
@@ -287,6 +291,8 @@ export const messages = {
   "routine.webhook.relayOffline": "Host sedang offline. Permintaan ke endpoint ini akan gagal hingga host terhubung.",
   "routine.webhook.hostRemoved":
     "OpenBot ini telah dihapus dari akun Anda sehingga endpoint ini tidak lagi berfungsi. Hubungkan kembali untuk mendapatkan endpoint baru, lalu berikan kepada pengirim.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot tidak dapat membaca rahasia penandatanganan rutinitas ini sehingga menolak setiap permintaan. Buat rahasia baru, lalu berikan kepada pengirim.",
   "routine.webhook.connectAgain": "Hubungkan kembali",
   "routine.webhook.connectAgainFailed": "OpenBot ini gagal terhubung kembali. Coba lagi.",
   "routine.webhook.events": "Peristiwa",
@@ -370,6 +376,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Tunggu dan jalankan setelah reset",
   "routine.settings.limitPolicy.skip": "Lewati pelaksanaan ini",
   "routine.settings.missedPolicy": "Jika OpenBot ditutup pada waktu yang dijadwalkan",
+  "routine.settings.missedPolicyBusy": "Jika OpenBot ditutup atau sibuk pada waktu yang dijadwalkan",
   "routine.settings.missedPolicy.skip": "Lewati pelaksanaan ini",
   "routine.settings.missedPolicy.runOnce": "Jalankan sekali saat OpenBot dibuka",
   "routine.settings.runInThread": "Jalankan di utas terpisah",

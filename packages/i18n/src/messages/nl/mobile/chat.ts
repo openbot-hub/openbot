@@ -537,6 +537,11 @@ export const messages = {
   "mobile.chat.outbox.expired": "Dit bericht heeft meer dan 24 uur gewacht. Nu versturen?",
   "mobile.chat.outbox.sendNow": "Nu versturen",
   "mobile.chat.outbox.cancelSend": "Niet versturen",
+  "mobile.chat.outbox.cancelTitle": "Dit bericht niet versturen?",
+  "mobile.chat.outbox.cancelBody":
+    "Het bericht en de bestanden worden van deze telefoon verwijderd. Berichten die erop wachten, kunnen daarna worden verstuurd.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "De server heeft dit bericht misschien al. Het wordt alleen van deze telefoon verwijderd. Berichten die erop wachten, kunnen daarna worden verstuurd.",
   "mobile.chat.outbox.menuHint": "Toont de opties voor dit bericht.",
   "mobile.chat.outbox.unconfirmed":
     "Niet bevestigd. Controleer de chat en houd daarna het bericht ingedrukt om het te bewerken of te annuleren.",
@@ -661,6 +666,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "Verzoeken beëindigd",
   "mobile.chat.queue.providerRestart": "Wachten tot {provider} herstart",
   "mobile.chat.queue.signIn": "Wacht op aanmelding bij {provider}",
+  "mobile.chat.queue.serverBusy": "Wachten op vrij geheugen op de host",
+  "mobile.chat.queue.turnLimit": "Wachten op een vrije thread op de host",
+  "mobile.chat.queue.agentBusy": "Wachten op ander werk van deze agent",
+  "mobile.chat.queue.oneTurn": "Wachten op de andere beurt van de agent",
   "mobile.chat.queue.usageLimit": "Gebruikslimiet bereikt",
   "mobile.chat.queue.usageLimitResets": "Gebruikslimiet bereikt · Reset op {time}",
   "mobile.chat.providerSignIn.title": "{provider} is niet aangemeld",
@@ -669,6 +678,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "Bezig",
   "mobile.chat.queue.replyState.replied": "Beantwoord",
   "mobile.chat.queue.replyState.failed": "Mislukt",
+  "mobile.chat.queue.replyState.interrupted": "Onderbroken",
   "mobile.chat.queue.repliesReadNext": "{name} leest hierna de antwoorden.",
   "mobile.chat.queue.repliesWaitForAll": "{name} leest de antwoorden als elk teamlid klaar is.",
   "mobile.chat.queue.repliesHide": "Verberg deze lijst",

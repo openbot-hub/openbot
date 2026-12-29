@@ -15,6 +15,7 @@ import {
   decodeAgentAutoContinueSettings,
   decodeAgentBackupModelSettings,
   decodeAgentBuiltinMemorySettings,
+  decodeAgentCompactionSizeSettings,
   decodeAgentDefaultsOverview,
   decodeAgentEmailSendSettings,
   decodeAgentFastModels,
@@ -87,6 +88,10 @@ import {
   type AgentColorsSnapshot,
   decodeAgentColorsSnapshot,
 } from "@openbot/contracts/team-protocol/agent-colors-v1";
+import {
+  AGENT_COMPACTION_SIZE_CAPABILITY,
+  AGENT_COMPACTION_SIZE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
 import { AGENT_DEFAULTS_CAPABILITY, AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
 import {
@@ -364,7 +369,10 @@ import { VAULT_V5_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v5";
 import { VOICE_AGENT_PREPARE_CAPABILITY } from "@openbot/contracts/team-protocol/voice-agent-prepare-v1";
 import { WHATSAPP_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-connector-v1";
 import { WHATSAPP_EVERY_MESSAGE_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-every-message-v1";
-import { WHATSAPP_FAILURE_NOTICES_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
+import {
+  WHATSAPP_FAILURE_NOTICES_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+} from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-status-reactions-v1";
 import { WHATSAPP_UNLINK_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-unlink-v1";
@@ -1417,6 +1425,7 @@ export function createHostRequestActions({
           Effect.map((settings) => ({
             ...withWhatsAppSettings(...settings),
             keepsOrchestrator: has(serverId, WHATSAPP_UNLINK_CAPABILITY),
+            noticeLanguageForAll: has(serverId, WHATSAPP_NOTICE_LANGUAGE_CAPABILITY),
           })),
         ),
       );
@@ -2205,6 +2214,26 @@ export function createHostRequestActions({
         "POST",
         AGENT_AUTO_CONTINUE_ROUTES.update,
         decodeAgentAutoContinueSettings,
+        { ...input },
+        serverId,
+      );
+    },
+    loadAgentCompactionSize: async (agentId, serverId) =>
+      has(serverId, AGENT_COMPACTION_SIZE_CAPABILITY)
+        ? request(
+            "POST",
+            AGENT_COMPACTION_SIZE_ROUTES.settings,
+            decodeAgentCompactionSizeSettings,
+            { agentId },
+            serverId,
+          )
+        : null,
+    updateAgentCompactionSize: async (input, serverId) => {
+      requireCapability(capabilities, serverId, AGENT_COMPACTION_SIZE_CAPABILITY, "mobile.agent.host.unsupported");
+      return request(
+        "POST",
+        AGENT_COMPACTION_SIZE_ROUTES.update,
+        decodeAgentCompactionSizeSettings,
         { ...input },
         serverId,
       );

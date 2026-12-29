@@ -29,6 +29,7 @@ import {
   decodeAgentAutoContinueSettings,
   decodeAgentBackupModelSettings,
   decodeAgentBuiltinMemorySettings,
+  decodeAgentCompactionSizeSettings,
   decodeAgentDefaultsOverview,
   decodeAgentHostSettings,
   decodeAgentNewChatSettings,
@@ -58,6 +59,7 @@ import { AGENT_AUTO_CONTINUE_ROUTES } from "@openbot/contracts/team-protocol/age
 import { AGENT_BACKGROUND_WORK_STOP_CAPABILITY } from "@openbot/contracts/team-protocol/agent-background-work-v1";
 import { AGENT_BACKUP_MODELS_ROUTES } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_ROUTES } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
+import { AGENT_COMPACTION_SIZE_ROUTES } from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
 import { AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
@@ -409,8 +411,9 @@ import {
   mcpFailureFixableInMarketplace,
   readableAgentError,
   remoteAgentError,
+  runningThreadTurns,
 } from "../agents/agent-error-text";
-import { keepEqualRecord } from "../agents/agent-runtime-snapshot";
+import { channelWorkFor, keepEqualRecord } from "../agents/agent-runtime-snapshot";
 import {
   agentTakeoverTabIds,
   createNewestThreadLoading,
@@ -487,6 +490,7 @@ import { FirstMorningPrompt } from "../first-morning/FirstMorningPrompt";
 import { createFirstMorning } from "../first-morning/first-morning-controller";
 import { startFirstMorning } from "../first-morning/first-morning-store";
 import { hostSetupProviderProps } from "../onboarding/host-setup-provider-props";
+import { chosenServerDefault, saveServerDefault } from "../onboarding/save-server-default";
 import { createRoutineTimezonePrompt } from "../schedule/routine-timezone-prompt";
 import type { ScheduleRoutine } from "../schedule/SchedulePanel";
 import { scheduleRoutinePorts } from "../schedule/schedule-routine-create";
@@ -1603,6 +1607,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         hostRequest(serverId)("POST", AGENT_AUTO_CONTINUE_ROUTES.settings, decodeAgentAutoContinueSettings, {
           agentId,
         }),
+      getAgentCompactionSize: (agentId, serverId) =>
+        hostRequest(serverId)("POST", AGENT_COMPACTION_SIZE_ROUTES.settings, decodeAgentCompactionSizeSettings, {
+          agentId,
+        }),
+      updateAgentCompactionSize: ({ agentId, compactChatsAt }, serverId) =>
+        hostRequest(serverId)("POST", AGENT_COMPACTION_SIZE_ROUTES.update, decodeAgentCompactionSizeSettings, {
+          agentId,
+          compactChatsAt,
+        }),
       updateAgentAutoContinue: ({ agentId, autoContinue }, serverId) =>
         hostRequest(serverId)("POST", AGENT_AUTO_CONTINUE_ROUTES.update, decodeAgentAutoContinueSettings, {
           agentId,
@@ -1827,13 +1840,16 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   }
   const crmAllowed = () =>
     canAdministerServer(workspace.state.host?.role) && workspace.state.capabilities.includes(CRM_CAPABILITY);
-  const crmHost = webCrmHost({
-    request: () => hostRequest(),
-    onHostEvent: workspace.onHostEvent,
-    onHostResync: workspace.onHostResync,
-    syncedCustomers: async () => (await workspace.runtime.syncedCrmCustomers?.()) ?? null,
-  });
+  const crmHostOf = (serverId?: string) =>
+    webCrmHost({
+      request: () => hostRequest(serverId),
+      onHostEvent: workspace.onHostEvent,
+      onHostResync: workspace.onHostResync,
+      syncedCustomers: async () => (await workspace.runtime.syncedCrmCustomers?.()) ?? null,
+    });
+  const crmHost = crmHostOf();
   const crmServerId = createMemo(() => (crmAllowed() ? server()?.id : undefined));
+  const crmSettingsHost = createMemo(() => crmHostOf(crmServerId()));
   const crmSwitch = createHostSwitch(createMemo(() => (crmServerId() === undefined ? undefined : { ...crmHost })));
   const crmSupported = () => crmAllowed() && crmSwitch.enabled() === true;
   closePageWhen("crm", () => !crmAllowed() || crmSwitch.enabled() === false);
@@ -1867,15 +1883,18 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     void openHostPage(id, "tables", null);
   }
   const emailAllowed = () => workspace.state.capabilities.includes(EMAIL_CAPABILITY);
-  const emailHost = webEmailHost({
-    request: () => hostRequest(),
-    download: () => hostAdmin().download,
-    importFiles: (data) => runtime.agent.importAttachmentData(data, server()?.id ?? ""),
-    discardFile: (id) => runtime.agent.discardDraftAttachment(id, server()?.id ?? ""),
-    onHostEvent: workspace.onHostEvent,
-    onHostResync: workspace.onHostResync,
-  });
+  const emailHostOf = (serverId?: string) =>
+    webEmailHost({
+      request: () => hostRequest(serverId),
+      download: () => hostAdmin(serverId).download,
+      importFiles: (data) => runtime.agent.importAttachmentData(data, server()?.id ?? ""),
+      discardFile: (id) => runtime.agent.discardDraftAttachment(id, server()?.id ?? ""),
+      onHostEvent: workspace.onHostEvent,
+      onHostResync: workspace.onHostResync,
+    });
+  const emailHost = emailHostOf();
   const emailServerId = createMemo(() => (emailAllowed() ? server()?.id : undefined));
+  const emailSettingsHost = createMemo(() => emailHostOf(emailServerId()));
   const emailSwitch = createHostSwitch(
     createMemo(() => (emailServerId() === undefined ? undefined : { ...emailHost })),
   );
@@ -1900,8 +1919,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const gameStudioReady = (serverId: string) => createSupported() && gameStudioAllowed() && server()?.id === serverId;
   const connectGameStudioProvider = () => (providerSettings() ? () => openProviderSettings(null) : undefined);
   closePageWhen("game-studio", () => !gameStudioAllowed());
+  const isStudioAgent = (id: string) => workspace.state.studioProjects.some((project) => project.id === id);
+  const canOpenAgent = (id: string) => !isStudioAgent(id) || (gameStudioHost() !== undefined && gameStudioAllowed());
   function openStudioProject(id: string): boolean {
-    if (!workspace.state.studioProjects.some((project) => project.id === id)) return false;
+    if (!isStudioAgent(id)) return false;
     const hostId = gameStudioHost();
     if (hostId && gameStudioAllowed()) {
       gameStudioDraft().selectProject(id);
@@ -1950,6 +1971,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       const sent = await workspace.send(agentId, text, [], undefined, crypto.randomUUID());
       if ("error" in sent) throw new Error(sent.error);
     },
+    sharedFiles: { calls: runtime.agent, opensFiles: false },
   });
   const dashboardPagesAllowed = () => workspace.state.capabilities.includes(DASHBOARD_PAGES_CAPABILITY);
   const dashboardPageOpener = () => {
@@ -2620,7 +2642,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       }),
   };
   const messageDeleteSupported = () => workspace.state.capabilities.includes(MESSAGE_DELETE_CAPABILITY);
-  const { deletesAnyAgentMessage, canChat: canChatWithAgent } = createAgentConversationAccess({
+  const {
+    deletesAnyAgentMessage,
+    canChat: canChatWithAgent,
+    chatRefused,
+  } = createAgentConversationAccess({
     deletesAny: () => canAdministerServer(workspace.state.host?.role),
     levelsServerId: () => {
       const hostId = server()?.id;
@@ -2916,8 +2942,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       const serverId = server()?.id;
       if (serverId) trackPromptSuggestion(event, serverId, ownsSuggestion);
       if (event.type === "turn-started") {
-        if (serverId && isMainThread(event.agentId, event.threadId))
-          errorBanners.noteTurnStarted(composerDraftKey({ agentId: event.agentId, serverId }));
+        if (!serverId) return;
+        const key = composerDraftKey({ agentId: event.agentId, serverId });
+        errorBanners.clearAtNewTurn(
+          [event],
+          () => key,
+          controller.setConversationErrors,
+          controller.setConversationErrorRuns,
+        );
+        if (isMainThread(event.agentId, event.threadId)) errorBanners.noteTurnStarted(key);
         return;
       }
       if (event.type === "conversation-delta") {
@@ -2940,14 +2973,27 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         );
         return;
       }
-      if (event.type === "runtime-snapshot") {
+      if (event.type === "agent-tasks-changed") {
         if (serverId)
-          errorBanners.clearAfterCompaction(
-            event.snapshot,
+          errorBanners.clearAtNewTurn(
+            runningThreadTurns(event.snapshot),
             (agentId) => composerDraftKey({ agentId, serverId }),
             controller.setConversationErrors,
             controller.setConversationErrorRuns,
           );
+        return;
+      }
+      if (event.type === "runtime-snapshot") {
+        if (!serverId) return;
+        const { setConversationErrors, setConversationErrorRuns } = controller;
+        const bannerKeyOf = (agentId: string) => composerDraftKey({ agentId, serverId });
+        errorBanners.clearAfterCompaction(event.snapshot, bannerKeyOf, setConversationErrors, setConversationErrorRuns);
+        errorBanners.clearAtNewTurn(
+          event.snapshot.channelTurns ?? [],
+          bannerKeyOf,
+          setConversationErrors,
+          setConversationErrorRuns,
+        );
         return;
       }
       if (event.type === "model-switch-error") {
@@ -3165,6 +3211,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         );
     },
   );
+  const selectedChannelWork = createMemo(() => {
+    const agentId = workspace.state.selectedId;
+    return channelWorkFor(agentId ? workspace.state.channelTurns[agentId] : undefined, channels.state.channels);
+  });
   const sidebarActivity = createMemo(() => {
     const agentThreads = new Map(
       [...workspace.state.agents, ...workspace.state.studioProjects].map((agent) => [agent.id, agent.threadId]),
@@ -3558,6 +3608,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   });
   const usageLimitsShown = () => workspace.state.capabilities.includes(AGENT_USAGE_LIMIT_CAPABILITY);
   const usageLimited = (choice: AgentModelChoice) => hostUsageLimits()?.usageLimited(choice) === true;
+  const heldModels = () => hostUsageLimits()?.heldModels() ?? { usageLimitedModels: [], failedModels: [] };
   const providerFailed = (choice: AgentModelChoice) =>
     hostUsageLimits()?.providerFailed(choice, workspace.state.selectedId) === true;
   const heldAgent = () => {
@@ -3576,6 +3627,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     modelOptions: models,
     providers: () => providerAdmin.status().providers,
     limited: usageLimited,
+    heldModels,
     startsOnBackup: (agentId) => hostUsageLimits()?.startsOnBackup(agentId) === true,
     update: async (agentId, updates) => {
       await updateRemoteAgent(remoteAgentAdmin, { agentId, ...updates }, workspace.runtime.updateAgent);
@@ -3590,6 +3642,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     modelOptions: models,
     providers: () => providerAdmin.status().providers,
     limited: usageLimited,
+    heldModels,
   });
   const usageLimitWait = createMemo(() => usageLimitWaitFor(heldAgent(), usageLimitAsk() !== undefined));
   trackUsageLimitShown(() => {
@@ -3621,6 +3674,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     });
   });
   const channelEnvironment: Omit<ChannelConversationEnvironment, "channelId"> = {
+    heldModels,
     isOwnSender: (senderId) =>
       isReaderAuthor(senderId, {
         memberId: workspace.state.memberId,
@@ -3640,6 +3694,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     approvals: () => workspace.state.approvals,
     takeovers: () => workspace.state.takeovers,
     prompts: () => workspace.state.prompts,
+    channelTurns: () => Object.values(workspace.state.channelTurns).flat(),
+    chatRefused,
     pausedAgentIds,
     usageLimits: () => (usageLimitsShown() ? (hostUsageLimits()?.usageLimits() ?? {}) : {}),
   };
@@ -4662,37 +4718,40 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       </Match>
                       <Match when={page() === "game-studio"}>
                         <Show when={target().id} keyed>
-                          {(serverId) => (
-                            <LatePage onClose={closeHostPage}>
-                              <GameStudioScreen
-                                draft={gameStudioDraft()}
-                                ready={gameStudioReady(serverId)}
-                                models={models()}
-                                status={providerAdmin.status()}
-                                preference={creationPreference()}
-                                customProviders={providerSettings()?.customProviders}
-                                agentNames={workspace.profiles().map((agent) => agent.name)}
-                                runtime={runtime}
-                                create={(input) => workspace.runtime.createAgent(input)}
-                                projects={workspace.state.studioProjects}
-                                states={studioProjectStates()}
-                                port={webStudioProjectPort(
-                                  workspace,
-                                  serverId,
-                                  mediaApproval,
-                                  (agentId) => controller.promptSuggestions[composerDraftKey({ agentId, serverId })],
-                                  (id) =>
-                                    studioLimit(hostUsageLimits()?.usageLimits() ?? {}, id, () =>
-                                      usageLimitAskFor(workspace.state.studioProjects.find((agent) => agent.id === id)),
-                                    ),
-                                  () => studioSpeed(serverId),
-                                )}
-                                onConnect={connectGameStudioProvider()}
-                                server={server()}
-                                onCreated={workspace.rememberStudioProject}
-                              />
-                            </LatePage>
-                          )}
+                          {(serverId) => {
+                            const port = webStudioProjectPort(
+                              workspace,
+                              serverId,
+                              mediaApproval,
+                              (agentId) => controller.promptSuggestions[composerDraftKey({ agentId, serverId })],
+                              (id) =>
+                                studioLimit(hostUsageLimits()?.usageLimits() ?? {}, id, () =>
+                                  usageLimitAskFor(workspace.state.studioProjects.find((agent) => agent.id === id)),
+                                ),
+                              () => studioSpeed(serverId),
+                            );
+                            return (
+                              <LatePage onClose={closeHostPage}>
+                                <GameStudioScreen
+                                  draft={gameStudioDraft()}
+                                  ready={gameStudioReady(serverId)}
+                                  models={models()}
+                                  status={providerAdmin.status()}
+                                  preference={creationPreference()}
+                                  customProviders={providerSettings()?.customProviders}
+                                  agentNames={workspace.profiles().map((agent) => agent.name)}
+                                  runtime={runtime}
+                                  create={(input) => workspace.runtime.createAgent(input)}
+                                  projects={workspace.state.studioProjects}
+                                  states={studioProjectStates()}
+                                  port={port}
+                                  onConnect={connectGameStudioProvider()}
+                                  server={server()}
+                                  onCreated={workspace.rememberStudioProject}
+                                />
+                              </LatePage>
+                            );
+                          }}
                         </Show>
                       </Match>
                       <Match when={page() === "email"}>
@@ -5290,8 +5349,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         }}
                         browserProfiles={browserProfileSettings()}
                         vault={vaultSettings()}
-                        crm={crmHost}
-                        email={emailHost}
+                        crm={crmSettingsHost()}
+                        email={emailSettingsHost()}
                         instanceTransfer={instanceTransferSettings()}
                         agentImport={
                           workspace.state.capabilities.includes(AGENT_IMPORT_CAPABILITY)
@@ -5402,6 +5461,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         discard: (id, serverId) => runtime.agent.discardDraftAttachment(id, serverId),
                       }}
                       agents={workspace.profiles()}
+                      namedAgents={workspace.namedProfiles()}
                       mediaApproval={mediaApproval}
                       onOpenLink={(url) => void openWebLink(url)}
                       onAttachmentAction={(attachment) =>
@@ -5423,6 +5483,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                           (request) => request.agentId === task.agentId && request.threadId === task.threadId,
                         )
                       }
+                      compactingThread={(threadId) =>
+                        workspace.state.threadContextStates[threadId]?.compaction?.status === "running"
+                      }
                       onOpenInChat={(task) => {
                         agentThreads()?.tabs.open(task.agentId, task.id);
                         setMobilePane("conversation");
@@ -5439,13 +5502,17 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     <ServerOnboarding
                       serverName={server()?.name ?? ""}
                       setup={hostSetupProviderProps(settings())}
-                      onContinue={(provider, model) => {
-                        const id = server()?.id;
-                        if (id)
-                          setServerSetupChoices((current) => ({
-                            ...current,
-                            [id]: { preferredProvider: provider, preferredModel: model },
-                          }));
+                      saved={creationPreference()}
+                      onContinue={(choice) => {
+                        const current = server();
+                        if (!current) return;
+                        void saveServerDefault(providerAdmin.hostDefaultProviderCalls, current, settings(), choice);
+                        const preference = chosenServerDefault(
+                          creationPreference(),
+                          choice,
+                          settings().customProviders,
+                        );
+                        setServerSetupChoices((choices) => ({ ...choices, [current.id]: preference }));
                       }}
                       onClose={
                         returnHostId()
@@ -5512,6 +5579,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         agent={undefined}
                         agents={workspace.profiles()}
                         mentionAgents={channelView.mentionAgents()}
+                        namedAgents={workspace.namedProfiles()}
+                        canOpenAgent={canOpenAgent}
                         modelOptions={[]}
                         messages={channelView.messages()}
                         unreadCount={channelView.unreadCount()}
@@ -5656,6 +5725,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   agent={conversationAgent()}
                   agents={workspace.profiles()}
                   mentionAgents={mentionAgents()}
+                  namedAgents={workspace.namedProfiles()}
+                  canOpenAgent={canOpenAgent}
                   availableRoutineIds={availableRoutineIds()}
                   routines={routineSnapshot()?.routines}
                   modelOptions={models()}
@@ -5700,6 +5771,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   settingsRequest={settingsRequest()}
                   messageFocusRequest={messageFocusRequest()}
                   queue={workspace.state.selectedId ? workspace.state.queues[workspace.state.selectedId] : undefined}
+                  channelWork={selectedChannelWork()}
                   browserRuntime={workspace.runtime.browser}
                   browserTabs={workspace.state.browserTabs}
                   activeBrowserTabId={workspace.state.activeBrowserTabId}
@@ -5722,7 +5794,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   threadApprovalsComplete={view.approvalsComplete()}
                   browserTakeover={browserTakeover()}
                   onSelectAgent={(id, tabId) => {
-                    if (tabId !== undefined) agentThreads()?.tabs.open(id, tabId);
+                    if (tabId !== undefined && !isStudioAgent(id)) agentThreads()?.tabs.open(id, tabId);
                     setMobilePane("conversation");
                     void select(id);
                   }}
@@ -5807,6 +5879,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   backupModelCalls={remoteAgentAdmin.backupModelCalls()}
                   remotePlanCardLoaded={remoteAgentAdmin.quickAcknowledgement() !== undefined}
                   remoteAutoContinueLoaded={remoteAgentAdmin.autoContinue() !== undefined}
+                  remoteCompactionSizeLoaded={remoteAgentAdmin.compactChatsAt() !== undefined}
                   remoteBuiltinMemoryLoaded={remoteAgentAdmin.memory() !== undefined}
                   remoteComputerUseLoaded={remoteAgentAdmin.computerUse() !== undefined}
                   remoteNewChatLoaded={remoteAgentAdmin.allowNewChat() !== undefined}

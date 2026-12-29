@@ -258,6 +258,8 @@ layout as an iPad.
 - On a wide window, `connected` shows the empty detail, the pane draws its own bar (the native bar
   belongs to the stack), a chat opens in place of the chat before it, and a chat beside the pane has
   no Back and no edge swipe (`useSplitDetailRoot`).
+- The pane marks the row of the open chat or channel. An open thread marks the row of its agent, but
+  only an open chat or channel ignores a tap on its row (`ChatListPaneProvider`).
 - Each column has its own `SafeAreaProvider`. Use `useSafeAreaInsets()` for the column insets, and
   `useColumnWidth()` in place of the window width for a view that sizes itself.
 - Pad content by `insets.left` and `insets.right`, not only top and bottom. The iPhone Duo rail
@@ -701,7 +703,7 @@ Every state that is not the success path uses one rule for its kind. Use the sha
 | Blocking | A sheet that the user cannot close, with one action | `BlockingOverlay`, `BlockingSheet` |
 | Confirm | Bottom sheet with a puzzled Bloub, title, body, the action (red when it deletes) and Cancel | `showConfirmSheet` |
 | Done | No toast or badge. The changed row or screen shows the result, with a success haptic | `haptics` |
-| Message not sent | A line under the bubble with visible Retry and Edit | chat outbox status |
+| Message not sent | A line under the bubble with visible Retry, Edit and Don't send, which asks first | chat outbox status |
 | Agent problem | A notice on the right edge of the timeline, colored by the cause, with one action under it | chat event rows |
 
 The HeroUI `secondary` button keeps its rounded-square shape, which matches the squircle tiles in

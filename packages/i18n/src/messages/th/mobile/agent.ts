@@ -229,6 +229,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "ข้อมูลลับสำหรับลงนาม",
   "mobile.agent.webhook.secretHidden": "ข้อมูลลับสำหรับลงนาม ซ่อนอยู่",
   "mobile.agent.webhook.secretOnce": "คัดลอกข้อมูลลับนี้ตอนนี้ จะไม่แสดงอีก",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot อ่านข้อมูลลับสำหรับลงนามของงานประจำนี้ไม่ได้ จึงปฏิเสธทุกคำขอ สร้างข้อมูลลับใหม่ แล้วส่งข้อมูลลับใหม่ให้ผู้ส่ง",
   "mobile.agent.webhook.copySecret": "คัดลอกข้อมูลลับ",
   "mobile.agent.webhook.secretUrl": "URL พร้อมรหัสลับ",
   "mobile.agent.webhook.copySecretUrl": "คัดลอก URL พร้อมรหัสลับ",
@@ -305,6 +307,7 @@ export const messages = {
   "mobile.agent.record.minute": "นาที",
   "mobile.agent.record.timeZone": "เขตเวลา",
   "mobile.agent.record.missedPolicy": "หากเซิร์ฟเวอร์ปิดอยู่ในเวลาที่กำหนด",
+  "mobile.agent.record.missedPolicyBusy": "หากเซิร์ฟเวอร์ปิดอยู่หรือไม่ว่างในเวลาที่กำหนด",
   "mobile.agent.record.missedPolicy.skip": "ข้ามการเรียกใช้นี้",
   "mobile.agent.record.missedPolicy.runOnce": "เรียกใช้หนึ่งครั้งเมื่อเซิร์ฟเวอร์กลับมา",
   "mobile.agent.record.checkScript": "สคริปต์ตรวจสอบ",
@@ -471,6 +474,7 @@ export const messages = {
   "mobile.agent.autoContinue.label": "ทำงานที่ยังไม่เสร็จต่อ",
   "mobile.agent.autoContinue.footer":
     "หลังจากตอบ OpenBot จะตรวจว่าคำขอเสร็จแล้วหรือไม่ และอาจเริ่มเอเจนต์อีกครั้ง เมื่อปิด เอเจนต์จะหยุดหลังจากตอบ",
+  "mobile.agent.compactionSize.provider": "เหมือนผู้ให้บริการ",
   "mobile.agent.planCard.label": "แสดงแผนก่อนงานที่ใช้เวลานาน",
   "mobile.agent.planCard.footer": "ก่อนเริ่มงานที่ใช้เวลานาน เอเจนต์จะแสดงแผน และเริ่มหลังจาก 10 s หรือเมื่อคุณกด “เริ่ม”",
   "mobile.agent.memorySource.title": "ความจำ",

@@ -31,7 +31,7 @@ import { openTurnActivity } from "@/features/workspace/model/agent-activity";
 import { sameAgentsApartFromMessage } from "@/features/workspace/model/directory-agents";
 import { shownPromptSuggestion } from "@/features/workspace/model/prompt-suggestions";
 import { showsOnline } from "@/features/workspace/model/server-status";
-import { hostAwaitsQuestion } from "@/features/workspace/model/thread-waits";
+import { hostAwaitsQuestion, questionPromptMessageId } from "@/features/workspace/model/thread-waits";
 import { currentText, useText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import {
@@ -64,6 +64,7 @@ import { useOpenAgentTasks } from "./use-open-agent-tasks";
 import { useQuestionPrompt } from "./use-question-prompt";
 
 const NO_MESSAGE_IDS: ReadonlySet<string> = new Set();
+const OPENING_MESSAGE_WAIT_MS = 2_000;
 
 export function MobileChatView({
   agent,
@@ -94,10 +95,6 @@ export function MobileChatView({
   const viewingChat = useRef(false);
   viewingChat.current = isFocused && foreground;
   const firstUnreadMessageId = useAgentFirstUnreadMessageId(agent.id);
-  const respondToPrompt = useCallback(
-    (agentId: string, input: RespondToPromptInput) => workspace().respondToPrompt(agentId, input),
-    [workspace],
-  );
   useEffect(
     () => workspace().syncCollections.conversationLogs.retain(agent.serverId, agent.id),
     [workspace, agent.serverId, agent.id],
@@ -119,7 +116,25 @@ export function MobileChatView({
     (turnId: string) => workspace().interruptTurn(agent.id, turnId, agent.serverId),
     [agent.id, agent.serverId, workspace],
   );
-  const conversation = useSyncExternalStore(subscribe, snapshot);
+  const storedConversation = useSyncExternalStore(subscribe, snapshot);
+  const online = server?.state === "online";
+  const [focus, setFocus] = useState<{ messageId: string; loaded: boolean; unread: boolean } | null>(() => {
+    const messageId = focusMessageId ?? firstUnreadMessageId;
+    return messageId ? { messageId, loaded: false, unread: !focusMessageId } : null;
+  });
+  const [openingAtMessage, setOpeningAtMessage] = useState(Boolean(focusMessageId) && online);
+  const waitsForMessage =
+    openingAtMessage &&
+    online &&
+    focus?.loaded === false &&
+    !storedConversation?.messages.some((message) => message.id === focus.messageId);
+  if (openingAtMessage && !waitsForMessage) setOpeningAtMessage(false);
+  useEffect(() => {
+    if (!openingAtMessage) return;
+    const timer = setTimeout(() => setOpeningAtMessage(false), OPENING_MESSAGE_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [openingAtMessage]);
+  const conversation = waitsForMessage ? undefined : storedConversation;
   const serverAgents = useMemo(
     () => agents.filter((item) => item.serverId === agent.serverId),
     [agents, agent.serverId],
@@ -208,7 +223,6 @@ export function MobileChatView({
       ),
     [serverApprovals, agent.id, threadId],
   );
-  const online = server?.state === "online";
   const { steers } = useAgentSteers(agent);
   const queue = useChatQueue(
     agent.id,
@@ -236,7 +250,7 @@ export function MobileChatView({
           !saved.has(key(turnId, requestId))
           ? [
               {
-                id: `question-prompt:${turnId}:${String(requestId)}`,
+                id: questionPromptMessageId(turnId, requestId),
                 kind: "question" as const,
                 turnId,
                 prompt: { requestId, questions, resolution: null },
@@ -255,10 +269,6 @@ export function MobileChatView({
   );
   const [historyLoadFailed, setHistoryLoadFailed] = useState(false);
   const [catchingUp, setCatchingUp] = useState(false);
-  const [focus, setFocus] = useState<{ messageId: string; loaded: boolean; unread: boolean } | null>(() => {
-    const messageId = focusMessageId ?? firstUnreadMessageId;
-    return messageId ? { messageId, loaded: false, unread: !focusMessageId } : null;
-  });
   const focusRef = useRef(focus);
   focusRef.current = focus;
   const focusEnded = useRef(false);
@@ -487,16 +497,18 @@ export function MobileChatView({
     lastUnreadLine.current = { messages: all, lineId: unreadLineMessageId, ids: kept };
     return kept;
   }, [unreadLineMessageId, conversation?.messages]);
+  const [answeredPromptId, setAnsweredPromptId] = useState<string | null>(null);
   const openPrompts = useMemo(
     () =>
       messages.filter(
         (message) =>
           message.kind === "question" &&
           !message.prompt.resolution &&
-          ((Boolean(conversation?.activeTurnId) && message.turnId === conversation?.activeTurnId) ||
+          (message.id === answeredPromptId ||
+            (Boolean(conversation?.activeTurnId) && message.turnId === conversation?.activeTurnId) ||
             hostAwaitsQuestion(threadWaits, agent.id, message.turnId, message.prompt.requestId)),
       ),
-    [messages, conversation?.activeTurnId, threadWaits, agent.id],
+    [messages, conversation?.activeTurnId, threadWaits, agent.id, answeredPromptId],
   );
   const lastOpenPromptIds = useRef<ReadonlySet<string> | null>(null);
   const openPromptIds = useMemo(() => {
@@ -518,6 +530,19 @@ export function MobileChatView({
     openPrompts.find(
       (message) => message.id === promptSelection?.promptId && promptSelection.newestId === newestPrompt?.id,
     ) ?? newestPrompt;
+  const activePromptId = activePrompt?.id ?? null;
+  const respondToPrompt = useCallback(
+    async (agentId: string, input: RespondToPromptInput) => {
+      setAnsweredPromptId(activePromptId);
+      try {
+        await workspace().respondToPrompt(agentId, input);
+      } catch (error) {
+        setAnsweredPromptId(null);
+        throw error;
+      }
+    },
+    [workspace, activePromptId],
+  );
   const viewOnly = useAgentViewOnly(agent.serverId, agent.id);
   const messageDelete = useMessageDelete(agent.serverId, { kind: "agent", agentId: agent.id });
   const channelKey = useMemo(
@@ -654,7 +679,7 @@ export function MobileChatView({
       olderLoading={conversation?.olderLoading ?? false}
       olderError={conversation?.olderError ?? false}
       loadOlder={loadOlder}
-      focusMessageId={focus?.messageId ?? null}
+      focusMessageId={focus && (focus.unread || canPlaceFocus) ? focus.messageId : null}
       focusUnread={focus?.unread ?? false}
       focusPending={Boolean(focus) && !canPlaceFocus}
       catchingUp={catchingUp}

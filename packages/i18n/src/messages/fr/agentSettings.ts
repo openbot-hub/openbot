@@ -283,6 +283,7 @@ export const messages = {
   "agentSettings.autoContinue.title": "Continuer le travail inachevé",
   "agentSettings.autoContinue.description":
     "Après une réponse, OpenBot vérifie si la demande est terminée et peut relancer l’agent. Si cette option est désactivée, l’agent s’arrête après sa réponse.",
+  "agentSettings.compactionSize.provider": "Comme le fournisseur",
   "agentSettings.quickAcknowledgement.title": "Montrer le plan avant les longues tâches",
   "agentSettings.quickAcknowledgement.description": "Avant une longue tâche, l’agent montre son plan.",
   "agentSettings.emailSendWithoutAsking.title": "Envoyer des e-mails sans demander",

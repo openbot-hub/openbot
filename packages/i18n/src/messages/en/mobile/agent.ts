@@ -231,6 +231,8 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.webhook.secret": "Signing secret",
   "mobile.agent.webhook.secretHidden": "Signing secret, hidden",
   "mobile.agent.webhook.secretOnce": "Copy this secret now. It is not shown again.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot cannot read the signing secret of this routine, so it rejects every request. Get a new secret, and give it to the sender.",
   "mobile.agent.webhook.copySecret": "Copy secret",
   "mobile.agent.webhook.secretUrl": "URL with secret",
   "mobile.agent.webhook.copySecretUrl": "Copy URL with secret",
@@ -311,6 +313,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.record.minute": "Minute",
   "mobile.agent.record.timeZone": "Time zone",
   "mobile.agent.record.missedPolicy": "If the server was off at the scheduled time",
+  "mobile.agent.record.missedPolicyBusy": "If the server was off or busy at the scheduled time",
   "mobile.agent.record.missedPolicy.skip": "Skip this run",
   "mobile.agent.record.missedPolicy.runOnce": "Run once when the server is back",
   "mobile.agent.record.checkScript": "Check script",
@@ -486,6 +489,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.autoContinue.label": "Continue unfinished work",
   "mobile.agent.autoContinue.footer":
     "After a reply, OpenBot checks if the request is done and can start the agent again. When off, the agent stops after its reply.",
+  "mobile.agent.compactionSize.provider": "Same as provider",
   "mobile.agent.planCard.label": "Show the plan before long tasks",
   "mobile.agent.planCard.footer":
     "Before a long task, the agent shows its plan. It starts after 10 s, or when you press Start.",

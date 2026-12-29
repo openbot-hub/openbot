@@ -13,7 +13,8 @@ export const messages = {
     "Agen di server tertaut dapat menggunakan semua alat MCP di server lainnya. Tidak diperlukan kunci, undangan, atau alamat publik. Kedua server harus memiliki pembaruan ini.",
   "mobile.server.incomingMcp.linkServer": "Tautkan server",
   "mobile.server.incomingMcp.linked": "Tertaut",
-  "mobile.server.incomingMcp.waiting": "Ditautkan saat {name} online",
+  "mobile.server.incomingMcp.unchecked":
+    "Tertaut di {saved}. {name} tidak dapat diperiksa sekarang. Jika baris ini nanti menampilkan “Belum tertaut”, tautkan lagi kedua server.",
   "mobile.server.incomingMcp.partial": "Belum tertaut di {name}",
   "mobile.server.incomingMcp.linkAgain": "Tautkan lagi",
   "mobile.server.incomingMcp.asleep": "Tidur",
@@ -120,8 +121,6 @@ export const messages = {
   "mobile.server.remoteDesktop.connecting": "Menghubungkan ke komputer…",
   "mobile.server.remoteDesktop.unsupported":
     "Server ini tidak dapat membagikan layarnya. Perbarui OpenBot di komputer.",
-  "mobile.server.remoteDesktop.notReady":
-    "Desktop jarak jauh belum disiapkan di komputer ini. Buka Pengaturan di OpenBot di komputer untuk menyiapkannya.",
   "mobile.server.remoteDesktop.offline": "Server tidak terhubung. Coba lagi saat server online.",
   "mobile.server.remoteDesktop.appUpdate": "Perbarui aplikasi untuk mengendalikan komputer.",
   "mobile.server.remoteDesktop.streamNotReady": "Komputer tidak mengirim tampilan layarnya. Coba lagi.",

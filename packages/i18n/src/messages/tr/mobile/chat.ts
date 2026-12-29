@@ -570,6 +570,11 @@ export const messages = {
   "mobile.chat.outbox.expired": "Bu mesaj 24 saatten uzun süre bekledi. Şimdi gönderilsin mi?",
   "mobile.chat.outbox.sendNow": "Şimdi gönder",
   "mobile.chat.outbox.cancelSend": "Gönderme",
+  "mobile.chat.outbox.cancelTitle": "Bu mesaj gönderilmesin mi?",
+  "mobile.chat.outbox.cancelBody":
+    "Mesaj ve dosyaları bu telefondan silinir. Ardından onu bekleyen mesajlar gönderilebilir.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "Sunucu bu mesajı almış olabilir. Mesaj yalnızca bu telefondan kaldırılır. Ardından onu bekleyen mesajlar gönderilebilir.",
   "mobile.chat.outbox.menuHint": "Bu mesajın seçeneklerini gösterir.",
   "mobile.chat.outbox.unconfirmed":
     "Onaylanmadı. Sohbeti kontrol edin, ardından düzenlemek veya iptal etmek için mesaja basılı tutun.",
@@ -693,6 +698,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "İstekler sona erdi",
   "mobile.chat.queue.providerRestart": "{provider} yeniden başlatılması bekleniyor",
   "mobile.chat.queue.signIn": "{provider} oturumu bekleniyor",
+  "mobile.chat.queue.serverBusy": "Ana makinede boş bellek bekleniyor",
+  "mobile.chat.queue.turnLimit": "Ana makinede boş bir mesaj dizisi bekleniyor",
+  "mobile.chat.queue.agentBusy": "Bu ajanın diğer işi bekleniyor",
+  "mobile.chat.queue.oneTurn": "Ajanın diğer turu bekleniyor",
   "mobile.chat.queue.usageLimit": "Kullanım sınırına ulaşıldı",
   "mobile.chat.queue.usageLimitResets": "Kullanım sınırına ulaşıldı · {time} tarihinde sıfırlanır",
   "mobile.chat.providerSignIn.title": "{provider} oturumu açık değil",
@@ -701,6 +710,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "İşte",
   "mobile.chat.queue.replyState.replied": "Yanıtladı",
   "mobile.chat.queue.replyState.failed": "Tamamlanamadı",
+  "mobile.chat.queue.replyState.interrupted": "Yarıda kesildi",
   "mobile.chat.queue.repliesReadNext": "{name} yanıtları sırada okur.",
   "mobile.chat.queue.repliesWaitForAll": "{name}, tüm ekip arkadaşları bitirdiğinde yanıtları okur.",
   "mobile.chat.queue.repliesHide": "Bu listeyi gizle",

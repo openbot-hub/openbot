@@ -234,6 +234,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "Rahasia penandatanganan",
   "mobile.agent.webhook.secretHidden": "Rahasia penandatanganan, disembunyikan",
   "mobile.agent.webhook.secretOnce": "Salin rahasia ini sekarang. Rahasia tidak akan ditampilkan lagi.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot tidak dapat membaca rahasia penandatanganan rutinitas ini sehingga menolak setiap permintaan. Buat rahasia baru, lalu berikan kepada pengirim.",
   "mobile.agent.webhook.copySecret": "Salin rahasia",
   "mobile.agent.webhook.secretUrl": "URL dengan rahasia",
   "mobile.agent.webhook.copySecretUrl": "Salin URL dengan rahasia",
@@ -312,6 +314,7 @@ export const messages = {
   "mobile.agent.record.minute": "Menit",
   "mobile.agent.record.timeZone": "Zona waktu",
   "mobile.agent.record.missedPolicy": "Jika server mati pada waktu yang dijadwalkan",
+  "mobile.agent.record.missedPolicyBusy": "Jika server mati atau sibuk pada waktu yang dijadwalkan",
   "mobile.agent.record.missedPolicy.skip": "Lewati pelaksanaan ini",
   "mobile.agent.record.missedPolicy.runOnce": "Jalankan sekali saat server aktif kembali",
   "mobile.agent.record.checkScript": "Skrip pemeriksaan",
@@ -489,6 +492,7 @@ export const messages = {
   "mobile.agent.autoContinue.label": "Lanjutkan pekerjaan yang belum selesai",
   "mobile.agent.autoContinue.footer":
     "Setelah balasan, OpenBot memeriksa apakah permintaan sudah selesai dan dapat menjalankan agen lagi. Jika nonaktif, agen berhenti setelah balasannya.",
+  "mobile.agent.compactionSize.provider": "Sama dengan penyedia",
   "mobile.agent.planCard.label": "Tampilkan rencana sebelum tugas panjang",
   "mobile.agent.planCard.footer":
     "Sebelum tugas panjang, agen menampilkan rencananya. Agen mulai setelah 10 detik atau saat Anda menekan Mulai.",

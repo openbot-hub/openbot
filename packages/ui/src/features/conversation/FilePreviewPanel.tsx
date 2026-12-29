@@ -1,4 +1,5 @@
-import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
+import { isChatVisualMimeType } from "@openbot/contracts/chat-visual";
+import { ATTACHMENT_LIMITS, PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import {
   type FilePreview,
   filePreviewKindForFile,
@@ -94,6 +95,14 @@ interface FilePreviewPanelProps {
   onClose: () => void;
 }
 
+function isNotSharedBuffer(bytes: Uint8Array): bytes is Uint8Array<ArrayBuffer> {
+  return typeof SharedArrayBuffer === "undefined" || !(bytes.buffer instanceof SharedArrayBuffer);
+}
+
+function previewBlobBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  return isNotSharedBuffer(bytes) ? bytes : new Uint8Array(bytes);
+}
+
 export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   const { t, format } = useText();
   const [panelWidth, setPanelWidth] = createSignal(props.readWidth());
@@ -141,7 +150,18 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
     void pending.then(settle, settle);
   };
   const file = () => (props.directory ? null : props.preview);
-  const previewKind = () => file()?.previewKind;
+  const pageTooLarge = () => {
+    const preview = file();
+    return (
+      !!preview &&
+      !props.pageUrl &&
+      !props.pageHtml &&
+      isChatVisualMimeType(preview.mimeType) &&
+      preview.size > PAGE_FILE_LIMIT &&
+      preview.size <= ATTACHMENT_LIMITS.fileBytes
+    );
+  };
+  const previewKind = () => (pageTooLarge() ? "none" : file()?.previewKind);
   const [failedImage, setFailedImage] = createSignal<FilePreview | null>(null);
   const imageUnavailable = () => failedImage() !== null && failedImage() === file();
   const pageUrl = () => (previewKind() === "text" ? props.pageUrl : null) ?? null;
@@ -160,7 +180,8 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   const title = () => props.directory?.name ?? props.preview?.name ?? "";
   const source = createMemo(() => {
     const preview = file();
-    if (!preview?.bytes || (preview.previewKind !== "text" && preview.previewKind !== "markdown")) return "";
+    const kind = previewKind();
+    if (!preview?.bytes || (kind !== "text" && kind !== "markdown")) return "";
     return new TextDecoder().decode(preview.bytes);
   });
   const text = createMemo(() => ({ value: source().slice(0, TEXT_LIMIT), truncated: source().length > TEXT_LIMIT }));
@@ -228,7 +249,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
         setPreviewUrl(preview.directUrl || null);
         return;
       }
-      const blob = new Blob([new Uint8Array(preview.bytes).buffer], { type: preview.mimeType });
+      const blob = new Blob([previewBlobBytes(preview.bytes)], { type: preview.mimeType });
       if (preview.kind === "image") {
         let current = true;
         setPreviewUrl(null);
@@ -239,7 +260,9 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
         reader.readAsDataURL(blob);
         return () => {
           current = false;
+          reader.onload = null;
           reader.abort();
+          setPreviewUrl(null);
         };
       }
       const url = URL.createObjectURL(blob);
@@ -526,9 +549,19 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
         <Show when={previewKind() === "none"}>
           <div class="file-preview-unsupported">
             <File />
-            <strong>{tooLarge() ? t("preview.tooLarge.title") : t("preview.unsupported.title")}</strong>
+            <strong>
+              {tooLarge() || pageTooLarge() ? t("preview.tooLarge.title") : t("preview.unsupported.title")}
+            </strong>
             <Show when={props.allowExternalOpen !== false}>
-              <span>{tooLarge() ? t("preview.tooLarge.description") : t("preview.unsupported.description")}</span>
+              <span>
+                {pageTooLarge()
+                  ? t("preview.tooLarge.pageDescription", {
+                      megabytes: format.number(PAGE_FILE_LIMIT / (1_024 * 1_024)),
+                    })
+                  : tooLarge()
+                    ? t("preview.tooLarge.description")
+                    : t("preview.unsupported.description")}
+              </span>
               <Button
                 variant="outline"
                 type="button"

@@ -242,6 +242,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "Signaturgeheimnis",
   "mobile.agent.webhook.secretHidden": "Signaturgeheimnis, verborgen",
   "mobile.agent.webhook.secretOnce": "Kopiere dieses Geheimnis jetzt. Es wird nicht erneut angezeigt.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot kann das Signaturgeheimnis dieser Routine nicht lesen und lehnt daher jede Anfrage ab. Erstelle das Geheimnis neu und gib das neue Geheimnis dem Absender.",
   "mobile.agent.webhook.copySecret": "Geheimnis kopieren",
   "mobile.agent.webhook.secretUrl": "URL mit Geheimnis",
   "mobile.agent.webhook.copySecretUrl": "URL mit Geheimnis kopieren",
@@ -324,6 +326,7 @@ export const messages = {
   "mobile.agent.record.minute": "Minute",
   "mobile.agent.record.timeZone": "Zeitzone",
   "mobile.agent.record.missedPolicy": "Wenn der Server zur geplanten Zeit aus war",
+  "mobile.agent.record.missedPolicyBusy": "Wenn der Server zur geplanten Zeit aus oder beschäftigt war",
   "mobile.agent.record.missedPolicy.skip": "Diese Ausführung überspringen",
   "mobile.agent.record.missedPolicy.runOnce": "Einmal ausführen, wenn der Server wieder läuft",
   "mobile.agent.record.checkScript": "Prüfskript",
@@ -504,6 +507,7 @@ export const messages = {
   "mobile.agent.autoContinue.label": "Offene Arbeit fortsetzen",
   "mobile.agent.autoContinue.footer":
     "Nach einer Antwort prüft OpenBot, ob die Anfrage erledigt ist, und kann den Agenten erneut starten. Wenn aus, stoppt der Agent nach seiner Antwort.",
+  "mobile.agent.compactionSize.provider": "Wie beim Anbieter",
   "mobile.agent.planCard.label": "Plan vor langen Aufgaben zeigen",
   "mobile.agent.planCard.footer":
     "Vor einer langen Aufgabe zeigt der Agent seinen Plan. Er beginnt nach 10 s oder wenn du auf Start drückst.",

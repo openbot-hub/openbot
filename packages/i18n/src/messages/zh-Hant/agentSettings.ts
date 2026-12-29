@@ -268,6 +268,7 @@ export const messages = {
   "agentSettings.autoContinue.title": "繼續未完成的工作",
   "agentSettings.autoContinue.description":
     "回覆後，OpenBot 會檢查請求是否已完成，並可能再次啟動助手。關閉後，助手會在回覆後停止。",
+  "agentSettings.compactionSize.provider": "與供應商相同",
   "agentSettings.quickAcknowledgement.title": "長任務開始前先顯示計劃",
   "agentSettings.quickAcknowledgement.description": "長任務開始前，助手會先顯示計劃。",
   "agentSettings.emailSendWithoutAsking.title": "無需詢問即可傳送郵件",

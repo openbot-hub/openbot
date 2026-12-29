@@ -304,6 +304,9 @@ chart format for chat, Dashboard cards and Markdown reports. A card stores the l
 fence. The Team API sends this source unchanged. The optional display settings go before the CSV
 header. Their values have no commas, so an older reader skips the settings and draws the base
 chart with the same data. The reader uses a setting only when the chart and its columns support it.
+When a line, area, bar, pie, funnel or radar chart has no header, the reader keeps the first line as
+data if each cell after the label is a number. A first line with only years, such as `City,2026`, is
+a header. The legend does not show when no series has a name.
 A waterfall uses the signed change or absolute balance on each row. A box plot needs five ordered
 values. A forecast starts after the last observed row. The row label must be unique.
 
@@ -598,6 +601,11 @@ for the final words. It can send the request sooner if the words match the hando
 changed for 0.5 seconds. The comparison ignores letter case, spaces and sentence endings.
 The host uses the order in which the user and voice started to speak. A progress update for an
 earlier request does not end a new request.
+
+An update waits until the voice is quiet. A newer update of the same turn replaces an update that
+waits, and the answer replaces both. A replaced update does not count as said. The voice is quiet at
+the end of its transcript, or when it gives no words for 4 seconds (2 seconds if it did not start).
+Answers and question cards are never replaced.
 
 The host sends updates and answers to `thread/realtime/appendSpeech`. It asks the voice to read short
 answers exactly. For longer answers the voice gives a short summary. If the quoted answer and its
@@ -1597,6 +1605,18 @@ The sidebar and the avatars of the desktop, the web client and the phone show th
 as working. When the field is present, a client does not put work outside the agent's own chat into
 that chat. A host without the capability never sends it, so a client shows what it showed before.
 
+### Channel turns
+
+`agent-channel-turns-v1` (protocol 10) tells a client that an agent works on a channel task (see
+`team-protocol/agent-channel-turns-v1.ts`). It adds `channelTurns` beside the frozen keys of the
+`snapshot` of the `runtime-snapshot` event: one entry for each running channel turn, with `botId`,
+`channelId`, `threadId` and `turnId`. `workingAgents` says only that an agent works, and `channelTurns`
+says in which channel. The backend sends a new runtime snapshot when a channel turn starts or ends,
+also when the agent works in another chat at the same time. The host adds the field only for a
+connection that advertises the capability, and filters it by agent as the rest of the snapshot, as it
+does for the `channel-task` queue hold. Only a client sends this name. A client shows "Working in" with
+the first channel of the agent that is in its own channel list. An older host never sends the field.
+
 ### Queue window
 
 `queue-window-v1` keeps the queue snapshot of a long-lived agent inside one WebRTC frame. The
@@ -1641,9 +1661,9 @@ either one.
 `browser-user-control-v1` lets any member who can see a tab take it from its agent and give it back:
 `POST /v1/browser/user-control` (state), `/take` and `/release`, each with `{ tabId }` except the
 state, and each answering with the held tab ids. While a person holds a tab, the owning agent's
-browser tool calls on it wait until the release. The host refuses a take while a secret request is
-active on the tab, and releases the holds of a session when it ends. Each change sends
-`browser-user-control-changed { tabIds }`.
+browser tool calls on it wait until the release, for at most 10 minutes. The host refuses a take while
+a secret request is active on the tab, and releases the holds of a session when it ends. Each change
+sends `browser-user-control-changed { tabIds }`.
 
 `browser-teach-v1` (protocol 9 only) lets a member show a task in an agent's tab that they can see:
 `POST /v1/browser/teach/start` (`{ tabId }`, answers `{}`) takes the tab for the member and starts
@@ -1689,7 +1709,8 @@ with `reason: "sign-in-blocked"`. The host adds that reason beside the frozen ta
 the `browser-takeover-requested` event and in `pendingBrowserTakeovers`, only for a client with
 `browser-sign-in`. A client decodes a present reason and refuses an unknown one. The takeover card in
 the desktop app shows the button for a web tab. With the reason, the card asks only for the sign-in
-on this computer and has no "I'm done" button. A sign-in that sets cookies completes the takeover of
+on this computer and has no "I'm done" button. A browser tool that this takeover blocks tells the
+agent to name that button, not "I'm done". A sign-in that sets cookies completes the takeover of
 that tab.
 The window does not send by itself. A site can show more steps after it sets its session cookie, for
 example a verification code on a page with no sign-in word in its address, so only Done sends
@@ -1714,6 +1735,19 @@ keeps the other pairs of that origin, and loads the tab again when it set a cook
 desktop uses this route when the server advertises the capability, and `browser-sign-in` with
 cookies only for an older server. The host never sends the values back or records them.
 
+`browser-sign-in-site-v1` (protocol 10) adds `POST /v1/browser/sign-in/site` with the same body and
+answer as `browser-sign-in-storage-v1`. Some sites keep the session on another subdomain than the
+sign-in page, for example `manager.line.biz` and `chat.line.biz` with host-only cookies after a sign-in
+on `account.line.biz` (#27903). With this capability the desktop also sends the cookies of the other
+subdomains of the tab's registrable domain (`browserSignInCookieFitsSite` in
+`src/backend/browser-policy.ts`: `tldts` `getDomain` with private suffixes kept apart; an IP address or
+a host with no registrable domain keeps the host scope). Cookies of the tab's host come first in the
+150-cookie limit. The host applies the same check against the tab's host and refuses cookies of other
+sites. The page storage keeps the exact origin, as above. The sign-in window, the takeover card and the
+message after Done name the registrable domain. A client does not send this name
+(`TEAM_HOST_ONLY_CAPABILITIES`), so the route does not ask for it. A sign-in that passes through another
+registrable domain (for example `access.line.me`) still sends only the cookies of the tab's site.
+
 `browser-http-sign-in` (protocol 10) is for a site that asks for its sign-in in its own prompt (HTTP
 Basic or Digest), not in a page field (#8462). Before it, Electron cancelled such a prompt, and the
 tab and the takeover showed only the empty 401 page. The host records a prompt only for a page load
@@ -1729,6 +1763,36 @@ next commit. A second prompt after that try shows `refused: true`. A navigation 
 closes the prompt, and a cancel keeps the page. The desktop and the web client show the sign-in in a
 popover under the address bar of the browser view and of the browser window, and mobile shows it above the live view, only
 when the host has the capability. The host never sends the answer back or records it.
+
+`browser-local-http-sign-in` (protocol 10) also lets the prompt show for a plain HTTP page on the
+local network (#27997), such as a camera, a router or a NAS. The host decides this from the URL host
+only, with no DNS lookup (`isLocalNetworkHost` in `packages/contracts/src/local-network-host.ts`):
+loopback, the private, CGNAT and link-local IPv4 ranges, IPv6 ULA and link-local addresses, and the
+names `localhost`, `*.local`, `*.lan`, `*.home.arpa`, `*.internal` and single-label names. A tab
+whose browser profile uses a proxy never gets the prompt over HTTP. The released `browser-http-sign-in` decoder
+refuses the whole list when one origin is not HTTPS, so the host removes each `http:` prompt for a
+connection without the new capability, in both routes and in `browser-http-sign-in-changed`. The tab
+routes, the open answer and `browser-changed` do not carry `httpSignIn`: the frozen tab keys of each
+protocol leave it out. Such a connection cannot answer an `http:` prompt (404). Only the client sends
+this capability (`TEAM_CLIENT_ONLY_CAPABILITIES`): an `http:` prompt comes only from a host that knows
+it, so for such a prompt the client adds `origin` to the answer (`remoteHttpSignInAnswer`), and the
+host refuses an answer for a prompt of another origin, or with no `origin` for an `http:` prompt. The prompt says that the
+connection is not secure. For a Basic or Digest prompt on any other plain HTTP page, the host sends
+no prompt, and a snapshot gives the agent a `blocked` `http-sign-in` challenge that tells it to send
+the user to their own browser.
+
+`browser-app-links` (protocol 10) tells the person that a page tried to open another app, such as
+`globalprotectcallback:`, `zoommtg:` or `mailto:` (#30373). The browser opens no app: the navigation and
+permission policy did not change, and before this the click showed nothing. The host notes the try
+(`#noteAppLink` in `src/backend/browser-host.ts`) for a link, a redirect, a popup and a frame, only while
+a person watches or controls the tab, and once for each scheme until the page changes. After a note, the
+page gets no other note until a person or the agent presses in it, reloads it or navigates it, so a script or a page
+that reloads itself cannot fill the screen with messages (on mobile, each note is a sheet). A tab with
+secure input gets no note. An app link can hold a sign-in token, so neither the link nor its scheme
+leaves the host: `POST /v1/browser/app-links` (empty body) answers with `{ tabs: [{ tabId, id }] }`, and
+each change sends `browser-app-links-changed` with the same list, filtered like the page state. The
+desktop and the web client show a message above the page, and mobile shows a sheet with Close. A peer
+without the capability shows nothing, as before.
 
 `browser-vault-skip-v1` (protocol 9 only) adds `vaultSkip` beside the frozen takeover projection, in
 the `browser-takeover-requested` event and in `pendingBrowserTakeovers`. The host sets it on a password
@@ -1846,6 +1910,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `agent-new-chat-v1` | Whether the agent starts a new chat itself when its chat gets long. The read gives the agent's choice or the host default; a change saves the agent's choice. Protocol 9 only | `agentAdmin` |
 | `agent-plan-card-v1` | Whether the agent shows its plan before a long task; reads the value that applies on the host. Protocol 9 only | `agentAdmin` |
 | `agent-auto-continue-v1` | Whether the agent continues unfinished work after its reply (`/v1/admin/agents/auto-continue`, `/update`). On by default. A client does not send this name (`TEAM_HOST_ONLY_CAPABILITIES`), so the routes do not ask for it. Protocol 10 only | `agentAdmin` |
+| `agent-compaction-size-v1` | The size at which the chats of one agent compact (`/v1/admin/agents/compaction-size`, `/update`). `compactChatsAt` is a whole number from 100,000 to 1,000,000, or `null` for the size of the provider. A client does not send this name (`TEAM_HOST_ONLY_CAPABILITIES`), so the routes do not ask for it. Protocol 10 only | `agentAdmin` |
 | `agent-builtin-memory-v1` | Whether the agent uses OpenBot memory (`/v1/admin/agents/builtin-memory`, `/update`). When it is off, the agent gets no saved memories, its memory tools refuse, and the memory review saves no memories; saved memories stay. A user can then connect a memory app such as Mem0. Protocol 10 only | `agentAdmin` |
 | `agent-email-send-v1` | Whether the agent sends email without asking (`/v1/admin/agents/email-send`, `/update`). The read gives `emailEnabled` and `sendWithoutAsking`; while email is off on the host, both are false and the clients hide the switch. The value is the same consent as "Send, don't ask again" and the `sendMode` of `email_mailboxes` (`agentsSendWithoutAsking` of `email-preferences.json`). Owners and admins only. Protocol 10 only | `agentAdmin` |
 | `agent-memory-source-v1` | The memory source of the agent: OpenBot, Off, Hindsight or Mem0 (`/v1/admin/agents/memory-source`, `/update`). An app source needs the agent's own MCP row `memory-<app>-<agentId>` with the app URL and an `#account-` sign-in; the host refuses another row with 400 and limits the row to no agent, so only the memory tools use it. The memory tools then save and find memories in the app; memories that OpenBot saved stay. Off writes the same `memory: false` as `agent-builtin-memory-v1`. Protocol 10 only | `agentAdmin` |
@@ -1998,8 +2063,13 @@ When the account is an owner or admin of the active remote server, the server se
 and the server has no agent, the workspace shows `ServerOnboarding` before the first-agent form, on
 desktop (`WorkspaceServerOnboarding`) and on the web (`WebWorkspace`). It shows the host's providers
 through `hostSetupProviderProps`, and Continue stays blocked until a provider is connected. The form
-then opens with that provider. The choice stays in memory for the server; it is not written to the
-setup file of this computer. A member, the local server, and a host without `providers-v1` open the
+then opens with that provider. Continue also saves the provider as the default of the server
+(`saveServerDefault`), through `default-model-v1` or `provider-default-v1`, so an import and other agents
+with no named provider start on it. It is not written to the setup file of this computer. On a host with
+`default-model-v1`, the picker starts on the saved default when that provider is ready. A provider that the
+picker selected itself does not replace a saved default that can run; the built-in default, ChatGPT with no
+model, counts only while ChatGPT is connected. When the save fails, a notice says where to set the default, and the
+form still opens. A host without `provider-default-v1` keeps its default. A member, the local server, and a host without `providers-v1` open the
 form directly.
 
 `host-voice-model-v1` gives the dictation model of the host to a remote admin
@@ -2328,12 +2398,19 @@ is the `claude-compact-window-v1` value: Claude Code compacts by itself. The oth
 `openbot-context-compaction-sizes-v1.json` (`{ version: 1, sizes: { <provider>: tokens } }`). A
 provider without a saved size uses 200,000; `null` is the model limit. OpenBot compacts a chat when
 its context reaches 80% of `min(model context window, size / 0.8)`, so at the size. The context
-meter shows that share as `autoCompactAt`. A change applies to the next usage report, without a
+meter shows that share as `autoCompactAt`. A change applies to the next message of an open chat, without a
 restart. The Context section of each of these provider pages in Server settings → Providers sets it
 for this computer, for a joined server, on the web client and in the mobile app. A client gates
 the section for a provider other than Claude on this capability; with only
 `claude-compact-window-v1` it shows the Claude section only. Instance transfer copies the sizes of
 the other providers.
+
+One agent can have its own size: "Compact chats at" in the agent settings, Advanced (`compactChatsAt` of
+the agent, #6193). It replaces the provider size for all chats of that agent, also when it is larger. With no
+value the agent uses the provider size. `ContextCompaction.#sizeFor` reads it for the providers that OpenBot compacts,
+and `claudeCompactWindow` in `agent-service.ts` reads it for Claude Code. The clients show the row only for an
+agent on one of these providers; an agent keeps its size when it moves to another provider and back. A copy
+of the agent and an instance transfer keep it. A joined server reads and changes it with `agent-compaction-size-v1`.
 
 `media-approval-credits-v1` reads and sets the credit approval limit of the host's agents
 (`openbot-media-approval-credits-v1.json`; `credits` is a whole number from 0 to 100,000, default 50).
@@ -2605,7 +2682,7 @@ An agent that works for a member keeps to the member's levels too. In a turn tha
 started, `list_agents` lists, and `send_message` reaches, only the agents where the member has `chat`
 or more (`OpenBotToolRouter.#reachableAgents`). An agent that the member cannot use reads as an
 unknown id, so the refusal does not name it. The message that such an agent sends to another agent,
-its automatic result, the note about a failed request, its interrupt notice and a task that it starts
+its automatic result, the note about a failed request and a task that it starts
 keep the IDs of those members (`requesterIds` in the stored message), so each next agent in the chain
 keeps to the same levels. The field is optional JSON in `message_json`: there is no migration, and an
 older build ignores it. This is a routing rule for the OpenBot tools, not a wall between agents: an

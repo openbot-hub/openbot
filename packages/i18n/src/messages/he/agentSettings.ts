@@ -285,6 +285,7 @@ export const messages = {
   "agentSettings.autoContinue.title": "המשך עבודה שלא הושלמה",
   "agentSettings.autoContinue.description":
     "אחרי תשובה, OpenBot בודק אם הבקשה הושלמה ויכול להפעיל את הסוכן שוב. כשהאפשרות כבויה, הסוכן עוצר אחרי התשובה שלו.",
+  "agentSettings.compactionSize.provider": "כמו אצל הספק",
   "agentSettings.quickAcknowledgement.title": "הצגת התוכנית לפני משימות ארוכות",
   "agentSettings.quickAcknowledgement.description": "לפני משימה ארוכה, הסוכן מציג את התוכנית שלו.",
   "agentSettings.emailSendWithoutAsking.title": "שליחת אימייל בלי לשאול",

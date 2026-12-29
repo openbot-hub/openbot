@@ -261,6 +261,7 @@ export const messages = {
   "agentSettings.autoContinue.title": "끝나지 않은 작업 계속하기",
   "agentSettings.autoContinue.description":
     "답변 후 OpenBot이 요청이 끝났는지 확인하고 에이전트를 다시 시작할 수 있어요. 끄면 에이전트가 답변 후 멈춰요.",
+  "agentSettings.compactionSize.provider": "제공자와 동일",
   "agentSettings.quickAcknowledgement.title": "긴 작업 전에 계획 표시",
   "agentSettings.quickAcknowledgement.description": "긴 작업 전에 에이전트가 계획을 보여줘요.",
   "agentSettings.emailSendWithoutAsking.title": "묻지 않고 이메일 보내기",

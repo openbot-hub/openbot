@@ -1423,7 +1423,8 @@ export function agentIpcHandlers({
             input.fastMode !== undefined ||
             input.ultrafast !== undefined ||
             input.memory !== undefined ||
-            input.autoContinue !== undefined
+            input.autoContinue !== undefined ||
+            input.compactChatsAt !== undefined
           ) {
             throw new Error(sourceText("error.agent.settingsLocalOnly"));
           }
@@ -1464,7 +1465,7 @@ export function agentIpcHandlers({
             ).find((agent) => agent.id === agentId);
             if (!moved) throw new Error(sourceText("error.team.agentNotFound"));
             const agent = remoteServers.agentWithColor(serverId, moved);
-            return providerAccountId && providerAccountId !== DEFAULT_PROVIDER_ACCOUNT_ID
+            return !agent.pendingRuntime && providerAccountId && providerAccountId !== DEFAULT_PROVIDER_ACCOUNT_ID
               ? { ...agent, providerAccountId }
               : agent;
           }

@@ -233,6 +233,10 @@ export const messages = defineMessages("routine", {
   "routine.calendar.upcoming": "Upcoming runs",
   "routine.calendar.upcomingEmpty": "No upcoming runs.",
   "routine.calendar.dayEmpty": "No runs on this day.",
+  "routine.calendar.dayOnlyRepeating": "Only repeating routines run on this day.",
+  "routine.calendar.repeating": "Repeating",
+  "routine.calendar.failedToday": { one: "{count} failed today", other: "{count} failed today" },
+  "routine.calendar.less": "Show less",
   "routine.calendar.emptyLead": "Set it once.",
   "routine.calendar.emptyTitle": "Wake up to it {done}.",
   "routine.calendar.emptyDone": "done",
@@ -322,6 +326,8 @@ export const messages = defineMessages("routine", {
   "routine.webhook.relayOffline": "The host is offline. Requests to this endpoint fail until it connects.",
   "routine.webhook.hostRemoved":
     "This OpenBot was removed from your account, so this endpoint stopped working. Connect it again to get a new endpoint, and give it to the sender.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot cannot read the signing secret of this routine, so it rejects every request. Get a new secret, and give it to the sender.",
   "routine.webhook.connectAgain": "Connect again",
   "routine.webhook.connectAgainFailed": "This OpenBot could not connect again. Try again.",
   "routine.webhook.events": "Events",
@@ -403,6 +409,7 @@ export const messages = defineMessages("routine", {
   "routine.settings.limitPolicy.wait": "Wait and run after the reset",
   "routine.settings.limitPolicy.skip": "Skip this run",
   "routine.settings.missedPolicy": "If OpenBot was closed at the scheduled time",
+  "routine.settings.missedPolicyBusy": "If OpenBot was closed or busy at the scheduled time",
   "routine.settings.missedPolicy.skip": "Skip this run",
   "routine.settings.missedPolicy.runOnce": "Run once when OpenBot opens",
   "routine.settings.runInThread": "Run in a separate thread",

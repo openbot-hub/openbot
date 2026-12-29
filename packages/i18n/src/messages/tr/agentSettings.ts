@@ -275,6 +275,7 @@ export const messages = {
   "agentSettings.autoContinue.title": "Bitmemiş işe devam et",
   "agentSettings.autoContinue.description":
     "Bir yanıttan sonra OpenBot isteğin tamamlanıp tamamlanmadığını kontrol eder ve ajanı yeniden başlatabilir. Kapalıyken ajan yanıtından sonra durur.",
+  "agentSettings.compactionSize.provider": "Sağlayıcıyla aynı",
   "agentSettings.quickAcknowledgement.title": "Uzun görevlerden önce planı göster",
   "agentSettings.quickAcknowledgement.description": "Uzun bir görevden önce ajan planını gösterir.",
   "agentSettings.emailSendWithoutAsking.title": "E-postaları sormadan gönder",

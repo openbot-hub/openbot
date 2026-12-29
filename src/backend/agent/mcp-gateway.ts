@@ -240,7 +240,7 @@ export class McpGateway {
         const known = agent ? this.#hooks.mcpToolCallLimitMs?.(agent.id) : null;
         return known ?? heldCallLimitMs(agent?.provider, options.providerVersion?.("opencode") ?? null);
       },
-      resourceLinksAsText: (agentKey) => agentOf(agentKey)?.provider === "antigravity",
+      resultsAsText: (agentKey) => agentOf(agentKey)?.provider === "antigravity",
       hidesElicitation: (agentKey) =>
         agentOf(agentKey)?.provider === "opencode" &&
         openCodeHidesMcpForms(options.providerVersion?.("opencode") ?? null, sendsFormsSince),
@@ -282,7 +282,12 @@ export class McpGateway {
       return { error: sourceText("error.backend.mcpOAuthProxyUnavailable") };
     }
     this.#handoff.recordSecret(route.success.bearer);
-    return { url: route.success.url, authorization: route.success.bearer, proxied: true };
+    return {
+      url: route.success.url,
+      authorization: route.success.bearer,
+      proxied: true,
+      signInEnded: () => this.#oauth?.signedIn(config.url) !== true,
+    };
   });
 
   readonly #githubAuthorization = Effect.fnUntraced(function* (this: McpGateway) {

@@ -11,7 +11,8 @@ export const messages = defineMessages("mobile.server", {
     "Agents on linked servers can use all MCP tools of the other server. No key, invitation or public address is necessary. Both servers must have this update.",
   "mobile.server.incomingMcp.linkServer": "Link a server",
   "mobile.server.incomingMcp.linked": "Linked",
-  "mobile.server.incomingMcp.waiting": "Links when {name} is online",
+  "mobile.server.incomingMcp.unchecked":
+    "Linked on {saved}. {name} cannot be checked now. If this row later shows “Not linked”, link the servers again.",
   "mobile.server.incomingMcp.partial": "Not linked on {name}",
   "mobile.server.incomingMcp.linkAgain": "Link again",
   "mobile.server.incomingMcp.asleep": "Asleep",
@@ -116,8 +117,6 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.remoteDesktop.unlockPrompt": "Unlock to control the computer",
   "mobile.server.remoteDesktop.connecting": "Connecting to the computer…",
   "mobile.server.remoteDesktop.unsupported": "This server cannot share its screen. Update OpenBot on the computer.",
-  "mobile.server.remoteDesktop.notReady":
-    "Remote desktop is not set up on this computer. Set it up in OpenBot on the computer, in Settings.",
   "mobile.server.remoteDesktop.offline": "The server is not connected. Try again when it is online.",
   "mobile.server.remoteDesktop.appUpdate": "Update the app to control a computer.",
   "mobile.server.remoteDesktop.streamNotReady": "The computer did not send its screen. Try again.",

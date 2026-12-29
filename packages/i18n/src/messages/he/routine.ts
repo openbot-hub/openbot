@@ -251,6 +251,10 @@ export const messages = {
   "routine.calendar.upcoming": "ריצות קרובות",
   "routine.calendar.upcomingEmpty": "אין ריצות קרובות.",
   "routine.calendar.dayEmpty": "אין ריצות ביום הזה.",
+  "routine.calendar.dayOnlyRepeating": "ביום הזה פועלות רק שגרות חוזרות.",
+  "routine.calendar.repeating": "חוזרות",
+  "routine.calendar.failedToday": { one: "אחת נכשלה היום", two: "שתיים נכשלו היום", other: "{count} נכשלו היום" },
+  "routine.calendar.less": "הצגת פחות",
   "routine.calendar.emptyLead": "מגדירים פעם אחת.",
   "routine.calendar.emptyTitle": "קמים בבוקר וזה כבר {done}.",
   "routine.calendar.emptyDone": "בוצע",
@@ -340,6 +344,8 @@ export const messages = {
   "routine.webhook.relayOffline": "המארח לא מחובר. בקשות לנקודת הקצה הזו ייכשלו עד שיתחבר.",
   "routine.webhook.hostRemoved":
     "ה-OpenBot הזה הוסר מהחשבון שלך, ולכן נקודת הקצה הזו הפסיקה לעבוד. יש לחבר אותו שוב כדי לקבל נקודת קצה חדשה ולמסור אותה לשולח.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot לא יכול לקרוא את סוד החתימה של השגרה הזו, ולכן הוא דוחה כל בקשה. יש ליצור את הסוד מחדש ולמסור את הסוד החדש לשולח.",
   "routine.webhook.connectAgain": "חיבור מחדש",
   "routine.webhook.connectAgainFailed": "לא ניתן לחבר שוב את ה-OpenBot הזה. יש לנסות שוב.",
   "routine.webhook.events": "אירועים",
@@ -417,6 +423,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "להמתין ולהריץ אחרי האיפוס",
   "routine.settings.limitPolicy.skip": "לדלג על הריצה הזו",
   "routine.settings.missedPolicy": "אם OpenBot היה סגור בזמן המתוזמן",
+  "routine.settings.missedPolicyBusy": "אם OpenBot היה סגור או עסוק בזמן המתוזמן",
   "routine.settings.missedPolicy.skip": "לדלג על הריצה הזו",
   "routine.settings.missedPolicy.runOnce": "להריץ פעם אחת כש-OpenBot נפתח",
   "routine.settings.runInThread": "הרצה בשרשור נפרד",

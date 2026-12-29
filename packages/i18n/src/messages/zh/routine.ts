@@ -223,6 +223,10 @@ export const messages = {
   "routine.calendar.upcoming": "接下来的运行",
   "routine.calendar.upcomingEmpty": "接下来没有要运行的任务。",
   "routine.calendar.dayEmpty": "这天没有运行。",
+  "routine.calendar.dayOnlyRepeating": "这天只有重复运行的自动化任务。",
+  "routine.calendar.repeating": "重复运行",
+  "routine.calendar.failedToday": { other: "今天失败 {count} 次" },
+  "routine.calendar.less": "收起",
   "routine.calendar.emptyLead": "设置一次。",
   "routine.calendar.emptyTitle": "醒来就{done}。",
   "routine.calendar.emptyDone": "已完成",
@@ -311,6 +315,8 @@ export const messages = {
 
   "routine.webhook.hostRemoved":
     "本 OpenBot 已从你的账户中移除，因此该端点已失效。请重新连接以获取新端点，并将其提供给发送方。",
+  "routine.webhook.secretUnreadable":
+    "OpenBot 无法读取该自动化任务的签名密钥，因此会拒绝每个请求。请重新生成密钥，并将新密钥提供给发送方。",
   "routine.webhook.connectAgain": "重新连接",
   "routine.webhook.connectAgainFailed": "无法重新连接本 OpenBot。请重试。",
   "routine.webhook.events": "触发事件",
@@ -388,6 +394,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "等待并在重置后运行",
   "routine.settings.limitPolicy.skip": "这次不运行",
   "routine.settings.missedPolicy": "OpenBot 在计划时间处于关闭状态时",
+  "routine.settings.missedPolicyBusy": "OpenBot 在计划时间处于关闭或忙碌状态时",
   "routine.settings.missedPolicy.skip": "这次不运行",
   "routine.settings.missedPolicy.runOnce": "OpenBot 打开时运行一次",
 

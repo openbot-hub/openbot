@@ -579,6 +579,11 @@ export const messages = {
   "mobile.chat.outbox.expired": "Este mensaje esperó más de 24 horas. ¿Enviarlo ahora?",
   "mobile.chat.outbox.sendNow": "Enviar ahora",
   "mobile.chat.outbox.cancelSend": "No enviar",
+  "mobile.chat.outbox.cancelTitle": "¿No enviar este mensaje?",
+  "mobile.chat.outbox.cancelBody":
+    "El mensaje y sus archivos se eliminan de este teléfono. Después se pueden enviar los mensajes que lo esperan.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "Es posible que el servidor ya tenga este mensaje. Solo se quita de este teléfono. Después se pueden enviar los mensajes que lo esperan.",
   "mobile.chat.outbox.menuHint": "Muestra las opciones de este mensaje.",
   "mobile.chat.outbox.unconfirmed":
     "No confirmado. Revisa el chat y luego mantén pulsado el mensaje para editarlo o cancelarlo.",
@@ -703,6 +708,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "Solicitudes terminadas",
   "mobile.chat.queue.providerRestart": "Esperando a que {provider} se reinicie",
   "mobile.chat.queue.signIn": "Esperando el inicio de sesión en {provider}",
+  "mobile.chat.queue.serverBusy": "Esperando memoria libre en el host",
+  "mobile.chat.queue.turnLimit": "Esperando un hilo libre en el host",
+  "mobile.chat.queue.agentBusy": "Esperando otro trabajo de este agente",
+  "mobile.chat.queue.oneTurn": "Esperando el otro turno del agente",
   "mobile.chat.queue.usageLimit": "Límite de uso alcanzado",
   "mobile.chat.queue.usageLimitResets": "Límite de uso alcanzado · Se restablece el {time}",
   "mobile.chat.providerSignIn.title": "{provider} no tiene la sesión iniciada",
@@ -711,6 +720,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "Trabajando",
   "mobile.chat.queue.replyState.replied": "Respondida",
   "mobile.chat.queue.replyState.failed": "Fallida",
+  "mobile.chat.queue.replyState.interrupted": "Interrumpida",
   "mobile.chat.queue.repliesReadNext": "{name} leerá las respuestas a continuación.",
   "mobile.chat.queue.repliesWaitForAll": "{name} leerá las respuestas cuando todos los compañeros hayan terminado.",
   "mobile.chat.queue.repliesHide": "Ocultar esta lista",

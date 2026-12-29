@@ -200,6 +200,10 @@ export const messages = {
   "routine.calendar.upcoming": "การทำงานที่จะมาถึง",
   "routine.calendar.upcomingEmpty": "ไม่มีการทำงานที่จะมาถึง",
   "routine.calendar.dayEmpty": "ไม่มีการทำงานในวันนี้",
+  "routine.calendar.dayOnlyRepeating": "วันนี้มีเฉพาะงานประจำที่ทำซ้ำ",
+  "routine.calendar.repeating": "ทำซ้ำ",
+  "routine.calendar.failedToday": { other: "วันนี้ล้มเหลว {count} ครั้ง" },
+  "routine.calendar.less": "แสดงน้อยลง",
   "routine.calendar.emptyLead": "ตั้งค่าเพียงครั้งเดียว",
   "routine.calendar.emptyTitle": "ตื่นมาพบว่างาน{done}",
   "routine.calendar.emptyDone": "เสร็จแล้ว",
@@ -286,6 +290,8 @@ export const messages = {
   "routine.webhook.relayOffline": "โฮสต์ออฟไลน์อยู่ คำขอไปยังเอนด์พอยต์นี้จะล้มเหลวจนกว่าโฮสต์จะเชื่อมต่อ",
   "routine.webhook.hostRemoved":
     "OpenBot นี้ถูกนำออกจากบัญชีของคุณแล้ว เอนด์พอยต์นี้จึงใช้งานไม่ได้ เชื่อมต่ออีกครั้งเพื่อรับเอนด์พอยต์ใหม่ แล้วส่งให้ผู้ส่ง",
+  "routine.webhook.secretUnreadable":
+    "OpenBot อ่านรหัสลับสำหรับลงนามของงานประจำนี้ไม่ได้ จึงปฏิเสธทุกคำขอ สร้างรหัสลับใหม่ แล้วส่งรหัสลับใหม่ให้ผู้ส่ง",
   "routine.webhook.connectAgain": "เชื่อมต่ออีกครั้ง",
   "routine.webhook.connectAgainFailed": "เชื่อมต่อ OpenBot นี้อีกครั้งไม่สำเร็จ ลองอีกครั้ง",
   "routine.webhook.events": "เหตุการณ์",
@@ -361,6 +367,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "รอและทำงานหลังรีเซ็ต",
   "routine.settings.limitPolicy.skip": "ข้ามการทำงานครั้งนี้",
   "routine.settings.missedPolicy": "หาก OpenBot ปิดอยู่ในเวลาที่กำหนด",
+  "routine.settings.missedPolicyBusy": "หาก OpenBot ปิดอยู่หรือไม่ว่างในเวลาที่กำหนด",
   "routine.settings.missedPolicy.skip": "ข้ามการทำงานครั้งนี้",
   "routine.settings.missedPolicy.runOnce": "ทำงานหนึ่งครั้งเมื่อ OpenBot เปิด",
   "routine.settings.runInThread": "ทำงานในเธรดแยก",

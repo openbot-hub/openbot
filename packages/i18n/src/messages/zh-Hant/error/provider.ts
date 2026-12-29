@@ -32,6 +32,10 @@ export const messages = {
     "{provider} 未在此聊天中載入 OpenBot 工具，因此智慧體在這裡無法聯絡隊友、使用瀏覽器或附加檔案。開始新的聊天即可重新載入。",
   "error.provider.acpRefusesOpenBotTools":
     "{provider} 不接受 OpenBot 的工具，因此這個智慧體在沒有這些工具的情況下工作。它無法聯絡隊友、使用瀏覽器、附加檔案或使用你的 MCP 伺服器。",
+  "error.provider.acpToolsUnreached":
+    "{provider} 沒有連線到 OpenBot 的工具，因此此智慧體無法聯絡隊友、使用瀏覽器或附加檔案。請確認此智慧體可以透過 HTTP 使用 MCP 伺服器，然後開始新的聊天。",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider} 在 WSL 中執行，無法訪問 OpenBot 的工具，因此此智慧體無法聯絡隊友、使用瀏覽器或附加檔案。請開啟 WSL Settings，將 Networking mode 設為 Mirrored，重新啟動電腦，然後開始新的聊天。",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} 無法啟動 MCP 伺服器 {name}，因此回覆已停止。此伺服器位於你自己的 {provider} 設定中，而不在 OpenBot 中。請在那裡移除或修復該伺服器，然後開始新的聊天。",
   "error.provider.endpointsReadOnly":
@@ -245,6 +249,8 @@ export const messages = {
     "模型供應商「{provider}」拒絕了請求。OpenCode 已有該供應商的金鑰，因此原因可能是你的網路：部分供應商會遮蔽 VPN、代理或部分國家和地區。請關閉 VPN 或換用其他網路，然後重試。如果錯誤仍然出現，金鑰可能不正確：在終端中執行 `opencode auth login` 並重新輸入金鑰。",
   "error.provider.opencodeProviderKeyRefused":
     "模型供應商「{provider}」拒絕了 OpenCode 為其儲存的 API 金鑰。請在終端中執行 `opencode auth login`，並輸入該供應商的正確金鑰。然後重試。",
+  "error.provider.opencodeProviderRefusedReason":
+    "模型供應商「{provider}」拒絕了請求。請在該供應商處檢查方案、餘額和 API 金鑰，或選擇其他模型。原因：\n{detail}",
   "error.provider.opencodeFreeModelRefused":
     "OpenCode 拒絕了這個免費模型。部分免費模型並非在所有國家/地區都可用。請選擇其他帶「免費」標籤的模型，或在 OpenCode 設定中貼上 OpenCode Go 金鑰並選擇 OpenCode Go 模型。",
   "error.provider.customEndpointKeyRefused":
@@ -375,6 +381,8 @@ export const messages = {
   "error.provider.windowsBlocked": "Windows 安全設定（例如智慧應用控制）阻止了此供應商啟動。請使用其他供應商。",
   "error.provider.windowsBlockedStart":
     "執行 OpenBot 的電腦上的 Windows 或安全程式（例如智慧應用控制或防毒軟體）可能阻止了 {provider} 啟動。請重試。如果再次失敗，請使用其他供應商。",
+  "error.provider.processLimitStart":
+    "{provider} 無法啟動，因為執行 OpenBot 的電腦或伺服器現在無法啟動更多程序。請等待其他智慧體完成，然後重試。如果問題持續，請重新啟動 OpenBot，或提高該電腦或伺服器的程序上限。",
   "error.provider.windowsBlockedUpdate":
     "Windows 或此電腦上的安全程式（例如智慧應用控制或防毒軟體）阻止了 {provider} 新版本的一個檔案。OpenBot 會繼續使用目前版本。",
   "error.provider.opencodeDatabaseNewer":
@@ -445,6 +453,8 @@ export const messages = {
     "Gemini 拒絕了此請求，但沒有給出原因。OpenBot 已帶著聊天記錄開啟新的 Gemini 會話，請重試。如果仍然報錯，請換一個模型。",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini 無法讀取此聊天的已儲存記錄。OpenBot 已帶著聊天記錄開啟新的 Gemini 會話。請重新發送你的訊息。",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini 在回答前停止了，新的 Gemini 會話中也是如此。原因可能是 Gemini 在執行該助手的電腦上啟動的某個程式。請選擇其他模型或供應商，然後重新發送你的訊息。",
   "error.provider.acpTurnStuck":
     "{provider} 沒有結束上一輪，因此沒有接受這條訊息。OpenBot 已帶著聊天記錄開啟新的 {provider} 會話。請重新發送你的訊息。",
   "error.provider.antigravityLicenseRefused":
@@ -456,6 +466,8 @@ export const messages = {
   "error.provider.antigravityConnectionLost": "Gemini 與其代理的連線已斷開，已停止。請傳送一條訊息以繼續。",
   "error.provider.grokConnectionFailed": "Grok 無法連線到其服務。請檢查網路連線，然後重新發送訊息。",
   "error.provider.grokRefused": "Grok 模型拒絕了此請求。請修改請求，或為此智慧體選擇其他模型，然後重試。\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    "{provider} 在舊引擎上無法使用該助手的工具。編輯該自定義 ACP 助手，在命令引數末尾新增「--agent-engine=v3」，然後重新發送訊息。需要 Kiro CLI 2.36 或更高版本。",
   "error.provider.antigravityRemoteWindowsSignIn":
     "在 Windows 主機上，Gemini 會在主機本身開啟 Google 頁面。請在主機電腦上連線 Gemini。",
   "error.provider.cursorArchivePath": "Cursor 壓縮檔中有意外的檔案。",
@@ -669,6 +681,8 @@ export const messages = {
   "error.provider.geminiKeyRefused": "Gemini 拒絕了已儲存的 API 金鑰。請在「設定」中替換或移除該金鑰，然後重新連線。",
   "error.provider.geminiKeyRateLimited":
     "由於已儲存的 Gemini API 金鑰觸發速率限制或用盡配額，Gemini 拒絕了該請求。該金鑰正在代替你的 Google 方案使用。請等待幾分鐘或改用其他模型後重試。如需使用 Google 方案，請在設定中移除該金鑰。\n{detail}",
+  "error.provider.geminiKeyCreditsDepleted":
+    "已儲存的 Gemini API 金鑰額度已用完。該金鑰正在代替你的 Google 方案使用。請在 AI Studio 中為該金鑰新增額度，或在設定中移除該金鑰以使用 Google 方案。\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "已儲存的 Gemini API 金鑰沒有此模型的配額。該金鑰正在代替你的 Google 方案使用。請改用其他模型，或在設定中移除該金鑰以使用 Google 方案。\n{detail}",
   "error.provider.geminiAccountSettingsUnreadable":

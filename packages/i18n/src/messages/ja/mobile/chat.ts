@@ -570,6 +570,11 @@ export const messages = {
   "mobile.chat.outbox.expired": "このメッセージは24時間以上待っていました。今すぐ送信しますか？",
   "mobile.chat.outbox.sendNow": "今すぐ送信",
   "mobile.chat.outbox.cancelSend": "送信しない",
+  "mobile.chat.outbox.cancelTitle": "このメッセージを送信しませんか？",
+  "mobile.chat.outbox.cancelBody":
+    "メッセージとそのファイルをこのスマートフォンから削除します。その後、待機中のメッセージを送信できます。",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "このメッセージはすでにサーバーに届いている可能性があります。このスマートフォンからのみ削除します。その後、待機中のメッセージを送信できます。",
   "mobile.chat.outbox.menuHint": "このメッセージのオプションを表示します。",
   "mobile.chat.outbox.unconfirmed":
     "未確認です。チャットを確認してから、メッセージを長押しして編集またはキャンセルしてください。",
@@ -691,6 +696,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "依頼が終了しました",
   "mobile.chat.queue.providerRestart": "{provider} の再起動を待っています",
   "mobile.chat.queue.signIn": "{provider} へのサインインを待っています",
+  "mobile.chat.queue.serverBusy": "ホストの空きメモリを待っています",
+  "mobile.chat.queue.turnLimit": "ホストの空きスレッドを待っています",
+  "mobile.chat.queue.agentBusy": "このエージェントの他の作業を待っています",
+  "mobile.chat.queue.oneTurn": "エージェントの他のターンを待っています",
   "mobile.chat.queue.usageLimit": "使用量の上限に達しました",
   "mobile.chat.queue.usageLimitResets": "使用量の上限に達しました · {time} にリセット",
   "mobile.chat.providerSignIn.title": "{provider} にサインインしていません",
@@ -699,6 +708,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "作業中",
   "mobile.chat.queue.replyState.replied": "返信済み",
   "mobile.chat.queue.replyState.failed": "失敗",
+  "mobile.chat.queue.replyState.interrupted": "中断",
   "mobile.chat.queue.repliesReadNext": "次に {name} が返信を読みます。",
   "mobile.chat.queue.repliesWaitForAll": "すべてのチームメイトが終わると、{name} が返信を読みます。",
   "mobile.chat.queue.repliesHide": "この一覧を非表示",

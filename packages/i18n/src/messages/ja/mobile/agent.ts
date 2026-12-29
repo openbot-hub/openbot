@@ -237,6 +237,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "署名シークレット",
   "mobile.agent.webhook.secretHidden": "署名シークレット (非表示)",
   "mobile.agent.webhook.secretOnce": "このシークレットを今すぐコピーしてください。再表示されません。",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot はこのルーティンの署名シークレットを読み取れないため、すべてのリクエストを拒否しています。シークレットを再生成し、新しいシークレットを送信元に設定してください。",
   "mobile.agent.webhook.copySecret": "シークレットをコピー",
   "mobile.agent.webhook.secretUrl": "シークレット付き URL",
   "mobile.agent.webhook.copySecretUrl": "シークレット付き URL をコピー",
@@ -315,6 +317,7 @@ export const messages = {
   "mobile.agent.record.minute": "分",
   "mobile.agent.record.timeZone": "タイムゾーン",
   "mobile.agent.record.missedPolicy": "予定時刻にサーバーがオフだった場合",
+  "mobile.agent.record.missedPolicyBusy": "予定時刻にサーバーがオフか処理中だった場合",
   "mobile.agent.record.missedPolicy.skip": "この実行をスキップ",
   "mobile.agent.record.missedPolicy.runOnce": "サーバーが戻ったときに 1 回実行",
   "mobile.agent.record.checkScript": "チェックスクリプト",
@@ -494,6 +497,7 @@ export const messages = {
   "mobile.agent.autoContinue.label": "未完了の作業を続ける",
   "mobile.agent.autoContinue.footer":
     "返信のあと、OpenBotが依頼の完了を確認し、エージェントを再開することがあります。オフにすると、エージェントは返信後に停止します。",
+  "mobile.agent.compactionSize.provider": "プロバイダーと同じ",
   "mobile.agent.planCard.label": "長いタスクの前に計画を表示",
   "mobile.agent.planCard.footer":
     "長いタスクの前に、エージェントが計画を表示します。10 秒後、または開始を押すと始まります。",

@@ -608,6 +608,15 @@ function execute(thread, params, reply) {
       item({ type: "agentMessage", id: randomUUID(), phase: "final_answer", text: '{"title":"Finish the task"}' });
       return finish("completed");
     }
+    if (current.includes("codex-silent")) return finish("failed");
+    if (current.includes("codex-result-blocked")) {
+      turn.error = { message: "This request was blocked for safety reasons.", codexErrorInfo: "cyberPolicy" };
+      return finish("failed");
+    }
+    if (current.includes("codex-result-error")) {
+      turn.error = { message: "stream disconnected before completion: error sending request for url" };
+      return finish("failed");
+    }
     if (limited && !current.includes("usage-empty")) {
       log(${JSON.stringify(workLog)}, { step: "checkpoint", caseId });
       item({
@@ -2308,6 +2317,83 @@ try {
       return { outcome, backups, checkpoint: mode };
     });
   }
+
+  for (const failure of ["codex-silent", "codex-result-error"]) {
+    await check(`a first backup that fails with ${failure} before work moves to the next backup`, async () => {
+      writeFileSync(usageWindowFile, String(Math.floor(Date.now() / 1000) - 3600));
+      failing([]);
+      await restart();
+      const agent = await createReady(`Chain-${failure}`);
+      await runCauseEffect(
+        service.updateAgent({
+          agentId: agent.id,
+          backupModels: {
+            automatic: true,
+            order: [
+              { provider: "codex", model: CODEX_MODEL },
+              { provider: "claude", model: BACKUP },
+            ],
+          },
+        }),
+      );
+      const since = events.length;
+      const beforeCodex = readJsonLines<CodexTurn>(codexLog).length;
+      const beforeClaude = turns().length;
+      const outcome = await send(agent.id, `usage-chain-empty ${failure} case:${failure.replace("codex-", "")}`);
+      assert.equal(outcome.status, "completed", `The second backup answers: ${outcome.error}`);
+      assert.deepEqual(
+        readJsonLines<CodexTurn>(codexLog)
+          .slice(beforeCodex)
+          .map((turn) => turn.model),
+        [CODEX_MODEL],
+        "The failing first backup runs once.",
+      );
+      assert.deepEqual(
+        turns()
+          .slice(beforeClaude)
+          .map((turn) => turn.model),
+        [PRIMARY, BACKUP],
+        "The limited model and then the second backup run.",
+      );
+      assert.equal(agentOf(agent.id).provider, "claude");
+      assert.equal(agentOf(agent.id).model, BACKUP, "The agent moves on to the second backup.");
+      assert.deepEqual(errorsFor(agent.id, since), [], "A recovered failure shows no error.");
+      const switches = await markers(agent.id, "model-switch:provider-error");
+      assert.equal(switches.length, 1, "The chat shows the move to the second backup.");
+      writeFileSync(usageWindowFile, "");
+      return { switches, models: [CODEX_MODEL, BACKUP] };
+    });
+  }
+
+  await check("a safety block that Codex gives only in the turn result does not reach the backup", async () => {
+    await restart();
+    const agent = await createCodex("Codex blocked", automaticBackups);
+    const before = turns().length;
+    const outcome = await send(agent.id, "codex-result-blocked");
+    assert.equal(outcome.status, "failed", "The blocked message fails.");
+    assert.equal(agentOf(agent.id).provider, "codex", "The agent stays on its model.");
+    const later = await send(agent.id, "a later message");
+    assert.equal(later.status, "completed", `The next message runs on the same model: ${later.error}`);
+    assert.deepEqual(modelsSince(before), [], "No backup model gets the blocked prompt.");
+    return { error: outcome.error };
+  });
+
+  await check("a silent Codex failure with no ready backup keeps its stop notice", async () => {
+    writeFileSync(usageWindowFile, String(Math.floor(Date.now() / 1000) - 3600));
+    await restart();
+    const agent = await createCodex("Codex silent alone");
+    const outcome = await send(agent.id, "codex-silent with no backup");
+    assert.equal(outcome.status, "failed", "The message fails when no backup can take it.");
+    assert.equal(agentOf(agent.id).provider, "codex", "The agent stays on its model.");
+    const notices = await markers(agent.id, "turn-failure-notice");
+    assert.deepEqual(
+      notices,
+      [sourceText("error.provider.acpRefusedNoReason", { provider: "ChatGPT" })],
+      "The chat says that the model stopped without an answer.",
+    );
+    writeFileSync(usageWindowFile, "");
+    return { notices };
+  });
 
   await check("a Codex model at capacity moves to the backup model without waiting for its retries", async () => {
     await restart();
@@ -6319,6 +6405,122 @@ try {
       await restart();
     }
   });
+
+  for (const { title, name, ends } of [
+    {
+      title: "a model from the usage-limit card does not hold messages after the limit ends",
+      name: "Card Limit Ends",
+      ends: "limit",
+    },
+    {
+      title: "a model from the usage-limit card starts after a restart and the agent can go back later",
+      name: "Card Restart",
+      ends: "restart",
+    },
+  ] as const)
+    await check(title, async () => {
+      failing([]);
+      await deleteAgentsWithWaitingWork();
+      await restart();
+      await rm(heldTurnFile, { force: true });
+      try {
+        const agent = await createCodex(name, { automatic: false, order: [] });
+        const caseId = name.replaceAll(" ", "-").toLowerCase();
+        const statusOf = (channelId: string) => {
+          const id = service.channels.store.assignments(channelId).at(-1)?.deliveryId;
+          return id ? mailbox.getDelivery(id)?.delivery.status : undefined;
+        };
+        const older = await assignChannelWork(agent.id, `${name} older`, `held-turn case:${caseId}-older`);
+        await waitFor("the older channel task to run", () => statusOf(older) === "running");
+        const newer = await assignChannelWork(agent.id, `${name} newer`, `usage-partial case:${caseId}`);
+        await waitFor("the agent to reach its limit", () =>
+          service.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === agent.id),
+        );
+        const input = { provider: "claude", model: PRIMARY, reasoningEffort: "medium", leaveUsageLimit: true } as const;
+        await runCauseEffect(service.updateAgent({ agentId: agent.id, ...input }));
+        assert.equal(agentOf(agent.id).pendingRuntime?.provider, "claude", "The change waits.");
+
+        if (ends === "limit") {
+          await runCauseEffect(service.resetProviderUsage("codex", DEFAULT_PROVIDER_ACCOUNT_ID));
+          await completedChannelTask(newer);
+          assert.equal(statusOf(older), "running", "The held work does not wait for the older task.");
+          assert.equal(agentOf(agent.id).pendingRuntime, undefined, "The change ends with the limit.");
+          assert.equal(agentOf(agent.id).provider, "codex", "The agent keeps its own model.");
+        } else {
+          await restart();
+          await waitFor("the change to apply after the restart", () => agentOf(agent.id).provider === "claude");
+          assert.equal(agentOf(agent.id).usageLimitReturn?.model, CODEX_MODEL, "The agent can go back.");
+        }
+        return { ends, provider: agentOf(agent.id).provider };
+      } finally {
+        writeFileSync(heldTurnFile, "release");
+        await deleteAgentsWithWaitingWork();
+        await restart();
+      }
+    });
+
+  for (const { title, name, input, returns } of [
+    {
+      title: "a model change behind a channel task gives its own reason, not the usage limit",
+      name: "Channel Changer",
+      input: { provider: "claude", model: PRIMARY },
+      returns: undefined,
+    },
+    {
+      title: "a model from the usage-limit card waits for a channel task and the agent can go back later",
+      name: "Channel Card",
+      input: { provider: "claude", model: PRIMARY, leaveUsageLimit: true },
+      returns: CODEX_MODEL,
+    },
+  ] as const)
+    await check(title, async () => {
+      failing([]);
+      await deleteAgentsWithWaitingWork();
+      await restart();
+      await rm(heldTurnFile, { force: true });
+      try {
+        await createCodex(`${name} Lead`);
+        const callTool = codexTools;
+        assert.ok(callTool, "The Codex agent ran a turn.");
+        const agent = await createCodex(name, { automatic: false, order: [] });
+        const caseId = name.replace(" ", "-").toLowerCase();
+        const delivery = (channelId: string) => {
+          const id = service.channels.store.assignments(channelId).at(-1)?.deliveryId;
+          return id ? mailbox.getDelivery(id)?.delivery : undefined;
+        };
+        const older = await assignChannelWork(agent.id, `${name} older`, `held-turn case:${caseId}-older`);
+        await waitFor("the older channel task to run", () => delivery(older)?.status === "running");
+        const newer = await assignChannelWork(agent.id, `${name} newer`, `usage-partial case:${caseId}`);
+        const waiting = await waitFor("the newer channel task to wait for the limit", () => {
+          const queued = delivery(newer);
+          return queued && service.queuedWait(queued.id)?.reason === "usage-limit" ? queued.id : null;
+        });
+
+        await runCauseEffect(service.updateAgent({ agentId: agent.id, ...input, reasoningEffort: "medium" }));
+        assert.equal(agentOf(agent.id).provider, "codex", "The older task keeps its provider.");
+        assert.equal(agentOf(agent.id).pendingRuntime?.provider, "claude", "The change waits.");
+        assert.deepEqual(service.queuedWait(waiting), { reason: "model-change", endsAt: null });
+        const { deliveries } = await callTool("send_message", {
+          recipientAgentIds: [agent.id],
+          text: "work behind the channel task",
+          expectsReply: false,
+        });
+        assert.equal(deliveries[0]?.queuedBecause, "model-change", "The sender gets the same reason.");
+        assert.equal(delivery(older)?.status, "running", "The older task still runs.");
+
+        writeFileSync(heldTurnFile, "release");
+        const task = await completedChannelTask(newer);
+        assert.equal(delivery(older)?.status, "completed", "The older task ended.");
+        assert.equal(agentOf(agent.id).provider, "claude", "The change applied.");
+        assert.equal(agentOf(agent.id).pendingRuntime, undefined);
+        assert.equal(agentOf(agent.id).usageLimitReturn?.model, returns);
+        return { state: task.state, returns: returns ?? null };
+      } finally {
+        writeFileSync(heldTurnFile, "release");
+        await deleteAgentsWithWaitingWork();
+        await restart();
+      }
+    });
 
   failing([]);
   const idleAgents = service

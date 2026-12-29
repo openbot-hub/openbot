@@ -12,6 +12,7 @@ import { type McpLinkResult, parseMcpLinkRequest } from "@openbot/contracts/open
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { AGENT_BACKGROUND_WORK_CAPABILITY } from "@openbot/contracts/team-protocol/agent-background-work-v1";
+import { AGENT_CHANNEL_TURNS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-channel-turns-v1";
 import { AGENT_PENDING_RUNTIME_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pending-runtime-v1";
 import { AGENT_PLAN_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-plan-steps-v1";
 import { AGENT_TASK_CONVERSATION_CHANGES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-conversation-changes-v1";
@@ -49,6 +50,7 @@ import {
   CHANNEL_TASK_WAITS_CAPABILITY,
   CHANNEL_TASK_WAITS_V2_CAPABILITY,
   CHANNEL_TASK_WAITS_V3_CAPABILITY,
+  CHANNEL_TASK_WAITS_V4_CAPABILITY,
   CONVERSATION_DELTA_ITEM_TYPE_CAPABILITY,
   encodeTeamCapabilitiesV10,
   expandTeamCapabilitiesV10,
@@ -110,7 +112,12 @@ import {
 } from "@openbot/contracts/team-protocol/provider-account-usage-v1";
 import { PROVIDER_MANY_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v1";
 import { PROVIDER_MANY_ACCOUNTS_V2_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v2";
-import { QUEUE_HOLD_CAPABILITY, QUEUE_HOLD_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/queue-hold-v1";
+import {
+  QUEUE_HOLD_CAPABILITY,
+  QUEUE_HOLD_SIGN_IN_CAPABILITY,
+  QUEUE_HOLD_WORK_CAPABILITY,
+} from "@openbot/contracts/team-protocol/queue-hold-v1";
+import { QUEUE_REQUEST_OUTCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-request-outcome-v1";
 import { QUEUE_WELCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import {
   decodeRemoteDesktopSignalBinary,
@@ -241,7 +248,7 @@ const logger = createOpenBotLogger("team-webrtc-host-peer");
 const MAXIMUM_BUFFERED_EVENTS = 2_000;
 const MAXIMUM_PENDING_SYNC_CONTROLS = 256;
 const INLINE_COMPATIBILITY_REQUEST_ID = "auth-compatibility";
-const MAXIMUM_BUFFERED_EVENT_CHARACTERS = 32 * 1024 * 1024;
+const MAXIMUM_BUFFERED_EVENT_CHARACTERS = 8 * 1024 * 1024;
 const MAXIMUM_KEPT_RESPONSES = 1_000;
 const INLINE_FILE_BODY_PEER_BUDGET_BYTES = 2 * 1024 * 1024;
 const MAXIMUM_KEPT_RESPONSE_CHARACTERS = 4 * 1024 * 1024;
@@ -469,6 +476,7 @@ export class TeamWebRtcHostPeer {
     this.#bridge.off("pathLost", this.#onPathLost);
     this.#bridge.off("pathRestored", this.#onPathRestored);
     yield* this.#closeLocalSession(false, dropped);
+    this.#clearEvents();
     this.#forgetResponses();
     this.#peerId = null;
     this.#pendingConnection = null;
@@ -1228,6 +1236,7 @@ export class TeamWebRtcHostPeer {
             channelTaskWaits: peerCapabilities.has(CHANNEL_TASK_WAITS_CAPABILITY),
             channelTaskWaitsV2: peerCapabilities.has(CHANNEL_TASK_WAITS_V2_CAPABILITY),
             channelTaskWaitsV3: peerCapabilities.has(CHANNEL_TASK_WAITS_V3_CAPABILITY),
+            channelTaskWaitsV4: peerCapabilities.has(CHANNEL_TASK_WAITS_V4_CAPABILITY),
             channelTaskStarts: peerCapabilities.has(CHANNEL_TASK_STARTS_CAPABILITY),
             channelStoppedWork: peerCapabilities.has(CHANNEL_STOPPED_WORK_CAPABILITY),
             mcpManyServers: peerCapabilities.has(MCP_MANY_SERVERS_CAPABILITY),
@@ -1254,7 +1263,9 @@ export class TeamWebRtcHostPeer {
             agentSetupGuide: peerCapabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
             queueHold: peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
             queueHoldSignIn: peerCapabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
+            queueHoldWork: peerCapabilities.has(QUEUE_HOLD_WORK_CAPABILITY),
             queueWelcome: peerCapabilities.has(QUEUE_WELCOME_CAPABILITY),
+            queueRequestOutcome: peerCapabilities.has(QUEUE_REQUEST_OUTCOME_CAPABILITY),
           };
           const encoded = yield* remoteDecode(() =>
             withBlockExtensions(
@@ -1351,6 +1362,7 @@ export class TeamWebRtcHostPeer {
               planSteps: this.#peerCapabilities.has(AGENT_PLAN_STEPS_CAPABILITY),
               workingAgents: this.#peerCapabilities.has(AGENT_WORKING_LIST_CAPABILITY),
               silentTurns: this.#peerCapabilities.has(WORK_RECOVERY_CAPABILITY),
+              channelTurns: this.#peerCapabilities.has(AGENT_CHANNEL_TURNS_CAPABILITY),
               usageTertiary: this.#peerCapabilities.has(TEAM_USAGE_TERTIARY_CAPABILITY),
               usageGroups: this.#peerCapabilities.has(TEAM_USAGE_GROUPS_CAPABILITY),
               usageReadFailed: this.#peerCapabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY),
@@ -1360,6 +1372,7 @@ export class TeamWebRtcHostPeer {
               agentSetupGuide: this.#peerCapabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
               queueHold: this.#peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
               queueHoldSignIn: this.#peerCapabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
+              queueHoldWork: this.#peerCapabilities.has(QUEUE_HOLD_WORK_CAPABILITY),
               queueWelcome: this.#peerCapabilities.has(QUEUE_WELCOME_CAPABILITY),
               errorLink: this.#peerCapabilities.has(AGENT_ERROR_LINK_CAPABILITY),
               turnRetry: this.#peerCapabilities.has(AGENT_TURN_RETRY_CAPABILITY),
@@ -1678,6 +1691,10 @@ export class TeamWebRtcHostPeer {
     this.#eventsReconnectAttempts = 0;
     this.#eventsSocket?.close();
     this.#eventsSocket = null;
+    this.#clearEvents();
+    this.#forgetResponses();
+    this.#pendingSyncControls = [];
+    this.#eventResetPending = false;
     if (this.#localSessionId) {
       this.#store.closeRemoteSession(this.#localSessionId, dropped);
     }

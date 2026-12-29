@@ -29,7 +29,7 @@ export interface ConversationHeaderProps {
 export interface ConversationHeaderPendingModel {
   running: string;
   next: string;
-  waitsFor?: "threads" | "backgroundWork" | undefined;
+  waitsFor?: "otherWork" | "backgroundWork" | undefined;
   onKeepRunning?: (() => void) | undefined;
 }
 
@@ -46,9 +46,9 @@ function PendingModelBadge(props: { change: ConversationHeaderPendingModel }) {
 }
 
 const MODEL_WAIT_TEXT = {
-  threads: {
-    label: "conversation.header.modelAfterThreads",
-    detail: "conversation.header.modelAfterThreadsDetail",
+  otherWork: {
+    label: "conversation.header.modelAfterWork",
+    detail: "conversation.header.modelAfterWorkDetail",
   },
   backgroundWork: {
     label: "conversation.header.modelAfterBackground",

@@ -132,6 +132,10 @@ function isRequesterId(value: string): boolean {
   return isIdentifier(value) && REQUESTER_ID_PATTERN.test(value);
 }
 
+export function isAgentBackdropScene(html: string): boolean {
+  return new RegExp(REQUESTERS_META_SOURCE, "iu").test(html);
+}
+
 export function chatBackdropRequesters(html: string): string[] {
   const tag = new RegExp(REQUESTERS_META_SOURCE, "iu").exec(html)?.[0];
   const content = tag ? META_CONTENT_PATTERN.exec(tag) : null;
@@ -665,10 +669,11 @@ if(!event.defaultPrevented&&src)send({method:"${CHAT_VISUAL_OPEN_IMAGE}",params:
 });
 const framed=parentWindow!==window,nativeOpen=window.open;
 const resolved=(address)=>{try{return new URL(address,document.baseURI);}catch{return null;}};
+const pageFolder=location.protocol==="openbot-visual:"?location.pathname.split("/").slice(2,-1).map((name)=>name+"/").join(""):"";
 const isWeb=(url)=>url!==null&&(url.protocol==="http:"||url.protocol==="https:");
 const sendAddress=(url,path)=>{
 if(isWeb(url))send({id:nextId++,method:"${CHAT_VISUAL_OPEN_LINK}",params:{url:url.href}});
-else if(!${NOT_FILE_LINK}.test(path))send({id:nextId++,method:"${CHAT_VISUAL_OPEN_FILE}",params:{path}});
+else if(!${NOT_FILE_LINK}.test(path))send({id:nextId++,method:"${CHAT_VISUAL_OPEN_FILE}",params:{path:pageFolder+path}});
 };
 const jump=(fragment)=>{
 const target=document.getElementById(decodeURIComponent(fragment.slice(1)));

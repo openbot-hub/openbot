@@ -4,6 +4,7 @@ import type {
   AgentBackupModelSettings,
   AgentBackupModels,
   AgentBuiltinMemorySettings,
+  AgentCompactionSizeSettings,
   AgentFastModeSettings,
   AgentHostSettings,
   AgentNewChatSettings,
@@ -19,6 +20,7 @@ import { AGENT_ADMIN_CAPABILITY } from "@openbot/contracts/team-protocol/agent-a
 import { AGENT_AUTO_CONTINUE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-auto-continue-v1";
 import { AGENT_BACKUP_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
+import { AGENT_COMPACTION_SIZE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_HOST_SETTINGS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-host-settings-v1";
 import { AGENT_NEW_CHAT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-new-chat-v1";
@@ -46,6 +48,8 @@ export type RemoteAgentAdminCalls = Pick<
   | "updateAgentPlanCard"
   | "getAgentAutoContinue"
   | "updateAgentAutoContinue"
+  | "getAgentCompactionSize"
+  | "updateAgentCompactionSize"
   | "getAgentBuiltinMemory"
   | "updateAgentBuiltinMemory"
   | "getAgentFastMode"
@@ -68,6 +72,7 @@ interface CachedAgentAdmin {
   newChat?: AgentNewChatSettings;
   planCard?: AgentPlanCardSettings;
   autoContinue?: AgentAutoContinueSettings;
+  compactionSize?: AgentCompactionSizeSettings;
   builtinMemory?: AgentBuiltinMemorySettings;
   fastMode?: AgentFastModeSettings;
 }
@@ -85,6 +90,7 @@ interface RemoteAdminSelection {
   newChat: boolean;
   planCard: boolean;
   autoContinue: boolean;
+  compactionSize: boolean;
   builtinMemory: boolean;
   fastMode: boolean;
 }
@@ -103,6 +109,7 @@ function sameSelection(left: RemoteAdminSelection | null, right: RemoteAdminSele
     left.newChat === right.newChat &&
     left.planCard === right.planCard &&
     left.autoContinue === right.autoContinue &&
+    left.compactionSize === right.compactionSize &&
     left.builtinMemory === right.builtinMemory &&
     left.fastMode === right.fastMode
   );
@@ -140,6 +147,7 @@ export function createRemoteAgentAdmin(
         newChat: serverCanAdminister(server, AGENT_NEW_CHAT_CAPABILITY),
         planCard: serverCanAdminister(server, AGENT_PLAN_CARD_CAPABILITY),
         autoContinue: serverCanAdminister(server, AGENT_AUTO_CONTINUE_CAPABILITY),
+        compactionSize: serverCanAdminister(server, AGENT_COMPACTION_SIZE_CAPABILITY),
         builtinMemory: serverCanAdminister(server, AGENT_BUILTIN_MEMORY_CAPABILITY),
         fastMode: serverHasFastMode(server),
       };
@@ -199,6 +207,7 @@ export function createRemoteAgentAdmin(
   let newChatReadGeneration = 0;
   let planCardReadGeneration = 0;
   let autoContinueReadGeneration = 0;
+  let compactionSizeReadGeneration = 0;
   let builtinMemoryReadGeneration = 0;
   let fastModeReadGeneration = 0;
 
@@ -233,6 +242,7 @@ export function createRemoteAgentAdmin(
     const newChatGen = ++newChatReadGeneration;
     const planCardGen = ++planCardReadGeneration;
     const autoContinueGen = ++autoContinueReadGeneration;
+    const compactionSizeGen = ++compactionSizeReadGeneration;
     const builtinMemoryGen = ++builtinMemoryReadGeneration;
     const fastModeGen = ++fastModeReadGeneration;
 
@@ -242,6 +252,7 @@ export function createRemoteAgentAdmin(
     const needNewChat = current.newChat;
     const needPlanCard = current.planCard;
     const needAutoContinue = current.autoContinue;
+    const needCompactionSize = current.compactionSize;
     const needBuiltinMemory = current.builtinMemory && !(versionMatches && cached.builtinMemory !== undefined);
     const needFastMode = current.fastMode && !(versionMatches && cached.fastMode !== undefined);
 
@@ -252,6 +263,7 @@ export function createRemoteAgentAdmin(
       !needNewChat &&
       !needPlanCard &&
       !needAutoContinue &&
+      !needCompactionSize &&
       !needBuiltinMemory &&
       !needFastMode
     )
@@ -267,60 +279,77 @@ export function createRemoteAgentAdmin(
       settled(needNewChat ? api.getAgentNewChat(agentId, serverId) : null),
       settled(needPlanCard ? api.getAgentPlanCard(agentId, serverId) : null),
       settled(needAutoContinue ? api.getAgentAutoContinue(agentId, serverId) : null),
+      settled(needCompactionSize ? api.getAgentCompactionSize(agentId, serverId) : null),
       settled(needBuiltinMemory ? api.getAgentBuiltinMemory(agentId, serverId) : null),
       settled(needFastMode ? api.getAgentFastMode(agentId, serverId) : null),
-    ]).then(([settings, hostSettings, backupModels, newChat, planCard, autoContinue, builtinMemory, fastMode]) => {
-      if (generation !== readGeneration) return;
-      const prior = cache.get(requestKey);
-      const sameConnection = prior !== undefined && prior.connectionKey === connectionKey;
-      const versionComplete =
-        (!needBackup || backupModels !== null || backupGen !== backupReadGeneration) &&
-        (!needBuiltinMemory || builtinMemory !== null || builtinMemoryGen !== builtinMemoryReadGeneration) &&
-        (!needFastMode || fastMode !== null || fastModeGen !== fastModeReadGeneration);
-      const nextUpdatedAt = versionComplete
-        ? updatedAt
-        : sameConnection && prior.updatedAt !== updatedAt
-          ? prior.updatedAt
-          : undefined;
-      const entry: CachedAgentAdmin = sameConnection
-        ? { ...prior, updatedAt: nextUpdatedAt }
-        : { serverId, connectionKey, updatedAt: nextUpdatedAt };
-      let changed = false;
-      if (settings !== null && adminGen === adminReadGeneration) {
-        if (!sameJson(entry.settings, settings)) changed = true;
-        entry.settings = settings;
-      }
-      if (hostSettings !== null && hostGen === hostReadGeneration) {
-        if (!sameJson(entry.hostSettings, hostSettings)) changed = true;
-        entry.hostSettings = hostSettings;
-      }
-      if (backupModels !== null && backupGen === backupReadGeneration) {
-        if (!sameJson(entry.backupModels, backupModels)) changed = true;
-        entry.backupModels = backupModels;
-      }
-      if (newChat !== null && newChatGen === newChatReadGeneration) {
-        if (!sameJson(entry.newChat, newChat)) changed = true;
-        entry.newChat = newChat;
-      }
-      if (planCard !== null && planCardGen === planCardReadGeneration) {
-        if (!sameJson(entry.planCard, planCard)) changed = true;
-        entry.planCard = planCard;
-      }
-      if (autoContinue !== null && autoContinueGen === autoContinueReadGeneration) {
-        if (!sameJson(entry.autoContinue, autoContinue)) changed = true;
-        entry.autoContinue = autoContinue;
-      }
-      if (builtinMemory !== null && builtinMemoryGen === builtinMemoryReadGeneration) {
-        if (!sameJson(entry.builtinMemory, builtinMemory)) changed = true;
-        entry.builtinMemory = builtinMemory;
-      }
-      if (fastMode !== null && fastModeGen === fastModeReadGeneration) {
-        if (!sameJson(entry.fastMode, fastMode)) changed = true;
-        entry.fastMode = fastMode;
-      }
-      touchCache(requestKey, entry);
-      if (changed) bumpCache();
-    });
+    ]).then(
+      ([
+        settings,
+        hostSettings,
+        backupModels,
+        newChat,
+        planCard,
+        autoContinue,
+        compactionSize,
+        builtinMemory,
+        fastMode,
+      ]) => {
+        if (generation !== readGeneration) return;
+        const prior = cache.get(requestKey);
+        const sameConnection = prior !== undefined && prior.connectionKey === connectionKey;
+        const versionComplete =
+          (!needBackup || backupModels !== null || backupGen !== backupReadGeneration) &&
+          (!needBuiltinMemory || builtinMemory !== null || builtinMemoryGen !== builtinMemoryReadGeneration) &&
+          (!needFastMode || fastMode !== null || fastModeGen !== fastModeReadGeneration);
+        const nextUpdatedAt = versionComplete
+          ? updatedAt
+          : sameConnection && prior.updatedAt !== updatedAt
+            ? prior.updatedAt
+            : undefined;
+        const entry: CachedAgentAdmin = sameConnection
+          ? { ...prior, updatedAt: nextUpdatedAt }
+          : { serverId, connectionKey, updatedAt: nextUpdatedAt };
+        let changed = false;
+        if (settings !== null && adminGen === adminReadGeneration) {
+          if (!sameJson(entry.settings, settings)) changed = true;
+          entry.settings = settings;
+        }
+        if (hostSettings !== null && hostGen === hostReadGeneration) {
+          if (!sameJson(entry.hostSettings, hostSettings)) changed = true;
+          entry.hostSettings = hostSettings;
+        }
+        if (backupModels !== null && backupGen === backupReadGeneration) {
+          if (!sameJson(entry.backupModels, backupModels)) changed = true;
+          entry.backupModels = backupModels;
+        }
+        if (newChat !== null && newChatGen === newChatReadGeneration) {
+          if (!sameJson(entry.newChat, newChat)) changed = true;
+          entry.newChat = newChat;
+        }
+        if (planCard !== null && planCardGen === planCardReadGeneration) {
+          if (!sameJson(entry.planCard, planCard)) changed = true;
+          entry.planCard = planCard;
+        }
+        if (autoContinue !== null && autoContinueGen === autoContinueReadGeneration) {
+          if (!sameJson(entry.autoContinue, autoContinue)) changed = true;
+          entry.autoContinue = autoContinue;
+        }
+        if (compactionSize !== null && compactionSizeGen === compactionSizeReadGeneration) {
+          if (!sameJson(entry.compactionSize, compactionSize)) changed = true;
+          entry.compactionSize = compactionSize;
+        }
+        if (builtinMemory !== null && builtinMemoryGen === builtinMemoryReadGeneration) {
+          if (!sameJson(entry.builtinMemory, builtinMemory)) changed = true;
+          entry.builtinMemory = builtinMemory;
+        }
+        if (fastMode !== null && fastModeGen === fastModeReadGeneration) {
+          if (!sameJson(entry.fastMode, fastMode)) changed = true;
+          entry.fastMode = fastMode;
+        }
+        touchCache(requestKey, entry);
+        if (changed) bumpCache();
+      },
+    );
   });
 
   return {
@@ -392,6 +421,16 @@ export function createRemoteAgentAdmin(
       if (selection()?.requestKey === JSON.stringify([server.id, agentId])) autoContinueReadGeneration += 1;
       updateCachedField(server.id, agentId, "autoContinue", settings);
     },
+    compactChatsAt: (): number | null | undefined =>
+      selection()?.compactionSize ? activeEntry()?.compactionSize?.compactChatsAt : undefined,
+    async updateCompactionSize(agentId: string, compactChatsAt: number | null): Promise<void> {
+      const server = target()?.server;
+      if (server?.kind !== "remote" || !serverCanAdminister(server, AGENT_COMPACTION_SIZE_CAPABILITY))
+        throw new Error(currentText().t("agent.error.adminOnly"));
+      const settings = await calls().updateAgentCompactionSize({ agentId, compactChatsAt }, server.id);
+      if (selection()?.requestKey === JSON.stringify([server.id, agentId])) compactionSizeReadGeneration += 1;
+      updateCachedField(server.id, agentId, "compactionSize", settings);
+    },
     memory: (): boolean | undefined => (selection()?.builtinMemory ? activeEntry()?.builtinMemory?.memory : undefined),
     async updateBuiltinMemory(agentId: string, memory: boolean): Promise<void> {
       const server = target()?.server;
@@ -439,6 +478,7 @@ export async function updateRemoteAgent(
     | "updateNewChat"
     | "updatePlanCard"
     | "updateAutoContinue"
+    | "updateCompactionSize"
     | "updateBuiltinMemory"
     | "updateFastMode"
   >,
@@ -454,6 +494,7 @@ export async function updateRemoteAgent(
     allowNewChat,
     quickAcknowledgement,
     autoContinue,
+    compactChatsAt,
     memory,
     fastMode,
     ultrafast,
@@ -475,6 +516,7 @@ export async function updateRemoteAgent(
   if (allowNewChat !== undefined) await admin.updateNewChat(agentId, allowNewChat);
   if (quickAcknowledgement !== undefined) await admin.updatePlanCard(agentId, quickAcknowledgement);
   if (autoContinue !== undefined) await admin.updateAutoContinue(agentId, autoContinue);
+  if (compactChatsAt !== undefined) await admin.updateCompactionSize(agentId, compactChatsAt);
   if (memory !== undefined) await admin.updateBuiltinMemory(agentId, memory);
   if (fastMode !== undefined) await admin.updateFastMode(agentId, fastMode, ultrafast === true);
   if (Object.keys(fields).length) await updateProfile({ agentId, ...fields });
@@ -490,6 +532,7 @@ export function agentWithAdminSettings(agent: AgentProfile, admin: RemoteAgentAd
   const usageLimitReturn = admin.usageLimitReturn();
   const quickAcknowledgement = admin.quickAcknowledgement();
   const autoContinue = admin.autoContinue();
+  const compactChatsAt = admin.compactChatsAt();
   const memory = admin.memory();
   const fastMode = admin.fastMode();
   const ultrafast = admin.ultrafast();
@@ -504,6 +547,7 @@ export function agentWithAdminSettings(agent: AgentProfile, admin: RemoteAgentAd
     ...(usageLimitReturn ? { usageLimitReturn } : {}),
     ...(quickAcknowledgement === undefined ? {} : { quickAcknowledgement }),
     ...(autoContinue === undefined ? {} : { autoContinue }),
+    ...(typeof compactChatsAt === "number" ? { compactChatsAt } : {}),
     ...(memory === undefined ? {} : { memory }),
     ...(typeof fastMode === "boolean" ? { fastMode, ultrafast } : {}),
     ...(computerUse === undefined ? {} : { computerUse }),

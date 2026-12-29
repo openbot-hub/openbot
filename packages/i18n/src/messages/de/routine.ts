@@ -241,6 +241,10 @@ export const messages = {
   "routine.calendar.upcoming": "Anstehende Ausführungen",
   "routine.calendar.upcomingEmpty": "Keine anstehenden Ausführungen.",
   "routine.calendar.dayEmpty": "Keine Ausführungen an diesem Tag.",
+  "routine.calendar.dayOnlyRepeating": "An diesem Tag laufen nur wiederkehrende Routinen.",
+  "routine.calendar.repeating": "Wiederkehrend",
+  "routine.calendar.failedToday": { one: "{count} heute fehlgeschlagen", other: "{count} heute fehlgeschlagen" },
+  "routine.calendar.less": "Weniger",
   "routine.calendar.emptyLead": "Einmal einrichten.",
   "routine.calendar.emptyTitle": "Morgens ist alles {done}.",
   "routine.calendar.emptyDone": "erledigt",
@@ -325,6 +329,8 @@ export const messages = {
     "Der Host ist offline. Anfragen an diesen Endpunkt schlagen fehl, bis er sich verbindet.",
   "routine.webhook.hostRemoved":
     "Dieser OpenBot wurde aus deinem Konto entfernt, daher funktioniert dieser Endpunkt nicht mehr. Verbinde ihn erneut, um einen neuen Endpunkt zu erhalten, und gib ihn dem Absender.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot kann das Signaturgeheimnis dieser Routine nicht lesen und lehnt daher jede Anfrage ab. Erstelle das Geheimnis neu und gib das neue Geheimnis dem Absender.",
   "routine.webhook.connectAgain": "Neu verbinden",
   "routine.webhook.connectAgainFailed": "Dieser OpenBot konnte nicht neu verbunden werden. Versuche es erneut.",
   "routine.webhook.events": "Ereignisse",
@@ -388,6 +394,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Warten und nach dem Zurücksetzen ausführen",
   "routine.settings.limitPolicy.skip": "Diese Ausführung überspringen",
   "routine.settings.missedPolicy": "Wenn OpenBot zur geplanten Zeit geschlossen war",
+  "routine.settings.missedPolicyBusy": "Wenn OpenBot zur geplanten Zeit geschlossen oder beschäftigt war",
   "routine.settings.missedPolicy.skip": "Diese Ausführung überspringen",
   "routine.settings.missedPolicy.runOnce": "Einmal ausführen, wenn OpenBot öffnet",
   "routine.settings.runInThread": "In einem eigenen Thread ausführen",

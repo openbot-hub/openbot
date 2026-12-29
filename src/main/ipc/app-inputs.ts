@@ -23,6 +23,7 @@ import type {
   DeleteHostedSiteInput,
   DeleteLibrarySkillsInput,
   DynamicIslandAction,
+  DynamicIslandDragPhase,
   DynamicIslandPreference,
   DynamicIslandPresentation,
   DynamicIslandPublishWake,
@@ -91,6 +92,7 @@ import {
   isBusyMessageMode,
   isChatBackgroundColor,
   isDynamicIslandAction,
+  isDynamicIslandDragPhase,
   isDynamicIslandInteractive,
   isDynamicIslandPreference,
   isDynamicIslandPresentation,
@@ -451,6 +453,11 @@ export function parseDynamicIslandXWayland(input: unknown): SetAgentDockXWayland
 export function parseDynamicIslandInputRegion(input: unknown): AgentDockInputRect[] {
   if (isAgentDockInputRegion(input)) return input;
   throw new Error("Dynamic Island input region is invalid.");
+}
+
+export function parseDynamicIslandDrag(input: unknown): DynamicIslandDragPhase {
+  if (isDynamicIslandDragPhase(input)) return input;
+  throw new Error("Dynamic Island drag phase is invalid.");
 }
 
 export function parseAgentDockDragPhase(input: unknown): AgentDockDragPhase {

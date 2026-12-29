@@ -183,6 +183,11 @@ import {
 } from "@openbot/contracts/team-protocol/agent-waits-v1";
 import { attachmentPosterPath } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import {
+  BROWSER_APP_LINKS_CAPABILITY,
+  BROWSER_APP_LINKS_ROUTES,
+  decodeBrowserAppLinksSnapshot,
+} from "@openbot/contracts/team-protocol/browser-app-links-v1";
+import {
   BROWSER_ELEMENT_NOTES_CAPABILITY,
   BROWSER_ELEMENT_NOTES_ROUTES,
   decodeBrowserElementNotesSnapshot,
@@ -192,6 +197,7 @@ import {
   BROWSER_HTTP_SIGN_IN_CAPABILITY,
   BROWSER_HTTP_SIGN_IN_ROUTES,
   decodeBrowserHttpSignInSnapshot,
+  remoteHttpSignInAnswer,
 } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
 import {
   BROWSER_PAGE_STATE_CAPABILITY,
@@ -1661,6 +1667,13 @@ export function createWebWorkspaceRuntime(
             ),
           )
         : new Map<string, BrowserHttpSignIn>();
+      const appLinks = capabilities.includes(BROWSER_APP_LINKS_CAPABILITY)
+        ? new Map(
+            decodeBrowserAppLinksSnapshot(await request("POST", BROWSER_APP_LINKS_ROUTES.state, {})).tabs.map(
+              ({ tabId, id }) => [tabId, { id }],
+            ),
+          )
+        : new Map<string, { id: string }>();
       const elementNotes = capabilities.includes(BROWSER_ELEMENT_NOTES_CAPABILITY)
         ? new Map(
             decodeBrowserElementNotesSnapshot(await request("POST", BROWSER_ELEMENT_NOTES_ROUTES.state, {})).tabs.map(
@@ -1670,12 +1683,14 @@ export function createWebWorkspaceRuntime(
         : new Map<string, BrowserElementNotes>();
       return value.map(decodeWebBrowserTab).map((tab) => {
         const httpSignIn = httpSignIns.get(tab.id);
+        const appLink = appLinks.get(tab.id);
         const notes = elementNotes.get(tab.id);
         return {
           ...tab,
           ...(held.has(tab.id) ? { userControl: true as const } : {}),
           ...pageStates.get(tab.id),
           ...(httpSignIn ? { httpSignIn } : {}),
+          ...(appLink ? { appLink } : {}),
           ...(notes ? { elementNotes: notes } : {}),
         };
       });
@@ -1708,7 +1723,8 @@ export function createWebWorkspaceRuntime(
     async answerBrowserHttpSignIn(input) {
       if (!capabilities.includes(BROWSER_HTTP_SIGN_IN_CAPABILITY))
         throw new Error(currentText().t("error.backend.browserHttpSignInUnsupported"));
-      decodeBrowserHttpSignInSnapshot(await request("POST", BROWSER_HTTP_SIGN_IN_ROUTES.answer, { ...input }));
+      const answer = remoteHttpSignInAnswer(input);
+      decodeBrowserHttpSignInSnapshot(await request("POST", BROWSER_HTTP_SIGN_IN_ROUTES.answer, { ...answer }));
     },
     async changeBrowserElementNotes(change) {
       if (!capabilities.includes(BROWSER_ELEMENT_NOTES_CAPABILITY))

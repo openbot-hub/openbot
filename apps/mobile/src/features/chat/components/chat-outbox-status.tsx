@@ -5,6 +5,7 @@ import { View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { InlineAction } from "@/shared/components/states/state-views";
+import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
 import { CircleX, Clock } from "@/shared/ui/icons";
 import { type OutboxMessage, outboxRetrySafe } from "../model/outbox";
@@ -78,6 +79,15 @@ export function ChatOutboxStatus({ status }: { status: OutboxRowStatus }) {
         ? t("mobile.chat.outbox.failed")
         : t("mobile.chat.outbox.unconfirmed");
     const reason = retryable && message.error && message.error !== text ? message.error : null;
+    const confirmCancel = () =>
+      showConfirmSheet(
+        t("mobile.chat.outbox.cancelTitle"),
+        retryable ? t("mobile.chat.outbox.cancelBody") : t("mobile.chat.outbox.cancelUnconfirmedBody"),
+        [
+          { text: t("common.cancel"), style: "cancel" },
+          { text: t("mobile.chat.outbox.cancelSend"), style: "destructive", onPress: status.cancel },
+        ],
+      );
     return (
       <View className="max-w-[88%] items-end self-end px-1">
         <View className="flex-row flex-wrap items-center justify-end gap-x-3">
@@ -107,6 +117,7 @@ export function ChatOutboxStatus({ status }: { status: OutboxRowStatus }) {
             />
           ) : null}
           <InlineAction label={t("common.edit")} onPress={status.edit} />
+          <InlineAction label={t("mobile.chat.outbox.cancelSend")} onPress={confirmCancel} />
         </View>
         {reason ? (
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

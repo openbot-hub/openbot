@@ -592,6 +592,11 @@ export const messages = {
   "mobile.chat.outbox.expired": "Pesan ini sudah menunggu lebih dari 24 jam. Kirim sekarang?",
   "mobile.chat.outbox.sendNow": "Kirim sekarang",
   "mobile.chat.outbox.cancelSend": "Jangan kirim",
+  "mobile.chat.outbox.cancelTitle": "Jangan kirim pesan ini?",
+  "mobile.chat.outbox.cancelBody":
+    "Pesan ini dan filenya akan dihapus dari ponsel ini. Setelah itu, pesan yang menunggunya dapat dikirim.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "Server mungkin sudah menerima pesan ini. Pesan ini hanya dihapus dari ponsel ini. Setelah itu, pesan yang menunggunya dapat dikirim.",
   "mobile.chat.outbox.menuHint": "Menampilkan opsi untuk pesan ini.",
   "mobile.chat.outbox.unconfirmed":
     "Belum dikonfirmasi. Periksa obrolan, lalu sentuh dan tahan pesan untuk mengedit atau membatalkannya.",
@@ -709,6 +714,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "Permintaan berakhir",
   "mobile.chat.queue.providerRestart": "Menunggu {provider} dimulai ulang",
   "mobile.chat.queue.signIn": "Menunggu Anda masuk ke {provider}",
+  "mobile.chat.queue.serverBusy": "Menunggu memori kosong di host",
+  "mobile.chat.queue.turnLimit": "Menunggu utas kosong di host",
+  "mobile.chat.queue.agentBusy": "Menunggu pekerjaan lain agen ini",
+  "mobile.chat.queue.oneTurn": "Menunggu giliran lain agen ini",
   "mobile.chat.queue.usageLimit": "Batas penggunaan tercapai",
   "mobile.chat.queue.usageLimitResets": "Batas penggunaan tercapai · Direset {time}",
   "mobile.chat.providerSignIn.title": "Anda belum masuk ke {provider}",
@@ -717,6 +726,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "Sedang bekerja",
   "mobile.chat.queue.replyState.replied": "Membalas",
   "mobile.chat.queue.replyState.failed": "Gagal",
+  "mobile.chat.queue.replyState.interrupted": "Terputus",
   "mobile.chat.queue.repliesReadNext": "Selanjutnya, {name} membaca balasan.",
   "mobile.chat.queue.repliesWaitForAll": "{name} membaca balasan setelah semua rekan tim selesai.",
   "mobile.chat.queue.repliesHide": "Sembunyikan daftar ini",

@@ -201,6 +201,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
   #handshake: ReturnType<typeof spawnMspConnection> | null = null;
   #events: Promise<void> = Promise.resolve();
   #stopping = false;
+  #sentStarts = new Set<string>();
   #reportedUnknownAuth = false;
 
   constructor(cli: AgentCliInfo, options: MuseProviderOptions, schemaChecks?: McpToolCheck) {
@@ -218,6 +219,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
   #idle = (): boolean =>
     [...this.#threads.values()].every((thread) => !thread.turn) &&
     [...this.#children.values()].every((child) => child.#idle());
+  failedStartWasUnsent = (id: string): boolean => !this.#sentStarts.has(id);
   canReleaseProcess = (): boolean => !this.runsBackgroundWork() && this.#idle();
   #released = (): boolean => this.#stopping || !this.#running;
   #exited(): Promise<void> {
@@ -293,6 +295,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     decoder: ResponseDecoder<T>,
     timeoutMs?: number,
   ): Effect.fn.Return<T, ProviderClientOperationError> {
+    if (method === "turn/start") this.#sentStarts.delete(getString(params, "threadId") ?? "");
     if (!this.#running) return yield* providerFailure(new Error(sourceText("error.provider.museStopped")));
     const waitMs = timeoutMs ?? this.#options.requestTimeoutMs ?? 30_000;
     const dispatched = this.#dispatch(method, params, waitMs);
@@ -863,6 +866,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     waitMs: number,
   ) {
     const child = new MuseAgentClient(this.#cli, this.#options, this.#schemaChecks);
+    child.#sentStarts = this.#sentStarts;
     child.on("notification", (event) => this.emit("notification", event));
     child.on("request", (event) => this.emit("request", event));
     child.on("diagnostic", (message, origin) => this.emit("diagnostic", message, origin));
@@ -916,7 +920,9 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       thread.instructionsSent = thread.instructions;
     }
     const workspaceRoots = compact ? [] : yield* museWorkspaceRoots([thread.cwd, ...thread.roots]);
+    if (this.#stopping) return yield* providerFailure(new Error(sourceText("error.provider.museStopped")));
     const id = host.connection.mintCommandId();
+    this.#sentStarts.add(thread.id);
     thread.turn = { id, compact, items: new Map(), deltaPending: new Map(), summaryParts: new Map() };
     this.#emit("turn/started", { threadId: thread.id, turn: { id, status: "inProgress" } });
     const effort = getString(params, "effort");

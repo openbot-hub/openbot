@@ -237,6 +237,10 @@ export const messages = {
   "routine.calendar.upcoming": "Próximas execuções",
   "routine.calendar.upcomingEmpty": "Nenhuma execução futura.",
   "routine.calendar.dayEmpty": "Nenhuma execução neste dia.",
+  "routine.calendar.dayOnlyRepeating": "Só rotinas repetidas são executadas neste dia.",
+  "routine.calendar.repeating": "Repetidas",
+  "routine.calendar.failedToday": { one: "{count} falhou hoje", other: "{count} falharam hoje" },
+  "routine.calendar.less": "Mostrar menos",
   "routine.calendar.emptyLead": "Configure uma vez.",
   "routine.calendar.emptyTitle": "Acorde com tudo {done}.",
   "routine.calendar.emptyDone": "pronto",
@@ -321,6 +325,8 @@ export const messages = {
     "O computador anfitrião está offline. Requisições a este endpoint falham até que ele se conecte.",
   "routine.webhook.hostRemoved":
     "Este OpenBot foi removido da sua conta, então este endpoint parou de funcionar. Conecte-o novamente para obter um endpoint novo e passe-o ao remetente.",
+  "routine.webhook.secretUnreadable":
+    "O OpenBot não consegue ler o segredo de assinatura desta rotina, então recusa cada requisição. Regenere o segredo e passe o novo segredo ao remetente.",
   "routine.webhook.connectAgain": "Conectar de novo",
   "routine.webhook.connectAgainFailed": "Não foi possível conectar este OpenBot de novo. Tente novamente.",
   "routine.webhook.events": "Eventos",
@@ -381,6 +387,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Aguardar e executar após a renovação do limite",
   "routine.settings.limitPolicy.skip": "Pular esta execução",
   "routine.settings.missedPolicy": "Se o OpenBot estava fechado no horário agendado",
+  "routine.settings.missedPolicyBusy": "Se o OpenBot estava fechado ou ocupado no horário agendado",
   "routine.settings.missedPolicy.skip": "Pular esta execução",
   "routine.settings.missedPolicy.runOnce": "Executar uma vez quando o OpenBot abrir",
   "routine.settings.runInThread": "Executar em um tópico separado",

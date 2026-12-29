@@ -41,6 +41,7 @@ import {
   showsInLiveActivity,
   usePushNotificationPreference,
 } from "@/features/settings/model/push-notifications";
+import { retryNotSent } from "@/features/workspace/model/connection-waits";
 import type { LiveWorkspaceStore } from "@/features/workspace/model/live-workspace-store";
 import type { OutsideTarget } from "@/features/workspace/model/outside-target";
 import type { MobileAgent, MobileServer } from "@/features/workspace/model/workspace-types";
@@ -90,6 +91,7 @@ const PHOTO_EXTENSIONS = ["png", "jpg", "webp"] as const;
 const MAX_TIMER_MS = 2_147_483_647;
 const PUSH_ROUTES = isAndroid ? ANDROID_LIVE_ACTIVITY_PUSH_ROUTES : LIVE_ACTIVITY_PUSH_ROUTES;
 const REQUEST_MODES: ReadonlySet<string> = new Set(["question", "approval", "takeover"]);
+const NOT_SENT_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000];
 
 type ConfirmingEvent = "any" | "runtime-snapshot";
 
@@ -673,7 +675,11 @@ export function useLiveActivity({
     if (closed()) return;
     const perform = () => {
       if (closed()) return;
-      void performAction(action, post).then(
+      void retryNotSent(
+        () => (closed() ? Promise.resolve() : performAction(action, post)),
+        NOT_SENT_RETRY_DELAYS_MS,
+        () => !disposed.current && foregroundRef.current,
+      ).then(
         () => {
           if (disposed.current) return;
           live.coordinator.resolveAction(action);

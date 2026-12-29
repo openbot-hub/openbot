@@ -214,6 +214,7 @@ export function ComposerUsageLimitNotice(props: {
   resetsAt?: number | null;
   onCredits?: boolean;
   group?: string | null;
+  nextModel?: string | undefined;
   onShown?: () => void;
   onDismiss: () => void;
 }) {
@@ -224,6 +225,7 @@ export function ComposerUsageLimitNotice(props: {
   });
   const resetAt = () => formatUsageReset(props.resetsAt ?? null, { t, format });
   const body = () => {
+    if (props.nextModel) return t("conversation.header.modelAfterWorkDetail", { next: props.nextModel });
     const provider = agentProviderName(props.provider);
     const reset = resetAt();
     if (props.onCredits)
@@ -241,7 +243,7 @@ export function ComposerUsageLimitNotice(props: {
   };
   return (
     <ComposerNotice
-      tone={props.onCredits ? "warning" : "danger"}
+      tone={props.onCredits || props.nextModel ? "warning" : "danger"}
       title={props.onCredits ? t("composer.usageLimit.creditsTitle") : t("composer.usageLimit.title")}
       body={body()}
       onDismiss={props.onDismiss}

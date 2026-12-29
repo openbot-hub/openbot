@@ -273,6 +273,7 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.autoContinue.title": "Continue unfinished work",
   "agentSettings.autoContinue.description":
     "After a reply, OpenBot checks if the request is done and can start the agent again. When off, the agent stops after its reply.",
+  "agentSettings.compactionSize.provider": "Same as provider",
   "agentSettings.quickAcknowledgement.title": "Show the plan before long tasks",
   "agentSettings.quickAcknowledgement.description": "Before a long task, the agent shows its plan.",
   "agentSettings.emailSendWithoutAsking.title": "Send email without asking",

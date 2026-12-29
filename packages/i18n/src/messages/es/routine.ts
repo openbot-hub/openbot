@@ -239,6 +239,10 @@ export const messages = {
   "routine.calendar.upcoming": "Próximas ejecuciones",
   "routine.calendar.upcomingEmpty": "No hay ejecuciones próximas.",
   "routine.calendar.dayEmpty": "No hay ejecuciones este día.",
+  "routine.calendar.dayOnlyRepeating": "Este día solo se ejecutan rutinas repetidas.",
+  "routine.calendar.repeating": "Repetidas",
+  "routine.calendar.failedToday": { one: "{count} con error hoy", other: "{count} con error hoy" },
+  "routine.calendar.less": "Ver menos",
   "routine.calendar.emptyLead": "Configúralo una vez.",
   "routine.calendar.emptyTitle": "Despierta con todo {done}.",
   "routine.calendar.emptyDone": "hecho",
@@ -324,6 +328,8 @@ export const messages = {
     "El host está desconectado. Las solicitudes a este endpoint fallan hasta que se conecte.",
   "routine.webhook.hostRemoved":
     "Este OpenBot se quitó de tu cuenta, así que este endpoint dejó de funcionar. Vuelve a conectarlo para obtener un endpoint nuevo y dáselo al remitente.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot no puede leer el secreto de firma de esta rutina, así que rechaza cada solicitud. Regenera el secreto y dale el nuevo secreto al remitente.",
   "routine.webhook.connectAgain": "Volver a conectar",
   "routine.webhook.connectAgainFailed": "No se pudo volver a conectar este OpenBot. Inténtalo de nuevo.",
   "routine.webhook.events": "Eventos",
@@ -387,6 +393,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Esperar y ejecutar cuando se restablezca el límite",
   "routine.settings.limitPolicy.skip": "Omitir ejecución",
   "routine.settings.missedPolicy": "Si OpenBot estaba cerrado a la hora programada",
+  "routine.settings.missedPolicyBusy": "Si OpenBot estaba cerrado u ocupado a la hora programada",
   "routine.settings.missedPolicy.skip": "Omitir ejecución",
   "routine.settings.missedPolicy.runOnce": "Ejecutar una vez al abrir OpenBot",
   "routine.settings.runInThread": "Ejecutar en un hilo aparte",

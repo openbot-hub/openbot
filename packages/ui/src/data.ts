@@ -150,6 +150,7 @@ export interface RoutineRunMarkerModel extends Omit<RoutineRunConversationEvent,
   previousTransitions?: Array<RoutineRunMarkerTransition>;
   expanded?: boolean;
   card?: boolean;
+  foldedReport?: { messageIds: string[]; text: string };
 }
 
 interface RoutineRunList {
@@ -324,6 +325,7 @@ export interface AgentProfile {
   allowNewChat?: boolean | undefined;
   quickAcknowledgement?: boolean | undefined;
   autoContinue?: boolean | undefined;
+  compactChatsAt?: number | undefined;
   memory?: boolean | undefined;
   ownBrowserSession?: boolean | undefined;
   browserProfileId?: string | undefined;

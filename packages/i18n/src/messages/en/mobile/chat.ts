@@ -593,6 +593,11 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.outbox.expired": "This message waited for more than 24 hours. Send it now?",
   "mobile.chat.outbox.sendNow": "Send now",
   "mobile.chat.outbox.cancelSend": "Don't send",
+  "mobile.chat.outbox.cancelTitle": "Don't send this message?",
+  "mobile.chat.outbox.cancelBody":
+    "This deletes the message and its files from this phone. Messages that wait for it can then be sent.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "The server may already have this message. This only removes it from this phone. Messages that wait for it can then be sent.",
   "mobile.chat.outbox.menuHint": "Shows the options for this message.",
   "mobile.chat.outbox.unconfirmed":
     "Not confirmed. Check the chat, then touch and hold the message to edit or cancel it.",
@@ -715,6 +720,10 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.queue.repliesEnded": "Requests ended",
   "mobile.chat.queue.providerRestart": "Waiting for {provider} to restart",
   "mobile.chat.queue.signIn": "Waiting for {provider} sign-in",
+  "mobile.chat.queue.serverBusy": "Waiting for free memory on the host",
+  "mobile.chat.queue.turnLimit": "Waiting for a free thread on the host",
+  "mobile.chat.queue.agentBusy": "Waiting for other work of this agent",
+  "mobile.chat.queue.oneTurn": "Waiting for the agent's other turn",
   "mobile.chat.queue.usageLimit": "Usage limit reached",
   "mobile.chat.queue.usageLimitResets": "Usage limit reached · Resets {time}",
   "mobile.chat.providerSignIn.title": "{provider} is not signed in",
@@ -723,6 +732,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.queue.replyState.working": "Working",
   "mobile.chat.queue.replyState.replied": "Replied",
   "mobile.chat.queue.replyState.failed": "Failed",
+  "mobile.chat.queue.replyState.interrupted": "Interrupted",
   "mobile.chat.queue.repliesReadNext": "{name} reads the replies next.",
   "mobile.chat.queue.repliesWaitForAll": "{name} reads the replies when every teammate is done.",
   "mobile.chat.queue.repliesHide": "Hide this list",

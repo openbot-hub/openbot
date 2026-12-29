@@ -572,6 +572,11 @@ export const messages = {
   "mobile.chat.outbox.expired": "ההודעה הזו חיכתה יותר מ-24 שעות. לשלוח אותה עכשיו?",
   "mobile.chat.outbox.sendNow": "שליחה עכשיו",
   "mobile.chat.outbox.cancelSend": "לא לשלוח",
+  "mobile.chat.outbox.cancelTitle": "לא לשלוח את ההודעה הזו?",
+  "mobile.chat.outbox.cancelBody":
+    "הפעולה מוחקת את ההודעה ואת הקבצים שלה מהטלפון הזה. אחר כך אפשר לשלוח את ההודעות שממתינות לה.",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "ייתכן שההודעה הזו כבר הגיעה לשרת. הפעולה מסירה אותה רק מהטלפון הזה. אחר כך אפשר לשלוח את ההודעות שממתינות לה.",
   "mobile.chat.outbox.menuHint": "מציג את האפשרויות להודעה הזו.",
   "mobile.chat.outbox.unconfirmed":
     "לא אושר. יש לבדוק את הצ'אט, ואז ללחוץ לחיצה ארוכה על ההודעה כדי לערוך או לבטל אותה.",
@@ -696,6 +701,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "הבקשות הסתיימו",
   "mobile.chat.queue.providerRestart": "ממתין להפעלה מחדש של {provider}",
   "mobile.chat.queue.signIn": "ממתין להתחברות ל-{provider}",
+  "mobile.chat.queue.serverBusy": "ממתין לזיכרון פנוי במארח",
+  "mobile.chat.queue.turnLimit": "ממתין לשרשור פנוי במארח",
+  "mobile.chat.queue.agentBusy": "ממתין לעבודה אחרת של הסוכן הזה",
+  "mobile.chat.queue.oneTurn": "ממתין לתור האחר של הסוכן",
   "mobile.chat.queue.usageLimit": "הגעת למגבלת השימוש",
   "mobile.chat.queue.usageLimitResets": "הגעת למגבלת השימוש · מתאפס {time}",
   "mobile.chat.providerSignIn.title": "אין התחברות ל-{provider}",
@@ -704,6 +713,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "עובד",
   "mobile.chat.queue.replyState.replied": "השיב",
   "mobile.chat.queue.replyState.failed": "נכשל",
+  "mobile.chat.queue.replyState.interrupted": "נקטע",
   "mobile.chat.queue.repliesReadNext": "{name} קורא את התשובות בהמשך.",
   "mobile.chat.queue.repliesWaitForAll": "{name} קורא את התשובות כשכל חברי הצוות יסיימו.",
   "mobile.chat.queue.repliesHide": "הסתרת הרשימה הזו",

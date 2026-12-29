@@ -47,6 +47,7 @@ import {
   isAgentAccess,
   isAgentAdditionalFolders,
   isAgentBackupModels,
+  isAgentCompactionSize,
   isAgentMarketplaceProfile,
   isAgentMemorySource,
   isAgentModel,
@@ -223,6 +224,7 @@ function assignAgentSettings(agent: StoredAgent, source: StoredAgent): void {
     "allowNewChat",
     "quickAcknowledgement",
     "autoContinue",
+    "compactChatsAt",
     "memory",
     "memorySource",
     "ultrafast",
@@ -523,6 +525,7 @@ export class AgentStore {
       record.computerUse = source.computerUse;
       if (source.memory === false) record.memory = false;
       if (source.autoContinue === false) record.autoContinue = false;
+      if (source.compactChatsAt !== undefined) record.compactChatsAt = source.compactChatsAt;
       if (source.busyMessageMode) record.busyMessageMode = source.busyMessageMode;
       if (source.quickAcknowledgement !== undefined) record.quickAcknowledgement = source.quickAcknowledgement;
       if (source.fastMode !== undefined) record.fastMode = source.fastMode;
@@ -861,6 +864,11 @@ export class AgentStore {
         if (!isBoolean(input.autoContinue)) throw new Error("Invalid auto continue value.");
         if (input.autoContinue) delete next.autoContinue;
         else next.autoContinue = false;
+      }
+      if (input.compactChatsAt === null) delete next.compactChatsAt;
+      else if (input.compactChatsAt !== undefined) {
+        if (!isAgentCompactionSize(input.compactChatsAt)) throw new Error("Invalid agent compaction size.");
+        next.compactChatsAt = input.compactChatsAt;
       }
       if (input.memorySource === null) delete next.memorySource;
       else if (input.memorySource !== undefined) {
@@ -1233,18 +1241,42 @@ export class AgentStore {
     this: AgentStore,
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
-      let relocated = false;
-      for (const agent of this.#state.agents) {
-        relocated = (yield* this.#reconcileWorkspaceDirectoryEffect(agent)) || relocated;
-        relocated = (yield* this.#rebaseForeignWorkspaceEffect(agent)) || relocated;
-        yield* this.#reconcileAvatarDirectoryEffect(agent);
-      }
-      if (relocated) this.#persist("agent.workspace-relocated");
-      yield* this.#removeLegacyWorkspaceRootEffect();
+      const legacyRootMissing = yield* this.#legacyRootMissingEffect();
+      const avatarEntries = yield* this.#readAvatarRootEntriesEffect();
+      const results = yield* Effect.forEach(
+        this.#state.agents,
+        (agent) =>
+          Effect.gen({ self: this }, function* () {
+            let relocated = false;
+            relocated = (yield* this.#reconcileWorkspaceDirectoryEffect(agent, legacyRootMissing)) || relocated;
+            relocated = (yield* this.#rebaseForeignWorkspaceEffect(agent)) || relocated;
+            yield* this.#reconcileAvatarDirectoryEffect(agent, avatarEntries);
+            return relocated;
+          }),
+        { concurrency: 8 },
+      );
+      if (results.some(Boolean)) this.#persist("agent.workspace-relocated");
+      if (!legacyRootMissing) yield* this.#removeLegacyWorkspaceRootEffect();
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }
   }, Effect.uninterruptible);
+
+  #legacyRootMissingEffect = Effect.fn("AgentStore.legacyRootMissing")(function* (
+    this: AgentStore,
+  ): Effect.fn.Return<boolean> {
+    const entry = yield* Effect.result(storedIO(() => lstat(this.#legacyAgentsRoot)));
+    return Result.isFailure(entry) && isRecord(entry.failure.cause) && entry.failure.cause.code === "ENOENT";
+  });
+
+  #readAvatarRootEntriesEffect = Effect.fn("AgentStore.readAvatarRootEntries")(function* (
+    this: AgentStore,
+  ): Effect.fn.Return<ReadonlySet<string> | null> {
+    const listing = yield* Effect.result(storedIO(() => readdir(this.#avatarsRoot)));
+    if (Result.isSuccess(listing)) return new Set(listing.success);
+    if (isRecord(listing.failure.cause) && listing.failure.cause.code === "ENOENT") return new Set();
+    return null;
+  });
 
   #unclaimedLegacyId(id: string): string | null {
     const legacyId = legacyAgentId(id);
@@ -1255,6 +1287,7 @@ export class AgentStore {
   #reconcileWorkspaceDirectoryEffect = Effect.fn("AgentStore.reconcileWorkspaceDirectory")(function* (
     this: AgentStore,
     agent: StoredAgent,
+    legacyRootMissing: boolean,
   ): Effect.fn.Return<boolean, StoredStateFailure> {
     try {
       const legacyId = this.#unclaimedLegacyId(agent.id);
@@ -1262,6 +1295,15 @@ export class AgentStore {
       const targetPath = join(this.#agentsRoot, agent.id);
       const legacyPath = join(this.#legacyAgentsRoot, legacyId);
       if (legacyPath === targetPath) return false;
+      if (legacyRootMissing) {
+        if (agent.workspacePath === targetPath) return false;
+        const current = yield* probeDirectoryEffect(targetPath);
+        if (current === true) {
+          agent.workspacePath = targetPath;
+          return true;
+        }
+        return false;
+      }
       const current = yield* probeDirectoryEffect(targetPath);
       const legacy = yield* probeDirectoryEffect(legacyPath);
       if (current !== false || legacy !== true) {
@@ -1314,10 +1356,12 @@ export class AgentStore {
   #reconcileAvatarDirectoryEffect = Effect.fn("AgentStore.reconcileAvatarDirectory")(function* (
     this: AgentStore,
     agent: StoredAgent,
+    avatarEntries: ReadonlySet<string> | null,
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
       const legacyId = this.#unclaimedLegacyId(agent.id);
       if (legacyId === null || legacyId === agent.id) return;
+      if (avatarEntries !== null && !avatarEntries.has(legacyId)) return;
       const currentPath = join(this.#avatarsRoot, agent.id);
       const legacyPath = join(this.#avatarsRoot, legacyId);
       if ((yield* probeDirectoryEffect(legacyPath)) !== true) return;
@@ -2039,6 +2083,7 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
     (record.quickAcknowledgement === undefined || isBoolean(record.quickAcknowledgement)) &&
     (record.memory === undefined || record.memory === false) &&
     (record.autoContinue === undefined || record.autoContinue === false) &&
+    (record.compactChatsAt === undefined || isAgentCompactionSize(record.compactChatsAt)) &&
     (record.memorySource === undefined || isAgentMemorySource(record.memorySource)) &&
     (record.ownBrowserSession === undefined || isBoolean(record.ownBrowserSession)) &&
     (record.browserProfileId === undefined || isBrowserProfileId(record.browserProfileId)) &&
@@ -2120,6 +2165,10 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     value.autoContinue === undefined || value.autoContinue === false
       ? value.autoContinue
       : reset("autoContinue", undefined);
+  const compactChatsAt =
+    value.compactChatsAt === undefined || isAgentCompactionSize(value.compactChatsAt)
+      ? value.compactChatsAt
+      : reset("compactChatsAt", undefined);
   const memorySource =
     value.memorySource === undefined || isAgentMemorySource(value.memorySource)
       ? value.memorySource
@@ -2231,6 +2280,7 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     ...(quickAcknowledgement === undefined ? {} : { quickAcknowledgement }),
     ...(memory === undefined ? {} : { memory }),
     ...(autoContinue === undefined ? {} : { autoContinue }),
+    ...(compactChatsAt === undefined ? {} : { compactChatsAt }),
     ...(memorySource === undefined ? {} : { memorySource }),
     ...(ownBrowserSession === undefined ? {} : { ownBrowserSession }),
     ...(browserProfileId === undefined ? {} : { browserProfileId }),

@@ -412,6 +412,9 @@ export const messages = {
     "Tampilkan logo dan sapaan OpenBot saat tidak ada status aktif. Pada layar berponi, arahkan kursor ke poni untuk melihatnya.",
   "settings.notch.displays.title": "Tampilkan di layar tambahan",
   "settings.notch.displays.description": "Tampilkan Dynamic Island di layar eksternal yang terhubung.",
+  "settings.notch.position.title": "Posisi",
+  "settings.notch.position.description": "Seret Dynamic Island ke mana saja di layar.",
+  "settings.notch.position.reset": "Reset",
   "settings.notch.haptics.title": "Umpan balik haptik",
   "settings.notch.haptics.description":
     "Gunakan trackpad Force Touch untuk mengonfirmasi interaksi dengan Dynamic Island.",
@@ -419,7 +422,8 @@ export const messages = {
   "settings.notch.servers.description": "Pilih server yang menampilkan item di Dynamic Island.",
   "settings.notch.servers.later": "Tampilkan server yang Anda tambahkan nanti",
   "settings.notch.size.title": "Ukuran",
-  "settings.notch.size.description": "Pada layar berponi, ukuran Dynamic Island tidak pernah lebih kecil dari poni.",
+  "settings.notch.size.description":
+    "Pada layar berponi, ukuran Dynamic Island tidak pernah lebih kecil dari poni. Dengan lebar terkecil, Dynamic Island tetap di dalam poni dan hanya menampilkan status saat Anda membukanya.",
   "settings.notch.size.reset": "Kembali ke bawaan",
   "settings.notch.size.width": "Lebar",
   "settings.notch.size.height": "Tinggi",

@@ -1437,6 +1437,7 @@ export function ChatView({
                 focusMessageId={focusMessageId}
                 focusUnread={focusUnread}
                 focusPending={focusPending}
+                detached={detached}
                 onFocusPlaced={onFocusPlaced}
                 upload={listUpload}
                 outboxStatuses={outboxStatuses}

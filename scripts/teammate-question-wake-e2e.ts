@@ -298,7 +298,10 @@ async function scenario(name: string, run: (check: Check) => Promise<void>) {
   }
 }
 
-const question = (step: string, extra: { isSecret?: true; options?: undefined } = {}) => ({
+const question = (
+  step: string,
+  extra: { isSecret?: true | "true"; multiSelect?: "true"; options?: undefined } = {},
+) => ({
   tool: "ask_user",
   args: {
     questions: [
@@ -414,6 +417,23 @@ try {
       await idle(agent.id);
       checkActivity("The agent is idle after the answer", false, 0);
       check("An idle agent has no turn start", activity()?.turnStartedAt === null);
+    }),
+
+    scenario("question flags sent as text", async (check) => {
+      const [chooser, secret] = [await create("Chooser"), await create("Secret")];
+      plan["f-multi"] = question("f-none", { multiSelect: "true" });
+      plan["f-secret"] = question("f-none", { isSecret: "true", options: undefined });
+      savePlan();
+      await send(chooser.id, "STEP:f-multi");
+      await send(secret.id, "STEP:f-secret");
+      const multi = await promptOf(chooser.id);
+      check("The card takes more than one answer", multi.questions[0]?.multiSelect === true);
+      await runCauseEffect(agents.respondToPrompt({ requestId: multi.requestId, answers: { color: ["Blue", "Red"] } }));
+      const { text } = await stepResult("f-multi");
+      check("The agent gets each answer", text.includes("Blue") && text.includes("Red"), text);
+      check("The answer field is private", (await promptOf(secret.id)).questions[0]?.isSecret === true);
+      await closeCards(secret.id);
+      await Promise.all([idle(chooser.id), idle(secret.id)]);
     }),
 
     scenario("closed task", async (check) => {
