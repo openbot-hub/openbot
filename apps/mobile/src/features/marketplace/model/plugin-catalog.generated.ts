@@ -4614,6 +4614,55 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
+    slug: "fluence",
+    name: "Fluence",
+    tagline: "GPU cloud and VMs",
+    description:
+      "Fluence lets agents find GPU offers and manage GPU instances, virtual machines, and volumes in the account of the connected user. Each user connects with an API key from their own Fluence account. Agents can do what the key allows, which can include creating resources that use account balance and deleting them.",
+    category: "coding",
+    creatorName: "Fluence",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-gpu-offers", text: "What are the cheapest on-demand RTX 5090 offers right now?" },
+      { id: "prompt-running-instances", text: "List my running instances and their GPU types." },
+      { id: "prompt-volumes", text: "Which volumes do I have, and in which regions?" },
+    ],
+    websiteUrl: "https://fluence.ai",
+    privacyPolicyUrl: "https://console.fluence.ai/files/FLUENCE_PRIVACY_POLICY.pdf",
+    termsUrl: "https://console.fluence.ai/files/FLUENCE_TERMS_OF_SERVICE.pdf",
+    featured: false,
+    apps: [
+      {
+        id: "app-fluence-mcp",
+        name: "Fluence",
+        description:
+          "GPU offers, GPU instances, virtual machines, and volumes, over Fluence's MCP server with an API key.",
+        server: {
+          name: "fluence",
+          transport: "http",
+          url: "https://api.fluence.dev/mcp",
+          auth: [
+            {
+              id: "fluence-key",
+              kind: "key",
+              label: "API key",
+              fields: [
+                {
+                  id: "api-key",
+                  label: "API key",
+                  header: "X-API-KEY",
+                  hint: "In the Fluence console, create an API key.",
+                },
+              ],
+              docsUrl: "https://console.fluence.ai",
+              docsLabel: "Create a key",
+            },
+          ],
+        },
+      },
+    ],
+  },
+  {
     slug: "folk",
     name: "folk",
     tagline: "Relationship CRM",
