@@ -1,5 +1,7 @@
 import { canAdministerServer } from "@openbot/contracts/ipc";
-import type { McpManagementInput, McpManagementState } from "@openbot/contracts/openbot-mcp";
+import type { McpLinkIssue, McpManagementInput, McpManagementState } from "@openbot/contracts/openbot-mcp";
+import { matchingSourceKeys } from "@openbot/i18n/source";
+import { normalizeMessage } from "@openbot/user-errors/reference";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import {
@@ -10,7 +12,7 @@ import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
 
-export type ServerLinkState = "off" | "linked" | "waiting" | "partial";
+export type ServerLinkState = "off" | "linked" | "waiting" | "partial" | "unpublished" | McpLinkIssue;
 export type LinkSideResult = "done" | "waiting" | "failed";
 
 function withoutOneTimeValues(state: McpManagementState): McpManagementState {
@@ -73,11 +75,22 @@ export function useServerLinks(serverId: string) {
   const linkable = (server: MobileServer) =>
     asleep(server) || (reachableIds.includes(server.id) && Boolean(peerState(server.id)?.hostId));
   const selfLinksTo = (peer: MobileServer) => (own.state?.links ?? []).some((link) => link.hostId === hostIdOf(peer));
+  const unpublishedSide = (peer: MobileServer): MobileServer | undefined => {
+    if (own.state?.registrationRefused) return self;
+    return peerState(peer.id)?.registrationRefused ? peer : undefined;
+  };
   const stateOf = (peer: MobileServer): ServerLinkState => {
     const forward = own.state ? selfLinksTo(peer) : null;
     const remote = peerState(peer.id);
     const selfHostId = own.state?.hostId ?? serverId;
     const backward = remote?.hostId ? (remote.links ?? []).some((link) => link.hostId === selfHostId) : null;
+    const issues = [
+      own.state?.linkIssues?.find((issue) => issue.hostId === hostIdOf(peer))?.reason,
+      remote?.linkIssues?.find((issue) => issue.hostId === selfHostId)?.reason,
+    ];
+    if ((forward || backward) && unpublishedSide(peer)) return "unpublished";
+    if (issues.includes("ineligible")) return "ineligible";
+    if (issues.includes("unverified")) return "unverified";
     if (forward && backward) return "linked";
     if ((forward && backward === null) || (backward && forward === null)) return "waiting";
     if (forward || backward) return "partial";
@@ -89,9 +102,13 @@ export function useServerLinks(serverId: string) {
       { server: self, peerHostId: hostIdOf(peer), peerName: peer.name },
       { server: peer, peerHostId: self ? hostIdOf(self) : serverId, peerName: self?.name ?? serverId },
     ];
+    const peerFirst = on && own.state?.linkIssues === undefined && peerState(peer.id)?.linkIssues !== undefined;
+    if (peerFirst) sides.reverse();
     const results: LinkSideResult[] = [];
+    let failure: unknown;
+    let unpublished: MobileServer | undefined;
     for (const side of sides) {
-      if (results[0] === "failed") {
+      if (on && results[0] === "failed") {
         results.push("failed");
         continue;
       }
@@ -102,13 +119,18 @@ export function useServerLinks(serverId: string) {
       const input: McpManagementInput = on
         ? { action: "link", peerHostId: side.peerHostId, peerName: side.peerName }
         : { action: "unlink", peerHostId: side.peerHostId };
-      const succeeded = await own.manage(input, side.server.id).then(
-        () => true,
-        () => false,
-      );
-      results.push(succeeded ? "done" : "failed");
+      try {
+        await own.manage(input, side.server.id);
+        results.push("done");
+      } catch (error) {
+        failure = error;
+        if (matchingSourceKeys(normalizeMessage(error)).includes("error.mcp.linkUnavailable"))
+          unpublished = side.server;
+        results.push("failed");
+      }
     }
-    return { self: results[0] ?? "failed", peer: results[1] ?? "failed" };
+    if (peerFirst) results.reverse();
+    return { self: results[0] ?? "failed", peer: results[1] ?? "failed", failure, unpublished };
   }
   return {
     self,
@@ -118,6 +140,7 @@ export function useServerLinks(serverId: string) {
     asleep,
     stateOf,
     missingSide,
+    unpublishedSide,
     change,
     linkedPeers: peers.filter((peer) => stateOf(peer) !== "off"),
     loading: own.snapshot.isPending || peerStates.some((query) => query.isPending),

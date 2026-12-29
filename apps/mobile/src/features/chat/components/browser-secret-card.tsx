@@ -10,6 +10,7 @@ import {
   type BrowserPermissionRequestState,
   browserPermissionSite,
 } from "@openbot/contracts/team-protocol/browser-permissions-v1";
+import { letterCodeCharacters, pastedLetterCode } from "@openbot/contracts/validation";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { GlassView } from "expo-glass-effect";
 import { Button, Spinner, Typography } from "heroui-native";
@@ -20,7 +21,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { answerBrowserLocation } from "@/features/browser/components/use-browser-location-request";
 import type { QuestionPromptController } from "@/features/chat/components/use-question-prompt";
 import { InactiveRequestError } from "@/features/workspace/model/pending-approvals";
+import { composerBottomGap } from "@/shared/lib/composer-metrics";
 import { haptics } from "@/shared/lib/haptics";
+import { isIOS } from "@/shared/lib/platform";
 import { selectionColorProps } from "@/shared/lib/selection-color";
 import { useText } from "@/shared/lib/text";
 import { ArrowUp, Globe, KeyRound, MapPin, X } from "@/shared/ui/icons";
@@ -239,6 +242,8 @@ export function asksForSecret(request: BrowserTakeoverRequest) {
 
 const BAR_INSET = 16;
 const BAR_HEIGHT = 48;
+const PASTED_CODE_MAX_LENGTH = 256;
+const LETTER_CODE_KEYBOARD = isIOS ? "numbers-and-punctuation" : "default";
 
 export function BrowserSecretComposer({
   request,
@@ -260,6 +265,7 @@ export function BrowserSecretComposer({
   const [error, setError] = useState<MobileTextKey | null>(null);
   const password = request.secret?.method === "password";
   const digits = request.secret?.digits ?? 6;
+  const letters = request.secret?.method === "otp" && request.secret.letters === true;
   const title = password
     ? t("mobile.chat.browserSecret.password")
     : request.secret?.method === "authenticator"
@@ -326,13 +332,18 @@ export function BrowserSecretComposer({
       <SecureComposerBar
         label={title}
         value={value}
-        onChangeText={(text) => setValue(password ? text : text.replace(/[^0-9]/gu, "").slice(0, digits))}
+        onChangeText={(text) => {
+          if (password) setValue(text);
+          else if (!letters) setValue(text.replace(/[^0-9]/gu, "").slice(0, digits));
+          else if (text.length > value.length + 1) setValue(pastedLetterCode(text, digits));
+          else setValue(letterCodeCharacters(text).slice(0, digits));
+        }}
         ready={ready}
         pending={pending}
         onSubmit={() => void send("submit")}
-        keyboardType={password ? "default" : "number-pad"}
+        keyboardType={password ? "default" : letters ? LETTER_CODE_KEYBOARD : "number-pad"}
         autoComplete={password ? "off" : "one-time-code"}
-        maxLength={password ? 4096 : digits}
+        maxLength={password ? 4096 : letters ? PASTED_CODE_MAX_LENGTH : digits}
         bottomInset={bottomInset}
         liquidGlassAvailable={liquidGlassAvailable}
         fallbackBackground={fallbackBackground}
@@ -373,6 +384,8 @@ function SecureComposerBar({
   muted,
   action,
   actionForeground,
+  cancel,
+  error,
 }: SecureComposerColors & {
   label: string;
   placeholder?: string | undefined;
@@ -381,9 +394,11 @@ function SecureComposerBar({
   ready: boolean;
   pending: boolean;
   onSubmit: () => void;
-  keyboardType: "default" | "number-pad";
+  keyboardType: "default" | "number-pad" | "numbers-and-punctuation";
   autoComplete: "off" | "one-time-code";
   maxLength: number;
+  cancel?: { label: string; disabled: boolean; onPress: () => void } | undefined;
+  error?: string | undefined;
 }) {
   const { t } = useText();
   const insets = useSafeAreaInsets();
@@ -393,9 +408,14 @@ function SecureComposerBar({
         paddingLeft: insets.left + BAR_INSET,
         paddingRight: insets.right + BAR_INSET,
         paddingTop: 8,
-        paddingBottom: Math.max(bottomInset, 10),
+        paddingBottom: composerBottomGap(bottomInset),
       }}
     >
+      {error ? (
+        <Typography.Paragraph type="body-xs" className="px-4 pb-2 text-danger-text" accessibilityRole="alert">
+          {error}
+        </Typography.Paragraph>
+      ) : null}
       <GlassView
         glassEffectStyle={liquidGlassAvailable ? "regular" : "none"}
         style={{
@@ -416,8 +436,8 @@ function SecureComposerBar({
           placeholder={placeholder ?? label}
           placeholderTextColor={String(muted)}
           {...selectionColorProps(foreground)}
-          className="min-w-0 flex-1 font-sans text-foreground"
-          style={{ fontSize: 16 }}
+          className="min-w-0 flex-1 self-stretch font-sans text-foreground"
+          style={{ fontSize: 16, paddingTop: 0, paddingBottom: 0, textAlignVertical: "center" }}
           secureTextEntry
           autoCorrect={false}
           autoCapitalize="none"
@@ -432,6 +452,18 @@ function SecureComposerBar({
           }}
           onChangeText={onChangeText}
         />
+        {cancel ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={cancel.label}
+            accessibilityState={{ disabled: cancel.disabled }}
+            disabled={cancel.disabled}
+            className="size-10 items-center justify-center rounded-full"
+            onPress={cancel.onPress}
+          >
+            <X color={String(muted)} size={20} />
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("mobile.chat.browserSecret.submit")}
@@ -474,6 +506,12 @@ export function QuestionSecretComposer({
       keyboardType="default"
       autoComplete="off"
       maxLength={INPUT_LIMITS.promptAnswerText}
+      cancel={{
+        label: t("mobile.chat.question.cancelForm"),
+        disabled: controller.disabled,
+        onPress: () => void controller.submit({}),
+      }}
+      error={controller.failedAnswers ? t("mobile.chat.question.sendFailed") : undefined}
       {...colors}
     />
   );

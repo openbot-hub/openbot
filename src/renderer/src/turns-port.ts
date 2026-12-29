@@ -11,6 +11,7 @@ export interface TurnsPort {
     | "deleteHistory"
     | "interrupt"
     | "listActiveQueues"
+    | "listOpenRequestTimes"
     | "listQueue"
     | "listRoutines"
     | "listWaits"
@@ -24,6 +25,7 @@ export interface TurnsPort {
     | "respondToPrompt"
     | "setCreditsAskMuted"
     | "steerQueuedMessage"
+    | "stopBackgroundWork"
     | "updateQueuedMessage"
   >;
 }
