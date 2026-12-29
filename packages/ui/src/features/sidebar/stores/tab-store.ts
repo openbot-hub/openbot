@@ -4,8 +4,10 @@ import {
   SIDEBAR_ALL_TAB_ID,
   SIDEBAR_DEFAULT_TAB_IDS,
   type SidebarTab,
+  sidebarHideTabs,
   sidebarListFilterPartsBeyond,
   sidebarListFiltersMatch,
+  sidebarShowTabs,
   sidebarTabsFor,
   sidebarToggleTabId,
 } from "../sidebar-tabs";
@@ -24,6 +26,8 @@ export function createSidebarTabStore(deps: {
   const tabs = createMemo((): SidebarTab[] =>
     tabsSupported() ? sidebarTabsFor(chosenTabIds(), deps.filterFolders()) : [],
   );
+  const tabsShown = createMemo(() => tabs().length > 1);
+  const shownTabIds = () => (tabsShown() ? chosenTabIds() : []);
   const [chosenTab, setChosenTab] = createSignal(SIDEBAR_ALL_TAB_ID);
   const activeTab = createMemo((): SidebarTab | undefined => {
     const filter = deps.listFilter();
@@ -44,9 +48,18 @@ export function createSidebarTabStore(deps: {
   }
 
   function toggleTab(id: string): void {
-    const next = sidebarToggleTabId(chosenTabIds(), id);
+    const next = sidebarToggleTabId(shownTabIds(), id);
     props.onTabIdsChange?.(next);
     if (!next.includes(id) && activeTab()?.id === id) selectTab(SIDEBAR_ALL_TAB_ID);
+  }
+
+  function toggleTabs(): void {
+    if (!tabsShown()) {
+      props.onTabIdsChange?.(sidebarShowTabs(chosenTabIds(), deps.filterFolders()));
+      return;
+    }
+    if (activeTab()?.id !== SIDEBAR_ALL_TAB_ID) selectTab(SIDEBAR_ALL_TAB_ID);
+    props.onTabIdsChange?.(sidebarHideTabs(chosenTabIds()));
   }
 
   const listFilterPartsBeyondTab = () =>
@@ -57,11 +70,14 @@ export function createSidebarTabStore(deps: {
 
   return {
     activeTab,
-    chosenTabIds,
     listFilterPartsBeyondTab,
     selectTab,
+    shownTabIds,
     tabUnreadCount,
     tabs,
+    tabsShown,
+    tabsSupported,
     toggleTab,
+    toggleTabs,
   };
 }
