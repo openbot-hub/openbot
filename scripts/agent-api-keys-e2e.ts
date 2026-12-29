@@ -268,6 +268,10 @@ try {
     assert.equal(result.status, "skipped");
     assert.equal(result.blockId, `block-${skipped.id}`);
     assert.match(String(result.next), /Do not call request_api_key for this key again in this turn/);
+    assert.match(
+      String(result.next),
+      /In later turns, call it only after the user says that they want to give the key/,
+    );
     const names = (await Effect.runPromise(apiKeys.list(AGENT))).map((key) => key.name);
     assert.deepEqual(names, ["OPENAI_API_KEY"]);
   });
