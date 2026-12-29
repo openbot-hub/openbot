@@ -171,6 +171,15 @@ export function pickerScript(
     node instanceof Element &&
     ["absolute", "fixed"].includes(getComputedStyle(node).position) &&
     (!sameForm || node.querySelector(FORM_CONTROLS) !== null);
+  const coversContent = (form, container) => {
+    const top = form.getBoundingClientRect();
+    return [...container.querySelectorAll("*")].some((node) => {
+      if (node.contains(form) || form.contains(node)) return false;
+      const below = node.getBoundingClientRect();
+      return Math.min(top.right, below.right) - Math.max(top.left, below.left) > 1 &&
+        Math.min(top.bottom, below.bottom) - Math.max(top.top, below.top) > 1;
+    });
+  };
   const isDialogOrCard = (element) => {
     if (element.closest("dialog, [role=dialog], [role=alertdialog]")) return true;
     const { width, height } = element.getBoundingClientRect();
@@ -184,7 +193,8 @@ export function pickerScript(
     const shared = press.path[at];
     const form = press.element.closest("form");
     const sameForm = form?.contains(shared) === true;
-    const leftForm = form !== null && !sameForm && !isDialogOrCard(shared);
+    const leftForm = form !== null && !sameForm &&
+      (!isDialogOrCard(shared) || coversContent(form, shared));
     const leftLayer = press.path.slice(0, at).some((node) => sitsOnPage(node, sameForm));
     return leftLayer || leftForm ? press.element : shared;
   };

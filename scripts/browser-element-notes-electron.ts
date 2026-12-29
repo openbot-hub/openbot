@@ -367,8 +367,7 @@ async function main(): Promise<void> {
     const outsideStackedForm = decodePoint(
       await guardedContents.executeJavaScript(`(() => {
         const form = document.querySelector("#overlay");
-        form.style.cssText = "position:relative;z-index:1;margin-top:-60px;width:300px;height:160px;background:white";
-        form.parentElement.style.height = "2000px";
+        form.style.cssText = "position:relative;z-index:1;margin-top:-50px;width:300px;height:160px;background:white";
         const box = form.getBoundingClientRect();
         return { x: Math.round(box.right) + 1, y: Math.round(box.top) + 20 };
       })()`),
