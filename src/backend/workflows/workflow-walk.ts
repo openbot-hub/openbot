@@ -91,17 +91,15 @@ export function runScope(
   return { nodes, reused: new Set(graphOrder(graph.nodes, forward, reused)) };
 }
 
-export function newestAnswersLast(graph: WorkflowGraph, steps: readonly StoredWorkflowStep[]): StoredWorkflowStep[] {
+export function newestAnswersLast(graph: WorkflowGraph, ordered: readonly StoredWorkflowStep[]): StoredWorkflowStep[] {
   const loops = workflowLoopEdges(graph.nodes, graph.edges);
-  const next = outgoing(graph.edges.filter((edge) => !loops.has(edge.id)));
-  const waiting = [...steps].sort((left, right) => right.sequence - left.sequence);
-  const ordered: StoredWorkflowStep[] = [];
-  while (waiting.length > 0) {
-    const ids = new Set(waiting.map((step) => step.nodeId));
-    const last = waiting.findIndex((step) => !(next.get(step.nodeId) ?? []).some((edge) => ids.has(edge.to)));
-    ordered.push(...waiting.splice(Math.max(last, 0), 1));
+  const before = incoming(graph.edges.filter((edge) => !loops.has(edge.id)));
+  const ages = new Map<string, number>();
+  for (const step of ordered) {
+    const inputs = (before.get(step.nodeId) ?? []).map((edge) => ages.get(edge.from) ?? 0);
+    ages.set(step.nodeId, Math.max(step.sequence, ...inputs));
   }
-  return ordered.reverse();
+  return [...ordered].sort((left, right) => (ages.get(left.nodeId) ?? 0) - (ages.get(right.nodeId) ?? 0));
 }
 
 export type AnswerBasis =
