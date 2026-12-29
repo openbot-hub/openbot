@@ -1607,10 +1607,23 @@ function loginWaitNote(loginId: string, reason: string): string {
   return `OpenBot did not fill saved login ${loginId}: ${reason}. The card stays open, and the user can type the value in it or cancel it. Tell the user this reason one time, in one short sentence, with what to check in the OpenBot Vault or in their password manager. Do not change the request while the card is open.`;
 }
 
-export function browserTakeoverWaitingResult(tool: string, tabId: string, vaultSkipped?: string): DynamicToolResult {
+export function savedLoginStoppedNote(loginId: string, reason: string): string {
+  return `OpenBot started to fill saved login ${loginId} and could not finish. ${reason} The page is now locked for you and open for the user, who can complete the step there. First write this reason to the user in one short sentence. Then do what next says. A submit_secret call while the card is open only waits for the user: it does not enter or send the login again.`;
+}
+
+export interface TakeoverWaitNotes {
+  vaultSkipped?: string;
+  secureInput?: string;
+}
+
+export function browserTakeoverWaitingResult(
+  tool: string,
+  tabId: string,
+  notes: TakeoverWaitNotes = {},
+): DynamicToolResult {
   const value = {
     status: "waiting",
-    ...(vaultSkipped ? { vaultSkipped } : {}),
+    ...notes,
     next: `The user has not finished yet. The card stays open. Call ${tool} again now with tabId "${tabId}" to keep waiting for it; that call does not show a new card. Do not end your turn: the card closes when the turn ends.`,
   };
   return openBotToolResult(value);
@@ -1635,7 +1648,7 @@ export function hiddenMcpToolWaitingResult(): DynamicToolResult {
 export function browserTakeoverReleasedResult(
   tool: string,
   tabId: string,
-  vaultSkipped?: string,
+  notes: TakeoverWaitNotes = {},
   untilNextRun = false,
 ): DynamicToolResult {
   const closes = untilNextRun
@@ -1643,7 +1656,7 @@ export function browserTakeoverReleasedResult(
     : "When nobody answers for one hour, the card closes by itself, with no message to you, and the browser tools work again.";
   const value = {
     status: "waiting",
-    ...(vaultSkipped ? { vaultSkipped } : {}),
+    ...notes,
     next: `The user has not finished yet. The card stays open for the user, and the browser tools of this chat stay unavailable until the user finishes. ${closes} When the user finishes or cancels, the result arrives as the user's next message. Do not call ${tool} again for tab "${tabId}" in this turn. Tell the user in one short sentence that the browser waits for them, and end your turn unless other work does not need the browser.`,
   };
   return openBotToolResult(value);

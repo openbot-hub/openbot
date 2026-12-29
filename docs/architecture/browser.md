@@ -1366,6 +1366,14 @@ carry validated metadata beside those projections. There is no database schema c
 The host sets the optional `letters` field on an `otp` request: the card then takes letters and digits
 and keeps the typed case. Without the field, and for `authenticator`, the card takes digits only.
 
+When OpenBot starts to fill a saved login in a chat and cannot finish, the page goes to the user and the
+call returns at once with `waiting` and the fixed reason in `secureInput`. The agent tells the user the
+reason and calls again to wait on the same card; that call fills nothing. If the turn completes with no
+second call, the card stays open as a released card, and an answer that the user already gave goes to
+the agent as a late answer. A chat that takes no late answer closes the card. A stopped turn closes it
+too. A subagent keeps its call open, because the user does not read its text; a `waiting` answer that it
+gets at a call limit has the reason. Routine runs get an error instead of a card.
+
 When an entry stops, the page goes to the user. If the user then selects "I'm done", the result keeps
 the reason why the entry stopped, and also says that the user finished the step and if the tab moved to
 another page. The host compares the tab address, without its query, from the start of the takeover and
