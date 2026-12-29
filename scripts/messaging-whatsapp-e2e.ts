@@ -461,6 +461,34 @@ function message(input: {
   };
 }
 
+function opusHeader(channels: number): Buffer {
+  const header = Buffer.alloc(19);
+  header.write("OpusHead");
+  header.writeUInt8(1, 8);
+  header.writeUInt8(channels, 9);
+  header.writeUInt32LE(48_000, 12);
+  return header;
+}
+
+function vorbisHeader(): Buffer {
+  const header = Buffer.alloc(30);
+  header.writeUInt8(1, 0);
+  header.write("vorbis", 1);
+  header.writeUInt8(1, 11);
+  header.writeUInt32LE(48_000, 12);
+  header.writeUInt8(1, 29);
+  return header;
+}
+
+function oggFile(streamHeader: Buffer): Buffer {
+  const page = Buffer.alloc(28);
+  page.write("OggS");
+  page.writeUInt8(2, 5);
+  page.writeUInt8(1, 26);
+  page.writeUInt8(streamHeader.length, 27);
+  return Buffer.concat([page, streamHeader]);
+}
+
 type InboundContext = Parameters<typeof whatsAppInbound>[1];
 
 function inboundContext({
@@ -3267,6 +3295,66 @@ async function run() {
         }
       },
     );
+
+    await step("posts: a mono Opus recording is a voice message, other Ogg audio is a document (#11608)", async () => {
+      const folder = await mkdtemp(join(tmpdir(), "openbot-wa-recording-"));
+      const recording = (name: string, streamHeader: Buffer) => {
+        const path = join(folder, name);
+        writeFileSync(path, oggFile(streamHeader));
+        return { name, path, mimeType: "audio/ogg" };
+      };
+      const mono = recording("answer.ogg", opusHeader(1));
+      const stereo = recording("music.opus", opusHeader(2));
+      const vorbis = recording("vorbis.ogg", vorbisHeader());
+      const broken = recording("broken.ogg", Buffer.from("not audio"));
+      const sentBy = async (text: string, file: typeof mono) => {
+        const from = phone.sent.length;
+        const result = await runCauseEffect(
+          agents.messaging.outboundTool(
+            "agent-whatsapp-e2e",
+            { threadId: "thread-whatsapp-e2e", turnId: "turn-whatsapp-e2e" },
+            "messaging_post",
+            { connection: connectionId(agents), place: GROUP, files: [file.name], ...(text ? { text } : {}) },
+            () => Effect.succeed([file]),
+          ),
+        );
+        assert.ok(result.success, result.contentItems[0]?.text);
+        return phone.sent.slice(from).filter((sent) => sent.jid === GROUP);
+      };
+      try {
+        const [voice, ...more] = await sentBy("", mono);
+        assert.ok(voice);
+        assert.equal(more.length, 0, "One recording went as more than one message.");
+        assert.deepEqual(voice.content, {
+          audio: { url: mono.path },
+          ptt: true,
+          mimetype: "audio/ogg; codecs=opus",
+        });
+
+        const withText = await sentBy("Here is my answer.", mono);
+        assert.equal(withText.length, 2, "The text of a voice message is not a message of its own.");
+        assert.ok(withText[0] && "text" in withText[0].content && withText[0].content.text === "Here is my answer.");
+        assert.ok(withText[1] && "audio" in withText[1].content && !("caption" in withText[1].content));
+
+        for (const file of [stereo, vorbis, broken]) {
+          const sent = await sentBy("", file);
+          assert.equal(sent.length, 1);
+          assert.ok(sent[0] && "document" in sent[0].content, `${file.name} is not a document.`);
+        }
+
+        const adapter = await openAdapter();
+        const from = phone.sent.length;
+        const uploaded = await runCauseEffect(
+          adapter.upload({ platformChannelId: GROUP, replyThreadId: voice.id }, [mono]),
+        );
+        assert.deepEqual(uploaded.skipped, []);
+        const answer = phone.sent.slice(from).find((sent) => sent.jid === GROUP && "audio" in sent.content);
+        assert.equal(answer?.quotedId, voice.id, "A voice answer does not quote the message that it answers.");
+        return { voiceId: voice.id, answerId: answer?.id };
+      } finally {
+        await rm(folder, { recursive: true, force: true });
+      }
+    });
 
     await step("HD photo: the normal copy gets an answer, and its HD copy gets none (#11764)", async () => {
       const author = `${FRIEND}@s.whatsapp.net`;
