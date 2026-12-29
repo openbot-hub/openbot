@@ -511,7 +511,7 @@ export const messages = defineMessages("settings", {
   "settings.glide.start.title": "When Glide opens",
   "settings.glide.talkKey.title": "Push to talk key",
   "settings.glide.talkKey.description":
-    "In push-to-talk mode, hold the key while Glide has focus. Release it to send your request.",
+    "In push-to-talk mode, hold the key in any app while Glide is open on Mac and Windows, or while Glide has focus on Linux. Release it to send your request.",
   "settings.glide.start.input.title": "Input mode",
   "settings.glide.start.input.description":
     "In typing mode, the microphone stays off. In push-to-talk mode on Mac and Windows, hold the Glide shortcut in any app to talk.",

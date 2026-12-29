@@ -1050,14 +1050,38 @@ class V1AnswerLines extends AnswerLines {
     this.push(Buffer.from(`${JSON.stringify({ ...record, q: this.#outSeq })}\n`, "utf8"));
   }
 
+  #settleRawLine(line: Buffer, whole: boolean): void {
+    const fallback = parseV1ReplyId(line, whole);
+    if (fallback) {
+      const revive = this.#revives.get(fallback.idKey);
+      if (revive) {
+        this.#revives.delete(fallback.idKey);
+        if (whole && !fallback.failed) revive.onSuccess();
+        revive.onDone();
+        if (whole) return;
+      } else {
+        const expected = this.#pending.get(fallback.idKey);
+        if (expected !== undefined) {
+          this.#pending.delete(fallback.idKey);
+          if (expected !== "list") {
+            this.report(expected, line, fallback.failed);
+            this.complete(expected);
+          }
+        }
+      }
+    }
+    this.#outSeq += 1;
+    this.push(withV1Sequence(line, this.#outSeq));
+  }
+
   protected handleLine(line: Buffer, whole: boolean): void {
     if (!whole) {
-      this.push(line);
+      this.#settleRawLine(line, false);
       return;
     }
     const parsed = parseAnswerLine(line.toString("utf8", 0, line.length - 1));
     if (!parsed) {
-      this.push(line);
+      this.#settleRawLine(line, true);
       return;
     }
     if (!isDynamicRecord(parsed.reply)) {
@@ -1097,10 +1121,12 @@ class V1AnswerLines extends AnswerLines {
     if (call.launchAsAsked && launchStartedNothingResult(reply.result) && call.launchAsAsked()) {
       return;
     }
-    const hasRpcError = isDynamicRecord(reply.error);
-    const failed = hasRpcError || isFailedAnswer(line);
-    if (!hasRpcError && isDynamicRecord(reply.result)) {
+    const rpcError = isDynamicRecord(reply.error) ? reply.error : null;
+    const failed = rpcError !== null || isFailedAnswer(line);
+    let reportLine = line;
+    if (rpcError === null && isDynamicRecord(reply.result)) {
       const synthetic: DynamicRecord = { ok: true, result: reply.result };
+      reportLine = Buffer.from(JSON.stringify(synthetic), "utf8");
       const corrected = this.correction(call)?.(synthetic) ?? null;
       const answer = corrected ?? synthetic;
       this.readScreenshot(call, answer);
@@ -1114,11 +1140,60 @@ class V1AnswerLines extends AnswerLines {
             : reply.result;
       this.#emit({ ...parsed, reply: { ...reply, result: nextResult } });
     } else {
+      if (rpcError !== null) {
+        const errorText = typeof rpcError.message === "string" ? rpcError.message : JSON.stringify(rpcError);
+        reportLine = Buffer.from(JSON.stringify({ ok: false, error: errorText }), "utf8");
+      }
       this.#emit(parsed);
     }
-    this.report(call, line, failed);
+    this.report(call, reportLine, failed);
     this.complete(call);
   }
+}
+
+function parseV1ReplyId(line: Buffer, whole: boolean): { idKey: string; failed: boolean } | null {
+  const sample = whole
+    ? line.toString("utf8", 0, Math.max(0, line.length - 1))
+    : line.toString("utf8", 0, Math.min(line.length, 4_096));
+  if (whole) {
+    try {
+      const raw = JSON.parse(sample);
+      if (isDynamicRecord(raw) && isDynamicRecord(raw.reply) && Object.hasOwn(raw.reply, "id")) {
+        const failed =
+          isDynamicRecord(raw.reply.error) || (isDynamicRecord(raw.reply.result) && raw.reply.result.isError === true);
+        return { idKey: rpcIdKey(raw.reply.id), failed };
+      }
+    } catch {}
+  }
+  const match = /"reply"\s*:\s*\{.*?"id"\s*:\s*("(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?|null)/su.exec(sample);
+  if (!match?.[1]) return null;
+  try {
+    return { idKey: rpcIdKey(JSON.parse(match[1])), failed: isFailedAnswer(line) };
+  } catch {
+    return null;
+  }
+}
+
+function withV1Sequence(line: Buffer, sequence: number): Buffer {
+  const prefix = line.toString("utf8", 0, Math.min(line.length, 64));
+  const leading = /^(\s*\{\s*"q"\s*:\s*)\d+/u.exec(prefix);
+  if (leading) {
+    const start = Buffer.byteLength(leading[1] ?? "", "utf8");
+    const end = Buffer.byteLength(leading[0], "utf8");
+    return Buffer.concat([line.subarray(0, start), Buffer.from(String(sequence), "utf8"), line.subarray(end)]);
+  }
+  const suffixStart = Math.max(0, line.length - 64);
+  const suffix = line.toString("utf8", suffixStart);
+  const trailing = /(,\s*"q"\s*:\s*)\d+(\s*\}\r?\n?)$/u.exec(suffix);
+  if (trailing) {
+    const before = suffixStart + Buffer.byteLength(suffix.slice(0, trailing.index) + (trailing[1] ?? ""), "utf8");
+    const after =
+      suffixStart +
+      Buffer.byteLength(suffix.slice(0, trailing.index) + trailing[0], "utf8") -
+      Buffer.byteLength(trailing[2] ?? "", "utf8");
+    return Buffer.concat([line.subarray(0, before), Buffer.from(String(sequence), "utf8"), line.subarray(after)]);
+  }
+  return line;
 }
 
 function sessionCallLine(tool: string, { connectionId, label }: DriverSession): string {

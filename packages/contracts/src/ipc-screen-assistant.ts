@@ -69,6 +69,7 @@ export interface ScreenAssistantView {
     text: string;
     color: string | null;
     size: number;
+    revision?: number;
     position?: ScreenReplyPosition;
     avoid?: ScreenAskRect[];
   } | null;
@@ -104,7 +105,11 @@ export function isScreenAssistantView(value: unknown): value is ScreenAssistantV
     (reply === null ||
       (isDynamicRecord(reply) &&
         Object.keys(reply).length ===
-          3 + Number(Object.hasOwn(reply, "position")) + Number(Object.hasOwn(reply, "avoid")) &&
+          3 +
+            Number(Object.hasOwn(reply, "revision")) +
+            Number(Object.hasOwn(reply, "position")) +
+            Number(Object.hasOwn(reply, "avoid")) &&
+        (!Object.hasOwn(reply, "revision") || integerInRange(reply.revision, 1, Number.MAX_SAFE_INTEGER)) &&
         (!Object.hasOwn(reply, "avoid") ||
           (isValueArray(reply.avoid) &&
             reply.avoid.length <= SCREEN_REPLY_REGION_LIMIT &&

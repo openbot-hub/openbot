@@ -6,7 +6,7 @@ export const messages = {
   "error.computerUse.helpWindowChanged": "Окно справки по разрешениям изменилось до начала перетаскивания.",
   "error.computerUse.noAppToShow": "В этой сборке OpenBot нет приложения, которое можно показать.",
   "error.computerUse.screenModel":
-    "Для Glide нужна доступная модель Codex или Claude, которая может распознавать изображения.",
+    "Для Glide нужна доступная модель Codex, Claude или Gemini, которая может распознавать изображения.",
   "error.computerUse.assistantFailed": "Ассистенту не удалось выполнить этот шаг. Повторите попытку.",
   "error.computerUse.noAnswer": "Модель не ответила. Повторите, пожалуйста.",
   "error.computerUse.signedOut": "Выполнен выход из учётной записи ИИ. Войдите снова в OpenBot.",

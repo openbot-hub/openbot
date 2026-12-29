@@ -1,8 +1,5 @@
 import { SCREEN_INK_LIMIT } from "@openbot/contracts/ipc";
-import {
-  SCREEN_ASSISTANT_ACTION_LIMIT,
-  SCREEN_ASSISTANT_REPLY_LIMIT,
-} from "@openbot/contracts/team-protocol/screen-assistant-v1";
+import { SCREEN_ASSISTANT_REPLY_LIMIT } from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import { redactSecrets } from "@openbot/logging";
 
 type Redact = (text: string) => string;
@@ -28,15 +25,11 @@ function stringEnd(text: string, start: number) {
   return -1;
 }
 
-function previewPrefix(text: string, shape: "marks" | "edits" | "actions") {
+function previewPrefix(text: string, shape: "marks" | "edits") {
   const drawing = shape === "marks";
   const scopes: (Set<string> | "{" | "[")[] = [drawing ? new Set<string>() : "{"];
   let field = "";
   let list = "";
-  let mode = "";
-  let summary = "";
-  let arrayStart = -1;
-  let actionsClosed = false;
   let end = 0;
   let count = 0;
   let expectMark = true;
@@ -66,15 +59,8 @@ function previewPrefix(text: string, shape: "marks" | "edits" | "actions") {
             return null;
           keys.add(raw);
         }
-        if (depth === 1) {
-          field = raw;
-          if (shape === "actions" && (field === "repeat" || field === "check" || field === "edits")) return null;
-        } else if (depth === 2) list = raw;
-      } else if (shape === "actions" && depth === 1) {
-        if (field === "mode") {
-          if (raw !== "done" && raw !== "continue") return null;
-          mode = raw;
-        } else if (field === "summary") summary = text.slice(i, last + 1);
+        if (depth === 1) field = raw;
+        else if (depth === 2) list = raw;
       }
       i = last;
     } else if (opens) {
@@ -83,9 +69,6 @@ function previewPrefix(text: string, shape: "marks" | "edits" | "actions") {
         if (field === "replyPosition") {
           if (depth !== 1 || token !== "{") return null;
         } else if (depth === 1 && (field !== "marks" || token !== "[" || count)) return null;
-      } else if (shape === "actions" && depth === 1 && field === "actions" && token === "[") {
-        if (arrayStart >= 0) return null;
-        arrayStart = i;
       }
       scopes.push(drawing && token === "{" ? new Set<string>() : token);
     } else if (token === "]" || token === "}") {
@@ -94,25 +77,17 @@ function previewPrefix(text: string, shape: "marks" | "edits" | "actions") {
         if (depth === 1) return i === text.length - 1 ? text : null;
         if (depth !== 3) continue;
         expectMark = false;
-      } else if (shape === "edits") {
+      } else {
         if (field !== "edits" || list !== "items") continue;
         if (depth < 4) break;
         if (depth !== 4) continue;
-      } else {
-        if (field !== "actions" || actionsClosed) continue;
-        if (depth < 3) actionsClosed = true;
-        if (depth !== 3) continue;
-        if (count >= SCREEN_ASSISTANT_ACTION_LIMIT) return null;
       }
       end = i + 1;
       count++;
     }
   }
   if (!end) return null;
-  if (shape === "edits") return `${text.slice(0, end)}]}}`;
-  if (drawing) return `${text.slice(0, end)}]}`;
-  if (!mode || arrayStart < 0 || arrayStart >= end || !summary) return null;
-  return `{"mode":"${mode}","summary":${summary},"actions":${text.slice(arrayStart, end)}]}`;
+  return drawing ? `${text.slice(0, end)}]}` : `${text.slice(0, end)}]}}`;
 }
 
 export function redactScreenAnswer(answer: string, redact: Redact): string {
@@ -151,7 +126,7 @@ function inkCandidate(prefix: string) {
   if (prefix.length > SCREEN_ASSISTANT_REPLY_LIMIT) return "";
   const text = prefix.trim();
   if (!text.startsWith("{")) return "";
-  const candidate = previewPrefix(text, "marks") ?? previewPrefix(text, "edits") ?? previewPrefix(text, "actions");
+  const candidate = previewPrefix(text, "marks") ?? previewPrefix(text, "edits");
   return candidate && candidate.length <= SCREEN_ASSISTANT_REPLY_LIMIT ? candidate : "";
 }
 

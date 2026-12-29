@@ -6,7 +6,8 @@ export const messages = {
   "error.computerUse.helpWindowChanged":
     "La finestra della guida ai permessi è cambiata prima dell’inizio del trascinamento.",
   "error.computerUse.noAppToShow": "Questa build di OpenBot non ha alcuna applicazione da mostrare.",
-  "error.computerUse.screenModel": "Glide richiede un modello Codex o Claude disponibile in grado di leggere immagini.",
+  "error.computerUse.screenModel":
+    "Glide richiede un modello Codex, Claude o Gemini disponibile in grado di leggere immagini.",
   "error.computerUse.assistantFailed": "L’assistente non ha potuto completare questo passaggio. Riprova.",
   "error.computerUse.noAnswer": "Il modello non ha risposto. Ripeti, per favore.",
   "error.computerUse.signedOut": "L'account IA è disconnesso. Accedi di nuovo in OpenBot.",

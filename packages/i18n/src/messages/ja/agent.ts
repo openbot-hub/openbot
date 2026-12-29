@@ -80,7 +80,7 @@ export const messages = {
   "agent.screenAsk.live.approveByVoice": "「はい」か「いいえ」と話してください",
   "agent.screenAsk.live.displayConfirm": "{server} の {agent} に画面「{display}」の表示と操作を許可しますか？",
   "agent.screenAsk.live.displayDetail":
-    "アクセスが有効な間は、タスクの合間でも OpenBot がこの画面の変化をお使いのコンピュータ上で確認できます。タスク中、OpenBot はこの画面全体の画像をサーバーとモデルに繰り返し送信できます。クリック、文字入力、アプリの起動もできます。マイクをオンにすると、設定した音声入力サービスを使用します。操作パネルを閉じるとアクセスが終了します。",
+    "タスク中、OpenBot はこの画面全体の画像をサーバーとモデルに繰り返し送信できます。クリック、文字入力、アプリの起動もできます。マイクをオンにすると、設定した音声入力サービスを使用します。操作パネルを閉じるとアクセスが終了します。",
   "agent.screenAsk.live.shortcut":
     "どのアプリからでも音声や文字で依頼できます。もう一度ショートカットを押すと Glide が閉じます。",
   "agent.screenAsk.live.drawing": "画面に描画しています",

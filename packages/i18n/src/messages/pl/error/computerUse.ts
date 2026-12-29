@@ -5,7 +5,7 @@ export const messages = {
   "error.computerUse.noAppToDrag": "Ta kompilacja OpenBot nie ma aplikacji do przeciągnięcia.",
   "error.computerUse.helpWindowChanged": "Okno pomocy uprawnień zmieniło się przed rozpoczęciem przeciągania.",
   "error.computerUse.noAppToShow": "Ta kompilacja OpenBot nie ma aplikacji do pokazania.",
-  "error.computerUse.screenModel": "Glide wymaga dostępnego modelu Codex lub Claude, który odczytuje obrazy.",
+  "error.computerUse.screenModel": "Glide wymaga dostępnego modelu Codex, Claude lub Gemini, który odczytuje obrazy.",
   "error.computerUse.assistantFailed": "Asystent nie mógł wykonać tego kroku. Spróbuj ponownie.",
   "error.computerUse.noAnswer": "Model nie odpowiedział. Powiedz to jeszcze raz.",
   "error.computerUse.signedOut": "Konto AI jest wylogowane. Zaloguj się ponownie w OpenBot.",

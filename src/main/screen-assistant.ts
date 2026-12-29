@@ -186,6 +186,7 @@ interface GlideDrawing {
   checks: ReturnType<typeof visualCheck>[];
   visibleItems: ((frame: ScreenAskImage) => number)[];
   inputs: number;
+  fullRes: boolean;
 }
 
 interface DrawnPart {
@@ -370,6 +371,7 @@ function renderPlan(
   view: ScreenAssistantView,
   plan: PlacedPlan,
   showPointer = true,
+  replyRevision?: number,
 ): ScreenAssistantView {
   const marks = new Map((plan.clear ? [] : view.marks).map((mark) => [mark.id, mark]));
   for (const id of plan.remove ?? []) marks.delete(id);
@@ -387,7 +389,7 @@ function renderPlan(
     ...view,
     title: plan.title ?? view.title,
     marks: visible,
-    reply: placedReply(view, plan, visible, style),
+    reply: placedReply(view, plan, visible, style, replyRevision),
   };
 }
 
@@ -518,6 +520,7 @@ export class ScreenAssistant {
   #lockedApp: { pid: number; appName: string } | null = null;
   #sourceBeforeUpdate: "voice" | "typed" | null = null;
   #revision = 0;
+  #replyRevision = 0;
   #closed = false;
 
   constructor(options: ScreenAssistantOptions) {
@@ -540,7 +543,13 @@ export class ScreenAssistant {
     const ink = this.#ink;
     const next =
       ink && (ink.marks.length || ink.preview)
-        ? renderPlan(this.#replyStyle, this.#view, { mode: "done", marks: ink.marks, ...ink.preview })
+        ? renderPlan(
+            this.#replyStyle,
+            this.#view,
+            { mode: "done", marks: ink.marks, ...ink.preview },
+            true,
+            ink.preview?.reply ? this.#replyRevision + 1 : undefined,
+          )
         : this.#view;
     this.#options.publish(next.busy && !next.title && this.#activity ? { ...next, title: this.#activity } : next);
   }
@@ -978,8 +987,18 @@ export class ScreenAssistant {
     this.#sourceBeforeUpdate = null;
   }
 
+  #nextReplyRevision(plan: Pick<PlacedPlan, "reply">): number | undefined {
+    return plan.reply ? ++this.#replyRevision : undefined;
+  }
+
   #localOverlay(overlay: AssistantPlan, view = this.#view) {
-    const next = renderPlan(this.#replyStyle, { ...view, error: null }, overlay);
+    const next = renderPlan(
+      this.#replyStyle,
+      { ...view, error: null },
+      overlay,
+      true,
+      this.#nextReplyRevision(overlay),
+    );
     if (!this.#options.sharing()) {
       for (const mark of overlay.marks ?? []) {
         const visible = next.marks.find((entry) => entry.id === mark.id);
@@ -1074,10 +1093,14 @@ export class ScreenAssistant {
     const { unchanged, seen, target } = pending;
     if (unchanged || seen) {
       yield* this.#front(true);
-      const { exact, share } = yield* this.#withFrame((frame) => ({
-        exact: !unchanged || unchanged(frame, false),
-        share: seen ? this.#changedShare(seen, target, frame) : 0,
-      }));
+      const fullRes = seen?.tiles.fullRes ?? false;
+      const { exact, share } = yield* this.#withFrame(
+        (frame) => ({
+          exact: !unchanged || unchanged(frame, false),
+          share: seen ? this.#changedShare(seen, target, frame) : 0,
+        }),
+        fullRes,
+      );
       if (share > APPROVED_CHANGE_LIMIT && !this.#approvedWindowChanged) {
         logger.info("Glide asks again because the window changed before the approval.", { share });
         this.#approvedWindowChanged = true;
@@ -1100,7 +1123,7 @@ export class ScreenAssistant {
     const hidden = [panel, surface.panel()].flatMap((bounds) =>
       bounds ? [windowPixels(surface, { bounds }, GRID)] : [],
     );
-    return changedShare(tiles, screenTiles(frame), windowPixels(surface, target, GRID), hidden);
+    return changedShare(tiles, screenTiles(frame, tiles.fullRes), windowPixels(surface, target, GRID), hidden);
   }
 
   #recovered(task: Effect.Effect<void, Error>, verify = false, left = WINDOW_RECOVERIES): Effect.Effect<void, Error> {
@@ -1140,8 +1163,7 @@ export class ScreenAssistant {
     );
   }
 
-  #start(task: Effect.Effect<void, Error>, replacement?: AssistantPlan): void {
-    this.#steer = "closed";
+  #resetTaskState(): void {
     this.#previewAt(null);
     this.#suppressPreview = false;
     this.#ink = null;
@@ -1149,6 +1171,11 @@ export class ScreenAssistant {
     this.#sentInputs = 0;
     this.#sentTyped = false;
     this.#raise = { used: false };
+  }
+
+  #start(task: Effect.Effect<void, Error>, replacement?: AssistantPlan): void {
+    this.#steer = "closed";
+    this.#resetTaskState();
     const revision = ++this.#revision;
     const before = this.#active;
     const active = { ...this.#view, busy: true, error: null, confirmation: null, title: "" };
@@ -1208,8 +1235,7 @@ export class ScreenAssistant {
       this.#finishMetrics("done");
       const request = this.#queue.shift();
       if (!request) return;
-      this.#previewAt(null);
-      this.#suppressPreview = false;
+      this.#resetTaskState();
       this.#activity = this.#status(request);
       this.#show({ title: "" });
       const next = this.#begin(request);
@@ -1426,8 +1452,8 @@ export class ScreenAssistant {
     if (this.#leavesLockedApp(target)) return true;
     const known = yield* this.#withVisiblePart(drawing, unfinished, target);
     if (!known || !sameAssistantWindow(target, known.target)) return yield* this.#drive(command);
-    const { summaries, checks, visibleItems, inputs: limit } = known;
-    if (!(yield* this.#withFrame((frame) => checks.every((check) => check(frame, true)))))
+    const { summaries, checks, visibleItems, inputs: limit, fullRes } = known;
+    if (!(yield* this.#withFrame((frame) => checks.every((check) => check(frame, true)), fullRes)))
       return yield* this.#drive(command);
     this.#pendingRequest = null;
     this.#hidePointer();
@@ -1453,10 +1479,10 @@ export class ScreenAssistant {
       }
       target = sent.success.target;
       if (sent.success.unchanged) break;
-      let now = yield* this.#withFrame(progress);
+      let now = yield* this.#withFrame(progress, fullRes);
       if (!now.gone && now.visible < 2) {
         yield* Effect.sleep(UNDO_SETTLE_MS);
-        now = yield* this.#withFrame(progress);
+        now = yield* this.#withFrame(progress, fullRes);
       }
       if (now.gone) return removed(count);
       if (now.visible === 0) break;
@@ -1467,7 +1493,7 @@ export class ScreenAssistant {
       const buttons = yield* this.#options.desktop.buttons(target);
       if (
         buttons.some((button) => button.name === name && !button.enabled) &&
-        !(yield* this.#withFrame((frame) => checks.every((check) => check(frame, true))))
+        !(yield* this.#withFrame((frame) => checks.every((check) => check(frame, true)), fullRes))
       )
         return removed(count - 1);
     }
@@ -1490,7 +1516,10 @@ export class ScreenAssistant {
       if (!sharing() || desktop.stopped()) return false;
       const front = yield* desktop.front();
       if (!front || !sameAssistantWindow(front, target)) return false;
-      const same = yield* this.#withFrame((frame) => sameRegion(tiles, screenTiles(frame), region));
+      const same = yield* this.#withFrame(
+        (frame) => sameRegion(tiles, screenTiles(frame, tiles.fullRes), region),
+        tiles.fullRes,
+      );
       if (!same) return false;
     }
     return true;
@@ -1554,7 +1583,7 @@ export class ScreenAssistant {
     }
     if (!early.tiles) {
       yield* desktop.returnToWindow(this.#targetVisible(target), target, this.#raise);
-      early.tiles = yield* this.#withFrame(screenTiles);
+      early.tiles = yield* this.#withFrame((frame) => screenTiles(frame, tiles.fullRes), tiles.fullRes);
     }
     return visualCheck(tiles, samples)(early.tiles, false);
   });
@@ -1563,15 +1592,17 @@ export class ScreenAssistant {
     const { display } = this.#options.surface;
     const undoSteps =
       edits.reduce((sum, edit) => sum + (edit.kind === "path" ? Math.max(1, edit.points.length - 1) : 1), 0) * 2;
+    const prior = drawing && drawing.fullRes === tiles.fullRes ? drawing : null;
     return {
       target,
-      summaries: [...(drawing?.summaries ?? []), summary],
-      checks: [...(drawing?.checks ?? []), visualCheck(tiles, editSamples(edits, display))],
+      summaries: [...(prior?.summaries ?? []), summary],
+      checks: [...(prior?.checks ?? []), visualCheck(tiles, editSamples(edits, display))],
       visibleItems: [
-        ...(drawing?.visibleItems ?? []),
+        ...(prior?.visibleItems ?? []),
         (frame) => edits.length - undrawnEdits(edits, display, tiles, frame).length,
       ],
-      inputs: (drawing?.inputs ?? 0) + undoSteps,
+      inputs: (prior?.inputs ?? 0) + undoSteps,
+      fullRes: tiles.fullRes,
     };
   }
 
@@ -1582,8 +1613,9 @@ export class ScreenAssistant {
     target: AssistantTarget,
   ) {
     if (!part || !sameAssistantWindow(target, part.target)) return drawing;
-    const missing = yield* this.#withFrame((frame) =>
-      undrawnEdits(part.edits, this.#options.surface.display, part.tiles, frame),
+    const missing = yield* this.#withFrame(
+      (frame) => undrawnEdits(part.edits, this.#options.surface.display, part.tiles, frame),
+      part.tiles.fullRes,
     );
     const edits = part.edits.filter((edit) => !missing.includes(edit));
     return edits.length ? this.#withPart(drawing, { ...part, edits }) : drawing;
@@ -1632,12 +1664,13 @@ export class ScreenAssistant {
     this: ScreenAssistant,
     visible: (image: ScreenAskImage, expectChange: boolean) => boolean,
     target: AssistantTarget | null = null,
+    fullRes = false,
   ) {
     for (const delay of RESULT_WAITS_MS) {
       if (delay) yield* Effect.sleep(delay);
       yield* this.#checkRunning;
       yield* this.#targetVisible(target);
-      if (yield* this.#withFrame((image) => visible(image, true))) return true;
+      if (yield* this.#withFrame((image) => visible(image, true), fullRes)) return true;
     }
     return false;
   });
@@ -1664,7 +1697,7 @@ export class ScreenAssistant {
     if (Result.isFailure(front)) return false;
     const samples = edits ? editSamples(edits.items, surface.display) : actions.flatMap(pointsOf).map((at) => [at]);
     const unchanged = visualCheck(seen, samples);
-    return yield* this.#withFrame((frame) => unchanged(frame, false));
+    return yield* this.#withFrame((frame) => unchanged(frame, false), seen.fullRes);
   });
 
   readonly #loop = Effect.fn("ScreenAssistant.loop")(function* (
@@ -1748,7 +1781,7 @@ export class ScreenAssistant {
         ? yield* this.#withFrame(
             (frame): StepImage => ({
               ...options.encode(frame, activeCrop, highDetail),
-              tiles: control ? screenTiles(frame) : undefined,
+              tiles: control ? screenTiles(frame, fullRes) : undefined,
               panel: options.surface.panel(),
             }),
             fullRes,
@@ -1975,17 +2008,15 @@ export class ScreenAssistant {
         yield* desktop.returnToWindow(this.#targetVisible(target), target, this.#raise);
       else if (target && plan.marks?.length && !plan.actions) yield* this.#front(true);
       checkWindow = !plan.actions?.some((action) => action.kind !== "wait");
-      if (drawings && cleared !== this.#cleared) {
-        if (plan.mode === "ask") {
-          this.#queue.length = 0;
-          if (this.#metrics) this.#metrics.outcome = "ask";
-        }
-        return;
+      if (plan.mode === "ask") {
+        this.#queue.length = 0;
+        if (this.#metrics) this.#metrics.outcome = "ask";
       }
+      if (drawings && cleared !== this.#cleared) return;
       this.#updates = "";
       if (plan.mode === "confirm" && target && restorableRemoval(plan, this.#request, target))
         plan = { ...plan, mode: "continue" };
-      if (plan.mode === "ask" || (verify && plan.mode !== "done")) this.#queue.length = 0;
+      if (verify && plan.mode !== "done") this.#queue.length = 0;
       if (plan.mode === "ignore") {
         if (!update && !this.#result) this.#request = "";
         if (!update) return;
@@ -2116,7 +2147,7 @@ export class ScreenAssistant {
           const cleared = underPlan(yield* desktop.buttons(target));
           if (cleared.free) {
             yield* this.#front(true);
-            tiles = yield* this.#withFrame(screenTiles);
+            tiles = yield* this.#withFrame((frame) => screenTiles(frame, fullRes), fullRes);
             under = cleared;
             logger.info("Glide removed the buttons under a drawing.", { step });
           }
@@ -2204,7 +2235,7 @@ export class ScreenAssistant {
             ? desktop.returnToWindow(this.#targetVisible(target), target, this.#raise)
             : desktop.inputWindow(this.#targetVisible(target), target, this.#raise);
         }
-        if (!started && !(yield* this.#withFrame((frame) => check(frame, false)))) {
+        if (!started && !(yield* this.#withFrame((frame) => check(frame, false), tiles?.fullRes ?? false))) {
           logger.info("Glide dropped a step because the picture changed.", { step });
           return yield* Effect.fail(windowChanged());
         }
@@ -2277,10 +2308,13 @@ export class ScreenAssistant {
       }
       if (plan.edits) this.#undrawn = "";
       const { edits } = plan;
-      const unchecked = check ? !(yield* this.#checkResult(check, target)) : false;
+      const unchecked = check ? !(yield* this.#checkResult(check, target, tiles?.fullRes ?? false)) : false;
       const missing: readonly CanvasEdit[] =
         unchecked && edits && tiles
-          ? yield* this.#withFrame((frame) => undrawnEdits(edits.items, options.surface.display, tiles, frame))
+          ? yield* this.#withFrame(
+              (frame) => undrawnEdits(edits.items, options.surface.display, tiles, frame),
+              tiles.fullRes,
+            )
           : [];
       if (unchecked && (missing.length || !edits)) {
         const repair = missing.length > 0 && repairs++ < DRAWING_REPAIRS;
@@ -2329,7 +2363,15 @@ export class ScreenAssistant {
             : plan.reply
               ? { ...plan, ...screenReplyLayout(plan) }
               : plan;
-        this.#show(renderPlan(this.#replyStyle, this.#view, visible, hidden === this.#pointerHidden));
+        this.#show(
+          renderPlan(
+            this.#replyStyle,
+            this.#view,
+            visible,
+            hidden === this.#pointerHidden,
+            this.#nextReplyRevision(visible),
+          ),
+        );
       }
       const result = movedApp
         ? movedApp.display

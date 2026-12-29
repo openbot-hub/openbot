@@ -5,7 +5,7 @@ export const messages = {
   "error.computerUse.noAppToDrag": "בגרסה הזו של OpenBot אין אפליקציה לגרירה.",
   "error.computerUse.helpWindowChanged": "חלון העזרה להרשאות השתנה לפני תחילת הגרירה.",
   "error.computerUse.noAppToShow": "בגרסה הזו של OpenBot אין אפליקציה להצגה.",
-  "error.computerUse.screenModel": "Glide זקוק למודל זמין של Codex או Claude שיכול לקרוא תמונות.",
+  "error.computerUse.screenModel": "Glide זקוק למודל זמין של Codex, Claude או Gemini שיכול לקרוא תמונות.",
   "error.computerUse.assistantFailed": "העוזר לא הצליח להשלים את השלב הזה. יש לנסות שוב.",
   "error.computerUse.noAnswer": "המודל לא ענה. נא לומר זאת שוב.",
   "error.computerUse.signedOut": "חשבון ה-AI מנותק. יש להתחבר שוב ב-OpenBot.",

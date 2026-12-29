@@ -76,7 +76,7 @@ export const messages = {
   "agent.screenAsk.live.approveByVoice": "請說「好」或「不要」",
   "agent.screenAsk.live.displayConfirm": "允許 {server} 上的 {agent} 檢視並控制螢幕「{display}」嗎？",
   "agent.screenAsk.live.displayDetail":
-    "允許訪問期間，即使在任務之間，OpenBot 也可以在你的電腦上檢查此螢幕的變化。執行任務時，OpenBot 可以多次將整個螢幕的影像傳送給伺服器和模型，還可以點選、輸入文字和開啟應用。麥克風開啟時會使用你設定的聽寫服務。關閉控制面板即可結束訪問。",
+    "執行任務時，OpenBot 可以多次將整個螢幕的影像傳送給伺服器和模型，還可以點選、輸入文字和開啟應用。麥克風開啟時會使用你設定的聽寫服務。關閉控制面板即可結束訪問。",
   "agent.screenAsk.live.shortcut": "在任意應用中說出或輸入請求。再次按快速鍵即可關閉 Glide。",
   "agent.screenAsk.live.drawing": "正在螢幕上繪製",
   "agent.screenAsk.live.heard": "是的，我能聽到你說話。",

@@ -1,6 +1,6 @@
 import type { ScreenAskImage } from "@openbot/contracts/ipc";
 
-function hashTiles({ width, height, bgra }: ScreenAskImage) {
+function hashTiles({ width, height, bgra }: ScreenAskImage, fullRes: boolean) {
   const side = Math.max(1, Math.round(Math.max(width, height) / 160));
   const columns = Math.ceil(width / side);
   const pixels = new Uint32Array(bgra.buffer, bgra.byteOffset, width * height);
@@ -14,17 +14,17 @@ function hashTiles({ width, height, bgra }: ScreenAskImage) {
       hashes[index++] = hash;
     }
   }
-  return { width, height, side, columns, hashes };
+  return { width, height, side, columns, hashes, fullRes };
 }
 
 export type ScreenTiles = ReturnType<typeof hashTiles>;
 
 const frameTiles = new WeakMap<ScreenAskImage, ScreenTiles>();
 
-export function screenTiles(frame: ScreenAskImage): ScreenTiles {
+export function screenTiles(frame: ScreenAskImage, fullRes = false): ScreenTiles {
   const known = frameTiles.get(frame);
   if (known) return known;
-  const tiles = hashTiles(frame);
+  const tiles = hashTiles(frame, fullRes);
   frameTiles.set(frame, tiles);
   return tiles;
 }

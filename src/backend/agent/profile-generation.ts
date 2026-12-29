@@ -436,7 +436,7 @@ export const toollessTurn = Effect.fnUntraced(function* (
       settings === null ? existingThread : matching ? prepared.id : yield* startToollessThread(client, settings);
     if (!threadId)
       return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.agent.profileNotStarted")) });
-    if (cancelled?.() || warm?.stale || warm?.current?.() === false)
+    if (cancelled?.() || warm?.current?.() === false)
       return yield* new ProfileGenerationFailed({ cause: new Error(CANCELLED_MESSAGE) });
     if (provider.activeThread !== null) provider.activeThread = threadId;
     if (mode !== "media" && images.length > 0 && client.imageInput?.(threadId) !== true)

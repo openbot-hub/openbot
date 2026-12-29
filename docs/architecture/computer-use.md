@@ -1211,16 +1211,16 @@ this: with it, a window or screen picture crashed KWin 6.8.4 on a computer with 
 the same driver share the setting. `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 Remove the text when the pinned driver does not count a helper with no window.
 
-Since 0.79, `cua-driver mcp` first sends a `session_begin` with a protocol version and then sends
-JSON-RPC on that connection. The tap reads only the earlier lines, one JSON `call` for each tool call.
-Without them it has no tray "Stop" item, no highlight, no hidden tools and no foreground rule. So the
-tap answers a versioned `session_begin` itself, as a daemon with no version does, and
-`cua-driver mcp` then uses the earlier lines. The daemon still accepts them. On Linux and macOS the
-new protocol also passes a file descriptor over the socket, which Node cannot relay. When you pin a
-newer driver, run `scripts/computer-use-stop-e2e.ts`, `scripts/client-computer-use-e2e.ts` and
-`scripts/cua-driver-foreground-input-e2e.ts` first: they fail when a driver drops the earlier lines.
-Give the first two an X server that does not reset (`xvfb-run -s "-screen 0 1280x1024x24 -noreset"`),
-because 0.84.1 can close its last X11 connection between two calls.
+Since 0.79, `cua-driver mcp` first sends a versioned `session_begin` and then sends JSON-RPC on that
+connection (the v1 lane). The tap relays the versioned `session_begin` to the daemon, forwards the
+daemon's `SCM_RIGHTS` shared-memory file descriptor on macOS and Linux through `koffi`
+(`src/main/cua-driver-unix-lane.ts`), and then parses each v1 JSON-RPC request and `{q, reply}` answer
+so tray "Stop", the highlight, tool filtering, foreground rules, locked-screen stripping, stuck-input
+watching and session revival all work on the v1 lane as well as the earlier `call` line protocol.
+When you pin a newer driver, run `scripts/computer-use-stop-e2e.ts`, `scripts/client-computer-use-e2e.ts`
+and `scripts/cua-driver-foreground-input-e2e.ts` first. Give the first two an X server that does not
+reset (`xvfb-run -s "-screen 0 1280x1024x24 -noreset"`), because 0.84.1 can close its last X11
+connection between two calls.
 
 On macOS, drivers 0.52.9 to 0.84.1 keep no screenshot frame after a read that ends in
 `ax_window_unresolved`: the window exists, but no accessibility window claims it, as with Premiere

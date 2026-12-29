@@ -244,20 +244,26 @@ export function ScreenAssistantPanel(props: {
     },
   );
   createEffect(
-    () => ({
-      replyText: glidePreferences().speakReplies === true ? view()?.reply?.text?.trim() : undefined,
-      isBusy: busy(),
-      talking: voice.speaking() || voice.talking(),
-      ready: !ended && !state.stopping,
-    }),
-    ({ replyText, isBusy, talking, ready }) => {
+    () => {
+      const reply = glidePreferences().speakReplies === true ? view()?.reply : null;
+      const replyText = reply?.text.trim() ?? "";
+      const replyKey = replyText ? (reply?.revision !== undefined ? `rev:${reply.revision}` : `text:${replyText}`) : "";
+      return {
+        replyText,
+        replyKey,
+        isBusy: busy(),
+        talking: voice.speaking() || voice.talking(),
+        ready: !ended && !state.stopping,
+      };
+    },
+    ({ replyText, replyKey, isBusy, talking, ready }) => {
       if (!replyText || isBusy) {
         stopSpeech();
         if (!replyText) lastSpokenReply = "";
         return;
       }
-      if (!ready || replyText === lastSpokenReply) return;
-      lastSpokenReply = replyText;
+      if (!ready || replyKey === lastSpokenReply) return;
+      lastSpokenReply = replyKey;
       if (talking) return;
       void readAloud(replyText, null).catch(() => {});
     },

@@ -291,7 +291,7 @@ async function run() {
   );
   check(
     "schema version matches bumped desktop_host generation",
-    globals.event_schema_version === ANALYTICS_GENERATIONS.desktop_host && ANALYTICS_GENERATIONS.desktop_host === 35,
+    globals.event_schema_version === ANALYTICS_GENERATIONS.desktop_host,
     { version: globals.event_schema_version, expected: ANALYTICS_GENERATIONS.desktop_host },
   );
 

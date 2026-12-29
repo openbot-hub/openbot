@@ -84,7 +84,7 @@ export const messages = {
   "agent.screenAsk.live.approveByVoice": "Sag „Ja“ oder „Nein“",
   "agent.screenAsk.live.displayConfirm": "Darf {agent} auf {server} den Bildschirm „{display}“ sehen und steuern?",
   "agent.screenAsk.live.displayDetail":
-    "Solange der Zugriff aktiv ist, kann OpenBot diesen Bildschirm auf deinem Computer auf Änderungen prüfen, auch zwischen Aufgaben. Während einer Aufgabe kann OpenBot wiederholt Bilder des gesamten Bildschirms an den Server und das Modell senden. OpenBot kann klicken, Text eingeben und Apps öffnen. Das eingeschaltete Mikrofon verwendet deinen Diktierdienst. Schließe die Steuerung, um den Zugriff zu beenden.",
+    "Während einer Aufgabe kann OpenBot wiederholt Bilder des gesamten Bildschirms an den Server und das Modell senden. OpenBot kann klicken, Text eingeben und Apps öffnen. Das eingeschaltete Mikrofon verwendet deinen Diktierdienst. Schließe die Steuerung, um den Zugriff zu beenden.",
   "agent.screenAsk.live.shortcut":
     "Sprich oder tippe deine Anfrage in einer beliebigen App. Drücke die Tastenkombination erneut, um Glide zu schließen.",
   "agent.screenAsk.live.drawing": "Auf dem Bildschirm zeichnen",

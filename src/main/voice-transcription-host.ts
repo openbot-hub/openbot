@@ -247,11 +247,11 @@ function useDetector(addon: SpeechDetectorAddon, key: string, model: string): { 
   return loadedDetector;
 }
 
-function hasSpeech(addonPath: string, speechDetector: string, samples: Float32Array): boolean {
-  if (!speechDetector || !existsSync(speechDetector)) return true;
+function detectSpeech(addonPath: string, speechDetector: string, samples: Float32Array): boolean | null {
+  if (!speechDetector || !existsSync(speechDetector)) return null;
   try {
     const addon = loadAddon(addonPath).speechDetector;
-    if (!addon) return true;
+    if (!addon) return null;
     const { detector } = useDetector(addon, `${addonPath}\n${speechDetector}`, speechDetector);
     for (let start = 0; start < samples.length; start += SPEECH_WINDOW_SAMPLES) {
       addon.voiceActivityDetectorAcceptWaveform(detector, samples.slice(start, start + SPEECH_WINDOW_SAMPLES));
@@ -261,8 +261,12 @@ function hasSpeech(addonPath: string, speechDetector: string, samples: Float32Ar
     return !addon.voiceActivityDetectorIsEmpty(detector);
   } catch {
     loadedDetector = null;
-    return true;
+    return null;
   }
+}
+
+function hasSpeech(addonPath: string, speechDetector: string, samples: Float32Array): boolean {
+  return detectSpeech(addonPath, speechDetector, samples) ?? true;
 }
 
 function providerFor(addonPath: string, sessionConfig: string): string {
@@ -702,7 +706,8 @@ function isSpeechCheck(value: unknown): value is VoiceSpeechCheckRequest {
     typeof value.speechDetector === "string" &&
     "pcm" in value &&
     value.pcm instanceof Uint8Array &&
-    (!("smartTurn" in value) || value.smartTurn === undefined || typeof value.smartTurn === "boolean")
+    (!("smartTurn" in value) || value.smartTurn === undefined || typeof value.smartTurn === "boolean") &&
+    (!("strict" in value) || value.strict === undefined || typeof value.strict === "boolean")
   );
 }
 
@@ -723,7 +728,11 @@ function checkSpeech(request: VoiceSpeechCheckRequest): VoiceTranscriptionRespon
   const { id, addonPath, pcm } = request;
   const samples = toSamples(pcm, 0, 0);
   try {
-    if (!request.smartTurn) return { id, speech: hasSpeech(addonPath, request.speechDetector, samples) };
+    if (!request.smartTurn) {
+      if (!request.strict) return { id, speech: hasSpeech(addonPath, request.speechDetector, samples) };
+      const speech = detectSpeech(addonPath, request.speechDetector, samples);
+      return speech === null ? { id, error: "inference-failed" } : { id, speech };
+    }
     const probability = smartTurnAfterFirstLoad(dirname(addonPath))?.predict(samples);
     if (probability !== undefined && probability >= 0 && probability <= 1) return { id, probability };
     return { id, error: "inference-failed" };

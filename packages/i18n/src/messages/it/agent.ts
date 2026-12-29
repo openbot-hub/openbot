@@ -85,7 +85,7 @@ export const messages = {
   "agent.screenAsk.live.displayConfirm":
     "Consentire a {agent} su {server} di vedere e controllare lo schermo «{display}»?",
   "agent.screenAsk.live.displayDetail":
-    "Finché l’accesso è attivo, OpenBot può controllare sul tuo computer se questa schermata cambia, anche tra un’attività e l’altra. Durante un’attività, OpenBot può inviare più immagini di questo schermo intero al server e al modello. Può fare clic, scrivere e aprire app. Il microfono attivo usa il tuo servizio di dettatura. Chiudi il controllo per terminare l’accesso.",
+    "Durante un’attività, OpenBot può inviare più immagini di questo schermo intero al server e al modello. Può fare clic, scrivere e aprire app. Il microfono attivo usa il tuo servizio di dettatura. Chiudi il controllo per terminare l’accesso.",
   "agent.screenAsk.live.shortcut":
     "Detta o scrivi una richiesta da qualsiasi app. Premi di nuovo la scorciatoia per chiudere Glide.",
   "agent.screenAsk.live.drawing": "Disegno sullo schermo",

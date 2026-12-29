@@ -499,7 +499,7 @@ export const messages = {
   "settings.glide.start.title": "Glide가 열릴 때",
   "settings.glide.talkKey.title": "누르고 말하기 키",
   "settings.glide.talkKey.description":
-    "눌러서 말하기 모드에서 Glide 창이 활성화되면 키를 길게 누르세요. 키를 놓으면 요청을 보냅니다.",
+    "눌러서 말하기 모드에서는 Mac과 Windows에서 Glide가 열려 있으면 어느 앱에서나, Linux에서는 Glide 창이 활성화된 상태에서 키를 길게 누르세요. 키를 놓으면 요청을 보냅니다.",
   "settings.glide.start.input.title": "입력 모드",
   "settings.glide.start.input.description":
     "텍스트 입력 모드에서는 마이크가 꺼져 있습니다. Mac과 Windows의 눌러서 말하기 모드에서는 어느 앱에서나 Glide 단축키를 길게 누르고 말하세요.",

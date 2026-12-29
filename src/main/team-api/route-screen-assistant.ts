@@ -11,7 +11,6 @@ import {
   SCREEN_ASSISTANT_PREPARE_ROUTE,
   SCREEN_ASSISTANT_REPLY_LIMIT,
   type ScreenAssistantPreviewEvent,
-  screenAssistantActionsText,
   screenAssistantEditsText,
 } from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import { isFixedSourceText, sourceText } from "@openbot/i18n/source";
@@ -29,9 +28,9 @@ function inkObserver(
   send: (event: ScreenAssistantPreviewEvent) => void,
 ) {
   let sequence = 0;
-  let activeKind: "marks" | "edits" | "actions" | null = null;
+  let activeKind: "marks" | "edits" | null = null;
   const active = () => !context.response.destroyed && !context.response.writableEnded && permitted();
-  const sendInk = (kind: "marks" | "edits" | "actions", text: string) => {
+  const sendInk = (kind: "marks" | "edits", text: string) => {
     if (!active()) return;
     if (!text) {
       if (activeKind !== kind) return;
@@ -56,7 +55,6 @@ function inkObserver(
     },
     show: (marks) => sendInk("marks", marks.length ? JSON.stringify({ mode: "done", marks }) : ""),
     edits: (_plan, answer) => sendInk("edits", answer && screenAssistantEditsText(answer)),
-    actions: (_plan, answer) => sendInk("actions", answer && screenAssistantActionsText(answer)),
   });
 }
 

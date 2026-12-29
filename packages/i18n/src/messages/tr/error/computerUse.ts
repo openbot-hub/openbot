@@ -6,7 +6,7 @@ export const messages = {
   "error.computerUse.helpWindowChanged": "Sürükleme başlamadan önce izin yardım penceresi değişti.",
   "error.computerUse.noAppToShow": "OpenBot'un bu derlemesinde gösterilecek uygulama yok.",
   "error.computerUse.screenModel":
-    "Glide için görüntüleri okuyabilen, kullanılabilir bir Codex veya Claude modeli gerekir.",
+    "Glide için görüntüleri okuyabilen, kullanılabilir bir Codex, Claude veya Gemini modeli gerekir.",
   "error.computerUse.assistantFailed": "Asistan bu adımı tamamlayamadı. Tekrar deneyin.",
   "error.computerUse.noAnswer": "Model yanıt vermedi. Lütfen tekrar söyleyin.",
   "error.computerUse.signedOut": "Yapay zeka hesabının oturumu kapalı. OpenBot'ta yeniden oturum açın.",

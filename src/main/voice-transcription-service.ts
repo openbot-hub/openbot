@@ -332,7 +332,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     pcm: Uint8Array,
   ) {
     if (this.#shuttingDown || !existsSync(this.#addonPath) || !existsSync(this.#speechDetector)) return null;
-    const answer = yield* this.#checkWhenFree({ pcm });
+    const answer = yield* this.#checkWhenFree({ strict: true, pcm });
     return answer && "speech" in answer ? answer.speech : null;
   }).bind(this);
 
@@ -821,7 +821,9 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       );
   }
 
-  #checkWhenFree(check: Pick<VoiceSpeechCheckRequest, "pcm" | "smartTurn">): Effect.Effect<HostAnswer | null> {
+  #checkWhenFree(
+    check: Pick<VoiceSpeechCheckRequest, "pcm" | "smartTurn" | "strict">,
+  ): Effect.Effect<HostAnswer | null> {
     return Effect.gen({ self: this }, function* () {
       if (this.#shuttingDown) return null;
       const fiber = yield* this.#checkQueue

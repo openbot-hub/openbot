@@ -5,7 +5,7 @@ export const messages = {
   "error.computerUse.noAppToDrag": "لا يحتوي هذا الإصدار من OpenBot على تطبيق للسحب.",
   "error.computerUse.helpWindowChanged": "تغيّرت نافذة مساعدة الأذونات قبل بدء السحب.",
   "error.computerUse.noAppToShow": "لا يحتوي هذا الإصدار من OpenBot على تطبيق للعرض.",
-  "error.computerUse.screenModel": "يحتاج Glide إلى نموذج Codex أو Claude متاح يمكنه قراءة الصور.",
+  "error.computerUse.screenModel": "يحتاج Glide إلى نموذج Codex أو Claude أو Gemini متاح يمكنه قراءة الصور.",
   "error.computerUse.assistantFailed": "تعذر على المساعد إكمال هذه الخطوة. حاول مرة أخرى.",
   "error.computerUse.noAnswer": "لم يرد النموذج. من فضلك قل ذلك مرة أخرى.",
   "error.computerUse.signedOut": "تم تسجيل الخروج من حساب الذكاء الاصطناعي. سجّل الدخول مرة أخرى في OpenBot.",

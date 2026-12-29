@@ -4,7 +4,7 @@ export const messages = defineMessages("error.computerUse", {
   "error.computerUse.noAppToDrag": "This build of OpenBot has no application to drag.",
   "error.computerUse.helpWindowChanged": "The permission help window changed before the drag started.",
   "error.computerUse.noAppToShow": "This build of OpenBot has no application to show.",
-  "error.computerUse.screenModel": "Glide needs an available Codex or Claude model that can read images.",
+  "error.computerUse.screenModel": "Glide needs an available Codex, Claude or Gemini model that can read images.",
   "error.computerUse.assistantFailed": "The assistant could not complete this step. Try again.",
   "error.computerUse.noAnswer": "I got no answer from the model. Please say it again.",
   "error.computerUse.signedOut": "The AI account is signed out. Sign in again in OpenBot.",

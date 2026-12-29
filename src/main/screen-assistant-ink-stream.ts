@@ -47,14 +47,12 @@ export interface ScreenInkProgress {
   show?: ((marks: ScreenInkMark[]) => void) | undefined;
   reply?: ((preview: ScreenReplyPreview | null) => void) | undefined;
   edits?: ((plan: AssistantPlan | null, text: string) => void) | undefined;
-  actions?: ((plan: AssistantPlan | null, text: string) => void) | undefined;
 }
 
-export function observeInk({ size, display, region, show, reply, edits, actions }: ScreenInkProgress) {
+export function observeInk({ size, display, region, show, reply, edits }: ScreenInkProgress) {
   let previous = "";
   let previousReply = "";
   let previousEdits = "";
-  let previousActions = "";
   return (prefix: string, redact: (text: string) => string) => {
     const plan = prefix ? assistantPlan(prefix, size, display, region) : null;
     if (edits) {
@@ -62,16 +60,6 @@ export function observeInk({ size, display, region, show, reply, edits, actions 
       if (previousEdits !== text) {
         previousEdits = text;
         edits(text ? plan : null, text);
-      }
-    }
-    if (actions) {
-      const text =
-        plan?.actions && !plan.edits && (plan.mode === "done" || plan.mode === "continue") && redact(prefix) === prefix
-          ? prefix
-          : "";
-      if (previousActions !== text) {
-        previousActions = text;
-        actions(text ? plan : null, text);
       }
     }
     if (show) {

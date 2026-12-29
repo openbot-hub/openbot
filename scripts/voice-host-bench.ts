@@ -305,7 +305,7 @@ async function checkIdleStop(
     spawnHost: (): VoiceTranscriptionHostProcess => {
       const child = fork(transcriptionHost, [], {
         execPath: ELECTRON,
-        execArgv: ["--import", "tsx", "--import", PCM_FROM_JSON],
+        execArgv: ["--import", PCM_FROM_JSON],
         env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
         serialization: "json",
         stdio: "inherit",

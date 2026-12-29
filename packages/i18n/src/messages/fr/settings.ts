@@ -544,7 +544,7 @@ export const messages = {
   "settings.glide.start.title": "À l'ouverture de Glide",
   "settings.glide.talkKey.title": "Touche Push-to-talk",
   "settings.glide.talkKey.description":
-    "En mode appuyer pour parler, maintenez la touche enfoncée quand la fenêtre Glide est active. Relâchez-la pour envoyer la demande.",
+    "En mode appuyer pour parler, maintenez la touche enfoncée dans n’importe quelle application tant que Glide est ouvert sur Mac et Windows, ou quand la fenêtre Glide est active sur Linux. Relâchez-la pour envoyer la demande.",
   "settings.glide.start.input.title": "Mode de saisie",
   "settings.glide.start.input.description":
     "En mode texte, le micro reste désactivé. En mode appuyer pour parler sur Mac et Windows, maintenez le raccourci de Glide dans n’importe quelle app pour parler.",

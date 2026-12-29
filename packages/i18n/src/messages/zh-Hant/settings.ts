@@ -481,7 +481,7 @@ export const messages = {
   "settings.glide.start.title": "Glide 開啟時",
   "settings.glide.talkKey.title": "按鍵說話的按鍵",
   "settings.glide.talkKey.description":
-    "在按住說話模式下，當 Glide 視窗處於活動狀態時，按住按鍵說話。鬆開按鍵即可傳送請求。",
+    "在按住說話模式下，在 Mac 和 Windows 上只要 Glide 已開啟即可在任意應用中按住按鍵說話，在 Linux 上需在 Glide 視窗處於活動狀態時按住按鍵。鬆開按鍵即可傳送請求。",
   "settings.glide.start.input.title": "輸入模式",
   "settings.glide.start.input.description":
     "在打字模式下，麥克風會保持關閉。在 Mac 和 Windows 的按住說話模式下，在任意應用中按住 Glide 快速鍵即可說話。",

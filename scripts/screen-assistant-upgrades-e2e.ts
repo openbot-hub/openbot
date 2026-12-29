@@ -9,7 +9,6 @@ import {
   parseScreenAssistantStep,
   SCREEN_ASSISTANT_PROVIDERS,
   SCREEN_ASSISTANT_REPLY_LIMIT,
-  screenAssistantActionsText,
 } from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import type { AppTranslate } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
@@ -54,6 +53,7 @@ import {
 } from "../src/main/screen-assistant-plan";
 import { gridToRegionImage } from "../src/main/screen-geometry";
 import { writeReport } from "./channel-e2e-support";
+import { untilEvent } from "./screen-assistant-e2e-support";
 
 interface FakeClientEvents {
   notification: [notification: AppServerNotification];
@@ -243,8 +243,7 @@ async function runChecks() {
     '{"mode":"continue","summary":"Click search","actions":[["click",120,240],["type","abc"]',
     (t) => t,
   );
-  assert.ok(partialWithSummary.includes('"actions":[["click",120,240],["type","abc"]]'));
-  assert.ok(screenAssistantActionsText(partialWithSummary).includes('"summary":"Click search"'));
+  assert.equal(partialWithSummary, "");
 
   const partialWithRepeat = screenInkSnapshot(
     '{"mode":"continue","summary":"Nudge","actions":[["key","right"]],"repeat":{"count":4',
@@ -515,6 +514,61 @@ async function runChecks() {
   await Effect.runPromise(desktop.perform({ kind: "tab", id: 2 }, chromeTarget));
   assert.ok(cdpCalls.some((call) => call.method === "Page.bringToFront" && call.tabId === "tab-b"));
 
+  for (const terminalApp of ["xterm", "XTerm", "mintty", "Tilix", "Terminator"]) {
+    const terminalTarget = { ...chromeTarget, pid: 901, windowId: 90, appName: terminalApp, title: terminalApp };
+    activeWin = terminalTarget;
+    await assert.rejects(Effect.runPromise(desktop.perform({ kind: "type", text: "ls\n" }, terminalTarget)));
+  }
+  activeWin = chromeTarget;
+
+  const browserTabs = [
+    { tab_id: "tab-0", title: "", url: "about:blank", active: false },
+    { tab_id: "tab-1", title: "Docs", url: "https://example.com", active: true },
+    { tab_id: "tab-2", title: "Inbox", url: "https://mail.example.com", active: false },
+  ];
+  const fallbackKeys: unknown[] = [];
+  const fallbackDesktop = new ScreenAssistantDesktop({
+    driver: {
+      available: () => true,
+      stopped: () => false,
+      windowWidth: () => Effect.succeed(1200),
+      windowElements: () => Effect.succeed(null),
+      browserState: () => Effect.succeed({ target_id: "t1", tabs: browserTabs }),
+      call: (_agent, tool, args) => {
+        if (tool === "press_key") fallbackKeys.push(args.key);
+        return Effect.succeed({ text: "", image: null });
+      },
+      launchApp: () => Effect.succeed(null),
+      stop: () => Effect.succeed(false),
+      releaseSession: () => Effect.void,
+      finishActions: () => undefined,
+    },
+    windows: () =>
+      Effect.succeed({
+        windows: [
+          {
+            pid: chromeTarget.pid,
+            window_id: chromeTarget.windowId,
+            app_name: chromeTarget.appName,
+            title: chromeTarget.title,
+            bounds: chromeTarget.bounds,
+            z_index: 5,
+          },
+        ],
+      }),
+    toDesktop: (r) => r,
+    fromDesktop: (r) => r,
+    coveringWindows: () => new Set(),
+    display: { x: 0, y: 0, width: 1200, height: 800 },
+    target: { serverId: "local", agentId: "glide" },
+    agentName: "Glide",
+    permitted: () => true,
+  });
+  const ctxWithUntitled = await Effect.runPromise(fallbackDesktop.browserContext(chromeTarget));
+  assert.equal(ctxWithUntitled?.tabs?.length, 2);
+  await Effect.runPromise(fallbackDesktop.perform({ kind: "tab", id: 2 }, chromeTarget));
+  assert.deepEqual(fallbackKeys, ["3"]);
+
   extraWindows = [
     {
       pid: 303,
@@ -668,6 +722,8 @@ async function runChecks() {
     bounds: { x: number; y: number; width: number; height: number };
   } | null = null;
   const replies: string[] = [];
+  const replyRevisions: number[] = [];
+  const requestOutcomes: string[] = [];
   const queuedAnswers: string[] = [];
   let onStep: ((prompt: string) => void) | null = null;
   const viewEvents = new EventEmitter();
@@ -739,26 +795,23 @@ async function runChecks() {
         onStep?.(prompt);
         return { text: queuedAnswers.shift() ?? '{"mode":"done","reply":"ok"}', model: "test-model" };
       }),
+    onRequest: (report) => {
+      requestOutcomes.push(report.outcome);
+    },
     preview: () => undefined,
     publish: (view) => {
       busy = view.busy;
       lastError = view.error;
-      if (view.reply?.text) replies.push(view.reply.text);
+      if (view.reply?.text) {
+        replies.push(view.reply.text);
+        if (view.reply.revision !== undefined) replyRevisions.push(view.reply.revision);
+      }
       if (!busy) viewEvents.emit("idle");
     },
     dispose: () => undefined,
   });
 
-  const waitIdle = () =>
-    busy
-      ? new Promise<void>((resolve, reject) => {
-          const timer = setTimeout(() => reject(new Error("Assistant did not become idle.")), 4_000);
-          viewEvents.once("idle", () => {
-            clearTimeout(timer);
-            resolve();
-          });
-        })
-      : Promise.resolve();
+  const waitIdle = () => untilEvent(viewEvents, "idle", () => !busy, 4_000);
 
   try {
     assistant.command({ kind: "say", text: "only this app" });
@@ -849,6 +902,22 @@ async function runChecks() {
     onStep = null;
     assert.equal(lastError, null);
     assert.equal(replies.at(-1), "Next step handled");
+
+    queuedAnswers.push('{"mode":"ask","reply":"Which file?"}');
+    assistant.command({ kind: "say", text: "delete it" });
+    await waitIdle();
+    assert.equal(requestOutcomes.at(-1), "ask");
+
+    queuedAnswers.push('{"mode":"done","reply":"Same answer"}', '{"mode":"done","reply":"Same answer"}');
+    const revCountBefore = replyRevisions.length;
+    assistant.command({ kind: "say", text: "repeat once" });
+    await waitIdle();
+    const firstRev = replyRevisions.at(-1) ?? 0;
+    assistant.command({ kind: "say", text: "repeat twice" });
+    await waitIdle();
+    const secondRev = replyRevisions.at(-1) ?? 0;
+    assert.ok(replyRevisions.length >= revCountBefore + 2);
+    assert.ok(secondRev > firstRev);
   } finally {
     assistant.close();
   }

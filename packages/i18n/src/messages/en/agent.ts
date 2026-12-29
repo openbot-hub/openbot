@@ -80,7 +80,7 @@ export const messages = defineMessages("agent", {
   "agent.screenAsk.live.approveByVoice": "Say “Yes” or “No”",
   "agent.screenAsk.live.displayConfirm": "Let {agent} on {server} see and control “{display}”?",
   "agent.screenAsk.live.displayDetail":
-    "While access is on, OpenBot can check this display for changes on your computer, even between tasks. During a task, OpenBot can send repeated images of this entire display to the server and model. It can click, type and open apps. The microphone uses your dictation service when it is on. Close the control to end access.",
+    "During a task, OpenBot can send repeated images of this entire display to the server and model. It can click, type and open apps. The microphone uses your dictation service when it is on. Close the control to end access.",
   "agent.screenAsk.live.shortcut": "Speak or type a request from any app. Press the shortcut again to close Glide.",
   "agent.screenAsk.live.drawing": "Drawing on the screen",
   "agent.screenAsk.live.heard": "Yes, I can hear you.",

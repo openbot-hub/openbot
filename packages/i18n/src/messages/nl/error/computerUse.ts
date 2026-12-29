@@ -6,7 +6,7 @@ export const messages = {
   "error.computerUse.helpWindowChanged": "Het hulpvenster voor toestemmingen is gewijzigd voordat het slepen begon.",
   "error.computerUse.noAppToShow": "Deze build van OpenBot heeft geen app om te tonen.",
   "error.computerUse.screenModel":
-    "Glide heeft een beschikbaar Codex- of Claude-model nodig dat afbeeldingen kan lezen.",
+    "Glide heeft een beschikbaar Codex-, Claude- of Gemini-model nodig dat afbeeldingen kan lezen.",
   "error.computerUse.assistantFailed": "De assistent kon deze stap niet voltooien. Probeer het opnieuw.",
   "error.computerUse.noAnswer": "Het model gaf geen antwoord. Zeg het nog eens.",
   "error.computerUse.signedOut": "Het AI-account is afgemeld. Meld je opnieuw aan in OpenBot.",

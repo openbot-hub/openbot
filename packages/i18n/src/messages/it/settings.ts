@@ -541,7 +541,7 @@ export const messages = {
   "settings.glide.start.title": "All'apertura di Glide",
   "settings.glide.talkKey.title": "Tasto push to talk",
   "settings.glide.talkKey.description":
-    "In modalità premi per parlare, tieni premuto il tasto quando la finestra di Glide è attiva. Rilascialo per inviare la richiesta.",
+    "In modalità premi per parlare, tieni premuto il tasto in qualsiasi app mentre Glide è aperto su Mac e Windows, oppure quando la finestra di Glide è attiva su Linux. Rilascialo per inviare la richiesta.",
   "settings.glide.start.input.title": "Modalità di input",
   "settings.glide.start.input.description":
     "In modalità di scrittura il microfono resta spento. In modalità premi per parlare su Mac e Windows, tieni premuta la scorciatoia di Glide in qualsiasi app per parlare.",

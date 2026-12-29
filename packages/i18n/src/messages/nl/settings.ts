@@ -522,7 +522,7 @@ export const messages = {
   "settings.glide.start.title": "Als Glide opent",
   "settings.glide.talkKey.title": "Praattoets",
   "settings.glide.talkKey.description":
-    "Houd in de modus ‘Druk om te praten’ de toets ingedrukt als Glide de focus heeft. Laat de toets los om je verzoek te versturen.",
+    "Houd in de modus ‘Druk om te praten’ op Mac en Windows de toets ingedrukt in elke app zolang Glide open is, of op Linux als Glide de focus heeft. Laat de toets los om je verzoek te versturen.",
   "settings.glide.start.input.title": "Invoermodus",
   "settings.glide.start.input.description":
     "In de typemodus blijft de microfoon uit. Houd in de modus ‘Druk om te praten’ op Mac en Windows de Glide-sneltoets in een willekeurige app ingedrukt om te praten.",

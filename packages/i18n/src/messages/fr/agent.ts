@@ -84,7 +84,7 @@ export const messages = {
   "agent.screenAsk.live.approveByVoice": "Dites « Oui » ou « Non »",
   "agent.screenAsk.live.displayConfirm": "Autoriser {agent} sur {server} à voir et à contrôler l’écran « {display} » ?",
   "agent.screenAsk.live.displayDetail":
-    "Tant que l’accès est actif, OpenBot peut détecter les changements sur cet écran en local sur votre ordinateur, même entre deux tâches. Pendant une tâche, OpenBot peut envoyer plusieurs images de cet écran entier au serveur et au modèle. Il peut cliquer, saisir du texte et ouvrir des applications. Le microphone activé utilise votre service de dictée. Fermez la commande pour mettre fin à l’accès.",
+    "Pendant une tâche, OpenBot peut envoyer plusieurs images de cet écran entier au serveur et au modèle. Il peut cliquer, saisir du texte et ouvrir des applications. Le microphone activé utilise votre service de dictée. Fermez la commande pour mettre fin à l’accès.",
   "agent.screenAsk.live.shortcut":
     "Dictez ou saisissez une demande depuis n’importe quelle application. Utilisez à nouveau le raccourci pour fermer Glide.",
   "agent.screenAsk.live.drawing": "Dessin à l’écran",

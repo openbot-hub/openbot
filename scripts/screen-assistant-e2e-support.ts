@@ -14,7 +14,6 @@ export function buttonTree(window: {
   title: string;
   bounds: Rectangle;
   revision: number;
-  truncated?: boolean;
   buttons: {
     title: string;
     enabled: boolean;
@@ -38,7 +37,7 @@ export function buttonTree(window: {
       window_bounds: window.bounds,
       snapshot_id: snapshot,
       ui_tree_revision: window.revision,
-      truncated: window.truncated ?? false,
+      truncated: false,
       elements,
       returned_element_count: elements.length,
       total_element_count: elements.length,

@@ -5,7 +5,8 @@ export const messages = {
   "error.computerUse.noAppToDrag": "Versi OpenBot ini tidak memiliki aplikasi yang dapat diseret.",
   "error.computerUse.helpWindowChanged": "Jendela bantuan izin berubah sebelum penyeretan dimulai.",
   "error.computerUse.noAppToShow": "Versi OpenBot ini tidak memiliki aplikasi yang dapat ditampilkan.",
-  "error.computerUse.screenModel": "Glide memerlukan model Codex atau Claude yang tersedia dan dapat membaca gambar.",
+  "error.computerUse.screenModel":
+    "Glide memerlukan model Codex, Claude, atau Gemini yang tersedia dan dapat membaca gambar.",
   "error.computerUse.assistantFailed": "Asisten tidak dapat menyelesaikan langkah ini. Coba lagi.",
   "error.computerUse.noAnswer": "Model tidak menjawab. Silakan ucapkan lagi.",
   "error.computerUse.signedOut": "Akun AI sudah keluar. Masuk lagi di OpenBot.",

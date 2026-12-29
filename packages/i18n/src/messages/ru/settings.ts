@@ -546,7 +546,7 @@ export const messages = {
   "settings.glide.start.title": "Когда Glide открывается",
   "settings.glide.talkKey.title": "Клавиша «нажми и говори»",
   "settings.glide.talkKey.description":
-    "В режиме «Нажмите, чтобы говорить» удерживайте клавишу, когда окно Glide активно. Отпустите её, чтобы отправить запрос.",
+    "В режиме «Нажмите, чтобы говорить» удерживайте клавишу в любом приложении, пока Glide открыт на Mac и Windows, или когда окно Glide активно на Linux. Отпустите её, чтобы отправить запрос.",
   "settings.glide.start.input.title": "Режим ввода",
   "settings.glide.start.input.description":
     "В режиме ввода текста микрофон остаётся выключенным. В режиме «Нажмите, чтобы говорить» на Mac и Windows удерживайте сочетание клавиш Glide в любом приложении, чтобы говорить.",

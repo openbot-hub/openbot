@@ -99,7 +99,7 @@ export function needsSystemPointer(action: AssistantAction): boolean {
 const logger = createOpenBotLogger("screen-assistant");
 const opposite = { up: "down", down: "up", left: "right", right: "left" } as const;
 const sensitiveApp =
-  /(?:securityagent|terminal|iterm|powershell|^pwsh|command prompt|^cmd(?:\.exe)?$|script editor|automator|keychain access|passwords|1password|bitwarden|authenticator|lastpass|dashlane|keepass|proton pass|nordpass|enpass|console|konsole|warp|wezterm|tabby|alacritty|kitty|ghostty|hyper|system settings|system preferences|systemsettings|^(?:control|mmc)(?:\.exe)?$|credentialuibroker|^consent(?:\.exe)?$|activity monitor|disk utility|task manager|taskmgr|regedit|registry editor|systemeinstellungen|ustawienia systemowe|réglages système|ajustes del sistema|ajustes do sistema|definições do sistema|impostazioni di sistema|systeeminstellingen|sistem ayarları|pengaturan sistem|системные настройки|إعدادات النظام|הגדרות המערכת|システム設定|시스템 설정|系统设置|系統設定|การตั้งค่าระบบ)/iu;
+  /(?:securityagent|terminal|iterm|\b(?:u?xterm|u?rxvt|mintty|terminator|tilix|guake|yakuake|tilda|sakura|foot)\b|powershell|^pwsh|command prompt|^cmd(?:\.exe)?$|script editor|automator|keychain access|passwords|1password|bitwarden|authenticator|lastpass|dashlane|keepass|proton pass|nordpass|enpass|console|konsole|warp|wezterm|tabby|alacritty|kitty|ghostty|hyper|system settings|system preferences|systemsettings|^(?:control|mmc)(?:\.exe)?$|credentialuibroker|^consent(?:\.exe)?$|activity monitor|disk utility|task manager|taskmgr|regedit|registry editor|systemeinstellungen|ustawienia systemowe|réglages système|ajustes del sistema|ajustes do sistema|definições do sistema|impostazioni di sistema|systeeminstellingen|sistem ayarları|pengaturan sistem|системные настройки|إعدادات النظام|הגדרות המערכת|システム設定|시스템 설정|系统设置|系統設定|การตั้งค่าระบบ)/iu;
 const settingsApp =
   /^(?:settings|einstellungen|ustawienia|paramètres|configuración|configurações|definições|impostazioni|instellingen|ayarlar|setelan|pengaturan|параметры|الإعدادات|הגדרות|設定|설정|设置|การตั้งค่า)$/iu;
 const chromiumBrowser =
@@ -148,6 +148,7 @@ const permissionRequest = () => new Error(sourceText("error.computerUse.permissi
 export const promptInTheWay = () => new Error(sourceText("error.computerUse.promptInTheWay"));
 const KEPT_WIDTH_MS = 30_000;
 const BROWSER_CONTEXT_MS = 2_000;
+const BROWSER_BINDING_MS = 60_000;
 const BROWSER_MISS_MS = 30_000;
 const MAX_BROWSER_TABS = 12;
 
@@ -166,6 +167,7 @@ interface BrowserTargetBinding {
   targetId: string;
   activeTabId: string | null;
   tabs: Map<number, string>;
+  positions: Map<number, number>;
 }
 
 const READ_PAGE_EXPRESSION =
@@ -178,12 +180,15 @@ function parseBrowserContext(raw: unknown): {
   if (!isDynamicRecord(raw) || !Array.isArray(raw.tabs)) return null;
   const tabs: Array<{ id: number; title: string; active: boolean }> = [];
   const bindingTabs = new Map<number, string>();
+  const positions = new Map<number, number>();
   const targetId = typeof raw.target_id === "string" && raw.target_id.trim() ? raw.target_id : null;
   let activeUrl: string | undefined;
   let activeTitle: string | undefined;
   let activeTabId: string | null = null;
+  let position = 0;
   for (const entry of raw.tabs) {
     if (!isDynamicRecord(entry)) continue;
+    position += 1;
     const title = typeof entry.title === "string" ? redactSecrets(entry.title.trim()).slice(0, 100) : "";
     const active = entry.active === true;
     const rawTabId = typeof entry.tab_id === "string" && entry.tab_id.trim() ? entry.tab_id : null;
@@ -196,6 +201,7 @@ function parseBrowserContext(raw: unknown): {
       const id = tabs.length + 1;
       tabs.push({ id, title, active });
       if (rawTabId) bindingTabs.set(id, rawTabId);
+      positions.set(id, position);
     }
   }
   if (!activeUrl && !tabs.length) return null;
@@ -205,7 +211,7 @@ function parseBrowserContext(raw: unknown): {
       ...(activeTitle ? { title: activeTitle } : {}),
       ...(tabs.length ? { tabs } : {}),
     },
-    binding: targetId ? { targetId, activeTabId, tabs: bindingTabs } : null,
+    binding: targetId ? { targetId, activeTabId, tabs: bindingTabs, positions } : null,
   };
 }
 
@@ -326,6 +332,7 @@ export class ScreenAssistantDesktop {
     value: AssistantBrowserContext | null;
     binding: BrowserTargetBinding | null;
     expires: number;
+    bindingExpires: number;
   } | null = null;
   #keptWidth: (PreparedClick & { expires: number }) | null = null;
   #passedPopover: number | null = null;
@@ -909,7 +916,7 @@ export class ScreenAssistantDesktop {
 
   #freshBrowserBinding(target: AssistantTarget): BrowserTargetBinding | null {
     const cached = this.#browserCache;
-    if (!cached || cached.key !== this.#browserKey(target) || cached.expires <= performance.now()) return null;
+    if (!cached || cached.key !== this.#browserKey(target) || cached.bindingExpires <= performance.now()) return null;
     return cached.binding;
   }
 
@@ -922,14 +929,16 @@ export class ScreenAssistantDesktop {
     const key = this.#browserKey(target);
     if (this.#browserCache && this.#browserCache.key === key && this.#browserCache.expires > performance.now())
       return this.#browserCache.value;
-    const raw = yield* this.#options.driver.browserState(this.#agent, target.pid, target.windowId);
+    const raw = yield* this.#options.driver.browserState(target.pid, target.windowId);
     const parsed = parseBrowserContext(raw);
     const value = parsed?.context ?? null;
+    const now = performance.now();
     this.#browserCache = {
       key,
       value,
       binding: parsed?.binding ?? null,
-      expires: performance.now() + (value ? BROWSER_CONTEXT_MS : BROWSER_MISS_MS),
+      expires: now + (value ? BROWSER_CONTEXT_MS : BROWSER_MISS_MS),
+      bindingExpires: now + (parsed?.binding ? BROWSER_BINDING_MS : BROWSER_MISS_MS),
     };
     return value;
   }).bind(this);
@@ -1130,9 +1139,10 @@ export class ScreenAssistantDesktop {
           return current;
         }
       }
-      if (action.id <= 8) {
+      const realPosition = binding ? binding.positions.get(action.id) : action.id;
+      if (realPosition !== undefined && realPosition <= 8) {
         const modifier = process.platform === "darwin" ? "cmd" : "ctrl";
-        yield* this.#call("press_key", { ...input, key: String(action.id), modifiers: [modifier] });
+        yield* this.#call("press_key", { ...input, key: String(realPosition), modifiers: [modifier] });
         this.#browserCache = null;
         return current;
       }

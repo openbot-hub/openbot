@@ -19,6 +19,7 @@ export function placedReply(
   plan: PlacedPlan,
   marks: readonly ScreenInkMark[],
   style: ReplyStyle,
+  revision?: number,
 ): ScreenAssistantView["reply"] {
   const old = plan.clear || plan.actions || plan.reply !== undefined ? null : view.reply;
   const text = plan.reply === undefined ? old?.text : plan.reply;
@@ -26,10 +27,12 @@ export function placedReply(
   const anchor = plan.reply && plan.marks?.findLast((mark) => marks.some((item) => item.id === mark.id));
   const position =
     plan.replyPosition ?? old?.position ?? (anchor ? { kind: "mark" as const, id: anchor.id } : undefined);
+  const replyRevision = plan.reply !== undefined ? revision : old?.revision;
   return {
     text,
     size: plan.size ?? old?.size ?? style.size,
     color: plan.color ?? old?.color ?? style.color,
+    ...(replyRevision !== undefined ? { revision: replyRevision } : {}),
     ...(position && (position.kind !== "mark" || marks.some((mark) => mark.id === position.id)) ? { position } : {}),
   };
 }

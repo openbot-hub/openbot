@@ -5,7 +5,7 @@ export const messages = {
   "error.computerUse.noAppToDrag": "OpenBot รุ่นนี้ไม่มีแอปพลิเคชันให้ลาก",
   "error.computerUse.helpWindowChanged": "หน้าต่างช่วยเหลือเรื่องสิทธิ์เปลี่ยนไปก่อนเริ่มลาก",
   "error.computerUse.noAppToShow": "OpenBot รุ่นนี้ไม่มีแอปพลิเคชันให้แสดง",
-  "error.computerUse.screenModel": "Glide ต้องใช้โมเดล Codex หรือ Claude ที่พร้อมใช้งานและอ่านรูปภาพได้",
+  "error.computerUse.screenModel": "Glide ต้องใช้โมเดล Codex, Claude หรือ Gemini ที่พร้อมใช้งานและอ่านรูปภาพได้",
   "error.computerUse.assistantFailed": "ผู้ช่วยทำขั้นตอนนี้ไม่สำเร็จ โปรดลองอีกครั้ง",
   "error.computerUse.noAnswer": "โมเดลไม่ตอบ โปรดพูดอีกครั้ง",
   "error.computerUse.signedOut": "บัญชี AI ออกจากระบบแล้ว ลงชื่อเข้าใช้อีกครั้งใน OpenBot",

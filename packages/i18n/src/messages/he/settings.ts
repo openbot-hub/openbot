@@ -523,7 +523,7 @@ export const messages = {
   "settings.glide.start.title": "כש-Glide נפתח",
   "settings.glide.talkKey.title": "מקש ללחיצה ודיבור",
   "settings.glide.talkKey.description":
-    "במצב לחיצה לדיבור, יש להחזיק את המקש לחוץ כשהחלון של Glide פעיל. שחרור המקש ישלח את הבקשה.",
+    "במצב לחיצה לדיבור, יש להחזיק את המקש לחוץ בכל יישום כש-Glide פתוח ב-Mac וב-Windows, או כשהחלון של Glide פעיל ב-Linux. שחרור המקש ישלח את הבקשה.",
   "settings.glide.start.input.title": "מצב קלט",
   "settings.glide.start.input.description":
     "במצב הקלדה המיקרופון נשאר כבוי. במצב לחיצה לדיבור ב-Mac וב-Windows, יש להחזיק את קיצור הדרך של Glide לחוץ בכל אפליקציה כדי לדבר.",

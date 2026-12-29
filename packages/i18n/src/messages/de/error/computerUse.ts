@@ -5,7 +5,8 @@ export const messages = {
   "error.computerUse.noAppToDrag": "Diese Version von OpenBot hat keine Anwendung zum Ziehen.",
   "error.computerUse.helpWindowChanged": "Das Hilfefenster für Berechtigungen wurde geändert, bevor das Ziehen begann.",
   "error.computerUse.noAppToShow": "Diese Version von OpenBot hat keine Anwendung zum Anzeigen.",
-  "error.computerUse.screenModel": "Glide braucht ein verfügbares Codex- oder Claude-Modell, das Bilder lesen kann.",
+  "error.computerUse.screenModel":
+    "Glide braucht ein verfügbares Codex-, Claude- oder Gemini-Modell, das Bilder lesen kann.",
   "error.computerUse.assistantFailed": "Der Assistent konnte diesen Schritt nicht abschließen. Versuche es erneut.",
   "error.computerUse.noAnswer": "Das Modell hat nicht geantwortet. Sag es bitte noch einmal.",
   "error.computerUse.signedOut": "Das KI-Konto ist abgemeldet. Melde dich in OpenBot erneut an.",

@@ -82,7 +82,7 @@ export const messages = {
   "agent.screenAsk.live.approveByVoice": "“Evet” veya “Hayır” deyin",
   "agent.screenAsk.live.displayConfirm": "{server} üzerindeki {agent}, “{display}” ekranını görsün ve denetlesin mi?",
   "agent.screenAsk.live.displayDetail":
-    "Erişim açıkken OpenBot, görevler arasında bile bilgisayarınızda bu ekrandaki değişiklikleri kontrol edebilir. OpenBot görev sırasında tüm ekranın görüntülerini sunucuya ve modele birden fazla kez gönderebilir. Tıklayabilir, yazabilir ve uygulamaları açabilir. Mikrofon açıkken seçtiğiniz dikte hizmeti kullanılır. Erişimi sonlandırmak için denetimi kapatın.",
+    "OpenBot görev sırasında tüm ekranın görüntülerini sunucuya ve modele birden fazla kez gönderebilir. Tıklayabilir, yazabilir ve uygulamaları açabilir. Mikrofon açıkken seçtiğiniz dikte hizmeti kullanılır. Erişimi sonlandırmak için denetimi kapatın.",
   "agent.screenAsk.live.shortcut":
     "Herhangi bir uygulamada isteğinizi söyleyin veya yazın. Glide’ı kapatmak için kısayola tekrar basın.",
   "agent.screenAsk.live.drawing": "Ekrana çiziliyor",

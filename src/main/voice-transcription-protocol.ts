@@ -37,6 +37,7 @@ export interface VoiceTranscriptionRequest {
 
 export interface VoiceSpeechCheckRequest {
   smartTurn?: boolean;
+  strict?: boolean;
   id: number;
   addonPath: string;
   speechDetector: string;

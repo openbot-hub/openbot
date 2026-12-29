@@ -82,7 +82,7 @@ export const messages = {
   "agent.screenAsk.live.displayConfirm":
     "Zezwolić agentowi {agent} na serwerze {server} na podgląd i sterowanie ekranem „{display}”?",
   "agent.screenAsk.live.displayDetail":
-    "Gdy dostęp jest włączony, OpenBot może sprawdzać zmiany na tym ekranie lokalnie na Twoim komputerze, także między zadaniami. Podczas zadania OpenBot może wielokrotnie wysyłać obrazy całego ekranu do serwera i modelu. Może klikać, wpisywać tekst i otwierać aplikacje. Włączony mikrofon korzysta z Twojej usługi dyktowania. Zamknij panel, aby zakończyć dostęp.",
+    "Podczas zadania OpenBot może wielokrotnie wysyłać obrazy całego ekranu do serwera i modelu. Może klikać, wpisywać tekst i otwierać aplikacje. Włączony mikrofon korzysta z Twojej usługi dyktowania. Zamknij panel, aby zakończyć dostęp.",
   "agent.screenAsk.live.shortcut":
     "Powiedz lub wpisz polecenie w dowolnej aplikacji. Użyj skrótu ponownie, aby zamknąć Glide.",
   "agent.screenAsk.live.drawing": "Rysowanie na ekranie",

@@ -6,7 +6,8 @@ export const messages = {
   "error.computerUse.helpWindowChanged":
     "La fenêtre d’aide sur les autorisations a changé avant le début du glissement.",
   "error.computerUse.noAppToShow": "Cette version d’OpenBot n’a aucune application à afficher.",
-  "error.computerUse.screenModel": "Glide nécessite un modèle Codex ou Claude disponible capable de lire les images.",
+  "error.computerUse.screenModel":
+    "Glide nécessite un modèle Codex, Claude ou Gemini disponible capable de lire les images.",
   "error.computerUse.assistantFailed": "L’assistant n’a pas pu terminer cette étape. Réessayez.",
   "error.computerUse.noAnswer": "Le modèle n’a pas répondu. Répétez, s’il vous plaît.",
   "error.computerUse.signedOut": "Le compte d’IA est déconnecté. Reconnectez-vous dans OpenBot.",

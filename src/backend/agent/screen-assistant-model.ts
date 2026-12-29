@@ -1,11 +1,15 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { imageSizeFromBytes } from "@openbot/contracts/image-size";
-import { type AgentModelId, type AgentModelOption, type AgentSummary, SCREEN_INK_KINDS } from "@openbot/contracts/ipc";
+import { type AgentModelOption, type AgentSummary, SCREEN_INK_KINDS } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
-import { isScreenAssistantProvider } from "@openbot/contracts/team-protocol/screen-assistant-v1";
+import {
+  isScreenAssistantProvider,
+  type ScreenAssistantPreparation,
+} from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { Effect, Result } from "effect";
 import { causeHelpers } from "../effect-boundary";
 import { makeToollessDirectory, ProfileGenerationFailed, removeToollessDirectory } from "./profile-generation";
 
@@ -149,15 +153,12 @@ export function automaticScreenModel(
   return undefined;
 }
 
-export interface ScreenModelChoice {
-  model?: AgentModelId;
-  fastMode?: boolean;
-}
+const logger = createOpenBotLogger("screen-assistant-model");
 
 export function screenAssistantModel(
   { provider, model: fallback }: Pick<AgentSummary, "provider"> & Partial<Pick<AgentSummary, "model">>,
   models: readonly AgentModelOption[],
-  choice: ScreenModelChoice = {},
+  choice: ScreenAssistantPreparation = {},
 ): AgentModelOption | null {
   if (!isScreenAssistantProvider(provider)) return null;
   const fast = choice.fastMode !== false;
@@ -195,6 +196,11 @@ export function withAssistantImage<A, E>(
         Effect.andThen(() => generate([file])),
       );
     },
-    (directory) => removeToollessDirectory(directory).pipe(Effect.orDie),
+    (directory) =>
+      Effect.gen(function* () {
+        const removed = yield* Effect.result(removeToollessDirectory(directory));
+        if (Result.isFailure(removed))
+          logger.warn("A temporary screen image folder was not removed.", toLogValue(removed.failure.cause));
+      }),
   ).pipe(Effect.ensuring(Effect.sync(() => bytes.fill(0))));
 }

@@ -315,7 +315,7 @@ export class RemoteComputerUse {
     );
   }
 
-  browserState(_agent: RemoteComputerUseAgent, pid: number, windowId: number) {
+  browserState(pid: number, windowId: number) {
     const address = this.#driver.listAddress();
     if (address === null) return Effect.succeed(null);
     const reader = new CuaDriverDaemonClient(() => address, "openbot-browser-state", {

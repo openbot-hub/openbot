@@ -479,7 +479,8 @@ export const messages = {
   "settings.glide.microphone.description": "ให้ Glide ฟังคำขอที่คุณพูด",
   "settings.glide.start.title": "เมื่อ Glide เปิด",
   "settings.glide.talkKey.title": "ปุ่มกดเพื่อพูด",
-  "settings.glide.talkKey.description": "ในโหมดกดเพื่อพูด ให้กดปุ่มค้างไว้เมื่อหน้าต่าง Glide ทำงานอยู่ ปล่อยปุ่มเพื่อส่งคำขอ",
+  "settings.glide.talkKey.description":
+    "ในโหมดกดเพื่อพูด บน Mac และ Windows ให้กดปุ่มค้างไว้ได้ในทุกแอปขณะเปิด Glide หรือเมื่อหน้าต่าง Glide ทำงานอยู่บน Linux ปล่อยปุ่มเพื่อส่งคำขอ",
   "settings.glide.start.input.title": "โหมดป้อนข้อมูล",
   "settings.glide.start.input.description":
     "ในโหมดพิมพ์ ไมโครโฟนจะปิดอยู่เสมอ ในโหมดกดเพื่อพูดบน Mac และ Windows ให้กดทางลัดของ Glide ค้างไว้ในแอปใดก็ได้เพื่อพูด",

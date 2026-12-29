@@ -538,7 +538,7 @@ export const messages = {
   "settings.glide.start.title": "Quando o Glide abre",
   "settings.glide.talkKey.title": "Tecla de apertar para falar",
   "settings.glide.talkKey.description":
-    "No modo pressionar para falar, mantenha a tecla pressionada quando a janela do Glide estiver ativa. Solte a tecla para enviar a solicitação.",
+    "No modo pressionar para falar, mantenha a tecla pressionada em qualquer aplicativo enquanto o Glide estiver aberto no Mac e no Windows, ou quando a janela do Glide estiver ativa no Linux. Solte a tecla para enviar a solicitação.",
   "settings.glide.start.input.title": "Modo de entrada",
   "settings.glide.start.input.description":
     "No modo de digitação, o microfone fica desligado. No modo pressionar para falar no Mac e no Windows, mantenha o atalho do Glide pressionado em qualquer app para falar.",

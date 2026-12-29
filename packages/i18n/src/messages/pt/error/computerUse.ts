@@ -5,7 +5,8 @@ export const messages = {
   "error.computerUse.noAppToDrag": "Esta versão do OpenBot não tem nenhum aplicativo para arrastar.",
   "error.computerUse.helpWindowChanged": "A janela de ajuda de permissões mudou antes de o arrasto começar.",
   "error.computerUse.noAppToShow": "Esta versão do OpenBot não tem nenhum aplicativo para mostrar.",
-  "error.computerUse.screenModel": "O Glide precisa de um modelo disponível do Codex ou Claude que possa ler imagens.",
+  "error.computerUse.screenModel":
+    "O Glide precisa de um modelo disponível do Codex, Claude ou Gemini que possa ler imagens.",
   "error.computerUse.assistantFailed": "O assistente não conseguiu concluir esta etapa. Tente novamente.",
   "error.computerUse.noAnswer": "O modelo não respondeu. Diga de novo, por favor.",
   "error.computerUse.signedOut": "A conta de IA está desconectada. Entre novamente no OpenBot.",

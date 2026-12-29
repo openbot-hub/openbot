@@ -547,7 +547,7 @@ export const messages = {
   "settings.glide.start.title": "Gdy Glide się otwiera",
   "settings.glide.talkKey.title": "Klawisz „naciśnij i mów”",
   "settings.glide.talkKey.description":
-    "W trybie „Naciśnij i mów” przytrzymaj klawisz, gdy okno Glide jest aktywne. Zwolnij klawisz, aby wysłać prośbę.",
+    "W trybie „Naciśnij i mów” przytrzymaj klawisz w dowolnej aplikacji, gdy Glide jest otwarty na Macu i Windows, lub gdy okno Glide jest aktywne na Linuxie. Zwolnij klawisz, aby wysłać prośbę.",
   "settings.glide.start.input.title": "Tryb wprowadzania",
   "settings.glide.start.input.description":
     "W trybie pisania mikrofon pozostaje wyłączony. W trybie „Naciśnij i mów” na Macu i w Windows przytrzymaj skrót Glide w dowolnej aplikacji, aby mówić.",

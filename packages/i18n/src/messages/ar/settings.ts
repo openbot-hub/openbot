@@ -557,7 +557,7 @@ export const messages = {
   "settings.glide.start.title": "عند فتح Glide",
   "settings.glide.talkKey.title": "مفتاح التحدث بالضغط",
   "settings.glide.talkKey.description":
-    "في وضع الضغط للتحدث، اضغط مطولًا على المفتاح عندما تكون نافذة Glide نشطة. اتركه لإرسال طلبك.",
+    "في وضع الضغط للتحدث، اضغط مطولًا على المفتاح في أي تطبيق بينما Glide مفتوح على Mac وWindows، أو عندما تكون نافذة Glide نشطة على Linux. اتركه لإرسال طلبك.",
   "settings.glide.start.input.title": "وضع الإدخال",
   "settings.glide.start.input.description":
     "يبقى الميكروفون متوقفًا في وضع الكتابة. في وضع الضغط للتحدث على Mac وWindows، اضغط مطولًا على اختصار Glide في أي تطبيق للتحدث.",
