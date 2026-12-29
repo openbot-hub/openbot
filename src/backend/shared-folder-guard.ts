@@ -90,8 +90,8 @@ export class SharedFolderGuard {
     mkdirSync(dirname(this.#moved), { recursive: true, mode: 0o700 });
     if (source === this.#aside && taken) this.#putWithFound(this.#shared);
     renameSync(source, this.#moved);
+    this.#attempt(() => this.#mergeFound());
     this.#link();
-    this.#mergeFound();
     logger.warn(`Another app in this folder deletes Shared when it updates. The shared files are in ${MOVED_SHARED}.`);
   }
 
@@ -108,8 +108,8 @@ export class SharedFolderGuard {
 
   #recover(folder: string): void {
     this.#putWithFound(folder);
+    this.#attempt(() => this.#mergeFound());
     if (!this.#isOwnLink(this.#shared)) this.#link();
-    this.#mergeFound();
   }
 
   #putWithFound(folder: string): void {
@@ -146,7 +146,8 @@ export function sharedPathNames(sharedRoot: string, path: string): string[] {
 
 function mergeFolder(from: string, to: string, recovered: string): void {
   const entries = readdirSync(from, { withFileTypes: true });
-  const fileTaken = entries.some((item) => !item.isDirectory() && entry(join(to, item.name)));
+  const fileTaken =
+    existsSync(recovered) || entries.some((item) => !item.isDirectory() && entry(join(to, item.name)) !== undefined);
   for (const item of entries) {
     const source = join(from, item.name);
     const target = join(to, item.name);

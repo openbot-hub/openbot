@@ -112,7 +112,7 @@ export function confinedReadsAllowed(
 ): boolean {
   if (!confinedWritesAllowed(agent, sharedRoot, paths)) return false;
   const roots = workspaceWritableRoots(agent, sharedRoot).map(resolveExisting);
-  const excluded = workspaceExcludedFolders(agent).flatMap(folderRealPaths);
+  const excluded = workspaceExcludedFolders(agent);
   return paths.every(
     (path) => roots.some((root) => isPathInside(root, resolveExisting(path))) && !insideFoldersOnDisk(path, excluded),
   );

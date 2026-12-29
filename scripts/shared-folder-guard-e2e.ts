@@ -186,6 +186,22 @@ cases.push(
     },
   ],
   [
+    "an interrupted merge does not put a new database log beside the first database",
+    () => {
+      const pc = computer("merge-stopped");
+      pc.open();
+      pc.close();
+      put(join(pc.root, "Shared-data", "found-1", "Data", "agent-data.db-wal"), "new log");
+      const recovered = join(pc.shared, "Recovered files", "1", "Data");
+      put(join(recovered, "agent-data.db"), "new tables");
+      pc.open();
+      pc.close();
+      pc.assertKept();
+      assert.equal(entry(join(pc.shared, "Data", "agent-data.db-wal")), undefined);
+      assert.equal(read(join(recovered, "agent-data.db-wal")), "new log");
+    },
+  ],
+  [
     "a stop between the move and the link, and a deleted target, do not stop the start",
     () => {
       const pc = computer("stopped");
