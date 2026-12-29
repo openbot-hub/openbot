@@ -1528,7 +1528,8 @@ statement on the host database, and compares the main SQL with
 These read-only reads of `RemoteControlPlane` read `HOST_DB` in `write` mode:
 
 - The invite read and the key handover read of `previewInvite`.
-- The invite list of `listInvites`.
+- The invite list of `listInvites`, in the session at the `HOST_DB` bookmark of the client, so a client
+  sees the invites that it made and revoked. A client with no host bookmark reads the primary.
 - The pending transfer read of `pendingOwnerTransfer`. The sender read on `users` stays on the
   main D1.
 - `listHosts`, `listHostsWithTransfers` and `listMembers` already read their host rows from
