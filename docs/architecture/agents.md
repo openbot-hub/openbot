@@ -3133,6 +3133,13 @@ any other turn. No wake is planned and the chat shows no waiting row, so a repor
 command is not shown. A later turn with an answer in the agent's own chat plans the wake for it. The held command
 does not hold the next run in that session: a turn with no command of its own ends at its reply.
 
+An accepted `channel_result` is the complete result of a channel task. So the turn that posted it also ends while
+its command runs (`channelResultPosted`, #44434): 3 s after the `usage_update` of the next response, also when that
+response is blank, or after `ACP_QUIET_RUN_SETTLE_MS` with no response. The task completes and the agent that asked gets
+the result. The command runs on, and the report after it is a new turn, so it shows as a new message in the channel.
+A refused `channel_result`, or a message that joins the turn after the result, keeps the turn open. A channel turn that
+only writes its answer as text still waits for its command.
+
 The CLI sends no update while a command runs, also when the command prints. A turn that waits for a command
 thus ends as failed only after 4 hours with no update (`AcpFlavor.awaitedCommandStallMs`, the same time as
 the hold after a turn), and not at the open-step limit of 30 minutes (#41152). This applies only while each open

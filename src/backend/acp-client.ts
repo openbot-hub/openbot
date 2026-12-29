@@ -214,6 +214,7 @@ import {
   type AccountRateLimitsReadResult,
   type AppServerNotification,
   type AppServerRequest,
+  calledToolName,
   type DynamicToolResult,
   decodeRequestedTurnId,
   getArray,
@@ -221,6 +222,7 @@ import {
   getString,
   isRecord,
   PROVIDER_STOPPED_WAITING,
+  qualifiedToolName,
   type RequestId,
   type ResponseDecoder,
   type RpcError,
@@ -411,6 +413,7 @@ const ACP_OWN_REPLY_WAIT_MS = 30_000;
 
 const ACP_OWN_REPLY_SETTLE_MS = 3_000;
 const ACP_QUIET_RUN_SETTLE_MS = 20_000;
+const CHANNEL_RESULT_NAMES: ReadonlySet<string> = new Set(["channel_result", "openbot.channel_result"]);
 
 const ACP_REPLY_IDLE_SETTLE_MS = 250;
 
@@ -553,6 +556,7 @@ interface AcpTurn {
   repeatedTexts: Map<AcpTextKind, { key: string; count: number }>;
   toolFailures: AcpToolFailures | null;
   quietNoUpdate: boolean;
+  channelResultPosted: boolean;
   stopped: boolean;
   readonly stop: AbortController;
   promptSent: Deferred.Deferred<void> | null;
@@ -2369,6 +2373,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         if (turnChanged() || (!steer && !turn.answered))
           return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
         turn.quietNoUpdate = false;
+        turn.channelResultPosted = false;
         turn.allowEmptyTaskUpdate = false;
         if (steer) yield* this.#steerSession(steer, thread, turn, getString(params, "clientUserMessageId"), blocks);
         else
@@ -4423,6 +4428,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       repeatedTexts: new Map(),
       toolFailures: null,
       quietNoUpdate: false,
+      channelResultPosted: false,
       stopped: false,
       stop: new AbortController(),
       promptSent: null,
@@ -4652,7 +4658,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           response = providerResult(reply);
         }
         const running: string = response.stopReason === "end_turn" && !staleWake ? this.#backgroundCommands(turn) : "";
-        if (!running || thread.wakesAfterCommands) break;
+        if (!running || this.#reportsCommandsLater(thread, turn)) break;
         if (turn.textToolCallAt === null) this.#completeWaitText(thread, turn);
         turn.ownReply = "none";
         turn.awaitingCommands = true;
@@ -5157,6 +5163,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return this.#backgroundCommandIds(turn).join("\n");
   }
 
+  #reportsCommandsLater(thread: AcpThread, turn: AcpTurn): boolean {
+    return thread.wakesAfterCommands || turn.channelResultPosted;
+  }
+
   #waitsForCommands(turn: AcpTurn): boolean {
     return !turn.quietNoUpdate && this.#mayLeaveCommands(turn);
   }
@@ -5486,10 +5496,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #onlyCommandsHoldPrompt(thread: AcpThread, turn: AcpTurn): boolean {
     if (turnEnded(thread, turn) || turn.stallCancel !== null || turn.steerCut === "pending") return false;
     if (thread.openPrompts !== 1) return false;
-    if (turn.waitingOnUser > 0 || turn.openbotToolCalls > 0 || turn.textToolCallAt !== null) return false;
+    if (turn.waitingOnUser > 0 || turn.openbotToolCalls > 0) return false;
+    const blankAfterResult = turn.channelResultPosted && turn.text.trim() === "";
+    if (turn.textToolCallAt !== null && !blankAfterResult) return false;
     if (awaitsCompaction(turn) || this.#selfWakesStarted(turn) > 0 || !this.#mayLeaveCommands(turn)) return false;
     if ([...turn.toolItems.values()].some((item) => item.toolKind !== "execute")) return false;
-    if (this.#openCommandIds(turn).length > 0) return turn.quietNoUpdate || thread.wakesAfterCommands;
+    if (this.#openCommandIds(turn).length > 0) return turn.quietNoUpdate || this.#reportsCommandsLater(thread, turn);
     return (thread.workHold?.commands.size ?? 0) > 0;
   }
 
@@ -6218,7 +6230,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const startedWork = this.#flavor.ownWork?.started(thread.id, update) ?? [];
     for (const [id, item] of startedWork) thread.ownWork.set(id, item);
     if (update.sessionUpdate === "usage_update") {
-      const replyEnds = active !== null && !active.completing && active.text.trim() !== "";
+      const replyEnds =
+        active !== null && !active.completing && (active.text.trim() !== "" || active.channelResultPosted);
       if (active?.awaitingCommands && active.ownReply === "open") active.ownReply = "ended";
       if (
         active?.commandReplyPending &&
@@ -6328,7 +6341,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     this.#applyTurnUpdate(thread, turn, update);
     if (lateText) this.#noteReplyEnd(thread, turn);
-    else if (turn.quietNoUpdate && turn.replyEnd === null) this.#noteReplyEnd(thread, turn, ACP_QUIET_RUN_SETTLE_MS);
+    else if ((turn.quietNoUpdate || turn.channelResultPosted) && turn.replyEnd === null)
+      this.#noteReplyEnd(thread, turn, ACP_QUIET_RUN_SETTLE_MS);
   }
 
   #isLateReplyText(thread: AcpThread, update: SessionUpdate): boolean {
@@ -8290,7 +8304,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const quietCommands = workRuns && turn.quietNoUpdate ? this.#openCommandIds(turn) : [];
     if (turn.stopped) thread.workHold?.commands.clear();
     const awaitedCommands = [...heldCommands, ...this.#quietCommandsToReport(thread, turn, status)];
-    const commands = thread.wakesAfterCommands ? awaitedCommands.join("\n") : "";
+    const commands = this.#reportsCommandsLater(thread, turn) ? awaitedCommands.join("\n") : "";
     const earlierCommands = (this.#selfWakes.get(thread)?.commands ?? "").split("\n").filter(Boolean);
     const commandWake = commands !== "" && awaitedCommands.some((id) => !earlierCommands.includes(id));
     const endedTools = new Set(turn.messages.flatMap((item) => (item.type === "toolCall" ? [item.id] : [])));
@@ -9087,6 +9101,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       return yield* providerFailure(new Error("OpenBot returned an invalid dynamic tool result."));
     if (turn?.id === params.turnId && params.tool === ROUTINE_NO_UPDATE_TOOL)
       turn.quietNoUpdate = resultStatus(result) === "quiet";
+    if (turn?.id === params.turnId && postsChannelResult(params, result)) turn.channelResultPosted = true;
     if (turn?.id === params.turnId && params.tool === CLOSE_WAIT_TOOL && resultStatus(result) === "shown")
       turn.quietNoUpdate = false;
     if (turn?.id === params.turnId && params.tool === ROUTINE_REPORT_FAILURE_TOOL && result.success)
@@ -9392,15 +9407,25 @@ function callsNoUpdateTool(
   );
 }
 
-function resultStatus(result: DynamicToolResult): string | null {
+function resultRecord(result: DynamicToolResult): DynamicRecord | null {
   const [first] = result.contentItems;
   if (first?.type !== "inputText") return null;
   try {
     const value = JSON.parse(first.text);
-    return isRecord(value) ? getString(value, "status") : null;
+    return isRecord(value) ? value : null;
   } catch {
     return null;
   }
+}
+
+function resultStatus(result: DynamicToolResult): string | null {
+  return getString(resultRecord(result), "status");
+}
+
+function postsChannelResult(call: { tool: string; arguments: unknown }, result: DynamicToolResult): boolean {
+  const name = call.tool === "tool_call" ? calledToolName(call.arguments) : call.tool;
+  if (name === null || !CHANNEL_RESULT_NAMES.has(qualifiedToolName(name))) return false;
+  return result.success && resultRecord(result)?.accepted === true;
 }
 
 function holdsImage(result: DynamicToolResult): boolean {
