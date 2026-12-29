@@ -360,6 +360,24 @@ async function main(): Promise<void> {
     assert.equal(notesOf(guarded.id)[1]?.elementText, "Delivery address Save address");
     recordCases("drag-inside-form-selects-the-form");
 
+    await runCauseEffect(
+      host.changeElementNotes({ tabId: guarded.id, kind: "remove", noteId: notesOf(guarded.id)[1]?.id ?? "" }),
+    );
+    await settled(guarded.id, (current) => current.elementNotes?.notes.length === 1);
+    const outsideStackedForm = decodePoint(
+      await guardedContents.executeJavaScript(`(() => {
+        const form = document.querySelector("#overlay");
+        form.style.cssText = "position:relative;z-index:1;margin-top:-60px;width:300px;height:160px;background:white";
+        form.parentElement.style.height = "2000px";
+        const box = form.getBoundingClientRect();
+        return { x: Math.round(box.right) + 1, y: Math.round(box.top) + 20 };
+      })()`),
+    );
+    await pickAndNote(guardedContents, "#overlay", "Check the stacked form", outsideStackedForm);
+    await settled(guarded.id, (current) => current.elementNotes?.notes.length === 2);
+    assert.equal(notesOf(guarded.id)[1]?.selector, "#overlay");
+    recordCases("drag-past-stacked-form-keeps-the-form");
+
     await writeFixtureReport(
       reportPath,
       passedReport({

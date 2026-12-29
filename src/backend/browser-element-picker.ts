@@ -171,14 +171,22 @@ export function pickerScript(
     node instanceof Element &&
     ["absolute", "fixed"].includes(getComputedStyle(node).position) &&
     (!sameForm || node.querySelector(FORM_CONTROLS) !== null);
+  const isDialogOrCard = (element) => {
+    if (element.closest("dialog, [role=dialog], [role=alertdialog]")) return true;
+    const { width, height } = element.getBoundingClientRect();
+    const area = width * height;
+    return area > 0 && area < (innerWidth * innerHeight) / 2;
+  };
   const dragTarget = (press, released) => {
     if (!press.element.isConnected) return released;
     const at = press.path.findIndex((node) => node instanceof Element && node.contains(released));
     if (at === -1) return released;
     const shared = press.path[at];
-    const sameForm = press.element.closest("form")?.contains(shared) === true;
+    const form = press.element.closest("form");
+    const sameForm = form?.contains(shared) === true;
+    const leftForm = form !== null && !sameForm && !isDialogOrCard(shared);
     const leftLayer = press.path.slice(0, at).some((node) => sitsOnPage(node, sameForm));
-    return leftLayer ? press.element : shared;
+    return leftLayer || leftForm ? press.element : shared;
   };
   const icon = (name) => {
     const span = document.createElement("span");
