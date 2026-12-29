@@ -720,6 +720,7 @@ interface AcpTurn {
   replyEnd: symbol | null;
   declined: boolean;
   answeredTextLength: number;
+  endedPromptTextLength: number;
   lastResponse: { start: number; end: number; background: boolean };
   backgroundEnded: boolean;
   toolStartedAt: Map<string, number>;
@@ -988,8 +989,18 @@ function runsInBackground(item: ThreadItem): boolean {
 
 function resetResponses(turn: AcpTurn): void {
   turn.answeredTextLength = 0;
+  turn.endedPromptTextLength = 0;
   turn.lastResponse = { start: 0, end: 0, background: false };
   turn.backgroundEnded = false;
+}
+
+function finishedReplyLength(turn: AcpTurn): number {
+  const answered = turn.lastResponse.background ? turn.lastResponse.end : turn.answeredTextLength;
+  return Math.max(answered, turn.endedPromptTextLength);
+}
+
+function notePromptEnd(turn: AcpTurn, response: PromptResponse): void {
+  if (response.stopReason === "end_turn" && !turn.stopped) turn.endedPromptTextLength = turn.text.length;
 }
 
 function ownReplyQuiet(turn: AcpTurn, moreComes: boolean): boolean {
@@ -4716,6 +4727,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       replyEnd: null,
       declined: false,
       answeredTextLength: 0,
+      endedPromptTextLength: 0,
       lastResponse: { start: 0, end: 0, background: false },
       backgroundEnded: false,
       toolStartedAt: new Map(),
@@ -4908,6 +4920,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           return;
         }
       }
+      notePromptEnd(turn, response);
       let staleWake = false;
       for (;;) {
         for (let steer = turn.steerReplies.shift(); steer; steer = turn.steerReplies.shift()) {
@@ -4919,6 +4932,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             this.#reportPromptUsage(thread, turn, response);
           if (thread.activeTurn !== turn || turn.completing) return;
           response = providerResult(reply);
+          notePromptEnd(turn, response);
         }
         const running: string = response.stopReason === "end_turn" && !staleWake ? this.#backgroundCommands(turn) : "";
         if (!running || this.#reportsCommandsLater(thread, turn)) break;
@@ -4941,6 +4955,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           yield* this.#sendPrompt(thread, turn, [{ type: "text", text: BACKGROUND_WAKE_NOTE }], params),
         );
         if (thread.activeTurn !== turn || turn.completing) return;
+        notePromptEnd(turn, response);
         turn.lastActivityAt = Date.now();
         staleWake = this.#backgroundCommands(turn) === running;
         promptedAgain = true;
@@ -4954,6 +4969,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         !turn.stopped &&
         turn.waitingOnUser > 0
       ) {
+        notePromptEnd(turn, response);
         const answered = Deferred.makeUnsafe<void>();
         turn.userAnswered = answered;
         yield* Deferred.await(answered);
@@ -7466,6 +7482,18 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (note.trim()) turn.text = note;
   }
 
+  #completeStoppedText(thread: AcpThread, turn: AcpTurn): void {
+    this.#settleHeldReplies(thread, turn, "final_answer");
+    const finished = turn.textToolCallAt === null ? turn.text.slice(0, finishedReplyLength(turn)) : "";
+    if (finished.trim()) {
+      const unfinished = turn.text.slice(finished.length);
+      turn.text = finished;
+      this.#completeMessage(thread, turn, "final_answer");
+      turn.text = unfinished;
+    }
+    this.#completeMessage(thread, turn, "commentary");
+  }
+
   #endMessage(turn: AcpTurn): void {
     this.#clearMessage(turn);
     turn.answerPaused = false;
@@ -8748,6 +8776,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.retriedAttemptItemId = null;
     const answer = turn.text;
     const failureReport = status === "failed" && this.#flavor.failureReport?.test(answer) === true;
+    if (turn.stopped && turn.text.trim() && turn.interruptedAnswer === null && turn.sdkFailureAt === null)
+      this.#completeStoppedText(thread, turn);
     this.#completeMessage(thread, turn, "final_answer", failureReport ? { failureReport } : {});
     this.#answerWithWaitText(thread, turn, status);
     if (status === "failed" || turn.unprompted) this.#reportStoredTurnUsage(thread, turn);
@@ -9103,6 +9133,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         const [status, error] = turn.stopped ? ["interrupted", null] : ["failed", reply.failure.cause];
         return yield* this.#completeTurn(thread, turn, status, error);
       }
+      notePromptEnd(turn, reply.success);
       this.#reportPromptUsage(thread, turn, reply.success);
     }
     takeOwnReplyLimit(turn, this.#flavor.sdkHarness);
