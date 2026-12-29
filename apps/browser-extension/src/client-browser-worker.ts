@@ -467,7 +467,7 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
     if (choice === "always" && kind === "site") {
       const stored = (await chrome.storage.local.get(SITES_KEY))[SITES_KEY];
       const sites = isDynamicRecord(stored) ? stored : {};
-      await chrome.storage.local.set({ [SITES_KEY]: { ...sites, [site]: "always" } });
+      await chrome.storage.local.set({ [SITES_KEY]: { ...sites, [site]: "always" } }).catch(() => undefined);
     }
   }
 
@@ -642,9 +642,10 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
           await chrome.downloads.cancel(item.id).catch(() => undefined);
           suggest();
           const code = error instanceof BrowserCommandError ? error.code : "failed";
+          const unshown = error instanceof BrowserCommandError && error.message === CARD_NOT_SHOWN;
           const [current] = await chrome.downloads.search({ id: item.id }).catch(() => []);
           if (current?.state === "complete") return savedBeforeAnswer(current, code === "denied");
-          return `The download of ${name} did not start: ${code === "denied" ? "the person denied it" : code === "timeout" ? "the person did not answer" : "it failed"}.`;
+          return `The download of ${name} did not start: ${code === "denied" ? "the person denied it" : code === "timeout" ? "the person did not answer" : unshown ? "Chrome could not show the approval card, so the person was not asked" : "it failed"}.`;
         },
       )
       .finally(endDownloadDecision);
