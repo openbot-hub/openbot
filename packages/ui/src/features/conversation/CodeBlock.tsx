@@ -26,6 +26,8 @@ export type CodeLine = CodeToken[];
 
 const HIGHLIGHT_LIMIT = 200_000;
 const HIGHLIGHT_LINE_LIMIT = 5_000;
+const LONG_TEXT = 10_000;
+const LONG_TEXT_PART = 2_000;
 
 interface HighlightedCode {
   code: string;
@@ -252,7 +254,7 @@ export function CodeBlock(props: {
             fallback={
               <span class="message-code-line">
                 <span class="message-code-line-source">
-                  {props.block.code}
+                  {longText(props.block.code)}
                   <Show when={props.block.code.endsWith("\n")}>
                     <br />
                   </Show>
@@ -263,7 +265,7 @@ export function CodeBlock(props: {
             {(line, lineIndex) => (
               <span class="message-code-line">
                 <span class="message-code-line-source">
-                  <For each={line}>{(token) => <span data-code-token={token.type}>{token.text}</span>}</For>
+                  <For each={line}>{(token) => <span data-code-token={token.type}>{longText(token.text)}</span>}</For>
                   <Show when={caretLineIndex() === lineIndex()}>
                     <span class="message-code-caret" aria-hidden="true" />
                   </Show>
@@ -378,6 +380,30 @@ export function codeLanguageLabel(language: string, t: AppTranslate): string {
   return original ? original.toUpperCase() : t(LANGUAGE_TEXT_KEYS.plain);
 }
 
+export function longText(text: string): JSX.Element {
+  if (text.length <= LONG_TEXT || typeof Intl.Segmenter !== "function") return text;
+  return longTextParts(text).map((part) => <span class="code-text-part">{part}</span>);
+}
+
+function longTextParts(text: string): string[] {
+  const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text);
+  const parts: string[] = [];
+  let start = 0;
+  while (start < text.length) {
+    const space = text.slice(start, start + LONG_TEXT_PART).search(/\s\S*$/u);
+    const next = graphemes.containing(start + (space === -1 ? LONG_TEXT_PART : space + 1));
+    const end = next ? (next.index > start ? next.index : next.index + next.segment.length) : text.length;
+    parts.push(text.slice(start, end));
+    start = end;
+  }
+  return parts;
+}
+
+function longLineAsPlainText(line: CodeLine): CodeLine {
+  const text = codeLineText(line) ?? "";
+  return text.length > LONG_TEXT ? [{ text }] : line;
+}
+
 function plainCodeLines(code: string): CodeLine[] {
   return code.split("\n").map((line) => [{ text: line }]);
 }
@@ -475,7 +501,7 @@ async function tokenizedCode(
         }
       }
     });
-    return { lines, restarts };
+    return { lines: lines.map(longLineAsPlainText), restarts };
   } catch {
     return undefined;
   }

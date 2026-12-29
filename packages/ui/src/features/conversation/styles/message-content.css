@@ -1076,11 +1076,19 @@
   display: flex;
 }
 
+.code-text-part {
+  vertical-align: 0;
+}
+
 .message-code-line-source {
   min-width: 0;
   padding-inline: var(--message-block-text-inset);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.message-code-block:not([data-wrap]) .message-code-line-source {
+  white-space: pre;
 }
 
 .message-code-caret {

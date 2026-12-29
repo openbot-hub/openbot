@@ -27,7 +27,12 @@ import { PanelResizer } from "@openbot/ui/components/PanelResizer";
 import { SETTINGS_PANEL_DEFAULT } from "@openbot/ui/components/SettingsPanel";
 import type { AgentProfile } from "@openbot/ui/data";
 import { ChatVisual } from "@openbot/ui/features/conversation/ChatVisual";
-import { type CodeToken, fileCodeLanguage, highlightedCodeLines } from "@openbot/ui/features/conversation/CodeBlock";
+import {
+  type CodeToken,
+  fileCodeLanguage,
+  highlightedCodeLines,
+  longText,
+} from "@openbot/ui/features/conversation/CodeBlock";
 import { MarkdownFilePreview } from "@openbot/ui/features/conversation/MarkdownFilePreview";
 import type { QuoteShortcutModifier } from "@openbot/ui/features/conversation/SelectionActions";
 import {
@@ -643,7 +648,7 @@ function FileSourceText(props: { name: string; text: string; wrap: boolean; sele
       data-selection-file-quote={props.selectionQuoteId}
       data-selection-file-lines={props.selectionQuoteId ? "true" : undefined}
     >
-      <Show when={tokens()} fallback={props.text}>
+      <Show when={tokens()} fallback={longText(props.text)}>
         {(highlighted) => (
           <For each={highlighted()}>{(token) => <span data-code-token={token.type}>{token.text}</span>}</For>
         )}
