@@ -536,6 +536,56 @@ describe("replaceSecretValueGroup", () => {
     replaceSecretValueGroup("test-prefix", []);
   });
 
+  it("handles nested overlapping prefixes, link users, percent escapes, and mixed-case header guards", () => {
+    replaceSecretValueGroup("test-overlap-guards", [
+      { values: ["abcd", "abcd efgh", "abcd efgh ijkl", "abcd@host"], allowShort: true },
+    ]);
+    try {
+      expect(
+        redactPostText(
+          "abcd efgh ijkls, abcd efgh., xabcd efgh, https://abcd@host.example/x, next=%20abcd%26y, https://abcd@example.com/r",
+        ),
+      ).toBe(
+        "[redacted] ijkls, [redacted]., xabcd efgh, https://[redacted]@host.example/x, next=%20[redacted]%26y, https://[redacted]@example.com/r",
+      );
+      expect(redactPostText("CoOkIe: sid=alpha123; path=/")).toBe("CoOkIe: [redacted]");
+      expect(redactPostText("AuThOrIzAtIoN: Basic YWxhZGRpbjpvcGVuc2VzYW1l")).toBe("AuThOrIzAtIoN: [redacted]");
+      expect(redactPostText("https://HOOKS.SLACK.COM/services/T01/B01/abcdefgh1234")).toBe(
+        "https://HOOKS.SLACK.COM/services/[redacted]",
+      );
+      expect(redactPostText("https://canary.discord.com/api/v10/webhooks/12345/abcdefgh1234")).toBe(
+        "https://canary.discord.com/api/v10/webhooks/[redacted]",
+      );
+      expect(redactPostText("https://ptb.discordapp.com/api/webhooks/12345/abcdefgh1234")).toBe(
+        "https://ptb.discordapp.com/api/webhooks/[redacted]",
+      );
+      const benign = "https://docs.example.com/guide?a=1&b=2 and code: x = 42 and -----BEGIN CERTIFICATE-----";
+      expect(redactPostText(benign)).toBe(benign);
+    } finally {
+      replaceSecretValueGroup("test-overlap-guards", []);
+    }
+  });
+
+  it("refreshes cached labeled-number checks when the secret registry or later values change", () => {
+    const appValues = ["Summer-1299"];
+    replaceSecretValueGroup("test-cached-later", [{ values: ["1299"], allowShort: true }]);
+    try {
+      expect(redactPostText("PIN is Summer-1299 and PIN is 1299", appValues)).toBe(
+        "PIN is Summer-1299 and PIN is [redacted]",
+      );
+      appValues[0] = "Winter-1299";
+      expect(redactPostText("PIN is Summer-1299 and PIN is Winter-1299", appValues)).toBe(
+        "PIN is Summer-[redacted] and PIN is Winter-1299",
+      );
+      replaceSecretValueGroup("test-cached-later", [{ values: ["1299", "482913"], allowShort: true }]);
+      expect(redactPostText("PIN is Winter-1299 and PIN is 482913", appValues)).toBe(
+        "PIN is Winter-1299 and PIN is [redacted]",
+      );
+    } finally {
+      replaceSecretValueGroup("test-cached-later", []);
+    }
+  });
+
   it("ends the post mask when a saved value that starts with an emoji is inside a word", () => {
     replaceSecretValueGroup("test-astral", [{ values: ["🔑abcd-77"] }]);
     expect(redactPostText("x🔑abcd-77 and 🔑abcd-77")).toBe("x🔑abcd-77 and [redacted]");

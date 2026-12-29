@@ -886,6 +886,15 @@ function closeDatabaseBeforeExit(failureMessage: string): void {
   }
 }
 
+async function closeDatabaseCleanlyBeforeExit(failureMessage: string): Promise<void> {
+  if (!services) return;
+  try {
+    await services.closeDatabaseCleanly();
+  } catch (error) {
+    logger.warn(failureMessage, toLogValue(error));
+  }
+}
+
 async function registerIpcHandlers(
   {
     service,
@@ -2795,11 +2804,13 @@ app.on("before-quit", (event) => {
   quitStarted = true;
   pauseNetworkServiceRepair(true);
   if (systemSessionEnding) {
+    services?.service.saveUnfinishedWork();
     if (services) void Effect.runPromise(services.updater.stop());
     if (services)
       void Effect.runPromise(services.providerRuntimes.stop()).catch((error) =>
         logger.warn("Provider runtimes did not stop.", toLogValue(error)),
       );
+    closeDatabaseBeforeExit("The database did not close before the session ended.");
     return;
   }
   if (shutdownDone) return;
@@ -2840,8 +2851,9 @@ function forceExitAfterShutdownDeadline(deadlineMs: number): void {
   setTimeout(() => {
     logger.error(`OpenBot did not quit within ${deadlineMs} ms and will exit now.`);
     runMarker?.quitTimedOut();
-    closeDatabaseBeforeExit("The database did not close before the forced exit.");
-    exitAfterFailedInstall();
+    void closeDatabaseCleanlyBeforeExit("The database did not close before the forced exit.").finally(() =>
+      exitAfterFailedInstall(),
+    );
   }, deadlineMs);
 }
 

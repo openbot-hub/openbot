@@ -20,6 +20,7 @@ import {
   attachmentResult,
   attachmentSync,
 } from "../attachment-effects";
+import { cloneConversationSnapshot } from "../database/conversation-writer";
 import { fsPromisesWithoutAsarArchives } from "../fs-without-asar-archives";
 import type { GeneratedAttachmentSource, MailboxStore } from "../mailbox-store";
 import {
@@ -337,7 +338,7 @@ export class AttachmentGateway {
           try {
             this.#hooks.emit({
               type: "conversation",
-              snapshot: structuredClone(this.#conversation.publishedWindow(snapshot)),
+              snapshot: cloneConversationSnapshot(this.#conversation.publishedWindow(snapshot)),
             });
           } catch (error) {
             try {

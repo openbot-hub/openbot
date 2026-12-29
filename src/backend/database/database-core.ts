@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync } from "node:fs";
+import { appendFileSync, existsSync, statSync } from "node:fs";
 import { chmod, copyFile, mkdir, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
@@ -36,15 +36,40 @@ export interface DispatchOptions {
 
 const SELECT_RECEIPT_SQL = "SELECT result_json FROM orchestration_command_receipts WHERE command_id = ?";
 const RESERVED_SEQUENCE_BLOCK = 256;
+const OFFLOAD_WAL_RECOVERY_WAL_BYTES = 4 * 1024 * 1024;
+const OFFLOAD_WAL_RECOVERY_DB_BYTES = 256 * 1024 * 1024;
+const openConnections = new WeakSet<DatabaseSync>();
+
+export function isDatabaseConnectionOpen(db: DatabaseSync): boolean {
+  return openConnections.has(db);
+}
 
 interface ReceiptRow {
   result_json: string;
 }
 
+interface DatabaseCheckOptions {
+  readonly skipReadAhead?: boolean;
+}
+
+interface DatabaseReadAheadOptions {
+  readonly recoverWal?: boolean;
+}
+
 export interface DatabaseCoreOptions {
   userDataPath: string;
-  checkIntegrity?: ((databasePath: string) => Effect.Effect<readonly unknown[] | null>) | undefined;
-  readAhead?: ((databasePath: string) => Effect.Effect<void>) | undefined;
+  checkIntegrity?:
+    | ((databasePath: string, options?: DatabaseCheckOptions) => Effect.Effect<readonly unknown[] | null>)
+    | undefined;
+  readAhead?: ((databasePath: string, options?: DatabaseReadAheadOptions) => Effect.Effect<void>) | undefined;
+}
+
+function shouldOffloadWalRecovery(databasePath: string): boolean {
+  const walSize = statSync(`${databasePath}-wal`, { throwIfNoEntry: false })?.size ?? 0;
+  if (walSize === 0) return false;
+  if (walSize >= OFFLOAD_WAL_RECOVERY_WAL_BYTES) return true;
+  const dbSize = statSync(databasePath, { throwIfNoEntry: false })?.size ?? 0;
+  return dbSize >= OFFLOAD_WAL_RECOVERY_DB_BYTES;
 }
 
 export class DatabaseCore {
@@ -69,6 +94,9 @@ export class DatabaseCore {
     if (this.#db) return;
     yield* storedIO(() => mkdir(dirname(this.path), { recursive: true, mode: 0o700 }));
     const closedCleanly = yield* storedSync(() => !existsSync(`${this.path}-wal`));
+    if (!closedCleanly && this.#readAhead && (yield* storedSync(() => shouldOffloadWalRecovery(this.path)))) {
+      yield* this.#readAhead(this.path, { recoverWal: true }).pipe(Effect.ignore);
+    }
     const db = yield* storedSync(() => new DatabaseSync(this.path));
     const configured = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
@@ -78,12 +106,17 @@ export class DatabaseCore {
           db.exec("PRAGMA busy_timeout = 5000");
           db.exec("PRAGMA synchronous = NORMAL");
           db.exec("PRAGMA cache_size = -65536");
+          db.exec("PRAGMA temp_store = MEMORY");
           db.exec(`PRAGMA wal_autocheckpoint = ${MAIN_THREAD_CHECKPOINT_PAGES}`);
           registerTextFunctions(db);
         });
         const inspection = yield* storedSync(() => inspectOpenBotSchema(db));
-        if (!closedCleanly && !inspection.needsMigration) yield* this.#assertIntact(db);
-        if (inspection.hasSchema && inspection.needsMigration && this.#readAhead) yield* this.#readAhead(this.path);
+        if (!closedCleanly && !inspection.needsMigration) yield* this.#assertIntact(db, false);
+        let didReadAhead = false;
+        if (inspection.hasSchema && inspection.needsMigration && inspection.needsReadAhead && this.#readAhead) {
+          yield* this.#readAhead(this.path);
+          didReadAhead = true;
+        }
         const checkAfterMigration = yield* storedSync(() => {
           this.#db = db;
           return applyOpenBotMigrations(db, {
@@ -92,13 +125,17 @@ export class DatabaseCore {
           });
         });
         if (checkAfterMigration)
-          yield* inspection.hasSchema ? this.#assertIntact(db) : storedSync(() => assertQuickCheck(db));
+          yield* inspection.hasSchema ? this.#assertIntact(db, didReadAhead) : storedSync(() => assertQuickCheck(db));
         yield* storedIO(() => chmod(this.path, 0o600));
-        yield* storedSync(() => this.#checkpointOffMainThread(db));
+        yield* storedSync(() => {
+          openConnections.add(db);
+          this.#checkpointOffMainThread(db);
+        });
       }),
     );
     if (Result.isFailure(configured)) {
       yield* storedSync(() => {
+        openConnections.delete(db);
         db.close();
         this.#db = null;
       });
@@ -107,11 +144,11 @@ export class DatabaseCore {
     }
   }, Effect.uninterruptible);
 
-  #assertIntact(db: DatabaseSync) {
+  #assertIntact(db: DatabaseSync, skipReadAhead: boolean) {
     const checkIntegrity = this.#checkIntegrity;
     const path = this.path;
     return Effect.gen(function* () {
-      const problems = checkIntegrity ? yield* checkIntegrity(path) : null;
+      const problems = checkIntegrity ? yield* checkIntegrity(path, { skipReadAhead }) : null;
       yield* storedSync(() => (problems ? assertQuickCheckResult(problems) : assertQuickCheck(db)));
     });
   }
@@ -136,7 +173,10 @@ export class DatabaseCore {
     this.#searchIndexer = null;
     this.#checkpointer?.close();
     this.#checkpointer = null;
-    if (this.#db) forgetStatements(this.#db);
+    if (this.#db) {
+      openConnections.delete(this.#db);
+      forgetStatements(this.#db);
+    }
     this.#db?.close();
     this.#db = null;
   }

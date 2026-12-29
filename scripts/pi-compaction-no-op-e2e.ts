@@ -108,6 +108,8 @@ interface AgentError {
   message: string;
 }
 
+type ShownError = Pick<AgentError, "code" | "message">;
+
 const report: {
   summedUsage?: {
     compactCommands: number;
@@ -126,6 +128,12 @@ const report: {
     string,
     { status: string | null; beforeTokens: number | null; usedTokens: number | null; errors: number }
   >;
+  extensionCancels?: {
+    automatic: { compactCommands: number; errors: ShownError[]; row: AgentContextState["compaction"] };
+    manual: { answer: string | null; errors: ShownError[]; row: string | null };
+    failure: { answer: string | null; errors: ShownError[]; status: string | null };
+    errorsAtEnd: ShownError[];
+  };
   refusedSummaries?: Record<string, { status: string; messages: string[] }>;
   piCompactsItself?: Record<string, { status: string | null; beforeTokens: number | null; usedTokens: number | null }>;
   longTurns?: Record<string, { compactions: number; notices: number }>;
@@ -258,6 +266,78 @@ async function longTurnsAfterCompactions() {
     if (seen.compactions !== compactions || seen.notices !== notices)
       report.failures.push(`Long turns (${name}) gave ${JSON.stringify(seen)}.`);
   }
+}
+
+async function extensionCancelsCompaction() {
+  setContextTokens(TOKENS_BEFORE_COMPACTION);
+  const { id } = await createAgent("Extension");
+  const agentErrors = () =>
+    errors.filter((error) => error.agentId === id).map(({ code, message }) => ({ code, message }));
+  const send = async (text: string, tokens: number) => {
+    setContextTokens(tokens);
+    const prompts = await logged("prompt");
+    const receipt = await runCauseEffect(agents.sendMessage({ agentId: id, text }));
+    const deliveryId = receipt.deliveries[0]?.id ?? "";
+    await waitForProvider(`the turn of ${text.slice(0, 40)}`, async () => (await logged("prompt")) > prompts);
+    await waitForProvider(
+      `${text.slice(0, 40)} to end`,
+      () =>
+        mailbox.getDelivery(deliveryId)?.delivery.status === "completed" &&
+        isIdle(agents, id) &&
+        contextState(id)?.compaction?.status !== "running",
+    );
+  };
+  const compactNow = () =>
+    runCauseEffect(agents.compactAgentContext(id)).then(
+      () => null,
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+  const cancelled = sourceText("error.backend.contextCompactionCancelled");
+  await compactByHand(id, null);
+  const earlier = contextState(id)?.compaction;
+  const compactsBefore = await logged("compact");
+  const automaticCompacts = async (count: number) =>
+    waitForProvider(`${count} automatic compactions`, async () => (await logged("compact")) === compactsBefore + count);
+
+  writeFileSync(join(root, "compact-fails"), "Compaction cancelled");
+  await send("First full message.", FULL_TOKENS - 80_000);
+  await automaticCompacts(1);
+  await send("Second full message.", FULL_TOKENS - 20_000);
+  await automaticCompacts(2);
+  await send("Message with small growth.", FULL_TOKENS + 10_000);
+  await send("Message after small growth.", FULL_TOKENS + 10_000);
+  await send("Message under the limit.", FULL_TOKENS - 110_000);
+  await send(`Long message under the limit. ${"Long text. ".repeat(6_000)}`, FULL_TOKENS - 110_000);
+  const automatic = {
+    compactCommands: (await logged("compact")) - compactsBefore,
+    errors: agentErrors(),
+    row: contextState(id)?.compaction ?? null,
+  };
+  const manual = { answer: await compactNow(), errors: agentErrors(), row: contextState(id)?.compaction?.id ?? null };
+
+  writeFileSync(join(root, "compact-fails"), "Summarization failed");
+  const failure = {
+    answer: await compactNow(),
+    errors: agentErrors(),
+    status: contextState(id)?.compaction?.status ?? null,
+  };
+  await rm(join(root, "compact-fails"));
+  await send("Message after the failures.", FULL_TOKENS + 40_000);
+  await waitForProvider(
+    "the automatic compaction to complete",
+    () => contextState(id)?.compaction?.status === "completed",
+  );
+  report.extensionCancels = { automatic, manual, failure, errorsAtEnd: agentErrors() };
+
+  const fail = (what: string, seen: unknown) => report.failures.push(`${what}: ${JSON.stringify(seen)}.`);
+  if (automatic.compactCommands !== 2 || automatic.errors.length > 0)
+    fail("Automatic compactions that an extension cancelled gave", automatic);
+  if (automatic.row?.id !== earlier?.id || automatic.row?.status !== "completed" || manual.row !== earlier?.id)
+    fail("A cancelled compaction changed the row of the earlier one", { automatic, manual });
+  if (manual.answer !== cancelled || manual.errors.length > 0) fail("Compact now after a cancel gave", manual);
+  if (failure.status !== "failed" || failure.errors.at(-1)?.message !== "Summarization failed")
+    fail("A failure after the cancels gave", failure);
+  if (agentErrors().length !== 1) fail("The compactions gave more errors than the one expected", agentErrors());
 }
 
 async function signInEndsWithPendingCompaction() {
@@ -421,6 +501,8 @@ try {
     if (status !== "failed" || seen.messages.join() !== shown)
       report.failures.push(`A refused summary (${name}) gave ${JSON.stringify(seen)}.`);
   }
+
+  await extensionCancelsCompaction();
 
   report.piCompactsItself = {};
   for (const earlier of ["none", "completed", "failed"]) {

@@ -98,6 +98,8 @@ export const messages = {
     "{provider} menolak memadatkan obrolan ini. Obrolan tidak berubah. Pesan yang menunggu kini dikirim ke agen. Pilih Padatkan sekarang untuk mencoba lagi, atau mulai obrolan baru.",
   "error.backend.contextCompactionRefusedStopped":
     "{provider} menolak memadatkan obrolan ini. Pemadatan obrolan ini gagal dua kali berturut-turut sehingga OpenBot menghentikan pemadatan otomatis. Pilih Padatkan sekarang untuk mencoba lagi, atau mulai obrolan baru.",
+  "error.backend.contextCompactionCancelled":
+    "Ekstensi Pi membatalkan pemadatan ini, jadi obrolan tidak berubah. Ekstensi itu dapat memperkecil obrolan sendiri. Agar OpenBot dapat memadatkannya, ubah pengaturan ekstensi atau nonaktifkan.",
   "error.backend.contextCompactionTimedOut":
     "Waktu pemadatan obrolan ini habis sehingga OpenBot menghentikannya. Obrolan tidak berubah. Pesan yang menunggu kini dikirim ke agen.",
   "error.backend.providerModelAtCapacity":

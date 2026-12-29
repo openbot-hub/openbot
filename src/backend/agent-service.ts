@@ -1007,6 +1007,12 @@ interface WorkflowModelInput {
 
 const TURN_CLOSED_POLL = "50 millis";
 
+const decodeFinishCheckResult = Schema.decodeUnknownEffect(FinishCheckResult);
+const decodeRoutineRestCheckResult = Schema.decodeUnknownEffect(RoutineRestCheckResult);
+const decodeUnclearMessageCheckResult = Schema.decodeUnknownEffect(UnclearMessageCheckResult);
+const decodeRoutineReportCheckResult = Schema.decodeUnknownEffect(RoutineReportCheckResult);
+const decodeThreadTitleResult = Schema.decodeUnknownEffect(ThreadTitleResult);
+
 export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly channels: ChannelService;
   readonly messaging: MessagingThreads;
@@ -5568,7 +5574,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       });
       const answer = yield* this.#backgroundJson(agentId, "finish-check", prompt, () => true);
       if (!answer) return null;
-      const result = yield* Schema.decodeUnknownEffect(FinishCheckResult)(answer.json);
+      const result = yield* decodeFinishCheckResult(answer.json);
       const source = stepSource(result);
       logger.info("A finish check answered.", {
         agentId,
@@ -5593,7 +5599,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ) {
     const answer = yield* this.#backgroundJson(agentId, "finish-check", routineRestCheckPrompt(input), () => true);
     if (!answer) return false;
-    const result = yield* Schema.decodeUnknownEffect(RoutineRestCheckResult)(answer.json);
+    const result = yield* decodeRoutineRestCheckResult(answer.json);
     const doesRest = routineDoesRest(result);
     logger.info("A routine rest check answered.", { agentId, doesRest, model: answer.modelId });
     return doesRest;
@@ -5606,7 +5612,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ) {
     const answer = yield* this.#backgroundJson(agentId, "finish-check", unclearMessageCheckPrompt(input), () => true);
     if (!answer) return null;
-    const result = yield* Schema.decodeUnknownEffect(UnclearMessageCheckResult)(answer.json);
+    const result = yield* decodeUnclearMessageCheckResult(answer.json);
     logger.info("A message check answered.", { agentId, hasMistake: result.hasMistake, model: answer.modelId });
     return result;
   }).bind(this);
@@ -5623,7 +5629,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       () => true,
     );
     if (!answer) return null;
-    const result = yield* Schema.decodeUnknownEffect(RoutineReportCheckResult)(answer.json);
+    const result = yield* decodeRoutineReportCheckResult(answer.json);
     logger.info("A routine report check answered.", { agentId, ...result, model: answer.modelId });
     return result;
   }).bind(this);
@@ -5655,7 +5661,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#tasks.isNaming(taskId),
     );
     if (!answer) return null;
-    const result = yield* Schema.decodeUnknownEffect(ThreadTitleResult)(answer.json);
+    const result = yield* decodeThreadTitleResult(answer.json);
     return cleanThreadTitle(result.title);
   }).bind(this);
 
@@ -9140,7 +9146,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         throw new ContextCompactRefusedError(sourceText("error.agent.compactContextUnavailable"));
       return externalSessionId;
     });
-    yield* this.#compaction.request(agentId, externalThreadId);
+    const start = yield* this.#compaction.request(agentId, externalThreadId);
+    if (start === "cancelled") yield* refuseCancelledCompaction("compact agent context");
   }, Effect.uninterruptible).bind(this);
 
   #mainChatSessionToCompact(agentId: string): string {
@@ -9172,7 +9179,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         throw new ContextCompactRefusedError(sourceText("error.agent.compactContextUnavailable"));
       return externalSessionId;
     });
-    yield* this.#compaction.request(input.agentId, externalThreadId);
+    const start = yield* this.#compaction.request(input.agentId, externalThreadId);
+    if (start === "cancelled") yield* refuseCancelledCompaction("compact task context");
   }, Effect.uninterruptible).bind(this);
 
   #taskSessionToCompact(input: AgentTaskInput): { agentId: string; threadId: string; externalSessionId: string } {
@@ -9440,6 +9448,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           sourceText("error.backend.channelMemberCompactNotStarted"),
           agentId,
         );
+      else if (start === "cancelled")
+        this.#emitError("context_compaction_failed", sourceText("error.backend.contextCompactionCancelled"), agentId);
   }, Effect.uninterruptible).bind(this);
 
   #channelCompactCandidates(
@@ -10417,6 +10427,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* this.#usageLimits.credentialChanged("claude", CLAUDE_API_KEY_ACCOUNT_ID);
     return status;
   });
+
+  syncBundledExecutables(executables: BundledProviderExecutables): void {
+    this.#providers.syncBundledExecutables(executables);
+  }
 
   updateProviderCli(
     provider: AgentProvider,
@@ -14218,7 +14232,14 @@ function stopKey(agentId: string, taskId: string | null): string {
 function channelCompactStartRefusal(starts: readonly CompactionStart[]): string {
   if (starts.includes("sessionUnavailable")) return sourceText("error.backend.channelCompactSessionUnavailable");
   if (starts.includes("providerUnavailable")) return sourceText("error.backend.channelCompactProviderUnavailable");
+  if (starts.includes("cancelled")) return sourceText("error.backend.contextCompactionCancelled");
   return sourceText("error.backend.channelCompactStartFailed");
+}
+
+function refuseCancelledCompaction(operation: string): Effect.Effect<never, AgentLifecycleFailed> {
+  return lifecycleStep(operation, () => {
+    throw new ContextCompactRefusedError(sourceText("error.backend.contextCompactionCancelled"));
+  });
 }
 
 function lifecycleStep<A>(operation: string, run: () => A): Effect.Effect<A, AgentLifecycleFailed> {

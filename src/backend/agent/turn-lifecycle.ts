@@ -7885,13 +7885,16 @@ export class TurnLifecycle {
       const publicThreadId = snapshot.threadId;
       if (!publicThreadId) return;
       if (attempt === "retry" && threadId !== null && publicThreadId !== threadId) return;
-      const closed = structuredClone(snapshot);
+      const closed: ConversationSnapshot = { ...snapshot, messages: [...snapshot.messages] };
       const changedIds = new Set<string>();
       const status = normalizeCompletionStatus(terminal);
       const now = new Date().toISOString();
-      for (const message of closed.messages) {
-        if (message.status !== "streaming") continue;
-        if (message.turnId !== turnId && this.#itemTurns.get(message.id) !== turnId) continue;
+      for (let index = 0; index < closed.messages.length; index += 1) {
+        const candidate = closed.messages[index];
+        if (candidate?.status !== "streaming") continue;
+        if (candidate.turnId !== turnId && this.#itemTurns.get(candidate.id) !== turnId) continue;
+        const message = structuredClone(candidate);
+        closed.messages[index] = message;
         for (const rows of [message.subagents, this.#hiddenRunning(turnId)])
           stopRunningSubagents(rows, now, { background: false });
         if (message.subagents && this.#trackSubagents(agentId, turnId, message.subagents))
@@ -7908,6 +7911,9 @@ export class TurnLifecycle {
       if (traced) changedIds.add(traced.id);
       const removedMessageIds = this.#dropSkippedWelcomeReply(closed.messages, turnId);
       if (closed.activeTurnId === turnId) closed.activeTurnId = null;
+      if (this.#store.database.keepNewMessagesAfterStored(publicThreadId, closed.messages)) {
+        sortConversationMessages(closed.messages);
+      }
       closed.revision = this.#store.database.persistConversationChanges({
         agentId,
         threadId: publicThreadId,
@@ -7916,6 +7922,7 @@ export class TurnLifecycle {
         removedMessageIds,
         eventType: "turn.completed",
         detail: { turnId, status: terminal },
+        timestampsNormalized: true,
       });
       this.#conversation.setSnapshot(agentId, closed);
       this.#conversation.publishConversation(closed);
@@ -8826,16 +8833,18 @@ export class TurnLifecycle {
   #applyPlan(agentId: string, threadId: string, turnId: string, plan: ConversationPlan): void {
     const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
     const id = `${turnId}:plan`;
-    let message = snapshot.messages.find((candidate) => candidate.id === id);
-    if (!message) {
-      message = newAssistantMessage(id, turnId);
-      snapshot.messages.push(message);
-    }
-    const previousStep = conversationPlanStep(message.plan);
-    message.itemType = CONVERSATION_PLAN_ITEM_TYPE;
-    message.text = conversationPlanText(plan);
-    message.plan = plan;
-    message.status = "streaming";
+    const index = snapshot.messages.findIndex((candidate) => candidate.id === id);
+    const existing = index >= 0 ? snapshot.messages[index] : undefined;
+    const previousStep = conversationPlanStep(existing?.plan);
+    const message: ConversationMessage = {
+      ...(existing ?? newAssistantMessage(id, turnId)),
+      itemType: CONVERSATION_PLAN_ITEM_TYPE,
+      text: conversationPlanText(plan),
+      plan,
+      status: "streaming",
+    };
+    if (index >= 0) snapshot.messages[index] = message;
+    else snapshot.messages.push(message);
     this.trackItem(id, turnId);
     this.#conversation.emitConversation(snapshot);
     const step = conversationPlanStep(plan);
@@ -8898,7 +8907,8 @@ export class TurnLifecycle {
   ): void {
     const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
     const id = `${turnId}:subagents`;
-    let message = snapshot.messages.find((candidate) => candidate.id === id);
+    let index = snapshot.messages.findIndex((candidate) => candidate.id === id);
+    let message = index >= 0 ? snapshot.messages[index] : undefined;
     if (!message && !this.#runningTurns.has(turnId)) {
       message = this.#store.database.readConversationMessages(agentId, snapshot.threadId, [id])[0];
       if (!message) {
@@ -8906,10 +8916,12 @@ export class TurnLifecycle {
           this.#hooks.emitRuntimeSnapshot();
         return;
       }
+      index = snapshot.messages.length;
       snapshot.messages.push(message);
     }
     if (!message) {
       message = newAssistantMessage(id, turnId);
+      index = snapshot.messages.length;
       snapshot.messages.push(message);
       this.trackItem(id, turnId);
     }
@@ -8931,9 +8943,12 @@ export class TurnLifecycle {
           this.#unreadReports.set(key, (this.#unreadReports.get(key) ?? new Map()).set(subagent.id, turnId));
     }
     this.#keepLeftSubagents(agentId, turnId, subagents, hidden ?? [...(previous ?? []), ...justEnded]);
-    message.itemType = CONVERSATION_SUBAGENTS_ITEM_TYPE;
-    message.text = conversationSubagentsText(subagents);
-    message.subagents = subagents;
+    snapshot.messages[index] = {
+      ...message,
+      itemType: CONVERSATION_SUBAGENTS_ITEM_TYPE,
+      text: conversationSubagentsText(subagents),
+      subagents,
+    };
     if (previous && subagentStates(previous) === subagentStates(subagents))
       this.#conversation.emitReplacedMessage(snapshot, id, "turn.subagents-updated");
     else {

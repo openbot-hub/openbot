@@ -278,7 +278,6 @@ export function ConversationTimeline() {
     showScrollToLatest,
     unreadDividerVisible,
     updateScrollFade,
-    updateUnreadDividerVisibility,
     setAgentActivitySlotElement,
     setLiveAreaElement,
     setChatSearchInputElement,
@@ -1056,7 +1055,7 @@ export function ConversationTimeline() {
           const element = event.currentTarget;
           followReaderScroll(element);
           updateScrollFade(element);
-          updateUnreadDividerVisibility();
+          scheduleUnreadDividerVisibilityUpdate();
           replyJump.updateReturnVisibility();
           runDock.update();
         }}

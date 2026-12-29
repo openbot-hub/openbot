@@ -81,7 +81,13 @@ function createRecorder(stream: MediaStream): MediaRecorder {
 }
 
 function currentRecording(turn: Recording): Recording {
-  return { recorder: turn.recorder, chunks: turn.chunks, startedAt: turn.startedAt, heldCheck: turn.heldCheck };
+  return {
+    recorder: turn.recorder,
+    chunks: turn.chunks,
+    startedAt: turn.startedAt,
+    interrupted: turn.interrupted,
+    heldCheck: turn.heldCheck,
+  };
 }
 
 type VoiceConversationStep = "starting" | "listening" | "transcribing" | "waiting";
@@ -141,6 +147,7 @@ interface Recording {
   recorder: MediaRecorder;
   chunks: Blob[];
   startedAt: number;
+  interrupted: boolean;
   heldCheck: Promise<void> | undefined;
   utterance?: { id: number; ended: boolean };
 }
@@ -256,13 +263,13 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     applyMute,
     toggleMute,
     modeChanged() {
-      releaseWhenListening = false;
+      forgetRelease();
       setUnheard(false);
       settleHeldRecordings(true);
       if (step === "listening") finishLostRecording();
     },
     pressed() {
-      releaseWhenListening = false;
+      forgetRelease();
       if (leaving) return;
       setUnheard(false);
       if (step === "waiting" && sending === 0) holdReply();
@@ -297,6 +304,16 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       }
     },
   });
+
+  function forgetRelease(): void {
+    releaseWhenListening = false;
+    if (turn) turn.interrupted = false;
+  }
+
+  function interruptTalking(): void {
+    if (turn && talk.holding()) turn.interrupted = true;
+    talk.actions.stopTalking();
+  }
 
   function setStep(next: VoiceConversationStep): void {
     step = next;
@@ -723,6 +740,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
         : createInterruptionCheck(stream, (pcm) => speechPort().voice.hasSpeech({ pcm })),
       timers: [],
       startedAt: performance.now(),
+      interrupted: false,
       spoke: false,
       quietSpeechAt: Number.NEGATIVE_INFINITY,
       roomNoise: false,
@@ -1135,7 +1153,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       if (deps.screenCommand && (own !== generation || disposed)) return;
       if (!spoken && current.chunks.length === 0) throw new Error(currentText().t("composer.voice.noSpeechRecorded"));
       recording = new Blob(current.chunks, { type: mimeType });
-      const heard = heardRecording(recording);
+      const heard = current.interrupted ? undefined : heardRecording(recording);
       try {
         if (!spoken && localCommand()) {
           const samples = await recordingToSamples(recording);
@@ -1217,8 +1235,15 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       if (!quick && !disposed && own === generation) resumeListening();
       return;
     }
-    if (held) interruptByVoice();
     const ending = voiceCallEnding(text, deps.agentName());
+    if (current.interrupted && !ending) {
+      deps.keepWords(text);
+      if (disposed) keptAfterEnd = true;
+      else if (held) await resumeReply();
+      else resumeListening();
+      return;
+    }
+    if (held) interruptByVoice();
     if (ending) {
       discardRecording(heardId);
       analytics.track("voice_turn", {
@@ -1578,6 +1603,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     phase,
     muted: () => state.muted,
     ...talk.actions,
+    interruptTalking,
     error: () => state.error,
     settingsHelp: () => state.error !== null && state.error === state.settingsHelpError,
     unheard: () => state.unheard,

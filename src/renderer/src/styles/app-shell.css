@@ -1960,6 +1960,15 @@ textarea {
   grid-template-rows: 0fr;
 }
 
+:root .sidebar-section-collapse[data-collapsed] *,
+:root .sidebar-section-collapse[data-collapsed] *::before,
+:root .sidebar-section-collapse[data-collapsed] *::after,
+:root .sidebar-threads:not([data-open]) *,
+:root .sidebar-threads:not([data-open]) *::before,
+:root .sidebar-threads:not([data-open]) *::after {
+  animation-play-state: paused;
+}
+
 .sidebar-section-body {
   min-height: 0;
   overflow: hidden;

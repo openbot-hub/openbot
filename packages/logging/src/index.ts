@@ -77,10 +77,17 @@ interface SavedValues {
   pattern: RegExp | null;
   tokenPattern: RegExp | null;
   values: readonly string[];
+  shorterPrefixes: ReadonlyMap<string, readonly string[]> | null;
   labeledNumbers: RegExp | null;
 }
 
-const NO_SAVED_VALUES: SavedValues = { pattern: null, tokenPattern: null, values: [], labeledNumbers: null };
+const NO_SAVED_VALUES: SavedValues = {
+  pattern: null,
+  tokenPattern: null,
+  values: [],
+  shorterPrefixes: null,
+  labeledNumbers: null,
+};
 const ISO_TIMESTAMP_SUBSTRING = /^[0-9T:.Z+-]+$/u;
 let savedValues = NO_SAVED_VALUES;
 let publishCheckValues = NO_SAVED_VALUES;
@@ -208,6 +215,7 @@ function rebuildSavedValues(): void {
     pattern: valuePattern(values),
     tokenPattern: valuePattern(numbers.length > 0 ? [...values, LABELED_NUMBER] : values),
     values,
+    shorterPrefixes: buildShorterPrefixes(values),
     labeledNumbers: numberPattern(numbers),
   };
   longestSpacedSecret = longestSpacedValue(secrets);
@@ -220,8 +228,41 @@ function rebuildSavedValues(): void {
     pattern: checkedPattern,
     tokenPattern: checkedPattern,
     values: checked,
+    shorterPrefixes: buildShorterPrefixes(checked),
     labeledNumbers: null,
   };
+}
+
+function buildShorterPrefixes(longestFirstValues: readonly string[]): ReadonlyMap<string, readonly string[]> | null {
+  if (longestFirstValues.length < 2) return null;
+  let map: Map<string, string[]> | null = null;
+  for (let index = 0; index < longestFirstValues.length; index += 1) {
+    const longer = longestFirstValues[index] ?? "";
+    for (let shorterIndex = index + 1; shorterIndex < longestFirstValues.length; shorterIndex += 1) {
+      const shorter = longestFirstValues[shorterIndex] ?? "";
+      if (shorter.length < longer.length && longer.startsWith(shorter)) {
+        if (!map) map = new Map();
+        const existing = map.get(longer);
+        if (existing) existing.push(shorter);
+        else map.set(longer, [shorter]);
+      }
+    }
+  }
+  return map;
+}
+
+export function hasSavedLabeledNumbers(): boolean {
+  return savedValues.labeledNumbers !== null;
+}
+
+const FOUR_DIGITS = /\d{4}/u;
+
+export function firstLabeledNumberBoundaryOffset(text: string): number {
+  const labelMatch = LABEL_NAME.exec(text);
+  const digitMatch = FOUR_DIGITS.exec(text);
+  if (!labelMatch) return digitMatch ? digitMatch.index : -1;
+  if (!digitMatch) return labelMatch.index;
+  return Math.min(labelMatch.index, digitMatch.index);
 }
 
 function numberPattern(numbers: readonly string[]): RegExp | null {
@@ -232,17 +273,20 @@ function numberPattern(numbers: readonly string[]): RegExp | null {
 
 function markLabeledNumbers(
   value: string,
-  longerValues: readonly string[],
+  getLongerValues: () => readonly string[],
   masksLonger: (start: number, end: number) => boolean,
 ): string {
   const pattern = savedValues.labeledNumbers;
   if (!pattern) return value;
+  let longerValues: readonly string[] | undefined;
   return value.replace(pattern, (number: string, start: number) => {
     const end = start + number.length;
     const labeled =
       LABEL_BEFORE_NUMBER.test(value.slice(Math.max(0, start - LABEL_REACH), start)) ||
       LABEL_AFTER_NUMBER.test(value.slice(end, end + LABEL_REACH));
-    return labeled && !isInLongerValue(value, start, number, longerValues, masksLonger) ? LABELED_NUMBER : number;
+    if (!labeled) return number;
+    longerValues ??= getLongerValues();
+    return isInLongerValue(value, start, number, longerValues, masksLonger) ? number : LABELED_NUMBER;
   });
 }
 
@@ -344,12 +388,39 @@ export function containsSecretBesidesSavedValues(value: string): boolean {
   return withSavedValues(NO_SAVED_VALUES, () => redact(value, true, "keep") !== value);
 }
 
+interface CachedCombinedValues {
+  saved: SavedValues;
+  length: number;
+  values: readonly string[];
+}
+
+const combinedLongerValuesCache = new WeakMap<readonly string[], CachedCombinedValues>();
+
+function combinedLongerValues(valuesMaskedLater: readonly string[]): readonly string[] {
+  if (valuesMaskedLater.length === 0) return savedValues.values;
+  const cached = combinedLongerValuesCache.get(valuesMaskedLater);
+  const savedLen = savedValues.values.length;
+  if (cached && cached.saved === savedValues && cached.length === valuesMaskedLater.length) {
+    let same = true;
+    for (let index = 0; index < valuesMaskedLater.length; index += 1) {
+      if (cached.values[savedLen + index] !== valuesMaskedLater[index]) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return cached.values;
+  }
+  const values = [...savedValues.values, ...valuesMaskedLater];
+  combinedLongerValuesCache.set(valuesMaskedLater, { saved: savedValues, length: valuesMaskedLater.length, values });
+  return values;
+}
+
 export function redactPostText(value: string, valuesMaskedLater: readonly string[] = []): string {
   const text = applyKeyFormatRules(value);
   const marked = savedValues.labeledNumbers
     ? markLabeledNumbers(
         text,
-        valuesMaskedLater.length === 0 ? savedValues.values : [...savedValues.values, ...valuesMaskedLater],
+        () => combinedLongerValues(valuesMaskedLater),
         (start, end) => isWholeToken(text, start, end),
       )
     : text;
@@ -368,7 +439,13 @@ function valuesCheckedBeforeSend(knownToRecipients: string): SavedValues {
   const labeled = new Set(onlyWithLabel);
   const values = secret.filter((value) => !labeled.has(value));
   const pattern = valuePattern(values);
-  return { pattern, tokenPattern: pattern, values, labeledNumbers: numberPattern(onlyWithLabel) };
+  return {
+    pattern,
+    tokenPattern: pattern,
+    values,
+    shorterPrefixes: buildShorterPrefixes(values),
+    labeledNumbers: numberPattern(onlyWithLabel),
+  };
 }
 
 function looksOrdinary(value: string): boolean {
@@ -386,19 +463,20 @@ const PERCENT_ESCAPE_BEFORE = /%[0-9A-Fa-f]{2}$/u;
 const SENTENCE_DOTS = /^\.*$/u;
 
 function maskWholeRegisteredSecrets(value: string): string {
-  return maskWholeMatches(value, savedValues.pattern, savedValues.values, "[redacted]");
+  return maskWholeMatches(value, savedValues.pattern, savedValues.shorterPrefixes, "[redacted]");
 }
 
 export function wholeTokenMask(values: Iterable<string>, replacement: string): (text: string) => string {
   const longestFirstValues = longestFirst(new Set(values));
   const pattern = valuePattern(longestFirstValues);
-  return (text) => maskWholeMatches(text, pattern, longestFirstValues, replacement);
+  const shorterPrefixes = buildShorterPrefixes(longestFirstValues);
+  return (text) => maskWholeMatches(text, pattern, shorterPrefixes, replacement);
 }
 
 function maskWholeMatches(
   value: string,
   pattern: RegExp | null,
-  longestFirstValues: readonly string[],
+  shorterPrefixes: ReadonlyMap<string, readonly string[]> | null,
   replacement: string,
 ): string {
   if (!pattern) return value;
@@ -407,7 +485,7 @@ function maskWholeMatches(
   pattern.lastIndex = 0;
   for (let match = pattern.exec(value); match; match = pattern.exec(value)) {
     const start = match.index;
-    const length = wholeValueLengthAt(value, start, longestFirstValues);
+    const length = wholeValueLengthAt(value, start, match[0], shorterPrefixes);
     if (length === 0) {
       pattern.lastIndex = nextCodePointIndex(value, start);
       continue;
@@ -423,35 +501,76 @@ function nextCodePointIndex(value: string, index: number): number {
   return index + ((value.codePointAt(index) ?? 0) > 0xffff ? 2 : 1);
 }
 
-function wholeValueLengthAt(value: string, start: number, longestFirstValues: readonly string[]): number {
-  for (const candidate of longestFirstValues) {
-    if (value.startsWith(candidate, start) && isWholeToken(value, start, start + candidate.length)) {
-      return candidate.length;
-    }
+function wholeValueLengthAt(
+  value: string,
+  start: number,
+  matched: string,
+  shorterPrefixes: ReadonlyMap<string, readonly string[]> | null,
+): number {
+  if (hasInvalidTokenStart(value, start)) return 0;
+  if (isWholeTokenEnd(value, start, start + matched.length)) return matched.length;
+  const shorter = shorterPrefixes?.get(matched);
+  if (!shorter) return 0;
+  for (let index = 0; index < shorter.length; index += 1) {
+    const candidate = shorter[index];
+    if (candidate !== undefined && isWholeTokenEnd(value, start, start + candidate.length)) return candidate.length;
   }
   return 0;
 }
 
 function endsWithPercentEscape(value: string, end: number): boolean {
-  return PERCENT_ESCAPE_BEFORE.test(value.slice(Math.max(0, end - 3), end));
+  return end >= 3 && value.charCodeAt(end - 3) === 37 && PERCENT_ESCAPE_BEFORE.test(value.slice(end - 3, end));
 }
 
 function isLinkUser(value: string, start: number, end: number): boolean {
-  return value.charAt(end) === "@" && value.slice(Math.max(0, start - 3), start) === "://";
+  return (
+    value.charCodeAt(end) === 64 &&
+    start >= 3 &&
+    value.charCodeAt(start - 1) === 47 &&
+    value.charCodeAt(start - 2) === 47 &&
+    value.charCodeAt(start - 3) === 58
+  );
+}
+
+function hasInvalidTokenStart(value: string, start: number): boolean {
+  return start > 0 && POST_TOKEN_CHARACTER.test(value.charAt(start - 1)) && !endsWithPercentEscape(value, start);
+}
+
+function isWholeTokenEnd(value: string, start: number, end: number): boolean {
+  if (isLinkUser(value, start, end)) return true;
+  if (end >= value.length) return true;
+  const next = value.charCodeAt(end);
+  if (
+    next === 32 ||
+    next === 10 ||
+    next === 13 ||
+    next === 9 ||
+    next === 44 ||
+    next === 41 ||
+    next === 58 ||
+    next === 59
+  )
+    return true;
+  POST_TOKEN_TAIL.lastIndex = end;
+  return SENTENCE_DOTS.test(POST_TOKEN_TAIL.exec(value)?.[0] ?? "");
 }
 
 function isWholeToken(value: string, start: number, end: number): boolean {
   if (isLinkUser(value, start, end)) return true;
-  if (start > 0 && POST_TOKEN_CHARACTER.test(value.charAt(start - 1)) && !endsWithPercentEscape(value, start))
-    return false;
-  POST_TOKEN_TAIL.lastIndex = end;
-  return SENTENCE_DOTS.test(POST_TOKEN_TAIL.exec(value)?.[0] ?? "");
+  if (hasInvalidTokenStart(value, start)) return false;
+  return isWholeTokenEnd(value, start, end);
 }
 
 type UnscannedText = "drop" | "keepPastScanBound" | "keep";
 
 function redact(value: string, emails: boolean, unscanned: UnscannedText = "drop"): string {
-  const marked = markRegisteredSecrets(markLabeledNumbers(value, savedValues.values, () => true));
+  const marked = markRegisteredSecrets(
+    markLabeledNumbers(
+      value,
+      () => savedValues.values,
+      () => true,
+    ),
+  );
   const redacted =
     redactSerializedJson(marked, emails) ?? applyTextRules(redactEmbeddedJson(marked, emails, unscanned), emails);
   return marked === value ? redacted : redacted.replace(MARKERS, "[redacted]");
@@ -506,15 +625,34 @@ function applyKeyFormatRules(value: string): string {
   return redactKeyFormatsAfterLabels(redactKeyFormatsBeforeLabels(value));
 }
 
+const COOKIE_HINT = /cookie/iu;
+const AUTH_HINT = /authorization/iu;
+const WEBHOOK_HOST_HINT = /hooks\.slack\.com\/|discord(?:app)?\.com\/api\//iu;
 const BEARER_HINT = /bearer\s/iu;
-const KNOWN_SECRET_PREFIX_HINT =
-  /sk-|sk_|xai-|gh[pours]_|github_pat_|AKIA|ASIA|xox[abeoprs]-|xapp-|glpat-|rk_(?:live|test)_|whsec_|AIza|(?:npm|hf|gsk)_|ya29\.|oba1\.|1\/\/0|GOCSPX-|\d{6}:/;
+const KNOWN_DASH_PREFIX_HINT = /sk-|xai-|xox[abeoprs]-|xapp-|glpat-|GOCSPX-/;
+const KNOWN_UNDERSCORE_PREFIX_HINT = /sk_|gh[pours]_|github_pat_|rk_(?:live|test)_|whsec_|(?:npm|hf|gsk)_/;
+const KNOWN_A_PREFIX_HINT = /AKIA|ASIA|AIza/;
+const KNOWN_COLON_PREFIX_HINT = /\d{6}:/;
+
+function hasKnownSecretPrefixHint(value: string): boolean {
+  return (
+    (value.includes("-") && KNOWN_DASH_PREFIX_HINT.test(value)) ||
+    (value.includes("_") && KNOWN_UNDERSCORE_PREFIX_HINT.test(value)) ||
+    (value.includes("A") && KNOWN_A_PREFIX_HINT.test(value)) ||
+    (value.includes(".") && (value.includes("ya29.") || value.includes("oba1."))) ||
+    value.includes("1//0") ||
+    (value.includes(":") && KNOWN_COLON_PREFIX_HINT.test(value))
+  );
+}
 
 function redactKeyFormatsBeforeLabels(value: string): string {
   let result = value;
-  if (result.includes("-----BEGIN ")) result = result.replace(PEM_PRIVATE_KEY, "[redacted]");
-  if (result.includes(":") && result.includes("=")) result = result.replace(COOKIE_HEADER, "$1[redacted]");
-  if (result.includes(":") || result.includes("=")) result = result.replace(AUTH_HEADER_SECRET, "$1[redacted]");
+  if (result.includes("-----BEGIN ") && result.includes("PRIVATE KEY-----"))
+    result = result.replace(PEM_PRIVATE_KEY, "[redacted]");
+  if (result.includes(":") && result.includes("=") && COOKIE_HINT.test(result))
+    result = result.replace(COOKIE_HEADER, "$1[redacted]");
+  if ((result.includes(":") || result.includes("=")) && AUTH_HINT.test(result))
+    result = result.replace(AUTH_HEADER_SECRET, "$1[redacted]");
   if (BEARER_HINT.test(result)) result = result.replace(BEARER_SECRET, "[redacted]");
   return result;
 }
@@ -523,9 +661,9 @@ function redactKeyFormatsAfterLabels(value: string): string {
   let result = value;
   if (result.includes("://")) {
     if (result.includes("@")) result = result.replace(URL_PASSWORD, "$1[redacted]");
-    result = result.replace(WEBHOOK_URL_SECRET, "$1[redacted]");
+    if (WEBHOOK_HOST_HINT.test(result)) result = result.replace(WEBHOOK_URL_SECRET, "$1[redacted]");
   }
-  if (KNOWN_SECRET_PREFIX_HINT.test(result)) result = result.replace(KNOWN_SECRET_PREFIXES, "$1[redacted]");
+  if (hasKnownSecretPrefixHint(result)) result = result.replace(KNOWN_SECRET_PREFIXES, "$1[redacted]");
   if (result.includes("eyJ")) result = result.replace(JSON_WEB_TOKEN, "$1[redacted]");
   return result;
 }

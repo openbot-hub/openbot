@@ -23,7 +23,7 @@ import {
   requiredStringColumn,
 } from "./database/database-rows";
 import { withTransaction, withTransactionAsync } from "./database/sqlite-transaction";
-import { LineTooLongError } from "./jsonl";
+import { LineTooLongError, PROVIDER_LINE_LIMIT_BYTES } from "./jsonl";
 import { getString, isRecord, type ThreadItem } from "./protocol";
 import { providerFailure } from "./provider-client-effects";
 import type { ProviderHistoryConsumer, ProviderHistoryRequest, ReadProviderHistory } from "./provider-history";
@@ -124,7 +124,7 @@ const SCHEMA = `
   END;
 `;
 const DERIVED_TABLES_VERSION = 2;
-const MAX_TRANSCRIPT_RECORD_BYTES = 256 * 1024 * 1024;
+const MAX_TRANSCRIPT_RECORD_BYTES = PROVIDER_LINE_LIMIT_BYTES;
 const MAX_TURN_FRAGMENT_ITEMS = 50;
 
 export function claudeHistoryReader(options: ClaudeHistoryOptions = {}): ReadProviderHistory {
