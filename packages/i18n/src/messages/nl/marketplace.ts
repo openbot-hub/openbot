@@ -544,6 +544,15 @@ export const messages = {
   "marketplace.plugin.neon.prompt.slowQueries": "Welke query’s zijn het traagst in mijn Neon-database, en waarom?",
   "marketplace.plugin.neon.prompt.migration":
     "Voeg in een tijdelijke branch een index toe op de tabel orders, en toon me het resultaat voordat je het toepast.",
+  "marketplace.plugin.neozip.tagline": "ZIP-archieven voor agents",
+  "marketplace.plugin.neozip.description":
+    "Met NeoZip kunnen agents ZIP- en .nzip-archieven op deze computer maken, inspecteren, doorzoeken en uitpakken. De lokale server komt van npm en heeft Node.js 22.15 of later nodig. Archieftools hebben geen account nodig. Tijdstempel, tokenize, mint, stamp en ontvangerversleuteling hebben na installatie een eenmalige neozip-connect-setup nodig. Agents kunnen bestanden in de toegestane mappen schrijven en uitpakken, controleer daarom elke schrijfactie voordat u die goedkeurt.",
+  "marketplace.plugin.neozip.app":
+    "ZIP en .nzip maken, inspecteren, doorzoeken en uitpakken, via de lokale NeoZip MCP-server. Archieftools hebben geen aanmelding nodig.",
+  "marketplace.plugin.neozip.prompt.list": "Toon de bestanden in dit ZIP-archief en zeg of er iets onverwacht uitziet.",
+  "marketplace.plugin.neozip.prompt.pack": "Maak een ZIP-archief van deze map.",
+  "marketplace.plugin.neozip.prompt.search":
+    "Zoek in dit archief naar de foutmelding en toon de overeenkomende bestanden.",
   "marketplace.plugin.prisma.tagline": "Postgres-databases, back-ups en Compute-apps",
   "marketplace.plugin.prisma.description":
     "Met Prisma kunnen agents Prisma Postgres-databases tonen en maken, schema’s lezen, SQL uitvoeren, back-ups tonen en terugzetten naar een nieuwe database, Object Storage-buckets beheren, Compute-builds en -logs lezen en de Prisma-documentatie doorzoeken. Elke gebruiker logt via de browser in met een eigen Prisma-account en kiest een werkruimte. Agents krijgen volledige toegang: ze kunnen SQL uitvoeren die data wijzigt of verwijdert, schema’s bijwerken, databases en buckets verwijderen, en Compute-deployments stoppen, terugdraaien of verwijderen.",

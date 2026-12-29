@@ -560,6 +560,16 @@ export const messages = {
     "Które zapytania są najwolniejsze w mojej bazie danych Neon i dlaczego?",
   "marketplace.plugin.neon.prompt.migration":
     "Dodaj indeks do tabeli orders w tymczasowej gałęzi i pokaż mi wynik, zanim go zastosujesz.",
+  "marketplace.plugin.neozip.tagline": "Archiwa ZIP dla agentów",
+  "marketplace.plugin.neozip.description":
+    "NeoZip pozwala agentom tworzyć, sprawdzać, przeszukiwać i rozpakowywać archiwa ZIP i .nzip na tym komputerze. Lokalny serwer działa z npm i wymaga Node.js 22.15 lub nowszego. Narzędzia archiwum nie wymagają konta. Znacznik czasu, tokenize, mint, stamp i szyfrowanie dla odbiorcy wymagają jednorazowej konfiguracji neozip-connect po instalacji. Agenci mogą zapisywać i rozpakowywać pliki w dozwolonych folderach, więc sprawdź każdy zapis przed zatwierdzeniem.",
+  "marketplace.plugin.neozip.app":
+    "Tworzenie, sprawdzanie, wyszukiwanie i rozpakowywanie ZIP i .nzip przez lokalny serwer MCP NeoZip. Narzędzia archiwum nie wymagają logowania.",
+  "marketplace.plugin.neozip.prompt.list":
+    "Wypisz pliki w tym archiwum ZIP i powiedz, czy coś wygląda niespodziewanie.",
+  "marketplace.plugin.neozip.prompt.pack": "Utwórz archiwum ZIP tego folderu.",
+  "marketplace.plugin.neozip.prompt.search":
+    "Przeszukaj to archiwum pod kątem komunikatu o błędzie i pokaż pasujące pliki.",
   "marketplace.plugin.prisma.tagline": "Bazy danych Postgres, kopie zapasowe i aplikacje Compute",
   "marketplace.plugin.prisma.description":
     "Prisma pozwala agentom wyświetlać i tworzyć bazy danych Prisma Postgres, czytać schematy, uruchamiać SQL, wyświetlać kopie zapasowe i przywracać je do nowej bazy danych, zarządzać zasobnikami Object Storage, czytać buildy i logi Compute oraz przeszukiwać dokumentację Prisma. Każdy użytkownik loguje się na własne konto Prisma przez przeglądarkę i wybiera obszar roboczy. Agenci dostają pełny dostęp: mogą uruchamiać SQL, który zmienia lub usuwa dane, aktualizować schematy, usuwać bazy danych i zasobniki oraz zatrzymywać, wycofywać i usuwać wdrożenia Compute.",

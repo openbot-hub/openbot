@@ -542,6 +542,14 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.neon.prompt.slowQueries": "Which queries are the slowest on my Neon database, and why?",
   "marketplace.plugin.neon.prompt.migration":
     "Add an index on the orders table in a temporary branch, and show me the result before you apply it.",
+  "marketplace.plugin.neozip.tagline": "ZIP archives for agents",
+  "marketplace.plugin.neozip.description":
+    "NeoZip lets agents create, inspect, search and extract ZIP and .nzip archives on this computer. The local server runs from npm and needs Node.js 22.15 or later. Archive tools need no account. Timestamp, tokenize, mint, stamp and recipient encryption need a one-time neozip-connect setup after install. Agents can write and extract files in the allowed folders, so review each write before you approve it.",
+  "marketplace.plugin.neozip.app":
+    "ZIP and .nzip create, inspect, search and extract, over the local NeoZip MCP server. Archive tools need no sign-in.",
+  "marketplace.plugin.neozip.prompt.list": "List the files in this ZIP archive and tell me if any look unexpected.",
+  "marketplace.plugin.neozip.prompt.pack": "Create a ZIP archive of this folder.",
+  "marketplace.plugin.neozip.prompt.search": "Search this archive for the error message and show the matching files.",
   "marketplace.plugin.prisma.tagline": "Postgres databases, backups and Compute apps",
   "marketplace.plugin.prisma.description":
     "Prisma lets agents list and create Prisma Postgres databases, read schemas, run SQL, list backups and restore them to a new database, manage Object Storage buckets, read Compute builds and logs, and search the Prisma docs. Each user signs in to their own Prisma account through the browser and selects a workspace. Agents get full access: they can run SQL that changes or deletes data, update schemas, delete databases and buckets, and stop, roll back or delete Compute deployments.",

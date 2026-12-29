@@ -552,6 +552,14 @@ export const messages = {
     "私の Neon データベースで最も遅いクエリはどれですか？その理由も教えてください。",
   "marketplace.plugin.neon.prompt.migration":
     "一時ブランチで orders テーブルにインデックスを追加し、適用する前に結果を見せてください。",
+  "marketplace.plugin.neozip.tagline": "エージェント向け ZIP アーカイブ",
+  "marketplace.plugin.neozip.description":
+    "NeoZip を使うと、エージェントはこのコンピューター上の ZIP および .nzip アーカイブを作成、確認、検索、展開できます。ローカルサーバーは npm から実行され、Node.js 22.15 以降が必要です。アーカイブ操作にアカウントは不要です。タイムスタンプ、tokenize、mint、stamp、受信者向け暗号化には、インストール後に一度 neozip-connect の設定が必要です。エージェントは許可されたフォルダーでファイルを書き込み、展開できるため、承認する前に各書き込みを確認してください。",
+  "marketplace.plugin.neozip.app":
+    "ローカルの NeoZip MCP サーバーで ZIP と .nzip を作成、確認、検索、展開します。アーカイブ操作にサインインは不要です。",
+  "marketplace.plugin.neozip.prompt.list": "この ZIP アーカイブのファイルを一覧し、想定外のものがないか教えて。",
+  "marketplace.plugin.neozip.prompt.pack": "このフォルダーの ZIP アーカイブを作成して。",
+  "marketplace.plugin.neozip.prompt.search": "このアーカイブでエラーメッセージを検索し、一致したファイルを示して。",
   "marketplace.plugin.prisma.tagline": "Postgres データベース、バックアップ、Compute アプリ",
   "marketplace.plugin.prisma.description":
     "Prisma を使うと、エージェントは Prisma Postgres データベースを一覧表示・作成し、スキーマを読み、SQL を実行し、バックアップを一覧表示して新しいデータベースに復元し、Object Storage のバケットを管理し、Compute のビルドとログを読み、Prisma のドキュメントを検索できます。各ユーザーはブラウザーで自分の Prisma アカウントにサインインし、ワークスペースを選びます。エージェントはフルアクセスを持ちます。データを変更または削除する SQL の実行、スキーマの更新、データベースとバケットの削除、Compute デプロイの停止、ロールバック、削除ができます。",

@@ -568,6 +568,16 @@ export const messages = {
     "Quelles requêtes sont les plus lentes sur ma base de données Neon, et pourquoi ?",
   "marketplace.plugin.neon.prompt.migration":
     "Ajoutez un index sur la table orders dans une branche temporaire, et montrez-moi le résultat avant de l’appliquer.",
+  "marketplace.plugin.neozip.tagline": "Archives ZIP pour les agents",
+  "marketplace.plugin.neozip.description":
+    "NeoZip permet aux agents de créer, inspecter, rechercher et extraire des archives ZIP et .nzip sur cet ordinateur. Le serveur local s'exécute depuis npm et nécessite Node.js 22.15 ou plus récent. Les outils d'archive n'ont besoin d'aucun compte. L'horodatage, tokenize, mint, stamp et le chiffrement pour destinataire nécessitent une configuration unique de neozip-connect après l'installation. Les agents peuvent écrire et extraire des fichiers dans les dossiers autorisés, vérifiez donc chaque écriture avant de l'approuver.",
+  "marketplace.plugin.neozip.app":
+    "Créer, inspecter, rechercher et extraire des archives ZIP et .nzip, via le serveur MCP local NeoZip. Les outils d'archive n'ont besoin d'aucune connexion.",
+  "marketplace.plugin.neozip.prompt.list":
+    "Liste les fichiers de cette archive ZIP et dis-moi si certains semblent inattendus.",
+  "marketplace.plugin.neozip.prompt.pack": "Crée une archive ZIP de ce dossier.",
+  "marketplace.plugin.neozip.prompt.search":
+    "Recherche ce message d'erreur dans cette archive et montre les fichiers correspondants.",
   "marketplace.plugin.prisma.tagline": "Bases de données Postgres, sauvegardes et apps Compute",
   "marketplace.plugin.prisma.description":
     "Prisma permet aux agents de lister et de créer des bases de données Prisma Postgres, de lire les schémas, d’exécuter du SQL, de lister les sauvegardes et de les restaurer dans une nouvelle base de données, de gérer les buckets Object Storage, de lire les builds et les journaux Compute, et de chercher dans la documentation Prisma. Chaque utilisateur se connecte à son propre compte Prisma dans le navigateur et choisit un workspace. Les agents ont un accès complet : ils peuvent exécuter du SQL qui modifie ou supprime des données, mettre à jour les schémas, supprimer des bases de données et des buckets, et arrêter, restaurer une version précédente ou supprimer des déploiements Compute.",

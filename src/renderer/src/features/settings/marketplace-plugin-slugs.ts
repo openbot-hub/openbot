@@ -33,6 +33,7 @@ export const MARKETPLACE_PLUGIN_SLUGS: ReadonlySet<string> = new Set([
   "supabase",
   "outer",
   "neon",
+  "neozip",
   "prisma",
   "netlify",
   "railway",

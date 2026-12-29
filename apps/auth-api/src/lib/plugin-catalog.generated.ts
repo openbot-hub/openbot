@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "339b7c200e0a8e34b5bfefb8fd7856040ad2517b851f8771e90d28f592f356ba",
+  catalogSha256: "0036fa8df24db363ff5e8b5545c88ebc41d553bfc1ffd933df92d5c76ffc2fca",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -54,6 +54,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "supabase", version: "1.0.0", featured: false },
     { slug: "outer", version: "1.0.0", featured: false },
     { slug: "neon", version: "1.0.0", featured: false },
+    { slug: "neozip", version: "1.0.0", featured: false },
     { slug: "prisma", version: "1.0.0", featured: false },
     { slug: "netlify", version: "1.0.0", featured: false },
     { slug: "railway", version: "1.0.0", featured: false },
@@ -1582,6 +1583,36 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://neon.com",
     privacyPolicyUrl: "https://www.databricks.com/legal/privacynotice",
     termsUrl: "https://neon.com/platform-terms",
+    skills: [],
+  },
+  neozip: {
+    slug: "neozip",
+    name: "NeoZip",
+    tagline: "ZIP archives for agents",
+    description:
+      "NeoZip lets agents create, inspect, search and extract ZIP and .nzip archives on this computer. The local server runs from npm and needs Node.js 22.15 or later. Archive tools need no account. Timestamp, tokenize, mint, stamp and recipient encryption need a one-time neozip-connect setup after install. Agents can write and extract files in the allowed folders, so review each write before you approve it.",
+    category: "documents",
+    creatorName: "NeoWare",
+    iconUrl: "https://raw.githubusercontent.com/NeoWareInc/neozip/main/plugins/neozip/assets/logo.svg",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-list", text: "List the files in this ZIP archive and tell me if any look unexpected." },
+      { id: "prompt-pack", text: "Create a ZIP archive of this folder." },
+      { id: "prompt-search", text: "Search this archive for the error message and show the matching files." },
+    ],
+    apps: [
+      {
+        id: "app-neozip-mcp",
+        name: "NeoZip",
+        description:
+          "ZIP and .nzip create, inspect, search and extract, over the local NeoZip MCP server. Archive tools need no sign-in.",
+        iconUrl: "https://raw.githubusercontent.com/NeoWareInc/neozip/main/plugins/neozip/assets/logo.svg",
+        server: { name: "neozip-mcp", transport: "stdio", command: "npx", args: ["-y", "neozip-mcp@2.1.2"] },
+      },
+    ],
+    websiteUrl: "https://neozip.io",
+    privacyPolicyUrl: "https://neozip.io/privacy",
+    termsUrl: "https://neozip.io/terms",
     skills: [],
   },
   prisma: {

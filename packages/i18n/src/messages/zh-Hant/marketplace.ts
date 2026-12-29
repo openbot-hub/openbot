@@ -485,6 +485,13 @@ export const messages = {
   "marketplace.plugin.neon.prompt.projects": "我的 Neon 帳號中有哪些專案和分支？",
   "marketplace.plugin.neon.prompt.slowQueries": "我的 Neon 資料庫中哪些查詢最慢？原因是什麼？",
   "marketplace.plugin.neon.prompt.migration": "在臨時分支上為 orders 表新增索引，並在應用之前把結果給我看。",
+  "marketplace.plugin.neozip.tagline": "面向智慧體的 ZIP 歸檔",
+  "marketplace.plugin.neozip.description":
+    "NeoZip 讓智慧體在這台電腦上建立、檢查、搜尋並解壓 ZIP 和 .nzip 歸檔。本機伺服器透過 npm 執行，需要 Node.js 22.15 或更高版本。歸檔工具不需要帳戶。時間戳、tokenize、mint、stamp 和收件人加密需要在安裝後完成一次 neozip-connect 設定。智慧體可以在允許的資料夾中寫入和解壓檔案，因此請在批准前檢查每一次寫入。",
+  "marketplace.plugin.neozip.app": "透過本機 NeoZip MCP 伺服器建立、檢查、搜尋並解壓 ZIP 和 .nzip。歸檔工具無需登入。",
+  "marketplace.plugin.neozip.prompt.list": "列出這個 ZIP 歸檔中的檔案，並告訴我是否有異常內容。",
+  "marketplace.plugin.neozip.prompt.pack": "為這個資料夾建立一個 ZIP 歸檔。",
+  "marketplace.plugin.neozip.prompt.search": "在這個歸檔中搜尋該錯誤資訊，並顯示匹配的檔案。",
   "marketplace.plugin.prisma.tagline": "Postgres 資料庫、備份與 Compute 應用",
   "marketplace.plugin.prisma.description":
     "Prisma 讓助手列出和建立 Prisma Postgres 資料庫、讀取資料庫結構、執行 SQL、列出備份並將其恢復到新資料庫、管理 Object Storage 儲存桶、讀取 Compute 建置和日誌，並搜尋 Prisma 文件。每位使用者透過瀏覽器登入自己的 Prisma 帳號並選擇一個工作區。助手擁有完全存取權限：可以執行修改或刪除資料的 SQL、更新資料庫結構、刪除資料庫和儲存桶，以及停止、回滾或刪除 Compute 部署。",

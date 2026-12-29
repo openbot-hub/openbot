@@ -572,6 +572,16 @@ export const messages = {
   "marketplace.plugin.neon.prompt.slowQueries": "Quali query sono le più lente nel mio database Neon, e perché?",
   "marketplace.plugin.neon.prompt.migration":
     "Aggiungi un indice alla tabella orders in un branch temporaneo e mostrami il risultato prima di applicarlo.",
+  "marketplace.plugin.neozip.tagline": "Archivi ZIP per gli agenti",
+  "marketplace.plugin.neozip.description":
+    "NeoZip consente agli agenti di creare, ispezionare, cercare ed estrarre archivi ZIP e .nzip su questo computer. Il server locale viene eseguito da npm e richiede Node.js 22.15 o successivo. Gli strumenti di archivio non richiedono un account. Timestamp, tokenize, mint, stamp e la cifratura per destinatario richiedono una configurazione una tantum di neozip-connect dopo l'installazione. Gli agenti possono scrivere ed estrarre file nelle cartelle consentite, quindi controlla ogni scrittura prima di approvarla.",
+  "marketplace.plugin.neozip.app":
+    "Creazione, ispezione, ricerca ed estrazione di ZIP e .nzip, tramite il server MCP locale di NeoZip. Gli strumenti di archivio non richiedono l'accesso.",
+  "marketplace.plugin.neozip.prompt.list":
+    "Elenca i file in questo archivio ZIP e dimmi se qualcuno sembra imprevisto.",
+  "marketplace.plugin.neozip.prompt.pack": "Crea un archivio ZIP di questa cartella.",
+  "marketplace.plugin.neozip.prompt.search":
+    "Cerca in questo archivio il messaggio di errore e mostra i file corrispondenti.",
   "marketplace.plugin.prisma.tagline": "Database Postgres, backup e app Compute",
   "marketplace.plugin.prisma.description":
     "Prisma consente agli agenti di elencare e creare database Prisma Postgres, leggere gli schemi, eseguire SQL, elencare i backup e ripristinarli in un nuovo database, gestire i bucket di Object Storage, leggere build e log di Compute e cercare nella documentazione di Prisma. Ogni utente accede al proprio account Prisma dal browser e seleziona un workspace. Gli agenti hanno accesso completo: possono eseguire SQL che modifica o elimina dati, aggiornare gli schemi, eliminare database e bucket, e arrestare, riportare a una versione precedente o eliminare i deploy di Compute.",

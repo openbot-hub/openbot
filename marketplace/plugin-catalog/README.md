@@ -598,3 +598,29 @@ The agent works only on the apps of the signed-in Outer account, with the same r
 account. It can also delete apps, restore a database from a backup, set app secrets and custom
 domains, and add collaborators by email. Outer marks logs, database rows and diffs that can hold
 visitor text as untrusted.
+
+## NeoZip
+
+The listing runs `npx -y neozip-mcp@2.1.2`
+(<https://github.com/NeoWareInc/neozip>, MIT). The version is pinned because the
+server can write and extract files. Move it only in a reviewed commit, after you
+check that the release still starts with `npx` and still needs Node.js 22.15 or
+later.
+
+Archive tools need no account and no key. Timestamp, tokenize, mint, stamp and
+recipient encryption need `npx neozip-connect` on the computer that runs the
+server, then a reconnect of the app. Credentials stay in `~/.neozip/connection/`.
+Do not put wallet keys in the listing.
+
+The server limits file access to the process working directory and the home
+folder unless the host sets `NEOZIP_MCP_SANDBOX_PATHS`.
+
+Troubleshooting:
+
+- The server does not start: install Node.js 22.15 or later on the computer that
+  runs OpenBot, and keep `npx` on PATH.
+- A blockchain tool says that connect is not ready: run `npx neozip-connect` in a
+  terminal, then connect NeoZip again.
+- A path is refused: the file is outside the sandbox. Move the file into the home
+  folder or the working directory, or set `NEOZIP_MCP_SANDBOX_PATHS`.
+

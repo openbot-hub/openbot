@@ -499,6 +499,14 @@ export const messages = {
   "marketplace.plugin.neon.prompt.projects": "บัญชี Neon ของฉันมีโปรเจกต์และ branch อะไรบ้าง",
   "marketplace.plugin.neon.prompt.slowQueries": "คิวรีไหนช้าที่สุดบนฐานข้อมูล Neon ของฉัน และเพราะอะไร",
   "marketplace.plugin.neon.prompt.migration": "เพิ่มดัชนีบนตาราง orders ใน branch ชั่วคราว และแสดงผลลัพธ์ให้ฉันดูก่อนนำไปใช้",
+  "marketplace.plugin.neozip.tagline": "ไฟล์ ZIP สำหรับเอเจนต์",
+  "marketplace.plugin.neozip.description":
+    "NeoZip ให้เอเจนต์สร้าง ตรวจสอบ ค้นหา และแตกไฟล์ ZIP และ .nzip บนคอมพิวเตอร์นี้ เซิร์ฟเวอร์ในเครื่องทำงานจาก npm และต้องใช้ Node.js 22.15 ขึ้นไป เครื่องมือไฟล์ไม่ต้องมีบัญชี การประทับเวลา tokenize, mint, stamp และการเข้ารหัสสำหรับผู้รับ ต้องตั้งค่า neozip-connect หนึ่งครั้งหลังติดตั้ง เอเจนต์เขียนและแตกไฟล์ในโฟลเดอร์ที่อนุญาตได้ จึงควรตรวจทุกการเขียนก่อนอนุมัติ",
+  "marketplace.plugin.neozip.app":
+    "สร้าง ตรวจสอบ ค้นหา และแตก ZIP และ .nzip ผ่านเซิร์ฟเวอร์ MCP ของ NeoZip ในเครื่อง เครื่องมือไฟล์ไม่ต้องลงชื่อเข้าใช้",
+  "marketplace.plugin.neozip.prompt.list": "แสดงรายการไฟล์ในไฟล์ ZIP นี้ และบอกฉันหากมีสิ่งที่ดูผิดปกติ",
+  "marketplace.plugin.neozip.prompt.pack": "สร้างไฟล์ ZIP ของโฟลเดอร์นี้",
+  "marketplace.plugin.neozip.prompt.search": "ค้นหาข้อความแสดงข้อผิดพลาดในไฟล์นี้ และแสดงไฟล์ที่ตรงกัน",
   "marketplace.plugin.prisma.tagline": "ฐานข้อมูล Postgres ข้อมูลสำรอง และแอป Compute",
   "marketplace.plugin.prisma.description":
     "Prisma ช่วยให้เอเจนต์ดูและสร้างฐานข้อมูล Prisma Postgres อ่านสคีมา เรียกใช้ SQL ดูข้อมูลสำรองและกู้คืนไปยังฐานข้อมูลใหม่ จัดการ bucket ของ Object Storage อ่าน build และ log ของ Compute และค้นหาในเอกสารของ Prisma ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี Prisma ของตัวเองผ่านเบราว์เซอร์และเลือกเวิร์กสเปซ เอเจนต์ได้รับสิทธิ์เต็มรูปแบบ: เรียกใช้ SQL ที่เปลี่ยนหรือลบข้อมูล อัปเดตสคีมา ลบฐานข้อมูลและ bucket และหยุด ย้อนกลับ หรือลบการ deploy ของ Compute ได้",

@@ -37,6 +37,7 @@
     "supabase",
     "outer",
     "neon",
+    "neozip",
     "prisma",
     "netlify",
     "railway",

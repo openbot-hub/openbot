@@ -550,6 +550,15 @@ export const messages = {
   "marketplace.plugin.neon.prompt.slowQueries": "Neon veritabanımda en yavaş sorgular hangileri ve neden?",
   "marketplace.plugin.neon.prompt.migration":
     "Geçici bir dalda orders tablosuna bir dizin ekle ve uygulamadan önce sonucu bana göster.",
+  "marketplace.plugin.neozip.tagline": "Ajanlar için ZIP arşivleri",
+  "marketplace.plugin.neozip.description":
+    "NeoZip, ajanların bu bilgisayarda ZIP ve .nzip arşivleri oluşturmasına, incelemesine, aramasına ve çıkarmasına olanak tanır. Yerel sunucu npm üzerinden çalışır ve Node.js 22.15 veya daha yenisini gerektirir. Arşiv araçları hesap gerektirmez. Zaman damgası, tokenize, mint, stamp ve alıcı şifrelemesi, kurulumdan sonra bir kez neozip-connect kurulumu gerektirir. Ajanlar izin verilen klasörlerde dosya yazabilir ve çıkarabilir, bu yüzden her yazmayı onaylamadan önce gözden geçirin.",
+  "marketplace.plugin.neozip.app":
+    "Yerel NeoZip MCP sunucusu üzerinden ZIP ve .nzip oluşturma, inceleme, arama ve çıkarma. Arşiv araçları oturum açmayı gerektirmez.",
+  "marketplace.plugin.neozip.prompt.list":
+    "Bu ZIP arşivindeki dosyaları listele ve beklenmeyen bir şey olup olmadığını söyle.",
+  "marketplace.plugin.neozip.prompt.pack": "Bu klasörün ZIP arşivini oluştur.",
+  "marketplace.plugin.neozip.prompt.search": "Bu arşivde hata iletisini ara ve eşleşen dosyaları göster.",
   "marketplace.plugin.prisma.tagline": "Postgres veritabanları, yedekler ve Compute uygulamaları",
   "marketplace.plugin.prisma.description":
     "Prisma, ajanların Prisma Postgres veritabanlarını listelemesine ve oluşturmasına, şemaları okumasına, SQL çalıştırmasına, yedekleri listeleyip yeni bir veritabanına geri yüklemesine, Object Storage kovalarını yönetmesine, Compute derlemelerini ve günlüklerini okumasına ve Prisma belgelerinde arama yapmasına olanak tanır. Her kullanıcı tarayıcı üzerinden kendi Prisma hesabında oturum açar ve bir çalışma alanı seçer. Ajanlar tam erişim alır: verileri değiştiren veya silen SQL çalıştırabilir, şemaları güncelleyebilir, veritabanlarını ve kovaları silebilir, Compute dağıtımlarını durdurabilir, geri alabilir veya silebilirler.",

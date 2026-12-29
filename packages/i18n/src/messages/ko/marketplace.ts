@@ -506,6 +506,14 @@ export const messages = {
   "marketplace.plugin.neon.prompt.slowQueries": "내 Neon 데이터베이스에서 가장 느린 쿼리는 뭐고, 왜 느려?",
   "marketplace.plugin.neon.prompt.migration":
     "임시 브랜치에서 orders 테이블에 인덱스를 추가하고, 적용하기 전에 결과를 보여 줘.",
+  "marketplace.plugin.neozip.tagline": "에이전트용 ZIP 아카이브",
+  "marketplace.plugin.neozip.description":
+    "NeoZip을 사용하면 에이전트가 이 컴퓨터에서 ZIP 및 .nzip 아카이브를 만들고, 검사하고, 검색하고, 추출할 수 있습니다. 로컬 서버는 npm에서 실행되며 Node.js 22.15 이상이 필요합니다. 아카이브 도구에는 계정이 필요하지 않습니다. 타임스탬프, tokenize, mint, stamp 및 수신자 암호화는 설치 후 neozip-connect를 한 번 설정해야 합니다. 에이전트는 허용된 폴더에서 파일을 쓰고 추출할 수 있으므로 승인하기 전에 각 쓰기를 검토하세요.",
+  "marketplace.plugin.neozip.app":
+    "로컬 NeoZip MCP 서버로 ZIP 및 .nzip을 만들고, 검사하고, 검색하고, 추출합니다. 아카이브 도구에는 로그인이 필요하지 않습니다.",
+  "marketplace.plugin.neozip.prompt.list": "이 ZIP 아카이브의 파일을 나열하고 예상치 못한 항목이 있는지 알려 줘.",
+  "marketplace.plugin.neozip.prompt.pack": "이 폴더의 ZIP 아카이브를 만들어 줘.",
+  "marketplace.plugin.neozip.prompt.search": "이 아카이브에서 오류 메시지를 검색하고 일치하는 파일을 보여 줘.",
   "marketplace.plugin.prisma.tagline": "Postgres 데이터베이스, 백업, Compute 앱",
   "marketplace.plugin.prisma.description":
     "Prisma를 사용하면 에이전트가 Prisma Postgres 데이터베이스를 나열하고 생성하고, 스키마를 읽고, SQL을 실행하고, 백업을 나열해 새 데이터베이스로 복원하고, Object Storage 버킷을 관리하고, Compute 빌드와 로그를 읽고, Prisma 문서를 검색할 수 있어요. 사용자는 각자 브라우저에서 자신의 Prisma 계정으로 로그인하고 워크스페이스를 선택해요. 에이전트는 전체 액세스 권한을 가져요. 데이터를 변경하거나 삭제하는 SQL을 실행하고, 스키마를 업데이트하고, 데이터베이스와 버킷을 삭제하고, Compute 배포를 중지, 롤백, 삭제할 수 있어요.",

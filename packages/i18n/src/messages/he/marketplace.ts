@@ -520,6 +520,14 @@ export const messages = {
   "marketplace.plugin.neon.prompt.projects": "אילו פרויקטים וענפים יש בחשבון Neon שלי?",
   "marketplace.plugin.neon.prompt.slowQueries": "אילו שאילתות הן האיטיות ביותר במסד הנתונים שלי ב-Neon, ולמה?",
   "marketplace.plugin.neon.prompt.migration": "הוסף אינדקס לטבלת orders בענף זמני, והצג לי את התוצאה לפני שתחיל אותו.",
+  "marketplace.plugin.neozip.tagline": "ארכיוני ZIP לסוכנים",
+  "marketplace.plugin.neozip.description":
+    "NeoZip מאפשר לסוכנים ליצור, לבדוק, לחפש ולחלץ ארכיוני ZIP ו-.nzip במחשב זה. השרת המקומי רץ מ-npm ודורש Node.js 22.15 ומעלה. כלי הארכיון אינם דורשים חשבון. חותמת זמן, tokenize, mint, stamp והצפנה לנמען דורשים הגדרה חד-פעמית של neozip-connect אחרי ההתקנה. סוכנים יכולים לכתוב ולחלץ קבצים בתיקיות המותרות, לכן בדקו כל כתיבה לפני האישור.",
+  "marketplace.plugin.neozip.app":
+    "יצירה, בדיקה, חיפוש וחילוץ של ZIP ו-.nzip דרך שרת MCP המקומי של NeoZip. כלי הארכיון אינם דורשים התחברות.",
+  "marketplace.plugin.neozip.prompt.list": "הצג את הקבצים בארכיון ZIP זה ואמור לי אם משהו נראה לא צפוי.",
+  "marketplace.plugin.neozip.prompt.pack": "צור ארכיון ZIP של תיקייה זו.",
+  "marketplace.plugin.neozip.prompt.search": "חפש בארכיון זה את הודעת השגיאה והצג את הקבצים התואמים.",
   "marketplace.plugin.prisma.tagline": "מסדי נתונים של Postgres, גיבויים ואפליקציות Compute",
   "marketplace.plugin.prisma.description":
     "Prisma מאפשר לסוכנים להציג וליצור מסדי נתונים של Prisma Postgres, לקרוא סכימות, להריץ SQL, להציג גיבויים ולשחזר אותם למסד נתונים חדש, לנהל דליי Object Storage, לקרוא בניות ויומנים של Compute ולחפש בתיעוד של Prisma. כל משתמש מתחבר לחשבון Prisma שלו דרך הדפדפן ובוחר סביבת עבודה. הסוכנים מקבלים גישה מלאה: הם יכולים להריץ SQL ששונה או מוחק נתונים, לעדכן סכימות, למחוק מסדי נתונים ודליים ולעצור, להחזיר לאחור או למחוק פריסות Compute.",

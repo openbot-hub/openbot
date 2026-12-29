@@ -551,6 +551,15 @@ export const messages = {
     "Quais consultas são as mais lentas no meu banco de dados Neon, e por quê?",
   "marketplace.plugin.neon.prompt.migration":
     "Adicione um índice à tabela orders em uma branch temporária e me mostre o resultado antes de aplicá-lo.",
+  "marketplace.plugin.neozip.tagline": "Arquivos ZIP para agentes",
+  "marketplace.plugin.neozip.description":
+    "O NeoZip permite que agentes criem, inspecionem, pesquisem e extraiam arquivos ZIP e .nzip neste computador. O servidor local é executado a partir do npm e precisa do Node.js 22.15 ou posterior. As ferramentas de arquivo não precisam de conta. Carimbo de data/hora, tokenize, mint, stamp e criptografia para destinatário precisam de uma configuração única do neozip-connect após a instalação. Os agentes podem gravar e extrair arquivos nas pastas permitidas, então revise cada gravação antes de aprová-la.",
+  "marketplace.plugin.neozip.app":
+    "Criar, inspecionar, pesquisar e extrair ZIP e .nzip, pelo servidor MCP local do NeoZip. As ferramentas de arquivo não precisam de login.",
+  "marketplace.plugin.neozip.prompt.list": "Liste os arquivos neste arquivo ZIP e diga se algum parece inesperado.",
+  "marketplace.plugin.neozip.prompt.pack": "Crie um arquivo ZIP desta pasta.",
+  "marketplace.plugin.neozip.prompt.search":
+    "Pesquise neste arquivo a mensagem de erro e mostre os arquivos correspondentes.",
   "marketplace.plugin.prisma.tagline": "Bancos de dados Postgres, backups e apps do Compute",
   "marketplace.plugin.prisma.description":
     "O Prisma permite que agentes listem e criem bancos de dados Prisma Postgres, leiam esquemas, executem SQL, listem backups e os restaurem em um novo banco de dados, gerenciem buckets do Object Storage, leiam builds e logs do Compute, e pesquisem a documentação do Prisma. Cada usuário entra com a própria conta Prisma pelo navegador e seleciona um workspace. Os agentes têm acesso total: podem executar SQL que altera ou exclui dados, atualizar esquemas, excluir bancos de dados e buckets, e parar, reverter ou excluir deploys do Compute.",

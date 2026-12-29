@@ -573,6 +573,16 @@ export const messages = {
     "Welche Abfragen sind in meiner Neon-Datenbank am langsamsten, und warum?",
   "marketplace.plugin.neon.prompt.migration":
     "Füge in einem temporären Branch einen Index für die Tabelle orders hinzu und zeig mir das Ergebnis, bevor du ihn anwendest.",
+  "marketplace.plugin.neozip.tagline": "ZIP-Archive für Agenten",
+  "marketplace.plugin.neozip.description":
+    "Mit NeoZip können Agenten ZIP- und .nzip-Archive auf diesem Computer erstellen, prüfen, durchsuchen und entpacken. Der lokale Server kommt von npm und braucht Node.js 22.15 oder neuer. Archivwerkzeuge brauchen kein Konto. Zeitstempel, Tokenize, Mint, Stamp und Empfängerverschlüsselung brauchen nach der Installation eine einmalige Einrichtung mit neozip-connect. Agenten können Dateien in den erlaubten Ordnern schreiben und entpacken, prüfen Sie deshalb jeden Schreibvorgang, bevor Sie ihn genehmigen.",
+  "marketplace.plugin.neozip.app":
+    "ZIP- und .nzip-Archive erstellen, prüfen, durchsuchen und entpacken, über den lokalen NeoZip-MCP-Server. Archivwerkzeuge brauchen keine Anmeldung.",
+  "marketplace.plugin.neozip.prompt.list":
+    "Liste die Dateien in diesem ZIP-Archiv und sage mir, ob etwas unerwartet aussieht.",
+  "marketplace.plugin.neozip.prompt.pack": "Erstelle ein ZIP-Archiv dieses Ordners.",
+  "marketplace.plugin.neozip.prompt.search":
+    "Durchsuche dieses Archiv nach der Fehlermeldung und zeige die passenden Dateien.",
   "marketplace.plugin.prisma.tagline": "Postgres-Datenbanken, Backups und Compute-Apps",
   "marketplace.plugin.prisma.description":
     "Mit Prisma listen Agenten Prisma-Postgres-Datenbanken auf und erstellen sie, lesen Schemas, führen SQL aus, listen Backups auf und stellen sie in einer neuen Datenbank wieder her, verwalten Object-Storage-Buckets, lesen Compute-Builds und -Logs und durchsuchen die Prisma-Dokumentation. Jeder Nutzer meldet sich im Browser bei seinem eigenen Prisma-Konto an und wählt einen Workspace. Agenten erhalten vollen Zugriff: Sie können SQL ausführen, das Daten ändert oder löscht, Schemas aktualisieren, Datenbanken und Buckets löschen sowie Compute-Deployments stoppen, zurücksetzen oder löschen.",

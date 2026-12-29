@@ -563,6 +563,15 @@ export const messages = {
     "Kueri mana yang paling lambat di basis data Neon saya dan apa penyebabnya?",
   "marketplace.plugin.neon.prompt.migration":
     "Tambahkan indeks pada tabel orders di cabang sementara dan tunjukkan hasilnya sebelum diterapkan.",
+  "marketplace.plugin.neozip.tagline": "Arsip ZIP untuk agen",
+  "marketplace.plugin.neozip.description":
+    "NeoZip memungkinkan agen membuat, memeriksa, mencari, dan mengekstrak arsip ZIP dan .nzip di komputer ini. Server lokal berjalan dari npm dan memerlukan Node.js 22.15 atau yang lebih baru. Alat arsip tidak memerlukan akun. Stempel waktu, tokenize, mint, stamp, dan enkripsi penerima memerlukan penyiapan neozip-connect sekali setelah instalasi. Agen dapat menulis dan mengekstrak file di folder yang diizinkan, jadi tinjau setiap penulisan sebelum Anda menyetujuinya.",
+  "marketplace.plugin.neozip.app":
+    "Membuat, memeriksa, mencari, dan mengekstrak ZIP dan .nzip melalui server MCP NeoZip lokal. Alat arsip tidak memerlukan masuk.",
+  "marketplace.plugin.neozip.prompt.list":
+    "Daftarkan file dalam arsip ZIP ini dan beri tahu saya jika ada yang terlihat tidak terduga.",
+  "marketplace.plugin.neozip.prompt.pack": "Buat arsip ZIP dari folder ini.",
+  "marketplace.plugin.neozip.prompt.search": "Cari pesan kesalahan di arsip ini dan tampilkan file yang cocok.",
   "marketplace.plugin.prisma.tagline": "Basis data Postgres, cadangan, dan aplikasi Compute",
   "marketplace.plugin.prisma.description":
     "Prisma memungkinkan agen menampilkan daftar dan membuat basis data Prisma Postgres, membaca skema, menjalankan SQL, menampilkan daftar cadangan dan memulihkannya ke basis data baru, mengelola bucket Object Storage, membaca build dan log Compute, serta menelusuri dokumentasi Prisma. Setiap pengguna masuk ke akun Prisma sendiri melalui browser dan memilih ruang kerja. Agen mendapat akses penuh. Agen dapat menjalankan SQL yang mengubah atau menghapus data, memperbarui skema, menghapus basis data dan bucket, serta menghentikan, mengembalikan ke versi sebelumnya, atau menghapus penerapan Compute.",

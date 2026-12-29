@@ -36,6 +36,7 @@
     { "slug": "supabase", "version": "1.0.0", "featured": false },
     { "slug": "outer", "version": "1.0.0", "featured": false },
     { "slug": "neon", "version": "1.0.0", "featured": false },
+    { "slug": "neozip", "version": "1.0.0", "featured": false },
     { "slug": "prisma", "version": "1.0.0", "featured": false },
     { "slug": "netlify", "version": "1.0.0", "featured": false },
     { "slug": "railway", "version": "1.0.0", "featured": false },

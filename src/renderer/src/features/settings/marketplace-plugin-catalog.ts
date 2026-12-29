@@ -1477,6 +1477,42 @@ const NEON: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/neon",
 };
 
+const NEOZIP: MarketplacePluginDetail = {
+  id: "plugin-neozip",
+  slug: "neozip",
+  name: "NeoZip",
+  tagline: "ZIP archives for agents",
+  description:
+    "NeoZip lets agents create, inspect, search and extract ZIP and .nzip archives on this computer. The local server runs from npm and needs Node.js 22.15 or later. Archive tools need no account. Timestamp, tokenize, mint, stamp and recipient encryption need a one-time neozip-connect setup after install. Agents can write and extract files in the allowed folders, so review each write before you approve it.",
+  category: "documents",
+  creatorName: "NeoWare",
+  iconUrl: "https://raw.githubusercontent.com/NeoWareInc/neozip/main/plugins/neozip/assets/logo.svg",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-list", text: "List the files in this ZIP archive and tell me if any look unexpected." },
+    { id: "prompt-pack", text: "Create a ZIP archive of this folder." },
+    { id: "prompt-search", text: "Search this archive for the error message and show the matching files." },
+  ],
+  apps: [
+    {
+      id: "app-neozip-mcp",
+      name: "NeoZip",
+      description:
+        "ZIP and .nzip create, inspect, search and extract, over the local NeoZip MCP server. Archive tools need no sign-in.",
+      iconUrl: "https://raw.githubusercontent.com/NeoWareInc/neozip/main/plugins/neozip/assets/logo.svg",
+      server: { name: "neozip-mcp", transport: "stdio", command: "npx", args: ["-y", "neozip-mcp@2.1.2"] },
+    },
+  ],
+  websiteUrl: "https://neozip.io",
+  privacyPolicyUrl: "https://neozip.io/privacy",
+  termsUrl: "https://neozip.io/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/neozip",
+};
+
 const PRISMA: MarketplacePluginDetail = {
   id: "plugin-prisma",
   slug: "prisma",
@@ -11349,6 +11385,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   SUPABASE,
   OUTER,
   NEON,
+  NEOZIP,
   PRISMA,
   NETLIFY,
   RAILWAY,

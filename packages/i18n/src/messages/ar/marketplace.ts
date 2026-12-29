@@ -537,6 +537,14 @@ export const messages = {
   "marketplace.plugin.neon.prompt.projects": "ما المشاريع والفروع الموجودة في حساب Neon الخاص بي؟",
   "marketplace.plugin.neon.prompt.slowQueries": "ما أبطأ الاستعلامات على قاعدة بيانات Neon الخاصة بي، ولماذا؟",
   "marketplace.plugin.neon.prompt.migration": "أضف فهرسًا على جدول orders في فرع مؤقت، واعرض لي النتيجة قبل تطبيقه.",
+  "marketplace.plugin.neozip.tagline": "أرشيفات ZIP للوكلاء",
+  "marketplace.plugin.neozip.description":
+    "يتيح NeoZip للوكلاء إنشاء أرشيفات ZIP و.nzip وفحصها والبحث فيها واستخراجها على هذا الكمبيوتر. يعمل الخادم المحلي من npm ويحتاج إلى Node.js 22.15 أو أحدث. أدوات الأرشيف لا تحتاج إلى حساب. يحتاج الطابع الزمني وtokenize وmint وstamp وتشفير المستلم إلى إعداد neozip-connect مرة واحدة بعد التثبيت. يمكن للوكلاء كتابة الملفات واستخراجها في المجلدات المسموح بها، لذلك راجع كل كتابة قبل الموافقة عليها.",
+  "marketplace.plugin.neozip.app":
+    "إنشاء أرشيفات ZIP و.nzip وفحصها والبحث فيها واستخراجها عبر خادم MCP المحلي لـ NeoZip. أدوات الأرشيف لا تحتاج إلى تسجيل الدخول.",
+  "marketplace.plugin.neozip.prompt.list": "اعرض الملفات في أرشيف ZIP هذا وأخبرني إن بدا أي منها غير متوقع.",
+  "marketplace.plugin.neozip.prompt.pack": "أنشئ أرشيف ZIP لهذا المجلد.",
+  "marketplace.plugin.neozip.prompt.search": "ابحث في هذا الأرشيف عن رسالة الخطأ واعرض الملفات المطابقة.",
   "marketplace.plugin.prisma.tagline": "قواعد بيانات Postgres والنسخ الاحتياطية وتطبيقات Compute",
   "marketplace.plugin.prisma.description":
     "يتيح Prisma للوكلاء عرض قواعد بيانات Prisma Postgres وإنشاءها، وقراءة المخططات، وتشغيل SQL، وعرض النسخ الاحتياطية واستعادتها إلى قاعدة بيانات جديدة، وإدارة حاويات Object Storage، وقراءة عمليات بناء Compute وسجلاتها، والبحث في وثائق Prisma. يسجّل كل مستخدم الدخول إلى حساب Prisma الخاص به عبر المتصفح ويختار مساحة عمل. يحصل الوكلاء على وصول كامل: يمكنهم تشغيل SQL يغيّر البيانات أو يحذفها، وتحديث المخططات، وحذف قواعد البيانات والحاويات، وإيقاف عمليات نشر Compute أو التراجع عنها أو حذفها.",

@@ -584,6 +584,16 @@ export const messages = {
     "Neon maʼlumotlar bazamda qaysi soʻrovlar eng sekin ishlayapti va nega?",
   "marketplace.plugin.neon.prompt.migration":
     "Vaqtinchalik tarmoqda orders jadvaliga indeks qoʻsh va qoʻllashdan oldin natijasini koʻrsat.",
+  "marketplace.plugin.neozip.tagline": "Agentlar uchun ZIP arxivlar",
+  "marketplace.plugin.neozip.description":
+    "NeoZip agentlarga ushbu kompyuterda ZIP va .nzip arxivlarini yaratish, koʻrish, qidirish va chiqarish imkonini beradi. Mahalliy server npm orqali ishlaydi va Node.js 22.15 yoki undan yangiroq versiyani talab qiladi. Arxiv vositalari hisob talab qilmaydi. Vaqt belgisi, tokenize, mint, stamp va qabul qiluvchi shifrlash oʻrnatishdan keyin bir martalik neozip-connect sozlashini talab qiladi. Agentlar ruxsat etilgan papkalarda fayl yozishi va chiqarishi mumkin, shuning uchun har bir yozishni tasdiqlashdan oldin koʻrib chiqing.",
+  "marketplace.plugin.neozip.app":
+    "Mahalliy NeoZip MCP serveri orqali ZIP va .nzip yaratish, koʻrish, qidirish va chiqarish. Arxiv vositalari kirishni talab qilmaydi.",
+  "marketplace.plugin.neozip.prompt.list":
+    "Ushbu ZIP arxividagi fayllarni koʻrsat va kutilmaganlari bor-yoʻqligini ayt.",
+  "marketplace.plugin.neozip.prompt.pack": "Ushbu papkaning ZIP arxivini yarat.",
+  "marketplace.plugin.neozip.prompt.search":
+    "Ushbu arxivdan xato xabarini qidir va mos fayllarni koʻrsat.",
   "marketplace.plugin.prisma.tagline": "Postgres maʼlumotlar bazalari, zaxiralar va Compute ilovalari",
   "marketplace.plugin.prisma.description":
     "Prisma agentlarga Prisma Postgres maʼlumotlar bazalarini koʻrish va yaratish, sxemalarni oʻqish, SQL ishga tushirish, zaxira nusxalarni koʻrish va ularni yangi bazaga tiklash, Object Storage chelaklarini boshqarish, Compute yigʻishlari va jurnallarini oʻqish hamda Prisma hujjatlarini qidirish imkonini beradi. Har bir foydalanuvchi brauzer orqali oʻz Prisma hisobiga kiradi va ish maydonini tanlaydi. Agentlar toʻliq kirish huquqini oladi: ular maʼlumotlarni oʻzgartiradigan yoki oʻchiradigan SQL ni ishga tushirishi, sxemalarni yangilashi, maʼlumotlar bazalari va chelaklarni oʻchirishi hamda Compute joylashtirishlarini toʻxtatishi, ortga qaytarishi yoki oʻchirishi mumkin.",
