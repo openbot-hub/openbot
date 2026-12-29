@@ -166,22 +166,17 @@ export function pickerScript(
     const first = event.composedPath()[0];
     return first instanceof Element ? first : null;
   };
-  const FORM_CONTROLS = "input, select, textarea, button";
-  const sitsOnPage = (node, sameForm) =>
-    node instanceof Element &&
-    ["absolute", "fixed"].includes(getComputedStyle(node).position) &&
-    (!sameForm || node.querySelector(FORM_CONTROLS) !== null);
-  const coversContent = (form, container, path) => {
-    const top = form.getBoundingClientRect();
+  const coversText = (layer, container) => {
+    const top = layer.getBoundingClientRect();
     const isBelow = (rect) =>
       Math.min(top.right, rect.right) - Math.max(top.left, rect.left) > 1 &&
       Math.min(top.bottom, rect.bottom) - Math.max(top.top, rect.top) > 1;
     const range = document.createRange();
-    const nodes = document.createNodeIterator(container, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
-    for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
-      if (path.includes(node) || form.contains(node)) continue;
+    const texts = document.createNodeIterator(container, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      if (layer.contains(node) || !node.data.trim()) continue;
       range.selectNode(node);
-      if ([...(node instanceof Element ? node : range).getClientRects()].some(isBelow)) return true;
+      if ([...range.getClientRects()].some(isBelow)) return true;
     }
     return false;
   };
@@ -191,17 +186,26 @@ export function pickerScript(
     const area = width * height;
     return area > 0 && area < (innerWidth * innerHeight) / 2;
   };
+  const leavesLayer = (path, at) => {
+    const shared = path[at];
+    const sameForm = path.findIndex((node) => node instanceof HTMLFormElement) >= at;
+    const onPage = !sameForm && !isDialogOrCard(shared);
+    return path.slice(0, at).some((node) => {
+      if (!(node instanceof Element)) return false;
+      const isForm = node instanceof HTMLFormElement;
+      if (!isForm && !["absolute", "fixed"].includes(getComputedStyle(node).position)) return false;
+      const holdsFields = isForm || node.querySelector("input, select, textarea") !== null;
+      if (onPage && holdsFields) return true;
+      return (holdsFields || !sameForm) && coversText(node, shared);
+    });
+  };
   const dragTarget = (press, released) => {
     if (!press.element.isConnected) return released;
     const at = press.path.findIndex((node) => node instanceof Element && node.contains(released));
     if (at === -1) return released;
     const shared = press.path[at];
-    const form = press.element.closest("form");
-    const sameForm = form?.contains(shared) === true;
-    const leftForm = form !== null && !sameForm &&
-      (!isDialogOrCard(shared) || coversContent(form, shared, press.path));
-    const leftLayer = press.path.slice(0, at).some((node) => sitsOnPage(node, sameForm));
-    return leftLayer || leftForm ? press.element : shared;
+    if (!press.targets.has(shared)) press.targets.set(shared, leavesLayer(press.path, at) ? press.element : shared);
+    return press.targets.get(shared);
   };
   const icon = (name) => {
     const span = document.createElement("span");
@@ -557,7 +561,7 @@ export function pickerScript(
     if (down && event.button === 0 && event.isPrimary !== false) {
       const element = targetOf(event);
       if (!element) return;
-      pagePress = { element, path: event.composedPath() };
+      pagePress = { element, path: event.composedPath(), targets: new Map() };
       hovered = element;
       schedule();
     }
