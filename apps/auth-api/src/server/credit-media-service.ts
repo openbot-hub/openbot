@@ -63,7 +63,7 @@ import {
   type MediaGatewayModel,
   peekMediaOutput,
 } from "./media-gateway";
-import { primaryD1 } from "./observed-d1";
+import { primaryD1, replicaD1 } from "./observed-d1";
 import { replicaFirstRow } from "./token-owner-reads";
 
 type Failure = BillingError | BillingOperationError;
@@ -465,11 +465,17 @@ export class CreditMediaService {
     );
   }
 
-  #confirmsPersonalServer(serverId: string, ownerId: string, force = false): Effect.Effect<boolean, Failure> {
-    if (!this.#replicaOwnerReads && !force) return Effect.succeed(true);
-    return billingCall(() =>
-      primaryD1(this.#hosts).prepare(CONFIRM_PERSONAL_SERVER_SQL).bind(serverId, ownerId).first<{ allowed: number }>(),
-    ).pipe(Effect.map((row) => row !== null));
+  #confirmsPersonalServer(serverId: string, ownerId: string, confirmPersonal = false): Effect.Effect<boolean, Failure> {
+    if (!this.#replicaOwnerReads && !confirmPersonal) return Effect.succeed(true);
+    const statement = (database: D1Database) => database.prepare(CONFIRM_PERSONAL_SERVER_SQL).bind(serverId, ownerId);
+    const confirmOnPrimary = () =>
+      billingCall(() => statement(primaryD1(this.#hosts)).first<{ allowed: number }>()).pipe(
+        Effect.map((row) => row !== null),
+      );
+    if (!confirmPersonal || !this.#replicaOwnerReads) return confirmOnPrimary();
+    return billingCall(() => statement(replicaD1(this.#hosts)).first<{ allowed: number }>()).pipe(
+      Effect.flatMap((row) => (row === null ? Effect.succeed(false) : confirmOnPrimary())),
+    );
   }
 
   #displayServerOwner(serverId: string): Effect.Effect<DisplayServerOwner | null, Failure> {

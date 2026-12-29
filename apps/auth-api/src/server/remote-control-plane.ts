@@ -2256,7 +2256,6 @@ class RemoteDependencies extends Context.Service<
     webhookUrls: readonly string[];
     webhookSecret: string | null;
     hostState: HostStateStore | null;
-    skipHostCopyInvalidation: boolean;
     hostLive: HostLiveCloser | null;
     accountLive: AccountLiveStore | null;
     sessionTruth: SessionTruth | null;
@@ -2420,7 +2419,6 @@ export class RemoteControlPlane {
         : hostTruth
           ? membershipTruth(bindings, { repair: (hostId, at) => hostTruth.sync([hostId], at, true), schedule })
           : null;
-    const skipHostCopyInvalidation = truthSource !== null && !hostCopyActive(bindings);
     this.#layer = Layer.succeed(RemoteDependencies, {
       database: this.#database,
       hosts: hostTruthDatabase ?? hostD1(bindings),
@@ -2438,12 +2436,11 @@ export class RemoteControlPlane {
       webhookUrls,
       webhookSecret,
       hostState:
-        options.hostState === undefined
-          ? skipHostCopyInvalidation
-            ? null
-            : hostStateStore(bindings.HOST_STATE, bindings.HOST_STATE_MODE)
-          : options.hostState,
-      skipHostCopyInvalidation,
+        truthSource !== null && !hostCopyActive(bindings)
+          ? null
+          : options.hostState === undefined
+            ? hostStateStore(bindings.HOST_STATE, bindings.HOST_STATE_MODE)
+            : options.hostState,
       hostLive: hostLiveCloser(bindings),
       accountLive: accountLiveStore(bindings),
       sessionTruth: sessions,
@@ -7748,7 +7745,7 @@ export class RemoteControlPlane {
     if (scope === "all" && members === "notify" && dependencies.hostListCopy)
       yield* this.#activeMembersChanged(hostId, truth).pipe(Effect.ignore);
     const hostState = dependencies.hostState;
-    if (!hostState || dependencies.skipHostCopyInvalidation || (yield* hostState.invalidate(hostId, scope))) return;
+    if (!hostState || (yield* hostState.invalidate(hostId, scope))) return;
     const queued = yield* Effect.result(
       remoteCall(() => hostStateRetryStatement(dependencies.database, hostId, dependencies.now()).run()),
     );

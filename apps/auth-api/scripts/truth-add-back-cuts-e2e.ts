@@ -60,6 +60,7 @@ const REGISTER_NEW = "h-register-new";
 const REGISTER_FAST = "h-register-fast";
 const BY_HOST_STEP2B = "h-step2b";
 const BY_HOST_PERSONAL = "h-step2b-personal";
+const BY_HOST_TEAM_PAID_OWNER = "h-step2b-team-paid";
 const BY_HOST_HOMED = "h-step2b-homed";
 const BY_HOST_SIGNAL_FAIL = "h-step2b-sigfail";
 const REGISTER_RESERVED = "h-register-reserved";
@@ -197,7 +198,12 @@ function seedSql(usedAt: number): string {
     `INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES ('solo', 'email:solo@example.test', 'solo@example.test', 'solo', 1, 1);`,
     `INSERT INTO remote_hosts(host_id, owner_user_id, name, machine_token_hash, device_public_key, auth_epoch, created_at, updated_at) VALUES (${quote(BY_HOST_PERSONAL)}, 'solo', ${quote(BY_HOST_PERSONAL)}, ${quote(tokenHash(`token-${BY_HOST_PERSONAL}`))}, ${quote(`key-${BY_HOST_PERSONAL}`)}, 1, 1, 1);`,
     `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${BY_HOST_PERSONAL}:solo`)}, ${quote(BY_HOST_PERSONAL)}, 'solo', 'owner', 'active', 1, 1);`,
+    `INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES ('team-paid-owner', 'email:team-paid-owner@example.test', 'team-paid-owner@example.test', 'team-paid-owner', 1, 1);`,
+    `INSERT INTO remote_hosts(host_id, owner_user_id, name, machine_token_hash, device_public_key, auth_epoch, created_at, updated_at) VALUES (${quote(BY_HOST_TEAM_PAID_OWNER)}, 'team-paid-owner', ${quote(BY_HOST_TEAM_PAID_OWNER)}, ${quote(tokenHash(`token-${BY_HOST_TEAM_PAID_OWNER}`))}, ${quote(`key-${BY_HOST_TEAM_PAID_OWNER}`)}, 1, 1, 1);`,
+    `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${BY_HOST_TEAM_PAID_OWNER}:team-paid-owner`)}, ${quote(BY_HOST_TEAM_PAID_OWNER)}, 'team-paid-owner', 'owner', 'active', 1, 1);`,
+    `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${BY_HOST_TEAM_PAID_OWNER}:a`)}, ${quote(BY_HOST_TEAM_PAID_OWNER)}, 'a', 'member', 'active', 1, 1);`,
     `INSERT INTO credit_ledger(entry_id, user_id, server_id, amount_tenths, kind, actor_user_id, reference, created_at) VALUES ('solo-paid', 'solo', NULL, 500, 'purchase', 'solo', 'solo-ref', 1);`,
+    `INSERT INTO credit_ledger(entry_id, user_id, server_id, amount_tenths, kind, actor_user_id, reference, created_at) VALUES ('team-owner-paid', 'team-paid-owner', NULL, 500, 'purchase', 'team-paid-owner', 'team-owner-ref', 1);`,
     `UPDATE remote_hosts SET signal_home = 'probe-home' WHERE host_id = ${quote(BY_HOST_HOMED)};`,
     `UPDATE remote_hosts SET signal_home = NULL, signal_home_failed = 'probe-other', signal_home_failed_at = ${usedAt} WHERE host_id = ${quote(BY_HOST_SIGNAL_FAIL)};`,
     `INSERT INTO credit_grants(grant_id, user_id, server_id, credits_tenths, remaining_tenths, source, scope, starts_at, expires_at, created_at) VALUES ('exp-server-grant', NULL, ${quote(BY_HOST_STEP2B)}, 100, 100, 'promo', 'all', 1, 2, 1);`,
@@ -1201,6 +1207,12 @@ async function runSide(side: SideName): Promise<SideResult> {
       userId: "solo",
       name: `${BY_HOST_PERSONAL} synced`,
     });
+    await call(STEP2B_OPTS, {
+      op: "register",
+      hostId: BY_HOST_TEAM_PAID_OWNER,
+      userId: "team-paid-owner",
+      name: `${BY_HOST_TEAM_PAID_OWNER} synced`,
+    });
     await call(STEP2B_OPTS, { op: "register", hostId: BY_HOST_HOMED, name: `${BY_HOST_HOMED} synced` });
     await call(STEP2B_OPTS, { op: "register", hostId: BY_HOST_SIGNAL_FAIL, name: `${BY_HOST_SIGNAL_FAIL} synced` });
 
@@ -1264,19 +1276,28 @@ async function runSide(side: SideName): Promise<SideResult> {
     );
 
     const teamBalance = await call(STEP2B_OPTS, { op: "credit-media-balance", serverId: BY_HOST_STEP2B });
+    const teamPaidOwnerBalance = await call(STEP2B_OPTS, {
+      op: "credit-media-balance",
+      serverId: BY_HOST_TEAM_PAID_OWNER,
+    });
     const personalBalance = await call(STEP2B_OPTS, { op: "credit-media-balance", serverId: BY_HOST_PERSONAL });
     check(
-      "host-truth-reads cut: CreditMediaService balance skips DISPLAY_SERVER_OWNER_SQL and keeps CONFIRM_PERSONAL_SERVER_SQL on D1 primary",
+      "host-truth-reads cut: CreditMediaService balance skips DISPLAY_SERVER_OWNER_SQL and keeps CONFIRM_PERSONAL_SERVER_SQL off D1 primary for team servers",
       true,
       teamBalance.ok &&
         displayOwnerRead(teamBalance).length === 0 &&
         hostTableRead(teamBalance).length === 0 &&
+        teamPaidOwnerBalance.ok &&
+        teamPaidOwnerBalance.creditBalance?.available === 10 &&
+        displayOwnerRead(teamPaidOwnerBalance).length === 0 &&
+        confirmPersonalRead(teamPaidOwnerBalance).length === 0 &&
         personalBalance.ok &&
         personalBalance.creditBalance?.available === 60 &&
         displayOwnerRead(personalBalance).length === 0 &&
         confirmPersonalRead(personalBalance).length === 1,
       {
         teamBalance: { balance: teamBalance.creditBalance, d1: teamBalance.d1 },
+        teamPaidOwnerBalance: { balance: teamPaidOwnerBalance.creditBalance, d1: teamPaidOwnerBalance.d1 },
         personalBalance: { balance: personalBalance.creditBalance, d1: personalBalance.d1 },
       },
     );
