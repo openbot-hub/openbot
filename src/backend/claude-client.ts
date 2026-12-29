@@ -786,7 +786,10 @@ const CLAUDE_MCP_LOST_RECONNECT_DEADLINE = "90 seconds";
 
 const CLAUDE_MCP_LOST_CALL = /^(?:MCP tool call for '.+' timed out connecting|MCP server ".+" is not connected)/u;
 
-const CLAUDE_MCP_RETRY_MS = { first: 10_000, max: 60_000 } as const;
+const CLAUDE_MCP_RETRY_MS = {
+  local: { first: 60_000, max: 30 * 60_000 },
+  remote: { first: 10_000, max: 60_000 },
+} as const;
 
 const TAKEN_PROMPT_LIMIT = 1_000;
 
@@ -6988,7 +6991,8 @@ function droppedClaudeMcpServers(rows: unknown, recovery: ClaudeMcpRecovery, now
     if (status !== "failed" && status !== "needs-auth") return [];
     const retry = recovery.retries.get(name);
     if (retry && now < retry.at) return [];
-    const delay = retry ? Math.min(retry.delay * 2, CLAUDE_MCP_RETRY_MS.max) : CLAUDE_MCP_RETRY_MS.first;
+    const wait = CLAUDE_MCP_RETRY_MS[recovery.remote.has(name) ? "remote" : "local"];
+    const delay = retry ? Math.min(retry.delay * 2, wait.max) : wait.first;
     recovery.retries.set(name, { at: now + delay, delay });
     return [name];
   });
