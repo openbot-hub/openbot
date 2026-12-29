@@ -22,7 +22,7 @@ import {
   samplesToWav,
   startVoiceMeter as startLevelMeter,
 } from "@openbot/ui/voice-recording";
-import { liveSegmentEnd, steadyLiveText } from "@openbot/ui/voice-segments";
+import { keepsHeardWords, liveSegmentEnd, steadyLiveText } from "@openbot/ui/voice-segments";
 import { onCleanup } from "solid-js";
 import { desktopAnalytics } from "../../../analytics";
 import { unlockCompletionSound } from "../../../completion-sound";
@@ -74,10 +74,12 @@ async function onePassText(
   voice: ConversationRuntime["voice"],
   samples: Float32Array,
   segments: LiveSegments,
+  joinedText: string,
 ): Promise<string> {
-  if (segments.samples === 0 || samples.length > segments.onePassSamples) return "";
+  if (!joinedText || segments.samples === 0 || samples.length > segments.onePassSamples) return joinedText;
   const whole = await voice.transcribe({ audio: samplesToWav(samples) }).catch(() => ({ text: "" }));
-  return whole.text.trim();
+  const wholeText = whole.text.trim();
+  return wholeText && keepsHeardWords(joinedText, wholeText) ? wholeText : joinedText;
 }
 
 export function usesUnsavedDefaultModel(settings: VoiceSettingsState, server: VoiceServerSettings | null): boolean {
@@ -597,10 +599,9 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
           audio: wholeRecordingUnheard ? samplesToWav(samples) : audio,
           earlierText: segments.text,
         };
-        const wholeText = await onePassText(voice, samples, segments);
-        result = {
-          text: wholeText || joinTranscriptText(segments.text, (await voice.transcribe({ audio })).text.trim()),
-        };
+        const rest = await voice.transcribe({ audio });
+        const joinedText = joinTranscriptText(segments.text, rest.text.trim());
+        result = { text: await onePassText(voice, samples, segments, joinedText) };
       }
       if (!result.text.trim()) {
         if (retryable) retryable = { ...retryable, otherLanguage: await otherLanguageOffer(retryable) };
