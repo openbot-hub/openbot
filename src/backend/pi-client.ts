@@ -325,6 +325,7 @@ interface PiTurn {
   dialogsAfterStop: number;
   compaction: { reason: string | null; startedAt: number } | null;
   runEnded: boolean;
+  runAborted: boolean;
   compactionFailure: string | null;
   cutShort: boolean;
   overflowed: boolean;
@@ -1493,6 +1494,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       dialogsAfterStop: 0,
       compaction: null,
       runEnded: false,
+      runAborted: false,
       compactionFailure: null,
       cutShort: false,
       overflowed: false,
@@ -1546,7 +1548,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     turn: PiTurn,
     stopPi: boolean,
   ) {
-    const failure = sourceText("error.agent.turnStalled", { provider: agentProviderName(this.provider) });
+    const failure = this.#turnStalledText();
     turn.stalled = failure;
     if (stopPi) {
       yield* thread.rpc.request({ type: "clear_queue" }).pipe(Effect.ignore);
@@ -1555,6 +1557,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     if (thread.turn !== turn) return;
     yield* this.#finish(thread, "failed", failure, "stalled");
   });
+
+  #turnStalledText(): string {
+    return sourceText("error.agent.turnStalled", { provider: agentProviderName(this.provider) });
+  }
 
   readonly #endStalledCompaction = Effect.fn("PiAgentClient.endStalledCompaction")(function* (
     this: PiAgentClient,
@@ -1565,24 +1571,38 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     this.emit("diagnostic", `Pi compacted for ${PI_COPY_COMPACTION_TIMEOUT_MS} ms; stopping it in turn ${turn.id}.`);
     this.#notify("openbot/context-compaction", thread, { status: "failed" });
     turn.compaction = null;
+    if (!turn.runEnded) return yield* this.#abortUnansweredRun(thread, turn);
     thread.heldRecords ??= [];
-    const cleared = yield* thread.rpc.request({ type: "clear_queue" }).pipe(Effect.option);
-    const unanswered = Option.match(cleared, {
-      onNone: () => true,
-      onSome: (queue) => getArray(queue, "steering").length + getArray(queue, "followUp").length > 0,
-    });
+    const queueWasEmpty = yield* this.#clearQueue(thread);
     const stopped = yield* thread.rpc.request({ type: "abort" }).pipe(
       Effect.as(true),
       Effect.catch(() => Effect.succeed(false)),
     );
     if (thread.turn !== turn) return;
     thread.compacting = false;
-    if (!turn.runEnded) thread.heldRecords = [];
     if (turn.stopped) return yield* this.#finish(thread, "interrupted");
-    if (!turn.runEnded || reason === "overflow" || unanswered || !stopped)
-      return yield* this.#endStalledTurn(thread, turn, false);
+    if (reason === "overflow" || !queueWasEmpty || !stopped) return yield* this.#endStalledTurn(thread, turn, false);
     if (turn.failure) return yield* this.#finish(thread, "failed", turn.failure, turn.failureCause ?? undefined);
     yield* this.#finish(thread, "completed");
+  });
+
+  readonly #abortUnansweredRun = Effect.fn("PiAgentClient.abortUnansweredRun")(function* (
+    this: PiAgentClient,
+    thread: PiThread,
+    turn: PiTurn,
+  ) {
+    turn.runAborted = true;
+    turn.lastActivityAt = Date.now();
+    if (!(yield* this.#clearQueue(thread))) turn.stalled = this.#turnStalledText();
+    yield* thread.rpc.request({ type: "abort" }).pipe(Effect.ignore);
+  });
+
+  readonly #clearQueue = Effect.fn("PiAgentClient.clearQueue")(function* (this: PiAgentClient, thread: PiThread) {
+    const cleared = yield* thread.rpc.request({ type: "clear_queue" }).pipe(Effect.option);
+    return Option.match(cleared, {
+      onNone: () => false,
+      onSome: (queue) => getArray(queue, "steering").length + getArray(queue, "followUp").length === 0,
+    });
   });
 
   readonly #stopRepetition = Effect.fn("PiAgentClient.stopRepetition")(function* (
@@ -1881,7 +1901,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
           : null;
       turn.failureCause = stop === "error" ? piFailureCause(getString(message, "errorMessage")) : null;
       turn.providerForbidden = stop === "error" && isPiForbiddenReply(getString(message, "errorMessage"));
-      if (stop === "aborted") turn.stopped = true;
+      if (stop === "aborted" && turn.runAborted && !turn.stopped) turn.stalled = this.#turnStalledText();
+      else if (stop === "aborted") turn.stopped = true;
     } else if (record.type === "tool_execution_start" || record.type === "tool_execution_end") {
       const id = getString(record, "toolCallId");
       if (!id) return;
