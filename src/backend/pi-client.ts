@@ -152,6 +152,22 @@ const requestPiModelRefresh = Effect.fn("PiAgentClient.requestModelRefresh")(
   (request) => Effect.ignore(request),
 );
 
+function selectPiModel(
+  rpc: PiRpc,
+  provider: "pi" | KeyOnlyProviderId,
+  selection: { provider: string; modelId: string },
+  timeoutMs?: number,
+) {
+  const select = piSetupRequest(rpc, provider, { type: "set_model", ...selection }, timeoutMs);
+  return select.pipe(
+    Effect.catch((failure) =>
+      provider === "pi" && failure.cause instanceof Error && PI_MODEL_NOT_FOUND.test(failure.cause.message)
+        ? requestPiModelRefresh(rpc, PI_MODEL_REFRESH_LIMIT_MS).pipe(Effect.andThen(select))
+        : Effect.fail(failure),
+    ),
+  );
+}
+
 function piModelSelection(provider: string, model: string) {
   if (provider !== "pi") return { provider, modelId: decodedModelId(model) };
   const separator = model.indexOf("/");
@@ -1382,7 +1398,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         ),
         () => rpc.stop().pipe(Effect.ignore),
       );
-      yield* rpc.request({ type: "set_model", provider, modelId }, this.#startTimeoutMs());
+      yield* selectPiModel(rpc, this.provider, { provider, modelId }, this.#startTimeoutMs());
       if (thinkingLevel) yield* rpc.request({ type: "set_thinking_level", level: thinkingLevel });
       yield* rpc.request({ type: "prompt", message: prompt });
       return yield* Deferred.await(reply);
@@ -1435,14 +1451,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     if (model) {
       const selection = piModelSelection(this.provider, model);
       if (!selection) return yield* providerFailure(new Error(sourceText("error.provider.piModelInvalid")));
-      const select = piSetupRequest(thread.rpc, this.provider, { type: "set_model", ...selection });
-      yield* select.pipe(
-        Effect.catch((failure) =>
-          this.provider === "pi" && failure.cause instanceof Error && PI_MODEL_NOT_FOUND.test(failure.cause.message)
-            ? requestPiModelRefresh(thread.rpc, PI_MODEL_REFRESH_LIMIT_MS).pipe(Effect.andThen(select))
-            : Effect.fail(failure),
-        ),
-      );
+      yield* selectPiModel(thread.rpc, this.provider, selection);
     }
     if (this.options.serviceTiers && thread.keyExtension && isRecord(params) && "serviceTier" in params)
       yield* writePiServiceTier(thread.keyExtension.path, params.serviceTier).pipe(
