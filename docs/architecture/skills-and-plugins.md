@@ -167,11 +167,11 @@ deletion cannot remove a worker that the new page registers. A reload that gets 
 While another page of the origin loads, the service workers go later, after at most 10 seconds,
 because a deleted worker fails the requests of a page that loads (#9981). At the commit, OpenBot clears Cache
 Storage again, because the old page could write to it, and holds the responses of the origin until that is
-complete, so a new worker cannot start before it. When another worker of the origin than the deleted
+complete, for at most 5 seconds, so a new worker cannot start before it. When another worker of the origin than the deleted
 ones runs before that all the same, the page gets the mark again and needs one more reload.
 A fill on a page with no mark also clears the site data first, and waits for that. So a site with no
 service worker needs no reload. When a clear fails, the marks come back.
-`openbot-browser-state-v1.json` keeps the marked origins of each persistent session (`scriptedSites`, at most 500 per
+`openbot-browser-state-v1.json` keeps the origins that are not clear, for each persistent session (`scriptedSites`, at most 500 per
 session), because Cache Storage stays on disk after a restart. Above the limit, OpenBot clears the site data
 of the oldest origin that is not open. An older release ignores and removes this list.
 A page whose navigation a service worker handled must reload once with `navigate direction=reload`.

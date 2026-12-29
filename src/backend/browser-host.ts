@@ -310,6 +310,8 @@ const AGENT_OPEN_SETTLE_MS = 5_000;
 const SIGN_IN_STORAGE_WRITE_TIMEOUT_MS = 5_000;
 const SIGN_IN_STORAGE_WORLD = 1_021;
 const SERVICE_WORKER_CLEAR_WAIT_MS = 10_000;
+const SITE_CLEAR_HOLD_MS = 5_000;
+const UNKNOWN_WORKER = "unknown";
 const SHARED_BROWSER_PARTITION = "openbot-browser";
 const SITE_DATA_STORAGES = [
   "cookies",
@@ -644,6 +646,10 @@ function markScriptedCacheOrigin(tab: BrowserHostTab, origin: string): void {
   const origins = tab.scriptedCacheOrigins ?? new Set<string>();
   origins.add(origin);
   tab.scriptedCacheOrigins = origins;
+}
+
+function hasScriptMark(tab: BrowserHostTab, origin: string): boolean {
+  return [tab.scriptedOrigins, tab.workerExposedOrigins, tab.scriptedCacheOrigins].some((marks) => marks?.has(origin));
 }
 
 function markWorkerExposedOrigin(tab: BrowserHostTab, origin: string): void {
@@ -3030,11 +3036,12 @@ export class BrowserHost {
   #taintCache(target: Session, origin: string): void {
     const caches = this.#scriptedCaches.get(target) ?? new Map<string, ScriptedCache>();
     this.#scriptedCaches.set(target, caches);
-    const known = caches.delete(origin);
-    caches.set(origin, { cleared: false });
-    if (known) return;
-    this.#schedulePersist();
-    if (caches.size > SCRIPTED_SITE_LIMIT) this.#forgetOldestScriptedSite(target, caches);
+    if (webPageOrigin(origin) === null) return;
+    const saved = caches.get(origin);
+    caches.delete(origin);
+    caches.set(origin, { state: "dirty", deletedWorkers: [] });
+    if (!saved || saved.state === "cleared") this.#schedulePersist();
+    if (!saved && caches.size > SCRIPTED_SITE_LIMIT) this.#forgetOldestScriptedSite(target, caches);
   }
 
   #forgetOldestScriptedSite(target: Session, caches: Map<string, ScriptedCache>): void {
@@ -3059,13 +3066,21 @@ export class BrowserHost {
     const current = this.#scriptedCaches.get(target) ?? [];
     this.#scriptedCaches.set(
       target,
-      new Map([...origins.map((origin): [string, ScriptedCache] => [origin, { cleared: false }]), ...current]),
+      new Map([
+        ...origins.map((origin): [string, ScriptedCache] => [origin, { state: "dirty", deletedWorkers: [] }]),
+        ...current,
+      ]),
     );
   }
 
   #scriptedSites(): StoredScriptedSites[] {
     const open = [[SHARED_BROWSER_PARTITION, this.#session] as const, ...this.#tabSessions].map(
-      ([partition, target]) => ({ partition, origins: [...(this.#scriptedCaches.get(target)?.keys() ?? [])] }),
+      ([partition, target]) => ({
+        partition,
+        origins: [...(this.#scriptedCaches.get(target) ?? [])]
+          .filter(([, cache]) => cache.state !== "cleared")
+          .map(([origin]) => origin),
+      }),
     );
     const saved = [...this.#savedScriptedSites].map(([partition, origins]) => ({ partition, origins: [...origins] }));
     return [...open, ...saved].filter(({ origins }) => origins.length > 0);
@@ -3073,12 +3088,15 @@ export class BrowserHost {
 
   #notePageLoaded(tab: BrowserHostTab, origin: string | null): void {
     const target = this.#tabSession(tab);
-    if (origin === null || this.#scriptedCaches.get(target)?.get(origin)?.cleared !== false) return;
-    if (this.#workerOrigins.get(target)?.has(origin)) {
-      markScriptedOrigin(tab, origin);
-      return;
-    }
-    markScriptedCacheOrigin(tab, origin);
+    const cache = origin === null ? undefined : this.#scriptedCaches.get(target)?.get(origin);
+    if (origin === null || !cache || cache.state === "cleared") return;
+    const workers = this.#workerOrigins.get(target);
+    const workerCanServe =
+      cache.state === "clearing"
+        ? runningServiceWorkers(target, origin).some((version) => !cache.deletedWorkers.includes(version))
+        : workers?.has(origin) || workers?.has(UNKNOWN_WORKER);
+    if (workerCanServe) markScriptedOrigin(tab, origin);
+    else markScriptedCacheOrigin(tab, origin);
   }
 
   #followServiceWorkers(target: Session): void {
@@ -3088,7 +3106,7 @@ export class BrowserHost {
     target.serviceWorkers.on("running-status-changed", ({ versionId, runningStatus }) => {
       if (runningStatus !== "running") return;
       const origin = serviceWorkerOrigin(target, versionId);
-      if (origin !== null) origins.add(origin);
+      origins.add(origin ?? UNKNOWN_WORKER);
       for (const tab of this.#sessionTabs(target)) {
         const started = [...(tab.scriptedCacheOrigins ?? [])].filter((loaded) => origin === null || loaded === origin);
         for (const loaded of started) {
@@ -3109,25 +3127,50 @@ export class BrowserHost {
     return purge;
   }
 
-  async #siteCleared(target: Session, details: OnHeadersReceivedListenerDetails): Promise<void> {
-    if (details.resourceType === "mainFrame") await this.#clearBeforeReload(details);
-    else await this.#originPurges.get(target)?.get(urlOrigin(details.url) ?? "");
+  #answerWhenSiteCleared(target: Session, details: OnHeadersReceivedListenerDetails, answer: () => void): void {
+    const cleared =
+      details.resourceType === "mainFrame"
+        ? this.#clearBeforeReload(details)
+        : this.#originPurges.get(target)?.get(urlOrigin(details.url) ?? "");
+    if (!cleared) {
+      answer();
+      return;
+    }
+    Effect.runFork(
+      Effect.promise<unknown>(() => cleared).pipe(
+        Effect.timeoutOption(SITE_CLEAR_HOLD_MS),
+        Effect.andThen((result) =>
+          Effect.sync(() => {
+            if (Option.isNone(result))
+              logger.warn("A site was not cleared in time", { origin: urlOrigin(details.url) });
+            answer();
+          }),
+        ),
+      ),
+    );
   }
 
-  async #clearBeforeReload(details: OnHeadersReceivedListenerDetails): Promise<void> {
+  #clearBeforeReload(details: OnHeadersReceivedListenerDetails): Promise<void> | undefined {
     const tab = [...this.#tabs.values()].find((candidate) => candidate.contents.id === details.webContentsId);
     const origin = urlOrigin(details.url);
-    if (!tab?.networkReload || origin === null) return;
-    const target = this.#tabSession(tab);
-    if (this.#scriptedCaches.get(target)?.get(origin)?.cleared !== false) return;
-    const workersInUse = this.#loadingPages(target, origin, tab).length > 0;
-    const versions = runningServiceWorkers(target, origin);
+    if (!tab?.networkReload || origin === null) return undefined;
+    const cache = this.#scriptedCaches.get(this.#tabSession(tab))?.get(origin);
+    if (!cache || (cache.state === "cleared" && !hasScriptMark(tab, origin))) return undefined;
+    return this.#clearReloadingSite(tab, origin, cache);
+  }
+
+  async #clearReloadingSite(tab: BrowserHostTab, origin: string, cache: ScriptedCache): Promise<void> {
     try {
+      const target = this.#tabSession(tab);
+      const workersInUse = this.#loadingPages(target, origin, tab).length > 0;
+      const versions = runningServiceWorkers(target, origin);
       await target.clearStorageData({
         origin,
         storages: workersInUse ? ["cachestorage"] : ["cachestorage", "serviceworkers"],
       });
-      if (!workersInUse) tab.clearedWorkers = { origin, versions };
+      if (workersInUse) return;
+      cache.deletedWorkers = versions;
+      tab.workersDeletedFor = origin;
     } catch (error) {
       logger.warn("Unable to clear a site before a reload", { origin, error: toLogValue(error) });
     }
@@ -3135,24 +3178,19 @@ export class BrowserHost {
 
   #noteNetworkReload(tab: BrowserHostTab, origin: string | null): void {
     const target = this.#tabSession(tab);
-    const marked =
-      origin !== null &&
-      [tab.scriptedOrigins, tab.workerExposedOrigins, tab.scriptedCacheOrigins].some((origins) => origins?.has(origin));
+    const marked = origin !== null && hasScriptMark(tab, origin);
     this.#releaseScriptedDocument(tab, true);
     const cache = origin === null ? undefined : this.#scriptedCaches.get(target)?.get(origin);
-    if (origin !== null && cache && (marked || !cache.cleared)) {
+    if (origin !== null && cache && (marked || cache.state !== "cleared")) {
       if (!marked) this.#clearReloadedCache(tab, origin);
-      const cleared = tab.clearedWorkers?.origin === origin ? tab.clearedWorkers.versions : [];
-      if (runningServiceWorkers(target, origin).some((version) => !cleared.includes(version)))
-        markScriptedOrigin(tab, origin);
-      else markScriptedCacheOrigin(tab, origin);
+      if (!this.#agentCodeOpen(target, origin)) this.#notePageLoaded(tab, origin);
     }
-    delete tab.clearedWorkers;
+    delete tab.workersDeletedFor;
   }
 
   #clearReloadedCache(tab: BrowserHostTab, origin: string): void {
     const target = this.#tabSession(tab);
-    if (tab.clearedWorkers?.origin === origin) void this.#purgeOrigin(target, origin, ["cachestorage"]);
+    if (tab.workersDeletedFor === origin) void this.#purgeOrigin(target, origin, ["cachestorage"]);
     else void this.#clearScriptedCache(target, origin, tab);
   }
 
@@ -3232,7 +3270,7 @@ export class BrowserHost {
     const purges = dirty.map((origin) =>
       servedByWorker || clean.includes(origin)
         ? this.#purgeOrigin(target, origin)
-        : tainted.get(origin)?.cleared === false
+        : tainted.get(origin)?.state === "dirty"
           ? this.#clearScriptedCache(target, origin)
           : (this.#originPurges.get(target)?.get(origin) ?? Promise.resolve(true)),
     );
@@ -3255,7 +3293,7 @@ export class BrowserHost {
     const purges = this.#originPurges.get(target) ?? new Map<string, Promise<boolean>>();
     this.#originPurges.set(target, purges);
     const cache = this.#scriptedCaches.get(target)?.get(origin);
-    if (cache && !this.#agentCodeOpen(target, origin)) cache.cleared = true;
+    if (cache && !this.#agentCodeOpen(target, origin)) cache.state = "clearing";
     const purge = (purges.get(origin) ?? Promise.resolve(true)).then(() =>
       target.clearStorageData({ origin, storages }).then(
         () => {
@@ -3270,16 +3308,21 @@ export class BrowserHost {
       ),
     );
     purges.set(origin, purge);
+    void purge.then(() => {
+      if (purges.get(origin) === purge) purges.delete(origin);
+    });
     return purge;
   }
 
   #noteCacheCleared(target: Session, origin: string, cache: ScriptedCache | undefined): void {
-    if (!cache?.cleared || this.#scriptedCaches.get(target)?.get(origin) !== cache) return;
+    if (cache?.state !== "clearing" || this.#scriptedCaches.get(target)?.get(origin) !== cache) return;
     if (this.#agentCodeOpen(target, origin)) {
-      cache.cleared = false;
+      cache.state = "dirty";
       return;
     }
+    cache.state = "cleared";
     for (const tab of this.#sessionTabs(target)) tab.scriptedCacheOrigins?.delete(origin);
+    this.#schedulePersist();
   }
 
   #noteCacheKept(target: Session, origin: string): void {
@@ -5431,7 +5474,7 @@ export class BrowserHost {
     target.webRequest.onHeadersReceived((details, callback) => {
       if (details.resourceType === "mainFrame") hintRequests.note(details.url, details.responseHeaders);
       const responseHeaders = keepSessionCookies ? headersKeepingSessionCookies(details.responseHeaders) : null;
-      void this.#siteCleared(target, details).then(() => callback(responseHeaders ? { responseHeaders } : {}));
+      this.#answerWhenSiteCleared(target, details, () => callback(responseHeaders ? { responseHeaders } : {}));
     });
     target.webRequest.onCompleted((details) => {
       this.#pageRequests.ended(details);
@@ -5900,7 +5943,7 @@ export class BrowserHost {
       if (!details.isMainFrame || details.isSameDocument) return;
       tab.networkReload = tab.networkReloadRequested === true;
       delete tab.networkReloadRequested;
-      delete tab.clearedWorkers;
+      delete tab.workersDeletedFor;
       tab.processLimitHits = this.#processLimit?.limitHits() ?? null;
       focusPageAtCommit = tab.focusOnCommit === true;
       focusedBeforeCommit = focusPageAtCommit ? null : this.#focusedContentsOutsideTabs();
@@ -6861,10 +6904,11 @@ export class BrowserHost {
   ): Effect.fn.Return<BrowserJsonValue, BrowserOperationError> {
     const tab = yield* this.#requireTab(tabId);
     const markScripted = () => {
-      const origin = urlOrigin(currentTabUrl(tab));
-      if (!origin) return;
-      markScriptedOrigin(tab, origin);
-      this.#taintCache(this.#tabSession(tab), origin);
+      for (const origin of new Set([urlOrigin(currentTabUrl(tab)), frameOrigins(tab.contents)[0]])) {
+        if (!origin) continue;
+        markScriptedOrigin(tab, origin);
+        this.#taintCache(this.#tabSession(tab), origin);
+      }
     };
     return yield* runTabEvaluation(
       tab,

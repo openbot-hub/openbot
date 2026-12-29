@@ -28,7 +28,8 @@ export interface BrowserHostElementNotes {
 }
 
 export interface ScriptedCache {
-  cleared: boolean;
+  state: "dirty" | "clearing" | "cleared";
+  deletedWorkers: readonly string[];
 }
 
 export interface BrowserPreviewPage {
@@ -55,7 +56,7 @@ export interface BrowserHostTab {
   scriptedCacheOrigins?: Set<string>;
   networkReloadRequested?: boolean;
   networkReload?: boolean;
-  clearedWorkers?: { origin: string; versions: string[] };
+  workersDeletedFor?: string;
   privateSession?: Session;
   tabSession?: BrowserTabSession;
   popup: boolean;
