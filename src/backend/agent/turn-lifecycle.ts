@@ -2857,10 +2857,13 @@ export class TurnLifecycle {
     return true;
   }
 
-  #tellAutoReviewRequired(agentId: string): void {
+  #tellAutoReviewRequired(agentId: string, turnId: string): void {
     if (this.#toldAutoReviewRequired.has(agentId)) return;
     this.#toldAutoReviewRequired.add(agentId);
-    this.#hooks.emitError("codex_auto_review_required", sourceText("error.backend.codexAutoReviewRequired"), agentId);
+    this.#hooks.emitError("codex_auto_review_required", sourceText("error.backend.codexAutoReviewRequired"), agentId, {
+      turnId,
+      severity: "warning",
+    });
   }
 
   #holdNoAnswer(
@@ -4180,7 +4183,7 @@ export class TurnLifecycle {
         this.#hooks.emit({ type: "turn-started", agentId, threadId: publicThreadId, turnId, origin });
         this.#conversation.emitConversation(snapshot, "turn.started", { turnId });
         if (source.provider === "codex" && this.#hooks.approvalsReviewer(source) !== USER_APPROVALS_REVIEWER)
-          this.#tellAutoReviewRequired(agentId);
+          this.#tellAutoReviewRequired(agentId, turnId);
         return;
       }
       case "item/started":

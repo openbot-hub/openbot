@@ -298,6 +298,10 @@ agents.on("event", (event) => {
   if (event.type === "error" && event.code === "codex_auto_review_required")
     reviewNotices.push({ agentId: event.agentId ?? null, message: event.message });
 });
+const reviewSeverities: (string | null)[] = [];
+agents.on("failure", (failure) => {
+  if (failure.code === "codex_auto_review_required") reviewSeverities.push(failure.severity ?? null);
+});
 const logLines: string[] = [];
 const stopLog = teeLogLines(["codex-app-server"], (line) => logLines.push(line));
 
@@ -556,6 +560,7 @@ try {
   await checkRequiredReview(null, "user", 0);
   await checkRequiredReview(["user", "auto_review"], "user", 0);
   await checkRequiredReview(["auto_review"], "auto_review", 1);
+  assert.deepEqual(reviewSeverities, ["warning"], "the notice counts as a failure of the turn");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
