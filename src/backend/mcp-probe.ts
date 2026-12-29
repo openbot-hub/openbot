@@ -987,17 +987,23 @@ export const findUnsupportedMcpTool = Effect.fn("McpProbe.findUnsupportedTool")(
   return Result.isSuccess(listed) ? listed.success.unsupported : undefined;
 });
 
-export const isSilentMcpServer = Effect.fn("McpProbe.isSilentServer")(function* (
+export const mcpServerAnswer = Effect.fn("McpProbe.serverAnswer")(function* (
   server: ResolvedMcpServer,
   timeoutMs: number,
-) {
+): Effect.fn.Return<"works" | "refuses" | "silent"> {
   const listed = yield* Effect.result(connectAndCountEffect(server, timeoutMs, null, () => {}));
-  if (Result.isSuccess(listed)) return false;
-  const { cause } = listed.failure;
+  if (Result.isSuccess(listed)) return "works";
+  return isSilence(server, listed.failure.cause) ? "silent" : "refuses";
+});
+
+export const isSilentMcpServer = (server: ResolvedMcpServer, timeoutMs: number) =>
+  mcpServerAnswer(server, timeoutMs).pipe(Effect.map((answer) => answer === "silent"));
+
+function isSilence(server: ResolvedMcpServer, cause: unknown): boolean {
   if (cause instanceof McpTimeout || CONNECT_TIMEOUT_CODES.has(networkFailureCode(cause) ?? "")) return true;
   if (server.config.id === GITHUB_CONNECTOR_MCP_SERVER_ID) return isGitHubToolServerUnreachable(cause);
   return LINKED_SERVER_URL.test(server.config.url) && httpStatus(cause) === 502;
-});
+}
 
 const CONNECT_TIMEOUT_CODES = new Set(["UND_ERR_CONNECT_TIMEOUT", "ETIMEDOUT"]);
 const LINKED_SERVER_URL = /^http:\/\/127\.0\.0\.1:\d+\/link\/[^/]+\/mcp$/u;

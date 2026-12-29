@@ -186,7 +186,7 @@ import { runCauseEffect } from "./effect-boundary";
 import { encodedAfterProvider, listedModelValue } from "./encoded-model-id";
 import { skillFolderNames } from "./home-skills";
 import { IdleThreadPool } from "./idle-thread-pool";
-import { isSilentMcpServer, MCP_STDIO_PROBE_TIMEOUT_MS } from "./mcp-probe";
+import { MCP_STDIO_PROBE_TIMEOUT_MS, mcpServerAnswer } from "./mcp-probe";
 import {
   type ClaudeMcpServer,
   claudeMcpServers,
@@ -653,11 +653,15 @@ interface ThreadRuntime {
   starting: Deferred.Deferred<void> | null;
 }
 
+type ClaudeMcpWaits = Map<string, { at: number; delay: number }>;
+
 interface ClaudeMcpRecovery {
   servers: ReadonlySet<string>;
   direct: ReadonlyMap<string, McpServerConfig>;
   remote: ReadonlyMap<string, ResolvedMcpServer>;
-  retries: Map<string, { at: number; delay: number }>;
+  retries: ClaudeMcpWaits;
+  checks: ClaudeMcpWaits;
+  notWorking: Set<string>;
   reconnecting: Set<string>;
   running: boolean;
   primed: boolean;
@@ -786,10 +790,9 @@ const CLAUDE_MCP_LOST_RECONNECT_DEADLINE = "90 seconds";
 
 const CLAUDE_MCP_LOST_CALL = /^(?:MCP tool call for '.+' timed out connecting|MCP server ".+" is not connected)/u;
 
-const CLAUDE_MCP_RETRY_MS = {
-  local: { first: 60_000, max: 30 * 60_000 },
-  remote: { first: 10_000, max: 60_000 },
-} as const;
+const CLAUDE_MCP_RETRY_MS = { first: 60_000, max: 30 * 60_000 } as const;
+
+const CLAUDE_MCP_CHECK_MS = { first: 10_000, max: 60_000 } as const;
 
 const TAKEN_PROMPT_LIMIT = 1_000;
 
@@ -3170,6 +3173,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
                 ),
               ),
               retries: new Map(),
+              checks: new Map(),
+              notWorking: new Set(),
               reconnecting: new Set(),
               running: false,
               primed: false,
@@ -3428,7 +3433,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
 
   #reconnectMcpServer(runtime: ThreadRuntime, recovery: ClaudeMcpRecovery, name: string): Effect.Effect<void> {
     return providerCall(() => runtime.query.reconnectMcpServer?.(name)).pipe(
-      Effect.tap(() => Effect.sync(() => recovery.retries.delete(name))),
+      Effect.tap(() => Effect.sync(() => forgetLostClaudeMcpServer(recovery, name))),
       Effect.catch((failure) =>
         Effect.sync(() =>
           queryLogger.warn("Claude could not connect again to an MCP server that it lost.", {
@@ -3446,10 +3451,19 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this: ClaudeAgentClient,
     runtime: ThreadRuntime,
     recovery: ClaudeMcpRecovery,
-    name: string,
+    { name, retryDue }: DroppedClaudeMcpServer,
   ) {
     const server = recovery.remote.get(name);
-    if (server && (yield* isSilentMcpServer(server, CLAUDE_MCP_SILENT_CHECK_MS))) return;
+    if (server) {
+      const answer = yield* mcpServerAnswer(server, CLAUDE_MCP_SILENT_CHECK_MS);
+      const worksAgain = answer === "works" && recovery.notWorking.delete(name);
+      if (answer !== "works") recovery.notWorking.add(name);
+      if (answer === "silent" || !(retryDue || worksAgain)) return;
+      if (worksAgain) {
+        const delay = CLAUDE_MCP_RETRY_MS.first;
+        recovery.retries.set(name, { at: Date.now() + delay, delay });
+      }
+    }
     queryLogger.info("Claude connects again to an MCP server that it lost.", { threadId: runtime.id, server: name });
     yield* this.#reconnectMcpServer(runtime, recovery, name);
   });
@@ -3492,11 +3506,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     recovery.running = true;
     const attempt = providerCall(() => query.mcpServerStatus?.() ?? null).pipe(
       Effect.map((rows) => droppedClaudeMcpServers(rows, recovery, Date.now())),
-      Effect.flatMap((names) =>
-        Effect.filter(names, (name) => this.#keepsMcpAddress(recovery, runtime.config.agentId, name)),
+      Effect.flatMap((dropped) =>
+        Effect.filter(dropped, ({ name }) => this.#keepsMcpAddress(recovery, runtime.config.agentId, name)),
       ),
-      Effect.flatMap((names) =>
-        Effect.forEach(names, (name) => this.#reconnectAnsweringMcpServer(runtime, recovery, name), {
+      Effect.flatMap((dropped) =>
+        Effect.forEach(dropped, (server) => this.#reconnectAnsweringMcpServer(runtime, recovery, server), {
           concurrency: "unbounded",
           discard: true,
         }),
@@ -6981,21 +6995,42 @@ function lostClaudeMcpServer(servers: ReadonlySet<string>, toolName: string, tex
   return owners.sort((left, right) => right.length - left.length)[0] ?? null;
 }
 
-function droppedClaudeMcpServers(rows: unknown, recovery: ClaudeMcpRecovery, now: number): string[] {
+interface DroppedClaudeMcpServer {
+  name: string;
+  retryDue: boolean;
+}
+
+function droppedClaudeMcpServers(rows: unknown, recovery: ClaudeMcpRecovery, now: number): DroppedClaudeMcpServer[] {
   if (!Array.isArray(rows)) return [];
   return rows.flatMap((row) => {
     const name = getString(row, "name");
     if (!name || !recovery.servers.has(name) || recovery.reconnecting.has(name)) return [];
     const status = getString(row, "status");
-    if (status === "connected") recovery.retries.delete(name);
+    if (status === "connected") forgetLostClaudeMcpServer(recovery, name);
     if (status !== "failed" && status !== "needs-auth") return [];
-    const retry = recovery.retries.get(name);
-    if (retry && now < retry.at) return [];
-    const wait = CLAUDE_MCP_RETRY_MS[recovery.remote.has(name) ? "remote" : "local"];
-    const delay = retry ? Math.min(retry.delay * 2, wait.max) : wait.first;
-    recovery.retries.set(name, { at: now + delay, delay });
-    return [name];
+    const retryDue = takeDueClaudeMcpWait(recovery.retries, name, now, CLAUDE_MCP_RETRY_MS);
+    const checkDue = recovery.remote.has(name) && takeDueClaudeMcpWait(recovery.checks, name, now, CLAUDE_MCP_CHECK_MS);
+    return retryDue || checkDue ? [{ name, retryDue }] : [];
   });
+}
+
+function takeDueClaudeMcpWait(
+  waits: ClaudeMcpWaits,
+  name: string,
+  now: number,
+  limits: { first: number; max: number },
+): boolean {
+  const wait = waits.get(name);
+  if (wait && now < wait.at) return false;
+  const delay = wait ? Math.min(wait.delay * 2, limits.max) : limits.first;
+  waits.set(name, { at: now + delay, delay });
+  return true;
+}
+
+function forgetLostClaudeMcpServer(recovery: ClaudeMcpRecovery, name: string): void {
+  recovery.retries.delete(name);
+  recovery.checks.delete(name);
+  recovery.notWorking.delete(name);
 }
 
 function isUuid(value: string): value is UUID {
