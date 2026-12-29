@@ -84,7 +84,7 @@ export function decodeFilePreview(value: unknown): FilePreview {
   ) {
     throw new Error("Invalid file preview response.");
   }
-  const { bytes, pageUrl, mediaUrl } = preview;
+  const { bytes, pageUrl, mediaUrl, revealOnly } = preview;
   if (!(bytes instanceof Uint8Array) && bytes !== null) throw new Error("Invalid file preview response.");
   const result: FilePreview = {
     name: preview.name,
@@ -96,6 +96,10 @@ export function decodeFilePreview(value: unknown): FilePreview {
   if (mediaUrl !== undefined) {
     if (!isRemoteFileMediaUrl(mediaUrl)) throw new Error("Invalid file preview response.");
     result.mediaUrl = mediaUrl;
+  }
+  if (revealOnly !== undefined) {
+    if (revealOnly !== true) throw new Error("Invalid file preview response.");
+    result.revealOnly = revealOnly;
   }
   if (pageUrl === undefined) return result;
   if (!isFilePreviewPageUrl(pageUrl)) throw new Error("Invalid file preview response.");

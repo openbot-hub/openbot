@@ -64,6 +64,13 @@ describe("preview response validation", () => {
     }
   });
 
+  it("keeps the show-in-folder mark from main and rejects any other value", () => {
+    expect(decodeFilePreview({ ...response, revealOnly: true })).toEqual({ ...response, revealOnly: true });
+    for (const value of [false, "true", 1, null]) {
+      expect(() => decodeFilePreview({ ...response, revealOnly: value })).toThrow("Invalid file preview response.");
+    }
+  });
+
   it("gives a backdrop page only an isolated preview address, or null when the page store is full", () => {
     expect(decodeOptionalFilePreviewPageUrl(pageUrl)).toBe(pageUrl);
     expect(decodeOptionalFilePreviewPageUrl(null)).toBeNull();

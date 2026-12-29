@@ -109,7 +109,8 @@ its user can view.
   `agent-service.ts`). A relative link still finds a file in the agent's added folders.
   "Open file externally" opens a file outside the workspace in its default app only when its type is
   on the openable list (`OPENABLE_ATTACHMENT_EXTENSIONS`), as for shared files. It shows all other
-  files outside the workspace in Finder or Explorer, so it does not run a program.
+  files outside the workspace in Finder or Explorer, so it does not run a program. Main marks the
+  preview of such a file with `revealOnly`, and the panel then offers "Show in folder" and says why.
 - An owner or admin on a joined computer opens files the same way through `/v1/workspace-files`.
   A folder list from a joined computer (`route-workspace-directory.ts`) still shows only the workspace.
 - A read with `exactPath`, such as an inline picture that loads with no click, keeps the agent's

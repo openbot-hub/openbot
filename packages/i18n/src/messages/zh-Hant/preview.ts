@@ -24,6 +24,8 @@ export const messages = {
   "preview.unsupported.title": "無法預覽",
   "preview.unsupported.description": "此檔案型別可以用其預設應用開啟。",
   "preview.unsupported.openExternally": "在外部開啟",
+  "preview.unsupported.revealDescription": "為安全起見，OpenBot 不會開啟此檔案。請從它所在的資料夾開啟。",
+  "preview.unsupported.showInFolder": "在資料夾中顯示",
   "preview.tooLarge.title": "檔案太大，無法預覽",
   "preview.tooLarge.description": "預覽上限為 100 MB。你可以用預設應用開啟此檔案。",
   "preview.tooLarge.pageDescription": "HTML 頁面在這裡最多顯示 {megabytes} MB。在 OpenBot 外開啟該檔案即可檢視。",

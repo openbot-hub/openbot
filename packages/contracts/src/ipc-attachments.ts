@@ -355,6 +355,7 @@ export interface FilePreview {
   bytes: Uint8Array | null;
   pageUrl?: string;
   mediaUrl?: string;
+  revealOnly?: true;
 }
 
 const previewOrigin = "openbot-visual://preview/";

@@ -162,6 +162,19 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
     );
   };
   const previewKind = () => (pageTooLarge() ? "none" : file()?.previewKind);
+  const revealOnly = () => file()?.revealOnly === true;
+  const unsupportedAction = (): FileToolbarAction => (revealOnly() && props.onReveal ? "reveal" : "open");
+  const runUnsupportedAction = () => {
+    const reveal = props.onReveal;
+    if (revealOnly() && reveal) runToolbarAction("reveal", reveal);
+    else runToolbarAction("open", props.onOpenExternally);
+  };
+  const unsupportedDescription = () => {
+    if (revealOnly()) return t("preview.unsupported.revealDescription");
+    if (pageTooLarge())
+      return t("preview.tooLarge.pageDescription", { megabytes: format.number(PAGE_FILE_LIMIT / (1_024 * 1_024)) });
+    return tooLarge() ? t("preview.tooLarge.description") : t("preview.unsupported.description");
+  };
   const [failedImage, setFailedImage] = createSignal<FilePreview | null>(null);
   const imageUnavailable = () => failedImage() !== null && failedImage() === file();
   const pageUrl = () => (previewKind() === "text" ? props.pageUrl : null) ?? null;
@@ -369,7 +382,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
             </LabelTooltip>
           )}
         </Show>
-        <Show when={file() && props.allowExternalOpen !== false}>
+        <Show when={file() && props.allowExternalOpen !== false && !(revealOnly() && props.onReveal)}>
           <HeaderButton
             label={t("preview.panel.openExternally")}
             busy={busy("open")}
@@ -553,22 +566,14 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
               {tooLarge() || pageTooLarge() ? t("preview.tooLarge.title") : t("preview.unsupported.title")}
             </strong>
             <Show when={props.allowExternalOpen !== false}>
-              <span>
-                {pageTooLarge()
-                  ? t("preview.tooLarge.pageDescription", {
-                      megabytes: format.number(PAGE_FILE_LIMIT / (1_024 * 1_024)),
-                    })
-                  : tooLarge()
-                    ? t("preview.tooLarge.description")
-                    : t("preview.unsupported.description")}
-              </span>
+              <span>{unsupportedDescription()}</span>
               <Button
                 variant="outline"
                 type="button"
-                loading={busy("open")}
-                onClick={() => runToolbarAction("open", props.onOpenExternally)}
+                loading={busy(unsupportedAction())}
+                onClick={runUnsupportedAction}
               >
-                {t("preview.unsupported.openExternally")}
+                {revealOnly() ? t("preview.unsupported.showInFolder") : t("preview.unsupported.openExternally")}
               </Button>
             </Show>
           </div>

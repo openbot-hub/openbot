@@ -27,6 +27,7 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { WorkspacePathRefused } from "../src/backend/workspace-paths";
+import { decodeFilePreview } from "../src/preload/conversation-decoding";
 import { stubElectron } from "./electron-stub";
 import { idleAgentBrowser, idleTeamBrowser } from "./provider-fakes/host";
 
@@ -101,6 +102,7 @@ const home = join(root, "home");
 const outsideFolder = join(root, "outside");
 const outsideFile = join(outsideFolder, "report.txt");
 const outsideProgram = join(outsideFolder, "setup.sh");
+const outsideInstaller = join(outsideFolder, "setup.exe");
 const addedFolder = join(root, "project");
 const addedVideo = join(addedFolder, "clip.mp4");
 const fakeOpenerFolder = join(root, "opener");
@@ -111,6 +113,7 @@ mkdirSync(fakeOpenerFolder, { recursive: true });
 writeFileSync(join(addedFolder, "plans", "launch.md"), "# launch plan\n");
 writeFileSync(outsideFile, OUTSIDE_TEXT);
 writeFileSync(outsideProgram, "#!/bin/sh\n");
+writeFileSync(outsideInstaller, "MZ program bytes");
 writeFileSync(addedVideo, "video bytes");
 writeFileSync(join(fakeOpenerFolder, "xdg-open"), `#!/bin/sh\nprintf '%s\\n' "$1" >> '${fakeOpenerLog}'\n`);
 chmodSync(join(fakeOpenerFolder, "xdg-open"), 0o755);
@@ -161,6 +164,16 @@ const attachmentHandlers = attachmentIpcHandlers({
   translate: translateFor("en"),
 });
 attachmentHandlers.agentAttachments.openWorkspaceFile("agent:open-workspace-file");
+attachmentHandlers.agentAttachments.previewWorkspaceFile("agent:preview-workspace-file");
+
+async function previewWorkspaceFile(agentId: string, path: string) {
+  const invoke = ipcInvokers.get("agent:preview-workspace-file");
+  assert.ok(invoke, "The preview workspace file handler is not registered.");
+  const preview = decodeFilePreview(
+    await invoke(TRUSTED_SENDER, { serverId: LOCAL_SERVER_ID, payload: { agentId, path } }),
+  );
+  return { previewKind: preview.previewKind, revealOnly: preview.revealOnly };
+}
 
 async function openWorkspaceFile(agentId: string, path: string, action: "open" | "reveal") {
   const invoke = ipcInvokers.get("agent:open-workspace-file");
@@ -296,6 +309,23 @@ try {
       videoOpen.revealed.length === 0,
     videoOpen,
   );
+  const insideInstaller = join(created.workspacePath, "tool.exe");
+  writeFileSync(insideInstaller, "MZ program bytes");
+  for (const [label, path, revealOnly] of [
+    ["a program outside the workspace says that it only shows in its folder", outsideInstaller, true],
+    ["a video outside the workspace keeps its open action", addedVideo, undefined],
+    ["a text file outside the workspace keeps its open action", outsideFile, undefined],
+    ["a program inside the workspace keeps its open action", insideInstaller, undefined],
+  ] as const) {
+    const preview = await previewWorkspaceFile(created.id, path);
+    check(`this computer: the preview of ${label}`, preview.revealOnly === revealOnly, preview);
+    const open = await openWorkspaceFile(created.id, path, "open");
+    check(
+      `this computer: the open action of ${label.split(" workspace ")[0]} workspace does what the preview says`,
+      revealOnly ? open.opened.length === 0 && open.revealed.length === 1 : open.opened.length === 1,
+      open,
+    );
+  }
   const videoReveal = await openWorkspaceFile(created.id, addedVideo, "reveal");
   check(
     "this computer: Show in folder on the same video still only shows it in its folder",

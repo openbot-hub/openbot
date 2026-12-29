@@ -23,6 +23,8 @@ export const messages = {
   "preview.unsupported.title": "Pratinjau tidak tersedia",
   "preview.unsupported.description": "Jenis file ini dapat dibuka di aplikasi bawaannya.",
   "preview.unsupported.openExternally": "Buka di aplikasi lain",
+  "preview.unsupported.revealDescription": "Demi keamanan, OpenBot tidak membuka file ini. Buka dari foldernya.",
+  "preview.unsupported.showInFolder": "Tampilkan di folder",
   "preview.tooLarge.title": "File terlalu besar untuk ditampilkan dalam pratinjau",
   "preview.tooLarge.description":
     "Ukuran maksimum untuk pratinjau adalah 100 MB. Anda dapat membuka file ini di aplikasi bawaannya.",

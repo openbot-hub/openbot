@@ -23,6 +23,8 @@ export const messages = {
   "preview.unsupported.title": "ไม่มีตัวอย่าง",
   "preview.unsupported.description": "เปิดไฟล์ประเภทนี้ได้ในแอปพลิเคชันเริ่มต้น",
   "preview.unsupported.openExternally": "เปิดในแอปอื่น",
+  "preview.unsupported.revealDescription": "เพื่อความปลอดภัย OpenBot จะไม่เปิดไฟล์นี้ เปิดไฟล์จากโฟลเดอร์ของไฟล์",
+  "preview.unsupported.showInFolder": "แสดงในโฟลเดอร์",
   "preview.tooLarge.title": "ไฟล์ใหญ่เกินกว่าจะแสดงตัวอย่าง",
   "preview.tooLarge.description": "ตัวอย่างแสดงได้สูงสุด 100 MB คุณเปิดไฟล์นี้ได้ในแอปพลิเคชันเริ่มต้น",
   "preview.tooLarge.pageDescription": "หน้า HTML แสดงที่นี่ได้สูงสุด {megabytes} MB เปิดไฟล์นอก OpenBot เพื่อดู",

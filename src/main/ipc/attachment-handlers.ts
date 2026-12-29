@@ -21,6 +21,7 @@ import {
   decodeSpreadsheetCellValue,
   decodeWorkspaceDirectory,
   type FileAction,
+  type FilePreview,
   type ImportAttachmentsInput,
   LOCAL_SERVER_ID,
   type OpenAttachmentInput,
@@ -213,12 +214,21 @@ export function attachmentIpcHandlers({
   }
 
   function previewLocal(
-    resolve: Effect.Effect<{ path: string; name: string; size: number }, { readonly cause: unknown }>,
+    resolve: Effect.Effect<
+      { path: string; name: string; size: number; insideWorkspace?: boolean },
+      { readonly cause: unknown }
+    >,
     maxBytes?: number,
   ) {
     const generation = filePreviewPages.generation;
     return runCauseEffect(
-      resolve.pipe(Effect.flatMap(({ path, name, size }) => localFilePreview(path, name, size, generation, maxBytes))),
+      resolve.pipe(
+        Effect.flatMap(({ path, name, size, insideWorkspace }) =>
+          localFilePreview(path, name, size, generation, maxBytes).pipe(
+            Effect.map((preview) => (insideWorkspace ? preview : markRevealOnly(preview, path))),
+          ),
+        ),
+      ),
     );
   }
 
@@ -402,7 +412,7 @@ export function attachmentIpcHandlers({
           const downloaded = await runCauseEffect(
             remoteServers.downloadSharedFile(parsed.path, serverId, parsed.maxBytes),
           );
-          return filePreviewFromBytes(downloaded.name, downloaded.bytes, generation);
+          return markRevealOnly(filePreviewFromBytes(downloaded.name, downloaded.bytes, generation), downloaded.name);
         },
       }),
       previewWorkspaceFile: scopedHandler(parsePreviewWorkspaceFile, {
@@ -421,7 +431,7 @@ export function attachmentIpcHandlers({
           const downloaded = await runCauseEffect(
             remoteServers.downloadWorkspaceFile(parsed.agentId, parsed.path, serverId, parsed.maxBytes, exactPath),
           );
-          return filePreviewFromBytes(downloaded.name, downloaded.bytes, generation);
+          return markRevealOnly(filePreviewFromBytes(downloaded.name, downloaded.bytes, generation), downloaded.name);
         },
       }),
       readSpreadsheetCell: scopedHandler(parseSpreadsheetCell, {
@@ -568,6 +578,10 @@ async function openPath(path: string): Promise<void> {
   }
   const error = await shell.openPath(path);
   if (error) throw new Error(error);
+}
+
+function markRevealOnly(preview: FilePreview, path: string): FilePreview {
+  return isOpenableAttachmentName(path) ? preview : { ...preview, revealOnly: true };
 }
 
 async function openOrRevealPath(path: string): Promise<void> {
