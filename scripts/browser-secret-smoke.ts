@@ -1103,6 +1103,28 @@ const DIGIT_BOX_PAGES = [
     true,
   ],
   ["app-on-phone", `<form><p>Open the authenticator app on your phone.</p>${numberedBoxes}</form>`, true],
+  [
+    "resend-app",
+    `<form><h2>Two-factor authentication</h2><p>Enter the 6-digit code. You can also use your authenticator app.</p>${numberedBoxes}<button>Resend SMS</button></form>`,
+    false,
+  ],
+  [
+    "translated-recovery",
+    `<form><p>Kein Zugriff auf Google Authenticator? Geben Sie einen Wiederherstellungscode ein.</p>${numberedBoxes}</form>`,
+    false,
+  ],
+  [
+    "backup-outside",
+    `<main><h1>Enter a backup code</h1><section><p>Can't use your authenticator app?</p>${numberedBoxes}</section></main>`,
+    false,
+  ],
+  [
+    "support-phone",
+    `<div><form><p>${APP_CODE_TEXT}</p>${numberedBoxes}</form><footer>Need help? Call 1-800-555-0100</footer></div>`,
+    true,
+  ],
+  ["code-changes", `<form><p>${APP_CODE_TEXT} It shows a new code every 30 seconds.</p>${numberedBoxes}</form>`, true],
+  ["on-phone-app", `<form><p>On your phone, open your authenticator app.</p>${numberedBoxes}</form>`, true],
   ["backup", `<form><p>No authenticator app? Enter a backup code.</p>${numberedBoxes}</form>`, false],
   ["pin", `<form><p>Enter your PIN. You can also use your authenticator app.</p>${numberedBoxes}</form>`, false],
   [

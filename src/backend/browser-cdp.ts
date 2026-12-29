@@ -911,7 +911,9 @@ export class BrowserCdpEngine {
               const otherFactor = (text) => (/\\bauthenticator\\b|\\btotp\\b|\\b(?:2fa|mfa)\\b/.test(text) || translated.authenticatorApp.test(text)) && !translated.otherField.test(text);
               const secondFactorText = () => { let found = false; for (let node = this.form ?? this.parentElement; node && node !== this.ownerDocument.documentElement; node = node.parentElement) { const text = words(node.innerText ?? ''); if (codeSent(text)) return false; if (!found) { if (node === this.ownerDocument.body || otherInput(node)) return false; const ownText = textOutsideLinks(node); if (otherCode(text) || backupCode(ownText)) return false; found = englishFactor(ownText) || otherFactor(ownText); if (!found && node.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]')) return false; } if (isDialog(node)) return found; } return found; };
               const namesApp = (text) => /\\bauthenticator\\b|\\bauthentication ?app\\b|\\btotp\\b/.test(text) || (translated.authenticatorApp.test(text) && !translated.otherField.test(text));
-              const phoneCode = (text) => /\\bphone\\b|\\bcall(?:ed|ing)?\\b|\\bvoice\\b/.test(text.replace(/\\b(?:app|authenticator)(?: [a-z]+)? (?:on|in|from) (?:your|the)(?: [a-z]+)? phone\\b/g, ' '));
+              const phoneCode = (text) => /\\bphone\\b|\\bcall(?:ed|ing)?\\b|\\bvoice\\b/.test(text.replace(/\\b(?:app|authenticator)(?: [a-z]+)? (?:on|in|from) (?:your|the)(?: [a-z]+)? phone\\b|\\bphone (?:s|open (?:your|the|an)) (?:authenticator|authentication)\\b/g, ' '));
+              const calledUser = (text) => /\\bcalled\\b|\\bcalling you|\\b(?:phone|voice) call\\b/.test(text);
+              const codeResent = (text) => /\\bre ?send\\b|\\bsend (?:it |(?:the |a )?(?:new )?code )?again\\b|\\b(?:get|request) (?:a )?new code\\b/.test(text);
               const digitBoxText = () => {
                 let node = this.parentElement;
                 while (node && visibleInputs(node).length < boxCount) node = node.parentElement;
@@ -923,10 +925,11 @@ export class BrowserCdpEngine {
                   const ownText = textOutsideControls(node);
                   const searching = !app && !factor;
                   app ||= namesApp(ownText);
-                  if (codeSent(app ? ownText : text) || phoneCode(ownText)) return false;
+                  if (codeSent(app ? ownText : text) || codeResent(text) || calledUser(ownText)) return false;
+                  if (backupCode(ownText) || /\\bpin\\b|\\bcaptcha\\b/.test(ownText)) return false;
                   if (searching) {
                     if (node === this.ownerDocument.body || visibleInputs(node).length !== boxCount) return false;
-                    if (backupCode(ownText) || /\\bpin\\b|\\bcaptcha\\b/.test(ownText) || (!app && otherCode(text))) return false;
+                    if (phoneCode(ownText) || translated.otherField.test(ownText) || (!app && otherCode(text))) return false;
                     factor = englishFactor(ownText) || otherFactor(ownText);
                     if (!app && !factor && node.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]')) return false;
                   }
