@@ -114,6 +114,7 @@ export class CustomProviderStore {
   readonly #path: string;
   readonly #cipher: CustomProviderCipher;
   #entries: Entry[] = [];
+  #summaries: { entries: Entry[]; list: readonly CustomProviderSummary[] } | null = null;
   #unreadable: UnreadableEntry[] = [];
   readonly #fileKey = randomUUID();
   #lock: FileLock | null = null;
@@ -202,6 +203,11 @@ export class CustomProviderStore {
       models: stored.models.map(copyModel),
       harness: harnessOf(stored),
     }));
+  }
+
+  sharedList(): readonly CustomProviderSummary[] {
+    if (this.#summaries?.entries !== this.#entries) this.#summaries = { entries: this.#entries, list: this.list() };
+    return this.#summaries.list;
   }
 
   configs(): readonly CustomProviderConfig[] {

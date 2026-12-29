@@ -3532,7 +3532,7 @@ export async function createApplicationServices({
     catalog: modelReleaseCatalog,
     listModels: () => service.listModels(),
     listAgents: () => service.listAgents(),
-    customEndpoints: () => customProviders.list(),
+    customEndpoints: () => customProviders.sharedList(),
     modelsChanged: () => service.notifyProviderSettingsChanged(),
     openRouterToolOnlyModels: openRouterToolOnlyModels(),
   });
