@@ -765,6 +765,7 @@ export function BrowserTakeoverInTaskCard(props: { task: string; onOpen: () => v
     <UiBlockCard
       class="approval-card"
       status="pending"
+      icon={<Globe2 />}
       title={t("prompt.browser.inTask.title", { task: props.task })}
       waiting
       actions={
