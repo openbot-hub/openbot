@@ -195,14 +195,14 @@ export function installPhoneNetwork(): void {
   });
   Network.addNetworkStateListener(() => {
     if (startupContentShown()) scheduleProbe(NETWORK_CHANGE_PROBE_DELAY_MS);
-    else void refresh(false);
+    else void refresh(initialProbeStarted);
   });
   AppState.addEventListener("change", (state) => {
     if (state !== "active") {
       clearDeferredProbe();
       return;
     }
-    if (!startupContentShown()) return;
+    if (!startupContentShown() && !initialProbeStarted) return;
     if (Date.now() - lastProbeCompletedAt < RESUME_PROBE_MIN_GAP_MS) return;
     scheduleProbe(RESUME_PROBE_DELAY_MS);
   });
