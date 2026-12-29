@@ -1462,6 +1462,38 @@ try {
   for (const taskId of fillers) threads.delete(taskId);
   agents.reopenTask(sideInput);
 
+  const copiedPath = join(root, "copied.csv");
+  await writeFile(copiedPath, "build,status\n42,green\n");
+  const duringCopy = async (sideThreadId: string, change: () => Promise<unknown>) => {
+    const copying = agents.createRoutine(
+      {
+        agentId: agent.id,
+        name: `Copy check ${sideThreadId.slice(-6)} ${fakeEntries().length}`,
+        instruction: `FILE-CHECK: <${copiedPath}>`,
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "16:45" },
+      },
+      { sideThreadId },
+    );
+    const stage = mailbox.stageGenerated;
+    let changes = 0;
+    mailbox.stageGenerated = Effect.fn("stageGeneratedAfterChange")(function* (input) {
+      if (input.ownerThreadId === sideThreadId && changes++ === 0) yield* Effect.promise(change);
+      return yield* stage.call(mailbox, input);
+    });
+    const run = await runCauseEffect(agents.testRoutine({ agentId: agent.id, routineId: copying.id }));
+    await waitFor("the run with a file copy", () => runStatus(copying.id, run.id) === "succeeded");
+    mailbox.stageGenerated = stage;
+    assert.ok(changes > 0, "The source changed during a file copy.");
+    return run.id;
+  };
+  const archivedInCopy = await duringCopy(side.threadId, () => runCauseEffect(agents.closeTask(sideInput)));
+  pass(
+    "A source that is archived while the report copies its files opens again",
+    !sideArchived() && (await placesOf(archivedInCopy)).side === 2,
+  );
+
   await writeFile(fakeHold, "");
   const orphaned = await runCauseEffect(agents.testRoutine(sideRef));
   const orphanDelivery = orphaned.deliveryId;
@@ -1481,6 +1513,15 @@ try {
   pass("A report of a deleted source goes to the main chat (#44220)", (await inMainChat(orphaned.id)) === 2);
   await waitFor("the deleted source notice", () => targetOf(orphanDelivery));
   pass("Its notification opens the main chat", targetOf(orphanDelivery)?.taskId === null);
+  const shortLived = await runCauseEffect(agents.startTask({ agentId: agent.id, text: "A short thread." }));
+  await waitFor("the short thread", () => threads.task(shortLived.id) && !mailbox.taskBusy(agent.id, shortLived.id));
+  const deletedInCopy = await duringCopy(shortLived.threadId, () =>
+    runCauseEffect(agents.deleteTask({ agentId: agent.id, taskId: shortLived.id })),
+  );
+  pass(
+    "A source that is deleted while the report copies its files does not lose the report",
+    threads.task(shortLived.id) === null && (await inMainChat(deletedInCopy)) === 2,
+  );
 
   const quietRoutine = agents.createRoutine({
     agentId: agent.id,

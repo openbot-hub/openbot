@@ -495,12 +495,7 @@ export class RoutineCards {
         }
       }
       const current = this.#routines.run(run.id);
-      if (
-        !current ||
-        current.status === "cancelled" ||
-        !this.hasSource(agentId, route) ||
-        this.route(current)?.sideThreadId !== route.sideThreadId
-      ) {
+      if (!current || current.status === "cancelled" || this.openRoute(current)?.sideThreadId !== route.sideThreadId) {
         yield* discard();
         return null;
       }

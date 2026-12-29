@@ -13384,7 +13384,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
   }
 
-  #postRoutineReport(run: RoutineRun, answer: ConversationMessage, worker: ConversationSnapshot) {
+  #postRoutineReport(
+    run: RoutineRun,
+    answer: ConversationMessage,
+    worker: ConversationSnapshot,
+  ): Effect.Effect<string | null> {
     return Effect.suspend(() => {
       const { cards } = this.#routines;
       const route = cards.openRoute(run);
@@ -13392,15 +13396,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         if (route) cards.restoreCard(run, route);
         return Effect.succeed(null);
       }
-      return cards
-        .report(run, route, answer, worker)
-        .pipe(
-          Effect.tap((threadId) =>
-            threadId && !route.sideThreadId && answer.text.trim()
-              ? this.#updateMessagePreview(run.agentId, answer.text, "report")
-              : Effect.void,
-          ),
-        );
+      return cards.report(run, route, answer, worker).pipe(
+        Effect.tap((threadId) =>
+          threadId && !route.sideThreadId && answer.text.trim()
+            ? this.#updateMessagePreview(run.agentId, answer.text, "report")
+            : Effect.void,
+        ),
+        Effect.flatMap((threadId) =>
+          threadId === null && cards.route(run)?.sideThreadId !== route.sideThreadId
+            ? this.#postRoutineReport(run, answer, worker)
+            : Effect.succeed(threadId),
+        ),
+      );
     });
   }
 
