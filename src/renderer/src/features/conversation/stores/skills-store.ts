@@ -8,22 +8,17 @@ import { installedSkillsRequestKey } from "../installed-skills-source";
 
 const SKILL_AGENT_ID_SEPARATOR = "\u0001";
 
-type SkillsStoreProps = Pick<
-  ConversationProps,
-  "channel" | "mentionAgents" | "agent" | "server" | "skillsMarketplaceOpen" | "activeTurnId" | "runtime"
->;
-
 export interface SkillsStoreDeps {
-  props: SkillsStoreProps;
+  props: ConversationProps;
   settingsOpen: () => boolean;
 }
 
-function skillAgentIds(props: SkillsStoreProps): string[] {
+function skillAgentIds(props: ConversationProps): string[] {
   if (props.channel) return [...new Set((props.mentionAgents ?? []).map((agent) => agent.id))].sort();
   return props.agent?.id ? [props.agent.id] : [];
 }
 
-function skillChanges(props: SkillsStoreProps) {
+function skillChanges(props: ConversationProps) {
   return props.runtime ? props.runtime.admin?.skills.onChanged : agentSkillCalls().onChanged;
 }
 
@@ -74,6 +69,7 @@ export function createSkillsStore(deps: SkillsStoreDeps) {
   let installedSkillsSourceId: string | undefined;
   let failedInstalledSkillsAttempt: { serverId: string; sourceId: string; connectionSequence: number } | undefined;
   let skillsByAgent = new Map<string, InstalledSkill[]>();
+  const agentsToRevalidate = new Set<string>();
   let skillsServerId: string | undefined;
   let skillsConnectionSequence: number | undefined;
   let lastReload = 0;
@@ -181,6 +177,7 @@ export function createSkillsStore(deps: SkillsStoreDeps) {
     }
     if (installedSkillsSourceId !== sourceId) {
       installedSkillsSourceId = sourceId;
+      for (const agentId of agentIds) agentsToRevalidate.add(agentId);
       showLoadedSkills(agentIds);
       setInstalledSkillsLoadFailed(false);
     }
@@ -193,7 +190,9 @@ export function createSkillsStore(deps: SkillsStoreDeps) {
     }
     if (!online) return;
     const canReuseCache = !forcedReload && !settingsOpened && !turnFinished && eventsSupported;
-    const toFetch = canReuseCache ? agentIds.filter((agentId) => !skillsByAgent.has(agentId)) : agentIds;
+    const toFetch = canReuseCache
+      ? agentIds.filter((agentId) => !skillsByAgent.has(agentId) || agentsToRevalidate.has(agentId))
+      : agentIds;
     if (toFetch.length === 0) {
       failedInstalledSkillsAttempt = undefined;
       showLoadedSkills(agentIds);
@@ -208,6 +207,7 @@ export function createSkillsStore(deps: SkillsStoreDeps) {
         if (result.status !== "fulfilled") return;
         const agentId = toFetch[index] ?? "";
         skillsByAgent.set(agentId, result.value);
+        agentsToRevalidate.delete(agentId);
       });
       showLoadedSkills(agentIds);
       const failed = results.some(

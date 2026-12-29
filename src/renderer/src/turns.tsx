@@ -308,6 +308,7 @@ const Turns = createSimpleContext({
       if (opened && agentIds.includes(opened)) void refreshQueue(opened);
       const rows = agentIds.filter((agentId) => agentId !== opened);
       if (rows.length === 0) return;
+      for (const id of rows) syncedQueues.delete(id);
       const requests = new Map(rows.map((id) => [id, requestQueue(id)] as const));
       void readQueues(rows).then((queues) => {
         if (!scopeIsCurrent()) return;
