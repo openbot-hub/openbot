@@ -195,6 +195,7 @@ export interface CrmOverview {
   tags: CrmTag[];
   privateFields: CrmPrivateField[];
   agentIds: string[];
+  trustedAgentIds?: string[];
   proposals: CrmProposal[];
   sources: CrmSource[];
 }
@@ -321,6 +322,7 @@ export type CrmChange =
   | { kind: "payment-delete"; paymentId: string }
   | { kind: "private-fields"; fields: CrmPrivateField[] }
   | { kind: "agent-access"; agentIds: string[] }
+  | { kind: "agent-trust"; agentIds: string[] }
   | { kind: "proposal-decide"; proposalId: string; approve: boolean };
 
 export type CrmApplyResult = { ok: true; id: string | null } | { ok: false; conflict: "revision" };
@@ -561,6 +563,7 @@ export function isCrmChange(value: unknown): value is CrmChange {
         new Set(value.fields).size === value.fields.length
       );
     case "agent-access":
+    case "agent-trust":
       return hasOnly(value, ["kind", "agentIds"]) && isIdList(value.agentIds, CRM_LIMITS.agents);
     case "proposal-decide":
       return (
@@ -712,6 +715,7 @@ export function isCrmOverview(value: unknown): value is CrmOverview {
     Array.isArray(value.privateFields) &&
     value.privateFields.every((field) => isOneOf(CRM_PRIVATE_FIELDS, field)) &&
     isIdList(value.agentIds, CRM_LIMITS.agents) &&
+    (value.trustedAgentIds === undefined || isIdList(value.trustedAgentIds, CRM_LIMITS.agents)) &&
     Array.isArray(value.proposals) &&
     value.proposals.length <= CRM_LIMITS.pendingProposals &&
     value.proposals.every(isCrmProposal) &&

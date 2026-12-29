@@ -1688,13 +1688,21 @@ does not move the switch.
   turn in an external chat (Slack, Telegram, Discord) or a channel thread, whose readers can be people
   who are not owners or admins. An agent that an active member (not an owner or admin) can see is
   refused too (`HostService.agentVisibleToMembers`): the member reads the agent's chat and can add a
-  routine to it. A routine run of an agent that no member can see can read the CRM. An agent
-  never writes: `crm_propose` stores a pending proposal, and an owner or admin approves or rejects it
-  on the page. An approved proposal applies as the person who approved it, and its activity names
+  routine to it. A routine run of an agent that no member can see can read the CRM. For an
+  agent that is not trusted, `crm_propose` stores a pending proposal, and an owner or admin approves
+  or rejects it on the page. An approved proposal applies as the person who approved it, and its activity names
   the agent. Amounts in tool input are decimal text in the customer's currency.
 - `crm-agent-view.ts` hides the private fields: a private name reads as `Customer <number>` and other
   private values as `hidden`. A search does not match a private value, so an agent cannot test a
   guess. CRM data does not go to the shared agent data tables.
+- An owner or admin can also trust an agent that has access (`crm_agent_access.trusted_at`, migration
+  93). For a trusted agent, `crm_propose` applies a new customer, a customer update and a tag change at
+  once, as that agent in the activity. Plans, payments and a change to a hidden field always wait for a
+  person. `createMissingLabels` adds a missing status or tag, only for a change that applies at once.
+  When the agent loses access, it also loses the trust.
+- One `crm_propose` call takes 1 to 50 changes in one transaction: all of them are saved or none. An
+  agent can have 250 pending proposals. `crm_find` with no filter also lists the statuses and tags, and
+  an unknown status or tag gets an error that lists the correct ones.
 - A payment source fills the CRM with no agent and no approval. `crm-source.ts` owns the sync and the
   matching; `crm-stripe.ts` is the only adapter. The Connectors button on the CRM page opens the
   dialog. The right-click menu of a pinned CRM rail button also has Connectors (`onCrmConnectors` in

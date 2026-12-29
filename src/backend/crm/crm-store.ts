@@ -503,6 +503,22 @@ export class CrmStore {
     );
   }
 
+  isTrustedAgent(agentId: string): boolean {
+    return (
+      databaseRow(
+        this.db
+          .prepare("SELECT 1 AS found FROM crm_agent_access WHERE agent_id = ? AND trusted_at IS NOT NULL")
+          .get(agentId),
+      ) !== null
+    );
+  }
+
+  #agentIds(where: "" | "WHERE trusted_at IS NOT NULL"): string[] {
+    return databaseRows(
+      this.db.prepare(`SELECT agent_id FROM crm_agent_access ${where} ORDER BY granted_at, agent_id`).all(),
+    ).map((row) => requiredStringColumn(row, "agent_id"));
+  }
+
   tagIdsOf(customerId: string): string[] {
     return databaseRows(
       this.db.prepare("SELECT tag_id FROM crm_customer_tags WHERE customer_id = ?").all(customerId),
@@ -536,9 +552,8 @@ export class CrmStore {
       statuses: this.statuses(),
       tags: this.tags(),
       privateFields: this.privateFields(),
-      agentIds: databaseRows(
-        this.db.prepare("SELECT agent_id FROM crm_agent_access ORDER BY granted_at, agent_id").all(),
-      ).map((row) => requiredStringColumn(row, "agent_id")),
+      agentIds: this.#agentIds(""),
+      trustedAgentIds: this.#agentIds("WHERE trusted_at IS NOT NULL"),
       proposals,
       sources: this.sources(),
     };
@@ -738,7 +753,7 @@ function linkedIdChange(customer: CrmCustomerRecord, patch: CrmCustomerPatch): b
   );
 }
 
-const AGENT_PENDING_PROPOSALS = 50;
+const AGENT_PENDING_PROPOSALS = 250;
 
 export class CrmWrite {
   readonly #store: CrmStore;
@@ -913,6 +928,14 @@ export class CrmWrite {
         for (const agentId of change.agentIds) insert.run(agentId, this.#at);
         return null;
       }
+      case "agent-trust":
+        this.#db
+          .prepare(
+            `UPDATE crm_agent_access SET trusted_at =
+               CASE WHEN agent_id IN (SELECT value FROM json_each(?)) THEN coalesce(trusted_at, ?) END`,
+          )
+          .run(JSON.stringify(change.agentIds), this.#at);
+        return null;
       case "proposal-decide":
         throw crmRefused("error.crm.invalidChange");
     }
