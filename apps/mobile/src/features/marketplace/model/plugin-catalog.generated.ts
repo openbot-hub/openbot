@@ -7778,6 +7778,41 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
+    slug: "shipmail",
+    name: "Shipmail",
+    tagline: "Business email and calendar",
+    description:
+      "Shipmail lets agents find and summarize email, draft and send messages, check calendars and create events in the mailboxes you choose. With full account access, agents can also work with newsletters, booking pages, automations, domains and mailboxes. Each user signs in through the browser and chooses which access to give. Choose Read and draft if agents must never send email.",
+    category: "productivity",
+    creatorName: "Shipmail",
+    version: "1.0.0",
+    prompts: [
+      {
+        id: "prompt-unread",
+        text: "Summarize my unread email and draft replies to customers, but do not send anything.",
+      },
+      { id: "prompt-needs-reply", text: "Which conversations from this week still need a reply from me?" },
+      { id: "prompt-calendar", text: "Find a free 30-minute slot tomorrow afternoon and add a call to my calendar." },
+    ],
+    websiteUrl: "https://shipmail.to",
+    privacyPolicyUrl: "https://shipmail.to/privacy",
+    termsUrl: "https://shipmail.to/terms",
+    featured: false,
+    apps: [
+      {
+        id: "app-shipmail-mcp",
+        name: "Shipmail",
+        description: "Email, calendar and newsletter access, over Shipmail's MCP server with browser sign-in.",
+        server: {
+          name: "shipmail",
+          transport: "http",
+          url: "https://shipmail.to/api/mcp",
+          auth: [{ id: "shipmail-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
     slug: "smartlead",
     name: "Smartlead",
     tagline: "Cold email campaigns",
