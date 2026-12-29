@@ -2590,6 +2590,11 @@ their turn until the answer: permission approvals, secret questions, app forms w
 and health cards, a question in a routine thread while the provider can wait, and a question in a chat with
 no route for a late answer.
 
+A routine run and a workflow agent step work alone. Their prompt (`ROUTINE_WORKS_ALONE_LINES`) tells the agent
+to ask nothing, to choose an option itself and name it in the result, to use a placeholder for a missing fact,
+and to leave out a part that needs an approval that nobody gave. The agent asks with a card only when the
+task itself tells it to ask or to get an approval.
+
 A workflow agent step waits while a card of it is open (`AttentionRegistry.workflowStepCard`, #20481).
 The card leaves its turn at the same limits, so the chat of the agent stays free, but the step stays
 `running` after the turn ends and the run does not go on. The agent does not get permission to assume an
