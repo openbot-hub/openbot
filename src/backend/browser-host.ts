@@ -128,6 +128,7 @@ import { BrowserPageRequests } from "./browser-page-requests";
 import {
   browserLoadOptions,
   browserRequestHeaders,
+  browserSignInCookieFitsSite,
   diagnosticUrl,
   isAllowedBrowserPermission,
   isAllowedMainUrl,
@@ -749,6 +750,14 @@ const NO_CHAT = "none";
 const OTHER_CHAT_TABS_NOTE =
   "Check the chat field before you use a tab. When otherChatWorking is true, another chat is using the tab or used it in the last 2 minutes. Do not navigate, type in, or close it. Open a new tab or wait.";
 const OTHER_CHAT_WORKING_MS = 120_000;
+
+function otherChatTabsNote(count: number, listsTabsUnderAt: boolean): string {
+  const one = count === 1;
+  const unavailable = `${count} more ${one ? "tab of this agent is" : "tabs of this agent are"} open in its other chats, and this chat cannot use ${one ? "it" : "them"}.`;
+  return listsTabsUnderAt
+    ? `${unavailable} To give a tab to this chat, ask the user to type @ in the message box of this chat, select the tab under "Browser tabs", and send the message.`
+    : `${unavailable} The user cannot give a tab to this chat. When the user gave the address, open it in this chat now. Otherwise, offer to open the page again in this chat, or to continue in your own chat in OpenBot. A page that you open again starts fresh: unsaved text and an unfinished sign-in stay in the other tab.`;
+}
 
 type ToolTab = BrowserTab & { chat: string; otherChatWorking?: true };
 
@@ -1975,6 +1984,7 @@ export class BrowserHost {
     tabId: string,
     cookies: readonly BrowserSignInCookie[],
     storage: BrowserSignInStorage | null = null,
+    wholeSite = false,
   ): Effect.fn.Return<{ cookies: number; storage: number }, BrowserOperationError> {
     const tab = yield* this.#requireTab(tabId);
     const page = URL.canParse(tab.contents.getURL()) ? new URL(tab.contents.getURL()) : null;
@@ -1982,7 +1992,11 @@ export class BrowserHost {
     const target = this.#tabSession(tab);
     const sessionCookieExpiration = tab.privateSession ? null : keptSessionCookieExpiration(Date.now());
     const results = yield* Effect.forEach(
-      cookies.filter((cookie) => browserSignInCookieFitsHost(cookie.domain, page.hostname)),
+      cookies.filter((cookie) =>
+        wholeSite
+          ? browserSignInCookieFitsSite(cookie.domain, page.hostname)
+          : browserSignInCookieFitsHost(cookie.domain, page.hostname),
+      ),
       (cookie) => {
         const expirationDate = cookie.expirationDate ?? sessionCookieExpiration;
         return browserCall(() =>
@@ -4204,11 +4218,7 @@ export class BrowserHost {
       ...(tabs.some((tab) => tab.otherChatWorking || (tab.chat !== THIS_CHAT && tab.chat !== NO_CHAT))
         ? [OTHER_CHAT_TABS_NOTE]
         : []),
-      ...(otherChatTabs === 0
-        ? []
-        : [
-            `${otherChatTabs} more ${otherChatTabs === 1 ? "tab of this agent is" : "tabs of this agent are"} open in its other chats, and this chat cannot use ${otherChatTabs === 1 ? "it" : "them"}. To give a tab to this chat, ask the user to type @ in the message box of this chat, select the tab under "Browser tabs", and send the message.`,
-          ]),
+      ...(otherChatTabs === 0 ? [] : [otherChatTabsNote(otherChatTabs, chatOf(params.threadId) !== null)]),
     ];
     return {
       tabs,

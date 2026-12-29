@@ -31,6 +31,7 @@ import {
   browserPermissionRequests,
   decodeBrowserPermissionAnswer,
 } from "@openbot/contracts/team-protocol/browser-permissions-v1";
+import { BROWSER_SIGN_IN_SITE_ROUTES } from "@openbot/contracts/team-protocol/browser-sign-in-site-v1";
 import {
   BROWSER_SIGN_IN_STORAGE_CAPABILITY,
   BROWSER_SIGN_IN_STORAGE_ROUTES,
@@ -363,6 +364,11 @@ export async function routeBrowser(
     const body = await readJson(request);
     const signIn = decodeBrowserSignInStorageImport({ ...body, tabId: tabId(body) });
     return json(200, await runCauseEffect(browser.importSignIn(signIn.tabId, signIn.cookies, signIn.storage)));
+  }
+  if (method === "POST" && url.pathname === BROWSER_SIGN_IN_SITE_ROUTES.import) {
+    const body = await readJson(request);
+    const signIn = decodeBrowserSignInStorageImport({ ...body, tabId: tabId(body) });
+    return json(200, await runCauseEffect(browser.importSignIn(signIn.tabId, signIn.cookies, signIn.storage, true)));
   }
 
   if (method === "POST" && url.pathname === TEAM_API_ROUTES.browser.viewSessions) {

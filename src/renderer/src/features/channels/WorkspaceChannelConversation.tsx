@@ -4,6 +4,7 @@ import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { useTurns } from "../../turns";
 import { useAuth } from "../account/account-context";
+import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { useAgents } from "../agents/agents-context";
 import { useBrowserTabs } from "../browser/browser-context";
 import { useConnectors } from "../connectors/connectors-context";
@@ -50,7 +51,8 @@ function useDesktopChannelEnvironment(): Omit<ChannelConversationEnvironment, "c
   const { readerMemberId } = usePresence();
   const { activeServer, hostStatus } = useServers();
   const { userPausedAgentIds } = useAgents();
-  const { approvals, pendingPrompts, usageLimits, heldModels } = useTurns();
+  const { chatRefused } = useAgentThreads();
+  const { approvals, pendingPrompts, usageLimits, heldModels, channelTurns } = useTurns();
   const takeovers = createMemo(() => {
     const requests: BrowserTakeoverRequest[] = [];
     for (const event of Object.values(pendingPrompts()))
@@ -83,6 +85,8 @@ function useDesktopChannelEnvironment(): Omit<ChannelConversationEnvironment, "c
     approvals,
     takeovers,
     prompts,
+    channelTurns: () => Object.values(channelTurns()).flat(),
+    chatRefused,
     pausedAgentIds: userPausedAgentIds,
     usageLimits,
     heldModels,

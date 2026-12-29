@@ -140,6 +140,10 @@ set `otherChatWorking` while a turn in another chat uses the tab, including the 
 calls. This hint also covers the last 2 minutes of recent use. It does not lock the tab.
 A channel or messaging thread uses only its own tabs. Other chats cannot see those tabs.
 Any chat also uses the tabs that a person tags with @ in it (`sharedThreadIds`).
+When an agent has tabs that the chat cannot use, `list_tabs` and `status` add `otherChatTabs` and a note.
+In the main chat and side threads, the note tells the agent to ask for the @ tag. The @ list of a channel
+has no browser tabs and a messaging app has no @ list, so there the note tells the agent to open the
+address that the user gave, or to offer to open the page again or to continue in its own chat.
 `request_takeover`, `submit_secret` and `list_logins` use the same check (`toolCanUseTab`).
 
 When a person takes control of a tab, calls to that tab wait for release. The same applies to
