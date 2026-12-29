@@ -1538,9 +1538,9 @@ changed, on this computer and on a joined host.
   of a webhook trigger or the built-in fields. A nearer step always wins, and with no typed step before
   it, `{{...}}` text stays as it is. The step still fails with `answerSetup` when such a required field
   has no value, or when the trigger of an optional one did not start the run. The
-  step follows the recorded `sources` of the newest earlier answer to its trigger step
-  (`triggersOfNewestAnswer`), so a run from a later step, a retry and "Run one step" never mix the
-  fields of two events. A manual trigger gives no fields.
+  step follows the recorded `sources` of the answers that it reads to their trigger steps
+  (`triggerStepsBehind`). It gets the fields only when all of them lead to one event (`isOneEvent`); a run
+  from a later step and "Run one step" can hold answers to different events, and then the step fails. A manual trigger gives no fields.
   In a model or agent text, a text value comes in JSON quotes and a list comes as a JSON array,
   because they can hold text from outside OpenBot, also when a model or an agent copies webhook text
   into its answer. An approval question is for a person, so it gets plain text. In a check, a quote

@@ -55,26 +55,13 @@ function givenAnswers(
   nodeId: string,
   latest: ReadonlyMap<string, StoredWorkflowStep>,
 ): GivenAnswer[] {
-  const sources = workflowAnswerSources(graph, nodeId);
-  const farTriggerId = newestFarTrigger(sources, latest);
-  return sources
-    .filter((source) => !source.far || source.node.id === farTriggerId)
+  return workflowAnswerSources(graph, nodeId)
     .flatMap((source) => {
       const step = latest.get(source.node.id);
       return step?.status === "done" && step.output ? [{ source, step, output: step.output }] : [];
     })
     .sort((left, right) => left.step.sequence - right.step.sequence)
     .map(({ source, output }) => ({ source, answer: givenAnswer(source, output) }));
-}
-
-function newestFarTrigger(
-  sources: readonly WorkflowAnswerSource[],
-  latest: ReadonlyMap<string, StoredWorkflowStep>,
-): string | undefined {
-  return sources
-    .flatMap((source) => (source.far ? (latest.get(source.node.id) ?? []) : []))
-    .filter((step) => step.status === "done")
-    .sort((left, right) => right.sequence - left.sequence)[0]?.nodeId;
 }
 
 export function stepAnswer(
@@ -159,10 +146,9 @@ function emptyFarFields(
   answer: WorkflowAnswer,
 ): string[] {
   const far = sources.filter((source) => source.far);
-  const farTriggerId = newestFarTrigger(sources, latest);
   const given = new Set(
     far
-      .filter((source) => source.node.id === farTriggerId)
+      .filter((source) => latest.get(source.node.id)?.status === "done")
       .flatMap((source) => source.fields.filter((field) => field.optional || Object.hasOwn(answer, field.name)))
       .map((field) => field.name),
   );
@@ -171,33 +157,17 @@ function emptyFarFields(
   );
 }
 
-export function triggersOfNewestAnswer(
+export function triggerStepsBehind(
   answers: readonly StoredWorkflowStep[],
   readStep: (stepId: string) => StoredWorkflowStep | null,
-): Map<string, StoredWorkflowStep> {
-  for (const answer of [...answers].sort((left, right) => right.sequence - left.sequence)) {
-    const triggers = triggersBehind(answer, readStep);
-    if (triggers.size > 0) return triggers;
-  }
-  return new Map();
-}
-
-function triggersBehind(
-  answer: StoredWorkflowStep,
-  readStep: (stepId: string) => StoredWorkflowStep | null,
-): Map<string, StoredWorkflowStep> {
-  const triggers = new Map<string, StoredWorkflowStep>();
+): StoredWorkflowStep[] {
   const seen = new Set<string>();
-  const pending = [answer];
+  const triggers: StoredWorkflowStep[] = [];
+  const pending = [...answers];
   for (let step = pending.pop(); step; step = pending.pop()) {
     if (seen.has(step.id)) continue;
     seen.add(step.id);
-    if (
-      step.kind === "trigger" &&
-      step.status === "done" &&
-      step.sequence > (triggers.get(step.nodeId)?.sequence ?? -1)
-    )
-      triggers.set(step.nodeId, step);
+    if (step.kind === "trigger") triggers.push(step);
     for (const { stepId } of step.sources ?? []) {
       const earlier = stepId === null || seen.has(stepId) ? null : readStep(stepId);
       if (earlier) pending.push(earlier);

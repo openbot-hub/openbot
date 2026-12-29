@@ -1514,8 +1514,8 @@ try {
   await askRun("I-2", '{"passed":true}');
   const aloneInSecondRun = await tellAlone();
   check(
-    "one step alone behind an approval takes all its fields from the same event",
-    aloneBeforeApproval[0] === "I-1 is no" && aloneInSecondRun[0] === "I-2 is yes",
+    "one step alone behind an approval uses its event, and sends nothing when the approval was for another event",
+    aloneBeforeApproval[0] === "I-1 is no" && aloneInSecondRun.length === 0,
     [aloneBeforeApproval, aloneInSecondRun],
   );
 
@@ -1552,7 +1552,7 @@ try {
     { issue: "I-2", project: "B", passed: true, text: "I-2 is yes" },
     { issue: "I-3", project: "A", passed: false, text: "I-3 is no" },
   ];
-  for (const { issue, project, passed, text } of branchEvents) {
+  for (const [index, { issue, project, passed, text }] of branchEvents.entries()) {
     const sent = await branchNotices(async () => {
       const handoffs = report.handoffs.length;
       const { run } = await branchRun("start", JSON.stringify({ issue, project }));
@@ -1568,8 +1568,8 @@ try {
     });
     const fromTell = await branchNotices(async () => (await branchRun("tell")).run.id);
     check(
-      `after ${issue}, one step alone and a run from it use the event of the branch that ran last`,
-      sent[0] === text && stepAlone[0] === text && fromTell[0] === text,
+      `after ${issue}, a run from a step sends its event, and the step alone ${index === 0 ? "too" : "sends nothing for two events"}`,
+      sent[0] === text && fromTell[0] === text && (index === 0 ? stepAlone[0] === text : stepAlone.length === 0),
       [sent, stepAlone, fromTell],
     );
   }
@@ -1614,8 +1614,8 @@ try {
   const discordLast = await mixRun("start", ['{"topic":"x"}', '{"passed":false}'], chat("Dana", "d1"));
   const fromNote = await mixRun("note", []);
   check(
-    "a run from a step that reads its trigger directly keeps the newest answer with its own event",
-    slackFirst[0] === "Sam is yes" && discordLast[0] === "Dana is no" && fromNote[0] === "Dana is no",
+    "a run from a step that reads its trigger directly sends nothing when an earlier answer is for another event",
+    slackFirst[0] === "Sam is yes" && discordLast[0] === "Dana is no" && fromNote.length === 0,
     [slackFirst, discordLast, fromNote],
   );
 
@@ -1723,8 +1723,8 @@ try {
     await chainRun(id, "second", ['{"topic":"x"}', null], chat("Eve", "s2"));
     const fromTellAgain = await chainRun(id, "tell", []);
     check(
-      `${title}: a run from a step uses the newest event, also when an answer after it is older`,
-      fromTellAgain[0] === "From Eve",
+      `${title}: a run from a step sends nothing when its earlier answers are for different events`,
+      fromTellAgain.length === 0,
       fromTellAgain,
     );
   }
@@ -1762,11 +1762,8 @@ try {
     Effect.result(workflows.runStep({ workflowId: unchangedId, nodeId: "tell", requestId: crypto.randomUUID() })),
   );
   check(
-    "a run from a step reads one event in all its steps, and a step behind a failed one does not run alone",
-    report.modelPrompts.at(-1)?.includes("I-2") === true &&
-      report.modelPrompts.at(-1)?.includes("I-1") === false &&
-      fromNewNote[0] === "I-2 is yes" &&
-      tellRefused._tag === "Failure",
+    "a run from a step never sends the answer to an older event with the fields of a newer one",
+    report.modelPrompts.at(-1)?.includes("I-2") === true && fromNewNote.length === 0 && tellRefused._tag === "Failure",
     [report.modelPrompts.at(-1), fromNewNote, tellRefused],
   );
 
@@ -1802,6 +1799,38 @@ try {
   modelReplies = ["A note."];
   const mixedChats = await chainRun(otherChat.summary.id, "note", []);
   check("a step never joins the fields of two triggers in one message", mixedChats.length === 0, mixedChats);
+  const hookAndSchedule = await runCauseEffect(
+    workflows.create({
+      title: "Webhook and schedule",
+      graph: {
+        nodes: [
+          node("start", "trigger", 0, hookTrigger),
+          node("left", "agent", 300, { agentId: AGENT, task: "Check it.", answer: "passed: yes/no" }),
+          node("tell", "output", 600, { target: "notify", message: "{{issue}} is {{passed}}" }),
+          node("daily", "trigger", 0, { trigger: "schedule" }),
+        ],
+        edges: [
+          { id: "start-left", from: "start", to: "left", type: "text" },
+          { id: "daily-left", from: "daily", to: "left", type: "text" },
+          { id: "left-tell", from: "left", to: "tell", type: "text" },
+        ],
+        strokes: [],
+      },
+    }),
+  );
+  const allHandoffs = report.handoffs.length;
+  const allNotices = report.notices.length;
+  const fullRun = await runCauseEffect(
+    workflows.startRun({ workflowId: hookAndSchedule.summary.id, requestId: crypto.randomUUID() }, ticket),
+  );
+  await runUntil(workflows, fullRun.run.id, () => report.handoffs.length > allHandoffs);
+  complete(report.handoffs.at(-1)?.deliveryId ?? "", '{"passed":true}');
+  await runUntil(workflows, fullRun.run.id, ended);
+  check(
+    "a full run with two triggers fills the fields of the one that gives them",
+    report.notices[allNotices] === "I-1 is yes",
+    report.notices.slice(allNotices),
+  );
 
   const reportGraph = (answer: string): WorkflowGraph => ({
     nodes: [
