@@ -27,7 +27,8 @@ export const messages = {
     "このホストはファイル管理に対応していません。ホストの OpenBot を更新してください。",
   "mobile.workspace.error.agentUnavailableOnHost": "このホストではエージェントを利用できません。",
   "mobile.workspace.error.agentUnavailable": "エージェントを利用できません。",
-  "mobile.workspace.error.formUnavailable": "このフォームは利用できなくなりました。",
+  "mobile.workspace.error.formUnavailable":
+    "このフォームは終了しました。エージェントがまだ回答を必要としている場合は、メッセージで送信してください。",
   "mobile.workspace.error.approvalInactive":
     "このリクエストはもう待機していません。別のデバイスが回答したか、タスクが停止しました。",
   "mobile.workspace.error.approvalOffline": "このリクエストに回答するにはサーバーに接続してください。",
@@ -43,6 +44,5 @@ export const messages = {
   "mobile.workspace.alert.serverOrderTitle": "サーバーの順序を保存できませんでした",
   "mobile.workspace.alert.serverOrderBody": "以前の順序を保持しました。もう一度お試しください。",
   "mobile.workspace.error.connectFailed": "サーバーへの接続に失敗しました。",
-  "mobile.workspace.error.disconnectFailed": "サーバーの切断が正常に完了しませんでした。",
   "mobile.workspace.error.queueEditRejected": "ホストはこの編集を受け付けませんでした。",
 } as const satisfies PartialTranslation<typeof source>;

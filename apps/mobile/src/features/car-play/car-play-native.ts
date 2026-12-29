@@ -1,6 +1,8 @@
 import { type NativeModule, requireOptionalNativeModule } from "expo";
 import { useSyncExternalStore } from "react";
 import { AppRegistry } from "react-native";
+import { registerPhoneAudioUse } from "@/features/voice/model/phone-audio";
+import { createListeners } from "@/shared/lib/listeners";
 import { isAndroid } from "@/shared/lib/platform";
 import { resetCarPictures } from "./model/car-pictures";
 import {
@@ -23,6 +25,7 @@ declare class CarPlayModule extends NativeModule<{
   speak(token: string, text: string, language: string): void;
   stopSpeaking(): void;
   ready?(): void;
+  available?(): boolean;
 }
 
 const CAR_SESSION_TASK = "OpenBotCarSession";
@@ -33,7 +36,7 @@ export const CAR_NAME_KEY = isAndroid
 
 const native = requireOptionalNativeModule<CarPlayModule>(isAndroid ? "OpenBotAndroidAuto" : "OpenBotCarPlay");
 
-export const carPlaySupported = native !== null;
+export const carPlaySupported = native !== null && (native.available?.() ?? true);
 
 export type CarCommandHandler = (command: CarCommand) => void;
 
@@ -44,8 +47,9 @@ let speechSequence = 0;
 let sentSnapshot: string | null = null;
 let sentScreen: string | null = null;
 const waiting: CarCommand[] = [];
-const listeners = new Set<() => void>();
+const { subscribe, notify } = createListeners();
 const speeches = new Map<string, (done: boolean) => void>();
+registerPhoneAudioUse(() => speeches.size > 0);
 
 function setConnected(next: boolean) {
   if (next === connected) return;
@@ -55,7 +59,7 @@ function setConnected(next: boolean) {
     for (const finish of speeches.values()) finish(false);
     speeches.clear();
   }
-  for (const listener of listeners) listener();
+  notify();
 }
 
 export function installCarPlay(): void {
@@ -86,10 +90,10 @@ function untilCarDisconnects(): Promise<void> {
   return new Promise((resolve) => {
     const check = () => {
       if (connected) return;
-      listeners.delete(check);
+      unsubscribe();
       resolve();
     };
-    listeners.add(check);
+    const unsubscribe = subscribe(check);
     check();
   });
 }
@@ -102,15 +106,8 @@ export function setCarPlayCommandHandler(next: CarCommandHandler): () => void {
   };
 }
 
-function subscribeConnected(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
 export function useCarPlayConnected(): boolean {
-  return useSyncExternalStore(subscribeConnected, () => connected);
+  return useSyncExternalStore(subscribe, () => connected);
 }
 
 export function onCarPlayConnected(listener: () => void): () => void {
@@ -118,7 +115,7 @@ export function onCarPlayConnected(listener: () => void): () => void {
     if (connected) listener();
   };
   check();
-  return subscribeConnected(check);
+  return subscribe(check);
 }
 
 export function sendCarSnapshot(snapshot: CarSnapshot): void {

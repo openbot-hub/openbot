@@ -10,6 +10,9 @@ export const messages = {
   "dashboard.card.resize": "{title} 크기 조정",
   "dashboard.card.askUpdate": "{agent}에게 업데이트 요청",
   "dashboard.card.remove": "제거",
+  "dashboard.card.message.prompt": "대시보드 카드 “{title}”(카드 ID {id}) 관련: {request}",
+  "dashboard.card.message.sent": "{agent}에게 보냈습니다",
+  "dashboard.card.message.failed": "메시지가 전송되지 않았습니다.",
   "dashboard.card.chartUnavailable": "차트를 표시할 수 없습니다.",
   "dashboard.card.autoUpdate": "자동으로 업데이트돼요",
   "dashboard.card.autoUpdateFailed": "마지막 자동 업데이트에 실패했어요",
@@ -117,9 +120,10 @@ export const messages = {
   "dashboard.doc.prompt.ask": "대시보드 페이지 “{title}”(페이지 ID {id}) 관련: {request}",
   "dashboard.doc.prompt.comments":
     "대시보드 페이지 “{title}”(페이지 ID {id})를 다음 댓글대로 변경해 주세요:\n\n{comments}",
-  "dashboard.doc.prompt.comment": "이 부분:\n\n{block}\n\n댓글: {comment}",
-  "dashboard.doc.prompt.commentQuote": "이 부분:\n\n{block}\n\n이 텍스트 관련: “{quote}”\n\n댓글: {comment}",
-  "dashboard.doc.prompt.choice": "이 부분:\n\n{block}\n\n선택: {choice} (작업 {action})",
+  "dashboard.doc.prompt.part": "이 부분:\n\n{block}\n\n{notes}",
+  "dashboard.doc.prompt.comment": "댓글: {comment}",
+  "dashboard.doc.prompt.commentQuote": "이 텍스트 관련: “{quote}”\n\n댓글: {comment}",
+  "dashboard.doc.prompt.choice": "선택: {choice} (작업 {action})",
   "dashboard.doc.prompt.notes":
     "대시보드 페이지 “{title}”(페이지 ID {id})에서 다음 선택과 댓글대로 작업해 주세요. 그런 다음 결과가 보이도록 페이지를 다시 작성해 주세요:\n\n{notes}",
   "dashboard.doc.prompt.request": "페이지 전체 관련: {request}",

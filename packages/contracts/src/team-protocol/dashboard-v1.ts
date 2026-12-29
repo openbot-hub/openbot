@@ -2,6 +2,7 @@ import {
   type DashboardAction,
   type DashboardCard,
   type DashboardCardBody,
+  type DashboardCardButton,
   type DashboardStatBody,
   decodeDashboardRefreshResult,
   decodeDashboardSnapshot,
@@ -16,6 +17,7 @@ export const DASHBOARD_CAPABILITY = "dashboard-v1";
 export const DASHBOARD_NUMBER_FORMS_CAPABILITY = "dashboard-number-forms-v1";
 export const DASHBOARD_SPARKLINE_CAPABILITY = "dashboard-sparkline-v1";
 export const DASHBOARD_REFRESH_CAPABILITY = "dashboard-refresh-v1";
+export const DASHBOARD_BUTTONS_CAPABILITY = "dashboard-buttons-v1";
 export const DASHBOARD_ROUTES = {
   read: "/v1/dashboard",
   actions: "/v1/dashboard/actions",
@@ -64,6 +66,12 @@ function bodyJson(body: DashboardCardBody): TeamProtocolV2Json {
   }
 }
 
+function buttonJson({ label, message, place, primary }: DashboardCardButton): TeamProtocolV2Json {
+  const json: { [key: string]: TeamProtocolV2Json } = { label, message, place };
+  if (primary) json.primary = primary;
+  return json;
+}
+
 function cardJson(card: DashboardCard): TeamProtocolV2Json {
   const json: { [key: string]: TeamProtocolV2Json } = {
     id: card.id,
@@ -75,6 +83,7 @@ function cardJson(card: DashboardCard): TeamProtocolV2Json {
     updatedAt: card.updatedAt,
   };
   if (card.request !== undefined) json.request = card.request;
+  if (card.buttons !== undefined) json.buttons = card.buttons.map(buttonJson);
   if (card.refresh !== undefined)
     json.refresh =
       card.refresh.failure === undefined

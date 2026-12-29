@@ -1,12 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { ConversationMessage, ConversationSnapshot } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { CONVERSATION_UPDATED, GENERATED_UPDATE_COMMAND } from "./conversation-writer";
+import { CONVERSATION_UPDATED, GENERATED_UPDATE_COMMAND, mergeLiveMessage } from "./conversation-writer";
 import { type DatabaseCore, deleteReceiptsOf } from "./database-core";
-import { databaseRow, objectValue, requiredNumberColumn, requiredStringColumn } from "./database-rows";
+import { databaseRow, requiredNumberColumn, requiredStringColumn } from "./database-rows";
 import { withTransaction } from "./sqlite-transaction";
+import { cachedStatement } from "./statement-cache";
 import {
-  mergeReplayedLiveMessage,
   type ThreadEventBranch,
   type ThreadEventMessages,
   ThreadMessageFold,
@@ -41,8 +41,8 @@ interface SupersededUpdates {
 const BATCH_THREADS = 64;
 const BATCH_EVENTS = 256;
 const REFOLD_MIN_NEW_EVENTS = 1000;
-const BATCH_BYTES = 4 * 1024 * 1024;
-const BATCH_MILLISECONDS = 25;
+const BATCH_BYTES = 512 * 1024;
+const BATCH_MILLISECONDS = 8;
 const MAX_RESTARTS = 3;
 const RECENTLY_COMPACTED_MILLISECONDS = 5 * 60 * 60 * 1000;
 
@@ -105,7 +105,8 @@ export class ThreadEventCompaction {
 
   #startNextThread(db: DatabaseSync, started: number): ThreadProgress | "pending" | null {
     const now = Date.now();
-    const candidates = db.prepare(
+    const candidates = cachedStatement(
+      db,
       `SELECT t.thread_id, t.agent_id, CASE
          WHEN c.thread_id IS NULL THEN 1
          WHEN c.compacted_at BETWEEN ? AND ? THEN 0
@@ -167,7 +168,7 @@ export class ThreadEventCompaction {
       failedThread: null,
     };
     const thread = databaseRow(
-      db.prepare("SELECT agent_id FROM projection_threads WHERE thread_id = ?").get(progress.threadId),
+      cachedStatement(db, "SELECT agent_id FROM projection_threads WHERE thread_id = ?").get(progress.threadId),
     );
     if (!thread) {
       this.#current = null;
@@ -178,21 +179,13 @@ export class ThreadEventCompaction {
         this.#current = null;
         return { ...batch, failedThread: "RestartLimit" };
       }
-      const lastSequence = threadLastSequence(db, progress.threadId);
-      Object.assign(progress, {
-        cutoff: lastSequence,
-        fold: new ThreadMessageFold(requiredStringColumn(thread, "agent_id"), progress.threadId),
-        through: 0,
-        count: 0,
-        sequenceSum: 0,
-        lastSequence,
-        deletedMessages: deletedMessageCount(db, progress.threadId),
+      Object.assign(progress, this.#startThread(db, progress.threadId, requiredStringColumn(thread, "agent_id")), {
         restarts: progress.restarts + 1,
-        updates: supersededUpdates(),
       });
     }
 
-    const select = db.prepare(
+    const select = cachedStatement(
+      db,
       `SELECT sequence, event_id, command_id, aggregate_type, aggregate_id, event_type, occurred_at, payload_json
        FROM orchestration_events
        WHERE aggregate_type = 'thread' AND aggregate_id = ? AND sequence > ? AND sequence <= ?
@@ -217,7 +210,7 @@ export class ThreadEventCompaction {
       const payloadJson = requiredStringColumn(row, "payload_json");
       bytes += payloadJson.length;
       batch.events += 1;
-      const record = objectValue(JSON.parse(payloadJson));
+      const record = databaseRow(JSON.parse(payloadJson));
       const messages = threadEventMessages(record);
       const branch = progress.fold.branchOf(messages);
       const deletable =
@@ -244,8 +237,9 @@ export class ThreadEventCompaction {
       progress.sequenceSum += sequence;
     }
 
-    const remove = db.prepare("DELETE FROM orchestration_events WHERE sequence = ?");
-    const insert = db.prepare(
+    const remove = cachedStatement(db, "DELETE FROM orchestration_events WHERE sequence = ?");
+    const insert = cachedStatement(
+      db,
       `INSERT INTO orchestration_events
          (sequence, event_id, command_id, aggregate_type, aggregate_id, event_type, occurred_at, payload_json)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -269,7 +263,8 @@ export class ThreadEventCompaction {
     progress.lastSequence = threadLastSequence(db, progress.threadId);
     progress.deletedMessages = deletedMessageCount(db, progress.threadId);
     if (reachedEnd) {
-      db.prepare(
+      cachedStatement(
+        db,
         `INSERT INTO thread_event_compaction (thread_id, through_sequence, compacted_at) VALUES (?, ?, ?)
          ON CONFLICT(thread_id) DO UPDATE SET
            through_sequence = excluded.through_sequence, compacted_at = excluded.compacted_at`,
@@ -284,12 +279,11 @@ export class ThreadEventCompaction {
     if (deletedMessageCount(db, progress.threadId) !== progress.deletedMessages) return false;
     if (threadLastSequence(db, progress.threadId) === progress.lastSequence) return true;
     const row = databaseRow(
-      db
-        .prepare(
-          `SELECT count(*) AS events, total(sequence) AS sequences FROM orchestration_events
-           WHERE aggregate_type = 'thread' AND aggregate_id = ? AND sequence <= ?`,
-        )
-        .get(progress.threadId, progress.through),
+      cachedStatement(
+        db,
+        `SELECT count(*) AS events, total(sequence) AS sequences FROM orchestration_events
+         WHERE aggregate_type = 'thread' AND aggregate_id = ? AND sequence <= ?`,
+      ).get(progress.threadId, progress.through),
     );
     return (
       row !== null &&
@@ -346,12 +340,14 @@ function trackSupersededUpdates(
 }
 
 function deleteSupersededUpdates(db: DatabaseSync, progress: ThreadProgress, sequences: readonly number[]): number {
-  const remove = db.prepare(
+  const remove = cachedStatement(
+    db,
     `DELETE FROM orchestration_events
      WHERE sequence = ? AND aggregate_type = 'thread' AND aggregate_id = ? AND event_type = ?
      RETURNING command_id`,
   );
-  const removeActivities = db.prepare(
+  const removeActivities = cachedStatement(
+    db,
     "DELETE FROM projection_thread_activities WHERE thread_id = ? AND last_event_sequence = ?",
   );
   const commandIds: string[] = [];
@@ -396,7 +392,7 @@ function keptChangedMessages(
   for (const [id, changed] of lastById) {
     const existing = shown.get(id);
     if (!existing || removed.has(id) || repeated.has(id)) continue;
-    if (sameValue(mergeReplayedLiveMessage(existing, changed), existing)) unneeded.add(id);
+    if (sameValue(mergeLiveMessage(existing, changed), existing)) unneeded.add(id);
   }
   if (unneeded.size === 0) return null;
   const needed = messages.changedEntries.map((message) => !message || !unneeded.has(message.id));
@@ -428,18 +424,19 @@ function isPlainObject(value: unknown): value is DynamicRecord {
 
 function threadLastSequence(db: DatabaseSync, threadId: string): number {
   const row = databaseRow(
-    db
-      .prepare(
-        "SELECT coalesce(max(sequence), 0) AS last FROM orchestration_events WHERE aggregate_type = 'thread' AND aggregate_id = ?",
-      )
-      .get(threadId),
+    cachedStatement(
+      db,
+      "SELECT coalesce(max(sequence), 0) AS last FROM orchestration_events WHERE aggregate_type = 'thread' AND aggregate_id = ?",
+    ).get(threadId),
   );
   return row ? requiredNumberColumn(row, "last") : 0;
 }
 
 function deletedMessageCount(db: DatabaseSync, threadId: string): number {
   const row = databaseRow(
-    db.prepare("SELECT count(*) AS deleted FROM projection_deleted_thread_messages WHERE thread_id = ?").get(threadId),
+    cachedStatement(db, "SELECT count(*) AS deleted FROM projection_deleted_thread_messages WHERE thread_id = ?").get(
+      threadId,
+    ),
   );
   return row ? requiredNumberColumn(row, "deleted") : 0;
 }

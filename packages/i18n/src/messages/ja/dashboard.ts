@@ -10,6 +10,9 @@ export const messages = {
   "dashboard.card.resize": "{title} のサイズを変更",
   "dashboard.card.askUpdate": "{agent} に更新を依頼",
   "dashboard.card.remove": "削除",
+  "dashboard.card.message.prompt": "ダッシュボードのカード「{title}」(カード ID {id})について: {request}",
+  "dashboard.card.message.sent": "{agent} に送信しました",
+  "dashboard.card.message.failed": "メッセージは送信されませんでした。",
   "dashboard.card.chartUnavailable": "グラフを表示できません。",
   "dashboard.card.autoUpdate": "自動で更新されます",
   "dashboard.card.autoUpdateFailed": "前回の自動更新に失敗しました",
@@ -119,10 +122,10 @@ export const messages = {
   "dashboard.doc.prompt.ask": "ダッシュボードのページ「{title}」(ページ ID {id})について: {request}",
   "dashboard.doc.prompt.comments":
     "ダッシュボードのページ「{title}」(ページ ID {id})を、次のコメントのとおりに変更してください:\n\n{comments}",
-  "dashboard.doc.prompt.comment": "この部分:\n\n{block}\n\nコメント: {comment}",
-  "dashboard.doc.prompt.commentQuote":
-    "この部分:\n\n{block}\n\nこのテキストについて:「{quote}」\n\nコメント: {comment}",
-  "dashboard.doc.prompt.choice": "この部分:\n\n{block}\n\n選択: {choice}(アクション {action})",
+  "dashboard.doc.prompt.part": "この部分:\n\n{block}\n\n{notes}",
+  "dashboard.doc.prompt.comment": "コメント: {comment}",
+  "dashboard.doc.prompt.commentQuote": "このテキストについて:「{quote}」\n\nコメント: {comment}",
+  "dashboard.doc.prompt.choice": "選択: {choice}(アクション {action})",
   "dashboard.doc.prompt.notes":
     "ダッシュボードのページ「{title}」(ページ ID {id})で、次の選択とコメントのとおりに作業してください。その後、結果がわかるようにページを書き直してください:\n\n{notes}",
   "dashboard.doc.prompt.request": "ページ全体について: {request}",

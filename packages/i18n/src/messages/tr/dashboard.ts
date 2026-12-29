@@ -10,6 +10,9 @@ export const messages = {
   "dashboard.card.resize": "{title} boyutunu değiştir",
   "dashboard.card.askUpdate": "{agent} ajanından güncellemesini iste",
   "dashboard.card.remove": "Kaldır",
+  "dashboard.card.message.prompt": "“{title}” pano kartı hakkında (kart kimliği {id}): {request}",
+  "dashboard.card.message.sent": "{agent} ajanına gönderildi",
+  "dashboard.card.message.failed": "Mesaj gönderilmedi.",
   "dashboard.card.chartUnavailable": "Grafik gösterilemiyor.",
   "dashboard.card.autoUpdate": "Otomatik olarak güncellenir",
   "dashboard.card.autoUpdateFailed": "Son otomatik güncelleme başarısız oldu",
@@ -118,9 +121,10 @@ export const messages = {
   "dashboard.doc.prompt.ask": "“{title}” pano sayfası hakkında (sayfa kimliği {id}): {request}",
   "dashboard.doc.prompt.comments":
     "“{title}” pano sayfasını (sayfa kimliği {id}) bu yorumlara göre değiştir:\n\n{comments}",
-  "dashboard.doc.prompt.comment": "Bu bölümde:\n\n{block}\n\nYorum: {comment}",
-  "dashboard.doc.prompt.commentQuote": "Bu bölümde:\n\n{block}\n\nBu metin hakkında: “{quote}”\n\nYorum: {comment}",
-  "dashboard.doc.prompt.choice": "Bu bölümde:\n\n{block}\n\nSeçim: {choice} (eylem {action})",
+  "dashboard.doc.prompt.part": "Bu bölümde:\n\n{block}\n\n{notes}",
+  "dashboard.doc.prompt.comment": "Yorum: {comment}",
+  "dashboard.doc.prompt.commentQuote": "Bu metin hakkında: “{quote}”\n\nYorum: {comment}",
+  "dashboard.doc.prompt.choice": "Seçim: {choice} (eylem {action})",
   "dashboard.doc.prompt.notes":
     "“{title}” pano sayfasında (sayfa kimliği {id}) bu seçimlerin ve yorumların söylediğini yap. Sonra sonucu göstermek için sayfayı yeniden yaz:\n\n{notes}",
   "dashboard.doc.prompt.request": "Sayfanın tamamı hakkında: {request}",

@@ -10,6 +10,9 @@ export const messages = {
   "dashboard.card.resize": "Ridimensiona {title}",
   "dashboard.card.askUpdate": "Chiedi a {agent} di aggiornare",
   "dashboard.card.remove": "Rimuovi",
+  "dashboard.card.message.prompt": "Sulla scheda della dashboard «{title}» (ID scheda {id}): {request}",
+  "dashboard.card.message.sent": "Inviato a {agent}",
+  "dashboard.card.message.failed": "Il messaggio non è stato inviato.",
   "dashboard.card.chartUnavailable": "Il grafico non può essere mostrato.",
   "dashboard.card.autoUpdate": "Si aggiorna automaticamente",
   "dashboard.card.autoUpdateFailed": "L'ultimo aggiornamento automatico non è riuscito",
@@ -119,10 +122,10 @@ export const messages = {
   "dashboard.doc.prompt.ask": "Sulla pagina della dashboard «{title}» (ID pagina {id}): {request}",
   "dashboard.doc.prompt.comments":
     "Modifica la pagina della dashboard «{title}» (ID pagina {id}) come dicono questi commenti:\n\n{comments}",
-  "dashboard.doc.prompt.comment": "In questa parte:\n\n{block}\n\nCommento: {comment}",
-  "dashboard.doc.prompt.commentQuote":
-    "In questa parte:\n\n{block}\n\nSu questo testo: «{quote}»\n\nCommento: {comment}",
-  "dashboard.doc.prompt.choice": "In questa parte:\n\n{block}\n\nScelta: {choice} (azione {action})",
+  "dashboard.doc.prompt.part": "In questa parte:\n\n{block}\n\n{notes}",
+  "dashboard.doc.prompt.comment": "Commento: {comment}",
+  "dashboard.doc.prompt.commentQuote": "Su questo testo: «{quote}»\n\nCommento: {comment}",
+  "dashboard.doc.prompt.choice": "Scelta: {choice} (azione {action})",
   "dashboard.doc.prompt.notes":
     "Nella pagina della dashboard «{title}» (ID pagina {id}), fai ciò che dicono queste scelte e commenti. Poi riscrivi la pagina per mostrare il risultato:\n\n{notes}",
   "dashboard.doc.prompt.request": "Su tutta la pagina: {request}",

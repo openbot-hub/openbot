@@ -10,6 +10,9 @@ export const messages = {
   "dashboard.card.resize": "Zmień rozmiar: {title}",
   "dashboard.card.askUpdate": "Poproś {agent} o aktualizację",
   "dashboard.card.remove": "Usuń",
+  "dashboard.card.message.prompt": "O karcie pulpitu „{title}” (ID karty {id}): {request}",
+  "dashboard.card.message.sent": "Wysłano do {agent}",
+  "dashboard.card.message.failed": "Wiadomość nie została wysłana.",
   "dashboard.card.chartUnavailable": "Nie można pokazać wykresu.",
   "dashboard.card.autoUpdate": "Aktualizuje się automatycznie",
   "dashboard.card.autoUpdateFailed": "Ostatnia automatyczna aktualizacja się nie powiodła",
@@ -134,9 +137,10 @@ export const messages = {
   "dashboard.doc.prompt.ask": "O stronie pulpitu „{title}” (ID strony {id}): {request}",
   "dashboard.doc.prompt.comments":
     "Zmień stronę pulpitu „{title}” (ID strony {id}) zgodnie z tymi komentarzami:\n\n{comments}",
-  "dashboard.doc.prompt.comment": "W tej części:\n\n{block}\n\nKomentarz: {comment}",
-  "dashboard.doc.prompt.commentQuote": "W tej części:\n\n{block}\n\nO tym tekście: „{quote}”\n\nKomentarz: {comment}",
-  "dashboard.doc.prompt.choice": "W tej części:\n\n{block}\n\nWybór: {choice} (akcja {action})",
+  "dashboard.doc.prompt.part": "W tej części:\n\n{block}\n\n{notes}",
+  "dashboard.doc.prompt.comment": "Komentarz: {comment}",
+  "dashboard.doc.prompt.commentQuote": "O tym tekście: „{quote}”\n\nKomentarz: {comment}",
+  "dashboard.doc.prompt.choice": "Wybór: {choice} (akcja {action})",
   "dashboard.doc.prompt.notes":
     "Na stronie pulpitu „{title}” (ID strony {id}) zrób to, co mówią te wybory i komentarze. Potem zapisz stronę ponownie, aby pokazać wynik:\n\n{notes}",
   "dashboard.doc.prompt.request": "O całej stronie: {request}",
