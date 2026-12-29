@@ -353,6 +353,10 @@ export const messages = {
     "헤더 이름에는 공백이나 : ( ) / 같은 기호를 쓸 수 없어요. Authorization 같은 이름을 쓰고 키나 토큰은 값에 넣어 주세요.",
   "error.backend.mcpServerNoAnswer": "서버가 {seconds}초 안에 응답하지 않았어요.",
   "error.backend.mcpServerNoAnswerWithOutput": "서버가 {seconds}초 안에 응답하지 않았어요. 출력: {detail}",
+  "error.backend.mcpServerSilent":
+    "서버가 {seconds}초 안에 응답하지 않았고 오류 내용도 출력하지 않았어요. 처음 시작할 때는 더 오래 걸릴 수 있으니 다시 테스트하세요. 또 실패하면 명령어, 인수, 필요한 환경 변수를 확인하세요. 직접 만든 서버라면 각 응답을 바로 보내고 요청 ID 0을 받아들이는지 확인하세요.",
+  "error.backend.mcpServerAnswerUnreadable":
+    "서버가 응답했지만 MCP 형식이 아니어서 OpenBot이 사용할 수 없어요. 서버를 업데이트하거나 개발자에게 도움을 요청하세요. 직접 만든 서버라면 각 응답을 바이트 순서 표시(BOM)가 없는 UTF-8 텍스트 한 줄로 보내고, jsonrpc 2.0과 요청 ID를 넣고, 빈 error 필드는 빼세요. 출력: {detail}",
   "error.backend.mcpSignInNotAccepted": "서버가 해당 로그인을 수락하지 않았어요.",
   "error.backend.mcpSignInGrantRefused":
     "서버가 로그인을 받아들이지 않았습니다. 다시 로그인하세요. 문제가 계속되면 계정이 이 앱과 같은 사이트 또는 리전에 있는지 확인하세요.",

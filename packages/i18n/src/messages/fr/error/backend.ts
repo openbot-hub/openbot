@@ -385,6 +385,10 @@ export const messages = {
   "error.backend.mcpServerNoAnswer": "Le serveur n’a pas répondu en {seconds} secondes.",
   "error.backend.mcpServerNoAnswerWithOutput":
     "Le serveur n’a pas répondu en {seconds} secondes. Il a écrit : {detail}",
+  "error.backend.mcpServerSilent":
+    "Le serveur n’a pas répondu en {seconds} secondes et n’a écrit aucun texte d’erreur. Le premier démarrage peut être plus long : refaites le test. Si l’échec se répète, vérifiez la commande, ses arguments et les variables d’environnement nécessaires. Si vous avez créé le serveur, vérifiez qu’il envoie chaque réponse immédiatement et qu’il accepte l’ID de requête 0.",
+  "error.backend.mcpServerAnswerUnreadable":
+    "Le serveur a répondu, mais pas au format MCP, donc OpenBot ne peut pas l’utiliser. Mettez le serveur à jour ou demandez de l’aide à son développeur. Si vous avez créé le serveur, envoyez chaque réponse sur une seule ligne de texte UTF-8 sans indicateur d’ordre des octets (BOM), avec jsonrpc 2.0, l’ID de la requête et sans champ error vide. Il a écrit : {detail}",
   "error.backend.mcpSignInNotAccepted": "Le serveur n’a pas accepté cette connexion.",
   "error.backend.mcpSignInGrantRefused":
     "Le serveur n'a pas accepté la connexion. Reconnectez-vous. Si le problème persiste, vérifiez que votre compte est sur le même site ou la même région que cette app.",

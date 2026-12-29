@@ -314,6 +314,10 @@ export const messages = {
     "標頭名稱不能包含空格或 : ( ) / 等符號。請使用 Authorization 這樣的名稱，並將金鑰或令牌填入「值」。",
   "error.backend.mcpServerNoAnswer": "該伺服器在 {seconds} 秒內沒有響應。",
   "error.backend.mcpServerNoAnswerWithOutput": "該伺服器在 {seconds} 秒內沒有響應。它輸出了：{detail}",
+  "error.backend.mcpServerSilent":
+    "該伺服器在 {seconds} 秒內沒有響應，也沒有輸出錯誤資訊。首次啟動可能需要更長時間，請重新測試。如果再次失敗，請檢查命令、引數和所需的環境變數。如果伺服器是你自己做的，請確認它會立即傳送每個響應，並接受請求 ID 0。",
+  "error.backend.mcpServerAnswerUnreadable":
+    "伺服器有響應，但不是 MCP 格式，因此 OpenBot 無法使用它。請更新伺服器，或向其開發者尋求幫助。如果伺服器是你自己做的，請將每個響應作為一行不帶位元組順序標記 (BOM) 的 UTF-8 文字傳送，包含 jsonrpc 2.0 和請求的 ID，並且不要包含空的 error 欄位。它輸出了：{detail}",
   "error.backend.mcpSignInNotAccepted": "該伺服器不接受此次登入。",
   "error.backend.mcpSignInGrantRefused":
     "伺服器未接受此次登入。請重新登入。如果問題仍然存在，請確認你的帳號與此應用位於同一站點或區域。",

@@ -378,6 +378,10 @@ export const messages = {
   "error.backend.mcpServerNoAnswer": "O servidor ficou {seconds} segundos sem responder.",
   "error.backend.mcpServerNoAnswerWithOutput":
     "O servidor ficou {seconds} segundos sem responder. Ele escreveu: {detail}",
+  "error.backend.mcpServerSilent":
+    "O servidor ficou {seconds} segundos sem responder e não escreveu nenhum texto de erro. A primeira inicialização pode demorar mais, então teste de novo. Se falhar outra vez, confira o comando, os argumentos e as variáveis de ambiente necessárias. Se você criou o servidor, confira se ele envia cada resposta na hora e aceita o ID de solicitação 0.",
+  "error.backend.mcpServerAnswerUnreadable":
+    "O servidor respondeu, mas não no formato MCP, então o OpenBot não pode usá-lo. Atualize o servidor ou peça ajuda a quem o desenvolveu. Se você criou o servidor, envie cada resposta como uma única linha de texto UTF-8 sem marca de ordem de bytes (BOM), com jsonrpc 2.0, o ID da solicitação e sem um campo error vazio. Ele escreveu: {detail}",
   "error.backend.mcpSignInNotAccepted": "O servidor não aceitou esse login.",
   "error.backend.mcpSignInGrantRefused":
     "O servidor não aceitou o login. Entre novamente. Se o problema continuar, verifique se sua conta está no mesmo site ou região que este app.",

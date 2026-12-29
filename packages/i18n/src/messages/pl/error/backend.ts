@@ -367,6 +367,10 @@ export const messages = {
     "Nazwy nagłówków nie mogą zawierać spacji ani symboli, takich jak : ( ) /. Użyj nazwy takiej jak Authorization, a klucz lub token wpisz w polu Wartość.",
   "error.backend.mcpServerNoAnswer": "Serwer nie odpowiedział w ciągu {seconds} s.",
   "error.backend.mcpServerNoAnswerWithOutput": "Serwer nie odpowiedział w ciągu {seconds} s. Napisał: {detail}",
+  "error.backend.mcpServerSilent":
+    "Serwer nie odpowiedział w ciągu {seconds} s i nie podał treści błędu. Pierwsze uruchomienie może trwać dłużej, więc przetestuj ponownie. Jeśli znów się nie uda, sprawdź polecenie, jego argumenty i potrzebne zmienne środowiskowe. Jeśli to Twój serwer, upewnij się, że od razu wysyła każdą odpowiedź i przyjmuje identyfikator żądania 0.",
+  "error.backend.mcpServerAnswerUnreadable":
+    "Serwer odpowiedział, ale nie w formacie MCP, więc OpenBot nie może go użyć. Zaktualizuj serwer albo poproś o pomoc jego twórcę. Jeśli to Twój serwer, wysyłaj każdą odpowiedź jako jeden wiersz tekstu UTF-8 bez znacznika kolejności bajtów (BOM), z jsonrpc 2.0, identyfikatorem żądania i bez pustego pola error. Napisał: {detail}",
   "error.backend.mcpSignInNotAccepted": "Serwer nie zaakceptował tego logowania.",
   "error.backend.mcpSignInGrantRefused":
     "Serwer nie zaakceptował logowania. Zaloguj się ponownie. Jeśli problem nie ustąpi, sprawdź, czy Twoje konto jest w tej samej witrynie lub regionie co ta aplikacja.",

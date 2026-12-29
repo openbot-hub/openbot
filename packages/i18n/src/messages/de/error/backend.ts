@@ -397,6 +397,10 @@ export const messages = {
   "error.backend.mcpServerNoAnswer": "Der Server hat innerhalb von {seconds} Sekunden nicht geantwortet.",
   "error.backend.mcpServerNoAnswerWithOutput":
     "Der Server hat innerhalb von {seconds} Sekunden nicht geantwortet. Er schrieb: {detail}",
+  "error.backend.mcpServerSilent":
+    "Der Server hat innerhalb von {seconds} Sekunden nicht geantwortet und keinen Fehlertext geschrieben. Der erste Start kann länger dauern, teste ihn daher erneut. Wenn es wieder fehlschlägt, prüfe den Befehl, seine Argumente und die nötigen Umgebungsvariablen. Wenn du den Server erstellt hast, muss er jede Antwort sofort senden und die Anfrage-ID 0 akzeptieren.",
+  "error.backend.mcpServerAnswerUnreadable":
+    "Der Server hat geantwortet, aber nicht im MCP-Format, daher kann OpenBot ihn nicht nutzen. Aktualisiere den Server oder bitte seinen Entwickler um Hilfe. Wenn du den Server erstellt hast, sende jede Antwort als eine Zeile UTF-8-Text ohne Byte Order Mark (BOM), mit jsonrpc 2.0, der ID der Anfrage und ohne leeres error-Feld. Er schrieb: {detail}",
   "error.backend.mcpSignInNotAccepted": "Der Server hat diese Anmeldung nicht akzeptiert.",
   "error.backend.mcpSignInGrantRefused":
     "Der Server hat die Anmeldung nicht akzeptiert. Melde dich erneut an. Wenn das Problem bleibt, prüfe, ob dein Konto auf derselben Site oder in derselben Region wie diese App ist.",

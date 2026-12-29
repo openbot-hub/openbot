@@ -358,6 +358,10 @@ export const messages = {
     "Başlık adları boşluk veya : ( ) / gibi simgeler içeremez. Authorization gibi bir ad kullanın ve anahtarı ya da belirteci Değer alanına girin.",
   "error.backend.mcpServerNoAnswer": "Sunucudan {seconds} saniye içinde yanıt gelmedi.",
   "error.backend.mcpServerNoAnswerWithOutput": "Sunucudan {seconds} saniye içinde yanıt gelmedi. Yazdığı: {detail}",
+  "error.backend.mcpServerSilent":
+    "Sunucudan {seconds} saniye içinde yanıt gelmedi ve hata metni de yazılmadı. İlk başlatma daha uzun sürebilir, bu yüzden yeniden deneyin. Yine başarısız olursa komutu, bağımsız değişkenlerini ve gereken ortam değişkenlerini kontrol edin. Sunucuyu siz yaptıysanız her yanıtı hemen gönderdiğinden ve 0 istek kimliğini kabul ettiğinden emin olun.",
+  "error.backend.mcpServerAnswerUnreadable":
+    "Sunucu yanıt verdi ancak yanıt MCP biçiminde değil, bu yüzden OpenBot onu kullanamıyor. Sunucuyu güncelleyin veya geliştiricisinden yardım isteyin. Sunucuyu siz yaptıysanız her yanıtı bayt sırası işareti (BOM) olmayan tek satırlık UTF-8 metin olarak, jsonrpc 2.0 ve istek kimliğiyle, boş error alanı olmadan gönderin. Yazdığı: {detail}",
   "error.backend.mcpSignInNotAccepted": "Sunucu bu girişi kabul etmedi.",
   "error.backend.mcpSignInGrantRefused":
     "Sunucu oturum açmayı kabul etmedi. Yeniden oturum açın. Sorun devam ederse hesabınızın bu uygulamayla aynı sitede veya bölgede olduğundan emin olun.",

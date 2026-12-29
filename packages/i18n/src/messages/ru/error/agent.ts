@@ -296,6 +296,7 @@ export const messages = {
   "error.agent.mcpToolDeclined": "Пользователь не разрешил этот вызов инструмента MCP. Инструмент не был запущен.",
   "error.agent.mcpServerNotForAgent":
     "Приложение {name} не включено для этого агента. Пользователь может выбрать агентов, которые могут его использовать, в разделе Маркетплейс, Приложения, {name}, Агенты.",
+  "error.agent.mcpServerNotSavedUnreadable": "Сервер MCP не сохранён. {error}",
   "error.agent.screenCaptureWindowMissing":
     "Это окно сейчас не открыто. Вызовите list_capture_sources, чтобы получить текущие ID окон.",
   "error.agent.screenCaptureDisplayMissing":

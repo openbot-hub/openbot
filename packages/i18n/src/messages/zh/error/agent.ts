@@ -260,6 +260,7 @@ export const messages = {
   "error.agent.mcpServerNotForAgent":
     "应用 {name} 没有为该助手开启。用户可以在“市场 > 应用 > {name} > 智能体”中选择可以使用它的助手。",
   "error.agent.mcpServerNotSaved": "MCP 服务器没有响应，因此未保存。{error}",
+  "error.agent.mcpServerNotSavedUnreadable": "MCP 服务器未保存。{error}",
   "error.agent.mcpServerKeysMove":
     "MCP 服务器 {name} 保存着其当前服务器的密钥。请让用户在“市场 > 应用 > {name}”中更改它的地址、命令、参数或传输方式。",
   "error.agent.mcpServerHeadersNeedHttp":

@@ -42,6 +42,8 @@ const FAILURE_KINDS: Partial<Record<string, McpFailureKind>> = {
   "error.backend.mcpServerHttpUrl": "url",
   "error.backend.mcpServerNoAnswer": "timeout",
   "error.backend.mcpServerNoAnswerWithOutput": "timeout",
+  "error.backend.mcpServerSilent": "timeout",
+  "error.backend.mcpServerAnswerUnreadable": "other",
   "error.backend.mcpSignInResponseTimedOut": "timeout",
   "error.backend.mcpServerExited": "startup",
   "error.backend.mcpServerExitedWithOutput": "startup",

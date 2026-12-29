@@ -379,6 +379,10 @@ export const messages = {
     "Los nombres de encabezado no pueden tener espacios ni símbolos como : ( ) /. Usa un nombre como Authorization y pon la clave o el token en Valor.",
   "error.backend.mcpServerNoAnswer": "El servidor no respondió en {seconds} segundos.",
   "error.backend.mcpServerNoAnswerWithOutput": "El servidor no respondió en {seconds} segundos. Escribió: {detail}",
+  "error.backend.mcpServerSilent":
+    "El servidor no respondió en {seconds} segundos y no escribió ningún texto de error. El primer inicio puede tardar más, así que vuelve a probar. Si falla otra vez, revisa el comando, sus argumentos y las variables de entorno que necesita. Si creaste el servidor, comprueba que envíe cada respuesta de inmediato y que acepte el ID de solicitud 0.",
+  "error.backend.mcpServerAnswerUnreadable":
+    "El servidor respondió, pero no en el formato MCP, así que OpenBot no puede usarlo. Actualiza el servidor o pide ayuda a su desarrollador. Si creaste el servidor, envía cada respuesta en una sola línea de texto UTF-8 sin marca de orden de bytes (BOM), con jsonrpc 2.0, el ID de la solicitud y sin un campo error vacío. Escribió: {detail}",
   "error.backend.mcpSignInNotAccepted": "El servidor no aceptó ese inicio de sesión.",
   "error.backend.mcpSignInGrantRefused":
     "El servidor no aceptó el inicio de sesión. Inicia sesión de nuevo. Si el problema continúa, comprueba que tu cuenta esté en el mismo sitio o región que esta app.",

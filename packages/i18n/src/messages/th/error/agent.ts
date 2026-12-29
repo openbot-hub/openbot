@@ -262,6 +262,7 @@ export const messages = {
   "error.agent.mcpServerNotForAgent":
     "แอป {name} ไม่ได้เปิดสำหรับเอเจนต์นี้ ผู้ใช้เลือกเอเจนต์ที่ใช้แอปนี้ได้ใน มาร์เก็ตเพลส, แอป, {name}, เอเจนต์",
   "error.agent.mcpServerNotSaved": "เซิร์ฟเวอร์ MCP ไม่ตอบกลับ จึงไม่ได้บันทึก {error}",
+  "error.agent.mcpServerNotSavedUnreadable": "ไม่ได้บันทึกเซิร์ฟเวอร์ MCP {error}",
   "error.agent.mcpServerKeysMove":
     "เซิร์ฟเวอร์ MCP {name} เก็บคีย์สำหรับเซิร์ฟเวอร์ปัจจุบันไว้ ขอให้ผู้ใช้เปลี่ยนที่อยู่ คำสั่ง อาร์กิวเมนต์ หรือทรานสปอร์ตใน มาร์เก็ตเพลส, แอป, {name}",
   "error.agent.mcpServerHeadersNeedHttp":

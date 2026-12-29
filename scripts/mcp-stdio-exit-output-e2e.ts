@@ -10,6 +10,7 @@ import { inspectMcpServer } from "../src/backend/mcp-probe";
 import { mcpServerConfig } from "./mcp-e2e-support";
 
 const SECRET = "wp-secret-7f3a9c1e5b";
+const QUOTED_SECRET = 'wp"quoted\\7d2e8b4c6a';
 
 const SERVER = `
 const mode = process.env.MODE;
@@ -43,12 +44,28 @@ if (mode === "ansi") {
   process.exit(1);
 }
 const hangs = mode.startsWith("hang");
+const refused = mode.startsWith("refused") ? mode.slice("refused-".length) : null;
+if (refused === "null-with-log") process.stderr.write("Server started\\n");
+if (mode === "hang-json-log") process.stdout.write(JSON.stringify({ level: "error", error: "Adapter started", result: "waiting" }) + "\\n");
+function refusedAnswer(id) {
+  const result = { protocolVersion: "2025-06-18", capabilities: {}, serverInfo: { name: process.env.WP_TOKEN, version: process.env.WP_QUOTED } };
+  const answer = JSON.stringify({ jsonrpc: "2.0", id, result });
+  if (refused === "bom") return "\\ufeff" + answer + "\\n";
+  if (refused === "utf16") return Buffer.from(answer + "\\n", "utf16le");
+  if (refused === "framed") return "Content-Length: " + answer.length + "\\r\\n\\r\\n" + answer;
+  if (refused === "no-version") return JSON.stringify({ id, result }) + "\\n";
+  if (refused === "no-line-end") return answer;
+  if (refused === "other-id") return JSON.stringify({ jsonrpc: "2.0", id: 9, result }) + "\\n";
+  if (refused === "lines") return JSON.stringify({ jsonrpc: "2.0", id, result }, null, 2) + "\\n";
+  return JSON.stringify({ jsonrpc: "2.0", id, result, error: null }) + "\\n";
+}
+if (mode === "hang-log-secret") process.stderr.write(JSON.stringify({ token: process.env.WP_QUOTED }) + "\\n");
 if (mode === "hang") process.stderr.write('npm warn Unknown cli config "--y @infisical/mcp" (token ' + process.env.WP_TOKEN + ")\\n");
 if (mode === "long") {
   process.stderr.write("first line that is cut away\\n" + "x".repeat(5000) + "\\nlast line: missing WP_URL\\n");
   process.exit(1);
 }
-if (!hangs && mode !== "late") process.stderr.write("log line\\n".repeat(25000));
+if (!hangs && !refused && mode !== "late") process.stderr.write("log line\\n".repeat(25000));
 let buffer = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => {
@@ -59,6 +76,10 @@ process.stdin.on("data", (chunk) => {
     const message = JSON.parse(buffer.slice(0, newline));
     buffer = buffer.slice(newline + 1);
     if (message.id === undefined) continue;
+    if (refused) {
+      process.stdout.write(refusedAnswer(message.id));
+      continue;
+    }
     if (mode === "late" && message.method === "tools/list") process.exit(5);
     const result =
       message.method === "initialize"
@@ -81,6 +102,7 @@ function stdioConfig(path: string, mode: string): McpServerConfig {
     env: [
       { key: "MODE", value: mode },
       { key: "WP_TOKEN", value: SECRET },
+      { key: "WP_QUOTED", value: QUOTED_SECRET },
     ],
   });
 }
@@ -221,8 +243,37 @@ try {
   assert.match(hang.error, /^The server did not answer in 3 seconds\. It wrote: npm warn Unknown cli config/u);
   assert.ok(!hang.error.includes(SECRET), "a configured value is masked");
 
-  const hangSilent = await test("hang-silent", 3_000);
-  assert.equal(hangSilent.error, sourceText("error.backend.mcpServerNoAnswer", { seconds: 3 }));
+  const [hangSilent, hangJsonLog] = await Promise.all([test("hang-silent", 3_000), test("hang-json-log", 3_000)]);
+  for (const silentServer of [hangSilent, hangJsonLog])
+    assert.equal(silentServer.error, sourceText("error.backend.mcpServerSilent", { seconds: 3 }));
+
+  const hangLogSecret = await test("hang-log-secret", 3_000);
+  assert.deepEqual(matchingSourceKeys(hangLogSecret.error ?? ""), ["error.backend.mcpServerNoAnswerWithOutput"]);
+  assert.ok(!hangLogSecret.error?.includes("7d2e8b4c6a"), "a configured value with a quote is masked in a log line");
+
+  const refusedModes = [
+    "null",
+    "null-with-log",
+    "bom",
+    "utf16",
+    "framed",
+    "no-version",
+    "no-line-end",
+    "other-id",
+    "lines",
+  ];
+  const refused = Object.fromEntries(
+    await Promise.all(refusedModes.map(async (mode) => [mode, await test(`refused-${mode}`, 4_000)] as const)),
+  );
+  for (const [mode, { toolCount, error }] of Object.entries(refused)) {
+    assert.equal(toolCount, 0);
+    assert.ok(error, `the refused answer ${mode} fails`);
+    assert.deepEqual(matchingSourceKeys(error), ["error.backend.mcpServerAnswerUnreadable"], mode);
+    assert.match(error, /It wrote: \{.*"protocolVersion"/u, mode);
+    assert.ok(!error.includes(SECRET), `a configured value is masked in ${mode}`);
+    assert.ok(!error.includes("7d2e8b4c6a"), `a configured value with a quote is masked in ${mode}`);
+    assert.ok(!error.includes("\0"), `the text of ${mode} is readable`);
+  }
 
   const startedAt = Date.now();
   const slow = await test("slow");
@@ -278,6 +329,8 @@ try {
     color: color.error,
     hang: hang.error,
     hangSilent: hangSilent.error,
+    hangJsonLog: hangJsonLog.error,
+    refused,
     slow: { ...slow, ms: slowMs },
     containers,
   };

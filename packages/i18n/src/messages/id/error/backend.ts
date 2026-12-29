@@ -370,6 +370,10 @@ export const messages = {
     "Nama header tidak boleh berisi spasi atau simbol seperti : ( ) /. Gunakan nama seperti Authorization, lalu masukkan kunci atau token di Nilai.",
   "error.backend.mcpServerNoAnswer": "Server tidak merespons dalam {seconds} detik.",
   "error.backend.mcpServerNoAnswerWithOutput": "Server tidak merespons dalam {seconds} detik. Pesan server: {detail}",
+  "error.backend.mcpServerSilent":
+    "Server tidak merespons dalam {seconds} detik dan tidak menulis teks kesalahan. Proses mulai pertama bisa lebih lama, jadi uji lagi. Jika gagal lagi, periksa perintah, argumennya, dan variabel lingkungan yang diperlukan. Jika Anda membuat server ini, pastikan server langsung mengirim setiap jawaban dan menerima ID permintaan 0.",
+  "error.backend.mcpServerAnswerUnreadable":
+    "Server merespons, tetapi tidak dalam format MCP, sehingga OpenBot tidak bisa menggunakannya. Perbarui server atau minta bantuan pengembangnya. Jika Anda membuat server ini, kirim setiap jawaban sebagai satu baris teks UTF-8 tanpa byte order mark (BOM), dengan jsonrpc 2.0, ID permintaan, dan tanpa kolom error kosong. Pesan server: {detail}",
   "error.backend.mcpSignInNotAccepted": "Server tidak menerima data masuk tersebut.",
   "error.backend.mcpSignInGrantRefused":
     "Server tidak menerima data masuk. Masuk lagi. Jika masalah berlanjut, pastikan akun Anda berada di situs atau wilayah yang sama dengan aplikasi ini.",

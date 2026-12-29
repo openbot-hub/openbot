@@ -355,6 +355,10 @@ export const messages = defineMessages("error.backend", {
     "Header names cannot contain spaces or symbols such as : ( ) /. Use a name such as Authorization, and put the key or token in Value.",
   "error.backend.mcpServerNoAnswer": "The server did not answer in {seconds} seconds.",
   "error.backend.mcpServerNoAnswerWithOutput": "The server did not answer in {seconds} seconds. It wrote: {detail}",
+  "error.backend.mcpServerSilent":
+    "The server did not answer in {seconds} seconds and wrote no error text. The first start can take longer, so test it again. If it fails again, check the command, its arguments and the environment variables that it needs. If you made the server, make sure that it sends each answer at once and accepts the request ID 0.",
+  "error.backend.mcpServerAnswerUnreadable":
+    "The server answered, but not in the MCP format, so OpenBot cannot use it. Update the server, or ask its developer for help. If you made the server, send each answer as one line of UTF-8 text with no byte order mark (BOM), with jsonrpc 2.0, the ID of the request and no empty error field. It wrote: {detail}",
   "error.backend.mcpSignInNotAccepted": "The server did not accept that sign-in.",
   "error.backend.mcpSignInGrantRefused":
     "The server did not accept the sign-in. Sign in again. If the problem continues, make sure that your account is on the same site or region as this app.",

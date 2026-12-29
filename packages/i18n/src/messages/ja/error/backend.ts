@@ -383,6 +383,10 @@ export const messages = {
     "ヘッダー名にはスペースや : ( ) / などの記号を使えません。Authorization のような名前を使い、キーまたはトークンは「値」に入力してください。",
   "error.backend.mcpServerNoAnswer": "サーバーは {seconds} 秒以内に応答しませんでした。",
   "error.backend.mcpServerNoAnswerWithOutput": "サーバーは {seconds} 秒以内に応答しませんでした。出力: {detail}",
+  "error.backend.mcpServerSilent":
+    "サーバーは {seconds} 秒以内に応答せず、エラーの内容も出力しませんでした。初回の起動には時間がかかることがあるため、もう一度テストしてください。再び失敗する場合は、コマンド、引数、必要な環境変数を確認してください。自分で作成したサーバーの場合は、各応答をすぐに送信し、リクエスト ID 0 を受け付けることを確認してください。",
+  "error.backend.mcpServerAnswerUnreadable":
+    "サーバーは応答しましたが、MCP 形式ではないため、OpenBot はこのサーバーを使用できません。サーバーを更新するか、開発者に問い合わせてください。自分で作成したサーバーの場合は、各応答をバイト順マーク (BOM) なしの UTF-8 テキスト 1 行で送信し、jsonrpc 2.0 とリクエストの ID を含め、空の error フィールドを含めないでください。出力: {detail}",
   "error.backend.mcpSignInNotAccepted": "サーバーはそのサインインを受け付けませんでした。",
   "error.backend.mcpSignInGrantRefused":
     "サーバーがサインインを受け付けませんでした。もう一度サインインしてください。問題が続く場合は、アカウントがこのアプリと同じサイトまたはリージョンにあることを確認してください。",

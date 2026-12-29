@@ -30,7 +30,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { GITHUB_CONNECTOR_MCP_SERVER_ID, hasMcpCredentialHeader, type McpServerConfig } from "@openbot/contracts/ipc";
-import { parseRecord } from "@openbot/contracts/json-value";
+import { parseJsonValue, parseRecord } from "@openbot/contracts/json-value";
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
@@ -69,7 +69,7 @@ import {
   type UsableMcpServer,
   usableMcpServer,
 } from "./mcp-provider-shapes";
-import { redactMcpSecrets, redactMcpValues } from "./mcp-redaction";
+import { mcpSecretValues, redactMcpSecrets, redactMcpValues } from "./mcp-redaction";
 import { forgetLearnedServers } from "./mcp-stdio-lists";
 import { withMicrosoftGraphMcpFetch } from "./microsoft-graph-mcp";
 import { UNTRUSTED_CERTIFICATE_CODES } from "./tls-certificate-errors";
@@ -954,14 +954,16 @@ const explainWithOutputEffect = Effect.fnUntraced(function* (
   const timedOut = failure.cause instanceof McpTimeout ? failure.cause : null;
   if (!(transport instanceof TailedStdioTransport) || !(timedOut || isConnectionClosed(failure.cause)))
     return yield* Effect.fail(failure);
-  const { stderr, stdout, code } = yield* transport.output();
-  if (timedOut) {
-    if (!stderr.output) return yield* Effect.fail(failure);
-    return yield* Effect.fail(new McpProbeFailure({ cause: new McpTimeout(timedOut.timeoutMs, stderr) }));
-  }
+  const { stderr, stdout, refused, code } = yield* transport.output();
+  if (timedOut) return yield* Effect.fail(new McpProbeFailure({ cause: stdioTimeout(timedOut, stderr, refused) }));
   const written = stderr.output ? stderr : stdout;
   return yield* Effect.fail(new McpProbeFailure({ cause: new McpServerExit(written.output, written.cut, code) }));
 });
+
+function stdioTimeout({ timeoutMs }: McpTimeout, stderr: ServerOutput, refused: ServerOutput): McpTimeout {
+  if (refused.output) return new McpAnswerUnreadable(timeoutMs, refused);
+  return stderr.output ? new McpTimeout(timeoutMs, stderr) : new McpSilentServer(timeoutMs);
+}
 
 const MCP_STDERR_SHOWN = 1_000;
 
@@ -1003,6 +1005,25 @@ class OutputTail {
   }
 }
 
+function isAnswer(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(isAnswer);
+  if (!isDynamicRecord(value) || typeof value.method === "string") return false;
+  return "jsonrpc" in value || ("id" in value && ("result" in value || isDynamicRecord(value.error)));
+}
+
+function answerText(line: string): string {
+  const text = line
+    .replaceAll("\0", "")
+    .replace(/^[\uFEFF\uFFFD]+/u, "")
+    .trim();
+  try {
+    const value = parseJsonValue(text);
+    return isAnswer(value) ? JSON.stringify(value) : "";
+  } catch {
+    return "";
+  }
+}
+
 function stopWait(closed: Promise<void>) {
   return Promise.race([closed, new Promise<void>((resolve) => setTimeout(resolve, MCP_STOP_WAIT_MS).unref())]);
 }
@@ -1014,6 +1035,8 @@ class TailedStdioTransport implements Transport {
   readonly #server: StdioServer;
   readonly #stderr = new OutputTail();
   readonly #stdout = new OutputTail();
+  readonly #refused = new OutputTail();
+  readonly #requestIds = new Set<string>();
   readonly #ended: Promise<void>;
   #markEnded: () => void = () => undefined;
   #child: ChildProcess | undefined;
@@ -1091,17 +1114,36 @@ class TailedStdioTransport implements Transport {
       message = deserializeMessage(line);
     } catch (error) {
       if (line.trim()) this.#stdout.keep(`${line}\n`);
+      this.#keepRefused(line);
       this.onerror?.(error instanceof Error ? error : new Error(String(error)));
       return;
     }
     this.#stdout.clear();
+    if (!("method" in message)) {
+      this.#refused.clear();
+      if (!this.#requestIds.has(String(message.id))) this.#keepRefused(line);
+    }
     this.onmessage?.(message);
+  }
+
+  #keepRefused(line: string) {
+    const answer = answerText(line);
+    if (!answer) return;
+    this.#refused.clear();
+    this.#refused.keep(answer);
+  }
+
+  #keepUnendedAnswer() {
+    const pending = this.#pending.toString("utf8");
+    this.#keepRefused(pending);
+    if (!this.#refused.read().output) this.#keepRefused(`${this.#stdout.read().output}\n${pending}`);
   }
 
   send(message: JSONRPCMessage): Promise<void> {
     return new Promise((resolve, reject) => {
       const stdin = this.#child?.stdin;
       if (!stdin) return reject(new Error("Not connected"));
+      if ("method" in message && "id" in message) this.#requestIds.add(String(message.id));
       if (stdin.write(serializeMessage(message))) resolve();
       else stdin.once("drain", resolve);
     });
@@ -1110,13 +1152,22 @@ class TailedStdioTransport implements Transport {
   output() {
     return Effect.promise(() => this.#ended).pipe(
       Effect.timeoutOption(MCP_STDERR_SETTLE_MS),
-      Effect.map(() => ({ stderr: this.#stderr.read(), stdout: this.#stdout.read(), code: this.#exitCode })),
+      Effect.map(() => {
+        this.#keepUnendedAnswer();
+        return {
+          stderr: this.#stderr.read(),
+          stdout: this.#stdout.read(),
+          refused: this.#refused.read(),
+          code: this.#exitCode,
+        };
+      }),
     );
   }
 
   async close() {
     const child = this.#child;
     this.#child = undefined;
+    this.#keepUnendedAnswer();
     this.#pending = Buffer.alloc(0);
     if (!child) return;
     const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
@@ -1478,6 +1529,17 @@ class McpTimeout extends Error {
   }
 }
 
+class McpAnswerUnreadable extends McpTimeout {
+  constructor(
+    timeoutMs: number,
+    readonly answer: ServerOutput,
+  ) {
+    super(timeoutMs);
+  }
+}
+
+class McpSilentServer extends McpTimeout {}
+
 interface ServerOutput {
   readonly output: string;
   readonly cut: boolean;
@@ -1520,7 +1582,8 @@ class McpServerExit extends Error {
 }
 
 function serverOutput(error: ServerOutput, config: McpServerConfig): string {
-  const output = redactMcpSecrets(error.output, config).trim();
+  const escaped = mcpSecretValues([config]).map((value) => JSON.stringify(value).slice(1, -1));
+  const output = redactMcpSecrets(redactMcpValues(error.output, escaped), config).trim();
   if (!error.cut && output.length <= MCP_STDERR_SHOWN) return output;
   return `…${output.slice(-MCP_STDERR_SHOWN).replace(/^[\uDC00-\uDFFF]/u, "")}`;
 }
@@ -1549,6 +1612,10 @@ function describeMcpError(error: unknown, config: McpServerConfig, host = mcpSer
 }
 
 function describeMcpErrorText(error: unknown, config: McpServerConfig, host: string | null): string {
+  if (error instanceof McpAnswerUnreadable)
+    return sourceText("error.backend.mcpServerAnswerUnreadable", { detail: serverOutput(error.answer, config) });
+  if (error instanceof McpSilentServer)
+    return sourceText("error.backend.mcpServerSilent", { seconds: Math.round(error.timeoutMs / 1000) });
   if (error instanceof McpTimeout && error.output)
     return sourceText("error.backend.mcpServerNoAnswerWithOutput", {
       seconds: Math.round(error.timeoutMs / 1000),
