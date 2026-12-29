@@ -102,6 +102,7 @@ import type {
   CodexSubagentParent,
 } from "./attention-registry";
 import type { BrowserUploadTarget } from "./browser-uploads";
+import { USER_APPROVALS_REVIEWER } from "./codex-approvals-reviewer";
 import { CAPACITY_CAUSE, modelAtCapacity, retryNoticeCause } from "./codex-error-cause";
 import { type ContextCompaction, compactsOnRequest } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
@@ -668,6 +669,7 @@ export interface TurnHooks {
   keepRefusedSound(agentId: string, externalThreadId: string): void;
   forgetRefusedInput(agentId: string, externalThreadId: string): void;
   listAgents(): AgentSummary[];
+  approvalsReviewer(client: AgentClient): string;
   redactMcp(text: string): string;
   redactMcpKeepingUnscanned(text: string): string;
   modelTextMask(): ModelTextMask;
@@ -1015,6 +1017,7 @@ export class TurnLifecycle {
   readonly #failedAttempts = new Map<string, string>();
   readonly #lastTurnItems = new Map<string, string>();
   readonly #capacityNotices = new Set<string>();
+  readonly #toldAutoReviewRequired = new Set<string>();
   readonly #retryNotices = new Set<string>();
   readonly #gaveUpRetries = new Map<string, number>();
   readonly #signInRetries = new Set<string>();
@@ -2854,6 +2857,12 @@ export class TurnLifecycle {
     return true;
   }
 
+  #tellAutoReviewRequired(agentId: string): void {
+    if (this.#toldAutoReviewRequired.has(agentId)) return;
+    this.#toldAutoReviewRequired.add(agentId);
+    this.#hooks.emitError("codex_auto_review_required", sourceText("error.backend.codexAutoReviewRequired"), agentId);
+  }
+
   #holdNoAnswer(
     agentId: string,
     threadId: string,
@@ -4170,6 +4179,8 @@ export class TurnLifecycle {
         if (starting) this.#noteGreetingTurn(turnId, [starting.id]);
         this.#hooks.emit({ type: "turn-started", agentId, threadId: publicThreadId, turnId, origin });
         this.#conversation.emitConversation(snapshot, "turn.started", { turnId });
+        if (source.provider === "codex" && this.#hooks.approvalsReviewer(source) !== USER_APPROVALS_REVIEWER)
+          this.#tellAutoReviewRequired(agentId);
         return;
       }
       case "item/started":
