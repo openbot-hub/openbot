@@ -7,7 +7,7 @@ export const messages = {
   "preview.panel.copy": "Dateitext kopieren",
   "preview.panel.openExternally": "Datei extern öffnen",
   "preview.panel.download": "Datei herunterladen",
-  "preview.panel.reveal": "Datei im Finder anzeigen",
+  "preview.panel.reveal": "Datei im Ordner anzeigen",
   "preview.panel.transfer.title": "Download vom Server",
   "preview.panel.transfer.speed": "{size}/s",
   "preview.panel.transfer.timeLeft": "noch {time}",
@@ -26,6 +26,9 @@ export const messages = {
   "preview.tooLarge.title": "Datei zu groß für die Vorschau",
   "preview.tooLarge.description":
     "Die Vorschau endet bei 100 MB. Du kannst diese Datei in ihrer Standardanwendung öffnen.",
+  "preview.tooLarge.pageDescription":
+    "HTML-Seiten werden hier bis {megabytes} MB angezeigt. Öffne die Datei außerhalb von OpenBot, um sie zu sehen.",
+  "preview.opening": "{name} wird geöffnet…",
   "preview.spreadsheet.readFailed": "Diese Tabelle konnte nicht gelesen werden.",
   "preview.spreadsheet.tooLarge":
     "Diese Tabelle ist zu groß für die Vorschau. Öffne die Datei oder lade sie herunter, um alles zu sehen.",
