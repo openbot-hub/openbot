@@ -1397,7 +1397,12 @@ keep their place and stay pinned.
 - **Commands** (`src/client-browser-executor.ts`). CDP 1.3 on any open web tab: it attaches on demand
   and detaches after 30 s with no command. Page
   scripts run in one isolated world per tab, made again after a navigation. `snapshot` keeps a map from
-  each `ref` to its element in that world, where page scripts cannot change it. A command gets `not-found` for a closed tab.
+  each `ref` to its element in that world, where page scripts cannot change it. It also keeps the role and
+  name of the element, without text that a person or agent typed. A command with a `ref` does nothing when they
+  changed, because a list can use one element again for another option. In the next snapshot, an element with the
+  same role and name keeps its `ref`; all others get a number that was not used before. The last number is in
+  `chrome.storage.session`, because the refs of a page stay when Chrome stops the worker.
+  A command gets `not-found` for a closed tab.
   A command on a tab that a script made uses the origin of the page as its address for each approval.
   For `about:blank`, the executor attaches with no group and no overlay and reads `window.origin` in
   the isolated world: `securityOrigin` of the frame tree is empty until the page is written. A page
