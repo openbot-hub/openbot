@@ -1,0 +1,14 @@
+language js(typescript)
+
+// scope: global
+
+or {
+  `fetch: fetch`,
+  `fetch: globalThis.fetch`
+} as $entry where {
+  register_diagnostic(
+    span=$entry,
+    message="Do not pass global fetch unbound in a Cloudflare Worker dependency object. Wrap it as (input, init) => fetch(input, init) to avoid Illegal invocation.",
+    severity="error"
+  )
+}

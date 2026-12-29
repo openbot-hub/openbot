@@ -1,0 +1,157 @@
+import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { describe, expect, it } from "vitest";
+import { withTransaction, withTransactionAsync } from "../src/backend/database/sqlite-transaction";
+
+const repositoryRoot = resolve(import.meta.dirname, "..");
+const BANNED_LINTERS = ["eslint", "prettier", "oxlint", "tslint"] as const;
+const BROKEN_ELECTRON_VERSIONS = new Set(["45.8.1", "45.8.2"]);
+const PROJECT_DOMAIN_RULES = ["noFloatingPromises", "noMisleadingReturnType", "noImportCycles"] as const;
+
+interface PackageJson {
+  readonly scripts?: Readonly<Record<string, string>>;
+  readonly dependencies?: Readonly<Record<string, string>>;
+  readonly devDependencies?: Readonly<Record<string, string>>;
+}
+
+function readJson<T>(relativePath: string): T {
+  return JSON.parse(readFileSync(join(repositoryRoot, relativePath), "utf8"));
+}
+
+function filesUnder(relativeDir: string, extensions: readonly string[]): string[] {
+  const results: string[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(join(repositoryRoot, dir), { withFileTypes: true })) {
+      if (entry.name === "node_modules" || entry.name === "dist" || entry.name === "out") continue;
+      const next = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) walk(next);
+      else if (extensions.some((extension) => entry.name.endsWith(extension))) results.push(next);
+    }
+  };
+  walk(relativeDir);
+  return results;
+}
+
+describe("architecture guardrails", () => {
+  it("keeps Biome as the sole linter and formatter across root and workspaces", () => {
+    const manifests = ["package.json"];
+    for (const parent of ["apps", "packages"]) {
+      for (const entry of readdirSync(join(repositoryRoot, parent), { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const manifestPath = `${parent}/${entry.name}/package.json`;
+        try {
+          readFileSync(join(repositoryRoot, manifestPath), "utf8");
+          manifests.push(manifestPath);
+        } catch {}
+      }
+    }
+
+    const violations: string[] = [];
+    for (const manifestPath of manifests) {
+      const manifest = readJson<PackageJson>(manifestPath);
+      const packages = [...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.devDependencies ?? {})];
+      for (const pkg of packages) {
+        if (
+          BANNED_LINTERS.some(
+            (banned) => pkg === banned || pkg.startsWith(`${banned}-`) || pkg.startsWith(`@${banned}/`),
+          )
+        ) {
+          violations.push(`${manifestPath}: ${pkg}`);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("pins Biome to 2.5.x and keeps project-domain rules out of biome.json", () => {
+    const manifest = readJson<PackageJson>("package.json");
+    const biomeVersion = manifest.devDependencies?.["@biomejs/biome"] ?? "";
+    expect(biomeVersion.startsWith("2.5.")).toBe(true);
+
+    const biomeRaw = readFileSync(join(repositoryRoot, "biome.json"), "utf8");
+    for (const rule of PROJECT_DOMAIN_RULES) {
+      expect(biomeRaw).not.toContain(`"${rule}"`);
+    }
+  });
+
+  it("avoids broken Electron 45.8.1 and 45.8.2 releases", () => {
+    const manifest = readJson<PackageJson>("package.json");
+    const electronVersion = manifest.devDependencies?.electron ?? manifest.dependencies?.electron ?? "";
+    expect(BROKEN_ELECTRON_VERSIONS.has(electronVersion)).toBe(false);
+  });
+
+  it("declares every tokens-light.css variable in tokens.css", () => {
+    const darkVars = new Set(
+      readFileSync(join(repositoryRoot, "packages/brand/src/tokens.css"), "utf8").match(/--openbot-[a-z0-9-]+/g) ?? [],
+    );
+    const lightVars = new Set(
+      readFileSync(join(repositoryRoot, "packages/brand/src/tokens-light.css"), "utf8").match(
+        /--openbot-[a-z0-9-]+/g,
+      ) ?? [],
+    );
+    const missing = [...lightVars].filter((name) => !darkVars.has(name)).sort();
+    expect(missing).toEqual([]);
+  });
+
+  it("keeps features/conversation/styles imports inside conversation.css", () => {
+    const roots = ["src/renderer/src", "packages/ui/src", "apps/auth-api/src"];
+    const violations: string[] = [];
+    for (const root of roots) {
+      for (const file of filesUnder(root, [".ts", ".tsx", ".css"])) {
+        if (file === "packages/ui/src/features/conversation/conversation.css") continue;
+        const text = readFileSync(join(repositoryRoot, file), "utf8");
+        if (
+          text.includes("features/conversation/styles/") ||
+          (file.startsWith("packages/ui/src/features/conversation/") && text.includes("./styles/"))
+        ) {
+          violations.push(file);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("has no case-insensitive path collisions in tracked files", () => {
+    const tracked = execFileSync("git", ["ls-files"], { cwd: repositoryRoot, encoding: "utf8" })
+      .split("\n")
+      .filter(Boolean);
+    const seen = new Map<string, string>();
+    const collisions: string[] = [];
+    for (const file of tracked) {
+      const lowered = file.toLowerCase();
+      const prior = seen.get(lowered);
+      if (prior !== undefined && prior !== file) collisions.push(`${prior} <-> ${file}`);
+      else seen.set(lowered, file);
+    }
+    expect(collisions).toEqual([]);
+  });
+
+  it("rejects nested withTransactionAsync calls", async () => {
+    const db = new DatabaseSync(":memory:");
+    try {
+      let thrown: unknown;
+      withTransaction(db, () => {
+        void withTransactionAsync(db, async () => undefined).catch((error: unknown) => {
+          thrown = error;
+        });
+      });
+      await Promise.resolve();
+      expect(thrown).toBeInstanceOf(Error);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("references only defined package.json scripts in AGENTS.md", () => {
+    const manifest = readJson<PackageJson>("package.json");
+    const defined = new Set(Object.keys(manifest.scripts ?? {}));
+    const agents = readFileSync(join(repositoryRoot, "AGENTS.md"), "utf8");
+    const missing = [...agents.matchAll(/`bun run ([a-z0-9:_-]+)/g)]
+      .map((match) => match[1] ?? "")
+      .filter((name) => !defined.has(name))
+      .sort();
+    expect([...new Set(missing)]).toEqual([]);
+  });
+});
