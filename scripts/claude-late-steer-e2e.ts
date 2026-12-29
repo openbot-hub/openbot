@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { AGENT_PROVIDERS, defaultProviderModel } from "@openbot/contracts/ipc";
+import type { AppServerNotification } from "../src/backend/protocol";
 import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
 import { claudeProgram, claudeTranscript } from "./provider-fakes/claude-program";
 import { idleAgentBrowser as browser } from "./provider-fakes/host";
@@ -104,6 +105,17 @@ const turn = (message) => {
   finish(message, "Done.");
 };`,
 });
+class DelayedStartClient extends ClaudeStandIn {
+  #firstStart?: AppServerNotification;
+
+  protected override passNotification(notification: AppServerNotification): void {
+    if (notification.method === "turn/started") {
+      if (this.#firstStart) super.passNotification(this.#firstStart);
+      else this.#firstStart = notification;
+    }
+    super.passNotification(notification);
+  }
+}
 
 interface StoredAnswer {
   messageId: string;
@@ -111,6 +123,7 @@ interface StoredAnswer {
 }
 
 const report: {
+  starts: string[];
   steerDeliveryId?: string;
   steeredTurnDelivery?: { status: string; turnId: string | null; sender: string; inTurn: boolean };
   steerDeliveryAfter?: { status: string; turnId: string | null };
@@ -121,7 +134,7 @@ const report: {
   steeredTurnDuringCheck?: { shownAfterMs: number; answers: number; status: string };
   passed: boolean;
   error?: string;
-} = { passed: false };
+} = { starts: [], passed: false };
 
 function startService() {
   const database = new OpenBotDatabase(userData);
@@ -135,7 +148,7 @@ function startService() {
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
     busyMessageMode: () => "steer",
     finishCheck: true,
-    clientFactory: (_provider, cli) => new ClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL),
+    clientFactory: (_provider, cli) => new DelayedStartClient(new ClaudeAgentClient(cli), CLAUDE_MODEL),
   });
   let connection: DatabaseSync | null = null;
   const sqlite = () => {
@@ -151,6 +164,8 @@ function startService() {
       )
       .all(threadId, author, text)
       .map((row) => ({ messageId: String(row.message_id), turnId: row.turn_id === null ? null : String(row.turn_id) }));
+  const turnStatus = (turnId: string) =>
+    sqlite().prepare("SELECT status FROM projection_turns WHERE turn_id = ?").get(turnId)?.status;
   const answers = (threadId: string, text: string) => messages(threadId, "assistant", text);
   const shown = (agentId: string, threadId: string) =>
     database
@@ -166,13 +181,16 @@ function startService() {
     connection?.close();
     database.close();
   };
-  return { database, store, mailbox, agents, messages, answers, shown, idle, stop };
+  return { database, store, mailbox, agents, messages, answers, shown, idle, stop, turnStatus };
 }
 
 await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
 let service: ReturnType<typeof startService> | null = startService();
 try {
   const first = service;
+  first.agents.on("event", (event) => {
+    if (event.type === "turn-started") report.starts.push(event.turnId);
+  });
   await runCauseEffect(first.agents.initialize());
   const agent = await runCauseEffect(
     first.agents.createAgent({
@@ -215,6 +233,11 @@ try {
   const ended = first.mailbox.getDelivery(steerDeliveryId)?.delivery;
   report.steerDeliveryAfter = { status: ended?.status ?? "missing", turnId: ended?.turnId ?? null };
   assert.equal(report.steerDeliveryAfter.status, "completed", "The steered turn completes the person's message.");
+  assert.deepEqual(
+    report.starts,
+    [report.live.old[0]?.turnId, steerDeliveryId],
+    "A repeated start after the first turn ended does not reopen it or block the steer.",
+  );
   assert.equal(report.live.steered.length, 1, "The live chat shows the steered answer one time.");
   assert.equal(
     report.live.steered[0]?.turnId,
@@ -272,6 +295,15 @@ try {
   };
   assert.equal(report.steeredTurnDuringCheck.answers, 1, "The message runs one time.");
   assert.equal(report.steeredTurnDuringCheck.status, "completed", "The steered turn completes the message.");
+  assert.equal(first.turnStatus(steerDeliveryId), "completed");
+  first.database.persistConversationChanges({
+    agentId: agent.id,
+    threadId,
+    activeTurnId: steerDeliveryId,
+    changedMessages: [],
+    eventType: "turn.started",
+    detail: { turnId: steerDeliveryId },
+  });
   await first.stop();
   service = null;
 
@@ -283,6 +315,8 @@ try {
     const imported = second.database.providerHistoryImport(sessions[0] ?? "");
     return imported?.state === "complete" && imported.updatedAt >= restartedAt;
   });
+  assert.equal(second.database.readConversationRuntime(agent.id, threadId).activeTurnId, null);
+  assert.equal(second.turnStatus(steerDeliveryId), "completed", "A restart keeps the result of the finished turn.");
   report.afterImport = { old: second.answers(threadId, OLD_ANSWER), steered: second.answers(threadId, STEERED_ANSWER) };
   assert.equal(report.afterImport.old.length, 1, "The running turn's answer is stored one time.");
   assert.equal(report.afterImport.steered.length, 1, "The steered answer is stored one time after the import.");
