@@ -306,7 +306,9 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
       afterTakeover,
     );
     if (!result.challenge) tab.triedCheckOrigin = undefined;
+    else if (result.challenge.answered) tab.triedCheckOrigin = origin;
     tab.untriedCheckOrigin = challenge?.status === "needs-user" && tab.triedCheckOrigin !== origin ? origin : undefined;
+    tab.untriedPicture = detected?.vendor === PICTURE_VENDOR;
     if (challenge) result.snapshot.challenge = challenge;
     else if (tab.httpSignIn || tab.insecureHttpSignIn) {
       result.snapshot.challenge = tab.httpSignIn ? httpSignInChallenge() : insecureHttpSignInChallenge();

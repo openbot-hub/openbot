@@ -715,6 +715,15 @@ async function main(): Promise<void> {
       assert.equal(host.untriedCheckHost(settleTab.id), "127.0.0.1", `A new picture CAPTCHA read as tried: ${path}`);
     }
     recordCases("snapshot-reports-picture-captcha");
+    const typedUsername = await runScript({
+      tabId: settleTab.id,
+      script: 'await type("[name=username]", "person"); await click("[name=password]");',
+    });
+    assert.equal(typedUsername.result.success, true, `The username was not typed: ${toolText(typedUsername.result)}`);
+    assert.equal(host.untriedCheckHost(settleTab.id), "127.0.0.1", "A typed username read as a CAPTCHA try.");
+    await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert.equal(host.untriedCheckHost(settleTab.id), "127.0.0.1", "A typed username read as a CAPTCHA try later.");
+    recordCases("username-is-not-a-picture-captcha-try");
     const typedAnswer = await runScript({ tabId: settleTab.id, script: 'await type("#answer", "wrong");' });
     assert.equal(typedAnswer.result.success, true, `The answer was not typed: ${toolText(typedAnswer.result)}`);
     const answeredPicture = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
@@ -722,6 +731,19 @@ async function main(): Promise<void> {
     await readPage("navigate", { tabId: settleTab.id, url: `${origin}/picture-captcha-marked?again` });
     assert.equal(host.untriedCheckHost(settleTab.id), undefined, "A refused answer made the check read as untried.");
     recordCases("picture-captcha-stays-tried-after-an-answer");
+    await readPage("navigate", { tabId: settleTab.id, url: `${origin}/form` });
+    await readPage("navigate", { tabId: settleTab.id, url: `${origin}/picture-captcha-marked` });
+    assert.equal(host.untriedCheckHost(settleTab.id), "127.0.0.1", "A new picture CAPTCHA read as tried.");
+    const sentAnswer = await runScript({
+      tabId: settleTab.id,
+      script: 'await type("#answer", "wrong", { submit: true });',
+    });
+    assert.equal(sentAnswer.result.success, true, `The answer was not sent: ${toolText(sentAnswer.result)}`);
+    const sentPage = await readPage("snapshot", { tabId: settleTab.id, image: "never", full: true });
+    assert(sentPage.page.url.includes("code=wrong"), `The form was not sent: ${sentPage.page.url}`);
+    assert.equal(sentPage.page.challenge?.status, "needs-user");
+    assert.equal(host.untriedCheckHost(settleTab.id), undefined, "A sent answer read as untried.");
+    recordCases("sent-picture-captcha-answer-is-a-try");
     await readPage("navigate", { tabId: settleTab.id, url: `${origin}/picture-captcha-refused` });
     const refusedAnswer = await runScript({
       tabId: settleTab.id,

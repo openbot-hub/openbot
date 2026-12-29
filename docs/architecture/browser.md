@@ -358,7 +358,8 @@ a username, email or phone number does not count when only the picture says it, 
 puzzle has no answer field. The page must also
 have a password field or be short, so a comment form below an article does not count. Its `next` tells the
 agent to type the characters before it submits the form. While the field has text, the snapshot has no
-`challenge`, but the tab remembers the try, so a refused answer does not show the approval card again. After a
+`challenge`, but the tab remembers the try, so a refused answer does not show the approval card again. Only an
+answer in the CAPTCHA field, or typed text that sends the form, is a try: a typed username is not. After a
 takeover, this check does not read as a site block. It does not stop the wait for a busy page, and the
 snapshot looks for a check again after that wait. Akamai markers also count only
 when they are visible on a short page, because Akamai can leave them, hidden, on the normal page after its

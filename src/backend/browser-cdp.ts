@@ -1530,6 +1530,21 @@ export class BrowserCdpEngine {
     return yield* this.#readSnapshot(context, false);
   });
 
+  #findChallenge(send: SendCommand) {
+    return detectChallenge(
+      this.#contents,
+      send,
+      this.#pageFrames().map((frame) => frame.targetId),
+    );
+  }
+
+  readonly hasPictureAnswer = Effect.fn("BrowserCdp.hasPictureAnswer")(function* (this: BrowserCdpEngine) {
+    const challenge = yield* this.#leaseEffect((send) => this.#findChallenge(send)).pipe(
+      Effect.catch(() => Effect.succeed(null)),
+    );
+    return challenge?.answered === true;
+  });
+
   readonly #readSnapshot = Effect.fn("BrowserCdp.readSnapshot")(function* (
     this: BrowserCdpEngine,
     context: SnapshotContext,
@@ -1557,12 +1572,7 @@ export class BrowserCdpEngine {
             ],
             { concurrency: "unbounded" },
           );
-        const findChallenge = () =>
-          detectChallenge(
-            this.#contents,
-            send,
-            this.#pageFrames().map((frame) => frame.targetId),
-          );
+        const findChallenge = () => this.#findChallenge(send);
         let [metrics, [parsed, focus], challenge, settle] = yield* Effect.all(
           [send("Page.getLayoutMetrics"), collect(), findChallenge(), probeSettle(send)],
           { concurrency: "unbounded" },
