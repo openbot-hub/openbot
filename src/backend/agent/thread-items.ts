@@ -707,7 +707,10 @@ export function mcpSavedKeyAnswer(
 ): { toolName: string; refused: boolean } | null {
   const toolName = savedKeyToolName(provider, item);
   if (toolName === null) return null;
-  if (getString(item, "status") === "completed") return { toolName, refused: false };
+  if (getString(item, "status") === "completed") {
+    const answered = provider === "codex" || Boolean(getString(item, "output")) || item.returnedPicture === true;
+    return answered ? { toolName, refused: false } : null;
+  }
   const refused = provider === "codex" ? codexMcpKeyRefused(item) : claudeMcpKeyRefused(item);
   return refused ? { toolName, refused } : null;
 }
