@@ -1731,6 +1731,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         if (!Array.isArray(rows)) continue;
         const failed = claudeMcpServersWithStatus(rows, "failed").filter((name) => pending.includes(name));
         this.#emitMcpStartFailures(rows, failed);
+        for (const name of claudeMcpServersWithStatus(rows, "connected")) this.#mcpServersLeftDown.delete(name);
         const connecting = claudeMcpServersWithStatus(rows, "pending");
         pending = pending.filter((name) => connecting.includes(name));
       }
@@ -3306,8 +3307,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   ) {
     const query = runtime.query;
     if (names.size === 0 || !query.mcpServerStatus || !query.reconnectMcpServer) return;
-    const deadline = Date.now() + CLAUDE_MCP_START_WAIT_MS;
+    const startedAt = Date.now();
+    const deadline = startedAt + CLAUDE_MCP_START_WAIT_MS;
     const tried = new Set<string>();
+    const withheld = new Set<string>();
     let delay = CLAUDE_MCP_FIRST_RECONNECT_DELAY_MS;
     let nextReconnectAt = 0;
     while (this.#threads.get(runtime.id) === runtime) {
@@ -3317,18 +3320,20 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       );
       if (read === null || (Option.isSome(read) && !Array.isArray(read.value))) return;
       const startup = Option.isSome(read) ? claudeMcpStartup(read.value, names) : null;
-      for (const name of startup?.connected ?? []) this.#mcpServersLeftDown.delete(name);
+      const connected = startup?.connected ?? [];
+      for (const name of connected) this.#mcpServersLeftDown.delete(name);
       const pending = startup?.pending ?? [];
       const failed = (startup?.failed ?? []).filter(
-        (name) => runtime.mcpRecovery?.remote.get(name)?.signInEnded?.() !== true,
+        (name) => !withheld.has(name) && runtime.mcpRecovery?.remote.get(name)?.signInEnded?.() !== true,
       );
       const waits =
         startup === null ||
         failed.some((name) => !tried.has(name)) ||
-        [...pending, ...failed].some((name) => !this.#mcpServersLeftDown.has(name));
+        [...pending, ...failed].some((name) => !this.#mcpServersLeftDown.has(name)) ||
+        (pending.length > 0 && Date.now() - startedAt < CLAUDE_MCP_RECONNECT_TIMEOUT_MS);
       if (!waits || Date.now() >= deadline) {
-        const servers = [...pending, ...failed];
-        for (const name of servers) this.#mcpServersLeftDown.add(name);
+        for (const name of [...pending, ...failed]) this.#mcpServersLeftDown.add(name);
+        const servers = [...new Set([...pending, ...failed, ...tried])].filter((name) => !connected.includes(name));
         if (!startup || servers.length > 0)
           queryLogger.warn("An unattended Claude run starts without some MCP servers.", {
             threadId: runtime.id,
@@ -3345,7 +3350,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         yield* Effect.forEach(
           failed,
           (name) =>
-            providerCall(() => query.reconnectMcpServer?.(name) ?? Promise.resolve()).pipe(
+            Effect.gen({ self: this }, function* () {
+              const recovery = runtime.mcpRecovery;
+              if (recovery && !(yield* this.#keepsMcpAddress(recovery, runtime.config.agentId, name)))
+                return void withheld.add(name);
+              yield* providerCall(() => query.reconnectMcpServer?.(name) ?? Promise.resolve());
+            }).pipe(
               Effect.timeout(Math.max(0, Math.min(CLAUDE_MCP_RECONNECT_TIMEOUT_MS, deadline - Date.now()))),
               Effect.ignore,
             ),

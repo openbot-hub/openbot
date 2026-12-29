@@ -20,8 +20,10 @@ const OUTAGE_MS = 8_000;
 const FULL_WAIT_MS = 30_000;
 const NO_WAIT_MS = 5_000;
 const STOP_AFTER_MS = 3_000;
+const ONE_TRY_MS = 10_000;
+const SLOW_START_MS = 7_000;
 
-type AppState = "ready" | "renewal-fails" | "down" | "silent" | "signed-out";
+type AppState = "ready" | "renewal-fails" | "down" | "silent" | "slow" | "refused" | "signed-out";
 
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-routine-mcp-"));
 const requests: { body: string; at: number }[] = [];
@@ -99,15 +101,21 @@ async function until(what: string, ready: () => boolean, timeoutMs = 60_000) {
 
 async function openApp(name: string, first: AppState) {
   let state = first;
+  let asksForSignIn = false;
+  let appRequests = 0;
   const app = await listenLocally(
     createServer(async (request, response) => {
       const chunks: Buffer[] = [];
       for await (const chunk of request) chunks.push(chunk);
+      appRequests += 1;
       if (state === "down") return void request.socket.destroy();
+      if (state === "refused") return void response.writeHead(403).end();
       if (state === "silent") return;
-      if (state !== "ready") return void response.writeHead(401, { "www-authenticate": "Bearer" }).end();
+      if (state !== "ready" && state !== "slow")
+        return void response.writeHead(401, { "www-authenticate": "Bearer" }).end();
       if (request.method !== "POST") return void response.writeHead(405).end();
       const message = rpcRequest.parse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      if (state === "slow" && message.method === "initialize") await delay(SLOW_START_MS);
       answerMcp(response, message, APP_NAME, [
         { name: "list_events", inputSchema: { type: "object", properties: {} } },
       ]);
@@ -124,7 +132,11 @@ async function openApp(name: string, first: AppState) {
     servers,
     credentials: {
       ...NO_PROVIDER_CREDENTIALS,
-      mcpOAuth: signedInMcpOAuth({ signedIn: () => state !== "signed-out" }),
+      mcpOAuth: signedInMcpOAuth({
+        signedIn: () => state !== "signed-out",
+        hasSignIn: () => first !== "refused",
+        asksForSignIn: () => asksForSignIn,
+      }),
     },
     computerUseMcpServer: () => null,
     logger: createOpenBotLogger("mcp-gateway", () => undefined),
@@ -149,6 +161,10 @@ async function openApp(name: string, first: AppState) {
     setState: (next: AppState) => {
       state = next;
     },
+    askForSignIn: () => {
+      asksForSignIn = true;
+    },
+    requests: () => appRequests,
     recoverAfter: (ms: number) => void setTimeout(() => (state = "ready"), ms),
     close: app.close,
   };
@@ -216,11 +232,19 @@ const staysAway = (state: AppState) =>
     within(waitMs, FULL_WAIT_MS - 1_000, FULL_WAIT_MS + 5_000, "the first run waits 30 s at most");
     assert.equal(await turnHasTool(thread), false, "the run starts without the app");
     const nextWaitMs = await connectMs(await open());
-    within(nextWaitMs, 0, NO_WAIT_MS, "the next run does not wait again");
+    within(nextWaitMs, 0, ONE_TRY_MS + 2_500, "the next run makes one try");
     app.setState("ready");
     const recovered = await open();
     await connectMs(recovered);
     assert.equal(await turnHasTool(recovered), true, "a run after the recovery has the app");
+    if (state === "silent") {
+      app.setState("silent");
+      await connectMs(await open());
+      app.setState("slow");
+      const slow = await open();
+      await connectMs(slow);
+      assert.equal(await turnHasTool(slow), true, "a slow app that was left down gets its one try");
+    }
     app.setState("renewal-fails");
     const again = await open();
     app.recoverAfter(OUTAGE_MS);
@@ -260,6 +284,16 @@ const cases: Record<string, () => Promise<unknown>> = {
     withClient("signed-out", "signed-out", async ({ open, connectMs }) => {
       const waitMs = await connectMs(await open());
       within(waitMs, 0, NO_WAIT_MS, "an ended sign-in adds no wait");
+      return { waitMs };
+    }),
+  "an app that needs a sign-in now": () =>
+    withClient("withheld", "refused", async ({ app, open, connectMs }) => {
+      const thread = await open();
+      app.askForSignIn();
+      const before = app.requests();
+      const waitMs = await connectMs(thread);
+      within(waitMs, 0, NO_WAIT_MS, "the run does not wait for the sign-in");
+      assert.equal(app.requests(), before, "the app gets no unsigned request");
       return { waitMs };
     }),
   "a chat": () =>
