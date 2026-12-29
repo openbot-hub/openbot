@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { isProgressBubbleItemId } from "@openbot/contracts/conversation-narration";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getRecord, getString, isRecord } from "../src/backend/protocol";
@@ -59,6 +60,7 @@ interface Report {
   beforeAnswer?: Finished & { events: string[] };
   wrongTurn?: { refused: string; prompts: number };
   afterTurn?: { refused: string; prompts: number };
+  replyBeforeWork?: Record<string, boolean[]>;
   waitingOnUser?: { refused: string; prompts: number; reply: string; status: string | null };
   refusedByCli?: { refused: string; cliRefusals: number; reply: string; status: string | null };
   oldCli?: { refused: string; prompts: number; status: string | null };
@@ -170,6 +172,7 @@ function steer(
   turnId: string,
   text: string,
   steerDuringCommand = false,
+  fromUser = false,
 ): Promise<string | null> {
   return runCauseEffect(
     client.request(
@@ -179,6 +182,7 @@ function steer(
         expectedTurnId: turnId,
         clientUserMessageId: `delivery-${text}`,
         steerDuringCommand,
+        fromUser,
         input: [{ type: "text", text, text_elements: [] }],
       },
       (value) => getString(value, "turnId"),
@@ -365,6 +369,42 @@ try {
   assert.ok(
     completedItems.every((item) => item.text !== EXPLANATION || item.phase === "final_answer"),
     "The answer before a steer must not also show as a step note.",
+  );
+
+  const shownReplies: Record<string, boolean[]> = {};
+  for (const fromUser of [true, false]) {
+    const { items, stop } = collectCompletedItems(client, thread);
+    const answeredTurn = await startTurn(client, thread, log, "explain");
+    assert.equal(await steer(client, thread, answeredTurn.id, "answer first", false, fromUser), answeredTurn.id);
+    assert.equal((await answeredTurn.done).status, "completed");
+    stop();
+    shownReplies[fromUser ? "user" : "teammate"] = items
+      .filter((item) => item.text === "The release needs one more day.")
+      .map((item) => isProgressBubbleItemId(item.id ?? undefined, "antigravity"));
+  }
+  const { items: twoReplies, stop: stopTwoReplies } = collectCompletedItems(client, thread);
+  const askedTwice = await startTurn(client, thread, log, "explain");
+  const firstReply = new Promise<void>((shown) => {
+    const listener = (notification: AppServerNotification) => {
+      if (getString(notification.params, "delta") !== "The plan is ready.") return;
+      client.off("notification", listener);
+      shown();
+    };
+    client.on("notification", listener);
+  });
+  assert.equal(await steer(client, thread, askedTwice.id, "first question", false, true), askedTwice.id);
+  await firstReply;
+  assert.equal(await steer(client, thread, askedTwice.id, "answer first", false, true), askedTwice.id);
+  assert.equal((await askedTwice.done).status, "completed");
+  stopTwoReplies();
+  shownReplies.secondOfTwo = twoReplies
+    .filter((item) => item.text === "The release needs one more day.")
+    .map((item) => isProgressBubbleItemId(item.id ?? undefined, "antigravity"));
+  report.replyBeforeWork = shownReplies;
+  assert.deepEqual(
+    shownReplies,
+    { user: [true], teammate: [false], secondOfTwo: [true] },
+    "The chat shows a reply that comes before more work only when a user sent the message.",
   );
 
   report.codeBeforeSteer = {};

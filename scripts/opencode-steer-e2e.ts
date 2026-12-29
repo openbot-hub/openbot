@@ -3,7 +3,9 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { agentSteersTurns } from "@openbot/contracts/agent-providers";
+import type { ConversationMessage } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
+import { progressUpdateIds, projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
 import { ModelCatalog } from "../src/backend/agent/model-catalog";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -18,6 +20,29 @@ import {
   waitForEntry,
 } from "./provider-fakes/host";
 import { type RunningTurn, startWork } from "./provider-fakes/running-turn";
+
+const DESKTOP_PROJECTION_MODULE = "../src/renderer/src/app-message-projection";
+const DESKTOP_NARRATION_MODULE = "../src/renderer/src/features/conversation/narration-rows";
+
+interface DesktopRow {
+  kind: string;
+  id: string;
+  body: string;
+}
+
+const { toAgentMessages }: { toAgentMessages(messages: readonly ConversationMessage[]): DesktopRow[] } = await import(
+  DESKTOP_PROJECTION_MODULE
+);
+const {
+  naturalThreadRows,
+}: {
+  naturalThreadRows(
+    messages: readonly DesktopRow[],
+    provider: SteeringProvider,
+    held: () => boolean,
+    showAcpNotes: boolean,
+  ): DesktopRow[];
+} = await import(DESKTOP_NARRATION_MODULE);
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-steer-e2e");
 const TURN_TIMEOUT_MS = 20_000;
@@ -44,12 +69,20 @@ interface ShownReply {
   text: string;
   phase: string | null;
   steersBefore: number;
+  startedAt: number;
+}
+
+interface ShownChat {
+  phone: string[];
+  phoneOutsideSteps: string[];
+  desktop: string[];
 }
 
 interface Report {
   passed: boolean;
   answerAfterSteer?: { status: string | null; replies: ShownReply[] };
   workAfterSteer?: { status: string | null; replies: ShownReply[] };
+  chatAfterSteer?: Record<string, ShownChat | undefined>;
   twoSteers?: { status: string | null; replies: ShownReply[] };
   heldReplyAtSteer?: { status: string | null; replies: ShownReply[] };
   catalog?: { withMethod: CatalogSteering; withoutMethod: CatalogSteering };
@@ -65,15 +98,18 @@ const root = await mkdtemp(join(tmpdir(), "openbot-opencode-steer-e2e-"));
 const report: Report = { passed: false };
 const clients: AgentClient[] = [];
 
+type SteeringProvider = "opencode" | "copilot";
+
 async function open(
   name: string,
   env: Readonly<Record<string, string>>,
   version = "2.3.0",
+  provider: SteeringProvider = "opencode",
 ): Promise<{ client: AgentClient; log: string }> {
-  const executable = join(root, name, "bin", "opencode");
+  const executable = join(root, name, "bin", provider);
   const log = join(root, name, "agent.jsonl");
   await installFakeAgent(executable, "opencode-steer", { FAKE_LOG: log, ...env });
-  const client = requireProviderDriver("opencode").createClient(
+  const client = requireProviderDriver(provider).createClient(
     { executable, version, source: "managed" },
     10_000,
     NO_PROVIDER_CREDENTIALS,
@@ -88,11 +124,18 @@ function steer(
   thread: string,
   turnId: string,
   input: readonly Record<string, string | readonly never[]>[],
+  fromUser = true,
 ): Promise<string | null> {
   return runCauseEffect(
     client.request(
       "turn/steer",
-      { threadId: thread, expectedTurnId: turnId, clientUserMessageId: "delivery-1", input },
+      {
+        threadId: thread,
+        expectedTurnId: turnId,
+        clientUserMessageId: "delivery-1",
+        input,
+        ...(fromUser ? { fromUser } : {}),
+      },
       (value) => getString(value, "turnId"),
     ),
   );
@@ -124,6 +167,7 @@ async function steerDuringReply(
   log: string,
   messages: readonly string[],
   steerAfterMethod?: string,
+  fromUser = true,
 ) {
   const started = new Map<string, number>();
   const completed: { id: string; text: string; phase: string | null }[] = [];
@@ -150,7 +194,7 @@ async function steerDuringReply(
       const item = getRecord(notification.params, "item");
       const id = getString(item, "id");
       if (id && getString(item, "type") === "agentMessage") {
-        if (notification.method === "item/started" && !started.has(id)) started.set(id, events);
+        if (!started.has(id)) started.set(id, events);
         if (notification.method === "item/completed")
           completed.push({ id, text: getString(item, "text") ?? "", phase: getString(item, "phase") });
       }
@@ -184,15 +228,63 @@ async function steerDuringReply(
   const steerTimes: number[] = [];
   for (const [index, message] of messages.entries()) {
     await replyStarted(index + 1);
+    if (index > 0 && steerAfterMethod) await methodSeen("turn/plan/updated");
     steerTimes.push(events);
-    await steer(client, thread, turnId, [{ type: "text", text: message, text_elements: [] }]);
+    await steer(client, thread, turnId, [{ type: "text", text: message, text_elements: [] }], fromUser);
   }
   const status = await done;
   const replies = completed.map((reply) => {
     const at = started.get(reply.id) ?? Number.POSITIVE_INFINITY;
-    return { ...reply, steersBefore: steerTimes.filter((time) => time < at).length };
+    return { ...reply, steersBefore: steerTimes.filter((time) => time < at).length, startedAt: at };
   });
-  return { status, replies };
+  return { status, replies, turnId, steerTimes };
+}
+
+type SteeredTurn = Awaited<ReturnType<typeof steerDuringReply>>;
+
+function shownInChat(
+  { turnId, replies, steerTimes }: SteeredTurn,
+  acpNotes = false,
+  provider: SteeringProvider = "opencode",
+): ShownChat {
+  const at = (event: number) => new Date(event * 1_000).toISOString();
+  const stored: ConversationMessage[] = [
+    { id: turnId, turnId, author: "user", text: "ask", createdAt: at(0), status: "completed" },
+    ...steerTimes.map(
+      (time, index): ConversationMessage => ({
+        id: `steer-${index}`,
+        turnId,
+        author: "user",
+        text: `steer ${index}`,
+        createdAt: at(time + 0.5),
+        status: "completed",
+        steered: true,
+      }),
+    ),
+    ...[...new Map(replies.map((reply) => [reply.id, reply])).values()].map(
+      (reply): ConversationMessage => ({
+        id: reply.id,
+        turnId,
+        author: "assistant",
+        text: reply.text,
+        createdAt: at(reply.startedAt),
+        status: "completed",
+        itemType: reply.phase ?? undefined,
+      }),
+    ),
+  ];
+  const messages = stored.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+  const updates = { provider: () => provider, acpNotes };
+  const bubbles = progressUpdateIds(messages, updates);
+  return {
+    phone: projectChatMessages(messages, null, null, updates).flatMap((row) =>
+      row.kind === "message" ? [row.body] : [],
+    ),
+    phoneOutsideSteps: messages.flatMap(({ id, text }) => (bubbles.has(id) ? [text] : [])),
+    desktop: naturalThreadRows(toAgentMessages(messages), provider, () => false, acpNotes).flatMap((row) =>
+      row.kind === "text" ? [row.body] : [],
+    ),
+  };
 }
 
 async function stop(client: AgentClient, thread: string, turn: RunningTurn): Promise<void> {
@@ -271,6 +363,92 @@ try {
     "When work follows the steer, the reply before it stays a step note and is not the answer of the turn.",
   );
   report.workAfterSteer = workAfterSteer;
+
+  const reply = "answer: switch the branch";
+  const chatOf = async (
+    name: string,
+    env: Readonly<Record<string, string>>,
+    {
+      provider = "opencode",
+      fromUser = true,
+      messages = ["switch the branch"],
+    }: { provider?: SteeringProvider; fromUser?: boolean; messages?: readonly string[] } = {},
+  ) => {
+    const opened = await open(
+      `chat-${name}`,
+      { FAKE_REPLY_IDS: "1", FAKE_WORK_AFTER_STEER: "1", ...env },
+      "2.3.0",
+      provider,
+    );
+    const chatThread = await startThread(opened.client, { cwd: root });
+    const turn = await steerDuringReply(
+      opened.client,
+      chatThread,
+      opened.log,
+      messages,
+      env.FAKE_STEER_AT ? "thread/tokenUsage/updated" : undefined,
+      fromUser,
+    );
+    return shownInChat(turn, false, provider);
+  };
+  const steeredSteps = await Promise.all(
+    (["opencode", "copilot"] as const).flatMap((provider) =>
+      ["tool", "thinking", "text"].flatMap((steerAt) =>
+        (provider === "opencode" ? ["0", "1", "inside"] : ["0", "1"]).map(async (thinks) => {
+          const name = `${provider}-${steerAt}-thinks-${thinks}`;
+          const env = { FAKE_STEER_AT: steerAt, FAKE_THINK_ANSWER: thinks };
+          return [name, await chatOf(name, env, { provider })] as const;
+        }),
+      ),
+    ),
+  );
+  const retried = await chatOf("retried", { FAKE_STEER_AT: "tool", FAKE_RETRY_ANSWER: "1" });
+  const twoMessages = await Promise.all(
+    (["opencode", "copilot"] as const).map((provider) =>
+      chatOf(
+        `${provider}-two-messages`,
+        { FAKE_STEER_AT: "text", FAKE_STEERS_PER_TURN: "2" },
+        { provider, messages: ["the first question", "the second question"] },
+      ),
+    ),
+  );
+  const teammate = await chatOf("teammate", {}, { fromUser: false });
+  const chatAfterSteer = {
+    writing: shownInChat(workAfterSteer),
+    writingWithNotes: shownInChat(workAfterSteer, true),
+    ...Object.fromEntries(steeredSteps),
+    retried,
+    opencodeTwoMessages: twoMessages[0],
+    copilotTwoMessages: twoMessages[1],
+    teammate,
+  };
+  report.chatAfterSteer = chatAfterSteer;
+  const withReply = ["ask", "steer 0", reply, "done"];
+  const onlyReply = { phone: withReply, phoneOutsideSteps: [reply], desktop: withReply };
+  assert.deepEqual(chatAfterSteer.writing, onlyReply, "The chat shows the reply to the steer once.");
+  for (const [name, shown] of steeredSteps)
+    assert.deepEqual(shown, onlyReply, `Only the note that the agent writes after it read the steer shows (${name}).`);
+  assert.deepEqual(retried, onlyReply, "A reply that the model writes again shows once, without its cut attempt.");
+  const twoReplies = ["answer: the first question", "answer: the second question"];
+  const withTwoReplies = ["ask", "steer 0", "steer 1", ...twoReplies, "done"];
+  for (const shown of twoMessages)
+    assert.deepEqual(
+      shown,
+      { phone: withTwoReplies, phoneOutsideSteps: twoReplies, desktop: withTwoReplies },
+      "A second message that comes while the agent thinks about the first gets its own reply.",
+    );
+  const withNotes = ["ask", "Ready.", "steer 0", reply, "done"];
+  assert.deepEqual(chatAfterSteer.writingWithNotes, {
+    phone: withNotes,
+    phoneOutsideSteps: ["Ready.", reply],
+    desktop: withNotes,
+  });
+  const withoutNotes = ["ask", "steer 0", "done"];
+  assert.deepEqual(
+    teammate,
+    { phone: withoutNotes, phoneOutsideSteps: [], desktop: withoutNotes },
+    "The reply to a message that no user sent stays in the steps.",
+  );
 
   const twice = await open("two-steers", { FAKE_REPLY_IDS: "1", FAKE_STEERS_PER_TURN: "2" });
   const twiceThread = await startThread(twice.client, { cwd: root });

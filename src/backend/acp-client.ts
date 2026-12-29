@@ -29,6 +29,7 @@ import {
 import { agentProviderName } from "@openbot/contracts/agent-providers";
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
 import { compareReleases, isVersion, olderVersion } from "@openbot/contracts/cli-version";
+import { acpSteerReplyItemId } from "@openbot/contracts/conversation-narration";
 import {
   AGENT_REASONING_EFFORTS,
   type AgentSessionSettingsSnapshot,
@@ -370,6 +371,8 @@ const ACP_TOOL_IDENTIFIER = /^[\w-]+$/u;
 
 const ACP_STEER_ANSWER_MS = 3_000;
 
+const ACP_STEP_REQUEST_MS = 1_000;
+
 const HTML_COMMENT_START = "<!-- ";
 
 const STREAMED_REPLY_END_UPDATES: ReadonlySet<string> = new Set(["usage_update", "user_message_chunk"]);
@@ -568,6 +571,12 @@ interface AcpTurn {
   leadingThought: LeadingThoughtSplitter;
   steerUndecided: boolean;
   steeredReplyId: string | null;
+  readonly stepTools: Set<string>;
+  stepOpenedAt: number | null;
+  stepMessageId: string | null;
+  nextNoteAnswersSteer: boolean;
+  openNoteAnswersSteer: boolean;
+  nextStepAnswersSteer: boolean;
   replyStreaming: boolean;
   steerCut: "none" | "pending" | "closed";
   readonly heldReplies: ThreadItem[];
@@ -2296,10 +2305,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         if (turnChanged() || (!steer && !turn.answered))
           return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
         turn.quietNoUpdate = false;
-        if (steer) yield* this.#steerSession(steer, thread, turn, getString(params, "clientUserMessageId"), blocks);
-        else
+        const fromUser = isRecord(params) && params.fromUser === true;
+        if (steer) {
+          const sentAt = Date.now();
+          yield* this.#steerSession(steer, thread, turn, getString(params, "clientUserMessageId"), blocks);
+          if (fromUser) expectSteerReply(turn, sentAt);
+        } else
           yield* turn.steerLock.withPermit(
-            this.#steerByPrompt(thread, turn, blocks, isRecord(params) && params.steerDuringCommand === true),
+            this.#steerByPrompt(thread, turn, blocks, isRecord(params) && params.steerDuringCommand === true, fromUser),
           );
         turn.lastActivityAt = Date.now();
         turn.modelRetries = 0;
@@ -4286,6 +4299,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       leadingThought: new LeadingThoughtSplitter(),
       steerUndecided: false,
       steeredReplyId: null,
+      stepTools: new Set(),
+      stepOpenedAt: Date.now(),
+      stepMessageId: null,
+      nextNoteAnswersSteer: false,
+      openNoteAnswersSteer: false,
+      nextStepAnswersSteer: false,
       replyStreaming: false,
       steerCut: "none",
       heldReplies: [],
@@ -5047,6 +5066,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn: AcpTurn,
     prompt: ContentBlock[],
     userSteer: boolean,
+    expectsReply: boolean,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     if (
       thread.activeTurn !== turn ||
@@ -5071,6 +5091,22 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#scope,
       { startImmediately: true },
     );
+    if (expectsReply) {
+      if (this.#flavor.steerByPromptSince === undefined) expectSteerReply(turn, Date.now());
+      else if (!open || Deferred.isDoneUnsafe(open)) turn.nextNoteAnswersSteer = true;
+      else
+        yield* Effect.forkIn(
+          Deferred.await(open).pipe(
+            Effect.andThen(
+              Effect.sync(() => {
+                if (!Deferred.isDoneUnsafe(reply)) turn.nextNoteAnswersSteer = true;
+              }),
+            ),
+          ),
+          this.#scope,
+          { startImmediately: true },
+        );
+    }
     if (this.#flavor.steerByPromptSince === undefined || !open || Deferred.isDoneUnsafe(open)) return;
     turn.steerUndecided = true;
     const first = yield* Effect.raceFirst(
@@ -6062,6 +6098,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (event.failure === null) {
       turn.retrying = "model";
       turn.eventRetries += 1;
+      turn.stepMessageId = null;
       this.#emitTurnProgress(
         thread,
         turn,
@@ -6265,6 +6302,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (STEER_READ_UPDATES.has(update.sessionUpdate))
       for (const [messageId, accepted] of turn.unreadSteers) if (accepted) turn.unreadSteers.delete(messageId);
     if (!SESSION_STATE_UPDATES.has(update.sessionUpdate)) markAnswered(turn);
+    trackStepTools(turn, update);
     const text =
       update.sessionUpdate === "agent_message_chunk" && update.content.type === "text" ? update.content.text : null;
     const attempt = text === null ? null : (this.#flavor.sdkHarness?.retryNotice?.(text) ?? null);
@@ -6391,6 +6429,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         turn.providerError = null;
       }
       const messageId = contentMessageId(update);
+      if (update.content.text && startsStep(turn, messageId, messageId)) this.#endStepBeforeSteerReply(turn);
       const continuesThought = this.#flavor.leadingTaggedThoughts && turn.leadingThought.thinking;
       if (update.content.text && !continuesThought) this.#completeThought(thread, turn);
       if (startsHarnessText(this.#flavor.sdkHarness, received)) this.#settleAnswerMarker(thread, turn);
@@ -6429,6 +6468,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         turn.lastChunkAt = resent || reasoningBlock ? turn.text.length : null;
       }
       if (messageId && (text || !turn.textMessageId)) turn.textMessageId = messageId;
+      if (text && !turn.text) {
+        if (turn.nextNoteAnswersSteer) {
+          turn.itemId = acpSteerReplyItemId(turn.id, turn.messages.length);
+          turn.nextNoteAnswersSteer = false;
+          turn.openNoteAnswersSteer = true;
+        }
+      }
       trackSdkFailure(
         turn,
         this.#flavor.sdkHarness,
@@ -6477,6 +6523,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     if (update.sessionUpdate === "agent_thought_chunk" && update.content.type === "text") {
       if (update.content.text.trim()) turn.reasoned = true;
+      const thoughtOf = contentMessageId(update)?.replace(this.#flavor.thoughtPartIds ?? "", "") ?? null;
+      if (startsStep(turn, thoughtOf, null)) this.#endStepBeforeSteerReply(turn);
       const part = update.content.text ? this.#thoughtPart(update) : null;
       const opensPart = part !== null && turn.thoughtPart !== null && part !== turn.thoughtPart;
       turn.thoughtPart = part ?? turn.thoughtPart;
@@ -6489,6 +6537,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         this.#completeThought(thread, turn);
         this.#completeAnswerBeforeWake(thread, turn);
         this.#completeMessage(thread, turn, "commentary");
+        startStepAfterSteer(turn);
       }
       if (!turn.stepsCountedAtCall.has(update.toolCallId))
         turn.stepsCountedAtCall.set(update.toolCallId, turn.countedSteps);
@@ -6655,6 +6704,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#endMessage(turn);
   }
 
+  #endStepBeforeSteerReply(turn: AcpTurn): void {
+    if (!turn.nextStepAnswersSteer && !turn.openNoteAnswersSteer) return;
+    startStepAfterSteer(turn);
+    if (!turn.text.trim() || turn.sdkFailureAt !== null || this.#settleHeldAnswer(turn)) return;
+    if (turn.textToolCallAt === null) this.#holdReply(turn);
+  }
+
   #closeReplyBeforeSteer(thread: AcpThread, turn: AcpTurn): void {
     this.#completeThought(thread, turn);
     turn.steerCut = "none";
@@ -6727,14 +6783,24 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #closeRetriedAttempt(thread: AcpThread, turn: AcpTurn): void {
     this.#forgetUnshownTools(turn);
     this.#dropCutLeadingThought(thread, turn);
+    turn.stepMessageId = null;
     if (!turn.attemptText) return;
     turn.attemptText = false;
     this.#completeThought(thread, turn);
+    if (turn.openNoteAnswersSteer) this.#moveCutSteerReplyToSteps(thread, turn);
     const cutItemId = turn.itemId;
     this.#completeMessage(thread, turn, "commentary");
     if (turn.messages.some((item) => item.id === cutItemId)) turn.retriedAttemptItemId = cutItemId;
     else this.#showRetryNote(thread, turn);
     turn.repeatedTexts.delete("commentary");
+  }
+
+  #moveCutSteerReplyToSteps(thread: AcpThread, turn: AcpTurn): void {
+    const item = { id: turn.itemId, type: "agentMessage", phase: "commentary", text: "" } satisfies ThreadItem;
+    this.emit("notification", { method: "item/completed", params: { threadId: thread.id, turnId: turn.id, item } });
+    turn.itemId = `${turn.id}:assistant:${turn.messages.length}`;
+    turn.openNoteAnswersSteer = false;
+    turn.nextNoteAnswersSteer = true;
   }
 
   #completeWaitText(thread: AcpThread, turn: AcpTurn): void {
@@ -6882,6 +6948,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #endMessage(turn: AcpTurn): void {
+    if (turn.openNoteAnswersSteer) {
+      const ended = turn.messages.at(-1);
+      if (ended?.id !== turn.itemId || !ended.text?.trim()) turn.nextNoteAnswersSteer = true;
+      turn.openNoteAnswersSteer = false;
+    }
     this.#clearMessage(turn);
     turn.answerPaused = false;
     turn.itemId = `${turn.id}:assistant:${turn.messages.length}`;
@@ -9124,6 +9195,40 @@ function withLeadingThought(item: ThreadItem): ThreadItem[] {
     text: split.thought,
   };
   return [...(split.thought ? [thought] : []), ...(split.answer ? [{ ...item, text: split.answer }] : [])];
+}
+
+function trackStepTools(turn: AcpTurn, update: SessionUpdate): void {
+  if (update.sessionUpdate === "agent_message_chunk" || update.sessionUpdate === "agent_thought_chunk") {
+    turn.stepTools.clear();
+    turn.stepOpenedAt = null;
+    return;
+  }
+  if (update.sessionUpdate !== "tool_call" && update.sessionUpdate !== "tool_call_update") return;
+  if (update.sessionUpdate === "tool_call") turn.stepMessageId = null;
+  if (update.status !== "completed" && update.status !== "failed") {
+    if (update.sessionUpdate === "tool_call") turn.stepTools.add(update.toolCallId);
+    return;
+  }
+  if (turn.stepTools.delete(update.toolCallId) && turn.stepTools.size === 0) turn.stepOpenedAt = Date.now();
+}
+
+function expectSteerReply(turn: AcpTurn, sentAt: number): void {
+  const mayReadNow = turn.stepOpenedAt !== null && sentAt - turn.stepOpenedAt < ACP_STEP_REQUEST_MS;
+  if (turn.stepTools.size > 0 || mayReadNow) turn.nextNoteAnswersSteer = true;
+  if (turn.stepTools.size === 0) turn.nextStepAnswersSteer = true;
+}
+
+function startsStep(turn: AcpTurn, messageId: string | null, textId: string | null): boolean {
+  if (messageId === null) return false;
+  const newStep = turn.stepMessageId !== null && turn.stepMessageId !== messageId;
+  if (newStep || textId !== null) turn.stepMessageId = textId;
+  return newStep;
+}
+
+function startStepAfterSteer(turn: AcpTurn): void {
+  if (!turn.nextStepAnswersSteer) return;
+  turn.nextStepAnswersSteer = false;
+  turn.nextNoteAnswersSteer = true;
 }
 
 function openReplyMessageId(turn: AcpTurn): string | null {

@@ -137,8 +137,14 @@ serveFakeAcpAgent(
           });
           return;
         }
+        if (text === "first question") {
+          open.set(sessionId, request);
+          peer.say(sessionId, "The plan is ready.");
+          return;
+        }
         if (explaining.delete(sessionId)) {
           void afterRelease(process.env.FAKE_AFTER_STEER_RELEASE).then(() => {
+            if (text === "answer first") peer.say(sessionId, "The release needs one more day.");
             peer.update(sessionId, {
               sessionUpdate: "agent_thought_chunk",
               content: { type: "text", text: "Checking the other branch." },

@@ -43,6 +43,12 @@ const ACP_TEXT_BEFORE_STEP_ITEM_ID = /:assistant:\d+$/u;
 
 const TURN_ANSWER_ITEM_ID = /:assistant$/u;
 
+const SHOWN_TEXT_ITEM_ID = /:text:\d+$/u;
+
+export function acpSteerReplyItemId(turnId: string, index: number): string {
+  return `${turnId}:text:${index}`;
+}
+
 export function isProgressBubbleItemId(id: string | undefined, provider: AgentProviderRef | undefined): boolean {
   if (id === undefined || !isNarrationItemId(id, provider) || ACP_TEXT_BEFORE_STEP_ITEM_ID.test(id)) return false;
   return provider === "claude" || !TURN_ANSWER_ITEM_ID.test(id);
@@ -50,6 +56,7 @@ export function isProgressBubbleItemId(id: string | undefined, provider: AgentPr
 
 export function isAcpNoteItemId(id: string | undefined, provider: AgentProviderRef | undefined): boolean {
   if (id === undefined || provider === undefined || provider === "claude") return false;
+  if (provider !== "pi" && SHOWN_TEXT_ITEM_ID.test(id)) return true;
   return ACP_TEXT_BEFORE_STEP_ITEM_ID.test(id) || TURN_ANSWER_ITEM_ID.test(id);
 }
 

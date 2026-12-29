@@ -2885,6 +2885,19 @@ the limit, the message waits in the queue. Before, it failed at once and the mes
 of the whole turn. `scripts/antigravity-steer-e2e.ts`
 checks these paths.
 
+The chat hides the notes that an ACP agent writes between its steps (`<turn>:assistant:<n>`). The reply to a
+message that the user sent during the turn is such a note, so the ACP client gives it the ID
+`<turn>:text:<n>` (`acpSteerReplyItemId`), which each client shows as a progress message (#34847). The steer
+request has `fromUser` only for a message of the user in an agent chat or a side thread, so the reply to a
+teammate, a routine or a channel message stays a note. An agent reads the message at its next model step, not when the step
+that runs accepts it. So the reply is the first note after the running tools end, or, when the model still
+writes a step, the first note after that step (`expectSteerReply`). A step ends with a tool call or, when it calls no
+tool, with a text or a thought that has another message ID (`startsStep`). An agent that sends no message
+IDs gives no sign of that second end, so its reply can stay a note. When a step opened less than
+`ACP_STEP_REQUEST_MS` (1 s) before the steer, OpenBot cannot know which step reads the message, and it shows the
+notes of both. Antigravity ends its open prompt when it takes the message, so there the reply is the first
+note after that end. `scripts/opencode-steer-e2e.ts` and `scripts/antigravity-steer-e2e.ts` check it.
+
 For Gemini with Antigravity CLI 1.6.0 or later, the host loads the OpenBot command hook with
 `--add-dir` from `resources/agent-runtime/antigravity`. The `PreToolUse` hook for `run_command` sets
 only `WaitMsBeforeAsync` to 1000. This lets Antigravity return control after one second while the

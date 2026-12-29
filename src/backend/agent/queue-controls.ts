@@ -360,6 +360,7 @@ export class QueueControls {
           ...((provider === "codex" || provider === "antigravity") && userSteer && note
             ? { steerDuringCommand: true }
             : {}),
+          ...(provider !== "codex" && userSteer ? { fromUser: true } : {}),
           ...(provider === "claude" && busyModeSteer && !userSteer ? { waitsForRunningTools: true } : {}),
           ...(provider === "claude" && this.#hooks.spoken(input.deliveryId) ? { speaksReply: true } : {}),
           input: [
