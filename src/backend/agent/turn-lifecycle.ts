@@ -535,7 +535,7 @@ function shortSafetyReason(reason: string, limit: number): string {
   return sentenceEnd > 0 ? head.slice(0, sentenceEnd + 1) : `${head.slice(0, -1).trimEnd()}…`;
 }
 
-export function userPictures(deliveries: readonly DeliveryContext[]): string[] {
+function userPictures(deliveries: readonly DeliveryContext[]): string[] {
   return deliveries.flatMap(({ delivery, managedAttachments }) =>
     delivery.sender.kind === "user"
       ? managedAttachments.filter((attachment) => attachment.kind === "image").map((attachment) => attachment.path)
@@ -6635,7 +6635,7 @@ export class TurnLifecycle {
       if (status !== "completed" && !refused && running && (silentEnd || stopReason === "user_stop"))
         yield* this.#removeUnansweredPictures(running, turnId, deliveries, {
           stoppedByUser: !silentEnd,
-          runsAgain: runsSilentAgain || runsAgainHere || failedOver || localOutage,
+          runsAgain: runsSilentAgain || runsAgainHere || failedOver,
         });
       const waitsForSignIn =
         status === "failed" &&
@@ -8077,10 +8077,11 @@ export class TurnLifecycle {
   });
 
   #revertTurn(client: AgentClient, threadId: string, turnId: string): Effect.Effect<RevertOutcome> {
+    const removed: RevertOutcome = "removed";
     return client
       .request("thread/revert", { threadId, beforeTurnId: turnId }, decodeRecordResponse, REVERT_TIMEOUT_MS)
       .pipe(
-        Effect.map((): RevertOutcome => "removed"),
+        Effect.as(removed),
         Effect.catch((error): Effect.Effect<RevertOutcome> => {
           logger.warn("A provider did not confirm that it removed a turn.", {
             provider: client.provider,
@@ -8099,7 +8100,7 @@ export class TurnLifecycle {
     { stoppedByUser, runsAgain }: { stoppedByUser: boolean; runsAgain: boolean },
   ) {
     const prompt = start?.removablePrompt;
-    if (!prompt || produced || acted) return;
+    if (!prompt || produced || acted || userPictures(deliveries).length === 0) return;
     if ((yield* this.#revertTurn(client, threadId, turnId)) === "kept") return;
     const steered = deliveries.filter(({ delivery }) => !start.deliveryIds.includes(delivery.id));
     const note = runsAgain

@@ -119,13 +119,7 @@ import {
   isRequestTimeout,
 } from "./thread-items";
 import type { ThreadLifecycle } from "./thread-lifecycle";
-import {
-  type BlockedBackups,
-  type DeliveryStart,
-  turnStoppedNotice,
-  usageLimitBackupsText,
-  userPictures,
-} from "./turn-lifecycle";
+import { type BlockedBackups, type DeliveryStart, turnStoppedNotice, usageLimitBackupsText } from "./turn-lifecycle";
 import { TurnSlots } from "./turn-slots";
 import { UNREAD_REPLIES_IN_TURN, unreadRepliesNote } from "./unread-replies";
 import { type RunAccount, runAccountKey, runAccountOf, type UsageLimitGate } from "./usage-limit-gate";
@@ -1997,14 +1991,7 @@ export class DrainScheduler {
             : undefined;
           const input = yield* drainStep(() => inputForThread(providerThreadId));
           const stopNotes = stopNoteFor(providerThreadId);
-          if (
-            client.provider === "codex" &&
-            !reminder &&
-            !channelDelivery &&
-            !messagingDelivery &&
-            !ownSession &&
-            userPictures(batch).length > 0
-          ) {
+          if (client.provider === "codex" && !reminder && !channelDelivery && !messagingDelivery && !ownSession) {
             const handoff = sentHandoffs.get(providerThreadId);
             const text = input.flatMap((item) => (item.type === "text" ? [item.text] : [])).join("\n\n");
             deliveryStart.removablePrompt = {

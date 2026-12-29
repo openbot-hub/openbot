@@ -466,7 +466,7 @@ try {
     });
     if (steered) {
       const steersBefore = requestCount("turn/steer");
-      await send(steered, pictures);
+      await send(steered, [picture]);
       await waitFor(`${name} to get the second message`, () => requestCount("turn/steer") > steersBefore);
     }
     const prompt = lastPrompt();
@@ -515,6 +515,14 @@ try {
   await nextPrompt("the message after a kept picture", [], [REMOVED]);
   await stopTurn("a stopped text message", "Read CRANE.", { control: { revert: true }, pictures: [], reverts: 0 });
   await nextPrompt("the message after a stopped text", [], [REMOVED]);
+
+  await stopTurn("a stopped text message with a later picture", "Read ROBIN.", {
+    control: { revert: true },
+    pictures: [],
+    steered: "Read FINCH.",
+    reverts: 1,
+  });
+  await nextPrompt("the message after a later picture", [REMOVED, "Read ROBIN.", "Read FINCH.", "receipt.png"], []);
 
   const history = await stopTurn("a stopped picture with the chat history", "Read SWAN.", {
     ...removed,
