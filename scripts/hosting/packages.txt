@@ -2,6 +2,7 @@
 # openbot-hosted-update installs the list of a new release before that release starts.
 # The server: AppArmor, D-Bus, the keyring and a virtual display.
 apparmor
+bzip2
 ca-certificates
 curl
 dbus
@@ -10,6 +11,7 @@ gnome-keyring
 iproute2
 libsecret-1-0
 openssl
+tzdata-legacy
 x11-utils
 # xsetroot: an arrow pointer on the agent display, in place of the default "×".
 x11-xserver-utils

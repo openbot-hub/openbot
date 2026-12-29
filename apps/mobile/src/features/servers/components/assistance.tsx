@@ -18,23 +18,27 @@ import {
   editedAssistance,
   type FollowUpGroup,
   followUpDateFormat,
+  followUpSnoozeText,
   formatAlertHour,
   frequencyLabel,
+  needsPrimaryAgent,
   offerLabel,
   primarySelection,
+  proposedPrimarySelection,
   unavailableReason,
 } from "@openbot/team-client/follow-ups";
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useUniwind } from "uniwind";
 import { EditableDraft, FollowUpEvidence } from "@/features/servers/components/follow-up-draft";
+import { AttentionSettings } from "@/features/servers/components/follow-up-extras";
 import { FollowUpToggle, ReloadSettings, useFinish } from "@/features/servers/components/follow-up-forms";
 import { MenuButton } from "@/features/servers/components/menu-button";
 import { ProactivityArt } from "@/features/servers/components/proactivity-art";
 import { ServerAvatar } from "@/features/servers/components/server-avatar";
-import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
+import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailableView } from "@/features/servers/components/server-unavailable-view";
 import {
   type FollowUpsScreenState,
@@ -62,39 +66,42 @@ export function AlertHours({ state }: { state: PersonalFollowUps }) {
   const { theme } = useUniwind();
   const { preferences, pending, save } = state;
   return (
-    <SettingsSection footer={preferences.alerts ? preferences.timezone : t("followUps.silent")}>
-      <FollowUpToggle
-        label={t("followUps.alerts")}
-        disabled={pending}
-        value={preferences.alerts}
-        onChange={(alerts) => void save({ ...preferences, alerts })}
-      />
-      {preferences.alerts
-        ? (["startHour", "endHour"] as const).map((field) => {
-            const label = t(field === "startHour" ? "followUps.contactFrom" : "followUps.contactTo");
-            const hours = alertHours.filter((hour) =>
-              field === "startHour" ? hour < preferences.endHour : hour > preferences.startHour,
-            );
-            return (
-              <SettingsRow
-                key={field}
-                trailing={
-                  <SettingsPicker
-                    label={label}
-                    value={preferences[field]}
-                    dark={theme === "dark"}
-                    enabled={!pending}
-                    options={hours.map((value) => ({ value, label: formatAlertHour(value, format) }))}
-                    onChange={(value: number) => void save({ ...preferences, [field]: value })}
-                  />
-                }
-              >
-                <Typography.Paragraph>{label}</Typography.Paragraph>
-              </SettingsRow>
-            );
-          })
-        : null}
-    </SettingsSection>
+    <>
+      <SettingsSection footer={preferences.alerts ? preferences.timezone : t("followUps.silent")}>
+        <FollowUpToggle
+          label={t("followUps.alerts")}
+          disabled={pending}
+          value={preferences.alerts}
+          onChange={(alerts) => void save({ ...preferences, alerts })}
+        />
+        {preferences.alerts
+          ? (["startHour", "endHour"] as const).map((field) => {
+              const label = t(field === "startHour" ? "followUps.contactFrom" : "followUps.contactTo");
+              const hours = alertHours.filter((hour) =>
+                field === "startHour" ? hour < preferences.endHour : hour > preferences.startHour,
+              );
+              return (
+                <SettingsRow
+                  key={field}
+                  trailing={
+                    <SettingsPicker
+                      label={label}
+                      value={preferences[field]}
+                      dark={theme === "dark"}
+                      enabled={!pending}
+                      options={hours.map((value) => ({ value, label: formatAlertHour(value, format) }))}
+                      onChange={(value: number) => void save({ ...preferences, [field]: value })}
+                    />
+                  }
+                >
+                  <Typography.Paragraph>{label}</Typography.Paragraph>
+                </SettingsRow>
+              );
+            })
+          : null}
+      </SettingsSection>
+      <AttentionSettings state={state} />
+    </>
   );
 }
 
@@ -110,6 +117,7 @@ export function primaryAgentSummary(
   t: MobileText["t"],
   format: MobileText["format"],
 ) {
+  if (groups.some(needsPrimaryAgent)) return t("followUps.selectAgain");
   if (groups.some((group) => !group.assistance)) return undefined;
   const chosen = groups.filter((group) => group.assistance?.settings.agentId);
   if (!chosen.length) return t("followUps.off");
@@ -139,7 +147,8 @@ export function PrimaryAgentList() {
                 <Typography.Paragraph>{name}</Typography.Paragraph>
               </SettingsRow>
             );
-          const chosen = assistance?.settings.agentId ? "followUps.agent" : "followUps.off";
+          const unset = needsPrimaryAgent(group) ? "followUps.selectAgain" : "followUps.off";
+          const chosen = assistance?.settings.agentId ? "followUps.agent" : unset;
           return (
             <SettingsRow
               key={id}
@@ -169,16 +178,7 @@ export function AssistanceSettingsPage(props: FollowUpsScreenState) {
   if (query.isError || !query.data)
     return (
       <SettingsContent>
-        {query.isError ? (
-          <ServerLoadFailedView
-            title={t("error.agent.followUpsRead")}
-            error={query.error}
-            retrying={query.isFetching}
-            onRetry={() => void query.refetch()}
-          />
-        ) : (
-          <SettingsNote>{t("common.loading")}</SettingsNote>
-        )}
+        <ServerQueryState title={t("error.agent.followUpsRead")} loading={t("common.loading")} query={query} />
       </SettingsContent>
     );
   if (account) {
@@ -261,11 +261,22 @@ function SharedLimit({
   );
 }
 
+function proposedDraft(data: AssistanceSnapshot, agentId: string | undefined): AssistanceDraft | null {
+  const selection = agentId ? proposedPrimarySelection(data, agentId) : null;
+  if (!selection) return null;
+  const draft = assistanceDraft(data);
+  return { ...draft, settings: { ...draft.settings, ...selection } };
+}
+
 function PrimaryForm({ data, snapshot, agents, serverName, serverId, assistance, pending, failure, clear }: Page) {
   const { t, format } = useText();
   const { theme } = useUniwind();
   const dark = theme === "dark";
-  const [edit, setEdit] = useState<AssistanceDraft | null>(null);
+  const { agentId } = useLocalSearchParams<{ agentId?: string }>();
+  const [edit, setEdit] = useState<AssistanceDraft | null>(() => proposedDraft(data, agentId));
+  useEffect(() => {
+    if (agentId) router.setParams({ agentId: undefined });
+  }, [agentId]);
   const [expanded, setExpanded] = useState(false);
   const initial = assistanceDraft(data);
   const draft = edit ?? initial;
@@ -412,7 +423,7 @@ function PrimaryForm({ data, snapshot, agents, serverName, serverId, assistance,
       ) : null}
       <SettingsSection>
         <SettingsRow
-          disabled={disabled || dirty}
+          disabled={disabled}
           onPress={() => router.push({ pathname: "/settings/proactivity-sources", params: { serverId } })}
         >
           <Typography.Paragraph>{t("followUps.sources")}</Typography.Paragraph>
@@ -567,7 +578,7 @@ function Offer({
           <View className="min-w-0 flex-1">
             <Typography.Paragraph weight="semibold">{t(offerLabel[offer.kind])}</Typography.Paragraph>
             <Typography.Paragraph type="body-xs" className="text-grouped-secondary">
-              {[serverName, offer.laterUntil ? t("followUps.snoozed", { time: date(offer.laterUntil) }) : null]
+              {[serverName, offer.laterUntil ? followUpSnoozeText(offer.laterUntil, timezone, t, format) : null]
                 .filter(Boolean)
                 .join(" · ")}
             </Typography.Paragraph>

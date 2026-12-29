@@ -3,6 +3,22 @@ import type { messages as source } from "../../en/error/mcp";
 
 export const messages = {
   "error.mcp.publicAddressUnavailable": "O endereço HTTPS público não está pronto. Tente novamente em um minuto.",
+  "error.mcp.linkOwner":
+    "Não foi possível vincular estes servidores. Verifique se ambos estão publicados na mesma conta de proprietário.",
+  "error.mcp.linkCheckFailed":
+    "O OpenBot não conseguiu verificar as contas dos servidores. Tente novamente mais tarde.",
+  "error.mcp.linkUnavailable":
+    "Este servidor não pode ser vinculado a outros servidores. Publique-o primeiro na sua conta.",
+  "error.mcp.linkUnpublished":
+    "{name} não pode ser vinculado a outros servidores. No computador desse servidor, abra Configurações de servidor > Membros e ative “Tornar este servidor público”.",
+  "error.mcp.linkCallNotSent":
+    "A chamada não foi executada porque este servidor não conseguiu se conectar ao servidor vinculado. É seguro tentar novamente. Se isso continuar, verifique se o outro servidor está on-line e ainda vinculado em “Server links”.",
+  "error.mcp.linkCallUnconfirmed":
+    "A resposta do servidor vinculado não chegou. A ação pode ter sido concluída. Verifique primeiro o resultado. Se ela não foi executada, repita a chamada com o mesmo requestId.",
+  "error.mcp.linkCallUnlinked":
+    "A chamada não foi executada porque o outro servidor não está mais vinculado a este servidor. Uma pessoa pode ativar o vínculo novamente em “Server links”.",
+  "error.mcp.linkDataTooLarge":
+    "A solicitação ou a resposta é grande demais para um vínculo entre servidores. Envie ou leia menos dados em cada chamada. Se a chamada fizer uma alteração, verifique primeiro o resultado.",
   "error.mcp.redirectByName": "Não é possível acessar este endereço pelo nome.",
   "error.mcp.redirectNotSignIn": "Este endereço não faz parte de um login.",
   "error.mcp.redirectRefused": "O login foi recusado. Volte ao OpenBot e tente novamente.",

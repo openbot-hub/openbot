@@ -34,7 +34,7 @@ and state which default you set aside. Do not argue by citing this file.
   it, and CI refuses a minimum that is less than 60 days old. Decided by the developer on 2026-11-17
   (plan 011).
 - **Keep the renderer-to-main trust boundary:** Electron sandboxing, context isolation, navigation
-  policy, IPC sender validation, and their tests. Coding agents already have `danger-full-access`.
+  policy, IPC sender validation, and their tests. Coding agents already have full access by default.
 - **Redact secrets** on every log, export, and send path, including diagnostics and analytics.
   Exception: an agent's chat-app post (`redactPostText`) masks known key formats and a saved secret
   only as a whole token, not inside a word, an email address or a domain, and not labeled passwords
@@ -49,7 +49,16 @@ and state which default you set aside. Do not argue by citing this file.
   of an agent in the chat masks the values of its app servers (setting, header and address query
   values) only as whole tokens, not inside a word, an email address or a domain (`wholeTokenMask`).
   Logs, exports and the other send paths still mask them everywhere. Decided by the developer on
-  2026-12-16.
+  2026-12-16. A saved value of fewer than 4 characters is not masked on any path, because it hides
+  ordinary numbers and words (`MIN_SHORT_SECRET_LENGTH`). The rules for labeled passwords and key
+  formats still apply to it. Decided by the developer on 2026-12-28. The password of a Vault login is
+  masked only after OpenBot fills it, or types it in a page and saves it, until the app stops
+  (`VaultService`). The checks before an agent or a game is published still find the password of every
+  saved login (`containsSecret`, `containsPostSecret`). Vault API keys, card numbers and two-step keys
+  are masked from the start. A saved value of 4 to 7 digits, with no other characters, is masked only
+  next to a label such as `PIN` or `password` (`NUMBER_LABEL`), on all paths. The publish checks find it
+  without a label, and a filled one-time code is masked without a label. Decided by the developer on
+  2026-12-28.
 - **Keep PolyForm Noncommercial 1.0.0.** Do not add incompatible dependencies or relicense files.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md#security-sensitive-changes) when a change touches the trust
@@ -101,6 +110,19 @@ adding a module or moving ownership between workspaces.
   joined server (`src/main/remote-picture-cache.ts`,
   `src/renderer/src/features/web-client/web-agent-pictures.ts`), so the saved workspace shows the agent
   pictures while the host is offline. Sign-out, server removal and the end of access delete it.
+  It also keeps the messages that wait for an offline server or a lost connection, with their text and
+  the names and IDs of their attachments
+  (`src/renderer/src/features/conversation/stores/pending-send-storage.ts`), and the last time that each
+  joined server was online (`src/renderer/src/features/servers/server-last-online.ts`). A message is
+  deleted when it is sent, edited or removed. Sign-out, server removal and the sign-in of another account
+  delete the messages, but the desktop app keeps the messages of each saved account
+  (`src/main/saved-accounts.ts`); sign-out deletes the times. When the session of the desktop app
+  expires, the messages stay until the same account signs in again. Decided by the developer on 2026-12-24.
+  It also keeps the state of the first-morning offer (`openbot:first-morning`,
+  `src/renderer/src/features/first-morning/first-morning-store.ts`): the account, server, agent and
+  routine IDs, the times and, until the user answers, the text of the task. An offer older than 7 days and
+  a routine accepted more than 14 days ago are deleted at the next start. Sign-out and server removal
+  delete it too.
   It also keeps one drawing of the last OpenBot window for the start animation
   (`src/renderer/src/features/window/startup-window-store.ts`): positions and sizes, the server ID and
   small agent and server pictures, with no text. Sign-out and server removal delete it.
@@ -119,6 +141,8 @@ adding a module or moving ownership between workspaces.
   with the refresh command of each widget, and their pictures in `custom-widgets/`, and is the source of truth. With the app lock on, the widgets keep no widget data. Sign-out and
   session expiry delete it, server removal removes the data of that server, and widget removal
   removes that widget. Decided by the developer on 2026-12-15.
+  Android also keeps the choice of each placed widget (server ID and widget ID) in the app storage.
+  Sign-out, server removal and widget removal delete it.
 - Cloudflare holds accounts, avatars, host configuration, memberships, invitations, and logical
   sessions; it does not hold chats, files, or commands. It also holds the signed JavaScript bundles
   of mobile over-the-air updates (`apps/mobile-updates`), which are public code and have no user data.
@@ -140,6 +164,11 @@ adding a module or moving ownership between workspaces.
   through in transit only, and keeps only the wallet ID, its owner and its creation time in D1. It
   also keeps the request ID of each wallet action with its owner and time for 30 days, and a
   reservation for each wallet that is being made for 5 minutes.
+  Exception: an App Studio app that the user shares by link can have live data in the Durable Objects
+  of the site router (`apps/site-router/src/live-site.ts`, `live-room.ts`): shared values, scores,
+  game rooms, and survey answers that the page encrypts for the host. The host collects the answers
+  and Cloudflare then deletes them. **Stop sharing** and the end of the link delete the live data.
+  Decided by the developer on 2026-12-28.
 - The user's SQLite database is the source of truth, not a remote cache.
 - Agents keep their workspace, thread, and identity across provider switches and restarts.
   Do not reset an agent to simplify state.
@@ -263,6 +292,8 @@ as a routine completion or PR step.
    Use `bun run test:changed` by default: it runs, on one worker, only the desktop and mobile test
    files that import a file you changed since `origin/main`. Use `bun run test:related -- <source>`
    for the tests of named source files, and `bun run test:desktop -- <path>` for one test file.
+   Tests, E2E scripts and builds wait for a free [work slot](docs/development-checks.md#work-slots)
+   that all worktrees share. A wait is normal: do not start the command again.
 3. To check types, run one project for the code you changed, one at a time:
    `bun run typecheck:node` (`src/main`, `src/backend`, `src/preload`, `scripts`),
    `bun run typecheck:renderer` (`src/renderer`, `packages/ui`), or the `typecheck` script of the
@@ -274,7 +305,7 @@ as a routine completion or PR step.
    scan the whole project; CI runs them from `biome.full.json`.
 5. The pre-commit hook (`.githooks/pre-commit`) runs `check:staged` (and `check:ci-shards --fix`
    when `.github/workflows/ci.yml` is staged), `check:ui`, and
-   `scripts/staged-typecheck.ts` when the commit stages code. The script runs, one at a time, only
+   `scripts/staged-typecheck.ts` when the commit stages code. The script runs, two at a time, only
    the `typecheck:*` projects that can see a staged file; a root `package.json`, `tsconfig*.json` or
    `bun.lock` selects all of them. `--dry-run [<path>...]` shows the selection. This is the only
    exception to rule 3. Do not run these checks by hand, and do not bypass the hook with
@@ -381,6 +412,15 @@ Decided by the developer on 2026-12-19.
 
 ### Local processes
 
+- Search the repository with `rg -n -j1 <pattern> <paths>`, not `grep -r`. It skips the files that
+  git ignores and uses about 10 times less CPU. Add `--hidden` for folders such as `.github`. When
+  `rg` is not available, use `git grep -n`. Use `grep` for files that git ignores, such as logs, and
+  name the narrowest folder.
+- Quote each glob, as in `rg -g '*.test.ts'`: zsh stops a command when a glob has no match.
+- Do not wait with `sleep` or a poll loop. For the dev stack or Storybook, run `bun run dev:wait`.
+  Start other long commands in the background and let the harness tell you when they end.
+- Write the output of a long check to a file in `.openbot-build/` and read the part that you need.
+  Do not run a check again only to see more of its output.
 - `bun run dev:seed --dry-run` is read-only.
 - Never kill by process pattern, such as `pkill -f electron` or `pkill -f bun`. `bun run dev:stop`
   stops only this worktree's stack; name another one with `--pid=<supervisor pid>` or `--all`.
@@ -444,6 +484,10 @@ risks since the last release.
   `scripts/*-e2e.ts` or `scripts/*-smoke.ts`) that drives the real app, process or service. At the
   end, it writes a verifiable and repeatable artifact, such as a JSON report or a screenshot under
   `.openbot-build/`.
+- Commit a new E2E script only for a protected area or a core flow that no script covers. The
+  protected areas are user data, money, access, secret redaction and released wire contracts. For
+  all other changes, add a case to an existing script. If no script fits, do a one-time check and put
+  its result in the PR, but do not commit the check.
 - CI runs only the crucial paths: the static checks, the vitest files of the protected areas, the
   Team API wire contract, one smoke test for each surface, provider conformance, and the core
   account service tests ([check coverage](docs/development-checks.md#check-coverage)). Do not add

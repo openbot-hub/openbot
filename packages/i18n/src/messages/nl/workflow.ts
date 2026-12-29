@@ -69,6 +69,7 @@ export const messages = {
   "workflow.node.stop": "Stoppen",
   "workflow.node.retry": "Opnieuw",
   "workflow.node.failed": "Mislukt",
+  "workflow.node.failedAttempt": "Mislukt · poging {attempt}",
   "workflow.node.runTime": "{seconds} s",
   "workflow.node.name": "Stapnaam",
   "workflow.node.stepsDone": { one: "{count} stap klaar", other: "{count} stappen klaar" },
@@ -78,6 +79,10 @@ export const messages = {
   "workflow.node.result.title": "Resultaat",
   "workflow.node.result.copy": "Resultaat kopiëren",
   "workflow.node.result.empty": "Geen uitvoer",
+  "workflow.node.startWait.retry": "{provider} is niet gestart. OpenBot probeert het om {time} opnieuw.",
+  "workflow.node.startWait.notReady":
+    "{provider} is niet klaar voor gebruik. Deze stap start zodra {provider} klaar is. Open Aanbieders op de computer waarop OpenBot draait om dit te controleren.",
+  "workflow.node.result.inputShortened": "De invoer was te lang. Deze stap kreeg niet alles.",
   "workflow.node.result.yes": "Ja",
   "workflow.node.result.no": "Nee",
   "workflow.node.result.list": "Resultaten",
@@ -108,6 +113,7 @@ export const messages = {
   "workflow.agent.run": "Stap uitvoeren",
   "workflow.agent.task": "Taak",
   "workflow.agent.taskPlaceholder": "Vertel de agent wat hij moet doen",
+  "workflow.agent.runInThread": "Uitvoeren in een aparte thread",
   "workflow.agent.pill": "Agent: {name}",
   "workflow.agent.choose": "Kies agent",
   "workflow.agent.removed": "Agent verwijderd",
@@ -388,7 +394,7 @@ export const messages = {
   "workflow.github.event.issue.closed": "Issue gesloten",
   "workflow.github.event.issue.labeled": "Issue gelabeld",
   "workflow.github.event.pr.opened": "Pull request geopend",
-  "workflow.github.event.pr.updated": "Nieuwe commits",
+  "workflow.github.event.pr.updated": "Pull request-commits",
   "workflow.github.event.pr.reviewRequested": "Review gevraagd",
   "workflow.github.event.pr.reviewSubmitted": "Review ingediend",
   "workflow.github.event.pr.checksFailed": "Checks mislukt",
@@ -414,6 +420,11 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot kan {repository} niet zien op GitHub.",
   "workflow.github.alert.readOnly": "OpenBot kan issues en pull requests in {repository} niet wijzigen.",
   "workflow.github.alert.eventsOff": "GitHub stuurt nog geen events van {repository}.",
+  "workflow.github.alert.hostRemoved": "Deze OpenBot is uit je account verwijderd en ontvangt geen GitHub-events.",
+  "workflow.github.alert.reconnecting":
+    "Er komen nu geen events van {repository}. OpenBot probeert opnieuw te verbinden.",
+  "workflow.github.alert.notReceiving":
+    "OpenBot ontvangt nu geen events van {repository}. Nieuwe events starten geen runs tot de verbinding terug is.",
   "workflow.github.alert.noEvent":
     "De trigger is geen GitHub-event. Kies een repository en neem het nummer uit de invoer.",
   "workflow.github.alert.pullRequestOnly": "{action} werkt alleen bij pull requests. De trigger start bij issues.",
@@ -519,6 +530,8 @@ export const messages = {
   "workflow.canvas.label": "Workflowcanvas: {name}",
   "workflow.canvas.untitled": "Naamloze workflow",
   "workflow.canvas.opening": "Workflow openen…",
+  "workflow.canvas.failed.title": "Deze workflow kon niet worden geopend",
+  "workflow.canvas.failed.open": "{name} openen",
   "workflow.canvas.updating": "Bijwerken…",
   "workflow.canvas.copyOf": "{name} kopie",
   "workflow.canvas.step": "Stap",
@@ -664,6 +677,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "Annuleren",
   "workflow.runs.stopRun": "{item} stoppen",
   "workflow.runs.retryRun": "{item} opnieuw proberen",
+  "workflow.runs.retriedAt": "Opnieuw · {time}",
   "workflow.runs.removeQueued": "{item} verwijderen",
   "workflow.runs.next": "Volgende",
   "workflow.runs.stopped": "Gestopt",
@@ -775,6 +789,8 @@ export const messages = {
   "workflow.builder.change.linked": "Verbonden",
   "workflow.page.failed": "OpenBot kan dit niet doen. Probeer het opnieuw.",
   "workflow.page.needsNewerApp":
-    "Deze workflow heeft stappen uit een nieuwere OpenBot. Werk OpenBot bij om hem te wijzigen.",
+    "Deze workflow heeft stappen uit een nieuwere OpenBot. Werk de OpenBot-app op deze computer bij om hem te wijzigen.",
+  "workflow.page.needsReload":
+    "Deze workflow heeft stappen uit een nieuwere OpenBot. Laad deze pagina opnieuw om hem te wijzigen.",
   "workflow.page.manageOnly": "Om deze workflow te wijzigen, heb je “Kan beheren” nodig voor elk van de agents ervan.",
 } as const satisfies PartialTranslation<typeof source>;

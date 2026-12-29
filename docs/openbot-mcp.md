@@ -16,15 +16,18 @@ profile can also read local credentials.
 1. On desktop or web, open **Server Settings → MCP access → New connection** as the owner or an admin.
    Give each client a different name. All eligible agents start selected. Clear **Select all**
    to choose individual agents. If more than 100 agents qualify, select up to 100 manually.
-   Agents added later need separate access. Choose permissions. **More options** shows the
-   other permissions. Selected permissions stay visible when you collapse the list.
-2. Select the workflows, routines, channels, Library folders or dashboard cards to share.
+   Agents added later need separate access. Choose permissions. **Channels, routines and
+   more** shows the other permissions, and the OAuth redirect field when you set up your own HTTPS
+   origin. Selected permissions stay visible when you collapse the list.
+2. Select the workflows, routines, channels, Library folders or dashboard cards to share. Each list
+   shows after you select its permission, such as **Channels**.
    Select all agents that the resource uses. When the resource ID field appears, enter exact IDs,
    separated by commas. Use table names for tables, customer IDs for CRM and member IDs for
    team administration. A blank list gives no access to resources that require an ID.
-3. For a client on another computer, select **Use the public HTTPS address for this key**. On an
-   OpenBot Cloud server this option is always there. On another server, first configure
-   [remote access](openbot-mcp-remote.md).
+3. In **Where the app runs**, select **On another computer or in the cloud** for a client that is not
+   on the computer of the server. The client then gets a public HTTPS address
+   ([limits](openbot-mcp-remote.md#public-address-of-openbot)). The choice shows when the server is
+   signed in to OpenBot, or when you set up your own HTTPS origin.
    Leave the OAuth redirect blank for API keys. Select **Create**.
 4. Copy the URL and API key now. In a Streamable HTTP client, set the URL and use the key as
    the bearer token (`Authorization: Bearer <key>`). The key is available in settings only
@@ -42,6 +45,13 @@ immediately. The owner does not have to confirm each change. For example, **Agen
 lets the app create agents and edit the profiles, models and instructions of shared agents.
 A new agent starts with workspace-only access. Share it separately to let the app use it.
 A key with only task permissions cannot create agents.
+
+If the default provider cannot run a new agent with **Workspace only**, the host selects
+another available provider. The host skips Claude when Claude cannot start its sandbox on
+that computer. Check the provider and model in the `create_agent` result
+before you share the agent. The host default stays the same. If no model can run,
+the tool returns `workspace_model_unavailable` and creates no agent. Connect a compatible
+provider in **Server Settings → Providers** and retry the request with the same ID.
 
 Use a separate key for each client. Review the most recent 200 events in **MCP access**.
 A task can still stop to ask a person a question or request permission in the agent's chat.
@@ -82,8 +92,11 @@ message. A retry uses the same ID. The router waits up to 20 seconds for the rep
 delegated task cannot use this route to delegate again. A refused call tells the agent that
 OpenBot tools are off in the task and that it must give its answer as text.
 
-An incoming task also gets no MCP servers, so **Computer Use** is not available in it, also when it is
-on and ready for the agent. The agent's instructions say this and do not send the user to Settings.
+OpenBot also gives an incoming task no MCP servers, with every provider and also after its session opens
+again. So **Computer Use** and the agent's apps are not available in it, also when they are on and ready
+for the agent and when you write in the task yourself. Use the agent's own chat for them. The agent's
+instructions say this and do not send the user to Settings. In such a task, `test_mcp_server` also says
+it when the server works.
 
 ## Link your own servers
 
@@ -96,8 +109,23 @@ When one account owns two or more servers, the owner or an admin of those server
   agents with **Full access** or **Computer Use**. Delegation to a third server is off.
 - No API key, invitation or public address is necessary. The servers connect through Signal, as the
   apps do. Both servers must have this update, and the server must be published to the account.
-- A sleeping hosted server links when it is online again. Open the panel again to finish the link.
+- Admin access alone is not sufficient: one account must own both servers. OpenBot checks this before it
+  saves a link. The panel shows which saved links fail the check. You can always turn them off.
+- When a server was removed from the account, it cannot link until you publish it again. The panel names that
+  server. On its computer, open **Server settings → Members** and turn on **Publish this server**.
+- When the app cannot read one of the servers, the row says which server has the link and which server
+  cannot be checked now. The link can still work: the app and the link use different connections. In the
+  desktop and phone apps, the row changes when the app can read that server again. The web client can
+  read only the server that is open, so it shows this text for each saved link. It cannot change the
+  other server: use the desktop or phone app to link or unlink both.
+- With 3 or 4 servers, the panel shows a row for each pair. A pair has no row while the app can read
+  neither of its two servers.
+- When a server is offline while you turn on the switch, only the other server saves the link. When it is
+  online again and the row shows **Not linked**, turn on the switch again.
+- In `list_mcp_servers`, the field `serverLink` tells agents that an entry is a linked server.
 - Turn off the switch to unlink. Calls stop at once on each server that is online.
+- When a tool call fails, the error says if the call did not run or if its answer did not arrive. In the
+  second case, check the result before you repeat the call, and use the same `requestId`.
 
 ## Use the local command instead
 
@@ -157,7 +185,7 @@ or Team API token is needed. This version uses the SDK's handshake protocol thro
 
 | Tool | Input | Result |
 | --- | --- | --- |
-| `list_agents` | Optional `query` | Agent IDs, names, descriptions, skills and availability |
+| `list_agents` | Optional `query` | Agent IDs, names, descriptions, skills and availability; `deleting: true` while OpenBot deletes the agent |
 | `list_tasks` | Optional `query`, `offset`, `limit` | Your task messages and references |
 | `get_usage` | `{}` | Estimated cost, quota and active work |
 | `wait_for_task` | `receipt`, optional `seconds` | Answer, request for help or state after up to 25 seconds |
@@ -184,6 +212,10 @@ body. The stdio helper retries a dropped connection for up to 20 seconds for cal
 a request ID. The host saves request fingerprints and task receipts across restarts. If it
 returns `outcome_unknown`, check the history before starting new work. A completed change
 can return `alreadyApplied` on retry.
+If the agent's provider cannot start, for example because it is signed out, a new task or message returns
+`provider_unavailable` and the reason, with secrets masked. Nothing is saved. Repair the provider on the
+computer that runs the agent, then retry with the same request ID. `operation_failed` means that OpenBot
+has no reason to show; the log on that computer has the details.
 A different grant cannot recover your receipts. Do not retry control actions after new work
 starts. They act on the whole task, including messages a person added in OpenBot.
 
