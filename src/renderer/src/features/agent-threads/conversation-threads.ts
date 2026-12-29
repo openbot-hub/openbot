@@ -192,6 +192,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     running: list.filter(isAgentTaskActive).length,
     conversation: open ? tasks.conversation(open.id) : undefined,
     olderMessages: open ? olderMessages(open.id) : undefined,
+    onTrimOlderMessages: open ? (oldestVisibleId) => tasks.trimOlderMessages(open.id, oldestVisibleId) : undefined,
     newerMessages: open ? newerMessages(open.id) : undefined,
     approval,
     model: threadModel(open),

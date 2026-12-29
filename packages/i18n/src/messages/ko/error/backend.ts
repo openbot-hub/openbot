@@ -475,6 +475,12 @@ export const messages = {
     "{provider}이(가) MCP 서버 {name}에 연결할 수 없었어요. 마켓플레이스, 앱에서 {name}을(를) 열고 주소가 올바른지, 서버가 실행 중인지 확인하세요. 그런 다음 새 채팅을 시작해 다시 시도하세요.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider}이(가) MCP 서버 {name}에 연결했지만 사용할 수 있는 도구 목록을 받지 못했어요. 서버를 실행하는 앱이 열려 있고 준비된 최신 버전인지 확인하세요. 1분 기다린 다음 새 메시지를 보내세요.",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider}이(가) 서버의 응답을 받아들이지 않아 MCP 서버 {name}을(를) 사용할 수 없습니다. 새 채팅을 시작해도 해결되지 않습니다. 다른 제공업체의 에이전트는 사용할 수도 있습니다.",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "{provider}이(가) 마지막으로 MCP 서버 {name}을(를) 시작했을 때 서버의 응답을 받아들이지 않았습니다. 다른 제공업체의 에이전트는 사용할 수도 있습니다.",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider}이(가) 도구 {tool}의 형식을 받아들이지 않아 MCP 서버 {name}을(를) 사용할 수 없습니다. 새 채팅을 시작해도 해결되지 않습니다. 다른 제공업체의 에이전트는 사용할 수도 있습니다.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "OpenBot이 프로그램을 찾지 못해서 {provider}이(가) MCP 서버 {name}을(를) 시작할 수 없었어요. 새 채팅을 시작해서 다시 시도해 주세요. 그래도 시작되지 않으면 마켓플레이스, 앱에서 {name}을(를) 열고 편집을 선택한 뒤 명령을 확인해 주세요.",
   "error.backend.mcpServerNameConflictForProvider":

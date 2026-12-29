@@ -511,6 +511,12 @@ export const messages = {
     "{provider} n’a pas pu joindre le serveur MCP {name}. Ouvrez {name} dans Marketplace, Apps, et vérifiez que son adresse est correcte et que le serveur fonctionne. Commencez ensuite une nouvelle discussion pour réessayer.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} a joint le serveur MCP {name}, mais n’a pas reçu de liste d’outils utilisable. Vérifiez que l’app qui exécute le serveur est ouverte, prête et à jour. Attendez une minute, puis envoyez un nouveau message.",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider} ne peut pas utiliser le serveur MCP {name}, car il n’accepte pas une réponse du serveur. Un nouveau chat n’y change rien. Les agents d’autres fournisseurs le peuvent peut-être.",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "Au dernier démarrage du serveur MCP {name}, {provider} n’a pas accepté une réponse du serveur. Les agents d’autres fournisseurs peuvent peut-être l’utiliser.",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider} ne peut pas utiliser le serveur MCP {name}, car il n’accepte pas le format de l’outil {tool}. Un nouveau chat n’y change rien. Les agents d’autres fournisseurs le peuvent peut-être.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} n’a pas pu démarrer le serveur MCP {name}, car OpenBot n’a pas trouvé son programme. Commencez une nouvelle discussion pour réessayer. S’il ne démarre toujours pas, ouvrez {name} dans Marketplace, Apps, choisissez Modifier et vérifiez sa commande.",
   "error.backend.mcpServerNameConflictForProvider":

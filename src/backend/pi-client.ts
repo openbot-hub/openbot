@@ -54,6 +54,7 @@ import {
   usableMcpServers,
 } from "./mcp-provider-shapes";
 import {
+  isCurrentWatchedEnvironment,
   type ModelTextMask,
   mcpModelTextValues,
   mcpSecretValues,
@@ -61,6 +62,9 @@ import {
   modelTextMask,
   redactMcpRecord,
   redactMcpValues,
+  sameMcpServerConfigList,
+  type WatchedMcpEnvironment,
+  watchedMcpEnvironment,
 } from "./mcp-redaction";
 import type { CustomProviderSource } from "./opencode-config";
 import type { ModelServiceTiers } from "./openrouter-service-tiers";
@@ -116,6 +120,8 @@ import { withWindowsBlockNamed } from "./windows-file-block";
 import { stopProcessTree } from "./windows-process-tree";
 
 const logger = createOpenBotLogger("provider-runtime");
+
+const EMPTY_MCP_SERVERS: readonly McpServerConfig[] = [];
 
 const extensionModels = new Set<string>();
 
@@ -390,6 +396,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   readonly #mcpValues = new Set<string>();
   #keptRedaction: {
     configs: readonly McpServerConfig[];
+    environment: WatchedMcpEnvironment;
     secretsSize: number;
     mcpValuesSize: number;
     secretValues: string[];
@@ -580,20 +587,24 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const kept = this.#keptRedaction;
     if (
       kept &&
-      kept.configs === configs &&
       kept.secretsSize === this.#secrets.size &&
-      kept.mcpValuesSize === this.#mcpValues.size
+      kept.mcpValuesSize === this.#mcpValues.size &&
+      isCurrentWatchedEnvironment(kept.environment) &&
+      (kept.configs === configs || sameMcpServerConfigList(kept.configs, configs))
     ) {
+      kept.configs = configs;
       return kept;
     }
     const next: {
       configs: readonly McpServerConfig[];
+      environment: WatchedMcpEnvironment;
       secretsSize: number;
       mcpValuesSize: number;
       secretValues: string[];
       modelTextMask: ModelTextMask | null;
     } = {
       configs,
+      environment: watchedMcpEnvironment(configs),
       secretsSize: this.#secrets.size,
       mcpValuesSize: this.#mcpValues.size,
       secretValues: withJsonForms([...this.#secrets, ...this.#mcpValues, ...mcpSecretValues(configs)]),
@@ -603,7 +614,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     return next;
   }
 
-  #secretValues(configs = this.options.mcpServers?.() ?? []): string[] {
+  #secretValues(configs = this.options.mcpServers?.() ?? EMPTY_MCP_SERVERS): string[] {
     return this.#redactionCache(configs).secretValues;
   }
 
@@ -2429,7 +2440,23 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   );
 
   #safeParams(method: string, params: DynamicRecord): LogValue {
-    const configs = this.options.mcpServers?.() ?? [];
+    const configs = this.options.mcpServers?.() ?? EMPTY_MCP_SERVERS;
+    if (
+      MODEL_TEXT_DELTAS.has(method) &&
+      isString(params.delta) &&
+      isString(params.itemId) &&
+      typeof params.summaryIndex === "number" &&
+      Number.isInteger(params.summaryIndex) &&
+      params.summaryIndex > -100 &&
+      params.summaryIndex < 1000 &&
+      Object.keys(params).length === 3
+    ) {
+      return {
+        itemId: params.itemId,
+        delta: this.#modelTextMask(configs).mask(params.delta),
+        summaryIndex: params.summaryIndex,
+      };
+    }
     const delta = MODEL_TEXT_DELTAS.has(method) && isString(params.delta) ? params.delta : null;
     const record = delta === null ? params : (({ delta: _delta, ...rest }) => rest)(params);
     const safe = withOwnIds(redactMcpRecord(record, this.#secretValues(configs)), params);
@@ -2444,7 +2471,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   }
 
   #safeItems(items: ThreadItem[]): ThreadItem[] {
-    const configs = this.options.mcpServers?.() ?? [];
+    const configs = this.options.mcpServers?.() ?? EMPTY_MCP_SERVERS;
     const values = this.#secretValues(configs);
     const mask = this.#modelTextMask(configs);
     return items.flatMap((item) => {

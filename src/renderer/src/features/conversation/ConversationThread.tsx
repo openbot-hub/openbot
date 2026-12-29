@@ -1,4 +1,4 @@
-import { canPreviewAttachment, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
+import { type ConversationMessage, canPreviewAttachment, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import { classifyFailure } from "@openbot/telemetry";
 import { Input } from "@openbot/ui";
@@ -47,11 +47,36 @@ import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
 import { composerUploadFiles } from "./stores/attachment-upload-store";
 import { withQuestionContext } from "./stores/scroll-store";
 import { createThreadQuestionCard } from "./ThreadQuestionCard";
-import { linesUntilTrace } from "./turn-step-lines";
+import { linesUntilTrace, type TurnStepLines } from "./turn-step-lines";
 import { createTurnAnswers, createTurnSteps, sameList } from "./turn-steps";
 import { createTurnStreamHold } from "./turn-stream-hold";
 import { useTurnTrace } from "./turn-trace";
 import { useThreadUsageReadingCard } from "./UsageReadingChatCard";
+
+const EMPTY_CONVERSATION_MESSAGES: readonly ConversationMessage[] = [];
+const OPEN_THREAD_RETAINED_MESSAGES = 150;
+const BOTTOM_TRIM_DISTANCE_PX = 48;
+const BOTTOM_TRIM_SETTLE_MS = 400;
+
+function sameStepLines(left: TurnStepLines | undefined, right: TurnStepLines | undefined): boolean {
+  if (left === right) return true;
+  if (!left || !right) return false;
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  if (leftKeys.length !== rightKeys.length) return false;
+  for (const key of leftKeys) {
+    if (left[key] !== right[key]) return false;
+  }
+  return true;
+}
+
+function oldestVisibleMessageId(scroller: HTMLElement): string | undefined {
+  const keepFrom = scroller.getBoundingClientRect().top - scroller.clientHeight;
+  for (const node of scroller.querySelectorAll<HTMLElement>("[data-chat-search-message]")) {
+    if (node.getBoundingClientRect().bottom > keepFrom) return node.dataset.chatSearchMessage;
+  }
+  return undefined;
+}
 
 export function ConversationThread() {
   const {
@@ -114,6 +139,7 @@ export function ConversationThread() {
   );
   const readingPlaces = createMemo(() => threadReadingPlaces(props.server?.id ?? LOCAL_SERVER_ID));
   const [picker, setPicker] = createSignal<HTMLInputElement>();
+  const [threadScroller, setThreadScroller] = createSignal<HTMLElement | undefined>(undefined);
   const failureToast = (fallback: AppTextKey) => ({
     onError: (error: unknown) => {
       actionToast.error(errorMessage(error, t(fallback)), {
@@ -124,7 +150,19 @@ export function ConversationThread() {
   const fromThread = (open: () => void) => openFileFromThread(props.threads?.open?.id, open);
   const takeoverShown = () => props.browserTakeover !== undefined || browserTakeoverResolution() !== null;
   const visibleMessages = createMemo(
-    () => props.threads?.conversation?.messages.filter((message) => message.questionPrompt?.resolution !== null) ?? [],
+    () => {
+      const list = props.threads?.conversation?.messages;
+      if (!list || list.length === 0) return EMPTY_CONVERSATION_MESSAGES;
+      let hasUnresolvedPrompt = false;
+      for (const message of list) {
+        if (message.questionPrompt?.resolution === null) {
+          hasUnresolvedPrompt = true;
+          break;
+        }
+      }
+      return hasUnresolvedPrompt ? list.filter((message) => message.questionPrompt?.resolution !== null) : list.slice();
+    },
+    { equals: sameList },
   );
   const messages = createProjectedAgentMessages(visibleMessages, () => props.agent?.id);
   const answeredPrompt = createAnsweredPrompt({
@@ -155,8 +193,9 @@ export function ConversationThread() {
     shownMessages,
     untrack(() => conversationRuntime(props).visualPage),
   );
-  const stepLines = createMemo(() =>
-    linesUntilTrace(props.turnStepLines, messages(), props.threads?.open?.activeTurnId),
+  const stepLines = createMemo(
+    () => linesUntilTrace(props.turnStepLines, messages(), props.threads?.open?.activeTurnId),
+    { equals: sameStepLines },
   );
   const turnSteps = createTurnSteps({
     messages,
@@ -175,14 +214,65 @@ export function ConversationThread() {
   const compactMessageActions = useCompactMessageActions();
   const bubbleStyle = useChatBubbleStyle();
   const { appFocused } = usePlatform();
+  const latestVisibleMessageId = createMemo(() => (appFocused() ? latestVisibleAgentMessageId(messages()) : null));
   createEffect(
     () => ({
       taskId: props.threads?.open?.id,
-      messageId: appFocused() ? latestVisibleAgentMessageId(messages()) : null,
+      messageId: latestVisibleMessageId(),
       read: props.threads?.onRead,
     }),
     ({ taskId, messageId, read }) => {
       if (taskId && messageId && read) read(messageId);
+    },
+  );
+  const canTrimOlderThread = createMemo(() => {
+    const threads = props.threads;
+    const task = threads?.open;
+    const count = threads?.conversation?.messages.length ?? 0;
+    return (
+      task !== null &&
+      task !== undefined &&
+      threads?.onTrimOlderMessages !== undefined &&
+      count > OPEN_THREAD_RETAINED_MESSAGES &&
+      !threadSearchOpen() &&
+      !task.activeTurnId &&
+      !threads?.olderMessages?.loading &&
+      !threads?.newerMessages
+    );
+  });
+  createEffect(
+    () => ({
+      scroller: threadScroller(),
+      trim: props.threads?.onTrimOlderMessages,
+      trimmable: canTrimOlderThread(),
+    }),
+    ({ scroller, trim, trimmable }) => {
+      if (!scroller || !trim || !trimmable) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const clearTimer = () => {
+        if (timer !== undefined) clearTimeout(timer);
+        timer = undefined;
+      };
+      const checkBottom = () => {
+        const below = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+        if (below > BOTTOM_TRIM_DISTANCE_PX) {
+          clearTimer();
+          return;
+        }
+        if (timer !== undefined) return;
+        timer = setTimeout(() => {
+          timer = undefined;
+          if (!scroller.isConnected) return;
+          if (scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > BOTTOM_TRIM_DISTANCE_PX) return;
+          trim(oldestVisibleMessageId(scroller));
+        }, BOTTOM_TRIM_SETTLE_MS);
+      };
+      checkBottom();
+      scroller.addEventListener("scroll", checkBottom, { passive: true });
+      return () => {
+        clearTimer();
+        scroller.removeEventListener("scroll", checkBottom);
+      };
     },
   );
   const awaiting = createMemo(() =>
@@ -257,10 +347,10 @@ export function ConversationThread() {
     if (!threads.acceptsReplies || !threads.open) return undefined;
     return (message: AgentMessage) => threadComposer.setReply(threadComposer.openDraftKey(), message.id);
   };
-  const replyTo = () => {
+  const replyTo = createMemo(() => {
     const id = props.threads?.acceptsReplies ? draft()?.replyToMessageId : null;
     return id ? messages().find((message) => message.id === id) : undefined;
-  };
+  });
   const selectionActions = (threads: ConversationThreads) => ({
     onSend: (messageId: string, body: string) => threads.onSend(body, [], threads.acceptsReplies ? messageId : null),
     quoteShortcut: deviceQuoteShortcut(props.platform),
@@ -348,7 +438,10 @@ export function ConversationThread() {
             readOnly={current().threads.readOnly}
             routineTasks={current().threads.tasks}
             loadThreadMessage={current().threads.loadThreadMessage}
-            scrollRef={setThreadScrollElement}
+            scrollRef={(element) => {
+              setThreadScrollElement(element);
+              setThreadScroller(element);
+            }}
             readingPlaces={readingPlaces()}
             leaveLatestRequest={threadSearchReveal()}
             failureText={props.server && props.server.kind !== "local" ? remoteAgentError : undefined}

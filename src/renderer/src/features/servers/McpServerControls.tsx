@@ -36,6 +36,7 @@ import {
   mcpProviderLimitNote,
   mcpStatusLabel,
   mcpStatusVariant,
+  mcpTestNote,
   mcpUrlAtAddress,
 } from "./mcp-servers";
 
@@ -255,6 +256,13 @@ export function McpServerControls(props: { tools: McpServerTools; id: string }) 
                   {(answer) => (
                     <ItemDescription class="server-mcp-row-text" role="status">
                       {runs.testMessage(answer())}
+                    </ItemDescription>
+                  )}
+                </Show>
+                <Show when={mcpTestNote(test())}>
+                  {(note) => (
+                    <ItemDescription class="server-mcp-row-text" role="status">
+                      {note()}
                     </ItemDescription>
                   )}
                 </Show>

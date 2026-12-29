@@ -456,6 +456,12 @@ export const messages = {
     "{provider} לא הצליח להגיע לשרת ה-MCP {name}. יש לפתוח את {name} בחנות, אפליקציות, ולוודא שהכתובת שלו נכונה ושהשרת פועל. לאחר מכן יש להתחיל צ׳אט חדש כדי לנסות שוב.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} הגיע לשרת ה-MCP {name}, אבל לא קיבל רשימת כלים שאפשר להשתמש בה. יש לוודא שהאפליקציה שמריצה את השרת פתוחה, מוכנה ומעודכנת. יש להמתין דקה ואז לשלוח הודעה חדשה.",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider} לא יכול להשתמש בשרת ה-MCP {name}, כי הוא לא מקבל תשובה של השרת. צ'אט חדש לא יעזור. ייתכן שסוכנים עם ספקים אחרים יכולים להשתמש בו.",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "בפעם האחרונה ש-{provider} הפעיל את שרת ה-MCP {name}, הוא לא קיבל תשובה של השרת. ייתכן שסוכנים עם ספקים אחרים יכולים להשתמש בו.",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider} לא יכול להשתמש בשרת ה-MCP {name}, כי הוא לא מקבל את הפורמט של הכלי {tool}. צ'אט חדש לא יעזור. ייתכן שסוכנים עם ספקים אחרים יכולים להשתמש בו.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, כי OpenBot לא מצא את התוכנה שלו. אפשר להתחיל צ׳אט חדש כדי לנסות שוב. אם הוא עדיין לא מופעל, יש לפתוח את {name} בחנות, אפליקציות, לבחור עריכה ולבדוק את הפקודה שלו.",
   "error.backend.mcpServerNameConflictForProvider":

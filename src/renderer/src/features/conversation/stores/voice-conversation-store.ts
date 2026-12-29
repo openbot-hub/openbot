@@ -19,6 +19,8 @@ import {
   isDigitallySilent,
   recordingToSamples,
   recordingToWav,
+  samplesAreSilent,
+  samplesToWav,
 } from "@openbot/ui/voice-recording";
 import { createEffect, createStore, onCleanup } from "solid-js";
 import { desktopAnalytics } from "../../../analytics";
@@ -768,7 +770,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
   function startMeter(current: Turn): void {
     let analyser: AnalyserNode;
     try {
-      if ((quick || smartTurnEnabled) && !talk.push()) {
+      if (!talk.push()) {
         try {
           current.context = new AudioContext({ sampleRate: VOICE_AUDIO_LIMITS.sampleRate });
         } catch {
@@ -780,7 +782,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       analyser.fftSize = quick ? 1_024 : 512;
       const source = current.context.createMediaStreamSource(current.stream);
       source.connect(analyser);
-      if ((quick || smartTurnEnabled) && !talk.push() && current.context.sampleRate === VOICE_AUDIO_LIMITS.sampleRate) {
+      if (!talk.push() && current.context.sampleRate === VOICE_AUDIO_LIMITS.sampleRate) {
         try {
           current.tap = createVoiceTap(current.context, source);
           if (smartTurnEnabled) current.smartTurn = createSmartTurn(current.tap, speechPort().voice.predictTurnEnd);
@@ -935,24 +937,30 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
   }
 
   function spokenAudio(current: Turn): Uint8Array | undefined {
-    return localCommand() && current.sound ? current.tap?.command(performance.now() - current.sound.at) : undefined;
+    if (talk.push()) return undefined;
+    if (deps.screenCommand) {
+      return localCommand() && current.sound ? current.tap?.command(performance.now() - current.sound.at) : undefined;
+    }
+    if (current.heldCheck) return undefined;
+    return current.tap?.command(elapsedMs(current.startedAt));
   }
 
   function transcribeEarly(current: Turn): void {
     if (current.early || !quick) return;
-    const early = transcribeSpoken(current);
+    const early = transcribeSpoken(current)?.text;
     if (early) current.early = early;
   }
 
-  function transcribeSpoken(current: Turn): Promise<string> | undefined {
+  function transcribeSpoken(current: Turn): { text: Promise<string>; heard: Promise<string | undefined> } | undefined {
     const audio = spokenAudio(current);
     if (!audio) return undefined;
+    const heard = needsHeardRecording() ? heardRecordingWav(audio.slice()) : Promise.resolve(undefined);
     const text = deps.voice
       .transcribe({ audio })
       .then((result) => result.text.trim())
       .finally(() => audio.fill(0));
     text.catch(() => undefined);
-    return text;
+    return { text, heard };
   }
 
   function checkHeldWords(current: Turn): void {
@@ -993,7 +1001,11 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       delete current.utterance;
     }
     const durationMs = elapsedMs(ended.startedAt);
-    const spoken = current.early ?? transcribeSpoken(current);
+    const earlySpoken = current.early
+      ? { text: current.early, heard: Promise.resolve(undefined) }
+      : transcribeSpoken(current);
+    const spoken = earlySpoken?.text;
+    const earlyHeard = earlySpoken?.heard;
     current.spoke = false;
     forgetSound(current);
     current.heldCheck = undefined;
@@ -1021,7 +1033,9 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     });
     const own = current.own;
     finishing = new Promise((resolve) => {
-      ended.recorder.addEventListener("stop", () => resolve(finishTurn(ended, own, spoken)), { once: true });
+      ended.recorder.addEventListener("stop", () => resolve(finishTurn(ended, own, spoken, durationMs, earlyHeard)), {
+        once: true,
+      });
     });
     ended.recorder.stop();
   }
@@ -1056,8 +1070,11 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     own: number,
     spoken?: Promise<string>,
     durationMs = elapsedMs(current.startedAt),
+    earlyHeard?: Promise<string | undefined>,
   ): Promise<void> {
     let commandAudio: Uint8Array | undefined;
+    let decodedSamples: Float32Array | undefined;
+    let wavAudio: Uint8Array | undefined;
     const fromHold = talk.push();
     const mimeType = current.recorder.mimeType;
     const analytics = desktopAnalytics.scope();
@@ -1071,35 +1088,49 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     let recording: Blob;
     let heardId: string | undefined;
     let transcriptionFailed = false;
+    let samplesSilent: boolean | undefined;
+    let heard: Promise<string | undefined> = current.interrupted
+      ? Promise.resolve(undefined)
+      : (earlyHeard ?? Promise.resolve(undefined));
+    const discardPendingRecording = (pending: Promise<string | undefined>, resolved?: string) => {
+      if (resolved) discardRecording(resolved);
+      else void pending.then((id) => discardRecording(id));
+    };
     try {
       await current.heldCheck;
       if (deps.screenCommand && (own !== generation || disposed)) return;
       if (!spoken && current.chunks.length === 0) throw new Error(currentText().t("composer.voice.noSpeechRecorded"));
       recording = new Blob(current.chunks, { type: mimeType });
-      const heard = current.interrupted ? undefined : heardRecording(recording);
       try {
-        if (!spoken && localCommand()) {
-          const samples = await recordingToSamples(recording);
-          try {
+        if (spoken) {
+          text = await spoken;
+        } else {
+          decodedSamples = await recordingToSamples(recording);
+          samplesSilent = samplesAreSilent(decodedSamples);
+          if (localCommand()) {
             if (own !== generation || disposed) return;
-            commandAudio = screenCommandWav(samples);
-          } finally {
-            samples.fill(0);
+            commandAudio = screenCommandWav(decodedSamples);
+            decodedSamples.fill(0);
+            decodedSamples = undefined;
+            text = (await deps.voice.transcribe({ audio: commandAudio })).text.trim();
+          } else {
+            wavAudio = samplesToWav(decodedSamples);
+            decodedSamples.fill(0);
+            decodedSamples = undefined;
+            if (!current.interrupted && needsHeardRecording() && !earlyHeard)
+              heard = heardRecordingWav(wavAudio.slice());
+            if (deps.screenCommand && (own !== generation || disposed)) return;
+            text = (await deps.voice.transcribe({ audio: wavAudio })).text.trim();
           }
         }
-        if (spoken) text = await spoken;
-        else
-          text = commandAudio
-            ? (await deps.voice.transcribe({ audio: commandAudio })).text.trim()
-            : await transcribe(recording, own);
       } catch (error) {
         heardId = await heard;
         if (!heardId) throw error;
         text = "";
         transcriptionFailed = true;
       }
-      heardId ??= await heard;
     } catch (error) {
+      discardPendingRecording(heard, heardId);
       if (stale(own)) return;
       analytics.track("voice_turn", {
         ...turnProperties,
@@ -1119,15 +1150,17 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       });
       return;
     } finally {
+      decodedSamples?.fill(0);
       commandAudio?.fill(0);
+      wavAudio?.fill(0);
     }
     if (stale(own)) {
-      discardRecording(heardId);
+      discardPendingRecording(heard, heardId);
       return;
     }
     const transcribedMs = elapsedMs(transcribingAt);
     if (!transcriptionFailed && !WORD.test(text)) {
-      discardRecording(heardId);
+      discardPendingRecording(heard, heardId);
       cancelUtterance(current);
       analytics.track("voice_turn", {
         ...turnProperties,
@@ -1136,7 +1169,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
         failure_code: "no_speech",
       });
       if (disposed) return;
-      const silent = durationMs >= SILENT_HOLD_MICROPHONE_MS && (await isDigitallySilent(recording));
+      const silent = durationMs >= SILENT_HOLD_MICROPHONE_MS && (samplesSilent ?? (await isDigitallySilent(recording)));
       if (own !== generation || disposed) return;
       if (silent) showSilentMicrophone(current.recorder.stream);
       else if (quick && talk.push() && !talk.holding()) setUnheard(true);
@@ -1168,7 +1201,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     }
     if (held) interruptByVoice();
     if (ending) {
-      discardRecording(heardId);
+      discardPendingRecording(heard, heardId);
       analytics.track("voice_turn", {
         ...turnProperties,
         result: "succeeded",
@@ -1198,6 +1231,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     let recordingId: string | undefined = heardId;
     let delivered: boolean;
     try {
+      recordingId ??= await heard;
       recordingId ??= await keepRecording(recording);
       if (stale(own)) {
         discardRecording(recordingId);
@@ -1304,10 +1338,13 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       .catch(() => undefined);
   }
 
-  async function heardRecording(recording: Blob): Promise<string | undefined> {
+  function needsHeardRecording(): boolean {
+    return !deps.screenCommand && deps.keepsRecording && deps.hearsAudio();
+  }
+
+  async function heardRecordingWav(audio: Uint8Array): Promise<string | undefined> {
     if (deps.screenCommand || !deps.keepsRecording || !deps.hearsAudio()) return undefined;
     try {
-      const audio = await recordingToWav(recording);
       if (audio.byteLength > VOICE_AUDIO_LIMITS.maximumVoiceMessageWavBytes) return undefined;
       const [draft] = await deps.agent.importAttachmentData(
         [{ name: "voice.wav", mimeType: "audio/wav", bytes: audio }],
@@ -1316,6 +1353,8 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       return draft?.id;
     } catch {
       return undefined;
+    } finally {
+      audio.fill(0);
     }
   }
 

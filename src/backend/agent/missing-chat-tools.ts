@@ -9,6 +9,7 @@ export interface MissingChatTools {
   state: "next_message" | "starting" | "missing";
   tools: readonly string[];
   allTools: boolean;
+  refusal?: { readonly reason: string; readonly proven: boolean };
 }
 
 export interface MissingChatToolsReader {
@@ -32,7 +33,8 @@ export function missingChatToolsNote(
   const which = missing.allTools
     ? `the tools of ${name}`
     : `these tools of ${name}: ${missing.tools.slice(0, NAMED_TOOLS).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
-  const [when, status, ask] = arrival(missing.state, reader.waitsForBackground);
+  const [when, status, ask] =
+    missing.refusal === undefined ? arrival(missing.state, reader.waitsForBackground) : refused(missing.refusal);
   const tell = reader.person
     ? `tell the user in one plain sentence that ${name} ${status}, ${ask}, and end your turn`
     : `say in your report that ${name} ${status}, and end your turn. Nobody reads this turn live, so do not ask for a new message`;
@@ -63,6 +65,20 @@ export function leftOutToolsNote(
       `${name} keeps these tools for its own app view, not for agents: ${appOnly.join(", ")}. Do not search for them or call them.`,
     );
   return texts.length === 0 ? null : { server: name, tools: [...refused, ...appOnly], text: texts.join(" ") };
+}
+
+function refused({ reason, proven }: NonNullable<MissingChatTools["refusal"]>): [string, string, string] {
+  if (!proven)
+    return [
+      `${reason} ChatGPT tries the server again with the next message. That brings the tools only when the server changed since then.`,
+      "works in the test, but ChatGPT did not accept it at its last start",
+      "ask them to send the request again if they changed the server, say that an agent with another provider can possibly use it",
+    ];
+  return [
+    `${reason} While the server stays the same, a new message or another test will not bring them.`,
+    "works in the test but does not work with ChatGPT",
+    "that an agent with another provider can possibly use it, and what you can do without it",
+  ];
 }
 
 function arrival(state: MissingChatTools["state"], waitsForBackground: boolean): [string, string, string] {

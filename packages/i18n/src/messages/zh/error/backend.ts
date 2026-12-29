@@ -423,6 +423,12 @@ export const messages = {
     "{provider} 无法连接到 MCP 服务器 {name}。请在 市场、应用 中打开 {name}，确认地址正确并且服务器正在运行。然后开始新的聊天再试一次。",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} 已连接到 MCP 服务器 {name}，但没有获得可用的工具列表。请确认运行该服务器的应用已打开、准备就绪并且是最新版本。请等待一分钟，然后发送一条新消息。",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider} 无法使用 MCP 服务器 {name}，因为它不接受该服务器的某个响应。新建聊天无法解决此问题。使用其他提供商的智能体或许可以使用它。",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "{provider} 上次启动 MCP 服务器 {name} 时，不接受该服务器的某个响应。使用其他提供商的智能体或许可以使用它。",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider} 无法使用 MCP 服务器 {name}，因为它不接受工具 {tool} 的格式。新建聊天无法解决此问题。使用其他提供商的智能体或许可以使用它。",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} 无法启动 MCP 服务器 {name}，因为 OpenBot 找不到它的程序。请开始新的对话后重试。如果仍无法启动，请在 市场、应用 中打开 {name}，选择“编辑”，然后检查它的命令。",
   "error.backend.mcpServerNameConflictForProvider":

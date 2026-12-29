@@ -28,7 +28,16 @@ const HIGHLIGHT_LIMIT = 200_000;
 const HIGHLIGHT_LINE_LIMIT = 5_000;
 const HIGHLIGHT_CACHE_LIMIT = 150;
 const HIGHLIGHT_CACHE_CHARACTERS = 2 * 1024 * 1024;
+const NEAR_VIEWPORT_MARGIN_PX = 1_000;
 const LANGUAGES_READ_WITHOUT_COLORS = new Set<ShjBuiltinLanguage>(["plain", "log", "csv"]);
+
+function isNearViewportSync(element: HTMLElement, marginPx: number): boolean {
+  const rect = element.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return false;
+  const viewHeight = element.ownerDocument.defaultView?.innerHeight ?? 0;
+  if (viewHeight <= 0) return false;
+  return rect.bottom >= -marginPx && rect.top <= viewHeight + marginPx;
+}
 
 interface HighlightedCode {
   code: string;
@@ -229,29 +238,32 @@ export function CodeBlock(props: {
     const initialCode = props.block.code;
     const initialLanguage = codeLanguage(props.block.language);
     const initialStreaming = props.streaming === true;
+    const noObserver = typeof IntersectionObserver === "undefined";
     const cached = cachedSettledLines(initialCode, initialLanguage, initialStreaming, props.document);
+    const initialSeen = initialStreaming || noObserver;
     return {
       code: initialCode,
       language: initialLanguage,
       streaming: initialStreaming,
-      cached,
+      hasCached: cached !== undefined,
+      initialLines: initialSeen && cached ? cached : [],
+      initialSeen,
     };
   });
-  const [lines, setLines] = createSignal<CodeLine[]>(initialState.cached ?? []);
-  const [seen, setSeen] = createSignal(
-    initialState.cached !== undefined || initialState.streaming || typeof IntersectionObserver === "undefined",
-  );
+  const [lines, setLines] = createSignal<CodeLine[]>(initialState.initialLines);
+  const [seen, setSeen] = createSignal(initialState.initialSeen);
   const [copied, setCopied] = createSignal(false);
   const [wrapped, setWrapped] = createSignal(true);
   let highlightRun = 0;
-  let highlighted: HighlightedCode | undefined = initialState.cached
-    ? {
-        code: initialState.code,
-        language: initialState.language,
-        lines: initialState.cached,
-        restarts: [],
-      }
-    : undefined;
+  let highlighted: HighlightedCode | undefined =
+    initialState.initialLines.length > 0
+      ? {
+          code: initialState.code,
+          language: initialState.language,
+          lines: initialState.initialLines,
+          restarts: [],
+        }
+      : undefined;
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   let section: HTMLElement | undefined;
   let codeElement: HTMLElement | undefined;
@@ -263,11 +275,19 @@ export function CodeBlock(props: {
   onSettled(() => {
     const block = section;
     if (!block) return;
-    if (untrack(() => !props.document))
+    if (untrack(() => !props.document)) {
+      if (initialState.hasCached && !untrack(seen) && isNearViewportSync(block, NEAR_VIEWPORT_MARGIN_PX)) {
+        setSeen(true);
+      }
       return observeNearScreen(block, (near) => {
         if (near || !selectionEndsIn(block)) setSeen(near);
       });
+    }
     if (seen()) return;
+    if (initialState.hasCached && isNearViewportSync(block, 0)) {
+      setSeen(true);
+      return;
+    }
     const stop = observeOnScreen(block, (visible) => {
       if (!visible) return;
       stop();

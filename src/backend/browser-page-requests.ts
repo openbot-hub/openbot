@@ -1,3 +1,5 @@
+import { withoutFragment } from "./browser-policy";
+
 const PAGE_WORK: ReadonlySet<string> = new Set(["mainFrame", "subFrame", "xhr"]);
 const SENDING_METHODS: ReadonlySet<string> = new Set(["POST", "PUT", "PATCH"]);
 const REQUEST_KEEP_MS = 60_000;
@@ -19,6 +21,7 @@ export interface PageRequestState {
 interface OpenRequest {
   readonly url: string;
   readonly startedAt: number;
+  readonly background?: boolean;
 }
 
 interface ContentsRequests {
@@ -45,7 +48,7 @@ export class BrowserPageRequests {
       return;
     }
     if (requests.open.size > FINISHED_PRUNE_SIZE) pruneOpen(requests.open, now);
-    requests.open.set(details.id, { url: details.url, startedAt: now });
+    requests.open.set(details.id, { url: details.url, startedAt: now, background: details.resourceType === "xhr" });
     requests.changedAt = now;
     if (!SENDING_METHODS.has(details.method)) return;
     requests.sending.add(details.id);
@@ -81,6 +84,12 @@ export class BrowserPageRequests {
       pending += 1;
     }
     return { pending, changedAt: requests.changedAt };
+  }
+
+  backgroundRequest(webContentsId: number, url: string, known: ReadonlySet<number> | undefined): number | null {
+    for (const [id, request] of this.#contents.get(webContentsId)?.open ?? [])
+      if (request.background && !known?.has(id) && withoutFragment(request.url) === url) return id;
+    return null;
   }
 
   loadsContent(webContentsId: number, since: number): boolean {

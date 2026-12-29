@@ -509,6 +509,12 @@ export const messages = {
     "{provider} は MCP サーバー {name} に接続できませんでした。マーケットプレイス、アプリで {name} を開き、アドレスが正しいことと、サーバーが動作していることを確認してください。その後、新しいチャットを開始して、もう一度お試しください。",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} は MCP サーバー {name} に接続しましたが、使用できるツールの一覧を取得できませんでした。サーバーを実行するアプリが開いていて、準備ができており、最新であることを確認してください。1 分待ってから、新しいメッセージを送信してください。",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider} はサーバーの応答を受け付けないため、MCP サーバー {name} を使えません。新しいチャットを始めても解決しません。他のプロバイダーのエージェントなら使える可能性があります。",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "{provider} が前回 MCP サーバー {name} を起動したとき、サーバーの応答を受け付けませんでした。他のプロバイダーのエージェントなら使える可能性があります。",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider} はツール {tool} の形式を受け付けないため、MCP サーバー {name} を使えません。新しいチャットを始めても解決しません。他のプロバイダーのエージェントなら使える可能性があります。",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "OpenBot がプログラムを見つけられなかったため、{provider} は MCP サーバー {name} を起動できませんでした。新しいチャットを開始して、もう一度お試しください。それでも起動しない場合は、マーケットプレイス、アプリで {name} を開き、「編集」を選択してコマンドを確認してください。",
   "error.backend.mcpServerNameConflictForProvider":

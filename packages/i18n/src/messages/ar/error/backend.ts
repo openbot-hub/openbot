@@ -461,6 +461,12 @@ export const messages = {
     "تعذّر على {provider} الوصول إلى خادم MCP {name}. افتح {name} في المتجر، التطبيقات، وتأكد من أن عنوانه صحيح وأن الخادم يعمل. ثم ابدأ محادثة جديدة للمحاولة مرة أخرى.",
   "error.backend.mcpServerNoToolListInProvider":
     "وصل {provider} إلى خادم MCP {name}، لكنه لم يحصل على قائمة أدوات يمكنه استخدامها. تأكد من أن التطبيق الذي يشغّل الخادم مفتوح وجاهز ومحدّث. انتظر دقيقة، ثم أرسل رسالة جديدة.",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "لا يمكن لـ {provider} استخدام خادم MCP {name}، لأنه لا يقبل إحدى إجابات الخادم. لن تفيد محادثة جديدة. قد يتمكن الوكلاء الذين يستخدمون مزوّدين آخرين من استخدامه.",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "في آخر مرة شغّل فيها {provider} خادم MCP {name}، لم يقبل إحدى إجابات الخادم. قد يتمكن الوكلاء الذين يستخدمون مزوّدين آخرين من استخدامه.",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "لا يمكن لـ {provider} استخدام خادم MCP {name}، لأنه لا يقبل تنسيق الأداة {tool}. لن تفيد محادثة جديدة. قد يتمكن الوكلاء الذين يستخدمون مزوّدين آخرين من استخدامه.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "تعذّر على {provider} تشغيل خادم MCP {name}، لأن OpenBot لم يجد برنامجه. ابدأ دردشة جديدة للمحاولة مرة أخرى. إذا لم يبدأ بعد ذلك، افتح {name} في المتجر، التطبيقات، واختر تعديل، ثم تحقّق من أمره.",
   "error.backend.mcpServerNameConflictForProvider":

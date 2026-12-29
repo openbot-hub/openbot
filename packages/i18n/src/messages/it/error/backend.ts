@@ -505,6 +505,12 @@ export const messages = {
     "{provider} non è riuscito a raggiungere il server MCP {name}. Apri {name} in Marketplace, App, e verifica che l’indirizzo sia corretto e che il server sia attivo. Poi avvia una nuova chat per riprovare.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} ha raggiunto il server MCP {name}, ma non ha ricevuto un elenco di strumenti utilizzabile. Verifica che l’app che esegue il server sia aperta, pronta e aggiornata. Attendi un minuto, poi invia un nuovo messaggio.",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider} non può usare il server MCP {name}, perché non accetta una risposta del server. Una nuova chat non aiuta. Gli agenti con altri provider possono forse usarlo.",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "All'ultimo avvio del server MCP {name}, {provider} non ha accettato una risposta del server. Gli agenti con altri provider possono forse usarlo.",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider} non può usare il server MCP {name}, perché non accetta il formato dello strumento {tool}. Una nuova chat non aiuta. Gli agenti con altri provider possono forse usarlo.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} non è riuscito ad avviare il server MCP {name} perché OpenBot non ha trovato il suo programma. Avvia una nuova chat per riprovare. Se ancora non si avvia, apri {name} in Marketplace, App, scegli Modifica e controlla il suo comando.",
   "error.backend.mcpServerNameConflictForProvider":

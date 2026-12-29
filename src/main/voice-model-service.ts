@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { createReadStream, existsSync } from "node:fs";
-import { mkdir, open, rename, rm, stat } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import type { LocalSpeechModelId, LocalVoiceModelId, VoiceModelStatus } from "@openbot/contracts/ipc";
@@ -18,7 +18,7 @@ import {
 } from "@openbot/contracts/speech-models";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Effect, Exit, Fiber, Result, Schema, Scope, Stream } from "effect";
+import { Effect, Exit, Fiber, Option, Result, Schema, Scope, Stream } from "effect";
 import { causeHelpers } from "../backend/effect-boundary";
 
 const logger = createOpenBotLogger("voice-model-service");
@@ -178,10 +178,45 @@ interface VoiceModelServiceOptions<Id extends DownloadedModelId> {
   fetch?: ((input: string | URL | Request, init?: RequestInit) => Promise<Response>) | undefined;
 }
 
+const VERIFIED_CACHE_FILE = ".verified.json";
+const VERIFIED_CACHE_VERSION = 1;
+
 interface VerifiedFile {
   size: number;
   mtimeMs: number;
+  sha256: string;
   previous: boolean;
+}
+
+const PersistedVerifiedEntrySchema = Schema.Struct({
+  size: Schema.Finite,
+  mtimeMs: Schema.Finite,
+  sha256: Schema.String,
+});
+
+const PersistedVerifiedCacheSchema = Schema.Struct({
+  version: Schema.Literal(VERIFIED_CACHE_VERSION),
+  modelId: Schema.String,
+  directory: Schema.String,
+  files: Schema.Record(Schema.String, PersistedVerifiedEntrySchema),
+});
+
+type PersistedVerifiedEntry = typeof PersistedVerifiedEntrySchema.Type;
+type PersistedVerifiedCache = typeof PersistedVerifiedCacheSchema.Type;
+
+const decodePersistedVerifiedCache = Schema.decodeUnknownOption(Schema.fromJsonString(PersistedVerifiedCacheSchema));
+
+function parsePersistedVerifiedCache(
+  raw: string,
+  modelId: string,
+  directory: string,
+): Map<string, PersistedVerifiedEntry> {
+  const entries = new Map<string, PersistedVerifiedEntry>();
+  const decoded = decodePersistedVerifiedCache(raw);
+  if (Option.isNone(decoded)) return entries;
+  if (decoded.value.modelId !== modelId || decoded.value.directory !== directory) return entries;
+  for (const [name, entry] of Object.entries(decoded.value.files)) entries.set(name, entry);
+  return entries;
 }
 
 export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitter<VoiceModelEvents<Id>> {
@@ -191,6 +226,8 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
   readonly #totalBytes: number;
   readonly #fetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
   readonly #verified = new Map<string, VerifiedFile>();
+  readonly #persisted = new Map<string, PersistedVerifiedEntry>();
+  #persistedLoaded = false;
   #status: Omit<VoiceModelStatus, "modelId"> = { phase: "missing", progress: null, message: null };
   #preparation: Fiber.Fiber<DownloadedModelStatus<Id>, VoiceOperationError> | null = null;
   #completenessCheck: Fiber.Fiber<boolean, VoiceOperationError> | null = null;
@@ -322,6 +359,8 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
           return yield* new VoiceOperationError({ cause: new Error(sourceText("error.voice.removeFailed")) });
         }
         this.#verified.clear();
+        this.#persisted.clear();
+        this.#persistedLoaded = false;
         this.#setStatus({ phase: "missing", progress: null, message: null });
         return this.#copyStatus();
       }).pipe(Effect.uninterruptible),
@@ -448,7 +487,9 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
       yield* voiceIO(() => rename(partialPath, path));
       committed = true;
       const { size, mtimeMs } = yield* voiceIO(() => stat(path));
-      this.#verified.set(file.name, { size, mtimeMs, previous: false });
+      this.#verified.set(file.name, { size, mtimeMs, sha256: file.sha256, previous: false });
+      this.#persisted.set(file.name, { size, mtimeMs, sha256: file.sha256 });
+      yield* this.#savePersistedCache();
     }).pipe(
       Effect.ensuring(Effect.sync(() => stall?.clear())),
       Effect.ensuring(
@@ -500,6 +541,40 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
     });
   }
 
+  #loadPersistedCache(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      if (this.#persistedLoaded) return;
+      this.#persistedLoaded = true;
+      const cachePath = join(this.#directory, VERIFIED_CACHE_FILE);
+      if (!existsSync(cachePath)) return;
+      const raw = yield* voiceIO(() => readFile(cachePath, "utf8")).pipe(Effect.orElseSucceed(() => null));
+      if (raw === null) return;
+      const parsed = parsePersistedVerifiedCache(raw, this.modelId, this.#directory);
+      for (const [name, entry] of parsed) this.#persisted.set(name, entry);
+    });
+  }
+
+  #savePersistedCache(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const cachePath = join(this.#directory, VERIFIED_CACHE_FILE);
+      const partialPath = `${cachePath}.part`;
+      const files: Record<string, PersistedVerifiedEntry> = {};
+      for (const [name, entry] of this.#persisted) files[name] = entry;
+      const payload: PersistedVerifiedCache = {
+        version: VERIFIED_CACHE_VERSION,
+        modelId: this.modelId,
+        directory: this.#directory,
+        files,
+      };
+      yield* voiceIO(async () => {
+        await writeFile(partialPath, `${JSON.stringify(payload)}\n`, { mode: 0o600 });
+        await rename(partialPath, cachePath);
+      }).pipe(
+        Effect.catch(() => voiceIO(() => rm(partialPath, { force: true })).pipe(Effect.catch(() => Effect.void))),
+      );
+    });
+  }
+
   #isVerified(file: VoiceModelFile): Effect.Effect<boolean, VoiceOperationError> {
     return Effect.gen({ self: this }, function* () {
       const path = join(this.#directory, file.name);
@@ -511,10 +586,28 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
       const known = this.#verified.get(file.name);
       if (known && known.size === size && known.mtimeMs === mtimeMs) return true;
       this.#verified.delete(file.name);
+      yield* this.#loadPersistedCache();
       const previous = PREVIOUS_MODEL_FILES[this.modelId]?.[file.name];
-      for (const version of previous ? [file, previous] : [file]) {
+      const versions = previous ? [file, previous] : [file];
+      const cached = this.#persisted.get(file.name);
+      if (cached && cached.size === size && cached.mtimeMs === mtimeMs) {
+        const matched = versions.find((version) => version.bytes === size && version.sha256 === cached.sha256);
+        if (matched) {
+          this.#verified.set(file.name, {
+            size,
+            mtimeMs,
+            sha256: matched.sha256,
+            previous: matched === previous,
+          });
+          return true;
+        }
+      }
+      this.#persisted.delete(file.name);
+      for (const version of versions) {
         if (size !== version.bytes || !(yield* hasSha256(path, version.sha256))) continue;
-        this.#verified.set(file.name, { size, mtimeMs, previous: version === previous });
+        this.#verified.set(file.name, { size, mtimeMs, sha256: version.sha256, previous: version === previous });
+        this.#persisted.set(file.name, { size, mtimeMs, sha256: version.sha256 });
+        yield* this.#savePersistedCache();
         return true;
       }
       return false;

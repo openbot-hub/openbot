@@ -41,6 +41,7 @@ import {
   codexTakesMcpToolListChanged,
 } from "../cli";
 import { CODEX_COMMAND_WAIT_MS, codexSupportsNativeWait } from "../codex-command-waits";
+import type { CodexMcpRefusal } from "../codex-mcp-refusal";
 import type { CodexLeftOutTools } from "../codex-mcp-tools";
 import type { ProviderSession } from "../database/provider-sessions";
 import { providerCheckTimeoutMs } from "../disk-restore";
@@ -343,6 +344,8 @@ export interface TestedMcpTools {
   toolCount: number;
   tools: readonly string[];
   codexLeftOut?: CodexLeftOutTools;
+  codexRefusal?: CodexMcpRefusal;
+  providerNote?: string;
 }
 
 function repairKey(threadId: string, server: string): string {
@@ -885,6 +888,13 @@ export class ThreadLifecycle {
     const found = yield* this.#chatMcpTools(agent, client, externalThreadId, config);
     const chat = found?.tools ?? null;
     if (!found || chat === null || chat === "loaded" || chat === "unreadable") return null;
+    if (client.provider === "codex" && tested.providerNote !== undefined && (isMcpStart(chat) || chat.length === 0))
+      return {
+        state: "missing",
+        tools: tested.tools,
+        allTools: true,
+        refusal: { reason: tested.providerNote, proven: tested.codexRefusal !== undefined },
+      };
     const { refused = [], appOnly = [] } = leftOutBy(client, tested) ?? {};
     const usable = tested.tools.filter((name) => !refused.includes(name) && !appOnly.includes(name));
     if (chat === "off") return { state: "missing", tools: tested.tools, allTools: true };

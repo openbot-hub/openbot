@@ -509,6 +509,12 @@ export const messages = {
     "{provider} kon de MCP-server {name} niet bereiken. Open {name} in Marktplaats, Apps, en controleer of het adres klopt en of de server draait. Begin daarna een nieuwe chat om het opnieuw te proberen.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} heeft de MCP-server {name} bereikt, maar kreeg geen bruikbare lijst met tools. Controleer of de app die de server draait open, klaar en bijgewerkt is. Wacht een minuut en stuur dan een nieuw bericht.",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider} kan de MCP-server {name} niet gebruiken, omdat het een antwoord van de server niet accepteert. Een nieuwe chat helpt niet. Agents met andere providers kunnen dat mogelijk wel.",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "Toen {provider} de MCP-server {name} de laatste keer startte, accepteerde het een antwoord van de server niet. Agents met andere providers kunnen hem mogelijk wel gebruiken.",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider} kan de MCP-server {name} niet gebruiken, omdat het de indeling van de tool {tool} niet accepteert. Een nieuwe chat helpt niet. Agents met andere providers kunnen dat mogelijk wel.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} kon de MCP-server {name} niet starten, omdat OpenBot het programma ervan niet heeft gevonden. Start een nieuwe chat om het opnieuw te proberen. Start hij nog steeds niet, open dan {name} in Marktplaats, Apps, kies Bewerken en controleer de opdracht.",
   "error.backend.mcpServerNameConflictForProvider":

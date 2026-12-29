@@ -430,6 +430,12 @@ export const messages = {
     "{provider} ไม่สามารถเข้าถึงเซิร์ฟเวอร์ MCP {name} ได้ เปิด {name} ใน มาร์เก็ตเพลส, แอป แล้วตรวจสอบว่าที่อยู่ถูกต้องและเซิร์ฟเวอร์กำลังทำงาน จากนั้นเริ่มแชทใหม่เพื่อลองอีกครั้ง",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} เข้าถึงเซิร์ฟเวอร์ MCP {name} ได้ แต่ไม่ได้รับรายการเครื่องมือที่ใช้งานได้ ตรวจสอบว่าแอปที่รันเซิร์ฟเวอร์เปิดอยู่ พร้อมใช้งาน และเป็นเวอร์ชันล่าสุด รอหนึ่งนาที แล้วส่งข้อความใหม่",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider} ใช้เซิร์ฟเวอร์ MCP {name} ไม่ได้ เพราะไม่ยอมรับคำตอบของเซิร์ฟเวอร์ การเริ่มแชตใหม่ไม่ช่วย เอเจนต์ที่ใช้ผู้ให้บริการรายอื่นอาจใช้ได้",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "ครั้งล่าสุดที่ {provider} เริ่มเซิร์ฟเวอร์ MCP {name} ระบบไม่ยอมรับคำตอบของเซิร์ฟเวอร์ เอเจนต์ที่ใช้ผู้ให้บริการรายอื่นอาจใช้ได้",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider} ใช้เซิร์ฟเวอร์ MCP {name} ไม่ได้ เพราะไม่ยอมรับรูปแบบของเครื่องมือ {tool} การเริ่มแชตใหม่ไม่ช่วย เอเจนต์ที่ใช้ผู้ให้บริการรายอื่นอาจใช้ได้",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} ไม่สามารถเริ่มเซิร์ฟเวอร์ MCP {name} ได้ เพราะ OpenBot หาโปรแกรมของเซิร์ฟเวอร์ไม่พบ เริ่มแชทใหม่เพื่อลองอีกครั้ง หากยังเริ่มไม่ได้ ให้เปิด {name} ใน มาร์เก็ตเพลส, แอป เลือก “แก้ไข” แล้วตรวจสอบคำสั่ง",
   "error.backend.mcpServerNameConflictForProvider":

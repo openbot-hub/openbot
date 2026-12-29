@@ -154,7 +154,7 @@ export function isMcpServerTool(tool: string): tool is McpServerToolName {
   return MCP_SERVER_TOOL_NAMES.has(tool);
 }
 
-type TestedMcpTools = Pick<McpProbeOutcome, "toolCount" | "tools" | "codexLeftOut">;
+type TestedMcpTools = Pick<McpProbeOutcome, "toolCount" | "tools" | "codexLeftOut" | "codexRefusal" | "providerNote">;
 
 export interface McpToolCaller {
   agentId: string;

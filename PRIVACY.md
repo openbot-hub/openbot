@@ -1492,7 +1492,8 @@ it in your Settings. A connected client sends your settings to each supported se
 save settings, it uses your device time zone. A disconnected server can use the last settings until
 a client reconnects. Each server checks only the messages you sent there. With each message, OpenBot
 also sends up to 500 characters of the agent message directly before it, so that the check knows what
-you answered. OpenBot sends the agent's
+you answered, and up to 500 characters of the agent's answer after it, with your short replies, so that
+the check skips finished work. OpenBot sends the agent's
 model provider short excerpts, the date and time, your topics, your priorities for that server and
 relevant open items for that agent. OpenBot applies secret redaction first.
 All agents can review new information throughout the day. There is no fixed daily number of
@@ -1521,7 +1522,9 @@ If you assign a mailbox to the same agent, it can compare an incoming reply with
 It can check the sender address against an earlier recipient in Sent. The model provider can receive
 redacted excerpts of both the message and the plan. A second request can include a longer excerpt
 of that plan if a fact is missing. The review has no tools. The server does not send another
-request to announce a result.
+request to announce a conflict or an approval. Before it suggests a next step, it can ask the model if the work
+is still open, again after a newer message, and at most three times without a usable answer. This request has the
+plan, the suggestion and redacted excerpts of up to 40 later messages from you and the agent in that chat.
 If the model does not finish a review of your chat messages, the server can try again two times.
 That request can include redacted excerpts of up to 40 messages that you sent later in the same chat.
 

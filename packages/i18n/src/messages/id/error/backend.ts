@@ -495,6 +495,12 @@ export const messages = {
     "{provider} gagal menghubungi server MCP {name}. Buka {name} di Marketplace > Aplikasi, lalu pastikan alamatnya benar dan server berjalan. Mulai obrolan baru untuk mencoba lagi.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} terhubung ke server MCP {name}, tetapi tidak mendapat daftar alat yang bisa digunakan. Pastikan aplikasi yang menjalankan server terbuka, siap, dan versi terbaru. Tunggu satu menit, lalu kirim pesan baru.",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider} tidak dapat memakai server MCP {name}, karena tidak menerima jawaban server itu. Chat baru tidak membantu. Agen dengan penyedia lain mungkin dapat memakainya.",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "Terakhir kali {provider} memulai server MCP {name}, jawaban server itu tidak diterima. Agen dengan penyedia lain mungkin dapat memakainya.",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider} tidak dapat memakai server MCP {name}, karena tidak menerima format alat {tool}. Chat baru tidak membantu. Agen dengan penyedia lain mungkin dapat memakainya.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider} gagal memulai server MCP {name} karena OpenBot tidak menemukan programnya. Mulai obrolan baru untuk mencoba lagi. Jika server masih gagal dimulai, buka {name} di Marketplace > Aplikasi, pilih Edit, lalu periksa perintahnya.",
   "error.backend.mcpServerNameConflictForProvider":

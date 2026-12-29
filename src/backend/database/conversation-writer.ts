@@ -5,6 +5,7 @@ import type {
   ConversationMessage,
   ConversationSnapshot,
   ImageGenerationInfo,
+  QueueDeliveryStatus,
 } from "@openbot/contracts/ipc";
 import {
   mergeImageGenerationInfo,
@@ -45,6 +46,37 @@ import {
   refreshThreadOrder,
   STEERED_SQL,
 } from "./thread-message-order";
+
+const ACTIVE_DELIVERY_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["queued", "starting", "running"]);
+
+export function hasActiveDelivery(message: ConversationMessage): boolean {
+  if (message.delivery) return ACTIVE_DELIVERY_STATUSES.has(message.delivery.status);
+  return (
+    message.exchange?.direction === "outgoing" &&
+    message.exchange.deliveries.some((delivery) => ACTIVE_DELIVERY_STATUSES.has(delivery.status))
+  );
+}
+
+function isImmutableCompletedMessage(message: ConversationMessage, activeTurnId: string | null): boolean {
+  if (message.status === "streaming") return false;
+  if (activeTurnId !== null && message.turnId === activeTurnId) return false;
+  if (hasActiveDelivery(message)) return false;
+  if (message.imageGeneration !== undefined || message.videoGeneration !== undefined) return false;
+  if (message.questionPrompt !== undefined && message.questionPrompt.resolution === null) return false;
+  if (message.uiBlock !== undefined && message.uiBlock.state.status === "pending") return false;
+  if (message.nearPayment !== undefined && message.nearPayment.state === "sending") return false;
+  if (message.subagents?.some((subagent) => subagent.status === "running")) return false;
+  return true;
+}
+
+export function cloneConversationSnapshot(snapshot: ConversationSnapshot): ConversationSnapshot {
+  return {
+    ...snapshot,
+    messages: snapshot.messages.map((message) =>
+      isImmutableCompletedMessage(message, snapshot.activeTurnId) ? message : structuredClone(message),
+    ),
+  };
+}
 
 export function withoutQueuePositions(message: ConversationMessage): ConversationMessage {
   const { delivery, exchange } = message;
@@ -97,7 +129,7 @@ export class ConversationWriter {
     payload: unknown = {},
     commandId?: string,
   ): ConversationSnapshot {
-    if (!written.threadId) return structuredClone(written);
+    if (!written.threadId) return cloneConversationSnapshot(written);
     const threadId = written.threadId;
     const snapshot = {
       ...written,
@@ -216,7 +248,7 @@ export class ConversationWriter {
       },
       { freshCommandId, keepsEvent: freshCommandId },
     );
-    return { ...structuredClone(snapshot), revision: result.revision };
+    return { ...cloneConversationSnapshot(snapshot), revision: result.revision };
   }
 
   persistStreamingMessage(input: {
@@ -233,10 +265,20 @@ export class ConversationWriter {
       return this.#threadRevision(threadId);
     }
     if (!threadId) return snapshot.revision;
-    const live = snapshot.messages.findLast((candidate) => candidate.id === input.messageId);
+    const liveIndex = snapshot.messages.findLastIndex((candidate) => candidate.id === input.messageId);
+    if (liveIndex < 0) return this.#threadRevision(threadId);
+    const live = snapshot.messages[liveIndex];
     if (!live) return this.#threadRevision(threadId);
-    const message = messageId === live.id ? live : { ...live, id: messageId };
-    if (!input.timestampsNormalized) keepNewMessagesAfterStored(this.#core.connection, threadId, [message]);
+    let message = messageId === live.id ? live : { ...live, id: messageId };
+    if (!input.timestampsNormalized) {
+      const normalized = [message];
+      if (keepNewMessagesAfterStored(this.#core.connection, threadId, normalized)) {
+        message = normalized[0] ?? message;
+        if (message.createdAt !== live.createdAt) {
+          snapshot.messages[liveIndex] = { ...live, createdAt: message.createdAt };
+        }
+      }
+    }
     const messageJson = JSON.stringify(message);
     const detailJson = JSON.stringify(input.detail ?? {}) ?? "{}";
     const payloadJson = `{"detail":${detailJson},"streamedMessage":${messageJson},"activeTurnId":${JSON.stringify(snapshot.activeTurnId)}}`;
@@ -339,7 +381,9 @@ export class ConversationWriter {
     if (isDeletedThreadMessage(this.#core.connection, input.threadId, input.message.id)) {
       return this.#threadRevision(input.threadId);
     }
-    keepNewMessagesAfterStored(this.#core.connection, input.threadId, [input.message]);
+    const normalized = [input.message];
+    keepNewMessagesAfterStored(this.#core.connection, input.threadId, normalized);
+    const message = normalized[0] ?? input.message;
     const freshCommandId = input.commandId === undefined;
     const result = this.#core.dispatch(
       input.commandId ?? `conversation:${input.eventType}:${randomUUID()}`,
@@ -348,10 +392,10 @@ export class ConversationWriter {
           aggregateType: "thread",
           aggregateId: input.threadId,
           eventType: input.eventType,
-          occurredAt: input.message.createdAt,
+          occurredAt: message.createdAt,
           payload: {
             detail: input.detail ?? {},
-            appendedMessage: input.message,
+            appendedMessage: message,
             activeTurnId: input.activeTurnId,
           },
         },
@@ -373,19 +417,19 @@ export class ConversationWriter {
           )
           .run(
             input.threadId,
-            input.message.id,
-            input.message.turnId ?? null,
-            input.message.author,
-            input.message.status,
-            input.message.itemType ?? null,
-            input.message.createdAt,
+            message.id,
+            message.turnId ?? null,
+            message.author,
+            message.status,
+            message.itemType ?? null,
+            message.createdAt,
             ordinal,
-            JSON.stringify(input.message),
+            JSON.stringify(message),
             sequence,
           );
-        refreshChangedOrder(db, input.threadId, new Map(), [input.message.id]);
-        recordThreadUsageMessage(db, agent, input.threadId, input.message);
-        for (const attachment of input.message.attachments ?? []) {
+        refreshChangedOrder(db, input.threadId, new Map(), [message.id]);
+        recordThreadUsageMessage(db, agent, input.threadId, message);
+        for (const attachment of message.attachments ?? []) {
           this.#core
             .statement(
               `INSERT INTO projection_attachments
@@ -393,11 +437,11 @@ export class ConversationWriter {
              VALUES (?, 'thread-message', ?, ?, '', ?, ?, ?)`,
             )
             .run(
-              `${input.threadId}:${input.message.id}:${attachment.id}`,
-              `${input.threadId}:${input.message.id}`,
+              `${input.threadId}:${message.id}:${attachment.id}`,
+              `${input.threadId}:${message.id}`,
               attachment.name,
               JSON.stringify(attachment),
-              input.message.createdAt,
+              message.createdAt,
               sequence,
             );
         }
@@ -406,7 +450,7 @@ export class ConversationWriter {
             `UPDATE projection_threads
            SET active_turn_id = ?, updated_at = ?, last_event_sequence = ? WHERE thread_id = ?`,
           )
-          .run(input.activeTurnId, input.message.createdAt, sequence, input.threadId);
+          .run(input.activeTurnId, message.createdAt, sequence, input.threadId);
         this.#core
           .statement(
             `INSERT INTO projection_thread_activities
@@ -416,10 +460,10 @@ export class ConversationWriter {
           .run(
             randomUUID(),
             input.threadId,
-            input.message.turnId ?? input.activeTurnId,
+            message.turnId ?? input.activeTurnId,
             input.eventType,
             JSON.stringify(input.detail ?? {}),
-            input.message.createdAt,
+            message.createdAt,
             sequence,
           );
         return { revision: sequence };

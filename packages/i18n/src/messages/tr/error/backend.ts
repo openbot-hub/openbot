@@ -482,6 +482,12 @@ export const messages = {
     "{provider}, {name} MCP sunucusuna ulaşamadı. Pazaryeri, Uygulamalar bölümünde {name} öğesini açın ve adresin doğru olduğunu ve sunucunun çalıştığını kontrol edin. Ardından yeniden denemek için yeni bir sohbet başlatın.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider}, {name} MCP sunucusuna ulaştı ancak kullanabileceği bir araç listesi alamadı. Sunucuyu çalıştıran uygulamanın açık, hazır ve güncel olduğunu kontrol edin. Bir dakika bekleyin, ardından yeni bir mesaj gönderin.",
+  "error.backend.mcpServerAnswerRefusedByProvider":
+    "{provider}, sunucunun bir yanıtını kabul etmediği için {name} MCP sunucusunu kullanamıyor. Yeni bir sohbet işe yaramaz. Diğer sağlayıcıları kullanan ajanlar onu kullanabilir.",
+  "error.backend.mcpServerAnswerRefusedAtLastStart":
+    "{provider}, {name} MCP sunucusunu son başlattığında sunucunun bir yanıtını kabul etmedi. Diğer sağlayıcıları kullanan ajanlar onu kullanabilir.",
+  "error.backend.mcpServerToolRefusedByProvider":
+    "{provider}, {tool} aracının biçimini kabul etmediği için {name} MCP sunucusunu kullanamıyor. Yeni bir sohbet işe yaramaz. Diğer sağlayıcıları kullanan ajanlar onu kullanabilir.",
   "error.backend.mcpServerProgramNotFoundForProvider":
     "{provider}, {name} MCP sunucusunu başlatamadı, çünkü OpenBot sunucunun programını bulamadı. Tekrar denemek için yeni bir sohbet başlatın. Yine başlamazsa Pazaryeri, Uygulamalar bölümünde {name} öğesini açın, Düzenle'yi seçin ve komutunu kontrol edin.",
   "error.backend.mcpServerNameConflictForProvider":

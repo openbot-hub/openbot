@@ -150,33 +150,41 @@ const NEWEST_STORED_TIME_SQL = `SELECT MAX(created_at) AS created_at FROM projec
 export function keepNewMessagesAfterStored(
   db: DatabaseSync,
   threadId: string,
-  messages: readonly ConversationMessage[],
-): void {
+  messages: ConversationMessage[],
+): boolean {
   const newest = databaseRow(cachedStatement(db, NEWEST_STORED_TIME_SQL).get({ thread: threadId }));
   let floor = Date.parse((newest && optionalStringColumn(newest, "created_at")) ?? "");
-  if (!(floor > Date.now())) return;
+  if (!(floor > Date.now())) return false;
   const storedTime = cachedStatement(
     db,
     "SELECT created_at FROM projection_thread_messages WHERE thread_id = ? AND message_id = ?",
   );
-  const unstored: Array<{ message: ConversationMessage; createdAt: number }> = [];
-  for (const message of messages) {
+  let changed = false;
+  const unstored: Array<{ index: number; message: ConversationMessage; createdAt: number }> = [];
+  for (let index = 0; index < messages.length; index += 1) {
+    const message = messages[index];
+    if (!message) continue;
     const stored = databaseRow(storedTime.get(threadId, storedMessageId(db, threadId, message.id)));
     if (stored) {
       const storedAt = requiredStringColumn(stored, "created_at");
-      if (Date.parse(storedAt) > Date.parse(message.createdAt)) message.createdAt = storedAt;
+      if (Date.parse(storedAt) > Date.parse(message.createdAt)) {
+        messages[index] = { ...message, createdAt: storedAt };
+        changed = true;
+      }
       continue;
     }
     const createdAt = Date.parse(message.createdAt);
-    if (Number.isFinite(createdAt)) unstored.push({ message, createdAt });
+    if (Number.isFinite(createdAt)) unstored.push({ index, message, createdAt });
   }
   unstored.sort((left, right) => left.createdAt - right.createdAt);
-  for (const { message, createdAt } of unstored) {
+  for (const { index, message, createdAt } of unstored) {
     if (createdAt > floor) {
       floor = createdAt;
       continue;
     }
     floor += 1;
-    message.createdAt = new Date(floor).toISOString();
+    messages[index] = { ...message, createdAt: new Date(floor).toISOString() };
+    changed = true;
   }
+  return changed;
 }

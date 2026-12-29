@@ -851,6 +851,15 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   that list and names the refused tools in a notice, one time. `test_mcp_server` names both types, each with its
   reason. OpenBot does not change the schema. When a new Codex reads such a schema,
   `scripts/codex-code-mode-mcp-e2e.ts` fails: change the rule then.
+- Codex refuses a full MCP server for one answer that it cannot read, such as a tool icon with a text in
+  `sizes`, an empty `nextCursor` or an old protocol version. The connection test of OpenBot and other
+  providers can accept the same answer. For Full access agents, the MCP relay already corrects two such
+  answers: an `outputSchema` that is not an object, and a usual result for `server/discover`. After Codex
+  refused a server, the alert, the connection test and `test_mcp_server` say so
+  (`McpGateway.recordFailedStart`). `codexToolsPageRefusal` only finds the name of the tool: it never
+  decides that Codex refuses a server. Codex gives the same text for some
+  temporary first answers and for a refused one, such as "discover and legacy initialize both failed". These keep
+  the general text (#44463).
 - Codex keeps the closed connection of an MCP server that stopped, and sends no event: each later call
   fails with "Transport closed". `CodexAppServerClient` then sends `config/mcpServer/reload` at once.
   Codex connects only the closed servers again, so the session, the healthy servers, their calls in

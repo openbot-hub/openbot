@@ -1858,6 +1858,14 @@ closes the prompt, and a cancel keeps the page. The desktop and the web client s
 popover under the address bar of the browser view and of the browser window, and mobile shows it above the live view, only
 when the host has the capability. The host never sends the answer back or records it.
 
+A background request (`fetch` or `XMLHttpRequest`) to the origin of the page also opens this prompt (#44707). Here the
+host holds the request (`#holdSignIn`) and does not load the page again: the answer goes to each request that waits
+for the same origin and realm, and the requests continue. At most 4 requests wait, because a waiting request can keep one
+of the few connections to the site; the others get their `401`. A cancel, a page load, a closed or sleeping tab, or 10 minutes
+gives the page its `401`. After a cancel, the prompt stays closed for that origin until the next page load. The prompt closes when the page
+ends its requests. During a secure fill it shows only after the fill ends. An image, a frame or a request to another
+origin still gets no prompt. The wire format is the same, so older clients show and answer it.
+
 `browser-local-http-sign-in` (protocol 10) also lets the prompt show for a plain HTTP page on the
 local network (#27997), such as a camera, a router or a NAS. The host decides this from the URL host
 only, with no DNS lookup (`isLocalNetworkHost` in `packages/contracts/src/local-network-host.ts`):

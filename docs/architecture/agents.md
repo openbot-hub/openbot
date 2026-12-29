@@ -611,6 +611,8 @@ a queued message. When the user wrote two messages in a row, `continuesSource` n
 the same review. The review uses this text only to understand the source. An evidence quote must still come
 from the user's message. When no text names the task of a new item, the prompt tells the model to skip the item.
 When a retried review of the primary agent has too much text, it goes on without the agent messages.
+The review also gets the agent's answer after the message, with short replies of the user (`agentAnswer`), up to the next
+full message or automatic suggestion. It uses this only to skip finished or stopped agent work, not a step of the user.
 The host skips short acknowledgements and empty sources. With no custom priorities, it can
 skip an unrelated question before a standard review. Different project references keep
 unrelated plans out of the review. If a chat review fails, later messages in the same
@@ -1025,7 +1027,13 @@ draft as a quote. Phone and desktop notifications get only the short text. A sho
 reply answers one current offer. The agent also gets the draft as background data with the message
 right after the post, and with a later message that names a draft (at most the three newest offers).
 This does not count as an answer.
-The primary agent never needs an extra model call to deliver a message.
+A conflict and an approval need no extra model call to deliver a message. If the chat has rows that the review
+of a next step did not read, the host first asks the background model one question (`#stillOpen` in
+`assistance.ts`, #44411), with the plan, the suggestion and up to 40 later messages of this user and the agent,
+redacted and cut to 500 characters each. The host drops an outdated suggestion. It closes the goal if the work
+is finished or stopped and the model quotes the chat. The user can reopen it in History. A step that the user
+still must do keeps the goal open, and the host never closes a `commitment` here. After three failed answers,
+the suggestion stays only in the private list until the user selects Later.
 
 A private alert contains no suggestion text. With the main window or browser tab in focus,
 the app shows a short notice. Open takes the user to the private list on the correct server.
