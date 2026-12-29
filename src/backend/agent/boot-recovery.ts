@@ -27,6 +27,7 @@ import {
   compactImportedProviderHistory,
   deleteRetiredProviderHistory,
   importProviderHistory,
+  retiredSessionNeedsHistoryRead,
 } from "../provider-history-import";
 import { shortenDiagnostic } from "../stderr-diagnostics";
 import { compactThreadEvents } from "../thread-event-compaction-run";
@@ -905,17 +906,22 @@ export class BootRecovery {
   readonly backfillProviderHistory = Effect.fn("BootRecovery.backfillProviderHistory")(function* (this: BootRecovery) {
     const addedAccountReads = new Map<string, SessionHistoryRead[]>();
     let codexOwners: CodexSessionOwners | null = null;
-    const { threads, sessionsByThread } = yield* recoveryStep(() => ({
+    const { threads, candidateThreads } = yield* recoveryStep(() => ({
       threads: this.threads(),
-      sessionsByThread: this.#store.database.listSessionsNeedingHistoryBackfill(),
+      candidateThreads: this.#store.database.threadIdsNeedingHistoryBackfill(),
     }));
     for (const agent of threads) {
       const publicThreadId = agent.threadId;
-      if (!publicThreadId) continue;
-      const sessions = sessionsByThread.get(publicThreadId);
-      if (!sessions || sessions.length === 0) continue;
+      if (!publicThreadId || !candidateThreads.has(publicThreadId)) continue;
+      const sessions = this.#store.database.listProviderSessions(publicThreadId);
+      if (sessions.length === 0) continue;
       const active = sessions.findLast((session) => session.state === "active" && session.provider === agent.provider);
       for (const session of sessions) {
+        if (
+          session.state === "inactive" &&
+          !retiredSessionNeedsHistoryRead(this.#store.database.providerHistoryImport(session.id), session.updatedAt)
+        )
+          continue;
         const current = session.externalSessionId === active?.externalSessionId;
         const client = current
           ? this.#providers.historyClientForAgent(agent)

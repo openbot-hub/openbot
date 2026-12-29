@@ -83,6 +83,26 @@ interface ThreadExtent {
 
 const THREAD_EXTENT_CACHE_LIMIT = 256;
 const LATEST_REPLY_CACHE_LIMIT = 1_024;
+const RECOVERY_MESSAGE_FILTER_SQL = `(
+  message.status = 'streaming'
+  OR message.message_json GLOB '*"questionPrompt"*'
+  OR message.message_json GLOB '*"nearPayment"*'
+  OR message.message_json GLOB '*"subagents"*'
+)
+AND (
+  message.status = 'streaming'
+  OR message.message_json GLOB '*"questionPrompt"*'
+     AND json_type(message.message_json, '$.questionPrompt.resolution') = 'null'
+     AND json_type(message.message_json, '$.questionPrompt') = 'object'
+  OR message.message_json GLOB '*"nearPayment"*'
+     AND json_extract(message.message_json, '$.nearPayment.state') = 'sending'
+  OR message.message_json GLOB '*"subagents"*'
+     AND json_extract(message.message_json, '$.itemType') = 'subagents'
+     AND EXISTS (
+       SELECT 1 FROM json_each(message.message_json, '$.subagents')
+       WHERE json_extract(value, '$.status') = 'running'
+     )
+)`;
 
 export class ConversationQueries {
   readonly #core: DatabaseCore;
@@ -649,26 +669,7 @@ export class ConversationQueries {
           `SELECT message.thread_id, owner.agent_id, message.message_json, message.status
            FROM projection_thread_messages AS message INDEXED BY thread_messages_recovery
            JOIN projection_threads AS owner ON owner.thread_id = message.thread_id
-           WHERE (
-             message.status = 'streaming'
-             OR message.message_json GLOB '*"questionPrompt"*'
-             OR message.message_json GLOB '*"nearPayment"*'
-             OR message.message_json GLOB '*"subagents"*'
-           )
-           AND (
-             message.status = 'streaming'
-             OR message.message_json GLOB '*"questionPrompt"*'
-                AND json_type(message.message_json, '$.questionPrompt.resolution') = 'null'
-                AND json_type(message.message_json, '$.questionPrompt') = 'object'
-             OR message.message_json GLOB '*"nearPayment"*'
-                AND json_extract(message.message_json, '$.nearPayment.state') = 'sending'
-             OR message.message_json GLOB '*"subagents"*'
-                AND json_extract(message.message_json, '$.itemType') = 'subagents'
-                AND EXISTS (
-                  SELECT 1 FROM json_each(message.message_json, '$.subagents')
-                  WHERE json_extract(value, '$.status') = 'running'
-                )
-           )
+           WHERE ${RECOVERY_MESSAGE_FILTER_SQL}
            ORDER BY message.thread_id, message.created_at, message.ordinal, message.message_id`,
         )
         .all(),
@@ -693,30 +694,11 @@ export class ConversationQueries {
     const rows = databaseRows(
       this.#core
         .statement(
-          `SELECT message_json, status FROM projection_thread_messages INDEXED BY thread_messages_recovery
-           WHERE thread_id = ?
-             AND EXISTS (SELECT 1 FROM projection_threads AS owner WHERE owner.thread_id = projection_thread_messages.thread_id AND owner.agent_id = ?)
-             AND (
-               status = 'streaming'
-               OR message_json GLOB '*"questionPrompt"*'
-               OR message_json GLOB '*"nearPayment"*'
-               OR message_json GLOB '*"subagents"*'
-             )
-             AND (
-               status = 'streaming'
-               OR message_json GLOB '*"questionPrompt"*'
-                  AND json_type(message_json, '$.questionPrompt.resolution') = 'null'
-                  AND json_type(message_json, '$.questionPrompt') = 'object'
-               OR message_json GLOB '*"nearPayment"*'
-                  AND json_extract(message_json, '$.nearPayment.state') = 'sending'
-               OR message_json GLOB '*"subagents"*'
-                  AND json_extract(message_json, '$.itemType') = 'subagents'
-                  AND EXISTS (
-                    SELECT 1 FROM json_each(message_json, '$.subagents')
-                    WHERE json_extract(value, '$.status') = 'running'
-                  )
-             )
-           ORDER BY created_at, ordinal, message_id`,
+          `SELECT message.message_json, message.status FROM projection_thread_messages AS message INDEXED BY thread_messages_recovery
+           WHERE message.thread_id = ?
+             AND EXISTS (SELECT 1 FROM projection_threads AS owner WHERE owner.thread_id = message.thread_id AND owner.agent_id = ?)
+             AND ${RECOVERY_MESSAGE_FILTER_SQL}
+           ORDER BY message.created_at, message.ordinal, message.message_id`,
         )
         .all(threadId, agentId),
     );

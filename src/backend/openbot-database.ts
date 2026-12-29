@@ -695,8 +695,8 @@ export class OpenBotDatabase {
     return this.#sessions.listProviderSessions(threadId);
   }
 
-  listSessionsNeedingHistoryBackfill(): Map<string, ProviderSession[]> {
-    return this.#sessions.listSessionsNeedingHistoryBackfill();
+  threadIdsNeedingHistoryBackfill(): Set<string> {
+    return this.#sessions.threadIdsNeedingHistoryBackfill();
   }
 
   listProviderSessionIds(externalSessionId?: string): string[] {

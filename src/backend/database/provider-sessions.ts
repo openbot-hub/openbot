@@ -93,32 +93,23 @@ export class ProviderSessions {
     });
   }
 
-  listSessionsNeedingHistoryBackfill(): Map<string, ProviderSession[]> {
-    const byThread = new Map<string, ProviderSession[]>();
+  threadIdsNeedingHistoryBackfill(): Set<string> {
+    const threadIds = new Set<string>();
     const rows = databaseRows(
       this.#core
         .statement(
-          `SELECT session.id, session.thread_id, session.provider, session.external_session_id,
-                  session.model, session.effort, session.state, session.created_at,
-                  session.updated_at, session.resume_cursor
+          `SELECT DISTINCT session.thread_id
            FROM projection_provider_sessions AS session
            LEFT JOIN provider_history_imports AS import_state ON import_state.session_id = session.id
            WHERE session.state <> 'inactive'
               OR import_state.session_id IS NULL
               OR import_state.state <> 'complete'
-              OR import_state.updated_at < session.updated_at
-           ORDER BY session.thread_id, session.created_at, session.last_event_sequence`,
+              OR import_state.updated_at < session.updated_at`,
         )
         .all(),
     );
-    for (const row of rows) {
-      const session = this.#knownProviderRow(row);
-      if (!session) continue;
-      const list = byThread.get(session.threadId);
-      if (list) list.push(session);
-      else byThread.set(session.threadId, [session]);
-    }
-    return byThread;
+    for (const row of rows) threadIds.add(requiredStringColumn(row, "thread_id"));
+    return threadIds;
   }
 
   #knownProviderRow(row: DynamicRecord): ProviderSession | null {
