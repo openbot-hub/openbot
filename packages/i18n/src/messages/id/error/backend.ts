@@ -513,6 +513,8 @@ export const messages = {
     "{name} di ChatGPT meminta Anda masuk lagi. Hubungkan kembali {name} di ChatGPT, lalu tanya agen lagi.",
   "error.backend.mcpAppAutoReview":
     "Aplikasi ChatGPT ini tidak berjalan jika agen menggunakan izin Tanya dulu atau Akses penuh. Aplikasi memerlukan peninjauan persetujuan otomatis Codex yang belum didukung OpenBot. Coba pilih Hanya ruang kerja untuk Akses di pengaturan agen, lalu tanya agen lagi.",
+  "error.backend.codexAutoReviewRequired":
+    "Kebijakan Codex organisasi Anda mewajibkan peninjauan otomatis. Codex menyetujui atau menolak tindakan agen ini, jadi OpenBot tidak bertanya kepada Anda lebih dulu.",
   "error.backend.mcpServerSignInPage":
     "Server MCP {name} meminta Anda masuk di halaman web. OpenBot tidak membuka halaman ini atas permintaan server sehingga permintaan ditolak. Buka {name} di Marketplace > Aplikasi dan masuk, lalu tanya agen lagi.",
   "error.backend.mcpServerRequestDeclined":
