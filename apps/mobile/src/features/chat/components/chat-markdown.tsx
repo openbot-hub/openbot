@@ -1317,6 +1317,7 @@ function paragraph(token: Tokens.Paragraph | Tokens.Text, blockPresentation: Tex
   return (
     <Text
       selectable={presentation.selectable}
+      textBreakStrategy="simple"
       style={[
         blockTextStyle(presentation.type, presentation),
         textContainerStyle(token.raw, presentation),
@@ -1466,6 +1467,7 @@ const MarkdownBlock = memo(function MarkdownBlock({
   return (
     <Text
       selectable={presentation.selectable}
+      textBreakStrategy="simple"
       style={[
         blockTextStyle(presentation.type, withTallScript(presentation, token.raw)),
         presentation.style,

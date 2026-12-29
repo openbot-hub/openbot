@@ -1,4 +1,8 @@
+import { isAndroid } from "@/shared/lib/platform";
 import { PREVIEW_PART_CHARACTERS } from "./attachment-file-preview";
+
+const ANDROID_TEXT_PART_CHARACTERS = 40_000;
+const TEXT_PART_CHARACTERS = isAndroid ? ANDROID_TEXT_PART_CHARACTERS : PREVIEW_PART_CHARACTERS;
 
 export interface TextPreviewPart {
   start: number;
@@ -11,7 +15,7 @@ export function textPreviewParts(text: string): TextPreviewPart[] {
   let start = 0;
   let line = 1;
   do {
-    let end = Math.min(text.length, start + PREVIEW_PART_CHARACTERS);
+    let end = Math.min(text.length, start + TEXT_PART_CHARACTERS);
     if (end < text.length) {
       const lineEnd = text.lastIndexOf("\n", end - 1);
       if (lineEnd >= start) end = lineEnd + 1;

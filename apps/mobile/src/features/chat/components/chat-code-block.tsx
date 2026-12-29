@@ -250,6 +250,7 @@ function CodeText({ runs, foreground, selectable }: { runs: CodeRun[]; foregroun
   return (
     <Typography.Code
       selectable={selectable}
+      textBreakStrategy="simple"
       className="bg-transparent p-0"
       style={[CODE_TEXT_STYLE, { color: foreground, fontSize: 14, lineHeight: CODE_LINE_HEIGHT }]}
     >
