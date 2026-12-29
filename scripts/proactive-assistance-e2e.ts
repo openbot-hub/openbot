@@ -101,6 +101,8 @@ let duringReview: (() => Promise<void>) | undefined;
 let hook: (request: AssistanceRequest) => void = () => {};
 let reply: (request: AssistanceRequest) => unknown = () => none;
 let standardReply: ReviewResult = none;
+const openChecks: string[] = [];
+let checkReply: () => unknown = () => ({ state: "open", quote: null });
 
 function usageReporter(sessionId: string, source = agent) {
   const observe = sideSessionUsageObserver(
@@ -216,6 +218,11 @@ function open() {
               assert.ok(!request.prompt.includes("maya@example.test"));
               const sessionId = request.start();
               assert.ok(sessionId && !starts.some((entry) => entry.id === sessionId));
+              if (request.prompt.startsWith("You check a saved suggestion")) {
+                openChecks.push(request.prompt);
+                if (usage) recordUsage(sessionId);
+                return JSON.stringify(checkReply());
+              }
               if (/"(?:offer|conflict)":\{/u.test(request.prompt)) {
                 assert.match(request.prompt, /speak to them directly as "you", never about "the user"/u);
                 offerPrompts++;
@@ -3654,6 +3661,133 @@ try {
   assert.ok(hasDraft(service.chatGuidance(agent.id, agent.threadId, owner, "yes", secondPost)));
   assert.match(ask("No thanks.") ?? "none", /^(?!.*declined)/su);
   pass("With two suggestions in the chat, a question about the draft gives both and a direct reply selects one");
+
+  let cleanups = 0;
+  const agentSays = (text: string) => {
+    now += 1000;
+    store(`agent-${++serial}`, text, { author: "assistant", source: "assistant", itemType: "agentMessage" });
+  };
+  const userSays = (text: string) => {
+    now += 1000;
+    store(`user-${++serial}`, text, { source: "user", senderMember: { id: owner, name: owner } });
+  };
+  const saveCleanup = async (day: string, answer: string) => {
+    now = Date.parse(day);
+    await choose({ contact: false });
+    const plan = `I will clean up mailbox M-${3000 + ++cleanups}.`;
+    reply = () => ({ ...nextStep(plan), offer: { ...nextStep(plan).offer, ...opening } });
+    say(plan);
+    agentSays(answer);
+    await fire(20 * MINUTE);
+    assert.equal(service.list(owner).items.find((item) => item.evidence === plan)?.state, "open");
+    return plan;
+  };
+  const stateOf = (plan: string) => service.list(owner).items.find((item) => item.evidence === plan)?.state;
+  const deliver = async () => {
+    const before = { posts: posts.length, alerts: alerts.length, checks: openChecks.length };
+    await choose({ contact: true, frequency: "normal" });
+    await fire();
+    return {
+      posts: posts.length - before.posts,
+      alerts: alerts.length - before.alerts,
+      checks: openChecks.length - before.checks,
+    };
+  };
+  const longAnswer = `All folders are checked. ${"detail ".repeat(200)} key synthetic-secret. The cleanup is complete.`;
+  await saveCleanup("2042-01-06T10:00:00.000Z", longAnswer);
+  const answered = JSON.parse(prompts.at(-1)?.split("\n").at(-1) ?? "{}").sources[0].agentAnswer;
+  assert.ok(answered.startsWith("All folders are checked.") && answered.endsWith("The cleanup is complete."));
+  assert.ok(answered.length <= 500 && answered.includes("[redacted]"));
+  assert.deepEqual(await deliver(), { posts: 1, alerts: 0, checks: 0 });
+  pass("A review gets the redacted agent answer after the message. With no later chat, delivery needs no model call");
+
+  const declined = await saveCleanup("2042-01-13T10:00:00.000Z", "Round 1 is done. Shall I do round 2?");
+  userSays("yes");
+  agentSays("Round 2 is done. All folders are checked. Shall I do a last round?");
+  userSays("no");
+  agentSays("OK, I stop here.");
+  checkReply = () => ({ state: "stopped", quote: "OK, I stop here." });
+  assert.deepEqual(await deliver(), { posts: 0, alerts: 0, checks: 1 });
+  const asked = JSON.parse(openChecks.at(-1)?.split("\n").at(-1) ?? "{}");
+  assert.deepEqual(
+    asked.chat.map(({ from, text }: { from: string; text: string }) => `${from}: ${text}`),
+    [
+      "agent: Round 1 is done. Shall I do round 2?",
+      "user: yes",
+      "agent: Round 2 is done. All folders are checked. Shall I do a last round?",
+      "user: no",
+      "agent: OK, I stop here.",
+    ],
+  );
+  assert.equal(stateOf(declined), "dismissed");
+  assert.ok(!(await snapshot()).offers.some((offer) => offer.sources.some(({ evidence }) => evidence === declined)));
+  const closed = service.list(owner).items.find((item) => item.evidence === declined);
+  assert.ok(closed);
+  service.change(owner, { kind: "item", id: closed.id, action: "reopen" });
+  assert.equal(stateOf(declined), "open");
+  const quiet = { posts: posts.length, checks: openChecks.length };
+  await fire(3 * HOUR);
+  assert.deepEqual({ posts: posts.length, checks: openChecks.length }, quiet);
+  pass("Work that ends after the review in short rounds gets no suggestion. The user can reopen its goal");
+
+  const stillOpen = await saveCleanup("2042-01-20T10:00:00.000Z", "Round 1 is done.");
+  userSays("Later, I have a meeting.");
+  agentSays("OK. Four folders are not checked yet.");
+  checkReply = () => ({ state: "open", quote: null });
+  assert.deepEqual(await deliver(), { posts: 1, alerts: 0, checks: 1 });
+  assert.equal(stateOf(stillOpen), "open");
+  const askedOnce = openChecks.length;
+  await fire(3 * HOUR);
+  assert.equal(openChecks.length, askedOnce);
+  pass("Work that is still open gets its suggestion after one question");
+
+  for (const [day, name, bad] of [
+    ["2042-01-27T10:00:00.000Z", "a quote that is not in the chat", { state: "finished", quote: "It is all done." }],
+    ["2042-02-03T10:00:00.000Z", "an unusable answer", { verdict: "yes" }],
+  ] as const) {
+    const held = await saveCleanup(day, "Round 1 is done.");
+    agentSays("I continue with the next folder.");
+    checkReply = () => bad;
+    assert.deepEqual(await deliver(), { posts: 0, alerts: 0, checks: 1 }, name);
+    const before: { posts: number; checks: number } = { posts: posts.length, checks: openChecks.length };
+    await fire(30 * MINUTE);
+    assert.equal(openChecks.length, before.checks, name);
+    for (let hour = 0; hour < 6; hour++) await fire(HOUR);
+    assert.deepEqual(
+      { posts: posts.length, checks: openChecks.length },
+      { posts: before.posts, checks: before.checks + 2 },
+    );
+    assert.equal(stateOf(held), "open");
+    assert.equal((await snapshot()).offers[0]?.sources[0]?.evidence, held);
+  }
+  pass("A failed question holds the suggestion. It stays in the list, and OpenBot asks at most three times");
+
+  const budgeted = await saveCleanup("2042-02-10T10:00:00.000Z", "Round 1 is done.");
+  agentSays("Four folders are not checked yet.");
+  checkReply = () => ({ state: "open", quote: null });
+  remaining = 1;
+  await choose({ reservePercent: 20 });
+  assert.deepEqual(await deliver(), { posts: 0, alerts: 0, checks: 0 });
+  remaining = 80;
+  const beforeAllowance = posts.length;
+  await fire(HOUR);
+  assert.equal(posts.length, beforeAllowance + 1);
+  assert.equal(stateOf(budgeted), "open");
+  await choose({ reservePercent: 0 });
+  pass("With no allowance for the question, the suggestion waits and is not posted unchecked");
+
+  sharing = true;
+  const sharedDone = await saveCleanup("2042-02-17T10:00:00.000Z", "Round 1 is done.");
+  agentSays("The cleanup is complete.");
+  checkReply = () => ({ state: "finished", quote: "The cleanup is complete." });
+  assert.deepEqual(await deliver(), { posts: 0, alerts: 0, checks: 1 });
+  assert.equal(stateOf(sharedDone), "done");
+  await saveCleanup("2042-02-24T10:00:00.000Z", "Round 1 is done.");
+  agentSays("Four folders are not checked yet.");
+  checkReply = () => ({ state: "open", quote: null });
+  assert.deepEqual(await deliver(), { posts: 0, alerts: 1, checks: 1 });
+  sharing = false;
+  pass("The question also comes before a private alert");
 
   assert.ok(offerPrompts > 0);
   pass("Each review that can write a suggestion is told to speak to the user directly");
