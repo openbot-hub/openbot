@@ -92,4 +92,6 @@ export const messages = {
   "mobile.app.rate.feedbackThanks": "Terima kasih. Kami membaca setiap pesan.",
   "mobile.app.rate.openFailed": "Gagal membuka halaman.",
   "mobile.app.notification.unreadable": "Anda mendapat notifikasi baru. Buka OpenBot untuk melihatnya.",
+  "mobile.app.screenError.title": "Layar ini tidak dapat dibuka",
+  "mobile.app.screenError.message": "Bagian lain OpenBot tetap berfungsi. Coba lagi atau kembali.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -1,5 +1,8 @@
 import CarPlay
 import UIKit
+import os
+
+private let carPlayLog = Logger(subsystem: "run.openbot.mobile", category: "CarPlay")
 
 @MainActor
 public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
@@ -23,6 +26,7 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
   private var serverList: CPListTemplate?
   private var voice: CPVoiceControlTemplate?
   private var voicePresented = false
+  private var voicePushing = false
   private var activation: Task<Void, Never>?
   private var voiceSession: String?
   private var voiceShape: String?
@@ -95,8 +99,18 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
       self?.dismissPresented()
     }
     let template = CPAlertTemplate(titleVariants: alert.titles, actions: [action])
-    dismissPresented()
-    controller.presentTemplate(template, animated: true, completion: nil)
+    dismissPresented { [weak self] in
+      guard self?.interfaceController === controller else { return }
+      controller.presentTemplate(template, animated: true, completion: Self.logged("present alert"))
+    }
+  }
+
+  private static func logged(_ step: String, failed: (() -> Void)? = nil) -> (Bool, Error?) -> Void {
+    { done, error in
+      if done { return }
+      carPlayLog.error("CarPlay did not \(step, privacy: .public): \(error?.localizedDescription ?? "no reason", privacy: .public)")
+      failed?()
+    }
   }
 
   private func send(_ command: [String: String]) {
@@ -135,7 +149,12 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
     tabBar = bar
     serverList = nil
     clearVoice()
-    controller.setRootTemplate(bar, animated: false, completion: nil)
+    controller.setRootTemplate(
+      bar, animated: false,
+      completion: Self.logged("show the tabs") { [weak self] in
+        guard let self, self.tabBar === bar else { return }
+        self.tabBar = nil
+      })
     if let screen { show(screen: screen) }
   }
 
@@ -156,7 +175,12 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
     statusList = list
     serverList = nil
     clearVoice()
-    controller.setRootTemplate(list, animated: false, completion: nil)
+    controller.setRootTemplate(
+      list, animated: false,
+      completion: Self.logged("show the status") { [weak self] in
+        guard let self, self.statusList === list else { return }
+        self.statusList = nil
+      })
   }
 
   private func fill(agentList: CPListTemplate, channelList: CPListTemplate, workflowList: CPListTemplate, from snapshot: CarSnapshot) {
@@ -214,7 +238,12 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
     let list = CPListTemplate(title: snapshot.labels.servers, sections: [])
     serverList = list
     fillServers(snapshot)
-    controller.pushTemplate(list, animated: true, completion: nil)
+    controller.pushTemplate(
+      list, animated: true,
+      completion: Self.logged("open the servers") { [weak self] in
+        guard let self, self.serverList === list else { return }
+        self.serverList = nil
+      })
   }
 
   private func fillServers(_ snapshot: CarSnapshot) {
@@ -242,7 +271,7 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
     guard let controller = interfaceController, let list = serverList else { return }
     serverList = nil
     guard controller.topTemplate === list else { return }
-    controller.popTemplate(animated: true, completion: nil)
+    controller.popTemplate(animated: true, completion: Self.logged("close the servers"))
   }
 
   private func item(_ row: CarRow) -> CPListItem {
@@ -283,8 +312,7 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
     screen = next
     guard let controller = interfaceController else { return }
     guard let next else {
-      dismissSheet()
-      popVoice(controller)
+      closeVoice(controller)
       return
     }
     let shape = voiceShapeOf(next)
@@ -317,6 +345,7 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
     activation = nil
     voice = nil
     voicePresented = false
+    voicePushing = false
     voiceSession = nil
     voiceShape = nil
   }
@@ -354,17 +383,26 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
     voice = template
     voiceSession = screen.session
     voiceShape = shape
-    let presented: (Bool, Error?) -> Void = { [weak self] done, _ in
+    voicePushing = true
+    let presented: (Bool, Error?) -> Void = { [weak self] done, error in
+      Self.logged("open the voice screen")(done, error)
       guard let self, self.voice === template else { return }
       self.voicePresented = done
-      if let current = self.screen { self.applyVoice(current) }
+      self.voicePushing = false
+      guard let current = self.screen else { return }
+      self.applyVoice(current)
+      self.applySheet(current, controller: controller)
     }
     if let previous {
-      dismissPresented()
-      ownPops.insert(ObjectIdentifier(previous))
-      controller.popTemplate(animated: false) { [weak self] _, _ in
+      dismissPresented { [weak self] in
         guard let self, self.voice === template else { return }
-        controller.pushTemplate(template, animated: previousSession != screen.session, completion: presented)
+        self.ownPops.insert(ObjectIdentifier(previous))
+        controller.popTemplate(animated: false) { [weak self] done, error in
+          Self.logged("replace the voice screen")(done, error)
+          guard let self, self.voice === template else { return }
+          if !done { self.ownPops.remove(ObjectIdentifier(previous)) }
+          controller.pushTemplate(template, animated: previousSession != screen.session, completion: presented)
+        }
       }
       return
     }
@@ -392,35 +430,56 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
       dismissSheet()
       return
     }
-    guard shownSheet != sheet.id else { return }
+    guard !voicePushing, shownSheet != sheet.id else { return }
     let session = screen.session
     let actions = sheet.options.map { option in
       CPAlertAction(title: option.title, style: option.cancel ? .cancel : .default) { [weak self] _ in
         guard let self else { return }
         self.shownSheet = nil
-        controller.dismissTemplate(animated: true, completion: nil)
+        controller.dismissTemplate(animated: true, completion: Self.logged("close the answers"))
         self.send(["type": "sheet", "session": session, "sheet": sheet.id, "option": option.id])
       }
     }
-    dismissPresented()
-    shownSheet = sheet.id
     let template = CPActionSheetTemplate(title: sheet.title, message: sheet.message, actions: actions)
-    controller.presentTemplate(template, animated: true, completion: nil)
+    let present = { [weak self] in
+      guard let self, self.interfaceController === controller, self.shownSheet == sheet.id else { return }
+      controller.presentTemplate(
+        template, animated: true,
+        completion: Self.logged("show the answers") { [weak self] in
+          guard let self, self.shownSheet == sheet.id else { return }
+          self.shownSheet = nil
+        })
+    }
+    dismissPresented(then: present, showing: sheet.id)
   }
 
   private func dismissSheet() {
     guard shownSheet != nil else { return }
     shownSheet = nil
-    interfaceController?.dismissTemplate(animated: true, completion: nil)
+    interfaceController?.dismissTemplate(animated: true, completion: Self.logged("close the answers"))
   }
 
-  private func dismissPresented() {
+  private func dismissPresented(then next: (() -> Void)? = nil, showing sheet: String? = nil) {
+    shownSheet = sheet
     guard let controller = interfaceController, controller.presentedTemplate != nil else {
-      shownSheet = nil
+      next?()
       return
     }
-    shownSheet = nil
-    controller.dismissTemplate(animated: false, completion: nil)
+    controller.dismissTemplate(animated: false) { done, error in
+      Self.logged("close the open template")(done, error)
+      next?()
+    }
+  }
+
+  private func closeVoice(_ controller: CPInterfaceController) {
+    guard shownSheet != nil else {
+      popVoice(controller)
+      return
+    }
+    dismissPresented { [weak self] in
+      guard let self, self.screen == nil else { return }
+      self.popVoice(controller)
+    }
   }
 
   private func popVoice(_ controller: CPInterfaceController) {
@@ -428,7 +487,11 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
     clearVoice()
     guard controller.templates.contains(where: { $0 === voice }) else { return }
     ownPops.insert(ObjectIdentifier(voice))
-    controller.popToRootTemplate(animated: true, completion: nil)
+    controller.popToRootTemplate(
+      animated: true,
+      completion: Self.logged("close the voice screen") { [weak self] in
+        self?.ownPops.remove(ObjectIdentifier(voice))
+      })
   }
 
   public func templateDidDisappear(_ template: CPTemplate, animated: Bool) {

@@ -102,4 +102,7 @@ export const messages = {
   "mobile.app.rate.feedbackThanks": "Спасибо, мы читаем каждое сообщение.",
   "mobile.app.rate.openFailed": "Не удалось открыть страницу.",
   "mobile.app.notification.unreadable": "У вас новое уведомление. Откройте OpenBot, чтобы его увидеть.",
+  "mobile.app.screenError.title": "Не удалось открыть этот экран",
+  "mobile.app.screenError.message":
+    "Остальные части OpenBot продолжают работать. Повторите попытку или вернитесь назад.",
 } as const satisfies PartialTranslation<typeof source>;
