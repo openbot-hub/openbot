@@ -9,6 +9,7 @@ import { Brain, ChevronRight, Puzzle, Sparkles } from "../../icons";
 import { type TextValue, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { ActivityShine } from "./ActivityShine";
+import { END_ROUNDING_PX } from "./inner-scroll";
 import { useTurnDuration } from "./RunGroup";
 import { type TraceKeyboard, TraceWaterfallDialog } from "./TraceWaterfall";
 
@@ -29,28 +30,35 @@ export function AgentStepList(props: {
 }) {
   const { t } = useText();
   const [contentHeight, setContentHeight] = createSignal(0);
+  let viewport: HTMLElement | undefined;
   let content: HTMLOListElement | undefined;
   onSettled(() => {
+    const area = viewport;
     const element = content;
-    if (!element) return;
-    const observer = new ResizeObserver(() => setContentHeight(element.offsetHeight));
+    if (!area || !element) return;
+    let measuredEnd = 0;
+    const observer = new ResizeObserver(() => {
+      const end = area.scrollHeight;
+      const visibleEnd = area.scrollTop + area.clientHeight;
+      const showedNewest = visibleEnd >= Math.min(measuredEnd, end) - END_ROUNDING_PX;
+      measuredEnd = end;
+      setContentHeight(element.offsetHeight);
+      if (props.live && showedNewest) area.scrollTop = end;
+    });
     observer.observe(element);
     return () => observer.disconnect();
   });
   const capped = () => contentHeight() > STEPS_MAX_HEIGHT;
-  const scrolls = () => !props.live && capped();
-  const offset = () => (props.live && capped() ? STEPS_MAX_HEIGHT - contentHeight() : 0);
   return (
     <section
+      ref={viewport}
       id={props.id}
       class="agent-steps-viewport"
       aria-label={t("chat.steps.list")}
       data-capped={capped() ? "" : undefined}
-      data-live={props.live ? "" : undefined}
-      data-scrolls={scrolls() ? "" : undefined}
-      tabindex={scrolls() ? 0 : undefined}
+      tabindex={capped() ? 0 : undefined}
     >
-      <ol ref={content} class="agent-steps-list" style={{ transform: `translateY(${offset()}px)` }}>
+      <ol ref={content} class="agent-steps-list">
         <For each={props.steps} keyed={(step) => step.id}>
           {(step, index) => (
             <li

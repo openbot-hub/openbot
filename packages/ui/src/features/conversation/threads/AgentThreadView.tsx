@@ -85,6 +85,7 @@ import {
 import { answersAbovePlacedFiles } from "@openbot/ui/features/conversation/file-rows";
 import { createHeldApproval } from "@openbot/ui/features/conversation/held-approval";
 import type { ImageCopies } from "@openbot/ui/features/conversation/ImageLightbox";
+import { innerScrollTakes, pressesInnerScrollbar } from "@openbot/ui/features/conversation/inner-scroll";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import {
   preferredMessageScrollBehavior,
@@ -104,6 +105,12 @@ import {
 import { emptyEndedAnswerLabel } from "@openbot/ui/features/conversation/new-message-tally";
 import { type ChatBubbleStyle, ownMessageAuthor } from "@openbot/ui/features/conversation/own-bubble";
 import { QueuePanel } from "@openbot/ui/features/conversation/QueuePanel";
+import {
+  READER_INPUT_WINDOW_MS,
+  type ReaderScroll,
+  readerScrollIsActive,
+  startReaderScroll,
+} from "@openbot/ui/features/conversation/reader-scroll";
 import {
   MessageSelectionActions,
   type QuoteShortcutModifier,
@@ -153,7 +160,6 @@ const HOLD_TEXT = {
 
 const STICK_DISTANCE = 48;
 
-const READER_INPUT_WINDOW_MS = 250;
 const PLACE_WAIT_FRAMES = 30;
 
 const UP_SCROLL_KEYS: ReadonlySet<string> = new Set(["ArrowUp", "PageUp", "Home"]);
@@ -188,16 +194,6 @@ function editableTarget(target: EventTarget | null): boolean {
 }
 
 const DIALOG_SELECTOR = "[role=dialog], [role=alertdialog]";
-
-function innerScrollTakesWheel(target: EventTarget | null, scroller: HTMLElement, deltaY: number): boolean {
-  for (let node = target instanceof Element ? target : null; node && node !== scroller; node = node.parentElement) {
-    if (node.scrollHeight <= node.clientHeight) continue;
-    const overflow = getComputedStyle(node).overflowY;
-    if (overflow !== "auto" && overflow !== "scroll") continue;
-    if (deltaY < 0 ? node.scrollTop > 0 : node.scrollTop + node.clientHeight < node.scrollHeight) return true;
-  }
-  return false;
-}
 
 function shownInThread(message: AgentMessage): boolean {
   if (message.kind === "thinking" || message.kind === "memory-changes") return false;
@@ -588,32 +584,27 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const list = threadContent;
     if (!element || !list) return fades.stop;
     let lastTop = element.scrollTop;
-    let readerUpAt = Number.NEGATIVE_INFINITY;
+    let readerUp: ReaderScroll | undefined;
     let userActionAt = Number.NEGATIVE_INFINITY;
     let readerDragging = false;
     let lastTouchY: number | undefined;
-    const noteReader = (up: boolean) => {
-      readerUpAt = up ? performance.now() : Number.NEGATIVE_INFINITY;
+    const noteReader = (up: boolean, target: EventTarget | null) => {
+      if (innerScrollTakes(target, element, up)) return;
+      readerUp = up ? startReaderScroll(true) : undefined;
     };
     const readerMovesUp = () =>
       readerDragging ||
-      performance.now() - readerUpAt < READER_INPUT_WINDOW_MS ||
+      readerScrollIsActive(readerUp) ||
       performance.now() - userActionAt < READER_INPUT_WINDOW_MS ||
       performance.now() - leaveRequestAt < READER_INPUT_WINDOW_MS ||
       element.querySelector("iframe:hover") !== null;
     const onWheel = (event: WheelEvent) => {
-      if (
-        event.ctrlKey ||
-        event.deltaY === 0 ||
-        Math.abs(event.deltaX) > Math.abs(event.deltaY) ||
-        innerScrollTakesWheel(event.target, element, event.deltaY)
-      )
-        return;
-      noteReader(event.deltaY < 0);
+      if (event.ctrlKey || event.deltaY === 0 || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+      noteReader(event.deltaY < 0, event.target);
     };
     const onTouchMove = (event: TouchEvent) => {
       const y = event.touches.length === 1 ? event.touches[0]?.clientY : undefined;
-      if (y !== undefined && lastTouchY !== undefined && y !== lastTouchY) noteReader(y > lastTouchY);
+      if (y !== undefined && lastTouchY !== undefined && y !== lastTouchY) noteReader(y > lastTouchY, event.target);
       lastTouchY = y;
     };
     const onTouchEnd = () => {
@@ -622,6 +613,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const onUserPointerDown = (event: PointerEvent) => {
       const inThread = event.target instanceof Node && element.contains(event.target);
       if (inThread) lengthHold?.notePress();
+      if (pressesInnerScrollbar(event, element)) return;
       readerDragging = inThread;
       if (inThread || (event.target instanceof Element && event.target.closest(DIALOG_SELECTOR)))
         userActionAt = performance.now();
@@ -629,8 +621,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const onUserKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Tab") userActionAt = performance.now();
       else if (editableTarget(event.target)) return;
-      else if (UP_SCROLL_KEYS.has(event.key) || (event.key === " " && event.shiftKey)) noteReader(true);
-      else if (DOWN_SCROLL_KEYS.has(event.key) || event.key === " ") noteReader(false);
+      else if (UP_SCROLL_KEYS.has(event.key) || (event.key === " " && event.shiftKey)) noteReader(true, event.target);
+      else if (DOWN_SCROLL_KEYS.has(event.key) || event.key === " ") noteReader(false, event.target);
     };
     const onFocusIn = () => {
       userActionAt = performance.now();
