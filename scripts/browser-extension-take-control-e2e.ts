@@ -19,6 +19,7 @@ const LABELS = {
 };
 const COMMAND_MS = 100_000;
 const SHORT_HOLD_MS = 1_500;
+const EMPTY_ANSWER_MS = 500;
 const executable = argument("browser-executable");
 const run = crypto.randomUUID().slice(0, 6);
 
@@ -59,7 +60,11 @@ const server = Bun.serve({
   idleTimeout: 0,
   fetch: async (request) => {
     const path = new URL(request.url).pathname;
-    if (path === "/empty") return noPage();
+    if (path === "/empty") {
+      await Bun.sleep(EMPTY_ANSWER_MS);
+      return noPage();
+    }
+    if (path === "/app") return new Response(null, { status: 302, headers: { location: "openbot-e2e://open" } });
     if (path.startsWith("/held/")) {
       await answerHeldPages.promise;
       return path === "/held/slow" ? htmlPage(`<title>Slow ${run}</title><h1>Slow page ${run}</h1>`) : noPage();
@@ -303,6 +308,15 @@ try {
   assert.match(empty.text, /closed the empty tab/u);
   assert.deepEqual(await tabIds(), tabsBefore, "OpenBot closes the empty tab.");
 
+  const app = await unloadedStep("open an app link", { kind: "open", url: `${pageUrl}app` });
+  assert.ok(app.ok && app.tab, "The tab of an app link stays open.");
+  assert.match(app.text, /open an app/u);
+  assert.ok((await tabIds()).includes(Number(app.tab.id)), "Chrome can still ask the person about the app.");
+  const appWait = await unloadedStep("wait on an app link", { kind: "wait_for", tabId: app.tab.id, ms: 100 });
+  assert.ok(appWait.ok, "The agent can wait for the answer of the person.");
+  const appClose = await unloadedStep("close an app link", { kind: "close_tab", tabId: app.tab.id });
+  assert.ok(appClose.ok, "The agent can close the tab of an app link.");
+
   const openHeld = (path: string) => start({ kind: "open", url: `${pageUrl}held/${path}` });
   const opens = [await openHeld("late"), await openHeld("slow"), await openHeld("closed"), await openHeld("moved")];
   const [late, slow, closed, moved] = await Promise.all(
@@ -334,7 +348,7 @@ try {
 
   const lateRead = await unloadedStep("snapshot of an empty tab", { kind: "snapshot", tabId: late.id });
   assert.ok(!lateRead.ok);
-  assert.match(lateRead.text, /did not load/u);
+  assert.match(lateRead.text, /No web page loaded/u);
   const otherClose = await unloadedStep("close by another agent", { kind: "close_tab", tabId: late.id }, "bo");
   assert.ok(!otherClose.ok, "Only the agent that opened an empty tab can close it.");
   const openerClose = await unloadedStep("close by the opener", { kind: "close_tab", tabId: late.id });

@@ -61,9 +61,12 @@ const USER_CONTROL_HELD =
 const PAGE_STILL_LOADING =
   "The page in this tab is still loading, so this action did not run. Wait with wait_for and a time, then try again, or close the tab.";
 const PAGE_NOT_LOADED =
-  "The page in this tab did not load. Close the tab, then open the page again or tell the person.";
+  "No web page loaded in this tab. If the person must answer a question about a file or an app in Chrome, wait with wait_for and a time. Otherwise close the tab.";
 const EMPTY_TAB_CLOSED =
-  "No web page loaded at this address, so OpenBot closed the empty tab. Check the address, or tell the person.";
+  "The site sent no web page for this address, so OpenBot closed the empty tab. Check the address, or tell the person.";
+const EMPTY_TAB_KEPT =
+  "No web page loaded in the new tab. The address can start a download or open an app, and Chrome or OpenBot can now ask the person about it. Tell the person, and do not open the address again. Close the tab when nothing waits for the person.";
+const NO_CONTENT_STATUSES = new Set([204, 205]);
 const UNLOADED_TAB_KEY = "openbot.client-browser.unloaded.v1.";
 const TERMINAL_MULTILINE_ERROR =
   "Cannot type multiple lines in this terminal because it can lose line breaks. Nothing was typed. To run independent commands, use type with submit: true for each complete single-line command. Keep multiline commands intact for manual entry.";
@@ -142,6 +145,7 @@ const unloadedTabKey = (tabId: number) => `${UNLOADED_TAB_KEY}${tabId}`;
 
 async function rememberUnloadedTab(tabId: number, agentId: string, url: string): Promise<void> {
   await chrome.storage.session.set({ [unloadedTabKey(tabId)]: { agentId, url } }).catch(() => undefined);
+  if ((await chrome.tabs.get(tabId).catch(() => null))?.url) forgetUnloadedTab(tabId);
 }
 
 function forgetUnloadedTab(tabId: number): void {
@@ -760,6 +764,26 @@ async function afterAction<T>(
   }
 }
 
+function watchForNoContent(tabId: number): { ready: Promise<void>; sentNoPage: () => boolean; stop: () => void } {
+  let sentNoPage = false;
+  const onEvent: chrome.debugger.EventListener = (source, method, params) => {
+    if (source.tabId !== tabId || source.sessionId !== undefined || method !== "Network.responseReceived") return;
+    if (!isDynamicRecord(params) || params.type !== "Document" || !isDynamicRecord(params.response)) return;
+    sentNoPage = isNumber(params.response.status) && NO_CONTENT_STATUSES.has(params.response.status);
+  };
+  chrome.debugger.onEvent.addListener(onEvent);
+  return {
+    ready: connect(tabId)
+      .then(() => send(tabId, "Network.enable", NETWORK_NO_BODIES))
+      .then(
+        () => undefined,
+        () => undefined,
+      ),
+    sentNoPage: () => sentNoPage,
+    stop: () => chrome.debugger.onEvent.removeListener(onEvent),
+  };
+}
+
 async function newTabLoaded(tabId: number): Promise<chrome.tabs.Tab> {
   const attachedNow = await attach(tabId).catch(quiet);
   if (!attachedNow) return waitForLoad(tabId);
@@ -824,7 +848,7 @@ async function unloadedAddress(
   const pending = isWebUrl(tab.pendingUrl) ? tab.pendingUrl : undefined;
   const url = pending ?? (await unloadedTabUrl(id, agentId));
   if (!url) throw new BrowserCommandError("failed", ONLY_WEB_PAGES);
-  if (command.kind === "close_tab" || (pending && waitsForTime(command))) return url;
+  if (command.kind === "close_tab" || waitsForTime(command)) return url;
   throw new BrowserCommandError("failed", pending ? PAGE_STILL_LOADING : PAGE_NOT_LOADED);
 }
 
@@ -983,20 +1007,28 @@ async function openTab(url: string, context: CommandContext): Promise<ClientBrow
   if (created.id === undefined) throw new BrowserCommandError("failed", "Chrome did not open the tab.");
   tabLabels.set(created.id, context.labels);
   const { id } = created;
+  const answer = watchForNoContent(id);
   const grouped = await context.addToGroup(id).then(
     () => true,
     () => false,
   );
-  await newTabLoaded(id).finally(() => release(id));
+  await answer.ready;
+  await newTabLoaded(id).finally(() => {
+    answer.stop();
+    release(id);
+  });
   const tab = await chrome.tabs.get(id).catch(() => null);
   if (!tab) throw new BrowserCommandError("not-found", "The tab closed.");
   const place = grouped ? ' It is in the "OpenBot" tab group only while you work in it.' : "";
   if (!showsPage(tab) && isWebUrl(tab.pendingUrl)) {
     await rememberUnloadedTab(id, context.agentId, tab.pendingUrl);
-    if ((await chrome.tabs.get(id).catch(() => null))?.url) forgetUnloadedTab(id);
     return result(`${tab.pendingUrl} is still loading in a new tab.${place}`, tab);
   }
   if (tab.url && tab.url !== BLANK_PAGE) return result(`Opened ${tab.url} in a new tab.${place}`, tab);
+  if (!answer.sentNoPage()) {
+    await rememberUnloadedTab(id, context.agentId, url);
+    return result(EMPTY_TAB_KEPT, tab);
+  }
   await tabReleased(id).catch(() => undefined);
   await chrome.tabs.remove(id).catch(() => undefined);
   throw new BrowserCommandError("failed", EMPTY_TAB_CLOSED);
