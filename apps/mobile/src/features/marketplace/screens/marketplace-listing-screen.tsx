@@ -45,7 +45,7 @@ import {
   skillListing,
 } from "../model/marketplace-listings";
 import type { MobilePlugin } from "../model/plugin-catalog.generated";
-import { pluginConnectMethod, pluginServerId } from "../model/plugin-connect";
+import { pluginAccounts, pluginConnectMethod } from "../model/plugin-connect";
 import { useMarketplaceInstalled } from "../model/use-marketplace";
 import { useMobilePlugins } from "../model/use-mobile-plugins";
 import { usePluginConnect } from "../model/use-plugin-connect";
@@ -398,7 +398,8 @@ function AppPage({
   const method = app ? pluginConnectMethod(app, canRelay) : null;
   const connect = usePluginConnect(serverId, app, method);
   const connected = connect.state.phase === "done" || installed.installed(listing);
-  const connectedServerId = connected ? pluginServerId(plugin, installed.mcpServers ?? []) : null;
+  const accounts = connected ? pluginAccounts(plugin, installed.mcpServers ?? []) : [];
+  const [firstAccount] = accounts;
   const working = connect.state.phase === "working";
   useEffect(() => onBusy(working), [onBusy, working]);
   const installable =
@@ -413,6 +414,8 @@ function AppPage({
     agents: connected ? installed.agents : [],
     onTry: (agentId: string) => tryInChat(agentId, text),
   });
+  const openAccount = (mcpServerId: string) =>
+    router.push({ pathname: "/server-settings/mcp-server", params: { serverId, mcpServerId } });
   const openLink = (url: string) => void Linking.openURL(url).catch(() => undefined);
   const links = [
     plugin.websiteUrl ? { label: t("mobile.marketplace.app.website"), url: plugin.websiteUrl } : null,
@@ -466,19 +469,20 @@ function AppPage({
       <ListingFacts facts={facts} />
       <Typography.Paragraph>{plugin.description}</Typography.Paragraph>
       {working ? <SettingsNote>{t("mobile.marketplace.app.connecting")}</SettingsNote> : null}
-      {connected ? (
+      {accounts.length > 1 ? (
+        <SettingsSection
+          title={t("mobile.marketplace.app.connected")}
+          footer={t("mobile.marketplace.app.connectedHint")}
+        >
+          {accounts.map((account) => (
+            <SettingsRow key={account.id} onPress={() => openAccount(account.id)}>
+              <Typography.Paragraph numberOfLines={1}>{account.name}</Typography.Paragraph>
+            </SettingsRow>
+          ))}
+        </SettingsSection>
+      ) : connected ? (
         <SettingsSection footer={t("mobile.marketplace.app.connectedHint")}>
-          <SettingsRow
-            onPress={
-              connectedServerId
-                ? () =>
-                    router.push({
-                      pathname: "/server-settings/mcp-server",
-                      params: { serverId, mcpServerId: connectedServerId },
-                    })
-                : undefined
-            }
-          >
+          <SettingsRow onPress={firstAccount ? () => openAccount(firstAccount.id) : undefined}>
             <Typography.Paragraph>{t("mobile.marketplace.app.connected")}</Typography.Paragraph>
           </SettingsRow>
         </SettingsSection>
