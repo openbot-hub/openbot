@@ -171,7 +171,7 @@ export function pickerScript(
     node instanceof Element &&
     ["absolute", "fixed"].includes(getComputedStyle(node).position) &&
     (!sameForm || node.querySelector(FORM_CONTROLS) !== null);
-  const coversContent = (form, container) => {
+  const coversContent = (form, container, path) => {
     const top = form.getBoundingClientRect();
     const isBelow = (rect) =>
       Math.min(top.right, rect.right) - Math.max(top.left, rect.left) > 1 &&
@@ -179,7 +179,7 @@ export function pickerScript(
     const range = document.createRange();
     const nodes = document.createNodeIterator(container, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
     for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
-      if (node === container || node.contains(form) || form.contains(node)) continue;
+      if (path.includes(node) || form.contains(node)) continue;
       range.selectNode(node);
       if ([...(node instanceof Element ? node : range).getClientRects()].some(isBelow)) return true;
     }
@@ -199,7 +199,7 @@ export function pickerScript(
     const form = press.element.closest("form");
     const sameForm = form?.contains(shared) === true;
     const leftForm = form !== null && !sameForm &&
-      (!isDialogOrCard(shared) || coversContent(form, shared));
+      (!isDialogOrCard(shared) || coversContent(form, shared, press.path));
     const leftLayer = press.path.slice(0, at).some((node) => sitsOnPage(node, sameForm));
     return leftLayer || leftForm ? press.element : shared;
   };
