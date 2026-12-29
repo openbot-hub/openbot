@@ -104,8 +104,9 @@ export function createProviderRow(option: () => ProviderPickerOption, host: Prov
     );
   };
   const signingIn = () => connecting() && option().signInPending !== false && browserConnect() && runtimeReady();
+  const startRetrying = () => state() === "error" && Boolean(option().message);
   const serverSignInCancel = () =>
-    connecting() && dialogConnect() && !off() && !available() && state() !== "error"
+    connecting() && dialogConnect() && !off() && !available() && !startRetrying()
       ? (host.connection?.cancelWaiting?.(option().id) ?? null)
       : null;
   const cancelSignInOffered = () =>
