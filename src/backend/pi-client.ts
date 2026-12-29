@@ -324,6 +324,7 @@ interface PiTurn {
   stop: AbortController;
   dialogsAfterStop: number;
   compaction: { reason: string | null; startedAt: number } | null;
+  runEnded: boolean;
   compactionFailure: string | null;
   cutShort: boolean;
   overflowed: boolean;
@@ -1491,6 +1492,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       stop: new AbortController(),
       dialogsAfterStop: 0,
       compaction: null,
+      runEnded: false,
       compactionFailure: null,
       cutShort: false,
       overflowed: false,
@@ -1575,8 +1577,11 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     );
     if (thread.turn !== turn) return;
     thread.compacting = false;
+    if (!turn.runEnded) thread.heldRecords = [];
     if (turn.stopped) return yield* this.#finish(thread, "interrupted");
-    if (reason === "overflow" || unanswered || !stopped) return yield* this.#endStalledTurn(thread, turn, false);
+    if (!turn.runEnded || reason === "overflow" || unanswered || !stopped)
+      return yield* this.#endStalledTurn(thread, turn, false);
+    if (turn.failure) return yield* this.#finish(thread, "failed", turn.failure, turn.failureCause ?? undefined);
     yield* this.#finish(thread, "completed");
   });
 
@@ -1797,6 +1802,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
           turn.repeating ? "turn_limit" : turn.stalled ? "stalled" : (turn.failureCause ?? undefined),
         ),
       );
+    } else if (record.type === "agent_start" || record.type === "agent_end") {
+      turn.runEnded = record.type === "agent_end";
     } else if (record.type === "auto_retry_start") {
       turn.retried = true;
     } else if (record.type === "compaction_start") {
