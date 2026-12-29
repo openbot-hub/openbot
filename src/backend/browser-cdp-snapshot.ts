@@ -118,7 +118,7 @@ function skipHiddenSubtrees(rule: HiddenSubtreeRule, shadowRootQueue = "roots"):
     }
   }
   if (hidden) {
-    scanned++;
+    if (!veiled.has(node.parentNode)) scanned++;
     return NodeFilter.FILTER_REJECT;
   }
   return NodeFilter.FILTER_ACCEPT;
