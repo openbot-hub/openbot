@@ -31,7 +31,7 @@ import { desktopAnalytics } from "../../analytics";
 import { reportNotification } from "../../error-reports";
 import { reportUnsavedWork } from "../updates/unsaved-work";
 import { WorkflowBuilder } from "./WorkflowBuilder";
-import { createWorkflowFirstStart, WorkflowFirstScreen } from "./WorkflowFirstScreen";
+import { WorkflowFirstScreen } from "./WorkflowFirstScreen";
 import { mediaServiceAccountName, noteMediaStepEnded } from "./workflow-media-credits";
 import { createWorkflowsController, type WorkflowRequest } from "./workflows-controller";
 import type { WorkflowHost } from "./workflows-port";
@@ -361,7 +361,7 @@ export function WorkflowsCanvas(props: {
     });
   };
   const createWorkflow = () => void workflows.props.onCreate({ title: t("workflow.canvas.untitled") });
-  const firstStart = createWorkflowFirstStart();
+  const [blankWorkflowId, setBlankWorkflowId] = createSignal<string>();
   return (
     <Show
       when={workflows.detail()}
@@ -380,7 +380,7 @@ export function WorkflowsCanvas(props: {
             workflows={workflows}
             features={features()}
             catalogs={catalogs}
-            onStart={firstStart.begin}
+            onBlankCreated={setBlankWorkflowId}
           />
         </Show>
       }
@@ -412,7 +412,7 @@ export function WorkflowsCanvas(props: {
             >
               <WorkflowCanvas
                 workflow={workflow()}
-                {...firstStart.canvas}
+                blankWorkflowId={blankWorkflowId()}
                 saved={!workflows.unsaved()}
                 features={features()}
                 catalogs={catalogs}

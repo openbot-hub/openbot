@@ -1418,8 +1418,9 @@ web client use them through the optional `workflows-v1` capability (see
 changed, on this computer and on a joined host.
 
 With no workflows, the page shows the templates and a blank canvas (`WorkflowFirstScreen.tsx`). It
-makes the workflow only when the user picks one, so a look at the page leaves no empty workflow. A
-template that starts by itself makes a paused workflow.
+makes the workflow only when the user picks one, so a look at the page leaves no empty workflow. The
+new workflow already has the steps and the name of the template. A template that starts by itself makes
+a paused workflow.
 
 - `packages/ui/src/features/workflows/` is the canvas. It reads no application context: it takes
   the document, catalogs, run state and callbacks as props. Edits stay local for fast drags and

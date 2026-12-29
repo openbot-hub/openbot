@@ -1,4 +1,4 @@
-import type { RoutineSchedule, WorkflowNodeKind } from "@openbot/contracts/ipc";
+import type { RoutineSchedule, WorkflowGraph, WorkflowNodeKind } from "@openbot/contracts/ipc";
 import type { AppMessages, AppTranslate } from "@openbot/i18n";
 import { Button, Plus } from "@openbot/ui";
 import { For } from "solid-js";
@@ -6,6 +6,7 @@ import { useText } from "../../text";
 import type { WfnFields } from "./workflow-board";
 import type { Clip } from "./workflow-clipboard";
 import { emailOutputDefaults, emailTriggerDefaults } from "./workflow-email-parts";
+import { graphFromSnapshot, hostDefaults } from "./workflow-history";
 import { defaultWorkflowModel, type WorkflowCatalogs, type WorkflowFeatures } from "./workflow-model";
 
 type TextKey = Extract<keyof AppMessages, `workflow.template.${string}`>;
@@ -205,12 +206,12 @@ export const startTemplates = (host: TemplateHost, canPause: boolean): readonly 
     (template) => templateAvailable(template, host) && (canPause || !templateStartsByItself(template)),
   );
 
-export interface WorkflowFirstStart {
-  readonly workflowId: string;
-  readonly template: WorkflowTemplate | null;
-}
-
 export function templateClip(template: WorkflowTemplate, host: TemplateHost): Clip {
+  const given = template.fields(host);
+  const stepFields = ({ id, kind }: TemplateStep): WfnFields => {
+    const fields = given[id] ?? {};
+    return kind === "output" ? fields : { ...hostDefaults(kind, host.catalogs, host.features, fields), ...fields };
+  };
   return {
     nodes: template.steps.map((step) => ({
       id: step.id,
@@ -219,9 +220,20 @@ export function templateClip(template: WorkflowTemplate, host: TemplateHost): Cl
       ...(step.schedule ? { schedule: step.schedule } : {}),
     })),
     sizes: {},
-    fields: template.fields(host),
+    fields: Object.fromEntries(template.steps.map((step) => [step.id, stepFields(step)])),
     edges: template.edges,
   };
+}
+
+export function templateGraph(template: WorkflowTemplate, host: TemplateHost): WorkflowGraph {
+  const { nodes, sizes, fields, edges } = templateClip(template, host);
+  return graphFromSnapshot({
+    nodes,
+    positions: Object.fromEntries(nodes.map((node) => [node.id, node.at])),
+    sizes,
+    board: { edges: [...edges], removed: [], locked: [], selection: [], fields },
+    strokes: [],
+  });
 }
 
 function templateThumb(template: WorkflowTemplate) {

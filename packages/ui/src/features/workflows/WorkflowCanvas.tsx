@@ -243,7 +243,6 @@ import {
   startTemplates,
   templateClip,
   templateStartsByItself,
-  type WorkflowFirstStart,
   WorkflowStart,
   type WorkflowTemplate,
 } from "./workflow-start";
@@ -262,8 +261,7 @@ export interface WorkflowCanvasProps {
   versionPreview?: { versionId: string; graph: WorkflowGraph } | undefined;
   library: readonly WorkflowSummary[];
   opening?: boolean | undefined;
-  firstStart?: WorkflowFirstStart | undefined;
-  onFirstStarted?: (() => void) | undefined;
+  blankWorkflowId?: string | undefined;
   updating?: boolean | undefined;
   readOnly?: boolean | undefined;
   presence?: WorkflowPresence | undefined;
@@ -285,7 +283,7 @@ export interface WorkflowCanvasProps {
   onRestoreVersion: (versionId: string) => void;
   onPreviewVersion?: ((versionId: string | null) => void) | undefined;
   onSelect: (workflowId: string) => void;
-  onCreate: (input: { title: string; graph?: WorkflowGraph; paused?: true }) => Promise<boolean>;
+  onCreate: (input: { title: string; graph?: WorkflowGraph; paused?: true }) => Promise<string | undefined>;
   onRename: (workflowId: string, title: string) => void;
   onSetPaused?: ((workflowId: string, paused: boolean) => Promise<boolean>) | undefined;
   onSetConcurrency?: ((workflowId: string, concurrency: WorkflowConcurrency) => Promise<boolean>) | undefined;
@@ -1984,7 +1982,12 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
 
   const [blankFor, setBlankFor] = createSignal<string>();
   const starting = () =>
-    live().length === 0 && strokes().length === 0 && !frozen() && !props.opening && blankFor() !== openId();
+    live().length === 0 &&
+    strokes().length === 0 &&
+    !frozen() &&
+    !props.opening &&
+    blankFor() !== openId() &&
+    props.blankWorkflowId !== openId();
   const templateHost = () => ({ t, features: props.features, catalogs: props.catalogs });
   const templates = createMemo(() => startTemplates(templateHost(), props.onSetPaused !== undefined));
   const [placingTemplate, setPlacingTemplate] = createSignal(false);
@@ -2000,22 +2003,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     if (ready && workflowId === openId() && starting()) placeTemplate(choice);
   };
   const placeTemplate = (choice: WorkflowTemplate) => {
-    const template = templateClip(choice, templateHost());
-    place(
-      {
-        ...template,
-        fields: Object.fromEntries(
-          template.nodes.map((node) => {
-            const fields = template.fields[node.id] ?? {};
-            const defaults =
-              node.kind === "output" ? {} : hostDefaults(node.kind, props.catalogs, props.features, fields);
-            return [node.id, { ...defaults, ...fields }];
-          }),
-        ),
-      },
-      { x: 0, y: 0 },
-      "template",
-    );
+    place(templateClip(choice, templateHost()), { x: 0, y: 0 }, "template");
     canvas.select([]);
     const before = name();
     if (before === t("workflow.canvas.untitled")) {
@@ -2025,18 +2013,6 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     }
     afterLayout(() => fitView(true));
   };
-  createEffect(
-    () => props.firstStart,
-    (first) => {
-      if (!first) return;
-      untrack(() => {
-        props.onFirstStarted?.();
-        if (first.workflowId !== openId() || !starting()) return;
-        if (first.template) void startFromTemplate(first.template);
-        else setBlankFor(openId());
-      });
-    },
-  );
 
   const withoutIds = (clip: Clip): Clip => {
     const kinds = new Map(clip.nodes.map((node) => [node.id, node.kind]));
