@@ -226,7 +226,13 @@ export const providerWorkspace = Effect.fn("providerWorkspace")(function* (
   const given =
     provider === "codex" ? codexWritableRoots(agent, sharedRoot) : workspaceWritableRoots(agent, sharedRoot);
   const roots = codexNeedsLinkFreeRoots(agent, provider) ? yield* linkFreePaths(given, writeAreas) : given;
-  return { cwd: roots[0] ?? agent.workspacePath, sharedRoot: roots[1] ?? sharedRoot, runtimeWorkspaceRoots: roots };
+  const movedShared = movedSharedNames(sharedRoot);
+  return {
+    cwd: roots[0] ?? agent.workspacePath,
+    sharedRoot: roots[1] ?? sharedRoot,
+    addedFolders: roots.slice(2).filter((folder) => !movedShared.includes(folder)),
+    runtimeWorkspaceRoots: roots,
+  };
 });
 
 const MAX_LINKS = 40;

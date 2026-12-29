@@ -1523,7 +1523,7 @@ export class ThreadLifecycle {
     const section = this.#sectionTeammates(agent.id);
     const proxy = client.provider === "codex" ? yield* this.#proxyFingerprint(mcpServers) : null;
     const instructionsFile = yield* this.#instructionsFile(agent, client);
-    const { sharedRoot, ...workspace } = yield* providerWorkspace(
+    const { sharedRoot, addedFolders, ...workspace } = yield* providerWorkspace(
       agent,
       client.provider,
       this.#store.sharedRoot,
@@ -1562,7 +1562,7 @@ export class ThreadLifecycle {
         instructionsFile,
         yield* this.#workspaceSkills(agent, client),
         sharedRoot,
-        [...new Set([...workspace.runtimeWorkspaceRoots.slice(2), ...unwritableAgentFolders(agent)])],
+        [...new Set([...addedFolders, ...unwritableAgentFolders(agent)])],
         mcpTask,
         mcpTaskApps,
         this.#conversation.isExecutionThread(publicThreadId),
@@ -2534,7 +2534,7 @@ export class ThreadLifecycle {
     const configs = this.#agentMcpServersForScope(agent, mcpTask, mcpTaskApps);
     const toolRuntimes = this.#toolRuntimes();
     const instructionsFile = yield* this.#instructionsFile(agent, client);
-    const { sharedRoot, ...workspace } = yield* providerWorkspace(
+    const { sharedRoot, addedFolders, ...workspace } = yield* providerWorkspace(
       agent,
       client.provider,
       this.#store.sharedRoot,
@@ -2564,7 +2564,7 @@ export class ThreadLifecycle {
         instructionsFile,
         yield* this.#workspaceSkills(agent, client),
         sharedRoot,
-        [...new Set([...workspace.runtimeWorkspaceRoots.slice(2), ...unwritableAgentFolders(agent)])],
+        [...new Set([...addedFolders, ...unwritableAgentFolders(agent)])],
         mcpTask,
         mcpTaskApps,
         this.#conversation.isExecutionThread(publicThreadId),

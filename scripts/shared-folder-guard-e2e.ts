@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -17,13 +18,15 @@ import { dirname, join } from "node:path";
 import {
   confinedReadsAllowed,
   confinedWritesAllowed,
+  providerWorkspace,
   workspaceExcludedFolders,
   workspaceWritableRoots,
 } from "../src/backend/agent/workspace-sandbox";
+import { runCauseEffect } from "../src/backend/effect-boundary";
 import { SharedFolderGuard } from "../src/backend/shared-folder-guard";
 import { waitFor } from "./wait-for";
 
-const base = mkdtempSync(join(tmpdir(), "openbot-shared-folder-"));
+const base = realpathSync(mkdtempSync(join(tmpdir(), "openbot-shared-folder-")));
 const linux = process.platform === "linux";
 const OTHER_APP_NAME = linux ? "Shared" : "shared";
 const DEPLOYMENT = ".openbot-deployment";
@@ -235,6 +238,9 @@ cases.push(
         pc.shared,
         join(pc.root, MOVED),
       ]);
+      const forClaude = await runCauseEffect(providerWorkspace(agent, "claude", pc.shared, []));
+      assert.equal(forClaude.sharedRoot, pc.shared);
+      assert.deepEqual(forClaude.addedFolders, []);
     },
   ],
   [
