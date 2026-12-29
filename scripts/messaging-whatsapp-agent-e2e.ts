@@ -860,28 +860,35 @@ try {
     });
   });
 
-  await step("stop during a transcription: OpenBot stops at once and keeps the voice message (#9443)", async () => {
-    let stopStarted = 0;
-    await boot(async ({ agents, messaging, mailbox }) => {
-      await until(() => connected(messaging), "connected before the stop");
-      clearQueue(agents, mailbox);
-      const reading = Promise.withResolvers<void>();
-      readVoiceNote = () => Effect.sync(reading.resolve).pipe(Effect.andThen(Effect.never));
-      sendVoice("wamid.voice-at-stop");
-      await reading.promise;
-      stopStarted = performance.now();
-    });
-    const stopMs = Math.round(performance.now() - stopStarted);
-    readVoiceNote = () => Effect.succeed(HEARD);
-    assert.ok(stopMs < 5_000, `The stop took ${stopMs} ms.`);
-    return boot(async ({ agents, mailbox }) => {
-      assert.ok(received(agents, "wamid.voice-at-stop"), "The voice message was lost at the stop.");
-      const texts = queuedTexts(agents, mailbox).join("\n");
-      assert.match(texts, /OpenBot stopped before it was ready/);
-      clearQueue(agents, mailbox);
-      return { stopMs, texts };
-    });
-  });
+  await step(
+    "stop during a transcription: OpenBot stops at once and keeps the voice message and the next text",
+    async () => {
+      let stopStarted = 0;
+      await boot(async ({ agents, messaging, mailbox }) => {
+        await until(() => connected(messaging), "connected before the stop");
+        clearQueue(agents, mailbox);
+        const reading = Promise.withResolvers<void>();
+        readVoiceNote = () => Effect.sync(reading.resolve).pipe(Effect.andThen(Effect.never));
+        sendVoice("wamid.voice-at-stop");
+        await reading.promise;
+        platform.text("wamid.text-at-stop", "And this too");
+        const next = String((platform.entries.at(-1)?.offset ?? 0) + 1);
+        await until(() => platform.polls.at(-1)?.offset === next, "the poll after the waiting text");
+        stopStarted = performance.now();
+      });
+      const stopMs = Math.round(performance.now() - stopStarted);
+      readVoiceNote = () => Effect.succeed(HEARD);
+      assert.ok(stopMs < 5_000, `The stop took ${stopMs} ms.`);
+      return boot(async ({ agents, mailbox }) => {
+        assert.ok(received(agents, "wamid.voice-at-stop"), "The voice message was lost at the stop.");
+        const texts = queuedTexts(agents, mailbox).join("\n");
+        assert.match(texts, /OpenBot stopped before it was ready/);
+        assert.ok(texts.includes("And this too"), "The text that waited for the voice message was lost at the stop.");
+        clearQueue(agents, mailbox);
+        return { stopMs, texts };
+      });
+    },
+  );
 
   await step("limit: up to 5 WhatsApp agents connect, a sixth key is refused", async () => {
     await boot(async ({ messaging }) => {

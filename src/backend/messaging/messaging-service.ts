@@ -1776,6 +1776,7 @@ export class MessagingService {
     );
     const named = withMentionNames(message.text, mentioned);
     const quote = message.replyTo;
+    if (Deferred.isDoneUnsafe(arriving.dropped)) return;
     arriving.droppable = false;
     if (live.record.platform === "discord" && !message.isDirect && !existing) {
       const workflows = yield* this.#threads.workflowMention({
@@ -2241,8 +2242,7 @@ export class MessagingService {
     const ahead = [...arriving].findLast((earlier) => earlier.voice);
     this.#arriving.set(conversation, arriving.add(entry));
     return Effect.gen({ self: this }, function* () {
-      if (ahead)
-        yield* Effect.interruptible(Effect.raceFirst(Deferred.await(ahead.done), Deferred.await(entry.dropped)));
+      if (ahead) yield* Deferred.await(ahead.done);
       if (!Deferred.isDoneUnsafe(entry.dropped)) yield* Effect.scoped(this.#receive(live, message, entry, false));
     }).pipe(
       Effect.ensuring(
