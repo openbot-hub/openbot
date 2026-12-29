@@ -234,6 +234,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "서명 시크릿",
   "mobile.agent.webhook.secretHidden": "서명 시크릿, 숨김",
   "mobile.agent.webhook.secretOnce": "지금 이 시크릿을 복사해 주세요. 다시 표시되지 않아요.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot이 이 루틴의 서명 시크릿을 읽을 수 없어서 모든 요청을 거부해요. 시크릿을 다시 생성하고, 새 시크릿을 보내는 쪽에 알려 주세요.",
   "mobile.agent.webhook.copySecret": "시크릿 복사",
   "mobile.agent.webhook.secretUrl": "시크릿 포함 URL",
   "mobile.agent.webhook.copySecretUrl": "시크릿 포함 URL 복사",
@@ -311,6 +313,7 @@ export const messages = {
   "mobile.agent.record.minute": "분",
   "mobile.agent.record.timeZone": "시간대",
   "mobile.agent.record.missedPolicy": "예정된 시간에 서버가 꺼져 있었다면",
+  "mobile.agent.record.missedPolicyBusy": "예정된 시간에 서버가 꺼져 있거나 작업 중이었다면",
   "mobile.agent.record.missedPolicy.skip": "이번 실행 건너뛰기",
   "mobile.agent.record.missedPolicy.runOnce": "서버가 다시 켜지면 한 번 실행",
   "mobile.agent.record.checkScript": "확인 스크립트",

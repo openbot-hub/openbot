@@ -498,6 +498,8 @@ export const messages = defineMessages("error.backend", {
     "The agent does not have the access that it needs to {name} on ChatGPT. Connect {name} on ChatGPT, then ask the agent again.",
   "error.backend.mcpAppAutoReview":
     "This ChatGPT app does not run when the agent has Ask first or Full access. The app needs the automatic approval review of Codex, which OpenBot does not support yet. You can try Workspace only for Access in the agent settings, then ask the agent again.",
+  "error.backend.codexAutoReviewRequired":
+    "Your organization's Codex policy requires automatic review. Codex approves or declines the actions of this agent, so OpenBot does not ask you first.",
   "error.backend.mcpServerSignInPage":
     "The MCP server {name} asked you to sign in on a web page. OpenBot does not open this page for a server, so it declined. Open {name} in Marketplace, Apps, and sign in, then ask the agent again.",
   "error.backend.mcpServerRequestDeclined":
@@ -531,6 +533,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.mcpApprovalUnavailable":
     "This app asks for the user's approval for this action, but this agent cannot show the approval yet. Nothing was changed. The user can do this action in the app itself, for example on its web page.",
   "error.backend.mcpServerUnreachable": "OpenBot could not reach the server. Check the URL and your network.",
+  "error.backend.mcpServerUnreachableAt":
+    "The computer that runs OpenBot could not connect to {host}. Make sure that a firewall, a VPN, a proxy or a DNS filter on that computer does not block this address.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot does not trust the security certificate of this server. Make sure that the computer that runs OpenBot trusts it. If you trusted it after OpenBot started, quit OpenBot on that computer and open it again.",
   "error.backend.mcpLocalServerOff":

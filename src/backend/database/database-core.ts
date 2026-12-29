@@ -13,7 +13,7 @@ import {
 import { storedIO, storedSync } from "../stored-state-effects";
 import { databaseRow, databaseRows, errorCode, requiredNumberColumn, requiredStringColumn } from "./database-rows";
 import { MessageSearchIndexer } from "./message-search-indexer";
-import { observeCommits, withTransaction } from "./sqlite-transaction";
+import { observeCommits, rollbackAbandonedTransaction, withTransaction } from "./sqlite-transaction";
 import { cachedStatement, forgetStatements } from "./statement-cache";
 import { registerTextFunctions } from "./text-functions";
 import { MAIN_THREAD_CHECKPOINT_PAGES, WalCheckpointer } from "./wal-checkpointer";
@@ -131,6 +131,7 @@ export class DatabaseCore {
 
   get connection(): DatabaseSync {
     if (!this.#db) throw new Error("OpenBot database is not initialized.");
+    rollbackAbandonedTransaction(this.#db);
     return this.#db;
   }
 

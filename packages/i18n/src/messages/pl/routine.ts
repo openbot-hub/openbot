@@ -392,6 +392,8 @@ export const messages = {
     "Host jest offline. Żądania do tego endpointu kończą się błędem, dopóki host się nie połączy.",
   "routine.webhook.hostRemoved":
     "Ten OpenBot został usunięty z Twojego konta, więc ten endpoint przestał działać. Połącz go ponownie, aby dostać nowy endpoint, i przekaż go nadawcy.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot nie może odczytać sekretu podpisu tej rutyny, więc odrzuca każde żądanie. Wygeneruj nowy sekret i przekaż go nadawcy.",
   "routine.webhook.connectAgain": "Połącz ponownie",
   "routine.webhook.connectAgainFailed": "Nie udało się ponownie połączyć tego OpenBota. Spróbuj jeszcze raz.",
   "routine.webhook.events": "Zdarzenia",
@@ -458,6 +460,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Zaczekaj i uruchom po resecie",
   "routine.settings.limitPolicy.skip": "Pomiń to uruchomienie",
   "routine.settings.missedPolicy": "Gdy OpenBot był zamknięty w zaplanowanym czasie",
+  "routine.settings.missedPolicyBusy": "Gdy OpenBot był zamknięty lub zajęty w zaplanowanym czasie",
   "routine.settings.missedPolicy.skip": "Pomiń to uruchomienie",
   "routine.settings.missedPolicy.runOnce": "Uruchom raz po otwarciu OpenBot",
   "routine.settings.runInThread": "Uruchamiaj w osobnym wątku",

@@ -63,11 +63,29 @@ function openCodeHeaderWaitFactor(modelId: string | null): number {
     : 1;
 }
 
-function openCodeFinishedCompaction(update: SessionUpdate): string | null {
+interface OpenCodeCompactionMarker {
+  readonly status?: unknown;
+  readonly messageId?: unknown;
+  readonly error?: unknown;
+}
+
+function openCodeCompaction(update: SessionUpdate): OpenCodeCompactionMarker | null {
   if (update.sessionUpdate !== "session_info_update" || !isRecord(update._meta)) return null;
   const compaction = update._meta["opencode/compaction"];
-  if (!isRecord(compaction) || compaction.status !== "completed") return null;
+  return isRecord(compaction) ? compaction : null;
+}
+
+function openCodeFinishedCompaction(update: SessionUpdate): string | null {
+  const compaction = openCodeCompaction(update);
+  if (compaction?.status !== "completed") return null;
   return typeof compaction.messageId === "string" && compaction.messageId ? compaction.messageId : null;
+}
+
+function isOpenCodeCompactionNoOp(update: SessionUpdate): boolean {
+  const compaction = openCodeCompaction(update);
+  return (
+    compaction?.status === "failed" && isRecord(compaction.error) && compaction.error.type === "compaction.unavailable"
+  );
 }
 
 function isOpenCodeAttemptRetry(update: SessionUpdate): boolean {
@@ -287,6 +305,26 @@ function endpointRefusal(provider: string, savedReason: string): string {
   return userErrorMessage(withReason, withoutReason) === withReason ? withReason : withoutReason;
 }
 
+const PROVIDER_REFUSAL_ROOM = 140;
+
+function storedKeyRefusal(
+  provider: string,
+  refused: AcpProviderRefusal | null,
+  redact: (text: string) => string,
+): string {
+  const withoutReason = sourceText(
+    refused?.status === 401 ? "error.provider.opencodeProviderKeyRefused" : "error.provider.opencodeProviderRefused",
+    { provider },
+  );
+  const reason = readableRefusalReason(redact(refused?.reason ?? ""));
+  if (reason === null || isOneWord(reason)) return withoutReason;
+  const withReason = sourceText("error.provider.opencodeProviderRefusedReason", {
+    provider,
+    detail: shownFailureDetail(reason, PROVIDER_REFUSAL_ROOM - provider.length),
+  });
+  return userErrorMessage(withReason, withoutReason) === withReason ? withReason : withoutReason;
+}
+
 const GO_REFUSAL_ROOM = 175;
 
 function isOneWord(text: string): boolean {
@@ -345,8 +383,7 @@ function openCodeAuthRequired(
       ownGoKeyRefusal(refusal(), hasKey, redact) ?? sourceText("error.provider.opencodeAuthRequired", { provider })
     );
   if (!hasKey) return sourceText("error.provider.opencodeAuthRequired", { provider });
-  if (refusal()?.status === 401) return sourceText("error.provider.opencodeProviderKeyRefused", { provider });
-  return sourceText("error.provider.opencodeProviderRefused", { provider });
+  return storedKeyRefusal(provider, refusal(), redact);
 }
 
 const NVIDIA_MODEL_NOT_SERVED = /\bFunction '[^']*': Not found for account\b/u;
@@ -764,6 +801,7 @@ const OPENCODE_REPLY_COUNTS_WHOLE_TURN_SINCE = "2.0.0";
 const OPENCODE_DEFAULT_CONTEXT_WINDOW = 200_000;
 
 export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
+  detachedHelper: (args) => args.includes("serve") && args.includes("--stdio"),
   sessionEffortGone: isOpenCodeEffortGone,
   toolPlan: (name, update) =>
     name === "todowrite" && update.status === "completed" ? acpToolPlanSteps(update.rawOutput) : null,
@@ -889,6 +927,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   backgroundJobTurns: true,
   backgroundTurnsSentSince: { tasks: "2.4.0", jobs: "2.6.7" },
   contextCompaction: "events",
+  usageOnlyAtTurnEnd: true,
   reopenKeepsPrompts: true,
   keepsFailedPrompts: true,
   modelRetryUpdate: isOpenCodeTimeoutRetry,
@@ -896,6 +935,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   retryUpdate: openCodeRetryUpdate,
   attemptRetry: isOpenCodeAttemptRetry,
   finishedCompaction: openCodeFinishedCompaction,
+  compactionNoOp: isOpenCodeCompactionNoOp,
   messagePerId: true,
   mcpServersPerDirectory: true,
   sessionProcessesBefore: OPENCODE_CALL_NAMES_SESSION_SINCE,

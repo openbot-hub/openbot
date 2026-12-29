@@ -21,6 +21,7 @@ import type {
   QueueDelivery,
   QueueDeliveryStatus,
   QueuedMessageReceipt,
+  QueueRequestOutcome,
   QueueSnapshot,
   QueueSteerFallback,
 } from "@openbot/contracts/ipc";
@@ -262,6 +263,7 @@ interface StoredDelivery extends UsageLimitState {
   steeredAt?: string;
   joinedAt?: string;
   takenAt?: string;
+  startingAt?: string;
   steerFallback?: QueueSteerFallback;
   planContinuation?: PlanContinuationMarker;
   turnStarts?: DeliveryTurnStarts;
@@ -440,7 +442,7 @@ interface EnqueueInput {
   expectsReply?: boolean | undefined;
   welcome?: boolean;
   agentSetup?: boolean;
-  reminder?: { ref: ReminderReference; current(): boolean };
+  reminder?: { ref?: ReminderReference; current(): boolean };
   takeoverAnswer?: boolean;
   fromScript?: boolean;
   workflowRunReport?: WorkflowRunReport;
@@ -481,6 +483,7 @@ export interface DeliveryContext extends UsageLimitState {
   restartedResult?: true;
   restartedTurnId?: string;
   shownAt?: string | undefined;
+  startingAt?: string;
   turnStarts?: DeliveryTurnStarts;
   waitClosed?: true;
   takeoverAnswer?: true;
@@ -1153,7 +1156,9 @@ export class MailboxStore {
         ...(input.expectsReply === false ? { expectsReply: false as const } : {}),
         ...(input.welcome ? { welcome: true as const } : {}),
         ...(input.agentSetup ? { agentSetup: true as const } : {}),
-        ...(input.reminder ? { reminder: true as const, reminderRef: input.reminder.ref } : {}),
+        ...(input.reminder
+          ? { reminder: true as const, ...(input.reminder.ref ? { reminderRef: input.reminder.ref } : {}) }
+          : {}),
         ...(input.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
         ...(input.fromScript ? { fromScript: true as const } : {}),
         ...(input.workflowRunReport ? { workflowRunReport: input.workflowRunReport } : {}),
@@ -3122,11 +3127,18 @@ export class MailboxStore {
     return [...result];
   }
 
-  nextQueued(agentId: string, taskId: string | null = null): DeliveryContext | null {
+  nextQueued(
+    agentId: string,
+    taskId: string | null = null,
+    accepts: (deliveryId: string) => boolean = () => true,
+  ): DeliveryContext | null {
     if (this.laneActive(agentId, taskId)) return null;
     const messages = this.#messagesById();
     const delivery = this.#queuedFor(agentId).find(
-      (candidate) => this.#laneOf(candidate, messages) === taskId && !this.#isHeldReply(candidate, messages),
+      (candidate) =>
+        this.#laneOf(candidate, messages) === taskId &&
+        !this.#isHeldReply(candidate, messages) &&
+        accepts(candidate.id),
     );
     return delivery && this.#mayStart(delivery) ? this.#context(delivery, undefined, messages) : null;
   }
@@ -4197,6 +4209,21 @@ export class MailboxStore {
     });
   }
 
+  #failedRequestOutcome(message: StoredMessage): QueueRequestOutcome | undefined {
+    const { sender, replyToMessageId } = message;
+    if (sender.kind !== "agent" || replyToMessageId === null || message.expectsReply !== false) return undefined;
+    const key = Object.entries(this.#state.idempotency).find(
+      ([candidate, messageId]) => messageId === message.id && candidate.startsWith(FAILED_REQUEST_KEY_PREFIX),
+    )?.[0];
+    if (key === undefined) return undefined;
+    const request =
+      this.#deliveryById(key.slice(FAILED_REQUEST_KEY_PREFIX.length)) ??
+      this.#deliveriesFor(sender.agentId).find(
+        ({ turnId }) => turnId !== null && failedLaterTurnKey(turnId, replyToMessageId) === key,
+      );
+    return request?.status === "interrupted" || request?.status === "cancelled" ? request.status : "failed";
+  }
+
   hasSentResultFor(deliveryId: string): boolean {
     const delivery = this.#deliveryById(deliveryId);
     if (!delivery?.turnId) return false;
@@ -4673,6 +4700,7 @@ export class MailboxStore {
       yield* this.#updateDeliveryEffect(deliveryId, ["queued"], {
         status: "starting",
         error: null,
+        startingAt: takenAt,
         ...(steeredAt === undefined ? firstStart : { steeredAt }),
       });
     } catch (cause) {
@@ -6079,6 +6107,7 @@ export class MailboxStore {
       ...(restartedTurnId ? { restartedTurnId } : {}),
       ...(delivery.turnStarts ? { turnStarts: delivery.turnStarts } : {}),
       shownAt: deliveryShownAt(delivery),
+      ...(delivery.startingAt ? { startingAt: delivery.startingAt } : {}),
       ...(delivery.waitClosed ? { waitClosed: true as const } : {}),
       ...(message.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
       ...(message.workflowRunReport ? { workflowRunReport: message.workflowRunReport } : {}),
@@ -6107,6 +6136,7 @@ export class MailboxStore {
       steeredAt: _steeredAt,
       joinedAt: _joinedAt,
       takenAt: _takenAt,
+      startingAt: _startingAt,
       steerFallback,
       resumeAfterUsageLimit: _resumeAfterUsageLimit,
       planContinuation: _planContinuation,
@@ -6122,9 +6152,11 @@ export class MailboxStore {
       publicDelivery.status = "running";
       publicDelivery.turnId = delivery.planContinuation?.turnIds.at(-1) ?? null;
     }
+    const requestOutcome = delivery.status === "queued" ? this.#failedRequestOutcome(message) : undefined;
     return {
       ...publicDelivery,
       ...(steerFallback && delivery.status === "queued" ? { steerFallback } : {}),
+      ...(requestOutcome ? { requestOutcome } : {}),
       sender: structuredClone(message.sender),
       text: message.text,
       attachments: message.attachments.map(toAttachmentSummary),
@@ -6984,6 +7016,7 @@ function isStoredDelivery(value: unknown): value is StoredDelivery {
     (value.steeredAt === undefined || (isString(value.steeredAt) && Number.isFinite(Date.parse(value.steeredAt)))) &&
     (value.joinedAt === undefined || (isString(value.joinedAt) && Number.isFinite(Date.parse(value.joinedAt)))) &&
     (value.takenAt === undefined || (isString(value.takenAt) && Number.isFinite(Date.parse(value.takenAt)))) &&
+    (value.startingAt === undefined || (isString(value.startingAt) && Number.isFinite(Date.parse(value.startingAt)))) &&
     (value.waitReminders === undefined ||
       (Array.isArray(value.waitReminders) && value.waitReminders.every(isString))) &&
     (value.waitClosed === undefined || value.waitClosed === true) &&

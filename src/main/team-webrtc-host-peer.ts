@@ -12,6 +12,7 @@ import { type McpLinkResult, parseMcpLinkRequest } from "@openbot/contracts/open
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { AGENT_BACKGROUND_WORK_CAPABILITY } from "@openbot/contracts/team-protocol/agent-background-work-v1";
+import { AGENT_CHANNEL_TURNS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-channel-turns-v1";
 import { AGENT_PENDING_RUNTIME_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pending-runtime-v1";
 import { AGENT_PLAN_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-plan-steps-v1";
 import { AGENT_TASK_CONVERSATION_CHANGES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-conversation-changes-v1";
@@ -111,7 +112,12 @@ import {
 } from "@openbot/contracts/team-protocol/provider-account-usage-v1";
 import { PROVIDER_MANY_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v1";
 import { PROVIDER_MANY_ACCOUNTS_V2_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v2";
-import { QUEUE_HOLD_CAPABILITY, QUEUE_HOLD_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/queue-hold-v1";
+import {
+  QUEUE_HOLD_CAPABILITY,
+  QUEUE_HOLD_SIGN_IN_CAPABILITY,
+  QUEUE_HOLD_WORK_CAPABILITY,
+} from "@openbot/contracts/team-protocol/queue-hold-v1";
+import { QUEUE_REQUEST_OUTCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-request-outcome-v1";
 import { QUEUE_WELCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import {
   decodeRemoteDesktopSignalBinary,
@@ -1257,7 +1263,9 @@ export class TeamWebRtcHostPeer {
             agentSetupGuide: peerCapabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
             queueHold: peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
             queueHoldSignIn: peerCapabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
+            queueHoldWork: peerCapabilities.has(QUEUE_HOLD_WORK_CAPABILITY),
             queueWelcome: peerCapabilities.has(QUEUE_WELCOME_CAPABILITY),
+            queueRequestOutcome: peerCapabilities.has(QUEUE_REQUEST_OUTCOME_CAPABILITY),
           };
           const encoded = yield* remoteDecode(() =>
             withBlockExtensions(
@@ -1354,6 +1362,7 @@ export class TeamWebRtcHostPeer {
               planSteps: this.#peerCapabilities.has(AGENT_PLAN_STEPS_CAPABILITY),
               workingAgents: this.#peerCapabilities.has(AGENT_WORKING_LIST_CAPABILITY),
               silentTurns: this.#peerCapabilities.has(WORK_RECOVERY_CAPABILITY),
+              channelTurns: this.#peerCapabilities.has(AGENT_CHANNEL_TURNS_CAPABILITY),
               usageTertiary: this.#peerCapabilities.has(TEAM_USAGE_TERTIARY_CAPABILITY),
               usageGroups: this.#peerCapabilities.has(TEAM_USAGE_GROUPS_CAPABILITY),
               usageReadFailed: this.#peerCapabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY),
@@ -1363,6 +1372,7 @@ export class TeamWebRtcHostPeer {
               agentSetupGuide: this.#peerCapabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
               queueHold: this.#peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
               queueHoldSignIn: this.#peerCapabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
+              queueHoldWork: this.#peerCapabilities.has(QUEUE_HOLD_WORK_CAPABILITY),
               queueWelcome: this.#peerCapabilities.has(QUEUE_WELCOME_CAPABILITY),
               errorLink: this.#peerCapabilities.has(AGENT_ERROR_LINK_CAPABILITY),
               turnRetry: this.#peerCapabilities.has(AGENT_TURN_RETRY_CAPABILITY),

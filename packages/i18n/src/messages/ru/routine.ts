@@ -378,6 +378,8 @@ export const messages = {
     "Хост не в сети. Запросы к этому эндпоинту будут отклоняться, пока он не подключится.",
   "routine.webhook.hostRemoved":
     "Этот OpenBot удалён из вашего аккаунта, поэтому этот эндпоинт больше не работает. Подключите его снова, чтобы получить новый эндпоинт, и передайте его отправителю.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot не может прочитать секрет подписи этой регулярной задачи, поэтому отклоняет каждый запрос. Создайте секрет заново и передайте новый секрет отправителю.",
   "routine.webhook.connectAgain": "Подключить снова",
   "routine.webhook.connectAgainFailed": "Не удалось снова подключить этот OpenBot. Попробуйте ещё раз.",
   "routine.webhook.events": "События",
@@ -444,6 +446,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Дождаться сброса и запустить",
   "routine.settings.limitPolicy.skip": "Пропустить запуск",
   "routine.settings.missedPolicy": "Если OpenBot был закрыт в запланированное время",
+  "routine.settings.missedPolicyBusy": "Если OpenBot был закрыт или занят в запланированное время",
   "routine.settings.missedPolicy.skip": "Пропустить запуск",
   "routine.settings.missedPolicy.runOnce": "Запустить один раз при открытии OpenBot",
   "routine.settings.runInThread": "Запускать в отдельной ветке",

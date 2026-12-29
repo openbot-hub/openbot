@@ -260,6 +260,11 @@ const server = createServer((request, response) => {
           'mark-text': () => { select.selectedOptions[0].text = 'Now ' + select.selectedOptions[0].text; },
           'mark-value': () => { select.selectedOptions[0].value += '-now'; },
           reset: () => { removeFirst(); select.selectedIndex = 2; },
+          'late-save': () => {
+            const saved = select.value;
+            if (window.saving) return;
+            window.saving = new Promise(resolve => setTimeout(() => { select.value = saved; resolve(); }, 180));
+          },
         };
         window.changes = [];
         select.addEventListener('change', event => {
@@ -2367,6 +2372,65 @@ async function main(): Promise<void> {
     }
     if (!boundedSnapshot.truncated) throw new Error("V2 snapshot did not report its element cap.");
     await boundedContents.executeJavaScript(
+      `document.body.replaceChildren(...['First', 'Second', 'Third'].map(textContent => Object.assign(document.createElement('button'), { textContent })), Object.assign(document.createElement('div'), { role: 'dialog', ariaModal: 'true', innerHTML: '<button>Dialog action</button>' })); document.querySelectorAll('button')[2].focus(); true`,
+      true,
+    );
+    const pageOrder = (await runCauseEffect(browser.snapshot(boundedTab.id))).elements.map((element) => element.name);
+    if (pageOrder.join() !== "First,Second,Third,Dialog action") {
+      throw new Error(`V2 snapshot changed the page order of a list that holds every control: ${pageOrder.join()}`);
+    }
+    await boundedContents.executeJavaScript(
+      `document.body.replaceChildren(...Array.from({ length: 90 }, (_, index) => Object.assign(document.createElement('textarea'), { ariaLabel: 'Long ' + index, value: 'x'.repeat(2_000) })), Object.assign(document.createElement('div'), { role: 'dialog', ariaModal: 'true', innerHTML: '<button>Dialog action</button>' })); true`,
+      true,
+    );
+    const largeSnapshot = await runCauseEffect(browser.snapshot(boundedTab.id));
+    if (
+      largeSnapshot.elements.length >= 91 ||
+      largeSnapshot.elements[0]?.name !== "Long 0" ||
+      largeSnapshot.elements.at(-1)?.name !== "Dialog action" ||
+      !largeSnapshot.elementsNote
+    ) {
+      throw new Error("V2 snapshot size limit cut the open dialog.");
+    }
+    for (const overlayKind of ["plain", "shadow-host", "hidden-layer"]) {
+      await boundedContents.executeJavaScript(
+        `{
+          const button = textContent => Object.assign(document.createElement('button'), { textContent });
+          const dialog = Object.assign(document.createElement('div'), { id: 'late-overlay', role: 'dialog', ariaModal: 'true', style: 'position:fixed;top:0;left:0' });
+          (${overlayKind === "shadow-host"} ? dialog.attachShadow({ mode: 'open' }) : dialog).append(button('Late overlay action'));
+          const layer = document.createElement('div');
+          if (${overlayKind === "hidden-layer"}) {
+            layer.style.visibility = 'hidden';
+            dialog.style.visibility = 'visible';
+            layer.append(button('Hidden layer action'));
+          }
+          layer.append(dialog);
+          document.body.replaceChildren(...Array.from({ length: 250 }, (_, index) => button('Behind ' + index)), layer);
+        } true`,
+        true,
+      );
+      const overlaySnapshot = await runCauseEffect(browser.snapshot(boundedTab.id));
+      const [firstElement, secondElement] = overlaySnapshot.elements;
+      if (firstElement?.name !== "Late overlay action" || secondElement?.name !== "Behind 0") {
+        throw new Error(`V2 snapshot did not list an open overlay first (${overlayKind}).`);
+      }
+      if (overlaySnapshot.elements.length !== 200 || !overlaySnapshot.elementsNote) {
+        throw new Error("V2 snapshot did not note the page controls that an open overlay pushed out.");
+      }
+      if (
+        overlaySnapshot.text.includes("Hidden layer action") ||
+        overlaySnapshot.text.includes("Late overlay action") !== true ||
+        overlaySnapshot.elements.some((element) => element.name === "Hidden layer action")
+      ) {
+        throw new Error(`V2 snapshot did not separate the hidden layer from its visible overlay (${overlayKind}).`);
+      }
+      await boundedContents.executeJavaScript("document.getElementById('late-overlay').remove(); true", true);
+      const closedOverlaySnapshot = await runCauseEffect(browser.snapshot(boundedTab.id));
+      if (closedOverlaySnapshot.elements[0]?.name !== "Behind 0" || closedOverlaySnapshot.elementsNote) {
+        throw new Error("V2 snapshot kept its overlay order after the overlay closed.");
+      }
+    }
+    await boundedContents.executeJavaScript(
       "document.body.replaceChildren(...Array.from({ length: 400 }, (_, index) => Object.assign(document.createElement('p'), { textContent: 'Background ' + index + ' ' + 'filler '.repeat(20) })), Object.assign(document.createElement('div'), { role: 'dialog', textContent: 'Dialog sentinel', style: 'position:fixed;top:0;left:0' })); true",
       true,
     );
@@ -3833,8 +3897,6 @@ async function runRedirectNavigationScenario(browser: BrowserHost, origin: strin
 
 async function runSelectPostbackScenario(browser: BrowserHost, origin: string): Promise<void> {
   const { tab, contents } = await openTabWithContents(browser, `${origin}/select-postback`);
-  const otherOption =
-    "The page reloaded after the select changed, and the select now shows another option. Call select_option again on the new page.";
   const country = { kind: "css", selector: "#country" };
   const tags = { kind: "css", selector: "#tags" };
   const steps: Array<{ step: string; success: boolean; error: string | null; posted: string }> = [];
@@ -3851,11 +3913,7 @@ async function runSelectPostbackScenario(browser: BrowserHost, origin: string): 
   try {
     await waitForPresentedFrame(contents);
     const typeahead = await run("typeahead", "select_option", { target: country, values: ["cl"] });
-    const intermediate = typeahead.outcome.error?.includes(otherOption) && typeahead.outcome.posted === "Posted ca|";
-    const final = intermediate
-      ? await run("typeahead-retry", "select_option", { target: country, values: ["cl"] })
-      : typeahead;
-    if (!final.outcome.success || final.outcome.posted !== "Posted cl|") {
+    if (!typeahead.outcome.success || typeahead.outcome.posted !== "Posted cl|") {
       throw new Error(`A postback select did not reach the option: ${JSON.stringify(steps)}`);
     }
     const direct = await run("typeahead-snapshot", "select_option", {
@@ -3881,12 +3939,9 @@ async function runSelectPostbackScenario(browser: BrowserHost, origin: string): 
     if (!severalReached && !several.outcome.error?.includes("could not reach the requested selection")) {
       throw new Error(`A postback multi-select did not report its limit: ${JSON.stringify(steps)}`);
     }
-    const unlabeled = await run("arrow-keys", "select_option", { target: country, values: ["none"] });
-    if (
-      !unlabeled.outcome.posted.startsWith("Posted ") ||
-      unlabeled.outcome.error?.includes("does not belong to the document")
-    ) {
-      throw new Error(`An arrow-key postback select left the tab blank: ${JSON.stringify(steps)}`);
+    const unlabeled = await run("no-label", "select_option", { target: country, values: ["none"] });
+    if (!unlabeled.outcome.success || !unlabeled.outcome.posted.startsWith("Posted none|")) {
+      throw new Error(`A postback select did not reach the option with no label: ${JSON.stringify(steps)}`);
     }
   } finally {
     await runCauseEffect(browser.close(tab.id));
@@ -3910,6 +3965,21 @@ async function runSelectOptionChanges(browser: BrowserHost, origin: string): Pro
     { reaction: "mark-text", labels: shared, values: ["red"], selected: "Now Red", error: null },
     { reaction: "mark-value", labels: shared, values: ["red"], selected: "Red", error: null },
     { reaction: "reset", labels: distinct, values: ["red"], selected: "Blue", error: "expected 0, got 2" },
+    { reaction: "reset", labels: shared, values: ["rose"], selected: "Blue", error: "expected 1, got 2" },
+    { reaction: "late-save", labels: shared, values: ["red"], selected: "Red", error: null },
+    { reaction: "late-save", labels: shared, values: ["rose"], selected: "Rose", error: null },
+    { reaction: "keep", labels: "Choose,🌐 Auto,Blue", values: ["🌐 Auto"], selected: "🌐 Auto", error: null },
+    { reaction: "keep", labels: "Red,Rose,Blue", values: [""], selected: "Red", error: null, listBox: true },
+    { reaction: "keep", labels: "Choose,\u00a0Apple,Avocado", values: ["avocado"], selected: "Avocado", error: null },
+    { reaction: "keep", labels: "Choisir,Égypte,Espagne", values: ["espagne"], selected: "Espagne", error: null },
+    { reaction: "keep", labels: "Vyberte,Cuba,Čad,Dánsko", values: ["čad"], selected: "Čad", error: null },
+    { reaction: "keep", labels: "Seçin,Iğdır,İstanbul", values: ["İstanbul"], selected: "İstanbul", error: null },
+    { reaction: "keep", labels: "Choose,Chile,Colombia", values: ["chile"], selected: "Chile", error: null },
+    { reaction: "keep", labels: "Choose,Szeged,Siófok", values: ["szeged"], selected: "Szeged", error: null },
+    { reaction: "keep", labels: "Choose,Aalborg,Amager", values: ["aalborg"], selected: "Aalborg", error: null },
+    { reaction: "keep", labels: "Choose,Ljubljana,Lika", values: ["ljubljana"], selected: "Ljubljana", error: null },
+    { reaction: "keep", labels: "Choose,Iceland,Yemen", values: ["yemen"], selected: "Yemen", error: null },
+    { reaction: "keep", labels: "Choose,\u200fEgg,Elm", values: ["\u200fEgg"], selected: "\u200fEgg", error: null },
     { reaction: "remove", labels: distinct, values: ["red", "blue"], selected: "Red,Blue", error: null },
     { reaction: "keep", labels: "Choose,Red,,Blue", values: ["none"], selected: "", error: null, listBox: true },
   ];
@@ -3932,11 +4002,13 @@ async function runSelectOptionChanges(browser: BrowserHost, origin: string): Pro
           values,
         });
         const page: DynamicRecord = await contents.executeJavaScript(
-          "({ selected: Array.from(document.querySelector('#color').selectedOptions, option => option.text).join(','), changes: window.changes })",
+          "Promise.resolve(window.saving).then(() => ({ selected: Array.from(document.querySelector('#color').selectedOptions, option => option.text).join(','), changes: window.changes }))",
           true,
         );
         const answer = result.success ? null : toolError(result);
-        const passed = page.selected === selected && (error === null ? answer === null : !!answer?.includes(error));
+        const oneChange = values.length > 1 || (Array.isArray(page.changes) && page.changes.length === 1);
+        const passed =
+          oneChange && page.selected === selected && (error === null ? answer === null : !!answer?.includes(error));
         failed ||= !passed;
         outcomes.push({ reaction, labels, values, passed, answer, ...page });
       } finally {
@@ -3994,10 +4066,9 @@ async function runSelectNavigationKinds(browser: BrowserHost, origin: string): P
     await writeJsonReport(".openbot-build/browser-select-navigation-report.json", outcomes);
   }
   const labels: Record<string, string> = { cl: "Chile", de: "Germany" };
-  const wrong = outcomes.filter(({ kind, wanted, success, answer, page }) => {
+  const wrong = outcomes.filter(({ kind, wanted, success, page }) => {
     const reached = kind === "download" ? page.includes(`${labels[wanted]}`) : page.includes(`Opened ${wanted}`);
-    const directOrSamePage = wanted === "de" || kind === "download";
-    return success ? !reached : directOrSamePage || !answer.includes("The page reloaded before select_option reached");
+    return !success || !reached;
   });
   if (wrong.length > 0) throw new Error(`A select that navigates gave a wrong answer: ${JSON.stringify(wrong)}`);
 }
@@ -4845,7 +4916,7 @@ async function pointUploadReport(browser: BrowserHost, port: string, path: strin
         ),
     },
     isStopping: () => false,
-    hasTakeover: () => false,
+    takeoverBlock: () => undefined,
   });
   const upload = (tabId: string, y: number) => {
     browserToolCall += 1;
@@ -4987,7 +5058,7 @@ async function runControlActions(browser: BrowserHost, tabId: string, v2Contents
     !sorted.success ||
     !isDynamicRecord(sortValue) ||
     sortValue.value !== "Price (high to low)" ||
-    JSON.stringify(sortValue.changes) !== JSON.stringify(["2:true", "3:true"])
+    JSON.stringify(sortValue.changes) !== JSON.stringify(["3:false"])
   ) {
     throw new Error(
       `V2 select did not follow a select that the page replaced: ${toolError(sorted)} ${JSON.stringify(sortValue)}`,
@@ -6240,7 +6311,7 @@ function smokeUploads(browser: BrowserHost): BrowserUploads {
         ),
     },
     isStopping: () => false,
-    hasTakeover: () => false,
+    takeoverBlock: () => undefined,
   });
 }
 

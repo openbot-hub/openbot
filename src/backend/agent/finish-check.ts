@@ -36,6 +36,7 @@ const REQUEST_CHARACTERS = 12_000;
 const REQUEST_MESSAGE_MIN_CHARACTERS = 2_000;
 const REPLY_CHARACTERS = 2_000;
 const CONTEXT_CHARACTERS = 600;
+const SHORT_REPLY_CHARACTERS = 120;
 const ANSWER_CHARACTERS = 4_000;
 const STEP_LINES = 40;
 const STEP_CHARACTERS = 160;
@@ -709,9 +710,19 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
   const routineLists = shownTools.filter(listsRoutines);
   const routinesLeftOut = routineLists.some((step) => step.result?.endsWith(ROUTINES_LEFT_OUT));
   const picturesReturned = shownTools.some((step) => step.picture && !step.failed);
-  const routineRunShown = [...(input.later ?? []), ...input.context.slice(-FINISH_CHECK_CONTEXT_MESSAGES)].some(
-    (message) => message.author === ROUTINE_RUN_AUTHOR,
-  );
+  const context = input.context.slice(-FINISH_CHECK_CONTEXT_MESSAGES);
+  const reply = input.request.length === 1 ? input.request[0]?.trim() : undefined;
+  const previous = context.at(-1);
+  const precedingQuestion =
+    input.requestFromUser &&
+    !input.replies?.length &&
+    !input.reports?.length &&
+    reply &&
+    reply.length <= SHORT_REPLY_CHARACTERS &&
+    previous?.author === "assistant"
+      ? previous
+      : undefined;
+  const routineRunShown = [...(input.later ?? []), ...context].some((message) => message.author === ROUTINE_RUN_AUTHOR);
   const routineToolUsed = tools.some((step) => step.tool?.includes("routine"));
   const routineChanged = tools.some((step) => !step.failed && step.result?.startsWith(ACTIVE_ROUTINE));
   const takeoverFinished =
@@ -782,14 +793,16 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
             : []),
         ]
       : []),
-    ...(input.context.length > 0
+    ...(context.length > 0
       ? [
           "",
           'The chat before the request, oldest first. It only explains words in the request such as "this", "it", or "the same", which point to the newest messages here. It is not a part of the request: an earlier topic or task in it is not missing work, unless the request asks for it:',
           "<context>",
-          ...input.context
-            .slice(-FINISH_CHECK_CONTEXT_MESSAGES)
-            .map((message) => `${message.author}: ${clip(oneLine(message.text), CONTEXT_CHARACTERS)}`),
+          ...context.map((message) =>
+            message === precedingQuestion
+              ? `assistant (possible question for this reply): ${answerPart(tagSafe(message.text.trim()), EARLIER_ANSWER_CHARACTERS)}`
+              : `${message.author}: ${clip(oneLine(message.text), CONTEXT_CHARACTERS)}`,
+          ),
           "</context>",
         ]
       : []),
@@ -872,6 +885,11 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
       : []),
     "",
     "Choose one verdict:",
+    ...(precedingQuestion
+      ? [
+          'If the user picked an option, use the preceding question to interpret the choice. If the choice only keeps things unchanged, a confirmation completes that part. Check any required action and any separate request. Do not infer a choice or approval from an ambiguous reply. Choose "user" if the choice or approval is still needed.',
+        ]
+      : []),
     ...(input.agentInstructions
       ? [
           'For a request to save or confirm a rule, compare the answer with <agent_instructions>. If the rule is there, a confirmation completes that part. Do not apply the rule to itself or carry out future work described in the confirmation. If the requested edit failed and the file still contradicts the request, choose "continue" to correct the edit even if the answer claims success.',
@@ -887,7 +905,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
     '- "continue": a part of the request is not done and the agent can do it now without the user. For example: it did only some of the items; it says what it will do next and stops; it offers to do work that the request already asked for; it says done but did not check a result that it can check, such as a test, a build, a page or a file it changed; a step failed and it did not try another way.',
     '- "user": the agent needs something that only the user can give: a choice that changes the result, missing information, a sign-in step only the user can do, a payment, or approval of an action that sends, posts, publishes, buys, spends money or credits, deletes, or changes something outside the agent\'s own work. A question of this kind in the answer is "user". A question that asks to accept a cost is "user", also when the request already asked for the work. Only a question about a small detail of the work of the agent that has a sensible default, such as a file name, a format, or an order, is "continue": tell the agent to choose, say what it chose, and go on. A question about an action that deletes, sends, posts, publishes, buys, or changes something outside the work of the agent stays "user".',
     '- "blocked": the agent tried the other ways that it has, and it cannot go on for a reason that the user must fix. One failed step with no other try is "continue", not "blocked".',
-    'Check the evidence before accepting a block. Choose "continue" if a safe correction, a different permitted method or independent work remains. For a website password prompt, choose "continue" if the agent skipped available sessions or saved logins. Tell it to check list_tabs and list_logins on the sign-in tab and use submit_secret with a matching loginId. Respect a cancellation, a refusal, a security restriction or a step that needs a person, such as a passkey. Never suggest another way to do a refused action.',
+    'Check the evidence before accepting a block. Choose "continue" if a safe correction, a different permitted method or independent work remains. When the agent stopped at a website password or sign-in field, or asked the user to sign in, choose "continue" if it skipped available sessions or saved logins. Tell it to check list_tabs and list_logins on the sign-in tab and use submit_secret with a matching loginId. A page that shows the signed-in account or the protected destination completes a sign-in step, also when the request, the plan or an earlier check names the password step: then do not ask for a password or a saved login. A page that is signed in to a different account than the request names does not complete it. Respect a cancellation, a refusal, a security restriction or a step that needs a person, such as a passkey. Never suggest another way to do a refused action.',
     ...(certificateRefusedLastPage(input)
       ? [
           'A tool step shows that the browser refused the security certificate of a page. If that page did not open later, it has no sign-in field, and only the user can fix the certificate. The sign-in there and the work that needs that page are "blocked", also when the request, the plan or an earlier check names the password step: do not ask for list_logins or submit_secret for it. First look at the parts of the request that do not need that page: when one of them is not done, choose "continue" and name only that part. The plan of the agent is a record, not a part of the request: never choose "continue" to update it, to mark its steps or to report again. When each open part needs that page, choose "blocked", not "done".',

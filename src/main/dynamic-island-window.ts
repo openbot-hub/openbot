@@ -32,6 +32,7 @@ import {
 import { showOverlaysOnAllKwinDesktops } from "./linux-kwin-overlay";
 import { forceActivateX11Window } from "./linux-x11-activation";
 import { setX11InputShape } from "./linux-x11-input-shape";
+import type { MacNotchReadFailed } from "./mac-notch-geometry";
 import { keepPanelStationary } from "./mac-panel-activation";
 import { letPointerThrough, type PointerForwardingGate } from "./pointer-forwarding-gate";
 import { sendToRenderer } from "./renderer-ipc";
@@ -72,7 +73,8 @@ export interface DynamicIslandWindowControllerOptions {
   preferencePath: string;
   defaultPreference?: DynamicIslandPreference;
   createWindow: (bounds: Rectangle) => BrowserWindow;
-  loadWindow: (window: BrowserWindow, display: Display) => Promise<void>;
+  loadWindow: (window: BrowserWindow, display: Display, notch: DynamicIslandNotchSize | undefined) => Promise<void>;
+  readNotches?: () => Effect.Effect<ReadonlyMap<number, DynamicIslandNotchSize | null>, MacNotchReadFailed>;
   getDisplays: () => Display[];
   getPrimaryDisplay: () => Display;
   getCursorScreenPoint: () => Point;
@@ -115,6 +117,7 @@ export class DynamicIslandWindowController {
   readonly #interactiveDisplays = new Set<number>();
   readonly #criticalActions = new Map<string, Deferred.Deferred<void, DynamicIslandFailed>>();
   readonly #notchSizes = new Map<number, { width: number; height: number }>();
+  #measuredNotches: ReadonlyMap<number, DynamicIslandNotchSize | null> = new Map();
   readonly #layouts = new Map<number, DynamicIslandLayout>();
   readonly #collapseTimers = new Map<number, ReturnType<typeof setTimeout>>();
   readonly #inputRegions = new Map<number, AgentDockInputRect[]>();
@@ -123,6 +126,8 @@ export class DynamicIslandWindowController {
   readonly #keyboardReturn = new Map<number, BrowserWindow | null>();
   readonly #preferenceMutation = Semaphore.makeUnsafe(1);
   readonly #windowReconciliation = Semaphore.makeUnsafe(1);
+  readonly #notchReading = Semaphore.makeUnsafe(1);
+  #notchReadingRequest = 0;
   #drag: DynamicIslandDragState | null = null;
   #destroyed = false;
 
@@ -495,8 +500,11 @@ export class DynamicIslandWindowController {
     }
   }
 
-  #notchSize(display: Pick<Display, "bounds" | "internal">): DynamicIslandNotchSize | undefined {
-    return this.#options.windowKind === "panel" ? dynamicIslandNotchSizeForDisplay(display, "darwin") : undefined;
+  #notchSize(display: Pick<Display, "id" | "bounds" | "internal">): DynamicIslandNotchSize | undefined {
+    if (this.#options.windowKind !== "panel") return undefined;
+    const measured = display.internal ? this.#measuredNotches.get(display.id) : undefined;
+    if (measured !== undefined) return measured ?? undefined;
+    return dynamicIslandNotchSizeForDisplay(display, "darwin");
   }
 
   #cancelCollapse(displayId: number): void {
@@ -567,6 +575,33 @@ export class DynamicIslandWindowController {
 
   reconcileWindow(): Effect.Effect<void> {
     return this.#windowReconciliation.withPermit(this.#reconcileWindows());
+  }
+
+  refreshDisplays(): Effect.Effect<void> {
+    return this.reconcileWindow().pipe(Effect.andThen(this.#measureNotches()));
+  }
+
+  #measureNotches(): Effect.Effect<void> {
+    const readNotches = this.#options.windowKind === "panel" ? this.#options.readNotches : undefined;
+    if (!readNotches) return Effect.void;
+    return Effect.suspend(() => {
+      this.#notchReadingRequest += 1;
+      const request = this.#notchReadingRequest;
+      return this.#notchReading.withPermit(
+        Effect.gen({ self: this }, function* () {
+          if (request !== this.#notchReadingRequest) return;
+          this.#measuredNotches = yield* readNotches().pipe(
+            Effect.catch((error) =>
+              Effect.sync(() => {
+                logger.warn("Unable to read the MacBook notch size:", toLogValue(error.cause));
+                return new Map<number, DynamicIslandNotchSize | null>();
+              }),
+            ),
+          );
+          yield* this.reconcileWindow();
+        }),
+      );
+    });
   }
 
   readonly #reconcileWindows = Effect.fn("DynamicIsland.reconcileWindows")(function* (
@@ -724,7 +759,7 @@ export class DynamicIslandWindowController {
       }
     });
     return Effect.tryPromise({
-      try: () => this.#options.loadWindow(window, display),
+      try: () => this.#options.loadWindow(window, display, this.#notchSize(display)),
       catch: (cause) => new DynamicIslandFailed({ cause }),
     }).pipe(
       Effect.tapError(() =>
@@ -771,7 +806,7 @@ export class DynamicIslandWindowController {
   }
 }
 
-export function dynamicIslandNotchSizeForDisplay(
+function dynamicIslandNotchSizeForDisplay(
   display: Pick<Display, "bounds" | "internal">,
   platform: NodeJS.Platform,
 ): DynamicIslandNotchSize | undefined {

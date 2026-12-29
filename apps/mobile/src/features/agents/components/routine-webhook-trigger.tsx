@@ -127,6 +127,7 @@ export function RoutineWebhookTrigger({
   onSecretDismiss,
   onRotate,
   agentSecret,
+  secretUnreadable,
 }: {
   header: ReactNode;
   url: string | null | undefined;
@@ -141,6 +142,7 @@ export function RoutineWebhookTrigger({
   onSecretDismiss: () => void;
   onRotate?: () => void;
   agentSecret?: { agentName: string; pending: boolean; give: () => void } | undefined;
+  secretUnreadable?: boolean;
 }) {
   const { t } = useText();
   const { copied, copy } = useCopy();
@@ -222,6 +224,11 @@ export function RoutineWebhookTrigger({
             </Typography.Paragraph>
           )}
         </ValueRow>
+      ) : null}
+      {saved && secretUnreadable && !secret ? (
+        <View className="px-4 pb-3">
+          <CardNote className="text-warning-text">{t("mobile.agent.webhook.secretUnreadable")}</CardNote>
+        </View>
       ) : null}
       {saved && !secret && onRotate ? (
         <SecretAction

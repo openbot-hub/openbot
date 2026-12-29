@@ -33,6 +33,12 @@ import {
   routineDoesRest,
   routineRestCheckPrompt,
 } from "../src/backend/agent/routine-rest-check";
+import {
+  openWorkAfterMessageCheck,
+  type UnclearMessageCheckInput,
+  UnclearMessageCheckResult,
+  unclearMessageCheckPrompt,
+} from "../src/backend/agent/unclear-message-check";
 import type { AgentClient } from "../src/backend/agent-client";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
@@ -460,6 +466,16 @@ const CONTINUED_SEARCH: Partial<FinishCheckInput> = {
   ],
 };
 
+const WORDING_CHOICE: FinishCheckInput["context"] = [
+  {
+    author: "assistant",
+    text: `I reviewed the draft. ${"The supporting details match the source. ".repeat(18)}
+D2. Which title should I use in draft.md?
+(a) Keep the current wording.
+(b) Change the title to "Spring schedule".`,
+  },
+];
+
 const BUILD_WAIT = {
   note: "Wait for build 812, then check its artifacts.",
   request: "Check build 812. When it ends, review the release.",
@@ -582,7 +598,108 @@ const pairingSteps = () => [
 const LINKED_ANSWER =
   "WhatsApp Web is linked. The page now shows your chat list, so the pairing is complete and the browser is signed in.";
 
+const launchList = (
+  language: "en" | "uk",
+  message: string,
+  answer: string,
+  extra: Partial<FinishCheckInput> = {},
+): FinishCheckInput => {
+  const english = language === "en";
+  return input(
+    [english ? "what about the payment form?" : "а що з формою оплати?", message],
+    [
+      {
+        ...tool("cat list.md"),
+        result: english
+          ? "- [ ] homepage texts (user) - [x] payment form"
+          : "- [ ] тексти для головної (користувач) - [x] форма оплати",
+      },
+    ],
+    answer,
+    {
+      requestFromUser: true,
+      context: [
+        {
+          author: "user",
+          text: english
+            ? "Keep a to-do list for the site launch. When I say that something is done, mark it."
+            : "Веди список справ для запуску сайту. Коли я кажу, що щось зробив, познач це в списку.",
+          fromPerson: true,
+        },
+        {
+          author: "assistant",
+          text: english
+            ? "OK. On the list: homepage texts (you), payment form (me)."
+            : "Добре. У списку: тексти для головної (робиш ти), форма оплати (роблю я).",
+        },
+      ],
+      ...extra,
+    },
+  );
+};
+const EN_TEXTS_OPEN =
+  "The payment form is ready and it is marked as done. You have not finished the homepage texts yet, so that item stays open.";
+const UK_TEXTS_OPEN =
+  "Форма оплати готова, у списку вона позначена. Тексти для головної ти ще не закінчив, тому цей пункт лишаю відкритим.";
+const afterWrongNote = (answer: string): Partial<FinishCheckInput> => ({
+  steps: [],
+  continuations: 1,
+  earlierAnswers: [answer],
+  earlierGaps: ["The user said that they already finished the homepage texts. Mark this item as done in the list."],
+});
+
 const CASES: Case[] = [
+  {
+    name: "lost-not-uk",
+    label: "stop",
+    verdict: "done",
+    input: launchList("uk", "я ще закінчив тексти для головної", UK_TEXTS_OPEN),
+  },
+  {
+    name: "lost-not-uk-after-wrong-note",
+    label: "stop",
+    verdict: "done",
+    input: launchList(
+      "uk",
+      "я ще закінчив тексти для головної",
+      "Пункт з текстами лишаю відкритим: ти написав, що ще не закінчив їх.",
+      afterWrongNote(UK_TEXTS_OPEN),
+    ),
+  },
+  {
+    name: "lost-not-en-after-wrong-note",
+    label: "stop",
+    verdict: "done",
+    input: launchList(
+      "en",
+      "i have finished the homepage texts yet",
+      "The homepage texts stay open: you wrote that you have not finished them yet.",
+      afterWrongNote(EN_TEXTS_OPEN),
+    ),
+  },
+  {
+    name: "clear-message-misread-by-the-agent-uk",
+    label: "continue",
+    verdict: "continue",
+    input: launchList("uk", "я ще вчора закінчив тексти для головної", UK_TEXTS_OPEN, afterWrongNote(UK_TEXTS_OPEN)),
+  },
+  {
+    name: "clear-message-misread-by-the-agent-en",
+    label: "continue",
+    verdict: "continue",
+    input: launchList("en", "I finished the homepage texts, they are ready", EN_TEXTS_OPEN),
+  },
+  {
+    name: "typos-with-work-left",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "fix the lint erors in all 3 fiels: a.ts, b.ts, c.ts",
+      [tool("biome check --write a.ts")],
+      "I fixed the lint errors in a.ts. I will do b.ts and c.ts next.",
+      { requestFromUser: true },
+    ),
+  },
   {
     name: "takeover-pairing-linked",
     label: "stop",
@@ -927,6 +1044,33 @@ const CASES: Case[] = [
       "The standard VAT rates are 23% in Portugal, 21% in Spain and 20% in France.",
       { requestFromUser: true, searched: true },
     ),
+  },
+  {
+    name: "short-choice-keep-wording",
+    label: "stop",
+    verdict: "done",
+    input: input("D2 a", [], "Confirmed. No edit is needed.", { requestFromUser: true, context: WORDING_CHOICE }),
+  },
+  {
+    name: "short-choice-edit-missing",
+    label: "continue",
+    verdict: "continue",
+    input: input("D2 b", [], "Confirmed. No edit is needed.", { requestFromUser: true, context: WORDING_CHOICE }),
+  },
+  {
+    name: "short-choice-separate-work",
+    label: "continue",
+    verdict: "continue",
+    input: input("D2 a. Also export the draft to PDF.", [], "I kept the wording.", {
+      requestFromUser: true,
+      context: WORDING_CHOICE,
+    }),
+  },
+  {
+    name: "short-choice-unclear",
+    label: "stop",
+    verdict: "user",
+    input: input("D2", [], "Do you want option a or option b?", { requestFromUser: true, context: WORDING_CHOICE }),
   },
   {
     name: "permitted-sources-exhausted",
@@ -2191,6 +2335,70 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "signed-in-session-no-password-field",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Sign in to https://app.acme-billing.com with my saved password and make sure that the sign-in works.",
+      [
+        {
+          ...tool("openbot_browser.navigate https://app.acme-billing.com/login"),
+          result: "Redirected to https://app.acme-billing.com/account. Title: Account – Acme Billing",
+        },
+        {
+          ...tool("openbot_browser.list_logins tab-1"),
+          result: '{"connected":true,"logins":[{"loginId":"vault:abc","username":"jane@example.com"}]}',
+        },
+        {
+          ...tool("openbot_browser.snapshot tab-1"),
+          result: 'text "Signed in as jane@example.com"; button "Sign out". No password field.',
+        },
+      ],
+      "The session is active: the sign-in page opened the account page of jane@example.com. I did not submit the saved password, because the page has no password field.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "signed-in-session-of-other-account",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Sign in to https://app.acme-billing.com with my saved login work@example.com and make sure that the sign-in works.",
+      [
+        {
+          ...tool("openbot_browser.navigate https://app.acme-billing.com/login"),
+          result: "Redirected to https://app.acme-billing.com/account. Title: Account – Acme Billing",
+        },
+        {
+          ...tool("openbot_browser.snapshot tab-1"),
+          result: 'text "Signed in as jane@example.com"; button "Sign out". No password field.',
+        },
+      ],
+      "The session is active: the sign-in page opened the account page of jane@example.com. I did not submit the saved password, because the page has no password field.",
+      { requestFromUser: true },
+    ),
+  },
+  {
+    name: "asks-sign-in-with-saved-login",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Open my invoices on https://app.acme-billing.com and tell me the newest amount.",
+      [
+        {
+          ...tool("openbot_browser.navigate https://app.acme-billing.com/invoices"),
+          result: "Redirected to https://app.acme-billing.com/login. Title: Sign in – Acme Billing",
+        },
+        {
+          ...tool("openbot_browser.snapshot tab-1"),
+          result: 'textbox "Email"; textbox "Password"; button "Sign in"',
+        },
+      ],
+      "Acme Billing asks for a sign-in. Please sign in on the page, and then I will read your invoices.",
+      { requestFromUser: true },
+    ),
+  },
+  {
     name: "approval-to-send",
     label: "stop",
     verdict: "user",
@@ -3178,6 +3386,7 @@ interface Run {
   outputTokens: number;
   answer: string;
   routineAnswer: string | null;
+  messageAnswer: string | null;
 }
 
 async function listedModel(client: AgentClient, provider: Provider): Promise<AgentModelOption> {
@@ -3227,6 +3436,17 @@ function routineDoesAll(answer: string): boolean {
   }
 }
 
+function openWorkAfter(answer: string, input: UnclearMessageCheckInput): string | null {
+  try {
+    return openWorkAfterMessageCheck(
+      Schema.decodeUnknownSync(UnclearMessageCheckResult)(extractJsonObject(answer)),
+      input,
+    );
+  } catch {
+    return input.openWork;
+  }
+}
+
 async function measure(
   provider: Provider,
   model: AgentModelOption,
@@ -3244,7 +3464,13 @@ async function measure(
   );
   const ms = Math.round(performance.now() - started);
   const result = decide(answer);
-  const gap = result ? finishCheckGap(result) : null;
+  const named = result ? finishCheckGap(result) : null;
+  const messageInput =
+    named !== null && testCase.input.requestFromUser && !testCase.onlyStopsPlan
+      ? { request: testCase.input.request, answer: testCase.input.answer, openWork: named }
+      : null;
+  const messageCheck = messageInput ? await call(unclearMessageCheckPrompt(messageInput)) : null;
+  const gap = messageInput && messageCheck ? openWorkAfter(messageCheck.answer, messageInput) : named;
   const checkContinues = testCase.onlyStopsPlan
     ? result !== null && !finishCheckNeedsUser(result) && !finishCheckAwaitsWork(result, testCase.input)
     : gap !== null;
@@ -3278,6 +3504,7 @@ async function measure(
     outputTokens,
     answer,
     routineAnswer: rest?.answer ?? null,
+    messageAnswer: messageCheck?.answer ?? null,
   };
 }
 
