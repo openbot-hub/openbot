@@ -903,7 +903,7 @@ export class BrowserCdpEngine {
               const textOutside = (node, skipped) => { const texts = []; const walker = this.ownerDocument.createTreeWalker(node, NodeFilter.SHOW_TEXT); while (walker.nextNode()) { const parent = walker.currentNode.parentElement; if (parent.checkVisibility({ visibilityProperty: true }) && !parent.closest(skipped)) texts.push(walker.currentNode.data); } return words(texts.join(' ')); };
               const notSelected = ':not([role="tab"], [aria-selected], [aria-current])';
               const textOutsideLinks = (node) => textOutside(node, 'a[href]' + notSelected);
-              const textOutsideControls = (node) => textOutside(node, ['a[href]', 'button', '[role="button"]'].map((control) => control + notSelected).join());
+              const textOutsideControls = (node) => textOutside(node, [...['a[href]', 'button', '[role="button"]'].map((control) => control + notSelected), '[aria-selected="false"]'].join());
               const codeSent = (text) => /\\be ?mailed\\b|\\binbox\\b|\\bsms\\b|\\bwhats ?app\\b|\\btext (?:messages?|messaged|you|me)\\b|\\btexted\\b|\\bsent\\b/.test(text) || translated.message.test(text);
               const otherCode = (text) => /\\be ?mail\\b|\\b(?:re)?send\\b|\\bphone\\b|\\bcall(?:ed|ing)?\\b|\\bpin\\b|\\bcaptcha\\b/.test(text);
               const backupCode = (text) => /\\bback ?up\\b|\\brecovery\\b/.test(text);
@@ -911,6 +911,7 @@ export class BrowserCdpEngine {
               const otherFactor = (text) => (/\\bauthenticator\\b|\\btotp\\b|\\b(?:2fa|mfa)\\b/.test(text) || translated.authenticatorApp.test(text)) && !translated.otherField.test(text);
               const secondFactorText = () => { let found = false; for (let node = this.form ?? this.parentElement; node && node !== this.ownerDocument.documentElement; node = node.parentElement) { const text = words(node.innerText ?? ''); if (codeSent(text)) return false; if (!found) { if (node === this.ownerDocument.body || otherInput(node)) return false; const ownText = textOutsideLinks(node); if (otherCode(text) || backupCode(ownText)) return false; found = englishFactor(ownText) || otherFactor(ownText); if (!found && node.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]')) return false; } if (isDialog(node)) return found; } return found; };
               const namesApp = (text) => /\\bauthenticator\\b|\\bauthentication ?app\\b|\\btotp\\b/.test(text) || (translated.authenticatorApp.test(text) && !translated.otherField.test(text));
+              const phoneCode = (text) => /\\bphone\\b|\\bcall(?:ed|ing)?\\b|\\bvoice\\b/.test(text.replace(/\\b(?:app|authenticator)(?: [a-z]+)? (?:on|in|from) (?:your|the)(?: [a-z]+)? phone\\b/g, ' '));
               const digitBoxText = () => {
                 let node = this.parentElement;
                 while (node && visibleInputs(node).length < boxCount) node = node.parentElement;
@@ -922,7 +923,7 @@ export class BrowserCdpEngine {
                   const ownText = textOutsideControls(node);
                   const searching = !app && !factor;
                   app ||= namesApp(ownText);
-                  if (codeSent(app ? ownText : text)) return false;
+                  if (codeSent(app ? ownText : text) || phoneCode(ownText)) return false;
                   if (searching) {
                     if (node === this.ownerDocument.body || visibleInputs(node).length !== boxCount) return false;
                     if (backupCode(ownText) || /\\bpin\\b|\\bcaptcha\\b/.test(ownText) || (!app && otherCode(text))) return false;

@@ -1077,6 +1077,32 @@ const DIGIT_BOX_PAGES = [
     `<form><h2>Two-factor authentication</h2>${numberedBoxes}<button>Resend SMS</button></form>`,
     false,
   ],
+  [
+    "called",
+    `<form><p>We called your phone with a code. You can also use your authenticator app.</p>${numberedBoxes}</form>`,
+    false,
+  ],
+  [
+    "called-outside",
+    `<main><p>We called you with a code.</p><section><p>${APP_CODE_TEXT}</p>${numberedBoxes}</section></main>`,
+    false,
+  ],
+  [
+    "phone-tab",
+    `<div><div role="tablist"><button role="tab" aria-selected="true">Phone</button><button role="tab" aria-selected="false">Authenticator app</button></div><p>Enter the code.</p>${numberedBoxes}</div>`,
+    false,
+  ],
+  [
+    "unnamed-tab",
+    `<div><div role="tablist"><button role="tab" aria-selected="true">Code</button><button role="tab" aria-selected="false">Authenticator app</button></div><p>Enter the code.</p>${numberedBoxes}</div>`,
+    false,
+  ],
+  [
+    "app-tab",
+    `<div><div role="tablist"><button role="tab" aria-selected="true">Authenticator app</button><button role="tab" aria-selected="false">Phone</button></div><p>Enter the code.</p>${numberedBoxes}</div>`,
+    true,
+  ],
+  ["app-on-phone", `<form><p>Open the authenticator app on your phone.</p>${numberedBoxes}</form>`, true],
   ["backup", `<form><p>No authenticator app? Enter a backup code.</p>${numberedBoxes}</form>`, false],
   ["pin", `<form><p>Enter your PIN. You can also use your authenticator app.</p>${numberedBoxes}</form>`, false],
   [
