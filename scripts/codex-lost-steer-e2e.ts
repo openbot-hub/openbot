@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -200,6 +201,14 @@ interface RetriedTurnCase {
   laterInputs: string[];
 }
 
+interface ChannelCase {
+  mode: Mode;
+  tasks: string[];
+  turnStarts: number;
+  secondTaskAsksForMessage: boolean;
+  answers: number;
+}
+
 interface TeammateMessage {
   text: string;
   replyToMessageId?: string;
@@ -211,6 +220,7 @@ const CHANNEL_CONTEXT_KEPT = /work in channels keeps its earlier context/;
 
 const report: {
   cases: CaseReport[];
+  channelCases: ChannelCase[];
   waits: WaitCase[];
   turnStarts: TurnStartCase[];
   newChats: NewChatCase[];
@@ -222,6 +232,7 @@ const report: {
   error?: string;
 } = {
   cases: [],
+  channelCases: [],
   waits: [],
   turnStarts: [],
   newChats: [],
@@ -333,6 +344,77 @@ async function caseReport(mode: Mode, agentId: string, threadId: string, text: s
     assistantTexts: snapshot.messages.filter((message) => message.author !== "user").map((message) => message.text),
     activeTurnId: snapshot.activeTurnId,
     passed: false,
+  };
+}
+
+async function channelCase(mode: Mode): Promise<ChannelCase> {
+  await setControl({ mode });
+  const agent = await runCauseEffect(
+    agents.createAgent({
+      name: `Channel lead ${mode}`,
+      description: "Leads a channel and gets a message during its turn.",
+      avatarSeed: `channel-${mode}`,
+      avatarHue: null,
+      initialMessage: "First message.",
+    }),
+  );
+  await waitFor(`${mode}: the lead's own chat to start`, () => store.activeProviderSession(agent.id));
+  const person = { id: "local", name: "Alex" };
+  const channelId = randomUUID();
+  const channels = agents.channels;
+  await runCauseEffect(
+    channels.command(
+      {
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: {
+          name: `Lost ${mode}`,
+          title: "",
+          instructions: "",
+          members: [{ agentId: agent.id }],
+          leadAgentId: agent.id,
+        },
+      },
+      person,
+    ),
+  );
+  const send = (text: string) =>
+    runCauseEffect(
+      channels.command(
+        {
+          type: "send",
+          operationId: randomUUID(),
+          channelId,
+          text,
+          recipientAgentId: null,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        },
+        person,
+      ),
+    );
+  await send("Write the report.");
+  await waitFor(`${mode}: the channel turn`, () =>
+    channels.store.assignments(channelId).find((assignment) => assignment.state === "running" && assignment.turnId),
+  );
+  const question = `Which rivers are longest in ${mode}?`;
+  await send(question);
+  const expected = mode === "taken" ? 1 : 2;
+  const ended = await waitFor(`${mode}: ${expected} completed channel tasks`, () => {
+    const tasks = channels.store.tasks(channelId);
+    return tasks.length === expected && tasks.every((task) => task.state === "completed") ? tasks : null;
+  });
+  const { threadId } = channels.store.context(channelId, agent.id);
+  const session = store.database.activeProviderSession(threadId, "codex")?.externalSessionId ?? "";
+  const asked = channels.store.messages(channelId).find((item) => item.message.text === question);
+  return {
+    mode,
+    tasks: ended.map((task) => task.state),
+    turnStarts: requests("turn/start", session).length,
+    secondTaskAsksForMessage: ended[1]?.requestMessageId === asked?.id && ended[1]?.id === asked?.taskId,
+    answers: channels.store.messages(channelId).filter((item) => item.author.kind === "agent" && !item.superseded)
+      .length,
   };
 }
 
@@ -960,6 +1042,15 @@ try {
   report.refusedUserMessage = { starts: reportedInputs(), statuses: userTexts.map(statusOf) };
   assert.deepEqual(report.refusedUserMessage.statuses, ["completed", "failed", "completed"]);
   assert.deepEqual(report.refusedUserMessage.starts, ["first", "first + bad + later", "first", "bad", "later"]);
+  busyMessageMode = "steer";
+  for (const mode of ["lost", "late", "taken"] as const) {
+    const result = await channelCase(mode);
+    report.channelCases.push(result);
+    const read = mode === "taken";
+    assert.equal(result.turnStarts, read ? 1 : 2, `${mode}: wrong number of channel turns`);
+    assert.equal(result.secondTaskAsksForMessage, !read, `${mode}: the second task does not ask for the message`);
+    assert.equal(result.answers, read ? 1 : 2, `${mode}: wrong number of channel answers`);
+  }
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
