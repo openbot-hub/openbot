@@ -29,6 +29,8 @@ export const messages = {
   "browser.panel.label": "Przeglądarka",
   "browser.empty.title": "Otwórz stronę",
   "browser.empty.description": "Agent może tu przeglądać strony podczas pracy.",
+  "browser.pageStopped.title": "Strona przestała działać",
+  "browser.pageStopped.description": "Odśwież stronę, aby kontynuować.",
   "browser.address.label": "Adres w przeglądarce",
   "browser.address.placeholder": "Szukaj w Google lub wpisz URL",
   "browser.tabs.label": "Karty przeglądarki",
@@ -65,6 +67,9 @@ export const messages = {
   "browser.window.openFailed": "Nie udało się otworzyć okna przeglądarki.",
   "browser.popupBlocked.title": "Zablokowano wyskakujące okno",
   "browser.popupBlocked.dismiss": "Zamknij komunikat o wyskakującym oknie",
+  "browser.appLink.title": "Nie otwarto aplikacji",
+  "browser.appLink.description":
+    "Ta strona próbowała otworzyć aplikację, ale przeglądarka OpenBot nie może otwierać aplikacji. Jeśli strona pozwala kontynuować w przeglądarce, użyj tej opcji. W przeciwnym razie zacznij od nowa na urządzeniu, które ma tę aplikację.",
   "browser.liveView.label": "Podgląd na żywo strony na serwerze",
   "browser.liveView.connecting": "Łączenie ze stroną na serwerze…",
   "browser.liveView.failed": "Nie udało się pokazać tej strony na żywo.",
@@ -77,6 +82,10 @@ export const messages = {
   "browser.liveView.dialog.page": "Ta strona informuje",
   "browser.liveView.dialog.waiting": "Strona czeka na Twoją odpowiedź.",
   "browser.liveView.dialog.ok": "OK",
+  "browser.liveView.files.site": "Prześlij do {site}",
+  "browser.liveView.files.page": "Prześlij na tę stronę",
+  "browser.liveView.files.choose": "Wybierz z tego komputera…",
+  "browser.liveView.files.failed": "Nie udało się dodać plików do tej strony. Spróbuj ponownie.",
   "browser.previews.label": "Podglądy przeglądarki",
   "browser.previews.resize": "Zmień rozmiar prawego panelu",
   "browser.previews.empty": "Brak kart przeglądarki",
@@ -95,6 +104,7 @@ export const messages = {
   "browser.secret.submitOnce": "Wyślij jednorazowo do {origin}",
   "browser.secret.notAddedToChat": "Ta wartość nie jest dodawana do czatu.",
   "browser.secret.codeLength": "Kod {digits}-cyfrowy",
+  "browser.secret.codeCharacters": "Kod o długości {digits} znaków",
   "browser.secret.password": "Hasło",
   "browser.secret.signInPage": "Strona logowania",
   "browser.secret.openSignInPage": "Otwórz stronę logowania w przeglądarce",
@@ -159,6 +169,12 @@ export const messages = {
   "browser.dock.held.sending": "Poczekaj, aż ostatnia wiadomość zostanie wysłana. Potem wyślij ponownie.",
   "browser.tab.newRight": "Nowa karta po prawej",
   "browser.tab.duplicate": "Duplikuj",
+  "browser.siteData.action": "Wyczyść dane witryny",
+  "browser.siteData.title": "Wyczyścić dane witryny {site}?",
+  "browser.siteData.description":
+    "Spowoduje to wylogowanie z {site} i usunięcie jej plików cookie oraz zapisanych danych w tym profilu przeglądarki. Inne witryny pozostaną zalogowane. Otwarte strony {site} wczytają się ponownie.",
+  "browser.siteData.confirm": "Wyczyść dane",
+  "browser.siteData.failed": "OpenBot nie mógł wyczyścić danych witryny.",
   "browser.tab.moveLeft": "Przenieś w lewo",
   "browser.tab.moveRight": "Przenieś w prawo",
   "browser.tab.close": "Zamknij kartę",
@@ -192,6 +208,7 @@ export const messages = {
   "browser.signIn.windowClosed":
     "Okno logowania jest zamknięte. Wybierz Gotowe, aby wysłać logowanie, albo otwórz okno ponownie.",
   "browser.signIn.reopen": "Otwórz okno logowania",
+  "browser.signIn.restart": "Zacznij od nowa",
   "browser.signIn.sending": "Wysyłanie na {server}…",
   "browser.signIn.sent": "Wysłano logowanie do {site} na {server}",
   "browser.signIn.notFound":
@@ -199,6 +216,8 @@ export const messages = {
   "browser.signIn.failed": "OpenBot nie mógł wysłać logowania.",
   "browser.httpSignIn.title": "Zaloguj się do {site}",
   "browser.httpSignIn.description": "Ta strona prosi o własną nazwę użytkownika i hasło.",
+  "browser.httpSignIn.notSecure":
+    "Ta strona prosi o własną nazwę użytkownika i hasło przez niezabezpieczone połączenie. Loguj się tylko do urządzenia w swojej sieci.",
   "browser.httpSignIn.refused": "Strona nie przyjęła tej nazwy użytkownika lub tego hasła.",
   "browser.httpSignIn.username": "Nazwa użytkownika",
   "browser.httpSignIn.password": "Hasło",
@@ -294,7 +313,12 @@ export const messages = {
   "browser.location.block": "Blokuj",
   "browser.location.allow": "Zezwól",
   "browser.location.allowAlways": "Zawsze zezwalaj",
-  "browser.location.unavailable": "Nie można pobrać lokalizacji tego urządzenia.",
+  "browser.location.retry":
+    "Nie można pobrać lokalizacji tego urządzenia. Kliknij Zezwól, aby spróbować ponownie, lub Blokuj.",
+  "browser.location.denied":
+    "To urządzenie nie udostępniło swojej lokalizacji. Włącz lokalizację dla OpenBot w ustawieniach tego urządzenia lub przeglądarki, a potem ponownie kliknij Zezwól. Aby zatrzymać prośbę, kliknij Blokuj.",
+  "browser.location.deniedMac":
+    "Ten Mac nie udostępnił swojej lokalizacji. Otwórz Ustawienia systemowe > Prywatność i ochrona > Usługi lokalizacji, włącz usługi lokalizacji i OpenBot, a potem ponownie kliknij Zezwól. Aby zatrzymać prośbę, kliknij Blokuj.",
   "browser.location.answerFailed": "Nie można odpowiedzieć na prośbę o lokalizację.",
   "browser.elementNotes.pick": "Komentuj elementy",
   "browser.elementNotes.list": "Notatki do elementów strony",

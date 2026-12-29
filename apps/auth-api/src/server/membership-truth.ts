@@ -1,10 +1,11 @@
+import { isAccountBookmark } from "@openbot/contracts/account-bookmark";
 import type { RemoteMemberRole } from "@openbot/contracts/signal-protocol/ticket";
 import { Effect, Option, Schema } from "effect";
 import type { HostState } from "./host-state-object";
 import type { HostTruthMembersAnswer, HostTruthMembershipAnswer } from "./host-truth-object";
 import { primaryD1 } from "./observed-d1";
-import { locationTruthAnswerCache, type TruthAnswerCache } from "./truth-answer-cache";
-import { sendTruthCounts, TRUTH_COUNTER_SEND_MS, type TruthCounterBindings, truthCounterSink } from "./truth-counters";
+import { locationTruthAnswerCache } from "./truth-answer-cache";
+import { countTruthLater, type TruthCounterBindings } from "./truth-counters";
 
 type MembershipTruthMode = "compare" | "read";
 
@@ -16,8 +17,14 @@ interface MembershipTruthBindings extends TruthCounterBindings {
 
 type ActiveMembership = { readonly membership_id: string; readonly role: RemoteMemberRole };
 
+export type HostReadStart = D1SessionBookmark | "first-unconstrained" | null;
+
 type MembershipTruthAnswer =
-  | { readonly state: "valid"; readonly membership: ActiveMembership | null }
+  | {
+      readonly state: "valid";
+      readonly membership: ActiveMembership | null;
+      readonly hostReadStart: HostReadStart;
+    }
   | { readonly state: "unavailable" };
 
 type MembersAnswer =
@@ -39,7 +46,6 @@ export interface MembershipTruth {
 interface MembershipTruthOptions {
   readonly repair: (hostId: string, now: number) => Effect.Effect<void>;
   readonly schedule: ((work: Effect.Effect<void>) => void) | null;
-  readonly cache?: TruthAnswerCache;
 }
 
 type ObjectReply<Answer = HostTruthMembershipAnswer> = Answer | { readonly state: "slow" | "failed" };
@@ -69,7 +75,6 @@ interface PrimaryMembership {
 const MEMBERSHIP_ANSWER_MAX_AGE_MS = 60_000;
 const NEW_ROW_MS = 60_000;
 const OBJECT_CALL_LIMIT = "2 seconds";
-const COUNT_FLUSH_MS = 300_000;
 
 const UNAVAILABLE: MembershipTruthAnswer = { state: "unavailable" };
 
@@ -86,45 +91,9 @@ const decodeCached = Schema.decodeUnknownOption(
 
 const sharedCache = locationTruthAnswerCache();
 
-const pendingCounts: { readonly counts: Map<string, number>; flushedAt: number | null } = {
-  counts: new Map<string, number>(),
-  flushedAt: null,
-};
-
 function membershipTruthMode(value: string | undefined): MembershipTruthMode | null {
   const mode = value?.trim();
   return mode === "compare" || mode === "read" ? mode : null;
-}
-
-function flushCounts(bindings: TruthCounterBindings, database: D1Database, now: number): Effect.Effect<void> {
-  if (pendingCounts.counts.size === 0) return Effect.void;
-  const counts = Object.fromEntries(pendingCounts.counts);
-  pendingCounts.counts.clear();
-  pendingCounts.flushedAt = now;
-  return sendTruthCounts(bindings, database, "host", now, counts).pipe(
-    Effect.flatMap((counted) =>
-      counted ? Effect.void : Effect.sync(() => console.error("Membership truth counters could not be written.")),
-    ),
-  );
-}
-
-function countLater(
-  bindings: TruthCounterBindings,
-  database: D1Database,
-  now: number,
-  kind: string,
-): Effect.Effect<void> {
-  pendingCounts.flushedAt ??= now;
-  pendingCounts.counts.set(kind, (pendingCounts.counts.get(kind) ?? 0) + 1);
-  const flushMs = truthCounterSink(bindings) ? TRUTH_COUNTER_SEND_MS : COUNT_FLUSH_MS;
-  return now - pendingCounts.flushedAt >= flushMs ? flushCounts(bindings, database, now) : Effect.void;
-}
-
-export function flushMembershipTruthCounts(
-  bindings: Pick<MembershipTruthBindings, "DB" | "TRUTH_COUNTERS" | "TRUTH_COUNTER_SINK">,
-  now: number,
-): Effect.Effect<void> {
-  return flushCounts(bindings, bindings.DB, now);
 }
 
 function objectCall<Answer>(call: () => Promise<Answer>): Effect.Effect<ObjectReply<Answer>> {
@@ -135,6 +104,11 @@ function objectCall<Answer>(call: () => Promise<Answer>): Effect.Effect<ObjectRe
     }),
     Effect.catch(() => Effect.succeed<ObjectReply<Answer>>({ state: "failed" })),
   );
+}
+
+function hostReadStart(reply: Extract<HostTruthMembershipAnswer, { state: "valid" }>): HostReadStart {
+  if (reply.truth_source === "main") return "first-unconstrained";
+  return isAccountBookmark(reply.host_bookmark) ? reply.host_bookmark : null;
 }
 
 function compareKind(reply: ObjectReply, expected: ActiveMembership | null): CompareKind {
@@ -183,7 +157,6 @@ export function membershipTruth(
   const mode = membershipTruthMode(bindings.MEMBERSHIP_TRUTH_MODE);
   const namespace = bindings.HOST_STATE;
   if (!mode || !namespace) return null;
-  const cache = options.cache ?? sharedCache;
   const askObject = (hostId: string, userId: string) =>
     objectCall(async () => await namespace.get(namespace.idFromName(hostId)).readTruthMembership(userId));
   const askMembers = (hostId: string) =>
@@ -195,7 +168,8 @@ export function membershipTruth(
     options.schedule(work);
     return Effect.void;
   };
-  const count = (kind: string, now: number) => later(countLater(bindings, bindings.DB, now, `membership.${kind}`));
+  const count = (kind: string, now: number) =>
+    later(countTruthLater(bindings, bindings.DB, "host", now, [`membership.${kind}`]));
 
   const compare = (hostId: string, userId: string, expected: ActiveMembership | null, now: number) => {
     options.schedule?.(
@@ -225,18 +199,15 @@ export function membershipTruth(
         ? yield* options.repair(hostId, now).pipe(Effect.andThen(askObject(hostId, userId)))
         : first;
     if (reply.state === "valid" || reply.state === "deleted") {
-      const answer: MembershipTruthAnswer = {
-        state: "valid",
-        membership: reply.state === "valid" ? reply.membership : null,
-      };
-      yield* later(cache.put(key, JSON.stringify(answer), now));
+      const membership = reply.state === "valid" ? reply.membership : null;
+      yield* later(sharedCache.put(key, JSON.stringify({ state: "valid", membership }), now));
       yield* count("read.object", now);
-      return answer;
+      return { state: "valid", membership, hostReadStart: reply.state === "valid" ? hostReadStart(reply) : null };
     }
-    const cached = fallback === "cache" ? yield* cache.get(key, now, MEMBERSHIP_ANSWER_MAX_AGE_MS) : null;
+    const cached = fallback === "cache" ? yield* sharedCache.get(key, now, MEMBERSHIP_ANSWER_MAX_AGE_MS) : null;
     const found = cached === null ? null : Option.getOrNull(decodeCached(cached));
     yield* count(found ? "read.cache" : "read.unavailable", now);
-    return found ?? UNAVAILABLE;
+    return found ? { ...found, hostReadStart: null } : UNAVAILABLE;
   });
 
   const members = Effect.fn("MembershipTruth.members")(function* (

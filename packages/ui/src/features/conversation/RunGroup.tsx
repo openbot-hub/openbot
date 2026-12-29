@@ -5,6 +5,7 @@ import {
   Button,
   buttonVariants,
   ChevronRight,
+  ChevronUp,
   CircleCheck,
   Clock3,
   Code,
@@ -26,6 +27,7 @@ import { prefersReducedMotion } from "@openbot/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, For, Match, Show, Switch, untrack } from "solid-js";
 import { ActivityShine } from "./ActivityShine";
+import { formatChatTimestamp } from "./chat-timestamp";
 
 export type RunStatus = ConversationSubagentStatus | "queued" | "waiting";
 
@@ -39,12 +41,14 @@ export interface RunRow {
   text: string;
   glyph?: ConversationSubagentStepKind | undefined;
   description?: string | undefined;
+  expanded?: boolean | undefined;
   onOpen?: (() => void) | undefined;
   onShow?: (() => void) | undefined;
 }
 
 export interface RunGroupModel {
   kind: "subagents" | "routines";
+  repeated?: boolean;
   rows: readonly RunRow[];
 }
 
@@ -53,17 +57,30 @@ const LABELS = {
     label: "chat.subagents.label",
     running: "chat.subagents.running",
     ran: "chat.subagents.ran",
+    stopped: "chat.subagents.stopped",
     progress: "chat.subagents.progressLabel",
   },
   routines: {
     label: "routine.settings.routines",
     running: "routine.card.running",
     ran: "routine.card.ran",
+    stopped: "routine.card.stopped",
     progress: "routine.card.progressLabel",
   },
 } as const;
 
 const active = (row: RunRow) => row.status === "running" || row.status === "queued" || row.status === "waiting";
+
+const ROUTINE_PREVIEW_ROWS = 5;
+const ROUTINE_PAGE_ROWS = 10;
+
+function previewRows(rows: readonly RunRow[], limit: number): readonly RunRow[] {
+  return rows.length <= limit + 1 ? rows : rows.slice(-limit);
+}
+
+function nextPageCount(hidden: number): number {
+  return hidden <= ROUTINE_PAGE_ROWS + 1 ? hidden : ROUTINE_PAGE_ROWS;
+}
 
 export function createClock(running: () => boolean) {
   const [now, setNow] = createSignal(Date.now());
@@ -100,6 +117,11 @@ export function useDuration() {
       seconds: String(total % 60).padStart(2, "0"),
     });
   };
+}
+
+export function useTurnDuration() {
+  const duration = useDuration();
+  return (ms: number) => duration(Math.round(ms / 1_000) * 1_000);
 }
 
 export function StepGlyph(props: { kind: ConversationSubagentStepKind; class: string }): JSX.Element {
@@ -217,15 +239,20 @@ function RunList(props: {
   menu?: RunMenu | undefined;
   onSelect?: (row: RunRow) => void;
   close?: () => void;
+  compact?: boolean;
+  header?: JSX.Element;
 }) {
+  const { format } = useText();
   const duration = useDuration();
+  const showsLiveLine = (row: RunRow) => !props.compact || row.text !== row.stateLabel;
   const elapsed = (row: RunRow) =>
     row.endedAt === undefined
       ? undefined
       : duration(elapsedMs({ startedAt: row.startedAt, endedAt: row.endedAt }, props.now()));
 
   return (
-    <ul id={props.id} class="subagents-list">
+    <ul id={props.id} class="subagents-list" data-compact={props.compact ? "" : undefined}>
+      {props.header}
       <For each={props.rows} keyed={(row) => row.id}>
         {(row) => {
           const selected = () => props.selectedId === row().id;
@@ -245,6 +272,7 @@ function RunList(props: {
                 variant="ghost"
                 class={["subagents-row", { "subagents-row-selected": selected() }]}
                 aria-current={selected() ? "true" : undefined}
+                aria-expanded={expandedState(row())}
                 aria-description={row().description}
                 disabled={!props.onSelect && !row().onOpen}
                 onClick={() => (props.onSelect ? props.onSelect(row()) : row().onOpen?.())}
@@ -254,10 +282,18 @@ function RunList(props: {
                   <span class="subagents-row-title" title={row().title}>
                     {row().title}
                   </span>
-                  <LiveLine row={row()} />
+                  <Show when={showsLiveLine(row())}>
+                    <LiveLine row={row()} />
+                  </Show>
                 </span>
-                <span class="subagents-elapsed">{elapsed(row())}</span>
-                <ChevronRight class="subagents-row-chevron" aria-hidden="true" />
+                <Show when={props.compact} fallback={<span class="subagents-elapsed">{elapsed(row())}</span>}>
+                  <time class="subagents-row-time" datetime={row().startedAt}>
+                    {formatChatTimestamp(new Date(row().startedAt), format, { compact: true })}
+                  </time>
+                </Show>
+                <Show when={!props.compact}>
+                  <ChevronRight class="subagents-row-chevron" aria-hidden="true" />
+                </Show>
               </Button>
               {props.menu?.(row().id, props.close)}
             </li>
@@ -268,21 +304,36 @@ function RunList(props: {
   );
 }
 
+function expandedState(row: RunRow): "true" | "false" | undefined {
+  if (row.expanded === undefined) return undefined;
+  return row.expanded ? "true" : "false";
+}
+
 export function RunGroup(props: {
   group: RunGroupModel;
   selectedId?: string | null | undefined;
   menu?: RunMenu | undefined;
+  startFolded?: boolean | undefined;
 }) {
   const { t } = useText();
   const listId = createUniqueId();
   const rows = () => props.group.rows;
   const labels = () => LABELS[props.group.kind];
   const { total, running, failed, finished, now, elapsed: groupElapsed } = createGroupProgress(rows);
-  const stopped = () => (props.group.kind === "routines" ? rows().filter((row) => row.status === "stopped").length : 0);
+  const stopped = () => rows().filter((row) => row.status === "stopped").length;
   const done = () => finished() - failed() - stopped();
   const [choice, setChoice] = createSignal<boolean>();
   const single = () => props.group.kind === "routines" && total() === 1;
-  const expanded = () => single() || (choice() ?? running() > 0);
+  const expanded = () => single() || (choice() ?? (!props.startFolded && running() > 0));
+  const [limit, setLimit] = createSignal(ROUTINE_PREVIEW_ROWS);
+  const finishedRoutines = () => props.group.kind === "routines" && running() === 0;
+  const shownRows = createMemo(() => (finishedRoutines() ? previewRows(rows(), limit()) : rows()));
+  const hiddenCount = () => total() - shownRows().length;
+  const totalTime = () => (props.group.repeated && running() === 0 ? undefined : groupElapsed());
+  const toggle = () => {
+    if (expanded()) setLimit(ROUTINE_PREVIEW_ROWS);
+    setChoice(!expanded());
+  };
   return (
     <section
       class="subagents-group"
@@ -297,7 +348,7 @@ export function RunGroup(props: {
           class="subagents-group-header"
           aria-expanded={expanded() ? "true" : "false"}
           aria-controls={expanded() ? listId : undefined}
-          onClick={() => setChoice(!expanded())}
+          onClick={toggle}
         >
           <span class="subagents-group-title">
             {running() > 0 ? t(labels().running, { count: total() }) : t(labels().ran, { count: total() })}
@@ -306,13 +357,13 @@ export function RunGroup(props: {
             when={running() > 0}
             fallback={
               <Badge class="subagents-progress">
-                <Show when={done() > 0 || props.group.kind === "subagents"}>
+                <Show when={done() > 0 || (props.group.kind === "subagents" && stopped() === 0)}>
                   {t("chat.subagents.done", { count: done() })}
                 </Show>
                 <Show when={stopped() > 0}>
                   <span>
                     {done() > 0 ? "· " : ""}
-                    {t("routine.card.stopped", { count: stopped() })}
+                    {t(labels().stopped, { count: stopped() })}
                   </span>
                 </Show>
                 <Show when={failed() > 0}>
@@ -326,12 +377,34 @@ export function RunGroup(props: {
           >
             <RunningProgress kind={props.group.kind} finished={finished()} total={total()} />
           </Show>
-          <Show when={groupElapsed()}>{(time) => <span class="subagents-elapsed">{time()}</span>}</Show>
+          <Show when={totalTime()}>{(time) => <span class="subagents-elapsed">{time()}</span>}</Show>
           <ChevronRight class="subagents-group-chevron" aria-hidden="true" />
         </Button>
       </Show>
       <Show when={expanded()}>
-        <RunList id={listId} rows={rows()} now={now} selectedId={props.selectedId} menu={props.menu} />
+        <RunList
+          id={listId}
+          rows={shownRows()}
+          now={now}
+          selectedId={props.selectedId}
+          menu={props.menu}
+          compact={finishedRoutines() && !single()}
+          header={
+            <Show when={hiddenCount() > 0}>
+              <li>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  class="subagents-more"
+                  onClick={() => setLimit((current) => current + ROUTINE_PAGE_ROWS)}
+                >
+                  <ChevronUp class="subagents-more-icon" aria-hidden="true" />
+                  <span>{t("routine.card.showEarlier", { count: nextPageCount(hiddenCount()) })}</span>
+                </Button>
+              </li>
+            </Show>
+          }
+        />
       </Show>
     </section>
   );
