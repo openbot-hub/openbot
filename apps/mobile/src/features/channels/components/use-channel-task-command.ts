@@ -1,6 +1,6 @@
 import { type AgentRuntimeChannelTurn, type ChannelTask, cancelEndsOtherChannelWork } from "@openbot/contracts/ipc";
 import * as Crypto from "expo-crypto";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { selectLiveState } from "@/features/workspace/components/use-live-workspace";
 import {
@@ -117,6 +117,10 @@ export function useChannelTaskCommand({
     },
     [store, serverId, channelId, online, archived, tasks, historyPending, t, errorMessage, interruptTurn, liveState],
   );
+  const latestRun = useRef(run);
+  useEffect(() => {
+    latestRun.current = run;
+  }, [run]);
   const command = useCallback(
     async (...args: Parameters<typeof run>) => {
       const [target, type] = args;
@@ -125,7 +129,7 @@ export function useChannelTaskCommand({
       if (type !== "cancel" || !ids.some((id) => cancelEndsOtherChannelWork(pageTasks, id))) return run(...args);
       showConfirmSheet(t("mobile.channel.task.cancel"), t("mobile.channel.task.confirmRequest"), [
         { text: t("common.back"), style: "cancel" },
-        { text: t("mobile.channel.task.cancel"), style: "destructive", onPress: () => void run(...args) },
+        { text: t("mobile.channel.task.cancel"), style: "destructive", onPress: () => void latestRun.current(...args) },
       ]);
     },
     [run, store, serverId, channelId, t],
