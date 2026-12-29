@@ -253,6 +253,79 @@ const ACTIVE_HOURS = chart(
   ),
 );
 
+const DECISIONS = [
+  "| Decision | Due | Answer |",
+  "| --- | --- | --- |",
+  '| Pick two of the five pricing sources | Today | [Pick for me](action:pick-sources "primary") |',
+  '| Q4 launch brief | Today | [Approve](action:approve-brief "primary") [Reject](action:reject-brief) |',
+  "| Headline for the case study | Tomorrow | [Show options](action:show-headlines) |",
+  '| Survey questions | Friday | [Confirm](action:confirm-survey "primary") |',
+].join("\n");
+
+export const MOCK_DASHBOARD_BUTTONS: DashboardSnapshot = {
+  revision: 1,
+  cards: [
+    {
+      ...card(
+        "pull-requests",
+        "chief",
+        "Pull requests to review",
+        { kind: "stat", value: "3", caption: "Oldest waits 2 days" },
+        1,
+        1,
+      ),
+      buttons: [
+        {
+          label: "Review",
+          message: "Review the three pull requests and tell me which ones I can merge.",
+          place: "side",
+          primary: true,
+        },
+      ],
+    },
+    {
+      ...card(
+        "tasks-done",
+        "chief",
+        "Tasks done",
+        { kind: "stat", value: "68%", caption: "34 of 50", progress: { value: 34, max: 50, shape: "ring" } },
+        1,
+        1,
+      ),
+      buttons: [{ label: "Plan my day", message: "Plan my day around the open tasks.", place: "top" }],
+    },
+    {
+      ...card(
+        "replies-trend",
+        "sales",
+        "Replies per day",
+        {
+          kind: "stat",
+          value: "27",
+          change: { text: "4 fewer", direction: "down", tone: "bad" },
+          trend: [18, 22, 31, 29, 35, 33, 31, 27],
+        },
+        2,
+        1,
+      ),
+      buttons: [{ label: "Why fewer?", message: "Why did we get fewer replies this week?", place: "bottom" }],
+    },
+    card("decisions", "research", "Needs you", { kind: "text", text: DECISIONS }, 2, 2),
+    {
+      ...card("outbound", "sales", "Outbound emails", OUTBOUND, 2, 2),
+      buttons: [
+        {
+          label: "Draft follow-ups",
+          message: "Draft a follow-up email for the leads that opened but did not reply.",
+          place: "bottom",
+          primary: true,
+        },
+        { label: "Show the 31 calls", message: "List the 31 booked calls with their dates.", place: "bottom" },
+      ],
+    },
+  ],
+};
+
 export const MOCK_DASHBOARD_USAGE: DashboardSnapshot = {
   revision: 1,
   cards: [

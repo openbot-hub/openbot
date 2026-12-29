@@ -6,10 +6,8 @@ export const messages = {
   "error.team.ownerEmailRequired": "Войдите с адресом электронной почты OpenBot, с которым создан этот хост.",
   "error.team.hostNotConfigured": "Хост команды ещё не настроен.",
   "error.team.alreadyConfigured": "Сервер команды уже был настроен.",
-  "error.team.identityCreateFailed": "Идентификатор команды создать не удалось.",
   "error.team.accountChangedDuringCreate":
     "Пока создавался этот сервер, учётная запись, с которой выполнен вход, сменилась.",
-  "error.team.notConfigured": "Этот OpenBot ещё не настроен.",
   "error.team.keyRotationMissing": "Нет ожидающей смены ключа сервера.",
   "error.team.serverNotActive": "Для текущей учётной записи этот сервер больше не активен.",
   "error.team.newServerHasWallet":
@@ -85,6 +83,8 @@ export const messages = {
   "error.team.channelDeleteUnsupported": "Удаление каналов через это подключение недоступно.",
   "error.team.routineCheckScriptsUnsupported": "Это подключение не поддерживает скрипты проверки регулярных задач.",
   "error.team.routineEndTimesUnsupported": "Это подключение не поддерживает время окончания регулярных задач.",
+  "error.team.routineModelsUnsupported": "Это подключение не поддерживает выбор модели для регулярных задач.",
+  "error.team.threadModelsUnsupported": "Это подключение не поддерживает модели для веток.",
   "error.team.historyDeleteUnsupported": "Это подключение не поддерживает удаление истории.",
   "error.team.channelTaskCancelUnsupported": "Это подключение не поддерживает отмену задач каналов.",
   "error.team.membersCannotDeleteChannels": "Удалять каналы участникам нельзя.",
@@ -102,6 +102,8 @@ export const messages = {
   "error.team.routineRunPlaceUnsupported": "Это подключение не может изменить, где выполняется регулярная задача.",
   "error.team.routinePauseReasonsUnsupported":
     "Это подключение не может показать, почему регулярная задача приостановлена.",
+  "error.team.routineFailureHoldsUnsupported":
+    "Это подключение не может показать, какие регулярные задачи OpenBot замедлил или приостановил.",
   "error.team.activeQueuesUnsupported": "Это подключение не может показать очереди всех агентов.",
   "error.team.routinesOnceUnsupported": "Это подключение не может сохранить однократные регулярные задачи.",
   "error.team.routineRunCommandUnsupported": "Это подключение не может выдать команду запуска регулярной задачи.",
@@ -171,6 +173,7 @@ export const messages = {
   "error.team.localServersUnsupported": "Это подключение не поддерживает серверы на этом компьютере.",
   "error.team.routineResultsUnsupported": "Это подключение не поддерживает места отправки рутин.",
   "error.team.agentSkillLimitUnsupported": "Это подключение не поддерживает лимит навыков агентов.",
+  "error.team.newAgentSkillsUnsupported": "Это подключение не поддерживает навыки для новых агентов.",
   "error.team.agentMemoryLimitUnsupported": "Это подключение не поддерживает лимит памяти агентов.",
   "error.team.retentionUnsupported": "Это подключение не поддерживает настройки хранения данных.",
   "error.team.agentMemoryArchiveUnsupported": "Этот сервер не может архивировать записи памяти. Обновите сервер.",

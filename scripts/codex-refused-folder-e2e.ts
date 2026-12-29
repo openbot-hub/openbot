@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -8,10 +8,11 @@ import { TRANSLATED_LOCALES } from "@openbot/i18n/locale";
 import { sourceText } from "@openbot/i18n/source";
 import { teeLogLines } from "@openbot/logging";
 import { userErrorMessage } from "@openbot/user-errors";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { getString, isRecord } from "../src/backend/protocol";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-refused-folder-e2e");
 const SHOWN_TEXT_LIMIT = 300;
@@ -25,7 +26,6 @@ const fakeCodex = join(root, "codex");
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
-process.env.OPENBOT_FAKE_CODEX_LOG = logPath;
 process.env.OPENBOT_FAKE_CODEX_CONTROL = controlPath;
 mkdirSync(home, { recursive: true });
 
@@ -36,52 +36,52 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const fs = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.179.0\\n");
-  process.exit(0);
-}
-const log = (entry) => fs.appendFileSync(process.env.OPENBOT_FAKE_CODEX_LOG, JSON.stringify(entry) + "\\n");
+const POLICY_REFUSES_NETWORK = "sandboxPolicy exceeds the built-in permissions. Select an allowed permission profile.";
+const POLICY_REFUSES_FULL_ACCESS = "managed requirements do not allow `:danger-full-access`";
+const POLICY_REFUSES_USER_REVIEW =
+  "invalid thread settings override: invalid value for `approvals_reviewer`: `User` is not in the allowed set [AutoReview]";
+
+const FAKE_CODEX = fakeCodexProgram({
+  version: "0.179.0",
+  models: [{ model: "gpt-5.5", displayName: "GPT-5.5" }],
+  logPath,
+  setup: `const fs = require("node:fs");
 const control = () => JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_CONTROL, "utf8"));
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
+const ownThreads = new Set();
+const lostThreads = new Set();`,
+  cases: `    case "configRequirements/read": {
+      const { reviewers } = control();
+      return reviewers ? reply(message, { requirements: { allowedApprovalsReviewers: reviewers } }) : refuse(message);
+    }
     case "thread/start":
     case "thread/resume": {
-      const threadId = message.method === "thread/start" ? "thread-" + (++threads) : params.threadId;
-      write({ id: message.id, result: { thread: { id: threadId, turns: [] } } });
+      if (message.method === "thread/resume" && lostThreads.has(params.threadId))
+        return write({ id: message.id, error: { code: -32600, message: "no rollout found for thread id " + params.threadId } });
+      const threadId = message.method === "thread/start" ? "thread-" + process.pid + "-" + (++threads) : params.threadId;
+      if (message.method === "thread/start") ownThreads.add(threadId);
+      reply(message, { thread: { id: threadId, turns: [] } });
       return;
     }
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "turn/start": {
-      const { log: lines, ageMinutes } = control();
-      const turnId = "turn-" + (++turns);
+      const { log: lines, ageMinutes, managed, loseOldThreads, reviewers } = control();
+      if (reviewers && !reviewers.includes(params.approvalsReviewer))
+        return write({ id: message.id, error: { code: -32600, message: ${JSON.stringify(POLICY_REFUSES_USER_REVIEW)} } });
+      if (loseOldThreads && !ownThreads.has(params.threadId)) {
+        lostThreads.add(params.threadId);
+        return write({ id: message.id, error: { code: -32600, message: "thread not found: " + params.threadId } });
+      }
+      if (managed) {
+        const refusal = params.sandboxPolicy.type === "dangerFullAccess"
+          ? ${JSON.stringify(POLICY_REFUSES_FULL_ACCESS)}
+          : params.sandboxPolicy.networkAccess ? ${JSON.stringify(POLICY_REFUSES_NETWORK)} : null;
+        if (refusal) return write({ id: message.id, error: { code: -32600, message: refusal } });
+      }
+      const turnId = "turn-" + process.pid + "-" + (++turns);
       const threadId = params.threadId;
       const roots = params.sandboxPolicy.writableRoots || [];
       const failing = lines.filter((line) => !line.root || roots.includes(line.root));
       const failed = params.sandboxPolicy.type === "workspaceWrite" && failing.length > 0;
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId, turn: { id: turnId } } });
+      startTurn(message, turnId);
       setTimeout(() => {
         const now = new Date();
         const time = new Date(now.getTime() - ageMinutes * 60000).toISOString().replace("Z", "000000+00:00");
@@ -104,42 +104,17 @@ const answer = (message) => {
           write({ method: "item/started", params: { threadId, turnId, item: { ...item, status: "inProgress", aggregatedOutput: null } } });
           write({ method: "item/completed", params: { threadId, turnId, item } });
         }
-        setTimeout(() => {
-          const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-          write({ method: "item/completed", params: { threadId, turnId, item } });
-          write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
-        }, 100);
+        setTimeout(() => finish(threadId, turnId), 100);
       }, 20);
       return;
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      log({ method: message.method ?? null, id: message.id ?? null, params: message.params ?? null });
-      if (message.method && message.id !== undefined) answer(message);
-    }
-    newline = buffer.indexOf("\\n");
-  }
+    }`,
+  onMessage: `log({ method: message.method ?? null, id: message.id ?? null, params: message.params ?? null });`,
 });
-`;
 
 const REFUSED = "SetSecurityInfo failed: 87";
 const FOLDERS_FAILED = sourceText("error.agent.codexSandboxFoldersFailed");
 const UNAVAILABLE = sourceText("error.agent.codexSandboxUnavailable");
+const POLICY_REFUSED = sourceText("error.provider.codexManagedPolicyRefused");
 const folderRefused = (folder: string) => sourceText("error.agent.codexSandboxFolderRefused", { folder });
 
 interface LogLine {
@@ -157,6 +132,18 @@ interface FolderCase {
   leftOut: boolean;
 }
 
+interface PolicyTurn {
+  name: string;
+  status: string | null;
+  error: string | null;
+  starts: { threadId: string | null; messageId: string | null; access: string | null; network: boolean | null }[];
+}
+
+interface ReviewerRequest {
+  method: string;
+  reviewer: string | null;
+}
+
 interface TurnReport {
   roots: string[];
   workspaceRoots: string[];
@@ -166,54 +153,21 @@ interface TurnReport {
 const report: {
   cases: { name: string; turns: TurnReport[]; instructionsNameFolder: boolean; passed: boolean }[];
   windowsPaths: { name: string; refused: string[]; passed: boolean }[];
+  managedPolicy: PolicyTurn[];
+  requiredReview: { reviewers: string[] | null; requests: ReviewerRequest[]; notices: number }[];
   texts: { locale: string; longest: number }[];
   passed: boolean;
   error?: string;
-} = { cases: [], windowsPaths: [], texts: [], passed: false };
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
+} = { cases: [], windowsPaths: [], managedPolicy: [], requiredReview: [], texts: [], passed: false };
 
 function requests(method: string) {
-  return completeLines(readFileSync(logPath, "utf8"))
-    .filter(Boolean)
-    .map((line): unknown => JSON.parse(line))
-    .flatMap((entry) =>
-      isRecord(entry) && getString(entry, "method") === method && isRecord(entry.params) ? [entry.params] : [],
-    );
+  return readJsonLines<unknown>(logPath).flatMap((entry) =>
+    isRecord(entry) && getString(entry, "method") === method && isRecord(entry.params) ? [entry.params] : [],
+  );
 }
 
 function texts(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
-}
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
 }
 
 const cases: FolderCase[] = [
@@ -335,14 +289,26 @@ agents.on("event", (event) => {
   if (event.type === "error" && event.code === "agent_warning")
     warnings.push({ agentId: event.agentId ?? null, message: event.message });
 });
+const startErrors: string[] = [];
+agents.on("event", (event) => {
+  if (event.type === "error" && event.code === "delivery_start_failed") startErrors.push(event.message);
+});
+const reviewNotices: { agentId: string | null; message: string }[] = [];
+agents.on("event", (event) => {
+  if (event.type === "error" && event.code === "codex_auto_review_required")
+    reviewNotices.push({ agentId: event.agentId ?? null, message: event.message });
+});
+const reviewSeverities: (string | null)[] = [];
+agents.on("failure", (failure) => {
+  if (failure.code === "codex_auto_review_required") reviewSeverities.push(failure.severity ?? null);
+});
 const logLines: string[] = [];
 const stopLog = teeLogLines(["codex-app-server"], (line) => logLines.push(line));
 
 async function runTurn(agentId: string, text: string): Promise<TurnReport> {
   const firstTurn = requests("turn/start").length;
   const firstWarning = warnings.length;
-  const receipt = await runCauseEffect(agents.sendMessage({ agentId, text }));
-  assert.ok(receipt);
+  await runCauseEffect(agents.sendMessage({ agentId, text }));
   await waitFor(`the message "${text}" to end`, () => {
     const deliveries = agents.listQueue(agentId).deliveries;
     return deliveries.length > 0 && deliveries.every((item) => item.status === "completed" || item.status === "failed");
@@ -357,6 +323,141 @@ async function runTurn(agentId: string, text: string): Promise<TurnReport> {
       .filter((warning) => warning.agentId === agentId)
       .map((warning) => warning.message),
   };
+}
+
+async function runPolicyTurn(agentId: string, name: string): Promise<PolicyTurn> {
+  const firstStart = requests("turn/start").length;
+  await runCauseEffect(agents.sendMessage({ agentId, text: name }));
+  const delivery = await waitFor(`the message "${name}" to end`, () =>
+    agents
+      .listQueue(agentId)
+      .deliveries.find((item) => item.text === name && (item.status === "completed" || item.status === "failed")),
+  );
+  const turn = {
+    name,
+    status: delivery.status,
+    error: delivery.error,
+    starts: requests("turn/start")
+      .slice(firstStart)
+      .map((params) => {
+        const policy = isRecord(params.sandboxPolicy) ? params.sandboxPolicy : {};
+        return {
+          threadId: getString(params, "threadId"),
+          messageId: getString(params, "clientUserMessageId"),
+          access: getString(policy, "type"),
+          network: typeof policy.networkAccess === "boolean" ? policy.networkAccess : null,
+        };
+      }),
+  };
+  report.managedPolicy.push(turn);
+  return turn;
+}
+
+async function createPolicyAgent(name: string): Promise<string> {
+  const agent = await runCauseEffect(
+    agents.createAgent({
+      name,
+      description: "Checks a managed Codex policy.",
+      avatarSeed: name.toLowerCase().replace(" ", "-"),
+      avatarHue: null,
+      initialMessage: "First message.",
+    }),
+  );
+  await waitFor("the first message to end", () =>
+    agents.listQueue(agent.id).deliveries.some((item) => item.status === "completed"),
+  );
+  await runCauseEffect(store.updateAgent({ agentId: agent.id, access: "workspace" }));
+  return agent.id;
+}
+
+const networks = (turn: PolicyTurn) => turn.starts.map((start) => start.network);
+
+async function checkManagedPolicy(): Promise<void> {
+  const setPolicy = (managed: boolean, loseOldThreads = false) =>
+    writeFile(controlPath, JSON.stringify({ log: [], ageMinutes: 0, managed, loseOldThreads }));
+  await setPolicy(false);
+  const first = await createPolicyAgent("Policy 1");
+  const second = await createPolicyAgent("Policy 2");
+
+  const open = await runPolicyTurn(first, "No managed policy");
+  assert.deepEqual([open.status, networks(open)], ["completed", [true]], "no managed policy keeps network access");
+
+  await setPolicy(true);
+  const refused = await runPolicyTurn(first, "The policy refuses network access");
+  assert.deepEqual(
+    [refused.status, networks(refused)],
+    ["completed", [true, false]],
+    "the refused turn runs again once",
+  );
+  assert.equal(new Set(refused.starts.map((start) => `${start.threadId} ${start.messageId}`)).size, 1);
+
+  const next = await runPolicyTurn(first, "The next message");
+  assert.deepEqual([next.status, networks(next)], ["completed", [false]], "the next turn asks for no network access");
+
+  const firstSession = requests("thread/start").length;
+  const other = await runPolicyTurn(second, "Another agent of the same Codex process");
+  assert.deepEqual([other.status, networks(other)], ["completed", [false]], "another agent asks for no network access");
+  const sessions = requests("thread/start").slice(firstSession);
+  assert.ok(sessions.length > 0, "the other agent has no new session");
+  for (const { config } of sessions) {
+    const sandbox = isRecord(config) ? config.sandbox_workspace_write : null;
+    assert.ok(isRecord(sandbox) && sandbox.network_access === false, "a new session asks for network access");
+  }
+  assert.deepEqual(startErrors, [], "the network refusal shows an error");
+
+  await runCauseEffect(store.updateAgent({ agentId: second, access: "full" }));
+  const full = await runPolicyTurn(second, "The policy refuses full access");
+  assert.deepEqual([full.status, full.error], ["failed", POLICY_REFUSED], "the refused full access has another text");
+  assert.equal(full.starts.length, 1, "the refused full access runs again");
+  assert.deepEqual(startErrors, [POLICY_REFUSED], "the chat shows another text");
+
+  await runCauseEffect(agents.restartProvider("codex"));
+  await setPolicy(true, true);
+  const recovered = await runPolicyTurn(first, "A lost session after a Codex restart");
+  assert.deepEqual(
+    [recovered.status, networks(recovered)],
+    ["completed", [true, true, false]],
+    "the start on the new session does not run again without network access",
+  );
+  const [lost, again, retried] = recovered.starts;
+  assert.notEqual(again?.threadId, lost?.threadId);
+  assert.equal(retried?.threadId, again?.threadId);
+  assert.equal(new Set(recovered.starts.map((start) => start.messageId)).size, 1);
+}
+
+const REVIEWED_METHODS = ["thread/start", "thread/resume", "turn/start"];
+
+function reviewerRequests(): ReviewerRequest[] {
+  return readJsonLines<unknown>(logPath).flatMap((entry) => {
+    const method = isRecord(entry) ? getString(entry, "method") : null;
+    if (!isRecord(entry) || !method || !REVIEWED_METHODS.includes(method)) return [];
+    return [{ method, reviewer: getString(entry.params, "approvalsReviewer") }];
+  });
+}
+
+async function checkRequiredReview(reviewers: string[] | null, expected: string, notices: number): Promise<void> {
+  const setReviewers = () => writeFile(controlPath, JSON.stringify({ log: [], ageMinutes: 0, reviewers }));
+  await setReviewers();
+  const firstRequest = reviewerRequests().length;
+  const agentId = await createPolicyAgent(`Review ${report.requiredReview.length + 1}`);
+  const label = reviewers ? reviewers.join(", ") : "no answer from Codex";
+  const second = await runPolicyTurn(agentId, `Second message: ${label}`);
+  await runCauseEffect(agents.restartProvider("codex"));
+  const resumed = await runPolicyTurn(agentId, `Message after a Codex restart: ${label}`);
+  assert.deepEqual([second.status, resumed.status], ["completed", "completed"], label);
+  const requestsNow = reviewerRequests().slice(firstRequest);
+  const shown = reviewNotices.filter((notice) => notice.agentId === agentId);
+  report.requiredReview.push({ reviewers, requests: requestsNow, notices: shown.length });
+  assert.deepEqual([...new Set(requestsNow.map(({ method }) => method))].sort(), [...REVIEWED_METHODS].sort(), label);
+  assert.ok(
+    requestsNow.every(({ reviewer }) => reviewer === expected),
+    `${label}: a request does not send ${expected}`,
+  );
+  assert.deepEqual(
+    shown.map(({ message }) => message),
+    Array.from({ length: notices }, () => sourceText("error.backend.codexAutoReviewRequired")),
+    `${label}: the notice`,
+  );
 }
 
 try {
@@ -455,6 +556,11 @@ try {
     logLines.every((line) => !line.includes(join(root, "added"))),
     "A log line has a folder path",
   );
+  await checkManagedPolicy();
+  await checkRequiredReview(null, "user", 0);
+  await checkRequiredReview(["user", "auto_review"], "user", 0);
+  await checkRequiredReview(["auto_review"], "auto_review", 1);
+  assert.deepEqual(reviewSeverities, ["warning"], "the notice counts as a failure of the turn");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

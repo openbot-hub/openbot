@@ -60,7 +60,7 @@ export function ChannelEditor(props: ChannelEditorProps) {
   const channels = useChannels();
   const { t, format } = useText();
   const agentList = channels.agents;
-  const channel = () => channels.state.page?.channel;
+  const channel = () => channels.settingsPage()?.channel;
   function deleteHistoryAction(channelId: string): (() => Promise<void>) | undefined {
     if (!channels.historyDeletionSupported()) return undefined;
     return () => channels.deleteHistory(channelId);
@@ -363,6 +363,7 @@ export function ChannelEditor(props: ChannelEditorProps) {
               state.name = true;
             });
           }}
+          data-own-save={dirty.name ? "pending" : "done"}
           onBlur={saveName}
         />
       </SettingsField>
@@ -380,6 +381,7 @@ export function ChannelEditor(props: ChannelEditorProps) {
               state.title = true;
             });
           }}
+          data-own-save={dirty.title ? "pending" : "done"}
           onBlur={saveText("title")}
         />
       </SettingsField>
@@ -400,6 +402,7 @@ export function ChannelEditor(props: ChannelEditorProps) {
               state.instructions = true;
             });
           }}
+          data-own-save={dirty.instructions ? "pending" : "done"}
           onBlur={saveText("instructions")}
         />
         <InstructionsLimit text={fields.instructions} />

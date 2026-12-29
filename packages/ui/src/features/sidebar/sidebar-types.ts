@@ -4,6 +4,7 @@ import type {
   ChannelSummary,
   DirectThreadSummary,
   HiddenAgent,
+  SidebarChatOrder,
   SidebarLayoutAction,
   SidebarLayoutSnapshot,
   TeamPresenceMember,
@@ -15,18 +16,10 @@ import type { AgentProfile } from "../../data";
 import type { ChatLinkCopy } from "../chat-links/chat-link-copy";
 import type { ThreadItem } from "../conversation/threads/thread-types";
 import type { ServerMenuProps } from "../servers/ServerMenu";
+import type { SidebarOpenRequests } from "./sidebar-open-requests";
 import type { SidebarPinnedItem } from "./sidebar-pins";
 
 export const SIDEBAR_HIDDEN_GROUP_OPEN_ID = "hidden-agents:open";
-
-export type SidebarChatOrder = "manual" | "recent" | "unread-group" | "unread-first";
-
-export const SIDEBAR_CHAT_ORDERS = [
-  "manual",
-  "recent",
-  "unread-group",
-  "unread-first",
-] as const satisfies readonly SidebarChatOrder[];
 
 export const SIDEBAR_CHAT_ORDER_LABEL = {
   manual: "sidebar.order.manual",
@@ -34,10 +27,6 @@ export const SIDEBAR_CHAT_ORDER_LABEL = {
   "unread-group": "sidebar.order.unreadGroup",
   "unread-first": "sidebar.order.unreadFirst",
 } as const satisfies Record<SidebarChatOrder, AppTextKey>;
-
-export function sidebarChatOrderSortsSections(order: SidebarChatOrder | undefined): boolean {
-  return order === "recent" || order === "unread-first";
-}
 
 export interface SidebarPrimaryAgent {
   agentId: string | null;
@@ -75,6 +64,7 @@ export interface SidebarProps {
   activeDirectMemberId: string | null;
   agentStates: Record<string, SidebarAgentState>;
   channelWaits?: Record<string, SidebarChannelWait> | undefined;
+  openRequests?: SidebarOpenRequests | undefined;
   channelPreviewsPending?: boolean | undefined;
   agentMoods: Record<string, AvatarMood>;
   layout: SidebarLayoutSnapshot;
@@ -122,6 +112,7 @@ export interface SidebarProps {
   onRestoreAgent?: ((agentId: string) => void) | undefined;
   onNewAgentThread?: ((agentId: string) => void) | undefined;
   agentThreads?: SidebarAgentThreads | undefined;
+  channelThreads?: SidebarAgentThreads | undefined;
   chatLinks?: ChatLinkCopy | undefined;
   onOpenAgentWindow?: ((agentId: string) => void) | undefined;
   windowAgentIds?: ReadonlySet<string> | undefined;
@@ -147,6 +138,7 @@ export interface SidebarProps {
 export interface SidebarAgentThreads {
   threads: (agentId: string) => readonly ThreadItem[];
   openId: (agentId: string) => string | undefined;
+  withoutChatLinks?: boolean | undefined;
   load: (agentId: string) => void;
   onOpen: (agentId: string, threadId: string) => void;
   onNew?: ((agentId: string) => void) | undefined;

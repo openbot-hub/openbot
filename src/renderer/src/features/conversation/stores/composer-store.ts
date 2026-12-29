@@ -1,4 +1,3 @@
-import { attachmentReferenceIds } from "@openbot/contracts/attachment-references";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
 import { createMemo } from "solid-js";
 import { EMPTY_DRAFT, type QueueEditBackup, rowAttachments, type StoredQueueEdit } from "../composer-draft";
@@ -33,6 +32,10 @@ export function conversationOwnerId(props: ConversationOwner): string | undefine
   return props.channel?.id ?? props.agent?.id;
 }
 
+export function panelOwnerId(props: ConversationProps): string | undefined {
+  return props.channel?.parentId ?? conversationOwnerId(props);
+}
+
 export function currentConversationTarget(props: ConversationProps): ConversationTarget | undefined {
   const agentId = conversationOwnerId(props);
   return agentId ? { agentId, serverId: props.server?.id ?? "local" } : undefined;
@@ -59,10 +62,6 @@ export function createComposerStore(deps: ComposerStoreDeps) {
     return target ? (deps.composerErrors()[composerDraftKey(target)] ?? null) : null;
   });
   const currentChatError = createMemo(() => currentComposerError() ?? currentConversationError());
-  const unreferencedDraftAttachments = createMemo(() => {
-    const referencedIds = attachmentReferenceIds(currentDraft().text);
-    return currentDraft().attachments.filter((attachment) => !referencedIds.has(attachment.id));
-  });
   const rowDraftAttachments = createMemo(() => rowAttachments(currentDraft().text, currentDraft().attachments));
   const currentPastePreviews = createMemo(() => {
     const target = currentTarget();
@@ -117,21 +116,18 @@ export function createComposerStore(deps: ComposerStoreDeps) {
     clearConversationError(target);
   }
 
-  function setComposerErrorForTarget(target: ConversationTarget, message: string): void {
-    const key = composerDraftKey(target);
-    deps.setComposerErrors((current) => (current[key] === message ? current : { ...current, [key]: message }));
-  }
+  const savesQueuedEdit = (target: ConversationTarget): boolean =>
+    Boolean(
+      deps.editingPendingSave() &&
+        deps.editingAgentId() === target.agentId &&
+        deps.editingServerId() === target.serverId &&
+        deps.editingDeliveryId(),
+    );
 
   const updateCurrentDraft = (patch: Partial<ComposerDraft>) => {
     const target = currentTarget();
     if (!target) return;
-    if (
-      deps.editingPendingSave() &&
-      deps.editingAgentId() === target.agentId &&
-      deps.editingServerId() === target.serverId &&
-      deps.editingDeliveryId()
-    )
-      return;
+    if (savesQueuedEdit(target)) return;
     clearConversationError(target);
     const key = composerDraftKey(target);
     deps.setDrafts((current) => ({
@@ -162,13 +158,7 @@ export function createComposerStore(deps: ComposerStoreDeps) {
   }
 
   function restoreVoiceTranscript(target: ConversationTarget, transcript: string): void {
-    if (
-      deps.editingPendingSave() &&
-      deps.editingAgentId() === target.agentId &&
-      deps.editingServerId() === target.serverId &&
-      deps.editingDeliveryId()
-    )
-      return;
+    if (savesQueuedEdit(target)) return;
     const key = composerDraftKey(target);
     deps.setDrafts((current) => {
       const draft = current[key] ?? EMPTY_DRAFT;
@@ -202,10 +192,8 @@ export function createComposerStore(deps: ComposerStoreDeps) {
     currentTarget,
     currentEditingDeliveryId,
     currentDraft,
-    currentConversationError,
     currentComposerError,
     currentChatError,
-    unreferencedDraftAttachments,
     rowDraftAttachments,
     currentPastePreviews,
     composerHasContent,
@@ -216,9 +204,8 @@ export function createComposerStore(deps: ComposerStoreDeps) {
     clearConversationError,
     replaceConversationError,
     setConversationError,
-    clearComposerError,
-    setComposerErrorForTarget,
     clearChatErrors,
+    savesQueuedEdit,
     restoreVoiceTranscript,
     keepSpokenWords,
   };

@@ -1,5 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
-import { mkdir, open, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { AVATAR_IMAGE_LIMITS } from "@openbot/contracts/input-limits";
 import {
@@ -21,11 +20,10 @@ import {
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Exit, Result } from "effect";
-import { zipSync } from "fflate";
-import { parseDocument } from "yaml";
 import type { AgentService } from "../backend/agent-service";
 import type { ChannelService } from "../backend/channel-service";
 import { runCauseEffect } from "../backend/effect-boundary";
+import { fsPromisesWithoutAsarArchives } from "../backend/fs-without-asar-archives";
 import { diskSpace } from "../backend/storage-usage";
 import {
   type ArchiveEntry,
@@ -43,14 +41,16 @@ import {
 import {
   AGENT_IMPORT_MANIFEST,
   decodeImportManifest,
+  EXPORT_SKILL_NAME,
   type ImportAgent,
   type ImportChannel,
 } from "./agent-import-manifest";
-import { validTimezone } from "./agent-marketplace-service";
 import { type ArchiveOperationError, archiveCall, archiveFailure, archiveSync } from "./archive-effects";
 import type { LocalSkillLibrary } from "./local-skill-library";
 import type { SkillMarketplaceFailure } from "./skill-marketplace-service";
-import { inspectArchive, SKILL_FRONTMATTER } from "./skill-package";
+import { validTimezone } from "./valid-timezone";
+
+const { mkdir, open, rm, writeFile } = fsPromisesWithoutAsarArchives;
 
 const SKILL_STAGING = ".openbot/import-skills";
 const IMPORTED_FILES = "imported";
@@ -97,7 +97,8 @@ export interface ChannelActor {
 }
 
 export interface AgentImportSkills {
-  library(): Pick<LocalSkillLibrary, "list" | "create" | "revise" | "withdraw">;
+  library(): Pick<LocalSkillLibrary, "list" | "importSkill" | "withdraw">;
+  installedRevision?(agentId: string, skillId: string): Effect.Effect<number | null, SkillMarketplaceFailure>;
   installLocal(input: {
     agentId: string;
     skillId: string;
@@ -105,6 +106,37 @@ export interface AgentImportSkills {
     pastLimit: true;
   }): Effect.Effect<unknown, SkillMarketplaceFailure>;
 }
+
+export function installedRevisionOf(skills: AgentImportSkills, agentId: string) {
+  return (skillId: string): Effect.Effect<number | null> =>
+    skills.installedRevision
+      ? skills.installedRevision(agentId, skillId).pipe(Effect.orElseSucceed(() => null))
+      : Effect.succeed(null);
+}
+
+export const skillUsers = Effect.fn("AgentImport.skillUsers")(function* (
+  skills: AgentImportSkills,
+  agentIds: readonly string[],
+  skillId: string,
+  revision?: number,
+) {
+  const users: string[] = [];
+  for (const agentId of agentIds) {
+    const installed = yield* installedRevisionOf(skills, agentId)(skillId);
+    if (installed !== null && (revision === undefined || installed === revision)) users.push(agentId);
+  }
+  return users;
+});
+
+export const withdrawUnusedSkills = Effect.fn("AgentImport.withdrawUnusedSkills")(function* (
+  skills: AgentImportSkills,
+  agentIds: readonly string[],
+  published: ReadonlyArray<{ id: string; revision: number }>,
+) {
+  for (const skill of [...published].reverse())
+    if ((yield* skillUsers(skills, agentIds, skill.id, skill.revision)).length === 0)
+      yield* skills.library().withdraw(skill.id, skill.revision).pipe(Effect.ignore);
+});
 
 interface StagedImport {
   path: string;
@@ -114,6 +146,7 @@ interface StagedImport {
   channels: ImportChannel[];
   wrapper: string;
   avatars: Map<string, AvatarImageInput>;
+  unlistedSkills: ReadonlyMap<string, number>;
 }
 
 interface StagedSlot {
@@ -133,9 +166,7 @@ export interface AgentImportCaller {
 interface ImportContext {
   actor: ChannelActor;
   timezone: string;
-  reviseSkills: boolean;
-  skills: Map<string, string>;
-  renamed: Map<string, ImportSkill>;
+  keptSkills: ReadonlySet<string>;
 }
 
 interface ImportSkill {
@@ -144,6 +175,7 @@ interface ImportSkill {
 }
 
 const LOCAL_IMPORT_OWNER = "local";
+const NAMED_AGENTS = 3;
 const UPLOAD_SLOTS = 4;
 const UPLOAD_TTL_MS = 30 * 60_000;
 const PART_UPLOAD_IDLE_MS = 10 * 60_000;
@@ -420,7 +452,7 @@ export class AgentImportService {
     const { manifest, warnings } = yield* archiveSync(() =>
       decodeImportManifest(manifestBytes, this.agents.memoryLimit()),
     );
-    if (archive.skipped) warnings.push(sourceText("error.import.foldersSkipped", { number: archive.skipped }));
+    if (archive.skipped) warnings.push(sourceText("error.import.foldersSkipped", { count: archive.skipped }));
     if (archive.driveLetterPathsSkipped)
       warnings.push(sourceText("error.import.fullPathsSkipped", { count: archive.driveLetterPathsSkipped }));
 
@@ -428,6 +460,7 @@ export class AgentImportService {
     const avatarBytes = yield* readEntriesEffect(archive, avatarPaths, AVATAR_IMAGE_LIMITS.sourceBytes);
     const avatars = new Map<string, AvatarImageInput>();
     const existing = new Set(this.agents.listAgents().map((agent) => agent.name.toLowerCase()));
+    const unlistedSkills = countUnlistedSkills([...inner.keys()], manifest.agents);
     for (const agent of manifest.agents) {
       const fullPathSkills = agent.skills.filter(hasDrivePart).length;
       if (fullPathSkills) {
@@ -458,6 +491,7 @@ export class AgentImportService {
         channels: manifest.channels,
         wrapper,
         avatars,
+        unlistedSkills,
       },
       temporary,
       expiry: null,
@@ -499,7 +533,7 @@ export class AgentImportService {
         memoryCount: channel.memories.length,
         routineCount: channel.routines.length,
       })),
-      warnings: bounded(warnings),
+      warnings: bounded([...missingItemWarnings(manifest.agents, unlistedSkills), ...warnings]),
     };
   });
 
@@ -527,9 +561,7 @@ export class AgentImportService {
       return yield* this.#importSelected(slot.value, input, {
         actor: caller?.actor ?? this.channelActor(),
         timezone: caller?.timezone && validTimezone(caller.timezone) ? caller.timezone : this.timezone(),
-        reviseSkills: caller?.reviseSkills ?? true,
-        skills: new Map(),
-        renamed: new Map(),
+        keptSkills: caller?.reviseSkills === false ? yield* this.#librarySlugs() : new Set<string>(),
       });
     }).pipe(
       Effect.ensuring(
@@ -542,6 +574,16 @@ export class AgentImportService {
       ),
     );
   }).bind(this);
+
+  #librarySlugs(): Effect.Effect<ReadonlySet<string>, ArchiveOperationError> {
+    return this.skills
+      .library()
+      .list()
+      .pipe(
+        Effect.map((skills) => new Set(skills.map((skill) => skill.slug))),
+        Effect.mapError((error) => archiveFailure(error.cause)),
+      );
+  }
 
   readonly #release = Effect.fn("AgentImportService.release")(function* (this: AgentImportService, owner: string) {
     for (const [token, slot] of this.#staged) if (slot.owner === owner) yield* this.#drop(token, slot);
@@ -600,7 +642,17 @@ export class AgentImportService {
         skippedChannels.push({ key: channel.key, name: channel.name, reason: message(importedChannel.failure.cause) });
       } else channels.push(importedChannel.success);
     }
-    return { agents: imported, skipped, channels, skippedChannels, warnings: bounded(warnings) };
+    const missingItems = missingItemWarnings(
+      selected.filter((agent) => agentIds.has(agent.key)),
+      staged.unlistedSkills,
+    );
+    return {
+      agents: imported,
+      skipped,
+      channels,
+      skippedChannels,
+      warnings: bounded([...missingItems, ...warnings]),
+    };
   });
 
   readonly #importChannel = Effect.fn("AgentImportService.importChannel")(function* (
@@ -631,9 +683,8 @@ export class AgentImportService {
       this.agents.channels
         .command({ type: "save", operationId: randomUUID(), channelId: randomUUID(), draft }, context.actor)
         .pipe(Effect.mapError((error) => archiveFailure(error.cause))),
-      (created) =>
+      (channel) =>
         Effect.gen({ self: this }, function* () {
-          const channel = created;
           try {
             for (const text of source.memories) this.agents.createChannelMemory({ channelId: channel.id, text });
             for (const routine of source.routines) {
@@ -662,12 +713,7 @@ export class AgentImportService {
             return yield* archiveFailure(error);
           }
         }),
-      (channel) =>
-        completed
-          ? Effect.void
-          : Effect.gen({ self: this }, function* () {
-              yield* this.agents.deleteChannel(channel.id).pipe(Effect.ignore);
-            }).pipe(Effect.orDie),
+      (channel) => (completed ? Effect.void : this.agents.deleteChannel(channel.id).pipe(Effect.ignore)),
     );
   });
 
@@ -688,36 +734,7 @@ export class AgentImportService {
         .map((entry) => [entry.name.slice(folder.length), entry] as const);
     };
     const skills: ImportSkill[] = [];
-    const planned = new Map(context.skills);
-    const renames = new Map(context.renamed);
-    for (const path of source.skills) {
-      const skill = yield* readSkillEffect(archive, under(path));
-      const digest = skillDigest(skill.files);
-      const key = `${skill.slug}\0${digest}`;
-      const renamedBefore = renames.get(key);
-      if (renamedBefore) {
-        skills.push(renamedBefore);
-        continue;
-      }
-      const earlier = planned.get(skill.slug);
-      if (earlier === undefined || earlier === digest) {
-        planned.set(skill.slug, digest);
-        skills.push(skill);
-        continue;
-      }
-      const library = yield* this.skills
-        .library()
-        .list()
-        .pipe(Effect.mapError((error) => archiveFailure(error.cause)));
-      const names = new Map(library.map((candidate) => [candidate.slug, candidate.name]));
-      const renamed = yield* archiveSync(() => renameSkill(skill.files, planned, names));
-      warnings.push(
-        sourceText("error.import.skillRenamed", { name: source.name, skill: renamed.from, renamed: renamed.name }),
-      );
-      planned.set(renamed.slug, digest);
-      renames.set(key, renamed);
-      skills.push(renamed);
-    }
+    for (const path of source.skills) skills.push(yield* readSkillEffect(archive, under(path)));
     const files = source.files ? under(source.files) : [];
 
     const published: Array<{ id: string; revision: number }> = [];
@@ -757,14 +774,15 @@ export class AgentImportService {
                 warnings,
               );
             }
+            const installedRevision = installedRevisionOf(this.skills, agent.id);
             for (const skill of skills) {
               const library = this.skills.library();
-              const current = (yield* library
-                .list()
-                .pipe(Effect.mapError((error) => archiveFailure(error.cause)))).find(
-                (candidate) => candidate.slug === skill.slug,
-              );
-              if (current && !context.reviseSkills) {
+              const current = context.keptSkills.has(skill.slug)
+                ? (yield* library.list().pipe(Effect.mapError((error) => archiveFailure(error.cause)))).find(
+                    (candidate) => candidate.slug === skill.slug,
+                  )
+                : undefined;
+              if (current) {
                 warnings.push(sourceText("error.import.skillKept", { name: source.name, skill: skill.slug }));
                 yield* this.skills
                   .installLocal({ agentId: agent.id, skillId: current.id, revision: current.version, pastLimit: true })
@@ -779,14 +797,15 @@ export class AgentImportService {
                 () =>
                   Effect.gen({ self: this }, function* () {
                     yield* writeTreeEffect(target, skill.files);
-                    const revision = yield* Effect.gen(function* () {
-                      const revision = yield* (
-                        current
-                          ? library.revise(agent.id, current.id, current.version, folder)
-                          : library.create(agent.id, folder)
-                      ).pipe(Effect.mapError((error) => archiveFailure(error.cause)));
-                      published.push({ id: revision.id, revision: revision.version });
-                      return revision;
+                    const { skill: revision, renamedFrom } = yield* Effect.gen(function* () {
+                      const imported = yield* library
+                        .importSkill(agent.id, folder, {
+                          installedRevision,
+                        })
+                        .pipe(Effect.mapError((error) => archiveFailure(error.cause)));
+                      if (imported.published)
+                        published.push({ id: imported.skill.id, revision: imported.skill.version });
+                      return imported;
                     }).pipe(Effect.uninterruptible);
                     yield* this.skills
                       .installLocal({
@@ -797,6 +816,14 @@ export class AgentImportService {
                       })
                       .pipe(Effect.mapError((error) => archiveFailure(error.cause)))
                       .pipe(Effect.uninterruptible);
+                    if (renamedFrom)
+                      warnings.push(
+                        sourceText("error.import.skillRenamed", {
+                          name: source.name,
+                          skill: renamedFrom,
+                          renamed: revision.name,
+                        }),
+                      );
                   }),
                 () => archiveCall(() => rm(target, { recursive: true, force: true })),
               );
@@ -837,8 +864,6 @@ export class AgentImportService {
                 .setAvatar(agent.id, avatar)
                 .pipe(Effect.mapError((error) => archiveFailure(error.cause)))
                 .pipe(Effect.uninterruptible);
-            for (const [slug, digest] of planned) context.skills.set(slug, digest);
-            for (const [key, skill] of renames) context.renamed.set(key, skill);
             completed = true;
             return agent;
           } catch (error) {
@@ -850,46 +875,14 @@ export class AgentImportService {
           ? Effect.void
           : Effect.gen({ self: this }, function* () {
               yield* this.agents.deleteAgent(agent.id).pipe(Effect.ignore);
-              for (const skill of published.reverse())
-                yield* this.skills.library().withdraw(skill.id, skill.revision).pipe(Effect.ignore);
-            }).pipe(Effect.orDie),
+              yield* withdrawUnusedSkills(
+                this.skills,
+                this.agents.listAgents().map((item) => item.id),
+                published,
+              );
+            }),
     );
   });
-}
-
-function skillDigest(files: ReadonlyArray<readonly [string, Uint8Array]>): string {
-  const hash = createHash("sha256");
-  for (const [name, data] of [...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-    hash.update(`${name}\0${data.byteLength}\0`).update(data);
-  return hash.digest("hex");
-}
-
-function renameSkill(
-  files: ReadonlyArray<readonly [string, Uint8Array]>,
-  planned: ReadonlyMap<string, string>,
-  library: ReadonlyMap<string, string>,
-) {
-  const index = files.findIndex(([name]) => name === "SKILL.md");
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(files[index]?.[1]);
-  const match = text.match(SKILL_FRONTMATTER);
-  const frontmatter = parseDocument(match?.[1] ?? "");
-  const from = String(frontmatter.get("name")).trim();
-  const base = from.slice(0, 56).trimEnd();
-  for (let number = 2; number <= planned.size + library.size + 2; number++) {
-    const name = `${base} ${number}`;
-    frontmatter.set("name", name);
-    const head = `---\n${frontmatter.toString({ lineWidth: 0 })}---\n`;
-    const skillFile = new TextEncoder().encode(head + text.slice(match?.[0].length ?? 0));
-    const { slug } = inspectArchive(zipSync({ "SKILL.md": skillFile }));
-    if (!planned.has(slug) && (library.get(slug) ?? name) === name)
-      return {
-        files: files.map((file, at) => (at === index ? (["SKILL.md", skillFile] as const) : file)),
-        slug,
-        from,
-        name,
-      };
-  }
-  throw new Error(sourceText("error.skill.localNameTaken"));
 }
 
 function wrapperFolder(names: string[]): string {
@@ -901,6 +894,47 @@ function wrapperFolder(names: string[]): string {
 
 function filesUnder(entries: Map<string, ArchiveEntry>, folder: string): Array<[string, ArchiveEntry]> {
   return [...entries].filter(([name]) => name.startsWith(`${folder}/`));
+}
+
+function countUnlistedSkills(names: string[], agents: readonly ImportAgent[]): ReadonlyMap<string, number> {
+  const listed = new Set(agents.flatMap((agent) => agent.skills.map((skill) => `${skill}/`)));
+  const inZip = names
+    .filter((name) => /^agents\/[^/]+\/skills\/.+\/SKILL\.md$/u.test(name))
+    .map((name) => name.slice(0, -"SKILL.md".length));
+  const counts = new Map<string, number>();
+  let outerSkill: string | null = null;
+  for (const folder of [...new Set([...listed, ...inZip])].sort()) {
+    if (outerSkill !== null && folder.startsWith(outerSkill)) continue;
+    outerSkill = folder;
+    if (listed.has(folder) || folder.endsWith(`/${EXPORT_SKILL_NAME}/`)) continue;
+    const key = folder.split("/", 2)[1] ?? "";
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function missingItemWarnings(agents: readonly ImportAgent[], unlistedSkills: ReadonlyMap<string, number>): string[] {
+  const withoutItems = agents.filter((agent) => agent.listsNoItems && !unlistedSkills.has(agent.key));
+  const withUnlisted = agents.filter((agent) => unlistedSkills.has(agent.key));
+  const unlisted = withUnlisted.reduce((total, agent) => total + (unlistedSkills.get(agent.key) ?? 0), 0);
+  return [
+    ...(withoutItems.length > 0
+      ? [
+          sourceText("error.import.agentsWithoutItems", {
+            count: withoutItems.length,
+            names: firstNames(withoutItems),
+          }),
+        ]
+      : []),
+    ...(unlisted > 0
+      ? [sourceText("error.import.unlistedSkillsSkipped", { count: unlisted, names: firstNames(withUnlisted) })]
+      : []),
+  ];
+}
+
+function firstNames(agents: readonly ImportAgent[]): string {
+  const names = agents.slice(0, NAMED_AGENTS).map((agent) => agent.name);
+  return [...names, ...(agents.length > names.length ? ["…"] : [])].join(", ");
 }
 
 function gigabytes(bytes: number, round: (value: number) => number): string {

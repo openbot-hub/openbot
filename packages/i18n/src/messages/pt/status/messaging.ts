@@ -12,6 +12,10 @@ export const messages = {
   "status.messaging.stalled":
     "O agente não mostrou progresso por muito tempo, então o OpenBot encerrou esta solicitação. Envie a mensagem de novo.",
   "status.messaging.noAnswer": "O OpenBot terminou sem uma resposta escrita.",
+  "status.messaging.answerNotPosted":
+    "O agente terminou, mas o OpenBot não conseguiu confirmar que a resposta foi publicada aqui. Se você não a vir, envie sua mensagem de novo.",
+  "status.messaging.answerNotConfirmed":
+    "O OpenBot não conseguiu confirmar que esta resposta foi publicada, então a pessoa pode não tê-la recebido.",
   "status.messaging.noAgent": "Nenhum agente pode responder aqui ainda. Adicione o Slack Orchestrator no OpenBot.",
   "status.messaging.delegated": "Um colega de equipe está cuidando disso. A resposta chega aqui.",
   "status.messaging.delegatedBehindOtherWork":
@@ -64,9 +68,10 @@ export const messages = {
   "status.messaging.telegramOrchestratorTitle": "Responde no Telegram e consulta a equipe",
   "status.messaging.whatsappGroupFailed": "Não consegui concluir sua solicitação.",
   "status.messaging.whatsappNoAgent":
-    "Nenhum agente pode responder aqui ainda. Adicione o Orquestrador do WhatsApp no OpenBot.",
+    "Nenhum agente pode responder aqui ainda. No OpenBot, abra Loja > Apps > WhatsApp e adicione o Orquestrador do WhatsApp.",
   "status.messaging.whatsappApprovalMenu": "Responda 1 para aprovar ou 2 para recusar.",
   "status.messaging.whatsappStopMenu": "Responda “stop” para parar.",
+  "status.messaging.whatsappQuotedMedia": "Anexo",
   "status.messaging.whatsappPairingCode":
     "Este número só responde a pessoas que o dono permitiu. Passe este código ao dono: {code}",
   "status.messaging.whatsappPairingApproved": "Agora você pode enviar solicitações para este número.",

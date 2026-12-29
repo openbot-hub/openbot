@@ -110,6 +110,7 @@ export const messages = {
   "mobile.workflow.status.stopping": "Menghentikan",
   "mobile.workflow.status.done": "Selesai",
   "mobile.workflow.status.failed": "Gagal",
+  "mobile.workflow.status.failedAttempt": "Gagal · percobaan {attempt}",
   "mobile.workflow.status.stopped": "Dihentikan",
   "mobile.workflow.status.skipped": "Dilewati",
   "mobile.workflow.status.notRun": "Tidak dijalankan",
@@ -147,6 +148,7 @@ export const messages = {
   "mobile.workflow.step.gone": "Langkah ini sudah tidak ada dalam alur kerja.",
   "mobile.workflow.step.agent": "Agen",
   "mobile.workflow.step.agentHint": "Agen mengerjakan tugas dengan keluaran langkah sebelumnya.",
+  "mobile.workflow.step.runInThread": "Jalankan di utas terpisah",
   "mobile.workflow.step.noAgents": "Server ini tidak memiliki agen yang dapat Anda gunakan.",
   "mobile.workflow.step.task": "Tugas",
   "mobile.workflow.step.model": "Model",
@@ -331,6 +333,10 @@ export const messages = {
   "mobile.workflow.github.alert.missing": "OpenBot tidak dapat melihat {repository} di GitHub.",
   "mobile.workflow.github.alert.readOnly": "OpenBot tidak dapat mengubah isu dan pull request di {repository}.",
   "mobile.workflow.github.alert.eventsOff": "GitHub belum mengirim peristiwa dari {repository}.",
+  "mobile.workflow.github.alert.hostRemoved":
+    "OpenBot ini telah dihapus dari akun Anda sehingga tidak menerima peristiwa GitHub.",
+  "mobile.workflow.github.alert.reconnecting":
+    "Tidak ada peristiwa dari {repository} sekarang. OpenBot mencoba terhubung lagi.",
   "mobile.workflow.github.alert.notReceiving":
     "OpenBot saat ini tidak menerima peristiwa dari {repository}. Peristiwa baru tidak memulai pelaksanaan sampai OpenBot terhubung lagi.",
   "mobile.workflow.github.alert.noEvent":

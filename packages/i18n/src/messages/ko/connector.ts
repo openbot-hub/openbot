@@ -76,6 +76,10 @@ export const messages = {
   "connector.dangerZone": "위험 구역",
   "connector.statusUnknown": "알 수 없음",
   "connector.readFailed": "OpenBot이 이 연결의 상태를 읽지 못했어요.",
+  "connector.statusReconnecting": "다시 연결 중",
+  "connector.summaryReconnecting": "OpenBot이 {app}에 다시 연결하고 있어요",
+  "connector.helpReconnecting":
+    "OpenBot이 {app}에 자동으로 다시 연결하고 있어요. 연결될 때까지 그곳의 메시지에 답변하지 않아요.",
 
   "connector.slack.title": "Slack",
   "connector.slack.description":
@@ -198,6 +202,12 @@ export const messages = {
   "connector.discord.connectInDiscord": "Discord에서 연결",
   "connector.discord.connectWaiting": "Discord 대기 중이에요. 브라우저에서 승인을 마쳐 주세요.",
   "connector.discord.connectFailed": "Discord 연결을 마치지 못했어요. 아래 버튼을 선택해 다시 시도하세요.",
+  "connector.messaging.pasteLinkLabel": "브라우저 페이지의 링크",
+  "connector.messaging.pasteLinkHint":
+    "브라우저에서 OpenBot이 열리지 않았나요? 그 페이지에서 OpenBot 열기, 링크 복사를 차례로 선택한 다음 여기에 링크를 붙여넣으세요.",
+  "connector.messaging.pasteLinkFinish": "연결 완료",
+  "connector.messaging.pasteLinkFailed":
+    "이 링크가 작동하지 않았습니다. 브라우저 페이지에서 링크를 다시 복사하거나, 이 창을 닫고 다시 연결하세요.",
   "connector.discord.agentStepTitle": "Discord 오케스트레이터 추가",
   "connector.discord.agentStepDescription": "이 새 에이전트가 {workspace}에서 @OpenBot에 보내는 모든 요청에 답해요.",
   "connector.discord.orchestratorName": "Discord 오케스트레이터",
@@ -326,10 +336,8 @@ export const messages = {
     "WhatsApp 번호를 이 서버에 연결하세요. WhatsApp 오케스트레이터가 알맞은 에이전트에게 물어보고 답해요.",
   "connector.whatsapp.statusConnected": "연결됨",
   "connector.whatsapp.statusAttention": "확인 필요",
-  "connector.whatsapp.statusReconnecting": "다시 연결 중",
   "connector.whatsapp.summaryConnected": { other: "번호 {count}개 · WhatsApp 오케스트레이터가 답변" },
   "connector.whatsapp.summaryNoAgent": { other: "번호 {count}개 · 아직 답변하는 에이전트 없음" },
-  "connector.whatsapp.summaryReconnecting": "OpenBot이 WhatsApp에 다시 연결하고 있어요",
   "connector.whatsapp.attentionTitle": { other: "번호 {count}개 확인 필요" },
   "connector.whatsapp.attentionDescription": "아래 상태에서 해야 할 일을 확인하세요.",
   "connector.whatsapp.noAgentTitle": {
@@ -361,13 +369,15 @@ export const messages = {
     "모든 번호의 연결이 해제돼요. 더 이상 WhatsApp으로 에이전트에게 연락할 수 없어요.",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "모든 번호의 연결이 해제돼요. WhatsApp 오케스트레이터와 그 대화가 OpenBot에서 삭제돼요.",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "모든 번호의 연결이 해제돼요. 대화와 WhatsApp 오케스트레이터는 OpenBot에 그대로 남아요. 에이전트가 더 이상 필요 없으면 삭제할 수 있어요.",
   "connector.whatsapp.rowAction": "{action}: {name}",
   "connector.whatsapp.ownNumber": "개인 번호",
   "connector.whatsapp.ownNumberDescription":
     "“나에게 메시지 보내기” 채팅과 허용한 사람들만 메시지를 보낼 수 있어요. 다른 사람에게는 답장하지 않아요. 끄면 OpenBot이 모르는 사람에게 코드를 답장해요.",
   "connector.whatsapp.workingMessage": "“작업 중이에요…” 메시지",
   "connector.whatsapp.workingMessageDescription":
-    "에이전트가 작업하는 동안 OpenBot이 보내고, 이후 답변으로 바꿔요. 이전 요청을 기다리는 요청에는 대기 메시지도 보내요. 이 메시지는 “나에게 메시지 보내기” 채팅에만 보내고, 다른 채팅과 그룹에는 보내지 않아요. 답변만 보내려면 끄세요.",
+    "에이전트가 작업하는 동안 OpenBot이 보내고, 이후 답변으로 바꿔요. 이전 요청을 기다리는 요청에는 대기 메시지도 보내요. 이 메시지는 “나에게 메시지 보내기” 채팅에만 보내고, 다른 채팅과 그룹에는 보내지 않아요. “개인 번호”가 꺼져 있으면 1:1 채팅에는 직접 작성한 “팀원에게 할당됨” 메시지와, 요청이 중지되거나 답변 없이 끝날 때의 짧은 메시지를 계속 보내요. 답변만 보내려면 끄세요.",
   "connector.whatsapp.statusReactions": "상태 반응",
   "connector.whatsapp.statusReactionsDescription":
     "메시지가 도착하면 OpenBot이 👀로, 답변이 준비되면 ✅로 반응해요. 반응을 보내지 않으려면 끄세요.",
@@ -439,6 +449,8 @@ export const messages = {
     "OpenBot이 {number}의 WhatsApp에서 로그아웃해요. OpenBot이 꺼져 있었다면 WhatsApp > 연결된 기기에서도 기기를 삭제하세요.",
   "connector.whatsapp.disconnectEffect": "더 이상 {number}을(를) 통해 내 에이전트에게 연락할 수 없어요.",
   "connector.whatsapp.removeEffectKept": "대화와 WhatsApp 오케스트레이터는 OpenBot에 그대로 남아요.",
+  "connector.whatsapp.removeEffectKeptLast":
+    "대화와 WhatsApp 오케스트레이터는 OpenBot에 그대로 남아요. 에이전트가 더 이상 필요 없으면 삭제할 수 있어요.",
   "connector.whatsapp.removeEffectDeleted": "마지막 번호라서 WhatsApp 오케스트레이터와 대화가 OpenBot에서 삭제돼요.",
   "connector.whatsapp.keep": "연결 유지",
   "connector.whatsapp.close": "닫기",

@@ -1,7 +1,7 @@
+import type { ConnectorId } from "@openbot/contracts/ipc";
 import { type AppTextKey, translateFor } from "@openbot/i18n";
 import { Button, Server, Store } from "@openbot/ui";
 import { CONNECTOR_LISTINGS } from "@openbot/ui/features/connectors/connector-catalog";
-import type { ConnectorId } from "@openbot/ui/features/connectors/connectors";
 import { waitForSettingRow } from "@openbot/ui/features/conversation/agent-setting-links";
 import { createEffect, createSignal, For, flush, onCleanup, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
@@ -20,7 +20,14 @@ import {
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
-import { navItem, navItems, type SettingsTab, settingsRowShown, settingsTabShown } from "../settings/settings-tabs";
+import {
+  navItem,
+  navItems,
+  networkRouteSettingShown,
+  type SettingsTab,
+  settingsRowShown,
+  settingsTabShown,
+} from "../settings/settings-tabs";
 import {
   openFirstSettingsSection,
   PersonalSettingsLink,
@@ -39,6 +46,7 @@ type PersonalRow = {
   anchor?: AppTextKey;
   macOS?: boolean;
   windows?: boolean;
+  linux?: false;
 };
 
 type ServerRow = {
@@ -58,7 +66,6 @@ const SEARCH_ROWS: ReadonlyArray<PersonalRow> = navItems.flatMap((item) => [
     tab: item.value,
     titleKey: item.titleKey,
     descriptionKey: item.descriptionKey,
-    ...(item.searchKeys && { searchKeys: item.searchKeys }),
   },
   ...item.rows.map((row) => ({ tab: item.value, ...row, anchor: row.titleKey })),
 ]);
@@ -149,7 +156,7 @@ export function SettingsPage(props: { kind: SettingsKind; followUps: FollowUpSea
   const serverSettings = useServerSettings();
   const platform = usePlatform();
   const connectors = useConnectors();
-  const { activeServer } = useServers();
+  const { activeServer, servers } = useServers();
   const { signedInAccount } = useAuth();
   const [personalQuery, setPersonalQuery] = createSignal("");
   const query = () => (props.kind === "personal" ? personalQuery() : windowPage.serverSettingsQuery());
@@ -169,6 +176,7 @@ export function SettingsPage(props: { kind: SettingsKind; followUps: FollowUpSea
         tabShown(row.tab) &&
         (row.anchor !== "computerUse.browserProfileAccess.title" || !platform.secondaryWindow) &&
         (row.anchor !== "followUps.primary" || props.followUps?.hasAssistance) &&
+        (row.anchor !== "settings.mobileConnect.route.title" || networkRouteSettingShown(servers())) &&
         settingsRowShown(row, platform.appInfo()?.platform, platform.appInfo()?.meetEnabled),
     );
     if (!server) return personal;

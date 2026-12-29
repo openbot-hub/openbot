@@ -11,6 +11,10 @@ export const messages = {
   "status.messaging.stalled":
     "De agent liet lange tijd geen voortgang zien, dus OpenBot heeft dit verzoek beëindigd. Stuur het bericht opnieuw.",
   "status.messaging.noAnswer": "OpenBot is klaar zonder geschreven antwoord.",
+  "status.messaging.answerNotPosted":
+    "De agent is klaar, maar OpenBot kon niet bevestigen dat het antwoord hier is geplaatst. Zie je het niet, stuur je bericht dan opnieuw.",
+  "status.messaging.answerNotConfirmed":
+    "OpenBot kon niet bevestigen dat dit antwoord is geplaatst, dus de persoon heeft het misschien niet gekregen.",
   "status.messaging.noAgent": "Er kan hier nog geen agent antwoorden. Voeg de Slack-orchestrator toe in OpenBot.",
   "status.messaging.delegated": "Een teamgenoot is ermee bezig. Het antwoord komt hier.",
   "status.messaging.delegatedBehindOtherWork":
@@ -63,9 +67,10 @@ export const messages = {
   "status.messaging.telegramOrchestratorTitle": "Antwoordt in Telegram en vraagt het team",
   "status.messaging.whatsappGroupFailed": "Ik kon je verzoek niet voltooien.",
   "status.messaging.whatsappNoAgent":
-    "Er kan hier nog geen agent antwoorden. Voeg de WhatsApp-orchestrator toe in OpenBot.",
+    "Er kan hier nog geen agent antwoorden. Open in OpenBot Marktplaats > Apps > WhatsApp en voeg de WhatsApp Orchestrator toe.",
   "status.messaging.whatsappApprovalMenu": "Antwoord 1 om goed te keuren of 2 om te weigeren.",
   "status.messaging.whatsappStopMenu": "Antwoord “stop” om te stoppen.",
+  "status.messaging.whatsappQuotedMedia": "Bijlage",
   "status.messaging.whatsappPairingCode":
     "Dit nummer antwoordt alleen mensen die de eigenaar heeft toegestaan. Geef de eigenaar deze code: {code}",
   "status.messaging.whatsappPairingApproved": "Je kunt nu verzoeken naar dit nummer sturen.",

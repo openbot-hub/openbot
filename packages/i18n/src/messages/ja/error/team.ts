@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "このホストを作成した OpenBot のメールアドレスでサインインしてください。",
   "error.team.hostNotConfigured": "チームのホストが設定されていません。",
   "error.team.alreadyConfigured": "チームのサーバーはすでに設定されています。",
-  "error.team.identityCreateFailed": "チームの ID を作成できませんでした。",
   "error.team.accountChangedDuringCreate": "このサーバーの作成中に、サインイン中のアカウントが変わりました。",
-  "error.team.notConfigured": "この OpenBot はまだ設定されていません。",
   "error.team.keyRotationMissing": "保留中のサーバーキー変更はありません。",
   "error.team.serverNotActive": "このサーバーは、サインイン中のアカウントの有効なサーバーではなくなりました。",
   "error.team.newServerHasWallet":
@@ -78,6 +76,8 @@ export const messages = {
   "error.team.channelDeleteUnsupported": "この接続ではチャンネルを削除できません。",
   "error.team.routineCheckScriptsUnsupported": "この接続はルーティンのチェックスクリプトに対応していません。",
   "error.team.routineEndTimesUnsupported": "この接続はルーティンの終了時刻に対応していません。",
+  "error.team.routineModelsUnsupported": "この接続はルーティンのモデル選択に対応していません。",
+  "error.team.threadModelsUnsupported": "この接続はスレッドごとのモデルに対応していません。",
   "error.team.historyDeleteUnsupported": "この接続では履歴を削除できません。",
   "error.team.channelTaskCancelUnsupported": "この接続ではチャンネルのタスクを中止できません。",
   "error.team.membersCannotDeleteChannels": "メンバーはチャンネルを削除できません。",
@@ -94,6 +94,8 @@ export const messages = {
   "error.team.chatColorsUnsupported": "この接続ではチャットの色を使用できません。",
   "error.team.routineRunPlaceUnsupported": "この接続ではルーティンの実行場所を変更できません。",
   "error.team.routinePauseReasonsUnsupported": "この接続ではルーティンが一時停止された理由を表示できません。",
+  "error.team.routineFailureHoldsUnsupported":
+    "この接続では、OpenBot が頻度を下げた、または一時停止したルーティンを表示できません。",
   "error.team.activeQueuesUnsupported": "この接続では、すべてのエージェントのキューを表示できません。",
   "error.team.routinesOnceUnsupported": "この接続では 1 回のみ実行するルーティンを保存できません。",
   "error.team.routineRunCommandUnsupported": "この接続ではルーティンの実行コマンドを取得できません。",
@@ -162,6 +164,7 @@ export const messages = {
   "error.team.localServersUnsupported": "この接続はこのコンピュータ上のサーバーに対応していません。",
   "error.team.routineResultsUnsupported": "この接続はルーティンの送信先に対応していません。",
   "error.team.agentSkillLimitUnsupported": "この接続はエージェントのスキル数の上限に対応していません。",
+  "error.team.newAgentSkillsUnsupported": "この接続は新しいエージェント用のスキルに対応していません。",
   "error.team.agentMemoryLimitUnsupported": "この接続はエージェントのメモリー上限に対応していません。",
   "error.team.retentionUnsupported": "この接続はデータの保持の設定に対応していません。",
   "error.team.agentMemoryArchiveUnsupported":

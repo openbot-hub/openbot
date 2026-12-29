@@ -111,6 +111,7 @@ export const messages = {
   "mobile.workflow.status.stopping": "Parando",
   "mobile.workflow.status.done": "Concluído",
   "mobile.workflow.status.failed": "Falhou",
+  "mobile.workflow.status.failedAttempt": "Falhou · tentativa {attempt}",
   "mobile.workflow.status.stopped": "Parado",
   "mobile.workflow.status.skipped": "Ignorado",
   "mobile.workflow.status.notRun": "Não executado",
@@ -148,6 +149,7 @@ export const messages = {
   "mobile.workflow.step.gone": "Esta etapa não está mais no fluxo de trabalho.",
   "mobile.workflow.step.agent": "Agente",
   "mobile.workflow.step.agentHint": "O agente faz a tarefa com a saída da etapa anterior.",
+  "mobile.workflow.step.runInThread": "Executar em um tópico separado",
   "mobile.workflow.step.noAgents": "Este servidor não tem agentes que você possa usar.",
   "mobile.workflow.step.task": "Tarefa",
   "mobile.workflow.step.model": "Modelo",
@@ -336,6 +338,10 @@ export const messages = {
   "mobile.workflow.github.alert.missing": "O OpenBot não consegue ver {repository} no GitHub.",
   "mobile.workflow.github.alert.readOnly": "O OpenBot não pode alterar issues e pull requests em {repository}.",
   "mobile.workflow.github.alert.eventsOff": "O GitHub ainda não envia eventos de {repository}.",
+  "mobile.workflow.github.alert.hostRemoved":
+    "Este OpenBot foi removido da sua conta, então não recebe eventos do GitHub.",
+  "mobile.workflow.github.alert.reconnecting":
+    "Nenhum evento chega de {repository} agora. O OpenBot tenta se conectar de novo sozinho.",
   "mobile.workflow.github.alert.notReceiving":
     "O OpenBot não está recebendo eventos de {repository} agora. Novos eventos não iniciam execuções até ele se conectar de novo.",
   "mobile.workflow.github.alert.noEvent":

@@ -25,9 +25,11 @@ export const messages = defineMessages("mcp", {
     "Sign in to your {name} account. OpenBot gets the tools that account can reach, and no password.",
   "mcp.signIn.waiting": "Waiting for the browser…",
   "mcp.signIn.continue": "Continue to {name}",
+  "mcp.signIn.connectAgain": "Connect again",
   "mcp.signIn.pageDescription": "This page is open in the browser on {host}. Sign in here.",
   "mcp.signIn.copyHint": "If the page does not load, copy the link and open it in another browser.",
   "mcp.signIn.copyLink": "Copy link",
+  "mcp.signIn.otherDevice": "Signed in on another device?",
   "mcp.signIn.pasteHint":
     "If you sign in on another device, copy the address that its browser shows at the end and paste it here.",
   "mcp.test.connected": { one: "Connected · {count} tool", other: "Connected · {count} tools" },
@@ -119,10 +121,6 @@ export const messages = defineMessages("mcp", {
   "mcp.panel.signInWaiting": {
     one: "Finish the sign-in in your browser. OpenBot stops waiting after {count} minute.",
     other: "Finish the sign-in in your browser. OpenBot stops waiting after {count} minutes.",
-  },
-  "mcp.panel.signInWaitingOn": {
-    one: "Opening the sign-in page on {host}. OpenBot stops waiting after {count} minute.",
-    other: "Opening the sign-in page on {host}. OpenBot stops waiting after {count} minutes.",
   },
   "mcp.panel.addSignInApp": "Add a sign-in app",
   "mcp.panel.appTitle": "Sign-in app",

@@ -128,6 +128,9 @@ export const messages = {
   "provider.picker.customCounts": "{endpoints} · {agents}",
   "provider.picker.agentModel": "Modelo del agente",
   "provider.picker.model": "Modelo",
+  "provider.picker.threadModel": "Modelo del hilo",
+  "provider.picker.threadOnly": "Solo este hilo",
+  "provider.picker.sameAsAgent": "Igual que el agente",
   "provider.picker.title": "Elegir modelo del agente",
   "provider.picker.providers": "Proveedores de modelos",
   "provider.picker.downloading": "Descargando {percent}",
@@ -276,7 +279,6 @@ export const messages = {
   "provider.account.moreActions": "Más acciones para {name}",
   "provider.account.renameLabel": "Nombre de {name}",
   "provider.account.signInAgain": "Volver a iniciar sesión",
-  "provider.account.cancelSignIn": "Cancelar inicio de sesión",
   "provider.account.finishSignIn": "Termina de iniciar sesión en el navegador.",
   "provider.account.remove": "Eliminar cuenta",
   "provider.account.disconnect": "Desconectar",
@@ -414,7 +416,7 @@ export const messages = {
   "provider.settings.deleteOn":
     "Desactiva {name} y elimina la CLI que descargó OpenBot. Las cuentas, los inicios de sesión y los agentes se mantienen.",
   "provider.settings.deleteOff":
-    "Elimina la CLI que OpenBot descargó para {name} ({size}). Las cuentas, los inicios de sesión y los agentes se mantienen.",
+    "Elimina la CLI que OpenBot descargó ({size}). Las cuentas, los inicios de sesión y los agentes se mantienen.",
   "provider.settings.removeDownloadFailed": "No se pudo quitar la descarga.",
   "provider.settings.disconnectLocalOnly":
     "OpenBot cierra la sesión de {provider} en este ordenador. La CLI de {provider} en tu terminal mantiene su propia sesión.",

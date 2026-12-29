@@ -110,6 +110,7 @@ export const messages = {
   "mobile.workflow.status.stopping": "Durduruluyor",
   "mobile.workflow.status.done": "Bitti",
   "mobile.workflow.status.failed": "Başarısız",
+  "mobile.workflow.status.failedAttempt": "Başarısız · {attempt}. deneme",
   "mobile.workflow.status.stopped": "Durduruldu",
   "mobile.workflow.status.skipped": "Atlandı",
   "mobile.workflow.status.notRun": "Çalışmadı",
@@ -147,6 +148,7 @@ export const messages = {
   "mobile.workflow.step.gone": "Bu adım artık iş akışında yok.",
   "mobile.workflow.step.agent": "Ajan",
   "mobile.workflow.step.agentHint": "Ajan, görevi önceki adımın çıktısıyla yapar.",
+  "mobile.workflow.step.runInThread": "Ayrı bir dizide çalıştır",
   "mobile.workflow.step.noAgents": "Bu sunucuda kullanabileceğiniz ajan yok.",
   "mobile.workflow.step.task": "Görev",
   "mobile.workflow.step.model": "Model",
@@ -334,6 +336,10 @@ export const messages = {
   "mobile.workflow.github.alert.readOnly":
     "OpenBot, {repository} deposundaki sorunları ve çekme isteklerini değiştiremez.",
   "mobile.workflow.github.alert.eventsOff": "GitHub henüz {repository} deposundan olay göndermiyor.",
+  "mobile.workflow.github.alert.hostRemoved":
+    "Bu OpenBot hesabınızdan kaldırıldı, bu yüzden GitHub olaylarını almıyor.",
+  "mobile.workflow.github.alert.reconnecting":
+    "{repository} deposundan olay gelmiyor. OpenBot yeniden bağlanmayı deniyor.",
   "mobile.workflow.github.alert.notReceiving":
     "OpenBot şu anda {repository} deposundan olay almıyor. Yeniden bağlanana kadar yeni olaylar çalıştırma başlatmaz.",
   "mobile.workflow.github.alert.noEvent":

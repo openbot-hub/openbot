@@ -9,6 +9,9 @@ export const messages = {
   "error.remote.controlSessionNotFound": "Nessuna sessione di controllo remoto trovata.",
   "error.remote.controlNotAllowed": "Il proprietario di questo computer non consente al tuo ruolo di controllarlo.",
   "error.remote.controlDeclined": "La persona a questo computer non ha consentito il controllo remoto.",
+  "error.remote.controlAskUnavailable":
+    "Questo server non ha una finestra in cui chiedere, quindi non può chiedere prima del controllo remoto.",
+  "error.remote.controlAskLocalOnly": "Solo la persona a questo computer può disattivare questa domanda.",
   "error.remote.testRuntimeUpdate": "Aggiorna il runtime del desktop remoto di macOS per eseguire questo test.",
   "error.remote.testOtherSessions": "Prima di avviare un test, chiudi le altre sessioni di desktop remoto.",
   "error.remote.testPermissions": "Controlla i permessi e la sessione grafica sull’host prima di avviare il test.",
@@ -178,6 +181,7 @@ export const messages = {
   "error.remote.attachmentBusy": "Aspetta che l'allegato attuale finisca.",
   "error.remote.attachmentChanged": "Il file è cambiato o non è disponibile. Selezionalo di nuovo.",
   "error.remote.uploadTimeout": "Tempo scaduto per il caricamento dell'allegato.",
+  "error.remote.uploadStopped": "Il caricamento si è interrotto. Controlla la connessione e riprova.",
   "error.remote.hostSessionActive": "L’host ha già una sessione remota attiva.",
   "error.remote.tooManyConnections": "Ci sono troppe connessioni remote attive.",
   "error.remote.serverRequestFailed": "La richiesta al server è fallita.",
@@ -239,7 +243,6 @@ export const messages = {
   "error.remote.ownerTransferInvalid":
     "Questo trasferimento di proprietà non è più disponibile. Chiedi al proprietario di inviarlo di nuovo.",
   "error.remote.channelsUnsupported": "Aggiorna questo server desktop per usare i canali.",
-  "error.remote.channelDeleteUnsupported": "Aggiorna questo server desktop per eliminare i canali.",
   "error.remote.historyRefreshFailed":
     "Il messaggio è stato inviato, ma non è stato possibile aggiornare la cronologia della chat.",
   "error.remote.taskHistoryRefreshFailed":
@@ -247,6 +250,8 @@ export const messages = {
   "error.remote.serverNotLoaded": "OpenBot non è riuscito a caricare il server. Riprova.",
   "error.remote.localServerNotStarted":
     "Il server su questo computer non si è avviato. Riprova. Se non si avvia, riavvia OpenBot su questo computer.",
+  "error.remote.localServerDatabaseDamaged":
+    "I dati di questo server sono danneggiati, quindi il server non può avviarsi. OpenBot non ha modificato né eliminato i dati. Gli altri server funzionano ancora. Scegli Aiuto > Segnala un problema per ricevere aiuto.",
   "error.remote.restoreConflict":
     "Alcuni file del server mancano o sono stati modificati. OpenBot non può ripristinare il server in sicurezza.",
   "error.remote.localServerShared":

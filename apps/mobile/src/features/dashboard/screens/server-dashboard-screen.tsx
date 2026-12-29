@@ -73,7 +73,7 @@ function DashboardEmpty({ pagesSupported }: { pagesSupported: boolean }) {
       <LayoutDashboard color={String(muted)} size={EMPTY_ICON_SIZE} />
       <Typography.Paragraph weight="semibold">{t("dashboard.empty.title")}</Typography.Paragraph>
       <Typography.Paragraph className="text-center text-text-secondary">
-        {t("mobile.server.dashboard.empty")}
+        {t("dashboard.page.empty")}
       </Typography.Paragraph>
       <Typography.Paragraph className="pt-2 text-muted">{t("dashboard.empty.examples")}</Typography.Paragraph>
       {examples.map((key) => (
@@ -106,7 +106,8 @@ function ServerDashboard({ serverId }: { serverId: string }) {
   const { t } = useText();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
-  const { server, online, supported, query, remove, move, askUpdate, canRefresh, refreshCard } = useDashboard(serverId);
+  const { server, online, supported, query, remove, move, askUpdate, messageAgent, canRefresh, refreshCard } =
+    useDashboard(serverId);
   const { supported: pagesSupported, query: list } = useDashboardPageList(serverId);
   const selected = useDashboardView(serverId);
   const agents = useMobileWorkspaceSelector((workspace) => workspace.agents);
@@ -143,9 +144,10 @@ function ServerDashboard({ serverId }: { serverId: string }) {
       canAct: online && mayChat(card.agentId),
       onRefresh: canRefresh ? refreshCard : undefined,
       onAskUpdate: askUpdate,
+      onMessage: messageAgent,
       onRemove: (removed: DashboardCard) => void remove(removed),
     }),
-    [agentName, online, mayChat, askUpdate, remove, canRefresh, refreshCard],
+    [agentName, online, mayChat, askUpdate, messageAgent, remove, canRefresh, refreshCard],
   );
 
   const document = useMemo(() => {

@@ -142,6 +142,9 @@ export const messages = {
   "provider.picker.customCounts": "{endpoints} · {agents}",
   "provider.picker.agentModel": "نموذج الوكيل",
   "provider.picker.model": "النموذج",
+  "provider.picker.threadModel": "نموذج السلسلة",
+  "provider.picker.threadOnly": "هذه السلسلة فقط",
+  "provider.picker.sameAsAgent": "مثل الوكيل",
   "provider.picker.title": "اختيار نموذج الوكيل",
   "provider.picker.providers": "مزوّدو النماذج",
   "provider.picker.downloading": "جارٍ التنزيل {percent}",
@@ -299,7 +302,6 @@ export const messages = {
   "provider.account.moreActions": "إجراءات إضافية لـ {name}",
   "provider.account.renameLabel": "اسم {name}",
   "provider.account.signInAgain": "تسجيل الدخول مرة أخرى",
-  "provider.account.cancelSignIn": "إلغاء تسجيل الدخول",
   "provider.account.finishSignIn": "أكمل تسجيل الدخول في المتصفح.",
   "provider.account.remove": "إزالة الحساب",
   "provider.account.disconnect": "قطع الاتصال",
@@ -508,7 +510,7 @@ export const messages = {
   "provider.settings.deleteOn":
     "يوقف {name} ويحذف واجهة CLI التي نزّلها OpenBot. تبقى الحسابات وبيانات تسجيل الدخول والوكلاء.",
   "provider.settings.deleteOff":
-    "يحذف واجهة CLI التي نزّلها OpenBot لـ {name} ({size}). تبقى الحسابات وبيانات تسجيل الدخول والوكلاء.",
+    "يحذف واجهة CLI التي نزّلها OpenBot ({size}). تبقى الحسابات وبيانات تسجيل الدخول والوكلاء.",
   "provider.settings.removeDownloadFailed": "تعذّرت إزالة التنزيل.",
   "provider.settings.endpoints": "نقاط النهاية",
   "provider.settings.noEndpoints": "لا نقاط نهاية.",

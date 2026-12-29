@@ -31,7 +31,7 @@ socket, a change shows in about 1 s, and the timers run once an hour as a fallba
 | Mobile | `apps/mobile/src/features/auth/model/mobile-account-live.ts`, `mobile-session-context.tsx` |
 | Presence router (known host, `online` spread) | `packages/team-client/src/account-live-presence.ts` |
 | Presence in the clients | `src/main/remote-server-manager.ts`, `src/main/remote-server-event-stream.ts`, `web-host-connections.ts`, `packages/team-client/src/remote-recovery.ts`, `apps/mobile/src/features/workspace/context/mobile-workspace-context.tsx` |
-| Session truth copy (shadow, off in production) | [session-truth.md](session-truth.md) |
+| Session truth copy | [session-truth.md](session-truth.md) |
 | E2E | `apps/auth-api/scripts/account-live-e2e.ts` (`bun run test:account-live`), `scripts/account-live-presence-client-e2e.ts` (`bun run test:account-live-presence-client`) |
 
 ## Flow
@@ -100,6 +100,10 @@ reconnect is different, the client reloads all topics.
   A late reply for an unknown request has no effect.
 - Mobile closes the socket in the background and opens it in the foreground. The version found on
   return reloads the topics that changed in the background.
+  A return after 10 s or more in the background opens the socket at once. When the app changes
+  between background and foreground faster, the client keeps a gap between two opens: 2 s, then two
+  times longer after each short connection, up to 60 s. A connection of 60 s or more removes the gap.
+  Returns inside the gap combine into one open at its end.
 - The client sends `ping` each 45 s. The object answers with an automatic `pong`, which does not
   wake it. With no answer in 15 s, the client connects again. Other messages do not reset
   either timer.
