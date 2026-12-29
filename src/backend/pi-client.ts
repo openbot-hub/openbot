@@ -1569,6 +1569,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   ) {
     const reason = turn.compaction?.reason ?? null;
     this.emit("diagnostic", `Pi compacted for ${PI_COPY_COMPACTION_TIMEOUT_MS} ms; stopping it in turn ${turn.id}.`);
+    this.#notify("openbot/context-compaction", thread, { status: "running" });
     this.#notify("openbot/context-compaction", thread, { status: "failed" });
     turn.compaction = null;
     if (!turn.runEnded) return yield* this.#abortUnansweredRun(thread, turn);
