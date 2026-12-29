@@ -1293,7 +1293,8 @@ export function DashboardView(props: DashboardViewProps) {
   const inTabs = () => (props.cardTabs?.tabs.length ?? 0) > 0;
   const sideControl = () => {
     const control = props.cardTabs;
-    return control && settled() && (control.tabs.length > 0 || pages().length > 0) ? control : undefined;
+    const ready = settled() || (props.loaded && props.onRetryPages !== undefined);
+    return control && ready && (control.tabs.length > 0 || pages().length > 0) ? control : undefined;
   };
   const orderedPages = createMemo(() => {
     const main = pages().find((page) => page.id === mainPageId());
@@ -1376,37 +1377,39 @@ export function DashboardView(props: DashboardViewProps) {
       </PageHeader>
       <div class="dashboard-tab-panel" ref={panel}>
         <Show when={sideControl()}>{(control) => <DashboardSideList {...side(control())} />}</Show>
-        <Show when={props.onRetryPages}>
-          {(retry) => (
-            <div class="dashboard-empty" role="alert">
-              <p class="dashboard-empty-text">{t("dashboard.error.load")}</p>
-              <Button variant="outline" onClick={() => retry()()}>
-                {t("common.retry")}
-              </Button>
-            </div>
-          )}
-        </Show>
-        <Show when={props.onRetryPages && props.loaded && props.pagesLoaded === false && props.cards.length > 0}>
-          <DashboardCards {...cardProps} grid={grid} moveToTab={moveToTab()} inTabs={inTabs()} />
-        </Show>
-        <Show when={settled() && !props.onRetryPages}>
-          <Show
-            when={activePage() === null}
-            fallback={
-              <Show when={activePage()} keyed>
-                {(id) => (
-                  <Show when={shownPage()?.id === id && shownPage()}>
-                    {(page) => (
-                      <DashboardPageArea {...props} draftFor={draftFor} page={page()} actionsMount={actionsMount()} />
-                    )}
-                  </Show>
-                )}
-              </Show>
-            }
-          >
+        <div class="dashboard-tab-content">
+          <Show when={props.onRetryPages}>
+            {(retry) => (
+              <div class="dashboard-empty" role="alert">
+                <p class="dashboard-empty-text">{t("dashboard.error.load")}</p>
+                <Button variant="outline" onClick={() => retry()()}>
+                  {t("common.retry")}
+                </Button>
+              </div>
+            )}
+          </Show>
+          <Show when={props.onRetryPages && props.loaded && props.pagesLoaded === false && props.cards.length > 0}>
             <DashboardCards {...cardProps} grid={grid} moveToTab={moveToTab()} inTabs={inTabs()} />
           </Show>
-        </Show>
+          <Show when={settled() && !props.onRetryPages}>
+            <Show
+              when={activePage() === null}
+              fallback={
+                <Show when={activePage()} keyed>
+                  {(id) => (
+                    <Show when={shownPage()?.id === id && shownPage()}>
+                      {(page) => (
+                        <DashboardPageArea {...props} draftFor={draftFor} page={page()} actionsMount={actionsMount()} />
+                      )}
+                    </Show>
+                  )}
+                </Show>
+              }
+            >
+              <DashboardCards {...cardProps} grid={grid} moveToTab={moveToTab()} inTabs={inTabs()} />
+            </Show>
+          </Show>
+        </div>
       </div>
     </section>
   );

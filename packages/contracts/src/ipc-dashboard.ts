@@ -561,6 +561,14 @@ function requireTab(tabs: readonly DashboardCardTab[], tabId: string): Dashboard
   return tabs.find((tab) => tab.id === tabId) ?? refuse("unknown-tab");
 }
 
+function namedTab(tabs: readonly DashboardCardTab[], wanted: DashboardCardTab | null | undefined) {
+  if (!wanted) return wanted;
+  const name = wanted.name.trim().toLowerCase();
+  return (
+    tabs.find((tab) => tab.id === wanted.id) ?? tabs.find((tab) => tab.name.trim().toLowerCase() === name) ?? wanted
+  );
+}
+
 function tabsWith(tabs: DashboardCardTab[], wanted: DashboardCardTab): DashboardCardTab[] {
   if (tabs.some((tab) => tab.id === wanted.id)) return tabs;
   if (tabs.length >= DASHBOARD_LIMITS.tabs) refuse("tab-limit");
@@ -650,6 +658,7 @@ export function applyDashboardChange(
       const request = cleanRequest(change.card.request);
       const buttons = cleanButtons(change.card.buttons);
       const refresh = change.card.refresh ? cleanRefresh(change.card.refresh) : undefined;
+      const tab = namedTab(current.tabs ?? [], change.card.tab);
       const card: DashboardCard = {
         id: change.card.id,
         agentId: change.card.agentId,
@@ -659,13 +668,13 @@ export function applyDashboardChange(
         ...(request ? { request } : {}),
         ...(buttons ? { buttons } : {}),
         ...(refresh ? { refresh } : {}),
-        ...(change.card.tab ? { tabId: change.card.tab.id } : {}),
+        ...(tab ? { tabId: tab.id } : {}),
         updatedAt: now,
       };
       return withContents(
         revision,
         placed(current.cards, card, change.card.beforeCardId ?? null),
-        change.card.tab ? tabsWith(current.tabs ?? [], change.card.tab) : current.tabs,
+        tab ? tabsWith(current.tabs ?? [], tab) : current.tabs,
       );
     }
     case "update": {
@@ -677,7 +686,8 @@ export function applyDashboardChange(
       const request = change.patch.request === undefined ? card.request : cleanRequest(change.patch.request);
       const buttons = change.patch.buttons === undefined ? card.buttons : cleanButtons(change.patch.buttons);
       const refresh = patchedRefresh(card, change.patch.refresh);
-      const tabId = change.patch.tab === undefined ? card.tabId : change.patch.tab?.id;
+      const tab = namedTab(current.tabs ?? [], change.patch.tab);
+      const tabId = tab === undefined ? card.tabId : tab?.id;
       const next: DashboardCard = {
         id: card.id,
         agentId: card.agentId,
@@ -693,7 +703,7 @@ export function applyDashboardChange(
       return withContents(
         revision,
         tabId === card.tabId ? withCard(current, next) : placed(current.cards, next, null),
-        change.patch.tab ? tabsWith(current.tabs ?? [], change.patch.tab) : current.tabs,
+        tab ? tabsWith(current.tabs ?? [], tab) : current.tabs,
       );
     }
     case "refreshed": {

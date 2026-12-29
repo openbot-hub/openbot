@@ -584,6 +584,24 @@ assert.equal(card(second.result.cardId).tabId, serversTab?.id);
 const listedTabs = await call("list the tabs", { action: "list" });
 assert.deepEqual(listedTabs.result.tabs, ["Overview", "Servers"]);
 assert.equal(listedTabs.result.cards?.find((listed) => listed.cardId === groupedId)?.tab, "Servers");
+const parallel = await Promise.all(
+  ["Plays", "Follows"].map((title) =>
+    call(`add ${title} to the same new tab at the same time`, {
+      action: "add",
+      title,
+      number: "1",
+      tab: "Podcast",
+      refresh: printing({ number: "1" }),
+    }),
+  ),
+);
+const podcastTabs = store.getSnapshot().tabs?.filter((tab) => tab.name === "Podcast") ?? [];
+assert.equal(podcastTabs.length, 1);
+for (const { result } of parallel) {
+  assert.equal(card(result.cardId).tabId, podcastTabs[0]?.id);
+  await call("remove a parallel card", { action: "remove", cardId: result.cardId });
+}
+await runCauseEffect(store.mutate({ type: "remove-tab", tabId: podcastTabs[0]?.id ?? "" }));
 const updatedAt = card(groupedId).updatedAt;
 await call("move the card to Overview", { action: "update", cardId: groupedId, tab: "Overview" });
 assert.equal(card(groupedId).tabId, undefined);
