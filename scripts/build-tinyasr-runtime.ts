@@ -4,48 +4,144 @@ import { copyFileSync, existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createOpenBotLogger } from "@openbot/logging";
-import { z } from "zod";
-
-const logger = createOpenBotLogger("build-tinyasr-runtime");
 
 const TARGETS = ["darwin-arm64", "darwin-x64", "win32-x64", "linux-x64", "linux-arm64"] as const;
 export type TinyAsrTarget = (typeof TARGETS)[number];
 
-const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/u);
-const releaseArtifactSchema = z.object({ asset: z.string().min(1), sha256: sha256Schema });
-const lockSchema = z.object({
-  schemaVersion: z.literal(1),
-  recipeVersion: z.number().int().positive(),
-  repository: z.url(),
-  commit: z.string().regex(/^[0-9a-f]{40}$/u),
-  license: z.literal("Apache-2.0"),
-  licenseSha256: sha256Schema,
-  libraries: z.object({
-    "darwin-arm64": z.string().min(1),
-    "darwin-x64": z.string().min(1),
-    "win32-x64": z.string().min(1),
-    "linux-x64": z.string().min(1),
-    "linux-arm64": z.string().min(1),
-  }),
-  artifactRelease: z
-    .object({
-      repository: z.string().min(1),
-      tag: z.string().min(1),
-      inputDigest: sha256Schema,
-    })
-    .optional(),
-  releaseArtifacts: z.partialRecord(z.enum(TARGETS), releaseArtifactSchema),
-});
+interface TinyAsrReleaseArtifact {
+  asset: string;
+  sha256: string;
+}
 
-export type TinyAsrRuntimeLock = z.infer<typeof lockSchema>;
+export interface TinyAsrRuntimeLock {
+  schemaVersion: 1;
+  recipeVersion: number;
+  repository: string;
+  commit: string;
+  license: "Apache-2.0";
+  licenseSha256: string;
+  libraries: Record<TinyAsrTarget, string>;
+  artifactRelease?: {
+    repository: string;
+    tag: string;
+    inputDigest: string;
+  };
+  releaseArtifacts: Partial<Record<TinyAsrTarget, TinyAsrReleaseArtifact>>;
+}
+
+const SHA256_RE = /^[0-9a-f]{64}$/u;
+const COMMIT_RE = /^[0-9a-f]{40}$/u;
+
+function expectNonEmptyString(value: unknown, field: string): string {
+  if (typeof value !== "string" || value.length === 0) throw new Error(`Invalid TinyASR lock field: ${field}.`);
+  return value;
+}
+
+function expectMatch(value: unknown, pattern: RegExp, field: string): string {
+  const text = expectNonEmptyString(value, field);
+  if (!pattern.test(text)) throw new Error(`Invalid TinyASR lock field: ${field}.`);
+  return text;
+}
+
+function parseReleaseArtifact(entry: unknown, key: string): TinyAsrReleaseArtifact {
+  if (typeof entry !== "object" || entry === null || !("asset" in entry) || !("sha256" in entry)) {
+    throw new Error(`Invalid TinyASR lock field: releaseArtifacts.${key}.`);
+  }
+  return {
+    asset: expectNonEmptyString(entry.asset, `releaseArtifacts.${key}.asset`),
+    sha256: expectMatch(entry.sha256, SHA256_RE, `releaseArtifacts.${key}.sha256`),
+  };
+}
+
+function parseTinyAsrRuntimeLock(raw: unknown): TinyAsrRuntimeLock {
+  if (
+    typeof raw !== "object" ||
+    raw === null ||
+    !("schemaVersion" in raw) ||
+    !("recipeVersion" in raw) ||
+    !("repository" in raw) ||
+    !("commit" in raw) ||
+    !("license" in raw) ||
+    !("licenseSha256" in raw) ||
+    !("libraries" in raw) ||
+    !("releaseArtifacts" in raw)
+  ) {
+    throw new Error("TinyASR lock file is missing required fields.");
+  }
+  if (raw.schemaVersion !== 1) throw new Error("Unsupported TinyASR lock schemaVersion.");
+  if (typeof raw.recipeVersion !== "number" || !Number.isInteger(raw.recipeVersion) || raw.recipeVersion <= 0) {
+    throw new Error("Invalid TinyASR lock field: recipeVersion.");
+  }
+  const repository = expectNonEmptyString(raw.repository, "repository");
+  new URL(repository);
+  const commit = expectMatch(raw.commit, COMMIT_RE, "commit");
+  if (raw.license !== "Apache-2.0") throw new Error("Invalid TinyASR lock field: license.");
+  const licenseSha256 = expectMatch(raw.licenseSha256, SHA256_RE, "licenseSha256");
+  const rawLibraries = raw.libraries;
+  if (
+    typeof rawLibraries !== "object" ||
+    rawLibraries === null ||
+    !("darwin-arm64" in rawLibraries) ||
+    !("darwin-x64" in rawLibraries) ||
+    !("win32-x64" in rawLibraries) ||
+    !("linux-x64" in rawLibraries) ||
+    !("linux-arm64" in rawLibraries)
+  ) {
+    throw new Error("Invalid TinyASR lock field: libraries.");
+  }
+  const libraries: Record<TinyAsrTarget, string> = {
+    "darwin-arm64": expectNonEmptyString(rawLibraries["darwin-arm64"], "libraries.darwin-arm64"),
+    "darwin-x64": expectNonEmptyString(rawLibraries["darwin-x64"], "libraries.darwin-x64"),
+    "win32-x64": expectNonEmptyString(rawLibraries["win32-x64"], "libraries.win32-x64"),
+    "linux-x64": expectNonEmptyString(rawLibraries["linux-x64"], "libraries.linux-x64"),
+    "linux-arm64": expectNonEmptyString(rawLibraries["linux-arm64"], "libraries.linux-arm64"),
+  };
+  let artifactRelease: TinyAsrRuntimeLock["artifactRelease"];
+  if ("artifactRelease" in raw && raw.artifactRelease !== undefined) {
+    const rel = raw.artifactRelease;
+    if (
+      typeof rel !== "object" ||
+      rel === null ||
+      !("repository" in rel) ||
+      !("tag" in rel) ||
+      !("inputDigest" in rel)
+    ) {
+      throw new Error("Invalid TinyASR lock field: artifactRelease.");
+    }
+    artifactRelease = {
+      repository: expectNonEmptyString(rel.repository, "artifactRelease.repository"),
+      tag: expectNonEmptyString(rel.tag, "artifactRelease.tag"),
+      inputDigest: expectMatch(rel.inputDigest, SHA256_RE, "artifactRelease.inputDigest"),
+    };
+  }
+  const rawArtifacts = raw.releaseArtifacts;
+  if (typeof rawArtifacts !== "object" || rawArtifacts === null || Array.isArray(rawArtifacts)) {
+    throw new Error("Invalid TinyASR lock field: releaseArtifacts.");
+  }
+  const releaseArtifacts: Partial<Record<TinyAsrTarget, TinyAsrReleaseArtifact>> = {};
+  for (const [key, entry] of Object.entries(rawArtifacts)) {
+    if (!isTinyAsrTarget(key)) throw new Error(`Invalid TinyASR lock field: releaseArtifacts.${key}.`);
+    releaseArtifacts[key] = parseReleaseArtifact(entry, key);
+  }
+  return {
+    schemaVersion: 1,
+    recipeVersion: raw.recipeVersion,
+    repository,
+    commit,
+    license: "Apache-2.0",
+    licenseSha256,
+    libraries,
+    ...(artifactRelease ? { artifactRelease } : {}),
+    releaseArtifacts,
+  };
+}
 
 export function isTinyAsrTarget(value: string): value is TinyAsrTarget {
   return TARGETS.some((target) => target === value);
 }
 
 export async function loadTinyAsrRuntimeLock(root = process.cwd()): Promise<TinyAsrRuntimeLock> {
-  return lockSchema.parse(JSON.parse(await readFile(resolve(root, "tinyasr-runtime.lock.json"), "utf8")));
+  return parseTinyAsrRuntimeLock(JSON.parse(await readFile(resolve(root, "tinyasr-runtime.lock.json"), "utf8")));
 }
 
 export function createTinyAsrInputDigest(lock: TinyAsrRuntimeLock): string {
@@ -58,7 +154,7 @@ function sha256Buffer(buffer: Buffer): string {
   return createHash("sha256").update(buffer).digest("hex");
 }
 
-function libraryExtension(platform: NodeJS.Platform): string {
+function libraryExtension(platform: NodeJS.Platform): ".dylib" | ".dll" | ".so" {
   if (platform === "darwin") return ".dylib";
   if (platform === "win32") return ".dll";
   return ".so";
@@ -123,5 +219,5 @@ if (import.meta.main) {
   const sha256 = await buildTinyAsrSharedLibrary(outputPath);
   if (!existsSync(outputPath)) throw new Error(`Expected TinyASR output at ${outputPath}.`);
   await writeFile(join(outputDirectory, `${libraryName}.sha256`), `${sha256}  ${libraryName}\n`);
-  logger.info(`Built ${outputPath} (sha256: ${sha256})`);
+  process.stdout.write(`Built ${outputPath} (sha256: ${sha256})\n`);
 }

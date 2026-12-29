@@ -184,7 +184,7 @@ export function normalizeTinyAsrLanguage(language: string): string {
   return LANGUAGE_ALIASES[base] ?? base;
 }
 
-export function tinyAsrLibraryName(platform: string): string {
+export function tinyAsrLibraryName(platform: string): "libtinyasr.dylib" | "tinyasr.dll" | "libtinyasr.so" {
   if (platform === "darwin") return "libtinyasr.dylib";
   if (platform === "win32") return "tinyasr.dll";
   return "libtinyasr.so";
