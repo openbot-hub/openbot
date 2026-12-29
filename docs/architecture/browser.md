@@ -1371,6 +1371,9 @@ the reason why the entry stopped, and also says that the user finished the step 
 another page. The host compares the tab address, without its query, from the start of the takeover and
 from "I'm done", before it loads a protected page again (`takeoverMoved`). So a reload does not count as
 a move. The address does not go to the agent, and a move does not prove that the site accepted the step.
+If the user selects "Cancel" there, the result says that OpenBot stopped first, if the tab moved, and,
+when the button was not ready, that OpenBot did not press it. It does not say that nothing was sent: a
+page can send a value without the button. The agent still must not try the step again.
 
 A password can also go to the Vault of the server that runs the agent. The local app sends
 `saveToVault` over IPC. A remote client sends the same submit on `browser-secret-vault-v1`; the
