@@ -205,7 +205,7 @@ const USER_PROFILE_VARIABLES = new Set([
   "WINDIR",
 ]);
 
-export function isUserProfileVariable(name: string): boolean {
+function isUserProfileVariable(name: string): boolean {
   return USER_PROFILE_VARIABLES.has(name.toUpperCase());
 }
 
