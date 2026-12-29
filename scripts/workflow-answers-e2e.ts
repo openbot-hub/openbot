@@ -1804,6 +1804,22 @@ try {
     mixedRetry,
   );
 
+  await editMessage(unchangedId, "Only {{passed}}");
+  const secondEdit = await retryTell(unchangedId);
+  await editMessage(approvals.summary.id, "{{issue}} is {{passed}}");
+  const refusedAlone = await runCauseEffect(
+    workflows.runStep({ workflowId: approvals.summary.id, nodeId: "tell", requestId: crypto.randomUUID() }),
+  );
+  await editMessage(approvals.summary.id, "Only {{passed}}");
+  const beforeAloneRetry = report.notices.length;
+  await runCauseEffect(workflows.retryStep({ stepId: refusedAlone.id, requestId: crypto.randomUUID() }));
+  const aloneEdit = report.notices.slice(beforeAloneRetry);
+  check(
+    "a second edited retry and a retry of one step alone also send the edited message",
+    secondEdit[0] === "Only yes" && refusedAlone.status === "failed" && aloneEdit[0] === "Only yes",
+    [secondEdit, refusedAlone.status, aloneEdit],
+  );
+
   const typo = await runCauseEffect(
     workflows.create({
       title: "Typo",

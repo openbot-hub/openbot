@@ -2968,7 +2968,9 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                     input:
                       node.kind === "agent" ||
                       (node.kind === "output" &&
-                        [node, ranNode].some((item) => item && workflowFarTriggersRead(graph, item).length > 0))
+                        [node, { ...node, fields: failed.settings ?? {} }].some(
+                          (attempt) => workflowFarTriggersRead(graph, attempt).length > 0,
+                        ))
                         ? stepInput(node, failed.workflowId, soloInputs(graph, failed.nodeId, latest), graph, latest)
                         : failed.input,
                     ...stepRecord(graph, node, latest),
