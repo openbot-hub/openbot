@@ -720,7 +720,7 @@ try {
       assert.match(answer.setting.details, /0\.1 to 10 seconds, 1\.5 by default/);
       assert.match(answer.setting.details, /next voice conversation/);
       assert.match(answer.setting.details, /Gemini live voice do not use it/);
-      assert.match(answer.setting.details, /Push to talk/);
+      assert.match(answer.setting.details, /The phone app has no Push to talk/);
     }
   }
   const afterPause = await runCauseEffect(agents.readConversationFor(agent.id, PERSON.id));
