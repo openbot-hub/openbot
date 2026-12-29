@@ -12,7 +12,6 @@ import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread
 import { currentText } from "@openbot/ui/text";
 import { isBrowserPageKeptOpen } from "@openbot/user-errors";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
-import { getDomain } from "tldts";
 import { actionToast } from "../../../action-toast";
 import { desktopAnalytics } from "../../../analytics";
 import {
@@ -26,6 +25,28 @@ import { conversationPort } from "../conversation-port";
 import { conversationRuntime } from "../conversation-runtime";
 import type { ConversationProps, ConversationTarget, RightPanelMode } from "../conversation-types";
 import { createBrowserPressHold } from "./browser-press-hold";
+
+type GetDomain = typeof import("tldts").getDomain;
+
+const [loadedGetDomain, setLoadedGetDomain] = createSignal<GetDomain | null>(null);
+let domainParserPromise: Promise<GetDomain | null> | null = null;
+
+function loadDomainParser(): Promise<GetDomain | null> {
+  const existing = untrack(loadedGetDomain);
+  if (existing) return Promise.resolve(existing);
+  if (!domainParserPromise) {
+    domainParserPromise = import("tldts")
+      .then(({ getDomain }) => {
+        setLoadedGetDomain(() => getDomain);
+        return getDomain;
+      })
+      .catch(() => null)
+      .finally(() => {
+        domainParserPromise = null;
+      });
+  }
+  return domainParserPromise;
+}
 
 export interface BrowserTakeoverPreviewState {
   status: "idle" | "loading" | "ready" | "failed";
@@ -406,10 +427,15 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     deps.props.browserTakeover?.reason === "sign-in-blocked" &&
     !browserTakeoverTab()?.httpSignIn;
 
-  const signInSite = (host: string) =>
-    serverSupportsCapability(deps.props.server, BROWSER_SIGN_IN_SITE_CAPABILITY)
-      ? (getDomain(host, { allowPrivateDomains: true }) ?? host)
-      : host;
+  const signInSite = (host: string) => {
+    if (!serverSupportsCapability(deps.props.server, BROWSER_SIGN_IN_SITE_CAPABILITY)) return host;
+    const getDomain = loadedGetDomain();
+    if (!getDomain) {
+      void loadDomainParser();
+      return host;
+    }
+    return getDomain(host, { allowPrivateDomains: true }) ?? host;
+  };
 
   function blockedTakeoverSignIn() {
     const tab = browserTakeoverTab();
@@ -476,8 +502,15 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     const tab = allBrowserTabs().find((entry) => entry.id === tabId);
     const host = webHost(tab?.url);
     if (!tab || !host) return;
+    const needsSite = serverSupportsCapability(deps.props.server, BROWSER_SIGN_IN_SITE_CAPABILITY);
     setLocalSignIn({ tabId, url: tab.url, site: signInSite(host), windowOpen: true, pending: false });
     openLocalSignInWindow(tabId, tab.url);
+    if (needsSite && !untrack(loadedGetDomain)) {
+      void loadDomainParser().then((getDomain) => {
+        if (!getDomain) return;
+        updateLocalSignIn(tabId, { site: getDomain(host, { allowPrivateDomains: true }) ?? host });
+      });
+    }
   }
 
   function signInTakeoverTabLocally() {

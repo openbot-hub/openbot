@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "使用代理已连接的应用",
+  "server.mcp.appsShort": "应用",
   "server.mcp.place": "应用运行位置",
   "server.mcp.placeLocal": "在此服务器的计算机上",
   "server.mcp.placeLocalHint": "使用本地地址。其他计算机无法连接。",

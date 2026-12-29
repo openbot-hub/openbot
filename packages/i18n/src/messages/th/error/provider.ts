@@ -295,6 +295,8 @@ export const messages = {
     "OpenCode Go ปฏิเสธคำขอ API key ใหม่แก้ปัญหานี้ไม่ได้ แพ็กเกจ OpenCode Go ของคุณอาจไม่ได้ใช้งานอยู่ หรือ OpenCode Go อาจบล็อกเครือข่ายของคุณ: บางบริการบล็อก VPN พร็อกซี หรือบางประเทศ ตรวจสอบว่าแพ็กเกจของคุณใช้งานอยู่ใน OpenCode Console หรือปิด VPN แล้วลองอีกครั้ง คุณยังเลือกโมเดลอื่นได้ด้วย",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go ปฏิเสธคำขอ ตรวจสอบแพ็กเกจและ API key ของคุณใน OpenCode Console หรือเลือกโมเดลอื่น\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "ตอนนี้ OpenCode ต่ออายุการลงชื่อเข้าใช้บัญชี OpenCode ของคุณไม่ได้ ส่งข้อความอีกครั้งในอีกสักครู่ หากข้อผิดพลาดยังเกิดอยู่ ให้ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตของคอมพิวเตอร์ที่รันเอเจนต์",
   "error.provider.opencodeServiceFailure":
     "OpenCode ทำรอบนี้ไม่เสร็จเพราะบริการภายในเครื่องล้มเหลว ลองอีกครั้ง หากข้อผิดพลาดยังเกิดอยู่ ให้เชื่อมต่อ OpenCode อีกครั้งในการตั้งค่า",
   "error.provider.opencodeStorageFailure":
@@ -360,6 +362,7 @@ export const messages = {
     "แชทนี้ใช้หน้าต่างบริบทของโมเดลจนเต็ม โมเดลจึงไม่มีที่เหลือสำหรับตอบ บีบอัดบริบทหรือเริ่มแชทใหม่ แล้วส่งข้อความอีกครั้ง",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode อ่านการใช้เหตุผลของโมเดลนี้ที่ระดับนี้ไม่ได้ เลือกระดับที่ต่ำลงหรือโมเดลอื่น แล้วส่งข้อความอีกครั้ง",
+  "error.provider.opencodeModelNeedsOtherApi": "โมเดลนี้ใช้งานผ่านผู้ให้บริการนี้ไม่ได้ เลือกโมเดลอื่น แล้วส่งข้อความอีกครั้ง\n{detail}",
   "error.provider.opencodeModelNotServed": "ตอนนี้ผู้ให้บริการโมเดลไม่ได้ให้บริการโมเดลนี้แก่บัญชีของคุณ เลือกโมเดลอื่น แล้วส่งข้อความอีกครั้ง",
   "error.provider.opencodeToolFormatRefused":
     "โมเดลนี้อ่านรูปแบบอินพุตของเครื่องมือจากแอปหนึ่งของคุณไม่ได้ เอเจนต์นี้จึงไม่ได้ตอบ เลือกโมเดลอื่น หรือปิดทีละแอปใน มาร์เก็ตเพลส → แอป แล้วส่งข้อความอีกครั้ง เครื่องมือนี้อาจมาจากเซิร์ฟเวอร์ MCP ในการตั้งค่า OpenCode ของคุณเองด้วย",
@@ -476,6 +479,8 @@ export const messages = {
   "error.provider.antigravityConnectionLost": "Gemini ขาดการเชื่อมต่อกับเอเจนต์และหยุดทำงาน ส่งข้อความเพื่อดำเนินการต่อ",
   "error.provider.grokConnectionFailed": "Grok เชื่อมต่อบริการไม่ได้ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต แล้วส่งข้อความอีกครั้ง",
   "error.provider.grokRefused": "โมเดล Grok ปฏิเสธคำขอนี้ เปลี่ยนคำขอ หรือเลือกโมเดลอื่นให้เอเจนต์นี้ แล้วลองอีกครั้ง\n{detail}",
+  "error.provider.grokRequestRefused":
+    "ผู้ให้บริการโมเดลปฏิเสธแชทนี้ OpenBot เริ่มเซสชัน Grok ใหม่พร้อมประวัติแชทแล้ว หากข้อผิดพลาดนี้แสดงอีก ให้ส่งข้อความในเธรดใหม่ หรือเลือกโมเดลอื่น\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     '{provider} ใช้เครื่องมือของเอเจนต์นี้บนเอนจินรุ่นเก่าไม่ได้ แก้ไขเอเจนต์ ACP ที่กำหนดเองนี้ เพิ่ม "--agent-engine=v3" ที่ท้ายอาร์กิวเมนต์ แล้วส่งข้อความอีกครั้ง ต้องใช้ Kiro CLI 2.36 ขึ้นไป',
   "error.provider.antigravityRemoteWindowsSignIn":

@@ -3,6 +3,8 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "Las solicitudes y respuestas pasan por OpenBot. OpenBot no las almacena.",
+  "mobile.server.incomingMcp.action.apps": "Usar apps conectadas de los agentes",
+  "mobile.server.incomingMcp.short.apps": "Apps",
   "mobile.server.drawer.local": "Local",
   "mobile.server.remoteDesktop.title": "Controlar ordenador",
   "mobile.server.remoteDesktop.unlockPrompt": "Desbloquea para controlar el ordenador",

@@ -17,6 +17,8 @@ import { isMissingFileError } from "../backend/file-errors";
 import { type PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "./preference-file";
 import { readThemePalettes, watchThemePalettes } from "./theme-palette-files";
 
+export const APPEARANCE_PREFERENCE_FILE = "openbot-appearance-preference-v1.json";
+
 type StoredAppearancePreference = Pick<
   AppAppearancePreference,
   | "appearance"

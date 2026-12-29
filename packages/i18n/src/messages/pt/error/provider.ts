@@ -336,6 +336,8 @@ export const messages = {
     "O OpenCode Go recusou a solicitação. Uma nova chave de API não resolve isso. Seu plano do OpenCode Go pode não estar ativo, ou o OpenCode Go pode bloquear sua rede: alguns serviços bloqueiam VPNs, proxies ou alguns países. Verifique se o seu plano está ativo no OpenCode Console ou desative a VPN e tente novamente. Você também pode escolher outro modelo.",
   "error.provider.opencodeGoRefusalReason":
     "O OpenCode Go recusou a solicitação. Verifique seu plano e sua chave de API no OpenCode Console ou escolha outro modelo.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "O OpenCode não conseguiu renovar agora o login da sua conta do OpenCode. Envie sua mensagem novamente em instantes. Se o erro continuar, verifique a conexão com a internet do computador que executa o agente.",
   "error.provider.opencodeServiceFailure":
     "O OpenCode não conseguiu concluir este turno porque o serviço local dele falhou. Tente novamente. Se o erro continuar, reconecte o OpenCode em Configurações.",
   "error.provider.opencodeStorageFailure":
@@ -405,6 +407,8 @@ export const messages = {
     "Esta conversa encheu a janela de contexto do modelo, então o modelo ficou sem espaço para responder. Compacte o contexto ou inicie uma nova conversa e envie sua mensagem de novo.",
   "error.provider.opencodeReasoningOverlap":
     "O OpenCode não conseguiu ler o raciocínio deste modelo com este esforço. Selecione um esforço menor ou outro modelo e envie sua mensagem de novo.",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "Este modelo não funciona por meio deste provedor. Escolha outro modelo e envie sua mensagem de novo.\n{detail}",
   "error.provider.opencodeModelNotServed":
     "O provedor do modelo não oferece este modelo para a sua conta agora. Escolha outro modelo e envie sua mensagem de novo.",
   "error.provider.opencodeToolFormatRefused":
@@ -540,6 +544,8 @@ export const messages = {
     "O Grok não consegue se conectar ao serviço dele. Verifique sua conexão com a internet e envie a mensagem novamente.",
   "error.provider.grokRefused":
     "O modelo do Grok recusou esta solicitação. Altere a solicitação ou escolha outro modelo para este agente e tente novamente.\n{detail}",
+  "error.provider.grokRequestRefused":
+    "O provedor do modelo recusou este chat. O OpenBot iniciou uma nova sessão do Grok com o histórico do chat. Se este erro aparecer de novo, envie sua mensagem em um novo tópico ou escolha outro modelo.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     '{provider} não consegue usar as ferramentas deste agente no mecanismo antigo. Edite este agente ACP personalizado, adicione "--agent-engine=v3" ao final de Argumentos e envie a mensagem novamente. Você precisa do Kiro CLI 2.36 ou posterior.',
   "error.provider.antigravityRemoteWindowsSignIn":

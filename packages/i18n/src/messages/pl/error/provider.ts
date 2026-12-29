@@ -327,6 +327,8 @@ export const messages = {
     "OpenCode Go odrzucił żądanie. Nowy klucz API tego nie naprawi. Twój plan OpenCode Go może być nieaktywny albo OpenCode Go może blokować Twoją sieć: niektóre usługi blokują VPN, serwery proxy lub niektóre kraje. Sprawdź w OpenCode Console, czy plan jest aktywny, albo wyłącz VPN, a potem spróbuj ponownie. Możesz też wybrać inny model.",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go odrzucił żądanie. Sprawdź swój plan i klucz API w OpenCode Console albo wybierz inny model.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "OpenCode nie mógł teraz odnowić logowania do Twojego konta OpenCode. Za chwilę wyślij wiadomość ponownie. Jeśli błąd się powtarza, sprawdź połączenie internetowe komputera, na którym działa agent.",
   "error.provider.opencodeServiceFailure":
     "OpenCode nie ukończył tej tury, ponieważ jego lokalna usługa uległa awarii. Spróbuj ponownie. Jeśli błąd się powtarza, połącz ponownie OpenCode w Ustawieniach.",
   "error.provider.opencodeStorageFailure":
@@ -400,6 +402,8 @@ export const messages = {
     "Ten czat wypełnił okno kontekstu modelu, więc model nie miał już miejsca na odpowiedź. Skompaktuj kontekst lub rozpocznij nowy czat, a potem wyślij wiadomość ponownie.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode nie mógł odczytać rozumowania tego modelu przy tym poziomie wysiłku. Wybierz niższy wysiłek lub inny model, a potem wyślij wiadomość ponownie.",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "Ten model nie działa przez tego dostawcę. Wybierz inny model, a potem wyślij wiadomość ponownie.\n{detail}",
   "error.provider.opencodeModelNotServed":
     "Dostawca modelu nie udostępnia teraz tego modelu Twojemu kontu. Wybierz inny model, a następnie wyślij wiadomość ponownie.",
   "error.provider.opencodeToolFormatRefused":
@@ -534,6 +538,8 @@ export const messages = {
     "Grok nie może połączyć się ze swoją usługą. Sprawdź połączenie z internetem, a potem wyślij wiadomość ponownie.",
   "error.provider.grokRefused":
     "Model Grok odmówił wykonania tej prośby. Zmień prośbę albo wybierz inny model dla tego agenta, a potem spróbuj ponownie.\n{detail}",
+  "error.provider.grokRequestRefused":
+    "Dostawca modelu odrzucił ten czat. OpenBot rozpoczął nową sesję Grok z historią czatu. Jeśli ten błąd pojawi się ponownie, wyślij wiadomość w nowym wątku albo wybierz inny model.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     "{provider} nie może używać narzędzi tego agenta w starszym silniku. Edytuj tego własnego agenta ACP, dodaj „--agent-engine=v3” na końcu Argumentów i wyślij wiadomość ponownie. Potrzebujesz Kiro CLI 2.36 lub nowszego.",
   "error.provider.antigravityRemoteWindowsSignIn":

@@ -3,6 +3,8 @@ import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
   "mobile.server.incomingMcp.relayHint": "요청과 응답은 OpenBot을 거칩니다. OpenBot은 이를 저장하지 않습니다.",
+  "mobile.server.incomingMcp.action.apps": "에이전트의 연결된 앱 사용",
+  "mobile.server.incomingMcp.short.apps": "앱",
   "mobile.server.drawer.local": "로컬",
   "mobile.server.remoteDesktop.title": "컴퓨터 제어",
   "mobile.server.remoteDesktop.unlockPrompt": "컴퓨터를 제어하려면 잠금 해제",

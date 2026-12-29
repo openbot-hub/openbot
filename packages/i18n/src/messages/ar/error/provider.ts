@@ -310,6 +310,8 @@ export const messages = {
     "رفض OpenCode Go الطلب. لا يحل مفتاح API جديد هذه المشكلة. قد لا تكون خطة OpenCode Go نشطة، أو قد يحظر OpenCode Go شبكتك: بعض الخدمات تحظر شبكات VPN أو الخوادم الوكيلة أو بعض البلدان. تأكد من أن خطتك نشطة في OpenCode Console، أو أوقف VPN، ثم حاول مرة أخرى. يمكنك أيضًا اختيار نموذج آخر.",
   "error.provider.opencodeGoRefusalReason":
     "رفض OpenCode Go الطلب. تحقق من خطتك ومفتاح API في OpenCode Console، أو اختر نموذجًا آخر.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "تعذّر على OpenCode تجديد تسجيل الدخول إلى حسابك في OpenCode الآن. أرسل رسالتك مرة أخرى بعد قليل. إذا استمر الخطأ، فتحقق من اتصال الإنترنت في الكمبيوتر الذي يشغّل الوكيل.",
   "error.provider.opencodeServiceFailure":
     "تعذّر على OpenCode إكمال هذا الدور لأن خدمته المحلية فشلت. أعد المحاولة. إذا استمر الخطأ، أعد ربط OpenCode في الإعدادات.",
   "error.provider.opencodeStorageFailure":
@@ -386,6 +388,8 @@ export const messages = {
     "ملأت هذه الدردشة نافذة سياق النموذج، فلم يبقَ للنموذج مكان للرد. اضغط السياق أو ابدأ دردشة جديدة، ثم أرسل رسالتك مرة أخرى.",
   "error.provider.opencodeReasoningOverlap":
     "تعذّر على OpenCode قراءة تفكير هذا النموذج بهذا المستوى من الجهد. اختر جهدًا أقل أو نموذجًا آخر، ثم أرسل رسالتك مرة أخرى.",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "لا يعمل هذا النموذج عبر هذا المزوّد. اختر نموذجًا آخر، ثم أرسل رسالتك مرة أخرى.\n{detail}",
   "error.provider.opencodeModelNotServed":
     "لا يوفّر مزوّد النموذج هذا النموذج لحسابك الآن. اختر نموذجًا آخر، ثم أرسل رسالتك مرة أخرى.",
   "error.provider.opencodeToolFormatRefused":
@@ -512,6 +516,8 @@ export const messages = {
     "لا يستطيع Grok الاتصال بخدمته. تحقق من اتصالك بالإنترنت، ثم أرسل الرسالة مرة أخرى.",
   "error.provider.grokRefused":
     "رفض نموذج Grok هذا الطلب. غيّر الطلب، أو اختر نموذجًا آخر لهذا الوكيل، ثم حاول مرة أخرى.\n{detail}",
+  "error.provider.grokRequestRefused":
+    "رفض مزوّد النموذج هذه الدردشة. بدأ OpenBot جلسة Grok جديدة بسجل الدردشة. إذا ظهر هذا الخطأ مرة أخرى، فأرسل رسالتك في سلسلة جديدة، أو اختر نموذجًا آخر.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     'لا يمكن لـ {provider} استخدام أدوات هذا الوكيل في محركه الأقدم. عدّل وكيل ACP المخصص هذا، وأضف "--agent-engine=v3" في نهاية الوسائط، ثم أرسل الرسالة مرة أخرى. يتطلب هذا Kiro CLI 2.36 أو أحدث.',
   "error.provider.antigravityRemoteWindowsSignIn":

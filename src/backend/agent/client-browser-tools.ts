@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { BrowserJsonValue } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
 import {
   CLIENT_BROWSER_FAILURE_CODES,
@@ -9,7 +10,7 @@ import {
   type ClientBrowserTarget,
   type ClientTab,
 } from "@openbot/contracts/team-protocol/client-browser-v1";
-import { redactText } from "@openbot/logging";
+import { redactSecretsKeepingUnscanned, redactText } from "@openbot/logging";
 import { Effect, Schema } from "effect";
 import { type BrowserStepOutcome, runBrowserScript } from "../browser-script";
 import {
@@ -18,7 +19,7 @@ import {
   type BrowserToolArguments,
   parseBrowserToolCall,
 } from "../browser-tools";
-import { boundedScriptValue } from "../model-text-limit";
+import { boundedScriptValue, capHeadTailText } from "../model-text-limit";
 import { type DynamicToolResult, isRecord } from "../protocol";
 import { rememberNewest } from "../remember-newest";
 
@@ -299,6 +300,30 @@ function toolResult(memberId: string, chrome: string, result: ClientBrowserResul
   ];
 }
 
+const CLIENT_SCRIPT_READ_VALUE_MAX_CHARS = 32_000;
+
+function redactScriptValue(value: BrowserJsonValue | undefined): BrowserJsonValue | undefined {
+  if (value === undefined || value === null || typeof value === "boolean" || typeof value === "number") return value;
+  if (typeof value === "string") return redactSecretsKeepingUnscanned(value);
+  if (Array.isArray(value)) return value.map((item) => redactScriptValue(item) ?? null);
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactScriptValue(item) ?? null]));
+}
+
+function boundedClientScriptValue(
+  value: BrowserJsonValue | undefined,
+  valueIsRead: boolean,
+): { value?: BrowserJsonValue; valueCut?: string } {
+  const redacted = redactScriptValue(value);
+  if (redacted === undefined) return {};
+  if (valueIsRead && typeof redacted === "string") {
+    if (redacted.length <= CLIENT_SCRIPT_READ_VALUE_MAX_CHARS) return { value: redacted };
+    return {
+      value: capHeadTailText(redacted, CLIENT_SCRIPT_READ_VALUE_MAX_CHARS),
+      valueCut: `[OpenBot cut this snapshot result from ${redacted.length} characters. Filter or extract only the needed fields inside run_script.]`,
+    };
+  }
+  return { value: redacted, ...boundedScriptValue(redacted) };
+}
 const READS_PAGE = new Set(["open", "navigate", "wait_for"]);
 const ACTS_ON_PAGE = new Set(["click", "type", "select_option", "press", "scroll"]);
 const SCRIPT_UNSUPPORTED =
@@ -371,8 +396,7 @@ const runChromeScript = Effect.fn("runChromeScript")(function* (
     tabId: args.tabId,
     status: run.status,
     steps: run.steps,
-    ...(run.value === undefined ? {} : { value: run.value }),
-    ...(valueIsRead ? {} : boundedScriptValue(run.value)),
+    ...boundedClientScriptValue(run.value, valueIsRead),
     ...(run.error === undefined ? {} : { error: redactText(run.error) }),
     ...(run.writeStatus === undefined ? {} : { writeStatus: run.writeStatus }),
     ...(run.possibleCommit === undefined ? {} : { possibleCommit: run.possibleCommit }),

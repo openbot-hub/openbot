@@ -158,6 +158,7 @@ const HIDDEN_FRAME_RETURN_MCP_SERVERS: readonly McpSignInServer[] = [
 
 const RELAY_RETURN_MCP_SERVERS: readonly McpSignInServer[] = [
   { resource: "https://mcp.tradingview.com/mcp", issuer: "https://www.tradingview.com" },
+  { resource: "https://mcp.nocfo.io", issuer: "https://login.nocfo.io" },
 ];
 
 function listsSignInServer(servers: readonly McpSignInServer[], resource: string, issuer: string | undefined): boolean {

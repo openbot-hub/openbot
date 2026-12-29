@@ -3133,6 +3133,13 @@ any other turn. No wake is planned and the chat shows no waiting row, so a repor
 command is not shown. A later turn with an answer in the agent's own chat plans the wake for it. The held command
 does not hold the next run in that session: a turn with no command of its own ends at its reply.
 
+An accepted `channel_result` is the complete result of a channel task. So the turn that posted it also ends while
+its command runs (`channelResultPosted`, #44434): 3 s after the `usage_update` of the next response, also when that
+response is blank, or after `ACP_QUIET_RUN_SETTLE_MS` with no response. The task completes and the agent that asked gets
+the result. The command runs on, and the report after it is a new turn, so it shows as a new message in the channel.
+A refused `channel_result`, or a message that joins the turn after the result, keeps the turn open. A channel turn that
+only writes its answer as text still waits for its command.
+
 The CLI sends no update while a command runs, also when the command prints. A turn that waits for a command
 thus ends as failed only after 4 hours with no update (`AcpFlavor.awaitedCommandStallMs`, the same time as
 the hold after a turn), and not at the open-step limit of 30 minutes (#41152). This applies only while each open
@@ -3745,7 +3752,10 @@ page, and the chat or the panel shows the Quote action of a chat selection over 
 quote shortcut in the page, adds the text as a quote of the page file, so the chip opens the page in
 the side panel. In the chat, full screen puts the frame's
 box in the top layer with the Popover API, so the frame does not load again; it exits before the app
-opens a dialog for the page. Only the renderer's allowlist of shortcuts (`chat-visual-shortcuts.ts`)
+opens a dialog for the page. The height that the page reports is the height of its root element. A
+popover or dialog that the user opens in the page is in the top layer, outside the root element, so
+the frame script measures it one time when it opens, and the frame is that high until it closes. It
+does not measure a box that opens with no click or key, such as a tooltip. Only the renderer's allowlist of shortcuts (`chat-visual-shortcuts.ts`)
 leaves the page, as a key event on the frame element. Mobile runs the
 page in its own react-native-webview `WebView` (`html-page-view.native.tsx`), in the chat at the agent's
 height with no touches, and on the preview screen. It gets the base styles and the app theme from

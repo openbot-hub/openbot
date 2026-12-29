@@ -906,7 +906,7 @@ refused erases nothing, and no thread can be made while the channel is deleted.
 | `channel_history` page | 24,000 characters (`HISTORY_PAGE_CHARACTERS`); a longer message is cut at 16,000 | `boundedHistoryPage` |
 | Handoff of an agent in the packet | 24,000 characters (`HANDOFF_INSTRUCTION_CHARACTERS`): 18,000 first and 6,000 last | `cutInstruction` |
 | Instruction of a task this task waits for | 500 characters (`DEPENDENCY_INSTRUCTION_CHARACTERS`) | `channel-history.ts` |
-| Compaction stops | after 2 compactions in a row that leave 70% or more; a `context_compaction_ineffective` notice. A session under 70% starts the count again. Not for a provider that reports usage only at turn end (`usageOnlyAtTurnEnd`, OpenCode) | `ContextCompaction` |
+| Compaction stops | after 2 compactions in a row that leave 70% or more; a `context_compaction_ineffective` notice. A session under 70% starts the count again. Not for a provider that reports usage only at turn end (`usageOnlyAtTurnEnd`, OpenCode). Pi reports the size after the first model call that follows a compaction | `ContextCompaction` |
 | Compaction stops after failures | after 2 compactions in a row that fail or time out; a `context_compaction_stopped` notice. A completed compaction or a session under 80% starts the count again | `ContextCompaction` |
 | New session after a refused compaction | one time for a message, when ChatGPT refuses (HTTP 403 or a `cyberPolicy` safety block) the compaction that Codex runs in the turn of that message. A `misalignmentPolicyViolation` stops the chat: no new session. The session stays when it refuses a compaction that OpenBot started | `TurnLifecycle` |
 | Retry notice | at the 3rd provider retry; at 50% or more, a compaction before the next turn | `TurnLifecycle` |
@@ -1050,8 +1050,10 @@ would hold the next messages and a provider change. A turn that answers a messag
 does a turn whose known origin is another open task. A known origin in another task that is no
 longer open also keeps the turn, unless a stopped message of the same agent waits behind it. A peer
 cannot end the work of an agent that they have no chat access to, or that left the channel. The
-clients show Cancel without a confirmation, once for each run, and only on a host that advertises
-`channel-task-cancel-v1`; a host rejects `cancel` from a peer without it. Restart recovery checks
+clients show Cancel once for each run, and only on a host that advertises `channel-task-cancel-v1`; a
+host rejects `cancel` from a peer without it. The desktop app and the web client always ask before a
+cancel. When other work of the run is open (`cancelEndsOtherChannelWork`), their dialog says that the
+whole request ends, and the phone app asks too. Restart recovery checks
 accepted provider work before retrying. Unknown outcomes require attention. Command, assignment, and
 result IDs prevent duplicate dispatch and visible results; external side effects do not have an
 exactly-once guarantee.

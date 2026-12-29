@@ -537,6 +537,47 @@ export const messages = {
   "settings.tab.computerUse.title": "Управление компьютером",
   "settings.tab.computerUse.description":
     "Разрешите агентам OpenBot на этом компьютере видеть его приложения и работать с ними. Агенты на другом сервере используют компьютер этого сервера.",
+  "settings.tab.glide.description": "Выберите, как Glide запускается, отвечает и планирует на этом компьютере.",
+  "settings.glide.permissions.title": "Разрешения",
+  "settings.glide.permissions.description":
+    "Glide использует их, чтобы видеть экран, управлять приложениями и слышать вас.",
+  "settings.glide.microphone.title": "Микрофон",
+  "settings.glide.microphone.description": "Glide слышит ваши голосовые запросы.",
+  "settings.glide.start.title": "Когда Glide открывается",
+  "settings.glide.talkKey.title": "Клавиша «нажми и говори»",
+  "settings.glide.talkKey.description":
+    "В режиме «Нажмите, чтобы говорить» удерживайте клавишу в любом приложении, пока Glide открыт на Mac и Windows, или когда окно Glide активно на Linux. Отпустите её, чтобы отправить запрос.",
+  "settings.glide.start.input.title": "Режим ввода",
+  "settings.glide.start.input.description":
+    "В режиме ввода текста микрофон остаётся выключенным. В режиме «Нажмите, чтобы говорить» на Mac и Windows удерживайте сочетание клавиш Glide в любом приложении, чтобы говорить.",
+  "settings.glide.start.screen.title": "Показать экран",
+  "settings.glide.start.screen.description":
+    "Glide сразу после открытия видит экран и управляет им. Он не спрашивает каждый раз.",
+  "settings.glide.reply.title": "Ответы на экране",
+  "settings.glide.replySize.title": "Размер текста",
+  "settings.glide.replySize.description": "Glide использует этот размер, если модель не выбрала свой.",
+  "settings.glide.replySize.small": "Маленький",
+  "settings.glide.replySize.medium": "Средний",
+  "settings.glide.replySize.large": "Большой",
+  "settings.glide.replySize.huge": "Очень большой",
+  "settings.glide.replyColor.title": "Цвет текста",
+  "settings.glide.replyColor.description": "Glide использует этот цвет, если модель не выбрала свой.",
+  "settings.glide.replyColor.automatic": "Автоматически",
+  "settings.glide.replyColor.white": "Белый",
+  "settings.glide.replyColor.yellow": "Жёлтый",
+  "settings.glide.replyColor.blue": "Синий",
+  "settings.glide.replyColor.green": "Зелёный",
+  "settings.glide.replyColor.orange": "Оранжевый",
+  "settings.glide.replyColor.pink": "Розовый",
+  "settings.glide.speakReplies.title": "Озвучивать ответы",
+  "settings.glide.speakReplies.description":
+    "Читает короткие ответы Glide вслух и останавливается, когда вы начинаете говорить.",
+  "settings.glide.choice.title": "Настройки модели",
+  "settings.glide.model.title": "Модель",
+  "settings.glide.model.description": "Glide использует модель на активном сервере. Агент чата не нужен.",
+  "settings.glide.model.automatic": "Автоматически",
+  "settings.glide.fastMode.title": "Быстрый режим",
+  "settings.glide.fastMode.description": "Модель отвечает раньше и расходует больше лимита вашего плана.",
   "settings.tab.profile.title": "Профиль",
   "settings.tab.profile.description": "Настройте, как вы выглядите в OpenBot.",
   "settings.tab.mobileConnect.title": "Mobile Connect",
@@ -984,6 +1025,9 @@ export const messages = {
   "settings.voice.language.parakeetEnglish":
     "Parakeet Unified распознаёт только английский. При автоматическом выборе используется Parakeet TDT ({automaticSize}). Для китайского и кантонского — Qwen3-ASR ({chineseSize}), который сам определяет язык. Для других языков — Whisper large-v3 turbo ({size}). Обе модели показывают текст только после остановки.",
   "settings.voice.language.automatic": "Автоматически",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot определяет на этом компьютере, когда вы закончили говорить. Он может отправить ваши слова до конца указанной ниже паузы.",
   "settings.voice.pause.title": "Пауза перед отправкой",
   "settings.voice.pause.description":
     "В голосовом разговоре OpenBot отправляет ваши слова, когда вы молчите столько времени. Выберите паузу длиннее, если говорите медленно или останавливаетесь подумать. Живой голос Codex и Gemini сам находит конец.",
@@ -1134,6 +1178,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "Здесь пока нет модели, которая хорошо знает эти языки: {languages}.",
   "settings.voice.model.gradeHelp":
     "Оценки — это прогноз OpenBot, насколько хорошо модель знает каждый из ваших языков, от A (лучше всего) до C. При 3 и более языках в строке показана самая низкая оценка. Прочерк означает, что модель не поддерживает язык.",
+  "settings.voice.model.tinyasr.description":
+    "Самый быстрый. Небольшая загрузка на язык, 65 языков. Определяет язык речи сам, или вы можете выбрать его вручную.",
   "settings.voice.model.parakeetUltra.description":
     "Меньше ошибок, чем у Parakeet TDT, на тех же 25 европейских языках. Сама определяет язык речи.",
   "settings.voice.model.qwen.description":
@@ -1148,6 +1194,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open распознаёт только тайский. Чтобы задать язык, используйте Whisper, Cohere или ElevenLabs.",
   "settings.voice.languages.title": "Предпочтительные языки",
+  "settings.voice.languages.tinyasrDescription":
+    "Выберите языки, на которых вы говорите. TinyASR устанавливает английский и небольшой пакет для каждого выбранного языка и определяет их автоматически.",
   "settings.voice.languages.description":
     "Модели, которые хорошо знают эти языки, показываются первыми как рекомендуемые. Живой голос Codex тоже ожидает услышать эти языки.",
   "settings.voice.languages.edit": "Изменить предпочтительные языки",

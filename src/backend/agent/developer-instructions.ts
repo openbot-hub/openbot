@@ -116,6 +116,7 @@ function computerUseNotReadyRule(serverHost: boolean): string {
 }
 
 const MCP_TASK_RULE = `Computer Use is not available in this task (no MCP apps or ${COMPUTER_USE_MCP_SERVER_NAME} tools); do not search for them—tell the user to ask in your own chat.`;
+const MCP_TASK_APPS_RULE = `Computer Use is not available in this task (no ${COMPUTER_USE_MCP_SERVER_NAME} tools); do not search for them—tell the user to ask in your own chat.`;
 
 const ROUTINE_SIGN_IN_RULE =
   "In a routine run, first check saved logins with openbot_browser.list_logins and use submit_secret(loginId); do not call request_takeover or submit_secret without loginId—report sign-in needed instead.";
@@ -175,7 +176,7 @@ function computerUseStateLine(
   options: DeveloperInstructionOptions,
   platform: NodeJS.Platform,
 ): string {
-  if (options.mcpTask) return MCP_TASK_RULE;
+  if (options.mcpTask) return options.mcpTaskApps ? MCP_TASK_APPS_RULE : MCP_TASK_RULE;
   if (agentComputerUseEnabled(agent) && options.computerUseNotReady)
     return computerUseNotReadyRule(options.serverHost === true);
   if (agentComputerUseEnabled(agent)) return computerUseStub(agent, options, platform);
@@ -276,6 +277,7 @@ export interface DeveloperInstructionOptions {
   sectionTeammates?: SectionTeammates | null;
   computerUseNotReady?: boolean;
   mcpTask?: boolean;
+  mcpTaskApps?: boolean;
   sideThread?: boolean;
   reactionsRefused?: boolean;
   homeSkills?: readonly HomeSkill[];

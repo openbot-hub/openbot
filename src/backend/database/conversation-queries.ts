@@ -39,7 +39,6 @@ import {
   type MessageSearchPlan,
   normalizeSearchQuery,
   runMessageSearch,
-  SIDE_THREAD_EXCLUSION,
   searchTermCanUseIndex,
 } from "./conversation-message-search";
 import type { DatabaseCore } from "./database-core";
@@ -84,6 +83,26 @@ interface ThreadExtent {
 
 const THREAD_EXTENT_CACHE_LIMIT = 256;
 const LATEST_REPLY_CACHE_LIMIT = 1_024;
+const RECOVERY_MESSAGE_FILTER_SQL = `(
+  message.status = 'streaming'
+  OR message.message_json GLOB '*"questionPrompt"*'
+  OR message.message_json GLOB '*"nearPayment"*'
+  OR message.message_json GLOB '*"subagents"*'
+)
+AND (
+  message.status = 'streaming'
+  OR message.message_json GLOB '*"questionPrompt"*'
+     AND json_type(message.message_json, '$.questionPrompt.resolution') = 'null'
+     AND json_type(message.message_json, '$.questionPrompt') = 'object'
+  OR message.message_json GLOB '*"nearPayment"*'
+     AND json_extract(message.message_json, '$.nearPayment.state') = 'sending'
+  OR message.message_json GLOB '*"subagents"*'
+     AND json_extract(message.message_json, '$.itemType') = 'subagents'
+     AND EXISTS (
+       SELECT 1 FROM json_each(message.message_json, '$.subagents')
+       WHERE json_extract(value, '$.status') = 'running'
+     )
+)`;
 
 export class ConversationQueries {
   readonly #core: DatabaseCore;
@@ -345,6 +364,25 @@ export class ConversationQueries {
     )) {
       const threadId = requiredStringColumn(row, "thread_id");
       turns.set(threadId, [...(turns.get(threadId) ?? []), requiredStringColumn(row, "turn_id")]);
+    }
+    return turns;
+  }
+
+  readActiveThreadTurns(): Map<string, { agentId: string; activeTurnId: string }> {
+    const turns = new Map<string, { agentId: string; activeTurnId: string }>();
+    for (const row of databaseRows(
+      this.#core
+        .statement(
+          "SELECT thread_id, agent_id, active_turn_id FROM projection_threads WHERE active_turn_id IS NOT NULL",
+        )
+        .all(),
+    )) {
+      const activeTurnId = optionalStringColumn(row, "active_turn_id");
+      if (activeTurnId === null) continue;
+      turns.set(requiredStringColumn(row, "thread_id"), {
+        agentId: requiredStringColumn(row, "agent_id"),
+        activeTurnId,
+      });
     }
     return turns;
   }
@@ -623,35 +661,44 @@ export class ConversationQueries {
     ).flatMap((row) => decodeConversationMessageJson(requiredStringColumn(row, "message_json")));
   }
 
+  readAllConversationRecoveryMessages(): Map<string, { agentId: string; messages: ConversationMessage[] }> {
+    const byThread = new Map<string, { agentId: string; messages: ConversationMessage[] }>();
+    const rows = databaseRows(
+      this.#core
+        .statement(
+          `SELECT message.thread_id, owner.agent_id, message.message_json, message.status
+           FROM projection_thread_messages AS message INDEXED BY thread_messages_recovery
+           JOIN projection_threads AS owner ON owner.thread_id = message.thread_id
+           WHERE ${RECOVERY_MESSAGE_FILTER_SQL}
+           ORDER BY message.thread_id, message.created_at, message.ordinal, message.message_id`,
+        )
+        .all(),
+    );
+    for (const row of rows) {
+      const decoded = decodeConversationMessageJson(requiredStringColumn(row, "message_json"), row.status);
+      if (decoded.length === 0) continue;
+      const threadId = requiredStringColumn(row, "thread_id");
+      const agentId = requiredStringColumn(row, "agent_id");
+      let entry = byThread.get(threadId);
+      if (!entry) {
+        entry = { agentId, messages: [] };
+        byThread.set(threadId, entry);
+      }
+      entry.messages.push(...decoded);
+    }
+    return byThread;
+  }
+
   readConversationRecoveryMessages(agentId: string, threadId: string | null): ConversationMessage[] {
     if (!threadId) return [];
     const rows = databaseRows(
       this.#core
         .statement(
-          `SELECT message_json, status FROM projection_thread_messages INDEXED BY thread_messages_recovery
-           WHERE thread_id = ?
-             AND EXISTS (SELECT 1 FROM projection_threads AS owner WHERE owner.thread_id = projection_thread_messages.thread_id AND owner.agent_id = ?)
-             AND (
-               status = 'streaming'
-               OR message_json GLOB '*"questionPrompt"*'
-               OR message_json GLOB '*"nearPayment"*'
-               OR message_json GLOB '*"subagents"*'
-             )
-             AND (
-               status = 'streaming'
-               OR message_json GLOB '*"questionPrompt"*'
-                  AND json_type(message_json, '$.questionPrompt.resolution') = 'null'
-                  AND json_type(message_json, '$.questionPrompt') = 'object'
-               OR message_json GLOB '*"nearPayment"*'
-                  AND json_extract(message_json, '$.nearPayment.state') = 'sending'
-               OR message_json GLOB '*"subagents"*'
-                  AND json_extract(message_json, '$.itemType') = 'subagents'
-                  AND EXISTS (
-                    SELECT 1 FROM json_each(message_json, '$.subagents')
-                    WHERE json_extract(value, '$.status') = 'running'
-                  )
-             )
-           ORDER BY created_at, ordinal, message_id`,
+          `SELECT message.message_json, message.status FROM projection_thread_messages AS message INDEXED BY thread_messages_recovery
+           WHERE message.thread_id = ?
+             AND EXISTS (SELECT 1 FROM projection_threads AS owner WHERE owner.thread_id = message.thread_id AND owner.agent_id = ?)
+             AND ${RECOVERY_MESSAGE_FILTER_SQL}
+           ORDER BY message.created_at, message.ordinal, message.message_id`,
         )
         .all(threadId, agentId),
     );
@@ -915,38 +962,53 @@ export class ConversationQueries {
       : "";
     const exclusion = agentExclusion(excludedAgentIds);
     const parameters = [...(normalized ? [`%${escapeLike(normalized)}%`] : []), ...exclusion.parameters];
-    const rows = databaseRows(
-      this.#core.connection
-        .prepare(
-          `SELECT thread.agent_id, message.message_id, attachment.created_at, attachment.metadata_json
-           FROM projection_attachments attachment
-           JOIN projection_threads thread ON thread.thread_id = ${threadId}
-           JOIN projection_thread_messages message
-             ON message.thread_id = thread.thread_id AND message.message_id = ${messageId}
-           WHERE attachment.owner_kind = 'thread-message'
-             AND instr(attachment.owner_id, ':') > 1
-             AND COALESCE(json_extract(message.message_json, '$.delivery.status'), '') NOT IN ('queued', 'cancelled')
-             ${nameFilter}
-             ${exclusion.sql}
-             ${SIDE_THREAD_EXCLUSION}
-           ORDER BY attachment.created_at DESC, attachment.attachment_id DESC
-           LIMIT ? OFFSET ?`,
-        )
-        .all(...parameters, limit + 1, offset),
+    const candidates = this.#core.statement(
+      `SELECT thread.agent_id, thread.thread_id, ${messageId} AS message_id,
+              attachment.created_at, attachment.metadata_json
+       FROM projection_attachments attachment
+       JOIN projection_threads thread ON thread.thread_id = ${threadId}
+       WHERE attachment.owner_kind = 'thread-message'
+         AND instr(attachment.owner_id, ':') > 1
+         ${nameFilter}
+         ${exclusion.sql}
+         AND thread.thread_id NOT IN (SELECT thread_id FROM projection_channel_contexts)
+         AND thread.thread_id NOT IN (SELECT thread_id FROM projection_agent_threads)
+       ORDER BY attachment.created_at DESC, attachment.attachment_id DESC`,
     );
-    const hasMore = rows.length > limit;
-    const results = rows.slice(0, limit).flatMap((row): ConversationFileSearchResult[] => {
-      const attachment = JSON.parse(requiredStringColumn(row, "metadata_json"));
-      if (!isAttachmentSummary(attachment)) return [];
-      return [
-        {
+    const verifyMessage = this.#core.statement(
+      `SELECT 1 AS found FROM projection_thread_messages
+       WHERE thread_id = ? AND message_id = ?
+         AND COALESCE(json_extract(message_json, '$.delivery.status'), '') NOT IN ('queued', 'cancelled')`,
+    );
+    const results: ConversationFileSearchResult[] = [];
+    let matched = 0;
+    let hasMore = false;
+    const iterator = candidates.iterate(...parameters);
+    try {
+      for (const value of iterator) {
+        const row = databaseRow(value);
+        if (!row) continue;
+        const rowThreadId = requiredStringColumn(row, "thread_id");
+        const rowMessageId = requiredStringColumn(row, "message_id");
+        if (!verifyMessage.get(rowThreadId, rowMessageId)) continue;
+        matched += 1;
+        if (matched <= offset) continue;
+        if (matched > offset + limit) {
+          hasMore = true;
+          break;
+        }
+        const attachment = JSON.parse(requiredStringColumn(row, "metadata_json"));
+        if (!isAttachmentSummary(attachment)) continue;
+        results.push({
           agentId: requiredStringColumn(row, "agent_id"),
-          messageId: shortMessageId(requiredStringColumn(row, "message_id")),
+          messageId: shortMessageId(rowMessageId),
           createdAt: requiredStringColumn(row, "created_at"),
           attachment,
-        },
-      ];
-    });
+        });
+      }
+    } finally {
+      iterator.return?.();
+    }
     return { results, nextCursor: hasMore ? encodeSearchCursor(offset + limit) : null };
   }
 

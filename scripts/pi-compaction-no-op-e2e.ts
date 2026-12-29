@@ -35,6 +35,7 @@ const SUMMED_TOKENS = 1_500_000;
 const FULL_TOKENS = 900_000;
 const TOKENS_BEFORE_COMPACTION = 150_000;
 const TOKENS_AFTER_REPLY = 40_000;
+const LONG_TURN_ENDS = [850_000, 910_000, 970_000];
 const SUMMARY_NEEDS_TOOLS =
   'Turn prefix summarization failed: 400 {"error":{"message":"The toolcall model requires a non-empty \'tools\' array; it can only respond with a tool choice.","code":400,"metadata":{"provider_name":"ScaleDown"}}}';
 const SUMMARY_NEEDS_CREDIT =
@@ -92,6 +93,10 @@ class PiStandIn extends AgentStandIn {
       : super.request(method, params, decoder, timeoutMs);
   }
 
+  releaseIdleThreads() {
+    return this.real.releaseIdleThreads?.() ?? Effect.void;
+  }
+
   promptCacheTtlMs(externalThreadId: string) {
     return this.real.promptCacheTtlMs?.(externalThreadId) ?? null;
   }
@@ -123,6 +128,7 @@ const report: {
   >;
   refusedSummaries?: Record<string, { status: string; messages: string[] }>;
   piCompactsItself?: Record<string, { status: string | null; beforeTokens: number | null; usedTokens: number | null }>;
+  longTurns?: Record<string, { compactions: number; notices: number }>;
   endedSignIn?: { hold: string; statusAfterSignIn: string; holdAfterSignIn: string | null };
   passed: boolean;
   failures: string[];
@@ -211,6 +217,47 @@ async function compactByHand(agentId: string, previous: string | null): Promise<
     return current && current.id !== previous && current.status !== "running" ? current : null;
   });
   return compaction.status;
+}
+
+async function longTurnsAfterCompactions() {
+  report.longTurns = {};
+  const cases = [
+    { name: "Shrinks", first: TOKENS_AFTER_REPLY, ends: LONG_TURN_ENDS, releases: false, compactions: 3, notices: 0 },
+    { name: "Released", first: TOKENS_AFTER_REPLY, ends: LONG_TURN_ENDS, releases: true, compactions: 3, notices: 0 },
+    { name: "Stays-full", first: null, ends: LONG_TURN_ENDS, releases: false, compactions: 2, notices: 1 },
+    {
+      name: "Pi-compacts",
+      first: FULL_TOKENS,
+      ends: ["unknown", "unknown"],
+      releases: true,
+      compactions: 0,
+      notices: 0,
+    },
+  ];
+  for (const { name, first, ends, releases, compactions, notices } of cases) {
+    setContextTokens(TOKENS_AFTER_REPLY);
+    const { id } = await createAgent(name);
+    const compactsBefore = await logged("compact");
+    for (const endTokens of ends) {
+      if (releases) for (const client of clients) await runCauseEffect(client.releaseIdleThreads());
+      writeFileSync(join(root, "long-turn"), `${first ?? endTokens},${endTokens}`);
+      const prompts = await logged("prompt");
+      await runCauseEffect(agents.sendMessage({ agentId: id, text: `Long turn to ${endTokens}.` }));
+      await waitForProvider("the long turn to start", async () => (await logged("prompt")) > prompts);
+      await waitForProvider(
+        "the long turn to end",
+        () => isIdle(agents, id) && contextState(id)?.compaction?.status !== "running",
+      );
+    }
+    await rm(join(root, "long-turn"));
+    const seen = {
+      compactions: (await logged("compact")) - compactsBefore,
+      notices: errors.filter((error) => error.agentId === id && error.code === "context_compaction_ineffective").length,
+    };
+    report.longTurns[name] = seen;
+    if (seen.compactions !== compactions || seen.notices !== notices)
+      report.failures.push(`Long turns (${name}) gave ${JSON.stringify(seen)}.`);
+  }
 }
 
 async function signInEndsWithPendingCompaction() {
@@ -417,6 +464,7 @@ try {
 
   await rm(join(root, "compacts-itself"), { force: true });
   await rm(join(root, "compact-fails"), { force: true });
+  await longTurnsAfterCompactions();
   await signInEndsWithPendingCompaction();
 
   report.passed = report.failures.length === 0;

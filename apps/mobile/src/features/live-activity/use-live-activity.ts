@@ -27,6 +27,7 @@ import {
 } from "@openbot/team-client/live-activity-props";
 import { encodeLiveActivityBytes } from "@openbot/team-client/live-activity-seal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppState } from "react-native";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { shownReplyNotifications } from "@/features/push-notifications/use-notification-taps";
@@ -53,10 +54,12 @@ import { agentLiveActivity } from "./agent-live-activity";
 import type { AgentLiveActivityNative } from "./agent-live-activity.types";
 import {
   emptyLiveActivityDismissals,
+  flushLiveActivityDismissals,
   type LiveActivityDismissals,
   type LiveActivityFailure,
   type LiveActivityUnread,
   loadLiveActivityDismissals,
+  resetLiveActivityDismissals,
   sameLiveActivityFailure,
   saveLiveActivityDismissals,
   stillDismissedUnread,
@@ -176,17 +179,20 @@ export function useLiveActivity({
     return registrationQueue.current;
   }, []);
 
-  const dismissals = useRef<LiveActivityDismissals | null>(null);
+  const dismissals = useRef<LiveActivityDismissals>(emptyLiveActivityDismissals());
+  const dismissalsReady = useRef(false);
+  const pendingDismissalUpdates = useRef<Array<(current: LiveActivityDismissals) => LiveActivityDismissals>>([]);
   const shownFailures = useRef(new WeakMap<AgentLiveActivityProps, LiveActivityFailure>());
   const shownUnread = useRef(new WeakMap<AgentLiveActivityProps, LiveActivityUnread[]>());
-  const savedDismissals = useCallback(() => {
-    dismissals.current ??= loadLiveActivityDismissals();
-    return dismissals.current;
-  }, []);
-  const [unacknowledged, setUnacknowledged] = useState<readonly LiveActivityFailure[]>(() =>
-    live ? savedDismissals().dismissed : [],
-  );
-  const updateDismissals = useCallback((next: LiveActivityDismissals) => {
+  const savedDismissals = useCallback(() => dismissals.current, []);
+  const [unacknowledged, setUnacknowledged] = useState<readonly LiveActivityFailure[]>([]);
+  const mutateDismissals = useCallback((transform: (current: LiveActivityDismissals) => LiveActivityDismissals) => {
+    if (!dismissalsReady.current) {
+      pendingDismissalUpdates.current.push(transform);
+      return;
+    }
+    const next = transform(dismissals.current);
+    if (next === dismissals.current) return;
     dismissals.current = next;
     saveLiveActivityDismissals(next);
     setUnacknowledged(next.dismissed);
@@ -197,6 +203,45 @@ export function useLiveActivity({
       live.coordinator.resolveAction({ type: "dismiss-failure", ...failure });
     }
   }, [live, savedDismissals]);
+
+  useEffect(() => {
+    if (!live) return;
+    let cancelled = false;
+    void loadLiveActivityDismissals().then((loaded) => {
+      if (cancelled || disposed.current) return;
+      let current = loaded;
+      const queued = pendingDismissalUpdates.current;
+      pendingDismissalUpdates.current = [];
+      let changed = false;
+      for (const transform of queued) {
+        const next = transform(current);
+        if (next !== current) {
+          current = next;
+          changed = true;
+        }
+      }
+      dismissals.current = current;
+      dismissalsReady.current = true;
+      if (changed) saveLiveActivityDismissals(current);
+      setUnacknowledged(current.dismissed);
+      hideDismissedFailures();
+      applyUnreadRef.current();
+      publishRef.current();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [live, hideDismissedFailures]);
+
+  useEffect(() => {
+    if (!live) return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") flushLiveActivityDismissals();
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, [live]);
 
   const syncFor = useCallback(
     (native: AgentLiveActivityNative) => {
@@ -215,36 +260,41 @@ export function useLiveActivity({
           const shown = failure && startedAt !== null && !otherServerPushes ? { failure, startedAt } : null;
           const unread = props ? shownUnread.current.get(props) : undefined;
           const shownUnreadNow = unread && startedAt !== null ? { unread, startedAt } : null;
-          const saved = savedDismissals();
-          if (JSON.stringify([shown, shownUnreadNow]) === JSON.stringify([saved.shown, saved.shownUnread])) return;
-          updateDismissals({ ...saved, shown, shownUnread: shownUnreadNow });
+          mutateDismissals((saved) =>
+            JSON.stringify([shown, shownUnreadNow]) === JSON.stringify([saved.shown, saved.shownUnread])
+              ? saved
+              : { ...saved, shown, shownUnread: shownUnreadNow },
+          );
         },
         dismissed: (startedAt) => {
           if (disposed.current) return;
-          const saved = savedDismissals();
-          const swipedAt = (shownAt: number) =>
-            (startedAt === null || startedAt === shownAt) && Date.now() - shownAt < RESTART_AFTER_MS;
-          const shown = saved.shown;
-          const swiped = shown !== null && swipedAt(shown.startedAt);
-          const unread = saved.shownUnread;
-          const swipedUnread = unread !== null && swipedAt(unread.startedAt);
-          if (swiped || swipedUnread) {
+          const now = Date.now();
+          let swipedFailure = false;
+          mutateDismissals((saved) => {
+            const swipedAt = (shownAt: number) =>
+              (startedAt === null || startedAt === shownAt) && now - shownAt < RESTART_AFTER_MS;
+            const shown = saved.shown;
+            const swiped = shown !== null && swipedAt(shown.startedAt);
+            const unread = saved.shownUnread;
+            const swipedUnread = unread !== null && swipedAt(unread.startedAt);
+            if (!swiped && !swipedUnread) return saved;
+            swipedFailure = swiped;
             const known = swiped && saved.dismissed.some((failure) => sameLiveActivityFailure(failure, shown.failure));
-            updateDismissals({
+            return {
               ...saved,
               shown: swiped ? null : saved.shown,
               dismissed: swiped && !known ? [...saved.dismissed, shown.failure] : saved.dismissed,
               shownUnread: swipedUnread ? null : saved.shownUnread,
               dismissedUnread: swipedUnread ? unread.unread : saved.dismissedUnread,
-            });
-          }
-          if (swiped) hideDismissedFailures();
+            };
+          });
+          if (swipedFailure) hideDismissedFailures();
           void Promise.resolve().then(() => publishRef.current());
         },
       });
       return sync.current;
     },
-    [savedDismissals, updateDismissals, hideDismissedFailures],
+    [mutateDismissals, hideDismissedFailures],
   );
 
   const keptAvatars = useRef(0);
@@ -371,6 +421,7 @@ export function useLiveActivity({
       if (!hiddenServers) return;
       const phoneSecret = secretRef.current;
       if (!phoneSecret) return;
+      if (!dismissalsReady.current) return;
       if (!force && hostOwnsShownActivity()) return;
       const shownOrder = serverOrder.current.filter((serverId) => !hiddenServers.has(serverId));
       const presentation = live.coordinator.presentation(shownOrder);
@@ -407,7 +458,7 @@ export function useLiveActivity({
       const savedSwipes = savedDismissals();
       const dismissedUnread = stillDismissedUnread(savedSwipes.dismissedUnread, unreadNow);
       if (JSON.stringify(dismissedUnread) !== JSON.stringify(savedSwipes.dismissedUnread)) {
-        updateDismissals({ ...savedSwipes, dismissedUnread });
+        mutateDismissals((saved) => ({ ...saved, dismissedUnread }));
       }
       const cardShown = live.native.starter.getInstances().some((activity) => activity.isActive());
       if (presentation.mode === "message" && !cardShown && unreadAllDismissed(dismissedUnread, unreadNow)) {
@@ -464,7 +515,7 @@ export function useLiveActivity({
             );
             const notifiedUnread = withNotifiedUnread(known, current, new Set(notified.map((agent) => agent.id)));
             if (JSON.stringify(notifiedUnread) !== JSON.stringify(saved.notifiedUnread)) {
-              updateDismissals({ ...saved, notifiedUnread });
+              mutateDismissals((latest) => ({ ...latest, notifiedUnread }));
             }
             applyUnreadRef.current();
             publish(forced, true);
@@ -502,7 +553,7 @@ export function useLiveActivity({
         return bloubFile(colored, mood);
       }
     },
-    [live, liveState, syncFor, bloubFile, drawAwayFace, keepAvatars, savedDismissals, updateDismissals, unreadReplies],
+    [live, liveState, syncFor, bloubFile, drawAwayFace, keepAvatars, savedDismissals, mutateDismissals, unreadReplies],
   );
   publishRef.current = () => {
     if (!foregroundRef.current) publish();
@@ -601,15 +652,16 @@ export function useLiveActivity({
         .then(
           () => {
             if (disposed.current) return;
-            const saved = savedDismissals();
-            const dismissed = saved.dismissed.filter((other) => !sameLiveActivityFailure(other, failure));
-            updateDismissals({ ...saved, dismissed });
+            mutateDismissals((saved) => ({
+              ...saved,
+              dismissed: saved.dismissed.filter((other) => !sameLiveActivityFailure(other, failure)),
+            }));
           },
           () => undefined,
         )
         .finally(() => acknowledging.current.delete(key));
     }
-  }, [live, foreground, unacknowledged, servers, post, savedDismissals, updateDismissals]);
+  }, [live, foreground, unacknowledged, servers, post, mutateDismissals]);
 
   useEffect(() => {
     if (!live) return;
@@ -847,9 +899,10 @@ export function useLiveActivity({
   }, []);
   useEffect(() => {
     if (!live || foreground || !pushServerId) return;
-    const saved = savedDismissals();
-    if (saved.shown && saved.shown.failure.serverId !== pushServerId) updateDismissals({ ...saved, shown: null });
-  }, [live, foreground, pushServerId, savedDismissals, updateDismissals]);
+    mutateDismissals((saved) =>
+      saved.shown && saved.shown.failure.serverId !== pushServerId ? { ...saved, shown: null } : saved,
+    );
+  }, [live, foreground, pushServerId, mutateDismissals]);
   useEffect(() => {
     useLiveActivityHost.setState({ serverId: pushServerId, startedAt: pushServerId ? activityStartedAt : null });
     return () => useLiveActivityHost.setState({ serverId: null, startedAt: null });
@@ -975,7 +1028,7 @@ export function resetLiveActivity(): void {
     dismissed: ignore,
   }).show(null);
   native.removeSavedState?.();
-  saveLiveActivityDismissals(emptyLiveActivityDismissals());
+  resetLiveActivityDismissals();
 }
 
 function notifiesMainChat({ serverId, agentId, threadId }: OutsideTarget, agent: MobileAgent): boolean {

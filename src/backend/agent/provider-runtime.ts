@@ -25,7 +25,6 @@ import type {
   ProviderAccountCodeLoginStatus,
   ProviderAccountPool,
   ProviderAccountPoolStrategy,
-  ProviderAccountStatus,
   ProviderCodeLoginStart,
   ProviderUsageResetOutcome,
   ProviderUsageResets,
@@ -200,6 +199,8 @@ import { hasZeroRealtimeLimit } from "./realtime-limit";
 import { runAccountKey, runAccountOf } from "./usage-limit-gate";
 import { PacedUsageReads, UsageReadGate } from "./usage-read-gate";
 import { checkAgentFolders, workspaceExcludedFolders, workspaceWritableRoots } from "./workspace-sandbox";
+
+const EMPTY_SHARED_MODELS: ReadonlyMap<string, Readonly<AgentModelOption>> = new Map();
 
 const logger = createOpenBotLogger("provider-runtime");
 const stderrLogger = createOpenBotLogger("provider-stderr");
@@ -548,6 +549,7 @@ export interface ProviderHooks {
   onModelsReread?(provider: AgentProvider): Effect.Effect<void>;
   onAccountModelsListed?(provider: AgentProvider, accountId: string): Effect.Effect<void>;
   onAccountSignedIn?(provider: AgentProvider, accountId: string): Effect.Effect<void>;
+  onAccountStopped?(provider: AgentProvider, accountId: string): Effect.Effect<void>;
   onAccountsChanged?(): void;
   signedOutText?(agent: AgentSummary): string | null;
   onProvidersUnready?(): void;
@@ -901,7 +903,10 @@ export class ProviderRuntime implements ProviderPort {
               ),
               ([agentId, confined]) => this.#stopConfined(agentId, confined).pipe(Effect.ignore),
               { concurrency: "unbounded", discard: true },
-            ).pipe(Effect.andThen(this.#stopAccountHistoryReads(provider, accountId))),
+            ).pipe(
+              Effect.andThen(this.#stopAccountHistoryReads(provider, accountId)),
+              Effect.andThen(this.#hooks.onAccountStopped?.(provider, accountId) ?? Effect.void),
+            ),
           readUsage: (client, model) =>
             this.#refreshUsage(client, model, false).pipe(
               Effect.mapError((error) => new ProviderAccountFailed({ cause: error.cause })),
@@ -995,14 +1000,13 @@ export class ProviderRuntime implements ProviderPort {
         };
         const accounts =
           row.state === "available" && row.id !== "acp"
-            ? this.#providerAccounts
-                ?.rows(
-                  row.id,
-                  row.email ?? null,
-                  this.#ownWithoutModels(row.id) ?? ownAccountNotice(this.#accounts.get(row.id)),
-                  this.#credentialRefusal(row.id),
-                )
-                ?.map((account) => this.#ownModels(row.id, account))
+            ? this.#providerAccounts?.rows(
+                row.id,
+                row.email ?? null,
+                this.#ownWithoutModels(row.id) ?? ownAccountNotice(this.#accounts.get(row.id)),
+                this.#credentialRefusal(row.id),
+                this.#modelCatalog.providerModels(row.id) ?? EMPTY_SHARED_MODELS,
+              )
             : undefined;
         const pool = accounts ? this.accountPool(row.id) : null;
         const liveVoiceAccount = accounts && row.id === "codex" ? this.liveVoiceAccount() : null;
@@ -1499,6 +1503,14 @@ export class ProviderRuntime implements ProviderPort {
 
   readonly refreshModels = Effect.fn("ProviderRuntime.refreshModels")(function* (this: ProviderRuntime) {
     return yield* this.#refreshModelCatalog().pipe(Effect.tap(() => Effect.sync(() => this.#setStatus({}))));
+  }).bind(this);
+
+  readonly listProviderModels = Effect.fn("ProviderRuntime.listProviderModels")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    yield* this.ensureProvider(provider);
+    yield* this.#listModelsWhileOthersStart(provider);
   }).bind(this);
 
   readonly listModelsBeforeFirstRefresh = Effect.fn("ProviderRuntime.listModelsBeforeFirstRefresh")(function* (
@@ -3464,23 +3476,6 @@ export class ProviderRuntime implements ProviderPort {
 
   providerKeyChanged(provider: AgentProvider): Effect.Effect<AgentStatus> {
     return (this.#providerAccounts?.keyChanged(provider) ?? Effect.void).pipe(Effect.map(() => this.status()));
-  }
-
-  #ownModels(provider: AgentProvider, account: ProviderAccountStatus): ProviderAccountStatus {
-    if (!account.models) return account;
-    const models = account.models.filter((model) => !this.#modelCatalog.lists(provider, model.id));
-    const modelSpeeds = account.models.flatMap(({ id, fastServiceTier, ultrafastServiceTier }) => {
-      const shared = this.#modelCatalog.find(provider, id);
-      if (!shared || !(shared.fastServiceTier || fastServiceTier)) return [];
-      return [
-        {
-          id,
-          ...(fastServiceTier ? { fastServiceTier } : {}),
-          ...(ultrafastServiceTier ? { ultrafastServiceTier } : {}),
-        },
-      ];
-    });
-    return { ...account, models, ...(modelSpeeds.length ? { modelSpeeds } : {}) };
   }
 
   accountModels(provider: AgentProvider, accountId: string | undefined): AgentModelOption[] {
@@ -6362,6 +6357,15 @@ export class ProviderRuntime implements ProviderPort {
     if (getString(params, "message") !== expired) return;
     const account = this.#clientAccount(client);
     if (account) this.#providerAccounts?.foundSignedOut(account);
+  }
+
+  reportSideRefusal(provider: AgentProvider, params: unknown): void {
+    const client = this.#clients.get(provider);
+    if (client) this.#reportRefusedCredential(client, params);
+  }
+
+  acceptSideAnswer(provider: AgentProvider): void {
+    if (this.#refusedCredentials.delete(provider)) this.#setStatus({});
   }
 
   #reportTurnCompleted(client: AgentClient, params: unknown): void {

@@ -4,6 +4,7 @@ import {
   type AppVariant,
   type CentralAuthState,
   type ChatWindowTarget,
+  type ComputerUseCursorPoint,
   type ComputerUseHighlightPlacement,
   type DashboardWindowTarget,
   type DynamicIslandNotchSize,
@@ -1336,8 +1337,20 @@ export function computerUseDisplays(): HighlightDisplay[] {
   return screen.getAllDisplays().map((display) => ({ id: display.id, bounds: display.bounds }));
 }
 
+function rectThroughCorners({ x, y, width, height }: Rectangle, convert: (point: Point) => Point): Rectangle {
+  const start = convert({ x, y });
+  const end = convert({ x: x + width, y: y + height });
+  return { x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y };
+}
+
 export function computerUseDesktopRect(rect: Rectangle): Rectangle {
-  return process.platform === "win32" ? screen.screenToDipRect(null, rect) : rect;
+  if (process.platform === "win32") return screen.screenToDipRect(null, rect);
+  return process.platform === "linux" ? rectThroughCorners(rect, (point) => screen.screenToDipPoint(point)) : rect;
+}
+
+export function computerUseScreenRect(rect: Rectangle): Rectangle {
+  if (process.platform === "win32") return screen.dipToScreenRect(null, rect);
+  return process.platform === "linux" ? rectThroughCorners(rect, (point) => screen.dipToScreenPoint(point)) : rect;
 }
 
 export function computerUseCoveringWindowIds(): Set<number> {
@@ -1350,8 +1363,14 @@ export function computerUseCoveringWindowIds(): Set<number> {
   return ids;
 }
 
-export function computerUseDesktopPoint<P extends Point>(point: P): P {
-  return process.platform === "win32" ? { ...point, ...screen.screenToDipPoint(point) } : point;
+export function computerUseDesktopPoint(point: ComputerUseCursorPoint): ComputerUseCursorPoint {
+  if (process.platform === "darwin") return point;
+  const { dragFrom } = point;
+  return {
+    ...point,
+    ...screen.screenToDipPoint(point),
+    ...(dragFrom ? { dragFrom: { ...dragFrom, ...screen.screenToDipPoint(dragFrom) } } : {}),
+  };
 }
 
 export function sendComputerUseHighlightPlacement(
@@ -1464,6 +1483,11 @@ export function loadSelectionSpeechRenderer(window: BrowserWindow): Promise<void
   return window.loadURL(url.toString());
 }
 
+export function loadScreenInkRenderer(window: BrowserWindow): Promise<void> {
+  const url = helperRendererUrl("screen-ink");
+  return window.loadURL(url.toString());
+}
+
 export function loadScreenAskRenderer(window: BrowserWindow): Promise<void> {
   const url = helperRendererUrl("screen-ask");
   return window.loadURL(url.toString());
@@ -1564,6 +1588,7 @@ export function configureApplicationMenu(
   quitGuard: () => QuitGuard,
   quit: (source: MenuQuitSource) => void,
   askScreen: (() => void) | null,
+  screenMode: (() => void) | null,
 ): void {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -1621,6 +1646,9 @@ export function configureApplicationMenu(
       {
         role: "viewMenu",
         submenu: [
+          ...(screenMode
+            ? [{ id: "screen-mode", label: translate("agent.screenAsk.live.title"), click: screenMode }]
+            : []),
           ...(askScreen
             ? [{ label: translate("agent.screenAsk.title"), click: askScreen }, { type: "separator" as const }]
             : []),

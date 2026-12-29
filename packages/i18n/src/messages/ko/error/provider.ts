@@ -329,6 +329,8 @@ export const messages = {
     "OpenCode Go가 요청을 거부했습니다. 새 API 키로는 해결되지 않습니다. OpenCode Go 플랜이 활성 상태가 아니거나 OpenCode Go가 네트워크를 차단했을 수 있습니다. 일부 서비스는 VPN, 프록시 또는 일부 국가를 차단합니다. OpenCode Console에서 플랜이 활성 상태인지 확인하거나 VPN을 끈 다음 다시 시도하세요. 다른 모델을 선택할 수도 있습니다.",
   "error.provider.opencodeGoRefusalReason":
     "OpenCode Go가 요청을 거부했어요. OpenCode Console에서 플랜과 API 키를 확인하거나 다른 모델을 선택해 주세요.\n{detail}",
+  "error.provider.opencodeAccountRenewalFailed":
+    "지금은 OpenCode가 OpenCode 계정의 로그인을 갱신하지 못했어요. 잠시 후 메시지를 다시 보내 주세요. 오류가 계속되면 에이전트를 실행하는 컴퓨터의 인터넷 연결을 확인해 주세요.",
   "error.provider.opencodeServiceFailure":
     "로컬 서비스 오류로 OpenCode가 이 턴을 완료하지 못했어요. 다시 시도해 주세요. 오류가 계속되면 설정에서 OpenCode를 다시 연결하세요.",
   "error.provider.opencodeStorageFailure":
@@ -396,6 +398,8 @@ export const messages = {
     "이 채팅이 모델의 컨텍스트 창을 가득 채워서 모델이 답할 공간이 없었어요. 컨텍스트를 압축하거나 새 채팅을 시작한 다음 메시지를 다시 보내세요.",
   "error.provider.opencodeReasoningOverlap":
     "OpenCode가 이 강도에서 이 모델의 추론을 읽지 못했습니다. 더 낮은 강도나 다른 모델을 선택한 다음 메시지를 다시 보내세요.",
+  "error.provider.opencodeModelNeedsOtherApi":
+    "이 모델은 이 제공자를 통해 작동하지 않아요. 다른 모델을 선택한 다음 메시지를 다시 보내 주세요.\n{detail}",
   "error.provider.opencodeModelNotServed":
     "모델 제공자가 지금 이 모델을 계정에 제공하지 않아요. 다른 모델을 선택한 다음 메시지를 다시 보내세요.",
   "error.provider.opencodeToolFormatRefused":
@@ -529,6 +533,8 @@ export const messages = {
     "Grok이 서비스에 연결할 수 없어요. 인터넷 연결을 확인한 다음 메시지를 다시 보내 주세요.",
   "error.provider.grokRefused":
     "Grok 모델이 이 요청을 거부했어요. 요청을 바꾸거나 이 에이전트에 다른 모델을 선택한 다음 다시 시도해 주세요.\n{detail}",
+  "error.provider.grokRequestRefused":
+    "모델 제공자가 이 채팅을 거부했어요. OpenBot이 채팅 기록으로 새 Grok 세션을 시작했어요. 이 오류가 다시 표시되면 새 스레드에서 메시지를 보내거나 다른 모델을 선택해 주세요.\n{detail}",
   "error.provider.kiroNeedsV3Engine":
     '{provider}이(가) 이전 엔진에서는 이 에이전트의 도구를 쓸 수 없어요. 이 사용자 지정 ACP 에이전트를 편집해 인수 끝에 "--agent-engine=v3"을(를) 추가한 다음 메시지를 다시 보내 주세요. Kiro CLI 2.36 이상이 필요해요.',
   "error.provider.antigravityRemoteWindowsSignIn":

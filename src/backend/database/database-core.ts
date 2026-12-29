@@ -18,12 +18,20 @@ import { cachedStatement, forgetStatements } from "./statement-cache";
 import { registerTextFunctions } from "./text-functions";
 import { MAIN_THREAD_CHECKPOINT_PAGES, WalCheckpointer } from "./wal-checkpointer";
 
-export interface OrchestrationEventInput {
+interface OrchestrationEventBase {
   aggregateType: string;
   aggregateId: string;
   eventType: string;
-  payload: unknown;
   occurredAt?: string;
+}
+
+export type OrchestrationEventInput =
+  | (OrchestrationEventBase & { payload: unknown; payloadJson?: undefined })
+  | (OrchestrationEventBase & { payloadJson: string; payload?: undefined });
+
+export interface DispatchOptions {
+  freshCommandId?: boolean;
+  keepsEvent?: boolean;
 }
 
 const SELECT_RECEIPT_SQL = "SELECT result_json FROM orchestration_command_receipts WHERE command_id = ?";
@@ -147,34 +155,41 @@ export class DatabaseCore {
     commandId: string,
     events: OrchestrationEventInput[],
     project: (db: DatabaseSync, sequences: number[]) => T,
+    options?: DispatchOptions,
   ): T {
     const db = this.connection;
-    const receipt = decodeReceiptRow(this.statement(SELECT_RECEIPT_SQL).get(commandId));
-    if (receipt) return JSON.parse(receipt.result_json);
+    if (!options?.freshCommandId) {
+      const receipt = decodeReceiptRow(this.statement(SELECT_RECEIPT_SQL).get(commandId));
+      if (receipt) return JSON.parse(receipt.result_json);
+    }
 
     return withTransaction(db, () => {
       const sequences: number[] = [];
-      const append = this.statement(`
-        INSERT INTO orchestration_events (
-          event_id, command_id, aggregate_type, aggregate_id, event_type, occurred_at, payload_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)
-      `);
-      for (const event of events) {
-        const result = append.run(
-          randomUUID(),
-          commandId,
-          event.aggregateType,
-          event.aggregateId,
-          event.eventType,
-          event.occurredAt ?? new Date().toISOString(),
-          JSON.stringify(event.payload),
-        );
-        sequences.push(Number(result.lastInsertRowid));
+      if (events.length > 0) {
+        const append = this.statement(`
+          INSERT INTO orchestration_events (
+            event_id, command_id, aggregate_type, aggregate_id, event_type, occurred_at, payload_json
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        `);
+        for (const event of events) {
+          const result = append.run(
+            randomUUID(),
+            commandId,
+            event.aggregateType,
+            event.aggregateId,
+            event.eventType,
+            event.occurredAt ?? new Date().toISOString(),
+            event.payloadJson ?? JSON.stringify(event.payload),
+          );
+          sequences.push(Number(result.lastInsertRowid));
+        }
       }
       const result = project(db, sequences);
-      const keepsEvent = this.statement("SELECT 1 FROM orchestration_events WHERE command_id = ? LIMIT 1").get(
-        commandId,
-      );
+      const keepsEvent =
+        events.length > 0 &&
+        (options?.keepsEvent === true ||
+          this.statement("SELECT 1 FROM orchestration_events WHERE command_id = ? LIMIT 1").get(commandId) !==
+            undefined);
       if (keepsEvent) {
         this.statement(
           `INSERT INTO orchestration_command_receipts

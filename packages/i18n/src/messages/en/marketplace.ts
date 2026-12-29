@@ -2684,4 +2684,86 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "Schedule a 30-minute project sync tomorrow afternoon on my Outlook calendar.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "Show the calendar invitations I have not responded to yet.",
+  "marketplace.notion.sectionTitle": "Use OpenBot in Notion",
+  "marketplace.notion.sectionDescription":
+    "Reach your OpenBot agents directly from Notion AI, page comments, and task databases.",
+  "marketplace.notion.ai.title": "Notion AI and Custom Agents",
+  "marketplace.notion.ai.description":
+    "Chat from Notion AI, @mention in comments, and assign tasks through a Notion Custom Agent.",
+  "marketplace.notion.ai.connectedSummary": {
+    one: "{name} · {count} agent",
+    other: "{name} · {count} agents",
+  },
+  "marketplace.notion.ai.connect": "Connect",
+  "marketplace.notion.ai.creating": "Creating…",
+  "marketplace.notion.ai.stepsLabel": "Notion AI setup steps",
+  "marketplace.notion.ai.stepAgents": "Choose agents",
+  "marketplace.notion.ai.stepAdd": "Add in Notion",
+  "marketplace.notion.ai.chooseTitle": "Choose agents for Notion",
+  "marketplace.notion.ai.chooseDescription":
+    "Pick which agents Notion can reach. OpenBot creates a cloud MCP connection with their connected apps enabled.",
+  "marketplace.notion.ai.agentsLabel": "Agents Notion can reach",
+  "marketplace.notion.ai.permissionsNote":
+    "Enables task replies, named agent tools, and each agent's connected apps. Computer Use and peer links stay off.",
+  "marketplace.notion.ai.publishTitle": "Publish this server first",
+  "marketplace.notion.ai.publishDescription":
+    "Notion runs in the cloud. Turn on Publish this server in Server settings › Members so Notion can reach your agents.",
+  "marketplace.notion.ai.pickAgent": "Select at least one agent.",
+  "marketplace.notion.ai.createFailed": "Could not create the Notion connection.",
+  "marketplace.notion.ai.addTitle": "Add OpenBot in Notion",
+  "marketplace.notion.ai.addDescription":
+    "Paste the Server URL and API key into a Notion Custom Agent to chat, @mention, and assign tasks.",
+  "marketplace.notion.ai.serverUrl": "Server URL",
+  "marketplace.notion.ai.copyUrl": "Copy URL",
+  "marketplace.notion.ai.apiKey": "API key",
+  "marketplace.notion.ai.copyKey": "Copy key",
+  "marketplace.notion.ai.apiKeyNote": "Copy now. Use it as the Bearer token in Notion.",
+  "marketplace.notion.ai.step1": "In Notion, open Agents › New Agent (or open an existing Custom Agent).",
+  "marketplace.notion.ai.step2":
+    "Open Tools & Access › Add Custom MCP server, paste the Server URL, and add the API key as a Bearer token.",
+  "marketplace.notion.ai.step3":
+    "Chat with the agent in Notion AI, @mention it in page comments, or assign tasks to it.",
+  "marketplace.notion.ai.openNotion": "Open Notion",
+  "marketplace.notion.ai.disconnectTitle": "Disconnect Notion AI?",
+  "marketplace.notion.ai.disconnectDescription":
+    "Revokes this MCP key immediately. Notion Custom Agents using it will stop reaching OpenBot.",
+  "marketplace.notion.ai.disconnectFailed": "Could not disconnect Notion AI.",
+  "marketplace.notion.webhook.title": "Comments and tasks (Webhooks)",
+  "marketplace.notion.webhook.description":
+    "Reply to comments and assigned tasks on any Notion plan, without Notion Custom Agents.",
+  "marketplace.notion.webhook.connectedSummary": "{agent} · {routine}",
+  "marketplace.notion.webhook.setup": "Set up",
+  "marketplace.notion.webhook.verifyAgain": "Verify again",
+  "marketplace.notion.webhook.stepsLabel": "Notion webhook setup steps",
+  "marketplace.notion.webhook.stepEvents": "Agent and events",
+  "marketplace.notion.webhook.stepVerify": "Verify in Notion",
+  "marketplace.notion.webhook.chooseTitle": "Connect Notion webhooks",
+  "marketplace.notion.webhook.chooseDescription":
+    "Pick an agent and the Notion events it should handle. OpenBot filters out bot replies to prevent loops.",
+  "marketplace.notion.webhook.agentLabel": "Agent",
+  "marketplace.notion.webhook.eventsLabel": "Events",
+  "marketplace.notion.webhook.commentsLabel": "Comments",
+  "marketplace.notion.webhook.commentsHint": "comment.created · skips bot replies automatically",
+  "marketplace.notion.webhook.tasksLabel": "Task and page updates",
+  "marketplace.notion.webhook.tasksHint": "page.properties_updated · triggers when properties or assignees change",
+  "marketplace.notion.webhook.pickAgent": "Select an agent.",
+  "marketplace.notion.webhook.createFailed": "Could not create the Notion webhook routine.",
+  "marketplace.notion.webhook.verifyTitle": "Verify in Notion",
+  "marketplace.notion.webhook.verifyDescription":
+    "Paste the Webhook URL in Notion. OpenBot catches Notion's verification token automatically.",
+  "marketplace.notion.webhook.urlLabel": "Webhook URL",
+  "marketplace.notion.webhook.step1": "Open Notion Integrations and select your integration's Webhooks tab.",
+  "marketplace.notion.webhook.step2": "Create a subscription with the Webhook URL above and select your events.",
+  "marketplace.notion.webhook.step3": "Wait a moment for the token to appear below, then paste it in Notion.",
+  "marketplace.notion.webhook.waiting": "Waiting for Notion's verification token…",
+  "marketplace.notion.webhook.readyTitle": "Verification token received and saved",
+  "marketplace.notion.webhook.openIntegrations": "Open Notion Integrations",
+  "marketplace.notion.webhook.removeTitle": "Remove Notion webhook?",
+  "marketplace.notion.webhook.removeDescription":
+    "Deletes this webhook routine and stops Notion events from starting the agent.",
+  "marketplace.notion.webhook.removeFailed": "Could not remove the Notion webhook.",
+  "marketplace.notion.webhook.routineCommentsName": "Notion comments",
+  "marketplace.notion.webhook.routineTasksName": "Notion tasks",
+  "marketplace.notion.webhook.routineInstruction":
+    "A Notion webhook event arrived. Use your Notion tools to fetch the referenced page or comment thread, check whether you were asked to help or assigned a task, and reply on the page or update it. If no action is needed, answer [[no-update]].",
 });

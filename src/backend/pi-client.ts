@@ -10,6 +10,7 @@ import {
   customProviderOfModel,
   decodedModelId,
   encodedModelId,
+  GITHUB_CONNECTOR_MCP_SERVER_ID,
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isBoolean, isString } from "@openbot/contracts/runtime-values";
@@ -26,6 +27,7 @@ import { isContextTooSmallFailure, isPiCompactionNoOp } from "./agent/provider-d
 import { waitForSuccessfulProcess } from "./agent/provider-status";
 import { RunawayRepetitionWatch } from "./agent/runaway-repetition";
 import { holdsPicture, toolActivity, toolProgressText } from "./agent/thread-items";
+import { dynamicToolsKey } from "./agent/tool-catalog";
 import { TurnContext } from "./agent/turn-context";
 import {
   type AgentClient,
@@ -356,6 +358,7 @@ interface PiThread {
   heldRecords: DynamicRecord[] | null;
   compactions: number;
   compacting: boolean;
+  compactedSizeUnread: boolean;
   preparedInstalled: boolean;
   preparing: Fiber.Fiber<boolean, ProviderClientOperationError> | null;
   handoff: Semaphore.Semaphore;
@@ -1101,7 +1104,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const requestedId = getString(params, "threadId");
     if (resume && requestedId) {
       const live = this.#threads.get(requestedId);
-      if (live && (live.configured || !configured)) return live;
+      const nextTools = dynamicToolsKey(params);
+      const toolsChanged = live !== undefined && nextTools !== null && nextTools !== dynamicToolsKey(live.params);
+      if (live && (live.configured || !configured) && !toolsChanged) return live;
       if (live) {
         const replaced = yield* live.gate.withPermit(
           Effect.gen({ self: this }, function* () {
@@ -1134,17 +1139,32 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const selection = model ? piModelSelection(this.provider, model) : undefined;
     const modelKey = selection ? `${selection.provider}/${selection.modelId}` : undefined;
     const opened = yield* Effect.gen({ self: this }, function* () {
-      const handoff = claudeMcpServers(
-        yield* usableMcpServers(
-          sessionMcpServers(this.options.mcpServers, sessionMcpScope(params)),
-          this.options.mcpToolRuntimes?.(),
-          this.options.mcpEndpoint,
-          mcpAgentParam(params),
-        ).pipe(toProviderClientOperationError),
-      );
+      const usable = yield* usableMcpServers(
+        sessionMcpServers(this.options.mcpServers, sessionMcpScope(params)),
+        this.options.mcpToolRuntimes?.(),
+        this.options.mcpEndpoint,
+        mcpAgentParam(params),
+      ).pipe(toProviderClientOperationError);
+      const handoff = claudeMcpServers(usable);
       this.options.reportMcpDrops?.(this.provider, handoff.dropped);
-      const relay =
-        this.options.confine && !this.options.profileGeneration ? { environment: this.#environment(), cwd } : undefined;
+      const boundHttpServers = new Set(
+        usable.flatMap((server) =>
+          server.error === undefined &&
+          server.config.transport === "http" &&
+          !server.proxied &&
+          server.config.id !== GITHUB_CONNECTOR_MCP_SERVER_ID
+            ? [server.config.name]
+            : [],
+        ),
+      );
+      const relay = this.options.profileGeneration
+        ? undefined
+        : {
+            environment: this.#environment(),
+            cwd,
+            confine: this.options.confine !== undefined,
+            boundHttpServers,
+          };
       extension = yield* createPiMcpExtension(handoff.servers, mcp, this.options.providerStateDirectory, relay);
       for (const value of extension.secrets) this.#mcpValues.add(value);
       keyExtension = yield* this.#keyExtension();
@@ -1246,6 +1266,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         heldRecords: null,
         compactions: 0,
         compacting: false,
+        compactedSizeUnread: resume,
         preparedInstalled: false,
         preparing: null,
         handoff: Semaphore.makeUnsafe(1),
@@ -1693,6 +1714,23 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     else this.#cacheTtls.delete(threadId);
   }
 
+  readonly #readCompactedSize = Effect.fn("PiAgentClient.readCompactedSize")(function* (
+    this: PiAgentClient,
+    thread: PiThread,
+    turn: PiTurn,
+  ) {
+    thread.compactedSizeUnread = false;
+    const stats = yield* thread.rpc
+      .request({ type: "get_session_stats" }, 2_000)
+      .pipe(Effect.orElseSucceed(() => null));
+    const measured = Option.exists(
+      decodePiContextUsage(getRecord(stats, "contextUsage")),
+      (usage) => !exceedsWindow(usage),
+    );
+    if (measured && thread.turn === turn && !turn.finishing) this.#notifyContextUsage(thread, stats);
+    else thread.compactedSizeUnread = true;
+  });
+
   #notifyContextUsage(thread: PiThread, stats: unknown): void {
     const reading = getRecord(stats, "contextUsage");
     const context = decodePiContextUsage(reading);
@@ -1807,6 +1845,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       thread.compacting = true;
     } else if (record.type === "compaction_end") {
       thread.compacting = false;
+      if (isRecord(record.result)) thread.compactedSizeUnread = true;
       if (thread.preparedInstalled) this.#background(this.#clearPreparedCompaction(thread));
     }
     if (thread.heldRecords) {
@@ -1880,6 +1919,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       for (const key of turn.items.keys()) if (key.startsWith(`${id}:`)) turn.items.delete(key);
       const stop = getString(message, "stopReason");
       const toolsWillRun = stop !== "error" && stop !== "aborted";
+      if (toolsWillRun && thread.compactedSizeUnread) this.#background(this.#readCompactedSize(thread, turn));
       turn.cutShort = stop === "length";
       turn.overflowed = false;
       if (turn.writesFileChange && !toolsWillRun)

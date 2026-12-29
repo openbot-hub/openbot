@@ -135,7 +135,7 @@ export type InboundAction =
   | (InboundActionBase & { type: "approval"; decision: "accept" | "decline" })
   | (InboundActionBase & { type: "stop" });
 
-interface MessageButton {
+export interface MessageButton {
   action: "accept" | "decline" | "stop";
   label: string;
   token: string;
@@ -207,6 +207,7 @@ export class MessagingAdapterError extends Schema.TaggedError<MessagingAdapterEr
 export interface MessagingAdapter {
   readonly platform: MessagingPlatform;
   readonly searchesHistory?: boolean;
+  fits(body: MessageBody): boolean;
   identify(): Effect.Effect<ConnectionIdentity, MessagingAdapterError>;
   post(target: MessageTarget, body: MessageBody): Effect.Effect<string, MessagingAdapterError>;
   edit(target: MessageTarget, messageId: string, body: MessageBody): Effect.Effect<string, MessagingAdapterError>;

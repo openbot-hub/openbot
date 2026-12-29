@@ -503,6 +503,45 @@ export const messages = defineMessages("settings", {
   "settings.tab.computerUse.title": "Computer Use",
   "settings.tab.computerUse.description":
     "Let agents on this computer's OpenBot see and use its apps. Agents on another server use that server's computer.",
+  "settings.tab.glide.description": "Choose how Glide starts, replies and plans on this computer.",
+  "settings.glide.permissions.title": "Permissions",
+  "settings.glide.permissions.description": "Glide uses these to see the screen, use the apps and hear you.",
+  "settings.glide.microphone.title": "Microphone",
+  "settings.glide.microphone.description": "Lets Glide hear your spoken requests.",
+  "settings.glide.start.title": "When Glide opens",
+  "settings.glide.talkKey.title": "Push to talk key",
+  "settings.glide.talkKey.description":
+    "In push-to-talk mode, hold the key in any app while Glide is open on Mac and Windows, or while Glide has focus on Linux. Release it to send your request.",
+  "settings.glide.start.input.title": "Input mode",
+  "settings.glide.start.input.description":
+    "In typing mode, the microphone stays off. In push-to-talk mode on Mac and Windows, hold the Glide shortcut in any app to talk.",
+  "settings.glide.start.screen.title": "Share the screen",
+  "settings.glide.start.screen.description":
+    "Glide sees and uses the screen as soon as it opens. It does not ask each time.",
+  "settings.glide.reply.title": "Replies on the screen",
+  "settings.glide.replySize.title": "Text size",
+  "settings.glide.replySize.description": "Glide uses this size when the model does not choose one.",
+  "settings.glide.replySize.small": "Small",
+  "settings.glide.replySize.medium": "Medium",
+  "settings.glide.replySize.large": "Large",
+  "settings.glide.replySize.huge": "Very large",
+  "settings.glide.replyColor.title": "Text color",
+  "settings.glide.replyColor.description": "Glide uses this color when the model does not choose one.",
+  "settings.glide.replyColor.automatic": "Automatic",
+  "settings.glide.replyColor.white": "White",
+  "settings.glide.replyColor.yellow": "Yellow",
+  "settings.glide.replyColor.blue": "Blue",
+  "settings.glide.replyColor.green": "Green",
+  "settings.glide.replyColor.orange": "Orange",
+  "settings.glide.replyColor.pink": "Pink",
+  "settings.glide.speakReplies.title": "Speak replies",
+  "settings.glide.speakReplies.description": "Read short Glide replies aloud and stop as soon as you speak.",
+  "settings.glide.choice.title": "Model settings",
+  "settings.glide.model.title": "Model",
+  "settings.glide.model.description": "Glide uses a model on the active server. You do not need a chat agent.",
+  "settings.glide.model.automatic": "Automatic",
+  "settings.glide.fastMode.title": "Fast mode",
+  "settings.glide.fastMode.description": "The model replies sooner and uses more of your plan's usage.",
   "settings.tab.profile.title": "Profile",
   "settings.tab.profile.description": "Manage how you appear in OpenBot.",
   "settings.tab.mobileConnect.title": "Mobile Connect",
@@ -909,6 +948,9 @@ export const messages = defineMessages("settings", {
   "settings.voice.language.parakeetEnglish":
     "Parakeet Unified recognizes English only. Automatic uses Parakeet TDT ({automaticSize}). Chinese and Cantonese use Qwen3-ASR ({chineseSize}), which finds the language itself. Other languages use Whisper large-v3 turbo ({size}). Both show the text only after you stop.",
   "settings.voice.language.automatic": "Automatic",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot checks on this computer when you finish speaking. It can send your words before the pause below ends.",
   "settings.voice.pause.title": "Pause before sending",
   "settings.voice.pause.description":
     "In a voice conversation, OpenBot sends your words when you stop speaking for this long. Choose a longer pause if you speak slowly or stop to think. Codex and Gemini live voice find the end themselves.",
@@ -1106,6 +1148,8 @@ export const messages = defineMessages("settings", {
   "settings.voice.model.noneKnowsWell": "No model here knows {languages} well yet.",
   "settings.voice.model.gradeHelp":
     "Letter grades are OpenBot's estimate of how well a model knows each of your languages, from A (best) to C. With 3 or more languages, the row shows the weakest grade. A dash means that the model does not support the language.",
+  "settings.voice.model.tinyasr.description":
+    "Fastest. Small download per language, across 65 languages. Finds the spoken language itself, or you can set one.",
   "settings.voice.model.parakeetUltra.description":
     "Fewer errors than Parakeet TDT, in the same 25 European languages. Finds the spoken language itself.",
   "settings.voice.model.qwen.description":
@@ -1120,6 +1164,8 @@ export const messages = defineMessages("settings", {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open recognizes Thai only. To set a language, use Whisper, Cohere or ElevenLabs.",
   "settings.voice.languages.title": "Preferred languages",
+  "settings.voice.languages.tinyasrDescription":
+    "Choose the languages you speak. TinyASR installs English and a small pack for each language here, and detects them automatically.",
   "settings.voice.languages.description":
     "Models that know these languages well show first, as suggested. Codex live voice also expects to hear these languages.",
   "settings.voice.languages.edit": "Edit preferred languages",

@@ -1,6 +1,7 @@
-import { createEffect, createRoot, createSignal, getOwner, runWithOwner } from "solid-js";
+import { createEffect, createRoot, createSignal, getOwner, onCleanup, runWithOwner } from "solid-js";
 import type { createCodexLiveConversation } from "./codex-live-conversation-store";
 import type { createGeminiLiveConversation } from "./gemini-live-conversation-store";
+import { muteWhileGlideListens } from "./glide-listening";
 import type { createVoiceConversation } from "./voice-conversation-store";
 
 export type VoiceConversationKind = "transcribed" | "codex-live" | "gemini-live";
@@ -79,6 +80,7 @@ export function createVoiceSessions() {
       const next = runWithOwner(owner, () =>
         createRoot((dispose): VoiceSession => {
           const opened: VoiceSession = { chat, kind, conversation: create(startMuted), dispose };
+          onCleanup(muteWhileGlideListens(opened.conversation));
           createEffect(
             () => sameChat(activeChat(), chat),
             (on) => {

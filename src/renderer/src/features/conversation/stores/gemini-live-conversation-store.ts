@@ -966,14 +966,10 @@ export function createGeminiLiveConversation(
     }
   }
 
-  function toggleMute(): void {
-    applyMute(!muted);
-  }
-
   const talk = createTalkControl({
-    modeChanged(push) {
-      if (muted !== push) applyMute(push);
-    },
+    muted: () => muted,
+    applyMute,
+    toggleMute: () => applyMute(!muted),
     pressed() {
       interrupt();
       if (muted) applyMute(false);
@@ -1016,7 +1012,6 @@ export function createGeminiLiveConversation(
     error: () => state.error,
     downloadProgress: () => null,
     levels: () => state.levels,
-    toggleMute,
     interrupt,
   };
 }

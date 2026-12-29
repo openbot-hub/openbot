@@ -97,6 +97,7 @@ export interface StreamingMessageWrite {
   messageId: string;
   eventType: string;
   detail?: unknown;
+  timestampsNormalized?: boolean;
 }
 
 export type StreamingMessageResult = { revision: number } | { error: unknown };
@@ -263,6 +264,10 @@ export class OpenBotDatabase {
     return this.#conversations.readRunningTurnIds();
   }
 
+  readActiveThreadTurns(): Map<string, { agentId: string; activeTurnId: string }> {
+    return this.#conversations.readActiveThreadTurns();
+  }
+
   readConversationRevision(agentId: string, threadId: string | null): number {
     return this.#conversations.readConversationRevision(agentId, threadId);
   }
@@ -340,6 +345,10 @@ export class OpenBotDatabase {
 
   readLatestSkillSuggestions(agentId: string, limit: number): ConversationMessage[] {
     return this.#conversations.readLatestSkillSuggestions(agentId, limit);
+  }
+
+  readAllConversationRecoveryMessages(): Map<string, { agentId: string; messages: ConversationMessage[] }> {
+    return this.#conversations.readAllConversationRecoveryMessages();
   }
 
   readConversationRecoveryMessages(agentId: string, threadId: string | null): ConversationMessage[] {
@@ -441,7 +450,7 @@ export class OpenBotDatabase {
     snapshot: ConversationSnapshot,
     eventType: string,
     payload: unknown = {},
-    commandId = `conversation:${eventType}:${randomUUID()}`,
+    commandId?: string,
   ): ConversationSnapshot {
     return perfTimed("db.persistConversation", () =>
       this.#conversationWrites.persistConversation(snapshot, eventType, payload, commandId),
@@ -501,6 +510,7 @@ export class OpenBotDatabase {
     commandId?: string;
     deletedMessageIds?: readonly string[];
     scrubEvents?: boolean;
+    timestampsNormalized?: boolean;
   }): number {
     return this.#conversationWrites.persistConversationChanges(input);
   }
@@ -683,6 +693,10 @@ export class OpenBotDatabase {
 
   listProviderSessions(threadId: string): ProviderSession[] {
     return this.#sessions.listProviderSessions(threadId);
+  }
+
+  threadIdsNeedingHistoryBackfill(): Set<string> {
+    return this.#sessions.threadIdsNeedingHistoryBackfill();
   }
 
   listProviderSessionIds(externalSessionId?: string): string[] {

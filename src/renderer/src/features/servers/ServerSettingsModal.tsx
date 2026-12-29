@@ -20,6 +20,19 @@ import { GOOGLE_APPS_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/g
 import { OPENBOT_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
 import type { AppTextKey } from "@openbot/i18n";
 import { classifyFailure } from "@openbot/telemetry";
+import "@openbot/ui/features/servers/google-apps-usage.css";
+import "@openbot/ui/features/servers/server-audit-log.css";
+import "@openbot/ui/features/servers/server-links.css";
+import "@openbot/ui/features/import/agent-import.css";
+import "@openbot/ui/features/transfer/instance-transfer.css";
+import "@openbot/ui/features/settings/settings-hosted-sites.css";
+import "@openbot/ui/features/settings/github-connector.css";
+import "@openbot/ui/features/settings/onepassword-connector.css";
+import "./server-mcp.css";
+import "./server-company-sign-in.css";
+import "@openbot/ui/features/marketplace/marketplace.css";
+import "@openbot/ui/features/settings/logo-color-picker.css";
+import "@openbot/ui/features/settings/agent-voices.css";
 import {
   Alert,
   AlertActions,

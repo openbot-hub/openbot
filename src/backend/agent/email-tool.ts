@@ -80,13 +80,22 @@ interface AgentEmailFile {
   bytes: Uint8Array;
 }
 
+type AgentEmailSendResult = EmailSendResult & { sentCopy?: "missing" | "unconfirmed" };
+
+const SENT_COPY_NOTES = {
+  missing:
+    "The email is sent. Do not send it again. The copy in the Sent folder is not saved yet. OpenBot tries to save it again for a few minutes. If that fails, the Email page shows a warning. Tell the user.",
+  unconfirmed:
+    "The email is sent. Do not send it again. It is not confirmed yet that the Sent folder has a copy. Check Sent before you say that it is there.",
+} as const;
+
 export interface AgentEmail {
   settings(): Effect.Effect<EmailSettings, AgentEmailFailure>;
   overview(): Effect.Effect<EmailOverview, AgentEmailFailure>;
   list(input: EmailListInput): Effect.Effect<EmailListPage, AgentEmailFailure>;
   thread(input: EmailThreadInput, requireReplies?: boolean): Effect.Effect<EmailThread, AgentEmailFailure>;
   apply(change: EmailChange): Effect.Effect<EmailApplyResult, AgentEmailFailure>;
-  send(input: EmailSendInput): Effect.Effect<EmailSendResult, AgentEmailFailure>;
+  sendAndFile(input: EmailSendInput): Effect.Effect<AgentEmailSendResult, AgentEmailFailure>;
   saveDraft(input: EmailDraftInput): Effect.Effect<EmailDraftResult, AgentEmailFailure>;
   templates(): Effect.Effect<EmailTemplateLibrary, AgentEmailFailure>;
   saveTemplate(input: EmailTemplateInput): Effect.Effect<EmailTemplateResult, AgentEmailFailure>;
@@ -493,7 +502,7 @@ export class AgentEmailTools {
   ): Effect.Effect<Readonly<Record<string, string>>, { readonly cause: unknown }> {
     const email = this.email();
     if (!email) return Effect.fail({ cause: new EmailSendRefused("missing") });
-    return email.send(letter).pipe(
+    return email.sendAndFile(letter).pipe(
       Effect.mapError(({ code, message }) => ({ cause: new EmailSendRefused(code, message) })),
       Effect.flatMap((result) =>
         result.ok
@@ -505,7 +514,7 @@ export class AgentEmailTools {
                 ...sender,
                 to: letter.to.join(", "),
                 ...settled,
-                ...notesOf(note, senderNote),
+                ...notesOf(note, senderNote, result.sentCopy && SENT_COPY_NOTES[result.sentCopy]),
               }),
             )
           : Effect.fail({ cause: new EmailSendRefused(result.error) }),

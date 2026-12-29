@@ -174,8 +174,11 @@ import {
   hostTruthStore,
 } from "./host-truth";
 import type { HostTruthExpected, HostTruthHost, HostTruthMemberRow } from "./host-truth-object";
+import { hostTruthSource } from "./host-truth-outbox";
 import {
+  type HostTruthSourceBindings,
   type HostTruthSourceStore,
+  hostTruthSourceOn,
   hostTruthSourceStore,
   type SourceHost,
   type SourceSession,
@@ -1794,8 +1797,10 @@ export type RemoteAuthEventBindings = Pick<
   | "HOST_STATE"
   | "HOST_STATE_MODE"
   | "HOST_TRUTH_MODE"
+  | "HOST_TRUTH_SOURCE"
   | "HOST_TRUTH_SAMPLE"
   | "HOST_TRUTH_SWEEP"
+  | "TICKET_TRUTH_MODE"
   | "ACCOUNT_LIVE"
   | "AUTH_EVENT_PUSH"
   | "SERVER_WALLET_CACHE"
@@ -2431,9 +2436,11 @@ export class RemoteControlPlane {
       webhookUrls,
       webhookSecret,
       hostState:
-        options.hostState === undefined
-          ? hostStateStore(bindings.HOST_STATE, bindings.HOST_STATE_MODE)
-          : options.hostState,
+        truthSource !== null && !hostCopyActive(bindings)
+          ? null
+          : options.hostState === undefined
+            ? hostStateStore(bindings.HOST_STATE, bindings.HOST_STATE_MODE)
+            : options.hostState,
       hostLive: hostLiveCloser(bindings),
       accountLive: accountLiveStore(bindings),
       sessionTruth: sessions,
@@ -2477,6 +2484,39 @@ export class RemoteControlPlane {
       const ownerMembershipId = yield* remoteValidate(() =>
         requiredIdentifier(input.ownerMembershipId, "owner membership ID"),
       );
+      const devicePublicKey = input.devicePublicKey ?? null;
+      const providedMachineToken = input.machineToken;
+      let providedMachineTokenHash: string | null | undefined;
+      let needsFastSync = false;
+      if (
+        dependencies.addBackCuts.has("register-fast") &&
+        dependencies.truthSource?.hostMembership &&
+        input.rotateCredential === false &&
+        typeof providedMachineToken === "string" &&
+        providedMachineToken.length > 0 &&
+        (yield* knownReservationFree(dependencies.hostedAbsence, hostId, dependencies.now()))
+      ) {
+        providedMachineTokenHash = yield* remoteHash(providedMachineToken);
+        const fast = yield* dependencies.truthSource.hostMembership(hostId, user.id, dependencies.now());
+        if (
+          fast?.state === "valid" &&
+          fast.host.owner_user_id === user.id &&
+          fast.host.name === name &&
+          fast.host.device_public_key === devicePublicKey &&
+          fast.host.machine_token_hash !== null &&
+          sameHash(fast.host.machine_token_hash, providedMachineTokenHash) &&
+          fast.membership?.role === "owner"
+        ) {
+          return {
+            hostId,
+            name,
+            membershipId: fast.membership.membership_id,
+            authEpoch: fast.host.auth_epoch,
+            machineToken: null,
+          };
+        }
+        needsFastSync = fast !== null;
+      }
       const hostReads: RemoteReads = dependencies.hostTruthDatabase ? "primary" : "request";
       const read = dependencies.addBackCuts.has("register")
         ? registerRead(
@@ -2513,9 +2553,7 @@ export class RemoteControlPlane {
       const keepsOwner =
         read !== null && existing !== null && read.membership?.role === "owner" && read.membership.status === "active";
       const now = dependencies.now();
-      const devicePublicKey = input.devicePublicKey ?? null;
-      const providedMachineToken = input.machineToken;
-      const providedMachineTokenHash = providedMachineToken ? yield* remoteHash(providedMachineToken) : null;
+      providedMachineTokenHash ??= providedMachineToken ? yield* remoteHash(providedMachineToken) : null;
       const rotateCredential =
         !existing?.machine_token_hash ||
         input.rotateCredential !== false ||
@@ -2562,6 +2600,7 @@ export class RemoteControlPlane {
               ]),
         ];
         if (writes.length === 0 && current) {
+          if (needsFastSync) yield* this.#hostTruthChanged([hostId], false);
           return {
             hostId,
             name,
@@ -3398,6 +3437,13 @@ export class RemoteControlPlane {
             )
             .bind(now, invite.host_id, user.id, ...joinedNow),
           this.#authEventStatement({ type: "account-servers-changed", userId: user.id }, now, undefined, writes),
+          this.#ownerServersChangedStatement(
+            invite.host_id,
+            user.id,
+            now,
+            { sql: JOINED_NOW_SQL, binds: [...joinedNow] },
+            writes,
+          ),
         ]),
       );
       if ((accepted[0]?.meta.changes ?? 0) > 0)
@@ -3485,6 +3531,13 @@ export class RemoteControlPlane {
               sql: JOINED_NOW_SQL,
               binds: [...joinedNow],
             },
+            writes,
+          ),
+          this.#ownerServersChangedStatement(
+            hostId,
+            userId,
+            now,
+            { sql: JOINED_NOW_SQL, binds: [...joinedNow] },
             writes,
           ),
         ]),
@@ -3662,6 +3715,7 @@ export class RemoteControlPlane {
             applied,
             writes,
           ),
+          this.#ownerServersChangedStatement(input.hostId, membership.user_id, now, applied, writes),
         ]),
       );
       yield* this.#hostChanged(input.hostId, true, "all", "notified-by-caller");
@@ -4732,7 +4786,26 @@ export class RemoteControlPlane {
         );
       const copied = yield* homedElsewhere(replicaD1(dependencies.hosts), hostIds);
       if (copied.length === 0) return [];
-      return yield* homedElsewhere(primaryD1(dependencies.hosts), copied);
+      const source = dependencies.addBackCuts.has("host-truth-reads") ? dependencies.truthSource : null;
+      if (!source) return yield* homedElsewhere(primaryD1(dependencies.hosts), copied);
+      const now = dependencies.now();
+      const checked = yield* Effect.forEach(
+        copied,
+        (hostId) => source.host(hostId, now).pipe(Effect.map((answer) => ({ hostId, answer }))),
+        { concurrency: HOST_TRUTH_READ_CONCURRENCY },
+      );
+      const confirmed: string[] = [];
+      const fallback: string[] = [];
+      for (const { hostId, answer } of checked) {
+        if (answer.state === "valid" && !answer.recalled) {
+          const home = answer.host.signal_home;
+          if (home !== null && home !== signalId && configuredSignalHome(signal, home)) confirmed.push(hostId);
+        } else if (answer.state === "unavailable" || answer.state === "valid") {
+          fallback.push(hostId);
+        }
+      }
+      if (fallback.length === 0) return confirmed;
+      return [...confirmed, ...(yield* homedElsewhere(primaryD1(dependencies.hosts), fallback))];
     },
     (operation) => operation.pipe(Effect.provide(this.#layer)),
   ).bind(this);
@@ -7050,7 +7123,16 @@ export class RemoteControlPlane {
     if (answer.state !== "valid" || !machineTokenMatches(answer.host, providedHash)) {
       return yield* new RemoteControlPlaneError(401, "host_unauthorized", "The host credential is invalid.");
     }
-    const host = { host_id: hostId, ...answer.host };
+    const host: HostIdentity = dependencies.addBackCuts.has("host-truth-reads")
+      ? { host_id: hostId, ...answer.host }
+      : {
+          host_id: hostId,
+          owner_user_id: answer.host.owner_user_id,
+          auth_epoch: answer.host.auth_epoch,
+          machine_token_hash: answer.host.machine_token_hash,
+          device_public_key: answer.host.device_public_key,
+          signal_home: answer.host.signal_home,
+        };
     truthCopiedHosts.add(host);
     return host;
   });
@@ -7360,6 +7442,20 @@ export class RemoteControlPlane {
     hostId: string,
   ): Effect.fn.Return<HostSignalFailure | null, RemoteFailure, RemoteDependencies> {
     const dependencies = yield* RemoteDependencies;
+    if (dependencies.addBackCuts.has("host-truth-reads") && dependencies.truthSource) {
+      const answer = yield* dependencies.truthSource.host(hostId, dependencies.now());
+      if (answer.state === "deleted") return null;
+      if (
+        answer.state === "valid" &&
+        answer.host.signal_home_failed !== undefined &&
+        answer.host.signal_home_failed_at !== undefined
+      ) {
+        return {
+          signal_home_failed: answer.host.signal_home_failed,
+          signal_home_failed_at: answer.host.signal_home_failed_at,
+        };
+      }
+    }
     return yield* remoteCall(() =>
       readsFrom(dependencies.hosts, "replica")
         .prepare("SELECT signal_home_failed, signal_home_failed_at FROM remote_hosts WHERE host_id = ? LIMIT 1")
@@ -7439,7 +7535,15 @@ export class RemoteControlPlane {
       (read.success.results ?? []).flatMap((row): [string, RemoteHostRow][] => {
         const truth = truths.get(row.host_id);
         if (!truth) return [];
-        const host = { ...row, ...truth };
+        const host: RemoteHostRow = {
+          ...row,
+          ...truth,
+          name: truth.name ?? row.name,
+          signal_home_failed:
+            truth.signal_home_failed !== undefined ? truth.signal_home_failed : row.signal_home_failed,
+          signal_home_failed_at:
+            truth.signal_home_failed_at !== undefined ? truth.signal_home_failed_at : row.signal_home_failed_at,
+        };
         truthCopiedHosts.add(host);
         return [[row.host_id, host]];
       }),
@@ -7791,8 +7895,11 @@ export class RemoteControlPlane {
     }
     const read = (database: Pick<D1Database, "prepare">) =>
       remoteCall(() => database.prepare(INGRESS_HOME_ROW_SQL).bind(hostId).first<IngressHomeRow>());
-    const row = dependencies.hostTruthDatabase
-      ? yield* read(primaryD1(dependencies.hostTruthDatabase))
+    const hostTruthDatabase = dependencies.hostTruthDatabase;
+    const hostReplica =
+      hostTruthDatabase && dependencies.addBackCuts.has("ingress") ? clientReplicaD1(hostTruthDatabase) : null;
+    const row = hostTruthDatabase
+      ? ((hostReplica ? yield* read(hostReplica) : null) ?? (yield* read(primaryD1(hostTruthDatabase))))
       : dependencies.addBackCuts.has("ingress")
         ? ((yield* read(clientReplicaD1(dependencies.database) ?? replicaD1(dependencies.database))) ??
           (yield* read(primaryD1(dependencies.database))))
@@ -7934,6 +8041,29 @@ export class RemoteControlPlane {
       return authEventStatement(writes.database, event, now, condition, this.#leaseAuthEvent(now, "host"), "host");
     }
     return authEventStatement(this.#database, event, now, condition, this.#leaseAuthEvent(now));
+  }
+
+  #ownerServersChangedStatement(
+    hostId: string,
+    excludeUserId: string,
+    now: number,
+    condition: SqlCondition | undefined,
+    writes: AuthEventWrites,
+  ): D1PreparedStatement {
+    const lease = this.#leaseAuthEvent(now, writes.outbox);
+    return writes.database
+      .prepare(
+        outboxSql(
+          writes.outbox,
+          `INSERT INTO remote_auth_events(event_id, payload, created_at, attempts, next_attempt_at, attempted_at)
+         SELECT ?,
+                json_object('type', 'account-servers-changed', 'userId', owner_user_id),
+                ?, 0, ?, ?
+           FROM remote_hosts
+          WHERE host_id = ? AND owner_user_id <> ?${condition ? ` AND ${condition.sql}` : ""}`,
+        ),
+      )
+      .bind(lease.eventId, now, lease.until, now, hostId, excludeUserId, ...(condition?.binds ?? []));
   }
 
   #authEpochEventStatement(
@@ -8622,7 +8752,12 @@ const moveHostAppsChanges = Effect.fn("RemoteControlPlane.moveHostAppsChanges")(
   );
 });
 
+function hostCopyActive(bindings: HostTruthSourceBindings): boolean {
+  return !(hostTruthSource(bindings) === "object" && hostTruthSourceOn(bindings));
+}
+
 export function retryPendingHostStateInvalidations(bindings: RemoteAuthEventBindings, now: number) {
+  if (!hostCopyActive(bindings)) return Effect.void;
   return retryHostStateInvalidations({
     database: bindings.DB,
     hostState: hostStateStore(bindings.HOST_STATE, bindings.HOST_STATE_MODE),

@@ -265,6 +265,7 @@ export class AgentStore {
   readonly leftFolders: LeftAgentFolders;
   readonly #database: OpenBotDatabase;
   #state: StoredState = { version: 2, examplesInitialized: false, agents: [] };
+  readonly #agentsById = new Map<string, StoredAgent>();
   readonly #avatarUpdateQueue = Semaphore.makeUnsafe(1);
   readonly #creationQueue = Semaphore.makeUnsafe(1);
 
@@ -367,7 +368,7 @@ export class AgentStore {
           agents.push(normalizeStoredAgent(read.agent));
           if (read.repaired.length > 0) repairs.push(`${read.agent.id}: ${read.repaired.join(", ")}`);
         }
-        this.#state = { version: 2, examplesInitialized: true, agents };
+        this.#setState({ version: 2, examplesInitialized: true, agents });
         this.#restoreRosterFromEvents();
         if (repairs.length > 0) {
           logger.warn("Stored agent profile fields could not be read and were reset.", toLogValue(repairs));
@@ -383,7 +384,7 @@ export class AgentStore {
           return { ...agent, threadId: stableThreadId(agent.id) };
         });
         legacy.examplesInitialized = true;
-        this.#state = legacy;
+        this.#setState(legacy);
         this.#database.replaceAgents(LEGACY_AGENTS_IMPORT_COMMAND_ID, legacy.agents, "agents.legacy-imported");
         for (const { agent, externalSessionId } of sessions) {
           const threadId = stableThreadId(agent.id);
@@ -409,17 +410,51 @@ export class AgentStore {
     }
   }, Effect.uninterruptible).bind(this);
 
+  #setState(state: StoredState): void {
+    this.#state = state;
+    this.#rebuildAgentIndex();
+  }
+
+  #setAgents(agents: StoredAgent[]): void {
+    this.#state.agents = agents;
+    this.#rebuildAgentIndex();
+  }
+
+  #rebuildAgentIndex(): void {
+    this.#agentsById.clear();
+    for (const agent of this.#state.agents) this.#agentsById.set(agent.id, agent);
+  }
+
+  #unshiftAgent(record: StoredAgent): void {
+    this.#state.agents.unshift(record);
+    this.#agentsById.set(record.id, record);
+  }
+
+  #pushAgent(record: StoredAgent): void {
+    this.#state.agents.push(record);
+    this.#agentsById.set(record.id, record);
+  }
+
+  #removeAgentById(id: string): void {
+    this.#state.agents = this.#state.agents.filter((candidate) => candidate.id !== id);
+    this.#agentsById.delete(id);
+  }
+
   list(): AgentSummary[] {
     return this.#state.agents.map((agent) => ({ ...agent }));
   }
 
+  agentIds(): string[] {
+    return this.#state.agents.map((agent) => agent.id);
+  }
+
   get(id: string): AgentSummary | undefined {
-    const agent = this.#state.agents.find((candidate) => candidate.id === id);
+    const agent = this.#agentsById.get(id);
     return agent ? { ...agent } : undefined;
   }
 
   has(id: string): boolean {
-    return this.#state.agents.some((agent) => agent.id === id);
+    return this.#agentsById.has(id);
   }
 
   mayExistInAnyProfile(id: string): boolean {
@@ -467,11 +502,11 @@ export class AgentStore {
       applyAvatarColor(record, input.avatarHue, input.avatarColor);
       if (profileOperationId) yield* this.#profileCreationRecovery.begin(record.id, profileOperationId);
       yield* ensureWorkspaceDirectory(record);
-      this.#state.agents.unshift(record);
+      this.#unshiftAgent(record);
       try {
         this.#persist("agent.created");
       } catch (error) {
-        this.#state.agents = this.#state.agents.filter((candidate) => candidate.id !== record.id);
+        this.#removeAgentById(record.id);
         yield* storedIO(() => rm(record.workspacePath, { recursive: true, force: true }));
         throw error;
       }
@@ -598,11 +633,11 @@ export class AgentStore {
             record.name = duplicateAgentName(source.name, this.#state.agents);
             yield* renameCopiedFolderEffect(stagedWorkspace, record.workspacePath);
             if (sourceAvatar) yield* renameCopiedFolderEffect(stagedAvatarDirectory, avatarDirectory);
-            this.#state.agents.unshift(record);
+            this.#unshiftAgent(record);
             try {
               this.#persist("agent.duplicated");
             } catch (error) {
-              this.#state.agents = this.#state.agents.filter((candidate) => candidate.id !== record.id);
+              this.#removeAgentById(record.id);
               throw error;
             }
             return { ...record };
@@ -648,7 +683,7 @@ export class AgentStore {
     ) {
       throw new Error("The agent duplication receipt is invalid.");
     }
-    const agent = this.#state.agents.find((candidate) => candidate.id === resultAgent.id);
+    const agent = this.#agentsById.get(resultAgent.id);
     if (!agent) throw new Error(sourceText("error.agent.duplicatedAgentGone"));
     return {
       agent: { ...agent },
@@ -1034,7 +1069,7 @@ export class AgentStore {
   }
 
   isHidden(agentId: string): boolean {
-    return this.#state.agents.some((agent) => agent.id === agentId && agent.hiddenAt !== undefined);
+    return this.#agentsById.get(agentId)?.hiddenAt !== undefined;
   }
 
   setMarketplaceSource(agentId: string, source: NonNullable<AgentSummary["marketplaceSource"]>): AgentSummary {
@@ -1191,7 +1226,7 @@ export class AgentStore {
       yield* this.studioAppData.remove(id);
       const remaining = this.#state.agents.filter((candidate) => candidate.id !== id);
       this.#database.hardDeleteAgent(`agents:hard-delete:${randomUUID()}`, id, agent?.threadId ?? null, remaining);
-      this.#state.agents = remaining;
+      this.#setAgents(remaining);
       return agent ? { ...agent } : null;
     } catch (cause) {
       this.studioAppData.reopen(id);
@@ -1210,7 +1245,7 @@ export class AgentStore {
     title?: string,
   ): Effect.fn.Return<AgentSummary, StoredStateFailure> {
     yield* storedSync(() => validateAgentId(id));
-    const existing = this.#state.agents.find((agent) => agent.id === id);
+    const existing = this.#agentsById.get(id);
     if (existing) return yield* prepareWorkspace(existing);
     return yield* this.#creationQueue.withPermit(this.#getOrCreate(id, name, title));
   }).bind(this);
@@ -1223,12 +1258,12 @@ export class AgentStore {
   ): Effect.fn.Return<AgentSummary, StoredStateFailure> {
     try {
       validateAgentId(id);
-      const existing = this.#state.agents.find((agent) => agent.id === id);
+      const existing = this.#agentsById.get(id);
       if (existing) return yield* prepareWorkspace(existing);
       if (!isWorkflowBuilderAgentId(id)) this.#requireRoomForAgent();
 
       const record = this.#createRecord(id, name ?? titleFromId(id), title ?? "Local teammate");
-      this.#state.agents.push(record);
+      this.#pushAgent(record);
       yield* ensureWorkspaceDirectory(record);
       this.#persist("agent.created");
       return { ...record };
@@ -1281,7 +1316,7 @@ export class AgentStore {
   #unclaimedLegacyId(id: string): string | null {
     const legacyId = legacyAgentId(id);
     if (legacyId === id) return id;
-    return this.#state.agents.some((candidate) => candidate.id === legacyId) ? null : legacyId;
+    return this.#agentsById.has(legacyId) ? null : legacyId;
   }
 
   #reconcileWorkspaceDirectoryEffect = Effect.fn("AgentStore.reconcileWorkspaceDirectory")(function* (
@@ -1474,7 +1509,7 @@ export class AgentStore {
           }
         }
         if (agent) {
-          this.#state.agents = this.#state.agents.filter((candidate) => candidate.id !== agentId);
+          this.#removeAgentById(agentId);
           this.#database.hardDeleteAgent(
             `agents:duplicate-recovery:${randomUUID()}`,
             agentId,
@@ -1518,10 +1553,7 @@ export class AgentStore {
   }
 
   #agentByEitherSpelling(id: string): StoredAgent | undefined {
-    return (
-      this.#state.agents.find((candidate) => candidate.id === id) ??
-      this.#state.agents.find((candidate) => legacyAgentId(candidate.id) === id)
-    );
+    return this.#agentsById.get(id) ?? this.#state.agents.find((candidate) => legacyAgentId(candidate.id) === id);
   }
 
   #duplicationMarkerPath(id: string): string {
@@ -1593,7 +1625,7 @@ export class AgentStore {
   }
 
   providerOf(id: string): AgentProviderId | undefined {
-    return this.#state.agents.find((agent) => agent.id === id)?.provider;
+    return this.#agentsById.get(id)?.provider;
   }
 
   ownsThread(threadId: string): boolean {
@@ -1727,7 +1759,7 @@ export class AgentStore {
     if (restored.length === 0) return;
     const dropped = replayed.length - readable.length;
     if (dropped > 0) logger.warn("Agent profiles in the roster event log cannot be read.", dropped);
-    this.#state = { ...this.#state, agents: [...this.#state.agents, ...restored] };
+    this.#setState({ ...this.#state, agents: [...this.#state.agents, ...restored] });
     this.#persist("agents.replaced");
     logger.warn("Agents were restored to the roster from the event log.", restored.length);
   }
@@ -1751,15 +1783,15 @@ export class AgentStore {
         ],
         () => {
           if (agentIds.length === 0) return null;
-          this.#state.agents = previous.map((agent) =>
-            agentIds.includes(agent.id) ? { ...agent, fastMode: false } : agent,
+          this.#setAgents(
+            previous.map((agent) => (agentIds.includes(agent.id) ? { ...agent, fastMode: false } : agent)),
           );
           this.#persist("agents.claude-fast-mode-reset");
           return null;
         },
       );
     } catch (cause) {
-      this.#state.agents = previous;
+      this.#setAgents(previous);
       throw cause;
     }
     if (agentIds.length > 0) logger.info("Fast mode was turned off for Claude agents.", { count: agentIds.length });
@@ -1793,7 +1825,7 @@ export class AgentStore {
   }
 
   #requireAgent(id: string): StoredAgent {
-    const agent = this.#state.agents.find((candidate) => candidate.id === id);
+    const agent = this.#agentsById.get(id);
     if (!agent) throw new Error(sourceText("error.agent.unknown", { id }));
     return agent;
   }

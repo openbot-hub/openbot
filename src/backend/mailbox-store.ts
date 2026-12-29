@@ -4101,8 +4101,14 @@ export class MailboxStore {
   }
 
   taskHasSender(taskId: string, match: (memberId: string) => boolean) {
-    return this.#state.messages.some(
-      (message) => message.taskId === taskId && message.senderMember && match(message.senderMember.id),
+    return this.taskSender(taskId, match) !== null;
+  }
+
+  taskSender(taskId: string, match: (memberId: string) => boolean): string | null {
+    return (
+      this.#state.messages.find(
+        (message) => message.taskId === taskId && message.senderMember && match(message.senderMember.id),
+      )?.senderMember?.id ?? null
     );
   }
 
@@ -6254,10 +6260,16 @@ export class MailboxStore {
   }
 
   #receipt(messageId: string): QueuedMessageReceipt {
-    const positions = this.#queuedPositions();
+    const deliveries = this.#deliveriesOfMessage(messageId);
+    const positionsByAgent = new Map<string, ReadonlyMap<string, number>>();
     return {
       messageId,
-      deliveries: this.#deliveriesOfMessage(messageId).map((delivery) => {
+      deliveries: deliveries.map((delivery) => {
+        let positions = positionsByAgent.get(delivery.recipientAgentId);
+        if (!positions && delivery.status === "queued" && !waitsForPlanContinuation(delivery)) {
+          positions = this.#queuedPositions(delivery.recipientAgentId);
+          positionsByAgent.set(delivery.recipientAgentId, positions);
+        }
         const item = this.#publicDelivery(delivery, positions);
         return {
           id: item.id,

@@ -15,11 +15,11 @@ import {
   customProviderOfModel,
   isCustomProviderHarness,
   type McpSignInRelayPage,
-  multilingualVoiceModelId,
   type RetryTurnInput,
   relayableSignInLink,
   type UpdateAgentInput,
   type VoiceSettings,
+  voiceModelForSpokenLanguage,
   type WhisperLanguage,
 } from "@openbot/contracts/ipc";
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
@@ -1646,7 +1646,7 @@ export function createConversationViewScope(props: ConversationProps) {
     const { t, errorMessage } = currentText();
     const inVoiceConversation = voiceConversationOpen();
     if (inVoiceConversation) forgetVoiceLanguageNotice();
-    const modelId = multilingualVoiceModelId([language]);
+    const modelId = voiceModelForSpokenLanguage(language);
     let replaced: VoiceSettings;
     try {
       replaced = await voice.getSettings();

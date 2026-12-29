@@ -578,9 +578,21 @@ export function isCountedUsageMessage(message: ConversationMessage): boolean {
   return true;
 }
 
+const migration15AppliedAtByDb = new WeakMap<DatabaseSync, string>();
+
+function migration15AppliedAt(db: DatabaseSync): string | null {
+  const cached = migration15AppliedAtByDb.get(db);
+  if (cached !== undefined) return cached;
+  const row = databaseRow(cachedStatement(db, "SELECT applied_at FROM schema_migrations WHERE version = 15").get());
+  if (!row) return null;
+  const appliedAt = requiredStringColumn(row, "applied_at");
+  migration15AppliedAtByDb.set(db, appliedAt);
+  return appliedAt;
+}
+
 export function recordThreadUsageMessage(
   db: DatabaseSync,
-  agent: { id: string; provider: string; model: string },
+  agent: { id: string; provider: string; model: string; threadId?: string | null },
   threadId: string | null,
   message: ConversationMessage,
 ): void {
@@ -588,6 +600,10 @@ export function recordThreadUsageMessage(
   const run = threadId === null ? undefined : threadRuns.get(db)?.get(threadId);
   if (run) {
     recordUsageMessage(db, agent.id, message, run.provider, run.model);
+    return;
+  }
+  if (threadId === null || (agent.threadId !== undefined && agent.threadId === threadId)) {
+    recordUsageMessage(db, agent.id, message, agent.provider, agent.model);
     return;
   }
   const own = databaseRow(
@@ -638,18 +654,15 @@ function recordUsageMessage(
   provider: string,
   model: string,
 ): void {
-  cachedStatement(
-    db,
-    `INSERT OR IGNORE INTO agent_usage_activity
-    SELECT ?, ?, '', ?, ?, ?, ?, ? WHERE ? >= (SELECT applied_at FROM schema_migrations WHERE version = 15)`,
-  ).run(
+  const appliedAt = migration15AppliedAt(db);
+  if (appliedAt === null || message.createdAt < appliedAt) return;
+  cachedStatement(db, "INSERT OR IGNORE INTO agent_usage_activity VALUES (?, ?, '', ?, ?, ?, ?, ?)").run(
     agentId,
     `message:${message.id}`,
     message.turnId ?? "",
     provider,
     model,
     message.author,
-    message.createdAt,
     message.createdAt,
   );
 }

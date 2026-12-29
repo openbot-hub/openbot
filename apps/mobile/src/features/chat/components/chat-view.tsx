@@ -47,7 +47,7 @@ import type { MentionSkill } from "@/features/chat/model/mention-skills";
 import { answerlessTurnSummaries, summarizeTurns, type TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
-import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
+import { hasWebRtcNativeModule } from "@/features/voice/model/live-voice-webrtc";
 import { replyVoiceReady } from "@/features/voice/model/reply-voice";
 import { showReplyVoiceMissing } from "@/features/voice/model/reply-voice-missing";
 import { speechNative } from "@/features/voice/model/speech-native";
@@ -856,7 +856,7 @@ export function ChatView({
     if (!isFocused) clearGptLiveMissing(target.serverId);
   }, [isFocused, target.serverId]);
   const gptLiveAvailable =
-    target.kind === "agent" && gptLiveChosen && serverLiveVoice && liveVoiceWebRtc !== null && !gptLiveMissing;
+    target.kind === "agent" && gptLiveChosen && serverLiveVoice && hasWebRtcNativeModule && !gptLiveMissing;
   const voiceDictationAvailable = useVoiceDictationAvailable();
   const phoneLiveAvailable =
     voiceDictationAvailable && Boolean(speechNative) && (conversation !== null || liveChannel !== null);

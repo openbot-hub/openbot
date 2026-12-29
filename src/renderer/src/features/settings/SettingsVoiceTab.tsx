@@ -1,4 +1,5 @@
 import {
+  AUTOMATIC_VOICE_LANGUAGE,
   CODEX_LIVE_VOICES,
   type CodexLiveVoice,
   chosenSpeechVoice,
@@ -25,6 +26,7 @@ import {
   type VoiceLanguage,
   type VoiceModelId,
 } from "@openbot/contracts/ipc";
+import { tinyAsrBytesForLanguages } from "@openbot/contracts/tinyasr-models";
 import { serverAddressHost, shortVoiceServerModel } from "@openbot/contracts/voice-server";
 import { LANGUAGE_NAMES } from "@openbot/i18n";
 import {
@@ -221,13 +223,32 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
         (props.store.state.statuses[model.id]?.phase ?? "missing") !== "missing",
     ),
   );
-  const listenModels = createMemo(() => shownModels().map(listenModel));
-  const preferredLanguages = createMemo(
-    () => settings()?.preferredLanguages ?? defaultPreferredLanguages([format.locale, ...navigator.languages]),
-  );
   const server = () => props.store.state.server;
   const serverDictates = () => server()?.routes.dictation === true;
-  const chosenLanguages = () => (props.store.languagesAreAutomatic() ? [] : preferredLanguages());
+  const tinyAsrActive = () => !serverDictates() && settings()?.modelId === "tinyasr";
+  const tinyAsrDefaultLanguages = createMemo(() => defaultPreferredLanguages(["en", format.locale]));
+  const preferredLanguages = createMemo(() => {
+    const saved = settings()?.preferredLanguages;
+    if (saved) return saved;
+    return tinyAsrActive()
+      ? tinyAsrDefaultLanguages()
+      : defaultPreferredLanguages([format.locale, ...navigator.languages]);
+  });
+  const tinyAsrLanguages = createMemo(() => {
+    const saved = settings();
+    const base = saved?.preferredLanguages ?? tinyAsrDefaultLanguages();
+    const language = saved?.language;
+    return ["en", ...base, ...(language && language !== AUTOMATIC_VOICE_LANGUAGE ? [language] : [])];
+  });
+  const listenModels = createMemo(() =>
+    shownModels().map((model) => {
+      const entry = listenModel(model);
+      return model.id === "tinyasr"
+        ? { ...entry, bytes: tinyAsrBytesForLanguages(tinyAsrLanguages(), { explicitLanguage: settings()?.language }) }
+        : entry;
+    }),
+  );
+  const chosenLanguages = () => (!tinyAsrActive() && props.store.languagesAreAutomatic() ? [] : preferredLanguages());
   const serverSpeaks = () => server()?.routes.speech === true;
   const serverSpeakNote = () => {
     if (!serverSpeaks()) return undefined;
@@ -263,8 +284,13 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
       });
     const fixed = fixedLanguage();
     if (fixed?.description) return t(fixed.description);
-    return t(modelLanguages() ? "settings.voice.language.modelLanguages" : "settings.voice.language.description");
+    const automatic = serverDictates() || activeModel()?.supportsAutomaticLanguage;
+    return t(
+      modelLanguages() && !automatic ? "settings.voice.language.modelLanguages" : "settings.voice.language.description",
+    );
   };
+  const allowAutomaticLanguage = () => serverDictates() || Boolean(activeModel()?.supportsAutomaticLanguage);
+  const canBeAutomatic = () => !tinyAsrActive() && props.store.canBeAutomatic();
   const languageLocked = () =>
     !settings() || (!serverDictates() && activeModel()?.supportsLanguage === false && !languageChoosesModel());
   const chooseLanguage = (language: VoiceLanguage) => {
@@ -309,10 +335,8 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
       needsKey: false,
     };
   };
-  const activeListen = (): CatalogModel<VoiceModelId> | undefined => {
-    const model = activeModel();
-    return model ? listenModel(model) : undefined;
-  };
+  const activeListen = (): CatalogModel<VoiceModelId> | undefined =>
+    listenModels().find((model) => model.id === settings()?.modelId);
   const downloads = createMemo((): ModelDownload[] => {
     const local: ModelDownload[] = VOICE_MODELS.flatMap((model) => {
       const status = props.store.state.statuses[model.id];
@@ -484,7 +508,13 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
           <Item data-settings-row="settings.voice.languages.title" class="settings-modal-row">
             <ItemContent>
               <ItemTitle>{t("settings.voice.languages.title")}</ItemTitle>
-              <ItemDescription>{t("settings.voice.languages.description")}</ItemDescription>
+              <ItemDescription>
+                {t(
+                  !serverDictates() && settings()?.modelId === "tinyasr"
+                    ? "settings.voice.languages.tinyasrDescription"
+                    : "settings.voice.languages.description",
+                )}
+              </ItemDescription>
             </ItemContent>
             <ItemActions>
               <span class="voice-languages-value">{preferredText()}</span>
@@ -507,6 +537,7 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
           <VoiceLanguageRow
             value={shownLanguage()}
             languages={modelLanguages()}
+            allowAutomatic={allowAutomaticLanguage()}
             description={languageDescription()}
             disabled={languageLocked()}
             mount={props.selectMount}
@@ -577,6 +608,14 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
 
       <SettingsSection title={t("settings.voice.talk.section")}>
         <ItemGroup class="settings-modal-card">
+          <SwitchField
+            data-settings-row="settings.voice.smartTurn.title"
+            checked={speech().settings?.smartTurn ?? false}
+            disabled={!speech().settings}
+            onChange={props.store.setSmartTurn}
+            label={t("settings.voice.smartTurn.title")}
+            description={t("settings.voice.smartTurn.description")}
+          />
           <Item data-settings-row="settings.voice.pause.title" class="settings-modal-row voice-pause-row">
             <ItemContent>
               <ItemTitle>{t("settings.voice.pause.title")}</ItemTitle>
@@ -812,7 +851,7 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
       <Show when={panel.languages}>
         <VoiceLanguagesDialog
           chosen={chosenLanguages()}
-          canBeAutomatic={props.store.canBeAutomatic()}
+          canBeAutomatic={canBeAutomatic()}
           onChange={(languages) => props.store.setPreferredLanguages(languages)}
           onClose={() =>
             setPanel((current) => {

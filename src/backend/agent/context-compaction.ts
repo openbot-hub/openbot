@@ -399,6 +399,9 @@ export class ContextCompaction {
   }
 
   forgetUsage(threadId: string): void {
+    const budget = this.#budgets.get(threadId);
+    if (budget) budget.pending = false;
+    if (budget?.phase === "idle") budget.usedTokens = 0;
     const display = this.#display.get(threadId);
     if (!display?.usage) return;
     this.#usageWhileCompacting.delete(threadId);

@@ -37,9 +37,13 @@ import { cachedStatement } from "./statement-cache";
 import { storedMessageId, storedMessageIds, withStoredIds } from "./stored-message-ids";
 import {
   keepNewMessagesAfterStored,
+  type MessageOrderInputs,
+  messageOrderInputs,
+  ROLE_RANK_SQL,
   readOrderInputs,
   refreshChangedOrder,
   refreshThreadOrder,
+  STEERED_SQL,
 } from "./thread-message-order";
 
 export function withoutQueuePositions(message: ConversationMessage): ConversationMessage {
@@ -91,7 +95,7 @@ export class ConversationWriter {
     written: ConversationSnapshot,
     eventType: string,
     payload: unknown = {},
-    commandId = `conversation:${eventType}:${randomUUID()}`,
+    commandId?: string,
   ): ConversationSnapshot {
     if (!written.threadId) return structuredClone(written);
     const threadId = written.threadId;
@@ -100,8 +104,10 @@ export class ConversationWriter {
       messages: withoutDeletedMessages(this.#core.connection, threadId, written.messages),
     };
     const recovery = conversationRecoveryState(this.#core.connection, threadId, snapshot.activeTurnId);
+    const freshCommandId = commandId === undefined;
+    const effectiveCommandId = commandId ?? `conversation:${eventType}:${randomUUID()}`;
     const result = this.#core.dispatch(
-      commandId,
+      effectiveCommandId,
       [
         {
           aggregateType: "thread",
@@ -208,6 +214,7 @@ export class ConversationWriter {
         pruneConversationSnapshots(db, threadId, sequence);
         return { revision: sequence };
       },
+      { freshCommandId, keepsEvent: freshCommandId },
     );
     return { ...structuredClone(snapshot), revision: result.revision };
   }
@@ -217,6 +224,7 @@ export class ConversationWriter {
     messageId: string;
     eventType: string;
     detail?: unknown;
+    timestampsNormalized?: boolean;
   }): number {
     const { snapshot } = input;
     const threadId = snapshot.threadId;
@@ -228,22 +236,24 @@ export class ConversationWriter {
     const live = snapshot.messages.findLast((candidate) => candidate.id === input.messageId);
     if (!live) return this.#threadRevision(threadId);
     const message = messageId === live.id ? live : { ...live, id: messageId };
-    keepNewMessagesAfterStored(this.#core.connection, threadId, [message]);
-    return this.#core.dispatch(
-      `conversation:${input.eventType}:${randomUUID()}`,
+    if (!input.timestampsNormalized) keepNewMessagesAfterStored(this.#core.connection, threadId, [message]);
+    const messageJson = JSON.stringify(message);
+    const detailJson = JSON.stringify(input.detail ?? {}) ?? "{}";
+    const payloadJson = `{"detail":${detailJson},"streamedMessage":${messageJson},"activeTurnId":${JSON.stringify(snapshot.activeTurnId)}}`;
+    const commandId = `conversation:${input.eventType}:${randomUUID()}`;
+    const streamedEvent = { threadId, messageId, eventType: input.eventType };
+    const db = this.#core.connection;
+    const revision = this.#core.dispatch(
+      commandId,
       [
         {
           aggregateType: "thread",
           aggregateId: threadId,
           eventType: input.eventType,
-          payload: {
-            detail: input.detail ?? {},
-            streamedMessage: message,
-            activeTurnId: snapshot.activeTurnId,
-          },
+          payloadJson,
         },
       ],
-      (db, sequences) => {
+      (txDb, sequences) => {
         const sequence = sequences[0] ?? snapshot.revision;
         const now = new Date().toISOString();
         const threadUpdate = this.#core
@@ -258,7 +268,7 @@ export class ConversationWriter {
         if (Number(threadUpdate.changes) === 0) {
           agent = this.#roster.getAgent(snapshot.agentId);
           if (!agent) throw new Error(`Unknown agent for conversation: ${snapshot.agentId}`);
-          this.#roster.ensureThreadProjection(db, agent, sequence);
+          this.#roster.ensureThreadProjection(txDb, agent, sequence);
           this.#core
             .statement(
               `UPDATE projection_threads
@@ -266,17 +276,19 @@ export class ConversationWriter {
             )
             .run(snapshot.activeTurnId, now, sequence, threadId);
         }
-        const streamedEvent = { threadId, messageId, eventType: input.eventType };
         perfTimed("db.supersedeStreamed", () =>
-          supersedeStreamedMessageEvents(this.#core, streamedEvent, sequence, this.#streamedEvents.get(streamedEvent)),
+          supersedeStreamedMessageEvents(
+            this.#core,
+            streamedEvent,
+            sequence,
+            this.#streamedEvents.get(txDb, streamedEvent),
+          ),
         );
-        this.#streamedEvents.set(streamedEvent, sequence);
         const stored = storedMessageKey(this.#core, threadId, message.id);
         const sameKey = stored !== null && hasStoredKey(stored, message);
         const skipOrderRefresh =
           sameKey && stored.keyed === 1 && message.author === "assistant" && !message.steered && !message.exchange;
-        const orderBefore = skipOrderRefresh ? null : readOrderInputs(db, threadId, [message.id]);
-        const messageJson = JSON.stringify(message);
+        const orderBefore = skipOrderRefresh ? null : readOrderInputs(txDb, threadId, [message.id]);
         if (sameKey) {
           this.#core
             .statement(
@@ -301,15 +313,18 @@ export class ConversationWriter {
               sequence,
             );
         }
-        if (orderBefore !== null) refreshChangedOrder(db, threadId, orderBefore, [message.id]);
+        if (orderBefore !== null) refreshChangedOrder(txDb, threadId, orderBefore, [message.id]);
         if (isCountedUsageMessage(message)) {
           const usageAgent = agent ?? this.#roster.getAgent(snapshot.agentId);
           if (!usageAgent) throw new Error(`Unknown agent for conversation: ${snapshot.agentId}`);
-          recordThreadUsageMessage(db, usageAgent, threadId, message);
+          recordThreadUsageMessage(txDb, usageAgent, threadId, message);
         }
         return { revision: sequence };
       },
+      { freshCommandId: true, keepsEvent: true },
     ).revision;
+    this.#streamedEvents.set(db, streamedEvent, { sequence: revision, commandId });
+    return revision;
   }
 
   appendConversationMessage(input: {
@@ -325,6 +340,7 @@ export class ConversationWriter {
       return this.#threadRevision(input.threadId);
     }
     keepNewMessagesAfterStored(this.#core.connection, input.threadId, [input.message]);
+    const freshCommandId = input.commandId === undefined;
     const result = this.#core.dispatch(
       input.commandId ?? `conversation:${input.eventType}:${randomUUID()}`,
       [
@@ -408,6 +424,7 @@ export class ConversationWriter {
           );
         return { revision: sequence };
       },
+      { freshCommandId, keepsEvent: freshCommandId },
     );
     return result.revision;
   }
@@ -464,6 +481,7 @@ export class ConversationWriter {
     commandId?: string;
     deletedMessageIds?: readonly string[];
     scrubEvents?: boolean;
+    timestampsNormalized?: boolean;
   }): number {
     const stored = (ids: readonly string[] = []) => storedMessageIds(this.#core.connection, input.threadId, ids);
     const deletedMessageIds = stored(input.deletedMessageIds);
@@ -475,7 +493,8 @@ export class ConversationWriter {
       input.threadId,
       pendingDeletions.size ? written.filter((message) => !pendingDeletions.has(message.id)) : written,
     );
-    keepNewMessagesAfterStored(this.#core.connection, input.threadId, changedMessages);
+    if (!input.timestampsNormalized) keepNewMessagesAfterStored(this.#core.connection, input.threadId, changedMessages);
+    const freshCommandId = input.commandId === undefined;
     const result = this.#core.dispatch(
       input.commandId ?? `conversation:${input.eventType}:${randomUUID()}`,
       [
@@ -505,9 +524,16 @@ export class ConversationWriter {
         }
         if (!threadOwner) this.#roster.ensureThreadProjection(db, agent, sequence);
         const writtenMessageIds = [...changedMessages.map((message) => message.id), ...removedMessageIds];
-        const orderBefore = readOrderInputs(db, input.threadId, writtenMessageIds);
+        const orderBefore =
+          removedMessageIds.length > 0
+            ? readOrderInputs(db, input.threadId, removedMessageIds)
+            : new Map<string, MessageOrderInputs>();
+        const seenBefore = new Set<string>(orderBefore.keys());
+        const orderAfter = new Map<string, MessageOrderInputs>();
         const findOrdinal = this.#core.statement(
-          "SELECT ordinal, message_json FROM projection_thread_messages WHERE thread_id = ? AND message_id = ?",
+          `SELECT ordinal, message_json, NULLIF(turn_id, '') AS turn, created_at, group_id IS NOT NULL AS keyed,
+                  created_at || char(0) || ordinal || char(0) || (${ROLE_RANK_SQL}) || char(0) || (${STEERED_SQL}) AS inputs
+           FROM projection_thread_messages WHERE thread_id = ? AND message_id = ?`,
         );
         const nextOrdinal = this.#core.statement(
           "SELECT COALESCE(MAX(ordinal), -1) + 1 AS ordinal FROM projection_thread_messages WHERE thread_id = ?",
@@ -524,6 +550,18 @@ export class ConversationWriter {
         let appendOrdinal: number | undefined;
         for (const imported of changedMessages) {
           const existingRow = databaseRow(findOrdinal.get(input.threadId, imported.id));
+          const wasKeyed = existingRow !== null && requiredNumberColumn(existingRow, "keyed") === 1;
+          if (!seenBefore.has(imported.id)) {
+            seenBefore.add(imported.id);
+            if (existingRow) {
+              orderBefore.set(imported.id, {
+                turn: optionalStringColumn(existingRow, "turn"),
+                inputs: requiredStringColumn(existingRow, "inputs"),
+                createdAt: requiredStringColumn(existingRow, "created_at"),
+                keyed: wasKeyed,
+              });
+            }
+          }
           const existing = existingRow
             ? storedConversationMessage(JSON.parse(requiredStringColumn(existingRow, "message_json")))
             : null;
@@ -551,9 +589,11 @@ export class ConversationWriter {
             JSON.stringify(message),
             sequence,
           );
+          orderAfter.set(message.id, messageOrderInputs(message, ordinal, wasKeyed));
           recordThreadUsageMessage(db, agent, input.threadId, message);
-          deleteAttachments.run(`${input.threadId}:${message.id}`);
-          for (const attachment of message.attachments ?? []) {
+          const nextAttachments = message.attachments ?? [];
+          if ((existing?.attachments?.length ?? 0) > 0) deleteAttachments.run(`${input.threadId}:${message.id}`);
+          for (const attachment of nextAttachments) {
             insertAttachment.run(
               `${input.threadId}:${message.id}:${attachment.id}`,
               `${input.threadId}:${message.id}`,
@@ -574,8 +614,10 @@ export class ConversationWriter {
           if (!pendingDeletions.has(messageId)) moveReadCursorsBeforeRemoval(db, input.threadId, messageId);
           deleteAttachments.run(`${input.threadId}:${messageId}`);
           deleteMessage.run(input.threadId, messageId);
+          orderAfter.delete(messageId);
         }
-        refreshChangedOrder(db, input.threadId, orderBefore, writtenMessageIds);
+        if (writtenMessageIds.length > 0)
+          refreshChangedOrder(db, input.threadId, orderBefore, writtenMessageIds, orderAfter);
         this.#core
           .statement(
             `UPDATE projection_threads
@@ -632,6 +674,7 @@ export class ConversationWriter {
           supersedePreviousConversationUpdate(db, input.threadId, sequence, changedMessages, input.activeTurnId);
         return { revision: sequence };
       },
+      { freshCommandId, keepsEvent: freshCommandId },
     );
     return result.revision;
   }
@@ -835,6 +878,7 @@ export class ConversationWriter {
           );
         return { revision: sequence };
       },
+      { freshCommandId: true, keepsEvent: true },
     );
     return result.revision;
   }
@@ -1034,22 +1078,32 @@ interface StreamedEvent {
   eventType: string;
 }
 
+interface RememberedStreamedEvent {
+  readonly sequence: number;
+  readonly commandId: string;
+}
+
 const REMEMBERED_STREAMED_EVENTS = 1024;
 
 class StreamedEventSequences {
-  readonly #sequences = new Map<string, number>();
+  readonly #byDb = new WeakMap<DatabaseSync, Map<string, RememberedStreamedEvent>>();
 
-  get(event: StreamedEvent): number | undefined {
-    return this.#sequences.get(streamedEventKey(event));
+  get(db: DatabaseSync, event: StreamedEvent): RememberedStreamedEvent | undefined {
+    return this.#byDb.get(db)?.get(streamedEventKey(event));
   }
 
-  set(event: StreamedEvent, sequence: number): void {
+  set(db: DatabaseSync, event: StreamedEvent, remembered: RememberedStreamedEvent): void {
+    let sequences = this.#byDb.get(db);
+    if (!sequences) {
+      sequences = new Map();
+      this.#byDb.set(db, sequences);
+    }
     const key = streamedEventKey(event);
-    this.#sequences.delete(key);
-    this.#sequences.set(key, sequence);
-    if (this.#sequences.size <= REMEMBERED_STREAMED_EVENTS) return;
-    const oldest = this.#sequences.keys().next().value;
-    if (oldest !== undefined) this.#sequences.delete(oldest);
+    sequences.delete(key);
+    sequences.set(key, remembered);
+    if (sequences.size <= REMEMBERED_STREAMED_EVENTS) return;
+    const oldest = sequences.keys().next().value;
+    if (oldest !== undefined) sequences.delete(oldest);
   }
 }
 
@@ -1061,31 +1115,31 @@ function supersedeStreamedMessageEvents(
   core: DatabaseCore,
   event: StreamedEvent,
   retainedSequence: number,
-  rememberedSequence: number | undefined,
+  remembered: RememberedStreamedEvent | undefined,
 ): void {
   const { threadId, messageId, eventType } = event;
-  const previous =
-    (rememberedSequence === undefined
-      ? undefined
-      : databaseRow(
-          core
-            .statement(
-              `SELECT sequence, command_id FROM orchestration_events
-               WHERE sequence = ? AND aggregate_type = 'thread' AND aggregate_id = ? AND event_type = ?
-                 AND sequence < ? AND json_extract(payload_json, '$.streamedMessage.id') = ?`,
-            )
-            .get(rememberedSequence, threadId, eventType, retainedSequence, messageId),
-        )) ??
-    databaseRow(
-      core
-        .statement(
-          `SELECT e.sequence, e.command_id FROM projection_thread_messages m
-         JOIN orchestration_events e ON e.sequence = m.last_event_sequence
-         WHERE m.thread_id = ? AND m.message_id = ? AND e.aggregate_type = 'thread' AND e.aggregate_id = ?
-           AND e.event_type = ? AND e.sequence < ? AND json_extract(e.payload_json, '$.streamedMessage.id') = ?`,
-        )
-        .get(threadId, messageId, threadId, eventType, retainedSequence, messageId),
-    );
+  if (remembered !== undefined && remembered.sequence < retainedSequence) {
+    const removed = core
+      .statement(
+        `DELETE FROM orchestration_events
+         WHERE sequence = ? AND command_id = ? AND aggregate_type = 'thread' AND aggregate_id = ? AND event_type = ?`,
+      )
+      .run(remembered.sequence, remembered.commandId, threadId, eventType);
+    if (Number(removed.changes) > 0) {
+      core.statement("DELETE FROM orchestration_command_receipts WHERE command_id = ?").run(remembered.commandId);
+      return;
+    }
+  }
+  const previous = databaseRow(
+    core
+      .statement(
+        `SELECT e.sequence, e.command_id FROM projection_thread_messages m
+       JOIN orchestration_events e ON e.sequence = m.last_event_sequence
+       WHERE m.thread_id = ? AND m.message_id = ? AND e.aggregate_type = 'thread' AND e.aggregate_id = ?
+         AND e.event_type = ? AND e.sequence < ? AND json_extract(e.payload_json, '$.streamedMessage.id') = ?`,
+      )
+      .get(threadId, messageId, threadId, eventType, retainedSequence, messageId),
+  );
   if (!previous) return;
   core.statement("DELETE FROM orchestration_events WHERE sequence = ?").run(requiredNumberColumn(previous, "sequence"));
   deleteReceiptsOf(core.connection, [requiredStringColumn(previous, "command_id")]);
