@@ -860,8 +860,10 @@ async function signalRefusalOnOpenLink() {
 
   const links = new Map<string, Link>();
   const refusals = new Map<string, SignalRefusal>();
+  const refusedSessions = new Set<string>();
   const spentTickets = new Set<string>();
   const movedSessions = new Set<string>();
+  const failedTicketRequests = new Set<string>();
   const signalSockets = new Map<string, ServerWebSocket<{ sessionId: string }>>();
   let openingSession = "";
   let connections = 0;
@@ -891,6 +893,7 @@ async function signalRefusalOnOpenLink() {
         }
         if (frame.type === "hello" && refusal) {
           refusals.delete(socket.data.sessionId);
+          refusedSessions.add(socket.data.sessionId);
           send({ type: "error", version: SIGNAL_PROTOCOL_VERSION, code: refusal, message: "Refused." });
           socket.close(refusal === "host_unavailable" || refusal === "host_busy" ? 1013 : 1008);
         } else if (frame.type === "hello") {
@@ -924,6 +927,10 @@ async function signalRefusalOnOpenLink() {
       {
         current: {
           async getBootstrap() {
+            if (refusedSessions.has(sessionId) && !failedTicketRequests.has(sessionId)) {
+              failedTicketRequests.add(sessionId);
+              throw new Error("The ticket request failed.");
+            }
             const home = movedSessions.has(sessionId) ? "home-b" : "home-a";
             const signalUrl = `ws://127.0.0.1:${signal.port}/${sessionId}?home=${home}`;
             return { sessionId, signalUrl, ticket: issueTicket(home) };
@@ -997,7 +1004,14 @@ async function signalRefusalOnOpenLink() {
           answer?.ok === true &&
           entry.updates.length === 0 &&
           entry.link.connectionState === "connected",
-        { signalBack, checkedLink, answered: answer?.ok, updates: entry.updates, steps: entry.steps },
+        {
+          signalBack,
+          checkedLink,
+          answered: answer?.ok,
+          failedTicketRequest: failedTicketRequests.has(sessionId),
+          updates: entry.updates,
+          steps: entry.steps,
+        },
       );
     };
     const moveSignalHome = () => {
@@ -1034,7 +1048,7 @@ async function signalRefusalOnOpenLink() {
         "working-link",
       ),
       keepsWorkingLink(
-        "a link that answers stays open after a Signal home move, and the next try gets a new ticket",
+        "a link that answers stays open after a Signal home move, also when the first request for a new ticket fails",
         moved,
         moveSignalHome,
         "moved-home",

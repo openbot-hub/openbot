@@ -513,6 +513,7 @@ interface PeerState {
   waitingForHost: boolean;
   hostWaitTimer: ClientTimer | null;
   failedOpens: number;
+  ticketSpent: boolean;
   signalAnswered: boolean;
   hostWaitingSince: number | null;
   hostWaitTicketMs: number;
@@ -881,7 +882,7 @@ export function createRemoteTeamPeer(
             away >= ICE_CONSENT_TIMEOUT_MS ? "renew Signal" : state.socket ? "keep path and Signal" : "open Signal",
           );
           if (away >= ICE_CONSENT_TIMEOUT_MS) renewSignal(state);
-          else if (!state.socket) openSignal(state);
+          else if (!state.socket) reopenSignal(state);
           watchPath(state);
         }
       }
@@ -1041,7 +1042,7 @@ export function createRemoteTeamPeer(
   function reopenSignal(state: PeerState): void {
     const hostWait = state.hostWaitingSince !== null && Date.now() - state.hostWaitingSince >= state.hostWaitTicketMs;
     const failedHome = state.failedOpens >= FAILED_OPENS_BEFORE_NEW_TICKET && ticketNamesSignalHome(state.ticket);
-    if (failedHome || hostWait) void runPeerEffect(followHost(state)).catch(() => undefined);
+    if (state.ticketSpent || failedHome || hostWait) void runPeerEffect(followHost(state)).catch(() => undefined);
     else openSignal(state);
   }
 
@@ -1099,6 +1100,7 @@ export function createRemoteTeamPeer(
         else {
           moved = bootstrap.signalUrl !== state.signalUrl;
           state.ticket = bootstrap.ticket;
+          state.ticketSpent = false;
           if (moved) {
             state.signalUrl = bootstrap.signalUrl;
             state.resumeFrom = state.resumeToken ?? state.resumeFrom;
@@ -1114,6 +1116,7 @@ export function createRemoteTeamPeer(
       }
       if (!active) return;
       if (moved && state.socket) renewSignal(state);
+      else if (state.ticketSpent) scheduleReconnect(state);
       else if (!state.socket && state.reconnectTimer === null) openSignal(state);
     })();
   }
@@ -1348,6 +1351,7 @@ export function createRemoteTeamPeer(
         waitingForHost: false,
         hostWaitTimer: null,
         failedOpens: 0,
+        ticketSpent: false,
         signalAnswered: false,
         hostWaitingSince: null,
         hostWaitTicketMs: HOST_WAIT_TICKET_MS,
@@ -1626,7 +1630,7 @@ export function createRemoteTeamPeer(
           return;
         }
         if (message.code === "host_unavailable" && isPeerOnline(state)) {
-          if (!state.resumeToken) state.failedOpens = FAILED_OPENS_BEFORE_NEW_TICKET;
+          if (!state.resumeToken) state.ticketSpent = true;
           probePath(state, "host not on Signal");
           return;
         }
