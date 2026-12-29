@@ -55,6 +55,7 @@ interface StaleDownloadReport {
   resumedBytesEqual: boolean;
   stoppedResult: string | null;
   left: Record<string, LeftDownloadReport>;
+  answeredFirstBytesEqual: boolean;
   phoneErrors: string[];
   error?: string;
 }
@@ -74,6 +75,7 @@ const report: StaleDownloadReport = {
   resumedBytesEqual: false,
   stoppedResult: null,
   left: {},
+  answeredFirstBytesEqual: false,
   phoneErrors: [],
 };
 
@@ -201,6 +203,31 @@ async function leaveAndDownloadAgain(name: string, sendsRequestIds: boolean): Pr
   } finally {
     bridge.deliver = deliver;
     bridge.settled = null;
+  }
+}
+
+async function downloadAnsweredBeforeItsLastFrame(): Promise<boolean> {
+  const requestId = "request-answered-first";
+  const deliver = bridge.deliver;
+  let deliverLastFrame = () => {};
+  written.length = 0;
+  pendingRequests.add(requestId);
+  const release = phone.allow(FILE_BYTES, MIME_TYPE, target, requestId);
+  bridge.deliver = (data) => {
+    if (typeof data === "string" && decodeTeamProtocolV2FileControlFrame(data).type === "file-complete")
+      deliverLastFrame = () => deliver(data);
+    else deliver(data);
+  };
+  try {
+    const sent = await sendFile("answered-first.pdf", requestId);
+    if (Result.isFailure(sent)) return false;
+    pendingRequests.delete(requestId);
+    const taken = Effect.runPromise(phone.take(sent.success.transferId));
+    deliverLastFrame();
+    return savedBytesEqual(await withinDeadline(taken, "The answered download did not finish."));
+  } finally {
+    release();
+    bridge.deliver = deliver;
   }
 }
 
@@ -349,6 +376,7 @@ try {
 
   report.left.requestIds = await leaveAndDownloadAgain("request-ids", true);
   report.left.noRequestIds = await leaveAndDownloadAgain("no-request-ids", false);
+  report.answeredFirstBytesEqual = await downloadAnsweredBeforeItsLastFrame();
 
   assert.ok(report.staleOpensSent >= 2, "The host must send the stale file-open again after the reconnect.");
   assert.equal(report.retryResult, "delivered", "The retried download must not lose its place to the stale one.");
@@ -382,6 +410,7 @@ try {
       `${hostKind}: the host must stop at the cancel, but it sent ${result.leftChunksSent} chunks.`,
     );
   }
+  assert.ok(report.answeredFirstBytesEqual, "A download must finish when the answer arrives before its last frame.");
   assert.deepEqual(report.phoneErrors, [], "The phone must not fail a frame.");
   report.status = "passed";
 } catch (error) {
