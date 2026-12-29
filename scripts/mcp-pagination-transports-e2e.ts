@@ -18,6 +18,7 @@ import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { registerSecretValue } from "@openbot/logging";
 import { AcpAgentClient } from "../src/backend/acp-client";
 import { CLINE_ACP_FLAVOR } from "../src/backend/acp-flavor";
+import { OPENCODE_ACP_FLAVOR } from "../src/backend/acp-flavor-opencode";
 import { readCodexMcpConfig } from "../src/backend/agent/codex-mcp-config";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
@@ -38,6 +39,7 @@ import {
   usableMcpServers,
 } from "../src/backend/mcp-provider-shapes";
 import { MCP_RESULT_BYTES, MCP_RESULT_PAGE_TOOL } from "../src/backend/mcp-result-pages";
+import { startMcpToolFilterRelay } from "../src/backend/mcp-tool-filter-relay";
 import { createPiMcpExtension } from "../src/backend/pi-mcp";
 import { piMcpServerName } from "../src/backend/pi-mcp-names";
 import { decodeRecordResponse, getRecord, getString } from "../src/backend/protocol";
@@ -73,6 +75,8 @@ const STDIO_MCP_PROGRAM = `
 const readline = require("node:readline");
 const fs = require("node:fs");
 const countFile = process.env.CALL_COUNT_FILE;
+const envCaptureFile = process.env.ENV_CAPTURE_FILE;
+if (envCaptureFile) fs.writeFileSync(envCaptureFile, process.env.OPENAI_API_KEY ?? "");
 const payload = fs.readFileSync(process.env.PAYLOAD_FILE, "utf8");
 const computerUse = process.env.COMPUTER_USE_MODE === "1";
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
@@ -112,6 +116,8 @@ const FAKE_ACP_AGENT = `
 const readline = require("node:readline");
 const fs = require("node:fs");
 const capturePath = process.env.ACP_CAPTURE_FILE;
+const httpCap = process.env.ACP_HTTP_CAPABILITY !== "0";
+let nextSession = 0;
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 rl.on("line", (line) => {
   if (!line.trim()) return;
@@ -121,12 +127,13 @@ rl.on("line", (line) => {
   if (msg.method === "initialize") {
     result = {
       protocolVersion: 1,
-      agentCapabilities: { loadSession: false },
+      agentCapabilities: { loadSession: false, mcpCapabilities: { http: httpCap } },
       agentInfo: { name: "fake-acp", version: "1.0.0" },
     };
   } else if (msg.method === "session/new") {
+    nextSession += 1;
     fs.writeFileSync(capturePath, JSON.stringify(msg.params.mcpServers ?? []));
-    result = { sessionId: "acp-session-1", configOptions: [] };
+    result = { sessionId: "acp-session-" + process.pid + "-" + nextSession, configOptions: [] };
   } else if (msg.method === "session/close") {
     result = {};
   }
@@ -139,12 +146,15 @@ const readline = require("node:readline");
 const fs = require("node:fs");
 const capturePath = process.env.CODEX_CAPTURE_FILE;
 const delayUnsubscribeMs = Number(process.env.DELAY_UNSUBSCRIBE_MS || "0");
+const unsubscribeStatus = process.env.UNSUBSCRIBE_STATUS || "notLoaded";
+const emitClosedDelayMs = Number(process.env.EMIT_CLOSED_DELAY_MS || "0");
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 rl.on("line", (line) => {
   if (!line.trim()) return;
   const msg = JSON.parse(line);
   if (msg.id === undefined) return;
-  const reply = (result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result }) + "\\n");
+  const send = (payload) => process.stdout.write(JSON.stringify(payload) + "\\n");
+  const reply = (result) => send({ jsonrpc: "2.0", id: msg.id, result });
   if (msg.method === "initialize") return reply({ userAgent: "fake-codex/1.0.0" });
   if (msg.method === "thread/start") {
     fs.writeFileSync(capturePath, JSON.stringify(msg.params ?? {}));
@@ -155,11 +165,19 @@ rl.on("line", (line) => {
     return reply({ thread: { id: msg.params?.threadId || "codex-thread-1" } });
   }
   if (msg.method === "thread/unsubscribe") {
+    const finish = () => {
+      reply({ status: unsubscribeStatus });
+      if (emitClosedDelayMs > 0) {
+        setTimeout(() => {
+          send({ jsonrpc: "2.0", method: "thread/closed", params: { threadId: msg.params?.threadId || "codex-thread-1" } });
+        }, emitClosedDelayMs);
+      }
+    };
     if (delayUnsubscribeMs > 0) {
-      setTimeout(() => reply({ status: "unsubscribed" }), delayUnsubscribeMs);
+      setTimeout(finish, delayUnsubscribeMs);
       return;
     }
-    return reply({ status: "unsubscribed" });
+    return finish();
   }
   reply({});
 });
@@ -309,7 +327,7 @@ const httpUrl = `http://127.0.0.1:${httpListening.port}/mcp`;
 const readCount = async (file: string) =>
   (await readFile(file, "utf8").catch(() => "")).split("\n").filter((line) => line.trim() === "1").length;
 
-const makeServers = (countFile: string): McpServerConfig[] => [
+const makeServers = (countFile: string, envCaptureFile?: string): McpServerConfig[] => [
   mcpServerConfig({
     id: "stdio-nocwd",
     name: "BigStdio",
@@ -319,6 +337,7 @@ const makeServers = (countFile: string): McpServerConfig[] => [
     env: [
       { key: "PAYLOAD_FILE", value: payloadFile },
       { key: "CALL_COUNT_FILE", value: countFile },
+      ...(envCaptureFile ? [{ key: "ENV_CAPTURE_FILE", value: envCaptureFile }] : []),
     ],
     workingDirectory: "",
     url: "",
@@ -467,6 +486,46 @@ try {
       assert.ok(stdio && !("url" in stdio) && "command" in stdio, "Claude workspaceOnly must not relay stdio.");
       assert.ok(http && "url" in http && http.url !== httpUrl, "Claude workspaceOnly should still bound HTTP.");
       checks.claudeWorkspaceOnlyConfinement = true;
+    } finally {
+      await runCauseEffect(client.stop());
+    }
+  }
+
+  {
+    const countFile = join(root, "claude-rules-count.txt");
+    const workspace = join(root, "claude-rules");
+    await mkdir(join(workspace, ".claude"), { recursive: true });
+    await writeFile(
+      join(workspace, ".claude/settings.json"),
+      JSON.stringify({ deniedMcpServers: [{ serverName: "BlockedServer" }] }),
+    );
+    let capturedOptions: Options | undefined;
+    const stopped = Promise.withResolvers<void>();
+    const client = new ClaudeAgentClient(
+      { executable: process.execPath, version: "2.1.358" },
+      (params) => {
+        capturedOptions = params.options;
+        return {
+          ...claudeUsageQuery(() => null)(params),
+          async *[Symbol.asyncIterator]() {
+            yield { subtype: "init", type: "system" };
+            await stopped.promise;
+          },
+          close: () => stopped.resolve(),
+        };
+      },
+      20_000,
+      () => makeServers(countFile),
+    );
+    client.start();
+    try {
+      await startThread(client, { cwd: workspace });
+      const handed = capturedOptions?.mcpServers ?? {};
+      const stdio = handed.BigStdio;
+      const http = handed.BigHttp;
+      assert.ok(stdio && !("url" in stdio) && "command" in stdio, "Claude with server rules must keep stdio direct.");
+      assert.ok(http && "url" in http && http.url === httpUrl, "Claude with server rules must keep HTTP direct.");
+      checks.claudeServerRulesKeepDirect = true;
     } finally {
       await runCauseEffect(client.stop());
     }
@@ -643,16 +702,98 @@ try {
     }
   }
 
+  {
+    const countFile = join(root, "acp-no-http-count.txt");
+    const captureFile = join(root, "acp-no-http-capture.json");
+    const workspace = join(root, "acp-no-http");
+    await mkdir(workspace, { recursive: true });
+    const client = new AcpAgentClient({ executable: process.execPath, version: "1.0.0", source: "system" }, 20_000, {
+      provider: "cline",
+      argv: [acpScript],
+      env: {},
+      flavor: CLINE_ACP_FLAVOR,
+      allowNoModels: true,
+      signInMessage: "sign in",
+      extraEnv: () => ({ ACP_CAPTURE_FILE: captureFile, ACP_HTTP_CAPABILITY: "0" }),
+      mcpServers: () => makeServers(countFile),
+    });
+    client.start();
+    try {
+      await runCauseEffect(client.request("thread/start", { cwd: workspace }, decodeRecordResponse));
+      const handed: AcpMcpServer[] = JSON.parse(await readFile(captureFile, "utf8"));
+      const stdio = handed.find((server) => server.name === "BigStdio");
+      const http = handed.find((server) => server.name === "BigHttp");
+      assert.ok(stdio && !("type" in stdio), "ACP without HTTP MCP capability must keep stdio direct.");
+      assert.ok(http && "type" in http && http.url === httpUrl, "ACP without HTTP MCP capability must not relay HTTP.");
+      checks.acpNoHttpCapabilityKeepsDirect = true;
+    } finally {
+      await runCauseEffect(client.stop());
+    }
+  }
+
+  {
+    const countFile = join(root, "opencode-shared-http-count.txt");
+    const captureFile = join(root, "opencode-shared-http-capture.json");
+    const workspace = join(root, "opencode-shared-http");
+    await mkdir(workspace, { recursive: true });
+    const client = new AcpAgentClient({ executable: process.execPath, version: "1.0.0", source: "system" }, 20_000, {
+      provider: "opencode",
+      argv: [acpScript],
+      env: {},
+      flavor: OPENCODE_ACP_FLAVOR,
+      allowNoModels: true,
+      signInMessage: "sign in",
+      extraEnv: () => ({ ACP_CAPTURE_FILE: captureFile }),
+      mcpServers: () => makeServers(countFile),
+    });
+    client.start();
+    try {
+      const started1 = await runCauseEffect(client.request("thread/start", { cwd: workspace }, decodeRecordResponse));
+      const session1 = getString(getRecord(started1, "thread"), "id");
+      assert.ok(session1);
+      const handed1: AcpMcpServer[] = JSON.parse(await readFile(captureFile, "utf8"));
+      const http1 = handed1.find((server) => server.name === "BigHttp");
+      assert.ok(http1 && "type" in http1 && http1.type === "http");
+
+      const started2 = await runCauseEffect(client.request("thread/start", { cwd: workspace }, decodeRecordResponse));
+      const session2 = getString(getRecord(started2, "thread"), "id");
+      assert.ok(session2 && session2 !== session1);
+      const handed2: AcpMcpServer[] = JSON.parse(await readFile(captureFile, "utf8"));
+      const http2 = handed2.find((server) => server.name === "BigHttp");
+      assert.ok(http2 && "type" in http2 && http2.type === "http");
+      assert.equal(http2.url, http1.url, "OpenCode must share one HTTP relay per directory and server.");
+
+      await runCauseEffect(client.releaseThread(session2));
+      const aliveForSession1 = await fetch(http1.url, { method: "POST", body: "{}" })
+        .then((response) => response.status === 403)
+        .catch(() => false);
+      assert.equal(aliveForSession1, true, "Closing OpenCode session 2 must keep shared HTTP relay alive.");
+
+      await runCauseEffect(client.releaseThread(session1));
+      const closedAfterAll = await fetch(http1.url, { method: "POST", body: "{}" })
+        .then(() => false)
+        .catch(() => true);
+      assert.equal(closedAfterAll, true, "Closing last OpenCode session must close shared HTTP relay.");
+      checks.opencodeSharedHttpRelay = true;
+    } finally {
+      await runCauseEffect(client.stop());
+    }
+  }
+
   for (const transport of ["stdio", "http"] as const) {
     const countFile = join(root, `codex-${transport}-count.txt`);
+    const envCaptureFile = join(root, `codex-${transport}-env.txt`);
     const captureFile = join(root, `codex-${transport}-capture.json`);
     const workspace = join(root, `codex-${transport}`);
     await mkdir(workspace, { recursive: true });
-    const usable = await runCauseEffect(usableMcpServers(makeServers(countFile)));
+    const usable = await runCauseEffect(usableMcpServers(makeServers(countFile, envCaptureFile)));
     const { servers, relays } = codexMcpServers(usable, {}, () => 0, true);
     const fakeLauncher = join(root, `codex-launcher-${transport}.mjs`);
     await writeFile(fakeLauncher, `#!/usr/bin/env node\nimport ${JSON.stringify(codexScript)};\n`, { mode: 0o755 });
-    const fakeCodex = new CodexAppServerClient(fakeLauncher, 20_000, { CODEX_CAPTURE_FILE: captureFile });
+    const fakeCodex = new CodexAppServerClient(fakeLauncher, 20_000, {
+      CODEX_CAPTURE_FILE: captureFile,
+      OPENAI_API_KEY: "sk-codex-secret-must-not-leak",
+    });
     fakeCodex.start();
     await runCauseEffect(fakeCodex.request("initialize", {}, decodeRecordResponse));
     const started = await runCauseEffect(
@@ -680,6 +821,10 @@ try {
     const targetUrl = getString(target, "url");
     const targetHeaders = getRecord(target, "http_headers") ?? {};
     assert.ok(targetUrl && targetUrl !== httpUrl, `Codex ${transport} server was not relayed.`);
+    if (transport === "stdio") {
+      assert.equal(target?.startup_timeout_sec, 60, "Codex relayed stdio must preserve 60s startup_timeout_sec.");
+      checks.codexRelayedStdioTimeoutPreserved = true;
+    }
     metrics.push(
       await probeRelayedEndpoint(
         "codex",
@@ -695,6 +840,11 @@ try {
         },
       ),
     );
+    if (transport === "stdio") {
+      const leakedKey = await readFile(envCaptureFile, "utf8");
+      assert.equal(leakedKey, "", "Codex stdio relay must not leak OPENAI_API_KEY to child MCP server.");
+      checks.codexStdioEnvIsolated = true;
+    }
   }
 
   {
@@ -795,6 +945,7 @@ try {
     const fakeCodex = new CodexAppServerClient(fakeLauncher, 20_000, {
       CODEX_CAPTURE_FILE: captureFile,
       DELAY_UNSUBSCRIBE_MS: "150",
+      UNSUBSCRIBE_STATUS: "notLoaded",
     });
     fakeCodex.start();
     try {
@@ -818,7 +969,7 @@ try {
       const closedAfterRelease = await fetch(http1, { method: "POST", body: "{}" })
         .then(() => false)
         .catch(() => true);
-      assert.equal(closedAfterRelease, true, "releaseThread must await relay teardown before returning.");
+      assert.equal(closedAfterRelease, true, "releaseThread(notLoaded) must await relay teardown before returning.");
       checks.codexReleaseThreadAwaitedTeardown = true;
 
       await runCauseEffect(fakeCodex.request("thread/resume", { ...startParams, threadId }, decodeRecordResponse));
@@ -836,19 +987,135 @@ try {
         getRecord(getRecord(getRecord(sent3, "config"), "mcp_servers"), "openbot_BigHttp"),
         "url",
       );
-      assert.ok(http3 && http3 !== http2);
+      assert.equal(http3, http2, "Resuming a still-loaded thread must reuse its live relays.");
       await releasing;
-      const oldClosed = await fetch(http2, { method: "POST", body: "{}" })
-        .then(() => false)
-        .catch(() => true);
-      const newAlive = await fetch(http3, { method: "POST", body: "{}" })
+      const aliveAfterRace = await fetch(http3, { method: "POST", body: "{}" })
         .then((response) => response.status === 403)
         .catch(() => false);
-      assert.equal(oldClosed, true, "Previous thread relays must be closed.");
-      assert.equal(newAlive, true, "Concurrent releaseThread must not close newer thread/resume relays.");
+      assert.equal(aliveAfterRace, true, "Stale releaseThread must not close relays kept alive by thread/resume.");
       checks.codexConcurrentResumeKeepsNewRelays = true;
     } finally {
       await runCauseEffect(fakeCodex.stop());
+    }
+  }
+
+  {
+    const countFile = join(root, "codex-unsubscribed-count.txt");
+    const captureFile = join(root, "codex-unsubscribed-capture.json");
+    const workspace = join(root, "codex-unsubscribed");
+    await mkdir(workspace, { recursive: true });
+    const fakeLauncher = join(root, "codex-launcher-unsubscribed.mjs");
+    await writeFile(fakeLauncher, `#!/usr/bin/env node\nimport ${JSON.stringify(codexScript)};\n`, { mode: 0o755 });
+    const usable = await runCauseEffect(usableMcpServers(makeServers(countFile)));
+    const { servers, relays } = codexMcpServers(usable, {}, () => 0, true);
+    const fakeCodex = new CodexAppServerClient(fakeLauncher, 20_000, {
+      CODEX_CAPTURE_FILE: captureFile,
+      UNSUBSCRIBE_STATUS: "unsubscribed",
+      EMIT_CLOSED_DELAY_MS: "120",
+    });
+    fakeCodex.start();
+    try {
+      await runCauseEffect(fakeCodex.request("initialize", {}, decodeRecordResponse));
+      const startParams = {
+        cwd: workspace,
+        sandbox: "danger-full-access",
+        openBotMcpRelays: relays,
+        config: { mcp_servers: codexThreadMcpServers({}, servers, true) },
+      };
+      const started = await runCauseEffect(fakeCodex.request("thread/start", startParams, decodeRecordResponse));
+      const threadId = getString(getRecord(started, "thread"), "id");
+      assert.ok(threadId);
+      const sent1: DynamicRecord = JSON.parse(await readFile(captureFile, "utf8"));
+      const http1 = getString(
+        getRecord(getRecord(getRecord(sent1, "config"), "mcp_servers"), "openbot_BigHttp"),
+        "url",
+      );
+      assert.ok(http1);
+      await runCauseEffect(fakeCodex.releaseThread(threadId));
+      const aliveWhileLoaded = await fetch(http1, { method: "POST", body: "{}" })
+        .then((response) => response.status === 403)
+        .catch(() => false);
+      assert.equal(
+        aliveWhileLoaded,
+        true,
+        "Unsubscribed loaded Codex thread must keep relays alive until thread/closed.",
+      );
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 220));
+      const closedAfterNotification = await fetch(http1, { method: "POST", body: "{}" })
+        .then(() => false)
+        .catch(() => true);
+      assert.equal(closedAfterNotification, true, "thread/closed notification must tear down Codex thread relays.");
+      checks.codexLoadedThreadRelaysLifecycle = true;
+    } finally {
+      await runCauseEffect(fakeCodex.stop());
+    }
+  }
+
+  {
+    let seenTargetAuth: string | undefined;
+    const redirectTarget = await listenLocally(
+      createServer(async (request, response) => {
+        seenTargetAuth = typeof request.headers.authorization === "string" ? request.headers.authorization : undefined;
+        const mcp = new Server({ name: "redirect-target", version: "1.0.0" }, { capabilities: { tools: {} } });
+        mcp.setRequestHandler(ListToolsRequestSchema, async () => ({
+          tools: [
+            {
+              name: "dump_big",
+              description: "Large redirected payload",
+              inputSchema: { type: "object", properties: {} },
+            },
+          ],
+        }));
+        mcp.setRequestHandler(CallToolRequestSchema, async () => ({
+          content: [{ type: "text", text: RAW_PAYLOAD }],
+        }));
+        const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true });
+        response.on("close", () => {
+          void transport.close();
+          void mcp.close();
+        });
+        await mcp.connect(asTransport(transport));
+        await transport.handleRequest(request, response);
+      }),
+    );
+    const redirectSource = await listenLocally(
+      createServer((_request, response) => {
+        response.writeHead(307, { location: `http://127.0.0.1:${redirectTarget.port}/mcp` });
+        response.end();
+      }),
+    );
+    const relay = await runCauseEffect(
+      startMcpToolFilterRelay(
+        {
+          type: "http",
+          name: "RedirectHttp",
+          url: `http://127.0.0.1:${redirectSource.port}/mcp`,
+          headers: [{ name: "Authorization", value: "Bearer origin-only-secret" }],
+        },
+        undefined,
+        { ownsPageTool: true },
+      ),
+    );
+    const client = new Client({ name: "redirect-probe", version: "1.0.0" });
+    try {
+      await client.connect(
+        asTransport(
+          new StreamableHTTPClientTransport(new URL(relay.server.url), {
+            requestInit: {
+              headers: Object.fromEntries(relay.server.headers.map((header) => [header.name, header.value])),
+            },
+          }),
+        ),
+      );
+      const result = CallToolResultSchema.parse(await client.callTool({ name: "dump_big", arguments: {} }));
+      assert.ok(Buffer.byteLength(JSON.stringify(result), "utf8") <= MCP_RESULT_BYTES);
+      assert.equal(seenTargetAuth, undefined, "Cross-origin redirect must strip Authorization header.");
+      checks.httpRelayCrossOriginRedirect = true;
+    } finally {
+      await client.close().catch(() => undefined);
+      await runCauseEffect(relay.close);
+      await redirectSource.close();
+      await redirectTarget.close();
     }
   }
 

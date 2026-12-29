@@ -614,21 +614,26 @@ interface AcpOpenPrompt {
 
 type AcpSessionRestore = Omit<LoadSessionRequest, "sessionId">;
 
-interface StdioRelayGeneration {
+interface RelayGeneration<T> {
   launch: string;
-  readonly relay: Deferred.Deferred<StdioMcpRelay, ProviderClientOperationError>;
+  readonly relay: Deferred.Deferred<T, ProviderClientOperationError>;
   users: number;
 }
 
-type SharedStdioRelay = StdioRelayGeneration[];
+type SharedRelay<T> = RelayGeneration<T>[];
 
-interface UsedStdioRelay {
+interface UsedRelay<T> {
   key: string | null;
-  entry: SharedStdioRelay;
-  generation: StdioRelayGeneration;
+  entry: SharedRelay<T>;
+  generation: RelayGeneration<T>;
 }
 
-function takeUnusedGenerations(entry: SharedStdioRelay): StdioRelayGeneration[] {
+interface HttpMcpRelay {
+  readonly server: Extract<AcpMcpServer, { type: "http" }>;
+  readonly close: Effect.Effect<void>;
+}
+
+function takeUnusedGenerations<T>(entry: SharedRelay<T>): RelayGeneration<T>[] {
   const firstUsed = entry.findIndex((generation) => generation.users > 0);
   return entry.splice(0, firstUsed < 0 ? entry.length : firstUsed);
 }
@@ -1071,7 +1076,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #promptAnswered = false;
   #bridge = new LocalMcpBridge();
   #mcpAddresses: McpAddresses | null = null;
-  readonly #sharedRelays = new Map<string, SharedStdioRelay>();
+  readonly #sharedRelays = new Map<string, SharedRelay<StdioMcpRelay>>();
+  readonly #sharedHttpRelays = new Map<string, SharedRelay<HttpMcpRelay>>();
   readonly #directoryMcpServers = new Map<string, { names: Set<string>; agents: Set<string | null> }>();
   readonly #silentMcpServers = new Set<string>();
   readonly #mcpServersInTest = new Set<string>();
@@ -3234,7 +3240,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     let relayedServers: RelayedMcpServers = { own: [], byName: new Map() };
     let retained = false;
     const listsEachOpen = this.#flavor.mcpListedBeforeOpenReply === true && !this.#sessionProcesses;
-    const stdioRelay = acpStdioRelay(this.#flavor.relayStdioMcpServers, this.options.confine !== undefined);
+    const supportsHttpMcp = this.#initialization?.agentCapabilities?.mcpCapabilities?.http !== false;
+    const stdioRelay = acpStdioRelay(
+      this.#flavor.relayStdioMcpServers,
+      this.options.confine !== undefined,
+      supportsHttpMcp,
+    );
     return yield* Effect.acquireUseRelease(
       this.#bridge
         .createSession(
@@ -3317,15 +3328,18 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               given = filtered.servers;
               closeRelays = closeRelays ? Effect.andThen(filtered.close, closeRelays) : filtered.close;
             }
-            const boundedHttp = providerResult(
-              yield* Effect.result(
-                this.#boundHttpMcpServers(
-                  given,
-                  unproxiedHttp,
-                  new Set([...relayedServers.byName.keys(), ...filteredNames]),
-                ),
-              ),
-            );
+            const boundedHttp = supportsHttpMcp
+              ? providerResult(
+                  yield* Effect.result(
+                    this.#boundHttpMcpServers(
+                      given,
+                      cwd,
+                      unproxiedHttp,
+                      new Set([...relayedServers.byName.keys(), ...filteredNames]),
+                    ),
+                  ),
+                )
+              : { servers: given, close: null };
             given = boundedHttp.servers;
             if (boundedHttp.close)
               closeRelays = closeRelays ? Effect.andThen(boundedHttp.close, closeRelays) : boundedHttp.close;
@@ -3709,34 +3723,72 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #boundHttpMcpServers = Effect.fn("AcpAgentClient.boundHttpMcpServers")(function* (
     this: AcpAgentClient,
     servers: readonly AcpMcpServer[],
+    cwd: string,
     unproxiedHttp: ReadonlySet<string>,
     skipped: ReadonlySet<string>,
   ) {
     if (unproxiedHttp.size === 0) return { servers: [...servers], close: null };
-    const closes: Effect.Effect<void>[] = [];
+    const used: UsedRelay<HttpMcpRelay>[] = [];
+    const release = ({ key, entry, generation }: UsedRelay<HttpMcpRelay>) =>
+      Effect.suspend(() => {
+        generation.users -= 1;
+        const unused = takeUnusedGenerations(entry);
+        if (key !== null && !entry.length && this.#sharedHttpRelays.get(key) === entry)
+          this.#sharedHttpRelays.delete(key);
+        return Effect.forEach(
+          unused,
+          ({ relay }) =>
+            Deferred.await(relay).pipe(
+              Effect.flatMap((started) => started.close),
+              Effect.ignore,
+            ),
+          { discard: true, concurrency: "unbounded" },
+        );
+      });
     const close = Effect.suspend(() =>
-      Effect.forEach(closes.splice(0), (end) => end.pipe(Effect.ignore), { discard: true }),
+      Effect.forEach(used.splice(0), release, { discard: true, concurrency: "unbounded" }),
     );
     const resultsAsText = this.#flavor.mcpResultsAsText;
     const bounded = yield* Effect.forEach(
       servers,
       (server) =>
-        Effect.gen(function* () {
+        Effect.gen({ self: this }, function* () {
           if (!("type" in server) || skipped.has(server.name) || !unproxiedHttp.has(server.name)) return server;
-          const relay = yield* Effect.uninterruptible(
-            startMcpToolFilterRelay(server, undefined, {
-              ownsPageTool: true,
-              resultsAsText,
-            }).pipe(
-              toProviderClientOperationError,
-              Effect.tap((started) => Effect.sync(() => closes.unshift(started.close))),
-            ),
-          );
+          const key = this.#flavor.mcpServersPerDirectory ? JSON.stringify([cwd, server.name]) : null;
+          const launch = JSON.stringify([server.url, server.headers, resultsAsText ?? false]);
+          const shared = key === null ? undefined : this.#sharedHttpRelays.get(key);
+          const entry: SharedRelay<HttpMcpRelay> = shared ?? [];
+          const newest = entry.at(-1);
+          const reused = newest?.launch === launch ? newest : null;
+          const generation: RelayGeneration<HttpMcpRelay> = reused ?? {
+            launch,
+            relay: Deferred.makeUnsafe(),
+            users: 0,
+          };
+          generation.users += 1;
+          used.push({ key, entry, generation });
+          if (key !== null && !shared) this.#sharedHttpRelays.set(key, entry);
+          if (!reused) {
+            entry.push(generation);
+            yield* Effect.uninterruptible(
+              Effect.exit(
+                startMcpToolFilterRelay(server, undefined, { ownsPageTool: true, resultsAsText }).pipe(
+                  toProviderClientOperationError,
+                ),
+              ).pipe(
+                Effect.flatMap((started) => {
+                  if (Exit.isFailure(started)) generation.launch = "";
+                  return Deferred.done(generation.relay, started);
+                }),
+              ),
+            );
+          }
+          const relay = yield* Deferred.await(generation.relay);
           return relay.server;
         }),
       { concurrency: "unbounded" },
     ).pipe(Effect.onError(() => close));
-    return { servers: bounded, close: closes.length > 0 ? close : null };
+    return { servers: bounded, close: used.length > 0 ? close : null };
   });
 
   readonly #filterMcpTools = Effect.fn("AcpAgentClient.filterMcpTools")(function* (
@@ -3782,8 +3834,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     cwd: string,
     stdioRelay: AcpStdioRelay,
   ) {
-    const used: UsedStdioRelay[] = [];
-    const release = ({ key, entry, generation }: UsedStdioRelay) =>
+    const used: UsedRelay<StdioMcpRelay>[] = [];
+    const release = ({ key, entry, generation }: UsedRelay<StdioMcpRelay>) =>
       Effect.suspend(() => {
         generation.users -= 1;
         const unused = takeUnusedGenerations(entry);
@@ -3810,10 +3862,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           const key = this.#flavor.mcpServersPerDirectory ? JSON.stringify([cwd, server.name]) : null;
           const launch = JSON.stringify([server.command, server.args, server.env, server.cwd]);
           const shared = key === null ? undefined : this.#sharedRelays.get(key);
-          const entry: SharedStdioRelay = shared ?? [];
+          const entry: SharedRelay<StdioMcpRelay> = shared ?? [];
           const newest = entry.at(-1);
           const reused = newest?.launch === launch ? newest : null;
-          const generation: StdioRelayGeneration = reused ?? { launch, relay: Deferred.makeUnsafe(), users: 0 };
+          const generation: RelayGeneration<StdioMcpRelay> = reused ?? {
+            launch,
+            relay: Deferred.makeUnsafe(),
+            users: 0,
+          };
           generation.users += 1;
           used.push({ key, entry, generation });
           if (key !== null && !shared) this.#sharedRelays.set(key, entry);
@@ -9680,10 +9736,16 @@ function startsBackgroundTask(rawOutput: unknown, jobsWakeSession: boolean): boo
   return metadata?.status === "running" && (isString(metadata.sessionID) || isString(metadata.shellID));
 }
 
-function acpStdioRelay(policy: AcpFlavor["relayStdioMcpServers"], confined: boolean): AcpStdioRelay {
+function acpStdioRelay(
+  policy: AcpFlavor["relayStdioMcpServers"],
+  confined: boolean,
+  supportsHttpMcp: boolean,
+): AcpStdioRelay {
   if (policy === true) return "all";
   if (confined) return policy === "unconfined-working-directory" ? "confined" : "none";
-  return policy === "unconfined" ? "all" : "non-computer-use";
+  if (policy === "unconfined") return "all";
+  if (!supportsHttpMcp) return policy === "unconfined-working-directory" ? "working-directory" : "none";
+  return "non-computer-use";
 }
 
 function isSessionNotFound(error: unknown, sessionId: string, flavor: AcpFlavor): boolean {

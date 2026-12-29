@@ -33,6 +33,7 @@ import { codexRefusedFolders, type SandboxFolders, sandboxFolderNames } from "./
 import { sessionWaitTargets } from "./codex-session-waits";
 import { encodedAfterProvider, listedModelValue } from "./encoded-model-id";
 import { JsonLineDecoder, LineTooLongError } from "./jsonl";
+import { mcpStdioEnvironment } from "./mcp-probe";
 import { type CodexMcpRelaySpec, MCP_RECONNECT_HEADER } from "./mcp-provider-shapes";
 import { startStdioMcpRelay } from "./mcp-stdio-relay";
 import { startMcpToolFilterRelay } from "./mcp-tool-filter-relay";
@@ -201,6 +202,7 @@ interface TurnClock extends TokenCounter {
 }
 interface CodexThreadMcpRelays {
   readonly close: Effect.Effect<void>;
+  readonly servers: Readonly<Record<string, DynamicRecord>>;
   closing: Deferred.Deferred<void> | null;
 }
 
@@ -509,16 +511,24 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     const response = yield* this.request("thread/unsubscribe", { threadId }, decodeRecordResponse).pipe(
       Effect.onError(() =>
         Effect.sync(() => {
-          if (!pending) this.#threadClosed(threadId);
+          if (!pending && this.#threadClosings.get(threadId) === closing) this.#clearThreadClosing(threadId);
         }),
       ),
-      Effect.ensuring(relays ? this.#closeMatchingThreadMcpRelays(threadId, relays) : Effect.void),
     );
-    if (response.status === "notLoaded" || (response.status === "notSubscribed" && !pending))
-      this.#threadClosed(threadId);
+    if (response.status === "notLoaded" || (response.status === "notSubscribed" && !pending)) {
+      const stillPending = this.#threadClosings.get(threadId) === closing;
+      if (stillPending) this.#clearThreadClosing(threadId);
+      const keptByResume = relays !== null && this.#threadMcpRelays.get(threadId) === relays && !stillPending;
+      if (relays && !keptByResume) yield* this.#closeMatchingThreadMcpRelays(threadId, relays);
+    }
   });
 
   #threadClosed(threadId: string): void {
+    const relays = this.#threadMcpRelays.get(threadId);
+    if (relays) {
+      this.#threadMcpRelays.delete(threadId);
+      Effect.runFork(this.#closeRelayEntry(relays));
+    }
     const closing = this.#threadClosings.get(threadId);
     if (!closing) return;
     this.#threadClosings.delete(threadId);
@@ -1225,7 +1235,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       }
       return started;
     }
-    if (method === "thread/unsubscribe" || method === "thread/archive" || method === "thread/delete") {
+    if (method === "thread/archive" || method === "thread/delete") {
       const targetId = getString(params, "threadId");
       const relays = targetId ? (this.#threadMcpRelays.get(targetId) ?? null) : null;
       return yield* this.#send(method, params, decoder, timeoutMs).pipe(
@@ -1235,24 +1245,39 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     const threadId = method === "thread/resume" ? getString(params, "threadId") : null;
     if (!threadId) return yield* this.#send(method, params, decoder, timeoutMs);
     this.#forgetThreadMcpFailures(threadId);
-    const prepared = yield* this.#prepareMcpRelays(params);
-    const response = yield* Effect.gen({ self: this }, function* () {
-      const resumed = yield* Effect.result(this.#send(method, prepared.params, decoder, timeoutMs));
-      if (Result.isFailure(resumed)) {
-        if (!isThreadClosing(resumed.failure.cause, threadId)) return yield* resumed.failure;
-        const closing = this.#threadClosings.get(threadId);
-        if (closing) yield* Deferred.await(closing).pipe(Effect.timeoutOption(CODEX_THREAD_CLOSE_WAIT_MS));
-        this.#forgetThreadMcpFailures(threadId);
-      }
-      return Result.isSuccess(resumed)
-        ? resumed.success
-        : yield* this.#send(method, prepared.params, decoder, timeoutMs);
-    }).pipe(Effect.onError(() => (prepared.relays ? this.#closeRelayEntry(prepared.relays) : Effect.void)));
-    this.#handedMcpServers.set(threadId, handedMcpServers(prepared.params));
-    this.#threadClosed(threadId);
-    yield* this.#replaceThreadMcpRelays(threadId, prepared.relays);
+    const loadedRelays = this.#threadMcpRelays.get(threadId) ?? null;
+    const prepared =
+      loadedRelays && isRecord(params)
+        ? { params: applyLoadedMcpRelays(params, loadedRelays.servers), relays: loadedRelays, reused: true }
+        : { ...(yield* this.#prepareMcpRelays(params)), reused: false };
+    const resumed = yield* Effect.result(this.#send(method, prepared.params, decoder, timeoutMs));
+    if (Result.isSuccess(resumed)) {
+      this.#handedMcpServers.set(threadId, handedMcpServers(prepared.params));
+      if (!prepared.reused) yield* this.#replaceThreadMcpRelays(threadId, prepared.relays);
+      this.#clearThreadClosing(threadId);
+      return resumed.success;
+    }
+    if (!prepared.reused && prepared.relays) yield* this.#closeRelayEntry(prepared.relays);
+    if (!isThreadClosing(resumed.failure.cause, threadId)) return yield* resumed.failure;
+    const closing = this.#threadClosings.get(threadId);
+    if (closing) yield* Deferred.await(closing).pipe(Effect.timeoutOption(CODEX_THREAD_CLOSE_WAIT_MS));
+    this.#forgetThreadMcpFailures(threadId);
+    const retriedPrepared = yield* this.#prepareMcpRelays(params);
+    const response = yield* this.#send(method, retriedPrepared.params, decoder, timeoutMs).pipe(
+      Effect.onError(() => (retriedPrepared.relays ? this.#closeRelayEntry(retriedPrepared.relays) : Effect.void)),
+    );
+    this.#handedMcpServers.set(threadId, handedMcpServers(retriedPrepared.params));
+    this.#clearThreadClosing(threadId);
+    yield* this.#replaceThreadMcpRelays(threadId, retriedPrepared.relays);
     return response;
   });
+
+  #clearThreadClosing(threadId: string): void {
+    const closing = this.#threadClosings.get(threadId);
+    if (!closing) return;
+    this.#threadClosings.delete(threadId);
+    Deferred.doneUnsafe(closing, Effect.void);
+  }
 
   readonly #prepareMcpRelays = Effect.fn("CodexAppServer.prepareMcpRelays")(function* (
     this: CodexAppServerClient,
@@ -1267,11 +1292,6 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     if (entries.length === 0) return { params, relays: null };
     const confined = params.sandbox !== "danger-full-access" || params.workspaceOnly === true;
     const defaultCwd = getString(params, "cwd") ?? process.cwd();
-    const baseEnv = Object.fromEntries(
-      Object.entries(codexEnvironment(this.#extraEnv)).filter(
-        (entry): entry is [string, string] => entry[1] !== undefined,
-      ),
-    );
     const closers: Effect.Effect<void>[] = [];
     const close = Effect.suspend(() =>
       Effect.forEach(closers.splice(0), (end) => end, { concurrency: "unbounded", discard: true }),
@@ -1294,7 +1314,6 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
             args: _args,
             env: _env,
             cwd: _cwd,
-            startup_timeout_sec: _timeout,
             url: _url,
             http_headers: _headers,
             ...preserved
@@ -1305,7 +1324,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
               startStdioMcpRelay({
                 command: spec.command,
                 args: spec.args,
-                env: { ...baseEnv, ...spec.env },
+                env: mcpStdioEnvironment(spec.env),
                 cwd: spec.cwd ?? defaultCwd,
                 launchProcess: this.#launchProcess,
                 advertisePageTool: true,
@@ -1339,9 +1358,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       { concurrency: "unbounded", discard: true },
     ).pipe(Effect.onError(() => close));
     if (updates.size === 0) return { params, relays: null };
+    const rewrittenServers = Object.fromEntries(updates);
     return {
-      params: { ...params, config: { ...config, mcp_servers: { ...servers, ...Object.fromEntries(updates) } } },
-      relays: { close, closing: null },
+      params: { ...params, config: { ...config, mcp_servers: { ...servers, ...rewrittenServers } } },
+      relays: { close, servers: rewrittenServers, closing: null },
     };
   });
 
@@ -2758,6 +2778,20 @@ interface CodexSignIn {
 
 function readSignIn(account: DynamicRecord | null): CodexSignIn | null {
   return account ? { type: getString(account, "type"), planType: getString(account, "planType") } : null;
+}
+
+function applyLoadedMcpRelays(params: DynamicRecord, loaded: Readonly<Record<string, DynamicRecord>>): DynamicRecord {
+  const config = getRecord(params, "config");
+  const servers = getRecord(config, "mcp_servers");
+  if (!config || !servers) return params;
+  const updates = new Map<string, DynamicRecord>();
+  for (const [name, entry] of Object.entries(loaded)) {
+    const existing = getRecord(servers, name);
+    if (!existing || existing.enabled === false) continue;
+    updates.set(name, entry);
+  }
+  if (updates.size === 0) return params;
+  return { ...params, config: { ...config, mcp_servers: { ...servers, ...Object.fromEntries(updates) } } };
 }
 
 function parseCodexMcpRelaySpec(value: unknown): CodexMcpRelaySpec | null {

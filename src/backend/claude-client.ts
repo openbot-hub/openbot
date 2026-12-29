@@ -3050,18 +3050,27 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           : [],
       ) ?? [],
     );
+    const hasPlainStdioServers =
+      handoff !== null &&
+      !config.workspaceOnly &&
+      Object.entries(handoff.servers).some(
+        ([name, server]) => server.type === "stdio" && !server.cwd && name !== COMPUTER_USE_MCP_SERVER_NAME,
+      );
     const refusedTools = usable ? yield* this.#mcpToolCheck.httpToolFilters(usable) : [];
     const hasMcpServerRules =
-      (refusedTools.length > 0 || unproxiedHttpServers.size > 0) &&
+      (refusedTools.length > 0 || unproxiedHttpServers.size > 0 || hasPlainStdioServers) &&
       (yield* claudeHasMcpServerRules(config.cwd, configDirectory, settingSources));
     const leftOutTools = refusedTools.length > 0 && !hasMcpServerRules ? refusedTools : [];
     const toolFilters = claudeLeavesOutRefusedTools(this.#cli.version) ? [] : leftOutTools;
     const boundedHttpServers = hasMcpServerRules ? new Set<string>() : unproxiedHttpServers;
+    const relayPlainStdio = !hasMcpServerRules;
     const relaysStdio =
       handoff !== null &&
       !config.workspaceOnly &&
       Object.entries(handoff.servers).some(
-        ([name, server]) => server.type === "stdio" && (name !== COMPUTER_USE_MCP_SERVER_NAME || Boolean(server.cwd)),
+        ([name, server]) =>
+          server.type === "stdio" &&
+          (Boolean(server.cwd) || (relayPlainStdio && name !== COMPUTER_USE_MCP_SERVER_NAME)),
       );
     const usesLocalMcpRelay = toolFilters.length > 0 || boundedHttpServers.size > 0 || relaysStdio;
     const openBotEnvironment = this.#environment(this.#onApiKey, config.agentId);
@@ -3138,6 +3147,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         ? yield* relayClaudeStdioMcpServers(
             handoff.servers,
             config.cwd,
+            relayPlainStdio,
             {
               ...claudeEnvironment(this.#cli),
               ...cliPathEnvironment(launchPath ? { launchPath } : {}),
@@ -6384,6 +6394,7 @@ const writeClaudeMcpConfig = Effect.fn("ClaudeAgentClient.writeMcpConfig")(funct
 const relayClaudeStdioMcpServers = Effect.fn("ClaudeAgentClient.relayStdioMcpServers")(function* (
   servers: Record<string, ClaudeMcpServer>,
   defaultCwd: string,
+  relayPlainStdio: boolean,
   environment: NodeJS.ProcessEnv,
   launchProcess: ProcessLaunch | undefined,
   relays: ClaudeMcpRelay[],
@@ -6394,7 +6405,8 @@ const relayClaudeStdioMcpServers = Effect.fn("ClaudeAgentClient.relayStdioMcpSer
   const relayed: Record<string, ClaudeMcpServer> = {};
   for (const [name, server] of Object.entries(servers)) {
     relayed[name] = server;
-    if (server.type !== "stdio" || (name === COMPUTER_USE_MCP_SERVER_NAME && !server.cwd)) continue;
+    if (server.type !== "stdio" || (!server.cwd && (!relayPlainStdio || name === COMPUTER_USE_MCP_SERVER_NAME)))
+      continue;
     const relay = yield* startStdioMcpRelay({
       command: server.command,
       args: server.args,

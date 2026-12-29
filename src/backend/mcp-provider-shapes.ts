@@ -624,7 +624,12 @@ export type CodexMcpServer =
       tool_input_schema_max_bytes?: number;
       tools?: DynamicRecord;
     }
-  | { url: string; http_headers: Record<string, string>; tool_input_schema_max_bytes?: number };
+  | {
+      url: string;
+      http_headers: Record<string, string>;
+      startup_timeout_sec?: number;
+      tool_input_schema_max_bytes?: number;
+    };
 
 export const CODEX_PLACEHOLDER_COMMAND = "openbot-mcp";
 export const CODEX_PLACEHOLDER_URL = "http://127.0.0.1:1";
@@ -704,11 +709,11 @@ export type CodexMcpRelaySpec =
       readonly headers: Record<string, string>;
     };
 
-export interface CodexMcpHandoff extends McpHandoff<Record<string, CodexMcpServer>> {
+interface CodexMcpHandoff extends McpHandoff<Record<string, CodexMcpServer>> {
   relays: Record<string, CodexMcpRelaySpec>;
 }
 
-export function codexRelaysStdioServer(config: McpServerConfig, relayStdio: boolean): boolean {
+function codexRelaysStdioServer(config: McpServerConfig, relayStdio: boolean): boolean {
   return relayStdio && config.transport === "stdio" && config.id !== COMPUTER_USE_MCP_SERVER_ID;
 }
 
@@ -796,6 +801,7 @@ export function codexMcpServers(
         record[name] = {
           url: CODEX_PLACEHOLDER_URL,
           http_headers: withReconnectValue({}, MCP_RECONNECT_HEADER, reconnect),
+          startup_timeout_sec: CODEX_STDIO_STARTUP_TIMEOUT_SEC,
         };
       } else {
         record[name] = {

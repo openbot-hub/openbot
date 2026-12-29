@@ -31,7 +31,7 @@ import { withResultAsText } from "./mcp-result-text";
 
 type HttpMcpServer = Extract<AcpMcpServer, { type: "http" }>;
 
-export interface McpHttpRelayOptions {
+interface McpHttpRelayOptions {
   readonly ownsPageTool?: boolean | undefined;
   readonly resultsAsText?: boolean | undefined;
 }
@@ -68,7 +68,7 @@ export const startMcpToolFilterRelay = Effect.fn("McpToolFilterRelay.start")(fun
     }
     const headers = new Headers(target.headers.map(({ name, value }): [string, string] => [name, value]));
     copyMcpRequestHeaders(headers, request.headers);
-    const upstream = yield* sendToMcpServer(target.url, headers, method, body, controller);
+    const upstream = yield* sendToMcpServer(target.url, headers, method, body, controller, undefined, ownsPageTool);
     response.writeHead(upstream.status, forwardedHeaders(upstream));
     response.flushHeaders();
     const stream = upstream.body ?? new Blob().stream();
