@@ -9,7 +9,12 @@ import {
   type ClientBrowserCommand,
 } from "@openbot/contracts/team-protocol/client-browser-v1";
 import { chromium, type Worker } from "playwright-core";
-import { decodeAsks } from "../apps/browser-extension/src/client-browser-messages";
+import {
+  BROWSER_RUN_MESSAGE,
+  decodeAsks,
+  OPENBOT_GROUP_TITLE,
+  SITES_KEY,
+} from "../apps/browser-extension/src/client-browser-messages";
 import { buildTestExtension, extensionFlags, extensionTabId, htmlPage } from "./browser-extension-fixture";
 
 const NAME = "browser-extension-select-e2e";
@@ -134,12 +139,17 @@ const context = await chromium.launchPersistentContext(profile, {
   headless: true,
   args: [...extensionFlags(EXTENSION), "--site-per-process"],
 });
+interface TabPlace {
+  window: string;
+  group: string | null;
+}
 const report: {
   posted?: unknown;
   run: string;
   snapshot: string;
   steps: Record<string, string>;
   asks: unknown;
+  groups?: { popup: TabPlace; normal: TabPlace };
   passed: boolean;
 } = {
   run,
@@ -416,6 +426,43 @@ try {
 
   assert.match(await select("navigates", "#go", "Next page"), /Selected "Next page"\..*The tab is now at .*\/next\./);
   assert.equal(await page.title(), `Next ${run}`);
+
+  const popupUrl = `${topUrl}next?popup`;
+  const popupOpened = context.waitForEvent("page");
+  await page.evaluate((url) => void window.open(url, "signin", "width=480,height=640"), popupUrl);
+  const popup = await popupOpened;
+  await popup.waitForURL(popupUrl);
+  const popupId = await extensionTabId(worker, popupUrl);
+  await worker.evaluate(
+    `chrome.storage.local.set(${JSON.stringify({ [SITES_KEY]: { [new URL(topUrl).origin]: "always" } })})`,
+  );
+  const commandPage = await context.newPage();
+  await commandPage.goto(`chrome-extension://${new URL(worker.url()).host}/link.html`);
+  const placeAfterRead = async (id: string): Promise<TabPlace> => {
+    const message = {
+      kind: BROWSER_RUN_MESSAGE,
+      event: {
+        type: "client-browser-command",
+        id: crypto.randomUUID(),
+        agentId: "ada",
+        agentName: "Ada",
+        command: { kind: "snapshot", tabId: id },
+      },
+      labels: { title: "", body: "", working: "", takeOver: "", userControl: "", done: "" },
+    };
+    const answer = await commandPage.evaluate<unknown>(`chrome.runtime.sendMessage(${JSON.stringify(message)})`);
+    assert.ok(isDynamicRecord(answer) && answer.ok === true, `The agent reads the tab: ${JSON.stringify(answer)}`);
+    return worker.evaluate<TabPlace>(`chrome.tabs.get(${id}).then(async (tab) => ({
+      window: (await chrome.windows.get(tab.windowId)).type,
+      group: tab.groupId === -1 ? null : (await chrome.tabGroups.get(tab.groupId)).title,
+    }))`);
+  };
+  report.groups = { popup: await placeAfterRead(popupId), normal: await placeAfterRead(tabId) };
+  assert.deepEqual(
+    report.groups,
+    { popup: { window: "popup", group: null }, normal: { window: "normal", group: OPENBOT_GROUP_TITLE } },
+    "A tab in a popup window joins no group, because Brave quits when an extension makes a group there.",
+  );
   report.passed = true;
 } finally {
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

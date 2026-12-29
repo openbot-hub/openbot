@@ -1375,7 +1375,8 @@ window.
   stored. The worker
   answers the presence (the open web tabs, the active tab first, at most 50), and tells the page with
   the connection when a tab opens, closes or changes. A command groups its tab on attach, unless the tab
-  is in another group. The presence also has the tabs that a page of a site made with a script, such as
+  is in another group or in a window that is not a normal browser window (a sign-in popup or an app
+  window): Brave crashes when an extension makes a tab group in such a window. The presence also has the tabs that a page of a site made with a script, such as
   a report or a print view: a `blob:` tab of a web origin (sent as `blob:<origin>`), and an
   `about:blank` tab that another tab opened. It does not attach to a tab to make the list. Chrome gives
   `openerTabId` when a page makes a tab, but clears it when another tab opens or the opener closes. So the
