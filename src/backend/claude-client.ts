@@ -1148,7 +1148,7 @@ const queryLogger = createOpenBotLogger("claude-query");
 const lastAuthStatuses = new Map<string, DynamicRecord>();
 
 function claudeSettingSources(
-  config: Pick<ThreadConfig, "profileGeneration" | "workspaceOnly">,
+  config: Partial<Pick<ThreadConfig, "profileGeneration" | "workspaceOnly">>,
   userSetup: boolean,
 ): NonNullable<Options["settingSources"]> {
   if (config.profileGeneration) return [];
@@ -2380,6 +2380,34 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       ),
     );
   }, Effect.scoped);
+
+  readonly startsWorkspaceSandbox = Effect.fn("ClaudeAgentClient.startsWorkspaceSandbox")(
+    function* (this: ClaudeAgentClient): Effect.fn.Return<boolean, ProviderClientOperationError, Scope.Scope> {
+      const stderr = new ClaudeStderrTail(this.#sdkLaunch.throughWrapper);
+      const options = yield* this.#probeOptionsEffect(stderr);
+      const sandbox = yield* claudeWorkspaceSandbox([]);
+      const settingSources = claudeSettingSources({ workspaceOnly: true }, this.#userSetup());
+      const input = new AsyncMessageQueue();
+      const claudeQuery = yield* Effect.acquireRelease(
+        providerSync(() =>
+          this.#createQuery({ prompt: input, options: { ...options, settingSources, settings: { sandbox } } }),
+        ),
+        (started) =>
+          Effect.sync(() => {
+            input.close();
+            started.close();
+          }),
+      );
+      const started = providerCall(() => stderr.explain(claudeQuery.initializationResult?.() ?? Promise.resolve()));
+      return yield* started.pipe(
+        Effect.as(true),
+        Effect.timeoutOrElse({ duration: CLAUDE_SANDBOX_CHECK_MS, orElse: () => Effect.succeed(true) }),
+      );
+    },
+    Effect.scoped,
+    Effect.catch((failure) => Effect.succeed(!CLAUDE_SANDBOX_REFUSED.test(String(failure.cause)))),
+    Effect.interruptible,
+  ).bind(this);
 
   readonly #readUsageEffect = Effect.fn("ClaudeAgentClient.readUsage")(function* (
     this: ClaudeAgentClient,
@@ -6172,6 +6200,8 @@ function removeClaudeQueryFile(file: string | null): Effect.Effect<void> {
 }
 
 const CLAUDE_SIDELOAD_FLAGS_REFUSED = /managed settings \(disableSideloadFlags\)/;
+const CLAUDE_SANDBOX_CHECK_MS = 10_000;
+const CLAUDE_SANDBOX_REFUSED = /\bsandbox required but unavailable\b/iu;
 const CLAUDE_SANDBOX_UNAVAILABLE = /Sandbox required but unavailable: (.+?)\.? Set sandbox\.failIfUnavailable=false/s;
 
 const CLAUDE_SANDBOX_BLOCKED =

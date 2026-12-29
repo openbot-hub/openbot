@@ -189,6 +189,7 @@ export interface AgentClient {
   reloadMcpServers?(): Effect.Effect<void>;
   threadMcpTools?(externalThreadId: string, serverKey: string): Effect.Effect<ThreadMcpTools>;
   releaseFolderProcesses?(folder: string): Effect.Effect<boolean | null>;
+  startsWorkspaceSandbox?(): Effect.Effect<boolean>;
   releaseQuietBackgroundThreads?(options?: QuietBackgroundRelease): Effect.Effect<void, ProviderClientOperationError>;
   stopBackgroundWork?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
   unfinishedBackgroundWork?(externalThreadId: string, cause: BackgroundMoveCause): UnfinishedBackgroundWork[];

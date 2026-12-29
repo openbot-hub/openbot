@@ -532,6 +532,10 @@ export function workspaceOnlyUnavailable(provider: AgentProviderId): boolean {
   return agentProviderDescriptor(provider).workspaceEnforcement === "confined-process" && !canConfineProcesses();
 }
 
+export function startsOwnSandbox(provider: AgentProviderId): boolean {
+  return agentProviderDescriptor(provider).workspaceEnforcement === "tool-sandbox";
+}
+
 export function workspaceOnlyRefusedText(currentProvider: AgentProviderId): string {
   return agentPermissionLevels(currentProvider).includes("ask")
     ? sourceText("error.agent.workspaceOnlyNeedsMac")

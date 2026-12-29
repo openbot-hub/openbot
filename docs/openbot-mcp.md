@@ -47,7 +47,8 @@ A new agent starts with workspace-only access. Share it separately to let the ap
 A key with only task permissions cannot create agents.
 
 If the default provider cannot run a new agent with **Workspace only**, the host selects
-another available provider. Check the provider and model in the `create_agent` result
+another available provider. The host skips Claude when Claude cannot start its sandbox on
+that computer. Check the provider and model in the `create_agent` result
 before you share the agent. The host default stays the same. If no model can run,
 the tool returns `workspace_model_unavailable` and creates no agent. Connect a compatible
 provider in **Server Settings → Providers** and retry the request with the same ID.

@@ -7,6 +7,7 @@ import { Effect } from "effect";
 import { z } from "zod";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { writeFakeCodex } from "./dev-automation/bench-fake-codex";
+import { claudeProgram } from "./provider-fakes/claude-program";
 
 const root = await mkdtemp(join(tmpdir(), "openbot-mcp-workspace-"));
 const home = join(root, "home");
@@ -14,7 +15,30 @@ const userData = join(root, "data");
 await mkdir(home);
 const fake = await writeFakeCodex(join(root, "codex"), { deltas: 1, deltaMs: 1 });
 const executable = join(root, "bin", "opencode");
-Object.assign(process.env, fake.environment, { HOME: home, OPENBOT_OPENCODE_PATH: executable });
+const claude = join(root, "claude");
+const noSandbox = join(root, "no-claude-sandbox");
+await writeFile(noSandbox, "");
+await writeFile(
+  claude,
+  claudeProgram({
+    version: "2.1.354",
+    body: `if (args.join(" ").includes("failIfUnavailable") && fs.existsSync(${JSON.stringify(noSandbox)})) {
+  process.stderr.write("Error: sandbox required but unavailable: socat not installed");
+  process.exit(1);
+}
+if (args[0] === "auth") {
+  write({ loggedIn: true, authMethod: "claude.ai", apiProvider: "firstParty", email: "claude@example.com", subscriptionType: "max" });
+  process.exit(0);
+}
+const turn = () => {};`,
+  }),
+  { mode: 0o755 },
+);
+Object.assign(process.env, fake.environment, {
+  HOME: home,
+  OPENBOT_OPENCODE_PATH: executable,
+  OPENBOT_CLAUDE_PATH: claude,
+});
 const { installFakeAgent, waitForProvider } = await import("./provider-fakes/host");
 await installFakeAgent(executable, "opencode-compaction", { FAKE_LOG: join(root, "opencode.jsonl") });
 const { AgentService } = await import("../src/backend/agent-service");
@@ -130,6 +154,12 @@ try {
     assert.equal(refused.isError, true);
     assert.deepEqual(refused.content, [{ type: "text", text: "workspace_model_unavailable" }]);
     assert.equal(agents.listAgents().length, count);
+    await runCauseEffect(agents.setProviderOn("claude", true));
+    await providerReady("claude");
+    const withoutSandbox = await create("create_agent", input);
+    assert.equal(withoutSandbox.isError, true);
+    assert.deepEqual(withoutSandbox.content, refused.content);
+    assert.equal(agents.listAgents().length, count);
     await runCauseEffect(agents.setProviderOn("codex", true));
     await providerReady("codex");
     hideOnSetup = true;
@@ -160,6 +190,12 @@ try {
   const answer = await task("wait_for_task", { receipt });
   const { state } = z.object({ state: z.string() }).parse(answer.structuredContent);
   assert.equal(state, "completed");
+  if (process.platform !== "darwin") {
+    await rm(noSandbox);
+    const sandboxed = await create("create_agent", { name: "Ranger", requestId: "create-ranger" });
+    const ranger = z.object({ agent: z.object({ provider: z.string() }) }).parse(sandboxed.structuredContent);
+    assert.equal(ranger.agent.provider, "claude");
+  }
   const out = resolve(import.meta.dirname, "../.openbot-build/openbot-mcp-workspace-e2e");
   await mkdir(out, { recursive: true });
   await writeFile(

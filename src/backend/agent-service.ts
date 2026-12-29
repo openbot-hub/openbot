@@ -642,7 +642,7 @@ import { isAnswer, MessagingThreads, toMessagingThreadFailed } from "./messaging
 import type { NearWallet } from "./near-wallet";
 import type { CustomProviderConfig } from "./opencode-config";
 import type { PasswordVault } from "./password-vault";
-import { workspaceOnlyRefusedText, workspaceOnlyUnavailable } from "./process-confinement";
+import { startsOwnSandbox, workspaceOnlyRefusedText, workspaceOnlyUnavailable } from "./process-confinement";
 import {
   type AppServerNotification,
   decodeRecordResponse,
@@ -5908,16 +5908,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #assignNewAgentModel(
     agent: AgentSummary,
-    input: Omit<CreateAgentInput, "initialMessage"> & { workspaceOnly?: boolean },
+    input: Omit<CreateAgentInput, "initialMessage">,
     needsModel: boolean,
     startOnRunnableProvider = false,
     keepUnlistedModel = false,
+    workspaceProvider: AgentProvider | null = null,
   ) {
     return this.#endpoints
       .runExclusive(() =>
         Effect.gen({ self: this }, function* () {
-          if (input.workspaceOnly) {
-            const starting = yield* this.#workspaceStartingChoice();
+          if (workspaceProvider) {
+            const starting = yield* this.#workspaceStartingChoice(
+              (provider) => provider === workspaceProvider || !startsOwnSandbox(provider),
+            );
             return yield* this.#landOnStartingChoice(agent, starting);
           }
           const available = this.#endpoints.available();
@@ -6032,7 +6035,23 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
   }
 
-  #workspaceStartingChoice() {
+  readonly #workspaceProvider = Effect.fn("AgentService.workspaceProvider")(function* (this: AgentService) {
+    const refused = new Set<AgentProvider>();
+    while (true) {
+      const { provider } = yield* this.#workspaceStartingChoice((candidate) => !refused.has(candidate));
+      if (!startsOwnSandbox(provider) || (yield* this.#startsWorkspaceSandbox(provider))) return provider;
+      refused.add(provider);
+    }
+  });
+
+  #startsWorkspaceSandbox(provider: AgentProvider): Effect.Effect<boolean> {
+    return this.#providers.ensureProvider(provider).pipe(
+      Effect.andThen(() => this.#providers.currentClient(provider)?.startsWorkspaceSandbox?.() ?? Effect.succeed(true)),
+      Effect.orElseSucceed(() => false),
+    );
+  }
+
+  #workspaceStartingChoice(accepts: (provider: AgentProvider) => boolean) {
     return lifecycleStep("select workspace model", () => {
       const ready = new Set(
         this.getStatus()
@@ -6041,7 +6060,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               !row.off &&
               (row.state === "available" ||
                 (row.state === "checking" && this.#providers.currentClient(row.id) !== null)) &&
-              !workspaceOnlyUnavailable(row.id),
+              !workspaceOnlyUnavailable(row.id) &&
+              accepts(row.id),
           )
           .map((row) => row.id),
       );
@@ -6094,7 +6114,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       newAgentSkills?: boolean;
     },
   ) {
-    if (input.workspaceOnly) yield* this.#workspaceStartingChoice();
+    const workspaceProvider = input.workspaceOnly ? yield* this.#workspaceProvider() : null;
     let agent = yield* this.#store.createAgent(input).pipe(toLifecycleFailed("create agent profile"));
     const result = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
@@ -6105,6 +6125,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           false,
           input.startOnRunnableProvider,
           input.keepUnlistedModel,
+          workspaceProvider,
         );
         if (input.title)
           agent = yield* this.#store
