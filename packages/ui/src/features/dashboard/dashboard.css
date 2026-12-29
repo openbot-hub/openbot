@@ -579,6 +579,7 @@
 }
 
 .dashboard-card-buttons .ui-button {
+  flex: 0 1 auto;
   min-width: 0;
   font-size: var(--openbot-text-sm);
 }
@@ -586,6 +587,11 @@
 .dashboard-card-button-label {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.dashboard-card-buttons[data-place="top"] {
+  flex: 0 1 auto;
+  max-width: 60%;
 }
 
 .dashboard-card-buttons[data-place="bottom"] {

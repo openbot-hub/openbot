@@ -22,7 +22,11 @@ export interface DashboardCardActions {
 }
 
 function sentKey(card: DashboardCard, key: string): string {
-  return [card.id, card.updatedAt, key].join("\n");
+  return [card.id, key].join("\n");
+}
+
+function buttonKey({ label, message }: DashboardCardButton): string {
+  return ["button:", label, message].join("\n");
 }
 
 export function DashboardCardButtons(props: {
@@ -42,13 +46,13 @@ export function DashboardCardButtons(props: {
             onClick={(event) =>
               props.actions.open({
                 card: props.card,
-                key: button().label,
+                key: buttonKey(button()),
                 text: button().message,
                 anchor: event.currentTarget,
               })
             }
           >
-            <Show when={props.actions.sent(props.card, button().label)}>
+            <Show when={props.actions.sent(props.card, buttonKey(button()))}>
               <Check aria-hidden="true" />
             </Show>
             <span class="dashboard-card-button-label">{button().label}</span>
@@ -126,6 +130,7 @@ export function DashboardCardMessagePopover(props: {
       return;
     }
     props.message.markSent(draft);
+    if (!props.message.opened()) return;
     props.message.setOpened(false);
     draft.anchor.focus({ preventScroll: true });
   };

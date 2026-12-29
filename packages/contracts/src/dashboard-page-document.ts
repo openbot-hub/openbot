@@ -283,24 +283,33 @@ export function dashboardPagePanels(sections: readonly DashboardPageSection[]): 
   return panels;
 }
 
-function hasAction(line: string, action: string): boolean {
-  return Array.from(line.matchAll(/\]\(\s*<?(action:[^\s)>]+)/gu)).some(
-    ([, href]) => dashboardPageActionId(href ?? "") === action,
-  );
+function lineActions(line: string): (string | null)[] {
+  return Array.from(line.matchAll(/\]\(\s*<?(action:[^\s)>]+)/gu), ([, href]) => dashboardPageActionId(href ?? ""));
 }
 
 export function dashboardPageActionGroup(partId: string, raw: string, action: string): string {
-  const line = raw.split("\n").findIndex((text) => hasAction(text, action));
+  const line = raw.split("\n").findIndex((text) => lineActions(text).includes(action));
   return `${partId}:${Math.max(line, 0)}`;
 }
 
 const ACTION_LINK = /\[[^\]\n]+\]\(\s*<?action:[^)\n]*\)/gu;
 const ACTION_SUBJECT_LENGTH = 200;
 
-export function dashboardActionSubject(raw: string, action: string): string {
-  const line = raw.split("\n").find((text) => hasAction(text, action)) ?? "";
-  const cells = line.replace(ACTION_LINK, "").split(/(?<!\\)\|/u);
-  const cell = cells.map((text) => text.trim()).find((text) => text !== "") ?? "";
+function actionLine(raw: string, action: string, position: number | undefined): string {
+  const links = raw.split("\n").flatMap((line) => lineActions(line).map((id) => ({ id, line })));
+  const clicked = position === undefined ? undefined : links[position];
+  if (clicked?.id === action) return clicked.line;
+  const [line, ...others] = new Set(links.filter(({ id }) => id === action).map((link) => link.line));
+  return line === undefined || others.length > 0 ? "" : line;
+}
+
+export function dashboardActionSubject(raw: string, action: string, position?: number): string {
+  const cells = actionLine(raw, action, position)
+    .replace(ACTION_LINK, "")
+    .split(/(?<!\\)\|/u)
+    .map((text) => text.trim())
+    .filter((text) => text !== "");
+  const cell = cells.find((text) => /\p{L}/u.test(text)) ?? cells[0] ?? "";
   const subject = markdownInlinePlainText(cell.replace(LIST_ITEM, ""));
   return subject.length > ACTION_SUBJECT_LENGTH ? `${subject.slice(0, ACTION_SUBJECT_LENGTH - 1)}…` : subject;
 }

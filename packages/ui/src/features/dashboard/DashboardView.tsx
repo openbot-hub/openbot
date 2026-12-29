@@ -696,14 +696,16 @@ function CardBody(props: {
     return value.kind === "text" ? value.text : null;
   };
   const plotAttribute = () => (body().kind === "text" ? undefined : "");
+  const actionKey = (action: string) => `action:${action}`;
   const chooseAction = () => {
     const actions = props.actions;
     if (!actions) return undefined;
     return (action: string, label: string, anchor: HTMLElement) => {
-      const part = dashboardActionSubject(text() ?? "", action);
+      const links = [...(anchor.closest(".dashboard-text")?.querySelectorAll(".markdown-action") ?? [])];
+      const part = dashboardActionSubject(text() ?? "", action, links.indexOf(anchor));
       actions.open({
         card: props.card,
-        key: action,
+        key: actionKey(action),
         text: part === "" ? label : t("dashboard.doc.choice.row", { choice: label, part }),
         choice: { label, action },
         anchor,
@@ -742,7 +744,7 @@ function CardBody(props: {
               chatLinkAgent={props.chatLinkAgent}
               onOpenSharedFile={props.onOpenSharedFile}
               onAction={chooseAction()}
-              actionState={(action) => (props.actions?.sent(props.card, action) ? "chosen" : undefined)}
+              actionState={(action) => (props.actions?.sent(props.card, actionKey(action)) ? "chosen" : undefined)}
             />
           </div>
         )}
