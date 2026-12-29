@@ -1050,8 +1050,10 @@ would hold the next messages and a provider change. A turn that answers a messag
 does a turn whose known origin is another open task. A known origin in another task that is no
 longer open also keeps the turn, unless a stopped message of the same agent waits behind it. A peer
 cannot end the work of an agent that they have no chat access to, or that left the channel. The
-clients show Cancel without a confirmation, once for each run, and only on a host that advertises
-`channel-task-cancel-v1`; a host rejects `cancel` from a peer without it. Restart recovery checks
+clients show Cancel once for each run, and only on a host that advertises `channel-task-cancel-v1`; a
+host rejects `cancel` from a peer without it. The desktop app and the web client always ask before a
+cancel. When other work of the run is open (`cancelEndsOtherChannelWork`), their dialog says that the
+whole request ends, and the phone app asks too. Restart recovery checks
 accepted provider work before retrying. Unknown outcomes require attention. Command, assignment, and
 result IDs prevent duplicate dispatch and visible results; external side effects do not have an
 exactly-once guarantee.

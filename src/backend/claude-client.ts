@@ -104,6 +104,7 @@ import { holdsPicture, toolActivity, toolProgressText } from "./agent/thread-ite
 import {
   claudeBridgedToolName,
   DIRECT_BROWSER_TOOL_DEFINITIONS,
+  type DirectToolCapabilities,
   resolveDeferredTool,
   visibleToolDefinitions,
 } from "./agent/tool-catalog";
@@ -486,6 +487,7 @@ interface ThreadConfig extends SessionMcpScope {
   profileGeneration: boolean;
   outputSchema: DynamicRecord | null;
   channelTools: boolean;
+  directTools: DirectToolCapabilities;
   delegatedSubagent: boolean;
   readOnly: boolean;
   workspaceOnly: boolean;
@@ -3021,7 +3023,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const plugins = sideloadFlagsRefused ? [] : skillPlugins;
     const launchPath = yield* cliLaunchPath(this.#cli.executable, this.#cli.source);
     const openBotServers =
-      handoff && !config.delegatedSubagent ? this.#createOpenBotServers(threadId, config.channelTools) : {};
+      handoff && !config.delegatedSubagent
+        ? this.#createOpenBotServers(threadId, config.channelTools, config.directTools)
+        : {};
     const nodeOptions = this.#agentEnvironment?.().NODE_OPTIONS;
     const compactWindow = this.#compactWindowOf(config);
     const pinnedEnvironment: Record<string, string> = {
@@ -4213,7 +4217,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const { copyFile } = preparation;
     if (forked.sessionId !== preparation.copyId || !copyFile || !copiedCut)
       return { status: "failed", reason: "The Claude session could not be copied." };
-    const copyTokens = yield* this.#compactCopy(runtime.queryOptions, forked.sessionId, runtime.config.channelTools);
+    const copyTokens = yield* this.#compactCopy(
+      runtime.queryOptions,
+      forked.sessionId,
+      runtime.config.channelTools,
+      runtime.config.directTools,
+    );
     if (copyTokens === null) return { status: "failed", reason: "Claude did not compact the copy." };
     const compacted = yield* Effect.tryPromise({
       try: (signal) => readClaudeCompactedCopy(copyFile, copiedCut, signal),
@@ -4242,7 +4251,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   });
 
   readonly #compactCopy = Effect.fn("ClaudeAgentClient.compactCopy")(
-    function* (this: ClaudeAgentClient, live: Options, copyId: string, channelTools: boolean) {
+    function* (
+      this: ClaudeAgentClient,
+      live: Options,
+      copyId: string,
+      channelTools: boolean,
+      directTools: DirectToolCapabilities,
+    ) {
       const {
         sessionId: _sessionId,
         title: _title,
@@ -4274,7 +4289,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               persistSession: true,
               canUseTool,
               hooks: { SessionStart: [lostSkillsAfterCompaction()] },
-              mcpServers: claudeCompactionStubServers(channelTools),
+              mcpServers: claudeCompactionStubServers(channelTools, directTools),
             },
           }),
         ),
@@ -6008,7 +6023,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       : CLAUDE_THREAD_IDLE_RELEASE_MS;
   }
 
-  #createOpenBotServers(threadId: string, channelTools: boolean) {
+  #createOpenBotServers(threadId: string, channelTools: boolean, directTools: DirectToolCapabilities = {}) {
     const call = (namespace: string, name: string, args: unknown, signal?: AbortSignal) => {
       if (name === SHOW_MESSAGE_TOOL) return Promise.resolve(showMessageResult(args));
       const direct = channelTools && name === "tool_call" ? claudeBridgedToolName(`mcp__openbot__${name}`, args) : "";
@@ -6016,17 +6031,26 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         ? Promise.resolve(bridgedTerminalChannelTool(direct))
         : runCauseEffect(this.#callDynamicTool(threadId, namespace, name, args, signal));
     };
+    const browserTools = claudeBrowserTools((name, args) => call(OPENBOT_BROWSER_NAMESPACE, name, args), directTools);
     return {
       openbot: createSdkMcpServer({
         name: "openbot",
         version: "0.1.0",
-        tools: claudeOpenBotTools((name, args, signal) => call("openbot", name, args, signal), channelTools),
+        tools: claudeOpenBotTools(
+          (name, args, signal) => call("openbot", name, args, signal),
+          channelTools,
+          directTools,
+        ),
       }),
-      [OPENBOT_BROWSER_NAMESPACE]: createSdkMcpServer({
-        name: OPENBOT_BROWSER_NAMESPACE,
-        version: "0.1.0",
-        tools: claudeBrowserTools((name, args) => call(OPENBOT_BROWSER_NAMESPACE, name, args)),
-      }),
+      ...(browserTools.length > 0
+        ? {
+            [OPENBOT_BROWSER_NAMESPACE]: createSdkMcpServer({
+              name: OPENBOT_BROWSER_NAMESPACE,
+              version: "0.1.0",
+              tools: browserTools,
+            }),
+          }
+        : {}),
     };
   }
 
@@ -6344,6 +6368,7 @@ const relayClaudeStdioMcpServers = Effect.fn("ClaudeAgentClient.relayStdioMcpSer
       env: { ...inherited, ...server.env },
       cwd: server.cwd,
       launchProcess,
+      advertisePageTool: true,
     }).pipe(
       Effect.uninterruptible,
       Effect.catch((error) =>
@@ -6455,6 +6480,7 @@ function toolCallSignal(extra: unknown): AbortSignal | undefined {
 export function claudeOpenBotTools(
   call: (name: string, args: unknown, signal?: AbortSignal) => Promise<CallToolResult>,
   channelTools = false,
+  directTools: DirectToolCapabilities = {},
 ) {
   const channel = channelTools
     ? CHANNEL_TOOL_DEFINITIONS.filter((definition) =>
@@ -6472,21 +6498,29 @@ export function claudeOpenBotTools(
     );
     return definition.name === "tool_call" ? { ...registered, inputSchema: z.looseObject(shape) } : registered;
   };
+  const openBotCaps: DirectToolCapabilities = {
+    ...(directTools.memories === false ? { memories: false } : {}),
+    ...(directTools.reaction === false ? { reaction: false } : {}),
+  };
   return [
-    ...visibleToolDefinitions("claude")
+    ...visibleToolDefinitions("claude", openBotCaps)
       .filter((definition) => definition.name !== "ask_user")
-      .map((definition) =>
-        claudeTool(
-          definition,
-          CLAUDE_ALWAYS_LOADED_OPENBOT_TOOLS.has(definition.name) ? { alwaysLoad: true } : undefined,
-        ),
-      ),
+      .map((definition) => {
+        const alwaysLoad =
+          CLAUDE_ALWAYS_LOADED_OPENBOT_TOOLS.has(definition.name) &&
+          !(definition.name === ROUTINE_NO_UPDATE_TOOL && directTools.routineNoUpdate === false);
+        return claudeTool(definition, alwaysLoad ? { alwaysLoad: true } : undefined);
+      }),
     claudeTool(SHOW_MESSAGE_TOOL_DEFINITION, { alwaysLoad: true }),
     ...channel.map((definition) => claudeTool(definition, { alwaysLoad: true })),
   ];
 }
 
-export function claudeBrowserTools(call: (name: string, args: unknown) => Promise<CallToolResult>) {
+export function claudeBrowserTools(
+  call: (name: string, args: unknown) => Promise<CallToolResult>,
+  directTools: DirectToolCapabilities = {},
+) {
+  if (directTools.savedLogins === false) return [];
   return DIRECT_BROWSER_TOOL_DEFINITIONS.map((definition) =>
     tool(definition.name, definition.description, advertisedZodShape(definition.schema), (args) =>
       call(definition.name, args),
@@ -6496,23 +6530,28 @@ export function claudeBrowserTools(call: (name: string, args: unknown) => Promis
 
 const COMPACTION_TOOLS_DISABLED_MESSAGE = "Tools are disabled during compaction.";
 
-function claudeCompactionStubServers(channelTools: boolean) {
+function claudeCompactionStubServers(channelTools: boolean, directTools: DirectToolCapabilities = {}) {
   const disabledResult: CallToolResult = {
     isError: true,
     content: [{ type: "text", text: COMPACTION_TOOLS_DISABLED_MESSAGE }],
   };
   const disabled = () => Promise.resolve(disabledResult);
+  const browserTools = claudeBrowserTools(disabled, directTools);
   return {
     openbot: createSdkMcpServer({
       name: "openbot",
       version: "0.1.0",
-      tools: claudeOpenBotTools(disabled, channelTools),
+      tools: claudeOpenBotTools(disabled, channelTools, directTools),
     }),
-    [OPENBOT_BROWSER_NAMESPACE]: createSdkMcpServer({
-      name: OPENBOT_BROWSER_NAMESPACE,
-      version: "0.1.0",
-      tools: claudeBrowserTools(disabled),
-    }),
+    ...(browserTools.length > 0
+      ? {
+          [OPENBOT_BROWSER_NAMESPACE]: createSdkMcpServer({
+            name: OPENBOT_BROWSER_NAMESPACE,
+            version: "0.1.0",
+            tools: browserTools,
+          }),
+        }
+      : {}),
   };
 }
 
@@ -7111,6 +7150,7 @@ function readThreadConfig(params: unknown): ThreadConfig {
         : null,
     ...sessionMcpScope(params),
     channelTools: isRecord(params) && params.channelTools === true,
+    directTools: readDirectTools(params),
     delegatedSubagent: isRecord(params) && params.delegatedSubagent === true,
     readOnly: isRecord(params) && params.sandbox === "read-only",
     workspaceOnly: isRecord(params) && params.workspaceOnly === true,
@@ -7119,6 +7159,17 @@ function readThreadConfig(params: unknown): ThreadConfig {
     excludedInstructionFiles: getArray(params, "excludedInstructionFiles").filter(isString),
     claudeSettingsFolder:
       isRecord(params) && params.profileGeneration === true ? getString(params, "claudeSettingsFolder") : null,
+  };
+}
+
+function readDirectTools(params: unknown): DirectToolCapabilities {
+  const value = isRecord(params) && isRecord(params.directTools) ? params.directTools : null;
+  if (!value) return {};
+  return {
+    ...(value.memories === false ? { memories: false } : {}),
+    ...(value.reaction === false ? { reaction: false } : {}),
+    ...(value.routineNoUpdate === false ? { routineNoUpdate: false } : {}),
+    ...(value.savedLogins === false ? { savedLogins: false } : {}),
   };
 }
 

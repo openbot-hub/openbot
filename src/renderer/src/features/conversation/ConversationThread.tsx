@@ -8,7 +8,7 @@ import { contextUsageView } from "@openbot/ui/features/conversation/ContextUsage
 import { AgentThreadView } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import type { AgentThreadBranchSource } from "@openbot/ui/features/conversation/threads/BranchDivider";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createMemo, createProjection, createSignal, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 import { useShowAcpNotes } from "../../acp-notes-preference";
 import { actionToast } from "../../action-toast";
 import { useShowAgentSteps } from "../../agent-steps-preference";
@@ -126,11 +126,10 @@ export function ConversationThread() {
   const visibleMessages = createMemo(
     () => props.threads?.conversation?.messages.filter((message) => message.questionPrompt?.resolution !== null) ?? [],
   );
-  const convertedMessages = createProjectedAgentMessages(visibleMessages, () => props.agent?.id);
-  const messages = createProjection<AgentMessage[]>(() => convertedMessages(), [], { key: "id" });
+  const messages = createProjectedAgentMessages(visibleMessages, () => props.agent?.id);
   const answeredPrompt = createAnsweredPrompt({
     prompt: () => props.prompt,
-    messages: () => messages,
+    messages,
     chat: () => `${props.server?.id ?? "local"}:${props.threads?.open?.id ?? ""}`,
     turnRuns: (turnId) => props.threads?.open?.activeTurnId === turnId,
   });
@@ -139,14 +138,14 @@ export function ConversationThread() {
   const streamHeld = createTurnStreamHold(() => props.threads?.open?.activeTurnId);
   const showAcpNotes = useShowAcpNotes();
   const threadProvider = () => props.threads?.open?.model?.provider ?? props.agent?.provider;
-  const answerTexts = createTurnAnswers(() => messages);
+  const answerTexts = createTurnAnswers(messages);
   const shownMessages = createMemo(
     () =>
       withQuestionContext(
         props.responseStyle === "natural"
-          ? naturalThreadRows(messages, threadProvider(), streamHeld, showAcpNotes(), false, answerTexts)
-          : classicThreadRows(messages, threadProvider(), false, answerTexts),
-        messages,
+          ? naturalThreadRows(messages(), threadProvider(), streamHeld, showAcpNotes(), false, answerTexts)
+          : classicThreadRows(messages(), threadProvider(), false, answerTexts),
+        messages(),
         answeredPrompt.untilRecorded()?.turnId,
         (thinking) => questionContextRows(thinking, threadProvider()),
       ),
@@ -156,9 +155,11 @@ export function ConversationThread() {
     shownMessages,
     untrack(() => conversationRuntime(props).visualPage),
   );
-  const stepLines = createMemo(() => linesUntilTrace(props.turnStepLines, messages, props.threads?.open?.activeTurnId));
+  const stepLines = createMemo(() =>
+    linesUntilTrace(props.turnStepLines, messages(), props.threads?.open?.activeTurnId),
+  );
   const turnSteps = createTurnSteps({
-    messages: () => messages,
+    messages,
     lines: stepLines,
     pagePlaced: (messageId) => placedPages().replyByPage.has(messageId),
     drawnAsPage: (message) => shownVisualReply(message, conversationRuntime(props).visualPage) !== null,
@@ -177,7 +178,7 @@ export function ConversationThread() {
   createEffect(
     () => ({
       taskId: props.threads?.open?.id,
-      messageId: appFocused() ? latestVisibleAgentMessageId(messages) : null,
+      messageId: appFocused() ? latestVisibleAgentMessageId(messages()) : null,
       read: props.threads?.onRead,
     }),
     ({ taskId, messageId, read }) => {
@@ -258,7 +259,7 @@ export function ConversationThread() {
   };
   const replyTo = () => {
     const id = props.threads?.acceptsReplies ? draft()?.replyToMessageId : null;
-    return id ? messages.find((message) => message.id === id) : undefined;
+    return id ? messages().find((message) => message.id === id) : undefined;
   };
   const selectionActions = (threads: ConversationThreads) => ({
     onSend: (messageId: string, body: string) => threads.onSend(body, [], threads.acceptsReplies ? messageId : null),
@@ -284,7 +285,7 @@ export function ConversationThread() {
   const settingLinkCard = useThreadSettingLinkCard();
   const usageReadingCard = useThreadUsageReadingCard();
   const dashboardPageCard = useThreadDashboardPageCard();
-  const { webhookRoutineCard, threadMarkerActions } = useThreadWebhookRoutineCard(() => messages);
+  const { webhookRoutineCard, threadMarkerActions } = useThreadWebhookRoutineCard(messages);
   const paymentRecordCard = useThreadNearPaymentCard();
   const visualReplyCard = useThreadVisualReplyCard(
     threadComposer.openDraftKey,

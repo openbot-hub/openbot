@@ -17,12 +17,14 @@ import {
 } from "../src/backend/agent/profile-generation";
 import { providerResetDelayMs, reportedRetryAfter } from "../src/backend/agent/provider-diagnostics";
 import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
+import { providerFailureStatus } from "../src/backend/agent/provider-status";
 import { refusedSessionFailure } from "../src/backend/agent/thread-items";
 import { FAILOVER_CAUSES } from "../src/backend/agent/turn-lifecycle";
 import { USAGE_LIMIT_METHOD } from "../src/backend/agent/usage-limit-gate";
 import { workflowGenerationError } from "../src/backend/agent/workflow-generation-error";
 import { type AgentClient, ProviderModelNotOfferedError } from "../src/backend/agent-client";
 import { AgentStore } from "../src/backend/agent-store";
+import { noteManagedStartFailure, resolveOpencodeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { type AppServerNotification, isRecord } from "../src/backend/protocol";
@@ -47,6 +49,14 @@ const WAIT_MS = 45_000;
 const VERSION = "2.1.3";
 const CUSTOM_MODEL = "cc/claude-sonnet-5-5";
 const LOADING_REFUSAL_MS = 4_500;
+
+type StartFailureCase =
+  | "copyGone"
+  | "copyBroken"
+  | "copyBlockedThenGone"
+  | "noCopyForThisComputer"
+  | "configuredPath"
+  | "nothingInstalled";
 
 interface StartReport {
   state: string | undefined;
@@ -99,6 +109,7 @@ interface Report {
   effortGone?: Record<string, EffortGoneReport>;
   slowOtherProvider?: { otherProvider: string | undefined; models: string[] };
   stuckHelper?: { helperStopped: boolean; commandKept: boolean };
+  startFailures?: Record<StartFailureCase, ReturnType<typeof providerFailureStatus>>;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-service-failure-e2e-"));
@@ -113,6 +124,33 @@ function openClient(executable: string, version: string, provider: AgentProvider
   );
   clients.push(client);
   return client;
+}
+
+async function startFailures(): Promise<NonNullable<Report["startFailures"]>> {
+  const broken = join(root, "broken-opencode");
+  await writeFile(broken, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const gone = join(root, "store", "opencode");
+  const blocked = join(root, "blocked-store", "opencode");
+  noteManagedStartFailure(blocked, true);
+  const failure = async (input: Parameters<typeof resolveOpencodeCli>[0]) => {
+    const error = await Effect.runPromise(Effect.flip(resolveOpencodeCli(input)));
+    return providerFailureStatus("opencode", error.cause, null);
+  };
+  const cases = {
+    copyGone: await failure({ systemCandidates: [broken], bundledExecutable: gone }),
+    copyBroken: await failure({ systemCandidates: [], bundledExecutable: broken }),
+    copyBlockedThenGone: await failure({ systemCandidates: [broken], bundledExecutable: blocked }),
+    noCopyForThisComputer: await failure({ systemCandidates: [broken], bundledExecutable: null }),
+    nothingInstalled: await failure({ systemCandidates: [], bundledExecutable: gone }),
+  };
+  const configured = process.env.OPENBOT_OPENCODE_PATH;
+  process.env.OPENBOT_OPENCODE_PATH = broken;
+  try {
+    return { ...cases, configuredPath: await failure({ bundledExecutable: gone }) };
+  } finally {
+    if (configured === undefined) delete process.env.OPENBOT_OPENCODE_PATH;
+    else process.env.OPENBOT_OPENCODE_PATH = configured;
+  }
 }
 
 async function stopStuckOpenCode(): Promise<NonNullable<Report["stuckHelper"]>> {
@@ -758,6 +796,26 @@ try {
   report.stuckHelper = await stopStuckOpenCode();
   assert.ok(report.stuckHelper.helperStopped, "The helper of a stuck OpenCode stops with it.");
   assert.ok(report.stuckHelper.commandKept, "Another process that OpenCode started keeps running.");
+
+  report.startFailures = await startFailures();
+  const notDownloaded = {
+    state: "not-installed",
+    version: null,
+    message: sourceText("error.provider.opencodeMissing"),
+  };
+  const notStarted = { state: "error", version: null, message: sourceText("error.provider.opencodeNotStarted") };
+  assert.deepEqual(
+    report.startFailures,
+    {
+      copyGone: notDownloaded,
+      copyBroken: notStarted,
+      copyBlockedThenGone: notStarted,
+      noCopyForThisComputer: notStarted,
+      nothingInstalled: notDownloaded,
+      configuredPath: notStarted,
+    },
+    "A missing OpenBot copy is named, not the installed OpenCode that does not start.",
+  );
   report.passed = true;
 } finally {
   await stopClients(clients);

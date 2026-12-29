@@ -189,6 +189,7 @@ const live: {
   lateAnswers: boolean;
   stepId: string | null;
   shownSender: string | null | undefined;
+  sentCopy: "missing" | "unconfirmed" | undefined;
   staleTotals: boolean;
   requestedByAdministrator: boolean;
   mailboxErrors: Map<string, EmailErrorCode>;
@@ -204,6 +205,7 @@ const live: {
   lateAnswers: false,
   stepId: null,
   shownSender: undefined,
+  sentCopy: undefined,
   staleTotals: false,
   requestedByAdministrator: true,
 };
@@ -427,13 +429,17 @@ const mail: AgentEmail = {
       if (change.kind === "tags") for (const entry of found) entry.tags = [...entry.tags, ...change.add];
       return { ok: true, id: null, refs: found.map((entry) => entry.ref) } as const;
     }),
-  send: (input) =>
+  sendAndFile: (input) =>
     Effect.sync(() => {
       calls.tries += 1;
       const refusal = live.refusals.shift() ?? live.sendError;
       if (refusal) return { ok: false, error: refusal } as const;
       calls.sent.push(input);
-      return live.shownSender === undefined ? { ok: true } : { ok: true, sentId: SENT_ID };
+      return {
+        ok: true,
+        ...(live.shownSender === undefined ? {} : { sentId: SENT_ID }),
+        ...(live.sentCopy === undefined ? {} : { sentCopy: live.sentCopy }),
+      } as const;
     }),
   sentFrom: (input) => {
     calls.senderChecks.push(input);
@@ -1733,6 +1739,24 @@ try {
       results.push(sent);
     }
     return results;
+  });
+
+  await step("the send result says when Sent has no copy yet, and that the email must not go again", async () => {
+    const notes: (string | undefined)[] = [];
+    for (const sentCopy of ["missing", "unconfirmed", undefined] as const) {
+      const result = await plan({ to: ["dana@client.test"], subject: "Copy", text: "Hi." });
+      assert.equal(result.kind, "confirm");
+      if (result.kind !== "confirm") return;
+      const card = showCard(result.card, result.letter, true);
+      live.sentCopy = sentCopy;
+      await press(card.id, card.spec, EMAIL_SEND_ACTION_ID, ADMIN);
+      live.sentCopy = undefined;
+      const sent = sentAnswer(card.id);
+      assert.equal(sent.note !== undefined, sentCopy !== undefined);
+      if (sentCopy !== undefined) assert.ok(sent.note?.includes("The email is sent. Do not send it again."), sent.note);
+      notes.push(sent.note);
+    }
+    return notes;
   });
 
   await step("Send, don't ask again sends the email and lets the agent send without asking", async () => {

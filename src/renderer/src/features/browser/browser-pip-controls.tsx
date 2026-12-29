@@ -2,7 +2,7 @@ import { IconButton, PanelRight, X } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { render } from "@solidjs/web";
 import { createSignal } from "solid-js";
-import "../../styles.css";
+import "../../styles/browser-window.css";
 import { syncAppearance } from "../../appearance-choice";
 import { I18nProvider } from "../../i18n-context";
 import { markSoftwareRendering } from "../../software-rendering";

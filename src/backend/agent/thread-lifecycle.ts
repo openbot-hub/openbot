@@ -123,7 +123,7 @@ import {
   isMissingProviderSessionError,
   runsOnPiClient,
 } from "./thread-items";
-import { toolCatalogNames, visibleDynamicTools } from "./tool-catalog";
+import { type DirectToolCapabilities, toolCatalogNames, visibleDynamicTools } from "./tool-catalog";
 import {
   AGENT_INSTRUCTIONS_FILE_BYTES,
   missingInstructionFileNames,
@@ -1532,7 +1532,7 @@ export class ThreadLifecycle {
       ),
       ...(this.#agentContextUpdates(client) ? { agentContextInSession: true, instructionsFileInSession: true } : {}),
       serviceName: "openbot",
-      dynamicTools: visibleDynamicTools(client.provider),
+      ...this.#directToolsParams(agent, client, publicThreadId),
     };
     return { agent, mcpServers, toolRuntimes, own, environment, proxy, instructionsFile, params };
   });
@@ -1909,9 +1909,35 @@ export class ThreadLifecycle {
           ...(catalogCommands.length > 0 ? [["catalog-commands", ...catalogCommands]] : []),
           "codex-computer-use-off",
           ...(agentOpenBotMemoryActive(agent) ? [] : [`memory-${agentMemoryChoice(agent)}`]),
+          ...(this.#passwordVaultConnected() ? ["password-vault"] : []),
         ]),
       )
       .digest("hex");
+  }
+
+  #directToolCapabilities(agent: AgentSummary, publicThreadId: string): DirectToolCapabilities {
+    const routine = this.#hooks.isRoutineThread(publicThreadId);
+    const execution = this.#conversation.isExecutionThread(publicThreadId);
+    const savedLogins = this.#passwordVaultConnected();
+    return {
+      memories: agentOpenBotMemoryActive(agent),
+      reaction: !execution,
+      routineNoUpdate: routine,
+      savedLogins,
+    };
+  }
+
+  #directToolsParams(agent: AgentSummary, client: AgentClient, publicThreadId: string): DynamicRecord {
+    const capabilities = this.#directToolCapabilities(agent, publicThreadId);
+    const dynamicCaps: DirectToolCapabilities = {
+      memories: capabilities.memories,
+      reaction: capabilities.reaction,
+      savedLogins: capabilities.savedLogins,
+    };
+    return {
+      dynamicTools: visibleDynamicTools(client.provider, dynamicCaps),
+      ...(client.provider === "claude" ? { directTools: capabilities } : {}),
+    };
   }
 
   #promptSettings(agent: AgentSummary): string[] {
@@ -2475,7 +2501,7 @@ export class ThreadLifecycle {
         this.#mcpTaskThread(publicThreadId),
         this.#conversation.isExecutionThread(publicThreadId),
       ),
-      ...(client.provider === "codex" ? {} : { dynamicTools: visibleDynamicTools(client.provider) }),
+      ...(client.provider === "codex" ? {} : this.#directToolsParams(agent, client, publicThreadId)),
       ...(yield* this.codexConfigEffect(
         agent,
         client,

@@ -1194,7 +1194,10 @@ provider for a waiting routine also read the shell again. The version probe and 
 Claude sessions, sign-in and sign-out) start with the resolved `launchPath`: the login-shell
 folders, then OpenBot's own, then the CLI's folder for a system copy. An app that Finder starts can
 then run a `#!/usr/bin/env node` CLI. A CLI that exists but does not start reports whether the
-managed copy or the user's copy failed.
+managed copy or the user's copy failed. For OpenCode, when the managed copy is not on disk and the
+user's copy does not start, the state is `not-installed` and the text offers the download (#44315).
+It stays "could not start" when `OPENBOT_OPENCODE_PATH` is set, when there is no download for the
+computer, and when Windows blocked the managed copy.
 
 A native system Codex with no `codex-code-mode-host` beside it, or in `codex-resources`, is
 `incomplete`: GPT-6 and other code-mode models cannot run tools with it. A launcher is followed to
@@ -1235,8 +1238,10 @@ commit puts back only the missing files in the existing folder, each one through
 and a rename, so it does not rename a folder whose program runs, and the provider update path
 restarts Codex when it is idle. The turn that starts the repair can still fail its commands. Each
 copy gets one repair attempt per run, so a file that an antivirus program removes again does not
-start a download loop; Settings then shows the copy as ready, or the download error and Retry when
-the download failed, and the next start checks it again. `bun run test:provider-runtime-repair`
+start a download loop. When the program itself is gone after that attempt, its phase becomes
+`not-downloaded` with no version, so Settings offers Download and no automatic update starts. When only
+a helper file is gone, Settings shows the copy as ready. When the download failed, it shows the error
+and Retry. The next start checks the copy again. `bun run test:provider-runtime-repair`
 (`test:provider-update-busy` also runs it) checks the repair, the folder that stays, the restart and
 the limit.
 

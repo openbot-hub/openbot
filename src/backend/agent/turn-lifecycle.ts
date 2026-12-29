@@ -106,6 +106,7 @@ import type {
 import type { BrowserUploadTarget } from "./browser-uploads";
 import { USER_APPROVALS_REVIEWER } from "./codex-approvals-reviewer";
 import { CAPACITY_CAUSE, modelAtCapacity, retryNoticeCause } from "./codex-error-cause";
+import { repeatsTokenCount, type TokenCounter } from "./codex-token-count";
 import { isOfflineDiagnostic } from "./connection-check";
 import { type ContextCompaction, compactsOnRequest } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
@@ -972,7 +973,7 @@ type RevertOutcome = "removed" | "kept" | "unknown";
 
 type ToolNoteKind = "form" | "view" | "access";
 
-interface RunningTurn {
+interface RunningTurn extends TokenCounter {
   client: AgentClient;
   agentId: string;
   threadId: string;
@@ -4334,8 +4335,11 @@ export class TurnLifecycle {
         if (turn.threadId === threadId && turn.client === source) turn.modelResponses += 1;
     if (threadId && !agentId && notification.method === "thread/tokenUsage/updated")
       this.#collectCodexChildUsage(threadId, params, source);
-    if (threadId && agentId && MODEL_ANSWERED_METHODS.has(notification.method))
-      this.#clearRetryWait(agentId, threadId, getString(params, "turnId") ?? "");
+    if (threadId && agentId && MODEL_ANSWERED_METHODS.has(notification.method)) {
+      const turnId = getString(params, "turnId") ?? "";
+      const running = this.#runningTurns.get(turnId);
+      if (running && !repeatsTokenCount(running, params)) this.#clearRetryWait(agentId, threadId, turnId);
+    }
 
     switch (notification.method) {
       case "account/login/completed": {

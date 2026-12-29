@@ -68,7 +68,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   const syncScrollEndThreshold = (instance: Virtualizer<TScrollElement, TItemElement>): void => {
     instance.options.scrollEndThreshold = options.stickToLatest?.() === false ? -1 : SCROLL_END_THRESHOLD;
   };
-  let itemKeys = "";
+  let itemKeys: readonly (string | number)[] | undefined;
   let itemKey = options.getItemKey;
   let reportScrollOffset: ((offset: number, isScrolling: boolean) => void) | undefined;
   let virtualizerWriteUnread = false;
@@ -202,19 +202,32 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     });
   };
 
-  const opensOtherRows = (count: number): boolean => {
+  const opensOtherRows = (keys: readonly (string | number)[]): boolean => {
+    const count = keys.length;
     if (!drawsLatestFirst() || count <= LATEST_ROWS_FIRST || untrack(virtualized)) return false;
     const checkedRows = drawFrom > 0 ? count : count - LATEST_ROWS_FIRST;
-    return !Array.from({ length: checkedRows }, (_, index) => options.getItemKey(index)).some((key) =>
-      stableItems.has(key),
-    );
+    for (let index = 0; index < checkedRows; index += 1) {
+      const key = keys[index];
+      if (key !== undefined && stableItems.has(key)) return false;
+    }
+    return true;
   };
 
-  const keepsDrawnLatestRows = (previousKeys: string, keys: string, count: number): boolean =>
-    count > 0 &&
-    keys.length < previousKeys.length &&
-    previousKeys.endsWith(`\n${keys}`) &&
-    stableItems.has(options.getItemKey(count - 1));
+  const keepsDrawnLatestRows = (
+    previousKeys: readonly (string | number)[] | undefined,
+    keys: readonly (string | number)[],
+  ): boolean => {
+    const count = keys.length;
+    if (!previousKeys || count === 0) return false;
+    const offset = previousKeys.length - count;
+    if (offset <= 0) return false;
+    const lastKey = keys[count - 1];
+    if (lastKey === undefined || !stableItems.has(lastKey)) return false;
+    for (let index = count - 1; index >= 0; index -= 1) {
+      if (previousKeys[offset + index] !== keys[index]) return false;
+    }
+    return true;
+  };
 
   const drawLatestRowsFirst = (count: number): void => {
     stopDrawingEarlierRows();
@@ -345,14 +358,31 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     return first < 0 || last < first ? undefined : ([first, last] as const);
   };
 
-  let drawnRowsVersion: unknown;
+  let drawnRowsKeys: readonly (string | number)[] | undefined;
+
+  const rowKeys = createMemo<readonly (string | number)[]>((previous) => {
+    const count = options.count();
+    if (previous && previous.length === count) {
+      let index = 0;
+      for (; index < count; index += 1) {
+        if (previous[index] !== options.getItemKey(index)) break;
+      }
+      if (index === count) return previous;
+      const next = previous.slice(0, index);
+      for (; index < count; index += 1) next.push(options.getItemKey(index));
+      return next;
+    }
+    const next = new Array<string | number>(count);
+    for (let index = 0; index < count; index += 1) next[index] = options.getItemKey(index);
+    return next;
+  });
 
   createEffect(
     () => {
-      const count = options.count();
+      const keys = rowKeys();
       return {
-        count,
-        keys: Array.from({ length: count }, (_, index) => String(options.getItemKey(index))).join("\n"),
+        count: keys.length,
+        keys,
         scrollMargin: options.scrollMargin(),
         kept: options.keptIndexes?.() ?? [],
       };
@@ -364,16 +394,11 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         const keysChanged = keys !== itemKeys;
         if (keysChanged) {
           itemKeys = keys;
-          itemKey = (index) => options.getItemKey(index);
+          itemKey = (index) => keys[index] ?? options.getItemKey(index);
         }
-        const rowsVersion = `${count}:${keys}`;
-        if (
-          rowsVersion !== drawnRowsVersion &&
-          !keepsDrawnLatestRows(previousKeys, keys, count) &&
-          opensOtherRows(count)
-        )
+        if (keys !== drawnRowsKeys && !keepsDrawnLatestRows(previousKeys, keys) && opensOtherRows(keys))
           drawLatestRowsFirst(count);
-        drawnRowsVersion = rowsVersion;
+        drawnRowsKeys = keys;
         if (keptKeys) keepRows(rowsWithKeys(keptKeys, count));
         syncScrollEndThreshold(virtualizer);
         virtualizer.setOptions({
@@ -394,15 +419,15 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
           if (count === 0) {
             virtualizer.itemSizeCache.clear();
           } else if (virtualizer.itemSizeCache.size > count) {
-            const currentKeys = new Set<VirtualItem["key"]>();
-            for (let index = 0; index < count; index += 1) currentKeys.add(options.getItemKey(index));
+            const currentKeys = new Set<VirtualItem["key"]>(keys);
             for (const key of virtualizer.itemSizeCache.keys()) {
               if (!currentKeys.has(key)) virtualizer.itemSizeCache.delete(key);
             }
           } else {
             let overlaps = false;
             for (let index = 0; index < count; index += 1) {
-              if (virtualizer.itemSizeCache.has(options.getItemKey(index))) {
+              const key = keys[index];
+              if (key !== undefined && virtualizer.itemSizeCache.has(key)) {
                 overlaps = true;
                 break;
               }

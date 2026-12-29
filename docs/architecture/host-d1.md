@@ -636,6 +636,20 @@ that list. Thus a client that wrote a host row does not get a list from a replic
 
 `apps/auth-api/scripts/host-list-replica-reads-e2e.ts` checks the rules.
 
+### Device and session lists
+
+With `hostTruth`, the two account lists of `D1AuthRepository` read `HOST_DB` in the session of the client:
+the host bookmark, `first-primary` for a client with only the main bookmark, or a replica.
+
+- `listMobileAuthDevices` reads the `HOST_DB` primary when the replica has no active membership, so a
+  server that the user just joined shows the phones. An old membership row can only show the user's own
+  phones.
+- `listAccountSessions` reads only the server name and the pool label there. The sessions come from
+  the main D1, so a replica that lags cannot show a session that ended. `isPoolServerSession` refuses
+  the revoke of a pool server session on the `HOST_DB` primary.
+
+`bun run test:host-list-replica-reads` checks this.
+
 ### Host state copy
 
 The host state copy (`HostState`, `host-state-object.ts`) keeps the main D1 bookmark in `v1:bookmark`
