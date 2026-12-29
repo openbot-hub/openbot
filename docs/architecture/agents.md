@@ -2570,10 +2570,13 @@ a payment, a deletion, a message to a person, access or a secret. When the provi
 sooner, the user can still be reading, so the agent gets no permission to assume. An open confirm card
 also stays open when the agent shows another card; the user's next message closes it. A card whose
 action OpenBot does itself (an email or an archive) closes when a new card shows, so an old version
-cannot run after a corrected one, and it does not leave its turn while the action runs. These hold
-their turn until the answer: permission approvals, secret questions, app forms, location and health
-cards, a question in a routine thread while the provider can wait, and a question in a chat with no route
-for a late answer.
+cannot run after a corrected one, and it does not leave its turn while the action runs. An app form
+(an MCP elicitation) closes after the same 10 minutes, also in a routine thread: OpenBot answers the app with
+`cancel`, the card shows that it expired, and it takes no late answer, because the app no longer waits for
+one. These hold
+their turn until the answer: permission approvals, secret questions, app forms with a secret field, location
+and health cards, a question in a routine thread while the provider can wait, and a question in a chat with
+no route for a late answer.
 
 A question, a choice or a form of a workflow agent step in the main chat expires when its step ends
 (`agentStepEnded`, `expireWorkflowStepQuestions`), because an answer cannot reach a run that
