@@ -121,7 +121,9 @@ export function ConversationSideThread(props: {
   const thread = (): SideThread | undefined => threads()?.side.thread(props.threadId);
   const item = () =>
     (props.teammate ? threads()?.header.threads : threads()?.side.tabs)?.find((tab) => tab.id === props.threadId);
-  const awaiting = createMemo(() => threadAwaitingReplies(thread()?.task, view.agents, view.agentWaits, view.queue));
+  const awaiting = createMemo(() =>
+    threadAwaitingReplies(thread()?.task, view.namedAgents ?? view.agents, view.agentWaits, view.queue),
+  );
   const threadResults = createMemo(() => {
     const leadId = view.agent?.id;
     return props.teammate && leadId ? teammateThreadResults(props.threadId, leadId, view.messages, view.queue) : [];
@@ -384,6 +386,8 @@ export function ConversationSideThread(props: {
             agent={current().agent}
             channel={channelChat(current().thread)}
             agents={view.agents}
+            namedAgents={view.namedAgents}
+            canOpenAgent={view.canOpenAgent}
             messages={shownMessages()}
             placedPages={placedPages()}
             skills={forOwnThread(installedSkills)}
@@ -419,7 +423,7 @@ export function ConversationSideThread(props: {
             downloads={attachmentDownloads}
             onSend={(text) => sendSide(current().thread, text)}
             onStop={() => current().thread.onStop()}
-            onOpenLink={(url) => void openExternalMessageUrl(url, { fromThread: true })}
+            onOpenLink={(url, options) => void openExternalMessageUrl(url, { ...options, fromThread: true })}
             mailLinks
             onOpenFile={(kind, agentId, path, asWritten, cutPath) =>
               fromThread(() => openThreadFile(kind, agentId, path, asWritten, cutPath))

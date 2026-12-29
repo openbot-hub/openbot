@@ -6,7 +6,7 @@ import { BROWSER_DYNAMIC_TOOLS, BROWSER_TOOL_DEFINITIONS, OPENBOT_BROWSER_NAMESP
 import { CHANNEL_TOOL_DEFINITIONS } from "../channel-tools";
 import type { DynamicToolNamespace } from "../local-mcp-bridge";
 import { OPENBOT_DYNAMIC_TOOLS, OPENBOT_TOOL_DEFINITIONS } from "../openbot-tools";
-import { type DynamicToolCallParams, isRecord, qualifiedToolName } from "../protocol";
+import { calledToolName, type DynamicToolCallParams, isRecord, qualifiedToolName } from "../protocol";
 import { advertisedJsonSchema } from "./advertised-json-schema";
 import { nullStructuredItemPaths, withSchemaTypes } from "./schema-typed-arguments";
 import { DOWNLOAD_FILE_TOOL } from "./sound-files";
@@ -339,15 +339,9 @@ export function withChannelTools(namespaces: readonly DynamicToolNamespace[]): D
 
 export function claudeBridgedToolName(name: string, input: unknown): string {
   if (name !== "mcp__openbot__tool_call") return name;
-  const called = bridgedName(input);
+  const called = calledToolName(input);
   const entry = called ? catalogEntry(BUILTIN_TOOL_CATALOG, called) : undefined;
   return entry ? `mcp__${entry.namespace}__${entry.tool}` : name;
-}
-
-function bridgedName(input: unknown): string | null {
-  if (typeof input !== "object" || input === null) return null;
-  const name = "name" in input ? input.name : "tool" in input ? input.tool : null;
-  return typeof name === "string" ? name : null;
 }
 
 const CALL_NOTE =
@@ -361,6 +355,9 @@ export const DEFERRED_MCP_NOTE =
 
 export const CODEX_DEFERRED_MCP_NOTE =
   "The tools of your MCP servers are not in this catalog. Find them with the separate tool named exactly tool_search. When you have exec instead, read ALL_TOOLS in an exec cell, where MCP tool names start with mcp__, and call the tool on tools.";
+
+export const GROK_DEFERRED_MCP_NOTE =
+  "The tools of your MCP servers are not in this catalog. When one is not in your tool list, find it with the separate tool named exactly search_tool and run it with use_tool under the name that search_tool gives. When you have GetMcpTools instead, find it there and run it with CallMcpTool.";
 
 export const OPENCODE_DEFERRED_MCP_NOTE =
   "The tools of your MCP servers are not in this catalog. They are in execute: when one is not listed there, find it with search(...) inside execute and call the path that it returns.";
@@ -552,8 +549,8 @@ function callArguments(sent: unknown): DynamicRecord | null {
 function withoutRepeatedEnvelope(envelope: DynamicRecord, sent: DynamicRecord | null): DynamicRecord | null {
   if (sent === null) return null;
   const keys = Object.keys(sent);
-  const outer = bridgedName(envelope);
-  const inner = bridgedName(sent);
+  const outer = calledToolName(envelope);
+  const inner = calledToolName(sent);
   const repeated = outer !== null && inner !== null && qualifiedToolName(inner) === qualifiedToolName(outer);
   return repeated && keys.length === 2 && keys.includes("arguments") ? callArguments(sent.arguments) : sent;
 }
@@ -570,12 +567,12 @@ function catalogEntry(catalog: typeof BUILTIN_TOOL_CATALOG, name: string) {
   return catalog.find((tool) => tool.name === qualified);
 }
 
-function calledName(call: { name?: string | undefined; tool?: string | undefined }): string {
-  return qualifiedToolName(call.name ?? call.tool ?? "");
+function calledName(call: unknown): string {
+  return qualifiedToolName(calledToolName(call) ?? "");
 }
 
 function callsDiscoveryTool(envelope: unknown): boolean {
-  const named = bridgedName(envelope);
+  const named = calledToolName(envelope);
   return named !== null && /^openbot\.tool_(?:search|describe)$/.test(qualifiedToolName(named));
 }
 
@@ -586,7 +583,7 @@ export function deferredCallArgumentsError(
 ): string | null {
   if (callsDiscoveryTool(params.arguments)) return sourceText("error.agent.toolCallDiscoveryTool");
   const error = refusedCallError(params, provider);
-  const named = bridgedName(params.arguments);
+  const named = calledToolName(params.arguments);
   if (error === null || (named !== null && catalogEntry(catalogFor(provider), named))) return error;
   const note = unknownToolNote();
   return note ? `${error} ${note}` : error;
@@ -643,6 +640,13 @@ export function resolveDeferredTool(
   return { ...params, namespace: entry.namespace, tool: entry.tool, arguments: args };
 }
 
+export function withBuiltinToolSchemaTypes(params: DynamicToolCallParams): DynamicToolCallParams {
+  const entry = BUILTIN_TOOL_CATALOG.find((tool) => tool.namespace === params.namespace && tool.tool === params.tool);
+  return entry && isRecord(params.arguments)
+    ? { ...params, arguments: withSchemaTypes(params.arguments, entry.inputSchema) }
+    : params;
+}
+
 export function deferredNullValueError(resolved: DynamicToolCallParams, provider: AgentProviderId): string | null {
   const name = `${resolved.namespace}.${resolved.tool}`;
   const entry = catalogEntry(catalogFor(provider), name);
@@ -655,7 +659,7 @@ export function deferredCall(
   params: DynamicToolCallParams,
 ): { name: string; arguments: z.infer<typeof callArgumentsObject> } | null {
   const parsed = parseCall(params);
-  const name = parsed.success ? (parsed.data.name ?? parsed.data.tool)?.trim() : undefined;
+  const name = parsed.success ? calledToolName(parsed.data)?.trim() : undefined;
   return parsed.success && name ? { name, arguments: parsed.data.arguments } : null;
 }
 

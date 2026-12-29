@@ -6,7 +6,9 @@ import { join, resolve } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { Effect, JsonSchema, Result, Schema, SchemaRepresentation } from "effect";
 import { z } from "zod";
+import { openBotTool } from "../src/backend/agent/thread-items";
 import {
+  claudeBridgedToolName,
   deferredCallArgumentsError,
   discoverTools,
   resolveDeferredTool,
@@ -14,6 +16,7 @@ import {
 } from "../src/backend/agent/tool-catalog";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { PI_OPENBOT_TOOL_PREFIX } from "../src/backend/pi-mcp-names";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
 import { WorkflowGitHubStore } from "../src/backend/workflows/workflow-github-store";
 import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
@@ -305,6 +308,29 @@ try {
   );
   const alias = resolveDeferredTool(params("tool_call", { tool: "openbot.list_workflows", arguments: {} }), "codex");
   check("tool_call accepts the qualified name as tool", alias?.tool === "list_workflows", alias);
+  const bareNameCall = { name: "messaging_post", tool: "openbot.messaging_post", arguments: { text: "Hi" } };
+  const bareNameReadings = {
+    runs: resolveDeferredTool(params("tool_call", bareNameCall), "pi")?.tool,
+    pi: openBotTool({
+      id: "pi-call",
+      type: "dynamicToolCall",
+      tool: `${PI_OPENBOT_TOOL_PREFIX}tool_call`,
+      arguments: bareNameCall,
+    }),
+    acp: openBotTool({
+      id: "acp-call",
+      type: "toolCall",
+      toolKind: "other",
+      name: "Run mcp_openbot_tool_call",
+      arguments: bareNameCall,
+    }),
+    claude: claudeBridgedToolName("mcp__openbot__tool_call", bareNameCall).replace("mcp__openbot__", ""),
+  };
+  check(
+    "tool_call runs the qualified tool when name is a bare name, and each agent's step names that tool",
+    Object.values(bareNameReadings).every((tool) => tool === "messaging_post"),
+    bareNameReadings,
+  );
   const mcpName = resolveDeferredTool(params("tool_call", { name: "mcp__openbot__list_workflows" }), "acp");
   check(
     "tool_call accepts an MCP tool name and no arguments",

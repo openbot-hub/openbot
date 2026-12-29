@@ -2412,6 +2412,42 @@ try {
     listedRoutine,
   );
 
+  const listedFlows = async (label: string) => {
+    const turn = await chatTurn(
+      label,
+      inspector.id,
+      `${label} ${calls({ tool: "list_routine_flows", arguments: { agentId: relay.id } })}`,
+    );
+    const text = toolResults(turn.turnId ?? "", "list_routine_flows")[0]?.result?.contentItems[0]?.text ?? "{}";
+    const listing: { routines: { routineId: string; answersSentTo?: string | null }[]; answersSentToNote?: string } =
+      JSON.parse(text);
+    const place = listing.routines.find((entry) => entry.routineId === quietRelay.id)?.answersSentTo;
+    return { place, note: listing.answersSentToNote };
+  };
+  const chatApp = agents.messaging.store.ensureConnection("whatsapp", "48600100200", "Ana");
+  agents.messaging.store.updateConnection(chatApp.connectionId, { enabled: true });
+  const flowStays = await listedFlows("Where do the answers go with no chat selected?");
+  results.setDestination(quietRelay.id, {
+    connectionId: chatApp.connectionId,
+    platform: "whatsapp",
+    connectionName: "Ana",
+    placeId: "48600100200@s.whatsapp.net",
+    placeName: "Message yourself",
+  });
+  const flowSent = await listedFlows("Where do the answers go with a chat selected?");
+  agents.messaging.store.updateConnection(chatApp.connectionId, { enabled: false });
+  const flowOff = await listedFlows("Where do the answers go with the chat app off?");
+  results.setDestination(quietRelay.id, null);
+  pass(
+    "list_routine_flows tells an agent where the answers of a routine go (#43630)",
+    flowStays.place === null &&
+      flowStays.note?.includes("Send answers to") === true &&
+      flowSent.place === "WhatsApp: Ana · Message yourself" &&
+      flowOff.place === "WhatsApp: Ana · Message yourself (off)" &&
+      flowOff.note?.includes("do not arrive there") === true,
+    { flowStays, flowSent, flowOff },
+  );
+
   const selfPausing = async (name: string, routineCalls: (routineId: string) => FakeCall[], answer = "") => {
     const routine = createRoutine(checker.id, name, "Check the folders.");
     agents.updateRoutine({

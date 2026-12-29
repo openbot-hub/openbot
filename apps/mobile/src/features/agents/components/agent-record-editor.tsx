@@ -806,6 +806,7 @@ export function RoutineEditor({
         <RoutineWebhookTrigger
           header={triggerPicker}
           url={savedWebhook ? savedWebhook.trigger.url : undefined}
+          secretUnreadable={savedWebhook?.trigger.secretUnreadable === true && givenTo === null}
           secret={secret?.secret ?? null}
           urlToken={secret?.urlToken}
           eventType={eventType}
@@ -857,7 +858,13 @@ export function RoutineEditor({
         </Typography.Paragraph>
       ) : null}
       {missedRuns && trigger === "schedule" ? (
-        <SettingsSection title={t("mobile.agent.record.missedPolicy")}>
+        <SettingsSection
+          title={t(
+            port || scheduleDraft.kind === "once"
+              ? "mobile.agent.record.missedPolicy"
+              : "mobile.agent.record.missedPolicyBusy",
+          )}
+        >
           {(["skip", "run-once"] as const).map((choice) => (
             <SettingsRow
               key={choice}

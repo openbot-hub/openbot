@@ -5,6 +5,7 @@ import { isTeamRealtimeEvent, type TeamRealtimeEvent } from "../ipc-team-host";
 import { copyJsonValue, parseJsonValue } from "../json-value";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "../runtime-values";
 import { withRuntimeSnapshotBackgroundWork } from "./agent-background-work-v1";
+import { withRuntimeSnapshotChannelTurns } from "./agent-channel-turns-v1";
 import { withAgentErrorLink } from "./agent-error-link-v1";
 import { withEventAgentPendingRuntimes } from "./agent-pending-runtime-v1";
 import { withRuntimeSnapshotPlanSteps } from "./agent-plan-steps-v1";
@@ -92,8 +93,11 @@ export function decodeTeamProtocolV8BaseCurrentEvent(value: unknown): TeamProtoc
   if (decoded.kind !== "known") return decoded;
   let current: unknown;
   try {
-    const decodedValue = withRuntimeSnapshotSilentTurns(
-      withRuntimeSnapshotWorkingAgents(withEventAgentSetupGuide(copyJsonValue(decoded.event), value), value),
+    const decodedValue = withRuntimeSnapshotChannelTurns(
+      withRuntimeSnapshotSilentTurns(
+        withRuntimeSnapshotWorkingAgents(withEventAgentSetupGuide(copyJsonValue(decoded.event), value), value),
+        value,
+      ),
       value,
     );
     current = withEventPromptMultiSelect(
@@ -174,6 +178,7 @@ export interface TeamProtocolV8EventEncodeOptions {
   planSteps?: boolean;
   workingAgents?: boolean;
   silentTurns?: boolean;
+  channelTurns?: boolean;
   usageTertiary?: boolean;
   usageGroups?: boolean;
   usageReadFailed?: boolean;
@@ -185,6 +190,7 @@ export interface TeamProtocolV8EventEncodeOptions {
   turnStartedAt?: boolean;
   queueHold?: boolean;
   queueHoldSignIn?: boolean;
+  queueHoldWork?: boolean;
   queueWelcome?: boolean;
   errorLink?: boolean;
   turnRetry?: boolean;
@@ -260,6 +266,7 @@ function encodeTeamProtocolV8BaseEventOutput(
   const planSteps = options.planSteps === true && event.type === "runtime-snapshot";
   const workingAgents = options.workingAgents === true && event.type === "runtime-snapshot";
   const silentTurns = options.silentTurns === true && event.type === "runtime-snapshot";
+  const channelTurns = options.channelTurns === true && event.type === "runtime-snapshot";
   const usageTertiary = options.usageTertiary === true && event.type === "usage-changed";
   const usageGroups = options.usageGroups === true && event.type === "usage-changed";
   const usageReadFailed = options.usageReadFailed === true && event.type === "usage-changed";
@@ -281,6 +288,7 @@ function encodeTeamProtocolV8BaseEventOutput(
     !planSteps &&
     !workingAgents &&
     !silentTurns &&
+    !channelTurns &&
     !usageTertiary &&
     !usageGroups &&
     !usageReadFailed &&
@@ -310,7 +318,8 @@ function encodeTeamProtocolV8BaseEventOutput(
   const withSteps = planSteps ? withRuntimeSnapshotPlanSteps(withWork, wireValue, true) : withWork;
   const withWorking = workingAgents ? withRuntimeSnapshotWorkingAgents(withSteps, wireValue, true) : withSteps;
   const withSilent = silentTurns ? withRuntimeSnapshotSilentTurns(withWorking, wireValue, true) : withWorking;
-  const withUsage = usageTertiary ? withUsageEventTertiary(withSilent, wireValue, true) : withSilent;
+  const withTurns = channelTurns ? withRuntimeSnapshotChannelTurns(withSilent, wireValue, true) : withSilent;
+  const withUsage = usageTertiary ? withUsageEventTertiary(withTurns, wireValue, true) : withTurns;
   const withGroups = usageGroups ? withUsageEventGroups(withUsage, wireValue, true) : withUsage;
   const withReadFailed = usageReadFailed ? withUsageEventReadFailed(withGroups, wireValue, true) : withGroups;
   const withReadFailedReason =
@@ -320,7 +329,9 @@ function encodeTeamProtocolV8BaseEventOutput(
   const withMoney = usageMoney ? withUsageEventMoney(withReadFailedReason, wireValue, true) : withReadFailedReason;
   const withPending = pendingRuntime ? withEventAgentPendingRuntimes(withMoney, wireValue, true) : withMoney;
   const withGuide = setupGuide ? withEventAgentSetupGuide(withPending, wireValue) : withPending;
-  const held = queueHold ? withQueueEventHold(withGuide, wireValue, true, options.queueHoldSignIn === true) : withGuide;
+  const held = queueHold
+    ? withQueueEventHold(withGuide, wireValue, true, options.queueHoldSignIn === true, options.queueHoldWork === true)
+    : withGuide;
   const output = queueWelcome ? withQueueEventWelcome(held, wireValue) : held;
   const withSecrets = options.preserveBrowserSecrets ? restoreBrowserSecretMetadata(output, wireValue) : output;
   const withReason = options.browserSignIn ? restoreBrowserTakeoverReason(withSecrets, wireValue) : withSecrets;

@@ -47,7 +47,8 @@ import {
   placeUpdatesAfterSteers,
   progressOrVisualUpdate,
   questionContextRows,
-  visualUpdate,
+  steerAnswerIds,
+  visualUpdateOrSteerAnswer,
 } from "../narration-rows";
 import { createPlacedPages } from "../placed-pages";
 import { foldRoutineReports } from "../routine-report-timeline";
@@ -102,6 +103,7 @@ export interface ScrollStoreDeps {
 }
 
 const ROW_ARRIVALS_SLACK = 200;
+const NO_STEER_ANSWERS: ReadonlySet<string> = new Set();
 
 export function createScrollStore(deps: ScrollStoreDeps) {
   const scrollFades = createScrollFades();
@@ -171,8 +173,14 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     () => new Set([...updateAnswers().values()].flatMap((answers) => answers.map((answer) => answer.id))),
   );
   const showAcpNotes = useShowAcpNotes();
+  const steerAnswers = createMemo(
+    (): ReadonlySet<string> =>
+      deps.props.channel || deps.props.responseStyle === "natural" ? NO_STEER_ANSWERS : steerAnswerIds(chatMessages()),
+    { equals: (previous, next) => previous.size === next.size && [...next].every((id) => previous.has(id)) },
+  );
+  const classicUpdate = createMemo(() => visualUpdateOrSteerAnswer(steerAnswers()));
   const shownUpdate = (progressUpdates: boolean): NarrationItemFilter => {
-    if (!progressUpdates) return visualUpdate;
+    if (!progressUpdates) return classicUpdate();
     return deps.props.channel ? progressOrVisualUpdate : agentChatUpdate(showAcpNotes());
   };
   const shownProgressRows = (message: AgentMessage) =>

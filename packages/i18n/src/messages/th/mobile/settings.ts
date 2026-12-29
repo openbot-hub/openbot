@@ -172,6 +172,8 @@ export const messages = {
   "mobile.settings.sessions.disconnectFailed": "ยกเลิกการเชื่อมต่ออุปกรณ์ไม่สำเร็จ",
   "mobile.settings.dictation.footer": "อัตโนมัติจะใช้ภาษาของแป้นพิมพ์ที่คุณใช้ แล้วจึงใช้ภาษาแรกในการตั้งค่าโทรศัพท์ที่รองรับ",
   "mobile.settings.dictation.serviceFooter": "อัตโนมัติจะให้บริการรู้จำเสียงตรวจหาภาษาเอง",
+  "mobile.settings.dictation.modelFooter":
+    "เมื่อเลือกอัตโนมัติ โมเดลจะตรวจหาภาษาเอง หากคุณเลือกภาษา คำพูดในภาษาอื่นอาจถูกเขียนเป็นภาษานั้นด้วย",
   "mobile.settings.dictation.automatic": "อัตโนมัติ",
   "mobile.settings.dictation.otherEngineInUse":
     "ขณะนี้ใช้ {model} สำหรับรู้จำเสียง ซึ่งไม่ใช้ภาษาสำหรับพิมพ์ด้วยเสียง หากต้องการพิมพ์ด้วยเสียงในภาษานี้ ให้ใช้ระบบรู้จำของโทรศัพท์",
