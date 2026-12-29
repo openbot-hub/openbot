@@ -13,7 +13,7 @@ import {
   dashboardPageActionId,
   parseDashboardStats,
 } from "./ipc-dashboard-pages";
-import { markdownPlainText } from "./markdown-preview-text";
+import { markdownInlinePlainText, markdownPlainText } from "./markdown-preview-text";
 
 export interface DashboardPageBlock {
   type: string;
@@ -283,15 +283,26 @@ export function dashboardPagePanels(sections: readonly DashboardPageSection[]): 
   return panels;
 }
 
+function hasAction(line: string, action: string): boolean {
+  return Array.from(line.matchAll(/\]\(\s*<?(action:[^\s)>]+)/gu)).some(
+    ([, href]) => dashboardPageActionId(href ?? "") === action,
+  );
+}
+
 export function dashboardPageActionGroup(partId: string, raw: string, action: string): string {
-  const line = raw
-    .split("\n")
-    .findIndex((text) =>
-      Array.from(text.matchAll(/\]\(\s*<?(action:[^\s)>]+)/gu)).some(
-        ([, href]) => dashboardPageActionId(href ?? "") === action,
-      ),
-    );
+  const line = raw.split("\n").findIndex((text) => hasAction(text, action));
   return `${partId}:${Math.max(line, 0)}`;
+}
+
+const ACTION_LINK = /\[[^\]\n]+\]\(\s*<?action:[^)\n]*\)/gu;
+const ACTION_SUBJECT_LENGTH = 200;
+
+export function dashboardActionSubject(raw: string, action: string): string {
+  const line = raw.split("\n").find((text) => hasAction(text, action)) ?? "";
+  const cells = line.replace(ACTION_LINK, "").split(/(?<!\\)\|/u);
+  const cell = cells.map((text) => text.trim()).find((text) => text !== "") ?? "";
+  const subject = markdownInlinePlainText(cell.replace(LIST_ITEM, ""));
+  return subject.length > ACTION_SUBJECT_LENGTH ? `${subject.slice(0, ACTION_SUBJECT_LENGTH - 1)}…` : subject;
 }
 
 export type DashboardPageNote = { partId: string; block: string; note: string };
