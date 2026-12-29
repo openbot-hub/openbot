@@ -27,6 +27,10 @@ export interface BrowserHostElementNotes {
   generation: number;
 }
 
+export interface ScriptedCache {
+  cleared: boolean;
+}
+
 export interface BrowserPreviewPage {
   url: string;
   document: number;
@@ -48,6 +52,8 @@ export interface BrowserHostTab {
   chargedCardFill?: { payment: string; numberField: string } | undefined;
   scriptedOrigins?: Set<string>;
   workerExposedOrigins?: Set<string>;
+  scriptedCacheOrigins?: Set<string>;
+  networkReload?: boolean;
   privateSession?: Session;
   tabSession?: BrowserTabSession;
   popup: boolean;
