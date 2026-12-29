@@ -40,6 +40,10 @@ export const messages = {
     "{provider} non ha caricato gli strumenti di OpenBot in questa chat, quindi qui l’agente non può contattare i compagni, usare il browser né allegare file. Avvia una nuova chat per caricarli di nuovo.",
   "error.provider.acpRefusesOpenBotTools":
     "{provider} non accetta gli strumenti di OpenBot, quindi questo agente funziona senza. Non può contattare i compagni, usare il browser, allegare file né usare i tuoi server MCP.",
+  "error.provider.acpToolsUnreached":
+    "{provider} non si è collegato agli strumenti di OpenBot, quindi questo agente non può contattare i suoi compagni, usare il browser né allegare file. Verifica che l’agente possa usare server MCP via HTTP, poi avvia una nuova chat.",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider} è in esecuzione in WSL e non raggiunge gli strumenti di OpenBot, quindi questo agente non può contattare i suoi compagni, usare il browser né allegare file. Apri WSL Settings, imposta Networking mode su Mirrored, riavvia il computer, poi avvia una nuova chat.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} non è riuscito ad avviare il server MCP {name}, quindi la risposta si è fermata. Questo server è nelle tue impostazioni di {provider}, non in OpenBot. Rimuovilo o riparalo lì, poi avvia una nuova chat.",
   "error.provider.endpointsReadOnly":
@@ -301,6 +305,8 @@ export const messages = {
     "Il provider del modello \"{provider}\" ha rifiutato la richiesta. OpenCode ha una chiave per questo provider, quindi la causa può essere la tua rete: alcuni provider bloccano VPN, proxy o alcuni paesi. Disattiva la VPN o usa un'altra rete, poi riprova. Se l'errore continua, la chiave potrebbe essere errata: esegui `opencode auth login` in un terminale e inserisci di nuovo la chiave.",
   "error.provider.opencodeProviderKeyRefused":
     'Il provider del modello "{provider}" ha rifiutato la chiave API che OpenCode ha per lui. Esegui `opencode auth login` in un terminale e inserisci la chiave corretta per questo provider. Poi riprova.',
+  "error.provider.opencodeProviderRefusedReason":
+    'Il provider del modello "{provider}" ha rifiutato la richiesta. Controlla lì piano, credito e chiave API, o scegli un altro modello. Motivo:\n{detail}',
   "error.provider.opencodeFreeModelRefused":
     "OpenCode ha rifiutato questo modello gratuito. Alcuni modelli gratuiti non sono disponibili in tutti i paesi. Scegli un altro modello con l'etichetta Gratuito, oppure incolla una chiave OpenCode Go nelle impostazioni di OpenCode e scegli un modello OpenCode Go.",
   "error.provider.customEndpointKeyRefused":
@@ -440,6 +446,8 @@ export const messages = {
     "Le impostazioni di sicurezza di Windows, come Smart App Control, hanno impedito l'avvio di questo provider. Usa un altro provider.",
   "error.provider.windowsBlockedStart":
     "Windows o un programma di sicurezza del computer che esegue OpenBot potrebbe aver impedito l'avvio di {provider}, ad esempio Smart App Control o un antivirus. Riprova. Se non riesce di nuovo, usa un altro provider.",
+  "error.provider.processLimitStart":
+    "{provider} non è riuscito ad avviarsi, perché il computer o il server che esegue OpenBot non può avviare altri processi in questo momento. Attendi che altri agenti finiscano, poi riprova. Se continua, riavvia OpenBot o aumenta il limite di processi di quel computer o server.",
   "error.provider.windowsBlockedUpdate":
     "Windows o un programma di sicurezza di questo computer, come Smart App Control o un antivirus, ha bloccato un file della nuova versione di {provider}. OpenBot continua a usare la versione attuale.",
   "error.provider.opencodeDatabaseNewer":
@@ -520,6 +528,8 @@ export const messages = {
     "Gemini ha rifiutato questa richiesta senza indicarne la causa. OpenBot ha avviato una nuova sessione Gemini con la cronologia della chat. Riprova. Se l’errore continua, scegli un altro modello.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini non è riuscito a leggere la cronologia salvata di questa chat. OpenBot ha avviato una nuova sessione Gemini con la cronologia della chat. Invia di nuovo il messaggio.",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini si è fermato prima di rispondere, anche in una nuova sessione Gemini. La causa può essere un programma che Gemini avvia sul computer che esegue questo agente. Scegli un altro modello o un altro provider, poi invia di nuovo il messaggio.",
   "error.provider.acpTurnStuck":
     "{provider} non ha terminato il turno precedente, quindi non ha accettato questo messaggio. OpenBot ha avviato una nuova sessione di {provider} con la cronologia della chat. Invia di nuovo il messaggio.",
   "error.provider.antigravityLicenseRefused":
@@ -534,6 +544,8 @@ export const messages = {
     "Grok non riesce a connettersi al suo servizio. Controlla la connessione a internet, poi invia di nuovo il messaggio.",
   "error.provider.grokRefused":
     "Il modello Grok ha rifiutato questa richiesta. Modifica la richiesta o scegli un altro modello per questo agente, poi riprova.\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    "{provider} non può usare gli strumenti di questo agente con il suo motore precedente. Modifica questo agente ACP personalizzato, aggiungi «--agent-engine=v3» alla fine di Argomenti e invia di nuovo il messaggio. Serve Kiro CLI 2.36 o successivo.",
   "error.provider.antigravityRemoteWindowsSignIn":
     "Su un host Windows, Gemini apre la pagina di Google sull’host stesso. Connetti Gemini sul computer host.",
   "error.provider.cursorArchivePath": "L'archivio di Cursor ha un file inatteso.",
@@ -758,6 +770,8 @@ export const messages = {
     "Gemini ha rifiutato la chiave API salvata. Sostituisci o rimuovi la chiave nelle Impostazioni, poi connettiti di nuovo.",
   "error.provider.geminiKeyRateLimited":
     "Gemini ha rifiutato la richiesta perché la chiave API di Gemini salvata ha raggiunto un limite di richieste o la sua quota. La chiave viene usata al posto del tuo piano Google. Attendi qualche minuto o scegli un altro modello, poi riprova. Per usare il tuo piano Google, rimuovi la chiave nelle Impostazioni.\n{detail}",
+  "error.provider.geminiKeyCreditsDepleted":
+    "La chiave API di Gemini salvata non ha più crediti. La chiave viene usata al posto del tuo piano Google. Aggiungi crediti alla chiave in AI Studio, oppure rimuovi la chiave nelle Impostazioni per usare il tuo piano Google.\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "La chiave API di Gemini salvata non ha quota per questo modello. La chiave viene usata al posto del tuo piano Google. Scegli un altro modello, oppure rimuovi la chiave nelle Impostazioni per usare il tuo piano Google.\n{detail}",
   "error.provider.geminiAccountSettingsUnreadable":

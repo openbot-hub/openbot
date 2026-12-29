@@ -712,6 +712,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "Demandes terminées",
   "mobile.chat.queue.providerRestart": "En attente du redémarrage de {provider}",
   "mobile.chat.queue.signIn": "En attente de connexion à {provider}",
+  "mobile.chat.queue.serverBusy": "En attente de mémoire libre sur l’hôte",
+  "mobile.chat.queue.turnLimit": "En attente d’un fil libre sur l’hôte",
+  "mobile.chat.queue.agentBusy": "En attente d’un autre travail de cet agent",
+  "mobile.chat.queue.oneTurn": "En attente de l’autre tour de l’agent",
   "mobile.chat.queue.usageLimit": "Limite d’utilisation atteinte",
   "mobile.chat.queue.usageLimitResets": "Limite d’utilisation atteinte · Réinitialisation le {time}",
   "mobile.chat.providerSignIn.title": "{provider} n’est pas connecté",
@@ -720,6 +724,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "En cours",
   "mobile.chat.queue.replyState.replied": "A répondu",
   "mobile.chat.queue.replyState.failed": "Échec",
+  "mobile.chat.queue.replyState.interrupted": "Interrompu",
   "mobile.chat.queue.repliesReadNext": "{name} lira ensuite les réponses.",
   "mobile.chat.queue.repliesWaitForAll": "{name} lira les réponses quand chaque coéquipier aura terminé.",
   "mobile.chat.queue.repliesHide": "Masquer cette liste",
@@ -834,12 +839,17 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Partager une fois",
   "mobile.chat.healthRequest.save": "Enregistrer une fois",
   "mobile.chat.healthRequest.alwaysAllow": "Toujours autoriser",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Toujours autoriser cette routine",
   "mobile.chat.healthRequest.decline": "Ne pas partager",
   "mobile.chat.healthRequest.declineSave": "Ne pas enregistrer",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Cet agent lit vos données Santé sans demander pendant que vous utilisez l’app.",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "Cet agent enregistre dans Santé sans demander pendant que vous utilisez l’app.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Cette routine lit vos données Santé sans demander pendant que cette discussion est ouverte.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Cette routine enregistre dans Santé sans demander pendant que cette discussion est ouverte.",
   "mobile.chat.healthRequest.askEveryTime": "Demander à chaque fois",
   "mobile.chat.healthRequest.reading": "Lecture de Santé…",
   "mobile.chat.healthRequest.loading": "Chargement de la demande Santé…",

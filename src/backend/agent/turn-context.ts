@@ -71,16 +71,15 @@ export class TurnContext {
     else this.#teammates.set(threadId, { current: section, delivered: resume ? undefined : null });
   }
 
+  rememberUserLanguage(threadId: string, params: unknown): void {
+    if (isDynamicRecord(params) && isString(params.userLanguageSample) && params.userLanguageSample.length > 0)
+      this.#userLanguageSamples.set(threadId, params.userLanguageSample);
+  }
+
   take(threadId: string, params: unknown, command = false): string[] {
     if (isDynamicRecord(params) && isString(params.openBotStopNote))
       this.#stopNotes.set(threadId, params.openBotStopNote);
-    if (
-      !command &&
-      isDynamicRecord(params) &&
-      isString(params.userLanguageSample) &&
-      params.userLanguageSample.length > 0
-    )
-      this.#userLanguageSamples.set(threadId, params.userLanguageSample);
+    if (!command) this.rememberUserLanguage(threadId, params);
     const stopNote = command ? undefined : this.#stopNotes.get(threadId);
     if (stopNote !== undefined) this.#stopNotes.delete(threadId);
     this.#restored.delete(threadId);
@@ -102,6 +101,7 @@ export class TurnContext {
           this.#styleReminders.has(threadId) ? NATURAL_TURN_REMINDER : null,
           this.#compacted.has(threadId) ? compactionLanguageReminder(this.#userLanguageSamples.get(threadId)) : null,
           isDynamicRecord(params) && isString(params.openBotApiReference) ? params.openBotApiReference : null,
+          isDynamicRecord(params) && isString(params.openBotLocalTime) ? params.openBotLocalTime : null,
         ].filter((block): block is string => block !== null);
     if (memory) memory.delivered = command ? null : memory.current;
     if (!command) {

@@ -7,6 +7,7 @@ import type {
   AgentContextState,
   AgentEvent,
   AgentRuntimeApproval,
+  AgentRuntimeChannelTurn,
   AgentRuntimeSilentTurn,
   AgentStatus,
   AgentVoiceEntry,
@@ -100,7 +101,7 @@ import {
   steerQueueEdit,
 } from "../../queue-optimistic";
 import { isConnectionDrop } from "../../ui-errors";
-import { sameData, silentTurnsById } from "../agents/agent-runtime-snapshot";
+import { channelTurnsByAgent, sameData, silentTurnsById } from "../agents/agent-runtime-snapshot";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { messagePromptRequestKey, promptRequestKey } from "../conversation/conversation-keys";
 import {
@@ -117,7 +118,8 @@ import {
   markedUnreadState,
   sameReadState,
 } from "../conversation/conversation-read-state";
-import type { PromptAnswerOptions } from "../conversation/conversation-types";
+import type { AgentSendMessageResult, PromptAnswerOptions } from "../conversation/conversation-types";
+import { deliveryUncertain } from "../conversation/stores/pending-send-store";
 import { appendTurnStepLine, type TurnStepLines, withRunningTurnSteps } from "../conversation/turn-step-lines";
 import { forgetLoadedSchedules, keepLoadedSchedules } from "../schedule/schedule-cache";
 import {
@@ -242,6 +244,7 @@ interface WebWorkspaceState {
   contextStates: Record<string, AgentContextState>;
   threadContextStates: Record<string, AgentContextState>;
   backgroundWork: Record<string, number>;
+  channelTurns: Record<string, AgentRuntimeChannelTurn[]>;
   workingAgentIds: string[];
   silentTurns: Record<string, AgentRuntimeSilentTurn> | undefined;
   browserTabs: BrowserTab[];
@@ -297,6 +300,7 @@ function clearLiveRequests(draft: WebWorkspaceState): void {
   draft.approvalsComplete = false;
   draft.contextStates = {};
   draft.backgroundWork = {};
+  draft.channelTurns = {};
   draft.workingAgentIds = [];
   draft.silentTurns = undefined;
   draft.threadContextStates = {};
@@ -378,6 +382,7 @@ export function createWebWorkspace(
     contextStates: {},
     threadContextStates: {},
     backgroundWork: {},
+    channelTurns: {},
     workingAgentIds: [],
     silentTurns: undefined,
     browserTabs: [],
@@ -894,6 +899,7 @@ export function createWebWorkspace(
                 (event.snapshot.threadContextStates ?? []).map((context) => [context.threadId, context]),
               ),
             );
+            draft.channelTurns = channelTurnsByAgent(event.snapshot.channelTurns);
             patchEqualRecord(
               draft.backgroundWork,
               Object.fromEntries(
@@ -1004,6 +1010,7 @@ export function createWebWorkspace(
                 ...(kept?.canGoBack === undefined ? {} : { canGoBack: kept.canGoBack }),
                 ...(kept?.canGoForward === undefined ? {} : { canGoForward: kept.canGoForward }),
                 ...(kept?.httpSignIn === undefined ? {} : { httpSignIn: kept.httpSignIn }),
+                ...(kept?.appLink === undefined ? {} : { appLink: kept.appLink }),
                 ...(kept?.elementNotes === undefined ? {} : { elementNotes: kept.elementNotes }),
               };
             });
@@ -1028,6 +1035,14 @@ export function createWebWorkspace(
                     httpSignIn: { origin: prompt.origin, ...(prompt.refused ? { refused: true as const } : {}) },
                   }
                 : tab;
+            });
+          });
+        if (event.type === "browser-app-links-changed")
+          setState((draft) => {
+            const notices = new Map(event.tabs.map((notice) => [notice.tabId, notice.id]));
+            draft.browserTabs = draft.browserTabs.map(({ appLink: _appLink, ...tab }) => {
+              const id = notices.get(tab.id);
+              return id ? { ...tab, appLink: { id } } : tab;
             });
           });
         if (event.type === "browser-element-notes-changed")
@@ -1299,6 +1314,10 @@ export function createWebWorkspace(
     previousProfileNames = names;
     return unchanged ? previous : next;
   });
+  const namedProfiles = createMemo<AgentProfile[]>(() => [
+    ...profiles(),
+    ...state.studioProjects.map((project) => toAgentProfile(withShownPicture(project, avatars()))),
+  ]);
   const selected = createMemo(() => profiles().find((agent) => agent.id === state.selectedId));
   const conversation = createMemo(() => (state.selectedId ? state.conversations[state.selectedId] : undefined));
 
@@ -2491,7 +2510,7 @@ export function createWebWorkspace(
     clientMessageId?: string,
     voiceRecordingDraftId?: string,
     spoken?: boolean,
-  ): Promise<{ messageId: string } | { error: string; connectionDrop?: true; notDelivered?: true }> {
+  ): Promise<AgentSendMessageResult> {
     const { t, errorMessage } = currentText();
     if (state.status !== "online") return { error: t("chat.errorStatus.send"), notDelivered: true };
     if (text.length > INPUT_LIMITS.messageText) return { error: t("webClient.error.messageTooLong") };
@@ -2511,7 +2530,9 @@ export function createWebWorkspace(
       );
     } catch (error) {
       const message = errorMessage(error, t("webClient.error.deliveryUnconfirmed"));
-      return isConnectionDrop(error) ? { error: message, connectionDrop: true } : { error: message };
+      return isConnectionDrop(error)
+        ? { error: message, connectionDrop: true }
+        : { error: message, deliveryUncertain: deliveryUncertain(error) };
     }
     if (current === generation && !disposed)
       refresh().catch((error: unknown) => {
@@ -2781,6 +2802,7 @@ export function createWebWorkspace(
       return withShownPictures(splitProfiles(agents).agents);
     },
     profiles,
+    namedProfiles,
     rememberStudioProject(project: ClientAgentSummary) {
       if (disposed || !isStudioProject(project) || state.studioProjects.some((item) => item.id === project.id)) return;
       setState((draft) => {

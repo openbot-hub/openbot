@@ -193,6 +193,8 @@ const DEFAULT_PHASE_TIMEOUTS: Record<UpdateBusyPhase, number> = {
   installing: UPDATE_INSTALL_TIMEOUT_MS,
 };
 
+const DOWNLOAD_FINISH_TIMEOUT_MS = 300_000;
+
 export function supportsInstalledUpdates(
   platform: NodeJS.Platform,
   environment: NodeJS.ProcessEnv = process.env,
@@ -255,6 +257,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
   #checkRequest: Deferred.Deferred<UpdateCheckOutcome | null, UpdateOperationFailure> | null = null;
   #staging: { version: string; result: Deferred.Deferred<void, UpdateOperationFailure> } | null = null;
   #downloadInFlight = false;
+  #transferComplete = false;
   #retryCachesCleared: Deferred.Deferred<void> | null = null;
   #teardownCommitted = false;
   #requestedVersion: string | null = null;
@@ -330,6 +333,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
 
     this.#updater.on("download-progress", (progress: ProgressInfo) => {
       if (!this.#isDownloadLive()) return;
+      this.#transferComplete = progress.percent >= 100;
       this.#setStatus({ phase: "downloading", progress: clampProgress(progress.percent), errorCode: null });
     });
     this.#updater.on("update-downloaded", (info: DownloadedUpdateInfo) => {
@@ -509,8 +513,9 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     return Effect.gen({ self: this }, function* () {
       if (this.#managedByHost || !this.#options.enabled || this.#teardownCommitted) return this.getStatus();
       if (this.#status.phase === "ready" || this.#signatureRejected()) return yield* this.#checkSupersedingRelease();
-      if (["checking", "downloading", "installing"].includes(this.#status.phase)) {
-        if (this.#status.phase === "downloading" && !joinOutstandingRequest) {
+      const finishingDownload = this.#isFinishingDownload();
+      if (finishingDownload || ["checking", "downloading", "installing"].includes(this.#status.phase)) {
+        if ((finishingDownload || this.#status.phase === "downloading") && !joinOutstandingRequest) {
           this.#scheduleCheck(this.#options.checkIntervalMs);
         }
         return this.getStatus();
@@ -599,8 +604,13 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     return Effect.gen({ self: this }, function* () {
       if (this.#managedByHost) return this.getStatus();
       if (!this.#options.enabled || this.#teardownCommitted || !this.#canDownload()) return this.getStatus();
-      if (this.#downloadInFlight) return this.getStatus();
+      if (this.#downloadInFlight) {
+        if (this.#isFinishingDownload())
+          this.#setStatus({ phase: "downloading", progress: 100, message: null, errorCode: null });
+        return this.getStatus();
+      }
       this.#downloadInFlight = true;
+      this.#transferComplete = false;
       const generation = ++this.#downloadGeneration;
       this.#activeDownload = generation;
       this.#operation = "download";
@@ -628,6 +638,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
         Effect.ensuring(
           Effect.sync(() => {
             this.#downloadInFlight = false;
+            this.#transferComplete = false;
           }),
         ),
       );
@@ -711,7 +722,8 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       if (!bundle || this.#managedByHost || (yield* isOnReadOnlyVolume(bundle))) return;
       if (!(yield* needsAdministratorToReplace(bundle))) return;
       logger.warn("OpenBot update install refused: replacing the application needs an administrator password.");
-      if (this.#status.phase === "ready") this.#setStatus({ message: NEEDS_ADMINISTRATOR_MESSAGE });
+      if (this.#status.phase === "ready" && this.#status.message !== NOT_INSTALLED_AGAIN_MESSAGE)
+        this.#setStatus({ message: NEEDS_ADMINISTRATOR_MESSAGE });
       return yield* new UpdateOperationFailure({ cause: new Error(NEEDS_ADMINISTRATOR_MESSAGE) });
     });
   }
@@ -1078,6 +1090,10 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     return this.#activeDownload !== null && this.#activeDownload === this.#downloadGeneration;
   }
 
+  #isFinishingDownload(): boolean {
+    return this.#transferComplete && this.#isDownloadLive();
+  }
+
   #isInstallLive(): boolean {
     return this.#activeInstall !== null && this.#activeInstall === this.#installGeneration;
   }
@@ -1187,6 +1203,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
 
   #phaseTimeoutMs(): number | null {
     const phase = this.#status.phase;
+    if (phase === "downloading" && this.#isFinishingDownload()) return DOWNLOAD_FINISH_TIMEOUT_MS;
     return isUpdateBusyPhase(phase) ? DEFAULT_PHASE_TIMEOUTS[phase] : null;
   }
 
@@ -1195,6 +1212,11 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       this.#checkGeneration += 1;
       this.#setError("check_failed", CHECK_STALLED_MESSAGE);
       if (!this.#scheduleEarlyCheck()) this.#scheduleCheck(this.#options.checkIntervalMs);
+      return;
+    }
+    if (this.#status.phase === "downloading" && this.#isFinishingDownload()) {
+      this.#setError("download_failed", sourceText("error.update.downloadNotChecked"));
+      this.#cancellationToken?.cancel();
       return;
     }
     if (this.#status.phase === "downloading") {

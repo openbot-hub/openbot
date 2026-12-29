@@ -17,6 +17,7 @@ import {
 import { AGENT_PROVIDERS, settingLinkEvent } from "@openbot/contracts/ipc";
 import { TRANSLATED_LOCALES, translateFor } from "@openbot/i18n";
 import { readFeedbackCardText } from "@openbot/i18n/feedback-card";
+import { mobileTranslateFor } from "@openbot/i18n/mobile";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { readJsonLines } from "./complete-lines";
@@ -545,6 +546,9 @@ try {
   const providerUpdateQuery = "update Claude on the server";
   const phoneDictationQuery = "phone dictation language";
   const spokenLanguageQuery = "live voice wrong language";
+  const phoneShortcutsQuery = "iPhone Shortcuts";
+  const phoneVoiceQuery = "voice settings";
+  const phoneVoiceIds = ["voice.dictation", "voice.speech-voice", "voice.codex-live", "voice.server"];
   await runCauseEffect(
     agents.sendMessage(
       {
@@ -555,6 +559,8 @@ try {
           providerUpdateQuery,
           phoneDictationQuery,
           spokenLanguageQuery,
+          phoneShortcutsQuery,
+          phoneVoiceQuery,
         ]
           .map((setting) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting })}ARGS>>`)
           .join(" ")}`,
@@ -599,6 +605,35 @@ try {
   pass(
     "A question about a wrong language in live voice finds Preferred languages",
     spokenLanguage.matches[0]?.id === "voice.preferred-languages",
+  );
+  const phoneShortcuts: { phonePlaces?: { title: string; place: string }[] } = JSON.parse(
+    (await logged(phoneShortcutsQuery, placeStart + serverUpdateQueries.length + 4)).text,
+  );
+  const shortcutsPlace = phoneShortcuts.phonePlaces?.find(({ title }) => title === "Shortcuts")?.place ?? "";
+  const phoneText = mobileTranslateFor("en");
+  const shortcutsRow = phoneText("mobile.settings.shortcuts.title");
+  pass(
+    "A question about iPhone Shortcuts finds the personal settings of the phone, in the current and the older layout",
+    shortcutsPlace.includes("not in Server settings") &&
+      shortcutsPlace.includes(`${phoneText("mobile.settings.widgetsShortcuts.title")} > ${shortcutsRow}`) &&
+      shortcutsPlace.includes(`${shortcutsRow} is directly in Settings`),
+    shortcutsPlace,
+  );
+  const phoneVoice: { matches: { id: string; place: string }[] } = JSON.parse(
+    (await logged(phoneVoiceQuery, placeStart + serverUpdateQueries.length + 5)).text,
+  );
+  const voicePlaces = phoneVoice.matches.filter(({ id }) => phoneVoiceIds.includes(id));
+  const voiceRow = `${phoneText("mobile.server.drawer.settings")} > ${phoneText("mobile.settings.voice.title")}`;
+  pass(
+    "A question about voice settings gives the way to Voice in the personal settings of the phone",
+    voicePlaces.length === phoneVoiceIds.length &&
+      voicePlaces.every(
+        ({ place }) =>
+          place.includes(`On the phone app: ${voiceRow} > `) &&
+          place.includes("not in Server settings") &&
+          place.includes(phoneText("mobile.agent.home.openServers")),
+      ),
+    JSON.stringify(voicePlaces),
   );
   const updated = await runCauseEffect(agents.readConversationFor(agent.id, PERSON.id));
   const cards = updated.messages.filter((message) => settingLinkEvent(message)?.settingId === "proactivity.enabled");
@@ -714,6 +749,48 @@ try {
         (setting) => !nextMessagePlaceTitles.get(setting)?.includes(nextMessagePlace),
       ),
     JSON.stringify(Object.fromEntries(nextMessagePlaceTitles)),
+  );
+  const googleAppsPlace = "Google apps";
+  const googleAppsQueries = [
+    googleAppsPlace,
+    "Google apps quota credits usage",
+    "gmail credits",
+    "Google Drive stopped",
+    "server credits",
+  ];
+  const calendarQuery = "add google calendar";
+  const mailboxQuery = "connect gmail";
+  const driverQuery = "driver not ready";
+  const otherGoogleQueries = [calendarQuery, mailboxQuery, driverQuery, "google api key"];
+  const googlePlaceQueries = [...googleAppsQueries, ...otherGoogleQueries];
+  const googlePlaceStart = toolLogs().length;
+  await runCauseEffect(
+    agents.sendMessage(
+      {
+        agentId: agent.id,
+        text: `${CALL_MARK} ${googlePlaceQueries.map((setting) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting })}ARGS>>`).join(" ")}`,
+      },
+      PERSON,
+    ),
+  );
+  const googlePlaces = new Map<string, { settings: string[]; places: string[] }>();
+  for (const [index, setting] of googlePlaceQueries.entries()) {
+    const match = await logged(setting, googlePlaceStart + index);
+    assert.ok(match.success, setting);
+    const result: { matches?: { id: string }[]; serverPlaces?: { title: string }[] } = JSON.parse(match.text);
+    googlePlaces.set(setting, {
+      settings: (result.matches ?? []).map((found) => found.id),
+      places: (result.serverPlaces ?? []).map((place) => place.title),
+    });
+  }
+  pass(
+    "A question about Google app calls or their credits finds Google apps, and other questions keep their result",
+    googleAppsQueries.every((setting) => googlePlaces.get(setting)?.places[0] === googleAppsPlace) &&
+      otherGoogleQueries.every((setting) => !googlePlaces.get(setting)?.places.includes(googleAppsPlace)) &&
+      googlePlaces.get(calendarQuery)?.settings[0] === "proactivity.enabled" &&
+      googlePlaces.get(mailboxQuery)?.places[0] === "Email" &&
+      googlePlaces.get(driverQuery)?.settings[0] === "computer-use.permissions",
+    JSON.stringify(Object.fromEntries(googlePlaces)),
   );
   const handoffPlace = "Handoffs per request";
   const handoffQueries = [handoffPlace, "handoff", "hand-off", "channel settings", "automatic assignment limit"];

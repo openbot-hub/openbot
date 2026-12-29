@@ -28,7 +28,7 @@ import {
   type McpToolArguments,
   type McpToolCallResult,
 } from "./mcp-probe";
-import { withResourceLinksAsText } from "./mcp-resource-links";
+import { withResultAsText } from "./mcp-result-text";
 import {
   answerBody,
   forgetLearnedServer,
@@ -57,7 +57,7 @@ export interface StdioMcpLaunch {
   onStartAbandoned?: () => void;
   lateStartLimitMs?: number;
   launchProcess?: ProcessLaunch | undefined;
-  resourceLinksAsText?: true | undefined;
+  resultsAsText?: true | undefined;
 }
 
 export type RelayedMcpToolOutcome = { result: McpToolCallResult } | { error: string };
@@ -637,7 +637,7 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ServerProces
           continue;
         }
       }
-      const relayed = launch.resourceLinksAsText ? withResourceLinksAsText(message) : message;
+      const relayed = launch.resultsAsText ? withResultAsText(message) : message;
       void output.transport?.send(relayed).catch(() => undefined);
     }
   });

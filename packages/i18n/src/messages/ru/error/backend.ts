@@ -334,6 +334,10 @@ export const messages = {
   "error.backend.agentWaitLimit":
     "У этого агента уже открыто максимальное число ожиданий: {count}. Закройте ожидание с помощью openbot.close_wait, прежде чем открывать новое.",
   "error.backend.agentWaitGone": "Это ожидание не открыто. Агент закрыл его, или кто-то его отменил.",
+  "error.backend.agentWaitOtherAgent":
+    "Это ожидание открыто, но принадлежит другому агенту. Чтобы закрыть его, вызовите openbot.close_wait ещё раз с agentId {agentId}.",
+  "error.backend.agentWaitUnknown":
+    "Нет открытого ожидания с таким id. Ожидание уже закрыто, или id неверный. В результате перечислены открытые ожидания.",
   "error.backend.agentWaitNoRequest": "Для продолжения ожиданию нужно сообщение. В этом ходе нет сообщения.",
   "error.backend.agentWaitOwnChatOnly":
     "Открывайте ожидание в своём чате или в боковой ветке. Разговор канала или мессенджера не может ждать.",
@@ -374,6 +378,12 @@ export const messages = {
   "error.backend.googleSignInNeedsAccount":
     "Сначала войдите в учётную запись OpenBot. Она нужна OpenBot, чтобы завершить вход в Google.",
   "error.backend.googleSignInUnavailable": "OpenBot не удалось завершить вход в Google. Повторите попытку позже.",
+  "error.backend.googleSignInHostRemoved":
+    "Этот OpenBot удалён из вашего аккаунта, поэтому он не может завершить вход в Google. Подключите его снова, чтобы продолжить.",
+  "error.backend.googleSignInOtherAccount":
+    "Этот OpenBot принадлежит другому аккаунту OpenBot. Войдите в этот аккаунт, чтобы подключить приложения Google.",
+  "error.backend.googleSignInServerDeleted":
+    "Локальный сервер на этом компьютере удалён, поэтому он не может завершить вход в Google. Восстановите сервер, чтобы продолжить.",
   "error.backend.googleMcpDailyLimit":
     "{service} достиг сегодняшнего лимита OpenBot для этого аккаунта Google. Сервис снова заработает завтра.",
   "error.backend.googleMcpLimited": "Google временно ограничил использование {service}. Повторите попытку позже.",
@@ -493,6 +503,8 @@ export const messages = {
     "{provider} не может получить инструменты GitHub, потому что GitHub не ответил. Откройте GitHub в разделе Каталог, Приложения и подключите его снова, если он попросит. Затем начните новый чат, чтобы попробовать снова.",
   "error.backend.computerUseNotStarted":
     "{provider} не может запустить управление ПК, поэтому агенты сейчас не могут использовать другие приложения. Начните новый чат, чтобы попробовать снова. Если снова не получится, перезапустите OpenBot и проверьте настройку в разделе Настройки, Управление ПК.",
+  "error.backend.codexAutoReviewRequired":
+    "Политика Codex вашей организации требует автоматической проверки. Codex одобряет или отклоняет действия этого агента, поэтому OpenBot не спрашивает вас заранее.",
   "error.backend.mcpOAuthProxyUnavailable":
     "OpenBot не смог запустить локальное подключение для входа на этот сервер. Перезапустите OpenBot и повторите попытку.",
   "error.backend.mcpOAuthSignInNeeded":
@@ -502,6 +514,8 @@ export const messages = {
   "error.backend.mcpOAuthScopeUnavailable":
     "Серверу MCP для этого запроса нужно больше доступа, чем может дать вход через Google в OpenBot. Вход сохраняется для других инструментов, а новый вход не может дать этот доступ. Пользователь может выполнить это действие в самом приложении, например на его веб-странице, или сохранить в OpenBot собственное приложение входа для этого сервера.",
   "error.backend.mcpServerUnreachable": "OpenBot не смог связаться с сервером. Проверьте URL и сеть.",
+  "error.backend.mcpServerUnreachableAt":
+    "Компьютер, на котором работает OpenBot, не смог подключиться к {host}. Убедитесь, что брандмауэр, VPN, прокси или DNS-фильтр на этом компьютере не блокирует этот адрес.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot не доверяет сертификату безопасности этого сервера. Убедитесь, что компьютер, на котором работает OpenBot, доверяет ему. Если вы сделали его доверенным после запуска OpenBot, закройте OpenBot на этом компьютере и откройте снова.",
   "error.backend.mcpLocalServerOff":

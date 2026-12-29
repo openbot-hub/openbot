@@ -214,6 +214,12 @@ released clients, so do not change it.
   waits until the cooldown ends. A throttle maps to `server`, so the account does not show a sign-in
   error. The text match does not apply to a failure with the response code `AUTHENTICATIONFAILED`:
   wrong credentials stay a sign-in error.
+- When the server refuses an IMAP sign-in because IMAP is off for the mailbox (`IMAP_OFF_PATTERN` in
+  `email-errors.ts`), the code stays `auth` or `app-password`, and `EmailAccountResult` adds the optional
+  `reason` `imap-off`. The screens then say that IMAP is off. A client ignores a reason that it does not
+  know. A reply that also names the credentials, such as "invalid credentials or IMAP is disabled" from
+  Yandex, gets no reason. A new `EmailErrorCode` is not possible here: released clients refuse a result
+  with an unknown code.
 - Errors map to `EmailErrorCode`. The message is a catalog key. Server text never reaches the user
   or the log.
 - A send (`SmtpPool.send`, `sendFailure` in `email-errors.ts`) maps a 5xx SMTP reply to the part that
@@ -227,7 +233,7 @@ released clients, so do not change it.
   - `busy`: text that asks for a slower or later try (`THROTTLE_TEXT_PATTERN`).
   - `message-refused`: each reply at `DATA` or after the message data, `5.3.x`, `5.4.x` and `5.6.x`,
     a limit, a blocked client or account, and each reply with no evidence.
-- A 4xx reply to a send is `busy`. Sign-in refusals stay sign-in errors. When the connection ends or
+- A 4xx reply to a send is `busy`, also at the connection, before the message data. Sign-in refusals stay sign-in errors. When the connection ends or
   times out after the message data went out with no reply, the result is `maybe-sent`: the server
   can already have delivered it, so the text tells the user to ask a recipient before a second send.
   OpenBot reads the "message data sent" point from the nodemailer logger entry with `tnx:
@@ -480,6 +486,10 @@ their client sees.
   junk, trash, starred and drafts, up to 60 folders. A search is `SEARCH HEADER Message-ID`; the
   host keeps only an exact match, then also loads the messages of the same thread in that folder. A folder that the server refuses is skipped; a timeout stops the search. A
   moved message is found in its new folder.
+- Gmail shows a draft in Drafts and also in all mail. When the host finds the message in all mail or
+  starred, it also searches Drafts, and gives that copy in the optional field `draft`. A client with
+  drafts opens `draft` first, because only a copy in Drafts opens in the draft editor. `thread` stays
+  the copy in all mail: a phone app from before this field shows a thread in Drafts as an empty page.
 - The client goes to the folder of the thread, loads the list and opens the thread. When the thread
   is older than the first page, the client adds it to the list.
 - The desktop gets an `openbot://email/...` link from the OS (`deep-link-router.ts`, the
@@ -488,8 +498,10 @@ their client sees.
   global server ID maps to the `local` server.
 - The web client reads the link from the address at start, removes it from the address, and opens
   it after sign-in.
-- For an email link in a chat, the phone shows a sheet to open the email on a computer,
-  with a button that opens the web link.
+- The phone opens the thread, or the draft in the compose sheet. A tap on an
+  `https://openbot.run/app?email=...` link in a chat, on a dashboard or in an HTML preview opens the email in the
+  app (`open-email-link.ts`), and Back returns to the page of the link. When it cannot open the email, it
+  shows a button that opens the web link.
 
 ## Cc, Bcc and attachments
 
@@ -875,8 +887,23 @@ countdown (`EMAIL_AUTO_SEND_AFTER_MS`, the UI block `autoAnswer` of plan-start c
 press Don't send in that time; then the card presses Send by itself as `AUTOMATIC_RESPONDER`, and
 the sent card stays in the chat. The countdown has `allowed: true`, so the sent card says "without
 asking, as allowed" and not "nobody answered in time". At the end of the countdown the host reads the
-consent again (`AgentEmailTools.sendWithoutAsking`). When the consent is off, or the automatic send
-fails, the registry removes the countdown and the card waits for a person again. A client that does not read `autoAnswer` (one without
+consent again (`AgentEmailTools.sendWithoutAsking`). When the consent is off, the registry removes the
+countdown and the card waits for a person, with the time limit of a normal card.
+
+When the automatic send fails (`emailSendFailure`):
+
+- `busy`, `network` and `timeout` are temporary: the server surely did not get the message. The card
+  shows a new countdown and the host sends again after 15, 30 and 60 seconds, in a window of 2
+  minutes. A try must start at least 10 seconds before the call limit of the provider
+  (`AUTO_ANSWER_TRY_MS`), so an agent with a limit of 45 seconds (an MCP call with no progress token)
+  gets one more try. Each try reads the consent again. A person can press Don't send between two tries.
+- After the last try, and at once for each other error, the card closes with the reason. The agent
+  gets the failure as the result of `email_send`, so a routine does not wait for a person. When the
+  agent stopped waiting before, the reason comes as a late answer in the chat.
+- `maybe-sent` is never sent again. The card and the result say that the mail can already be sent.
+  This error also ends the countdown when a person pressed Send.
+
+A client that does not read `autoAnswer` (one without
 `ui-block-auto-answer-v1`, and the desktop with a joined server, see [servers](servers.md)) shows a
 normal card, and the host still sends at the end of the countdown.
 

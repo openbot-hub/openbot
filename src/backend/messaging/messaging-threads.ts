@@ -408,6 +408,9 @@ type MessagingHistorySource = (
   filter: HistoryFilter,
 ) => Effect.Effect<MessagingHistory | null, MessagingOperationFailed>;
 
+const LOST_REQUEST_NOTE =
+  "OpenBot note: this is a new session, and the earlier session of this external chat is lost. The current message below is about this request from the chat:";
+
 export class MessagingThreads {
   readonly store: MessagingStore;
   readonly memories: MessagingMemoryStore;
@@ -423,6 +426,7 @@ export class MessagingThreads {
   readonly #finishedTurns = new Set<string>();
   readonly #progress = new Map<string, { id: string; texts: Set<string> }>();
   readonly #guided = new Map<string, { sessionId: string; memories: string }>();
+  readonly #lostHistory = new Set<string>();
   readonly #prepared = new Map<
     string,
     { linkId: string; memories: string; delta?: { sessionId: string; text: string } }
@@ -997,6 +1001,12 @@ export class MessagingThreads {
     return this.#mailbox.messagingOrigin(deliveryId) !== null;
   }
 
+  outsideAgentChat(deliveryId: string): boolean {
+    if (!this.ownsDelivery(deliveryId)) return false;
+    const threadId = this.threadForDelivery(deliveryId);
+    return threadId === null || !this.#hooks.ownChat(threadId);
+  }
+
   chatReader(deliveryId: string): ExternalChatReader | null {
     const origin = this.#mailbox.messagingOrigin(deliveryId);
     if (!origin) return null;
@@ -1017,12 +1027,15 @@ export class MessagingThreads {
   readonly prepare = Effect.fn("MessagingThreads.prepare")(function* (
     this: MessagingThreads,
     context: DeliveryContext,
-  ): Effect.fn.Return<{ threadId: string; text: string } | null, MessagingThreadFailed> {
+  ): Effect.fn.Return<{ threadId: string; text: string; preface?: string } | null, MessagingThreadFailed> {
     const origin = this.#mailbox.messagingOrigin(context.delivery.id);
     if (!origin) return null;
     const link = this.store.link(origin.linkId);
     if (!link) return null;
-    if (context.delivery.sender.kind === "agent") return { threadId: link.threadId, text: context.delivery.text };
+    const { text, sender } = context.delivery;
+    const fromAgent = sender.kind === "agent";
+    const request = fromAgent && this.#lostHistory.has(link.linkId) ? this.#mailbox.messagingRequestText(origin) : null;
+    if (fromAgent && request === null) return { threadId: link.threadId, text };
     const connection = this.store.connection(link.connectionId);
     const prompt = yield* this.#promptContext(link, origin);
     if (prompt.cursor) this.store.touch(link.linkId, prompt.cursor);
@@ -1040,7 +1053,7 @@ export class MessagingThreads {
       authorId: origin.authorId,
       mentioned: origin.mentioned === true,
       everyMessage: !link.isDirect && this.#everyMessage?.(link) === true,
-      text: context.delivery.text,
+      text: request ?? text,
       context: prompt.messages,
       replyTo: origin.replyTo ?? null,
       memories,
@@ -1058,7 +1071,10 @@ export class MessagingThreads {
         ? { delta: { sessionId, text: messagingPromptText({ ...input, guidanceRead: true }) } }
         : {}),
     });
-    return { threadId: link.threadId, text: messagingPromptText({ ...input, guidanceRead: false }) };
+    const promptText = messagingPromptText({ ...input, guidanceRead: false });
+    return request === null
+      ? { threadId: link.threadId, text: promptText }
+      : { threadId: link.threadId, text, preface: `${LOST_REQUEST_NOTE}\n${promptText}` };
   });
 
   delta(deliveryId: string): { sessionId: string; text: string } | undefined {
@@ -1072,7 +1088,9 @@ export class MessagingThreads {
   accepted(deliveryId: string, sessionId: string): void {
     const prepared = this.#prepared.get(deliveryId);
     this.#prepared.delete(deliveryId);
-    if (prepared) this.#guided.set(prepared.linkId, { sessionId, memories: prepared.memories });
+    if (!prepared) return;
+    this.#guided.set(prepared.linkId, { sessionId, memories: prepared.memories });
+    this.#lostHistory.delete(prepared.linkId);
   }
 
   contextCompacted(sessionId: string): void {
@@ -1205,6 +1223,13 @@ export class MessagingThreads {
   inMessagingLane(agentId: string, threadId: string): boolean {
     const link = this.store.linkForThread(threadId);
     return link !== null && !this.#hooks.ownChat(threadId) && this.#mailbox.inMessagingLane(agentId, link.linkId);
+  }
+
+  sendHistoryAgain(threadId: string): void {
+    const link = this.store.linkForThread(threadId);
+    if (!link) return;
+    this.store.forgetHistoryCursor(link.linkId);
+    this.#lostHistory.add(link.linkId);
   }
 
   #reportProgress(snapshot: ConversationSnapshot): void {

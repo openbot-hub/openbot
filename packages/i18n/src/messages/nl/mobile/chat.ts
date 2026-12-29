@@ -666,6 +666,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "Verzoeken beëindigd",
   "mobile.chat.queue.providerRestart": "Wachten tot {provider} herstart",
   "mobile.chat.queue.signIn": "Wacht op aanmelding bij {provider}",
+  "mobile.chat.queue.serverBusy": "Wachten op vrij geheugen op de host",
+  "mobile.chat.queue.turnLimit": "Wachten op een vrije thread op de host",
+  "mobile.chat.queue.agentBusy": "Wachten op ander werk van deze agent",
+  "mobile.chat.queue.oneTurn": "Wachten op de andere beurt van de agent",
   "mobile.chat.queue.usageLimit": "Gebruikslimiet bereikt",
   "mobile.chat.queue.usageLimitResets": "Gebruikslimiet bereikt · Reset op {time}",
   "mobile.chat.providerSignIn.title": "{provider} is niet aangemeld",
@@ -674,6 +678,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "Bezig",
   "mobile.chat.queue.replyState.replied": "Beantwoord",
   "mobile.chat.queue.replyState.failed": "Mislukt",
+  "mobile.chat.queue.replyState.interrupted": "Onderbroken",
   "mobile.chat.queue.repliesReadNext": "{name} leest hierna de antwoorden.",
   "mobile.chat.queue.repliesWaitForAll": "{name} leest de antwoorden als elk teamlid klaar is.",
   "mobile.chat.queue.repliesHide": "Verberg deze lijst",
@@ -798,12 +803,17 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Eén keer delen",
   "mobile.chat.healthRequest.save": "Eén keer opslaan",
   "mobile.chat.healthRequest.alwaysAllow": "Altijd toestaan",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Deze routine altijd toestaan",
   "mobile.chat.healthRequest.decline": "Niet delen",
   "mobile.chat.healthRequest.declineSave": "Niet opslaan",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Deze agent leest je gegevens uit Gezondheid zonder te vragen terwijl je de app gebruikt.",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "Deze agent slaat gegevens op in Gezondheid zonder te vragen terwijl je de app gebruikt.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Deze routine leest je gegevens uit Gezondheid zonder te vragen terwijl deze chat open is.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Deze routine slaat gegevens op in Gezondheid zonder te vragen terwijl deze chat open is.",
   "mobile.chat.healthRequest.askEveryTime": "Elke keer vragen",
   "mobile.chat.healthRequest.reading": "Gezondheid lezen…",
   "mobile.chat.healthRequest.loading": "Gezondheid-verzoek laden…",

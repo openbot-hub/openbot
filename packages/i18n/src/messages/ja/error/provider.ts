@@ -39,6 +39,10 @@ export const messages = {
     "{provider} がこのチャットで OpenBot のツールを読み込まなかったため、ここではエージェントはチームメイトへの連絡、ブラウザの使用、ファイルの添付ができません。新しいチャットを始めると、もう一度読み込まれます。",
   "error.provider.acpRefusesOpenBotTools":
     "{provider} は OpenBot のツールを受け付けないため、このエージェントはツールなしで動作します。チームメイトへの連絡、ブラウザの使用、ファイルの添付、MCP サーバーの使用はできません。",
+  "error.provider.acpToolsUnreached":
+    "{provider} が OpenBot のツールに接続しなかったため、このエージェントはチームメイトへの連絡、ブラウザの使用、ファイルの添付ができません。エージェントが HTTP 経由で MCP サーバーを使えることを確認してから、新しいチャットを始めてください。",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider} は WSL 内で動いているため、OpenBot のツールに届きません。このエージェントはチームメイトへの連絡、ブラウザの使用、ファイルの添付ができません。WSL Settings を開き、Networking mode を Mirrored にして、コンピューターを再起動してから、新しいチャットを始めてください。",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} が MCP サーバー {name} を起動できなかったため、応答が止まりました。このサーバーは OpenBot ではなく、ご自身の {provider} の設定にあります。そこでサーバーを削除するか修復してから、新しいチャットを始めてください。",
   "error.provider.endpointsReadOnly":
@@ -297,6 +301,8 @@ export const messages = {
     "モデルのプロバイダー「{provider}」がリクエストを拒否しました。OpenCode にはこのプロバイダーのキーがあるため、ネットワークが原因の可能性があります。一部のプロバイダーは VPN、プロキシ、または一部の国からのアクセスをブロックします。VPN をオフにするか別のネットワークを使用して、もう一度お試しください。エラーが続く場合はキーが正しくない可能性があります。ターミナルで `opencode auth login` を実行し、キーをもう一度入力してください。",
   "error.provider.opencodeProviderKeyRefused":
     "モデルのプロバイダー「{provider}」が、OpenCode に保存されている API キーを拒否しました。ターミナルで `opencode auth login` を実行し、このプロバイダーの正しいキーを入力してください。その後、もう一度お試しください。",
+  "error.provider.opencodeProviderRefusedReason":
+    "モデルのプロバイダー「{provider}」がリクエストを拒否しました。プロバイダー側でプラン、残高、API キーを確認するか、別のモデルを選んでください。理由:\n{detail}",
   "error.provider.opencodeFreeModelRefused":
     "OpenCode がこの無料モデルを拒否しました。一部の無料モデルは、国によっては利用できません。「無料」ラベルの別のモデルを選択するか、OpenCode の設定に OpenCode Go のキーを貼り付けて OpenCode Go のモデルを選択してください。",
   "error.provider.customEndpointKeyRefused":
@@ -435,6 +441,8 @@ export const messages = {
     "スマート アプリ コントロールなどの Windows のセキュリティ設定により、このプロバイダーを起動できませんでした。別のプロバイダーを使ってください。",
   "error.provider.windowsBlockedStart":
     "OpenBot を実行しているコンピューターの Windows またはセキュリティ プログラム（スマート アプリ コントロールやウイルス対策ソフトなど）が、{provider} の起動を妨げた可能性があります。もう一度試してください。それでも失敗する場合は、別のプロバイダーを使ってください。",
+  "error.provider.processLimitStart":
+    "OpenBot を実行しているコンピューターまたはサーバーが今はこれ以上プロセスを開始できないため、{provider} を起動できませんでした。ほかのエージェントが終わるのを待ってから、もう一度試してください。続く場合は、OpenBot を再起動するか、そのコンピューターまたはサーバーのプロセス上限を引き上げてください。",
   "error.provider.windowsBlockedUpdate":
     "Windows またはこのコンピューターのセキュリティ プログラム（スマート アプリ コントロールやウイルス対策ソフトなど）が、{provider} の新しいバージョンのファイルをブロックしました。OpenBot は現在のバージョンを引き続き使います。",
   "error.provider.opencodeDatabaseNewer":
@@ -515,6 +523,8 @@ export const messages = {
     "Gemini がこのリクエストを拒否しましたが、原因は示されていません。OpenBot はチャット履歴を引き継いだ新しい Gemini セッションを開始しました。もう一度お試しください。エラーが続く場合は、別のモデルを選んでください。",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini はこのチャットの保存済みの履歴を読み取れませんでした。OpenBot はチャット履歴を引き継いで新しい Gemini セッションを開始しました。メッセージをもう一度送信してください。",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini は応答する前に停止しました。新しい Gemini セッションでも同じでした。このエージェントを実行しているコンピューターで Gemini が起動するプログラムが原因の可能性があります。別のモデルまたはプロバイダーを選択してから、メッセージをもう一度送信してください。",
   "error.provider.acpTurnStuck":
     "{provider} は前のターンを終了しなかったため、このメッセージを受け付けませんでした。OpenBot はチャット履歴を引き継いで新しい {provider} セッションを開始しました。メッセージをもう一度送信してください。",
   "error.provider.antigravityLicenseRefused":
@@ -529,6 +539,8 @@ export const messages = {
     "Grok がサービスに接続できません。インターネット接続を確認してから、メッセージをもう一度送信してください。",
   "error.provider.grokRefused":
     "Grok のモデルがこのリクエストを拒否しました。リクエストを変更するか、このエージェントに別のモデルを選んでから、もう一度お試しください。\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    "{provider} は古いエンジンでこのエージェントのツールを使えません。このカスタム ACP エージェントを編集し、引数の最後に「--agent-engine=v3」を追加してから、メッセージをもう一度送信してください。Kiro CLI 2.36 以降が必要です。",
   "error.provider.antigravityRemoteWindowsSignIn":
     "Windows ホストでは、Gemini は Google のページをホスト上で開きます。ホストのコンピューターで Gemini を接続してください。",
   "error.provider.cursorArchivePath": "Cursor のアーカイブに予期しないファイルがあります。",
@@ -757,6 +769,8 @@ export const messages = {
     "Gemini は保存された API キーを拒否しました。設定でキーを置き換えるか削除してから、もう一度接続してください。",
   "error.provider.geminiKeyRateLimited":
     "保存された Gemini API キーがレート制限または割り当てに達したため、Gemini がリクエストを拒否しました。このキーは Google のプランの代わりに使われています。数分待つか別のモデルを選んでから、もう一度お試しください。Google のプランを使うには、設定でキーを削除してください。\n{detail}",
+  "error.provider.geminiKeyCreditsDepleted":
+    "保存された Gemini API キーのクレジットがなくなりました。このキーは Google のプランの代わりに使われています。AI Studio でキーにクレジットを追加するか、Google のプランを使うために設定でキーを削除してください。\n{detail}",
   "error.provider.geminiKeyQuotaZero":
     "保存された Gemini API キーには、このモデルの割り当てがありません。このキーは Google のプランの代わりに使われています。別のモデルを選ぶか、Google のプランを使うために設定でキーを削除してください。\n{detail}",
   "error.provider.geminiAccountSettingsUnreadable":

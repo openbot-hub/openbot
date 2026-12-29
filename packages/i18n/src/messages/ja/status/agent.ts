@@ -36,6 +36,7 @@ export const messages = {
     "スキップ: 前回の実行は OpenBot を実行しているコンピューターの空きを待っています",
   "status.agent.routineSkippedRunWaitsProvider": "スキップ: 前回の実行はプロバイダーの起動を待っています",
   "status.agent.routineSkippedUsageLimit": "スキップ: 使用量の上限に達しました",
+  "status.agent.routineSkippedTooLate": "スキップ: この実行が始まる前に次の予定時刻になりました",
   "status.agent.routineSkippedNotRunning": "スキップ: OpenBot が起動していませんでした",
   "status.agent.routineSkippedFailures":
     "スキップ: 直近の実行が失敗したため、OpenBot はこのルーティンの実行頻度を下げています",
@@ -81,6 +82,8 @@ export const messages = {
   "status.agent.modelSwitchedForNoAnswer": "{previous} が回答なしでターンを終了しました。{model} に切り替えました。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} のクレジットがなくなりました。{model} に切り替えました。再び使うには、クレジットを追加してから選択してください。",
+  "status.agent.modelSwitchedForSpentKey":
+    "保存された Gemini API キーのクレジットがなくなりました。{model} に切り替えました。このキーは Google のプランの代わりに使われています。キーにクレジットを追加するか、Google のプランを使うために設定でキーを削除してください。その後、もう一度 {previous} を選択してください。",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google がこの Google アカウントでの Gemini の利用を停止しました。{model} に切り替えました。アカウントの再有効化を Google に依頼するには: {link}",
   "status.agent.modelSwitchedForNoLicense":
@@ -259,6 +262,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name}がこの質問に回答しました。",
   "status.agent.uiBlockClosedByMessage": "新しいメッセージで閉じられました",
   "status.agent.emailClosedByMessage": "メールは送信されていません。新しいメッセージで閉じられました。",
+  "status.agent.emailNotSent": "OpenBotはこのメールを送信しませんでした。{reason}",
   "status.agent.vaultPasswordNotSaved": "パスワードは Vault に保存されませんでした: {name}",
   "status.agent.apiKeyScope.label": "保存先",
   "status.agent.apiKeyScope.vault": "すべてのエージェント（Vault）",

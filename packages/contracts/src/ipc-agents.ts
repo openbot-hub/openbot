@@ -213,11 +213,15 @@ export function isAgentUsageLimitReturn(value: unknown): value is AgentUsageLimi
 
 export interface AgentPendingRuntime extends AgentModelChoice {
   reasoningEffort: AgentReasoningEffort;
+  leaveUsageLimit?: boolean | undefined;
 }
 
 export function isAgentPendingRuntime(value: unknown): value is AgentPendingRuntime {
   if (!isDynamicRecord(value) || !isAgentModelChoice(value)) return false;
-  return isReasoningEffort(value.reasoningEffort);
+  return (
+    isReasoningEffort(value.reasoningEffort) &&
+    (value.leaveUsageLimit === undefined || isBoolean(value.leaveUsageLimit))
+  );
 }
 
 export function agentNextProviderAccountId(agent: {

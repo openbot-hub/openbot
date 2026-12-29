@@ -825,6 +825,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "Запросы завершены",
   "mobile.chat.queue.providerRestart": "Ожидание перезапуска {provider}",
   "mobile.chat.queue.signIn": "Ожидание входа в {provider}",
+  "mobile.chat.queue.serverBusy": "Ожидание свободной памяти на хосте",
+  "mobile.chat.queue.turnLimit": "Ожидание свободной ветки на хосте",
+  "mobile.chat.queue.agentBusy": "Ожидание другой работы этого агента",
+  "mobile.chat.queue.oneTurn": "Ожидание другого хода агента",
   "mobile.chat.queue.usageLimit": "Лимит использования исчерпан",
   "mobile.chat.queue.usageLimitResets": "Лимит использования исчерпан · Сброс: {time}",
   "mobile.chat.providerSignIn.title": "Вход в {provider} не выполнен",
@@ -833,6 +837,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "В работе",
   "mobile.chat.queue.replyState.replied": "Ответ получен",
   "mobile.chat.queue.replyState.failed": "Сбой",
+  "mobile.chat.queue.replyState.interrupted": "Прервано",
   "mobile.chat.queue.repliesReadNext": "Следующим ответы прочитает {name}.",
   "mobile.chat.queue.repliesWaitForAll": "{name} прочитает ответы, когда закончат все агенты.",
   "mobile.chat.queue.repliesHide": "Скрыть этот список",
@@ -956,12 +961,17 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Поделиться один раз",
   "mobile.chat.healthRequest.save": "Сохранить один раз",
   "mobile.chat.healthRequest.alwaysAllow": "Разрешать всегда",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Всегда разрешать этой задаче",
   "mobile.chat.healthRequest.decline": "Не делиться",
   "mobile.chat.healthRequest.declineSave": "Не сохранять",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Этот агент читает ваши данные из «Здоровья» без вопроса, пока вы пользуетесь приложением.",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "Этот агент сохраняет данные в «Здоровье» без вопроса, пока вы пользуетесь приложением.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Эта регулярная задача читает ваши данные из «Здоровья» без вопроса, пока открыт этот чат.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Эта регулярная задача сохраняет данные в «Здоровье» без вопроса, пока открыт этот чат.",
   "mobile.chat.healthRequest.askEveryTime": "Спрашивать каждый раз",
   "mobile.chat.healthRequest.reading": "Читаем «Здоровье»…",
   "mobile.chat.healthRequest.loading": "Загружаем запрос «Здоровья»…",

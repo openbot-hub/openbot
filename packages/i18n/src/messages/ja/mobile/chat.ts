@@ -696,6 +696,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "依頼が終了しました",
   "mobile.chat.queue.providerRestart": "{provider} の再起動を待っています",
   "mobile.chat.queue.signIn": "{provider} へのサインインを待っています",
+  "mobile.chat.queue.serverBusy": "ホストの空きメモリを待っています",
+  "mobile.chat.queue.turnLimit": "ホストの空きスレッドを待っています",
+  "mobile.chat.queue.agentBusy": "このエージェントの他の作業を待っています",
+  "mobile.chat.queue.oneTurn": "エージェントの他のターンを待っています",
   "mobile.chat.queue.usageLimit": "使用量の上限に達しました",
   "mobile.chat.queue.usageLimitResets": "使用量の上限に達しました · {time} にリセット",
   "mobile.chat.providerSignIn.title": "{provider} にサインインしていません",
@@ -704,6 +708,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "作業中",
   "mobile.chat.queue.replyState.replied": "返信済み",
   "mobile.chat.queue.replyState.failed": "失敗",
+  "mobile.chat.queue.replyState.interrupted": "中断",
   "mobile.chat.queue.repliesReadNext": "次に {name} が返信を読みます。",
   "mobile.chat.queue.repliesWaitForAll": "すべてのチームメイトが終わると、{name} が返信を読みます。",
   "mobile.chat.queue.repliesHide": "この一覧を非表示",
@@ -813,12 +818,17 @@ export const messages = {
   "mobile.chat.healthRequest.share": "今回だけ共有",
   "mobile.chat.healthRequest.save": "今回だけ保存",
   "mobile.chat.healthRequest.alwaysAllow": "常に許可",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "このルーティンを常に許可",
   "mobile.chat.healthRequest.decline": "共有しない",
   "mobile.chat.healthRequest.declineSave": "保存しない",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "アプリの使用中は、このエージェントが確認なしでヘルスケアのデータを読み取ります。",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "アプリの使用中は、このエージェントが確認なしでヘルスケアに保存します。",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "このチャットを開いている間は、このルーティンが確認なしでヘルスケアのデータを読み取ります。",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "このチャットを開いている間は、このルーティンが確認なしでヘルスケアに保存します。",
   "mobile.chat.healthRequest.askEveryTime": "毎回確認する",
   "mobile.chat.healthRequest.reading": "ヘルスケアを読み取っています…",
   "mobile.chat.healthRequest.loading": "ヘルスケアのリクエストを読み込んでいます…",

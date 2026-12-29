@@ -7,8 +7,11 @@ import https from "node:https";
 import { connect, createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Exit } from "effect";
+import { runCauseEffect } from "../src/backend/effect-boundary";
+import { RemoteScreenGateway } from "../src/main/remote-screen-gateway";
 import { SunshineMoonlightRuntime } from "../src/main/sunshine-moonlight-runtime";
 
 const logger = createOpenBotLogger("remote-desktop-stale-slot-e2e");
@@ -392,6 +395,110 @@ async function startOnWindows(screen: WindowsScreen, monitors: number) {
   }
 }
 
+async function openOnMac(screen: "asleep" | "locked") {
+  const stateDirectory = await mkdtemp(join(tmpdir(), `openbot-mac-screen-${screen}-`));
+  const events: string[] = [];
+  const display = { id: "1", label: "Display", width: 1920, height: 1080, primary: true };
+  const gateway = new RemoteScreenGateway({
+    platform: "darwin",
+    unattended: false,
+    runtimePaths: { sunshine: "/fake/sunshine", moonlightWebServer: "/fake/web", moonlightStreamer: "/fake/streamer" },
+    runtimeStateDirectory: stateDirectory,
+    getRuntimeCredentials: () => Effect.succeed({ username: "openbot-e2e", password: "openbot-local-e2e-only" }),
+    getDisplays: () => [display],
+    getIceServers: () => Effect.succeed([]),
+    screenLocked: () => screen === "locked",
+    wakeScreen: () => void events.push("wake"),
+    holdDisplayAwake: () => {
+      events.push("hold");
+      return () => void events.push("release");
+    },
+    createRuntime: () => ({
+      start: () =>
+        Effect.sync(() => {
+          events.push("start");
+          return {
+            authHeader: "x-openbot-e2e",
+            baseUrl: `http://127.0.0.1:${MOONLIGHT_PORT}`,
+            hostId: 1,
+            hostIds: [1, 2, 3, 4],
+            desktopAppId: 1,
+            displays: [display],
+            selectedDisplayId: display.id,
+          };
+        }),
+      selectDisplay: () => Effect.void,
+      stop: () => Effect.void,
+    }),
+  });
+  const open = (member: string) =>
+    runCauseEffect(
+      gateway.createSession({
+        serverId: "mac-screen-e2e",
+        memberId: member,
+        teamSessionId: member,
+        teamSessionExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+        publicHttpBaseUrl: "http://127.0.0.1",
+      }),
+    );
+  try {
+    if (screen === "locked") {
+      await assert.rejects(open("first"), { message: sourceText("error.remote.macScreenLocked") });
+      assert.deepEqual(events, ["hold", "wake", "release"]);
+    } else {
+      const first = await open("first");
+      const second = await open("second");
+      await runCauseEffect(gateway.closeSession(first.id));
+      assert.deepEqual(events, ["hold", "wake", "start", "wake"]);
+      await runCauseEffect(gateway.closeSession(second.id));
+      assert.deepEqual(events, ["hold", "wake", "start", "wake", "release"]);
+    }
+    logger.info(`Mac screen ${screen}: ${events.join(", ")}`);
+    return { screen, events };
+  } finally {
+    await runCauseEffect(gateway.stop());
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+}
+
+async function refuseOnLinux(session: "x11" | "wayland", runtimeInstalled: boolean) {
+  const gateway = new RemoteScreenGateway({
+    platform: "linux",
+    sessionEnvironment:
+      session === "x11"
+        ? { XDG_SESSION_TYPE: "x11", DISPLAY: ":0" }
+        : { XDG_SESSION_TYPE: "wayland", WAYLAND_DISPLAY: "wayland-0", DISPLAY: ":0" },
+    unattended: false,
+    runtimePaths: runtimeInstalled
+      ? { sunshine: "/fake/sunshine", moonlightWebServer: "/fake/web", moonlightStreamer: "/fake/streamer" }
+      : null,
+    runtimeStateDirectory: join(tmpdir(), "openbot-linux-refusal-unused"),
+    getRuntimeCredentials: () => Effect.succeed({ username: "openbot-e2e", password: "openbot-local-e2e-only" }),
+    getIceServers: () => Effect.succeed([]),
+  });
+  try {
+    const reason = sourceText(runtimeInstalled ? "error.remote.linuxNeedsX11" : "error.remote.runtimeMissing");
+    await assert.rejects(
+      runCauseEffect(
+        gateway.createSession({
+          serverId: "linux-refusal-e2e",
+          memberId: "first",
+          teamSessionId: "first",
+          teamSessionExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+          publicHttpBaseUrl: "http://127.0.0.1",
+        }),
+      ),
+      { message: reason },
+    );
+    assert.equal(gateway.capabilities().ready, false);
+    assert.equal(gateway.needsX11Session(), runtimeInstalled);
+    logger.info(`Linux ${session}, runtime installed ${runtimeInstalled}: ${reason}`);
+    return { session, runtimeInstalled, reason };
+  } finally {
+    await runCauseEffect(gateway.stop());
+  }
+}
+
 await mkdir(OUT, { recursive: true });
 const report = {
   unpairedSlotOnOldPort: await scenario("unpaired", "openbot-remote-slot-1"),
@@ -400,6 +507,11 @@ const report = {
   windowsScreenOffTwoMonitors: await startOnWindows("off", 2),
   windowsScreenLocked: await startOnWindows("locked", 1),
   windowsScreenLockedTwoMonitors: await startOnWindows("locked", 2),
+  macScreenAsleep: await openOnMac("asleep"),
+  macScreenLocked: await openOnMac("locked"),
+  linuxWaylandWithoutRuntime: await refuseOnLinux("wayland", false),
+  linuxX11WithoutRuntime: await refuseOnLinux("x11", false),
+  linuxWaylandWithRuntime: await refuseOnLinux("wayland", true),
 };
 await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
 logger.info(`Remote desktop start E2E passed. Report: ${join(OUT, "report.json")}`);

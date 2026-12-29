@@ -1594,14 +1594,17 @@ export class TeamStore {
     this: TeamStore,
   ): Effect.fn.Return<void, RemoteWorkflowError, TeamStoreFiles> {
     if (!this.#state) return;
-    this.#dropExpired(this.#state);
+    if (!this.#dropExpired(this.#state)) return;
     yield* this.#persistEffect();
   });
 
-  #dropExpired(host: StoredTeam): void {
+  #dropExpired(host: StoredTeam): boolean {
     const now = Date.now();
+    const sessionsBefore = host.sessions.length;
+    const invitesBefore = host.invites.length;
     host.sessions = host.sessions.filter((session) => Date.parse(session.expiresAt) > now);
     host.invites = host.invites.filter((invite) => invite.usedAt !== null || Date.parse(invite.expiresAt) > now);
+    return host.sessions.length !== sessionsBefore || host.invites.length !== invitesBefore;
   }
 
   readonly #persistEffect = Effect.fn("TeamStore.persist")(function* (

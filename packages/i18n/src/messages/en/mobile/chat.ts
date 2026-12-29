@@ -720,6 +720,10 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.queue.repliesEnded": "Requests ended",
   "mobile.chat.queue.providerRestart": "Waiting for {provider} to restart",
   "mobile.chat.queue.signIn": "Waiting for {provider} sign-in",
+  "mobile.chat.queue.serverBusy": "Waiting for free memory on the host",
+  "mobile.chat.queue.turnLimit": "Waiting for a free thread on the host",
+  "mobile.chat.queue.agentBusy": "Waiting for other work of this agent",
+  "mobile.chat.queue.oneTurn": "Waiting for the agent's other turn",
   "mobile.chat.queue.usageLimit": "Usage limit reached",
   "mobile.chat.queue.usageLimitResets": "Usage limit reached · Resets {time}",
   "mobile.chat.providerSignIn.title": "{provider} is not signed in",
@@ -728,6 +732,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.queue.replyState.working": "Working",
   "mobile.chat.queue.replyState.replied": "Replied",
   "mobile.chat.queue.replyState.failed": "Failed",
+  "mobile.chat.queue.replyState.interrupted": "Interrupted",
   "mobile.chat.queue.repliesReadNext": "{name} reads the replies next.",
   "mobile.chat.queue.repliesWaitForAll": "{name} reads the replies when every teammate is done.",
   "mobile.chat.queue.repliesHide": "Hide this list",
@@ -846,12 +851,17 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.healthRequest.share": "Share once",
   "mobile.chat.healthRequest.save": "Save once",
   "mobile.chat.healthRequest.alwaysAllow": "Always allow",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Always allow this routine",
   "mobile.chat.healthRequest.decline": "Don't share",
   "mobile.chat.healthRequest.declineSave": "Don't save",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "This agent reads your Apple Health data without asking while you use the app.",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "This agent saves to Apple Health without asking while you use the app.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "This routine reads your Apple Health data without asking while this chat is open.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "This routine saves to Apple Health without asking while this chat is open.",
   "mobile.chat.healthRequest.askEveryTime": "Ask every time",
   "mobile.chat.healthRequest.reading": "Reading Apple Health…",
   "mobile.chat.healthRequest.loading": "Loading the Apple Health request…",

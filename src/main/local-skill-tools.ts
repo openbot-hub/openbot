@@ -5,6 +5,7 @@ import { registerPublicValues } from "@openbot/logging";
 import { Effect } from "effect";
 import type { LocalSkillTools } from "../backend/agent/skill-tools";
 import { ToolOperationFailed, toToolOperationFailed } from "../backend/agent/tool-operation";
+import { MANAGED_SKILL_SLUGS } from "./managed-skill-service";
 import { type LostLocalSkill, packChildren, type SkillMarketplaceService } from "./skill-marketplace-service";
 
 export const keepSkillIdsReadable = (installed: readonly InstalledSkill[]) =>
@@ -58,6 +59,7 @@ export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTool
         ),
       );
   return {
+    managedSkillSlugs: MANAGED_SKILL_SLUGS,
     list: () => library.listWithUnreadable().pipe(toToolOperationFailed),
     get: (input) =>
       Effect.gen(function* () {
@@ -102,6 +104,7 @@ export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTool
         explainLostSkill(input.callerId, input.agentId, input.skillId),
       ),
     edits: (input) => skills.localEdits(input).pipe(toToolOperationFailed),
+    instructionsFile: (input) => skills.instructionsFile(input.agentId, input.skill),
     listInstalled: (agentId) =>
       skills.listInstalled(agentId).pipe(Effect.tap(keepSkillIdsReadable), toToolOperationFailed),
     setEnabled: (input) =>
@@ -113,7 +116,7 @@ export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTool
     create: (input) =>
       Effect.gen(function* () {
         const skill = yield* library.create(input.agentId, input.sourcePath).pipe(toToolOperationFailed);
-        const source = posix.normalize(input.sourcePath);
+        const source = posix.normalize(library.sourceRelativePath(input.sourcePath) ?? input.sourcePath);
         if (MANAGED_SKILL_FOLDERS.some((folder) => source === `${folder}/${skill.slug}`)) return skill;
         yield* skills.installLocal({ agentId: input.agentId, skillId: skill.id, revision: skill.version }).pipe(
           Effect.mapError(

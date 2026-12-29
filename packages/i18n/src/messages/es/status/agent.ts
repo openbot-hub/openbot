@@ -37,6 +37,8 @@ export const messages = {
     "Omitida: la última ejecución espera capacidad libre en el equipo que ejecuta OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Omitida: la última ejecución espera a que se inicie el proveedor",
   "status.agent.routineSkippedUsageLimit": "Omitida: se alcanzó el límite de uso",
+  "status.agent.routineSkippedTooLate":
+    "Omitida: llegó la siguiente hora programada antes de que esta ejecución pudiera empezar",
   "status.agent.routineSkippedNotRunning": "Omitida: OpenBot no estaba en ejecución",
   "status.agent.routineSkippedFailures":
     "Omitida: las últimas ejecuciones fallaron, así que OpenBot ejecuta esta rutina con menos frecuencia",
@@ -85,6 +87,8 @@ export const messages = {
   "status.agent.modelSwitchedForNoAnswer": "{previous} terminó el turno sin respuesta. Se cambió a {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} no tiene créditos. Se cambió a {model}. Para volver a usarlo, añade créditos y luego selecciónalo.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Tu clave de API de Gemini guardada no tiene créditos. Se cambió a {model}. La clave se usa en lugar de tu plan de Google. Añade créditos a la clave o quita la clave en Ajustes para usar tu plan de Google. Luego vuelve a seleccionar {previous}.",
   "status.agent.modelSwitchedForDisabledAccount":
     "Google ha inhabilitado esta cuenta de Google para Gemini. Se cambió a {model}. Para pedir a Google que vuelva a habilitar la cuenta: {link}",
   "status.agent.modelSwitchedForNoLicense":
@@ -265,6 +269,7 @@ export const messages = {
   "status.agent.teammateAnswered": "{name} respondió a esta pregunta.",
   "status.agent.uiBlockClosedByMessage": "Cerrado por un mensaje nuevo",
   "status.agent.emailClosedByMessage": "El correo no se envió. Cerrado por un mensaje nuevo.",
+  "status.agent.emailNotSent": "OpenBot no envió este correo. {reason}",
   "status.agent.vaultPasswordNotSaved": "Contraseña no guardada en el Vault: {name}",
   "status.agent.apiKeyScope.label": "Guardar para",
   "status.agent.apiKeyScope.vault": "Todos los agentes (Vault)",
