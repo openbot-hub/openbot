@@ -81,8 +81,8 @@ function ChannelChat({
   const activeRuns = useMemo(() => (archived ? [] : channelActiveRuns(page?.tasks ?? [])), [archived, page?.tasks]);
   const channelTurns = useChannelTurns(serverId);
   const ownTurns = useMemo(
-    () => (channel ? ownChannelTurns({ channel, tasks: page?.tasks ?? [] }, channelTurns) : []),
-    [channel, page?.tasks, channelTurns],
+    () => (page && channel ? ownChannelTurns({ channel, tasks: page.tasks }, channelTurns) : []),
+    [channel, page, channelTurns],
   );
   const access = useAgentAccessLevels(serverId);
   const chatRefused = (agentId: string) => {

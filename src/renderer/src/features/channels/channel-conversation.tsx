@@ -158,9 +158,13 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
   });
   const unreadCount = () => summary()?.unreadCount ?? 0;
   const stoppedTurns = new Set<string>();
+  const ownTurns = createMemo(() => {
+    const current = page();
+    return current ? ownChannelTurns(current, env.channelTurns()) : [];
+  });
   const workingTurns = createMemo(() => {
     const current = page();
-    return current ? channelWorkingTurns(current, stoppedTurns) : [];
+    return current ? [...channelWorkingTurns(current, stoppedTurns), ...ownTurns().map((turn) => turn.turnId)] : [];
   });
 
   const waiting = createMemo(() => {
@@ -194,10 +198,6 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
   const activeRuns = createMemo(() => {
     const current = page();
     return current ? activeChannelRuns(current) : [];
-  });
-  const ownTurns = createMemo(() => {
-    const current = page();
-    return current ? ownChannelTurns(current, env.channelTurns()) : [];
   });
   const stoppableTurns = () => ownTurns().filter((turn) => !env.chatRefused(turn.agentId));
   const replyView = createMemo(() => ({ messages: page()?.messages ?? [], tasks: page()?.tasks ?? [] }));
@@ -290,10 +290,11 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
       });
       if (!stopped) return;
     }
-    for (const { agentId, turnId } of turns) {
-      if (!ownTurns().some((turn) => turn.turnId === turnId)) continue;
-      if (!(await respond(() => channels.port().agent.interrupt({ agentId, turnId })))) return;
-    }
+    const running = turns.filter(({ turnId }) => ownTurns().some((turn) => turn.turnId === turnId));
+    if (running.length === 0) return;
+    await respond(async () => {
+      await Promise.all(running.map(({ agentId, turnId }) => channels.port().agent.interrupt({ agentId, turnId })));
+    });
   }
 
   const source: ConversationChannelSource = {

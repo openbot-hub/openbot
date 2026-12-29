@@ -526,12 +526,8 @@ export function ownChannelTurns<Turn extends { agentId: string; channelId: strin
   turns: readonly Turn[],
 ): Turn[] {
   if (channel.archived) return [];
-  const taskOwners = new Set(
-    tasks.flatMap(({ state, ownerAgentId }) =>
-      ownerAgentId && (state === "queued" || state === "running" || state === "waiting") ? [ownerAgentId] : [],
-    ),
-  );
-  return turns.filter((turn) => turn.channelId === channel.id && !taskOwners.has(turn.agentId));
+  const taskWorkers = new Set(tasks.flatMap((task) => (task.state === "running" ? [task.ownerAgentId] : [])));
+  return turns.filter((turn) => turn.channelId === channel.id && !taskWorkers.has(turn.agentId));
 }
 
 export function earlierChannelMessages(current: ChannelPage, page: ChannelPage): ChannelMessage[] {

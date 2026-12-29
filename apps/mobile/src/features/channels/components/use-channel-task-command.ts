@@ -92,12 +92,10 @@ export function useChannelTaskCommand({
           operations.current.delete(signature);
           sent += 1;
         }
-        for (const { agentId, turnId } of ownTurns) {
-          const running = liveState.get().channelTurnsByServer[serverId]?.some((turn) => turn.turnId === turnId);
-          if (!running) continue;
-          await interruptTurn(agentId, turnId, serverId);
-          sent += 1;
-        }
+        const channelTurns = liveState.get().channelTurnsByServer[serverId] ?? [];
+        const running = ownTurns.filter(({ turnId }) => channelTurns.some((turn) => turn.turnId === turnId));
+        await Promise.all(running.map(({ agentId, turnId }) => interruptTurn(agentId, turnId, serverId)));
+        sent += running.length;
         if (sent > 0) void haptics.notification("success");
       } catch (cause) {
         const historyStale = cause instanceof ChannelHistoryRefreshError;
