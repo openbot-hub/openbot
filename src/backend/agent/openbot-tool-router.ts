@@ -6324,6 +6324,8 @@ export class OpenBotToolRouter {
       );
       const [answerTaskId = null] = answerTaskIds.size === 1 ? answerTaskIds : [];
       const taskId = answerTaskId && this.#tasks.threadId(answerTaskId) !== null ? answerTaskId : undefined;
+      if (taskId === undefined && recipientValues.some((id) => isWorkflowBuilderAgentId(id)))
+        return openBotToolFailure(BUILDER_REPLY_REFUSED);
       const answersThread = taskId !== undefined && replyTo !== null && this.#mailbox.expectsReply(replyTo);
       const continuedTaskId =
         replyTo && !answersThread && threadAgentId !== undefined && recipientValues.length === 1
@@ -6402,6 +6404,9 @@ function sendsOnlyToSelf(args: unknown, senderAgentId: string): boolean {
     args.recipientAgentIds[0] === senderAgentId
   );
 }
+
+const BUILDER_REPLY_REFUSED =
+  "Send the answer to the Workflow builder alone, with the message id of its request as replyToMessageId. If that fails too, write the full result as your final answer: OpenBot sends it to the Workflow builder.";
 
 const OWN_CHAT_NOTE_SENT =
   "OpenBot sent the note to your main chat for the user to read. It starts no task and gets no reply. Do not wait. If the person asked for a new task thread there, tell them what to type in your main chat to start it. Otherwise continue the channel work here.";

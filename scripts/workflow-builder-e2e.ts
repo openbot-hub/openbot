@@ -630,6 +630,21 @@ try {
     );
     assert.equal(laterTurn.threadId, first.turn.threadId);
 
+    const other = await runCauseEffect(
+      agents.createAgentProfile({ name: "Other", description: "Other", avatarSeed: "other", avatarHue: null }),
+    );
+    const shared = await helperCalls("send_message", {
+      recipientAgentIds: [WORKFLOW_BUILDER_AGENT_ID, other.id],
+      text: "Shared result.",
+      replyToMessageId: requestId,
+      expectsReply: false,
+    });
+    assert.ok(shared.includes("Send the answer to the Workflow builder alone"), shared);
+    for (const agentId of [WORKFLOW_BUILDER_AGENT_ID, other.id])
+      assert.ok(!agents.listQueue(agentId).deliveries.some(({ text }) => text === "Shared result."), agentId);
+    await idle();
+    await runCauseEffect(agents.deleteAgent(other.id));
+
     const newThread = await helperCalls("send_message", { ...toBuilder, newThreadTitle: "New work" });
     assert.ok(newThread.includes(refusal), newThread);
     const unaskedAgain = await helperCalls("send_message", toBuilder);
@@ -637,7 +652,7 @@ try {
     const listed = await helperCalls("list_agents", {});
     assert.ok(listed.includes(ids.helper) && !listed.includes(WORKFLOW_BUILDER_AGENT_ID), listed);
     await idle();
-    return { unasked, answer, later, newThread, unaskedAgain };
+    return { unasked, answer, later, shared, newThread, unaskedAgain };
   });
 
   await step("peers: other agents and the agent limit do not count the builder", async () => {
