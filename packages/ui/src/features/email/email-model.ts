@@ -2,8 +2,8 @@ import {
   type DraftAttachment,
   type EmailAccount,
   type EmailAccountInput,
+  type EmailAccountRefusal,
   type EmailDetectResult,
-  type EmailErrorCode,
   type EmailFolder,
   type EmailFolderRole,
   type EmailMessage,
@@ -27,10 +27,23 @@ import {
   type EmailThreadSummary,
   emailDraftsFolder,
   emailReplyRecipient,
+  hasEmailFormatting,
   isEmailAddress,
   isEmailDomain,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
+import type { EmailServerDraft } from "@openbot/team-client/email-server-draft";
+import type { EmailSort } from "@openbot/team-client/email-tag-order";
+
+export interface EmailConnectDraft {
+  address: string;
+  username: string;
+  imap: EmailServerDraft;
+  smtp: EmailServerDraft;
+  detected: EmailDetectResult | null;
+  detectedFor: string;
+  servers: boolean;
+}
 
 export const EMAIL_SYSTEM_PLACES = ["inbox", "unread", "starred", "drafts", "sent", "archive"] as const;
 export type EmailSystemPlace = (typeof EMAIL_SYSTEM_PLACES)[number];
@@ -68,7 +81,10 @@ export interface EmailData {
   accountScope: string | null;
   allInboxes: boolean;
   query: string;
+  tag: string | null;
+  sort: EmailSort;
   threads: EmailListItem[];
+  unsearchable: string[];
   loading: boolean;
   more: boolean;
   selectedKey: string | null;
@@ -121,6 +137,9 @@ export interface EmailModel {
   setAccountScope(accountId: string): void;
   showAllInboxes(): void;
   setQuery(query: string): void;
+  setTagFilter(tagId: string | null): void;
+  clearListing(): void;
+  setSort(sort: EmailSort): void;
   loadMore(): void;
   select(key: string | null): void;
   preview(key: string | null): void;
@@ -142,7 +161,9 @@ export interface EmailModel {
   updateTag(tagId: string, change: { name?: string; hue?: number }): void;
   deleteTag(tagId: string): void;
   detect(address: string): Promise<EmailDetectResult | null>;
-  addAccount(input: EmailAccountInput): Promise<EmailErrorCode | null>;
+  addAccount(input: EmailAccountInput): Promise<EmailAccountRefusal | null>;
+  connectDraft(): EmailConnectDraft | null;
+  keepConnectDraft(draft: EmailConnectDraft | null): void;
   setDefaultAccount(accountId: string | null): Promise<boolean>;
   removeAccount(accountId: string): void;
   renameAccount(accountId: string, name: string): Promise<boolean>;
@@ -191,21 +212,10 @@ export const EMAIL_FILTER_NAMES = {
   attachments: "email.filter.attachments",
 } as const satisfies Record<EmailFilter, AppTextKey>;
 
-export const EMAIL_ERROR_KEYS = {
-  auth: "error.email.auth",
-  "app-password": "error.email.appPassword",
-  "oauth-only": "error.email.oauthOnly",
-  network: "error.email.network",
-  tls: "error.email.tls",
-  timeout: "error.email.timeout",
-  server: "error.email.server",
-  keywords: "error.email.keywords",
-  duplicate: "error.email.duplicate",
-  limit: "error.email.limit",
-  missing: "error.email.missing",
-  "too-large": "error.email.tooLarge",
-  "files-gone": "error.email.filesGone",
-} as const satisfies Record<EmailErrorCode, AppTextKey>;
+export const EMAIL_SORT_NAMES = {
+  date: "email.sort.date",
+  tags: "email.sort.tags",
+} as const satisfies Record<EmailSort, AppTextKey>;
 
 export const FOLDER_ICONS = [
   "📁",
@@ -293,8 +303,13 @@ export function listedMailboxId(
 
 const GREETING = /^(hi|hello|hey|dear)\b[^.!?]*,$/iu;
 
+const OUTLOOK_CONDITION = /(?:<!--|<)!?\[if\s([^\]<>\n]*)\]>(?:<!-->)?|(?:<!--)?(?:<!|<!--)\[endif\](?:--)?>/giu;
+
 export function paragraphsOf(text: string): string[] {
   return text
+    .replace(OUTLOOK_CONDITION, (match, condition?: string) =>
+      condition === undefined || /\bmso\b/iu.test(condition) ? "" : match,
+    )
     .split(/\n\s*\n/u)
     .map((paragraph) => paragraph.trim())
     .filter(Boolean);
@@ -620,19 +635,6 @@ export function folderLabel(overview: EmailOverview | null, accountId: string, p
   return names.join(" / ");
 }
 
-export const EMAIL_PROVIDER_NAMES: Readonly<Record<string, string>> = {
-  gmail: "Gmail",
-  icloud: "iCloud",
-  yahoo: "Yahoo",
-  aol: "AOL",
-  fastmail: "Fastmail",
-  zoho: "Zoho",
-  gmx: "GMX",
-  outlook: "Outlook",
-  proton: "Proton",
-  privateemail: "Private Email",
-};
-
 const REPLY_PREFIX = /^re:\s/iu;
 
 export function defaultSignatureId(library: EmailTemplateLibrary, accountId: string): string | null {
@@ -735,7 +737,8 @@ export function newestDraft(messages: readonly EmailMessage[]): EmailMessage | u
 }
 
 export function editableDraft(message: EmailMessage | undefined): EmailMessage | undefined {
-  return message && message.attachments.length === 0 && !message.truncated ? message : undefined;
+  if (!message || message.attachments.length > 0 || message.truncated || hasEmailFormatting(message)) return undefined;
+  return message;
 }
 
 export function validAddresses(list: readonly string[]): string[] {

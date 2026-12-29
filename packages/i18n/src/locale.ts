@@ -1,27 +1,9 @@
-import type { AppLanguage } from "@openbot/contracts/app-language";
+import { APP_LANGUAGES, type AppLanguage } from "@openbot/contracts/app-language";
 import type { HourCycle } from "@openbot/contracts/ipc";
 
-export const TRANSLATED_LOCALES = [
-  "en",
-  "ar",
-  "de",
-  "es",
-  "fr",
-  "he",
-  "it",
-  "ja",
-  "ko",
-  "nl",
-  "pl",
-  "pt",
-  "ru",
-  "th",
-  "tr",
-  "zh",
-  "zh-Hant",
-] as const;
+export type TranslatedLocale = Exclude<AppLanguage, "system">;
 
-export type TranslatedLocale = (typeof TRANSLATED_LOCALES)[number];
+export const TRANSLATED_LOCALES = APP_LANGUAGES.filter((language) => language !== "system");
 
 function isTranslatedLocale(value: string): value is TranslatedLocale {
   return TRANSLATED_LOCALES.some((locale) => locale === value);
@@ -35,8 +17,14 @@ function chineseScript(subtags: readonly string[]): TranslatedLocale {
   return "zh";
 }
 
+export function localeSubtags(tag: string): readonly string[] {
+  const subtags = tag.toLowerCase().split(/[-_]/u);
+  if (subtags[0] === "in") subtags[0] = "id";
+  return subtags;
+}
+
 function systemTranslatedLocale(systemLocale: string): TranslatedLocale {
-  const subtags = systemLocale.toLowerCase().split(/[-_]/u);
+  const subtags = localeSubtags(systemLocale);
   const language = subtags[0] ?? "";
   if (language === "zh") return chineseScript(subtags);
   if (language === "yue") return subtags.includes("hans") ? "zh" : "zh-Hant";
@@ -44,9 +32,7 @@ function systemTranslatedLocale(systemLocale: string): TranslatedLocale {
 }
 
 export function resolveLocale(language: AppLanguage, systemLocale: string): TranslatedLocale {
-  if (language !== "system") {
-    return isTranslatedLocale(language) ? language : "en";
-  }
+  if (language !== "system") return language;
   return systemTranslatedLocale(systemLocale);
 }
 
@@ -64,7 +50,7 @@ export function withHourCycle(tag: string, hourCycle: HourCycle | undefined): st
 }
 
 function languageFamily(tag: string): string {
-  const language = tag.toLowerCase().split(/[-_]/u)[0] ?? "";
+  const language = localeSubtags(tag)[0] ?? "";
   return language === "yue" ? "zh" : language;
 }
 
