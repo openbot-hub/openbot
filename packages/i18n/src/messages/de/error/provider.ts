@@ -370,6 +370,10 @@ export const messages = {
     "Dieser Chat passt nicht in das Kontextfenster des Modells. Lade das Modell in Ollama oder LM Studio mit einer größeren Kontextlänge und trage dasselbe Fenster in OpenBot in den Einstellungen seines Anbieters ein. Oder wähle ein größeres Modell.",
   "error.provider.customEndpointContextTooSmall":
     "Dieser Chat passt nicht in das Kontextfenster des Modells. Trage das echte Kontextfenster des Modells in OpenBot in den Einstellungen seines Anbieters ein, oder wähle ein Modell mit einem größeren Fenster.",
+  "error.provider.customEndpointContextOverflow":
+    "Die Anweisungen und Tools des Agenten und dieser Chat passen nicht in das Kontextfenster von „{provider}“. Lade das Modell dort mit größerer Kontextlänge und trage dasselbe Fenster in OpenBot ein. Oder wähle ein größeres Modell.",
+  "error.provider.contextOverflow":
+    "Die Anweisungen und Tools des Agenten und dieser Chat passen nicht in das Kontextfenster des Modells. Wähle ein größeres Modell. Ein eigenes Modell kannst du auch mit größerer Kontextlänge laden und dasselbe Fenster in OpenBot in den Einstellungen seines Anbieters eintragen.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "Der Tarif des Modellanbieters erlaubt nur {limit} Tokens pro Minute. Diese Nachricht braucht {requested} Tokens, weil sie auch die Anweisungen und Werkzeuge des Agenten enthält. Warten oder eine kürzere Nachricht hilft nicht. Wähle ein anderes Modell oder einen größeren Tarif im Anbieterkonto.",
   "error.provider.opencodeFreeLimit":

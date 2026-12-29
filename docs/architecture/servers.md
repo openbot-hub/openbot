@@ -1593,6 +1593,15 @@ host adds it back, and each client copies it, in the same places as `prompt-clos
 shows "{name} answered this question" in the card. Both sides keep only a nonempty string of at most
 `INPUT_LIMITS.identifier` characters. Without the capability the card shows the answer with no name.
 
+### Prompt that a teammate can answer
+
+`prompt-teammate-asked-v1` (protocol 10) carries `teammateAsked: true` on a `prompt` event and on a
+`pendingPrompts` entry of the runtime snapshot (see `team-protocol/prompt-teammate-asked-v1.ts`). It says
+that the agent that gave the work also got the question, so a client waits before it notifies
+([Agents](agents.md)). The frozen codecs leave it out. The host adds it back for a client that sends the
+name, and the client copies it for the same request. The host does not send the name
+(`TEAM_CLIENT_ONLY_CAPABILITIES`). A client or a host without it notifies at once, as before.
+
 ### Reasoning efforts
 
 `reasoning-efforts-v1` lets an agent `reasoningEffort`, a model `defaultReasoningEffort` and each of

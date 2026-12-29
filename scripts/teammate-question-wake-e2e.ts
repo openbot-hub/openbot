@@ -231,8 +231,12 @@ const prompts: PromptEvent[] = [];
 const resolved = new Set<string | number>();
 const endedTaskTurns: Extract<AgentEvent, { type: "turn-completed" }>[] = [];
 let agents = createService();
+const snapshotMarks = new Map<string | number, boolean>();
 const watch = () =>
   agents.on("event", (event) => {
+    if (event.type === "runtime-snapshot")
+      for (const prompt of event.snapshot.pendingPrompts)
+        snapshotMarks.set(prompt.requestId, prompt.teammateAsked === true);
     if (event.type === "prompt") prompts.push(event);
     if (event.type === "thread-turn-completed") endedTaskTurns.push(event.turn);
     if (event.type === "agent-input-resolved") resolved.add(event.requestId);
@@ -401,7 +405,8 @@ try {
       const startedAt = activity()?.turnStartedAt ?? 0;
       check("The turn start is the time of this turn", startedAt >= before && startedAt <= Date.now(), `${startedAt}`);
       release("l-hold");
-      await promptOf(agent.id);
+      const own = await promptOf(agent.id);
+      check("A question in a person's turn has no teammate mark", own.teammateAsked === undefined);
       checkActivity("An agent that asks a question still holds its turn", true, 0);
       check("The next turn has a later start", (activity()?.turnStartedAt ?? 0) > startedAt);
       const { prompts: open } = agents.getLocalAttention(agent.id);
@@ -480,6 +485,7 @@ try {
       const prompt = await promptOf(worker.id);
       const wake = await waitFor("the wake", () => stepInput("a-answer"), WAIT_MS).catch(() => null);
       check("The question wakes the requester", wake !== null);
+      check("The question says that the requester can answer it", prompt.teammateAsked === true);
       const result = await stepResult("a-ask", wake ? 20_000 : 100).catch(() => null);
       check("The teammate continues with no person", result?.text.includes("Blue") === true, result?.text);
       check(
@@ -858,15 +864,22 @@ try {
     savePlan();
     await send(lead.id, "STEP:l-lead");
     await send(lead.id, "STEP:l-busy");
-    await promptOf(worker.id);
+    const prompt = await promptOf(worker.id);
     await waitFor("the lead's own turn", () => stepInput("l-busy"));
     const queued = await waitFor(
       "the queued wake",
       () => fromAgent(lead.id, worker.id).find((delivery) => delivery.status === "queued"),
       WAIT_MS,
     ).catch(() => null);
+    const markedBefore = agents
+      .getRuntimeSnapshot()
+      .pendingPrompts.some(({ requestId, teammateAsked }) => requestId === prompt.requestId && teammateAsked);
     endAnswerLimits();
     await stepResult("l-ask");
+    check(
+      "The mark ends with the answer limit, in the event that clients get",
+      markedBefore && prompt.teammateAsked === true && snapshotMarks.get(prompt.requestId) === false,
+    );
     await idle(worker.id);
     release("l-busy");
     await idle(lead.id);

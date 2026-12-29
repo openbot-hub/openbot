@@ -1250,6 +1250,10 @@ There are three parts:
   shows no `<time datetime>`, so the time comes from the status ID in the post link (an X ID holds its
   creation time). In the reply dialog the post has no link; the script then takes the ID from
   `in_reply_to` in the page address when the address has one.
+  The reply dialog of the earlier app shows a `pic.x.com` text in place of the picture. When the post in
+  the dialog has no picture, the script looks for the same post on the page behind the dialog: by the ID,
+  or by the author and the exact time. It takes the picture links, and the link when it is missing, only
+  when one post matches.
 - **Worker** (`src/background.ts`). It answers the selectors, and keeps each post in a queue
   (`src/x-outbox.ts`, `chrome.storage.local`) until the server has it. Each post keeps one
   `clientMessageId`, and the host answers a repeated id with the first receipt for a day, so a retry

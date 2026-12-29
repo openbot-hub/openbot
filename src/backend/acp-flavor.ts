@@ -86,6 +86,7 @@ export interface AcpCustomEndpoint {
   readonly hasCredentials: boolean;
   readonly stallMs?: number;
   readonly contextWindow?: number;
+  readonly hosted?: boolean;
   readonly answers?: Effect.Effect<boolean>;
 }
 

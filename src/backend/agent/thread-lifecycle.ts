@@ -21,6 +21,7 @@ import {
   EMPTY_HOST_SHARED_INSTRUCTIONS,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   type HostSharedInstructions,
+  hasMcpCredentialHeader,
   type McpServerConfig,
   type ResponseStyle,
   type RoutineRun,
@@ -470,6 +471,7 @@ export class ThreadLifecycle {
     string,
     { threadId: string; config: McpServerConfig; refreshes: number; tools: readonly string[]; inVain: boolean }
   >();
+  readonly #refusedMcpKeys = new Map<string, string>();
   readonly #failedMcpCalls = new Map<string, Map<string, "failed" | "server-tested">>();
   readonly #pendingStarts = new Map<string, number>();
   readonly #pendingMainStarts = new Map<string, number>();
@@ -571,6 +573,32 @@ export class ThreadLifecycle {
 
   forgetMcpCalls(externalThreadId: string): void {
     this.#failedMcpCalls.delete(externalThreadId);
+  }
+
+  noteMcpKeyAnswer(provider: AgentProvider, externalThreadId: string, toolName: string, refused: boolean): void {
+    if (!refused && this.#refusedMcpKeys.size === 0) return;
+    const agentId = this.#conversation.agentForThread(externalThreadId);
+    const agent = agentId ? this.#store.get(agentId) : null;
+    if (!agent) return;
+    const threadId = this.#conversation.publicThreadId(agent.id, externalThreadId);
+    if (this.runtimeRefreshPendingSince(agent.id, threadId) !== null) return;
+    const prefix = provider === "codex" ? "mcp__openbot_" : "mcp__";
+    const [owner, other] = this.#agentMcpServers(agent, threadId)
+      .map((config) => ({ config, start: `${prefix}${providerMcpServerName(config.name)}__` }))
+      .filter(({ start }) => toolName.startsWith(start))
+      .sort((left, right) => right.start.length - left.start.length);
+    if (!owner || owner.start === other?.start) return;
+    const { config } = owner;
+    if (!refused) this.#refusedMcpKeys.delete(config.id);
+    else if (config.transport === "http" && hasMcpCredentialHeader(config))
+      this.#refusedMcpKeys.set(config.id, mcpFingerprintValues([config]).join());
+  }
+
+  mcpSavedKeyRefused(agentId: string, config: McpServerConfig): boolean {
+    const provider = this.#store.get(agentId)?.provider;
+    if (provider !== "codex" && provider !== "claude") return false;
+    const refused = this.#refusedMcpKeys.get(config.id);
+    return refused !== undefined && refused === mcpFingerprintValues([config]).join();
   }
 
   readonly mcpCallsFailUntilRefresh = Effect.fn("ThreadLifecycle.mcpCallsFailUntilRefresh")(function* (
@@ -1004,6 +1032,7 @@ export class ThreadLifecycle {
     this.#mcpRuntimeRefreshes.clear();
     this.#sessionsWithRetiredApps.clear();
     this.#failedMcpCalls.clear();
+    this.#refusedMcpKeys.clear();
     this.#pendingStarts.clear();
     this.#pendingMainStarts.clear();
     this.#turnSessionStarts.clear();

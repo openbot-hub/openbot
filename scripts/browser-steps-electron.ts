@@ -1461,6 +1461,33 @@ async function main(): Promise<void> {
     await unloaded(draft.contents);
     recordCases("tab-sleeps-after-its-text-is-cleared", "search-text-does-not-keep-a-tab-loaded");
 
+    const pasted = await openSleepTab("/pasted-draft");
+    const typedLines = await runCauseEffect(
+      sleepy.handleDynamicTool(
+        params("type", {
+          tabId: pasted.tab.id,
+          target: { kind: "css", selector: "#draft" },
+          text: "Hello Sam,\nthis is my draft.",
+        }),
+      ),
+    );
+    assert.equal(typedLines.success, true, toolText(typedLines));
+    assert.equal(
+      await pasted.contents.executeJavaScript("inputEvents"),
+      0,
+      "The editor sent an input event, so this case does not test a paste that the editor applies.",
+    );
+    const afterPaste: Electron.WebContents[] = [];
+    for (const index of [1, 2, 3, 4, 5]) afterPaste.push((await openSleepTab(`/form?pasted=${index}`)).contents);
+    const [firstAfterPaste] = afterPaste;
+    assert(firstAfterPaste, "Missing the tab after the pasted draft.");
+    await unloaded(firstAfterPaste);
+    assert(!pasted.contents.isDestroyed(), "A tab with unsent text that its editor pasted slept.");
+    recordCases("tab-with-text-pasted-by-its-editor-stays-loaded");
+    await pasted.contents.executeJavaScript("document.querySelector('#draft').replaceChildren()");
+    await unloaded(pasted.contents);
+    recordCases("tab-sleeps-after-its-pasted-text-is-cleared");
+
     await writeFixtureReport(
       reportPath,
       passedReport({
@@ -1487,6 +1514,21 @@ const PAGES: Record<string, string> = {
   "/draft": `<!doctype html><meta charset="utf-8"><title>Draft</title>
     <form role="search"><input id="query" aria-label="Search"></form>
     <div id="draft" contenteditable="true" role="textbox" aria-label="Post"></div>`,
+  "/pasted-draft": `<!doctype html><meta charset="utf-8"><title>Pasted draft</title>
+    <div id="draft" contenteditable="true" role="textbox" aria-label="Message"><p><br></p></div>
+    <script>
+      let inputEvents = 0;
+      addEventListener("input", () => { inputEvents += 1; }, true);
+      const draft = document.querySelector("#draft");
+      draft.addEventListener("paste", (event) => {
+        event.preventDefault();
+        draft.replaceChildren(...event.clipboardData.getData("text/plain").split("\\n").map((line) => {
+          const paragraph = document.createElement("p");
+          paragraph.textContent = line;
+          return paragraph;
+        }));
+      });
+    </script>`,
   "/busy-on-load": `<!doctype html><meta charset="utf-8"><title>Busy</title><script>for (;;) {}</script>`,
   "/postback": `<!doctype html><meta charset="utf-8"><title>Postback</title>
     <form action="/postback"><label>Country <select id="country" name="country" onchange="setTimeout(() => this.form.submit(), 0)">

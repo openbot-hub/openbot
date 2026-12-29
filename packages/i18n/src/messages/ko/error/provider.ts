@@ -356,6 +356,10 @@ export const messages = {
     "이 채팅이 모델의 컨텍스트 창에 맞지 않습니다. Ollama 또는 LM Studio에서 더 큰 컨텍스트 길이로 모델을 불러오고, OpenBot의 제공자 설정에 같은 창을 입력하세요. 또는 더 큰 모델을 선택하세요.",
   "error.provider.customEndpointContextTooSmall":
     "이 채팅이 모델의 컨텍스트 창에 맞지 않습니다. OpenBot의 제공자 설정에 모델의 실제 컨텍스트 창을 입력하거나, 더 큰 창을 가진 모델을 선택하세요.",
+  "error.provider.customEndpointContextOverflow":
+    '에이전트의 지침과 도구, 이 채팅이 "{provider}"의 컨텍스트 창에 맞지 않아요. 그곳에서 더 큰 컨텍스트 길이로 모델을 불러오고, OpenBot에 같은 창을 입력하세요. 또는 더 큰 모델을 선택하세요.',
+  "error.provider.contextOverflow":
+    "에이전트의 지침과 도구, 이 채팅이 모델의 컨텍스트 창에 맞지 않아요. 더 큰 모델을 선택하세요. 모델을 직접 실행한다면 더 큰 컨텍스트 길이로 불러오고 OpenBot의 제공자 설정에 같은 창을 입력해도 돼요.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "모델 제공자의 요금제는 분당 {limit}개 토큰만 받아요. 이 메시지에는 에이전트의 지침과 도구도 들어 있어서 {requested}개 토큰이 필요해요. 기다리거나 메시지를 줄여도 해결되지 않아요. 다른 모델을 선택하거나 제공자 계정에서 더 큰 요금제를 선택하세요.",
   "error.provider.opencodeFreeLimit":

@@ -51,6 +51,7 @@ import {
   type MailboxStore,
   MESSAGING_LANE,
   type ReminderReference,
+  type ReportBriefs,
 } from "../mailbox-store";
 import type { MessagingThreads } from "../messaging/messaging-threads";
 import { ProcessLimitStartError } from "../process-limit-start";
@@ -177,6 +178,7 @@ export interface DrainHooks extends TurnInputHooks {
   emitError(code: string, error: unknown, agentId?: string, context?: FailureContext): void;
   isStopping(): boolean;
   isDeleting(agentId: string): boolean;
+  reportBriefs(agentId: string): ReportBriefs;
   servesModel(model: string, provider: AgentProvider, configRevision: number | null): boolean;
   prepareGame(agent: AgentSummary): void;
   runsSubagents(agentId: string): boolean;
@@ -2035,6 +2037,9 @@ export class DrainScheduler {
             ...stopNoteFor(providerThreadId),
             ...(localTime ? { openBotLocalTime: localTimeBlock(localTime) } : {}),
             ...(sharedComputersNote !== undefined ? { openBotSharedComputers: sharedComputersNote } : {}),
+            ...(client.pictureToolNeedsPaidPlan?.() && !this.#personWaits(agent.id, batch)
+              ? { openBotNoPersonWaits: true }
+              : {}),
             cwd,
             runtimeWorkspaceRoots,
             approvalPolicy: this.#threads.approvalPolicy(agent),
@@ -3220,6 +3225,15 @@ export class DrainScheduler {
     if (signInText || classifyUserError(error) === "auth")
       return sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) });
     return null;
+  }
+
+  #personWaits(agentId: string, batch: readonly DeliveryContext[]): boolean {
+    return batch.some(
+      ({ delivery }) =>
+        (delivery.sender.kind === "user" && this.#channels?.personWaitsFor(delivery.id) !== false) ||
+        (delivery.sender.kind === "agent" &&
+          this.#mailbox.userRequestsOfReply(agentId, delivery.messageId, this.#hooks.reportBriefs(agentId)).length > 0),
+    );
   }
 
   #waitsForSignIn(delivery: DeliveryContext["delivery"] | undefined): boolean {

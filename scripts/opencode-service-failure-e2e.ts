@@ -455,6 +455,17 @@ try {
     sourceText("error.workflow.modelStopped"),
     "A stopped Pi does not tell a workflow user to send a message.",
   );
+  const contextOverflow = sourceText("error.provider.customEndpointContextOverflow", { provider: "My llama server" });
+  assert.equal(
+    workflowGenerationError(
+      new Error(sourceText("error.agent.profileFailed"), {
+        cause: new ProviderReportedError(contextOverflow, "invalid_request"),
+      }),
+      "opencode",
+    ),
+    contextOverflow,
+    "A step that does not fit in the window of a custom provider keeps the advice that names it.",
+  );
 
   const failingTurn = async (name: string, environment: Record<string, string>) => {
     const failingExecutable = join(root, name, "bin", "opencode");

@@ -363,6 +363,10 @@ export const messages = {
     "Esta conversa não cabe na janela de contexto do modelo. No Ollama ou no LM Studio, carregue o modelo com um contexto maior e informe a mesma janela nas configurações do provedor no OpenBot. Ou escolha um modelo maior.",
   "error.provider.customEndpointContextTooSmall":
     "Esta conversa não cabe na janela de contexto do modelo. Informe a janela de contexto real do modelo nas configurações do provedor no OpenBot, ou escolha um modelo com uma janela maior.",
+  "error.provider.customEndpointContextOverflow":
+    'As instruções e ferramentas do agente e esta conversa não cabem na janela de contexto de "{provider}". Carregue o modelo lá com um contexto maior e informe a mesma janela no OpenBot. Ou escolha um modelo maior.',
+  "error.provider.contextOverflow":
+    "As instruções e ferramentas do agente e esta conversa não cabem na janela de contexto do modelo. Escolha um modelo maior. Se você executa o modelo por conta própria, também pode carregá-lo com um contexto maior e informar a mesma janela nas configurações do provedor no OpenBot.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "O plano do provedor do modelo aceita só {limit} tokens por minuto. Esta mensagem precisa de {requested} tokens, porque também contém as instruções e as ferramentas do agente. Aguardar ou enviar uma mensagem mais curta não resolve isso. Escolha outro modelo, ou um plano maior na conta do provedor.",
   "error.provider.opencodeFreeLimit":

@@ -85,7 +85,11 @@ class HostSignal extends Context.Service<
               Effect.timeoutOrElse({
                 duration: "30 seconds",
                 orElse: () =>
-                  Effect.fail(new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.signalTimeout")) })),
+                  Effect.fail(
+                    new RemoteWorkflowError({
+                      cause: new Error(sourceText("error.remote.hostConnectionServiceTimeout")),
+                    }),
+                  ),
               }),
             );
           }),

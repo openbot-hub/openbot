@@ -1329,6 +1329,7 @@ try {
   });
   const pendingChats = new Map<string, number>();
   let lastCallFailed = false;
+  let refusedKeyServer: string | null = "notebook";
   const accountGateway = new McpGateway({
     servers: store,
     credentials: { ...NO_PROVIDER_CREDENTIALS, mcpOAuth: oauth },
@@ -1348,6 +1349,7 @@ try {
       pendingSince: (_agentId, threadId) => pendingChats.get(threadId) ?? null,
       waitsForBackground: () => Effect.succeed(false),
       callsFailUntilReload: () => Effect.succeed(lastCallFailed),
+      savedKeyRefused: (_agentId, config) => config.name === refusedKeyServer,
     });
     const pasted = runCauseEffect(accountGateway.signIn({ config: accountApp }));
     const signInPage = await openedPage.promise;
@@ -1382,6 +1384,21 @@ try {
     const testedAfterFailedCall = await testAccounts("a passed test after a call that failed");
     assert.equal(testedAfterFailedCall.result.status, "ready");
     assert.match(testedAfterFailedCall.result.next ?? "", /new connection from your next turn/u);
+
+    store.save({
+      ...calendar,
+      id: "",
+      name: "notebook",
+      url: servers.open.url,
+      headers: [{ key: "Authorization", value: `Bearer ${HEADER_SECRET}` }],
+    });
+    const testNotebook = (name: string) => call(name, "test_mcp_server", { name: "notebook" }, true, accountTools);
+    const testedWithRefusedKey = await testNotebook("a passed test after a call that refused the saved key");
+    assert.equal(testedWithRefusedKey.result.status, "needs_key");
+    assert.match(testedWithRefusedKey.result.next ?? "", /Edit on the server's page in Marketplace, Apps/u);
+    refusedKeyServer = null;
+    const testedWithWorkingKey = await testNotebook("a passed test after the saved key worked");
+    assert.equal(testedWithWorkingKey.result.status, "ready");
   } finally {
     await runCauseEffect(accountGateway.close());
     await runCauseEffect(oauth.close());

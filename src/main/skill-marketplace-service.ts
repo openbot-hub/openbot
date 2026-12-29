@@ -1994,8 +1994,8 @@ function storedLock(lock: SkillsLock) {
   return { version: 1, skills: { ...damaged, ...lock.skills } };
 }
 
-const symlinkPathFailure = () =>
-  new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.installPathSymlink")) });
+const linkedPathFailure = (path: string) =>
+  new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.installPathLinked", { path })) });
 
 const assertWorkspaceRoot = Effect.fn("SkillMarketplace.checkWorkspaceRoot")(function* (workspace: string) {
   const root = yield* Effect.result(skillIO(() => lstat(workspace)));
@@ -2006,7 +2006,8 @@ const assertWorkspaceRoot = Effect.fn("SkillMarketplace.checkWorkspaceRoot")(fun
   }
   if (!root.success.isSymbolicLink()) return;
   const target = yield* Effect.result(skillIO(() => stat(workspace)));
-  if (Result.isFailure(target) || !target.success.isDirectory()) return yield* symlinkPathFailure();
+  if (Result.isFailure(target) || !target.success.isDirectory())
+    return yield* new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.agentFolderLinkBroken")) });
 });
 
 const assertSkillPaths = Effect.fn("SkillMarketplace.checkPaths")(function* (workspace: string, slug: string) {
@@ -2027,7 +2028,7 @@ const assertSkillPaths = Effect.fn("SkillMarketplace.checkPaths")(function* (wor
         if (isDynamicRecord(error) && error.code === "ENOENT") break;
         return yield* entry.failure;
       }
-      if (entry.success.isSymbolicLink()) return yield* symlinkPathFailure();
+      if (entry.success.isSymbolicLink()) return yield* linkedPathFailure(relative(resolve(workspace), current));
     }
   }
 });

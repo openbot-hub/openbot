@@ -354,6 +354,10 @@ export const messages = {
     "Ten czat nie mieści się w oknie kontekstu modelu. W Ollama lub LM Studio wczytaj model z większą długością kontekstu i wpisz to samo okno w ustawieniach jego dostawcy w OpenBot. Możesz też wybrać większy model.",
   "error.provider.customEndpointContextTooSmall":
     "Ten czat nie mieści się w oknie kontekstu modelu. Wpisz prawdziwe okno kontekstu modelu w ustawieniach jego dostawcy w OpenBot albo wybierz model z większym oknem.",
+  "error.provider.customEndpointContextOverflow":
+    "Instrukcje i narzędzia agenta oraz ten czat nie mieszczą się w oknie kontekstu „{provider}”. Wczytaj tam model z większą długością kontekstu i wpisz to samo okno w OpenBot. Możesz też wybrać większy model.",
+  "error.provider.contextOverflow":
+    "Instrukcje i narzędzia agenta oraz ten czat nie mieszczą się w oknie kontekstu modelu. Wybierz większy model. Jeśli uruchamiasz model u siebie, możesz też wczytać go z większą długością kontekstu i wpisać to samo okno w ustawieniach jego dostawcy w OpenBot.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "Plan dostawcy modelu przyjmuje tylko {limit} tokenów na minutę. Ta wiadomość potrzebuje {requested} tokenów, bo zawiera też instrukcje i narzędzia agenta. Czekanie ani krótsza wiadomość tego nie naprawi. Wybierz inny model albo większy plan na koncie dostawcy.",
   "error.provider.opencodeFreeLimit":

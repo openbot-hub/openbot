@@ -348,6 +348,10 @@ export const messages = defineMessages("error.provider", {
     "This chat does not fit in the model's context window. In Ollama or LM Studio, load the model with a larger context length, and enter the same window in its OpenBot provider settings. Or choose a larger model.",
   "error.provider.customEndpointContextTooSmall":
     "This chat does not fit in the model's context window. Enter the model's real context window in its OpenBot provider settings, or choose a model with a larger window.",
+  "error.provider.customEndpointContextOverflow":
+    'The agent\'s instructions, tools and this chat do not fit in the context window of "{provider}". Load the model there with a larger context length, and enter the same window in OpenBot. Or choose a larger model.',
+  "error.provider.contextOverflow":
+    "The agent's instructions, tools and this chat do not fit in the model's context window. Choose a larger model. If you run the model yourself, you can also load it with a larger context length, and enter the same window in its OpenBot provider settings.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "The model provider's plan accepts only {limit} tokens per minute. This message needs {requested} tokens, because it also contains the agent's instructions and tools. Waiting or a shorter message does not help. Choose another model, or a larger plan in the provider account.",
   "error.provider.opencodeFreeLimit":

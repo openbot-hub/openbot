@@ -127,6 +127,8 @@ export const messages = {
   "error.remote.tooManyStreams": "يوجد عدد كبير جدًا من تدفقات المضيف المفتوحة.",
   "error.remote.streamSocketFailed": "فشل مقبس تدفق المضيف.",
   "error.remote.signalRecoveryFailed": "فشل استرداد Remote Signal.",
+  "error.remote.hostConnectionServiceTimeout":
+    "لم يتمكّن هذا الكمبيوتر من الاتصال بخدمة اتصال OpenBot في الوقت المحدد. تحقّق من اتصاله بالإنترنت أو VPN أو الوكيل، ثم حاول مرة أخرى.",
   "error.remote.signalTimeout": "انتهت مهلة الاتصال بـ Remote Signal.",
   "error.remote.serverConnectionReplaced": "استُبدل اتصال الخادم.",
   "error.remote.selectedServerOffline": "الخادم المحدد غير متصل.",
