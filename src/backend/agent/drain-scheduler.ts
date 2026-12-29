@@ -218,7 +218,7 @@ export interface DrainHooks extends TurnInputHooks {
   stoppedTurnBlocks(agentId: string): boolean;
   waitsForStoppedTurn(agentId: string): boolean;
   waitsForConnection(agentId: string, model: string, run: RunAccount): boolean;
-  offlineWait(agentId: string, deliveryIds: readonly string[]): void;
+  offlineWait(agentId: string, deliveryIds: readonly string[], provider: AgentProvider, model: string): void;
   routineRunStarts(agentId: string, threadId: string): void;
   waitsForPersonInTurn(agentId: string, turnId: string): boolean;
 }
@@ -627,8 +627,14 @@ export class DrainScheduler {
   #reportHold(lane: Lane, reason: string, moveFailed = false): void {
     if (reason === "usage-limit")
       this.#routines.noteUsageLimitHold(this.#mailbox.laneQueuedIds(lane.agentId, lane.taskId));
-    if (reason === "offline")
-      this.#hooks.offlineWait(lane.agentId, this.#mailbox.laneQueuedIds(lane.agentId, lane.taskId));
+    const offlineAgent = reason === "offline" ? this.#runAgent(lane) : null;
+    if (offlineAgent)
+      this.#hooks.offlineWait(
+        lane.agentId,
+        this.#mailbox.laneQueuedIds(lane.agentId, lane.taskId),
+        offlineAgent.provider,
+        offlineAgent.model,
+      );
     const key = laneKey(lane);
     const waits = this.#mailbox.nextQueued(lane.agentId, lane.taskId) !== null;
     const provider = reason === "sign-in" ? this.#laneProvider(lane) : null;

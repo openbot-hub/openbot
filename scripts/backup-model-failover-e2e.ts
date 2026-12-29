@@ -2059,7 +2059,12 @@ try {
     );
     await waitFor("the warning for the second message", () => {
       const warnings = errorsFor(waiter.id, since).filter((event) => event.type === "error");
-      return warnings.length === 2 && warnings.every((event) => event.code === "agent_warning");
+      return (
+        warnings.length === 2 &&
+        warnings.every(
+          (event) => event.code === "agent_warning" && event.provider === "claude" && event.model === PRIMARY,
+        )
+      );
     });
     failing([]);
     turnLimit = 1;

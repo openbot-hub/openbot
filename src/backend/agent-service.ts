@@ -3260,7 +3260,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         stoppedTurnBlocks: (agentId) => this.#stoppedTurnBlocks(agentId),
         waitsForStoppedTurn: (agentId) => this.#waitsForStoppedTurn(agentId),
         waitsForConnection: (agentId, model, run) => this.#turn.waitsForConnection(agentId, model, run),
-        offlineWait: (agentId, deliveryIds) => this.#turn.offlineWait(agentId, deliveryIds),
+        offlineWait: (agentId, deliveryIds, provider, model) =>
+          this.#turn.offlineWait(agentId, deliveryIds, provider, model),
         followUsageLimit: (agentId, returnOnly = false) => {
           if (this.#startPendingRuntime(agentId)) return true;
           if (!this.#usageLimitMove(agentId, returnOnly)) {
