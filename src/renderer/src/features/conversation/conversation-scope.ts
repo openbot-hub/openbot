@@ -2093,7 +2093,6 @@ export function createConversationViewScope(props: ConversationProps) {
     const resolvedTarget = target ?? latestScrollTop(element);
     const distance = resolvedTarget - element.scrollTop;
     if (distance <= 1 || distance > element.clientHeight || followAtOnce() || prefersReducedMotion()) return false;
-    stopChatGlides();
     const before = element.scrollTop;
     followConversationBottom(element, resolvedTarget);
     const moved = element.scrollTop - before;
