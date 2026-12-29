@@ -93,6 +93,10 @@ const {
   projectChatMessages,
   withQuestionContext: withPhoneQuestionContext,
 } = await import("../apps/mobile/src/features/chat/model/chat-messages");
+const { channelTurnSummaries, turnThinkingSteps } = await import(
+  "../apps/mobile/src/features/chat/model/turn-thinking"
+);
+const { withoutReplacedNoteCopies } = await import("../apps/mobile/src/features/channels/model/channel-notes");
 const { spokenMarkdown, withSpokenReply } = await import("../apps/mobile/src/features/chat/model/spoken-reply");
 const DESKTOP_PROJECTION_MODULE = "../src/renderer/src/app-message-projection";
 const DESKTOP_NARRATION_MODULE = "../src/renderer/src/features/conversation/narration-rows";
@@ -475,6 +479,8 @@ type CardViews = Record<
   | "phoneNatural"
   | "phoneChannelClassic"
   | "phoneChannelNatural"
+  | "phoneChannelSupersededClassic"
+  | "phoneChannelSupersededNatural"
   | "phoneChannelLiveCard",
   string[]
 >;
@@ -487,6 +493,7 @@ const report: {
   steer: Record<string, SteerViews>;
   fileOrder: Record<string, Record<"phone" | "desktopNatural" | "desktopClassic", string[]>>;
   phoneSentOrder: Record<"afterAnswer" | "beforeAnswer", string[]> | null;
+  replacedNote: { rows: string[]; steps: string[]; counted: number[] } | null;
   afterRestart: { importedTurns: number; shown: string[] } | null;
   passed: boolean;
   failures: string[];
@@ -497,6 +504,7 @@ const report: {
   steer: {},
   fileOrder: {},
   phoneSentOrder: null,
+  replacedNote: null,
   afterRestart: null,
   passed: false,
   failures: [],
@@ -881,6 +889,7 @@ try {
       updates?: Parameters<typeof projectChannelMessages>[4],
       shown = messages,
       liveCardTurnIds?: ReadonlySet<string>,
+      supersededNotes = false,
     ) =>
       projectChannelMessages(
         shown.map(
@@ -893,7 +902,7 @@ try {
                 ? { kind: "member", id: "owner", name: "Owner" }
                 : { kind: "agent", id: agent.id, name: agent.name },
             taskId: null,
-            superseded: false,
+            superseded: supersededNotes && noteIds.has(message.id),
             message,
           }),
         ),
@@ -918,6 +927,8 @@ try {
       phoneNatural: phone({ provider: () => "claude" }),
       phoneChannelClassic: phoneChannel(),
       phoneChannelNatural: phoneChannel({ provider: () => "claude" }),
+      phoneChannelSupersededClassic: phoneChannel(undefined, messages, undefined, true),
+      phoneChannelSupersededNatural: phoneChannel({ provider: () => "claude" }, messages, undefined, true),
       phoneChannelLiveCard: phoneChannel(
         undefined,
         messages.filter((message) => message.questionPrompt?.resolution !== null),
@@ -957,6 +968,8 @@ try {
       phoneNatural: firstCard,
       phoneChannelClassic: firstCard,
       phoneChannelNatural: firstCard,
+      phoneChannelSupersededClassic: firstCard,
+      phoneChannelSupersededNatural: firstCard,
       phoneChannelLiveCard: firstCard,
     },
     [RANGE_CHOICE]: {
@@ -967,6 +980,8 @@ try {
       phoneNatural: everyNote,
       phoneChannelClassic: secondCard,
       phoneChannelNatural: [ACCESS_CHOICE, ...secondCard],
+      phoneChannelSupersededClassic: secondCard,
+      phoneChannelSupersededNatural: [ACCESS_CHOICE, ...secondCard],
       phoneChannelLiveCard: secondCard,
     },
     answered: {
@@ -977,6 +992,8 @@ try {
       phoneNatural: everyNote,
       phoneChannelClassic: [],
       phoneChannelNatural: [ACCESS_CHOICE, RANGE_CHOICE],
+      phoneChannelSupersededClassic: [],
+      phoneChannelSupersededNatural: [ACCESS_CHOICE, RANGE_CHOICE],
       phoneChannelLiveCard: [],
     },
   };
@@ -988,6 +1005,36 @@ try {
           `two cards, "${state}": ${view} shows ${JSON.stringify(shown)}, not ${JSON.stringify(texts)}.`,
         );
     }
+  const replacedNote = cardTurn().find((message) => message.text === ACCESS_COMPARISON);
+  if (!replacedNote?.turnId) throw new Error("The turn with two cards has no note to replace.");
+  const noteCopy = (id: string, superseded: boolean, copy: Partial<ConversationMessage>): ChannelMessage => ({
+    id,
+    channelId: "access",
+    sequence: superseded ? 1 : 2,
+    author: { kind: "agent", id: agent.id, name: agent.name },
+    taskId: null,
+    superseded,
+    message: { ...replacedNote, ...copy },
+  });
+  const completeCopyId = `${replacedNote.id}-revision-2`;
+  const noteCopies = withoutReplacedNoteCopies([
+    noteCopy(replacedNote.id, true, { text: ACCESS_COMPARISON.slice(0, 9), status: "streaming" }),
+    noteCopy(completeCopyId, false, {}),
+  ]);
+  const noBubbles = new Set<string>();
+  report.replacedNote = {
+    rows: projectChannelMessages(noteCopies, [], "owner", (text) => text).map(({ id, kind }) => `${kind} ${id}`),
+    steps: turnThinkingSteps(
+      noteCopies.map(({ message }) => message),
+      replacedNote.turnId,
+      [],
+      noBubbles,
+    ).map(({ text }) => text),
+    counted: [...channelTurnSummaries(noteCopies, () => false, true, {}, noBubbles).values()].map(({ steps }) => steps),
+  };
+  const expectedReplacedNote = { rows: [`thinking ${completeCopyId}`], steps: [ACCESS_COMPARISON], counted: [1] };
+  if (JSON.stringify(report.replacedNote) !== JSON.stringify(expectedReplacedNote))
+    report.failures.push(`a replaced note shows as ${JSON.stringify(report.replacedNote)}.`);
   const turnOf = (task: string) => {
     const page = database.readConversationPage(agent.id, threadId, { type: "latest" }, 200).messages;
     return page.slice(page.findLastIndex((message) => message.author === "user" && message.text === task));

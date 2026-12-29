@@ -1986,7 +1986,7 @@ function projectChannelMessage(
   }
   const plan = entry.author.kind === "agent" ? projectPlan(entry.message, replaced) : null;
   if (plan) return { ...plan, id: entry.id };
-  if (entry.author.kind === "agent" && entry.message.itemType === "commentary" && !entry.superseded) {
+  if (entry.author.kind === "agent" && entry.message.itemType === "commentary") {
     if (progress) return { ...progressBubble(entry.id, entry.message), speaker: entry.author };
     return {
       id: entry.id,
@@ -2037,10 +2037,8 @@ function channelNotesForWaitingCards(
     const start = newest(
       turn.filter((entry) => entry.author.kind === "member" || entry.message.questionPrompt?.resolution),
     );
-    const notes = turn.flatMap(({ author, message, superseded }) =>
-      author.kind === "agent" && !superseded && message.itemType === "commentary" && message.status !== "streaming"
-        ? [message]
-        : [],
+    const notes = turn.flatMap(({ author, message }) =>
+      author.kind === "agent" && message.itemType === "commentary" && message.status !== "streaming" ? [message] : [],
     );
     for (const note of notesForWaitingCard(notes, start?.createdAt, answeredCard)) shown.add(note.id);
   }
@@ -2048,7 +2046,7 @@ function channelNotesForWaitingCards(
 }
 
 export function projectChannelMessages(
-  messages: ChannelMessage[],
+  messages: readonly ChannelMessage[],
   tasks: readonly ChannelTask[],
   memberId: string | null,
   localize: (text: string) => string,
@@ -2071,7 +2069,6 @@ export function projectChannelMessages(
     const shown = shownNotes(entry.message.turnId ?? entry.message.id);
     return (
       entry.author.kind === "agent" &&
-      !entry.superseded &&
       entry.message.itemType === "commentary" &&
       beforeAnswer(entry.message, answered) &&
       (shownUpdate(entry.message, progressUpdates, progressUpdates?.provider(entry.author.id), shown) ||
