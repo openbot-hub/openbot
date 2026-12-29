@@ -48,7 +48,7 @@ index c1efb7d917aa0e4b42298a7fc22ea4ef5186405e..cc20a44a01489aefcb7e43c2b725af76
 +    }
      try {
 -        return context.resume().then(() => context.state === "running", () => false);
-+        return Promise.resolve(suspending).then(() => context.resume()).then(() => {
++        return (suspending ? suspending.then(() => context.resume()) : context.resume()).then(() => {
 +            suspendWhenQuiet(context);
 +            return context.state === "running";
 +        }, () => false);
@@ -81,7 +81,7 @@ index c1efb7d917aa0e4b42298a7fc22ea4ef5186405e..cc20a44a01489aefcb7e43c2b725af76
          try {
 -            void context.resume().then(() => {
 -                if (enabled && context.state === "running")
-+            void Promise.resolve(suspending).then(() => context.resume()).then(() => {
++            void (suspending ? suspending.then(() => context.resume()) : context.resume()).then(() => {
 +                if ((enabled || force) && context.state === "running") {
                      renderRecipe(context, getBus, voices, name, played, part);
 +                    suspendWhenQuiet(context);

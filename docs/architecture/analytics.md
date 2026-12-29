@@ -89,13 +89,17 @@ It reads `app.getAppMetrics()` for the Electron processes and groups them by typ
 `name` separates the database and voice hosts, and `BrowserHost.tabProcessIds()` separates browser
 tabs from windows. On macOS and Linux one `ps` call lists all processes. The descendants of the main
 process that are not Electron processes form the provider trees: a PID that a spawn site registered
-in `src/backend/provider-processes.ts` names its provider, its children inherit it, an unregistered
-`claude`, `codex`, `opencode` or `grok` executable names itself, and every other process is `other`.
+in `src/backend/provider-processes.ts` names its provider, its children inherit it, the tree of
+another OpenBot server on this computer is `local_server`, an unregistered `claude`, `codex`,
+`opencode` or `grok` executable names itself, and every other process is `other`.
 Windows reports `provider_tree_supported: false`. A sample with a failed `ps` records no total. CPU
 comes from the change in each process's CPU time between two listings, so a command that starts
 and ends between two samples, such as a short tool run, is not counted. The main event loop uses
 a 20 ms timer (`src/main/event-loop-delay.ts`): each value is the time between two runs, less the
-20 ms interval. When the system clock moves back, that run gives no value.
+20 ms interval. When the system clock moves back, that run gives no value. On a desktop with no
+running turn, the timer stops at the next sample when no OpenBot window has focus or the computer had
+no input for 60 s, because it wakes the processor 50 times each second. It starts again when a turn
+starts, a window gets focus, or a sample finds a window in use.
 Database time comes from `AgentDatabaseSupervisor`, from the send of a statement to its answer or to
 the end of the host. The supervisor sends a statement only after the host reports ready, so the
 start of the host process is not counted. Renderer and child process exits other than a
@@ -103,6 +107,9 @@ clean exit are written to the trace as `crash` spans at once, and counted at the
 utility process with the reason `killed` is neither: OpenBot stops these processes itself. An exit in
 the last minute before a quit is not counted: a stop signal can end the child processes before the
 main process starts its teardown. The trace still has it, after the `exit` span of that quit.
+When the process of an app window goes, `HostAnalytics.handleWindowGone` also sends `system_window_gone`
+10 seconds later, one time per start, when OpenBot does not quit in these seconds: the daily resource event comes too late for the
+[release health check](../RELEASING.md#release-health-after-publishing).
 
 `index.ts` writes one `exit` span and one line in `logs/main/main.log` when OpenBot starts to quit.
 The name is the first reason: `main_window_closed` (Windows and Linux, where closing the main
@@ -128,8 +135,7 @@ the next start, `RunMarker.start` reads the file before it writes the new one. A
 and a run that saw the `powerMonitor` `shutdown` event. It counts the `.dmp` files in
 `crashDumps` with a time after that run's last sign of life, by name and time only, and compares
 that time with the boot time. `HostAnalytics` sends the result once as `system_unclean_exit` and
-keeps it in memory only. `scripts/unclean-exit-e2e.ts` kills the dev app's main process, quits
-it with SIGTERM, and checks the event and the marker on each start. `bun run dev:stop` sends SIGKILL
+keeps it in memory only. `bun run dev:stop` sends SIGKILL
 to the process group after 3 s, so a dev stop can count as `quitting`.
 
 `start-attempts.ts` keeps `openbot-start-attempts-v1.json` beside the run marker. It counts the
@@ -185,7 +191,12 @@ The main handler decodes bounded counts only; `ResourceMonitor` buffers them and
 at the next sample. The same channel carries the main window's `workspaceReady` flag:
 `StartupTiming` (`src/main/startup-timing.ts`) reads the time on the main clock and sends one
 `system_startup` per main process from the `openbot:*` startup marks. It keeps the last start in
-`startup-history.json` to tell a cold start from a warm one. Turn timing comes from the drain
+`startup-history.json` to tell a cold start from a warm one. The time before Electron is ready has its
+own parts: `before_main_ms` (process creation to the main clock), `main_entry_ms` (`start.ts` runs),
+`main_loaded_ms` (`index.ts` and its imports are read and compiled), `system_certificates_ms` and
+`main_setup_ms`. Electron is ready only after the main module ended, so a static import in the main
+process delays every start. Load a library that only one action needs with `import()`, as `AgentMeet`
+does with `meet-avatar.ts`. Turn timing comes from the drain
 scheduler and `TurnLifecycle`, which keep the queue pick, the provider start and the first output of
 each turn until `HostAnalytics` takes them at `turn-completed`.
 
@@ -206,6 +217,10 @@ Migration 15 adds these tables on both database creation paths. They do not refe
 projections: clearing a conversation must retain usage. Agent deletion removes usage, checkpoints,
 activity, and related command receipts in its existing transaction.
 
+The channel routing and summary requests run apart from the agent's turns, in sessions without tools. Their usage is
+booked by `sideSessionUsageObserver` under the agent whose model ran the request, with the session ID prefix
+`channel-routing:` or `channel-summary:`. That agent is the lead, or a member when the lead's model cannot route.
+
 The turn lifecycle accepts usage only for a provider session belonging to the agent, in its own chat
 or in one of its tasks. It finds the session in the public thread of the provider thread. Codex
 totals use durable session checkpoints. The Codex counter `:codex:cache-writes` replaces `:codex`,
@@ -220,6 +235,32 @@ total, with one counter for each session. Antigravity (from 1.4.3), OpenCode, Gr
 tokens of one prompt, so each prompt result has its own counter. Antigravity's `outputTokens` already include its `thoughtTokens`.
 Its `inputTokens` leave out the cache reads and writes. A custom agent that runs the Antigravity CLI adds them back
 before the general ACP rule subtracts them, so it books the same tokens as the built-in provider.
+The general ACP rule subtracts the cache reads and writes from `inputTokens`. Some custom agents, such as MiniMax Code,
+omp and OpenCode, send an `inputTokens` that already leaves them out. Their `totalTokens` is the sum of the input, the
+cache and the output, with or without `thoughtTokens`. When the total of a prompt has that sum, OpenBot does not subtract the cache.
+OpenCode's prompt result leaves out the requests that compact the session, but its session cost includes them.
+`readOpenCodeTurnUsage` reads both kinds of request of the turn from OpenCode's database. OpenBot books that sum when its
+model steps have the same total as the prompt result, and for a failed turn or a `/compact` turn, which have no
+prompt usage. Otherwise it books the prompt result, so a compaction is never counted twice.
+A turn that OpenCode starts itself, for example when a background subagent ends, has no prompt result. OpenBot books its
+saved requests when that turn ends.
+The prompt result also leaves out the subagents, but the session cost includes them. `readOpenCodeTurnUsage` reads the
+saved token and cost totals of each subagent session, also nested ones. Each subagent has its own counter,
+`opencode:subagent:<session>`, and its growth is booked on the parent's turn with the model of the subagent. The cost
+that the subagents book is taken off the cost of the parent. Together they never book more than the growth of the session
+cost, so a cost that was already booked on the parent, for example while the database could not be read, is not booked
+again. Subagents that last worked before the first OpenCode turn after the upgrade are a baseline. An older subagent that
+works again in the first reported turn of its chat after the upgrade is booked with its full total. A subagent that still
+works when OpenBot replaces the session of its parent is not counted after that.
+Hermes sends session totals that start again at 0 when it makes a new agent for the session: after an idle stop, a
+restart, a model change or one hour without a message. `readHermesSessionTotals` reads the durable totals of the chat
+from the `sessions` table of Hermes' `state.db`, before the prompt and after the reply. Hermes continues a chat in a new
+row after `/new`, `/clear` or a compaction with `compression.in_place: false`, so the totals are the sum of all rows of the
+chat, without the rows of subagents. OpenBot books the growth since the last booked reply, or since the start of the prompt
+when it has just opened the session. Thus tokens from before that prompt are not booked on it. When the rows cannot be read
+or did not grow, OpenBot books the totals that Hermes sent, on the same counter, so the counts can be too
+low but no token counts twice. Hermes' `inputTokens` leave out the cache, so OpenBot subtracts it only when `totalTokens`
+is lower than the sum of the parts, as in the older in-process Hermes server.
 The session cost of a custom agent stays cumulative in a separate counter, which keeps the ID of the old session
 counter, so a session that started before the per-prompt counters keeps its cost history. Completed assistant messages exclude commentary and tool
 output. Only post-install messages enter activity counts.
@@ -236,6 +277,9 @@ values beside the SVG charts. Cost is a USD API-equivalent estimate, not a subsc
 The bundled rates cite official sources and carry a verification date. A rate with a scheduled
 change uses the rate in force when the turn started. Claude list-price estimates
 come from SDK model usage; unknown or managed pricing is not treated as a list-price estimate.
+DeepSeek turns use the cost that Pi reports, which has only DeepSeek's peak rates. OpenBot halves it
+when the turn started outside the peak hours (Monday to Friday, 01:00-04:00 and 06:00-10:00 UTC).
+Remove this rule when Pi prices the time of day itself.
 Codex cache writes use the 30-minute cache-write rate. An update under the provider's long-context
 threshold uses the short rates. An update over it uses the long rates only when it is one request
 (its input equals the `last` prompt); ACP reports no such prompt, so a Grok update over it stays
