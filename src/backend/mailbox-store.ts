@@ -79,6 +79,7 @@ const FAILED_REQUEST_KEY_PREFIX = "failed-request:";
 const LIMIT_WAIT_KEY_PREFIX = "limit-wait:";
 const LIMIT_WAIT_NOTE_END = "Do not send the request again. This note needs no reply.";
 export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
+export const MESSAGE_TASK_KEY_PREFIX = "message-task:";
 export const CHANNEL_RETURN_KEY_PREFIX = "channel-request-result:";
 export const SKIPPABLE_TASK_REPORT_KEY_PREFIX = "skippable-task-report:";
 export const SHOWN_TASK_REPORT_KEY_PREFIX = "shown-task-report:";
@@ -827,9 +828,7 @@ export class MailboxStore {
   }
 
   isTaskFollowUp(messageId: string): boolean {
-    return Object.entries(this.#state.idempotency).some(
-      ([key, id]) => id === messageId && key.startsWith("message-task:"),
-    );
+    return this.#queuedWithKeyPrefix(messageId, MESSAGE_TASK_KEY_PREFIX);
   }
 
   taskIdForKey(key: string): string | null {

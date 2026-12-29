@@ -61,6 +61,7 @@ import {
 } from "../agent-threads/agent-thread-store";
 import {
   type MailboxStore,
+  MESSAGE_TASK_KEY_PREFIX,
   type ReportBriefs,
   type RoutineRunBrief,
   SHOWN_TASK_REPORT_KEY_PREFIX,
@@ -1288,7 +1289,7 @@ export class AgentTasks implements TaskLanes {
   ): Effect.fn.Return<OpenBotToolResponse> {
     const task = this.#startedBy(caller.agentId, input.taskId);
     if (!task) return openBotToolFailure(sourceText("error.backend.taskNotFound"));
-    const idempotencyKey = `message-task:${createHash("sha256")
+    const idempotencyKey = `${MESSAGE_TASK_KEY_PREFIX}${createHash("sha256")
       .update(JSON.stringify([caller.agentId, params.turnId, params.callId]))
       .digest("hex")}`;
     const previous = this.#mailbox.deliveryForKey(idempotencyKey);
