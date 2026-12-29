@@ -53,9 +53,9 @@ wait costs little. Production uses the default.
 
 `SESSION_TRUTH_MODE` needs the `ACCOUNT_LIVE` binding. `env.preview` has no binding, so the copy is off there in all modes.
 
-Production sets `SESSION_TRUTH_COMPARE_SAMPLE` to 100 since 2026-12-08 (10 during the backfill). Each
-sampled compare and each sampled read check reads the D1 primary. With 10, these checks made about
-600 primary queries per minute.
+`SESSION_TRUTH_COMPARE_SAMPLE` has the default 100 in the code (`DEFAULT_COMPARE_SAMPLE`), and
+`wrangler.jsonc` does not set it. Each sampled compare and each sampled read check reads the D1
+primary. With 10, these checks made about 600 primary queries per minute.
 
 ## Parts
 
@@ -150,9 +150,12 @@ When a direct sync or an outbox try fails, the Worker also calls `sessionTruthSt
 ## Backfill
 
 - Lazy: when a touch or a compare finds no table in the object, the Worker syncs that user.
-- Sweep: the `*/5` cron syncs `SESSION_TRUTH_SWEEP_USERS` users (by user ID order) in each run,
-  and keeps its cursor in `session_truth_progress`. With 148k users and 100 users each 5 minutes,
-  a full sweep takes about 5 days. After it completes, it starts again 7 days after the last start.
+- Sweep: the `*/1` cron syncs `SESSION_TRUTH_SWEEP_USERS` users (by user ID order) in each run,
+  and keeps its cursor in `session_truth_progress`. It reads the D1 snapshots of 50 users in one
+  batch of 3 queries. It reads a user alone when the user has more than 500 sessions or 50 watch
+  sessions, and it reads each user of a batch alone when the batch has more than 2,000 rows of one
+  kind. With 300 users each minute, a sweep of 2.5 million users takes about 6 days. After it
+  completes, it starts again 7 days after the last start.
 
 ## Prune and user delete
 

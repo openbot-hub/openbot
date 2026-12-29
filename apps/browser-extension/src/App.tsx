@@ -5,6 +5,7 @@ import {
 } from "@openbot/contracts/team-protocol/client-browser-v1";
 import { sourceText } from "@openbot/i18n";
 import type { RemoteTeamHost } from "@openbot/team-client/remote-directory";
+import type { FirstAgentHost } from "@openbot/ui/features/agents/FirstAgentSetup";
 import { useText } from "@openbot/ui/text";
 import { createSignal, createStore, Match, onSettled, Show, Switch } from "solid-js";
 import { AgentSettingsScreen } from "./AgentSettingsScreen";
@@ -14,7 +15,7 @@ import {
   endSession,
   readAccount,
   SignInIssue,
-  saveAnalyticsAnswer,
+  sendAnalyticsAnswer,
   signInOutcome,
   startEmailSignIn,
   verifyEmailCode,
@@ -22,8 +23,9 @@ import {
 import { identify, type SignInMethod, track } from "./analytics";
 import { BrowserAsks } from "./BrowserSharing";
 import { ChannelScreen } from "./ChannelScreen";
-import { ChatScreen } from "./ChatScreen";
+import { ChatScreen, SLIDE_MS } from "./ChatScreen";
 import { ConnectingScreen } from "./ConnectingScreen";
+import { conversationKey } from "./chat-drafts";
 import { type ClientBrowserLink, createClientBrowserLink } from "./client-browser-link";
 import { OFFSCREEN_TARGET_RETRY_MS } from "./client-browser-messages";
 import {
@@ -107,6 +109,7 @@ export function App() {
       return;
     }
     try {
+      await sendAnalyticsAnswer(saved);
       const user = await readAccount(saved.token);
       if (!user) {
         await clearSession();
@@ -257,8 +260,13 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
   const [presence, setPresence] = createSignal<ClientBrowserPresence>({ sharing: false, tabs: [] });
   const [canShare, setCanShare] = createSignal(false);
   const connectStep = createSlowStep();
+  let hiddenChatsTimer: number | undefined;
 
   const host = () => view.hosts.find((entry) => entry.hostId === view.hostId) ?? null;
+  const agentHost = (): FirstAgentHost | undefined => {
+    const active = host();
+    return active && view.hosts.length > 1 ? { kind: "server", name: active.name } : undefined;
+  };
 
   function clearWorkspace() {
     workspace()?.dispose();
@@ -266,6 +274,11 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
     browserLink?.dispose();
     browserLink = null;
     setPushed(false);
+  }
+
+  async function signOut() {
+    await browserLink?.stop();
+    props.onSignOut();
   }
 
   async function open(
@@ -277,6 +290,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
     reconnects.stop();
     const target = view.hosts.find((entry) => entry.hostId === hostId);
     if (!target || !connection) return "failed";
+    const left = view.hostId === hostId ? undefined : browserLink?.stop();
     clearWorkspace();
     setView((draft) => {
       draft.hostId = hostId;
@@ -287,6 +301,8 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
     if (choice === "chosen") void saveServerId(hostId);
     connectStep.start();
     try {
+      await left;
+      if (current !== attempt) return "stale";
       const granted = await connection.connect(target);
       if (current !== attempt) return "stale";
       return await showWorkspace(connection, target, granted, current);
@@ -312,6 +328,8 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
     setCanShare(granted.includes(CLIENT_BROWSER_CAPABILITY));
     browserLink = createClientBrowserLink({
       request: current.request,
+      hostId: target.hostId,
+      userId: props.session.user.id,
       capabilities: granted,
       onPresence: setPresence,
     });
@@ -521,6 +539,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
       window.removeEventListener("online", networkBack);
       window.removeEventListener("focus", panelFocused);
       attempt += 1;
+      window.clearTimeout(hiddenChatsTimer);
       reconnects.stop();
       browserLink?.dispose();
       workspace()?.dispose();
@@ -531,6 +550,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
   function push(kind: Exclude<PushedScreen["kind"], "agent-settings">) {
     setScreen({ kind });
     setPushed(true);
+    closeHiddenChatsSoon();
   }
   function openAgent(agentId: string, taskId: string | null = null) {
     workspace()?.openChat(agentId, taskId);
@@ -546,17 +566,30 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
     if (current.threadsAvailable()) current.newThread(agentId);
     else current.openChat(agentId, null);
     push("chat");
-    void current.send(text).catch(() => undefined);
+    const key = current.state.chat && conversationKey(current.state.chat);
+    void current.send(text).catch(() => {
+      if (key) current.drafts.putBack(key, text);
+    });
   }
   function back() {
     setPushed(false);
+    closeHiddenChatsSoon();
+  }
+  function closeHiddenChatsSoon() {
+    window.clearTimeout(hiddenChatsTimer);
+    hiddenChatsTimer = window.setTimeout(() => {
+      const current = workspace();
+      const shown = pushed() ? screen().kind : null;
+      if (current?.state.chat && shown !== "chat" && shown !== "agent-settings") current.closeChat();
+      if (current?.state.channel && shown !== "channel") current.closeChannel();
+    }, SLIDE_MS);
   }
 
   return (
     <>
       <Switch>
         <Match when={view.status === "empty"}>
-          <NoServersScreen user={props.session.user} onRetry={listServersAgain} onSignOut={() => props.onSignOut()} />
+          <NoServersScreen user={props.session.user} onRetry={listServersAgain} onSignOut={() => void signOut()} />
         </Match>
         <Match when={(view.status === "failed" || (view.status !== "ready" && connectStep.slow())) && host()}>
           {(target) => (
@@ -567,7 +600,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
               failure={view.status === "failed" ? view.message : null}
               onSelectHost={(hostId) => void open(hostId)}
               onRetry={() => void open(target().hostId)}
-              onSignOut={() => props.onSignOut()}
+              onSignOut={() => void signOut()}
             />
           )}
         </Match>
@@ -577,7 +610,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
             <button type="button" class="ext-text-button" onClick={() => (view.hostId ? open(view.hostId) : start())}>
               {t("common.retry")}
             </button>
-            <button type="button" class="ext-text-button" onClick={() => props.onSignOut()}>
+            <button type="button" class="ext-text-button" onClick={() => void signOut()}>
               {t("extension.home.signOut")}
             </button>
           </div>
@@ -599,7 +632,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
                   }
                   onStartThread={startThread}
                   onSelectHost={(hostId) => void open(hostId)}
-                  onSignOut={() => props.onSignOut()}
+                  onSignOut={() => void signOut()}
                   onOpenSettings={() => push("settings")}
                   sharing={presence().sharing}
                   canShare={canShare()}
@@ -612,6 +645,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
                       <Match when={shown.kind === "new-agent"}>
                         <NewAgentScreen
                           workspace={current()}
+                          host={agentHost()}
                           onClose={back}
                           onCreated={(agentId) => openAgent(agentId)}
                         />
@@ -623,7 +657,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
                         <SettingsScreen
                           canShare={canShare()}
                           onBack={back}
-                          onAnalyticsChanged={(enabled) => void saveAnalyticsAnswer(props.session.token, enabled)}
+                          onAnalyticsChanged={() => void sendAnalyticsAnswer(props.session)}
                         />
                       </Match>
                       <Match when={shown.kind === "new-folder"}>
