@@ -3504,7 +3504,10 @@ A client connects to a live host with as few serial round trips as it can.
   connection is in use. Only a request that runs for 5 s counts, so the regular short reads do not
   keep the computer awake. The hold ends 5 minutes after the last use, so it stays between two parts of
   a transfer and between two commands of an agent. Chromium takes one assertion for the whole app, so
-  the hold also covers a Google Meet call of an agent, which runs in a hidden, muted tab.
+  the hold also covers a Google Meet call of an agent, which runs in a hidden, muted tab. On these Macs a
+  connected device also counts (`hasWebRtcDevices`), but only while Chromium would block sleep for it:
+  not over the encrypted WebSocket relay, which closes the WebRTC connection, and not after the path is
+  lost, when the host keeps the session for 10 minutes so that the device can come back.
 - The web app loads the workspace code at the same time as the session request.
 - The web client stores the negotiated host protocol in `localStorage`
   (`openbot.web.host-protocol:<account>:<host>`). It holds the protocol number only. When it has one,

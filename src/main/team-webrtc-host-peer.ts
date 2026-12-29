@@ -343,7 +343,7 @@ export class TeamWebRtcHostPeer {
   readonly #verifyClientTicket:
     | ((ticket: string) => Effect.Effect<VerifiedRemoteSessionTicket, RemoteWorkflowError>)
     | null;
-  overWebSocket = false;
+  overWebRtc = true;
   readonly #responses = new Map<string, string>();
   #responseCharacters = 0;
   readonly #responsesInFlight = new Map<

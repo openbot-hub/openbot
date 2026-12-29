@@ -431,7 +431,8 @@ An open connection can also keep the computer awake with the setting off. On a M
   `logs/main/main.log` and report it. On Windows and Linux, the connection keeps the computer awake
   until OpenBot uses Electron 47. Quit OpenBot to let the computer sleep.
 - **A phone, a browser or another computer is connected to this computer.** The computer stays awake
-  until the device disconnects, and a Mac 5 minutes longer. This also changes with Electron 47. A
+  until the device disconnects, and a Mac 5 minutes longer. A device that can connect only through
+  the encrypted relay does not keep it awake. This also changes with Electron 47. A
   computer that must stay reachable then needs the setting on. Linux has no such setting: change the
   sleep time of the system.
 
