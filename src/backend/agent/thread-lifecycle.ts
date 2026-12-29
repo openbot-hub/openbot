@@ -82,6 +82,7 @@ import {
 } from "../mcp-provider-shapes";
 import { decodeRecordResponse, decodeThreadResponse, getRecord, getString, type ResponseDecoder } from "../protocol";
 import type { AgentEnvironmentSource } from "../provider-drivers";
+import { movedSharedNames } from "../shared-folder-guard";
 import { TimeoutError, withTimeout } from "../with-timeout";
 import { isHiggsfieldServer } from "../workflows/higgsfield-media";
 import type { AgentMemories } from "./agent-memories";
@@ -1920,6 +1921,8 @@ export class ThreadLifecycle {
     const unwritable = unwritableAgentFolders(agent);
     const refused = refusedAgentFolders(agent);
     const excluded = workspaceExcludedFolders(agent);
+    const movedShared =
+      workspaceAccessEnforced(agent) && agent.provider !== "codex" ? movedSharedNames(this.#store.sharedRoot) : [];
     const catalogCommands = configs.flatMap((config) => {
       const command = toolRuntimes.catalogCommand?.(config) ?? null;
       return command === null ? [] : [[config.name, command]];
@@ -1940,6 +1943,7 @@ export class ThreadLifecycle {
             ...(unwritable.length ? [["unwritable-folders", ...unwritable]] : []),
             ...(refused.length ? [["refused-folders", ...refused]] : []),
             ...(excluded.length ? [["excluded", ...excluded]] : []),
+            ...(movedShared.length ? [["moved-shared", ...movedShared]] : []),
             ...(profileInFingerprint ? this.#promptSettings(agent) : []),
           ],
           ...(Object.keys(environment).length > 0 ? [Object.entries(environment).sort()] : []),

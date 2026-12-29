@@ -42,6 +42,7 @@ export class SharedFolderGuard {
   }
 
   start(): void {
+    this.#attempt(() => mkdirSync(this.#root, { recursive: true, mode: 0o700 }));
     this.#attempt(() => this.#protect());
     this.#attempt(() => this.#mergeFound());
     this.#attempt(() => this.#linkNeighbors());
@@ -155,6 +156,10 @@ export function sharedPathNames(sharedRoot: string, path: string): string[] {
   const names = [sharedRoot, moved, real];
   const name = names.find((candidate) => isPathInside(candidate, path));
   return name === undefined ? [path] : names.map((candidate) => join(candidate, relative(name, path)));
+}
+
+export function movedSharedNames(sharedRoot: string): string[] {
+  return [...new Set(sharedPathNames(sharedRoot, sharedRoot))].filter((name) => name !== sharedRoot);
 }
 
 function mergeFolder(from: string, to: string, recovered: string): void {

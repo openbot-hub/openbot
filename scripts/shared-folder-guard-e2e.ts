@@ -18,6 +18,7 @@ import {
   confinedReadsAllowed,
   confinedWritesAllowed,
   workspaceExcludedFolders,
+  workspaceWritableRoots,
 } from "../src/backend/agent/workspace-sandbox";
 import { SharedFolderGuard } from "../src/backend/shared-folder-guard";
 import { waitFor } from "./wait-for";
@@ -201,6 +202,39 @@ cases.push(
       pc.close();
       pc.assertKept();
       assert.equal(read(join(pc.shared, "Transfers", "t2", "new.png")), "new picture");
+    },
+  ],
+  [
+    "the first start on a new computer also protects the files",
+    async () => {
+      const pc = computer("new", false);
+      rmSync(pc.root, { recursive: true });
+      pc.open();
+      put(join(pc.shared, "report.md"), "user file");
+      pc.installOtherApp();
+      await pc.linkIsBack();
+      pc.setAside();
+      await pc.linkIsBack();
+      pc.succeed();
+      pc.close();
+      assert.equal(read(join(pc.shared, "report.md")), "user file");
+    },
+  ],
+  [
+    "a move while OpenBot runs changes the folders that a limited agent process gets",
+    async () => {
+      const pc = computer("process", false);
+      const agent = { id: "a1", access: "workspace" as const, workspacePath: join(pc.root, "Agents", "a1") };
+      pc.open();
+      assert.deepEqual(workspaceWritableRoots(agent, pc.shared), [agent.workspacePath, pc.shared]);
+      pc.installOtherApp();
+      await pc.linkIsBack();
+      pc.close();
+      assert.deepEqual(workspaceWritableRoots(agent, pc.shared), [
+        agent.workspacePath,
+        pc.shared,
+        join(pc.root, MOVED),
+      ]);
     },
   ],
   [

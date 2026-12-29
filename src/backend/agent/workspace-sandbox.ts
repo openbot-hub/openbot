@@ -7,7 +7,7 @@ import { Effect, Schema } from "effect";
 import { addedFolderAccess, addedFolderRealPath, onStalledFolder } from "../added-folder-state";
 import { isMissingFileError } from "../file-errors";
 import { folderRealPaths, insideFoldersOnDisk, isPathInside, resolveExisting } from "../path-containment";
-import { sharedPathNames } from "../shared-folder-guard";
+import { movedSharedNames, sharedPathNames } from "../shared-folder-guard";
 
 type SandboxedAgent = Pick<AgentSummary, "id" | "access" | "additionalFolders" | "provider" | "workspacePath">;
 
@@ -80,7 +80,7 @@ export function workspaceWritableRoots(
   agent: Pick<AgentSummary, "id" | "additionalFolders" | "workspacePath">,
   sharedRoot: string,
 ) {
-  return [agent.workspacePath, sharedRoot, ...existingAgentFolders(agent)];
+  return [agent.workspacePath, sharedRoot, ...existingAgentFolders(agent), ...movedSharedNames(sharedRoot)];
 }
 
 export function workspaceExcludedFolders(agent: Pick<AgentSummary, "access" | "excludedFolders">): string[] {
