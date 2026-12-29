@@ -1,4 +1,15 @@
 import type { CreditsState } from "@openbot/contracts/credits";
+import "./settings-mobile-connect.css";
+import "@openbot/ui/features/settings/profile.css";
+import "@openbot/ui/features/marketplace/marketplace.css";
+import "@openbot/ui/features/settings/logo-color-picker.css";
+import "@openbot/ui/features/settings/sound-choice-select.css";
+import "@openbot/ui/features/settings/agent-voices.css";
+import "@openbot/ui/features/settings/talk-key-recorder.css";
+import "@openbot/ui/features/settings/keyboard-shortcuts.css";
+import "@openbot/ui/features/settings/notification-matrix.css";
+import "@openbot/ui/features/settings/notification-rules.css";
+import "@openbot/ui/features/referral/referral.css";
 import type {
   AccountSession,
   AppInfo,

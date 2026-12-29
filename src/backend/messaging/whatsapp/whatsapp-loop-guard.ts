@@ -84,6 +84,7 @@ function openBotPosts() {
       "status.messaging.whatsappNoAgent",
       "status.messaging.whatsappOtherOpenBot",
       "status.messaging.whatsappPaused",
+      "status.messaging.approvalTooLong",
     ] as const)
       posts.add(whatsAppText(t(key)));
     posts.add(t("status.messaging.whatsappWelcomeOwn"));
@@ -108,6 +109,7 @@ function openBotPosts() {
       }
     menus.add(`\n\n${t("status.messaging.whatsappStopMenu")}`);
     menus.add(`\n\n${t("status.messaging.whatsappApprovalMenu")}`);
+    menus.add(`\n\n${t("status.messaging.whatsappDenyMenu")}`);
   }
   return { posts, menus: [...menus], named };
 }

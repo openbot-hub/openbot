@@ -452,6 +452,7 @@ export const createPiMcpExtension = Effect.fn("PiMcp.createExtension")(function*
         args: server.args,
         env: { ...relay.environment, ...server.env },
         cwd: server.cwd ?? relay.cwd,
+        advertisePageTool: true,
       });
       relays.push(started);
       return {

@@ -28,6 +28,7 @@ import {
   type McpToolArguments,
   type McpToolCallResult,
 } from "./mcp-probe";
+import { McpResultPages, pageReadMessage, withBoundedTools } from "./mcp-result-pages";
 import { withResultAsText } from "./mcp-result-text";
 import {
   announceListChanges,
@@ -61,6 +62,7 @@ export interface StdioMcpLaunch {
   lateStartLimitMs?: number;
   launchProcess?: ProcessLaunch | undefined;
   resultsAsText?: true | undefined;
+  advertisePageTool?: true | undefined;
 }
 
 export interface McpRelayAddress {
@@ -98,6 +100,7 @@ interface ServerOutput {
   transport: StreamableHTTPServerTransport | null;
   pending: Set<RequestId>;
   listing: Map<RequestId, { method: string; firstPage: boolean }>;
+  toolCalls: Set<RequestId>;
   served: Map<string, LearnedAnswer>;
   own: Map<RequestId, OwnAnswer>;
   handshake: Handshake | null;
@@ -107,6 +110,8 @@ interface ServerOutput {
   learner: ServerLearner | null;
   keepSession: (() => boolean) | null;
   refusedRequest: boolean;
+  pages: McpResultPages;
+  scope: string;
 }
 
 interface ClientSession {
@@ -156,6 +161,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
   const endedStreams = new WeakSet<StreamableHTTPServerTransport>();
   const children = new Set<ServerProcess>();
   const running: RunningServer[] = [];
+  const pages = new McpResultPages();
   let starting: RunningServer | null = null;
   let connectedBefore = false;
   let closing = false;
@@ -213,8 +219,8 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
     });
   };
 
-  const addServer = (transport: StreamableHTTPServerTransport | null, standby: Standby | null) => {
-    const output = serverOutput(transport, standby !== null);
+  const addServer = (transport: StreamableHTTPServerTransport | null, standby: Standby | null, scope: string) => {
+    const output = serverOutput(transport, standby !== null, pages, scope);
     const entry: RunningServer = {
       server: null,
       standby,
@@ -300,7 +306,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
   const standByAgain = (entry: RunningServer, session: ServedSession) => {
     const { output, server } = entry;
     void refusePending(output);
-    entry.output = serverOutput(output.transport, true);
+    entry.output = serverOutput(output.transport, true, pages, output.scope);
     output.transport = null;
     entry.server = null;
     entry.session = session;
@@ -316,18 +322,27 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
     return true;
   };
 
-  const standBy = (transport: StreamableHTTPServerTransport, initialize: JSONRPCRequest, key: string) => {
+  const standBy = (
+    transport: StreamableHTTPServerTransport,
+    initialize: JSONRPCRequest,
+    key: string,
+    scope: string,
+  ) => {
     const result = connectedBefore ? null : learnedInitialize(key);
     connectedBefore = true;
     if (!result) return null;
-    const entry = addServer(transport, {
-      key,
-      initialize,
-      started: result,
-      served: new Map(),
-      queue: [],
-      waking: false,
-    });
+    const entry = addServer(
+      transport,
+      {
+        key,
+        initialize,
+        started: result,
+        served: new Map(),
+        queue: [],
+        waking: false,
+      },
+      scope,
+    );
     void transport.send({ jsonrpc: "2.0", id: initialize.id, result }).catch(() => undefined);
     return entry;
   };
@@ -414,10 +429,16 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
     if (isJSONRPCRequest(message)) {
       const answer = learnedAnswer(standby, message);
       if (answer) {
-        void entry.output.transport?.send({ jsonrpc: "2.0", id: message.id, ...answer }).catch(() => undefined);
+        const reply = { jsonrpc: "2.0" as const, id: message.id, ...answer };
+        const sent =
+          message.method === "tools/list"
+            ? withBoundedTools(reply, launch.advertisePageTool === true && isFirstPage(message))
+            : reply;
+        void entry.output.transport?.send(sent).catch(() => undefined);
         return;
       }
       entry.output.pending.add(message.id);
+      if (message.method === "tools/call") entry.output.toolCalls.add(message.id);
       submit(entry, message, message.id);
       return;
     }
@@ -475,6 +496,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
     let live: RunningServer | null = null;
     let abandoned = false;
     let closed = false;
+    const scope = randomBytes(12).toString("hex");
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => randomBytes(16).toString("hex"),
       onsessioninitialized: (id) => {
@@ -483,15 +505,25 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
     });
     transports.add(transport);
     transport.onmessage = (message) => {
+      const pageRead = pageReadMessage(message);
+      if (pageRead) {
+        void transport
+          .send({ jsonrpc: "2.0", id: pageRead.id, result: pages.read(pageRead.cursor, scope) })
+          .catch(() => undefined);
+        return;
+      }
       const initialize = isJSONRPCRequest(message) && message.method === "initialize" ? message : null;
       const key = initialize ? learnedServerKey(launch, initialize) : null;
       if (!live && initialize && key !== null) {
-        live = adoptStartingServer(transport, initialize, key) ?? standBy(transport, initialize, key);
-        if (live) return;
+        live = adoptStartingServer(transport, initialize, key) ?? standBy(transport, initialize, key, scope);
+        if (live) {
+          live.output.scope = scope;
+          return;
+        }
       }
       if (live?.standby) return receiveInStandby(live, live.standby, message);
       if (!live) {
-        const entry = addServer(transport, null);
+        const entry = addServer(transport, null, scope);
         if (initialize && key !== null) entry.session = { key, initialize, started: null };
         launchServer(entry, key);
         live = entry;
@@ -499,6 +531,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
       const output = live.output;
       if (isJSONRPCRequest(message)) {
         output.pending.add(message.id);
+        if (message.method === "tools/call") output.toolCalls.add(message.id);
         if (listChangeOf(message.method))
           output.listing.set(message.id, { method: message.method, firstPage: isFirstPage(message) });
       }
@@ -524,6 +557,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
     };
     transport.onclose = () => {
       closed = true;
+      pages.clear(scope);
       transports.delete(transport);
       stayInSession(transport);
       if (transport.sessionId) sessions.delete(transport.sessionId);
@@ -621,7 +655,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
     Effect.suspend(() => {
       const kept = running.find(({ standby }) => standby !== null);
       const standby: Standby = { ...session, queue: [], waking: false };
-      const entry = kept ?? addServer(null, standby);
+      const entry = kept ?? addServer(null, standby, randomBytes(12).toString("hex"));
       entry.session = session;
       entry.standby = standby;
       asleep = !kept;
@@ -678,6 +712,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
 
   const stop = () => {
     closing = true;
+    pages.clearAll();
     for (const transport of [...leaveTimers.keys()]) stayInSession(transport);
     return stopServers();
   };
@@ -734,11 +769,17 @@ export function startKeptStdioMcpRelay(launch: StdioMcpLaunch, address: McpRelay
   };
 }
 
-function serverOutput(transport: StreamableHTTPServerTransport | null, startSettled: boolean): ServerOutput {
+function serverOutput(
+  transport: StreamableHTTPServerTransport | null,
+  startSettled: boolean,
+  pages: McpResultPages,
+  scope: string,
+): ServerOutput {
   return {
     transport,
     pending: new Set(),
     listing: new Map(),
+    toolCalls: new Set(),
     served: new Map(),
     own: new Map(),
     handshake: null,
@@ -748,6 +789,8 @@ function serverOutput(transport: StreamableHTTPServerTransport | null, startSett
     learner: null,
     keepSession: null,
     refusedRequest: false,
+    pages,
+    scope,
   };
 }
 
@@ -855,6 +898,9 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ServerProces
       }
       if (!message) break;
       output.learner?.received(message);
+      let isToolsList = false;
+      let isFirstToolsPage = false;
+      let isToolCall = false;
       if ((isJSONRPCResultResponse(message) || isJSONRPCErrorResponse(message)) && message.id !== undefined) {
         const ownAnswer = output.own.get(message.id);
         if (ownAnswer) {
@@ -862,8 +908,13 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ServerProces
           continue;
         }
         output.pending.delete(message.id);
+        isToolCall = output.toolCalls.delete(message.id);
         const listed = output.listing.get(message.id);
-        if (listed && output.listing.delete(message.id)) keepPage(output, listed, answerBody(message));
+        if (listed && output.listing.delete(message.id)) {
+          keepPage(output, listed, answerBody(message));
+          isToolsList = listed.method === "tools/list";
+          isFirstToolsPage = isToolsList && listed.firstPage;
+        }
         const handshake = output.handshake;
         if (handshake && !handshake.answer && message.id === handshake.request) {
           handshake.answer =
@@ -880,7 +931,13 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ServerProces
         child.stdin.write(serializeMessage({ jsonrpc: "2.0", id: message.id, error }));
         continue;
       }
-      const relayed = launch.resultsAsText ? withResultAsText(message) : message;
+      const asText = launch.resultsAsText ? withResultAsText(message) : message;
+      const withTools = isToolsList
+        ? withBoundedTools(asText, launch.advertisePageTool === true && isFirstToolsPage)
+        : asText;
+      const relayed = isToolCall
+        ? output.pages.boundMessage(withTools, output.scope, launch.advertisePageTool === true)
+        : withTools;
       void output.transport?.send(relayed).catch(() => undefined);
     }
   });

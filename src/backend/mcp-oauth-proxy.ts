@@ -11,7 +11,7 @@ import type { GoogleAppsStopEvent } from "@openbot/contracts/google-apps-stop-ev
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, registerSecretValue, toLogValue } from "@openbot/logging";
+import { createOpenBotLogger, redactPostText, registerSecretValue, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
 import { runCauseEffect } from "./effect-boundary";
 import { isGooglePolicyRefusal, type McpToolMeter } from "./google-mcp-usage";
@@ -47,6 +47,19 @@ import { McpOperationError, mcpCall, mcpSync } from "./mcp-effects";
 import { type IdleLimit, isNoAnswerInTime, NoAnswerInTime, unansweredResponse, withIdleLimit } from "./mcp-idle-limit";
 import type { McpScopeRefusal } from "./mcp-oauth-provider";
 import { RequestEdges, refuseLargeRequest } from "./mcp-request-body";
+import {
+  asksForToolsList,
+  boundedAnswerRewriter,
+  chainRewriters,
+  firstToolsListIds,
+  hasFirstToolsListId,
+  MAX_PENDING_MCP_RESULT_BYTES,
+  McpResultPages,
+  pageReadRequest,
+  tooLargeMcpResult,
+  toolCallOverflowTarget,
+  withBoundedTools,
+} from "./mcp-result-pages";
 import { withResultAsText } from "./mcp-result-text";
 import { handleMicrosoftGraphMcpRequest } from "./microsoft-graph-mcp";
 import { withoutHeaderLimit } from "./without-header-limit";
@@ -161,6 +174,7 @@ export class McpOAuthProxy {
   #secret: string | null = null;
   readonly #failedStarts = new Map<string, boolean>();
   readonly #attempts = new Map<string, number>();
+  readonly #pages = new McpResultPages();
   #bufferedBytes = 0;
 
   constructor(options: McpOAuthProxyOptions) {
@@ -202,6 +216,7 @@ export class McpOAuthProxy {
     this.#secret = null;
     this.#failedStarts.clear();
     this.#attempts.clear();
+    this.#pages.clearAll();
     if (!server) return;
     yield* Effect.callback<void>((resume) => {
       server.close(() => resume(Effect.void));
@@ -388,6 +403,18 @@ export class McpOAuthProxy {
         : sourceText("error.backend.mcpOAuthSignInNeeded");
       return refuseRequests(response, method, held.body, message);
     }
+    const scope = agentKey ? `${route}/${agentKey}` : null;
+    if (scope !== null && method === "POST") {
+      const pageRead = pageReadRequest(held.body);
+      if (pageRead) {
+        this.#sent(held);
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(
+          JSON.stringify({ jsonrpc: "2.0", id: pageRead.id, result: this.#pages.read(pageRead.cursor, scope) }),
+        );
+        return;
+      }
+    }
     const client = this.#options.client;
     if (client)
       yield* mcpSync(() => {
@@ -473,19 +500,45 @@ export class McpOAuthProxy {
     }
     const refusedCallId =
       googleServer(target.url) && answersInBody(upstream.status) ? singleToolCallId(held.body) : null;
+    const listsTools = scope !== null && method === "POST" && asksForToolsList(held.body);
+    const firstToolsPages = listsTools ? firstToolsListIds(held.body) : null;
+    const callsTool = scope !== null && (method === "GET" || toolCallNames(held.body).length > 0);
+    const overflow = callsTool ? toolCallOverflowTarget(held.body) : null;
     if (call) held.body = null;
     else this.#sent(held);
     const approval =
       call && agentKey ? { call, origin: callOrigin(call), agentKey, target, token, controller, startedAt } : null;
-    const rewriter = explainsRefusals
+    const refusalRewriter = explainsRefusals
       ? approvalRefusalRewriter(
           upstream.headers.get("content-type"),
           target.url,
           sourceText("error.backend.mcpApprovalUnavailable"),
         )
       : null;
+    const resultRewriter =
+      scope !== null && (listsTools || callsTool)
+        ? boundedAnswerRewriter(
+            upstream.headers.get("content-type"),
+            (message) => {
+              const listed = listsTools
+                ? withBoundedTools(message, firstToolsPages !== null && hasFirstToolsListId(message, firstToolsPages))
+                : message;
+              return callsTool ? this.#pages.boundMessage(listed, scope) : listed;
+            },
+            overflow,
+          )
+        : null;
+    const rewriter = chainRewriters(refusalRewriter, resultRewriter);
     if (refusedCallId !== null)
-      return yield* this.#relayRefusedCall(upstream, refusedCallId, response, controller, approval, rewriter);
+      return yield* this.#relayRefusedCall(
+        upstream,
+        refusedCallId,
+        response,
+        controller,
+        approval,
+        refusalRewriter,
+        scope,
+      );
     response.writeHead(upstream.status, forwardedHeaders(upstream));
     response.flushHeaders();
     start.answered = upstream.ok;
@@ -495,8 +548,8 @@ export class McpOAuthProxy {
     }
     const stream = upstream.body;
     if (approval && upstream.ok)
-      return yield* this.#relayToolCall(stream, upstream.headers.get("content-type"), response, approval);
-    yield* mcpCall(() => pipeBody(stream, response, controller.signal, upstream.ok ? rewriter : null));
+      return yield* this.#relayToolCall(stream, upstream.headers.get("content-type"), response, approval, scope);
+    yield* mcpCall(() => pipeBody(stream, response, controller.signal, upstream.ok ? rewriter : resultRewriter));
   });
 
   readonly #relayRefusedCall = Effect.fn("McpOAuthProxy.relayRefusedCall")(function* (
@@ -507,6 +560,7 @@ export class McpOAuthProxy {
     controller: AbortController,
     approval: ApprovalContext | null,
     rewriter: ApprovalRefusalRewriter | null,
+    scope: string | null,
   ): Effect.fn.Return<void, McpOperationError> {
     const headers = forwardedHeaders(upstream);
     const stream = upstream.body;
@@ -526,6 +580,12 @@ export class McpOAuthProxy {
     }
     const body = Buffer.concat(chunks);
     if (bytes > MAX_ANSWER_BYTES) {
+      if (scope !== null && id !== null) {
+        yield* mcpCall(() => reader.cancel()).pipe(Effect.catch(() => Effect.void));
+        response.writeHead(200, { ...headers, "content-type": "application/json" });
+        response.end(JSON.stringify({ jsonrpc: "2.0", id, result: tooLargeMcpResult(true) }));
+        return;
+      }
       response.writeHead(upstream.status, headers);
       yield* mcpCall(() => writeOut(response, body, controller.signal));
       return yield* mcpCall(() => pipeBody(stream, response, controller.signal, null, reader));
@@ -545,8 +605,10 @@ export class McpOAuthProxy {
       status: upstream.status,
     });
     const resolved = approval ? yield* this.#approved(approval, answer) : null;
+    const final = resolved ?? answer;
+    const bounded = scope !== null ? this.#pages.boundMessage(final, scope) : final;
     response.writeHead(200, { ...headers, "content-type": "application/json" });
-    response.end(JSON.stringify(resolved ?? answer));
+    response.end(JSON.stringify(bounded));
   });
 
   readonly #forward = Effect.fn("McpOAuthProxy.forward")(function* (
@@ -605,6 +667,7 @@ export class McpOAuthProxy {
     contentType: string | null,
     response: ServerResponse,
     approval: ApprovalContext,
+    scope: string | null,
   ): Effect.fn.Return<void, McpOperationError> {
     const reader = stream.getReader();
     const decoder = new TextDecoder();
@@ -623,6 +686,11 @@ export class McpOAuthProxy {
             bytes += value.byteLength;
           }
           if (bytes > MAX_ANSWER_BYTES) {
+            if (scope !== null && approval.call.id !== null) {
+              yield* write(JSON.stringify({ jsonrpc: "2.0", id: approval.call.id, result: tooLargeMcpResult() }));
+              response.end();
+              return;
+            }
             yield* write(Buffer.concat(chunks));
             yield* mcpCall(() => pipeBody(stream, response, approval.controller.signal, null, reader));
             return;
@@ -631,27 +699,51 @@ export class McpOAuthProxy {
           const body = Buffer.concat(chunks);
           const answer = answerFor(body.toString("utf8"), contentType, approval.call.id);
           const resolved = answer ? yield* this.#approved(approval, answer) : null;
-          yield* write(resolved ? JSON.stringify(resolved) : body);
+          const final = resolved ?? answer;
+          const bounded = final && scope !== null ? this.#pages.boundMessage(final, scope) : final;
+          yield* write(bounded ? JSON.stringify(bounded) : body);
           response.end();
           return;
         }
         pending += done ? decoder.decode() : decoder.decode(value, { stream: true });
+        if (scope !== null && Buffer.byteLength(pending) > MAX_PENDING_MCP_RESULT_BYTES && !EVENT_END.test(pending)) {
+          yield* write(
+            `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: approval.call.id, result: tooLargeMcpResult() })}\n\n`,
+          );
+          response.end();
+          return;
+        }
+        const handleEvent = (event: string, separator: string) =>
+          Effect.gen({ self: this }, function* () {
+            const payload = eventPayload(event);
+            const answer = payload === null ? null : parsedResponse(payload, approval.call.id);
+            const resolved = answer ? yield* this.#approved(approval, answer) : null;
+            if (resolved) {
+              const bounded = scope !== null ? this.#pages.boundMessage(resolved, scope) : resolved;
+              yield* write(`event: message\ndata: ${JSON.stringify(bounded)}\n\n`);
+              response.end();
+              return true;
+            }
+            if (answer && scope !== null) {
+              const bounded = this.#pages.boundMessage(answer, scope);
+              if (bounded !== answer) {
+                yield* write(`event: message\ndata: ${JSON.stringify(bounded)}${separator || "\n\n"}`);
+                return false;
+              }
+            }
+            yield* write((scope !== null ? redactPostText(event) : event) + separator);
+            return false;
+          });
         for (let match = EVENT_END.exec(pending); match; match = EVENT_END.exec(pending)) {
           const event = pending.slice(0, match.index);
           const separator = match[0];
           pending = pending.slice(match.index + separator.length);
-          const payload = eventPayload(event);
-          const answer = payload === null ? null : parsedResponse(payload, approval.call.id);
-          const resolved = answer ? yield* this.#approved(approval, answer) : null;
-          if (resolved) {
-            yield* write(`event: message\ndata: ${JSON.stringify(resolved)}\n\n`);
-            response.end();
-            return;
-          }
-          yield* write(event + separator);
+          if (yield* handleEvent(event, separator)) return;
         }
         if (done) {
-          yield* write(pending);
+          if (pending.length > 0) {
+            if (yield* handleEvent(pending, "")) return;
+          }
           response.end();
           return;
         }

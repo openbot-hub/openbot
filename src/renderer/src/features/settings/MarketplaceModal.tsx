@@ -6,6 +6,10 @@ import { ConfirmDialog } from "@openbot/ui";
 import { connectorNeedsAgent } from "@openbot/ui/features/connectors/ConnectorDetailPanel";
 import { AgentUpdateDialog } from "@openbot/ui/features/marketplace/AgentUpdateDialog";
 import { Marketplace } from "@openbot/ui/features/marketplace/Marketplace";
+import "@openbot/ui/features/settings/github-connector.css";
+import "@openbot/ui/features/settings/onepassword-connector.css";
+import "../servers/server-mcp.css";
+import "@openbot/ui/features/marketplace/marketplace.css";
 import type { MarketplaceApp } from "@openbot/ui/features/marketplace/marketplace-model";
 import {
   connectorOpensSetup,

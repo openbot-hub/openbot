@@ -1028,7 +1028,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #tasksToRelease = new Map<string, string>();
   readonly #warmGenerations = new WarmGenerations({
     ownerFor: (provider) => this.#providers.currentClient(provider),
-    createClient: (provider) => this.#providers.createProfileClient(provider),
+    createClient: (provider, accountId) => this.#providers.createProfileClient(provider, accountId),
     profileClients: this.#profileClients,
   });
   #scope = Scope.makeUnsafe();
@@ -1538,10 +1538,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#memoryReview = new MemoryReview({
       memories: this.#memories,
       profileClients: this.#profileClients,
+      warmGenerations: this.#warmGenerations,
       listAgents: () => this.listAgents(),
       models: (agent) =>
         this.#providers.prepareBackgroundProfile(agent.provider).pipe(Effect.map(() => this.agentModels(agent))),
-      createProfileClient: (agent) => this.#providers.createProfileClient(agent.provider, agent.providerAccountId),
       usageObserver: (agent, model) =>
         sideSessionUsageObserver("memory-review", this.#store.database.usage, agent.id, agent.provider, model.id),
       chat: (agentId, sideThreadId) => {
@@ -1592,9 +1592,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     const followUpModel: FollowUpModel = {
       profileClients: this.#profileClients,
+      warmGenerations: this.#warmGenerations,
       models: (agent) =>
         this.#providers.prepareBackgroundProfile(agent.provider).pipe(Effect.map(() => this.agentModels(agent))),
-      createProfileClient: (agent) => this.#providers.createProfileClient(agent.provider, agent.providerAccountId),
       usageObserver: (agent, model, sessionId) =>
         sideSessionUsageObserver("follow-up", store.database.usage, agent.id, agent.provider, model.id, sessionId),
       redact: (text) => this.#mcp.redact(text),
@@ -2102,9 +2102,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
         onProviderHeld: (provider) => this.#emitProviderQueues(provider),
         onSignInRecheckEnded: () => this.#retryHeldMoves(),
+        onAccountStopped: (provider, accountId) => this.#warmGenerations.stopAccount(provider, accountId),
         onAccountSignedIn: (provider, accountId) =>
-          this.#usageLimits.signedIn(provider, accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? null : accountId),
-        onAccountsChanged: () => this.#retryHeldMoves(),
+          this.#warmGenerations
+            .stopAccount(provider, accountId)
+            .pipe(
+              Effect.andThen(
+                this.#usageLimits.signedIn(provider, accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? null : accountId),
+              ),
+            ),
+        onAccountsChanged: () => {
+          Effect.runFork(this.#warmGenerations.stopIdle().pipe(Effect.forkIn(this.#scope)));
+          this.#retryHeldMoves();
+        },
         signedOutText: (agent) => this.#builderClaudeKeyText(agent) ?? this.#poolSignInText(agent),
         onProvidersUnready: () => this.#refreshHeldAgents(),
       },
@@ -5598,18 +5608,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       Effect.repeat({ until: (ready) => ready, schedule: Schedule.spaced(FINISH_CHECK_ABORT_POLL) }),
     );
     if (this.#stopping || !stillWanted()) return null;
-    const client = yield* Effect.try(() =>
-      this.#providers.createProfileClient(agent.provider, agent.providerAccountId),
-    );
-    const answer = yield* this.#profileClients.run(client, (cancelled) =>
-      generateTextWithoutTools(
-        client,
-        withBackgroundEffort(model),
-        prompt,
-        cancelled,
-        sideSessionUsageObserver(kind, this.#store.database.usage, agent.id, agent.provider, model.id),
-      ),
-    );
+    const answer = yield* this.#warmGenerations.generateWith(agent.provider, withBackgroundEffort(model), prompt, {
+      accountId: agent.providerAccountId,
+      cancelled: () => this.#stopping || !stillWanted(),
+      hooks: sideSessionUsageObserver(kind, this.#store.database.usage, agent.id, agent.provider, model.id),
+      promptCache: true,
+    });
     const json = yield* Effect.try(() => extractJsonObject(answer));
     return { json, modelId: model.id };
   }).bind(this);

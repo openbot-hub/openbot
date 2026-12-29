@@ -18,6 +18,11 @@ import { Spinner } from "@openbot/ui";
 import { providerAvailability, providerTurnedOff } from "@openbot/ui/components/provider-model-options";
 import { WorkflowCanvas } from "@openbot/ui/features/workflows/WorkflowCanvas";
 import { WorkflowOpenFailed } from "@openbot/ui/features/workflows/WorkflowOpenFailed";
+import "@openbot/ui/features/agent-dock/agent-dock.css";
+import "@openbot/ui/features/workflows/workflow-nodes.css";
+import "@openbot/ui/features/workflows/workflows.css";
+import "./workflow-builder.css";
+import "@openbot/ui/features/settings/github-connector.css";
 import type { WorkflowAgentProgress } from "@openbot/ui/features/workflows/workflow-board";
 import {
   WORKFLOW_FEATURES_V1,

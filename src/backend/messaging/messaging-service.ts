@@ -94,6 +94,7 @@ import {
   type IngressFailure,
   type IngressState,
   type MessageBody,
+  type MessageButton,
   type MessageTarget,
   type MessagingAdapter,
   type MessagingAdapterError,
@@ -226,8 +227,11 @@ interface PendingApproval {
   target: MessageTarget;
   messageId: string | null;
   allowedUserId: string | null;
+  heading: string;
+  detail: string;
   text: string;
   answered: boolean;
+  acceptable: boolean;
   accept: string;
   decline: string;
   posting: boolean;
@@ -236,6 +240,7 @@ interface PendingApproval {
 
 const FATAL_STATES = new Set<MessagingConnectionState>(["invalid_token", "removed"]);
 const APPROVAL_TEXT_LIMIT = 2_500;
+const APPROVAL_OUTCOME_ROOM = 100;
 const PROGRESS_TEXT_LIMIT = 1_000;
 const LIVE_STATES = new Set<MessagingConnectionState>(["connecting", "connected", "reconnecting", "rate_limited"]);
 const STARTING_STATES = new Set<MessagingConnectionState>(["connecting", "reconnecting", "rate_limited"]);
@@ -252,6 +257,7 @@ const FILE_LINKS_DEADLINE_MS = 60_000;
 const DOWNLOAD_DEADLINE_MS = 15 * 60_000;
 const STOP_WAIT_FOR_VOICE_NOTE = "3 seconds";
 const MENTION_MARKERS = /[\uE000-\uE001]/g;
+const FENCE_BACKTICKS = /`(?=``)/g;
 const RESULT_REPORT = /^\s*[*_]*Status:?[*_]*:?\s*(?:done|partial|blocked)\b/i;
 const PROVIDER_WARNING_LINE = /^\s*⚠/;
 const SILENCE_NOTE_LIMIT = 160;
@@ -3105,16 +3111,13 @@ export class MessagingService {
         : approval.kind === "file-change"
           ? t("status.messaging.approvalFileChange")
           : t("status.messaging.approvalPermissions");
-    const detail = redactText([approval.command, approval.cwd, approval.reason].filter(Boolean).join("\n"))
+    const detail = redactText([approval.reason, approval.command, approval.cwd].filter(Boolean).join("\n"))
       .replace(MENTION_MARKERS, "")
-      .slice(0, APPROVAL_TEXT_LIMIT);
-    const text = [
-      teammate ? t("status.messaging.approvalTitleTeammate", { agent: teammate }) : t("status.messaging.approvalTitle"),
-      `**${kind}**`,
-      detail ? `\`\`\`\n${detail}\n\`\`\`` : "",
-    ]
-      .filter(Boolean)
-      .join("\n");
+      .replace(FENCE_BACKTICKS, "`\u2060");
+    const title = teammate
+      ? t("status.messaging.approvalTitleTeammate", { agent: teammate })
+      : t("status.messaging.approvalTitle");
+    const heading = `${title}\n**${kind}**`;
     const accept = token();
     const decline = token();
     const pending: PendingApproval = {
@@ -3123,8 +3126,11 @@ export class MessagingService {
       target,
       messageId: null,
       allowedUserId: origin?.authorId ?? null,
-      text,
+      heading,
+      detail,
+      text: heading,
       answered: false,
+      acceptable: false,
       accept,
       decline,
       posting: false,
@@ -3142,38 +3148,23 @@ export class MessagingService {
     pending: PendingApproval,
   ) {
     pending.posting = true;
-    yield* live.adapter
-      .post(pending.target, {
-        text: pending.text,
-        buttons: [
-          {
-            action: "accept",
-            label: this.#translateFor(pending.connectionId)("status.messaging.approve"),
-            token: pending.accept,
-            style: "primary",
-          },
-          {
-            action: "decline",
-            label: this.#translateFor(pending.connectionId)("status.messaging.deny"),
-            token: pending.decline,
-            style: "danger",
-          },
-        ],
-      })
-      .pipe(
-        toMessagingOperationFailed,
-        Effect.tap((messageId) =>
-          Effect.sync(() => {
-            pending.messageId = messageId;
-          }),
-        ),
-        Effect.tapError(() => Effect.sync(() => this.#settleLater(pending.connectionId))),
-        Effect.ensuring(
-          Effect.sync(() => {
-            pending.posting = false;
-          }),
-        ),
-      );
+    const body = approvalBody(live.adapter, pending, this.#translateFor(pending.connectionId));
+    pending.text = body.text;
+    pending.acceptable = body.buttons.some((button) => button.action === "accept");
+    yield* live.adapter.post(pending.target, body).pipe(
+      toMessagingOperationFailed,
+      Effect.tap((messageId) =>
+        Effect.sync(() => {
+          pending.messageId = messageId;
+        }),
+      ),
+      Effect.tapError(() => Effect.sync(() => this.#settleLater(pending.connectionId))),
+      Effect.ensuring(
+        Effect.sync(() => {
+          pending.posting = false;
+        }),
+      ),
+    );
     if (pending.resolved) yield* this.#showAnsweredOnHost(pending);
   });
 
@@ -3249,6 +3240,12 @@ export class MessagingService {
             : t("status.messaging.hostOnly"),
           action.replyHandle,
         )
+        .pipe(toMessagingOperationFailed);
+      return;
+    }
+    if (action.decision === "accept" && !pending.acceptable) {
+      yield* adapter
+        .postPrivate(action.target, action.actorId, t("status.messaging.approvalTooLong"), action.replyHandle)
         .pipe(toMessagingOperationFailed);
       return;
     }
@@ -3440,6 +3437,40 @@ interface SkippedReasons {
 interface PostFileUpload {
   skipped: string[];
   reasons: SkippedReasons;
+}
+
+function approvalBody(
+  adapter: MessagingAdapter,
+  pending: PendingApproval,
+  t: ReturnType<typeof sourceTranslateFor>,
+): MessageBody & { buttons: MessageButton[] } {
+  const { heading, detail } = pending;
+  const accept: MessageButton = {
+    action: "accept",
+    label: t("status.messaging.approve"),
+    token: pending.accept,
+    style: "primary",
+  };
+  const decline: MessageButton = {
+    action: "decline",
+    label: t("status.messaging.deny"),
+    token: pending.decline,
+    style: "danger",
+  };
+  const fits = (body: MessageBody) =>
+    adapter.fits({ ...body, text: `${body.text}\n${" ".repeat(APPROVAL_OUTCOME_ROOM)}` });
+  const whole = {
+    text: detail ? `${heading}\n\`\`\`\n${detail}\n\`\`\`` : heading,
+    buttons: [accept, decline],
+  };
+  if (detail.length <= APPROVAL_TEXT_LIMIT && fits(whole)) return whole;
+  const cut = (length: number) => ({
+    text: `${heading}\n\`\`\`\n${cutText(detail, length)}…\n\`\`\`\n${t("status.messaging.approvalTooLong")}`,
+    buttons: [decline],
+  });
+  let length = Math.min(detail.length, APPROVAL_TEXT_LIMIT);
+  while (length > 0 && !fits(cut(length))) length = Math.floor(length * 0.9);
+  return cut(length);
 }
 
 const filesOverLimit = Effect.fnUntraced(function* (adapter: MessagingAdapter, files: MessagingAnswerFile[]) {
