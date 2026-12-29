@@ -1604,11 +1604,11 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           nodeId: string,
           latest: ReadonlyMap<string, StoredWorkflowStep>,
         ): ReadonlyMap<string, StoredWorkflowStep> => {
-          const node = graph.nodes.find((candidate) => candidate.id === nodeId);
-          const far = new Set(node ? workflowFarTriggersRead(graph, node) : []);
+          const sources = workflowAnswerSources(graph, nodeId);
+          const far = new Set(sources.flatMap((source) => (source.far ? [source.node.id] : [])));
           if (far.size === 0) return latest;
           const read = new Set([
-            ...workflowAnswerSources(graph, nodeId).flatMap((source) => (source.far ? [] : [source.node.id])),
+            ...sources.flatMap((source) => (source.far ? [] : [source.node.id])),
             ...graph.edges.flatMap((edge) => (edge.to === nodeId ? [edge.from] : [])),
           ]);
           const answers = [...read].flatMap((id) => latest.get(id) ?? []).filter((step) => step.status === "done");
@@ -2967,7 +2967,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                     status: "running",
                     input:
                       node.kind === "agent" ||
-                      (node.kind === "output" && workflowFarTriggersRead(graph, node).length > 0)
+                      (node.kind === "output" &&
+                        [node, ranNode].some((item) => item && workflowFarTriggersRead(graph, item).length > 0))
                         ? stepInput(node, failed.workflowId, soloInputs(graph, failed.nodeId, latest), graph, latest)
                         : failed.input,
                     ...stepRecord(graph, node, latest),

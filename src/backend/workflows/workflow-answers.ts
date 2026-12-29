@@ -122,9 +122,7 @@ export function stepAnswerGap(
     return { kind: "setup", names: [...new Set(problems.map(workflowAnswerProblemName))].join(", ") };
   const used = workflowNodeAnswerNames(node);
   if (used.length === 0) return null;
-  const empty = emptyFarFields(sources, latest, stepAnswer(graph, node.id, latest)).filter((name) =>
-    used.includes(name),
-  );
+  const empty = emptyFarFields(sources, latest).filter((name) => used.includes(name));
   if (empty.length > 0) return { kind: "setup", names: empty.join(", ") };
   const lost = used.filter((name) => {
     const giving = sources.flatMap((source) => {
@@ -143,14 +141,18 @@ export function stepAnswerGap(
 function emptyFarFields(
   sources: readonly WorkflowAnswerSource[],
   latest: ReadonlyMap<string, StoredWorkflowStep>,
-  answer: WorkflowAnswer,
 ): string[] {
   const far = sources.filter((source) => source.far);
   const given = new Set(
-    far
-      .filter((source) => latest.get(source.node.id)?.status === "done")
-      .flatMap((source) => source.fields.filter((field) => field.optional || Object.hasOwn(answer, field.name)))
-      .map((field) => field.name),
+    far.flatMap((source) => {
+      const step = latest.get(source.node.id);
+      if (step?.status !== "done") return [];
+      const answer = step.output ? givenAnswer(source, step.output) : {};
+      const hasEvent = source.builtIn && Object.keys(answer).length > 0;
+      return source.fields.flatMap((field) =>
+        field.optional || hasEvent || Object.hasOwn(answer, field.name) ? [field.name] : [],
+      );
+    }),
   );
   return [...new Set(far.flatMap((source) => source.fields.map((field) => field.name)))].filter(
     (name) => !given.has(name),

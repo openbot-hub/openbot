@@ -1767,6 +1767,91 @@ try {
     [report.modelPrompts.at(-1), fromNewNote, tellRefused],
   );
 
+  const editMessage = async (workflowId: string, message: string) => {
+    const { revision, graph } = await runCauseEffect(workflows.get(workflowId));
+    const nodes = graph.nodes.map((item) =>
+      item.id === "tell" ? { ...item, fields: { ...item.fields, message } } : item,
+    );
+    const result = await runCauseEffect(
+      workflows.saveGraph({ workflowId, baseRevision: revision, graph: { ...graph, nodes } }),
+    );
+    assert.ok(result.ok);
+  };
+  const retryTell = async (workflowId: string) => {
+    const runId = await lastRun(workflowId);
+    const failedTell = stepOf(await runCauseEffect(workflows.run(runId)), "tell");
+    assert.equal(failedTell?.status, "failed");
+    const notices = report.notices.length;
+    await runCauseEffect(workflows.retryStep({ stepId: failedTell.id, requestId: crypto.randomUUID() }));
+    await runUntil(workflows, runId, ended);
+    return report.notices.slice(notices);
+  };
+  await editMessage(unchangedId, "Only {{passed}}");
+  const removedField = await retryTell(unchangedId);
+  check(
+    "a retry sends the edited message when the edit removes the trigger field",
+    removedField[0] === "Only yes",
+    removedField,
+  );
+  await editMessage(unchangedId, "{{isue}} is {{passed}}");
+  modelReplies = ["A note."];
+  await chainRun(unchangedId, "note", []);
+  await editMessage(unchangedId, "Now {{issue}} is {{passed}}");
+  const mixedRetry = await retryTell(unchangedId);
+  check(
+    "a retry after an edit of the message does not join the answer and the fields of two events",
+    mixedRetry.length === 0,
+    mixedRetry,
+  );
+
+  const typo = await runCauseEffect(
+    workflows.create({
+      title: "Typo",
+      graph: {
+        nodes: [
+          node("start", "trigger", 0, hookTrigger),
+          node("left", "agent", 300, { agentId: AGENT, task: "Check it.", answer: "passed: yes/no" }),
+          node("tell", "output", 600, { target: "notify", message: "{{isue}} is reported" }),
+        ],
+        edges: [
+          { id: "start-left", from: "start", to: "left", type: "text" },
+          { id: "left-tell", from: "left", to: "tell", type: "text" },
+        ],
+        strokes: [],
+      },
+    }),
+  );
+  const typoId = typo.summary.id;
+  await chainRun(typoId, "start", ['{"passed":true}'], ticket);
+  await chainRun(typoId, "tell", []);
+  await editMessage(typoId, "{{issue}} is reported");
+  const correctedRetry = await retryTell(typoId);
+  check(
+    "a retry of a run from a later step uses the corrected message with the trigger fields",
+    correctedRetry[0] === "I-1 is reported",
+    correctedRetry,
+  );
+
+  const mail = { from: "a@example.com", subject: "", text: "Hi", files: false };
+  const noSubject = await runVerdict(
+    verdictGraph({ trigger: "email" }, "[{{subject}}] from {{from}}"),
+    "start",
+    JSON.stringify({ data: mail }),
+    '{"passed":false}',
+  );
+  const noEvent = await runVerdict(
+    verdictGraph({ trigger: "email" }, "[{{subject}}] from {{from}}"),
+    "start",
+    "",
+    '{"passed":false}',
+  );
+  check(
+    "an empty field of a real event is blank, and a run with no event fails the step",
+    noSubject.notices[0] === "Failed: [] from a@example.com" &&
+      stepOf(noEvent.verdict, "bad")?.error === sourceText("error.workflow.answerSetup", { fields: "from, subject" }),
+    [noSubject.notices, stepOf(noEvent.verdict, "bad")],
+  );
+
   const otherChat = await runCauseEffect(
     workflows.create({
       title: "Other chat",

@@ -1536,11 +1536,12 @@ changed, on this computer and on a joined host.
   `not name`. When a typed step is before a step and no connected step gives a name that it uses, the
   name comes from a trigger behind the agent and model steps (`farTriggerSources`): the answer fields
   of a webhook trigger or the built-in fields. A nearer step always wins, and with no typed step before
-  it, `{{...}}` text stays as it is. The step still fails with `answerSetup` when such a required field
-  has no value, or when the trigger of an optional one did not start the run. The
-  step follows the recorded `sources` of the answers that it reads to their trigger steps
-  (`triggerStepsBehind`). It gets the fields only when all of them lead to one event (`isOneEvent`); a run
-  from a later step and "Run one step" can hold answers to different events, and then the step fails. A manual trigger gives no fields.
+  it, `{{...}}` text stays as it is. The step still fails with `answerSetup` when such a
+  required field has no value, or when the trigger of an optional one did not start the run. An empty
+  built-in field of a real event (an email with no subject) is blank text. The step follows the recorded
+  `sources` of the answers that it reads to their trigger steps (`triggerStepsBehind`). It gets the
+  fields only when all of them lead to one event (`isOneEvent`); a run from a later step and "Run one
+  step" can hold answers to different events, and then the step fails. A manual trigger gives no fields.
   In a model or agent text, a text value comes in JSON quotes and a list comes as a JSON array,
   because they can hold text from outside OpenBot, also when a model or an agent copies webhook text
   into its answer. An approval question is for a person, so it gets plain text. In a check, a quote
