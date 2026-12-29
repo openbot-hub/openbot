@@ -16,7 +16,7 @@ public final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationScene
     _ templateApplicationScene: CPTemplateApplicationScene,
     didDisconnectInterfaceController interfaceController: CPInterfaceController
   ) {
-    CarPlayHost.shared.disconnect()
+    CarPlayHost.shared.disconnect(interfaceController)
   }
 
   private func startReact() {

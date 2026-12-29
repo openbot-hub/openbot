@@ -45,6 +45,7 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
   }
 
   func connect(_ controller: CPInterfaceController) {
+    interfaceController?.delegate = nil
     interfaceController = controller
     controller.delegate = self
     tabBar = nil
@@ -60,7 +61,8 @@ public final class CarPlayHost: NSObject, CPInterfaceControllerDelegate {
     stateSink?(true)
   }
 
-  func disconnect() {
+  func disconnect(_ controller: CPInterfaceController) {
+    guard interfaceController === controller else { return }
     interfaceController?.delegate = nil
     interfaceController = nil
     tabBar = nil
