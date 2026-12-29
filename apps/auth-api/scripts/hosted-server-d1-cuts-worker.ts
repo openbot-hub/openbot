@@ -13,6 +13,9 @@ import type { D1Call } from "./host-state-object-worker";
 import { MeasuredAccountLive } from "./measured-account-live";
 import { compactSql, outcome } from "./probe-outcome";
 
+const EMPTY_HOST_TABLES = `WITH hosted_servers AS (SELECT * FROM main.hosted_servers WHERE 0),
+  remote_hosts AS (SELECT * FROM main.remote_hosts WHERE 0)`;
+
 export { MeasuredAccountLive };
 
 export interface ProbeOptions {
@@ -57,7 +60,7 @@ function recorded(
   return (sql) => {
     calls.push({ session, sql: compactSql(sql) });
     const read = /^\s*SELECT\b/iu.test(sql);
-    return source.prepare(lagging && read ? `SELECT * FROM (${sql}) WHERE 0` : sql);
+    return source.prepare(lagging && read ? `${EMPTY_HOST_TABLES} ${sql}` : sql);
   };
 }
 

@@ -41,6 +41,7 @@ interface CompletedItem {
   type: string | null;
   phase: string | null;
   text: string | null;
+  beforeWake: boolean;
 }
 
 interface CommandWake {
@@ -116,6 +117,7 @@ function collectCompletedItems(client: AgentClient, thread: string): { items: Co
       type: getString(item, "type"),
       phase: getString(item, "phase"),
       text: getString(item, "text"),
+      beforeWake: item?.beforeWake === true,
     });
   };
   client.on("notification", collect);
@@ -368,7 +370,13 @@ try {
   );
 
   report.codeBeforeSteer = {};
-  for (const prompt of ["code", "code on an old CLI", "code with ids", "code during a command"]) {
+  for (const prompt of [
+    "code",
+    "code on an old CLI",
+    "code with ids",
+    "code during a command",
+    "code while a subagent works",
+  ]) {
     const duringCommand = prompt === "code during a command";
     const { items, stop } = collectCompletedItems(client, thread);
     const codeTurn = await startTurn(client, thread, log, prompt);
@@ -389,7 +397,26 @@ try {
       ],
       `The reply that streams on after a steer must stay whole (${prompt}).`,
     );
+    assert.equal(
+      items.filter((item) => item.id?.includes(":before-steer") || item.id?.includes(":after-steer")).length,
+      prompt === "code while a subagent works" ? 2 : 0,
+      `The steps of a subagent must stay in the chat (${prompt}).`,
+    );
   }
+
+  const { items: subagentItems, stop: stopSubagentItems } = collectCompletedItems(client, thread);
+  await (await startTurn(client, thread, log, "report after a subagent")).done;
+  stopSubagentItems();
+  assert.deepEqual(
+    subagentItems
+      .filter((item) => item.type === "agentMessage")
+      .map(({ phase, text, beforeWake }) => ({ phase, text, beforeWake })),
+    [
+      { phase: "commentary", text: "The helper works.", beforeWake: true },
+      { phase: "final_answer", text: "The helper is done.", beforeWake: false },
+    ],
+    "A reply that ended before a subagent runs a command must stay apart from the report after it.",
+  );
 
   const slow = await startTurn(client, thread, log, "slow start");
   const beforeSlow = await readJsonl<LogEntry>(log);

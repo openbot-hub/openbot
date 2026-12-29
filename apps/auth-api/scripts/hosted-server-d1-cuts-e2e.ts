@@ -46,6 +46,10 @@ function hostedRow(serverId: string, owner: string, desired: string, observed: s
   return `INSERT INTO hosted_servers(server_id, owner_user_id, name, size, plan, billing_interval, currency, desired_state, observed_state, idempotency_key, created_at, updated_at) VALUES (${quote(serverId)}, ${quote(owner)}, ${quote(serverId)}, 'default', 'standard', 'month', 'eur', ${quote(desired)}, ${quote(observed)}, ${quote(`${serverId}-key`)}, 1, 1);`;
 }
 
+function ownHost(hostId: string): string {
+  return `INSERT INTO remote_hosts(host_id, owner_user_id, name, created_at, updated_at) VALUES (${quote(hostId)}, ${quote(OWNER)}, ${quote(hostId)}, 1, 1);`;
+}
+
 const reportToken = (serverId: string) => `report-token-${serverId}`;
 
 function reportingRow(serverId: string, desired: string, observed: string, revoked = false): string[] {
@@ -87,6 +91,8 @@ function seedSql(): string {
       (id) =>
         `INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (${quote(id)}, ${quote(`email:${id}@example.test`)}, ${quote(`${id}@example.test`)}, ${quote(id)}, 1, 1);`,
     ),
+    ownHost("self-registered"),
+    ownHost("hs-lag"),
     hostedRow("hs-sleep", OWNER, "idle", "running"),
     hostedRow("hs-lag", OWNER, "idle", "running"),
     hostedRow("hs-ended", OWNER, "stopped", "stopped"),
@@ -138,7 +144,8 @@ type Probe = ReturnType<typeof caller>;
 
 const ON: ProbeOptions = { cuts: "on" };
 const OFF: ProbeOptions = { cuts: "off" };
-const hostedReads = (result: ProbeResult) => result.d1.filter((call) => /FROM hosted_servers\b/u.test(call.sql));
+const hostedReads = (result: ProbeResult) =>
+  result.d1.filter((call) => /(?:FROM|JOIN) hosted_servers\b/u.test(call.sql));
 const primaryReads = (result: ProbeResult) =>
   hostedReads(result).filter((call) => call.session === "first-primary" || call.session === "primary");
 const rechecks = (result: ProbeResult) => result.d1.filter((call) => call.session === "first-primary");
@@ -230,7 +237,7 @@ async function statusCuts(probe: Probe) {
   const onMissing = await probe(ON, status(OWNER, "self-d"));
   const onRepeat = await probe(ON, status(OWNER, "self-d"));
   check(
-    "on: a status of a server that is not hosted confirms the absence with one key read on the primary, and does not run the request again",
+    "on: a status of an unknown server confirms the absence with one key read on the primary, and does not run the request again",
     onMissing.status === 404 &&
       fields(onMissing).code === "hosted_server_not_found" &&
       hostedReads(onMissing).length === 2 &&
@@ -242,6 +249,18 @@ async function statusCuts(probe: Probe) {
     "on: a repeated status of a server that is not hosted makes 0 D1 queries",
     onRepeat.status === 404 && onRepeat.d1.length === 0,
     summary(onRepeat),
+  );
+  const registered = await probe(ON, status(OWNER, "self-registered"));
+  const registeredRepeat = await probe(ON, status(OWNER, "self-registered"));
+  check(
+    "on: a status of a registered server that is not hosted makes one replica read and no primary read",
+    registered.status === 404 &&
+      fields(registered).code === "hosted_server_not_found" &&
+      hostedReads(registered).length === 1 &&
+      primaryReads(registered).length === 0 &&
+      registeredRepeat.status === 404 &&
+      registeredRepeat.d1.length === 0,
+    { first: summary(registered), repeat: summary(registeredRepeat) },
   );
   const refusedOff = await probe(OFF, status(OWNER, "hs-other"));
   const refusedOn = await probe(ON, status(OWNER, "hs-other"));

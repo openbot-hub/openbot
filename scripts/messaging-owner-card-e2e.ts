@@ -745,7 +745,9 @@ try {
   const whatsappSwitch = "WhatsApp: Personal number";
   const whatsappQueries = ["WhatsApp unknown senders pairing code", "stop the whatsapp code reply to strangers"];
   const otherQueries = ["pair a phone with a qr code", "unknown senders pairing code", "what is the code font"];
-  const whatsappPlaceQueries = [...whatsappQueries, ...otherQueries];
+  const whatsappReadOnly = "WhatsApp: Read only";
+  const whatsappReadOnlyQueries = ["whatsapp read only", "let OpenBot reply to a WhatsApp contact again"];
+  const whatsappPlaceQueries = [...whatsappQueries, ...whatsappReadOnlyQueries, ...otherQueries, "read only"];
   const whatsappStart = toolLogs().length;
   await runCauseEffect(
     agents.sendMessage(
@@ -773,8 +775,21 @@ try {
     JSON.stringify(Object.fromEntries(whatsappPlaceTitles)),
   );
   pass(
-    "A question that does not name WhatsApp does not show the WhatsApp switch",
-    otherQueries.every((setting) => !whatsappPlaceTitles.get(setting)?.includes(whatsappSwitch)),
+    "A question about a read only WhatsApp chat finds Read only first and keeps Personal number",
+    whatsappReadOnlyQueries.every(
+      (setting) =>
+        whatsappPlaceTitles.get(setting)?.[0] === whatsappReadOnly &&
+        whatsappPlaceTitles.get(setting)?.includes(whatsappSwitch),
+    ),
+    JSON.stringify(Object.fromEntries(whatsappPlaceTitles)),
+  );
+  pass(
+    "A question that does not name WhatsApp does not show the WhatsApp switches",
+    [...otherQueries, "read only"].every(
+      (setting) =>
+        !whatsappPlaceTitles.get(setting)?.includes(whatsappSwitch) &&
+        !whatsappPlaceTitles.get(setting)?.includes(whatsappReadOnly),
+    ),
     JSON.stringify(Object.fromEntries(whatsappPlaceTitles)),
   );
   const browserProxyPlace = "Browser proxy";

@@ -63,6 +63,10 @@
   animation: agent-avatar-breathe 2.6s ease-in-out infinite;
 }
 
+:root:is([data-openbot-ambient-motion-paused], [data-openbot-still-faces]) .agent-avatar[data-breathe] {
+  animation-play-state: paused;
+}
+
 @keyframes agent-avatar-breathe {
   0%,
   100% {

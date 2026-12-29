@@ -826,7 +826,29 @@ arrival that a trigger matches (`readArrival`) and gives it to `Workflows.receiv
 `sendFromWorkflow` sends through SMTP and saves to Sent as the composer does, adds "Re: " to a reply
 subject, and with draft mode calls `saveDraft` in place of a send. When the trigger email was moved
 or deleted, the reply goes out without thread headers. A sent workflow email has an `Auto-Submitted` header
-(`auto-replied` for a reply, `auto-generated` for a new email). The board offers as trigger folders
+(`auto-replied` for a reply, `auto-generated` for a new email).
+
+No person sees a workflow email before it goes out, so `sendFromWorkflow` checks the finished subject and
+text for secrets immediately before the send (`redactBeforeSend` in `packages/logging`). The check finds
+all that the chat mask finds, and also the password of a Vault login that OpenBot never filled. On a
+match, nothing is sent: OpenBot saves the email in Drafts with `[redacted]` in place of the value, and the
+step fails with `error.workflow.emailSecretDraft`, or with `error.workflow.emailSecretNoDraft` when the
+draft cannot be saved. The error does not name the item, because agents can read it. A person corrects the
+draft and sends it from the Email page, which has no check.
+
+- An unused password of fewer than 8 characters, or of one ordinary word or number of up to 15
+  characters, counts only next to a label such as `PIN`. If not, a price, a date or a common word that
+  equals a password would stop mail.
+- A saved value that is also in the email that started the run does not count when the sender of that
+  email is the only recipient. That person knows the value already. This covers all that the sender wrote:
+  address, name, subject, text and `Message-ID`. It also stops a simple test of guesses: a stranger cannot
+  learn from a missing reply that a word is a saved password. A model step that follows a sender's request
+  to put a word together from parts can still show this. A known key format always counts.
+- Draft mode uses `redactPostText`, as the drafts of `email_send` do, and the step does not fail. An agent
+  can make such a workflow with no consent and read the draft, so the stronger check would tell it if a
+  guess is a saved password.
+
+The board offers as trigger folders
 only the inbox and the folders of the account's sender rules (`workflowEmailMailboxes`). A joined
 client needs `workflows-email-v1`.
 
@@ -978,7 +1000,7 @@ An id is a hash of the mailbox and the conversation; the router keeps up to 100,
 After a restart the agent finds the mail again. The tools refuse a turn in an external chat (Slack,
 Telegram, Discord) and a turn that answers a message from one, because other people read that chat.
 The answers go through `redactMcpForAgent`, and the subject and text of a sent mail through
-`redactPostText`. While Email is off, each tool gives the steps to turn it on.
+`redactPostText`. [Workflows](#workflows) have a stronger check. While Email is off, each tool gives the steps to turn it on.
 
 ## Not in v1
 
@@ -1011,6 +1033,10 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
   formatting stays in Drafts after a save, and a draft with plain HTML or text only is replaced. It
   also checks which drafts the desktop and the phone let the user change. It writes
   `.openbot-build/email-draft-formatting-e2e/report.json`.
+- `scripts/workflow-email-secrets-e2e.ts` runs real workflows with the real Vault and mail service against
+  local IMAP and SMTP servers: a held reply and its draft, ordinary text that equals a password, a value
+  that the sender wrote, a refused draft, draft mode, and what went over the wire. It writes
+  `.openbot-build/workflow-email-secrets-e2e/report.json`.
 - `scripts/email-live-smoke.ts` drives the service against a real mailbox
   (`EMAIL_SMOKE_ADDRESS`, `EMAIL_SMOKE_PASSWORD`) and writes
   `.openbot-build/email-live-smoke/report.json`. Its step `first-sync-progress` records the

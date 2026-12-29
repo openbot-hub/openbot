@@ -950,8 +950,12 @@ switch. The agent uses `get_browser_state` and follows the driver's setup reques
 On a shared computer, this call can use up to 60 seconds of unused approval time in addition
 to the usual 90 seconds. The host deadline stays the same.
 Only the person can turn on remote debugging and answer the Chrome prompt. The driver checks which process owns the connection.
-The agent must stop on refusal. Turning the switch off closes the connection and prevents a new
-attachment. It does not sign the user out.
+The agent must stop on refusal. For `launch_grant_required`, the driver tells the person to run
+`cua-driver grant` or to restart `cua-driver` with the grant, which OpenBot does not use.
+`withBrowserSetupHint` replaces that text with the steps to the switch. OpenBot before v0.93.0 has no
+switch and no grant, and it sends the text of the driver. The host of a shared computer then adds the
+steps and the update (`withProfileAccessStep` in `client-computer-tools.ts`). Turning the switch off
+closes the connection and prevents a new attachment. It does not sign the user out.
 
 Remote debugging must be on in that browser. When it is off, the driver refuses with the reason
 `remote_debugging_off` and names the settings page. It does not change the setting. `withBrowserSetupHint`
