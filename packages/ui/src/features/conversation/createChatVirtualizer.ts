@@ -141,6 +141,15 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   let measureQueued = false;
   let measureEnteredRows = false;
   let pruneQueued = false;
+  let staticPrependAnchor:
+    | {
+        scrollElement: TScrollElement;
+        scrollTop: number;
+        scrollHeight: number;
+        anchorIndex: number;
+        anchorOffset: number;
+      }
+    | undefined;
 
   const pruneDisconnectedElements = (): void => {
     if (virtualizer.elementsCache.size > 0) virtualizer.measureElement(null);
@@ -294,6 +303,30 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         if (unmeasuredRows.size > 0 && !measureQueued) measureNewRows();
       });
     }
+    if (!isVirtualized && staticPrependAnchor) {
+      const anchor = staticPrependAnchor;
+      staticPrependAnchor = undefined;
+      queueMicrotask(() => {
+        if (untrack(virtualized) || !anchor.scrollElement.isConnected) return;
+        const element = anchor.scrollElement;
+        if (anchor.anchorIndex >= 0) {
+          const row = element.querySelector<HTMLElement>(`.virtual-chat-row[data-index="${anchor.anchorIndex}"]`);
+          if (row) {
+            const delta = row.getBoundingClientRect().top - element.getBoundingClientRect().top - anchor.anchorOffset;
+            if (delta !== 0) {
+              element.scrollTop += delta;
+              reportLiveScrollOffset(element);
+            }
+            return;
+          }
+        }
+        const delta = element.scrollHeight - anchor.scrollHeight;
+        if (delta > 0) {
+          element.scrollTop = anchor.scrollTop + delta;
+          reportLiveScrollOffset(element);
+        }
+      });
+    }
   };
 
   const scheduleRefresh = (): void => {
@@ -426,8 +459,38 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
           if (leavingVirtual) {
             wasVirtualized = false;
             measureEnteredRows = false;
+            staticPrependAnchor = undefined;
             unmeasuredRows.clear();
             if (virtualizer.elementsCache.size > 0) virtualizer.measureElement(null);
+          } else if (previousKeys && previousKeys.length > 0 && count > previousKeys.length) {
+            const firstPrevKey = previousKeys[0];
+            const prepended = firstPrevKey !== undefined ? keys.indexOf(firstPrevKey) : -1;
+            if (prepended > 0) {
+              const scrollElement = options.getScrollElement();
+              if (scrollElement) {
+                const viewTop = scrollElement.getBoundingClientRect().top;
+                let anchorIndex = -1;
+                let anchorOffset = 0;
+                for (const row of scrollElement.querySelectorAll<HTMLElement>(".virtual-chat-row[data-index]")) {
+                  const raw = row.getAttribute("data-index");
+                  const index = raw === null ? Number.NaN : Number(raw);
+                  if (!Number.isInteger(index) || index < 0 || index >= previousKeys.length) continue;
+                  const rect = row.getBoundingClientRect();
+                  if (rect.bottom > viewTop) {
+                    anchorIndex = index + prepended;
+                    anchorOffset = rect.top - viewTop;
+                    break;
+                  }
+                }
+                staticPrependAnchor = {
+                  scrollElement,
+                  scrollTop: scrollElement.scrollTop,
+                  scrollHeight: scrollElement.scrollHeight,
+                  anchorIndex,
+                  anchorOffset,
+                };
+              }
+            }
           }
           const staticCount = count > 0 ? 1 : 0;
           if (leavingVirtual || virtualizer.options.count !== staticCount) {
@@ -448,6 +511,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
           }
           return;
         }
+        staticPrependAnchor = undefined;
         const enteredVirtual = !wasVirtualized;
         wasVirtualized = true;
         if (keptKeys) keepRows(rowsWithKeys(keptKeys, count));
@@ -511,6 +575,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   onCleanup(() => {
     stopDrawingEarlierRows();
     measureEnteredRows = false;
+    staticPrependAnchor = undefined;
     unmeasuredRows.clear();
   });
 

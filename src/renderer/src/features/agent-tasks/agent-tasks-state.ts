@@ -1,12 +1,13 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type {
-  AgentEvent,
-  AgentTask,
-  AgentTaskAwaitedReply,
-  AgentTasksSnapshot,
-  ArchivedAgentTasksCursor,
-  ConversationSnapshot,
-  ThreadModelChoice,
+import {
+  type AgentEvent,
+  type AgentTask,
+  type AgentTaskAwaitedReply,
+  type AgentTasksSnapshot,
+  type ArchivedAgentTasksCursor,
+  type ConversationSnapshot,
+  LOCAL_SERVER_ID,
+  type ThreadModelChoice,
 } from "@openbot/contracts/ipc";
 import type { AgentThreadRequests } from "@openbot/contracts/team-protocol/agent-thread-requests-v1";
 import type { AppTextKey } from "@openbot/i18n";
@@ -19,6 +20,7 @@ import { desktopAnalytics } from "../../analytics";
 import { joinConsecutiveDeltas, onNextFrame } from "../../delta-frame";
 import { isQuietSteerRefusal } from "../../quiet-steer-refusal";
 import { createScopeGuard } from "../../scope-lifetime";
+import { threadReadingPlaces } from "../conversation/reading-places";
 import type { AgentTasksPort } from "./agent-tasks-port";
 
 export type AgentTaskEvent = Extract<
@@ -91,6 +93,20 @@ const HIDDEN_CONVERSATION_LIMIT = 5;
 type TaskTrimHandler = (taskId: string, oldestVisibleId?: string) => void;
 
 const activeTrimHandlers = new Set<TaskTrimHandler>();
+
+const knownReadingPlaceServers = new Set<string>([LOCAL_SERVER_ID]);
+
+export function noteTaskReadingPlaceServer(serverId: string): void {
+  knownReadingPlaceServers.add(serverId);
+}
+
+function savedReadingPlaceMessageId(taskId: string): string | undefined {
+  for (const serverId of knownReadingPlaceServers) {
+    const place = threadReadingPlaces(serverId).read(taskId);
+    if (place?.messageId) return place.messageId;
+  }
+  return undefined;
+}
 
 export function releaseOlderTaskMessages(taskId: string, oldestVisibleId?: string): void {
   for (const handler of activeTrimHandlers) handler(taskId, oldestVisibleId);
@@ -225,9 +241,11 @@ export function createAgentTasks(options: AgentTasksOptions) {
     const history = current.history[taskId];
     if (!conversation || history?.hasNewer || history?.loading || conversation.messages.length <= limit) return;
     let startIndex = conversation.messages.length - limit;
-    if (oldestVisibleId) {
-      const visibleIndex = conversation.messages.findIndex((message) => message.id === oldestVisibleId);
-      if (visibleIndex >= 0 && visibleIndex < startIndex) startIndex = visibleIndex;
+    const keepMessageId = oldestVisibleId ?? savedReadingPlaceMessageId(taskId);
+    if (keepMessageId !== undefined) {
+      const visibleIndex = conversation.messages.findIndex((message) => message.id === keepMessageId);
+      if (visibleIndex < 0) return;
+      if (visibleIndex < startIndex) startIndex = visibleIndex;
     }
     if (startIndex <= 0) return;
     conversation.messages = conversation.messages.slice(startIndex);
@@ -484,7 +502,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
         return;
       }
       if (held && history?.paged) {
-        if (!shown.has(taskId) && untrack(pageable)) {
+        const savedPlaceId = savedReadingPlaceMessageId(taskId);
+        if (!shown.has(taskId) && untrack(pageable) && savedPlaceId === undefined) {
           current.conversations[taskId] = snapshot;
           history.paged = false;
           history.hasOlder = true;
@@ -493,7 +512,10 @@ export function createAgentTasks(options: AgentTasksOptions) {
         }
         const joined = withOlderMessages(held, snapshot);
         current.conversations[taskId] = joined ?? snapshot;
-        if (joined) return;
+        if (joined) {
+          if (!shown.has(taskId)) trimConversationInDraft(current, taskId, RETAINED_PAGE_SIZE, savedPlaceId);
+          return;
+        }
         history.paged = false;
         history.hasOlder = true;
         return;
@@ -1349,7 +1371,6 @@ export function createAgentTasks(options: AgentTasksOptions) {
       return history?.hasNewer ? { loading: history.loadingLatest === true } : undefined;
     },
     loadLatest,
-    trimOlderMessages,
     applyEvent,
     reload,
     loadTasks,

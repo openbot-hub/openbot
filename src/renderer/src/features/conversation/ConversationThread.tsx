@@ -17,7 +17,11 @@ import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { usePlatform } from "../../platform";
 import { deviceQuoteShortcut, deviceSendShortcut } from "../../send-shortcut-preference";
-import { OPEN_THREAD_RETAINED_MESSAGES, releaseOlderTaskMessages } from "../agent-tasks/agent-tasks-state";
+import {
+  noteTaskReadingPlaceServer,
+  OPEN_THREAD_RETAINED_MESSAGES,
+  releaseOlderTaskMessages,
+} from "../agent-tasks/agent-tasks-state";
 import { remoteAgentError } from "../agents/agent-error-text";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { createAnsweredPrompt } from "./answered-prompt";
@@ -137,7 +141,11 @@ export function ConversationThread() {
     () => props.server,
     () => props.runtime,
   );
-  const readingPlaces = createMemo(() => threadReadingPlaces(props.server?.id ?? LOCAL_SERVER_ID));
+  const readingPlaces = createMemo(() => {
+    const serverId = props.server?.id ?? LOCAL_SERVER_ID;
+    noteTaskReadingPlaceServer(serverId);
+    return threadReadingPlaces(serverId);
+  });
   const [picker, setPicker] = createSignal<HTMLInputElement>();
   const [threadScroller, setThreadScroller] = createSignal<HTMLElement | undefined>(undefined);
   const failureToast = (fallback: AppTextKey) => ({

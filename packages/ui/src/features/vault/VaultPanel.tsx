@@ -717,6 +717,7 @@ export function VaultPanel(props: VaultPanelProps) {
                         }
                         pinnedId={openMenuItemId}
                         renderRow={(item, rowProps) => {
+                          const rowId = untrack(() => item().id);
                           const title = () => itemTitle(item());
                           const primary = () => {
                             const current = item();
@@ -782,8 +783,7 @@ export function VaultPanel(props: VaultPanelProps) {
                                   address={itemAddress()}
                                   mount={props.menuMount}
                                   onOpenChange={(open) => {
-                                    const id = item().id;
-                                    setOpenMenuItemId((current) => (open ? id : current === id ? null : current));
+                                    setOpenMenuItemId((current) => (open ? rowId : current === rowId ? null : current));
                                   }}
                                   onEdit={() => openEdit(item().kind, item())}
                                   onDelete={() =>
