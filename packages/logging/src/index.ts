@@ -79,13 +79,26 @@ interface SavedValues {
 }
 
 const NO_SAVED_VALUES: SavedValues = { pattern: null, tokenPattern: null, values: [], labeledNumbers: null };
+const ISO_TIMESTAMP_SUBSTRING = /^[0-9T:.Z+-]+$/u;
 let savedValues = NO_SAVED_VALUES;
 let publishCheckValues = NO_SAVED_VALUES;
 let longestSpacedSecret = 0;
+let savedValuesVersion = 0;
+let savedValuesMayMatchIsoTimestamp = false;
 const publicValues = new Set<string>();
 
+export function secretRegistryVersion(): number {
+  return savedValuesVersion;
+}
+
+export function secretRegistryMayMatchIsoTimestamp(): boolean {
+  return savedValuesMayMatchIsoTimestamp;
+}
+
 export function registerPublicValues(values: Iterable<string>): void {
+  const size = publicValues.size;
   for (const value of values) if (value) publicValues.add(value);
+  if (publicValues.size !== size) savedValuesVersion += 1;
 }
 
 function isPublicValueAround(candidate: string, secret: string): boolean {
@@ -104,8 +117,11 @@ interface SecretValueOptions {
 }
 
 export function registerSecretValue(value: string, options: SecretValueOptions = {}): void {
+  const hadOneTime = options.oneTimeCode ? oneTimeCodes.has(value) : true;
   if (options.oneTimeCode) oneTimeCodes.add(value);
-  registerSecretValues([value], options);
+  const size = registeredSecrets.size;
+  addSecretForms(registeredSecrets, [value], options);
+  if (registeredSecrets.size !== size || !hadOneTime) rebuildSavedValues();
 }
 
 export function registerSecretValues(values: Iterable<string>, options: { allowShort?: boolean } = {}): void {
@@ -196,6 +212,8 @@ function rebuildSavedValues(): void {
   for (const forms of publishCheckGroups.values()) for (const form of forms) secrets.add(form);
   const checked = longestFirst(secrets);
   const checkedPattern = valuePattern(checked);
+  savedValuesMayMatchIsoTimestamp = values.some((value) => ISO_TIMESTAMP_SUBSTRING.test(value));
+  savedValuesVersion += 1;
   publishCheckValues = {
     pattern: checkedPattern,
     tokenPattern: checkedPattern,

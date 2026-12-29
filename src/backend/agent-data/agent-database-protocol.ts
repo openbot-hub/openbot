@@ -24,6 +24,54 @@ export interface AgentDatabaseStatement {
   limits: AgentDatabaseLimits;
 }
 
+export interface AgentDatabaseBatchStatement {
+  mode: AgentDatabaseMode;
+  provision: boolean;
+  protectedTables: string[];
+  sql: string;
+  parameters: AgentDatabaseParameter[];
+  limits: AgentDatabaseLimits;
+}
+
+export interface AgentDatabaseBatch {
+  kind: "batch";
+  id: number;
+  databasePath: string;
+  mode: AgentDatabaseMode;
+  transactional?: boolean;
+  statements: AgentDatabaseBatchStatement[];
+}
+
+export interface AgentDatabaseListTables {
+  kind: "list-tables";
+  id: number;
+  databasePath: string;
+  limits: AgentDatabaseLimits;
+}
+
+export interface AgentDatabaseReadPageFilter {
+  column: string;
+  text: string | null;
+  min: number | null;
+  max: number | null;
+}
+
+export interface AgentDatabaseReadPage {
+  kind: "read-page";
+  id: number;
+  databasePath: string;
+  name: string;
+  offset: number;
+  search: string;
+  sort: { column: string; descending: boolean } | null;
+  filters: AgentDatabaseReadPageFilter[];
+  maxRows: number;
+  maxResultBytes: number;
+  maxCellChars: number;
+  wideRowBytes: number;
+  limits: AgentDatabaseLimits;
+}
+
 interface AgentDatabaseClose {
   kind: "close";
   id: number;
@@ -50,12 +98,35 @@ interface AgentDatabaseIndexCheck {
 
 export type AgentDatabaseRequest =
   | AgentDatabaseStatement
+  | AgentDatabaseBatch
+  | AgentDatabaseListTables
+  | AgentDatabaseReadPage
   | AgentDatabaseClose
   | AgentDatabaseIntegrityCheck
   | AgentDatabaseReadAhead
   | AgentDatabaseIndexCheck;
 
-export type AgentDatabaseRequestInput = Omit<AgentDatabaseStatement, "id"> | Omit<AgentDatabaseClose, "id">;
+export type AgentDatabaseRequestInput =
+  | Omit<AgentDatabaseStatement, "id">
+  | Omit<AgentDatabaseBatch, "id">
+  | Omit<AgentDatabaseListTables, "id">
+  | Omit<AgentDatabaseReadPage, "id">
+  | Omit<AgentDatabaseClose, "id">;
+
+export interface AgentDatabaseTableEntry {
+  name: string;
+  ownerAgentId: string | null;
+  rowCount: number | null;
+  sql: string;
+}
+
+export interface AgentDatabasePageResult {
+  found: boolean;
+  columns: string[];
+  rows: AgentDatabaseValue[][];
+  total: number;
+  wide?: { readChars: number; nameBytes: number };
+}
 
 export interface AgentDatabaseRows {
   columns: string[];
@@ -63,6 +134,9 @@ export interface AgentDatabaseRows {
   truncated: boolean;
   changes: number;
   lastInsertRowid: number | null;
+  batchResults?: AgentDatabaseRows[];
+  tables?: AgentDatabaseTableEntry[];
+  page?: AgentDatabasePageResult;
 }
 
 export interface AgentDatabaseFailure {

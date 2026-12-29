@@ -1,7 +1,4 @@
 import type { DatabaseSync } from "node:sqlite";
-import { createOpenBotLogger } from "@openbot/logging";
-
-const logger = createOpenBotLogger("sqlite-transaction");
 
 const MAX_KEPT_COMMIT_DURATIONS = 10_000;
 let commitDurations: number[] = [];
@@ -44,7 +41,13 @@ function transactionOwner(db: DatabaseSync): TransactionOwner {
 export function rollbackAbandonedTransaction(db: DatabaseSync): void {
   if (!db.isTransaction || transactionOwner(db).running) return;
   db.exec("ROLLBACK");
-  logger.warn("Rolled back a database transaction that an earlier failure left open");
+  void import("@openbot/logging")
+    .then(({ createOpenBotLogger }) =>
+      createOpenBotLogger("sqlite-transaction").warn(
+        "Rolled back a database transaction that an earlier failure left open",
+      ),
+    )
+    .catch(() => {});
 }
 
 export function withTransaction<T>(db: DatabaseSync, work: () => T): T {

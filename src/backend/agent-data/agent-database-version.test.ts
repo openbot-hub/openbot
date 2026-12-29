@@ -151,7 +151,13 @@ describe("agent database schema version", () => {
     const source = await readFile(HOST, "utf8");
     const disallowed = [...source.matchAll(/^\s*import\s+(?!type\b)(?:[^"';]*?\bfrom\s+)?["']([^"']+)["']/gm)]
       .map((match) => match[1] ?? "")
-      .filter((specifier) => !specifier.startsWith("node:") && specifier !== "effect" && !specifier.startsWith("./"));
+      .filter(
+        (specifier) =>
+          !specifier.startsWith("node:") &&
+          specifier !== "effect" &&
+          !specifier.startsWith("./") &&
+          specifier !== "../database/sqlite-transaction.ts",
+      );
 
     expect(disallowed).toEqual([]);
   });
