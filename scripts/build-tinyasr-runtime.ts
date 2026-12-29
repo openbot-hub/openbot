@@ -171,9 +171,23 @@ export async function buildTinyAsrSharedLibrary(outputPath: string, root = proce
   const workRoot = await mkdtemp(join(tmpdir(), "openbot-tinyasr-build-"));
   const repoDir = join(workRoot, "tinyasr");
   try {
-    execFileSync("git", ["clone", "--depth", "1", "--filter=blob:none", "--sparse", lock.repository, repoDir], {
-      stdio: "inherit",
-    });
+    execFileSync(
+      "git",
+      [
+        "clone",
+        "-c",
+        "core.autocrlf=false",
+        "--depth",
+        "1",
+        "--filter=blob:none",
+        "--sparse",
+        lock.repository,
+        repoDir,
+      ],
+      {
+        stdio: "inherit",
+      },
+    );
     execFileSync("git", ["-C", repoDir, "fetch", "--depth", "1", "origin", lock.commit], { stdio: "inherit" });
     execFileSync("git", ["-C", repoDir, "checkout", "--detach", lock.commit], { stdio: "inherit" });
     execFileSync(

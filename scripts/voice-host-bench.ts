@@ -4,6 +4,12 @@ import { availableParallelism, cpus, tmpdir, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import { isLocalVoiceModelId, type LocalVoiceModelId } from "@openbot/contracts/ipc";
 import { SUPERTONIC_MODEL_DIRECTORY } from "@openbot/contracts/speech-models";
+import {
+  TINYASR_LID_FILE,
+  TINYASR_PARA_FILE,
+  tinyAsrLibraryName,
+  tinyAsrPackForLanguage,
+} from "@openbot/contracts/tinyasr-models";
 import { encodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
@@ -140,13 +146,24 @@ async function benchTranscription(
     transcriptionResponse,
   );
   let id = 0;
+  const englishPack = tinyAsrPackForLanguage("en");
+  const tinyAsrFields =
+    modelId === "tinyasr"
+      ? {
+          tinyAsrLibraryPath: join(RUNTIME, tinyAsrLibraryName(process.platform)),
+          tinyAsrCandidates: englishPack ? [{ code: "en", packFile: englishPack.unpackedName }] : [],
+          tinyAsrLidFile: TINYASR_LID_FILE.unpackedName,
+          tinyAsrParaFile: TINYASR_PARA_FILE.unpackedName,
+        }
+      : {};
   const transcribe = (pcm: Uint8Array) => {
     const request: VoiceTranscriptionRequest = {
       id: id++,
       addonPath: join(RUNTIME, VOICE_RUNTIME_ADDON),
+      ...tinyAsrFields,
       modelDirectory: VOICE_MODEL_DIRECTORIES[modelId],
       engine: MODEL_ENGINES[modelId],
-      language: MODEL_ENGINES[modelId] === "cohere-transcribe" ? "en" : "",
+      language: MODEL_ENGINES[modelId] === "cohere-transcribe" || modelId === "tinyasr" ? "en" : "",
       leadingSilenceSamples: 0,
       numThreads,
       sessionConfig,

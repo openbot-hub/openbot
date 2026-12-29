@@ -6247,8 +6247,6 @@ export async function createApplicationServices({
       if (multilingualVoiceModelId([localeLanguage]) === "qwen3-asr-0.6b" && qwen3Downloaded)
         return { ...defaults, modelId: "qwen3-asr-0.6b" };
       if (whisperTurboDownloaded) return { ...defaults, modelId: "whisper-turbo" };
-    } else if (defaults.modelId === "qwen3-asr-0.6b" && whisperTurboDownloaded && !qwen3Downloaded) {
-      return { ...defaults, modelId: "whisper-turbo" };
     }
     return defaults;
   });
