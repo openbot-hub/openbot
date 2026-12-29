@@ -33,6 +33,12 @@ serveFakeAcpAgent({
     const text = prompt.map((block) => block.text ?? "").join("");
     const fail = text.includes("FAIL") && !text.includes("PELICAN");
     logEntry({ sessionId, fail, text, images: prompt.filter((block) => block.type === "image").length });
+    if (text.trimEnd().endsWith("QUOTA"))
+      return peer.fail(request, {
+        code: -32603,
+        message: "Internal error: You exceeded your current quota",
+        data: { errorName: "provider.quota" },
+      });
     if (fail)
       return peer.fail(request, {
         code: -32603,

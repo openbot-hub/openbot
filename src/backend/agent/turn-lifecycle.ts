@@ -5942,6 +5942,7 @@ export class TurnLifecycle {
             threadId,
             status,
             !limited &&
+              failureCause !== "usage_limit" &&
               failover?.context.causeCode !== "usage_limit" &&
               compactionFailure === undefined &&
               !transientRoutine,

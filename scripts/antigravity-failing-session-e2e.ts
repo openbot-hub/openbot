@@ -104,7 +104,7 @@ async function send(
   return step;
 }
 
-async function checkFailingSession(provider: AgentProviderId, model: string): Promise<void> {
+async function checkFailingSession(provider: AgentProviderId, model: string): Promise<string> {
   const before = prompts().length;
   const agent = await runCauseEffect(
     agents.createAgent({
@@ -148,13 +148,25 @@ async function checkFailingSession(provider: AgentProviderId, model: string): Pr
   assert.deepEqual(recovered.images, [1], "The new session gets the picture of the failed message.");
   const later = await send(provider, agent.id, "And now?");
   assert.deepEqual(later.images, [0], "The picture is sent to the new session only once.");
+  return agent.id;
 }
 
 try {
   await runCauseEffect(agents.initialize());
   await checkFailingSession("antigravity", "gemini-flash");
   await waitFor("OpenCode to list its models", () => agents.listModels().some(({ id }) => id === OPENCODE_MODEL));
-  await checkFailingSession("opencode", OPENCODE_MODEL);
+  const openCodeAgent = await checkFailingSession("opencode", OPENCODE_MODEL);
+  const quota = [
+    await send("opencode", openCodeAgent, "First QUOTA"),
+    await send("opencode", openCodeAgent, "Second QUOTA"),
+    await send("opencode", openCodeAgent, "Is the quota back?"),
+  ];
+  assert.deepEqual(
+    quota.map((step) => step.status),
+    ["failed", "failed", "completed"],
+    "A used-up quota fails its turns only.",
+  );
+  assert.equal(new Set(quota.flatMap((step) => step.sessions)).size, 1, "A used-up quota keeps the session.");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
