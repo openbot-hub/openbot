@@ -4951,7 +4951,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         if (turn.toolCalls.has(toolCall.id)) continue;
         const name = claudeBridgedToolName(toolCall.name, toolCall.input);
         turn.toolCalls.set(toolCall.id, { name, input: completedToolInput(toolCall.input) });
-        this.#showMessage(runtime, turn, shownMessageText(toolCall));
+        this.#showMessage(runtime, turn, shownMessageText(toolCall), true);
         if (name !== CLAUDE_REACTION_TOOL) turn.stepNeedsAnswer = true;
         this.#emitToolCall(runtime, toolCall.id, name, false, toolCall.input);
         const plan = foldClaudePlanCall(runtime.plan, toolCall);
@@ -5448,11 +5448,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#showMessage(runtime, turn, text.trim());
   }
 
-  #showMessage(runtime: ThreadRuntime, turn: ActiveTurn, text: string): void {
+  #showMessage(runtime: ThreadRuntime, turn: ActiveTurn, text: string, shownByTool = false): void {
     if (!text) return;
     this.#speakText(runtime, turn, text, true);
     const owner = claudeNoteBeforeSteersOwner(turn.id, this.#unreadSteerIds(runtime, turn));
-    this.#emitNarration(runtime, turn, text, `${owner}:narration:${turn.narrationCount}`);
+    this.#emitNarration(runtime, turn, text, `${owner}:narration:${turn.narrationCount}`, shownByTool);
   }
 
   #setThinkingBlock(runtime: ThreadRuntime, key: string, text: string, streamed: boolean): void {
@@ -5627,14 +5627,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     turn.text = "";
   }
 
-  #emitNarration(runtime: ThreadRuntime, turn: ActiveTurn, text: string, id: string): void {
+  #emitNarration(runtime: ThreadRuntime, turn: ActiveTurn, text: string, id: string, shownByTool = false): void {
     turn.narrationCount += 1;
     this.emit("notification", {
       method: "item/completed",
       params: {
         threadId: runtime.id,
         turnId: turn.id,
-        item: { id, type: "agentMessage", phase: "commentary", text },
+        item: { id, type: "agentMessage", phase: "commentary", text, ...(shownByTool ? { shownByTool } : {}) },
       },
     });
   }

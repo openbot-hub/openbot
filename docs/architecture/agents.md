@@ -2336,6 +2336,11 @@ from such a picture are read. Without them, the check told an agent to read a li
 (#41136). Claude, Pi and ACP items carry only the text of a result, so their clients set `returnedPicture` on the item.
 A picture does not prove a change that a later step made, so the check still asks to look again after a click.
 A turn with no picture keeps the usual text.
+The check gets the last answer and the tool steps, but not the progress messages. A text that a Claude agent shows
+with `show_message` is a progress message with no step, so the check gets it as a `<shown-message>` and gets the rule
+that the user already read it. Without it, the check told the agent to explain again after a card that the user had
+answered (#20111). An ordinary progress update is not in the check: it is a summary and does not prove that the user
+got the full text.
 The check also answers two yes/no questions apart from its verdict: whether the answer asks the user to
 approve or choose a plan that the agent made (`asksApproval`), and whether the user already approved it
 (`alreadyApproved`). When only the first is true, OpenBot waits for the user, also on a "continue"

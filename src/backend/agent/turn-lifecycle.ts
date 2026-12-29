@@ -1087,6 +1087,7 @@ export class TurnLifecycle {
   readonly #heldNoAnswerNotices = new Map<string, HeldNoAnswerNotice>();
   readonly #unshownTraces = new Map<string, ConversationTurnTrace>();
   readonly #searchTurns = new Map<string, true>();
+  readonly #shownMessages = new Map<string, readonly string[]>();
   readonly #handledCommandTurns = new Map<string, true>();
   readonly #takeoverTurns = new Map<string, true>();
   readonly #quietEndTimers = new Map<string, NodeJS.Timeout>();
@@ -1753,6 +1754,7 @@ export class TurnLifecycle {
     this.#heldNoAnswerNotices.clear();
     this.#unshownTraces.clear();
     this.#searchTurns.clear();
+    this.#shownMessages.clear();
     this.#takeoverTurns.clear();
     for (const timer of this.#quietEndTimers.values()) clearTimeout(timer);
     this.#quietEndTimers.clear();
@@ -2378,6 +2380,10 @@ export class TurnLifecycle {
     const shownFiles = snapshot.messages.flatMap((message) =>
       message.turnId !== undefined && requestTurnIds.has(message.turnId) ? shownFileNames(message).map(redact) : [],
     );
+    const shownMessageIds = new Set([...requestTurnIds].flatMap((id) => this.#shownMessages.get(id) ?? []));
+    const shownMessages = snapshot.messages
+      .filter((message) => shownMessageIds.has(message.id))
+      .map((message) => redactAnswer(message.text));
     const turnModel = this.#hooks.turnModel(agentId, turnId);
     const stoppedPrograms = this.stoppedPrograms.toldRecently(agentId);
     const openWaits = this.#hooks
@@ -2411,6 +2417,7 @@ export class TurnLifecycle {
       ...(completedForms.length > 0 ? { completedForms } : {}),
       ...(skippedForms.length > 0 ? { skippedForms } : {}),
       ...(shownFiles.length > 0 ? { shownFiles } : {}),
+      ...(shownMessages.length > 0 ? { shownMessages } : {}),
       continuations,
       ...([...requestTurnIds].some((id) => this.#searchTurns.has(id)) ? { searched: true } : {}),
       ...(awaitsTeammate ? { awaitsTeammate } : {}),
@@ -8920,8 +8927,11 @@ export class TurnLifecycle {
         })
       )
         keepBounded(this.#takeoverTurns, turnId, true);
-    } else if (item.type === "agentMessage")
+    } else if (item.type === "agentMessage") {
+      if (this.#hooks.checkFinish !== undefined && item.shownByTool === true)
+        keepBounded(this.#shownMessages, turnId, [...(this.#shownMessages.get(turnId) ?? []), item.id]);
       this.#traces.observe(turnId, item.id, item.phase === "commentary" ? "reasoning" : "message", { completed });
+    }
   }
 
   #finishTrace(

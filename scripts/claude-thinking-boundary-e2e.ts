@@ -44,6 +44,7 @@ const ACCESS_CHOICE = "Choose how I get access.";
 const RANGE_COMPARISON = "One repository is safer and all repositories need no later change, so I recommend one.";
 const RANGE_CHOICE = "Choose which repositories I can read.";
 const TWO_CARDS = "TWO-CARDS-WITH-HIDDEN-THINKING";
+const FINISH_CHECK = "OpenBot finish check";
 const STEERED_TASK = "STEERED-TASK";
 const STEER_DURING_NOTE = "STEER-DURING-A-NOTE";
 const STEER_BEFORE_NOTE = "STEER-BEFORE-THE-FIRST-NOTE";
@@ -335,6 +336,12 @@ const toolResult = (message, toolUseId) => {
 const turn = (message) => {
   const text = JSON.stringify(message.message);
   log({ prompt: text });
+  if (text.includes(${JSON.stringify(FINISH_CHECK)})) {
+    const verdict = JSON.stringify({ verdict: "done" });
+    assistant(message, [{ type: "text", text: verdict }]);
+    result(message, verdict);
+    return;
+  }
   save({ type: "user", uuid: message.uuid, message: message.message });
   if (steeredTask) {
     lifecycle(message, "queued");
@@ -505,6 +512,7 @@ const report: {
   phoneSentOrder: Record<"afterAnswer" | "beforeAnswer", string[]> | null;
   replacedNote: { rows: string[]; steps: string[]; counted: number[] } | null;
   afterRestart: { importedTurns: number; shown: string[] } | null;
+  finishChecks?: string[];
   passed: boolean;
   failures: string[];
   error?: string;
@@ -525,7 +533,7 @@ const prompts = (): string[] =>
 
 await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
 let busyMessageMode: "steer" | "queue" = "steer";
-const openWorkspace = () => {
+const openWorkspace = (finishCheck = false) => {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -535,6 +543,7 @@ const openWorkspace = () => {
     browser,
     preferredProvider: "claude",
     busyMessageMode: () => busyMessageMode,
+    finishCheck,
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
     clientFactory: (_provider, cli) => new BackgroundClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL),
   });
@@ -1283,7 +1292,7 @@ try {
   const importedBefore = historyImport()?.updatedAt;
   await runCauseEffect(agents.stop());
   database.close();
-  ({ database, store, agents } = openWorkspace());
+  ({ database, store, agents } = openWorkspace(true));
   await runCauseEffect(agents.initialize());
   await waitFor("the history import after the restart", () => {
     const state = historyImport();
@@ -1302,6 +1311,18 @@ try {
     report.failures.push(
       `after the restart the chat shows the broken-stream answer and the updates as ${JSON.stringify(shown)}.`,
     );
+  await runCase("SHOWN-MESSAGE-TOOL-ANSWER");
+  report.finishChecks = await waitFor("the finish check of the shown message", () => {
+    const checks = prompts().filter((prompt) => prompt.includes(FINISH_CHECK));
+    return checks.length > 0 && checks;
+  });
+  const shownToCheck = JSON.stringify(`<shown-message>\n${TOKEN_STEPS}\n</shown-message>`).slice(1, -1);
+  if (report.finishChecks.length !== 1 || !report.finishChecks[0]?.includes(shownToCheck))
+    report.failures.push(
+      `the finish check does not get the message that Claude shows with its tool: ${JSON.stringify(report.finishChecks)}.`,
+    );
+  if (report.finishChecks.some((prompt) => prompt.includes(SHORT_UPDATE)))
+    report.failures.push("the finish check gets a progress update as a shown message.");
   report.passed = report.failures.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
