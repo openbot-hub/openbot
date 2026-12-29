@@ -11,10 +11,32 @@ import {
   memoryContextUpdate,
   type SectionTeammates,
   SHARED_COMPUTERS_START,
+  sameInstructionsFile,
   savedLoginsUpdate,
   sectionTeammatesUpdate,
 } from "./developer-instructions";
 import { compactionLanguageReminder, NATURAL_TURN_REMINDER } from "./openbot-personality";
+
+interface SessionText<T> {
+  readonly current: T;
+  delivered: T | undefined;
+  readonly atStart?: { readonly value: T };
+}
+
+function nextSessionText<T>(
+  known: SessionText<T> | undefined,
+  current: T,
+  inSession: boolean,
+  unknownDelivery: T | undefined,
+  same: (a: T, b: T) => boolean,
+): SessionText<T> {
+  if (!known)
+    return inSession
+      ? { current, delivered: current, atStart: { value: current } }
+      : { current, delivered: unknownDelivery };
+  const { atStart, delivered } = known;
+  return { current, delivered, ...(atStart && same(atStart.value, current) ? { atStart } : {}) };
+}
 
 export class TurnContext {
   readonly #memories = new Map<string, { current: MemoryContext; delivered: MemoryContext | null }>();
@@ -22,12 +44,9 @@ export class TurnContext {
     string,
     { current: SectionTeammates | null; delivered: SectionTeammates | null | undefined }
   >();
-  readonly #instructionsFiles = new Map<
-    string,
-    { current: InstructionsFileText | null; delivered: InstructionsFileText | null | undefined }
-  >();
+  readonly #instructionsFiles = new Map<string, SessionText<InstructionsFileText | null>>();
   readonly #savedLogins = new Map<string, { current: boolean; delivered: boolean | undefined }>();
-  readonly #agentContexts = new Map<string, { current: string; delivered: string | undefined }>();
+  readonly #agentContexts = new Map<string, SessionText<string>>();
   readonly #styleReminders = new Map<string, boolean>();
   readonly #sharedComputers = new Map<string, string>();
   readonly #memoryMoved = new Map<string, string>();
@@ -57,17 +76,28 @@ export class TurnContext {
       if (logins) logins.current = params.savedLogins;
       else this.#savedLogins.set(threadId, { current: params.savedLogins, delivered: resume ? undefined : false });
     }
-    if (isDynamicRecord(params) && isString(params.agentContext)) {
-      const context = this.#agentContexts.get(threadId);
-      if (context) context.current = params.agentContext;
-      else this.#agentContexts.set(threadId, { current: params.agentContext, delivered: undefined });
-    }
-    if (isDynamicRecord(params) && "instructionsFile" in params) {
-      const file = readInstructionsFile(params.instructionsFile);
-      const known = this.#instructionsFiles.get(threadId);
-      if (known) known.current = file;
-      else this.#instructionsFiles.set(threadId, { current: file, delivered: resume ? undefined : null });
-    }
+    if (isDynamicRecord(params) && isString(params.agentContext))
+      this.#agentContexts.set(
+        threadId,
+        nextSessionText(
+          this.#agentContexts.get(threadId),
+          params.agentContext,
+          params.agentContextInSession === true,
+          undefined,
+          (a, b) => a === b,
+        ),
+      );
+    if (isDynamicRecord(params) && "instructionsFile" in params)
+      this.#instructionsFiles.set(
+        threadId,
+        nextSessionText(
+          this.#instructionsFiles.get(threadId),
+          readInstructionsFile(params.instructionsFile),
+          params.instructionsFileInSession === true,
+          resume ? undefined : null,
+          sameInstructionsFile,
+        ),
+      );
     if (!isDynamicRecord(params) || !("sectionTeammates" in params)) return;
     const section = readSectionTeammates(params.sectionTeammates);
     const teammates = this.#teammates.get(threadId);
@@ -143,9 +173,9 @@ export class TurnContext {
       else this.#reminded.delete(threadId);
     }
     if (teammates) teammates.delivered = command ? undefined : teammates.current;
-    if (file) file.delivered = command ? undefined : file.current;
+    if (file) file.delivered = command ? file.atStart?.value : file.current;
     if (logins) logins.delivered = command ? undefined : logins.current;
-    if (context) context.delivered = command ? undefined : context.current;
+    if (context) context.delivered = command ? context.atStart?.value : context.current;
     if (this.#styleReminders.has(threadId)) this.#styleReminders.set(threadId, !command);
     return blocks;
   }
@@ -156,11 +186,11 @@ export class TurnContext {
     const teammates = this.#teammates.get(threadId);
     if (teammates) teammates.delivered = undefined;
     const file = this.#instructionsFiles.get(threadId);
-    if (file) file.delivered = undefined;
+    if (file) file.delivered = file.atStart?.value;
     const logins = this.#savedLogins.get(threadId);
     if (logins) logins.delivered = undefined;
     const context = this.#agentContexts.get(threadId);
-    if (context) context.delivered = undefined;
+    if (context) context.delivered = context.atStart?.value;
     if (this.#styleReminders.has(threadId)) this.#styleReminders.set(threadId, false);
     this.#sharedComputers.delete(threadId);
     if (this.#reminded.delete(threadId)) this.#compacted.add(threadId);

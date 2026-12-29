@@ -219,9 +219,9 @@ motion are the same. One file keeps its own card. An audio file always keeps its
 - The front card of a file stack shows its position, such as "1 of 6", at the top start corner. A
   document cover hides the names of the cards behind it, so the position tells the user to swipe. The
   image stack has no position, because its pictures show behind the front card.
-- Under a file stack, a "See all 6 files" button opens the gallery page (`image-gallery-screen.tsx`).
-  Under an image stack, the count opens it. The page has the same covers in a grid, and a native menu
-  with Download all, Save all to Files and Share all.
+- Under each stack, a small count opens the gallery page (`image-gallery-screen.tsx`): "3 images", or
+  "6 files · 2 MB" with the total size (`ChatStackCount`). The page has the same covers in a grid, and
+  a native menu with Download all, Save all to Files and Share all.
 
 ## Wide windows and foldables
 

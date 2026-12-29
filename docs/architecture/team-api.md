@@ -272,7 +272,26 @@ Reply references travel with each page. A page with no overlap replaces the cach
 reconnect cannot leave an invisible gap. Older-page responses do not advance the live revision.
 The in-memory conversation store notifies subscribers per agent and combines streamed text once
 per animation frame. Windows above 50 messages are released when their last subscriber leaves;
-the complete history remains in the host database. Connection recovery prioritizes observed chats.
+the complete history remains in the host database. Connection recovery prioritizes observed chats: the
+open chat is read before the agent list and the other data of the server.
+
+The store keeps two revisions for a chat: the one that a complete page confirmed, and the one of the live
+text. It refuses a page only when it is older than the last complete page, and applies the live text that is
+newer than the page again on top of it. Revisions come from one sequence of the host and have gaps, so a missing
+revision does not show a lost message. After a reconnect, only the page revision counts until a new page arrives.
+A read of the newest page ends with its first page; later changes start at most one read each 250 ms.
+
+A chat with many unread messages opens in a window around the first unread message (`detached`). The newest page
+stays ready behind it, so the arrow to the newest message shows it with no request. When the reader comes
+within two screens of the end, `loadNewer` reads the next messages with the released `around` anchor on the last
+message, until the window joins the newest page. Until the window arrives, the screen shows the saved rows only
+when they contain the last read message; other rows would be replaced and the chat would jump. The preload of
+an unread chat also reads this window.
+
+A page read from the sync log waits at most 1.5 seconds for the `sync-barrier` answer after a write, then it uses
+HTTP. A POST that only reads must be in `READ_ONLY_POSTS` (`sync/write-scopes.ts`), or each use makes the next
+chat read wait.
+
 After recovery, the phone also reads the newest page of saved chats that changed
 (`apps/mobile/src/features/workspace/model/chat-warm-up.ts`): unread chats first, one at a time, at most 12
 on Wi-Fi and 6 on mobile data. While a chat is open, it waits up to 3 seconds before each one. Low power mode stops this.

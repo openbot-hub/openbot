@@ -49,7 +49,7 @@ interface TeamWebRtcBridgeEvents {
   egressOpen: [peerId: string];
   egressClosed: [peerId: string];
   egressData: [peerId: string, data: string | ArrayBuffer];
-  path: [peerId: string, path: "p2p" | "relay"];
+  path: [peerId: string, path: "p2p" | "relay", overWebSocket: boolean];
   error: [peerId: string, code: string, message: string, terminal?: boolean];
   iceServers: [peerId: string, servers: IceServer[]];
 }
@@ -629,7 +629,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
       logger.info(
         `WebRTC ${message.side ?? "unknown"} connection uses ${message.path}: ${knownIceCandidateRoute(message.route)}.`,
       );
-      this.emit("path", message.peerId, message.path);
+      this.emit("path", message.peerId, message.path, message.route === "websocket");
     } else if (message.type === "ice-failed" && message.localCandidates && message.remoteCandidates) {
       const details = [
         `WebRTC ${message.side ?? "unknown"} connection failed.`,
