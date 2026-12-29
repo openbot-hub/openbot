@@ -1271,6 +1271,13 @@ async function main(): Promise<void> {
       assert.ok(refusedAtLimit(await createNamed("race", raceWorkspace, "race-skill-damaged")));
       assert.equal(await librarySize(), before);
     });
+
+    await scenario("create from the agent's own skill folder saves when the skill record is not readable", async () => {
+      await writeFile(lockPath(raceWorkspace), "not json");
+      const before = await librarySize();
+      assert.ok(Exit.isSuccess(await createNamed("race", raceWorkspace, "own-unread", ".agents/skills/own-unread")));
+      assert.equal(await librarySize(), before + 1);
+    });
   } finally {
     await rm(base, { recursive: true, force: true });
   }
