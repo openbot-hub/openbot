@@ -39,14 +39,16 @@ const rowsOf = (target: OpenBotDatabase) =>
 const pragma = (name: string) => databaseRows(db().prepare(`PRAGMA ${name}`).all())[0] ?? {};
 
 async function check(name: string, run: () => unknown, rows: string[], error?: RegExp): Promise<CaseResult> {
-  db().exec("DELETE FROM probe");
+  const connection = db();
+  connection.exec("DELETE FROM probe");
   let message: string | undefined;
   try {
     await run();
   } catch (cause) {
     message = cause instanceof Error ? cause.message : String(cause);
   }
-  const result: CaseResult = { name, rows: rowsOf(database), inTransactionAfter: db().isTransaction };
+  const inTransactionAfter = connection.isTransaction;
+  const result: CaseResult = { name, rows: rowsOf(database), inTransactionAfter };
   if (message !== undefined) result.error = message;
   report.cases.push(result);
   assert.deepEqual(result.rows, rows, name);
