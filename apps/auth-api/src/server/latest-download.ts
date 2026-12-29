@@ -78,13 +78,10 @@ function fallbackToReleases(platform: AvailableDownloadPlatform, reason: string)
 
 class DownloadManifestError extends Schema.TaggedError<DownloadManifestError>()("DownloadManifestError", {}) {}
 
-const readManifest = Effect.fn("LatestDownload.readManifest")(function* (
-  manifest: DownloadManifestConfig["manifest"],
-  fetcher: typeof fetch,
-) {
+const readManifest = Effect.fn("LatestDownload.readManifest")(function* (manifest: DownloadManifestConfig["manifest"]) {
   const response = yield* Effect.tryPromise({
     try: (signal) =>
-      fetcher(`${RELEASES_BASE_URL}/latest/download/${manifest}`, {
+      fetch(`${RELEASES_BASE_URL}/latest/download/${manifest}`, {
         headers: { accept: "text/yaml, text/plain" },
         signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
       }),
@@ -106,11 +103,10 @@ const readManifest = Effect.fn("LatestDownload.readManifest")(function* (
 
 const latestDownload = Effect.fn("LatestDownload.resolve")(function* (
   platform: AvailableDownloadPlatform,
-  fetcher: typeof fetch,
   architecture: DownloadArchitecture,
 ) {
   const config = downloadManifest(platform, architecture);
-  const manifest = yield* readManifest(config.manifest, fetcher);
+  const manifest = yield* readManifest(config.manifest);
   if (!manifest.ok) return fallbackToReleases(platform, `manifest status ${manifest.status}`);
   const installer = findInstaller(manifest.text, config.extension, platform === "macos" ? architecture : undefined);
   if (!installer) return fallbackToReleases(platform, `no ${config.extension} asset in the manifest`);
@@ -121,29 +117,26 @@ const PUBLISHED_VERSION_FRESH_MS = 5 * 60_000;
 
 let lastPublishedVersionCheck: { version: string | null; checkedAt: number } | undefined;
 
-const latestPublishedVersion = Effect.fn("LatestDownload.publishedVersion")(function* (fetcher: typeof fetch) {
-  const manifest = yield* readManifest("latest-linux.yml", fetcher);
+const latestPublishedVersion = Effect.fn("LatestDownload.publishedVersion")(function* () {
+  const manifest = yield* readManifest("latest-linux.yml");
   const version = /^version:\s*["']?([^\s"']+)["']?\s*$/m.exec(manifest.text)?.[1];
   if (!manifest.ok || version === undefined || !isValidSemver(version)) return yield* new DownloadManifestError({});
   return version;
 });
 
-export async function publishedDesktopVersion(fetcher: typeof fetch = fetch, now = Date.now()): Promise<string | null> {
+export async function publishedDesktopVersion(): Promise<string | null> {
+  const now = Date.now();
   if (lastPublishedVersionCheck && now - lastPublishedVersionCheck.checkedAt < PUBLISHED_VERSION_FRESH_MS)
     return lastPublishedVersionCheck.version;
-  const read = await runApiEffect(latestPublishedVersion(fetcher).pipe(Effect.option));
+  const read = await runApiEffect(latestPublishedVersion().pipe(Effect.option));
   if (Option.isNone(read)) console.warn("latest-download: could not read the published desktop version");
   const version = Option.isSome(read) ? read.value : (lastPublishedVersionCheck?.version ?? null);
   lastPublishedVersionCheck = { version, checkedAt: now };
   return version;
 }
 
-export function latestDownloadResponse(
-  platform: AvailableDownloadPlatform,
-  fetcher: typeof fetch = fetch,
-  architecture: DownloadArchitecture = downloadArchitecture(platform, null),
-) {
-  return latestDownload(platform, fetcher, architecture).pipe(
+export function latestDownloadResponse(platform: AvailableDownloadPlatform, architecture: DownloadArchitecture) {
+  return latestDownload(platform, architecture).pipe(
     Effect.catch(() => Effect.sync(() => fallbackToReleases(platform, "the manifest request failed"))),
   );
 }

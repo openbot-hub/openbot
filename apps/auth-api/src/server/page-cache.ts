@@ -16,12 +16,12 @@ const SHARED_PAGES = new Set([
   "/providers",
   "/teams",
 ]);
-const SHARED_PAGE_FAMILIES = /^\/(compare|download|guides|news|plugins|providers)\/[^/]+$/u;
+const SHARED_PAGE_FAMILIES = /^\/(changelog|compare|download|guides|news|plugins|providers)\/[^/]+$/u;
 const LOCALIZED_SHARED_PAGES = /^\/[a-z]{2}\/(contact|teams)$/u;
 const PAGE_QUERY_KEYS: Readonly<Record<string, readonly string[]>> = { "/": ["ref"], "/changelog": ["platform"] };
+const CHANGELOG_MONTH_PAGE = /^\/changelog\/[^/]+$/u;
 const KEY_PREFIX = "/__openbot-page-cache";
 const STORED_CACHE_CONTROL = "public, max-age=3600";
-const RELEASE_STATUS_PAGES: ReadonlySet<string> = new Set(["/changelog"]);
 const RELEASE_STATUS_CACHE_CONTROL = "public, max-age=300";
 const ORIGINAL_CACHE_CONTROL = "X-OpenBot-Page-Cache-Control";
 const ORIGINAL_VARY = "X-OpenBot-Page-Cache-Vary";
@@ -62,9 +62,8 @@ function sharedPage(
   const key = new Request(
     new URL(`${KEY_PREFIX}/${encodeURIComponent(versionId)}/${site}/${locale}${url.pathname}`, url),
   );
-  const storedCacheControl = RELEASE_STATUS_PAGES.has(url.pathname)
-    ? RELEASE_STATUS_CACHE_CONTROL
-    : STORED_CACHE_CONTROL;
+  const storedCacheControl =
+    pageFamily(url.pathname) === "/changelog" ? RELEASE_STATUS_CACHE_CONTROL : STORED_CACHE_CONTROL;
   if (url.search === "") return { key, render: request, storedCacheControl };
   const clean = new URL(url);
   clean.search = "";
@@ -75,8 +74,12 @@ function isSharedPage(path: string): boolean {
   return SHARED_PAGES.has(path) || SHARED_PAGE_FAMILIES.test(path) || LOCALIZED_SHARED_PAGES.test(path);
 }
 
+function pageFamily(path: string): string {
+  return CHANGELOG_MONTH_PAGE.test(path) ? "/changelog" : path;
+}
+
 function readsQuery(url: URL): boolean {
-  const keys = PAGE_QUERY_KEYS[url.pathname] ?? [];
+  const keys = PAGE_QUERY_KEYS[pageFamily(url.pathname)] ?? [];
   return keys.some((key) => url.searchParams.has(key));
 }
 

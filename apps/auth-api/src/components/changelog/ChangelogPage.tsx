@@ -3,8 +3,15 @@ import { IOS_APP_STORE_URL } from "@openbot/ui/features/mobile-app/ios-app-store
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { landingAnalytics } from "../../lib/analytics";
-import { CHANGELOG_ROUTE, type ChangelogPlatform, type ChangelogRelease as Release } from "../../lib/changelog";
-import { shownChangelog } from "../../lib/changelog-releases";
+import {
+  CHANGELOG_ROUTE,
+  type ChangelogPlatform,
+  type ChangelogReleaseSummary,
+  type ChangelogView,
+  changelogMonthLabel,
+  changelogPath,
+  releaseMonth,
+} from "../../lib/changelog";
 import { formatArticleDate } from "../../lib/content-collection";
 import { EXTERNAL_LINK_REL } from "../../lib/landing-links";
 import { ArticleGradient } from "../content/ArticleGradient";
@@ -21,14 +28,13 @@ const HERO_GRADIENT_SEED = "OpenBot releases";
 
 const ACTIVE_LINE = 0.3;
 
-const MONTH_FORMAT = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 const DAY_FORMAT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 const utcDate = (date: string) => new Date(`${date}T00:00:00Z`);
 
 interface ReleaseMonth {
-  label: string;
-  releases: Release[];
+  month: string;
+  releases: ChangelogReleaseSummary[];
 }
 
 const PRODUCT_NAMES: Record<ChangelogPlatform, string> = {
@@ -36,15 +42,38 @@ const PRODUCT_NAMES: Record<ChangelogPlatform, string> = {
   mobile: "OpenBot Mobile",
 };
 
-function releaseMonths(releases: readonly Release[]): ReleaseMonth[] {
+function releaseMonths(releases: readonly ChangelogReleaseSummary[]): ReleaseMonth[] {
   const months: ReleaseMonth[] = [];
   for (const release of releases) {
-    const label = release.date ? MONTH_FORMAT.format(utcDate(release.date)) : "";
-    const month = months.at(-1);
-    if (month?.label === label) month.releases.push(release);
-    else months.push({ label, releases: [release] });
+    const month = releaseMonth(release);
+    const last = months.at(-1);
+    if (last?.month === month) last.releases.push(release);
+    else months.push({ month, releases: [release] });
   }
   return months;
+}
+
+function isOnPage(view: ChangelogView, anchor: string): boolean {
+  return view.releases.some((release) => release.anchor === anchor);
+}
+
+function releaseHref(view: ChangelogView, release: ChangelogReleaseSummary): string {
+  const page = isOnPage(view, release.anchor) ? "" : changelogPath(view.platform, releaseMonth(release));
+  return `${page}#${release.anchor}`;
+}
+
+function otherMonths(view: ChangelogView): string[] {
+  const months = view.index
+    .filter((release) => !isOnPage(view, release.anchor))
+    .map(releaseMonth)
+    .filter((month) => month !== "" && month !== view.month);
+  return [...new Set(months)];
+}
+
+function openReleaseFromHash(view: ChangelogView): void {
+  const anchor = window.location.hash.slice(1);
+  const release = view.index.find((candidate) => candidate.anchor === anchor);
+  if (release && releaseMonth(release) && !isOnPage(view, anchor)) window.location.replace(releaseHref(view, release));
 }
 
 function keepInView(container: HTMLElement, link: HTMLElement): void {
@@ -61,20 +90,33 @@ function keepInView(container: HTMLElement, link: HTMLElement): void {
 }
 
 export interface ChangelogPageProps {
-  platform: ChangelogPlatform;
-  publishedDesktopVersion: string | null;
+  view: ChangelogView;
 }
 
 export function ChangelogPage(props: ChangelogPageProps) {
-  const changelog = untrack(() => shownChangelog(props.publishedDesktopVersion));
-  const releases = changelog.releases;
-  const [active, setActive] = createSignal(untrack(() => releases[props.platform][0]?.anchor ?? ""));
-  const swap = createPlatformSwap(() => props.platform);
+  const firstView = untrack(() => props.view);
+  const [active, setActive] = createSignal(firstView.releases[0]?.anchor ?? "");
+  const views = new Map([[firstView.platform, firstView]]);
+  createEffect(
+    () => props.view,
+    (view) => {
+      views.set(view.platform, view);
+    },
+  );
+  const viewOf = (platform: ChangelogPlatform) => views.get(platform) ?? firstView;
+  const swap = createPlatformSwap(() => props.view.platform);
   const indexes = new Map<ChangelogPlatform, HTMLDivElement>();
   let layout: HTMLDivElement | undefined;
   let track = () => {};
 
   onSettled(() => landingAnalytics.start(document, window.location.hostname, CHANGELOG_ROUTE));
+
+  onSettled(() => {
+    const openRelease = () => openReleaseFromHash(untrack(() => props.view));
+    openRelease();
+    window.addEventListener("hashchange", openRelease);
+    return () => window.removeEventListener("hashchange", openRelease);
+  });
 
   onSettled(() => {
     let frame = 0;
@@ -83,7 +125,7 @@ export function ChangelogPage(props: ChangelogPageProps) {
     const update = () => {
       frame = 0;
       const line = window.innerHeight * ACTIVE_LINE;
-      const list = releases[swap.platform()];
+      const list = viewOf(swap.platform()).releases;
       let current = list[0]?.anchor ?? "";
       for (const { anchor } of list) {
         const element = document.getElementById(anchor);
@@ -115,9 +157,9 @@ export function ChangelogPage(props: ChangelogPageProps) {
   });
 
   createEffect(
-    () => props.platform,
-    (platform) => {
-      setActive(releases[platform][0]?.anchor ?? "");
+    () => props.view,
+    (view) => {
+      setActive(view.releases[0]?.anchor ?? "");
       track();
     },
   );
@@ -139,46 +181,57 @@ export function ChangelogPage(props: ChangelogPageProps) {
               <ArticleGradient title={HERO_GRADIENT_SEED} mode="live" />
             </div>
             <div class="changelog-hero-copy" data-enter="post-copy">
-              <p class="changelog-eyebrow">Changelog</p>
-              <h1 class="changelog-title" id="changelog-title">
-                What's new in OpenBot
-              </h1>
-              <p class="changelog-lede">
-                New providers, new ways to work as a team, and the fixes that make each release steadier. Every release
-                is here, newest first, with what to do after you upgrade.
+              <p class="changelog-eyebrow">
+                <Show when={props.view.month} fallback="Changelog">
+                  <a class="changelog-eyebrow-link" href={changelogPath(props.view.platform, null)}>
+                    Changelog
+                  </a>
+                </Show>
               </p>
+              <h1 class="changelog-title" id="changelog-title">
+                <Show when={props.view.month} fallback="What's new in OpenBot">
+                  {(month) => <>{changelogMonthLabel(month())}</>}
+                </Show>
+              </h1>
+              <Show when={!props.view.month}>
+                <p class="changelog-lede">
+                  New providers, new ways to work as a team, and the fixes that make each release steadier. Every
+                  release is here, newest first, with what to do after you upgrade.
+                </p>
+              </Show>
             </div>
           </section>
 
           <div class="changelog-latest" data-enter="post-prose">
             <ChangelogSwap swap={swap} panelClass="changelog-latest-row">
-              {(platform) => <LatestRelease platform={platform} release={changelog.latest[platform]} />}
+              {(platform) => <LatestRelease view={viewOf(platform)} />}
             </ChangelogSwap>
           </div>
 
           <div ref={layout} class="changelog-layout">
             <div class="changelog-index">
-              <ChangelogPlatformTabs platform={props.platform} onSelect={showListStart} />
+              <ChangelogPlatformTabs view={props.view} onSelect={showListStart} />
               <ChangelogSwap swap={swap}>
                 {(platform) => (
                   <nav class="changelog-index-nav" aria-label={`${PLATFORM_LABELS[platform]} releases`}>
                     <p class="changelog-index-title">
-                      Releases <span class="changelog-index-count">{releases[platform].length}</span>
+                      Releases <span class="changelog-index-count">{viewOf(platform).index.length}</span>
                     </p>
                     <div ref={(element) => indexes.set(platform, element)} class="changelog-index-scroll">
-                      <For each={releaseMonths(releases[platform])}>
+                      <For each={releaseMonths(viewOf(platform).index)}>
                         {(month) => (
                           <div class="changelog-index-month">
-                            <Show when={month.label}>
-                              <p class="changelog-index-month-label">{month.label}</p>
+                            <Show when={month.month}>
+                              <p class="changelog-index-month-label">{changelogMonthLabel(month.month)}</p>
                             </Show>
                             <ul class="changelog-index-list">
                               <For each={month.releases}>
                                 {(release) => (
                                   <li class="changelog-index-item">
                                     <a
+                                      id={isOnPage(viewOf(platform), release.anchor) ? undefined : release.anchor}
                                       class="changelog-index-link"
-                                      href={`#${release.anchor}`}
+                                      href={releaseHref(viewOf(platform), release)}
                                       aria-current={active() === release.anchor ? "true" : undefined}
                                       onClick={() => setActive(release.anchor)}
                                     >
@@ -204,15 +257,26 @@ export function ChangelogPage(props: ChangelogPageProps) {
 
             <ChangelogSwap swap={swap} class="changelog-releases">
               {(platform) => (
-                <For each={releases[platform]}>
-                  {(release) => (
-                    <ChangelogRelease
-                      release={release}
-                      product={PRODUCT_NAMES[platform]}
-                      latest={release === changelog.latest[platform]}
-                    />
-                  )}
-                </For>
+                <>
+                  <For each={viewOf(platform).releases}>
+                    {(release) => (
+                      <ChangelogRelease
+                        release={release}
+                        product={PRODUCT_NAMES[platform]}
+                        latest={release.anchor === viewOf(platform).latestAnchor}
+                      />
+                    )}
+                  </For>
+                  <nav class="changelog-months" aria-label={`${PLATFORM_LABELS[platform]} releases`}>
+                    <For each={otherMonths(viewOf(platform))}>
+                      {(month) => (
+                        <Button href={changelogPath(platform, month)} variant="secondary" size="sm" icon="arrow-right">
+                          {changelogMonthLabel(month)}
+                        </Button>
+                      )}
+                    </For>
+                  </nav>
+                </>
               )}
             </ChangelogSwap>
           </div>
@@ -226,15 +290,16 @@ export function ChangelogPage(props: ChangelogPageProps) {
   );
 }
 
-function LatestRelease(props: { platform: ChangelogPlatform; release: Release | undefined }) {
+function LatestRelease(props: { view: ChangelogView }) {
+  const latest = () => props.view.index.find((release) => release.anchor === props.view.latestAnchor);
   return (
     <>
-      <Show when={props.release}>
+      <Show when={latest()}>
         {(release) => (
           <p class="changelog-latest-text">
             <span class="changelog-latest-dot" aria-hidden="true" />
             Latest release
-            <a class="changelog-latest-version" href={`#${release().anchor}`}>
+            <a class="changelog-latest-version" href={releaseHref(props.view, release())}>
               {release().version}
             </a>
             <Show when={release().date}>
@@ -245,7 +310,7 @@ function LatestRelease(props: { platform: ChangelogPlatform; release: Release | 
         )}
       </Show>
       <Show
-        when={props.platform === "mobile"}
+        when={props.view.platform === "mobile"}
         fallback={
           <ButtonLink to="/download" variant="secondary" size="sm" icon="download">
             Download
