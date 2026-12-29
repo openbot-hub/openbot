@@ -245,6 +245,8 @@ try {
   lock.exec("BEGIN IMMEDIATE");
   const settings = openService(["opencode"]);
   await runCauseEffect(settings.agents.initialize());
+  await runCauseEffect(settings.agents.sendMessage({ agentId: agent.id, text: "Before connect." }));
+  const startsBeforeConnect = await starts();
   const connectAt = Date.now();
   const connected = await Promise.race([
     runCauseEffect(settings.agents.connectProvider("opencode", async () => {})).then(() => true),
@@ -253,6 +255,8 @@ try {
   report.connect = { connected, ms: Date.now() - connectAt, databaseLocked: lock.isTransaction };
   lock.exec("ROLLBACK");
   assert.equal(connected, true, "Connect must not wait for the cleanup.");
+  await completed(settings, "Before connect.");
+  assert.equal(await starts(), startsBeforeConnect + 1, "Connect must use the start that it did not let wait.");
   await settings.close();
 
   const stores = openService(["opencode"]);

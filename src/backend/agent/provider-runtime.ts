@@ -2840,9 +2840,9 @@ export class ProviderRuntime implements ProviderPort {
     const state = () => this.#status.providers?.find((row) => row.id === provider)?.state;
     const before = state();
     yield* this.#endAgentStart(provider);
-    yield* this.#endStartWait(provider);
     this.#forgetStartFailures(provider);
     const start = this.#providerStarts.get(provider);
+    yield* this.#endStartWait(provider);
     if (start) yield* Deferred.await(start);
     if (start && this.#clients.has(provider) && this.#accounts.has(provider)) return this.status();
     let waited = false;
