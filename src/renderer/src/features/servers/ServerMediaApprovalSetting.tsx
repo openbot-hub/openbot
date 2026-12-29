@@ -9,6 +9,7 @@ import {
   mediaApprovalCredits,
   saveMediaApprovalCredits,
 } from "./media-approval-credits-store";
+import { createSaveLock } from "./save-lock";
 import { createSwitchChoice } from "./switch-choice";
 
 export type { HostMediaApprovalCreditsCalls } from "./media-approval-credits-store";
@@ -39,6 +40,7 @@ export function ServerMediaApprovalSetting(
   const shownCredits = () => draft() ?? String(settings()?.credits ?? "");
   const agentsChoice = createSwitchChoice(() => props.serverId);
   const askChoice = createSwitchChoice(() => props.serverId);
+  const creditsLock = createSaveLock(() => props.serverId);
 
   createEffect(
     () => props.serverId,
@@ -66,7 +68,7 @@ export function ServerMediaApprovalSetting(
     const credits = creditsOf(shownCredits());
     setDraft(null);
     if (!current || credits === null || credits === current.credits) return;
-    void save({ credits });
+    creditsLock.hold(save({ credits }));
   }
 
   return (
@@ -107,7 +109,7 @@ export function ServerMediaApprovalSetting(
                 class="server-settings-credits-input"
                 aria-labelledby="server-settings-media-approval-credits-label"
                 invalid={creditsOf(shownCredits()) === null}
-                disabled={props.disabled}
+                disabled={props.disabled || creditsLock.locked()}
                 value={shownCredits()}
                 onValueChange={setDraft}
                 data-own-save="done"

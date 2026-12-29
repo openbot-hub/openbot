@@ -22,6 +22,7 @@ import {
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
+import { createSaveLock } from "./save-lock";
 import { createSwitchChoice } from "./switch-choice";
 
 type ServerComputerAccessCalls = Pick<OpenBotDesktopApi["agent"], "getComputerAccess" | "setComputerAccess">;
@@ -49,6 +50,7 @@ export function ServerComputerAccessSetting(
   const [setting, setSetting] = createSignal<ComputerAccessSetting | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   const sharingChoice = createSwitchChoice(() => props.serverId);
+  const detailsLock = createSaveLock(() => props.serverId);
   const newest = new Map<string, ComputerAccessSetting>();
   let generation = 0;
 
@@ -112,7 +114,7 @@ export function ServerComputerAccessSetting(
     const name = input.value.trim();
     if (name === current.name) return;
     input.value = name || current.name;
-    void save({ name });
+    detailsLock.hold(save({ name }));
   }
 
   const label = (access: ClientComputerAccess | null) => (access === null ? "" : t(ACCESS_LABEL[access]));
@@ -164,10 +166,10 @@ export function ServerComputerAccessSetting(
                     class="settings-modal-select"
                     options={[...CLIENT_COMPUTER_ACCESS]}
                     value={current().access}
-                    disabled={props.disabled}
+                    disabled={props.disabled || detailsLock.locked()}
                     placement="bottom-end"
                     onChange={(access) => {
-                      if (access !== null && access !== current().access) void save({ access });
+                      if (access !== null && access !== current().access) detailsLock.hold(save({ access }));
                     }}
                     itemComponent={(item) => <SelectItem item={item.item}>{label(item.item.rawValue)}</SelectItem>}
                   >
@@ -196,7 +198,7 @@ export function ServerComputerAccessSetting(
                     size="sm"
                     maxlength={CLIENT_COMPUTER_LIMITS.name}
                     value={current().name}
-                    disabled={props.disabled}
+                    disabled={props.disabled || detailsLock.locked()}
                     aria-labelledby="server-settings-computer-name-label"
                     aria-describedby="server-settings-computer-name-description"
                     data-own-save="done"
