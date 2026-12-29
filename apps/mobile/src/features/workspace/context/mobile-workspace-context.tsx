@@ -17,6 +17,7 @@ import {
   type UpdateAgentInput,
   type WorkflowSummary,
 } from "@openbot/contracts/ipc";
+import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { AGENT_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-access-v1";
 import { AGENT_ADMIN_CAPABILITY } from "@openbot/contracts/team-protocol/agent-admin-v1";
@@ -431,7 +432,7 @@ import {
   scheduleAgentsChangedQueries,
   syncEventQueries,
 } from "@/features/workspace/model/team-events";
-import { hostAwaitsQuestion, reduceThreadWaits } from "@/features/workspace/model/thread-waits";
+import { hostAwaitsQuestion, reduceThreadWaits, withoutQuestion } from "@/features/workspace/model/thread-waits";
 import { trustedHostKeys } from "@/features/workspace/model/trusted-host-keys";
 import { appendTurnStepLine, latestThoughtId, withRunningTurnSteps } from "@/features/workspace/model/turn-step-lines";
 import {
@@ -1125,11 +1126,27 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         return client.request(method, path, decode, body, upload, onUploadProgress, largeDownload, download);
       try {
         return await client.request(method, path, decode, body, upload, onUploadProgress, largeDownload, download);
+      } catch (error) {
+        if (
+          serverId &&
+          path === TEAM_API_ROUTES.respond.prompt &&
+          error instanceof InactiveRequestError &&
+          isDynamicRecord(body)
+        ) {
+          const { requestId } = body;
+          if (isString(requestId) || isNumber(requestId))
+            liveState.update("threadWaitsByServer", (current) => {
+              const previous = current[serverId] ?? [];
+              const next = withoutQuestion(previous, requestId);
+              return next === previous ? current : { ...current, [serverId]: next };
+            });
+        }
+        throw error;
       } finally {
         if (serverId) syncWrites.current?.noteWrite(serverId, method, path);
       }
     },
-    [connectionWaits],
+    [connectionWaits, liveState],
   );
   const loadAgentAvatar = useCallback(
     async (agentId: string, avatarUrl: string, serverId: string) => {
@@ -3502,16 +3519,25 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
             wait.agentId === agentId &&
             String(wait.requestId) === String(input.requestId),
         );
-        if (!agentServer || !showsOnline(agentServer) || (!message?.questionPrompt && !hostWaits)) {
-          throw new Error(currentText().t("mobile.workspace.error.formUnavailable"));
+        if (!agentServer || !showsOnline(agentServer))
+          throw new Error(currentText().t("mobile.workspace.error.approvalOffline"));
+        try {
+          if (!message?.questionPrompt && !hostWaits)
+            throw new InactiveRequestError(currentText().t("mobile.workspace.error.formUnavailable"));
+          await request(
+            "POST",
+            TEAM_API_ROUTES.respond.prompt,
+            ignoreResponse,
+            { requestId: input.requestId, answers: input.answers },
+            agentServer.id,
+          );
+        } catch (error) {
+          if (error instanceof InactiveRequestError) {
+            conversationStore.noteClosedQuestion(agentId, input.requestId);
+            void loadConversation(agentId, agentServer.id, true).catch(() => undefined);
+          }
+          throw error;
         }
-        await request(
-          "POST",
-          TEAM_API_ROUTES.respond.prompt,
-          ignoreResponse,
-          { requestId: input.requestId, answers: input.answers },
-          agentServer.id,
-        );
         void loadConversation(agentId, agentServer.id).catch(() => undefined);
       },
       hideAgent: (agentId) => {

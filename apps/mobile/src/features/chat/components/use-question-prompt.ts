@@ -4,6 +4,7 @@ import {
   type RespondToPromptInput,
 } from "@openbot/contracts/ipc";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { showWarningAlert } from "@/features/analytics/failure-reports";
 import type { ChatMessage } from "@/features/chat/model/chat-messages";
 import { healthRequestOf, waitsForHealthRequest } from "@/features/chat/model/health-request";
 import {
@@ -18,7 +19,7 @@ import {
   secretQuestionsLast,
   typedAnswer,
 } from "@/features/chat/model/question-prompt";
-import { RefusedActionError } from "@/features/workspace/model/pending-approvals";
+import { InactiveRequestError, RefusedActionError } from "@/features/workspace/model/pending-approvals";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText } from "@/shared/lib/text";
 
@@ -143,7 +144,7 @@ export function useQuestionPrompt(
       }
     }
 
-    async function submit(answers: Record<string, string[]>): Promise<boolean> {
+    async function submit(answers: Record<string, string[]>, typed?: string): Promise<boolean> {
       if (disabled || !prompt || submitting.current.has(scope)) return false;
       return send(answers).then(
         () => {
@@ -152,13 +153,18 @@ export function useQuestionPrompt(
         },
         (error: unknown) => {
           void haptics.notification("error");
+          if (error instanceof InactiveRequestError) {
+            showWarningAlert("turn", currentText().t("mobile.chat.approval.inactiveTitle"), error.message);
+            if (typed) onUnsentPreview?.(typed);
+            return false;
+          }
           update(error instanceof RefusedActionError ? { refusal: error.message } : { failedAnswers: answers });
           return false;
         },
       );
     }
 
-    async function answer(values: string[]): Promise<boolean> {
+    async function answer(values: string[], typed?: string): Promise<boolean> {
       if (disabled || !question || !prompt || submitting.current.has(scope)) return false;
       if (apiKeyForm && values.length === 0) return submit({});
       const answers = { ...state.answers, ...apiKeyScopeAnswer, [question.id]: values };
@@ -171,7 +177,7 @@ export function useQuestionPrompt(
         index: next ?? index,
         replyInChat: false,
       });
-      return next === null ? submit(answers) : false;
+      return next === null ? submit(answers, typed) : false;
     }
 
     function chooseApiKeyScope(label: string): void {
@@ -193,7 +199,7 @@ export function useQuestionPrompt(
     }
 
     function answerText(text: string): Promise<boolean> {
-      return answer([...picked, question ? typedAnswer(question, text, currentText().sourceText) : text]);
+      return answer([...picked, question ? typedAnswer(question, text, currentText().sourceText) : text], text);
     }
 
     return {
@@ -254,6 +260,7 @@ export function useQuestionPrompt(
     locked,
     prompt,
     respond,
+    onUnsentPreview,
     agentId,
     automaticAnswer,
     buttonsOnly,
