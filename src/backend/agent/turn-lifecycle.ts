@@ -75,6 +75,7 @@ import {
 } from "../mailbox-store";
 import type { McpCallOrigin } from "../mcp-approval-relay";
 import type { ModelTextMask } from "../mcp-redaction";
+import { isQuietLine } from "../messaging/messaging-prompt";
 import { perfCount } from "../perf-probe-hooks";
 import {
   type AppServerNotification,
@@ -207,6 +208,7 @@ import {
   isNoResponseRequestedAnswer,
   isNoUpdateAnswer,
   isNoUpdateToolCall,
+  isRoutineNoUpdateLookalike,
   keptQuietAnswer,
   mayBecomeNoResponseRequestedAnswer,
   mayBecomeNoUpdateAnswer,
@@ -877,6 +879,7 @@ interface RunningTurn {
   acted: boolean;
   ranStep?: boolean;
   promptBlock?: string;
+  blockedAnswers?: Set<string>;
   carriedHistory: boolean;
   workedBesidesReaction: boolean;
   workedBesidesStepList: boolean;
@@ -4319,7 +4322,16 @@ export class TurnLifecycle {
       case "hook/completed": {
         if (source.provider !== "codex" || !threadId || !agentId) return;
         const run = getRecord(params, "run");
-        if (run?.eventName !== "userPromptSubmit" || run.status !== "blocked") return;
+        if (run?.status !== "blocked") return;
+        if (run.eventName === "stop") {
+          const blockedTurnId = getString(params, "turnId");
+          const blockedTurn = blockedTurnId ? this.#runningTurns.get(blockedTurnId) : undefined;
+          const answer = blockedTurnId ? this.#lastItemAnswer(agentId, threadId, blockedTurnId) : undefined;
+          if (blockedTurn && answer)
+            blockedTurn.blockedAnswers = new Set([...(blockedTurn.blockedAnswers ?? []), answer.id]);
+          return;
+        }
+        if (run.eventName !== "userPromptSubmit") return;
         const publicId = this.#conversation.publicThreadId(agentId, threadId);
         if (this.#conversation.channelForThread(publicId) === null) return;
         const turnId =
@@ -5108,13 +5120,34 @@ export class TurnLifecycle {
     return [...snapshot.messages.filter((message) => message.turnId === turnId), ...held];
   }
 
-  #noteRetriedAnswers(agentId: string, threadId: string, turnId: string): void {
-    if (!this.#runningTurns.has(turnId)) return;
+  #lastItemAnswer(agentId: string, threadId: string, turnId: string): ConversationMessage | undefined {
     const snapshot = this.#conversation.ensureSnapshot(agentId, this.#conversation.publicThreadId(agentId, threadId));
     const lastItemId = this.#lastTurnItems.get(turnId);
-    const answer = this.#turnAnswers(snapshot, turnId).find(
+    return this.#turnAnswers(snapshot, turnId).find(
       (message) => message.id === lastItemId && (isReplyAnswer(message) || isCutAnswer(message)),
     );
+  }
+
+  #dropBlockedAnswers(
+    agentId: string,
+    snapshot: ConversationSnapshot,
+    turnId: string,
+    blocked: ReadonlySet<string> | undefined,
+  ): void {
+    const answers = snapshot.messages.filter((message) => message.turnId === turnId && isReplyAnswer(message));
+    const newest = answers.findLastIndex((answer) => !isHiddenRunAnswer(answer.text));
+    const shown = answers[newest];
+    if (!shown) return;
+    const replaced = answers.slice(0, newest).filter((answer) => blocked?.has(answer.id));
+    if (replaced.length === 0) return;
+    this.#conversation.emitConversation(snapshot);
+    this.#retriedAnswers.set(turnId, new Set(replaced.map((answer) => answer.id)));
+    this.#dropRetriedAnswers(agentId, snapshot, turnId, shown.id);
+  }
+
+  #noteRetriedAnswers(agentId: string, threadId: string, turnId: string): void {
+    if (!this.#runningTurns.has(turnId)) return;
+    const answer = this.#lastItemAnswer(agentId, threadId, turnId);
     if (!answer) return;
     this.#retriedAnswers.set(turnId, (this.#retriedAnswers.get(turnId) ?? new Set<string>()).add(answer.id));
   }
@@ -6532,6 +6565,7 @@ export class TurnLifecycle {
       if (settles && running?.unprompted && deliveries.length === 0 && running.continues.length > 0)
         keepNewest(this.#followUpTurns, turnId);
       if (!quiet) this.#quietChannelTurns.delete(turnId);
+      if (!quiet) this.#dropBlockedAnswers(agentId, snapshot, turnId, running?.blockedAnswers);
       if (routineRun && settles && !quiet && running)
         yield* this.#addHiddenRoutineReport(agentId, laneTaskId, turnId, snapshot, deliveries, running.client.provider);
       const latestAssistant = latestTurnAnswer(snapshot.messages, turnId);
@@ -8120,7 +8154,10 @@ export class TurnLifecycle {
   ) {
     if (!completed && this.#endedTurns.has(turnId)) return;
     if (isString(item.id)) this.#lastTurnItems.set(turnId, item.id);
-    if (item.type === "userMessage") this.#retriedAnswers.delete(turnId);
+    if (item.type === "userMessage") {
+      this.#retriedAnswers.delete(turnId);
+      this.#runningTurns.get(turnId)?.blockedAnswers?.clear();
+    }
     const usage = completed ? toolUsage(item) : null;
     if (usage) this.#hooks.emitToolUsage({ ...usage, agentId, turnId });
     if (!completed && item.type !== "userMessage") this.#clearRetryWait(agentId, threadId, turnId);
@@ -8960,6 +8997,10 @@ function routineRunTurn(deliveries: readonly DeliveryContext[]): boolean {
 
 function selfStartedTurn(running: RunningTurn | undefined, deliveries: readonly DeliveryContext[]): boolean {
   return running?.unprompted === true && deliveries.length === 0;
+}
+
+function isHiddenRunAnswer(text: string): boolean {
+  return isEmptyRunAnswer(text) || isRoutineNoUpdateLookalike(text) || isQuietLine(text);
 }
 
 function hasNoWords(text: string): boolean {

@@ -111,6 +111,7 @@ mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { ROUTINE_NO_UPDATE_MARKER } = await import("../src/backend/agent/routine-quiet-runs");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -122,10 +123,22 @@ const FAKE_CODEX = fakeCodexProgram({
   setup: `const fs = require("node:fs");
 const control = () => JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_CONTROL, "utf8"));`,
   cases: `    case "turn/start": {
-      const { retries, reroute } = control();
+      const { retries, reroute, stopHook } = control();
       const turnId = "turn-" + (++turns);
       const threadId = params.threadId;
       startTurn(message, turnId);
+      if (stopHook) {
+        for (const [index, text] of (stopHook.drafts || ["Draft."]).entries()) {
+          const draft = { type: "agentMessage", id: "draft-" + index + "-" + turnId, text, phase: "final_answer" };
+          write({ method: "item/completed", params: { threadId, turnId, item: draft } });
+          const run = { id: "stop:0:/fake/hooks.json", eventName: "stop", status: stopHook.status, entries: [{ kind: "feedback", text: "Write it again." }] };
+          write({ method: "hook/completed", params: { threadId, turnId, run } });
+          if (stopHook.status !== "blocked") continue;
+          const item = { type: "hookPrompt", id: "hook-" + index + "-" + turnId, fragments: [{ text: "Write it again.", hookRunId: run.id }] };
+          write({ method: "item/completed", params: { threadId, turnId, item } });
+        }
+        if (!stopHook.newAnswer) return write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
+      }
       if (reroute) {
         write({ method: "model/rerouted", params: { threadId, turnId, ...reroute } });
         write({ method: "warning", params: { threadId, message: ${JSON.stringify(CYBER_WARNING)} } });
@@ -177,7 +190,7 @@ const control = () => JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_
       const wait = setInterval(() => {
         if (control().release !== true) return;
         clearInterval(wait);
-        finish(threadId, turnId);
+        finish(threadId, turnId, stopHook?.newAnswer || undefined);
       }, 20);
       return;
     }`,
@@ -198,6 +211,12 @@ interface CaseReport {
   passed: boolean;
 }
 
+interface StopHookReport {
+  name: string;
+  answers: string[][];
+  passed: boolean;
+}
+
 interface RerouteReport {
   name: string;
   reasons: (string | null)[];
@@ -211,12 +230,14 @@ const report: {
   notice: string;
   cases: CaseReport[];
   reroutes: RerouteReport[];
+  stopHooks: StopHookReport[];
   passed: boolean;
   error?: string;
 } = {
   notice: NOTICE,
   cases: [],
   reroutes: [],
+  stopHooks: [],
   passed: false,
 };
 
@@ -581,6 +602,146 @@ try {
     );
     assert.deepEqual(result.notices, entry.notices, `${entry.name}: the wrong notices showed`);
     assert.equal(result.model, ROUTE.fromModel, `${entry.name}: the selected model changed`);
+    result.passed = true;
+  }
+
+  const stopHooks = [
+    {
+      name: "blocked, new answer",
+      stopHook: { status: "blocked", newAnswer: "Done." },
+      run: null,
+      answers: ["Done."],
+    },
+    {
+      name: "blocked, no new answer",
+      stopHook: { status: "blocked", newAnswer: null },
+      run: null,
+      answers: ["Draft."],
+    },
+    {
+      name: "blocked two times, no new answer",
+      stopHook: { status: "blocked", newAnswer: null, drafts: ["Draft.", "Second draft."] },
+      run: null,
+      answers: ["Second draft."],
+    },
+    {
+      name: "blocked, new answer with no words",
+      stopHook: { status: "blocked", newAnswer: "👍" },
+      run: null,
+      answers: ["👍"],
+    },
+    {
+      name: "allowed, new answer",
+      stopHook: { status: "completed", newAnswer: "Done." },
+      run: null,
+      answers: ["Draft.", "Done."],
+    },
+    {
+      name: "blocked routine report, then only the no-update marker",
+      stopHook: { status: "blocked", newAnswer: ROUTINE_NO_UPDATE_MARKER },
+      run: "scheduled",
+      answers: ["Draft."],
+    },
+    {
+      name: "blocked report of a Test run, then only the no-update marker",
+      stopHook: { status: "blocked", newAnswer: ROUTINE_NO_UPDATE_MARKER },
+      run: "test",
+      answers: ["Draft."],
+    },
+    {
+      name: "two blocked answers to a teammate, then only a check mark",
+      stopHook: { status: "blocked", newAnswer: "✅", drafts: ["Draft.", "Second draft."] },
+      run: "teammate",
+      answers: ["Second draft."],
+    },
+  ];
+  const teammate = await runCauseEffect(
+    agents.createAgent({
+      name: "Teammate",
+      description: "Asks for a result.",
+      avatarSeed: "teammate",
+      avatarHue: null,
+      initialMessage: "Hello.",
+    }),
+  );
+  for (const [index, entry] of stopHooks.entries()) {
+    const setStopHook = (stopHook: typeof entry.stopHook | null) =>
+      writeFile(controlPath, JSON.stringify({ retries: [], release: true, stopHook }));
+    await setStopHook(entry.run ? null : entry.stopHook);
+    const agent = await runCauseEffect(
+      agents.createAgent({
+        name: `Stop hook ${index + 1}`,
+        description: "Checks the answer after a Codex Stop hook.",
+        avatarSeed: `stop-hook-${index}`,
+        avatarHue: null,
+        initialMessage: "First message.",
+      }),
+    );
+    let turnId = await waitFor(
+      "the hook turn to end",
+      () => agents.listQueue(agent.id).deliveries.find((item) => item.status === "completed")?.turnId,
+    );
+    if (entry.run === "teammate") {
+      await setStopHook(entry.stopHook);
+      const sent = await runCauseEffect(
+        mailbox.enqueue({
+          sender: { kind: "agent", agentId: teammate.id },
+          recipientAgentIds: [agent.id],
+          text: "Report the state.",
+          replyToMessageId: null,
+          expectsReply: true,
+        }),
+      );
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Wake up." }));
+      const requestId = sent.deliveries[0]?.id ?? "";
+      turnId = await waitFor("the teammate request to end", () => {
+        const delivery = mailbox.getDelivery(requestId)?.delivery;
+        return delivery?.status === "completed" ? delivery.turnId : null;
+      });
+    } else if (entry.run) {
+      await setStopHook(entry.stopHook);
+      const routine = agents.createRoutine({
+        agentId: agent.id,
+        name: "Report",
+        instruction: "Report the state.",
+        active: entry.run === "scheduled",
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "09:00" },
+        runIn: "chat",
+        missedPolicy: "run-once",
+      });
+      if (entry.run === "test") {
+        await runCauseEffect(agents.testRoutine({ agentId: agent.id, routineId: routine.id }));
+      } else {
+        database.connection
+          .prepare("UPDATE projection_routine_triggers SET next_run_at = ? WHERE routine_id = ?")
+          .run(new Date(Date.now() - 1_000).toISOString(), routine.id);
+        agents.armRoutines();
+      }
+      const run = await waitFor("the routine run to end", () =>
+        agents
+          .listRoutineRuns({ agentId: agent.id, routineId: routine.id })
+          .find((item) => item.status !== "queued" && item.status !== "running"),
+      );
+      turnId = mailbox.getDelivery(run.deliveryId ?? "")?.delivery.turnId ?? "missing";
+    }
+    const thread = database.connection
+      .prepare("SELECT thread_id FROM projection_thread_messages WHERE turn_id = ?")
+      .get(turnId);
+    const saved = database.readConversation(agent.id, getString(thread, "thread_id"));
+    const chats = entry.run ? [saved] : [saved, await runCauseEffect(agents.readConversation(agent.id))];
+    const result: StopHookReport = {
+      name: entry.name,
+      answers: chats.map(({ messages }) =>
+        messages
+          .filter((item) => item.turnId === turnId && item.author === "assistant" && item.itemType !== "commentary")
+          .map((item) => item.text),
+      ),
+      passed: false,
+    };
+    report.stopHooks.push(result);
+    for (const answers of result.answers)
+      assert.deepEqual(answers, entry.answers, `${entry.name}: the chat has the wrong answers`);
     result.passed = true;
   }
   report.passed = true;
