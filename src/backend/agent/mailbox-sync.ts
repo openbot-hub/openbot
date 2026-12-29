@@ -12,6 +12,7 @@ import {
   type QueueHold,
   type QueueSnapshot,
 } from "@openbot/contracts/ipc";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, type Scope } from "effect";
 import { isMailboxMessageCopy } from "../conversation-snapshots";
 import { withoutQueuePositions } from "../database/conversation-writer";
@@ -24,6 +25,7 @@ import type { ConversationRuntime } from "./conversation-runtime";
 import { conversationContentSignature } from "./delivery-content";
 import type { RoutineScheduler } from "./routine-scheduler";
 
+const logger = createOpenBotLogger("mailbox-sync");
 const OPEN_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["queued", "starting", "running"]);
 
 interface ReconciledThreadKey {
@@ -339,6 +341,28 @@ export class MailboxSync {
     }
   }
 
+  emitQueueOrRetry(agentId: string): void {
+    try {
+      this.emitQueue(agentId);
+    } catch (error) {
+      logFailedRefresh(error);
+      this.retryDeliveryReconciliation(agentId);
+    }
+  }
+
+  refreshOrRetry(refresh: () => void): void {
+    try {
+      refresh();
+    } catch (error) {
+      logFailedRefresh(error);
+      try {
+        refresh();
+      } catch (retryError) {
+        logFailedRefresh(retryError);
+      }
+    }
+  }
+
   retryDeliveryReconciliation(agentId: string, turnId?: string, deliveryIds: readonly string[] = []): void {
     queueMicrotask(() => {
       Effect.runFork(
@@ -369,6 +393,10 @@ export class MailboxSync {
       );
     });
   }
+}
+
+function logFailedRefresh(error: unknown): void {
+  logger.warn("A chat could not be updated after a saved queue change.", { error: toLogValue(error) });
 }
 
 function keepPlacedTime(placed: ConversationMessage, mailboxMessage: ConversationMessage): ConversationMessage {

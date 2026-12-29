@@ -482,7 +482,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "Bu sunucunun mesaj dizisi sınırları yüklenemedi.",
   "server.settings.agentTaskLimit": "Ajan başına paralel mesaj dizileri",
   "server.settings.agentTaskLimitDescription":
-    "Kendi sınırı olmayan her ajanın aynı anda kaç mesaj dizisi çalıştırabileceği.",
+    "Kendi sınırı olmayan her ajanın aynı anda kaç mesaj dizisi çalıştırabileceği. 8’in üzerinde, bir ajan kendisi de daha fazla mesaj dizisi başlatabilir.",
   "server.settings.agentTaskLimitDefault": "Varsayılan ({count})",
   "server.settings.agentLimit": "Bu sunucudaki ajanlar",
   "server.settings.agentLimitDescription": {

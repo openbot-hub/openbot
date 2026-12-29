@@ -21,7 +21,6 @@ import {
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
-  cubicBezier,
   Easing,
   Extrapolation,
   FadeIn,
@@ -53,6 +52,7 @@ import {
 import { useFontScale } from "@/shared/lib/font-scale";
 import { haptics } from "@/shared/lib/haptics";
 import { useMotionPreference, useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT, EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { selectionColorProps } from "@/shared/lib/selection-color";
 import { fitTallScript, hasTallScript } from "@/shared/lib/tall-script";
@@ -127,14 +127,10 @@ const VOICE_BUTTON_SIZE = 64;
 const CARD_RADIUS = 24;
 
 const AnimatedGlassView = Animated.createAnimatedComponent(GlassView);
-const SHAPE_EASING = cubicBezier(0.23, 1, 0.32, 1);
-const SHAPE_EASING_FN = Easing.bezier(0.23, 1, 0.32, 1);
 const PLACEHOLDER_DURATION = 200;
 const PLACEHOLDER_EASING_FN = Easing.bezier(0.77, 0, 0.175, 1);
-const PLACEHOLDER_IN = FadeIn.duration(PLACEHOLDER_DURATION).easing(SHAPE_EASING_FN).reduceMotion(ReduceMotion.System);
-const PLACEHOLDER_OUT = FadeOut.duration(PLACEHOLDER_DURATION)
-  .easing(SHAPE_EASING_FN)
-  .reduceMotion(ReduceMotion.System);
+const PLACEHOLDER_IN = FadeIn.duration(PLACEHOLDER_DURATION).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
+const PLACEHOLDER_OUT = FadeOut.duration(PLACEHOLDER_DURATION).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 
 export interface ChatComposerProps {
   sendLabel?: string;
@@ -510,7 +506,7 @@ export const ChatComposer = memo(function ChatComposer({
   const replyHold = useSharedValue(replyActive ? 1 : 0);
   useEffect(() => {
     replyActiveValue.set(replyActive);
-    const timing = { duration: shapeDuration, easing: SHAPE_EASING_FN, reduceMotion: ReduceMotion.System };
+    const timing = { duration: shapeDuration, easing: EASE_OUT, reduceMotion: ReduceMotion.System };
     replyPresence.set(
       withTiming(replyActive ? 1 : 0, timing, (finished) => {
         if (finished && !replyActive) scheduleOnRN(setShownReply, null);
@@ -525,9 +521,7 @@ export const ChatComposer = memo(function ChatComposer({
       if (progress >= 0.99) replyHold.set(1);
       else if (previous !== null && progress < previous) {
         replyHold.set(progress);
-        replyHold.set(
-          withTiming(1, { duration: shapeDuration, easing: SHAPE_EASING_FN, reduceMotion: ReduceMotion.System }),
-        );
+        replyHold.set(withTiming(1, { duration: shapeDuration, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
       }
     },
   );
@@ -578,7 +572,7 @@ export const ChatComposer = memo(function ChatComposer({
     stackedValue.set(
       withTiming(stacked ? 1 : 0, {
         duration: reducedMotion ? 0 : SHAPE_DURATION,
-        easing: SHAPE_EASING_FN,
+        easing: EASE_OUT,
         reduceMotion: ReduceMotion.System,
       }),
     );
@@ -588,7 +582,7 @@ export const ChatComposer = memo(function ChatComposer({
     fieldHeightValue.set(
       withTiming(fieldHeight, {
         duration: shapeDuration,
-        easing: SHAPE_EASING_FN,
+        easing: EASE_OUT,
         reduceMotion: ReduceMotion.System,
       }),
     );
@@ -638,9 +632,7 @@ export const ChatComposer = memo(function ChatComposer({
     if (!focused || !replyActive) return;
     const timer = setTimeout(() => {
       if (replyHold.get() > 0 || keyboardProgress.get() > 0) return;
-      replyHold.set(
-        withTiming(1, { duration: shapeDuration, easing: SHAPE_EASING_FN, reduceMotion: ReduceMotion.System }),
-      );
+      replyHold.set(withTiming(1, { duration: shapeDuration, easing: EASE_OUT, reduceMotion: ReduceMotion.System }));
     }, REPLY_KEYBOARD_WAIT_MS);
     return () => clearTimeout(timer);
   }, [focused, replyActive, replyHold, keyboardProgress, shapeDuration]);
@@ -1074,7 +1066,7 @@ export const ChatComposer = memo(function ChatComposer({
                 overflow: "hidden",
                 transitionProperty: "height",
                 transitionDuration: shapeDuration,
-                transitionTimingFunction: SHAPE_EASING,
+                transitionTimingFunction: EASE_OUT_CSS,
               }}
             >
               {attachmentsOpen ? (

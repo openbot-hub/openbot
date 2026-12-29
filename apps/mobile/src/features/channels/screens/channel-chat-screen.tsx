@@ -6,7 +6,7 @@ import { ChatView, keptTurnIds, NO_TURN_IDS, turnIdsOf } from "@/features/chat/c
 import { useLeaveChat } from "@/features/chat/components/use-leave-chat";
 import { useMessageDelete } from "@/features/chat/components/use-message-delete";
 import { useQuestionPrompt } from "@/features/chat/components/use-question-prompt";
-import { progressUpdateIds, projectChannelMessages } from "@/features/chat/model/chat-messages";
+import { channelProgressUpdateIds, keptIdSet, projectChannelMessages } from "@/features/chat/model/chat-messages";
 import { appendComposerDraft } from "@/features/chat/model/composer-drafts";
 import { channelTurnSummaries, type TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
@@ -277,14 +277,10 @@ function ChannelChat({
     return lastTurnIds.current;
   }, [page?.messages]);
   const turnLines = useTurnStepLinesOf(serverId, turnIds);
-  const bubbleIds = useMemo(() => {
-    const authors = new Map(shownEntries.map((entry) => [entry.message.id, entry.author.id]));
-    return progressUpdateIds(
-      shownEntries.map((entry) => entry.message),
-      progressUpdates,
-      (message) => authors.get(message.id),
-    );
-  }, [shownEntries, progressUpdates]);
+  const bubbleIds = useMemo(
+    () => channelProgressUpdateIds(shownEntries, progressUpdates),
+    [shownEntries, progressUpdates],
+  );
   const lastTurnSummaries = useRef<ReadonlyMap<string, TurnStepsSummary> | undefined>(undefined);
   const turnSummaries = useMemo(() => {
     const latestTurns = new Map<string, string>();
@@ -333,10 +329,18 @@ function ChannelChat({
           : firstUnreadChannelMessageId(page.messages, summary.unreadCount, server?.membershipId ?? null),
     });
   const unreadLineMessageId = unreadLine?.messageId ?? null;
+  const lastUnreadLineIds = useRef<ReadonlySet<string> | null>(null);
   const unreadLineMessageIds = useMemo(() => {
     const entries = page?.messages ?? [];
     const start = unreadLineMessageId ? entries.findIndex((entry) => entry.id === unreadLineMessageId) : -1;
-    return start < 0 ? null : new Set(entries.slice(start).map((entry) => entry.id));
+    lastUnreadLineIds.current =
+      start < 0
+        ? null
+        : keptIdSet(
+            lastUnreadLineIds.current,
+            entries.slice(start).map((entry) => entry.id),
+          );
+    return lastUnreadLineIds.current;
   }, [unreadLineMessageId, page?.messages]);
   const [opening, setOpening] = useState<"pending" | "done">("pending");
   const placeOpening = useCallback(() => setOpening("done"), []);

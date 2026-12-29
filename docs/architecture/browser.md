@@ -317,8 +317,12 @@ has no such list and sends the request to the system at once, so Windows opened 
 window over the user's apps with no click (Electron pull request 56372). On Windows, the tab preload keeps
 this request pending until the page stops it. It does not refuse it, because a site can ask again after
 each refusal. All other passkey requests still open Windows Hello, also after a click of the agent. On
-macOS and Linux, where Electron has no passkey window, the preload refuses the other requests at once,
-except those that a security key can answer.
+macOS and Linux, Electron has no passkey window, so a request that reaches it shows nothing until it is
+answered or ends at the 30-second limit below. There, the preload refuses the other sign-in requests at once with
+`NotAllowedError`, and the site can show its other sign-in methods. A request goes to Electron only when
+a security key alone can answer it: each listed credential names only `usb`, `nfc`, `ble` or `smart-card`,
+or the hints name `security-key` and not `client-device` or `hybrid`. A USB security key thus does not work
+for a request that also allows this device or a phone, or that names no transports.
 
 A page can also ask to create a passkey in the background after a sign-in
 (`navigator.credentials.create()` with `mediation: "conditional"`), and wait for the answer before it goes
@@ -327,6 +331,12 @@ Electron sends it to the system as a normal request and can wait for 3 minutes o
 the tab preload refuses this request at once with `NotAllowedError`, so the sign-in can go on. All other
 requests to create a passkey go to Electron. `bun run test:browser-fingerprint` covers these requests with
 a virtual passkey device; CI does not run it.
+
+On macOS and Linux, a passkey request that goes to Electron ends after 30 seconds with `NotAllowedError`
+when nothing answers it, also a request to create a passkey. A page cannot know if a security key is
+connected, so the preload gives the person time to use it and does not refuse the request at once.
+Without this limit, Electron raises a short time limit of the page to 3 minutes and shows no window. The
+limit does not apply to autofill requests, or on Windows, where Windows Hello shows its own window.
 
 An agent tab refuses cookie banners (`browser-consent.ts`). On `dom-ready`, the host runs a small
 script of its own in an isolated world of the main frame. For up to 15 seconds, it looks for one
@@ -1196,7 +1206,8 @@ For a page's own `alert` with no watch, the engine calls the reply callback of E
 | Event | Dialog |
 | --- | --- |
 | Page's own `alert` in an agent tab, with no agent action and no person input in the last 5 s | OK at once. The agent gets the text in its next snapshot. |
-| `alert` while an agent's `submit_secret` fills and submits a sign-in form | OK at once, so the submit click returns and the fields are cleared. The text, without the submitted secret, goes to the agent as `pageAlert` in the `submit_secret` result. A `confirm` there stays native, and the submit goes to a takeover. |
+| `alert` while an agent's `submit_secret` fills and submits a sign-in form | OK at once, so the submit click returns and the fields are cleared. The text, without the submitted secret, goes to the agent as `pageAlert` in the `submit_secret` result. |
+| `confirm` during that `submit_secret`, or an `alert` in the 5 s after a person's input | Native box for 5 s, so a person at the host can answer and the sign-in goes on. With no answer, OpenBot presses Cancel for a `confirm` and OK for an `alert` with the same CDP answer as `handle_dialog`. For this, the engine keeps its debugger and `Page` events on during the submit. An open box holds the submit click, and the tab queue waits behind it, so the tab would stay locked. If the page does not change after Cancel, the submit goes to a takeover with a fixed reason, without the text of the page, and the page stays usable. |
 | Person's click, or a `confirm` from a tool that is not an input action, or any dialog in a person's tab | Native box. The agent is not told. A live view with `browser-view-dialog-v1` shows it (below). |
 | Turn ends | Handed off: the box stays for a person, and the agent can no longer answer it. |
 | Person answers first | `handle_dialog` fails with "This dialog is closed". |

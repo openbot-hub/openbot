@@ -440,6 +440,15 @@ agent interrupt for each of these turns. `AgentService.interrupt` finds the chan
 turn, so it does not end the plan continuation of the agent's own chat. The task stays
 complete.
 
+A message that joins the running turn of a task has no delivery of its own, so the channel service keeps it
+from getting lost (#11994). When the provider reports that the turn ended before the agent read the message
+(`unreadSteers`), and the task is complete, `messagesUnread` makes a new task for the message and the same agent.
+When the agent already started a follow-up turn for the message and that turn fails, for example because the
+provider process stopped, each message that the turn had taken (`followUpSteers`) gets a failed task instead. The
+work can have started, so the host does not repeat it: the person selects Continue. A turn that posted a result
+before it failed makes no failed task. When the task itself fails, stops or waits, no new task is made, because
+that task already has the message. The host keeps the unread messages in memory only.
+
 Archiving stops channel work and retains its records. Restore makes the chat available for new messages again. Neither action removes agents or linked conversations. The sidebar calls archiving "Delete". On desktop and web, the row menu in Deleted channels restores a channel; it shows to the people who can delete one.
 
 A channel can have a picture. `channel_json` keeps an optional icon (`{ name, hue }`) and an
@@ -697,8 +706,13 @@ request, so it becomes an ordinary task with the default expected result and ans
 request allows `CHANNEL_REPLY_LIMIT` (2) member replies, counted from the reply tasks of each root
 task of that request, whoever writes them: one message to two members shares one limit. A reply
 task that fails lets the caller continue without the answer (`settled`), because a short question
-must not hold the request until a person acts. `channel_result` is refused while a reply of the
-task waits for its answer. `channel_reply` refuses, with
+must not hold the request until a person acts. `channel_result` is refused while a reply of the task
+waits for its answer. The refusal tells the agent to end its turn (`endTurn: true`). At the second
+such refusal in a turn, OpenBot ends the turn as completed when no other tool is open
+(`TurnLifecycle.#endWaitingChannelTurn`), so the task waits and then continues with the answer.
+Without this, a model that sent its result again and again ran into the limit for repeated steps,
+and the task failed although the answer came (#44072). A person's message to the caller during the
+turn closes the wait, so OpenBot does not end that turn. `channel_reply` refuses, with
 `accepted: false`, a reply after the caller's `channel_result`, in a run that ended, to a message of
 a person or of the caller, to a streaming message, to a member that takes no work, and over the
 limit. Each refusal tells the model not to mention it, because a model wrote one in the chat. Claude
@@ -1495,6 +1509,11 @@ its agent and its conversations. A host keeps up to 5 rows (`WHATSAPP_AGENT_LIMI
 no OpenBot service takes part: no Signal route, no account service row, no route ticket. A connection
 is one linked number (`workspace_id` is the number in digits).
 
+- **Queue.** For a linked number, the limit of 2 open requests per sender applies separately to
+  direct messages and group messages. OpenBot accepts a new group request only when fewer than
+  19 non-direct requests are open and the agent has fewer than 20 open requests. Other connectors
+  still use the shared limit of 20. A message at a limit can still join a waiting request from the
+  same sender in the same chat.
 - **Client.** `packages/whatsapp` vendors Baileys v7.0.0-rc14 (MIT) without its copyleft parts
   (`libsignal`, `whatsapp-rust-bridge`); `src/signal/` is OpenBot's clean-room Signal code, and
   `signal-repository.ts` gives it to Baileys as its `SignalRepository`. See

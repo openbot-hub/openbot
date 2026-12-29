@@ -6,7 +6,7 @@ import { Button, Spinner, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { FlatList, ScrollView, useWindowDimensions, View, type ViewStyle } from "react-native";
-import Animated, { cubicBezier, Easing, Keyframe } from "react-native-reanimated";
+import Animated, { Keyframe } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUniwind } from "uniwind";
 import { shareLocalAttachment } from "@/features/chat/components/attachment-preview";
@@ -37,6 +37,7 @@ import { SheetScrollEdgeEffect } from "@/shared/components/sheet-scroll-edge-eff
 import { expoGoDomOptions } from "@/shared/lib/expo-go-dom";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT, EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { useLiquidGlass } from "@/shared/lib/use-liquid-glass";
@@ -57,11 +58,10 @@ import {
 type PreviewView = "preview" | "code";
 
 const SWITCH_DURATION = 200;
-const SWITCH_EASING = cubicBezier(0.23, 1, 0.32, 1);
 const HIDDEN_SCALE = 0.98;
 const TITLE_ENTER = new Keyframe({
   0: { opacity: 0, transform: [{ translateY: 4 }] },
-  100: { opacity: 1, transform: [{ translateY: 0 }], easing: Easing.bezier(0.23, 1, 0.32, 1) },
+  100: { opacity: 1, transform: [{ translateY: 0 }], easing: EASE_OUT },
 }).duration(SWITCH_DURATION);
 const HEADER_OFFSET = 8;
 const HEADER_HEIGHT = 48;
@@ -605,7 +605,7 @@ function SwitchLayer({
         transform: [{ scale: shown || reducedMotion ? 1 : HIDDEN_SCALE }],
         transitionProperty: ["opacity", "transform"],
         transitionDuration: SWITCH_DURATION,
-        transitionTimingFunction: SWITCH_EASING,
+        transitionTimingFunction: EASE_OUT_CSS,
       }}
     >
       {children}

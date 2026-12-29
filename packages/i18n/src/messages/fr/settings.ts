@@ -501,6 +501,8 @@ export const messages = {
     "Faites glisser pour changer la taille du dock au-dessus des autres apps. Dans la fenêtre principale, le dock suit la taille de l’interface.",
   "settings.agentDock.autoHide.title": "Masquer quand inutilisé",
   "settings.agentDock.autoHide.description": "Le dock glisse dans le bord. Amenez le pointeur au bord pour l’afficher.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Le dock glisse dans le bord. Amenez le pointeur au bord pour l’afficher. Avec le choix actuel pour « Écran », le dock se masque quand la fenêtre OpenBot est au premier plan, même si cette option est désactivée.",
   "settings.agentDock.edgeStrip.title": "Afficher une bande au bord",
   "settings.agentDock.edgeStrip.description":
     "Une fine bande reste là où le dock se cache. Approchez le pointeur pour afficher le dock. Une vague de couleur monte dans la bande quand un agent vous pose une question.",
@@ -1239,6 +1241,12 @@ export const messages = {
     "Leurs canaux, flux de routines, workflows et le dossier partagé sont aussi copiés. Les clés d’API, les connexions, les connecteurs et l’historique des chats ne sont pas copiés. Configurez-les à nouveau sur l’autre serveur.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Leurs canaux, flux de routines et workflows sont aussi copiés. Les clés d’API, les connexions, les connecteurs et l’historique des chats ne sont pas copiés. Configurez-les à nouveau sur l’autre serveur.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Leurs canaux, flux de routines, workflows et le dossier partagé sont aussi copiés. Les clés d’API, les connexions et les connecteurs ne sont pas copiés. Configurez-les à nouveau sur l’autre serveur.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Leurs canaux, flux de routines et workflows sont aussi copiés. Les clés d’API, les connexions et les connecteurs ne sont pas copiés. Configurez-les à nouveau sur l’autre serveur.",
+  "settings.transfer.copy.historyDescription":
+    "Les discussions, les fils secondaires et les messages des canaux, avec leurs fichiers. Les messages de canaux des agents non sélectionnés ne sont pas copiés. La copie peut prendre plus de temps.",
   "settings.transfer.copy.submit": { one: "Copier {count} agent", other: "Copier {count} agents" },
   "settings.transfer.copy.duplicatesTitle": "Copier des agents en double ?",
   "settings.transfer.copy.duplicatesDescription":

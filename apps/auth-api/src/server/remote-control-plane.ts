@@ -45,7 +45,7 @@ import {
   GOOGLE_MCP_FREE_DAILY_UNITS,
   type GoogleAppsReceiptClaims,
 } from "@openbot/contracts/signal-protocol/google-oauth";
-import type { IngressRoute } from "@openbot/contracts/signal-protocol/ingress-queue";
+import type { IngressRoute, RouteHostState } from "@openbot/contracts/signal-protocol/ingress-queue";
 import {
   SLACK_ROUTE_AUDIENCE,
   SLACK_ROUTE_TEAMS_LIMIT,
@@ -187,7 +187,9 @@ import {
   knownReservationFree,
   rememberPeerAbsent,
   rememberReservationFree,
+  rememberRouteAbsent,
 } from "./hosted-absence-cache";
+import { ROUTE_STATE_COLUMNS, routeHostState } from "./hosted-route-state";
 import { CheckingLiveCredential, noteLiveCheck } from "./live-credential";
 import { type HostReadStart, type MembershipTruth, membershipTruth } from "./membership-truth";
 import {
@@ -1821,6 +1823,25 @@ export interface IngressHome {
   id: string | null;
   url: string;
 }
+
+export interface RouteTarget {
+  readonly hostId: string | null;
+  readonly home: IngressHome | null;
+  readonly state: RouteHostState | null;
+}
+
+interface RouteTargetRow {
+  host_id: string;
+  home_host_id: string | null;
+  ingress_signal_home: string | null;
+  desired_state: string | null;
+  observed_state: string | null;
+  archived: number;
+}
+
+const ROUTE_TARGET_COLUMNS = `route.host_id, host.host_id AS home_host_id, host.ingress_signal_home, ${ROUTE_STATE_COLUMNS}`;
+const ROUTE_TARGET_JOINS = `LEFT JOIN remote_hosts host ON host.host_id = route.host_id
+  LEFT JOIN hosted_servers ON hosted_servers.server_id = route.host_id AND hosted_servers.desired_state != 'deleted'`;
 
 const SIGNAL_COUNTRY_PATTERN = /^[A-Z][A-Z0-9]$/u;
 const NEAR_SIGNAL_HOME_MARGIN_KM = 1_000;
@@ -4685,9 +4706,7 @@ export class RemoteControlPlane {
       const dependencies = yield* RemoteDependencies;
       const signal = dependencies.signal;
       if (!signal) return null;
-      const url = signalHttpOrigin(signal.entryUrl);
-      const entry = url ? { id: null, url } : null;
-      if (hostId === null) return entry;
+      if (hostId === null) return ingressHomeOf(signal, null);
       const cache = dependencies.routeCache;
       const startedAt = dependencies.now();
       const cached = cache ? yield* cache.lookup<CachedSignalHome>(ingressHomeKey(hostId), startedAt) : null;
@@ -4703,9 +4722,7 @@ export class RemoteControlPlane {
         : (((yield* read(replicaD1(dependencies.hosts))) ?? (yield* read(primaryD1(dependencies.hosts))))
             ?.ingress_signal_home ?? null);
       if (cache && !cached) yield* cache.store<CachedSignalHome>(ingressHomeKey(hostId), { home: stored }, startedAt);
-      const home = configuredSignalHome(signal, stored);
-      const homeUrl = home ? signalHttpOrigin(home.url) : null;
-      return home && homeUrl ? { id: home.id, url: homeUrl } : entry;
+      return ingressHomeOf(signal, stored);
     },
     (operation) => operation.pipe(Effect.provide(this.#layer)),
   ).bind(this);
@@ -5363,44 +5380,54 @@ export class RemoteControlPlane {
     (operation) => operation.pipe(Effect.provide(this.#layer)),
   ).bind(this);
 
-  readonly routeHost = Effect.fn("RemoteControlPlane.routeHost")(
+  readonly routeTarget = Effect.fn("RemoteControlPlane.routeTarget")(
     function* (
       this: RemoteControlPlane,
       route: IngressRoute,
-    ): Effect.fn.Return<string | null, RemoteFailure, RemoteDependencies> {
+    ): Effect.fn.Return<RouteTarget, RemoteFailure, RemoteDependencies> {
       const dependencies = yield* RemoteDependencies;
       const cache = dependencies.routeCache;
       const key = routeCacheKey(route);
       const startedAt = dependencies.now();
       const cached = cache ? yield* cache.lookup<CachedRouteHost>(key, startedAt, routeHostPurgedBy) : null;
-      if (cached) return cached.hostId;
-      const statement = (database: D1Database) =>
-        route.platform === "slack"
-          ? database
-              .prepare("SELECT host_id FROM slack_workspace_routes WHERE team_id = ? AND app_id = ?")
-              .bind(route.teamId, route.appId)
-          : route.platform === "discord"
-            ? database.prepare("SELECT host_id FROM discord_guild_routes WHERE guild_id = ?").bind(route.guildId)
-            : route.platform === "telegram"
-              ? database
-                  .prepare("SELECT host_id FROM telegram_chat_routes WHERE bot_id = ? AND chat_id = ?")
-                  .bind(route.botId, route.chatId)
-              : database
-                  .prepare(
-                    `SELECT route.host_id FROM webhook_routes route
-                     JOIN remote_hosts host ON host.host_id = route.host_id AND host.owner_user_id = route.account_id
-                     WHERE route.route_id = ? AND route.revoked_at IS NULL`,
-                  )
-                  .bind(route.routeId);
-      const read = (database: D1Database) => remoteCall(() => statement(database).first<{ host_id: string }>());
+      if (cached)
+        return {
+          hostId: cached.hostId,
+          home: yield* this.ingressHome(cached.hostId),
+          state: cached.hostId === null ? "not_hosted" : null,
+        };
+      const read = (database: D1Database) =>
+        remoteCall(() => routeTargetStatement(database, route).first<RouteTargetRow>());
       const row = (yield* read(replicaD1(dependencies.hosts))) ?? (yield* read(primaryD1(dependencies.hosts)));
       if (row) yield* this.#compareHostTruth(row.host_id, "route-host", { host: {} });
       const hostId = row?.host_id ?? null;
       if (cache) yield* cache.store<CachedRouteHost>(key, { hostId }, startedAt);
-      return hostId;
+      if (!row) return { hostId: null, home: yield* this.ingressHome(null), state: "not_hosted" };
+      const home = yield* this.#joinedIngressHome(row, startedAt);
+      const { desired_state, observed_state, archived } = row;
+      const state = routeHostState(
+        desired_state === null || observed_state === null ? null : { desired_state, observed_state, archived },
+      );
+      if (state === "not_hosted") yield* rememberRouteAbsent(dependencies.hostedAbsence, row.host_id, startedAt);
+      return { hostId, home, state: state === "ended" ? null : state };
     },
     (operation) => operation.pipe(Effect.provide(this.#layer)),
   ).bind(this);
+
+  readonly #joinedIngressHome = Effect.fn("RemoteControlPlane.joinedIngressHome")(function* (
+    this: RemoteControlPlane,
+    row: RouteTargetRow,
+    startedAt: number,
+  ): Effect.fn.Return<IngressHome | null, RemoteFailure, RemoteDependencies> {
+    const { signal, routeCache, now } = yield* RemoteDependencies;
+    if (!signal) return null;
+    if (row.home_host_id === null) return yield* this.ingressHome(row.host_id);
+    const key = ingressHomeKey(row.host_id);
+    const cached = routeCache ? yield* routeCache.lookup<CachedSignalHome>(key, now()) : null;
+    if (cached) return ingressHomeOf(signal, cached.home);
+    if (routeCache) yield* routeCache.store<CachedSignalHome>(key, { home: row.ingress_signal_home }, startedAt);
+    return ingressHomeOf(signal, row.ingress_signal_home);
+  }).bind(this);
 
   readonly registerWebhookRoute = Effect.fn("RemoteControlPlane.registerWebhookRoute")(
     function* (
@@ -8160,6 +8187,43 @@ function signalHttpOrigin(signalUrl: string): string | null {
 function configuredSignalHome(signal: RemoteSignalPlan, id: string | null): RemoteSignalHome | null {
   const url = id === null ? undefined : signal.homes.get(id);
   return id !== null && url !== undefined ? { id, url } : null;
+}
+
+function ingressHomeOf(signal: RemoteSignalPlan, stored: string | null): IngressHome | null {
+  const home = configuredSignalHome(signal, stored);
+  const homeUrl = home ? signalHttpOrigin(home.url) : null;
+  if (home && homeUrl) return { id: home.id, url: homeUrl };
+  const url = signalHttpOrigin(signal.entryUrl);
+  return url ? { id: null, url } : null;
+}
+
+function routeTargetStatement(database: D1Database, route: IngressRoute): D1PreparedStatement {
+  if (route.platform === "slack")
+    return database
+      .prepare(
+        `SELECT ${ROUTE_TARGET_COLUMNS} FROM slack_workspace_routes route ${ROUTE_TARGET_JOINS}
+         WHERE route.team_id = ? AND route.app_id = ?`,
+      )
+      .bind(route.teamId, route.appId);
+  if (route.platform === "discord")
+    return database
+      .prepare(
+        `SELECT ${ROUTE_TARGET_COLUMNS} FROM discord_guild_routes route ${ROUTE_TARGET_JOINS} WHERE route.guild_id = ?`,
+      )
+      .bind(route.guildId);
+  if (route.platform === "telegram")
+    return database
+      .prepare(
+        `SELECT ${ROUTE_TARGET_COLUMNS} FROM telegram_chat_routes route ${ROUTE_TARGET_JOINS}
+         WHERE route.bot_id = ? AND route.chat_id = ?`,
+      )
+      .bind(route.botId, route.chatId);
+  return database
+    .prepare(
+      `SELECT ${ROUTE_TARGET_COLUMNS} FROM webhook_routes route ${ROUTE_TARGET_JOINS}
+       WHERE route.route_id = ? AND route.revoked_at IS NULL AND host.owner_user_id = route.account_id`,
+    )
+    .bind(route.routeId);
 }
 
 function signalHomeAtUrl(signal: RemoteSignalPlan, url: string | null): RemoteSignalHome | null {

@@ -21,6 +21,7 @@ import {
   toolText,
   writeFixtureReport,
 } from "./browser-electron-fixture";
+import { waitForPresentedFrame } from "./browser-smoke-frames";
 import { parseBrowserToolText } from "./browser-snapshot-text";
 
 const { fixtureRoot, reportPath } = fixturePaths();
@@ -52,13 +53,30 @@ const scriptSchema = z.object({
     .optional(),
 });
 
+const signInForm = Promise.withResolvers<void>();
+let requestedStalledPage = false;
 let answeredOnce = false;
 let consentTrapHit = false;
 let flakySaveAttempts = 0;
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   response.setHeader("Content-Type", "text/html; charset=utf-8");
-  if (url.pathname === "/stalled-image" || url.pathname === "/never-commit") return;
+  if (url.pathname === "/start-sign-in") {
+    response.writeHead(302, { Location: "/slow-sign-in" }).end();
+    return;
+  }
+  if (url.pathname === "/slow-sign-in") {
+    response.write("<!doctype html><title>Sign in</title><body>");
+    void signInForm.promise.then(() => {
+      response.end('<input aria-label="Email"><a href="/never-commit">Continue</a>');
+    });
+    return;
+  }
+  if (url.pathname === "/never-commit") {
+    requestedStalledPage = true;
+    return;
+  }
+  if (url.pathname === "/stalled-image") return;
   if (url.pathname === "/answers-once") {
     if (answeredOnce) return;
     answeredOnce = true;
@@ -1053,6 +1071,43 @@ async function main(): Promise<void> {
     recordCases("navigation-timeout-stops-busy-page", "tab-loads-after-busy-page-stops");
     await close(busy.tab.id);
 
+    phase("slow-click-redirect");
+    const signIn = await open("/sign-in");
+    await runCauseEffect(host.activate(signIn.tab.id));
+    await waitForPresentedFrame(signIn.contents);
+    const signInClick = await call("click", {
+      tabId: signIn.tab.id,
+      target: { kind: "role", role: "link", name: "Sign in" },
+      timeoutMs: 1_000,
+    });
+    assert.equal(signInClick.success, true, toolText(signInClick));
+    const status = z
+      .object({ url: z.string(), loading: z.boolean() })
+      .parse(parseBrowserToolText(toolText(signInClick)));
+    assert.equal(status.url, `${origin}/slow-sign-in`);
+    assert.equal(status.loading, true, "The click stopped the sign-in page before its form arrived.");
+    const partialForm = await readPage("snapshot", { tabId: signIn.tab.id, image: "never", full: true });
+    assert.equal(z.object({ loading: z.boolean() }).parse(partialForm.raw).loading, true);
+    signInForm.resolve();
+    const formArrived = await call("wait_for", { tabId: signIn.tab.id, text: "Continue", timeoutMs: 10_000 });
+    assert.equal(formArrived.success, true, toolText(formArrived));
+    const signInPage = await readPage("snapshot", { tabId: signIn.tab.id, image: "never", full: true });
+    assert(names(signInPage.page).includes("Email"), "The sign-in field did not appear after the redirect.");
+    recordCases("click-keeps-committed-redirect-loading", "sign-in-form-arrives-without-reload");
+    await waitForPresentedFrame(signIn.contents);
+    const stalledClick = await call("click", {
+      tabId: signIn.tab.id,
+      target: { kind: "role", role: "link", name: "Continue" },
+      snapshot: true,
+      timeoutMs: 1_000,
+    });
+    assert(requestedStalledPage, "The click did not request the stalled page.");
+    if (!stalledClick.success) assert.match(toolText(stalledClick), /timed out after its input reached the page/);
+    assert.equal(signIn.contents.getURL(), status.url);
+    assert.equal(signIn.contents.isLoading(), false, "The click left an uncommitted navigation running.");
+    recordCases("click-stops-uncommitted-page");
+    await close(signIn.tab.id);
+
     phase("slow-committed-page");
     const slow = await open("/form");
     const slowNavigate = await call("navigate", {
@@ -1454,6 +1509,7 @@ const PAGES: Record<string, string> = {
     <main>Starting</main><script defer src="/late-rows.js"></script>`,
   "/pending-script": `<!doctype html><meta charset="utf-8"><title>Console</title>
     <main>New message</main><script defer src="/stalled-image"></script>`,
+  "/sign-in": `<!doctype html><a href="/start-sign-in">Sign in</a>`,
   "/slow-console": `<!doctype html><meta charset="utf-8"><title>Console</title>
     <header>Console header</header><main id="list">Loading instances</main>
     <img src="/stalled-image" alt="">

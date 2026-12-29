@@ -2,6 +2,7 @@ import {
   canAdministerServer,
   type DashboardCard,
   type DashboardSnapshot,
+  dashboardCardWithoutButtons,
   dashboardCardWithoutSparkline,
   dashboardCardWithPlainNumbers,
   parseDashboardAction,
@@ -10,6 +11,7 @@ import {
   withoutDashboardAgents,
 } from "@openbot/contracts/ipc";
 import {
+  DASHBOARD_BUTTONS_CAPABILITY,
   DASHBOARD_CAPABILITY,
   DASHBOARD_NUMBER_FORMS_CAPABILITY,
   DASHBOARD_REFRESH_CAPABILITY,
@@ -63,14 +65,14 @@ export async function routeDashboard(
     throw new HttpError(400, sourceText("error.team.dashboardUnsupported"));
   const body = await readJson(request);
   const shown = dashboardAgentShown(member.role, hiddenAgentIds, agentIds);
-  const format = !capabilities.has(DASHBOARD_NUMBER_FORMS_CAPABILITY)
-    ? dashboardCardWithPlainNumbers
-    : capabilities.has(DASHBOARD_SPARKLINE_CAPABILITY)
-      ? undefined
-      : dashboardCardWithoutSparkline;
+  const formats: ((card: DashboardCard) => DashboardCard)[] = [];
+  if (!capabilities.has(DASHBOARD_NUMBER_FORMS_CAPABILITY)) formats.push(dashboardCardWithPlainNumbers);
+  else if (!capabilities.has(DASHBOARD_SPARKLINE_CAPABILITY)) formats.push(dashboardCardWithoutSparkline);
+  if (!capabilities.has(DASHBOARD_BUTTONS_CAPABILITY)) formats.push(dashboardCardWithoutButtons);
+  const format = (card: DashboardCard) => formats.reduce((shown, change) => change(shown), card);
   const visible = (snapshot: DashboardSnapshot) => {
     const cards = withoutDashboardAgents(snapshot, shown);
-    return format ? { ...cards, cards: cards.cards.map(format) } : cards;
+    return formats.length > 0 ? { ...cards, cards: cards.cards.map(format) } : cards;
   };
   if (url.pathname === DASHBOARD_ROUTES.read) return json(200, visible(dashboard.snapshot()));
   const authorize = (cards: DashboardActionCards) => requireCardAccess(context, cards, shown);
@@ -78,7 +80,7 @@ export async function routeDashboard(
     if (refresh) {
       const { cardId } = parseDashboardRefreshRequest(body);
       const result = await runCauseEffect(dashboard.refresh(cardId, authorize));
-      return json(200, result.card && format ? { ...result, card: format(result.card) } : result);
+      return json(200, result.card ? { ...result, card: format(result.card) } : result);
     }
     const snapshot = await runCauseEffect(dashboard.change(parseDashboardAction(body), authorize));
     return json(200, visible(snapshot));

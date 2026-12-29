@@ -598,7 +598,7 @@ export const messages = defineMessages("server", {
   "server.settings.turnLimitsLoadFailed": "Could not load the thread limits of this server.",
   "server.settings.agentTaskLimit": "Parallel threads per agent",
   "server.settings.agentTaskLimitDescription":
-    "How many threads each agent can run at the same time when the agent has no limit of its own.",
+    "How many threads each agent can run at the same time when the agent has no limit of its own. Above 8, an agent can also start more threads by itself.",
   "server.settings.agentTaskLimitDefault": "Default ({count})",
   "server.settings.agentLimit": "Agents on this server",
   "server.settings.agentLimitDescription": {

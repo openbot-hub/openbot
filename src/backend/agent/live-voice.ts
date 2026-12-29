@@ -323,6 +323,9 @@ interface LiveSession {
 interface SentAsk {
   readonly words: ReadonlySet<string>;
   readonly awaitingTranscript: boolean;
+  readonly requestTranscribed: boolean;
+  noteSent: boolean;
+  noteSaidAfter: number | null;
   readonly deliveryId: string;
 }
 
@@ -587,6 +590,7 @@ export class LiveVoice {
     removeLast(session.unsentRequests, text);
     if (pending) pending.request = text;
     const last = session.lastAsk;
+    const lastFailed = last !== null && this.#hooks.reply(session.agentId, last.deliveryId)?.success === false;
     const entries = session.heard.filter((entry) => entry.userLines <= userLines);
     const heard = entries.map((entry) => entry.line);
     const partial = takePartial(session, pending);
@@ -594,7 +598,10 @@ export class LiveVoice {
     if (last?.awaitingTranscript) {
       const first = heard.findIndex((line) => line.role === "user");
       const line = heard[first];
-      if (line && last.words.has(requestWords(line.text))) heard.splice(first, 1);
+      const spokenAt = entries.find((entry) => entry.line === line)?.userLines ?? userLines;
+      const afterNote = last.noteSaidAfter !== null && spokenAt > last.noteSaidAfter;
+      const saidAfterFailure = lastFailed && (last.requestTranscribed || afterNote);
+      if (line && !saidAfterFailure && last.words.has(requestWords(line.text))) heard.splice(first, 1);
     }
     const said = heard
       .slice(heard.findLastIndex((line) => line.role === "assistant" && !line.fromAgent) + 1)
@@ -608,14 +615,17 @@ export class LiveVoice {
       return;
     }
     const words = requestWords(text);
-    const repeated = last?.words.has(words) ? last : null;
-    if (repeated && !said && this.#hooks.reply(session.agentId, repeated.deliveryId)?.success !== false) return;
+    const repeated = last?.words.has(words) === true;
+    const heardUser = heard.some((line) => line.role === "user");
+    if (repeated && !said && !(lastFailed && heardUser)) return;
     session.heard.splice(0, entries.length);
     if (session.queueNotice) this.#updateQueueNotice(session);
     const since = Date.now();
     const updated = matched && transcriptKey(said) !== expected;
     const extended = words && requestWords(said).startsWith(`${words} `);
-    const request = !text || (said && (repeated || updated || extended)) ? said : text;
+    const addsWords = lastFailed && repeated && !updated && text !== "" && said !== "" && !includesWords(said, text);
+    const heardWords = !text || (said && (repeated || updated || extended)) ? said : text;
+    const request = addsWords ? `${text}\n${said}` : heardWords;
     const relayed: LiveVoiceRelayed = {
       shown: this.#hooks.redactForAgent(said || text),
       request: this.#hooks.redactForAgent(request),
@@ -623,6 +633,7 @@ export class LiveVoice {
     };
     const transcripts = spokenWords(entries, partial, userLines);
     const heardRequest =
+      addsWords ||
       agentHasWords(session, request) ||
       [...transcripts.map((line) => line.text), said].some((line) => includesWords(line, request)) ||
       (pending !== null && includesWords(request, pending.text));
@@ -647,7 +658,16 @@ export class LiveVoice {
         onSuccess: (deliveryId) => {
           const { waiting } = withoutRequests(transcripts, session.awaitedRequests);
           session.awaitedRequests = heardRequest ? waiting : [...waiting, { afterLines: userLines, text: request }];
-          session.lastAsk = { words: new Set([words, requestWords(request)]), awaitingTranscript: !said, deliveryId };
+          session.lastAsk = {
+            words: new Set([words, requestWords(request), ...(addsWords ? [requestWords(said)] : [])]),
+            awaitingTranscript: !said,
+            requestTranscribed:
+              (repeated && last?.requestTranscribed === true) ||
+              heard.some((line) => line.role === "user" && includesWords(line.text, request)),
+            noteSent: false,
+            noteSaidAfter: null,
+            deliveryId,
+          };
           keepUnsent(session, request, linesOutsidePrompt(heard));
           if (!session.threadId) return;
           session.updates.set(deliveryId, { since, texts: new Set(), said: new Set(), speech: new Map() });
@@ -837,6 +857,7 @@ export class LiveVoice {
           .pipe(
             Effect.match({
               onSuccess: () => {
+                if (line.label === "OpenBot note" && session.lastAsk) session.lastAsk.noteSent = true;
                 if (line.label === "Long answer") return;
                 session.agentSpeech.push(requestWords(text));
                 if (session.agentSpeech.length > HEARD_LINE_LIMIT) session.agentSpeech.shift();
@@ -1167,6 +1188,7 @@ function trackTranscript(session: LiveSession, role: LiveVoiceLine["role"], fina
   const userLines = role === "assistant" ? (session.assistantLine ?? session.userLines) : session.userLines;
   if (role === "assistant") session.assistantLine = null;
   const words = clean || pending?.text.trim();
+  if (role === "assistant" && words && session.lastAsk?.noteSent) session.lastAsk.noteSaidAfter ??= userLines;
   if (words && !pending?.given && userLines > 0) {
     const index = role === "assistant" ? session.agentSpeech.indexOf(requestWords(words)) : -1;
     if (index >= 0) session.agentSpeech.splice(0, index + 1);

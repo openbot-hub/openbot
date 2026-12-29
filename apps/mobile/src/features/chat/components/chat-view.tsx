@@ -6,7 +6,7 @@ import { serializeSelectionInstruction } from "@openbot/contracts/selection-inst
 import { useQueryClient } from "@tanstack/react-query";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { router, useIsFocused } from "expo-router";
-import { Typography } from "heroui-native";
+import { Spinner, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { type ReactNode, type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Pressable, useColorScheme, View } from "react-native";
@@ -202,6 +202,7 @@ export interface ChatViewProps {
   olderLoading: boolean;
   olderError: boolean;
   loadOlder: () => void;
+  loadNewer?: () => void;
   focusMessageId?: string | null;
   focusUnread?: boolean;
   focusPending?: boolean;
@@ -320,6 +321,7 @@ export function ChatView({
   olderLoading,
   olderError,
   loadOlder,
+  loadNewer,
   focusMessageId = null,
   focusUnread = false,
   focusPending = false,
@@ -785,17 +787,31 @@ export function ChatView({
     catchingUp,
   );
   const atLatest = motion.atLatest;
+  const [loadingLatest, setLoadingLatest] = useState(false);
   const showLatest = (pin: boolean) => {
     if (!detached || !showLatestMessages) {
       if (pin) motion.pinToLatest();
       else motion.scrollToLatest();
       return;
     }
+    if (loadingLatest) return;
     motion.expectLatest();
-    void showLatestMessages().then(
-      () => motion.returnToLatest(pin),
-      () => undefined,
-    );
+    setLoadingLatest(true);
+    void showLatestMessages()
+      .then(
+        () => motion.returnToLatest(pin),
+        (error: unknown) => {
+          if (pin && stillShown(target.id))
+            showFailureAlertWithContext(
+              error,
+              "other",
+              failureContext,
+              t("mobile.chat.history.loadFailed"),
+              errorMessage(error, t("mobile.chat.tryAgain")),
+            );
+        },
+      )
+      .finally(() => setLoadingLatest(false));
   };
   const latestDetachedReturn = useRef(() => {});
   latestDetachedReturn.current = () => {
@@ -1018,7 +1034,7 @@ export function ChatView({
   const openPastEnd = useCallback(() => pullPastEnd.current?.(), []);
   const endPull = useChatEndPull({
     motion,
-    enabled: onPullPastEnd !== null && !selecting && !attachments.menuOpen && !voiceOpen && !dictating,
+    enabled: onPullPastEnd !== null && !detached && !selecting && !attachments.menuOpen && !voiceOpen && !dictating,
     onOpen: openPastEnd,
   });
 
@@ -1407,6 +1423,7 @@ export function ChatView({
                 olderLoading={olderLoading}
                 olderError={olderError}
                 onLoadOlder={loadOlder}
+                onLoadNewer={loadNewer}
                 onReply={readOnly ? undefined : replyToMessage}
                 onBranch={onBranch && !readOnly ? branchMessage : undefined}
                 branchPoints={branchPoints}
@@ -1460,7 +1477,11 @@ export function ChatView({
                       liquidGlassAvailable={liquidGlassAvailable}
                       onPress={() => showLatest(true)}
                     >
-                      <ArrowDown color={String(foreground)} size={22} />
+                      {loadingLatest ? (
+                        <Spinner size="sm" color={String(foreground)} />
+                      ) : (
+                        <ArrowDown color={String(foreground)} size={22} />
+                      )}
                     </ChatGlassIconButton>
                   </View>
                 ) : null}

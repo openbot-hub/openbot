@@ -321,4 +321,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "Агент снова работает. Сообщение не было отправлено повторно.",
   "error.agent.retryModelUnavailable": "Эта модель сейчас недоступна для этого агента.",
   "error.agent.memorySourceAccount": "Сначала войдите в приложение памяти для этого агента.",
+  "error.agent.subagentTimedOut": "Время ожидания субагента истекло.",
+  "error.agent.subagentStartFailed": "Не удалось запустить ветку субагента.",
+  "error.agent.subagentDisconnected": "Провайдер субагента отключился.",
+  "error.agent.subagentFailed": "Ошибка субагента.",
 } as const satisfies PartialTranslation<typeof source>;

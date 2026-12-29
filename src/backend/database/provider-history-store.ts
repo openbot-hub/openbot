@@ -80,7 +80,10 @@ export interface ProviderHistoryStagedItem {
 const COMPACTED_PROVIDERS: readonly string[] = ["codex", "claude"];
 const COMPACTED_PROVIDERS_SQL = `(${COMPACTED_PROVIDERS.map((provider) => `'${provider}'`).join(", ")})`;
 const COMPACTED_PREFIX = '"sha256:';
-const compactedSql = (column: string) => `substr(${column}, 1, ${COMPACTED_PREFIX.length}) = '${COMPACTED_PREFIX}'`;
+const SHA256_HEX_LENGTH = 64;
+const COMPACTED_BYTES = COMPACTED_PREFIX.length + SHA256_HEX_LENGTH + '"'.length;
+const compactedSql = (column: string) =>
+  `(octet_length(${column}) = ${COMPACTED_BYTES} AND substr(${column}, 1, ${COMPACTED_PREFIX.length}) = '${COMPACTED_PREFIX}')`;
 const RETIRED_HISTORY_SQL = `FROM provider_history_imports i
   JOIN projection_provider_sessions session ON session.id = i.session_id
   WHERE i.provider NOT IN ${COMPACTED_PROVIDERS_SQL} AND i.state = 'complete'

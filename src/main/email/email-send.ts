@@ -44,6 +44,7 @@ const SENT_FALLBACK = "Sent";
 const HELLO_NAME = "[127.0.0.1]";
 const REFERENCES_LIMIT = 20;
 const SMTP_IDLE_MS = 60_000;
+const TOKEN_REUSE_MS = 60_000;
 const SENT_LOOKUP_MESSAGES = 16;
 
 export interface ReplyHeaders {
@@ -86,6 +87,22 @@ function connectWithSystemLookup(
   });
 }
 
+function smtpAuth(access: MailAccess): SMTPTransportOptions["auth"] {
+  const user = access.account.username;
+  if (!("tokens" in access)) return { user, pass: access.password };
+  const { mail, renewMail } = access.tokens;
+  return {
+    type: "OAuth2",
+    user,
+    provisionCallback: (_user, renew, done) => {
+      Effect.runPromise(renew ? renewMail : mail).then(
+        (token) => done(null, token, Date.now() + TOKEN_REUSE_MS),
+        () => done(new Error("The mail sign-in gave no token.")),
+      );
+    },
+  };
+}
+
 function smtpOptions(access: MailAccess): SMTPTransportOptions {
   const { smtp } = access.account;
   return {
@@ -94,7 +111,7 @@ function smtpOptions(access: MailAccess): SMTPTransportOptions {
     secure: smtp.security === "tls",
     requireTLS: smtp.security === "starttls",
     ignoreTLS: false,
-    auth: { user: access.account.username, pass: access.password },
+    auth: smtpAuth(access),
     name: HELLO_NAME,
     tls: tlsOptions(smtp),
     connectionTimeout: CONNECT_TIMEOUT_MS,
@@ -109,6 +126,7 @@ function smtpOptions(access: MailAccess): SMTPTransportOptions {
 
 export const verifySmtp = Effect.fn("EmailSend.verify")(function* (access: MailAccess) {
   const context = failureContext(access.account);
+  if ("tokens" in access) yield* access.tokens.mail;
   yield* Effect.acquireUseRelease(
     Effect.tryPromise({
       try: async () => (await import("nodemailer")).createTransport(smtpOptions(access)),
@@ -326,7 +344,8 @@ export class SmtpPool {
   send(access: MailAccess, message: ComposedMessage): Effect.Effect<void, EmailError> {
     const accountId = access.account.id;
     const context = failureContext(access.account);
-    return Effect.flatMap(this.#transport(access), (pooled) => {
+    const ready = "tokens" in access ? access.tokens.mail : Effect.void;
+    return Effect.flatMap(Effect.andThen(ready, this.#transport(access)), (pooled) => {
       const dataSent = () => pooled.sentData.has(message.messageId);
       return Effect.tryPromise({
         try: () =>

@@ -97,6 +97,7 @@ export const messages = {
   "chat.trace.toolCalls": "Chamadas a ferramentas",
   "chat.trace.errors": "Erros",
   "chat.trace.slowest": "Mais lento",
+  "chat.trace.unknownDuration": "Duração desconhecida",
   "chat.trace.legend": "Tipos de passo",
   "chat.trace.replay": "Reproduzir",
   "chat.trace.pauseReplay": "Pausar reprodução",

@@ -637,7 +637,8 @@ export const messages = {
   "mobile.server.settings.turnLimitsSaveFailed": "無法儲存討論串數限制，請重試。",
   "mobile.server.settings.turnLimitsUnsupported": "請更新該伺服器上的 OpenBot，才能在此更改其討論串數限制。",
   "mobile.server.settings.agentTaskLimit": "每個助手的並行討論串數",
-  "mobile.server.settings.agentTaskLimitDescription": "沒有自身限制的每個助手可以同時執行的討論串數。",
+  "mobile.server.settings.agentTaskLimitDescription":
+    "沒有自身限制的每個助手可以同時執行的討論串數。大於 8 時，助手還可以自行啟動更多討論串。",
   "mobile.server.settings.agentTaskLimitDefault": "預設（{count}）",
   "mobile.server.settings.agentLimit": "此伺服器上的助手",
   "mobile.server.settings.agentLimitDescription": {
@@ -788,6 +789,8 @@ export const messages = {
   "mobile.server.browserProxies.change": "更改代理",
   "mobile.server.browserProxies.choiceHint": "「自動」使用執行伺服器的電腦的代理設定。更改會關閉該設定檔開啟的分頁。",
   "mobile.server.browserProxies.shareHint": "要使用你的電腦，請在 OpenBot 桌面應用中共享它。",
+  "mobile.server.vault.statusUnreadable":
+    "{host} 上的 OpenBot 無法讀取保險庫檔案。請在 {host} 上解鎖系統金鑰環，然後退出 OpenBot 並重新開啟。只有在這樣做無效時才在那裡重置保險庫。",
   "mobile.server.vault.importFailedTitle": "無法匯入密碼",
   "mobile.server.vault.payWithoutAsking": "無需詢問即付款",
   "mobile.server.vault.cardLimitPayment": "單筆付款限額（美元）",

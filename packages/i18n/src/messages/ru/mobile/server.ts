@@ -735,7 +735,7 @@ export const messages = {
     "Обновите OpenBot на этом сервере, чтобы изменить здесь его ограничение веток.",
   "mobile.server.settings.agentTaskLimit": "Параллельные ветки на агента",
   "mobile.server.settings.agentTaskLimitDescription":
-    "Сколько веток одновременно может выполнять каждый агент без собственного ограничения.",
+    "Сколько веток одновременно может выполнять каждый агент без собственного ограничения. Если значение больше 8, агент также может сам запускать больше веток.",
   "mobile.server.settings.agentTaskLimitDefault": "По умолчанию ({count})",
   "mobile.server.settings.agentLimit": "Агенты на этом сервере",
   "mobile.server.settings.agentLimitDescription": {
@@ -939,6 +939,8 @@ export const messages = {
     "«Автоматически» использует настройки прокси компьютера, на котором работает сервер. Изменение закрывает открытые вкладки профиля.",
   "mobile.server.browserProxies.shareHint":
     "Чтобы использовать свой компьютер, откройте к нему доступ в настольном приложении OpenBot.",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot на {host} не может прочитать файл Vault. На {host} разблокируйте связку ключей системы, затем выйдите из OpenBot и откройте его снова. Сбрасывайте Vault там, только если это не помогло.",
   "mobile.server.vault.importFailedTitle": "Не удалось импортировать пароли",
   "mobile.server.vault.payWithoutAsking": "Платить без вопросов",
   "mobile.server.vault.cardLimitPayment": "Лимит на платёж (USD)",

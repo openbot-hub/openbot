@@ -114,7 +114,11 @@ import {
   localizeTeammateReply,
   teammateTurnIds,
 } from "@openbot/ui/features/conversation/teammate-reply-labels";
-import { ComposerVoiceControls, type VoicePhase } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
+import {
+  ComposerVoiceControls,
+  type VoicePhase,
+  voicePlaceholder,
+} from "@openbot/ui/features/conversation/VoiceRecordingMorph";
 import { type TextValue, useText } from "@openbot/ui/text";
 import { userErrorKeepsDetails } from "@openbot/user-errors";
 import type { JSX } from "@solidjs/web";
@@ -226,6 +230,7 @@ export interface AgentThreadVoice {
   phase: VoicePhase;
   blocked: boolean;
   liveText: string;
+  livePreview?: boolean;
   levels: readonly number[];
   elapsedSeconds: number;
   modelProgress: number | null;
@@ -820,6 +825,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const recording = () => voicePhase() === "recording";
   const voiceDownloading = () => voicePhase() === "preparing" && (props.voice?.modelProgress ?? null) !== null;
   const voiceBusy = () => voicePhase() !== "idle" && !recording() && !voiceDownloading();
+  const voiceStatusText = () => {
+    const key = voicePlaceholder(voicePhase(), props.voice?.livePreview);
+    return key ? t(key) : undefined;
+  };
   const send = async () => {
     if (!canSend()) return;
     if (recording()) {
@@ -1782,7 +1791,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               attachments={props.draftAttachments}
               value={props.draft}
               draftSaved={props.draftSaved}
-              placeholder={props.replyTo ? t("composer.placeholder.reply") : placeholder()}
+              placeholder={voiceStatusText() ?? (props.replyTo ? t("composer.placeholder.reply") : placeholder())}
               ariaLabel={placeholder()}
               focusRequest={(props.focusRequest ?? 0) + replyFocus()}
               quoteRequest={quoteRequest()}

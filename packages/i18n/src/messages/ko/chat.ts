@@ -94,6 +94,7 @@ export const messages = {
   "chat.trace.toolCalls": "도구 호출",
   "chat.trace.errors": "오류",
   "chat.trace.slowest": "가장 느림",
+  "chat.trace.unknownDuration": "소요 시간 알 수 없음",
   "chat.trace.legend": "단계 유형",
   "chat.trace.replay": "다시 재생",
   "chat.trace.pauseReplay": "재생 일시 정지",

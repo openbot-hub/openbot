@@ -331,8 +331,8 @@ async function run(
       return result.ok ? { ok: true } : result;
     }
     case "route": {
-      const result = await outcome(plane.routeHost({ platform: "discord", guildId: request.guildId }));
-      return result.ok ? { ok: true, hostId: result.value } : result;
+      const result = await outcome(plane.routeTarget({ platform: "discord", guildId: request.guildId }));
+      return result.ok ? { ok: true, hostId: result.value.hostId } : result;
     }
     case "retry": {
       await Effect.runPromise(retryPendingHostTruthSyncs(bindings, options.clock));

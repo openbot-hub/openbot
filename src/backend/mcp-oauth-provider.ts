@@ -34,7 +34,7 @@ import { GOOGLE_MCP_SCOPES } from "@openbot/contracts/google-mcp";
 import { MCP_SIGN_IN_TIMEOUT_MS, relayCallbackQuery } from "@openbot/contracts/ipc";
 import { KNOWN_APPS_ONLY_MCP_SERVERS } from "@openbot/contracts/known-apps-only-mcp";
 import { mcpAccountFragment } from "@openbot/contracts/mcp-accounts";
-import { isMcpSignInReturnUrl, META_ADS_MCP_URL } from "@openbot/contracts/mcp-sign-in-return";
+import { isMcpSignInReturnUrl, MCP_OAUTH_RELAY_URL, META_ADS_MCP_URL } from "@openbot/contracts/mcp-sign-in-return";
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
 import { sourceText } from "@openbot/i18n/source";
 import type { Logger } from "@openbot/logging";
@@ -88,8 +88,6 @@ const CLIENT_DOCUMENT_TIMEOUT_MS = 3_000;
 const clientDocumentSchema = z.object({ redirect_uris: z.array(z.string()) });
 
 const MCP_CLIENT_NAME = "OpenBot";
-
-export const MCP_OAUTH_RELAY_URL = "https://openbot.run/oauth/mcp-callback";
 
 export const MCP_OAUTH_REDIRECT_PORT = 28_417;
 
@@ -801,16 +799,29 @@ export class McpOAuth implements McpOAuthAuthority {
     return attempts.map((attempt) => attempt.openedUrl()).findLast((page) => page !== null) ?? null;
   }
 
-  receiveSignInAddress(url: string, address: string): McpSignInAddressOutcome {
-    const page = this.signInLink(url);
-    const state = page ? URL.parse(page)?.searchParams.get("state") : null;
-    if (!state || !this.#exchanges.has(state)) return "ended";
-    const query = relayCallbackQuery(address, state);
-    if (query === null) return "invalid";
+  #signInPageOfAddress(url: string, address: string): { state: string; query: string } | "ended" | "invalid" {
+    const key = mcpOAuthAccountKey(url);
+    const waiting = [...((key !== null && this.#attempts.get(key)) || [])].filter(
+      (attempt) => attempt.openedUrl() !== null && this.#exchanges.has(attempt.state),
+    );
+    if (waiting.length === 0) return "ended";
+    for (const { state } of waiting.toReversed()) {
+      const query = relayCallbackQuery(address, state);
+      if (query !== null) return { state, query };
+    }
+    return "invalid";
+  }
+
+  #receiveSignInPage({ state, query }: { state: string; query: string }): McpSignInAddressOutcome {
     if (!this.#waiting.has(state)) return "received";
     const code = new URLSearchParams(query).get("code");
     const received = code ? this.receiveAuthorizationCode(state, code) : this.refuseAuthorization(state);
     return received ? "received" : "ended";
+  }
+
+  receiveSignInAddress(url: string, address: string): McpSignInAddressOutcome {
+    const page = this.#signInPageOfAddress(url, address);
+    return typeof page === "string" ? page : this.#receiveSignInPage(page);
   }
 
   readonly finishSignInAddress = Effect.fn("McpOAuth.finishSignInAddress")(function* (
@@ -818,10 +829,10 @@ export class McpOAuth implements McpOAuthAuthority {
     url: string,
     address: string,
   ): Effect.fn.Return<McpSignInAddressOutcome> {
-    const page = this.signInLink(url);
-    const state = page ? URL.parse(page)?.searchParams.get("state") : null;
-    const exchange = state ? this.grantExchange(state) : null;
-    const outcome = this.receiveSignInAddress(url, address);
+    const page = this.#signInPageOfAddress(url, address);
+    if (typeof page === "string") return page;
+    const exchange = this.grantExchange(page.state);
+    const outcome = this.#receiveSignInPage(page);
     if (outcome === "received" && exchange) yield* exchange;
     return outcome;
   }).bind(this);

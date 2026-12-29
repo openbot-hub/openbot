@@ -4,7 +4,6 @@ import {
   type ChannelSummary,
   SIDEBAR_CHAT_ORDERS,
   type SidebarChatOrder,
-  type SidebarLayoutSnapshot,
   sidebarChatOrderSortsSections,
 } from "@openbot/contracts/ipc";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
@@ -12,7 +11,7 @@ import { GlassView } from "expo-glass-effect";
 import { type Href, router, Stack, useIsFocused } from "expo-router";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type GestureResponderEvent,
   Pressable,
@@ -24,12 +23,9 @@ import {
 } from "react-native";
 import Animated, {
   cancelAnimation,
-  Easing,
   FadeOut,
-  LinearTransition,
   ReduceMotion,
   useAnimatedReaction,
-  useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
@@ -69,6 +65,13 @@ import {
   useHomeCard,
 } from "@/features/agents/components/home-backdrop-card";
 import { PinnedAgentsGrid } from "@/features/agents/components/pinned-agents-grid";
+import {
+  listLayoutMotion,
+  markSectionToggle,
+  SectionRow,
+  useSectionScrollSpace,
+  useShownRows,
+} from "@/features/agents/components/section-motion";
 import { SidebarSectionHeader } from "@/features/agents/components/sidebar-section-header";
 import { type ListDrag, useListOrderHold } from "@/features/agents/components/use-list-order-hold";
 import {
@@ -144,6 +147,7 @@ import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { LoadFailedView, RetryLine } from "@/shared/components/states/state-views";
 import { useChromeGlass } from "@/shared/lib/chrome-glass";
 import { haptics } from "@/shared/lib/haptics";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 import { BAR_BUTTON_SIZE, NATIVE_BAR_HEIGHT, useBarTop } from "@/shared/lib/native-bar";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { currentText, useText } from "@/shared/lib/text";
@@ -151,9 +155,7 @@ import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { useLiquidGlass } from "@/shared/lib/use-liquid-glass";
 import { Ellipsis, EllipsisVertical, Layers as Layers3, MessagesSquare, PanelLeft, WifiOff } from "@/shared/ui/icons";
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const ONBOARDING_EXIT = FadeOut.duration(220).easing(EASE_OUT);
-const LIST_REFLOW = LinearTransition.duration(240).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
 const CARD_MOVE = { duration: 240, easing: EASE_OUT, reduceMotion: ReduceMotion.Never };
 const LIST_DRAW_DISTANCE = 800;
 const LIST_DRAG_DRAW_DISTANCE = 4000;
@@ -166,103 +168,6 @@ interface ChatRowTarget {
   channelAgents?: ReadonlyMap<string, MobileAgent>;
 }
 
-function CollapsingRow({ collapsed, children }: { collapsed: boolean; children: ReactNode }) {
-  const [contentMounted, setContentMounted] = useState(!collapsed);
-  const [settled, setSettled] = useState(!collapsed);
-  const [expandTargetHeight, setExpandTargetHeight] = useState<number | null>(null);
-  const previousCollapsedRef = useRef(collapsed);
-  const measuredHeightRef = useRef<number | null>(null);
-  const pendingExpandRef = useRef(false);
-  const height = useSharedValue(0);
-  const measuredHeight = useSharedValue(0);
-  useLayoutEffect(() => {
-    const changed = previousCollapsedRef.current !== collapsed;
-    previousCollapsedRef.current = collapsed;
-    const expandingFromMeasure = !changed && !collapsed && pendingExpandRef.current && expandTargetHeight !== null;
-    if (!changed && !expandingFromMeasure) return;
-    pendingExpandRef.current = false;
-    if (!collapsed) setContentMounted(true);
-    else setSettled(false);
-    const targetHeight = measuredHeightRef.current ?? expandTargetHeight;
-    if (targetHeight === null) {
-      if (collapsed) {
-        height.set(0);
-        setContentMounted(false);
-      } else {
-        pendingExpandRef.current = true;
-      }
-      return;
-    }
-    measuredHeight.set(targetHeight);
-    let active = true;
-    const releaseContent = () => {
-      if (active) setContentMounted(false);
-    };
-    const settle = () => {
-      if (active) setSettled(true);
-    };
-    height.set(
-      withTiming(
-        collapsed ? 0 : targetHeight,
-        {
-          duration: 240,
-          easing: EASE_OUT,
-          reduceMotion: ReduceMotion.System,
-        },
-        (finished) => {
-          if (!finished) return;
-          scheduleOnRN(collapsed ? releaseContent : settle);
-        },
-      ),
-    );
-    return () => {
-      active = false;
-      cancelAnimation(height);
-    };
-  }, [collapsed, expandTargetHeight, height, measuredHeight]);
-  const bodyStyle = useAnimatedStyle(() => ({
-    height: height.get(),
-    overflow: "hidden",
-  }));
-  const contentStyle = useAnimatedStyle(() => {
-    const target = measuredHeight.get();
-    return {
-      opacity: target > 0 ? Math.min(1, Math.max(0, height.get() / target)) : 0,
-    };
-  });
-
-  const resting = !collapsed && settled;
-
-  return (
-    <Animated.View
-      style={resting ? undefined : bodyStyle}
-      pointerEvents={collapsed ? "none" : "auto"}
-      accessibilityElementsHidden={collapsed}
-      importantForAccessibility={collapsed ? "no-hide-descendants" : "auto"}
-    >
-      {contentMounted ? (
-        <Animated.View
-          style={resting ? undefined : [{ position: "absolute", top: 0, left: 0, right: 0 }, contentStyle]}
-          onLayout={({ nativeEvent }) => {
-            const nextHeight = nativeEvent.layout.height;
-            const changedHeight = measuredHeightRef.current !== nextHeight;
-            measuredHeightRef.current = nextHeight;
-            measuredHeight.set(nextHeight);
-            if (resting) {
-              height.set(nextHeight);
-            } else if (!collapsed && (pendingExpandRef.current || changedHeight)) {
-              pendingExpandRef.current = true;
-              setExpandTargetHeight(nextHeight);
-            }
-          }}
-        >
-          {children}
-        </Animated.View>
-      ) : null}
-    </Animated.View>
-  );
-}
-
 const TransitioningChatRow = memo(function TransitioningChatRow({
   agent,
   channel,
@@ -270,40 +175,36 @@ const TransitioningChatRow = memo(function TransitioningChatRow({
   channelAgents,
   index,
   reveal,
-  collapsed,
   replies,
 }: ChatRowTarget & {
   index: number;
   reveal: AgentListRevealState;
-  collapsed: boolean;
   replies?: readonly QueueEntry[] | undefined;
 }) {
   const motion = usePinMotion(agent?.id ?? channel?.id ?? "");
   return (
-    <CollapsingRow collapsed={collapsed}>
-      <Animated.View
-        collapsable={false}
-        entering={motion === "unpin" && !reveal.reducedMotion ? chatRowSlideIn : undefined}
-        exiting={motion === "pin" ? chatRowSlideOut : undefined}
-      >
-        <AgentListRowReveal index={index} reveal={reveal} skip={motion === "unpin"}>
-          {agent ? (
-            <>
-              <AgentListRow agent={agent} />
-              {replies && serverId ? <AgentThreadReplies serverId={serverId} entries={replies} /> : null}
-            </>
-          ) : channel && serverId && channelAgents ? (
-            <ChannelListRow
-              channel={channel}
-              serverId={serverId}
-              agents={channelAgents}
-              leftInset={CHAT_ROW_LEFT_INSET}
-              rightInset={CHAT_ROW_RIGHT_INSET}
-            />
-          ) : null}
-        </AgentListRowReveal>
-      </Animated.View>
-    </CollapsingRow>
+    <Animated.View
+      collapsable={false}
+      entering={motion === "unpin" && !reveal.reducedMotion ? chatRowSlideIn : undefined}
+      exiting={motion === "pin" ? chatRowSlideOut : undefined}
+    >
+      <AgentListRowReveal index={index} reveal={reveal} skip={motion === "unpin"}>
+        {agent ? (
+          <>
+            <AgentListRow agent={agent} />
+            {replies && serverId ? <AgentThreadReplies serverId={serverId} entries={replies} /> : null}
+          </>
+        ) : channel && serverId && channelAgents ? (
+          <ChannelListRow
+            channel={channel}
+            serverId={serverId}
+            agents={channelAgents}
+            leftInset={CHAT_ROW_LEFT_INSET}
+            rightInset={CHAT_ROW_RIGHT_INSET}
+          />
+        ) : null}
+      </AgentListRowReveal>
+    </Animated.View>
   );
 });
 
@@ -727,7 +628,6 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     },
     [serverId, cardEdge, cardMotionOff, cardServer],
   );
-  const [collapseLayout, setCollapseLayout] = useState<SidebarLayoutSnapshot | null>(null);
   const unreadCounts = useUnreadCounts();
   const activeAgentIds = useMemo(() => activeAgents.map((agent) => agent.id), [activeAgents]);
   useHomeThreadState(activeServer.id, activeAgentIds);
@@ -741,6 +641,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     keptRows.current = { serverId, rows: next };
     return next;
   }, [items, collapsedSectionIds, listedUnreadAgentIds, unreadCounts, serverId]);
+  const shownRows = useShownRows(rows);
   const [rowActivation] = useState(createChatRowActivation);
   useEffect(() => {
     if (!serverId) return;
@@ -748,8 +649,8 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     orderHold.cancel();
   }, [rowActivation, orderHold, serverId]);
   useEffect(() => {
-    rowActivation.setKeys(rows.map(listRowKey));
-  }, [rowActivation, rows]);
+    rowActivation.setKeys(shownRows.map(listRowKey));
+  }, [rowActivation, shownRows]);
   const startListTouch = useCallback(() => {
     rowActivation.onTouchStart();
     orderHold.onTouchStart();
@@ -769,7 +670,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const sidebarLayout = sidebar?.layout ?? null;
   const toggleSection = useCallback(
     (sectionId: string) => {
-      setCollapseLayout(sidebarLayout);
+      markSectionToggle();
       workspace().toggleSectionCollapsed(serverId, sectionId, sidebarLayout?.order ?? []);
     },
     [serverId, sidebarLayout, workspace],
@@ -787,26 +688,24 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
           <AgentGroupHeader kind="unread" count={item.count} />
         </AgentListRowReveal>
       ) : item.kind === "section" ? (
-        <CollapsingRow collapsed={row.hidden}>
-          <AgentListRowReveal index={index + rowOffset} reveal={listReveal}>
-            <SectionDropTarget sectionId={item.id}>
-              <SidebarSectionHeader
-                key={`${serverId}:${item.id}`}
-                id={item.id}
-                name={item.name}
-                title={item.title}
-                parentName={item.parentName}
-                custom={item.custom}
-                empty={item.empty}
-                unread={row.unread}
-                visibleSectionIds={visibleSectionIds}
-                collapsed={row.folderCollapsed}
-                first={row.first}
-                onToggle={toggleSection}
-              />
-            </SectionDropTarget>
-          </AgentListRowReveal>
-        </CollapsingRow>
+        <AgentListRowReveal index={index + rowOffset} reveal={listReveal}>
+          <SectionDropTarget sectionId={item.id}>
+            <SidebarSectionHeader
+              key={`${serverId}:${item.id}`}
+              id={item.id}
+              name={item.name}
+              title={item.title}
+              parentName={item.parentName}
+              custom={item.custom}
+              empty={item.empty}
+              unread={row.unread}
+              visibleSectionIds={visibleSectionIds}
+              collapsed={row.folderCollapsed}
+              first={row.first}
+              onToggle={toggleSection}
+            />
+          </SectionDropTarget>
+        </AgentListRowReveal>
       ) : item.kind === "channel" ? (
         <TransitioningChatRow
           channel={item.channel}
@@ -814,7 +713,6 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
           channelAgents={channelAgents}
           index={index + rowOffset}
           reveal={listReveal}
-          collapsed={row.hidden}
         />
       ) : (
         <TransitioningChatRow
@@ -823,7 +721,6 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
           replies={replyEntries.get(item.agent.id)}
           index={index + rowOffset}
           reveal={listReveal}
-          collapsed={row.hidden}
         />
       );
     },
@@ -831,17 +728,19 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   );
   const renderItem = useCallback(
     (info: { item: ChatListRow; index: number }) => (
-      <HomeCardRow
-        card={homeCard}
-        background={cardBackground}
-        serverId={serverId}
-        cardServer={cardServer}
-        settled={listReveal.finished}
-      >
-        {renderRow(info)}
-      </HomeCardRow>
+      <SectionRow hidden={info.item.hidden} reducedMotion={listReveal.reducedMotion}>
+        <HomeCardRow
+          card={homeCard}
+          background={cardBackground}
+          serverId={serverId}
+          cardServer={cardServer}
+          settled={listReveal.finished}
+        >
+          {renderRow(info)}
+        </HomeCardRow>
+      </SectionRow>
     ),
-    [renderRow, homeCard, cardBackground, serverId, cardServer, listReveal.finished],
+    [renderRow, homeCard, cardBackground, serverId, cardServer, listReveal.finished, listReveal.reducedMotion],
   );
   const listRef = useRef<LegendListRef>(null);
   const listOffset = useSharedValue(Number.NaN);
@@ -865,6 +764,18 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     [offsetRest],
   );
   const dragScroll = useRef({ offset: 0, content: 0, viewport: 0 });
+  const contentInsetEnd = scroll.ownsInset ? 0 : insets.bottom;
+  const readScrollEnd = useCallback(
+    () => Math.max(offsetRest, dragScroll.current.content - dragScroll.current.viewport + contentInsetEnd),
+    [offsetRest, contentInsetEnd],
+  );
+  const sectionScrollSpace = useSectionScrollSpace({
+    shownRows,
+    listRef,
+    rowSize: LIST_ROW_SIZE,
+    readScroll: () => ({ offset: scroll.scrolled.get() + offsetRest, end: readScrollEnd(), rest: offsetRest }),
+    reducedMotion: listReveal.reducedMotion,
+  });
   const pinCount = pinnedAgentIds.length + pinnedChannelIds.length;
   const editableLayout = activeServerOnline ? sidebarLayout : null;
   const dragScreen = useMemo<ChatDragScreen>(
@@ -885,8 +796,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       },
       scrollBy: (delta) => {
         const state = dragScroll.current;
-        const end = Math.max(offsetRest, state.content - state.viewport + (scroll.ownsInset ? 0 : insets.bottom));
-        const offset = Math.min(end, Math.max(offsetRest, state.offset + delta));
+        const offset = Math.min(readScrollEnd(), Math.max(offsetRest, state.offset + delta));
         if (Math.abs(offset - state.offset) < 0.5) return false;
         state.offset = offset;
         void listRef.current?.scrollToOffset({ offset, animated: false });
@@ -911,10 +821,10 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       headerHeight,
       insets.bottom,
       scroll.scrolled,
-      scroll.ownsInset,
       offsetRest,
       serverId,
       workspace,
+      readScrollEnd,
     ],
   );
   const optionsActions = useMemo<MenuAction[]>(() => {
@@ -1112,9 +1022,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                       perfMarks.cacheStage("list");
                     }
                   }}
-                  itemLayoutAnimation={
-                    listReveal.finished && sidebar?.layout !== collapseLayout ? LIST_REFLOW : undefined
-                  }
+                  itemLayoutAnimation={listLayoutMotion(listReveal.finished, listReveal.reducedMotion)}
                   className={homeCard ? "flex-1" : "flex-1 bg-background"}
                   style={{ marginLeft: insets.left, marginRight: insets.right }}
                   alwaysBounceVertical={false}
@@ -1125,7 +1033,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                   }}
                   sharedValues={listSharedValues}
                   contentInsetAdjustmentBehavior={scroll.ownsInset ? "never" : "always"}
-                  data={rows}
+                  data={shownRows}
                   keyExtractor={listRowKey}
                   renderItem={renderItem}
                   recycleItems={false}
@@ -1205,6 +1113,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                       />
                     </View>
                   }
+                  ListFooterComponent={sectionScrollSpace}
                   ListEmptyComponent={
                     serverDirectoryState === "error" && servers.length === 0 ? (
                       <LoadFailedView
