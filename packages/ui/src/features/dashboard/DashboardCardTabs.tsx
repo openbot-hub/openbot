@@ -25,8 +25,9 @@ import {
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { DashboardPageGlyph } from "./DashboardPageIcon";
+import { playIconMotion } from "./dashboard-motion";
 
 const OVERVIEW_VALUE = "";
 
@@ -172,8 +173,24 @@ function SideRow(props: {
   const current = () => (props.current ? "page" : undefined);
   const counted = () => (props.count === undefined ? undefined : "");
   const drop = () => (props.dropping ? "into" : undefined);
+  let row: HTMLDivElement | undefined;
+  let shown = untrack(() => props.current);
+  createEffect(
+    () => props.current,
+    (selected) => {
+      if (selected && !shown && row) playIconMotion(row);
+      shown = selected;
+    },
+  );
   return (
-    <div class="library-row" data-dashboard-tab={props.tab} data-count={counted()} data-drop={drop()}>
+    <div
+      ref={row}
+      class="library-row"
+      onPointerEnter={(event) => playIconMotion(event.currentTarget)}
+      data-dashboard-tab={props.tab}
+      data-count={counted()}
+      data-drop={drop()}
+    >
       <Button
         variant="ghost"
         class="library-row-main"
@@ -259,12 +276,50 @@ function CardTabRow(props: { side: DashboardSideProps; tab: DashboardCardTab }) 
   );
 }
 
+function SelectedPill(props: { side: DashboardSideProps }) {
+  let pill: HTMLSpanElement | undefined;
+  const place = (slides: boolean) => {
+    const list = pill?.parentElement;
+    if (!pill || !list) return;
+    const row = list.querySelector<HTMLElement>('.library-row-main[aria-current="page"]');
+    const box = row?.getBoundingClientRect();
+    if (!box?.height) {
+      pill.hidden = true;
+      return;
+    }
+    const wasHidden = pill.hidden === true;
+    pill.hidden = false;
+    pill.toggleAttribute("data-still", wasHidden || !slides);
+    pill.style.height = `${box.height}px`;
+    pill.style.transform = `translateY(${box.top - list.getBoundingClientRect().top + list.scrollTop}px)`;
+  };
+  createEffect(
+    () => [
+      props.side.activeView,
+      props.side.renaming,
+      props.side.control.tabs.map((tab) => tab.id).join(" "),
+      props.side.pages.map((page) => page.id).join(" "),
+      showsOverview(props.side),
+    ],
+    () => place(true),
+  );
+  onSettled(() => {
+    const list = pill?.parentElement;
+    if (!list) return;
+    const resize = new ResizeObserver(() => place(false));
+    resize.observe(list);
+    return () => resize.disconnect();
+  });
+  return <span ref={pill} class="dashboard-side-pill" aria-hidden="true" hidden />;
+}
+
 export function DashboardSideList(props: DashboardSideProps) {
   const { t } = useText();
   const overviewCount = () => props.cards.filter((card) => card.tabId === undefined).length;
   return (
     <nav class="library-side dashboard-side" aria-label={t("dashboard.page.title")}>
       <div class="library-side-scroll">
+        <SelectedPill side={props} />
         <section class="library-section" aria-label={t("dashboard.tabs.cards")}>
           <header class="library-section-head">
             <h2 class="dashboard-side-title">{t("dashboard.tabs.cards")}</h2>

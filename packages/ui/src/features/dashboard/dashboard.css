@@ -1117,7 +1117,32 @@
 }
 
 .dashboard-side .library-side-scroll {
+  position: relative;
   padding-block-start: var(--openbot-space-2);
+}
+
+.dashboard-side-pill {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: var(--openbot-space-2);
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-surface);
+  pointer-events: none;
+  transition: transform var(--openbot-duration-overlay) var(--openbot-ease-out);
+}
+
+.dashboard-side-pill[data-still] {
+  transition: none;
+}
+
+.dashboard-side-pill:not([hidden]) ~ .library-section .ui-button.library-row-main[aria-current="page"] {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-side-pill {
+    transition: none;
+  }
 }
 
 .dashboard-side .library-truncate {

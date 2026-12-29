@@ -64,6 +64,7 @@ import {
   onSettled,
   Show,
   Switch,
+  untrack,
 } from "solid-js";
 import {
   createDashboardCardMessage,
@@ -93,6 +94,7 @@ import {
   isRtl,
 } from "./DashboardPageDocument";
 import { type DashboardPageTabs, DashboardTabs } from "./DashboardTabs";
+import { playViewEnter } from "./dashboard-motion";
 import { createClock, relativeTime } from "./dashboard-time";
 
 export type { DashboardCardTabsControl, DashboardModelPicker, DashboardPageTabs };
@@ -1332,6 +1334,26 @@ export function DashboardView(props: DashboardViewProps) {
     const page = props.page;
     return page && page.id === activePage() ? page : null;
   };
+  let panel: HTMLDivElement | undefined;
+  let lastView: { id: string; index: number } | null = null;
+  const viewIndex = (view: string) =>
+    [
+      dashboardTabView(null),
+      ...(props.cardTabs?.tabs ?? []).map((tab) => dashboardTabView(tab.id)),
+      ...orderedPages().map((page) => page.id),
+    ].indexOf(view);
+  const readyView = () => {
+    if (!settled()) return null;
+    return activePage() === null ? dashboardTabView(active().tabId) : (shownPage()?.id ?? null);
+  };
+  createEffect(readyView, (view) => {
+    if (view === null) return;
+    const next = { id: view, index: untrack(() => viewIndex(view)) };
+    const previous = lastView;
+    lastView = next;
+    if (!panel || !previous || previous.id === view) return;
+    playViewEnter(panel, next.index < previous.index ? "up" : "down");
+  });
   return (
     <section class="dashboard-page" aria-label={t("dashboard.page.title")}>
       <PageHeader title={t("dashboard.page.title")} frame="window" class="dashboard-header">
@@ -1352,7 +1374,7 @@ export function DashboardView(props: DashboardViewProps) {
         <div class="dashboard-header-actions" ref={setActionsMount} />
         <OpenWindowButton onOpen={props.onOpenWindow} />
       </PageHeader>
-      <div class="dashboard-tab-panel">
+      <div class="dashboard-tab-panel" ref={panel}>
         <Show when={sideControl()}>{(control) => <DashboardSideList {...side(control())} />}</Show>
         <Show when={props.onRetryPages}>
           {(retry) => (

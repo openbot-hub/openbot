@@ -247,7 +247,8 @@ cannot see is not in the snapshot, and an action on it gets 404. The tabs stay w
 The desktop and the web client show the tabs and the pages in a list at the left
 (`packages/ui/src/features/dashboard/DashboardCardTabs.tsx`) when there is a tab or a page. Below 721 px
 the list is a menu in the header. The phone shows the tabs in its tab row and can move a card; users make
-and rename tabs on a computer.
+and rename tabs on a computer. On a switch, the highlight slides to the new row and the cards
+enter from the side of that row (`dashboard-motion.ts`). Reduced motion turns this off.
 
 ### Dashboard pages
 
