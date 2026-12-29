@@ -82,6 +82,7 @@ import {
   mcpSecretValues,
   modelTextMask,
   redactMcpValues,
+  sameMcpServerConfig,
 } from "../mcp-redaction";
 import { McpServerError, type McpServerStore } from "../mcp-server-store";
 import type { ProviderClientContext } from "../provider-drivers";
@@ -974,8 +975,8 @@ export class McpGateway {
     const kept = this.#keptEnabled;
     if (
       kept?.servers === servers &&
-      isDeepStrictEqual(kept.computerUse, computerUse) &&
-      isDeepStrictEqual(kept.github, github)
+      sameMcpServerConfig(kept.computerUse, computerUse) &&
+      sameMcpServerConfig(kept.github, github)
     )
       return kept.configs;
     const configured = servers.filter((config) => config.enabled);
