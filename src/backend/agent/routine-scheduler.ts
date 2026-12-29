@@ -522,6 +522,7 @@ export class RoutineScheduler implements RoutineDueSource {
       );
     if (current) return current.id;
     const delivery = this.#mailbox.findDeliveryByTurn(turnId)?.delivery;
+    if (delivery?.sender.kind === "user") return this.#stepOfAnswer(delivery.id);
     if (delivery?.sender.kind !== "routine") return null;
     const { runId } = delivery.sender;
     if (this.#workflowRuns.handoffSource(runId) === null) return null;

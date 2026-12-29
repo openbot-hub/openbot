@@ -59,8 +59,10 @@ const CARD_MARK = "ASK-WITH-CARD";
 const CARD_TITLE = "Publish the report?";
 const FIRST_TITLE = "Archive the report?";
 const SECOND_TITLE = "Send the report?";
+const FOLLOW_UP_TITLE = "Delete the draft?";
 const KEEPS_WORKING = `${CARD_MARK} KEEP-WORKING`;
 const ASKS_TWICE = `${CARD_MARK} TWICE`;
+const ASKS_AGAIN = `${ASKS_TWICE} THEN-AGAIN`;
 const STEERED = "STEERED";
 const CARD_WAIT_REPLY = "I wait for your approval.";
 const CARD_ANSWER_REPLY = "The user answered the card.";
@@ -156,7 +158,7 @@ const answer = (message) => {
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       logTurn(text);
-      const newest = [${JSON.stringify(CARD_MARK)}, "> " + ${JSON.stringify(CARD_TITLE)}, "> " + ${JSON.stringify(FIRST_TITLE)}, "> " + ${JSON.stringify(SECOND_TITLE)}, "Write the summary.", ${JSON.stringify(OTHER_MESSAGE)}]
+      const newest = [${JSON.stringify(CARD_MARK)}, "> " + ${JSON.stringify(CARD_TITLE)}, "> " + ${JSON.stringify(FIRST_TITLE)}, "> " + ${JSON.stringify(SECOND_TITLE)}, "> " + ${JSON.stringify(FOLLOW_UP_TITLE)}, "Write the summary.", ${JSON.stringify(OTHER_MESSAGE)}]
         .map((mark) => ({ mark, at: text.lastIndexOf(mark) }))
         .sort((left, right) => right.at - left.at)[0];
       if (text.includes(${JSON.stringify(CARD_MARK)})) {
@@ -164,6 +166,7 @@ const answer = (message) => {
         if (task.startsWith(${JSON.stringify(KEEPS_WORKING)})) return askWithCard(params.threadId, turnId, undefined, true);
         if (task.startsWith(${JSON.stringify(ASKS_TWICE)})) return askWithCard(params.threadId, turnId, [${JSON.stringify(FIRST_TITLE)}, ${JSON.stringify(SECOND_TITLE)}]);
         if (newest.mark === ${JSON.stringify(CARD_MARK)}) return askWithCard(params.threadId, turnId);
+        if (newest.mark === "> " + ${JSON.stringify(FIRST_TITLE)} && text.includes(${JSON.stringify(ASKS_AGAIN)})) return void setTimeout(() => askWithCard(params.threadId, turnId, [${JSON.stringify(FOLLOW_UP_TITLE)}]), 1500);
         if (newest.mark === "> " + ${JSON.stringify(FIRST_TITLE)}) return void setTimeout(() => finish(params.threadId, turnId, "I still wait for the second answer."), 1500);
         return finish(params.threadId, turnId, newest.mark.startsWith("> ") ? cardReply(text) : "Done.");
       }
@@ -795,6 +798,26 @@ try {
       !startedTurns().includes(STEERED),
     JSON.stringify(secondTurns),
   );
+
+  const followUp = await startCard("answer that asks again", ASKS_AGAIN);
+  const turnsBefore = startedTurns().length;
+  await publish(followUp.requestId, FIRST_TITLE);
+  await waitFor("the turn of the first answer", async () => startedTurns().length > turnsBefore);
+  await publish(askedCards[followUp.asked + 1], SECOND_TITLE);
+  await waitFor("the follow-up card and the turn of the second answer", async () => {
+    const working = mailbox.unresolvedDeliveries().some(({ delivery }) => delivery.recipientAgentId === approver.id);
+    return !working && askedCards[followUp.asked + 2] !== undefined;
+  });
+  await Effect.runPromise(workflows.sweep());
+  const followUpRun = await followUp.read();
+  pass(
+    "A new card of an earlier answer holds the step after a later answer",
+    followUpRun.run.status === "running" && followUpRun.steps.length === 1,
+    JSON.stringify(followUpRun),
+  );
+  await publish(askedCards[followUp.asked + 2], FOLLOW_UP_TITLE);
+  const followUpEnd = await followUp.ended();
+  pass("The answer to the new card continues the run", continued(followUpEnd), JSON.stringify(followUpEnd));
 
   const firstOfTwo = await startCard("first of two steps");
   const secondOfTwo = await startCard("second of two steps");
