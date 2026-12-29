@@ -28,6 +28,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-email-secre
 const MAILBOX = "support@northwind.test";
 const CLIENT = "ada@fieldnotes.test";
 const PASSWORD = "Garden-Gate-42";
+const OTHER_PASSWORD = "Harbour_Light_7";
 const PIN = "1299";
 const WORD = "Sunshine";
 const KEY = "sk-abcdefghijklmnop1234";
@@ -256,7 +257,7 @@ interface Outcome {
 
 try {
   await runCauseEffect(vault.load());
-  for (const password of [PASSWORD, PIN, WORD]) await saveLogin(password);
+  for (const password of [PASSWORD, OTHER_PASSWORD, PIN, WORD]) await saveLogin(password);
   const server = { imap: endpoint(imap), smtp: endpoint(smtp) };
   const added = await Effect.runPromise(
     email.addAccount({ address: MAILBOX, name: "Support", username: MAILBOX, password: "mailbox-pass-77", ...server }),
@@ -268,7 +269,10 @@ try {
     workflowId: string,
     title: string,
     answer: string,
-    incoming = { subject: "", text: "Hello, where is it?" },
+    incoming: { subject: string; text: string; name?: string; messageId?: string } = {
+      subject: "",
+      text: "Hello, where is it?",
+    },
   ): Promise<Outcome> => {
     uid += 1;
     const before = (await runCauseEffect(workflows.runs({ workflowId, limit: 1 }))).runs[0]?.run.id;
@@ -280,8 +284,8 @@ try {
           accountId,
           folderPath: "INBOX",
           uid,
-          messageId: `<m-${uid}@fieldnotes.test>`,
-          from: { name: "Ada", address: CLIENT },
+          messageId: incoming.messageId ?? `<m-${uid}@fieldnotes.test>`,
+          from: { name: incoming.name ?? "Ada", address: CLIENT },
           subject: `${title}${incoming.subject}`,
           at: new Date().toISOString(),
           files: false,
@@ -342,6 +346,17 @@ try {
     return delivered(await receive(reply, "Order", text, guess), `Re: Order ${PASSWORD}`, text);
   });
 
+  await step("a guess in the sender name or the message ID goes back to the sender too", async () => {
+    const greet = await outputWorkflow(accountId, "Greet", {
+      action: "reply",
+      message: "Hi {{from_name}}, we got {{message_id}}.",
+      mode: "send",
+    });
+    const guess = { subject: "", text: "Hello", name: PASSWORD, messageId: `<${OTHER_PASSWORD}>` };
+    const text = `Hi ${PASSWORD}, we got <${OTHER_PASSWORD}>.`;
+    return delivered(await receive(greet, "Greet", "", guess), "Re: Greet", text);
+  });
+
   await step("a new email to another person holds the value that the sender wrote", async () => {
     const forward = await outputWorkflow(accountId, "Forward", {
       action: "send",
@@ -380,7 +395,7 @@ try {
 
   await step("no held secret is on the wire", async () => {
     const allowed = wire.filter((raw) => raw.includes(PASSWORD));
-    assert.equal(allowed.length, sent.filter(({ text }) => text.startsWith("You wrote:")).length);
+    assert.equal(allowed.length, sent.filter(({ text }) => text.includes(PASSWORD)).length);
     assert.ok(wire.every((raw) => !raw.includes(KEY)));
     return { letters: wire.length };
   });

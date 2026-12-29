@@ -840,9 +840,10 @@ draft and sends it from the Email page, which has no check.
   characters, counts only next to a label such as `PIN`. If not, a price, a date or a common word that
   equals a password would stop mail.
 - A saved value that is also in the email that started the run does not count when the sender of that
-  email is the only recipient. That person knows the value already. This also stops a test of guesses: a
-  stranger cannot learn from a missing reply that a word is a saved password. A known key format always
-  counts.
+  email is the only recipient. That person knows the value already. This covers all that the sender wrote:
+  address, name, subject, text and `Message-ID`. It also stops a simple test of guesses: a stranger cannot
+  learn from a missing reply that a word is a saved password. A model step that follows a sender's request
+  to put a word together from parts can still show this. A known key format always counts.
 - Draft mode uses `redactPostText`, as the drafts of `email_send` do, and the step does not fail. An agent
   can make such a workflow with no consent and read the draft, so the stronger check would tell it if a
   guess is a saved password.

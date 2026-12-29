@@ -45,7 +45,7 @@ interface EmailTriggerMessage {
   messageId: string | null;
   from: string;
   subject: string;
-  text: string;
+  writtenBySender: string;
 }
 
 const EVENT_TYPE = "email.received";
@@ -121,7 +121,7 @@ export function workflowEmailPayload(nodeId: string, arrival: WorkflowEmailArriv
 export function emailTriggerMessage(payload: string | null): EmailTriggerMessage | null {
   const data = externalEvent(payload, EVENT_TYPE)?.data;
   if (!data) return null;
-  const { accountId, folderPath, uid, messageId, from, subject, text: body } = data;
+  const { accountId, folderPath, uid, messageId, from, fromName, subject, text: body } = data;
   if (!isString(accountId) || !isString(folderPath) || !isString(from) || !isString(subject)) return null;
   if (typeof uid !== "number" || !Number.isSafeInteger(uid)) return null;
   return {
@@ -131,14 +131,14 @@ export function emailTriggerMessage(payload: string | null): EmailTriggerMessage
     messageId: isString(messageId) ? messageId : null,
     from,
     subject,
-    text: isString(body) ? body : "",
+    writtenBySender: [from, fromName, subject, messageId, body].filter(isString).join("\n"),
   };
 }
 
 function knownToRecipients(to: readonly string[], trigger: EmailTriggerMessage | null): string {
   if (!trigger) return "";
   const sender = trigger.from.trim().toLocaleLowerCase();
-  return to.every((address) => address.toLocaleLowerCase() === sender) ? `${trigger.subject}\n${trigger.text}` : "";
+  return to.every((address) => address.toLocaleLowerCase() === sender) ? trigger.writtenBySender : "";
 }
 
 export type EmailOutputPlan = { accountId: string; send: WorkflowEmailSend } | { error: string };
