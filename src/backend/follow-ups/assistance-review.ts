@@ -1,4 +1,5 @@
 import { type AgentSummary, DEFAULT_PROVIDER_ACCOUNT_ID } from "@openbot/contracts/ipc";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import type { FollowUpItem } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { type AssistanceChoice, OFFER_KINDS } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { Effect, Schema } from "effect";
@@ -170,7 +171,8 @@ export const decodeAssistanceReview = Effect.fn("Assistance.decode")(function* (
     };
     return checked;
   }
-  const result = yield* Schema.decodeUnknownEffect(Result)(json);
+  const noDraft = isDynamicRecord(json.offer) && json.offer.draft === null;
+  const result = yield* Schema.decodeUnknownEffect(Result)(noDraft ? { ...json, offer: null } : json);
   if (result.need && (result.offer || result.items.length || result.resolved.length))
     return yield* Effect.fail("invalid");
   return result;

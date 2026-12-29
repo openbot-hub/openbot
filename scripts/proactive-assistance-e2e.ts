@@ -3927,6 +3927,18 @@ try {
   }
   pass("A step or promise of the user keeps its goal open. An outdated suggestion is dropped and not posted");
 
+  now = Date.parse("2042-04-20T10:00:00.000Z");
+  await choose({ contact: false });
+  const noDraft = "I will clean up mailbox M-3995.";
+  reply = () => ({ ...nextStep(noDraft), offer: { ...nextStep(noDraft).offer, draft: null } });
+  say(noDraft);
+  await fire(20 * MINUTE);
+  const withoutDraft = await snapshot();
+  assert.equal(withoutDraft.issue, null);
+  assert.equal(stateOf(noDraft), "open");
+  assert.ok(!withoutDraft.offers.some((offer) => offer.sources.some(({ evidence }) => evidence === noDraft)));
+  pass("A review that has no draft for its suggestion keeps the goal and makes no suggestion");
+
   await saveCleanup("2042-04-21T10:00:00.000Z", "Round 1 is done.");
   agentSays("The cleanup is complete.");
   for (let i = 0; i < 60; i++) agentSays(`Other work ${i}.`);
