@@ -592,6 +592,8 @@ export const messages = {
     "GitHub Copilot gagal menggunakan model ini karena model tidak menerima pengaturan penalarannya. Pilih model lain untuk agen ini, lalu kirim ulang pesan Anda.",
   "error.provider.copilotAnswerIncomplete":
     "Model berhenti sebelum jawabannya selesai. Kirim ulang pesan Anda atau pilih model lain untuk agen ini.",
+  "error.provider.copilotMessageNotAnswered":
+    "Model tidak menjawab pesan terakhir. Jika OpenBot tidak mengirimnya lagi, kirim sendiri atau pilih model lain untuk agen ini.",
   "error.provider.usageLimitReached": "Akun mencapai batas penggunaan.",
   "error.provider.claudeContextFull":
     "Obrolan ini terlalu panjang untuk Claude. OpenBot memulai sesi Claude Code baru dengan riwayat obrolan. Coba lagi.",

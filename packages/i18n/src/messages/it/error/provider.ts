@@ -607,6 +607,8 @@ export const messages = {
     "GitHub Copilot non ha potuto usare questo modello: il modello non ha accettato la sua impostazione di ragionamento. Seleziona un altro modello per questo agente, poi invia di nuovo il messaggio.",
   "error.provider.copilotAnswerIncomplete":
     "Il modello si è fermato prima di completare la risposta. Invia di nuovo il messaggio o seleziona un altro modello per questo agente.",
+  "error.provider.copilotMessageNotAnswered":
+    "Il modello non ha risposto all'ultimo messaggio. Se OpenBot non lo invia di nuovo, invialo tu o seleziona un altro modello per questo agente.",
   "error.provider.usageLimitReached": "L'account ha raggiunto il suo limite di utilizzo.",
   "error.provider.claudeContextFull":
     "Questa chat è diventata troppo lunga per Claude. OpenBot ha avviato una nuova sessione di Claude Code con la cronologia della chat. Riprova.",

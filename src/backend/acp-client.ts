@@ -535,6 +535,8 @@ interface AcpTurn {
   lastPrompt: Deferred.Deferred<void> | null;
   readonly steerLock: Semaphore.Semaphore;
   readonly unreadSteers: Map<string, boolean>;
+  unansweredSteer: "sent" | "read" | null;
+  wroteText: boolean;
   readonly subagentSteps: Set<string>;
   lastActivityAt: number;
   modelRetries: number;
@@ -4257,6 +4259,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       lastPrompt: null,
       steerLock: Semaphore.makeUnsafe(1),
       unreadSteers: new Map(),
+      unansweredSteer: null,
+      wroteText: false,
       lastActivityAt: Date.now(),
       modelRetries: 0,
       continuedWithoutEffort: false,
@@ -5025,6 +5029,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     if (messageId !== null) turn.unreadSteers.set(messageId, false);
     const openReplyId = openReplyMessageId(turn);
+    const earlierSteer = turn.unansweredSteer;
+    if (messageId !== null) turn.unansweredSteer = "sent";
     const replyWasIdle = thread.replyIdle !== null;
     thread.replyIdle = null;
     const sent = yield* Effect.exit(
@@ -5032,7 +5038,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     );
     if (Exit.isFailure(sent)) {
       if (replyWasIdle && thread.replyIdle === null) this.#endReplyWhenIdle(thread);
-      if (messageId !== null) turn.unreadSteers.delete(messageId);
+      if (messageId !== null) {
+        turn.unreadSteers.delete(messageId);
+        if (turn.unansweredSteer === "sent") turn.unansweredSteer = earlierSteer;
+      }
       return yield* Effect.failCause(sent.cause);
     }
     if (thread.activeTurn !== turn || turn.completing)
@@ -5998,6 +6007,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#releaseBeforeWakeEcho(thread, turn);
     }
     if (this.#isEventReply(thread, turn, update)) return;
+    if (
+      update.sessionUpdate === "agent_message_chunk" &&
+      update.content.type === "text" &&
+      update.content.text.trim()
+    ) {
+      turn.wroteText = true;
+      if (turn.unansweredSteer === "read") turn.unansweredSteer = null;
+    }
     if (!turn.stopped && this.#flavor.attemptRetry?.(update)) this.#closeRetriedAttempt(thread, turn);
     const retry = turn.stopped ? null : this.#flavor.retryUpdate?.(update, (text) => this.#redact(text));
     if (retry || !SESSION_STATE_UPDATES.has(update.sessionUpdate) || this.#flavor.modelRetryUpdate?.(update))
@@ -6069,10 +6086,18 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       );
       return true;
     }
+    const emptyReply = event.emptyReply && turn.wroteText;
+    if (emptyReply)
+      logger.warn("An ACP agent ended a turn that has text with an empty reply.", {
+        provider: this.provider,
+        retries: turn.eventRetries,
+        steered: turn.unansweredSteer !== null,
+      });
+    const shownFailure = emptyReply ? emptyReplyFailure(turn) : event.failure;
     turn.receivedOutput = true;
-    turn.replyFailure = event;
+    turn.replyFailure = { ...event, failure: shownFailure };
     if (event.planUsedUp && turn.providerError === null) turn.failureCause = "usage_limit";
-    turn.providerError ??= event.failure;
+    turn.providerError ??= shownFailure;
     return true;
   }
 
@@ -6098,6 +6123,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       reply: event.reply,
       failure: event.planUsedUp ? sourceText("error.provider.acpPlanUsedUp", { provider: this.#label }) : event.failure,
       planUsedUp: event.planUsedUp,
+      ...(event.emptyReply ? { emptyReply: true } : {}),
       ...(event.declined ? { declined: true } : {}),
     });
     return false;
@@ -6143,6 +6169,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         return;
       case "reply-starts":
         thread.replyIdle = null;
+        if (thread.activeTurn?.unansweredSteer === "sent") thread.activeTurn.unansweredSteer = "read";
         return;
       case "app-tool":
         thread.toolIdentities.set(work.toolCallId, { title: `Run mcp_${work.server}_${work.tool}` });
@@ -9124,6 +9151,12 @@ function withLeadingThought(item: ThreadItem): ThreadItem[] {
     text: split.thought,
   };
   return [...(split.thought ? [thought] : []), ...(split.answer ? [{ ...item, text: split.answer }] : [])];
+}
+
+function emptyReplyFailure(turn: AcpTurn): string {
+  return sourceText(
+    turn.unansweredSteer ? "error.provider.copilotMessageNotAnswered" : "error.provider.copilotAnswerIncomplete",
+  );
 }
 
 function openReplyMessageId(turn: AcpTurn): string | null {

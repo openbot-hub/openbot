@@ -185,10 +185,19 @@ const COPILOT_FLAVORS = [
 ] as const;
 const COPILOT_STALL_MS = 1_500;
 const COPILOT_BACKGROUND_WORK_MS = 1_000;
+const COPILOT_EMPTY_REPLY = "No response was returned. Send your message again to retry.";
 const COPILOT_ERROR_CASES = [
   ["used-up credits", `COPILOT quota:${COPILOT_CREDITS}`, "usage_limit", COPILOT_PLAN_USED_UP, ""],
   ["other error", "COPILOT query:The model failed.", "unknown", "The model failed.", ""],
   ["recovered quota error", "COPILOT quota:No credits.THEN: Done.", null, null, "Error: No credits. Done."],
+  ["empty reply", `COPILOT empty_turn:${COPILOT_EMPTY_REPLY}`, "unknown", COPILOT_EMPTY_REPLY, ""],
+  [
+    "empty retry of a dropped answer",
+    `COPILOT WROTE:First, stop theDROPPED empty_turn:${COPILOT_EMPTY_REPLY}`,
+    "unknown",
+    sourceText("error.provider.copilotAnswerIncomplete"),
+    "First, stop the",
+  ],
 ] as const;
 const {
   mcpServersLoadWithSession: _waitsForMcpServers,
@@ -500,20 +509,35 @@ async function runCopilotSessionWork(
   assert.equal(waits.at(-1), false, `${name}: Stop ends the background work.`);
   assert.equal(client.runsBackgroundWork(), false, `${name}: Stop leaves no work.`);
 
-  let slowTurn: string | null = null;
-  const slowStarted = new Promise<void>((started) => {
-    client.on("notification", ({ method, params }) => {
-      if (method !== "item/started" || getString(getRecord(params, "item"), "id") !== "slow-1") return;
-      slowTurn = getString(params, "turnId");
-      started();
-    });
+  let slowStarted = Promise.withResolvers<string | null>();
+  client.on("notification", ({ method, params }) => {
+    if (method === "item/started" && getString(getRecord(params, "item"), "id") === "slow-1")
+      slowStarted.resolve(getString(params, "turnId"));
   });
-  const slow = run("SLOW");
-  await slowStarted;
-  const steer = { threadId: thread, expectedTurnId: slowTurn, input: [{ type: "text", text: "Use blue." }] };
-  await runCauseEffect(client.request("turn/steer", steer, (value) => value));
-  const steered = await slow;
+  const runSteered = async (prompt: string, text: string) => {
+    slowStarted = Promise.withResolvers();
+    const slow = run(prompt);
+    const steer = {
+      threadId: thread,
+      expectedTurnId: await slowStarted.promise,
+      clientUserMessageId: `message-${text}`,
+      input: [{ type: "text", text }],
+    };
+    await runCauseEffect(client.request("turn/steer", steer, (value) => value));
+    return slow;
+  };
+  const steered = await runSteered("SLOW", "Use blue.");
   assert.deepEqual(steered, { reply: "I read: Use blue.", error: null, status: "completed" }, `${name}: a steer.`);
+  const steeredToNothing = await runSteered("SLOW", "EMPTY");
+  assert.deepEqual(
+    steeredToNothing,
+    {
+      reply: "The first part is done.",
+      error: sourceText("error.provider.copilotMessageNotAnswered"),
+      status: "failed",
+    },
+    `${name}: a steer with an empty reply.`,
+  );
 
   const declined = await run("WRITE");
   assert.equal(declined.reply, "I went on without the file.", `${name}: the agent continues after a decline.`);
@@ -523,7 +547,21 @@ async function runCopilotSessionWork(
   const lost = await run("LOST");
   assert.equal(lost.status, "failed", `${name}: a lost session fails the message.`);
   await exited;
-  return { name, parallel, background, failed, server, during, steered, declined, lost, ownTurns, steps, waits };
+  return {
+    name,
+    parallel,
+    background,
+    failed,
+    server,
+    during,
+    steered,
+    steeredToNothing,
+    declined,
+    lost,
+    ownTurns,
+    steps,
+    waits,
+  };
 }
 
 async function runHermesLateReply(

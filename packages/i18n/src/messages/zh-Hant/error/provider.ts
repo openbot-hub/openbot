@@ -522,6 +522,8 @@ export const messages = {
   "error.provider.copilotThinkingRejected":
     "GitHub Copilot 無法使用此模型：模型不接受其思考設定。請為此 Agent 選擇其他模型，然後重新發送訊息。",
   "error.provider.copilotAnswerIncomplete": "模型在完成回答前停止了。請重新發送訊息，或為此 Agent 選擇其他模型。",
+  "error.provider.copilotMessageNotAnswered":
+    "模型沒有回答上一條訊息。如果 OpenBot 沒有重新發送該訊息，請自行傳送，或為此 Agent 選擇其他模型。",
   "error.provider.usageLimitReached": "該帳戶已達到使用上限。",
   "error.provider.claudeContextFull":
     "此聊天對 Claude 來說已經太長。OpenBot 已帶著聊天記錄開啟新的 Claude Code 會話，請重試。",

@@ -526,6 +526,8 @@ export const messages = {
   "error.provider.copilotThinkingRejected":
     "GitHub Copilot ใช้โมเดลนี้ไม่ได้: โมเดลไม่ยอมรับการตั้งค่าการคิด เลือกโมเดลอื่นให้เอเจนต์นี้ แล้วส่งข้อความอีกครั้ง",
   "error.provider.copilotAnswerIncomplete": "โมเดลหยุดก่อนตอบเสร็จ ส่งข้อความอีกครั้ง หรือเลือกโมเดลอื่นให้เอเจนต์นี้",
+  "error.provider.copilotMessageNotAnswered":
+    "โมเดลไม่ได้ตอบข้อความล่าสุด หาก OpenBot ไม่ส่งข้อความนั้นอีกครั้ง ให้ส่งเองหรือเลือกโมเดลอื่นให้เอเจนต์นี้",
   "error.provider.usageLimitReached": "บัญชีถึงขีดจำกัดการใช้งานแล้ว",
   "error.provider.claudeContextFull": "แชทนี้ยาวเกินไปสำหรับ Claude OpenBot เริ่มเซสชัน Claude Code ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
   "error.provider.claudeCompactionStopped":

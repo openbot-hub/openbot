@@ -13,9 +13,12 @@ interface SessionEventData {
   agentName?: string;
   executionMode?: "sync" | "background";
   errorType?: string;
+  errorCode?: string;
   infoType?: string;
   message?: string;
 }
+
+const EMPTY_REPLY = "No response was returned. Send your message again to retry.";
 
 const held = new Map<string, AcpRequest>();
 let sessions = 0;
@@ -158,8 +161,13 @@ serveFakeAcpAgent({
     peer.reply(request, { outcome: running ? "injected" : "promptRequired" });
     if (!running) return;
     send(peer, sessionId, { sessionUpdate: "tool_call_update", toolCallId: "slow-1", status: "completed" });
+    const empty = promptText(request).includes("EMPTY");
+    if (empty) say(peer, sessionId, "earlier", "The first part is done.");
     tell(peer, sessionId, "assistant.turn_start", {});
-    say(peer, sessionId, "steered", `I read: ${promptText(request)}`);
+    if (empty) {
+      tell(peer, sessionId, "session.error", { errorType: "query", errorCode: "empty_turn", message: EMPTY_REPLY });
+      peer.say(sessionId, `Error: ${EMPTY_REPLY}`);
+    } else say(peer, sessionId, "steered", `I read: ${promptText(request)}`);
     end(peer, sessionId, running);
     running = null;
   },

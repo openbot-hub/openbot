@@ -227,12 +227,24 @@ serveFakeAcpAgent({
       peer.reply(request, { stopReason: "end_turn" });
       return;
     }
-    const [, errorType, message = "", followUp] = /COPILOT (\w+):(.+?)(?:THEN:(.+))?$/u.exec(text) ?? [];
-    if (errorType) {
+    const [, written, error, message = "", followUp] =
+      /COPILOT (?:WROTE:(.+?)DROPPED )?(\w+):(.+?)(?:THEN:(.+))?$/u.exec(text) ?? [];
+    if (error) {
+      if (written) {
+        const retry = "Response was interrupted due to a server error. Retrying...";
+        peer.say(sessionId, written);
+        peer.notify("github.com/copilot/sessionEvent", {
+          sessionId,
+          type: "session.info",
+          data: { infoType: "model_retry", message: retry },
+        });
+        peer.say(sessionId, `Info: ${retry}`);
+      }
       peer.notify("github.com/copilot/sessionEvent", {
         sessionId,
         type: "session.error",
-        data: { errorType, message },
+        data:
+          error === "empty_turn" ? { errorType: "query", errorCode: error, message } : { errorType: error, message },
       });
       peer.say(sessionId, `Error: ${message}`);
       if (followUp) peer.say(sessionId, followUp);

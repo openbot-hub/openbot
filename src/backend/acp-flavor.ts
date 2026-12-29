@@ -76,6 +76,7 @@ export interface AcpReplyEvent {
   readonly reply: string;
   readonly failure: string | null;
   readonly planUsedUp: boolean;
+  readonly emptyReply?: true;
   readonly declined?: true;
 }
 
@@ -432,6 +433,7 @@ function copilotReplyEvent(method: string, params: DynamicRecord): AcpReplyEvent
       reply: `Error: ${data.message}`,
       failure: data.message,
       planUsedUp: data.errorType === "quota",
+      ...(data.errorCode === "empty_turn" ? { emptyReply: true } : {}),
     };
   if (type === "session.info" && data.infoType === "model_retry")
     return { sessionId, reply: `Info: ${data.message}`, failure: null, planUsedUp: false };
