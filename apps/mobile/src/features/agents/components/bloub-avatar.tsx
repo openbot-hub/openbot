@@ -342,6 +342,8 @@ function usePlushPictureRecovery(spec: PlushPictureSpec) {
   wanted.current = spec;
   const redrawn = useRef<string | null>(null);
   const [reloads, setReloads] = useState(0);
+  const [lostName, setLostName] = useState<string | null>(null);
+  const lost = lostName === plushPictureName(spec) && !savedPlushPicture(spec);
   const onLoad = () => {
     redrawn.current = null;
   };
@@ -351,10 +353,16 @@ function usePlushPictureRecovery(spec: PlushPictureSpec) {
     redrawn.current = name;
     discardFailedPlushPicture(spec);
     void loadPlushPicture(spec).then((uri) => {
-      if (uri && plushPictureName(wanted.current) === name) setReloads((count) => count + 1);
+      if (plushPictureName(wanted.current) !== name) return;
+      if (uri) {
+        setReloads((count) => count + 1);
+        return;
+      }
+      redrawn.current = null;
+      setLostName(name);
     });
   };
-  return { reloads, onLoad, onError };
+  return { reloads, lost, onLoad, onError };
 }
 
 function PlushPicture({
@@ -371,7 +379,7 @@ function PlushPicture({
 }: PlushPictureSpec & { size: number; crossfade?: boolean; onDisplay?: () => void }) {
   const spec = { seed, hue, color, mood, thinkingDots, size, pixels, saturation };
   const drawn = usePlushPicture(spec);
-  const { reloads, onLoad, onError } = usePlushPictureRecovery(spec);
+  const { reloads, lost, onLoad, onError } = usePlushPictureRecovery(spec);
   const side = size * PLUSH_BODY_SCALE;
   const identity = `${seed}|${hue ?? ""}|${color ?? ""}`;
   const last = useRef<{ identity: string; uri: string } | null>(null);
@@ -381,7 +389,7 @@ function PlushPicture({
     <Image
       key={reloads}
       accessible={false}
-      source={uri ? { uri } : null}
+      source={uri && !lost ? { uri } : null}
       recyclingKey={identity}
       cachePolicy="memory"
       transition={crossfade ? 150 : 0}
