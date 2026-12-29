@@ -142,25 +142,21 @@ export function BrowserScreen() {
   const choices = (agentIds?.split(",") ?? []).flatMap((id) => onServer(id) ?? []);
   const [attempt, setAttempt] = useState(0);
   const [chosenTabId, setChosenTabId] = useState(tabId);
-  return (
-    <>
-      {agent ? (
-        <BrowserView
-          key={`${agent.id}:${attempt}`}
-          agent={agent}
-          choices={choices.length > 1 ? choices : []}
-          onChooseAgent={(id) => {
-            setSelectedId(id);
-            setChosenTabId(undefined);
-          }}
-          preferredTabId={chosenTabId}
-          onChooseTab={setChosenTabId}
-          onReconnect={() => setAttempt((value) => value + 1)}
-        />
-      ) : (
-        <View className="flex-1 bg-background" />
-      )}
-    </>
+  return agent ? (
+    <BrowserView
+      key={`${agent.id}:${attempt}`}
+      agent={agent}
+      choices={choices.length > 1 ? choices : []}
+      onChooseAgent={(id) => {
+        setSelectedId(id);
+        setChosenTabId(undefined);
+      }}
+      preferredTabId={chosenTabId}
+      onChooseTab={setChosenTabId}
+      onReconnect={() => setAttempt((value) => value + 1)}
+    />
+  ) : (
+    <View className="flex-1 bg-background" />
   );
 }
 
@@ -837,6 +833,7 @@ function BrowserView({
               <BrowserHttpSignInCard
                 key={`${tab.id}\n${httpSignIn.origin}`}
                 site={urlHost(httpSignIn.origin) || httpSignIn.origin}
+                insecure={httpSignIn.origin.startsWith("http:")}
                 refused={httpSignIn.refused}
                 initialUsername={signInUsername.key === `${tab.id}\n${httpSignIn.origin}` ? signInUsername.value : ""}
                 onUsernameChange={(value) => setSignInUsername({ key: `${tab.id}\n${httpSignIn.origin}`, value })}
@@ -846,7 +843,7 @@ function BrowserView({
                   try {
                     await answerBrowserHttpSignIn(
                       agent.serverId,
-                      value ? { tabId: tab.id, ...value } : { tabId: tab.id, cancel: true },
+                      value ? { tabId: tab.id, ...value, origin: httpSignIn.origin } : { tabId: tab.id, cancel: true },
                     );
                   } finally {
                     if (value) setAnswering((current) => (current === prompt ? null : current));

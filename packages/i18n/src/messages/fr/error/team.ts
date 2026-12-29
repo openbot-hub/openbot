@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "Connectez-vous avec l’adresse e-mail OpenBot qui a créé cet hôte.",
   "error.team.hostNotConfigured": "L’hôte de l’équipe n’est pas configuré.",
   "error.team.alreadyConfigured": "Le serveur de l’équipe est déjà configuré.",
-  "error.team.identityCreateFailed": "Impossible de créer l’identité de l’équipe.",
   "error.team.accountChangedDuringCreate": "Le compte connecté a changé pendant la création de ce serveur.",
-  "error.team.notConfigured": "Cet OpenBot n’a pas été configuré.",
   "error.team.keyRotationMissing": "Aucun changement de clé du serveur n’est en attente.",
   "error.team.serverNotActive": "Ce serveur n’est plus le serveur actif du compte connecté.",
   "error.team.newServerHasWallet":
@@ -106,6 +104,8 @@ export const messages = {
   "error.team.chatColorsUnsupported": "Les couleurs de discussion ne sont pas prises en charge par cette connexion.",
   "error.team.routineRunPlaceUnsupported": "Cette connexion ne peut pas changer l’endroit où une routine s’exécute.",
   "error.team.routinePauseReasonsUnsupported": "Cette connexion ne peut pas montrer pourquoi une routine est en pause.",
+  "error.team.routineFailureHoldsUnsupported":
+    "Cette connexion ne peut pas montrer quelles routines OpenBot a ralenties ou mises en pause.",
   "error.team.activeQueuesUnsupported": "Cette connexion ne peut pas afficher les files d’attente de tous les agents.",
   "error.team.routinesOnceUnsupported":
     "Cette connexion ne peut pas enregistrer les routines qui s’exécutent une fois.",

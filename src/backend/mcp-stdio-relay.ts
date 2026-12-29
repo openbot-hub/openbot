@@ -19,6 +19,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
+import { ChunkedServerResponse } from "./chunked-server-response";
 import { cliSpawnTarget } from "./cli";
 import {
   boundedError,
@@ -27,7 +28,7 @@ import {
   type McpToolArguments,
   type McpToolCallResult,
 } from "./mcp-probe";
-import { withResourceLinksAsText } from "./mcp-resource-links";
+import { withResultAsText } from "./mcp-result-text";
 import {
   answerBody,
   forgetLearnedServer,
@@ -54,10 +55,9 @@ export interface StdioMcpLaunch {
   env: Record<string, string>;
   cwd: string;
   onStartAbandoned?: () => void;
-  leftSessionGraceMs?: number;
   lateStartLimitMs?: number;
   launchProcess?: ProcessLaunch | undefined;
-  resourceLinksAsText?: true | undefined;
+  resultsAsText?: true | undefined;
 }
 
 export type RelayedMcpToolOutcome = { result: McpToolCallResult } | { error: string };
@@ -138,7 +138,7 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
   };
 
   const newestInitialized = () =>
-    running.findLast(({ initialized, server }) => initialized && (!server || server.child.stdin?.writable === true));
+    running.findLast(({ initialized, server }) => initialized && (!server || server.child.stdin.writable === true));
 
   const stayInSession = (transport: StreamableHTTPServerTransport) => {
     clearTimeout(leaveTimers.get(transport));
@@ -153,7 +153,7 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
       if (entry && (entry.output.own.size > 0 || entry === newestInitialized()))
         return closeLeftSessionLater(transport);
       void transport.close().catch(() => undefined);
-    }, launch.leftSessionGraceMs ?? LEFT_SESSION_GRACE_MS);
+    }, LEFT_SESSION_GRACE_MS);
     timer.unref();
     leaveTimers.set(transport, timer);
   };
@@ -231,7 +231,7 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
 
   const write = ({ server, output }: RunningServer, message: JSONRPCMessage) => {
     output.learner?.sent(message);
-    server?.child.stdin?.write(serializeMessage(message));
+    server?.child.stdin.write(serializeMessage(message));
   };
 
   const ask = (entry: RunningServer, method: string, params: JSONRPCRequest["params"]) =>
@@ -497,7 +497,7 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
       }),
     );
 
-  const server = createServer(handle);
+  const server = createServer({ ServerResponse: ChunkedServerResponse }, handle);
   yield* providerCall(
     () =>
       new Promise<void>((resolve, reject) => {
@@ -605,7 +605,7 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ServerProces
   child.stderr.resume();
   const buffer = new ReadBuffer();
   const end = () => endServer(launch, output);
-  child.stdout?.on("data", (chunk: Buffer) => {
+  child.stdout.on("data", (chunk: Buffer) => {
     try {
       buffer.append(chunk);
     } catch {
@@ -637,11 +637,11 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ServerProces
           continue;
         }
       }
-      const relayed = launch.resourceLinksAsText ? withResourceLinksAsText(message) : message;
+      const relayed = launch.resultsAsText ? withResultAsText(message) : message;
       void output.transport?.send(relayed).catch(() => undefined);
     }
   });
-  child.stdin?.on("error", () => undefined);
+  child.stdin.on("error", () => undefined);
   const exited = () => {
     output.ended = true;
     end();
@@ -649,7 +649,7 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ServerProces
   child.once("error", exited);
   child.once("exit", () => {
     const stdout = child.stdout;
-    if (!stdout || stdout.readableEnded || stdout.destroyed) return exited();
+    if (stdout.readableEnded || stdout.destroyed) return exited();
     const drained = () => {
       clearTimeout(limit);
       exited();

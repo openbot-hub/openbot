@@ -108,6 +108,7 @@ export const messages = {
   "mobile.workflow.status.stopping": "กำลังหยุด",
   "mobile.workflow.status.done": "เสร็จแล้ว",
   "mobile.workflow.status.failed": "ล้มเหลว",
+  "mobile.workflow.status.failedAttempt": "ล้มเหลว · ครั้งที่ {attempt}",
   "mobile.workflow.status.stopped": "หยุดแล้ว",
   "mobile.workflow.status.skipped": "ข้ามแล้ว",
   "mobile.workflow.status.notRun": "ไม่ได้รัน",
@@ -318,6 +319,8 @@ export const messages = {
   "mobile.workflow.github.alert.missing": "OpenBot มองไม่เห็น {repository} บน GitHub",
   "mobile.workflow.github.alert.readOnly": "OpenBot ไม่สามารถเปลี่ยน issue และ pull request ใน {repository} ได้",
   "mobile.workflow.github.alert.eventsOff": "GitHub ยังไม่ส่งเหตุการณ์จาก {repository}",
+  "mobile.workflow.github.alert.hostRemoved": "OpenBot นี้ถูกนำออกจากบัญชีของคุณแล้ว จึงไม่ได้รับเหตุการณ์ GitHub",
+  "mobile.workflow.github.alert.reconnecting": "ไม่มีเหตุการณ์จาก {repository} OpenBot กำลังพยายามเชื่อมต่อใหม่",
   "mobile.workflow.github.alert.notReceiving":
     "OpenBot ไม่ได้รับเหตุการณ์จาก {repository} ในขณะนี้ เหตุการณ์ใหม่จะไม่เริ่มการรันจนกว่าจะเชื่อมต่อได้อีกครั้ง",
   "mobile.workflow.github.alert.noEvent": "ทริกเกอร์ไม่ใช่เหตุการณ์ GitHub เลือกรีโพสิทอรี และใช้หมายเลขจากอินพุต",

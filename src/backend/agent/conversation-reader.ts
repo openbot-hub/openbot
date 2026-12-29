@@ -7,9 +7,9 @@ import type {
 } from "@openbot/contracts/ipc";
 import { Effect, Schema } from "effect";
 import type { AgentStore } from "../agent-store";
-import { type ConversationMarkerExclusions, ConversationReadStore } from "../conversation-read-store";
+import { ConversationReadStore } from "../conversation-read-store";
 import { mergeConversationSnapshots } from "../conversation-snapshots";
-import type { ConversationPageOptions } from "../database/conversation-queries";
+import type { ConversationMarkerExclusions, ConversationPageOptions } from "../database/conversation-queries";
 import { causeHelpers } from "../effect-boundary";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { MailboxSync } from "./mailbox-sync";
@@ -78,6 +78,17 @@ export class ConversationReader {
     this.#hooks.saveStreamedText(agent.id);
     this.#mailboxSync.reconcilePersistedMailboxMessages(agent);
   }
+
+  readonly readHeaderFor = Effect.fn("ConversationReader.readHeaderFor")(function* (
+    this: ConversationReader,
+    agentId: string,
+  ) {
+    const agent = yield* this.#existingAgent(agentId);
+    return yield* readerStep(() => {
+      this.#preparePage(agent);
+      return this.#store.database.readConversationHeader(agentId, agent.threadId);
+    });
+  }, Effect.uninterruptible);
 
   readonly readMetadataFor = Effect.fn("ConversationReader.readMetadataFor")(function* (
     this: ConversationReader,

@@ -12,7 +12,7 @@ import { strFromU8, strToU8, zipSync } from "fflate";
 import { parse as parseYaml } from "yaml";
 import { type AgentImportAgents, AgentImportService } from "../src/main/agent-import-service";
 import { LocalSkillLibrary } from "../src/main/local-skill-library";
-import { normalizedFiles, SKILL_FRONTMATTER } from "../src/main/skill-package";
+import { readSkillArchive, SKILL_FRONTMATTER } from "../src/main/skill-package";
 
 const run = Effect.runPromise;
 const root = await mkdtemp(join(tmpdir(), "openbot-import-large-"));
@@ -47,6 +47,7 @@ interface Report {
     descriptions: Record<string, string>;
     savedFrontmatter: string[];
   };
+  missingItems?: { reviewed: string[]; imported: string[]; longNames: string };
   skillFolderNames?: { skillCounts: number[]; warnings: string[]; published: boolean; refused: Record<string, string> };
   reason?: string;
 }
@@ -180,6 +181,26 @@ function importedFolder(agentId: string | undefined): string {
   return join(agent.workspacePath, "imported");
 }
 
+function writeZeroZip(path: string, key: string, file: string, bytes: number, zip64 = false): void {
+  python(
+    `import sys, zipfile
+chunk = bytes(64 * 1024 * 1024)
+with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("openbot-import.json", sys.argv[2])
+    with z.open(sys.argv[4], "w", force_zip64=sys.argv[5] == "true") as f:
+        left = int(sys.argv[3])
+        while left:
+            f.write(chunk[: min(left, len(chunk))])
+            left -= min(left, len(chunk))
+`,
+    path,
+    manifest(key),
+    String(bytes),
+    `agents/${key}/files/${file}`,
+    String(zip64),
+  );
+}
+
 try {
   const source = join(root, "source-fz");
   const files = join(source, "agents/alpha/files");
@@ -208,7 +229,7 @@ try {
   const local = service();
   const preview = await run(local.stage(infoZip));
   assert.equal(preview.agents[0]?.fileCount, 4);
-  assert.deepEqual(preview.warnings, [sourceText("error.import.foldersSkipped", { number: 3 })]);
+  assert.deepEqual(preview.warnings, [sourceText("error.import.foldersSkipped", { count: 3 })]);
   const result = await run(local.apply({ token: preview.token, keys: ["alpha"], channelKeys: [] }));
   const written = await tree(importedFolder(result.agents[0]?.id));
   assert.deepEqual(written, expected, "The files arrive unchanged, without .git and node_modules.");
@@ -252,21 +273,7 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
   assert.equal(await readFile(join(manyFolder, "part-069/69999.txt"), "utf8"), "file 69999\n");
 
   const huge = join(root, "export-huge.zip");
-  python(
-    `import sys, zipfile
-chunk = bytes(64 * 1024 * 1024)
-with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
-    z.writestr("openbot-import.json", sys.argv[2])
-    with z.open("agents/huge/files/disk.img", "w", force_zip64=True) as f:
-        left = int(sys.argv[3])
-        while left:
-            f.write(chunk[: min(left, len(chunk))])
-            left -= min(left, len(chunk))
-`,
-    huge,
-    manifest("huge"),
-    String(HUGE_BYTES),
-  );
+  writeZeroZip(huge, "huge", "disk.img", HUGE_BYTES, true);
   const small = service(() => Effect.succeed(GiB));
   const hugePreview = await run(small.stage(huge));
   const hugeResult = await run(small.apply({ token: hugePreview.token, keys: ["huge"], channelKeys: [] }));
@@ -285,21 +292,7 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
   assert.equal(deleted.length, 1, "The skipped agent is deleted.");
 
   const big = join(root, "export-big.zip");
-  python(
-    `import sys, zipfile
-chunk = bytes(64 * 1024 * 1024)
-with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
-    z.writestr("openbot-import.json", sys.argv[2])
-    with z.open("agents/big/files/big.img", "w") as f:
-        left = int(sys.argv[3])
-        while left:
-            f.write(chunk[: min(left, len(chunk))])
-            left -= min(left, len(chunk))
-`,
-    big,
-    manifest("big"),
-    String(BIG_BYTES),
-  );
+  writeZeroZip(big, "big", "big.img", BIG_BYTES);
   const before = process.memoryUsage().rss;
   let peak = before;
   const sampler = setInterval(() => {
@@ -400,6 +393,7 @@ with open(sys.argv[1], "r+b") as f:
   const brokenResult = await run(local.apply({ token: brokenPreview.token, keys: ["broken"], channelKeys: [] }));
   report.brokenDeflate = brokenResult.warnings;
   assert.deepEqual(brokenResult.warnings, [
+    sourceText("error.import.agentsWithoutItems", { count: 1, names: "Agent broken" }),
     sourceText("error.import.fileSkipped", {
       name: "Agent broken",
       file: "text.txt",
@@ -513,6 +507,102 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
     },
   });
 
+  const missing = join(root, "export-missing-items.zip");
+  interface ExportedLists {
+    skills?: string[];
+    skillPaths?: string[];
+    routines?: { name: string; instruction: string; schedule: string }[];
+  }
+  const missingAgent = (key: string, lists: ExportedLists = {}) => ({
+    key,
+    name: `Agent ${key}`,
+    description: "You test lists.",
+    ...lists,
+  });
+  const invalidRoutine = { name: "Digest", instruction: "Summarize the news.", schedule: "0 9 * * *" };
+  const skillFile = (name: string) => strToU8(`---\nname: ${name}\ndescription: Test ${name}.\n---\nUse ${name}.\n`);
+  const missingExport = (exported: ReturnType<typeof missingAgent>[], skillFolders: string[]) =>
+    zipSync({
+      "openbot-import.json": strToU8(JSON.stringify({ ...JSON.parse(manifest("none")), agents: exported })),
+      ...Object.fromEntries(
+        skillFolders.map((folder) => [`agents/${folder}/SKILL.md`, skillFile(folder.replaceAll("/", "-"))]),
+      ),
+    });
+  await writeFile(
+    missing,
+    missingExport(
+      [
+        missingAgent("listed", { skills: ["agents/listed/skills/one"] }),
+        missingAgent("partly", { skills: ["agents/partly/skills/one"] }),
+        missingAgent("unlisted", { skillPaths: ["agents/unlisted/skills/one"] }),
+        missingAgent("nolists"),
+        missingAgent("emptylists", { skills: [], routines: [] }),
+        missingAgent("exporter"),
+        missingAgent("last"),
+        missingAgent("whole", { skills: ["agents/whole/skills"] }),
+        missingAgent("invalid", { routines: [invalidRoutine] }),
+        missingAgent("fullpath", { skills: ["agents/fullpath/skills/C:/Users/someone/plan"] }),
+      ],
+      [
+        "listed/skills/one",
+        "listed/skills/one/skills/child",
+        "partly/skills/one",
+        "partly/skills/two",
+        "unlisted/skills/one",
+        "unlisted/skills/two",
+        "unlisted/skills/two/skills/child",
+        "exporter/skills/openbot-export",
+        "exporter/skills/tools/openbot-export",
+        "whole/skills",
+        "whole/skills/child",
+      ],
+    ),
+  );
+  const missingPreview = await run(local.stage(missing));
+  const missingResult = await run(
+    local.apply({ token: missingPreview.token, keys: ["partly", "unlisted", "nolists", "invalid"], channelKeys: [] }),
+  );
+  const longNames = join(root, "export-long-names.zip");
+  const longName = (index: number) => `Agent ${index} `.padEnd(80, "x");
+  await writeFile(
+    longNames,
+    missingExport(
+      Array.from({ length: 90 }, (_, index) => ({ ...missingAgent(`long-${index}`), name: longName(index) })),
+      [],
+    ),
+  );
+  const longPreview = await run(local.stage(longNames));
+  report.missingItems = {
+    reviewed: missingPreview.warnings,
+    imported: missingResult.warnings,
+    longNames: longPreview.warnings.join("\n"),
+  };
+  const unlistedSkills = [
+    sourceText("error.import.unlistedSkillsSkipped", { count: 3, names: "Agent partly, Agent unlisted" }),
+  ];
+  assert.deepEqual(report.missingItems.reviewed, [
+    sourceText("error.import.agentsWithoutItems", {
+      count: 4,
+      names: "Agent nolists, Agent emptylists, Agent exporter, …",
+    }),
+    ...unlistedSkills,
+    sourceText("error.import.routineInvalid", { name: "Agent invalid", routine: "Digest" }),
+    sourceText("error.import.fullPathSkillsSkipped", { name: "Agent fullpath", count: 1 }),
+  ]);
+  assert.deepEqual(
+    report.missingItems.imported,
+    [sourceText("error.import.agentsWithoutItems", { count: 1, names: "Agent nolists" }), ...unlistedSkills],
+    "The result names only the imported agents.",
+  );
+  assert.equal(
+    report.missingItems.longNames,
+    sourceText("error.import.agentsWithoutItems", {
+      count: 90,
+      names: `${[0, 1, 2].map((index) => longName(index).trim()).join(", ")}, …`,
+    }),
+    "Long names do not cut the notice.",
+  );
+
   const colonSkills = {
     colon:
       "name: Web brief\ndescription: Write briefs: short, cited, and in EUR.\nexample-prompt: Brief me: competitors",
@@ -547,7 +637,9 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
     savedFrontmatter: [],
   };
   for (const { id, version } of colonSaved) {
-    const saved = strFromU8(normalizedFiles(await run(library.bundle(id, version)))["SKILL.md"] ?? new Uint8Array());
+    const saved = strFromU8(
+      readSkillArchive(await run(library.bundle(id, version))).files["SKILL.md"] ?? new Uint8Array(),
+    );
     const frontmatter = SKILL_FRONTMATTER.exec(saved)?.[1] ?? "";
     assert.doesNotThrow(() => parseYaml(frontmatter), "The saved frontmatter is valid YAML.");
     report.unquotedColon.savedFrontmatter.push(frontmatter);

@@ -1,3 +1,4 @@
+import { isMeetSpeech } from "@openbot/team-client/meet-transcript";
 import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import type { AgentMessage } from "@openbot/ui/data";
 import type {
@@ -28,11 +29,10 @@ import type { VirtualItem } from "@tanstack/virtual-core";
 import { createEffect, createMemo, createSignal, mapArray, onCleanup, untrack } from "solid-js";
 import { useShowAcpNotes } from "../../../acp-notes-preference";
 import { actionToast } from "../../../action-toast";
-import { foldActivityRows } from "../activity-group-timeline";
+import { foldActivityRows, topRowIndex } from "../activity-group-timeline";
 import {
   groupAgentMessageMarkers,
   groupMeetTranscripts,
-  isMeetSpeech,
   markOpenAgentMessages,
   teammateTurnAnswers,
 } from "../agent-message-timeline";
@@ -47,9 +47,11 @@ import {
   placeUpdatesAfterSteers,
   progressOrVisualUpdate,
   questionContextRows,
-  visualUpdate,
+  steerAnswerIds,
+  visualUpdateOrSteerAnswer,
 } from "../narration-rows";
 import { createPlacedPages } from "../placed-pages";
+import { foldRoutineReports } from "../routine-report-timeline";
 import {
   expandRoutineRunGroups,
   groupRoutineRunMarkers,
@@ -97,9 +99,11 @@ export interface ScrollStoreDeps {
   sticky: ScrollStickyState;
   drawLatestFirst: () => boolean;
   keepsLoadedRows: () => boolean;
+  covered: () => boolean;
 }
 
 const ROW_ARRIVALS_SLACK = 200;
+const NO_STEER_ANSWERS: ReadonlySet<string> = new Set();
 
 export function createScrollStore(deps: ScrollStoreDeps) {
   const scrollFades = createScrollFades();
@@ -147,8 +151,6 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   });
   const answerTexts = createTurnAnswers(chatMessages);
   const progressRows = (thinking: AgentMessage, shownItem: NarrationItemFilter): AgentMessage[] => {
-    const channel = deps.props.channel;
-    if (!channel) return narrationRows(thinking, deps.props.agent?.provider, shownItem, answerTexts);
     const answeredAt = thinking.turnId ? channelAnswerTimes().get(thinking.turnId) : undefined;
     return turnNarration(thinking, shownItem).filter(
       (row) => !answeredAt || !row.createdAt || row.createdAt <= answeredAt,
@@ -171,8 +173,14 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     () => new Set([...updateAnswers().values()].flatMap((answers) => answers.map((answer) => answer.id))),
   );
   const showAcpNotes = useShowAcpNotes();
+  const steerAnswers = createMemo(
+    (): ReadonlySet<string> =>
+      deps.props.channel || deps.props.responseStyle === "natural" ? NO_STEER_ANSWERS : steerAnswerIds(chatMessages()),
+    { equals: (previous, next) => previous.size === next.size && [...next].every((id) => previous.has(id)) },
+  );
+  const classicUpdate = createMemo(() => visualUpdateOrSteerAnswer(steerAnswers()));
   const shownUpdate = (progressUpdates: boolean): NarrationItemFilter => {
-    if (!progressUpdates) return visualUpdate;
+    if (!progressUpdates) return classicUpdate();
     return deps.props.channel ? progressOrVisualUpdate : agentChatUpdate(showAcpNotes());
   };
   const shownProgressRows = (message: AgentMessage) =>
@@ -379,6 +387,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     const drawn = new Set(rows.map((message) => message.id));
     return deps.props.messages.slice(start).find((message) => drawn.has(message.id))?.id ?? null;
   });
+  const [openReportIds, setOpenReportIds] = createSignal<ReadonlySet<string>>(new Set());
   const timelineMessages = createMemo(() => {
     const boundaryId = unreadBoundaryMessageId();
     const group = (messages: readonly AgentMessage[]) => {
@@ -393,7 +402,11 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       state?.agentId === deps.props.agent?.id && state?.threadId === deps.props.agent?.threadId
         ? state?.compaction?.startedAt
         : undefined;
-    const messages = markOpenAgentMessages(listedMessages(), openAgentMessages(), updateAnswers());
+    const messages = foldRoutineReports(
+      markOpenAgentMessages(listedMessages(), openAgentMessages(), updateAnswers()),
+      openReportIds(),
+      boundaryId,
+    );
     const boundary =
       startedAt === undefined
         ? -1
@@ -402,6 +415,14 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       boundary < 0 ? group(messages) : [...group(messages.slice(0, boundary)), ...group(messages.slice(boundary))];
     return expandRoutineRunGroups(rows, messages, placedRoutineRunTurns(), openRoutineRuns());
   });
+  function openFoldedReport(messageId: string): void {
+    const folded = untrack(timelineMessages).some(
+      ({ actionMarker }) =>
+        actionMarker?.kind === "routine-run-cards" &&
+        actionMarker.runs.some(({ marker }) => marker.foldedReport?.messageIds.includes(messageId)),
+    );
+    if (folded) setOpenReportIds((ids) => new Set([...ids, messageId]));
+  }
   const rowKey = (message: AgentMessage): string =>
     message.meetTranscript ? message.id : (deps.handedOverRowKeys().get(message.id) ?? message.id);
   const timelineIndexById = createMemo(() => {
@@ -457,6 +478,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   createEffect(
     () =>
       deps.props.loaded &&
+      !deps.covered() &&
       (timelineMessages().length === 0 || atHistoryBoundary()) &&
       deps.props.hasOlder &&
       !deps.props.loadingOlder &&
@@ -512,26 +534,49 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     return reached;
   }
 
+  function lastRenderedMessageId(root: HTMLElement): string | null {
+    for (let row = root.lastElementChild; row !== null; row = row.previousElementSibling) {
+      const marks = row.querySelectorAll("[data-chat-search-message]");
+      if (marks.length > 0) return marks[marks.length - 1]?.getAttribute("data-chat-search-message") ?? null;
+      const own = row.getAttribute("data-chat-search-message");
+      if (own) return own;
+    }
+    return null;
+  }
+
   function currentRowsRendered(element: HTMLElement | undefined): boolean {
     const messages = untrack(timelineMessages);
     if (!element || messages.length === 0) return true;
-    const marks = element.querySelectorAll("[data-chat-search-message]");
-    const lastId = marks[marks.length - 1]?.getAttribute("data-chat-search-message");
-    if (!lastId) return element.querySelector(".virtual-chat-row") !== null;
+    const root = deps.elements.virtualRoot();
+    const lastId = lastRenderedMessageId(root ?? element);
+    if (!lastId) {
+      if (root) {
+        return (
+          root.firstElementChild !== null &&
+          (root.firstElementChild.classList.contains("virtual-chat-row") ||
+            root.querySelector(".virtual-chat-row") !== null)
+        );
+      }
+      return element.querySelector(".virtual-chat-row") !== null;
+    }
+    const index = untrack(timelineIndexById).get(lastId);
+    if (index !== undefined && messages[index]?.id === lastId) return true;
     return messages.findLastIndex((message) => message.id === lastId) !== -1;
   }
 
-  function oldestMessageNearView(element = deps.elements.scrollElement()): string | undefined {
+  function oldestMessageNearView(): string | undefined {
+    const element = deps.elements.scrollElement();
     if (!element) return undefined;
     const keepFrom = element.getBoundingClientRect().top - element.clientHeight;
     const rows = untrack(timelineMessages);
-    const storedIds = new Set(deps.props.messages.map((message) => message.id));
+    const storedIds = new Set(deps.props.messages.flatMap((message) => [message.id, ...(message.itemIds ?? [])]));
     let first = rows.length;
     for (const row of element.querySelectorAll<HTMLElement>(".virtual-chat-row[data-index]")) {
       const index = Number(row.dataset.index);
       if (Number.isInteger(index) && index < first && row.getBoundingClientRect().bottom > keepFrom) first = index;
     }
-    return rows.slice(first).find((message) => storedIds.has(message.id))?.id;
+    return rows.slice(topRowIndex(rows, first, untrack(routineRunTurns))).find((message) => storedIds.has(message.id))
+      ?.id;
   }
 
   function updateScrollFade(element = deps.elements.scrollElement()) {
@@ -557,9 +602,9 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     (scrolledAt) => {
       if (scrolledAt === null) return;
       const timer = setTimeout(() => {
-        if (deps.sticky.getStickToLatest()) {
-          deps.props.onRestAtLatest?.(deps.sticky.getStickToLatest, oldestMessageNearView());
-        }
+        if (!deps.sticky.getStickToLatest() || updateHistoryBoundary()) return;
+        const oldestMessageInView = oldestMessageNearView();
+        if (oldestMessageInView) deps.props.onRestAtLatest?.(deps.sticky.getStickToLatest, oldestMessageInView);
       }, LATEST_REST_MS);
       return () => clearTimeout(timer);
     },
@@ -707,11 +752,8 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   return {
     scrollFades,
     shownMessages,
-    virtualScrollMargin,
     showScrollToLatest,
-    setShowScrollToLatest,
     unreadDividerVisible,
-    setUnreadDividerVisible,
     newMessageCount,
     clearNewMessages,
     messageVirtualizer,
@@ -723,6 +765,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     updateAnswers,
     timelineIndexById,
     keepPageDrawn,
+    openFoldedReport,
     unreadBoundaryMessageId,
     updateScrollFade,
     updateVirtualScrollMargin,

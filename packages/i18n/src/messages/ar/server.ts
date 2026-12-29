@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "مكان تشغيل التطبيق",
+  "server.mcp.placeLocal": "على كمبيوتر هذا الخادم",
+  "server.mcp.placeLocalHint": "يستخدم عنوانًا محليًا. لا يمكن لأجهزة الكمبيوتر الأخرى الاتصال.",
+  "server.mcp.placeRemote": "على كمبيوتر آخر أو في السحابة",
   "server.mcp.relayHint": "تمر الطلبات والردود عبر OpenBot. لا يخزّنها OpenBot.",
   "server.connection.planEnded": "انتهت خطة {name}",
   "server.connection.wakeFailed": "تعذّر بدء {name}",
@@ -24,6 +28,21 @@ export const messages = {
   "server.connection.planHint": "افتح إعدادات الحساب للتحقق من خطة الخادم.",
   "server.connection.loadingHint": "يمكنك اختيار خادم آخر أثناء تحميل هذا الخادم.",
   "server.connection.cachedHint": "يُحتفظ بالمحتوى المحمّل والمسودات. ستُستأنف إجراءات الخادم بعد إعادة الاتصال.",
+  "server.connection.waitingMessages": {
+    zero: "لا توجد رسائل في انتظار {name}.",
+    one: "ستُرسل رسالة واحدة عند عودة {name}.",
+    two: "ستُرسل رسالتان عند عودة {name}.",
+    few: "ستُرسل {count} رسائل عند عودة {name}.",
+    many: "ستُرسل {count} رسالة عند عودة {name}.",
+    other: "ستُرسل {count} رسالة عند عودة {name}.",
+  },
+  "server.connection.editWaiting": "نقل إلى المسودات",
+  "server.connection.offlineReason":
+    "ربما يكون الحاسوب في وضع السكون أو متوقفًا عن التشغيل، أو أن OpenBot مغلق عليه. يتصل OpenBot تلقائيًا مرة أخرى عند عودته.",
+  "server.connection.offlineOwnerStep":
+    "إذا كان حاسوب Mac أو Windows، فشغّل «{setting}» في إعدادات OpenBot عليه. وتأكد أيضًا من تشغيل «{publish}».",
+  "server.connection.offlineMemberStep": "إذا بقي غير متصل، فاطلب من مالكه تشغيله.",
+  "server.connection.lastOnline": "آخر اتصال: {time}",
   "server.connection.computerOffline":
     "{name} غير متصل. تأكد من أن حاسوبه يعمل، وأن OpenBot مفتوح، وأن نشر هذا الخادم مفعّل في إعدادات الخادم > الأعضاء.",
   "server.connection.conversationFailed": "تعذّر تحميل المحادثة. أعد المحاولة.",
@@ -1002,8 +1021,18 @@ export const messages = {
   "server.update.reason.fileTransfer": "نقل ملف",
   "server.update.reason.browserControl": "تحكم وكيل في المتصفح",
   "server.update.reason.updateOperation": "خطوة تحديث أخرى",
+  "server.update.reason.temporarySpace": "مساحة خالية للملفات المؤقتة على الخادم",
   "server.update.reason.initialization": "بدء OpenBot",
   "server.update.reason.openQuestion": "إجابة عن سؤال من وكيل",
+  "server.update.reason.computerInUse": "ابتعادك عن الكمبيوتر",
+  "server.update.reason.unsavedWork": "نص أو ملفات غير محفوظة",
+  "server.update.reason.openWindow": "نافذة OpenBot مفتوحة",
+  "server.update.reason.openTerminal": "طرفية مفتوحة",
+  "server.update.reason.voiceCall": "مكالمة صوتية أو تسجيل",
+  "server.update.reason.battery": "توصيل الشاحن",
+  "server.update.reason.routineDue": "مهمة دورية تبدأ قريبًا",
+  "server.update.reason.releaseCheck": "التحقق من الإصدار",
+  "server.update.reason.clientUse": "شخص يستخدم هذا الخادم",
   "server.update.reason.other": "عمل آخر",
   "server.restartNotice.waitingTitle": "يُعاد تشغيل {name} لتثبيت تحديث",
   "server.restartNotice.waitingVersionTitle": "يُعاد تشغيل {name} لتثبيت OpenBot {version}",

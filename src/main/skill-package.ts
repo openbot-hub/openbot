@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { lstat, readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { SKILL_DESCRIPTION_MAX_LENGTH } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
@@ -8,6 +7,9 @@ import { Effect, Schema } from "effect";
 import { strFromU8, type UnzipFileFilter, unzipSync, type Zippable, zipSync } from "fflate";
 import { parseDocument, parse as parseYaml } from "yaml";
 import { causeHelpers } from "../backend/effect-boundary";
+import { fsPromisesWithoutAsarArchives } from "../backend/fs-without-asar-archives";
+
+const { lstat, readdir, readFile } = fsPromisesWithoutAsarArchives;
 
 export const SKILL_FRONTMATTER = /^---\s*\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u;
 
@@ -41,6 +43,18 @@ export function isRuntimeCacheFolder(name: string): boolean {
 }
 export function isRuntimeCacheFile(path: string): boolean {
   return path.split("/").slice(0, -1).some(isRuntimeCacheFolder);
+}
+
+export function isSkippedSkillFile(path: string): boolean {
+  return path.split("/").at(-1) === FINDER_METADATA_FILE || isRuntimeCacheFile(path);
+}
+
+export class SkillLimitError extends Error {}
+
+export function skillLimitError(fileCount: number, expandedSize: number): SkillLimitError | null {
+  if (fileCount > MAX_FILES) return new SkillLimitError(tooManyFilesText());
+  if (expandedSize > MAX_BYTES) return new SkillLimitError(expandedTooLargeText());
+  return null;
 }
 
 export const archiveDirectory = Effect.fn("SkillPackage.archiveDirectory")(function* (root: string) {
@@ -116,16 +130,10 @@ export function renameSkill(
   attempts: number,
 ) {
   const index = files.findIndex(([name]) => name === "SKILL.md");
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(files[index]?.[1]);
-  const match = text.match(SKILL_FRONTMATTER);
-  const frontmatter = parseDocument(match?.[1] ?? "");
-  const from = String(frontmatter.get("name")).trim();
-  const base = from.slice(0, 56).trimEnd();
+  const from = skillMarkdownName(files[index]?.[1]);
   for (let number = 2; number <= attempts; number++) {
-    const name = `${base} ${number}`;
-    frontmatter.set("name", name);
-    const head = `---\n${frontmatter.toString({ lineWidth: 0 })}---\n`;
-    const skillFile = new TextEncoder().encode(head + text.slice(match?.[0].length ?? 0));
+    const name = numberedSkillName(from, number);
+    const skillFile = withSkillMarkdownName(files[index]?.[1], name);
     const { slug } = inspectArchive(zipSync({ "SKILL.md": skillFile }));
     if (!taken(slug, name))
       return {
@@ -138,10 +146,6 @@ export function renameSkill(
   throw new Error(sourceText("error.skill.localNameTaken"));
 }
 
-export function normalizedFiles(bytes: Uint8Array): Record<string, Uint8Array> {
-  return readSkillArchive(bytes).files;
-}
-
 interface SkillArchive {
   names: string[];
   files: Record<string, Uint8Array>;
@@ -149,7 +153,7 @@ interface SkillArchive {
 }
 
 export function readSkillArchive(bytes: Uint8Array, isWanted: (name: string) => boolean = () => true): SkillArchive {
-  if (!bytes.byteLength || bytes.byteLength > MAX_BYTES) throw new Error(packageTooLargeText());
+  if (bytes.byteLength > MAX_BYTES) throw new SkillLimitError(packageTooLargeText());
   const names = archiveFileNames(bytes);
   const raw = unzipSkill(bytes, ({ name: rawName }) => {
     const name = names.get(rawName);
@@ -175,8 +179,8 @@ function archiveFileNames(bytes: Uint8Array): Map<string, string> {
     return false;
   });
   if (!rawNames.length) throw new Error(sourceText("error.skill.fileCountInvalid"));
-  if (rawNames.length > MAX_FILES) throw new Error(tooManyFilesText());
-  if (expandedSize > MAX_BYTES) throw new Error(expandedTooLargeText());
+  const limit = skillLimitError(rawNames.length, expandedSize);
+  if (limit) throw limit;
   const roots = new Set(rawNames.map((name) => name.replaceAll("\\", "/").split("/")[0]));
   const wrapper = roots.size === 1 && rawNames.every((name) => name.includes("/")) ? [...roots][0] : null;
   const names = new Map<string, string>();
@@ -281,6 +285,74 @@ export function isUnsafeArchivePath(name: string): boolean {
     /private.*key/iu.test(file) ||
     /\.(?:zip|tar|tgz|gz|7z|rar)$/iu.test(file)
   );
+}
+
+export function sameSkillFiles(a: Record<string, Uint8Array>, b: Record<string, Uint8Array>): boolean {
+  const names = Object.keys(a);
+  if (names.length !== Object.keys(b).length) return false;
+  return names.every((name) => {
+    const other = b[name];
+    return other !== undefined && Buffer.from(a[name] ?? []).equals(Buffer.from(other));
+  });
+}
+
+function skillMarkdownName(skillFile: Uint8Array | undefined): string {
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(skillFile);
+  return String(parseDocument(text.match(SKILL_FRONTMATTER)?.[1] ?? "").get("name")).trim();
+}
+
+function withSkillMarkdownName(skillFile: Uint8Array | undefined, name: string): Uint8Array {
+  const readable = skillFile && (quotedSkillMarkdown(skillFile) ?? skillFile);
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(readable);
+  const match = text.match(SKILL_FRONTMATTER);
+  return new TextEncoder().encode(
+    `---\n${frontmatterWithName(match?.[1] ?? "", name)}---\n${text.slice(match?.[0].length ?? 0)}`,
+  );
+}
+
+function frontmatterWithName(frontmatter: string, name: string): string {
+  try {
+    const document = parseDocument(frontmatter);
+    document.set("name", name);
+    return document.toString({ lineWidth: 0 });
+  } catch {
+    return `${frontmatter.replace(/^name:[^\r\n]*/mu, () => `name: ${JSON.stringify(name)}`)}\n`;
+  }
+}
+
+function numberedSkillName(name: string, number: number): string {
+  return `${name.slice(0, 56).trimEnd()} ${number}`;
+}
+
+export function numberedSkillBundle(bytes: Uint8Array, number: number): Uint8Array {
+  const { files, executable } = readSkillArchive(bytes);
+  const from = inspectArchive(bytes).slug;
+  const skillFile = withSkillMarkdownName(
+    files["SKILL.md"],
+    numberedSkillName(skillMarkdownName(files["SKILL.md"]), number),
+  );
+  const to = inspectArchive(zipSync({ "SKILL.md": skillFile })).slug;
+  const children = new Set(
+    Object.keys(files).flatMap((path) => {
+      const child = /^skills\/([^/]+)\/SKILL\.md$/u.exec(path)?.[1];
+      return child?.startsWith(`${from}-`) ? [child] : [];
+    }),
+  );
+  const renamed: Record<string, Uint8Array> = {};
+  const renamedExecutable = new Set<string>();
+  for (const [path, data] of Object.entries(files)) {
+    const [root, child = "", ...rest] = path.split("/");
+    const folder = root === "skills" && children.has(child) ? `${to}${child.slice(from.length)}` : null;
+    const target = folder ? ["skills", folder, ...rest].join("/") : path;
+    renamed[target] =
+      path === "SKILL.md"
+        ? skillFile
+        : folder && rest.join("/") === "SKILL.md" && strictUtf8(data) !== null && skillMarkdownName(data) === child
+          ? withSkillMarkdownName(data, folder)
+          : data;
+    if (executable.has(path)) renamedExecutable.add(target);
+  }
+  return zipSync(skillZippable(renamed, renamedExecutable), { level: 6 });
 }
 
 export function isSkillSlugOfName(slug: string, name: string): boolean {

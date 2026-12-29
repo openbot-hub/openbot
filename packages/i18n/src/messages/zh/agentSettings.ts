@@ -100,6 +100,15 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "当 {name} 开始工作后因用量上限而中断，{name} 会在顺序中第一个可用的模型上继续同一项工作。上限解除后，或服务商出错 10 分钟后，会切回 {model}。",
+  "agentSettings.backupModels.copy": "复制到使用 {model} 的智能体",
+  "agentSettings.backupModels.copyTitle": { other: "复制到 {count} 个智能体？" },
+  "agentSettings.backupModels.copyDescription":
+    "这会用 {name} 的列表替换这些智能体的备用模型。它们自己的模型不会改变。",
+  "agentSettings.backupModels.copyConfirm": "复制列表",
+  "agentSettings.backupModels.copyReading": "正在检查智能体…",
+  "agentSettings.backupModels.copyNone": "没有其他使用 {model} 的智能体需要此列表。",
+  "agentSettings.backupModels.copyUnread": "无法检查 {names}。",
+  "agentSettings.backupModels.copyFailed": "无法复制到 {names}：{reason}",
   "agentSettings.groups.brain": "大脑",
   "agentSettings.groups.knows": "知识",
   "agentSettings.groups.does": "行动",
@@ -168,7 +177,7 @@ export const messages = {
   "agentSettings.runtime.workingDirectory": "工作文件夹",
   "agentSettings.runtime.notAvailable": "还不能用",
   "agentSettings.runtime.fullAccessNote": "助手拥有完整的电脑访问权限，从其工作区和共享文件夹运行。",
-  "agentSettings.runtime.askNote": "使用 OpenBot 工具或发布网站之前，以及服务商请求批准时，它会先询问你。",
+  "agentSettings.runtime.askNote": "执行发布网站等敏感操作之前，以及服务商请求批准时，它会先询问你。",
   "agentSettings.runtime.fullNote": "它会直接行动而不询问，向你提出的问题除外。",
   "agentSettings.access.workspace": "仅限工作区",
   "agentSettings.access.ask": "先询问",
@@ -202,7 +211,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "删除",
   "agentSettings.deleteHistory.confirmTitle": "删除与 {name} 的对话历史记录？",
   "agentSettings.deleteHistory.confirmDescription":
-    "此对话的所有消息和文件都会从 OpenBot 中删除，智能体也会忘记它们。此操作无法撤销。侧边线程、指令、模型、工具、记忆、工作区和浏览器不会改变。",
+    "此对话的所有消息和文件都会从 OpenBot 中删除，智能体也会忘记它们。此操作无法撤销。侧边线程、指令、模型、工具、记忆、工作区和浏览器不会改变。OpenBot 还会删除 CLI 服务商保存的历史记录。部分记录可能仍会保留：Codex 只会归档其聊天，部分服务商无法删除其记录，旧版本的服务器会保留这些记录。",
   "agentSettings.deleteHistory.confirm": "删除历史记录",
   "agentSettings.deleteHistory.failed": "无法删除历史记录。",
   "agentSettings.deleteAgent.title": "删除助手",
@@ -254,6 +263,10 @@ export const messages = {
   "agentSettings.agentNewChat.title": "助手自行开启新对话",
   "agentSettings.agentNewChat.description":
     "当对话变长时，允许助手开启新对话。它会先保存笔记。其他助手也可以为它开启新对话。",
+  "agentSettings.autoContinue.title": "继续未完成的工作",
+  "agentSettings.autoContinue.description":
+    "回复后，OpenBot 会检查请求是否已完成，并可能再次启动助手。关闭后，助手会在回复后停止。",
+  "agentSettings.compactionSize.provider": "与服务商相同",
   "agentSettings.quickAcknowledgement.title": "长任务开始前先显示计划",
   "agentSettings.quickAcknowledgement.description": "长任务开始前，助手会先显示计划。",
   "agentSettings.emailSendWithoutAsking.title": "无需询问即可发送邮件",
