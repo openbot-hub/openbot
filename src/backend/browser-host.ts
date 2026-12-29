@@ -93,6 +93,7 @@ import {
   browserFailure,
   browserSync,
   pageLoadFailure,
+  SIGN_IN_QUESTION_CANCELLED,
   SUBMIT_BUTTON_NOT_READY,
   secureInputFailure,
 } from "./browser-effects";
@@ -526,6 +527,11 @@ const PAGE_PROMPT_CANCELED =
   "The page asked for text in a prompt() pop-up. The OpenBot browser cannot show this pop-up, so the page got Cancel and may have continued without the text. Do not try this action again. Check the page before you report the result. If the step is not done or needs the text, tell the user to do it in their own browser.";
 const PAGE_PROMPT_FAILED =
   "The page asked for text in a prompt() pop-up. The OpenBot browser cannot show this pop-up, so the page did not get the text and its action did not finish. Do not try this action again. Tell the user to do this step in their own browser.";
+
+function keepSubmitAlert(alerts: string[], message: string): void {
+  alerts.push(message);
+  if (alerts.length > SECURE_SUBMIT_ALERT_LIMIT) alerts.shift();
+}
 
 function alertTextWithoutSecrets(
   alerts: readonly string[],
@@ -2799,8 +2805,16 @@ export class BrowserHost {
             let stopWaiting = () => {};
             let valuesTypedAt: number | undefined;
             let movedInPage = false;
+            let questionCancelled = false;
             const contents = tab.contents;
             const addressBefore = contents.getURL();
+            const endDialogWait = tab.engine.closeUnansweredSignInDialogs({
+              stillBlocked: () => !tab.closing && tab.secret === protection && !protection.replaced,
+              closed: ({ type, message }) => {
+                if (type === "confirm") questionCancelled = true;
+                else keepSubmitAlert(pageAlerts, message);
+              },
+            });
             const blockLeak = (event: { url: string; isMainFrame: boolean; preventDefault: () => void }) => {
               const address = this.#addressOpenToOthers(tab, event);
               if (!secrets.some((value) => urlCarriesSecret(address, value, anyCase))) return;
@@ -2841,6 +2855,15 @@ export class BrowserHost {
                 args.tabId,
                 (_tab, keepQueueBlocked) =>
                   Effect.gen({ self: this }, function* () {
+                    const checkMovedInPage = Effect.gen(function* () {
+                      movedInPage = yield* boundEngineOperation(
+                        tab,
+                        entry.fieldsGone(),
+                        10_000,
+                        "Authentication field check timed out.",
+                        keepQueueBlocked,
+                      ).pipe(Effect.catch(() => Effect.succeed(false)));
+                    });
                     const requirePageMovedOn = Effect.fnUntraced(function* (
                       error: BrowserOperationError,
                       typedAt: number,
@@ -2849,13 +2872,7 @@ export class BrowserHost {
                         yield* waitForNewDocument(newDocumentWaitMs(error, Date.now() - typedAt));
                       if (protection.replaced && !leaked) return;
                       if (leaked || contents.isDestroyed() || contents.getURL() === addressBefore) return yield* error;
-                      movedInPage = yield* boundEngineOperation(
-                        tab,
-                        entry.fieldsGone(),
-                        10_000,
-                        "Authentication field check timed out.",
-                        keepQueueBlocked,
-                      ).pipe(Effect.catch(() => Effect.succeed(false)));
+                      yield* checkMovedInPage;
                       if (!movedInPage && !protection.replaced) return yield* error;
                     });
                     yield* boundEngineOperation(
@@ -2872,6 +2889,8 @@ export class BrowserHost {
                       ),
                     );
                     if (!protection.replaced && !leaked && !movedInPage) yield* waitForNewDocument();
+                    const stillOpen = !protection.replaced && !leaked && !contents.isDestroyed();
+                    if (questionCancelled && stillOpen && contents.getURL() !== addressBefore) yield* checkMovedInPage;
                     if (!protection.replaced) {
                       const cleared = yield* boundEngineOperation(
                         tab,
@@ -2901,10 +2920,14 @@ export class BrowserHost {
                 true,
               );
             }).pipe(
+              Effect.mapError((error) =>
+                questionCancelled ? browserFailure(new Error(SIGN_IN_QUESTION_CANCELLED)) : error,
+              ),
               Effect.ensuring(
                 Effect.sync(() => {
                   contents.off("will-frame-navigate", blockLeak);
                   contents.off("will-redirect", blockFrameRedirectLeak);
+                  endDialogWait();
                   protection.running = false;
                   pageAlert = alertTextWithoutSecrets(protection.pageAlerts, secrets, anyCase);
                   tab.diagnostics.clearDiagnostics();
@@ -2925,6 +2948,8 @@ export class BrowserHost {
               ),
             );
             if (leaked) return "address-blocked";
+            if (questionCancelled && !protection.replaced && !movedInPage)
+              return yield* browserFailure(new Error(SIGN_IN_QUESTION_CANCELLED));
             if (!(protection.replaced || kept)) return "takeover";
             if (!stayed || protection.replaced || movedInPage || !codeCleared) return "submitted";
             return keepPassword ? "page-stayed-password-kept" : "page-stayed";
@@ -5686,8 +5711,7 @@ export class BrowserHost {
     tab.engine.acceptPageAlerts((message) => {
       if (tab.closing) return false;
       if (tab.secret && this.#agentRunsTab(tab, true)) {
-        tab.secret.pageAlerts.push(message);
-        if (tab.secret.pageAlerts.length > SECURE_SUBMIT_ALERT_LIMIT) tab.secret.pageAlerts.shift();
+        keepSubmitAlert(tab.secret.pageAlerts, message);
         return true;
       }
       if (!this.#agentRunsTab(tab)) return false;

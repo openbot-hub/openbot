@@ -669,6 +669,11 @@ export interface BrowserDialogOwner {
   turnId: string;
 }
 
+interface SignInDialogWait {
+  readonly stillBlocked: () => boolean;
+  readonly closed: (dialog: BrowserDialog) => void;
+}
+
 interface DialogWatch {
   owner: BrowserDialogOwner;
   opened: Deferred.Deferred<BrowserDialog>;
@@ -676,6 +681,7 @@ interface DialogWatch {
 
 const DIALOG_MESSAGE_LIMIT = 2_000;
 const PERSON_ACTIVATION_MS = 5_000;
+const SIGN_IN_DIALOG_ANSWER_MS = 5_000;
 const CANCEL_DIALOGS_EVENT = "-cancel-dialogs";
 const RUN_DIALOG_EVENT = "-run-dialog";
 const DIALOG_CLOSED_ERROR = "This dialog is closed. A person answered it, or the page closed it. Read the tab again.";
@@ -1445,6 +1451,7 @@ export class BrowserCdpEngine {
   #cancelDialogBox = false;
   #dialogsReleased = false;
   #acceptsPageAlert: ((message: string) => boolean) | undefined;
+  #signInDialogWait: SignInDialogWait | undefined;
   #personInputAt = Number.NEGATIVE_INFINITY;
   #highlightSessionId: string | undefined;
   readonly #uploadDocumentIds = new Set<string>();
@@ -3772,6 +3779,30 @@ export class BrowserCdpEngine {
     this.#acceptsPageAlert = accepts;
   }
 
+  closeUnansweredSignInDialogs(wait: SignInDialogWait): () => void {
+    this.#signInDialogWait = wait;
+    return () => {
+      if (this.#signInDialogWait !== wait) return;
+      this.#signInDialogWait = undefined;
+      this.#releaseIdleDebugger();
+    };
+  }
+
+  readonly #closeUnansweredSignInDialog = Effect.fn("BrowserCdp.closeUnansweredSignInDialog")(function* (
+    this: BrowserCdpEngine,
+    dialog: BrowserDialog,
+    wait: SignInDialogWait,
+  ) {
+    yield* Effect.sleep(SIGN_IN_DIALOG_ANSWER_MS);
+    if (this.#dialog?.id !== dialog.id || !wait.stillBlocked()) return;
+    yield* this.#sendDialogAnswer(dialog.id, dialog.type === "alert");
+    wait.closed(dialog);
+  });
+
+  #dialogMessage(text: unknown): string {
+    return redactText(this.#cardScrub.text(stringValue(text))).slice(0, DIALOG_MESSAGE_LIMIT);
+  }
+
   #notePersonInput(): void {
     if (this.#activeLeases === 0) this.#personInputAt = Date.now();
   }
@@ -3790,8 +3821,7 @@ export class BrowserCdpEngine {
       return false;
     if (Date.now() - this.#personInputAt < PERSON_ACTIVATION_MS) return false;
     if (!isDynamicRecord(info) || info.dialogType !== "alert" || typeof reply !== "function") return false;
-    const message = redactText(this.#cardScrub.text(stringValue(info.messageText))).slice(0, DIALOG_MESSAGE_LIMIT);
-    if (!this.#acceptsPageAlert(message)) return false;
+    if (!this.#acceptsPageAlert(this.#dialogMessage(info.messageText))) return false;
     reply(true, "");
     return true;
   }
@@ -3816,13 +3846,20 @@ export class BrowserCdpEngine {
     const dialog: BrowserDialog = {
       id: randomUUID(),
       type,
-      message: redactText(this.#cardScrub.text(stringValue(params.message))).slice(0, DIALOG_MESSAGE_LIMIT),
+      message: this.#dialogMessage(params.message),
       agent,
     };
     this.#dialog = { ...dialog, owner: agent ? watch.owner : undefined };
     this.#dialogBoxPending = true;
     for (const current of this.#dialogWatches) Deferred.doneUnsafe(current.opened, Effect.succeed(dialog));
     this.#signalDialogChange();
+    if (this.#signInDialogWait)
+      Effect.runFork(
+        this.#closeUnansweredSignInDialog(dialog, this.#signInDialogWait).pipe(
+          Effect.ignore,
+          Effect.forkIn(this.#scope),
+        ),
+      );
   }
 
   #dialogClosed(): void {
@@ -3846,7 +3883,8 @@ export class BrowserCdpEngine {
       !this.#retainDebugger &&
       !this.#location &&
       !this.#dialog &&
-      this.#dialogWatches.size === 0
+      this.#dialogWatches.size === 0 &&
+      !this.#signInDialogWait
     );
   }
 
@@ -5887,7 +5925,9 @@ export class BrowserCdpEngine {
         return result;
       });
     return yield* Effect.gen({ self: this }, function* () {
-      if ((this.#dialogWatches.size > 0 || this.#viewDialogWatches > 0) && this.#ownsDebugger && !this.#pageEnabled) {
+      const watchesDialogs =
+        this.#dialogWatches.size > 0 || this.#viewDialogWatches > 0 || this.#signInDialogWait !== undefined;
+      if (watchesDialogs && this.#ownsDebugger && !this.#pageEnabled) {
         yield* send("Page.enable");
         this.#pageEnabled = true;
       }
