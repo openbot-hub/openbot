@@ -57,6 +57,7 @@ import {
 } from "../ipc/agent-inputs";
 import type { ChannelSettingsMethod, TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
+import { peerInstructions } from "./peer-instructions";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import {
   messageTextCut,
@@ -517,12 +518,6 @@ function restoreOmittedMembers(
     ...input,
     draft: { ...input.draft, members: [...input.draft.members, ...kept], leadAgentId, ...(browser ? { browser } : {}) },
   };
-}
-
-function peerInstructions(text: string): string {
-  if (text.length <= INPUT_LIMITS.agentDescription) return text;
-  const cut = text.slice(0, INPUT_LIMITS.agentDescription);
-  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
 }
 
 export function peerChannel<T extends { instructions: string }>(channel: T): T {
