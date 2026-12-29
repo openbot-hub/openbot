@@ -1,3 +1,4 @@
+import { knownImageSize } from "@openbot/contracts/image-size";
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
 import { BlurView } from "expo-blur";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
@@ -5,7 +6,7 @@ import { Image } from "expo-image";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useCallback, useEffect, useState } from "react";
-import { AccessibilityInfo, Modal, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Modal, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, {
   type AnimatedRef,
@@ -28,6 +29,7 @@ import { useUniwind } from "uniwind";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { useText } from "@/shared/lib/text";
+import { useReducedTransparency } from "@/shared/lib/use-reduced-transparency";
 import { clamp } from "@/shared/lib/worklet-math";
 import { Check, Copy, Download, Share, X } from "@/shared/ui/icons";
 import type { ImageDimensions } from "../model/image-dimensions";
@@ -70,6 +72,8 @@ const BLUR_INTENSITY = 50;
 const MAX_SCALE = 4;
 const DOUBLE_TAP_SCALE = 2.5;
 const UNKNOWN_SIZE = { width: 3, height: 4 } as const;
+const ANDROID_MAX_BITMAP_BYTES = 100 * 1024 * 1024;
+const BYTES_PER_PIXEL = 4;
 
 const PHASE_OPENING = 0;
 const PHASE_OPEN = 1;
@@ -82,30 +86,18 @@ const MODE_UNDECIDED = 4;
 
 const AnimatedBlurView = Animated.createAnimatedComponent(BlurView);
 
-let knownReduceTransparency: boolean | null = null;
-function useReduceTransparency() {
-  const [enabled, setEnabled] = useState(knownReduceTransparency);
-  useEffect(() => {
-    let active = true;
-    const update = (value: boolean) => {
-      knownReduceTransparency = value;
-      if (active) setEnabled(value);
-    };
-    void AccessibilityInfo.isReduceTransparencyEnabled().then(update, () => update(false));
-    const subscription = AccessibilityInfo.addEventListener("reduceTransparencyChanged", update);
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, []);
-  return enabled;
-}
-
 export interface ImageViewerPage {
   key: string;
   attachment: AttachmentSummary;
   origin: AnimatedRef | null;
   originRadius: number;
+  localUri?: string;
+}
+
+function drawsAtFullSize(attachment: AttachmentSummary): boolean {
+  if (Platform.OS !== "android") return true;
+  const size = knownImageSize(attachment);
+  return size !== null && size.width * size.height * BYTES_PER_PIXEL <= ANDROID_MAX_BITMAP_BYTES;
 }
 
 interface ViewerMotion {
@@ -147,11 +139,11 @@ export function ImageViewer({
   const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
-  const reduceTransparency = useReduceTransparency();
+  const reduceTransparency = useReducedTransparency();
   const { theme } = useUniwind();
   const [foreground, fallbackBackground] = useThemeColor(["foreground", "default"]);
   const text = useText();
-  const liquidGlassAvailable = isLiquidGlassAvailable() && reduceTransparency === false;
+  const liquidGlassAvailable = isLiquidGlassAvailable() && !reduceTransparency;
   const count = pages.length;
   const vertical =
     Math.max(insets.top + HEADER_OFFSET + HEADER_HEIGHT, insets.bottom + (count > 1 ? STRIP_OFFSET + THUMB_SIZE : 0)) +
@@ -556,7 +548,7 @@ export function ImageViewer({
   const blurProps = useAnimatedProps(() => ({ intensity: backdrop.get() * BLUR_INTENSITY }));
   const fadeStyle = useAnimatedStyle(() => ({ opacity: backdrop.get() }));
 
-  const blur = Platform.OS === "ios" && reduceTransparency === false;
+  const blur = Platform.OS === "ios" && !reduceTransparency;
   const mounted = pages
     .map((page, slot) => ({ page, slot }))
     .filter(({ slot }) => Math.abs(slot - shown) <= PAGE_WINDOW);
@@ -583,7 +575,7 @@ export function ImageViewer({
           </View>
         ) : (
           <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, fadeStyle]}>
-            {reduceTransparency !== false ? <View style={StyleSheet.absoluteFill} className="bg-background" /> : null}
+            {reduceTransparency ? <View style={StyleSheet.absoluteFill} className="bg-background" /> : null}
             <View style={StyleSheet.absoluteFill} className="bg-black/60" />
           </Animated.View>
         )}
@@ -614,6 +606,7 @@ export function ImageViewer({
                 key={page.key}
                 serverId={serverId}
                 attachment={page.attachment}
+                localUri={page.localUri}
                 dimensions={sizeOf(page)}
                 slot={slot}
                 current={slot === shown}
@@ -823,6 +816,7 @@ function ViewerThumbnail({
 function ViewerPicture({
   serverId,
   attachment,
+  localUri,
   dimensions,
   slot,
   current,
@@ -835,6 +829,7 @@ function ViewerPicture({
 }: {
   serverId: string;
   attachment: AttachmentSummary;
+  localUri: string | undefined;
   dimensions: ImageDimensions;
   slot: number;
   current: boolean;
@@ -845,9 +840,10 @@ function ViewerPicture({
   motion: ViewerMotion;
   onSize: (key: string, size: ImageDimensions) => void;
 }) {
-  const file = useAttachmentFile(serverId, attachment, current, true);
-  const copy = useAttachmentFile(serverId, attachment, true, false, true);
-  const uri = file.uri ?? copy.uri;
+  const remote = localUri === undefined;
+  const file = useAttachmentFile(serverId, attachment, current && remote, true);
+  const copy = useAttachmentFile(serverId, attachment, remote, false, true);
+  const uri = localUri ?? file.uri ?? copy.uri;
   const [loaded, setLoaded] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   useAnimatedReaction(
@@ -915,8 +911,8 @@ function ViewerPicture({
             source={uri}
             placeholder={copy.uri ? { uri: copy.uri } : thumbhashPlaceholder(attachment)}
             placeholderContentFit="cover"
-            contentFit="cover"
-            allowDownscaling={!zoomed}
+            contentFit={remote ? "cover" : "contain"}
+            allowDownscaling={!zoomed || !(remote || drawsAtFullSize(attachment))}
             transition={0}
             accessible={false}
             style={StyleSheet.absoluteFill}

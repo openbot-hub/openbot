@@ -11,6 +11,7 @@ import {
 } from "./billing";
 import { type CancelFeedback, parseCancelFeedback } from "./cancel-feedback";
 import { parseConfiguredServer } from "./configured-server";
+import { isCount } from "./ipc-bounded-values";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 
 export type LicenseTier = "starter" | "team";
@@ -93,7 +94,7 @@ function licensePlanKey(plan: LicensePlan): LicensePlanKey {
   return `${plan.tier}_${plan.bundle ? "bundle_" : ""}${plan.interval}`;
 }
 
-export const LICENSE_PLAN_PRICES: Readonly<Record<LicensePlanKey, Readonly<Record<BillingCurrency, LicensePrice>>>> = {
+const LICENSE_PLAN_PRICES: Readonly<Record<LicensePlanKey, Readonly<Record<BillingCurrency, LicensePrice>>>> = {
   starter_month: {
     eur: { base: 1_000, extraUser: 0 },
     usd: { base: 1_200, extraUser: 0 },
@@ -263,6 +264,7 @@ export interface LicenseState {
   coveredBy: LicenseCoverage[];
   bundle?: boolean;
   trialEnd?: number;
+  defaultInterval?: BillingInterval;
 }
 
 export interface LicenseCheckoutRequest {
@@ -296,10 +298,6 @@ export const LICENSE_UNAVAILABLE_STATE: LicenseState = {
 };
 
 const SUBSCRIPTION_ID_PATTERN = /^sub_[A-Za-z0-9]{1,250}$/u;
-
-function isCount(value: unknown): value is number {
-  return isNumber(value) && Number.isSafeInteger(value) && value >= 0;
-}
 
 function parseLicense(value: unknown): License | null {
   if (
@@ -391,6 +389,7 @@ export function parseLicenseState(value: unknown): LicenseState | null {
     coveredBy,
     ...(isBoolean(value.bundle) ? { bundle: value.bundle } : {}),
     ...(isNumber(value.trialEnd) && Number.isSafeInteger(value.trialEnd) ? { trialEnd: value.trialEnd } : {}),
+    ...(isOneOf(BILLING_INTERVALS, value.defaultInterval) ? { defaultInterval: value.defaultInterval } : {}),
   };
 }
 

@@ -28,7 +28,7 @@ in preview and test.
 | --- | --- |
 | `off` | No object call, no host truth read, no host truth D1 write. |
 | `shadow` | After each committed D1 write of host truth rows, the Worker reads the new rows of that host and sends them to its object. The cron sweep backfills old hosts. |
-| `compare` | `shadow`, plus 1 in `HOST_TRUTH_SAMPLE` calls of `startSession`, `issueSessionTicket`, `issueHostTicket` and `routeHost` compare the D1 answer with the object copy. |
+| `compare` | `shadow`, plus 1 in `HOST_TRUTH_SAMPLE` calls of `startSession`, `issueSessionTicket`, `issueHostTicket` and `routeTarget` compare the D1 answer with the object copy. |
 | `read` | `compare`, plus the object copy answers host credential checks. A revoking write syncs the copy before the response. |
 
 `HOST_TRUTH_SAMPLE` (default 100, not set in production) and `HOST_TRUTH_SWEEP` (production `"200"`, at most 200)
@@ -352,8 +352,11 @@ and is refused, also inside the TTL.
 - Read: in `read`, an answer `unsynced` or `stale` starts one background sync of that host (at most
   1 in 60 s for each host in each isolate).
 - Sweep: the `*/1` cron reads up to `HOST_TRUTH_SWEEP` hosts after the cursor in
-  `host_truth_sweep` and syncs them. With about 91k hosts and 50 hosts a run, one pass takes about
-  30 h. Then the cursor starts again and `passes` increases.
+  `host_truth_sweep` and syncs them. With about 91k hosts and 200 hosts a run, one pass takes about
+  8 h. Then the cursor starts again and `passes` increases. The cursor is in the database that has the
+  host rows: `HOST_DB` in `write` mode, the main D1 in the other modes. `updated_at` must be less than
+  a few minutes old. From 2026-12-20 to 2026-12-29 the sweep wrote the cursor to the closed table of
+  the main D1, so it stopped, and no counter showed it.
 
 ## Counters
 
@@ -362,6 +365,11 @@ row update (one upsert for all kinds). A read-only query shows them:
 
 ```sql
 SELECT day, kind, count FROM host_truth_differences ORDER BY day DESC, kind;
+```
+
+The position of the sweep, in the database that has the host rows:
+
+```sql
 SELECT cursor, passes, updated_at FROM host_truth_sweep;
 ```
 
@@ -423,6 +431,7 @@ The truth tables use `WITHOUT ROWID`, so a row with a text primary key writes 1 
 | Credential rotation | 1 |
 | Invitation created | 0 |
 | Membership added | 1 |
+| Old copy: first sync with the member dates (column, 5 memberships) | 6 |
 | Session start | 1 |
 | Session start with an open session | 0 |
 | Session ticket, host ticket, reconnect, route (reads) | 0 |
@@ -452,7 +461,7 @@ session start get their answer from the objects, with no D1 query. It is `read` 
 
 | Route | D1 statements in `off` | Object answer in `read` | Writes that stay in D1 |
 | --- | --- | --- | --- |
-| Session ticket (`POST /v2/remote/sessions/<sessionId>/ticket` and the browser API) | One `signedInSessionSql` read on the replica, then on the primary when the replica has no settled row. | HostState `readTruthSession`: the open session, the active membership, the role, `auth_epoch` and `signal_home`. AccountLive `sessionTruthTicket`: the caller (token hash or access-token session ID) and the sign-in that owns the remote session. | `last_used_at` at most once a UTC day (`updateSessionActivity`). |
+| Session ticket (`POST /v2/remote/sessions/<sessionId>/ticket` and the browser API) | One `SIGNED_IN_SESSION_SQL` read on the replica, then on the primary when the replica has no settled row. | HostState `readTruthSession`: the open session, the active membership, the role, `auth_epoch` and `signal_home`. AccountLive `sessionTruthTicket`: the caller (token hash or access-token session ID) and the sign-in that owns the remote session. | `last_used_at` at most once a UTC day (`updateSessionActivity`). |
 | Session start (`POST /v2/remote/sessions` and the browser API) | `START_SESSION_MEMBERSHIP_SQL` on the replica, then on the primary. For a new session: one batch (`UPDATE` of expired sessions, `INSERT OR IGNORE`). | HostState `readTruthStart`: the active membership and role, and the open sessions of this user and sign-in. AccountLive `sessionTruthTicket`: the sign-in is valid. | The batch for a new session: one row for each session start. |
 | Host ticket (`POST /v2/remote/hosts/<hostId>/ticket`) | No change in this step. The HostState credential copy (`HOST_STATE_MODE`) and the host truth read mode already answer the credential. | None in this step. | None. |
 
@@ -669,7 +678,7 @@ sessions, the revoke trigger) stay on D1 and reach the object through the inline
 ### Add-back cuts
 
 `TRUTH_ADD_BACK_CUTS` (`truth-add-back-cuts.ts`) lowers the main D1 queries that the object source
-adds back. It is `list,notices,list-store,hosted-list,claim,hosted-lifecycle,credits,start,owner,activity,register,ingress,ticket,flush,batch,members,host-d1-write,ticket-host,ticket-account,session-open` in production (`list` from 2026-12-07, `start`, `owner`, `activity`, `register` and `ingress` from 2026-12-13, `ticket`, `flush`, `batch` and `members` with `HOST_TRUTH_SOURCE` `object`, `ticket-host` from the first deploy after 2026-12-15, `host-d1-write` in place of `host-d1-read` from the first deploy after 2026-12-20, `ticket-account` from the first deploy after 2026-12-21, `session-open` from its first deploy, the others from 2026-12-12), `list-store,hosted-list,claim,hosted-lifecycle,credits` in env.test and `off` in env.preview
+adds back. It is `list,notices,list-store,hosted-list,claim,hosted-lifecycle,credits,start,owner,activity,register,ingress,ticket,flush,batch,members,host-d1-write,ticket-host,ticket-account,session-open,member-rows-compare` in production (`list` from 2026-12-07, `start`, `owner`, `activity`, `register` and `ingress` from 2026-12-13, `ticket`, `flush`, `batch` and `members` with `HOST_TRUTH_SOURCE` `object`, `ticket-host` from the first deploy after 2026-12-15, `host-d1-write` in place of `host-d1-read` from the first deploy after 2026-12-20, `ticket-account` from the first deploy after 2026-12-21, `session-open` and `member-rows-compare` from their first deploy, the others from 2026-12-12), `list-store,hosted-list,claim,hosted-lifecycle,credits` in env.test and `off` in env.preview
 of `wrangler.jsonc`. The value is `on` (all cuts), `off`, or a list of
 cut names separated by commas. The members `host-d1-shadow`, `host-d1-compare`, `host-d1-read` and `host-d1-write` are not cuts: they
 select the mode of the host D1 split (see [Host D1 mode](host-d1.md#mode)). `truthAddBackCuts`
@@ -695,6 +704,11 @@ ignores them, and `on` does not select them:
   `readTruthSession` call. Only a `valid` object answer is kept, the `host:<hostId>` purge drops it,
   and a live credential check always asks the object. The auth session owner check still runs on
   each answer. The counters are `open.session.cached` and `open.session.read`.
+- **`member-rows-compare`** and **`member-rows`.** With `MEMBERSHIP_TRUTH_MODE` `read`, `listMembers`
+  gets the member rows with the role answer of HostState (`readTruthMemberRows`), in the same object
+  call. With `member-rows-compare`, D1 still gives the list, and the Worker compares the two after the
+  response. With `member-rows`, the object gives the list and the member read on D1 does not run. When
+  both are on, `member-rows` wins. See [Member list rows](#member-list-rows).
 - **`flush`.** The copy batch has only `COPY_SESSIONS`. The object reads the `RETURNING` rows, and
   a second batch (`CLOSED_END_EVENTS`) runs only when an open outbox row did not stay open. Each
   such row carries its close time: the `ended_at` that D1 returned, or the copy time when D1 has no
@@ -809,7 +823,7 @@ ignores them, and `on` does not select them:
     sends no bookmark, the home row comes from a replica session (`first-unconstrained`). When that
     session has no row, the Worker reads the primary. The home row is not an auth check. A replica
     home that is less than 1 s old is the same risk that the colo cache of the homes
-    (`SIGNAL_ROUTE_CACHE_TTL_S`) and `ingressHome` accept now: one ticket can use the old home, and
+    (`signal-route-cache.ts`) and `ingressHome` accept now: one ticket can use the old home, and
     the Worker can write `ingress_signal_home` one more time.
   - When the ticket asks only for webhook and Telegram routes, the route batch runs in the session at
     the client bookmark when the host sends `X-OpenBot-D1-Bookmark`. That session shows all the writes
@@ -922,8 +936,46 @@ In `read` these role checks use the object: `listMembers`, `listInvites`, `hostA
   and target role reads of `endSession`. The copy cannot prove these answers in the same
   transaction as the write.
 - The read-back after `registerHost` (`#requireRole(..., "written")`) reads the primary.
-- The member list with user names and emails. The copy has no user data.
+- The user names, emails and pictures of the member list. The copy has no user data. The member rows
+  can come from the copy: see [Member list rows](#member-list-rows).
 - Presence (`activeMembers` in `host-live.ts`). This mode does not change it.
+
+### Member list rows
+
+`truth_membership` has a nullable `created_at`, so the copy has all that the member list needs from
+`remote_memberships`. `readTruthMemberRows(userId)` gives the same answer as `readTruthMembership`,
+and also `members`: all the rows of the host, active and revoked, with their dates. The Worker sorts
+them as the D1 query does: owner, admins, members, and then by date.
+
+- **Dates.** Each host sync reads `created_at` from the D1 primary. The first sync with dates adds the
+  column to an old copy (1 row) and writes each member one time. After that, a sync with no change
+  writes 0 rows. A read never writes. A snapshot with no date does not remove a stored date. The sweep
+  fills the hosts that have no other sync.
+- **No list from the object.** `members` is null when one row has no date or the host has more than
+  1,000 members. Then D1 gives the list, as before. D1 also gives it when the role comes from the 60 s
+  cache, and when the object code does not have the call yet: the Worker then asks
+  `readTruthMembership` for the role.
+- **`member-rows-compare`.** D1 gives the list with the same queries. After the response, the Worker
+  compares the rows. Only a difference makes more work: one read of the D1 primary and one more object
+  call, so a late replica does not count as a difference.
+- **`member-rows`.** The object gives the list. A membership write syncs the object in the same
+  request, so the next list shows it.
+
+The counters are `membership.rows.<kind>`:
+
+- `incomplete`: the object gave no list. This falls to 0 when the sweep has filled all hosts.
+- `same`: the rows are the same.
+- `lag`: the object is the same as the primary. The replica was late.
+- `new`: all the different rows changed on the primary less than 60 s ago.
+- `unconfirmed`: the primary or the object did not answer the second time.
+- `diff.<missing|extra|user_id|role|status|created_at>`: a confirmed difference. `extra` can be the row
+  of a deleted account until the next sync of the host. The list does not show it, because the main D1
+  has no user row for it.
+- `object` and `d1`: with `member-rows`, the source of each list.
+
+The gate from `member-rows-compare` to `member-rows` is one full sweep of all hosts and 24 h with no
+`diff.*`. To go back, remove `member-rows` from `TRUTH_ADD_BACK_CUTS` and deploy: D1 gives the list
+again at once. The dates can stay in the copy.
 
 ### When the object does not answer
 
@@ -989,7 +1041,9 @@ The cron flushes them with the other truth counters.
 
 `bun run test:membership-truth` (`apps/auth-api/scripts/membership-truth-e2e.ts`) counts the D1
 queries in each mode and checks the purge after a role change, a removal, an invite accept and a
-host delete, the 60 s cache with the object down, and the 503. The report is in
+host delete, the 60 s cache with the object down, and the 503. It also compares the member list from
+the object with the D1 list after each change, with an old copy, with old object code and with the
+object down, and it checks the object rows that the dates write. The report is in
 `.openbot-build/membership-truth/report.json`.
 
 ### Rollback

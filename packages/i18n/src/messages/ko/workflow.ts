@@ -68,6 +68,7 @@ export const messages = {
   "workflow.node.stop": "중지",
   "workflow.node.retry": "다시 시도",
   "workflow.node.failed": "실패",
+  "workflow.node.failedAttempt": "실패 · {attempt}번째 시도",
   "workflow.node.runTime": "{seconds}초",
   "workflow.node.name": "단계 이름",
   "workflow.node.stepsDone": { other: "{count}단계 완료" },
@@ -427,6 +428,9 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot이 GitHub에서 {repository}을(를) 볼 수 없어요.",
   "workflow.github.alert.readOnly": "OpenBot이 {repository}의 이슈와 풀 리퀘스트를 변경할 수 없어요.",
   "workflow.github.alert.eventsOff": "GitHub가 아직 {repository}의 이벤트를 보내지 않아요.",
+  "workflow.github.alert.hostRemoved": "이 OpenBot이 계정에서 삭제되어 GitHub 이벤트를 받지 못해요.",
+  "workflow.github.alert.reconnecting":
+    "지금 {repository}의 이벤트가 오지 않아요. OpenBot이 자동으로 다시 연결을 시도하고 있어요.",
   "workflow.github.alert.notReceiving":
     "OpenBot이 지금 {repository}의 이벤트를 받지 못하고 있어요. 다시 연결될 때까지 새 이벤트로 실행이 시작되지 않아요.",
   "workflow.github.alert.noEvent": "트리거가 GitHub 이벤트가 아니에요. 저장소를 선택하고, 번호는 입력에서 가져오세요.",
@@ -539,6 +543,8 @@ export const messages = {
   "workflow.canvas.label": "워크플로 캔버스: {name}",
   "workflow.canvas.untitled": "제목 없는 워크플로",
   "workflow.canvas.opening": "워크플로 여는 중…",
+  "workflow.canvas.failed.title": "이 워크플로를 열 수 없어요",
+  "workflow.canvas.failed.open": "{name} 열기",
   "workflow.canvas.updating": "업데이트 중…",
   "workflow.canvas.copyOf": "{name} 사본",
   "workflow.canvas.step": "단계",
@@ -682,6 +688,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "취소",
   "workflow.runs.stopRun": "{item} 중지",
   "workflow.runs.retryRun": "{item} 다시 시도",
+  "workflow.runs.retriedAt": "다시 시도 · {time}",
   "workflow.runs.removeQueued": "{item} 제거",
   "workflow.runs.next": "다음",
   "workflow.runs.stopped": "중지됨",
@@ -766,11 +773,6 @@ export const messages = {
   "workflow.canvas.deleteUndo.action": "실행 취소",
   "workflow.canvas.deleteConfirm.title": "{name}을(를) 삭제할까요?",
   "workflow.canvas.deleteConfirm.body": "서버의 모든 멤버에게서 워크플로와 실행 기록이 삭제돼요.",
-  "workflow.canvas.none.lead": "단계는 한 번만 설정하세요.",
-  "workflow.canvas.none.title": "이제 {run}하세요.",
-  "workflow.canvas.none.run": "실행",
-  "workflow.canvas.none.trigger": "트리거가 워크플로를 시작합니다.",
-  "workflow.canvas.none.handoff": "각 단계가 결과를 다음 단계로 넘깁니다.",
   "workflow.builder.minimize": "워크플로 채팅 최소화",
   "workflow.builder.expand": "워크플로 채팅 펼치기",
   "workflow.builder.title": "워크플로 채팅",
@@ -792,6 +794,8 @@ export const messages = {
   "workflow.builder.change.linked": "연결됨",
   "workflow.page.failed": "OpenBot이 이 작업을 할 수 없었어요. 다시 시도해 주세요.",
   "workflow.page.needsNewerApp":
-    "이 워크플로에는 최신 버전 OpenBot의 단계가 있어요. 변경하려면 OpenBot을 업데이트하세요.",
+    "이 워크플로에는 최신 버전 OpenBot의 단계가 있어요. 변경하려면 이 컴퓨터의 OpenBot 앱을 업데이트하세요.",
+  "workflow.page.needsReload":
+    "이 워크플로에는 최신 버전 OpenBot의 단계가 있어요. 변경하려면 이 페이지를 새로고침하세요.",
   "workflow.page.manageOnly": "이 워크플로를 변경하려면 각 에이전트에 대해 ‘관리 가능’ 권한이 있어야 해요.",
 } as const satisfies PartialTranslation<typeof source>;

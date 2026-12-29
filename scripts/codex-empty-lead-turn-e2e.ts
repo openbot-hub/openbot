@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -13,13 +13,17 @@ import {
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
   type ConversationMessage,
   defaultProviderModel,
+  ownChannelTurns,
   type QueueDelivery,
+  ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
 import { THREAD_TITLE_MARKER } from "../src/backend/agent/thread-title";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { makeRunCheck } from "./e2e-report";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-empty-lead-turn-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-codex-empty-lead-"));
@@ -29,6 +33,7 @@ const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const countsFile = join(root, "empty-counts.json");
 const releaseFile = join(root, "release-held-teammate");
+const codexGoneFile = join(root, "codex-gone");
 const PRIMARY = defaultProviderModel("codex");
 const BACKUP = `${PRIMARY}-backup`;
 const BLOCK = "UserPromptSubmit operation blocked by hook: Request refused.";
@@ -62,30 +67,20 @@ type FakeCall =
       tool: "send_message";
       arguments: { recipientAgentIds: string[]; text: string; expectsReply: boolean; replyToMessageId?: string };
     }
-  | { tool: "send_to_channel"; arguments: { channelId: string; text: string; recipientAgentIds: string[] } };
+  | { tool: "send_to_channel"; arguments: { channelId: string; text: string; recipientAgentIds: string[] } }
+  | { tool: "start_task"; arguments: { title: string; brief: string } };
 
-const calls = (...items: FakeCall[]) => `<<CALLS${JSON.stringify(items)}CALLS>>`;
+const calls = (
+  ...items: (FakeCall | { tool: "message_task"; arguments: { taskId: string; text: string; expectsReply?: boolean } })[]
+) => `<<CALLS${JSON.stringify(items)}CALLS>>`;
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, existsSync, readFileSync, writeFileSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
-const LOG = ${JSON.stringify(fakeLog)};
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  setup: `const { appendFileSync, existsSync, readFileSync, writeFileSync } = require("node:fs");
+if (existsSync(${JSON.stringify(codexGoneFile)})) process.exit(1);
 const COUNTS = ${JSON.stringify(countsFile)};
 const RELEASE = ${JSON.stringify(releaseFile)};
 const PRIMARY = ${JSON.stringify(PRIMARY)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-const waiting = new Map();
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 const nextRun = (mode) => {
   const counts = existsSync(COUNTS) ? JSON.parse(readFileSync(COUNTS, "utf8")) : {};
   const run = (counts[mode] ?? 0) + 1;
@@ -99,9 +94,9 @@ const narrate = (threadId, turnId, id, text) => {
   write({ method: "item/agentMessage/delta", params: { threadId, turnId, itemId: id, delta: text } });
   write({ method: "item/completed", params: { threadId, turnId, item: { ...item, text } } });
 };
-const finish = (turn) => {
+const endTurn = (turn) => {
   const { threadId, turnId } = turn;
-  if (turn.hold && !existsSync(turn.hold)) return setTimeout(() => finish(turn), 25);
+  if (turn.hold && !existsSync(turn.hold)) return setTimeout(() => endTurn(turn), 25);
   if (turn.hook) {
     const run = { eventName: "userPromptSubmit", status: turn.hook, entries: [{ kind: "warning", text: "Notice" }, { kind: "feedback", text: "Request refused." }] };
     if (turn.noReason) run.entries = [];
@@ -149,7 +144,9 @@ const finish = (turn) => {
   if (turn.fail) {
     const error = turn.usageLimit ? { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded" } : turn.error ?? { message: "The upstream service refused the call." };
     write({ method: "error", params: { threadId, turnId, willRetry: false, error } });
-    return write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed", error } } });
+    write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed", error } } });
+    if (turn.selfStart) setTimeout(() => startOwnTurn(threadId, turn.selfStart), 100);
+    return;
   }
   if (turn.emptyError) {
     write({ method: "error", params: { threadId, turnId, willRetry: false, causeCode: "empty_answer", error: { message: turn.emptyError } } });
@@ -163,15 +160,22 @@ const finish = (turn) => {
     write({ method: "item/completed", params: { threadId, turnId, item } });
   }
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
-  if (turn.selfStart) setTimeout(() => startOwnTurn(threadId, turn.selfStart), 100);
+  if (turn.selfStart) setTimeout(() => startOwnTurn(threadId, turn.selfStart, turn.selfStart === "chained" ? turnId : null), 100);
 };
-const startOwnTurn = (threadId, mode) => {
+const startOwnTurn = (threadId, mode, origin) => {
   const turnId = "turn-" + process.pid + "-" + (++turns);
-  appendFileSync(LOG, JSON.stringify({ turnId, model: PRIMARY, kind: "self-started", mode, empty: true }) + "\\n");
-  write({ method: "turn/started", params: { threadId, unprompted: true, turn: { id: turnId } } });
-  if (mode === "narration") finish({ threadId, turnId, kind: "narration", after: true, calls: [], empty: false, reply: "" });
-  else if (mode === "placeholder") finish({ threadId, turnId, kind: "chat", calls: [], empty: false, reply: "No response requested." });
-  else finish({ threadId, turnId, kind: "step-empty", calls: [], empty: true, step: true, reply: "" });
+  log({ turnId, model: PRIMARY, kind: "self-started", mode, empty: true });
+  write({ method: "turn/started", params: { threadId, unprompted: true, ...(origin ? { continues: [origin] } : {}), turn: { id: turnId } } });
+  if (mode === "chained") {
+    write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
+    setTimeout(() => startOwnTurn(threadId, "open-command", turnId), 100);
+  } else if (mode === "open-command") {
+    const command = { type: "commandExecution", id: "command-" + turnId, command: "sleep 900", cwd: "/", status: "inProgress" };
+    write({ method: "item/started", params: { threadId, turnId, item: command } });
+    if (origin) write({ method: "openbot/turn-continues", params: { threadId, turnId, continues: null } });
+  } else if (mode === "narration") endTurn({ threadId, turnId, kind: "narration", after: true, calls: [], empty: false, reply: "" });
+  else if (mode === "placeholder") endTurn({ threadId, turnId, kind: "chat", calls: [], empty: false, reply: "No response requested." });
+  else endTurn({ threadId, turnId, kind: "step-empty", calls: [], empty: true, step: true, reply: "" });
 };
 const toolItem = (turn, item) => {
   for (const [method, status] of [["item/started", "inProgress"], ["item/completed", "completed"]])
@@ -187,7 +191,7 @@ const noteThenStep = (turn) => {
 const callNext = (turn) => {
   if (turn.note) noteThenStep(turn);
   const call = turn.calls.shift();
-  if (!call) return setTimeout(() => finish(turn), 20);
+  if (!call) return setTimeout(() => endTurn(turn), 20);
   const id = "tool-" + turn.turnId + "-" + turn.calls.length;
   waiting.set(id, turn);
   if (turn.kind === "report" || turn.kind === "wake") {
@@ -205,6 +209,16 @@ const decide = (text, model) => {
   const refusal = [...text.matchAll(/--- collaborator message ---\\nTEAMMATE-REFUSED (.+)/g)].at(-1);
   if (refusal) return { kind: "refused", calls: [], empty: false, fail: true, error: JSON.parse(refusal[1]), reply: "" };
   if (text.includes(${JSON.stringify(THREAD_TITLE_MARKER)})) return { kind: "title", calls: [], empty: false, reply: '{"title":"Work"}' };
+  const batchDone = /BATCH-DONE mode:([a-z-]+) (\\d)/.exec(text);
+  if (batchDone) {
+    const [, mode, batch] = batchDone;
+    if (!text.includes("--- routine task ---") || !text.includes("BATCH-RULES mode:" + mode)) return { kind: "report", mode, calls: [{ tool: "routine_no_update", arguments: {} }], empty: true, reply: "" };
+    if (batch === "3") return { kind: "chat", mode, calls: [], empty: false, reply: "All batches are done." };
+    const next = "BATCH-START mode:" + mode + " " + (Number(batch) + 1);
+    return { kind: "start", mode, calls: [{ tool: "start_task", arguments: { title: next, brief: next } }], empty: false, reply: "Batch " + batch + " is done." };
+  }
+  const batchStart = text.includes("BATCH-RULES") ? null : /BATCH-START mode:([a-z-]+ \\d)/.exec(text);
+  if (batchStart) return { kind: "chat", calls: [], empty: false, reply: "BATCH-DONE mode:" + batchStart[1] };
   const wake = /WAIT-CHECK mode:([a-z-]+)/.exec(text);
   if (wake) {
     const mode = wake[1];
@@ -241,6 +255,18 @@ const decide = (text, model) => {
         case "channel-hook-warning": return { ...base, hook: "completed", reply: "Done." };
       }
     }
+    if (mode === "channel-own-work-failed") return { kind: "result", mode, calls: [], empty: false, fail: true, selfStart: "open-command", reply: "" };
+    if (mode === "channel-own-work-held") return { kind: "result", mode, calls: [], empty: false, hold: RELEASE + "-own-work-held", reply: "Team done." };
+    if (mode.startsWith("channel-own-work-lead") || mode === "channel-own-work-chained") {
+      const assign = { tool: "channel_assign", arguments: { recipientAgentId: (/helper:([a-z0-9-]+)/.exec(text) || [])[1], task: "TEAM-RESULT mode:" + (mode === "channel-own-work-chained" ? "channel-own-work-held" : "channel-own-work-done"), expectedResult: "A result", sourceMessageIds: [(/"requestMessageId":"([^"]+)"/.exec(text) || [])[1]] } };
+      if (run > 1) return { kind: "result", mode, calls: [], empty: false, fail: true, reply: "" };
+      return { kind: "result", mode, calls: [assign], empty: false, selfStart: mode === "channel-own-work-chained" ? "chained" : null, reply: "Asked the helper." };
+    }
+    if (mode === "channel-own-work-refused") return { kind: "result", mode, calls: [], empty: false, fail: true, reply: "" };
+    if (mode === "channel-own-work-known") return { kind: "result", mode, calls: [], empty: false, selfStart: "chained", reply: "Started." };
+    if (mode === "channel-own-work-done") return { kind: "result", mode, calls: [], empty: false, selfStart: "open-command", reply: "Started." };
+    if (mode === "channel-own-work-busy") return { kind: "result", mode, calls: [], empty: false, hold: RELEASE + "-own-work-busy", reply: "Team done." };
+    if (mode.startsWith("channel-exit-")) return { kind: "result", mode, calls: [], empty: false, crash: run === 1, reply: "Team done." };
     if (mode === "channel-narration-only" || mode === "channel-narration-after-step") return { kind: "narration", mode, after: true, only: mode === "channel-narration-only", calls: [], empty: false, reply: "" };
     if (mode.startsWith("channel-step-")) {
       const base = { kind: "result", mode, calls: [], step: true, empty: true, reply: "Team done." };
@@ -263,14 +289,24 @@ const decide = (text, model) => {
         default: return base;
       }
     }
-    if (mode === "late-quiet" || mode === "late-user" || mode === "thread-ack-quiet" || mode === "channel-return-quiet") return { kind: "result", mode, calls: [{ tool: "routine_no_update", arguments: {} }], empty: true, reply: "" };
+    if (mode === "late-quiet" || mode === "late-user" || mode === "thread-ack-quiet" || mode === "channel-return-quiet" || mode === "chat-late-quiet") return { kind: "result", mode, calls: [{ tool: "routine_no_update", arguments: {} }], empty: true, reply: "" };
+    if (mode === "chat-late-quiet-answer") return { kind: "result", mode, calls: [{ tool: "routine_no_update", arguments: {} }], empty: true, before: "Beta found a second leak in the east wing.", reply: "" };
+    if (mode === "late-steer") return { kind: "result", mode, calls: [{ tool: "routine_no_update", arguments: {} }], empty: false, hold: RELEASE + "-late-steer-answer", reply: "Gamma found a gas leak in the north wing." };
+    if (mode === "chat-late-quiet-text") return { kind: "result", mode, calls: [{ tool: "routine_no_update", arguments: {} }], empty: false, reply: "Turn ended without posting anything." };
+    if (mode === "channel-return-own") {
+      const quietHint = text.includes("your instructions say to keep channel results in the channel") && text.includes("call the routine_no_update tool");
+      return { kind: "result", mode, calls: quietHint ? [{ tool: "routine_no_update", arguments: {} }] : [], empty: quietHint, reply: quietHint ? "" : "Team done.", quietHint };
+    }
     const empty = (mode === "empty-until-note" && !text.includes(EMPTY_NOTE)) || mode === "empty-always" || mode === "pending-empty" || mode === "repeat-new" || (mode === "repeat" && run > 1) || mode === "thread-empty-always" || mode === "chat-empty-always" || mode === "channel-empty-always" || mode === "channel-return-empty" || ((mode === "empty-once" || mode === "thread-empty-once" || mode === "chat-empty-once" || mode === "channel-empty-once") && run === 1) || ((mode === "empty-on-primary" || mode === "channel-retry-backup") && model === PRIMARY) || (mode === "restart-replay" && run > 1);
     return { kind: "result", mode, calls: [], empty, crash: mode === "restart-replay" && run === 1, reply: "Team done." };
   }
   const named = /<<CALLS([\\s\\S]*?)CALLS>>/.exec(text);
   if (named) return { kind: "calls", calls: JSON.parse(named[1]), empty: false, reply: "Asked." };
+  if (text.includes("LIMITED-UPDATE")) return model === PRIMARY ? { kind: "limited", calls: [], empty: false, fail: true, usageLimit: true, reply: "" } : { kind: "empty", mode: "limited-update", calls: [], empty: true, reply: "" };
   const question = /TEAM-QUESTION mode:([a-z-]+)/.exec(text);
-  if (question) return { kind: "question", mode: question[1], calls: [], empty: false, hold: question[1] === "pending-hold" ? RELEASE : ["late-quiet", "late-user"].includes(question[1]) ? RELEASE + "-" + question[1] : null, reply: "TEAM-RESULT mode:" + question[1] };
+  const file = /FILE:(\\S+)/.exec(text);
+  if (question && file) return { kind: "question", mode: question[1], calls: [], empty: false, hold: RELEASE + "-" + question[1], reply: "TEAM-RESULT mode:" + question[1] + " " + file[1] };
+  if (question) return { kind: "question", mode: question[1], calls: [], empty: false, hold: question[1] === "pending-hold" ? RELEASE : ["late-quiet", "late-user", "chat-late-quiet", "chat-late-quiet-text", "chat-late-quiet-answer", "late-steer", "late-steer-third"].includes(question[1]) ? RELEASE + "-" + question[1] : null, reply: "TEAM-RESULT mode:" + question[1] };
   const narration = /NARRATION-(AFTER|BEFORE)-STEP/.exec(text);
   if (narration) return { kind: "narration", after: narration[1] === "AFTER", calls: [], empty: false, reply: "" };
   if (text.includes("ended its turn without a reply")) return { kind: "empty", calls: [], empty: true, reply: "" };
@@ -286,78 +322,54 @@ const decide = (text, model) => {
   if (text.includes("STEP-THEN-EMPTY")) return { kind: "step-empty", calls: [], empty: true, step: true, reply: "" };
   if (text.includes("EMPTY-TURN")) return { kind: "empty", calls: [], empty: true, reply: "" };
   return { kind: "chat", calls: [], empty: false, reply: "All good." };
-};
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: PRIMARY, displayName: "Primary" }, { model: ${JSON.stringify(BACKUP)}, displayName: "Backup" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+};`,
+  cases: `    case "model/list": return reply(message, { data: [{ model: PRIMARY, displayName: "Primary" }, { model: ${JSON.stringify(BACKUP)}, displayName: "Backup" }] });
+    case "thread/start": return reply(message, { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } });
     case "turn/start": {
       const turnId = "turn-" + process.pid + "-" + (++turns);
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
+      const text = inputText(message);
+      if (text.includes("mode:channel-start-refused")) return write({ id: message.id, error: { code: -32600, message: "The start was refused." } });
       const turn = { threadId: params.threadId, turnId, ...decide(text, params.model) };
-      if (turn.kind !== "title") appendFileSync(LOG, JSON.stringify({ turnId, model: params.model, kind: turn.kind, mode: turn.mode ?? null, empty: turn.empty, repeatFraming: text.includes("already sent you a result for it"), emptyNote: text.includes(EMPTY_NOTE), quietHint: turn.quietHint, shownHint: turn.shownHint, shownNote: turn.shownNote }) + "\\n");
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      if (turn.kind !== "title") log({ turnId, model: params.model, kind: turn.kind, mode: turn.mode ?? null, empty: turn.empty, repeatFraming: text.includes("already sent you a result for it"), emptyNote: text.includes(EMPTY_NOTE), quietHint: turn.quietHint, shownHint: turn.shownHint, shownNote: turn.shownNote });
+      startTurn(message, turnId);
       if (turn.plan) write({ method: "turn/plan/updated", params: { threadId: params.threadId, turnId, explanation: null, plan: [{ step: "Start the tasks", status: "completed" }, { step: "Wait for the results", status: "inProgress" }] } });
       if (turn.crash) {
         write({ method: "item/completed", params: { threadId: params.threadId, turnId, item: { type: "commandExecution", id: "command-" + turnId, command: "ls", cwd: "/", status: "completed", aggregatedOutput: "", exitCode: 0 } } });
         return setTimeout(() => process.exit(1), 50);
       }
+      if (turn.before) {
+        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item: { type: "agentMessage", id: "before-" + turnId, text: turn.before, phase: "final_answer" } } });
+        turn.toolItem = { type: "dynamicToolCall", id: "dynamic-" + turnId, namespace: "openbot", tool: "routine_no_update", arguments: {}, status: "inProgress" };
+        write({ method: "item/started", params: { threadId: params.threadId, turnId, item: turn.toolItem } });
+      }
       return callNext(turn);
     }
+    case "turn/interrupt": {
+      appendFileSync(LOG + ".interrupts", JSON.stringify(params.turnId) + "\\n");
+      reply(message, {});
+      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
+    }
     case "turn/steer": {
-      appendFileSync(LOG + ".steers", JSON.stringify((params.input || []).map((item) => item.text || "").join("\\n")) + "\\n");
-      write({ id: message.id, result: { turnId: params.expectedTurnId } });
+      appendFileSync(LOG + ".steers", JSON.stringify(inputText(message)) + "\\n");
+      reply(message, { turnId: params.expectedTurnId });
       const item = { type: "userMessage", id: "steer-" + params.clientUserMessageId, clientId: params.clientUserMessageId, content: params.input };
       write({ method: "item/started", params: { threadId: params.threadId, turnId: params.expectedTurnId, item } });
       return write({ method: "item/completed", params: { threadId: params.threadId, turnId: params.expectedTurnId, item } });
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-      else if (!message.method && waiting.has(message.id)) {
-        const turn = waiting.get(message.id);
-        waiting.delete(message.id);
-        if (turn.toolItem) {
-          write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: { ...turn.toolItem, status: "completed", contentItems: message.result?.contentItems ?? null, success: message.result?.success ?? false } } });
-          const answer = JSON.stringify(message.result ?? message.error ?? null);
-          appendFileSync(LOG + ".tools", JSON.stringify({ turnId: turn.turnId, answer }) + "\\n");
-          if (turn.kind === "report" && !answer.includes("quiet")) Object.assign(turn, { empty: false, reply: "The tool asked for this answer." });
-        }
-        callNext(turn);
+    }`,
+  onMessage: `if (!message.method && waiting.has(message.id)) {
+      const turn = waiting.get(message.id);
+      waiting.delete(message.id);
+      if (turn.mode === "late-steer") writeFileSync(LOG + ".answered-" + turn.turnId, "");
+      if (turn.toolItem) {
+        write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: { ...turn.toolItem, status: "completed", contentItems: message.result?.contentItems ?? null, success: message.result?.success ?? false } } });
+        turn.toolItem = null;
+        const answer = JSON.stringify(message.result ?? message.error ?? null);
+        appendFileSync(LOG + ".tools", JSON.stringify({ turnId: turn.turnId, answer }) + "\\n");
+        if (turn.kind === "report" && !answer.includes("quiet")) Object.assign(turn, { empty: false, reply: "The tool asked for this answer." });
       }
-    }
-    newline = buffer.indexOf("\\n");
-  }
+      callNext(turn);
+    }`,
 });
-`;
 
 interface FakeTurn {
   turnId: string;
@@ -369,6 +381,7 @@ interface FakeTurn {
     | "empty"
     | "step-empty"
     | "step-fail"
+    | "limited"
     | "compact-empty"
     | "chat"
     | "narration"
@@ -394,54 +407,15 @@ const report: {
   error?: string;
 } = { primary: PRIMARY, backup: BACKUP, checks: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
 function fakeTurns(): FakeTurn[] {
-  let text = "";
-  try {
-    text = readFileSync(fakeLog, "utf8");
-  } catch {
-    return [];
-  }
-  return completeLines(text)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
+  return readJsonLines(fakeLog);
 }
+
+const wasStopped = (turnId: string | null) =>
+  readJsonLines<string>(`${fakeLog}.interrupts`).some((id) => id === turnId);
 
 function reportToolAnswer(turnId: string): string {
-  const calls: { turnId: string; answer: string }[] = completeLines(readFileSync(`${fakeLog}.tools`, "utf8"))
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
+  const calls: { turnId: string; answer: string }[] = readJsonLines(`${fakeLog}.tools`);
   const call = calls.find((entry) => entry.turnId === turnId);
   assert.ok(call, "The report turn called a tool.");
   return call.answer;
@@ -450,10 +424,7 @@ function reportToolAnswer(turnId: string): string {
 const ended = (status: string | undefined) =>
   status === "completed" || status === "failed" || status === "interrupted" || status === "cancelled";
 
-async function check(name: string, run: () => Promise<unknown>) {
-  const detail = await run();
-  report.checks.push({ name, passed: true, detail });
-}
+const check = makeRunCheck(report.checks);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const database = new OpenBotDatabase(userData);
@@ -614,6 +585,50 @@ async function lateResultInThread(leadId: string, firstId: string, lateId: strin
   };
 }
 
+async function resultSteeredAfterNoUpdate(leadId: string, [firstId, lateId, thirdId]: [string, string, string]) {
+  const since = events.length;
+  const ask = (recipientId: string, mode: string) => ({
+    tool: "send_message" as const,
+    arguments: { recipientAgentIds: [recipientId], text: `TEAM-QUESTION mode:${mode}`, expectsReply: true },
+  });
+  await runCauseEffect(
+    agents.sendMessage({
+      agentId: leadId,
+      text: `Ask the team. ${calls(ask(firstId, "late-steer-first"), ask(lateId, "late-steer"), ask(thirdId, "late-steer-third"))}`,
+    }),
+  );
+  const completed = (turnId: string) =>
+    events
+      .slice(since)
+      .find((event) => event.type === "turn-completed" && event.agentId === leadId && event.turnId === turnId);
+  const resultTurn = (mode: string) => fakeTurns().find((turn) => turn.kind === "result" && turn.mode === mode);
+  await waitFor("the first result to be answered", () => {
+    const turn = resultTurn("late-steer-first");
+    return turn && completed(turn.turnId);
+  });
+  writeFileSync(`${releaseFile}-late-steer`, "");
+  const late = await waitFor("the late result turn to call the tool", () => {
+    const turn = resultTurn("late-steer");
+    return turn && existsSync(`${fakeLog}.answered-${turn.turnId}`) ? turn : null;
+  });
+  writeFileSync(`${releaseFile}-late-steer-third`, "");
+  await waitFor(
+    "the third result to join the running turn",
+    () =>
+      existsSync(`${fakeLog}.steers`) && readFileSync(`${fakeLog}.steers`, "utf8").includes("mode:late-steer-third"),
+  );
+  writeFileSync(`${fakeLog}.steers`, "");
+  writeFileSync(`${releaseFile}-late-steer-answer`, "");
+  const end = await waitFor("the late result turn to end", () => completed(late.turnId));
+  return {
+    quiet: end.type === "turn-completed" && end.quiet === true,
+    messages: store.database
+      .readTurnAssistantMessages(leadId, late.turnId)
+      .map((message) => ({ text: message.text, itemType: message.itemType })),
+    errors: errorsFor(leadId, since),
+  };
+}
+
 async function resultAfterUserAnswerInThread(leadId: string, lateId: string, mode: string) {
   const since = events.length;
   const task = await runCauseEffect(
@@ -697,6 +712,68 @@ async function askTeammateFromWhatsApp(leadId: string, teammateId: string, mode:
     return {
       turns: fakeTurns().filter((turn) => turn.kind === "result" && turn.mode === mode),
       ends,
+      errors: errorsFor(leadId, since),
+    };
+  } finally {
+    stopListening();
+  }
+}
+
+async function lateResultFromWhatsAppGroup(leadId: string, firstId: string, lateId: string, mode: string) {
+  const since = events.length;
+  const ends: { status: string; followUp: boolean; quiet: boolean; answer: string | null }[] = [];
+  const stopListening = agents.messaging.onActivity((activity) => {
+    if (activity.type === "finished" && activity.link.platformChannelId === `${mode}@g.us`)
+      ends.push({
+        status: activity.status,
+        followUp: activity.followUp,
+        quiet: activity.quiet === true,
+        answer: activity.answer,
+      });
+  });
+  try {
+    const connection = agents.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
+    agents.messaging.store.updateConnection(connection.connectionId, { enabled: true });
+    const received = await runCauseEffect(
+      agents.messaging.receive({
+        connectionId: connection.connectionId,
+        agentId: leadId,
+        platformChannelId: `${mode}@g.us`,
+        threadKey: mode,
+        isDirect: false,
+        title: "Group",
+        text: `Ask the team. ${calls(
+          {
+            tool: "send_message",
+            arguments: { recipientAgentIds: [firstId], text: `TEAM-QUESTION mode:${mode}-first`, expectsReply: true },
+          },
+          {
+            tool: "send_message",
+            arguments: { recipientAgentIds: [lateId], text: `TEAM-QUESTION mode:${mode}`, expectsReply: true },
+          },
+        )}`,
+        sourcePaths: [],
+        origin: { authorId: "48200000000", authorName: "Client", platformMessageId: `${mode}-message` },
+        idempotencyKey: `whatsapp:${mode}`,
+      }),
+    );
+    assert.equal(received.status, "queued");
+    const linkId = received.status === "queued" ? received.link.linkId : "";
+    await waitFor("the group to get the answer to the first result", () =>
+      ends.some((end) => end.followUp && end.answer === "Team done."),
+    );
+    writeFileSync(`${releaseFile}-${mode}`, "");
+    await waitFor("the late result to end", () => ends.filter((end) => end.followUp).length >= 2);
+    await waitFor("the group's requests to settle", () => mailbox.unresolvedMessagingDeliveries(linkId).length === 0);
+    const late = fakeTurns().filter((turn) => turn.kind === "result" && turn.mode === mode);
+    return {
+      turns: late,
+      ends,
+      lateMessages: late.flatMap((turn) =>
+        store.database
+          .readTurnAssistantMessages(leadId, turn.turnId)
+          .map((message) => ({ text: message.text, itemType: message.itemType })),
+      ),
       errors: errorsFor(leadId, since),
     };
   } finally {
@@ -812,6 +889,53 @@ async function stepsInChannel(leadId: string, mode: string, from: "person" | "ro
     );
   return {
     task,
+    stoppedWork: () => agents.channels.store.list(person.id).find((item) => item.id === channelId)?.stoppedWork,
+    failedWork: () => agents.channels.store.list(person.id).find((item) => item.id === channelId)?.failedWork,
+    startErrors: () =>
+      events
+        .slice(since)
+        .filter((event) => event.type === "error" && event.code === "delivery_start_failed" && event.agentId === leadId)
+        .length,
+    channelId,
+    activeTurn: (agentId = leadId) =>
+      database.readActiveTurnId(agentId, agents.channels.store.context(channelId, agentId).threadId),
+    ownTurn: (agentId = leadId) =>
+      waitFor("the agent's own turn", () => {
+        const active = database.readActiveTurnId(agentId, agents.channels.store.context(channelId, agentId).threadId);
+        return fakeTurns().find((turn) => turn.turnId === active && turn.mode === "open-command")?.turnId;
+      }),
+    reassign: (taskId: string, recipientAgentId: string) =>
+      command({ type: "reassign", operationId: randomUUID(), channelId, taskId, recipientAgentId }),
+    send: async (text: string, recipientAgentId = leadId) => {
+      const known = new Set(agents.channels.store.tasks(channelId).map((item) => item.id));
+      await command({
+        type: "send",
+        operationId: randomUUID(),
+        channelId,
+        text,
+        recipientAgentId,
+        replyToMessageId: null,
+        attachmentDraftIds: [],
+      });
+      const added = agents.channels.store.tasks(channelId).find((item) => !known.has(item.id));
+      assert.ok(added, "The message adds a task.");
+      return added.id;
+    },
+    state: (taskId: string) => agents.channels.store.tasks(channelId).find((item) => item.id === taskId)?.state,
+    end: (type: "stop" | "cancel", taskId: string, unusableAgentIds?: ReadonlySet<string>) =>
+      runCauseEffect(
+        agents.channels.command(
+          { type, operationId: randomUUID(), channelId, taskId, recipientAgentId: null },
+          unusableAgentIds ? { ...person, unusableAgentIds } : person,
+        ),
+      ),
+    leaveOnly: (agentId: string) =>
+      command({
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: { name: mode, title: "", instructions: "", members: [{ agentId }], leadAgentId: agentId },
+      }),
     resume: (taskId: string) =>
       command({ type: "resume", operationId: randomUUID(), channelId, taskId, recipientAgentId: null }),
     runs: (turnMode = mode) => fakeTurns().filter((turn) => turn.mode === turnMode).length,
@@ -917,7 +1041,7 @@ async function wakeBehindBusyTurn(mode: string, withBackup = false) {
   };
 }
 
-async function askChannelFromChat(leadId: string, memberId: string, mode: string) {
+async function saveChannel(memberId: string, name: string) {
   const channelId = randomUUID();
   await runCauseEffect(
     agents.channels.command(
@@ -925,11 +1049,126 @@ async function askChannelFromChat(leadId: string, memberId: string, mode: string
         type: "save",
         operationId: randomUUID(),
         channelId,
-        draft: { name: mode, title: "", instructions: "", members: [{ agentId: memberId }], leadAgentId: memberId },
+        draft: { name, title: "", instructions: "", members: [{ agentId: memberId }], leadAgentId: memberId },
       },
       { id: "local", name: "Alex" },
     ),
   );
+  return channelId;
+}
+
+async function askChannelFromRoutine(
+  leadId: string,
+  member: { id: string; workspacePath: string },
+  runIn: "chat" | "thread",
+) {
+  const mode = `channel-routine-${runIn}`;
+  const channelId = await saveChannel(member.id, mode);
+  const file = join(member.workspacePath, "routine-result.txt");
+  await writeFile(file, "The routine result.");
+  const since = events.length;
+  const routine = agents.createRoutine({
+    agentId: leadId,
+    name: "Ask the channel",
+    instruction: `Ask the channel. ${calls({
+      tool: "send_to_channel",
+      arguments: { channelId, text: `TEAM-QUESTION mode:${mode} FILE:${file}`, recipientAgentIds: [member.id] },
+    })}`,
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+    runIn,
+  });
+  await runCauseEffect(agents.testRoutine({ agentId: leadId, routineId: routine.id }));
+  await waitFor("the routine run to succeed", () =>
+    agents.listRoutineRuns({ agentId: leadId, routineId: routine.id }).some((run) => run.status === "succeeded"),
+  );
+  await waitFor("the channel member to work", () =>
+    fakeTurns().some((turn) => turn.kind === "question" && turn.mode === mode),
+  );
+  const thread = () => {
+    const task = agents.listTasks(leadId).tasks.find((entry) => entry.routineId === routine.id);
+    assert.ok(task, "The routine has a thread.");
+    return task;
+  };
+  const stateWhileMemberWorks = thread().state;
+  writeFileSync(`${releaseFile}-${mode}`, "");
+  const resultTurn = await waitFor("the result turn", () =>
+    fakeTurns().find((turn) => turn.kind === "result" && turn.mode === mode),
+  );
+  await waitFor(
+    "the thread to close after the result",
+    () =>
+      events
+        .slice(since)
+        .some(
+          (event) =>
+            (event.type === "turn-completed" && event.turnId === resultTurn.turnId) ||
+            (event.type === "thread-turn-completed" && event.turn.turnId === resultTurn.turnId),
+        ) && thread().state === "closed",
+  );
+  const results = (messages: readonly ConversationMessage[]) =>
+    messages.filter((message) => message.text.includes(`TEAM-RESULT mode:${mode}`));
+  const inThread = results(agents.readTask(leadId, thread().id).messages);
+  const mainChat = (await runCauseEffect(agents.readConversation(leadId))).messages;
+  return {
+    stateWhileMemberWorks,
+    inMainChat: results(mainChat).length,
+    reports: mainChat.filter((message) => message.author === "assistant" && message.text === "Team done.").length,
+    inThread: inThread.length,
+    files: inThread.flatMap((message) => message.attachments?.map((attachment) => attachment.name) ?? []),
+    errors: errorsFor(leadId, since),
+  };
+}
+
+async function startBatchesFromRoutine(leadId: string, runIn: "chat" | "thread") {
+  const mode = `routine-batches-${runIn}`;
+  const since = events.length;
+  const first = `BATCH-START mode:${mode} 1`;
+  const routine = agents.createRoutine({
+    agentId: leadId,
+    name: "Work in batches",
+    instruction: `BATCH-RULES mode:${mode} Do 3 batches, one task for each. ${calls({
+      tool: "start_task",
+      arguments: { title: first, brief: first },
+    })}`,
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+    runIn,
+  });
+  await runCauseEffect(agents.testRoutine({ agentId: leadId, routineId: routine.id }));
+  const thread = () => agents.listTasks(leadId).tasks.find((task) => task.routineId === routine.id);
+  const threadMessages = () => {
+    const task = thread();
+    return task ? agents.readTask(leadId, task.id).messages : [];
+  };
+  const answersIn = (messages: readonly ConversationMessage[]) =>
+    messages
+      .filter((message) => message.author === "assistant" && message.text.includes("done."))
+      .map(({ text }) => text);
+  await waitFor("the last batch or a lost report", () =>
+    fakeTurns().some((turn) => turn.mode === mode && (turn.kind === "report" || turn.kind === "chat")),
+  );
+  await waitFor(
+    "the routine thread to close",
+    () =>
+      thread()?.state === "closed" && agents.listQueue(leadId).deliveries.every((delivery) => ended(delivery.status)),
+  );
+  const main = await waitFor("the reports in the main chat", async () => {
+    const { messages } = await runCauseEffect(agents.readConversation(leadId));
+    return runIn === "thread" || answersIn(messages).includes("All batches are done.") ? messages : null;
+  });
+  return {
+    inThread: answersIn(threadMessages()),
+    inMainChat: answersIn(main),
+    rawInMainChat: main.filter((message) => message.text.includes("BATCH-DONE")).length,
+    errors: errorsFor(leadId, since),
+  };
+}
+
+async function askChannelFromChat(leadId: string, memberId: string, mode: string) {
+  const channelId = await saveChannel(memberId, mode);
   const before = new Set(agents.listQueue(leadId).deliveries.map((delivery) => delivery.id));
   const since = events.length;
   await runCauseEffect(
@@ -950,10 +1189,28 @@ async function askChannelFromChat(leadId: string, memberId: string, mode: string
     status: results.map((delivery) => delivery.status),
     turns: fakeTurns().filter((turn) => turn.kind === "result" && turn.mode === mode),
     errors: errorsFor(leadId, since),
+    senders: results.map((delivery) => (delivery.sender.kind === "agent" ? delivery.sender.agentId : null)),
+    channelResults: agents.channels.store
+      .messages(channelId)
+      .filter((message) => message.author.kind === "agent" && message.message.text.includes(`TEAM-RESULT mode:${mode}`))
+      .length,
+    answers: (await runCauseEffect(agents.readConversation(leadId))).messages.filter(
+      (message) => message.text === "Team done." && results.some((delivery) => delivery.turnId === message.turnId),
+    ).length,
   };
 }
 
-async function skipTwoTaskReports(leadId: string, mode: string) {
+async function sendAndWait(agentId: string, text: string) {
+  const receipt = await runCauseEffect(agents.sendMessage({ agentId, text }));
+  const deliveryId = receipt.deliveries[0]?.id;
+  assert.ok(deliveryId);
+  return waitFor("the message to end", () => {
+    const found = mailbox.getDelivery(deliveryId)?.delivery;
+    return ended(found?.status) ? found : null;
+  });
+}
+
+async function twoTaskReports(leadId: string, mode: string, waitForStatus?: string) {
   const before = new Set(agents.listQueue(leadId).deliveries.map((delivery) => delivery.id));
   const reports = () =>
     agents
@@ -964,9 +1221,17 @@ async function skipTwoTaskReports(leadId: string, mode: string) {
       );
   const outcome = await taskReportTurn(leadId, mode, async () => {
     await runCauseEffect(agents.sendMessage({ agentId: leadId, text: `ASK-LEAD-TASKS mode:${mode}` }));
-    await waitFor("both task reports to wait for the lead", () => reports().length === 2);
+    await waitFor("both task reports to wait for the lead", () => {
+      const waiting = reports();
+      return waiting.length === 2 && (!waitForStatus || waiting.every((delivery) => delivery.status === waitForStatus));
+    });
     writeFileSync(`${releaseFile}-${mode}`, "");
   });
+  return { outcome, reports };
+}
+
+async function skipTwoTaskReports(leadId: string, mode: string) {
+  const { outcome, reports } = await twoTaskReports(leadId, mode);
   const { messages } = await runCauseEffect(agents.readConversation(leadId));
   return {
     ...outcome,
@@ -1152,13 +1417,7 @@ try {
   await check("a person's message that gets an empty turn shows the error and does not run again", async () => {
     const since = events.length;
     const before = fakeTurns().filter((turn) => turn.kind === "empty").length;
-    const receipt = await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "EMPTY-TURN" }));
-    const deliveryId = receipt.deliveries[0]?.id;
-    assert.ok(deliveryId);
-    const delivery = await waitFor("the message to end", () => {
-      const found = mailbox.getDelivery(deliveryId)?.delivery;
-      return ended(found?.status) ? found : null;
-    });
+    const delivery = await sendAndWait(lead.id, "EMPTY-TURN");
     assert.equal(delivery.status, "failed");
     assert.equal(fakeTurns().filter((turn) => turn.kind === "empty").length, before + 1);
     assert.deepEqual(errorsFor(lead.id, since), [NO_ANSWER]);
@@ -1168,13 +1427,7 @@ try {
   await check("a person's message that gets a step and no answer completes and shows a notice", async () => {
     const since = events.length;
     const before = fakeTurns().filter((turn) => turn.kind === "step-empty").length;
-    const receipt = await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "STEP-THEN-EMPTY" }));
-    const deliveryId = receipt.deliveries[0]?.id;
-    assert.ok(deliveryId);
-    const delivery = await waitFor("the message to end", () => {
-      const found = mailbox.getDelivery(deliveryId)?.delivery;
-      return ended(found?.status) ? found : null;
-    });
+    const delivery = await sendAndWait(lead.id, "STEP-THEN-EMPTY");
     assert.equal(delivery.status, "completed", "The turn keeps its work.");
     assert.equal(fakeTurns().filter((turn) => turn.kind === "step-empty").length, before + 1, "It does not run again.");
     assert.deepEqual(errorsFor(lead.id, since), [NO_ANSWER_AFTER_STEPS]);
@@ -1183,13 +1436,7 @@ try {
 
   await check("a person's message that gets an empty turn after a compaction shows the error", async () => {
     const since = events.length;
-    const receipt = await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "COMPACT-THEN-EMPTY" }));
-    const deliveryId = receipt.deliveries[0]?.id;
-    assert.ok(deliveryId);
-    const delivery = await waitFor("the message to end", () => {
-      const found = mailbox.getDelivery(deliveryId)?.delivery;
-      return ended(found?.status) ? found : null;
-    });
+    const delivery = await sendAndWait(lead.id, "COMPACT-THEN-EMPTY");
     assert.equal(delivery.status, "failed");
     assert.deepEqual(errorsFor(lead.id, since), [NO_ANSWER]);
     return { status: delivery.status, error: delivery.error };
@@ -1197,13 +1444,7 @@ try {
 
   await check("a typed /compact that compacts with no answer ends quietly", async () => {
     const since = events.length;
-    const receipt = await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "/compact" }));
-    const deliveryId = receipt.deliveries[0]?.id;
-    assert.ok(deliveryId);
-    const delivery = await waitFor("the message to end", () => {
-      const found = mailbox.getDelivery(deliveryId)?.delivery;
-      return ended(found?.status) ? found : null;
-    });
+    const delivery = await sendAndWait(lead.id, "/compact");
     assert.equal(delivery.status, "completed");
     assert.deepEqual(errorsFor(lead.id, since), []);
     return { status: delivery.status };
@@ -1530,6 +1771,87 @@ try {
     return outcome;
   });
 
+  for (const runIn of ["thread", "chat"] as const)
+    await check(
+      `a task report comes back to the routine that started the task, with its report in "${runIn}" (#43118)`,
+      async () => {
+        const lead = await createAgent(`Batches ${runIn}`);
+        const answers = ["Batch 1 is done.", "Batch 2 is done.", "All batches are done."];
+        const outcome = await startBatchesFromRoutine(lead.id, runIn);
+        assert.deepEqual(outcome, {
+          inThread: answers,
+          inMainChat: runIn === "chat" ? answers : [],
+          rawInMainChat: 0,
+          errors: [],
+        });
+        return outcome;
+      },
+    );
+
+  await check("the task report of a workflow step in its own thread goes to the main chat (#43118)", async () => {
+    const lead = await createAgent("Workflow batches");
+    const brief = "BATCH-START mode:workflow-step 1";
+    await runCauseEffect(
+      agents.enqueueRoutineHandoff({
+        run: {
+          id: randomUUID(),
+          routineId: "workflow-e2e",
+          routineName: "Flow",
+          scheduledFor: new Date().toISOString(),
+        },
+        agentId: lead.id,
+        text: `BATCH-RULES mode:workflow-step ${calls({ tool: "start_task", arguments: { title: brief, brief } })}`,
+        inThread: true,
+        idempotencyKey: "workflow-batches",
+      }),
+    );
+    const report = await waitFor("the task report", () =>
+      fakeTurns().find((turn) => turn.kind === "report" && turn.mode === "workflow-step"),
+    );
+    await waitFor("the lead to be idle", () => agents.listQueue(lead.id).deliveries.every((d) => ended(d.status)));
+    const { messages } = await runCauseEffect(agents.readConversation(lead.id));
+    const shown = messages.filter(
+      (message) => message.author === "assistant" && message.text === "BATCH-DONE mode:workflow-step 1",
+    ).length;
+    assert.equal(shown, 1, "The main chat shows the answer of the task.");
+    return { turnId: report.turnId, shown };
+  });
+
+  for (const [runIn, reports] of [
+    ["thread", 0],
+    ["chat", 1],
+  ] as const)
+    await check(
+      `a channel result comes back to the routine that asked, with its report in "${runIn}" (#41498)`,
+      async () => {
+        const requester = await createAgent(`Quarry ${runIn}`);
+        const outcome = await askChannelFromRoutine(requester.id, alpha, runIn);
+        assert.deepEqual(outcome, {
+          stateWhileMemberWorks: "idle",
+          inMainChat: 0,
+          reports,
+          inThread: 1,
+          files: ["routine-result.txt"],
+          errors: [],
+        });
+        return outcome;
+      },
+    );
+
+  await check("the result of an agent's own channel work can stay in the channel (#39570)", async () => {
+    const outcome = await askChannelFromChat(lead.id, lead.id, "channel-return-own");
+    assert.deepEqual(outcome.senders, [lead.id]);
+    assert.equal(outcome.answers, 0, `The main chat does not repeat the result: ${JSON.stringify(outcome)}`);
+    assert.deepEqual(
+      outcome.turns.map((turn) => turn.quietHint),
+      [true],
+    );
+    assert.deepEqual(outcome.status, ["completed"]);
+    assert.deepEqual(outcome.errors, []);
+    assert.equal(outcome.channelResults, 1);
+    return outcome;
+  });
+
   await check("a plain empty turn for a channel result still runs once more and shows the error", async () => {
     const outcome = await askChannelFromChat(lead.id, alpha.id, "channel-return-empty");
     assert.equal(outcome.turns.length, 2, `The channel result runs again only once: ${JSON.stringify(outcome)}`);
@@ -1611,6 +1933,80 @@ try {
     return outcome;
   });
 
+  await check(
+    "in a WhatsApp group, text after routine_no_update for a late result is folded and not posted",
+    async () => {
+      const outcome = await lateResultFromWhatsAppGroup(lead.id, alpha.id, beta.id, "chat-late-quiet-text");
+      assert.equal(outcome.turns.length, 1, `The late result runs once: ${JSON.stringify(outcome)}`);
+      assert.deepEqual(
+        outcome.ends.filter((end) => end.followUp).map(({ answer, quiet }) => ({ answer, quiet })),
+        [
+          { answer: "Team done.", quiet: false },
+          { answer: null, quiet: true },
+        ],
+        "The group gets the first answer, and nothing from the quiet late result.",
+      );
+      assert.deepEqual(
+        outcome.lateMessages,
+        [{ text: "Turn ended without posting anything.", itemType: ROUTINE_QUIET_ANSWER_ITEM_TYPE }],
+        "OpenBot keeps the text, folded under the quiet turn.",
+      );
+      assert.deepEqual(outcome.errors, []);
+      return outcome;
+    },
+  );
+
+  await check(
+    "in a WhatsApp group, an answer written before routine_no_update for a late result stays shown and posted",
+    async () => {
+      const outcome = await lateResultFromWhatsAppGroup(lead.id, alpha.id, beta.id, "chat-late-quiet-answer");
+      assert.equal(outcome.turns.length, 1, `The late result runs once: ${JSON.stringify(outcome)}`);
+      assert.deepEqual(
+        outcome.ends.filter((end) => end.followUp).map(({ answer, quiet }) => ({ answer, quiet })),
+        [
+          { answer: "Team done.", quiet: false },
+          { answer: "Beta found a second leak in the east wing.", quiet: false },
+        ],
+        "The group gets both answers.",
+      );
+      assert.deepEqual(
+        outcome.lateMessages,
+        [
+          { text: "Beta found a second leak in the east wing.", itemType: "final_answer" },
+          { text: "Reading the results.", itemType: "commentary" },
+        ],
+        "OpenBot shows the answer as a reply.",
+      );
+      assert.deepEqual(outcome.errors, []);
+      return outcome;
+    },
+  );
+
+  await check("an answer to a result that joins the turn after routine_no_update stays shown", async () => {
+    const gamma = await createAgent("Gamma");
+    const outcome = await resultSteeredAfterNoUpdate(lead.id, [alpha.id, beta.id, gamma.id]);
+    assert.deepEqual(outcome, {
+      quiet: false,
+      messages: [{ text: "Gamma found a gas leak in the north wing.", itemType: "final_answer" }],
+      errors: [],
+    });
+    return outcome;
+  });
+
+  await check("in a WhatsApp group, routine_no_update with no text for a late result ends quiet", async () => {
+    const outcome = await lateResultFromWhatsAppGroup(lead.id, alpha.id, beta.id, "chat-late-quiet");
+    assert.equal(outcome.turns.length, 1, `The late result runs once: ${JSON.stringify(outcome)}`);
+    assert.deepEqual(
+      outcome.ends.filter((end) => end.followUp).map(({ answer, quiet }) => ({ answer, quiet })),
+      [
+        { answer: "Team done.", quiet: false },
+        { answer: null, quiet: true },
+      ],
+    );
+    assert.deepEqual(outcome.errors, []);
+    return outcome;
+  });
+
   const personInThread = async (text: string) => {
     const since = events.length;
     const before = fakeTurns().length;
@@ -1661,13 +2057,7 @@ try {
   await check("in the agent's own chat, narration after the last step becomes the stored answer", async () => {
     const since = events.length;
     const before = fakeTurns().length;
-    const receipt = await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "NARRATION-AFTER-STEP" }));
-    const deliveryId = receipt.deliveries[0]?.id;
-    assert.ok(deliveryId);
-    const delivery = await waitFor("the message to end", () => {
-      const found = mailbox.getDelivery(deliveryId)?.delivery;
-      return ended(found?.status) ? found : null;
-    });
+    const delivery = await sendAndWait(lead.id, "NARRATION-AFTER-STEP");
     const turnRows = (messages: readonly ConversationMessage[]) =>
       messages
         .filter((message) => message.author === "assistant" && message.turnId === delivery.turnId)
@@ -2005,6 +2395,196 @@ try {
     return { error: stopped.error, replies: channel.replies() };
   });
 
+  await check("in a channel, a provider exit marks the stopped work, and Continue ends the mark (#6741)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-exit-back", "person");
+    const stopped = await channel.task(lead.id, "paused");
+    assert.equal(channel.stoppedWork()?.[0]?.agentId, lead.id);
+    assert.equal(channel.runs(), 1, "The work does not run again before the person clicks Continue.");
+    await channel.resume(stopped.id);
+    await channel.task(lead.id, "completed");
+    assert.equal(channel.stoppedWork(), undefined, "The mark stays after Continue.");
+    return { error: stopped.error, runs: channel.runs(), replies: channel.replies() };
+  });
+
+  await check("in a channel, Cancel ends the work that the agent started itself (#43707)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-failed", "person");
+    const failed = await channel.task(lead.id, "failed");
+    const ownTurn = await channel.ownTurn();
+    const other = await stepsInChannel(lead.id, "channel-own-work-failed", "person");
+    const otherFailed = await other.task(lead.id, "failed");
+    const otherTurn = await other.ownTurn();
+    const next = await channel.send("TEAM-RESULT mode:channel-own-work-next");
+    const waited = channel.state(next);
+    await channel.end("cancel", failed.id);
+    await waitFor("the waiting message to complete", () => channel.state(next) === "completed");
+    const outcome = {
+      waited,
+      cancelled: channel.state(failed.id),
+      ownTurnStopped: wasStopped(ownTurn),
+      otherChannelStopped: wasStopped(otherTurn),
+    };
+    assert.deepEqual(
+      outcome,
+      { waited: "queued", cancelled: "cancelled", ownTurnStopped: true, otherChannelStopped: false },
+      JSON.stringify(outcome),
+    );
+    await other.end("cancel", otherFailed.id);
+    await waitFor("the other channel to be idle", () => other.activeTurn() === null);
+    return outcome;
+  });
+
+  await check("in a channel, Stop frees an agent whose task end could not be saved (#32405)", async () => {
+    const { store: channelStore } = agents.channels;
+    const save = channelStore.update.bind(channelStore);
+    let refused = false;
+    channelStore.update = (channel, change, operationId) => {
+      if (!refused && change?.assignments?.some((assignment) => assignment.state === "failed")) {
+        refused = true;
+        throw new Error("database is locked");
+      }
+      return save(channel, change, operationId);
+    };
+    try {
+      const channel = await stepsInChannel(lead.id, "channel-own-work-refused", "person");
+      await waitFor("the end of the task that is not saved", () => refused);
+      const assignment = () => channelStore.assignments(channel.channelId)[0];
+      const delivery = mailbox.getDelivery(assignment()?.deliveryId ?? "")?.delivery.status;
+      const task = await channel.task(lead.id, "running");
+      const before = { assignment: assignment()?.state, delivery };
+      await channel.end("stop", task.id);
+      const next = await channel.send("TEAM-RESULT mode:channel-own-work-next");
+      await waitFor("the next message to complete", () => channel.state(next) === "completed");
+      const outcome = { before, after: assignment()?.state, stopped: channel.state(task.id) };
+      assert.deepEqual(
+        outcome,
+        { before: { assignment: "running", delivery: "failed" }, after: "failed", stopped: "paused" },
+        JSON.stringify(outcome),
+      );
+      return outcome;
+    } finally {
+      Reflect.deleteProperty(channelStore, "update");
+    }
+  });
+
+  await check("in a channel, Stop on a waiting message ends the agent's own work (#43707)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-done", "person");
+    const done = await channel.task(lead.id, "completed");
+    await channel.ownTurn();
+    const waiting = await channel.send("TEAM-RESULT mode:channel-own-work-next");
+    assert.equal(channel.state(waiting), "queued");
+    await channel.end("stop", waiting);
+    await waitFor("the channel to be idle", () => channel.activeTurn() === null);
+    const next = await channel.send("TEAM-RESULT mode:channel-own-work-next");
+    await waitFor("the next message to complete", () => channel.state(next) === "completed");
+    return { done: channel.state(done.id), stopped: channel.state(waiting), next: channel.state(next) };
+  });
+
+  await check("in a channel, a client can stop own work that goes on after its task completed (#43911)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-done", "person");
+    const done = await channel.task(lead.id, "completed");
+    const ownTurn = await channel.ownTurn();
+    const shown = () =>
+      ownChannelTurns(agents.channels.page(channel.channelId), agents.getRuntimeSnapshot().channelTurns ?? []).map(
+        ({ turnId }) => turnId,
+      );
+    assert.deepEqual(shown(), [ownTurn], "The runtime snapshot names the own work.");
+    await runCauseEffect(agents.interrupt(lead.id, ownTurn, undefined, { dropsQueued: true }));
+    await waitFor("the channel to be idle", () => channel.activeTurn() === null);
+    assert.equal(wasStopped(ownTurn), true);
+    assert.deepEqual(shown(), []);
+    assert.equal(channel.state(done.id), "completed", "The task stays complete.");
+    const next = await channel.send("TEAM-RESULT mode:channel-own-work-next");
+    await waitFor("the next message to complete", () => channel.state(next) === "completed");
+    return { done: channel.state(done.id), next: channel.state(next) };
+  });
+
+  await check("in a channel, Stop keeps own work that continues another open task (#43707)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-chained", "person", alpha.id);
+    const ownTurn = await channel.ownTurn();
+    const open = await channel.task(lead.id, "waiting");
+    const waiting = await channel.send("TEAM-RESULT mode:channel-own-work-next");
+    await channel.end("stop", waiting);
+    assert.equal(channel.state(waiting), "paused");
+    assert.equal(wasStopped(ownTurn), false, "The own work of the open task goes on.");
+    await channel.end("stop", open.id);
+    await waitFor("the own work of the stopped task to end", () => channel.activeTurn() === null);
+    assert.equal(wasStopped(ownTurn), true);
+    writeFileSync(`${releaseFile}-own-work-held`, "");
+    return { open: channel.state(open.id), waiting: channel.state(waiting) };
+  });
+
+  await check("in a channel, Cancel ends the own work of a helper that completed its part (#43707)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-lead", "person", alpha.id);
+    const failed = await channel.task(lead.id, "failed");
+    const helped = await channel.task(alpha.id, "completed");
+    await channel.ownTurn(alpha.id);
+    await channel.end("cancel", failed.id);
+    await waitFor("the helper to be idle", () => channel.activeTurn(alpha.id) === null);
+    return { cancelled: channel.state(failed.id), helped: channel.state(helped.id) };
+  });
+
+  await check("in a channel, Cancel after a reassign ends the own work of both agents (#43707)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-failed", "person", alpha.id);
+    const failed = await channel.task(lead.id, "failed");
+    await channel.ownTurn();
+    await channel.reassign(failed.id, alpha.id);
+    await channel.task(alpha.id, "failed");
+    await channel.ownTurn(alpha.id);
+    await channel.end("cancel", failed.id);
+    await waitFor(
+      "both agents to be idle",
+      () => channel.activeTurn() === null && channel.activeTurn(alpha.id) === null,
+    );
+    return { cancelled: channel.state(failed.id) };
+  });
+
+  await check("in a channel, Cancel keeps own work known to come from a completed task (#43707)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-refused", "person");
+    const failed = await channel.task(lead.id, "failed");
+    const done = await channel.send("TEAM-RESULT mode:channel-own-work-known");
+    const ownTurn = await channel.ownTurn();
+    assert.equal(channel.state(done), "completed");
+    await channel.end("cancel", failed.id);
+    assert.equal(channel.state(failed.id), "cancelled");
+    assert.equal(wasStopped(ownTurn), false, "The own work of the completed task goes on.");
+    await channel.end("stop", await channel.send("TEAM-RESULT mode:channel-own-work-next"));
+    assert.equal(wasStopped(ownTurn), true, "Stop on a message that waits behind the own work ends it.");
+    return { done: channel.state(done) };
+  });
+
+  await check("in a channel, a person without chat access to an agent cannot end its own work (#43707)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-lead-limited", "person", alpha.id);
+    const failed = await channel.task(lead.id, "failed");
+    const ownTurn = await channel.ownTurn(alpha.id);
+    await channel.end("cancel", failed.id, new Set([alpha.id]));
+    assert.equal(channel.state(failed.id), "cancelled");
+    assert.equal(wasStopped(ownTurn), false, "The work of the agent without chat access goes on.");
+    await channel.end("stop", await channel.send("TEAM-RESULT mode:channel-own-work-next", alpha.id), new Set());
+    assert.equal(wasStopped(ownTurn), true, "A person with chat access ends it.");
+    const left = await stepsInChannel(lead.id, "channel-own-work-failed", "person", alpha.id);
+    const reassigned = await left.task(lead.id, "failed");
+    const leftTurn = await left.ownTurn();
+    await left.reassign(reassigned.id, alpha.id);
+    await left.task(alpha.id, "failed");
+    const alphaTurn = await left.ownTurn(alpha.id);
+    await left.leaveOnly(alpha.id);
+    await left.end("cancel", reassigned.id, new Set());
+    assert.deepEqual([wasStopped(leftTurn), wasStopped(alphaTurn)], [false, true]);
+    return { cancelled: [channel.state(failed.id), left.state(reassigned.id)] };
+  });
+
+  await check("in a channel, Cancel of a failed task keeps the answer to another message (#43707)", async () => {
+    const channel = await stepsInChannel(lead.id, "channel-own-work-refused", "person");
+    const failed = await channel.task(lead.id, "failed");
+    const busy = await channel.send("TEAM-RESULT mode:channel-own-work-busy");
+    const answering = await waitFor("the other message to run", () => channel.activeTurn() ?? undefined);
+    await channel.end("cancel", failed.id);
+    assert.equal(wasStopped(answering), false, "The turn that answers a message goes on.");
+    writeFileSync(`${releaseFile}-own-work-busy`, "");
+    await waitFor("the other message to complete", () => channel.state(busy) === "completed");
+    return { cancelled: channel.state(failed.id), busy: channel.state(busy) };
+  });
+
   await check(
     "an empty turn for a teammate result that a restart gave again after its turn started ends quietly",
     async () => {
@@ -2102,15 +2682,60 @@ try {
     );
     writeFileSync(`${releaseFile}-${mode}`, "");
     await waitFor("the lead to be idle", () => agents.listQueue(lead.id).deliveries.every((d) => ended(d.status)));
-    const steers: string[] = completeLines(readFileSync(`${fakeLog}.steers`, "utf8"))
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
+    const steers: string[] = readJsonLines(`${fakeLog}.steers`);
     assert.equal(steers.length, 1);
     assert.ok(steers[0]?.includes("OpenBot already showed this answer to the user"), JSON.stringify(steers));
     assert.ok(!steers[0]?.includes("give all results together after the last report"), JSON.stringify(steers));
     const turns = fakeTurns().filter((turn) => turn.kind === "report" && turn.mode === mode);
     assert.equal(turns.length, 0, "The steered report starts no turn of its own.");
     return { steers };
+  });
+
+  await check("only an informational task follow-up can end quietly without an answer or action", async () => {
+    const task = agents.listTasks(lead.id).tasks.find((item) => item.title === "REPORT-SILENT mode:report-quiet");
+    assert.ok(task);
+    const followUp = async (text: string, expectsReply?: boolean) => {
+      const since = events.length;
+      const before = fakeTurns().length;
+      await runCauseEffect(
+        agents.sendMessage({
+          agentId: lead.id,
+          text: calls({
+            tool: "message_task",
+            arguments: { taskId: task.id, text, ...(expectsReply === undefined ? {} : { expectsReply }) },
+          }),
+        }),
+      );
+      const turn = await waitFor("the task follow-up to start", () =>
+        fakeTurns()
+          .slice(before)
+          .find((item) => item.kind === "empty" || item.kind === "step-empty" || item.kind === "step-fail"),
+      );
+      const updated = await waitFor("the follow-up to finish", () =>
+        agents.listTasks(lead.id).tasks.find((item) => item.id === task.id && item.state === "idle"),
+      );
+      await waitFor("the lead to finish", () =>
+        agents.listQueue(lead.id).deliveries.every((item) => ended(item.status)),
+      );
+      const announced = events
+        .slice(since)
+        .some((event) => event.type === "thread-turn-completed" && event.turn.turnId === turn.turnId);
+      return { outcome: updated.outcome, error: updated.error, announced };
+    };
+    const quiet = await followUp("EMPTY-TURN", false);
+    assert.deepEqual(quiet, { outcome: "completed", error: null, announced: false });
+    const worked = await followUp("STEP-THEN-EMPTY", false);
+    assert.equal(worked.announced, true);
+    assert.ok(agents.readTask(lead.id, task.id).messages.some((message) => message.text === NO_ANSWER_AFTER_STEPS));
+    const failed = await followUp("STEP-THEN-FAIL", false);
+    assert.equal(failed.outcome, "failed");
+    assert.ok(failed.error?.includes(task.title));
+    assert.ok(failed.error?.includes("The upstream service refused the call."));
+    const required = await followUp("EMPTY-TURN");
+    assert.equal(required.outcome, "failed");
+    assert.ok(required.error?.includes(task.title));
+    assert.ok(required.error?.includes(NO_ANSWER));
+    return { quiet, worked, failed, required };
   });
 
   await check("an empty turn for a task report that a teammate waits for does not end quietly", async () => {
@@ -2138,24 +2763,8 @@ try {
   });
 
   await check("two task reports that wait for the busy lead start one quiet turn", async () => {
-    const mode = "report-batch";
-    const before = new Set(agents.listQueue(lead.id).deliveries.map((delivery) => delivery.id));
-    const waitingReports = () =>
-      agents
-        .listQueue(lead.id)
-        .deliveries.filter(
-          (delivery) =>
-            delivery.sender.kind === "agent" && delivery.sender.agentId === lead.id && !before.has(delivery.id),
-        );
-    const outcome = await taskReportTurn(lead.id, mode, async () => {
-      await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: `ASK-LEAD-TASKS mode:${mode}` }));
-      await waitFor("both task reports to wait for the lead", () => {
-        const reports = waitingReports();
-        return reports.length === 2 && reports.every((delivery) => delivery.status === "queued");
-      });
-      writeFileSync(`${releaseFile}-${mode}`, "");
-    });
-    const reports = waitingReports();
+    const { outcome, reports: leadReports } = await twoTaskReports(lead.id, "report-batch", "queued");
+    const reports = leadReports();
     assert.equal(outcome.turns.length, 1, `One turn reads both reports: ${JSON.stringify(outcome)}`);
     assert.deepEqual(
       reports.map((delivery) => [delivery.status, delivery.turnId]),
@@ -2281,6 +2890,79 @@ try {
     assert.equal(outcome.delivery, "failed", JSON.stringify(outcome));
     assert.ok(outcome.errors.includes(NO_ANSWER), JSON.stringify(outcome));
     return outcome;
+  });
+
+  await check("an informational update at a usage limit sends no report and moves to the backup model", async () => {
+    const order = [PRIMARY, BACKUP].map((model) => ({ provider: "codex" as const, model }));
+    const prepare = async (name: string, automatic: boolean) => {
+      const { id: agentId } = await createAgent(name);
+      await runCauseEffect(agents.updateAgent({ agentId, backupModels: { automatic, order } }));
+      const outcome = await taskReportTurn(agentId, `${name}-task`, () =>
+        runCauseEffect(agents.sendMessage({ agentId, text: `ASK-LEAD-TASK mode:${name}-task` })),
+      );
+      const [task] = agents.listTasks(agentId).tasks;
+      assert.ok(task, JSON.stringify(outcome));
+      const known = new Set(agents.listQueue(agentId).deliveries.map(({ id }) => id));
+      const reports = () =>
+        agents.listQueue(agentId).deliveries.filter(({ id, sender }) => sender.kind === "agent" && !known.has(id))
+          .length;
+      const tell = () =>
+        runCauseEffect(
+          agents.sendMessage({
+            agentId,
+            text: calls({
+              tool: "message_task",
+              arguments: { taskId: task.id, text: "LIMITED-UPDATE", expectsReply: false },
+            }),
+          }),
+        );
+      return { agentId, task, reports, tell };
+    };
+    const held = await prepare("held", false);
+    const moved = await prepare("moved", true);
+    const limitedTurns = () => fakeTurns().filter((turn) => turn.kind === "limited");
+    const endOf = (turnId: string | undefined) =>
+      events.find((event) => event.type === "thread-turn-completed" && event.turn.turnId === turnId);
+    await moved.tell();
+    await waitFor("the update on the backup model", () =>
+      fakeTurns().some((turn) => turn.mode === "limited-update" && turn.model === BACKUP),
+    );
+    await waitFor("the thread to be idle", () =>
+      agents.listTasks(moved.agentId).tasks.every((task) => task.state === "idle" && task.outcome === "completed"),
+    );
+    assert.equal(moved.reports(), 0, "No report of the moved update shows.");
+    const before = limitedTurns().length;
+    await held.tell();
+    const limited = await waitFor("the update at the limit", () => limitedTurns()[before]);
+    await waitFor("the limited turn to end", () => endOf(limited.turnId));
+    await waitFor("the main chat to be idle", () =>
+      agents.listQueue(held.agentId).deliveries.every(({ status }) => ended(status)),
+    );
+    assert.equal(held.reports(), 0, "No report of the held update shows.");
+    return { limitedTurns: limitedTurns().length };
+  });
+
+  await check("in a channel, work that cannot start notifies one time, with the start error (#39644)", async () => {
+    let reported = 0;
+    const count = () => {
+      reported += 1;
+    };
+    agents.on("channelWorkFailed", count);
+    const channel = await stepsInChannel(lead.id, "channel-start-refused", "person");
+    const failed = await channel.task(lead.id, "failed");
+    await waitFor("the start error", () => channel.startErrors() > 0);
+    agents.off("channelWorkFailed", count);
+    const outcome = { startErrors: channel.startErrors(), reported, failedWork: channel.failedWork() ?? null };
+    assert.deepEqual(outcome, { startErrors: 1, reported: 0, failedWork: null }, JSON.stringify(outcome));
+    return { ...outcome, error: failed.error };
+  });
+
+  await check("in a channel, work stops and is marked when the provider does not come back (#6741)", async () => {
+    writeFileSync(codexGoneFile, "");
+    const channel = await stepsInChannel(lead.id, "channel-exit-gone", "person");
+    const stopped = await channel.task(lead.id, "paused");
+    assert.equal(channel.stoppedWork()?.[0]?.agentId, lead.id);
+    return { error: stopped.error };
   });
 
   report.passed = true;

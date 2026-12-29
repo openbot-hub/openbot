@@ -1,10 +1,10 @@
 {
-  "version": "0.96.2",
+  "version": "0.97.0",
   "highlights": [
-    "Update your joined server to 0.96.2 to use the new server features and fixes.",
-    "On a Mac with Mistral agents, sign in to Mistral one more time after the update.",
-    "Make your own app or game in the new App Studio: say what you want, play it, and share it with a link.",
-    "Start a thread in a channel, talk with your voice in a thread, and choose a model for each routine.",
-    "Long chats react faster, and the OpenBot window no longer stops and reloads again and again on some computers."
+    "Update your joined server to 0.97.0, and check that any duplicated \"Ask first\" agent still uses \"Ask first\" under Permissions.",
+    "Switch between multiple OpenBot accounts in the desktop app, and write to an offline joined server while OpenBot holds your messages until it returns.",
+    "Connect Outlook.com, Hotmail, Live, and Microsoft 365 mailboxes in Email, and organize Dashboard cards into tabs with action buttons.",
+    "Make surveys and multiplayer games with room codes in App Studio, and point at any part of an app to change it.",
+    "The desktop app installs updates automatically while you are away and plugged in, starts faster, and uses less CPU and memory."
   ]
 }

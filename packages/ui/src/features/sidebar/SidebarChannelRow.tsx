@@ -10,7 +10,7 @@ import { SidebarAgentThreads } from "./SidebarAgentThreads";
 import { SidebarChannelContextMenu, SidebarDeletedChannelContextMenu } from "./SidebarChannelContextMenu";
 import { SidebarFolderPinMark } from "./SidebarFolderPinItem";
 import { SidebarNameTooltip } from "./SidebarNameTooltip";
-import { sidebarUnreadBadge } from "./sidebar-agent-states";
+import { sidebarChannelBadge } from "./sidebar-agent-states";
 import { sidebarAgentStateLabel, sidebarMessageTime } from "./sidebar-filtering";
 import { useSidebarScope } from "./sidebar-scope";
 
@@ -28,7 +28,7 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
   const { t, format, sourceText } = useText();
   const active = () => props.activeChannelId === rowProps.channel.id;
   const channelWait = () => props.channelWaits?.[rowProps.channel.id];
-  const badgeState = createMemo(() => sidebarUnreadBadge(rowProps.channel.unreadCount, channelWait()));
+  const badgeState = createMemo(() => sidebarChannelBadge(rowProps.channel, channelWait()));
   const wait = () => (rowProps.waiting ? channelWait() : undefined);
   const stateLabel = () => {
     const current = channelWait();
@@ -58,20 +58,22 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
   };
   const preview = () => {
     const waitDetail = wait()?.detail;
-    const text =
+    return (
       (waitDetail && sourceText(waitDetail)) ||
-      (lastMessageText() ?? (previewPending() ? "" : t("sidebar.channel.noMessages")));
-    return rowProps.channel.activeTasks > 0 ? t("sidebar.channel.workingPreview", { preview: text }) : text;
+      (lastMessageText() ?? (previewPending() ? "" : t("sidebar.channel.noMessages")))
+    );
   };
-  const labelPreview = () => (wait()?.detail && rowProps.channel.activeTasks === 0 ? "" : `. ${preview()}`);
+  const spokenPreview = () =>
+    rowProps.channel.activeTasks > 0 ? t("sidebar.channel.workingPreview", { preview: preview() }) : preview();
+  const labelPreview = () => (wait()?.detail && rowProps.channel.activeTasks === 0 ? "" : `. ${spokenPreview()}`);
+  const unreadLabel = () =>
+    rowProps.channel.unreadCount > 0 ? `. ${t("sidebar.channel.unread", { count: rowProps.channel.unreadCount })}` : "";
   const row = (): JSX.Element => (
     <ContextMenu.Root modal={false} onOpenChange={setMenuOpen}>
       <ContextMenu.Trigger
         as="button"
         type="button"
-        ref={(element: HTMLElement) => {
-          setRowElement(element);
-        }}
+        ref={setRowElement}
         class={[
           buttonVariants({ variant: "ghost" }),
           "agent-row channel-row",
@@ -80,7 +82,7 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
             "sidebar-agent-row-dragging": draggedChatId() === rowProps.channel.id,
           },
         ]}
-        aria-label={`${rowProps.channel.name}${title() ? `, ${title()}` : ""}${folderPinLabel()}${labelPreview()}${waitLabel()}`}
+        aria-label={`${rowProps.channel.name}${title() ? `, ${title()}` : ""}${folderPinLabel()}${labelPreview()}${waitLabel()}${unreadLabel()}`}
         aria-pressed={active() ? "true" : "false"}
         data-cuelume-navigate=""
         onClick={(event: MouseEvent) => {
@@ -122,9 +124,6 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
             {preview()}
           </span>
         </span>
-        <Show when={rowProps.channel.unreadCount > 0}>
-          <span class="sr-only">{t("sidebar.channel.unread", { count: rowProps.channel.unreadCount })}</span>
-        </Show>
       </ContextMenu.Trigger>
       <Show
         when={!rowProps.channel.archived}

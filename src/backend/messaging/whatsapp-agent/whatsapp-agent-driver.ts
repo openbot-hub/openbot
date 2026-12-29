@@ -2,13 +2,12 @@ import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { extname } from "node:path";
 import type { MessagingConnectionState } from "@openbot/contracts/ipc";
-import { sourceTranslateFor, type TranslatedLocale } from "@openbot/i18n/source";
-import { Effect, Fiber, Result } from "effect";
+import { sourceTranslateFor, type TranslatedLocale } from "@openbot/i18n/source-languages";
+import { Effect, Fiber, Result, Semaphore } from "effect";
 import type { MessagingAnswerFile } from "../messaging-threads";
 import {
   type ConnectionIdentity,
   type ContextEntry,
-  type HistoryFilter,
   type InboundAction,
   type InboundFile,
   type InboundMessage,
@@ -298,7 +297,7 @@ class WhatsAppAgentAdapter implements MessagingAdapter {
     const skipped: string[] = [];
     let firstId: string | null = null;
     for (const file of files) {
-      const sent = yield* Effect.result(this.#sendFile(target, file, ""));
+      const sent = yield* Effect.result(this.#sendFile(target, file));
       if (Result.isFailure(sent) || sent.success === null) skipped.push(file.name);
       else firstId ??= sent.success;
     }
@@ -329,17 +328,9 @@ class WhatsAppAgentAdapter implements MessagingAdapter {
     _platformChannelId: string,
     _threadKey: string | null,
     limit: number,
-    filter?: HistoryFilter,
   ): Effect.Effect<RecentMessages, MessagingAdapterError> {
     return Effect.sync(() => {
-      const words = (filter?.query ?? "").toLowerCase().split(/\s+/u).filter(Boolean);
-      const messages = this.#state.recent
-        .filter((entry) => !filter?.before || entry.sentAt < filter.before)
-        .filter((entry) => {
-          const text = `${entry.authorName} ${entry.text}`.toLowerCase();
-          return words.every((word) => text.includes(word));
-        })
-        .slice(-limit);
+      const messages = this.#state.recent.slice(-limit);
       return messages.length < limit ? { messages, note: HISTORY_NOTE } : { messages };
     });
   }
@@ -375,7 +366,7 @@ class WhatsAppAgentAdapter implements MessagingAdapter {
 
   readonly #sendText = Effect.fnUntraced(function* (this: WhatsAppAgentAdapter, target: MessageTarget, text: string) {
     const to = yield* this.#recipient(target);
-    const id = yield* this.#api.send(to, { type: "text", text: { body: text || " " } }, null);
+    const id = yield* this.#api.send(to, { type: "text", text: { body: text || " " } });
     this.#rememberOwn(id, text);
     return id;
   });
@@ -384,10 +375,9 @@ class WhatsAppAgentAdapter implements MessagingAdapter {
     this: WhatsAppAgentAdapter,
     target: MessageTarget,
     file: MessagingAnswerFile,
-    caption: string,
   ) {
     const media = yield* this.#uploadFile(target, file);
-    return media ? yield* this.#sendMedia(media, file, caption) : null;
+    return media ? yield* this.#sendMedia(media, file, "") : null;
   });
 
   readonly #uploadFile = Effect.fnUntraced(function* (
@@ -411,7 +401,7 @@ class WhatsAppAgentAdapter implements MessagingAdapter {
     file: MessagingAnswerFile,
     caption: string,
   ) {
-    const id = yield* this.#api.send(media.to, outboundMessage(media.kind, media.mediaId, file.name, caption), null);
+    const id = yield* this.#api.send(media.to, outboundMessage(media.kind, media.mediaId, file.name, caption));
     this.#rememberOwn(id, caption || file.name);
     return id;
   });
@@ -444,6 +434,11 @@ interface WhatsAppAgentTransportOptions {
   workspaceId: string;
 }
 
+interface UnsettledPage {
+  offset: number;
+  messages: number;
+}
+
 class WhatsAppAgentTransport implements MessagingTransport {
   readonly #api: WhatsAppAgentApi;
   readonly #runtime: WhatsAppAgentRuntime;
@@ -452,11 +447,15 @@ class WhatsAppAgentTransport implements MessagingTransport {
   #sink: TransportSink | null = null;
   #fiber: Fiber.Fiber<void> | null = null;
   #reported: MessagingConnectionState | null = null;
+  #unsettled: UnsettledPage[] = [];
+  #savedOffset: number | null;
+  readonly #saving = Semaphore.makeUnsafe(1);
 
   constructor(options: WhatsAppAgentTransportOptions) {
     this.#api = options.api;
     this.#runtime = options.runtime;
     this.#state = options.state;
+    this.#savedOffset = options.state.offset;
     this.#workspaceId = options.workspaceId;
   }
 
@@ -479,6 +478,8 @@ class WhatsAppAgentTransport implements MessagingTransport {
     const fiber = this.#fiber;
     this.#fiber = null;
     if (fiber) yield* Fiber.interrupt(fiber);
+    this.#unsettled = [];
+    yield* this.#saveOffset();
   });
 
   #poll(): Effect.Effect<void> {
@@ -519,23 +520,47 @@ class WhatsAppAgentTransport implements MessagingTransport {
   readonly #receive = Effect.fnUntraced(function* (this: WhatsAppAgentTransport, updates: WhatsAppAgentUpdates) {
     for (const [userId, name] of updates.names) this.#state.names.set(userId, name);
     let ownerChanged = false;
+    const page = { offset: this.#state.offset ?? updates.nextOffset, messages: 0 };
+    this.#unsettled.push(page);
     for (const message of updates.messages) {
       if (message.from !== this.#state.ownerId) {
         this.#state.ownerId = message.from;
         ownerChanged = true;
       }
       const event = this.#event(message);
-      if (event?.type === "message") this.#sink?.message(event.message);
-      else if (event?.type === "action") this.#sink?.action(event.action);
+      if (event?.type === "message" && this.#sink) {
+        page.messages += 1;
+        this.#sink.message(event.message, () => {
+          page.messages -= 1;
+          if (this.#sink) Effect.runFork(this.#saveOffset());
+        });
+      } else if (event?.type === "action") this.#sink?.action(event.action);
     }
-    const offsetChanged = updates.nextOffset !== this.#state.offset;
     this.#state.offset = updates.nextOffset;
-    if (ownerChanged || offsetChanged)
-      yield* this.#runtime.save(this.#workspaceId, {
-        offset: updates.nextOffset,
-        ...(ownerChanged && this.#state.ownerId ? { ownerId: this.#state.ownerId } : {}),
-      });
+    yield* this.#saveOffset(ownerChanged);
   });
+
+  #saveOffset(ownerChanged = false): Effect.Effect<void> {
+    return this.#saving.withPermit(
+      Effect.suspend(() => {
+        this.#unsettled = this.#unsettled.filter((page) => page.messages > 0);
+        const offset = this.#unsettled[0]?.offset ?? this.#state.offset;
+        if (offset === null || (offset === this.#savedOffset && !ownerChanged)) return Effect.void;
+        return this.#runtime
+          .save(this.#workspaceId, {
+            offset,
+            ...(ownerChanged && this.#state.ownerId ? { ownerId: this.#state.ownerId } : {}),
+          })
+          .pipe(
+            Effect.andThen(
+              Effect.sync(() => {
+                this.#savedOffset = offset;
+              }),
+            ),
+          );
+      }),
+    );
+  }
 
   #event(
     message: WhatsAppAgentMessage,
@@ -616,6 +641,7 @@ function inboundFile(type: MediaType, payload: WhatsAppAgentMediaPayload): Inbou
     mimeType,
     size: 0,
     url: payload.id,
+    ...(payload.voice ? { voice: true as const } : {}),
   };
 }
 

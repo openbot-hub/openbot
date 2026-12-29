@@ -16,6 +16,7 @@ import { constants, DatabaseSync, type StatementSync } from "node:sqlite";
 import { Context, Effect, Layer, ManagedRuntime, Result, Schema } from "effect";
 import type {
   AgentDatabaseFailure,
+  AgentDatabaseHostMessage,
   AgentDatabaseHostReady,
   AgentDatabaseLimits,
   AgentDatabaseMode,
@@ -33,12 +34,15 @@ const SCHEMA_VERSION = 1;
 
 const MAX_OPEN_DATABASES = 8;
 
+const MAX_PREPARED_STATEMENTS = 64;
+
 const ALLOWED_VTABLE_MODULES = new Set(["fts5", "fts5vocab", "rtree", "rtreecheck"]);
 
 const MODULE_PRAGMAS = new Set(["data_version", "page_size"]);
 
 const READ_AHEAD_CHUNK_BYTES = 8 * 1024 * 1024;
 const READ_AHEAD_MEMORY_SHARE = 0.8;
+const READ_PROGRESS_INTERVAL_MS = 100;
 
 const SQLITE_BUSY = 5;
 const SQLITE_FULL = 13;
@@ -59,6 +63,7 @@ const DENIED_FUNCTIONS = new Set(["load_extension", "readfile", "writefile", "ed
 interface OpenDatabase {
   database: DatabaseSync;
   lastUsedAt: number;
+  statements: Map<string, StatementSync>;
 }
 
 const open = new Map<string, OpenDatabase>();
@@ -66,6 +71,8 @@ const open = new Map<string, OpenDatabase>();
 let provisioning = false;
 
 let protectedTables = new Set<string>();
+
+let alteredTable: string | null = null;
 
 function authorize(
   action: number,
@@ -79,7 +86,8 @@ function authorize(
     case constants.SQLITE_DETACH:
       return constants.SQLITE_DENY;
     case constants.SQLITE_PRAGMA:
-      return second === null && first !== null && MODULE_PRAGMAS.has(first.toLowerCase())
+      return isAddedColumnCheck(first, second) ||
+        (second === null && first !== null && MODULE_PRAGMAS.has(first.toLowerCase()))
         ? constants.SQLITE_OK
         : constants.SQLITE_DENY;
     case constants.SQLITE_CREATE_VTABLE:
@@ -100,6 +108,7 @@ function authorize(
     case constants.SQLITE_DROP_VTABLE:
       return tableOwnedByAnother(first);
     case constants.SQLITE_ALTER_TABLE:
+      alteredTable = second;
       return tableOwnedByAnother(second);
     case constants.SQLITE_CREATE_INDEX:
     case constants.SQLITE_DROP_INDEX:
@@ -118,6 +127,10 @@ function authorize(
   }
 }
 
+function isAddedColumnCheck(pragma: string | null, table: string | null): boolean {
+  return pragma === "quick_check" && table !== null && table === alteredTable;
+}
+
 function tableOwnedByAnother(table: string | null): number {
   if (provisioning) return constants.SQLITE_OK;
   if (table === null) return constants.SQLITE_OK;
@@ -125,12 +138,12 @@ function tableOwnedByAnother(table: string | null): number {
   return name === METADATA_TABLE || protectedTables.has(name) ? constants.SQLITE_DENY : constants.SQLITE_OK;
 }
 
-function openDatabase(request: AgentDatabaseStatement): DatabaseSync {
+function openDatabase(request: AgentDatabaseStatement): OpenDatabase {
   const key = `${request.mode}:${request.databasePath}`;
   const cached = open.get(key);
   if (cached) {
     cached.lastUsedAt = Date.now();
-    return cached.database;
+    return cached;
   }
   if (!request.provision && !existsSync(request.databasePath)) {
     throw new HostFailure(
@@ -160,8 +173,43 @@ function openDatabase(request: AgentDatabaseStatement): DatabaseSync {
   }
 
   evictOldest();
-  open.set(key, { database, lastUsedAt: Date.now() });
-  return database;
+  const entry: OpenDatabase = { database, lastUsedAt: Date.now(), statements: new Map() };
+  open.set(key, entry);
+  return entry;
+}
+
+function statementCacheKey(request: AgentDatabaseStatement): string {
+  if (request.mode === "read" && !request.provision) return request.sql;
+  const protectedKey =
+    request.protectedTables.length === 0
+      ? ""
+      : request.protectedTables
+          .map((table) => table.toLowerCase())
+          .sort()
+          .join("\0");
+  return `${request.provision ? "1" : "0"}\0${protectedKey}\0${request.sql}`;
+}
+
+function prepareStatement(
+  entry: OpenDatabase,
+  request: AgentDatabaseStatement,
+): { key: string; statement: StatementSync } {
+  const key = statementCacheKey(request);
+  const cached = entry.statements.get(key);
+  if (cached) {
+    entry.statements.delete(key);
+    entry.statements.set(key, cached);
+    return { key, statement: cached };
+  }
+  const statement = entry.database.prepare(request.sql);
+  if (alteredTable === null) {
+    if (entry.statements.size >= MAX_PREPARED_STATEMENTS) {
+      const oldest = entry.statements.keys().next().value;
+      if (oldest !== undefined) entry.statements.delete(oldest);
+    }
+    entry.statements.set(key, statement);
+  }
+  return { key, statement };
 }
 
 function checkSchemaVersion(database: DatabaseSync, mode: AgentDatabaseMode): void {
@@ -342,14 +390,29 @@ function redactFailure(failure: AgentDatabaseFailure, databasePath: string): Age
   return { ...failure, message: failure.message.replaceAll(databasePath, basename(databasePath)) };
 }
 
+function memoryForFileCache(): number {
+  const available = process.platform === "darwin" ? process.availableMemory() : freemem();
+  return Math.min(available, process.constrainedMemory() || Number.POSITIVE_INFINITY);
+}
+
 function loadFileIntoSystemCache(path: string): void {
   try {
     const file = openSync(path, "r");
     try {
-      const memory = Math.min(freemem(), process.constrainedMemory() || Number.POSITIVE_INFINITY);
-      if (fstatSync(file).size > memory * READ_AHEAD_MEMORY_SHARE) return;
+      const totalBytes = fstatSync(file).size;
+      if (totalBytes > memoryForFileCache() * READ_AHEAD_MEMORY_SHARE) return;
       const chunk = Buffer.allocUnsafe(READ_AHEAD_CHUNK_BYTES);
-      while (readSync(file, chunk, 0, chunk.length, null) > 0);
+      let readBytes = 0;
+      let reportedAt = Number.NEGATIVE_INFINITY;
+      for (;;) {
+        const chunkBytes = readSync(file, chunk, 0, chunk.length, null);
+        if (chunkBytes === 0) break;
+        readBytes = Math.min(readBytes + chunkBytes, totalBytes);
+        if (performance.now() - reportedAt < READ_PROGRESS_INTERVAL_MS) continue;
+        reportedAt = performance.now();
+        send({ kind: "read-progress", readBytes, totalBytes });
+      }
+      send({ kind: "read-progress", readBytes: totalBytes, totalBytes });
     } finally {
       closeSync(file);
     }
@@ -469,7 +532,7 @@ function databaseCall<A>(request: AgentDatabaseStatement, operation: () => A): E
 function rollBackHotJournal(request: AgentDatabaseStatement): Effect.Effect<void, HostFailure> {
   return databaseCall(request, () => {
     openDatabase({ ...request, mode: "write" })
-      .prepare("SELECT 1 FROM sqlite_master LIMIT 1")
+      .database.prepare("SELECT 1 FROM sqlite_master LIMIT 1")
       .get();
   });
 }
@@ -532,6 +595,10 @@ class AgentDatabaseHost extends Context.Service<
           yield* Effect.sync(() => closePath(request.databasePath));
           return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null };
         }
+        if (request.kind === "read-ahead") {
+          yield* Effect.sync(() => loadFileIntoSystemCache(request.databasePath));
+          return { columns: [], rows: [], truncated: false, changes: 0, lastInsertRowid: null };
+        }
         if (request.kind === "integrity-check")
           return yield* checkDatabase(request.databasePath, ["quick_check"], quickCheckProblems);
         if (request.kind === "index-check")
@@ -543,13 +610,18 @@ class AgentDatabaseHost extends Context.Service<
           }),
           () => {
             const run = Effect.gen(function* () {
-              const database = yield* databaseCall(request, () => openDatabase(request));
-              const statement = yield* databaseCall(request, () => database.prepare(request.sql));
-              return yield* databaseCall(request, () =>
-                request.mode === "read"
-                  ? readRows(statement, request.parameters, request.limits)
-                  : runStatement(statement, request.parameters),
-              );
+              const entry = yield* databaseCall(request, () => openDatabase(request));
+              const { key, statement } = yield* databaseCall(request, () => prepareStatement(entry, request));
+              return yield* databaseCall(request, () => {
+                try {
+                  return request.mode === "read"
+                    ? readRows(statement, request.parameters, request.limits)
+                    : runStatement(statement, request.parameters);
+                } catch (error) {
+                  entry.statements.delete(key);
+                  throw error;
+                }
+              });
             });
             return run.pipe(
               Effect.catchIf(lostFileAccess, (failure) => reopenAfterLostFileAccess(request, failure, run)),
@@ -570,6 +642,7 @@ class AgentDatabaseHost extends Context.Service<
             Effect.sync(() => {
               provisioning = false;
               protectedTables = new Set();
+              alteredTable = null;
             }),
         );
       });
@@ -599,9 +672,14 @@ function isParentPort(value: unknown): value is ParentPort {
 
 const parentPort: ParentPort | undefined = isParentPort(process.parentPort) ? process.parentPort : undefined;
 
-function accept(value: unknown, respond: (response: AgentDatabaseResponse) => void): void {
+function send(message: AgentDatabaseHostMessage): void {
+  if (parentPort) parentPort.postMessage(message);
+  else process.stdout.write(`${JSON.stringify(message)}\n`);
+}
+
+function accept(value: unknown): void {
   if (!isRequest(value)) return;
-  respond(handle(value));
+  send(handle(value));
 }
 
 function isRequest(value: unknown): value is AgentDatabaseRequest {
@@ -615,9 +693,9 @@ function closeEverything(): void {
 const READY: AgentDatabaseHostReady = { kind: "ready" };
 
 if (parentPort) {
-  parentPort.on("message", (message) => accept(message.data, (response) => parentPort.postMessage(response)));
+  parentPort.on("message", (message) => accept(message.data));
   parentPort.start();
-  parentPort.postMessage(READY);
+  send(READY);
 } else {
   const lines = createInterface({ input: process.stdin });
   lines.on("line", (line) => {
@@ -628,11 +706,11 @@ if (parentPort) {
     } catch {
       return;
     }
-    accept(parsed, (response) => process.stdout.write(`${JSON.stringify(response)}\n`));
+    accept(parsed);
   });
   lines.on("close", () => {
     Effect.runSync(runtime.disposeEffect);
     process.exit(0);
   });
-  process.stdout.write(`${JSON.stringify(READY)}\n`);
+  send(READY);
 }
