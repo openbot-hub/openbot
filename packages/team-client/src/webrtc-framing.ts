@@ -80,6 +80,71 @@ export function encodeTeamWebRtcPayload(
   return frames;
 }
 
+export type PreparedTeamWebRtcPayload =
+  | { readonly kind: "raw-text"; readonly text: string; readonly maxUtf8Bytes: number; readonly bytes?: Uint8Array }
+  | {
+      readonly kind: "framed";
+      readonly type: number;
+      readonly messageId: number;
+      readonly bytes: Uint8Array;
+      readonly maximumChunkBytes: number;
+    };
+
+export function prepareTeamWebRtcPayload(
+  data: string | ArrayBuffer,
+  maximumMessageSize: number,
+  messageId = allocateMessageId(),
+  options: TeamWebRtcEncodeOptions = {},
+): PreparedTeamWebRtcPayload {
+  const maximumFrameBytes = normalizedMaximumMessageSize(maximumMessageSize);
+  if (isString(data)) {
+    const maxUtf8Bytes = data.length * 3;
+    if (maxUtf8Bytes <= maximumFrameBytes && (options.deflate !== true || maxUtf8Bytes < FRAME_DEFLATE_MIN_BYTES)) {
+      return { kind: "raw-text", text: data, maxUtf8Bytes };
+    }
+    const plain = textEncoder.encode(data);
+    if (plain.byteLength > TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES) {
+      throw new Error("The WebRTC payload is larger than the protocol limit.");
+    }
+    const compressed = options.deflate === true ? smallerDeflatedText(plain) : null;
+    if (!compressed && plain.byteLength <= maximumFrameBytes) {
+      return { kind: "raw-text", text: data, maxUtf8Bytes: plain.byteLength, bytes: plain };
+    }
+    const maximumChunkBytes = maximumFrameBytes - FRAME_HEADER_BYTES;
+    if (maximumChunkBytes <= 0) throw new Error("The negotiated WebRTC message size is too small.");
+    return {
+      kind: "framed",
+      type: compressed ? FRAME_TYPE_DEFLATE_JSON : FRAME_TYPE_TEXT,
+      messageId,
+      bytes: compressed ?? plain,
+      maximumChunkBytes,
+    };
+  }
+  const bytes = new Uint8Array(data);
+  if (bytes.byteLength > TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES) {
+    throw new Error("The WebRTC payload is larger than the protocol limit.");
+  }
+  const maximumChunkBytes = maximumFrameBytes - FRAME_HEADER_BYTES;
+  if (maximumChunkBytes <= 0) throw new Error("The negotiated WebRTC message size is too small.");
+  return { kind: "framed", type: FRAME_TYPE_BINARY, messageId, bytes, maximumChunkBytes };
+}
+
+export function writeTeamWebRtcFrameHeader(
+  target: Uint8Array,
+  view: DataView,
+  byteOffset: number,
+  messageId: number,
+  totalBytes: number,
+  offset: number,
+  type: number,
+): void {
+  view.setUint32(byteOffset, FRAME_MAGIC);
+  view.setUint32(byteOffset + 4, messageId);
+  view.setUint32(byteOffset + 8, totalBytes);
+  view.setUint32(byteOffset + 12, offset);
+  target[byteOffset + 16] = type;
+}
+
 export function readWholeBinaryFrame(start: Uint8Array, packetBytes: number): Uint8Array | null {
   const view = new DataView(start.buffer, start.byteOffset, start.byteLength);
   const whole =
@@ -95,9 +160,9 @@ export class TeamWebRtcPayloadDecoder {
   readonly #assemblies = new Map<number, Assembly>();
   #bufferedBytes = 0;
 
-  push(data: string | ArrayBuffer, now = Date.now()): string | ArrayBuffer | undefined {
+  push(data: string | ArrayBuffer | Uint8Array, now = Date.now()): string | ArrayBuffer | undefined {
     if (isString(data)) return data;
-    const frame = new Uint8Array(data);
+    const frame = data instanceof Uint8Array ? data : new Uint8Array(data);
     if (frame.byteLength < FRAME_HEADER_BYTES) throw new Error("The WebRTC payload frame is invalid.");
     const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
     if (view.getUint32(0) !== FRAME_MAGIC) throw new Error("The WebRTC payload frame is invalid.");
@@ -120,10 +185,9 @@ export class TeamWebRtcPayloadDecoder {
       if (this.#assemblies.has(messageId)) this.#delete(messageId);
       if (type === FRAME_TYPE_TEXT) return decodeUtf8Strict(chunk);
       if (type === FRAME_TYPE_DEFLATE_JSON) return decodeUtf8Strict(inflateTeamFrame(chunk));
-      return frame.buffer.slice(
-        frame.byteOffset + FRAME_HEADER_BYTES,
-        frame.byteOffset + FRAME_HEADER_BYTES + totalBytes,
-      );
+      return frame.buffer instanceof ArrayBuffer
+        ? frame.buffer.slice(frame.byteOffset + FRAME_HEADER_BYTES, frame.byteOffset + FRAME_HEADER_BYTES + totalBytes)
+        : Uint8Array.from(chunk).buffer;
     }
     let assembly = this.#assemblies.get(messageId);
     if (offset === 0) {
