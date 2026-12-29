@@ -172,7 +172,7 @@ export interface DashboardCardPatch {
   title?: string;
   body?: DashboardCardBody;
   request?: string;
-  buttons?: DashboardCardButton[] | null;
+  buttons?: DashboardCardButton[];
   refresh?: DashboardRefreshPlan | null;
 }
 
@@ -469,7 +469,7 @@ function cleanRequest(request: string | undefined): string | undefined {
   return trimmed.length > DASHBOARD_LIMITS.request ? trimmed.slice(0, DASHBOARD_LIMITS.request) : trimmed;
 }
 
-function cleanButtons(buttons: readonly DashboardCardButton[] | null | undefined): DashboardCardButton[] | undefined {
+function cleanButtons(buttons: readonly DashboardCardButton[] | undefined): DashboardCardButton[] | undefined {
   if (!buttons || buttons.length === 0) return undefined;
   if (buttons.length > DASHBOARD_LIMITS.buttons) refuse("content");
   const cleaned = buttons.map(

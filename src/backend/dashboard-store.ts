@@ -77,7 +77,7 @@ function apply(current: DashboardSnapshot, change: DashboardChange): DashboardSn
   }
 }
 
-function storedVersion({ cards }: DashboardSnapshot): number {
+function storedVersion({ cards }: DashboardSnapshot) {
   if (cards.some(({ buttons }) => buttons !== undefined)) return STORED_VERSION;
   if (cards.some(({ body }) => body.kind === "stat" && body.sparkline)) return SPARKLINE_VERSION;
   return dashboardSnapshotUsesNumberForms({ revision: 0, cards }) ? NUMBER_FORMS_VERSION : PLAIN_NUMBERS_VERSION;

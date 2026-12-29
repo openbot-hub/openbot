@@ -121,7 +121,10 @@ export function DashboardCardMessagePopover(props: {
     props.message.setSending(true);
     const sent = await props.onSend(props.message.agentId(), parts.join("\n\n")).catch(() => false);
     props.message.setSending(false);
-    if (!sent) return;
+    if (!sent) {
+      props.message.setOpened(true);
+      return;
+    }
     props.message.markSent(draft);
     props.message.setOpened(false);
     draft.anchor.focus({ preventScroll: true });

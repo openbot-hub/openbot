@@ -499,7 +499,7 @@ async function run(workspace: string) {
     )?.buttons;
   assert.deepEqual(await joinedButtons(DASHBOARD_BUTTONS_CAPABILITY), buttons);
   assert.equal(await joinedButtons(), undefined);
-  await call({ action: "update", cardId: revenue.id, buttons: null });
+  await call({ action: "update", cardId: revenue.id, buttons: [] });
   assert.equal(await joinedButtons(DASHBOARD_BUTTONS_CAPABILITY), undefined);
   await call({ action: "update", cardId: revenue.id, refresh: null });
   const refresh = await refreshCard(service, agent.id, revenue.id, workspace);

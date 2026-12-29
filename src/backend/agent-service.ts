@@ -975,9 +975,9 @@ function serverRecapPersonKey(person: ServerRecapPerson): string {
 }
 
 const STOP_TURN_END_WAIT_MS = 2_000;
-const CODEX_SESSION_IDLE_RELEASE_MS = 5 * 60_000;
+const CODEX_SESSION_IDLE_RELEASE_MS = 15 * 60_000;
 const CODEX_RETIRED_APP_RELEASE_MS = 15_000;
-const CODEX_IDLE_SESSION_LIMIT = 1;
+const CODEX_IDLE_SESSION_LIMIT = 4;
 
 export type AgentUpdate = UpdateAgentInput & {
   ownBrowserSession?: boolean;
@@ -4988,8 +4988,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#mcp.setEnabled(input).pipe(toLifecycleFailed("setMcpServerEnabled"));
   }
 
-  refreshAllAgentRuntimes(timing: RuntimeRefreshTiming): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#threads.refreshAllAgentRuntimes(timing).pipe(Effect.ensuring(this.#retireMcpServers()));
+  refreshAllAgentRuntimes(
+    timing: RuntimeRefreshTiming,
+    affected?: (agentId: string) => boolean,
+  ): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.#threads.refreshAllAgentRuntimes(timing, affected).pipe(Effect.ensuring(this.#retireMcpServers()));
   }
 
   refreshAfterToolRuntimeReady(): Effect.Effect<void, AgentLifecycleFailed> {
@@ -5117,10 +5120,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     before: McpServerAccess["agents"],
     timing: RuntimeRefreshTiming,
   ) {
+    if (!this.#githubConnector?.mcpServer()) return;
     const marks = this.#threads.threadRuntimeMarks(
       (agentId) => before?.includes(agentId) === false && !this.#withholdsGitHub(agentId),
     );
-    yield* this.refreshAllAgentRuntimes(timing);
+    yield* this.refreshAllAgentRuntimes(
+      timing,
+      (agentId) => (before === null || before.includes(agentId)) !== !this.#withholdsGitHub(agentId),
+    );
     this.#markThreadsWithoutGitHub(marks);
   }).bind(this);
 

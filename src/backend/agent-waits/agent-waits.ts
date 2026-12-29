@@ -22,7 +22,7 @@ const waitOwnerSchema = z
   .trim()
   .min(1)
   .max(INPUT_LIMITS.identifier)
-  .describe("Stable id from list_agents. Omit it for your own waits.");
+  .describe("Id from list_agents. Omit for your own.");
 
 export const awaitEventToolSchema = z.strictObject({
   note: z.string().trim().min(1).max(INPUT_LIMITS.agentWaitNote),

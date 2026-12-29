@@ -97,7 +97,6 @@ export const dashboardToolSchema = z.strictObject({
       }),
     )
     .max(DASHBOARD_LIMITS.buttons)
-    .nullable()
     .optional(),
   refresh: z
     .strictObject({
@@ -339,7 +338,7 @@ function changeFor(
             ...(args.title === undefined ? {} : { title: args.title }),
             ...(body ? { body: body.body } : {}),
             ...(args.request === undefined ? {} : { request: args.request }),
-            ...(args.buttons === undefined ? {} : { buttons: args.buttons && buttonsFrom(args.buttons) }),
+            ...(args.buttons === undefined ? {} : { buttons: buttonsFrom(args.buttons) }),
             ...(args.refresh === undefined ? {} : { refresh: args.refresh }),
           },
         },

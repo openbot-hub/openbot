@@ -966,8 +966,8 @@ On macOS, drivers 0.52.9 to 0.84.1 keep no screenshot frame after a read that en
 Pro. Every pixel action on that window is then refused as `window_never_read`, also in the
 foreground, and a new full read does the same again (#14480, upstream trycua/cua#6755). A
 screenshot-only read (`include_accessibility_tree: false`, `include_screenshot: true`) has no
-accessibility result to fail, so the driver keeps its frame. The macOS agent instructions, and the turn
-note for a shared Mac, name that read (`MACOS_UNRESOLVED_WINDOW_RULE`). When a driver release with
+accessibility result to fail, so the driver keeps its frame. `MACOS_COMPUTER_USE_TURN_NOTE`
+(`src/backend/agent/client-computer-tools.ts`) names that read for a shared Mac. When a driver release with
 trycua/cua#8117 is pinned, the rule can go.
 
 Drivers 0.52.9 to 0.84.1 read an empty `screenshot_out_file` as a file path: `get_window_state` then takes a
@@ -1054,9 +1054,9 @@ When the target window was not in front, the driver only borrows the focus for a
 (#43512, drivers 0.84.1 and 0.87.0, not 0.78.0). It ends that focus after 250 ms without input,
 or after 2 s in total, and refuses the next input with `input interrupted: borrowed focus expired`. But
 `delay_ms` can be up to 2000, so a list with a longer wait stops after its first step. A window that is
-already in front has no such limit. `WINDOWS_FRONT_TIME_RULE` (`src/backend/agent/client-computer-tools.ts`)
-tells agents both limits, on this computer and on a shared Windows computer: short lists with short waits, or
-`bring_to_front` first. After a stop, `withStoppedInputLead` puts text before the driver message on every
+already in front has no such limit. `WINDOWS_COMPUTER_USE_TURN_NOTE` (`src/backend/agent/client-computer-tools.ts`)
+tells agents the limits on a shared Windows computer: short foreground `run_steps` lists with short waits
+(`<=5`, `delay_ms <=100`), or `bring_to_front` first. After a stop, `withStoppedInputLead` puts text before the driver message on every
 platform: do not run the list again, read the window, then call `bring_to_front` and send only what is
 missing. The failed step can be partly done, because the 2 s limit also applies while the driver types. Other
 `input interrupted` reasons, such as a user who changed the window, keep the driver message. OpenBot does not

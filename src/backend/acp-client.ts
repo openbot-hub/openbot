@@ -734,7 +734,7 @@ export interface AcpHistoryPersistence {
   ) => Effect.Effect<void, ProviderClientOperationError>;
 }
 
-const ACP_SESSION_IDLE_RELEASE_MS = 5 * 60_000;
+const ACP_SESSION_IDLE_RELEASE_MS = 15 * 60_000;
 
 export const ACP_SESSION_PROCESS_START_TIMEOUT_MS = 180_000;
 
@@ -744,7 +744,7 @@ const COMPACT_COMMAND = "/compact";
 
 const ACP_COMPACTION_CONTEXT_RATIO = 0.6;
 
-const ACP_IDLE_SESSION_LIMIT = 1;
+const ACP_IDLE_SESSION_LIMIT = 4;
 
 const ACP_IDLE_COMPUTER_USE_PROCESS_LIMIT = 3;
 
@@ -1772,14 +1772,19 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     sessionId: string,
     resumes = false,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
+    const released = resumes ? this.#threads.released(sessionId) : undefined;
+    const thread = this.#threads.get(sessionId);
+    if (resumes) {
+      if (thread) this.#keepStoppedPrompts(thread);
+      else if (released) this.#keepPrompts(sessionId, released);
+    }
     this.#threads.forget(sessionId);
-    this.#turnContext.forget(sessionId);
-    stoppedSessionPrompts.delete(this.#stoppedPromptsKey(sessionId));
     if (!resumes) {
+      this.#turnContext.forget(sessionId);
+      stoppedSessionPrompts.delete(this.#stoppedPromptsKey(sessionId));
       this.#answeredModels.delete(sessionId);
       stoppedUnsentPrompts.delete(sessionId);
     }
-    const thread = this.#threads.get(sessionId);
     if (thread) {
       this.#showCommandWait(thread, false);
       yield* this.#threads.close(thread).pipe(toProviderClientOperationError);
@@ -2351,6 +2356,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           yield* turn.steerLock.withPermit(
             this.#steerByPrompt(thread, turn, blocks, isRecord(params) && params.steerDuringCommand === true),
           );
+        if (isRecord(params) && Array.isArray(params.input)) this.#turnContext.noteSteer(threadId, params.input);
         turn.lastActivityAt = Date.now();
         turn.modelRetries = 0;
         return yield* providerSync(() => decoder({ turnId: turn.id }));
@@ -4204,7 +4210,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const command = first?.type === "text" && isSlashCommand(first.text);
     const sendInstructions =
       !command &&
-      thread.developerInstructions &&
+      Boolean(thread.developerInstructions) &&
       (thread.instructionsSent !== thread.developerInstructions ||
         (thread.contextUsed === null && thread.promptsSinceInstructions > ACP_INSTRUCTIONS_REFRESH_PROMPTS));
     if (sendInstructions) this.#turnContext.resend(thread.id);

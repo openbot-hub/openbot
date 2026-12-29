@@ -128,7 +128,7 @@ for (const [step, buttons] of [
   const refused = await call(step, { action: "update", cardId: buttonedId, buttons: [...buttons] });
   assert.equal(refused.success, false);
 }
-await call("remove the buttons", { action: "update", cardId: buttonedId, buttons: null });
+await call("remove the buttons", { action: "update", cardId: buttonedId, buttons: [] });
 assert.equal(card(buttonedId).buttons, undefined);
 assert.equal(storedVersion(join(userData, DASHBOARD_FILE)), 1);
 await call("remove the card with buttons", { action: "remove", cardId: buttonedId });
