@@ -3532,7 +3532,10 @@ come from other people. Each client keeps the newest backdrop message that is ne
 `custom-backdrops.ts`, selects it, and shows a notice with Undo. The mark moves to that message, so
 the history of a chat never changes the backdrop again. The desktop reads backdrop messages from the
 chat events of every agent; the web client reads only the open chat. The page plays in the locked
-frame of a custom backdrop and gets no input.
+frame of a custom backdrop and gets no input. A layer in the window color covers 70% of a page
+backdrop, so the text and buttons of a web page do not show through the app. In the Light theme a
+page from `set_backdrop` (`isAgentBackdropScene`) gets 35%, as pictures do, because it draws no text
+or controls and a light scene is not visible under 70%.
 
 The optional `bubbles` argument (`yours`, `agents`: `#rrggbb`) goes in the page as
 `<meta name="openbot-bubbles" content="yours=#…; agents=#…">` (`withChatBackdropBubbles`), so each

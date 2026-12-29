@@ -1,4 +1,4 @@
 ### Fixed
 
-- In the Light theme, a page backdrop that an agent sets shows behind the window again. Since 0.89.0
-  a light page was almost the same color as the plain window. The Dark theme does not change.
+- In the Light theme, a backdrop scene that an agent sets shows behind the window again. Since 0.83.0
+  a light scene was almost the same color as the plain window. The Dark theme does not change.

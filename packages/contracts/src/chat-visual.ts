@@ -132,6 +132,10 @@ function isRequesterId(value: string): boolean {
   return isIdentifier(value) && REQUESTER_ID_PATTERN.test(value);
 }
 
+export function isAgentBackdropScene(html: string): boolean {
+  return new RegExp(REQUESTERS_META_SOURCE, "iu").test(html);
+}
+
 export function chatBackdropRequesters(html: string): string[] {
   const tag = new RegExp(REQUESTERS_META_SOURCE, "iu").exec(html)?.[0];
   const content = tag ? META_CONTENT_PATTERN.exec(tag) : null;
