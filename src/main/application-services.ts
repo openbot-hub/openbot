@@ -738,6 +738,7 @@ import {
   removeLegacyWhisperCache,
   VoiceOperationError,
 } from "./voice-model-service";
+import { LocalVoiceNoteReader } from "./voice-note-reader";
 import { VoicePreferenceStore } from "./voice-preference-store";
 import { createVoiceServerPreferenceStore, VoiceServerService } from "./voice-server-service";
 import { VoiceSpeechService } from "./voice-speech-service";
@@ -1200,6 +1201,7 @@ interface MessagingServicesContext {
   repairHost: (refused: boolean) => Effect.Effect<boolean>;
   webhookRoutesMissing: () => void;
   openLink: (url: string) => Promise<void>;
+  voiceReady: Promise<VoiceTranscriptionService>;
 }
 
 function voiceModelDirectory(name: string, developmentName = name): string {
@@ -1232,6 +1234,7 @@ async function createMessagingServices({
   repairHost,
   webhookRoutesMissing,
   openLink,
+  voiceReady,
 }: MessagingServicesContext): Promise<{ messaging: MessagingService; signalIngress: SignalIngress }> {
   const messagingCredentials = new MessagingCredentialStore(
     join(workspaceData, MESSAGING_CREDENTIAL_FILE),
@@ -1304,6 +1307,7 @@ async function createMessagingServices({
     },
     whatsappAgent,
     telegramFiles,
+    voiceNotes: new LocalVoiceNoteReader(() => voiceReady),
     sidebar: sidebarLayout,
     slackApp: {
       authorize: (input) =>
@@ -4155,6 +4159,7 @@ export async function createApplicationServices({
     held: githubRouteHeldFile(join(workspaceData, GITHUB_ROUTE_HELD_FILE)),
   });
   const localKeys = new LocalServerKeys((line) => process.stdout.write(line));
+  const voiceReady = Promise.withResolvers<VoiceTranscriptionService>();
   const { messaging, signalIngress } = await createMessagingServices({
     language,
     workspaceData,
@@ -4169,6 +4174,7 @@ export async function createApplicationServices({
     repairHost: (refused) => repairIngressHost(refused),
     webhookRoutesMissing: () => registerWebhookRoutes(),
     openLink,
+    voiceReady: voiceReady.promise,
   });
   githubConnector.onAgentAccessChanged(() => {
     service.followUps.reconcile();
@@ -6274,6 +6280,7 @@ export async function createApplicationServices({
     openStreamSocket: openScribeSocket,
     modelFetch: voiceModelFetch,
   });
+  voiceReady.resolve(voice);
   const hostVoiceModel = new HostVoiceModelService(voice);
   if (app.isPackaged) {
     void Effect.runPromise(removeLegacyWhisperCache(join(app.getPath("userData"), "runtimes", "whisper"))).catch(

@@ -53,7 +53,7 @@ const MAX_DESCRIPTION_LENGTH = 4_000;
 const MAX_REASON_LENGTH = 300;
 const SAMPLE_RATE = VOICE_AUDIO_LIMITS.sampleRate;
 
-const DECODER_SCRIPT = `window.openbotVideo = {
+export const DECODER_SCRIPT = `window.openbotVideo = {
   async frames(url, count, knownDuration, longSide) {
     const response = await fetch(url);
     if (!response.ok) throw new Error("The video file did not load.");

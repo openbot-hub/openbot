@@ -37,6 +37,7 @@ export interface InboundFile {
   url: string;
   path?: string;
   note?: string;
+  voice?: true;
 }
 
 export const CANCEL_TEXT = /^(cancel|stop)$/i;

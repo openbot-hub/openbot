@@ -126,6 +126,7 @@ import { SLACK_LIMIT_CODES, SLACK_SIDE_ERRORS, SlackApiError, SlackWebApi } from
 import { type TelegramAppPort, telegramLinkUrl } from "./telegram/telegram-connect";
 import { telegramOrchestratorMemories, telegramOrchestratorProfile } from "./telegram/telegram-orchestrator";
 import { parseTelegramUpdate, telegramLink, telegramMigration, telegramRemoval } from "./telegram/telegram-updates";
+import { unreadableVoiceNoteLine, type VoiceNoteReader, VoiceNoteUnreadable, voiceNoteLine } from "./voice-notes";
 import type { WhatsAppConnect } from "./whatsapp/whatsapp-connect";
 import {
   pendingWhatsAppFailure,
@@ -195,6 +196,7 @@ export interface MessagingServiceOptions {
   whatsappLoader?: () => Promise<LazyWhatsAppBundle>;
   whatsappAgent?: WhatsAppAgentRuntime;
   telegramFiles?: SavedMessagingFiles;
+  voiceNotes?: VoiceNoteReader;
   sidebar: Pick<SidebarLayoutStore, "getSnapshot" | "mutate" | "removeAgent">;
   statusPath?: string;
 }
@@ -240,6 +242,7 @@ const RECEIVE_NAME_DEADLINE_MS = 5_000;
 const RECEIVE_CONTEXT_DEADLINE_MS = 5_000;
 const FILE_LINKS_DEADLINE_MS = 60_000;
 const DOWNLOAD_DEADLINE_MS = 15 * 60_000;
+const EARLIER_VOICE_NOTE_WAIT = "3 minutes";
 const MENTION_MARKERS = /[\uE000-\uE001]/g;
 const RESULT_REPORT = /^\s*[*_]*Status:?[*_]*:?\s*(?:done|partial|blocked)\b/i;
 const PROVIDER_WARNING_LINE = /^\s*⚠/;
@@ -284,6 +287,9 @@ export class MessagingService {
   #whatsappLoadFailed = false;
   readonly #whatsappAgent: WhatsAppAgentRuntime | null;
   readonly #telegramFiles: SavedMessagingFiles | null;
+  readonly #voiceNotes: VoiceNoteReader | null;
+  readonly #voiceNoteTurns = new Map<string, Deferred.Deferred<void>>();
+  #voiceNotesStopped = Deferred.makeUnsafe<void>();
   readonly #sidebar: Pick<SidebarLayoutStore, "getSnapshot" | "mutate" | "removeAgent">;
   #started = false;
   #stopped = false;
@@ -314,6 +320,7 @@ export class MessagingService {
         : null);
     this.#whatsappAgent = options.whatsappAgent ?? null;
     this.#telegramFiles = options.telegramFiles ?? null;
+    this.#voiceNotes = options.voiceNotes ?? null;
     if (this.#whatsappAgent) this.#whatsappAgent.locale = this.#locale;
     this.#whatsappAgent?.setSave((workspaceId, patch) => this.#saveWhatsAppAgent(workspaceId, patch));
     this.#sidebar = options.sidebar;
@@ -330,6 +337,7 @@ export class MessagingService {
     this.#stopped = false;
     this.#whatsappLoadFailed = false;
     this.#scope = Scope.makeUnsafe();
+    this.#voiceNotesStopped = Deferred.makeUnsafe<void>();
     yield* Effect.forkIn(
       Effect.sync(() => this.#pruneHistory()).pipe(Effect.repeat(Schedule.spaced(HISTORY_PRUNE_INTERVAL))),
       this.#scope,
@@ -401,6 +409,7 @@ export class MessagingService {
   ): Effect.fn.Return<void, MessagingOperationFailed> {
     this.#started = false;
     this.#stopped = true;
+    Deferred.doneUnsafe(this.#voiceNotesStopped, Effect.void);
     this.#connectionsStarted = false;
     for (const unsubscribe of this.#unsubscribe.splice(0)) unsubscribe();
     for (const waiters of [...this.#transportWaiters.values()]) for (const ready of [...waiters]) ready();
@@ -1524,7 +1533,7 @@ export class MessagingService {
             : this.#setState(live, state),
         );
       },
-      message: (message) => this.#dispatch(Effect.scoped(this.#receive(live, message))),
+      message: (message) => this.#dispatch(this.#afterVoiceNotes(live, message)),
       action: (action) => this.#dispatch(this.#action(live, action)),
       renamed: (workspaceName) => this.#dispatch(this.#renamed(live, workspaceName)),
       placeCreated: (platformChannelId) => {
@@ -1865,7 +1874,7 @@ export class MessagingService {
                 (entry.files ?? []).map((file) => ({ file, label: `${entry.authorName}: ${file.name}` })),
               ),
           ];
-          const { paths, skipped } = yield* this.#download(
+          const { paths, saved, skipped } = yield* this.#download(
             adapter,
             [...message.files, ...earlierFiles.map((item) => item.file)],
             staging,
@@ -1876,7 +1885,9 @@ export class MessagingService {
             const reason = skipped.get(file);
             return reason ? [`${file.name} (${reason})`] : [];
           });
+          const voiceLines = yield* this.#voiceNoteLines(saved);
           const notes = [
+            ...voiceLines,
             given.length ? `(Files of earlier messages, given with this one: ${given.join(", ")})` : "",
             notGiven.length ? `(Files of earlier messages that were not given: ${notGiven.join(", ")})` : "",
             missing.length ? `(Files that did not arrive: ${missing.join(", ")})` : "",
@@ -2119,6 +2130,7 @@ export class MessagingService {
     reserved: MessagingFileBudget = { files: 0, bytes: 0 },
   ) {
     const paths: string[] = [];
+    const saved = new Map<InboundFile, string>();
     const skipped = new Map<InboundFile, string>();
     const deadline = Date.now() + DOWNLOAD_DEADLINE_MS;
     let total = reserved.bytes;
@@ -2158,10 +2170,52 @@ export class MessagingService {
       } else {
         total += file.size;
         paths.push(downloaded.success);
+        saved.set(file, downloaded.success);
       }
     }
-    return { paths, skipped };
+    return { paths, saved, skipped };
   });
+
+  #voiceNoteLines(saved: ReadonlyMap<InboundFile, string>): Effect.Effect<string[]> {
+    const reader = this.#voiceNotes;
+    if (!reader) return Effect.succeed([]);
+    const stopped = Deferred.await(this.#voiceNotesStopped).pipe(
+      Effect.andThen(Effect.fail(new VoiceNoteUnreadable({ reason: "stopped" }))),
+    );
+    return Effect.forEach(
+      [...saved].filter(([file]) => file.voice),
+      ([file, path]) =>
+        Effect.raceFirst(Effect.interruptible(reader.read(path)), Effect.interruptible(stopped)).pipe(
+          Effect.map((note) => voiceNoteLine(file.name, note)),
+          Effect.catch((error) => Effect.succeed(unreadableVoiceNoteLine(file.name, error))),
+        ),
+      { concurrency: "unbounded" },
+    );
+  }
+
+  #afterVoiceNotes(live: LiveConnection, message: InboundMessage): Effect.Effect<void, MessagingOperationFailed> {
+    const receive = Effect.scoped(this.#receive(live, message));
+    if (!this.#voiceNotes || CANCEL_TEXT.test(message.text)) return receive;
+    const key = `${live.record.connectionId}:${message.platformChannelId}:${message.threadKey}`;
+    const ahead = this.#voiceNoteTurns.get(key);
+    const inOrder = ahead
+      ? Effect.interruptible(Deferred.await(ahead)).pipe(
+          Effect.timeoutOption(EARLIER_VOICE_NOTE_WAIT),
+          Effect.andThen(receive),
+        )
+      : receive;
+    if (![...message.files, ...(message.replyTo?.files ?? [])].some((file) => file.voice)) return inOrder;
+    const done = Deferred.makeUnsafe<void>();
+    this.#voiceNoteTurns.set(key, done);
+    return inOrder.pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          Deferred.doneUnsafe(done, Effect.void);
+          if (this.#voiceNoteTurns.get(key) === done) this.#voiceNoteTurns.delete(key);
+        }),
+      ),
+    );
+  }
 
   readonly #promptContext = Effect.fn("MessagingService.promptContext")(function* (
     this: MessagingService,

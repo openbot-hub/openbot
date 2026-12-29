@@ -12,6 +12,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { MailboxStore } from "../src/backend/mailbox-store";
 import { messagingIdempotencyKey } from "../src/backend/messaging/messaging-idempotency";
 import type { MessagingService } from "../src/backend/messaging/messaging-service";
+import { type VoiceNoteText, VoiceNoteUnreadable } from "../src/backend/messaging/voice-notes";
 import { WHATSAPP_AGENT_LIMITS } from "../src/backend/messaging/whatsapp-agent/whatsapp-agent-api";
 import {
   WHATSAPP_AGENT_CREDENTIAL,
@@ -274,6 +275,8 @@ function error(status: number, code: number): Response {
 
 const platform = new FakeAgentPlatform();
 const credentials = memoryCredentials();
+const HEARD: VoiceNoteText = { text: "What is the weather in Lisbon?", complete: true };
+let readVoiceNote: () => Effect.Effect<VoiceNoteText, VoiceNoteUnreadable> = () => Effect.succeed(HEARD);
 
 async function boot<T>(
   use: (services: { agents: AgentService; messaging: MessagingService; mailbox: MailboxStore }) => Promise<T>,
@@ -287,6 +290,7 @@ async function boot<T>(
         credentials,
         drivers: [whatsAppAgentDriver({ runtime })],
         whatsappAgent: runtime,
+        voiceNotes: { read: () => readVoiceNote() },
       }),
       use,
     );
@@ -341,6 +345,26 @@ function clearQueue(agents: AgentService, mailbox: MailboxStore): void {
 
 function connected(messaging: MessagingService) {
   return messaging.whatsappAgentOverview().connections.find((entry) => entry.state === "connected");
+}
+
+function queuedTexts(agents: AgentService, mailbox: MailboxStore): string[] {
+  const link = agents.messaging.store.linkByKey(connectionId(agents), OWNER, "dm");
+  return link ? mailbox.unresolvedMessagingDeliveries(link.linkId).map((context) => context.delivery.text) : [];
+}
+
+function sendVoice(id: string, voice = true): void {
+  platform.receive({
+    from: OWNER,
+    id,
+    timestamp: String(Math.floor(Date.now() / 1_000)),
+    type: "audio",
+    audio: {
+      id: platform.addMedia(Buffer.from(`OggS-${id}`), "audio/ogg"),
+      mime_type: "audio/ogg; codecs=opus",
+      sha256: "x",
+      voice,
+    },
+  });
 }
 
 let muse = "";
@@ -552,6 +576,60 @@ try {
       return { name: file.name };
     });
 
+    await step("voice message: the agent gets its text, or the reason that there is none (#9443)", async () => {
+      clearQueue(agents, mailbox);
+      sendVoice("wamid.voice-heard");
+      await until(() => received(agents, "wamid.voice-heard"), "the voice message with text");
+      const [heard = ""] = queuedTexts(agents, mailbox);
+      assert.ok(heard.includes(HEARD.text), heard);
+      assert.doesNotMatch(heard, /is missing/);
+      clearQueue(agents, mailbox);
+
+      readVoiceNote = () => Effect.succeed({ ...HEARD, complete: false });
+      sendVoice("wamid.voice-long");
+      await until(() => received(agents, "wamid.voice-long"), "the long voice message");
+      const [long = ""] = queuedTexts(agents, mailbox);
+      assert.match(long, /A part of the recording is missing/);
+      clearQueue(agents, mailbox);
+
+      readVoiceNote = () => Effect.fail(new VoiceNoteUnreadable({ reason: "no-model" }));
+      sendVoice("wamid.voice-no-model");
+      await until(() => received(agents, "wamid.voice-no-model"), "the voice message with no model");
+      const [missing = ""] = queuedTexts(agents, mailbox);
+      assert.match(missing, /has no text for the voice message .*no speech model/);
+      clearQueue(agents, mailbox);
+
+      let reads = 0;
+      readVoiceNote = () => Effect.sync(() => ({ ...HEARD, text: `read ${++reads}` }));
+      sendVoice("wamid.music", false);
+      await until(() => received(agents, "wamid.music"), "the audio file");
+      assert.equal(reads, 0, "An audio file that is not a voice message was transcribed.");
+      clearQueue(agents, mailbox);
+      return { heard, long, missing };
+    });
+
+    await step("voice message: a later text waits for it, and stop does not (#9443)", async () => {
+      const heard = Promise.withResolvers<VoiceNoteText>();
+      const reading = Promise.withResolvers<void>();
+      readVoiceNote = () =>
+        Effect.promise(() => {
+          reading.resolve();
+          return heard.promise;
+        });
+      sendVoice("wamid.voice-slow");
+      await reading.promise;
+      platform.text("wamid.after-voice", "And tomorrow?");
+      platform.text("wamid.stop-now", "stop");
+      await until(() => received(agents, "wamid.stop-now"), "the stop that does not wait");
+      assert.equal(received(agents, "wamid.after-voice"), false, "A later text passed the voice message.");
+      heard.resolve(HEARD);
+      await until(() => received(agents, "wamid.after-voice"), "the text after the voice message");
+      const texts = queuedTexts(agents, mailbox).join("\n");
+      assert.ok(texts.indexOf(HEARD.text) >= 0 && texts.indexOf(HEARD.text) < texts.indexOf("And tomorrow?"), texts);
+      clearQueue(agents, mailbox);
+      return { texts };
+    });
+
     await step("old messages: a message older than one day is not answered", async () => {
       clearQueue(agents, mailbox);
       platform.text("wamid.old", "from last week", Date.now() - 3 * 24 * 60 * 60_000);
@@ -737,6 +815,29 @@ try {
       assert.equal(agents.messaging.store.link(before.linkId)?.agentId, before.agentId);
       clearQueue(agents, mailbox);
       return { earlier: before.agentId, next: after?.agentId };
+    });
+  });
+
+  await step("stop during a transcription: OpenBot stops at once and keeps the voice message (#9443)", async () => {
+    let stopStarted = 0;
+    await boot(async ({ agents, messaging, mailbox }) => {
+      await until(() => connected(messaging), "connected before the stop");
+      clearQueue(agents, mailbox);
+      const reading = Promise.withResolvers<void>();
+      readVoiceNote = () => Effect.sync(reading.resolve).pipe(Effect.andThen(Effect.never));
+      sendVoice("wamid.voice-at-stop");
+      await reading.promise;
+      stopStarted = performance.now();
+    });
+    const stopMs = Math.round(performance.now() - stopStarted);
+    readVoiceNote = () => Effect.succeed(HEARD);
+    assert.ok(stopMs < 5_000, `The stop took ${stopMs} ms.`);
+    return boot(async ({ agents, mailbox }) => {
+      assert.ok(received(agents, "wamid.voice-at-stop"), "The voice message was lost at the stop.");
+      const texts = queuedTexts(agents, mailbox).join("\n");
+      assert.match(texts, /OpenBot stopped before it was ready/);
+      clearQueue(agents, mailbox);
+      return { stopMs, texts };
     });
   });
 

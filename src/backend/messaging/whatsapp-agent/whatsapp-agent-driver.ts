@@ -606,6 +606,7 @@ function inboundFile(type: MediaType, payload: WhatsAppAgentMediaPayload): Inbou
     mimeType,
     size: 0,
     url: payload.id,
+    ...(payload.voice ? { voice: true as const } : {}),
   };
 }
 
