@@ -29,7 +29,7 @@ const secretPattern =
 interface PluginCatalogPaths {
   sourceRoot: string;
   rendererPath: string;
-  rendererSlugsPath?: string;
+  rendererSlugsPath: string;
   workerPath: string;
   panelPath: string;
   mobilePath: string;
@@ -160,14 +160,10 @@ export async function buildPluginCatalog(options?: {
   const repositoryPaths = defaultPluginCatalogPaths();
   const modules = [
     { path: paths.rendererPath, content: biomeFormatted(renderRendererModule(plugins), repositoryPaths.rendererPath) },
-    ...(paths.rendererSlugsPath && repositoryPaths.rendererSlugsPath
-      ? [
-          {
-            path: paths.rendererSlugsPath,
-            content: biomeFormatted(renderRendererSlugsModule(plugins), repositoryPaths.rendererSlugsPath),
-          },
-        ]
-      : []),
+    {
+      path: paths.rendererSlugsPath,
+      content: biomeFormatted(renderRendererSlugsModule(plugins), repositoryPaths.rendererSlugsPath),
+    },
     { path: paths.workerPath, content: biomeFormatted(renderWorkerModule(spec, plugins), repositoryPaths.workerPath) },
     { path: paths.panelPath, content: biomeFormatted(renderPanelModule(plugins), repositoryPaths.panelPath) },
     { path: paths.mobilePath, content: biomeFormatted(renderMobileModule(plugins), repositoryPaths.mobilePath) },

@@ -9,8 +9,6 @@ import { createSignal, Show } from "solid-js";
 import { useText } from "../text";
 import { skillExamplePrompt, skillInstructions } from "./skill-preview-text";
 
-export { skillExamplePrompt, skillInstructions };
-
 export function SkillPreview(props: {
   onOpenUrl: (url: string) => Promise<void>;
   skill: Pick<MarketplaceSkillDetail, "name" | "description" | "iconUrl" | "instructions" | "examplePrompt">;
