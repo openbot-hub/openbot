@@ -233,6 +233,8 @@ export const messages = {
   "email.compose.notInSent": "Não salvo em Enviados",
   "email.compose.notInSentHint":
     "Seu e-mail para {recipient} foi enviado. Não envie de novo. O OpenBot não conseguiu salvar uma cópia em Enviados.",
+  "email.compose.notInSentArchivedHint":
+    "Seu e-mail para {recipient} foi enviado. Não envie de novo. O OpenBot não conseguiu salvar uma cópia em Enviados. O texto está em Arquivo.",
   "email.compose.failed": "Não foi possível enviar o e-mail.",
   "email.compose.tooManyRecipients": "Use no máximo {limit} endereços em Para, Cc e Cco.",
   "email.compose.invalidRecipients": "Corrija os endereços em vermelho.",

@@ -190,6 +190,7 @@ export interface EmailMissingCopy {
   accountId: string;
   messageId: string;
   recipient: string;
+  textInArchive?: boolean;
 }
 
 export interface EmailOverview {
@@ -938,7 +939,8 @@ function isEmailMissingCopy(value: unknown): value is EmailMissingCopy {
     isDynamicRecord(value) &&
     isIdentifier(value.accountId) &&
     isEmailMessageId(value.messageId) &&
-    isBoundedString(value.recipient, EMAIL_LIMITS.address)
+    isBoundedString(value.recipient, EMAIL_LIMITS.address) &&
+    isOptional(value.textInArchive, isBoolean)
   );
 }
 

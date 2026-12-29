@@ -40,6 +40,8 @@ export const messages = {
   "mobile.emailCompose.notInSent": "Tidak tersimpan di Terkirim",
   "mobile.emailCompose.notInSentHint":
     "Email Anda ke {recipient} sudah terkirim. Jangan kirim lagi. OpenBot tidak dapat menyimpan salinan di Terkirim.",
+  "mobile.emailCompose.notInSentArchivedHint":
+    "Email Anda ke {recipient} sudah terkirim. Jangan kirim lagi. OpenBot tidak dapat menyimpan salinan di Terkirim. Teksnya ada di Arsip.",
   "mobile.emailCompose.failed": "Gagal mengirim email.",
   "mobile.emailCompose.saving": "Menyimpan…",
   "mobile.emailCompose.saved": "Draf disimpan",

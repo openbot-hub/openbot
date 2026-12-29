@@ -556,6 +556,7 @@ class Mailbox {
     ["INBOX", []],
     ["Sent", []],
     ["Drafts", []],
+    ["Archive", []],
   ]);
   faults: SaveFault[] = [];
   alwaysRefuse = false;
@@ -563,6 +564,7 @@ class Mailbox {
   searchFails = false;
   silent = false;
   keepsDeleted = false;
+  refusesMoves = false;
   lastCommandAt = 0;
   newerMailAfterStore = 0;
   #uid = 1;
@@ -663,7 +665,15 @@ class Mailbox {
       }
       if (command === "STORE") {
         const flags = /\(([^)]*)\)/u.exec(line)?.[1]?.split(" ") ?? [];
-        for (const mail of picked()) for (const flag of flags) mail.flags.add(flag);
+        for (const mail of picked())
+          for (const flag of flags) rest[1]?.startsWith("-") ? mail.flags.delete(flag) : mail.flags.add(flag);
+      }
+      if (command === "COPY") {
+        if (this.refusesMoves) return end("NO not now");
+        const mails = picked();
+        const target = (rest[1] ?? "").replaceAll('"', "");
+        const copies = mails.map((mail) => this.add(target, mail.source, [...mail.flags]).uid);
+        return end(`OK [COPYUID 1 ${mails.map((mail) => mail.uid).join(",")} ${copies.join(",")}] copied`);
       }
       if (command === "EXPUNGE" && this.keepsDeleted) return end("NO not now");
       if (command === "EXPUNGE") {
@@ -845,6 +855,12 @@ const SAVED_COPY_CASES: Readonly<
       assert(original.flags.has("\\Answered"));
       assert.equal(mailbox.saveTries, 3);
       assert.equal(sentIds().length, 1);
+      const [kept, ...others] = mailbox.folders.get("Archive") ?? [];
+      assert.equal(others.length, 0);
+      assert(kept);
+      assert(kept.source.includes("Hi Jonas"));
+      assert(!kept.flags.has("\\Draft"));
+      await until(() => Date.now() - mailbox.lastCommandAt > 500, 10_000);
       const api = await startTeamApi(service);
       try {
         const overview = await post(
@@ -854,11 +870,13 @@ const SAVED_COPY_CASES: Readonly<
           {},
           isEmailOverview,
         );
-        assert.deepEqual(overview.missingCopies, [{ accountId, messageId: sentIds()[0], recipient: TO }]);
+        assert.deepEqual(overview.missingCopies, [
+          { accountId, messageId: sentIds()[0], recipient: TO, textInArchive: true },
+        ]);
       } finally {
         api.close();
       }
-      return "1 warning, 1 delivery, no draft";
+      return "1 warning, 1 delivery, text in Archive";
     },
   },
   "a save that hangs does not hold the agent": {
@@ -880,6 +898,22 @@ const SAVED_COPY_CASES: Readonly<
       await service.dispose();
       assert.equal(mailbox.copies(sentIds()[0] ?? ""), 1);
       return "1 copy";
+    },
+  },
+  "a mail server that also refuses the move to Archive keeps the draft, hidden": {
+    waits: [100],
+    run: async ({ mailbox, service, accountId, send, draft, sentIds }) => {
+      mailbox.alwaysRefuse = true;
+      mailbox.refusesMoves = true;
+      assert.deepEqual(await send({ draft: await draft() }), { ok: true, sentCopy: "missing" });
+      await until(() => mailbox.saveTries === 2, 10_000);
+      await until(() => Date.now() - mailbox.lastCommandAt > 500, 10_000);
+      assert.equal(mailbox.folders.get("Drafts")?.length, 1);
+      const drafts = await Effect.runPromise(service.list({ accountId, folderPath: "Drafts" }));
+      assert.equal(drafts.threads.length, 0);
+      const { missingCopies } = await Effect.runPromise(service.overview());
+      assert.deepEqual(missingCopies, [{ accountId, messageId: sentIds()[0], recipient: TO }]);
+      return "draft kept, warning without Archive";
     },
   },
   "a stop with a save that is refused again keeps the draft, the only copy": {

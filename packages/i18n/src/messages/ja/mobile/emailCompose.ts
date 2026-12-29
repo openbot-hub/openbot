@@ -8,6 +8,8 @@ export const messages = {
   "mobile.emailCompose.notInSent": "送信済みに保存できませんでした",
   "mobile.emailCompose.notInSentHint":
     "{recipient} へのメールは送信されました。もう一度送信しないでください。OpenBot は送信済みにコピーを保存できませんでした。",
+  "mobile.emailCompose.notInSentArchivedHint":
+    "{recipient} へのメールは送信されました。もう一度送信しないでください。OpenBot は送信済みにコピーを保存できませんでした。本文はアーカイブにあります。",
   "mobile.emailCompose.savedWithoutAttachments": "添付ファイルなしで下書きを保存しました",
   "mobile.emailCompose.saveWithoutAttachments": "添付ファイルなしで保存",
 } as const satisfies PartialTranslation<typeof source>;

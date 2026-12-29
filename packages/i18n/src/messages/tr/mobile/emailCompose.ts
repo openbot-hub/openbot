@@ -8,6 +8,8 @@ export const messages = {
   "mobile.emailCompose.notInSent": "Gönderilen klasörüne kaydedilmedi",
   "mobile.emailCompose.notInSentHint":
     "{recipient} adresine e-postanız gönderildi. Yeniden göndermeyin. OpenBot, Gönderilen klasörüne bir kopya kaydedemedi.",
+  "mobile.emailCompose.notInSentArchivedHint":
+    "{recipient} adresine e-postanız gönderildi. Yeniden göndermeyin. OpenBot, Gönderilen klasörüne bir kopya kaydedemedi. Metni Arşiv bölümünde.",
   "mobile.emailCompose.savedWithoutAttachments": "Taslak ekler olmadan kaydedildi",
   "mobile.emailCompose.saveWithoutAttachments": "Ekler olmadan kaydet",
 } as const satisfies PartialTranslation<typeof source>;

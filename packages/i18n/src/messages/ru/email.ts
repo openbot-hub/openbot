@@ -245,6 +245,8 @@ export const messages = {
   "email.compose.notInSent": "Не сохранено в «Отправленные»",
   "email.compose.notInSentHint":
     "Ваше письмо на {recipient} отправлено. Не отправляйте его ещё раз. OpenBot не смог сохранить копию в «Отправленные».",
+  "email.compose.notInSentArchivedHint":
+    "Ваше письмо на {recipient} отправлено. Не отправляйте его ещё раз. OpenBot не смог сохранить копию в «Отправленные». Текст письма находится в разделе «Архив».",
   "email.compose.failed": "Не удалось отправить письмо.",
   "email.compose.tooManyRecipients": "Укажите не более {limit} адресов в полях «Кому», «Копия» и «Скрытая».",
   "email.compose.invalidRecipients": "Исправьте адреса, выделенные красным.",

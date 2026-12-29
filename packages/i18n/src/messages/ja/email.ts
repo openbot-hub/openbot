@@ -232,6 +232,8 @@ export const messages = {
   "email.compose.notInSent": "送信済みに保存できませんでした",
   "email.compose.notInSentHint":
     "{recipient} へのメールは送信されました。もう一度送信しないでください。OpenBot は送信済みにコピーを保存できませんでした。",
+  "email.compose.notInSentArchivedHint":
+    "{recipient} へのメールは送信されました。もう一度送信しないでください。OpenBot は送信済みにコピーを保存できませんでした。本文はアーカイブにあります。",
   "email.compose.failed": "メールを送信できませんでした。",
   "email.compose.tooManyRecipients": "宛先、CC、BCC のアドレスは合わせて {limit} 件以下にしてください。",
   "email.compose.invalidRecipients": "赤色のアドレスを修正してください。",

@@ -251,6 +251,8 @@ export const messages = {
   "email.compose.notInSent": "لم تُحفظ في المرسلة",
   "email.compose.notInSentHint":
     "أُرسل بريدك إلى {recipient}. لا ترسله مرة أخرى. لم يتمكن OpenBot من حفظ نسخة في المرسلة.",
+  "email.compose.notInSentArchivedHint":
+    "أُرسل بريدك إلى {recipient}. لا ترسله مرة أخرى. لم يتمكن OpenBot من حفظ نسخة في المرسلة. نص الرسالة موجود في الأرشيف.",
   "email.compose.failed": "تعذّر إرسال الرسالة.",
   "email.compose.tooManyRecipients": "استخدم {limit} عنوانًا أو أقل في «إلى» و«نسخة» و«نسخة مخفية».",
   "email.compose.invalidRecipients": "صحّح العناوين المميزة بالأحمر.",

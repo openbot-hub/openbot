@@ -977,11 +977,13 @@ export function createEmailController(
   }
 
   function warnMissingCopies({ missingCopies = [] }: EmailOverview): void {
-    for (const { messageId, recipient } of missingCopies) {
+    for (const { messageId, recipient, textInArchive } of missingCopies) {
       if (warnedMissingCopies.has(messageId)) continue;
       warnedMissingCopies.add(messageId);
       toast.warning(t("email.compose.notInSent"), {
-        description: t("email.compose.notInSentHint", { recipient }),
+        description: textInArchive
+          ? t("email.compose.notInSentArchivedHint", { recipient })
+          : t("email.compose.notInSentHint", { recipient }),
         duration: Number.POSITIVE_INFINITY,
       });
     }

@@ -97,7 +97,14 @@ import { downloadAttachment } from "./email-attachment";
 import { BoundedCache, listedKey, messageKey, validityKey } from "./email-cache";
 import { detectEmailSettings } from "./email-detect";
 import { enhanceDictation } from "./email-dictation";
-import { draftReplyHeaders, draftsFolder, knownDraftsFolder, removeDraft, writeDraft } from "./email-drafts";
+import {
+  draftReplyHeaders,
+  draftsFolder,
+  knownDraftsFolder,
+  removeDraft,
+  unmarkDraft,
+  writeDraft,
+} from "./email-drafts";
 import { emailError, logAccountCheckFailure, SMTP_OFF_REASON } from "./email-errors";
 import { type FolderList, folderWithRole, listFolders, versionTracksChanges, versionValidity } from "./email-folders";
 import {
@@ -1630,15 +1637,13 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   const retrySentCopy = Effect.fn("EmailService.retrySentCopy")(function* (
     accountId: string,
     message: ComposedMessage,
-    recipient: string,
   ) {
     for (const wait of options.sentRetryWaitsMs ?? SENT_RETRY_WAITS_MS) {
       yield* Effect.sleep(Math.max(wait, throttle.remaining(accountId)));
-      if (!mailInUse(accountId)) return false;
-      if (Result.isSuccess(yield* Effect.result(saveMissingCopy(accountId, message)))) return true;
+      if (!mailInUse(accountId)) return "stopped";
+      if (Result.isSuccess(yield* Effect.result(saveMissingCopy(accountId, message)))) return "saved";
     }
-    missingCopies.set({ accountId, messageId: message.messageId, recipient }, Date.now() + MISSING_COPY_SHOWN_MS);
-    return false;
+    return "failed";
   });
 
   function sendMessage(access: MailAccess, message: ComposedMessage): Effect.Effect<boolean, EmailError> {
@@ -1695,6 +1700,27 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
           }),
         ).pipe(Effect.ignore)
       : Effect.void;
+    const keepTextInArchive = draft
+      ? withSession(accountId, (session) =>
+          Effect.gen(function* () {
+            const folders = yield* folderList(session, accountId, false);
+            if (draft.folderPath !== knownDraftsFolder(folders, accountId)) return false;
+            yield* unmarkDraft(session, draft).pipe(Effect.ignore);
+            yield* moveToRole(session, accountId, [draft], "archive");
+            if (draftKey !== null) sentDrafts.delete(draftKey);
+            return true;
+          }),
+        ).pipe(Effect.orElseSucceed(() => false))
+      : Effect.succeed(false);
+    const warnMissingCopy = Effect.gen(function* () {
+      const textInArchive = yield* keepTextInArchive;
+      const recipient = [...input.to, ...input.cc, ...(input.bcc ?? [])][0] ?? "";
+      missingCopies.set(
+        { accountId, messageId, recipient, ...(textInArchive ? { textInArchive } : {}) },
+        Date.now() + MISSING_COPY_SHOWN_MS,
+      );
+      if (textInArchive) yield* touched(accountId, null, [], null, draft ? [draft] : []);
+    });
     const sentFolderPath = rolePath(accountId, ["sent"]);
     const paths =
       sentFolderPath === null
@@ -1728,9 +1754,11 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       yield* markReplied;
       if (!saved) {
         yield* showChanges;
-        saved = yield* retrySentCopy(accountId, message, [...input.to, ...input.cc, ...(input.bcc ?? [])][0] ?? "");
+        const outcome = yield* retrySentCopy(accountId, message);
+        saved = outcome === "saved";
+        if (outcome === "failed") yield* warnMissingCopy;
       }
-      if (mailInUse(accountId)) yield* dropDraft;
+      if (saved && mailInUse(accountId)) yield* dropDraft;
     });
     yield* Effect.forkIn(
       finish.pipe(

@@ -437,12 +437,14 @@ function createMailbox(serverId: string): EmailMailbox {
   function warnMissingCopies({ missingCopies = [] }: EmailOverview): void {
     if (!link.toaster) return;
     const { t } = currentText();
-    for (const { messageId, recipient } of missingCopies) {
+    for (const { messageId, recipient, textInArchive } of missingCopies) {
       if (warnedMissingCopies.has(messageId)) continue;
       warnedMissingCopies.add(messageId);
       toast({
         label: t("mobile.emailCompose.notInSent"),
-        description: t("mobile.emailCompose.notInSentHint", { recipient }),
+        description: textInArchive
+          ? t("mobile.emailCompose.notInSentArchivedHint", { recipient })
+          : t("mobile.emailCompose.notInSentHint", { recipient }),
         variant: "warning",
         duration: "persistent",
       });

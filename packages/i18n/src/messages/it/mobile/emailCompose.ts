@@ -8,6 +8,8 @@ export const messages = {
   "mobile.emailCompose.notInSent": "Non salvata in Inviate",
   "mobile.emailCompose.notInSentHint":
     "La tua email a {recipient} è stata inviata. Non inviarla di nuovo. OpenBot non ha potuto salvare una copia in Inviate.",
+  "mobile.emailCompose.notInSentArchivedHint":
+    "La tua email a {recipient} è stata inviata. Non inviarla di nuovo. OpenBot non ha potuto salvare una copia in Inviate. Il testo è in Archivio.",
   "mobile.emailCompose.savedWithoutAttachments": "Bozza salvata senza allegati",
   "mobile.emailCompose.saveWithoutAttachments": "Salva senza allegati",
 } as const satisfies PartialTranslation<typeof source>;

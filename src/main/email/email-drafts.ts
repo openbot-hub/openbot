@@ -54,6 +54,12 @@ export const removeDraft = Effect.fn("EmailDrafts.remove")(function* (session: I
   if (!removed) return yield* emailError("server");
 });
 
+export const unmarkDraft = Effect.fn("EmailDrafts.unmark")(function* (session: ImapSession, ref: EmailMessageRef) {
+  yield* session.withMailbox(ref.folderPath, () =>
+    session.call((client) => client.messageFlagsRemove([ref.uid], ["\\Draft"], { uid: true })),
+  );
+});
+
 const holdsFormatting = Effect.fn("EmailDrafts.holdsFormatting")(function* (
   session: ImapSession,
   ref: EmailMessageRef,

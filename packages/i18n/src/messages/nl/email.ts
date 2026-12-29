@@ -233,6 +233,8 @@ export const messages = {
   "email.compose.notInSent": "Niet bewaard in Verzonden",
   "email.compose.notInSentHint":
     "Je e-mail aan {recipient} is verzonden. Verstuur hem niet opnieuw. OpenBot kon geen kopie bewaren in Verzonden.",
+  "email.compose.notInSentArchivedHint":
+    "Je e-mail aan {recipient} is verzonden. Verstuur hem niet opnieuw. OpenBot kon geen kopie bewaren in Verzonden. De tekst staat in Archief.",
   "email.compose.failed": "Kan de e-mail niet versturen.",
   "email.compose.tooManyRecipients": "Gebruik maximaal {limit} adressen in Aan, Cc en Bcc.",
   "email.compose.invalidRecipients": "Corrigeer de rode adressen.",

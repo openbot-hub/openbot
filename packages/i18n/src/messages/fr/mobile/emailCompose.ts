@@ -8,6 +8,8 @@ export const messages = {
   "mobile.emailCompose.notInSent": "Non enregistré dans Envoyés",
   "mobile.emailCompose.notInSentHint":
     "Votre e-mail à {recipient} a été envoyé. Ne l’envoyez pas une deuxième fois. OpenBot n’a pas pu enregistrer de copie dans Envoyés.",
+  "mobile.emailCompose.notInSentArchivedHint":
+    "Votre e-mail à {recipient} a été envoyé. Ne l’envoyez pas une deuxième fois. OpenBot n’a pas pu enregistrer de copie dans Envoyés. Son texte est dans Archives.",
   "mobile.emailCompose.savedWithoutAttachments": "Brouillon enregistré sans pièces jointes",
   "mobile.emailCompose.saveWithoutAttachments": "Enregistrer sans pièces jointes",
 } as const satisfies PartialTranslation<typeof source>;
