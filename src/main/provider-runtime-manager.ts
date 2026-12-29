@@ -1116,11 +1116,20 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   }
   ensureKeyProviderCli(provider: AgentProviderRef): Effect.Effect<void, ProviderRuntimeFailure> {
     if (!isKeyOnlyProvider(provider)) return Effect.void;
-    const removal = this.#removals.get("pi");
     return this.#awaitVerificationEffect("pi").pipe(
-      Effect.andThen(removal ? Fiber.await(removal) : Effect.void),
       Effect.andThen(
-        resolvePiCli({ bundledExecutable: this.executablePath("pi"), launchProcess: this.#launchProcess ?? undefined }),
+        Effect.suspend(() => {
+          const removal = this.#removals.get("pi");
+          return removal ? Fiber.await(removal) : Effect.void;
+        }),
+      ),
+      Effect.andThen(
+        Effect.suspend(() =>
+          resolvePiCli({
+            bundledExecutable: this.executablePath("pi"),
+            launchProcess: this.#launchProcess ?? undefined,
+          }),
+        ),
       ),
       Effect.asVoid,
       Effect.catch(() => this.downloadAndWait("pi")),
@@ -1136,10 +1145,6 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   }
   awaitStartupVerifications(): Effect.Effect<void> {
     return this.#awaitAllVerificationsEffect();
-  }
-
-  awaitVerification(runtime: ManagedRuntimeId): Effect.Effect<void> {
-    return this.#awaitVerificationEffect(runtime);
   }
 
   #startMissingCli(provider: CustomProviderHarness): Effect.Effect<boolean, ProviderRuntimeFailure> {

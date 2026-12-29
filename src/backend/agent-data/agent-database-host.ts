@@ -1089,9 +1089,12 @@ class AgentDatabaseHost extends Context.Service<
         }
         if (request.kind === "recover-wal") return yield* recoverDatabaseWal(request.databasePath);
         if (request.kind === "integrity-check")
-          return yield* checkDatabase(request.databasePath, ["quick_check"], quickCheckProblems, {
-            skipReadAhead: request.skipReadAhead,
-          });
+          return yield* checkDatabase(
+            request.databasePath,
+            ["quick_check"],
+            quickCheckProblems,
+            request.skipReadAhead ? { skipReadAhead: true } : undefined,
+          );
         if (request.kind === "index-check")
           return yield* checkDatabase(request.databasePath, ["index", "estimated_repair_ms"], damagedIndexes);
         if (request.kind === "batch") return yield* executeBatch(request);

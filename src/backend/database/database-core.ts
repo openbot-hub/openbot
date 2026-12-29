@@ -48,11 +48,11 @@ interface ReceiptRow {
   result_json: string;
 }
 
-export interface DatabaseCheckOptions {
+interface DatabaseCheckOptions {
   readonly skipReadAhead?: boolean;
 }
 
-export interface DatabaseReadAheadOptions {
+interface DatabaseReadAheadOptions {
   readonly recoverWal?: boolean;
 }
 
