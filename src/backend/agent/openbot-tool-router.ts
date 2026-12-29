@@ -4078,6 +4078,7 @@ export class OpenBotToolRouter {
           ...(workflowRequest ? { requestId: workflowRequest.requestId } : {}),
         },
         workflowRequest?.reportedRunIds,
+        this.#email.workflowAccess(this.#emailContext(senderAgentId, params.turnId, params.threadId)),
       );
       if (workflowResult) return workflowResult;
     }

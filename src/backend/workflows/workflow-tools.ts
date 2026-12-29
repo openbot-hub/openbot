@@ -8,7 +8,6 @@ import {
   WORKFLOW_ANSWER_FIELD,
   WORKFLOW_BRANCHES,
   WORKFLOW_DISCORD_EVENTS,
-  WORKFLOW_EMAIL_MODES,
   WORKFLOW_GITHUB_EVENTS,
   WORKFLOW_GROUP_FIELDS,
   WORKFLOW_MAX_COORDINATE,
@@ -47,7 +46,6 @@ import { z } from "zod";
 import { type QueuedWait, queuedStepNote } from "../agent/delivery-content";
 import { openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
 import { ToolOperationFailed, toolStep } from "../agent/tool-operation";
-import { workflowEmailAddresses } from "./email-matching";
 import { githubTriggerRepositories } from "./github-matching";
 import {
   memberCanUseWorkflow,
@@ -56,6 +54,13 @@ import {
   workflowChangeNeedsAdmin,
 } from "./workflow-access";
 import { hasTypedAnswerSource, WORKFLOW_ANSWER_TOOL } from "./workflow-answers";
+import {
+  changedEmailNodes,
+  changesEmailSend,
+  emailFieldProblem,
+  emailMailboxProblem,
+  type WorkflowEmailAccess,
+} from "./workflow-email-checks";
 import { nodeTimezone, runtimeFields, stepNameOf } from "./workflow-graph";
 import type { WorkflowRunStarter } from "./workflow-run-starter";
 import { isOpenRun, retriedStepIds } from "./workflow-run-store";
@@ -440,25 +445,6 @@ function checkTriggerEvent(node: WorkflowNode, op: number): void {
   refuse(`Op ${op}: the ${trigger} trigger ${given}. Set event to one of: ${events.join(", ")}.`);
 }
 
-function checkEmailSender(node: WorkflowNode, op: number, names: ReadonlySet<string>): void {
-  if (node.kind !== "trigger" || node.fields.trigger !== "email") return;
-  if (!names.has("trigger") && !names.has("from")) return;
-  const from = String(node.fields.from ?? "").trim();
-  if (!from || workflowEmailAddresses(from).length > 0) return;
-  refuse(
-    `Op ${op}: from "${from}" has no email address, so the email trigger would start for every sender. Set from to an address or @domain, or leave it out for every sender.`,
-  );
-}
-
-function checkEmailMode(node: WorkflowNode, op: number, names: ReadonlySet<string>): void {
-  if (node.kind !== "output" || node.fields.target !== "email") return;
-  if (!names.has("target") && !names.has("mode")) return;
-  if (isOneOf(WORKFLOW_EMAIL_MODES, node.fields.mode)) return;
-  refuse(
-    `Op ${op}: the email output has no mode, so it would send with no Send card. Set mode to draft, or to send only if the user asked to send without a check.`,
-  );
-}
-
 function checkKnownValues(node: WorkflowNode, op: number, names: ReadonlySet<string>): void {
   const unknown = workflowUnknownFields(node.kind, node.fields).find((field) => names.has(field.name));
   if (!unknown) return;
@@ -667,8 +653,8 @@ function applyWorkflowOps(
     const changed = valueChanges.get(node.id);
     if (changed !== undefined) {
       checkKnownValues(node, changed.op, changed.names);
-      checkEmailSender(node, changed.op, changed.names);
-      checkEmailMode(node, changed.op, changed.names);
+      const problem = emailFieldProblem(node, changed.names);
+      if (problem) refuse(`Op ${changed.op}: ${problem}`);
     }
   }
   const empty = graph.nodes.every((node) => ANNOTATION_KINDS.has(node.kind));
@@ -970,6 +956,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
   member: WorkflowMemberAccess | null = null,
   starter?: WorkflowRunStarter,
   reportedRunIds?: readonly string[],
+  email: WorkflowEmailAccess | null = null,
 ) {
   if (!WORKFLOW_TOOL_NAMES.has(tool)) return null;
   if (!workflows) return yield* new ToolOperationFailed({ cause: new Error("Workflows are unavailable.") });
@@ -1001,6 +988,23 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     return null;
   };
 
+  const emailChange = Effect.fn("WorkflowTools.emailChange")(function* (
+    before: WorkflowGraph,
+    applied: { graph: WorkflowGraph; ids: Record<string, string> },
+  ) {
+    const nodes = email ? changedEmailNodes(before, applied.graph) : [];
+    if (!email || nodes.length === 0) return null;
+    const refusal = changesEmailSend(nodes, applied.graph) ? email.sendRefusal() : null;
+    if (refusal) return refusal;
+    const mailboxes = yield* email.mailboxes();
+    if (!mailboxes) return null;
+    for (const node of nodes) {
+      const problem = emailMailboxProblem(node, mailboxes);
+      if (problem) return `Node ${nodeRef(applied.ids, node.id)}: ${problem}`;
+    }
+    return null;
+  });
+
   const save = Effect.fn("WorkflowTools.save")(function* (
     workflowId: string,
     ops: readonly WorkflowOp[],
@@ -1010,7 +1014,11 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const applied = yield* toolStep(() => applyWorkflowOps(detail.graph, ops, agentIds, tidy, scheduleTimezone));
       const answers = newAnswerProblems(detail.graph, applied);
-      const problem = graphProblem(applied) ?? answers.refusal ?? memberChange(detail.graph, applied.graph);
+      const problem =
+        graphProblem(applied) ??
+        answers.refusal ??
+        memberChange(detail.graph, applied.graph) ??
+        (yield* emailChange(detail.graph, applied));
       if (problem) return yield* toolStep(() => refuse(problem));
       const result = yield* workflows.saveGraph(
         { workflowId, baseRevision: detail.revision, graph: applied.graph },
@@ -1066,7 +1074,11 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
         const empty: WorkflowGraph = { nodes: [], edges: [], strokes: [] };
         const applied = yield* toolStep(() => applyWorkflowOps(empty, ops, agentIds, tidy, scheduleTimezone));
         const answers = newAnswerProblems(empty, applied);
-        const problem = graphProblem(applied) ?? answers.refusal ?? memberChange(empty, applied.graph);
+        const problem =
+          graphProblem(applied) ??
+          answers.refusal ??
+          memberChange(empty, applied.graph) ??
+          (yield* emailChange(empty, applied));
         if (problem) return openBotToolFailure(problem);
         const created = yield* workflows.create({ title: input.title, graph: applied.graph }, callerId);
         return openBotToolResult({

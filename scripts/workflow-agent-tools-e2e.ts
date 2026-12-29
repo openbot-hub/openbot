@@ -18,6 +18,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { PI_OPENBOT_TOOL_PREFIX } from "../src/backend/pi-mcp-names";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
+import type { WorkflowEmailAccess } from "../src/backend/workflows/workflow-email-checks";
 import { WorkflowGitHubStore } from "../src/backend/workflows/workflow-github-store";
 import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
@@ -170,6 +171,7 @@ async function call(
   name: string,
   args: unknown,
   callKey = `call-${++calls}`,
+  email: WorkflowEmailAccess | null = null,
 ): Promise<{ ok: boolean; value: unknown }> {
   assert.ok(workflows);
   const resolved = resolveDeferredTool(params("tool_call", { name: `openbot.${name}`, arguments: args }), "codex");
@@ -184,6 +186,10 @@ async function call(
       AGENTS,
       REQUESTER_TIMEZONE,
       confirmDelete,
+      null,
+      undefined,
+      undefined,
+      email,
     ),
   );
   assert.ok(response, `no handler for ${name}`);
@@ -653,7 +659,7 @@ try {
       (await runCauseEffect(workflows.get(workflowId))).revision === beforeWrongField,
     wrongField.value,
   );
-  const emailOutput = (requestId: string, fields: { action: string; mode?: string }) =>
+  const emailOutput = (requestId: string, fields: { action?: string; mode?: string; to?: string }) =>
     call(requestId, "edit_workflow", {
       title: "Answer email",
       ops: [
@@ -698,6 +704,82 @@ try {
     const accepted = await senderFilter(`email-from-${from}`, from);
     check(`an email trigger with from ${from} is saved`, accepted.ok, accepted.value);
   }
+  const triggerFields = (requestId: string, fields: Record<"files" | "text", string | number | boolean>) =>
+    call(requestId, "edit_workflow", {
+      workflowId: mailId,
+      ops: [{ op: "update", node: mailIds.mail, fields }],
+    });
+  const filesTrue = await triggerFields("failure-email-files", { files: true, text: "Invoice" });
+  check(
+    "an email trigger with files true is refused, because it would start for every email",
+    refusedWith(filesTrue, "Set files to only"),
+    filesTrue.value,
+  );
+  const numberFilter = await triggerFields("failure-email-text", { files: "only", text: 2026 });
+  check("a number as an email filter is refused", refusedWith(numberFilter, "text must be text"), numberFilter.value);
+  const filesOnly = await triggerFields("email-files", { files: "only", text: "Invoice" });
+  check("an email trigger with files only is saved", filesOnly.ok, filesOnly.value);
+  const replyTo = await emailOutput("failure-email-to", { mode: "send", to: "boss@acme.test" });
+  check(
+    "a recipient with no action send is refused, because the email would go to the sender",
+    refusedWith(replyTo, "to works only with action send"),
+    replyTo.value,
+  );
+  let sendRefusal: string | null = "No send in this turn.";
+  const mailAccess: WorkflowEmailAccess = {
+    sendRefusal: () => sendRefusal,
+    mailboxes: () =>
+      Effect.succeed([
+        {
+          accountId: "acct-1",
+          address: "inbox@acme.test",
+          folders: ["INBOX", "Invoices"].map((path) => ({ path, name: path })),
+        },
+      ]),
+  };
+  const mailCall = (label: string, ops: readonly object[], workflowId?: string) =>
+    call(label, "edit_workflow", { ...(workflowId ? { workflowId } : { title: label }), ops }, undefined, mailAccess);
+  const mailOps = (mode: string, trigger: { from?: string; folder?: string; connectionId?: string } = {}) => [
+    { op: "add", ref: "mail", kind: "trigger", fields: { trigger: "email", connectionId: "acct-1", ...trigger } },
+    { op: "add", ref: "reply", kind: "output", from: "mail", fields: { target: "email", mode, action: "reply" } },
+  ];
+  const libraryBeforeSend = (await runCauseEffect(workflows.list())).length;
+  const refusedSend = await mailCall("failure-email-send", mailOps("send"));
+  check(
+    "an email output that sends is refused in a turn with no consent, and nothing is saved",
+    refusedWith(refusedSend, "No send in this turn.") &&
+      (await runCauseEffect(workflows.list())).length === libraryBeforeSend,
+    refusedSend.value,
+  );
+  const allowedDraft = await mailCall("email-draft-no-consent", mailOps("draft"));
+  check("an email output that saves drafts needs no consent", allowedDraft.ok, allowedDraft.value);
+  sendRefusal = null;
+  const allowedSend = await mailCall("email-send-consent", mailOps("send", { from: "@acme.com" }));
+  check("an email output that sends is saved with consent", allowedSend.ok, allowedSend.value);
+  const { workflowId: sendId, ids: sendIds } = created.parse(allowedSend.value);
+  sendRefusal = "No send in this turn.";
+  for (const [label, node, fields] of [
+    ["the recipient", sendIds.reply, { action: "send", to: "other@else.test", title: "Hi" }],
+    ["the sender filter", sendIds.mail, { from: null }],
+  ] as const) {
+    const change = await mailCall(`failure-send-${label}`, [{ op: "update", node, fields }], sendId);
+    check(
+      `a change of ${label} of a sending workflow needs consent`,
+      refusedWith(change, "No send in this"),
+      change.value,
+    );
+  }
+  const otherStep = await mailCall("send-other-step", [{ op: "add", kind: "note", fields: { text: "Hi" } }], sendId);
+  check("another change of a sending workflow needs no consent", otherStep.ok, otherStep.value);
+  for (const [field, value, text] of [
+    ["folder", "Receipts", "never starts for the folder"],
+    ["connectionId", "inbox@acme.test", "acct-1 (inbox@acme.test)"],
+  ] as const) {
+    const neverStarts = await mailCall(`failure-email-${field}`, mailOps("draft", { [field]: value }));
+    check(`an email trigger with ${field} ${value} is refused`, refusedWith(neverStarts, text), neverStarts.value);
+  }
+  const ruleFolder = await mailCall("email-rule-folder", mailOps("draft", { folder: "Invoices" }));
+  check("an email trigger on the folder of a sorting rule is saved", ruleFolder.ok, ruleFolder.value);
   const mailDetail = await runCauseEffect(workflows.get(mailId));
   const canvasMail = await runCauseEffect(
     workflows.saveGraph({
