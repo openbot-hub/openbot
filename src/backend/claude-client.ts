@@ -4840,9 +4840,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
-  #endUnfinishedFileChange(runtime: ThreadRuntime): void {
+  #endUnfinishedToolInput(runtime: ThreadRuntime): void {
     const turn = runtime.activeTurn;
-    if (!turn?.writesFileChange) return;
+    if (!turn) return;
+    turn.writesToolInput = false;
+    if (!turn.writesFileChange) return;
     turn.writesFileChange = false;
     this.#emitTurnProgress(runtime, turn, sourceText("status.messaging.working"));
   }
@@ -5060,8 +5062,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       const { delta, content_block: block } = event;
       if (event.type === "message_start") {
         this.#closeBlockedReply(runtime);
-        this.#endUnfinishedFileChange(runtime);
-        if (runtime.activeTurn) runtime.activeTurn.writesToolInput = false;
+        this.#endUnfinishedToolInput(runtime);
         this.#releaseHeldUpdate(runtime);
         runtime.streamMessage = {
           id: getString(event.message, "id"),
@@ -5377,7 +5378,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       for (const hostToolCall of turn.hostToolCalls) hostToolCall.abort();
       turn.hostToolCalls.clear();
       this.#flushNarration(runtime);
-      this.#endUnfinishedFileChange(runtime);
+      this.#endUnfinishedToolInput(runtime);
       queryLogger.info("Claude stopped a model step to take a steered message.", { threadId: runtime.id });
       return;
     }
