@@ -1287,7 +1287,10 @@ export function createMarketplaceController(
     return signIn.finally(() => {
       waiting = false;
       if (stopSignIn === stop) stopSignIn = undefined;
-      if (copy && copySignIn === copy) copySignIn = undefined;
+      if (copy && copySignIn === copy) {
+        copySignIn = undefined;
+        setSignInLinkStage("preparing");
+      }
       if (paste && pasteSignIn === paste) pasteSignIn = undefined;
     });
   }
