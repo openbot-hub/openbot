@@ -3872,6 +3872,15 @@ try {
     readAnswer(),
     "agent: All folders are checked. The cleanup is complete.\nuser: thanks\nagent: You are welcome!",
   );
+  await saveWith("2042-04-10T10:00:00.000Z", () => {
+    agentSays("I start with the Inbox.");
+    store("other-offer", "You planned a trip. I drafted a message.", { author: "assistant", turnId: "proactive-trip" });
+    userSays("No thanks");
+  });
+  assert.equal(
+    readAnswer(),
+    "agent: I start with the Inbox.\nautomatic suggestion: You planned a trip. I drafted a message.\nuser: No thanks",
+  );
   const thanked = await saveWith("2042-04-14T10:00:00.000Z", () => {
     agentSays(`${"First detail. ".repeat(40)}The cleanup is complete.`);
     userSays("thanks");
