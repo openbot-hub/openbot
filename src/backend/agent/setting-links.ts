@@ -990,6 +990,14 @@ const CHAT_PLACES: readonly FilteredPlaceEntry[] = [
     words: ["channel limits automatic hand over", ...HANDOFF_WORDS, ...DELEGATION_WORDS].join(" "),
     matchesQuery: asksAboutChannelHandoffs,
   },
+  {
+    title: "Skill picker",
+    place:
+      "On a computer: type $ in the message box to choose a skill, or use Add to prompt (+) > Use a skill. On the phone app: type $ in the message box, or use Use skill or app.",
+    about:
+      "$ picks one of the agent's skills for the message. The $ cannot be changed to / or to another character: no setting for it exists. Typing / does not open this list: most text that starts with / goes to the agent's provider, and the provider decides what it does.",
+    words: "skill prefix invoke invocation dollar slash",
+  },
 ];
 
 const CAR_WORDS = ["carplay", "car", "cars", "driving"];

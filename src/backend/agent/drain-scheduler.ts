@@ -1704,6 +1704,16 @@ export class DrainScheduler {
           ? this.#routines.forgottenWaits(agent.id, taskId)
           : [];
       let forgottenWaitsSent = false;
+      const externalChatPlatforms =
+        question !== undefined &&
+        !isSlashCommand(question) &&
+        !reminder &&
+        !channelDelivery &&
+        batch.every(
+          (item) => item.delivery.sender.kind === "user" && this.#messaging?.ownsDelivery(item.delivery.id) !== true,
+        )
+          ? (this.#messaging?.externalChatPlatforms(agent.id) ?? [])
+          : [];
       const quietChannelReturns =
         !this.#conversation.isExecutionThread(snapshot.threadId) &&
         batch.every((item) => this.#mailbox.isChannelReturn(item.delivery));
@@ -1764,6 +1774,7 @@ export class DrainScheduler {
               personAnswers: this.#hooks.personAnswers(item.delivery),
               meetingContext: index === openThreadsItem ? meetingContext : undefined,
               openThreads: index === openThreadsItem ? openThreads : [],
+              externalChatPlatforms: index === openThreadsItem ? externalChatPlatforms : [],
               shownReports: index === 0 ? shownReports : [],
               forgottenWaits: index === openThreadsItem ? forgottenWaits : [],
               tags,

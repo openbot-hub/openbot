@@ -3361,6 +3361,23 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                     ),
                   ).pipe(Effect.map((response) => ({ id: response.sessionId, response })));
             let opened = yield* Effect.result(openSession(mcpServers));
+            while (Result.isFailure(opened)) {
+              const { cause } = opened.failure;
+              const refused = this.#refusedMcpServer(cause, given);
+              if (!refused) break;
+              given = given.filter((entry) => entry !== refused);
+              mcpServers = [...given, ...mcp.servers];
+              const secrets = mcpSecretValues(this.options.mcpServers?.(agentId) ?? []);
+              this.#reportFailedMcpServer(
+                cwd,
+                refused.name,
+                sourceText("error.backend.mcpServerFailedToStart", {
+                  reason: shownFailureDetail(redactMcpValues(this.#redact(refusalReason(cause)), secrets)),
+                }),
+              );
+              sentAt = Date.now();
+              opened = yield* Effect.result(openSession(mcpServers));
+            }
             let openedWithoutMcp = refusedBefore;
             if (Result.isFailure(opened) && this.#refusesSessionMcp(mcpServers, opened.failure)) {
               const withoutServers = yield* Effect.result(openSession([]));
@@ -5980,6 +5997,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         ...(kind === "sign_in" ? { signIn: true } : {}),
       },
     ]);
+  }
+
+  #refusedMcpServer(error: unknown, given: readonly AcpMcpServer[]): AcpMcpServer | undefined {
+    const names = given.map((entry) => entry.name);
+    const refused = this.#flavor.mcpStartupRefusal?.(failureText(error), names);
+    return refused ? given.find((entry) => entry.name === refused) : undefined;
   }
 
   #reportFailedMcpServer(cwd: string, name: string, detail: string): void {
@@ -9648,6 +9671,10 @@ function dataHttpStatus(data: unknown): number | null {
     if (typeof value === "string" && /^\d{1,3}$/u.test(value)) return Number(value);
   }
   return null;
+}
+
+function refusalReason(error: unknown): string {
+  return (error instanceof RequestError && failureDetail(error)) || failureText(error);
 }
 
 function failureText(error: unknown): string {

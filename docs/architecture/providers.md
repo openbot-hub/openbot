@@ -356,7 +356,7 @@ automatically gets API references. The agent can still search for missing detail
 Use `--live --native` to let the agent choose when to search without the automatic lookup.
 
 Use `--provider=claude`, `--provider=grok` or `--provider=antigravity` with a local sign-in
-to run the same checks with Claude Haiku 5.5, Grok 4.7 Build Fast or Gemini 4 Neon.
+to run the same checks with Claude Sonnet 5.6, Grok 4.7 Build Fast or Gemini 4 Neon.
 For example, run `bun scripts/codex-api-bench.ts --live --holdout --provider=grok`.
 These runs use the model's default reasoning effort. The benchmark declines requests for
 interactive approval. It limits Grok's built-in tools to web search and fetch. It permits

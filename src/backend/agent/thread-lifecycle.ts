@@ -87,6 +87,7 @@ import { CodexArchiveRetries } from "./codex-archive-retries";
 import { readCodexMcpConfig } from "./codex-mcp-config";
 import { type CodexModelRoute, codexThreadUsesCurrentProvider, readCodexModelRoute } from "./codex-model-source";
 import { type CodexPromptSettings, codexPromptSettings } from "./codex-prompt-settings";
+import { type CodexWindowsSandboxConfig, codexWindowsSandboxConfig } from "./codex-windows-sandbox";
 import type { ContextCompaction } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { agentNamesById, stoppedBeforeStart } from "./delivery-content";
@@ -1711,7 +1712,8 @@ export class ThreadLifecycle {
         CodexPromptSettings &
         typeof CODEX_UNFIT_PLUGINS_OFF &
         Partial<typeof CODEX_HOSTED_WEB_SEARCH_OFF> &
-        CodexSandboxConfig;
+        CodexSandboxConfig &
+        CodexWindowsSandboxConfig;
     },
     ThreadOperationFailed
   > {
@@ -1753,6 +1755,7 @@ export class ThreadLifecycle {
           workspaceRoots,
           this.codexNetworkAccess(client),
         ).pipe(toThreadOperationFailed)),
+        ...(yield* codexWindowsSandboxConfig(agent, client)),
         ...Object.fromEntries(
           Object.entries({
             ...client.commandProxyVariables?.(own.read),

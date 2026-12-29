@@ -2320,6 +2320,83 @@ try {
     },
   );
 
+  await step("a saved login for the wrong kind of field goes back to the agent, with no card (#44149)", async () => {
+    const saved = "openbot:wrong-field";
+    let shown = 0;
+    const answers: Record<string, string> = {};
+    for (const { method, reason, typed, retry } of [
+      {
+        method: "password",
+        reason: /the field target is not a password input\./u,
+        typed: SECRET,
+        retry: /call submit_secret now for this field without loginId, so that the user types the password in a card/u,
+      },
+      {
+        method: "authenticator",
+        reason: /the field targets are not code fields\./u,
+        typed: "123456",
+        retry:
+          /for this field without loginId and with digits from the page, so that the user types the code in a card/u,
+      },
+    ] as const) {
+      const filled: string[] = [];
+      const wrongField = new AttentionRegistry({
+        ...registryOptions,
+        browser: {
+          ...quietBrowser,
+          prepareSecret: () =>
+            Effect.sync(() => ({
+              ...preparedSecret(),
+              request: { method, origin: "https://example.test", digits: 6 },
+              submit: (secret: string) =>
+                Effect.sync(() => {
+                  filled.push(secret);
+                  return "submitted" as const;
+                }),
+            })),
+        },
+        emit: (event) => {
+          if (event.type === "browser-takeover-requested") shown += 1;
+        },
+        passwordVault: {
+          connected: () => true,
+          loginsFor: () => Effect.succeed([{ id: saved, title: "Saved", username: null, hasOneTimePassword: true }]),
+          secretFor: () => Effect.succeed(VAULT_SECRET),
+        },
+      });
+      const submit = (loginId?: string) =>
+        callOn(wrongField, "submit_secret", `turn-wrong-field-${method}`, DEADLINE_MS, {
+          method,
+          targets: [{ kind: "css", selector: "#optional" }],
+          submission: "on_input",
+          ...(loginId === undefined ? {} : { loginId }),
+        });
+      const before = shown;
+      const named = answerOf(await submit(saved));
+      assert.equal(shown, before, `a card opened for a saved login with method=${method} and the wrong field`);
+      assert.equal(named.success, false, "the wrong field was not returned to the agent as an error");
+      assert.match(named.next ?? "", reason);
+      assert.match(named.next ?? "", retry);
+      assert.equal(wrongField.runtimeAttention().pendingBrowserTakeovers.length, 0, "the browser stayed blocked");
+      const unnamedCall = submit();
+      await cardOrAnswer(unnamedCall, () => shown, before);
+      const card = wrongField.runtimeAttention().pendingBrowserTakeovers[0];
+      assert(card?.secret, "a call without loginId opened no card");
+      await runCauseEffect(
+        wrongField.respondToBrowserSecret({
+          requestId: card.requestId,
+          agentId: AGENT,
+          decision: "submit",
+          secret: typed,
+        }),
+      );
+      assert.equal(answerOf(await unnamedCall).status, "completed");
+      assert.deepEqual(filled, [typed], "the page did not get only the value that the user typed");
+      answers[method] = named.next ?? "";
+    }
+    return answers;
+  });
+
   await step(
     "a saved password that the field does not keep goes back to the agent with the field limit, with no card (#29635)",
     async () => {

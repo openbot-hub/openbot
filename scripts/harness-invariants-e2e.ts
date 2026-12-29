@@ -23,7 +23,7 @@ import {
 import { finishCheckPrompt } from "../src/backend/agent/finish-check";
 import { renderProviderHandoff } from "../src/backend/agent/handoff-history";
 import { mcpToolCallResponse } from "../src/backend/agent/mcp-tools";
-import { NATURAL_TURN_REMINDER } from "../src/backend/agent/openbot-personality";
+import { NATURAL_TURN_REMINDER, openBotOpeningPersonality } from "../src/backend/agent/openbot-personality";
 import { openBotToolResult } from "../src/backend/agent/openbot-tool-result";
 import { RunawayRepetitionWatch } from "../src/backend/agent/runaway-repetition";
 import {
@@ -772,6 +772,59 @@ const CASES: readonly CheckCase[] = [
 
       assert.ok(prompt.includes("Order Receipt"));
       assert.ok(prompt.includes("Total paid: 42 EUR"));
+    },
+  },
+  {
+    name: "developerInstructionParts tells agents to discuss ideas first and clarify open-ended tasks before acting",
+    run: () => {
+      const claudeInstructions = developerInstructionParts(
+        { ...BASE_AGENT, provider: "claude" },
+        "/shared",
+        [],
+        "/automation",
+        DEFAULT_AGENT_DEFAULTS,
+        { platform: "linux" },
+      ).instructions;
+      const codexInstructions = developerInstructionParts(
+        { ...BASE_AGENT, provider: "codex" },
+        "/shared",
+        [],
+        "/automation",
+        DEFAULT_AGENT_DEFAULTS,
+        { platform: "linux" },
+      ).instructions;
+
+      for (const [instructions, askTool] of [
+        [claudeInstructions, "AskUserQuestion"],
+        [codexInstructions, "openbot.ask_user"],
+      ] as const) {
+        assert.ok(
+          instructions.includes("Discuss ideas first; do not draft or open openbot.ask_ui cards until asked to act."),
+        );
+        assert.ok(instructions.includes(`ask via ${askTool} to align on goals/direction before starting.`));
+        assert.ok(instructions.includes("Act with smart defaults on clear reversible steps."));
+      }
+
+      const agentsLead = openBotOpeningPersonality("natural", "AGENTS.md", "Mina", "Editor");
+      assert.ok(agentsLead.includes("Profile and AGENTS.md/CLAUDE.md override these defaults:"));
+      assert.equal(agentsLead.match(/AGENTS\.md/g)?.length, 1);
+
+      const claudeLead = openBotOpeningPersonality("natural", "CLAUDE.md", "Mina", "Editor");
+      assert.ok(claudeLead.includes("Profile and CLAUDE.md/AGENTS.md override these defaults:"));
+      assert.equal(claudeLead.match(/CLAUDE\.md/g)?.length, 1);
+
+      const ideaCheckPrompt = finishCheckPrompt({
+        request: ["I am thinking about running one new creative test campaign each day."],
+        context: [],
+        steps: [],
+        plan: null,
+        answer: "Let us talk through the budget and goal before we create a draft campaign.",
+        continuations: 0,
+      });
+      assert.ok(
+        ideaCheckPrompt.includes("Questions, ideas, chat messages, or opinion requests are done once answered."),
+      );
+      assert.ok(ideaCheckPrompt.includes("missing goal or direction on open-ended work"));
     },
   },
   {

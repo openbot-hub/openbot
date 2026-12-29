@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   type LoadSessionResponse,
   type NewSessionRequest,
@@ -314,6 +315,7 @@ export interface AcpFlavor {
   relayStdioMcpServers?: true | "unconfined" | "unconfined-working-directory";
   retriesRefusedRequestsTyped?: true;
   mcpServerFailure?(method: string, params: DynamicRecord): AcpMcpServerFailure | null;
+  mcpStartupRefusal?(text: string, names: readonly string[]): string | null;
   mcpStartupWait?: { ms: number; ready(method: string, params: DynamicRecord): string | null };
   sessionMcpList?: AcpSessionMcpList;
   mcpServerName?(name: string): string;
@@ -1277,6 +1279,28 @@ const WSL_CUSTOM_ACP_FLAVOR: AcpFlavor = {
   openBotToolsUnreached: (provider) => sourceText("error.provider.acpToolsUnreachedWsl", { provider }),
 };
 
+const DSH_MCP_STARTUP_REFUSAL =
+  /\bmcp-client\(([A-Za-z0-9_-]{1,32})\): initial connection or tool synchronization failed\b/u;
+const DSH_SERVER_NAME = /^[A-Za-z0-9_-]{1,32}$/u;
+
+function dshServerName(name: string): string {
+  if (DSH_SERVER_NAME.test(name)) return name;
+  const slug =
+    name
+      .normalize("NFKD")
+      .replace(/[^A-Za-z0-9_-]+/gu, "_")
+      .replace(/^_+|_+$/gu, "")
+      .slice(0, 20) || "server";
+  const digest = createHash("sha256").update(name).digest("hex").slice(0, 8);
+  return `${slug}_${digest}`.slice(0, 32);
+}
+
+function dshMcpStartupRefusal(text: string, names: readonly string[]): string | null {
+  const refused = DSH_MCP_STARTUP_REFUSAL.exec(text)?.[1];
+  if (refused === undefined) return null;
+  return names.find((name) => dshServerName(name) === refused) ?? null;
+}
+
 const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
   omp: OMP_ACP_FLAVOR,
   wsl: WSL_CUSTOM_ACP_FLAVOR,
@@ -1314,6 +1338,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     quietAnswerMarker: true,
   },
   droid: { ...CUSTOM_ACP_FLAVOR, sessionNotFound: droidSessionNotFound },
+  dsh: { ...GENERIC_CUSTOM_ACP_FLAVOR, mcpStartupRefusal: dshMcpStartupRefusal },
   "kiro-cli": KIRO_CLI_FLAVOR,
   opencode: { ...CUSTOM_ACP_FLAVOR, openCodeExecute: true },
 };

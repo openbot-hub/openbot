@@ -30,7 +30,6 @@ import {
 } from "react-native";
 import type { KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
 import Animated, {
-  Easing,
   FadeIn,
   FadeOut,
   LayoutAnimationConfig,
@@ -56,12 +55,15 @@ import { openTurnActivity } from "@/features/workspace/model/agent-activity";
 import type { LatestPageState } from "@/features/workspace/model/conversation-store";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
+import { Disclosure } from "@/shared/components/disclosure";
+import { DisclosureChevron } from "@/shared/components/disclosure-icon";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 import { isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
-import { ArrowDown, ChevronDown, ChevronRight, Puzzle } from "@/shared/ui/icons";
+import { ArrowDown, Puzzle } from "@/shared/ui/icons";
 import { ChatMarkdown } from "../components/chat-markdown";
 import { useShownAfterDelay } from "../components/chat-sync-status";
 import { turnDuration } from "../components/chat-turn-steps-row";
@@ -86,7 +88,6 @@ const ANCHOR_WAIT_MS = 1000;
 const FOLLOW_STEPS = STEP_PAGE * 2;
 const NO_MESSAGES: never[] = [];
 
-const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const STEP_FADE = { duration: 280, easing: EASE_OUT, reduceMotion: ReduceMotion.Never };
 const STEP_MOVE = { duration: 360, easing: EASE_OUT, reduceMotion: ReduceMotion.System };
 const DOT_POP = { duration: 320, easing: EASE_OUT, reduceMotion: ReduceMotion.System };
@@ -132,7 +133,6 @@ function useElapsedSeconds(startedAt: number | null, running: boolean): number |
 function StepError({ error, muted }: { error: string; muted: string }) {
   const { t } = useText();
   const [open, setOpen] = useState(false);
-  const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <View className="mt-1.5 gap-1.5">
       <Pressable
@@ -145,18 +145,18 @@ function StepError({ error, muted }: { error: string; muted: string }) {
           setOpen((current) => !current);
         }}
       >
-        <Chevron size={12} color={muted} />
+        <DisclosureChevron open={open} size={12} color={muted} />
         <Typography.Paragraph type="body-xs" className="font-medium text-muted">
           {open ? t("mobile.chat.thinking.hideError") : t("mobile.chat.thinking.showError")}
         </Typography.Paragraph>
       </Pressable>
-      {open ? (
+      <Disclosure open={open} gap={6}>
         <View className="rounded-xl bg-control px-3 py-2.5">
           <Typography.Paragraph type="body-xs" selectable className="font-mono text-muted">
             {error}
           </Typography.Paragraph>
         </View>
-      ) : null}
+      </Disclosure>
     </View>
   );
 }

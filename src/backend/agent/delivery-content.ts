@@ -288,6 +288,7 @@ export interface DeliveryPromptSources {
   teammateQuestion?: boolean;
   personAnswers?: readonly string[];
   openThreads?: readonly OpenThreadNote[];
+  externalChatPlatforms?: readonly string[];
   shownReports?: readonly ShownReport[];
   pastedTexts?: PastedTexts;
   separatesCommand?: boolean;
@@ -344,6 +345,10 @@ function openThreadsNote(threads: readonly OpenThreadNote[]): string {
     )
     .join("; ");
   return `OpenBot note, not from the user: your open threads, newest first: ${list}. When this message continues the topic of one of them, send it to that thread with openbot.message_task and its taskId. Do not start a second thread for the same topic.`;
+}
+
+function externalChatsNote(platforms: readonly string[]): string {
+  return `OpenBot note, not from the user: this message was written in OpenBot, not in a chat app. You also have conversations in ${platforms.join(", ")}. They are separate threads, and their messages are not in this chat. Before you say what arrived there or what you answered there, list them with openbot.history_search with no query, and read them as its next field says.`;
 }
 
 function forgottenWaitsNote(waits: readonly AgentWait[]): string {
@@ -1272,6 +1277,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   if (sources.closedQuestions?.length) text = `${closedQuestionsNote(sources.closedQuestions)}\n\n${text}`;
   if (delivery.sender.kind === "user" && sources.openThreads?.length)
     text = `${openThreadsNote(sources.openThreads)}\n\n${text}`;
+  if (delivery.sender.kind === "user" && sources.externalChatPlatforms?.length)
+    text = `${externalChatsNote(sources.externalChatPlatforms)}\n\n${text}`;
   if (delivery.sender.kind === "user" && sources.forgottenWaits?.length)
     text = `${forgottenWaitsNote(sources.forgottenWaits)}\n\n${text}`;
   if (sources.shownReports?.length) text = `${shownReportsNote(sources.shownReports)}\n\n${text}`;

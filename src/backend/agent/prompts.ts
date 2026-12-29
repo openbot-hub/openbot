@@ -1535,18 +1535,10 @@ export function browserTakeoverBlocksTools(reason: BrowserTakeoverReason | undef
     : `Browser tools are unavailable during user takeover. A browser card ${waits}. Tell the user in one short sentence to ${openTask}finish the browser step and select “I’m done” on that card, or “Cancel” to stop it. ${TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER}`;
 }
 
-export type SavedLoginSkip =
-  | "not-connected"
-  | "field-kind"
-  | "code-field-kind"
-  | "no-password"
-  | "no-authenticator-key"
-  | "unreadable";
+export type SavedLoginSkip = "not-connected" | "no-password" | "no-authenticator-key" | "unreadable";
 
 const SAVED_LOGIN_SKIP_REASONS: Record<SavedLoginSkip, string> = {
   "not-connected": "no connected password manager or OpenBot Vault has saved logins that OpenBot can read now",
-  "field-kind": "the field target is not a password field",
-  "code-field-kind": "the field targets are not code fields",
   "no-password": "the saved login has no password for this site",
   "no-authenticator-key": "the saved login has no authenticator key for this site",
   unreadable: "OpenBot could not read the password manager",
@@ -1573,6 +1565,13 @@ export function unknownLoginNote(loginId: string, fieldSite: string): string {
   const wrongId = `no saved login for this site has the id ${loginId}. Call list_logins and give the id of a login exactly as list_logins shows it, with its prefix, for example ${OPENBOT_VAULT_LOGIN_PREFIX}.`;
   if (loginId.startsWith(OPENBOT_VAULT_LOGIN_PREFIX)) return wrongId;
   return `${wrongId} The field is on ${fieldSite}. When the id is already exact, the login can be saved for another site, and OpenBot does not fill it here: tell the user this reason.`;
+}
+
+export function wrongFieldNext(password: boolean): string {
+  const [value, card] = password
+    ? ["password", "without loginId, so that the user types the password in a card"]
+    : ["code", "without loginId and with digits from the page, so that the user types the code in a card"];
+  return `Do not send the same target with the loginId again. Take a fresh snapshot. When the page has another field for the ${value}, call submit_secret with that field and the loginId. When this is the only field for the ${value}, OpenBot cannot fill it: call submit_secret now for this field ${card}, and tell the user why OpenBot did not use the saved login.`;
 }
 
 export function savedLoginWaitNote(loginId: string, skip: SavedLoginSkip): string {

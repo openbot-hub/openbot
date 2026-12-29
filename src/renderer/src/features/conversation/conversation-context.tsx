@@ -328,6 +328,7 @@ const Conversation = createSimpleContext({
 
     const pendingConversationSnapshots = new Map<string, ConversationSnapshot>();
     const agentChatsRetriedOnOpen = new Set<string>();
+    const agentChatsReadOnReturn = new Set<string>();
     const conversationPageRequests = new Map<string, number>();
     const conversationReadOperations = new Map<string, Promise<void>>();
     const heldUnreadAgentChats = new Set<string>();
@@ -417,6 +418,11 @@ const Conversation = createSimpleContext({
         if (!agentId) return;
         const serverId = untrack(activeServerId);
         const trackingKey = agentConversationKey(serverId, agentId);
+        const returned =
+          agentChatsReadOnReturn.delete(trackingKey) &&
+          previous?.agentId === agentId &&
+          previous.serverState === next.serverState &&
+          previous.sequence === next.sequence;
         const pageRequest = (conversationPageRequests.get(agentId) ?? 0) + 1;
         conversationPageRequests.set(agentId, pageRequest);
         const server = untrack(activeServer);
@@ -440,11 +446,13 @@ const Conversation = createSimpleContext({
             updateConversation(agentId, (conversation) => {
               conversation.loading = false;
             });
-            const pageApplied = applyConversationPage(page, "replace", "latest");
+            const keepsLoaded = returned && conversations[agentId]?.windowMode !== "around";
+            const pageApplied = applyConversationPage(page, keepsLoaded ? "latest" : "replace", "latest");
             if (!pageApplied) {
               if (agentChatsToMarkRead.has(trackingKey)) {
                 if (!agentChatsRetriedOnOpen.has(agentId)) {
                   agentChatsRetriedOnOpen.add(agentId);
+                  if (returned) agentChatsReadOnReturn.add(trackingKey);
                   setAgentChatOpenRevision((current) => current + 1);
                 } else {
                   agentChatsToMarkRead.delete(trackingKey);
@@ -697,6 +705,8 @@ const Conversation = createSimpleContext({
       if (explicit) heldUnreadAgentChats.delete(trackingKey);
       else if (heldUnreadAgentChats.has(trackingKey)) return;
       if (explicit) autoReadAgentMessages.delete(trackingKey);
+      if (explicit) agentChatsReadOnReturn.delete(trackingKey);
+      else agentChatsReadOnReturn.add(trackingKey);
       agentChatsToMarkRead.add(trackingKey);
       agentChatsRetriedOnOpen.delete(agentId);
       setAgentChatOpenRevision((current) => current + 1);
