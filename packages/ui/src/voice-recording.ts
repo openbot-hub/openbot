@@ -181,7 +181,7 @@ export function createLoudnessTracker(analyser: AnalyserNode) {
           steady = windowMax - windowMin <= VOICE_STEADY_NOISE_SPREAD_DB;
         }
         if (db < noiseDb) {
-          noiseDb = Math.max(db, noiseDb - VOICE_NOISE_FALL_DB);
+          noiseDb = Number.isFinite(ambientDb) ? Math.max(db, noiseDb - VOICE_NOISE_FALL_DB) : db;
           if (steady && Number.isFinite(ambientDb) && windowMax < ambientDb) {
             ambientDb = Math.max(windowMax, ambientDb - VOICE_AMBIENT_FALL_DB);
           }

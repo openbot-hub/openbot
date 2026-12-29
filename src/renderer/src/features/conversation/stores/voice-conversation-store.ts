@@ -173,7 +173,6 @@ interface Turn extends Recording {
   interruption: InterruptionCheck | undefined;
   timers: Array<ReturnType<typeof setInterval>>;
   spoke: boolean;
-  droppedSound: boolean;
   quietSpeechAt: number;
   roomNoise: boolean;
 }
@@ -695,7 +694,6 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       startedAt: performance.now(),
       interrupted: false,
       spoke: false,
-      droppedSound: false,
       quietSpeechAt: Number.NEGATIVE_INFINITY,
       roomNoise: false,
       heldCheck: undefined,
@@ -723,7 +721,6 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     current.recorder = recorder;
     current.chunks = chunks;
     current.startedAt = performance.now();
-    current.droppedSound = false;
     current.quietSpeechAt = Number.NEGATIVE_INFINITY;
     recorder.addEventListener("dataavailable", (event) => {
       if (event.data.size > 0) chunks.push(event.data);
@@ -853,7 +850,6 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
           speechCheck?.ask();
         } else if (!current.spoke && current.sound) {
           if (quietFor >= SOUND_GAP_MS) {
-            current.droppedSound = true;
             delete current.sound;
             speechCheck?.reset();
           } else speechCheck?.ask();
@@ -941,13 +937,12 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
   }
 
   function spokenAudio(current: Turn): Uint8Array | undefined {
-    if (!current.sound || talk.push()) return undefined;
+    if (talk.push()) return undefined;
     if (deps.screenCommand) {
-      return localCommand() ? current.tap?.command(performance.now() - current.sound.at) : undefined;
+      return localCommand() && current.sound ? current.tap?.command(performance.now() - current.sound.at) : undefined;
     }
-    if (current.heldCheck || current.droppedSound || current.quietSpeechAt !== Number.NEGATIVE_INFINITY)
-      return undefined;
-    return current.tap?.command(performance.now() - current.sound.at);
+    if (current.heldCheck) return undefined;
+    return current.tap?.command(elapsedMs(current.startedAt));
   }
 
   function transcribeEarly(current: Turn): void {
