@@ -88,6 +88,7 @@ import {
   isRemotePageCurrent,
   type PageFileDownload,
   remoteSiblingPath,
+  remoteWorkspaceSiblingPath,
   writeRemotePage,
 } from "../remote-page-files";
 import type { RemoteServerManager } from "../remote-server-manager";
@@ -240,7 +241,7 @@ export function attachmentIpcHandlers({
         await runCauseEffect(
           remoteServers.downloadWorkspaceFile(
             agentId,
-            remoteSiblingPath(pagePath, siblingPath),
+            remoteWorkspaceSiblingPath(pagePath, siblingPath),
             serverId,
             maxBytes,
             true,

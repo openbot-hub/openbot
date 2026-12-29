@@ -1,5 +1,6 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join, posix } from "node:path";
+import { decodeURIComponentSafely } from "@openbot/contracts/runtime-values";
 import { PAGE_ASSET_EXTENSIONS } from "./file-preview-pages";
 
 const PAGE_FILE_EXTENSIONS: ReadonlySet<string> = new Set([
@@ -19,7 +20,7 @@ const PAGE_DOWNLOAD_SLOTS = 4;
 const PAGE_FILE_BYTES_LIMIT = PAGE_BYTES_LIMIT / PAGE_DOWNLOAD_SLOTS;
 const PAGE_REUSE_MS = 30_000;
 const HTML_REFERENCE = /\b(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/giu;
-const CSS_REFERENCE = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s"')]+))\s*\)|@import\s+(?:"([^"]*)"|'([^']*)')/giu;
+const CSS_REFERENCE = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s"'()]+))\s*\)|@import\s+(?:"([^"]*)"|'([^']*)')/giu;
 
 export type PageFileDownload = (siblingPath: string, maxBytes: number) => Promise<Uint8Array>;
 
@@ -30,6 +31,11 @@ export function isHtmlPageName(name: string): boolean {
 export function remoteSiblingPath(pagePath: string, relativePath: string): string {
   const folderEnd = Math.max(pagePath.lastIndexOf("/"), pagePath.lastIndexOf("\\"));
   return `${pagePath.slice(0, folderEnd + 1)}${relativePath}`;
+}
+
+export function remoteWorkspaceSiblingPath(pagePath: string, relativePath: string): string {
+  const decodedPagePath = decodeURIComponentSafely(pagePath.trim());
+  return remoteSiblingPath(decodedPagePath, relativePath).split("/").map(encodeURIComponent).join("/");
 }
 
 function pageFilePath(reference: string, from: string, extensions: ReadonlySet<string>): string | undefined {
@@ -50,10 +56,12 @@ function pageFilePath(reference: string, from: string, extensions: ReadonlySet<s
 
 function references(bytes: Uint8Array, pattern: RegExp, from: string, extensions: ReadonlySet<string>): string[] {
   const text = new TextDecoder().decode(bytes);
-  return [...text.matchAll(pattern)].flatMap((match) => {
+  const paths = new Set<string>();
+  for (const match of text.matchAll(pattern)) {
     const path = pageFilePath(match.slice(1).find((group) => group !== undefined) ?? "", from, extensions);
-    return path ? [path] : [];
-  });
+    if (path) paths.add(path);
+  }
+  return [...paths];
 }
 
 export async function isRemotePageCurrent(pagePath: string, bytes: Uint8Array): Promise<boolean> {
@@ -80,8 +88,6 @@ export async function writeRemotePage(
   extensions: ReadonlySet<string> = PAGE_FILE_EXTENSIONS,
 ): Promise<string> {
   await mkdir(folder, { recursive: true, mode: 0o700 });
-  const pagePath = join(folder, page.name);
-  await writeFile(pagePath, page.bytes, { mode: 0o600 });
   const queue = [
     ...references(page.bytes, HTML_REFERENCE, ".", extensions),
     ...references(page.bytes, CSS_REFERENCE, ".", extensions),
@@ -109,5 +115,7 @@ export async function writeRemotePage(
     }
   };
   await Promise.all(Array.from({ length: PAGE_DOWNLOAD_SLOTS }, worker));
+  const pagePath = join(folder, page.name);
+  await writeFile(pagePath, page.bytes, { mode: 0o600 });
   return pagePath;
 }
