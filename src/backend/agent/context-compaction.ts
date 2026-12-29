@@ -45,6 +45,7 @@ interface ThreadContextBudget {
   repeatedCompactions: number;
   refusal: CompactionRefusal | null;
   earlierCompaction: AgentContextState["compaction"];
+  cancelledTokens: number | null;
 }
 
 const logger = createOpenBotLogger("context-compaction");
@@ -76,6 +77,7 @@ function unknownBudget(): ThreadContextBudget {
     repeatedCompactions: 0,
     refusal: null,
     earlierCompaction: null,
+    cancelledTokens: null,
   };
 }
 
@@ -88,6 +90,14 @@ function stopped(budget: ThreadContextBudget): boolean {
     budget.ineffectiveCompactions >= INEFFECTIVE_COMPACTION_LIMIT || budget.failedCompactions >= FAILED_COMPACTION_LIMIT
   );
 }
+
+function cancelledNearThisSize(budget: ThreadContextBudget): boolean {
+  return (
+    budget.cancelledTokens !== null &&
+    budget.usedTokens < budget.cancelledTokens + minimumGrowth(budget.compactionWindow)
+  );
+}
+
 const RETRY_COMPACTION_SHARE = 0.5;
 const CHARACTERS_PER_TOKEN = 4;
 const CONTEXT_COMPACTION_TIMEOUT_MS = 120_000;
@@ -630,6 +640,7 @@ export class ContextCompaction {
   #markPressure(budget: ThreadContextBudget): void {
     const { usedTokens, compactionWindow } = budget;
     const pressured = usedTokens / compactionWindow >= CONTEXT_COMPACTION_THRESHOLD;
+    if (budget.cancelledTokens !== null) budget.cancelledTokens = Math.min(budget.cancelledTokens, usedTokens);
     if (!pressured) {
       budget.pending = false;
       budget.lastCompactedTokens = null;
@@ -644,8 +655,8 @@ export class ContextCompaction {
     }
 
     if (
-      budget.lastCompactedTokens !== null &&
-      usedTokens < budget.lastCompactedTokens + minimumGrowth(compactionWindow)
+      cancelledNearThisSize(budget) ||
+      (budget.lastCompactedTokens !== null && usedTokens < budget.lastCompactedTokens + minimumGrowth(compactionWindow))
     ) {
       return;
     }
@@ -690,6 +701,7 @@ export class ContextCompaction {
       budget.phase !== "idle" ||
       budget.compactionWindow <= 1 ||
       stopped(budget) ||
+      cancelledNearThisSize(budget) ||
       (budget.lastCompactedTokens !== null && budget.usedTokens <= budget.lastCompactedTokens)
     )
       return;
@@ -908,6 +920,7 @@ export class ContextCompaction {
               logger.info("The provider cancelled a compaction, so the chat stays as it is.", {
                 provider: client.provider,
               });
+              budget.cancelledTokens = budget.usedTokens;
               this.clearRunningCompaction(threadId, budget.earlierCompaction);
               this.#release(agentId, threadId);
               this.#scheduleDrain(agentId);

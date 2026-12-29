@@ -278,9 +278,9 @@ async function extensionCancelsCompaction() {
     const prompts = await logged("prompt");
     const receipt = await runCauseEffect(agents.sendMessage({ agentId: id, text }));
     const deliveryId = receipt.deliveries[0]?.id ?? "";
-    await waitForProvider(`the turn of ${text}`, async () => (await logged("prompt")) > prompts);
+    await waitForProvider(`the turn of ${text.slice(0, 40)}`, async () => (await logged("prompt")) > prompts);
     await waitForProvider(
-      `${text} to end`,
+      `${text.slice(0, 40)} to end`,
       () =>
         mailbox.getDelivery(deliveryId)?.delivery.status === "completed" &&
         isIdle(agents, id) &&
@@ -304,7 +304,10 @@ async function extensionCancelsCompaction() {
   await automaticCompacts(1);
   await send("Second full message.", FULL_TOKENS - 20_000);
   await automaticCompacts(2);
-  await send("Message with no growth.", FULL_TOKENS - 20_000);
+  await send("Message with small growth.", FULL_TOKENS + 10_000);
+  await send("Message after small growth.", FULL_TOKENS + 10_000);
+  await send("Message under the limit.", FULL_TOKENS - 110_000);
+  await send(`Long message under the limit. ${"Long text. ".repeat(6_000)}`, FULL_TOKENS - 110_000);
   const automatic = {
     compactCommands: (await logged("compact")) - compactsBefore,
     errors: agentErrors(),
