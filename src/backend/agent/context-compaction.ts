@@ -444,6 +444,7 @@ export class ContextCompaction {
     threadId: string,
     status: "running" | "completed" | "failed",
     tokenComparison: "context" | "none" = "context",
+    runningSince = Date.now(),
   ): void {
     const display = this.#display.get(threadId) ?? { usage: null, compaction: null };
     if (status === "running" && display.compaction?.status === "running") return;
@@ -452,7 +453,7 @@ export class ContextCompaction {
     const before = previous ? previous.beforeTokens : (display.usage?.usedTokens ?? display.compaction?.beforeTokens);
     const startedAt = previous ? previous.startedAt : Date.now();
     if ((status === "running" || previous?.status !== "running") && !this.#triggers.has(threadId))
-      this.#triggers.set(threadId, { trigger: "provider", startedAt: status === "running" ? Date.now() : null });
+      this.#triggers.set(threadId, { trigger: "provider", startedAt: status === "running" ? runningSince : null });
     const expectedMs = this.#durations.get(threadId);
     const reason = previous ? previous.reason : this.#reasons.get(threadId);
     const compaction: NonNullable<typeof display.compaction> = {
