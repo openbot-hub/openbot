@@ -155,7 +155,10 @@ const OUTPUT_ITEM_TYPES: ReadonlySet<unknown> = new Set(["agentMessage", "reason
 
 const logger = createOpenBotLogger("codex-app-server");
 
-function isConnectedMcpServer(server: { runtimeStatus?: string | null; toolsError?: string | null }): boolean {
+function isConnectedMcpServer(server: {
+  runtimeStatus?: string | null | undefined;
+  toolsError?: string | null | undefined;
+}): boolean {
   return !server.toolsError && (!server.runtimeStatus || server.runtimeStatus === "connected");
 }
 

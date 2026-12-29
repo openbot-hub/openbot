@@ -33,13 +33,13 @@ export function codexLeftOutTools(tools: readonly DynamicRecord[]): CodexLeftOut
   const appOnly: string[] = [];
   for (const tool of tools) {
     if (!isString(tool.name)) continue;
-    if (!isModelTool(tool)) appOnly.push(tool.name);
+    if (!isMcpToolForModel(tool)) appOnly.push(tool.name);
     else if (isDynamicRecord(tool.inputSchema) && !codexReadsInputSchema(tool.inputSchema)) refused.push(tool.name);
   }
   return { refused, appOnly, othersWork: tools.length > refused.length + appOnly.length };
 }
 
-function isModelTool({ _meta: meta }: DynamicRecord): boolean {
+export function isMcpToolForModel({ _meta: meta }: DynamicRecord): boolean {
   const ui = isDynamicRecord(meta) ? meta.ui : undefined;
   const visibility = isDynamicRecord(ui) ? ui.visibility : undefined;
   return !Array.isArray(visibility) || visibility.includes("model");

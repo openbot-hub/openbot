@@ -883,7 +883,9 @@ export class ThreadLifecycle {
     const { refused = [], appOnly = [] } = leftOutBy(client, tested) ?? {};
     const usable = tested.tools.filter((name) => !refused.includes(name) && !appOnly.includes(name));
     if (chat === "off") return { state: "missing", tools: tested.tools, allTools: true };
-    const kept = yield* client.leftOutMcpTools?.(externalThreadId, found.serverKey) ?? Effect.succeed(null);
+    const kept = isMcpStart(chat)
+      ? null
+      : yield* client.leftOutMcpTools?.(externalThreadId, found.serverKey) ?? Effect.succeed(null);
     const hidden = new Set([...(kept?.refused ?? []), ...(kept?.appOnly ?? [])]);
     const tools = toolsMissingFrom(isMcpStart(chat) ? [] : chat.filter((name) => !hidden.has(name)), usable);
     const key = repairKey(threadId, config.id);

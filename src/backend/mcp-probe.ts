@@ -39,7 +39,7 @@ import crossSpawn from "cross-spawn";
 import { Effect, Exit, Result, Schema, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import { forgetWindowsRegistryPath } from "./cli";
-import { type CodexLeftOutTools, codexLeftOutTools } from "./codex-mcp-tools";
+import { type CodexLeftOutTools, codexLeftOutTools, isMcpToolForModel } from "./codex-mcp-tools";
 import { causeHelpers } from "./effect-boundary";
 import { asksForApproval } from "./mcp-approval-relay";
 import { failedRequestHost, recordFailedRequest } from "./mcp-effects";
@@ -1209,7 +1209,11 @@ const countToolsEffect = Effect.fnUntraced(function* (client: ProbeClient, check
     for (const tool of page.tools) {
       tools.push({ ...tool, name: tool.name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH) });
       if (names.length < MCP_PROBE_TOOL_NAMES) names.push(tool.name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH));
-      toolDigests.push(sha256(sortedKeysJson([tool.name, tool.description ?? null, tool.inputSchema ?? null])));
+      toolDigests.push(
+        sha256(
+          sortedKeysJson([tool.name, tool.description ?? null, tool.inputSchema ?? null, isMcpToolForModel(tool)]),
+        ),
+      );
       const reason = checkTool?.(tool.name, tool.inputSchema, tool);
       if (reason) return listed(count, { reason, detail: tool.name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH) });
     }
