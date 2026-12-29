@@ -34,7 +34,7 @@ export interface EmailAccountEntry {
   secret: string;
 }
 
-export interface MicrosoftCredential {
+interface MicrosoftCredential {
   refreshToken: string;
 }
 

@@ -121,7 +121,7 @@ interface EmailDraftFiles {
   discard(ids: readonly string[]): Effect.Effect<void>;
 }
 
-export interface MicrosoftMailOptions {
+interface MicrosoftMailOptions {
   fetch: MailFetch;
   servers?: Pick<EmailDetectResult, "imap" | "smtp">;
 }
