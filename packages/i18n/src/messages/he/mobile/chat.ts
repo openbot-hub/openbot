@@ -861,6 +861,14 @@ export const messages = {
   "mobile.chat.healthRequest.deniedTitle": "הגישה ל״בריאות״ כבויה",
   "mobile.chat.healthRequest.denied": "חלק מהרשומות לא נשמרו. כדי לשמור אותן, יש לאפשר את OpenBot בהגדרות של ״בריאות״.",
   "mobile.chat.healthRequest.openSettings": "פתיחת ההגדרות",
+  "mobile.chat.healthRequest.healthConnect.alwaysAllowed": "מותר תמיד בזמן שימוש באפליקציה וכשהצ'אט הזה פתוח.",
+  "mobile.chat.healthRequest.healthConnect.writePrivate": "OpenBot שומר את הרשומות האלה ב-Health Connect בטלפון הזה.",
+  "mobile.chat.healthRequest.healthConnect.unavailable":
+    "Health Connect לא זמין. נדרשים Android 9 ואילך והגרסה העדכנית של OpenBot.",
+  "mobile.chat.healthRequest.healthConnect.failed": "Health Connect לא הגיב. יש לוודא שהוא מותקן ומעודכן ולנסות שוב.",
+  "mobile.chat.healthRequest.healthConnect.distance": "מרחק",
+  "mobile.chat.healthRequest.healthConnect.denied":
+    "ל-OpenBot אין גישה לחלק מהנתונים האלה. אפשר לשנות זאת ב-Health Connect.",
   "mobile.chat.healthRequest.readSummary": "{types} · {range}",
   "mobile.chat.healthRequest.range": "{start} – {end}",
   "mobile.chat.healthRequest.entry": "{type}: {value} · {time}",

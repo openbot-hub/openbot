@@ -832,6 +832,15 @@ export const messages = {
   "mobile.chat.healthRequest.deniedTitle": "건강 앱 접근이 꺼져 있어요",
   "mobile.chat.healthRequest.denied": "일부 항목을 저장하지 못했어요. 저장하려면 건강 설정에서 OpenBot을 허용하세요.",
   "mobile.chat.healthRequest.openSettings": "설정 열기",
+  "mobile.chat.healthRequest.healthConnect.alwaysAllowed": "앱을 사용하고 이 채팅이 열려 있는 동안 항상 허용돼요.",
+  "mobile.chat.healthRequest.healthConnect.writePrivate": "OpenBot이 이 항목을 이 휴대폰의 Health Connect에 저장해요.",
+  "mobile.chat.healthRequest.healthConnect.unavailable":
+    "Health Connect를 사용할 수 없어요. Android 9 이상과 최신 버전의 OpenBot이 필요해요.",
+  "mobile.chat.healthRequest.healthConnect.failed":
+    "Health Connect가 응답하지 않았어요. 설치되어 있고 최신 버전인지 확인한 다음 다시 시도하세요.",
+  "mobile.chat.healthRequest.healthConnect.distance": "거리",
+  "mobile.chat.healthRequest.healthConnect.denied":
+    "OpenBot이 이 데이터 중 일부에 접근할 수 없어요. Health Connect에서 변경할 수 있어요.",
   "mobile.chat.healthRequest.readSummary": "{types} · {range}",
   "mobile.chat.healthRequest.range": "{start} – {end}",
   "mobile.chat.healthRequest.entry": "{type}: {value} · {time}",

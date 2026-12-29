@@ -295,6 +295,9 @@ export const messages = {
   "status.agent.health.lateDenied": "Non consentito in Salute: {entries}",
   "status.agent.health.lateFailed": "Non salvato in Salute: {entries}",
   "status.agent.health.lateTyped": "Ho scritto una risposta nella scheda. Chiedimela in questa chat.",
+  "status.agent.healthConnect.saved": "Salvato in Health Connect",
+  "status.agent.healthConnect.lateDenied": "Non consentito in Health Connect: {entries}",
+  "status.agent.healthConnect.lateFailed": "Non salvato in Health Connect: {entries}",
   "status.agent.nextStepContinues":
     "L'agente si è fermato prima del passaggio successivo. Continua ({current} di {limit}).",
   "status.agent.planContinues": "Il piano ha passaggi aperti. L'agente continua ({current} di {limit}).",

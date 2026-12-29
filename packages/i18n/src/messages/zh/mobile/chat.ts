@@ -821,6 +821,14 @@ export const messages = {
   "mobile.chat.healthRequest.deniedTitle": "“健康”访问已关闭",
   "mobile.chat.healthRequest.denied": "部分条目未保存。要保存它们，请在“健康”设置中允许 OpenBot。",
   "mobile.chat.healthRequest.openSettings": "打开设置",
+  "mobile.chat.healthRequest.healthConnect.alwaysAllowed": "使用应用且打开这个对话时始终允许。",
+  "mobile.chat.healthRequest.healthConnect.writePrivate": "OpenBot 会将这些条目保存到这台手机的 Health Connect 中。",
+  "mobile.chat.healthRequest.healthConnect.unavailable":
+    "Health Connect 不可用。需要 Android 9 或更高版本以及最新版 OpenBot。",
+  "mobile.chat.healthRequest.healthConnect.failed":
+    "Health Connect 没有响应。请确认它已安装并更新到最新版本，然后重试。",
+  "mobile.chat.healthRequest.healthConnect.distance": "距离",
+  "mobile.chat.healthRequest.healthConnect.denied": "OpenBot 无权访问其中部分数据。你可以在 Health Connect 中更改。",
   "mobile.chat.healthRequest.readSummary": "{types} · {range}",
   "mobile.chat.healthRequest.range": "{start} – {end}",
   "mobile.chat.healthRequest.entry": "{type}：{value} · {time}",

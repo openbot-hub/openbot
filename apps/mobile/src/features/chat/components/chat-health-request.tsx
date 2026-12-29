@@ -12,7 +12,7 @@ import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Linking, View } from "react-native";
+import { Alert, Linking, Platform, View } from "react-native";
 import { useChatCardSurface } from "@/features/chat/components/chat-bubble-fill";
 import type { QuestionPromptController } from "@/features/chat/components/use-question-prompt";
 import {
@@ -20,6 +20,7 @@ import {
   setHealthAlwaysAllowed,
   useHealthAlwaysAllowed,
 } from "@/features/chat/model/health-always-allowed";
+import { nativeHealth } from "@/features/chat/model/health-native";
 import { answerHealthRequest, healthAvailable, writtenHealthAnswer } from "@/features/chat/model/health-request";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
@@ -28,9 +29,12 @@ import { Check, HeartPulse } from "@/shared/ui/icons";
 
 type AnswerMode = "once" | "always" | "automatic";
 
+const HEALTH_CONNECT = "Health Connect";
+const ANDROID = Platform.OS === "android";
+
 const TYPE_LABEL = {
   steps: "mobile.chat.healthRequest.type.steps",
-  distance: "mobile.chat.healthRequest.type.distance",
+  distance: ANDROID ? "mobile.chat.healthRequest.healthConnect.distance" : "mobile.chat.healthRequest.type.distance",
   activeEnergy: "mobile.chat.healthRequest.type.activeEnergy",
   heartRate: "mobile.chat.healthRequest.type.heartRate",
   restingHeartRate: "mobile.chat.healthRequest.type.restingHeartRate",
@@ -95,6 +99,22 @@ const ROUTINE_CHOICE_LABEL = {
   read: "mobile.chat.healthRequest.alwaysAllowedRoutineRead",
   write: "mobile.chat.healthRequest.alwaysAllowedRoutineWrite",
 } as const satisfies Record<HealthAccess, MobileTextKey>;
+
+const APP_TEXT = {
+  loading: ANDROID ? "common.loading" : "mobile.chat.healthRequest.loading",
+  notLoaded: ANDROID ? "mobile.chat.history.loadFailed" : "mobile.chat.healthRequest.notLoaded",
+  reading: ANDROID ? "common.loading" : "mobile.chat.healthRequest.reading",
+  saving: ANDROID ? "common.saving" : "mobile.chat.healthRequest.saving",
+  writePrivate: ANDROID
+    ? "mobile.chat.healthRequest.healthConnect.writePrivate"
+    : "mobile.chat.healthRequest.writePrivate",
+  saved: ANDROID ? "status.agent.healthConnect.saved" : "mobile.chat.healthRequest.saved",
+  unavailable: ANDROID
+    ? "mobile.chat.healthRequest.healthConnect.unavailable"
+    : "mobile.chat.healthRequest.unavailable",
+  failed: ANDROID ? "mobile.chat.healthRequest.healthConnect.failed" : "mobile.chat.healthRequest.failed",
+  denied: ANDROID ? "mobile.chat.healthRequest.healthConnect.denied" : "mobile.chat.healthRequest.denied",
+} as const satisfies Record<string, MobileTextKey>;
 
 const DAY = { month: "short", day: "numeric" } as const;
 const MOMENT = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" } as const;
@@ -200,7 +220,7 @@ export function ChatHealthRequestLoading({
         <HealthRequestIcon answered={false} color={String(muted)} />
         <View className="min-w-0 flex-1 gap-1">
           <Typography type="body-xs" className="text-text-secondary">
-            {t("mobile.chat.healthRequest.appName")}
+            {ANDROID ? HEALTH_CONNECT : t("mobile.chat.healthRequest.appName")}
           </Typography>
           <Typography type="body-xs" className="text-text-secondary" accessibilityLiveRegion="polite">
             {t(
@@ -209,10 +229,10 @@ export function ChatHealthRequestLoading({
                   ? "mobile.chat.question.formExpired"
                   : "mobile.chat.healthRequest.declined"
                 : load === "loading"
-                  ? "mobile.chat.healthRequest.loading"
+                  ? APP_TEXT.loading
                   : load === "failed"
                     ? "mobile.chat.history.loadFailed"
-                    : "mobile.chat.healthRequest.notLoaded",
+                    : APP_TEXT.notLoaded,
             )}
           </Typography>
         </View>
@@ -255,9 +275,12 @@ export function ChatHealthRequestLoading({
 
 function showDenied(): void {
   const { t } = currentText();
-  Alert.alert(t("mobile.chat.healthRequest.deniedTitle"), t("mobile.chat.healthRequest.denied"), [
+  Alert.alert(ANDROID ? HEALTH_CONNECT : t("mobile.chat.healthRequest.deniedTitle"), t(APP_TEXT.denied), [
     { text: t("common.cancel"), style: "cancel" },
-    { text: t("mobile.chat.healthRequest.openSettings"), onPress: () => void Linking.openSettings() },
+    {
+      text: t("mobile.chat.healthRequest.openSettings"),
+      onPress: () => (nativeHealth?.openSettings ? nativeHealth.openSettings() : void Linking.openSettings()),
+    },
   ]);
 }
 
@@ -282,7 +305,7 @@ export function ChatHealthRequest({
   canSend: boolean;
   onActivate?: (() => void) | undefined;
 }) {
-  const { t } = useText();
+  const { t, sourceText } = useText();
   const card = useChatCardSurface();
   const muted = useThemeColor("muted");
   const agentId = controller?.agentId ?? chatAgentId;
@@ -299,22 +322,19 @@ export function ChatHealthRequest({
   const open = !resolution && Boolean(controller?.question);
   const showsSavedChoice = routineId ? resolution?.status === "answered" : Boolean(controller?.resolution);
   const busy = working || Boolean(controller?.disabled);
-  const savedAny = writtenHealthAnswer(serverId, controller?.messageId)?.saved ?? Boolean(uiBlock.state.outcome);
+  const written = writtenHealthAnswer(serverId, controller?.messageId);
+  const savedText = written ? written.saved && t(APP_TEXT.saved) : sourceText(uiBlock.state.outcome ?? "");
   const detail = resolution
     ? resolution.status === "answered"
-      ? t(
-          reads
-            ? "mobile.chat.healthRequest.shared"
-            : savedAny
-              ? "mobile.chat.healthRequest.saved"
-              : "mobile.chat.healthRequest.notSaved",
-        )
+      ? reads
+        ? t("mobile.chat.healthRequest.shared")
+        : savedText || t("mobile.chat.healthRequest.notSaved")
       : resolution.status === "cancelled"
         ? t(reads ? "mobile.chat.healthRequest.declined" : "mobile.chat.healthRequest.notSaved")
         : t("mobile.chat.question.formExpired")
     : working
-      ? t(reads ? "mobile.chat.healthRequest.reading" : "mobile.chat.healthRequest.saving")
-      : t(reads ? "mobile.chat.healthRequest.readPrivate" : "mobile.chat.healthRequest.writePrivate");
+      ? t(reads ? APP_TEXT.reading : APP_TEXT.saving)
+      : t(reads ? "mobile.chat.healthRequest.readPrivate" : APP_TEXT.writePrivate);
 
   const controllerRef = useRef(controller);
   controllerRef.current = controller;
@@ -365,7 +385,7 @@ export function ChatHealthRequest({
         <HealthRequestIcon answered={resolution?.status === "answered"} color={String(muted)} />
         <View className="min-w-0 flex-1 gap-1">
           <Typography type="body-xs" className="text-text-secondary">
-            {t("mobile.chat.healthRequest.appName")}
+            {ANDROID ? HEALTH_CONNECT : t("mobile.chat.healthRequest.appName")}
           </Typography>
           <Typography weight="medium" numberOfLines={3}>
             {uiBlock.spec.title ?? ""}
@@ -413,7 +433,7 @@ export function ChatHealthRequest({
       ) : open && controller ? (
         <View className="gap-2">
           <Typography type="body-xs" accessibilityRole="alert">
-            {t("mobile.chat.healthRequest.unavailable")}
+            {t(APP_TEXT.unavailable)}
           </Typography>
           <View className="flex-row">
             <Button
@@ -439,7 +459,11 @@ export function ChatHealthRequest({
       {alwaysAllowed && agentId && showsSavedChoice ? (
         <View className="flex-row flex-wrap items-center gap-2">
           <Typography type="body-xs" className="text-text-secondary">
-            {t((routineId ? ROUTINE_CHOICE_LABEL : AGENT_CHOICE_LABEL)[access])}
+            {t(
+              ANDROID
+                ? "mobile.chat.healthRequest.healthConnect.alwaysAllowed"
+                : (routineId ? ROUTINE_CHOICE_LABEL : AGENT_CHOICE_LABEL)[access],
+            )}
           </Typography>
           <Button
             size="sm"
@@ -456,7 +480,7 @@ export function ChatHealthRequest({
       ) : null}
       {open && failed ? (
         <Typography type="body-xs" accessibilityRole="alert">
-          {t("mobile.chat.healthRequest.failed")}
+          {t(APP_TEXT.failed)}
         </Typography>
       ) : null}
       {open && controller?.pending ? (

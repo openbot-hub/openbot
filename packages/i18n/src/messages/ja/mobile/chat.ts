@@ -846,6 +846,17 @@ export const messages = {
   "mobile.chat.healthRequest.denied":
     "一部の項目を保存できませんでした。保存するには、ヘルスケアの設定で OpenBot を許可してください。",
   "mobile.chat.healthRequest.openSettings": "設定を開く",
+  "mobile.chat.healthRequest.healthConnect.alwaysAllowed":
+    "アプリの使用中にこのチャットを開いている間は、常に許可されます。",
+  "mobile.chat.healthRequest.healthConnect.writePrivate":
+    "OpenBot がこれらの項目をこのスマートフォンの Health Connect に保存します。",
+  "mobile.chat.healthRequest.healthConnect.unavailable":
+    "Health Connect を利用できません。Android 9 以降と最新バージョンの OpenBot が必要です。",
+  "mobile.chat.healthRequest.healthConnect.failed":
+    "Health Connect から応答がありませんでした。インストール済みで最新であることを確認して、もう一度お試しください。",
+  "mobile.chat.healthRequest.healthConnect.distance": "距離",
+  "mobile.chat.healthRequest.healthConnect.denied":
+    "OpenBot はこのデータの一部にアクセスできません。Health Connect で変更できます。",
   "mobile.chat.healthRequest.readSummary": "{types} · {range}",
   "mobile.chat.healthRequest.range": "{start} – {end}",
   "mobile.chat.healthRequest.entry": "{type}: {value} · {time}",

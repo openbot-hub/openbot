@@ -2428,7 +2428,7 @@ steps of earlier turns show no folder.
 `bun scripts/finish-check-bench.ts` measures these cases on Claude and Codex.
 The check gets each question and form that the user answered in the request, with the option that the user
 chose (`completedFormLine`). An option such as "I will provide the date" is not the date, so the check must
-see it (#36357). Typed and secret answers, and the values of API key, Vault, location and Apple Health
+see it (#36357). Typed and secret answers, and the values of API key, Vault, location and health
 forms, are not in this list.
 The check runs inside the event queue of the chat, so the events of the agent's next turn wait behind it. Thus the
 check ends the request as soon as another turn of the same provider session waits in that queue

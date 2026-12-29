@@ -871,6 +871,17 @@ export const messages = {
   "mobile.chat.healthRequest.denied":
     "Beberapa entri tidak tersimpan. Untuk menyimpannya, izinkan OpenBot di pengaturan Kesehatan.",
   "mobile.chat.healthRequest.openSettings": "Buka Pengaturan",
+  "mobile.chat.healthRequest.healthConnect.alwaysAllowed":
+    "Selalu diizinkan selama Anda menggunakan aplikasi dan obrolan ini terbuka.",
+  "mobile.chat.healthRequest.healthConnect.writePrivate":
+    "OpenBot menyimpan entri ini di Health Connect di ponsel ini.",
+  "mobile.chat.healthRequest.healthConnect.unavailable":
+    "Health Connect tidak tersedia. Diperlukan Android 9 atau yang lebih baru dan versi terbaru OpenBot.",
+  "mobile.chat.healthRequest.healthConnect.failed":
+    "Health Connect tidak merespons. Pastikan aplikasi itu terpasang dan terbaru, lalu coba lagi.",
+  "mobile.chat.healthRequest.healthConnect.distance": "Jarak",
+  "mobile.chat.healthRequest.healthConnect.denied":
+    "OpenBot tidak memiliki akses ke sebagian data ini. Anda dapat mengubahnya di Health Connect.",
   "mobile.chat.healthRequest.readSummary": "{types} · {range}",
   "mobile.chat.healthRequest.range": "{start} – {end}",
   "mobile.chat.healthRequest.entry": "{type}: {value} · {time}",

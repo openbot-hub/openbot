@@ -43,9 +43,7 @@ export function HealthRequestCard(props: HealthRequestCardProps) {
   return (
     <UiBlockCard
       title={props.title}
-      subtitle={t("uiBlock.health.summary", {
-        types: format.list(healthTypesOf(props.request).map((type) => t(TYPE_LABEL[type]))),
-      })}
+      subtitle={format.list(healthTypesOf(props.request).map((type) => t(TYPE_LABEL[type])))}
       icon={<HeartPulse />}
       status={props.status}
       outcome={props.outcome}

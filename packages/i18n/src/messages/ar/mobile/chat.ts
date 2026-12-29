@@ -1039,6 +1039,16 @@ export const messages = {
   "mobile.chat.healthRequest.deniedTitle": "الوصول إلى «صحتي» متوقف",
   "mobile.chat.healthRequest.denied": "لم يتم حفظ بعض الإدخالات. لحفظها، اسمح لـ OpenBot في إعدادات «صحتي».",
   "mobile.chat.healthRequest.openSettings": "فتح الإعدادات",
+  "mobile.chat.healthRequest.healthConnect.alwaysAllowed": "مسموح به دائمًا أثناء استخدامك للتطبيق وفتح هذه الدردشة.",
+  "mobile.chat.healthRequest.healthConnect.writePrivate":
+    "يحفظ OpenBot هذه الإدخالات في Health Connect على هذا الهاتف.",
+  "mobile.chat.healthRequest.healthConnect.unavailable":
+    "‏Health Connect غير متاح. يتطلب Android 9 أو أحدث وأحدث إصدار من OpenBot.",
+  "mobile.chat.healthRequest.healthConnect.failed":
+    "لم يستجب Health Connect. تأكد من أنه مثبّت ومحدّث، ثم حاول مرة أخرى.",
+  "mobile.chat.healthRequest.healthConnect.distance": "المسافة",
+  "mobile.chat.healthRequest.healthConnect.denied":
+    "لا يملك OpenBot إذن الوصول إلى بعض هذه البيانات. يمكنك تغيير ذلك في Health Connect.",
   "mobile.chat.healthRequest.readSummary": "{types} · {range}",
   "mobile.chat.healthRequest.range": "{start} – {end}",
   "mobile.chat.healthRequest.entry": "{type}: {value} · {time}",

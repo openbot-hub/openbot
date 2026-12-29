@@ -940,13 +940,13 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "read_health",
-    description: `Read iPhone Apple Health data (user approves; not channels/external chats; <=${HEALTH_LIMITS.values} values, ${HEALTH_LIMITS.rangeDays}d, ${HEALTH_LIMITS.workouts} workouts). Units: steps count; distance m; activeEnergy/dietaryEnergy kcal; heartRate/restingHeartRate bpm; heartRateVariability ms; sleep/mindfulMinutes min; weight kg; bodyFat %; water mL; caffeine mg; protein/carbohydrates/fat g. Result: "shared"|"declined"|"expired"|"waiting" (repeat call when later message says shared).`,
+    description: `Read iOS/Android health data (user approves; not channels/external chats; <=${HEALTH_LIMITS.values} values, ${HEALTH_LIMITS.rangeDays}d, ${HEALTH_LIMITS.workouts} workouts). Units: steps count; distance m; activeEnergy/dietaryEnergy kcal; heartRate/restingHeartRate bpm; heartRateVariability ms; sleep/mindfulMinutes min; weight kg; bodyFat %; water mL; caffeine mg; protein/carbohydrates/fat g. Result: "shared"|"declined"|"expired"|"waiting" (repeat call when later message says shared).`,
     shape: readHealthToolSchema.shape,
   },
   {
     name: "write_health",
     description:
-      'Log entries to iPhone Apple Health on request (user approves; not channels/external chats). Units match read_health; start defaults to now; sleep/mindfulMinutes/workouts need start+end <=24h (workouts need activity); no future times. Result: "saved"|"declined"|"expired"|"waiting" (later message says what was saved; do not repeat).',
+      'Log iOS/Android health entries on request (user approves; not channels/external chats). Units match read_health; start defaults to now; sleep/mindfulMinutes/workouts need start+end <=24h (workouts need activity); no future times. Result: "saved"|"declined"|"expired"|"waiting" (later message says what was saved; do not repeat).',
     shape: writeHealthToolSchema.shape,
   },
   {

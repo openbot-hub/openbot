@@ -522,7 +522,7 @@ export function completedFormLine(message: Pick<ConversationMessage, "questionPr
       : block?.location
         ? "location form"
         : block?.health
-          ? "Apple Health form"
+          ? "health form"
           : !block
             ? "question"
             : secret

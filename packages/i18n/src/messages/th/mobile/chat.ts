@@ -807,6 +807,13 @@ export const messages = {
   "mobile.chat.healthRequest.deniedTitle": "การเข้าถึงแอปสุขภาพปิดอยู่",
   "mobile.chat.healthRequest.denied": "บางรายการไม่ได้บันทึก หากต้องการบันทึก ให้อนุญาต OpenBot ในการตั้งค่าของแอปสุขภาพ",
   "mobile.chat.healthRequest.openSettings": "เปิดการตั้งค่า",
+  "mobile.chat.healthRequest.healthConnect.alwaysAllowed": "อนุญาตเสมอขณะที่คุณใช้แอปและเปิดแชทนี้อยู่",
+  "mobile.chat.healthRequest.healthConnect.writePrivate": "OpenBot จะบันทึกรายการเหล่านี้ลงใน Health Connect บนโทรศัพท์เครื่องนี้",
+  "mobile.chat.healthRequest.healthConnect.unavailable":
+    "Health Connect ใช้งานไม่ได้ ต้องใช้ Android 9 ขึ้นไปและ OpenBot เวอร์ชันล่าสุด",
+  "mobile.chat.healthRequest.healthConnect.failed": "Health Connect ไม่ตอบสนอง ตรวจสอบว่าติดตั้งและอัปเดตแล้ว จากนั้นลองอีกครั้ง",
+  "mobile.chat.healthRequest.healthConnect.distance": "ระยะทาง",
+  "mobile.chat.healthRequest.healthConnect.denied": "OpenBot ไม่มีสิทธิ์เข้าถึงข้อมูลบางส่วนนี้ คุณเปลี่ยนได้ใน Health Connect",
   "mobile.chat.healthRequest.readSummary": "{types} · {range}",
   "mobile.chat.healthRequest.range": "{start} – {end}",
   "mobile.chat.healthRequest.entry": "{type}: {value} · {time}",

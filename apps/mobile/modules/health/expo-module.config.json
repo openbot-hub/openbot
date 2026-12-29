@@ -1,1 +1,5 @@
-{ "platforms": ["apple"], "apple": { "modules": ["HealthModule"] } }
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["HealthModule"] },
+  "android": { "modules": ["run.openbot.health.HealthModule"] }
+}

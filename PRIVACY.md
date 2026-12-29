@@ -307,6 +307,11 @@ deletes them. The agent's reply, which can name the values, is stored like any o
 phone does not keep a copy of the values, read Apple Health in the background, or send health data to
 the account service or analytics. OpenBot can only read the types that the person allowed in the Apple Health permission sheet, and iOS does not
 tell OpenBot which read types the person turned off.
+On an Android phone, the same card and choices use Health Connect in place of Apple Health, with the
+Health Connect permission sheet. The result also says that it comes from Health Connect, which requested
+types OpenBot cannot read, and the first date that it can read. To read data that is more than 30 days
+old, OpenBot also asks for access to past data. OpenBot does not read Health Connect in the
+background.
 A page in the OpenBot browser can ask for the location. The browser asks the person first, and a page
 gets nothing until the person selects **Allow**. On the computer that runs the browser, Allow lets the
 page read the location of that computer. On a joined server, Allow reads the location of the member's

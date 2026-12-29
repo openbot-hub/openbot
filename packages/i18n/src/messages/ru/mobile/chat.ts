@@ -983,6 +983,17 @@ export const messages = {
   "mobile.chat.healthRequest.denied":
     "Некоторые записи не сохранены. Чтобы сохранить их, разрешите доступ OpenBot в настройках «Здоровья».",
   "mobile.chat.healthRequest.openSettings": "Открыть Настройки",
+  "mobile.chat.healthRequest.healthConnect.alwaysAllowed":
+    "Всегда разрешено, пока вы пользуетесь приложением и этот чат открыт.",
+  "mobile.chat.healthRequest.healthConnect.writePrivate":
+    "OpenBot сохраняет эти записи в Health Connect на этом телефоне.",
+  "mobile.chat.healthRequest.healthConnect.unavailable":
+    "Health Connect недоступен. Нужны Android 9 или новее и последняя версия OpenBot.",
+  "mobile.chat.healthRequest.healthConnect.failed":
+    "Health Connect не ответил. Проверьте, что он установлен и обновлён, и попробуйте ещё раз.",
+  "mobile.chat.healthRequest.healthConnect.distance": "Расстояние",
+  "mobile.chat.healthRequest.healthConnect.denied":
+    "У OpenBot нет доступа к некоторым из этих данных. Это можно изменить в Health Connect.",
   "mobile.chat.healthRequest.readSummary": "{types} · {range}",
   "mobile.chat.healthRequest.range": "{start} – {end}",
   "mobile.chat.healthRequest.entry": "{type}: {value} · {time}",

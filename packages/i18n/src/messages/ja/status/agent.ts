@@ -280,6 +280,9 @@ export const messages = {
   "status.agent.health.lateDenied": "ヘルスケアで許可されていません: {entries}",
   "status.agent.health.lateFailed": "ヘルスケアに保存されませんでした: {entries}",
   "status.agent.health.lateTyped": "カードに回答を入力しました。このチャットで私に聞いてください。",
+  "status.agent.healthConnect.saved": "Health Connect に保存しました",
+  "status.agent.healthConnect.lateDenied": "Health Connect で許可されていません: {entries}",
+  "status.agent.healthConnect.lateFailed": "Health Connect に保存されませんでした: {entries}",
   "status.agent.nextStepContinues": "エージェントが次のステップの前で止まりました。続けます（{current}/{limit}）。",
   "status.agent.planContinues": "プランに未完了のステップがあります。エージェントが続けます（{current}/{limit}）。",
   "status.agent.planStopped":

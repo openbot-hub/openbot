@@ -125,6 +125,8 @@ interface AgentAnswer {
   timeZone?: string;
   data?: { steps?: unknown; heartRate?: { latest?: unknown }; sleep?: { values?: unknown[] }; workouts?: unknown };
   noData?: string[];
+  unavailable?: string[];
+  readableFrom?: string;
   entries?: { type: string; status: string }[];
 }
 
@@ -840,6 +842,27 @@ try {
       { type: "workouts", status: "saved" },
     ]);
     assert.equal(message?.uiBlock?.state.outcome, "Saved to Apple Health");
+  });
+
+  await step("Health Connect answers name their source and the types that the phone cannot read", async () => {
+    const readableFrom = "2026-12-02T00:00:00.000Z";
+    const read = askHealth("turn-health-connect-1", HEALTH_READ);
+    const phoneAnswer = encodeHealthReadAnswer({
+      ...PHONE_HEALTH,
+      source: "healthConnect",
+      unavailable: ["heartRateVariability"],
+      readableFrom,
+    });
+    await answer(read.id, { health: [phoneAnswer] }, MEMBER);
+    const value = client.answers.get(read.id)?.value;
+    assert.deepEqual(value?.unavailable, ["heartRateVariability"]);
+    assert.equal(value?.noData, undefined);
+    assert.equal(value?.readableFrom, readableFrom);
+    assert.match(value?.next ?? "", /Health Connect/);
+    const write = askHealth("turn-health-connect-2", HEALTH_WRITE);
+    const written = encodeHealthWriteAnswer({ source: "healthConnect", results: ["saved", "denied", "saved"] });
+    await answer(write.id, { health: [written] }, MEMBER);
+    assert.equal(write.message?.uiBlock?.state.outcome, "Saved to Health Connect");
   });
 
   await step("an answer typed on a computer saves nothing in Apple Health", async () => {

@@ -13,6 +13,7 @@ import {
 } from "@openbot/contracts/health";
 import type { ConversationQuestionPrompt } from "@openbot/contracts/ipc";
 import { type ConversationUiBlock, UI_HEALTH_FIELD_ID } from "@openbot/contracts/ui-blocks";
+import { Platform } from "react-native";
 import { type NativeHealthWriteEntry, nativeHealth } from "./health-native";
 
 export type HealthOutcome =
@@ -93,7 +94,9 @@ async function readHealth(request: HealthReadRequest): Promise<HealthOutcome> {
   });
   const answer = parseHealthReadAnswer(JSON.parse(raw));
   const text = answer ? fitted(answer) : null;
-  return text ? { status: "answered", text, denied: false, saved: true } : { status: "failed" };
+  return text
+    ? { status: "answered", text, denied: Boolean(answer?.unavailable?.length), saved: true }
+    : { status: "failed" };
 }
 
 function nativeEntry(entry: HealthWriteEntry): NativeHealthWriteEntry {
@@ -120,7 +123,10 @@ function nativeEntry(entry: HealthWriteEntry): NativeHealthWriteEntry {
 async function writeHealth(request: HealthWriteRequest): Promise<HealthOutcome> {
   if (!nativeHealth) return { status: "unavailable" };
   const results = await nativeHealth.write(request.entries.map(nativeEntry));
-  const answer = decodeHealthWriteAnswer(JSON.stringify({ v: 1, results }), request.entries.length);
+  const answer = decodeHealthWriteAnswer(
+    JSON.stringify({ v: 1, results, ...(Platform.OS === "android" ? { source: "healthConnect" } : {}) }),
+    request.entries.length,
+  );
   if (!answer) return { status: "failed" };
   return {
     status: "answered",
@@ -135,10 +141,11 @@ async function runHealthRequest(request: UiBlockHealthRequest, mayAsk: boolean):
   const types = healthTypesOf(request);
   const read = request.action === "read" ? types : [];
   const write = request.action === "write" ? types : [];
+  const since: [number?] = Platform.OS === "android" && request.action === "read" ? [Date.parse(request.start)] : [];
   try {
-    if (await nativeHealth.needsAuthorization(read, write)) {
+    if (await nativeHealth.needsAuthorization(read, write, ...since)) {
       if (!mayAsk) return { status: "needsPermission" };
-      await nativeHealth.requestAuthorization(read, write);
+      await nativeHealth.requestAuthorization(read, write, ...since);
     }
     return request.action === "read" ? await readHealth(request) : await writeHealth(request);
   } catch {

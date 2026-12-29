@@ -20,8 +20,9 @@ export interface NativeHealthWriteEntry {
 
 declare class HealthModule extends NativeModule {
   isAvailable(): boolean;
-  needsAuthorization(read: HealthType[], write: HealthType[]): Promise<boolean>;
-  requestAuthorization(read: HealthType[], write: HealthType[]): Promise<void>;
+  openSettings?(): void;
+  needsAuthorization(read: HealthType[], write: HealthType[], start?: number): Promise<boolean>;
+  requestAuthorization(read: HealthType[], write: HealthType[], start?: number): Promise<void>;
   read(options: NativeHealthReadOptions): Promise<string>;
   write(entries: NativeHealthWriteEntry[]): Promise<string[]>;
 }

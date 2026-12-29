@@ -347,6 +347,9 @@ export type HealthWorkout = [
 ];
 
 export interface HealthReadAnswer {
+  source?: "healthConnect";
+  unavailable?: HealthType[];
+  readableFrom?: string;
   timeZone: string;
   buckets: string[];
   totals: Partial<Record<HealthTotalType | "mindfulMinutes", (number | null)[]>>;
@@ -362,6 +365,7 @@ export const HEALTH_WRITE_RESULTS = ["saved", "denied", "failed"] as const;
 export type HealthWriteResult = (typeof HEALTH_WRITE_RESULTS)[number];
 
 export interface HealthWriteAnswer {
+  source?: "healthConnect";
   results: HealthWriteResult[];
 }
 
@@ -473,6 +477,13 @@ export function parseHealthReadAnswer(value: unknown): HealthReadAnswer | null {
   });
   if (!totals || !ranges || !latest) return null;
   const answer: HealthReadAnswer = { timeZone, buckets, totals, ranges, latest };
+  if (value.source === "healthConnect") {
+    answer.source = value.source;
+    const { unavailable } = value;
+    if (isValueArray(unavailable)) answer.unavailable = HEALTH_TYPES.filter((type) => unavailable.includes(type));
+    const readableFrom = isoTime(value.readableFrom);
+    if (readableFrom) answer.readableFrom = readableFrom;
+  }
   if (value.sleep !== undefined) {
     const sleep = readSeries(value.sleep, length, readSleep);
     if (!sleep) return null;
@@ -509,7 +520,7 @@ export function decodeHealthReadAnswer(text: string): HealthReadAnswer | null {
 }
 
 export function encodeHealthWriteAnswer(answer: HealthWriteAnswer): string {
-  return JSON.stringify({ v: 1, results: answer.results });
+  return JSON.stringify({ v: 1, ...answer });
 }
 
 export function decodeHealthWriteAnswer(text: string, entries: number): HealthWriteAnswer | null {
@@ -526,5 +537,5 @@ export function decodeHealthWriteAnswer(text: string, entries: number): HealthWr
     if (!isOneOf(HEALTH_WRITE_RESULTS, result)) return null;
     results.push(result);
   }
-  return { results };
+  return value.source === "healthConnect" ? { source: value.source, results } : { results };
 }

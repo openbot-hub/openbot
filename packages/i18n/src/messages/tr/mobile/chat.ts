@@ -847,6 +847,17 @@ export const messages = {
   "mobile.chat.healthRequest.denied":
     "Bazı kayıtlar kaydedilmedi. Kaydetmek için Sağlık ayarlarında OpenBot’a izin ver.",
   "mobile.chat.healthRequest.openSettings": "Ayarlar’ı aç",
+  "mobile.chat.healthRequest.healthConnect.alwaysAllowed":
+    "Uygulamayı kullanırken ve bu sohbet açıkken her zaman izin verilir.",
+  "mobile.chat.healthRequest.healthConnect.writePrivate":
+    "OpenBot bu kayıtları bu telefondaki Health Connect’e kaydeder.",
+  "mobile.chat.healthRequest.healthConnect.unavailable":
+    "Health Connect kullanılamıyor. Android 9 veya üstü ve en son OpenBot sürümü gerekir.",
+  "mobile.chat.healthRequest.healthConnect.failed":
+    "Health Connect yanıt vermedi. Yüklü ve güncel olduğunu kontrol et, sonra tekrar dene.",
+  "mobile.chat.healthRequest.healthConnect.distance": "Mesafe",
+  "mobile.chat.healthRequest.healthConnect.denied":
+    "OpenBot’un bu verilerin bir kısmına erişimi yok. Bunu Health Connect’te değiştirebilirsin.",
   "mobile.chat.healthRequest.readSummary": "{types} · {range}",
   "mobile.chat.healthRequest.range": "{start} – {end}",
   "mobile.chat.healthRequest.entry": "{type}: {value} · {time}",

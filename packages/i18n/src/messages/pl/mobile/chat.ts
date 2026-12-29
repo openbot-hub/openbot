@@ -993,6 +993,17 @@ export const messages = {
   "mobile.chat.healthRequest.denied":
     "Niektóre wpisy nie zostały zapisane. Aby je zapisać, zezwól OpenBot w ustawieniach aplikacji Zdrowie.",
   "mobile.chat.healthRequest.openSettings": "Otwórz Ustawienia",
+  "mobile.chat.healthRequest.healthConnect.alwaysAllowed":
+    "Zawsze dozwolone, gdy używasz aplikacji i ten czat jest otwarty.",
+  "mobile.chat.healthRequest.healthConnect.writePrivate":
+    "OpenBot zapisuje te wpisy w Health Connect na tym telefonie.",
+  "mobile.chat.healthRequest.healthConnect.unavailable":
+    "Health Connect jest niedostępne. Wymaga Androida 9 lub nowszego i najnowszej wersji OpenBot.",
+  "mobile.chat.healthRequest.healthConnect.failed":
+    "Health Connect nie odpowiada. Sprawdź, czy jest zainstalowane i aktualne, a potem spróbuj ponownie.",
+  "mobile.chat.healthRequest.healthConnect.distance": "Dystans",
+  "mobile.chat.healthRequest.healthConnect.denied":
+    "OpenBot nie ma dostępu do części tych danych. Możesz to zmienić w Health Connect.",
   "mobile.chat.healthRequest.readSummary": "{types} · {range}",
   "mobile.chat.healthRequest.range": "{start} – {end}",
   "mobile.chat.healthRequest.entry": "{type}: {value} · {time}",

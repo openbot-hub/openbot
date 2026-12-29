@@ -1026,8 +1026,23 @@ export function healthFormSpec(reason: string, request: UiBlockHealthRequest): U
   });
 }
 
-const HEALTH_READ_USE =
-  "A missing type has no data or no read access: Apple Health does not say which. Use the data for this request only. Do not save it to memory, files or messages unless the user asks.";
+const HEALTH_DATA_USE =
+  "Use the data for this request only. Do not save it to memory, files or messages unless the user asks.";
+const HEALTH_READ_USE = `A missing type has no data or no read access: Apple Health does not say which. ${HEALTH_DATA_USE}`;
+const HEALTH_CONNECT_READ_USE = `The data is from Health Connect on Android. heartRateVariability is RMSSD, not the SDNN of Apple Health; distance is for all activities. unavailable: OpenBot has no read access, or the phone does not support the type. Data before readableFrom could not be read. ${HEALTH_DATA_USE}`;
+
+const HEALTH_SAVE_TEXT = {
+  appleHealth: {
+    saved: "status.agent.health.saved",
+    denied: "status.agent.health.lateDenied",
+    failed: "status.agent.health.lateFailed",
+  },
+  healthConnect: {
+    saved: "status.agent.healthConnect.saved",
+    denied: "status.agent.healthConnect.lateDenied",
+    failed: "status.agent.healthConnect.lateFailed",
+  },
+} as const;
 
 type HealthRow =
   | { date: string; sum: number }
@@ -1066,6 +1081,8 @@ type HealthToolResult =
       end: string;
       data: HealthReadData;
       noData?: HealthType[];
+      unavailable?: HealthType[];
+      readableFrom?: string;
       next: string;
     };
 
@@ -1112,6 +1129,7 @@ function healthReadData(request: HealthReadRequest, answer: HealthReadAnswer) {
   const data: HealthReadData = {};
   const noData: HealthType[] = [];
   for (const type of request.types) {
+    if (answer.unavailable?.includes(type)) continue;
     if (type === "workouts") {
       const list = healthWorkouts(answer);
       if (list.length === 0) noData.push(type);
@@ -1138,11 +1156,12 @@ function healthAnswerText(response: UiBlockResponse | null): string {
   return typeof answer === "string" ? answer.trim() : "";
 }
 
-export function healthAnswered(request: UiBlockHealthRequest, response: UiBlockResponse | null): boolean {
+export function healthOutcome(request: UiBlockHealthRequest, response: UiBlockResponse | null): string | null {
   const text = healthAnswerText(response);
-  if (!text) return false;
-  if (request.action === "read") return true;
-  return decodeHealthWriteAnswer(text, request.entries.length)?.results.includes("saved") === true;
+  if (!text) return null;
+  if (request.action === "read") return sourceText("status.agent.health.shared");
+  const answer = decodeHealthWriteAnswer(text, request.entries.length);
+  return answer?.results.includes("saved") ? sourceText(HEALTH_SAVE_TEXT[answer.source ?? "appleHealth"].saved) : null;
 }
 
 function healthToolResult(blockId: string, value: HealthToolResult): DynamicToolResult {
@@ -1150,7 +1169,7 @@ function healthToolResult(blockId: string, value: HealthToolResult): DynamicTool
 }
 
 const HEALTH_CARD_OPEN_NOTE =
-  "The user has not answered on the iPhone yet. The card stays open in the chat until the user answers it or writes a new message, you show a new card or question in this chat, or OpenBot restarts.";
+  "The user has not answered on the phone yet. The card stays open in the chat until the user answers it or writes a new message, you show a new card or question in this chat, or OpenBot restarts.";
 
 export function healthCardOpenNote(request: UiBlockHealthRequest): string {
   return request.action === "read"
@@ -1162,7 +1181,7 @@ export function healthExpiredResult(blockId: string, request: UiBlockHealthReque
   const next =
     request.action === "read"
       ? "The user did not answer in time and the card is closed. Do not call read_health again in this run. Say in your report that the Health data is missing."
-      : "The user did not answer in time and the card is closed. The iPhone can still have saved the entries. Do not call write_health for them again in this run. Say in your report that the user must look in Apple Health before they are saved again.";
+      : "The user did not answer in time and the card is closed. The phone can still have saved the entries. Do not call write_health for them again in this run. Say in your report that the user must look in Apple Health or Health Connect before they are saved again.";
   return { ...healthToolResult(blockId, { status: "expired", next }), success: false };
 }
 
@@ -1182,7 +1201,9 @@ function typeWords(type: HealthType): string {
 }
 
 function lateWriteLines(request: HealthWriteRequest, text: string): string[] {
-  const results = decodeHealthWriteAnswer(text, request.entries.length)?.results;
+  const answer = decodeHealthWriteAnswer(text, request.entries.length);
+  const results = answer?.results;
+  const words = HEALTH_SAVE_TEXT[answer?.source ?? "appleHealth"];
   const entries = (status: HealthWriteResult) =>
     request.entries
       .flatMap((entry, index) =>
@@ -1193,11 +1214,9 @@ function lateWriteLines(request: HealthWriteRequest, text: string): string[] {
   const denied = entries("denied");
   const failed = entries("failed");
   return [
-    saved && (denied || failed)
-      ? `${sourceText("status.agent.health.saved")}: ${saved}`
-      : saved && sourceText("status.agent.health.saved"),
-    denied && sourceText("status.agent.health.lateDenied", { entries: denied }),
-    failed && sourceText("status.agent.health.lateFailed", { entries: failed }),
+    saved && (denied || failed) ? `${sourceText(words.saved)}: ${saved}` : saved && sourceText(words.saved),
+    denied && sourceText(words.denied, { entries: denied }),
+    failed && sourceText(words.failed, { entries: failed }),
     results ? "" : sourceText("status.agent.health.lateTyped"),
   ].filter(Boolean);
 }
@@ -1219,7 +1238,7 @@ function healthResultValue(request: UiBlockHealthRequest, text: string): HealthT
     return {
       status: "saved",
       entries: request.entries.map((entry, index) => ({ type: entry.type, status: written.results[index] })),
-      next: "denied: the user did not allow OpenBot to save this type in Apple Health. Tell the user which entries were not saved.",
+      next: `denied: the user did not allow OpenBot to save this type in ${written.source ? "Health Connect" : "Apple Health"}. Tell the user which entries were not saved.`,
     };
   }
   const read = decodeHealthReadAnswer(text);
@@ -1233,7 +1252,9 @@ function healthResultValue(request: UiBlockHealthRequest, text: string): HealthT
     end: request.end,
     data,
     ...(noData.length > 0 ? { noData } : {}),
-    next: HEALTH_READ_USE,
+    ...(read.unavailable?.length ? { unavailable: read.unavailable } : {}),
+    ...(read.readableFrom ? { readableFrom: read.readableFrom } : {}),
+    next: read.source ? HEALTH_CONNECT_READ_USE : HEALTH_READ_USE,
   };
 }
 

@@ -164,10 +164,10 @@ import {
   dynamicPromptResult,
   editedPreviewQuestions,
   expiredPromptResult,
-  healthAnswered,
   healthCardOpenNote,
   healthExpiredResult,
   healthLateAnswerText,
+  healthOutcome,
   healthPromptResult,
   lateAnswerText,
   locationPromptResult,
@@ -1868,11 +1868,10 @@ export class AttentionRegistry {
             }).slice(0, UI_BLOCK_LIMITS.outcome);
           else if (pending.uiBlock.location && uiBlockResponse)
             state.outcome = sourceText("status.agent.location.shared").slice(0, UI_BLOCK_LIMITS.outcome);
-          else if (pending.uiBlock.health && healthAnswered(pending.uiBlock.health, uiBlockResponse))
-            state.outcome = sourceText(
-              pending.uiBlock.health.action === "read" ? "status.agent.health.shared" : "status.agent.health.saved",
-            ).slice(0, UI_BLOCK_LIMITS.outcome);
-          else if (saved && saved.created !== null)
+          else if (pending.uiBlock.health) {
+            const outcome = healthOutcome(pending.uiBlock.health, uiBlockResponse);
+            if (outcome) state.outcome = outcome.slice(0, UI_BLOCK_LIMITS.outcome);
+          } else if (saved && saved.created !== null)
             state.outcome = sourceText(saved.created ? "status.agent.vaultAdded" : "status.agent.vaultUpdated", {
               name: saved.key.name,
             }).slice(0, UI_BLOCK_LIMITS.outcome);

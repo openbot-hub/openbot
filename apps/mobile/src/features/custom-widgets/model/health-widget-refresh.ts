@@ -1,6 +1,7 @@
 import type { WidgetValue } from "@openbot/contracts/custom-widget-design";
 import type { CustomWidget, CustomWidgetHealthSource } from "@openbot/contracts/custom-widgets";
 import { HEALTH_UNITS, parseHealthReadAnswer } from "@openbot/contracts/health";
+import { Platform } from "react-native";
 import { nativeHealth } from "@/features/chat/model/health-native";
 import { healthAvailable } from "@/features/chat/model/health-request";
 import { supportLog, supportLogValue } from "@/features/support/model/support-log";
@@ -61,7 +62,7 @@ async function readHealthWidget(
   text: MobileText,
   mayAsk: boolean,
 ): Promise<HealthWidgetRefresh> {
-  if (!nativeHealth || !healthAvailable() || customWidgetDataLocked()) return "unavailable";
+  if (Platform.OS !== "ios" || !nativeHealth || !healthAvailable() || customWidgetDataLocked()) return "unavailable";
   try {
     const types = [source.type];
     if (await nativeHealth.needsAuthorization(types, [])) {
