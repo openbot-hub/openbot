@@ -312,7 +312,10 @@ An answer, a picture, a file or a result that it posts with a tool does not take
 the prompt asks for an answer after a failure too (#42654). `workflow_answer` does, because it gives the
 result of the step. A run that waits for a teammate or a channel member (`#ownWorkWaits`,
 `ChannelService.waitsForMember`) does not fail yet. A second report in the same turn confirms the
-failure, and the agent cannot take that one back. A routine that the run paused is on again when the run
+failure, and the agent cannot take that one back. A workflow agent step with answer fields is the
+exception: when it has an answer that fits the fields, from `workflow_answer` or its reply, the step ends
+done with that answer, also when the report came after it or was confirmed (`settleFromDelivery`), so a
+check on an error answer takes its branch (#31542). A routine that the run paused is on again when the run
 fails or stops. After the first report, `routine_no_update` answers `shown`, until the agent takes the
 report back. The history import follows the same calls (`isAcceptedFailureReport`,
 `withdrawsFailureReport`), because a withdrawn failure leaves no error on the delivery. A
@@ -2445,6 +2448,12 @@ end state of the request, such as the signed-in account or the linked session, c
 led to it: a pairing code, a QR code, a password or a phone number step, also when the request asked for the
 code. An item that the request wants for a later use, and work after the sign-in, are still checked. The rule
 says nothing about a sign-in that is not finished: a page that still waits for the user stays "user" (#32372).
+
+For a website sign-in, the check sends the agent to the saved logins only when the agent
+stopped at a password or sign-in field, or asked the user to sign in. A page that shows the
+signed-in account or the protected destination completes the sign-in step, so a reused
+browser session does not start a password retry (#30453). A page that is signed in to a
+different account than the request names does not complete it.
 
 When its own tools fail, the agent checks its teammates. When a teammate reports that it is blocked
 or waits for the user, the requester does not repeat that work or send the same request again; it

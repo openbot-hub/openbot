@@ -1,6 +1,7 @@
 import { type ConversationPage, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import type { AgentMessage } from "@openbot/ui/data";
 import { currentText } from "@openbot/ui/text";
+import { errorReference } from "@openbot/user-errors";
 import { createStore, onCleanup } from "solid-js";
 import { formatMessageTime } from "../../../app-message-projection";
 import { composerDraftKey } from "../conversation-keys";
@@ -47,10 +48,18 @@ export interface PendingSend {
 
 type DeliverPendingSend = (send: PendingSend) => Promise<SendMessageResult>;
 
+export type PendingSendOutcome = "sent" | "unconfirmed" | { clientMessageId: string; error: string | null };
+
 export interface PendingSendDelivery {
   deliver: DeliverPendingSend;
   online: () => boolean;
   onFailed: () => void;
+  onResult?: ((outcome: PendingSendOutcome) => void) | undefined;
+}
+
+export function deliveryUncertain(error: unknown): boolean {
+  const reference = errorReference(error);
+  return !reference || !/^(?:http|host)\/(?!408)4[0-9]{2}(?:\/|$)/u.test(reference);
 }
 
 export interface PendingSendServer {
@@ -194,7 +203,12 @@ export function createPendingSendStore(saving: PendingSendSaving) {
     if (savedIds.delete(send.clientMessageId)) deleteSavedSend(send.clientMessageId);
   }
 
+  function report(send: PendingSend, outcome: PendingSendOutcome): void {
+    deliverers.get(send.clientMessageId)?.onResult?.(outcome);
+  }
+
   function drop(key: string, send: PendingSend): void {
+    report(send, "unconfirmed");
     deliverers.delete(send.clientMessageId);
     stopConnectionWait(send.clientMessageId);
     forget(send);
@@ -246,7 +260,10 @@ export function createPendingSendStore(saving: PendingSendSaving) {
   function hold(key: string): void {
     const waiting = (queues.get(key) ?? []).filter((send) => send.state === "waiting" && !send.held);
     if (waiting.length === 0) return;
-    for (const send of waiting) send.held = true;
+    for (const send of waiting) {
+      send.held = true;
+      report(send, "unconfirmed");
+    }
     publish(key);
   }
 
@@ -298,6 +315,7 @@ export function createPendingSendStore(saving: PendingSendSaving) {
       next.state = "failed";
       next.held = false;
       next.retrySafe = false;
+      report(next, "unconfirmed");
       save(next);
       publish(key);
       return;
@@ -314,7 +332,11 @@ export function createPendingSendStore(saving: PendingSendSaving) {
         const { t, errorDetails } = currentText();
         const fallback = t("chat.send.failed");
         const details = errorDetails(error, fallback);
-        return { error: details.message === fallback ? null : details.message, reference: details.reference };
+        return {
+          error: details.message === fallback ? null : details.message,
+          reference: details.reference,
+          deliveryUncertain: deliveryUncertain(error),
+        };
       })
       .then((result) => {
         if (find(key, next.clientMessageId) !== next) {
@@ -334,6 +356,7 @@ export function createPendingSendStore(saving: PendingSendSaving) {
           return;
         }
         if ("messageId" in result) {
+          report(next, "sent");
           deliverers.delete(next.clientMessageId);
           connectionRetries.delete(next.clientMessageId);
           next.state = "sent";
@@ -349,6 +372,7 @@ export function createPendingSendStore(saving: PendingSendSaving) {
           next.state = "failed";
           next.retrySafe = false;
           next.unconfirmed = true;
+          report(next, "unconfirmed");
           delivery?.onFailed();
         } else {
           if ("notDelivered" in result && result.notDelivered) next.firstAttemptAt = earlierAttemptAt;
@@ -362,6 +386,8 @@ export function createPendingSendStore(saving: PendingSendSaving) {
             next.state = "failed";
             next.error = result.error;
             next.errorReference = result.reference ?? null;
+            const uncertain = again || ("deliveryUncertain" in result && result.deliveryUncertain === true);
+            report(next, uncertain ? "unconfirmed" : { clientMessageId: next.clientMessageId, error: result.error });
             delivery?.onFailed();
           }
         }
@@ -382,6 +408,7 @@ export function createPendingSendStore(saving: PendingSendSaving) {
       connectionRetries.delete(id);
       send.state = "waiting";
       send.held = true;
+      report(send, "unconfirmed");
       return true;
     }
     const attempt = connectionRetries.get(id) ?? 0;
@@ -414,6 +441,7 @@ export function createPendingSendStore(saving: PendingSendSaving) {
     send.error = currentText().t("chat.send.connectionLost");
     send.errorReference = null;
     send.held = false;
+    report(send, "unconfirmed");
     deliverers.get(send.clientMessageId)?.onFailed();
   }
 
@@ -540,6 +568,7 @@ export function createPendingSendStore(saving: PendingSendSaving) {
       if (kept.length === queue.length) continue;
       for (const send of queue) {
         if (kept.includes(send)) continue;
+        report(send, "unconfirmed");
         deliverers.delete(send.clientMessageId);
         stopConnectionWait(send.clientMessageId);
         savedIds.delete(send.clientMessageId);

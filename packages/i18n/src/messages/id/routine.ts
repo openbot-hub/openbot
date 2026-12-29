@@ -291,6 +291,8 @@ export const messages = {
   "routine.webhook.relayOffline": "Host sedang offline. Permintaan ke endpoint ini akan gagal hingga host terhubung.",
   "routine.webhook.hostRemoved":
     "OpenBot ini telah dihapus dari akun Anda sehingga endpoint ini tidak lagi berfungsi. Hubungkan kembali untuk mendapatkan endpoint baru, lalu berikan kepada pengirim.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot tidak dapat membaca rahasia penandatanganan rutinitas ini sehingga menolak setiap permintaan. Buat rahasia baru, lalu berikan kepada pengirim.",
   "routine.webhook.connectAgain": "Hubungkan kembali",
   "routine.webhook.connectAgainFailed": "OpenBot ini gagal terhubung kembali. Coba lagi.",
   "routine.webhook.events": "Peristiwa",

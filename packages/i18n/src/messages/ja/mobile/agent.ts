@@ -237,6 +237,8 @@ export const messages = {
   "mobile.agent.webhook.secret": "署名シークレット",
   "mobile.agent.webhook.secretHidden": "署名シークレット (非表示)",
   "mobile.agent.webhook.secretOnce": "このシークレットを今すぐコピーしてください。再表示されません。",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot はこのルーティンの署名シークレットを読み取れないため、すべてのリクエストを拒否しています。シークレットを再生成し、新しいシークレットを送信元に設定してください。",
   "mobile.agent.webhook.copySecret": "シークレットをコピー",
   "mobile.agent.webhook.secretUrl": "シークレット付き URL",
   "mobile.agent.webhook.copySecretUrl": "シークレット付き URL をコピー",

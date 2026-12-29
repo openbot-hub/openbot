@@ -330,7 +330,13 @@ export interface ConversationProps {
 
 export type AgentSendMessageResult =
   | { messageId: string }
-  | { error: string; reference?: string | null; connectionDrop?: true; notDelivered?: true };
+  | {
+      error: string;
+      reference?: string | null;
+      connectionDrop?: true;
+      notDelivered?: true;
+      deliveryUncertain?: boolean;
+    };
 
 export type SendMessageResult = AgentSendMessageResult | { unconfirmed: true };
 

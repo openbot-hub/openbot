@@ -1704,7 +1704,8 @@ with `reason: "sign-in-blocked"`. The host adds that reason beside the frozen ta
 the `browser-takeover-requested` event and in `pendingBrowserTakeovers`, only for a client with
 `browser-sign-in`. A client decodes a present reason and refuses an unknown one. The takeover card in
 the desktop app shows the button for a web tab. With the reason, the card asks only for the sign-in
-on this computer and has no "I'm done" button. A sign-in that sets cookies completes the takeover of
+on this computer and has no "I'm done" button. A browser tool that this takeover blocks tells the
+agent to name that button, not "I'm done". A sign-in that sets cookies completes the takeover of
 that tab.
 The window does not send by itself. A site can show more steps after it sets its session cookie, for
 example a verification code on a page with no sign-in word in its address, so only Done sends
