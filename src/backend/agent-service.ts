@@ -1401,6 +1401,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       store,
       (event) => this.#emit(event),
       () => this.listAgents(),
+      (agentId) => (this.#duplication.isVisible(agentId) ? store.get(agentId) : undefined),
     );
     this.#history = new AgentHistoryTransfer({
       database: store.database,
@@ -13034,9 +13035,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   });
 
   #runsTurnWithoutClient(agentId: string): boolean {
-    return [...this.#conversation.activeSnapshots()].some(
-      ([id, { activeTurnId }]) => id === agentId && activeTurnId && !this.#turn.turnClient(activeTurnId),
-    );
+    const main = this.#conversation.loadedSnapshot(agentId);
+    if (main?.activeTurnId && !this.#turn.turnClient(main.activeTurnId)) return true;
+    const executions = this.#conversation.executionSnapshotsForAgent(agentId);
+    if (!executions) return false;
+    for (const { activeTurnId } of executions.values()) {
+      if (activeTurnId && !this.#turn.turnClient(activeTurnId)) return true;
+    }
+    return false;
   }
 
   #runningTurnClient(turnId: string): AgentClient | null {

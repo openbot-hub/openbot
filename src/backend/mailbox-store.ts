@@ -6254,10 +6254,16 @@ export class MailboxStore {
   }
 
   #receipt(messageId: string): QueuedMessageReceipt {
-    const positions = this.#queuedPositions();
+    const deliveries = this.#deliveriesOfMessage(messageId);
+    const positionsByAgent = new Map<string, ReadonlyMap<string, number>>();
     return {
       messageId,
-      deliveries: this.#deliveriesOfMessage(messageId).map((delivery) => {
+      deliveries: deliveries.map((delivery) => {
+        let positions = positionsByAgent.get(delivery.recipientAgentId);
+        if (!positions && delivery.status === "queued" && !waitsForPlanContinuation(delivery)) {
+          positions = this.#queuedPositions(delivery.recipientAgentId);
+          positionsByAgent.set(delivery.recipientAgentId, positions);
+        }
         const item = this.#publicDelivery(delivery, positions);
         return {
           id: item.id,

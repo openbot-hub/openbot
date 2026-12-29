@@ -54,11 +54,18 @@ export function addReportToAnswer(
   answerId: string,
   noteIds: ReadonlySet<string>,
 ): boolean {
-  const answer = messages.find((message) => message.id === answerId);
+  const answerIndex = messages.findIndex((message) => message.id === answerId);
+  const answer = answerIndex === -1 ? undefined : messages[answerIndex];
   const parts = messages.filter((message) => noteIds.has(message.id));
   if (!answer || parts.length === 0) return false;
-  answer.text = [...parts, answer].map((message) => message.text.trim()).join(REPORT_PART_SEPARATOR);
-  for (const part of parts) messages.splice(messages.indexOf(part), 1);
+  messages[answerIndex] = {
+    ...answer,
+    text: [...parts, answer].map((message) => message.text.trim()).join(REPORT_PART_SEPARATOR),
+  };
+  for (const part of parts) {
+    const partIndex = messages.indexOf(part);
+    if (partIndex !== -1) messages.splice(partIndex, 1);
+  }
   return true;
 }
 

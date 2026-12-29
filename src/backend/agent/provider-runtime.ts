@@ -25,7 +25,6 @@ import type {
   ProviderAccountCodeLoginStatus,
   ProviderAccountPool,
   ProviderAccountPoolStrategy,
-  ProviderAccountStatus,
   ProviderCodeLoginStart,
   ProviderUsageResetOutcome,
   ProviderUsageResets,
@@ -200,6 +199,8 @@ import { hasZeroRealtimeLimit } from "./realtime-limit";
 import { runAccountKey, runAccountOf } from "./usage-limit-gate";
 import { PacedUsageReads, UsageReadGate } from "./usage-read-gate";
 import { checkAgentFolders, workspaceExcludedFolders, workspaceWritableRoots } from "./workspace-sandbox";
+
+const EMPTY_SHARED_MODELS: ReadonlyMap<string, Readonly<AgentModelOption>> = new Map();
 
 const logger = createOpenBotLogger("provider-runtime");
 const stderrLogger = createOpenBotLogger("provider-stderr");
@@ -995,14 +996,13 @@ export class ProviderRuntime implements ProviderPort {
         };
         const accounts =
           row.state === "available" && row.id !== "acp"
-            ? this.#providerAccounts
-                ?.rows(
-                  row.id,
-                  row.email ?? null,
-                  this.#ownWithoutModels(row.id) ?? ownAccountNotice(this.#accounts.get(row.id)),
-                  this.#credentialRefusal(row.id),
-                )
-                ?.map((account) => this.#ownModels(row.id, account))
+            ? this.#providerAccounts?.rows(
+                row.id,
+                row.email ?? null,
+                this.#ownWithoutModels(row.id) ?? ownAccountNotice(this.#accounts.get(row.id)),
+                this.#credentialRefusal(row.id),
+                this.#modelCatalog.providerModels(row.id) ?? EMPTY_SHARED_MODELS,
+              )
             : undefined;
         const pool = accounts ? this.accountPool(row.id) : null;
         const liveVoiceAccount = accounts && row.id === "codex" ? this.liveVoiceAccount() : null;
@@ -3464,23 +3464,6 @@ export class ProviderRuntime implements ProviderPort {
 
   providerKeyChanged(provider: AgentProvider): Effect.Effect<AgentStatus> {
     return (this.#providerAccounts?.keyChanged(provider) ?? Effect.void).pipe(Effect.map(() => this.status()));
-  }
-
-  #ownModels(provider: AgentProvider, account: ProviderAccountStatus): ProviderAccountStatus {
-    if (!account.models) return account;
-    const models = account.models.filter((model) => !this.#modelCatalog.lists(provider, model.id));
-    const modelSpeeds = account.models.flatMap(({ id, fastServiceTier, ultrafastServiceTier }) => {
-      const shared = this.#modelCatalog.find(provider, id);
-      if (!shared || !(shared.fastServiceTier || fastServiceTier)) return [];
-      return [
-        {
-          id,
-          ...(fastServiceTier ? { fastServiceTier } : {}),
-          ...(ultrafastServiceTier ? { ultrafastServiceTier } : {}),
-        },
-      ];
-    });
-    return { ...account, models, ...(modelSpeeds.length ? { modelSpeeds } : {}) };
   }
 
   accountModels(provider: AgentProvider, accountId: string | undefined): AgentModelOption[] {
