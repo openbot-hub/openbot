@@ -1387,6 +1387,9 @@ names the agent whose flows changed.
   these turns, for one hour at most (`AgentService.routineLaterTurns`), and hands on the answers of all
   its turns, oldest first. The wait stays in memory: after a restart, Claude background work has ended,
   so the flow hands on the answers that it has. A run with no next agent does not wait.
+  `get_routine_result` of the OpenBot MCP server, which a linked server uses, also gives the answers of all
+  turns, oldest first (`allRunAnswers`). It does not wait: a call before the later turn ends gives the answers
+  so far, or `null`. It leaves out quiet turns and never gives a `forNextAgent` text.
 - In a quiet run, a step can have a result for the next agent and nothing for the user. The prompt of a
   step with a next agent says so, and the agent gives that result to `routine_no_update` in
   `forNextAgent`. The chat stays quiet, and the flow hands the text on

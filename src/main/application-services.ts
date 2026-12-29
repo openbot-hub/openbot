@@ -115,7 +115,7 @@ import { toHostedSiteOperationFailed } from "../backend/agent/hosted-site-coordi
 import { toMcpGatewayFailed } from "../backend/agent/mcp-gateway";
 import { ProviderAccountStore } from "../backend/agent/provider-account-store";
 import { RESTART_STOPS_FILE } from "../backend/agent/restart-stops";
-import { routineRunAnswer } from "../backend/agent/routine-run-answer";
+import { allRunAnswers, routineRunAnswer } from "../backend/agent/routine-run-answer";
 import { toToolOperationFailed } from "../backend/agent/tool-operation";
 import { AgentApiKeys, apiKeyFailureLog } from "../backend/agent-api-keys";
 import { AgentDatabaseSupervisor } from "../backend/agent-data/agent-database-supervisor";
@@ -3797,7 +3797,9 @@ export async function createApplicationServices({
       routineAnswer: (run) => {
         const context = run.deliveryId ? mailbox.getDelivery(run.deliveryId) : null;
         return context?.delivery.recipientAgentId === run.agentId
-          ? routineRunAnswer(context, (turnId) => turnHistory.turnAnswer(run.agentId, turnId))
+          ? allRunAnswers(context, service.routineLaterTurns(context.delivery.id)?.turnIds ?? [], (turnId) =>
+              turnHistory.turnAnswer(run.agentId, turnId),
+            )
           : null;
       },
       instructions: agentInstructions,
