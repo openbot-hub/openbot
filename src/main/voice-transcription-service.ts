@@ -146,8 +146,8 @@ const RUNTIME_UNAVAILABLE_MESSAGE = sourceText("error.voice.runtimeUnavailable")
 
 interface ManagedVoiceModel {
   readonly directory: string;
-  getStatus(): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
-  prepare(): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
+  getStatus(explicitLanguage?: string | null): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
+  prepare(explicitLanguage?: string | null): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
   cancel(): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
   remove(endHost: Effect.Effect<void>): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
   removeRetiredFiles(): Effect.Effect<void, VoiceOperationError>;
@@ -267,9 +267,10 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   readonly downloadModel = Effect.fn("VoiceTranscription.downloadModel")(function* (
     this: VoiceTranscriptionService,
     modelId: VoiceModelId,
+    explicitLanguage?: string | null,
   ) {
     if (!isLocalVoiceModelId(modelId)) return this.#cloudStatus(modelId);
-    return this.#runtimeMissing(modelId) ?? (yield* this.#models[modelId].prepare());
+    return this.#runtimeMissing(modelId) ?? (yield* this.#models[modelId].prepare(explicitLanguage));
   }).bind(this);
 
   readonly cancelModelDownload = Effect.fn("VoiceTranscription.cancelModelDownload")(function* (
@@ -336,7 +337,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
             });
           const modelStatus = yield* meetModel && modelId !== DEFAULT_VOICE_MODEL_ID
             ? this.#status(modelId)
-            : this.downloadModel(modelId);
+            : this.downloadModel(modelId, language);
           if (modelStatus.phase !== "ready")
             return yield* new VoiceOperationError({
               cause: new Error(modelStatus.message ?? sourceText("error.voice.modelUnavailable")),

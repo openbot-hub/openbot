@@ -1,8 +1,6 @@
 import {
   DEFAULT_VOICE_MODEL_ID,
   type LocalVoiceModelId,
-  multilingualVoiceModelId,
-  TINYASR_LANGUAGES,
   VOICE_AUDIO_LIMITS,
   VOICE_MODELS,
   VOICE_STREAM_LIMITS,
@@ -11,6 +9,7 @@ import {
   type VoiceServerSettings,
   type VoiceSettingsState,
   type VoiceTranscriptionContext,
+  voiceModelForSpokenLanguage,
   type WhisperLanguage,
 } from "@openbot/contracts/ipc";
 import { joinTranscriptText } from "@openbot/contracts/transcript-text";
@@ -812,9 +811,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
 
   async function chooseOtherLanguage(kept: KeptVoiceRecording, language: WhisperLanguage): Promise<void> {
     if (kept.otherLanguage?.phase !== "offered") return;
-    const modelId: LocalVoiceModelId = TINYASR_LANGUAGES.some((code) => code === language)
-      ? "tinyasr"
-      : multilingualVoiceModelId([language]);
+    const modelId = voiceModelForSpokenLanguage(language);
     changeKeptRecording(kept, { otherLanguage: { phase: "downloading", modelId, progress: null } });
     try {
       const { preferredLanguages } = await kept.voice.getSettings();

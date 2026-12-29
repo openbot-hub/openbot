@@ -471,7 +471,7 @@ export function ConversationComposer() {
   };
   const otherLanguageOfferText = () =>
     currentKeptRecording()?.otherLanguage?.phase === "offered"
-      ? t("composer.voice.otherLanguageOffer", { size: format.fileSize(localVoiceModelBytes("whisper-turbo")) })
+      ? t("composer.voice.otherLanguageOffer", { size: format.fileSize(localVoiceModelBytes("tinyasr")) })
       : undefined;
   const errorBannerAction = () => {
     if (currentChatErrorRetry()) return retryActions(currentRetryModels());
@@ -986,7 +986,7 @@ export function ConversationComposer() {
               <ComposerNotice
                 tone="info"
                 body={t("composer.voice.languageNotice", {
-                  size: format.fileSize(localVoiceModelBytes("whisper-turbo")),
+                  size: format.fileSize(localVoiceModelBytes("tinyasr")),
                 })}
                 action={
                   <VoiceLanguageChoice

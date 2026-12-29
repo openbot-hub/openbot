@@ -79,9 +79,9 @@ if (!runtimePackage) {
 
 requireCommand("tar", ["--version"]);
 await prepareRuntime(runtimePackage);
-if (isTinyAsrTarget(target)) await prepareTinyAsrRuntime(target);
 await writeSessionConfigs();
 await prepareSpeechDetector();
+if (isTinyAsrTarget(target)) await prepareTinyAsrRuntime(target);
 if (!runtimeOnly) await prepareModel();
 logger.info(`Prepared voice assets in ${buildRoot}`);
 

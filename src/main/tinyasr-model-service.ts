@@ -69,27 +69,37 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     return this.#directory;
   }
 
-  #requiredFiles(): TinyAsrGzFile[] {
+  #requiredFiles(explicitLanguage?: string | null): TinyAsrGzFile[] {
     return tinyAsrFilesForLanguages(this.#targetLanguages(), {
-      explicitLanguage: this.#explicitLanguage?.(),
+      explicitLanguage: explicitLanguage !== undefined ? explicitLanguage : this.#explicitLanguage?.(),
     });
   }
 
-  readonly getStatus = Effect.fn("TinyAsrModel.getStatus")(function* (this: TinyAsrModelService) {
+  readonly getStatus = Effect.fn("TinyAsrModel.getStatus")(function* (
+    this: TinyAsrModelService,
+    explicitLanguage?: string | null,
+  ) {
     if (this.#status.phase === "downloading" || this.#removal) return this.#copyStatus();
-    if (this.#status.phase === "error" && !(yield* this.#isComplete(this.#requiredFiles()))) return this.#copyStatus();
-    return yield* this.#readStatus();
+    if (this.#status.phase === "error" && !(yield* this.#isComplete(this.#requiredFiles(explicitLanguage))))
+      return this.#copyStatus();
+    return yield* this.#readStatus(explicitLanguage);
   }).bind(this);
 
   readonly removeRetiredFiles = () => Effect.void;
 
-  readonly prepare = Effect.fn("TinyAsrModel.prepare")(function* (this: TinyAsrModelService) {
+  readonly prepare = Effect.fn("TinyAsrModel.prepare")(function* (
+    this: TinyAsrModelService,
+    explicitLanguage?: string | null,
+  ) {
     if (this.#removal) yield* Fiber.await(this.#removal);
-    if (this.#preparation) return yield* Fiber.join(this.#preparation);
+    if (this.#preparation) {
+      const running = yield* Fiber.join(this.#preparation);
+      if (running.phase !== "ready" || (yield* this.#isComplete(this.#requiredFiles(explicitLanguage)))) return running;
+    }
     this.#cancelled = false;
     const fiber = yield* Effect.forkIn(
       Effect.gen({ self: this }, function* () {
-        if (yield* this.#isComplete(this.#requiredFiles())) {
+        if (yield* this.#isComplete(this.#requiredFiles(explicitLanguage))) {
           if (this.#status.phase !== "ready") this.#setStatus({ phase: "ready", progress: 100, message: null });
           return this.#copyStatus();
         }
@@ -108,7 +118,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
           Effect.gen({ self: this }, function* () {
             yield* tinyAsrIO(() => mkdir(this.#directory, { recursive: true, mode: 0o700 }));
             while (true) {
-              const currentFiles = this.#requiredFiles();
+              const currentFiles = this.#requiredFiles(explicitLanguage);
               const batchBytes = currentFiles.reduce((sum, file) => sum + file.bytes, 0);
               let completedBytes = 0;
               let downloadedAny = false;
@@ -119,7 +129,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
                 }
                 completedBytes += file.bytes;
               }
-              if (!downloadedAny || (yield* this.#isComplete(this.#requiredFiles()))) break;
+              if (!downloadedAny || (yield* this.#isComplete(this.#requiredFiles(explicitLanguage)))) break;
             }
             this.#setStatus({ phase: "ready", progress: 100, message: null });
           }).pipe(Effect.ensuring(Effect.sync(() => controller.abort()))),
@@ -284,8 +294,8 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     );
   }
 
-  #readStatus(): Effect.Effect<TinyAsrModelStatus, VoiceOperationError> {
-    return this.#isComplete(this.#requiredFiles()).pipe(
+  #readStatus(explicitLanguage?: string | null): Effect.Effect<TinyAsrModelStatus, VoiceOperationError> {
+    return this.#isComplete(this.#requiredFiles(explicitLanguage)).pipe(
       Effect.map((complete) => {
         if (!complete && (this.#preparation || this.#removal || this.#status.phase === "downloading"))
           return this.#copyStatus();

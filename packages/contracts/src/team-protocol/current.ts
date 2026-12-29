@@ -42,7 +42,7 @@ import { AGENT_IMPORT_CAPABILITY } from "./agent-import-v1";
 import { AGENT_IMPORT_V2_CAPABILITY } from "./agent-import-v2";
 import { AGENT_INSTALL_CAPABILITY } from "./agent-install-v1";
 import { AGENT_INSTRUCTIONS_CAPABILITY } from "./agent-instructions-v1";
-import { AGENT_MEET_MODEL_CAPABILITY } from "./agent-meet-model-v1";
+import { AGENT_MEET_MODEL_CAPABILITY, AGENT_MEET_TINYASR_CAPABILITY } from "./agent-meet-model-v1";
 import { AGENT_MEMORIES_CAPABILITY } from "./agent-memories-v1";
 import { AGENT_MEMORY_ARCHIVE_CAPABILITY } from "./agent-memory-archive-v1";
 import { AGENT_MEMORY_LIMIT_CAPABILITY } from "./agent-memory-limit-v1";
@@ -1403,6 +1403,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [FILE_RANGES_CAPABILITY, V10],
   [DASHBOARD_BUTTONS_CAPABILITY, V10],
   [DASHBOARD_CARD_TABS_CAPABILITY, V10],
+  [AGENT_MEET_TINYASR_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
@@ -1431,6 +1432,7 @@ export const TEAM_CLIENT_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string
   AGENT_THREAD_NAMING_CAPABILITY,
   DASHBOARD_BUTTONS_CAPABILITY,
   DASHBOARD_CARD_TABS_CAPABILITY,
+  AGENT_MEET_TINYASR_CAPABILITY,
 ]);
 export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([
   OUTLOOK_MCP_CAPABILITY,
@@ -1449,6 +1451,7 @@ export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>(
   FILE_RANGES_CAPABILITY,
   EMAIL_DOMAIN_RULES_CAPABILITY,
   OWNER_TRANSFER_CAPABILITY,
+  LIVE_VOICE_LANGUAGES_CAPABILITY,
 ]);
 export const TEAM_HOST_CAPABILITIES: readonly TeamCurrentCapability[] = TEAM_CURRENT_CAPABILITIES.filter(
   (capability) => !TEAM_CLIENT_ONLY_CAPABILITIES.has(capability),

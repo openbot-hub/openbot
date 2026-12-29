@@ -464,6 +464,10 @@ export function multilingualVoiceModelId(languages: readonly string[]): LocalVoi
     : "whisper-turbo";
 }
 
+export function voiceModelForSpokenLanguage(language: WhisperLanguage): LocalVoiceModelId {
+  return isOneOf(TINYASR_LANGUAGES, language) ? "tinyasr" : multilingualVoiceModelId([language]);
+}
+
 export function defaultVoiceSettings(locale: string): VoiceSettings {
   const code = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
   const language = WHISPER_LANGUAGE_ALIASES[code] ?? code;

@@ -32,6 +32,7 @@ jobs:
       input_digest: ${{ steps.identity.outputs.digest }}
       release_tag: ${{ steps.identity.outputs.tag }}
       should_publish: ${{ steps.identity.outputs.should_publish }}
+      stable_release: ${{ steps.identity.outputs.stable_release }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -48,10 +49,13 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           digest="$(bun -e 'import { createTinyAsrInputDigest, loadTinyAsrRuntimeLock } from "./scripts/build-tinyasr-runtime"; console.log(createTinyAsrInputDigest(await loadTinyAsrRuntimeLock()))')"
+          stable="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null || true)"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "tag=tinyasr-runtime-${digest}" >> "$GITHUB_OUTPUT"
+          echo "stable_release=$stable" >> "$GITHUB_OUTPUT"
           if [[ "$EVENT_NAME" == "pull_request" ]]; then
             echo "should_publish=false" >> "$GITHUB_OUTPUT"
           else
@@ -138,6 +142,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          INPUT_DIGEST: ${{ needs.prepare.outputs.input_digest }}
         run: |
           cd dist-tinyasr
           sha256sum tinyasr-*.tar.gz > SHA256SUMS.txt
@@ -146,6 +151,23 @@ jobs:
           else
             gh release create "$RELEASE_TAG" tinyasr-*.tar.gz SHA256SUMS.txt \
               --repo "$GITHUB_REPOSITORY" \
-              --title "TinyASR runtime" \
-              --notes "Pinned TinyASR native shared libraries."
+              --target "$GITHUB_SHA" \
+              --title "TinyASR runtime ${INPUT_DIGEST}" \
+              --notes "Pinned TinyASR native shared libraries for OpenBot. This prerelease is not an OpenBot application update." \
+              --prerelease \
+              --latest=false
           fi
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[].name' | grep -Fx latest.yml; then
+            echo "A runtime prerelease must not contain latest.yml." >&2
+            exit 1
+          fi
+
+      - name: Confirm stable OpenBot release did not change
+        shell: bash
+        env:
+          BEFORE: ${{ needs.prepare.outputs.stable_release }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          after="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          test "$BEFORE" = "$after"
