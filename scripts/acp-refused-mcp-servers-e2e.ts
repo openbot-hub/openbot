@@ -426,6 +426,9 @@ try {
   const worked = await hermesTurn("hermesFailsAfterTool", "RUN-TOOL");
   assert.equal(worked.error, sourceText("error.provider.hermesTurnFailed"), "A failure after a tool call stays.");
   assert.equal(worked.prompts.length, 1, "OpenBot does not repeat a message that already ran a tool.");
+  const reported = await hermesTurn("hermesReportsReason", "PROVIDER-SAID");
+  assert.match(reported.error ?? "", /Upstream closed the stream/u, "The error shows what the provider said.");
+  assert.equal(reported.prompts.length, 1, "OpenBot does not repeat a message that reached the model provider.");
   assert.deepEqual(hermesWarnings, [], "The opened chat has OpenBot's tools, so there is no warning.");
 
   report.passed = true;

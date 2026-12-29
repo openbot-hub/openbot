@@ -1129,7 +1129,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #openingSessionProcesses = new Set<AcpConnection>();
   readonly #historyReplays = new Map<string, HistoryReplay>();
   readonly #reopeningSessions = new Set<string>();
-  readonly #serversLoadedOnReopen = new Map<string, readonly string[]>();
+  readonly #serversLoadedOnReopen = new Map<string, string[][]>();
   readonly #backgroundReplays = new Map<string, SessionUpdate[]>();
   readonly #openingTurns = new Map<string, number>();
   readonly #stoppedBusySessions = new Map<string, { refusals: number; stoppedAt: number }>();
@@ -5547,15 +5547,21 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const restore = { ...thread.restore, mcpServers: [...apps, ...thread.mcp.renewAll()] };
     const sentAt = Date.now();
     const method = this.#supportsSessionResume ? "resume" : "load";
+    const loadedLists: string[][] = [];
     this.#reopeningSessions.add(thread.id);
+    this.#serversLoadedOnReopen.set(thread.id, loadedLists);
     const reopened = yield* Effect.result(
       this.#resumeWithTurnSettings(thread, restore, params, method).pipe(
         this.#backgroundTimeout(`session/${method}`, ACP_REPEAT_REOPEN_MS),
-        Effect.ensuring(Effect.sync(() => this.#reopeningSessions.delete(thread.id))),
+        Effect.ensuring(
+          Effect.sync(() => {
+            this.#reopeningSessions.delete(thread.id);
+            this.#serversLoadedOnReopen.delete(thread.id);
+          }),
+        ),
       ),
     );
-    const loaded = this.#serversLoadedOnReopen.get(thread.id);
-    this.#serversLoadedOnReopen.delete(thread.id);
+    const loaded = loadedLists.at(-1);
     if (Result.isFailure(reopened)) {
       thread.restore = restore;
       thread.needsResume = true;
@@ -6029,9 +6035,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #noteServersLoadedOnReopen({ sessionId, update }: SessionNotification): void {
-    if (update.sessionUpdate !== "agent_message_chunk" || update.content.type !== "text") return;
+    const lists = this.#serversLoadedOnReopen.get(sessionId);
+    if (!lists || update.sessionUpdate !== "agent_message_chunk" || update.content.type !== "text") return;
     const loaded = this.#flavor.refusedStart?.loadedServers(update.content.text);
-    if (loaded) this.#serversLoadedOnReopen.set(sessionId, loaded);
+    if (loaded) lists.push(loaded);
   }
 
   #sessionUpdate(notification: SessionNotification): Promise<void> | undefined {

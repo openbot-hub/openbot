@@ -71,6 +71,7 @@ serveFakeAcpAgent({
       return;
     }
     peer.say(sessionId, NOTICE);
-    peer.fail(request, FAILED);
+    const message = "The model stopped.\n\nProvider said: Upstream closed the stream.";
+    peer.fail(request, text.includes("PROVIDER-SAID") ? { ...FAILED, data: { ...FAILED.data, message } } : FAILED);
   },
 });

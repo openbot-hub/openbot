@@ -758,11 +758,15 @@ const HERMES_REFUSED_START_NOTICE = /^\s*⚠[^\n]*\n?[^\n]*\/retry\b[^\n]*\/new\
 
 const HERMES_LOADED_SERVERS = /^Editor MCP tools changed \(servers: ([^)\n]*)\)/u;
 
+function hermesFailedWithoutReason(error: unknown, answer: string): boolean {
+  if (!hermesAdmittedTurnFailed(error) || typeof error.data.failure_reason === "string") return false;
+  const { cause, detail } = hermesFailureReport(error.data, answer);
+  return cause === null && detail === null;
+}
+
 const HERMES_REFUSED_START: NonNullable<AcpFlavor["refusedStart"]> = {
   refused: (error, answer) =>
-    hermesAdmittedTurnFailed(error) &&
-    hermesFailureReport(error.data, answer).cause === null &&
-    (answer.trim() === "" || HERMES_REFUSED_START_NOTICE.test(answer)),
+    hermesFailedWithoutReason(error, answer) && (answer.trim() === "" || HERMES_REFUSED_START_NOTICE.test(answer)),
   loadedServers: (notice) => HERMES_LOADED_SERVERS.exec(notice)?.[1]?.split(", ") ?? null,
 };
 
