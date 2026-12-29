@@ -832,10 +832,10 @@ try {
 
     scenario("deleted teammate", async (check) => {
       const [lead, worker, other] = [await create("Lead17"), await create("Worker17"), await create("Other17")];
-      plan["d-lead"] = ask(worker.id, "d-work");
-      plan["d-work"] = { tool: "start_task", args: { title: "Paint", brief: "Paint. STEP:d-task" } };
-      plan["d-task"] = ask(other.id, "d-other");
-      plan["d-other"] = { hold: true, text: "Done." };
+      plan["gone-lead"] = ask(worker.id, "gone-work");
+      plan["gone-work"] = { tool: "start_task", args: { title: "Paint", brief: "Paint. STEP:gone-task" } };
+      plan["gone-task"] = ask(other.id, "gone-other");
+      plan["gone-other"] = { hold: true, text: "Done." };
       savePlan();
       const requestStatus = (messages: readonly ConversationMessage[]) =>
         messages
@@ -848,8 +848,8 @@ try {
         if (event.type === "conversation" && event.snapshot.agentId === lead.id)
           live.push(requestStatus(event.snapshot.messages));
       });
-      await send(lead.id, "STEP:d-lead");
-      await waitFor("the other agent's turn", () => stepInput("d-other"));
+      await send(lead.id, "STEP:gone-lead");
+      await waitFor("the other agent's turn", () => stepInput("gone-other"));
       for (const agent of [worker, lead]) await idle(agent.id);
       await waitFor("the thread to wait", async () => (await savedStatus()) === "running");
       check("A request that a thread holds is open", (await savedStatus()) === "running");
@@ -864,7 +864,7 @@ try {
       check("The open chat of the asking agent changes at the delete", live.at(-1) === "cancelled", live.join());
       const after = await savedStatus();
       check("The request to a deleted agent ends", after === "cancelled", after);
-      release("d-other");
+      release("gone-other");
       await idle(other.id);
     }),
 
