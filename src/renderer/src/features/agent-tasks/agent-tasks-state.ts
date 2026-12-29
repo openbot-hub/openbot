@@ -388,6 +388,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
       stored !== undefined &&
       oldest !== undefined &&
       state.history[taskId]?.hasOlder === true &&
+      !state.history[taskId]?.hasNewer &&
       !stored.messages.some((message) => message.id === oldest.id);
     const changedOutside =
       stored !== undefined &&
