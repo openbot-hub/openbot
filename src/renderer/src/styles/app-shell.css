@@ -1280,11 +1280,13 @@ textarea {
   padding: var(--openbot-space-1);
 }
 
-.ui-action-menu :not(.server-menu-credits-card, .server-plan-banner, [role="separator"]) + .server-menu-credits-card {
+.ui-action-menu
+  :not(.server-menu-credits-card, .server-plan-banner, hr, [role="separator"])
+  + .server-menu-credits-card {
   margin-block-start: var(--openbot-space-1-5);
 }
 
-.server-menu-credits-card:has(+ [role="separator"]) {
+.server-menu-credits-card:has(+ :is(hr, [role="separator"])) {
   margin-block-end: 0;
 }
 
