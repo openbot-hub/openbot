@@ -245,10 +245,14 @@ export function AgentDockSurface() {
 
   function syncShape(offScreen = false) {
     if (FITTED_WINDOW) syncExtent(offScreen);
+    syncInputRegion();
+  }
+
+  function syncInputRegion() {
     if (!SHAPED_WINDOW) return;
     const growth = widening;
     if (growth && (dockShape === null || menuOpen())) {
-      void growth.then(() => syncShape());
+      void growth.then(syncInputRegion);
       return;
     }
     const whole = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
@@ -555,9 +559,9 @@ export function AgentDockSurface() {
                     dockMoving = parts === null;
                     if (dockMoving && slide === "due") slide = "moving";
                     const keepExtent = slide === "due" || (dockMoving && slide === "moving");
-                    if (FITTED_WINDOW && keepExtent && dockExtent !== null) return;
-                    if (!dockMoving && slide === "moving") slide = "none";
                     dockShape = parts;
+                    if (FITTED_WINDOW && keepExtent && dockExtent !== null) return syncInputRegion();
+                    if (!dockMoving && slide === "moving") slide = "none";
                     dockExtent = parts && windowExtent(parts, presentation()?.edge ?? "right");
                     if (dockExtent && !isTucked && !chatOpen && !shelfShown) restInward = dockExtent.inward;
                     syncShape();
