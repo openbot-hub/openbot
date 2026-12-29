@@ -72,6 +72,7 @@ import { HttpError } from "./team-api/http-error";
 import { approvalDecision, promptAnswers } from "./team-api/request-helpers";
 
 const logger = createOpenBotLogger("automation");
+const SERVER_NAME_HEADER = "x-openbot-server-name";
 
 const INTERNAL_ERROR = "internal error";
 const HOUR_MS = 60 * 60 * 1000;
@@ -111,6 +112,7 @@ export interface AutomationTeammateInput {
 
 export interface AutomationServerOptions {
   root: string;
+  serverName: () => string | null;
   listAgents: () => readonly (AgentRuntime & AgentAvatarIdentity & Pick<AgentSummary, "name" | "allowAutomation">)[];
   renderAvatar: (
     agent: AgentAvatarIdentity,
@@ -252,6 +254,8 @@ export class AutomationServer {
       const path = url.pathname;
       if (path === "/v1/agents") {
         if (request.method !== "GET") return send(response, 405, { error: "method not allowed" });
+        const serverName = this.#options.serverName();
+        if (serverName) response.setHeader(SERVER_NAME_HEADER, encodeURIComponent(String(toLogValue(serverName))));
         return send(response, 200, this.#listAgents());
       }
       const agentMatch = AGENT_PATH.exec(path);

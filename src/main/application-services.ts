@@ -4043,6 +4043,7 @@ export async function createApplicationServices({
   });
   const automation = new AutomationServer({
     root: store.automationRoot,
+    serverName: () => teamStore.getIdentity()?.serverName ?? null,
     listAgents: () => withoutWorkflowBuilder(service.listAgents()),
     renderAvatar: (agent, options) => avatarPngRenderer.render(agent, options),
     agentDefaults: () => agentDefaults.get(),
