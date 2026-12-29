@@ -1221,6 +1221,84 @@ async function unreadPlaceStays() {
   );
 }
 
+async function windowEdges() {
+  const behind = new MobileConversationStore(createFrames().schedule);
+  const leaveBehind = behind.subscribe(AGENT, () => {});
+  await behind.loadLatest(
+    AGENT,
+    async () => windowPage(200, 60, 90),
+    () => true,
+  );
+  behind.applyAround(windowPage(210, 10, 30));
+  check(
+    "window edges: an old window does not hide a change that the newest page lacks",
+    !behind.holdsRevision(AGENT, 205, THREAD) && behind.holdsRevision(AGENT, 200, THREAD),
+  );
+  leaveBehind();
+
+  const left = new MobileConversationStore(createFrames().schedule);
+  left.restore(windowPage(9, 1, 20));
+  const leave = left.subscribe(AGENT, () => {});
+  left.keepPlace(AGENT, "m18");
+  const answer = Promise.withResolvers<ConversationPage>();
+  const load = left.loadLatest(
+    AGENT,
+    () => answer.promise,
+    () => true,
+  );
+  await Promise.resolve();
+  leave();
+  answer.resolve(windowPage(90, 60, 90));
+  await load;
+  const reopened = left.get(AGENT);
+  check(
+    "window edges: a chat closed during its first load opens at the newest message",
+    reopened?.detached === false && reopened.messages.at(-1)?.id === "m90",
+    { last: reopened?.messages.at(-1)?.id, detached: reopened?.detached },
+  );
+
+  const shortened = new MobileConversationStore(createFrames().schedule);
+  const leaveShortened = shortened.subscribe(AGENT, () => {});
+  shortened.applyAround(windowPage(40, 5, 14));
+  const step = await shortened.loadNewer(
+    AGENT,
+    async (messageId) => {
+      const found = windowPage(41, 8, 24);
+      const messages = found.messages.filter((message) => message.id !== "m14");
+      return { ...found, messages: messageId === "m14" ? [] : messages };
+    },
+    () => true,
+  );
+  const rows = shortened.get(AGENT)?.messages.map((message) => message.id);
+  check(
+    "window edges: a deleted last row does not end the way forward",
+    step === "loaded" && rows?.at(-1) === "m24" && !rows.includes("m14") && new Set(rows).size === rows.length,
+    { step, rows },
+  );
+  leaveShortened();
+
+  const quoted = new MobileConversationStore(createFrames().schedule);
+  const leaveQuoted = quoted.subscribe(AGENT, () => {});
+  quoted.applyAround(windowPage(40, 1, 5));
+  let reads = 0;
+  const read = async () => {
+    reads += 1;
+    return windowPage(40 + reads, 60, 90);
+  };
+  const arrow = quoted.loadLatest(AGENT, read, () => true, false, true);
+  while (reads === 0) await Promise.resolve();
+  const change = quoted.loadLatest(AGENT, read, () => true, true);
+  await arrow;
+  quoted.applyAround(windowPage(41, 1, 5));
+  await change;
+  check(
+    "window edges: a change after the arrow does not leave a message that the user opened next",
+    reads === 2 && quoted.get(AGENT)?.messages.at(-1)?.id === "m5",
+    { reads, last: quoted.get(AGENT)?.messages.at(-1)?.id },
+  );
+  leaveQuoted();
+}
+
 function answeredRequestAtAnOlderMessage() {
   const store = new MobileConversationStore(createFrames().schedule);
   const unsubscribe = store.subscribe(AGENT, () => {});
@@ -1590,6 +1668,7 @@ async function run() {
     busyChatSettles(),
     pagesForwardFromAnOldWindow(),
     unreadPlaceStays(),
+    windowEdges(),
   ]);
   const stream = await streamWithInvalidation();
   const commentary = await commentaryDeltaDuringLoad();

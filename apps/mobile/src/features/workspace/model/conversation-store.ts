@@ -90,6 +90,7 @@ export type NewerLoad = "loaded" | "latest" | "end" | "cancelled";
 
 const KEPT_MESSAGES = 50;
 const KEPT_DELTAS = 4_000;
+const NEWER_ANCHORS = 5;
 const LATEST_READ_INTERVAL_MS = 250;
 
 function pageWait(): PageWait {
@@ -165,7 +166,7 @@ export class MobileConversationStore {
     if (!entry) return false;
     if (threadId !== undefined && threadId !== entry.threadId) return false;
     const live = this.#liveText.get(agentId);
-    if (live?.interrupted) return live.pageRevision >= revision;
+    if (entry.detached || live?.interrupted) return (live?.pageRevision ?? 0) >= revision;
     return entry.revision >= revision || this.#queuedRevision(agentId, entry.threadId) >= revision;
   }
 
@@ -240,6 +241,7 @@ export class MobileConversationStore {
       listeners.delete(listener);
       if (!listeners.size) {
         this.#listeners.delete(agentId);
+        this.#keptPlaces.delete(agentId);
         const entry = this.#entries.get(agentId);
         if (entry?.detached) {
           const latest = this.#beforeDetach.get(agentId);
@@ -629,6 +631,7 @@ export class MobileConversationStore {
         return;
       }
       this.applyPage(page, undefined, load.attach);
+      load.attach = false;
       if (!load.stale) {
         this.#upToDate.add(agentId);
         this.#missedLatest.delete(agentId);
@@ -709,23 +712,28 @@ export class MobileConversationStore {
     if (!lastId || !this.#entries.get(agentId)?.detached || this.#newerLoads.has(agentId)) return "cancelled";
     this.#newerLoads.add(agentId);
     try {
-      const page = await read(lastId);
-      if (page.agentId !== agentId) throw new Error("The server returned a page for another conversation.");
-      this.flush();
-      const current = this.#entries.get(agentId);
-      if (!isCurrent() || !current?.detached || current.messages.at(-1)?.id !== lastId) return "cancelled";
-      return this.#applyNewer(current, page, lastId);
+      const anchors = this.#entries.get(agentId)?.messages.slice(-NEWER_ANCHORS).reverse() ?? [];
+      for (const { id: anchorId } of anchors) {
+        const page = await read(anchorId);
+        if (page.agentId !== agentId) throw new Error("The server returned a page for another conversation.");
+        this.flush();
+        const current = this.#entries.get(agentId);
+        if (!isCurrent() || !current?.detached || current.messages.at(-1)?.id !== lastId) return "cancelled";
+        if (page.threadId !== current.threadId) return "end";
+        if (page.messages.some(({ id }) => id === anchorId)) return this.#applyNewer(current, page, anchorId);
+      }
+      return "end";
     } finally {
       this.#newerLoads.delete(agentId);
     }
   }
 
-  #applyNewer(current: MobileConversation, page: ConversationPage, lastId: string): NewerLoad {
+  #applyNewer(current: MobileConversation, page: ConversationPage, anchorId: string): NewerLoad {
     const { agentId } = current;
-    const place = page.threadId === current.threadId ? page.messages.findIndex(({ id }) => id === lastId) : -1;
-    if (place < 0) return "end";
-    const newer = page.messages.slice(place + 1);
-    const window = [...current.messages.slice(0, -1), ...page.messages.slice(place, place + 1), ...newer];
+    const fromAnchor = page.messages.slice(page.messages.findIndex(({ id }) => id === anchorId));
+    const newer = fromAnchor.slice(1);
+    const before = current.messages.findIndex(({ id }) => id === anchorId);
+    const window = [...current.messages.slice(0, before), ...fromAnchor];
     const saved = this.#savedLatest(agentId);
     const savedFirst = saved?.threadId === current.threadId ? saved.messages[0]?.id : undefined;
     const joint = savedFirst ? window.findIndex(({ id }) => id === savedFirst) : -1;
