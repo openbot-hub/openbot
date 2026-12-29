@@ -10,20 +10,28 @@ import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { useShortcutAgent } from "@/features/shortcuts/model/shortcut-agent";
 import { shortcutsSupported } from "@/features/shortcuts/shortcuts-native";
 import { supportLog, supportLogValue } from "@/features/support/model/support-log";
-import { buildWatchSnapshot, WATCH_SNAPSHOT_LIVE_KEYS } from "@/features/watch/model/watch-snapshot";
+import {
+  buildWatchSnapshot,
+  orderServerSidebarItems,
+  WATCH_SNAPSHOT_LIVE_KEYS,
+} from "@/features/watch/model/watch-snapshot";
 import { useMobileWorkspaceActions, useMobileWorkspaceSelector } from "@/features/workspace/context/workspace-store";
 import { phoneSidebarPins } from "@/features/workspace/model/agent-pins";
 import { isConnectionStop } from "@/features/workspace/model/connection-waits";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
-import { mobileSidebarItems } from "@/features/workspace/model/sidebar-layout";
 import type { MobileAgent, MobileServer, WorkspaceSyncProps } from "@/features/workspace/model/workspace-types";
 import { currentText, type MobileText, useText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import { CustomWidgetSync, resetCustomWidget } from "./custom-widget-sync";
 import { resetWidgetLinks } from "./model/widget-links";
 import { removeWidgetPictures, syncWidgetPictures, widgetPicture } from "./model/widget-pictures";
-import { buildWidgetProps, WIDGET_AGENT_LIMIT, WIDGET_ROUTINE_LIMIT, type WidgetPropsSet } from "./model/widget-props";
+import {
+  buildWidgetProps,
+  selectFavoriteWidgetAgents,
+  WIDGET_ROUTINE_LIMIT,
+  type WidgetPropsSet,
+} from "./model/widget-props";
 import { widgetKit } from "./widget-kit";
 import type { WidgetKit } from "./widget-kit.types";
 
@@ -106,50 +114,28 @@ function favoriteAgentOptions(
 ): AgentOption[] {
   const listed: { serverId: string; state: "idle"; pinned: boolean; name: string; server: string; key: string }[] = [];
   for (const server of servers) {
-    const hidden = new Set(preferences[server.id]?.hidden ?? []);
-    const visible = agents.filter((agent) => agent.serverId === server.id && !hidden.has(agent.id));
-    const agentsById = new Map(visible.map((agent) => [agent.id, agent]));
-    const pinned: MobileAgent[] = [];
     const current = preferences[server.id];
-    for (const pin of current ? phoneSidebarPins(current) : []) {
-      if (pin.kind !== "agent") continue;
-      const agent = agentsById.get(pin.id);
-      if (agent) pinned.push(agent);
-    }
-    const pinnedIds = new Set(pinned.map((agent) => agent.id));
-    for (const agent of pinned) {
+    const placed = orderServerSidebarItems({
+      serverId: server.id,
+      agents,
+      hidden: current?.hidden ?? [],
+      pins: current ? phoneSidebarPins(current) : [],
+      folderPins: folderPinsByServer[server.id] ?? [],
+      layout: sidebarByServer[server.id]?.layout ?? null,
+      t: text.t,
+    });
+    for (const { agent, pinned } of placed.agents) {
       listed.push({
         serverId: server.id,
         state: "idle",
-        pinned: true,
+        pinned,
         name: agent.name,
         server: server.name,
         key: `${server.id}/${agent.id}`,
       });
     }
-    for (const item of mobileSidebarItems(
-      sidebarByServer[server.id]?.layout ?? null,
-      visible.filter((agent) => !pinnedIds.has(agent.id)),
-      [],
-      text.t,
-      { folderPins: folderPinsByServer[server.id] ?? [] },
-    )) {
-      if (item.kind !== "agent") continue;
-      listed.push({
-        serverId: server.id,
-        state: "idle",
-        pinned: false,
-        name: item.agent.name,
-        server: server.name,
-        key: `${server.id}/${item.agent.id}`,
-      });
-    }
   }
-  const shown = watchAgentsWithinLimit(listed);
-  const favorites = [...shown.filter((agent) => agent.pinned), ...shown.filter((agent) => !agent.pinned)].slice(
-    0,
-    WIDGET_AGENT_LIMIT,
-  );
+  const favorites = selectFavoriteWidgetAgents(watchAgentsWithinLimit(listed));
   const multiServer = servers.length > 1;
   return [
     firstAgentOption(text.t),
@@ -382,21 +368,24 @@ function WidgetKitSync({
   const buildRef = useRef(build);
   buildRef.current = build;
 
-  const send = useCallback(() => {
-    const set = buildRef.current();
-    const now = Date.now();
-    const routinesOutdated =
-      set.routines.status === "ready" &&
-      routinesRef.current.some((item) => item.refreshing && now - item.updatedAt > ROUTINE_REFRESH_MS);
-    const { parts, next } = changedWidgets(set, sentWidgets.current, routinesOutdated ? ["routines"] : []);
-    if (Object.keys(parts).length === 0) {
-      if (foregroundRef.current) sentAt.current = now;
-      return;
-    }
-    if (!sendWidgets(kit, parts, now)) return;
-    sentWidgets.current = next;
-    sentAt.current = now;
-  }, [kit]);
+  const send = useCallback(
+    (buildProps = buildRef.current) => {
+      const set = buildProps();
+      const now = Date.now();
+      const routinesOutdated =
+        set.routines.status === "ready" &&
+        routinesRef.current.some((item) => item.refreshing && now - item.updatedAt > ROUTINE_REFRESH_MS);
+      const { parts, next } = changedWidgets(set, sentWidgets.current, routinesOutdated ? ["routines"] : []);
+      if (Object.keys(parts).length === 0) {
+        if (foregroundRef.current) sentAt.current = now;
+        return;
+      }
+      if (!sendWidgets(kit, parts, now)) return;
+      sentWidgets.current = next;
+      sentAt.current = now;
+    },
+    [kit],
+  );
 
   const wasForeground = useRef(foreground);
   useEffect(() => {
@@ -476,12 +465,11 @@ function WidgetKitSync({
   }, [serversReady, locked, servers, agents, preferences, sidebarByServer, folderPinsByServer, kit, text]);
 
   useEffect(() => {
-    buildRef.current = build;
     if (!serversReady && !locked) return;
     const interval = foregroundRef.current ? FOREGROUND_SEND_INTERVAL_MS : SEND_INTERVAL_MS;
     const after = (delay: number) => Math.max(delay, sentAt.current + interval - Date.now());
-    const now = setTimeout(() => send(), after(SEND_DELAY_MS));
-    const pictures = setTimeout(() => send(), after(PICTURE_DELAY_MS));
+    const now = setTimeout(() => send(build), after(SEND_DELAY_MS));
+    const pictures = setTimeout(() => send(build), after(PICTURE_DELAY_MS));
     return () => {
       clearTimeout(now);
       clearTimeout(pictures);
