@@ -48,7 +48,7 @@ function progressBubbleIds(rows: readonly AgentMessage[]): ReadonlySet<string> {
   return new Set(rows.flatMap((row) => (row.itemType === "commentary" && row.kind !== "thinking" ? [row.id] : [])));
 }
 
-function sameIds(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
+export function sameIds(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
   return left.size === right.size && [...left].every((id) => right.has(id));
 }
 
