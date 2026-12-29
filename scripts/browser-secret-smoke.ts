@@ -1129,6 +1129,21 @@ const DIGIT_BOX_PAGES = [
     `<form><p>Öffnen Sie die Authenticator-App auf Ihrem Telefon.</p>${numberedBoxes}</form>`,
     true,
   ],
+  [
+    "translated-app-name-de",
+    `<form><p>Öffnen Sie die Authentifizierungs-App auf Ihrem Telefon.</p>${numberedBoxes}</form>`,
+    true,
+  ],
+  [
+    "translated-app-name-es",
+    `<form><p>Abre la aplicación de autenticación en tu teléfono.</p>${numberedBoxes}</form>`,
+    true,
+  ],
+  [
+    "translated-app-recovery",
+    `<form><p>Ohne Authentifizierungs-App? Geben Sie einen Wiederherstellungscode ein.</p>${numberedBoxes}</form>`,
+    false,
+  ],
   ["alternatively", `<form><p>${APP_CODE_TEXT} Alternatively, use a security key.</p>${numberedBoxes}</form>`, true],
   ["app-new-code", `<form><p>Open your authenticator app to get a new code.</p>${numberedBoxes}</form>`, true],
   ["new-code-button", `<form><p>${APP_CODE_TEXT}</p>${numberedBoxes}<button>Get a new code</button></form>`, false],
