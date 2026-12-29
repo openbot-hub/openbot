@@ -14,6 +14,7 @@ import {
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Option, Schema } from "effect";
+import { isPeerMcpServer } from "./agent/mcp-task-access";
 import { agentLaunchPath, isExecutable, isWindowsRunnable, windowsLaunchPath, windowsPathExtensions } from "./cli";
 import { withDockerInit } from "./docker-init";
 import { causeHelpers } from "./effect-boundary";
@@ -157,10 +158,15 @@ export function withoutMcpServersParam(params: unknown): boolean {
   return isDynamicRecord(params) && params.withoutMcpServers === true;
 }
 
+export function withoutPeerMcpServersParam(params: unknown): boolean {
+  return isDynamicRecord(params) && params.withoutPeerMcpServers === true;
+}
+
 export interface SessionMcpScope {
   agentId: string | null;
   computerUse: boolean;
   withoutMcpServers: boolean;
+  withoutPeerMcpServers?: boolean;
 }
 
 export function sessionMcpScope(params: unknown): SessionMcpScope {
@@ -168,14 +174,17 @@ export function sessionMcpScope(params: unknown): SessionMcpScope {
     agentId: mcpAgentParam(params),
     computerUse: computerUseParam(params),
     withoutMcpServers: withoutMcpServersParam(params),
+    withoutPeerMcpServers: withoutPeerMcpServersParam(params),
   };
 }
 
 export function sessionMcpServers(
   source: McpServerSource | undefined,
-  { agentId, computerUse, withoutMcpServers }: SessionMcpScope,
+  { agentId, computerUse, withoutMcpServers, withoutPeerMcpServers }: SessionMcpScope,
 ): readonly McpServerConfig[] {
-  return withoutMcpServers ? [] : agentMcpServers(source?.(agentId) ?? [], computerUse);
+  if (withoutMcpServers) return [];
+  const servers = agentMcpServers(source?.(agentId) ?? [], computerUse);
+  return withoutPeerMcpServers ? servers.filter((config) => !isPeerMcpServer(config)) : servers;
 }
 
 export const usableMcpServers = Effect.fnUntraced(function* (

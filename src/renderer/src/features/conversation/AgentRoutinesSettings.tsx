@@ -1051,6 +1051,23 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     };
   }
 
+  function notionWebhookVerify(): RoutineWebhookTriggerProps["onVerifyNotionWebhook"] {
+    const events = props.port.events;
+    const verify = events?.api.verifyNotionWebhook;
+    if (!events || !verify) return undefined;
+    return async (action) => {
+      const id = draft()?.id;
+      if (!id) throw new Error(t("routine.webhook.notionFailed"));
+      const result = await verify({ id, owner: events.owner, action });
+      if (result.state === "ready" && draft()?.id === id) {
+        setWebhook((state) => {
+          state.secret = null;
+        });
+      }
+      return result;
+    };
+  }
+
   function agentSecret(): RoutineWebhookTriggerProps["agentSecret"] {
     const events = props.port.events;
     const give = events?.api.giveSecretToAgent;
@@ -1481,6 +1498,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                       onSecretDismiss={resetWebhookState}
                       onRegenerateSecret={regenerateSecret}
                       onUseSenderSecret={senderSecret()}
+                      onVerifyNotionWebhook={notionWebhookVerify()}
                       agentSecret={agentSecret()}
                       secretUnreadable={savedWebhook()?.secretUnreadable === true}
                       domain={webhookDomain()}

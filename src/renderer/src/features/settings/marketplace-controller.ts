@@ -61,9 +61,11 @@ import type {
   MarketplaceMacAutomation,
   MarketplaceMcpAccess,
   MarketplaceModel,
+  MarketplaceNotionConnect,
   MarketplaceServerSlots,
   MarketplaceSkillChange,
   MarketplaceSkillRef,
+  NotionWebhookRoutineSummary,
   SkillRead,
 } from "@openbot/ui/features/marketplace/marketplace-model";
 import { pluginNeedsMac, X_APP_ID } from "@openbot/ui/features/marketplace/marketplace-model";
@@ -131,6 +133,8 @@ export interface MarketplaceControllerProps {
   pluginAccounts?: boolean | undefined;
   pluginAccess?: boolean | undefined;
   t3CodeFind?: boolean | undefined;
+  openbotMcp?: boolean | undefined;
+  notionWebhooks?: boolean | undefined;
   hostServerId?: string | undefined;
   agentServerId?: string | undefined;
   agentUpdateServerId?: string | undefined;
@@ -2061,6 +2065,128 @@ export function createMarketplaceController(
     untrack(agentUpdate)?.settle(null);
   });
 
+  const notionConnect = createMemo<MarketplaceNotionConnect | undefined>(() => {
+    const serverId = props.pluginServerId;
+    if (!serverId) return undefined;
+    const mcpCall = props.openbotMcp ? calls().openbotMcp : undefined;
+    const eventsCalls = props.notionWebhooks ? calls().events : undefined;
+    if (!mcpCall && !eventsCalls) return undefined;
+    return {
+      ...(mcpCall
+        ? {
+            mcp: {
+              list: () => mcpCall({ action: "list" }, serverId),
+              create: async (agentIds) => {
+                const current = await mcpCall({ action: "list" }, serverId);
+                const taken = new Set(current.grants.map((grant) => grant.name));
+                let name = "notion";
+                for (let n = 2; taken.has(name); n += 1) name = `notion-${n}`;
+                return mcpCall(
+                  {
+                    action: "create",
+                    name,
+                    agentIds: [...agentIds],
+                    actions: ["tasks", "control", "apps", "publish"],
+                    resourceIds: [],
+                    runsPerHour: 60,
+                    remoteKey: true,
+                  },
+                  serverId,
+                );
+              },
+              revoke: (name) => mcpCall({ action: "revoke", name }, serverId),
+            },
+          }
+        : {}),
+      ...(eventsCalls
+        ? {
+            webhook: {
+              list: async () => {
+                const rows: NotionWebhookRoutineSummary[] = [];
+                const agentList = props.agents;
+                await Promise.all(
+                  agentList.map(async (agent) => {
+                    try {
+                      const routines = await eventsCalls.listRoutines(
+                        { owner: { kind: "agent", id: agent.id } },
+                        serverId,
+                      );
+                      for (const routine of routines) {
+                        if (routine.trigger.kind !== "webhook") continue;
+                        const looksNotion =
+                          /notion/i.test(routine.name) ||
+                          routine.trigger.eventType === "comment.created" ||
+                          routine.trigger.eventType === "page.properties_updated" ||
+                          routine.trigger.filters.some((f) => f.pointer === "/authors/0/type");
+                        if (!looksNotion) continue;
+                        rows.push({
+                          id: routine.id,
+                          agentId: agent.id,
+                          agentName: agent.name,
+                          name: routine.name,
+                          url: routine.trigger.url,
+                          eventType: routine.trigger.eventType,
+                        });
+                      }
+                    } catch {
+                      return;
+                    }
+                  }),
+                );
+                return rows;
+              },
+              create: async ({ agentId, comments, taskUpdates }) => {
+                const agentName = props.agents.find((agent) => agent.id === agentId)?.name ?? agentId;
+                const eventType =
+                  comments && !taskUpdates
+                    ? "comment.created"
+                    : !comments && taskUpdates
+                      ? "page.properties_updated"
+                      : null;
+                const name =
+                  comments && taskUpdates
+                    ? t("marketplace.notion.webhook.routineBothName")
+                    : comments
+                      ? t("marketplace.notion.webhook.routineCommentsName")
+                      : t("marketplace.notion.webhook.routineTasksName");
+                const instruction = t("marketplace.notion.webhook.routineInstruction");
+                const saved = await eventsCalls.saveRoutine(
+                  {
+                    owner: { kind: "agent", id: agentId },
+                    name,
+                    instruction,
+                    active: true,
+                    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+                    trigger: {
+                      kind: "webhook",
+                      eventType,
+                      filters: [{ pointer: "/authors/0/type", value: "person" }],
+                    },
+                  },
+                  serverId,
+                );
+                return {
+                  id: saved.routine.id,
+                  agentId,
+                  agentName,
+                  name: saved.routine.name,
+                  url: saved.routine.trigger.kind === "webhook" ? saved.routine.trigger.url : null,
+                  eventType: saved.routine.trigger.kind === "webhook" ? saved.routine.trigger.eventType : null,
+                };
+              },
+              verify: (routine, action) =>
+                eventsCalls.verifyNotionWebhook(
+                  { id: routine.id, owner: { kind: "agent", id: routine.agentId }, action },
+                  serverId,
+                ),
+              remove: (routine) =>
+                eventsCalls.deleteRoutine({ id: routine.id, owner: { kind: "agent", id: routine.agentId } }, serverId),
+            },
+          }
+        : {}),
+    };
+  });
+
   const model: MarketplaceModel = {
     listAgents: async (query) => {
       const page = await calls().agents.list(agentQuery(query));
@@ -2156,6 +2282,9 @@ export function createMarketplaceController(
     removeServer,
     get mcpAccess() {
       return accessServers() ? mcpAccess : undefined;
+    },
+    get notionConnect() {
+      return notionConnect();
     },
     get servers() {
       return props.pluginServerId ? serverSlotsBuilt : undefined;

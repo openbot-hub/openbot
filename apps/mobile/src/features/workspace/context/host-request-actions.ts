@@ -574,6 +574,7 @@ import {
   unpublishAgentTemplate,
   updateHostAgentBrowserProfile,
   updateHostBrowserProfile,
+  verifyNotionEventRoutineWebhook,
   whatsappConnectorAddOrchestrator,
   whatsappConnectorAddSender,
   whatsappConnectorAnswerRequest,
@@ -1645,6 +1646,8 @@ export function createHostRequestActions({
       runTeamRequest(rotateEventRoutineSecret(eventsAdmin(serverId), input)),
     giveEventRoutineSecretToAgent: (input, serverId) =>
       runTeamRequest(giveEventRoutineSecretToAgent(eventsAdmin(serverId), input)),
+    verifyNotionEventRoutineWebhook: (input, serverId) =>
+      runTeamRequest(verifyNotionEventRoutineWebhook(eventsAdmin(serverId), input)),
     listEventActivity: (input, serverId) => runTeamRequest(listEventActivity(eventsAdmin(serverId), input)),
     saveAgentMemory: async (agentId, text, serverId, memoryId) => {
       await saveAgentRecord(queryClient, queryKeys.agentRecord(queryScope, serverId, agentId, "memories"), () =>

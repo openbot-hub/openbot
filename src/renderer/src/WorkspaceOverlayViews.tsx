@@ -29,6 +29,7 @@ import {
   serverMacAppsUnavailable,
   serverRoleCanAdminister,
   serverSupportsCapability,
+  serverVerifiesNotionWebhook,
 } from "./features/servers/server-capabilities";
 import type { MarketplaceCalls } from "./features/settings/marketplace-calls";
 import { desktopMarketplaceCalls } from "./features/settings/marketplace-calls";
@@ -206,6 +207,8 @@ export function MarketplaceOverlay(props: {
           pluginAccounts={serverSupportsCapability(props.server, "mcp-accounts-v1")}
           pluginAccess={serverCanAdminister(props.server, "mcp-access-v1")}
           t3CodeFind={serverCanAdminister(props.server, "t3-code-v1")}
+          openbotMcp={serverCanAdminister(props.server, "openbot-mcp-v1")}
+          notionWebhooks={serverCanAdminister(props.server, "events-v1") && serverVerifiesNotionWebhook(props.server)}
           onRunPluginPrompt={
             composerFree()
               ? (agentId, prompt) =>

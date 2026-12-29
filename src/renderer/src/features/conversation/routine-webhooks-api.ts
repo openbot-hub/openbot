@@ -9,9 +9,11 @@ import type {
   ListEventActivityInput,
   ListEventRoutineRunsInput,
   ListEventRoutinesInput,
+  NotionWebhookVerificationState,
   SaveEventRoutineInput,
   SaveEventRoutineResult,
   SetWebhookSecretInput,
+  VerifyNotionWebhookInput,
   WebhookDomainSettings,
   WebhookSecret,
   WebhookTestResult,
@@ -31,6 +33,7 @@ import {
   setEventRoutineSecret,
   setWebhookDomain,
   testEventRoutine,
+  verifyNotionEventRoutineWebhook,
 } from "@openbot/team-client/team-admin-requests";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import {
@@ -40,6 +43,7 @@ import {
   serverSendsWebhookTests,
   serverSetsWebhookDomain,
   serverSetsWebhookSenderSecret,
+  serverVerifiesNotionWebhook,
 } from "../servers/server-capabilities";
 import type { ConversationRuntime } from "./conversation-runtime";
 
@@ -49,6 +53,9 @@ export interface RoutineWebhooksApi {
   listActivity: (input: ListEventActivityInput) => Promise<EventActivity[]>;
   readonly sendTestEvent?: ((input: EventRoutineRef) => Promise<WebhookTestResult>) | undefined;
   readonly setSecret?: ((input: SetWebhookSecretInput) => Promise<void>) | undefined;
+  readonly verifyNotionWebhook?:
+    | ((input: VerifyNotionWebhookInput) => Promise<NotionWebhookVerificationState>)
+    | undefined;
   readonly giveSecretToAgent?: ((input: EventRoutineRef) => Promise<AgentWebhookSecret>) | undefined;
   readonly connectAgain?: (() => Promise<void>) | undefined;
   readonly webhookDomain?: WebhookDomainApi | undefined;
@@ -79,6 +86,7 @@ export function desktopChatEventRoutinesApi(
         serverSetsWebhookSenderSecret(server),
         serverGivesWebhookSecretToAgent(server),
         serverSetsWebhookDomain(server),
+        serverVerifiesNotionWebhook(server),
       )
     : undefined;
 }
@@ -97,12 +105,18 @@ export function desktopEventRoutinesApi(
   senderSecret = false,
   agentSecret = false,
   domain = false,
+  notionWebhook = false,
 ): EventRoutinesApi {
   const events = window.openbot.events;
   return {
     ...(recovery ? { listRuns: (input: ListEventRoutineRunsInput) => events.listRoutineRuns(input, serverId) } : {}),
     ...(tests ? { sendTestEvent: (input: EventRoutineRef) => events.sendTestEvent(input, serverId) } : {}),
     ...(senderSecret ? { setSecret: (input: SetWebhookSecretInput) => events.setSecret(input, serverId) } : {}),
+    ...(notionWebhook
+      ? {
+          verifyNotionWebhook: (input: VerifyNotionWebhookInput) => events.verifyNotionWebhook(input, serverId),
+        }
+      : {}),
     ...(agentSecret
       ? { giveSecretToAgent: (input: EventRoutineRef) => events.giveSecretToAgent(input, serverId) }
       : {}),
@@ -129,6 +143,7 @@ type EventRoutinesPart =
   | "recovery"
   | "tests"
   | "senderSecret"
+  | "notionWebhook"
   | "runPlaces"
   | "once"
   | "pauseReasons"
@@ -146,6 +161,8 @@ export function webEventRoutinesApi(
   const listRuns = (input: ListEventRoutineRunsInput) => runTeamRequest(listEventRoutineRuns(request, input));
   const sendTestEvent = (input: EventRoutineRef) => runTeamRequest(sendEventRoutineTestEvent(request, input));
   const setSecret = (input: SetWebhookSecretInput) => runTeamRequest(setEventRoutineSecret(request, input));
+  const verifyNotionWebhook = (input: VerifyNotionWebhookInput) =>
+    runTeamRequest(verifyNotionEventRoutineWebhook(request, input));
   const giveSecretToAgent = (input: EventRoutineRef) => runTeamRequest(giveEventRoutineSecretToAgent(request, input));
   const webhookDomain: WebhookDomainApi = {
     get: () => runTeamRequest(getWebhookDomain(request)),
@@ -160,6 +177,9 @@ export function webEventRoutinesApi(
     },
     get setSecret() {
       return has("senderSecret") ? setSecret : undefined;
+    },
+    get verifyNotionWebhook() {
+      return has("notionWebhook") ? verifyNotionWebhook : undefined;
     },
     get giveSecretToAgent() {
       return has("agentSecret") ? giveSecretToAgent : undefined;

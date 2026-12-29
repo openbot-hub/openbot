@@ -393,6 +393,7 @@ import {
 import { LOW_USAGE_RETURN_CAUSE, LowUsageSwitch, type UsageLeft } from "./agent/low-usage-switch";
 import { MailboxSync } from "./agent/mailbox-sync";
 import { type GitHubConnectorSource, McpGateway, type TestMcpServerOptions } from "./agent/mcp-gateway";
+import { permitsMcpTasks, readMcpTaskGrant } from "./agent/mcp-task-access";
 import { agentFallbackMcpServers, type MarketplaceAppServer, mcpServersFromGateway } from "./agent/mcp-tools";
 import { AgentMeet, type AgentMeetOptions, isMeetRetryMessage } from "./agent/meet";
 import { MeetWork } from "./agent/meet-work";
@@ -2564,6 +2565,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       sectionTeammates: (agentId) => this.sectionTeammates(agentId),
       channelForThread: (threadId) => this.channels.store.channelForThread(threadId),
       mcpTaskThread: (threadId) => this.#tasks.isMcpTaskThread(threadId),
+      mcpTaskAppsAllowed: (agent, threadId) => {
+        const senderId = this.#tasks.mcpTaskSender(threadId);
+        if (!senderId) return Effect.succeed(false);
+        return readMcpTaskGrant(this.#store.mcpRoot, senderId).pipe(
+          Effect.map((grant) => Boolean(grant?.actions.includes("apps") && permitsMcpTasks(grant, agent))),
+        );
+      },
       branchThread: (threadId) => this.#tasks.isBranchThread(threadId),
       importedHistory: (threadId) => store.database.threadHasEvent(threadId, HISTORY_IMPORTED_EVENT),
       ...(approvalAutomation === undefined

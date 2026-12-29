@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.apps": "Usar apps conectadas de los agentes",
+  "server.mcp.appsShort": "Apps",
   "server.mcp.place": "Dónde se ejecuta la app",
   "server.mcp.placeLocal": "En el ordenador de este servidor",
   "server.mcp.placeLocalHint": "Usa una dirección local. Otros ordenadores no pueden conectarse.",

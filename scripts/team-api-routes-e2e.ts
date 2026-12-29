@@ -2329,6 +2329,14 @@ const fakeEvents: HostEventsApi = {
   testRoutine: unused("events.testRoutine"),
   rotateSecret: unused("events.rotateSecret"),
   setSecret: unused("events.setSecret"),
+  verifyNotionWebhook: (input) =>
+    Effect.sync(() => {
+      record("verifyNotionWebhook", input);
+      if (input.action === "cancel") return { state: "idle" as const };
+      if (input.action === "start")
+        return { state: "waiting" as const, expiresAt: new Date(Date.now() + 300_000).toISOString() };
+      return { state: "ready" as const, token: "secret_notion_e2e_token_1234567890" };
+    }),
   giveSecretToAgent: (input) =>
     Effect.sync(() => {
       record("giveSecretToAgent", input);

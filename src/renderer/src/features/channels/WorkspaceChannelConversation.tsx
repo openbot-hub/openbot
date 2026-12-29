@@ -22,6 +22,7 @@ import {
   serverSetsWebhookDomain,
   serverSetsWebhookSenderSecret,
   serverSupportsCapability,
+  serverVerifiesNotionWebhook,
 } from "../servers/server-capabilities";
 import { createServerResponseStyle } from "../servers/server-personality";
 import { useServerScope } from "../servers/server-scope";
@@ -80,6 +81,7 @@ function useDesktopChannelEnvironment(): Omit<ChannelConversationEnvironment, "c
       routineRecovery: () => remoteRoutineRecovery(activeServer()),
       webhookTests: () => serverSendsWebhookTests(activeServer()),
       webhookSenderSecret: () => serverSetsWebhookSenderSecret(activeServer()),
+      webhookNotion: () => serverVerifiesNotionWebhook(activeServer()),
       webhookDomain: () => serverSetsWebhookDomain(activeServer()),
     },
     approvals,

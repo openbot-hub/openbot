@@ -61,6 +61,11 @@ import {
   type WatchRelayHttpReply,
 } from "@openbot/contracts/signal-protocol/watch-relay";
 import {
+  NOTION_SIGNATURE_HEADER,
+  NOTION_VERIFY_BODY_BYTES_LIMIT,
+  NOTION_VERIFY_SIGNATURE,
+  NOTION_VERIFY_TOKEN_PATTERN,
+  NOTION_WEBHOOK_FORMAT,
   STANDARD_WEBHOOK_HEADER_SETS,
   STANDARD_WEBHOOK_SIGNATURE_PATTERN,
   STANDARD_WEBHOOKS_FORMAT,
@@ -361,14 +366,20 @@ export function createRemoteApiApp(
     const mediaType = request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
     const form = mediaType === FORM_MEDIA_TYPE;
     if (!isJsonMediaType(mediaType) && !form) return answer(415);
-    const signed = webhookSignedHeaders(request.headers, pathToken);
+    let signed = webhookSignedHeaders(request.headers, pathToken);
     if (form && signed?.format !== URL_TOKEN_WEBHOOK_FORMAT) return answer(415);
-    if (!signed) return answer(401);
-    let address = clientAddress(request, remoteAddress);
     let body: Uint8Array<ArrayBuffer> | null = null;
+    if (!signed) {
+      if (pathToken !== null || !isJsonMediaType(mediaType) || declaredLength > NOTION_VERIFY_BODY_BYTES_LIMIT)
+        return answer(401);
+      body = await readBoundedStream(request.body, NOTION_VERIFY_BODY_BYTES_LIMIT);
+      if (!body || !isNotionVerificationBody(body)) return answer(401);
+      signed = notionVerifyDelivery();
+    }
+    let address = clientAddress(request, remoteAddress);
     let forward = DIRECT_REQUEST;
     if (ingressForward.marked(request)) {
-      body = await readBoundedStream(request.body, WEBHOOK_DELIVERY_BODY_BYTES_LIMIT);
+      body ??= await readBoundedStream(request.body, WEBHOOK_DELIVERY_BODY_BYTES_LIMIT);
       if (!body) return answer(413);
       forward = ingressForward.check(request, body);
       if (forward.kind === "refused") return forwardRefusedResponse();
@@ -1087,9 +1098,44 @@ function webhookSignedHeaders(headers: Headers, pathToken: string | null): Omit<
       return null;
     return { timestamp, deliveryId, signature, ...(names.format ? { format: names.format } : {}) };
   }
+  if (pathToken === null) {
+    const notionSignature = headers.get(NOTION_SIGNATURE_HEADER);
+    if (notionSignature !== null) {
+      if (!WEBHOOK_SIGNATURE_PATTERN.test(notionSignature)) return null;
+      return {
+        timestamp: String(Math.floor(Date.now() / 1000)),
+        deliveryId: randomUUID(),
+        signature: notionSignature,
+        format: NOTION_WEBHOOK_FORMAT,
+      };
+    }
+  }
   const token = pathToken ?? bearerToken(headers.get("authorization"));
   if (token !== null) return senderDelivery(token);
   return null;
+}
+
+function isNotionVerificationBody(body: Uint8Array): boolean {
+  try {
+    const parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+    return (
+      isDynamicRecord(parsed) &&
+      parsed.type === undefined &&
+      isString(parsed.verification_token) &&
+      NOTION_VERIFY_TOKEN_PATTERN.test(parsed.verification_token)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function notionVerifyDelivery(): Omit<WebhookDelivery, "body"> {
+  return {
+    timestamp: String(Math.floor(Date.now() / 1000)),
+    deliveryId: randomUUID(),
+    signature: NOTION_VERIFY_SIGNATURE,
+    format: NOTION_WEBHOOK_FORMAT,
+  };
 }
 
 function isJsonMediaType(mediaType: string | undefined): boolean {

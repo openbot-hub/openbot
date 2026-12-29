@@ -317,6 +317,16 @@ function RoutineWebhookChatCard(props: RoutineWebhookChatCardProps) {
     };
   }
 
+  function notionWebhookVerify(): RoutineWebhookCardProps["onVerifyNotionWebhook"] {
+    const verify = props.api.verifyNotionWebhook;
+    if (!verify) return undefined;
+    return async (action) => {
+      const result = await verify({ owner: plainOwner(routine()), id: routine().id, action });
+      if (result.state === "ready") props.onSecret(null);
+      return result;
+    };
+  }
+
   function agentSecret(): RoutineWebhookCardProps["agentSecret"] {
     const give = props.api.giveSecretToAgent;
     const agentName = props.agentName;
@@ -345,6 +355,7 @@ function RoutineWebhookChatCard(props: RoutineWebhookChatCardProps) {
         props.onSecret(result);
       }}
       onUseSenderSecret={senderSecret()}
+      onVerifyNotionWebhook={notionWebhookVerify()}
       agentSecret={agentSecret()}
       secretUnreadable={routine().trigger.secretUnreadable === true}
       eventType={card.eventType}

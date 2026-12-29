@@ -271,8 +271,10 @@ import type {
   EventRoutineOwner,
   EventRoutineRef,
   ListEventActivityInput,
+  NotionWebhookVerificationState,
   SaveEventRoutineInput,
   SaveEventRoutineResult,
+  VerifyNotionWebhookInput,
   WebhookSecret,
 } from "@openbot/contracts/ipc-events";
 import type { McpManagementInput, McpManagementState } from "@openbot/contracts/openbot-mcp";
@@ -807,6 +809,7 @@ export interface MobileWorkspaceContextValue {
     serverId: string,
   ) => Promise<void>;
   canGiveWebhookSecretToAgent: (serverId: string) => boolean;
+  canVerifyNotionWebhook: (serverId: string) => boolean;
   loadRoutineResultOptions: (serverId: string) => Promise<RoutineResultConnectionOption[]>;
   loadRoutineResultDestination: (
     input: RoutineResultRoutineInput,
@@ -822,6 +825,10 @@ export interface MobileWorkspaceContextValue {
   testEventRoutine: (input: EventRoutineRef, serverId: string) => Promise<void>;
   rotateEventRoutineSecret: (input: EventRoutineRef, serverId: string) => Promise<WebhookSecret>;
   giveEventRoutineSecretToAgent: (input: EventRoutineRef, serverId: string) => Promise<AgentWebhookSecret>;
+  verifyNotionEventRoutineWebhook: (
+    input: VerifyNotionWebhookInput,
+    serverId: string,
+  ) => Promise<NotionWebhookVerificationState>;
   listEventActivity: (input: ListEventActivityInput, serverId: string) => Promise<EventActivity[]>;
   loadAgentModels: (serverId: string) => Promise<AgentModelOption[]>;
   loadAgentStatus: (serverId: string) => Promise<AgentStatus>;
@@ -1342,6 +1349,7 @@ type ServerCheckKey =
   | "canManageRoutineResults"
   | "canManageRoutineCheckScripts"
   | "canGiveWebhookSecretToAgent"
+  | "canVerifyNotionWebhook"
   | "canManageAgentSkills"
   | "canInstallLibrarySkills"
   | "canManageSharedTables"

@@ -547,6 +547,9 @@ export function RoutineEditor({
   const agentSecretSupported = useMobileWorkspaceSelector((current) =>
     current.canGiveWebhookSecretToAgent(agent.serverId),
   );
+  const notionWebhookSupported = useMobileWorkspaceSelector((current) =>
+    current.canVerifyNotionWebhook(agent.serverId),
+  );
   const savedMissedPolicy = routine?.missedPolicy ?? "skip";
   const missedPolicy = edits.missedPolicy ?? savedMissedPolicy;
   const setMissedPolicy = (missedPolicy: RoutineMissedPolicy) => setEdits((current) => ({ ...current, missedPolicy }));
@@ -827,6 +830,21 @@ export function RoutineEditor({
                     setGivenTo(null);
                     setSecret(rotated);
                   })
+              : undefined
+          }
+          onVerifyNotionWebhook={
+            webhookRoutine && eventsSupported && notionWebhookSupported
+              ? async (action) => {
+                  const result = await workspace.verifyNotionEventRoutineWebhook(
+                    { id: webhookRoutine.id, owner: eventOwner, action },
+                    agent.serverId,
+                  );
+                  if (result.state === "ready") {
+                    setGivenTo(null);
+                    setSecret(null);
+                  }
+                  return result;
+                }
               : undefined
           }
           agentSecret={

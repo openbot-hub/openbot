@@ -4101,8 +4101,14 @@ export class MailboxStore {
   }
 
   taskHasSender(taskId: string, match: (memberId: string) => boolean) {
-    return this.#state.messages.some(
-      (message) => message.taskId === taskId && message.senderMember && match(message.senderMember.id),
+    return this.taskSender(taskId, match) !== null;
+  }
+
+  taskSender(taskId: string, match: (memberId: string) => boolean): string | null {
+    return (
+      this.#state.messages.find(
+        (message) => message.taskId === taskId && message.senderMember && match(message.senderMember.id),
+      )?.senderMember?.id ?? null
     );
   }
 
