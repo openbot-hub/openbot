@@ -2771,6 +2771,10 @@ export class DrainScheduler {
     this.#startRetry.providerResumed(provider);
   }
 
+  forgetStartRetries(agentId: string): void {
+    this.#startRetry.forgetAgent(agentId);
+  }
+
   readonly #retryRoutineStart = Effect.fn("DrainScheduler.retryRoutineStart")(function* (
     this: DrainScheduler,
     deliveryId: string,

@@ -8494,6 +8494,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ...(leaveUsageLimit ? { leaveUsageLimit } : {}),
         };
         yield* this.#applyAgentUpdate(update, undefined, "next-turn", false, null, !leaveUsageLimit);
+        this.#drain.forgetStartRetries(agentId);
         return true;
       }),
     );
