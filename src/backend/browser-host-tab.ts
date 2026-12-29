@@ -115,6 +115,7 @@ export interface BrowserHostTab {
     | undefined;
   httpSignIn?: BrowserHttpSignInPrompt | undefined;
   appLink?: { id: string; schemes: ReadonlySet<string> } | undefined;
+  appLinkNotedSinceAction?: boolean;
   insecureHttpSignIn?: true | undefined;
   mainFrameRequestUrl?: string | undefined;
   httpSignInAnswer?: (BrowserHttpSignInRealm & { username: string; password: string }) | undefined;

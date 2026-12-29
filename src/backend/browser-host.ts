@@ -1883,6 +1883,7 @@ export class BrowserHost {
     tabId: string,
     direction: BrowserNavigationDirection,
   ): Effect.fn.Return<void, BrowserOperationError> {
+    this.#allowNextAppLinkNote(tabId);
     yield* this.#leaveSilentPage(tabId, direction);
     yield* this.#enqueue(tabId, (tab, keepQueueBlocked) =>
       Effect.gen({ self: this }, function* () {
@@ -1912,6 +1913,7 @@ export class BrowserHost {
     end: NavigationEnd = "load",
   ): Effect.fn.Return<void, BrowserOperationError> {
     const normalizedUrl = yield* browserSync(() => normalizeBrowserUrl(url));
+    this.#allowNextAppLinkNote(tabId);
     yield* this.#leaveSilentPage(tabId);
     yield* this.#enqueue(
       tabId,
@@ -1959,6 +1961,7 @@ export class BrowserHost {
     const tab = this.#tabs.get(tabId);
     const protection = tab?.secret;
     if (tab && protection?.submitted) return yield* this.#reloadProtected(tab, protection);
+    this.#allowNextAppLinkNote(tabId);
     yield* this.#leaveSilentPage(tabId);
     yield* this.#reloadPage(tabId);
   }).bind(this);
@@ -2928,10 +2931,16 @@ export class BrowserHost {
     const scheme = appLinkScheme(url);
     if (!scheme || tab.secret || tab.keptSecrets || !this.#personAtTab(tab)) return false;
     const schemes = tab.appLink?.schemes ?? new Set<string>();
-    if (schemes.has(scheme)) return true;
+    if (tab.appLinkNotedSinceAction || schemes.has(scheme)) return true;
+    tab.appLinkNotedSinceAction = true;
     tab.appLink = { id: randomUUID(), schemes: new Set([...schemes, scheme]) };
     this.#emitChanged();
     return true;
+  }
+
+  #allowNextAppLinkNote(tabId: string): void {
+    const tab = this.#tabs.get(tabId);
+    if (tab) tab.appLinkNotedSinceAction = false;
   }
 
   #personAtTab(tab: BrowserHostTab): boolean {
@@ -5684,6 +5693,9 @@ export class BrowserHost {
       if (isMainFrame) this.#elementNotes.pageChanged(tab);
       this.#emitPageChange();
       if (isMainFrame) this.#schedulePersist();
+    });
+    contents.on("input-event", (_event, input) => {
+      if (input.type === "mouseDown" || input.type === "rawKeyDown") this.#allowNextAppLinkNote(tab.id);
     });
     contents.on("will-navigate", (event, url) => {
       if (isAllowedMainUrl(url)) return;

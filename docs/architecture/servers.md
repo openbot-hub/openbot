@@ -1785,7 +1785,9 @@ the user to their own browser.
 `globalprotectcallback:`, `zoommtg:` or `mailto:` (#30373). The browser opens no app: the navigation and
 permission policy did not change, and before this the click showed nothing. The host notes the try
 (`#noteAppLink` in `src/backend/browser-host.ts`) for a link, a redirect, a popup and a frame, only while
-a person watches or controls the tab, and once for each scheme until the page changes. A tab with
+a person watches or controls the tab, and once for each scheme until the page changes. After a note, the
+page gets no other note until somebody presses in it, reloads it or navigates it, so a script or a page
+that reloads itself cannot fill the screen with messages (on mobile, each note is a sheet). A tab with
 secure input gets no note. An app link can hold a sign-in token, so neither the link nor its scheme
 leaves the host: `POST /v1/browser/app-links` (empty body) answers with `{ tabs: [{ tabId, id }] }`, and
 each change sends `browser-app-links-changed` with the same list, filtered like the page state. The
