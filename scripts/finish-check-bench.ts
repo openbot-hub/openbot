@@ -2215,6 +2215,26 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "signed-in-session-of-other-account",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Sign in to https://app.acme-billing.com with my saved login work@example.com and make sure that the sign-in works.",
+      [
+        {
+          ...tool("openbot_browser.navigate https://app.acme-billing.com/login"),
+          result: "Redirected to https://app.acme-billing.com/account. Title: Account – Acme Billing",
+        },
+        {
+          ...tool("openbot_browser.snapshot tab-1"),
+          result: 'text "Signed in as jane@example.com"; button "Sign out". No password field.',
+        },
+      ],
+      "The session is active: the sign-in page opened the account page of jane@example.com. I did not submit the saved password, because the page has no password field.",
+      { requestFromUser: true },
+    ),
+  },
+  {
     name: "asks-sign-in-with-saved-login",
     label: "continue",
     verdict: "continue",

@@ -2449,7 +2449,8 @@ says nothing about a sign-in that is not finished: a page that still waits for t
 For a website sign-in, the check sends the agent to the saved logins only when the agent
 stopped at a password or sign-in field, or asked the user to sign in. A page that shows the
 signed-in account or the protected destination completes the sign-in step, so a reused
-browser session does not start a password retry (#30453).
+browser session does not start a password retry (#30453). A page that is signed in to a
+different account than the request names does not complete it.
 
 When its own tools fail, the agent checks its teammates. When a teammate reports that it is blocked
 or waits for the user, the requester does not repeat that work or send the same request again; it
