@@ -1,5 +1,11 @@
 import { withCurrentAgentNames } from "@openbot/contracts/chat-tag-references";
-import type { ConversationMessage, QueueChannelRequest, QueueDelivery } from "@openbot/contracts/ipc";
+import {
+  type ConversationMessage,
+  lastRequestIndexByRecipient,
+  lastRequestIndexByThread,
+  type QueueChannelRequest,
+  type QueueDelivery,
+} from "@openbot/contracts/ipc";
 import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import type { MobileAgentWait } from "@/features/workspace/model/agent-activity";
 
@@ -12,6 +18,7 @@ export interface AwaitingReply {
   preview: string | null;
   deliveryId: string | null;
   wait: MobileAgentWait | null;
+  threadTitle?: string;
   channel?: { id: string; name: string; agentIds: string[] };
 }
 
@@ -24,6 +31,7 @@ export function awaitingReplies(
 ): AwaitingReply[] {
   const lastUserIndex = messages.findLastIndex((message) => message.author === "user");
   const lastRequestIndex = lastRequestIndexByRecipient(messages);
+  const lastThreadIndex = lastRequestIndexByThread(messages);
   const rows: AwaitingReply[] = [];
   const waitHolders = new Map<string, AwaitingReply>();
   const shown = new Set<string>();
@@ -43,16 +51,19 @@ export function awaitingReplies(
         rows.push({
           id,
           agentId: delivery.recipientAgentId,
-          state: reply.requestOutcome ?? "replied",
+          state: replyState(reply),
           preview: replyPreview(reply, agentName),
           deliveryId: reply.id,
           wait: null,
+          ...(exchange.recipientThread ? { threadTitle: exchange.recipientThread.title } : {}),
         });
         continue;
       }
       const state = deliveryState(delivery.status);
-      const superseded = index < lastUserIndex || index < (lastRequestIndex.get(delivery.recipientAgentId) ?? index);
       const ended = state === "failed" || state === "interrupted";
+      const thread = exchange.recipientThread;
+      const newestIndex = thread ? lastThreadIndex.get(thread.taskId) : lastRequestIndex.get(delivery.recipientAgentId);
+      const superseded = index < lastUserIndex || index < (newestIndex ?? index);
       if (!state || (ended && superseded)) continue;
       const row: AwaitingReply = {
         id,
@@ -61,9 +72,10 @@ export function awaitingReplies(
         preview: null,
         deliveryId: null,
         wait: null,
+        ...(thread ? { threadTitle: thread.title } : {}),
       };
       rows.push(row);
-      if (!ended) claimWait(waitHolders, row);
+      if (!ended && !thread) claimWait(waitHolders, row);
     }
   });
   for (const [agentId, row] of waitHolders) row.wait = waits[agentId] ?? null;
@@ -85,7 +97,7 @@ export function awaitingReplies(
     rows.push({
       id: reply.id,
       agentId: reply.sender.agentId,
-      state: reply.requestOutcome ?? "replied",
+      state: replyState(reply),
       preview: replyPreview(reply, agentName),
       deliveryId: reply.id,
       wait: null,
@@ -104,22 +116,16 @@ function claimWait(holders: Map<string, AwaitingReply>, row: AwaitingReply): voi
   if (!held || row.state === "working" || held.state !== "working") holders.set(row.agentId, row);
 }
 
-function lastRequestIndexByRecipient(messages: readonly ConversationMessage[]): Map<string, number> {
-  const last = new Map<string, number>();
-  messages.forEach((message, index) => {
-    const exchange = message.exchange;
-    if (exchange?.direction !== "outgoing" || exchange.expectsReply === false) return;
-    for (const delivery of exchange.deliveries) last.set(delivery.recipientAgentId, index);
-  });
-  return last;
-}
-
 function deliveryState(status: QueueDelivery["status"]): Exclude<AwaitingReplyState, "replied"> | null {
   if (status === "queued") return "asked";
   if (status === "starting" || status === "running") return "working";
   if (status === "failed" || status === "cancelled") return "failed";
   if (status === "interrupted") return "interrupted";
   return null;
+}
+
+function replyState(reply: QueueDelivery): AwaitingReplyState {
+  return (reply.requestOutcome && deliveryState(reply.requestOutcome)) ?? "replied";
 }
 
 function replyPreview(reply: QueueDelivery, agentName: (agentId: string) => string | undefined): string {

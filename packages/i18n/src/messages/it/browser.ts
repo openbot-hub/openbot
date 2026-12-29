@@ -99,6 +99,7 @@ export const messages = {
   "browser.secret.submitOnce": "Invia una volta sola a {origin}",
   "browser.secret.notAddedToChat": "Questo valore non finisce nella chat.",
   "browser.secret.codeLength": "Codice a {digits} cifre",
+  "browser.secret.codeCharacters": "Codice di {digits} caratteri",
   "browser.secret.password": "Password",
   "browser.secret.signInPage": "Pagina per l’accesso",
   "browser.secret.openSignInPage": "Apri nel browser la pagina di accesso",
@@ -198,12 +199,15 @@ export const messages = {
   "browser.signIn.windowClosed":
     "La finestra di accesso è chiusa. Seleziona Fine per inviare l’accesso, o apri di nuovo la finestra.",
   "browser.signIn.reopen": "Apri la finestra di accesso",
+  "browser.signIn.restart": "Ricomincia",
   "browser.signIn.sending": "Invio a {server}…",
   "browser.signIn.sent": "Accesso a {site} inviato a {server}",
   "browser.signIn.notFound": "OpenBot non ha trovato un accesso per {site}. Accedi nella finestra, poi seleziona Fine.",
   "browser.signIn.failed": "OpenBot non è riuscito a inviare l’accesso.",
   "browser.httpSignIn.title": "Accedi a {site}",
   "browser.httpSignIn.description": "Questo sito chiede un proprio nome utente e una propria password.",
+  "browser.httpSignIn.notSecure":
+    "Questo sito chiede un proprio nome utente e una propria password su una connessione non sicura. Accedi solo a un dispositivo della tua rete.",
   "browser.httpSignIn.refused": "Il sito non ha accettato questo nome utente o questa password.",
   "browser.httpSignIn.username": "Nome utente",
   "browser.httpSignIn.password": "Password",

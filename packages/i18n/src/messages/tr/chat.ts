@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.link.copy": "Bağlantıyı kopyala",
+  "chat.link.copyApp": "Uygulama bağlantısını kopyala",
+  "chat.link.copied": "Bağlantı kopyalandı",
+  "chat.link.copyFailed": "Bağlantı kopyalanamadı.",
+  "chat.link.noServer": "Bu sohbetin OpenBot sunucusunun üyesi değilsin.",
+  "chat.link.noAgent": "OpenBot bu ajanı bulamıyor. Silindi ya da onu göremiyorsun.",
+  "chat.link.openFailed": "Sohbet açılamadı.",
   "chat.activity.workingOnIt": "İş üzerinde çalışılıyor…",
   "chat.activity.thinking": "Üzerinde düşünülüyor…",
   "chat.activity.connectingDots": "Parçalar birleştiriliyor…",
@@ -67,6 +74,7 @@ export const messages = {
   "chat.subagents.progress": "{finished}/{total}",
   "chat.subagents.progressLabel": "Biten alt ajanlar",
   "chat.subagents.done": { one: "{count} bitti", other: "{count} bitti" },
+  "chat.subagents.stopped": { one: "{count} durduruldu", other: "{count} durduruldu" },
   "chat.subagents.failed": { one: "{count} başarısız", other: "{count} başarısız" },
   "chat.subagents.state.running": "Çalışıyor",
   "chat.subagents.state.completed": "Bitti",
@@ -185,6 +193,10 @@ export const messages = {
     "Bir sahip veya yöneticiden sınırı artırmasını isteyin ya da gelecek ayı bekleyin.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar ve Google Drive her ay {free} ücretsiz çağrıdan sonra kredi gerektirir.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar ve Google Drive her ay ücretsiz çağrılardan sonra kredi gerektirir.",
+  "chat.googleAppsStop.search": "Bir arama {search} çağrı sayılır.",
+  "chat.googleAppsStop.resets": "Yeni ücretsiz çağrılar {date} tarihinde başlar.",
   "chat.googleAppsStop.balance": "Bu sunucuda {amount} var.",
   "chat.googleAppsStop.creditsMember": "Bir sahip veya yöneticiden kredi satın almasını isteyin.",
   "chat.googleAppsStop.thanks": "Teşekkürler!",
@@ -201,6 +213,12 @@ export const messages = {
   "chat.usageLimit.bodyReset":
     "Mesajınız başlamadı. Şimdi başka bir modele gönderin veya {reset} zamanına kadar bekleyin.",
   "chat.usageLimit.body": "Mesajınız başlamadı. Şimdi başka bir modele gönderin veya sınır bitene kadar bekleyin.",
+  "chat.usageLimit.connectBodyReset":
+    "Mesajınız başlamadı. Kendiliğinden başlayacak: {reset}. Şimdi göndermek için başka bir sağlayıcıda oturum açın.",
+  "chat.usageLimit.connectBody":
+    "Mesajınız başlamadı. Sınır bitince kendiliğinden başlayacak. Şimdi göndermek için başka bir sağlayıcıda oturum açın.",
+  "chat.usageLimit.connect": "Başka sağlayıcıda oturum aç",
+  "chat.usageLimit.continued": "Mesaj {model} modeline gönderildi",
   "chat.usageLimit.channelBodyReset":
     "{name} bu işe henüz başlamadı. {name} adlı üyeyi şimdi başka bir modele geçirin veya {reset} saatine kadar bekleyin.",
   "chat.usageLimit.channelBody":
@@ -214,6 +232,7 @@ export const messages = {
     "Bu ajanın yedek modelleri Windows ve Linux'ta Yalnızca çalışma alanı ile çalışmaz. Bunları kullanmak için ajan ayarlarında İzinler'i Tam erişim olarak değiştirin veya Claude ya da ChatGPT'den bir yedek model ekleyin.",
   "chat.marker.marketplaceSuggestion": "Bir Pazaryeri uygulaması önerildi",
   "chat.marker.settingLink": "Bir ayar gösterildi",
+  "chat.marker.usageReading": "Kullanım kontrol edildi",
   "chat.marker.dashboardPage": "Bir Pano sayfası gösterildi",
   "chat.marker.customWidgetCreated":
     "Ana ekran widget’ı {name} oluşturuldu. Eklemek için telefonunuzda OpenBot’u açın.",
@@ -326,6 +345,7 @@ export const messages = {
   "chat.preview.switchLabel": "Önizleme veya kod",
   "chat.preview.code": "Kod",
   "chat.preview.preview": "Önizleme",
+  "chat.preview.table": "Tablo",
   "chat.preview.expandLabel": "Büyüt",
   "chat.preview.htmlTitle": "HTML önizlemesi",
   "chat.preview.mermaidTitle": "Mermaid diyagramı",
@@ -362,6 +382,8 @@ export const messages = {
   "chat.table.data": "Verilerin tablosu",
   "chat.table.copyMarkdown": "Markdown kopyala",
   "chat.table.copyCsv": "CSV olarak kopyala",
+  "chat.table.filterPlaceholder": "Satırları filtrele…",
+  "chat.table.filterMatches": "{shown} / {total}",
   "chat.file.openShared": "{name} paylaşılan dosyasını aç",
   "chat.file.openWorkspace": "{name} çalışma alanı dosyasını aç",
   "chat.file.openWorkspaceFolder": "Çalışma alanı klasörünü aç {name}",
@@ -426,6 +448,7 @@ export const messages = {
   "chat.video.didNotComplete": "Video oluşturma tamamlanmadı.",
   "chat.video.previewUnavailable": "Oluşturulan video kullanılamıyor.",
   "chat.video.didNotLoad": "Bu video yüklenmedi.",
+  "chat.video.noPicture": "OpenBot bu dosya için görüntü gösteremiyor. Ses yine de çalınır.",
   "chat.video.play": "Videoyu oynat",
   "chat.video.pause": "Videoyu duraklat",
   "chat.video.position": "Video konumu",
@@ -509,6 +532,7 @@ export const messages = {
   "chat.selection.send": "Düzenleme talimatını gönder",
   "chat.row.label": "{name} tarafından gönderilen mesaj",
   "chat.row.pinned": "Sabitlendi",
+  "chat.row.stillWorking": "Hâlâ bunun üzerinde çalışıyor",
   "chat.row.openChat": "{name} ile olan sohbeti aç",
   "chat.row.reactions": "Verilen tepkiler: {emoji}",
   "chat.row.agentReaction": "{name} {emoji} tepkisi verdi",
@@ -531,10 +555,14 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "Mesaj silinemedi",
   "chat.errorStatus.send": "Mesaj gönderilemedi",
   "chat.send.failed": "Gönderilmedi",
+  "chat.send.connectionLost": 'Sunucu bağlantısı kesildi. Yeniden göndermek için "Tekrar dene"yi seçin.',
   "chat.send.unconfirmed": "Onaylanmadı. Yeniden göndermeden önce sohbeti kontrol edin.",
   "chat.send.edit": "Düzenle",
-  "chat.send.dismiss": "Kapat",
+  "chat.send.dismiss": "Mesaj kutusuna taşı",
   "chat.send.waitingForFailed": "Gönderilemeyen mesajı bekliyor",
+  "chat.send.held": "{server} geri geldiğinde gönderilecek",
+  "chat.send.expired": "Bu mesaj 24 saatten uzun süre bekledi. Şimdi gönderilsin mi?",
+  "chat.send.now": "Şimdi gönder",
   "chat.history.olderFailed": "Eski mesajlar yüklenemedi.",
   "chat.messageUnavailable": "Bu mesaja artık ulaşılamıyor.",
   "chat.activity.workingIn": "{channel} kanalında çalışıyor",
@@ -558,7 +586,6 @@ export const messages = {
   "chat.suggestion.detailsNamed": "{name} uygulamasını Pazaryerinde aç",
   "chat.suggestion.dismissed": "{name} önerisi kapatıldı.",
   "chat.suggestion.undo": "Geri al",
-  "chat.suggestion.localOnly": "{name} bağlantısını kendi bilgisayarınızdaki OpenBot'ta kurun.",
   "chat.suggestion.unavailable": "Bu sunucu {name} uygulamasını bağlayamaz.",
   "chat.suggestion.notAllowed": "{name} uygulamasını yalnızca sunucu sahibi veya bir yönetici bağlayabilir.",
   "chat.mcpSignIn.notNeeded": "{name} artık oturum açmadan çalışıyor.",

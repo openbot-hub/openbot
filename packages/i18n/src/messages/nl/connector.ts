@@ -79,6 +79,10 @@ export const messages = {
   "connector.dangerZone": "Gevarenzone",
   "connector.statusUnknown": "Onbekend",
   "connector.readFailed": "OpenBot kan de status van deze verbinding niet lezen.",
+  "connector.statusReconnecting": "Verbindt opnieuw",
+  "connector.summaryReconnecting": "OpenBot maakt opnieuw verbinding met {app}",
+  "connector.helpReconnecting":
+    "OpenBot maakt zelf opnieuw verbinding met {app}. Tot die tijd beantwoordt het daar geen berichten.",
 
   "connector.slack.title": "Slack",
   "connector.slack.description":
@@ -92,6 +96,10 @@ export const messages = {
     other: "{count} werkruimten hebben aandacht nodig",
   },
   "connector.slack.attentionDescription": "De status hieronder zegt wat je moet doen.",
+  "connector.slack.noAgentTitle": {
+    one: "{count} werkruimte zonder agent",
+    other: "{count} werkruimten zonder agent",
+  },
   "connector.slack.connect": "Verbind Slack",
   "connector.slack.addAgent": "Agent toevoegen",
   "connector.slack.actionFailed": "Slack heeft de wijziging niet geaccepteerd",
@@ -127,6 +135,8 @@ export const messages = {
   "connector.slack.connectStepReturn": "Dit venster gaat verder als Slack klaar is",
   "connector.slack.connectInSlack": "Verbinden in Slack",
   "connector.slack.connectWaiting": "Wachten op Slack. Rond de installatie af in je browser.",
+  "connector.slack.connectFailed":
+    "De verbinding met Slack is niet voltooid. Kies de knop hieronder om het opnieuw te proberen.",
   "connector.slack.agentStepTitle": "Voeg de Slack Orchestrator toe",
   "connector.slack.agentStepDescription":
     "Deze nieuwe agent beantwoordt alles wat mensen naar @OpenBot sturen in {workspace}.",
@@ -171,6 +181,10 @@ export const messages = {
     other: "{count} Discord-servers hebben aandacht nodig",
   },
   "connector.discord.attentionDescription": "De status hieronder zegt wat je moet doen.",
+  "connector.discord.noAgentTitle": {
+    one: "{count} Discord-server zonder agent",
+    other: "{count} Discord-servers zonder agent",
+  },
   "connector.discord.connect": "Verbind Discord",
   "connector.discord.addAgent": "Agent toevoegen",
   "connector.discord.actionFailed": "Discord heeft de wijziging niet geaccepteerd",
@@ -205,6 +219,14 @@ export const messages = {
   "connector.discord.connectStepReturn": "Dit venster gaat verder als Discord klaar is",
   "connector.discord.connectInDiscord": "Verbinden in Discord",
   "connector.discord.connectWaiting": "Wachten op Discord. Rond de autorisatie af in je browser.",
+  "connector.discord.connectFailed":
+    "De verbinding met Discord is niet voltooid. Kies de knop hieronder om het opnieuw te proberen.",
+  "connector.messaging.pasteLinkLabel": "Link van de browserpagina",
+  "connector.messaging.pasteLinkHint":
+    "Ging OpenBot niet open vanuit de browser? Kies op die pagina OpenBot openen, dan Link kopiëren, en plak de link hier.",
+  "connector.messaging.pasteLinkFinish": "Verbinding voltooien",
+  "connector.messaging.pasteLinkFailed":
+    "Deze link werkte niet. Kopieer de link opnieuw van de browserpagina, of sluit dit venster en maak opnieuw verbinding.",
   "connector.discord.agentStepTitle": "Voeg de Discord Orchestrator toe",
   "connector.discord.agentStepDescription":
     "Deze nieuwe agent beantwoordt alles wat mensen naar @OpenBot sturen in {workspace}.",
@@ -270,6 +292,10 @@ export const messages = {
     other: "{count} chats hebben aandacht nodig",
   },
   "connector.telegram.attentionDescription": "De status hieronder zegt wat je moet doen.",
+  "connector.telegram.noAgentTitle": {
+    one: "{count} chat zonder agent",
+    other: "{count} chats zonder agent",
+  },
   "connector.telegram.connect": "Verbind Telegram",
   "connector.telegram.addAgent": "Agent toevoegen",
   "connector.telegram.actionFailed": "Telegram heeft de wijziging niet geaccepteerd",
@@ -347,7 +373,6 @@ export const messages = {
     "Koppel een WhatsApp-nummer aan deze server. De WhatsApp Orchestrator vraagt de juiste agent en antwoordt.",
   "connector.whatsapp.statusConnected": "Verbonden",
   "connector.whatsapp.statusAttention": "Aandacht nodig",
-  "connector.whatsapp.statusReconnecting": "Verbindt opnieuw",
   "connector.whatsapp.summaryConnected": {
     one: "{count} nummer · WhatsApp Orchestrator antwoordt",
     other: "{count} nummers · WhatsApp Orchestrator antwoordt",
@@ -356,12 +381,15 @@ export const messages = {
     one: "{count} nummer · Nog geen agent antwoordt",
     other: "{count} nummers · Nog geen agent antwoordt",
   },
-  "connector.whatsapp.summaryReconnecting": "OpenBot maakt opnieuw verbinding met WhatsApp",
   "connector.whatsapp.attentionTitle": {
     one: "{count} nummer heeft aandacht nodig",
     other: "{count} nummers hebben aandacht nodig",
   },
   "connector.whatsapp.attentionDescription": "De status hieronder zegt wat je moet doen.",
+  "connector.whatsapp.noAgentTitle": {
+    one: "{count} nummer zonder agent",
+    other: "{count} nummers zonder agent",
+  },
   "connector.whatsapp.connect": "Koppel WhatsApp",
   "connector.whatsapp.addAgent": "Agent toevoegen",
   "connector.whatsapp.actionFailed": "WhatsApp heeft de wijziging niet geaccepteerd",
@@ -391,13 +419,15 @@ export const messages = {
     "Elk nummer wordt losgekoppeld. Mensen kunnen je agents niet meer bereiken via WhatsApp.",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "Elk nummer wordt losgekoppeld. De WhatsApp Orchestrator en zijn gesprekken worden uit OpenBot verwijderd.",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "Elk nummer wordt losgekoppeld. De gesprekken en de WhatsApp Orchestrator blijven in OpenBot. Je kunt de agent verwijderen als je hem niet meer nodig hebt.",
   "connector.whatsapp.rowAction": "{action}: {name}",
   "connector.whatsapp.ownNumber": "Persoonlijk nummer",
   "connector.whatsapp.ownNumberDescription":
     "Alleen je chat “Bericht aan jezelf” en de mensen die je toestaat kunnen schrijven. Andere mensen krijgen geen antwoord. Als dit uit staat, antwoordt OpenBot onbekende mensen met een code.",
   "connector.whatsapp.workingMessage": "Bericht “Mee bezig…”",
   "connector.whatsapp.workingMessageDescription":
-    "OpenBot stuurt het terwijl de agent werkt en vervangt het daarna door het antwoord. Een verzoek dat op een eerder verzoek wacht, krijgt ook een wachtbericht. Alleen je chat “Bericht aan jezelf” krijgt deze berichten, andere chats en groepen niet. Zet dit uit om alleen het antwoord te sturen.",
+    "OpenBot stuurt het terwijl de agent werkt en vervangt het daarna door het antwoord. Een verzoek dat op een eerder verzoek wacht, krijgt ook een wachtbericht. Alleen je chat “Bericht aan jezelf” krijgt deze berichten, andere chats en groepen niet. Als “Persoonlijk nummer” uit staat, krijgt een directe chat nog wel je eigen tekst voor “Toegewezen aan een teamlid” en een kort bericht als een verzoek stopt of zonder antwoord eindigt. Zet dit uit om alleen het antwoord te sturen.",
   "connector.whatsapp.statusReactions": "Statusreacties",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot reageert met 👀 als er een bericht binnenkomt en met ✅ als het antwoord klaar is. Zet dit uit om geen reacties te sturen.",
@@ -473,6 +503,8 @@ export const messages = {
     "OpenBot logt uit bij WhatsApp op {number}. Als OpenBot uit stond, verwijder het apparaat dan ook in WhatsApp > Gekoppelde apparaten.",
   "connector.whatsapp.disconnectEffect": "Mensen kunnen je agents niet meer bereiken via {number}.",
   "connector.whatsapp.removeEffectKept": "De gesprekken en de WhatsApp Orchestrator blijven in OpenBot.",
+  "connector.whatsapp.removeEffectKeptLast":
+    "De gesprekken en de WhatsApp Orchestrator blijven in OpenBot. Je kunt de agent verwijderen als je hem niet meer nodig hebt.",
   "connector.whatsapp.removeEffectDeleted":
     "Dit is het laatste nummer, dus de WhatsApp Orchestrator en zijn gesprekken worden uit OpenBot verwijderd.",
   "connector.whatsapp.keep": "Gekoppeld houden",

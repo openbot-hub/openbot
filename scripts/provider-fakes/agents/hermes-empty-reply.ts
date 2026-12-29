@@ -1,4 +1,4 @@
-import { logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpError, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 const EMPTY_REPLY =
   "scripted didn't produce a reply this time, even after retries. Send `continue` to try again, or switch models with /model.";
@@ -11,9 +11,19 @@ const NOTICES: Readonly<Record<string, string>> = {
 const PARTIAL_ANSWER = "The release notes";
 const REFUSAL =
   "Local rejected your API key, so the model can't be reached. Run `hermes setup` in a terminal.\n\nProvider said: HTTP 403: Access denied.";
+const NO_CREDITS =
+  "Model 'google/gemini-helium' requires available credits. Your account balance is too low to use paid models — add credits at https://portal.nousresearch.com or pick a free model.";
+const BILLING_GUIDE =
+  "Local reported that billing, credits, or account entitlement is exhausted for scripted.\nAdd credits or update billing with that provider, then retry.\nLocal billing: https://portal.nousresearch.com/billing\nYou can switch providers temporarily with /model <model> --provider <provider>.";
+const NOT_PROCESSED = "Your request was not processed. Send it again if you still want me to carry it out.";
+const CREDITS_404 = `Billing or credits exhausted: HTTP 404: ${NO_CREDITS}`;
 const LEGACY_REPLIES = new Map([
   ["DENIED", REFUSAL],
   ["LIMIT", "Local rate-limited every one of 3 attempts — retry later.\n\nProvider said: HTTP 429: Capacity reached."],
+  [
+    "MODEL",
+    "Model 'scripted' isn't available on Local. Pick a different model with /model.\n\nProvider said: HTTP 404: model 'scripted' not found",
+  ],
   [
     "BUSY",
     "Local returned a server error on all 3 attempts — retry later.\n\nProvider said: HTTP 503: test-secret-value",
@@ -22,12 +32,41 @@ const LEGACY_REPLIES = new Map([
     "BILLING",
     "Billing or credits exhausted: HTTP 402: No credit.\n\nLocal reported that billing, credits, or account entitlement is exhausted for scripted.\nAdd credits or update billing with that provider, then retry.\nYou can switch providers temporarily with /model <model> --provider <provider>.",
   ],
+  [
+    "BILLING_404",
+    `${CREDITS_404}\n\nLocal reported that billing, credits, or account entitlement is exhausted for scripted.\nAdd credits or update billing with that provider, then retry.\nYou can switch providers temporarily with /model <model> --provider <provider>.`,
+  ],
+  [
+    "BILLING_LIMIT",
+    "Billing or credits exhausted: HTTP 429: You've hit your daily limit · resets in 20h\n\nLocal reported that billing, credits, or account entitlement is exhausted for scripted.\nAdd credits or update billing with that provider, then retry.\nYou can switch providers temporarily with /model <model> --provider <provider>.",
+  ],
   ["QUOTED", `This is an example.\n\n${REFUSAL}`],
   ["FOLLOWUP", `${REFUSAL}\n\nIt works now.`],
   ["WITH_USAGE", REFUSAL],
   ["OTHER", "Here is the recorded request.\n\nProvider said: HTTP 403: Access denied."],
 ]);
 const REPORTS = new Map([
+  ["CREDITS", `${CREDITS_404}\n\n${NOT_PROCESSED}`],
+  ["CREDITS_GUIDE", `${CREDITS_404}\n\n${BILLING_GUIDE}\n\n${NOT_PROCESSED}`],
+  ["CREDITS_402", `Billing or credits exhausted: HTTP 402: ${NO_CREDITS}\n\n${BILLING_GUIDE}\n\n${NOT_PROCESSED}`],
+  [
+    "CREDITS_UNVERIFIED",
+    `Provider reported usage/credit exhaustion (unverified — the same error can be a content-filter rejection, not billing): HTTP 400: No usage left.\n\n${NOT_PROCESSED}`,
+  ],
+  ["CREDITS_AFTER_TEXT", `I checked one service.\n\n${CREDITS_404}\n\n${NOT_PROCESSED}`],
+  [
+    "CREDITS_LIMIT",
+    `Billing or credits exhausted: HTTP 429: You've hit your daily limit · resets in 20h\n\n${NOT_PROCESSED}`,
+  ],
+  [
+    "CREDITS_THEN_LIMIT",
+    "Billing or credits exhausted: HTTP 429: Quota used.\n\nYou've reached your monthly Google AI Ultra allowance in third-party apps.",
+  ],
+  [
+    "CREDITS_THEN_LARGE",
+    `The old log has this entry.\n\n${CREDITS_404}\n\nThis conversation (including attachments) has grown too large to send to Local, and Hermes couldn't shrink it enough automatically.`,
+  ],
+  ["CREDITS_MENTIONED", `The old log says Billing or credits exhausted: HTTP 404: no credits.\n\n${NOT_PROCESSED}`],
   ["THROTTLED", "Local rate-limited every one of 3 attempts — retry later.\n\nProvider said: Capacity reached."],
   ["TIMED", "Local didn't respond in time on any of 3 attempts — retry later.\n\nProvider said: No response."],
   [
@@ -50,7 +89,19 @@ const BUDGET_NOTICE =
   "No response was returned because static system messages and tool definitions exceed this model's context budget.";
 const CHECK_NOTICE =
   "That content did not pass our automated check. Try asking again - a small rephrase usually helps.";
+const QUOTA_NOTICE =
+  "Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 167h47m26s.";
 const NO_WORK_REPLIES = new Map([
+  ["QUOTA", `\n⚠ ${QUOTA_NOTICE}\n`],
+  ["QUOTA_CODED", `\n⚠ RESOURCE_EXHAUSTED (code 429): ${QUOTA_NOTICE}\n`],
+  ["QUOTA_HEADED", `\n⚠ Usage Limit Reached\n\n${QUOTA_NOTICE}`],
+  [
+    "QUOTA_PERIOD",
+    "\n⚠ Usage Limit Reached\n\nYou have reached your current quota for this period. Your limit will reset in 6 days, 22 hours.",
+  ],
+  ["QUOTA_HEADED_QUOTED", `⚠ Usage Limit Reached\n\n${QUOTA_NOTICE}\n\nThis is the text that you asked for.`],
+  ["QUOTA_QUOTED", `\n⚠ ${QUOTA_NOTICE}\n\nThe other agent sent this line, so I finished its work.`],
+  ["QUOTA_MENTIONED", "⚠ Gemini stopped: individual quota reached, resets in 3 hours, so I used the saved copy."],
   ["BUDGET", BUDGET_NOTICE],
   ["CHECK", CHECK_NOTICE],
   ["CHECK_USAGE", CHECK_NOTICE],
@@ -74,16 +125,48 @@ const BLOCK_REPLIES: Readonly<Record<string, readonly string[]>> = {
   BLOCK_INDENTED: ["    bun install", `\n\n${CODE_BLOCK}\n\n    bun install`],
 };
 
+const FOOTER_ANSWER = `${BLOCK_ANSWER}\n\n⚠️ File-mutation verifier: 1 file edit(s) FAILED this turn.`;
+const RESENT_REPLIES: Readonly<Record<string, readonly string[]>> = {
+  CHUNKS: ["\nThe answer ", "is ", "42.", `\n\n${FOOTER_ANSWER}`],
+  ONE_CHUNK: [`\n${BLOCK_ANSWER}`, `\n\n${FOOTER_ANSWER}`],
+  SHORT: ["ha", " ha"],
+  HEADING: ["Plan A", "\n\nPlan A is ready."],
+  MORE_TEXT: ["The answer ", "is ", "42.", "\n\nSend it on Monday."],
+};
+
+const internalError = (details: string): AcpError => ({ code: -32603, message: "Internal error", data: { details } });
+const REFUSALS = new Map<string, AcpError>([
+  ["STARTING", internalError("Gateway starting: deadline")],
+  ["DRAINING", internalError("Gateway draining: update_paused")],
+  ["TIMED_OUT", internalError("timed out")],
+  ["NO_DATA", { code: -32603, message: "Internal error" }],
+  ["INACCESSIBLE", internalError("Gateway inaccessible: authorization")],
+  [
+    "LOST_TURN",
+    {
+      code: -32603,
+      message:
+        "Reasoning effort changes wait for the lost turn: a turn in this session was lost when the gateway restarted (nothing was submitted). Send `/discard lost-1` here, then continue.",
+    },
+  ],
+]);
+const refusalIn = (text: string) => REFUSALS.get(/\bREFUSE-(\w+)/u.exec(text)?.[1] ?? "");
+
 let sessions = 0;
 serveFakeAcpAgent(
   {
     initialize: (request, peer) =>
       peer.reply(request, {
         protocolVersion: 1,
-        agentInfo: { name: "hermes", version: "0.23.3" },
+        agentInfo: { name: process.env.FAKE_AGENT_NAME ?? "hermes", version: "0.23.3" },
         agentCapabilities: { loadSession: true },
       }),
     "session/new": (request, peer) => {
+      const refusal = refusalIn(request.params.cwd ?? "");
+      if (refusal) {
+        peer.fail(request, refusal);
+        return;
+      }
       sessions += 1;
       peer.reply(request, {
         sessionId: `s-${process.pid}-${sessions}`,
@@ -97,6 +180,11 @@ serveFakeAcpAgent(
         .map((block) => block.text ?? "")
         .join(" ")
         .split(/\s+/u);
+      const refusal = refusalIn(words.join(" "));
+      if (refusal) {
+        peer.fail(request, refusal);
+        return;
+      }
       const legacy = words.find((word) => word.startsWith("LEGACY:"))?.slice(7);
       if (legacy) {
         const reply = LEGACY_REPLIES.get(legacy);
@@ -139,6 +227,22 @@ serveFakeAcpAgent(
         const messageId = `m-${block}-${Date.now()}`;
         for (const text of BLOCK_REPLIES[block] ?? [])
           peer.update(sessionId, { sessionUpdate: "agent_message_chunk", messageId, content: { type: "text", text } });
+        peer.reply(request, { stopReason: "end_turn" });
+        return;
+      }
+      const [resent, ids] =
+        words
+          .find((word) => word.startsWith("RESENT:"))
+          ?.split(":")
+          .slice(1) ?? [];
+      if (resent) {
+        const messageId = ids === "NO_ID" ? {} : { messageId: `m-${resent}-${Date.now()}` };
+        for (const text of RESENT_REPLIES[resent] ?? [])
+          peer.update(sessionId, {
+            sessionUpdate: "agent_message_chunk",
+            ...messageId,
+            content: { type: "text", text },
+          });
         peer.reply(request, { stopReason: "end_turn" });
         return;
       }

@@ -1,11 +1,11 @@
 import { type AgentProviderId, agentProviderName } from "@openbot/contracts/agent-providers";
-import type { AppFormat } from "@openbot/i18n";
 import { Button, ErrorReference, Info, TriangleAlert } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { createCodeSignInFallback } from "../../components/createCodeSignInFallback";
 import { providerCodeSignInText } from "../../components/provider-row";
 import { useText } from "../../text";
+import { formatUsageReset } from "../account/account-usage-view";
 import { CloseIcon } from "./ConversationIcons";
 
 export function ComposerNotice(props: {
@@ -46,6 +46,7 @@ export function ComposerNotice(props: {
           role="alert"
           onKeyDown={(event) => {
             if (event.key !== "Escape" || event.defaultPrevented) return;
+            if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
             event.preventDefault();
             dismiss()();
           }}
@@ -208,33 +209,23 @@ export function ComposerUpdateNotice(props: {
   );
 }
 
-export function formatUsageReset(resetsAt: number | null | undefined, format: AppFormat): string | null {
-  if (resetsAt === null || resetsAt === undefined) return null;
-  const date = new Date(resetsAt * 1_000);
-  if (Number.isNaN(date.getTime())) return null;
-  return format.date(date, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
 export function ComposerUsageLimitNotice(props: {
   provider: AgentProviderId;
   resetsAt?: number | null;
   onCredits?: boolean;
   group?: string | null;
+  nextModel?: string | undefined;
   onShown?: () => void;
   onDismiss: () => void;
 }) {
   const { t, format } = useText();
-  createEffect(
-    () => props.provider,
-    () => props.onShown?.(),
-  );
-  const resetAt = () => formatUsageReset(props.resetsAt, format);
+  const shown = createMemo(() => `${props.provider}:${props.onCredits === true}`);
+  createEffect(shown, () => {
+    props.onShown?.();
+  });
+  const resetAt = () => formatUsageReset(props.resetsAt ?? null, { t, format });
   const body = () => {
+    if (props.nextModel) return t("conversation.header.modelAfterWorkDetail", { next: props.nextModel });
     const provider = agentProviderName(props.provider);
     const reset = resetAt();
     if (props.onCredits)
@@ -252,7 +243,7 @@ export function ComposerUsageLimitNotice(props: {
   };
   return (
     <ComposerNotice
-      tone={props.onCredits ? "warning" : "danger"}
+      tone={props.onCredits || props.nextModel ? "warning" : "danger"}
       title={props.onCredits ? t("composer.usageLimit.creditsTitle") : t("composer.usageLimit.title")}
       body={body()}
       onDismiss={props.onDismiss}

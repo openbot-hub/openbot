@@ -6,6 +6,7 @@ import {
   type EmailPerson,
   emailDomainOf,
   emailReplyRecipient,
+  hasEmailFormatting,
 } from "@openbot/contracts/ipc";
 
 const REPLY_PREFIX = /^re:\s/iu;
@@ -23,7 +24,8 @@ export function newestDraft(messages: readonly EmailMessage[]): EmailMessage | u
 }
 
 export function editableDraft(message: EmailMessage | undefined): EmailMessage | undefined {
-  return message && message.attachments.length === 0 && !message.truncated ? message : undefined;
+  if (!message || message.attachments.length > 0 || message.truncated || hasEmailFormatting(message)) return undefined;
+  return message;
 }
 
 export function plainRef(ref: EmailMessageRef): EmailMessageRef {
@@ -47,8 +49,7 @@ export function replyTarget(messages: readonly EmailMessage[]): ReplyTarget {
   };
 }
 
-export function sendableFrom(account: EmailAccount | undefined, address: string): string {
-  if (!account) return address;
+export function sendableFrom(account: EmailAccount, address: string): string {
   return canSendFromEmailAddress(account, address) ? address : account.address;
 }
 

@@ -1,87 +1,61 @@
-import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { Effect, Schema } from "effect";
-import { readLimitedBody } from "../backend/limited-body";
+import {
+  type CustomProviderHarness,
+  type CustomProviderModel,
+  DEFAULT_CUSTOM_PROVIDER_HARNESS,
+} from "@openbot/contracts/ipc";
+import { Effect } from "effect";
 import type { CustomProviderConfig } from "../backend/opencode-config";
 import { probeModels } from "./model-server-probe";
-
-const SHOW_BODY_LIMIT = 4 * 1024 * 1024;
+import { OllamaUnknown, ollamaCapabilities, ollamaHeaders, ollamaRoot } from "./ollama-capabilities";
 
 const REASONING_PROBE_TIMEOUT_MS = 3_000;
 
-const SHOW_CONCURRENCY = 4;
-
 export const MODEL_REASONING_RETRY_WAITS_MS = [0, 5_000, 20_000, 60_000] as const;
-
-class ReasoningUnknown extends Schema.TaggedError<ReasoningUnknown>()("ReasoningUnknown", {
-  unreachable: Schema.Boolean,
-}) {}
 
 const UNREACHABLE = "unreachable" as const;
 
-function ollamaRoot(baseUrl: string): string | null {
-  const url = URL.parse(baseUrl);
-  if (!url || (url.protocol !== "http:" && url.protocol !== "https:")) return null;
-  const path = url.pathname.replace(/\/+$/, "");
-  return path.endsWith("/v1") ? `${url.origin}${path.slice(0, -"/v1".length)}` : null;
-}
-
-const readJson = Effect.fn("ModelReasoningProbe.readJson")(function* (
-  url: string,
-  headers: Headers,
-  body: string | null,
-): Effect.fn.Return<DynamicRecord, ReasoningUnknown> {
-  const response = yield* Effect.tryPromise({
-    try: (signal) => fetch(url, { method: body === null ? "GET" : "POST", headers, body, redirect: "manual", signal }),
-    catch: () => new ReasoningUnknown({ unreachable: true }),
-  });
-  const refused = () => new ReasoningUnknown({ unreachable: false });
-  if (!response.ok) {
-    yield* Effect.promise(() => response.body?.cancel().catch(() => undefined) ?? Promise.resolve());
-    return yield* refused();
-  }
-  const text = yield* readLimitedBody(response, SHOW_BODY_LIMIT, refused);
-  const value = yield* Effect.try({ try: (): unknown => JSON.parse(text.toString("utf8")), catch: refused });
-  return isDynamicRecord(value) ? value : yield* refused();
-});
+const NOT_OLLAMA = "not-ollama" as const;
 
 type EndpointEfforts = NonNullable<CustomProviderConfig["endpointEfforts"]>;
 
-const NO_EFFORTS: EndpointEfforts = new Map();
+interface EndpointAnswer {
+  readonly efforts: EndpointEfforts;
+  readonly replacesSaved: boolean;
+}
 
-export type ReasoningProbe = (
+const NO_ANSWER: EndpointAnswer = { efforts: new Map(), replacesSaved: false };
+
+type ReasoningProbe = (
   target: Pick<CustomProviderConfig, "baseUrl" | "apiKey" | "headers">,
-  models: readonly string[],
-) => Effect.Effect<EndpointEfforts | null | typeof UNREACHABLE>;
+  models: readonly CustomProviderModel[],
+) => Effect.Effect<EndpointAnswer | null | typeof UNREACHABLE | typeof NOT_OLLAMA>;
 
 const ollamaEfforts = Effect.fn("ModelReasoningProbe.ollamaEfforts")(function* (
   root: string,
   headers: Headers,
   models: readonly string[],
-): Effect.fn.Return<EndpointEfforts | null, ReasoningUnknown> {
-  const version = yield* readJson(`${root}/api/version`, headers, null);
-  if (!isString(version.version)) return null;
-  const found = yield* Effect.forEach(
-    models,
-    (model) =>
-      readJson(`${root}/api/show`, headers, JSON.stringify({ model })).pipe(
-        Effect.map((shown) =>
-          Array.isArray(shown.capabilities) && !shown.capabilities.includes("thinking") ? [[model, []] as const] : [],
+): Effect.fn.Return<EndpointAnswer | null, OllamaUnknown> {
+  const found = yield* ollamaCapabilities(root, headers, models);
+  return (
+    found && {
+      efforts: new Map(
+        [...found].flatMap(([model, { capabilities }]) =>
+          capabilities.includes("thinking") ? [] : [[model, []] as const],
         ),
-        Effect.catch(() => Effect.succeed([])),
       ),
-    { concurrency: SHOW_CONCURRENCY },
+      replacesSaved: [...found.values()].some(({ fromRealOllama }) => fromRealOllama),
+    }
   );
-  return new Map(found.flat());
 });
 
 const listedEfforts = Effect.fn("ModelReasoningProbe.listedEfforts")(function* (
   target: Parameters<ReasoningProbe>[0],
   models: readonly string[],
-): Effect.fn.Return<EndpointEfforts | null, ReasoningUnknown> {
+): Effect.fn.Return<EndpointEfforts | null, OllamaUnknown> {
   const listed = yield* probeModels(target, REASONING_PROBE_TIMEOUT_MS, new Set(models)).pipe(
     Effect.mapError(
       (error) =>
-        new ReasoningUnknown({
+        new OllamaUnknown({
           unreachable: error._tag === "ModelServerUnavailable" || error._tag === "ModelServerTimeout",
         }),
     ),
@@ -94,27 +68,30 @@ const listedEfforts = Effect.fn("ModelReasoningProbe.listedEfforts")(function* (
   return efforts.size > 0 ? efforts : null;
 });
 
-function requestHeaders(target: Parameters<ReasoningProbe>[0]): Headers {
-  const headers = new Headers({ Accept: "application/json", "Content-Type": "application/json" });
-  for (const header of target.headers) headers.set(header.name, header.value);
-  if (target.apiKey) headers.set("Authorization", `Bearer ${target.apiKey}`);
-  return headers;
-}
+const undefinedWhenRefused = (unknown: OllamaUnknown) =>
+  unknown.unreachable ? Effect.fail(unknown) : Effect.succeed(undefined);
 
 const probeEndpointEfforts: ReasoningProbe = Effect.fn("ModelReasoningProbe.probe")(function* (target, models) {
   const root = ollamaRoot(target.baseUrl);
   return yield* Effect.gen(function* () {
     const headers = yield* Effect.try({
-      try: () => requestHeaders(target),
-      catch: () => new ReasoningUnknown({ unreachable: false }),
+      try: () => ollamaHeaders(target),
+      catch: () => new OllamaUnknown({ unreachable: false }),
     });
     const ollama =
       root === null
         ? null
-        : yield* ollamaEfforts(root, headers, models).pipe(
-            Effect.catch((unknown) => (unknown.unreachable ? Effect.fail(unknown) : Effect.succeed(null))),
-          );
-    return ollama ?? (yield* listedEfforts(target, models));
+        : yield* ollamaEfforts(
+            root,
+            headers,
+            models.map(({ id }) => id),
+          ).pipe(Effect.catch(undefinedWhenRefused));
+    if (ollama) return ollama;
+    const unsaved = models.filter((model) => model.reasoningEfforts === undefined).map(({ id }) => id);
+    const listed =
+      unsaved.length > 0 ? yield* listedEfforts(target, unsaved).pipe(Effect.catch(undefinedWhenRefused)) : null;
+    if (listed) return { efforts: listed, replacesSaved: false };
+    return ollama === null ? NOT_OLLAMA : null;
   }).pipe(
     Effect.catch((unknown) => Effect.succeed(unknown.unreachable ? UNREACHABLE : null)),
     Effect.timeoutOrElse({ duration: REASONING_PROBE_TIMEOUT_MS, orElse: () => Effect.succeed(UNREACHABLE) }),
@@ -123,46 +100,74 @@ const probeEndpointEfforts: ReasoningProbe = Effect.fn("ModelReasoningProbe.prob
 
 export interface ModelReasoningSupport {
   configs(): readonly CustomProviderConfig[];
-  refresh(): Effect.Effect<{ changed: boolean; unreachable: boolean }>;
+  refresh(): Effect.Effect<{ changed: readonly CustomProviderHarness[]; unreachable: boolean }>;
 }
 
-export function createModelReasoningSupport(
-  source: () => readonly CustomProviderConfig[],
-  probe: ReasoningProbe = probeEndpointEfforts,
-): ModelReasoningSupport {
-  let known = new Map<string, EndpointEfforts>();
+const harnessOf = (provider: CustomProviderConfig) => provider.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS;
+
+function modelsToAsk(provider: CustomProviderConfig): readonly CustomProviderModel[] {
+  return provider.models.filter(({ reasoningEfforts }) =>
+    reasoningEfforts === undefined ? harnessOf(provider) === "opencode" : reasoningEfforts.length > 0,
+  );
+}
+
+function withAnswer(provider: CustomProviderConfig, answer: EndpointAnswer): CustomProviderConfig {
+  const { efforts, replacesSaved } = answer;
+  return {
+    ...provider,
+    endpointEfforts: efforts,
+    models: replacesSaved
+      ? provider.models.map((model) => {
+          const reasoningEfforts = model.reasoningEfforts && efforts.get(model.id);
+          return reasoningEfforts ? { ...model, reasoningEfforts: [...reasoningEfforts] } : model;
+        })
+      : provider.models,
+  };
+}
+
+export function createModelReasoningSupport(source: () => readonly CustomProviderConfig[]): ModelReasoningSupport {
+  let known = new Map<string, EndpointAnswer>();
   let latest = 0;
   const key = (provider: CustomProviderConfig) => `${provider.id}\n${provider.baseUrl}`;
-  const comparable = (efforts: ReadonlyMap<string, EndpointEfforts>) =>
-    JSON.stringify([...efforts].map(([id, models]) => [id, [...models].sort()]).sort());
+  const comparable = ({ efforts, replacesSaved } = NO_ANSWER) => JSON.stringify([replacesSaved, [...efforts].sort()]);
   return {
     configs: () =>
       source().map((provider) => {
-        const endpointEfforts = known.get(key(provider));
-        return endpointEfforts ? { ...provider, endpointEfforts } : provider;
+        const answer = known.get(key(provider));
+        return answer ? withAnswer(provider, answer) : provider;
       }),
     refresh: Effect.fn("ModelReasoningSupport.refresh")(function* () {
       latest += 1;
       const run = latest;
       let unreachable = false;
       const answers = yield* Effect.forEach(
-        source().filter((provider) => (provider.harness ?? "opencode") === "opencode"),
+        source(),
         (provider) => {
-          const models = provider.models.filter((model) => model.reasoningEfforts === undefined).map(({ id }) => id);
-          const answer = models.length > 0 ? probe(provider, models) : Effect.succeed(NO_EFFORTS);
-          return answer.pipe(
-            Effect.map((efforts) => {
-              if (efforts === UNREACHABLE) unreachable = true;
-              const answered = efforts === UNREACHABLE || efforts === null ? known.get(key(provider)) : efforts;
-              return [key(provider), answered ?? NO_EFFORTS] as const;
+          const models = modelsToAsk(provider);
+          const asked = models.length > 0 ? probeEndpointEfforts(provider, models) : Effect.succeed(NO_ANSWER);
+          return asked.pipe(
+            Effect.map((answer) => {
+              if (answer === UNREACHABLE) unreachable = true;
+              const before = known.get(key(provider)) ?? NO_ANSWER;
+              const kept = answer === NOT_OLLAMA && before.replacesSaved ? NO_ANSWER : before;
+              const answered = answer === null || typeof answer === "string" ? kept : answer;
+              return { key: key(provider), harness: harnessOf(provider), answer: answered };
             }),
           );
         },
         { concurrency: "unbounded" },
       );
-      if (run !== latest) return { changed: false, unreachable: false };
-      const next = new Map(answers.filter(([, efforts]) => efforts.size > 0));
-      const changed = comparable(next) !== comparable(known);
+      if (run !== latest) return { changed: [], unreachable: false };
+      const next = new Map(
+        answers.filter(({ answer }) => answer.efforts.size > 0).map((item) => [item.key, item.answer] as const),
+      );
+      const changed = [
+        ...new Set(
+          answers
+            .filter((item) => comparable(next.get(item.key)) !== comparable(known.get(item.key)))
+            .map(({ harness }) => harness),
+        ),
+      ];
       known = next;
       return { changed, unreachable };
     }),

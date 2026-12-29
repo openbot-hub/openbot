@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { compareReleases, isVersion } from "@openbot/contracts/cli-version";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Option, Schema } from "effect";
+import { isSecretHeader } from "./opencode-config";
 import { openCodeDatabasePath, readOpenCodeDatabase } from "./opencode-usage";
 
 const logger = createOpenBotLogger("opencode-agent-defaults");
@@ -146,14 +147,14 @@ function collectRules(config: PermissionRules, rules: { tools: string[]; skills:
 
 const warnedFiles = new Set<string>();
 
-function globalConfigFolders(env: NodeJS.ProcessEnv, home: string): string[] {
-  const folders = [join(env.XDG_CONFIG_HOME?.trim() || join(home, ".config"), "opencode")];
+function globalConfigFolders(env: NodeJS.ProcessEnv): string[] {
+  const folders = [join(env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config"), "opencode")];
   const configDirectory = env.OPENCODE_CONFIG_DIR?.trim();
   if (configDirectory && !folders.includes(configDirectory)) folders.push(configDirectory);
   return folders;
 }
 
-function readUserRules(env: NodeJS.ProcessEnv, home: string): UserRules | null {
+function readUserRules(env: NodeJS.ProcessEnv): UserRules | null {
   const rules: {
     tools: string[];
     skills: string[];
@@ -167,7 +168,7 @@ function readUserRules(env: NodeJS.ProcessEnv, home: string): UserRules | null {
     allTools: false,
     setsIdleFolderUnload: false,
   };
-  for (const folder of globalConfigFolders(env, home)) {
+  for (const folder of globalConfigFolders(env)) {
     for (const name of GLOBAL_CONFIG_FILES) {
       const file = join(folder, name);
       let text: string;
@@ -218,10 +219,10 @@ function configHasMediaSetup(text: string, paysForMedia: (provider: string) => b
   );
 }
 
-export function openCodeUserConfigFiles(env: NodeJS.ProcessEnv, home = homedir()): string[] {
+export function openCodeUserConfigFiles(env: NodeJS.ProcessEnv): string[] {
   const userFile = env.OPENCODE_CONFIG?.trim();
   return [
-    ...globalConfigFolders(env, home).flatMap((folder) => GLOBAL_CONFIG_FILES.map((name) => join(folder, name))),
+    ...globalConfigFolders(env).flatMap((folder) => GLOBAL_CONFIG_FILES.map((name) => join(folder, name))),
     ...(userFile ? [userFile] : []),
   ];
 }
@@ -229,9 +230,8 @@ export function openCodeUserConfigFiles(env: NodeJS.ProcessEnv, home = homedir()
 export function openCodeUserConfigHasMediaSetup(
   env: NodeJS.ProcessEnv,
   paysForMedia: (provider: string) => boolean,
-  home = homedir(),
 ): boolean {
-  return openCodeUserConfigFiles(env, home).some((file) => {
+  return openCodeUserConfigFiles(env).some((file) => {
     const text = readTextOrNull(file);
     return text !== null && configHasMediaSetup(text, paysForMedia);
   });
@@ -263,6 +263,132 @@ export function openCodeUserConfigSetsModel(env: NodeJS.ProcessEnv, modelId: str
   });
 }
 
+const JsonFields = Schema.Record(Schema.String, Schema.Json);
+
+const decodeJsonFields = Schema.decodeUnknownOption(JsonFields);
+
+const decodeUserProviderEntries = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({ provider: Schema.optional(JsonFields), providers: Schema.optional(JsonFields) }),
+  ),
+);
+
+const PROVIDER_KEY_FIELDS: ReadonlySet<string> = new Set(["apiKey", "authToken", "accessToken", "gatewayApiKey"]);
+
+const SECRET_FIELD = /key|token|secret|password|credential/iu;
+
+const CONFIG_REFERENCE = /\{(env|file):([^}]+)\}/gu;
+
+interface ConfigSource {
+  readonly folder: string;
+  readonly env: NodeJS.ProcessEnv;
+}
+
+function referencedFileText(path: string, source: ConfigSource): string | undefined {
+  const file = path.startsWith("~/") ? join(homedir(), path.slice(2)) : resolve(source.folder, path);
+  return readTextOrNull(file)?.trim();
+}
+
+const AUTH_SCHEME = /^(?:bearer|basic|token|key|api-?key)\s+/iu;
+
+function resolvedKeySecrets(raw: string, source: ConfigSource): string[] {
+  const parts: string[] = [];
+  const resolved = raw
+    .replace(CONFIG_REFERENCE, (_reference, kind: string, target: string) => {
+      const value = kind === "env" ? source.env[target.trim()]?.trim() : referencedFileText(target.trim(), source);
+      if (value) parts.push(value);
+      return value ?? "";
+    })
+    .trim();
+  return resolved ? [resolved, ...parts, resolved.replace(AUTH_SCHEME, "")] : [];
+}
+
+interface UserConfigSecrets {
+  readonly providersWithKey: Set<string>;
+  readonly values: string[];
+}
+
+function jsonFields(value: Schema.Json | undefined): readonly (readonly [string, Schema.Json])[] {
+  return Object.entries(Option.getOrElse(decodeJsonFields(value), () => ({})));
+}
+
+function fieldSecrets(raw: Schema.Json, source: ConfigSource): string[] {
+  return typeof raw === "string" ? resolvedKeySecrets(raw, source) : [];
+}
+
+function headerSecrets(headers: Schema.Json | undefined, source: ConfigSource): string[] {
+  return jsonFields(headers).flatMap(([name, raw]) => {
+    const values = fieldSecrets(raw, source);
+    return values[0] !== undefined && isSecretHeader({ name, value: values[0] }) ? values : [];
+  });
+}
+
+function collectConfigSecrets(text: string, source: ConfigSource, secrets: UserConfigSecrets): void {
+  const config = decodeUserProviderEntries(stripJsonc(text));
+  if (Option.isNone(config)) return;
+  const collect = (id: string, access: Schema.Json | undefined, headers: Schema.Json | undefined) => {
+    for (const [name, raw] of jsonFields(access)) {
+      const values = SECRET_FIELD.test(name) ? fieldSecrets(raw, source) : [];
+      if (values.length > 0 && PROVIDER_KEY_FIELDS.has(name)) secrets.providersWithKey.add(id);
+      secrets.values.push(...values, ...(name === "headers" ? headerSecrets(raw, source) : []));
+    }
+    secrets.values.push(...headerSecrets(headers, source));
+  };
+  for (const [id, entry] of Object.entries(config.value.provider ?? {}))
+    collect(id, Object.fromEntries(jsonFields(entry)).options, undefined);
+  for (const [id, entry] of Object.entries(config.value.providers ?? {})) {
+    const { settings, headers } = Object.fromEntries(jsonFields(entry));
+    collect(id, settings, headers);
+  }
+}
+
+const PROJECT_CONFIG_FILES = [
+  "opencode.json",
+  "opencode.jsonc",
+  join(".opencode", "opencode.json"),
+  join(".opencode", "opencode.jsonc"),
+] as const;
+
+function projectConfigFiles(cwd: string): string[] {
+  const files: string[] = [];
+  let folder = resolve(cwd);
+  for (;;) {
+    files.push(...PROJECT_CONFIG_FILES.map((name) => join(folder, name)));
+    const parent = dirname(folder);
+    if (parent === folder || existsSync(join(folder, ".git"))) return files;
+    folder = parent;
+  }
+}
+
+export function openCodeUserConfigSecrets(
+  env: NodeJS.ProcessEnv,
+  cwd: string,
+): { readonly providersWithKey: ReadonlySet<string>; readonly values: readonly string[] } {
+  const secrets: UserConfigSecrets = { providersWithKey: new Set(), values: [] };
+  for (const file of [...openCodeUserConfigFiles(env), ...projectConfigFiles(cwd)]) {
+    const text = readTextOrNull(file);
+    if (text !== null) collectConfigSecrets(text, { folder: dirname(file), env }, secrets);
+  }
+  return secrets;
+}
+
+const KEY_VARIABLE = /(?:_API_KEY|_TOKEN)$/u;
+
+export function openCodeKeyVariableValues(env: NodeJS.ProcessEnv): string[] {
+  return Object.entries(env).flatMap(([name, value]) =>
+    KEY_VARIABLE.test(name.toUpperCase()) && value?.trim() ? [value.trim()] : [],
+  );
+}
+
+const SHORTEST_MASKED_SECRET = 4;
+
+export function withoutSecretValues(text: string, secrets: readonly string[]): string {
+  return [...new Set(secrets)]
+    .filter((secret) => secret.length >= SHORTEST_MASKED_SECRET)
+    .sort((left, right) => right.length - left.length)
+    .reduce((masked, secret) => masked.split(secret).join("[redacted]"), text);
+}
+
 const OPENCODE_SECOND_MAJOR_CONFIG_FILES = ["opencode.json", "opencode.jsonc"] as const;
 
 const UserExperimental = Schema.Struct({ experimental: Schema.optional(Schema.JsonObject) });
@@ -277,15 +403,15 @@ function latestExperimental(files: readonly string[]): Schema.JsonObject {
   }, {});
 }
 
-function globalExperimentalFiles(env: NodeJS.ProcessEnv, home: string): string[] {
+function globalExperimentalFiles(env: NodeJS.ProcessEnv): string[] {
   const folder =
-    env.OPENCODE_CONFIG_DIR?.trim() || join(env.XDG_CONFIG_HOME?.trim() || join(home, ".config"), "opencode");
+    env.OPENCODE_CONFIG_DIR?.trim() || join(env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config"), "opencode");
   return OPENCODE_SECOND_MAJOR_CONFIG_FILES.map((name) => join(folder, name));
 }
 
-export function openCodeUserExperimental(env: NodeJS.ProcessEnv, home = homedir()): Schema.JsonObject {
+export function openCodeUserExperimental(env: NodeJS.ProcessEnv): Schema.JsonObject {
   const userFile = env.OPENCODE_CONFIG?.trim();
-  return latestExperimental([...globalExperimentalFiles(env, home), ...(userFile ? [userFile] : [])]);
+  return latestExperimental([...globalExperimentalFiles(env), ...(userFile ? [userFile] : [])]);
 }
 
 function readTextOrNull(file: string): string | null {
@@ -305,8 +431,8 @@ export function writeWhenChanged(folder: string, name: string, content: string):
   renameSync(temporary, file);
 }
 
-function hasWebSearchAnswer(env: NodeJS.ProcessEnv, home: string): boolean | null {
-  const path = openCodeDatabasePath(env, home);
+function hasWebSearchAnswer(env: NodeJS.ProcessEnv): boolean | null {
+  const path = openCodeDatabasePath(env);
   if (!path || !existsSync(path)) return false;
   try {
     return readOpenCodeDatabase(path, (database) => {
@@ -363,12 +489,11 @@ export function openCodeAgentDefaultsEnv(
   env: NodeJS.ProcessEnv,
   cliVersion: string,
   approvals: "provider-asks" | "confined",
-  home = homedir(),
 ): Record<string, string> {
   if (!stateDirectory || env.OPENCODE_CONFIG?.trim()) return {};
-  const rules = readUserRules(env, home);
+  const rules = readUserRules(env);
   const secondMajor = Number.parseInt(cliVersion, 10) >= 2;
-  const webSearch = secondMajor && rules?.webSearch === false && hasWebSearchAnswer(env, home) === false;
+  const webSearch = secondMajor && rules?.webSearch === false && hasWebSearchAnswer(env) === false;
   const asksBeforeChanges = secondMajor && approvals === "provider-asks";
   const unloadsIdleFolders =
     rules?.setsIdleFolderUnload === false &&
@@ -382,7 +507,7 @@ export function openCodeAgentDefaultsEnv(
           experimental: {
             todo: true,
             ...(unloadsIdleFolders ? OPENCODE_IDLE_FOLDER_UNLOAD : {}),
-            ...latestExperimental(globalExperimentalFiles(env, home)),
+            ...latestExperimental(globalExperimentalFiles(env)),
           },
         }
       : ruleLayer;

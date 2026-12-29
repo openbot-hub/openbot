@@ -16,6 +16,7 @@ import {
   BROWSER_HTTP_SIGN_IN_CAPABILITY,
   BROWSER_HTTP_SIGN_IN_ROUTES,
   decodeBrowserHttpSignInSnapshot,
+  remoteHttpSignInAnswer,
 } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
 import {
   BROWSER_PAGE_STATE_CAPABILITY,
@@ -87,6 +88,7 @@ import {
   parseBrowserWindowAction,
   parseBrowserWindowModel,
   parseHttpSignInAnswer,
+  parseLiveViewStart,
   parseLocalSignIn,
   parseLocalSignInFinish,
   parseVisibility,
@@ -349,7 +351,7 @@ export function browserIpcHandlers({
       ),
       close: payloadHandler(stringPayload("tabId"), (tabId) =>
         routeToServer(remoteServers.activeServerId, {
-          local: () => runCauseEffect(browser.close(tabId)),
+          local: () => runCauseEffect(browser.close(tabId, "person")),
           remote: (serverId) =>
             runCauseEffect(
               remoteServers.request(serverId, TEAM_API_ROUTES.browser.close, decodeVoid, {
@@ -413,7 +415,7 @@ export function browserIpcHandlers({
             await runCauseEffect(
               remoteServers.request(serverId, BROWSER_HTTP_SIGN_IN_ROUTES.answer, decodeBrowserHttpSignInSnapshot, {
                 method: "POST",
-                body: answer,
+                body: remoteHttpSignInAnswer(answer),
               }),
             );
           },
@@ -459,6 +461,14 @@ export function browserIpcHandlers({
               throw new Error(sourceText("error.backend.browserSignInUnsupported"));
             return runCauseEffect(localSignIn.open({ serverId, tabId }, url));
           },
+        }),
+      ),
+      restartLocalSignIn: payloadHandler(stringPayload("tabId"), (tabId) =>
+        routeToServer(remoteServers.activeServerId, {
+          local: () => {
+            throw new Error(sourceText("error.backend.browserSignInUnsupported"));
+          },
+          remote: (serverId) => runCauseEffect(localSignIn.restart({ serverId, tabId })),
         }),
       ),
       finishLocalSignIn: payloadHandler(parseLocalSignInFinish, async ({ send }) => {
@@ -566,9 +576,9 @@ export function browserIpcHandlers({
       setVisible: payloadHandler(parseVisibility, async (parsed) => {
         if (remoteServers.activeServerId === LOCAL_SERVER_ID) await runCauseEffect(browser.setVisible(parsed));
       }),
-      startLiveView: eventPayloadHandler(stringPayload("tabId"), (event, tabId) => {
+      startLiveView: eventPayloadHandler(parseLiveViewStart, (event, { tabId, viewport }) => {
         watchLiveViewOwner(event.sender);
-        return runCauseEffect(browserView.start(tabId, event.sender.id));
+        return runCauseEffect(browserView.start(tabId, event.sender.id, viewport));
       }),
       sendLiveViewFiles: eventPayloadHandler(parseBrowserLiveViewFiles, (event, input) =>
         runCauseEffect(browserView.sendFiles(event.sender.id, input)),

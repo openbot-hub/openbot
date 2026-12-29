@@ -81,6 +81,8 @@ export const messages = {
   "error.backend.browserHttpSignInUnsupported": "Deze externe host kan geen login voor een site overnemen.",
   "error.backend.browserElementNotesUnavailable":
     "Notities bij pagina-elementen zijn niet beschikbaar op dit tabblad of deze host.",
+  "error.backend.browserElementNotesLimit":
+    "Dit tabblad kan maximaal {limit} notities hebben. Verstuur of verwijder notities om er meer toe te voegen.",
   "error.backend.sharedDataLocalOnly": "Gedeelde gegevens worden beheerd op de computer waarop deze agents draaien.",
   "error.backend.browserUrlProtocol": "Alleen HTTP(S)-URL’s zijn toegestaan in de browser.",
   "error.backend.sunshineNotReady": "Sunshine is niet klaar geworden.",
@@ -102,6 +104,10 @@ export const messages = {
     "Het comprimeren van deze chat duurde te lang, dus OpenBot heeft het gestopt. De chat is niet gewijzigd. Wachtende berichten gaan nu naar de agent.",
   "error.backend.providerModelAtCapacity":
     "Het model zit aan zijn capaciteit. De provider probeert het over een paar minuten opnieuw. Stop de beurt en kies een ander model om nu door te gaan.",
+  "error.backend.providerModelRerouted":
+    "OpenAI antwoordde met {toModel} in plaats van {fromModel}. De instellingen van je agent zijn niet gewijzigd.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI antwoordde met {toModel} in plaats van {fromModel}, omdat het dit account heeft gemarkeerd voor mogelijk risicovolle cyberactiviteit. Verifieer het account bij OpenAI om het gekozen model weer te gebruiken.",
   "error.backend.providerRetrying":
     "De provider kon dit verzoek {attempts} keer niet uitvoeren en probeert het opnieuw. Als de agent niet verdergaat, stop dan de beurt.",
   "error.backend.providerRetryingNetwork":
@@ -117,6 +123,7 @@ export const messages = {
   "error.backend.providerRetryingLargeContext":
     "De provider kon dit verzoek {attempts} keer niet uitvoeren en probeert het opnieuw. Deze chat gebruikt {percent}% van het contextvenster van het model. Als de agent niet verdergaat, stop dan de beurt: OpenBot comprimeert de chat dan voor het volgende bericht.",
   "error.backend.sharedDataUnavailable": "Gedeelde gegevens zijn niet beschikbaar.",
+  "error.backend.sharedTableMissing": "Deze tabel bestaat niet meer.",
   "error.backend.shuttingDown": "OpenBot wordt afgesloten.",
   "error.backend.channelUnconfirmedStart":
     "Het kanaal heeft een start van een opdracht die niet is bevestigd. Controleer het resultaat voordat je het verwijdert.",
@@ -136,6 +143,12 @@ export const messages = {
     "Geen lid van dit kanaal kan op verzoek comprimeren. Leden die het ondersteunen, comprimeren hun context automatisch als die bijna vol is.",
   "error.backend.channelCompactProviderUnavailable":
     "De aanbieder van de kanaalleden werkt nu niet. Vernieuw de aanbieders en comprimeer het kanaal daarna opnieuw.",
+  "error.backend.channelCompactSessionUnavailable":
+    "De leden konden hun kanaalgesprek niet openen om het te comprimeren. Stuur een bericht in het kanaal en comprimeer het daarna opnieuw.",
+  "error.backend.channelCompactStartFailed":
+    "De aanbieder van de kanaalleden is niet met comprimeren begonnen. Comprimeer het kanaal later opnieuw of begin een nieuw gesprek.",
+  "error.backend.channelMemberCompactNotStarted":
+    "Deze agent kon zijn kanaalgesprek niet comprimeren. De andere leden van het kanaal hebben het hunne gecomprimeerd. Comprimeer het kanaal later opnieuw.",
   "error.backend.channelArchived": "Herstel dit kanaal voordat je berichten stuurt of taken wijzigt.",
   "error.backend.channelArchiveRunning": "Stop het lopende werk in dit kanaal en verwijder het daarna.",
   "error.backend.channelReferenceUnavailable": "Het genoemde kanaalbericht is niet beschikbaar.",
@@ -152,6 +165,8 @@ export const messages = {
   "error.backend.channelTaskStopped": "Gestopt. Ga verder of wijs deze taak opnieuw toe.",
   "error.backend.channelSteerUnconfirmed":
     "De agent heeft niet bevestigd dat hij je nieuwe bericht heeft ontvangen. Bekijk zijn laatste antwoord en ga dan verder of wijs deze taak opnieuw toe.",
+  "error.backend.channelTaskUnconfirmed":
+    "De vorige uitvoering heeft geen bevestigd resultaat. Controleer het werk voordat je verdergaat.",
   "error.backend.channelRoutingUnreadable": "De leider kon dit bericht niet toewijzen. Wijs het toe aan een lid.",
   "error.backend.channelRoutingFailed": "Routering is mislukt. Kies een lid of probeer het opnieuw.",
   "error.backend.channelLeadTimedOut": "De kanaalleider reageerde niet op tijd. Kies een lid of probeer het opnieuw.",
@@ -207,6 +222,8 @@ export const messages = {
   "error.backend.routineRunGone": "Deze routine-uitvoering bestaat niet meer.",
   "error.backend.routineProviderFailures":
     "Verzoeken aan de aanbieder zijn mislukt bij de laatste drie geplande uitvoeringen van ‘{name}’. Het schema is nog actief. Controleer de uitvoeringsgeschiedenis en het model van de agent.",
+  "error.backend.routineProviderFailuresSlowed":
+    "Verzoeken aan de aanbieder zijn mislukt bij de laatste drie geplande uitvoeringen van ‘{name}’. OpenBot voert deze minder vaak uit tot een uitvoering lukt. Controleer de uitvoeringsgeschiedenis en het model van de agent.",
   "error.backend.routineRunFailedNoReason":
     "De run is gestopt met een fout, maar zonder reden. Open de run om te zien wat de agent deed.",
   "error.backend.routineRunNotStarted": "OpenBot kon de map van de agent niet openen, dus deze run is niet gestart.",
@@ -330,6 +347,10 @@ export const messages = {
     "Deze agent heeft al {count} open wachtpunten. Sluit een wachtpunt met openbot.close_wait voordat je een nieuw opent.",
   "error.backend.agentWaitGone":
     "Dit wachtpunt is niet open. De agent heeft het gesloten, of iemand heeft het geannuleerd.",
+  "error.backend.agentWaitOtherAgent":
+    "Dit wachtpunt is open, maar het hoort bij een andere agent. Roep openbot.close_wait opnieuw aan met agentId {agentId} om het te sluiten.",
+  "error.backend.agentWaitUnknown":
+    "Geen open wachtpunt heeft deze id. Het wachtpunt is al gesloten, of de id is onjuist. Het resultaat bevat de open wachtpunten.",
   "error.backend.agentWaitNoRequest":
     "Een wachtpunt heeft een bericht nodig om verder te gaan. Deze beurt heeft geen bericht.",
   "error.backend.agentWaitOwnChatOnly":
@@ -374,6 +395,12 @@ export const messages = {
     "Meld je eerst aan bij je OpenBot-account. OpenBot heeft het nodig om een Google-aanmelding te voltooien.",
   "error.backend.googleSignInUnavailable":
     "OpenBot kon de Google-aanmelding niet voltooien. Probeer het later opnieuw.",
+  "error.backend.googleSignInHostRemoved":
+    "Deze OpenBot is uit je account verwijderd, dus hij kan geen Google-aanmelding voltooien. Verbind hem opnieuw om door te gaan.",
+  "error.backend.googleSignInOtherAccount":
+    "Deze OpenBot hoort bij een ander OpenBot-account. Meld je aan met dat account om Google-apps te verbinden.",
+  "error.backend.googleSignInServerDeleted":
+    "De lokale server op deze computer is verwijderd, dus hij kan geen Google-aanmelding voltooien. Herstel de server om door te gaan.",
   "error.backend.googleMcpDailyLimit":
     "{service} heeft de OpenBot-limiet van vandaag voor dit Google-account bereikt. Morgen werkt het weer.",
   "error.backend.googleMcpLimited":
@@ -399,6 +426,8 @@ export const messages = {
     "OpenBot kan Paper niet vinden. Installeer Paper Desktop op de computer waarop OpenBot draait. Start Paper Desktop, open een bestand en maak opnieuw verbinding. Of verbind de app Paper Cloud, die zonder Paper Desktop werkt.",
   "error.backend.mcpProviderLimit":
     "Deze agent kan maar een beperkt aantal MCP-servers gebruiken. Zet een MCP-server uit die de agent niet nodig heeft om deze server te gebruiken.",
+  "error.backend.mcpWorkingDirectoryConfined":
+    "Een agent met Alleen werkruimte kan geen MCP-server in een werkmap starten. Maak de werkmap van de server leeg, of kies Volledige toegang in de instellingen van de agent.",
   "error.backend.mcpRegistrationRefused":
     "De inlogserver accepteert OpenBot nog niet als app. Dit ligt niet aan je account. Gebruik een andere manier om te verbinden, zoals een lokale MCP-server.",
   "error.backend.mcpRegistrationUnavailable":
@@ -421,12 +450,16 @@ export const messages = {
     "Deze server meldt alleen aan op {url}. Wijzig de URL in dit adres en meld je daarna opnieuw aan.",
   "error.backend.mcpSignInCancelled": "Het inloggen is geannuleerd.",
   "error.backend.mcpSignInTimedOut": "Het inloggen is niet afgerond in de browser.",
+  "error.backend.mcpSignInReturnTaken":
+    "Een ander programma op deze computer blokkeert de terugweg vanaf de inlogpagina. Sluit andere kopieën van OpenBot, start OpenBot opnieuw en log dan opnieuw in. Je kunt ook inloggen via de OpenBot-app op je telefoon of via openbot.run/app.",
   "error.backend.mcpSignInRefused": "De inlogpagina weigerde de toegang. Log opnieuw in.",
   "error.backend.mcpSignInResponseTimedOut": "Het antwoord op het inloggen kwam niet op tijd.",
   "error.backend.mcpSignInMetadataUnreadable":
     "OpenBot kon de inloggegevens van deze server niet lezen. Controleer het serveradres en probeer het opnieuw.",
   "error.backend.mcpSignInAnswerUnreadable":
     "De inlogserver stuurde een antwoord dat OpenBot niet kan lezen. Als de dienst je een API-sleutel of token geeft, voeg die dan toe aan de instellingen van deze server en test de verbinding opnieuw.",
+  "error.backend.mcpSignInMetadataInvalid":
+    "Deze server stuurde inloginformatie die OpenBot niet kan gebruiken. Misschien kent de server zijn eigen adres niet: stel in de app die de server uitvoert de URL in en log opnieuw in. Of, als de dienst je een API-sleutel of token geeft, voeg die dan toe bij Headers en test de verbinding opnieuw.",
   "error.backend.mcpServerExited":
     "De server is gestopt voordat hij antwoordde. Voer de opdracht uit in een terminal om de fout te zien.",
   "error.backend.mcpServerExitedWithOutput": "De server is gestopt voordat hij antwoordde. Hij schreef: {detail}",
@@ -436,6 +469,8 @@ export const messages = {
     "De server is gestopt met afsluitcode {code} voordat hij antwoordde en schreef geen fouttekst. OpenBot start hem met minder omgevingsvariabelen dan een terminal, en niet in de map van de terminal. Als hij een variabele nodig heeft, zoals een API-sleutel, voeg de naam dan toe onder Omgevingsvariabelen doorgeven: de server krijgt de waarde dan van de computer waarop OpenBot draait. Als hij bestanden uit een map leest, stel Werkmap dan in op die map: dan krijgen alleen Claude- en Codex-agents deze server.",
   "error.backend.mcpServerDownloadFailed":
     "De server is niet gestart, omdat de download is mislukt. Controleer de internetverbinding en probeer het opnieuw.",
+  "error.backend.mcpServerCaFileUnusable":
+    "De server is niet gestart, omdat het certificaatbestand {path} ontbreekt of ongeldig is. Corrigeer of verwijder de regel cafile in het bestand .npmrc of .bunfig.toml in de thuismap van de computer waarop OpenBot draait, en probeer het opnieuw.",
   "error.backend.mcpServerFailedToStart": "De server is niet gestart: {reason}",
   "error.backend.mcpServerProgramMissing":
     "OpenBot kon de MCP-server {name} niet starten, omdat het programma ervan niet is geïnstalleerd op de computer waarop OpenBot draait. Installeer de app die {name} levert op die computer, of zet {name} uit in Marktplaats, Apps.",
@@ -443,6 +478,8 @@ export const messages = {
     "{provider} kan de MCP-server {name} niet gebruiken omdat de toolnaam {tool} niet is toegestaan. Andere providers kunnen {name} blijven gebruiken.",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} kan de MCP-server {name} niet gebruiken, omdat de tool {tool} een invoerformaat heeft dat {provider} niet ondersteunt. {provider}-agenten werken zonder {name}. Agenten met andere providers kunnen hem nog gebruiken.",
+  "error.backend.mcpServerToolsLeftOut":
+    "{provider} accepteert deze tools van de MCP-server {name} niet: {tools}. De andere tools van {name} werken. Agenten met andere providers kunnen alle tools ervan gebruiken.",
   "error.backend.mcpServerToolCheckPending":
     "{provider}-agenten gebruiken de MCP-server {name} niet in deze chat, omdat {name} zijn toollijst niet op tijd heeft gestuurd. Een latere chat kan {name} gebruiken zodra OpenBot de tools heeft gecontroleerd.",
   "error.backend.mcpServerStartAbandoned":
@@ -460,12 +497,28 @@ export const messages = {
     "{provider} kon de MCP-server {name} niet starten. Open {name} in Marktplaats, Apps, en kies Verbinding testen om de oorzaak te zien.",
   "error.backend.mcpServerFailedInProvider":
     "{provider} kon de MCP-server {name} niet starten. De tools ervan zijn niet beschikbaar voor {provider}. {provider} start de server zelf, dus de verbindingstest in OpenBot kan slagen. Begin een nieuwe chat om het opnieuw te proberen.",
+  "error.backend.mcpServerRateLimitedInProvider":
+    "{provider} kon de MCP-server {name} niet starten, omdat de server te veel verzoeken kreeg. Wacht een paar minuten en begin dan een nieuwe chat om het opnieuw te proberen.",
   "error.backend.mcpServerTimedOutInProvider":
     "{provider} kon de MCP-server {name} niet starten, omdat de server niet op tijd antwoordde. Begin een nieuwe chat om het opnieuw te proberen.",
   "error.backend.mcpServerUnavailableInProvider":
     "{provider} kon de MCP-server {name} niet starten, omdat de server nu niet beschikbaar is. Wacht een paar minuten en begin dan een nieuwe chat om het opnieuw te proberen.",
   "error.backend.mcpServerUnreachableInProvider":
     "{provider} kon de MCP-server {name} niet bereiken. Open {name} in Marktplaats, Apps, en controleer of het adres klopt en of de server draait. Begin daarna een nieuwe chat om het opnieuw te proberen.",
+  "error.backend.mcpServerNoToolListInProvider":
+    "{provider} heeft de MCP-server {name} bereikt, maar kreeg geen bruikbare lijst met tools. Controleer of de app die de server draait open, klaar en bijgewerkt is. Wacht een minuut en stuur dan een nieuw bericht.",
+  "error.backend.mcpServerProgramNotFoundForProvider":
+    "{provider} kon de MCP-server {name} niet starten, omdat OpenBot het programma ervan niet heeft gevonden. Start een nieuwe chat om het opnieuw te proberen. Start hij nog steeds niet, open dan {name} in Marktplaats, Apps, kies Bewerken en controleer de opdracht.",
+  "error.backend.mcpServerNameConflictForProvider":
+    "{provider} kan de MCP-server {name} niet gebruiken, omdat een andere MCP-server voor {provider} dezelfde naam heeft. Open {name} in Marktplaats, Apps, kies Bewerken en geef hem een andere naam.",
+  "error.backend.mcpServerWorkingDirectoryForProvider":
+    "{provider} kan de MCP-server {name} niet starten, omdat {provider} geen server in een werkmap kan starten. Agenten met andere providers kunnen {name} nog gebruiken.",
+  "error.backend.mcpServerWorkingDirectoryConfinedForProvider":
+    "{provider} kon de MCP-server {name} niet starten, omdat een agent met Alleen werkruimte geen MCP-server in een werkmap kan starten. Maak de werkmap van {name} leeg, of kies Volledige toegang in de instellingen van de agent.",
+  "error.backend.mcpServerOverLimitForProvider":
+    "{provider}-agenten krijgen de MCP-server {name} niet, omdat ze maar een beperkt aantal MCP-servers kunnen gebruiken. Zet een MCP-server uit die de agenten niet nodig hebben om {name} te gebruiken.",
+  "error.backend.mcpServerConnectionForProvider":
+    "{provider} kon de MCP-server {name} niet gebruiken, omdat OpenBot de verbinding niet kon voorbereiden. Start OpenBot opnieuw en probeer het nog eens.",
   "error.backend.githubToolsNotStarted":
     "{provider} kon de GitHub-tools niet ophalen, omdat GitHub niet antwoordde. Open GitHub in Marktplaats, Apps, en verbind het opnieuw als daarom wordt gevraagd. Begin daarna een nieuwe chat om het opnieuw te proberen.",
   "error.backend.computerUseNotStarted":
@@ -485,8 +538,12 @@ export const messages = {
     "Er reageert geen server op {address} op deze computer. Start de server, of zet hem aan in de app die hem draait, en probeer het opnieuw.",
   "error.backend.mcpServerBlocked":
     "Deze computer heeft de verbinding met de server geblokkeerd. Controleer je firewall of beveiligingssoftware en probeer het opnieuw.",
+  "error.backend.mcpServerCookieCheck":
+    "Deze server vraagt om een browsercontrole die een cookie plaatst. OpenBot kan die cookie niet bewaren en kan daarom geen verbinding maken. Vraag de eigenaar van de server om deze controle voor dit adres uit te zetten, of gebruik een ander adres.",
   "error.backend.mcpServerIncompatible":
     "Er reageerde iets op dit adres, maar niet als MCP-server via Streamable HTTP. Controleer de URL en werk de app bij die de server draait.",
+  "error.backend.mcpServerNoToolList":
+    "De server reageerde, maar gaf geen lijst met tools die OpenBot kan gebruiken. Controleer of de app die de server draait open, klaar en bijgewerkt is en test dan opnieuw.",
   "error.backend.mcpServerKeyNotAccepted":
     "De server heeft de API-sleutel niet geaccepteerd. Controleer de sleutel en probeer het opnieuw.",
   "error.backend.mcpRemoteBridge":
@@ -619,10 +676,18 @@ export const messages = {
     "De computer die dit profiel gebruikt, opent alleen openbare sites. Hij opent geen adressen in een lokaal netwerk, dus de pagina is niet geopend.",
   "error.backend.browserCertificateUntrusted":
     "Het beveiligingscertificaat van deze site wordt niet vertrouwd, dus de pagina is niet geopend.",
+  "error.backend.browserPageKeptOpen":
+    "De pagina bleef open: er zijn niet-opgeslagen wijzigingen. Sla ze op of sluit het tabblad om ze te verwijderen.",
   "error.backend.browserLowMemory":
     "Deze server heeft weinig geheugen, dus de browser kan geen tabblad meer openen. Sluit een tabblad, of wacht tot andere agents klaar zijn.",
+  "error.backend.browserLowMemoryComputer":
+    "Deze computer heeft weinig geheugen, dus de browser kan geen tabblad meer openen. Sluit een tabblad, of wacht tot andere agents klaar zijn.",
   "error.backend.browserNoMemory":
     "Deze server heeft bijna geen geheugen meer, dus de browser kan nu geen tabblad openen. Wacht tot andere agents klaar zijn en probeer het dan opnieuw.",
+  "error.backend.browserNoMemoryComputer":
+    "Deze computer heeft bijna geen geheugen meer, dus de browser kan nu geen tabblad openen. Wacht tot andere agents klaar zijn en probeer het dan opnieuw.",
+  "error.backend.browserProcessLimit":
+    "De browser kon deze pagina niet uitvoeren, waarschijnlijk omdat deze server zijn limiet van {limit} processen en threads heeft bereikt. Vraag de eigenaar van de server om die limiet te verhogen, bijvoorbeeld de proceslimiet van de container, en start OpenBot daarna opnieuw. {detail}",
   "error.backend.browserOpenFailed": "Kan {url} niet openen: {reason}",
   "error.backend.popupSecureInput":
     "Pop-ups worden geblokkeerd tijdens beveiligde invoer. Rond de beveiligde invoer af of annuleer deze, en probeer het opnieuw vanaf de pagina.",
@@ -640,12 +705,18 @@ export const messages = {
   "error.backend.authDigitsRange": "Verificatiecodes moeten 4–12 cijfers hebben.",
   "error.backend.authExpired": "Het verificatieverzoek is verlopen.",
   "error.backend.authDigitsRequired": "Voer het gevraagde aantal cijfers in.",
+  "error.backend.authCodeRequired": "Voer de volledige code in.",
   "error.backend.browserViewProtected": "De browserweergave is beveiligd tijdens de verificatie.",
   "error.backend.browserPreviewPageChanged":
     "De browserpagina is gewijzigd tijdens de voorvertoning. Probeer het opnieuw.",
   "error.backend.browserInputProtected": "Browserinvoer is beveiligd tijdens de verificatie.",
   "error.backend.browserScreenshotViewportCut":
     "De schermafbeelding kon niet de hele geëmuleerde viewport tonen, omdat de browserweergave tijdens het vastleggen van grootte veranderde. Maak de schermafbeelding opnieuw.",
+  "error.backend.browserTypingValueRefused":
+    "Het veld accepteerde de tekst niet en behield zijn waarde. Gebruik de notatie {format}.",
+  "error.backend.browserTypingReadOnly": "Het veld is alleen-lezen en behield zijn waarde.",
+  "error.backend.browserTypingValueChanged":
+    "De pagina heeft de waarde na het invoeren gewijzigd. Lees de waarde van het veld voordat je verdergaat.",
   "error.backend.mcpServerHttpCredentials":
     "De server antwoordde met {status}. Controleer de API-sleutel of andere inloggegevens.",
   "error.backend.mcpServerHttpUrl":

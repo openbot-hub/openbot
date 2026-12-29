@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.link.copy": "Link kopieren",
+  "chat.link.copyApp": "App-Link kopieren",
+  "chat.link.copied": "Link kopiert",
+  "chat.link.copyFailed": "Der Link konnte nicht kopiert werden.",
+  "chat.link.noServer": "Du bist kein Mitglied des OpenBot-Servers dieses Chats.",
+  "chat.link.noAgent": "OpenBot kann diesen Agenten nicht finden. Er wurde gelöscht oder du kannst ihn nicht sehen.",
+  "chat.link.openFailed": "Der Chat konnte nicht geöffnet werden.",
   "chat.activity.workingOnIt": "Wird bearbeitet…",
   "chat.activity.thinking": "Wird durchdacht…",
   "chat.activity.connectingDots": "Zusammenhänge werden erkannt…",
@@ -67,6 +74,7 @@ export const messages = {
   "chat.subagents.progress": "{finished} von {total}",
   "chat.subagents.progressLabel": "Fertige Subagenten",
   "chat.subagents.done": { one: "{count} fertig", other: "{count} fertig" },
+  "chat.subagents.stopped": { one: "{count} gestoppt", other: "{count} gestoppt" },
   "chat.subagents.failed": { one: "{count} fehlgeschlagen", other: "{count} fehlgeschlagen" },
   "chat.subagents.state.running": "Arbeitet",
   "chat.subagents.state.completed": "Fertig",
@@ -185,6 +193,10 @@ export const messages = {
   "chat.googleAppsStop.limitMember": "Bitte einen Owner oder Admin, es zu erhöhen, oder warte bis zum nächsten Monat.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar und Google Drive brauchen nach den {free} kostenlosen Aufrufen pro Monat Credits.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar und Google Drive brauchen nach den kostenlosen Aufrufen pro Monat Credits.",
+  "chat.googleAppsStop.search": "Eine Suche zählt als {search} Aufrufe.",
+  "chat.googleAppsStop.resets": "Neue kostenlose Aufrufe gibt es ab {date}.",
   "chat.googleAppsStop.balance": "Dieser Server hat {amount}.",
   "chat.googleAppsStop.creditsMember": "Bitte einen Owner oder Admin, Credits zu kaufen.",
   "chat.googleAppsStop.thanks": "Danke!",
@@ -202,6 +214,12 @@ export const messages = {
     "Die Arbeit an deiner Nachricht hat noch nicht begonnen. Sende sie jetzt an ein anderes Modell oder warte bis {reset}.",
   "chat.usageLimit.body":
     "Die Arbeit an deiner Nachricht hat noch nicht begonnen. Sende sie jetzt an ein anderes Modell oder warte, bis das Limit endet.",
+  "chat.usageLimit.connectBodyReset":
+    "Die Arbeit an deiner Nachricht hat noch nicht begonnen. Sie beginnt automatisch: {reset}. Um sie jetzt zu senden, melde dich bei einem anderen Anbieter an.",
+  "chat.usageLimit.connectBody":
+    "Die Arbeit an deiner Nachricht hat noch nicht begonnen. Sie beginnt automatisch, wenn das Limit endet. Um sie jetzt zu senden, melde dich bei einem anderen Anbieter an.",
+  "chat.usageLimit.connect": "Bei anderem Anbieter anmelden",
+  "chat.usageLimit.continued": "Nachricht an {model} gesendet",
   "chat.usageLimit.channelBodyReset":
     "{name} hat mit dieser Arbeit noch nicht begonnen. Wechsle {name} jetzt zu einem anderen Modell oder warte bis {reset}.",
   "chat.usageLimit.channelBody":
@@ -215,6 +233,7 @@ export const messages = {
     "Die Ersatzmodelle dieses Agenten funktionieren unter Windows und Linux nicht mit „Nur Arbeitsbereich“. Um sie zu nutzen, stelle in den Agenteneinstellungen „Zugriff“ auf „Voller Zugriff“, oder füge ein Ersatzmodell von Claude oder ChatGPT hinzu.",
   "chat.marker.marketplaceSuggestion": "Marketplace-App vorgeschlagen",
   "chat.marker.settingLink": "Einstellung gezeigt",
+  "chat.marker.usageReading": "Nutzung geprüft",
   "chat.marker.dashboardPage": "Dashboard-Seite gezeigt",
   "chat.marker.customWidgetCreated":
     "Home-Bildschirm-Widget {name} erstellt. Öffne OpenBot auf deinem Telefon, um es hinzuzufügen.",
@@ -338,6 +357,7 @@ export const messages = {
   "chat.preview.switchLabel": "Vorschau oder Code",
   "chat.preview.code": "Code",
   "chat.preview.preview": "Vorschau",
+  "chat.preview.table": "Tabelle",
   "chat.preview.expandLabel": "Erweitern",
   "chat.preview.htmlTitle": "HTML-Vorschau",
   "chat.preview.mermaidTitle": "Mermaid-Diagramm",
@@ -374,6 +394,8 @@ export const messages = {
   "chat.table.data": "Datentabelle",
   "chat.table.copyMarkdown": "Als Markdown kopieren",
   "chat.table.copyCsv": "Als CSV kopieren",
+  "chat.table.filterPlaceholder": "Zeilen filtern…",
+  "chat.table.filterMatches": "{shown} von {total}",
   "chat.file.openShared": "Geteilte Datei {name} öffnen",
   "chat.file.openWorkspace": "Arbeitsbereichsdatei {name} öffnen",
   "chat.file.openWorkspaceFolder": "Arbeitsbereichsordner {name} öffnen",
@@ -435,6 +457,7 @@ export const messages = {
   "chat.video.didNotComplete": "Die Videoerstellung wurde nicht abgeschlossen.",
   "chat.video.previewUnavailable": "Das erstellte Video ist nicht verfügbar.",
   "chat.video.didNotLoad": "Dieses Video wurde nicht geladen.",
+  "chat.video.noPicture": "OpenBot kann für diese Datei kein Bild anzeigen. Der Ton wird trotzdem abgespielt.",
   "chat.video.play": "Video abspielen",
   "chat.video.pause": "Video pausieren",
   "chat.video.position": "Videoposition",
@@ -523,6 +546,7 @@ export const messages = {
   "chat.selection.send": "Bearbeitungsanweisung senden",
   "chat.row.label": "Nachricht von {name}",
   "chat.row.pinned": "Angeheftet",
+  "chat.row.stillWorking": "Arbeitet noch daran",
   "chat.row.openChat": "Chat von {name} öffnen",
   "chat.row.reactions": "Reaktionen: {emoji}",
   "chat.row.agentReaction": "{name} hat mit {emoji} reagiert",
@@ -545,10 +569,14 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "Die Nachricht konnte nicht gelöscht werden",
   "chat.errorStatus.send": "Die Nachricht konnte nicht gesendet werden",
   "chat.send.failed": "Nicht gesendet",
+  "chat.send.connectionLost": "Die Verbindung zum Server wurde getrennt. Wähle „Wiederholen“, um sie erneut zu senden.",
   "chat.send.unconfirmed": "Nicht bestätigt. Prüfe den Chat, bevor du erneut sendest.",
   "chat.send.edit": "Bearbeiten",
-  "chat.send.dismiss": "Ausblenden",
+  "chat.send.dismiss": "In das Nachrichtenfeld verschieben",
   "chat.send.waitingForFailed": "Wartet auf die nicht gesendete Nachricht",
+  "chat.send.held": "Wird gesendet, wenn {server} wieder da ist",
+  "chat.send.expired": "Diese Nachricht hat mehr als 24 Stunden gewartet. Jetzt senden?",
+  "chat.send.now": "Jetzt senden",
   "chat.history.olderFailed": "Ältere Nachrichten konnten nicht geladen werden.",
   "chat.messageUnavailable": "Diese Nachricht ist nicht mehr verfügbar.",
   "chat.activity.workingIn": "Arbeitet in {channel}",
@@ -573,7 +601,6 @@ export const messages = {
   "chat.suggestion.detailsNamed": "{name} im Marketplace öffnen",
   "chat.suggestion.dismissed": "Vorschlag für {name} ausgeblendet.",
   "chat.suggestion.undo": "Rückgängig",
-  "chat.suggestion.localOnly": "Verbinde {name} in OpenBot auf deinem eigenen Computer.",
   "chat.suggestion.unavailable": "Dieser Server kann {name} nicht verbinden.",
   "chat.suggestion.notAllowed": "Nur der Serverbesitzer oder ein Admin kann {name} verbinden.",
   "chat.mcpSignIn.notNeeded": "{name} funktioniert jetzt ohne Anmeldung.",

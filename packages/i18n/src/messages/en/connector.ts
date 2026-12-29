@@ -77,6 +77,10 @@ export const messages = defineMessages("connector", {
   "connector.dangerZone": "Danger zone",
   "connector.statusUnknown": "Unknown",
   "connector.readFailed": "OpenBot could not read the state of this connection.",
+  "connector.statusReconnecting": "Reconnecting",
+  "connector.summaryReconnecting": "OpenBot connects to {app} again",
+  "connector.helpReconnecting":
+    "OpenBot connects to {app} again by itself. Until then, it does not answer messages there.",
 
   "connector.slack.title": "Slack",
   "connector.slack.description":
@@ -90,6 +94,10 @@ export const messages = defineMessages("connector", {
     other: "{count} workspaces need attention",
   },
   "connector.slack.attentionDescription": "The status below says what to do.",
+  "connector.slack.noAgentTitle": {
+    one: "{count} workspace has no agent",
+    other: "{count} workspaces have no agent",
+  },
   "connector.slack.connect": "Connect Slack",
   "connector.slack.addAgent": "Add agent",
   "connector.slack.actionFailed": "Slack did not accept the change",
@@ -125,6 +133,7 @@ export const messages = defineMessages("connector", {
   "connector.slack.connectStepReturn": "This dialog continues when Slack is done",
   "connector.slack.connectInSlack": "Connect in Slack",
   "connector.slack.connectWaiting": "Waiting for Slack. Finish the install in your browser.",
+  "connector.slack.connectFailed": "Slack did not finish connecting. Select the button below to try again.",
   "connector.slack.agentStepTitle": "Add the Slack Orchestrator",
   "connector.slack.agentStepDescription":
     "This new agent answers everything that people send to @OpenBot in {workspace}.",
@@ -169,6 +178,10 @@ export const messages = defineMessages("connector", {
     other: "{count} Discord servers need attention",
   },
   "connector.discord.attentionDescription": "The status below says what to do.",
+  "connector.discord.noAgentTitle": {
+    one: "{count} Discord server has no agent",
+    other: "{count} Discord servers have no agent",
+  },
   "connector.discord.connect": "Connect Discord",
   "connector.discord.addAgent": "Add agent",
   "connector.discord.actionFailed": "Discord did not accept the change",
@@ -202,6 +215,13 @@ export const messages = defineMessages("connector", {
   "connector.discord.connectStepReturn": "This dialog continues when Discord is done",
   "connector.discord.connectInDiscord": "Connect in Discord",
   "connector.discord.connectWaiting": "Waiting for Discord. Finish the authorization in your browser.",
+  "connector.discord.connectFailed": "Discord did not finish connecting. Select the button below to try again.",
+  "connector.messaging.pasteLinkLabel": "Link from the browser page",
+  "connector.messaging.pasteLinkHint":
+    "Did OpenBot not open from the browser? On that page, select Open OpenBot, then Copy link, and paste the link here.",
+  "connector.messaging.pasteLinkFinish": "Finish connection",
+  "connector.messaging.pasteLinkFailed":
+    "This link did not work. Copy the link again from the browser page, or close this window and connect again.",
   "connector.discord.agentStepTitle": "Add the Discord Orchestrator",
   "connector.discord.agentStepDescription":
     "This new agent answers everything that people send to @OpenBot in {workspace}.",
@@ -266,6 +286,10 @@ export const messages = defineMessages("connector", {
     other: "{count} chats need attention",
   },
   "connector.telegram.attentionDescription": "The status below says what to do.",
+  "connector.telegram.noAgentTitle": {
+    one: "{count} chat has no agent",
+    other: "{count} chats have no agent",
+  },
   "connector.telegram.connect": "Connect Telegram",
   "connector.telegram.addAgent": "Add agent",
   "connector.telegram.actionFailed": "Telegram did not accept the change",
@@ -341,7 +365,6 @@ export const messages = defineMessages("connector", {
     "Link a WhatsApp number to this server. The WhatsApp Orchestrator asks the right agent and answers.",
   "connector.whatsapp.statusConnected": "Connected",
   "connector.whatsapp.statusAttention": "Needs attention",
-  "connector.whatsapp.statusReconnecting": "Reconnecting",
   "connector.whatsapp.summaryConnected": {
     one: "{count} number · WhatsApp Orchestrator answers",
     other: "{count} numbers · WhatsApp Orchestrator answers",
@@ -350,12 +373,15 @@ export const messages = defineMessages("connector", {
     one: "{count} number · No agent answers yet",
     other: "{count} numbers · No agent answers yet",
   },
-  "connector.whatsapp.summaryReconnecting": "OpenBot connects to WhatsApp again",
   "connector.whatsapp.attentionTitle": {
     one: "{count} number needs attention",
     other: "{count} numbers need attention",
   },
   "connector.whatsapp.attentionDescription": "The status below says what to do.",
+  "connector.whatsapp.noAgentTitle": {
+    one: "{count} number has no agent",
+    other: "{count} numbers have no agent",
+  },
   "connector.whatsapp.connect": "Link WhatsApp",
   "connector.whatsapp.addAgent": "Add agent",
   "connector.whatsapp.actionFailed": "WhatsApp did not accept the change",
@@ -382,13 +408,15 @@ export const messages = defineMessages("connector", {
     "Every number disconnects. People can no longer reach your agents through WhatsApp.",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "Every number disconnects. The WhatsApp Orchestrator and its conversations are deleted from OpenBot.",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "Every number disconnects. The conversations and the WhatsApp Orchestrator stay in OpenBot. You can delete the agent if you no longer need it.",
   "connector.whatsapp.rowAction": "{action}: {name}",
   "connector.whatsapp.ownNumber": "Personal number",
   "connector.whatsapp.ownNumberDescription":
     "Only your “Message yourself” chat and the people you allow can write. Other people get no reply. When it is off, OpenBot replies to unknown people with a code.",
   "connector.whatsapp.workingMessage": "“Working on it…” message",
   "connector.whatsapp.workingMessageDescription":
-    "OpenBot posts it while the agent works, then replaces it with the answer. A request that waits for an earlier request gets a waiting message too. Only your “Message yourself” chat gets these messages. Other chats and groups do not get them. Turn off to post only the answer.",
+    "OpenBot posts it while the agent works, then replaces it with the answer. A request that waits for an earlier request gets a waiting message too. Only your “Message yourself” chat gets these messages. Other chats and groups do not get them. When “Personal number” is off, a direct chat still gets your own “Assigned to a teammate” text, and a short message when a request stops or ends without an answer. Turn off to post only the answer.",
   "connector.whatsapp.statusReactions": "Status reactions",
   "connector.whatsapp.statusReactionsDescription":
     "OpenBot reacts with 👀 when a message arrives and with ✅ when the answer is ready. Turn off to send no reactions.",
@@ -459,14 +487,16 @@ export const messages = defineMessages("connector", {
     "OpenBot logs out of WhatsApp on {number}. If OpenBot was off, also remove the device in WhatsApp > Linked devices.",
   "connector.whatsapp.disconnectEffect": "People can no longer reach your agents through {number}.",
   "connector.whatsapp.removeEffectKept": "The conversations and the WhatsApp Orchestrator stay in OpenBot.",
+  "connector.whatsapp.removeEffectKeptLast":
+    "The conversations and the WhatsApp Orchestrator stay in OpenBot. You can delete the agent if you no longer need it.",
   "connector.whatsapp.removeEffectDeleted":
     "This is the last number, so the WhatsApp Orchestrator and its conversations are deleted from OpenBot.",
   "connector.whatsapp.keep": "Keep linked",
   "connector.whatsapp.close": "Close",
   "connector.whatsappAgent.description":
-    "Talk to an OpenBot agent in your own WhatsApp chat. It cannot post in groups. WhatsApp gives each agent a key in Settings > Agents.",
+    "Talk to an OpenBot agent in your own WhatsApp chat. It cannot post in groups. The WhatsApp app on your phone gives each agent a key in Settings > Agents.",
   "connector.whatsappAgent.descriptionHost":
-    "Talk to an agent on this server in your own WhatsApp chat. It cannot post in groups. WhatsApp gives each agent a key in Settings > Agents.",
+    "Talk to an agent on this server in your own WhatsApp chat. It cannot post in groups. The WhatsApp app on your phone gives each agent a key in Settings > Agents.",
   "connector.whatsappAgent.summary": {
     one: "{count} agent in WhatsApp",
     other: "{count} agents in WhatsApp",
@@ -488,6 +518,7 @@ export const messages = defineMessages("connector", {
   "connector.whatsappAgent.dialogDescription":
     "Only you can write to this agent in WhatsApp, and it cannot post in groups. The messages go through the servers of WhatsApp and are not end-to-end encrypted.",
   "connector.whatsappAgent.stepSettings": "In WhatsApp on your phone, open Settings, then Agents",
+  "connector.whatsappAgent.stepNoAgents": "No Agents in WhatsApp?",
   "connector.whatsappAgent.stepAdd": "Tap Add an agent, type a name, and copy the API key",
   "connector.whatsappAgent.stepPaste": "Paste the key here and select the agent that answers",
   "connector.whatsappAgent.keyLabel": "API key",
@@ -496,7 +527,7 @@ export const messages = defineMessages("connector", {
   "connector.whatsappAgent.connectButton": "Connect",
   "connector.whatsappAgent.disconnectTitle": "Disconnect {name}?",
   "connector.whatsappAgent.disconnectDescription":
-    "OpenBot deletes the key and stops reading this WhatsApp chat. To remove the agent from WhatsApp too, delete it in Settings > Agents.",
+    "OpenBot deletes the key and stops reading this WhatsApp chat. To remove the agent from WhatsApp too, delete it in Settings > Agents in the WhatsApp app on your phone.",
   "connector.whatsappAgent.disconnectEffect": "You can no longer write to {name} in WhatsApp.",
   "connector.whatsappAgent.disconnectKept": "The agent and its conversations stay in OpenBot.",
   "connector.whatsappAgent.legacyLabel": "Link a number as a device",
