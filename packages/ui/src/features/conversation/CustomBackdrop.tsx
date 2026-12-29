@@ -75,8 +75,9 @@ export function CustomBackdrop(props: {
 }) {
   const ambient = useAmbientMotion();
   const staticPage = createMemo(() => props.remoteContent !== true);
-  const staticStill = createMemo(() => documentReducedMotion() || documentStillFaces() || documentDrawsOnCpu());
-  const pagePaused = createMemo(() => !ambient() || staticStill());
+  const pagePaused = createMemo(
+    () => !ambient() || documentReducedMotion() || documentStillFaces() || documentDrawsOnCpu(),
+  );
   let frame: HTMLIFrameElement | undefined;
   const postMotionState = (paused: boolean) => {
     if (staticPage()) return;
@@ -92,7 +93,7 @@ export function CustomBackdrop(props: {
   const pageUrl = (isStatic: boolean) => {
     if (!("src" in props.source)) return undefined;
     return isStatic
-      ? chatBackdropStaticFrameUrl(props.source.src, documentColorScheme(), staticStill())
+      ? chatBackdropStaticFrameUrl(props.source.src, documentColorScheme(), pagePaused())
       : chatBackdropFrameUrl(props.source.src, theme());
   };
   const pageDocument = (isStatic: boolean) => {
@@ -101,7 +102,7 @@ export function CustomBackdrop(props: {
       return chatVisualStaticDocument(props.source.html, {
         theme: theme(),
         appearance: documentColorScheme(),
-        ...(staticStill() ? { head: CHAT_BACKDROP_STATIC_PAUSE_STYLE } : {}),
+        ...(pagePaused() ? { head: CHAT_BACKDROP_STATIC_PAUSE_STYLE } : {}),
       });
     }
     return chatVisualDocument(props.source.html, {
