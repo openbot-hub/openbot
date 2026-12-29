@@ -138,7 +138,7 @@ before any request. The instance transfer does not carry the folders.
 The optional `dashboard-v1` capability (`team-protocol/dashboard-v1.ts`, protocol 10 only) adds
 `POST /v1/dashboard` and `POST /v1/dashboard/actions` for the Dashboard, one grid of cards for each
 host. Only agents add cards and change their content, with the deferred `openbot.dashboard` tool. Users
-move, resize and remove cards. The host keeps the cards in `openbot-dashboard-v1.json` in its user
+move, resize and remove cards, and sort them into [tabs](#dashboard-card-tabs). The host keeps the cards in `openbot-dashboard-v1.json` in its user
 data (`src/backend/dashboard-store.ts`), and `src/main/dashboard-service.ts` applies each change for
 the `storage:get-dashboard` and `storage:change-dashboard` IPC of this computer and for the route.
 Every member reads the cards of each agent that they can see. A member changes a card only with `chat`
@@ -211,9 +211,52 @@ by default. A trend without settings keeps the two-column default. An update kee
 A client with `dashboard-number-forms-v1` also
 needs `dashboard-sparkline-v1` to receive these settings. Without it, the host sends the original trend
 and omits the settings. The file uses version 3 for these settings, version 2 for other number forms
-and version 1 for plain cards. Older apps keep a file with a newer version intact. A refresh command
+and version 1 for plain cards. A card with buttons uses version 4, and a Dashboard with card tabs uses
+version 5. Older apps keep a file with a newer version intact. A refresh command
 returns the full number form in one JSON object with `number` or `numbers`. The value text of the
 desktop card scales with the card size.
+
+A card can have up to 3 `buttons`, each with a label, a message, a place (`top`, `side` or `bottom`)
+and an optional `primary` mark. Only agents write them, with `openbot.dashboard`; the user asks for a
+button, or for a different place, in the chat. An automatic update keeps the buttons. The host sends
+them only to a client that has the client-only `dashboard-buttons-v1` capability;
+`dashboardCardWithoutButtons` removes them for other clients. A text card can also have buttons in its
+Markdown, as `[Approve](action:approve-42 "primary")`, the same form as on a page. A client that does
+not know the form shows the label as text. A click opens a box with the message, where the user can
+change the text and the agent. Nothing goes to an agent before the user presses **Send**. The phone
+app shows all buttons under the card, and a tap opens the chat of the agent with the message as a
+draft. A member needs `chat` access to the agent of the card to see its buttons.
+
+### Dashboard card tabs
+
+A Dashboard can sort its cards into up to 40 named tabs (`tabs` in the snapshot, `tabId` on a card). A
+card with no `tabId` is in **Overview**, which users cannot rename or delete. All members share the tabs.
+`POST /v1/dashboard/actions` also takes `add-tab`, `rename-tab`, `move-tab`, `remove-tab` and `place` (a
+card into a tab, or `null` for Overview). To delete a tab moves its cards to Overview. An agent gives
+`tab`, a name, when it adds or updates a card, and the host makes the tab when no tab has that name.
+
+`dashboard-card-tabs-v1` is a client-only capability, because the host list of protocol 10 is full. The
+host sends `tabs`, also when it is empty, and `tabId` only to a client that has it. Released clients
+refuse an unknown card field. A client shows the tabs only when the snapshot has `tabs`, so with an older
+host the Dashboard keeps one grid. An action on tabs without the capability gets 400.
+
+Any member can add a tab. To rename, move or delete a tab, a member needs `chat` access to the agent of
+each card in it; otherwise the answer is 403. A tab that holds only cards of agents that the member
+cannot see is not in the snapshot, and an action on it gets 404. The tabs stay when an agent is removed.
+
+The desktop and the web client show the tabs and the pages in a list at the left
+(`packages/ui/src/features/dashboard/DashboardCardTabs.tsx`) when there is a tab or a page. A
+click in the list also opens the view in the tab row of the header, where users close, reorder and rename
+it (`DashboardTabs.tsx`); the open tabs stay on the client. Below 721 px the list is hidden, and the "+"
+menu of the row has all views and **New tab**. The phone shows the tabs in its tab row and can move a card; users make
+and rename tabs on a computer. On a switch, the highlight slides to the new row and the cards
+enter from the side of that row (`dashboard-motion.ts`). Reduced motion turns this off.
+
+The search field above that list opens a dialog with the same parts as the global search
+(`SearchDialogParts.tsx`). It looks only in the cards and pages that the client already has, so it needs
+no route (`dashboard-search.ts`). The header has a search button when the list is not visible.
+
+### Dashboard pages
 
 The optional `dashboard-pages-v1` capability (`team-protocol/dashboard-pages-v1.ts`, protocol 10 only)
 adds Dashboard pages: Markdown or HTML reports that agents keep. `POST /v1/dashboard/pages` lists the pages
@@ -930,9 +973,13 @@ before it sends it (`error.import.transferHostUpdate`).
 Server settings > Transfer > Copy to another server joins the two directions in one step, on the
 desktop only. It shows when the user administers two or more servers with `instance-transfer-v1`,
 this computer's included. `instance-transfer:copy` is scoped to the destination and takes
-`{ fromServerId, agentIds }`. Main exports the agents of the source with their workspace files and
-server settings and without chat history to a temporary file. As in a file export, the file also has
-the channels that have a selected agent as a member and the Shared folder. Each apply adds the
+`{ fromServerId, agentIds, includeFiles, includeHistory }`. Main exports the agents of the source with
+their server settings, and with their workspace files unless `includeFiles` is `false`, to a temporary
+file. With `includeHistory`, the file also has the chats, the side threads and the channel messages. The
+"Chat history" switch is off at the start. The dialog shows it only when the source and the destination
+are this computer or have `instance-transfer-chunks-v1`: an older source cannot export messages, and an
+older destination ignores them. Main refuses a copy with `includeHistory` for any other server.
+As in a file export, the file also has the channels that have a selected agent as a member and the Shared folder. Each apply adds the
 channels again as new channels. Main then keeps only the settings of the copied agents in the file
 (`InstanceTransferService.keepCopiedSettings`, with `@openbot/team-client/instance-transfer-copy`): the
 routine flows between them, the places on their routine canvas, and the workflows with a step for one
@@ -954,8 +1001,8 @@ with `instance-transfer-v1`. The phone downloads the file from the source with t
 keeps the same settings as the desktop (`copiedTransferUpload` in `@openbot/team-client`, which decodes
 only the Base64 of the manifest and the end of the file), sends it to the destination with the upload
 route, and applies all of its agents with the settings. The phone uses
-only `instance-transfer-v1`, so the file is at most 100 MB. The file stays in memory on the phone and
-is not written to its storage. A token that the destination keeps when the page closes before the
+only `instance-transfer-v1`, so the file is at most 100 MB and has no chat history. The file stays in
+memory on the phone and is not written to its storage. A token that the destination keeps when the page closes before the
 apply is discarded.
 
 The first upload or export after startup clears `instance-transfer-uploads/` before it writes
@@ -1824,6 +1871,8 @@ the agent named a saved login, `login-choice` when several fit or the named one 
 manager could not be read. It names no login, account or value. With no saved login for the site, the
 card has no reason, because asking the user is the usual step. The host does not read the vault only
 to choose a reason: a password manager sync would delay the card.
+Since #14181 and #44149, a call that names a saved login gets the `agent-script` and `field-kind` reasons as an error,
+with no card. The `field-kind` value stays in the contract for released hosts.
 The host adds the field only for a client with the capability. A client decodes a present value and
 refuses an unknown one. The secret card on the desktop, the web client and mobile shows one line that
 says why; an older host or client shows the card with no reason. The agent still gets its own
@@ -2149,7 +2198,8 @@ desktop does not use that list.
 `turnLimit` is the most turns that run at the same time on the host; `null` is automatic: 2, 8 or 16 by
 the memory of a server, no limit on a desktop computer. `automaticTurnLimit` gives that value. A chosen
 value can be above it; low memory still holds a new turn. `agentTaskLimit` is the task limit of an
-agent with no limit of its own; `null` is `defaultAgentTaskLimit` (4). A save starts the turns that a
+agent with no limit of its own; `null` is `defaultAgentTaskLimit` (4). A value above 8 also raises the
+number of unfinished threads that an agent can start (#20682). A save starts the turns that a
 higher limit lets start. `openbot status` shows the limit that runs.
 
 `host-agent-limit-v1` reads and sets the most agents on the host (`openbot-host-agent-limit-v1.json`,
@@ -3481,6 +3531,21 @@ A client connects to a live host with as few serial round trips as it can.
   timeout share one running check for each link (`#probeLink` in `team-webrtc-client-transport.ts`). WebRTC can report a connected
   link while large packets are lost. When the check closes the link, all requests that still wait on it
   end, and the client connects again. The web and phone clients check the path after a timeout too.
+- Chromium blocks system sleep while a WebRTC connection is open, also with no traffic. From Chromium
+  161 (Electron 47), the disabled feature `WebRtcSuspendInhibition` stops that. Before it, on macOS
+  only, `mac-webrtc-sleep-block.ts` sets the level of that power assertion to off each time a
+  connection opens and each minute, but not while a connection is in use. It does not release the
+  assertion, so Chromium can release it later. The key `AssertionId` is from a private header of Apple; `verify-macos-package.ts` makes the
+  same calls on a real Mac before a release. After the update to Electron 47, delete
+  `macWebRtcSleepBlock`, its check and `hasWebRtcDevices`, but keep `preventMacAppNap`: without the
+  assertion, macOS can slow down a hidden app. `connection-sleep-hold.ts` blocks sleep itself while a
+  connection is in use. Only a request that runs for 5 s counts, so the regular short reads do not
+  keep the computer awake. The hold ends 5 minutes after the last use, so it stays between two parts of
+  a transfer and between two commands of an agent. Chromium takes one assertion for the whole app, so
+  the hold also covers a Google Meet call of an agent, which runs in a hidden, muted tab. On these Macs a
+  connected device also counts (`hasWebRtcDevices`), but only while Chromium would block sleep for it:
+  not over the encrypted WebSocket relay, which closes the WebRTC connection, and not after the path is
+  lost, when the host keeps the session for 10 minutes so that the device can come back.
 - The web app loads the workspace code at the same time as the session request.
 - The web client stores the negotiated host protocol in `localStorage`
   (`openbot.web.host-protocol:<account>:<host>`). It holds the protocol number only. When it has one,

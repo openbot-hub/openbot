@@ -587,6 +587,10 @@ export const messages = {
   "error.backend.dashboardContent": "O título ou o conteúdo do cartão está vazio ou é longo demais.",
   "error.backend.dashboardRefresh":
     "A atualização automática precisa de um comando e de um intervalo de 10 segundos a 1 dia.",
+  "error.backend.dashboardTabLimit": "O painel pode ter apenas {limit} abas.",
+  "error.backend.dashboardTabGone": "A aba não existe ou já foi excluída.",
+  "error.backend.dashboardTabAccess":
+    "Esta aba tem cartões de agentes que você não pode usar. Peça a um administrador para alterá-la.",
   "error.backend.dashboardPageLimit": "O Painel pode ter apenas {limit} páginas.",
   "error.backend.dashboardPageGone": "A página não existe ou já foi removida.",
   "error.backend.dashboardPagePublishUnavailable": "Entre no OpenBot para publicar uma página.",
@@ -764,6 +768,8 @@ export const messages = {
   "error.backend.taskOpenLimitReached":
     "Este agente tem {count} tarefas abertas. Feche uma tarefa e depois inicie ou abra outra.",
   "error.backend.taskRemoteUnsupported": "As tarefas só estão disponíveis para agentes neste computador.",
+  "error.backend.taskFollowUpFailed":
+    "Falha ao processar a mensagem de acompanhamento das {time} UTC em “{title}”. {reason}",
   "error.backend.taskMessageFailed":
     "O OpenBot não conseguiu enviar a mensagem para a tarefa. Tente novamente mais tarde.",
   "error.backend.taskStartFailed": "O OpenBot não conseguiu iniciar a tarefa. Faça o trabalho neste turno.",

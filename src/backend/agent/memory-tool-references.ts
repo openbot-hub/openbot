@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES } from "@openbot/contracts/agent-memory-context";
+import { redactSecretsKeepingUnscanned } from "@openbot/logging";
 import type { AgentMemoryListPage, AgentMemorySearchResult } from "../agent-memory-store";
 import type { OpenBotToolResponse } from "./openbot-tool-result";
 
@@ -19,22 +20,30 @@ export class MemoryToolReferences {
     result: AgentMemorySearchResult | AgentMemoryListPage,
     redact: (text: string) => string,
   ): { response: OpenBotToolResponse; count: number } {
-    const original = JSON.stringify(result);
-    let text = redact(original);
-    if (turnId !== null && text !== original) {
-      for (const memory of result.memories) memory.id = this.show(turnId, agentId, memory.id, redact);
-      if ("nextCursor" in result && result.nextCursor !== null) result.nextCursor = result.memories.at(-1)?.id ?? null;
-      text = redact(JSON.stringify(result));
-    }
-    while (Buffer.byteLength(text, "utf8") > AGENT_MEMORY_CONTEXT_BUDGET_BYTES && result.memories.length > 0) {
-      result.memories.pop();
-      result.hasMore = true;
-      if ("nextCursor" in result) result.nextCursor = result.memories.at(-1)?.id ?? null;
-      text = redact(JSON.stringify(result));
+    const mask = (value: string) => redactSecretsKeepingUnscanned(redact(value));
+    const showId = (id: string) => (turnId === null ? redact(id) : this.show(turnId, agentId, id, redact));
+    const page = {
+      ...result,
+      memories: result.memories.map((memory) => ({
+        ...memory,
+        id: showId(memory.id),
+        agentId: redact(memory.agentId),
+        sourceTurnId: memory.sourceTurnId === null ? null : redact(memory.sourceTurnId),
+        text: mask(memory.text),
+        ...(memory.site === undefined ? {} : { site: mask(memory.site) }),
+      })),
+    };
+    if ("nextCursor" in page && page.nextCursor !== null) page.nextCursor = page.memories.at(-1)?.id ?? null;
+    let text = JSON.stringify(page);
+    while (Buffer.byteLength(text, "utf8") > AGENT_MEMORY_CONTEXT_BUDGET_BYTES && page.memories.length > 0) {
+      page.memories.pop();
+      page.hasMore = true;
+      if ("nextCursor" in page) page.nextCursor = page.memories.at(-1)?.id ?? null;
+      text = JSON.stringify(page);
     }
     return {
       response: { success: true, contentItems: [{ type: "inputText", text }] },
-      count: result.memories.length,
+      count: page.memories.length,
     };
   }
 

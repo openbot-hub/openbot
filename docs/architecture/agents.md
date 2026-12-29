@@ -279,8 +279,16 @@ the person had an earlier unread message, when a message that waits has an earli
 turn. Side threads keep their own marks. The rule is on the host, so older clients also get it. The
 desktop, the web client and the phone show no notification for it and play no completion sound
 (`teammateTurnCompleted` in `packages/team-client/src/agent-notifications.ts`). A prompt, an
-approval, a browser step and a failed turn still notify. So does the result of a task: its turn has
-the same origin, because the agent sends the brief to itself, but it arrives as
+approval, a browser step and a failed turn still notify. If the model reaches capacity, or its
+provider retries at a rate limit, after it has sent the final result of every teammate request in a
+main chat, the switch to a backup model sets `quiet` on the completion event. The chat keeps the
+error. The backup handles the next request. A final result starts with `Status: done` or
+`Status: blocked` and expects no answer (`hasFinalResultFrom`). After an acknowledgement, a partial
+result or a question, the work can be unfinished, so the turn still notifies. A turn that a teammate's
+result started also still notifies, because its answer to the person or teammate who asked can be
+missing.
+The result of a task also notifies. Its turn has the same origin because the agent sends the brief
+to itself, but it arrives as
 `thread-turn-completed`. The clients decide this from the released
 `origin` field, so it needs no capability and also applies with an older host. The host decides it
 for the phone push.
@@ -359,7 +367,7 @@ a new count. The last run event holds `providerFailures` so a restart keeps the 
 without this field count as zero. The third failure adds one `turn-failure-notice` to the chat with
 the routine card in the same database transaction. A routine that runs in the main chat gets the
 same notice there. A retry of the same turn does not add another warning. If the user deleted
-the source thread, OpenBot keeps the warning in the existing routine thread without a new card.
+the source thread, the card and the warning go to the main chat.
 The notice includes the routine name after redaction. It does not go to the result destination.
 The trigger, next run time and active state stay the same.
 
@@ -1076,6 +1084,11 @@ follows the report setting of that run (#43179). Only the report uses this link:
 does not get the task of the routine again, and cannot end quietly as part of the run. The card holds the automatic continuation of its own thread, not of the other
 chats of the agent. A provider that can wait keeps the question in its call, so the run waits for the answer. Secret
 questions, app forms, and location, health, API key and Vault cards still close when the provider stops the call.
+The browser card of a routine run also waits for the next run (#38385). It ends its call after 10 minutes, as in
+the main chat, but has no one-hour limit: a nightly run can ask while the user sleeps. The rules above apply to it,
+with these differences: every provider ends the call, it does not hold an automatic update restart, and it closes with
+its browser tab. When a different chat of the agent calls `request_takeover` on the same tab, the card of that chat
+replaces it. The browser card of a workflow step or of a channel routine still expires after 10 minutes.
 A delayed answer follows the report setting and destination of its original run. This also applies
 when the agent makes a second request after it receives a reply.
 On restart, the host checks for unfinished work before it archives an unopened thread. If the
@@ -1207,8 +1220,17 @@ a later turn of the same run can then write a real report. The host puts the car
 message ID and the start time of the run (`RoutineCards.restoreCard`, #37444). With `runIn: "chat"`, the
 card and the report are one database write. With `thread`, the card is the only entry to the hidden
 thread, so the host also records it as due and tries again when the database is busy, as it does for a
-report. A card that the user deleted does not come back. When a user deletes a source thread,
-the host keeps the result in the routine thread. It does not send the result to the main chat.
+report. A card that the user deleted does not come back in that conversation.
+
+The host selects the destination when it posts a report or a failed run (`RoutineCards.openRoute`, #44220). When the
+source thread is archived, the host opens it again, so the user sees the report in that thread. When the user deleted the
+source thread, or the agent has no free thread place, the card and the report of that run go to the main chat. The host
+does not archive another thread to make room. The receipt `routine.card-moved` records the move, so later replies of the
+same run also go to the main chat. The next run tries the source thread again. A card of a finished run stays in the source thread when only a later reply moves. Pages and
+files of a thread that a run started also open the source thread. A report in a source thread counts as
+activity of that thread, so the automatic archive of idle threads does not hide a thread that still gets reports. A quiet
+run, a stopped run and a run that waits for the user do not open an archived source thread. The context of a run always
+comes from its source thread.
 
 A run that names a wait of a side thread (`waitId`) works in that thread and has no routine thread, so it gets no
 card receipt. `RoutineCards.rememberWaitThread` saves the thread in the receipt for `routine.wait-thread`, and each
@@ -2046,7 +2068,9 @@ each branch under its source. The branch has no provider session, so its first t
 its own transcript, with a note that workspace files were not rolled back. A branch counts toward the
 open-thread limit.
 
-The agent starts a side thread with the `start_task` OpenBot tool, up to 8 open tasks. On desktop and
+The agent starts a side thread with the `start_task` OpenBot tool. The tool fails when the agent has as many
+unfinished tasks as its task limit (`agentTaskLimit`), or 8 when that limit is lower
+(`AgentTasks.#unfinishedLimit`, #20682). On desktop and
 the web, it opens as a tab of the agent and does not take focus. An agent has at most 50
 open tasks (`INPUT_LIMITS.agentTasks`, the size of the task list), so each open task stays visible. Below that
 limit, `start_task` archives nothing. When a new task would leave no free place, it archives the oldest
@@ -2147,7 +2171,13 @@ list can leave out an archived source, so the divider takes its title from the l
 the web read `branches` after the task list and add the links, and read the list again when an event names a task
 that they do not know. A server without the capability does not show "Branch from here", and a joined desktop
 refuses a branch with `error.backend.branchRemoteUnsupported`. The phone does not branch. A thread read has the
-newest 100 messages of the thread. The optional `agent-thread-pages-v1` capability
+newest 100 messages of the thread. When they do not fit in `WEBRTC_FRAME_BODY_BUDGET`, the host leaves out the
+oldest ones, and cuts the text of the newest message when that message alone does not fit, as the main chat does
+(`threadSnapshotWithin` in `src/main/team-api/request-helpers.ts`). A live `agent-task-conversation` event larger
+than `JSON_LIMIT` gets the same fit with `THREAD_EVENT_BODY_BUDGET`; a smaller event does not change. With
+`agent-task-conversation-changes-v1`, the next change starts from the shorter thread, so it stays small, and it
+brings the older messages back when they fit in one event. The optional
+`agent-thread-pages-v1` capability
 (`packages/contracts/src/team-protocol/agent-thread-pages-v1.ts`, host route `routeAgentThreadPages` in
 `src/main/team-api/route-agent-threads.ts`) adds `POST /v1/agent-threads/read-older` with
 `{agentId, taskId, beforeMessageId, limit}`. It answers `{conversation, hasOlder}`: the messages from before that message, oldest first, in the
@@ -2569,7 +2599,7 @@ still finds the messages that an older version stored.
 
 An agent can start a side thread in a teammate: `openbot.send_message` with `newThreadTitle` and one
 recipient (#7559). `AgentTasks.startForTeammate` creates the thread in the recipient's task list, with the
-limits of `start_task`: 8 unfinished threads, and room in the list. When the recipient is at a limit,
+limits of `start_task` for the recipient: its unfinished threads, and room in the list. When the recipient is at a limit,
 nothing is sent and no thread stays. The request runs in the lane of that thread (`taskId` of the stored
 message), so it does not wait for the recipient's main chat. The agent that sent the first message of a
 thread is its starter (`MailboxStore.teammateStarter`). A thread that a teammate started makes no task
@@ -2604,13 +2634,37 @@ their turn until the answer: permission approvals, secret questions, app forms w
 and health cards, a question in a routine thread while the provider can wait, and a question in a chat with
 no route for a late answer.
 
-A question, a choice or a form of a workflow agent step in the main chat expires when its step ends
-(`agentStepEnded`, `expireWorkflowStepQuestions`), because an answer cannot reach a run that
-went on without it. A step can go on in a second turn that corrects its answer fields, so the end of the
-step closes the question, not the end of the turn. Before that, the question stays open, and an answer after
-the limit arrives in the chat as a new message. The agent's next user message says that the question closed.
-Confirm, email, API key and Vault cards of a step stay open as in a chat. A step in its own thread holds its
-turn until the answer.
+A routine run and a workflow agent step work alone. Their prompt (`ROUTINE_WORKS_ALONE_LINES`) tells the agent
+to ask nothing, to choose an option itself and name it in the result, to use a placeholder for a missing fact,
+and to leave out a part that needs an approval that nobody gave. The agent asks with a card only when the
+task itself tells it to ask or to get an approval.
+
+A workflow agent step waits while a card of it is open (`AttentionRegistry.workflowStepCard`, #20481).
+The card leaves its turn at the same limits, so the chat of the agent stays free, but the step stays
+`running` after the turn ends and the run does not go on. The agent does not get permission to assume an
+answer. The answer goes to the chat as a message, and `RoutineScheduler.continueWorkflowStep` makes its
+delivery the delivery of the step, so the reply to it is the result of the step. A step in the main chat runs
+in a session of its own, so the answer reaches a session that does not know the step. The prompt of the answer
+therefore has the task, the files and the earlier work of the step (`answeredWorkflowStepNote`); the chat shows
+only the answer. **Skip** sends a line that says that the user skipped the question. The answer always has a
+turn of its own (`RoutineScheduler.answersWorkflowStep`): it does not join another turn, and no message joins
+its turn, so two steps of one agent keep their own results. A step with two open cards waits for both. When the answer comes while an
+earlier turn of the step still works, **Stop** ends that turn too (`earlierStepDeliveries`).
+The mailbox keeps the link between each answer and its step in the idempotency key of the answer
+(`workflow-step:<step>:late-answer:<id>`), so a card that the turn of an earlier answer asks also holds the
+step, and a restart finds it. When a card
+closes with no answer (the user writes in the chat, the context is cleared, or OpenBot restarts), the step
+fails with `error.workflow.questionClosed`, so the text of an agent that still waits does not go to the next
+step. `BootRecovery` finds these steps after a restart. A question of another step or chat does not close the
+card of a step that waits. A run that waits counts as an open run for the concurrency setting. An Apple
+Health card of a step also holds it: the agent repeats `read_health` after the answer and gets the values.
+
+A step in its own thread holds its turn until the answer. When the provider stops the call, as Antigravity
+does after 180 s, the card stays open in the thread and the step waits in the same way.
+
+A question, a choice or a form of a step closes when the step ends another way, such as **Stop**
+(`agentStepEnded`, `expireWorkflowStepQuestions`). Confirm, email, API key and Vault cards then stay open as
+in a chat. A question of a provider subagent does not hold the step.
 
 A question that stops a teammate also goes to the agent that asked for the work
 (`src/backend/agent/teammate-question-relay.ts`). When a turn that handles a teammate request opens
@@ -3482,7 +3536,10 @@ Creation stays this small. The calling agent then configures the new agent, or a
 agent, with the same tools that act on itself. `openbot.read_agent` returns one agent's setup:
 profile, runtime, access, Computer Use, notifications, auto-approve, installed skills, routines,
 and the names and transports of the MCP servers it gets. It does not return MCP commands,
-environment values, URLs, or headers, because they can hold secrets. When Computer Use is on but not
+environment values, URLs, or headers, because they can hold secrets. It masks saved secrets and known
+key formats in the title and description, and keeps the other words, also after a word such as
+`tokens:`. `update_profile` refuses a title or description that would save such a mask over the real
+value (#7919). When Computer Use is on but not
 ready, `computerUseProblem` gives the message of the driver state that Settings > Computer Use shows,
 and `computerUseMissingPermissions` names the missing macOS permissions. When Computer Use becomes ready
 during a turn, the session of that thread keeps its tools and instructions until the refresh after the
@@ -3566,6 +3623,12 @@ thread is archived, unless another Codex app continued it. The delete also clear
 `provider_history_staging` rows of these sessions and marks their imports complete, so that the next start
 does not read the deleted chat again. The host keeps the provider history when a client does not send
 `deleteProviderHistory` ([servers.md](servers.md#delete-history-and-channel-context)).
+OpenCode keeps the output of each command in `shell/<project ID>` of its data folder, and other cut tool
+output in `tool-output`, also after it deletes the session. So after the delete of an OpenCode session, the
+host deletes these files too (`src/backend/agent/opencode-output-files.ts`, #29488). When the project has no
+session left, it deletes all output files of the project. Otherwise it deletes only the files that the rows
+of the deleted session name: cut output, background commands and some failed ones. No row names a short
+output, so that file stays for the chats that share the project, and OpenCode deletes it after 7 days.
 
 `openbot.set_commit_co_author` turns off, or on again, the `commitCoAuthor` agent default: the
 OpenBot co-author trailer that the developer instructions tell each agent to add to its git commits.
@@ -3715,8 +3778,10 @@ Only after the switch is stored, `saveWorkSteps` writes the rendered steps of th
 are retired before the write, so a turn that starts during it keeps its new session and reads the
 provider instead. The file is
 deleted and reconciled with the other session files, and a file that does not parse counts as no
-capture. The handoff does not read a provider. A session without a capture, such as one that no
-client held, gives no steps. `readCapturedSteps` (`src/backend/agent/handoff-tool-steps.ts`) renders
+capture. "Delete history" of an agent chat or a channel deletes the handoff and work-step files
+of each session of that thread after the sessions are released; the session rows stay inactive.
+The handoff does not read a provider. A session without a capture, such as one that no client
+held, gives no steps. `readCapturedSteps` (`src/backend/agent/handoff-tool-steps.ts`) renders
 the work log: commands with exit code and output tail, changed file paths, tool
 calls, searches and progress notes. The handoff adds the steps of each turn that matches a
 transcript message. Each field is redacted before it is cut, and each turn has a

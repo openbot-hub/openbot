@@ -180,6 +180,7 @@ const live: {
   sendError: EmailErrorCode | null;
   refusals: EmailErrorCode[];
   lateAnswers: boolean;
+  stepId: string | null;
   shownSender: string | null | undefined;
   staleTotals: boolean;
   requestedByAdministrator: boolean;
@@ -194,6 +195,7 @@ const live: {
   sendError: null,
   refusals: [],
   lateAnswers: false,
+  stepId: null,
   shownSender: undefined,
   staleTotals: false,
   requestedByAdministrator: true,
@@ -595,6 +597,7 @@ interface TemplateArgs {
 const mailboxesSchema = z.object({
   mailboxes: z.array(
     z.object({
+      id: z.string(),
       address: z.string(),
       aliases: z.array(z.string()).optional(),
       default: z.boolean().optional(),
@@ -670,13 +673,20 @@ const snapshot: ConversationSnapshot = {
 };
 const retryDelays = [20, 20, 20];
 const lateAnswers: string[] = [];
+const answeredSteps: (string | undefined)[] = [];
 const registry = new AttentionRegistry({
   ...idleAttentionOptions,
   autoAnswerRetryDelaysMs: retryDelays,
   userAnswerLimitMs: 50,
   lateAnswerTarget: () => (live.lateAnswers ? {} : null),
-  sendLateAnswer: (_agentId, _target, text) => {
+  routines: {
+    ...idleAttentionOptions.routines,
+    workflowStepOfTurn: () => live.stepId,
+    workflowStepRuns: (stepId) => stepId === live.stepId,
+  },
+  sendLateAnswer: (_agentId, target, text) => {
     lateAnswers.push(text);
+    answeredSteps.push(target.workflowStepId);
     changed();
   },
   conversation: {
@@ -1038,6 +1048,10 @@ try {
       all.mailboxes.map((entry) => entry.address),
       [SUPPORT.address, BILLING.address],
     );
+    assert.deepEqual(
+      all.mailboxes.map((entry) => entry.id),
+      [SUPPORT.id, BILLING.id],
+    );
     const support = all.mailboxes[0];
     assert.ok(support);
     assert.deepEqual(support.aliases, ["help@acme.test"]);
@@ -1046,6 +1060,10 @@ try {
     assert.ok(inbox && inbox.total > 0 && (inbox.unread ?? 0) > 0, "the inbox counts are missing");
     assert.deepEqual(all.tags, [{ tag: "VIP", color: "red" }]);
     const one = mailboxesSchema.parse((await call("email_mailboxes", { mailbox: "Acme Billing" })).json);
+    assert.deepEqual(
+      one.mailboxes.map((entry) => entry.id),
+      [BILLING.id],
+    );
     assert.deepEqual(
       one.mailboxes.map((entry) => entry.address),
       [BILLING.address],
@@ -1401,6 +1419,25 @@ try {
     },
   );
 
+  await step("a workflow email that sends has the same consent rule, and knows the watched folders", async () => {
+    const access = (turnId: string) => tools.workflowAccess({ ...context, turnId });
+    assert.equal(access("turn-workflow").sendRefusal(), null);
+    const afterMail = access(context.turnId).sendRefusal();
+    assert.ok(afterMail?.includes("You read mail in this turn"), String(afterMail));
+    live.requestedByAdministrator = false;
+    const routine = access("turn-workflow").sendRefusal();
+    live.requestedByAdministrator = true;
+    assert.ok(routine?.includes("a message from an owner or admin"), String(routine));
+    const mailboxes = await Effect.runPromise(access("turn-workflow").mailboxes());
+    const support = mailboxes?.find((entry) => entry.accountId === SUPPORT.id);
+    assert.ok(support);
+    const watched = new Set(setup.rules.filter((rule) => rule.accountId === SUPPORT.id).map((rule) => rule.folderPath));
+    const paths = support.folders.map((folder) => folder.path);
+    assert.ok(paths.some((path) => path.toUpperCase() === "INBOX"));
+    assert.ok(paths.every((path) => path.toUpperCase() === "INBOX" || watched.has(path)));
+    return { afterMail, routine, paths };
+  });
+
   await step("the user turns automatic sending on in the chat, and off again", async () => {
     const on = await sendMode({ sendMode: "automatic" }, "turn-on");
     assert.equal(on.ok, true, on.text);
@@ -1620,6 +1657,28 @@ try {
     assert.equal(calls.tries, card.before.tries + 1);
     assert.equal(closed.outcome, sourceText("status.agent.emailNotSent", { reason: sourceText("error.email.auth") }));
     return closed;
+  });
+
+  await step("a failed automatic send goes to the workflow step that waits for the card", async () => {
+    const result = await plan({ to: ["dana@client.test"], subject: "Step", text: "News." });
+    assert.ok(result.kind === "confirm");
+    live.lateAnswers = true;
+    live.stepId = "step-email";
+    live.sendError = "auth";
+    const answered = answeredSteps.length;
+    const card = showCard(result.card, result.letter, false, 100);
+    registry.releaseForUserMessage(AGENT, THREAD, `turn-${card.id}`, false);
+    assert.equal(registry.workflowStepCard("step-email"), "open");
+    await waitFor("the failure to reach the agent", () => answeredSteps.length > answered || undefined);
+    const sent = answeredSteps.at(-1);
+    const whileSent = registry.workflowStepCard("step-email");
+    registry.workflowStepAnswerEnded("step-email", true);
+    const afterwards = registry.workflowStepCard("step-email");
+    live.lateAnswers = false;
+    live.stepId = null;
+    live.sendError = null;
+    assert.deepEqual({ sent, whileSent, afterwards }, { sent: "step-email", whileSent: "open", afterwards: null });
+    return { sent, text: lateAnswers.at(-1) };
   });
 
   await step("an email that may be sent is never sent again", async () => {

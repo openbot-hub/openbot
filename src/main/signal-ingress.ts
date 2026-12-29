@@ -142,6 +142,10 @@ function requiredRoute(issue: RouteIssue | undefined): Effect.Effect<IngressRout
   return failure ? Effect.fail(new RemoteWorkflowError({ cause: failure.cause })) : Effect.succeed(routeTicket(issue));
 }
 
+function holdsNoRoute(route: IngressRouteTicket | null): boolean {
+  return route?.ids?.length === 0;
+}
+
 type LinkedRouteIds = Record<LinkedRoutePlatform, ReadonlySet<string> | null>;
 
 function linkedRouteIds(route: IngressRouteTicket | null): ReadonlySet<string> | null {
@@ -253,6 +257,7 @@ export interface SignalIngressOptions {
     ingressHome: IngressHomeRequest,
   ): Effect.Effect<IngressTickets | "unsupported", RemoteWorkflowError>;
   repairHost?(refused: boolean): Effect.Effect<boolean>;
+  webhookRoutesMissing?(): void;
   queueKey?(): Effect.Effect<IngressQueueKey | null>;
   resolveProxy?(url: string): Effect.Effect<string>;
 }
@@ -922,7 +927,7 @@ export class SignalIngress implements MessagingIngress {
     if (Result.isFailure(issued)) {
       if (generation !== this.#generation) return null;
       logger.warn("The Signal ticket for the ingress socket is not available.", toLogValue(issued.failure.cause));
-      if (github && hasAuthCode(issued.failure, "host_unauthorized")) {
+      if ((github || webhooks) && hasAuthCode(issued.failure, "host_unauthorized")) {
         const registered = yield* this.#repairHost(true);
         if (generation !== this.#generation) return null;
         if (registered) this.#backoffMs = BACKOFF_START_MS;
@@ -935,6 +940,8 @@ export class SignalIngress implements MessagingIngress {
     const telegramRoute = routeTicket(telegramIssue);
     const telegramFailure = routeError(telegramIssue);
     if (telegramFailure) this.#logTelegramFailure(telegramFailure);
+    const noWebhookRoute = webhooks && holdsNoRoute(webhookRoute);
+    if (noWebhookRoute && generation === this.#generation) this.#reportMissingWebhookRoutes();
     const opening: IngressOpening = {
       signalUrl: bootstrap.signalUrl,
       token: bootstrap.ticket,
@@ -947,7 +954,7 @@ export class SignalIngress implements MessagingIngress {
         ...(githubRoute === null ? {} : { githubRoute: githubRoute.ticket }),
       },
       resumed: false,
-      webhookMissing: webhooks && webhookRoute === null,
+      webhookMissing: webhooks && (webhookRoute === null || noWebhookRoute),
       githubMissing: github && githubRoute?.complete !== true,
       githubIncomplete: githubRoute?.complete === false,
       telegramMissing: telegram && telegramRoute === null && telegramFailure?.error !== TELEGRAM_NOT_CONFIGURED,
@@ -956,6 +963,11 @@ export class SignalIngress implements MessagingIngress {
     };
     return opening;
   });
+
+  #reportMissingWebhookRoutes(): void {
+    logger.warn("The account service has no webhook route for this host. OpenBot registers the routes again.");
+    this.#options.webhookRoutesMissing?.();
+  }
 
   #repairHost(refused: boolean): Effect.Effect<boolean> {
     return this.#options.repairHost?.(refused) ?? Effect.succeed(false);
@@ -984,6 +996,7 @@ export class SignalIngress implements MessagingIngress {
     const routes = resumeGrantRoutes(token);
     if (!hostId || !signalUrl || !routes || !this.#capabilities.has(INGRESS_RESUME_CAPABILITY)) return;
     if (this.#holds("telegram") && !this.#telegramMissing) routes.kinds.add("telegram");
+    if (this.#webhookMissing) routes.kinds.delete("webhook");
     this.#resumeGrant = { hostId, signalUrl, placed: this.#placed, token, expiresAt, ...routes };
   }
 
@@ -1436,7 +1449,9 @@ export class SignalIngress implements MessagingIngress {
       return;
     }
     const [issuedRoutes, githubIssue] = issued.success;
-    const webhookRoute = routeTicket(issuedRoutes.webhook);
+    const issuedWebhook = routeTicket(issuedRoutes.webhook);
+    const webhookRoute = holdsNoRoute(issuedWebhook) ? null : issuedWebhook;
+    if (issuedWebhook && !webhookRoute) this.#reportMissingWebhookRoutes();
     const telegramRoute = routeTicket(issuedRoutes.telegram);
     const githubRoute = githubIssue && "ticket" in githubIssue ? githubIssue : null;
     if (github) this.#githubIncomplete = githubRoute?.complete === false;

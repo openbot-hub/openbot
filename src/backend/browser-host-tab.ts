@@ -27,6 +27,11 @@ export interface BrowserHostElementNotes {
   generation: number;
 }
 
+export interface ScriptedCache {
+  state: "dirty" | "clearing" | "cleared";
+  deletedWorkers: readonly string[];
+}
+
 export interface BrowserPreviewPage {
   url: string;
   document: number;
@@ -48,6 +53,10 @@ export interface BrowserHostTab {
   chargedCardFill?: { payment: string; numberField: string } | undefined;
   scriptedOrigins?: Set<string>;
   workerExposedOrigins?: Set<string>;
+  scriptedCacheOrigins?: Set<string>;
+  networkReloadRequested?: boolean;
+  networkReload?: boolean;
+  workersDeletedFor?: string;
   privateSession?: Session;
   tabSession?: BrowserTabSession;
   popup: boolean;

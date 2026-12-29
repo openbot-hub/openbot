@@ -383,11 +383,18 @@ export function createAgentTasks(options: AgentTasksOptions) {
     const stored = state.conversations[taskId];
     if (stored && snapshot.revision < stored.revision) return;
     const before = rememberNewest(taskId, snapshot);
+    const oldest = snapshot.messages[0];
+    const startsWithUnknown =
+      stored !== undefined &&
+      stored.messages.length > 0 &&
+      oldest !== undefined &&
+      !stored.messages.some((message) => message.id === oldest.id);
     const changedOutside =
       stored !== undefined &&
       state.history[taskId]?.hasNewer === true &&
       snapshot.revision > stored.revision &&
       before === newestMessages.get(taskId);
+    let keptPart = false;
     setState((current) => {
       const held = current.conversations[taskId];
       if (held && snapshot.revision < held.revision) return;
@@ -408,6 +415,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
           return;
         }
         current.conversations[taskId] = { ...snapshot, messages: held.messages };
+        keptPart = true;
         return;
       }
       if (held && history?.paged) {
@@ -427,6 +435,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     });
     keepHiddenConversation(taskId);
     if (changedOutside) void readPartAgain(snapshot.agentId, taskId);
+    if (startsWithUnknown && !keptPart) readHistory(snapshot.agentId, taskId, snapshot, true);
   }
 
   async function readPartAgain(agentId: string, taskId: string): Promise<void> {
@@ -454,14 +463,19 @@ export function createAgentTasks(options: AgentTasksOptions) {
     } catch {}
   }
 
-  function readHistory(agentId: string, taskId: string, snapshot: ConversationSnapshot): void {
+  function readHistory(agentId: string, taskId: string, snapshot: ConversationSnapshot, again = false): void {
     const oldest = snapshot.messages[0];
-    if (!pageable() || !oldest || state.history[taskId]) return;
+    if (!pageable() || !oldest || (state.history[taskId] && !again)) return;
     void port()
       .readTaskPage({ agentId, taskId, beforeMessageId: oldest.id, limit: 0 })
       .then((page) => {
-        if (!scopeIsCurrent() || !state.conversations[taskId] || state.history[taskId]) return;
+        if (!scopeIsCurrent() || !state.conversations[taskId] || (state.history[taskId] && !again)) return;
         setState((current) => {
+          const known = current.history[taskId];
+          if (known) {
+            if (current.conversations[taskId]?.messages[0]?.id === oldest.id) known.hasOlder = page.hasOlder;
+            return;
+          }
           current.history[taskId] = { hasOlder: page.hasOlder, hasNewer: false, loading: false, paged: false };
         });
       })

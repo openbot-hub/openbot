@@ -504,6 +504,8 @@ export const messages = {
     "Przeciągnij, aby zmienić rozmiar doku nad innymi aplikacjami. W oknie głównym dok ma rozmiar interfejsu.",
   "settings.agentDock.autoHide.title": "Ukrywaj, gdy nieużywany",
   "settings.agentDock.autoHide.description": "Dok chowa się w krawędzi. Przesuń wskaźnik do krawędzi, aby go pokazać.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Dok chowa się w krawędzi. Przesuń wskaźnik do krawędzi, aby go pokazać. Przy obecnym wyborze w polu „Ekran” dok chowa się, gdy okno OpenBot jest na wierzchu, nawet jeśli ta opcja jest wyłączona.",
   "settings.agentDock.edgeStrip.title": "Pokazuj pasek przy krawędzi",
   "settings.agentDock.edgeStrip.description":
     "Cienki pasek zostaje tam, gdzie chowa się dok. Zbliż do niego wskaźnik, aby pokazać dok. Gdy agent o coś pyta, przez pasek przechodzi fala kolorów.",
@@ -1283,6 +1285,12 @@ export const messages = {
     "Ich kanały, przepływy rutyn, przepływy pracy i folder współdzielony też są kopiowane. Klucze API, logowania, konektory i historia czatów nie są kopiowane. Skonfiguruj je ponownie na drugim serwerze.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Ich kanały, przepływy rutyn i przepływy pracy też są kopiowane. Klucze API, logowania, konektory i historia czatów nie są kopiowane. Skonfiguruj je ponownie na drugim serwerze.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Ich kanały, przepływy rutyn, przepływy pracy i folder współdzielony też są kopiowane. Klucze API, logowania i konektory nie są kopiowane. Skonfiguruj je ponownie na drugim serwerze.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Ich kanały, przepływy rutyn i przepływy pracy też są kopiowane. Klucze API, logowania i konektory nie są kopiowane. Skonfiguruj je ponownie na drugim serwerze.",
+  "settings.transfer.copy.historyDescription":
+    "Czaty, wątki boczne i wiadomości z kanałów wraz z ich plikami. Wiadomości z kanałów od niewybranych agentów nie są kopiowane. Kopiowanie może potrwać dłużej.",
   "settings.transfer.copy.submit": {
     one: "Kopiuj {count} agenta",
     few: "Kopiuj {count} agentów",

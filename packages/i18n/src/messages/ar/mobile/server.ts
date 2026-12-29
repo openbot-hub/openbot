@@ -451,6 +451,14 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "تراجع",
   "mobile.server.threads.reopen": "استعادة",
   "mobile.server.threads.queued": "الرسائل المنتظرة في هذه السلسلة",
+  "mobile.server.threads.queuedCount": {
+    zero: "لا رسائل في الانتظار",
+    one: "رسالة واحدة في الانتظار",
+    two: "رسالتان في الانتظار",
+    few: "{count} رسائل في الانتظار",
+    many: "{count} رسالة في الانتظار",
+    other: "{count} رسالة في الانتظار",
+  },
   "mobile.server.threads.failedTitle": "فشلت السلسلة",
   "mobile.server.threads.failedBody": "لم يقدّم المزوّد سببًا. أرسل رسالة لإعادة المحاولة.",
   "mobile.server.threads.messagePlaceholder": "راسل السلسلة",
@@ -771,7 +779,7 @@ export const messages = {
   "mobile.server.settings.turnLimitsUnsupported": "حدّث OpenBot على هذا الخادم لتغيير حد السلاسل من هنا.",
   "mobile.server.settings.agentTaskLimit": "السلاسل المتوازية لكل وكيل",
   "mobile.server.settings.agentTaskLimitDescription":
-    "عدد السلاسل التي يمكن لكل وكيل ليس له حد خاص تشغيلها في الوقت نفسه.",
+    "عدد السلاسل التي يمكن لكل وكيل ليس له حد خاص تشغيلها في الوقت نفسه. إذا تجاوزت القيمة 8، يمكن للوكيل أيضًا بدء المزيد من السلاسل بنفسه.",
   "mobile.server.settings.agentTaskLimitDefault": "افتراضي ({count})",
   "mobile.server.settings.agentLimit": "الوكلاء على هذا الخادم",
   "mobile.server.settings.agentLimitDescription": {
@@ -983,7 +991,7 @@ export const messages = {
   "mobile.server.vault.loadFailed": "تعذّرت قراءة خزنة هذا الخادم.",
   "mobile.server.vault.statusUnavailable": "لا يملك {host} تخزينًا للأسرار، لذا لا تستطيع خزنته حفظ العناصر.",
   "mobile.server.vault.statusUnreadable":
-    "ملف الخزنة على {host} غير قابل للقراءة. أعد تعيين الخزنة في OpenBot على {host}.",
+    "لا يمكن لـ OpenBot على {host} قراءة ملف الخزنة. على {host}، افتح قفل سلسلة مفاتيح النظام، ثم أنهِ OpenBot وافتحه من جديد. لا تُعد تعيين الخزنة هناك إلا إذا لم ينجح ذلك.",
   "mobile.server.vault.description":
     "يستخدم الوكلاء على {host} هذه العناصر لتسجيل الدخول والدفع وملء النماذج. تبقى كلمات المرور وأرقام البطاقات ورموز الأمان على {host}. لا يستطيع هذا الهاتف عرضها.",
   "mobile.server.vault.logins": "بيانات تسجيل الدخول",

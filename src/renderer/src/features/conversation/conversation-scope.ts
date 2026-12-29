@@ -287,6 +287,8 @@ export function createConversationViewScope(props: ConversationProps) {
     setVoiceElapsedSeconds,
     voiceLiveTranscript,
     setVoiceLiveTranscript,
+    voiceLivePreview,
+    setVoiceLivePreview,
     voiceThreadKey,
     setVoiceThreadKey,
     voiceLevels,
@@ -1453,6 +1455,7 @@ export function createConversationViewScope(props: ConversationProps) {
     voiceElapsedSeconds,
     setVoiceElapsedSeconds,
     setVoiceLiveTranscript,
+    setVoiceLivePreview,
     voiceThreadKey,
     setVoiceThreadKey,
     setVoiceLevels,
@@ -1585,6 +1588,7 @@ export function createConversationViewScope(props: ConversationProps) {
       phase: owned ? voicePhase() : "idle",
       blocked: (!owned && voicePhase() !== "idle") || voiceConversationOpen(),
       liveText: threadVoiceLiveText(key),
+      livePreview: voiceLivePreview(),
       levels: voiceLevels(),
       elapsedSeconds: voiceElapsedSeconds(),
       modelProgress: voiceModelProgress(),
@@ -2011,6 +2015,7 @@ export function createConversationViewScope(props: ConversationProps) {
   let answerStartFrame: number | undefined;
   let answerStop: { answerId: string; waitingIds: ReadonlySet<string> } | undefined;
   function followSentMessage(): void {
+    readingPlace.forget();
     setStickToLatest(true);
     stopChatGlides();
     sentMessagePinUntil = performance.now() + SENT_MESSAGE_PIN_MS;
@@ -3739,6 +3744,7 @@ export function createConversationViewScope(props: ConversationProps) {
     threadFocusRequest,
     besideFocusRequest,
     requestThreadFocus,
+    requestDraftFocus,
     branchThread,
     startNewThread,
     threadVoice,
@@ -4092,6 +4098,7 @@ export function createConversationViewScope(props: ConversationProps) {
     dismissVoiceLanguageNotice,
     chooseOtherVoiceLanguage,
     voiceLiveText,
+    voiceLivePreview,
     voicePhase,
     voiceThreadKey,
     voiceModelProgress,

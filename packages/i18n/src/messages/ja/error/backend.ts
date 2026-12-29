@@ -583,6 +583,10 @@ export const messages = {
   "error.backend.dashboardChart": "カードのグラフが無効です。",
   "error.backend.dashboardContent": "カードのタイトルまたは内容が空か、長すぎます。",
   "error.backend.dashboardRefresh": "自動更新には、コマンドと 10 秒から 1 日までの間隔が必要です。",
+  "error.backend.dashboardTabLimit": "ダッシュボードに置けるタブは {limit} 個までです。",
+  "error.backend.dashboardTabGone": "タブが存在しないか、すでに削除されています。",
+  "error.backend.dashboardTabAccess":
+    "このタブには、あなたが使用できないエージェントのカードがあります。管理者に変更を依頼してください。",
   "error.backend.dashboardPageLimit": "ダッシュボードに置けるページは {limit} 件までです。",
   "error.backend.dashboardPageGone": "ページが存在しないか、すでに削除されています。",
   "error.backend.dashboardPagePublishUnavailable": "ページを公開するには OpenBot にサインインしてください。",
@@ -761,6 +765,7 @@ export const messages = {
   "error.backend.taskOpenLimitReached":
     "このエージェントには {count} 件の開いているタスクがあります。タスクを閉じてから、別のタスクを開始するか開いてください。",
   "error.backend.taskRemoteUnsupported": "タスクは、このコンピューター上のエージェントでのみ利用できます。",
+  "error.backend.taskFollowUpFailed": "「{title}」の {time} UTC の追加メッセージの処理に失敗しました。{reason}",
   "error.backend.taskMessageFailed": "OpenBot はタスクにメッセージを送信できませんでした。後でもう一度お試しください。",
   "error.backend.taskStartFailed": "OpenBot はタスクを開始できませんでした。代わりにこのターンで作業してください。",
   "error.backend.uiBlockActionRunning": "OpenBot はまだ処理中です。完了するまでお待ちください。",

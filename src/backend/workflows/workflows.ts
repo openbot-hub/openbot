@@ -91,6 +91,7 @@ import {
   Scope,
   Semaphore,
 } from "effect";
+import type { WorkflowStepCard } from "../agent/attention-registry";
 import type { QueuedWait } from "../agent/delivery-content";
 import { isNoUpdateAnswer } from "../agent/routine-quiet-runs";
 import type { AgentProvider } from "../agent-client";
@@ -185,7 +186,7 @@ import {
   withRunAnswerSpec,
   workflowAnswerJsonSchema,
 } from "./workflow-answers";
-import { REPEATABLE_GITHUB_ACTIONS, type WorkflowGitHubApi } from "./workflow-github-api";
+import { REPEATABLE_GITHUB_ACTIONS, type WorkflowGitHubAccess, type WorkflowGitHubApi } from "./workflow-github-api";
 import type { WaitingGitHubDelivery, WorkflowGitHubStore } from "./workflow-github-store";
 import { nodeTimezone } from "./workflow-graph";
 import { publicQueuedEvent, type QueuedTriggerSource, type StoredQueuedEvent } from "./workflow-queue-store";
@@ -387,6 +388,7 @@ export interface WorkflowsDependencies {
   attachmentFile?: (attachmentId: string) => Effect.Effect<MessagingAnswerFile | null, { readonly cause: unknown }>;
   stopDelivery(agentId: string, deliveryId: string): Effect.Effect<void, { readonly cause: unknown }>;
   agentStepEnded?: (stepId: string) => void;
+  agentStepCard?: (stepId: string) => WorkflowStepCard | null;
   generateText(request: WorkflowTextRequest): Effect.Effect<string, { readonly message: string }>;
   chooseTextModel?: (
     request: Omit<WorkflowTextRequest, "prompt">,
@@ -438,6 +440,7 @@ export interface WorkflowsDependencies {
   githubApp(): string | null;
   watchGitHub?: (repositories: string[]) => void;
   githubApi?: WorkflowGitHubApi;
+  githubAccess?: (repositories: readonly string[]) => Effect.Effect<WorkflowGitHubAccess | null>;
   now?: () => Date;
 }
 
@@ -475,6 +478,7 @@ export function workflowNoticeEvent(event: AgentEvent): boolean {
     event.type === "turn-completed" ||
     event.type === "queue-changed" ||
     event.type === "agents-changed" ||
+    (event.type === "agent-input-resolved" && event.kind === "prompt") ||
     event.type === "status"
   );
 }
@@ -529,6 +533,7 @@ interface WorkflowsShape {
   githubHistory(workflowId: string): Effect.Effect<WorkflowGitHubHistory, WorkflowFailed>;
   githubLastEvent(input: WorkflowGitHubLastEventInput): Effect.Effect<WorkflowRunDetail, WorkflowFailed>;
   githubRepositories(): Effect.Effect<string[], WorkflowFailed>;
+  githubAccess(repositories: readonly string[]): Effect.Effect<WorkflowGitHubAccess | null>;
   keepPicture(draftId: string): Effect.Effect<string, WorkflowFailed>;
   mediaProviders(): WorkflowMediaProviders;
   mediaCredits(only?: WorkflowCatalogSource): Effect.Effect<WorkflowMediaCredits>;
@@ -816,7 +821,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           return "output" in read ? read.output : null;
         };
 
-        const settleFromDelivery = Effect.fn("Workflows.settleFromDelivery")(function* (step: StoredWorkflowStep) {
+        const settleFromDelivery = Effect.fn("Workflows.settleFromDelivery")(function* (listed: StoredWorkflowStep) {
+          const step = runs.step(listed.id) ?? listed;
           if (!step.deliveryId) return false;
           if (!step.agentId)
             return settle(step, { status: "failed", error: sourceText("error.workflow.agentMissing") });
@@ -824,6 +830,10 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           if (!delivery) return settle(step, { status: "failed", error: sourceText("error.workflow.agentStepEnded") });
           if (delivery.turnId) runs.attachTurn(step.id, delivery.turnId, now());
           if (delivery.status === "completed") {
+            const card = dependencies.agentStepCard?.(step.id) ?? null;
+            if (card === "open") return false;
+            if (card === "closed")
+              return settle(step, { status: "failed", error: sourceText("error.workflow.questionClosed") });
             const fields = answerFields(step.settings);
             const toolAnswer = fields.length > 0 ? (runs.step(step.id)?.output ?? null) : null;
             if (delivery.error) {
@@ -3280,6 +3290,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           githubHistory,
           githubLastEvent,
           githubRepositories,
+          githubAccess: (repositories) => dependencies.githubAccess?.(repositories) ?? Effect.succeed(null),
           keepPicture,
           mediaProviders,
           mediaCredits,

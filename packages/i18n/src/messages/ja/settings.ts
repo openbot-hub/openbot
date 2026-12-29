@@ -462,6 +462,8 @@ export const messages = {
     "ドラッグして、他のアプリの上に表示するドックのサイズを変更します。メインウィンドウでは、ドックはインターフェイスのサイズに従います。",
   "settings.agentDock.autoHide.title": "使用していないときは隠す",
   "settings.agentDock.autoHide.description": "ドックが端に隠れます。ポインタを端に移動すると表示されます。",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "ドックが端に隠れます。ポインタを端に移動すると表示されます。現在の「ディスプレイ」の設定では、これがオフでも、OpenBot ウィンドウが前面にある間はドックが隠れます。",
   "settings.agentDock.edgeStrip.title": "端に細い帯を表示",
   "settings.agentDock.edgeStrip.description":
     "ドックが隠れた場所に細い帯が残ります。ポインタを近づけるとドックが表示されます。エージェントから質問があると、帯に色の波が流れます。",
@@ -1187,6 +1189,12 @@ export const messages = {
     "エージェントのチャンネル、ルーティンフロー、ワークフロー、共有フォルダーもコピーされます。API キー、サインイン、コネクタ、チャット履歴はコピーされません。別のサーバーで設定し直してください。",
   "settings.transfer.copy.notCopiedNoFiles":
     "エージェントのチャンネル、ルーティンフロー、ワークフローもコピーされます。API キー、サインイン、コネクタ、チャット履歴はコピーされません。別のサーバーで設定し直してください。",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "エージェントのチャンネル、ルーティンフロー、ワークフロー、共有フォルダーもコピーされます。API キー、サインイン、コネクタはコピーされません。別のサーバーで設定し直してください。",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "エージェントのチャンネル、ルーティンフロー、ワークフローもコピーされます。API キー、サインイン、コネクタはコピーされません。別のサーバーで設定し直してください。",
+  "settings.transfer.copy.historyDescription":
+    "チャット、サイドスレッド、チャンネルのメッセージと、そのファイルです。選択していないエージェントのチャンネルメッセージはコピーされません。コピーに時間がかかることがあります。",
   "settings.transfer.copy.submit": { other: "エージェント {count} 件をコピー" },
   "settings.transfer.copy.duplicatesTitle": "重複するエージェントをコピーしますか？",
   "settings.transfer.copy.duplicatesDescription":

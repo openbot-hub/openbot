@@ -562,6 +562,10 @@ export const messages = {
   "error.backend.dashboardChart": "Диаграмма на карточке недопустима.",
   "error.backend.dashboardContent": "Заголовок или содержимое карточки пустые или слишком длинные.",
   "error.backend.dashboardRefresh": "Для автоматического обновления нужны команда и интервал от 10 секунд до 1 дня.",
+  "error.backend.dashboardTabLimit": "На панели может быть не более {limit} вкладок.",
+  "error.backend.dashboardTabGone": "Вкладка не существует или уже удалена.",
+  "error.backend.dashboardTabAccess":
+    "На этой вкладке есть карточки агентов, которых вы не можете использовать. Попросите администратора изменить её.",
   "error.backend.dashboardPageLimit": "На Панели может быть только {limit} страниц.",
   "error.backend.dashboardPageGone": "Страница не существует или уже удалена.",
   "error.backend.dashboardPagePublishUnavailable": "Войдите в OpenBot, чтобы опубликовать страницу.",
@@ -741,6 +745,8 @@ export const messages = {
   "error.backend.taskOpenLimitReached":
     "У этого агента открыто задач: {count}. Закройте задачу, затем начните или откройте другую.",
   "error.backend.taskRemoteUnsupported": "Задачи доступны только для агентов на этом компьютере.",
+  "error.backend.taskFollowUpFailed":
+    "Не удалось обработать дополнительное сообщение в «{title}» за {time} UTC. {reason}",
   "error.backend.taskMessageFailed": "OpenBot не удалось отправить сообщение задаче. Повторите попытку позже.",
   "error.backend.taskStartFailed": "OpenBot не удалось запустить задачу. Выполните работу в этом ходе.",
   "error.backend.uiBlockActionRunning": "OpenBot ещё выполняет это действие. Дождитесь окончания.",

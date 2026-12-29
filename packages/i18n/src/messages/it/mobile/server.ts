@@ -372,6 +372,7 @@ export const messages = {
   "mobile.server.threads.archiveFinished.undo": "Annulla",
   "mobile.server.threads.reopen": "Ripristina",
   "mobile.server.threads.queued": "Messaggi in attesa in questo thread",
+  "mobile.server.threads.queuedCount": { one: "{count} messaggio in attesa", other: "{count} messaggi in attesa" },
   "mobile.server.threads.failedTitle": "Il thread non è riuscito",
   "mobile.server.threads.failedBody": "Il provider non ha indicato un motivo. Invia un messaggio per riprovare.",
   "mobile.server.threads.messagePlaceholder": "Messaggio al thread",
@@ -676,7 +677,7 @@ export const messages = {
     "Aggiorna OpenBot su questo server per cambiarne qui il limite di thread.",
   "mobile.server.settings.agentTaskLimit": "Thread in parallelo per agente",
   "mobile.server.settings.agentTaskLimitDescription":
-    "Quanti thread può eseguire contemporaneamente ogni agente senza un limite proprio.",
+    "Quanti thread può eseguire contemporaneamente ogni agente senza un limite proprio. Oltre 8, un agente può anche avviare da solo più thread.",
   "mobile.server.settings.agentTaskLimitDefault": "Predefinito ({count})",
   "mobile.server.settings.agentLimit": "Agenti su questo server",
   "mobile.server.settings.agentLimitDescription": {
@@ -854,6 +855,8 @@ export const messages = {
   "mobile.server.browserProxies.choiceHint":
     "«Automatico» usa le impostazioni proxy del computer su cui gira il server. Una modifica chiude le schede aperte del profilo.",
   "mobile.server.browserProxies.shareHint": "Per usare il tuo computer, condividilo nell'app desktop di OpenBot.",
+  "mobile.server.vault.statusUnreadable":
+    "OpenBot su {host} non riesce a leggere il file del Vault. Su {host}, sblocca il portachiavi di sistema, poi esci da OpenBot e riaprilo. Reimposta il Vault lì solo se non basta.",
   "mobile.server.vault.importFailedTitle": "Impossibile importare le password",
   "mobile.server.vault.payWithoutAsking": "Paga senza chiedere",
   "mobile.server.vault.cardLimitPayment": "Limite per pagamento (USD)",

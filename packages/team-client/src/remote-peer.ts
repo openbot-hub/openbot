@@ -128,6 +128,7 @@ class CapabilitiesRequiredError extends Error {
 class RemotePeerError extends Schema.TaggedError<RemotePeerError>()("RemotePeerError", {
   message: Schema.String,
   reference: Schema.optional(Schema.NullOr(Schema.String)),
+  refusedFile: Schema.optional(Schema.Struct({ name: Schema.String, size: Schema.Number })),
 }) {}
 const failureReference = (error: unknown): string | null =>
   error instanceof RemotePeerError ? (error.reference ?? null) : errorReference(error);
@@ -166,7 +167,19 @@ const peerCall = <A>(operation: () => Promise<A> | A) =>
 const peerDecode = <A>(operation: () => A) => Effect.try({ try: operation, catch: peerError });
 const deviceFileError = () => new FileTransferError({ message: sourceText("error.remote.attachmentChanged") });
 
-import { createRemoteFileReceiver, type NativeDownloadDigest, type ReceivedFile } from "./file-download";
+import {
+  BulkWebRtcPool,
+  FILES_CHANNEL_LOW_BYTES,
+  PacedChannelSender,
+  readFileControlFrame,
+  TEAM_BULK_SIGNAL_CHANNEL,
+} from "./bulk-webrtc-pool";
+import {
+  createRemoteFileReceiver,
+  type NativeDownloadDigest,
+  type ReceivedFile,
+  type RefusedLargeFile,
+} from "./file-download";
 import {
   createRemoteFileSender,
   FileTransferError,
@@ -243,6 +256,7 @@ export interface RemoteTeamCommandResult {
   binaryFile?: ReceivedFile | undefined;
   error?: string;
   reference?: string;
+  refusedFile?: RefusedLargeFile;
   kept?: boolean;
 }
 
@@ -462,6 +476,7 @@ interface PendingRequest {
   timer: ClientTimer;
   profile: RemoteRequestProfile | null;
   conditional: ConditionalRead | null;
+  refusedFile?: RefusedLargeFile;
 }
 
 interface PeerState {
@@ -488,6 +503,9 @@ interface PeerState {
   relayRequested: boolean;
   channels: Partial<Record<ChannelKind, RTCDataChannel>>;
   decoders: Partial<Record<ChannelKind, TeamWebRtcPayloadDecoder>>;
+  filesSender: PacedChannelSender | null;
+  bulkPool: BulkWebRtcPool | null;
+  filesIncomingChain: Promise<void>;
   identity: Ed25519Identity;
   clientPublicKey: string;
   clientNonce: string;
@@ -715,6 +733,7 @@ export function createRemoteTeamPeer(
           Effect.mapError(deviceFileError),
         ),
     },
+    () => (peer?.bulkPool?.openLaneCount ?? 0) > 0,
   );
   const downloadTarget = (ref: string | undefined) => {
     const write = actions.current.writeDownloadFile;
@@ -754,6 +773,11 @@ export function createRemoteTeamPeer(
       void runPeerEffect(cancel).catch(() => undefined);
     },
     () => !active || peer === null || !isPeerOnline(peer),
+    (requestId, file) => {
+      const pending = pendingRequests.get(requestId);
+      if (pending) pending.refusedFile = file;
+    },
+    () => (peer?.bulkPool?.openLaneCount ?? 0) > 0,
   );
   const closingSessions = new Map<string, Deferred.Deferred<void>>();
   const recentAuthTimeoutHosts = new Map<string, number>();
@@ -1293,6 +1317,7 @@ export function createRemoteTeamPeer(
         ok: false,
         error: message,
         ...referenceField,
+        ...(error instanceof RemotePeerError && error.refusedFile ? { refusedFile: error.refusedFile } : {}),
       };
     })();
   }
@@ -1369,6 +1394,9 @@ export function createRemoteTeamPeer(
         relayRequested: false,
         channels: {},
         decoders: {},
+        filesSender: null,
+        bulkPool: null,
+        filesIncomingChain: Promise.resolve(),
         identity,
         clientPublicKey: identity.publicKeyPem,
         clientNonce: randomBase64Url(32),
@@ -1507,6 +1535,9 @@ export function createRemoteTeamPeer(
     state.connection = null;
     state.channels = {};
     state.decoders = {};
+    state.filesSender = null;
+    state.bulkPool?.close();
+    state.bulkPool = null;
     state.localCandidates.clear();
     state.pendingCandidates = [];
     connection?.close();
@@ -2060,6 +2091,39 @@ export function createRemoteTeamPeer(
     scheduleAuthStallRelay(state, state.connectionId);
     diagnose(state, "channels-open");
     const connection = state.connection;
+    if (connection && !state.bulkPool) {
+      const pool = new BulkWebRtcPool({
+        role: "client",
+        getIceServers: () => state.iceServers,
+        getIceTransportPolicy: () => "all",
+        onBinaryData: (data) => {
+          if (state.closed || state.bulkPool !== pool) return;
+          state.filesIncomingChain = state.filesIncomingChain
+            .then(() =>
+              runPeerEffect(
+                Effect.gen(function* () {
+                  if (state.closed || state.bulkPool !== pool) return;
+                  yield* handleChannelData(state, "files", data);
+                }),
+              ),
+            )
+            .catch((error) => {
+              if (!state.closed && state.bulkPool === pool) failPeer(state, error);
+            });
+        },
+        onFallbackSend: async (data) => {
+          if (state.closed) return;
+          if (state.filesSender?.isOpen) await state.filesSender.enqueueBinary(data);
+        },
+      });
+      state.bulkPool = pool;
+      try {
+        pool.attachSignalChannel(connection.createDataChannel(TEAM_BULK_SIGNAL_CHANNEL, { ordered: true }));
+      } catch {
+        pool.close();
+        state.bulkPool = null;
+      }
+    }
     void runPeerEffect(beginAuthentication(state)).catch((error) => {
       if (state.relay?.open || state.connection !== connection) return;
       failPeer(state, error);
@@ -2088,6 +2152,9 @@ export function createRemoteTeamPeer(
           state.connection = null;
           state.channels = {};
           state.decoders = {};
+          state.filesSender = null;
+          state.bulkPool?.close();
+          state.bulkPool = null;
           state.binding = null;
           state.handshakeTicket = null;
           state.hostNonce = null;
@@ -2216,9 +2283,16 @@ export function createRemoteTeamPeer(
 
   function bindChannel(state: PeerState, kind: ChannelKind, channel: RTCDataChannel): void {
     channel.binaryType = "arraybuffer";
-    channel.bufferedAmountLowThreshold = 1024 * 1024;
+    channel.bufferedAmountLowThreshold = kind === "files" ? FILES_CHANNEL_LOW_BYTES : 1024 * 1024;
     state.channels[kind] = channel;
     state.decoders[kind] = new TeamWebRtcPayloadDecoder();
+    if (kind === "files" && state.connection) {
+      state.filesSender = new PacedChannelSender(
+        state.connection,
+        channel,
+        () => !active || Date.now() - resumedAt < CHANNEL_DRAIN_IDLE_MS,
+      );
+    }
     let handled = Promise.resolve();
     let opened = false;
     const onOpen = () => {
@@ -2238,7 +2312,7 @@ export function createRemoteTeamPeer(
     channel.onmessage = (event: MessageEvent<unknown>) => {
       if (state.channels[kind] !== channel) return;
       const data = event.data;
-      handled = handled
+      const next = (kind === "files" ? state.filesIncomingChain : handled)
         .then(() =>
           runPeerEffect(
             Effect.gen(function* () {
@@ -2256,7 +2330,17 @@ export function createRemoteTeamPeer(
                 },
                 catch: peerError,
               });
-              if (decoded !== undefined) yield* handleChannelData(state, kind, decoded);
+              if (decoded !== undefined) {
+                if (kind === "files" && typeof decoded === "string") {
+                  const control = readFileControlFrame(decoded);
+                  if (control?.type === "file-ack" && control.receivedThrough !== undefined) {
+                    state.bulkPool?.acknowledgeTransfer(control.transferId, control.receivedThrough);
+                  } else if (control?.type === "file-cancel") {
+                    state.bulkPool?.dropTransfer(control.transferId);
+                  }
+                }
+                yield* handleChannelData(state, kind, decoded);
+              }
             }),
           ),
         )
@@ -2264,6 +2348,8 @@ export function createRemoteTeamPeer(
           if (state.channels[kind] !== channel) return;
           failPeer(state, error);
         });
+      if (kind === "files") state.filesIncomingChain = next;
+      else handled = next;
     };
     channel.onerror = () => {
       if (state.channels[kind] !== channel || tryRelayAfterRtcError(state)) return;
@@ -2399,7 +2485,11 @@ export function createRemoteTeamPeer(
         const result = "error" in frame ? null : frame.result;
         const inline = isDynamicRecord(result) ? yield* peerDecode(() => readInlineFileBody(result.file)) : null;
         if ("error" in frame) {
-          const refusal = referenced(frame.error.message, referenceFrom("host", frame.error.status, frame.error.code));
+          const refusal = new RemotePeerError({
+            message: frame.error.message,
+            reference: referenceFrom("host", frame.error.status, frame.error.code),
+            ...(pending.refusedFile ? { refusedFile: pending.refusedFile } : {}),
+          });
           pending.reject(
             isCapabilityListRefusalCode(frame.error.code) ? new CapabilitiesRequiredError(refusal) : refusal,
           );
@@ -3185,6 +3275,28 @@ export function createRemoteTeamPeer(
       const channel = state.channels[kind];
       if (channel?.readyState !== "open")
         return yield* new RemotePeerError({ message: sourceText("error.remote.channelNotOpen") });
+      if (kind === "files" && data instanceof ArrayBuffer) {
+        const sent = yield* peerCall(async () => {
+          const rttMs = state.filesSender?.rttMs ?? null;
+          if (rttMs !== null && rttMs >= 15 && (await state.bulkPool?.trySendBinary(data, rttMs))) return true;
+          if (state.filesSender?.isOpen) {
+            await state.filesSender.enqueueBinary(data);
+            return true;
+          }
+          return false;
+        });
+        if (sent) return;
+      } else if (kind === "files" && typeof data === "string") {
+        const control = readFileControlFrame(data);
+        if (control?.type === "file-complete") {
+          yield* peerCall(async () => {
+            await state.bulkPool?.flushTransfer(control.transferId);
+            await state.filesSender?.flushTransfer(control.transferId);
+          });
+        } else if (control?.type === "file-cancel") {
+          state.bulkPool?.dropTransfer(control.transferId);
+        }
+      }
       const maximumMessageSize = state.connection?.sctp?.maxMessageSize ?? Number.POSITIVE_INFINITY;
       const frames = yield* peerDecode(() => encodeTeamWebRtcPayload(data, maximumMessageSize, undefined, { deflate }));
       measure?.(frames);
@@ -3503,6 +3615,9 @@ export function createRemoteTeamPeer(
       state.socket?.close();
       state.preparedSocket?.close();
       state.preparedSocket = null;
+      state.bulkPool?.close();
+      state.bulkPool = null;
+      state.filesSender = null;
       state.connection?.close();
       for (const decoder of Object.values(state.decoders)) decoder?.reset();
       rejectRequests(new Error(sourceText("error.remote.serverDisconnected")));

@@ -479,6 +479,35 @@ export const readOpenCodeTruncatedReplyTokens = Effect.fn("OpenCode.readTruncate
   return tokenSum(reply.value.tokens);
 });
 
+const OPENCODE_NEWEST_REPLIES = 16;
+const FAILED_REPLIES_QUERY = `WITH newest AS (
+  SELECT id, seq, time_created FROM session_message
+  WHERE session_id = ? AND type = 'assistant' ORDER BY seq DESC LIMIT ${OPENCODE_NEWEST_REPLIES}
+), calls AS (
+  SELECT newest.seq, json_extract(part.data, '$.state.status') AS status
+  FROM newest JOIN session_part part ON part.message_id = newest.id
+  WHERE newest.time_created >= ? AND part.call_id IN (SELECT value FROM json_each(?))
+) SELECT count(DISTINCT seq) AS replies FROM calls
+  WHERE status = 'error' AND seq > (SELECT coalesce(max(seq), -1) FROM calls WHERE status = 'completed')`;
+
+export const countOpenCodeFailedReplies = Effect.fn("OpenCode.countFailedReplies")(function* (
+  sessionId: string,
+  callIds: readonly string[],
+  sinceMs: number,
+  env: NodeJS.ProcessEnv,
+) {
+  const databasePath = openCodeDatabasePath(env);
+  if (!databasePath) return null;
+  const row = yield* Effect.try({
+    try: () =>
+      readOpenCodeDatabase(databasePath, (database) =>
+        database.prepare(FAILED_REPLIES_QUERY).get(sessionId, sinceMs, JSON.stringify(callIds)),
+      ),
+    catch: (cause) => new OpenCodeUsageFailed({ cause }),
+  }).pipe(Effect.orElseSucceed(() => undefined));
+  return row ? Number(row.replies) : null;
+});
+
 const SESSION_TREE_COST_QUERY = `WITH RECURSIVE tree(id) AS (
   SELECT ? UNION SELECT child.id FROM session_v2 child JOIN tree ON child.parent_id = tree.id
 ) SELECT sum(cost) AS cost FROM session_v2 WHERE id IN (SELECT id FROM tree)`;

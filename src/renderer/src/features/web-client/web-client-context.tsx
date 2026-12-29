@@ -119,6 +119,7 @@ import {
   sameReadState,
 } from "../conversation/conversation-read-state";
 import type { AgentSendMessageResult, PromptAnswerOptions } from "../conversation/conversation-types";
+import { type ConversationDeltaEvent, createLiveText, streamingMessage, withLiveText } from "../conversation/live-text";
 import { deliveryUncertain } from "../conversation/stores/pending-send-store";
 import { appendTurnStepLine, type TurnStepLines, withRunningTurnSteps } from "../conversation/turn-step-lines";
 import { forgetLoadedSchedules, keepLoadedSchedules } from "../schedule/schedule-cache";
@@ -163,6 +164,7 @@ import { readWebServerSelection, writeWebServerSelection } from "./web-server-se
 
 interface WebConversation {
   page: ConversationPage | null;
+  pageRevision?: number;
   missingReferences?: Record<string, true>;
   loading: boolean;
   olderLoading?: boolean;
@@ -449,8 +451,9 @@ export function createWebWorkspace(
   const readWrites = new Map<string, Promise<void>>();
   const conversationReads = new Map<string, number>();
   const aroundReads = new Map<string, number>();
-  const heldDeltas = new Map<string, Array<Extract<AgentEvent, { type: "conversation-delta" }>>>();
-  const queuedDeltas: Array<Extract<AgentEvent, { type: "conversation-delta" }>> = [];
+  const heldDeltas = new Map<string, ConversationDeltaEvent[]>();
+  const queuedDeltas: ConversationDeltaEvent[] = [];
+  const liveText = createLiveText();
   let stopDeltaFrame: (() => void) | null = null;
   function cancelDeltaFrame(): void {
     stopDeltaFrame?.();
@@ -500,17 +503,7 @@ export function createWebWorkspace(
           message.status = "streaming";
           if (event.itemType !== undefined && message.itemType === undefined) message.itemType = event.itemType;
         } else if (item.around) continue;
-        else
-          value.messages.push({
-            id: event.messageId,
-            turnId: event.turnId,
-            author: "assistant",
-            source: "assistant",
-            text: event.delta,
-            createdAt: event.createdAt,
-            status: "streaming",
-            ...(event.itemType === undefined ? {} : { itemType: event.itemType }),
-          });
+        else value.messages.push(streamingMessage(event));
         value.revision = event.revision;
         value.activeTurnId = event.turnId;
       }
@@ -977,7 +970,7 @@ export function createWebWorkspace(
             delete draft.progress[event.agentId];
           });
         } else if (event.type === "conversation-delta") {
-          applyDelta(event);
+          receiveDelta(event);
         } else if (event.type === "turn-completed") {
           flushDeltas();
           setState((draft) => {
@@ -1782,6 +1775,7 @@ export function createWebWorkspace(
     if (!keepWorkspace) selectedId = null;
     if (!sameHost) hostLifecycle.endSleep();
     if (!sameHost) restartCapable = false;
+    if (!sameHost) liveText.clear();
     setState((draft) => {
       draft.host = host;
       draft.recovery = null;
@@ -2106,20 +2100,37 @@ export function createWebWorkspace(
     conversationReads.set(id, (conversationReads.get(id) ?? 0) + 1);
     const limit = limitOverride ?? (older ? LATEST_PAGE_SIZE : latestPageSize(id));
     try {
-      const page = await runtime.conversation(id, before, false, openingChat, limit);
+      let confirmed = await runtime.conversation(id, before, false, openingChat, limit);
       if (disposed || current !== generation) return;
-      if (page.agentId !== id) throw new Error(currentText().t("webClient.error.otherConversation"));
+      if (!older && id === selectedId && !liveText.covers(confirmed)) {
+        confirmed = await runtime.conversation(id, before, true, openingChat, limit);
+        if (disposed || current !== generation) return;
+      }
+      if (confirmed.agentId !== id) throw new Error(currentText().t("webClient.error.otherConversation"));
+      const page =
+        older || !liveText.covers(confirmed)
+          ? confirmed
+          : withLiveText(confirmed, liveText.newerThan(confirmed), "latest");
+      if (!older) liveText.releaseThrough(id, confirmed.revision);
       setState((draft) => {
         const item = draft.conversations[id];
         if (!item) return;
         const old = item.page?.threadId === page.threadId ? item.page : null;
-        if (old && page.revision < old.revision) return;
-        if (older && (item.trimmed || old?.pageInfo.olderCursor !== before)) return;
+        const leavesOldMessages = !older && item.around === true && item.trimmed === true;
+        const refused = older
+          ? item.trimmed || old?.pageInfo.olderCursor !== before
+          : old !== null && !leavesOldMessages && confirmed.revision < (item.pageRevision ?? -1);
+        if (refused) {
+          item.loading = false;
+          item.olderLoading = false;
+          return;
+        }
         if (
           !older &&
           old &&
           !item.trimmed &&
           !item.around &&
+          confirmed.revision === item.pageRevision &&
           page.revision === old.revision &&
           page.messages.length === old.messages.length &&
           (page.readState === undefined ? old.readState === undefined : sameReadState(old.readState, page.readState))
@@ -2159,8 +2170,9 @@ export function createWebWorkspace(
             : mergeConversationPage(old?.messages ?? [], page.messages, merge),
           references: replies.references,
           pageInfo: keepHistory ? old.pageInfo : page.pageInfo,
-          revision: older && old ? old.revision : page.revision,
+          ...(older && old ? { revision: old.revision, activeTurnId: old.activeTurnId } : {}),
         };
+        if (!older) item.pageRevision = confirmed.revision;
         item.missingReferences = replies.missingReferences;
         if (!older && page.readState) draft.reads[id] = page.readState;
         if (!older && draft.selectedId === id) item.trimmed = false;
@@ -2195,7 +2207,11 @@ export function createWebWorkspace(
       }
     }
   }
-  function applyDelta(event: Extract<AgentEvent, { type: "conversation-delta" }>) {
+  function receiveDelta(event: ConversationDeltaEvent) {
+    if (event.agentId !== selectedId) liveText.release(event);
+    else if (liveText.keep(event)) applyDelta(event);
+  }
+  function applyDelta(event: ConversationDeltaEvent) {
     if (disposed || event.agentId !== selectedId) return;
     if (conversationReads.has(event.agentId)) {
       const held = heldDeltas.get(event.agentId);
@@ -2469,7 +2485,8 @@ export function createWebWorkspace(
           if (disposed || current !== generation || !message) return;
           setState((draft) => {
             const loaded = draft.conversations[id]?.page;
-            if (!loaded || loaded.threadId !== page.threadId || page.revision < loaded.revision) return;
+            const confirmedRevision = draft.conversations[id]?.pageRevision ?? -1;
+            if (!loaded || loaded.threadId !== page.threadId || page.revision < confirmedRevision) return;
             const index = loaded.messages.findIndex((candidate) => candidate.id === messageId);
             if (index >= 0) loaded.messages[index] = message;
           });
@@ -3139,7 +3156,9 @@ export function createWebWorkspace(
           setState((draft) => {
             const item = draft.conversations[id];
             if (!item) return;
-            item.page = { ...page, messages: [...page.messages] };
+            const shown = withLiveText(page, liveText.newerThan(page), "around");
+            item.page = { ...shown, messages: [...shown.messages] };
+            item.pageRevision = page.revision;
             item.missingReferences = missingReplyOriginals(page);
             item.around = true;
             item.trimmed = false;
@@ -3242,6 +3261,7 @@ export function createWebWorkspace(
         if (!item?.page || page.agentId !== id || page.threadId !== item.page.threadId) return;
         if (page.revision < item.page.revision) return;
         item.page = { ...page, messages: [...page.messages] };
+        item.pageRevision = page.revision;
         item.missingReferences = missingReplyOriginals(page);
         if (page.readState) draft.reads[id] = page.readState;
       });

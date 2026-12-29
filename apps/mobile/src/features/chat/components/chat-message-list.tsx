@@ -155,6 +155,7 @@ import { LoadFailedView, RetryLine } from "@/shared/components/states/state-view
 import { haptics } from "@/shared/lib/haptics";
 import { mixColor } from "@/shared/lib/mix-color";
 import { useLoopingMotionPreference, useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT } from "@/shared/lib/motion-values";
 import { useText } from "@/shared/lib/text";
 import { END_X } from "@/shared/lib/text-direction";
 import { useScreenReader } from "@/shared/lib/use-screen-reader";
@@ -327,13 +328,11 @@ const ADAPTIVE_RENDER = { enterVelocity: 1.5, exitVelocity: 0.5 };
 const FOLLOW_END = { animated: false, on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true } };
 
 const USER_MESSAGE_ENTRANCE = FadeInDown.duration(240)
-  .easing(Easing.bezier(0.23, 1, 0.32, 1))
+  .easing(EASE_OUT)
   .withInitialValues({ opacity: 0, transform: [{ translateY: 12 }] })
   .reduceMotion(ReduceMotion.System);
-const PROGRESS_UPDATE_ENTRANCE = FadeIn.duration(220)
-  .easing(Easing.bezier(0.23, 1, 0.32, 1))
-  .reduceMotion(ReduceMotion.System);
-const REPLY_APPEAR = { duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1), reduceMotion: ReduceMotion.Never };
+const PROGRESS_UPDATE_ENTRANCE = FadeIn.duration(220).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
+const REPLY_APPEAR = { duration: 220, easing: EASE_OUT, reduceMotion: ReduceMotion.Never };
 const BUBBLE_CORNER = { borderCurve: "circular", borderRadius: 22 } as const;
 
 function ChatBubble({
@@ -420,6 +419,7 @@ interface ChatMessageListProps {
   olderLoading: boolean;
   olderError: boolean;
   onLoadOlder: () => void;
+  onLoadNewer?: () => void;
   muted: ViewStyle["backgroundColor"];
   showStarter: boolean;
   topInset: number;
@@ -541,16 +541,15 @@ function ContextResetMarkerRow({ muted }: { muted: ViewStyle["backgroundColor"] 
   );
 }
 
-const LINE_EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const UNREAD_BADGE_IN = new Keyframe({
   0: { opacity: 0, transform: [{ scale: 0.9 }] },
-  100: { opacity: 1, transform: [{ scale: 1 }], easing: LINE_EASE_OUT },
+  100: { opacity: 1, transform: [{ scale: 1 }], easing: EASE_OUT },
 })
   .duration(200)
   .reduceMotion(ReduceMotion.System);
 const UNREAD_LINE_IN = new Keyframe({
   0: { opacity: 0, transform: [{ scaleX: 0 }] },
-  100: { opacity: 1, transform: [{ scaleX: 1 }], easing: LINE_EASE_OUT },
+  100: { opacity: 1, transform: [{ scaleX: 1 }], easing: EASE_OUT },
 })
   .duration(340)
   .delay(60)
@@ -2248,6 +2247,7 @@ function sameListProps(previous: ChatMessageListProps, next: ChatMessageListProp
   return sameValues(previousRest, nextRest) && sameValues(previousMotion, nextMotion, SCREEN_MOTION);
 }
 
+const NEWER_PAGE_SCREENS = 2;
 const NO_APPROVALS: readonly PendingApproval[] = [];
 const NO_BROWSER_REQUESTS: readonly BrowserTakeoverRequest[] = [];
 const NO_IDS: ReadonlySet<string> = new Set();
@@ -2301,6 +2301,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   olderLoading,
   olderError,
   onLoadOlder,
+  onLoadNewer,
   muted,
   showStarter,
   outsideMainChat = false,
@@ -2546,6 +2547,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     focusIndex: focusId === null && soughtRowId ? chatRowIndex(rows, soughtRowId) : focusIndex,
     readerMoved: motion.readerMoved,
     showsArrivals: motion.historyVisible && (watchesArrivals || catchingUp),
+    detached,
   });
   const { startPlacement, settleFocus, endOpeningFollow, arriveAtRow } = motion;
   const [placedKey, setPlacedKey] = useState<string | null>(null);
@@ -3232,6 +3234,19 @@ export const ChatMessageList = memo(function ChatMessageList({
   useEffect(() => {
     if (historyVisible && online && startListRef.current?.getState().isNearStart) startReached.current();
   }, [historyVisible, online, startListRef, startReached]);
+  const loadsNewer = historyVisible && online && detached;
+  const endReached = useLatest(() => {
+    if (loadsNewer && !motion.isJumping()) onLoadNewer?.();
+  });
+  const onEndReached = useCallback(() => endReached.current(), [endReached]);
+  useEffect(() => {
+    if (!loadsNewer || listRows.length === 0) return;
+    const frame = requestAnimationFrame(() => {
+      const left = startListRef.current?.getState().distanceFromEnd;
+      if (left !== undefined && left < screen.height * NEWER_PAGE_SCREENS) endReached.current();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [loadsNewer, listRows, screen.height, startListRef, endReached]);
   useNearbyMarkdown(rows, listRows, historyVisible && isFocused && appActive, startListRef);
   const olderPageFrom = useRef<string | number | null>(null);
   useEffect(() => {
@@ -3355,6 +3370,8 @@ export const ChatMessageList = memo(function ChatMessageList({
         onReady={onReady}
         onStartReached={onStartReached}
         onStartReachedThreshold={0.5}
+        onEndReached={onEndReached}
+        onEndReachedThreshold={NEWER_PAGE_SCREENS}
         style={LIST_STYLE}
         contentContainerStyle={contentContainerStyle}
         contentInsetAdjustmentBehavior="never"
@@ -3395,6 +3412,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       keyboardLiftBehavior,
       onReady,
       onStartReached,
+      onEndReached,
       contentContainerStyle,
       onContentSizeChange,
       onViewportLayout,
@@ -3589,7 +3607,7 @@ export const ChatMessageList = memo(function ChatMessageList({
           </ChatImageViewerProvider>
         </ChatSolidSurfaceProvider>
       </ChatListStage>
-      {messageFiles.sheet}
+      {messageFiles.viewer}
     </Animated.View>
   );
   const pulled = pullGesture ? <GestureDetector gesture={pullGesture}>{body}</GestureDetector> : body;

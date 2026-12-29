@@ -61,6 +61,13 @@ because turns and messages also send these events. When the account service answ
 `webhook_route_conflict` (the ID is revoked or belongs to another host or account), the backend gives
 the routine a new route ID, keeps the secret, and registers the new ID. The URL changes.
 
+A host that was removed from the account and registered again has no routes there. The account
+service then issues a webhook ticket with an empty route list. `SignalIngress` does not accept this
+as a success: it asks for a sync of all routes and tries the ticket again with a backoff. When the
+account service refuses the host credential, the ingress registers the host again one time, also when
+only webhook routes use the socket. A `host_removed` answer sets the `removed` field of the event
+status, and the routine shows "Connect again".
+
 A routine delete, a change to `schedule`, and an agent or channel delete all call
 `revokeRoutineWebhooks`. It writes the route ID to `projection_webhook_route_revocations` and removes
 the trigger row in the same transaction. `syncRoutes` drains the queue: the account service marks

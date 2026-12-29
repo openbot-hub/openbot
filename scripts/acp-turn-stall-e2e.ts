@@ -26,6 +26,7 @@ import { RATE_LIMIT_RETRY_METHOD } from "../src/backend/agent/usage-limit-gate";
 import { type AgentClient, ProviderSessionBusyError } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { acceptsConnections } from "../src/backend/network-address";
+import { countOpenCodeFailedReplies } from "../src/backend/opencode-usage";
 import { type AppServerNotification, getString, isRecord } from "../src/backend/protocol";
 import {
   idleAgentBrowser,
@@ -179,6 +180,7 @@ interface ActiveSessionReport {
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-turn-stall-e2e-"));
+const openCodeDatabase = join(root, "opencode.db");
 process.env.CURSOR_DATA_DIR = join(root, "cursor-data");
 const report: Report = { passed: false };
 const clients: AgentClient[] = [];
@@ -201,6 +203,7 @@ async function open(
     FAKE_LOG: log,
     FAKE_TOOL_MS: String(TOOL_MS),
     FAKE_CHUNK_GAP_MS: String(CHUNK_GAP_MS),
+    FAKE_OPENCODE_DB: openCodeDatabase,
     ...env,
   });
   const client = new AcpAgentClient({ executable, version: "99.0.0", source: "managed" }, requestTimeoutMs, {
@@ -213,6 +216,17 @@ async function open(
     ...(customEndpoint ? { customEndpoint } : {}),
     ...(firstUpdateMs ? { firstUpdateMs } : {}),
     ...(endpointCheckMs ? { endpointCheckMs } : {}),
+    ...(provider === "opencode"
+      ? {
+          failedReplies: (sessionId: string, callIds: readonly string[], sinceMs: number) =>
+            Effect.runSync(
+              countOpenCodeFailedReplies(sessionId, callIds, sinceMs, {
+                ...process.env,
+                OPENCODE_DB: openCodeDatabase,
+              }),
+            ),
+        }
+      : {}),
   });
   clients.push(client);
   client.start();
@@ -556,20 +570,40 @@ try {
 
   const repeating = await open("opencode", OPENCODE_ACP_FLAVOR, join(root, "same-step.jsonl"));
   report.sameStep = {};
-  for (const input of ["empty", "input"]) {
-    for (const [shape, stopped] of [
-      ["1x6", false],
-      ["7x1", true],
-      ["7x2", true],
-    ] as const) {
-      const repeatThread = await startThread(repeating, { cwd: workspace });
-      const text = `same-step:${input}:${shape}`;
-      const { status, reply, error } = await runTurn(repeating, repeatThread, { text, timeoutMs: STALL_MS * 10 });
-      report.sameStep[text] = { status, reply, error };
-      assert.equal(status, stopped ? "failed" : "completed", `${text}: only a step repeated in later replies stops.`);
-      if (stopped) assert.equal(error, sourceText("error.agent.toolLoopStopped", { provider: "OpenCode" }));
-      else assert.equal(reply, "Recovered answer", "The answer after equal failed steps of one reply is kept.");
-    }
+  for (const [step, stopped] of [
+    ["empty:1x6", false],
+    ["empty:7x1", true],
+    ["empty:7x2", true],
+    ["input:1x6", false],
+    ["input:7x1", true],
+    ["input:7x2", true],
+    ["changing:1x12", false],
+    ["changing:7x2", false],
+    ["changing:10x1", true],
+    ["changing:10x2", true],
+    ["streamed:1x12", false],
+    ["streamed:7x3", false],
+    ["streamed:10x3", true],
+    ["mixed:12x1", false],
+    ["shell:12x1", false],
+    ["reused:10x12", false],
+  ] as const) {
+    const repeatThread = await startThread(repeating, { cwd: workspace });
+    const text = `same-step:${step}`;
+    const { status, reply, error } = await runTurn(repeating, repeatThread, { text, timeoutMs: STALL_MS * 10 });
+    report.sameStep[text] = { status, reply, error };
+    assert.equal(status, stopped ? "failed" : "completed", `${text}: only a step that fails reply after reply stops.`);
+    if (stopped) assert.equal(error, sourceText("error.agent.toolLoopStopped", { provider: "OpenCode" }));
+    else assert.equal(reply, "Recovered answer", "The answer after failed steps that are no loop is kept.");
+  }
+  const reusedThread = await startThread(repeating, { cwd: workspace });
+  for (const step of [...Array.from({ length: 8 }, () => "reused:1x1"), "reused:1x12"]) {
+    const { status, error } = await runTurn(repeating, reusedThread, {
+      text: `same-step:${step}`,
+      timeoutMs: STALL_MS * 10,
+    });
+    report.sameStep[`earlier-turns:${step}`] = { status, reply: "", error };
+    assert.equal(status, "completed", "Failed steps of earlier turns with the same call IDs do not count.");
   }
 
   const hermes = await open("hermes", HERMES_ACP_FLAVOR, join(root, "hermes.jsonl"));

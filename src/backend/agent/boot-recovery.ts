@@ -118,7 +118,7 @@ export interface BootRecoveryHooks {
   continuesAfterProviderExit(agentId: string, turnId: string, deliveryIds: readonly string[]): boolean;
   retriesAfterRestart(deliveryId: string): boolean;
   openRoutineRun(deliveryId: string): boolean;
-  questionsClosed(agentId: string, threadId: string, titles: readonly string[]): void;
+  questionsClosed(agentId: string, threadId: string, titles: readonly string[], turnIds: ReadonlySet<string>): void;
 }
 
 export interface BootRecoveryOptions {
@@ -408,6 +408,7 @@ export class BootRecovery {
         this.#leftToStart.add(delivery.id);
         continue;
       }
+      if (this.#providers.startsLate(this.#laneAgent(delivery)?.provider ?? "codex")) continue;
       if (!this.#orphanedDeliveryIds.delete(delivery.id)) continue;
       const batchIds = delivery.turnId ? null : (unconfirmedStarts.get(laneOf(delivery)) ?? null);
       yield* this.#recover(
@@ -418,9 +419,13 @@ export class BootRecovery {
     }
   });
 
-  #waitsForProvider(delivery: UnresolvedDelivery): boolean {
+  #laneAgent(delivery: UnresolvedDelivery): AgentSummary | undefined {
     const saved = this.#store.list().find((candidate) => candidate.id === delivery.recipientAgentId);
-    const agent = saved && this.#hooks.threadAgent(saved, this.#hooks.deliveryThreadId(delivery.id));
+    return saved && this.#hooks.threadAgent(saved, this.#hooks.deliveryThreadId(delivery.id));
+  }
+
+  #waitsForProvider(delivery: UnresolvedDelivery): boolean {
+    const agent = this.#laneAgent(delivery);
     return (
       agent !== undefined &&
       this.#providers.clientForAgent(agent) === null &&
@@ -845,12 +850,14 @@ export class BootRecovery {
       const turnId = this.#store.database.readConversationRuntime(agent.id, agent.threadId).activeTurnId;
       const staleTurns = (runningTurns.get(agent.threadId) ?? []).filter((candidate) => candidate !== turnId);
       const closedQuestions: string[] = [];
+      const questionTurnIds = new Set<string>();
       const changedMessages = this.#store.database
         .readConversationRecoveryMessages(agent.id, agent.threadId)
         .flatMap((message) => {
           const changed = structuredClone(message);
           const title = expireUnansweredPrompt(changed);
           if (title !== undefined) closedQuestions.push(title);
+          if (title !== undefined && changed.turnId) questionTurnIds.add(changed.turnId);
           const paymentLost = changed.nearPayment?.state === "sending";
           if (changed.nearPayment && paymentLost) {
             changed.nearPayment.state = "uncertain";
@@ -887,7 +894,7 @@ export class BootRecovery {
       snapshot.activeTurnId = null;
       snapshot.revision = revision;
       this.#conversation.setSnapshot(agent.id, snapshot);
-      this.#hooks.questionsClosed(agent.id, agent.threadId, closedQuestions);
+      this.#hooks.questionsClosed(agent.id, agent.threadId, closedQuestions, questionTurnIds);
     }
   }
 

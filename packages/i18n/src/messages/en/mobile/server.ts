@@ -461,6 +461,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.threads.archiveFinished.undo": "Undo",
   "mobile.server.threads.reopen": "Restore",
   "mobile.server.threads.queued": "Messages that wait in this thread",
+  "mobile.server.threads.queuedCount": { one: "{count} message waiting", other: "{count} messages waiting" },
   "mobile.server.threads.failedTitle": "The thread failed",
   "mobile.server.threads.failedBody": "The provider gave no reason. Send a message to try again.",
   "mobile.server.threads.messagePlaceholder": "Message the thread",
@@ -757,7 +758,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.settings.turnLimitsUnsupported": "Update OpenBot on this server to change its thread limit here.",
   "mobile.server.settings.agentTaskLimit": "Parallel threads per agent",
   "mobile.server.settings.agentTaskLimitDescription":
-    "How many threads each agent can run at the same time when the agent has no limit of its own.",
+    "How many threads each agent can run at the same time when the agent has no limit of its own. Above 8, an agent can also start more threads by itself.",
   "mobile.server.settings.agentTaskLimitDefault": "Default ({count})",
   "mobile.server.settings.agentLimit": "Agents on this server",
   "mobile.server.settings.agentLimitDescription": {
@@ -928,7 +929,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.vault.loadFailed": "Could not read the Vault of this server.",
   "mobile.server.vault.statusUnavailable": "{host} has no secret storage, so its Vault cannot save items.",
   "mobile.server.vault.statusUnreadable":
-    "The Vault file on {host} is unreadable. Reset the Vault in OpenBot on {host}.",
+    "OpenBot on {host} cannot read the Vault file. On {host}, unlock the system keychain or keyring, then quit OpenBot and open it again. Reset the Vault there only if that does not help.",
   "mobile.server.vault.description":
     "Agents on {host} use these items to sign in, pay and fill in forms. Passwords, card numbers and security codes stay on {host}. This phone cannot show them.",
   "mobile.server.vault.logins": "Logins",

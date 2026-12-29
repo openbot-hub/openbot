@@ -3,19 +3,13 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { createServer, request as httpRequest, type Server, type ServerResponse } from "node:http";
 import { resolve } from "node:path";
 import { text } from "node:stream/consumers";
-import { MCP_SIGN_IN_RETURN_URLS } from "@openbot/contracts/mcp-sign-in-return";
+import { MCP_OAUTH_RELAY_URL, MCP_SIGN_IN_RETURN_URLS } from "@openbot/contracts/mcp-sign-in-return";
 import { translateFor } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import {
-  MCP_OAUTH_RELAY_URL,
-  McpOAuth,
-  type McpOAuthRecord,
-  type McpSignIn,
-  mcpOAuthAccountKey,
-} from "../src/backend/mcp-oauth-provider";
+import { McpOAuth, type McpOAuthRecord, type McpSignIn, mcpOAuthAccountKey } from "../src/backend/mcp-oauth-provider";
 import { inspectMcpServer } from "../src/backend/mcp-probe";
 import { startMcpOAuthRedirectServer } from "../src/main/mcp-oauth-redirect-server";
 import { listenOnLoopback } from "./electron-fixture";

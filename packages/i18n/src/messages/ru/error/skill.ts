@@ -58,6 +58,8 @@ export const messages = {
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md больше 64 КБ. Сократите его перед публикацией.",
   "error.skill.localNoRevisions": "Опубликованных ревизий у локального навыка нет.",
   "error.skill.localNotFound": "Этого локального навыка нет. Проверьте его ID в списке локальных навыков.",
+  "error.skill.localIdNear":
+    "Нет локального навыка с ID {id}. У навыка {name} почти такой же ID: {nearId}. Если вы имели в виду этот навык, повторите попытку с его ID.",
   "error.skill.localRevisionNotFound": "У этого локального навыка нет ревизии {revision}. Последняя ревизия: {latest}.",
   "error.skill.localRevisionDamaged":
     "Ревизия {revision} этого навыка повреждена. Сохраните навык ещё раз из его папки. Если не получится, скопируйте его папку, удалите навык и создайте его заново из копии.",
