@@ -1121,6 +1121,9 @@ export class RoutineScheduler implements RoutineDueSource {
   }, Effect.uninterruptible);
 
   #deleteRoutine({ agentId, routineId }: DeleteRoutineInput): void {
+    for (const runId of this.#routines.forgetCheckScriptResultsForRoutine(routineId)) {
+      this.#storedCheckScriptResults.delete(runId);
+    }
     this.#routines.delete(agentId, routineId);
     this.#streaks.clear(routineId);
   }
@@ -1821,7 +1824,7 @@ export class RoutineScheduler implements RoutineDueSource {
       else if (status === "succeeded") this.#endFailureStreak(run);
     }
     if (ENDED_RUN_STATUSES.has(status)) {
-      this.#forgetCheckScriptResult(run.id);
+      if (status === "succeeded" || status === "cancelled") this.#forgetCheckScriptResult(run.id);
       this.#wakeWaitsAfterRun(run);
       const continued = this.#mailbox.getDelivery(delivery.id)?.planContinuation !== undefined;
       if (continued) this.#hooks.continuedRunEnded(delivery.id);

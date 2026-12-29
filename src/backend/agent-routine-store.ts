@@ -289,6 +289,23 @@ export class AgentRoutineStore extends RoutineStore {
     this.database.deleteEventsAndReceipt(checkScriptResultKey(runId));
   }
 
+  forgetCheckScriptResultsForRoutine(routineId: string): string[] {
+    const rows = databaseRows(
+      cachedStatement(
+        this.database.connection,
+        `SELECT DISTINCT json_extract(payload_json, '$.runId') AS run_id FROM orchestration_events
+         WHERE aggregate_type = ? AND aggregate_id = ? AND event_type = 'routine.check-script-result'`,
+      ).all(this.tables.runAggregate, routineId),
+    );
+    const runIds: string[] = [];
+    for (const row of rows) {
+      if (!isString(row.run_id)) continue;
+      this.forgetCheckScriptResult(row.run_id);
+      runIds.push(row.run_id);
+    }
+    return runIds;
+  }
+
   keepWhenLate(run: RoutineRun): void {
     this.database.dispatch(
       keptWhenLateKey(run.id),

@@ -7,6 +7,8 @@ import { Effect } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { deliveryPromptInput } from "../src/backend/agent/delivery-content";
 import {
+  describeCheckScriptFailure,
+  parseCheckScriptStdout,
   ROUTINE_CHECK_SCRIPT_FOLDER,
   ROUTINE_CHECK_SCRIPT_PROMPT_CHARS,
   routineCheckScriptLaunch,
@@ -763,6 +765,81 @@ async function failureReasonAndStderrReachPrompt(): Promise<CaseDetails> {
   }
 }
 
+async function failedRunKeepsOutputAcrossRetryAndRoutineDeleteCleansIt(): Promise<CaseDetails> {
+  const fixture = await openFixture();
+  try {
+    assert.deepEqual(parseCheckScriptStdout("check.sh", 'log\n{"wakeAgent": false}\n\u00A0\n\uFEFF'), {
+      kind: "skip",
+    });
+    assert.deepEqual(parseCheckScriptStdout("check.sh", "  \n\r\n\u00A0"), { kind: "wake", scriptName: "check.sh" });
+    assert.deepEqual(parseCheckScriptStdout("check.sh", '{"wakeAgent": true}\n'), {
+      kind: "wake",
+      scriptName: "check.sh",
+    });
+    assert.equal(
+      describeCheckScriptFailure(Object.assign(new Error("buf"), { code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" })),
+      "output exceeded 64 KB",
+    );
+    assert.equal(
+      describeCheckScriptFailure(Object.assign(new Error("to"), { killed: true, signal: "SIGTERM" as const })),
+      "timed out after 60s",
+    );
+    assert.equal(
+      describeCheckScriptFailure(Object.assign(new Error("perm"), { code: "EACCES" })),
+      "permission denied (make the script executable)",
+    );
+    assert.equal(
+      describeCheckScriptFailure(Object.assign(new Error("missing"), { code: "ENOENT" })),
+      "command or interpreter not found",
+    );
+    assert.equal(
+      describeCheckScriptFailure(Object.assign(new Error("sig"), { signal: "SIGKILL" as const })),
+      "stopped by signal SIGKILL",
+    );
+
+    await writeScript(scriptsFolder(fixture), "stateful-feed.sh", 'echo "NEW_EVENT_42"');
+    const routine = everyFiveMinutes(fixture, "stateful-feed.sh");
+    const run = await scheduledRun(fixture, routine);
+    assertWoke(run);
+    assert.ok(run.deliveryId);
+    await runCauseEffect(fixture.mailbox.markStarting(run.deliveryId));
+    await runCauseEffect(fixture.mailbox.markRunning(run.deliveryId, `turn-${run.id}`));
+    await runCauseEffect(fixture.mailbox.markTerminal(run.deliveryId, "failed", "Provider failed."));
+    const failedDelivery = fixture.mailbox.getDelivery(run.deliveryId)?.delivery;
+    assert.ok(failedDelivery);
+    fixture.scheduler.reconcileDeliveries(fixture.agentId, [failedDelivery]);
+    assert.ok(
+      fixture.runs.checkScriptResult(run.id)?.output?.includes("NEW_EVENT_42"),
+      "A failed run keeps its check script output for retry.",
+    );
+    await runCauseEffect(fixture.mailbox.requeueFailed(run.deliveryId));
+    const requeued = fixture.mailbox.getDelivery(run.deliveryId)?.delivery;
+    assert.ok(requeued);
+    fixture.scheduler.reconcileDeliveries(fixture.agentId, [requeued]);
+    const retryPrompt = promptTextForRun(fixture, run);
+    assert.ok(retryPrompt.includes("NEW_EVENT_42"), "The retried prompt still receives the check script output.");
+    assert.equal(fixture.scriptRuns, 1, "The check script did not re-run on retry.");
+
+    await runCauseEffect(fixture.mailbox.markStarting(run.deliveryId));
+    await runCauseEffect(fixture.mailbox.markRunning(run.deliveryId, `turn-retry-${run.id}`));
+    await runCauseEffect(fixture.mailbox.markTerminal(run.deliveryId, "failed", "Provider failed again."));
+    const failedAgain = fixture.mailbox.getDelivery(run.deliveryId)?.delivery;
+    assert.ok(failedAgain);
+    fixture.scheduler.reconcileDeliveries(fixture.agentId, [failedAgain]);
+    await runCauseEffect(
+      fixture.scheduler.delete({ agentId: fixture.agentId, routineId: routine.id }, { recordConversationEvent: false }),
+    );
+    assert.equal(
+      fixture.runs.checkScriptResult(run.id),
+      null,
+      "Deleting the routine removes check script output kept for failed runs.",
+    );
+    return details(fixture, run, "Failed runs keep output across retry and routine deletion cleans it up.");
+  } finally {
+    fixture.close();
+  }
+}
+
 async function workspaceOnlyAgent(): Promise<CaseDetails> {
   const fixture = await openFixture("workspace");
   try {
@@ -815,6 +892,10 @@ const CASES: [string, () => Promise<CaseDetails>][] = [
   ["a script that finds nothing new skips the model", skipWhenNothingIsNew],
   ["other output wakes the agent", wakeOnOtherOutput],
   ["waking script output is redacted, persisted, and framed in the prompt", wakePassesOutputRedactedAndBounded],
+  [
+    "a failed run keeps check script output across retry and routine deletion cleans it up",
+    failedRunKeepsOutputAcrossRetryAndRoutineDeleteCleansIt,
+  ],
   ["large check script output is truncated with head and tail kept", largeOutputIsTruncatedCleanly],
   ["a failed script wakes the agent", wakeOnFailure],
   ["a failed script passes its reason and redacted stderr to the prompt", failureReasonAndStderrReachPrompt],
