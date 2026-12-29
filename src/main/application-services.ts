@@ -4040,6 +4040,7 @@ export async function createApplicationServices({
   await Effect.runPromise(routineFeed.start());
   teardown.push(TEARDOWN_ORDER.routineFeed, "the routine feed", () => Effect.runPromise(routineFeed.stop()));
   let ingressHostId: () => string | null = () => null;
+  let repairIngressHost: (refused: boolean) => Effect.Effect<boolean> = () => Effect.succeed(false);
   performance.mark("openbot:services.routines");
   const githubRelay = new GitHubRelay({
     account: centralAuth,
@@ -4064,7 +4065,7 @@ export async function createApplicationServices({
     sidebarLayout,
     readHostId: () => ingressHostId(),
     issueGitHubRoute: (hostId) => githubRelay.issueRoute(hostId),
-    repairHost: (refused) => webhookRelay.repairHost(refused),
+    repairHost: (refused) => repairIngressHost(refused),
     openLink,
   });
   githubConnector.onAgentAccessChanged(() => {
@@ -5392,6 +5393,7 @@ export async function createApplicationServices({
         catch: (cause) => new RemoteWorkflowError({ cause }),
       }),
   });
+  repairIngressHost = (refused) => webhookRelay.repairHost(refused);
   teardown.push(TEARDOWN_ORDER.host, "the local host", () => runCauseEffect(host.shutdown()));
   providerAccountsHost.watchChanges(service, () => host.providerAccountsListening());
   const hostLive = ManagedRuntime.make(
