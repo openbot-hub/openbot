@@ -410,6 +410,8 @@ export const messages = {
     "הגדרות האבטחה של Windows, כמו Smart App Control, מנעו מהספק הזה להתחיל. השתמש בספק אחר.",
   "error.provider.windowsBlockedStart":
     "ייתכן ש-Windows או תוכנת אבטחה במחשב שמריץ את OpenBot מנעו מ-{provider} להתחיל, למשל Smart App Control או אנטי-וירוס. יש לנסות שוב. אם זה נכשל שוב, יש להשתמש בספק אחר.",
+  "error.provider.processLimitStart":
+    "לא ניתן היה להפעיל את {provider}, כי המחשב או השרת שמריץ את OpenBot לא יכול להפעיל עוד תהליכים כרגע. יש להמתין עד שסוכנים אחרים יסיימו ולנסות שוב. אם זה נמשך, יש להפעיל מחדש את OpenBot או להגדיל את מגבלת התהליכים של אותו מחשב או שרת.",
   "error.provider.windowsBlockedUpdate":
     "Windows או תוכנת אבטחה במחשב הזה, כמו Smart App Control או אנטי-וירוס, חסמו קובץ של הגרסה החדשה של {provider}. OpenBot ממשיך להשתמש בגרסה הנוכחית.",
   "error.provider.opencodeDatabaseNewer":
@@ -484,6 +486,8 @@ export const messages = {
     "Gemini דחה את הבקשה הזו ולא מסר את הסיבה. OpenBot התחיל סשן חדש של Gemini עם היסטוריית הצ'אט. יש לנסות שוב. אם השגיאה נמשכת, יש לבחור מודל אחר.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini לא הצליח לקרוא את ההיסטוריה השמורה של הצ'אט הזה. OpenBot התחיל סשן חדש של Gemini עם היסטוריית הצ'אט. יש לשלוח את ההודעה שוב.",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini נעצר לפני שענה, גם בסשן חדש של Gemini. תוכנה ש-Gemini מפעיל במחשב שמריץ את הסוכן הזה יכולה לגרום לזה. יש לבחור מודל או ספק אחר, ואז לשלוח את ההודעה שוב.",
   "error.provider.acpTurnStuck":
     "{provider} לא סיים את התור הקודם שלו, ולכן לא קיבל את ההודעה הזו. OpenBot התחיל סשן {provider} חדש עם היסטוריית הצ'אט. יש לשלוח את ההודעה שוב.",
   "error.provider.antigravityLicenseRefused":

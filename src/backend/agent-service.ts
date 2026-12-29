@@ -528,6 +528,11 @@ import {
   TURN_END_LONGEST_RETRY_MS,
   TurnLifecycle,
 } from "./agent/turn-lifecycle";
+import {
+  type UnclearMessageCheckInput,
+  UnclearMessageCheckResult,
+  unclearMessageCheckPrompt,
+} from "./agent/unclear-message-check";
 import { sideSessionUsageObserver, workflowUsageObserver } from "./agent/usage-collection";
 import {
   BACKUP_WAIT_RETURN_CAUSE,
@@ -3436,6 +3441,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               activeRoutines: (agentId: string) => this.#routines.workingRoutines(agentId),
               checkRoutineRest: (agentId: string, input: RoutineRestCheckInput) =>
                 this.#checkRoutineRest(agentId, input),
+              checkUnclearMessage: (agentId: string, input: UnclearMessageCheckInput) =>
+                this.#checkUnclearMessage(agentId, input),
             }
           : {}),
         awaitsChannelResult: (agentId, taskId, turnIds) =>
@@ -3563,7 +3570,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         keepTurnsRead: (agentId, turnIds, waitingSince) => this.#reader.keepTurnsRead(agentId, turnIds, waitingSince),
         keepThreadTurnsRead: (agentId, threadId, turnIds, waitingSince) =>
           this.#reader.keepThreadTurnsRead(agentId, threadId, turnIds, waitingSince),
-        taskFailed: (taskId, message) => this.#tasks.failed(taskId, this.#mcp.redact(message)),
+        taskFailed: (taskId, message, link) => this.#tasks.failed(taskId, this.#mcp.redact(message), link),
       },
     });
     this.#removal = new AgentRemoval({
@@ -5292,6 +5299,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const doesRest = routineDoesRest(result);
     logger.info("A routine rest check answered.", { agentId, doesRest, model: answer.modelId });
     return doesRest;
+  }).bind(this);
+
+  readonly #checkUnclearMessage = Effect.fn("AgentService.checkUnclearMessage")(function* (
+    this: AgentService,
+    agentId: string,
+    input: UnclearMessageCheckInput,
+  ) {
+    const answer = yield* this.#backgroundJson(agentId, "finish-check", unclearMessageCheckPrompt(input), () => true);
+    if (!answer) return null;
+    const result = yield* Schema.decodeUnknownEffect(UnclearMessageCheckResult)(answer.json);
+    logger.info("A message check answered.", { agentId, hasMistake: result.hasMistake, model: answer.modelId });
+    return result;
   }).bind(this);
 
   readonly #checkRoutineReport = Effect.fn("AgentService.checkRoutineReport")(function* (

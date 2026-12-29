@@ -293,6 +293,7 @@ export interface AcpFlavor {
   modelStallFactor?: (modelId: string | null) => number;
   attemptRetry?: (update: SessionUpdate) => boolean;
   finishedCompaction?: (update: SessionUpdate) => string | null;
+  compactionNoOp?: (update: SessionUpdate) => boolean;
   turnStallMs?: number;
   stallMovesToBackup?: true;
   openToolStallMs?: number;
@@ -330,7 +331,7 @@ export interface AcpFlavor {
   toolCallRunsHiddenMcpTools?: true;
   quietAnswerMarker?: true;
   trailingAnswerMarkers?: readonly string[];
-  inventedPrompt?(text: string): InventedPromptMatch;
+  inventedPrompt?(text: string, endedAfter?: string): InventedPromptMatch;
   openCodeExecute?: true;
   contextCompaction?: "handoff" | "events";
   compactsItself?: true;

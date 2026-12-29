@@ -90,6 +90,8 @@ export const messages = {
   "mobile.settings.dictation.footer":
     "Otomatik, önce yazdığınız klavyenin dilini, sonra telefon ayarlarınızdaki desteklenen ilk dili kullanır.",
   "mobile.settings.dictation.serviceFooter": "Otomatik'te dili konuşma hizmeti kendisi bulur.",
+  "mobile.settings.dictation.modelFooter":
+    "Otomatik seçeneğinde dili model algılar. Bir dil seçerseniz diğer dillerdeki konuşmalar da o dilde yazılabilir.",
   "mobile.settings.dictation.automatic": "Kendiliğinden",
   "mobile.settings.dictation.otherEngineInUse":
     "Konuşma tanıma için {model} kullanılıyor. Bu model dikte için dili kullanmaz. Bu dilde dikte etmek için telefonun tanıyıcısını kullan.",

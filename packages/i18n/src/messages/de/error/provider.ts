@@ -444,6 +444,8 @@ export const messages = {
     "Windows-Sicherheitseinstellungen wie die Intelligente App-Steuerung haben den Start dieses Anbieters verhindert. Verwende einen anderen Anbieter.",
   "error.provider.windowsBlockedStart":
     "Windows oder ein Sicherheitsprogramm auf dem Computer, auf dem OpenBot läuft, hat möglicherweise den Start von {provider} verhindert, etwa die Intelligente App-Steuerung oder ein Virenschutzprogramm. Versuche es erneut. Wenn es wieder fehlschlägt, verwende einen anderen Anbieter.",
+  "error.provider.processLimitStart":
+    "{provider} konnte nicht starten, weil der Computer oder Server, auf dem OpenBot läuft, gerade keine weiteren Prozesse starten kann. Warte, bis andere Agenten fertig sind, und versuche es dann erneut. Wenn es weiter auftritt, starte OpenBot neu oder erhöhe das Prozesslimit dieses Computers oder Servers.",
   "error.provider.windowsBlockedUpdate":
     "Windows oder ein Sicherheitsprogramm auf diesem Computer, etwa die Intelligente App-Steuerung oder ein Virenschutzprogramm, hat eine Datei der neuen Version von {provider} blockiert. OpenBot verwendet weiter die aktuelle Version.",
   "error.provider.opencodeDatabaseNewer":
@@ -527,6 +529,8 @@ export const messages = {
     "Gemini hat diese Anfrage abgelehnt und keinen Grund genannt. OpenBot hat eine neue Gemini-Sitzung mit dem Chatverlauf gestartet. Versuche es erneut. Wenn der Fehler bleibt, wähle ein anderes Modell.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini konnte den gespeicherten Verlauf dieses Chats nicht lesen. OpenBot hat eine neue Gemini-Sitzung mit dem Chatverlauf gestartet. Sende deine Nachricht erneut.",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini hat vor einer Antwort gestoppt, auch in einer neuen Gemini-Sitzung. Ein Programm, das Gemini auf dem Computer startet, auf dem dieser Agent läuft, kann die Ursache sein. Wähle ein anderes Modell oder einen anderen Anbieter und sende deine Nachricht dann erneut.",
   "error.provider.acpTurnStuck":
     "{provider} hat seinen vorherigen Durchgang nicht beendet und diese Nachricht deshalb nicht angenommen. OpenBot hat eine neue {provider}-Sitzung mit dem Chatverlauf gestartet. Sende deine Nachricht erneut.",
   "error.provider.antigravityLicenseRefused":

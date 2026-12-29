@@ -437,6 +437,8 @@ export const messages = {
     "As configurações de segurança do Windows, como o Controle Inteligente de Aplicativos, impediram que este provedor iniciasse. Use outro provedor.",
   "error.provider.windowsBlockedStart":
     "O Windows ou um programa de segurança do computador que executa o OpenBot pode ter impedido que {provider} iniciasse, por exemplo, o Controle Inteligente de Aplicativos ou um antivírus. Tente de novo. Se falhar outra vez, use outro provedor.",
+  "error.provider.processLimitStart":
+    "{provider} não conseguiu iniciar, porque o computador ou servidor que executa o OpenBot não pode iniciar mais processos agora. Espere outros agentes terminarem e tente de novo. Se continuar, reinicie o OpenBot ou aumente o limite de processos desse computador ou servidor.",
   "error.provider.windowsBlockedUpdate":
     "O Windows ou um programa de segurança deste computador, como o Controle Inteligente de Aplicativos ou um antivírus, bloqueou um arquivo da nova versão do {provider}. O OpenBot continua usando a versão atual.",
   "error.provider.opencodeDatabaseNewer":
@@ -516,6 +518,8 @@ export const messages = {
     "O Gemini recusou esta solicitação e não informou a causa. O OpenBot iniciou uma nova sessão do Gemini com o histórico do chat. Tente novamente. Se o erro continuar, escolha outro modelo.",
   "error.provider.antigravityHistoryUnreadable":
     "O Gemini não conseguiu ler o histórico salvo deste chat. O OpenBot iniciou uma nova sessão do Gemini com o histórico do chat. Envie sua mensagem novamente.",
+  "error.provider.antigravityStoppedInNewSession":
+    "O Gemini parou antes de responder, também em uma nova sessão do Gemini. Um programa que o Gemini inicia no computador que executa este agente pode causar isso. Escolha outro modelo ou provedor e envie sua mensagem de novo.",
   "error.provider.acpTurnStuck":
     "{provider} não terminou o turno anterior, então não aceitou esta mensagem. O OpenBot iniciou uma nova sessão do {provider} com o histórico do chat. Envie sua mensagem novamente.",
   "error.provider.antigravityLicenseRefused":

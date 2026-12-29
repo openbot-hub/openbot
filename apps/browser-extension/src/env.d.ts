@@ -7,7 +7,8 @@ interface ImportMetaEnv {
 
 declare const __OPENBOT_X_NOTES__: boolean;
 
-declare var openbotRefs: Map<string, WeakRef<Element>> | undefined;
+declare var openbotRefTargets: Map<string, { element: WeakRef<HTMLElement>; identity: string }> | undefined;
+declare var openbotRefIdentity: ((element: HTMLElement) => string) | undefined;
 declare var openbotField: WeakRef<Element> | undefined;
 declare var openbotTarget: { element: WeakRef<Element>; cover: WeakRef<Element> | undefined } | undefined;
 declare var openbotPressGuard: { missed: () => boolean; end: () => void } | undefined;

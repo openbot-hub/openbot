@@ -18,10 +18,13 @@ interface SettingLinkEntry {
   place: string;
   about: string;
   words: string;
+  phonePlace?: string;
 }
 
 const APP = "OpenBot Settings";
 const AGENT = "agent settings (side panel of the agent's chat)";
+const PHONE_VOICE_PATH =
+  "On the phone, Voice is in the personal settings, not in Server settings: open the server menu (Open servers) and tap the user's name at the bottom to open Settings.";
 
 const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }> = {
   "general.send-shortcut": {
@@ -160,9 +163,10 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
   },
   "voice.dictation": {
     title: "Dictation",
-    place: `${APP} > Voice`,
+    place: `On a computer: ${APP} > Voice.`,
     about: "Speak a message instead of typing it.",
     words: "speech to text voice input microphone talk transcribe transcription whisper cloud elevenlabs groq api key",
+    phonePlace: `On the phone app: Settings > Voice > Speech recognition. ${PHONE_VOICE_PATH}`,
   },
   "voice.dictation-language": {
     title: "Dictation language",
@@ -176,6 +180,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     about:
       "The languages that the user speaks. Codex (GPT) live voice expects these languages, so a short greeting is less often heard as a wrong one. It is not a full language lock, and Gemini live voice and the web client do not use it. Automatic means that no language is chosen.",
     words: "live voice conversation call wrong language english only speak greeting recognition",
+    phonePlace: PHONE_VOICE_PATH,
   },
   "voice.read-replies": {
     title: "Read replies aloud",
@@ -188,6 +193,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     place: `On a computer: ${APP} > Voice. On the phone app: Settings > Voice > Reply voice, tap the model in use (such as Supertonic 3 or an ElevenLabs model), then Set up > Voice. The Voice row on the phone's Settings > Voice screen, shown only while GPT live voice is on, chooses the live conversation voice, not this one.`,
     about: "The voice that reads replies aloud.",
     words: "tts voice speaker",
+    phonePlace: PHONE_VOICE_PATH,
   },
   "voice.speech-speed": {
     title: "Speech speed",
@@ -204,17 +210,19 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
   },
   "voice.codex-live": {
     title: "Codex live voice",
-    place: `${APP} > Voice`,
+    place: `On a computer: ${APP} > Voice.`,
     about:
       "Voice conversations with any agent use OpenAI live voice with a Codex sign-in (a ChatGPT account). The voice, the requests and the replies go to OpenAI.",
     words: "realtime live conversation talk openai chatgpt cloud speech to speech",
+    phonePlace: `On the phone app: Settings > Voice > GPT live voice. ${PHONE_VOICE_PATH}`,
   },
   "voice.server": {
     title: "Voice server",
-    place: `${APP} > Voice`,
+    place: `On a computer: ${APP} > Voice.`,
     about:
       "Use your own OpenAI-compatible voice server for dictation, spoken replies or both, with its address and an optional API key.",
     words: "openai compatible self hosted local whisper endpoint url address api key cloud transcription tts stt",
+    phonePlace: `On the phone app: Settings > Voice > Speech recognition or Reply voice > Your voice server > Set up. ${PHONE_VOICE_PATH}`,
   },
   "phones.devices": {
     title: "Your phones",
@@ -436,8 +444,8 @@ export interface SettingLinkSummary {
 }
 
 export function settingLinkSummary(id: SettingLinkId): SettingLinkSummary {
-  const { title, place, about, steps } = SETTING_LINKS[id];
-  return { id, title, place, about, ...(steps ? { steps } : {}) };
+  const { title, place, phonePlace, about, steps } = SETTING_LINKS[id];
+  return { id, title, place: phonePlace ? `${place} ${phonePlace}` : place, about, ...(steps ? { steps } : {}) };
 }
 
 const ACCESS_LEVEL_NAMES: Record<AgentPermissionLevel, string> = {
@@ -972,8 +980,7 @@ const PHONE_PLACES: readonly FilteredPlaceEntry[] = [
   },
   {
     title: "Only my voice",
-    place:
-      "On the phone app: Settings > Voice > Conversation > Only my voice. Download the voice model there, then tap Record my voice and read the text aloud. The desktop app does not have it.",
+    place: `On the phone app: Settings > Voice > Conversation > Only my voice. Download the voice model there, then tap Record my voice and read the text aloud. The desktop app does not have it. ${PHONE_VOICE_PATH}`,
     about:
       "In a voice conversation, OpenBot listens only to the user's voice, not to a TV or other people. It is off until the user records their voice. The voice profile stays on that phone. GPT live voice does not use it. The car has its own recording, in the CarPlay row.",
     words: ["voice voices speaker speakers", ...ONE_SPEAKER_WORDS].join(" "),
@@ -982,8 +989,7 @@ const PHONE_PLACES: readonly FilteredPlaceEntry[] = [
   },
   {
     title: "CarPlay",
-    place:
-      "On the iPhone app: Settings > Voice > Conversation > CarPlay. Download the voice model there, connect the iPhone to CarPlay while the car is parked, then tap Record my voice and read the text aloud. The Android app from Google Play has no Android Auto and no such row for now.",
+    place: `On the iPhone app: Settings > Voice > Conversation > CarPlay. Download the voice model there, connect the iPhone to CarPlay while the car is parked, then tap Record my voice and read the text aloud. The Android app from Google Play has no Android Auto and no such row for now. ${PHONE_VOICE_PATH}`,
     about:
       "OpenBot shows on the CarPlay screen with the agents, channels and workflows of the server selected on the iPhone. CarPlay needs iOS 26.4 or later. Voice conversations in the car stay off until Only my voice in the car is on in this row: OpenBot then listens only to the user's voice from the car microphone.",
     words: ["android auto", ...CAR_WORDS].join(" "),

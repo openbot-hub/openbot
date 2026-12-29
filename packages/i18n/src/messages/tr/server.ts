@@ -42,7 +42,7 @@ export const messages = {
   "server.connection.offlineMemberStep": "Çevrimdışı kalırsa sahibinden bilgisayarı başlatmasını isteyin.",
   "server.connection.lastOnline": "Son çevrimiçi: {time}",
   "server.connection.computerOffline":
-    "{name} çevrimdışı. Bilgisayarının açık olduğundan, OpenBot'un açık olduğundan ve Sunucu ayarları > Üyeler bölümünde Bu sunucuyu yayımla seçeneğinin etkin olduğundan emin olun.",
+    "{name} çevrimdışı. Bilgisayarının açık olduğundan, OpenBot'un açık olduğundan ve Sunucunun ayarları > Katılımcılar bölümünde “Bu sunucuyu yayınla” seçeneğinin etkin olduğundan emin olun.",
   "server.connection.conversationFailed": "Konuşma yüklenemedi. Tekrar deneyin.",
   "server.connection.panelsFailed": "Bazı çalışma alanı panelleri yüklenemedi. Tekrar deneyin.",
   "server.connection.retry": "Tekrar dene",

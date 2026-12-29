@@ -7,6 +7,8 @@ export const messages = {
   "error.update.restartFailed": "OpenBot gagal dimulai ulang untuk menginstal pembaruan.",
   "error.update.downloadStalled": "Unduhan pembaruan berhenti merespons. Coba lagi.",
   "error.update.downloadStopped": "Unduhan pembaruan terhenti. Periksa koneksi internet, lalu coba lagi.",
+  "error.update.downloadNotChecked":
+    "OpenBot sudah mengunduh pembaruan, tetapi gagal menyelesaikan pemeriksaannya. Coba lagi.",
   "error.update.installFailed": "Gagal menginstal pembaruan. Tutup dan buka kembali OpenBot, lalu coba lagi.",
   "error.update.notInstalled":
     "Pembaruan tidak terinstal saat terakhir kali dimulai ulang. Mulai ulang untuk mencoba lagi.",

@@ -423,7 +423,7 @@ export function ConversationSideThread(props: {
             downloads={attachmentDownloads}
             onSend={(text) => sendSide(current().thread, text)}
             onStop={() => current().thread.onStop()}
-            onOpenLink={(url) => void openExternalMessageUrl(url, { fromThread: true })}
+            onOpenLink={(url, options) => void openExternalMessageUrl(url, { ...options, fromThread: true })}
             mailLinks
             onOpenFile={(kind, agentId, path, asWritten, cutPath) =>
               fromThread(() => openThreadFile(kind, agentId, path, asWritten, cutPath))

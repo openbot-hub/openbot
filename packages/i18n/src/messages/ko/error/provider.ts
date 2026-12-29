@@ -428,6 +428,8 @@ export const messages = {
     "스마트 앱 컨트롤 같은 Windows 보안 설정 때문에 이 공급자를 시작할 수 없습니다. 다른 공급자를 사용하세요.",
   "error.provider.windowsBlockedStart":
     "OpenBot을 실행하는 컴퓨터의 Windows 또는 보안 프로그램(스마트 앱 컨트롤이나 백신 프로그램 등)이 {provider} 시작을 막았을 수 있습니다. 다시 시도하세요. 또 실패하면 다른 공급자를 사용하세요.",
+  "error.provider.processLimitStart":
+    "OpenBot을 실행하는 컴퓨터나 서버가 지금은 프로세스를 더 시작할 수 없어서 {provider}을(를) 시작하지 못했어요. 다른 에이전트가 끝날 때까지 기다린 다음 다시 시도하세요. 계속되면 OpenBot을 다시 시작하거나 해당 컴퓨터나 서버의 프로세스 한도를 늘리세요.",
   "error.provider.windowsBlockedUpdate":
     "Windows 또는 이 컴퓨터의 보안 프로그램(스마트 앱 컨트롤이나 백신 프로그램 등)이 {provider} 새 버전의 파일을 차단했습니다. OpenBot은 현재 버전을 계속 사용합니다.",
   "error.provider.opencodeDatabaseNewer":
@@ -505,6 +507,8 @@ export const messages = {
     "Gemini가 원인을 알리지 않고 이 요청을 거부했어요. OpenBot이 채팅 기록으로 새 Gemini 세션을 시작했어요. 다시 시도해 주세요. 오류가 계속되면 다른 모델을 선택하세요.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini가 이 채팅의 저장된 기록을 읽지 못했습니다. OpenBot이 채팅 기록으로 새 Gemini 세션을 시작했습니다. 메시지를 다시 보내세요.",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini가 답하기 전에 중지됐어요. 새 Gemini 세션에서도 같았어요. 이 에이전트를 실행하는 컴퓨터에서 Gemini가 시작하는 프로그램이 원인일 수 있어요. 다른 모델이나 제공자를 선택한 다음 메시지를 다시 보내 주세요.",
   "error.provider.acpTurnStuck":
     "{provider}이(가) 이전 턴을 끝내지 않아 이 메시지를 받지 않았습니다. OpenBot이 채팅 기록으로 새 {provider} 세션을 시작했습니다. 메시지를 다시 보내세요.",
   "error.provider.antigravityLicenseRefused":

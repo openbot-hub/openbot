@@ -166,6 +166,7 @@ import {
   EMAIL_IMAP_OFF_REASON,
   type RoutineModelChoice,
   type ThreadModelChoice,
+  isAgentTask,
 } from "@openbot/contracts/ipc";
 import { mcpAccountUrl } from "@openbot/contracts/mcp-accounts";
 import { decodeMcpManagementState, MCP_LINK_CHECK_CAPABILITY } from "@openbot/contracts/openbot-mcp";
@@ -492,6 +493,7 @@ import {
   TEAM_WATCH_CAPABILITIES,
   teamCapabilityHeaders,
   TEAM_AGENT_ACTIVITY_CAPABILITY,
+  AGENT_ERROR_LINK_CAPABILITY,
 } from "@openbot/contracts/team-protocol/current";
 import {
   CUSTOM_AGENTS_CAPABILITY,
@@ -2718,6 +2720,8 @@ const fakeAgents: TeamApiAgents = {
           reasoningEffort: input.reasoningEffort,
           ...(input.providerAccountId ? { providerAccountId: input.providerAccountId } : {}),
         };
+      if (input.title !== undefined) target.title = input.title;
+      if (input.description !== undefined) target.description = input.description;
       if (input.avatarColor === null) delete target.avatarColor;
       else if (input.avatarColor !== undefined) target.avatarColor = input.avatarColor;
       if (input.chatColor === null) delete target.chatColor;
@@ -13063,6 +13067,24 @@ try {
     };
     const wireTask = (capabilities: string[]) =>
       agentTaskCodec(agentTaskWire(startedTask, new Set(capabilities)));
+    const verificationLink = "https://accounts.google.com/v3/signin/continue?sarp=1&scc=1&plt=thread-e2e";
+    const failedTask = {
+      ...startedTask,
+      state: "idle" as const,
+      outcome: "failed" as const,
+      error: "Google must verify your account.",
+      errorLink: verificationLink,
+    };
+    const wireErrorLink = (capabilities: readonly string[]) =>
+      field(parseJson(JSON.stringify(agentTaskCodec(agentTaskWire(failedTask, new Set(capabilities))))), "errorLink");
+    const refusesErrorLink = (errorLink: string) => {
+      try {
+        agentTaskCodec({ ...failedTask, errorLink });
+        return false;
+      } catch {
+        return !isAgentTask({ ...failedTask, errorLink });
+      }
+    };
     const wireStarter = (capabilities: string[]) =>
       field(parseJson(JSON.stringify(wireTask(capabilities))), "startedByAgentId");
     const wireContinuedAnswer = (capabilities: string[]) =>
@@ -13077,6 +13099,16 @@ try {
         wireContinuedAnswer([]) === undefined &&
         teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).includes(AGENT_TASK_CONTINUED_ANSWER_CAPABILITY) &&
         !teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9).includes(AGENT_TASK_CONTINUED_ANSWER_CAPABILITY),
+    );
+    check(
+      "a failed thread keeps its verification link only with agent-error-link-v1, which protocol 9 does not have",
+      wireErrorLink([AGENT_ERROR_LINK_CAPABILITY]) === verificationLink &&
+        wireErrorLink([]) === undefined &&
+        wireErrorLink(teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9)) === undefined &&
+        wireErrorLink(teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10)) === verificationLink &&
+        isAgentTask(failedTask) &&
+        refusesErrorLink("javascript:alert(1)") &&
+        refusesErrorLink("http://accounts.google.com/signin/continue"),
     );
   }
 
@@ -31525,6 +31557,68 @@ try {
       first.status === 200 && isDeepStrictEqual(cardIds(first), ["card-ada", "card-oscar"]),
       summary(first),
     );
+
+    const adaIndex = agents.findIndex((item) => item.id === "agent-ada");
+    const originalAda = agents[adaIndex];
+    assert.ok(originalAda, "The agent fixture has no Ada.");
+    const cutDescription = "d".repeat(INPUT_LIMITS.agentDescription - 1);
+    const longDescription = `${cutDescription}😀${"e".repeat(8)}`;
+    agents[adaIndex] = { ...originalAda, description: longDescription };
+    const storedAda = () => agents[adaIndex];
+    const descriptionIn = (value: Json | undefined) =>
+      field(
+        list(value).find((item) => field(item, "id") === "agent-ada"),
+        "description",
+      );
+    const listFor = (protocol: number) => call("GET", TEAM_API_ROUTES.agents.all, { protocol, token: bobToken });
+    const currentList = await listFor(TEAM_PROTOCOL_V10);
+    const olderList = await listFor(TEAM_PROTOCOL_V8);
+    const longCards = await read(bobToken);
+    check(
+      "an agent with a stored description over 2,000 characters stays in the list of a current and an older client with the start of its text, and keeps its Dashboard cards (#43219)",
+      currentList.status === 200 &&
+        olderList.status === 200 &&
+        descriptionIn(currentList.body) === cutDescription &&
+        descriptionIn(olderList.body) === cutDescription &&
+        isDeepStrictEqual(cardIds(longCards), ["card-ada", "card-oscar"]),
+      [summary(currentList), summary(olderList), summary(longCards)],
+    );
+
+    let heardDescription: unknown;
+    const agentSocket = await openDecodedSocket(
+      [],
+      (value) => {
+        if (field(value, "type") === "agents-changed" || field(value, "type") === "bots-changed")
+          heardDescription = descriptionIn(field(value, "agents") ?? field(value, "bots"));
+        return null;
+      },
+      { token: bobToken },
+    );
+    for (const listener of agentEventListeners) listener({ type: "agents-changed", agents });
+    const heardAgents = await agentSocket.until(() => heardDescription !== undefined);
+    agentSocket.socket.close();
+    check(
+      "a live agent change sends the start of a description over 2,000 characters (#43219)",
+      heardAgents && heardDescription === cutDescription,
+      { heardAgents, length: String(heardDescription).length },
+    );
+
+    const patchAda = (json: Json) => call("PATCH", TEAM_API_ROUTES.agent.one("agent-ada"), { token: bobToken, json });
+    const sentBack = await patchAda({ title: "Renamed", description: cutDescription });
+    const keptText = storedAda()?.description;
+    const keptTitle = storedAda()?.title;
+    const rewritten = await patchAda({ description: "Short text" });
+    check(
+      "a client that sends back the start of a long description keeps the full stored text and saves its other changes, and a new text replaces it (#43219)",
+      sentBack.status === 200 &&
+        field(sentBack.body, "description") === cutDescription &&
+        keptText === longDescription &&
+        keptTitle === "Renamed" &&
+        rewritten.status === 200 &&
+        storedAda()?.description === "Short text",
+      [summary(sentBack), keptText?.length, keptTitle, summary(rewritten)],
+    );
+    agents[adaIndex] = originalAda;
 
     const resized = await act(bobToken, { type: "resize", cardId: "card-ada", cols: 2, rows: 1 });
     const moved = await act(bobToken, { type: "move", cardId: "card-oscar", beforeCardId: "card-ada" });

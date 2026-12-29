@@ -366,6 +366,9 @@ try {
       return deliveries.length === 2 && deliveries.every((delivery) => delivery.status === "completed");
     });
     const result = await caseReport(mode, agent.id, threadId, steerText);
+    for (const params of requests("turn/steer", threadId)) {
+      assert.ok(isRecord(params) && !("userLanguageSample" in params), "Codex must not receive the language sample.");
+    }
     report.cases.push(result);
     assert.equal(result.steerRequests, 1, `${mode}: OpenBot did not steer the message one time`);
     assert.equal(result.steeredUserMessages, 1, `${mode}: the message shows ${result.steeredUserMessages} times`);

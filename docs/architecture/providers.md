@@ -2533,6 +2533,7 @@ OpenBot does not call Google's internal Code Assist API (`cloudcode-pa`, `daily-
 `v1internal`) for the quota or for an account verification link: the terms forbid other software to
 use the Antigravity credentials directly, and Google can flag an account that calls its internal API.
 The verification link comes only from the answer text or the CLI's own log (`antigravityAccountLink`).
+The main chat gets it in the `error` event, and a thread in `errorLink` of its task.
 The token file is read only for the account's email (`readAntigravityEmail`).
 A saved Gemini API key comes before the Google sign-in, so the provider
 status sets `apiKeyInUse`, and the API key section of the Gemini provider page says that the key,

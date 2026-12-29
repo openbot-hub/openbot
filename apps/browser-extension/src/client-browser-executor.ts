@@ -46,6 +46,7 @@ const DETACHED_BY_CHROME =
   'Chrome stopped OpenBot\'s access to this tab while this action ran. The action may have happened: read the page before you try again. Usually another Chrome extension caused this: it shows its own part inside the page when the pointer moves or a field gets focus, for example a password manager or a writing helper menu. If the next try fails again, do not try again. Tell the person: in Chrome, click the Extensions button (the puzzle piece) next to the address bar, and turn off the other extensions for this site one at a time, or set their site access to "When you click the extension". Then reload the page. Try again only after the person says that it is done.';
 const SNAPSHOT_TEXT = 40_000;
 const SNAPSHOT_ELEMENTS = 400;
+const LAST_REF_KEY = "openbot-last-ref";
 const SHADOW_ROOTS = 500;
 const FRAME_WAIT_MS = 5_000;
 const MAX_FRAMES = 12;
@@ -59,6 +60,16 @@ const USER_CONTROL_ENDED =
   "The person took control of this tab and then gave it back. They may have changed the page. This action did not run. Take a new snapshot before you act on this tab again.";
 const USER_CONTROL_HELD =
   "The person still controls this tab, so this action did not run. Do not act on this tab now. To wait more, call a browser tool on this tab again: it waits until the person gives control back.";
+const PAGE_STILL_LOADING =
+  "The page in this tab is still loading, so this action did not run. Wait with wait_for and a time, then try again, or close the tab.";
+const PAGE_NOT_LOADED =
+  "No web page loaded in this tab. If the person must answer a question about a file or an app in Chrome, wait with wait_for and a time. Otherwise close the tab.";
+const EMPTY_TAB_CLOSED =
+  "The site sent no web page for this address, so OpenBot closed the empty tab. Check the address, or tell the person.";
+const EMPTY_TAB_KEPT =
+  "No web page loaded in the new tab. The address can start a download or open an app, and Chrome or OpenBot can now ask the person about it. Tell the person, and do not open the address again. Close the tab when nothing waits for the person.";
+const NO_CONTENT_STATUSES = new Set([204, 205]);
+const UNLOADED_TAB_KEY = "openbot.client-browser.unloaded.v1.";
 const TERMINAL_MULTILINE_ERROR =
   "Cannot type multiple lines in this terminal because it can lose line breaks. Nothing was typed. To run independent commands, use type with submit: true for each complete single-line command. Keep multiline commands intact for manual entry.";
 
@@ -80,6 +91,7 @@ export class BrowserCommandError extends Error {
 }
 
 export interface CommandContext {
+  agentId: string;
   groupId: number | null;
   allow: (kind: AskKind, url: string, detail: string) => Promise<void>;
   addToGroup: (tabId: number) => Promise<void>;
@@ -116,12 +128,39 @@ const controlWatchers = new Set<number>();
 const groupIdle = new Map<number, ReturnType<typeof setTimeout>>();
 let tabReleased: (tabId: number) => Promise<void> = async () => undefined;
 const revisions = new Map<number, number>();
+let lastRef: Promise<number> | undefined;
 const frameSessions = new Map<number, Set<string>>();
 const frameRefs = new Map<number, Map<string, Frame>>();
 const madePageSites = new Map<number, string>();
 const detachReasons = new Map<number, string>();
 
 export const isWebUrl = (url: string | undefined): url is string => Boolean(url && /^https?:\/\//iu.test(url));
+
+function showsPage(tab: chrome.tabs.Tab): boolean {
+  return tab.url === BLANK_PAGE || siteOf(tab.url) !== null;
+}
+
+export function tabAddress(tab: chrome.tabs.Tab): string | undefined {
+  return !showsPage(tab) && isWebUrl(tab.pendingUrl) ? tab.pendingUrl : tab.url;
+}
+
+const unloadedTabKey = (tabId: number) => `${UNLOADED_TAB_KEY}${tabId}`;
+
+async function rememberUnloadedTab(tabId: number, agentId: string, url: string): Promise<void> {
+  await chrome.storage.session.set({ [unloadedTabKey(tabId)]: { agentId, url } }).catch(() => undefined);
+  if ((await chrome.tabs.get(tabId).catch(() => null))?.url) forgetUnloadedTab(tabId);
+}
+
+function forgetUnloadedTab(tabId: number): void {
+  void chrome.storage.session.remove(unloadedTabKey(tabId)).catch(() => undefined);
+}
+
+async function unloadedTabUrl(tabId: number, agentId: string): Promise<string | undefined> {
+  const stored = await chrome.storage.session.get(unloadedTabKey(tabId)).catch(() => null);
+  const opened = stored?.[unloadedTabKey(tabId)];
+  if (!isDynamicRecord(opened) || opened.agentId !== agentId || !isString(opened.url)) return undefined;
+  return isWebUrl(opened.url) ? opened.url : undefined;
+}
 
 function looksLikeGrant(url: string | undefined): boolean {
   if (!url || !URL.canParse(url)) return false;
@@ -133,7 +172,7 @@ function clientTab(tab: chrome.tabs.Tab): ClientTab | null {
   if (tab.id === undefined) return null;
   return {
     id: String(tab.id),
-    url: (tab.url ?? "").slice(0, CLIENT_BROWSER_LIMITS.url),
+    url: (tabAddress(tab) ?? "").slice(0, CLIENT_BROWSER_LIMITS.url),
     title: (tab.title ?? "").slice(0, CLIENT_BROWSER_LIMITS.title),
     active: tab.active,
   };
@@ -154,6 +193,10 @@ export function installExecutor(
     revisions.delete(tabId);
     mustLookAgain.delete(tabId);
     tabLabels.delete(tabId);
+    forgetUnloadedTab(tabId);
+  });
+  chrome.tabs.onUpdated.addListener((tabId, change) => {
+    if (change.url) forgetUnloadedTab(tabId);
   });
   chrome.debugger.onEvent.addListener((source, method, params) => {
     const { tabId } = source;
@@ -724,6 +767,26 @@ async function afterAction<T>(
   }
 }
 
+function watchForNoContent(tabId: number): { ready: Promise<void>; sentNoPage: () => boolean; stop: () => void } {
+  let sentNoPage = false;
+  const onEvent: chrome.debugger.EventListener = (source, method, params) => {
+    if (source.tabId !== tabId || source.sessionId !== undefined || method !== "Network.responseReceived") return;
+    if (!isDynamicRecord(params) || params.type !== "Document" || !isDynamicRecord(params.response)) return;
+    sentNoPage = isNumber(params.response.status) && NO_CONTENT_STATUSES.has(params.response.status);
+  };
+  chrome.debugger.onEvent.addListener(onEvent);
+  return {
+    ready: connect(tabId)
+      .then(() => send(tabId, "Network.enable", NETWORK_NO_BODIES))
+      .then(
+        () => undefined,
+        () => undefined,
+      ),
+    sentNoPage: () => sentNoPage,
+    stop: () => chrome.debugger.onEvent.removeListener(onEvent),
+  };
+}
+
 async function newTabLoaded(tabId: number): Promise<chrome.tabs.Tab> {
   const attachedNow = await attach(tabId).catch(quiet);
   if (!attachedNow) return waitForLoad(tabId);
@@ -765,12 +828,31 @@ async function documentReady(tabId: number): Promise<boolean> {
   return answer?.ready === true;
 }
 
-async function sharedTab(tabId: string): Promise<{ id: number; tab: chrome.tabs.Tab }> {
+async function tabById(tabId: string): Promise<{ id: number; tab: chrome.tabs.Tab }> {
   const id = Number(tabId);
   const tab = Number.isSafeInteger(id) ? await chrome.tabs.get(id).catch(() => null) : null;
   if (!tab) throw new BrowserCommandError("not-found", "The tab is closed.");
-  if (tab.url !== BLANK_PAGE && !siteOf(tab.url)) throw new BrowserCommandError("failed", ONLY_WEB_PAGES);
   return { id, tab };
+}
+
+async function sharedTab(tabId: string): Promise<{ id: number; tab: chrome.tabs.Tab }> {
+  const found = await tabById(tabId);
+  if (!showsPage(found.tab)) throw new BrowserCommandError("failed", ONLY_WEB_PAGES);
+  return found;
+}
+
+const waitsForTime = (command: ClientBrowserCommand) => command.kind === "wait_for" && "ms" in command;
+
+async function unloadedAddress(
+  { id, tab }: { id: number; tab: chrome.tabs.Tab },
+  command: ClientBrowserCommand,
+  agentId: string,
+): Promise<string> {
+  const pending = isWebUrl(tab.pendingUrl) ? tab.pendingUrl : undefined;
+  const url = pending ?? (await unloadedTabUrl(id, agentId));
+  if (!url) throw new BrowserCommandError("failed", ONLY_WEB_PAGES);
+  if (command.kind === "close_tab" || waitsForTime(command)) return url;
+  throw new BrowserCommandError("failed", pending ? PAGE_STILL_LOADING : PAGE_NOT_LOADED);
 }
 
 async function blankPageSite(tabId: number): Promise<string | null> {
@@ -821,17 +903,19 @@ export async function runCommand(
 ): Promise<ClientBrowserResult> {
   overlayLabels = commandContext.labels;
   if (command.kind === "open") return openTab(command.url, commandContext);
-  const { id, tab } = await sharedTab(command.tabId);
+  const { id, tab } = await tabById(command.tabId);
+  const unloaded = showsPage(tab) ? null : await unloadedAddress({ id, tab }, command, commandContext.agentId);
   tabLabels.set(id, commandContext.labels);
   const started = Date.now();
   running.set(id, (running.get(id) ?? 0) + 1);
   try {
     agentControls(id);
-    if (mustLookAgain.has(id) && !LOOKS.has(command.kind)) throw new BrowserCommandError("failed", USER_CONTROL_ENDED);
+    if (!unloaded && mustLookAgain.has(id) && !LOOKS.has(command.kind))
+      throw new BrowserCommandError("failed", USER_CONTROL_ENDED);
     const open = command.kind === "close_tab" ? undefined : dialogs.get(id);
     if (open) throw new DialogBlocks(open);
-    const url = await approvalAddress({ id, tab });
-    const madeByScript = !isWebUrl(tab.url);
+    const url = unloaded ?? (await approvalAddress({ id, tab }));
+    const madeByScript = !unloaded && !isWebUrl(tab.url);
     const context = madeByScript ? approvedForSite(commandContext, command.tabId, url) : commandContext;
     switch (command.kind) {
       case "navigate":
@@ -926,13 +1010,31 @@ async function openTab(url: string, context: CommandContext): Promise<ClientBrow
   if (created.id === undefined) throw new BrowserCommandError("failed", "Chrome did not open the tab.");
   tabLabels.set(created.id, context.labels);
   const { id } = created;
+  const answer = watchForNoContent(id);
   const grouped = await context.addToGroup(id).then(
     () => true,
     () => false,
   );
-  const tab = await newTabLoaded(id).finally(() => release(id));
+  await answer.ready;
+  await newTabLoaded(id).finally(() => {
+    answer.stop();
+    release(id);
+  });
+  const tab = await chrome.tabs.get(id).catch(() => null);
+  if (!tab) throw new BrowserCommandError("not-found", "The tab closed.");
   const place = grouped ? ' It is in the "OpenBot" tab group only while you work in it.' : "";
-  return result(`Opened ${tab.url ?? url} in a new tab.${place}`, tab);
+  if (!showsPage(tab) && isWebUrl(tab.pendingUrl)) {
+    await rememberUnloadedTab(id, context.agentId, tab.pendingUrl);
+    return result(`${tab.pendingUrl} is still loading in a new tab.${place}`, tab);
+  }
+  if (tab.url && tab.url !== BLANK_PAGE) return result(`Opened ${tab.url} in a new tab.${place}`, tab);
+  if (!answer.sentNoPage()) {
+    await rememberUnloadedTab(id, context.agentId, url);
+    return result(EMPTY_TAB_KEPT, tab);
+  }
+  await tabReleased(id).catch(() => undefined);
+  await chrome.tabs.remove(id).catch(() => undefined);
+  throw new BrowserCommandError("failed", EMPTY_TAB_CLOSED);
 }
 
 async function navigate(
@@ -1041,7 +1143,22 @@ async function allowFrame(url: string, frame: Frame | undefined, detail: string,
   if (looksLikeGrant(frame.url)) await context.allow("sign-in", frame.url, detail);
 }
 
-async function frameSections(id: number, budget: { start: number; elements: number; text: number }) {
+async function savedLastRef(): Promise<number> {
+  const saved = (await chrome.storage.session.get(LAST_REF_KEY))[LAST_REF_KEY];
+  return isNumber(saved) ? saved : 0;
+}
+
+function reserveRefs(): Promise<number> {
+  const before = lastRef ?? savedLastRef().catch(() => 0);
+  lastRef = before.then(async (last) => {
+    const next = last + SNAPSHOT_ELEMENTS;
+    await chrome.storage.session.set({ [LAST_REF_KEY]: next }).catch(() => undefined);
+    return next;
+  });
+  return before;
+}
+
+async function frameSections(id: number, budget: { start: number; reserved: number; elements: number; text: number }) {
   const frames = await listFrames(id);
   const refs = new Map<string, Frame>();
   frameRefs.set(id, refs);
@@ -1064,13 +1181,14 @@ async function frameSections(id: number, budget: { start: number; elements: numb
     const input = { ...budget, interactive: INTERACTIVE, shadowRoots: SHADOW_ROOTS };
     const value =
       budget.elements > 0 && budget.text > 0 ? await inPage(id, pageSnapshot, input, frame).catch(quiet) : null;
-    if (!value || !isString(value.elements) || !isString(value.text) || !isNumber(value.count)) {
+    if (!value || !isString(value.elements) || !isString(value.text) || !Array.isArray(value.refs)) {
       lines.push("", `Frame from ${name}: not read.`);
+      budget.start = await reserveRefs();
       continue;
     }
-    for (let ref = 1; ref <= value.count; ref++) refs.set(`e${budget.start + ref}`, frame);
-    budget.start += value.count;
-    budget.elements -= value.count;
+    for (const ref of value.refs) if (isString(ref)) refs.set(ref, frame);
+    budget.start += value.refs.length;
+    budget.elements -= value.refs.length;
     budget.text -= value.text.length;
     const place = box
       ? ` at (${Math.round(box.x)}, ${Math.round(box.y)}), ${Math.round(box.width)}×${Math.round(box.height)} px`
@@ -1084,27 +1202,30 @@ async function frameSections(id: number, budget: { start: number; elements: numb
 
 async function snapshot(id: number): Promise<ClientBrowserResult> {
   await attach(id);
+  const reserved = await reserveRefs();
   const value = await inPage(id, pageSnapshot, {
     text: SNAPSHOT_TEXT,
     elements: SNAPSHOT_ELEMENTS,
     interactive: INTERACTIVE,
     shadowRoots: SHADOW_ROOTS,
-    start: 0,
+    start: reserved,
+    reserved,
   });
   if (
     !isString(value.title) ||
     !isString(value.url) ||
     !isString(value.elements) ||
     !isString(value.text) ||
-    !isNumber(value.count) ||
+    !Array.isArray(value.refs) ||
     !isNumber(value.scrollY) ||
     !isNumber(value.height) ||
     !isNumber(value.viewport)
   )
     throw new BrowserCommandError("failed", "The page gave no snapshot.");
   const frames = await frameSections(id, {
-    start: value.count,
-    elements: SNAPSHOT_ELEMENTS - value.count,
+    start: reserved + value.refs.length,
+    reserved,
+    elements: SNAPSHOT_ELEMENTS - value.refs.length,
     text: SNAPSHOT_TEXT - value.text.length,
   });
   const revision = (revisions.get(id) ?? 0) + 1;
@@ -1112,7 +1233,7 @@ async function snapshot(id: number): Promise<ClientBrowserResult> {
   const text = [
     `Title: ${value.title}`,
     `URL: ${value.url}`,
-    `Snapshot revision: ${revision}. A ref target: {"kind":"ref","ref":"e1","revision":${revision}}.`,
+    `Snapshot revision: ${revision}. A ref target: {"kind":"ref","ref":"${value.refs[0] ?? "e1"}","revision":${revision}}.`,
     `Scroll: ${value.scrollY} of ${Math.max(0, value.height - value.viewport)} px.`,
     "",
     "Interactive elements:",
@@ -1242,10 +1363,24 @@ async function mouseStep(
   await send(id, "Input.dispatchMouseEvent", params);
 }
 
+async function locateSame(id: number, target: ClientBrowserTarget, found: Located, again: boolean): Promise<Located> {
+  const point = await locate(id, target, false, "click", false, again);
+  if (point.label !== found.label || point.href !== found.href || point.download !== found.download)
+    throw new BrowserCommandError(
+      "failed",
+      `Nothing was clicked. The page moved and changed ${found.label}. Take a new snapshot.`,
+    );
+  if (again || point.x !== found.x || point.y !== found.y) {
+    await overlay(id, "click", point.x, point.y);
+    agentControls(id);
+  }
+  return point;
+}
+
 async function clickTarget(id: number, target: ClientBrowserTarget, found: Located): Promise<void> {
   const guarded = !("x" in target);
   const frame = frameOf(id, target);
-  let point = found;
+  let point = "ref" in target ? await locateSame(id, target, found, false) : found;
   for (let attempt = 1; ; attempt += 1) {
     await mouseStep(id, "mouseMoved", point);
     if (guarded) await inPage(id, pageGuardPress, null, frame).catch(quietUnlessLost);
@@ -1259,14 +1394,7 @@ async function clickTarget(id: number, target: ClientBrowserTarget, found: Locat
         "failed",
         `Nothing was clicked. Another part of the page was in the place of ${found.label}, for example because the page moved. Take a new snapshot.`,
       );
-    point = await locate(id, target, false, "click", false, true);
-    if (point.label !== found.label || point.href !== found.href || point.download !== found.download)
-      throw new BrowserCommandError(
-        "failed",
-        `Nothing was clicked. The page moved and changed ${found.label}. Take a new snapshot.`,
-      );
-    await overlay(id, "click", point.x, point.y);
-    agentControls(id);
+    point = await locateSame(id, target, point, true);
   }
 }
 
@@ -1380,6 +1508,7 @@ async function waitForText(id: number, text: string): Promise<ClientBrowserResul
       interactive: INTERACTIVE,
       shadowRoots: SHADOW_ROOTS,
       start: 0,
+      reserved: 0,
       find: text,
     });
     if (page.found === true) return result(`The page shows "${text}".`, await chrome.tabs.get(id));
@@ -1520,6 +1649,7 @@ function pageSnapshot(input: {
   interactive: string;
   shadowRoots: number;
   start: number;
+  reserved: number;
   find?: string;
 }) {
   const clean = (value: string, max: number) => {
@@ -1560,8 +1690,6 @@ function pageSnapshot(input: {
       .flatMap((slot) => slot.assignedNodes({ flatten: true }))
       .map((node) => (node instanceof HTMLElement ? node.innerText : (node.textContent ?? "")))
       .join(" ");
-  const refs = new Map<string, WeakRef<Element>>();
-  globalThis.openbotRefs = refs;
   const lines: string[] = [];
   const labelWithoutOptions = (select: HTMLSelectElement) => {
     const label = select.labels[0];
@@ -1587,16 +1715,48 @@ function pageSnapshot(input: {
     if (labels.length > shown.length) shown.push(`${labels.length - shown.length} more`);
     return shown.length ? ` options: ${shown.join(", ")}` : "";
   };
-  let count = 0;
+  const nameWith = (element: HTMLElement, text: string) =>
+    clean(
+      element.getAttribute("aria-label") ||
+        (element instanceof HTMLInputElement ? (element.labels?.[0]?.innerText ?? "") : "") ||
+        text ||
+        element.getAttribute("placeholder") ||
+        element.getAttribute("title") ||
+        (element instanceof HTMLInputElement && (element.type === "submit" || element.type === "button")
+          ? element.value
+          : ""),
+      120,
+    );
+  const nameOf = (element: HTMLElement) =>
+    nameWith(
+      element,
+      element instanceof HTMLSelectElement ? labelWithoutOptions(element) : element.innerText || slottedText(element),
+    );
+  const showsItsValue =
+    "textarea, [contenteditable=''], [contenteditable=true], [role=textbox], [role=combobox], [role=searchbox]";
+  const identityOf = (element: HTMLElement) => {
+    const tag = element.tagName.toLowerCase();
+    const role = element.getAttribute("role") ?? (tag === "a" ? "link" : tag);
+    return `${role} "${element.matches(showsItsValue) ? nameWith(element, "") : nameOf(element)}"`;
+  };
+  const keptRefs = new Map<HTMLElement, { ref: string; identity: string }>();
+  for (const [ref, { element, identity }] of globalThis.openbotRefTargets ?? []) {
+    const kept = element.deref();
+    if (kept && Number(ref.slice(1)) <= input.reserved) keptRefs.set(kept, { ref, identity });
+  }
+  const refs: NonNullable<typeof globalThis.openbotRefTargets> = new Map();
+  globalThis.openbotRefTargets = refs;
+  globalThis.openbotRefIdentity = identityOf;
   for (const element of roots.flatMap((root) => [...root.querySelectorAll(input.interactive)])) {
-    if (count >= input.elements) break;
+    if (refs.size >= input.elements) break;
     if (!(element instanceof HTMLElement)) continue;
     const box = element.getBoundingClientRect();
     const style = getComputedStyle(element);
     if (box.width < 1 || box.height < 1 || style.visibility === "hidden" || style.display === "none") continue;
-    count += 1;
-    const ref = `e${input.start + count}`;
-    refs.set(ref, new WeakRef(element));
+    const identity = identityOf(element);
+    const kept = keptRefs.get(element);
+    const ref = kept?.identity === identity ? kept.ref : `e${input.start + refs.size + 1}`;
+    refs.set(ref, { element: new WeakRef(element), identity });
     const field = element instanceof HTMLInputElement ? element : null;
     const select = element instanceof HTMLSelectElement ? element : null;
     const tag = element.tagName.toLowerCase();
@@ -1604,15 +1764,7 @@ function pageSnapshot(input: {
     const tokens = (element.getAttribute("autocomplete") ?? "").split(/\s+/);
     const password = field?.type === "password";
     const payment = tokens.some((token) => token.startsWith("cc-"));
-    const name = clean(
-      element.getAttribute("aria-label") ||
-        (field?.labels?.[0]?.innerText ?? "") ||
-        (select ? labelWithoutOptions(select) : element.innerText || slottedText(element)) ||
-        element.getAttribute("placeholder") ||
-        element.getAttribute("title") ||
-        (field && (field.type === "submit" || field.type === "button") ? field.value : ""),
-      120,
-    );
+    const name = nameOf(element);
     let value = "";
     if (field && !password && !payment && field.type !== "submit" && field.type !== "button") {
       value = field.type === "checkbox" || field.type === "radio" ? "" : clean(field.value, 80);
@@ -1633,7 +1785,7 @@ function pageSnapshot(input: {
     title: document.title,
     url: location.href,
     elements: lines.join("\n"),
-    count,
+    refs: [...refs.keys()],
     text: text.length > input.text ? `${text.slice(0, input.text)}…` : text,
     scrollY: Math.round(window.scrollY),
     height: document.documentElement.scrollHeight,
@@ -2124,8 +2276,17 @@ function pageLocate(input: {
     const found = globalThis.openbotTarget?.element.deref();
     element = found?.isConnected ? found : null;
   } else if ("ref" in target) {
-    const found = globalThis.openbotRefs?.get(target.ref)?.deref();
-    element = found?.isConnected ? found : null;
+    const kept = globalThis.openbotRefTargets?.get(target.ref);
+    const found = kept?.element.deref();
+    if (kept && found?.isConnected) {
+      const identity = globalThis.openbotRefIdentity?.(found);
+      if (identity !== kept.identity)
+        return {
+          found: false,
+          reason: `The page changed after the snapshot: [${target.ref}] was ${kept.identity} and is now ${identity}. Nothing was done. Take a new snapshot. If this text changes all the time, for example a countdown, use a css target.`,
+        };
+      element = found;
+    }
   } else if ("css" in target) {
     try {
       element = document.querySelector(target.css);

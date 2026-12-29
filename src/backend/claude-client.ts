@@ -214,6 +214,7 @@ import { MAX_RUNS, untakenRunId } from "./message-run-ids";
 import { isQuietLine } from "./messaging/messaging-prompt";
 import { PendingServerRequests } from "./pending-server-requests";
 import type { ProcessLaunch } from "./process-launch";
+import { type ProcessLimitStartError, processLimitStart } from "./process-limit-start";
 import {
   type AccountRateLimitGroupResult,
   type AccountRateLimitsReadResult,
@@ -3136,7 +3137,18 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ? providerSync(() => this.#createQuery({ prompt: input, options: queryOptions }))
           : this.#stoppedBeforeStart(),
       ),
-    ).pipe(Effect.onError(() => removeQueryFiles));
+    ).pipe(
+      Effect.tap((started) =>
+        providerCall(() => stderr.startRefusal()).pipe(
+          Effect.flatMap((refusal) => {
+            if (!refusal) return Effect.void;
+            started.close?.();
+            return Effect.fail(providerFailure(refusal));
+          }),
+        ),
+      ),
+      Effect.onError(() => removeQueryFiles),
+    );
     const runtime: ThreadRuntime = {
       id: threadId,
       firstPartyApi,
@@ -6480,6 +6492,7 @@ const CLAUDE_SETTINGS_FILE_UNREADABLE = /\bSettings file not found: [^\n]*claude
 class ClaudeStderrTail {
   #text = "";
   #child: ChildProcess | null = null;
+  #startRefusal: Promise<ProcessLimitStartError | null> | null = null;
   readonly #decoder = new StringDecoder("utf8");
   readonly #throughWrapper: boolean;
 
@@ -6494,6 +6507,14 @@ class ClaudeStderrTail {
 
   follow(child: ChildProcess): void {
     this.#child = child;
+    if (child.pid !== undefined) return;
+    this.#startRefusal = new Promise((resolve) => {
+      child.once("error", (error) => resolve(processLimitStart(agentProviderName("claude"), error)));
+    });
+  }
+
+  startRefusal(): Promise<ProcessLimitStartError | null> {
+    return this.#startRefusal ?? Promise.resolve(null);
   }
 
   addTo(error: unknown): unknown {

@@ -951,7 +951,12 @@ async function run() {
         "the welcome message in the owner's own chat",
       );
       await until(
-        () => phone.textsTo(OWNER_JID).some((text) => text.includes("No agent can answer here yet")),
+        () =>
+          phone
+            .textsTo(OWNER_JID)
+            .includes(
+              "No agent can answer here yet. In OpenBot, open Marketplace > Apps > WhatsApp and add the WhatsApp Orchestrator.",
+            ),
         "the answer to the message that came before the transport listened",
       );
       const answer = phone.sent.find(
@@ -1504,6 +1509,10 @@ async function run() {
           t("status.messaging.whatsappWelcomeOwn"),
           t("error.provider.codexThreadInUse"),
           t("status.messaging.whatsappWelcomeDedicated"),
+          t("status.messaging.whatsappNoAgent"),
+          "No agent can answer here yet. Add the WhatsApp Orchestrator in OpenBot.",
+          "Nenhum agente pode responder aqui ainda. Adicione o Orquestrador do WhatsApp no OpenBot.",
+          "這裡還沒有助手能回答。請在 OpenBot 中新增 WhatsApp 排程助手。",
         ].map((text) => message({ chat: OWNER_JID, fromMe: true, text })),
       ];
       phone.current().receive(otherPosts);

@@ -278,6 +278,7 @@ import {
   isTimedWait,
   isToolItem,
   isToolLoading,
+  isUnencodableAntigravityText,
   openBotTool,
   refusedRequestFailure,
   refusedSessionFailure,
@@ -301,6 +302,12 @@ import {
 } from "./thread-items";
 import type { SessionStart } from "./thread-lifecycle";
 import { type ToolOutcome, TurnTraces, traceMessage } from "./turn-traces";
+import {
+  openWorkAfterMessageCheck,
+  UNCLEAR_MESSAGE_CHECK_DEADLINE_MS,
+  type UnclearMessageCheckInput,
+  type UnclearMessageCheckResult,
+} from "./unclear-message-check";
 import { collectCodexChildUsage, collectProviderUsage } from "./usage-collection";
 import {
   RATE_LIMIT_RETRY_METHOD,
@@ -690,6 +697,10 @@ export interface TurnHooks {
   requestTimezone?(deliveryId: string): { timezone: string; userTimezone: boolean };
   activeRoutines?(agentId: string): readonly ActiveRoutine[];
   checkRoutineRest?(agentId: string, input: RoutineRestCheckInput): Effect.Effect<boolean, unknown>;
+  checkUnclearMessage?(
+    agentId: string,
+    input: UnclearMessageCheckInput,
+  ): Effect.Effect<UnclearMessageCheckResult | null, unknown>;
   awaitsChannelResult(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
   briefedTaskWorks(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
   workflowRunWorks(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
@@ -741,7 +752,7 @@ export interface TurnHooks {
   reportBriefs(agentId: string): ReportBriefs;
   keepTurnsRead(agentId: string, turnIds: readonly string[], waitingSince: string | null): void;
   keepThreadTurnsRead(agentId: string, threadId: string, turnIds: readonly string[], waitingSince: string | null): void;
-  taskFailed(taskId: string, message: string): void;
+  taskFailed(taskId: string, message: string, link?: string): void;
   followUpMessages(agentId: string, messages: readonly ConversationMessage[]): void;
   followUpResults(agentId: string, messages: readonly ConversationMessage[]): void;
   reminderFailed(ref: ReminderReference): void;
@@ -2491,6 +2502,18 @@ export class TurnLifecycle {
         });
         return CHECK_ENDS;
       }),
+      Effect.flatMap((outcome) =>
+        outcome.kind === "gap" && requestFromUser
+          ? Effect.raceFirst(
+              this.#gapAfterMessageCheck(agentId, { request, answer: input.answer, openWork: outcome.gap }),
+              aborted,
+            ).pipe(
+              Effect.map(
+                (gap): FinishCheckOutcome => (gap === null || !mayContinue() ? CHECK_ENDS : { kind: "gap", gap }),
+              ),
+            )
+          : Effect.succeed(outcome),
+      ),
       Effect.flatMap((outcome) => {
         const openWork = outcome.kind === "gap" ? [outcome.gap] : outcome.kind === "noVerdict" ? outcome.openWork : [];
         if (!requestFromUser || !openWork?.length) return Effect.succeed(outcome);
@@ -2506,6 +2529,30 @@ export class TurnLifecycle {
       ),
     );
   }
+
+  readonly #gapAfterMessageCheck = Effect.fn("TurnLifecycle.gapAfterMessageCheck")(
+    function* (this: TurnLifecycle, agentId: string, input: UnclearMessageCheckInput) {
+      const check = this.#hooks.checkUnclearMessage;
+      const result = check
+        ? yield* check(agentId, input).pipe(
+            Effect.timeoutOrElse({ duration: UNCLEAR_MESSAGE_CHECK_DEADLINE_MS, orElse: () => Effect.succeed(null) }),
+          )
+        : null;
+      return result === null ? input.openWork : openWorkAfterMessageCheck(result, input);
+    },
+    (effect, agentId, input) =>
+      effect.pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            logger.warn("Could not check if a message of the user has a mistake.", {
+              agentId,
+              error: Cause.squash(cause),
+            });
+            return input.openWork;
+          }),
+        ),
+      ),
+  ).bind(this);
 
   readonly #routineDoesRest = Effect.fn("TurnLifecycle.routineDoesRest")(
     function* (
@@ -2807,7 +2854,7 @@ export class TurnLifecycle {
       return;
     }
     this.#hooks.emitFailure({ code: "agent_error", agentId, ...failover.context });
-    if (taskId !== null) this.#hooks.taskFailed(taskId, shown);
+    if (taskId !== null) this.#hooks.taskFailed(taskId, shown, failover.link);
   }
 
   #showsRefusedCredential(agentId: string, threadId: string, failover: HeldProviderError): boolean {
@@ -4511,7 +4558,7 @@ export class TurnLifecycle {
           this.#runningTurns.delete(turnId);
           this.#forgetItemTurns(turnId);
           this.#noteRefusedCompaction(agentId, threadId, turnId, source.provider, endError);
-          this.#compaction.finish(agentId, threadId, status);
+          this.#compaction.finish(agentId, threadId, status, turn?.nothingToCompact === true);
           return;
         }
         const running = this.#runningTurns.get(turnId);
@@ -5001,7 +5048,7 @@ export class TurnLifecycle {
             return;
           }
           this.#hooks.emitFailure({ code: "agent_error", ...(agentId !== undefined ? { agentId } : {}), ...context });
-          if (taskId !== null) this.#hooks.taskFailed(taskId, shown);
+          if (taskId !== null) this.#hooks.taskFailed(taskId, shown, accountLink(params));
           return;
         }
         const context = {
@@ -5166,7 +5213,7 @@ export class TurnLifecycle {
         const shown = (blockedBackups && usageLimitText(blockedBackups)) ?? notedMessage ?? shownMessage;
         if (taskId !== null) {
           this.#hooks.emitFailure({ code: "agent_error", ...(agentId ? { agentId } : {}), ...context });
-          this.#hooks.taskFailed(taskId, shown);
+          this.#hooks.taskFailed(taskId, shown, link);
         } else this.#hooks.emitError(`agent_${notification.method}`, shown, agentId, context, link);
       }
     }
@@ -6074,6 +6121,15 @@ export class TurnLifecycle {
         (deliveries.every(({ delivery }) => !this.#refusedRetries.has(delivery.id)) ||
           this.#mayRetryAlone(deliveries)) &&
         !(refusedPicture && failedTurnImages(deliveries).length > 0);
+      const unencodableInNewSession =
+        refused &&
+        !running.produced &&
+        deliveries.length > 0 &&
+        deliveries.every(({ delivery }) => this.#refusedRetries.has(delivery.id)) &&
+        isUnencodableAntigravityText(running.client.provider, reportedError ?? "");
+      const keepsNewSession =
+        unencodableInNewSession &&
+        deliveries.every(({ delivery }) => this.#refusedRetries.get(delivery.id) === "together");
       if (runsAgainAfterRefusal && !(compactionRefused ? running.wroteOutput : running.produced)) {
         if ((contextFull || compactionRefused) && !taskTurn)
           this.#hooks.emitError(
@@ -6532,11 +6588,13 @@ export class TurnLifecycle {
         this.#failedTurns.delete(agentId);
         this.#limitFailures.delete(agentId);
       }
-      const failure =
-        refusedFailure ??
-        safetyFailure ??
-        (shownError !== undefined && shownError.message === reportedError ? shownError.shown : reportedError);
-      if (refused) yield* this.#hooks.dropRefusedSession(agentId, threadId, undefined, refusedFiles);
+      const failure = unencodableInNewSession
+        ? sourceText("error.provider.antigravityStoppedInNewSession")
+        : (refusedFailure ??
+          safetyFailure ??
+          (shownError !== undefined && shownError.message === reportedError ? shownError.shown : reportedError));
+      if (refused && !keepsNewSession)
+        yield* this.#hooks.dropRefusedSession(agentId, threadId, undefined, refusedFiles);
       if (refused || safetyFailure !== null) {
         const refusedContext =
           refused && failureCause === "context_too_long"
@@ -7108,6 +7166,7 @@ export class TurnLifecycle {
           turnStoppedNotice(turnId, stoppedText(this.#hooks.stoppedMedia(publicThreadId, turnId))),
         );
       }
+      if (status === "interrupted") dropEmptyAttempts(snapshot.messages, turnId, { keepsNotes: true });
       const signInExpired = provider !== undefined && signInHasExpired(provider, failure);
       const needsFailureNotice =
         outcome === "failed" &&
@@ -9080,9 +9139,10 @@ function teammateReply(delivery: QueueDelivery): boolean {
   return delivery.sender.kind === "agent" && Boolean(delivery.replyToMessageId);
 }
 
-function dropEmptyAttempts(messages: ConversationMessage[], turnId: string): void {
+function dropEmptyAttempts(messages: ConversationMessage[], turnId: string, { keepsNotes = false } = {}): void {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
+    if (keepsNotes && message?.itemType === "commentary") continue;
     const row = message?.itemType === "final_answer" ? { ...message, itemType: "agentMessage" } : message;
     if (isEmptyAttemptText(row, turnId)) messages.splice(index, 1);
   }

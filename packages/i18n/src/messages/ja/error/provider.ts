@@ -441,6 +441,8 @@ export const messages = {
     "スマート アプリ コントロールなどの Windows のセキュリティ設定により、このプロバイダーを起動できませんでした。別のプロバイダーを使ってください。",
   "error.provider.windowsBlockedStart":
     "OpenBot を実行しているコンピューターの Windows またはセキュリティ プログラム（スマート アプリ コントロールやウイルス対策ソフトなど）が、{provider} の起動を妨げた可能性があります。もう一度試してください。それでも失敗する場合は、別のプロバイダーを使ってください。",
+  "error.provider.processLimitStart":
+    "OpenBot を実行しているコンピューターまたはサーバーが今はこれ以上プロセスを開始できないため、{provider} を起動できませんでした。ほかのエージェントが終わるのを待ってから、もう一度試してください。続く場合は、OpenBot を再起動するか、そのコンピューターまたはサーバーのプロセス上限を引き上げてください。",
   "error.provider.windowsBlockedUpdate":
     "Windows またはこのコンピューターのセキュリティ プログラム（スマート アプリ コントロールやウイルス対策ソフトなど）が、{provider} の新しいバージョンのファイルをブロックしました。OpenBot は現在のバージョンを引き続き使います。",
   "error.provider.opencodeDatabaseNewer":
@@ -521,6 +523,8 @@ export const messages = {
     "Gemini がこのリクエストを拒否しましたが、原因は示されていません。OpenBot はチャット履歴を引き継いだ新しい Gemini セッションを開始しました。もう一度お試しください。エラーが続く場合は、別のモデルを選んでください。",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini はこのチャットの保存済みの履歴を読み取れませんでした。OpenBot はチャット履歴を引き継いで新しい Gemini セッションを開始しました。メッセージをもう一度送信してください。",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini は応答する前に停止しました。新しい Gemini セッションでも同じでした。このエージェントを実行しているコンピューターで Gemini が起動するプログラムが原因の可能性があります。別のモデルまたはプロバイダーを選択してから、メッセージをもう一度送信してください。",
   "error.provider.acpTurnStuck":
     "{provider} は前のターンを終了しなかったため、このメッセージを受け付けませんでした。OpenBot はチャット履歴を引き継いで新しい {provider} セッションを開始しました。メッセージをもう一度送信してください。",
   "error.provider.antigravityLicenseRefused":

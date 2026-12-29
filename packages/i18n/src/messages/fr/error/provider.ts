@@ -449,6 +449,8 @@ export const messages = {
     "Les paramètres de sécurité de Windows, comme le Contrôle intelligent des applications, ont empêché ce fournisseur de démarrer. Utilisez un autre fournisseur.",
   "error.provider.windowsBlockedStart":
     "Windows ou un logiciel de sécurité de l'ordinateur qui exécute OpenBot a peut-être empêché {provider} de démarrer, par exemple le Contrôle intelligent des applications ou un antivirus. Réessayez. Si l'échec se répète, utilisez un autre fournisseur.",
+  "error.provider.processLimitStart":
+    "{provider} n’a pas pu démarrer, car l’ordinateur ou le serveur qui exécute OpenBot ne peut pas lancer d’autres processus pour le moment. Attendez que d’autres agents aient terminé, puis réessayez. Si cela continue, redémarrez OpenBot ou augmentez la limite de processus de cet ordinateur ou serveur.",
   "error.provider.windowsBlockedUpdate":
     "Windows ou un logiciel de sécurité de cet ordinateur, comme le Contrôle intelligent des applications ou un antivirus, a bloqué un fichier de la nouvelle version de {provider}. OpenBot continue d'utiliser la version actuelle.",
   "error.provider.opencodeDatabaseNewer":
@@ -529,6 +531,8 @@ export const messages = {
     "Gemini a refusé cette requête sans en donner la cause. OpenBot a démarré une nouvelle session Gemini avec l’historique de la conversation. Réessayez. Si l’erreur continue, choisissez un autre modèle.",
   "error.provider.antigravityHistoryUnreadable":
     "Gemini n’a pas pu lire l’historique enregistré de cette conversation. OpenBot a démarré une nouvelle session Gemini avec l’historique de la conversation. Renvoyez votre message.",
+  "error.provider.antigravityStoppedInNewSession":
+    "Gemini s’est arrêté avant de répondre, même dans une nouvelle session Gemini. Un programme que Gemini lance sur l’ordinateur qui exécute cet agent peut en être la cause. Choisissez un autre modèle ou un autre fournisseur, puis renvoyez votre message.",
   "error.provider.acpTurnStuck":
     "{provider} n’a pas terminé son tour précédent et n’a donc pas accepté ce message. OpenBot a démarré une nouvelle session {provider} avec l’historique de la conversation. Renvoyez votre message.",
   "error.provider.antigravityLicenseRefused":

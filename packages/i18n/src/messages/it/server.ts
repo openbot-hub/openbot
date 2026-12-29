@@ -41,7 +41,7 @@ export const messages = {
   "server.connection.offlineMemberStep": "Se resta offline, chiedi al proprietario di avviarlo.",
   "server.connection.lastOnline": "Ultima connessione: {time}",
   "server.connection.computerOffline":
-    "{name} è offline. Verifica che il suo computer sia acceso, che OpenBot sia aperto e che Pubblica questo server sia attivo in Impostazioni server > Membri.",
+    "{name} è offline. Verifica che il suo computer sia acceso, che OpenBot sia aperto e che «Pubblica il server» sia attivo in Impostazioni server > Membri.",
   "server.connection.conversationFailed": "Non è stato possibile caricare la conversazione. Riprova.",
   "server.connection.panelsFailed": "Non è stato possibile caricare alcuni pannelli del workspace. Riprova.",
   "server.connection.retry": "Prova di nuovo",

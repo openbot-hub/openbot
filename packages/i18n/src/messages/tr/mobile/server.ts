@@ -8,8 +8,6 @@ export const messages = {
   "mobile.server.remoteDesktop.unlockPrompt": "Bilgisayarı kontrol etmek için kilidi açın",
   "mobile.server.remoteDesktop.connecting": "Bilgisayara bağlanılıyor…",
   "mobile.server.remoteDesktop.unsupported": "Bu sunucu ekranını paylaşamıyor. Bilgisayardaki OpenBot'u güncelleyin.",
-  "mobile.server.remoteDesktop.notReady":
-    "Bu bilgisayarda uzak masaüstü kurulmamış. Bilgisayardaki OpenBot'ta Ayarlar'dan kurun.",
   "mobile.server.remoteDesktop.offline": "Sunucu bağlı değil. Çevrim içi olduğunda tekrar deneyin.",
   "mobile.server.remoteDesktop.appUpdate": "Bir bilgisayarı kontrol etmek için uygulamayı güncelleyin.",
   "mobile.server.remoteDesktop.streamNotReady": "Bilgisayar ekranını göndermedi. Tekrar deneyin.",

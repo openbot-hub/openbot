@@ -1095,6 +1095,11 @@ task: the ID of the main chat message with its newest answer, while the task wor
 itself. The client shows on that message that the task still works. The host leaves the field out for a client
 without the capability, and a client that gets no field shows no mark.
 
+A failed task can also have `errorLink`, the `https` link of its error, such as Google's page to verify the
+account of a Gemini agent. It uses the released `agent-error-link-v1` capability of the `error` event, and a
+released client ignores the field. The host keeps the link in memory only: it goes away when the task starts a
+turn and after a restart.
+
 The optional `agent-usage-limit-v1` capability (protocol 9 only) adds `POST /v1/agent-usage-limit/list`
 (empty body) and `POST /v1/agent-usage-limit/switch` (`agentId`, `provider`, `model`,
 `reasoningEffort`, optional `providerAccountId`). The released `runtime-snapshot` event does not carry
