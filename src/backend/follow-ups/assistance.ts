@@ -596,7 +596,7 @@ export class Assistance {
           throw FollowUpChangeError.stale();
         next.offers = saved.offers.map((offer) =>
           offer.id === target.id
-            ? { ...offer, laterUntil, notifiedAt: null, version: nextRevision(), answered: false }
+            ? { ...offer, laterUntil, notifiedAt: null, version: nextRevision(), answered: false, held: undefined }
             : offer,
         );
       } else {
@@ -689,11 +689,13 @@ export class Assistance {
     this: Assistance,
     memberId: string,
     state: FollowUpState,
-    saved: AssistanceState,
     offer: SavedOffer,
     current: () => FollowUpState | null,
   ) {
     const { redact } = this.options;
+    this.reconcileUsage(memberId, state);
+    const saved = this.current(memberId, state);
+    if (!saved) return false;
     const agent = this.options.agent(saved.settings.agentId ?? "");
     const choice = agent && this.#choice(agent);
     const plan = state.items.find(({ item }) => item.id === offer.plan?.id)?.item;
@@ -701,7 +703,8 @@ export class Assistance {
     if (!choice || !since) return false;
     const read = () => this.host.chatSince(memberId, agent, since).filter(({ id }) => id !== since);
     const rows = read();
-    const last = rows.at(-1)?.id;
+    const newest = (chat: readonly ChatRow[]) => chat.findLast(({ from }) => from !== "automatic suggestion")?.id;
+    const last = newest(rows);
     if (!last || last === offer.readThrough) return true;
     const latest = () => {
       const fresh = current();
@@ -726,7 +729,7 @@ export class Assistance {
       decode,
     });
     const done = latest();
-    if (!done) return false;
+    if (!done || newest(read()) !== last) return false;
     const { fresh, record } = done;
     const now = this.host.now();
     const update = (change: Pick<SavedOffer, "readThrough" | "held">) => {
@@ -737,13 +740,14 @@ export class Assistance {
     if (!answer || typeof answer === "string") {
       const failed = !answer || answer === "failed" || answer === "unfinished";
       const failures = tries + Number(failed);
-      const until = failures < CHECK_TRIES ? iso(now + (answer === "capacity" ? MINUTE : HOUR)) : offer.expiresAt;
+      const delay = answer === "capacity" ? MINUTE : answer === "reserve" ? 5 * MINUTE : HOUR;
+      const until = failures < CHECK_TRIES ? iso(now + delay) : offer.expiresAt;
       update({ readThrough: offer.readThrough, held: { until, tries: failures } });
       return false;
     }
     if (answer.state === "open") {
       update({ readThrough: last, held: undefined });
-      return read().at(-1)?.id === last;
+      return true;
     }
     const action = answer.state === "finished" ? "done" : "dismiss";
     const items = fresh.items.map((entry) =>
@@ -774,7 +778,7 @@ export class Assistance {
     const verify = ready?.mail ? ready : saved.offers.find((entry) => entry.verifyAt && entry.verifyAt <= iso(now));
     if (verify) yield* this.#verify(memberId, verify, saved, current);
     if (!ready) return;
-    if (ready.kind === "nextStep" && !(yield* this.#stillOpen(memberId, state, saved, ready, current))) return;
+    if (ready.kind === "nextStep" && !(yield* this.#stillOpen(memberId, state, ready, current))) return;
     const fresh = current();
     if (!fresh) return;
     const latest = this.current(memberId, fresh);

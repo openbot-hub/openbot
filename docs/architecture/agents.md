@@ -1034,12 +1034,14 @@ A next step can become old while it waits. If the chat has a newer message or an
 read, the host asks the background model one question just before delivery, also before a private alert
 (`#stillOpen` in `src/backend/follow-ups/assistance.ts`, #44411). The question has the plan, the suggestion
 and up to 40 later messages, redacted and cut to 500 characters each. They include short answers such as "no"
-and answered question cards, but not the suggestions of Proactivity or messages of other people. If the work
+and answered question cards, but no messages of other people and no answers to them. Earlier suggestions of
+Proactivity are marked, so "No thanks" to one of them does not end other work. If the work
 is finished or stopped, the host closes the goal and posts nothing. The model must quote the chat, and the
 user can reopen the goal in History. If the work is still open, the host posts the suggestion and does not ask
 again before a newer message. The question uses the budget and the plan reserve of the primary agent. When it
-cannot run or fails, the host does not post the suggestion. It asks again after an hour, or after a minute when
-no model slot is free. After three failed answers the suggestion stays only in the private list. A finished
+cannot run or fails, the host does not post the suggestion. It asks again after an hour, after five minutes for
+the plan reserve, or after a minute when no model slot is free. After three failed answers the suggestion stays
+only in the private list, and Later gives it new tries. A finished
 goal with no suggestion stays open until the user or the agent closes it.
 
 A private alert contains no suggestion text. With the main window or browser tab in focus,

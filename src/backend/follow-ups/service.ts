@@ -199,6 +199,7 @@ const POST_CONTEXT = 2 * DAY;
 const CONCURRENT_MEMBERS = 2;
 const AUTOMATIC_ZONE_HOLD = 12 * HOUR;
 const LATER_PAGES = 10;
+const CHAT_PAGE = 100;
 const LATER_MESSAGES = 40;
 const REVIEW_BYTES = 14000;
 const CONTEXT_MESSAGES = 10;
@@ -515,7 +516,7 @@ export class FollowUps implements RoutineDueSource {
     let messages: ConversationMessage[] = [];
     let anchor: ConversationPageAnchor = { type: "latest" };
     for (let page = 0; threadId && page < LATER_PAGES; page++) {
-      const read = database.readConversationPage(id, threadId, anchor);
+      const read = database.readConversationPage(id, threadId, anchor, CHAT_PAGE, { history: "cursor" });
       messages = [...read.messages, ...messages];
       const start = messages.findIndex((message) => message.id === messageId);
       if (start >= 0) {

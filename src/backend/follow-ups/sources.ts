@@ -282,7 +282,7 @@ export function chatContext(
 
 export interface ChatRow {
   id: string;
-  from: "user" | "agent" | "answered question";
+  from: "user" | "agent" | "answered question" | "automatic suggestion";
   text: string;
 }
 
@@ -293,10 +293,13 @@ export function chatRows(
 ): ChatRow[] {
   let own = true;
   return messages.flatMap((message): ChatRow[] => {
-    const { id, turnId, text, itemType, questionPrompt, uiBlock } = message;
+    const { id, author, source, senderMember, turnId, text, itemType, questionPrompt, uiBlock } = message;
     const owner = messageOwner(message);
-    if (owner) own = senders.includes(owner);
-    if (!own || turnId?.startsWith(PROACTIVE_TURN_PREFIX)) return [];
+    if (author === "user" && source === "user")
+      own = senders.includes(senderMember?.id ?? SIGNED_OUT_CHANNEL_MEMBER_ID);
+    if (!own) return [];
+    if (turnId?.startsWith(PROACTIVE_TURN_PREFIX))
+      return [{ id, from: "automatic suggestion", text: excerpt(redact(text)) }];
     const answered = itemType === "question_prompt" && !uiBlock && questionPrompt?.resolution?.status === "answered";
     const from = owner ? "user" : answered ? "answered question" : isAgentReply(message) ? "agent" : null;
     return from ? [{ id, from, text: excerpt(redact(text)) }] : [];

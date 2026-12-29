@@ -102,6 +102,7 @@ let hook: (request: AssistanceRequest) => void = () => {};
 let reply: (request: AssistanceRequest) => unknown = () => none;
 let standardReply: ReviewResult = none;
 const openChecks: string[] = [];
+const checkSessions: string[] = [];
 let checkReply: () => unknown = () => ({ state: "open", quote: null });
 
 function usageReporter(sessionId: string, source = agent) {
@@ -220,6 +221,7 @@ function open() {
               assert.ok(sessionId && !starts.some((entry) => entry.id === sessionId));
               if (request.prompt.startsWith("You check a saved suggestion")) {
                 openChecks.push(request.prompt);
+                checkSessions.push(sessionId);
                 if (usage) recordUsage(sessionId);
                 return JSON.stringify(checkReply());
               }
@@ -3788,6 +3790,67 @@ try {
   assert.deepEqual(await deliver(), { posts: 0, alerts: 1, checks: 1 });
   sharing = false;
   pass("The question also comes before a private alert");
+
+  await saveCleanup("2042-03-03T10:00:00.000Z", "Round 1 is done.");
+  agentSays("Four folders are not checked yet.");
+  checkReply = () => ({ verdict: "yes" });
+  await deliver();
+  for (let hour = 0; hour < 3; hour++) await fire(HOUR);
+  const exhausted = { posts: posts.length, checks: openChecks.length };
+  await fire(3 * HOUR);
+  assert.deepEqual({ posts: posts.length, checks: openChecks.length }, exhausted);
+  now = Date.parse("2042-03-04T10:00:00.000Z");
+  checkReply = () => ({ state: "open", quote: "" });
+  await act("later");
+  await fire(2 * HOUR + MINUTE);
+  assert.deepEqual(
+    { posts: posts.length, checks: openChecks.length },
+    { posts: exhausted.posts + 1, checks: exhausted.checks + 1 },
+  );
+  pass("After three failed questions, Later gives the suggestion new tries");
+
+  const resumed = await saveCleanup("2042-03-10T10:00:00.000Z", "Round 1 is done.");
+  userSays("no");
+  agentSays("OK, I stop here.");
+  const beforeResume = openChecks.length;
+  checkReply = () => {
+    if (openChecks.length > beforeResume + 1) return { state: "open", quote: null };
+    userSays("Sorry, I meant yes. Please do round 2 now.");
+    return { state: "stopped", quote: "OK, I stop here." };
+  };
+  assert.deepEqual(await deliver(), { posts: 1, alerts: 0, checks: 2 });
+  assert.equal(stateOf(resumed), "open");
+  assert.ok(openChecks.at(-1)?.includes("I meant yes"));
+  pass("A message that arrives during the question keeps the goal open, and the host asks again");
+
+  await saveCleanup("2042-03-17T10:00:00.000Z", "Round 1 is done.");
+  agentSays("Four folders are not checked yet.");
+  await choose({ dailyLimitCents: 100 });
+  checkReply = () => ({ verdict: "yes" });
+  usage = false;
+  assert.deepEqual(await deliver(), { posts: 0, alerts: 0, checks: 1 });
+  usage = true;
+  const late = checkSessions.at(-1);
+  assert.ok(late);
+  recordUsage(late);
+  checkReply = () => ({ state: "open", quote: null });
+  const beforeUsage = posts.length;
+  await fire(HOUR);
+  assert.equal(posts.length, beforeUsage + 1);
+  await choose({ dailyLimitCents: null });
+  pass("A late usage report does not hold a suggestion under a daily limit");
+
+  sharing = true;
+  await saveCleanup("2042-03-24T10:00:00.000Z", "Round 1 is done.");
+  now += 1000;
+  store("other-file", "", { source: "user", senderMember: { id: other, name: other } });
+  agentSays("The letter of the other person is ready.");
+  now += 1000;
+  store("own-later", "Later, please.", { source: "user", senderMember: { id: owner, name: owner } });
+  await deliver();
+  assert.ok(openChecks.at(-1)?.includes("Later, please.") && !openChecks.at(-1)?.includes("The letter of the other"));
+  sharing = false;
+  pass("The question has no answer that the agent gave to another person");
 
   assert.ok(offerPrompts > 0);
   pass("Each review that can write a suggestion is told to speak to the user directly");

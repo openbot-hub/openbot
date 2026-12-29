@@ -1518,8 +1518,9 @@ If you assign a mailbox to the same agent, it can compare an incoming reply with
 It can check the sender address against an earlier recipient in Sent. The model provider can receive
 redacted excerpts of both the message and the plan. A second request can include a longer excerpt
 of that plan if a fact is missing. The review has no tools. The server does not send another
-request to announce a conflict or an approval. Before it suggests a next step, it can ask the model one
-more time if the work is still open. This request has the plan, the suggestion and redacted excerpts of up
+request to announce a conflict or an approval. Before it suggests a next step, it can ask the model
+if the work is still open. It asks again after a newer message, and at most three times when the model gives
+no usable answer. This request has the plan, the suggestion and redacted excerpts of up
 to 40 later messages from you and the agent in that chat.
 If the model does not finish a review of your chat messages, the server can try again two times.
 That request can include redacted excerpts of up to 40 messages that you sent later in the same chat.
