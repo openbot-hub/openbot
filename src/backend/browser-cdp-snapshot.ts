@@ -91,16 +91,31 @@ const SVG_RESOURCE_TAGS = [
   "symbol",
 ];
 
-function skipHiddenSubtrees(rule: HiddenSubtreeRule): string {
+const SCAN_STATE = `let scanned = 0; let veiledRoom = ${MAX_SNAPSHOT_SCANNED_NODES}; const veiled = new Set();`;
+
+function skipHiddenSubtrees(rule: HiddenSubtreeRule, shadowRootQueue = "roots"): string {
   const strict = rule === "strict";
   return `{ acceptNode: node => {
-  if (node.nodeType !== 1) return NodeFilter.FILTER_ACCEPT;
+  if (node.nodeType !== 1) {
+    const parent = node.parentNode;
+    return veiled.has(parent?.nodeType === 11 ? parent.host : parent) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+  }
   if (scanned >= ${MAX_SNAPSHOT_SCANNED_NODES}) return NodeFilter.FILTER_ACCEPT;
   let hidden = node.namespaceURI === 'http://www.w3.org/2000/svg' && ${JSON.stringify(SVG_RESOURCE_TAGS)}.includes(node.localName);
   hidden ||= Element.prototype.hasAttribute.call(node, 'hidden') || (${rule !== "drawn"} && Element.prototype.hasAttribute.call(node, 'inert')) || (${strict} && String(node.getAttribute('aria-hidden')).toLowerCase() === 'true');
   if (!hidden) {
     const style = node.ownerDocument.defaultView?.getComputedStyle(node);
-    hidden = !style || style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || style.contentVisibility === 'hidden' || (${strict} && style.opacity === '0');
+    hidden = !style || style.display === 'none' || style.contentVisibility === 'hidden' || (${strict} && style.opacity === '0');
+    if (!hidden && (style.visibility === 'hidden' || style.visibility === 'collapse')) {
+      const inside = veiled.has(node.parentNode) ? 0 : Element.prototype.getElementsByTagName.call(node, '*').length;
+      hidden = inside > veiledRoom;
+      if (!hidden) {
+        veiledRoom -= inside;
+        veiled.add(node);
+        if (node.shadowRoot) ${shadowRootQueue}.push(node.shadowRoot);
+        return NodeFilter.FILTER_SKIP;
+      }
+    }
   }
   if (hidden) {
     scanned++;
@@ -115,11 +130,13 @@ const SKIP_HIDDEN_SUBTREES = skipHiddenSubtrees("strict");
 export const ELEMENT_TEXT_EXPRESSION = String.raw`String(hiddenInputUse(this) ? [...(this.labels ?? [])].map(label => label.innerText ?? label.textContent ?? '').join(' ') || (this.type === 'file' ? '' : this.name) : this.innerText ?? this.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 500)`;
 
 export function elementRules(strict: boolean): string {
-  return `const unusable = node => {
+  return `const hidesSubtree = node => {
       if (Element.prototype.hasAttribute.call(node, 'hidden') || Element.prototype.hasAttribute.call(node, 'inert')) return true;
       const style = node.ownerDocument.defaultView?.getComputedStyle(node);
-      return !style || style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || style.contentVisibility === 'hidden';
+      return !style || style.display === 'none' || style.contentVisibility === 'hidden';
     };
+    const isVeiled = node => ['hidden', 'collapse'].includes(node.ownerDocument.defaultView?.getComputedStyle(node).visibility);
+    const unusable = node => hidesSubtree(node) || isVeiled(node);
     const concealed = node => String(Element.prototype.getAttribute.call(node, 'aria-hidden')).toLowerCase() === 'true' || node.ownerDocument.defaultView?.getComputedStyle(node).opacity === '0';
     const hides = node => unusable(node) || (${strict} && concealed(node));
     const parentElementGetter = Object.getOwnPropertyDescriptor(Node.prototype, 'parentElement').get;
@@ -130,8 +147,12 @@ export function elementRules(strict: boolean): string {
       return root?.nodeType === Node.DOCUMENT_FRAGMENT_NODE ? root.host : null;
     };
     const ancestorsShown = node => {
-      for (let element = parentOf(node); element; element = parentOf(element)) if (hides(element)) return false;
+      for (let element = parentOf(node); element; element = parentOf(element)) if (hidesSubtree(element) || (${strict} && concealed(element))) return false;
       return true;
+    };
+    const parentVeiled = node => {
+      const parent = parentOf(node);
+      return !!parent && isVeiled(parent);
     };
     const outsideModal = node => {
       if (!node.ownerDocument.querySelector(':modal')) return false;
@@ -479,7 +500,7 @@ const collectPageSummaryEffect = Effect.fn("Browser.collectPageSummary")(functio
         const inView = { parts: [], chars: 0 };
         const outside = { parts: [], chars: 0 };
         let truncated = false;
-        let scanned = 0;
+        ${SCAN_STATE}
         let hasVisualSurface = document.contentType.startsWith('image/');
         let hasFrame = false;
         const visibleRects = node => {
@@ -620,7 +641,7 @@ export const pageContainsText = Effect.fn("Browser.pageContainsText")(function* 
           const seen = new Set();
           let combined = '';
           let chars = 0;
-          let scanned = 0;
+          ${SCAN_STATE}
           const isVisibleText = node => {
             const range = node.ownerDocument.createRange();
             range.selectNodeContents(node);
@@ -828,7 +849,7 @@ export const visibleTextObjectMatches = Effect.fn("Browser.visibleTextObjectMatc
         const roots = [document];
         const seenRoots = new Set();
         const matches = [];
-        let scanned = 0;
+        ${SCAN_STATE}
         let truncated = false;
         const isCandidate = node => {
           if (node.nodeType !== 1) return false;
@@ -1139,7 +1160,7 @@ function actionableNodesExpression(
     const seenRoots = new Set();
     const inView = [];
     const outside = [];
-    let scanned = 0;
+    ${SCAN_STATE}
     const isInView = node => {
       const view = node.ownerDocument.defaultView;
       const width = view?.innerWidth ?? 0;
@@ -1170,7 +1191,7 @@ function actionableNodesExpression(
         const root = queue.shift();
         if (!root || seen.has(root)) continue;
         seen.add(root);
-        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, ${skipHiddenSubtrees(rule)});
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, ${skipHiddenSubtrees(rule, "queue")});
         let node;
         while ((node = walker.nextNode()) && scanned < ${MAX_SNAPSHOT_SCANNED_NODES} && !isFull()) {
           scanned++;
@@ -1194,6 +1215,7 @@ function actionableNodesExpression(
       ? [focused]
       : [];
     scanned = 0;
+    veiledRoom = ${MAX_SNAPSHOT_SCANNED_NODES};
     walk(roots, seenRoots, () => inView.length >= limit, node => {
       if (isInView(node)) inView.push(node);
       else if (outside.length < limit) outside.push(node);
@@ -1203,7 +1225,7 @@ function actionableNodesExpression(
     for (const root of fieldRoots) {
       for (const input of root.querySelectorAll('input[type=file]')) {
         if (hiddenFileInputs.length >= ${MAX_HIDDEN_FILE_INPUTS}) break;
-        if (input.disabled || !hides(input) || !ancestorsShown(input) || outsideModal(input)) continue;
+        if (input.disabled || !hides(input) || !ancestorsShown(input) || parentVeiled(input) || outsideModal(input)) continue;
         hiddenFileInputs.push(input);
       }
     }

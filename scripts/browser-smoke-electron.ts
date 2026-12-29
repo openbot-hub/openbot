@@ -2392,23 +2392,37 @@ async function main(): Promise<void> {
     ) {
       throw new Error("V2 snapshot size limit cut the open dialog.");
     }
-    for (const shadowHost of [false, true]) {
+    for (const overlayKind of ["plain", "shadow-host", "hidden-layer"]) {
       await boundedContents.executeJavaScript(
         `{
           const button = textContent => Object.assign(document.createElement('button'), { textContent });
           const dialog = Object.assign(document.createElement('div'), { id: 'late-overlay', role: 'dialog', ariaModal: 'true', style: 'position:fixed;top:0;left:0' });
-          (${shadowHost} ? dialog.attachShadow({ mode: 'open' }) : dialog).append(button('Late overlay action'));
-          document.body.replaceChildren(...Array.from({ length: 250 }, (_, index) => button('Behind ' + index)), dialog);
+          (${overlayKind === "shadow-host"} ? dialog.attachShadow({ mode: 'open' }) : dialog).append(button('Late overlay action'));
+          const layer = document.createElement('div');
+          if (${overlayKind === "hidden-layer"}) {
+            layer.style.visibility = 'hidden';
+            dialog.style.visibility = 'visible';
+            layer.append(button('Hidden layer action'));
+          }
+          layer.append(dialog);
+          document.body.replaceChildren(...Array.from({ length: 250 }, (_, index) => button('Behind ' + index)), layer);
         } true`,
         true,
       );
       const overlaySnapshot = await runCauseEffect(browser.snapshot(boundedTab.id));
       const [firstElement, secondElement] = overlaySnapshot.elements;
       if (firstElement?.name !== "Late overlay action" || secondElement?.name !== "Behind 0") {
-        throw new Error(`V2 snapshot did not list an open overlay first (shadow host: ${shadowHost}).`);
+        throw new Error(`V2 snapshot did not list an open overlay first (${overlayKind}).`);
       }
       if (overlaySnapshot.elements.length !== 200 || !overlaySnapshot.elementsNote) {
         throw new Error("V2 snapshot did not note the page controls that an open overlay pushed out.");
+      }
+      if (
+        overlaySnapshot.text.includes("Hidden layer action") ||
+        overlaySnapshot.text.includes("Late overlay action") !== true ||
+        overlaySnapshot.elements.some((element) => element.name === "Hidden layer action")
+      ) {
+        throw new Error(`V2 snapshot did not separate the hidden layer from its visible overlay (${overlayKind}).`);
       }
       await boundedContents.executeJavaScript("document.getElementById('late-overlay').remove(); true", true);
       const closedOverlaySnapshot = await runCauseEffect(browser.snapshot(boundedTab.id));

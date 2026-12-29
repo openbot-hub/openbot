@@ -5318,7 +5318,7 @@ export class BrowserCdpEngine {
           if (hiddenInputUse(this) === 'secret') return { visibleText: ${ELEMENT_TEXT_EXPRESSION}, hiddenInput: 'secret' };
           if (!ancestorsShown(this)) return null;
           const visible = this.getClientRects().length > 0 && !hides(this);
-          if (!visible && (outsideModal(this) || this.localName !== 'input' || this.type !== 'file' || this.disabled)) return null;
+          if (!visible && (outsideModal(this) || parentVeiled(this) || this.localName !== 'input' || this.type !== 'file' || this.disabled)) return null;
           return { visibleText: ${ELEMENT_TEXT_EXPRESSION}, hiddenInput: visible ? null : 'upload' };
         }`,
           [],
