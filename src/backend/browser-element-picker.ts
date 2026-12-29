@@ -179,8 +179,7 @@ export function pickerScript(
       if (right - left <= 1 || lower - upper <= 1) return false;
       const painted = root.elementsFromPoint((left + right) / 2, (upper + lower) / 2);
       const layerAt = painted.findIndex((node) => layer.contains(node) || inside.includes(node));
-      const textAt = painted.indexOf(parent);
-      return layerAt !== -1 && (textAt === -1 || layerAt < textAt);
+      return layerAt !== -1 && painted.indexOf(parent) > layerAt;
     };
     const range = document.createRange();
     const texts = document.createNodeIterator(shared, NodeFilter.SHOW_TEXT);
