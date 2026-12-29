@@ -232,7 +232,7 @@ export const messages = {
   "error.backend.routineRunNotStarted":
     "OpenBot n’a pas pu ouvrir le dossier de l’agent, donc cette exécution n’a pas démarré.",
   "error.backend.scheduledRunFolderUnavailable":
-    "OpenBot n’a pas pu ouvrir le dossier de l’agent, donc cette exécution n’a pas démarré. Quand le dossier est de nouveau disponible, ouvrez la routine et sélectionnez « Tester ».",
+    "OpenBot n’a pas pu ouvrir le dossier de l’agent, donc cette exécution n’a pas démarré. Quand le dossier est de nouveau disponible, ouvrez la routine et lancez une exécution de test.",
   "error.backend.turnNotStarted": "Le fournisseur n’a pas démarré ce tour.",
   "error.backend.turnStartUnconfirmed":
     "{provider} n’a pas confirmé à temps qu’il a démarré ce message. OpenBot ne le renvoie pas, pour que le travail ne s’exécute pas deux fois. OpenBot attend jusqu’à 5 minutes que l’agent démarre.",

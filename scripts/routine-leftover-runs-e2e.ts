@@ -242,6 +242,19 @@ async function folderRetries(fixture: Fixture): Promise<Record<string, FolderCas
   assert.equal(paused.sent, 0);
   assert.deepEqual(paused.statuses, { cancelled: 1 });
 
+  const ended = await folderCase(fixture, "Routine ends", async (routine, reopen, now) => {
+    const endsAt = new Date(now.getTime() + MINUTE);
+    scheduler.update(
+      { agentId, routineId: routine.id, endsAt: endsAt.toISOString() },
+      { recordConversationEvent: false },
+    );
+    await runCauseEffect(scheduler.processDue(new Date(endsAt.getTime() + 1_000)));
+    await reopen();
+  });
+  assert.equal(ended.sent, 0);
+  assert.deepEqual(ended.statuses, { cancelled: 1 });
+  assert.deepEqual(ended.errors, [sourceText("error.backend.routineRunNotStarted")]);
+
   const testRun = await folderCase(fixture, "Test run", async (routine, reopen) => {
     await assert.rejects(
       runCauseEffect(scheduler.test({ agentId, routineId: routine.id })),
@@ -251,7 +264,7 @@ async function folderRetries(fixture: Fixture): Promise<Record<string, FolderCas
     await reopen();
   });
   assert.equal(testRun.sent, 1);
-  return { opened, lost, nextSlot, stopped, deleted, paused, testRun };
+  return { opened, lost, nextSlot, stopped, deleted, paused, ended, testRun };
 }
 
 async function resumeCase(fixture: Fixture, name: string, setup: () => Routine, expectSent: number) {

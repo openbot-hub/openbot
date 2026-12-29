@@ -90,8 +90,8 @@ quotes its run card. The routine digest for the agent is written only one time, 
 When the folder of an agent does not open at the scheduled time of a routine, the run stays `queued`
 and `RoutineScheduler` tries again after 2, 5, 10, 18 and 25 seconds (`FOLDER_RETRY_DELAYS_MS`). The
 check script does not run again, and a time slot that comes in this minute is skipped. After the last
-try the run fails with `error.backend.scheduledRunFolderUnavailable`. A test run and a webhook run
-fail at once.
+try the run fails with `error.backend.scheduledRunFolderUnavailable`. When the routine ends in this
+minute, the run is cancelled with the reason. A test run and a webhook run fail at once.
 
 ## A computer clock that was wrong
 

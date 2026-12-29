@@ -1289,8 +1289,12 @@ export class RoutineScheduler implements RoutineDueSource {
   #cancelQueuedRunsOfEnded(agentId: string, routineId: string): void {
     const queued = this.#runsNotStarted(agentId, routineId).filter((run) => !this.#dispatching.has(run.id));
     if (!queued.length) return;
-    for (const run of queued) this.#cancelRun(run);
+    for (const run of queued) this.#cancelRun(run, this.#folderFailure(run.id));
     this.#hooks.emitQueue(agentId);
+  }
+
+  #folderFailure(runId: string): string | null {
+    return this.#folderRetries.has(runId) ? sourceText("error.backend.routineRunNotStarted") : null;
   }
 
   #cancelRunOfEnded(run: RoutineRun): RoutineRun | null {
@@ -1299,7 +1303,7 @@ export class RoutineScheduler implements RoutineDueSource {
     const deliveryId = this.#deliveryIdOf(run);
     if (deliveryId && this.#mailbox.getDelivery(deliveryId)?.delivery.status !== "queued") return null;
     if (deliveryId) this.#cancelRun(run);
-    const cancelled = this.#routines.updateRunStatus(run.id, "cancelled", null);
+    const cancelled = this.#routines.updateRunStatus(run.id, "cancelled", this.#folderFailure(run.id));
     this.#forgetCheckScriptResult(run.id);
     this.stateChanged(run.agentId);
     return cancelled;

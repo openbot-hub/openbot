@@ -230,7 +230,7 @@ export const messages = {
   "error.backend.routineRunNotStarted":
     "OpenBot non ha potuto aprire la cartella dell’agente, quindi questa esecuzione non è partita.",
   "error.backend.scheduledRunFolderUnavailable":
-    "OpenBot non ha potuto aprire la cartella dell’agente, quindi questa esecuzione non è partita. Quando la cartella è di nuovo disponibile, apri la routine e seleziona Esegui prova.",
+    "OpenBot non ha potuto aprire la cartella dell’agente, quindi questa esecuzione non è partita. Quando la cartella è di nuovo disponibile, apri la routine e avvia un’esecuzione di prova.",
   "error.backend.turnNotStarted": "Il provider non ha avviato questo turno.",
   "error.backend.turnStartUnconfirmed":
     "{provider} non ha confermato in tempo di aver avviato questo messaggio. OpenBot non lo invia di nuovo, così il lavoro non viene eseguito due volte. OpenBot attende fino a 5 minuti che l’agente inizi.",
