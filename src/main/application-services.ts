@@ -215,6 +215,7 @@ import { AgentAvatarPngRenderer } from "./agent-avatar-png";
 import {
   checkDatabaseIntegrityOffMainThread,
   findDamagedIndexesInHost,
+  readDatabaseAheadInHost,
   spawnAgentDatabaseHost,
 } from "./agent-database-host-process";
 import {
@@ -1924,24 +1925,26 @@ export async function createApplicationServices({
   const workspaceData = defaultServerDeleted
     ? join(app.getPath("userData"), "desktop-client")
     : app.getPath("userData");
+  const whileStartWindowShows = <A>(work: Effect.Effect<A>): Effect.Effect<A> =>
+    showsStartWindows
+      ? whileDatabaseCheckWindowShows(
+          {
+            locale: language.locale,
+            translate: language.translate,
+            iconPath: appIconPath,
+            showWithoutFocus: windowsOpenInBackground(),
+          },
+          work,
+        )
+      : work;
   const store = new AgentStore(
     workspaceData,
     homedir(),
     new OpenBotDatabase(
       workspaceData,
-      (databasePath) =>
-        showsStartWindows
-          ? whileDatabaseCheckWindowShows(
-              {
-                locale: language.locale,
-                translate: language.translate,
-                iconPath: appIconPath,
-                showWithoutFocus: windowsOpenInBackground(),
-              },
-              checkDatabaseIntegrityOffMainThread(databasePath),
-            )
-          : checkDatabaseIntegrityOffMainThread(databasePath),
+      (databasePath) => whileStartWindowShows(checkDatabaseIntegrityOffMainThread(databasePath)),
       findDamagedIndexesInHost,
+      (databasePath) => whileStartWindowShows(readDatabaseAheadInHost(databasePath)),
     ),
     () => agentDefaults.get(),
     defaultServerDeleted ? join(workspaceData, "workspace") : localServerChild?.agentRoot,

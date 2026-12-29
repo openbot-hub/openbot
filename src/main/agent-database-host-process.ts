@@ -48,6 +48,10 @@ export function checkDatabaseIntegrityOffMainThread(databasePath: string): Effec
   );
 }
 
+export function readDatabaseAheadInHost(databasePath: string): Effect.Effect<void> {
+  return askDatabaseHost("read-ahead", databasePath).pipe(Effect.asVoid);
+}
+
 function checkDatabaseIntegrityInHost(databasePath: string): Effect.Effect<readonly unknown[] | null> {
   return askDatabaseHost("integrity-check", databasePath).pipe(
     Effect.map((response) => {
@@ -88,7 +92,7 @@ function indexCheckDeadlineMs(databasePath: string): number {
 }
 
 function askDatabaseHost(
-  kind: "integrity-check" | "index-check",
+  kind: "integrity-check" | "index-check" | "read-ahead",
   databasePath: string,
   answerDeadlineMs?: number,
 ): Effect.Effect<AgentDatabaseResponse | null> {

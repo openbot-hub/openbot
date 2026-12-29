@@ -512,6 +512,7 @@ interface ActiveTurn {
   writesFileChange: boolean;
   heldSteers: SDKUserMessage[];
   steersUnreadAtText: Set<string>;
+  followUpSteers: Set<string>;
   stopHookBlocked: boolean;
   reacted: boolean;
   endsQuiet: boolean;
@@ -4376,6 +4377,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       writesFileChange: false,
       heldSteers: [],
       steersUnreadAtText: new Set<string>(),
+      followUpSteers: new Set<string>(),
       stopHookBlocked: false,
       reacted: false,
       endsQuiet: false,
@@ -4432,7 +4434,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.endedTaskReports = [];
     if (!unprompted) runtime.subagentLimit = null;
     else
-      for (const [uuid, steer] of runtime.unreadSteers) if (steer.startedAfterTurn) runtime.unreadSteers.delete(uuid);
+      for (const [uuid, steer] of runtime.unreadSteers) {
+        if (!steer.startedAfterTurn) continue;
+        runtime.unreadSteers.delete(uuid);
+        turn.followUpSteers.add(steer.deliveryId);
+      }
     runtime.activeTurn = turn;
     runtime.nextTurnId = null;
     runtime.awaitsResultTurn = false;
@@ -4603,10 +4609,17 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
 
   #takeListedSteers(runtime: ThreadRuntime, message: ClaudeStreamMessage): void {
     const listed = takenMessageIds(message);
-    let tookSteer = false;
-    for (const uuid of listed) if (runtime.unreadSteers.delete(uuid)) tookSteer = true;
+    const taken = listed.flatMap((uuid) => runtime.unreadSteers.get(uuid)?.deliveryId ?? []);
+    for (const uuid of listed) runtime.unreadSteers.delete(uuid);
     const turnId = listed.at(-1);
-    if (tookSteer && turnId && !runtime.activeTurn && message.type !== "result") this.#beginTurn(runtime, turnId, true);
+    if (taken.length > 0 && turnId && !runtime.activeTurn && message.type !== "result")
+      this.#beginTurn(runtime, turnId, true);
+    this.#noteFollowUpSteers(runtime, taken);
+  }
+
+  #noteFollowUpSteers(runtime: ThreadRuntime, deliveryIds: readonly string[]): void {
+    const turn = runtime.activeTurn;
+    if (turn?.unprompted) for (const deliveryId of deliveryIds) turn.followUpSteers.add(deliveryId);
   }
 
   #noteSteerLifecycle(runtime: ThreadRuntime, uuid: unknown, state: unknown): void {
@@ -4618,7 +4631,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       if (steer.queued && turn?.text && turn.id === steer.turnId) turn.steersUnreadAtText.add(steer.deliveryId);
     }
     if (state === "started" && !runtime.activeTurn) steer.startedAfterTurn = true;
-    else if (state === "started" || steer.startedAfterTurn) runtime.unreadSteers.delete(uuid);
+    else if (state === "started" || steer.startedAfterTurn) {
+      runtime.unreadSteers.delete(uuid);
+      this.#noteFollowUpSteers(runtime, [steer.deliveryId]);
+    }
   }
 
   #unreadSteerIds(runtime: ThreadRuntime, turn: ActiveTurn): string[] {
@@ -5963,6 +5979,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ...(status === "completed" && turn.clearedConversation ? { handledCommand: true } : {}),
           ...(status === "completed" && turn.modelAnswered ? { modelAnswered: true } : {}),
           ...this.#unreadSteersOf(runtime, turn, processEnds),
+          ...(status === "failed" && turn.followUpSteers.size > 0 ? { followUpSteers: [...turn.followUpSteers] } : {}),
         },
       },
     });
