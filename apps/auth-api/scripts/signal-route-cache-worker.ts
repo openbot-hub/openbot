@@ -12,7 +12,7 @@ export interface ProbeOptions {
 }
 
 export type ProbeRequest =
-  | { op: "route-host"; route: IngressRoute }
+  | { op: "route-target"; route: IngressRoute }
   | { op: "ingress-home"; hostId: string }
   | {
       op: "host-ticket";
@@ -32,7 +32,8 @@ export type ProbeRequest =
   | { op: "discord-unlink"; hostId: string; token: string; guildId: string }
   | { op: "webhook-register"; hostId: string; token: string; routeId: string }
   | { op: "webhook-unlink"; hostId: string; token: string; routeId: string }
-  | { op: "read-host"; hostId: string };
+  | { op: "read-host"; hostId: string }
+  | { op: "clear-home"; hostId: string };
 
 interface ProbeEnv {
   DB: D1Database;
@@ -106,8 +107,8 @@ function staleHomeDatabase(database: D1Database, home: string | null): D1Databas
 
 async function run(plane: RemoteControlPlane, request: ProbeRequest, env: ProbeEnv) {
   switch (request.op) {
-    case "route-host":
-      return outcome(plane.routeHost(request.route));
+    case "route-target":
+      return outcome(plane.routeTarget(request.route));
     case "ingress-home":
       return outcome(plane.ingressHome(request.hostId));
     case "host-ticket":
@@ -137,6 +138,11 @@ async function run(plane: RemoteControlPlane, request: ProbeRequest, env: ProbeE
       return outcome(plane.registerWebhookRoute(request.hostId, request.token, request.routeId));
     case "webhook-unlink":
       return outcome(plane.disconnectWebhookRoute(request.hostId, request.token, request.routeId));
+    case "clear-home":
+      await env.DB.prepare("UPDATE remote_hosts SET ingress_signal_home = NULL WHERE host_id = ?")
+        .bind(request.hostId)
+        .run();
+      return { ok: true as const, value: null };
     case "read-host":
       return {
         ok: true as const,

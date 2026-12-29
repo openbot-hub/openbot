@@ -1512,8 +1512,9 @@ These read-only reads of `RemoteControlPlane` read `HOST_DB` in `write` mode:
   main D1.
 - `listHosts`, `listHostsWithTransfers` and `listMembers` already read their host rows from
   `HOST_DB`. `listMembers` can use a replica (see [Member list reads](#member-list-reads)).
-- The route lookup of `routeHost`: first a `HOST_DB` replica, then the `HOST_DB` primary when the
-  replica has no row. The route cache stays as before.
+- The route lookup of `routeTarget`, with the ingress home and the hosted server row: first a
+  `HOST_DB` replica, then the `HOST_DB` primary when the replica has no row. The route cache stays
+  as before.
 - The guild reads of `issueDiscordRoute` and `validateDiscordRoute`.
 - The chat read of `issueTelegramRoute`.
 - The Slack, Discord, Telegram and webhook route reads of `issueIngressTickets`. With
@@ -1543,7 +1544,7 @@ they read `HOST_DB`:
   `HOST_DB` primary for each host that the replica finds. The primary step confirms each result,
   and the function writes nothing.
 - The `remote_hosts` read of `ingressHome`: first a `HOST_DB` replica, then the `HOST_DB` primary
-  when the replica has no row. The result only fills the route cache, as `routeHost` does.
+  when the replica has no row. The result only fills the route cache, as `routeTarget` does.
 - `SESSION_HOST_CANDIDATES_SQL` of `#sessionHostsFor` (`remote_sessions` and `remote_memberships`):
   first a `HOST_DB` replica, then the `HOST_DB` primary for the sessions that the replica does not
   find. The result only selects the host state objects to ask, and their answer decides if the
@@ -1569,7 +1570,7 @@ replica and primary steps as before.
 runs these functions with two databases. The host rows are only on `HOST_DB`, and the main D1 has
 no host rows. With the option, each check fails when the result is not the `HOST_DB` data or when
 the main D1 gets a read of a host table. A stale `HOST_DB` replica checks the primary step of
-`routeHost`, `signalHostsHomedElsewhere`, `ingressHome` and `#sessionHostsFor` (through
+`routeTarget`, `signalHostsHomedElsewhere`, `ingressHome` and `#sessionHostsFor` (through
 `issueSessionTicket`), and the `HOST_DB` primary fallback of `validateResumeClaimsBatch` after the
 replica read of `#truthHosts`. The `endSession` check of `#sessionHost` runs in a `GET` request
 session and fails when the read goes to the main D1 or to a `HOST_DB` replica session. The
