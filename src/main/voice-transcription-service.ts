@@ -368,7 +368,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
           const pcm = meetModel ? audio : audio.slice(WAV_HEADER_BYTES);
           const audioSeconds = (pcm.byteLength / BYTES_PER_SECOND).toFixed(1);
           return yield* Effect.gen({ self: this }, function* () {
-            const heard = yield* this.#request(pcm, modelId, language, { context });
+            const heard = yield* this.#request(pcm, modelId, language, context ? { context } : undefined);
             if (heard.text.length > INPUT_LIMITS.messageText)
               return yield* new VoiceOperationError({ cause: new Error("The voice transcript is too long.") });
             logger.info(`Voice transcription of ${audioSeconds}s completed in ${Date.now() - startedAt}ms.`);
@@ -773,7 +773,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     pcm: Uint8Array,
     modelId: LocalVoiceModelId,
     language: VoiceSettings["language"],
-    options?: { context?: VoiceTranscriptionContext; wake?: boolean },
+    options?: { context?: VoiceTranscriptionContext | undefined; wake?: boolean },
   ): Effect.Effect<HeardTranscript, VoiceOperationError> {
     const tinyAsrFields =
       modelId === "tinyasr"
