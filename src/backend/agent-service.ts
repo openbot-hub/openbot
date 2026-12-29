@@ -6034,23 +6034,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #workspaceStartingChoice() {
     return lifecycleStep("select workspace model", () => {
+      const providers = this.getStatus().providers ?? [];
       const ready = new Set(
-        this.getStatus()
-          .providers?.filter((row) => row.state === "available" && !row.off && !workspaceOnlyUnavailable(row.id))
+        providers
+          .filter((row) => providerCanRun(row.id, providers) && !workspaceOnlyUnavailable(row.id))
           .map((row) => row.id),
       );
-      const preference = this.#preference();
       const choice = startingChoice(
         this.#startingModels().filter((model) => ready.has(model.provider)),
-        preference,
+        this.#preference(),
         { developmentDefaults: this.#developmentDefaults, providerAvailable: (provider) => ready.has(provider) },
       );
       if (choice) return choice;
-      throw new WorkspaceModelUnavailable(
-        workspaceOnlyUnavailable(preference.provider)
-          ? sourceText("error.agent.workspaceOnlyMacOnly")
-          : sourceText("error.agent.noStartingModelInSettings", { provider: agentProviderName(preference.provider) }),
-      );
+      throw new WorkspaceModelUnavailable();
     });
   }
 
