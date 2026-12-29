@@ -5792,6 +5792,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       const signInFailed = !blocked && (turn.authenticationFailed || CLAUDE_NOT_LOGGED_IN.test(String(error)));
       const billing = turn.billingFailed || (turn.balanceSpent && isBalanceDiagnostic(String(error)));
       const apiKey = this.#usesApiKey();
+      const spendReset = apiKey && !blocked && !signInFailed ? claudeSpendReset(String(error)) : null;
+      if (spendReset !== null)
+        this.emit("notification", {
+          method: USAGE_LIMIT_METHOD,
+          params: { threadId: runtime.id, turnId: turn.id, resetsAt: spendReset, spendLimit: true },
+        });
       const endpointBilling =
         runtime.customApiHost && (billing || CLAUDE_PAYMENT_REQUIRED.test(String(error)))
           ? customEndpointBillingText(runtime.customApiHost, runtime.accountSetsApiHost, String(error))
@@ -5820,6 +5826,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         billing ||
         turn.balanceSpent ||
         turn.usageLimit !== null ||
+        spendReset !== null ||
         turn.modelNotFound ||
         CLAUDE_PAYMENT_REQUIRED.test(String(error)) ||
         isUsageLimitDiagnostic(String(error));
@@ -5842,21 +5849,23 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           message: lowMemory ?? message,
           ...(lowMemory ? { lowMemory: true } : {}),
           ...(endpointBilling && message === endpointBilling.full ? { shownMessage: endpointBilling.shown } : {}),
-          ...(blocked
-            ? { causeCode: "provider_unavailable" }
-            : signInFailed
-              ? { causeCode: "authentication" }
-              : billing
-                ? { causeCode: "billing" }
-                : turn.modelNotFound
-                  ? { causeCode: "model_not_found" }
-                  : turn.stalled
-                    ? { causeCode: turn.stalled === "connection" ? "network" : "stalled" }
-                    : crashed
-                      ? { causeCode: "provider_exited" }
-                      : turn.refusedPrompt
-                        ? { causeCode: "content_blocked" }
-                        : {}),
+          ...(spendReset !== null
+            ? { causeCode: "usage_limit" }
+            : blocked
+              ? { causeCode: "provider_unavailable" }
+              : signInFailed
+                ? { causeCode: "authentication" }
+                : billing
+                  ? { causeCode: "billing" }
+                  : turn.modelNotFound
+                    ? { causeCode: "model_not_found" }
+                    : turn.stalled
+                      ? { causeCode: turn.stalled === "connection" ? "network" : "stalled" }
+                      : crashed
+                        ? { causeCode: "provider_exited" }
+                        : turn.refusedPrompt
+                          ? { causeCode: "content_blocked" }
+                          : {}),
           ...(credentialRefusal ? { credentialRefusal } : {}),
           ...(credentialReplaced ? { credentialReplaced } : {}),
           ...(turn.refusedPrompt ? { contentBlocked: true } : {}),
@@ -6861,6 +6870,28 @@ const CLAUDE_CREDITS_OUT = /\b(?:out of (?:usage|credits)|usage credit limit)\b/
 
 function claudeTimedRefusal(refusal: { resetsAt: number | null } | null, text: string): boolean {
   return refusal?.resetsAt != null && !CLAUDE_CREDITS_OUT.test(text);
+}
+
+const CLAUDE_API_SPEND_LIMIT =
+  /\b(?:reached your specified (?:(?:workspace|per-user|organization) )?API usage limits?|(?:reached|hit) (?:its|your) monthly spend limit)\. (?:You will regain access|Regain access|Your usage will reset) on /iu;
+
+function claudeSpendReset(message: string): number | null {
+  const refusal = CLAUDE_API_SPEND_LIMIT.exec(message);
+  if (!refusal) return null;
+  const reset = message.slice(refusal.index + refusal[0].length);
+  const iso = /^(\d{4}-\d\d-\d\d)(?: at ([01]\d|2[0-3]):([0-5]\d) UTC)?(?=\.|$|["}\]])/iu.exec(reset);
+  if (!iso) {
+    const date = /^[a-z]{3,9} \d{1,2}, \d{4}(?=\.|$|["}\]])/iu.exec(reset)?.[0];
+    if (!date) return null;
+    const ms = Date.parse(`${date} UTC`);
+    if (!(ms > Date.now())) return null;
+    const day = new Date(ms).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
+    return day === date ? ms / 1_000 : null;
+  }
+  const [, day, hour = "00", minute = "00"] = iso;
+  const stamp = `${day}T${hour}:${minute}:00.000Z`;
+  const ms = Date.parse(stamp);
+  return ms > Date.now() && new Date(ms).toISOString() === stamp ? ms / 1_000 : null;
 }
 
 function claudeResetSeconds(value: unknown): number | null {

@@ -46,6 +46,7 @@ import { replaceInvalidLinuxSystemLanguages } from "../backend/browser-policy";
 import { isDamagedDatabaseFailure } from "../backend/database/database-check-worker";
 import { setDiskRestoreProbe } from "../backend/disk-restore";
 import { runCauseEffect } from "../backend/effect-boundary";
+import { noteDamagedDatabase } from "../backend/kept-data";
 import { LATEST_SCHEMA_VERSION, NewerDatabaseError } from "../backend/openbot-database-schema";
 import { perfTime } from "../backend/perf-probe-hooks";
 import type { ClosedPeriod } from "../backend/routine-store";
@@ -126,6 +127,7 @@ import {
 } from "./main-window";
 import { secondLaunchResponse } from "./main-window-state";
 import { MessageLinkRelay, openMessageLink } from "./message-link-relay";
+import { MissingDataQuit } from "./missing-data-question";
 import { pauseNetworkServiceRepair } from "./network-service-repair";
 import { recoverFromBlockedWindow, recoverFromNewerDatabase } from "./newer-database-recovery";
 import { removeOrcaPaneEnvironment } from "./orca-pane-environment";
@@ -219,6 +221,7 @@ let previousStartHalt: StartHaltRecord | null = null;
 let startHaltExitCode: number | null = null;
 let serverSafeMode: ServerSafeMode | null = null;
 let openStartRecovery: StartRecovery | null = null;
+let openedDataFolder: string | null = null;
 let activeKeepAwake: KeepAwake | null = null;
 const SERVER_SAFE_MODE_LIFETIME_MS = 60 * 60 * 1_000;
 process.on("unhandledRejection", (reason) => reportMainProcessFailure("unhandledRejection", reason));
@@ -2016,6 +2019,9 @@ if (!hasSingleInstanceLock) {
         localServerControl,
         systemTimezone,
         previousUncleanExit,
+        dataFolderOpened: (path) => {
+          openedDataFolder = path;
+        },
         installedAutomatically: automaticUpdateStart?.installed ?? false,
         closedPeriod,
         macHapticFeedback,
@@ -2673,9 +2679,14 @@ if (!hasSingleInstanceLock) {
         quitFor("main_window_closed");
         return;
       }
+      if (error instanceof MissingDataQuit) {
+        quitFor("quit");
+        return;
+      }
       const message = (error instanceof Error ? error.message : String(error)).replace(/[^\P{Cc}\n\t]/gu, "�");
       logger.error("OpenBot failed to start:", toLogValue(error));
       const damagedDatabase = isDamagedDatabaseFailure(error);
+      if (damagedDatabase && openedDataFolder) noteDamagedDatabase(openedDataFolder);
       if (!(error instanceof NewerDatabaseError)) startAttempts?.failed("error", damagedDatabase);
       if (serverStartGuard) {
         const reason = startHaltReason(error);

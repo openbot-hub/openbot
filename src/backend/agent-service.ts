@@ -2763,20 +2763,23 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                   });
                 if (Result.isSuccess(leadStarted) && memberCannotRoute(failure.cause) && this.#mayFailOver(lead.id))
                   this.#holdUnavailableLead(lead, sourceText("error.backend.channelLeadModelUnavailable"));
-                const resetsAt =
+                const limit =
                   failure instanceof GenerationUsageLimitError
-                    ? failure.resetsAt
+                    ? failure
                     : failure.cause instanceof Error && isPlanLimitDiagnostic(failure.cause.message)
-                      ? null
-                      : undefined;
-                if (resetsAt !== undefined)
+                      ? { resetsAt: null, creditsRefused: false, spendLimit: false }
+                      : null;
+                if (limit)
                   return this.#usageLimits.reached(
                     selected.id,
-                    resetsAt,
+                    limit.resetsAt,
                     selected.model,
                     runAccountOf(selected),
                     false,
-                    failure instanceof GenerationUsageLimitError && failure.creditsRefused,
+                    limit.creditsRefused,
+                    null,
+                    [],
+                    limit.spendLimit,
                   );
                 const signedOut = providerError ? null : routingSignInRefusal(failure.cause);
                 if (!background && selected === lead && signedOut && this.#mayFailOver(lead.id)) {
@@ -3263,6 +3266,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.channels.requeueForLimit(deliveryId, continueWork, backupWait),
         blockedBackups: (agentId) => this.#retryBlockedBackups(agentId, null),
         mayFailOver: (agentId) => this.#mayFailOver(agentId),
+        mayContinueOnBackup: (agentId) => this.#mayContinueStoppedWork(agentId),
         runAgent: (agent, taskId) => this.#laneRunAgent(agent, taskId),
         runStarted: (agent, taskId, run, messageIds) => {
           const lane = this.#laneOfTask(taskId);
@@ -3619,6 +3623,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         turnStopped: (agentId, taskId, turnId) =>
           this.#stoppedTurn(agentId, taskId) === turnId ||
           (taskId === null && this.#requestedNewChats.get(agentId)?.by === "self"),
+        turnInterrupted: (agentId, taskId, turnId) => this.#stoppedTurn(agentId, taskId) === turnId,
         endedByPerson: (agentId, taskId, turnId) =>
           (taskId === null ? this.#stoppedTurns.get(agentId) : this.#tasks.personEndedTurn(taskId)) === turnId,
         modelAnswered: (agentId, threadId, turnId) => this.#resumeRoutinesAfterFirstAnswer(agentId, threadId, turnId),

@@ -250,6 +250,7 @@ const LAUNCH_START_CONCURRENCY = 2;
 const RECHECKED_STATES: ReadonlySet<AgentProviderState> = new Set(["not-installed", "outdated", "checking"]);
 const AGENT_RECHECK_WAIT_MS = 20_000;
 const FAILED_PROGRAM_READ_GAP_MS = 30_000;
+const FAILED_SIGN_IN_READ_GAP_MS = 30_000;
 const AGENT_RECHECK_FRESH_LOOKUP_GAP_MS = 15_000;
 const NAMED_PAUSED_START_GAP_MS = 30_000;
 const UNNAMED_PAUSED_START_GAP_MS = 5 * 60_000;
@@ -631,6 +632,8 @@ export class ProviderRuntime implements ProviderPort {
   readonly #listedPrograms = new Map<AgentProvider, ProgramVersion>();
   readonly #failedProgramReads = new Map<AgentProvider, { fileVersion: string; at: number }>();
   readonly #programReads = new Map<AgentProvider, Fiber.Fiber<void>>();
+  readonly #failedSignInReads = new Map<AgentProvider, number>();
+  readonly #signInReads = new Map<AgentProvider, Fiber.Fiber<void>>();
   #modelsReadAt = 0;
   #fixedListsReadAt = 0;
   #catalogRefreshes = 0;
@@ -2559,7 +2562,12 @@ export class ProviderRuntime implements ProviderPort {
         (!providers || providers.includes(provider)) &&
         (this.#programReads.has(provider) || this.#updatedProgram(provider) !== null),
     );
-    if (!mayChange && paused.length === 0 && updated.length === 0) return;
+    const stopped = BUILT_IN_PROVIDER_DRIVERS.map(({ id }) => id).filter(
+      (provider) =>
+        (!providers || providers.includes(provider)) &&
+        (this.#signInReads.has(provider) || this.#mayReadStoppedSignIn(provider)),
+    );
+    if (!mayChange && paused.length === 0 && updated.length === 0 && stopped.length === 0) return;
     if (paused.length > 0) {
       forgetLoginPath();
       forgetWindowsLookups();
@@ -2575,11 +2583,78 @@ export class ProviderRuntime implements ProviderPort {
           concurrency: "unbounded",
           discard: true,
         }),
+        Effect.forEach(stopped, (provider) => this.#readStoppedSignIn(provider), {
+          concurrency: "unbounded",
+          discard: true,
+        }),
       ],
       { concurrency: "unbounded", discard: true },
     ).pipe(Effect.forkDetach({ startImmediately: true }));
     yield* Effect.interruptible(Fiber.await(recheck).pipe(Effect.timeoutOption(AGENT_RECHECK_WAIT_MS)));
   }).bind(this);
+
+  #mayReadStoppedSignIn(provider: AgentProvider): boolean {
+    return (
+      requireProviderDriver(provider).readsSignInWhileStopped === true &&
+      (this.#released.has(provider) || this.signInRequired(provider)) &&
+      !this.#clients.has(provider) &&
+      !this.#off.has(provider) &&
+      !this.#startFailures.has(provider) &&
+      !this.#providerRefresh &&
+      !this.#providerChanging(provider) &&
+      !this.#hooks.isStopping() &&
+      Date.now() - (this.#failedSignInReads.get(provider) ?? 0) >= FAILED_SIGN_IN_READ_GAP_MS
+    );
+  }
+
+  readonly #readStoppedSignIn = Effect.fn("ProviderRuntime.readStoppedSignIn")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    let read = this.#signInReads.get(provider);
+    if (!read) {
+      read = yield* this.#followStoppedSignIn(provider).pipe(Effect.forkIn(this.#scope));
+      this.#signInReads.set(provider, read);
+    }
+    yield* Fiber.await(read);
+    if (this.#signInReads.get(provider) === read) this.#signInReads.delete(provider);
+  });
+
+  readonly #followStoppedSignIn = Effect.fn("ProviderRuntime.followStoppedSignIn")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    const result = yield* Effect.result(
+      Effect.gen({ self: this }, function* () {
+        const cli = this.#cli.get(provider) ?? (yield* this.#resolveProviderCli(provider));
+        return yield* this.#withShortLivedClient(provider, cli, (client) =>
+          client.request("account/read", { refreshToken: false }, accountReadDecoder(provider)),
+        );
+      }),
+    );
+    if (Result.isFailure(result)) {
+      logger.warn("The sign-in of a stopped provider was not read.", { provider });
+      this.#failedSignInReads.set(provider, Date.now());
+      return;
+    }
+    this.#failedSignInReads.delete(provider);
+    const signedIn = result.success.account !== null;
+    const shownSignedIn = !this.signInRequired(provider) && !this.#ownSignedOut.has(provider);
+    if (signedIn === shownSignedIn || !this.#mayReadStoppedSignIn(provider)) return;
+    logger.info("The sign-in of a stopped provider changed.", { provider, signedIn });
+    if (signedIn || !this.#runsWithoutOwnSignIn(provider))
+      return yield* this.ensureProvider(provider).pipe(Effect.ignore);
+    this.#forgetUsage(provider);
+    this.#setOwnAccount(provider, null);
+    this.#setStatus({
+      providers: updateProviderStatus(this.#status.providers, provider, {
+        state: "available",
+        version: this.#cli.get(provider)?.version ?? null,
+        message: null,
+        email: null,
+      }),
+    });
+  });
 
   #programOnDisk(provider: AgentProvider): ProgramVersion | null {
     const cli = this.#cli.get(provider);
