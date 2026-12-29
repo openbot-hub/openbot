@@ -325,4 +325,10 @@ export const messages = {
   "email.link.notFound": "OpenBot หาอีเมลนี้ไม่พบ อีเมลถูกลบ หรืออยู่ในกล่องจดหมายที่คุณมองไม่เห็น",
   "email.link.openFailed": "เปิดอีเมลไม่ได้",
   "email.link.noServer": "คุณไม่ได้เป็นสมาชิกของเซิร์ฟเวอร์ OpenBot ของอีเมลนี้",
+  "email.signIn.microsoft": "ลงชื่อเข้าใช้ด้วย Microsoft",
+  "email.signIn.waiting": "ลงชื่อเข้าใช้ให้เสร็จในหน้า Microsoft บนเบราว์เซอร์ของคุณ",
+  "email.signIn.failed": "ลงชื่อเข้าใช้ด้วย Microsoft ไม่สำเร็จ ลองอีกครั้ง",
+  "email.signIn.ended": "Microsoft สิ้นสุดการลงชื่อเข้าใช้ {address} แล้ว OpenBot รับอีเมลใหม่ไม่ได้",
+  "email.signIn.again": "ลงชื่อเข้าใช้อีกครั้ง",
+  "email.signIn.title": "ลงชื่อเข้าใช้ {address}",
 } as const satisfies PartialTranslation<typeof source>;

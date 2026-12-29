@@ -330,4 +330,10 @@ export const messages = {
   "email.link.notFound": "OpenBot bu e-postayı bulamıyor. Silindi ya da göremediğin bir posta kutusunda.",
   "email.link.openFailed": "E-posta açılamadı.",
   "email.link.noServer": "Bu e-postanın OpenBot sunucusunun üyesi değilsin.",
+  "email.signIn.microsoft": "Microsoft ile oturum aç",
+  "email.signIn.waiting": "Oturum açmayı tarayıcınızdaki Microsoft sayfasında tamamlayın.",
+  "email.signIn.failed": "Microsoft ile oturum açılamadı. Tekrar deneyin.",
+  "email.signIn.ended": "Microsoft, {address} oturumunu sonlandırdı. OpenBot yeni e-postaları alamıyor.",
+  "email.signIn.again": "Yeniden oturum aç",
+  "email.signIn.title": "{address} için oturum aç",
 } as const satisfies PartialTranslation<typeof source>;

@@ -1,4 +1,4 @@
-import { EMAIL_LIMITS, type EmailDetectResult, isEmailAddress } from "@openbot/contracts/ipc";
+import { EMAIL_LIMITS, EMAIL_MICROSOFT_SIGN_IN, type EmailDetectResult, isEmailAddress } from "@openbot/contracts/ipc";
 import {
   DEFAULT_IMAP_DRAFT,
   DEFAULT_SMTP_DRAFT,
@@ -23,6 +23,7 @@ import {
   useBackWhenFinished,
 } from "@/features/email/accounts/email-accounts-parts";
 import { useEmailToast } from "@/features/email/accounts/email-library";
+import { EmailMicrosoftSignIn } from "@/features/email/accounts/email-microsoft-sign-in";
 import { ServerFields } from "@/features/email/accounts/email-server-fields";
 import { canConnectAccount, useEmailAccess } from "@/features/email/hooks/use-email-access";
 import { useEmailHost } from "@/features/email/hooks/use-email-host";
@@ -77,6 +78,7 @@ function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string 
   const typed = address.trim();
   const ready = detectedFor !== "" && detectedFor === typed && !detecting;
   const oauthOnly = ready && detected?.auth === "oauth-only";
+  const microsoft = oauthOnly && detected?.signIn === EMAIL_MICROSOFT_SIGN_IN;
   const appPassword = ready && detected?.auth === "app-password";
   const imapServer = emailServerOf(imap);
   const smtpServer = emailServerOf(smtp);
@@ -160,16 +162,18 @@ function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string 
 
   return (
     <SettingsContent>
-      <SheetSaveAction
-        dirty={typed !== ""}
-        canSave={ready ? canConnect && !finished : host !== null && isEmailAddress(typed) && !detecting}
-        pending={checking || detecting}
-        label={ready ? t("mobile.emailAccounts.connect.submit") : t("mobile.emailAccounts.connect.continue")}
-        pendingLabel={
-          checking ? t("mobile.emailAccounts.connect.checking") : t("mobile.emailAccounts.connect.detecting")
-        }
-        onSave={submit}
-      />
+      {microsoft ? null : (
+        <SheetSaveAction
+          dirty={typed !== ""}
+          canSave={ready ? canConnect && !finished : host !== null && isEmailAddress(typed) && !detecting}
+          pending={checking || detecting}
+          label={ready ? t("mobile.emailAccounts.connect.submit") : t("mobile.emailAccounts.connect.continue")}
+          pendingLabel={
+            checking ? t("mobile.emailAccounts.connect.checking") : t("mobile.emailAccounts.connect.detecting")
+          }
+          onSave={submit}
+        />
+      )}
       <Typography.Paragraph className="px-4 text-center text-grouped-secondary">
         {t("mobile.emailAccounts.connect.body")}
       </Typography.Paragraph>
@@ -206,8 +210,11 @@ function ConnectForm({ serverId, blocked }: { serverId: string; blocked: string 
         ) : null}
         <FormHint text={found} />
         <FormHint text={ready && !oauthOnly && found === null ? t("mobile.emailAccounts.connect.notFound") : null} />
-        <FormError error={oauthOnly ? t("error.email.oauthOnly") : null} />
+        <FormError error={oauthOnly && !microsoft ? t("error.email.oauthOnly") : null} />
       </View>
+      {microsoft && !blocked ? (
+        <EmailMicrosoftSignIn key={typed} serverId={serverId} address={typed} onDone={() => setFinished(true)} />
+      ) : null}
       {ready && !oauthOnly ? (
         <>
           <View className="gap-3">

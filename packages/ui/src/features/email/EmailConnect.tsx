@@ -1,5 +1,6 @@
 import {
   EMAIL_LIMITS,
+  EMAIL_MICROSOFT_SIGN_IN,
   EMAIL_SECURITY,
   type EmailDetectResult,
   type EmailSecurity,
@@ -28,6 +29,7 @@ import {
 import { useText } from "@openbot/ui/text";
 import { emailConnectErrorKey } from "@openbot/user-errors/email";
 import { createEffect, createSignal, createStore, createUniqueId, Show, untrack } from "solid-js";
+import { EmailMicrosoftSignIn } from "./EmailMicrosoftSignIn";
 import type { EmailConnectDraft, EmailModel } from "./email-model";
 
 interface ConnectDraft {
@@ -141,6 +143,7 @@ export function ConnectAccount(props: {
   const address = () => draft.address.trim();
   const ready = () => detectedFor() !== "" && detectedFor() === address() && !detecting();
   const oauthOnly = () => ready() && detected()?.auth === "oauth-only";
+  const microsoft = () => oauthOnly() && detected()?.signIn === EMAIL_MICROSOFT_SIGN_IN;
   const appPassword = () => ready() && detected()?.auth === "app-password";
   const imap = () => emailServerOf(draft.imap);
   const smtp = () => emailServerOf(draft.smtp);
@@ -262,7 +265,7 @@ export function ConnectAccount(props: {
         <Show when={ready() && !oauthOnly() && found() === null}>
           <p class="email-connect-hint">{t("email.connect.notFound")}</p>
         </Show>
-        <Show when={oauthOnly()}>
+        <Show when={oauthOnly() && !microsoft()}>
           <p class="email-connect-error" role="alert">
             {t("error.email.oauthOnly")}
           </p>
@@ -360,27 +363,39 @@ export function ConnectAccount(props: {
             {error()}
           </p>
         </Show>
-        <Show
-          when={ready()}
-          fallback={
-            <Button type="submit" disabled={!isEmailAddress(address())} loading={detecting()}>
-              {t("email.connect.continue")}
+        <Show when={!microsoft()}>
+          <Show
+            when={ready()}
+            fallback={
+              <Button type="submit" disabled={!isEmailAddress(address())} loading={detecting()}>
+                {t("email.connect.continue")}
+              </Button>
+            }
+          >
+            <Button type="submit" disabled={!canConnect()} loading={checking()}>
+              <Show when={!checking()}>
+                <Lock aria-hidden="true" />
+              </Show>
+              {checking() ? t("email.connect.checking") : t("email.connect.submit")}
             </Button>
-          }
-        >
-          <Button type="submit" disabled={!canConnect()} loading={checking()}>
-            <Show when={!checking()}>
-              <Lock aria-hidden="true" />
-            </Show>
-            {checking() ? t("email.connect.checking") : t("email.connect.submit")}
-          </Button>
-        </Show>
-        <Show when={props.onCancel}>
-          <Button type="button" variant="ghost" disabled={checking()} onClick={() => props.onCancel?.()}>
-            {t("email.connect.cancel")}
-          </Button>
+          </Show>
+          <Show when={props.onCancel}>
+            <Button type="button" variant="ghost" disabled={checking()} onClick={() => props.onCancel?.()}>
+              {t("email.connect.cancel")}
+            </Button>
+          </Show>
         </Show>
       </form>
+      <Show when={microsoft()}>
+        <EmailMicrosoftSignIn
+          model={props.model}
+          address={address()}
+          onDone={() => {
+            model.keepConnectDraft(null);
+            props.onDone?.();
+          }}
+        />
+      </Show>
     </div>
   );
 }

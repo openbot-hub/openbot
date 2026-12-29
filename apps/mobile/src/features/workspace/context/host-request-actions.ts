@@ -564,6 +564,7 @@ import {
   setRoutineResultDestination,
   signInRelayStatus,
   signOutMcpServer,
+  startEmailSignInRelay,
   startHostUpdate,
   startMcpSignInRelay,
   startMcpSignInRelayWithReturn,
@@ -2500,6 +2501,7 @@ export function createHostRequestActions({
                 : startMcpSignInRelay(relay, { config }),
             )
           ).flowId,
+        startEmail: async (address) => (await runTeamRequest(startEmailSignInRelay(relay, { address }))).flowId,
         status: (flowId) => runTeamRequest(signInRelayStatus(relay, flowId)),
         complete: (flowId, query) => runTeamRequest(completeSignInRelay(relay, flowId, query)),
         cancel: (flowId) => runTeamRequest(cancelSignInRelay(relay, flowId)),

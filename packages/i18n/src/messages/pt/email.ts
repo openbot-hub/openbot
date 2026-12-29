@@ -331,4 +331,10 @@ export const messages = {
     "O OpenBot não encontra este e-mail. Ele foi excluído ou está em uma caixa que você não pode ver.",
   "email.link.openFailed": "Não foi possível abrir o e-mail.",
   "email.link.noServer": "Você não é membro do servidor OpenBot deste e-mail.",
+  "email.signIn.microsoft": "Entrar com a Microsoft",
+  "email.signIn.waiting": "Conclua o login na página da Microsoft no seu navegador.",
+  "email.signIn.failed": "O login com a Microsoft não funcionou. Tente de novo.",
+  "email.signIn.ended": "A Microsoft encerrou o login em {address}. O OpenBot não consegue receber novos e-mails.",
+  "email.signIn.again": "Entrar de novo",
+  "email.signIn.title": "Entrar em {address}",
 } as const satisfies PartialTranslation<typeof source>;

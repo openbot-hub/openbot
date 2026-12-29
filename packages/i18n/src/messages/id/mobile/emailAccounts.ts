@@ -139,4 +139,11 @@ export const messages = {
   "mobile.emailAccounts.signature.saveFailed": "OpenBot tidak dapat menyimpan tanda tangan.",
   "mobile.emailAccounts.tag.namePlaceholder": "Klien",
   "mobile.emailAccounts.folder.namePlaceholder": "Faktur",
+  "mobile.emailAccounts.signIn.microsoft": "Masuk dengan Microsoft",
+  "mobile.emailAccounts.signIn.waiting": "Selesaikan proses masuk di halaman Microsoft pada browser Anda.",
+  "mobile.emailAccounts.signIn.pasteRequired":
+    "Halaman Microsoft terakhir tidak dimuat. Ini benar. Salin alamat lengkapnya dan tempelkan di sini.",
+  "mobile.emailAccounts.signIn.failed": "Proses masuk dengan Microsoft gagal. Coba lagi.",
+  "mobile.emailAccounts.signIn.ended":
+    "Microsoft mengakhiri sesi masuk ke kotak surat ini. Masuk lagi untuk menerima email baru.",
 } as const satisfies PartialTranslation<typeof source>;

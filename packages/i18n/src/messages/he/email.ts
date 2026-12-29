@@ -330,4 +330,10 @@ export const messages = {
   "email.link.notFound": "OpenBot לא מוצא את ההודעה הזו. היא נמחקה או נמצאת בתיבה שאינך יכול לראות.",
   "email.link.openFailed": "לא ניתן לפתוח את ההודעה.",
   "email.link.noServer": "אינך חבר בשרת OpenBot של ההודעה הזו.",
+  "email.signIn.microsoft": "כניסה עם Microsoft",
+  "email.signIn.waiting": "יש להשלים את הכניסה בדף של Microsoft בדפדפן.",
+  "email.signIn.failed": "הכניסה עם Microsoft לא הצליחה. יש לנסות שוב.",
+  "email.signIn.ended": "Microsoft סיימה את הכניסה אל {address}. OpenBot לא יכול לקבל דואר חדש.",
+  "email.signIn.again": "כניסה מחדש",
+  "email.signIn.title": "כניסה אל {address}",
 } as const satisfies PartialTranslation<typeof source>;

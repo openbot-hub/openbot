@@ -1430,6 +1430,29 @@
   color: var(--openbot-text-muted);
 }
 
+.email-sign-in-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-3) var(--openbot-space-4);
+  border-bottom: 1px solid var(--openbot-border);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.email-sign-in-notice > svg {
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+  flex: none;
+}
+
+.email-sign-in-notice > span {
+  min-width: 0;
+  flex: 1 1 160px;
+  overflow-wrap: anywhere;
+}
+
 .email-list-more {
   width: 100%;
   height: 1px;
@@ -1999,6 +2022,15 @@
   width: 100%;
   flex-direction: column;
   gap: var(--openbot-space-3);
+  text-align: start;
+}
+
+.email-microsoft {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: var(--openbot-space-3);
+  margin-top: var(--openbot-space-3);
   text-align: start;
 }
 

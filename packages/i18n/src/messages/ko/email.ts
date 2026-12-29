@@ -328,4 +328,10 @@ export const messages = {
   "email.link.notFound": "OpenBot이 이 메일을 찾을 수 없습니다. 삭제되었거나 볼 수 없는 메일함에 있습니다.",
   "email.link.openFailed": "메일을 열 수 없습니다.",
   "email.link.noServer": "이 메일의 OpenBot 서버 멤버가 아닙니다.",
+  "email.signIn.microsoft": "Microsoft로 로그인",
+  "email.signIn.waiting": "브라우저의 Microsoft 페이지에서 로그인을 완료하세요.",
+  "email.signIn.failed": "Microsoft 로그인에 실패했어요. 다시 시도하세요.",
+  "email.signIn.ended": "Microsoft가 {address} 로그인을 종료했어요. OpenBot이 새 메일을 가져올 수 없어요.",
+  "email.signIn.again": "다시 로그인",
+  "email.signIn.title": "{address}에 로그인",
 } as const satisfies PartialTranslation<typeof source>;

@@ -329,4 +329,10 @@ export const messages = defineMessages("email", {
   "email.link.notFound": "OpenBot cannot find this email. It was deleted, or it is in a mailbox that you cannot see.",
   "email.link.openFailed": "The email could not be opened.",
   "email.link.noServer": "You are not a member of the OpenBot server of this email.",
+  "email.signIn.microsoft": "Sign in with Microsoft",
+  "email.signIn.waiting": "Finish the sign-in on the Microsoft page in your browser.",
+  "email.signIn.failed": "The Microsoft sign-in did not work. Try again.",
+  "email.signIn.ended": "Microsoft ended the sign-in to {address}. OpenBot cannot get new mail.",
+  "email.signIn.again": "Sign in again",
+  "email.signIn.title": "Sign in to {address}",
 });

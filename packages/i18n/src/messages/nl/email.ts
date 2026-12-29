@@ -332,4 +332,11 @@ export const messages = {
     "OpenBot kan deze e-mail niet vinden. Hij is verwijderd of staat in een mailbox die je niet kunt zien.",
   "email.link.openFailed": "De e-mail kan niet worden geopend.",
   "email.link.noServer": "Je bent geen lid van de OpenBot-server van deze e-mail.",
+  "email.signIn.microsoft": "Inloggen met Microsoft",
+  "email.signIn.waiting": "Rond het inloggen af op de Microsoft-pagina in je browser.",
+  "email.signIn.failed": "Inloggen met Microsoft is niet gelukt. Probeer het opnieuw.",
+  "email.signIn.ended":
+    "Microsoft heeft de aanmelding bij {address} beëindigd. OpenBot kan geen nieuwe e-mail ophalen.",
+  "email.signIn.again": "Opnieuw inloggen",
+  "email.signIn.title": "Inloggen bij {address}",
 } as const satisfies PartialTranslation<typeof source>;

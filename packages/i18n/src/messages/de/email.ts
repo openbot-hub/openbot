@@ -332,4 +332,10 @@ export const messages = {
     "OpenBot findet diese E-Mail nicht. Sie wurde gelöscht oder liegt in einem Postfach, das du nicht sehen kannst.",
   "email.link.openFailed": "Die E-Mail konnte nicht geöffnet werden.",
   "email.link.noServer": "Du bist kein Mitglied des OpenBot-Servers dieser E-Mail.",
+  "email.signIn.microsoft": "Mit Microsoft anmelden",
+  "email.signIn.waiting": "Schließe die Anmeldung auf der Microsoft-Seite in deinem Browser ab.",
+  "email.signIn.failed": "Die Microsoft-Anmeldung hat nicht geklappt. Versuche es noch einmal.",
+  "email.signIn.ended": "Microsoft hat die Anmeldung bei {address} beendet. OpenBot kann keine neuen E-Mails abrufen.",
+  "email.signIn.again": "Neu anmelden",
+  "email.signIn.title": "Bei {address} anmelden",
 } as const satisfies PartialTranslation<typeof source>;

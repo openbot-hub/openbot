@@ -135,4 +135,10 @@ export const messages = defineMessages("mobile.emailAccounts", {
   "mobile.emailAccounts.signature.saveFailed": "OpenBot could not save the signature.",
   "mobile.emailAccounts.tag.namePlaceholder": "Clients",
   "mobile.emailAccounts.folder.namePlaceholder": "Invoices",
+  "mobile.emailAccounts.signIn.microsoft": "Sign in with Microsoft",
+  "mobile.emailAccounts.signIn.waiting": "Finish the sign-in on the Microsoft page.",
+  "mobile.emailAccounts.signIn.pasteRequired":
+    "The last Microsoft page does not load. This is correct. Copy its full address and paste it here.",
+  "mobile.emailAccounts.signIn.failed": "The Microsoft sign-in did not work. Try again.",
+  "mobile.emailAccounts.signIn.ended": "Microsoft ended the sign-in to this mailbox. Sign in again to get new mail.",
 });

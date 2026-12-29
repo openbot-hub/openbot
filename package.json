@@ -380,6 +380,7 @@
     "test:gmail-send-draft": "bun scripts/gmail-send-draft-e2e.ts",
     "test:outlook-mcp": "bun scripts/outlook-mcp-e2e.ts",
     "test:email-agent-tools": "bun scripts/email-agent-tools-e2e.ts",
+    "test:email-microsoft-sign-in": "bun scripts/email-microsoft-sign-in-e2e.ts",
     "test:antigravity-start": "bun scripts/antigravity-start-e2e.ts",
     "test:codex-api-key-models": "bun scripts/codex-api-key-models-e2e.ts",
     "test:codex-sign-in-watch": "bun scripts/codex-sign-in-watch-e2e.ts",

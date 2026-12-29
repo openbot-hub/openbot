@@ -327,4 +327,10 @@ export const messages = {
   "email.link.notFound": "OpenBot 找不到这封邮件。它已被删除，或位于你无法查看的邮箱中。",
   "email.link.openFailed": "无法打开这封邮件。",
   "email.link.noServer": "你不是这封邮件所在 OpenBot 服务器的成员。",
+  "email.signIn.microsoft": "使用 Microsoft 登录",
+  "email.signIn.waiting": "请在浏览器的 Microsoft 页面上完成登录。",
+  "email.signIn.failed": "Microsoft 登录未成功。请重试。",
+  "email.signIn.ended": "Microsoft 已结束 {address} 的登录。OpenBot 无法接收新邮件。",
+  "email.signIn.again": "重新登录",
+  "email.signIn.title": "登录 {address}",
 } as const satisfies PartialTranslation<typeof source>;

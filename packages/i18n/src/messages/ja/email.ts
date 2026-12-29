@@ -329,4 +329,10 @@ export const messages = {
   "email.link.notFound": "OpenBot はこのメールを見つけられません。削除されたか、表示できないメールボックスにあります。",
   "email.link.openFailed": "メールを開けませんでした。",
   "email.link.noServer": "このメールの OpenBot サーバーのメンバーではありません。",
+  "email.signIn.microsoft": "Microsoft でサインイン",
+  "email.signIn.waiting": "ブラウザーの Microsoft ページでサインインを完了してください。",
+  "email.signIn.failed": "Microsoft のサインインに失敗しました。もう一度お試しください。",
+  "email.signIn.ended": "Microsoft が {address} のサインインを終了しました。OpenBot は新しいメールを取得できません。",
+  "email.signIn.again": "再度サインイン",
+  "email.signIn.title": "{address} にサインイン",
 } as const satisfies PartialTranslation<typeof source>;

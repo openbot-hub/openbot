@@ -313,4 +313,10 @@ export const messages = {
     "OpenBot tidak dapat menemukan email ini. Email sudah dihapus atau ada di kotak surat yang tidak dapat Anda lihat.",
   "email.link.openFailed": "Email tidak dapat dibuka.",
   "email.link.noServer": "Anda bukan anggota server OpenBot tempat email ini berada.",
+  "email.signIn.microsoft": "Masuk dengan Microsoft",
+  "email.signIn.waiting": "Selesaikan proses masuk di halaman Microsoft pada browser Anda.",
+  "email.signIn.failed": "Proses masuk dengan Microsoft gagal. Coba lagi.",
+  "email.signIn.ended": "Microsoft mengakhiri sesi masuk ke {address}. OpenBot tidak dapat mengambil email baru.",
+  "email.signIn.again": "Masuk lagi",
+  "email.signIn.title": "Masuk ke {address}",
 } as const satisfies PartialTranslation<typeof source>;

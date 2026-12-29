@@ -348,4 +348,10 @@ export const messages = {
   "email.link.notFound": "لا يجد OpenBot هذا البريد. تم حذفه أو هو في صندوق بريد لا يمكنك رؤيته.",
   "email.link.openFailed": "تعذّر فتح البريد.",
   "email.link.noServer": "لست عضوًا في خادم OpenBot الخاص بهذا البريد.",
+  "email.signIn.microsoft": "تسجيل الدخول عبر Microsoft",
+  "email.signIn.waiting": "أكمل تسجيل الدخول في صفحة Microsoft في متصفحك.",
+  "email.signIn.failed": "لم ينجح تسجيل الدخول عبر Microsoft. حاول مرة أخرى.",
+  "email.signIn.ended": "أنهت Microsoft تسجيل الدخول إلى {address}. لا يمكن لـ OpenBot جلب البريد الجديد.",
+  "email.signIn.again": "تسجيل الدخول مجددًا",
+  "email.signIn.title": "تسجيل الدخول إلى {address}",
 } as const satisfies PartialTranslation<typeof source>;

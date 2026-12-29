@@ -19,6 +19,7 @@ import {
   cancelSignInRelay,
   completeSignInRelay,
   signInRelayStatus,
+  startEmailSignInRelay,
   startLinkSignInRelay,
   startMcpSignInRelay,
   startMcpSignInRelayWithReturn,
@@ -40,6 +41,7 @@ interface RelayWait {
 export interface WebMcpRelay {
   signIn: (request: TeamApiRequest, config: McpServerConfig) => Promise<McpTestResult | null>;
   signInLink: (request: TeamApiRequest, agentId: string, url: string) => Promise<McpTestResult>;
+  signInEmail: (request: TeamApiRequest, key: string, address: string) => Promise<McpTestResult>;
   page: (url: string) => McpSignInRelayPage | null;
   open: (url: string) => void;
   paste: (url: string, address: string) => Promise<void>;
@@ -150,6 +152,11 @@ export function webMcpRelay(
       ),
     signInLink: (request, agentId, url) =>
       follow(request, url, startLinkSignInRelay(request, { agentId, url }), url, {
+        toolCount: 0,
+        error: sourceText("error.backend.mcpSignInNotWebPage"),
+      }),
+    signInEmail: (request, key, address) =>
+      follow(request, key, startEmailSignInRelay(request, { address }), null, {
         toolCount: 0,
         error: sourceText("error.backend.mcpSignInNotWebPage"),
       }),

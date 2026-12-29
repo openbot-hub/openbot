@@ -138,4 +138,11 @@ export const messages = {
   "mobile.emailAccounts.signature.saveFailed": "OpenBot nie mógł zapisać podpisu.",
   "mobile.emailAccounts.tag.namePlaceholder": "Klienci",
   "mobile.emailAccounts.folder.namePlaceholder": "Faktury",
+  "mobile.emailAccounts.signIn.microsoft": "Zaloguj się przez Microsoft",
+  "mobile.emailAccounts.signIn.waiting": "Dokończ logowanie na stronie Microsoft w przeglądarce.",
+  "mobile.emailAccounts.signIn.pasteRequired":
+    "Ostatnia strona Microsoft się nie wczytuje. To prawidłowe. Skopiuj jej pełny adres i wklej go tutaj.",
+  "mobile.emailAccounts.signIn.failed": "Logowanie przez Microsoft nie powiodło się. Spróbuj ponownie.",
+  "mobile.emailAccounts.signIn.ended":
+    "Microsoft zakończył logowanie do tej skrzynki. Zaloguj się ponownie, aby otrzymywać nową pocztę.",
 } as const satisfies PartialTranslation<typeof source>;
