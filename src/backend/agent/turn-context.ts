@@ -156,8 +156,10 @@ export class TurnContext {
     if (command || sharedComputers === "") this.#sharedComputers.delete(threadId);
     else if (sharedComputers !== undefined) this.#sharedComputers.set(threadId, sharedComputers);
     const deliveredAccess = this.#pictureAccess.get(threadId);
-    const pictureNote = teammates && pictureAccess ? codexPictureAccessNote(deliveredAccess, pictureAccess) : null;
-    if (pictureAccess) {
+    const noPersonWaits = isDynamicRecord(params) && params.openBotNoPersonWaits === true;
+    const pictureNote =
+      teammates && pictureAccess ? codexPictureAccessNote(deliveredAccess, pictureAccess, noPersonWaits) : null;
+    if (pictureAccess && (pictureAccess === "available" || !noPersonWaits)) {
       const hadNote = deliveredAccess !== undefined && deliveredAccess !== "available";
       this.#pictureAccess.set(threadId, pictureAccess === "available" && hadNote ? "lifted" : pictureAccess);
     }

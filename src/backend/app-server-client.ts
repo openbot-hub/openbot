@@ -1681,6 +1681,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       openBotLocalTime: _localTime,
       openBotSharedComputers: _sharedComputers,
       openBotStopNote: _stopNote,
+      openBotNoPersonWaits: _noPersonWaits,
       userLanguageSample: _languageSample,
       ...wire
     } = params;

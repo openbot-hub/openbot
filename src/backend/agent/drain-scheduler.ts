@@ -2031,6 +2031,9 @@ export class DrainScheduler {
             ...stopNoteFor(providerThreadId),
             ...(localTime ? { openBotLocalTime: localTimeBlock(localTime) } : {}),
             ...(sharedComputersNote !== undefined ? { openBotSharedComputers: sharedComputersNote } : {}),
+            ...(client.provider === "codex" && batch.every((item) => item.delivery.sender.kind !== "user")
+              ? { openBotNoPersonWaits: true }
+              : {}),
             cwd,
             runtimeWorkspaceRoots,
             approvalPolicy: this.#threads.approvalPolicy(agent),

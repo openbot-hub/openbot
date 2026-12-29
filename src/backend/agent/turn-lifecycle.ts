@@ -2498,7 +2498,7 @@ export class TurnLifecycle {
       ...(onlyStopsPlan && openStep !== undefined ? { openStep: redact(openStep) } : {}),
       ...(turnModel ? { turnModel: redact(turnModel) } : {}),
       ...(stoppedPrograms.length > 0 ? { stoppedPrograms } : {}),
-      ...(picturesNeedPaidPlan ? { picturesNeedPaidPlan } : {}),
+      ...(picturesNeedPaidPlan && requestFromUser ? { picturesNeedPaidPlan } : {}),
       ...([...requestTurnIds].some((id) => this.#takeoverTurns.has(id)) ? { takeoverFinished: true } : {}),
       ...(firstRequest && zone
         ? { clock: { now: new Date().toISOString(), requestedAt: firstRequest.createdAt, ...zone } }

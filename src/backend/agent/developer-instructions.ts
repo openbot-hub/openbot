@@ -219,17 +219,37 @@ export function savedLoginsUpdate(delivered: boolean | undefined, current: boole
 export type CodexPictureAccess = "available" | "free-plan" | "api-key";
 export type DeliveredPictureAccess = CodexPictureAccess | "unknown" | "lifted";
 
+function keepsPictureLimit(delivered: DeliveredPictureAccess | undefined): boolean {
+  return delivered === "free-plan" || delivered === "api-key" || delivered === "unknown";
+}
+
 export function codexPictureAccessNote(
   delivered: DeliveredPictureAccess | undefined,
   access: CodexPictureAccess,
+  noPersonWaits: boolean,
 ): string | null {
+  if (noPersonWaits && access !== "available") {
+    return keepsPictureLimit(delivered)
+      ? [
+          PICTURE_ACCESS_BLOCK_START,
+          "No person can answer in this turn, so the earlier openbot_picture_access note does not apply to it. Do not ask and do not wait: when the task needs a picture, use your picture tools and openbot.generate_image as their descriptions say.",
+          "</openbot_picture_access>",
+        ].join("\n")
+      : null;
+  }
   if (delivered === access) return null;
   if (access === "available" && (delivered === undefined || delivered === "lifted")) return null;
   return [
     PICTURE_ACCESS_BLOCK_START,
     access === "available"
       ? "No ChatGPT plan limit on pictures applies now. Ignore earlier openbot_picture_access notes."
-      : `You run on ${access === "free-plan" ? "a ChatGPT account with the Free plan" : "an OpenAI API key"}. Codex gives its image_gen tool only to a paid ChatGPT plan. When the user wants a picture and image_gen is missing or its call fails, that is the reason: tell the user in one or two plain sentences that pictures with ChatGPT need a paid ChatGPT plan, and give the two ways to continue: use an account with a paid plan in Providers > ChatGPT, or let you make the picture with OpenBot credits. Then wait for the answer. Before it, do not run openbot.generate_image, also when its description lets you use it with no own tool, and do not make a substitute such as an SVG or a drawing in text. Do it at once only when the user or the routine already chose OpenBot credits or that substitute. If image_gen is in your tool list, call it first.`,
+      : [
+          `You run on ${access === "free-plan" ? "a ChatGPT account with the Free plan" : "an OpenAI API key"}. Codex gives its image_gen tool only to a paid ChatGPT plan. openbot.generate_image spends the OpenBot credits of the user. Run it for a picture only after the user chose OpenBot credits, also when its description lets you use it with no own tool.`,
+          "For a request that needs a picture:",
+          "1. If image_gen is in your tool list, call it.",
+          "2. If it is missing or fails, look for a picture tool of your connected apps, MCP servers and skills: in exec, filter ALL_TOOLS by name and description for image, picture and photo, and read your skill list. openbot.generate_image is not one of them. When there is one, make the picture with it now, with no question and no word about the ChatGPT plan.",
+          `3. When there is none, answer in two plain sentences. The first one is the reason: ChatGPT makes pictures only with a paid plan, and ${access === "free-plan" ? "this account has the Free plan" : "you run on an API key"}. The second one gives the two ways to continue: use an account with a paid plan in Providers > ChatGPT, or let you make the picture with OpenBot credits. Then wait for the answer. Do not make a substitute such as an SVG or a drawing in text. When they already chose OpenBot credits or that substitute, do it at once.`,
+        ].join("\n"),
     "</openbot_picture_access>",
   ].join("\n");
 }
