@@ -10,7 +10,10 @@ export const messages = {
   "error.attachment.totalTooLarge": "تتجاوز المرفقات الحد الإجمالي البالغ 250 MB.",
   "error.attachment.unavailable": "لم يعد هذا الملف متاحًا.",
   "error.attachment.noApp": "لم يفتح أي تطبيق على هذا الكمبيوتر هذا الملف. نزّله، ثم افتحه من مدير الملفات.",
+  "error.attachment.downloadsUnavailable":
+    "لا يستطيع OpenBot العثور على مجلد التنزيلات أو إنشاءه. تحقّق من المجلد، ثم حاول مرة أخرى.",
   "error.attachment.tooMany": "اختر {limit} ملفات على الأكثر.",
+  "error.attachment.hiddenFiles": "ملفات أخرى في هذه الرسالة ({total}): {names}. حدّث OpenBot لعرضها.",
   "error.attachment.mediaUnsupported": "لا يدعم هذا الخادم مرفقات MP3 أو MOV. حدّث OpenBot على المضيف وأعد المحاولة.",
   "error.attachment.emlUnsupported": "لا يدعم هذا الخادم مرفقات EML. حدّث OpenBot على المضيف وأعد المحاولة.",
   "error.attachment.zipUnsupported": "لا يدعم هذا الخادم مرفقات ZIP. حدّث OpenBot على المضيف وأعد المحاولة.",

@@ -23,10 +23,11 @@ export interface ConfirmDialogProps {
   tone?: ConfirmDialogTone;
   confirmLabel: JSX.Element;
   secondaryLabel?: JSX.Element;
-  onSecondary?: () => void;
-  pendingLabel?: string;
+  onSecondary?: (() => void) | undefined;
+  pendingLabel?: string | undefined;
   cancelLabel?: string;
   pending?: boolean;
+  confirmDisabled?: boolean;
   error?: JSX.Element;
   initialFocus?: "confirm" | "cancel" | "field";
   confirmRef?: (element: HTMLButtonElement) => void;
@@ -50,7 +51,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
   });
 
   async function confirm(): Promise<void> {
-    if (pending()) return;
+    if (pending() || props.confirmDisabled) return;
     const result = props.onConfirm();
     if (!result) return;
     setRunning(true);
@@ -164,6 +165,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
                 data-cuelume-emphasis={tone() === "destructive" ? "strong" : undefined}
                 class="ui-confirm-dialog-confirm"
                 loading={pending()}
+                disabled={props.confirmDisabled}
                 loadingLabel={props.pendingLabel}
                 onClick={() => void confirm()}
               >

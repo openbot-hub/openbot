@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES } from "@openbot/contracts/agent-memory-context";
 import type { AgentMemoryListPage, AgentMemorySearchResult } from "../agent-memory-store";
-import type { OpenBotToolResponse } from "./routine-tools";
+import type { OpenBotToolResponse } from "./openbot-tool-result";
 
 interface MemoryReference {
   agentId: string;

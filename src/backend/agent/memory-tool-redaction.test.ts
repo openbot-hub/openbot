@@ -43,11 +43,11 @@ it("keeps memory text masked and issues a different reference if a saved value m
 
 it("keeps the cursor usable when masking expands the last memory past the byte limit", () => {
   const references = new MemoryToolReferences();
-  replaceSecretValueGroup(group, [{ values: ["9abc", "xyz"], allowShort: true }]);
+  replaceSecretValueGroup(group, [{ values: ["9abc", "wxyz"], allowShort: true }]);
   const entries = Array.from({ length: 10 }, (_, i) => ({
     ...memory,
     id: id.slice(0, -1) + i,
-    text: "xyz ".repeat(100),
+    text: "wxyz ".repeat(100),
   }));
   const page = { memories: entries.map((entry) => ({ ...entry })), hasMore: false, nextCursor: null };
   expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(AGENT_MEMORY_CONTEXT_BUDGET_BYTES);
