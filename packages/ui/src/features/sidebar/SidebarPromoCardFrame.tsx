@@ -4,9 +4,9 @@ import { type Accessor, createUniqueId, onSettled, Show } from "solid-js";
 import { observeOnScreen } from "../../on-screen";
 import { createPointerInSidebar } from "./pointer-in-sidebar";
 
-export type SidebarPromoActionsLayout = "single" | "pair" | "split";
+type SidebarPromoActionsLayout = "single" | "pair" | "split";
 
-export interface SidebarPromoCardFrameProps {
+interface SidebarPromoCardFrameProps {
   class?: string | undefined;
   title: string;
   body?: string | undefined;

@@ -1,4 +1,4 @@
-import type { ChatWindowTarget } from "@openbot/contracts/ipc";
+import { type ChatWindowTarget, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "@openbot/contracts/team-protocol/conversation-unread-from-v1";
@@ -208,6 +208,9 @@ export function WorkspaceSidebar(props: {
     agentList().length === 0;
   const mobileConnectAvailable = () =>
     serverActions.allServers().some((server) => server.kind === "local" || server.mobileConnectAvailable);
+  const readPromoStats = (serverId: string) =>
+    serverId === LOCAL_SERVER_ID ? appPort().getSentMessageStats() : appPort().agent.getMemberMessageStats(serverId);
+  const promoReadStats = () => (platform.landingPreview ? undefined : readPromoStats);
 
   const sidebarChannels = () =>
     !channels.state.listed && (!serverScope.loaded() || channels.supported()) && serverScope.frameChannels().length > 0
@@ -493,11 +496,7 @@ export function WorkspaceSidebar(props: {
               mobileConnectAvailable={mobileConnectAvailable()}
               blocked={promoBlocked()}
               wrapped={wrapped}
-              readStats={(serverId) =>
-                activeServer()?.kind === "remote"
-                  ? appPort().agent.getMemberMessageStats(serverId)
-                  : appPort().getSentMessageStats()
-              }
+              readStats={promoReadStats()}
               openExternal={(destination) => void appPort().openExternal(destination)}
               openMobileInstall={(phone) => openMobileInstall(phone)}
             />

@@ -25,9 +25,6 @@ export interface SidebarPromoRule {
   kind: SidebarPromoKind;
   eligible: boolean;
   dismissStorageKey?: string | undefined;
-  minAgeMs?: number | undefined;
-  minMessages?: number | undefined;
-  cooldownMs?: number | undefined;
 }
 
 const SidebarPromoStateSchema = Schema.Struct({
@@ -105,24 +102,17 @@ function mergeSentMessageStats(
   return { ...state, firstSentAt, sentCount };
 }
 
-function hasEnoughHistory(
-  state: SidebarPromoState,
-  now: number,
-  thresholds?: Pick<SidebarPromoRule, "minAgeMs" | "minMessages">,
-): boolean {
-  const minAgeMs = thresholds?.minAgeMs ?? FIRST_PROMO_MIN_AGE_MS;
-  const minMessages = thresholds?.minMessages ?? FIRST_PROMO_MIN_MESSAGES;
-  return state.firstSentAt !== null && state.sentCount >= minMessages && now - state.firstSentAt >= minAgeMs;
+function hasEnoughHistory(state: SidebarPromoState, now: number): boolean {
+  return (
+    state.firstSentAt !== null &&
+    state.sentCount >= FIRST_PROMO_MIN_MESSAGES &&
+    now - state.firstSentAt >= FIRST_PROMO_MIN_AGE_MS
+  );
 }
 
-function evergreenPromoDue(
-  state: SidebarPromoState,
-  now: number,
-  thresholds?: Pick<SidebarPromoRule, "minAgeMs" | "minMessages" | "cooldownMs">,
-): boolean {
-  if (!hasEnoughHistory(state, now, thresholds)) return false;
-  const cooldownMs = thresholds?.cooldownMs ?? PROMO_COOLDOWN_MS;
-  return state.lastDismissedAt === null || now - state.lastDismissedAt >= cooldownMs;
+function evergreenPromoDue(state: SidebarPromoState, now: number): boolean {
+  if (!hasEnoughHistory(state, now)) return false;
+  return state.lastDismissedAt === null || now - state.lastDismissedAt >= PROMO_COOLDOWN_MS;
 }
 
 function selectActiveSidebarPromo(input: {
@@ -134,9 +124,9 @@ function selectActiveSidebarPromo(input: {
   for (const rule of input.rules) {
     if (rule.kind === "priority" && rule.eligible) return rule.id;
   }
+  if (!evergreenPromoDue(input.state, input.now)) return null;
   for (const rule of input.rules) {
-    if (rule.kind !== "evergreen" || !rule.eligible || input.dismissed.has(rule.id)) continue;
-    if (evergreenPromoDue(input.state, input.now, rule)) return rule.id;
+    if (rule.kind === "evergreen" && rule.eligible && !input.dismissed.has(rule.id)) return rule.id;
   }
   return null;
 }
@@ -178,10 +168,8 @@ export function createSidebarPromoSchedule(options: {
       if (!serverId || !readStats || checkedServers.has(serverId)) return;
       if (hasEnoughHistory(readSidebarPromoState(), Date.now())) return;
       checkedServers.add(serverId);
-      let cancelled = false;
       void readStats(serverId)
         .then((stats) => {
-          if (cancelled) return;
           const current = readSidebarPromoState();
           const merged = mergeSentMessageStats(current, stats, Date.now());
           if (merged !== current) writeSidebarPromoState(merged);
@@ -189,9 +177,6 @@ export function createSidebarPromoSchedule(options: {
         .catch(() => {
           checkedServers.delete(serverId);
         });
-      return () => {
-        cancelled = true;
-      };
     },
   );
 

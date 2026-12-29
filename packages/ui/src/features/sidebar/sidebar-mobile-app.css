@@ -195,56 +195,6 @@
   animation: sidebar-promo-deck-enter var(--openbot-duration-overlay) var(--openbot-ease-out) both;
 }
 
-.sidebar-promo-deck-dots {
-  position: absolute;
-  z-index: 2;
-  top: var(--openbot-space-1-5);
-  inset-inline-start: var(--openbot-space-2);
-  display: flex;
-  align-items: center;
-}
-
-.sidebar-promo-deck-dot {
-  display: grid;
-  place-items: center;
-  height: 24px;
-  padding: 0 3px;
-  border: 0;
-  border-radius: var(--openbot-radius-pill);
-  background: transparent;
-  cursor: pointer;
-}
-
-.sidebar-promo-deck-dot::before {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--openbot-radius-pill);
-  background: color-mix(in srgb, var(--openbot-logo-eye) 28%, transparent);
-  content: "";
-  transition:
-    width var(--openbot-duration-normal) var(--openbot-ease-out),
-    background var(--openbot-duration-fast) var(--openbot-ease-out);
-}
-
-.sidebar-promo-deck-dots .sidebar-promo-deck-dot:hover:not(:disabled) {
-  background: transparent;
-}
-
-.sidebar-promo-deck-dot:hover::before {
-  background: color-mix(in srgb, var(--openbot-logo-eye) 55%, transparent);
-}
-
-.sidebar-promo-deck-dot[aria-current]::before {
-  width: 14px;
-  background: var(--openbot-logo-eye);
-}
-
-.sidebar-promo-deck-dot:focus-visible {
-  box-shadow: none;
-  outline: 1px solid var(--openbot-logo-eye);
-  outline-offset: -1px;
-}
-
 .sidebar-chrome-stage {
   position: relative;
   display: flex;

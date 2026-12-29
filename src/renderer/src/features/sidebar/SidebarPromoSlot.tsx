@@ -6,7 +6,6 @@ import { SidebarCommunityCard } from "@openbot/ui/features/sidebar/SidebarCommun
 import { SidebarMobileAppCard } from "@openbot/ui/features/sidebar/SidebarMobileAppCard";
 import { type SidebarPromoCard, SidebarPromoDeck } from "@openbot/ui/features/sidebar/SidebarPromoDeck";
 import { WrappedPromoCard } from "@openbot/ui/features/wrapped/WrappedEntry";
-import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Show } from "solid-js";
 import type { WrappedController } from "../wrapped/wrapped-controller";
@@ -20,7 +19,6 @@ import {
 type SidebarPromoSurface = "desktop" | "web";
 
 type PromoAgent = Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl">;
-type Translate = ReturnType<typeof useText>["t"];
 
 interface SidebarPromoContext {
   surface: SidebarPromoSurface;
@@ -42,10 +40,6 @@ interface SidebarPromoDefinition {
   kind: SidebarPromoKind;
   surfaces: readonly SidebarPromoSurface[];
   dismissStorageKey?: string | undefined;
-  minAgeMs?: number | undefined;
-  minMessages?: number | undefined;
-  cooldownMs?: number | undefined;
-  label: (t: Translate) => string;
   eligible: (context: SidebarPromoContext) => boolean;
   render: (context: SidebarPromoContext, controls: SidebarPromoControls) => JSX.Element;
 }
@@ -55,7 +49,6 @@ const SIDEBAR_PROMO_CATALOG: readonly SidebarPromoDefinition[] = [
     id: "wrapped",
     kind: "priority",
     surfaces: ["desktop", "web"],
-    label: (t) => t("wrapped.title"),
     eligible: (context) => context.wrapped.promoShown() && context.wrapped.entry() !== undefined,
     render: (context, controls) => (
       <Show when={context.wrapped.entry()}>
@@ -81,7 +74,6 @@ const SIDEBAR_PROMO_CATALOG: readonly SidebarPromoDefinition[] = [
     kind: "evergreen",
     surfaces: ["desktop", "web"],
     dismissStorageKey: SIDEBAR_PROMO_DISMISSED_KEYS["chrome-extension"],
-    label: (t) => t("sidebar.chromeExtension.title"),
     eligible: (context) => context.signedIn,
     render: (context, controls) => (
       <SidebarChromeExtensionCard
@@ -96,7 +88,6 @@ const SIDEBAR_PROMO_CATALOG: readonly SidebarPromoDefinition[] = [
     kind: "evergreen",
     surfaces: ["desktop"],
     dismissStorageKey: SIDEBAR_PROMO_DISMISSED_KEYS["mobile-app"],
-    label: (t) => t("sidebar.mobileApp.pocketTitle"),
     eligible: (context) => context.mobileConnectAvailable && context.openMobileInstall !== undefined,
     render: (context, controls) => (
       <SidebarMobileAppCard
@@ -111,7 +102,6 @@ const SIDEBAR_PROMO_CATALOG: readonly SidebarPromoDefinition[] = [
     kind: "evergreen",
     surfaces: ["desktop", "web"],
     dismissStorageKey: SIDEBAR_PROMO_DISMISSED_KEYS.community,
-    label: (t) => t("sidebar.community.title"),
     eligible: () => true,
     render: (context, controls) => (
       <SidebarCommunityCard
@@ -130,7 +120,6 @@ interface SidebarPromoSlotProps extends SidebarPromoContext {
 }
 
 export function SidebarPromoSlot(props: SidebarPromoSlotProps) {
-  const { t } = useText();
   const schedule = createSidebarPromoSchedule({
     serverId: () => props.serverId,
     readStats: () => props.readStats,
@@ -141,9 +130,6 @@ export function SidebarPromoSlot(props: SidebarPromoSlotProps) {
       entry.id,
       {
         id: entry.id,
-        get label() {
-          return entry.label(t);
-        },
         content: () =>
           entry.render(props, {
             dismiss: () => schedule.dismiss(entry),
@@ -160,21 +146,13 @@ export function SidebarPromoSlot(props: SidebarPromoSlotProps) {
       kind: entry.kind,
       eligible: entry.eligible(props),
       dismissStorageKey: entry.dismissStorageKey,
-      minAgeMs: entry.minAgeMs,
-      minMessages: entry.minMessages,
-      cooldownMs: entry.cooldownMs,
     })),
   );
   const activeId = createMemo(() => (props.blocked || !hasAgents() ? null : schedule.activeId(rules())));
-  const activeCards = createMemo<SidebarPromoCard[]>(() => {
+  const activeCard = createMemo<SidebarPromoCard | undefined>(() => {
     const id = activeId();
-    const card = id ? deckCardsById.get(id) : undefined;
-    return card ? [card] : [];
+    return id ? deckCardsById.get(id) : undefined;
   });
 
-  return (
-    <Show when={activeId()}>
-      <SidebarPromoDeck cards={activeCards()} />
-    </Show>
-  );
+  return <SidebarPromoDeck card={activeCard()} />;
 }
