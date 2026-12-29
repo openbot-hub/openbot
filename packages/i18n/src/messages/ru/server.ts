@@ -45,7 +45,7 @@ export const messages = {
   "server.connection.offlineMemberStep": "Если он остаётся офлайн, попросите владельца включить его.",
   "server.connection.lastOnline": "Последний раз онлайн: {time}",
   "server.connection.computerOffline":
-    "{name} не в сети. Убедитесь, что его компьютер включён, OpenBot открыт, а Опубликовать этот сервер включено в Настройки сервера > Участники.",
+    "{name} не в сети. Убедитесь, что его компьютер включён, OpenBot открыт, а «Сделать этот сервер публичным» включено в Параметры сервера > Участники.",
   "server.connection.conversationFailed": "Не удалось загрузить диалог. Повторите попытку.",
   "server.connection.panelsFailed": "Не удалось загрузить некоторые панели рабочего пространства. Повторите попытку.",
   "server.connection.retry": "Повторить",
@@ -1012,7 +1012,7 @@ export const messages = {
     "Использовать мышь, клавиатуру и экран этого компьютера: {tool}\n\n{arguments}",
   "server.computer.approve.deny": "Запретить",
   "server.computer.approve.allow": "Разрешить",
-  "server.computer.approve.always": "Всегда разрешать этому агенту",
+  "server.computer.approve.always": "Разрешать этому агенту, пока не отключите доступ",
   "server.settings.computerName": "Имя компьютера",
   "server.settings.computerNameDescription":
     "Агенты используют это имя для этого компьютера. Все серверы, которым вы его открываете, видят одно и то же имя. Оставьте поле пустым, чтобы использовать системное имя.",

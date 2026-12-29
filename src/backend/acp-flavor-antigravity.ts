@@ -16,6 +16,7 @@ import { googleTokenRequestUnreachable, NETWORK_FAILURE_TEXT } from "./acp-sign-
 import { isStepListTool, stepListPlan } from "./agent/plan-updates";
 import {
   GEMINI_ACCOUNT_DISABLED,
+  GEMINI_CREDITS_DEPLETED,
   GEMINI_INVALID_ARGUMENT,
   GEMINI_INVALID_CREDENTIALS,
   GEMINI_LICENSE_REFUSED,
@@ -212,6 +213,8 @@ export function geminiSavedKeyLimitFailure(text: string, error?: unknown): strin
     GEMINI_UNREADABLE_HISTORY.test(reason)
   )
     return null;
+  if (GEMINI_CREDITS_DEPLETED.test(reason))
+    return sourceText("error.provider.geminiKeyCreditsDepleted", { detail: shownFailureDetail(reason) });
   const key = GEMINI_REQUEST_FAILURES.find(([, pattern]) => pattern.test(reason))?.[0];
   if (key !== "error.provider.antigravityRateLimited") return null;
   return sourceText(
@@ -605,7 +608,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   refusesDamagedPictures: true,
   mcpToolCallLimitMs: 180_000,
   ignoresMcpProgress: true,
-  mcpResourceLinksAsText: true,
+  mcpResultsAsText: true,
   mcpListLimit: { ms: 5_000, since: "1.5.11" },
   sessionMeta: { antigravity: { disabledTools: ["schedule", "run_workflow"] } },
   approvedEditSweep: /^\s*Tool call was approved but never executed\.?\s*$/u,
@@ -669,6 +672,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   wakesAfterPromptEnds: true,
   restartNoticeOnReload: true,
   selfWakeTools: /\b(?:start|invoke)_subagent\b|^(?:Run(?:ning)? )?schedule\??$/u,
+  promptOutlastsSelfWakesSince: "1.5.15",
   toolPlan: (name, update, input) =>
     isStepListTool(name) && update.status === "completed" ? stepListPlan(input) : null,
   contextCompaction: ANTIGRAVITY_CONTEXT_COMPACTION,

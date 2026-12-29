@@ -9,8 +9,6 @@ export const messages = {
   "mobile.server.remoteDesktop.connecting": "Connexion à l’ordinateur…",
   "mobile.server.remoteDesktop.unsupported":
     "Ce serveur ne peut pas partager son écran. Mettez à jour OpenBot sur l’ordinateur.",
-  "mobile.server.remoteDesktop.notReady":
-    "Le bureau à distance n’est pas configuré sur cet ordinateur. Configurez-le dans OpenBot sur l’ordinateur, dans Réglages.",
   "mobile.server.remoteDesktop.offline": "Le serveur n’est pas connecté. Réessayez quand il sera en ligne.",
   "mobile.server.remoteDesktop.appUpdate": "Mettez à jour l’app pour contrôler un ordinateur.",
   "mobile.server.remoteDesktop.streamNotReady": "L’ordinateur n’a pas envoyé son écran. Réessayez.",

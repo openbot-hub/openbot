@@ -260,6 +260,7 @@ export interface EmailLocateInput {
 
 export interface EmailLocateResult {
   thread: EmailThreadSummary | null;
+  draft?: EmailThreadSummary;
 }
 
 export interface EmailAttachment {
@@ -1131,7 +1132,11 @@ export function isEmailLocateInput(value: unknown): value is EmailLocateInput {
 }
 
 export function isEmailLocateResult(value: unknown): value is EmailLocateResult {
-  return isDynamicRecord(value) && (value.thread === null || isThreadSummary(value.thread));
+  return (
+    isDynamicRecord(value) &&
+    (value.thread === null || isThreadSummary(value.thread)) &&
+    (value.draft === undefined || isThreadSummary(value.draft))
+  );
 }
 
 export function isEmailDetectInput(value: unknown): value is EmailDetectInput {

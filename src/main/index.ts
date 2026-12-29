@@ -52,7 +52,7 @@ import type { ClosedPeriod } from "../backend/routine-store";
 import { OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
 import { watchAppArchive } from "./app-archive-watch";
 import { readAppVariant, resolveAppIconPath, resolveLogoColorIconPath, resolveMenuBarIconPath } from "./app-icon";
-import { readSavedAppearance, readSavedTransparentWindow } from "./appearance-service";
+import { readSavedAppearance, readSavedScheme, readSavedTransparentWindow } from "./appearance-service";
 import { removeAppImageLaunchEnvironment } from "./appimage-runtime-environment";
 import {
   APPEARANCE_PREFERENCE_FILE,
@@ -99,6 +99,7 @@ import {
   restartOnXWaylandWithoutMonitor,
   setAboveAppsXWayland,
   takeXWaylandRestartMarker,
+  usesX11Windows,
 } from "./linux-wayland-output";
 import {
   LOCAL_SERVER_DAMAGED_DATABASE_EXIT_CODE,
@@ -124,6 +125,7 @@ import {
 } from "./main-window";
 import { secondLaunchResponse } from "./main-window-state";
 import { MessageLinkRelay, openMessageLink } from "./message-link-relay";
+import { pauseNetworkServiceRepair } from "./network-service-repair";
 import { recoverFromBlockedWindow, recoverFromNewerDatabase } from "./newer-database-recovery";
 import { removeOrcaPaneEnvironment } from "./orca-pane-environment";
 import { forwardOwnerTransferReloads } from "./owner-transfer-reloads";
@@ -176,6 +178,7 @@ import {
 import { trustSystemCertificates } from "./system-certificates";
 import { systemHourCycle } from "./system-hour-cycle";
 import { TeardownRegistry } from "./teardown-registry";
+import { THEME_PALETTE_DIRECTORY } from "./theme-palette-files";
 import type { TraceFile } from "./trace-file";
 import { setIpcCallObserver } from "./trusted-ipc";
 import {
@@ -188,7 +191,12 @@ import { macShipItDirectory, shipItInstallInProgress } from "./update-install-gu
 import { holdWakeOverUpdateRestart } from "./update-restart-wake-hold";
 import { UPDATE_INSTALL_TIMEOUT_MS } from "./update-service";
 import { WaitingPhoneHost } from "./waiting-phone-host";
-import { setInitialNativeFrameTheme, setInitialWindowGlass, setWindowAppearance } from "./window-appearance";
+import {
+  setInitialFrameScheme,
+  setInitialNativeFrameTheme,
+  setInitialWindowGlass,
+  setWindowAppearance,
+} from "./window-appearance";
 import { placeWindowButtons } from "./window-buttons";
 import { configureWindowsGpu, windowsGpuRelaunchArguments } from "./windows-gpu-recovery";
 import { clearWindowsNotifications } from "./windows-notification-history";
@@ -791,6 +799,7 @@ function attachWindowsSessionEndHandlers(window: BrowserWindow): void {
   window.on("query-session-end", () => {
     systemSessionEnding = true;
     windowsGpu.setSessionEnding(true);
+    pauseNetworkServiceRepair(true);
     isQuitting = true;
     if (systemSessionEndFlushStarted) return;
     systemSessionEndFlushStarted = true;
@@ -807,14 +816,17 @@ function attachWindowsSessionEndHandlers(window: BrowserWindow): void {
     if (quitStarted || !systemSessionEnding || wParam.some((byte) => byte !== 0)) return;
     systemSessionEnding = false;
     windowsGpu.setSessionEnding(false);
+    pauseNetworkServiceRepair(false);
     systemSessionEndFlushStarted = false;
     isQuitting = false;
     services?.updater.resume();
   });
   window.on("session-end", () => {
     recordExit("session_end");
+    services?.service.saveUnfinishedWork();
     systemSessionEnding = true;
     windowsGpu.setSessionEnding(true);
+    pauseNetworkServiceRepair(true);
     isQuitting = true;
     quitStarted = true;
     hideExceptionErrorBox();
@@ -1949,6 +1961,15 @@ if (!hasSingleInstanceLock) {
           setInitialNativeFrameTheme(
             await runCauseEffect(readSavedAppearance(join(app.getPath("userData"), APPEARANCE_PREFERENCE_FILE))),
           );
+        if (usesX11Windows())
+          setInitialFrameScheme(
+            await runCauseEffect(
+              readSavedScheme(
+                join(app.getPath("userData"), APPEARANCE_PREFERENCE_FILE),
+                join(app.getPath("userData"), THEME_PALETTE_DIRECTORY),
+              ),
+            ),
+          );
       }
       const mainWindow = runsAsServer ? null : windows.openMainWindow();
       recovery?.close();
@@ -2059,7 +2080,7 @@ if (!hasSingleInstanceLock) {
         updater,
         dynamicIsland,
         agentDock,
-        hyprlandWorkAreas,
+        overlayWorkAreas,
         teamStore,
         language,
         logoColor,
@@ -2487,7 +2508,7 @@ if (!hasSingleInstanceLock) {
       }
       const reconcileDynamicIsland = () => {
         if (!dynamicIsland) return;
-        void Effect.runPromise(dynamicIsland.reconcileWindow()).catch((error) =>
+        void Effect.runPromise(dynamicIsland.refreshDisplays()).catch((error) =>
           logger.error("Unable to reconcile Dynamic Island displays:", toLogValue(error)),
         );
       };
@@ -2521,10 +2542,10 @@ if (!hasSingleInstanceLock) {
       screen.on("display-added", reconcileAgentDock);
       screen.on("display-removed", reconcileAgentDock);
       screen.on("display-metrics-changed", reconcileAgentDock);
-      hyprlandWorkAreas?.onChange(reconcileDynamicIsland);
-      hyprlandWorkAreas?.onChange(reconcileAgentDock);
-      if (hyprlandWorkAreas) {
-        const refreshWorkAreas = () => hyprlandWorkAreas.refresh();
+      overlayWorkAreas?.onChange(reconcileDynamicIsland);
+      overlayWorkAreas?.onChange(reconcileAgentDock);
+      if (overlayWorkAreas) {
+        const refreshWorkAreas = () => overlayWorkAreas.refresh();
         screen.on("display-added", refreshWorkAreas);
         screen.on("display-removed", refreshWorkAreas);
         screen.on("display-metrics-changed", refreshWorkAreas);
@@ -2701,6 +2722,7 @@ app.on("before-quit", (event) => {
   hideExceptionErrorBox();
   isQuitting = true;
   quitStarted = true;
+  pauseNetworkServiceRepair(true);
   if (systemSessionEnding) {
     if (services) void Effect.runPromise(services.updater.stop());
     if (services)
@@ -2817,6 +2839,7 @@ function prepareForShutdown(deadlineMs = SHUTDOWN_DEADLINE_MS): Promise<void> {
   isQuitting = true;
   hideExceptionErrorBox();
   forceExitAfterShutdownDeadline(deadlineMs);
+  services?.service.saveUnfinishedWork();
   shutdownPromise = (async () => {
     try {
       if (services) Effect.runFork(services.updater.stop());

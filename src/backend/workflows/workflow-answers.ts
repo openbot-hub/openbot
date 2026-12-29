@@ -38,7 +38,7 @@ function givenAnswer({ node, fields, builtIn }: WorkflowAnswerSource, output: st
   if (builtIn) return triggerAnswer(node, output);
   const record = lastJsonObject(output);
   if (!record) return {};
-  const given = node.kind === "trigger" && Object.hasOwn(record, "data") ? record.data : record;
+  const given = node.kind === "trigger" ? triggerInputRecord(record) : record;
   return checkWorkflowAnswer(fields, given, "ignore", "given").answer;
 }
 
@@ -228,8 +228,12 @@ export function runInputProblems(trigger: WorkflowNode, input: string): Workflow
   if (fields.length === 0) return [];
   const record = lastJsonObject(input);
   if (!record) return [{ name: fields.map((field) => field.name).join(", "), problem: "json" }];
-  const given = Object.hasOwn(record, "data") ? record.data : record;
-  return checkWorkflowAnswer(fields, given, "refuseMiscased").problems;
+  return checkWorkflowAnswer(fields, triggerInputRecord(record), "refuseMiscased").problems;
+}
+
+function triggerInputRecord(record: DynamicRecord): DynamicRecord {
+  if (!Object.hasOwn(record, "data")) return record;
+  return isDynamicRecord(record.data) ? record.data : {};
 }
 
 export function withRunAnswerSpec(node: WorkflowNode, runNode: WorkflowNode | undefined): WorkflowNode {
@@ -243,13 +247,26 @@ export function answerProblemNames(problems: readonly WorkflowAnswerValueProblem
   return problems.map((problem) => problem.name).join(", ");
 }
 
+function envelopeProblems(body: DynamicRecord, event: ReceivedWebhookEvent): WorkflowAnswerValueProblem[] {
+  const problems: WorkflowAnswerValueProblem[] = [];
+  if (body.type !== event.eventType) problems.push({ name: "type", problem: "type" });
+  if (body.occurredAt !== undefined && body.occurredAt !== event.occurredAt)
+    problems.push({ name: "occurredAt", problem: "type" });
+  return problems;
+}
+
 export function webhookAnswerEvent(
   trigger: WorkflowNode,
   event: ReceivedWebhookEvent,
+  body: DynamicRecord | null,
 ): { event: ReceivedWebhookEvent } | { problems: WorkflowAnswerValueProblem[] } {
   const fields = workflowAnswerFieldsOf(trigger);
-  if (fields.length === 0) return { event };
-  const { answer, problems } = checkWorkflowAnswer(fields, event.data, "refuseMiscased");
+  if (fields.length === 0) {
+    const envelope = body ? envelopeProblems(body, event) : [];
+    return envelope.length > 0 ? { problems: envelope } : { event };
+  }
+  const given = body ? triggerInputRecord(body) : event.data;
+  const { answer, problems } = checkWorkflowAnswer(fields, given, "refuseMiscased");
   if (problems.length > 0) return { problems };
   const data = Object.fromEntries(
     Object.entries(answer).map(([name, value]) => [name, typeof value === "object" ? [...value] : value]),

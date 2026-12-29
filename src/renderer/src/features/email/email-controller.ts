@@ -1409,7 +1409,8 @@ export function createEmailController(
 
   async function locateLinked(accountId: string, messageId: string): Promise<EmailThreadSummary | null | undefined> {
     try {
-      return (await host.locate({ accountId, messageId })).thread;
+      const { thread, draft } = await host.locate({ accountId, messageId });
+      return (access.drafts() ? draft : undefined) ?? thread;
     } catch (error) {
       if (!disposed) toast.error(errorMessage(error, t("email.link.openFailed")));
       return undefined;

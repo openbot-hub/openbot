@@ -178,7 +178,13 @@ import {
   readPackFolders,
   type SkillMarketplaceFailure,
 } from "./skill-marketplace-service";
-import { isUnsafeArchivePath, readSkillArchive, MAX_BYTES as SKILL_MAX_BYTES, sameSkillFiles } from "./skill-package";
+import {
+  isUnsafeArchivePath,
+  readSkillArchive,
+  MAX_BYTES as SKILL_MAX_BYTES,
+  SkillLimitError,
+  sameSkillFiles,
+} from "./skill-package";
 import {
   fullDiskError,
   type TransferZipEntry,
@@ -1944,10 +1950,23 @@ export class InstanceTransferService {
     }> = [];
     for (const path of source.skills) {
       const files = under(path);
+      const folder = path.slice(path.lastIndexOf("/") + 1);
+      const read = yield* Effect.result(readSkillEffect(archive, files));
+      if (Result.isFailure(read)) {
+        if (!(read.failure.cause instanceof SkillLimitError)) return yield* read.failure;
+        warnings.push(
+          sourceText("error.import.hermesSkillSkipped", {
+            name: source.name,
+            skill: folder,
+            reason: read.failure.cause.message,
+          }),
+        );
+        continue;
+      }
       skills.push({
-        ...(yield* readSkillEffect(archive, files)),
+        ...read.success,
         executable: new Set(files.flatMap(([name, entry]) => (entry.executable ? [name] : []))),
-        folder: path.slice(path.lastIndexOf("/") + 1),
+        folder,
         catalog: catalogSkills.get(path),
       });
     }

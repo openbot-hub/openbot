@@ -45,6 +45,18 @@ export function isRuntimeCacheFile(path: string): boolean {
   return path.split("/").slice(0, -1).some(isRuntimeCacheFolder);
 }
 
+export function isSkippedSkillFile(path: string): boolean {
+  return path.split("/").at(-1) === FINDER_METADATA_FILE || isRuntimeCacheFile(path);
+}
+
+export class SkillLimitError extends Error {}
+
+export function skillLimitError(fileCount: number, expandedSize: number): SkillLimitError | null {
+  if (fileCount > MAX_FILES) return new SkillLimitError(tooManyFilesText());
+  if (expandedSize > MAX_BYTES) return new SkillLimitError(expandedTooLargeText());
+  return null;
+}
+
 export const archiveDirectory = Effect.fn("SkillPackage.archiveDirectory")(function* (root: string) {
   const files: Record<string, Uint8Array> = {};
   const executable = new Set<string>();
@@ -141,7 +153,7 @@ interface SkillArchive {
 }
 
 export function readSkillArchive(bytes: Uint8Array, isWanted: (name: string) => boolean = () => true): SkillArchive {
-  if (bytes.byteLength > MAX_BYTES) throw new Error(packageTooLargeText());
+  if (bytes.byteLength > MAX_BYTES) throw new SkillLimitError(packageTooLargeText());
   const names = archiveFileNames(bytes);
   const raw = unzipSkill(bytes, ({ name: rawName }) => {
     const name = names.get(rawName);
@@ -167,8 +179,8 @@ function archiveFileNames(bytes: Uint8Array): Map<string, string> {
     return false;
   });
   if (!rawNames.length) throw new Error(sourceText("error.skill.fileCountInvalid"));
-  if (rawNames.length > MAX_FILES) throw new Error(tooManyFilesText());
-  if (expandedSize > MAX_BYTES) throw new Error(expandedTooLargeText());
+  const limit = skillLimitError(rawNames.length, expandedSize);
+  if (limit) throw limit;
   const roots = new Set(rawNames.map((name) => name.replaceAll("\\", "/").split("/")[0]));
   const wrapper = roots.size === 1 && rawNames.every((name) => name.includes("/")) ? [...roots][0] : null;
   const names = new Map<string, string>();

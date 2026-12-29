@@ -282,6 +282,18 @@ const limitRefusals: readonly {
     shown: null,
   },
 ];
+const ANSWERED_PATH = "/answered/";
+const UPSTREAM_DNS_FAILURE = "fetch failed (cause: ENOTFOUND: getaddrinfo ENOTFOUND upstream.example)";
+const answeredFailures = [
+  { id: "dns-502", status: 502, message: UPSTREAM_DNS_FAILURE },
+  {
+    id: "refused-502",
+    status: 502,
+    message: "fetch failed (cause: ECONNREFUSED: connect ECONNREFUSED 203.0.113.5:443)",
+  },
+  { id: "dns-400", status: 400, message: UPSTREAM_DNS_FAILURE },
+] as const;
+const CLOSED_ENDPOINT = { id: "closed", host: "127.0.0.1:9" } as const;
 const modelLimits = [
   { config: { id: "capped-model", name: "Capped model", contextWindow: 131_072, maxOutput: 16_384 }, expected: 16_384 },
   { config: { id: "wide-model", name: "Wide model", contextWindow: 131_072 }, expected: 16_384 },
@@ -410,6 +422,8 @@ interface Report {
   paymentRefusals?: { endpoint: string; error: string | null; cause: string | null }[];
   limitRefusals?: { endpoint: string; error: string | null; shown: string | null; cause: string | null }[];
   thinkingLimits: { model: string; limits: (number | null)[]; errors: (string | null)[] }[];
+  answeredFailures?: { endpoint: string; error: string | null; refusedRequest: boolean }[];
+  closedEndpoint?: { endpoint: string; error: string | null };
   error?: string;
 }
 
@@ -573,6 +587,12 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
         ...(limited.waits ? { "retry-after": String(limited.waits.seconds), "x-should-retry": "false" } : {}),
       });
       response.end(limited.plainText ? limited.message : JSON.stringify({ error: { message: limited.message } }));
+      return;
+    }
+    const failure = answeredFailures.find(({ id }) => path.startsWith(`${ANSWERED_PATH}${id}/`));
+    if (failure) {
+      response.writeHead(failure.status, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: { message: failure.message } }));
       return;
     }
     if (!path.startsWith(KEYED_PATH)) report.requests.push({ path, ...read });
@@ -1170,6 +1190,57 @@ try {
     `A refusal of another setting must keep its own text: ${otherSetting.error}`,
   );
   await stopClients([wordedClient]);
+
+  const failing = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () => [
+      ...answeredFailures.map(({ id }) => ({
+        ...endpoint,
+        id,
+        name: id,
+        baseUrl: `${origin}${ANSWERED_PATH}${id}/v1`,
+      })),
+      { ...endpoint, id: CLOSED_ENDPOINT.id, name: CLOSED_ENDPOINT.id, baseUrl: `http://${CLOSED_ENDPOINT.host}/v1` },
+    ],
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "provider-state"),
+  });
+  clients.push(failing);
+  const refusedThreads = new Set<string>();
+  failing.on("notification", ({ method, params }) => {
+    const threadId = getString(params, "threadId");
+    if (method === "error" && threadId && isRecord(params) && params.refusedRequest === true)
+      refusedThreads.add(threadId);
+  });
+  failing.start();
+  const failingTurn = async (id: string) => {
+    const failingThread = await startThread(failing, { cwd: workspace, model: `${id}/${AGENT_MODEL}` });
+    const { error } = await runTurn(failing, failingThread, { text: "Say one word.", timeoutMs: 180_000 });
+    return { endpoint: id, error, refusedRequest: refusedThreads.has(failingThread) };
+  };
+  [report.closedEndpoint, ...report.answeredFailures] = await Promise.all([
+    failingTurn(CLOSED_ENDPOINT.id),
+    ...answeredFailures.map(({ id }) => failingTurn(id)),
+  ]);
+  assert.deepEqual(
+    report.answeredFailures,
+    answeredFailures.map(({ id, message }) => ({
+      endpoint: id,
+      error: sourceText("error.provider.opencodeProviderFailed", { detail: message }),
+      refusedRequest: false,
+    })),
+    "An endpoint that answers with a network error of its upstream is not unreachable and does not refuse the chat (#35775).",
+  );
+  assert.ok(
+    report.closedEndpoint.error?.startsWith(
+      sourceText("error.provider.customEndpointRefused", {
+        provider: CLOSED_ENDPOINT.id,
+        host: CLOSED_ENDPOINT.host,
+        detail: "",
+      }),
+    ),
+    `A closed endpoint must keep its own text: ${report.closedEndpoint.error}`,
+  );
 
   const paid = requireProviderDriver("opencode").createClient(cli, 60_000, {
     apiKey: () => null,

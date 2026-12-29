@@ -1,5 +1,6 @@
 import {
   type AgentSummary,
+  type AgentTaskOutcome,
   agentProviderDescriptor,
   type ConversationMessage,
   isAgentAnswer,
@@ -13,6 +14,8 @@ import { type AgentClient, type AgentProvider, MissingPiSessionError, RequestTim
 import type { AgentStore } from "../agent-store";
 import { mergeConversationSnapshots } from "../conversation-snapshots";
 import { FIRST_RETENTION_PRUNE_CURSOR, type RetentionPruneCursor } from "../database/retention-pruner";
+import { withTransaction } from "../database/sqlite-transaction";
+import { turnStartedAt } from "../delivery-turn-start";
 import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
 import { LineTooLongError } from "../jsonl";
 import type { DeliveryContext, MailboxStore } from "../mailbox-store";
@@ -95,6 +98,7 @@ function firstDeliveryId(deliveryId: string, batchIds: ReadonlySet<string> | nul
 export interface BootRecoveryHooks {
   executionThreads(): Array<{ id: string; threadId: string; channelId?: string }>;
   taskThreads(): Array<{ id: string; threadId: string }>;
+  recoverTaskTurn(threadId: string, turnId: string, outcome: AgentTaskOutcome, startedAt: string | null): void;
   deliveryThreadId(deliveryId: string): string | null;
   recoverRoutineReport(deliveryId: string): Effect.Effect<void>;
   deliverySettled(deliveryId: string, terminal: "completed" | "failed" | "interrupted"): void;
@@ -393,7 +397,8 @@ export class BootRecovery {
       const ids = unconfirmedStarts.get(laneOf(delivery)) ?? new Set<string>();
       unconfirmedStarts.set(laneOf(delivery), ids.add(delivery.id));
     }
-    for (const { delivery } of unresolved) {
+    for (const context of unresolved) {
+      const { delivery } = context;
       if (lane !== undefined && !this.#inLane(delivery, lane)) continue;
       const goneProvider = this.#goneProviderOf(delivery);
       if (lostProvider !== undefined && goneProvider !== lostProvider) continue;
@@ -408,7 +413,7 @@ export class BootRecovery {
       yield* this.#recover(
         delivery,
         this.#laneOf(delivery),
-        this.#reconcileOrphanedDelivery(delivery, batchIds, goneProvider === null),
+        this.#reconcileOrphanedDelivery(context, batchIds, goneProvider === null),
       );
     }
   });
@@ -478,7 +483,7 @@ export class BootRecovery {
 
   readonly #reconcileOrphanedDelivery = Effect.fn("BootRecovery.reconcileOrphanedDelivery")(function* (
     this: BootRecovery,
-    delivery: UnresolvedDelivery,
+    { delivery, turnStarts, startingAt, shownAt }: DeliveryContext,
     batchIds: ReadonlySet<string> | null,
     mayContinue: boolean,
   ) {
@@ -762,13 +767,19 @@ export class BootRecovery {
               }
             : null;
         if (stoppedLine) changedMessages.push(stoppedLine);
-        const revision = this.#store.database.persistConversationChanges({
+        const revision = this.#persistRecoveredTurn({
           agentId: agent.id,
           threadId,
           activeTurnId,
           changedMessages,
           eventType: "turn.reconciled-after-restart",
-          detail: { turnId: delivery.turnId, status: terminal },
+          detail: {
+            turnId: this.#conversation.isTaskThread(threadId) ? target.turnId : delivery.turnId,
+            status: terminal,
+          },
+          pending: Boolean(continuation) || requeued.has(delivery.id),
+          startedAt:
+            turnStartedAt(turnStarts, target.turnId).turnStartedAt ?? startingAt ?? shownAt ?? delivery.createdAt,
         });
         if (restartLine) this.#restartNoticeThreads.add(threadId);
         const snapshot = structuredClone(this.#conversation.ensureSnapshot(agent.id, threadId));
@@ -799,6 +810,28 @@ export class BootRecovery {
     this.#unclosedChats.set(delivery.id, { delivery, lane, threadId: target?.threadId ?? null, close });
     yield* this.#closeChat(delivery.id);
   });
+
+  #persistRecoveredTurn(input: {
+    agentId: string;
+    threadId: string;
+    activeTurnId: string | null;
+    changedMessages: ConversationMessage[];
+    eventType: "turn.reconciled-after-restart" | "turn.interrupted-by-restart";
+    detail: { turnId: string | null; status?: AgentTaskOutcome };
+    pending: boolean;
+    startedAt?: string;
+  }): number {
+    const { pending, startedAt, ...changes } = input;
+    const { turnId, status = "interrupted" } = changes.detail;
+    const database = this.#store.database;
+    const save = () => database.persistConversationChanges(changes);
+    if (pending || !turnId || !this.#conversation.isTaskThread(changes.threadId)) return save();
+    return withTransaction(database.connection, () => {
+      const revision = save();
+      this.#hooks.recoverTaskTurn(changes.threadId, turnId, status, startedAt ?? null);
+      return revision;
+    });
+  }
 
   recoverPersistedTurns(): void {
     const deliveryTurnIds = new Set<string>();
@@ -839,13 +872,14 @@ export class BootRecovery {
             : [];
         });
       if (turnId === null && !changedMessages.length && !staleTurns.length) continue;
-      const revision = this.#store.database.persistConversationChanges({
+      const revision = this.#persistRecoveredTurn({
         agentId: agent.id,
         threadId: agent.threadId,
         activeTurnId: null,
         changedMessages,
         eventType: "turn.interrupted-by-restart",
         detail: { turnId },
+        pending: turnId !== null && deliveryTurnIds.has(turnId),
       });
       const snapshot = structuredClone(this.#conversation.ensureSnapshot(agent.id, agent.threadId));
       const changedById = new Map(changedMessages.map((message) => [message.id, message]));

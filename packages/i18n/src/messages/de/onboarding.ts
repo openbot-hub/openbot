@@ -122,6 +122,8 @@ export const messages = {
   "onboarding.server.label": "KI-Anbieter dieses Servers auswählen",
   "onboarding.server.hint": "Die Anmeldung bleibt auf diesem Server.",
   "onboarding.server.continue": "Weiter",
+  "onboarding.server.saveFailed": "OpenBot konnte den KI-Anbieter von {server} nicht speichern.",
+  "onboarding.server.saveFailedHint": "Wähle ihn unter Servereinstellungen → Anbieter.",
   "onboarding.chat.title": "Hallo, ich bin OpenBot.",
   "onboarding.chat.plan": "Zahlst du schon für eines davon?",
   "onboarding.chat.plans.free": "Nein, kostenlos starten",

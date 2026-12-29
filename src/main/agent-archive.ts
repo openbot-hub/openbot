@@ -13,11 +13,12 @@ import { fsPromisesWithoutAsarArchives } from "../backend/fs-without-asar-archiv
 import { isPathInside } from "../backend/path-containment";
 import { type ArchiveOperationError, archiveCall, archiveFailure, archiveResult, archiveSync } from "./archive-effects";
 import {
-  expandedTooLargeText,
   inspectArchive,
+  isSkippedSkillFile,
   isUnsafeArchivePath,
   quotedSkillMarkdown,
   MAX_BYTES as SKILL_MAX_BYTES,
+  skillLimitError,
 } from "./skill-package";
 
 const { mkdir, open, rm, stat, writeFile } = fsPromisesWithoutAsarArchives;
@@ -125,12 +126,20 @@ export const readEntriesEffect = Effect.fn("Archive.readEntries")(function* (
 
 export const MANIFEST_MAX_BYTES = 64 * 1024 * 1024;
 
+function skillEntriesLimit(files: ReadonlyArray<readonly [string, ArchiveEntry]>) {
+  return skillLimitError(
+    files.length,
+    files.reduce((total, [, entry]) => total + entry.size, 0),
+  );
+}
+
 export const readSkillEffect = Effect.fn("Archive.readSkill")(function* (
   archive: ArchiveFile,
-  files: ReadonlyArray<readonly [string, ArchiveEntry]>,
+  entries: ReadonlyArray<readonly [string, ArchiveEntry]>,
 ): Effect.fn.Return<{ files: Array<readonly [string, Uint8Array]>; slug: string }, ArchiveOperationError> {
-  if (files.reduce((total, [, entry]) => total + entry.size, 0) > SKILL_MAX_BYTES)
-    return yield* archiveFailure(new Error(expandedTooLargeText()));
+  const files = skillEntriesLimit(entries) ? entries.filter(([name]) => !isSkippedSkillFile(name)) : entries;
+  const limit = skillEntriesLimit(files);
+  if (limit) return yield* archiveFailure(limit);
   const data = yield* readEntriesEffect(
     archive,
     files.map(([, entry]) => entry.name),

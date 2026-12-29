@@ -57,6 +57,15 @@ internal enum class RecognizerModel { PARAKEET, QWEN3_ASR, WHISPER, ZIPFORMER, S
 internal class OfflineSpeechRecognizer(val directory: String, val model: RecognizerModel, threads: Int) {
   private val recognizer: OfflineRecognizer
 
+  var language = ""
+    set(value) {
+      if (field == value) return
+      field = value
+      if (model != RecognizerModel.WHISPER) return
+      recognizer.config.modelConfig.whisper.language = value
+      recognizer.setConfig(recognizer.config)
+    }
+
   init {
     val file = { name: String -> File(directory, name).absolutePath }
     val modelConfig = when (model) {
@@ -136,6 +145,7 @@ internal class OfflineSpeechRecognizer(val directory: String, val model: Recogni
     if (samples.isEmpty()) return ""
     val stream = recognizer.createStream()
     if (model == RecognizerModel.WHISPER) stream.setOption("max_tokens_per_second", "15")
+    if (model == RecognizerModel.QWEN3_ASR && language.isNotEmpty()) stream.setOption("language", language)
     return try {
       stream.acceptWaveform(samples, CAPTURE_SAMPLE_RATE)
       recognizer.decode(stream)
