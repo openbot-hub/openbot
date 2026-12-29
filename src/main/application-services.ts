@@ -179,6 +179,7 @@ import {
   routineResultNoticeEvent,
 } from "../backend/routine-results/routine-results";
 import type { ClosedPeriod } from "../backend/routine-store";
+import { SharedFolderGuard } from "../backend/shared-folder-guard";
 import { SidebarLayoutStore } from "../backend/sidebar-layout-store";
 import { firstSkillsOfEachFolder } from "../backend/skill-list-limit";
 import { StorageUsageScanner, StorageUsageService } from "../backend/storage-usage";
@@ -2047,6 +2048,8 @@ export async function createApplicationServices({
   );
   const hostAgentLimit = hostAgentLimitSetting(hostAgentLimitPreference, () => store.agentCount());
   performance.mark("openbot:services.pre-store");
+  const sharedFolderGuard = new SharedFolderGuard(store.sharedRoot);
+  sharedFolderGuard.start();
   const keptData = new KeptData(workspaceData, KEPT_WORKSPACE_FILES);
   dataFolderOpened(workspaceData);
   keptData.restore();
@@ -2068,6 +2071,7 @@ export async function createApplicationServices({
   const closeDatabase = () => {
     store.database.close();
     keptData.stop();
+    sharedFolderGuard.stop();
   };
   teardown.push(TEARDOWN_ORDER.database, "the database", closeDatabase, { afterAbandonedSteps: true });
   const managedSkills = managedSkillsAt(

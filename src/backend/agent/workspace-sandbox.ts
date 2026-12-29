@@ -7,6 +7,7 @@ import { Effect, Schema } from "effect";
 import { addedFolderAccess, addedFolderRealPath, onStalledFolder } from "../added-folder-state";
 import { isMissingFileError } from "../file-errors";
 import { folderRealPaths, insideFoldersOnDisk, isPathInside, resolveExisting } from "../path-containment";
+import { sharedPathNames } from "../shared-folder-guard";
 
 type SandboxedAgent = Pick<AgentSummary, "id" | "access" | "additionalFolders" | "provider" | "workspacePath">;
 
@@ -83,7 +84,7 @@ export function workspaceWritableRoots(
 }
 
 export function workspaceExcludedFolders(agent: Pick<AgentSummary, "access" | "excludedFolders">): string[] {
-  return workspaceAccessEnforced(agent) ? (agent.excludedFolders ?? []) : [];
+  return workspaceAccessEnforced(agent) ? [...new Set((agent.excludedFolders ?? []).flatMap(folderRealPaths))] : [];
 }
 
 export function confinedWritesAllowed(
@@ -94,12 +95,14 @@ export function confinedWritesAllowed(
   if (!workspaceAccessEnforced(agent) || paths.length === 0) return false;
   const roots = workspaceWritableRoots(agent, sharedRoot);
   const excluded = workspaceExcludedFolders(agent);
-  return paths.every(
-    (path) =>
+  return paths.every((path) => {
+    const names = sharedPathNames(sharedRoot, path);
+    return (
       isAbsolute(path) &&
-      roots.some((root) => isPathInside(root, path)) &&
-      !excluded.some((folder) => isPathInside(folder, path)),
-  );
+      roots.some((root) => names.some((name) => isPathInside(root, name))) &&
+      !excluded.some((folder) => names.some((name) => isPathInside(folder, name)))
+    );
+  });
 }
 
 export function confinedReadsAllowed(
