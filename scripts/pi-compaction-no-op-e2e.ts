@@ -222,17 +222,18 @@ async function compactByHand(agentId: string, previous: string | null): Promise<
 async function longTurnsAfterCompactions() {
   report.longTurns = {};
   const cases = [
-    { name: "Shrinks", sizeAfterCompaction: TOKENS_AFTER_REPLY, releases: false, compactions: 3, notices: 0 },
-    { name: "Shrinks-released", sizeAfterCompaction: TOKENS_AFTER_REPLY, releases: true, compactions: 3, notices: 0 },
-    { name: "Stays-full", sizeAfterCompaction: null, releases: false, compactions: 2, notices: 1 },
+    { name: "Shrinks", first: TOKENS_AFTER_REPLY, ends: LONG_TURN_ENDS, releases: false, compactions: 3, notices: 0 },
+    { name: "Released", first: TOKENS_AFTER_REPLY, ends: LONG_TURN_ENDS, releases: true, compactions: 3, notices: 0 },
+    { name: "Stays-full", first: null, ends: LONG_TURN_ENDS, releases: false, compactions: 2, notices: 1 },
+    { name: "Pi-compacts", first: FULL_TOKENS, ends: ["unknown"], releases: true, compactions: 0, notices: 0 },
   ];
-  for (const { name, sizeAfterCompaction, releases, compactions, notices } of cases) {
+  for (const { name, first, ends, releases, compactions, notices } of cases) {
     setContextTokens(TOKENS_AFTER_REPLY);
     const { id } = await createAgent(name);
     const compactsBefore = await logged("compact");
-    for (const endTokens of LONG_TURN_ENDS) {
+    for (const endTokens of ends) {
       if (releases) for (const client of clients) await runCauseEffect(client.releaseIdleThreads());
-      writeFileSync(join(root, "long-turn"), `${sizeAfterCompaction ?? endTokens},${endTokens}`);
+      writeFileSync(join(root, "long-turn"), `${first ?? endTokens},${endTokens}`);
       const prompts = await logged("prompt");
       await runCauseEffect(agents.sendMessage({ agentId: id, text: `Long turn to ${endTokens}.` }));
       await waitForProvider("the long turn to start", async () => (await logged("prompt")) > prompts);

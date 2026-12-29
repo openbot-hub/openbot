@@ -1707,12 +1707,11 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const stats = yield* thread.rpc
       .request({ type: "get_session_stats" }, 2_000)
       .pipe(Effect.orElseSucceed(() => null));
-    if (thread.turn !== turn || turn.finishing) return;
     const measured = Option.exists(
       decodePiContextUsage(getRecord(stats, "contextUsage")),
       (usage) => !exceedsWindow(usage),
     );
-    if (measured) this.#notifyContextUsage(thread, stats);
+    if (measured && thread.turn === turn && !turn.finishing) this.#notifyContextUsage(thread, stats);
     else thread.compactedSizeUnread = true;
   });
 

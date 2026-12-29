@@ -8,10 +8,12 @@ if (process.argv.includes("--version")) {
 }
 
 const CONTEXT_WINDOW = 1_000_000;
+const UNREAD_SIZE_WAIT_MS = 1_500;
 const fakeDir = process.env.FAKE_DIR ?? process.cwd();
 const resumedSession = process.argv.includes("--session") ? process.argv[process.argv.indexOf("--session") + 1] : null;
 let sessionFile = resumedSession ?? join(fakeDir, `pi-${process.pid}.jsonl`);
 let compactedSinceLastPrompt = false;
+let endLongTurn: (() => void) | null = null;
 
 function contextTokens(): number | null {
   const saved = readFileSync(join(fakeDir, "context-tokens"), "utf8");
@@ -28,10 +30,12 @@ function runLongTurn(): void {
     });
   };
   endMessage([{ type: "toolCall", id: "step", name: "read", arguments: {} }], "toolUse", first);
-  setTimeout(() => {
+  endLongTurn = () => {
+    endLongTurn = null;
     endMessage([{ type: "text", text: "done" }], "stop", last);
     write({ type: "agent_settled" });
-  }, 300);
+  };
+  setTimeout(() => endLongTurn?.(), UNREAD_SIZE_WAIT_MS);
 }
 
 const handlers: Record<string, (command: RpcRecord) => void> = {
@@ -40,11 +44,13 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
     sessionFile = String(command.sessionPath);
     answer(command, { cancelled: false });
   },
-  get_session_stats: (command) =>
+  get_session_stats: (command) => {
     answer(command, {
       tokens: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
       contextUsage: { tokens: contextTokens(), contextWindow: CONTEXT_WINDOW },
-    }),
+    });
+    endLongTurn?.();
+  },
   prompt: (command) => {
     log({ event: "prompt" });
     compactedSinceLastPrompt = false;
