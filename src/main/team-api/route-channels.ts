@@ -57,7 +57,7 @@ import {
 } from "../ipc/agent-inputs";
 import type { ChannelSettingsMethod, TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
-import { peerInstructions } from "./peer-instructions";
+import { peerInstructions, sendsBackCutInstructions } from "./peer-instructions";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import {
   messageTextCut,
@@ -531,8 +531,7 @@ function keepLongInstructions(
 ): ChannelCommand {
   if (!channels.store.exists(input.channelId)) return input;
   const stored = channels.store.get(input.channelId).instructions;
-  if (stored.length <= INPUT_LIMITS.agentDescription || input.draft.instructions !== peerInstructions(stored))
-    return input;
+  if (!sendsBackCutInstructions(input.draft.instructions, stored)) return input;
   return { ...input, draft: { ...input.draft, instructions: stored } };
 }
 
