@@ -16,7 +16,6 @@ import {
   WHISPER_TURBO_MODEL_FILES,
   ZIPFORMER_THAI_MODEL_FILES,
 } from "@openbot/contracts/speech-models";
-import { TINYASR_PARA_FILE } from "@openbot/contracts/tinyasr-models";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Exit, Fiber, Result, Schema, Scope, Stream } from "effect";
@@ -140,8 +139,7 @@ const VOICE_MODEL_FILES: Record<DownloadedModelId, readonly VoiceModelFile[]> = 
   "supertonic-3": SUPERTONIC_MODEL_FILES,
 };
 
-export function hasVoiceModelFiles(modelId: LocalVoiceModelId | LocalSpeechModelId, directory: string): boolean {
-  if (modelId === "tinyasr") return existsSync(join(directory, TINYASR_PARA_FILE.unpackedName));
+export function hasVoiceModelFiles(modelId: DownloadedModelId, directory: string): boolean {
   return VOICE_MODEL_FILES[modelId].every((file) => existsSync(join(directory, file.name)));
 }
 

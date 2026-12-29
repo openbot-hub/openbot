@@ -274,23 +274,33 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     let cloud: VoiceCloudStream | undefined;
     try {
       const voice = conversationRuntime(deps.props).voice;
+      let settings: VoiceSettingsState | undefined;
       let livePreview = true;
       let onePassSamples = 0;
       let streamed = false;
+      const applyVoiceRoute = (loadedSettings: VoiceSettingsState, server: VoiceServerSettings | null) => {
+        const model = VOICE_MODELS.find((candidate) => candidate.id === loadedSettings.modelId);
+        const own = server?.routes.dictation === true;
+        livePreview = !own && (model?.livePreview ?? true);
+        onePassSamples = own ? 0 : (model?.onePassSeconds ?? 0) * VOICE_AUDIO_LIMITS.sampleRate;
+        usesDefaultParakeet = usesUnsavedDefaultModel(loadedSettings, server);
+        streamed = !own && model?.kind === "cloud" && model.provider === "elevenlabs";
+        return { model, own };
+      };
+      const prepare = voice.prepareModel();
       const [, modelStatus] = await Promise.all([
-        Promise.all([voice.getSettings(), voice.getServer()]).then(([settings, server]) => {
-          preparingModelId = settings.modelId;
-          const model = VOICE_MODELS.find((candidate) => candidate.id === settings.modelId);
-          const own = server?.routes.dictation === true;
-          livePreview = !own && (model?.livePreview ?? true);
-          onePassSamples = (model?.onePassSeconds ?? 0) * VOICE_AUDIO_LIMITS.sampleRate;
-          usesDefaultParakeet = usesUnsavedDefaultModel(settings, server);
-          streamed = !own && model?.kind === "cloud" && model.provider === "elevenlabs";
+        Promise.all([voice.getSettings(), voice.getServer()]).then(([loadedSettings, server]) => {
+          settings = loadedSettings;
+          preparingModelId = loadedSettings.modelId;
+          const { model, own } = applyVoiceRoute(loadedSettings, server);
           if (!own && model?.kind === "local") showRunningDownload(voice, generation);
         }),
-        voice.prepareModel(),
+        prepare,
       ]);
       if (resources.voiceDisposed || resources.voiceRequestGeneration !== generation) return;
+      const currentServer = await voice.getServer();
+      if (resources.voiceDisposed || resources.voiceRequestGeneration !== generation) return;
+      if (settings) applyVoiceRoute(settings, currentServer);
       deps.setVoiceLivePreview?.(livePreview);
       if (modelStatus.phase !== "ready") {
         deps.setVoicePhase("idle");
@@ -343,8 +353,14 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         if (livePreview && rested && recorder.state === "recording" && !resources.voiceLiveRequest) {
           const request = cloud
             ? streamNewAudio(recorder, cloud)
-            : refreshLiveTranscript(recorder, destination, segments).then((audioLeft) => {
-                if (audioLeft) return;
+            : refreshLiveTranscript(recorder, destination, segments).then((outcome) => {
+                if (outcome === "stop-preview") {
+                  livePreview = false;
+                  segments.onePassSamples = 0;
+                  deps.setVoiceLivePreview?.(false);
+                  return;
+                }
+                if (outcome === "more-audio") return;
                 const finishedAt = performance.now();
                 nextLiveTranscriptAt = finishedAt + (finishedAt - startedAt) * LIVE_TRANSCRIPT_REST_FACTOR;
               });
@@ -554,13 +570,14 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     recorder: MediaRecorder,
     destination: Omit<VoiceLiveTranscript, "text">,
     segments: LiveSegments,
-  ): Promise<boolean> {
+  ): Promise<"more-audio" | "rest" | "stop-preview"> {
+    const voice = conversationRuntime(deps.props).voice;
     try {
       const samples = await recordingToSamples(new Blob(resources.voiceChunks, { type: recorder.mimeType }));
       const end = liveSegmentEnd(samples, segments.samples);
       const audio = samplesToWav(samples.subarray(segments.samples, end ?? samples.length));
       const context = transcriptionContextFor(deps.props);
-      const result = await conversationRuntime(deps.props).voice.transcribe({
+      const result = await voice.transcribe({
         audio,
         ...(context ? { context } : {}),
       });
@@ -574,9 +591,12 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       if (end === null || steadyText.length > segments.shownText.length) segments.shownText = steadyText;
       if (resources.voiceRecorder === recorder && !resources.voiceDisposed)
         deps.setVoiceLiveTranscript({ ...destination, text: segments.shownText });
-      return end !== null;
+      const server = await voice.getServer().catch(() => null);
+      if (server?.routes.dictation === true) return "stop-preview";
+      return end !== null ? "more-audio" : "rest";
     } catch {
-      return false;
+      const server = await voice.getServer().catch(() => null);
+      return server?.routes.dictation === true ? "stop-preview" : "rest";
     }
   }
 
@@ -649,7 +669,13 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         const context = transcriptionContextFor(deps.props);
         const rest = await voice.transcribe({ audio, ...(context ? { context } : {}) });
         const joinedText = joinTranscriptText(segments.text, rest.text.trim());
-        result = { text: await onePassText(voice, samples, segments, joinedText, context) };
+        const server = await voice.getServer().catch(() => null);
+        result = {
+          text:
+            server?.routes.dictation === true
+              ? joinedText
+              : await onePassText(voice, samples, segments, joinedText, context),
+        };
       }
       if (!result.text.trim()) {
         if (retryable) retryable = { ...retryable, otherLanguage: await otherLanguageOffer(retryable) };

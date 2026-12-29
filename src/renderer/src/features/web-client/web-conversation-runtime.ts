@@ -429,9 +429,9 @@ export function createWebConversationRuntime(
     const canUseHost = Boolean(adminRequest && hasCapability(VOICE_TRANSCRIPTION_CAPABILITY));
     const canUseLocal = webTinyAsrSupported();
     if (!canUseHost && !canUseLocal) return undefined;
-    cachedDictation ??= webDictationPort({
-      hostRequest: () => (adminRequest && hasCapability(VOICE_TRANSCRIPTION_CAPABILITY) ? adminRequest() : undefined),
-    });
+    cachedDictation ??= webDictationPort(() =>
+      adminRequest && hasCapability(VOICE_TRANSCRIPTION_CAPABILITY) ? adminRequest() : undefined,
+    );
     return cachedDictation;
   };
   const emit = (event: AttachmentImportEvent) => {

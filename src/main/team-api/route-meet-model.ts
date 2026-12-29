@@ -1,4 +1,4 @@
-import { type MeetModelId, type MeetModelSettings, parseMeetModelRequest } from "@openbot/contracts/ipc";
+import { DEFAULT_MEET_MODEL_ID, type MeetModelSettings, parseMeetModelRequest } from "@openbot/contracts/ipc";
 import {
   AGENT_MEET_MODEL_CAPABILITY,
   AGENT_MEET_TINYASR_CAPABILITY,
@@ -11,11 +11,9 @@ import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { readJson, requireAdmin, validInput } from "./request-helpers";
 
-const LEGACY_FALLBACK_MEET_MODEL: MeetModelId = "parakeet-tdt-0.6b-v3";
-
 function withoutTinyAsr(settings: MeetModelSettings): MeetModelSettings {
   const available = settings.available.filter((modelId) => modelId !== "tinyasr");
-  const fallback = available[0] ?? LEGACY_FALLBACK_MEET_MODEL;
+  const fallback = available[0] ?? DEFAULT_MEET_MODEL_ID;
   return {
     ...settings,
     modelId: settings.modelId === "tinyasr" ? fallback : settings.modelId,

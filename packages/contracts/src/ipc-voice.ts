@@ -83,6 +83,7 @@ export type CloudVoiceModelId = typeof ELEVENLABS_VOICE_MODEL_ID | GroqVoiceMode
 export const VOICE_MODEL_IDS = [...LOCAL_VOICE_MODEL_IDS, ELEVENLABS_VOICE_MODEL_ID, ...GROQ_VOICE_MODEL_IDS] as const;
 export type VoiceModelId = (typeof VOICE_MODEL_IDS)[number];
 export const DEFAULT_VOICE_MODEL_ID: VoiceModelId = "tinyasr";
+export const DEFAULT_MEET_MODEL_ID: VoiceModelId = "parakeet-tdt-0.6b-v3";
 
 interface VoiceModelCapabilities {
   name: string;

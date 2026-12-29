@@ -31,6 +31,19 @@ export const VOICE_MODEL_DIRECTORIES: Record<LocalVoiceModelId, string> = {
 
 export const PCM_FROM_JSON = `data:text/javascript,process.prependListener("message",(m)=>{if(m&&typeof m==="object"&&Array.isArray(m.pcm))m.pcm=Uint8Array.from(m.pcm)});`;
 
+export function bundleVoiceTranscriptionHost(directory: string): string {
+  const outfile = join(directory, "voice-transcription-host.cjs");
+  execFileSync(process.execPath, [
+    "build",
+    resolve("src/main/voice-transcription-host.ts"),
+    "--target=node",
+    "--format=cjs",
+    "--external=electron",
+    `--outfile=${outfile}`,
+  ]);
+  return outfile;
+}
+
 export async function spokenPcm(text: string, voice: string, directory: string): Promise<Uint8Array> {
   const path = join(directory, "spoken.wav");
   execFileSync("say", ["-v", voice, "-o", path, "--data-format=LEI16@16000", "--channels=1", text]);

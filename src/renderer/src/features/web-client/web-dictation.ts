@@ -17,7 +17,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { bytesToBase64 } from "@openbot/team-client/base64";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import { currentText } from "@openbot/ui/text";
-import { createWebTinyAsrClient, type WebTinyAsrClient, webTinyAsrSupported } from "./web-tinyasr";
+import { createWebTinyAsrClient, webTinyAsrSupported } from "./web-tinyasr";
 
 const HOST_DICTATES: VoiceServerSettings = {
   address: "",
@@ -56,17 +56,8 @@ function localizedLocalFailure(error: unknown, kind: "download" | "transcribe"):
   return t("error.voice.downloadFailed");
 }
 
-export interface WebDictationPortOptions {
-  hostRequest?: (() => TeamApiRequest | undefined) | undefined;
-  localClient?: WebTinyAsrClient | null | undefined;
-}
-
-export function webDictationPort(requestOrOptions?: (() => TeamApiRequest | undefined) | WebDictationPortOptions) {
-  const options: WebDictationPortOptions =
-    typeof requestOrOptions === "function" ? { hostRequest: requestOrOptions } : (requestOrOptions ?? {});
-  const hostRequest = options.hostRequest;
-  const localClient =
-    options.localClient !== undefined ? options.localClient : webTinyAsrSupported() ? createWebTinyAsrClient() : null;
+export function webDictationPort(hostRequest?: () => TeamApiRequest | undefined) {
+  const localClient = webTinyAsrSupported() ? createWebTinyAsrClient() : null;
   let localFailed = false;
   const listeners = new Set<(status: VoiceModelStatus) => void>();
 
@@ -107,6 +98,7 @@ export function webDictationPort(requestOrOptions?: (() => TeamApiRequest | unde
       return () => listeners.delete(listener);
     },
     async prepareModel(): Promise<VoiceModelStatus> {
+      localFailed = false;
       const languages = browserLanguages();
       if (!shouldUseLocal(languages) || !localClient) return READY_STATUS;
       try {

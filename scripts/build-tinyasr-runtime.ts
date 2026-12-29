@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 
@@ -185,30 +185,49 @@ export async function buildTinyAsrSharedLibrary(outputPath: string, root = proce
     if (head !== lock.commit) throw new Error(`Expected TinyASR commit ${lock.commit}, found ${head}.`);
     const licenseHash = sha256Buffer(await readFile(join(repoDir, "LICENSE")));
     if (licenseHash !== lock.licenseSha256) throw new Error("TinyASR LICENSE SHA-256 mismatch.");
+    const cargoTomlPath = join(repoDir, "Cargo.toml");
+    const cargoToml = await readFile(cargoTomlPath, "utf8");
+    const patchedToml = cargoToml.replace(/crate-type\s*=\s*\[[^\]]*\]/u, 'crate-type = ["cdylib"]');
+    if (patchedToml === cargoToml) throw new Error("Could not find crate-type in TinyASR Cargo.toml.");
+    await writeFile(cargoTomlPath, patchedToml);
     const targetDir = join(workRoot, "cargo-target");
-    execFileSync(
+    const stdout = execFileSync(
       "cargo",
-      ["rustc", "--release", "--features", "c-api", "--lib", "--target-dir", targetDir, "--", "--crate-type", "cdylib"],
+      [
+        "build",
+        "--release",
+        "--features",
+        "c-api",
+        "--lib",
+        "--message-format=json-render-diagnostics",
+        "--target-dir",
+        targetDir,
+      ],
       {
         cwd: repoDir,
-        stdio: "inherit",
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "inherit"],
       },
     );
     const extension = libraryExtension(process.platform);
-    const searchDirs = [join(targetDir, "release", "deps"), join(targetDir, "release")].filter((dir) =>
-      existsSync(dir),
-    );
     let builtPath: string | undefined;
-    for (const dir of searchDirs) {
-      const match = (await readdir(dir)).find(
-        (entry) =>
-          (entry.startsWith("libtinyasr") || entry.startsWith("tinyasr")) &&
-          entry.endsWith(extension) &&
-          !entry.endsWith(".d"),
-      );
-      if (match) {
-        builtPath = join(dir, match);
-        break;
+    for (const line of stdout.split("\n")) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("{")) continue;
+      const event = JSON.parse(trimmed);
+      if (
+        typeof event === "object" &&
+        event !== null &&
+        "reason" in event &&
+        event.reason === "compiler-artifact" &&
+        "filenames" in event &&
+        Array.isArray(event.filenames)
+      ) {
+        for (const candidate of event.filenames) {
+          if (typeof candidate === "string" && candidate.endsWith(extension) && existsSync(candidate)) {
+            builtPath = candidate;
+          }
+        }
       }
     }
     if (!builtPath) throw new Error(`Unable to find built TinyASR shared library (${extension}) in ${targetDir}.`);

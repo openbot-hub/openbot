@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import {
-  DEFAULT_VOICE_MODEL_ID,
+  DEFAULT_MEET_MODEL_ID,
   decodeMeetModelSettings,
   ELEVENLABS_VOICE_MODEL_ID,
   GROQ_VOICE_MODEL_IDS,
@@ -149,8 +149,8 @@ export async function checkMeetSpeech(root: string) {
   const options = () => Effect.runPromise(models.available());
   try {
     await runCauseEffect(models.load());
-    assert.equal(models.defaultModel(), DEFAULT_VOICE_MODEL_ID);
-    assert.deepEqual((await options()).available, [DEFAULT_VOICE_MODEL_ID]);
+    assert.equal(models.defaultModel(), DEFAULT_MEET_MODEL_ID);
+    assert.deepEqual((await options()).available, [DEFAULT_MEET_MODEL_ID]);
     assert.throws(() => parseMeetModelRequest({ modelId: "whisper-turbo" }));
     assert.throws(() => parseMeetModelRequest({ callId: null, modelId: null }));
     assert.throws(() => parseMeetModelRequest({ callId: "", modelId: "whisper-turbo" }));
@@ -160,7 +160,7 @@ export async function checkMeetSpeech(root: string) {
     await assert.rejects(request(ELEVENLABS_VOICE_MODEL_ID));
     await assert.rejects(request(GROQ_VOICE_MODEL_IDS[0]));
     await runCauseEffect(voice.setApiKey("groq", crypto.randomUUID()));
-    assert.deepEqual((await options()).available, [DEFAULT_VOICE_MODEL_ID, ...GROQ_VOICE_MODEL_IDS]);
+    assert.deepEqual((await options()).available, [DEFAULT_MEET_MODEL_ID, ...GROQ_VOICE_MODEL_IDS]);
     await runCauseEffect(voice.setApiKey("elevenlabs", crypto.randomUUID()));
     unclear = true;
     assert.equal(await request(models.defaultModel()), "");
@@ -181,7 +181,7 @@ export async function checkMeetSpeech(root: string) {
     assert.deepEqual(uploads, ["whisper-large-v3-turbo", "whisper-large-v3"]);
     await runCauseEffect(voice.setApiKey("groq", null));
     await assert.rejects(request(GROQ_VOICE_MODEL_IDS[1]));
-    assert.deepEqual((await options()).available, [DEFAULT_VOICE_MODEL_ID, ELEVENLABS_VOICE_MODEL_ID]);
+    assert.deepEqual((await options()).available, [DEFAULT_MEET_MODEL_ID, ELEVENLABS_VOICE_MODEL_ID]);
     const setup = (address: string) =>
       runCauseEffect(
         server.set({
@@ -201,7 +201,7 @@ export async function checkMeetSpeech(root: string) {
     assert(configured);
     const initial = decodeMeetModelSettings({
       ...(await options()),
-      defaultModelId: DEFAULT_VOICE_MODEL_ID,
+      defaultModelId: DEFAULT_MEET_MODEL_ID,
       modelId: configured.id,
     });
     assert.equal(meetModelChoices(initial).at(-1)?.name, "voice-model");

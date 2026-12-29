@@ -7,7 +7,7 @@ import {
   AUTOMATIC_VOICE_LANGUAGE,
   type CloudVoiceModelId,
   type CloudVoiceModelInfo,
-  DEFAULT_VOICE_MODEL_ID,
+  DEFAULT_MEET_MODEL_ID,
   type DictationKeyProvider,
   ELEVENLABS_VOICE_MODEL_ID,
   type GroqVoiceModelId,
@@ -335,7 +335,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
             return yield* new VoiceOperationError({
               cause: new Error(sourceText("error.voice.transcriptionFailed")),
             });
-          const modelStatus = yield* meetModel && modelId !== DEFAULT_VOICE_MODEL_ID
+          const modelStatus = yield* meetModel && modelId !== DEFAULT_MEET_MODEL_ID
             ? this.#status(modelId)
             : this.downloadModel(modelId, language);
           if (modelStatus.phase !== "ready")

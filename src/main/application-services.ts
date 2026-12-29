@@ -45,8 +45,9 @@ import {
   isManagedToolRuntime,
   isUpdateBusyPhase,
   LOCAL_SERVER_ID,
-  type LocalVoiceModelId,
   latestTurnAnswer,
+  multilingualVoiceModelId,
+  PARAKEET_TDT_LANGUAGES,
   type ProviderRuntimeSnapshot,
   type SidebarPin,
   type SpeechModelStatus,
@@ -55,6 +56,8 @@ import {
   type VoiceModelStatus,
   type VoiceServerSettings,
   type VoiceStreamTranscript,
+  WHISPER_LANGUAGE_ALIASES,
+  WHISPER_LANGUAGES,
   withoutWorkflowBuilder,
 } from "@openbot/contracts/ipc";
 import { decodeRecord, requiredString } from "@openbot/contracts/ipc-decoding";
@@ -6222,24 +6225,31 @@ export async function createApplicationServices({
   const tinyAsrDirectory = voiceModelDirectory(TINYASR_MODEL_DIRECTORY);
   const whisperTurboDirectory = voiceModelDirectory(WHISPER_TURBO_MODEL_DIRECTORY);
   const qwen3AsrDirectory = voiceModelDirectory(QWEN3_ASR_MODEL_DIRECTORY);
-  const existingDownloadedModel: LocalVoiceModelId | null = hasVoiceModelFiles(
-    "parakeet-tdt-0.6b-v3",
-    parakeetDirectory,
-  )
-    ? "parakeet-tdt-0.6b-v3"
-    : hasVoiceModelFiles("qwen3-asr-0.6b", qwen3AsrDirectory)
-      ? "qwen3-asr-0.6b"
-      : hasVoiceModelFiles("whisper-turbo", whisperTurboDirectory)
-        ? "whisper-turbo"
-        : null;
+  const parakeetDownloaded = hasVoiceModelFiles("parakeet-tdt-0.6b-v3", parakeetDirectory);
+  const qwen3Downloaded = hasVoiceModelFiles("qwen3-asr-0.6b", qwen3AsrDirectory);
+  const whisperTurboDownloaded = hasVoiceModelFiles("whisper-turbo", whisperTurboDirectory);
   const voiceLocale = () => {
     const chosen = language.preference.language;
     return chosen === DEFAULT_APP_LANGUAGE ? app.getLocale() : chosen;
   };
   const voicePreferences = new VoicePreferenceStore(join(app.getPath("userData"), "voice-preference.json"), () => {
-    const defaults = defaultVoiceSettings(voiceLocale());
-    if (defaults.modelId === "tinyasr" && existingDownloadedModel)
-      return { ...defaults, modelId: existingDownloadedModel };
+    const locale = voiceLocale();
+    const defaults = defaultVoiceSettings(locale);
+    const code = locale.toLowerCase().split(/[-_]/u)[0] ?? "";
+    const localeLanguage = WHISPER_LANGUAGE_ALIASES[code] ?? code;
+    if (defaults.modelId === "tinyasr") {
+      if (
+        parakeetDownloaded &&
+        (!WHISPER_LANGUAGES.some((item) => item === localeLanguage) ||
+          PARAKEET_TDT_LANGUAGES.some((item) => item === localeLanguage))
+      )
+        return { ...defaults, modelId: "parakeet-tdt-0.6b-v3" };
+      if (multilingualVoiceModelId([localeLanguage]) === "qwen3-asr-0.6b" && qwen3Downloaded)
+        return { ...defaults, modelId: "qwen3-asr-0.6b" };
+      if (whisperTurboDownloaded) return { ...defaults, modelId: "whisper-turbo" };
+    } else if (defaults.modelId === "qwen3-asr-0.6b" && whisperTurboDownloaded && !qwen3Downloaded) {
+      return { ...defaults, modelId: "whisper-turbo" };
+    }
     return defaults;
   });
   const voiceApiKeys = new VoiceApiKeyStore({
