@@ -66,6 +66,13 @@ The patch also sets `prefersEdgeAttachedInCompactHeight` on iPhone form sheets t
 landscape. This keeps the browser tabs and help sheets attached to the bottom when the phone
 turns sideways. Remove this part when the native stack exposes this UIKit option.
 
+expo-widgets 58.0.32 is patched in `patches/expo-widgets@58.0.32.patch` so a Live Activity layout can
+return `narrowCompactLeading` and `narrowCompactTrailing`. iOS 27 shows them in place of the compact
+sections when the Dynamic Island is narrow (`isDynamicIslandLimitedInWidth`), such as the vertical
+island of iPhone Duo. iOS centers a compact section together with its padding there, so padding on
+one side moves the content away from the center. Only the view of a section can read this value, so
+the layout returns both versions. Remove this part when expo-widgets gives the value to the layout.
+
 If a row or pinned avatar is tapped during the native return transition, the app retains that
 tap until the list is focused and `transitionEnd` fires. It then invokes the original Link
 handler once, without a fixed delay.
