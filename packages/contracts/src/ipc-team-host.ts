@@ -2,7 +2,6 @@ import type { BillingPlanId } from "./billing";
 import type { CustomServerPlan } from "./custom-server-plans";
 import { type AvatarColor, isAvatarColor } from "./ipc-agent-identity";
 import type { AvatarImageInput } from "./ipc-agents";
-import type { IceServer } from "./signal-protocol/messages";
 import type { ClientBrowserCommandEvent } from "./team-protocol/client-browser-v1";
 import type { ClientComputerEvent } from "./team-protocol/client-computer-v1";
 import type { GeminiLiveVoiceEvent } from "./team-protocol/gemini-live-voice-v1";
@@ -11,6 +10,7 @@ import type { HostRestartEvent, HostRestartState } from "./team-protocol/host-up
 import type { LiveVoiceEvent } from "./team-protocol/live-voice-v1";
 import type { MachineAlertEvent } from "./team-protocol/machine-resources-v1";
 import type { RemoteChatContentEvent } from "./team-protocol/remote-chat-content-v1";
+import type { SpokenReplyEvent } from "./team-protocol/spoken-reply-v1";
 
 export type { HostAppearanceEvent, ServerAppearance, ServerAppearanceShape } from "./team-protocol/host-appearance-v1";
 
@@ -89,10 +89,12 @@ export interface ServerSummary {
   logoUrl: string | null;
   appearance?: ServerAppearance | null;
   role: TeamRole | null;
+  memberId?: string;
   username?: string;
   active: boolean;
   memberLimit?: number;
   licenseRaisesMemberLimit?: boolean;
+  planRaisesMemberLimit?: boolean;
   hosted?: boolean;
   restartAvailable?: boolean;
   storageGb?: number;
@@ -174,6 +176,7 @@ export interface HostStatus {
   remoteDesktopActiveSessions: number;
   remoteDesktopMaxSessions: number;
   message: string | null;
+  formerMemberIds?: string[];
 }
 
 export interface ConfigureHostInput {
@@ -320,6 +323,7 @@ export type TeamRealtimeEvent =
   | RemoteChatContentEvent
   | LiveVoiceEvent
   | GeminiLiveVoiceEvent
+  | SpokenReplyEvent
   | MachineAlertEvent
   | ClientBrowserCommandEvent
   | ClientComputerEvent;
@@ -407,13 +411,7 @@ function isTimestamp(value: unknown): value is string {
 }
 
 function isHttpUrl(value: unknown, limit: number): value is string {
-  if (!isLimitedString(value, limit)) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:";
-  } catch {
-    return false;
-  }
+  return isLimitedString(value, limit) && parseHttpUrl(value) !== null;
 }
 
 function isLimitedString(value: unknown, limit: number): value is string {
@@ -479,8 +477,6 @@ export interface RemoteDesktopDisplay {
   primary: boolean;
 }
 
-export type RemoteDesktopIceServer = IceServer;
-
 export interface RemoteDesktopCapabilities {
   ready: boolean;
   platform: "darwin" | "win32" | "linux";
@@ -516,10 +512,36 @@ export interface RemoteControlPolicy {
   askOnHost: boolean;
 }
 
+export interface RemoteControlPolicySettings extends RemoteControlPolicy {
+  askAvailable: boolean;
+}
+
 export const DEFAULT_REMOTE_CONTROL_POLICY: RemoteControlPolicy = { access: "members", askOnHost: false };
 
 export function isRemoteControlAccess(value: unknown): value is RemoteControlAccess {
   return isOneOf(REMOTE_CONTROL_ACCESS_LEVELS, value);
+}
+
+export function decodeRemoteControlPolicySettings(value: unknown): RemoteControlPolicySettings {
+  if (
+    !isDynamicRecord(value) ||
+    !isRemoteControlAccess(value.access) ||
+    !isBoolean(value.askOnHost) ||
+    !isBoolean(value.askAvailable)
+  )
+    throw new Error("Invalid remote control policy.");
+  return { access: value.access, askOnHost: value.askOnHost, askAvailable: value.askAvailable };
+}
+
+export function remoteControlAskRefused(current: RemoteControlPolicySettings, next: RemoteControlPolicy): boolean {
+  return next.askOnHost && !current.askOnHost && !current.askAvailable;
+}
+
+export function remoteControlAskLockedRemotely(
+  current: RemoteControlPolicySettings,
+  next: RemoteControlPolicy,
+): boolean {
+  return current.askOnHost && current.askAvailable && !next.askOnHost;
 }
 
 export function remoteControlAllowsRole(access: RemoteControlAccess, role: TeamRole): boolean {
@@ -556,4 +578,4 @@ export interface RemoteDesktopSelectDisplayInput {
 }
 
 import { INPUT_LIMITS } from "./input-limits";
-import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString, parseHttpUrl } from "./runtime-values";

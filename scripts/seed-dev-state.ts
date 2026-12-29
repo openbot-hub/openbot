@@ -19,7 +19,12 @@ import type {
   ConversationMessage,
   Routine,
 } from "@openbot/contracts/ipc";
-import { channelRoutingConversationEventItemType } from "@openbot/contracts/ipc";
+import {
+  channelRoutingConversationEventItemType,
+  routineCardMessageId,
+  routineReportMessageId,
+  routineRunConversationEventItemType,
+} from "@openbot/contracts/ipc";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { strToU8, zipSync } from "fflate";
 import { z } from "zod";
@@ -41,8 +46,9 @@ import { ProviderRuntimeManager, providerRuntimeRoot } from "../src/main/provide
 import { writeSetupState } from "../src/main/setup-store";
 import { TeamStore } from "../src/main/team-store";
 import { resolveDevelopmentAppDataRoot } from "./development-state-paths";
+import { pathExists } from "./path-exists";
 import { readScriptArguments } from "./script-arguments";
-import { NO_SCALE, parseSeedScale, type SeedScale, seedScale } from "./seed-dev-scale";
+import { NO_SCALE, parseSeedScale, SCALED_RUN_HISTORY, type SeedScale, seedScale } from "./seed-dev-scale";
 
 export const DEVELOPMENT_SEED_MANIFEST_FILE = "openbot-dev-seed-v1.json";
 
@@ -142,17 +148,12 @@ function previewXlsx(): Uint8Array {
   });
 }
 
-interface DevelopmentSeedManifest {
-  version: 1;
-  createdAt: string;
-  transferDirectories: string[];
-}
-
 const developmentSeedManifestSchema = z.object({
   version: z.literal(1),
   createdAt: z.string(),
   transferDirectories: z.array(z.string()),
 });
+type DevelopmentSeedManifest = z.infer<typeof developmentSeedManifestSchema>;
 
 export interface DevelopmentSeedOptions {
   appDataRoot?: string;
@@ -167,6 +168,7 @@ export interface DevelopmentSeedOptions {
 export interface DevelopmentSeedSummary {
   targetProfile: string;
   dryRun: boolean;
+  seeded: boolean;
   profileActive: boolean;
   agentModel: AgentModelId;
   agents: number;
@@ -174,7 +176,6 @@ export interface DevelopmentSeedSummary {
   attachments: number;
   teamMembers: number;
   activeInvites: number;
-  sessions: number;
   directThreads: number;
   queuedDeliveries: number;
   memories: number;
@@ -191,15 +192,14 @@ export interface DevelopmentSeedSummary {
 const SEED_SUMMARY = {
   agents: 4,
   conversations: 4,
-  attachments: 13,
+  attachments: 14,
   teamMembers: 2,
   activeInvites: 1,
-  sessions: 2,
   directThreads: 1,
   queuedDeliveries: 0,
   memories: 7,
-  routines: 6,
-  routineRuns: 3,
+  routines: 8,
+  routineRuns: 33,
   channels: 2,
   channelMessages: 12,
   channelTasks: 5,
@@ -254,6 +254,7 @@ export async function seedDevelopmentState(options: DevelopmentSeedOptions = {})
   const summary: DevelopmentSeedSummary = {
     targetProfile,
     dryRun: options.dryRun ?? false,
+    seeded: false,
     profileActive,
     agentModel: agentModel.model,
     ...SEED_SUMMARY,
@@ -262,6 +263,10 @@ export async function seedDevelopmentState(options: DevelopmentSeedOptions = {})
     attachments: SEED_SUMMARY.attachments + scale.attachments,
     channels: SEED_SUMMARY.channels + scale.channels,
     channelMessages: SEED_SUMMARY.channelMessages + scale.channels * scale.channelMessages,
+    routines: SEED_SUMMARY.routines + scale.agents * scale.routines,
+    routineRuns: SEED_SUMMARY.routineRuns + scale.agents * scale.routines * SCALED_RUN_HISTORY,
+    channelRoutines: SEED_SUMMARY.channelRoutines + scale.channels * scale.routines,
+    channelRoutineRuns: SEED_SUMMARY.channelRoutineRuns + scale.channels * scale.routines * SCALED_RUN_HISTORY,
   };
   if (options.dryRun) return summary;
   if (options.ifMissing && (await pathExists(targetProfile))) return summary;
@@ -287,14 +292,11 @@ export async function seedDevelopmentState(options: DevelopmentSeedOptions = {})
     throw error;
   }
 
-  return summary;
+  return { ...summary, seeded: true };
 }
 
-export async function isDevelopmentProfileActive(
-  profilePath: string,
-  platform: NodeJS.Platform = process.platform,
-): Promise<boolean> {
-  if (platform === "win32") {
+export async function isDevelopmentProfileActive(profilePath: string): Promise<boolean> {
+  if (process.platform === "win32") {
     try {
       await lstat(join(profilePath, "lockfile"));
       return true;
@@ -327,9 +329,9 @@ export async function isDevelopmentProfileActive(
   }
 }
 
-export async function cleanupSeedOwnedTransfers(profilePath: string, homeDirectory = homedir()): Promise<string[]> {
+export async function cleanupSeedOwnedTransfers(profilePath: string, homeDirectory = homedir()): Promise<void> {
   const directories = await readSeedTransferDirectories(profilePath);
-  return removeTransferDirectories(homeDirectory, directories);
+  await removeTransferDirectories(homeDirectory, directories);
 }
 
 async function buildSeedProfile(
@@ -349,9 +351,9 @@ async function buildSeedProfile(
     const agents = await seedAgents(agentStore, agentModel);
     const attachments = await seedAttachments(mailbox, agents, transferDirectories);
     seedMemories(agentStore);
-    await seedRoutines(agentStore, mailbox, clock);
+    const routineCards = seedRoutines(agentStore, clock);
     await seedAgentExchanges(mailbox);
-    await seedConversations(agentStore, mailbox, agents, attachments, clock);
+    await seedConversations(agentStore, mailbox, agents, attachments, clock, routineCards);
     await seedChannels(agentStore, mailbox, agents, clock, transferDirectories);
     await seedScale({
       agentStore,
@@ -430,7 +432,9 @@ function seedMemories(agentStore: AgentStore): void {
 
 const SEED_WEBHOOK_SECRET_PLACEHOLDER = Buffer.from("openbot-dev-seed: regenerate this secret").toString("base64");
 
-async function seedRoutines(agentStore: AgentStore, mailbox: MailboxStore, clock: SeedClock): Promise<void> {
+type SeedRoutineCards = Map<string, ConversationMessage[]>;
+
+function seedRoutines(agentStore: AgentStore, clock: SeedClock): SeedRoutineCards {
   const routines = new AgentRoutineStore(agentStore.database);
   const timezone = seedTimezone();
   const now = clock.now;
@@ -508,55 +512,150 @@ async function seedRoutines(agentStore: AgentStore, mailbox: MailboxStore, clock
     now,
   );
 
-  await seedRoutineRun(routines, mailbox, morningBrief, "scheduled", clock.at(26 * HOUR), "succeeded");
-  await seedRoutineRun(routines, mailbox, fridayReview, "manual", clock.at(2 * HOUR), "succeeded");
-  await seedRoutineRun(
-    routines,
-    mailbox,
-    sourceCheck,
-    "scheduled",
-    clock.at(25 * HOUR),
-    "failed",
-    "One source was temporarily unavailable.",
+  const cards: SeedRoutineCards = new Map();
+  const addCard = (agentId: string, messages: ConversationMessage[]) =>
+    cards.set(agentId, [...(cards.get(agentId) ?? []), ...messages]);
+  addCard(
+    "chief",
+    seedRoutineRun(routines, morningBrief, "scheduled", clock.at(24 * HOUR), "succeeded", {
+      text: "Launch brief: the release note is ready, one research claim is still open, and the publish decision waits on that claim.",
+      after: 4 * MINUTE,
+    }),
   );
+  addCard("chief", seedRoutineRun(routines, fridayReview, "manual", clock.at(2 * HOUR), "succeeded"));
+  addCard(
+    "research",
+    seedRoutineRun(
+      routines,
+      sourceCheck,
+      "scheduled",
+      clock.at(25 * HOUR),
+      "failed",
+      undefined,
+      "One source was temporarily unavailable.",
+    ),
+  );
+  const ciHealth = routines.create(
+    {
+      agentId: "builder",
+      name: "CI health check",
+      instruction: "Check the latest CI runs and report only new failures.",
+      active: false,
+      timezone,
+      schedule: { kind: "hourly", minute: 0 },
+    },
+    now,
+  );
+  for (const hoursAgo of [...CI_HEALTH_RUN_HOURS_AGO].reverse()) {
+    const failed = hoursAgo === CI_HEALTH_FAILED_HOURS_AGO;
+    addCard(
+      "builder",
+      seedRoutineRun(
+        routines,
+        ciHealth,
+        "scheduled",
+        clock.at(hoursAgo * HOUR),
+        failed ? "failed" : "succeeded",
+        undefined,
+        failed ? "Two tests timed out on the macOS runner." : null,
+      ),
+    );
+  }
+  const inboxWatchdog = routines.create(
+    {
+      agentId: "launch",
+      name: "Inbox watchdog",
+      instruction: "Check the launch inbox and flag messages that need a reply today.",
+      active: false,
+      timezone,
+      schedule: { kind: "hourly", minute: 30 },
+    },
+    now,
+  );
+  for (const hoursAgo of [...INBOX_WATCHDOG_RUN_HOURS_AGO].reverse()) {
+    const failed = hoursAgo === INBOX_WATCHDOG_FAILED_HOURS_AGO;
+    addCard(
+      "launch",
+      seedOlderHostRoutineRun(
+        routines,
+        inboxWatchdog,
+        clock.at(hoursAgo * HOUR + 30 * MINUTE),
+        failed ? "failed" : "succeeded",
+        failed ? "The inbox did not answer in time." : null,
+      ),
+    );
+  }
+  return cards;
 }
 
-async function seedRoutineRun(
+const CI_HEALTH_RUN_HOURS_AGO = [1, 2, 3, ...Array.from({ length: 20 }, (_, index) => index + 5)];
+const CI_HEALTH_FAILED_HOURS_AGO = 11;
+const INBOX_WATCHDOG_RUN_HOURS_AGO = [16, 17, 18, 19, 20, 21, 22];
+const INBOX_WATCHDOG_FAILED_HOURS_AGO = 19;
+
+function seedOlderHostRoutineRun(
   routines: AgentRoutineStore,
-  mailbox: MailboxStore,
+  routine: Routine,
+  scheduledFor: string,
+  status: "succeeded" | "failed",
+  error: string | null,
+): ConversationMessage[] {
+  const run = routines.createRun(routine, routine.trigger.id, "scheduled", scheduledFor);
+  routines.updateRunStatus(run.id, status, error);
+  return [
+    {
+      id: `routine-run:${run.id}:${status}`,
+      author: "system",
+      source: "system",
+      text: routine.name,
+      createdAt: scheduledFor,
+      status: "completed",
+      itemType: routineRunConversationEventItemType(status, routine.id, run.id),
+    },
+  ];
+}
+
+function seedRoutineRun(
+  routines: AgentRoutineStore,
   routine: Routine,
   kind: "scheduled" | "manual",
   scheduledFor: string,
   status: "succeeded" | "failed",
+  report?: { text: string; after: number },
   error: string | null = null,
-): Promise<void> {
+): ConversationMessage[] {
   const run = routines.createRun(
     routine,
     kind === "scheduled" ? routine.trigger.id : null,
     kind === "scheduled" ? "scheduled" : "test",
     scheduledFor,
   );
-  const receipt = await runCauseEffect(
-    mailbox.enqueue({
-      sender: {
-        kind: "routine",
-        routineId: routine.id,
-        runId: run.id,
-        routineName: routine.name,
-        scheduledFor,
-      },
-      recipientAgentIds: [routine.agentId],
-      text: routine.instruction,
-      idempotencyKey: `dev-seed:routine-run:${run.id}`,
-    }),
-  );
-  const delivery = receipt.deliveries[0];
-  if (!delivery) throw new Error("The seeded routine run did not create a delivery.");
-  routines.attachDelivery(run.id, delivery.id);
-  await runCauseEffect(mailbox.markStarting(delivery.id));
-  await runCauseEffect(mailbox.markRunning(delivery.id, `dev-seed-routine-turn-${run.id}`));
-  await runCauseEffect(mailbox.markTerminal(delivery.id, status === "succeeded" ? "completed" : "failed", error));
   routines.updateRunStatus(run.id, status, error);
+  const cardId = routineCardMessageId(run.id);
+  const card: ConversationMessage = {
+    id: cardId,
+    author: "system",
+    source: "system",
+    text: routine.name,
+    createdAt: scheduledFor,
+    status: "completed",
+    routine: { routineId: routine.id, runId: run.id, name: routine.name, scheduledFor },
+    itemType: routineRunConversationEventItemType(status, routine.id, run.id),
+  };
+  if (!report) return [card];
+  const reportedAt = new Date(Date.parse(scheduledFor) + report.after).toISOString();
+  return [
+    card,
+    {
+      id: routineReportMessageId(run.id),
+      author: "assistant",
+      source: "assistant",
+      text: report.text,
+      createdAt: reportedAt,
+      status: "completed",
+      replyToMessageId: cardId,
+    },
+  ];
 }
 
 async function seedAgents(agentStore: AgentStore, agentModel: SeededAgentModel): Promise<Map<string, AgentSummary>> {
@@ -803,6 +902,7 @@ async function seedConversations(
   agents: Map<string, AgentSummary>,
   attachments: SeedFiles,
   clock: SeedClock,
+  routineCards: SeedRoutineCards,
 ): Promise<void> {
   const samples = [
     attachments.spreadsheetDates1900,
@@ -1037,7 +1137,11 @@ async function seedConversations(
   const agentNames = agentNamesById([...agents.values()]);
   for (const [agentId, messages] of Object.entries(conversations)) {
     const agent = requireAgent(agents, agentId);
-    const persistedMessages = [...messages, ...mailbox.conversationMessages(agentId)];
+    const persistedMessages = [
+      ...messages,
+      ...(routineCards.get(agentId) ?? []),
+      ...mailbox.conversationMessages(agentId),
+    ];
     sortConversationMessages(persistedMessages);
     agentStore.database.persistConversation(
       { agentId, threadId: agent.threadId, activeTurnId: null, revision: 0, messages: persistedMessages },
@@ -1489,28 +1593,19 @@ async function seedTeam(profilePath: string, agentStore: AgentStore, clock: Seed
     avatarUrl: null,
   };
   const teamIdentity = await runCauseEffect(team.configureWithAccount("OpenBot Dev Team", owner));
-  const joined = [];
-  for (const member of [
-    { id: "openbot-dev-alice", email: "alice@example.com", name: "Alice Chen", role: "admin" as const },
-  ]) {
-    const invite = await runCauseEffect(team.createInvite(member.role, member.email));
-    joined.push(
-      await runCauseEffect(
-        team.acceptInviteWithAccount(invite.token, {
-          id: member.id,
-          email: member.email,
-          name: member.name,
-          avatarUrl: null,
-        }),
-      ),
-    );
-  }
+  const invite = await runCauseEffect(team.createInvite("admin", "alice@example.com"));
+  const alice = await runCauseEffect(
+    team.acceptInviteWithAccount(invite.token, {
+      id: "openbot-dev-alice",
+      email: "alice@example.com",
+      name: "Alice Chen",
+      avatarUrl: null,
+    }),
+  );
   await runCauseEffect(team.createInvite("member", "new-person@example.com"));
   const ownerSession = await runCauseEffect(team.loginWithAccount(owner));
   await runCauseEffect(team.setEnabledOnLaunch(teamIdentity.serverId, true));
 
-  const [alice] = joined;
-  if (!alice) throw new Error("The development team members could not be created.");
   const chat = new TeamChatStore(agentStore.database);
   chat.sendMessage({
     clientMessageId: "dev-seed-dm-owner-alice-1",
@@ -1575,19 +1670,16 @@ async function readSeedTransferDirectories(profilePath: string): Promise<string[
   }
 }
 
-async function removeTransferDirectories(homeDirectory: string, directories: string[]): Promise<string[]> {
+async function removeTransferDirectories(homeDirectory: string, directories: string[]): Promise<void> {
   const root = resolve(homeDirectory, "OpenBot", "Shared", "Transfers");
   const generatedRoot = resolve(root, "generated");
-  const removed: string[] = [];
   for (const relativePath of directories) {
     if (!GENERATED_DIRECTORY_PATTERN.test(relativePath)) continue;
     const target = resolve(root, ...relativePath.split("/"));
     if (dirname(target) !== generatedRoot) continue;
     if (!(await pathExists(target))) continue;
     await rm(target, { recursive: true, force: true });
-    removed.push(target);
   }
-  return removed;
 }
 
 async function cleanupStagedSeed(
@@ -1624,7 +1716,7 @@ function conversationMessage(
   return {
     id,
     author,
-    source: author === "assistant" ? "assistant" : author,
+    source: author,
     text,
     createdAt: clock.at(millisecondsAgo),
     status: "completed",
@@ -1644,16 +1736,6 @@ function bytes(value: string): Uint8Array {
 function assertSafeAppDataRoot(appDataRoot: string): void {
   if (appDataRoot === parse(appDataRoot).root) {
     throw new Error("The application data root cannot be a filesystem root.");
-  }
-}
-
-async function pathExists(path: string): Promise<boolean> {
-  try {
-    await lstat(path);
-    return true;
-  } catch (error) {
-    if (isMissingFileError(error)) return false;
-    throw error;
   }
 }
 
@@ -1688,6 +1770,11 @@ async function main(): Promise<void> {
     scale: parsed.values.scale === undefined ? undefined : parseSeedScale(parsed.values.scale),
     instanceId: readDevelopmentInstanceId(process.env.OPENBOT_DEV_INSTANCE_ID),
   });
+  if (!dryRun && !summary.seeded) {
+    logger.info(`OpenBot development profile already exists: ${summary.targetProfile}`);
+    logger.info("The profile was kept. No files were changed.");
+    return;
+  }
   logger.info(dryRun ? "OpenBot development seed dry run:" : "OpenBot development state seeded:");
   logger.info(`- profile: ${summary.targetProfile}`);
   logger.info(`- profile active: ${summary.profileActive ? "yes" : "no"}`);

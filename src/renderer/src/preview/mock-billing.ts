@@ -72,7 +72,8 @@ function previewPlanChange(server: BillingServerPlan, target: BillingPlanId, now
   };
 }
 
-export function previewBillingServers(now = Date.now()): BillingServerPlan[] {
+export function previewBillingServers(): BillingServerPlan[] {
+  const now = Date.now();
   return [
     {
       subscriptionId: "sub_preview_office",
@@ -122,6 +123,7 @@ export function createMockBilling(
   let details: BillingDetails = { ...savedDetails };
   return {
     getState: async () => structuredClone(state),
+    getPaymentDue: async () => ({ products: [] }),
     openPortal: async (request) => {
       if (request.flow === "update") return;
       servers.splice(

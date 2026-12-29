@@ -136,6 +136,7 @@ function workspaceValue(workload: Workload) {
     sidebar: null,
     conversations,
     capabilities: ["chat-channels"],
+    remoteChatContent: true,
     drawer: null,
     channels: { channels, pages },
   };
@@ -272,7 +273,6 @@ function createWorkspaceCachePerfProbe() {
     "cache.clock": async () => JSON.stringify({ performanceNow: performance.now(), dateNow: Date.now() }),
   };
   workloadProbe?.registerCalls(calls);
-  return { scope: SCOPE };
 }
 
 if (workloadProbe) createWorkspaceCachePerfProbe();

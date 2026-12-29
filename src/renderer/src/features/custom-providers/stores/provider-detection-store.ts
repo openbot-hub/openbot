@@ -25,7 +25,7 @@ import type {
 } from "@openbot/ui/features/custom-providers/detected-providers";
 import type { ProviderDetectionSettingsValue } from "@openbot/ui/features/custom-providers/ProviderDetectionSettings";
 import { currentText } from "@openbot/ui/text";
-import { createStore, snapshot } from "solid-js";
+import { createEffect, createStore, snapshot, untrack } from "solid-js";
 import type { createCustomAgentsStore } from "../../custom-agents/stores/custom-agents-store";
 import type { createCustomProvidersStore } from "./custom-providers-store";
 
@@ -38,6 +38,7 @@ interface ProviderDetectionState {
   scanningAgents: boolean;
   settings: ProviderDetectionSettings | null;
   settingsError: string | null;
+  settingsSaved: boolean;
   scanned: boolean;
 }
 
@@ -52,7 +53,7 @@ export interface ProviderDetectionCalls {
 type AgentsStore = ReturnType<typeof createCustomAgentsStore>;
 
 interface ProviderDetectionStoreOptions {
-  api: () => ProviderDetectionCalls | undefined;
+  api: () => ProviderDetectionCalls;
   endpoints: Pick<
     ReturnType<typeof createCustomProvidersStore>,
     "customProviders" | "saveCustomProvider" | "updateCustomProvider"
@@ -127,11 +128,13 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
     scanningAgents: false,
     settings: null,
     settingsError: null,
+    settingsSaved: true,
     scanned: false,
   });
   let generation = 0;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let pendingRescan = false;
+  let listWrites = 0;
   let settingsLoad: Promise<ProviderDetectionSettings | null> | undefined;
   let lastSaved: ProviderDetectionSettings | null = null;
   let writes: Promise<void> = Promise.resolve();
@@ -143,7 +146,6 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
   function loadSettings(): Promise<ProviderDetectionSettings | null> {
     settingsLoad ??= (async () => {
       const group = options.api();
-      if (!group) return null;
       try {
         const value = await group.getSettings();
         lastSaved = value;
@@ -161,7 +163,6 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
 
   async function scan(): Promise<void> {
     const group = options.api();
-    if (!group) return;
     generation += 1;
     const current = generation;
     await loadSettings();
@@ -210,16 +211,18 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
 
   function writeSettings(payload: () => ProviderDetectionSettings, listsChanged: boolean, rescan: boolean): void {
     const group = options.api();
-    if (!group) return;
     setState((draft) => {
       draft.settingsError = null;
     });
+    if (listsChanged) listWrites += 1;
     writes = writes.then(async () => {
+      const lastListWrite = () => listsChanged && listWrites === 1 && saveTimer === undefined;
       try {
         const saved = await group.setSettings(snapshot(payload()));
         lastSaved = saved;
-        if (listsChanged && saveTimer === undefined) {
+        if (lastListWrite()) {
           setState((draft) => {
+            draft.settingsSaved = true;
             draft.settings = saved;
           });
         }
@@ -229,6 +232,8 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
           const text = currentText();
           draft.settingsError = text.errorMessage(error, text.t("customProvider.detection.saveFailed"));
         });
+      } finally {
+        if (listsChanged) listWrites -= 1;
       }
     });
   }
@@ -247,6 +252,7 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
       before.folders.join("\n") !== next.folders.join("\n");
     setState((draft) => {
       draft.settings = next;
+      draft.settingsSaved = false;
     });
     if (saveTimer !== undefined) clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
@@ -257,12 +263,20 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
     }, SETTINGS_SAVE_DELAY_MS);
   }
 
-  function setHidden(hiddenIds: string[]): void {
+  function setHidden(hiddenIds: string[], rescan: boolean): void {
     setState((draft) => {
       draft.settings = { ...settings(), hiddenIds };
     });
-    writeSettings(() => ({ ...(lastSaved ?? settings()), hiddenIds: settings().hiddenIds }), false, false);
+    writeSettings(() => ({ ...(lastSaved ?? settings()), hiddenIds: settings().hiddenIds }), false, rescan);
   }
+
+  createEffect(
+    () => options.endpoints.customProviders().map((provider) => provider.baseUrl),
+    (addresses, previous = []) => {
+      const addressGone = previous.some((address) => !addresses.includes(address));
+      if (addressGone && untrack(() => state.scanned)) void scan();
+    },
+  );
 
   function rows(): DetectedProvider[] {
     const endpoints = options.endpoints.customProviders();
@@ -301,18 +315,17 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
 
   const firstRunApi: DetectedProviderApi = {
     save,
-    hide: (provider) => setHidden([...new Set([...settings().hiddenIds, provider.key])]),
-    showHidden: () => setHidden([]),
+    hide: (provider) => setHidden([...new Set([...settings().hiddenIds, provider.key])], false),
+    showHidden: () => setHidden([], true),
     discoverModels: async (endpoint) => {
       const group = options.api();
-      if (!group) throw new Error(currentText().t("customProvider.discovery.empty"));
-      const result = await group.discoverModels({
+      return await group.discoverModels({
         baseUrl: endpoint.baseUrl,
         apiKey: endpoint.apiKey?.trim() ? endpoint.apiKey : null,
         headers: endpoint.headers.filter((header) => header.name.trim()),
+        readsBaseUrl: true,
         ...(endpoint.savedProviderId === undefined ? {} : { savedProviderId: endpoint.savedProviderId }),
       });
-      return result.models;
     },
     checkAgent: agentCheck(),
   };
@@ -324,9 +337,9 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
     firstRunApi,
     scan,
     scanOnce,
-    loadSettings,
     settingsValue: (): ProviderDetectionSettingsValue | null => state.settings,
     settingsError: () => state.settingsError,
+    settingsSaved: () => state.settingsSaved,
     setSettings,
     takenAgentIds: () => options.agents.customAgents().map((agent) => agent.id),
   };

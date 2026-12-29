@@ -12,7 +12,6 @@ import type { HostedPoolAlert } from "./hosted-pool-alert";
 import { POOL_SEEN_WITHIN_MS, poolLocations } from "./hosted-server-service";
 import { d1Wrote } from "./observed-d1";
 
-const CONTABO_POOL_BUFFER = 3;
 export const CONTABO_SELF_PREPARE_STALE_MS = 45 * 60_000;
 const CONTABO_REFILL_LEASE_MS = 10 * 60_000;
 const POOL_REFERENCE = "pool";
@@ -20,9 +19,9 @@ const CONTABO_POOL_NAME = /^pool-[0-9a-f]{12}$/u;
 const CONTABO_LOCATION = "CEU-01";
 const LOCATION_OF_REGION: Readonly<Record<string, string>> = { [CONTABO_REGION]: CONTABO_LOCATION };
 const PRODUCT_OF_CONTABO: Readonly<Record<string, string>> = { V153: "VPS01", V154: "VPS02", V155: "VPS03" };
-const REFILLED: ReadonlyArray<{ product: string; contaboProduct: string }> = [
-  { product: "VPS01", contaboProduct: "V153" },
-  { product: "VPS03", contaboProduct: "V155" },
+const REFILLED: ReadonlyArray<{ product: string; contaboProduct: string; buffer: number }> = [
+  { product: "VPS01", contaboProduct: "V153", buffer: 3 },
+  { product: "VPS03", contaboProduct: "V155", buffer: 1 },
 ];
 const ALIVE_STATUSES: ReadonlySet<string> = new Set([
   "provisioning",
@@ -33,6 +32,7 @@ const ALIVE_STATUSES: ReadonlySet<string> = new Set([
   "verification_required",
   "reset_password",
 ]);
+const OWNER_ACTION_STATUSES: ReadonlySet<string> = new Set(["pending_payment", "verification_required"]);
 const FREE_SQL =
   "p.removed_at IS NULL AND NOT EXISTS(SELECT 1 FROM hosted_servers h WHERE h.operator_host = p.host_id)";
 const COUNTED_LOCATIONS = poolLocations("eur");
@@ -55,6 +55,7 @@ interface ContaboPoolRefillResult {
   prepared: number;
   failed: number;
   dead: string[];
+  waitingForOwner: string[];
 }
 
 interface FreeRow {
@@ -125,6 +126,7 @@ const refillWithLease = Effect.fn("ContaboPool.refillWithLease")(function* (refi
       .all<FreeRow>(),
   )).results;
   const dead: string[] = [];
+  const waitingForOwner: string[] = [];
   const counted = new Map<string, number>();
   for (const row of freeRows) {
     const ready = row.assign_token_hash !== null && (row.seen_at ?? 0) > now - POOL_SEEN_WITHIN_MS;
@@ -136,17 +138,23 @@ const refillWithLease = Effect.fn("ContaboPool.refillWithLease")(function* (refi
     if (managed && !ALIVE_STATUSES.has(status ?? "")) dead.push(`${row.host_id} (${status ?? "missing"})`);
     if (ready || (preparing && ALIVE_STATUSES.has(status ?? ""))) {
       counted.set(row.product, (counted.get(row.product) ?? 0) + 1);
+      if (managed && OWNER_ACTION_STATUSES.has(status ?? "")) waitingForOwner.push(`${row.host_id} (${status})`);
     }
   }
   if (dead.length > 0 && new Date(now).getUTCMinutes() < 5) {
     yield* alert(`🔴 **Pool** Contabo machines that are not alive and not counted · ${dead.join(", ")}`);
   }
+  if (waitingForOwner.length > 0 && new Date(now).getUTCMinutes() < 5) {
+    yield* alert(
+      `🔴 **Pool** Contabo machines wait for the account owner and are counted, so no machine is bought · pay or verify at Contabo · ${waitingForOwner.join(", ")}`,
+    );
+  }
 
   let order: { imageId: string; keys: ContaboOperatorKeys } | null = null;
   let ordered = 0;
-  for (const { product, contaboProduct } of REFILLED) {
+  for (const { product, contaboProduct, buffer } of REFILLED) {
     const have = counted.get(product) ?? 0;
-    for (let index = have; index < CONTABO_POOL_BUFFER; index += 1) {
+    for (let index = have; index < buffer; index += 1) {
       order ??= { imageId: yield* contabo.ubuntuImage(), keys: yield* requireKeys(contabo) };
       const instanceId = yield* contabo.create({
         productId: contaboProduct,
@@ -157,9 +165,7 @@ const refillWithLease = Effect.fn("ContaboPool.refillWithLease")(function* (refi
       const hostId = `contabo:${instanceId}`;
       yield* insertMachine(database, hostId, CONTABO_LOCATION, product, now);
       ordered += 1;
-      yield* alert(
-        `🛒 **Pool** bought ${hostId} · ${contaboProduct} for ${product} · ${index + 1} of ${CONTABO_POOL_BUFFER} free`,
-      );
+      yield* alert(`🛒 **Pool** bought ${hostId} · ${contaboProduct} for ${product} · ${index + 1} of ${buffer} free`);
     }
   }
 
@@ -236,7 +242,7 @@ const refillWithLease = Effect.fn("ContaboPool.refillWithLease")(function* (refi
       );
     }
   }
-  return { adopted, ordered, prepared, failed, dead } satisfies ContaboPoolRefillResult;
+  return { adopted, ordered, prepared, failed, dead, waitingForOwner } satisfies ContaboPoolRefillResult;
 });
 
 function poolMachine(instance: ContaboInstance) {
