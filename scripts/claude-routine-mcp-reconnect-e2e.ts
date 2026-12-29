@@ -109,7 +109,7 @@ async function openApp(name: string, first: AppState) {
       for await (const chunk of request) chunks.push(chunk);
       appRequests += 1;
       if (state === "down") return void request.socket.destroy();
-      if (state === "refused") return void response.writeHead(403).end();
+      if (state === "refused") return void response.writeHead(400).end();
       if (state === "silent") return;
       if (state !== "ready" && state !== "slow")
         return void response.writeHead(401, { "www-authenticate": "Bearer" }).end();
@@ -287,8 +287,9 @@ const cases: Record<string, () => Promise<unknown>> = {
       return { waitMs };
     }),
   "an app that needs a sign-in now": () =>
-    withClient("withheld", "refused", async ({ app, open, connectMs }) => {
+    withClient("withheld", "refused", async ({ app, open, connectMs, turnHasTool }) => {
       const thread = await open();
+      assert.equal(await turnHasTool(thread), false, "the first connection of Claude ended with a refusal");
       app.askForSignIn();
       const before = app.requests();
       const waitMs = await connectMs(thread);
