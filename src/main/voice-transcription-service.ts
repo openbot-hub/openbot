@@ -774,7 +774,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     pcm: Uint8Array,
     modelId: LocalVoiceModelId,
     language: VoiceSettings["language"],
-    options?: { context?: VoiceTranscriptionContext | undefined; wake?: boolean },
+    options?: { context?: VoiceTranscriptionContext | undefined },
   ): Effect.Effect<HeardTranscript, VoiceOperationError> {
     const tinyAsrFields =
       modelId === "tinyasr"
@@ -799,7 +799,6 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
           numThreads: HOST_THREADS,
           sessionConfig: TRANSCRIPTION_SESSION_CONFIGS[modelId],
           speechDetector: this.#speechDetector,
-          ...(options?.wake ? { wake: true } : {}),
           pcm,
         },
         modelId,

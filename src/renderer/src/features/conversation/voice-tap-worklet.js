@@ -4,6 +4,18 @@ class VoiceTapProcessor extends AudioWorkletProcessor {
   #batch = new Float32Array(BATCH_SAMPLES);
   #filled = 0;
 
+  constructor() {
+    super();
+    this.port.onmessage = () => {
+      if (this.#filled > 0) {
+        const tail = this.#batch.slice(0, this.#filled);
+        this.port.postMessage(tail, [tail.buffer]);
+        this.#filled = 0;
+      }
+      this.port.postMessage(null);
+    };
+  }
+
   process([input]) {
     const samples = input?.[0];
     if (!samples) return true;

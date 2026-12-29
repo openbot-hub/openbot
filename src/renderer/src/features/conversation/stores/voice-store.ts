@@ -18,7 +18,6 @@ import { currentText } from "@openbot/ui/text";
 import {
   appendVoiceTranscript,
   encodePcm16,
-  isDigitallySilent,
   recordingToSamples,
   samplesAreSilent,
   samplesToWav,
@@ -37,6 +36,7 @@ import { type ConversationRuntime, conversationRuntime } from "../conversation-r
 import type { ComposerDraft, ConversationProps, ConversationTarget, VoiceLiveTranscript } from "../conversation-types";
 import {
   microphoneName,
+  noSpeechText,
   recordingNotUnderstoodError,
   silentMicrophoneText,
   type VoiceStop,
@@ -63,9 +63,12 @@ interface PcmCapture {
   ready: Promise<boolean>;
   length: () => number;
   slice: (start?: number, end?: number) => Float32Array;
-  stopInput: () => void;
+  clear: () => void;
+  flush: () => Promise<void>;
   dispose: () => void;
 }
+
+const PCM_CAPTURE_FLUSH_TIMEOUT_MS = 150;
 
 function createPcmCapture(stream: MediaStream): PcmCapture | undefined {
   if (typeof AudioContext === "undefined" || typeof AudioWorkletNode === "undefined") return undefined;
@@ -89,6 +92,7 @@ function createPcmCapture(stream: MediaStream): PcmCapture | undefined {
   let processor: AudioWorkletNode | undefined;
   let inputStopped = false;
   let disposed = false;
+  let flushResolve: (() => void) | undefined;
 
   const ready = Promise.race([
     openContext.audioWorklet
@@ -99,8 +103,15 @@ function createPcmCapture(stream: MediaStream): PcmCapture | undefined {
           channelCount: 1,
           channelCountMode: "explicit",
         });
-        processor.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
-          if (inputStopped || disposed || totalSamples >= maxSamples) return;
+        processor.port.onmessage = ({ data }: MessageEvent<Float32Array | null>) => {
+          if (data === null) {
+            const done = flushResolve;
+            flushResolve = undefined;
+            stopInput();
+            done?.();
+            return;
+          }
+          if (inputStopped || disposed || totalSamples >= maxSamples || data.length === 0) return;
           const remaining = maxSamples - totalSamples;
           const kept = data.length <= remaining ? data : data.subarray(0, remaining);
           chunks.push(kept);
@@ -137,9 +148,17 @@ function createPcmCapture(stream: MediaStream): PcmCapture | undefined {
     return output;
   }
 
+  function clear(): void {
+    for (const chunk of chunks) chunk.fill(0);
+    chunks.length = 0;
+    totalSamples = 0;
+  }
+
   function stopInput(): void {
     if (inputStopped) return;
     inputStopped = true;
+    const done = flushResolve;
+    flushResolve = undefined;
     if (processor) {
       processor.port.onmessage = null;
       try {
@@ -149,22 +168,50 @@ function createPcmCapture(stream: MediaStream): PcmCapture | undefined {
       } catch {}
     }
     void openContext.close().catch(() => undefined);
+    done?.();
+  }
+
+  async function flush(): Promise<void> {
+    if (inputStopped || disposed || !processor) {
+      stopInput();
+      return;
+    }
+    const activeProcessor = processor;
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        if (flushResolve === finish) flushResolve = undefined;
+        stopInput();
+        resolve();
+      }, PCM_CAPTURE_FLUSH_TIMEOUT_MS);
+      const finish = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      flushResolve = finish;
+      try {
+        activeProcessor.port.postMessage("flush");
+      } catch {
+        clearTimeout(timer);
+        flushResolve = undefined;
+        stopInput();
+        resolve();
+      }
+    });
   }
 
   function dispose(): void {
     stopInput();
     if (disposed) return;
     disposed = true;
-    for (const chunk of chunks) chunk.fill(0);
-    chunks.length = 0;
-    totalSamples = 0;
+    clear();
   }
 
   return {
     ready,
     length: () => totalSamples,
     slice,
-    stopInput,
+    clear,
+    flush,
     dispose,
   };
 }
@@ -495,26 +542,26 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         if (!resources.voiceDisposed && resources.voiceRequestGeneration === generation) deps.setVoicePhase("idle");
         return;
       }
+      cloud = streamed ? await openCloudStream(destination, fail, stillOpen, generation) : undefined;
+      if (streamed && !cloud) {
+        releaseMicrophone();
+        return;
+      }
       const capture = createPcmCapture(stream);
       if (capture) {
         const ready = await capture.ready;
         if (!ready) capture.dispose();
         else if (resources.voiceDisposed || !stillOpen() || resources.voiceRequestGeneration !== generation) {
           capture.dispose();
+          if (cloud && resources.voiceCloudStream === cloud) cancelCloudStream();
           releaseMicrophone();
           if (!resources.voiceDisposed && resources.voiceRequestGeneration === generation) deps.setVoicePhase("idle");
           return;
         } else {
+          capture.clear();
           pcmCapture?.dispose();
           pcmCapture = capture;
         }
-      }
-      cloud = streamed ? await openCloudStream(destination, fail, stillOpen, generation) : undefined;
-      if (streamed && !cloud) {
-        pcmCapture?.dispose();
-        pcmCapture = undefined;
-        releaseMicrophone();
-        return;
       }
       const recorder = new MediaRecorder(stream);
       resources.voiceStream = stream;
@@ -559,6 +606,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         }
         void finishVoiceRecording(recorder);
       });
+      pcmCapture?.clear();
       recorder.start(cloud ? STREAM_INTERVAL_MS : LIVE_TRANSCRIPT_INTERVAL_MS);
       startVoiceMeter(stream, target, threadKey);
       startVoiceElapsedTimer();
@@ -855,7 +903,6 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     stopVoiceElapsedTimer();
     if (resources.voiceRecordingTimer) clearTimeout(resources.voiceRecordingTimer);
     resources.voiceRecordingTimer = undefined;
-    capture?.stopInput();
     stopVoiceStream();
     if (!targetAgentId || !targetServerId || resources.voiceDisposed) {
       capture?.dispose();
@@ -872,10 +919,11 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     const startedAt = performance.now();
     let retryable: Omit<KeptVoiceRecording, "message"> | undefined;
     try {
+      await capture?.flush();
       await resources.voiceLiveRequest;
       const voice = conversationRuntime(deps.props).voice;
       let result: { text: string };
-      let allSilent = false;
+      let allSilent: boolean | undefined;
       if (cloud) {
         let cloudSamples: Float32Array | undefined;
         const usedCapture = Boolean(capture && (capture.length() > 0 || cloud.sentSamples > 0));
@@ -894,7 +942,6 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         if (!result.text.trim()) {
           if (usedCapture && capture) allSilent = samplesAreSilent(capture.slice(0));
           else if (cloudSamples) allSilent = samplesAreSilent(cloudSamples);
-          else if (chunks.length > 0) allSilent = await isDigitallySilent(new Blob(chunks, { type: mimeType }));
         }
       } else {
         if (chunks.length === 0 && (!capture || capture.length() === 0))
@@ -951,9 +998,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       if (!result.text.trim()) {
         if (retryable) retryable = { ...retryable, otherLanguage: await otherLanguageOffer(retryable, allSilent) };
         throw new Error(
-          allSilent
-            ? silentMicrophoneText(microphoneName(recorder.stream))
-            : currentText().t("composer.voice.noSpeechDetected"),
+          await noSpeechText(allSilent ?? new Blob(chunks, { type: mimeType }), microphoneName(recorder.stream)),
         );
       }
       if (retryable && keptRecordings && transcriptTooShortForRecording(result.text, audioDurationSeconds))
@@ -1226,7 +1271,6 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
   }
 
   function stopVoiceStream(): void {
-    pcmCapture?.stopInput();
     for (const track of resources.voiceStream?.getTracks() ?? []) track.stop();
     resources.voiceStream = undefined;
     resources.voiceMeterStop?.();

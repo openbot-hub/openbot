@@ -473,7 +473,6 @@ async function transcribe(request: VoiceTranscriptionRequest): Promise<HeardTran
     }
   }
   if (
-    !request.wake &&
     request.pcm.byteLength >= 2 &&
     SPEECH_GATED_ENGINES.includes(request.engine) &&
     !hasSpeech(request.addonPath, request.speechDetector, recording)
