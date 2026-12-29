@@ -142,7 +142,9 @@ There is no configuration for a developer or for a packaged build:
   `https://openbot.run/oauth/mcp-callback` on each attempt, as Meta Ads does. The web client and the
   phone keep their own hosted return address. That site always names port 28417. When the MCP
   listener of this computer has another port, a sign-in in its own browser opens no page and says
-  what to do.
+  what to do. NoCFO (#44566) is in the same list: its firewall answers 403 to a registration, a
+  sign-in page and a token request that name a loopback address, and its registration refuses
+  `openbot://`. A saved sign-in app cannot use a loopback address there either.
 - The Octoparse sign-in page says that the sign-in finished, but it loads a loopback return in a
   hidden frame, which Chrome and Edge block (#19918). `localhost` gets the same frame. So the servers
   in `HIDDEN_FRAME_RETURN_MCP_SERVERS`, matched by resource and issuer, get the deep link after the
