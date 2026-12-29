@@ -14,10 +14,8 @@ interface CustomWidgetNotice {
 export interface CustomWidgetCard extends CustomWidgetView {
   key: string;
   name: string;
-  agent: string;
   server: string;
   at: number;
-  created: number;
   updated: string;
   url: string;
   refreshUrl: string;
@@ -44,11 +42,11 @@ export interface CustomWidgetServerInput {
   serverId: string;
   serverName: string;
   widgets: readonly CustomWidget[];
-  agentName: (agentId: string) => string;
 }
 
 export interface CustomWidgetPropsInput {
   status: CustomWidgetStatus;
+  appLockOn?: boolean;
   servers: readonly CustomWidgetServerInput[];
   androidChoice: string;
   now: number;
@@ -81,10 +79,8 @@ function card(
     ...customWidgetView(widget, input.text),
     key: customWidgetKey(server.serverId, widget.id),
     name: widget.name,
-    agent: server.agentName(widget.agentId),
     server: servers > 1 ? server.serverName : "",
     at,
-    created: Date.parse(widget.createdAt),
     updated: input.text.t("mobile.widget.updated", { time: time(at, input.text, input.now) }),
     url: widgetChatUrl(server.serverId, widget.agentId, widget.threadId),
     refreshUrl: widget.refresh ? widgetRefreshUrl(server.serverId, widget.id) : "",
@@ -92,7 +88,9 @@ function card(
   };
 }
 
-function notice(status: CustomWidgetStatus, t: MobileText["t"]): Pick<CustomWidgetProps, "notice"> {
+function notice({ status, appLockOn }: CustomWidgetPropsInput, t: MobileText["t"]): Pick<CustomWidgetProps, "notice"> {
+  if (status === "locked" && appLockOn)
+    return { notice: { title: t("mobile.widget.appLock.title"), detail: t("mobile.widget.appLock.detail") } };
   if (status === "locked")
     return { notice: { title: t("mobile.widget.locked.title"), detail: t("mobile.widget.custom.lockedDetail") } };
   if (status === "signedOut")
@@ -118,7 +116,7 @@ export function buildCustomWidgetProps(input: CustomWidgetPropsInput): CustomWid
     status: input.status,
     preview: false,
     dir: input.dir,
-    ...notice(input.status, t),
+    ...notice(input, t),
     homeUrl: widgetHomeUrl(),
     settingsUrl: widgetCustomWidgetsUrl(),
     updatedLabel: t("mobile.widget.custom.updatedLabel"),

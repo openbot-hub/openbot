@@ -17,6 +17,7 @@ import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { supportsTeamCapability } from "@openbot/contracts/team-protocol/current";
 import { FOLLOW_UPS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-ups-v1";
+import type { LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { NOTIFICATION_RULES_CAPABILITY } from "@openbot/contracts/team-protocol/notification-rules-v1";
 import { SERVER_SAFE_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/server-safe-mode-v1";
 import { SYNC_CAPABILITY } from "@openbot/contracts/team-protocol/sync-v1";
@@ -109,6 +110,7 @@ export type WebHostNotice = Extract<
       | "runtime-snapshot"
       | "follow-ups-changed"
       | "agent-access-changed"
+      | "routine-paused"
       | "usage-limit-reached";
   }
 >;
@@ -136,12 +138,17 @@ export interface WebHostConnections {
   demote(demoted: WebHostDemotion): boolean;
   handOver(hostId: string): WebHostHandover | null;
   holdSelected(hostId: string, held: boolean): void;
+  holds(hostId: string): boolean;
+  agentsOf(hostId: string): Promise<ClientAgentSummary[]>;
   reportSelected(hostId: string, state: WebHostState): void;
   refresh(): void;
   hostPresence(hostId: string, online: boolean): void;
   hostPresenceCleared(hostId: string): void;
   agentNotificationLevels(hostId: string): Promise<AgentNotificationLevelsSnapshot>;
-  followUpRequest(hostId: string, capability?: FollowUpCapability): TeamApiRequest | undefined;
+  followUpRequest(
+    hostId: string,
+    capability?: FollowUpCapability | typeof LIVE_VOICE_CAPABILITY,
+  ): TeamApiRequest | undefined;
   notificationSettings(hostId: string): Promise<WebHostNotificationSettings>;
   agentPicture(hostId: string, agentId: string, source: string): Promise<string>;
   setAgentNotificationLevel(
@@ -449,11 +456,11 @@ export function createWebHostConnections(options: {
     return { entry, request };
   }
 
-  function rulesRequest(hostId: string): { entry: HostEntry; request: TeamApiRequest } {
+  function rulesRequest(hostId: string): TeamApiRequest {
     const found = hostRequest(hostId);
     if (!found.entry.capabilities?.includes(NOTIFICATION_RULES_CAPABILITY))
       throw new Error(currentText().t("error.team.notificationRulesUnsupported"));
-    return found;
+    return found.request;
   }
 
   async function readAgents(entry: HostEntry): Promise<void> {
@@ -581,6 +588,13 @@ export function createWebHostConnections(options: {
       if (previous !== hostId) sync();
     },
     demote: adopt,
+    holds,
+    async agentsOf(hostId) {
+      const entry = entries.get(hostId);
+      if (!entry) return [];
+      await settleAgents(entry);
+      return entry.agents;
+    },
     handOver(hostId) {
       const entry = entries.get(hostId);
       const { peer, actions, releaseLock, compatibility } = entry ?? {};
@@ -687,15 +701,15 @@ export function createWebHostConnections(options: {
       return { agents: entry.agents, channels, rules };
     },
     async setNotificationDefaults(hostId, input) {
-      const { request } = rulesRequest(hostId);
+      const request = rulesRequest(hostId);
       return runTeamEffect(setNotificationDefaults(request, input).pipe(Effect.mapError((error) => error.cause)));
     },
     async setNotificationException(hostId, input) {
-      const { request } = rulesRequest(hostId);
+      const request = rulesRequest(hostId);
       return runTeamEffect(setNotificationException(request, input).pipe(Effect.mapError((error) => error.cause)));
     },
     async removeNotificationException(hostId, input) {
-      const { request } = rulesRequest(hostId);
+      const request = rulesRequest(hostId);
       return runTeamEffect(removeNotificationException(request, input).pipe(Effect.mapError((error) => error.cause)));
     },
     async dispose() {

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import type { AgentEvent, BrowserTab } from "@openbot/contracts/ipc";
-import { redactText } from "@openbot/logging";
 import { Effect, Exit } from "effect";
 import { app, type BrowserWindow, type WebContents, webContents } from "electron";
 import { z } from "zod";
@@ -27,10 +26,12 @@ import {
 const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
 
-const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
+const { phase, recordCases, passedReport, reportFailure } = fixtureProgress(runId);
 const resultSchema = z.object({ status: z.literal("user-control-ended"), note: z.string(), next: z.string() });
 const tabListSchema = z.object({
   tabs: z.array(z.object({ id: z.string(), chat: z.string(), otherChatWorking: z.literal(true).optional() })),
+  otherChatTabs: z.number().optional(),
+  note: z.string().optional(),
 });
 const fixtureChats = new Map([
   ["fixture-thread", { agentId: "fixture-agent", sideThread: null }],
@@ -229,11 +230,12 @@ async function main(): Promise<void> {
         threadId,
         turnId: `${threadId}-turn`,
       });
-      const tabList = (result: DynamicToolResult) => {
+      const listing = (result: DynamicToolResult) => {
         const text = result.contentItems.find((item) => item.type === "inputText");
         assert(text?.type === "inputText", "Missing tab list text.");
-        return tabListSchema.parse(JSON.parse(text.text)).tabs;
+        return tabListSchema.parse(JSON.parse(text.text));
       };
+      const tabList = (result: DynamicToolResult) => listing(result).tabs;
       const sideTabs = tabList(success(await routed(inThread("fixture-side", "list_tabs", {}), never)));
       assert.equal(sideTabs.find((tab) => tab.id === mainTab.id)?.chat, "main chat");
       assert(!sideTabs.some((tab) => tab.id === channelTab.id), "A side thread listed a channel tab.");
@@ -320,12 +322,26 @@ async function main(): Promise<void> {
       const channelTabs = tabList(success(await routed(inThread("fixture-channel", "list_tabs", {}), never)));
       assert(!channelTabs.some((tab) => tab.id === mainTab.id), "A channel listed a tab of the main chat.");
       assert.equal(channelTabs.find((tab) => tab.id === channelTab.id)?.chat, "this chat");
+      for (const tool of ["list_tabs", "status"]) {
+        const adviceIn = async (threadId: string) => {
+          const result = success(await routed(inThread(threadId, tool, {}), never));
+          const { otherChatTabs, note } = listing(result);
+          assert(otherChatTabs, `${tool} did not count the tabs of the other chats.`);
+          return note ?? "";
+        };
+        assert.match(await adviceIn("fixture-thread"), /type @/u, `${tool} did not name the @ list in the main chat.`);
+        assert.match(await adviceIn("fixture-side"), /type @/u, `${tool} did not name the @ list in a side thread.`);
+        const channelAdvice = await adviceIn("fixture-channel");
+        assert.doesNotMatch(channelAdvice, /type @|"Browser tabs"/u, `${tool} named a missing @ list in a channel.`);
+        assert.match(channelAdvice, /open the page again/u, `${tool} gave a channel no way to go on.`);
+      }
       recordCases(
         "side-thread-lists-main-chat-tab",
         "side-thread-uses-main-chat-tab",
         "side-thread-skips-channel-tab",
         "owner-sees-other-chat-working",
         "channel-skips-main-chat-tab",
+        "other-chat-tabs-advice-fits-the-chat",
       );
     }
 
@@ -444,6 +460,13 @@ async function main(): Promise<void> {
         request: () => Effect.die(new Error("This fixture makes no request.")),
         hasServer: () => true,
         emit: (_serverId, event) => emitted.push(event),
+        onReceivedRuntimeSnapshot: () => undefined,
+        onMemberChatColors: () => undefined,
+        hasUsageLimits: () => false,
+        hasModelSources: () => false,
+        hasAgentWaits: () => false,
+        hasSyncedQueue: () => false,
+        hasSyncedConversation: () => false,
       });
       const tab = {
         id: "remote-tab",
@@ -507,7 +530,6 @@ async function main(): Promise<void> {
 
     {
       const { tab, contents } = await open();
-      const clicks = captured.filter((item) => item.step.kind === "click");
       const nextClick = () =>
         new Promise<Omit<UserBrowsingStep, "at">>((resolve) => {
           const seen = captured.length;
@@ -592,7 +614,7 @@ async function main(): Promise<void> {
       });
       assert.deepEqual(
         captured.filter((item) => item.step.kind === "click").map((item) => item.step.name),
-        [...clicks.map((item) => item.step.name), "Proceed to checkout", "Email", "Marker", "Remember me"],
+        ["Proceed to checkout", "Email", "Marker", "Remember me"],
         "A password field or page text was recorded.",
       );
       const stored = JSON.stringify(captured);
@@ -987,28 +1009,13 @@ async function main(): Promise<void> {
       await runCauseEffect(host.setVisible({ ...shown, visible: false }));
     }
 
-    const report = {
-      status: "passed",
-      runId,
-      sourceSha: argument("source-sha"),
-      harnessRuntime: argument("harness-runtime"),
-      bunVersion: argument("bun-version"),
-      electron: process.versions.electron,
-      cases,
+    const report = passedReport({
       scope:
-        "Owned hidden native process, temporary profile, and a loopback page. BrowserHost with the tool router's composition, the history state and Stop, the capture of a held tab for learning from browsing, the recording of a shown task, and the remote event merge. No provider calls, no Team API transport, no secret request.",
-    };
+        "Owned hidden native process, temporary profile, and a loopback page. BrowserHost with the tool router's composition, the history state and Stop, the capture of a held tab for learning from browsing, the recording of a shown task, and the remote event merge. No provider calls, no Team API transport.",
+    });
     await writeFixtureReport(reportPath, report);
   } catch (error) {
-    await writeFixtureReport(reportPath, {
-      status: "failed",
-      runId,
-      sourceSha: argument("source-sha"),
-      phase: currentPhase(),
-      cases,
-      reason: redactText(String(error)),
-    });
-    process.exitCode = 1;
+    await reportFailure(reportPath, error);
   } finally {
     phase("native-cleanup");
     await destroyFixture(browser, window);

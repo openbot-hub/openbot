@@ -11,6 +11,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "Geen internetverbinding",
   "composer.providerWait.offline": "{provider} kan pas antwoorden als deze computer weer online is.",
   "composer.providerWait.silent": "{provider} heeft al {duration} geen update gestuurd.",
+  "composer.providerWait.noAnswerTitle": "Nog geen antwoord",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} heeft al enkele minuten niets gestuurd. Opnieuw proberen stopt deze beurt en stuurt je bericht nog een keer.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} heeft al enkele minuten niets gestuurd. Opnieuw proberen kan niet, omdat de agent misschien al iets heeft gedaan. Wacht, of stop de agent.",
+  "composer.providerWait.stop": "Stoppen",
   "composer.notice.dismiss": "Fout sluiten",
   "composer.signIn.title": "Inloggen vereist",
   "composer.signIn.body": "Log in bij {provider} om berichten te sturen.",
@@ -100,6 +106,7 @@ export const messages = {
   "composer.attachment.attachAgain": "{name} opnieuw toevoegen",
   "composer.placeholder.hostSetup": "Rond de configuratie van de aanbieder op je host af om te beginnen",
   "composer.placeholder.connectHost": "Maak verbinding met je host om te beginnen",
+  "composer.placeholder.sendLater": "Schrijf een bericht. Het wordt verstuurd als {server} terug is",
   "composer.placeholder.hostSleeping": "Deze server slaapt. Druk op een toets of klik om hem te wekken",
   "composer.placeholder.hostWaking": "Server wekken…",
   "composer.placeholder.cliSetup": "Rond de configuratie van de agent-CLI af om te beginnen",
@@ -126,8 +133,13 @@ export const messages = {
   "composer.voice.limitSoon": "De opname stopt over {seconds} seconden.",
   "composer.voice.limitReached": "De opname is gestopt bij de limiet van 10 minuten. Wat je zei staat in het bericht.",
   "composer.voice.microphoneStopped": "De microfoon is gestopt. Wat je tot dan zei, staat in het bericht.",
+  "composer.voice.leftChat":
+    "De opname is gestopt omdat je het bericht hebt verlaten dat je dicteerde. Wat je zei staat in dat bericht.",
+  "composer.voice.stopped.limit": "De opname is gestopt bij de limiet van 10 minuten.",
+  "composer.voice.stopped.microphone": "De microfoon is gestopt.",
+  "composer.voice.stopped.left": "De opname is gestopt omdat je het bericht hebt verlaten dat je dicteerde.",
   "composer.voice.languageNotice":
-    "Dicteren herkent zelf de taal, in 25 Europese talen zoals Engels. Voor een andere taal, of als je woorden in de verkeerde taal verschijnen, gebruik je een groter model ({size}). De tekst verschijnt dan pas na het stoppen.",
+    "Dicteren herkent zelf de taal, in 25 Europese talen zoals Engels. Voor een andere taal, of als je woorden in de verkeerde taal verschijnen, kies je je taal. Dicteren gebruikt dan een groter model ({size}), en de tekst verschijnt pas na het stoppen.",
   "composer.voice.languageNotice.action": "Ik spreek een andere taal",
   "composer.send.saveQueued": "Bericht in wachtrij opslaan",
   "composer.send.voice": "Spraakbericht sturen",
@@ -172,6 +184,7 @@ export const messages = {
     "Open Instellingen → Systeem → Geluid en kies je microfoon onder Invoer.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Open de geluidsinstellingen van je computer en kies je microfoon als invoerapparaat.",
+  "composer.voice.dictationFailed": "Kan het dicteren niet starten.",
   "composer.voice.readFailed": "Kan het antwoord niet voorlezen.",
   "composer.voice.languageUnsupported": "Kan het antwoord niet voorlezen. Deze taal is nog niet beschikbaar.",
   "composer.error.saveEditTryAgain": "Kan deze wijziging niet opslaan op deze computer. Probeer het opnieuw.",

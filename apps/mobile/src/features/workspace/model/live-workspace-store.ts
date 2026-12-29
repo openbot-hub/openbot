@@ -1,4 +1,9 @@
-import type { BrowserTakeoverRequest, TurnRetryOffer } from "@openbot/contracts/ipc";
+import type {
+  AgentRuntimeChannelTurn,
+  AgentRuntimeSilentTurn,
+  BrowserTakeoverRequest,
+  TurnRetryOffer,
+} from "@openbot/contracts/ipc";
 import type { BrowserPermissionRequestState } from "@openbot/contracts/team-protocol/browser-permissions-v1";
 import type { MobileBrowserTabs, MobileHttpSignIns } from "../../browser/model/browser-tabs";
 import type { MobileAgentActivities } from "./agent-activity";
@@ -17,6 +22,8 @@ interface AgentErrorEntry {
 export interface LiveWorkspaceState {
   activityByServer: Record<string, MobileAgentActivities>;
   workingAgentIdsByServer: Record<string, readonly string[]>;
+  silentTurnsByServer: Record<string, readonly AgentRuntimeSilentTurn[] | undefined>;
+  channelTurnsByServer: Record<string, readonly AgentRuntimeChannelTurn[]>;
   contextByServer: Record<string, MobileContextStates>;
   threadWaitsByServer: Record<string, readonly MobileThreadWait[]>;
   turnLinesByServer: Record<string, TurnStepLines>;
@@ -141,6 +148,8 @@ export class LiveWorkspaceStore {
   #state: LiveWorkspaceState = {
     activityByServer: {},
     workingAgentIdsByServer: {},
+    silentTurnsByServer: {},
+    channelTurnsByServer: {},
     contextByServer: {},
     threadWaitsByServer: {},
     turnLinesByServer: {},

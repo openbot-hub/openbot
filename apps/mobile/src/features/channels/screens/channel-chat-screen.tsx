@@ -1,4 +1,4 @@
-import type { RespondToPromptInput } from "@openbot/contracts/ipc";
+import { ownChannelTurns, type RespondToPromptInput } from "@openbot/contracts/ipc";
 import * as Crypto from "expo-crypto";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -10,9 +10,10 @@ import { progressUpdateIds, projectChannelMessages } from "@/features/chat/model
 import { appendComposerDraft } from "@/features/chat/model/composer-drafts";
 import { channelTurnSummaries, type TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
+import { useAgentAccessLevels } from "@/features/servers/model/use-server-roles";
 import { useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { useChatPullPreference } from "@/features/settings/model/chat-swipe";
-import { useTurnStepLinesOf } from "@/features/workspace/components/use-agent-activity";
+import { useChannelTurns, useTurnStepLinesOf } from "@/features/workspace/components/use-agent-activity";
 import {
   useApprovalRequests,
   useBrowserRequests,
@@ -22,6 +23,7 @@ import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-
 import type { MobileAgentActivity, MobileAgentWaitReason } from "@/features/workspace/model/agent-activity";
 import { sameAgentsApartFromMessage } from "@/features/workspace/model/directory-agents";
 import { showsOnline } from "@/features/workspace/model/server-status";
+import { questionPromptMessageId } from "@/features/workspace/model/thread-waits";
 import { useText } from "@/shared/lib/text";
 import { ChannelStoppedTaskCards } from "../components/channel-stopped-task-cards";
 import { useChannelTaskCommand } from "../components/use-channel-task-command";
@@ -77,6 +79,17 @@ function ChannelChat({
   );
   const stoppedRuns = useMemo(() => (archived ? [] : channelStoppedRuns(page?.tasks ?? [])), [archived, page?.tasks]);
   const activeRuns = useMemo(() => (archived ? [] : channelActiveRuns(page?.tasks ?? [])), [archived, page?.tasks]);
+  const channelTurns = useChannelTurns(serverId);
+  const ownTurns = useMemo(
+    () => (page && channel ? ownChannelTurns({ channel, tasks: page.tasks }, channelTurns) : []),
+    [channel, page, channelTurns],
+  );
+  const access = useAgentAccessLevels(serverId);
+  const chatRefused = (agentId: string) => {
+    const level = access.limited ? access.level(agentId) : null;
+    return level === "none" || level === "view";
+  };
+  const stoppableTurns = ownTurns.filter((turn) => !chatRefused(turn.agentId));
   const {
     pending: taskPending,
     historyPending,
@@ -90,13 +103,10 @@ function ChannelChat({
     archived: channel?.archived,
     tasks: stoppedRuns,
   });
-  const stopWork = useMemo(
-    () =>
-      online && !historyPending && activeRuns.length > 0
-        ? { stopping: taskPending, stop: () => void commandTask(activeRuns, "stop") }
-        : null,
-    [online, historyPending, activeRuns, taskPending, commandTask],
-  );
+  const stopWork =
+    online && !historyPending && activeRuns.length + stoppableTurns.length > 0
+      ? { stopping: taskPending, stop: () => void commandTask(activeRuns, "stop", null, stoppableTurns) }
+      : null;
   const canCancelTasks = state.canCancelTasks;
   const memberAgentIds = useMemo(() => channel?.members.map((member) => member.agentId) ?? [], [channel?.members]);
   const stoppedTaskCards = useMemo(
@@ -153,7 +163,7 @@ function ChannelChat({
             {
               agentId,
               message: {
-                id: `question-prompt:${turnId}:${String(requestId)}`,
+                id: questionPromptMessageId(turnId, requestId),
                 kind: "question" as const,
                 turnId,
                 prompt: { requestId, questions, resolution: null },
@@ -196,6 +206,7 @@ function ChannelChat({
       page?.messages ?? [],
       channel?.leadAgentId ?? null,
       page?.startingTaskIds,
+      ownTurns,
     );
     const waits = new Map<string, MobileAgentWaitReason>();
     for (const approval of approvals) waits.set(approval.agentId, "approval");
@@ -231,6 +242,7 @@ function ChannelChat({
     page?.tasks,
     page?.messages,
     page?.startingTaskIds,
+    ownTurns,
     approvals,
     serverBrowserRequests,
     threadIds,
@@ -240,7 +252,7 @@ function ChannelChat({
   const channelWaits = useChannelWaits(serverId, channelId);
   const waitSummaryLabel = useChannelWaitSummary(channelWaits);
   const statusNotes = useMemo(
-    () => (waitSummaryLabel ? [] : channelWaits.rows.map((row) => row.sentence)),
+    () => channelWaits.rows.filter((row) => !waitSummaryLabel || row.silentService).map((row) => row.sentence),
     [waitSummaryLabel, channelWaits.rows],
   );
   const statusSummary = useMemo(
@@ -394,6 +406,7 @@ function ChannelChat({
     [serverId, channelId],
   );
   const questionForm = useQuestionPrompt(
+    serverId,
     promptAgentId,
     activePrompt?.kind === "question" ? activePrompt : undefined,
     showsOnline(server) && canSend,

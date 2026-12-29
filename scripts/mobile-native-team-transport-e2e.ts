@@ -46,20 +46,20 @@ import {
   uploadAttachmentDraft,
 } from "@openbot/team-client/team-api-requests";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "@openbot/team-client/webrtc-framing";
-import { plugin, type ServerWebSocket } from "bun";
+import type { ServerWebSocket } from "bun";
 import { Effect } from "effect";
 import {
   RTCPeerConnection as LibDataChannelPeerConnection,
   RTCPeerConnectionIceEvent,
   RTCSessionDescription,
 } from "node-datachannel/polyfill";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
-import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import { stubElectron } from "./electron-stub";
+import { idleAgentBrowser, idleTeamBrowser } from "./provider-fakes/host";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "mobile-native-team-transport-e2e");
@@ -73,42 +73,7 @@ const LOCAL_ICE = { bindAddress: "127.0.0.1" };
 
 delete process.env.ELECTRON_RENDERER_URL;
 
-plugin({
-  name: "mobile-native-team-transport-electron-boundary",
-  setup(build) {
-    class Inert {}
-    build.module("electron", () => ({
-      loader: "object",
-      exports: {
-        app: { getPath: () => tmpdir(), getVersion: () => APP_VERSION, isPackaged: false, on: () => undefined },
-        BrowserWindow: class extends Inert {
-          static getAllWindows() {
-            return [];
-          }
-        },
-        MessageChannelMain: class extends Inert {},
-        Notification: class extends Inert {
-          static isSupported() {
-            return false;
-          }
-        },
-        clipboard: {},
-        desktopCapturer: {},
-        dialog: {},
-        ipcMain: { handle: () => undefined, removeHandler: () => undefined, on: () => undefined },
-        nativeImage: {},
-        net: {},
-        powerMonitor: { on: () => undefined },
-        safeStorage: { isEncryptionAvailable: () => false },
-        screen: { getAllDisplays: () => [] },
-        session: {},
-        shell: { openExternal: async () => undefined },
-        systemPreferences: {},
-        webContents: { getAllWebContents: () => [] },
-      },
-    }));
-  },
-});
+stubElectron("mobile-native-team-transport-electron-boundary", APP_VERSION);
 
 const NATIVE_QUEUE_LIMIT_BYTES = 16 * 1024 * 1024;
 const NATIVE_REPORT_BYTES = 100 * 1024;
@@ -976,7 +941,7 @@ interface PhoneClient {
 interface PhoneTransport {
   client: PhoneClient;
   setActive(active: boolean): void;
-  close(): void;
+  close(options: { keepsSession: boolean }): void;
 }
 
 interface PhoneHandlers {
@@ -1078,59 +1043,6 @@ function decodeOutcome(decode: () => string): string {
 
 const root = await mkdtemp(join(tmpdir(), "openbot-mobile-native-transport-"));
 const userData = join(root, "user-data");
-const unused = () => Effect.die(new Error("Not used by this check."));
-const agentBrowser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-const teamBrowser: TeamApiBrowser = {
-  listTabs: () => [],
-  getControlState: () => ({ sessions: [] }),
-  open: unused,
-  activate: unused,
-  navigate: unused,
-  reload: unused,
-  stop: unused,
-  clearSiteData: unused,
-  answerPermission: unused,
-  takeUserControl: unused,
-  startTeach: unused,
-  stopTeach: () => [],
-  releaseUserControl: () => {},
-  releaseUserControlHeldBy: () => {},
-  releaseUserControlRefused: () => {},
-  close: unused,
-  capturePreview: unused,
-  setVisible: unused,
-  getDisplayState: () => ({ tabs: [], activeTabId: null }),
-  loadUrl: unused,
-  isPrivate: () => false,
-  startView: unused,
-  dispatchViewInput: unused,
-  copyViewSelection: unused,
-  answerViewDialog: unused,
-  answerViewFileChooser: unused,
-  importSignIn: unused,
-  answerHttpSignIn: unused,
-  changeElementNotes: unused,
-  takeElementNotes: unused,
-};
 
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const database = new OpenBotDatabase(userData);
@@ -1220,7 +1132,12 @@ try {
           avatarHue: null,
         }),
       );
-      const service = new AgentService({ store: agentStore, mailbox, browser: agentBrowser, sidebarLayout: sidebar });
+      const service = new AgentService({
+        store: agentStore,
+        mailbox,
+        browser: idleAgentBrowser,
+        sidebarLayout: sidebar,
+      });
       await runCauseEffect(team.configure("E2E Native Transport Host", OWNER.username, OWNER.password));
       const ownerId = team.getOwnerMemberId();
       const identity = team.getIdentity();
@@ -1230,7 +1147,7 @@ try {
         agents: service,
         agentTasks: service,
         mailbox,
-        browser: teamBrowser,
+        browser: idleTeamBrowser,
         sidebarLayout: sidebar,
         appVersion: APP_VERSION,
         channels: service.channels,
@@ -1284,13 +1201,17 @@ try {
       );
       if (!isNativeTransportModule(transportModule)) throw new Error("native-team-transport.ts changed its exports.");
       assert.equal(transportModule.nativeTeamTransportAvailable, true, "The native WebRTC module is not seen.");
-      const transport = transportModule.createNativeTeamTransport(
-        serverId,
-        directory,
-        { current: handlers },
-        { endsSession: true },
-      );
-      assert.ok(transport, "The native transport did not start.");
+      const startTransport = (): PhoneTransport => {
+        const started = transportModule.createNativeTeamTransport(
+          serverId,
+          directory,
+          { current: handlers },
+          { endsSession: true },
+        );
+        assert.ok(started, "The native transport did not start.");
+        return started;
+      };
+      const transport = startTransport();
       opened.phone = transport;
       transport.setActive(true);
       const connected = await transport.client.connect(serverId, identity.publicKey);
@@ -1301,7 +1222,15 @@ try {
         StrictUtf8Decoder,
         "The runtime without TextDecoder did not get the decoder.",
       );
-      return { service, transport, serverId, hostPublicKey: identity.publicKey, agentId: agent.id, connected };
+      return {
+        service,
+        transport,
+        startTransport,
+        serverId,
+        hostPublicKey: identity.publicKey,
+        agentId: agent.id,
+        connected,
+      };
     },
     ({ connected }) => ({
       kept: connected.kept,
@@ -1309,7 +1238,7 @@ try {
       phases: [...phoneLog.phases],
     }),
   );
-  const { service, transport, serverId, hostPublicKey, agentId } = setup;
+  const { service, transport, startTransport, serverId, hostPublicKey, agentId } = setup;
 
   const loadAgents = async () => {
     const agents = await transport.client.request("GET", TEAM_API_ROUTES.agents.all, agentsOf);
@@ -2015,19 +1944,32 @@ try {
 
   await step("A closed transport refuses requests and the host sees the phone leave", async () => {
     const sessionEndsBefore = counts.sessionEnds;
-    transport.close();
+    transport.close({ keepsSession: true });
     opened.phone = null;
     const refused = await transport.client.request("GET", TEAM_API_ROUTES.agents.all, agentsOf).then(
       () => false,
       () => true,
     );
     assert.ok(refused, "The closed transport still sent a request.");
-    await until(() => counts.sessionEnds > sessionEndsBefore);
     await until(() => links.size === 0);
+    assert.equal(counts.sessionEnds, sessionEndsBefore, "An app that closes ended the session that its push needs.");
     assert.equal(counts.hostDisconnects, counts.hostPeers);
     assert.equal(counts.phoneCloses, counts.phonePeers);
     assert.equal(counts.duplicateCandidates, 0);
-    return { openHostLinks: links.size, sessionEndsOnClose: counts.sessionEnds - sessionEndsBefore };
+    return { openHostLinks: links.size };
+  });
+
+  await step("A transport of a removed server ends its session", async () => {
+    const sessionEndsBefore = counts.sessionEnds;
+    const removed = startTransport();
+    opened.phone = removed;
+    removed.setActive(true);
+    await removed.client.connect(serverId, hostPublicKey);
+    await removed.client.request("GET", TEAM_API_ROUTES.agents.all, agentsOf);
+    removed.close({ keepsSession: false });
+    opened.phone = null;
+    await until(() => counts.sessionEnds > sessionEndsBefore);
+    await until(() => links.size === 0);
   });
 
   report.passed = report.steps.every((entry) => entry.passed);
@@ -2050,7 +1992,7 @@ try {
       ready: link.ready,
     })),
   };
-  opened.phone?.close();
+  opened.phone?.close({ keepsSession: false });
   for (const link of [...links.values()]) link.close();
   if (server) await Effect.runPromise(server.stop()).catch(() => undefined);
   signal.stop(true);

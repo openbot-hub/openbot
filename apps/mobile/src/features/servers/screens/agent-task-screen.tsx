@@ -24,6 +24,7 @@ import {
 } from "@/features/chat/components/browser-secret-card";
 import type { ApprovalDecision, ApprovalScope } from "@/features/chat/components/chat-approval-card";
 import { ChatAttachmentPanel } from "@/features/chat/components/chat-attachment-panel";
+import { ChatBackdropLayer, useChatScreenBackground } from "@/features/chat/components/chat-backdrop-layer";
 import { ChatComposer } from "@/features/chat/components/chat-composer";
 import { ChatEndPullRing, useChatEndPull } from "@/features/chat/components/chat-end-pull";
 import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
@@ -59,11 +60,7 @@ import {
 } from "@/features/chat/model/chat-messages";
 import type { AgentChatTarget } from "@/features/chat/model/chat-target";
 import { promptAskedByThisPerson } from "@/features/chat/model/location-request";
-import {
-  answerlessTurnSummaries,
-  finishedTurnSummaries,
-  type TurnStepsSummary,
-} from "@/features/chat/model/turn-thinking";
+import { answerlessTurnSummaries, summarizeTurns, type TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { uploadChatAttachments } from "@/features/chat/model/upload-chat-attachments";
 import { useAgentMentionReferences } from "@/features/chat/model/use-agent-mention-references";
 import { useAgentMentionSkills } from "@/features/chat/model/use-agent-mention-skills";
@@ -198,12 +195,14 @@ function TaskNote({ note }: { note: string }) {
 
 function ThreadDropFrame({
   background,
+  focused,
   dropEnabled,
   attachments,
   panel,
   children,
 }: {
   background: string;
+  focused: boolean;
   dropEnabled: boolean;
   attachments: ChatAttachments;
   panel: ReactNode;
@@ -211,6 +210,7 @@ function ThreadDropFrame({
 }) {
   return (
     <View className="flex-1" style={{ backgroundColor: background }}>
+      <ChatBackdropLayer variant="chat" active={focused} />
       <ChatDropTarget enabled={dropEnabled} onDropFiles={(dropped) => addPastedFiles(attachments, dropped)}>
         {children}
       </ChatDropTarget>
@@ -459,7 +459,7 @@ function AgentTaskChat({
   );
   const allTurnSummaries = useMemo(() => {
     lastTurnSummaries.current = threadMessages
-      ? finishedTurnSummaries(threadMessages, activeTurnId, turnLines, bubbleIds, lastTurnSummaries.current)
+      ? summarizeTurns(threadMessages, activeTurnId, false, turnLines, bubbleIds, lastTurnSummaries.current)
       : undefined;
     return lastTurnSummaries.current;
   }, [threadMessages, activeTurnId, turnLines, bubbleIds]);
@@ -487,6 +487,7 @@ function AgentTaskChat({
     [respondToTaskPrompt, serverId],
   );
   const questionForm = useQuestionPrompt(
+    serverId,
     agentId,
     canChat && activePrompt?.kind === "question" ? activePrompt : undefined,
     online,
@@ -532,15 +533,15 @@ function AgentTaskChat({
   const keyboardOffset = composerKeyboardOffset(insets.bottom);
   const reducedTransparency = useReducedTransparency();
   const liquidGlassAvailable = isLiquidGlassAvailable() && !reducedTransparency;
-  const [foreground, muted, fieldBackground, raised, action, actionForeground, background] = useThemeColor([
+  const [foreground, muted, fieldBackground, raised, action, actionForeground] = useThemeColor([
     "foreground",
     "muted",
     "default",
     "surface-tertiary",
     "accent",
     "accent-foreground",
-    "background",
   ]);
+  const chatBackground = useChatScreenBackground();
   const appActive = useAppActive();
   const [draft, setDraft] = useState("");
   const [sendError, setSendError] = useState<string | null>(null);
@@ -558,7 +559,12 @@ function AgentTaskChat({
     setSelectingMessageId((current) => (current === message.id ? null : message.id));
   }, []);
   const dismissSelection = useCallback(() => setSelectingMessageId(null), []);
-  const attachments = useChatAttachments([], undefined, () => readWorkspace().attachmentSupport(serverId));
+  const attachments = useChatAttachments(
+    [],
+    undefined,
+    () => readWorkspace().attachmentSupport(serverId),
+    () => readWorkspace().attachmentLimit(serverId),
+  );
   const menuProgress = useSharedValue(0);
   const [awaitingTurn, setAwaitingTurn] = useState(false);
   const ready = isDraft || Boolean(openedConversation);
@@ -661,9 +667,10 @@ function AgentTaskChat({
     const files = filesAllowed ? attachments.items : [];
     if ((!text && files.length === 0) || !canSend || (sending && (isDraft || files.length > 0))) return false;
     if (answersQuestion && files.length === 0 && questionForm.disabled) return false;
-    if (files.length > INPUT_LIMITS.attachments) {
+    const limit = attachments.limit();
+    if (files.length > limit) {
       void haptics.notification("error");
-      setSendError(t("mobile.chat.attachment.limit", { limit: INPUT_LIMITS.attachments }));
+      setSendError(t("mobile.chat.attachment.limit", { limit }));
       return false;
     }
     setDraft("");
@@ -786,7 +793,8 @@ function AgentTaskChat({
   const retryHistory = useCallback(() => void refetchConversation(), [refetchConversation]);
   const listLimit = list.data?.limit ?? 1;
   const taskNotes = useMemo(() => {
-    const hold = task ? agentTaskHoldText(task, listLimit, t) : null;
+    const compactionRowShowsHold = task?.hold === "agent-busy" && compaction?.status === "running";
+    const hold = task && !compactionRowShowsHold ? agentTaskHoldText(task, listLimit, t) : null;
     return isDraft ? (
       <Typography.Paragraph type="body-xs" align="center" className="px-6 pb-3 text-text-secondary">
         {t("mobile.chat.threads.draftNote", { name: target.name })}
@@ -832,7 +840,7 @@ function AgentTaskChat({
         ) : null}
       </View>
     ) : null;
-  }, [isDraft, task, listLimit, t, errorMessage, target.name, currentFailure, sourceText]);
+  }, [isDraft, task, listLimit, t, errorMessage, target.name, currentFailure, sourceText, compaction?.status]);
 
   const { menu: threadMenuActions, run: runThreadAction } = threadActions;
   const browserShown = browserAllowed && online && browserViewAvailable;
@@ -895,7 +903,8 @@ function AgentTaskChat({
 
   return (
     <ThreadDropFrame
-      background={background}
+      background={chatBackground}
+      focused={isFocused}
       dropEnabled={isFocused && filesAllowed && canSend && !secretRequest && !secretQuestion && !dictating}
       attachments={attachments}
       panel={
@@ -933,10 +942,11 @@ function AgentTaskChat({
           foreground={foreground}
           liquidGlassAvailable={liquidGlassAvailable}
           topInset={insets.top}
+          chatBackground={chatBackground}
           onBack={leaveTask}
         />
         <ChatMessageList
-          bubbleSurface={String(background)}
+          bubbleSurface={chatBackground}
           pullGesture={endPull.gesture}
           pullShift={endPull.shift}
           setTouchedPress={endPull.setTouchedPress}
@@ -963,6 +973,7 @@ function AgentTaskChat({
           catchingUp={catchingUp}
           appActive={appActive}
           activeTurnId={activeTurnId}
+          outsideMainChat
           questionForm={questionForm.messageId ? questionForm : undefined}
           activityAccessory={taskNotes}
           approvals={approvals}
@@ -1054,8 +1065,12 @@ function AgentTaskChat({
           {sendError ? (
             <Typography.Paragraph
               accessibilityRole="alert"
-              className="bg-background py-2 text-danger-text"
-              style={{ paddingLeft: insets.left + 16, paddingRight: insets.right + 16 }}
+              className="py-2 text-danger-text"
+              style={{
+                backgroundColor: chatBackground,
+                paddingLeft: insets.left + 16,
+                paddingRight: insets.right + 16,
+              }}
             >
               {sendError}
             </Typography.Paragraph>

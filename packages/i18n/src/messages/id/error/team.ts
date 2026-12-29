@@ -6,9 +6,7 @@ export const messages = {
   "error.team.ownerEmailRequired": "Masuk dengan email OpenBot yang digunakan untuk membuat host ini.",
   "error.team.hostNotConfigured": "Host tim belum dikonfigurasi.",
   "error.team.alreadyConfigured": "Server tim sudah dikonfigurasi.",
-  "error.team.identityCreateFailed": "Gagal membuat identitas tim.",
   "error.team.accountChangedDuringCreate": "Akun yang digunakan untuk masuk berubah saat server ini dibuat.",
-  "error.team.notConfigured": "OpenBot ini belum dikonfigurasi.",
   "error.team.keyRotationMissing": "Tidak ada perubahan kunci server yang tertunda.",
   "error.team.serverNotActive": "Server ini bukan lagi server aktif untuk akun yang digunakan untuk masuk.",
   "error.team.newServerHasWallet":
@@ -97,6 +95,8 @@ export const messages = {
   "error.team.chatColorsUnsupported": "Koneksi ini tidak mendukung warna obrolan.",
   "error.team.routineRunPlaceUnsupported": "Koneksi ini tidak dapat mengubah tempat rutinitas dijalankan.",
   "error.team.routinePauseReasonsUnsupported": "Koneksi ini tidak dapat menampilkan alasan rutinitas dijeda.",
+  "error.team.routineFailureHoldsUnsupported":
+    "Koneksi ini tidak dapat menampilkan rutinitas mana yang diperlambat atau dijeda OpenBot.",
   "error.team.activeQueuesUnsupported": "Koneksi ini tidak dapat menampilkan antrean semua agen.",
   "error.team.routinesOnceUnsupported": "Koneksi ini tidak dapat menyimpan rutinitas sekali jalan.",
   "error.team.routineRunCommandUnsupported": "Koneksi ini tidak dapat memberikan perintah untuk menjalankan rutinitas.",

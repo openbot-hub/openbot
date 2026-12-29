@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { rmSync, truncateSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Locator } from "playwright-core";
+import { waitFor } from "./wait-for";
 import { checkWorktreeApp } from "./worktree-app-check";
 
 function hash(bytes: number[]) {
@@ -303,6 +304,42 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   await removeImages(nativeTarget);
   await nativeTarget.fill("");
 
+  const archiveTarget = await freshDraft("Chief");
+  await archiveTarget.fill("Before ");
+  await caretAtEnd(archiveTarget);
+  const releaseArchive = await archiveTarget.evaluateHandle((element) => {
+    const gate = Promise.withResolvers<void>();
+    const pasteArchive = () => {
+      const file = new File([new Uint8Array(2048)], "archive.zip", { type: "application/zip", lastModified: 1 });
+      file.arrayBuffer = async () => {
+        await gate.promise;
+        return Blob.prototype.arrayBuffer.call(file);
+      };
+      const clipboard = new DataTransfer();
+      clipboard.items.add(file);
+      element.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: clipboard }));
+    };
+    pasteArchive();
+    return { pasteArchive, resume: () => gate.resolve() };
+  });
+  const uploadingArchive = page.getByRole("status", { name: "Uploading archive.zip", exact: true });
+  try {
+    await uploadingArchive.waitFor();
+    assert.equal(await page.getByRole("button", { name: "Send message", exact: true }).isDisabled(), true);
+    assert.equal(await page.getByRole("button", { name: "Remove archive.zip", exact: true }).count(), 0);
+    await capture("pasted-archive-uploading");
+    await releaseArchive.evaluate(({ pasteArchive }) => pasteArchive());
+  } finally {
+    await releaseArchive.evaluate(({ resume }) => resume());
+    await releaseArchive.dispose();
+  }
+  await waitCount(archiveTarget, 1);
+  await uploadingArchive.waitFor({ state: "detached" });
+  assert.equal(await layout(archiveTarget), "Before [archive.zip]");
+  results.push("A pasted file that is not a picture shows while it uploads, and a second paste of it adds no copy.");
+  await removeImages(archiveTarget, "archive.zip");
+  await archiveTarget.fill("");
+
   const longText = `Ünïcödé 😀\ttab\r\nCRLF line\n  indented  \n${"log line 0123456789\n".repeat(300)}`;
   const longTarget = await freshDraft("Chief");
   await longTarget.fill("Draft text ");
@@ -327,14 +364,31 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   await caretAtEnd(longTarget);
   await pasteImages(
     longTarget,
-    Array.from({ length: 9 }, (_, index) => [...png, index]),
+    Array.from({ length: 49 }, (_, index) => [...png, index]),
   );
-  await waitCount(longTarget, 10);
+  await waitCount(longTarget, 50);
   await caretAtEnd(longTarget);
   await pasteCopy(longTarget, { "text/plain": longText });
-  await page.getByText("You can attach at most 10 files.", { exact: true }).waitFor();
+  await page.getByText("You can attach at most 50 files.", { exact: true }).waitFor();
   assert.ok((await layout(longTarget)).endsWith(longText.replace(/\r\n?/gu, "\n")));
   results.push("At the attachment limit, a long text paste shows the error and keeps the text in the message.");
   await capture("long-paste-limit");
+  const { result: limitInput } = await picker.send("Runtime.evaluate", {
+    expression: 'document.querySelector("input[data-openbot-attachment-picker]")',
+  });
+  assert(limitInput.objectId);
+  await picker.send("DOM.setFileInputFiles", { files: [pickedPath], objectId: limitInput.objectId });
+  const limitCard = page.locator(".composer-attachment[data-refused]");
+  await limitCard.waitFor();
+  const cardShown = () =>
+    limitCard.evaluate((card) => {
+      const list = card.parentElement?.getBoundingClientRect();
+      const box = card.getBoundingClientRect();
+      return list !== undefined && box.top >= list.top && box.bottom <= list.bottom;
+    });
+  await waitFor("the refused file to show in the list", cardShown);
+  await capture("refused-over-limit");
+  results.push("With 50 files in the message, the card of a refused file scrolls into view.");
+  await page.getByRole("button", { name: "Remove picked.png", exact: true }).click();
   await clearTestDraft(longTarget);
 });
