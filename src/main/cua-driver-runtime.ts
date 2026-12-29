@@ -515,10 +515,10 @@ export class CuaDriverRuntime {
     this.#permissionRecheckRunning = true;
     yield* Effect.gen({ self: this }, function* () {
       do {
-        this.#permissionRecheckPending = false;
         const wait = this.#permissionRecheckAt + PERMISSION_RECHECK_INTERVAL_MS - performance.now();
         if (wait > 0) yield* Effect.sleep(wait);
         if (!this.#permissionRecheckWanted()) return;
+        this.#permissionRecheckPending = false;
         this.#permissionRecheckAt = performance.now();
         const state = yield* this.state().pipe(Effect.catch(() => Effect.succeed(null)));
         if (state?.status === "error") this.#scheduleRecheck();

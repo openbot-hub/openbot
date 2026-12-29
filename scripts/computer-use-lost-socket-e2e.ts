@@ -699,9 +699,9 @@ async function openRigWithMissingPermission(): Promise<Rig> {
 }
 
 async function permissionChecks(): Promise<Record<string, boolean>> {
-  const rigs = await Promise.all([1, 2, 3, 4].map(openRigWithMissingPermission));
-  const [granted, quick, failing, quitting] = rigs;
-  assert(granted && quick && failing && quitting);
+  const rigs = await Promise.all([1, 2, 3, 4, 5].map(openRigWithMissingPermission));
+  const [granted, quick, denied, failing, quitting] = rigs;
+  assert(granted && quick && denied && failing && quitting);
   const statusOf = (rig: Rig): string => rig.runtime.lastState.status;
   const focus = (rig: Rig) => Effect.runPromise(rig.runtime.recheckMissingPermissions());
   const readsDuring = async (rig: Rig, run: () => Promise<unknown>) => {
@@ -732,6 +732,11 @@ async function permissionChecks(): Promise<Record<string, boolean>> {
         assert(statusOf(quick) === "ready", "A grant just after a focus check was lost.");
       })(),
       (async () => {
+        await focus(denied);
+        const reads = await readsDuring(denied, () => Promise.all([focus(denied), focus(denied)]));
+        assert(reads === 1, `Two focus events in the pause read the permissions ${reads} times.`);
+      })(),
+      (async () => {
         failing.grantScreenRecording(true);
         failing.permission("times out");
         await focus(failing);
@@ -745,6 +750,7 @@ async function permissionChecks(): Promise<Record<string, boolean>> {
       focusBurstReadsPermissionsOnce: true,
       focusWhileReadyOrQuittingReadsNothing: true,
       quickReturnAfterGrantIsNotLost: true,
+      focusEventsInThePauseShareOneCheck: true,
       failedFocusCheckRecovers: true,
     };
   } finally {
