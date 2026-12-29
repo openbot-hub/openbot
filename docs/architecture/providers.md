@@ -1238,8 +1238,10 @@ commit puts back only the missing files in the existing folder, each one through
 and a rename, so it does not rename a folder whose program runs, and the provider update path
 restarts Codex when it is idle. The turn that starts the repair can still fail its commands. Each
 copy gets one repair attempt per run, so a file that an antivirus program removes again does not
-start a download loop; Settings then shows the copy as ready, or the download error and Retry when
-the download failed, and the next start checks it again. `bun run test:provider-runtime-repair`
+start a download loop. When the program itself is gone after that attempt, its phase becomes
+`not-downloaded` with no version, so Settings offers Download and no automatic update starts. When only
+a helper file is gone, Settings shows the copy as ready. When the download failed, it shows the error
+and Retry. The next start checks the copy again. `bun run test:provider-runtime-repair`
 (`test:provider-update-busy` also runs it) checks the repair, the folder that stays, the restart and
 the limit.
 

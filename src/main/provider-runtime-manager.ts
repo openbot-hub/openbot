@@ -718,7 +718,10 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       if (!executable || !version || phase !== "ready" || this.#tasks.has(provider) || configuredCliPath(provider))
         return;
       const installRoot = dirname(dirname(executable));
-      if (this.#repairedCopies.has(installRoot)) return;
+      if (this.#repairedCopies.has(installRoot)) {
+        yield* this.#offerMissingCopyEffect(provider, executable);
+        return;
+      }
       const damage = (yield* this.#missesFilesEffect(provider, target, executable))
         ? "missing"
         : (yield* this.#failsStartDamagedEffect(provider, target, version, executable))
@@ -732,11 +735,22 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
           runtime: provider,
           version,
         });
+        yield* this.#offerMissingCopyEffect(provider, executable);
         return;
       }
       if (this.#stopping) return;
       logger.warn(`Provider runtime files are ${damage}. Repairing the runtime.`, { runtime: provider, version });
       yield* this.#startDownload(provider, target, true, spec);
+    });
+  }
+
+  #offerMissingCopyEffect(
+    provider: ManagedProviderId,
+    executable: string,
+  ): Effect.Effect<void, ProviderRuntimeFailure> {
+    return Effect.gen({ self: this }, function* () {
+      if (!this.#cliInUse(provider) || (yield* pathExists(executable)) || this.#tasks.has(provider)) return;
+      this.#setStatus(provider, emptyStatus());
     });
   }
 

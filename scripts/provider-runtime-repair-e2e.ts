@@ -39,6 +39,7 @@ interface Report {
   claudeInstalled?: ClaudeStep;
   claudeRepaired?: ClaudeStep;
   claudeRemovedAgain?: ClaudeStep;
+  claudeDownloadedAgain?: ClaudeStep;
   error?: string;
 }
 
@@ -184,6 +185,8 @@ try {
   await runCauseEffect(manager.repairDamagedCopies());
   await runCauseEffect(manager.repairDamagedCopies());
   report.claudeRemovedAgain = claudeStep();
+  await runCauseEffect(manager.downloadAndWait("claude"));
+  report.claudeDownloadedAgain = claudeStep();
 
   report.passed =
     report.installed.phase === "ready" &&
@@ -195,6 +198,7 @@ try {
     report.repaired.archiveRequests === 2 &&
     report.repaired.activations === report.installed.activations + 1 &&
     report.repaired.installFolderInode === report.installed.installFolderInode &&
+    report.removedAgain.phase === "ready" &&
     report.removedAgain.archiveRequests === 2 &&
     !report.removedAgain.hostPresent &&
     report.claudeInstalled.phase === "ready" &&
@@ -204,8 +208,14 @@ try {
     report.claudeRepaired.version === VERSION &&
     report.claudeRepaired.executablePresent &&
     report.claudeRepaired.archiveRequests === 2 &&
+    report.claudeRemovedAgain.phase === "not-downloaded" &&
+    report.claudeRemovedAgain.version === null &&
     report.claudeRemovedAgain.archiveRequests === 2 &&
-    !report.claudeRemovedAgain.executablePresent;
+    !report.claudeRemovedAgain.executablePresent &&
+    report.claudeDownloadedAgain.phase === "ready" &&
+    report.claudeDownloadedAgain.version === VERSION &&
+    report.claudeDownloadedAgain.executablePresent &&
+    report.claudeDownloadedAgain.archiveRequests === 3;
 } catch (error) {
   report.error = error instanceof Error ? error.message : String(error);
 } finally {
