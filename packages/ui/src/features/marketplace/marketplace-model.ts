@@ -62,6 +62,8 @@ export interface MarketplaceAppAccount {
   signInNeeded: boolean;
   signedIn: boolean;
   renamable: boolean;
+  addedByUser?: boolean;
+  enabled?: boolean;
 }
 
 export interface MarketplaceAppConnection {
@@ -102,6 +104,17 @@ export function pluginNeedsMac(
   plugin: { apps: readonly MarketplacePluginApp[] },
 ): boolean {
   return model.macAppsUnavailable === true && plugin.apps.some((app) => (app.macAutomation?.length ?? 0) > 0);
+}
+
+export function marketplaceAppOfServer(apps: readonly MarketplaceApp[], serverId: string): string | undefined {
+  return apps.find((app) =>
+    app.kind === "custom"
+      ? app.server.id === serverId
+      : app.kind === "plugin" &&
+        Object.values(app.connections).some((connection) =>
+          connection.accounts.some((account) => account.id === serverId),
+        ),
+  )?.id;
 }
 
 export function customServerOff(app: MarketplaceApp): boolean {

@@ -65,7 +65,7 @@ import type {
   MarketplaceSkillRef,
   SkillRead,
 } from "@openbot/ui/features/marketplace/marketplace-model";
-import { pluginNeedsMac, X_APP_ID } from "@openbot/ui/features/marketplace/marketplace-model";
+import { marketplaceAppOfServer, pluginNeedsMac, X_APP_ID } from "@openbot/ui/features/marketplace/marketplace-model";
 import { serverAddress } from "@openbot/ui/features/marketplace/marketplace-view";
 import type { T3CodeFound } from "@openbot/ui/features/marketplace/T3CodeConnect";
 import type { McpConnectSubject } from "@openbot/ui/features/settings/McpConnectShell";
@@ -931,6 +931,8 @@ export function createMarketplaceController(
       signInNeeded: signIns()[row.id]?.needsSignIn === true,
       signedIn: signIns()[row.id]?.signedIn ?? true,
       renamable: accountRenamable(app, row),
+      addedByUser: row.name !== app.server.name,
+      enabled: row.enabled,
     }));
     return {
       held: accounts.length > 0,
@@ -1506,11 +1508,7 @@ export function createMarketplaceController(
 
   function mcpServerApp(id: string): string | null | undefined {
     if (!props.pluginServerId || serversReadFor() !== props.pluginServerId) return undefined;
-    const holds = (app: MarketplaceApp) =>
-      app.kind === "custom"
-        ? app.server.id === id
-        : app.kind === "plugin" && app.plugin.apps.some((entry) => heldApps(entry).some((row) => row.id === id));
-    return apps().find(holds)?.id ?? null;
+    return marketplaceAppOfServer(apps(), id) ?? null;
   }
 
   function signInPluginServer(id: string): void {
