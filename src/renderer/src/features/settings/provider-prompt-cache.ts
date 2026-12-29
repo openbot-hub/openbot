@@ -1,8 +1,5 @@
 import type { OpenBotDesktopApi, PromptCacheTtl } from "@openbot/contracts/ipc";
-import type {
-  ProviderCacheExpiryCompaction,
-  ProviderPromptCache,
-} from "@openbot/ui/features/settings/ProviderSettingsPage";
+import type { ProviderPromptCache } from "@openbot/ui/features/settings/ProviderSettingsPage";
 import { useText } from "@openbot/ui/text";
 import { createHostSetting } from "./host-setting-state";
 
@@ -42,18 +39,6 @@ export function createProviderPromptCache(
     loadFailed: () => t("provider.settings.cacheExpiryCompactionLoadFailed"),
     shows: (enabled) => enabled,
   });
-  const compaction: ProviderCacheExpiryCompaction = {
-    get value() {
-      return compactionSetting.state.value;
-    },
-    get pending() {
-      return compactionSetting.state.pending;
-    },
-    get error() {
-      return compactionSetting.state.error;
-    },
-    onChange: (enabled) => void compactionSetting.choose(enabled),
-  };
   const cache: ProviderPromptCache = {
     get value() {
       return setting.state.value;
@@ -68,7 +53,7 @@ export function createProviderPromptCache(
       return setting.state.error;
     },
     get compaction() {
-      return source()?.compaction ? compaction : undefined;
+      return source()?.compaction ? compactionSetting.control : undefined;
     },
     onChange: (ttl) => void setting.choose(ttl),
   };

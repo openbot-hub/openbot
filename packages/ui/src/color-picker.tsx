@@ -10,15 +10,6 @@
  * The above copyright notice and this permission notice shall be included in all copies or
  * substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
  * KIND, EXPRESS OR IMPLIED.
- *
- * The port keeps the area with its loupe, the hue slider, the eye dropper, the format switch with
- * the hex field or the RGB and HSL channels, the swatch and the presets with the hopping ring. The
- * presets are "no color" and the swatches of the caller. It drops alpha, because a tint has no
- * opacity. Springs come from `@openbot/ui/spring-motion` as CSS `linear()` curves and WAAPI
- * keyframes. The panel has a 1px ring and no drop shadow.
- *
- * `ColorPickerPopover` floats the picker beside its trigger, and `ColorPickerTrigger` is a trigger
- * that looks like the select triggers.
  */
 
 import type { AvatarColor } from "@openbot/contracts/ipc";
@@ -446,6 +437,7 @@ function HexField(props: { hsv: Hsv; hex: string; cleared: boolean; update: (nex
       <input
         type="text"
         class="chat-color-picker-field chat-color-picker-hex-input"
+        data-own-save="done"
         autocomplete="off"
         spellcheck={false}
         maxlength={7}
@@ -558,6 +550,7 @@ function ChannelField(props: { spec: ChannelSpec; update: (next: Hsv) => void })
         type="text"
         inputmode="numeric"
         class="chat-color-picker-field chat-color-picker-channel-input"
+        data-own-save="done"
         autocomplete="off"
         aria-label={t(props.spec.name)}
         value={draft() ?? String(shown())}

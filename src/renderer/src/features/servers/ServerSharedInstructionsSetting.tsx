@@ -29,6 +29,7 @@ function sameText(left: HostSharedInstructions, right: HostSharedInstructions): 
 export function ServerSharedInstructionsSetting(
   props: ServerSharedInstructionsOptions & {
     serverId: string;
+    online: boolean;
     disabled: boolean;
     run: (key: string, action: () => Promise<void>) => Promise<boolean>;
     agentsCard: (customBehavior: JSX.Element) => JSX.Element;
@@ -42,37 +43,55 @@ export function ServerSharedInstructionsSetting(
   const choice = createSwitchChoice(() => props.serverId);
   let generation = 0;
 
+  const unsaved = () => {
+    const current = saved();
+    const next = draft();
+    return current !== null && next !== null && !sameText(next, current);
+  };
+
+  function load(serverId: string): void {
+    const current = ++generation;
+    setLoadError(null);
+    untrack(calls)
+      .getSharedInstructions(serverId)
+      .then(
+        (next) => {
+          if (current !== generation) return;
+          const typed = unsaved();
+          setSaved(next);
+          setDraft((previous) => (typed && previous ? { ...previous, enabled: next.enabled } : next));
+        },
+        (error: unknown) => {
+          if (current === generation && saved() === null)
+            setLoadError(errorMessage(error, t("server.settings.sharedInstructionsLoadFailed")));
+        },
+      );
+  }
+
   createEffect(
-    () => props.serverId,
-    (serverId) => {
-      const current = ++generation;
-      setSaved(null);
-      setDraft(null);
-      setLoadError(null);
-      untrack(calls)
-        .getSharedInstructions(serverId)
-        .then(
-          (next) => {
-            if (current !== generation) return;
-            setSaved(next);
-            setDraft(next);
-          },
-          (error: unknown) => {
-            if (current === generation)
-              setLoadError(errorMessage(error, t("server.settings.sharedInstructionsLoadFailed")));
-          },
-        );
+    () => ({ serverId: props.serverId, online: props.online }),
+    ({ serverId, online }, previous) => {
+      if (serverId !== previous?.serverId) {
+        setSaved(null);
+        setDraft(null);
+        load(serverId);
+        return;
+      }
+      if (!online || previous.online) return;
+      if (untrack(unsaved)) void untrack(save);
+      else load(serverId);
     },
   );
 
   function store(build: (current: HostSharedInstructions) => HostSharedInstructions): Promise<boolean> {
     const serverId = props.serverId;
-    const request = generation;
+    const sameServer = () => untrack(() => props.serverId) === serverId;
     return props.run("sharedInstructions", async () => {
       const current = saved();
-      if (request !== generation || !current) return;
+      if (!sameServer() || !current) return;
       const stored = await calls().setSharedInstructions(build(current), serverId);
-      if (request !== generation) return;
+      if (!sameServer()) return;
+      generation += 1;
       setSaved(stored);
       setDraft((previous) => (previous ? { ...previous, enabled: stored.enabled } : stored));
     });
@@ -137,6 +156,7 @@ export function ServerSharedInstructionsSetting(
                 disabled={loading()}
                 value={aboutUser()}
                 onValueChange={(text) => change("aboutUser", text)}
+                data-own-save={aboutUser() === saved()?.aboutUser ? "done" : "pending"}
                 onBlur={() => void save()}
               />
               <InstructionsLimit text={aboutUser()} limit={TEXT_LIMIT} />
@@ -152,6 +172,7 @@ export function ServerSharedInstructionsSetting(
                 disabled={loading()}
                 value={rules()}
                 onValueChange={(text) => change("rules", text)}
+                data-own-save={rules() === saved()?.rules ? "done" : "pending"}
                 onBlur={() => void save()}
               />
               <InstructionsLimit text={rules()} limit={TEXT_LIMIT} />

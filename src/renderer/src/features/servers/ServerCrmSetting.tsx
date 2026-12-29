@@ -1,7 +1,7 @@
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle, Switch } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { Show } from "solid-js";
-import { createCrmEnabled } from "../crm/crm-enabled";
+import { createHostSwitch } from "../../host-switch";
 import type { CrmHost } from "../crm/crm-port";
 import { createSwitchChoice } from "./switch-choice";
 
@@ -11,7 +11,7 @@ export function ServerCrmSetting(props: {
   run: (key: string, action: () => Promise<void>) => Promise<boolean>;
 }) {
   const { t } = useText();
-  const crm = createCrmEnabled(() => props.host);
+  const crm = createHostSwitch(() => props.host);
   const choice = createSwitchChoice(() => props.host);
   return (
     <Item>

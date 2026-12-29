@@ -5,11 +5,12 @@ import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runti
 import type { ConversationQueries } from "./conversation-queries";
 import { activityTurnId } from "./conversation-writer";
 import { type DatabaseCore, deleteThreadAttachments } from "./database-core";
-import { databaseRows, decodeThreadAgentRow, objectValue, requiredEventRow } from "./database-rows";
+import { databaseRow, databaseRows, decodeThreadAgentRow, requiredEventRow } from "./database-rows";
 import { withoutDeletedMessages } from "./deleted-thread-messages";
 import { currentConversationMessage } from "./legacy-conversation-message";
 import type { ProviderSession } from "./provider-sessions";
 import { withTransaction } from "./sqlite-transaction";
+import { clearStoredMessageIdsCache } from "./stored-message-ids";
 import { conversationSnapshotValue, ThreadMessageFold, threadEventMessages } from "./thread-message-fold";
 import { refreshThreadOrder } from "./thread-message-order";
 import type { StoredThreadSummary } from "./thread-summaries";
@@ -50,7 +51,7 @@ export class ThreadReplay {
     const turnSessions = new Map<string, string | null>();
     for (const event of events) {
       const payload = JSON.parse(event.payload_json);
-      const record = objectValue(payload);
+      const record = databaseRow(payload);
       if (event.event_type === "provider-session.bound") {
         const session = providerSessionValue(record);
         if (session) {
@@ -155,6 +156,7 @@ export class ThreadReplay {
           );
         }
       });
+      clearStoredMessageIdsCache(db, threadId);
       refreshThreadOrder(db, threadId);
       const messagesByTurn = new Map<string, ConversationMessage[]>();
       for (const message of latest.messages) {
@@ -213,8 +215,8 @@ export class ThreadReplay {
       `);
       for (const event of events) {
         const eventPayload = JSON.parse(event.payload_json);
-        const eventRecord = objectValue(eventPayload);
-        const eventSnapshot = conversationSnapshotValue(objectValue(eventRecord?.snapshot));
+        const eventRecord = databaseRow(eventPayload);
+        const eventSnapshot = conversationSnapshotValue(databaseRow(eventRecord?.snapshot));
         const eventMessage =
           currentConversationMessage(eventRecord?.appendedMessage) ??
           currentConversationMessage(eventRecord?.importedMessage);
@@ -303,8 +305,8 @@ function summaryValue(value: DynamicRecord | null): StoredThreadSummary | null {
 }
 
 function turnProviderSessionIdsValue(value: unknown): Array<[string, string | null]> {
-  const recovery = objectValue(value);
-  const turnProviderSessionIds = objectValue(recovery?.turnProviderSessionIds);
+  const recovery = databaseRow(value);
+  const turnProviderSessionIds = databaseRow(recovery?.turnProviderSessionIds);
   if (!turnProviderSessionIds) return [];
   const result: Array<[string, string | null]> = [];
   for (const [turnId, sessionId] of Object.entries(turnProviderSessionIds)) {
