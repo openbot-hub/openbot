@@ -65,6 +65,7 @@ export function ChatFileStack({
         keys={attachments.map((attachment) => attachment.id)}
         alignment={alignment}
         busy={uploads !== undefined}
+        showsPosition
         label={(slot) => {
           const attachment = attachments[slot];
           if (!attachment) return "";

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { rmSync, truncateSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Locator } from "playwright-core";
+import { waitFor } from "./wait-for";
 import { checkWorktreeApp } from "./worktree-app-check";
 
 function hash(bytes: number[]) {
@@ -152,6 +153,44 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   }
 
   const source = await freshDraft("Chief");
+  const droppedPath = resolve(out, "image.png");
+  writeFileSync(droppedPath, new Uint8Array(png));
+  const mouse = await page.context().newCDPSession(page);
+  async function dropImage(editor: Locator) {
+    const box = await editor.boundingBox();
+    assert(box);
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const data = { items: [], files: [droppedPath], dragOperationsMask: 1 };
+    for (const type of ["dragEnter", "dragOver", "drop"] as const) {
+      await mouse.send("Input.dispatchDragEvent", { type, x, y, data });
+    }
+    await page.getByRole("button", { name: "Remove image.png", exact: true }).waitFor();
+  }
+  const isFocused = (editor: Locator) => editor.evaluate((host) => host.ownerDocument.activeElement === host);
+  await source.blur();
+  await dropImage(source);
+  assert.equal(await isFocused(source), true);
+  await clearTestDraft(source);
+  await source.fill("ab");
+  await caretAtEnd(source);
+  await source.press("ArrowLeft");
+  await dropImage(source);
+  await page.keyboard.type("x");
+  assert.equal(await layout(source), "axb");
+  await clearTestDraft(source);
+  await page.getByRole("button", { name: "New thread", exact: true }).click();
+  const thread = page.getByRole("textbox", { name: "New thread with Chief", exact: true });
+  await thread.waitFor();
+  await thread.blur();
+  await dropImage(thread);
+  assert.equal(await isFocused(thread), true);
+  await clearTestDraft(thread);
+  await page.getByRole("tab", { name: "New thread", exact: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Close tab", exact: true }).click();
+  await source.waitFor();
+  results.push("A dropped image puts the cursor in the message box of its chat and keeps a cursor that is there.");
+
   const draft = "Before  after";
   await source.fill(draft);
   const textCopy = await copy(source);
@@ -238,7 +277,22 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   writeFileSync(pickedPath, new Uint8Array(picked));
   await freshDraft("Chief");
   await source.fill("See the file");
-  await page.locator("input[data-openbot-attachment-picker]").setInputFiles(pickedPath);
+  const add = page.getByRole("button", { name: "Add to prompt", exact: true });
+  assert.equal(await page.getByRole("button", { name: "Attach files", exact: true }).count(), 0);
+  await add.hover();
+  await page.getByRole("tooltip").getByText("Attach files and more", { exact: true }).waitFor();
+  await capture("add-tooltip");
+  await add.click();
+  const attachItem = page.getByRole("menuitem", { name: "Attach files", exact: true });
+  await attachItem.waitFor();
+  await page.getByRole("tooltip").waitFor({ state: "detached" });
+  await capture("add-menu");
+  const chooserOpened = page.waitForEvent("filechooser");
+  await attachItem.click();
+  const chooser = await chooserOpened;
+  await attachItem.waitFor({ state: "detached" });
+  await chooser.setFiles(pickedPath);
+  results.push("The + button has a tooltip, and Attach files in its menu opens the file picker.");
   const removePicked = page.getByRole("button", { name: "Remove picked.png", exact: true });
   await page.getByRole("button", { name: "Preview picked.png", exact: true }).waitFor();
   const pickedCopy = await copy(source);
@@ -288,6 +342,42 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   await removeImages(nativeTarget);
   await nativeTarget.fill("");
 
+  const archiveTarget = await freshDraft("Chief");
+  await archiveTarget.fill("Before ");
+  await caretAtEnd(archiveTarget);
+  const releaseArchive = await archiveTarget.evaluateHandle((element) => {
+    const gate = Promise.withResolvers<void>();
+    const pasteArchive = () => {
+      const file = new File([new Uint8Array(2048)], "archive.zip", { type: "application/zip", lastModified: 1 });
+      file.arrayBuffer = async () => {
+        await gate.promise;
+        return Blob.prototype.arrayBuffer.call(file);
+      };
+      const clipboard = new DataTransfer();
+      clipboard.items.add(file);
+      element.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: clipboard }));
+    };
+    pasteArchive();
+    return { pasteArchive, resume: () => gate.resolve() };
+  });
+  const uploadingArchive = page.getByRole("status", { name: "Uploading archive.zip", exact: true });
+  try {
+    await uploadingArchive.waitFor();
+    assert.equal(await page.getByRole("button", { name: "Send message", exact: true }).isDisabled(), true);
+    assert.equal(await page.getByRole("button", { name: "Remove archive.zip", exact: true }).count(), 0);
+    await capture("pasted-archive-uploading");
+    await releaseArchive.evaluate(({ pasteArchive }) => pasteArchive());
+  } finally {
+    await releaseArchive.evaluate(({ resume }) => resume());
+    await releaseArchive.dispose();
+  }
+  await waitCount(archiveTarget, 1);
+  await uploadingArchive.waitFor({ state: "detached" });
+  assert.equal(await layout(archiveTarget), "Before [archive.zip]");
+  results.push("A pasted file that is not a picture shows while it uploads, and a second paste of it adds no copy.");
+  await removeImages(archiveTarget, "archive.zip");
+  await archiveTarget.fill("");
+
   const longText = `Ünïcödé 😀\ttab\r\nCRLF line\n  indented  \n${"log line 0123456789\n".repeat(300)}`;
   const longTarget = await freshDraft("Chief");
   await longTarget.fill("Draft text ");
@@ -312,14 +402,31 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   await caretAtEnd(longTarget);
   await pasteImages(
     longTarget,
-    Array.from({ length: 9 }, (_, index) => [...png, index]),
+    Array.from({ length: 49 }, (_, index) => [...png, index]),
   );
-  await waitCount(longTarget, 10);
+  await waitCount(longTarget, 50);
   await caretAtEnd(longTarget);
   await pasteCopy(longTarget, { "text/plain": longText });
-  await page.getByText("You can attach at most 10 files.", { exact: true }).waitFor();
+  await page.getByText("You can attach at most 50 files.", { exact: true }).waitFor();
   assert.ok((await layout(longTarget)).endsWith(longText.replace(/\r\n?/gu, "\n")));
   results.push("At the attachment limit, a long text paste shows the error and keeps the text in the message.");
   await capture("long-paste-limit");
+  const { result: limitInput } = await picker.send("Runtime.evaluate", {
+    expression: 'document.querySelector("input[data-openbot-attachment-picker]")',
+  });
+  assert(limitInput.objectId);
+  await picker.send("DOM.setFileInputFiles", { files: [pickedPath], objectId: limitInput.objectId });
+  const limitCard = page.locator(".composer-attachment[data-refused]");
+  await limitCard.waitFor();
+  const cardShown = () =>
+    limitCard.evaluate((card) => {
+      const list = card.parentElement?.getBoundingClientRect();
+      const box = card.getBoundingClientRect();
+      return list !== undefined && box.top >= list.top && box.bottom <= list.bottom;
+    });
+  await waitFor("the refused file to show in the list", cardShown);
+  await capture("refused-over-limit");
+  results.push("With 50 files in the message, the card of a refused file scrolls into view.");
+  await page.getByRole("button", { name: "Remove picked.png", exact: true }).click();
   await clearTestDraft(longTarget);
 });

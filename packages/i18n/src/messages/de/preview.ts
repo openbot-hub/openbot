@@ -19,6 +19,7 @@ export const messages = {
   "preview.folder.empty": "Dieser Ordner ist leer.",
   "preview.folder.truncated": "Es werden nur die ersten {limit} Elemente angezeigt.",
   "preview.truncated": "Vorschau nach {limit} Zeichen gekürzt.",
+  "preview.withoutColors": "Ohne Farben, weil die Datei oder eine ihrer Zeilen sehr lang ist.",
   "preview.unavailable": "Vorschau nicht verfügbar.",
   "preview.unsupported.title": "Vorschau nicht verfügbar",
   "preview.unsupported.description": "Dieser Dateityp kann in seiner Standardanwendung geöffnet werden.",
@@ -26,6 +27,9 @@ export const messages = {
   "preview.tooLarge.title": "Datei zu groß für die Vorschau",
   "preview.tooLarge.description":
     "Die Vorschau endet bei 100 MB. Du kannst diese Datei in ihrer Standardanwendung öffnen.",
+  "preview.tooLarge.pageDescription":
+    "HTML-Seiten werden hier bis {megabytes} MB angezeigt. Öffne die Datei außerhalb von OpenBot, um sie zu sehen.",
+  "preview.opening": "{name} wird geöffnet…",
   "preview.spreadsheet.readFailed": "Diese Tabelle konnte nicht gelesen werden.",
   "preview.spreadsheet.tooLarge":
     "Diese Tabelle ist zu groß für die Vorschau. Öffne die Datei oder lade sie herunter, um alles zu sehen.",

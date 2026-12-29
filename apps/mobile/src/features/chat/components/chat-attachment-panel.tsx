@@ -1,11 +1,9 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { GlassView } from "expo-glass-effect";
 import { Typography } from "heroui-native";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Keyboard, Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native";
 import { Pressable as GesturePressable } from "react-native-gesture-handler";
 import Animated, {
-  cubicBezier,
   Extrapolation,
   interpolate,
   ReduceMotion,
@@ -19,6 +17,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
+import { EASE_OUT_CSS } from "@/shared/lib/motion-values";
 import { NATIVE_BAR_HEIGHT } from "@/shared/lib/native-bar";
 import { isAndroid } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
@@ -51,7 +50,6 @@ const DEFAULT_CAMERA_SHARE = 0.58;
 const MIN_RESIZED_CAMERA_HEIGHT = 300;
 const GLASS_FADE = 0.22;
 const PRESS_FADE = 120;
-const PRESS_EASING = cubicBezier(0.23, 1, 0.32, 1);
 const ROW_STAGGER = 0.1;
 
 const RowPressable = isAndroid ? GesturePressable : Pressable;
@@ -95,7 +93,7 @@ function AttachmentOption({
           transform: [{ scale: pressed ? 0.97 : 1 }],
           transitionProperty: "transform",
           transitionDuration: reduceMotion ? 0 : PRESS_FADE,
-          transitionTimingFunction: PRESS_EASING,
+          transitionTimingFunction: EASE_OUT_CSS,
         }}
       >
         <RowPressable
@@ -176,18 +174,18 @@ export function ChatAttachmentPanel({
   const cameraWidth = Math.min(440, safeWidth - BAR_INSET * 2);
   const [keyboardInset] = useState(() => Math.max(0, (Keyboard.metrics()?.height ?? 0) - keyboardOffset));
   const rowCount = 3 + (onUseSkill ? 1 : 0) + (context ? 1 : 0);
-  const roomTop = height - insets.top - keyboardInset - CAMERA_TOP_GAP;
-  const openBottom = Math.max(
-    anchor.bottom,
-    Math.min(
-      anchor.barTop + MENU_GAP,
-      roomTop - Math.max(MIN_CAMERA_HEIGHT, optionsHeight(rowCount, Boolean(context))),
-    ),
-  );
-  const rise = openBottom - anchor.bottom;
+  const roomTop = height - insets.top - CAMERA_TOP_GAP;
+  const bottomWithin = (top: number) =>
+    Math.max(
+      anchor.bottom,
+      Math.min(anchor.barTop + MENU_GAP, top - Math.max(MIN_CAMERA_HEIGHT, optionsHeight(rowCount, Boolean(context)))),
+    );
+  const optionsRise = bottomWithin(roomTop - keyboardInset) - anchor.bottom;
+  const cameraBottom = bottomWithin(roomTop);
+  const cameraRise = cameraBottom - anchor.bottom;
   const cameraMaxHeight = Math.max(
-    Math.min(MIN_CAMERA_HEIGHT, roomTop - openBottom),
-    roomTop - NATIVE_BAR_HEIGHT - openBottom,
+    Math.min(MIN_CAMERA_HEIGHT, roomTop - cameraBottom),
+    roomTop - NATIVE_BAR_HEIGHT - cameraBottom,
   );
   const cameraMinHeight = Math.min(MIN_RESIZED_CAMERA_HEIGHT, cameraMaxHeight);
   const [cameraInitialHeight] = useState(() =>
@@ -270,7 +268,7 @@ export function ChatAttachmentPanel({
       opacity: liquidGlassAvailable ? 1 : interpolate(presented, [0, 0.35], [0, 1], Extrapolation.CLAMP),
       transform: [
         { translateX: END_X * presented * (optionsShift + (cameraShift - optionsShift) * shape) },
-        { translateY: -rise },
+        { translateY: -(optionsRise + (cameraRise - optionsRise) * shape) },
       ],
     };
   });
@@ -293,6 +291,7 @@ export function ChatAttachmentPanel({
       dismiss();
       return;
     }
+    Keyboard.dismiss();
     setMode("camera");
     morph.set(withSpring(1, MORPH));
   }
@@ -465,7 +464,7 @@ export function ChatAttachmentPanel({
                 }}
                 onScanPagesChange={keepScannedPages}
                 restoredPages={scannedPages.current}
-                pageRoom={INPUT_LIMITS.attachments - attachments.items.length}
+                pageRoom={attachments.limit() - attachments.items.length}
               />
             ) : null}
           </Animated.View>

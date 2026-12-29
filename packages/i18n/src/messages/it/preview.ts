@@ -19,6 +19,7 @@ export const messages = {
   "preview.folder.empty": "La cartella è vuota.",
   "preview.folder.truncated": "Sono mostrati solo i primi {limit} elementi.",
   "preview.truncated": "Anteprima interrotta dopo {limit} caratteri.",
+  "preview.withoutColors": "Mostrato senza colori perché il file è molto lungo o contiene una riga molto lunga.",
   "preview.unavailable": "L’anteprima non è disponibile.",
   "preview.unsupported.title": "L’anteprima non è disponibile",
   "preview.unsupported.description": "Questo tipo di file può essere aperto nella sua app predefinita.",
@@ -26,6 +27,9 @@ export const messages = {
   "preview.tooLarge.title": "File troppo grande per l'anteprima",
   "preview.tooLarge.description":
     "L'anteprima arriva fino a 100 MB. Puoi aprire questo file con la sua app predefinita.",
+  "preview.tooLarge.pageDescription":
+    "Le pagine HTML si vedono qui fino a {megabytes} MB. Apri il file fuori da OpenBot per vederlo.",
+  "preview.opening": "Apertura di {name}…",
   "preview.spreadsheet.readFailed": "Non è stato possibile leggere questo foglio di calcolo.",
   "preview.spreadsheet.tooLarge":
     "Questo foglio di calcolo è troppo grande per l’anteprima. Apri o scarica il file per vederlo tutto.",

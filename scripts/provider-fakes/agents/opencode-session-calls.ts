@@ -1,4 +1,4 @@
-import { type AcpPeer, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpPeer, type AcpRequest, logEntry, mcpRequest, serveFakeAcpAgent } from "../acp-agent";
 
 const VERSION = process.env.FAKE_VERSION ?? "";
 const NAMES_SESSION = !VERSION.startsWith("1.");
@@ -25,25 +25,12 @@ let count = 0;
 async function callWhoami(sessionId: string, caller: string): Promise<string> {
   const server = directoryServers.get(sessions.get(sessionId) ?? "");
   if (!server?.url) return "no server";
-  const response = await fetch(server.url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json, text/event-stream",
-      ...Object.fromEntries((server.headers ?? []).map(({ name, value }) => [name, value])),
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: {
-        name: "whoami",
-        arguments: {},
-        ...(NAMES_SESSION ? { _meta: { "ai.opencode/sessionID": caller } } : {}),
-      },
-    }),
+  const { text } = await mcpRequest(server, "tools/call", {
+    name: "whoami",
+    arguments: {},
+    ...(NAMES_SESSION ? { _meta: { "ai.opencode/sessionID": caller } } : {}),
   });
-  return response.text();
+  return text;
 }
 
 function open(request: AcpRequest, peer: AcpPeer): void {
@@ -65,6 +52,18 @@ function prompt(request: AcpRequest, peer: AcpPeer): void {
     peer.say(sessionId, reply);
     peer.reply(request, { stopReason: "end_turn" });
   };
+  if (text.includes("count tokens") || text.startsWith("/compact")) {
+    peer.say(sessionId, "Done.");
+    if (text.includes("with a window"))
+      peer.update(sessionId, { sessionUpdate: "usage_update", used: 500, size: 8_000 });
+    peer.reply(request, {
+      stopReason: "end_turn",
+      usage: text.includes("too many")
+        ? { inputTokens: 300_000, outputTokens: 50, totalTokens: 300_050 }
+        : { inputTokens: 900, cachedReadTokens: 100, outputTokens: 50, totalTokens: 1_050 },
+    });
+    return;
+  }
   if (text.includes("hold")) {
     held.set(sessionId, () => peer.reply(request, { stopReason: "cancelled" }));
     logEntry({ event: "held", sessionId });

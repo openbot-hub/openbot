@@ -139,6 +139,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Há streams do computador anfitrião demais abertos.",
   "error.remote.streamSocketFailed": "O socket de stream do computador anfitrião falhou.",
   "error.remote.signalRecoveryFailed": "A recuperação do Signal remoto falhou.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Este computador não conseguiu se conectar a tempo ao serviço de conexão do OpenBot. Verifique a conexão com a internet, a VPN ou o proxy e tente novamente.",
   "error.remote.signalTimeout": "A conexão com o Signal remoto excedeu o tempo limite.",
   "error.remote.serverConnectionReplaced": "A conexão com o servidor foi trocada.",
   "error.remote.selectedServerOffline": "O servidor selecionado está offline.",
@@ -253,7 +255,6 @@ export const messages = {
   "error.remote.ownerTransferInvalid":
     "Esta transferência de propriedade não está mais disponível. Peça ao proprietário para enviá-la de novo.",
   "error.remote.channelsUnsupported": "Atualize este servidor no computador para usar canais.",
-  "error.remote.channelDeleteUnsupported": "Atualize este servidor no computador para excluir canais.",
   "error.remote.historyRefreshFailed": "A mensagem foi enviada, mas não foi possível atualizar o histórico do chat.",
   "error.remote.taskHistoryRefreshFailed": "A tarefa foi alterada, mas não foi possível atualizar o histórico do chat.",
   "error.remote.serverNotLoaded": "O OpenBot não conseguiu carregar o servidor. Tente novamente.",

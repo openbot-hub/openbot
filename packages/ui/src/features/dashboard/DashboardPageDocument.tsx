@@ -31,7 +31,7 @@ import {
   LabelTooltip,
   LabelTooltipTrigger,
   Layers,
-  Link,
+  Link2,
   LoaderCircle,
   Lock,
   MessageCircle,
@@ -77,6 +77,8 @@ export type DashboardModelPicker = ComponentProps<typeof ProviderModelPicker>;
 
 export type DashboardChatLinkAgent = NonNullable<ComponentProps<typeof MarkdownMessageText>["chatLinkAgent"]>;
 
+export type DashboardSharedFileOpener = NonNullable<ComponentProps<typeof MarkdownMessageText>["onOpenSharedFile"]>;
+
 export type DashboardPageDocumentProps = Readonly<{
   readOnly: boolean;
   draftState: ReturnType<typeof createDashboardPageDraft>;
@@ -90,6 +92,7 @@ export type DashboardPageDocumentProps = Readonly<{
   onOpenChat?: (() => void) | undefined;
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
+  onOpenSharedFile?: DashboardSharedFileOpener | undefined;
   publishing?: DashboardPagePublishing | undefined;
   remoteContent?: boolean | undefined;
   htmlSource?: string | null | undefined;
@@ -185,7 +188,7 @@ function unit(value: number): number {
   return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
 }
 
-function isRtl(element: HTMLElement): boolean {
+export function isRtl(element: HTMLElement): boolean {
   return getComputedStyle(element).direction === "rtl";
 }
 
@@ -637,7 +640,7 @@ function PageMenu(props: {
             <Show when={publicUrl()}>
               {(url) => (
                 <DropdownMenu.Item onSelect={() => props.publishing?.onCopy(url())}>
-                  <Link class="size-4" aria-hidden="true" />
+                  <Link2 class="size-4" aria-hidden="true" />
                   <span>{t("dashboard.doc.copyPublicLink")}</span>
                 </DropdownMenu.Item>
               )}
@@ -936,7 +939,8 @@ export function DashboardPageDocument(props: DashboardPageDocumentProps) {
   const shownStatus = (): StatusKind | null => {
     const value = status();
     if (!value || value.pageId !== props.page.id) return null;
-    if (value.kind === "waiting" && value.updatedAt !== props.page.updatedAt) return null;
+    const answered = value.updatedAt !== props.page.updatedAt;
+    if (answered && (value.kind === "waiting" || value.kind === "sent")) return null;
     return value.kind;
   };
   const sending = () => shownStatus() === "sending";
@@ -1250,8 +1254,6 @@ export function DashboardPageDocument(props: DashboardPageDocumentProps) {
     form?.requestSubmit();
   };
 
-  const statusKind = () => shownStatus();
-
   const markdown = (raw: string, part: DashboardPagePartRef) => (
     <div class="dashboard-doc-markdown message-markdown">
       <MarkdownMessageText
@@ -1262,6 +1264,7 @@ export function DashboardPageDocument(props: DashboardPageDocumentProps) {
         onSelectAgent={() => undefined}
         onOpenLink={props.onOpenLink}
         chatLinkAgent={props.chatLinkAgent}
+        onOpenSharedFile={props.onOpenSharedFile}
         onAction={props.readOnly ? undefined : (action, label) => choose(part, raw, action, label)}
         actionState={actionState(part, raw)}
       />
@@ -1436,7 +1439,7 @@ export function DashboardPageDocument(props: DashboardPageDocumentProps) {
       <Show when={composerShown()}>
         <div class="dashboard-ask-dock">
           <form class="dashboard-ask" onSubmit={submit}>
-            <Show when={statusKind()}>
+            <Show when={shownStatus()}>
               {(kind) => (
                 <PageStatus kind={kind()} agent={agent()} error={status()?.error} onOpenChat={props.onOpenChat} />
               )}

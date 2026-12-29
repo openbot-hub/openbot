@@ -19,6 +19,7 @@ import {
   type ProviderAccountStatus,
   type ProviderApiKeyStatus,
 } from "@openbot/contracts/ipc";
+import type { QueryKey } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Chip, Typography } from "heroui-native";
 import { useRef, useState } from "react";
@@ -90,7 +91,7 @@ import {
   Trash2,
   UserPlus,
   UserRound,
-  Users,
+  UsersRound,
   Variable,
   X,
 } from "@/shared/ui/icons";
@@ -139,9 +140,11 @@ export function ServerProviderScreen() {
   const { theme } = useUniwind();
   const params = useLocalSearchParams<{ serverId: string; provider: string }>();
   const serverId = params.serverId;
+  const queryScope = useQueryScope();
   const provider = isAgentProvider(params.provider) ? params.provider : null;
   const providers = useServerProviders(serverId);
-  const { available, admin, status, runtimes, rows, applyRuntimes, refreshStatus } = providers;
+  const { available, admin, status, runtimes, offProviders, rows, applyRuntimes, applyOffProviders, refreshStatus } =
+    providers;
   const accounts = useServerProviderAccounts(serverId, admin);
   const row = rows.find((candidate) => candidate.id === provider);
   const models = useProviderModels(serverId, row?.status?.off ? null : provider, admin);
@@ -202,10 +205,11 @@ export function ServerProviderScreen() {
 
   const busy = pending !== null;
   const runtime = row.runtime;
+  const off = row.status?.off === true;
   const runtimeAction: RuntimeAction | null =
     runtime?.phase === "downloading"
       ? "cancel"
-      : !runtime || providerRuntimeBusy(row)
+      : !runtime || providerRuntimeBusy(row) || (off && runtime.phase !== "ready")
         ? null
         : row.updatable
           ? "update"
@@ -216,7 +220,6 @@ export function ServerProviderScreen() {
               : isInstallerProvider(runtime.provider)
                 ? null
                 : "check";
-  const off = row.status?.off === true;
   const connectable = !off && (!runtime || runtime.phase === "ready");
   const connect = row.signIn;
   const alternative = connectable ? row.alternativeSignIn : null;
@@ -240,6 +243,7 @@ export function ServerProviderScreen() {
   const keyAccounts = providerAccountsAreKeys(provider);
   const connectKey = admin.accounts?.connectKey ?? null;
   const providerUse = provider !== "acp" ? admin.providerUse : null;
+  const useUnknown = providerUse !== null && offProviders.data === undefined;
   const addWithKey = connectable && apiKeyAccountsOffered(provider, admin.accounts);
   const claudePlanHint =
     provider === "claude" && state === "sign-in-required" && !keySaved
@@ -252,9 +256,8 @@ export function ServerProviderScreen() {
   const providerName = row.name;
   function setProviderOn(on: boolean) {
     if (!providerUse || !provider) return;
-    const target = provider;
     void run("use", async () => {
-      await providerUse.set(target, on);
+      await applyOffProviders(await providerUse.set(provider, on));
       await Promise.all([refreshStatus(), accounts.refresh()]);
     });
   }
@@ -262,7 +265,6 @@ export function ServerProviderScreen() {
   const downloadBytes = off && isManagedRuntimeProvider(provider) ? (download.data?.bytes ?? 0) : 0;
   function deleteDownload() {
     if (!providerDownload || !provider || !isManagedRuntimeProvider(provider)) return;
-    const target = provider;
     const { t, format } = currentText();
     showConfirmSheet(
       t("mobile.server.providers.deleteTitle", { name: providerName }),
@@ -274,7 +276,7 @@ export function ServerProviderScreen() {
           style: "destructive",
           onPress: () =>
             void run("delete-download", async () => {
-              await providerDownload.remove(target);
+              await providerDownload.remove(provider);
               await Promise.all([download.refetch(), runtimes.refetch(), refreshStatus()]);
             }),
         },
@@ -284,7 +286,6 @@ export function ServerProviderScreen() {
   const signedInAs = row.status?.email ?? row.name;
   function disconnect() {
     if (!signOut || !provider) return;
-    const target = provider;
     const blocked =
       users.length > 0
         ? currentText().t("mobile.server.providers.disconnectBlocked", {
@@ -303,7 +304,7 @@ export function ServerProviderScreen() {
           style: "destructive",
           onPress: () =>
             void run("sign-out", async () => {
-              await signOut(target);
+              await signOut(provider);
               await Promise.all([refreshStatus(), accounts.refresh()]);
             }),
         },
@@ -324,7 +325,6 @@ export function ServerProviderScreen() {
           </View>
         }
         name={row.name}
-        nameLabel={row.name}
         subtitle={
           <View className="items-start gap-1.5">
             <Chip size="sm" variant="soft" color={providerStatusColor(row)} accessibilityRole="text">
@@ -454,7 +454,7 @@ export function ServerProviderScreen() {
           footer={
             off
               ? t("mobile.server.providers.turnOnToUse", { name: row.name })
-              : !admin.defaultProvider
+              : useUnknown || !admin.defaultProvider
                 ? undefined
                 : isDefault
                   ? t("mobile.server.providers.startsWith", { name: row.name })
@@ -463,14 +463,17 @@ export function ServerProviderScreen() {
                     : undefined
           }
           loadFailed={
-            defaultProvider.current.isError
-              ? errorMessage(defaultProvider.current.error, t("mobile.server.providers.loadFailed"))
-              : models.list.isError
-                ? errorMessage(models.list.error, t("mobile.server.providers.modelsLoadFailed"))
-                : null
+            offProviders.isError
+              ? errorMessage(offProviders.error, t("mobile.server.providers.loadFailed"))
+              : defaultProvider.current.isError
+                ? errorMessage(defaultProvider.current.error, t("mobile.server.providers.loadFailed"))
+                : models.list.isError
+                  ? errorMessage(models.list.error, t("mobile.server.providers.modelsLoadFailed"))
+                  : null
           }
-          retrying={defaultProvider.current.isFetching || models.list.isFetching}
+          retrying={offProviders.isFetching || defaultProvider.current.isFetching || models.list.isFetching}
           onRetry={() => {
+            if (offProviders.isError) void offProviders.refetch();
             if (defaultProvider.current.isError) void defaultProvider.current.refetch();
             if (models.list.isError) void models.list.refetch();
           }}
@@ -480,8 +483,8 @@ export function ServerProviderScreen() {
           {providerUse ? (
             <SettingsRow leading={<RowIcon icon={Power} />}>
               <SettingsSwitch
-                value={!off}
-                disabled={busy}
+                value={useUnknown ? state === "available" : !off}
+                disabled={busy || useUnknown}
                 label={t("mobile.server.providers.useProvider", { name: row.name })}
                 dark={theme === "dark"}
                 onValueChange={setProviderOn}
@@ -544,13 +547,34 @@ export function ServerProviderScreen() {
       {(provider === "claude" || (provider === "pi" && admin.promptCache?.appliesToPi)) &&
       !off &&
       admin.cacheExpiryCompaction ? (
-        <CacheExpiryCompactionSection serverId={serverId} setting={admin.cacheExpiryCompaction} />
+        <ProviderSwitchSection
+          queryKey={queryKeys.providerCacheExpiryCompaction(queryScope, serverId)}
+          setting={admin.cacheExpiryCompaction}
+          icon={Minimize2}
+          label={t("mobile.server.providers.cacheExpiryCompaction")}
+          hint={t("mobile.server.providers.cacheExpiryCompactionHint")}
+          loadFailed={t("mobile.server.providers.cacheExpiryCompactionLoadFailed")}
+        />
       ) : null}
       {(provider === "claude" || provider === "pi") && !off && admin.backgroundCompaction ? (
-        <BackgroundCompactionSection serverId={serverId} setting={admin.backgroundCompaction} />
+        <ProviderSwitchSection
+          queryKey={queryKeys.providerBackgroundCompaction(queryScope, serverId)}
+          setting={admin.backgroundCompaction}
+          icon={Minimize2}
+          label={t("mobile.server.providers.backgroundCompaction")}
+          hint={t("mobile.server.providers.backgroundCompactionHint")}
+          loadFailed={t("mobile.server.providers.backgroundCompactionLoadFailed")}
+        />
       ) : null}
       {suggestsNextMessage(provider) && !off && admin.promptSuggestions ? (
-        <PromptSuggestionsSection serverId={serverId} setting={admin.promptSuggestions} />
+        <ProviderSwitchSection
+          queryKey={queryKeys.providerPromptSuggestions(queryScope, serverId)}
+          setting={admin.promptSuggestions}
+          icon={Sparkles}
+          label={t("mobile.server.providers.promptSuggestions")}
+          hint={t("mobile.server.providers.promptSuggestionsHint")}
+          loadFailed={t("mobile.server.providers.promptSuggestionsLoadFailed")}
+        />
       ) : null}
       {!off && admin.compactWindow?.covers(provider) && isContextCompactionSizeProvider(provider) ? (
         <CompactWindowSection serverId={serverId} provider={provider} setting={admin.compactWindow} />
@@ -596,7 +620,7 @@ export function ServerProviderScreen() {
         <SettingsSection
           title={t("mobile.server.providers.sectionRuntime")}
           footer={
-            runtime?.phase === "download-error" && runtime.message
+            !off && runtime?.phase === "download-error" && runtime.message
               ? sourceText(runtime.message)
               : checked && !row.updatable
                 ? t("mobile.server.providers.upToDate", { name: row.name })
@@ -735,116 +759,38 @@ function PromptCacheSection({
   );
 }
 
-function CacheExpiryCompactionSection({
-  serverId,
+function ProviderSwitchSection({
+  queryKey,
   setting,
+  icon,
+  label,
+  hint,
+  loadFailed,
 }: {
-  serverId: string;
-  setting: NonNullable<ProviderAdmin["cacheExpiryCompaction"]>;
+  queryKey: QueryKey;
+  setting: { read: () => Promise<{ enabled: boolean }>; set: (enabled: boolean) => Promise<{ enabled: boolean }> };
+  icon: OpenBotIcon;
+  label: string;
+  hint: string;
+  loadFailed: string;
 }) {
-  const { t, errorMessage } = useText();
+  const { errorMessage } = useText();
   const { theme } = useUniwind();
-  const queryScope = useQueryScope();
-  const { current, saving, error, failure, save } = useProviderSetting(
-    queryKeys.providerCacheExpiryCompaction(queryScope, serverId),
-    setting,
-  );
+  const { current, saving, error, failure, save } = useProviderSetting(queryKey, setting);
   return (
     <ProviderSettingSection
-      footer={t("mobile.server.providers.cacheExpiryCompactionHint")}
-      loadFailed={
-        current.isError
-          ? errorMessage(current.error, t("mobile.server.providers.cacheExpiryCompactionLoadFailed"))
-          : null
-      }
+      footer={hint}
+      loadFailed={current.isError ? errorMessage(current.error, loadFailed) : null}
       retrying={current.isFetching}
       onRetry={() => void current.refetch()}
       saveError={error}
       saveFailure={failure}
     >
-      <SettingsRow leading={<RowIcon icon={Minimize2} />}>
+      <SettingsRow leading={<RowIcon icon={icon} />}>
         <SettingsSwitch
           value={current.data?.enabled === true}
           disabled={saving || !current.isSuccess}
-          label={t("mobile.server.providers.cacheExpiryCompaction")}
-          dark={theme === "dark"}
-          onValueChange={(enabled) => save(enabled)}
-        />
-      </SettingsRow>
-    </ProviderSettingSection>
-  );
-}
-
-function BackgroundCompactionSection({
-  serverId,
-  setting,
-}: {
-  serverId: string;
-  setting: NonNullable<ProviderAdmin["backgroundCompaction"]>;
-}) {
-  const { t, errorMessage } = useText();
-  const { theme } = useUniwind();
-  const queryScope = useQueryScope();
-  const { current, saving, error, failure, save } = useProviderSetting(
-    queryKeys.providerBackgroundCompaction(queryScope, serverId),
-    setting,
-  );
-  return (
-    <ProviderSettingSection
-      footer={t("mobile.server.providers.backgroundCompactionHint")}
-      loadFailed={
-        current.isError
-          ? errorMessage(current.error, t("mobile.server.providers.backgroundCompactionLoadFailed"))
-          : null
-      }
-      retrying={current.isFetching}
-      onRetry={() => void current.refetch()}
-      saveError={error}
-      saveFailure={failure}
-    >
-      <SettingsRow leading={<RowIcon icon={Minimize2} />}>
-        <SettingsSwitch
-          value={current.data?.enabled === true}
-          disabled={saving || !current.isSuccess}
-          label={t("mobile.server.providers.backgroundCompaction")}
-          dark={theme === "dark"}
-          onValueChange={(enabled) => save(enabled)}
-        />
-      </SettingsRow>
-    </ProviderSettingSection>
-  );
-}
-
-function PromptSuggestionsSection({
-  serverId,
-  setting,
-}: {
-  serverId: string;
-  setting: NonNullable<ProviderAdmin["promptSuggestions"]>;
-}) {
-  const { t, errorMessage } = useText();
-  const { theme } = useUniwind();
-  const queryScope = useQueryScope();
-  const { current, saving, error, failure, save } = useProviderSetting(
-    queryKeys.providerPromptSuggestions(queryScope, serverId),
-    setting,
-  );
-  return (
-    <ProviderSettingSection
-      footer={t("mobile.server.providers.promptSuggestionsHint")}
-      loadFailed={
-        current.isError ? errorMessage(current.error, t("mobile.server.providers.promptSuggestionsLoadFailed")) : null
-      }
-      retrying={current.isFetching}
-      onRetry={() => void current.refetch()}
-      saveError={error}
-      saveFailure={failure}
-    >
-      <SettingsRow leading={<RowIcon icon={Sparkles} />}>
-        <SettingsSwitch
-          value={current.data?.enabled === true}
-          disabled={saving || !current.isSuccess}
-          label={t("mobile.server.providers.promptSuggestions")}
+          label={label}
           dark={theme === "dark"}
           onValueChange={(enabled) => save(enabled)}
         />
@@ -984,7 +930,7 @@ function ProviderAccountsSection({
       )}
     >
       {poolOffered ? (
-        <SettingsRow leading={<RowIcon icon={Users} />} supportingText={t("mobile.server.providers.poolHint")}>
+        <SettingsRow leading={<RowIcon icon={UsersRound} />} supportingText={t("mobile.server.providers.poolHint")}>
           <SettingsSwitch
             value={Boolean(pool)}
             disabled={busy}

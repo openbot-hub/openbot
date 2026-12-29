@@ -18,12 +18,16 @@ export const messages = defineMessages("preview", {
   "preview.folder.empty": "This folder is empty.",
   "preview.folder.truncated": "Only the first {limit} items are shown.",
   "preview.truncated": "Preview truncated after {limit} characters.",
+  "preview.withoutColors": "Shown without colors because the file or one of its lines is very long.",
   "preview.unavailable": "Preview unavailable.",
   "preview.unsupported.title": "Preview unavailable",
   "preview.unsupported.description": "This file type can be opened in its default application.",
   "preview.unsupported.openExternally": "Open externally",
   "preview.tooLarge.title": "File too large to preview",
   "preview.tooLarge.description": "Previews stop at 100 MB. You can open this file in its default application.",
+  "preview.tooLarge.pageDescription":
+    "HTML pages show here up to {megabytes} MB. Open the file outside OpenBot to see it.",
+  "preview.opening": "Opening {name}…",
   "preview.spreadsheet.readFailed": "Could not read this spreadsheet.",
   "preview.spreadsheet.tooLarge":
     "This spreadsheet is too large to preview. Open or download the file to see all of it.",

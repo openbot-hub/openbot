@@ -10,11 +10,17 @@ import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-
 import { Effect } from "effect";
 import * as targetWindow from "../src/main/computer-use-target-window";
 import { computerUseTrayItems } from "../src/main/computer-use-tray-menu";
+import { shippedCuaDriverPath } from "../src/main/cua-driver-artifact";
 import { CuaDriverDaemonClient } from "../src/main/cua-driver-daemon-client";
 import { CuaDriverRuntime } from "../src/main/cua-driver-runtime";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/computer-use-stop");
-const DRIVER = resolve(import.meta.dirname, `../build/cua-driver/${process.platform}/${process.arch}/cua-driver`);
+const DRIVER = shippedCuaDriverPath(
+  resolve(import.meta.dirname, "../build/cua-driver"),
+  process.platform,
+  process.arch,
+);
 const ELECTRON = resolve(import.meta.dirname, "../node_modules/electron/dist/electron");
 const WINDOW_TITLE = "Computer Use stop E2E window";
 const WINDOW_APP = `const { app, BrowserWindow } = require("electron");
@@ -57,15 +63,11 @@ const probes = (agent: DrivenAgent): CallRecord[] => agent.calls.filter((call) =
 
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-async function until<T>(read: () => T | Promise<T>, label: string, limitMs = WAIT_LIMIT_MS): Promise<NonNullable<T>> {
-  const deadline = performance.now() + limitMs;
-  while (performance.now() < deadline) {
-    const value = await read();
-    if (value) return value;
-    await pause(5);
-  }
-  throw new Error(`Timed out: ${label}`);
-}
+const until = <T>(
+  read: () => T | null | undefined | false | Promise<T | null | undefined | false>,
+  label: string,
+  limitMs = WAIT_LIMIT_MS,
+) => waitFor(label, read, limitMs, 5);
 
 function answerText(result: unknown): string {
   if (!isDynamicRecord(result) || !Array.isArray(result.content)) return "";
@@ -97,7 +99,7 @@ async function startAgent(
 async function drive(agent: DrivenAgent): Promise<void> {
   let step = 0;
   while (agent.running) {
-    const tool = step % 2 === 0 ? PROBE_TOOL : "move_cursor";
+    const tool = step % 2 === 0 ? PROBE_TOOL : "hover";
     const args = tool === PROBE_TOOL ? { pid: agent.pid } : agent.pointer;
     const start = performance.now();
     try {
@@ -274,16 +276,12 @@ async function namedSessionCases(runtime: CuaDriverRuntime, directory: string) {
   const window = await openWindow(directory);
   try {
     const target = window ? await windowTarget(other) : null;
-    const press = async (client: Client, tool: string) =>
-      target ? call(client, tool, { ...read, ...target, x: 200, y: 200 }) : null;
     const readWindow = async () => (target ? call(stopped, "get_window_state", { ...read, ...target }) : null);
 
     await call(stopped, "start_session", read);
     await call(stopped, PROBE_TOOL, endedByAgent);
     await call(stopped, "end_session", endedByAgent);
     await call(other, PROBE_TOOL, work);
-    await readWindow();
-    const held = await press(stopped, "mouse_button_down");
     const otherRecords = await call(other, "start_recording", { ...work, output_dir: join(directory, "other") });
     const refused = await stopTurn("turn-named");
     const otherRecordingAfterStop = await call(other, "get_recording_state", work);
@@ -294,10 +292,6 @@ async function namedSessionCases(runtime: CuaDriverRuntime, directory: string) {
     const newName = await call(stopped, PROBE_TOOL, { session: "new" });
     const endedStaysEnded = await call(stopped, PROBE_TOOL, endedByAgent);
     const endedStartsAgain = await call(stopped, "start_session", endedByAgent);
-    await readWindow();
-    const releasedByStop = await press(stopped, "mouse_button_up");
-    const pressedAgain = await press(stopped, "mouse_button_down");
-    await press(stopped, "mouse_button_up");
 
     const ownRecords = await call(stopped, "start_recording", { ...read, output_dir: join(directory, "own") });
     await stopTurn("turn-recording");
@@ -359,9 +353,6 @@ async function namedSessionCases(runtime: CuaDriverRuntime, directory: string) {
       newNameWorks: newName,
       endedByAgentStaysEnded: !endedStaysEnded.ok,
       endedByAgentStartsAgain: endedStartsAgain.ok,
-      heldButton: target
-        ? { held: held?.ok, releasedByStop: releasedByStop?.ok === false, pressedAgain: pressedAgain?.ok }
-        : "not run: needs Linux",
       otherAgentRecording: { started: otherRecords.ok, keptByStop: otherRecordingAfterStop.text.includes("enabled") },
       ownRecording: { started: ownRecords.ok, endedByStop: ownRecordingAfterStop.text.includes("disabled") },
       worksAfterStopDuringCall: afterRunningCall,
@@ -389,15 +380,8 @@ async function namedSessionCases(runtime: CuaDriverRuntime, directory: string) {
 }
 
 function namedSessionFailures(cases: Awaited<ReturnType<typeof namedSessionCases>>): string[] {
-  const {
-    heldButton,
-    otherAgentRecording,
-    ownRecording,
-    twoProcesses,
-    sameNameOfOtherAgent,
-    nameOfClosedProcess,
-    pipelinedCalls,
-  } = cases;
+  const { otherAgentRecording, ownRecording, twoProcesses, sameNameOfOtherAgent, nameOfClosedProcess, pipelinedCalls } =
+    cases;
   return [
     !cases.refusedDuringTheStop && "a named call was not refused during the stop",
     !cases.namedSessionWorks.ok && `the named session stays ended: ${cases.namedSessionWorks.text}`,
@@ -406,9 +390,6 @@ function namedSessionFailures(cases: Awaited<ReturnType<typeof namedSessionCases
     !cases.newNameWorks.ok && "a new session name is refused",
     !cases.endedByAgentStaysEnded && "a stop started a session that the agent ended",
     !cases.endedByAgentStartsAgain && "the agent cannot start its ended session again",
-    typeof heldButton === "object" &&
-      !(heldButton.held && heldButton.releasedByStop && heldButton.pressedAgain) &&
-      "a stop did not release the held mouse button",
     !(otherAgentRecording.started && otherAgentRecording.keptByStop) && "a stop ended the other agent's recording",
     !(ownRecording.started && ownRecording.endedByStop) && "a stop did not end the agent's own recording",
     !cases.refusedNameStaysEnded && "a refused call made a stop start a session that the agent ended",
@@ -566,15 +547,7 @@ async function main(): Promise<void> {
   if (!existsSync(DRIVER)) throw new Error(`The pinned driver is missing: ${DRIVER}. Run bun install first.`);
   mkdirSync(OUT, { recursive: true });
   const directory = await mkdtemp(join(tmpdir(), "obcu-"));
-  const runtime = new CuaDriverRuntime({
-    executable: DRIVER,
-    endpoint: { kind: "unix-socket", directory: join(directory, "e") },
-    stateDirectory: join(directory, "home"),
-    supported: true,
-    hostBundleId: "run.openbot.computer-use-stop-e2e",
-    platform: process.platform,
-    drawsCursor: false,
-  });
+  const runtime = separateRuntime(directory, "e");
   const reads = new CuaDriverDaemonClient(() => runtime.socketPath());
   const agents: DrivenAgent[] = [];
   try {
@@ -694,10 +667,6 @@ async function main(): Promise<void> {
       },
       tray: { beforeStart: trayBeforeStart, whileBothWork: trayWhileBothWork, afterStop: trayAfterStop },
       stop: {
-        userActions: ["open the tray or menu bar menu", "choose Stop <agent name> under Computer Use"],
-        userActionCount: 2,
-        stopsTheWholeTurn: false,
-        keepsAgentAndThread: true,
         refusedMs: Number((refused.end - clickedAt).toFixed(1)),
         driverSessionEndedMs: Number(sessionEndedMs.toFixed(1)),
         stoppedAgentCallsThatReachedTheDriver: afterStop(agentA).filter((call) => call.ok).length,

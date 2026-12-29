@@ -15,7 +15,11 @@ import {
 import { makeOpenBotSignalRepository } from "@openbot/whatsapp/signal-repository";
 import { Effect } from "effect";
 import { WebSocketServer } from "ws";
-import { WhatsAppNoDeviceList, WhatsAppPostNeedsConfirmation } from "../src/backend/messaging/messaging-types";
+import {
+  WhatsAppNoDeviceList,
+  WhatsAppPostNeedsConfirmation,
+  WhatsAppPostNotSent,
+} from "../src/backend/messaging/messaging-types";
 import { WhatsAppSession } from "../src/backend/messaging/whatsapp/whatsapp-session";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/whatsapp-device-list-e2e");
@@ -33,7 +37,7 @@ const LARGE_GROUPS_CONTEXT = "get_participating_groups_paginated";
 const OWN_PHONE = `${OWN_LID}@lid`;
 const CONTACT_PHONE = `${CONTACT_LID}@lid`;
 
-type Answer = "full" | "none" | "without-contact";
+type Answer = "full" | "none" | "without-contact" | "contact-has-no-account" | "own-empty" | "own-only-openbot";
 
 type LargeGroups = "given" | "refused" | "forbidden" | "short-again" | "no-answer" | "second-request-refused";
 
@@ -50,6 +54,7 @@ interface Case {
   known?: "contact" | "own";
   groupList?: GroupList;
   sent: boolean;
+  noAccount?: boolean;
   copies: string[];
 }
 
@@ -61,7 +66,13 @@ const cases: Case[] = [
     sent: true,
     copies: [CONTACT_PHONE, OWN_PHONE],
   },
-  { name: "Message yourself, full list", to: `${OWN}@s.whatsapp.net`, answer: "full", sent: true, copies: [] },
+  {
+    name: "Message yourself, full list",
+    to: `${OWN}@s.whatsapp.net`,
+    answer: "full",
+    sent: true,
+    copies: [`${OWN}@s.whatsapp.net`],
+  },
   { name: "group, full list", to: GROUP, answer: "full", sent: true, copies: [CONTACT_PHONE, OWN_PHONE] },
   { name: "no answer for any device", to: `${CONTACT}@s.whatsapp.net`, answer: "none", sent: false, copies: [] },
   {
@@ -87,7 +98,43 @@ const cases: Case[] = [
     sent: false,
     copies: [],
   },
+  {
+    name: "the number has no WhatsApp account (#41629)",
+    to: `${CONTACT}@s.whatsapp.net`,
+    answer: "contact-has-no-account",
+    sent: false,
+    noAccount: true,
+    copies: [],
+  },
+  {
+    name: "group with a member that has no account",
+    to: GROUP,
+    answer: "contact-has-no-account",
+    sent: true,
+    copies: [OWN_PHONE],
+  },
   { name: "Message yourself, no answer", to: `${OWN}@s.whatsapp.net`, answer: "none", sent: false, copies: [] },
+  {
+    name: "Message yourself, the answer has no device (#44268)",
+    to: `${OWN}@s.whatsapp.net`,
+    answer: "own-empty",
+    sent: false,
+    copies: [],
+  },
+  {
+    name: "Message yourself, the answer has only OpenBot (#44268)",
+    to: `${OWN}@s.whatsapp.net`,
+    answer: "own-only-openbot",
+    sent: false,
+    copies: [],
+  },
+  {
+    name: "contact, the answer has only OpenBot for the own number",
+    to: `${CONTACT}@s.whatsapp.net`,
+    answer: "own-only-openbot",
+    sent: true,
+    copies: [CONTACT_PHONE],
+  },
   { name: "group, no answer", to: GROUP, answer: "none", sent: false, copies: [] },
   largeGroupCase("WhatsApp gives a large group at the second request", {
     largeGroups: "given",
@@ -159,8 +206,8 @@ function isOwn(jid: string): boolean {
   return jid.startsWith(OWN) || jid.startsWith(OWN_LID);
 }
 
-function devicesOf(jid: string): BinaryNode {
-  const devices = (isOwn(jid) ? [0, 5] : [0]).map((id) =>
+function devicesOf(jid: string, ownDevices = [0, 5]): BinaryNode {
+  const devices = (isOwn(jid) ? ownDevices : [0]).map((id) =>
     node("device", undefined, { id: String(id), ...(id ? { "key-index": "1" } : {}) }),
   );
   return node(
@@ -171,6 +218,10 @@ function devicesOf(jid: string): BinaryNode {
     ],
     { jid },
   );
+}
+
+function withoutAccount(jid: string): BinaryNode {
+  return node("user", [node("devices", [node("device-list", undefined)])], { jid });
 }
 
 function fullGroup(id: string, subject: string): BinaryNode {
@@ -236,8 +287,12 @@ async function run(entry: Case) {
     if (xml.includes("xmlns='usync'")) {
       const asksDevices = xml.includes("<devices");
       if (asksDevices && answer === "none") return;
-      const users = asksDevices && answer === "without-contact" ? jids.filter(isOwn) : jids;
-      respond([node("usync", [node("list", users.map(devicesOf))])]);
+      const noAccount = answer === "contact-has-no-account";
+      const leavesContactOut = asksDevices ? answer === "without-contact" : noAccount;
+      const users = leavesContactOut ? jids.filter(isOwn) : jids;
+      const ownDevices = asksDevices && answer === "own-empty" ? [] : answer === "own-only-openbot" ? [5] : [0, 5];
+      const entryOf = (jid: string) => (noAccount && !isOwn(jid) ? withoutAccount(jid) : devicesOf(jid, ownDevices));
+      respond([node("usync", [node("list", users.map(entryOf))])]);
     } else if (xml.includes("xmlns='encrypt'") && jids.length) respond([node("list", jids.map(keysOf))]);
     else if (xml.includes("<participating")) respond([participatingGroups(entry.groupList?.largeGroups)]);
     else if (xml.includes(LARGE_GROUPS_CONTEXT)) {
@@ -321,7 +376,12 @@ async function run(entry: Case) {
     const noDeviceList = result._tag === "Failure" && result.failure.cause instanceof WhatsAppNoDeviceList;
     const stanzaCount = stanzas.length;
     assert.equal(sent, entry.sent, `${entry.name}: the message ${sent ? "counts as sent" : "was not sent"}.`);
-    assert.equal(noDeviceList, !entry.sent, `${entry.name}: the failure has another reason.`);
+    const noAccount =
+      result._tag === "Failure" &&
+      result.failure.cause instanceof WhatsAppPostNotSent &&
+      result.failure.cause.code === "no_account";
+    assert.equal(noAccount, entry.noAccount === true, `${entry.name}: the failure has another reason.`);
+    assert.equal(noDeviceList, !entry.sent && !entry.noAccount, `${entry.name}: the failure has another reason.`);
     assert.equal(stanzaCount, entry.sent ? 1 : 0, `${entry.name}: ${stanzaCount} messages left.`);
     for (const copy of entry.copies)
       assert.ok(
@@ -331,7 +391,7 @@ async function run(entry: Case) {
     if (!entry.sent) {
       answer = "full";
       assert.equal((await send("Hello again"))._tag, "Success", `${entry.name}: the next message was not sent.`);
-      assert.ok((stanzas[0]?.length ?? 0) > 0, `${entry.name}: the next message has no copies.`);
+      assert.ok(stanzas[0]?.some(isOwn), `${entry.name}: the own phone got no copy of the next message.`);
     }
     return { name: entry.name, passed: true, sent, messages: stanzaCount };
   } finally {

@@ -25,7 +25,8 @@ export const messages = defineMessages("mobile.workspace", {
   "mobile.workspace.error.filesUnsupported": "This host does not support file management. Update OpenBot on the host.",
   "mobile.workspace.error.agentUnavailableOnHost": "The agent is unavailable on this host.",
   "mobile.workspace.error.agentUnavailable": "The agent is unavailable.",
-  "mobile.workspace.error.formUnavailable": "This form is no longer available.",
+  "mobile.workspace.error.formUnavailable":
+    "This form is closed. If the agent still needs your answer, send it as a message.",
   "mobile.workspace.error.approvalInactive":
     "This request is not waiting now. Another device answered it, or the task stopped.",
   "mobile.workspace.error.approvalOffline": "Connect to the server to answer this request.",
@@ -40,6 +41,5 @@ export const messages = defineMessages("mobile.workspace", {
   "mobile.workspace.alert.serverOrderTitle": "Could not save server order",
   "mobile.workspace.alert.serverOrderBody": "Your previous order has been kept. Please try again.",
   "mobile.workspace.error.connectFailed": "The server connection failed.",
-  "mobile.workspace.error.disconnectFailed": "The server did not disconnect cleanly.",
   "mobile.workspace.error.queueEditRejected": "The host did not accept this edit.",
 });

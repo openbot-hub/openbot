@@ -30,6 +30,7 @@ export interface MockCrmSeed {
   proposals?: CrmProposal[];
   privateFields?: CrmPrivateField[];
   agentIds?: string[];
+  trustedAgentIds?: string[];
   sources?: CrmSource[];
   enabled?: boolean;
 }
@@ -40,9 +41,9 @@ const BUILTIN_TONES: Record<(typeof CRM_BUILTIN_STATUS_IDS)[number], CrmStatus["
   former: "outline",
 };
 
-const MONTHS: Record<Exclude<CrmEvery, "once">, number> = { month: 1, quarter: 3, year: 12 };
+export const MONTHS: Record<Exclude<CrmEvery, "once">, number> = { month: 1, quarter: 3, year: 12 };
 
-function addMonths(date: string, months: number): string {
+export function addMonths(date: string, months: number): string {
   const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
   const first = new Date(Date.UTC(year, month - 1 + months, 1));
   const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
@@ -55,10 +56,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 type CrmErrorKey = Exclude<Extract<keyof SourceMessages, `error.crm.${string}`>, "error.crm.amountDecimals">;
 
 class MockCrmError extends Error {
-  constructor(
-    key: CrmErrorKey,
-    readonly missing = key.endsWith("Missing"),
-  ) {
+  constructor(readonly key: CrmErrorKey) {
     super(sourceText(key));
   }
 }
@@ -82,6 +80,7 @@ export function mockCrm(seed: MockCrmSeed, emit: () => void): OpenBotDesktopApi[
   let proposals: CrmProposal[] = structuredClone(seed.proposals ?? []);
   let privateFields: CrmPrivateField[] = [...(seed.privateFields ?? [])];
   let agentIds: string[] = [...(seed.agentIds ?? [])];
+  let trustedAgentIds: string[] = [...(seed.trustedAgentIds ?? [])];
   let sources: CrmSource[] = structuredClone(seed.sources ?? []);
   let enabled = seed.enabled ?? true;
   const activity: CrmActivity[] = [];
@@ -393,6 +392,13 @@ export function mockCrm(seed: MockCrmSeed, emit: () => void): OpenBotDesktopApi[
         return { ok: true, id: null };
       case "agent-access":
         agentIds = [...change.agentIds];
+        trustedAgentIds = trustedAgentIds.filter((id) => agentIds.includes(id));
+        return { ok: true, id: null };
+      case "agent-level":
+        agentIds = agentIds.filter((id) => id !== change.agentId);
+        trustedAgentIds = trustedAgentIds.filter((id) => id !== change.agentId);
+        if (change.level !== "none") agentIds.push(change.agentId);
+        if (change.level === "edit") trustedAgentIds.push(change.agentId);
         return { ok: true, id: null };
       case "proposal-decide": {
         const proposal = proposals.find((entry) => entry.id === change.proposalId) ?? fail("error.crm.proposalMissing");
@@ -405,7 +411,7 @@ export function mockCrm(seed: MockCrmSeed, emit: () => void): OpenBotDesktopApi[
           proposals = proposals.filter((entry) => entry.id !== proposal.id);
           return result;
         } catch (error) {
-          if (error instanceof MockCrmError && error.missing)
+          if (error instanceof MockCrmError && error.key.endsWith("Missing"))
             proposals = proposals.filter((entry) => entry.id !== proposal.id);
           throw error;
         }
@@ -420,7 +426,8 @@ export function mockCrm(seed: MockCrmSeed, emit: () => void): OpenBotDesktopApi[
   }
 
   return {
-    overview: async () => structuredClone({ statuses, tags, privateFields, agentIds, proposals, sources }),
+    overview: async () =>
+      structuredClone({ statuses, tags, privateFields, agentIds, trustedAgentIds, proposals, sources }),
     customers: async (input) => {
       const rows = [...customers.values()]
         .filter((entry) => input.after === undefined || entry.number > input.after)

@@ -1,5 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import type { CreditMediaJob, CreditMediaModel } from "@openbot/contracts/credit-media";
 import { Effect, Exit, Fiber, Scope } from "effect";
 import { TestClock } from "effect/testing";
@@ -10,6 +9,8 @@ import {
   CreditMediaGatewayFailed,
   CreditMediaWorkflows,
 } from "../src/backend/workflows/credit-media";
+import { type E2eCheck, finishChecks, makeRecord } from "./e2e-report";
+import { writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/credit-media-hold-recovery-e2e");
 const MINUTE = 60_000;
@@ -38,10 +39,8 @@ const MODEL: CreditMediaModel = {
   prices: [{ resolution: "1080p", unit: "second", credits: 2.2, silentCredits: null }],
 };
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 interface Hold {
   status: "held" | "charged" | "released";
@@ -60,6 +59,8 @@ interface Account {
   failSaves: number;
   failPolls: number;
   pollsDown: boolean;
+  outageAfterStartMs: number;
+  outageUntil: number;
 }
 
 function account(credits: number): Account {
@@ -74,6 +75,8 @@ function account(credits: number): Account {
     failSaves: 0,
     failPolls: 0,
     pollsDown: false,
+    outageAfterStartMs: 0,
+    outageUntil: 0,
   };
 }
 
@@ -85,6 +88,13 @@ const internal = () =>
     message: "The account service could not complete the request.",
     status: 500,
     code: "internal_error",
+  });
+
+const serverDataUnavailable = () =>
+  new CreditMediaGatewayFailed({
+    message: "The server data is not available now. Try again.",
+    status: 503,
+    code: "host_truth_unavailable",
   });
 
 function view(jobId: string, hold: Hold, status: CreditMediaJob["status"]): CreditMediaJob {
@@ -106,6 +116,7 @@ function view(jobId: string, hold: Hold, status: CreditMediaJob["status"]): Cred
 function gateway(state: Account): CreditMediaGateway {
   const job = (jobId: string) =>
     Effect.suspend(() => {
+      if (state.now < state.outageUntil) return Effect.fail(serverDataUnavailable());
       if (state.pollsDown) return Effect.fail(internal());
       if (state.failPolls > 0) {
         state.failPolls -= 1;
@@ -129,6 +140,7 @@ function gateway(state: Account): CreditMediaGateway {
     submit: (request) =>
       Effect.suspend(() => {
         state.posts += 1;
+        if (state.now < state.outageUntil) return Effect.fail(serverDataUnavailable());
         let hold = state.holds.get(request.jobId);
         if (!hold) {
           if (available(state) < PRICE)
@@ -150,6 +162,10 @@ function gateway(state: Account): CreditMediaGateway {
           return Effect.fail(internal());
         }
         hold.providerJobId = `processor-${state.processorSubmits}`;
+        if (state.outageAfterStartMs > 0) {
+          state.outageUntil = state.now + state.outageAfterStartMs;
+          state.outageAfterStartMs = 0;
+        }
         return Effect.succeed(view(request.jobId, hold, "processing"));
       }),
     job,
@@ -177,9 +193,9 @@ function workflowsOf(state: Account) {
   return new CreditMediaWorkflows({ gateway: gateway(state), warn: () => undefined, now: () => state.now });
 }
 
-function makeVideo(workflows: CreditMediaWorkflows) {
+function makeVideo(workflows: CreditMediaWorkflows, jobId = "agent-job") {
   return workflows.make(() => Effect.succeed(null), {
-    jobId: "agent-job",
+    jobId,
     model: MODEL,
     job: {
       model: MODEL.id,
@@ -244,6 +260,24 @@ async function clientChecks() {
     { posts: queued.posts, submits: queued.processorSubmits },
   );
 
+  const outage = account(155);
+  outage.outageAfterStartMs = 15_000;
+  outage.doneAt = outage.now + MINUTE;
+  const outageWorkflows = workflowsOf(outage);
+  const outageExit = await drive(
+    outage,
+    Effect.all(
+      ["job-1", "job-2", "job-3"].map((jobId) => Effect.exit(makeVideo(outageWorkflows, jobId))),
+      { concurrency: "unbounded" },
+    ),
+  );
+  const delivered = Exit.isSuccess(outageExit) ? outageExit.value.filter(Exit.isSuccess).length : 0;
+  check(
+    "when the server data is not available for a short time after the first of three calls at the same time starts, all three calls deliver with one charge each",
+    delivered === 3 && holdStates(outage).join() === "charged,charged,charged" && available(outage) === 155 - 3 * PRICE,
+    { delivered, holds: holdStates(outage), available: available(outage) },
+  );
+
   const down = account(155);
   down.pollsDown = true;
   const downExit = await drive(down, makeVideo(workflowsOf(down)));
@@ -276,7 +310,9 @@ async function toolChecks() {
       state,
       tools.handle({
         agentId: "agent-1",
+        threadId: "thread-1",
         turnId: "turn-1",
+        closeCard: () => undefined,
         tool: "generate_video",
         arguments: args,
         readInputs: (paths) => Effect.succeed(paths.map(() => PNG)),
@@ -350,9 +386,6 @@ try {
   await toolChecks();
   passed = checks.every((item) => item.passed);
 } finally {
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
+  await writeProviderReport(OUT, { passed, checks });
 }
-for (const item of checks) process.stdout.write(`${item.passed ? "ok  " : "FAIL"} ${item.name}\n`);
-process.stdout.write(`Report: ${join(OUT, "report.json")}\n`);
-if (!passed) process.exit(1);
+finishChecks(OUT, checks, passed);

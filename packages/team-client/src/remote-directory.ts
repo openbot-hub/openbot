@@ -10,6 +10,7 @@ import {
   parseInviteUrl,
   selfHostedApiOrigin,
 } from "@openbot/contracts/invite-links";
+import type { TeamInviteSummary, TeamMemberSummary } from "@openbot/contracts/ipc";
 import type { MobileConnectHostBinding } from "@openbot/contracts/mobile-connect";
 import {
   type AcceptedOwnerTransfer,
@@ -43,7 +44,6 @@ import {
   rememberAccountBookmark,
 } from "./account-bookmark";
 import { clientRuntime } from "./client-runtime";
-import { runTeamEffect } from "./effect-boundary";
 import {
   followHostKeyHandovers,
   type HostKeySignatureCheck,
@@ -59,6 +59,7 @@ export interface RemoteTeamHost {
   logoKey: string | null;
   appearance?: ServerAppearance | null;
   devicePublicKey: string;
+  unverifiedPublicKey?: string;
   membershipId: string;
   role: "owner" | "admin" | "member";
   memberLimit?: number;
@@ -283,6 +284,10 @@ export class RemoteTeamDirectoryClient {
             const handovers = optionalHostKeyHandovers(candidate.keyHandovers);
             handoversByHost.set(hostId, handovers);
             const devicePublicKey = yield* this.#trustedHostKey(hostId, candidate.devicePublicKey, handovers);
+            const unverifiedPublicKey =
+              devicePublicKey.replace(/\s/gu, "") === candidate.devicePublicKey.replace(/\s/gu, "")
+                ? null
+                : candidate.devicePublicKey;
             const keyChangedAt = handovers.length
               ? yield* hostKeyChangedAt({
                   hostId,
@@ -298,6 +303,7 @@ export class RemoteTeamDirectoryClient {
                 logoKey: candidate.logoKey,
                 ...optionalServerAppearanceField(candidate.appearance),
                 devicePublicKey,
+                ...(unverifiedPublicKey === null ? {} : { unverifiedPublicKey }),
                 membershipId: candidate.membershipId,
                 role: candidate.role,
                 ...(memberLimit === undefined ? {} : { memberLimit }),
@@ -908,37 +914,48 @@ function decodeInvite(value: unknown): RemoteTeamInvite {
 
 export const REMOTE_ACCOUNT_CHECK_INTERVAL_MS = 15 * 60_000;
 
-export function watchRemoteDirectory<E>(refresh: () => Effect.Effect<void, E>): () => void {
-  const timer = clientRuntime.setInterval(
-    () => void runTeamEffect(refresh()).catch(() => undefined),
-    REMOTE_ACCOUNT_CHECK_INTERVAL_MS,
-  );
-  return () => clientRuntime.clearInterval(timer);
-}
-
-export function createRemoteDirectoryRefresh<E, R>(load: () => Effect.Effect<void, E, R>, now = Date.now) {
+export function createRemoteDirectoryRefresh<E, R>(load: () => Effect.Effect<void, E, R>) {
   let pending: Deferred.Deferred<void, E> | null = null;
   let lastAttempt = Number.NEGATIVE_INFINITY;
   const refresh = Effect.fn("RemoteDirectory.refresh")(function* (force = false) {
     if (pending) return yield* Deferred.await(pending);
-    if (!force && now() - lastAttempt < REMOTE_ACCOUNT_CHECK_INTERVAL_MS) return;
-    lastAttempt = now();
+    if (!force && Date.now() - lastAttempt < REMOTE_ACCOUNT_CHECK_INTERVAL_MS) return;
+    lastAttempt = Date.now();
     const operation = Deferred.makeUnsafe<void, E>();
     pending = operation;
     return yield* load().pipe(
       Effect.onExit((exit) =>
         Effect.gen(function* () {
           yield* Deferred.done(operation, exit);
-          if (pending === operation) pending = null;
+          pending = null;
         }),
       ),
     );
   });
+  return { refresh };
+}
+
+export function toTeamMember(member: RemoteTeamMember): TeamMemberSummary {
   return {
-    refresh,
-    invalidate(): void {
-      pending = null;
-      lastAttempt = Number.NEGATIVE_INFINITY;
-    },
+    id: member.membershipId,
+    username: member.email,
+    email: member.email,
+    name: member.name,
+    avatarUrl: member.avatarUrl ?? null,
+    role: member.role,
+    createdAt: new Date(member.createdAt ?? 0).toISOString(),
+    disabled: member.status !== "active",
+  };
+}
+
+export function toTeamInvite(invite: RemoteTeamInvite): TeamInviteSummary {
+  return {
+    id: invite.inviteId,
+    role: invite.role,
+    expiresAt: new Date(invite.expiresAt).toISOString(),
+    usedAt: invite.usedAt === null ? null : new Date(invite.usedAt).toISOString(),
+    email: invite.email,
+    permanent: invite.permanent,
+    useCount: invite.useCount,
   };
 }

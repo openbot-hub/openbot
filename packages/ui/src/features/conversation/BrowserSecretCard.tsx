@@ -1,4 +1,5 @@
 import type {
+  AgentDockSecretVault,
   BrowserPreview,
   BrowserTakeoverRequest,
   BrowserVaultSkipReason,
@@ -21,17 +22,12 @@ const VAULT_SKIP_TEXT = {
   "vault-unreadable": "browser.secret.vaultSkip.vaultUnreadable",
 } as const satisfies Record<BrowserVaultSkipReason, AppTextKey>;
 
-export interface BrowserSecretVault {
-  server: string | null;
-  blocked?: "role" | "version" | undefined;
-}
-
 export function BrowserSecretCard(props: {
   request: BrowserTakeoverRequest;
   variant?: "card" | "island";
   onOpen?: (() => void) | undefined;
   loadPreview?: ((tabId: string) => Promise<BrowserPreview>) | undefined;
-  vault?: BrowserSecretVault | undefined;
+  vault?: AgentDockSecretVault | undefined;
   onRespond: (input: LocalBrowserSecretResponse) => Promise<void>;
 }) {
   const { t, errorMessage } = useText();
@@ -51,6 +47,7 @@ export function BrowserSecretCard(props: {
   const variant = () => props.variant ?? "card";
   const method = () => props.request.secret?.method;
   const digits = () => props.request.secret?.digits ?? 6;
+  const letters = () => method() === "otp" && props.request.secret?.letters === true;
   const password = () => method() === "password";
   const title = () =>
     password()
@@ -70,7 +67,7 @@ export function BrowserSecretCard(props: {
     const [before = "", after = ""] = t("browser.secret.saveToVaultOn", { server: marker }).split(marker);
     return { before, server, after };
   });
-  const saveHint = (vault: BrowserSecretVault) => {
+  const saveHint = (vault: AgentDockSecretVault) => {
     if (vault.server === null) return t("browser.secret.saveHintLocal");
     if (vault.blocked === "role") return t("browser.secret.saveBlockedRole", { server: vault.server });
     if (vault.blocked === "version") return t("browser.secret.saveBlockedVersion", { server: vault.server });
@@ -156,10 +153,11 @@ export function BrowserSecretCard(props: {
           <OtpInput
             value={value()}
             length={digits()}
-            numeric
+            numeric={!letters()}
+            letters={letters()}
             masked
             size="compact"
-            label={t("browser.secret.codeLength", { digits: digits() })}
+            label={t(letters() ? "browser.secret.codeCharacters" : "browser.secret.codeLength", { digits: digits() })}
             status={error() ? "error" : pending() ? "verifying" : "idle"}
             errorMessage={error()}
             onChange={(next) => {

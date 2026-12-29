@@ -135,6 +135,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Es sind zu viele Host-Streams geöffnet.",
   "error.remote.streamSocketFailed": "Der Socket des Host-Streams ist fehlgeschlagen.",
   "error.remote.signalRecoveryFailed": "Die Wiederherstellung von Remote Signal ist fehlgeschlagen.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Dieser Computer konnte sich nicht rechtzeitig mit dem Verbindungsdienst von OpenBot verbinden. Prüfe seine Internetverbindung, das VPN oder den Proxy und versuche es dann erneut.",
   "error.remote.signalTimeout": "Die Zeit für die Remote-Signal-Verbindung ist abgelaufen.",
   "error.remote.serverConnectionReplaced": "Die Serververbindung wurde ersetzt.",
   "error.remote.selectedServerOffline": "Der gewählte Server ist offline.",
@@ -250,7 +252,6 @@ export const messages = {
   "error.remote.ownerTransferInvalid":
     "Diese Eigentumsübertragung ist nicht mehr verfügbar. Bitte den Eigentümer, sie erneut zu senden.",
   "error.remote.channelsUnsupported": "Aktualisiere diesen Desktop-Server, um Kanäle zu verwenden.",
-  "error.remote.channelDeleteUnsupported": "Aktualisiere diesen Desktop-Server, um Kanäle zu löschen.",
   "error.remote.historyRefreshFailed":
     "Die Nachricht wurde gesendet, aber der Chatverlauf konnte nicht aktualisiert werden.",
   "error.remote.taskHistoryRefreshFailed":

@@ -127,6 +127,8 @@ export const messages = {
   "error.remote.tooManyStreams": "يوجد عدد كبير جدًا من تدفقات المضيف المفتوحة.",
   "error.remote.streamSocketFailed": "فشل مقبس تدفق المضيف.",
   "error.remote.signalRecoveryFailed": "فشل استرداد Remote Signal.",
+  "error.remote.hostConnectionServiceTimeout":
+    "لم يتمكّن هذا الكمبيوتر من الاتصال بخدمة اتصال OpenBot في الوقت المحدد. تحقّق من اتصاله بالإنترنت أو VPN أو الوكيل، ثم حاول مرة أخرى.",
   "error.remote.signalTimeout": "انتهت مهلة الاتصال بـ Remote Signal.",
   "error.remote.serverConnectionReplaced": "استُبدل اتصال الخادم.",
   "error.remote.selectedServerOffline": "الخادم المحدد غير متصل.",
@@ -231,7 +233,6 @@ export const messages = {
   "error.remote.ownerTransferHosted": "لا يمكن تغيير مالك خادم تستضيفه OpenBot.",
   "error.remote.ownerTransferInvalid": "طلب نقل الملكية هذا لم يعد متاحًا. اطلب من المالك إرساله مرة أخرى.",
   "error.remote.channelsUnsupported": "حدّث خادم الحاسوب المكتبي هذا لاستخدام القنوات.",
-  "error.remote.channelDeleteUnsupported": "حدّث خادم الحاسوب المكتبي هذا لحذف القنوات.",
   "error.remote.historyRefreshFailed": "أُرسلت الرسالة، لكن تعذّر تحديث سجل الدردشة.",
   "error.remote.taskHistoryRefreshFailed": "تغيّرت المهمة، لكن تعذّر تحديث سجل الدردشة.",
   "error.remote.serverNotLoaded": "تعذّر على OpenBot تحميل الخادم. حاول مرة أخرى.",

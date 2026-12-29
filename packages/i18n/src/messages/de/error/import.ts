@@ -16,8 +16,10 @@ export const messages = {
   "error.import.routineLimit": "{name}: Nur die ersten {limit} Routinen werden importiert.",
   "error.import.routineInvalid":
     "{name}: Die Routine „{routine}“ wird ausgelassen, da ihr Name, Text oder Zeitplan ungültig ist.",
-  "error.import.memoriesSkipped":
-    "{name}: {skipped} Erinnerungen werden ausgelassen, da sie leer oder länger als {limit} Zeichen sind.",
+  "error.import.memoriesSkipped": {
+    one: "{name}: {count} Erinnerung wird ausgelassen, da sie leer oder länger als {limit} Zeichen ist.",
+    other: "{name}: {count} Erinnerungen werden ausgelassen, da sie leer oder länger als {limit} Zeichen sind.",
+  },
   "error.import.memoryLimit": "{name}: Nur die ersten {limit} Erinnerungen werden importiert.",
   "error.import.memoryInclusionReset":
     "{name}: OpenBot konnte nicht wiederherstellen, welche Erinnerungen in jedem Chat genutzt werden, und hat sie neu gewählt.",
@@ -44,8 +46,10 @@ export const messages = {
   "error.import.zipInvalid":
     "Die gewählte Datei ist keine gültige .zip-Datei. Falls Grok Bot sie noch speichert, warte und wähle sie erneut.",
   "error.import.entryDamaged": "Die Datei ist im Export beschädigt.",
-  "error.import.foldersSkipped":
-    "{number} Dateien in .git- und node_modules-Ordnern werden ausgelassen. Ein Tool kann sie neu erstellen.",
+  "error.import.foldersSkipped": {
+    one: "{count} Datei in .git- und node_modules-Ordnern wird ausgelassen. Ein Tool kann sie neu erstellen.",
+    other: "{count} Dateien in .git- und node_modules-Ordnern werden ausgelassen. Ein Tool kann sie neu erstellen.",
+  },
   "error.import.fullPathsSkipped": {
     one: "{count} Datei wird ausgelassen, weil ihr Name ein vollständiger Computerpfad ist.",
     other: "{count} Dateien werden ausgelassen, weil ihre Namen vollständige Computerpfade sind.",
@@ -53,6 +57,16 @@ export const messages = {
   "error.import.fullPathSkillsSkipped": {
     one: "{name}: {count} Fähigkeit wird ausgelassen, weil ihr Ordnername ein vollständiger Computerpfad ist.",
     other: "{name}: {count} Fähigkeiten werden ausgelassen, weil ihre Ordnernamen vollständige Computerpfade sind.",
+  },
+  "error.import.agentsWithoutItems": {
+    one: "{count} Agent hat im Export keine Fähigkeiten und keine Routinen ({names}). Falls er welche hatte, erstelle einen neuen Export und importiere stattdessen diese Datei. Jeder Import fügt eine neue Kopie eines Agenten hinzu.",
+    other:
+      "{count} Agenten haben im Export keine Fähigkeiten und keine Routinen ({names}). Falls sie welche hatten, erstelle einen neuen Export und importiere stattdessen diese Datei. Jeder Import fügt eine neue Kopie eines Agenten hinzu.",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    one: "{count} Fähigkeit wird ausgelassen, weil sie im Export nicht aufgeführt ist (Agenten: {names}). Um sie zu erhalten, erstelle einen neuen Export und importiere stattdessen diese Datei.",
+    other:
+      "{count} Fähigkeiten werden ausgelassen, weil sie im Export nicht aufgeführt sind (Agenten: {names}). Um sie zu erhalten, erstelle einen neuen Export und importiere stattdessen diese Datei.",
   },
   "error.import.onlyFullPaths":
     "Alle Dateinamen im Export sind vollständige Computerpfade, daher kann nichts importiert werden. Erstelle den Export erneut mit dem OpenBot-Export-Agenten.",
@@ -71,6 +85,7 @@ export const messages = {
     "{name}: Der Server hat die Fähigkeit „{skill}“ bereits. Der Agent verwendet daher diese Fähigkeit. Bitte einen Administrator, sie zu aktualisieren.",
   "error.import.skillRenamed":
     "{name}: Der Name der Fähigkeit „{skill}“ ist dem Namen einer anderen Fähigkeit zu ähnlich. Daher wird sie als „{renamed}“ gespeichert.",
+  "error.import.hermesSkillSkipped": "{name}: Die Fähigkeit „{skill}“ wird übersprungen. {reason}",
   "error.import.transferRemoteTooLarge":
     "Eine Übertragungsdatei für einen beigetretenen Server muss kleiner als 100 MB sein. Deaktiviere die Dateien der Arbeitsbereiche oder exportiere weniger Agenten.",
   "error.import.transferNotFile": "Diese Datei ist keine OpenBot-Übertragungsdatei.",
@@ -83,17 +98,25 @@ export const messages = {
     "Eine Übertragungsdatei muss kleiner als 64 GB sein und weniger als 500.000 Dateien enthalten. Deaktiviere die Dateien der Arbeitsbereiche oder exportiere weniger Agenten.",
   "error.import.transferHostUpdate":
     "Dieser Server nimmt Übertragungsdateien unter 2 GB und mit weniger als 50.000 Dateien an. Aktualisiere den Server, um eine größere Datei zu senden.",
+  "error.import.transferCopyHistoryUnavailable":
+    "Einer dieser Server kann den Chatverlauf nicht kopieren. Aktualisiere OpenBot dort oder schalte „Chatverlauf“ aus.",
+  "error.import.transferMessagesHostUpdate":
+    "Auf diesem Server läuft eine ältere OpenBot-Version, die keine Chat- und Kanalnachrichten importieren kann. Um sie zu behalten, aktualisiere den Server, bevor du diese Datei importierst.",
   "error.import.transferAgentInvalid": "Agent {number} in der Datei ist ungültig und wird übersprungen.",
   "error.import.transferSettingsInvalid":
     "Die App-Einstellungen in der Datei sind ungültig und werden nicht importiert.",
   "error.import.transferModelMissing":
     "{name}: Das Modell „{model}“ ist hier noch nicht verfügbar, daher verwendet der Agent das Standardmodell. Wähle das Modell erneut, sobald sein Anbieter bereit ist.",
+  "error.import.transferModelWaits":
+    "{name}: Der Agent behält sein Modell „{model}“. Verbinde {provider}, um den Agenten zu verwenden.",
   "error.import.transferSettingSkipped": "{name} wird nicht importiert. {reason}",
   "error.import.transferRoutineModelMissing":
     "{name}: Das Modell „{model}“ der Routine „{routine}“ ist hier noch nicht verfügbar. Sie verwendet das Modell des Agenten.",
   "error.import.transferRunsSkipped": "{name}: Der Ausführungsverlauf der Routine „{routine}“ wird nicht importiert.",
   "error.import.transferSharedSkillsSkipped":
     "Die gemeinsamen Fähigkeiten konnten nicht gelesen werden und sind daher nicht in der Datei.",
+  "error.import.transferThreadModelMissing":
+    "{name}: Das Modell „{model}“ des Threads „{thread}“ ist hier noch nicht verfügbar. Er verwendet das Modell des Agenten.",
   "error.import.transferSharedSkillsNotAdded":
     "Die geteilten Skills in der Datei konnten nicht zu diesem Server hinzugefügt werden.",
   "error.import.transferMemberPreferencesSkipped": {
@@ -113,8 +136,10 @@ export const messages = {
     "Eine ältere OpenBot-Version importiert nur die ersten {limit} Fähigkeiten jedes Agenten.",
   "error.import.transferSkillLimit":
     "{name}: Nur die ersten {limit} seiner {total} Fähigkeiten sind in der Datei, da ein Agent {limit} Fähigkeiten haben kann.",
-  "error.import.transferFilesGone":
-    "{number} Dateien wurden während des Exports gelöscht und sind daher nicht in der Datei.",
+  "error.import.transferFilesGone": {
+    one: "{count} Datei wurde während des Exports gelöscht und ist daher nicht in der Datei.",
+    other: "{count} Dateien wurden während des Exports gelöscht und sind daher nicht in der Datei.",
+  },
   "error.import.transferFileBusy":
     "Ein anderes Programm verwendet „{item}“, daher kann der Export es nicht lesen. Schließe dieses Programm und versuche es dann erneut.",
   "error.import.transferFileNoAccess":
@@ -131,10 +156,18 @@ export const messages = {
     "{name}: Die App wird deaktiviert hinzugefügt. Verbinde sie erneut und aktiviere sie unter Marketplace, Apps.",
   "error.import.transferValuesCleared":
     "{name}: Werte, die ein Geheimnis enthalten können, wurden aus den Argumenten oder der Adresse entfernt. Gib sie in den Einstellungen erneut ein.",
-  "error.import.transferSharedKept":
-    "{number} Dateien im gemeinsamen Ordner sind hier schon vorhanden und bleiben unverändert.",
+  "error.import.transferSharedKept": {
+    one: "{count} Datei im gemeinsamen Ordner ist hier schon vorhanden und bleibt unverändert.",
+    other: "{count} Dateien im gemeinsamen Ordner sind hier schon vorhanden und bleiben unverändert.",
+  },
   "error.import.transferPartSkipped":
     "Einige Teile der Datei konnten nicht importiert werden. Die anderen Teile sind auf diesem Server, also importiere die Datei nicht noch einmal.",
   "error.import.transferStalled":
     "Der Upload wurde angehalten, weil der Server nicht geantwortet hat. Prüfe die Verbindung und versuche es noch einmal.",
+  "error.import.transferDiskFull":
+    "Auf dem Server ist nicht genug Speicherplatz für die Übertragungsdatei frei. Gib auf dem Server Speicherplatz frei und versuche es dann erneut.",
+  "error.import.transferQuotaReached":
+    "Der Server hat sein Speicherlimit erreicht und kann die Übertragungsdatei nicht speichern. Gib auf dem Server Speicherplatz frei und versuche es dann erneut.",
+  "error.import.transferStillPreparing":
+    "Der Server bereitet die Datei noch vor. Warte ein paar Minuten und versuche es dann mit derselben Auswahl erneut.",
 } as const satisfies PartialTranslation<typeof source>;

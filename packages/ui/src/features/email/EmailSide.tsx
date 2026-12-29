@@ -28,8 +28,9 @@ import { PanelResizer } from "@openbot/ui/components/PanelResizer";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show, untrack } from "solid-js";
+import { MenuMark } from "../../components/MenuMark";
 import { EmailAccountPicker } from "./EmailAccountPicker";
-import { FolderMark, MenuMark, MoreMenu, SideMenu, SideRow, TagMark } from "./EmailParts";
+import { FolderMark, MoreMenu, SideMenu, SideRow, TagMark } from "./EmailParts";
 import { EmailRulesDialog, emailRuleCount } from "./EmailRules";
 import {
   EMAIL_KEYS,
@@ -191,7 +192,7 @@ function FolderIconMenu(props: { view: EmailViewState; folder: EmailFolder }) {
   const { t } = useText();
   const pick = (icon: string | null) => props.view.model.setFolderIcon(props.folder.accountId, props.folder.path, icon);
   return (
-    <DropdownMenu.Sub gutter={4}>
+    <DropdownMenu.Sub>
       <DropdownMenu.SubTrigger>
         <Smile aria-hidden="true" />
         <span>{t("email.folders.icon")}</span>
@@ -439,7 +440,7 @@ function TagItems(props: { view: EmailViewState; tag: EmailTag; onDelete: () => 
         <Pencil aria-hidden="true" />
         {t("email.action.rename")}
       </DropdownMenu.Item>
-      <DropdownMenu.Sub gutter={4}>
+      <DropdownMenu.Sub>
         <DropdownMenu.SubTrigger>
           <TagMark hue={props.tag.hue} />
           {t("email.tags.color")}

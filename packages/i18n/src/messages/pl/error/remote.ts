@@ -132,6 +132,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Otwartych jest zbyt wiele strumieni hosta.",
   "error.remote.streamSocketFailed": "Gniazdo strumienia hosta uległo awarii.",
   "error.remote.signalRecoveryFailed": "Przywracanie Remote Signal nie powiodło się.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Ten komputer nie zdążył połączyć się z usługą połączeń OpenBot. Sprawdź jego połączenie z internetem, VPN lub serwer proxy, a potem spróbuj ponownie.",
   "error.remote.signalTimeout": "Przekroczono limit czasu połączenia z Remote Signal.",
   "error.remote.serverConnectionReplaced": "Połączenie z serwerem zostało zastąpione.",
   "error.remote.selectedServerOffline": "Wybrany serwer jest offline.",
@@ -242,7 +244,6 @@ export const messages = {
   "error.remote.ownerTransferInvalid":
     "To przekazanie własności nie jest już dostępne. Poproś właściciela, aby wysłał je ponownie.",
   "error.remote.channelsUnsupported": "Zaktualizuj ten serwer desktopowy, aby używać kanałów.",
-  "error.remote.channelDeleteUnsupported": "Zaktualizuj ten serwer desktopowy, aby usuwać kanały.",
   "error.remote.historyRefreshFailed": "Wiadomość została wysłana, ale nie udało się odświeżyć historii czatu.",
   "error.remote.taskHistoryRefreshFailed": "Zadanie zostało zmienione, ale nie udało się odświeżyć historii czatu.",
   "error.remote.serverNotLoaded": "Nie udało się wczytać serwera. Spróbuj ponownie.",

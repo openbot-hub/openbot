@@ -19,6 +19,7 @@ export const messages = {
   "preview.folder.empty": "Folder ini kosong.",
   "preview.folder.truncated": "Hanya {limit} item pertama yang ditampilkan.",
   "preview.truncated": "Pratinjau dipotong setelah {limit} karakter.",
+  "preview.withoutColors": "Ditampilkan tanpa warna karena file atau salah satu barisnya sangat panjang.",
   "preview.unavailable": "Pratinjau tidak tersedia.",
   "preview.unsupported.title": "Pratinjau tidak tersedia",
   "preview.unsupported.description": "Jenis file ini dapat dibuka di aplikasi bawaannya.",
@@ -26,6 +27,9 @@ export const messages = {
   "preview.tooLarge.title": "File terlalu besar untuk ditampilkan dalam pratinjau",
   "preview.tooLarge.description":
     "Ukuran maksimum untuk pratinjau adalah 100 MB. Anda dapat membuka file ini di aplikasi bawaannya.",
+  "preview.tooLarge.pageDescription":
+    "Halaman HTML ditampilkan di sini hingga {megabytes} MB. Buka file di luar OpenBot untuk melihatnya.",
+  "preview.opening": "Membuka {name}…",
   "preview.spreadsheet.readFailed": "Gagal membaca spreadsheet ini.",
   "preview.spreadsheet.tooLarge":
     "Spreadsheet ini terlalu besar untuk ditampilkan dalam pratinjau. Buka atau unduh file untuk melihatnya secara lengkap.",
