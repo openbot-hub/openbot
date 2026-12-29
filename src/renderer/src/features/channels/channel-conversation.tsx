@@ -2,9 +2,11 @@ import { leadingAddress } from "@openbot/contracts/chat-tag-references";
 import {
   type AgentApproval,
   type AgentEvent,
+  type AgentRuntimeChannelTurn,
   type BrowserTakeoverRequest,
   type CreditsHoldAction,
   channelBrowserAgent,
+  ownChannelTurns,
 } from "@openbot/contracts/ipc";
 import { channelLimitWaits } from "@openbot/team-client/channel-limit-waits";
 import { sideThreadSummary } from "@openbot/team-client/channel-notifications";
@@ -61,6 +63,8 @@ export interface ChannelConversationEnvironment {
   approvals: () => readonly AgentApproval[];
   takeovers: () => readonly BrowserTakeoverRequest[];
   prompts: () => readonly Extract<AgentEvent, { type: "prompt" }>[];
+  channelTurns: () => readonly AgentRuntimeChannelTurn[];
+  chatRefused: (agentId: string) => boolean;
   pausedAgentIds: () => ReadonlySet<string>;
   usageLimits?: () => Readonly<Record<string, number | null>>;
   heldModels?: () => HeldModels;
@@ -191,6 +195,11 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     const current = page();
     return current ? activeChannelRuns(current) : [];
   });
+  const ownTurns = createMemo(() => {
+    const current = page();
+    return current ? ownChannelTurns(current, env.channelTurns()) : [];
+  });
+  const stoppableTurns = () => ownTurns().filter((turn) => !env.chatRefused(turn.agentId));
   const replyView = createMemo(() => ({ messages: page()?.messages ?? [], tasks: page()?.tasks ?? [] }));
   const voiceAgent = createMemo(() => {
     const current = page();
@@ -270,6 +279,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
   let rowStopping = false;
   async function stopWork() {
     if (!env.connectionReady()) return;
+    const turns = stoppableTurns();
     for (const taskId of activeRuns()) {
       const stopped = await channels.command({
         type: "stop",
@@ -279,6 +289,10 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
         recipientAgentId: null,
       });
       if (!stopped) return;
+    }
+    for (const { agentId, turnId } of turns) {
+      if (!ownTurns().some((turn) => turn.turnId === turnId)) continue;
+      if (!(await respond(() => channels.port().agent.interrupt({ agentId, turnId })))) return;
     }
   }
 
@@ -302,7 +316,13 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     workers: () => {
       const current = page();
       return current
-        ? channelWorkers(current, channels.agents(), t("chat.activity.agentFallback"), env.pausedAgentIds())
+        ? channelWorkers(
+            current,
+            channels.agents(),
+            t("chat.activity.agentFallback"),
+            env.pausedAgentIds(),
+            ownTurns().map((turn) => turn.agentId),
+          )
         : [];
     },
     memberThreadIds,
@@ -381,7 +401,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
       const members = memberAgentIds();
       return channels.agents().filter((agent) => members.has(agent.id));
     },
-    activeTurnId: () => activeRuns()[0] ?? null,
+    activeTurnId: () => activeRuns()[0] ?? stoppableTurns()[0]?.turnId ?? null,
     prompt,
     promptUiBlock: () => waiting()?.entry.message.uiBlock,
     approval,

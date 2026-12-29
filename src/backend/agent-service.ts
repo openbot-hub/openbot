@@ -12375,10 +12375,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   interrupt(
     agentId: string,
     turnId: string,
-    executionThreadId?: string,
+    requestedThreadId?: string,
     options: { dropsQueued?: boolean } = {},
   ): Effect.Effect<void, AgentLifecycleFailed> {
     return Effect.suspend(() => {
+      const channelThreadId = requestedThreadId ? null : this.#conversation.channelThreadWithTurn(agentId, turnId);
+      const executionThreadId = requestedThreadId ?? channelThreadId ?? undefined;
       if (!executionThreadId) {
         rememberBoundedMapEntry(this.#stoppedTurns, agentId, turnId, BOUNDED_TURN_TRACKING_LIMIT);
         this.#tasks.turnStoppedByUser(agentId, turnId);
@@ -12392,7 +12394,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         turnId,
         executionThreadId,
         undefined,
-        options.dropsQueued === true,
+        options.dropsQueued === true && channelThreadId === null,
         true,
       );
       return endContinuation.pipe(

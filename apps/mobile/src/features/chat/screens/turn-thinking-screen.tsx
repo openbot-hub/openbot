@@ -1,5 +1,10 @@
 import type { AgentProviderRef } from "@openbot/contracts/agent-providers";
-import type { AgentTasksSnapshot, ConversationMessage, ConversationSnapshot } from "@openbot/contracts/ipc";
+import {
+  type AgentTasksSnapshot,
+  type ConversationMessage,
+  type ConversationSnapshot,
+  ownChannelTurns,
+} from "@openbot/contracts/ipc";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { HeaderHeightContext } from "expo-router/react-navigation";
@@ -37,7 +42,11 @@ import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { channelTaskActivities } from "@/features/channels/model/channel-task-actions";
 import { useRemoteChatContent } from "@/features/servers/model/use-remote-chat-content";
 import { useThreadOlderMessages } from "@/features/servers/model/use-thread-older-messages";
-import { useAgentActivity, useTurnStepLinesOf } from "@/features/workspace/components/use-agent-activity";
+import {
+  useAgentActivity,
+  useChannelTurns,
+  useTurnStepLinesOf,
+} from "@/features/workspace/components/use-agent-activity";
 import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
@@ -291,6 +300,7 @@ function useChannelTurnConversation(
   }, [channelStore, serverId, channelId]);
   const page = view?.page;
   const leadAgentId = (view?.summary ?? page?.channel)?.leadAgentId ?? null;
+  const channelTurns = useChannelTurns(serverId);
   return useMemo(() => {
     if (channelId === undefined) return null;
     const entries = page?.messages ?? [];
@@ -299,8 +309,9 @@ function useChannelTurnConversation(
       memberAgentId ??
       entries.find((entry) => entry.author.kind === "agent" && entry.message.turnId === openedTurnId)?.author.id;
     const replyMessages = entries.flatMap((entry) => (entry.author.id === agentId ? [entry.message] : []));
+    const ownTurns = page ? ownChannelTurns(page, channelTurns) : [];
     const memberActivity = (startingTaskIds?: readonly string[]) =>
-      channelTaskActivities(page?.tasks ?? [], entries, leadAgentId, startingTaskIds).find(
+      channelTaskActivities(page?.tasks ?? [], entries, leadAgentId, startingTaskIds, ownTurns).find(
         (candidate) => candidate.agentId === agentId,
       );
     const activity = memberActivity();
@@ -320,7 +331,7 @@ function useChannelTurnConversation(
       runningTurnMayBeOld: replyMessages.findLast((message) => message.turnId)?.status !== "streaming",
       replyMessages,
     };
-  }, [channelId, page, leadAgentId, openedTurnId, memberAgentId, older, loadOlder]);
+  }, [channelId, page, channelTurns, leadAgentId, openedTurnId, memberAgentId, older, loadOlder]);
 }
 
 function useTurnConversation(agentId: string, serverId: string, taskId: string | undefined): TurnConversation {

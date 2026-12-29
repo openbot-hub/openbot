@@ -2634,7 +2634,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       }),
   };
   const messageDeleteSupported = () => workspace.state.capabilities.includes(MESSAGE_DELETE_CAPABILITY);
-  const { deletesAnyAgentMessage, canChat: canChatWithAgent } = createAgentConversationAccess({
+  const {
+    deletesAnyAgentMessage,
+    canChat: canChatWithAgent,
+    chatRefused,
+  } = createAgentConversationAccess({
     deletesAny: () => canAdministerServer(workspace.state.host?.role),
     levelsServerId: () => {
       const hostId = server()?.id;
@@ -3682,6 +3686,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     approvals: () => workspace.state.approvals,
     takeovers: () => workspace.state.takeovers,
     prompts: () => workspace.state.prompts,
+    channelTurns: () => Object.values(workspace.state.channelTurns).flat(),
+    chatRefused,
     pausedAgentIds,
     usageLimits: () => (usageLimitsShown() ? (hostUsageLimits()?.usageLimits() ?? {}) : {}),
   };
