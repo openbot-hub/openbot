@@ -50,6 +50,8 @@ export const messages = {
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md มีขนาดใหญ่กว่า 64 KB ทำให้สั้นลงก่อนเผยแพร่",
   "error.skill.localNoRevisions": "สกิลในเครื่องไม่มีฉบับแก้ไขที่เผยแพร่",
   "error.skill.localNotFound": "ไม่มีสกิลในเครื่องนี้ ตรวจสอบ ID ในรายการสกิลในเครื่อง",
+  "error.skill.localIdNear":
+    "ไม่มีสกิลในเครื่องที่มี ID {id} สกิล {name} มี ID {nearId} ซึ่งเกือบเหมือนกัน หากหมายถึงสกิลนั้น ให้ลองอีกครั้งด้วย ID ของสกิลนั้น",
   "error.skill.localRevisionNotFound": "สกิลในเครื่องนี้ไม่มีฉบับแก้ไข {revision} ฉบับแก้ไขล่าสุดคือ {latest}",
   "error.skill.localRevisionDamaged":
     "ฉบับแก้ไข {revision} ของสกิลนี้เสียหาย บันทึกสกิลอีกครั้งจากโฟลเดอร์ของสกิล หากไม่สำเร็จ ให้คัดลอกโฟลเดอร์ของสกิล ถอนการติดตั้งสกิล แล้วสร้างใหม่จากสำเนา",

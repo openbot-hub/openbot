@@ -12,9 +12,10 @@ import {
 } from "@openbot/contracts/ipc";
 import { AGENT_INSTALL_CAPABILITY, AGENT_INSTALL_ROUTES } from "@openbot/contracts/team-protocol/agent-install-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect, Exit, Schema } from "effect";
+import { Cause, Effect, Exit, Schema } from "effect";
 import { zipSync } from "fflate";
 import { runLocalSkillTool } from "../src/backend/agent/skill-tools";
+import { ToolOperationFailed } from "../src/backend/agent/tool-operation";
 import { AgentLifecycleFailed } from "../src/backend/agent-service";
 import { AgentTemplateService } from "../src/main/agent-template-service";
 import { CentralAuthOperationError } from "../src/main/central-auth-effects";
@@ -635,6 +636,47 @@ async function main(): Promise<void> {
       const local = await read({ skillId });
       assert.ok(Exit.isSuccess(local) && "archivePath" in local.value);
     });
+
+    await scenario(
+      "a skill id with a wrong or missing character names the near skill and changes nothing",
+      async () => {
+        const last = skillId.slice(-1);
+        const before = await installed(callerWorkspace);
+        const revisions = await Effect.runPromise(library.revisions(skillId));
+        for (const id of [`${skillId.slice(0, -1)}${last === "0" ? "1" : "0"}`, skillId.slice(0, -1)]) {
+          const { name } = await Effect.runPromise(library.get(skillId));
+          const near = sourceText("error.skill.localIdNear", { id, name: JSON.stringify(name), nearId: skillId });
+          const calls: [string, object][] = [
+            ["read_local_skill", {}],
+            ["revise_skill", { expectedRevision: Math.max(...revisions), sourcePath: "drafts/v2" }],
+            ["install_local_skill", { revision: 1 }],
+            ["set_skill_enabled", { enabled: false }],
+            ["uninstall_skill", {}],
+          ];
+          for (const [tool, input] of calls) {
+            const refused = await run("caller", tool, { ...input, skillId: id });
+            assert.ok(Exit.isFailure(refused));
+            const error = Cause.squash(refused.cause);
+            assert.ok(error instanceof ToolOperationFailed && error.cause instanceof Error);
+            assert.equal(error.cause.message, near);
+          }
+        }
+        assert.deepEqual(await installed(callerWorkspace), before);
+        assert.deepEqual(await Effect.runPromise(library.revisions(skillId)), revisions);
+        const latest = Math.max(...revisions);
+        const missing = { revision: String(latest + 1), latest: String(latest) };
+        for (const tool of ["read_local_skill", "install_local_skill"]) {
+          const spaced = await run("caller", tool, { skillId: ` ${skillId}\n`, revision: latest + 1 });
+          assert.ok(Exit.isFailure(spaced));
+          assert.ok(String(spaced.cause).includes(sourceText("error.skill.localRevisionNotFound", missing)));
+        }
+        const unknown = await run("caller", "read_local_skill", {
+          skillId: "local-skill-00000000-0000-4000-8000-000000000099",
+        });
+        assert.ok(Exit.isFailure(unknown));
+        assert.ok(String(unknown.cause).includes(sourceText("error.skill.localNotFound")));
+      },
+    );
 
     await scenario("create quotes an unquoted colon in the frontmatter", async () => {
       const description = "Use when: the user asks for the monthly report";

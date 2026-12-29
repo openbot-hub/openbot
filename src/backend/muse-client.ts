@@ -415,6 +415,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
           expectedTurnId: thread.turn.id,
           input: yield* musePrompt(params),
         });
+        if (isRecord(params) && Array.isArray(params.input)) this.#turnContext.noteSteer(thread.id, params.input);
         return { turn: { id: thread.turn.id, status: "inProgress" }, turnId: thread.turn.id };
       }
       default:

@@ -136,7 +136,7 @@ const LEGACY_AVATAR_COLORS = [
 
 const DEFAULT_AGENT_MODEL: AgentModelId = "gpt-6.3-astra";
 export const DEFAULT_AGENT_PROVIDER: AgentProviderId = "codex";
-const DEFAULT_REASONING_EFFORT: AgentReasoningEffort = "low";
+const DEFAULT_REASONING_EFFORT: AgentReasoningEffort = "medium";
 
 export const LEGACY_AGENTS_STATE_FILE = "bots.json";
 const LEGACY_AGENTS_STATE_KEY = "bots";

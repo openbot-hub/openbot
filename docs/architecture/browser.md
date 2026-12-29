@@ -328,6 +328,12 @@ the tab preload refuses this request at once with `NotAllowedError`, so the sign
 requests to create a passkey go to Electron. `bun run test:browser-fingerprint` covers these requests with
 a virtual passkey device; CI does not run it.
 
+On macOS and Linux, a passkey request that goes to Electron ends after 30 seconds with `NotAllowedError`
+when nothing answers it, also a request to create a passkey. A page cannot know if a security key is
+connected, so the preload gives the person time to use it and does not refuse the request at once.
+Without this limit, Electron raises a short time limit of the page to 3 minutes and shows no window. The
+limit does not apply to autofill requests, or on Windows, where Windows Hello shows its own window.
+
 An agent tab refuses cookie banners (`browser-consent.ts`). On `dom-ready`, the host runs a small
 script of its own in an isolated world of the main frame. For up to 15 seconds, it looks for one
 visible reject button: the button of a common consent platform, or a button whose whole label
