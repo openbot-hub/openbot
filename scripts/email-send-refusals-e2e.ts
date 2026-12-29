@@ -562,6 +562,7 @@ class Mailbox {
   saveTries = 0;
   searchFails = false;
   silent = false;
+  keepsDeleted = false;
   lastCommandAt = 0;
   newerMailAfterStore = 0;
   #uid = 1;
@@ -664,6 +665,7 @@ class Mailbox {
         const flags = /\(([^)]*)\)/u.exec(line)?.[1]?.split(" ") ?? [];
         for (const mail of picked()) for (const flag of flags) mail.flags.add(flag);
       }
+      if (command === "EXPUNGE" && this.keepsDeleted) return end("NO not now");
       if (command === "EXPUNGE") {
         const gone = selected.findIndex((mail) => mail.flags.has("\\Deleted"));
         if (gone >= 0) {
@@ -878,6 +880,42 @@ const SAVED_COPY_CASES: Readonly<
       await service.dispose();
       assert.equal(mailbox.copies(sentIds()[0] ?? ""), 1);
       return "1 copy";
+    },
+  },
+  "a stop with a save that is refused again keeps the draft, the only copy": {
+    waits: [60_000],
+    run: async ({ mailbox, service, send, draft }) => {
+      mailbox.alwaysRefuse = true;
+      assert.deepEqual(await send({ draft: await draft() }), { ok: true, sentCopy: "missing" });
+      await service.dispose();
+      assert.equal(mailbox.saveTries, 2);
+      assert.equal(mailbox.folders.get("Drafts")?.length, 1);
+      return "draft kept";
+    },
+  },
+  "a sent draft that the server does not delete stays hidden": {
+    waits: [100],
+    run: async ({ mailbox, service, accountId, original, send, draft }) => {
+      mailbox.keepsDeleted = true;
+      assert.deepEqual(await send({ draft: await draft() }), { ok: true });
+      await until(() => original.flags.has("\\Answered"), 5_000);
+      await until(() => Date.now() - mailbox.lastCommandAt > 500, 10_000);
+      assert.equal(mailbox.folders.get("Drafts")?.length, 1);
+      const drafts = await Effect.runPromise(service.list({ accountId, folderPath: "Drafts" }));
+      assert.equal(drafts.threads.length, 0);
+      return "hidden";
+    },
+  },
+  "Email turned off during the tries, then a stop, changes nothing in the mailbox": {
+    waits: [60_000],
+    run: async ({ mailbox, service, send, draft }) => {
+      mailbox.faults = ["refuse"];
+      assert.deepEqual(await send({ draft: await draft() }), { ok: true, sentCopy: "missing" });
+      await Effect.runPromise(service.setSettings({ enabled: false }));
+      await service.dispose();
+      assert.equal(mailbox.saveTries, 1);
+      assert.equal(mailbox.folders.get("Drafts")?.length, 1);
+      return "1 try, draft kept";
     },
   },
   "a stop does not wait long when the mail server does not answer": {

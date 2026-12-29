@@ -48,9 +48,10 @@ const savedUid = Effect.fn("EmailDrafts.savedUid")(function* (session: ImapSessi
 });
 
 export const removeDraft = Effect.fn("EmailDrafts.remove")(function* (session: ImapSession, ref: EmailMessageRef) {
-  yield* session.withMailbox(ref.folderPath, () =>
+  const removed = yield* session.withMailbox(ref.folderPath, () =>
     session.call((client) => client.messageDelete([ref.uid], { uid: true })),
   );
+  if (!removed) return yield* emailError("server");
 });
 
 const holdsFormatting = Effect.fn("EmailDrafts.holdsFormatting")(function* (

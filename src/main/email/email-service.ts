@@ -1711,6 +1711,11 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
         withSession(accountId, (session) => appendSent(session, path, message.ownCopy)),
       );
     });
+    const tidyBeforeQuit = Effect.gen(function* () {
+      const kept = Result.isSuccess(yield* Effect.result(saveBeforeQuit));
+      yield* markReplied;
+      if (kept) yield* dropDraft;
+    });
     const finish = Effect.gen(function* () {
       if (!saved) {
         const firstTry = saveSentCopy(accountId, message, () => {
@@ -1730,10 +1735,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     yield* Effect.forkIn(
       finish.pipe(
         Effect.onInterrupt(() =>
-          saveBeforeQuit.pipe(
-            Effect.ignore,
-            Effect.andThen(markReplied),
-            Effect.andThen(dropDraft),
+          (mailInUse(accountId) ? tidyBeforeQuit : Effect.void).pipe(
             Effect.forkDetach,
             Effect.flatMap((quitting) => Effect.interruptible(Fiber.join(quitting))),
             Effect.timeout(QUIT_SAVE_TIMEOUT_MS),
