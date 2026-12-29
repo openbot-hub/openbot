@@ -80,10 +80,27 @@ export function webMcpRelay(
     chosen: string | null,
     hostOnly: H,
   ): Promise<McpTestResult | H> {
-    const { flowId } = await runTeamRequest(start);
-    const status = () => runTeamRequest(signInRelayStatus(request, flowId));
-    const cancel = () => void runTeamRequest(cancelSignInRelay(request, flowId)).catch(() => undefined);
+    let cancelled = false;
+    let cancelFlow: (() => void) | null = null;
+    const cancel = () => {
+      cancelled = true;
+      cancelFlow?.();
+    };
+    const forgetCancel = () => {
+      if (cancels.get(url) === cancel) cancels.delete(url);
+    };
     cancels.set(url, cancel);
+    const { flowId } = await runTeamRequest(start).catch((error: unknown) => {
+      forgetCancel();
+      throw error;
+    });
+    cancelFlow = () => void runTeamRequest(cancelSignInRelay(request, flowId)).catch(() => undefined);
+    if (cancelled) {
+      cancelFlow();
+      forgetCancel();
+      throw new Error(sourceText("error.mcp.relayEnded"));
+    }
+    const status = () => runTeamRequest(signInRelayStatus(request, flowId));
     let own: RelayWait | null = null;
     const forget = () => {
       if (own !== null && waits.get(url) === own) waits.delete(url);
@@ -136,7 +153,7 @@ export function webMcpRelay(
       throw error;
     } finally {
       forget();
-      if (cancels.get(url) === cancel) cancels.delete(url);
+      forgetCancel();
       if (!waits.has(url)) onPage(url, null);
     }
   }
