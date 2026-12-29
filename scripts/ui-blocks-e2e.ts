@@ -9,6 +9,7 @@ import {
   type HealthWriteRequest,
   type UiBlockHealthRequest,
 } from "@openbot/contracts/health";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentEvent,
   type ConversationMessage,
@@ -1359,6 +1360,48 @@ try {
       assert.ok(approvedLate.endsWith("Archive\n\nStill open: Morning brief"), approvedLate);
       const cancelledLate = await lateText("turn-archive-4", "cancel");
       assert.ok(cancelledLate.endsWith("Cancel"), cancelledLate);
+    } finally {
+      lateAnswersOn = false;
+    }
+  });
+
+  await step("a long draft stays complete in the chat record and in a later answer (#19725)", async () => {
+    const sections = [1, 2, 3, 4, 5].map((n) => `${n}. ${`Line of section ${n}. `.repeat(35)}End of section ${n}.`);
+    const preview = sections.join("\n\n");
+    const edited = `${preview}\n\nEdited by the user.`;
+    assert.ok(preview.length > INPUT_LIMITS.promptQuestion, "the preview fits in one question");
+    const complete = (text: string, place: string) => {
+      for (const section of sections) assert.ok(text.includes(section), `${place} lost "${section.slice(-17)}"`);
+      return text.length;
+    };
+    const { id, spec, message } = ask({ ...draftSpec, preview }, "turn-long-draft");
+    const question = message.questionPrompt?.questions[0]?.question ?? "";
+    assert.equal(question.length, INPUT_LIMITS.promptQuestion, "the question left its limit");
+    const waiting = complete(message.text, "the waiting record");
+    await answer(id, asNewClient(spec, { actionId: "keep" }), OWNER);
+    const answered = complete(message.text, "the answered record");
+    assert.ok(message.text.endsWith("Answer: Keep draft"), message.text.slice(-60));
+    assert.equal(message.questionPrompt?.questions[0]?.question, question);
+
+    lateAnswersOn = true;
+    try {
+      const lateAnswer = async (turnId: string, text?: string) => {
+        const late = ask({ ...draftSpec, preview }, turnId);
+        registry.releaseForUserMessage("agent-1", THREAD, turnId, true, true);
+        const answers = asNewClient(late.spec, { actionId: "keep" });
+        const count = lateAnswers.length;
+        await answer(late.id, text ? { ...answers, [UI_CONFIRM_PREVIEW_ANSWER_ID]: [text] } : answers, OWNER);
+        assert.equal(lateAnswers.length, count + 1, "the later answer did not reach the agent");
+        const sent = lateAnswers.at(-1)?.text ?? "";
+        assert.ok(sent.endsWith("Keep draft"), sent.slice(-60));
+        return { sent, record: late.message.text };
+      };
+      const unchanged = await lateAnswer("turn-long-draft-late");
+      const changed = await lateAnswer("turn-long-draft-late-edit", edited);
+      complete(changed.record, "the edited record");
+      complete(changed.sent, "the edited later answer");
+      assert.ok(changed.record.includes("Edited by the user.") && changed.sent.includes("Edited by the user."));
+      return { preview: preview.length, waiting, answered, late: complete(unchanged.sent, "the later answer") };
     } finally {
       lateAnswersOn = false;
     }

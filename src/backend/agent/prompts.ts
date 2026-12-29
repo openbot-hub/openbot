@@ -45,7 +45,7 @@ import {
   type UiBlockSpec,
   type UiFormField,
   type UiVaultRequestField,
-  uiBlockFallbackQuestions,
+  uiConfirmText,
 } from "@openbot/contracts/ui-blocks";
 import { vaultWebsiteAddresses } from "@openbot/contracts/vault-website";
 import { sourceText } from "@openbot/i18n/source";
@@ -785,16 +785,15 @@ export function skippedLateAnswerText(questions: AgentPromptQuestion[], answers:
   return questions.map((question) => `${quoted(question.question)}\n\n${skipped}`).join("\n\n");
 }
 
-export function editedPreviewQuestions(
+export function fullCardQuestions(
   questions: AgentPromptQuestion[],
   spec: UiBlockSpec | undefined,
-  preview: string | undefined,
+  editedPreview?: string,
 ): AgentPromptQuestion[] {
-  if (preview === undefined || spec?.type !== "confirm") return questions;
-  return uiBlockFallbackQuestions({ ...spec, preview: "" }).map((question) =>
-    question.id === UI_CONFIRM_ACTION_QUESTION_ID
-      ? { ...question, question: `${question.question}\n\n${preview}` }
-      : question,
+  if (spec?.type !== "confirm") return questions;
+  const text = uiConfirmText(editedPreview === undefined ? spec : { ...spec, preview: editedPreview });
+  return questions.map((question) =>
+    question.id === UI_CONFIRM_ACTION_QUESTION_ID ? { ...question, question: text } : question,
   );
 }
 

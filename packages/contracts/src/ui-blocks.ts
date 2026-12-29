@@ -559,6 +559,12 @@ function primaryKey(spec: UiBlockSpec): string {
       return UI_CONFIRM_ACTION_QUESTION_ID;
   }
 }
+export function uiConfirmText(spec: UiConfirmBlock): string {
+  const rows = spec.fields
+    ?.map((field) => `${field.label}: ${"value" in field ? field.value : field.options[0]}`)
+    .join("\n");
+  return [spec.title, rows, spec.preview].filter(Boolean).join("\n\n");
+}
 export function uiBlockFallbackQuestions(spec: UiBlockSpec): AgentPromptQuestion[] {
   const key = primaryKey(spec);
   switch (spec.type) {
@@ -575,12 +581,8 @@ export function uiBlockFallbackQuestions(spec: UiBlockSpec): AgentPromptQuestion
         return prompt(field.id, title, body, "options" in field ? field.options : [], false, isSecretFormField(field));
       });
     case "confirm": {
-      const rows = spec.fields
-        ?.map((field) => `${field.label}: ${"value" in field ? field.value : field.options[0]}`)
-        .join("\n");
-      const body = [spec.title, rows, spec.preview].filter(Boolean).join("\n\n");
       const selections = menuFields(spec).map((field) => prompt(field.select, field.label, field.label, field.options));
-      return [prompt(key, spec.title, body, spec.actions), ...selections];
+      return [prompt(key, spec.title, uiConfirmText(spec), spec.actions), ...selections];
     }
   }
 }
