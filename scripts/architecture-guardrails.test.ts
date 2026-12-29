@@ -2,7 +2,18 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import {
+  encodeTeamCapabilitiesV10,
+  TEAM_HOST_CAPABILITIES,
+  teamCapabilitiesForProtocol,
+} from "@openbot/contracts/team-protocol/current";
+import {
+  TEAM_PROTOCOL_V10,
+  TEAM_PROTOCOL_V10_ABSENT_LIMIT,
+  TEAM_PROTOCOL_V10_CAPABILITY_LIMIT,
+} from "@openbot/contracts/team-protocol/v10";
 import { describe, expect, it } from "vitest";
+import { READ_POSTS } from "../packages/team-client/src/sync-write-scope";
 import { withTransaction, withTransactionAsync } from "../src/backend/database/sqlite-transaction";
 
 const repositoryRoot = resolve(import.meta.dirname, "..");
@@ -153,5 +164,40 @@ describe("architecture guardrails", () => {
       .filter((name) => !defined.has(name))
       .sort();
     expect([...new Set(missing)]).toEqual([]);
+  });
+
+  it("keeps Team API protocol v10 host and client capability lists within wire limits", () => {
+    const hostEncoded = encodeTeamCapabilitiesV10(TEAM_HOST_CAPABILITIES);
+    const clientEncoded = encodeTeamCapabilitiesV10(teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10));
+
+    expect(hostEncoded.capabilities.length).toBeLessThanOrEqual(TEAM_PROTOCOL_V10_CAPABILITY_LIMIT);
+    expect(hostEncoded.absent.length).toBeLessThanOrEqual(TEAM_PROTOCOL_V10_ABSENT_LIMIT);
+    expect(clientEncoded.capabilities.length).toBeLessThanOrEqual(TEAM_PROTOCOL_V10_CAPABILITY_LIMIT);
+    expect(clientEncoded.absent.length).toBeLessThanOrEqual(TEAM_PROTOCOL_V10_ABSENT_LIMIT);
+  });
+
+  it("registers every read-only empty-body host POST route in READ_POSTS", async () => {
+    const protocolDir = join(repositoryRoot, "packages/contracts/src/team-protocol");
+    const readKeys = new Set(["settings", "status", "read", "list"]);
+    const missing: string[] = [];
+    let checked = 0;
+
+    for (const file of readdirSync(protocolDir)) {
+      if (!file.startsWith("host-") || !file.endsWith(".ts")) continue;
+      const source = readFileSync(join(protocolDir, file), "utf8");
+      const matches = [...source.matchAll(/\[\s*(\w+_ROUTES)\.(\w+)\s*,\s*adminRoute\(\s*empty\b/g)];
+      if (matches.length === 0) continue;
+      const routeModule: Record<string, Record<string, string> | undefined> = await import(join(protocolDir, file));
+      for (const [, routesName, key] of matches) {
+        if (!key || !readKeys.has(key)) continue;
+        const routePath = routesName ? routeModule[routesName]?.[key] : undefined;
+        if (typeof routePath !== "string") continue;
+        checked += 1;
+        if (!READ_POSTS.has(routePath)) missing.push(`${file}:${routesName}.${key} (${routePath})`);
+      }
+    }
+
+    expect(checked).toBeGreaterThan(0);
+    expect(missing).toEqual([]);
   });
 });
