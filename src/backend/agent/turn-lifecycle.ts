@@ -589,6 +589,7 @@ interface HeldProviderError {
 
 interface OfflineWait {
   provider: AgentProviderId;
+  model: string | null;
   keys: Set<string>;
   shownFor: Set<string>;
 }
@@ -2818,14 +2819,14 @@ export class TurnLifecycle {
       "agent_warning",
       sourceText("error.agent.offlineRunsAgain", { provider: agentProviderName(wait.provider) }),
       agentId,
-      { provider: wait.provider, causeCode: "network", severity: "warning" },
+      { provider: wait.provider, model: wait.model, causeCode: "network", severity: "warning" },
     );
   }
 
-  #holdUntilOnline(agentId: string, provider: AgentProviderId, key: string): void {
+  #holdUntilOnline(agentId: string, provider: AgentProviderId, model: string | null, key: string): void {
     const waiting = this.#offlineWaits.size > 0;
     const { keys, shownFor } = this.#offlineWaits.get(agentId) ?? { keys: new Set(), shownFor: new Set() };
-    this.#offlineWaits.set(agentId, { provider, keys: keys.add(key), shownFor });
+    this.#offlineWaits.set(agentId, { provider, model, keys: keys.add(key), shownFor });
     if (waiting) return;
     const release = Effect.sync(() => {
       const waiters = [...this.#offlineWaits.keys()];
@@ -6461,7 +6462,7 @@ export class TurnLifecycle {
         if (failedOver || localOutage) yield* this.#closeAnswered(snapshot, answeredDeliveries);
         const marksFailure = failedOver || (channelRunsAgain && backupTakes());
         const windowReset = marksFailure ? yield* this.#spentWindowReset(agentId, model, run, failover) : null;
-        if (localOutage) this.#holdUntilOnline(agentId, running.client.provider, failedKey);
+        if (localOutage) this.#holdUntilOnline(agentId, running.client.provider, model, failedKey);
         yield* this.#requeueTurn(
           agentId,
           threadId,
