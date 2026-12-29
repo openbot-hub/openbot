@@ -1080,14 +1080,7 @@ export class SignalService {
       }
       const now = Date.now();
       if (peer.refresh && now - peer.refresh.issuedAt < REFRESH_REUSE_MILLISECONDS) {
-        this.#send(socket, {
-          type: "ready",
-          version: 1,
-          connectionId: message.connectionId,
-          resumeToken: peer.refresh.resumeToken,
-          iceServers: peer.refresh.iceServers,
-          ...this.#capabilities(peer),
-        });
+        this.#sendTurnRefreshReady(socket, peer, message.connectionId, peer.refresh);
         return null;
       }
       return this.#refreshTurn(socket, peer, message.connectionId, now);
@@ -1165,20 +1158,30 @@ export class SignalService {
     return null;
   }
 
+  #sendTurnRefreshReady(
+    socket: SignalSocket,
+    peer: AuthenticatedPeer,
+    connectionId: string | null,
+    refresh: NonNullable<AuthenticatedPeer["refresh"]>,
+  ): void {
+    this.#send(socket, {
+      type: "ready",
+      version: 1,
+      connectionId,
+      resumeToken: refresh.resumeToken,
+      iceServers: refresh.iceServers,
+      ...this.#capabilities(peer),
+    });
+  }
+
   readonly #refreshTurn = Effect.fn("Signal.refreshTurn")(
     (socket: SignalSocket, peer: AuthenticatedPeer, connectionId: string | null, now: number) =>
       Effect.gen({ self: this }, function* () {
         const tokens = yield* SignalTokens;
         const resumeToken = yield* tokens.issueResumeToken(peer.claims);
-        peer.refresh = { resumeToken, iceServers: this.#tokens.iceServers(peer.claims), issuedAt: now };
-        this.#send(socket, {
-          type: "ready",
-          version: 1,
-          connectionId,
-          resumeToken: peer.refresh.resumeToken,
-          iceServers: peer.refresh.iceServers,
-          ...this.#capabilities(peer),
-        });
+        const refresh = { resumeToken, iceServers: this.#tokens.iceServers(peer.claims), issuedAt: now };
+        peer.refresh = refresh;
+        this.#sendTurnRefreshReady(socket, peer, connectionId, refresh);
       }),
   );
 
