@@ -2,19 +2,19 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import type { BrowserSignInCookie } from "@openbot/contracts/team-protocol/browser-sign-in-v1";
-import { redactText } from "@openbot/logging";
 import { app, type BrowserWindow, session, type WebContents, webContents } from "electron";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { LocalSignInWindows } from "../src/main/local-sign-in-window";
 import {
   argument,
-  destroyFixture,
+  closeFixture,
   fixturePaths,
   fixtureProgress,
   hiddenFixtureWindow,
   launchFixture,
   listenOnLoopback,
+  nextWindow,
   writeFixtureReport,
 } from "./browser-electron-fixture";
 
@@ -26,10 +26,11 @@ function assertSandboxed(contents: WebContents, name: string): void {
 const { fixtureRoot, reportPath } = fixturePaths();
 const runId = argument("run-id");
 
-const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
+const { phase, recordCases, passedReport, reportFailure } = fixtureProgress(runId);
 const SESSION_VALUE = "fixture-session";
 const TOKEN_VALUE = "fixture-token";
 
+let selfPageLoads = 0;
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://fixture");
   response.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -67,6 +68,24 @@ const server = createServer((request, response) => {
   if (url.pathname === "/code" && request.method === "POST") {
     response.writeHead(302, { Location: "/feed" });
     response.end();
+    return;
+  }
+  if (url.pathname === "/self" && request.method === "GET") {
+    selfPageLoads += 1;
+    response.end(
+      `<!doctype html><meta charset="utf-8"><title>self-form</title><form method="post"><input type="password" name="secret" value="fixture"></form>`,
+    );
+    return;
+  }
+  if (url.pathname === "/guarded") {
+    response.end(
+      `<!doctype html><meta charset="utf-8"><title>guarded</title><script>addEventListener("beforeunload", (event) => event.preventDefault());</script>`,
+    );
+    return;
+  }
+  if (url.pathname === "/reject" || url.pathname === "/self") {
+    response.setHeader("Content-Type", "application/json; charset=utf-8");
+    response.end(JSON.stringify({ error: "invalid_grant" }));
     return;
   }
   if (url.pathname === "/other") {
@@ -147,7 +166,7 @@ async function main(): Promise<void> {
       ["other"],
       "No other-site cookie.",
     );
-    const collected = await runCauseEffect(signIns.collect());
+    const collected = await runCauseEffect(signIns.collect(false));
     assert.deepEqual(names(collected), ["js", "pref", "session"]);
     const byName = new Map(collected.map((cookie) => [cookie.name, cookie]));
     assert.equal(byName.get("session")?.domain, "127.0.0.1", "A host-only cookie got a domain.");
@@ -169,7 +188,7 @@ async function main(): Promise<void> {
     signInWindow.close();
     await windowClosed;
     await opened;
-    assert.deepEqual(names(await runCauseEffect(signIns.collect())), ["js", "pref", "session"]);
+    assert.deepEqual(names(await runCauseEffect(signIns.collect(false))), ["js", "pref", "session"]);
     assert.deepEqual(await runCauseEffect(signIns.collectStorage()), storage, "A closed window lost the storage.");
     const reopenedCreated = nextWindow();
     const reopened = runCauseEffect(signIns.open(target, `${origin}/home`));
@@ -232,19 +251,23 @@ async function main(): Promise<void> {
     assert.equal(reopenedWindow.isDestroyed(), true);
     assert.equal(signIns.target(), null);
     assert.deepEqual(await signInSession.cookies.get({}).then(names), []);
-    assert.deepEqual(await runCauseEffect(signIns.collect()), []);
+    assert.deepEqual(await runCauseEffect(signIns.collect(false)), []);
     recordCases("discard-closes-window", "discard-clears-session");
 
     const firstCreated = nextWindow();
     const first = runCauseEffect(signIns.open(target, `${origin}/sign-in`));
     const firstWindow = await firstCreated;
-    const firstSession = firstWindow.webContents.session;
+    await loaded(firstWindow.webContents);
+    assert.deepEqual(await firstWindow.webContents.session.cookies.get({ name: "session" }).then(names), ["session"]);
     const secondCreated = nextWindow();
     const second = runCauseEffect(signIns.open({ ...target, tabId: "other-tab" }, `${origin}/home`));
     await first;
     assert.equal(firstWindow.isDestroyed(), true);
     const secondWindow = await secondCreated;
-    assert.notEqual(secondWindow.webContents.session, firstSession, "The other tab reused the sign-in session.");
+    await loaded(secondWindow.webContents);
+    assert.equal(secondWindow.webContents.getTitle(), "signed-out", "The other tab got the sign-in of the first tab.");
+    assert.deepEqual(await secondWindow.webContents.session.cookies.get({}).then(names), []);
+    assert.equal(await secondWindow.webContents.executeJavaScript('localStorage.getItem("token")'), null);
     assert.deepEqual(signIns.target(), { ...target, tabId: "other-tab", host: "127.0.0.1" });
     await runCauseEffect(signIns.discard());
     await second;
@@ -280,48 +303,145 @@ async function main(): Promise<void> {
     await waitClosed;
     await waitOpened;
     assert.equal(waitEnded, true);
-    assert.deepEqual(names(await runCauseEffect(signIns.collect())), ["session", "step"]);
+    assert.deepEqual(names(await runCauseEffect(signIns.collect(false))), ["session", "step"]);
     await runCauseEffect(signIns.discard());
     recordCases("close-ends-wait", "close-keeps-session-for-done");
 
-    const report = {
-      status: "passed",
-      runId,
-      sourceSha: argument("source-sha"),
-      harnessRuntime: argument("harness-runtime"),
-      bunVersion: argument("bun-version"),
-      electron: process.versions.electron,
-      cases,
-      scope:
-        "Owned hidden native process, temporary profile, and loopback pages on two host names. The sign-in window on this computer and BrowserHost.importSignIn. No Team API transport, no remote host, no real site.",
-    };
-    await writeFixtureReport(reportPath, report);
-  } catch (error) {
-    await writeFixtureReport(reportPath, {
-      status: "failed",
-      runId,
-      sourceSha: argument("source-sha"),
-      phase: currentPhase(),
-      cases,
-      reason: redactText(String(error)),
+    phase("restart");
+    const restartTarget = { ...target, tabId: "restart-tab" };
+    const restartCreated = nextWindow();
+    let restartEnded = false;
+    const restartOpened = runCauseEffect(signIns.open(restartTarget, `${origin}/welcome`)).then(() => {
+      restartEnded = true;
     });
-    process.exitCode = 1;
+    const restartWindow = await restartCreated;
+    const restartContents = restartWindow.webContents;
+    await titled(restartContents, "welcome-ready");
+    const rejected = loaded(restartContents);
+    await restartContents.loadURL(`${origin}/reject`);
+    await rejected;
+    assert.equal(new URL(restartContents.getURL()).pathname, "/reject");
+    await runCauseEffect(signIns.restart({ ...restartTarget, tabId: "other-tab" }));
+    assert.equal(new URL(restartContents.getURL()).pathname, "/reject", "Another tab restarted the sign-in.");
+    recordCases("restart-other-tab-ignored");
+
+    await restartContents.session.cookies.set({ url: origin, name: "attempt", value: "1" });
+    const restarted = titled(restartContents, "welcome-ready");
+    await runCauseEffect(signIns.restart(restartTarget));
+    await restarted;
+    assert.equal(new URL(restartContents.getURL()).pathname, "/welcome");
+    assert.equal(restartWindow.isDestroyed(), false, "The restart closed the window.");
+    assert.equal(restartEnded, false, "The restart ended the wait.");
+    assert.deepEqual(
+      await restartContents.session.cookies.get({ name: "attempt" }).then(names),
+      ["attempt"],
+      "The restart cleared the session.",
+    );
+    recordCases("restart-loads-first-page", "restart-keeps-window-and-session");
+
+    const restartClosed = closed(restartWindow);
+    restartWindow.close();
+    await restartClosed;
+    await restartOpened;
+    await runCauseEffect(signIns.discard());
+
+    phase("restart-same-address");
+    const selfTarget = { ...target, tabId: "self-tab" };
+    const selfCreated = nextWindow();
+    const selfOpened = runCauseEffect(signIns.open(selfTarget, `${origin}/self#sign-in`));
+    const selfWindow = await selfCreated;
+    const selfContents = selfWindow.webContents;
+    await loaded(selfContents);
+    await submitAndLoad(selfContents);
+    assert.equal(selfContents.getURL(), `${origin}/self#sign-in`);
+    assert.match(await selfContents.executeJavaScript("document.body.innerText"), /invalid_grant/u);
+    const selfRestarted = titled(selfContents, "self-form");
+    await runCauseEffect(signIns.restart(selfTarget));
+    await selfRestarted;
+    assert.equal(selfContents.getURL(), `${origin}/self#sign-in`);
+    assert.equal(selfPageLoads, 2, "The restart did not load the sign-in page again.");
+    recordCases("restart-same-address-with-fragment");
+
+    phase("restart-leave-guard");
+    await selfContents.loadURL(`${origin}/guarded`);
+    assert.equal(await leaveRefused(selfContents, `${origin}/home`), true, "The page did not refuse to be left.");
+    assert.equal(new URL(selfContents.getURL()).pathname, "/guarded");
+    const guardPassed = titled(selfContents, "self-form");
+    await runCauseEffect(signIns.restart(selfTarget));
+    await guardPassed;
+    assert.equal(selfWindow.isDestroyed(), false, "The restart closed the window of a guarded page.");
+    recordCases("restart-passes-leave-guard");
+    await selfContents.loadURL(`${origin}/guarded`);
+    assert.equal(
+      await leaveRefused(selfContents, `${origin}/home`),
+      true,
+      "The leave guard stayed off after a restart.",
+    );
+    recordCases("restart-restores-leave-guard");
+    await runCauseEffect(signIns.discard());
+    await selfOpened;
+
+    phase("site-scope");
+    const siteOrigin = `http://account.shop.localhost:${fixturePort}`;
+    const siteTab = await runCauseEffect(host.open(`${siteOrigin}/home`, "site-thread", "fixture-agent"));
+    const siteCreated = nextWindow();
+    const siteOpened = runCauseEffect(signIns.open({ ...target, tabId: siteTab.id }, `${siteOrigin}/home`));
+    const siteWindow = await siteCreated;
+    const siteSession = siteWindow.webContents.session;
+    await siteSession.cookies.set({
+      url: `http://manager.shop.localhost:${fixturePort}/`,
+      name: "manager",
+      value: "fixture",
+    });
+    await siteSession.cookies.set({
+      url: `http://other.localhost:${fixturePort}/`,
+      name: "elsewhere",
+      value: "fixture",
+    });
+    assert.deepEqual(names(await runCauseEffect(signIns.collect(false))), []);
+    const siteCookies = await runCauseEffect(signIns.collect(true));
+    assert.deepEqual(names(siteCookies), ["manager"]);
+    assert.equal(siteCookies[0]?.domain, "manager.shop.localhost", "The sibling cookie got a domain.");
+    recordCases("collect-host-scope-drops-sibling", "collect-site-scope-keeps-sibling-only");
+    assert.deepEqual(await runCauseEffect(host.importSignIn(siteTab.id, siteCookies)), none);
+    const malformed = { ...foreign, name: "malformed", domain: "manager.shop.localhost/x" };
+    assert.deepEqual(await runCauseEffect(host.importSignIn(siteTab.id, [malformed], null, true)), none);
+    const elsewhere = { ...foreign, name: "elsewhere", domain: "other.localhost" };
+    assert.deepEqual(await runCauseEffect(host.importSignIn(siteTab.id, [elsewhere], null, true)), none);
+    assert.deepEqual(await runCauseEffect(host.importSignIn(siteTab.id, siteCookies, null, true)), {
+      cookies: 1,
+      storage: 0,
+    });
+    assert.deepEqual(await tabContents.session.cookies.get({ name: "manager" }).then(names), ["manager"]);
+    assert.deepEqual(await tabContents.session.cookies.get({ name: "elsewhere" }).then(names), []);
+    await runCauseEffect(signIns.discard());
+    await siteOpened;
+    await runCauseEffect(host.close(siteTab.id));
+    recordCases(
+      "import-host-scope-refuses-sibling",
+      "import-site-scope-refuses-other-site",
+      "import-site-scope-refuses-malformed-domain",
+      "import-site-scope-sets-sibling",
+    );
+
+    await writeFixtureReport(
+      reportPath,
+      passedReport({
+        scope:
+          "Owned hidden native process, temporary profile, and loopback pages on two host names. The sign-in window on this computer and BrowserHost.importSignIn. No Team API transport, no remote host, no real site.",
+      }),
+    );
+  } catch (error) {
+    await reportFailure(reportPath, error);
   } finally {
     phase("native-cleanup");
     await runCauseEffect(signIns.discard());
-    await destroyFixture(browser, window);
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    app.exit(Number(process.exitCode ?? 0));
+    await closeFixture(browser, window, server);
   }
 }
 
 function names(cookies: readonly { name: string }[]): string[] {
   return cookies.map((cookie) => cookie.name).sort();
-}
-
-function nextWindow(): Promise<BrowserWindow> {
-  return new Promise((resolve) => app.once("browser-window-created", (_event, created) => resolve(created)));
 }
 
 function loaded(contents: WebContents): Promise<void> {
@@ -332,6 +452,14 @@ async function submitAndLoad(contents: WebContents): Promise<void> {
   const done = loaded(contents);
   await contents.executeJavaScript("document.forms[0].submit(); true");
   await done;
+}
+
+async function leaveRefused(contents: WebContents, url: string): Promise<boolean> {
+  const asked = new Promise<boolean>((resolve) =>
+    contents.once("will-prevent-unload", (event) => resolve(!event.defaultPrevented)),
+  );
+  await contents.executeJavaScript(`location.href = ${JSON.stringify(url)}; true`, true);
+  return asked;
 }
 
 function titled(contents: WebContents, title: string): Promise<void> {

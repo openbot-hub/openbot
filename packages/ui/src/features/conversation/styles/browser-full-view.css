@@ -49,8 +49,8 @@ body[data-browser-full-view] .app-frame {
 }
 
 .browser-full-top svg {
-  width: var(--browser-full-icon-size, var(--openbot-icon-sm));
-  height: var(--browser-full-icon-size, var(--openbot-icon-sm));
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
 }
 
 .browser-full-top-spacer {
@@ -139,6 +139,13 @@ body[data-browser-full-view] .app-frame {
   min-height: 0;
   flex: 1;
   overflow: hidden;
+}
+
+.browser-dock-strip {
+  position: relative;
+  z-index: 1;
+  height: var(--browser-dock-strip-height);
+  flex: none;
 }
 
 .browser-page-elsewhere {

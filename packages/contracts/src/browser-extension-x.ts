@@ -1,9 +1,6 @@
-import { CHROME_EXTENSION_URL } from "./browser-extension";
 import { isDynamicRecord, isString } from "./runtime-values";
 
 export const X_AGENT_LISTING_ID = "openbot-curated-agent-x-desk";
-
-export const X_EXTENSION_URL = CHROME_EXTENSION_URL;
 
 export const X_PAGE_RULES_ROUTE = "/v1/browser-extension/x-rules";
 
@@ -63,7 +60,10 @@ export const X_PAGE_RULES_DEFAULT: XPageRules = {
       '[data-testid="longformRichTextComponent"]',
       'div:has(> [data-article-part="title"])',
     ],
-    media: ['[data-testid="tweetPhoto"] img', 'a[data-engagement-action="media"] img:not(article article *)'],
+    media: [
+      '[data-testid="tweetPhoto"] img, [data-testid="tweetPhoto"] video, [data-testid="videoPlayer"] video',
+      'a[data-engagement-action="media"] img:not(article article *), a[data-engagement-action="media"] video:not(article article *)',
+    ],
   },
 };
 

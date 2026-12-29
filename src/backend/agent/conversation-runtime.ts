@@ -5,6 +5,7 @@ import {
   CONVERSATION_SNAPSHOT_MESSAGE_LIMIT,
   type ConversationMessage,
   type ConversationSnapshot,
+  type QueueDelivery,
   type QueueDeliveryStatus,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
@@ -16,7 +17,8 @@ import { withTransaction } from "../database/sqlite-transaction";
 import { MAILBOX_CONVERSATION_MESSAGE_LIMIT } from "../mailbox-store";
 import type { OpenBotDatabase } from "../openbot-database";
 import { perfCount, perfTimed } from "../perf-probe-hooks";
-import { conversationContentSignature, conversationMessageHash } from "./delivery-content";
+import { rememberNewest } from "../remember-newest";
+import { conversationContentSignature, conversationMessageDigest, conversationMessageHash } from "./delivery-content";
 
 interface TransactionScope {
   readonly rollback: (() => void)[];
@@ -28,6 +30,7 @@ export const CONVERSATION_CACHE_BYTES_LIMIT = 8 * 1024 * 1024;
 export const CONVERSATION_CACHE_TOTAL_BYTES_LIMIT = 64 * 1024 * 1024;
 
 const UNSTORED_SENDS_WARNING_COUNT = 10;
+const FORGOTTEN_THREAD_LIMIT = 4_096;
 const UNSTORED_SENDS_WARNING_INTERVAL_MS = 60_000;
 const REPLACED_MESSAGE_EMIT_INTERVAL_MS = 250;
 
@@ -144,6 +147,7 @@ export class ConversationRuntime {
   readonly #deletedMessageIds = new Map<string, Set<string>>();
   readonly #unstoredSends = new Map<string, { since: number; sends: number }>();
   readonly #threadToAgent = new Map<string, string>();
+  #onThreadReleased?: (threadId: string) => void;
   readonly #loadedThreads = new Map<string, AgentClient>();
   readonly #unloadedThreads = new Map<string, AgentClient>();
   readonly #executionSnapshots = new Map<string, ConversationSnapshot>();
@@ -153,6 +157,7 @@ export class ConversationRuntime {
   readonly #taskThreads = new Set<string>();
   readonly #channelThreads = new Map<string, string>();
   readonly #routineSessions = new Map<string, string>();
+  readonly #chatSessions = new Set<string>();
   readonly #beforePublishListeners = new Set<(snapshot: ConversationSnapshot) => void>();
   readonly #replacedMessageEmits = new Map<ConversationSnapshot, PendingReplacedMessageEmit>();
 
@@ -173,19 +178,14 @@ export class ConversationRuntime {
     }
     const evicted = this.#evictedSnapshots.get(agentId);
     if (!evicted) return undefined;
-    const retained = evicted.snapshot?.deref();
-    const snapshot = retained ?? this.#store.database.readLatestConversation(agentId, evicted.threadId);
-    if (retained) this.#restoreEvictedSnapshot(agentId, snapshot);
-    else this.#keepSnapshot(agentId, snapshot);
+    const snapshot =
+      evicted.snapshot?.deref() ?? this.#store.database.readLatestConversation(agentId, evicted.threadId);
+    this.#keepSnapshot(agentId, snapshot);
     return this.#snapshots.get(agentId) ?? snapshot;
   }
 
   loadedSnapshot(agentId: string): ConversationSnapshot | undefined {
     return this.#snapshots.get(agentId);
-  }
-
-  snapshotToUpdate(agentId: string): ConversationSnapshot | undefined {
-    return this.snapshot(agentId);
   }
 
   setSnapshot(agentId: string, snapshot: ConversationSnapshot): void {
@@ -241,11 +241,15 @@ export class ConversationRuntime {
     this.#cachedSnapshotBytes += cached.bytes;
     this.#evictCachedSnapshots();
     this.#snapshotUsedAt.set(agentId, Date.now());
+    this.#ensureEvictionTimer();
+  }
+
+  #ensureEvictionTimer(): void {
     this.#evictionTimer ??= setInterval(() => {
       try {
         this.evictIdleSnapshots();
       } catch {
-        this.dispose();
+        this.#stopEvictionTimer();
       }
     }, CONVERSATION_SNAPSHOT_IDLE_MS);
     this.#evictionTimer.unref?.();
@@ -268,11 +272,7 @@ export class ConversationRuntime {
     );
     this.#cachedSnapshotBytes += cached.bytes;
     this.#evictCachedSnapshots();
-  }
-
-  #restoreEvictedSnapshot(agentId: string, snapshot: ConversationSnapshot): void {
-    this.#evictedSnapshots.delete(agentId);
-    this.#keepSnapshot(agentId, snapshot);
+    this.#ensureEvictionTimer();
   }
 
   #dropCachedSnapshot(agentId: string): void {
@@ -327,7 +327,6 @@ export class ConversationRuntime {
       if (oldest.kind === "agent") {
         const cached = this.#cachedSnapshots.get(oldest.id);
         if (cached?.snapshot.activeTurnId) trim(cached);
-        else if (cached?.snapshot.messages.some(hasActiveDelivery)) untrimmable.add(cached);
         else {
           if (cached?.snapshot.threadId) {
             this.#evictedSnapshots.set(oldest.id, evictedSnapshot(cached.snapshot.threadId, cached.snapshot, cached));
@@ -400,12 +399,26 @@ export class ConversationRuntime {
       this.#snapshotUsedAt.delete(agentId);
       this.#evictedSnapshots.set(agentId, evictedSnapshot(snapshot.threadId, snapshot, cached));
     }
-    if (this.#snapshots.size === 0) this.dispose();
+    for (const [threadId, cached] of [...this.#cachedExecutionSnapshots]) {
+      if (cached.usedAt > now - CONVERSATION_SNAPSHOT_IDLE_MS) continue;
+      cached.usedAt = now;
+      const snapshot = cached.snapshot;
+      if (!snapshot.threadId || snapshot.activeTurnId) continue;
+      if (snapshot.messages.some(hasActiveDelivery)) continue;
+      if (cached.signature !== conversationContentSignature(snapshot)) continue;
+      this.#executionSnapshots.set(threadId, { ...snapshot, messages: [] });
+      this.#dropCachedExecutionSnapshot(threadId);
+    }
+    if (this.#snapshots.size === 0 && this.#cachedExecutionSnapshots.size === 0) this.#stopEvictionTimer();
+  }
+
+  #stopEvictionTimer(): void {
+    if (this.#evictionTimer) clearInterval(this.#evictionTimer);
+    this.#evictionTimer = null;
   }
 
   dispose(): void {
-    if (this.#evictionTimer) clearInterval(this.#evictionTimer);
-    this.#evictionTimer = null;
+    this.#stopEvictionTimer();
     for (const snapshot of [...this.#replacedMessageEmits.keys()]) this.#takeReplacedMessageEmit(snapshot);
   }
 
@@ -458,6 +471,10 @@ export class ConversationRuntime {
     );
   }
 
+  channelThreadWithTurn(agentId: string, turnId: string): string | null {
+    return this.workingChannelSnapshots(agentId).find((snapshot) => snapshot.activeTurnId === turnId)?.threadId ?? null;
+  }
+
   registerChannelThread(agentId: string, threadId: string, channelId: string): void {
     if (this.#forgottenExecutionThreads.has(threadId) || this.#store.ownsThread(threadId)) return;
     this.#channelThreads.set(threadId, channelId);
@@ -496,7 +513,12 @@ export class ConversationRuntime {
 
   executionSnapshot(threadId: string): ConversationSnapshot | undefined {
     const execution = this.#executionSnapshots.get(threadId);
-    if (!execution || this.#cachedExecutionSnapshots.has(threadId)) return execution;
+    if (!execution) return undefined;
+    const cached = this.#cachedExecutionSnapshots.get(threadId);
+    if (cached) {
+      cached.usedAt = Date.now();
+      return execution;
+    }
     const reloaded = this.#store.database.readLatestConversation(execution.agentId, threadId);
     this.#setExecutionSnapshot(threadId, reloaded);
     return this.loadedExecutionSnapshot(threadId) ?? reloaded;
@@ -524,6 +546,17 @@ export class ConversationRuntime {
     }
     this.#keepSnapshot(agentId, snapshot);
     return this.#snapshots.get(agentId) ?? snapshot;
+  }
+
+  messageRepliedToByUser(
+    { agentId, threadId, messages }: ConversationSnapshot,
+    { sender, replyToMessageId }: Pick<QueueDelivery, "sender" | "replyToMessageId">,
+  ): ConversationMessage | undefined {
+    if (sender.kind !== "user" || !replyToMessageId) return undefined;
+    return (
+      messages.find((message) => message.id === replyToMessageId) ??
+      this.#store.database.readConversationMessages(agentId, threadId, [replyToMessageId])[0]
+    );
   }
 
   publicThreadId(agentId: string, fallback: string): string {
@@ -705,10 +738,18 @@ export class ConversationRuntime {
   #removedMessageIds(snapshot: ConversationSnapshot): string[] {
     const cached = this.#cachedSnapshot(snapshot);
     if (!cached) return [];
-    const currentIds = new Set(snapshot.messages.map((message) => message.id));
-    return [...cached.messageSignatures.keys()].filter(
-      (messageId) => !currentIds.has(messageId) && !cached.omittedMessageIds.has(messageId),
-    );
+    const currentIds = new Set<string>();
+    let allTracked = true;
+    for (const message of snapshot.messages) {
+      currentIds.add(message.id);
+      if (allTracked && !cached.messageSignatures.has(message.id)) allTracked = false;
+    }
+    if (allTracked && currentIds.size === cached.messageSignatures.size) return [];
+    const removed: string[] = [];
+    for (const messageId of cached.messageSignatures.keys()) {
+      if (!currentIds.has(messageId) && !cached.omittedMessageIds.has(messageId)) removed.push(messageId);
+    }
+    return removed;
   }
 
   publishConversation(snapshot: ConversationSnapshot, signature?: string): void {
@@ -766,12 +807,20 @@ export class ConversationRuntime {
     return agentId && threadId && this.openClientFor(externalThreadId) === client ? { agentId, threadId } : null;
   }
 
+  onThreadReleased(listener: (threadId: string) => void): void {
+    this.#onThreadReleased = listener;
+  }
+
   bindThread(externalThreadId: string, agentId: string, publicThreadId?: string): void {
+    const owner = this.#threadToAgent.get(externalThreadId);
+    if (owner && owner !== agentId) this.#onThreadReleased?.(externalThreadId);
     if (publicThreadId) this.#publicThreads.set(externalThreadId, publicThreadId);
     this.#threadToAgent.set(externalThreadId, agentId);
   }
 
   unbindThread(externalThreadId: string): void {
+    this.#onThreadReleased?.(externalThreadId);
+    this.#chatSessions.delete(externalThreadId);
     this.#threadToAgent.delete(externalThreadId);
     this.#publicThreads.delete(externalThreadId);
   }
@@ -785,11 +834,14 @@ export class ConversationRuntime {
   }
 
   markThreadLoaded(externalThreadId: string, client: AgentClient): void {
+    const previous = this.openClientFor(externalThreadId);
+    if (previous && previous !== client) this.#onThreadReleased?.(externalThreadId);
     this.#loadedThreads.set(externalThreadId, client);
     this.#unloadedThreads.delete(externalThreadId);
   }
 
   unloadThread(externalThreadId: string): void {
+    this.#onThreadReleased?.(externalThreadId);
     this.#loadedThreads.delete(externalThreadId);
     this.#unloadedThreads.delete(externalThreadId);
   }
@@ -803,7 +855,9 @@ export class ConversationRuntime {
   unloadClientThreads(client: AgentClient): void {
     for (const threads of [this.#loadedThreads, this.#unloadedThreads]) {
       for (const [externalThreadId, owner] of threads) {
-        if (owner === client) threads.delete(externalThreadId);
+        if (owner !== client) continue;
+        this.#onThreadReleased?.(externalThreadId);
+        threads.delete(externalThreadId);
       }
     }
   }
@@ -850,8 +904,16 @@ export class ConversationRuntime {
     return this.#routineSessions.has(externalThreadId);
   }
 
+  registerChatSession(externalThreadId: string): void {
+    this.#chatSessions.add(externalThreadId);
+  }
+
+  isChatSession(externalThreadId: string): boolean {
+    return this.#chatSessions.has(externalThreadId);
+  }
+
   forgetExecutionThread(threadId: string): void {
-    this.#forgottenExecutionThreads.add(threadId);
+    rememberNewest(this.#forgottenExecutionThreads, threadId, FORGOTTEN_THREAD_LIMIT);
     this.#taskThreads.delete(threadId);
     this.#channelThreads.delete(threadId);
     this.#executionSnapshots.delete(threadId);
@@ -1069,7 +1131,18 @@ function boundedConversationSnapshot(
         messages: snapshot.messages.filter((message) => retained.has(message)),
       };
   const messages = bounded.messages;
-  const retainedIds = new Set(messages.map((message) => message.id));
+  const messageSignatures = new Map<string, string>();
+  for (const message of messages) messageSignatures.set(message.id, digests.signature(message));
+  const omittedMessageIds = new Set<string>();
+  if (!retainedAllMessages) {
+    for (const message of snapshot.messages) {
+      if (!messageSignatures.has(message.id)) omittedMessageIds.add(message.id);
+    }
+  }
+  const outsideWindowMessageIds = new Set<string>();
+  for (const message of completedMessages) {
+    if (!recent.has(message)) outsideWindowMessageIds.add(message.id);
+  }
   return {
     snapshot: bounded,
     bytes: completedBytes,
@@ -1078,11 +1151,9 @@ function boundedConversationSnapshot(
       signature !== undefined && bounded === snapshot ? signature : conversationContentSignature(bounded, digests.hash),
     textSize: textSize(bounded),
     activeTurnId: bounded.activeTurnId,
-    messageSignatures: new Map(messages.map((message) => [message.id, digests.signature(message)])),
-    omittedMessageIds: new Set(
-      snapshot.messages.flatMap((message) => (retainedIds.has(message.id) ? [] : [message.id])),
-    ),
-    outsideWindowMessageIds: new Set(completedMessages.flatMap((message) => (recent.has(message) ? [] : [message.id]))),
+    messageSignatures,
+    omittedMessageIds,
+    outsideWindowMessageIds,
     windowedFrom: undefined,
   };
 }
@@ -1178,7 +1249,6 @@ interface PendingReplacedMessageEmit {
 }
 
 interface MessageDigests {
-  readonly json: (message: ConversationMessage) => string;
   readonly hash: (message: ConversationMessage) => string;
   readonly signature: (message: ConversationMessage) => string;
   readonly bytes: (message: ConversationMessage) => number;
@@ -1186,36 +1256,19 @@ interface MessageDigests {
 }
 
 function messageDigests(): MessageDigests {
-  const jsons = new Map<ConversationMessage, string>();
-  const hashes = new Map<ConversationMessage, string>();
+  const perCall = new Map<ConversationMessage, { readonly hash: string; readonly bytes: number }>();
   const signatures = new Map<ConversationMessage, string>();
-  const sizes = new Map<ConversationMessage, number>();
-  const json = (message: ConversationMessage): string => {
-    let text = jsons.get(message);
-    if (text === undefined) {
-      text = JSON.stringify(message);
-      jsons.set(message, text);
+  const digest = (message: ConversationMessage) => {
+    let entry = perCall.get(message);
+    if (entry === undefined) {
+      entry = conversationMessageDigest(message);
+      perCall.set(message, entry);
     }
-    return text;
+    return entry;
   };
-  const hash = (message: ConversationMessage): string => {
-    let digest = hashes.get(message);
-    if (digest === undefined) {
-      digest = conversationMessageHash(json(message));
-      hashes.set(message, digest);
-    }
-    return digest;
-  };
-  const bytes = (message: ConversationMessage): number => {
-    let size = sizes.get(message);
-    if (size === undefined) {
-      size = Buffer.byteLength(json(message), "utf8") + 1;
-      sizes.set(message, size);
-    }
-    return size;
-  };
+  const hash = (message: ConversationMessage): string => digest(message).hash;
+  const bytes = (message: ConversationMessage): number => digest(message).bytes + 1;
   return {
-    json,
     hash,
     signature: (message) => {
       let signature = signatures.get(message);

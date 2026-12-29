@@ -14,10 +14,8 @@ interface CustomWidgetNotice {
 export interface CustomWidgetCard extends CustomWidgetView {
   key: string;
   name: string;
-  agent: string;
   server: string;
   at: number;
-  created: number;
   updated: string;
   url: string;
   refreshUrl: string;
@@ -44,20 +42,20 @@ export interface CustomWidgetServerInput {
   serverId: string;
   serverName: string;
   widgets: readonly CustomWidget[];
-  agentName: (agentId: string) => string;
 }
 
 export interface CustomWidgetPropsInput {
   status: CustomWidgetStatus;
+  appLockOn?: boolean;
   servers: readonly CustomWidgetServerInput[];
   androidChoice: string;
   now: number;
   text: MobileText;
   dir: string;
-  design?: (serverId: string, widget: CustomWidget, chosen: boolean) => CustomWidgetDesignProps | null;
+  design?: (serverId: string, widget: CustomWidget) => CustomWidgetDesignProps | null;
 }
 
-const NEWEST_CUSTOM_WIDGET = "newest";
+export const NEWEST_CUSTOM_WIDGET = "newest";
 
 export function customWidgetKey(serverId: string, widgetId: string): string {
   return `${serverId}/${widgetId}`;
@@ -75,25 +73,24 @@ function card(
   widget: CustomWidget,
   servers: number,
   input: CustomWidgetPropsInput,
-  chosen: boolean,
 ): CustomWidgetCard {
   const at = Date.parse(widget.updatedAt);
   return {
     ...customWidgetView(widget, input.text),
     key: customWidgetKey(server.serverId, widget.id),
     name: widget.name,
-    agent: server.agentName(widget.agentId),
     server: servers > 1 ? server.serverName : "",
     at,
-    created: Date.parse(widget.createdAt),
     updated: input.text.t("mobile.widget.updated", { time: time(at, input.text, input.now) }),
     url: widgetChatUrl(server.serverId, widget.agentId, widget.threadId),
     refreshUrl: widget.refresh ? widgetRefreshUrl(server.serverId, widget.id) : "",
-    design: widget.body.layout === "design" && input.design ? input.design(server.serverId, widget, chosen) : null,
+    design: widget.body.layout === "design" && input.design ? input.design(server.serverId, widget) : null,
   };
 }
 
-function notice(status: CustomWidgetStatus, t: MobileText["t"]): Pick<CustomWidgetProps, "notice"> {
+function notice({ status, appLockOn }: CustomWidgetPropsInput, t: MobileText["t"]): Pick<CustomWidgetProps, "notice"> {
+  if (status === "locked" && appLockOn)
+    return { notice: { title: t("mobile.widget.appLock.title"), detail: t("mobile.widget.appLock.detail") } };
   if (status === "locked")
     return { notice: { title: t("mobile.widget.locked.title"), detail: t("mobile.widget.custom.lockedDetail") } };
   if (status === "signedOut")
@@ -113,21 +110,13 @@ export function buildCustomWidgetProps(input: CustomWidgetPropsInput): CustomWid
   const newestKey = newest ? customWidgetKey(newest.server.serverId, newest.widget.id) : "";
   const keys = new Set(entries.map((entry) => customWidgetKey(entry.server.serverId, entry.widget.id)));
   const chosen = keys.has(input.androidChoice) ? input.androidChoice : newestKey;
-  const widgets = entries.map((entry) =>
-    card(
-      entry.server,
-      entry.widget,
-      servers.length,
-      input,
-      customWidgetKey(entry.server.serverId, entry.widget.id) === chosen,
-    ),
-  );
+  const widgets = entries.map((entry) => card(entry.server, entry.widget, servers.length, input));
   return {
     kind: "customWidget",
     status: input.status,
     preview: false,
     dir: input.dir,
-    ...notice(input.status, t),
+    ...notice(input, t),
     homeUrl: widgetHomeUrl(),
     settingsUrl: widgetCustomWidgetsUrl(),
     updatedLabel: t("mobile.widget.custom.updatedLabel"),
