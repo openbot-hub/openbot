@@ -20,6 +20,7 @@ import type {
   AgentApprovalPermissions,
   AgentPromptQuestion,
   AgentPromptResolution,
+  ConversationTraceStep,
   RespondToBrowserTakeoverInput,
 } from "@openbot/contracts/ipc";
 import {
@@ -498,7 +499,11 @@ export function codexAppNeedsAutoReview(item: unknown): boolean {
   return texts.some((text) => text !== null && refusesFullAccess(text));
 }
 
-export function refusesFullAccess(text: string): boolean {
+export function codexAppStepNeedsAutoReview({ toolName, error }: Pick<ConversationTraceStep, "toolName" | "error">) {
+  return toolName?.startsWith(`${CODEX_APPS_MCP_SERVER_NAME}.`) === true && refusesFullAccess(error ?? "");
+}
+
+function refusesFullAccess(text: string): boolean {
   const lower = text.toLowerCase();
   return lower.includes("automatic approval review") && lower.includes("full access");
 }
