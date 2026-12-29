@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
+import { type AccountUsageLimit, DEFAULT_PROVIDER_ACCOUNT_ID } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { teeLogLines } from "@openbot/logging";
 import { Effect, Result } from "effect";
@@ -238,6 +239,14 @@ interface Report {
   browserSignIn?: {
     whileWaiting: { connectionState: string | undefined; signInPending: boolean | undefined };
     afterCancel: { connectionState: string | undefined; signInPending: boolean | undefined };
+  };
+  usageInOutage?: {
+    lostRows: AccountUsageLimit[];
+    failedRefresh: string[];
+    afterFailedRefresh: { rows: AccountUsageLimit[]; spawns: number };
+    workingRefresh: string[];
+    stateAtEnd: string | undefined;
+    rowsAtEnd: AccountUsageLimit[];
   };
   settingsUnreadable?: {
     attempts: number;
@@ -731,6 +740,39 @@ try {
   );
   assert.equal(refusedAccount.first.message, sourceText("error.provider.geminiModelsAccountRefused"));
   assert.deepEqual(report.outages.refusedAccount.after, refusedAccount.first, "a refused account gets no retry");
+
+  const usageOutage = await startInOutage("usage", NETWORK_FAILURE);
+  const usageRows = async () => (await runCauseEffect(usageOutage.providers.usage())).limits;
+  const refreshUsage = () => runCauseEffect(usageOutage.providers.readUsageNow("antigravity"));
+  const lostRows = await usageRows();
+  const failedRefresh = await refreshUsage();
+  const afterFailedRefresh = { rows: await usageRows(), spawns: (await usageOutage.view()).spawns };
+  await usageOutage.end();
+  const workingRefresh = await refreshUsage();
+  report.usageInOutage = {
+    lostRows,
+    failedRefresh: failedRefresh.failedAccountIds,
+    afterFailedRefresh,
+    workingRefresh: workingRefresh.failedAccountIds,
+    stateAtEnd: (await usageOutage.view()).state,
+    rowsAtEnd: await usageRows(),
+  };
+  await stopAll(usageOutage.providers);
+  const lostRow = {
+    id: "antigravity",
+    primary: null,
+    secondary: null,
+    readFailed: true,
+    readFailedCause: "connection",
+  };
+  assert.deepEqual(lostRows, [lostRow], "a provider without its service stays in the usage");
+  assert.deepEqual(failedRefresh.failedAccountIds, [DEFAULT_PROVIDER_ACCOUNT_ID], "a failed usage refresh says so");
+  assert.deepEqual(afterFailedRefresh, { rows: [lostRow], spawns: 2 }, "a usage refresh tries to connect");
+  assert.equal(report.usageInOutage.stateAtEnd, "available", "a usage refresh connects when the service is back");
+  assert.ok(
+    report.usageInOutage.rowsAtEnd.every((row) => row.readFailedCause !== "connection"),
+    "the lost service leaves the usage after the connection",
+  );
 
   const [chatShort, chatLong, chatRefused, chatStopped] = await Promise.all([
     openChatInOutage("short", SERVICE_BUSY, async ({ end, emptySessions }) => {

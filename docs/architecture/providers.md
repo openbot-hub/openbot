@@ -2476,6 +2476,11 @@ error message and do not count as restart activity or as active work, so they do
 server. A start that times out during such a failure also gets the next retry.
 `restartPending` does not include the wait for one, so OpenBot settles the answers that the lost process left
 open. A message or a refresh starts the provider at once.
+During such a failure, the provider's own sign-in stays in the usage with `readFailed` and the cause
+`connection`, and with no percentages (`#lostServiceUsage`, #33904). OpenBot sends it as `usage-changed` when the
+start fails. **Refresh usage** starts the provider first and then reads. The desktop and web clients keep reading
+the usage while a provider is in `error`, also when no provider runs. A Codex sign-in with an API key gets no such
+row, because it has no plan usage.
 A start retry waits while a sign-in of that provider is open, so it does not end the sign-in.
 `scripts/antigravity-start-e2e.ts` checks this, and that a refused account gets no retry.
 

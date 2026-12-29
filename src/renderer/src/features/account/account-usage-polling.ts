@@ -12,7 +12,11 @@ export function useAccountUsagePolling() {
     const status = agentStatus();
     return (
       status.phase === "ready" ||
-      Boolean(status.providers?.some((item) => item.state === "available" && item.connectionState !== "connecting"))
+      Boolean(
+        status.providers?.some(
+          (item) => (item.state === "available" || item.state === "error") && item.connectionState !== "connecting",
+        ),
+      )
     );
   });
   const usageTargetKey = createMemo(() => {

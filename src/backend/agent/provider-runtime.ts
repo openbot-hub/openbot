@@ -1645,6 +1645,14 @@ export class ProviderRuntime implements ProviderPort {
         )
         .sort((left, right) => agentProviderDescriptor(left).pickerOrder - agentProviderDescriptor(right).pickerOrder);
       const collected = new Map<string, AccountUsage["limits"][number]>();
+      const currentLimits = () => {
+        const rows = new Map(collected);
+        for (const provider of providers) {
+          const lostService = this.#lostServiceUsage(provider);
+          if (lostService) rows.set(provider, lostService);
+        }
+        return [...rows.values()];
+      };
       const logFailure = (provider: AgentProvider) => this.#logUsageFailure(provider);
       const keptReading = (provider: AgentProvider) => {
         if (this.#usageUnreported.has(provider)) return null;
@@ -1688,8 +1696,7 @@ export class ProviderRuntime implements ProviderPort {
             usage = normalizeAccountUsage(yield* read.pipe(toProviderOperationFailed, usageReadDeadline));
           } else {
             if (!showsAccountUsage(provider)) return null;
-            const codexType = provider === "codex" ? this.#accounts.get(provider)?.type : undefined;
-            if (codexType === "apiKey" || codexType === CODEX_MODEL_PROVIDER_ACCOUNT_TYPE) return null;
+            if (this.#codexRunsWithoutPlan(provider)) return null;
             const released = this.#released.has(provider) && !this.#clients.has(provider);
             const releasedCli = this.#releasedUsageCli(provider);
             const kept = released ? this.#lastUsage.get(provider) : undefined;
@@ -1769,7 +1776,7 @@ export class ProviderRuntime implements ProviderPort {
           if (only === undefined)
             this.#emit({
               type: "usage-changed",
-              usage: { limits: [...collected.values()] },
+              usage: { limits: currentLimits() },
             });
         });
       const readAccounts = (provider: AgentProvider) =>
@@ -1778,7 +1785,7 @@ export class ProviderRuntime implements ProviderPort {
           if (accountLimits.length === 0) return;
           for (const accountLimit of accountLimits)
             collected.set(`${provider}:${accountLimit.accountId ?? ""}`, accountLimit);
-          if (only === undefined) this.#emit({ type: "usage-changed", usage: { limits: [...collected.values()] } });
+          if (only === undefined) this.#emit({ type: "usage-changed", usage: { limits: currentLimits() } });
         });
       yield* Effect.forEach(
         providers,
@@ -1794,7 +1801,7 @@ export class ProviderRuntime implements ProviderPort {
           }),
         { concurrency: "unbounded", discard: true },
       );
-      return { limits: structuredClone([...collected.values()]) };
+      return { limits: structuredClone(currentLimits()) };
     }
     if (!agentProviderDescriptor(scope.provider).reportsUsage || !accountUsageCoversModel(scope.provider, scope.model))
       return { limits: [] };
@@ -1826,10 +1833,13 @@ export class ProviderRuntime implements ProviderPort {
     this: ProviderRuntime,
     provider: AgentProvider,
   ) {
+    if (this.#lostServiceUsage(provider) && !this.#signInOpen(provider))
+      yield* this.refreshProvider(provider).pipe(Effect.ignore);
     yield* this.usage(undefined, provider, true);
     const ownUnread =
-      (this.#usageGates.get(provider)?.waitsAfterFailure === true || this.#usageSignInExpired.has(provider)) &&
-      this.#keptOrFailedUsage(provider) !== null;
+      this.#lostServiceUsage(provider) !== null ||
+      ((this.#usageGates.get(provider)?.waitsAfterFailure === true || this.#usageSignInExpired.has(provider)) &&
+        this.#keptOrFailedUsage(provider) !== null);
     return {
       failedAccountIds: [
         ...(ownUnread ? [DEFAULT_PROVIDER_ACCOUNT_ID] : []),
@@ -1858,13 +1868,11 @@ export class ProviderRuntime implements ProviderPort {
   #releasedUsageCli(provider: AgentProvider): AgentCliInfo | undefined {
     const cli = this.#cli.get(provider);
     const accounts = ProviderAccounts.support(provider);
-    const codexType = provider === "codex" ? this.#accounts.get(provider)?.type : undefined;
     return this.#released.has(provider) &&
       !this.#clients.has(provider) &&
       !this.#usageUnreported.has(provider) &&
       agentProviderDescriptor(provider).reportsUsage &&
-      codexType !== "apiKey" &&
-      codexType !== CODEX_MODEL_PROVIDER_ACCOUNT_TYPE &&
+      !this.#codexRunsWithoutPlan(provider) &&
       accounts &&
       !isKeyAccountSupport(accounts) &&
       !accounts.usageLeavesSession
@@ -2100,6 +2108,25 @@ export class ProviderRuntime implements ProviderPort {
     const failure = this.#usageReadFailed.get(provider);
     if (failure?.reason) return readFailedUsageLimit(provider, failure);
     return this.#lastUsage.get(provider) ?? (failure ? readFailedUsageLimit(provider, failure) : null);
+  }
+
+  #codexRunsWithoutPlan(provider: AgentProvider): boolean {
+    const type = provider === "codex" ? this.#accounts.get(provider)?.type : undefined;
+    return type === "apiKey" || type === CODEX_MODEL_PROVIDER_ACCOUNT_TYPE;
+  }
+
+  #lostServiceUsage(provider: AgentProvider): AccountUsage["limits"][number] | null {
+    if (
+      !this.#unreachableServices.has(provider) ||
+      this.#clients.has(provider) ||
+      this.#released.has(provider) ||
+      this.#ownSignedOut.has(provider) ||
+      this.#usageUnreported.has(provider) ||
+      !showsAccountUsage(provider) ||
+      this.#codexRunsWithoutPlan(provider)
+    )
+      return null;
+    return readFailedUsageLimit(provider, { reason: null, readCause: "connection" });
   }
 
   #forgetUsage(provider: AgentProvider): void {
@@ -2577,7 +2604,7 @@ export class ProviderRuntime implements ProviderPort {
     if (this.#off.has(provider) || this.#clients.has(provider)) return this.status();
     forgetLoginPath();
     forgetWindowsLookups();
-    this.#resetRestarts(provider);
+    this.#resetRestartsInOutage(provider);
     this.#tryInstalledCliAgain(provider);
     this.#forgetStartFailures(provider);
     yield* this.#startProvider(provider, {
@@ -4920,9 +4947,12 @@ export class ProviderRuntime implements ProviderPort {
   #emitOwnUsage(): void {
     const shown = (item: AgentProvider) =>
       !this.#usageUnreported.has(item) && (this.#clients.has(item) || this.#released.has(item));
-    const limits = [...new Set([...this.#lastUsage.keys(), ...this.#usageReadFailed.keys()])]
-      .filter(shown)
-      .flatMap((item) => this.#keptOrFailedUsage(item) ?? []);
+    const limits = [
+      ...[...new Set([...this.#lastUsage.keys(), ...this.#usageReadFailed.keys()])]
+        .filter(shown)
+        .flatMap((item) => this.#keptOrFailedUsage(item) ?? []),
+      ...[...this.#unreachableServices].flatMap((item) => this.#lostServiceUsage(item) ?? []),
+    ];
     if (limits.length > 0) this.#emit({ type: "usage-changed", usage: structuredClone({ limits }) });
   }
 
@@ -5079,7 +5109,7 @@ export class ProviderRuntime implements ProviderPort {
     const providers = candidates.filter(stillNeeded);
     if (providers.length === 0) return;
     const starting = providers.filter((provider) => !this.#clients.has(provider));
-    for (const provider of starting) this.#resetRestarts(provider);
+    for (const provider of starting) this.#resetRestartsInOutage(provider);
     const completion = Deferred.makeUnsafe<void, ProviderOperationFailed>();
     for (const provider of starting) this.#providerStarts.set(provider, completion);
     const exit = yield* Effect.exit(
@@ -5785,6 +5815,7 @@ export class ProviderRuntime implements ProviderPort {
   ) {
     if (disposals !== this.#disposals || this.#hooks.isStopping()) return;
     yield* this.#stopProviderClient(provider).pipe(Effect.ignore);
+    this.#endOutage(provider);
     this.#setProviderConnectionFailure(provider, new ProviderSignInError({ message }), version);
   });
 
@@ -6160,6 +6191,7 @@ export class ProviderRuntime implements ProviderPort {
     if (options.afterStarts) yield* options.afterStarts;
     if (disposed()) return;
     for (const provider of requestedProviders) this.#released.delete(provider);
+    if (requestedProviders.some((provider) => this.#lostServiceUsage(provider))) this.#emitOwnUsage();
     const failures = results.filter((message): message is string => message !== null);
     const finalProviderStatuses = structuredClone(this.#status.providers ?? providerStatuses);
 
@@ -6796,6 +6828,12 @@ export class ProviderRuntime implements ProviderPort {
     this.#unreachableServices.delete(provider);
     this.#endSignInRecheck(provider);
     this.#cancelRestart(provider);
+  }
+
+  #resetRestartsInOutage(provider: AgentProvider): void {
+    const lostService = this.#unreachableServices.has(provider);
+    this.#resetRestarts(provider);
+    if (lostService) this.#unreachableServices.add(provider);
   }
 
   readonly #restart = Effect.fn("ProviderRuntime.restart")(function* (

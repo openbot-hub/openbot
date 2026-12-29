@@ -33,7 +33,11 @@ export function createWebAccountUsage(options: {
     return (
       workspace.state.status === "online" &&
       (current.phase === "ready" ||
-        Boolean(current.providers?.some((item) => item.state === "available" && item.connectionState !== "connecting")))
+        Boolean(
+          current.providers?.some(
+            (item) => (item.state === "available" || item.state === "error") && item.connectionState !== "connecting",
+          ),
+        ))
     );
   });
   const providersLoading = createMemo(() => {
