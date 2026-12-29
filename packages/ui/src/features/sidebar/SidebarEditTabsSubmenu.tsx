@@ -9,7 +9,7 @@ import { SIDEBAR_UNREAD_TAB_ID, sidebarFolderTabId } from "./sidebar-tabs";
 export function SidebarEditTabsSubmenu() {
   const { filterFolders, listFilterCount, sidebarTabs } = useSidebarScope();
   const { t } = useText();
-  const chosen = (id: string) => sidebarTabs.shownTabIds().includes(id);
+  const chosen = (id: string) => sidebarTabs.chosenTabIds().includes(id);
   return (
     <DropdownMenu.Sub gutter={4}>
       <DropdownMenu.SubTrigger>

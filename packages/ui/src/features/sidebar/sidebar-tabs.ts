@@ -22,8 +22,8 @@ export function sidebarFolderTabId(folderId: string): string {
   return `${FOLDER_TAB_PREFIX}${folderId}`;
 }
 
-export function sidebarTabsFor(chosenIds: readonly string[], folders: readonly SidebarFolderNode[]): SidebarTab[] {
-  const chosen = new Set(chosenIds);
+export function sidebarTabsFor(savedIds: readonly string[], folders: readonly SidebarFolderNode[]): SidebarTab[] {
+  const chosen = new Set(savedIds);
   const tabs: SidebarTab[] = [{ id: SIDEBAR_ALL_TAB_ID, folder: null, filter: SIDEBAR_NO_LIST_FILTER }];
   if (chosen.has(SIDEBAR_HIDDEN_TABS_ID)) return tabs;
   if (chosen.has(SIDEBAR_UNREAD_TAB_ID)) {
@@ -54,15 +54,21 @@ export function sidebarListFilterPartsBeyond(filter: SidebarListFilter, base: Si
   );
 }
 
-export function sidebarHideTabs(chosenIds: readonly string[]): string[] {
-  return [...chosenIds, SIDEBAR_HIDDEN_TABS_ID];
+export function sidebarChosenTabIds(savedIds: readonly string[]): string[] {
+  return savedIds.filter((id) => id !== SIDEBAR_HIDDEN_TABS_ID);
 }
 
-export function sidebarShowTabs(chosenIds: readonly string[], folders: readonly SidebarFolderNode[]): string[] {
-  const shown = chosenIds.filter((id) => id !== SIDEBAR_HIDDEN_TABS_ID);
-  return sidebarTabsFor(shown, folders).length > 1 ? shown : [...SIDEBAR_DEFAULT_TAB_IDS];
+export function sidebarHideTabs(savedIds: readonly string[]): string[] {
+  return [...savedIds, SIDEBAR_HIDDEN_TABS_ID];
 }
 
-export function sidebarToggleTabId(chosenIds: readonly string[], id: string): string[] {
-  return chosenIds.includes(id) ? chosenIds.filter((candidate) => candidate !== id) : [...chosenIds, id];
+export function sidebarShowTabs(savedIds: readonly string[], folders: readonly SidebarFolderNode[]): string[] {
+  const chosen = sidebarChosenTabIds(savedIds);
+  return sidebarTabsFor(chosen, folders).length > 1 ? chosen : [...chosen, ...SIDEBAR_DEFAULT_TAB_IDS];
+}
+
+export function sidebarToggleTabId(savedIds: readonly string[], id: string): string[] {
+  return savedIds.includes(id)
+    ? savedIds.filter((candidate) => candidate !== id)
+    : [...sidebarChosenTabIds(savedIds), id];
 }
