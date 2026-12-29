@@ -124,6 +124,8 @@ export const messages = {
   "onboarding.server.label": "このサーバーの AI プロバイダーを選択",
   "onboarding.server.hint": "ログイン情報はこのサーバーに保存されます。",
   "onboarding.server.continue": "続行",
+  "onboarding.server.saveFailed": "{server} の AI プロバイダーを保存できませんでした。",
+  "onboarding.server.saveFailedHint": "サーバー設定 → プロバイダーで選択してください。",
   "onboarding.chat.title": "こんにちは、OpenBotです。",
   "onboarding.chat.plan": "この中に、すでに料金を払っているものはありますか？",
   "onboarding.chat.plans.free": "いいえ、無料で始める",

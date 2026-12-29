@@ -38,6 +38,7 @@ const TARGET_TOOLS = new Set([
   "hover",
   "scroll",
   "select_option",
+  "fill_date",
   "set_checked",
   "upload_files",
   "wait_for",

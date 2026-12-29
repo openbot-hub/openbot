@@ -8,6 +8,8 @@ import {
   liftsVisualBlock,
   narrationKey,
   showsNarration,
+  steerAnswerNoteIds,
+  type TurnTimelineEntry,
 } from "@openbot/contracts/conversation-narration";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import { itemTypeCountsAsUnread } from "@openbot/contracts/conversation-read";
@@ -387,6 +389,19 @@ export interface ProgressUpdates {
 }
 
 const NO_ASIDE_NOTES: ReadonlySet<string> = new Set();
+
+function turnTimelineEntry(message: ConversationMessage): TurnTimelineEntry[] {
+  const turnId = message.turnId;
+  if (!turnId || message.delivery?.status === "queued" || message.delivery?.status === "cancelled") return [];
+  const { id, createdAt, turnStartedAt } = message;
+  if (message.author === "user" || message.exchange?.direction === "incoming") {
+    const fromPerson = !message.exchange && !message.routine;
+    return [{ kind: "input", turnId, id, createdAt, turnStartedAt, steered: message.steered === true, fromPerson }];
+  }
+  if (message.author !== "assistant" || message.itemType !== "commentary") return [];
+  const streaming = message.status === "streaming";
+  return [{ kind: "note", turnId, createdAt, id, text: message.text, streaming }];
+}
 
 function shownProgressUpdate(
   message: ConversationMessage,
@@ -925,6 +940,7 @@ export function projectChatMessages(
   const asidesWithLaterNote = progressUpdates
     ? claudeAsideNotesWithLaterNote(sorted.map((message) => message.id))
     : NO_ASIDE_NOTES;
+  const steerAnswers = progressUpdates ? NO_ASIDE_NOTES : steerAnswerNoteIds(sorted.flatMap(turnTimelineEntry));
   const replacedIds = replacedConversationPlans(
     sorted.map((message) => ({
       id: message.id,
@@ -1098,7 +1114,9 @@ export function projectChatMessages(
         thinkingByTurn.set(key, thinking);
         result.push(thinking);
       }
-      const update = shownAgentChatUpdate(message, answered, progressUpdates, shownNotes(key), asidesWithLaterNote);
+      const update =
+        shownAgentChatUpdate(message, answered, progressUpdates, shownNotes(key), asidesWithLaterNote) ||
+        (steerAnswers.has(message.id) && showsNarration(message.text, shownNotes(key)));
       thinking.steps.push({
         id: message.id,
         text: cleanedStepText(message),
@@ -1968,7 +1986,7 @@ function projectChannelMessage(
   }
   const plan = entry.author.kind === "agent" ? projectPlan(entry.message, replaced) : null;
   if (plan) return { ...plan, id: entry.id };
-  if (entry.author.kind === "agent" && entry.message.itemType === "commentary" && !entry.superseded) {
+  if (entry.author.kind === "agent" && entry.message.itemType === "commentary") {
     if (progress) return { ...progressBubble(entry.id, entry.message), speaker: entry.author };
     return {
       id: entry.id,
@@ -2019,10 +2037,8 @@ function channelNotesForWaitingCards(
     const start = newest(
       turn.filter((entry) => entry.author.kind === "member" || entry.message.questionPrompt?.resolution),
     );
-    const notes = turn.flatMap(({ author, message, superseded }) =>
-      author.kind === "agent" && !superseded && message.itemType === "commentary" && message.status !== "streaming"
-        ? [message]
-        : [],
+    const notes = turn.flatMap(({ author, message }) =>
+      author.kind === "agent" && message.itemType === "commentary" && message.status !== "streaming" ? [message] : [],
     );
     for (const note of notesForWaitingCard(notes, start?.createdAt, answeredCard)) shown.add(note.id);
   }
@@ -2030,7 +2046,7 @@ function channelNotesForWaitingCards(
 }
 
 export function projectChannelMessages(
-  messages: ChannelMessage[],
+  messages: readonly ChannelMessage[],
   tasks: readonly ChannelTask[],
   memberId: string | null,
   localize: (text: string) => string,
@@ -2053,7 +2069,6 @@ export function projectChannelMessages(
     const shown = shownNotes(entry.message.turnId ?? entry.message.id);
     return (
       entry.author.kind === "agent" &&
-      !entry.superseded &&
       entry.message.itemType === "commentary" &&
       beforeAnswer(entry.message, answered) &&
       (shownUpdate(entry.message, progressUpdates, progressUpdates?.provider(entry.author.id), shown) ||

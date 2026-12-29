@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { cp, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { agentSkillFolders, MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
@@ -24,8 +23,10 @@ import {
   DEFAULT_AGENT_SKILL_LIMIT,
   decodeMarketplaceSkillDetail,
   decodeMarketplaceSkillPage,
+  isFolderSkill,
   isGithubSkillId,
   isOtherGithubCommit,
+  isSkillEnabled,
   marketplaceQueryParams,
   parseGithubSkillId,
   SKILL_DESCRIPTION_MAX_LENGTH,
@@ -42,6 +43,7 @@ import type { AgentLifecycleFailed } from "../backend/agent-service";
 import { isHeldTargetError, writeFileAtomically } from "../backend/atomic-json-file";
 import { causeHelpers } from "../backend/effect-boundary";
 import { isCrossDeviceError } from "../backend/file-errors";
+import { fsPromisesWithoutAsarArchives } from "../backend/fs-without-asar-archives";
 import type { CentralAuthManager } from "./central-auth-manager";
 import type { GithubSkillSourceReader } from "./github-skill-source";
 import { isLocalSkillId, type LocalSkillLibrary } from "./local-skill-library";
@@ -66,6 +68,7 @@ import {
   withQuotedFrontmatter,
 } from "./skill-package";
 
+const { cp, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } = fsPromisesWithoutAsarArchives;
 const logger = createOpenBotLogger("skill-marketplace");
 const UNCHANGED_LISTED_ICON_MAX_LENGTH = 24_000;
 const PNG_DATA_URL = "data:image/png;base64,";
@@ -319,6 +322,17 @@ export class SkillMarketplaceService {
       Effect.map((revisions) => revisions.length > 0),
       Effect.orElseSucceed(() => false),
     );
+  }
+
+  instructionsFile(agentId: string, skill: InstalledSkill): Effect.Effect<string | undefined> {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<string | undefined, SkillMarketplaceFailure> {
+      const agent = yield* skillSync(() => this.requireAgent(agentId));
+      for (const folder of installedCopyFolders(skill, this.#skillFolders(agent))) {
+        const file = `${folder}/SKILL.md`;
+        if (yield* pathExists(join(agent.workspacePath, file))) return file;
+      }
+      return undefined;
+    }).pipe(Effect.orElseSucceed(() => undefined));
   }
 
   lostLocalSkills(agentId: string): Effect.Effect<LostLocalSkill[]> {
@@ -1123,6 +1137,14 @@ export class SkillMarketplaceService {
   private absoluteUrl(value: string | null): string | null {
     return value ? this.auth.resolveApiUrl(value) : null;
   }
+}
+
+function installedCopyFolders(skill: InstalledSkill, reads: readonly string[]): string[] {
+  if (isFolderSkill(skill)) return skill.location ? [skill.location] : [];
+  if (!isSkillEnabled(skill) || skill.problem || skill.state === "needs-repair") return [];
+  const managed = new Set<string>(MANAGED_SKILL_FOLDERS);
+  const folders = new Set([...reads.filter((folder) => managed.has(folder)), ...managed]);
+  return [...folders].map((folder) => `${folder}/${skill.slug}`);
 }
 
 function targetDirectories(workspace: string, slug: string): [string, string] {

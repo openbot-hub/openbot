@@ -34,6 +34,7 @@ import { z } from "zod";
 import { forgetWindowsRegistryPath } from "./cli";
 import { causeHelpers } from "./effect-boundary";
 import { asksForApproval } from "./mcp-approval-relay";
+import { failedRequestHost, recordFailedRequest } from "./mcp-effects";
 import {
   type AuthorizationServerLookup,
   isLoopback,
@@ -682,12 +683,14 @@ const connectAndCountEffect = Effect.fnUntraced(function* (
   onChallenge: (challenge: McpChallenge) => void,
   checkTool?: McpToolRule,
   onAnswer?: (answer: McpSignInAnswer) => void,
+  onMoved?: () => void,
 ) {
+  const page = checkTool ? CHECKED_TOOLS_PAGE : LISTED_TOOLS_PAGE;
   return yield* countOverEffect(timeoutMs, () => {
     const client = new Client(PROBE_CLIENT_INFO, { capabilities: {} });
-    const transport = createTransport(server, signIn, onChallenge, onAnswer);
+    const transport = createTransport(server, signIn, onChallenge, onAnswer, onMoved);
     const lister: ProbeClient = {
-      listTools: (params, options) => client.request({ method: "tools/list", params }, LISTED_TOOLS_PAGE, options),
+      listTools: (params, options) => client.request({ method: "tools/list", params }, page, options),
       close: () => client.close(),
     };
     return { client: lister, transport, connect: (signal) => client.connect(transport, { signal }), checkTool };
@@ -698,6 +701,11 @@ const LISTED_TOOLS_PAGE = z.object({
   tools: z.array(
     z.object({ name: z.string(), description: z.string().nullish(), inputSchema: z.unknown().optional() }),
   ),
+  nextCursor: z.string().optional(),
+});
+
+const CHECKED_TOOLS_PAGE = z.object({
+  tools: z.array(z.looseObject({ name: z.string() })),
   nextCursor: z.string().optional(),
 });
 
@@ -730,7 +738,7 @@ interface ProbeClient {
     params: { cursor: string } | undefined,
     options: { signal: AbortSignal },
   ): Promise<{
-    tools: ReadonlyArray<{ name: string; description?: string | null | undefined; inputSchema?: unknown }>;
+    tools: ReadonlyArray<{ name: string; description?: unknown; inputSchema?: unknown }>;
     nextCursor?: string | undefined;
   }>;
   close(): Promise<void>;
@@ -950,7 +958,11 @@ class TailedStdioTransport implements Transport {
   }
 }
 
-export type McpToolRule = (name: string, inputSchema: unknown) => "unsupported_schema" | "unsupported_tool_name" | null;
+export type McpToolRule = (
+  name: string,
+  inputSchema: unknown,
+  tool?: unknown,
+) => "unsupported_schema" | "unsupported_tool_name" | null;
 
 interface UnsupportedMcpTool {
   reason: NonNullable<ReturnType<McpToolRule>>;
@@ -968,22 +980,31 @@ export const findUnsupportedMcpTool = Effect.fn("McpProbe.findUnsupportedTool")(
   server: ResolvedMcpServer,
   timeoutMs: number,
   checkTool: McpToolRule,
+  onMoved?: () => void,
 ) {
-  const listed = yield* Effect.result(connectAndCountEffect(server, timeoutMs, null, () => {}, checkTool));
+  const listed = yield* Effect.result(
+    connectAndCountEffect(server, timeoutMs, null, () => {}, checkTool, undefined, onMoved),
+  );
   return Result.isSuccess(listed) ? listed.success.unsupported : undefined;
 });
 
-export const isSilentMcpServer = Effect.fn("McpProbe.isSilentServer")(function* (
+export const mcpServerAnswer = Effect.fn("McpProbe.serverAnswer")(function* (
   server: ResolvedMcpServer,
   timeoutMs: number,
-) {
+): Effect.fn.Return<"works" | "refuses" | "silent"> {
   const listed = yield* Effect.result(connectAndCountEffect(server, timeoutMs, null, () => {}));
-  if (Result.isSuccess(listed)) return false;
-  const { cause } = listed.failure;
+  if (Result.isSuccess(listed)) return "works";
+  return isSilence(server, listed.failure.cause) ? "silent" : "refuses";
+});
+
+export const isSilentMcpServer = (server: ResolvedMcpServer, timeoutMs: number) =>
+  mcpServerAnswer(server, timeoutMs).pipe(Effect.map((answer) => answer === "silent"));
+
+function isSilence(server: ResolvedMcpServer, cause: unknown): boolean {
   if (cause instanceof McpTimeout || CONNECT_TIMEOUT_CODES.has(networkFailureCode(cause) ?? "")) return true;
   if (server.config.id === GITHUB_CONNECTOR_MCP_SERVER_ID) return isGitHubToolServerUnreachable(cause);
   return LINKED_SERVER_URL.test(server.config.url) && httpStatus(cause) === 502;
-});
+}
 
 const CONNECT_TIMEOUT_CODES = new Set(["UND_ERR_CONNECT_TIMEOUT", "ETIMEDOUT"]);
 const LINKED_SERVER_URL = /^http:\/\/127\.0\.0\.1:\d+\/link\/[^/]+\/mcp$/u;
@@ -1007,7 +1028,7 @@ const countToolsEffect = Effect.fnUntraced(function* (client: ProbeClient, check
     for (const tool of page.tools) {
       if (names.length < MCP_PROBE_TOOL_NAMES) names.push(tool.name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH));
       toolDigests.push(sha256(sortedKeysJson([tool.name, tool.description ?? null, tool.inputSchema ?? null])));
-      const reason = checkTool?.(tool.name, tool.inputSchema);
+      const reason = checkTool?.(tool.name, tool.inputSchema, tool);
       if (reason) return listed(count, { reason, detail: tool.name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH) });
     }
     count += page.tools.length;
@@ -1044,6 +1065,7 @@ function createTransport(
   signIn: McpSignIn | null,
   onChallenge: (challenge: McpChallenge) => void,
   onAnswer?: (answer: McpSignInAnswer) => void,
+  onMoved?: () => void,
 ): Transport {
   const { config } = server;
   const authProvider = signIn?.provider;
@@ -1051,7 +1073,7 @@ function createTransport(
     const headers = authProvider
       ? Object.fromEntries(config.headers.map(({ key, value }) => [key, value]))
       : mcpHandoffHeaders(server);
-    const transportFetch = challengeRecordingFetch(onChallenge, config, signIn, onAnswer);
+    const transportFetch = challengeRecordingFetch(onChallenge, config, signIn, onAnswer, onMoved);
     return new StreamableHTTPClientTransport(new URL(authProvider ? config.url : handoffUrl(server)), {
       fetch: transportFetch,
       ...(authProvider ? { authProvider } : {}),
@@ -1093,15 +1115,17 @@ function challengeRecordingFetch(
   config: McpServerConfig,
   signIn: McpSignIn | null,
   onAnswer?: (answer: McpSignInAnswer) => void,
+  onMoved?: () => void,
 ): FetchLike {
   const resource = config.url;
   const request = signIn
     ? botProtectionRefusingFetch(secureOAuthFetch({ resource, mcpTraffic: true }))
-    : fetchAgainWhenNotConnected;
+    : failureRecordingFetch(fetchAgainWhenNotConnected);
   const run = withMicrosoftGraphMcpFetch(request, resource);
   const send = signIn ? signIn.watchRegistration(run) : botProtectionRefusingFetch(run);
   return async (input, init) => {
     const response = await send(input, init);
+    if (response.redirected && new URL(response.url).origin !== new URL(input).origin) onMoved?.();
     const signInCall =
       signIn !== null &&
       init?.method === "POST" &&
@@ -1188,6 +1212,17 @@ async function fetchAgainWhenNotConnected(input: string | URL, init?: RequestIni
     if (init?.signal?.aborted || !notConnected(error)) throw error;
     return await fetch(input, init);
   }
+}
+
+function failureRecordingFetch(fetchFn: FetchLike): FetchLike {
+  return async (input, init) => {
+    try {
+      return await fetchFn(input, init);
+    } catch (error) {
+      recordFailedRequest(error, input);
+      throw error;
+    }
+  };
 }
 
 const ORIGIN_METADATA = ["/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server"];
@@ -1351,7 +1386,7 @@ function describeMcpErrorText(error: unknown, config: McpServerConfig, host: str
   if (refusal) return refusal;
   const status = httpStatus(error);
   if (status !== null) return httpStatusMessage(status, host);
-  if (config.transport === "http" && isNetworkFailure(error)) return sourceText("error.backend.mcpServerUnreachable");
+  if (config.transport === "http" && isNetworkFailure(error)) return unreachableText(error);
   if (config.transport === "http" && error instanceof McpInitializeUnreadable)
     return hasMcpCredentialHeader(config)
       ? sourceText("error.backend.mcpServerKeyNotAccepted")
@@ -1414,6 +1449,15 @@ export function isNetworkFailure(error: unknown): boolean {
     if (code !== null && NETWORK_ERROR_CODES.has(code)) return true;
     return current instanceof TypeError && current.message === "fetch failed";
   });
+}
+
+function unreachableText(error: unknown): string {
+  const host = causeChain(error)
+    .map(failedRequestHost)
+    .find((name) => name !== null);
+  return host
+    ? sourceText("error.backend.mcpServerUnreachableAt", { host })
+    : sourceText("error.backend.mcpServerUnreachable");
 }
 
 export function networkFailureCode(error: unknown): string | null {

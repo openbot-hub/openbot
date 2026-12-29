@@ -7,6 +7,7 @@ import type {
   EmailAccountInput,
   EmailAccountPatch,
   EmailAccountRef,
+  EmailAccountRefusal,
   EmailAccountResult,
   EmailApplyResult,
   EmailAttachmentInput,
@@ -93,7 +94,7 @@ import { enhanceDictation } from "./email-dictation";
 import { draftReplyHeaders, draftsFolder, knownDraftsFolder, removeDraft, writeDraft } from "./email-drafts";
 import { emailError } from "./email-errors";
 import { type FolderList, folderWithRole, listFolders, versionTracksChanges, versionValidity } from "./email-folders";
-import { closeImap, connectImap, ImapPool, type ImapSession, type MailAccess } from "./email-imap";
+import { closeImap, connectImap, ImapPool, type ImapSession, isGmail, type MailAccess } from "./email-imap";
 import {
   type CachedListing,
   type ListedPage,
@@ -144,7 +145,6 @@ import { EmailThrottle } from "./email-throttle";
 import { type EmailArrival, EmailWatcher } from "./email-watcher";
 
 const HUES = [155, 75, 300, 25, 240, 95, 200, 340] as const;
-const GMAIL_EXTENSION = "X-GM-EXT-1";
 const SERVER_COPY_WAITS_MS = [0, 1_000, 1_000, 2_000] as const;
 const SENDER_CHECK_TIMEOUT_MS = 8_000;
 const QUIT_SAVE_TIMEOUT_MS = 3_000;
@@ -225,6 +225,7 @@ const LOCATE_ROLE_RANK: Readonly<Record<EmailFolderRole, number>> = {
   drafts: 8,
 };
 const LOCATE_PLAIN_RANK = 4;
+const LOCATE_COPY_ROLES: ReadonlySet<EmailFolderRole | null> = new Set(["all", "flagged"]);
 const LOCATE_FOLDER_ERRORS: ReadonlySet<EmailErrorCode> = new Set(["missing", "server"]);
 
 function foldersToSearch(list: FolderList): EmailFolder[] {
@@ -262,10 +263,14 @@ function failed(error: EmailError): { ok: false; error: EmailErrorCode } {
   return { ok: false, error: error.code };
 }
 
+function accountRefused({ code, reason }: EmailError): EmailAccountRefusal {
+  return { ok: false, error: code, ...(reason === undefined ? {} : { reason }) };
+}
+
 const testAccount = Effect.fn("EmailService.testAccount")(function* (access: MailAccess) {
   const savesSent = yield* Effect.acquireUseRelease(
     connectImap(access, false),
-    (client) => Effect.succeed(client.capabilities.has(GMAIL_EXTENSION)),
+    (client) => Effect.succeed(isGmail(client)),
     (client) => closeImap(client),
   );
   yield* verifySmtp(access);
@@ -482,6 +487,14 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     );
   }
 
+  function untrackedSession<A>(
+    accountId: string,
+    operation: (session: ImapSession) => Effect.Effect<A, EmailError>,
+    mailbox: string,
+  ): Effect.Effect<A, EmailError> {
+    return Effect.flatMap(requireAccess(accountId), (access) => pool.use(access, operation, mailbox));
+  }
+
   function rememberIds(accountId: string, listed: readonly ListedMessage[]): void {
     for (const message of listed)
       listedIds.set(listedKey({ accountId, folderPath: message.folderPath }, message.uid), message.messageId);
@@ -693,7 +706,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       catchAll: false,
     };
     const tested = yield* Effect.result(testAccount({ account: candidate, password: input.password }));
-    if (Result.isFailure(tested)) return failed(tested.failure) satisfies EmailAccountResult;
+    if (Result.isFailure(tested)) return accountRefused(tested.failure) satisfies EmailAccountResult;
     const entry = yield* accounts.add(
       { ...candidate, savesSent: tested.success },
       input.password,
@@ -739,7 +752,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       if (password === null) return { ok: false, error: "auth" } satisfies EmailAccountResult;
       registerSecretValue(password, { allowShort: true });
       const tested = yield* Effect.result(testAccount({ account: next, password }));
-      if (Result.isFailure(tested)) return failed(tested.failure) satisfies EmailAccountResult;
+      if (Result.isFailure(tested)) return accountRefused(tested.failure) satisfies EmailAccountResult;
       next.savesSent = tested.success;
     }
     const saved = yield* accounts.update(patch.accountId, (latest) => {
@@ -911,7 +924,11 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     return !disposed && preferences.get().enabled;
   }
 
-  function readAndStore(input: EmailThreadInput, key: string): Effect.Effect<EmailThread, EmailError> {
+  function readAndStore(
+    input: EmailThreadInput,
+    key: string,
+    requireReplies = false,
+  ): Effect.Effect<EmailThread, EmailError> {
     return Effect.suspend(() => {
       const done = Deferred.makeUnsafe<void>();
       reading.set(key, done);
@@ -919,11 +936,15 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
         if (reading.get(key) === done) reading.delete(key);
         Deferred.doneUnsafe(done, Effect.void);
       });
-      return Effect.ensuring(readFresh(input, key), finish);
+      return Effect.ensuring(readFresh(input, key, requireReplies), finish);
     });
   }
 
-  const readFresh = Effect.fn("EmailService.readFresh")(function* (input: EmailThreadInput, key: string) {
+  const readFresh = Effect.fn("EmailService.readFresh")(function* (
+    input: EmailThreadInput,
+    key: string,
+    requireReplies: boolean,
+  ) {
     const accountId = input.accountId;
     const mark = threads.mark(accountId);
     const versions = sync.cachedFolders(accountId)?.versions ?? {};
@@ -942,6 +963,8 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const found = yield* readThread(inFolder, access.account, input.refs, threadFolders, messages, {
       listedIds: listedIdsOf(accountId, input.refs),
       empty: (folderPath) => emptyFolder(accountId, folderPath),
+      confirmNoReply: false,
+      optionalReplies: requireReplies ? null : (folderPath, use) => untrackedSession(accountId, use, folderPath),
     });
     const depends = [
       ...new Set([...refFolders, ...(sent === null ? [] : [sent]), ...(drafts === null ? [] : [drafts])]),
@@ -954,6 +977,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       versions: Object.fromEntries(depends.map((path) => [path, versions[path] ?? null])),
       at: Date.now(),
     };
+    if (!found.complete) return threadView(threads.get(key) ?? cached);
     if (!caching() || !threads.setIfCurrent(key, cached, mark)) return threadView(cached);
     persistThreadsLater();
     return threadView(threads.get(key) ?? cached);
@@ -1013,7 +1037,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     Effect.runFork(Effect.forkIn(work, background));
   }
 
-  const thread = Effect.fn("EmailService.thread")(function* (input: EmailThreadInput) {
+  const thread = Effect.fn("EmailService.thread")(function* (input: EmailThreadInput, requireReplies = false) {
     yield* load;
     yield* requireAccess(input.accountId);
     const key = threadKey(input.accountId, input.refs, input.drafts === true);
@@ -1021,7 +1045,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     if (running && !threads.get(key)) yield* Deferred.await(running);
     const cached = threads.get(key);
     if (cached && !sameValidity(cached)) threads.forgetKey(key);
-    if (!cached || !sameValidity(cached)) return yield* readAndStore(input, key);
+    if (!cached || !sameValidity(cached)) return yield* readAndStore(input, key, requireReplies);
     if (threadStale(cached)) refreshThread(input, key, cached);
     return threadView(cached);
   });
@@ -1642,7 +1666,11 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       (yield* withSession(input.accountId, (session) => folderList(session, input.accountId, false)));
     for (const folder of foldersToSearch(folders)) {
       const thread = yield* locateIn(access, input, folder.path);
-      if (thread) return { thread } satisfies EmailLocateResult;
+      if (!thread) continue;
+      const drafts = LOCATE_COPY_ROLES.has(folder.role) ? knownDraftsFolder(folders, input.accountId) : null;
+      const draft =
+        drafts === null ? null : yield* locateIn(access, input, drafts).pipe(Effect.orElseSucceed(() => null));
+      return { thread, ...(draft ? { draft } : {}) } satisfies EmailLocateResult;
     }
     return { thread: null } satisfies EmailLocateResult;
   });
@@ -1708,6 +1736,8 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       {
         listedIds: null,
         empty: () => false,
+        confirmNoReply: true,
+        optionalReplies: null,
       },
     );
     const incoming = thread.reads.find(

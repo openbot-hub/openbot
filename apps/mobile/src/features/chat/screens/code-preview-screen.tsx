@@ -30,6 +30,7 @@ import { type MarkdownPreviewPart, markdownPreviewSeries } from "@/features/chat
 import { loadMermaidDiagram, useMermaidDiagram } from "@/features/chat/model/mermaid-diagrams";
 import { webLink } from "@/features/chat/model/message-file-target";
 import { textPreviewParts } from "@/features/chat/model/text-preview-parts";
+import { openEmailLink } from "@/features/links/model/open-email-link";
 import { ChartView, chartScrolls, clearChartTooltips } from "@/shared/components/chart-view";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { SheetScrollEdgeEffect } from "@/shared/components/sheet-scroll-edge-effect";
@@ -212,7 +213,7 @@ function PreviewContent({ entry }: { entry: CodePreviewEntry }) {
             background={String(background)}
             onOpenLink={async (href) => {
               const url = webLink(href);
-              if (url) await Linking.openURL(url);
+              if (url && !openEmailLink(url)) await Linking.openURL(url);
             }}
             dom={{ ...expoGoDomOptions, style: { flex: 1 }, containerStyle: { flex: 1 }, scrollEnabled: false }}
           />
