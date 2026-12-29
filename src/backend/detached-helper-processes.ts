@@ -79,8 +79,9 @@ const readMacTable = Effect.tryPromise((signal) =>
   ),
 );
 
-const readProcessTable =
-  process.platform === "linux" ? readLinuxTable : process.platform === "darwin" ? readMacTable : Effect.succeed([]);
+const readProcessTable = (
+  process.platform === "linux" ? readLinuxTable : process.platform === "darwin" ? readMacTable : Effect.succeed([])
+).pipe(Effect.retry({ times: 1 }));
 
 function processArgs(entry: ProcessEntry): Effect.Effect<readonly string[]> {
   if (entry.args) return Effect.succeed(entry.args);
@@ -126,7 +127,7 @@ export const findDetachedHelpers = Effect.fn("DetachedHelpers.find")(function* (
 });
 
 const stillRunning = Effect.fn("DetachedHelpers.stillRunning")(function* (helpers: readonly DetachedHelperProcess[]) {
-  const table = yield* readProcessTable.pipe(Effect.retry({ times: 1 }));
+  const table = yield* readProcessTable;
   return helpers.filter((helper) =>
     table.some((entry) => entry.pid === helper.pid && entry.startedAt === helper.startedAt && !entry.zombie),
   );
