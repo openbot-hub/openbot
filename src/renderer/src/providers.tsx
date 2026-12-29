@@ -45,7 +45,8 @@ import { classifyFailure } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import type { ProviderAccountActions } from "@openbot/ui/components/provider-accounts";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createMemo, createSignal, flush, onCleanup, onSettled, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onCleanup, untrack } from "solid-js";
+import { actionToast } from "./action-toast";
 import { type DesktopAnalyticsProperties, desktopAnalytics } from "./analytics";
 import { appPort } from "./app-port";
 import { useAgents } from "./features/agents/agents-context";
@@ -375,8 +376,14 @@ const Providers = createSimpleContext({
           await request;
           await refreshHostAccounts();
         };
+        const geminiAccountCode =
+          accountCodeServerId() === hostServerId &&
+          serverSupportsCapability(activeServer(), "antigravity-account-code-sign-in-v1");
         return {
-          connect: async (provider, accountId) => connection.connectAccount(provider, accountId),
+          connect: async (provider, accountId) =>
+            provider === "antigravity" && geminiAccountCode
+              ? connection.connectAccountWithCode(provider, accountId)
+              : connection.connectAccount(provider, accountId),
           cancel: async (provider, accountId) => {
             await accountSignIn(hostServerId).cancel(provider);
             if (accountCodeServerId() === hostServerId) await accountCode(hostServerId).cancel(provider, accountId);
@@ -433,7 +440,7 @@ const Providers = createSimpleContext({
                 connectWithCode: async (provider: AgentProviderId, accountId: string | null) =>
                   connection.connectAccountWithCode(provider, accountId),
                 pasteCodeSignIn: serverSupportsCapability(activeServer(), "providers-v3"),
-                antigravityCodeSignIn: serverSupportsCapability(activeServer(), "antigravity-account-code-sign-in-v1"),
+                antigravityCodeSignIn: geminiAccountCode,
               }
             : {}),
           ...(accountKeysServerId() === hostServerId
@@ -510,17 +517,13 @@ const Providers = createSimpleContext({
         const { t, errorMessage } = currentText();
         const title = t("app.provider.restartFailed", { name: agentProviderDescriptor(provider).displayName });
         toast.error(title, {
-          ...{ description: errorMessage(error, title) },
+          description: errorMessage(error, title),
           report: { operation: "provider", source: "system", cause_code: classifyFailure(error) },
         });
       }
     }
 
-    onSettled(() => {
-      return () => {
-        pendingProviderConnections.clear();
-      };
-    });
+    onCleanup(() => pendingProviderConnections.clear());
 
     function accountSignIn(serverId: string) {
       return {
@@ -649,7 +652,12 @@ const Providers = createSimpleContext({
             : { kind: "computer", platform: appInfo()?.platform },
       connectInBrowser: connectProvider,
       connectInMainlandChina: connectProviderInMainlandChina,
-      openVerificationUrl: (url) => void appPort().openUrl(url),
+      openVerificationUrl: (url) =>
+        void appPort()
+          .openUrl(url)
+          .catch(() =>
+            actionToast.error(currentText().t("composer.error.openLink"), { id: "provider-sign-in-link-failed" }),
+          ),
       analytics: {
         begin: (provider) => {
           const analytics = beginProviderConnection(provider, "code");

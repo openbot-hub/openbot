@@ -1,3 +1,4 @@
+import { parseRecord } from "@openbot/contracts/json-value";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import {
   TELEGRAM_LINK_CODE_PATTERN,
@@ -13,7 +14,7 @@ export const TELEGRAM_DIRECT_THREAD = "dm";
 const GENERAL_TOPIC_ID = 1;
 const GENERAL_THREAD = "t0";
 
-const START_COMMAND = /^\/start(?:@[A-Za-z0-9_]{1,64})?(?:\s+(\S+))?\s*$/u;
+const START_COMMAND = /^\/start(?:@[A-Za-z0-9_]{1,64})?\s+(\S+)$/u;
 
 export type TelegramUpdateEvent =
   | { type: "message"; message: InboundMessage }
@@ -21,29 +22,23 @@ export type TelegramUpdateEvent =
   | { type: "removed"; migratedTo: string | null }
   | { type: "renamed"; title: string };
 
-export interface TelegramLink {
-  title: string;
-  isDirect: boolean;
-}
-
 export function parseTelegramUpdate(body: Uint8Array): DynamicRecord | null {
-  try {
-    const value = JSON.parse(new TextDecoder().decode(body));
-    return isDynamicRecord(value) ? value : null;
-  } catch {
-    return null;
-  }
+  return parseRecord(new TextDecoder().decode(body));
 }
 
-export function telegramLink(update: DynamicRecord): TelegramLink | null {
+function carriesLinkCode(text: string): boolean {
+  const code = START_COMMAND.exec(text.trim())?.[1];
+  return code !== undefined && TELEGRAM_LINK_CODE_PATTERN.test(code);
+}
+
+export function telegramLink(update: DynamicRecord): string | null {
   const message = update.message;
   if (!isDynamicRecord(message) || !isString(message.text) || !isDynamicRecord(message.chat)) return null;
-  const code = START_COMMAND.exec(message.text.trim())?.[1];
-  if (!code || !TELEGRAM_LINK_CODE_PATTERN.test(code)) return null;
+  if (!carriesLinkCode(message.text)) return null;
   const chat = message.chat;
   const isDirect = chat.type === "private";
   const title = isString(chat.title) && chat.title.trim() ? chat.title.trim() : isDirect ? personName(chat) : "";
-  return { title: title || String(chat.id), isDirect };
+  return title || String(chat.id);
 }
 
 export function telegramUpdateEvent(
@@ -105,10 +100,10 @@ function messageEvent(
       ? message.caption_entities
       : [];
   const isDirect = isDynamicRecord(message.chat) && message.chat.type === "private";
-  if (START_COMMAND.test(rawText.trim())) return null;
+  if (carriesLinkCode(rawText)) return null;
   const threadKey = threadKeyOf(message, state);
   state.rememberThread(messageId, threadKey);
-  const reply = isDynamicRecord(message.reply_to_message) ? message.reply_to_message : null;
+  const reply = answeredMessage(message);
   const replyFrom = reply && isDynamicRecord(reply.from) ? reply.from : null;
   const replyToBot = replyFrom !== null && String(replyFrom.id) === botId;
   const replyFiles = reply ? inboundFiles(reply) : [];
@@ -149,8 +144,10 @@ function messageEvent(
     sentAt: sentAt(message.date),
     ...(files.length ? { files } : {}),
   });
-  const inChain = reply !== null || message.message_thread_id !== undefined;
-  if (!isDirect && !mentioned && !replyToBot && !inChain) return null;
+  const addressed = isDirect || mentioned || replyToBot;
+  if (!addressed && !inReplyChain(message, reply, state)) return null;
+  state.rememberAddressed(messageId);
+  if (isString(message.media_group_id)) state.rememberAddressed(message.media_group_id);
   return {
     type: "message",
     message: {
@@ -160,7 +157,7 @@ function messageEvent(
       target: { platformChannelId: chatId, replyThreadId: `${threadKey}:${messageId}` },
       platformMessageId: String(messageId),
       isDirect,
-      requiresLink: !isDirect && !mentioned && !replyToBot,
+      requiresLink: !addressed,
       authorId,
       text,
       mentionedUserIds: [],
@@ -210,6 +207,24 @@ function callbackEvent(query: DynamicRecord, chatId: string, state: TelegramChat
   const stop = token(TELEGRAM_CALLBACK_PREFIXES.stop);
   if (stop) return { type: "action", callbackQueryId, action: { type: "stop", token: stop, ...common } };
   return { type: "action", callbackQueryId, action: null };
+}
+
+function isForum(message: DynamicRecord): boolean {
+  return isDynamicRecord(message.chat) && message.chat.is_forum === true;
+}
+
+function answeredMessage(message: DynamicRecord): DynamicRecord | null {
+  const reply = isDynamicRecord(message.reply_to_message) ? message.reply_to_message : null;
+  const isTopicStart =
+    isForum(message) && message.is_topic_message === true && reply?.message_id === message.message_thread_id;
+  return isTopicStart ? null : reply;
+}
+
+function inReplyChain(message: DynamicRecord, reply: DynamicRecord | null, state: TelegramChatState): boolean {
+  if (!isForum(message)) return reply !== null || message.message_thread_id !== undefined;
+  return [reply?.message_id, message.media_group_id].some(
+    (id) => (isNumber(id) || isString(id)) && state.wasAddressed(id),
+  );
 }
 
 function threadKeyOf(message: DynamicRecord, state: TelegramChatState): string {

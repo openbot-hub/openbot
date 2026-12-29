@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "Dónde se ejecuta la app",
+  "server.mcp.placeLocal": "En el ordenador de este servidor",
+  "server.mcp.placeLocalHint": "Usa una dirección local. Otros ordenadores no pueden conectarse.",
+  "server.mcp.placeRemote": "En otro ordenador o en la nube",
   "server.mcp.relayHint": "Las solicitudes y respuestas pasan por OpenBot. OpenBot no las almacena.",
   "server.connection.planEnded": "El plan de {name} terminó",
   "server.connection.wakeFailed": "No se pudo iniciar {name}",
@@ -26,6 +30,17 @@ export const messages = {
   "server.connection.loadingHint": "Puedes seleccionar otro servidor mientras este se carga.",
   "server.connection.cachedHint":
     "El contenido cargado y los borradores se conservan. Las acciones del servidor se reanudarán tras la reconexión.",
+  "server.connection.waitingMessages": {
+    one: "Se enviará {count} mensaje cuando {name} vuelva.",
+    other: "Se enviarán {count} mensajes cuando {name} vuelva.",
+  },
+  "server.connection.editWaiting": "Mover a borradores",
+  "server.connection.offlineReason":
+    "Es probable que el ordenador esté en reposo o apagado, o que OpenBot esté cerrado en él. OpenBot se conecta de nuevo automáticamente cuando vuelva.",
+  "server.connection.offlineOwnerStep":
+    "Si es un Mac o un ordenador con Windows, activa «{setting}» en sus ajustes de OpenBot. Comprueba también que «{publish}» esté activado.",
+  "server.connection.offlineMemberStep": "Si sigue sin conexión, pide a su propietario que lo encienda.",
+  "server.connection.lastOnline": "Última conexión: {time}",
   "server.connection.computerOffline":
     "{name} está sin conexión. Comprueba que su equipo esté encendido, que OpenBot esté abierto y que Publicar este servidor esté activado en Ajustes del servidor > Miembros.",
   "server.connection.conversationFailed": "No se pudo cargar la conversación. Inténtalo de nuevo.",
@@ -854,8 +869,18 @@ export const messages = {
   "server.update.reason.fileTransfer": "una transferencia de archivos",
   "server.update.reason.browserControl": "control del navegador por un agente",
   "server.update.reason.updateOperation": "otro paso de actualización",
+  "server.update.reason.temporarySpace": "espacio libre para archivos temporales en el servidor",
   "server.update.reason.initialization": "el inicio de OpenBot",
   "server.update.reason.openQuestion": "una respuesta a la pregunta de un agente",
+  "server.update.reason.computerInUse": "que dejes el ordenador",
+  "server.update.reason.unsavedWork": "texto o archivos sin guardar",
+  "server.update.reason.openWindow": "una ventana de OpenBot abierta",
+  "server.update.reason.openTerminal": "un terminal abierto",
+  "server.update.reason.voiceCall": "una llamada de voz o una grabación",
+  "server.update.reason.battery": "el cargador",
+  "server.update.reason.routineDue": "una rutina que empieza pronto",
+  "server.update.reason.releaseCheck": "una comprobación de la versión",
+  "server.update.reason.clientUse": "una persona que usa este servidor",
   "server.update.reason.other": "otro trabajo",
   "server.restartNotice.waitingTitle": "{name} se reinicia para instalar una actualización",
   "server.restartNotice.waitingVersionTitle": "{name} se reinicia para instalar OpenBot {version}",

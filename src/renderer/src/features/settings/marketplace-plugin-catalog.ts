@@ -862,10 +862,10 @@ const OPENNOE: MarketplacePluginDetail = {
   name: "OpenNöe",
   tagline: "OpenNoe: shared project memory for AI",
   description:
-    "OpenNöe is a project memory layer shared by multiple AI agents. Each new thread can pick up a project where the last one stopped: its current state, open tasks, decisions, facts, results and the latest handoff note. Agents record decisions, tasks and results as work happens, search a project's records, and leave a handoff for the next session. Claude, ChatGPT and other AI tools that you connect to OpenNöe use the same projects. Each user signs in to their own OpenNöe account through the browser. What agents record goes to your OpenNöe account.",
+    "OpenNöe is a project memory layer shared by multiple AI agents. Each new thread can pick up a project where the last one stopped: its current state, open tasks, decisions, facts, results and the latest handoff note. Agents record decisions, tasks and results as work happens, search a project's records, and leave a handoff for the next session. The AI apps that you connect to OpenNöe use the same projects. Each user signs in to their own OpenNöe account through the browser. What agents record goes to your OpenNöe account.",
   category: "productivity",
   creatorName: "OpenNöe",
-  iconUrl: "https://opennoe.com/apple-touch-icon.png",
+  iconUrl: "https://opennoe.com/plugin-icon.png",
   version: "1.0.0",
   prompts: [
     { id: "prompt-resume", text: "Where does my project stand? Show its state, open tasks and recent decisions." },
@@ -878,7 +878,7 @@ const OPENNOE: MarketplacePluginDetail = {
       name: "OpenNöe",
       description:
         "Resume projects and record decisions, tasks, facts, results and handoffs in your OpenNöe account over OpenNöe's MCP server with browser sign-in.",
-      iconUrl: "https://opennoe.com/apple-touch-icon.png",
+      iconUrl: "https://opennoe.com/plugin-icon.png",
       server: {
         name: "opennoe",
         transport: "http",

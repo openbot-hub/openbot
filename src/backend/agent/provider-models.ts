@@ -8,7 +8,14 @@ export function modelDisplayName(name: string): string {
   return name.slice(0, INPUT_LIMITS.modelName);
 }
 
-function opencodeModelRank(model: AgentModelOption): number {
+export function withKnownModels<Model extends { id: string }>(listed: Model[], known: Model[]): Model[] {
+  const newest = new Map(listed.map((model) => [model.id, model]));
+  if (known.every((model) => newest.has(model.id))) return listed;
+  const knownIds = new Set(known.map((model) => model.id));
+  return [...listed.filter((model) => !knownIds.has(model.id)), ...known.map((model) => newest.get(model.id) ?? model)];
+}
+
+export function opencodeModelRank(model: AgentModelOption): number {
   const recommended = OPENCODE_RECOMMENDED_FREE_MODELS.length;
   if (isFreeOpencodeModel(model.id, model.name)) {
     const place = OPENCODE_RECOMMENDED_FREE_MODELS.indexOf(model.id.toLowerCase());
@@ -18,9 +25,15 @@ function opencodeModelRank(model: AgentModelOption): number {
   return id.startsWith("opencode/") || id.startsWith("opencode-go/") ? recommended + 1 : recommended + 2;
 }
 
-export const PREFERRED_MODEL_ORDER: ReadonlyMap<AgentProvider, (model: AgentModelOption) => number> = new Map([
-  ["opencode", opencodeModelRank],
-]);
+function onOpencodeFreeLimit(model: Pick<AgentModelOption, "id" | "name">): boolean {
+  return model.id.toLowerCase().startsWith("opencode/") && isFreeOpencodeModel(model.id, model.name);
+}
+
+export function modelsOnSharedLimit(provider: AgentProvider, limited: string, models: readonly AgentModelOption[]) {
+  if (provider !== "opencode") return [];
+  const free = models.filter((model) => model.provider === provider && onOpencodeFreeLimit(model));
+  return free.some((model) => model.id === limited) ? free.map((model) => model.id) : [];
+}
 
 const THINKING_VARIANT_SUFFIX = ",thinking";
 
@@ -83,14 +96,14 @@ export function newestOfFamily(models: readonly AgentModelOption[], modelId: str
   const family = modelFamily(modelId);
   if (!family) return null;
   const variant = modelVariant(modelId);
-  const sameVariant = (model: AgentModelOption) => Number(modelVariant(model.id) !== variant);
+  const otherVariant = (model: AgentModelOption) => Number(modelVariant(model.id) !== variant);
   return (
     models
       .filter((model) => modelFamily(model.id) === family)
       .map((model) => ({ model, version: { ...model, name: model.name.slice(model.name.lastIndexOf("/") + 1) } }))
       .sort(
         (left, right) =>
-          compareModelVersions(left.version, right.version) || sameVariant(left.model) - sameVariant(right.model),
+          compareModelVersions(left.version, right.version) || otherVariant(left.model) - otherVariant(right.model),
       )[0]?.model ?? null
   );
 }

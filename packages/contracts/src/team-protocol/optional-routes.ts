@@ -4,10 +4,12 @@ import { AGENT_ACCESS_CODECS } from "./agent-access-v1";
 import { AGENT_ACTIVE_QUEUES_CODECS } from "./agent-active-queues-v1";
 import { AGENT_ADMIN_CODECS } from "./agent-admin-v1";
 import { AGENT_ARCHIVED_THREADS_CODECS } from "./agent-archived-threads-v1";
+import { AGENT_AUTO_CONTINUE_CODECS } from "./agent-auto-continue-v1";
 import { AGENT_BACKGROUND_WORK_STOP_CODECS } from "./agent-background-work-v1";
 import { AGENT_BACKUP_MODELS_CODECS } from "./agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_CODECS } from "./agent-builtin-memory-v1";
 import { AGENT_COLORS_CODECS } from "./agent-colors-v1";
+import { AGENT_COMPACTION_SIZE_CODECS } from "./agent-compaction-size-v1";
 import { AGENT_DEFAULTS_CODECS } from "./agent-defaults-v1";
 import { AGENT_EMAIL_SEND_CODECS } from "./agent-email-send-v1";
 import { AGENT_FAST_MODE_CODECS } from "./agent-fast-mode-v1";
@@ -124,6 +126,7 @@ import { HOST_SIGNAL_HOME_CODECS } from "./host-signal-home-v1";
 import { HOST_TIMEZONE_CODECS } from "./host-timezone-v1";
 import { HOST_TURN_LIMITS_CODECS } from "./host-turn-limits-v1";
 import { HOST_UPDATE_EARLY_ACCESS_CODECS } from "./host-update-early-access-v1";
+import { HOST_UPDATE_STATUS_V2_CODECS } from "./host-update-status-v2";
 import { HOST_UPDATE_CODECS } from "./host-update-v1";
 import { HOST_VOICE_LANGUAGE_CODECS } from "./host-voice-language-v1";
 import { HOST_VOICE_MODEL_CODECS } from "./host-voice-model-v1";
@@ -172,6 +175,7 @@ import { PROVIDER_ACCOUNT_POOL_STRATEGY_CODECS } from "./provider-account-pool-s
 import { PROVIDER_ACCOUNT_POOL_CODECS } from "./provider-account-pool-v1";
 import { PROVIDER_ACCOUNT_RELAY_CODECS } from "./provider-account-relay-v1";
 import { PROVIDER_ACCOUNT_RELAY_V2_CODECS } from "./provider-account-relay-v2";
+import { PROVIDER_ACCOUNT_SPEEDS_CODECS } from "./provider-account-speeds-v1";
 import { PROVIDER_ACCOUNTS_CODECS } from "./provider-accounts-v1";
 import { PROVIDER_DEFAULT_CODECS } from "./provider-default-v1";
 import { PROVIDER_DETECTION_CODECS } from "./provider-detection-v1";
@@ -202,6 +206,7 @@ import { ROUTINE_CALENDAR_WORKFLOWS_CODECS } from "./routine-calendar-workflows-
 import { ROUTINE_CARDS_CODECS } from "./routine-cards-v1";
 import { ROUTINE_CHECK_SCRIPTS_CODECS } from "./routine-check-scripts-v1";
 import { ROUTINE_END_TIMES_CODECS } from "./routine-end-times-v1";
+import { ROUTINE_FAILURE_HOLDS_CODECS } from "./routine-failure-holds-v1";
 import { ROUTINE_FLOW_STOP_CODECS } from "./routine-flow-stop-v1";
 import { ROUTINE_FLOWS_CODECS } from "./routine-flows-v1";
 import { ROUTINE_MODELS_CODECS } from "./routine-models-v1";
@@ -230,6 +235,7 @@ import { SPREADSHEET_CELLS_CODECS } from "./spreadsheet-cells-v1";
 import { STORAGE_CHANNEL_CODECS } from "./storage-channel-v1";
 import { STORAGE_DISK_CODECS } from "./storage-disk-v1";
 import { STORAGE_USER_FILES_CODECS } from "./storage-user-files-v1";
+import { STUDIO_APPS_CODEC, STUDIO_APPS_ROUTE } from "./studio-apps-v1";
 import { STUDIO_HISTORY_CODEC, STUDIO_HISTORY_ROUTE } from "./studio-history-v1";
 import { STUDIO_SHARE_CODEC, STUDIO_SHARE_ROUTE } from "./studio-share-v1";
 import { T3_CODE_CODECS } from "./t3-code-v1";
@@ -309,6 +315,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...ACP_REGISTRY_CODECS,
   ...HOST_ADMIN_CODECS,
   ...HOST_UPDATE_CODECS,
+  ...HOST_UPDATE_STATUS_V2_CODECS,
   ...HOST_UPDATE_EARLY_ACCESS_CODECS,
   ...HOST_TIMEZONE_CODECS,
   ...HOST_VOICE_MODEL_CODECS,
@@ -367,6 +374,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...WORKSPACE_DIRECTORY_CODECS,
   [STUDIO_HISTORY_ROUTE, STUDIO_HISTORY_CODEC],
   [STUDIO_SHARE_ROUTE, STUDIO_SHARE_CODEC],
+  [STUDIO_APPS_ROUTE, STUDIO_APPS_CODEC],
   ...WORKSPACE_PATH_FIND_CODECS,
   ...SPREADSHEET_CELLS_CODECS,
   ...AGENT_HOST_SETTINGS_CODECS,
@@ -409,6 +417,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...CREDITS_HOLD_OWN_CODECS,
   ...PROVIDER_ENVIRONMENT_CODECS,
   ...PROVIDER_ACCOUNT_MODELS_CODECS,
+  ...PROVIDER_ACCOUNT_SPEEDS_CODECS,
   ...PROVIDER_ACCOUNT_POOL_CODECS,
   ...PROVIDER_ACCOUNT_POOL_STRATEGY_CODECS,
   ...PROVIDER_ACCOUNT_KEYS_CODECS,
@@ -439,6 +448,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...ROUTINE_MODELS_CODECS,
   ...THREAD_MODELS_CODECS,
   ...ROUTINE_PAUSE_REASONS_CODECS,
+  ...ROUTINE_FAILURE_HOLDS_CODECS,
   ...ROUTINE_RESULTS_CODECS,
   ...WEBHOOK_TESTS_CODECS,
   ...WEBHOOK_DOMAIN_CODECS,
@@ -485,6 +495,8 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...NOTIFICATION_RULES_CODECS,
   ...SIDEBAR_PINS_CODECS,
   ...AGENT_PLAN_CARD_CODECS,
+  ...AGENT_AUTO_CONTINUE_CODECS,
+  ...AGENT_COMPACTION_SIZE_CODECS,
   ...AGENT_EMAIL_SEND_CODECS,
   ...AGENT_BUILTIN_MEMORY_CODECS,
   ...AGENT_MEMORY_SOURCE_CODECS,

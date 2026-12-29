@@ -1,14 +1,13 @@
-import { AppLogo, type AppLogoVariant } from "@openbot/brand";
+import type { AppLogoVariant } from "@openbot/brand";
 import type { UpdateStatus } from "@openbot/contracts/ipc";
 import { createSignal, Show } from "solid-js";
 import { Button } from "../../button";
 import { TriangleAlert } from "../../icons";
 import { Progress } from "../../progress";
 import { useText } from "../../text";
+import { AccountBrand } from "../account/AccountBrand";
 import { restartReasonKeys } from "./restart-reasons";
 import { needsManualDownload, presentUpdateStatus } from "./update-status";
-
-const PRODUCT_NAME = "OpenBot";
 
 export interface UpdateRequiredScreenProps {
   status: UpdateStatus;
@@ -33,26 +32,25 @@ export function UpdateRequiredScreen(props: UpdateRequiredScreenProps) {
   const progress = () => (props.status.phase === "downloading" ? props.status.progress : null);
   const [actionError, setActionError] = createSignal<string | null>(null);
   const statusError = () =>
-    props.status.phase === "error" && props.status.message
+    (props.status.phase === "error" || needsManualDownload(props.status)) && props.status.message
       ? errorMessage(props.status.message, t("update.required.failed"))
       : null;
   const failure = () => actionError() ?? statusError();
   async function update(): Promise<void> {
     setActionError(null);
+    const installing = !needsManualDownload(props.status);
     try {
       await props.onUpdate();
     } catch (cause) {
-      if (!needsManualDownload(props.status)) setActionError(errorMessage(cause, t("update.required.failed")));
+      if (installing && needsManualDownload(props.status)) return;
+      setActionError(errorMessage(cause, t("update.required.failed")));
     }
   }
 
   return (
     <main class="account-login-screen">
       <div class="account-login-shell">
-        <header class="account-login-brand-lockup">
-          <AppLogo variant={props.logoVariant} animation="blink" interactive class="account-login-logo" />
-          <span class="account-login-wordmark">{PRODUCT_NAME}</span>
-        </header>
+        <AccountBrand variant={props.logoVariant} />
         <section
           class="account-login update-required"
           aria-labelledby="update-required-title"
@@ -83,7 +81,7 @@ export function UpdateRequiredScreen(props: UpdateRequiredScreenProps) {
                   variant="default"
                   type="button"
                   class="account-login-primary"
-                  onClick={props.onOpenDownloadPage}
+                  onClick={() => (needsManualDownload(props.status) ? void update() : props.onOpenDownloadPage())}
                 >
                   {t("update.required.download")}
                 </Button>

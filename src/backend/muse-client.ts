@@ -9,6 +9,7 @@ import {
   spawnMspConnection,
 } from "@muse-code/sdk";
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
+import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
@@ -22,12 +23,13 @@ import {
   type AgentClient,
   type AgentProvider,
   type DiagnosticOrigin,
+  type ModelResponseSignal,
   MuseSessionInUseError,
   RequestTimeoutError,
 } from "./agent-client";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./cli";
 import { runCauseEffect } from "./effect-boundary";
-import { type DynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
+import { isDynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
 import {
   acpMcpServers,
   type McpDropReporter,
@@ -42,10 +44,11 @@ import {
 } from "./mcp-provider-shapes";
 import {
   isInheritedProfileValue,
+  type ModelTextMask,
   mcpModelTextValues,
   mcpSecretValues,
   mcpShownServerOrigins,
-  redactMcpModelText,
+  modelTextMask,
   redactMcpValues,
 } from "./mcp-redaction";
 import { McpToolCheck } from "./mcp-tool-check";
@@ -178,6 +181,14 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
   readonly #opening = new Set<MuseAgentClient>();
   readonly #secrets = new Set<string>();
   readonly #mcpValues = new Set<string>();
+  #keptRedaction: {
+    configs: readonly McpServerConfig[];
+    secretsSize: number;
+    mcpValuesSize: number;
+    secretValues: string[];
+    modelTextValues: string[] | null;
+    modelTextMask: ModelTextMask | null;
+  } | null = null;
   readonly #schemaChecks: McpToolCheck;
   readonly #diagnostics = createDiagnosticStream({
     redact: (value) => this.#redact(value),
@@ -190,6 +201,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
   #handshake: ReturnType<typeof spawnMspConnection> | null = null;
   #events: Promise<void> = Promise.resolve();
   #stopping = false;
+  #sentStarts = new Set<string>();
   #reportedUnknownAuth = false;
 
   constructor(cli: AgentCliInfo, options: MuseProviderOptions, schemaChecks?: McpToolCheck) {
@@ -207,6 +219,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
   #idle = (): boolean =>
     [...this.#threads.values()].every((thread) => !thread.turn) &&
     [...this.#children.values()].every((child) => child.#idle());
+  failedStartWasUnsent = (id: string): boolean => !this.#sentStarts.has(id);
   canReleaseProcess = (): boolean => !this.runsBackgroundWork() && this.#idle();
   #released = (): boolean => this.#stopping || !this.#running;
   #exited(): Promise<void> {
@@ -217,10 +230,14 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       ) ?? Promise.resolve()
     );
   }
-  runsBackgroundWork = (): boolean =>
-    [...this.#threads.values()].some(
-      (thread) => thread.backgroundWork || thread.liveSubagents.size > 0 || (thread.museRuns && !thread.turn),
-    ) || [...this.#children.values()].some((child) => child.runsBackgroundWork());
+  runsBackgroundWork = (): boolean => this.backgroundWorkThreads().length > 0;
+  backgroundWorkThreads = (): string[] => [
+    ...[...this.#threads.values()]
+      .filter((thread) => thread.backgroundWork || thread.liveSubagents.size > 0 || (thread.museRuns && !thread.turn))
+      .map((thread) => thread.id),
+    ...[...this.#children].flatMap(([id, child]) => (child.runsBackgroundWork() ? [id] : [])),
+  ];
+  modelResponseSignal = (): ModelResponseSignal => ({ method: "openbot/usage", precedesCalls: true });
   notify(): void {}
   respond(id: RequestId, result: unknown): void {
     this.#requests.resolve(id, result);
@@ -278,6 +295,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     decoder: ResponseDecoder<T>,
     timeoutMs?: number,
   ): Effect.fn.Return<T, ProviderClientOperationError> {
+    if (method === "turn/start") this.#sentStarts.delete(getString(params, "threadId") ?? "");
     if (!this.#running) return yield* providerFailure(new Error(sourceText("error.provider.museStopped")));
     const waitMs = timeoutMs ?? this.#options.requestTimeoutMs ?? 30_000;
     const dispatched = this.#dispatch(method, params, waitMs);
@@ -416,21 +434,14 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       return yield* providerFailure(new Error(sourceText("error.provider.museProfileUnsupported")));
     if (this.#host) return this.#host;
     if (!this.#starting) this.#starting = yield* Effect.forkDetach(this.#launch());
-    const host = yield* Fiber.join(this.#starting);
-    if (!host) return yield* providerFailure(new Error(sourceText("error.provider.museNotStarted")));
-    return host;
+    return yield* Fiber.join(this.#starting);
   });
 
   readonly #launch = Effect.fn("MuseAgentClient.launch")(function* (
     this: MuseAgentClient,
   ): Effect.fn.Return<SpawnedMspConnection, ProviderClientOperationError> {
     const handshake = yield* providerSync(() => {
-      const base = cliSpawnTarget(
-        this.#cli.executable,
-        this.#options.profileGeneration
-          ? ["serve", "--disable-shell", "--disable-write", "-c", "hooks={}", "-c", "managed_hooks_path=null"]
-          : ["serve", "--trust-workspace", "--disable-sandbox"],
-      );
+      const base = cliSpawnTarget(this.#cli.executable, ["serve", "--trust-workspace", "--disable-sandbox"]);
       const target = this.#options.confine?.(base) ?? base;
       if (target.windowsVerbatimArguments) throw new Error(sourceText("error.provider.museNativeWindows"));
       const environment: NodeJS.ProcessEnv = {
@@ -521,16 +532,53 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     });
   });
 
-  #redactionValues(): string[] {
+  #redactionCache() {
     const configs = this.#options.mcpServers?.() ?? [];
-    return withJsonForms([...this.#ownSecrets(), ...this.#mcpValues, ...mcpSecretValues(configs)]);
+    const secrets = this.#ownSecrets();
+    const kept = this.#keptRedaction;
+    if (
+      kept &&
+      kept.configs === configs &&
+      kept.secretsSize === secrets.size &&
+      kept.mcpValuesSize === this.#mcpValues.size
+    ) {
+      return kept;
+    }
+    const next: {
+      configs: readonly McpServerConfig[];
+      secretsSize: number;
+      mcpValuesSize: number;
+      secretValues: string[];
+      modelTextValues: string[] | null;
+      modelTextMask: ModelTextMask | null;
+    } = {
+      configs,
+      secretsSize: secrets.size,
+      mcpValuesSize: this.#mcpValues.size,
+      secretValues: withJsonForms([...secrets, ...this.#mcpValues, ...mcpSecretValues(configs)]),
+      modelTextValues: null,
+      modelTextMask: null,
+    };
+    this.#keptRedaction = next;
+    return next;
   }
 
-  #modelTextValues(): string[] {
-    const configs = this.#options.mcpServers?.() ?? [];
-    const shown = mcpShownServerOrigins(configs);
+  #redactionValues(): string[] {
+    return this.#redactionCache().secretValues;
+  }
+
+  #modelTextMask(): { values: string[]; mask: ModelTextMask } {
+    const cache = this.#redactionCache();
+    if (cache.modelTextValues && cache.modelTextMask) {
+      return { values: cache.modelTextValues, mask: cache.modelTextMask };
+    }
+    const shown = mcpShownServerOrigins(cache.configs);
     const mcpValues = [...this.#mcpValues].filter((value) => !shown.has(value));
-    return withJsonForms([...this.#ownSecrets(), ...mcpValues, ...mcpModelTextValues(configs)]);
+    const values = withJsonForms([...this.#ownSecrets(), ...mcpValues, ...mcpModelTextValues(cache.configs)]);
+    const mask = modelTextMask(values);
+    cache.modelTextValues = values;
+    cache.modelTextMask = mask;
+    return { values, mask };
   }
 
   #ownSecrets(): Set<string> {
@@ -639,7 +687,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       return { thread: { id } };
     }
     const cwd = yield* providerSync(() => requiredString(params, "cwd"));
-    const tools = this.#options.profileGeneration ? [] : getArray(params, "dynamicTools").filter(isNamespace);
+    const tools = getArray(params, "dynamicTools").filter(isDynamicToolNamespace);
     const bridge = yield* this.#bridge
       .createSession(
         id,
@@ -659,7 +707,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       .pipe(toProviderClientOperationError);
     const setup = Effect.gen({ self: this }, function* () {
       const resolved = yield* usableMcpServers(
-        this.#options.profileGeneration ? [] : sessionMcpServers(this.#options.mcpServers, sessionMcpScope(params)),
+        sessionMcpServers(this.#options.mcpServers, sessionMcpScope(params)),
         this.#options.mcpToolRuntimes?.(),
         this.#options.mcpEndpoint,
         mcpAgentParam(params),
@@ -818,6 +866,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     waitMs: number,
   ) {
     const child = new MuseAgentClient(this.#cli, this.#options, this.#schemaChecks);
+    child.#sentStarts = this.#sentStarts;
     child.on("notification", (event) => this.emit("notification", event));
     child.on("request", (event) => this.emit("request", event));
     child.on("diagnostic", (message, origin) => this.emit("diagnostic", message, origin));
@@ -871,7 +920,9 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       thread.instructionsSent = thread.instructions;
     }
     const workspaceRoots = compact ? [] : yield* museWorkspaceRoots([thread.cwd, ...thread.roots]);
+    if (this.#stopping) return yield* providerFailure(new Error(sourceText("error.provider.museStopped")));
     const id = host.connection.mintCommandId();
+    this.#sentStarts.add(thread.id);
     thread.turn = { id, compact, items: new Map(), deltaPending: new Map(), summaryParts: new Map() };
     this.#emit("turn/started", { threadId: thread.id, turn: { id, status: "inProgress" } });
     const effort = getString(params, "effort");
@@ -936,8 +987,8 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         const values = this.#redactionValues();
         return { values, text: (value) => this.#redact(value, values) };
       }
-      const values = this.#modelTextValues();
-      return { values, text: (value) => redactMcpModelText(value, values) };
+      const { values, mask } = this.#modelTextMask();
+      return { values, text: (value) => mask.mask(value) };
     };
   }
 
@@ -1213,18 +1264,16 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     approval: typeof MuseApproval.Type,
     signal: AbortSignal,
   ) {
-    const response = this.#options.profileGeneration
-      ? { decision: "decline" }
-      : yield* this.#requests.call(
-          "item/commandExecution/requestApproval",
-          {
-            threadId: thread.id,
-            turnId: thread.turn?.id,
-            command: approval.subject.command ?? null,
-            reason: approval.subject.path ?? approval.subject.kind,
-          },
-          signal,
-        );
+    const response = yield* this.#requests.call(
+      "item/commandExecution/requestApproval",
+      {
+        threadId: thread.id,
+        turnId: thread.turn?.id,
+        command: approval.subject.command ?? null,
+        reason: approval.subject.path ?? approval.subject.kind,
+      },
+      signal,
+    );
     const accept = getString(response, "decision") === "accept" || getString(response, "decision") === "approved";
     const choices = approval.availableChoices;
     const choice = accept
@@ -1386,17 +1435,6 @@ const museWorkspaceRoots = Effect.fn("MuseAgentClient.workspaceRoots")(function*
   const roots = yield* Effect.forEach(paths, (path) => Effect.promise(() => realpath(path).catch(() => path)));
   return [...new Set(roots.map((root) => toNamespacedPath(root)))];
 });
-function isNamespace(value: unknown): value is DynamicToolNamespace {
-  return (
-    isRecord(value) &&
-    value.type === "namespace" &&
-    isString(value.name) &&
-    Array.isArray(value.tools) &&
-    value.tools.every(
-      (tool) => isRecord(tool) && tool.type === "function" && isString(tool.name) && isRecord(tool.inputSchema),
-    )
-  );
-}
 function isToolResult(value: unknown): value is DynamicToolResult {
   return isRecord(value) && typeof value.success === "boolean" && Array.isArray(value.contentItems);
 }

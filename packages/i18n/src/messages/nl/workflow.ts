@@ -69,6 +69,7 @@ export const messages = {
   "workflow.node.stop": "Stoppen",
   "workflow.node.retry": "Opnieuw",
   "workflow.node.failed": "Mislukt",
+  "workflow.node.failedAttempt": "Mislukt · poging {attempt}",
   "workflow.node.runTime": "{seconds} s",
   "workflow.node.name": "Stapnaam",
   "workflow.node.stepsDone": { one: "{count} stap klaar", other: "{count} stappen klaar" },
@@ -526,6 +527,8 @@ export const messages = {
   "workflow.canvas.label": "Workflowcanvas: {name}",
   "workflow.canvas.untitled": "Naamloze workflow",
   "workflow.canvas.opening": "Workflow openen…",
+  "workflow.canvas.failed.title": "Deze workflow kon niet worden geopend",
+  "workflow.canvas.failed.open": "{name} openen",
   "workflow.canvas.updating": "Bijwerken…",
   "workflow.canvas.copyOf": "{name} kopie",
   "workflow.canvas.step": "Stap",
@@ -671,6 +674,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "Annuleren",
   "workflow.runs.stopRun": "{item} stoppen",
   "workflow.runs.retryRun": "{item} opnieuw proberen",
+  "workflow.runs.retriedAt": "Opnieuw · {time}",
   "workflow.runs.removeQueued": "{item} verwijderen",
   "workflow.runs.next": "Volgende",
   "workflow.runs.stopped": "Gestopt",
@@ -782,6 +786,8 @@ export const messages = {
   "workflow.builder.change.linked": "Verbonden",
   "workflow.page.failed": "OpenBot kan dit niet doen. Probeer het opnieuw.",
   "workflow.page.needsNewerApp":
-    "Deze workflow heeft stappen uit een nieuwere OpenBot. Werk OpenBot bij om hem te wijzigen.",
+    "Deze workflow heeft stappen uit een nieuwere OpenBot. Werk de OpenBot-app op deze computer bij om hem te wijzigen.",
+  "workflow.page.needsReload":
+    "Deze workflow heeft stappen uit een nieuwere OpenBot. Laad deze pagina opnieuw om hem te wijzigen.",
   "workflow.page.manageOnly": "Om deze workflow te wijzigen, heb je “Kan beheren” nodig voor elk van de agents ervan.",
 } as const satisfies PartialTranslation<typeof source>;

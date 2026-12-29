@@ -66,6 +66,7 @@ export const messages = {
   "workflow.node.stop": "Hentikan",
   "workflow.node.retry": "Coba lagi",
   "workflow.node.failed": "Gagal",
+  "workflow.node.failedAttempt": "Gagal · percobaan {attempt}",
   "workflow.node.runTime": "{seconds} dtk",
   "workflow.node.name": "Nama langkah",
   "workflow.node.stepsDone": { other: "{count} langkah selesai" },
@@ -521,6 +522,8 @@ export const messages = {
   "workflow.canvas.label": "Kanvas alur kerja: {name}",
   "workflow.canvas.untitled": "Alur kerja tanpa judul",
   "workflow.canvas.opening": "Membuka alur kerja…",
+  "workflow.canvas.failed.title": "Alur kerja ini tidak dapat dibuka",
+  "workflow.canvas.failed.open": "Buka {name}",
   "workflow.canvas.updating": "Memperbarui…",
   "workflow.canvas.copyOf": "Salinan {name}",
   "workflow.canvas.step": "Langkah",
@@ -666,6 +669,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "Batal",
   "workflow.runs.stopRun": "Hentikan {item}",
   "workflow.runs.retryRun": "Coba lagi {item}",
+  "workflow.runs.retriedAt": "Dicoba lagi · {time}",
   "workflow.runs.removeQueued": "Hapus {item}",
   "workflow.runs.next": "Berikutnya",
   "workflow.runs.stopped": "Dihentikan",
@@ -778,7 +782,9 @@ export const messages = {
   "workflow.builder.change.linked": "Terhubung",
   "workflow.page.failed": "OpenBot gagal melakukan tindakan ini. Coba lagi.",
   "workflow.page.needsNewerApp":
-    "Alur kerja ini berisi langkah dari versi OpenBot yang lebih baru. Perbarui OpenBot untuk mengubahnya.",
+    "Alur kerja ini berisi langkah dari versi OpenBot yang lebih baru. Perbarui aplikasi OpenBot di komputer ini untuk mengubahnya.",
+  "workflow.page.needsReload":
+    "Alur kerja ini berisi langkah dari versi OpenBot yang lebih baru. Muat ulang halaman ini untuk mengubahnya.",
   "workflow.page.manageOnly":
     "Untuk mengubah alur kerja ini, Anda memerlukan izin “Dapat mengelola” untuk setiap agennya.",
 } as const satisfies PartialTranslation<typeof source>;

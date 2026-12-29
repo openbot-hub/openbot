@@ -89,6 +89,7 @@ export const messages = {
   "workflow.node.stop": "إيقاف",
   "workflow.node.retry": "إعادة المحاولة",
   "workflow.node.failed": "فشل",
+  "workflow.node.failedAttempt": "فشل · المحاولة {attempt}",
   "workflow.node.runTime": "{seconds} s",
   "workflow.node.name": "اسم الخطوة",
   "workflow.node.stepsDone": {
@@ -595,6 +596,8 @@ export const messages = {
   "workflow.canvas.label": "لوحة سير العمل: {name}",
   "workflow.canvas.untitled": "سير عمل بلا عنوان",
   "workflow.canvas.opening": "جارٍ فتح سير العمل…",
+  "workflow.canvas.failed.title": "تعذّر فتح سير العمل هذا",
+  "workflow.canvas.failed.open": "فتح {name}",
   "workflow.canvas.updating": "جارٍ التحديث…",
   "workflow.canvas.copyOf": "نسخة من {name}",
   "workflow.canvas.step": "خطوة",
@@ -751,6 +754,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "إلغاء",
   "workflow.runs.stopRun": "إيقاف {item}",
   "workflow.runs.retryRun": "إعادة محاولة {item}",
+  "workflow.runs.retriedAt": "أُعيدت المحاولة · {time}",
   "workflow.runs.removeQueued": "إزالة {item}",
   "workflow.runs.next": "التالي",
   "workflow.runs.stopped": "متوقف",
@@ -866,6 +870,8 @@ export const messages = {
   "workflow.builder.change.removed": "تمت الإزالة",
   "workflow.builder.change.linked": "تم الربط",
   "workflow.page.failed": "تعذّر على OpenBot تنفيذ هذا. حاول مرة أخرى.",
-  "workflow.page.needsNewerApp": "يحتوي سير العمل هذا على خطوات من إصدار أحدث من OpenBot. حدّث OpenBot لتغييره.",
+  "workflow.page.needsNewerApp":
+    "يحتوي سير العمل هذا على خطوات من إصدار أحدث من OpenBot. حدّث تطبيق OpenBot على هذا الحاسوب لتغييره.",
+  "workflow.page.needsReload": "يحتوي سير العمل هذا على خطوات من إصدار أحدث من OpenBot. أعد تحميل هذه الصفحة لتغييره.",
   "workflow.page.manageOnly": "لتغيير سير العمل هذا، تحتاج إلى إذن «يمكنه الإدارة» على كل وكيل فيه.",
 } as const satisfies PartialTranslation<typeof source>;

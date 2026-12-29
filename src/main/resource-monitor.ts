@@ -94,9 +94,10 @@ export interface ResourceMonitorOptions {
   trace: TraceFile;
   statementTimings: StatementTimings;
   tabProcessIds: () => number[];
-  appWindowContents?: () => readonly WebContents[];
+  appWindowContents: () => readonly WebContents[];
   turnRunning: () => boolean;
-  localServerProcessIds?: () => ReadonlySet<number>;
+  computerIdleSeconds: () => number;
+  localServerProcessIds: () => ReadonlySet<number>;
   appPath: string;
 }
 
@@ -200,9 +201,9 @@ export class ResourceMonitor implements AnalyticsResourceSource {
 
   start(
     onDayClosed: () => void,
-    onStallProfile: (profile: MainLoopStallProfile) => void = () => {},
-    onRendererProfile: (profile: RendererStallProfile) => void = () => {},
-    onWindowGone: (gone: WindowGone) => void = () => {},
+    onStallProfile: (profile: MainLoopStallProfile) => void,
+    onRendererProfile: (profile: RendererStallProfile) => void,
+    onWindowGone: (gone: WindowGone) => void,
   ): void {
     if (this.#closed || this.#timer) return;
     this.#onStallProfile = onStallProfile;
@@ -231,10 +232,10 @@ export class ResourceMonitor implements AnalyticsResourceSource {
 
   observeRendererTiming(
     report: { longTasks: number; inputs: number; inputDelaysMs: readonly number[] },
-    source?: RendererTimingSource,
+    source: RendererTimingSource,
   ): void {
     if (this.#closed) return;
-    if (source) this.#profileRenderer(source, report.longTasks);
+    this.#profileRenderer(source, report.longTasks);
     const pending = this.#rendererTiming;
     pending.longTasks = Math.min(MAX_PENDING_RENDERER_COUNT, pending.longTasks + report.longTasks);
     const kept = report.inputDelaysMs.slice(0, Math.max(0, MAX_PENDING_INPUT_DELAYS - pending.inputDelaysMs.length));
@@ -355,10 +356,16 @@ export class ResourceMonitor implements AnalyticsResourceSource {
     if (!this.#closed && this.#loop.enable()) this.#loop.reset();
   };
 
-  #restLoop(): void {
-    if (this.#profiler.running) return;
-    if (this.#options.server || this.#options.turnRunning() || BrowserWindow.getFocusedWindow() !== null) return;
-    this.#loop.disable();
+  #measureLoopInUse(): void {
+    if (this.#profiler.running || this.#options.server || this.#options.turnRunning()) return;
+    if (this.#windowInUse()) this.#measureLoop();
+    else this.#loop.disable();
+  }
+
+  #windowInUse(): boolean {
+    return (
+      BrowserWindow.getFocusedWindow() !== null && this.#options.computerIdleSeconds() * 1_000 < SAMPLE_INTERVAL_MS
+    );
   }
 
   #startLoopWindow(): void {
@@ -367,7 +374,7 @@ export class ResourceMonitor implements AnalyticsResourceSource {
   }
 
   readonly #rendererGone = (_event: Event, contents: WebContents, details: RenderProcessGoneDetails) =>
-    this.#recordGone("renderer", details.reason, null, this.#options.appWindowContents?.().includes(contents) ?? false);
+    this.#recordGone("renderer", details.reason, null, this.#options.appWindowContents().includes(contents));
   readonly #childGone = (_event: Event, details: Details) => {
     if (details.type === "Utility" && details.reason === "killed") return;
     this.#recordGone("child", details.reason, childType(details));
@@ -531,7 +538,7 @@ export class ResourceMonitor implements AnalyticsResourceSource {
           excludedPids,
           registry: new Map<number, ResourceProvider>([
             ...providerProcessIds(),
-            ...[...(this.#options.localServerProcessIds?.() ?? [])].map((pid) => [pid, "local_server"] as const),
+            ...[...this.#options.localServerProcessIds()].map((pid) => [pid, "local_server"] as const),
           ]),
           previousCpuSeconds: this.#previousCpuSeconds,
           elapsedSeconds,
@@ -546,9 +553,7 @@ export class ResourceMonitor implements AnalyticsResourceSource {
 
     for (const [group, value] of rss) recordValue(day, METRIC.rss(group), value);
     for (const [group, value] of privateMemory) recordValue(day, METRIC.privateMemory(group), value);
-    const windowMemory = this.#options.appWindowContents
-      ? yield* measureWindowMemory(this.#options.appWindowContents(), tabPids)
-      : null;
+    const windowMemory = yield* measureWindowMemory(this.#options.appWindowContents(), tabPids);
     if (windowMemory) {
       recordValue(day, METRIC.windowJsHeap, windowMemory.jsHeapUsedMb);
       recordValue(day, METRIC.windowJsHeapTotal, windowMemory.jsHeapTotalMb);
@@ -577,7 +582,7 @@ export class ResourceMonitor implements AnalyticsResourceSource {
         : null;
     const turnInLoopWindow = this.#turnInLoopWindow;
     this.#loop.reset();
-    this.#restLoop();
+    this.#measureLoopInUse();
     this.#startLoopWindow();
     if (mainLoopMs) {
       if (mainLoopMs.max > (day.peaks[METRIC.mainLoop] ?? 0)) {
