@@ -1193,6 +1193,13 @@ export const messages = {
   "marketplace.plugin.futu.prompt.quote": "腾讯 (00700) 的最新报价和当日波动区间是多少？",
   "marketplace.plugin.futu.prompt.positions": "总结一下我当前的持仓及其盈亏。",
   "marketplace.plugin.futu.prompt.watchlist": "比较我自选股中各只股票近 30 天的表现。",
+  "marketplace.plugin.geomacro.tagline": "地缘政治、宏观/外汇与关键矿产的故障关闭风险门控",
+  "marketplace.plugin.geomacro.description":
+    "GeoMacro 让 AI 智能体能够针对 100 多个国家运行可审计的故障关闭风险检查，覆盖地缘政治、宏观/外汇与关键矿产。免费发现与 Ed25519 签名验证工具无需账号或密钥；付费查询通过 x402 USDC 按次结算（$0.05 Focused、$0.15 Standard、$0.25 Complex；证据不足时 $0）。所有响应均为建议性质（execution_authorized=false）。",
+  "marketplace.plugin.geomacro.app": "支持 Ed25519 签名与 x402 支付的 15 工具远程 MCP 风险门控服务器。",
+  "marketplace.plugin.geomacro.prompt.catalog": "运行 catalog_discovery 并显示当前可用的 GeoMacro 风险检查。",
+  "marketplace.plugin.geomacro.prompt.country": "在跨境支付前检查印度（IND）的地缘政治与宏观/外汇风险敞口。",
+  "marketplace.plugin.geomacro.prompt.verify": "使用 verify_risk_object 验证此 GeoMacro 风险对象的 Ed25519 签名。",
   "marketplace.plugin.gitbook.tagline": "文档空间",
   "marketplace.plugin.gitbook.description":
     "GitBook 让助手可以在已登录的 GitBook 组织的文档空间中搜索和阅读页面。每位用户通过浏览器登录自己的 GitBook 账户。",

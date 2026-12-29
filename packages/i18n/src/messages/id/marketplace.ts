@@ -1435,6 +1435,17 @@ export const messages = {
   "marketplace.plugin.futu.prompt.quote": "Berapa harga terbaru dan rentang harian Tencent (00700)?",
   "marketplace.plugin.futu.prompt.positions": "Rangkum posisi saya saat ini beserta untung dan ruginya.",
   "marketplace.plugin.futu.prompt.watchlist": "Bandingkan kinerja 30 hari saham-saham di daftar pantauan saya.",
+  "marketplace.plugin.geomacro.tagline": "Gerbang risiko fail-closed geopolitik, makro/FX, dan mineral kritis",
+  "marketplace.plugin.geomacro.description":
+    "GeoMacro memungkinkan agen AI menjalankan pemeriksaan risiko fail-closed yang dapat diaudit di 100+ negara untuk Geopolitik, Makro/FX, dan Mineral Kritis. Alat penemuan dan verifikasi tanda tangan Ed25519 gratis tanpa akun atau kunci; kueri berbayar diselesaikan per panggilan via x402 USDC ($0.05 Focused, $0.15 Standard, $0.25 Complex; $0 jika bukti kurang). Setiap respons bersifat penasihat (execution_authorized=false).",
+  "marketplace.plugin.geomacro.app":
+    "Server MCP jarak jauh dengan 15 alat untuk gerbang risiko fail-closed bertanda tangan Ed25519 dan pembayaran x402.",
+  "marketplace.plugin.geomacro.prompt.catalog":
+    "Jalankan catalog_discovery dan tampilkan pemeriksaan risiko GeoMacro yang tersedia saat ini.",
+  "marketplace.plugin.geomacro.prompt.country":
+    "Periksa eksposur risiko geopolitik dan makro/FX untuk India (IND) sebelum pembayaran lintas batas.",
+  "marketplace.plugin.geomacro.prompt.verify":
+    "Verifikasi tanda tangan Ed25519 dari objek risiko GeoMacro ini menggunakan verify_risk_object.",
   "marketplace.plugin.gitbook.tagline": "Ruang dokumentasi",
   "marketplace.plugin.gitbook.description":
     "GitBook memungkinkan agen menelusuri dan membaca halaman di ruang dokumentasi organisasi GitBook yang sedang digunakan. Setiap pengguna masuk ke akun GitBook sendiri melalui browser.",

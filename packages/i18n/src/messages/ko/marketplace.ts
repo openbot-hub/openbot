@@ -1277,6 +1277,16 @@ export const messages = {
   "marketplace.plugin.futu.prompt.quote": "Tencent(00700)의 최신 시세와 당일 고가·저가 범위는 어때?",
   "marketplace.plugin.futu.prompt.positions": "내 현재 포지션과 손익을 요약해 줘.",
   "marketplace.plugin.futu.prompt.watchlist": "관심 종목 목록에 있는 주식의 30일 성과를 비교해 줘.",
+  "marketplace.plugin.geomacro.tagline": "지정학, 거시/FX 및 핵심 광물 fail-closed 리스크 게이트",
+  "marketplace.plugin.geomacro.description":
+    "GeoMacro는 100개 이상의 국가에서 지정학, 거시/FX, 핵심 광물 리스크를 AI 에이전트가 감사 가능하게 점검하도록 지원합니다. 무료 탐색 및 Ed25519 서명 검증 도구는 계정이나 키가 필요 없으며, 유료 쿼리는 x402 USDC로 건당 결제됩니다 ($0.05 Focused, $0.15 Standard, $0.25 Complex, 근거 부족 시 $0). 모든 응답은 자문용입니다 (execution_authorized=false).",
+  "marketplace.plugin.geomacro.app": "Ed25519 서명 및 x402 결제를 지원하는 15개 도구 원격 MCP 리스크 게이트 서버.",
+  "marketplace.plugin.geomacro.prompt.catalog":
+    "catalog_discovery를 실행하고 현재 사용 가능한 GeoMacro 리스크 점검을 보여주세요.",
+  "marketplace.plugin.geomacro.prompt.country":
+    "해외 결제 전에 인도(IND)의 지정학 및 거시/FX 리스크 노출을 확인하세요.",
+  "marketplace.plugin.geomacro.prompt.verify":
+    "verify_risk_object로 이 GeoMacro 리스크 객체의 Ed25519 서명을 검증하세요.",
   "marketplace.plugin.gitbook.tagline": "문서 스페이스",
   "marketplace.plugin.gitbook.description":
     "GitBook을 사용하면 에이전트가 로그인한 GitBook 조직의 문서 스페이스에서 페이지를 검색하고 읽을 수 있어요. 사용자는 각자 브라우저에서 자신의 GitBook 계정으로 로그인해요.",

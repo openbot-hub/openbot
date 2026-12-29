@@ -1493,6 +1493,17 @@ export const messages = {
     "Quelles sont la dernière cotation et la fourchette du jour de Tencent (00700) ?",
   "marketplace.plugin.futu.prompt.positions": "Résumez mes positions actuelles et leurs gains et pertes.",
   "marketplace.plugin.futu.prompt.watchlist": "Comparez la performance sur 30 jours des actions de ma liste de suivi.",
+  "marketplace.plugin.geomacro.tagline": "Contrôle de risque fail-closed géopolitique, macro/FX et minéraux critiques",
+  "marketplace.plugin.geomacro.description":
+    "GeoMacro permet aux agents IA d'exécuter des contrôles de risque auditables et fail-closed sur plus de 100 pays en Géopolitique, Macro/FX et Minéraux Critiques. Les outils gratuits de découverte et de vérification Ed25519 ne nécessitent ni compte ni clé ; les requêtes payantes sont réglées via x402 USDC ($0.05 Focused, $0.15 Standard, $0.25 Complex ; $0 si preuves insuffisantes). Chaque réponse est consultative (execution_authorized=false).",
+  "marketplace.plugin.geomacro.app":
+    "Serveur MCP distant de 15 outils pour le contrôle de risque fail-closed avec signatures Ed25519 et paiements x402.",
+  "marketplace.plugin.geomacro.prompt.catalog":
+    "Exécute catalog_discovery et indique les vérifications GeoMacro disponibles actuellement.",
+  "marketplace.plugin.geomacro.prompt.country":
+    "Vérifie l'exposition géopolitique et macro/FX de l'Inde (IND) avant un paiement transfrontalier.",
+  "marketplace.plugin.geomacro.prompt.verify":
+    "Vérifie la signature Ed25519 de cet objet de risque GeoMacro avec verify_risk_object.",
   "marketplace.plugin.gitbook.tagline": "Espaces de documentation",
   "marketplace.plugin.gitbook.description":
     "GitBook permet aux agents de rechercher et de lire des pages dans les espaces de documentation de l’organisation GitBook connectée. Chaque utilisateur se connecte à son propre compte GitBook par le navigateur.",

@@ -1428,6 +1428,17 @@ export const messages = {
   "marketplace.plugin.futu.prompt.positions": "Resuma minhas posições atuais e o lucro e a perda de cada uma.",
   "marketplace.plugin.futu.prompt.watchlist":
     "Compare o desempenho em 30 dias das ações da minha lista de acompanhamento.",
+  "marketplace.plugin.geomacro.tagline": "Porta de risco fail-closed geopolítica, macro/FX e minerais críticos",
+  "marketplace.plugin.geomacro.description":
+    "GeoMacro permite que agentes de IA executem verificações de risco fail-closed auditáveis em mais de 100 países em Geopolítica, Macro/FX e Minerais Críticos. Ferramentas gratuitas de descoberta e verificação Ed25519 não exigem conta nem chave; consultas pagas são liquidadas via x402 USDC ($0.05 Focused, $0.15 Standard, $0.25 Complex; $0 sem evidência suficiente). Toda resposta é consultiva (execution_authorized=false).",
+  "marketplace.plugin.geomacro.app":
+    "Servidor MCP remoto com 15 ferramentas para porta de risco fail-closed com assinaturas Ed25519 e pagamentos x402.",
+  "marketplace.plugin.geomacro.prompt.catalog":
+    "Execute catalog_discovery e mostre quais verificações GeoMacro estão disponíveis agora.",
+  "marketplace.plugin.geomacro.prompt.country":
+    "Verifique a exposição geopolítica e macro/FX da Índia (IND) antes de um pagamento internacional.",
+  "marketplace.plugin.geomacro.prompt.verify":
+    "Verifique a assinatura Ed25519 deste objeto de risco GeoMacro usando verify_risk_object.",
   "marketplace.plugin.gitbook.tagline": "Espaços de documentação",
   "marketplace.plugin.gitbook.description":
     "O GitBook permite que agentes pesquisem e leiam páginas nos espaços de documentação da organização GitBook conectada. Cada usuário entra com a própria conta GitBook pelo navegador.",

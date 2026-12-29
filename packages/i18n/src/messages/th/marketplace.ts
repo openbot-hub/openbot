@@ -1258,6 +1258,17 @@ export const messages = {
   "marketplace.plugin.futu.prompt.quote": "ราคาล่าสุดและช่วงราคาของวันนี้ของ Tencent (00700) เป็นเท่าไร",
   "marketplace.plugin.futu.prompt.positions": "สรุปสถานะการถือครองปัจจุบันของฉันและกำไรขาดทุนของแต่ละรายการ",
   "marketplace.plugin.futu.prompt.watchlist": "เปรียบเทียบผลงาน 30 วันของหุ้นใน watchlist ของฉัน",
+  "marketplace.plugin.geomacro.tagline": "เกตความเสี่ยงแบบ fail-closed ด้านภูมิรัฐศาสตร์ มหภาค/FX และแร่สำคัญ",
+  "marketplace.plugin.geomacro.description":
+    "GeoMacro ช่วยให้เอเจนต์ AI ตรวจสอบความเสี่ยงแบบ fail-closed ที่ตรวจสอบได้ใน 100+ ประเทศ ด้านภูมิรัฐศาสตร์ มหภาค/FX และแร่สำคัญ เครื่องมือค้นหาและตรวจสอบลายเซ็น Ed25519 ฟรีโดยไม่ต้องมีบัญชีหรือคีย์ ส่วนคำถามแบบเสียค่าใช้จ่ายชำระผ่าน x402 USDC ($0.05 Focused, $0.15 Standard, $0.25 Complex; $0 หากหลักฐานไม่เพียงพอ) ทุกคำตอบเป็นเพียงคำแนะนำ (execution_authorized=false)",
+  "marketplace.plugin.geomacro.app":
+    "เซิร์ฟเวอร์ MCP ระยะไกล 15 เครื่องมือสำหรับเกตความเสี่ยง fail-closed พร้อมลายเซ็น Ed25519 และการชำระเงิน x402",
+  "marketplace.plugin.geomacro.prompt.catalog":
+    "เรียกใช้ catalog_discovery และแสดงรายการตรวจสอบความเสี่ยงของ GeoMacro ที่พร้อมใช้งานตอนนี้",
+  "marketplace.plugin.geomacro.prompt.country":
+    "ตรวจสอบความเสี่ยงด้านภูมิรัฐศาสตร์และมหภาค/FX ของอินเดีย (IND) ก่อนโอนเงินข้ามพรมแดน",
+  "marketplace.plugin.geomacro.prompt.verify":
+    "ตรวจสอบลายเซ็น Ed25519 ของออบเจกต์ความเสี่ยง GeoMacro นี้ด้วย verify_risk_object",
   "marketplace.plugin.gitbook.tagline": "พื้นที่เอกสาร",
   "marketplace.plugin.gitbook.description":
     "GitBook ให้เอเจนต์ค้นหาและอ่านหน้าในพื้นที่เอกสารขององค์กร GitBook ที่ลงชื่อเข้าใช้ ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี GitBook ของตัวเองผ่านเบราว์เซอร์",

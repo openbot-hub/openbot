@@ -1429,6 +1429,16 @@ export const messages = {
   "marketplace.plugin.futu.prompt.quote": "Tencent (00700) の最新の株価と、その日の値幅を教えてください。",
   "marketplace.plugin.futu.prompt.positions": "私の現在のポジションと、その損益をまとめてください。",
   "marketplace.plugin.futu.prompt.watchlist": "ウォッチリストにある銘柄の、過去 30 日間の値動きを比較してください。",
+  "marketplace.plugin.geomacro.tagline": "地政学・マクロ/FX・重要鉱物のフェイルクローズド・リスクゲート",
+  "marketplace.plugin.geomacro.description":
+    "GeoMacroは100か国以上の地政学、マクロ/FX、重要鉱物リスクをAIエージェントが監査可能に検証できるフェイルクローズド・ゲートです。発見およびEd25519署名検証ツールはアカウントやキー不要で無料です。有料クエリはx402 USDCで都度決済されます（$0.05 Focused、$0.15 Standard、$0.25 Complex、根拠不足時は$0）。すべて助言目的です（execution_authorized=false）。",
+  "marketplace.plugin.geomacro.app": "Ed25519署名とx402決済を備えた15ツールのリモートMCPリスクゲートサーバー。",
+  "marketplace.plugin.geomacro.prompt.catalog":
+    "catalog_discoveryを実行して利用可能なGeoMacroリスクチェックを表示してください。",
+  "marketplace.plugin.geomacro.prompt.country":
+    "クロスボーダー決済の前にインド（IND）の地政学およびマクロ/FXリスクを確認してください。",
+  "marketplace.plugin.geomacro.prompt.verify":
+    "verify_risk_objectを使ってこのGeoMacroリスクオブジェクトのEd25519署名を検証してください。",
   "marketplace.plugin.gitbook.tagline": "ドキュメントスペース",
   "marketplace.plugin.gitbook.description":
     "GitBook を使うと、エージェントはサインイン中の GitBook の組織にあるドキュメントスペースで、ページを検索して読み取れます。各ユーザーはブラウザーで自分の GitBook アカウントにサインインします。",

@@ -28,2595 +28,6 @@ export function createPluginAppConfig(app: MarketplacePluginApp): McpServerConfi
   };
 }
 
-const AAVE: MarketplacePluginDetail = {
-  id: "plugin-aave",
-  slug: "aave",
-  name: "Aave",
-  tagline: "Aave data and transactions",
-  description:
-    "Aave helps users explore live Aave V3 and V4 markets, review wallet positions and DAO governance, simulate lending actions, and prepare non-custodial transactions. Every transaction is returned unsigned: the plugin reads the markets and writes the call, and the wallet stays with the user.",
-  category: "data-analytics",
-  creatorName: "Avara",
-  iconUrl: "https://aave.com/images/icon-aave.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-stablecoin-yield", text: "Where can I earn the most on stablecoins across Aave right now?" },
-    { id: "prompt-usdc-rates", text: "Which pays more for USDC right now, Aave V3 or V4 on Ethereum?" },
-    {
-      id: "prompt-health-factor",
-      text: "What's the health factor of 0x0a42b2f3a0d54157dbd7cc346335a4f1909fc02c, and how far from liquidation?",
-    },
-  ],
-  apps: [
-    {
-      id: "app-aave-mcp",
-      name: "Aave",
-      description:
-        "Live V3 and V4 markets, wallet positions, DAO governance, and prepared transactions, over one MCP server.",
-      iconUrl: "https://aave.com/images/icon-aave.png",
-      server: { name: "aave", transport: "http", url: "https://mcp.aave.com/mcp" },
-    },
-  ],
-  websiteUrl: "https://aave.com",
-  privacyPolicyUrl: "https://aave.com/privacy",
-  termsUrl: "https://aave.com/terms",
-  skills: [],
-  installs: 0,
-  featured: true,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/aave",
-};
-
-const CANVA: MarketplacePluginDetail = {
-  id: "plugin-canva",
-  slug: "canva",
-  name: "Canva",
-  tagline: "Designs, assets and exports",
-  description:
-    "Canva lets users create and edit designs in words, search their own design library, upload and organize assets, export in the format a channel needs, and leave comments where the work is. Each user signs in to their own Canva account, and the agent can do what that account can do.",
-  category: "design",
-  creatorName: "Canva",
-  iconUrl: "https://static.canva.com/static/images/apple-touch-icon-180x180.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-recent-design", text: "Show me my most recently edited Canva design." },
-    { id: "prompt-social-resize", text: "Resize my launch poster for Instagram and export both as PNG." },
-    { id: "prompt-deck-from-notes", text: "Turn these release notes into a six-slide Canva presentation." },
-  ],
-  apps: [
-    {
-      id: "app-canva-mcp",
-      name: "Canva",
-      description:
-        "Design creation and editing, library search, asset and brand management, exports, and comments, over one MCP server.",
-      iconUrl: "https://static.canva.com/static/images/apple-touch-icon-180x180.png",
-      server: {
-        name: "canva",
-        transport: "http",
-        url: "https://mcp.canva.com/mcp",
-        auth: [{ id: "canva-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://www.canva.com",
-  privacyPolicyUrl: "https://www.canva.com/policies/privacy-policy/",
-  termsUrl: "https://www.canva.com/policies/terms-of-use/",
-  skills: [],
-  installs: 0,
-  featured: true,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/canva",
-};
-
-const LINEAR: MarketplacePluginDetail = {
-  id: "plugin-linear",
-  slug: "linear",
-  name: "Linear",
-  tagline: "Issues and project triage",
-  description:
-    "Linear lets agents list assigned issues, triage the backlog, update statuses, and draft new issues in the workspace the signed-in account belongs to. Each user signs in to their own Linear account through the browser.",
-  category: "coding",
-  creatorName: "Linear",
-  iconUrl: "https://linear.app/favicon.ico",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-my-week", text: "What is assigned to me this week?" },
-    { id: "prompt-backlog", text: "Triage the backlog: what is stale, blocked, or missing an owner?" },
-    { id: "prompt-new-issue", text: "File an issue for the crash in the sync queue with reproduction steps." },
-  ],
-  apps: [
-    {
-      id: "app-linear-mcp",
-      name: "Linear",
-      description:
-        "Issue search, triage, status updates, and issue creation, over Linear's MCP server with browser sign-in.",
-      iconUrl: "https://linear.app/favicon.ico",
-      server: {
-        name: "linear",
-        transport: "http",
-        url: "https://mcp.linear.app/mcp",
-        auth: [{ id: "linear-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://linear.app",
-  privacyPolicyUrl: "https://linear.app/privacy",
-  termsUrl: "https://linear.app/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/linear",
-};
-
-const NOTION: MarketplacePluginDetail = {
-  id: "plugin-notion",
-  slug: "notion",
-  name: "Notion",
-  tagline: "Docs and knowledge base",
-  description:
-    "Notion lets agents read and write pages, search the workspace, and keep meeting notes and specs where the team already works. Each user signs in to their own Notion account through the browser.",
-  category: "productivity",
-  creatorName: "Notion",
-  iconUrl: "https://www.notion.com/front-static/logo-ios.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-find-spec", text: "Find the current launch spec and summarize the open questions." },
-    { id: "prompt-meeting-notes", text: "Turn these bullets into a structured meeting note in my team space." },
-    { id: "prompt-update-doc", text: "Update the onboarding doc with the new release checklist." },
-  ],
-  apps: [
-    {
-      id: "app-notion-mcp",
-      name: "Notion",
-      description:
-        "Page search, reading, writing, and workspace navigation, over Notion's MCP server with browser sign-in.",
-      iconUrl: "https://www.notion.com/front-static/logo-ios.png",
-      server: {
-        name: "notion",
-        transport: "http",
-        url: "https://mcp.notion.com/mcp",
-        auth: [{ id: "notion-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://www.notion.so",
-  privacyPolicyUrl: "https://www.notion.so/privacy",
-  termsUrl: "https://www.notion.so/terms",
-  skills: [],
-  installs: 0,
-  featured: true,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/notion",
-};
-
-const OBSIDIAN: MarketplacePluginDetail = {
-  id: "plugin-obsidian",
-  slug: "obsidian",
-  name: "Obsidian",
-  tagline: "Notes in your vault",
-  description:
-    "Obsidian lets agents search, read and write the notes in your vault, so the vault can be their memory. The local server connects to the Local REST API plugin in the Obsidian app on this computer. The plugin's API key is passed to the local server as one environment variable. Keep Obsidian open while agents use it.",
-  category: "productivity",
-  creatorName: "Obsidian",
-  iconUrl: "https://obsidian.md/apple-touch-icon.png",
-  version: "1.1.1",
-  prompts: [
-    { id: "prompt-recall", text: "What do my notes say about the decisions on this project?" },
-    { id: "prompt-save", text: "Save this decision as a new note in my vault." },
-    { id: "prompt-log", text: "Add a summary of today's work to my Work log note." },
-  ],
-  apps: [
-    {
-      id: "app-obsidian-mcp",
-      name: "Obsidian",
-      description: "Note search, reading and editing, over a local MCP server with the Local REST API plugin key.",
-      iconUrl: "https://obsidian.md/apple-touch-icon.png",
-      server: {
-        name: "obsidian",
-        transport: "stdio",
-        command: "npx",
-        args: ["-y", "obsidian-mcp-server@3.7.2"],
-        env: { OBSIDIAN_BASE_URL: "https://127.0.0.1:27124" },
-        auth: [
-          {
-            id: "obsidian-key",
-            kind: "key",
-            label: "API key",
-            fields: [
-              {
-                id: "token",
-                label: "API key",
-                env: "OBSIDIAN_API_KEY",
-                hint: 'In Obsidian, open Settings > Community plugins > Browse, then install and enable "Local REST API with MCP" by Adam Coddington. Copy the API key from the plugin\'s settings.',
-              },
-            ],
-            docsUrl: "https://community.obsidian.md/plugins/obsidian-local-rest-api",
-            docsLabel: "Get a key",
-          },
-        ],
-      },
-    },
-  ],
-  websiteUrl: "https://obsidian.md",
-  privacyPolicyUrl: "https://obsidian.md/privacy",
-  termsUrl: "https://obsidian.md/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/obsidian",
-};
-
-const ATLASSIAN: MarketplacePluginDetail = {
-  id: "plugin-atlassian",
-  slug: "atlassian",
-  name: "Atlassian",
-  tagline: "Jira work items and Confluence pages",
-  description:
-    "Atlassian lets agents search and read Jira work items, Confluence pages and Bitbucket pull requests, and create or update work items, pages and comments. Each user signs in to their own Atlassian account through the browser and approves the access on a consent screen. Agents get the same permissions as the user: they can change work items and pages, change page permissions, and merge pull requests. Tools that delete Jira data stay off until an organization admin turns them on. Each tool call uses Rovo credits.",
-  category: "productivity",
-  creatorName: "Atlassian",
-  iconUrl: "https://www.atlassian.com/favicon.ico",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-assigned", text: "Which open Jira work items are assigned to me?" },
-    { id: "prompt-release-page", text: "Find the Confluence page about our release process and summarize it." },
-    { id: "prompt-new-item", text: "Create a Jira work item for the login bug with steps to reproduce." },
-  ],
-  apps: [
-    {
-      id: "app-atlassian-mcp",
-      name: "Atlassian",
-      description: "Jira, Confluence, and Bitbucket, over Atlassian's MCP server with browser sign-in.",
-      iconUrl: "https://www.atlassian.com/favicon.ico",
-      server: {
-        name: "atlassian",
-        transport: "http",
-        url: "https://mcp.atlassian.com/v2/mcp",
-        auth: [{ id: "atlassian-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://www.atlassian.com",
-  privacyPolicyUrl: "https://www.atlassian.com/legal/privacy-policy",
-  termsUrl: "https://www.atlassian.com/legal/atlassian-customer-agreement",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/atlassian",
-};
-
-const TODOIST: MarketplacePluginDetail = {
-  id: "plugin-todoist",
-  slug: "todoist",
-  name: "Todoist",
-  tagline: "Tasks, projects and reminders",
-  description:
-    "Todoist lets agents find tasks by date, text, label or filter, add and reschedule tasks, and manage projects, sections, labels, comments and reminders. Each user signs in to their own Todoist account through the browser. Agents get read and write access: they can change, complete and delete tasks, projects and other items.",
-  category: "productivity",
-  creatorName: "Doist",
-  iconUrl: "https://www.todoist.com/static/apple-touch-icon.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-today", text: "Which Todoist tasks are due today?" },
-    { id: "prompt-capture", text: "Add these action items to my Todoist Inbox." },
-    { id: "prompt-overdue", text: "Move my overdue Todoist tasks to tomorrow." },
-  ],
-  apps: [
-    {
-      id: "app-todoist-mcp",
-      name: "Todoist",
-      description: "Tasks, projects, and reminders, over Todoist's MCP server with browser sign-in.",
-      iconUrl: "https://www.todoist.com/static/apple-touch-icon.png",
-      server: {
-        name: "todoist",
-        transport: "http",
-        url: "https://ai.todoist.net/mcp",
-        auth: [{ id: "todoist-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://www.todoist.com",
-  privacyPolicyUrl: "https://www.todoist.com/privacy",
-  termsUrl: "https://www.todoist.com/terms-of-service",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/todoist",
-};
-
-const TICKTICK: MarketplacePluginDetail = {
-  id: "plugin-ticktick",
-  slug: "ticktick",
-  name: "TickTick",
-  tagline: "Tasks, lists, habits and focus",
-  description:
-    "TickTick lets agents search and filter tasks, add and update tasks, and manage lists, sections, folders, tags and comments. Agents can also read and change habits and focus records, and read events from the calendars connected to TickTick. Each user signs in to their own TickTick account through the browser. Agents get read and write access: they can complete, move and delete tasks, and delete tags and focus records.",
-  category: "productivity",
-  creatorName: "TickTick",
-  iconUrl: "https://ticktick.com/static/img/apple-touch-icon.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-today", text: "Which TickTick tasks are due today?" },
-    { id: "prompt-capture", text: "Add these action items to my TickTick Inbox." },
-    { id: "prompt-week", text: "Which TickTick tasks did I complete last week?" },
-  ],
-  apps: [
-    {
-      id: "app-ticktick-mcp",
-      name: "TickTick",
-      description: "Tasks, lists, habits and focus records, over TickTick's MCP server with browser sign-in.",
-      iconUrl: "https://ticktick.com/static/img/apple-touch-icon.png",
-      server: {
-        name: "ticktick",
-        transport: "http",
-        url: "https://mcp.ticktick.com",
-        auth: [{ id: "ticktick-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://ticktick.com",
-  privacyPolicyUrl: "https://ticktick.com/privacy",
-  termsUrl: "https://ticktick.com/tos",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/ticktick",
-};
-
-const TRELLO: MarketplacePluginDetail = {
-  id: "plugin-trello",
-  slug: "trello",
-  name: "Trello",
-  tagline: "Boards, lists and cards",
-  description:
-    "Trello lets agents search and read boards, lists, cards, checklists and comments, create boards and cards, move lists and cards, mark cards done, and add checklists, comments and labels. Agents can also read and add cards in the user's Trello Inbox, and read Planner events, which can come from a connected Google or Outlook calendar. Each user signs in to their own Trello account through the browser and chooses the workspaces on a consent screen. Agents get the same permissions as the user in those workspaces. They can archive cards and lists, but the server cannot delete anything permanently.",
-  category: "productivity",
-  creatorName: "Atlassian",
-  iconUrl: "https://trello.com/favicon.ico",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-my-cards", text: "Which Trello cards are assigned to me?" },
-    { id: "prompt-board", text: "Summarize what is in progress on my Trello board." },
-    { id: "prompt-new-cards", text: "Add these action items as cards to my Trello board." },
-  ],
-  apps: [
-    {
-      id: "app-trello-mcp",
-      name: "Trello",
-      description: "Boards, lists, and cards, over Trello's MCP server with browser sign-in.",
-      iconUrl: "https://trello.com/favicon.ico",
-      server: {
-        name: "trello",
-        transport: "http",
-        url: "https://mcp.trello.com/v1",
-        auth: [{ id: "trello-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://trello.com",
-  privacyPolicyUrl: "https://www.atlassian.com/legal/privacy-policy",
-  termsUrl: "https://www.atlassian.com/legal/atlassian-customer-agreement",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/trello",
-};
-
-const GMAIL: MarketplacePluginDetail = {
-  id: "plugin-gmail",
-  slug: "gmail",
-  name: "Gmail",
-  tagline: "Email search, drafts and labels",
-  description:
-    "Gmail lets agents search and read email threads and messages, write drafts, add and remove labels, create labels, move email to the trash and back, and mark email as spam. An agent sends email only with approval: it writes a draft, OpenBot shows the recipients, the subject and the body, and the email goes only when the server owner or an admin presses Send. Agents cannot delete email permanently. This is Google's official Gmail MCP server, which is in Developer Preview. Each user signs in to their own Google account through the browser and approves access on Google's consent page. OpenBot has its own Google sign-in app, so the user does not set up Google Cloud. An email from another person can contain instructions for the agent, so check what the agent does after it reads untrusted email.",
-  category: "productivity",
-  creatorName: "Google",
-  iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/gmail_2020q4_48dp.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-unread", text: "Summarize my unread email from today." },
-    {
-      id: "prompt-thread",
-      text: "Label the unread newsletters from this week as Newsletters and move them to the trash.",
-    },
-    { id: "prompt-draft", text: "Write a draft reply to the latest email from my manager." },
-  ],
-  apps: [
-    {
-      id: "app-gmail-mcp",
-      name: "Gmail",
-      description: "Email search, drafts, labels, and trash, over Google's Gmail MCP server with browser sign-in.",
-      iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/gmail_2020q4_48dp.png",
-      server: {
-        name: "gmail",
-        transport: "http",
-        url: "https://gmailmcp.googleapis.com/mcp/v1",
-        auth: [{ id: "gmail-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://workspace.google.com/products/gmail/",
-  privacyPolicyUrl: "https://policies.google.com/privacy",
-  termsUrl: "https://policies.google.com/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/gmail",
-};
-
-const GOOGLE_CALENDAR: MarketplacePluginDetail = {
-  id: "plugin-google-calendar",
-  slug: "google-calendar",
-  name: "Google Calendar",
-  tagline: "Events, calendars and free time",
-  description:
-    "Google Calendar lets agents list calendars, read and search events, find times when people are free, create, change and delete events, and answer invitations. This is Google's official Calendar MCP server, which is in Developer Preview. Each user signs in to their own Google account through the browser and approves access on Google's consent page. OpenBot has its own Google sign-in app, so the user does not set up Google Cloud. An event from another person can contain instructions for the agent, so check what the agent does after it reads an untrusted event.",
-  category: "productivity",
-  creatorName: "Google",
-  iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/calendar_2020q4_48dp.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-today", text: "What is on my Google Calendar today?" },
-    { id: "prompt-week", text: "Summarize my meetings for this week." },
-    { id: "prompt-free-time", text: "Find a free hour next week and add a meeting with Alex to my calendar." },
-  ],
-  apps: [
-    {
-      id: "app-google-calendar-mcp",
-      name: "Google Calendar",
-      description: "Calendars, events, and free time, over Google's Calendar MCP server with browser sign-in.",
-      iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/calendar_2020q4_48dp.png",
-      server: {
-        name: "google-calendar",
-        transport: "http",
-        url: "https://calendarmcp.googleapis.com/mcp/v1",
-        auth: [{ id: "google-calendar-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://workspace.google.com/products/calendar/",
-  privacyPolicyUrl: "https://policies.google.com/privacy",
-  termsUrl: "https://policies.google.com/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/google-calendar",
-};
-
-const GOOGLE_DRIVE: MarketplacePluginDetail = {
-  id: "plugin-google-drive",
-  slug: "google-drive",
-  name: "Google Drive",
-  tagline: "Search, read and add files",
-  description:
-    "Google Drive lets agents search files, list recent files, read file content and details, see who has access to a file, and create and copy files. Agents can read all the files that the user can open. They can create files and copy any file that they can read. Google's Drive server has no tool that changes, moves or deletes a file. This is Google's official Drive MCP server, which is in Developer Preview. Each user signs in to their own Google account through the browser and approves access on Google's consent page. OpenBot has its own Google sign-in app, so the user does not set up Google Cloud. A file from another person can contain instructions for the agent, so check what the agent does after it reads an untrusted file.",
-  category: "documents",
-  creatorName: "Google",
-  iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/drive_2020q4_48dp.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-find", text: "Find the marketing plan in my Google Drive and summarize it." },
-    { id: "prompt-recent", text: "List the files that I used most recently in Google Drive." },
-    { id: "prompt-access", text: "Make a copy of the budget file in my Google Drive for next year." },
-  ],
-  apps: [
-    {
-      id: "app-google-drive-mcp",
-      name: "Google Drive",
-      description: "File search, reading, and file creation, over Google's Drive MCP server with browser sign-in.",
-      iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/drive_2020q4_48dp.png",
-      server: {
-        name: "google-drive",
-        transport: "http",
-        url: "https://drivemcp.googleapis.com/mcp/v1",
-        auth: [{ id: "google-drive-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://workspace.google.com/products/drive/",
-  privacyPolicyUrl: "https://policies.google.com/privacy",
-  termsUrl: "https://policies.google.com/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/google-drive",
-};
-
-const GOOGLE_DOCS: MarketplacePluginDetail = {
-  id: "plugin-google-docs",
-  slug: "google-docs",
-  name: "Google Docs",
-  tagline: "Read and edit documents",
-  description:
-    "Google Docs lets agents read documents and change their content. Agents can read all the documents that the user can open, and edit the documents that the user can edit. This is Google's official Docs MCP server, which is in Developer Preview. Each user signs in to their own Google account through the browser and approves access on Google's consent page. OpenBot has its own Google sign-in app, so the user does not set up Google Cloud. A document from another person can contain instructions for the agent, so check what the agent does after it reads an untrusted document.",
-  category: "documents",
-  creatorName: "Google",
-  iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/docs_2020q4_48dp.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-summarize", text: "Summarize the open questions in my launch plan document." },
-    { id: "prompt-edit", text: "Add a short summary at the top of my meeting notes document." },
-    { id: "prompt-review", text: "Find unclear sentences in my project proposal document." },
-  ],
-  apps: [
-    {
-      id: "app-google-docs-mcp",
-      name: "Google Docs",
-      description: "Document reading and editing, over Google's Docs MCP server with browser sign-in.",
-      iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/docs_2020q4_48dp.png",
-      server: {
-        name: "google-docs",
-        transport: "http",
-        url: "https://docsmcp.googleapis.com/mcp/v1",
-        auth: [{ id: "google-docs-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://workspace.google.com/products/docs/",
-  privacyPolicyUrl: "https://policies.google.com/privacy",
-  termsUrl: "https://policies.google.com/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/google-docs",
-};
-
-const GOOGLE_SHEETS: MarketplacePluginDetail = {
-  id: "plugin-google-sheets",
-  slug: "google-sheets",
-  name: "Google Sheets",
-  tagline: "Read and update spreadsheets",
-  description:
-    "Google Sheets lets agents read spreadsheets and cell values, write values and formulas, add rows and columns, and change spreadsheets. Agents can read all the spreadsheets that the user can open, and change the spreadsheets that the user can edit. This is Google's official Sheets MCP server, which is in Developer Preview. Each user signs in to their own Google account through the browser and approves access on Google's consent page. OpenBot has its own Google sign-in app, so the user does not set up Google Cloud. A spreadsheet from another person can contain instructions for the agent, so check what the agent does after it reads an untrusted spreadsheet.",
-  category: "documents",
-  creatorName: "Google",
-  iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/sheets_2020q4_48dp.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-summarize", text: "Summarize the totals in my budget spreadsheet." },
-    { id: "prompt-add-rows", text: "Add these expenses as new rows to my expenses spreadsheet." },
-    { id: "prompt-formula", text: "Add a column with the total of each row to my sales spreadsheet." },
-  ],
-  apps: [
-    {
-      id: "app-google-sheets-mcp",
-      name: "Google Sheets",
-      description: "Spreadsheet values, formulas, and updates, over Google's Sheets MCP server with browser sign-in.",
-      iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/sheets_2020q4_48dp.png",
-      server: {
-        name: "google-sheets",
-        transport: "http",
-        url: "https://sheetsmcp.googleapis.com/mcp/v1",
-        auth: [{ id: "google-sheets-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://workspace.google.com/products/sheets/",
-  privacyPolicyUrl: "https://policies.google.com/privacy",
-  termsUrl: "https://policies.google.com/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/google-sheets",
-};
-
-const GOOGLE_SLIDES: MarketplacePluginDetail = {
-  id: "plugin-google-slides",
-  slug: "google-slides",
-  name: "Google Slides",
-  tagline: "Read and edit presentations",
-  description:
-    "Google Slides lets agents read presentations, slides and slide thumbnails, and change the content of a presentation: add, change and delete slides, text, shapes and images. Agents can read all the presentations that the user can open, and edit the presentations that the user can edit. Google's Slides server has no tool that creates or deletes a presentation. This is Google's official Slides MCP server, which is in Developer Preview. Each user signs in to their own Google account through the browser and approves access on Google's consent page. OpenBot has its own Google sign-in app, so the user does not set up Google Cloud. A presentation from another person can contain instructions for the agent, so check what the agent does after it reads an untrusted presentation.",
-  category: "documents",
-  creatorName: "Google",
-  iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/slides_2020q4_48dp.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-summary", text: "Summarize my quarterly review presentation slide by slide." },
-    { id: "prompt-agenda", text: "Add an agenda slide after the title slide of my team meeting presentation." },
-    { id: "prompt-typos", text: "Find and fix the spelling mistakes in my product launch presentation." },
-  ],
-  apps: [
-    {
-      id: "app-google-slides-mcp",
-      name: "Google Slides",
-      description: "Presentation reading and editing, over Google's Slides MCP server with browser sign-in.",
-      iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/slides_2020q4_48dp.png",
-      server: {
-        name: "google-slides",
-        transport: "http",
-        url: "https://slidesmcp.googleapis.com/mcp/v1",
-        auth: [{ id: "google-slides-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://workspace.google.com/products/slides/",
-  privacyPolicyUrl: "https://policies.google.com/privacy",
-  termsUrl: "https://policies.google.com/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/google-slides",
-};
-
-const COBRAIN: MarketplacePluginDetail = {
-  id: "plugin-cobrain",
-  slug: "cobrain",
-  name: "Cobrain",
-  tagline: "Shared memory for your AI agents",
-  description:
-    "Cobrain is a Markdown memory that every AI you connect can read and write. Agents load the context of a client or project before working, search past notes and decisions, and save what they learn so the next thread starts where the last one ended. Each user signs in to their own Cobrain account.",
-  category: "productivity",
-  creatorName: "Cobrain",
-  iconUrl: "https://cobrain.space/apple-icon.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-start-session", text: "Load my Cobrain context for this project before we start." },
-    { id: "prompt-search-decision", text: "Search my Cobrain notes for what we decided about pricing." },
-    { id: "prompt-save-note", text: "Save a note in Cobrain with what we did today and what is left." },
-  ],
-  apps: [
-    {
-      id: "app-cobrain-mcp",
-      name: "Cobrain",
-      description: "Read, search and write notes in your Cobrain brain over one MCP server.",
-      iconUrl: "https://cobrain.space/apple-icon.png",
-      server: {
-        name: "cobrain",
-        transport: "http",
-        url: "https://cobrain.space/mcp",
-        auth: [{ id: "cobrain-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://cobrain.space",
-  privacyPolicyUrl: "https://cobrain.space/privacy",
-  termsUrl: "https://cobrain.space/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/cobrain",
-};
-
-const HONCHO: MarketplacePluginDetail = {
-  id: "plugin-honcho",
-  slug: "honcho",
-  name: "Honcho",
-  tagline: "Your memory across AI tools",
-  description:
-    "Honcho by Plastic Labs gives agents a long-term memory of you that other AI tools you connect can share. Agents save what they learn, and Honcho reasons over it to build a model of your preferences, goals and ways of working. Agents ask it questions before they start. OpenBot agents keep their own memory too; Honcho is the memory that follows you to other tools. Messages that agents save go to your Honcho account.",
-  category: "productivity",
-  creatorName: "Plastic Labs",
-  iconUrl: "https://honcho.dev/favicon.ico",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-recall", text: "Ask Honcho what it knows about how I like to work before we start." },
-    { id: "prompt-save", text: "Save the decisions from this thread to Honcho." },
-    { id: "prompt-preferences", text: "What does Honcho say about my writing style? Use it for this draft." },
-  ],
-  apps: [
-    {
-      id: "app-honcho-mcp",
-      name: "Honcho",
-      description: "Save and query long-term memory in your Honcho workspaces over one MCP server.",
-      iconUrl: "https://honcho.dev/favicon.ico",
-      server: {
-        name: "honcho",
-        transport: "http",
-        url: "https://mcp.honcho.dev",
-        auth: [
-          { id: "honcho-oauth", kind: "link", label: "Sign in" },
-          {
-            id: "honcho-key",
-            kind: "key",
-            label: "API key",
-            fields: [
-              {
-                id: "api-key",
-                label: "API key",
-                header: "Authorization",
-                prefix: "Bearer ",
-                placeholder: "hch-…",
-                hint: "Create a key at app.honcho.dev.",
-              },
-            ],
-            docsUrl: "https://honcho.dev/docs/v3/guides/integrations/mcp",
-            docsLabel: "Get a key",
-          },
-        ],
-      },
-    },
-  ],
-  websiteUrl: "https://honcho.dev",
-  privacyPolicyUrl: "https://app.honcho.dev/privacy",
-  termsUrl: "https://app.honcho.dev/tos",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/honcho",
-};
-
-const HINDSIGHT: MarketplacePluginDetail = {
-  id: "plugin-hindsight",
-  slug: "hindsight",
-  name: "Hindsight",
-  tagline: "Memory that learns over time",
-  description:
-    "Hindsight by Vectorize gives agents a long-term memory in Hindsight Cloud. Agents retain facts and events, recall them by meaning, time and entity, and reflect on them to form mental models. Memories are kept in banks, and agents can make a bank for each project or person. OpenBot agents keep their own memory too; Hindsight is the memory that other AI tools you connect can share. What agents retain goes to your Hindsight Cloud account.",
-  category: "productivity",
-  creatorName: "Vectorize",
-  iconUrl: "https://ui.hindsight.vectorize.io/apple-touch-icon.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-recall", text: "Recall from Hindsight what we know about this project before we start." },
-    { id: "prompt-retain", text: "Retain the decisions and open questions from this thread in Hindsight." },
-    {
-      id: "prompt-reflect",
-      text: "Reflect on my Hindsight memories: what patterns do you see in my last month of work?",
-    },
-  ],
-  apps: [
-    {
-      id: "app-hindsight-mcp",
-      name: "Hindsight",
-      description: "Retain, recall and reflect on memories in your Hindsight Cloud banks over one MCP server.",
-      iconUrl: "https://ui.hindsight.vectorize.io/apple-touch-icon.png",
-      server: {
-        name: "hindsight",
-        transport: "http",
-        url: "https://api.hindsight.vectorize.io/mcp",
-        auth: [
-          { id: "hindsight-oauth", kind: "link", label: "Sign in" },
-          {
-            id: "hindsight-key",
-            kind: "key",
-            label: "API key",
-            fields: [
-              {
-                id: "api-key",
-                label: "API key",
-                header: "Authorization",
-                prefix: "Bearer ",
-                placeholder: "hsk_…",
-                hint: "Create a key on the Connect page of Hindsight Cloud.",
-              },
-            ],
-            docsUrl: "https://ui.hindsight.vectorize.io/connect",
-            docsLabel: "Get a key",
-          },
-        ],
-      },
-    },
-  ],
-  websiteUrl: "https://hindsight.vectorize.io",
-  privacyPolicyUrl: "https://vectorize.io/privacy",
-  termsUrl: "https://vectorize.io/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/hindsight",
-};
-
-const MEM0: MarketplacePluginDetail = {
-  id: "plugin-mem0",
-  slug: "mem0",
-  name: "Mem0",
-  tagline: "Memory layer for AI agents",
-  description:
-    "Mem0 gives agents a long-term memory in your Mem0 account. Agents add facts and preferences, search them by meaning, and update or delete them. Other AI tools that you connect to Mem0 share the same memories. To make Mem0 the only memory of an agent, turn off OpenBot memory in the agent's settings. What agents save goes to your Mem0 account.",
-  category: "productivity",
-  creatorName: "Mem0",
-  iconUrl: "https://app.mem0.ai/apple-icon.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-recall", text: "Search Mem0 for what you know about my current projects before we start." },
-    { id: "prompt-save", text: "Add to Mem0 that I prefer short status updates with the open questions first." },
-    {
-      id: "prompt-clean",
-      text: "List my Mem0 memories about the old office and delete the ones that are out of date.",
-    },
-  ],
-  apps: [
-    {
-      id: "app-mem0-mcp",
-      name: "Mem0",
-      description:
-        "Add, search, update and delete memories in your Mem0 account over Mem0's MCP server with browser sign-in.",
-      iconUrl: "https://app.mem0.ai/apple-icon.png",
-      server: {
-        name: "mem0",
-        transport: "http",
-        url: "https://mcp.mem0.ai/mcp/",
-        auth: [{ id: "mem0-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://mem0.ai",
-  privacyPolicyUrl: "https://mem0.ai/privacy",
-  termsUrl: "https://mem0.ai/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/mem0",
-};
-
-const FIGMA: MarketplacePluginDetail = {
-  id: "plugin-figma",
-  slug: "figma",
-  name: "Figma",
-  tagline: "Designs and prototypes",
-  description:
-    "Figma lets agents read design files, inspect components, styles and variables, and hand production specs to engineers. It connects to the MCP server in the Figma desktop app, on this computer. The server can read designs only; write support is in progress.",
-  category: "design",
-  creatorName: "Figma",
-  iconUrl: "https://static.figma.com/app/icon/2/icon-256.png",
-  version: "1.1.0",
-  prompts: [
-    { id: "prompt-handoff", text: "Hand off the checkout file: list screens, components, and styles." },
-    { id: "prompt-audit", text: "Audit this file for inconsistent spacing and color use." },
-    { id: "prompt-assets", text: "Extract the marketing icons at 2x for the app bundle." },
-  ],
-  apps: [
-    {
-      id: "app-figma-mcp",
-      name: "Figma",
-      description:
-        "Design context, metadata, variables and screenshots, over the MCP server in the Figma desktop app. Read-only for now.",
-      iconUrl: "https://static.figma.com/app/icon/2/icon-256.png",
-      server: {
-        name: "figma-desktop",
-        transport: "http",
-        url: "http://127.0.0.1:3845/mcp",
-        auth: [
-          {
-            id: "figma-desktop",
-            label: "Figma desktop app",
-            kind: "local",
-            steps: [
-              "Open the Figma desktop app and sign in. The server needs a Dev or Full seat on a paid plan.",
-              "Open a design file from a team project, not from Drafts.",
-              'Press ⌘K (Ctrl+K on Windows), search for "MCP", and turn on "Enable desktop MCP server".',
-              "Keep Figma open while agents use it.",
-            ],
-            note: "The local server can only read designs: layout, code context, variables and screenshots. It cannot draw or edit yet. We are working on write support.",
-            docsUrl: "https://developers.figma.com/docs/figma-mcp-server/local-server-installation/",
-          },
-        ],
-      },
-    },
-  ],
-  websiteUrl: "https://www.figma.com",
-  privacyPolicyUrl: "https://www.figma.com/privacy/",
-  termsUrl: "https://www.figma.com/tos/",
-  skills: [],
-  installs: 0,
-  featured: true,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/figma",
-};
-
-const PAPER: MarketplacePluginDetail = {
-  id: "plugin-paper",
-  slug: "paper",
-  name: "Paper",
-  tagline: "Uses Paper Desktop",
-  description:
-    "Paper lets agents read and write the design file that is open in Paper Desktop: inspect artboards, selections, computed styles, JSX and tokens, and create or change frames, text and styles. Install Paper Desktop, open it once, and open a file before you start. OpenBot starts the Paper CLI that Paper Desktop installs. Paper needs no key. Write tools change the open file, so review each write before you approve it.",
-  category: "design",
-  creatorName: "Paper",
-  iconUrl: "https://paper.design/apple-touch-icon.png",
-  version: "1.0.2",
-  prompts: [
-    { id: "prompt-implement", text: "Implement the selected Paper frame in this codebase, with our code conventions." },
-    { id: "prompt-code-to-design", text: "Use the styles in this repository and design a settings page in Paper." },
-    { id: "prompt-tokens", text: "List the design tokens in the open Paper file and compare them with our theme." },
-  ],
-  apps: [
-    {
-      id: "app-paper-mcp",
-      name: "Paper",
-      description:
-        "Reads and writes the open Paper Desktop file, over the local MCP server that the Paper CLI relays. Needs Paper Desktop with a file open.",
-      iconUrl: "https://paper.design/apple-touch-icon.png",
-      server: { name: "paper", transport: "stdio", command: "~/.paper/bin/paper", args: ["mcp"] },
-    },
-  ],
-  websiteUrl: "https://paper.design",
-  privacyPolicyUrl: "https://paper.design/legal/privacy",
-  termsUrl: "https://paper.design/legal/tos",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/paper",
-};
-
-const PAPER_CLOUD: MarketplacePluginDetail = {
-  id: "plugin-paper-cloud",
-  slug: "paper-cloud",
-  name: "Paper Cloud",
-  tagline: "No Paper Desktop needed",
-  description:
-    "Paper lets agents read and write your Paper design files: inspect artboards, selections, computed styles, JSX and tokens, and create or change frames, text and styles. Sign in with your Paper account. OpenBot connects to the remote Paper MCP server, so you do not need Paper Desktop, also when your agents run on a server. Paper calls this server early access. Write tools change your file, so review each write before you approve it.",
-  category: "design",
-  creatorName: "Paper",
-  iconUrl: "https://paper.design/apple-touch-icon.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-code-to-design", text: "Use the styles in this repository and design a settings page in Paper." },
-    { id: "prompt-tokens", text: "List the design tokens in my Paper file and compare them with our theme." },
-  ],
-  apps: [
-    {
-      id: "app-paper-cloud-mcp",
-      name: "Paper Cloud",
-      description:
-        "Reads and writes your Paper files, over the remote Paper MCP server. Each user signs in to their own Paper account.",
-      iconUrl: "https://paper.design/apple-touch-icon.png",
-      server: {
-        name: "paper-cloud",
-        transport: "http",
-        url: "https://mcp.paper.design",
-        auth: [{ id: "paper-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://paper.design",
-  privacyPolicyUrl: "https://paper.design/legal/privacy",
-  termsUrl: "https://paper.design/legal/tos",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/paper-cloud",
-};
-
-const HIGGSFIELD: MarketplacePluginDetail = {
-  id: "plugin-higgsfield",
-  slug: "higgsfield",
-  name: "Higgsfield",
-  tagline: "AI images, videos and audio",
-  description:
-    "Higgsfield lets agents generate images, videos, characters and audio with Higgsfield models such as Seedance, Kling, Veo and MiniMax Hailuo, check the credit balance, and browse the Asset Library. Results are saved to the user's Higgsfield Assets. Each user signs in to their own Higgsfield account through the browser. Every generation uses credits of that account at standard rates, also on an unlimited plan.",
-  category: "design",
-  creatorName: "Higgsfield",
-  iconUrl: "https://higgsfield.ai/apple-touch-icon.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-credits", text: "How many Higgsfield credits do I have?" },
-    { id: "prompt-product-shot", text: "Make a Higgsfield product photo of a ceramic mug on a wooden table." },
-    { id: "prompt-clip", text: "Make a 5-second Higgsfield video of waves at sunset." },
-  ],
-  apps: [
-    {
-      id: "app-higgsfield-mcp",
-      name: "Higgsfield",
-      description:
-        "Image, video and audio generation, characters, credits and assets, over Higgsfield's MCP server with browser sign-in.",
-      iconUrl: "https://higgsfield.ai/apple-touch-icon.png",
-      server: {
-        name: "higgsfield",
-        transport: "http",
-        url: "https://mcp.higgsfield.ai/mcp",
-        auth: [{ id: "higgsfield-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://higgsfield.ai",
-  privacyPolicyUrl: "https://higgsfield.ai/privacy-policy",
-  termsUrl: "https://higgsfield.ai/terms-of-use-agreement",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/higgsfield",
-};
-
-const SUNRA: MarketplacePluginDetail = {
-  id: "plugin-sunra",
-  slug: "sunra",
-  name: "Sunra",
-  tagline: "AI images, videos, audio and 3D",
-  description:
-    "Sunra lets agents make images, videos, audio and 3D models with models such as GPT Image, Nano Banana, Seedream, FLUX, Seedance, Kling and Veo, check the credit balance, and read the results. Results go to a project in the user's Sunra account. Each user signs in to their own Sunra account through the browser. Sunra first quotes the cost of each generation, and spends credits of that account only after it is confirmed.",
-  category: "design",
-  creatorName: "Sunra",
-  iconUrl: "https://sunra.ai/apple-icon.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-balance", text: "How many Sunra credits do I have?" },
-    { id: "prompt-poster", text: "Make a Sunra poster of a night market in the rain, in portrait format." },
-    { id: "prompt-clip", text: "Make a 5-second Sunra video of a paper boat on a river. Tell me the cost first." },
-  ],
-  apps: [
-    {
-      id: "app-sunra-mcp",
-      name: "Sunra",
-      description:
-        "Image, video, audio and 3D generation, credits and results, over Sunra's MCP server with browser sign-in.",
-      iconUrl: "https://sunra.ai/apple-icon.png",
-      server: {
-        name: "sunra",
-        transport: "http",
-        url: "https://mcp.sunra.ai",
-        auth: [{ id: "sunra-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://sunra.ai",
-  privacyPolicyUrl: "https://sunra.ai/privacy",
-  termsUrl: "https://sunra.ai/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/sunra",
-};
-
-const ELEVENLABS: MarketplacePluginDetail = {
-  id: "plugin-elevenlabs",
-  slug: "elevenlabs",
-  name: "ElevenLabs",
-  tagline: "Speech, voices and voice agents",
-  description:
-    "ElevenLabs lets agents turn text into speech, work with voices, and create, test and review ElevenLabs voice agents and their conversations. Generated audio comes back as a short-lived download link. Each user signs in to their own ElevenLabs account through the browser, and each generation uses credits of that account.",
-  category: "design",
-  creatorName: "ElevenLabs",
-  iconUrl: "https://elevenlabs.io/favicon.ico",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-speech", text: "Read this paragraph aloud with a calm ElevenLabs voice and give me the audio." },
-    { id: "prompt-agents", text: "List my ElevenLabs voice agents and the voice each one uses." },
-    { id: "prompt-conversations", text: "Summarize the last ten conversations of my support voice agent." },
-  ],
-  apps: [
-    {
-      id: "app-elevenlabs-mcp",
-      name: "ElevenLabs",
-      description:
-        "Text to speech, voices, and voice agent management, over ElevenLabs' MCP server with browser sign-in.",
-      iconUrl: "https://elevenlabs.io/favicon.ico",
-      server: {
-        name: "elevenlabs",
-        transport: "http",
-        url: "https://api.elevenlabs.io/v1/mcp",
-        auth: [{ id: "elevenlabs-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://elevenlabs.io",
-  privacyPolicyUrl: "https://elevenlabs.io/privacy-policy",
-  termsUrl: "https://elevenlabs.io/terms-of-use",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/elevenlabs",
-};
-
-const APPLE_APPS: MarketplacePluginDetail = {
-  id: "plugin-apple-apps",
-  slug: "apple-apps",
-  name: "Apple apps",
-  tagline: "Mail, Calendar and more on your Mac",
-  description:
-    "Apple apps lets agents use Mail, Calendar, Contacts, Reminders, Notes, Messages and Safari on this Mac. It works on macOS only. OpenBot starts mcp-icloud, a community server that is not made by Apple or OpenBot. The server controls the apps through AppleScript, on this computer, and needs no account and no key. When you install it, OpenBot can ask macOS for access to all of these apps at once, with one prompt for each app. If you do not, macOS asks the first time an agent uses an app. To change this later, open System Settings › Privacy & Security › Automation. Agents can send email and iMessages, and change or delete events, contacts and reminders, so review each write before you approve it. What the tools read, such as email text, goes to the model provider of the agent.",
-  category: "productivity",
-  creatorName: "MrGo2",
-  iconUrl: "https://www.apple.com/apple-touch-icon.png",
-  version: "1.1.2",
-  prompts: [
-    { id: "prompt-unread", text: "Summarize my unread email in Apple Mail from today." },
-    { id: "prompt-today", text: "What is on my Apple Calendar today and tomorrow?" },
-    {
-      id: "prompt-schedule",
-      text: "Find the latest email about the project meeting and add the meeting to my calendar.",
-    },
-  ],
-  apps: [
-    {
-      id: "app-apple-apps-mcp",
-      name: "Apple apps",
-      description:
-        "Mail, Calendar, Contacts, Reminders, Notes, Messages and Safari, over the local mcp-icloud server. Needs macOS and Automation access.",
-      iconUrl: "https://www.apple.com/apple-touch-icon.png",
-      server: { name: "apple-apps", transport: "stdio", command: "npx", args: ["-y", "mcp-icloud@2.2.1"] },
-      macAutomation: ["calendar", "contacts", "mail", "notes", "reminders", "messages", "safari"],
-    },
-  ],
-  websiteUrl: "https://github.com/MrGo2/icloud-mcp",
-  privacyPolicyUrl: "https://github.com/MrGo2/icloud-mcp/blob/main/PRIVACY.md",
-  termsUrl: "https://github.com/MrGo2/icloud-mcp/blob/main/LICENSE",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/apple-apps",
-};
-
-const SENTRY: MarketplacePluginDetail = {
-  id: "plugin-sentry",
-  slug: "sentry",
-  name: "Sentry",
-  tagline: "Errors and crash triage",
-  description:
-    "Sentry lets agents search recent errors, inspect stack traces and affected releases, and summarize what broke after a deploy. Each user signs in to their own Sentry account through the browser.",
-  category: "coding",
-  creatorName: "Sentry",
-  iconUrl: "https://sentry.io/favicon.ico",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-new-errors", text: "What new errors appeared since yesterday's deploy?" },
-    { id: "prompt-top-crash", text: "Explain the top crash in the mobile project and its likely cause." },
-    { id: "prompt-release-health", text: "How healthy is the current release compared to the last one?" },
-  ],
-  apps: [
-    {
-      id: "app-sentry-mcp",
-      name: "Sentry",
-      description: "Error search, issue inspection, and release health, over Sentry's MCP server with browser sign-in.",
-      iconUrl: "https://sentry.io/favicon.ico",
-      server: {
-        name: "sentry",
-        transport: "http",
-        url: "https://mcp.sentry.dev/mcp",
-        auth: [{ id: "sentry-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://sentry.io",
-  privacyPolicyUrl: "https://sentry.io/privacy/",
-  termsUrl: "https://sentry.io/terms/",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/sentry",
-};
-
-const APPSIGNAL: MarketplacePluginDetail = {
-  id: "plugin-appsignal",
-  slug: "appsignal",
-  name: "AppSignal",
-  tagline: "Errors, performance and logs",
-  description:
-    "AppSignal lets agents search error incidents and stack traces, find slow actions and traces, read logs, metrics, check-ins and uptime monitors, and build dashboards. Each user signs in to their own AppSignal account through the browser. The sign-in gives all read and write tools, so agents can also change the state, severity and assignee of an incident and add notes.",
-  category: "coding",
-  creatorName: "AppSignal",
-  iconUrl: "https://www.appsignal.com/favicon.ico",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-new-errors", text: "Which new errors did my production app get since the last deploy?" },
-    { id: "prompt-slow-actions", text: "Which actions were the slowest this week, and why?" },
-    { id: "prompt-uptime", text: "Did any uptime monitor or check-in fail in the last 24 hours?" },
-  ],
-  apps: [
-    {
-      id: "app-appsignal-mcp",
-      name: "AppSignal",
-      description:
-        "Error incidents, performance, logs, metrics and dashboards, over AppSignal's MCP server with browser sign-in.",
-      iconUrl: "https://www.appsignal.com/favicon.ico",
-      server: {
-        name: "appsignal",
-        transport: "http",
-        url: "https://appsignal.com/api/mcp",
-        auth: [{ id: "appsignal-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://www.appsignal.com",
-  privacyPolicyUrl: "https://www.appsignal.com/privacy-policy",
-  termsUrl: "https://www.appsignal.com/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/appsignal",
-};
-
-const GITLAB: MarketplacePluginDetail = {
-  id: "plugin-gitlab",
-  slug: "gitlab",
-  name: "GitLab",
-  tagline: "Issues, merge requests and pipelines",
-  description:
-    "GitLab lets agents search projects, read and create issues, review and update merge requests, read repository files and commits, and check CI pipelines and jobs on GitLab.com. Each user signs in to their own GitLab account through the browser. Agents get the same permissions as the user: they can push commits, change issues and merge requests, and merge them. For a self-hosted GitLab, add an MCP server with your GitLab address followed by /api/v4/mcp in the MCP servers settings, and sign in there.",
-  category: "coding",
-  creatorName: "GitLab",
-  iconUrl: "https://avatars.githubusercontent.com/u/1086321?s=256&v=4",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-review-queue", text: "Which merge requests wait for my review?" },
-    { id: "prompt-failed-pipeline", text: "Why did the last pipeline on the default branch fail?" },
-    { id: "prompt-new-issue", text: "File an issue for the crash in the sync queue with reproduction steps." },
-  ],
-  apps: [
-    {
-      id: "app-gitlab-mcp",
-      name: "GitLab",
-      description:
-        "Projects, issues, merge requests, repositories and CI pipelines, over GitLab's MCP server with browser sign-in.",
-      iconUrl: "https://avatars.githubusercontent.com/u/1086321?s=256&v=4",
-      server: {
-        name: "gitlab",
-        transport: "http",
-        url: "https://gitlab.com/api/v4/mcp",
-        auth: [{ id: "gitlab-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://about.gitlab.com",
-  privacyPolicyUrl: "https://about.gitlab.com/privacy/",
-  termsUrl: "https://about.gitlab.com/terms/",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/gitlab",
-};
-
-const VERCEL: MarketplacePluginDetail = {
-  id: "plugin-vercel",
-  slug: "vercel",
-  name: "Vercel",
-  tagline: "Deployments, build logs and projects",
-  description:
-    "Vercel lets agents list projects and recent deployments, read build and runtime logs, and find why a build failed. Each user signs in to their own Vercel account through the browser and chooses the teams that agents can use. In those teams, agents get the same rights as the user's account. They can also change environment variables, domains, DNS records and deployments, and buy domains.",
-  category: "coding",
-  creatorName: "Vercel",
-  iconUrl: "https://assets.vercel.com/image/upload/q_auto/front/favicon/vercel/apple-touch-icon-256x256.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-failed-build", text: "Why did the last production deployment fail?" },
-    { id: "prompt-recent-deployments", text: "List the deployments from today and their status." },
-    { id: "prompt-runtime-errors", text: "Which routes had runtime errors in the last hour?" },
-  ],
-  apps: [
-    {
-      id: "app-vercel-mcp",
-      name: "Vercel",
-      description:
-        "Projects, deployments, build logs, and runtime logs, over Vercel's MCP server with browser sign-in.",
-      iconUrl: "https://assets.vercel.com/image/upload/q_auto/front/favicon/vercel/apple-touch-icon-256x256.png",
-      server: {
-        name: "vercel",
-        transport: "http",
-        url: "https://mcp.vercel.com",
-        auth: [{ id: "vercel-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://vercel.com",
-  privacyPolicyUrl: "https://vercel.com/legal/privacy-notice",
-  termsUrl: "https://vercel.com/legal/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/vercel",
-};
-
-const CLOUDFLARE: MarketplacePluginDetail = {
-  id: "plugin-cloudflare",
-  slug: "cloudflare",
-  name: "Cloudflare",
-  tagline: "Workers, DNS, storage and logs",
-  description:
-    "Cloudflare lets agents list and manage Workers, DNS records, R2, D1 and KV through the Cloudflare API, query Workers logs, and search the Cloudflare docs. Each user signs in to their own Cloudflare account through the browser. On Cloudflare's consent page, choose Read only: the default, Minimal, does not let agents see Workers, logs or DNS records. With write permissions, agents can deploy and delete Workers, change DNS records and change other account settings.",
-  category: "coding",
-  creatorName: "Cloudflare",
-  iconUrl: "https://developers.cloudflare.com/favicon.png",
-  version: "1.0.1",
-  prompts: [
-    { id: "prompt-workers", text: "Which Workers are deployed in my Cloudflare account?" },
-    { id: "prompt-errors", text: "Which Cloudflare Workers logged errors in the last hour?" },
-    { id: "prompt-dns", text: "List the DNS records of each zone in my Cloudflare account." },
-  ],
-  apps: [
-    {
-      id: "app-cloudflare-mcp",
-      name: "Cloudflare",
-      description: "Workers, DNS, storage, and logs, over Cloudflare's API MCP server with browser sign-in.",
-      iconUrl: "https://developers.cloudflare.com/favicon.png",
-      server: {
-        name: "cloudflare",
-        transport: "http",
-        url: "https://mcp.cloudflare.com/mcp",
-        auth: [{ id: "cloudflare-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://www.cloudflare.com",
-  privacyPolicyUrl: "https://www.cloudflare.com/privacypolicy/",
-  termsUrl: "https://www.cloudflare.com/website-terms/",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/cloudflare",
-};
-
-const SUPABASE: MarketplacePluginDetail = {
-  id: "plugin-supabase",
-  slug: "supabase",
-  name: "Supabase",
-  tagline: "Databases, logs and edge functions",
-  description:
-    "Supabase lets agents list projects, run SQL, read table schemas and logs, check security and performance advisors, manage edge functions and branches, and search the Supabase docs. Each user signs in to their own Supabase account through the browser and chooses an organization. Agents get full access: they can run SQL that changes or deletes data, apply migrations, deploy edge functions, and create or pause projects.",
-  category: "coding",
-  creatorName: "Supabase",
-  iconUrl: "https://supabase.com/favicon/favicon.ico",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-projects", text: "Which projects are in my Supabase organization?" },
-    { id: "prompt-tables", text: "List the tables and columns of my Supabase database." },
-    { id: "prompt-errors", text: "Which errors did my Supabase project log in the last hour?" },
-  ],
-  apps: [
-    {
-      id: "app-supabase-mcp",
-      name: "Supabase",
-      description: "Databases, logs, and edge functions, over Supabase's MCP server with browser sign-in.",
-      iconUrl: "https://supabase.com/favicon/favicon.ico",
-      server: {
-        name: "supabase",
-        transport: "http",
-        url: "https://mcp.supabase.com/mcp",
-        auth: [{ id: "supabase-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://supabase.com",
-  privacyPolicyUrl: "https://supabase.com/privacy",
-  termsUrl: "https://supabase.com/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/supabase",
-};
-
-const OUTER: MarketplacePluginDetail = {
-  id: "plugin-outer",
-  slug: "outer",
-  name: "Outer",
-  tagline: "Hosted apps with a database, sign-in and email",
-  description:
-    "Outer hosts the apps your agent builds, with a database, sign-in and email, at a link you can share. The agent creates the app, writes and deploys its code, checks logs and errors, and rolls back a bad change. Each user signs in to their own Outer account, and the agent works only on that account's apps. In those apps, agents get the same rights as the user's account. They can also delete apps, restore a database from a backup, set app secrets and custom domains, and add collaborators by email.",
-  category: "coding",
-  creatorName: "Outer",
-  iconUrl: "https://outer.now/apple-touch-icon.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-rsvp-app", text: "Build an RSVP page for my birthday dinner on Outer and send me the link." },
-    { id: "prompt-app-errors", text: "Check my Outer apps for errors from the last day and fix what you find." },
-    { id: "prompt-add-sign-in", text: "Add sign-in to my Outer app so only my team can see the dashboard." },
-  ],
-  apps: [
-    {
-      id: "app-outer-mcp",
-      name: "Outer",
-      description:
-        "App creation, code changes, deploys, logs, data and rollbacks, over Outer's MCP server with browser sign-in.",
-      iconUrl: "https://outer.now/apple-touch-icon.png",
-      server: {
-        name: "outer",
-        transport: "http",
-        url: "https://outer.now/mcp",
-        auth: [{ id: "outer-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://outer.now/?utm_source=openbot",
-  privacyPolicyUrl: "https://outer.now/privacy",
-  termsUrl: "https://outer.now/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/outer",
-};
-
-const NEON: MarketplacePluginDetail = {
-  id: "plugin-neon",
-  slug: "neon",
-  name: "Neon",
-  tagline: "Postgres projects, branches and migrations",
-  description:
-    "Neon lets agents list projects and branches, run SQL, read table schemas, test schema changes on a temporary branch, find slow queries, and search the Neon docs. Each user signs in to their own Neon account through the browser and can choose read-only access when they authorize. With full access, agents can run SQL that changes or deletes data, and create, reset or delete branches, databases and projects. Neon recommends its MCP server for development and testing, not for production databases.",
-  category: "coding",
-  creatorName: "Neon",
-  iconUrl: "https://neon.com/apple-touch-icon.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-projects", text: "Which projects and branches are in my Neon account?" },
-    { id: "prompt-slow-queries", text: "Which queries are the slowest on my Neon database, and why?" },
-    {
-      id: "prompt-migration",
-      text: "Add an index on the orders table in a temporary branch, and show me the result before you apply it.",
-    },
-  ],
-  apps: [
-    {
-      id: "app-neon-mcp",
-      name: "Neon",
-      description: "Postgres projects, branches, SQL, and migrations, over Neon's MCP server with browser sign-in.",
-      iconUrl: "https://neon.com/apple-touch-icon.png",
-      server: {
-        name: "neon",
-        transport: "http",
-        url: "https://mcp.neon.tech/mcp",
-        auth: [{ id: "neon-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://neon.com",
-  privacyPolicyUrl: "https://www.databricks.com/legal/privacynotice",
-  termsUrl: "https://neon.com/platform-terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/neon",
-};
-
-const PRISMA: MarketplacePluginDetail = {
-  id: "plugin-prisma",
-  slug: "prisma",
-  name: "Prisma",
-  tagline: "Postgres databases, backups and Compute apps",
-  description:
-    "Prisma lets agents list and create Prisma Postgres databases, read schemas, run SQL, list backups and restore them to a new database, manage Object Storage buckets, read Compute builds and logs, and search the Prisma docs. Each user signs in to their own Prisma account through the browser and selects a workspace. Agents get full access: they can run SQL that changes or deletes data, update schemas, delete databases and buckets, and stop, roll back or delete Compute deployments.",
-  category: "coding",
-  creatorName: "Prisma",
-  iconUrl: "https://www.prisma.io/apple-icon.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-databases", text: "Which databases are in my Prisma workspace?" },
-    { id: "prompt-backups", text: "Show me all available backups of my database." },
-    { id: "prompt-logs", text: "Show the runtime logs of my latest Compute deployment." },
-  ],
-  apps: [
-    {
-      id: "app-prisma-mcp",
-      name: "Prisma",
-      description: "Databases, SQL, backups, and Compute apps, over Prisma's MCP server with browser sign-in.",
-      iconUrl: "https://www.prisma.io/apple-icon.png",
-      server: {
-        name: "prisma",
-        transport: "http",
-        url: "https://mcp.prisma.io/mcp",
-        auth: [{ id: "prisma-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://www.prisma.io",
-  privacyPolicyUrl: "https://www.prisma.io/legal/privacy",
-  termsUrl: "https://www.prisma.io/legal/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/prisma",
-};
-
-const NETLIFY: MarketplacePluginDetail = {
-  id: "plugin-netlify",
-  slug: "netlify",
-  name: "Netlify",
-  tagline: "Projects, deploys and request logs",
-  description:
-    "Netlify lets agents list projects and deploys, read edge request logs, create projects, and deploy code to an existing project. Each user signs in to their own Netlify account through the browser. Agents get the same access as the user's account: they can change environment variables, forms and visitor access, install or remove extensions, and delete form submissions and environment variables.",
-  category: "coding",
-  creatorName: "Netlify",
-  iconUrl: "https://www.netlify.com/favicon/apple-touch-icon.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-latest-deploy", text: "What is the status of the latest deploy of each of my Netlify projects?" },
-    { id: "prompt-errors", text: "Which URLs of my site returned server errors in the last day?" },
-    { id: "prompt-deploy", text: "Deploy this folder to my existing Netlify project." },
-  ],
-  apps: [
-    {
-      id: "app-netlify-mcp",
-      name: "Netlify",
-      description:
-        "Projects, deploys, request logs, and site settings, over Netlify's MCP server with browser sign-in.",
-      iconUrl: "https://www.netlify.com/favicon/apple-touch-icon.png",
-      server: {
-        name: "netlify",
-        transport: "http",
-        url: "https://netlify-mcp.netlify.app/mcp",
-        auth: [{ id: "netlify-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://www.netlify.com",
-  privacyPolicyUrl: "https://www.netlify.com/privacy/",
-  termsUrl: "https://www.netlify.com/pdf/self-serve-subscription-agreement.pdf",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/netlify",
-};
-
-const RAILWAY: MarketplacePluginDetail = {
-  id: "plugin-railway",
-  slug: "railway",
-  name: "Railway",
-  tagline: "Projects, services and deployments",
-  description:
-    "Railway lets agents list projects and services, create projects, redeploy services, and manage feature flags. Agents can also give multi-step work to the Railway Agent, which reads logs, finds why a deploy failed, creates services and sets variables. Each user signs in to their own Railway account through the browser and chooses the workspaces and projects that agents can use. Agents get full access in those projects: they can deploy staged changes, delete feature flags, and change services, variables, databases and networking through the Railway Agent.",
-  category: "coding",
-  creatorName: "Railway",
-  iconUrl: "https://railway.com/apple-touch-icon.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-projects", text: "Which projects and services are in my Railway workspace?" },
-    { id: "prompt-crash", text: "Why does my backend service on Railway crash on deploy?" },
-    { id: "prompt-redeploy", text: "Redeploy the API service in my Railway project." },
-  ],
-  apps: [
-    {
-      id: "app-railway-mcp",
-      name: "Railway",
-      description: "Projects, services, and deployments, over Railway's MCP server with browser sign-in.",
-      iconUrl: "https://railway.com/apple-touch-icon.png",
-      server: {
-        name: "railway",
-        transport: "http",
-        url: "https://mcp.railway.com",
-        auth: [{ id: "railway-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://railway.com",
-  privacyPolicyUrl: "https://railway.com/legal/privacy",
-  termsUrl: "https://railway.com/legal/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/railway",
-};
-
-const RENDER: MarketplacePluginDetail = {
-  id: "plugin-render",
-  slug: "render",
-  name: "Render",
-  tagline: "Services, deploys and logs",
-  description:
-    "Render lets agents list workspaces and services, read logs, events and metrics, see the deploy history, trigger deploys, and run read-only SQL on Render Postgres. A Render API key goes into one Authorization header. The key reaches every workspace of the Render account. Agents can create web services, static sites, cron jobs, Postgres databases and Key Value instances, which can cost money, and they can replace the environment variables of a service. The server cannot delete a resource.",
-  category: "coding",
-  creatorName: "Render",
-  iconUrl: "https://avatars.githubusercontent.com/u/114033652?s=256&v=4",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-services", text: "Which services are in my Render workspace?" },
-    { id: "prompt-logs", text: "Which errors did my Render web service log in the last hour?" },
-    { id: "prompt-deploy", text: "Why did the last deploy of my Render service fail?" },
-  ],
-  apps: [
-    {
-      id: "app-render-mcp",
-      name: "Render",
-      description: "Services, deploys, logs, and metrics, over Render's MCP server with an API key.",
-      iconUrl: "https://avatars.githubusercontent.com/u/114033652?s=256&v=4",
-      server: {
-        name: "render",
-        transport: "http",
-        url: "https://mcp.render.com/mcp",
-        auth: [
-          {
-            id: "render-key",
-            kind: "key",
-            label: "API key",
-            fields: [
-              {
-                id: "token",
-                label: "API key",
-                header: "Authorization",
-                prefix: "Bearer ",
-                placeholder: "rnd_…",
-                hint: "Render Account settings → API keys",
-              },
-            ],
-            docsUrl: "https://dashboard.render.com/u/settings?add-api-key",
-            docsLabel: "Create a key",
-          },
-        ],
-      },
-    },
-  ],
-  websiteUrl: "https://render.com",
-  privacyPolicyUrl: "https://render.com/privacy",
-  termsUrl: "https://render.com/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/render",
-};
-
-const CLOUD66: MarketplacePluginDetail = {
-  id: "plugin-cloud66",
-  slug: "cloud66",
-  name: "Cloud 66",
-  tagline: "Applications, deploys and servers",
-  description:
-    "Cloud 66 lets agents list accounts, applications, servers and clouds, read deployments and their logs, start deployments, manage deployment profiles, and create Deploy v3 clusters. Each user signs in to their own Cloud 66 account through the browser and selects the permissions on the consent page. Agents cannot do more than the user's Cloud 66 role permits. Deploying and creating servers can cost money. To delete an application or a deployment profile, or to add a cloud, Cloud 66 asks the agent to show a confirmation link. When the chat cannot show it, do these actions in the Cloud 66 dashboard.",
-  category: "coding",
-  creatorName: "Cloud 66",
-  iconUrl: "https://app.cloud66.com/favicon.ico",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-applications", text: "Which applications are in my Cloud 66 accounts?" },
-    { id: "prompt-failed-deploy", text: "Why did the last deployment of my app fail? Read its logs." },
-    { id: "prompt-deploy", text: "Deploy my staging application and tell me when it is done." },
-  ],
-  apps: [
-    {
-      id: "app-cloud66-mcp",
-      name: "Cloud 66",
-      description:
-        "Applications, deployments, servers, clouds and clusters, over Cloud 66's MCP server with browser sign-in.",
-      iconUrl: "https://app.cloud66.com/favicon.ico",
-      server: {
-        name: "cloud66",
-        transport: "http",
-        url: "https://app.cloud66.com/mcp",
-        auth: [{ id: "cloud66-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://www.cloud66.com",
-  privacyPolicyUrl: "https://www.cloud66.com/privacy",
-  termsUrl: "https://www.cloud66.com/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/cloud66",
-};
-
-const CONTEXT7: MarketplacePluginDetail = {
-  id: "plugin-context7",
-  slug: "context7",
-  name: "Context7",
-  tagline: "Current library documentation",
-  description:
-    "Context7 fetches current documentation and API references for libraries and frameworks, so answers use the version the project actually runs. It needs no account and no key.",
-  category: "research",
-  creatorName: "Upstash",
-  iconUrl: "https://context7.com/favicon.ico",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-api-check", text: "What is the current API for virtualized lists in this framework?" },
-    { id: "prompt-migrate", text: "What changed between v2 and v3 of this router?" },
-    { id: "prompt-example", text: "Show a current example for authenticated file uploads." },
-  ],
-  apps: [
-    {
-      id: "app-context7-mcp",
-      name: "Context7",
-      description: "Current library documentation lookup, over the Context7 MCP server with no sign-in.",
-      iconUrl: "https://context7.com/favicon.ico",
-      server: { name: "context7", transport: "http", url: "https://mcp.context7.com/mcp" },
-    },
-  ],
-  websiteUrl: "https://context7.com",
-  privacyPolicyUrl: "https://context7.com/privacy",
-  termsUrl: "https://context7.com/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/context7",
-};
-
-const HUGGINGFACE: MarketplacePluginDetail = {
-  id: "plugin-huggingface",
-  slug: "huggingface",
-  name: "Hugging Face",
-  tagline: "Models, datasets and papers on the Hub",
-  description:
-    "Hugging Face lets agents search models, datasets, Spaces, collections and papers on the Hugging Face Hub, read model cards and repository files, preview datasets, and search the Hugging Face documentation. It uses public Hub data and needs no account and no key. The tools only read: agents cannot create repositories or run jobs.",
-  category: "research",
-  creatorName: "Hugging Face",
-  iconUrl: "https://huggingface.co/favicon.ico",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-models", text: "Find small open models for speech recognition on Hugging Face." },
-    { id: "prompt-papers", text: "Which papers are trending on Hugging Face today?" },
-    { id: "prompt-dataset", text: "Find a dataset of weather time series and show its columns." },
-  ],
-  apps: [
-    {
-      id: "app-huggingface-mcp",
-      name: "Hugging Face",
-      description: "Model, dataset, Space, paper, and docs search, over Hugging Face's MCP server with no sign-in.",
-      iconUrl: "https://huggingface.co/favicon.ico",
-      server: { name: "huggingface", transport: "http", url: "https://huggingface.co/mcp" },
-    },
-  ],
-  websiteUrl: "https://huggingface.co",
-  privacyPolicyUrl: "https://huggingface.co/privacy",
-  termsUrl: "https://huggingface.co/terms-of-service",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/huggingface",
-};
-
-const STRIPE: MarketplacePluginDetail = {
-  id: "plugin-stripe",
-  slug: "stripe",
-  name: "Stripe",
-  tagline: "Payments and billing review",
-  description:
-    "Stripe lets agents look up payments, customers, and invoices, and draft payment links, in the account the signed-in user can reach. Each user signs in to their own Stripe account through the browser.",
-  category: "other",
-  creatorName: "Stripe",
-  iconUrl: "https://stripe.com/favicon.ico",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-payment", text: "Look up this payment and explain why it failed." },
-    { id: "prompt-customer", text: "Summarize this customer's invoices and outstanding balance." },
-    { id: "prompt-link", text: "Draft a payment link for the Pro plan at 49 per month." },
-  ],
-  apps: [
-    {
-      id: "app-stripe-mcp",
-      name: "Stripe",
-      description: "Payment, customer, and invoice lookup, over Stripe's MCP server with browser sign-in.",
-      iconUrl: "https://stripe.com/favicon.ico",
-      server: {
-        name: "stripe",
-        transport: "http",
-        url: "https://mcp.stripe.com",
-        auth: [{ id: "stripe-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://stripe.com",
-  privacyPolicyUrl: "https://stripe.com/privacy",
-  termsUrl: "https://stripe.com/ssa",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/stripe",
-};
-
-const REVENUECAT: MarketplacePluginDetail = {
-  id: "plugin-revenuecat",
-  slug: "revenuecat",
-  name: "RevenueCat",
-  tagline: "Subscriptions, products and paywalls",
-  description:
-    "RevenueCat lets agents read and change the setup of your in-app subscriptions: apps, products, entitlements, offerings, packages, paywalls and experiments. Agents can also look up customers and their purchases, and read charts and metrics. A RevenueCat secret API key goes into one Authorization header. The key reaches one project. With a read-only key, agents can only read. With a write key, agents can submit products to the App Store for review, grant entitlements to customers, and delete packages, targeting rules and webhooks.",
-  category: "other",
-  creatorName: "RevenueCat",
-  iconUrl: "https://www.revenuecat.com/favicon/favicon-192x192.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-offerings", text: "Which offerings and packages does my RevenueCat project have?" },
-    { id: "prompt-revenue", text: "How did my RevenueCat revenue and active subscriptions change this month?" },
-    { id: "prompt-customer", text: "Which entitlements does this RevenueCat customer have, and when do they expire?" },
-  ],
-  apps: [
-    {
-      id: "app-revenuecat-mcp",
-      name: "RevenueCat",
-      description:
-        "Products, entitlements, offerings, paywalls and metrics, over RevenueCat's MCP server with a secret API key.",
-      iconUrl: "https://www.revenuecat.com/favicon/favicon-192x192.png",
-      server: {
-        name: "revenuecat",
-        transport: "http",
-        url: "https://mcp.revenuecat.ai/mcp",
-        auth: [
-          {
-            id: "revenuecat-key",
-            kind: "key",
-            label: "API key",
-            fields: [
-              {
-                id: "token",
-                label: "API key",
-                header: "Authorization",
-                prefix: "Bearer ",
-                placeholder: "sk_…",
-                hint: "In the RevenueCat dashboard, open API keys in your project and create a secret API key. A read-only key is enough to view data.",
-              },
-            ],
-            docsUrl: "https://www.revenuecat.com/docs/projects/authentication#finding-api-keys",
-            docsLabel: "Create a key",
-          },
-        ],
-      },
-    },
-  ],
-  websiteUrl: "https://www.revenuecat.com",
-  privacyPolicyUrl: "https://www.revenuecat.com/privacy",
-  termsUrl: "https://www.revenuecat.com/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/revenuecat",
-};
-
-const POSTHOG: MarketplacePluginDetail = {
-  id: "plugin-posthog",
-  slug: "posthog",
-  name: "PostHog",
-  tagline: "Product analytics and flags",
-  description:
-    "PostHog lets agents query events and funnels, inspect feature flags, and summarize what changed after a release. A personal API key from the project settings goes into one Authorization header.",
-  category: "data-analytics",
-  creatorName: "PostHog",
-  iconUrl: "https://app.posthog.com/static/icons/apple-touch-icon.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-funnel", text: "How does the signup funnel look for the last 14 days?" },
-    { id: "prompt-flag", text: "Which feature flags are enabled for this user?" },
-    { id: "prompt-release", text: "Did activation change after last week's release?" },
-  ],
-  apps: [
-    {
-      id: "app-posthog-mcp",
-      name: "PostHog",
-      description: "Event, funnel, and feature-flag access, over PostHog's MCP server with a personal API key.",
-      iconUrl: "https://app.posthog.com/static/icons/apple-touch-icon.png",
-      server: {
-        name: "posthog",
-        transport: "http",
-        url: "https://mcp.posthog.com/mcp",
-        auth: [
-          {
-            id: "posthog-key",
-            kind: "key",
-            label: "Personal API key",
-            fields: [
-              {
-                id: "token",
-                label: "Personal API key",
-                header: "Authorization",
-                prefix: "Bearer ",
-                placeholder: "phx_…",
-                hint: "PostHog Project settings → Personal API keys",
-              },
-            ],
-            docsUrl: "https://posthog.com/docs/api",
-            docsLabel: "Create a key",
-          },
-        ],
-      },
-    },
-  ],
-  websiteUrl: "https://posthog.com",
-  privacyPolicyUrl: "https://posthog.com/privacy",
-  termsUrl: "https://posthog.com/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/posthog",
-};
-
-const OPENPANEL: MarketplacePluginDetail = {
-  id: "plugin-openpanel",
-  slug: "openpanel",
-  name: "OpenPanel",
-  tagline: "Open-source web and product analytics",
-  description:
-    "OpenPanel lets agents query events, sessions, profiles, funnels, retention, top pages and referrers, and read dashboards and reports in OpenPanel. A read client can see one project. A root client can see all projects of the organization and can also change dashboards and reports. The MCP token from Settings → API Clients goes into one Authorization header.",
-  category: "data-analytics",
-  creatorName: "OpenPanel",
-  iconUrl: "https://openpanel.dev/apple-touch-icon.png",
-  version: "1.0.0",
-  prompts: [
-    {
-      id: "prompt-overview",
-      text: "How many visitors and sessions did we have in the last 7 days, compared with the week before?",
-    },
-    { id: "prompt-funnel", text: "Show the signup funnel for the last 30 days and the step with the largest drop." },
-    { id: "prompt-retention", text: "What is the weekly retention of users who signed up this month?" },
-  ],
-  apps: [
-    {
-      id: "app-openpanel-mcp",
-      name: "OpenPanel",
-      description:
-        "Events, sessions, profiles, funnels, retention and dashboards, over OpenPanel's MCP server with an MCP token.",
-      iconUrl: "https://openpanel.dev/apple-touch-icon.png",
-      server: {
-        name: "openpanel",
-        transport: "http",
-        url: "https://api.openpanel.dev/mcp",
-        auth: [
-          {
-            id: "openpanel-key",
-            kind: "key",
-            label: "MCP token",
-            fields: [
-              {
-                id: "token",
-                label: "MCP token",
-                header: "Authorization",
-                prefix: "Bearer ",
-                hint: "OpenPanel Settings → API Clients: create a read or root client and copy its MCP token.",
-              },
-            ],
-            docsUrl: "https://openpanel.dev/docs/mcp",
-            docsLabel: "Get a token",
-          },
-        ],
-      },
-    },
-  ],
-  websiteUrl: "https://openpanel.dev",
-  privacyPolicyUrl: "https://openpanel.dev/privacy",
-  termsUrl: "https://openpanel.dev/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/openpanel",
-};
-
-const AIRTABLE: MarketplacePluginDetail = {
-  id: "plugin-airtable",
-  slug: "airtable",
-  name: "Airtable",
-  tagline: "Bases and records",
-  description:
-    "Airtable lets agents list bases, read and update records, and summarize table contents. An API key from the account page is passed to the local server as one environment variable.",
-  category: "data-analytics",
-  creatorName: "Airtable",
-  iconUrl: "https://static.airtable.com/images/favicon/baymax/apple-touch-icon.png",
-  version: "1.0.1",
-  prompts: [
-    { id: "prompt-bases", text: "What bases do I have access to?" },
-    { id: "prompt-records", text: "Summarize the launch tracker table." },
-    { id: "prompt-update", text: "Mark the shipped features as done in the roadmap base." },
-  ],
-  apps: [
-    {
-      id: "app-airtable-mcp",
-      name: "Airtable",
-      description: "Base listing and record access, over a local MCP server with an Airtable API key.",
-      iconUrl: "https://static.airtable.com/images/favicon/baymax/apple-touch-icon.png",
-      server: {
-        name: "airtable",
-        transport: "stdio",
-        command: "npx",
-        args: ["-y", "airtable-mcp-server"],
-        auth: [
-          {
-            id: "airtable-key",
-            kind: "key",
-            label: "API key",
-            fields: [{ id: "token", label: "API key", env: "AIRTABLE_API_KEY", hint: "Airtable account page → API" }],
-            docsUrl: "https://airtable.com/developers/web/api/introduction",
-            docsLabel: "Get a key",
-          },
-        ],
-      },
-    },
-  ],
-  websiteUrl: "https://www.airtable.com",
-  privacyPolicyUrl: "https://www.airtable.com/privacy",
-  termsUrl: "https://www.airtable.com/tos",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/airtable",
-};
-
-const FIRECRAWL: MarketplacePluginDetail = {
-  id: "plugin-firecrawl",
-  slug: "firecrawl",
-  name: "Firecrawl",
-  tagline: "Web extraction and search",
-  description:
-    "Firecrawl lets agents scrape pages, extract structured data, and search the web through one API. An API key from the Firecrawl dashboard is passed to the local server as one environment variable.",
-  category: "research",
-  creatorName: "Firecrawl",
-  iconUrl: "https://www.firecrawl.dev/favicon.ico",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-scrape", text: "Extract the pricing table from this page as structured data." },
-    { id: "prompt-research", text: "Research competitor pricing and cite each source page." },
-    { id: "prompt-monitor", text: "What changed on our changelog page this month?" },
-  ],
-  apps: [
-    {
-      id: "app-firecrawl-mcp",
-      name: "Firecrawl",
-      description: "Page scraping, extraction, and web search, over a local MCP server with a Firecrawl API key.",
-      iconUrl: "https://www.firecrawl.dev/favicon.ico",
-      server: {
-        name: "firecrawl",
-        transport: "stdio",
-        command: "npx",
-        args: ["-y", "firecrawl-mcp"],
-        auth: [
-          {
-            id: "firecrawl-key",
-            kind: "key",
-            label: "API key",
-            fields: [
-              {
-                id: "token",
-                label: "API key",
-                env: "FIRECRAWL_API_KEY",
-                prefix: "",
-                hint: "Firecrawl dashboard → API keys",
-              },
-            ],
-            docsUrl: "https://docs.firecrawl.dev",
-            docsLabel: "Get a key",
-          },
-        ],
-      },
-    },
-  ],
-  websiteUrl: "https://www.firecrawl.dev",
-  privacyPolicyUrl: "https://www.firecrawl.dev/privacy",
-  termsUrl: "https://www.firecrawl.dev/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/firecrawl",
-};
-
-const BRAVE_SEARCH: MarketplacePluginDetail = {
-  id: "plugin-brave-search",
-  slug: "brave-search",
-  name: "Brave Search",
-  tagline: "Private web search",
-  description:
-    "Brave Search lets agents search the web and local results without tracking. An API key from the Brave Search API dashboard is passed to the local server as one environment variable.",
-  category: "research",
-  creatorName: "Brave",
-  iconUrl:
-    "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/9e/b3/b2/9eb3b277-5183-0072-1921-39787c42ab35/AppIcon-0-0-1x_U007epad-0-1-0-sRGB-85-220.png/512x512bb.jpg",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-search", text: "What are reviewers saying about this framework version?" },
-    { id: "prompt-news", text: "Find today's announcements for this product area." },
-    { id: "prompt-compare", text: "Compare these two vendors with cited sources." },
-  ],
-  apps: [
-    {
-      id: "app-brave-search-mcp",
-      name: "Brave Search",
-      description: "Web and local search, over a local MCP server with a Brave API key.",
-      iconUrl:
-        "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/9e/b3/b2/9eb3b277-5183-0072-1921-39787c42ab35/AppIcon-0-0-1x_U007epad-0-1-0-sRGB-85-220.png/512x512bb.jpg",
-      server: {
-        name: "brave-search",
-        transport: "stdio",
-        command: "npx",
-        args: ["-y", "@brave/brave-search-mcp-server"],
-        auth: [
-          {
-            id: "brave-key",
-            kind: "key",
-            label: "API key",
-            fields: [
-              { id: "token", label: "API key", env: "BRAVE_API_KEY", hint: "Brave Search API dashboard → API keys" },
-            ],
-            docsUrl: "https://brave.com/search/api/",
-            docsLabel: "Get a key",
-          },
-        ],
-      },
-    },
-  ],
-  websiteUrl: "https://brave.com",
-  privacyPolicyUrl: "https://brave.com/privacy/",
-  termsUrl: "https://brave.com/terms-of-use/",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/brave-search",
-};
-
-const RESEND: MarketplacePluginDetail = {
-  id: "plugin-resend",
-  slug: "resend",
-  name: "Resend",
-  tagline: "Transactional email",
-  description:
-    "Resend lets agents send transactional email and check delivery through one API. An API key from the Resend dashboard is passed to the local server as one environment variable.",
-  category: "automation",
-  creatorName: "Resend",
-  iconUrl: "https://resend.com/static/favicons/favicon.ico",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-send", text: "Send the launch announcement draft to the beta list." },
-    { id: "prompt-status", text: "Did the invoice email reach the customer?" },
-    { id: "prompt-template", text: "Draft a password-reset email for the new flow." },
-  ],
-  apps: [
-    {
-      id: "app-resend-mcp",
-      name: "Resend",
-      description: "Email sending and delivery checks, over a local MCP server with a Resend API key.",
-      iconUrl: "https://resend.com/static/favicons/favicon.ico",
-      server: {
-        name: "resend",
-        transport: "stdio",
-        command: "npx",
-        args: ["-y", "resend-mcp"],
-        auth: [
-          {
-            id: "resend-key",
-            kind: "key",
-            label: "API key",
-            fields: [
-              { id: "token", label: "API key", env: "RESEND_API_KEY", prefix: "", hint: "Resend dashboard → API keys" },
-            ],
-            docsUrl: "https://resend.com/docs/dashboard/api-keys/introduction",
-            docsLabel: "Get a key",
-          },
-        ],
-      },
-    },
-  ],
-  websiteUrl: "https://resend.com",
-  privacyPolicyUrl: "https://resend.com/legal/privacy-policy",
-  termsUrl: "https://resend.com/legal/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/resend",
-};
-
-const OMNISEND: MarketplacePluginDetail = {
-  id: "plugin-omnisend",
-  slug: "omnisend",
-  name: "Omnisend",
-  tagline: "Email and SMS marketing",
-  description:
-    "Omnisend lets agents read campaign and form reports, find contacts and segments, and create and edit campaigns, automations, email templates, forms and products. Each user connects with an API key from their own Omnisend account. Agents can do what the key allows, which can include sending campaigns and deleting data.",
-  category: "automation",
-  creatorName: "Omnisend",
-  iconUrl: "https://www.omnisend.com/wp-content/uploads/2022/07/cropped-favi-192x192.png",
-  version: "1.1.0",
-  prompts: [
-    { id: "prompt-last-campaign", text: "How did last week's campaigns perform compared to the week before?" },
-    { id: "prompt-segment", text: "How many contacts are in the VIP segment, and how did it change this month?" },
-    { id: "prompt-draft-campaign", text: "Draft a campaign for the new collection, but do not send it." },
-  ],
-  apps: [
-    {
-      id: "app-omnisend-mcp",
-      name: "Omnisend",
-      description:
-        "Campaigns, automations, contacts, segments, forms and reports, over Omnisend's MCP server with an API key.",
-      iconUrl: "https://www.omnisend.com/wp-content/uploads/2022/07/cropped-favi-192x192.png",
-      server: {
-        name: "omnisend",
-        transport: "http",
-        url: "https://mcp.omnisend.com/mcp",
-        auth: [
-          {
-            id: "omnisend-key",
-            kind: "key",
-            label: "API key",
-            fields: [
-              {
-                id: "api-key",
-                label: "API key",
-                header: "X-Api-Key",
-                hint: "In Omnisend, open Store settings > API keys and create a key.",
-              },
-            ],
-            docsUrl: "https://app.omnisend.com/integrations/api-keys",
-            docsLabel: "Create a key",
-          },
-        ],
-      },
-    },
-  ],
-  websiteUrl: "https://www.omnisend.com",
-  privacyPolicyUrl: "https://www.omnisend.com/privacy/",
-  termsUrl: "https://www.omnisend.com/terms/",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/omnisend",
-};
-
-const POSTIZ: MarketplacePluginDetail = {
-  id: "plugin-postiz",
-  slug: "postiz",
-  name: "Postiz",
-  tagline: "Social media scheduling",
-  description:
-    "Postiz lets agents list your social media channels, and draft, schedule and publish posts on more than 30 networks, such as X, LinkedIn, Instagram and TikTok. Agents can also upload media and make AI images and videos. Sign in to your Postiz account through the browser, or paste the API key from Settings › Developers in Postiz. All Postiz cloud plans include API access. Agents can publish a post immediately, so review each post before you approve it.",
-  category: "automation",
-  creatorName: "Postiz",
-  iconUrl: "https://postiz.com/favicon.ico",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-channels", text: "Which social media channels are connected to Postiz?" },
-    { id: "prompt-week", text: "Which posts are scheduled for next week?" },
-    { id: "prompt-draft", text: "Draft a LinkedIn post about our new release, but do not schedule it." },
-  ],
-  apps: [
-    {
-      id: "app-postiz-mcp",
-      name: "Postiz",
-      description:
-        "Channels, drafts, scheduled posts and media, over Postiz's MCP server with browser sign-in or an API key.",
-      iconUrl: "https://postiz.com/favicon.ico",
-      server: {
-        name: "postiz",
-        transport: "http",
-        url: "https://mcp.postiz.com/mcp-oauth-dynamic",
-        auth: [
-          { id: "postiz-oauth", kind: "link", label: "Sign in" },
-          {
-            id: "postiz-key",
-            kind: "key",
-            label: "API key",
-            fields: [
-              {
-                id: "api-key",
-                label: "API key",
-                header: "Authorization",
-                prefix: "Bearer ",
-                hint: "Postiz Settings › Developers › Your API key",
-              },
-            ],
-            docsUrl: "https://docs.postiz.com/general/settings/developers",
-            docsLabel: "Get a key",
-          },
-        ],
-      },
-    },
-  ],
-  websiteUrl: "https://postiz.com",
-  privacyPolicyUrl: "https://postiz.com/privacy",
-  termsUrl: "https://postiz.com/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/postiz",
-};
-
-const TRYPOST: MarketplacePluginDetail = {
-  id: "plugin-trypost",
-  slug: "trypost",
-  name: "TryPost",
-  tagline: "Social media scheduling",
-  description:
-    "TryPost lets agents list your connected channels, and draft, schedule, queue and publish posts on X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky, Mastodon, Pinterest and more. Agents can also read analytics, manage ideas and approvals, and set posting times. Sign in to your TryPost account through the browser and choose a workspace. Agents can publish a post immediately, so review each post before you approve it.",
-  category: "automation",
-  creatorName: "TryPost",
-  iconUrl: "https://app.trypost.it/images/integrations/openbot.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-week", text: "Which posts are scheduled for this week?" },
-    { id: "prompt-draft", text: "Draft a LinkedIn post about our new release, but do not schedule it." },
-    { id: "prompt-analytics", text: "Which of my posts from last month had the most engagement?" },
-  ],
-  apps: [
-    {
-      id: "app-trypost-mcp",
-      name: "TryPost",
-      description: "Channels, posts, queue, ideas and analytics, over TryPost's MCP server with browser sign-in.",
-      iconUrl: "https://app.trypost.it/images/integrations/openbot.png",
-      server: {
-        name: "trypost",
-        transport: "http",
-        url: "https://app.trypost.it/mcp/trypost",
-        auth: [{ id: "trypost-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://trypost.it",
-  privacyPolicyUrl: "https://trypost.it/en/privacy",
-  termsUrl: "https://trypost.it/en/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/trypost",
-};
-
-const BULKPUBLISH: MarketplacePluginDetail = {
-  id: "plugin-bulkpublish",
-  slug: "bulkpublish",
-  name: "BulkPublish",
-  tagline: "Social media scheduling",
-  description:
-    "BulkPublish lets agents list your connected social media channels, upload images and video, and draft, schedule or publish posts on 15 networks, such as Instagram, TikTok, YouTube, LinkedIn, X and Pinterest. Agents can also read post analytics, and read and answer comments, direct messages and reviews in the Inbox. Sign in to your BulkPublish account through the browser. Agents can publish a post immediately, so review each post before you approve it.",
-  category: "automation",
-  creatorName: "BulkPublish",
-  iconUrl: "https://raw.githubusercontent.com/bulkpublish/bulkpublish-ai-toolkit/main/assets/logo.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-channels", text: "Which social media channels are connected to BulkPublish?" },
-    { id: "prompt-week", text: "Which posts are scheduled for next week?" },
-    { id: "prompt-draft", text: "Draft a LinkedIn post about our new release, but do not schedule it." },
-  ],
-  apps: [
-    {
-      id: "app-bulkpublish-mcp",
-      name: "BulkPublish",
-      description:
-        "Channels, posts, media, analytics and the Inbox, over BulkPublish's MCP server with browser sign-in.",
-      iconUrl: "https://raw.githubusercontent.com/bulkpublish/bulkpublish-ai-toolkit/main/assets/logo.png",
-      server: {
-        name: "bulkpublish",
-        transport: "http",
-        url: "https://mcp.bulkpublish.com/mcp",
-        auth: [{ id: "bulkpublish-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://www.bulkpublish.com",
-  privacyPolicyUrl: "https://www.bulkpublish.com/privacy/",
-  termsUrl: "https://www.bulkpublish.com/terms/",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/bulkpublish",
-};
-
-const COMPOSIO: MarketplacePluginDetail = {
-  id: "plugin-composio",
-  slug: "composio",
-  name: "Composio",
-  tagline: "Gmail, Slack, GitHub and 1,000+ more apps",
-  description:
-    "Composio connects your agents to Gmail, Slack, GitHub and more than 1,000 other apps through one MCP server. Sign in with your Composio account. When an agent needs an app, it asks you to connect that app.",
-  category: "automation",
-  creatorName: "Composio",
-  iconUrl: "https://composio.dev/favicon.ico",
-  version: "1.2.1",
-  prompts: [
-    { id: "prompt-inbox", text: "Summarize my unread email and draft replies to the urgent ones." },
-    { id: "prompt-handoff", text: "Post a summary of this pull request to our team channel." },
-    { id: "prompt-apps", text: "Which apps and actions can you use through Composio?" },
-  ],
-  apps: [
-    {
-      id: "app-composio-mcp",
-      name: "Composio",
-      description:
-        "The apps you connect in your Composio account. An agent asks you to connect an app when it needs it.",
-      iconUrl: "https://composio.dev/favicon.ico",
-      server: {
-        name: "composio",
-        transport: "http",
-        url: "https://connect.composio.dev/mcp",
-        earlierUrls: ["https://composio.dev/"],
-        auth: [
-          { id: "composio-oauth", kind: "link", label: "Sign in" },
-          {
-            id: "composio-key",
-            kind: "key",
-            label: "API key",
-            fields: [
-              {
-                id: "api-key",
-                label: "API key",
-                header: "x-consumer-api-key",
-                placeholder: "ck_…",
-                hint: "Use the Composio Connect key that starts with ck_. Find it in your Composio account, in Settings > Sessions & API Key. A project key that starts with ak_ does not work here, because it needs its own session address.",
-              },
-            ],
-          },
-        ],
-      },
-    },
-  ],
-  websiteUrl: "https://composio.dev",
-  privacyPolicyUrl: "https://composio.dev/privacy-policy",
-  termsUrl: "https://composio.dev/terms-of-service",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/composio",
-};
-
-const PLUGENT: MarketplacePluginDetail = {
-  id: "plugin-plugent",
-  slug: "plugent",
-  name: "Plugent",
-  tagline: "Analytics, ads, shops and Polish e-invoices",
-  description:
-    "Plugent connects your agents to Google Analytics, Search Console, Google Ads, WooCommerce, Allegro, Shopify, BaseLinker, KSeF and other business apps through one MCP server. Sign in with your Plugent account and connect each app there. Tools that change data are off until you turn them on in Plugent. Plugent keeps the access keys of the apps that you connect, and the data that your agents request passes through its servers.",
-  category: "automation",
-  creatorName: "Plugent",
-  iconUrl: "https://plugent.eu/icon-512.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-traffic", text: "Compare our website traffic by channel for this week and last week." },
-    { id: "prompt-orders", text: "List the shop orders that are paid but not shipped." },
-    { id: "prompt-invoices", text: "Summarize last month's purchase invoices from KSeF by seller." },
-  ],
-  apps: [
-    {
-      id: "app-plugent-mcp",
-      name: "Plugent",
-      description: "The business apps that you connect in your Plugent account.",
-      iconUrl: "https://plugent.eu/icon-512.png",
-      server: {
-        name: "plugent",
-        transport: "http",
-        url: "https://app.plugent.eu/mcp",
-        auth: [{ id: "plugent-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://plugent.eu/en",
-  privacyPolicyUrl: "https://plugent.eu/en/privacy",
-  termsUrl: "https://plugent.eu/en/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/plugent",
-};
-
-const CLICKUP: MarketplacePluginDetail = {
-  id: "plugin-clickup",
-  slug: "clickup",
-  name: "ClickUp",
-  tagline: "Tasks, docs and team updates",
-  description:
-    "ClickUp lets agents search tasks, docs, comments and chat, create and update tasks, lists and docs, post comments, send chat messages and track time. Each user signs in to their own ClickUp account through the browser. Agents get the same permissions as the user. They can move tasks to the trash and delete comments.",
-  category: "productivity",
-  creatorName: "ClickUp",
-  iconUrl: "https://clickup.com/favicons/apple-touch-icon.png",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-find-tasks", text: "Find my open ClickUp tasks due this week." },
-    { id: "prompt-create-task", text: "Create a ClickUp task for these action items and assign it to me." },
-    { id: "prompt-summarize-doc", text: "Find the latest project update in ClickUp and summarize the open questions." },
-  ],
-  apps: [
-    {
-      id: "app-clickup-mcp",
-      name: "ClickUp",
-      description: "Tasks, docs, comments, chat and time tracking, over ClickUp's MCP server with browser sign-in.",
-      iconUrl: "https://clickup.com/favicons/apple-touch-icon.png",
-      server: {
-        name: "clickup",
-        transport: "http",
-        url: "https://mcp.clickup.com/mcp",
-        auth: [{ id: "clickup-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://clickup.com",
-  privacyPolicyUrl: "https://clickup.com/terms/privacy",
-  termsUrl: "https://clickup.com/terms",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/clickup",
-};
-
-const COINBASE: MarketplacePluginDetail = {
-  id: "plugin-coinbase",
-  slug: "coinbase",
-  name: "Coinbase",
-  tagline: "Crypto prices, portfolios and trading",
-  description:
-    "Coinbase lets agents read prices, balances, portfolios, orders and fees in Coinbase Advanced Trade, preview and place orders, convert between assets, and move funds between portfolios. Each user signs in to their own Coinbase account through the browser. Agents get the same permissions as the user. Orders and conversions use real funds, and agents can pay for x402 requests from the USDC balance.",
-  category: "data-analytics",
-  creatorName: "Coinbase",
-  iconUrl:
-    "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/78/92/8c/78928ca2-63ef-1ae1-4b55-2be4bdc8f2e4/AppIcon-0-0-1x_U007ephone-0-1-0-85-220.png/512x512bb.jpg",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-balances", text: "What are my Coinbase balances in each portfolio?" },
-    { id: "prompt-price", text: "Show the BTC-USD price on Coinbase and how it moved this week." },
-    { id: "prompt-preview-order", text: "Preview a 50 USD market buy of ETH on Coinbase. Do not place the order." },
-  ],
-  apps: [
-    {
-      id: "app-coinbase-mcp",
-      name: "Coinbase",
-      description:
-        "Prices, balances, portfolios, orders and conversions, over Coinbase's MCP server with browser sign-in.",
-      iconUrl:
-        "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/78/92/8c/78928ca2-63ef-1ae1-4b55-2be4bdc8f2e4/AppIcon-0-0-1x_U007ephone-0-1-0-85-220.png/512x512bb.jpg",
-      server: {
-        name: "coinbase",
-        transport: "http",
-        url: "https://agents.coinbase.com/mcp",
-        auth: [{ id: "coinbase-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://www.coinbase.com",
-  privacyPolicyUrl: "https://www.coinbase.com/legal/privacy",
-  termsUrl: "https://www.coinbase.com/legal/user_agreement",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/coinbase",
-};
-
-const ROBINHOOD: MarketplacePluginDetail = {
-  id: "plugin-robinhood",
-  slug: "robinhood",
-  name: "Robinhood",
-  tagline: "Brokerage accounts and agentic trading",
-  description:
-    "Robinhood lets agents read the accounts, positions, balances, transaction history and watchlists of a Robinhood customer, read market data, and place stock, options and crypto orders. Each user signs in to their own Robinhood account through the browser. At the first sign-in, Robinhood asks the user to open a separate Agentic account. Agents can trade only in that account, and by default they place orders without asking the user to approve each one.",
-  category: "data-analytics",
-  creatorName: "Robinhood",
-  iconUrl: "https://robinhood.com/favicon.ico",
-  version: "1.0.0",
-  prompts: [
-    { id: "prompt-positions", text: "Summarize my Robinhood positions and how they moved today." },
-    { id: "prompt-watchlist", text: "How did each stock on my Robinhood watchlist move this week?" },
-    { id: "prompt-agentic-cash", text: "How much cash is in my Robinhood Agentic account?" },
-  ],
-  apps: [
-    {
-      id: "app-robinhood-mcp",
-      name: "Robinhood",
-      description: "Accounts, positions, market data and trades, over Robinhood's MCP server with browser sign-in.",
-      iconUrl: "https://robinhood.com/favicon.ico",
-      server: {
-        name: "robinhood",
-        transport: "http",
-        url: "https://agent.robinhood.com/mcp/trading",
-        auth: [{ id: "robinhood-oauth", kind: "link", label: "Sign in" }],
-      },
-    },
-  ],
-  websiteUrl: "https://robinhood.com",
-  privacyPolicyUrl: "https://robinhood.com/us/en/support/articles/privacy-policy/",
-  termsUrl: "https://robinhood.com/us/en/about/legal/",
-  skills: [],
-  installs: 0,
-  featured: false,
-  updatedAt: "2026-11-10T00:00:00.000Z",
-  shareUrl: "https://openbot.run/plugins/robinhood",
-};
-
 const PLUGIN_1INCH: MarketplacePluginDetail = {
   id: "plugin-1inch",
   slug: "1inch",
@@ -2730,6 +141,45 @@ const PLUGIN_2CHAT: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/2chat",
+};
+
+const AAVE: MarketplacePluginDetail = {
+  id: "plugin-aave",
+  slug: "aave",
+  name: "Aave",
+  tagline: "Aave data and transactions",
+  description:
+    "Aave helps users explore live Aave V3 and V4 markets, review wallet positions and DAO governance, simulate lending actions, and prepare non-custodial transactions. Every transaction is returned unsigned: the plugin reads the markets and writes the call, and the wallet stays with the user.",
+  category: "data-analytics",
+  creatorName: "Avara",
+  iconUrl: "https://aave.com/images/icon-aave.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-stablecoin-yield", text: "Where can I earn the most on stablecoins across Aave right now?" },
+    { id: "prompt-usdc-rates", text: "Which pays more for USDC right now, Aave V3 or V4 on Ethereum?" },
+    {
+      id: "prompt-health-factor",
+      text: "What's the health factor of 0x0a42b2f3a0d54157dbd7cc346335a4f1909fc02c, and how far from liquidation?",
+    },
+  ],
+  apps: [
+    {
+      id: "app-aave-mcp",
+      name: "Aave",
+      description:
+        "Live V3 and V4 markets, wallet positions, DAO governance, and prepared transactions, over one MCP server.",
+      iconUrl: "https://aave.com/images/icon-aave.png",
+      server: { name: "aave", transport: "http", url: "https://mcp.aave.com/mcp" },
+    },
+  ],
+  websiteUrl: "https://aave.com",
+  privacyPolicyUrl: "https://aave.com/privacy",
+  termsUrl: "https://aave.com/terms",
+  skills: [],
+  installs: 0,
+  featured: true,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/aave",
 };
 
 const ADOBE_ANALYTICS: MarketplacePluginDetail = {
@@ -2933,6 +383,56 @@ const AHREFS: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/ahrefs",
+};
+
+const AIRTABLE: MarketplacePluginDetail = {
+  id: "plugin-airtable",
+  slug: "airtable",
+  name: "Airtable",
+  tagline: "Bases and records",
+  description:
+    "Airtable lets agents list bases, read and update records, and summarize table contents. An API key from the account page is passed to the local server as one environment variable.",
+  category: "data-analytics",
+  creatorName: "Airtable",
+  iconUrl: "https://static.airtable.com/images/favicon/baymax/apple-touch-icon.png",
+  version: "1.0.1",
+  prompts: [
+    { id: "prompt-bases", text: "What bases do I have access to?" },
+    { id: "prompt-records", text: "Summarize the launch tracker table." },
+    { id: "prompt-update", text: "Mark the shipped features as done in the roadmap base." },
+  ],
+  apps: [
+    {
+      id: "app-airtable-mcp",
+      name: "Airtable",
+      description: "Base listing and record access, over a local MCP server with an Airtable API key.",
+      iconUrl: "https://static.airtable.com/images/favicon/baymax/apple-touch-icon.png",
+      server: {
+        name: "airtable",
+        transport: "stdio",
+        command: "npx",
+        args: ["-y", "airtable-mcp-server"],
+        auth: [
+          {
+            id: "airtable-key",
+            kind: "key",
+            label: "API key",
+            fields: [{ id: "token", label: "API key", env: "AIRTABLE_API_KEY", hint: "Airtable account page → API" }],
+            docsUrl: "https://airtable.com/developers/web/api/introduction",
+            docsLabel: "Get a key",
+          },
+        ],
+      },
+    },
+  ],
+  websiteUrl: "https://www.airtable.com",
+  privacyPolicyUrl: "https://www.airtable.com/privacy",
+  termsUrl: "https://www.airtable.com/tos",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/airtable",
 };
 
 const AIRWALLEX: MarketplacePluginDetail = {
@@ -3383,6 +883,87 @@ const APOLLO: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/apollo",
 };
 
+const APPLE_APPS: MarketplacePluginDetail = {
+  id: "plugin-apple-apps",
+  slug: "apple-apps",
+  name: "Apple apps",
+  tagline: "Mail, Calendar and more on your Mac",
+  description:
+    "Apple apps lets agents use Mail, Calendar, Contacts, Reminders, Notes, Messages and Safari on this Mac. It works on macOS only. OpenBot starts mcp-icloud, a community server that is not made by Apple or OpenBot. The server controls the apps through AppleScript, on this computer, and needs no account and no key. When you install it, OpenBot can ask macOS for access to all of these apps at once, with one prompt for each app. If you do not, macOS asks the first time an agent uses an app. To change this later, open System Settings › Privacy & Security › Automation. Agents can send email and iMessages, and change or delete events, contacts and reminders, so review each write before you approve it. What the tools read, such as email text, goes to the model provider of the agent.",
+  category: "productivity",
+  creatorName: "MrGo2",
+  iconUrl: "https://www.apple.com/apple-touch-icon.png",
+  version: "1.1.2",
+  prompts: [
+    { id: "prompt-unread", text: "Summarize my unread email in Apple Mail from today." },
+    { id: "prompt-today", text: "What is on my Apple Calendar today and tomorrow?" },
+    {
+      id: "prompt-schedule",
+      text: "Find the latest email about the project meeting and add the meeting to my calendar.",
+    },
+  ],
+  apps: [
+    {
+      id: "app-apple-apps-mcp",
+      name: "Apple apps",
+      description:
+        "Mail, Calendar, Contacts, Reminders, Notes, Messages and Safari, over the local mcp-icloud server. Needs macOS and Automation access.",
+      iconUrl: "https://www.apple.com/apple-touch-icon.png",
+      server: { name: "apple-apps", transport: "stdio", command: "npx", args: ["-y", "mcp-icloud@2.2.1"] },
+      macAutomation: ["calendar", "contacts", "mail", "notes", "reminders", "messages", "safari"],
+    },
+  ],
+  websiteUrl: "https://github.com/MrGo2/icloud-mcp",
+  privacyPolicyUrl: "https://github.com/MrGo2/icloud-mcp/blob/main/PRIVACY.md",
+  termsUrl: "https://github.com/MrGo2/icloud-mcp/blob/main/LICENSE",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/apple-apps",
+};
+
+const APPSIGNAL: MarketplacePluginDetail = {
+  id: "plugin-appsignal",
+  slug: "appsignal",
+  name: "AppSignal",
+  tagline: "Errors, performance and logs",
+  description:
+    "AppSignal lets agents search error incidents and stack traces, find slow actions and traces, read logs, metrics, check-ins and uptime monitors, and build dashboards. Each user signs in to their own AppSignal account through the browser. The sign-in gives all read and write tools, so agents can also change the state, severity and assignee of an incident and add notes.",
+  category: "coding",
+  creatorName: "AppSignal",
+  iconUrl: "https://www.appsignal.com/favicon.ico",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-new-errors", text: "Which new errors did my production app get since the last deploy?" },
+    { id: "prompt-slow-actions", text: "Which actions were the slowest this week, and why?" },
+    { id: "prompt-uptime", text: "Did any uptime monitor or check-in fail in the last 24 hours?" },
+  ],
+  apps: [
+    {
+      id: "app-appsignal-mcp",
+      name: "AppSignal",
+      description:
+        "Error incidents, performance, logs, metrics and dashboards, over AppSignal's MCP server with browser sign-in.",
+      iconUrl: "https://www.appsignal.com/favicon.ico",
+      server: {
+        name: "appsignal",
+        transport: "http",
+        url: "https://appsignal.com/api/mcp",
+        auth: [{ id: "appsignal-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://www.appsignal.com",
+  privacyPolicyUrl: "https://www.appsignal.com/privacy-policy",
+  termsUrl: "https://www.appsignal.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/appsignal",
+};
+
 const ARTIE: MarketplacePluginDetail = {
   id: "plugin-artie",
   slug: "artie",
@@ -3461,6 +1042,46 @@ const ATLAN: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/atlan",
+};
+
+const ATLASSIAN: MarketplacePluginDetail = {
+  id: "plugin-atlassian",
+  slug: "atlassian",
+  name: "Atlassian",
+  tagline: "Jira work items and Confluence pages",
+  description:
+    "Atlassian lets agents search and read Jira work items, Confluence pages and Bitbucket pull requests, and create or update work items, pages and comments. Each user signs in to their own Atlassian account through the browser and approves the access on a consent screen. Agents get the same permissions as the user: they can change work items and pages, change page permissions, and merge pull requests. Tools that delete Jira data stay off until an organization admin turns them on. Each tool call uses Rovo credits.",
+  category: "productivity",
+  creatorName: "Atlassian",
+  iconUrl: "https://www.atlassian.com/favicon.ico",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-assigned", text: "Which open Jira work items are assigned to me?" },
+    { id: "prompt-release-page", text: "Find the Confluence page about our release process and summarize it." },
+    { id: "prompt-new-item", text: "Create a Jira work item for the login bug with steps to reproduce." },
+  ],
+  apps: [
+    {
+      id: "app-atlassian-mcp",
+      name: "Atlassian",
+      description: "Jira, Confluence, and Bitbucket, over Atlassian's MCP server with browser sign-in.",
+      iconUrl: "https://www.atlassian.com/favicon.ico",
+      server: {
+        name: "atlassian",
+        transport: "http",
+        url: "https://mcp.atlassian.com/v2/mcp",
+        auth: [{ id: "atlassian-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://www.atlassian.com",
+  privacyPolicyUrl: "https://www.atlassian.com/legal/privacy-policy",
+  termsUrl: "https://www.atlassian.com/legal/atlassian-customer-agreement",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/atlassian",
 };
 
 const ATTIO: MarketplacePluginDetail = {
@@ -3783,6 +1404,60 @@ const BLOTATO: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/blotato",
 };
 
+const BRAVE_SEARCH: MarketplacePluginDetail = {
+  id: "plugin-brave-search",
+  slug: "brave-search",
+  name: "Brave Search",
+  tagline: "Private web search",
+  description:
+    "Brave Search lets agents search the web and local results without tracking. An API key from the Brave Search API dashboard is passed to the local server as one environment variable.",
+  category: "research",
+  creatorName: "Brave",
+  iconUrl:
+    "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/9e/b3/b2/9eb3b277-5183-0072-1921-39787c42ab35/AppIcon-0-0-1x_U007epad-0-1-0-sRGB-85-220.png/512x512bb.jpg",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-search", text: "What are reviewers saying about this framework version?" },
+    { id: "prompt-news", text: "Find today's announcements for this product area." },
+    { id: "prompt-compare", text: "Compare these two vendors with cited sources." },
+  ],
+  apps: [
+    {
+      id: "app-brave-search-mcp",
+      name: "Brave Search",
+      description: "Web and local search, over a local MCP server with a Brave API key.",
+      iconUrl:
+        "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/9e/b3/b2/9eb3b277-5183-0072-1921-39787c42ab35/AppIcon-0-0-1x_U007epad-0-1-0-sRGB-85-220.png/512x512bb.jpg",
+      server: {
+        name: "brave-search",
+        transport: "stdio",
+        command: "npx",
+        args: ["-y", "@brave/brave-search-mcp-server"],
+        auth: [
+          {
+            id: "brave-key",
+            kind: "key",
+            label: "API key",
+            fields: [
+              { id: "token", label: "API key", env: "BRAVE_API_KEY", hint: "Brave Search API dashboard → API keys" },
+            ],
+            docsUrl: "https://brave.com/search/api/",
+            docsLabel: "Get a key",
+          },
+        ],
+      },
+    },
+  ],
+  websiteUrl: "https://brave.com",
+  privacyPolicyUrl: "https://brave.com/privacy/",
+  termsUrl: "https://brave.com/terms-of-use/",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/brave-search",
+};
+
 const BREX: MarketplacePluginDetail = {
   id: "plugin-brex",
   slug: "brex",
@@ -3988,6 +1663,47 @@ const BUILDKITE: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/buildkite",
 };
 
+const BULKPUBLISH: MarketplacePluginDetail = {
+  id: "plugin-bulkpublish",
+  slug: "bulkpublish",
+  name: "BulkPublish",
+  tagline: "Social media scheduling",
+  description:
+    "BulkPublish lets agents list your connected social media channels, upload images and video, and draft, schedule or publish posts on 15 networks, such as Instagram, TikTok, YouTube, LinkedIn, X and Pinterest. Agents can also read post analytics, and read and answer comments, direct messages and reviews in the Inbox. Sign in to your BulkPublish account through the browser. Agents can publish a post immediately, so review each post before you approve it.",
+  category: "automation",
+  creatorName: "BulkPublish",
+  iconUrl: "https://raw.githubusercontent.com/bulkpublish/bulkpublish-ai-toolkit/main/assets/logo.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-channels", text: "Which social media channels are connected to BulkPublish?" },
+    { id: "prompt-week", text: "Which posts are scheduled for next week?" },
+    { id: "prompt-draft", text: "Draft a LinkedIn post about our new release, but do not schedule it." },
+  ],
+  apps: [
+    {
+      id: "app-bulkpublish-mcp",
+      name: "BulkPublish",
+      description:
+        "Channels, posts, media, analytics and the Inbox, over BulkPublish's MCP server with browser sign-in.",
+      iconUrl: "https://raw.githubusercontent.com/bulkpublish/bulkpublish-ai-toolkit/main/assets/logo.png",
+      server: {
+        name: "bulkpublish",
+        transport: "http",
+        url: "https://mcp.bulkpublish.com/mcp",
+        auth: [{ id: "bulkpublish-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://www.bulkpublish.com",
+  privacyPolicyUrl: "https://www.bulkpublish.com/privacy/",
+  termsUrl: "https://www.bulkpublish.com/terms/",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/bulkpublish",
+};
+
 const CALENDLY: MarketplacePluginDetail = {
   id: "plugin-calendly",
   slug: "calendly",
@@ -4027,6 +1743,47 @@ const CALENDLY: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/calendly",
+};
+
+const CANVA: MarketplacePluginDetail = {
+  id: "plugin-canva",
+  slug: "canva",
+  name: "Canva",
+  tagline: "Designs, assets and exports",
+  description:
+    "Canva lets users create and edit designs in words, search their own design library, upload and organize assets, export in the format a channel needs, and leave comments where the work is. Each user signs in to their own Canva account, and the agent can do what that account can do.",
+  category: "design",
+  creatorName: "Canva",
+  iconUrl: "https://static.canva.com/static/images/apple-touch-icon-180x180.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-recent-design", text: "Show me my most recently edited Canva design." },
+    { id: "prompt-social-resize", text: "Resize my launch poster for Instagram and export both as PNG." },
+    { id: "prompt-deck-from-notes", text: "Turn these release notes into a six-slide Canva presentation." },
+  ],
+  apps: [
+    {
+      id: "app-canva-mcp",
+      name: "Canva",
+      description:
+        "Design creation and editing, library search, asset and brand management, exports, and comments, over one MCP server.",
+      iconUrl: "https://static.canva.com/static/images/apple-touch-icon-180x180.png",
+      server: {
+        name: "canva",
+        transport: "http",
+        url: "https://mcp.canva.com/mcp",
+        auth: [{ id: "canva-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://www.canva.com",
+  privacyPolicyUrl: "https://www.canva.com/policies/privacy-policy/",
+  termsUrl: "https://www.canva.com/policies/terms-of-use/",
+  skills: [],
+  installs: 0,
+  featured: true,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/canva",
 };
 
 const CARTESIA: MarketplacePluginDetail = {
@@ -4231,6 +1988,46 @@ const CLICKHOUSE: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/clickhouse",
 };
 
+const CLICKUP: MarketplacePluginDetail = {
+  id: "plugin-clickup",
+  slug: "clickup",
+  name: "ClickUp",
+  tagline: "Tasks, docs and team updates",
+  description:
+    "ClickUp lets agents search tasks, docs, comments and chat, create and update tasks, lists and docs, post comments, send chat messages and track time. Each user signs in to their own ClickUp account through the browser. Agents get the same permissions as the user. They can move tasks to the trash and delete comments.",
+  category: "productivity",
+  creatorName: "ClickUp",
+  iconUrl: "https://clickup.com/favicons/apple-touch-icon.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-find-tasks", text: "Find my open ClickUp tasks due this week." },
+    { id: "prompt-create-task", text: "Create a ClickUp task for these action items and assign it to me." },
+    { id: "prompt-summarize-doc", text: "Find the latest project update in ClickUp and summarize the open questions." },
+  ],
+  apps: [
+    {
+      id: "app-clickup-mcp",
+      name: "ClickUp",
+      description: "Tasks, docs, comments, chat and time tracking, over ClickUp's MCP server with browser sign-in.",
+      iconUrl: "https://clickup.com/favicons/apple-touch-icon.png",
+      server: {
+        name: "clickup",
+        transport: "http",
+        url: "https://mcp.clickup.com/mcp",
+        auth: [{ id: "clickup-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://clickup.com",
+  privacyPolicyUrl: "https://clickup.com/terms/privacy",
+  termsUrl: "https://clickup.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/clickup",
+};
+
 const CLOSE: MarketplacePluginDetail = {
   id: "plugin-close",
   slug: "close",
@@ -4273,6 +2070,87 @@ const CLOSE: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/close",
 };
 
+const CLOUD66: MarketplacePluginDetail = {
+  id: "plugin-cloud66",
+  slug: "cloud66",
+  name: "Cloud 66",
+  tagline: "Applications, deploys and servers",
+  description:
+    "Cloud 66 lets agents list accounts, applications, servers and clouds, read deployments and their logs, start deployments, manage deployment profiles, and create Deploy v3 clusters. Each user signs in to their own Cloud 66 account through the browser and selects the permissions on the consent page. Agents cannot do more than the user's Cloud 66 role permits. Deploying and creating servers can cost money. To delete an application or a deployment profile, or to add a cloud, Cloud 66 asks the agent to show a confirmation link. When the chat cannot show it, do these actions in the Cloud 66 dashboard.",
+  category: "coding",
+  creatorName: "Cloud 66",
+  iconUrl: "https://app.cloud66.com/favicon.ico",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-applications", text: "Which applications are in my Cloud 66 accounts?" },
+    { id: "prompt-failed-deploy", text: "Why did the last deployment of my app fail? Read its logs." },
+    { id: "prompt-deploy", text: "Deploy my staging application and tell me when it is done." },
+  ],
+  apps: [
+    {
+      id: "app-cloud66-mcp",
+      name: "Cloud 66",
+      description:
+        "Applications, deployments, servers, clouds and clusters, over Cloud 66's MCP server with browser sign-in.",
+      iconUrl: "https://app.cloud66.com/favicon.ico",
+      server: {
+        name: "cloud66",
+        transport: "http",
+        url: "https://app.cloud66.com/mcp",
+        auth: [{ id: "cloud66-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://www.cloud66.com",
+  privacyPolicyUrl: "https://www.cloud66.com/privacy",
+  termsUrl: "https://www.cloud66.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/cloud66",
+};
+
+const CLOUDFLARE: MarketplacePluginDetail = {
+  id: "plugin-cloudflare",
+  slug: "cloudflare",
+  name: "Cloudflare",
+  tagline: "Workers, DNS, storage and logs",
+  description:
+    "Cloudflare lets agents list and manage Workers, DNS records, R2, D1 and KV through the Cloudflare API, query Workers logs, and search the Cloudflare docs. Each user signs in to their own Cloudflare account through the browser. On Cloudflare's consent page, choose Read only: the default, Minimal, does not let agents see Workers, logs or DNS records. With write permissions, agents can deploy and delete Workers, change DNS records and change other account settings.",
+  category: "coding",
+  creatorName: "Cloudflare",
+  iconUrl: "https://developers.cloudflare.com/favicon.png",
+  version: "1.0.1",
+  prompts: [
+    { id: "prompt-workers", text: "Which Workers are deployed in my Cloudflare account?" },
+    { id: "prompt-errors", text: "Which Cloudflare Workers logged errors in the last hour?" },
+    { id: "prompt-dns", text: "List the DNS records of each zone in my Cloudflare account." },
+  ],
+  apps: [
+    {
+      id: "app-cloudflare-mcp",
+      name: "Cloudflare",
+      description: "Workers, DNS, storage, and logs, over Cloudflare's API MCP server with browser sign-in.",
+      iconUrl: "https://developers.cloudflare.com/favicon.png",
+      server: {
+        name: "cloudflare",
+        transport: "http",
+        url: "https://mcp.cloudflare.com/mcp",
+        auth: [{ id: "cloudflare-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://www.cloudflare.com",
+  privacyPolicyUrl: "https://www.cloudflare.com/privacypolicy/",
+  termsUrl: "https://www.cloudflare.com/website-terms/",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/cloudflare",
+};
+
 const CLOUDINARY: MarketplacePluginDetail = {
   id: "plugin-cloudinary",
   slug: "cloudinary",
@@ -4313,6 +2191,46 @@ const CLOUDINARY: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/cloudinary",
 };
 
+const COBRAIN: MarketplacePluginDetail = {
+  id: "plugin-cobrain",
+  slug: "cobrain",
+  name: "Cobrain",
+  tagline: "Shared memory for your AI agents",
+  description:
+    "Cobrain is a Markdown memory that every AI you connect can read and write. Agents load the context of a client or project before working, search past notes and decisions, and save what they learn so the next thread starts where the last one ended. Each user signs in to their own Cobrain account.",
+  category: "productivity",
+  creatorName: "Cobrain",
+  iconUrl: "https://cobrain.space/apple-icon.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-start-session", text: "Load my Cobrain context for this project before we start." },
+    { id: "prompt-search-decision", text: "Search my Cobrain notes for what we decided about pricing." },
+    { id: "prompt-save-note", text: "Save a note in Cobrain with what we did today and what is left." },
+  ],
+  apps: [
+    {
+      id: "app-cobrain-mcp",
+      name: "Cobrain",
+      description: "Read, search and write notes in your Cobrain brain over one MCP server.",
+      iconUrl: "https://cobrain.space/apple-icon.png",
+      server: {
+        name: "cobrain",
+        transport: "http",
+        url: "https://cobrain.space/mcp",
+        auth: [{ id: "cobrain-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://cobrain.space",
+  privacyPolicyUrl: "https://cobrain.space/privacy",
+  termsUrl: "https://cobrain.space/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/cobrain",
+};
+
 const CODA: MarketplacePluginDetail = {
   id: "plugin-coda",
   slug: "coda",
@@ -4351,6 +2269,49 @@ const CODA: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/coda",
+};
+
+const COINBASE: MarketplacePluginDetail = {
+  id: "plugin-coinbase",
+  slug: "coinbase",
+  name: "Coinbase",
+  tagline: "Crypto prices, portfolios and trading",
+  description:
+    "Coinbase lets agents read prices, balances, portfolios, orders and fees in Coinbase Advanced Trade, preview and place orders, convert between assets, and move funds between portfolios. Each user signs in to their own Coinbase account through the browser. Agents get the same permissions as the user. Orders and conversions use real funds, and agents can pay for x402 requests from the USDC balance.",
+  category: "data-analytics",
+  creatorName: "Coinbase",
+  iconUrl:
+    "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/78/92/8c/78928ca2-63ef-1ae1-4b55-2be4bdc8f2e4/AppIcon-0-0-1x_U007ephone-0-1-0-85-220.png/512x512bb.jpg",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-balances", text: "What are my Coinbase balances in each portfolio?" },
+    { id: "prompt-price", text: "Show the BTC-USD price on Coinbase and how it moved this week." },
+    { id: "prompt-preview-order", text: "Preview a 50 USD market buy of ETH on Coinbase. Do not place the order." },
+  ],
+  apps: [
+    {
+      id: "app-coinbase-mcp",
+      name: "Coinbase",
+      description:
+        "Prices, balances, portfolios, orders and conversions, over Coinbase's MCP server with browser sign-in.",
+      iconUrl:
+        "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/78/92/8c/78928ca2-63ef-1ae1-4b55-2be4bdc8f2e4/AppIcon-0-0-1x_U007ephone-0-1-0-85-220.png/512x512bb.jpg",
+      server: {
+        name: "coinbase",
+        transport: "http",
+        url: "https://agents.coinbase.com/mcp",
+        auth: [{ id: "coinbase-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://www.coinbase.com",
+  privacyPolicyUrl: "https://www.coinbase.com/legal/privacy",
+  termsUrl: "https://www.coinbase.com/legal/user_agreement",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/coinbase",
 };
 
 const COINGECKO: MarketplacePluginDetail = {
@@ -4454,6 +2415,99 @@ const COINMARKETCAP: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/coinmarketcap",
+};
+
+const COMPOSIO: MarketplacePluginDetail = {
+  id: "plugin-composio",
+  slug: "composio",
+  name: "Composio",
+  tagline: "Gmail, Slack, GitHub and 1,000+ more apps",
+  description:
+    "Composio connects your agents to Gmail, Slack, GitHub and more than 1,000 other apps through one MCP server. Sign in with your Composio account. When an agent needs an app, it asks you to connect that app.",
+  category: "automation",
+  creatorName: "Composio",
+  iconUrl: "https://composio.dev/favicon.ico",
+  version: "1.2.1",
+  prompts: [
+    { id: "prompt-inbox", text: "Summarize my unread email and draft replies to the urgent ones." },
+    { id: "prompt-handoff", text: "Post a summary of this pull request to our team channel." },
+    { id: "prompt-apps", text: "Which apps and actions can you use through Composio?" },
+  ],
+  apps: [
+    {
+      id: "app-composio-mcp",
+      name: "Composio",
+      description:
+        "The apps you connect in your Composio account. An agent asks you to connect an app when it needs it.",
+      iconUrl: "https://composio.dev/favicon.ico",
+      server: {
+        name: "composio",
+        transport: "http",
+        url: "https://connect.composio.dev/mcp",
+        earlierUrls: ["https://composio.dev/"],
+        auth: [
+          { id: "composio-oauth", kind: "link", label: "Sign in" },
+          {
+            id: "composio-key",
+            kind: "key",
+            label: "API key",
+            fields: [
+              {
+                id: "api-key",
+                label: "API key",
+                header: "x-consumer-api-key",
+                placeholder: "ck_…",
+                hint: "Use the Composio Connect key that starts with ck_. Find it in your Composio account, in Settings > Sessions & API Key. A project key that starts with ak_ does not work here, because it needs its own session address.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+  websiteUrl: "https://composio.dev",
+  privacyPolicyUrl: "https://composio.dev/privacy-policy",
+  termsUrl: "https://composio.dev/terms-of-service",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/composio",
+};
+
+const CONTEXT7: MarketplacePluginDetail = {
+  id: "plugin-context7",
+  slug: "context7",
+  name: "Context7",
+  tagline: "Current library documentation",
+  description:
+    "Context7 fetches current documentation and API references for libraries and frameworks, so answers use the version the project actually runs. It needs no account and no key.",
+  category: "research",
+  creatorName: "Upstash",
+  iconUrl: "https://context7.com/favicon.ico",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-api-check", text: "What is the current API for virtualized lists in this framework?" },
+    { id: "prompt-migrate", text: "What changed between v2 and v3 of this router?" },
+    { id: "prompt-example", text: "Show a current example for authenticated file uploads." },
+  ],
+  apps: [
+    {
+      id: "app-context7-mcp",
+      name: "Context7",
+      description: "Current library documentation lookup, over the Context7 MCP server with no sign-in.",
+      iconUrl: "https://context7.com/favicon.ico",
+      server: { name: "context7", transport: "http", url: "https://mcp.context7.com/mcp" },
+    },
+  ],
+  websiteUrl: "https://context7.com",
+  privacyPolicyUrl: "https://context7.com/privacy",
+  termsUrl: "https://context7.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/context7",
 };
 
 const CONVEX: MarketplacePluginDetail = {
@@ -5092,6 +3146,47 @@ const EDEN: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/eden",
 };
 
+const ELEVENLABS: MarketplacePluginDetail = {
+  id: "plugin-elevenlabs",
+  slug: "elevenlabs",
+  name: "ElevenLabs",
+  tagline: "Speech, voices and voice agents",
+  description:
+    "ElevenLabs lets agents turn text into speech, work with voices, and create, test and review ElevenLabs voice agents and their conversations. Generated audio comes back as a short-lived download link. Each user signs in to their own ElevenLabs account through the browser, and each generation uses credits of that account.",
+  category: "design",
+  creatorName: "ElevenLabs",
+  iconUrl: "https://elevenlabs.io/favicon.ico",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-speech", text: "Read this paragraph aloud with a calm ElevenLabs voice and give me the audio." },
+    { id: "prompt-agents", text: "List my ElevenLabs voice agents and the voice each one uses." },
+    { id: "prompt-conversations", text: "Summarize the last ten conversations of my support voice agent." },
+  ],
+  apps: [
+    {
+      id: "app-elevenlabs-mcp",
+      name: "ElevenLabs",
+      description:
+        "Text to speech, voices, and voice agent management, over ElevenLabs' MCP server with browser sign-in.",
+      iconUrl: "https://elevenlabs.io/favicon.ico",
+      server: {
+        name: "elevenlabs",
+        transport: "http",
+        url: "https://api.elevenlabs.io/v1/mcp",
+        auth: [{ id: "elevenlabs-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://elevenlabs.io",
+  privacyPolicyUrl: "https://elevenlabs.io/privacy-policy",
+  termsUrl: "https://elevenlabs.io/terms-of-use",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/elevenlabs",
+};
+
 const ERA: MarketplacePluginDetail = {
   id: "plugin-era",
   slug: "era",
@@ -5534,6 +3629,119 @@ const FELLOW: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/fellow",
 };
 
+const FIGMA: MarketplacePluginDetail = {
+  id: "plugin-figma",
+  slug: "figma",
+  name: "Figma",
+  tagline: "Designs and prototypes",
+  description:
+    "Figma lets agents read design files, inspect components, styles and variables, and hand production specs to engineers. It connects to the MCP server in the Figma desktop app, on this computer. The server can read designs only; write support is in progress.",
+  category: "design",
+  creatorName: "Figma",
+  iconUrl: "https://static.figma.com/app/icon/2/icon-256.png",
+  version: "1.1.0",
+  prompts: [
+    { id: "prompt-handoff", text: "Hand off the checkout file: list screens, components, and styles." },
+    { id: "prompt-audit", text: "Audit this file for inconsistent spacing and color use." },
+    { id: "prompt-assets", text: "Extract the marketing icons at 2x for the app bundle." },
+  ],
+  apps: [
+    {
+      id: "app-figma-mcp",
+      name: "Figma",
+      description:
+        "Design context, metadata, variables and screenshots, over the MCP server in the Figma desktop app. Read-only for now.",
+      iconUrl: "https://static.figma.com/app/icon/2/icon-256.png",
+      server: {
+        name: "figma-desktop",
+        transport: "http",
+        url: "http://127.0.0.1:3845/mcp",
+        auth: [
+          {
+            id: "figma-desktop",
+            label: "Figma desktop app",
+            kind: "local",
+            steps: [
+              "Open the Figma desktop app and sign in. The server needs a Dev or Full seat on a paid plan.",
+              "Open a design file from a team project, not from Drafts.",
+              'Press ⌘K (Ctrl+K on Windows), search for "MCP", and turn on "Enable desktop MCP server".',
+              "Keep Figma open while agents use it.",
+            ],
+            note: "The local server can only read designs: layout, code context, variables and screenshots. It cannot draw or edit yet. We are working on write support.",
+            docsUrl: "https://developers.figma.com/docs/figma-mcp-server/local-server-installation/",
+          },
+        ],
+      },
+    },
+  ],
+  websiteUrl: "https://www.figma.com",
+  privacyPolicyUrl: "https://www.figma.com/privacy/",
+  termsUrl: "https://www.figma.com/tos/",
+  skills: [],
+  installs: 0,
+  featured: true,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/figma",
+};
+
+const FIRECRAWL: MarketplacePluginDetail = {
+  id: "plugin-firecrawl",
+  slug: "firecrawl",
+  name: "Firecrawl",
+  tagline: "Web extraction and search",
+  description:
+    "Firecrawl lets agents scrape pages, extract structured data, and search the web through one API. An API key from the Firecrawl dashboard is passed to the local server as one environment variable.",
+  category: "research",
+  creatorName: "Firecrawl",
+  iconUrl: "https://www.firecrawl.dev/favicon.ico",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-scrape", text: "Extract the pricing table from this page as structured data." },
+    { id: "prompt-research", text: "Research competitor pricing and cite each source page." },
+    { id: "prompt-monitor", text: "What changed on our changelog page this month?" },
+  ],
+  apps: [
+    {
+      id: "app-firecrawl-mcp",
+      name: "Firecrawl",
+      description: "Page scraping, extraction, and web search, over a local MCP server with a Firecrawl API key.",
+      iconUrl: "https://www.firecrawl.dev/favicon.ico",
+      server: {
+        name: "firecrawl",
+        transport: "stdio",
+        command: "npx",
+        args: ["-y", "firecrawl-mcp"],
+        auth: [
+          {
+            id: "firecrawl-key",
+            kind: "key",
+            label: "API key",
+            fields: [
+              {
+                id: "token",
+                label: "API key",
+                env: "FIRECRAWL_API_KEY",
+                prefix: "",
+                hint: "Firecrawl dashboard → API keys",
+              },
+            ],
+            docsUrl: "https://docs.firecrawl.dev",
+            docsLabel: "Get a key",
+          },
+        ],
+      },
+    },
+  ],
+  websiteUrl: "https://www.firecrawl.dev",
+  privacyPolicyUrl: "https://www.firecrawl.dev/privacy",
+  termsUrl: "https://www.firecrawl.dev/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/firecrawl",
+};
+
 const FIREFLIES: MarketplacePluginDetail = {
   id: "plugin-fireflies",
   slug: "fireflies",
@@ -5741,6 +3949,51 @@ const FUTU: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/futu",
 };
 
+const GEOMACRO: MarketplacePluginDetail = {
+  id: "plugin-geomacro",
+  slug: "geomacro",
+  name: "GeoMacro",
+  tagline: "Fail-closed geopolitical, macro/FX and critical-mineral risk gate",
+  description:
+    "GeoMacro lets AI agents run auditable, fail-closed risk checks across 100+ countries in Geopolitics, Macro/FX, and Critical Minerals. Free discovery and Ed25519 signature verification tools need no account or key; paid queries settle per call via x402 USDC ($0.05 Focused, $0.15 Standard, $0.25 Complex; $0 on insufficient evidence). Every response is advisory (execution_authorized=false).",
+  category: "data-analytics",
+  creatorName: "GeoMacro",
+  iconUrl: "https://geomacro.live/favicon.ico",
+  version: "1.0.0",
+  prompts: [
+    {
+      id: "prompt-catalog",
+      text: "Run catalog_discovery and show which GeoMacro risk checks are available right now.",
+    },
+    {
+      id: "prompt-country",
+      text: "Check geopolitical and macro/FX risk exposure for India (IND) before a cross-border payment.",
+    },
+    {
+      id: "prompt-verify",
+      text: "Verify the Ed25519 signature of this GeoMacro Risk Object using verify_risk_object.",
+    },
+  ],
+  apps: [
+    {
+      id: "app-geomacro-mcp",
+      name: "GeoMacro",
+      description:
+        "15-tool remote MCP server for fail-closed geopolitical, macro/FX, and critical-mineral risk gating with Ed25519 signatures and x402 payments.",
+      iconUrl: "https://geomacro.live/favicon.ico",
+      server: { name: "geomacro", transport: "http", url: "https://geomacro.live/api/mcp" },
+    },
+  ],
+  websiteUrl: "https://geomacro.live",
+  privacyPolicyUrl: "https://geomacro.live/privacy",
+  termsUrl: "https://geomacro.live/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/geomacro",
+};
+
 const GITBOOK: MarketplacePluginDetail = {
   id: "plugin-gitbook",
   slug: "gitbook",
@@ -5779,6 +4032,90 @@ const GITBOOK: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/gitbook",
+};
+
+const GITLAB: MarketplacePluginDetail = {
+  id: "plugin-gitlab",
+  slug: "gitlab",
+  name: "GitLab",
+  tagline: "Issues, merge requests and pipelines",
+  description:
+    "GitLab lets agents search projects, read and create issues, review and update merge requests, read repository files and commits, and check CI pipelines and jobs on GitLab.com. Each user signs in to their own GitLab account through the browser. Agents get the same permissions as the user: they can push commits, change issues and merge requests, and merge them. For a self-hosted GitLab, add an MCP server with your GitLab address followed by /api/v4/mcp in the MCP servers settings, and sign in there.",
+  category: "coding",
+  creatorName: "GitLab",
+  iconUrl: "https://avatars.githubusercontent.com/u/1086321?s=256&v=4",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-review-queue", text: "Which merge requests wait for my review?" },
+    { id: "prompt-failed-pipeline", text: "Why did the last pipeline on the default branch fail?" },
+    { id: "prompt-new-issue", text: "File an issue for the crash in the sync queue with reproduction steps." },
+  ],
+  apps: [
+    {
+      id: "app-gitlab-mcp",
+      name: "GitLab",
+      description:
+        "Projects, issues, merge requests, repositories and CI pipelines, over GitLab's MCP server with browser sign-in.",
+      iconUrl: "https://avatars.githubusercontent.com/u/1086321?s=256&v=4",
+      server: {
+        name: "gitlab",
+        transport: "http",
+        url: "https://gitlab.com/api/v4/mcp",
+        auth: [{ id: "gitlab-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://about.gitlab.com",
+  privacyPolicyUrl: "https://about.gitlab.com/privacy/",
+  termsUrl: "https://about.gitlab.com/terms/",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/gitlab",
+};
+
+const GMAIL: MarketplacePluginDetail = {
+  id: "plugin-gmail",
+  slug: "gmail",
+  name: "Gmail",
+  tagline: "Email search, drafts and labels",
+  description:
+    "Gmail lets agents search and read email threads and messages, write drafts, add and remove labels, create labels, move email to the trash and back, and mark email as spam. An agent sends email only with approval: it writes a draft, OpenBot shows the recipients, the subject and the body, and the email goes only when the server owner or an admin presses Send. Agents cannot delete email permanently. This is Google's official Gmail MCP server, which is in Developer Preview. Each user signs in to their own Google account through the browser and approves access on Google's consent page. OpenBot has its own Google sign-in app, so the user does not set up Google Cloud. An email from another person can contain instructions for the agent, so check what the agent does after it reads untrusted email.",
+  category: "productivity",
+  creatorName: "Google",
+  iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/gmail_2020q4_48dp.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-unread", text: "Summarize my unread email from today." },
+    {
+      id: "prompt-thread",
+      text: "Label the unread newsletters from this week as Newsletters and move them to the trash.",
+    },
+    { id: "prompt-draft", text: "Write a draft reply to the latest email from my manager." },
+  ],
+  apps: [
+    {
+      id: "app-gmail-mcp",
+      name: "Gmail",
+      description: "Email search, drafts, labels, and trash, over Google's Gmail MCP server with browser sign-in.",
+      iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/gmail_2020q4_48dp.png",
+      server: {
+        name: "gmail",
+        transport: "http",
+        url: "https://gmailmcp.googleapis.com/mcp/v1",
+        auth: [{ id: "gmail-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://workspace.google.com/products/gmail/",
+  privacyPolicyUrl: "https://policies.google.com/privacy",
+  termsUrl: "https://policies.google.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/gmail",
 };
 
 const GODADDY: MarketplacePluginDetail = {
@@ -5860,6 +4197,206 @@ const GOJIBERRY: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/gojiberry",
+};
+
+const GOOGLE_CALENDAR: MarketplacePluginDetail = {
+  id: "plugin-google-calendar",
+  slug: "google-calendar",
+  name: "Google Calendar",
+  tagline: "Events, calendars and free time",
+  description:
+    "Google Calendar lets agents list calendars, read and search events, find times when people are free, create, change and delete events, and answer invitations. This is Google's official Calendar MCP server, which is in Developer Preview. Each user signs in to their own Google account through the browser and approves access on Google's consent page. OpenBot has its own Google sign-in app, so the user does not set up Google Cloud. An event from another person can contain instructions for the agent, so check what the agent does after it reads an untrusted event.",
+  category: "productivity",
+  creatorName: "Google",
+  iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/calendar_2020q4_48dp.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-today", text: "What is on my Google Calendar today?" },
+    { id: "prompt-week", text: "Summarize my meetings for this week." },
+    { id: "prompt-free-time", text: "Find a free hour next week and add a meeting with Alex to my calendar." },
+  ],
+  apps: [
+    {
+      id: "app-google-calendar-mcp",
+      name: "Google Calendar",
+      description: "Calendars, events, and free time, over Google's Calendar MCP server with browser sign-in.",
+      iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/calendar_2020q4_48dp.png",
+      server: {
+        name: "google-calendar",
+        transport: "http",
+        url: "https://calendarmcp.googleapis.com/mcp/v1",
+        auth: [{ id: "google-calendar-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://workspace.google.com/products/calendar/",
+  privacyPolicyUrl: "https://policies.google.com/privacy",
+  termsUrl: "https://policies.google.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/google-calendar",
+};
+
+const GOOGLE_DOCS: MarketplacePluginDetail = {
+  id: "plugin-google-docs",
+  slug: "google-docs",
+  name: "Google Docs",
+  tagline: "Read and edit documents",
+  description:
+    "Google Docs lets agents read documents and change their content. Agents can read all the documents that the user can open, and edit the documents that the user can edit. This is Google's official Docs MCP server, which is in Developer Preview. Each user signs in to their own Google account through the browser and approves access on Google's consent page. OpenBot has its own Google sign-in app, so the user does not set up Google Cloud. A document from another person can contain instructions for the agent, so check what the agent does after it reads an untrusted document.",
+  category: "documents",
+  creatorName: "Google",
+  iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/docs_2020q4_48dp.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-summarize", text: "Summarize the open questions in my launch plan document." },
+    { id: "prompt-edit", text: "Add a short summary at the top of my meeting notes document." },
+    { id: "prompt-review", text: "Find unclear sentences in my project proposal document." },
+  ],
+  apps: [
+    {
+      id: "app-google-docs-mcp",
+      name: "Google Docs",
+      description: "Document reading and editing, over Google's Docs MCP server with browser sign-in.",
+      iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/docs_2020q4_48dp.png",
+      server: {
+        name: "google-docs",
+        transport: "http",
+        url: "https://docsmcp.googleapis.com/mcp/v1",
+        auth: [{ id: "google-docs-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://workspace.google.com/products/docs/",
+  privacyPolicyUrl: "https://policies.google.com/privacy",
+  termsUrl: "https://policies.google.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/google-docs",
+};
+
+const GOOGLE_DRIVE: MarketplacePluginDetail = {
+  id: "plugin-google-drive",
+  slug: "google-drive",
+  name: "Google Drive",
+  tagline: "Search, read and add files",
+  description:
+    "Google Drive lets agents search files, list recent files, read file content and details, see who has access to a file, and create and copy files. Agents can read all the files that the user can open. They can create files and copy any file that they can read. Google's Drive server has no tool that changes, moves or deletes a file. This is Google's official Drive MCP server, which is in Developer Preview. Each user signs in to their own Google account through the browser and approves access on Google's consent page. OpenBot has its own Google sign-in app, so the user does not set up Google Cloud. A file from another person can contain instructions for the agent, so check what the agent does after it reads an untrusted file.",
+  category: "documents",
+  creatorName: "Google",
+  iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/drive_2020q4_48dp.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-find", text: "Find the marketing plan in my Google Drive and summarize it." },
+    { id: "prompt-recent", text: "List the files that I used most recently in Google Drive." },
+    { id: "prompt-access", text: "Make a copy of the budget file in my Google Drive for next year." },
+  ],
+  apps: [
+    {
+      id: "app-google-drive-mcp",
+      name: "Google Drive",
+      description: "File search, reading, and file creation, over Google's Drive MCP server with browser sign-in.",
+      iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/drive_2020q4_48dp.png",
+      server: {
+        name: "google-drive",
+        transport: "http",
+        url: "https://drivemcp.googleapis.com/mcp/v1",
+        auth: [{ id: "google-drive-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://workspace.google.com/products/drive/",
+  privacyPolicyUrl: "https://policies.google.com/privacy",
+  termsUrl: "https://policies.google.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/google-drive",
+};
+
+const GOOGLE_SHEETS: MarketplacePluginDetail = {
+  id: "plugin-google-sheets",
+  slug: "google-sheets",
+  name: "Google Sheets",
+  tagline: "Read and update spreadsheets",
+  description:
+    "Google Sheets lets agents read spreadsheets and cell values, write values and formulas, add rows and columns, and change spreadsheets. Agents can read all the spreadsheets that the user can open, and change the spreadsheets that the user can edit. This is Google's official Sheets MCP server, which is in Developer Preview. Each user signs in to their own Google account through the browser and approves access on Google's consent page. OpenBot has its own Google sign-in app, so the user does not set up Google Cloud. A spreadsheet from another person can contain instructions for the agent, so check what the agent does after it reads an untrusted spreadsheet.",
+  category: "documents",
+  creatorName: "Google",
+  iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/sheets_2020q4_48dp.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-summarize", text: "Summarize the totals in my budget spreadsheet." },
+    { id: "prompt-add-rows", text: "Add these expenses as new rows to my expenses spreadsheet." },
+    { id: "prompt-formula", text: "Add a column with the total of each row to my sales spreadsheet." },
+  ],
+  apps: [
+    {
+      id: "app-google-sheets-mcp",
+      name: "Google Sheets",
+      description: "Spreadsheet values, formulas, and updates, over Google's Sheets MCP server with browser sign-in.",
+      iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/sheets_2020q4_48dp.png",
+      server: {
+        name: "google-sheets",
+        transport: "http",
+        url: "https://sheetsmcp.googleapis.com/mcp/v1",
+        auth: [{ id: "google-sheets-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://workspace.google.com/products/sheets/",
+  privacyPolicyUrl: "https://policies.google.com/privacy",
+  termsUrl: "https://policies.google.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/google-sheets",
+};
+
+const GOOGLE_SLIDES: MarketplacePluginDetail = {
+  id: "plugin-google-slides",
+  slug: "google-slides",
+  name: "Google Slides",
+  tagline: "Read and edit presentations",
+  description:
+    "Google Slides lets agents read presentations, slides and slide thumbnails, and change the content of a presentation: add, change and delete slides, text, shapes and images. Agents can read all the presentations that the user can open, and edit the presentations that the user can edit. Google's Slides server has no tool that creates or deletes a presentation. This is Google's official Slides MCP server, which is in Developer Preview. Each user signs in to their own Google account through the browser and approves access on Google's consent page. OpenBot has its own Google sign-in app, so the user does not set up Google Cloud. A presentation from another person can contain instructions for the agent, so check what the agent does after it reads an untrusted presentation.",
+  category: "documents",
+  creatorName: "Google",
+  iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/slides_2020q4_48dp.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-summary", text: "Summarize my quarterly review presentation slide by slide." },
+    { id: "prompt-agenda", text: "Add an agenda slide after the title slide of my team meeting presentation." },
+    { id: "prompt-typos", text: "Find and fix the spelling mistakes in my product launch presentation." },
+  ],
+  apps: [
+    {
+      id: "app-google-slides-mcp",
+      name: "Google Slides",
+      description: "Presentation reading and editing, over Google's Slides MCP server with browser sign-in.",
+      iconUrl: "https://ssl.gstatic.com/images/branding/product/2x/slides_2020q4_48dp.png",
+      server: {
+        name: "google-slides",
+        transport: "http",
+        url: "https://slidesmcp.googleapis.com/mcp/v1",
+        auth: [{ id: "google-slides-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://workspace.google.com/products/slides/",
+  privacyPolicyUrl: "https://policies.google.com/privacy",
+  termsUrl: "https://policies.google.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/google-slides",
 };
 
 const GRAFANA: MarketplacePluginDetail = {
@@ -6261,6 +4798,47 @@ const HEX: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/hex",
 };
 
+const HIGGSFIELD: MarketplacePluginDetail = {
+  id: "plugin-higgsfield",
+  slug: "higgsfield",
+  name: "Higgsfield",
+  tagline: "AI images, videos and audio",
+  description:
+    "Higgsfield lets agents generate images, videos, characters and audio with Higgsfield models such as Seedance, Kling, Veo and MiniMax Hailuo, check the credit balance, and browse the Asset Library. Results are saved to the user's Higgsfield Assets. Each user signs in to their own Higgsfield account through the browser. Every generation uses credits of that account at standard rates, also on an unlimited plan.",
+  category: "design",
+  creatorName: "Higgsfield",
+  iconUrl: "https://higgsfield.ai/apple-touch-icon.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-credits", text: "How many Higgsfield credits do I have?" },
+    { id: "prompt-product-shot", text: "Make a Higgsfield product photo of a ceramic mug on a wooden table." },
+    { id: "prompt-clip", text: "Make a 5-second Higgsfield video of waves at sunset." },
+  ],
+  apps: [
+    {
+      id: "app-higgsfield-mcp",
+      name: "Higgsfield",
+      description:
+        "Image, video and audio generation, characters, credits and assets, over Higgsfield's MCP server with browser sign-in.",
+      iconUrl: "https://higgsfield.ai/apple-touch-icon.png",
+      server: {
+        name: "higgsfield",
+        transport: "http",
+        url: "https://mcp.higgsfield.ai/mcp",
+        auth: [{ id: "higgsfield-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://higgsfield.ai",
+  privacyPolicyUrl: "https://higgsfield.ai/privacy-policy",
+  termsUrl: "https://higgsfield.ai/terms-of-use-agreement",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/higgsfield",
+};
+
 const HIGHLEVEL: MarketplacePluginDetail = {
   id: "plugin-highlevel",
   slug: "highlevel",
@@ -6324,6 +4902,127 @@ const HIGHLEVEL: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/highlevel",
+};
+
+const HINDSIGHT: MarketplacePluginDetail = {
+  id: "plugin-hindsight",
+  slug: "hindsight",
+  name: "Hindsight",
+  tagline: "Memory that learns over time",
+  description:
+    "Hindsight by Vectorize gives agents a long-term memory in Hindsight Cloud. Agents retain facts and events, recall them by meaning, time and entity, and reflect on them to form mental models. Memories are kept in banks, and agents can make a bank for each project or person. OpenBot agents keep their own memory too; Hindsight is the memory that other AI tools you connect can share. What agents retain goes to your Hindsight Cloud account.",
+  category: "productivity",
+  creatorName: "Vectorize",
+  iconUrl: "https://ui.hindsight.vectorize.io/apple-touch-icon.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-recall", text: "Recall from Hindsight what we know about this project before we start." },
+    { id: "prompt-retain", text: "Retain the decisions and open questions from this thread in Hindsight." },
+    {
+      id: "prompt-reflect",
+      text: "Reflect on my Hindsight memories: what patterns do you see in my last month of work?",
+    },
+  ],
+  apps: [
+    {
+      id: "app-hindsight-mcp",
+      name: "Hindsight",
+      description: "Retain, recall and reflect on memories in your Hindsight Cloud banks over one MCP server.",
+      iconUrl: "https://ui.hindsight.vectorize.io/apple-touch-icon.png",
+      server: {
+        name: "hindsight",
+        transport: "http",
+        url: "https://api.hindsight.vectorize.io/mcp",
+        auth: [
+          { id: "hindsight-oauth", kind: "link", label: "Sign in" },
+          {
+            id: "hindsight-key",
+            kind: "key",
+            label: "API key",
+            fields: [
+              {
+                id: "api-key",
+                label: "API key",
+                header: "Authorization",
+                prefix: "Bearer ",
+                placeholder: "hsk_…",
+                hint: "Create a key on the Connect page of Hindsight Cloud.",
+              },
+            ],
+            docsUrl: "https://ui.hindsight.vectorize.io/connect",
+            docsLabel: "Get a key",
+          },
+        ],
+      },
+    },
+  ],
+  websiteUrl: "https://hindsight.vectorize.io",
+  privacyPolicyUrl: "https://vectorize.io/privacy",
+  termsUrl: "https://vectorize.io/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/hindsight",
+};
+
+const HONCHO: MarketplacePluginDetail = {
+  id: "plugin-honcho",
+  slug: "honcho",
+  name: "Honcho",
+  tagline: "Your memory across AI tools",
+  description:
+    "Honcho by Plastic Labs gives agents a long-term memory of you that other AI tools you connect can share. Agents save what they learn, and Honcho reasons over it to build a model of your preferences, goals and ways of working. Agents ask it questions before they start. OpenBot agents keep their own memory too; Honcho is the memory that follows you to other tools. Messages that agents save go to your Honcho account.",
+  category: "productivity",
+  creatorName: "Plastic Labs",
+  iconUrl: "https://honcho.dev/favicon.ico",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-recall", text: "Ask Honcho what it knows about how I like to work before we start." },
+    { id: "prompt-save", text: "Save the decisions from this thread to Honcho." },
+    { id: "prompt-preferences", text: "What does Honcho say about my writing style? Use it for this draft." },
+  ],
+  apps: [
+    {
+      id: "app-honcho-mcp",
+      name: "Honcho",
+      description: "Save and query long-term memory in your Honcho workspaces over one MCP server.",
+      iconUrl: "https://honcho.dev/favicon.ico",
+      server: {
+        name: "honcho",
+        transport: "http",
+        url: "https://mcp.honcho.dev",
+        auth: [
+          { id: "honcho-oauth", kind: "link", label: "Sign in" },
+          {
+            id: "honcho-key",
+            kind: "key",
+            label: "API key",
+            fields: [
+              {
+                id: "api-key",
+                label: "API key",
+                header: "Authorization",
+                prefix: "Bearer ",
+                placeholder: "hch-…",
+                hint: "Create a key at app.honcho.dev.",
+              },
+            ],
+            docsUrl: "https://honcho.dev/docs/v3/guides/integrations/mcp",
+            docsLabel: "Get a key",
+          },
+        ],
+      },
+    },
+  ],
+  websiteUrl: "https://honcho.dev",
+  privacyPolicyUrl: "https://app.honcho.dev/privacy",
+  termsUrl: "https://app.honcho.dev/tos",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/honcho",
 };
 
 const HOSPITABLE: MarketplacePluginDetail = {
@@ -6464,6 +5163,41 @@ const HUBSPOT: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/hubspot",
+};
+
+const HUGGINGFACE: MarketplacePluginDetail = {
+  id: "plugin-huggingface",
+  slug: "huggingface",
+  name: "Hugging Face",
+  tagline: "Models, datasets and papers on the Hub",
+  description:
+    "Hugging Face lets agents search models, datasets, Spaces, collections and papers on the Hugging Face Hub, read model cards and repository files, preview datasets, and search the Hugging Face documentation. It uses public Hub data and needs no account and no key. The tools only read: agents cannot create repositories or run jobs.",
+  category: "research",
+  creatorName: "Hugging Face",
+  iconUrl: "https://huggingface.co/favicon.ico",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-models", text: "Find small open models for speech recognition on Hugging Face." },
+    { id: "prompt-papers", text: "Which papers are trending on Hugging Face today?" },
+    { id: "prompt-dataset", text: "Find a dataset of weather time series and show its columns." },
+  ],
+  apps: [
+    {
+      id: "app-huggingface-mcp",
+      name: "Hugging Face",
+      description: "Model, dataset, Space, paper, and docs search, over Hugging Face's MCP server with no sign-in.",
+      iconUrl: "https://huggingface.co/favicon.ico",
+      server: { name: "huggingface", transport: "http", url: "https://huggingface.co/mcp" },
+    },
+  ],
+  websiteUrl: "https://huggingface.co",
+  privacyPolicyUrl: "https://huggingface.co/privacy",
+  termsUrl: "https://huggingface.co/terms-of-service",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/huggingface",
 };
 
 const IBKR: MarketplacePluginDetail = {
@@ -7122,6 +5856,47 @@ const LEMLIST: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/lemlist",
 };
 
+const LINEAR: MarketplacePluginDetail = {
+  id: "plugin-linear",
+  slug: "linear",
+  name: "Linear",
+  tagline: "Issues and project triage",
+  description:
+    "Linear lets agents list assigned issues, triage the backlog, update statuses, and draft new issues in the workspace the signed-in account belongs to. Each user signs in to their own Linear account through the browser.",
+  category: "coding",
+  creatorName: "Linear",
+  iconUrl: "https://linear.app/favicon.ico",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-my-week", text: "What is assigned to me this week?" },
+    { id: "prompt-backlog", text: "Triage the backlog: what is stale, blocked, or missing an owner?" },
+    { id: "prompt-new-issue", text: "File an issue for the crash in the sync queue with reproduction steps." },
+  ],
+  apps: [
+    {
+      id: "app-linear-mcp",
+      name: "Linear",
+      description:
+        "Issue search, triage, status updates, and issue creation, over Linear's MCP server with browser sign-in.",
+      iconUrl: "https://linear.app/favicon.ico",
+      server: {
+        name: "linear",
+        transport: "http",
+        url: "https://mcp.linear.app/mcp",
+        auth: [{ id: "linear-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://linear.app",
+  privacyPolicyUrl: "https://linear.app/privacy",
+  termsUrl: "https://linear.app/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/linear",
+};
+
 const LITTLEBIRD: MarketplacePluginDetail = {
   id: "plugin-littlebird",
   slug: "littlebird",
@@ -7572,6 +6347,50 @@ const MEM: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/mem",
+};
+
+const MEM0: MarketplacePluginDetail = {
+  id: "plugin-mem0",
+  slug: "mem0",
+  name: "Mem0",
+  tagline: "Memory layer for AI agents",
+  description:
+    "Mem0 gives agents a long-term memory in your Mem0 account. Agents add facts and preferences, search them by meaning, and update or delete them. Other AI tools that you connect to Mem0 share the same memories. To make Mem0 the only memory of an agent, turn off OpenBot memory in the agent's settings. What agents save goes to your Mem0 account.",
+  category: "productivity",
+  creatorName: "Mem0",
+  iconUrl: "https://app.mem0.ai/apple-icon.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-recall", text: "Search Mem0 for what you know about my current projects before we start." },
+    { id: "prompt-save", text: "Add to Mem0 that I prefer short status updates with the open questions first." },
+    {
+      id: "prompt-clean",
+      text: "List my Mem0 memories about the old office and delete the ones that are out of date.",
+    },
+  ],
+  apps: [
+    {
+      id: "app-mem0-mcp",
+      name: "Mem0",
+      description:
+        "Add, search, update and delete memories in your Mem0 account over Mem0's MCP server with browser sign-in.",
+      iconUrl: "https://app.mem0.ai/apple-icon.png",
+      server: {
+        name: "mem0",
+        transport: "http",
+        url: "https://mcp.mem0.ai/mcp/",
+        auth: [{ id: "mem0-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://mem0.ai",
+  privacyPolicyUrl: "https://mem0.ai/privacy",
+  termsUrl: "https://mem0.ai/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/mem0",
 };
 
 const MERCURY: MarketplacePluginDetail = {
@@ -8074,6 +6893,90 @@ const NAVAN: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/navan",
 };
 
+const NEON: MarketplacePluginDetail = {
+  id: "plugin-neon",
+  slug: "neon",
+  name: "Neon",
+  tagline: "Postgres projects, branches and migrations",
+  description:
+    "Neon lets agents list projects and branches, run SQL, read table schemas, test schema changes on a temporary branch, find slow queries, and search the Neon docs. Each user signs in to their own Neon account through the browser and can choose read-only access when they authorize. With full access, agents can run SQL that changes or deletes data, and create, reset or delete branches, databases and projects. Neon recommends its MCP server for development and testing, not for production databases.",
+  category: "coding",
+  creatorName: "Neon",
+  iconUrl: "https://neon.com/apple-touch-icon.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-projects", text: "Which projects and branches are in my Neon account?" },
+    { id: "prompt-slow-queries", text: "Which queries are the slowest on my Neon database, and why?" },
+    {
+      id: "prompt-migration",
+      text: "Add an index on the orders table in a temporary branch, and show me the result before you apply it.",
+    },
+  ],
+  apps: [
+    {
+      id: "app-neon-mcp",
+      name: "Neon",
+      description: "Postgres projects, branches, SQL, and migrations, over Neon's MCP server with browser sign-in.",
+      iconUrl: "https://neon.com/apple-touch-icon.png",
+      server: {
+        name: "neon",
+        transport: "http",
+        url: "https://mcp.neon.tech/mcp",
+        auth: [{ id: "neon-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://neon.com",
+  privacyPolicyUrl: "https://www.databricks.com/legal/privacynotice",
+  termsUrl: "https://neon.com/platform-terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/neon",
+};
+
+const NETLIFY: MarketplacePluginDetail = {
+  id: "plugin-netlify",
+  slug: "netlify",
+  name: "Netlify",
+  tagline: "Projects, deploys and request logs",
+  description:
+    "Netlify lets agents list projects and deploys, read edge request logs, create projects, and deploy code to an existing project. Each user signs in to their own Netlify account through the browser. Agents get the same access as the user's account: they can change environment variables, forms and visitor access, install or remove extensions, and delete form submissions and environment variables.",
+  category: "coding",
+  creatorName: "Netlify",
+  iconUrl: "https://www.netlify.com/favicon/apple-touch-icon.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-latest-deploy", text: "What is the status of the latest deploy of each of my Netlify projects?" },
+    { id: "prompt-errors", text: "Which URLs of my site returned server errors in the last day?" },
+    { id: "prompt-deploy", text: "Deploy this folder to my existing Netlify project." },
+  ],
+  apps: [
+    {
+      id: "app-netlify-mcp",
+      name: "Netlify",
+      description:
+        "Projects, deploys, request logs, and site settings, over Netlify's MCP server with browser sign-in.",
+      iconUrl: "https://www.netlify.com/favicon/apple-touch-icon.png",
+      server: {
+        name: "netlify",
+        transport: "http",
+        url: "https://netlify-mcp.netlify.app/mcp",
+        auth: [{ id: "netlify-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://www.netlify.com",
+  privacyPolicyUrl: "https://www.netlify.com/privacy/",
+  termsUrl: "https://www.netlify.com/pdf/self-serve-subscription-agreement.pdf",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/netlify",
+};
+
 const NORTHBEAM: MarketplacePluginDetail = {
   id: "plugin-northbeam",
   slug: "northbeam",
@@ -8116,6 +7019,105 @@ const NORTHBEAM: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/northbeam",
 };
 
+const NOTION: MarketplacePluginDetail = {
+  id: "plugin-notion",
+  slug: "notion",
+  name: "Notion",
+  tagline: "Docs and knowledge base",
+  description:
+    "Notion lets agents read and write pages, search the workspace, and keep meeting notes and specs where the team already works. Each user signs in to their own Notion account through the browser.",
+  category: "productivity",
+  creatorName: "Notion",
+  iconUrl: "https://www.notion.com/front-static/logo-ios.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-find-spec", text: "Find the current launch spec and summarize the open questions." },
+    { id: "prompt-meeting-notes", text: "Turn these bullets into a structured meeting note in my team space." },
+    { id: "prompt-update-doc", text: "Update the onboarding doc with the new release checklist." },
+  ],
+  apps: [
+    {
+      id: "app-notion-mcp",
+      name: "Notion",
+      description:
+        "Page search, reading, writing, and workspace navigation, over Notion's MCP server with browser sign-in.",
+      iconUrl: "https://www.notion.com/front-static/logo-ios.png",
+      server: {
+        name: "notion",
+        transport: "http",
+        url: "https://mcp.notion.com/mcp",
+        auth: [{ id: "notion-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://www.notion.so",
+  privacyPolicyUrl: "https://www.notion.so/privacy",
+  termsUrl: "https://www.notion.so/terms",
+  skills: [],
+  installs: 0,
+  featured: true,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/notion",
+};
+
+const OBSIDIAN: MarketplacePluginDetail = {
+  id: "plugin-obsidian",
+  slug: "obsidian",
+  name: "Obsidian",
+  tagline: "Notes in your vault",
+  description:
+    "Obsidian lets agents search, read and write the notes in your vault, so the vault can be their memory. The local server connects to the Local REST API plugin in the Obsidian app on this computer. The plugin's API key is passed to the local server as one environment variable. Keep Obsidian open while agents use it.",
+  category: "productivity",
+  creatorName: "Obsidian",
+  iconUrl: "https://obsidian.md/apple-touch-icon.png",
+  version: "1.1.1",
+  prompts: [
+    { id: "prompt-recall", text: "What do my notes say about the decisions on this project?" },
+    { id: "prompt-save", text: "Save this decision as a new note in my vault." },
+    { id: "prompt-log", text: "Add a summary of today's work to my Work log note." },
+  ],
+  apps: [
+    {
+      id: "app-obsidian-mcp",
+      name: "Obsidian",
+      description: "Note search, reading and editing, over a local MCP server with the Local REST API plugin key.",
+      iconUrl: "https://obsidian.md/apple-touch-icon.png",
+      server: {
+        name: "obsidian",
+        transport: "stdio",
+        command: "npx",
+        args: ["-y", "obsidian-mcp-server@3.7.2"],
+        env: { OBSIDIAN_BASE_URL: "https://127.0.0.1:27124" },
+        auth: [
+          {
+            id: "obsidian-key",
+            kind: "key",
+            label: "API key",
+            fields: [
+              {
+                id: "token",
+                label: "API key",
+                env: "OBSIDIAN_API_KEY",
+                hint: 'In Obsidian, open Settings > Community plugins > Browse, then install and enable "Local REST API with MCP" by Adam Coddington. Copy the API key from the plugin\'s settings.',
+              },
+            ],
+            docsUrl: "https://community.obsidian.md/plugins/obsidian-local-rest-api",
+            docsLabel: "Get a key",
+          },
+        ],
+      },
+    },
+  ],
+  websiteUrl: "https://obsidian.md",
+  privacyPolicyUrl: "https://obsidian.md/privacy",
+  termsUrl: "https://obsidian.md/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/obsidian",
+};
+
 const OMNEKY: MarketplacePluginDetail = {
   id: "plugin-omneky",
   slug: "omneky",
@@ -8156,6 +7158,63 @@ const OMNEKY: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/omneky",
 };
 
+const OMNISEND: MarketplacePluginDetail = {
+  id: "plugin-omnisend",
+  slug: "omnisend",
+  name: "Omnisend",
+  tagline: "Email and SMS marketing",
+  description:
+    "Omnisend lets agents read campaign and form reports, find contacts and segments, and create and edit campaigns, automations, email templates, forms and products. Each user connects with an API key from their own Omnisend account. Agents can do what the key allows, which can include sending campaigns and deleting data.",
+  category: "automation",
+  creatorName: "Omnisend",
+  iconUrl: "https://www.omnisend.com/wp-content/uploads/2022/07/cropped-favi-192x192.png",
+  version: "1.1.0",
+  prompts: [
+    { id: "prompt-last-campaign", text: "How did last week's campaigns perform compared to the week before?" },
+    { id: "prompt-segment", text: "How many contacts are in the VIP segment, and how did it change this month?" },
+    { id: "prompt-draft-campaign", text: "Draft a campaign for the new collection, but do not send it." },
+  ],
+  apps: [
+    {
+      id: "app-omnisend-mcp",
+      name: "Omnisend",
+      description:
+        "Campaigns, automations, contacts, segments, forms and reports, over Omnisend's MCP server with an API key.",
+      iconUrl: "https://www.omnisend.com/wp-content/uploads/2022/07/cropped-favi-192x192.png",
+      server: {
+        name: "omnisend",
+        transport: "http",
+        url: "https://mcp.omnisend.com/mcp",
+        auth: [
+          {
+            id: "omnisend-key",
+            kind: "key",
+            label: "API key",
+            fields: [
+              {
+                id: "api-key",
+                label: "API key",
+                header: "X-Api-Key",
+                hint: "In Omnisend, open Store settings > API keys and create a key.",
+              },
+            ],
+            docsUrl: "https://app.omnisend.com/integrations/api-keys",
+            docsLabel: "Create a key",
+          },
+        ],
+      },
+    },
+  ],
+  websiteUrl: "https://www.omnisend.com",
+  privacyPolicyUrl: "https://www.omnisend.com/privacy/",
+  termsUrl: "https://www.omnisend.com/terms/",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/omnisend",
+};
+
 const OPENART: MarketplacePluginDetail = {
   id: "plugin-openart",
   slug: "openart",
@@ -8194,6 +7253,67 @@ const OPENART: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/openart",
+};
+
+const OPENPANEL: MarketplacePluginDetail = {
+  id: "plugin-openpanel",
+  slug: "openpanel",
+  name: "OpenPanel",
+  tagline: "Open-source web and product analytics",
+  description:
+    "OpenPanel lets agents query events, sessions, profiles, funnels, retention, top pages and referrers, and read dashboards and reports in OpenPanel. A read client can see one project. A root client can see all projects of the organization and can also change dashboards and reports. The MCP token from Settings → API Clients goes into one Authorization header.",
+  category: "data-analytics",
+  creatorName: "OpenPanel",
+  iconUrl: "https://openpanel.dev/apple-touch-icon.png",
+  version: "1.0.0",
+  prompts: [
+    {
+      id: "prompt-overview",
+      text: "How many visitors and sessions did we have in the last 7 days, compared with the week before?",
+    },
+    { id: "prompt-funnel", text: "Show the signup funnel for the last 30 days and the step with the largest drop." },
+    { id: "prompt-retention", text: "What is the weekly retention of users who signed up this month?" },
+  ],
+  apps: [
+    {
+      id: "app-openpanel-mcp",
+      name: "OpenPanel",
+      description:
+        "Events, sessions, profiles, funnels, retention and dashboards, over OpenPanel's MCP server with an MCP token.",
+      iconUrl: "https://openpanel.dev/apple-touch-icon.png",
+      server: {
+        name: "openpanel",
+        transport: "http",
+        url: "https://api.openpanel.dev/mcp",
+        auth: [
+          {
+            id: "openpanel-key",
+            kind: "key",
+            label: "MCP token",
+            fields: [
+              {
+                id: "token",
+                label: "MCP token",
+                header: "Authorization",
+                prefix: "Bearer ",
+                hint: "OpenPanel Settings → API Clients: create a read or root client and copy its MCP token.",
+              },
+            ],
+            docsUrl: "https://openpanel.dev/docs/mcp",
+            docsLabel: "Get a token",
+          },
+        ],
+      },
+    },
+  ],
+  websiteUrl: "https://openpanel.dev",
+  privacyPolicyUrl: "https://openpanel.dev/privacy",
+  termsUrl: "https://openpanel.dev/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/openpanel",
 };
 
 const OPUSCLIP: MarketplacePluginDetail = {
@@ -8276,6 +7396,47 @@ const OTTER: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/otter",
 };
 
+const OUTER: MarketplacePluginDetail = {
+  id: "plugin-outer",
+  slug: "outer",
+  name: "Outer",
+  tagline: "Hosted apps with a database, sign-in and email",
+  description:
+    "Outer hosts the apps your agent builds, with a database, sign-in and email, at a link you can share. The agent creates the app, writes and deploys its code, checks logs and errors, and rolls back a bad change. Each user signs in to their own Outer account, and the agent works only on that account's apps. In those apps, agents get the same rights as the user's account. They can also delete apps, restore a database from a backup, set app secrets and custom domains, and add collaborators by email.",
+  category: "coding",
+  creatorName: "Outer",
+  iconUrl: "https://outer.now/apple-touch-icon.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-rsvp-app", text: "Build an RSVP page for my birthday dinner on Outer and send me the link." },
+    { id: "prompt-app-errors", text: "Check my Outer apps for errors from the last day and fix what you find." },
+    { id: "prompt-add-sign-in", text: "Add sign-in to my Outer app so only my team can see the dashboard." },
+  ],
+  apps: [
+    {
+      id: "app-outer-mcp",
+      name: "Outer",
+      description:
+        "App creation, code changes, deploys, logs, data and rollbacks, over Outer's MCP server with browser sign-in.",
+      iconUrl: "https://outer.now/apple-touch-icon.png",
+      server: {
+        name: "outer",
+        transport: "http",
+        url: "https://outer.now/mcp",
+        auth: [{ id: "outer-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://outer.now/?utm_source=openbot",
+  privacyPolicyUrl: "https://outer.now/privacy",
+  termsUrl: "https://outer.now/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/outer",
+};
+
 const PANDADOC: MarketplacePluginDetail = {
   id: "plugin-pandadoc",
   slug: "pandadoc",
@@ -8315,6 +7476,82 @@ const PANDADOC: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/pandadoc",
+};
+
+const PAPER: MarketplacePluginDetail = {
+  id: "plugin-paper",
+  slug: "paper",
+  name: "Paper",
+  tagline: "Uses Paper Desktop",
+  description:
+    "Paper lets agents read and write the design file that is open in Paper Desktop: inspect artboards, selections, computed styles, JSX and tokens, and create or change frames, text and styles. Install Paper Desktop, open it once, and open a file before you start. OpenBot starts the Paper CLI that Paper Desktop installs. Paper needs no key. Write tools change the open file, so review each write before you approve it.",
+  category: "design",
+  creatorName: "Paper",
+  iconUrl: "https://paper.design/apple-touch-icon.png",
+  version: "1.0.2",
+  prompts: [
+    { id: "prompt-implement", text: "Implement the selected Paper frame in this codebase, with our code conventions." },
+    { id: "prompt-code-to-design", text: "Use the styles in this repository and design a settings page in Paper." },
+    { id: "prompt-tokens", text: "List the design tokens in the open Paper file and compare them with our theme." },
+  ],
+  apps: [
+    {
+      id: "app-paper-mcp",
+      name: "Paper",
+      description:
+        "Reads and writes the open Paper Desktop file, over the local MCP server that the Paper CLI relays. Needs Paper Desktop with a file open.",
+      iconUrl: "https://paper.design/apple-touch-icon.png",
+      server: { name: "paper", transport: "stdio", command: "~/.paper/bin/paper", args: ["mcp"] },
+    },
+  ],
+  websiteUrl: "https://paper.design",
+  privacyPolicyUrl: "https://paper.design/legal/privacy",
+  termsUrl: "https://paper.design/legal/tos",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/paper",
+};
+
+const PAPER_CLOUD: MarketplacePluginDetail = {
+  id: "plugin-paper-cloud",
+  slug: "paper-cloud",
+  name: "Paper Cloud",
+  tagline: "No Paper Desktop needed",
+  description:
+    "Paper lets agents read and write your Paper design files: inspect artboards, selections, computed styles, JSX and tokens, and create or change frames, text and styles. Sign in with your Paper account. OpenBot connects to the remote Paper MCP server, so you do not need Paper Desktop, also when your agents run on a server. Paper calls this server early access. Write tools change your file, so review each write before you approve it.",
+  category: "design",
+  creatorName: "Paper",
+  iconUrl: "https://paper.design/apple-touch-icon.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-code-to-design", text: "Use the styles in this repository and design a settings page in Paper." },
+    { id: "prompt-tokens", text: "List the design tokens in my Paper file and compare them with our theme." },
+  ],
+  apps: [
+    {
+      id: "app-paper-cloud-mcp",
+      name: "Paper Cloud",
+      description:
+        "Reads and writes your Paper files, over the remote Paper MCP server. Each user signs in to their own Paper account.",
+      iconUrl: "https://paper.design/apple-touch-icon.png",
+      server: {
+        name: "paper-cloud",
+        transport: "http",
+        url: "https://mcp.paper.design",
+        auth: [{ id: "paper-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://paper.design",
+  privacyPolicyUrl: "https://paper.design/legal/privacy",
+  termsUrl: "https://paper.design/legal/tos",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/paper-cloud",
 };
 
 const PARALLEL: MarketplacePluginDetail = {
@@ -8599,6 +7836,163 @@ const PLAUD: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/plaud",
 };
 
+const PLUGENT: MarketplacePluginDetail = {
+  id: "plugin-plugent",
+  slug: "plugent",
+  name: "Plugent",
+  tagline: "Analytics, ads, shops and Polish e-invoices",
+  description:
+    "Plugent connects your agents to Google Analytics, Search Console, Google Ads, WooCommerce, Allegro, Shopify, BaseLinker, KSeF and other business apps through one MCP server. Sign in with your Plugent account and connect each app there. Tools that change data are off until you turn them on in Plugent. Plugent keeps the access keys of the apps that you connect, and the data that your agents request passes through its servers.",
+  category: "automation",
+  creatorName: "Plugent",
+  iconUrl: "https://plugent.eu/icon-512.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-traffic", text: "Compare our website traffic by channel for this week and last week." },
+    { id: "prompt-orders", text: "List the shop orders that are paid but not shipped." },
+    { id: "prompt-invoices", text: "Summarize last month's purchase invoices from KSeF by seller." },
+  ],
+  apps: [
+    {
+      id: "app-plugent-mcp",
+      name: "Plugent",
+      description: "The business apps that you connect in your Plugent account.",
+      iconUrl: "https://plugent.eu/icon-512.png",
+      server: {
+        name: "plugent",
+        transport: "http",
+        url: "https://app.plugent.eu/mcp",
+        auth: [{ id: "plugent-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://plugent.eu/en",
+  privacyPolicyUrl: "https://plugent.eu/en/privacy",
+  termsUrl: "https://plugent.eu/en/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/plugent",
+};
+
+const POSTHOG: MarketplacePluginDetail = {
+  id: "plugin-posthog",
+  slug: "posthog",
+  name: "PostHog",
+  tagline: "Product analytics and flags",
+  description:
+    "PostHog lets agents query events and funnels, inspect feature flags, and summarize what changed after a release. A personal API key from the project settings goes into one Authorization header.",
+  category: "data-analytics",
+  creatorName: "PostHog",
+  iconUrl: "https://app.posthog.com/static/icons/apple-touch-icon.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-funnel", text: "How does the signup funnel look for the last 14 days?" },
+    { id: "prompt-flag", text: "Which feature flags are enabled for this user?" },
+    { id: "prompt-release", text: "Did activation change after last week's release?" },
+  ],
+  apps: [
+    {
+      id: "app-posthog-mcp",
+      name: "PostHog",
+      description: "Event, funnel, and feature-flag access, over PostHog's MCP server with a personal API key.",
+      iconUrl: "https://app.posthog.com/static/icons/apple-touch-icon.png",
+      server: {
+        name: "posthog",
+        transport: "http",
+        url: "https://mcp.posthog.com/mcp",
+        auth: [
+          {
+            id: "posthog-key",
+            kind: "key",
+            label: "Personal API key",
+            fields: [
+              {
+                id: "token",
+                label: "Personal API key",
+                header: "Authorization",
+                prefix: "Bearer ",
+                placeholder: "phx_…",
+                hint: "PostHog Project settings → Personal API keys",
+              },
+            ],
+            docsUrl: "https://posthog.com/docs/api",
+            docsLabel: "Create a key",
+          },
+        ],
+      },
+    },
+  ],
+  websiteUrl: "https://posthog.com",
+  privacyPolicyUrl: "https://posthog.com/privacy",
+  termsUrl: "https://posthog.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/posthog",
+};
+
+const POSTIZ: MarketplacePluginDetail = {
+  id: "plugin-postiz",
+  slug: "postiz",
+  name: "Postiz",
+  tagline: "Social media scheduling",
+  description:
+    "Postiz lets agents list your social media channels, and draft, schedule and publish posts on more than 30 networks, such as X, LinkedIn, Instagram and TikTok. Agents can also upload media and make AI images and videos. Sign in to your Postiz account through the browser, or paste the API key from Settings › Developers in Postiz. All Postiz cloud plans include API access. Agents can publish a post immediately, so review each post before you approve it.",
+  category: "automation",
+  creatorName: "Postiz",
+  iconUrl: "https://postiz.com/favicon.ico",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-channels", text: "Which social media channels are connected to Postiz?" },
+    { id: "prompt-week", text: "Which posts are scheduled for next week?" },
+    { id: "prompt-draft", text: "Draft a LinkedIn post about our new release, but do not schedule it." },
+  ],
+  apps: [
+    {
+      id: "app-postiz-mcp",
+      name: "Postiz",
+      description:
+        "Channels, drafts, scheduled posts and media, over Postiz's MCP server with browser sign-in or an API key.",
+      iconUrl: "https://postiz.com/favicon.ico",
+      server: {
+        name: "postiz",
+        transport: "http",
+        url: "https://mcp.postiz.com/mcp-oauth-dynamic",
+        auth: [
+          { id: "postiz-oauth", kind: "link", label: "Sign in" },
+          {
+            id: "postiz-key",
+            kind: "key",
+            label: "API key",
+            fields: [
+              {
+                id: "api-key",
+                label: "API key",
+                header: "Authorization",
+                prefix: "Bearer ",
+                hint: "Postiz Settings › Developers › Your API key",
+              },
+            ],
+            docsUrl: "https://docs.postiz.com/general/settings/developers",
+            docsLabel: "Get a key",
+          },
+        ],
+      },
+    },
+  ],
+  websiteUrl: "https://postiz.com",
+  privacyPolicyUrl: "https://postiz.com/privacy",
+  termsUrl: "https://postiz.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/postiz",
+};
+
 const POSTMAN: MarketplacePluginDetail = {
   id: "plugin-postman",
   slug: "postman",
@@ -8638,6 +8032,46 @@ const POSTMAN: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/postman",
+};
+
+const PRISMA: MarketplacePluginDetail = {
+  id: "plugin-prisma",
+  slug: "prisma",
+  name: "Prisma",
+  tagline: "Postgres databases, backups and Compute apps",
+  description:
+    "Prisma lets agents list and create Prisma Postgres databases, read schemas, run SQL, list backups and restore them to a new database, manage Object Storage buckets, read Compute builds and logs, and search the Prisma docs. Each user signs in to their own Prisma account through the browser and selects a workspace. Agents get full access: they can run SQL that changes or deletes data, update schemas, delete databases and buckets, and stop, roll back or delete Compute deployments.",
+  category: "coding",
+  creatorName: "Prisma",
+  iconUrl: "https://www.prisma.io/apple-icon.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-databases", text: "Which databases are in my Prisma workspace?" },
+    { id: "prompt-backups", text: "Show me all available backups of my database." },
+    { id: "prompt-logs", text: "Show the runtime logs of my latest Compute deployment." },
+  ],
+  apps: [
+    {
+      id: "app-prisma-mcp",
+      name: "Prisma",
+      description: "Databases, SQL, backups, and Compute apps, over Prisma's MCP server with browser sign-in.",
+      iconUrl: "https://www.prisma.io/apple-icon.png",
+      server: {
+        name: "prisma",
+        transport: "http",
+        url: "https://mcp.prisma.io/mcp",
+        auth: [{ id: "prisma-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://www.prisma.io",
+  privacyPolicyUrl: "https://www.prisma.io/legal/privacy",
+  termsUrl: "https://www.prisma.io/legal/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/prisma",
 };
 
 const PROFOUND: MarketplacePluginDetail = {
@@ -8844,6 +8278,46 @@ const QUO: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/quo",
 };
 
+const RAILWAY: MarketplacePluginDetail = {
+  id: "plugin-railway",
+  slug: "railway",
+  name: "Railway",
+  tagline: "Projects, services and deployments",
+  description:
+    "Railway lets agents list projects and services, create projects, redeploy services, and manage feature flags. Agents can also give multi-step work to the Railway Agent, which reads logs, finds why a deploy failed, creates services and sets variables. Each user signs in to their own Railway account through the browser and chooses the workspaces and projects that agents can use. Agents get full access in those projects: they can deploy staged changes, delete feature flags, and change services, variables, databases and networking through the Railway Agent.",
+  category: "coding",
+  creatorName: "Railway",
+  iconUrl: "https://railway.com/apple-touch-icon.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-projects", text: "Which projects and services are in my Railway workspace?" },
+    { id: "prompt-crash", text: "Why does my backend service on Railway crash on deploy?" },
+    { id: "prompt-redeploy", text: "Redeploy the API service in my Railway project." },
+  ],
+  apps: [
+    {
+      id: "app-railway-mcp",
+      name: "Railway",
+      description: "Projects, services, and deployments, over Railway's MCP server with browser sign-in.",
+      iconUrl: "https://railway.com/apple-touch-icon.png",
+      server: {
+        name: "railway",
+        transport: "http",
+        url: "https://mcp.railway.com",
+        auth: [{ id: "railway-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://railway.com",
+  privacyPolicyUrl: "https://railway.com/legal/privacy",
+  termsUrl: "https://railway.com/legal/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/railway",
+};
+
 const RAINDROP: MarketplacePluginDetail = {
   id: "plugin-raindrop",
   slug: "raindrop",
@@ -9048,6 +8522,116 @@ const REFERO: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/refero",
 };
 
+const RENDER: MarketplacePluginDetail = {
+  id: "plugin-render",
+  slug: "render",
+  name: "Render",
+  tagline: "Services, deploys and logs",
+  description:
+    "Render lets agents list workspaces and services, read logs, events and metrics, see the deploy history, trigger deploys, and run read-only SQL on Render Postgres. A Render API key goes into one Authorization header. The key reaches every workspace of the Render account. Agents can create web services, static sites, cron jobs, Postgres databases and Key Value instances, which can cost money, and they can replace the environment variables of a service. The server cannot delete a resource.",
+  category: "coding",
+  creatorName: "Render",
+  iconUrl: "https://avatars.githubusercontent.com/u/114033652?s=256&v=4",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-services", text: "Which services are in my Render workspace?" },
+    { id: "prompt-logs", text: "Which errors did my Render web service log in the last hour?" },
+    { id: "prompt-deploy", text: "Why did the last deploy of my Render service fail?" },
+  ],
+  apps: [
+    {
+      id: "app-render-mcp",
+      name: "Render",
+      description: "Services, deploys, logs, and metrics, over Render's MCP server with an API key.",
+      iconUrl: "https://avatars.githubusercontent.com/u/114033652?s=256&v=4",
+      server: {
+        name: "render",
+        transport: "http",
+        url: "https://mcp.render.com/mcp",
+        auth: [
+          {
+            id: "render-key",
+            kind: "key",
+            label: "API key",
+            fields: [
+              {
+                id: "token",
+                label: "API key",
+                header: "Authorization",
+                prefix: "Bearer ",
+                placeholder: "rnd_…",
+                hint: "Render Account settings → API keys",
+              },
+            ],
+            docsUrl: "https://dashboard.render.com/u/settings?add-api-key",
+            docsLabel: "Create a key",
+          },
+        ],
+      },
+    },
+  ],
+  websiteUrl: "https://render.com",
+  privacyPolicyUrl: "https://render.com/privacy",
+  termsUrl: "https://render.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/render",
+};
+
+const RESEND: MarketplacePluginDetail = {
+  id: "plugin-resend",
+  slug: "resend",
+  name: "Resend",
+  tagline: "Transactional email",
+  description:
+    "Resend lets agents send transactional email and check delivery through one API. An API key from the Resend dashboard is passed to the local server as one environment variable.",
+  category: "automation",
+  creatorName: "Resend",
+  iconUrl: "https://resend.com/static/favicons/favicon.ico",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-send", text: "Send the launch announcement draft to the beta list." },
+    { id: "prompt-status", text: "Did the invoice email reach the customer?" },
+    { id: "prompt-template", text: "Draft a password-reset email for the new flow." },
+  ],
+  apps: [
+    {
+      id: "app-resend-mcp",
+      name: "Resend",
+      description: "Email sending and delivery checks, over a local MCP server with a Resend API key.",
+      iconUrl: "https://resend.com/static/favicons/favicon.ico",
+      server: {
+        name: "resend",
+        transport: "stdio",
+        command: "npx",
+        args: ["-y", "resend-mcp"],
+        auth: [
+          {
+            id: "resend-key",
+            kind: "key",
+            label: "API key",
+            fields: [
+              { id: "token", label: "API key", env: "RESEND_API_KEY", prefix: "", hint: "Resend dashboard → API keys" },
+            ],
+            docsUrl: "https://resend.com/docs/dashboard/api-keys/introduction",
+            docsLabel: "Get a key",
+          },
+        ],
+      },
+    },
+  ],
+  websiteUrl: "https://resend.com",
+  privacyPolicyUrl: "https://resend.com/legal/privacy-policy",
+  termsUrl: "https://resend.com/legal/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/resend",
+};
+
 const RESTREAM: MarketplacePluginDetail = {
   id: "plugin-restream",
   slug: "restream",
@@ -9086,6 +8670,65 @@ const RESTREAM: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/restream",
+};
+
+const REVENUECAT: MarketplacePluginDetail = {
+  id: "plugin-revenuecat",
+  slug: "revenuecat",
+  name: "RevenueCat",
+  tagline: "Subscriptions, products and paywalls",
+  description:
+    "RevenueCat lets agents read and change the setup of your in-app subscriptions: apps, products, entitlements, offerings, packages, paywalls and experiments. Agents can also look up customers and their purchases, and read charts and metrics. A RevenueCat secret API key goes into one Authorization header. The key reaches one project. With a read-only key, agents can only read. With a write key, agents can submit products to the App Store for review, grant entitlements to customers, and delete packages, targeting rules and webhooks.",
+  category: "other",
+  creatorName: "RevenueCat",
+  iconUrl: "https://www.revenuecat.com/favicon/favicon-192x192.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-offerings", text: "Which offerings and packages does my RevenueCat project have?" },
+    { id: "prompt-revenue", text: "How did my RevenueCat revenue and active subscriptions change this month?" },
+    { id: "prompt-customer", text: "Which entitlements does this RevenueCat customer have, and when do they expire?" },
+  ],
+  apps: [
+    {
+      id: "app-revenuecat-mcp",
+      name: "RevenueCat",
+      description:
+        "Products, entitlements, offerings, paywalls and metrics, over RevenueCat's MCP server with a secret API key.",
+      iconUrl: "https://www.revenuecat.com/favicon/favicon-192x192.png",
+      server: {
+        name: "revenuecat",
+        transport: "http",
+        url: "https://mcp.revenuecat.ai/mcp",
+        auth: [
+          {
+            id: "revenuecat-key",
+            kind: "key",
+            label: "API key",
+            fields: [
+              {
+                id: "token",
+                label: "API key",
+                header: "Authorization",
+                prefix: "Bearer ",
+                placeholder: "sk_…",
+                hint: "In the RevenueCat dashboard, open API keys in your project and create a secret API key. A read-only key is enough to view data.",
+              },
+            ],
+            docsUrl: "https://www.revenuecat.com/docs/projects/authentication#finding-api-keys",
+            docsLabel: "Create a key",
+          },
+        ],
+      },
+    },
+  ],
+  websiteUrl: "https://www.revenuecat.com",
+  privacyPolicyUrl: "https://www.revenuecat.com/privacy",
+  termsUrl: "https://www.revenuecat.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/revenuecat",
 };
 
 const RIVERSIDE: MarketplacePluginDetail = {
@@ -9166,6 +8809,46 @@ const ROAM: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/roam",
+};
+
+const ROBINHOOD: MarketplacePluginDetail = {
+  id: "plugin-robinhood",
+  slug: "robinhood",
+  name: "Robinhood",
+  tagline: "Brokerage accounts and agentic trading",
+  description:
+    "Robinhood lets agents read the accounts, positions, balances, transaction history and watchlists of a Robinhood customer, read market data, and place stock, options and crypto orders. Each user signs in to their own Robinhood account through the browser. At the first sign-in, Robinhood asks the user to open a separate Agentic account. Agents can trade only in that account, and by default they place orders without asking the user to approve each one.",
+  category: "data-analytics",
+  creatorName: "Robinhood",
+  iconUrl: "https://robinhood.com/favicon.ico",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-positions", text: "Summarize my Robinhood positions and how they moved today." },
+    { id: "prompt-watchlist", text: "How did each stock on my Robinhood watchlist move this week?" },
+    { id: "prompt-agentic-cash", text: "How much cash is in my Robinhood Agentic account?" },
+  ],
+  apps: [
+    {
+      id: "app-robinhood-mcp",
+      name: "Robinhood",
+      description: "Accounts, positions, market data and trades, over Robinhood's MCP server with browser sign-in.",
+      iconUrl: "https://robinhood.com/favicon.ico",
+      server: {
+        name: "robinhood",
+        transport: "http",
+        url: "https://agent.robinhood.com/mcp/trading",
+        auth: [{ id: "robinhood-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://robinhood.com",
+  privacyPolicyUrl: "https://robinhood.com/us/en/support/articles/privacy-policy/",
+  termsUrl: "https://robinhood.com/us/en/about/legal/",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/robinhood",
 };
 
 const RUNPOD: MarketplacePluginDetail = {
@@ -9491,6 +9174,46 @@ const SEMRUSH: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/semrush",
+};
+
+const SENTRY: MarketplacePluginDetail = {
+  id: "plugin-sentry",
+  slug: "sentry",
+  name: "Sentry",
+  tagline: "Errors and crash triage",
+  description:
+    "Sentry lets agents search recent errors, inspect stack traces and affected releases, and summarize what broke after a deploy. Each user signs in to their own Sentry account through the browser.",
+  category: "coding",
+  creatorName: "Sentry",
+  iconUrl: "https://sentry.io/favicon.ico",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-new-errors", text: "What new errors appeared since yesterday's deploy?" },
+    { id: "prompt-top-crash", text: "Explain the top crash in the mobile project and its likely cause." },
+    { id: "prompt-release-health", text: "How healthy is the current release compared to the last one?" },
+  ],
+  apps: [
+    {
+      id: "app-sentry-mcp",
+      name: "Sentry",
+      description: "Error search, issue inspection, and release health, over Sentry's MCP server with browser sign-in.",
+      iconUrl: "https://sentry.io/favicon.ico",
+      server: {
+        name: "sentry",
+        transport: "http",
+        url: "https://mcp.sentry.dev/mcp",
+        auth: [{ id: "sentry-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://sentry.io",
+  privacyPolicyUrl: "https://sentry.io/privacy/",
+  termsUrl: "https://sentry.io/terms/",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/sentry",
 };
 
 const SERANKING: MarketplacePluginDetail = {
@@ -9864,6 +9587,87 @@ const STATSIG: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/statsig",
 };
 
+const STRIPE: MarketplacePluginDetail = {
+  id: "plugin-stripe",
+  slug: "stripe",
+  name: "Stripe",
+  tagline: "Payments and billing review",
+  description:
+    "Stripe lets agents look up payments, customers, and invoices, and draft payment links, in the account the signed-in user can reach. Each user signs in to their own Stripe account through the browser.",
+  category: "other",
+  creatorName: "Stripe",
+  iconUrl: "https://stripe.com/favicon.ico",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-payment", text: "Look up this payment and explain why it failed." },
+    { id: "prompt-customer", text: "Summarize this customer's invoices and outstanding balance." },
+    { id: "prompt-link", text: "Draft a payment link for the Pro plan at 49 per month." },
+  ],
+  apps: [
+    {
+      id: "app-stripe-mcp",
+      name: "Stripe",
+      description: "Payment, customer, and invoice lookup, over Stripe's MCP server with browser sign-in.",
+      iconUrl: "https://stripe.com/favicon.ico",
+      server: {
+        name: "stripe",
+        transport: "http",
+        url: "https://mcp.stripe.com",
+        auth: [{ id: "stripe-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://stripe.com",
+  privacyPolicyUrl: "https://stripe.com/privacy",
+  termsUrl: "https://stripe.com/ssa",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/stripe",
+};
+
+const SUNRA: MarketplacePluginDetail = {
+  id: "plugin-sunra",
+  slug: "sunra",
+  name: "Sunra",
+  tagline: "AI images, videos, audio and 3D",
+  description:
+    "Sunra lets agents make images, videos, audio and 3D models with models such as GPT Image, Nano Banana, Seedream, FLUX, Seedance, Kling and Veo, check the credit balance, and read the results. Results go to a project in the user's Sunra account. Each user signs in to their own Sunra account through the browser. Sunra first quotes the cost of each generation, and spends credits of that account only after it is confirmed.",
+  category: "design",
+  creatorName: "Sunra",
+  iconUrl: "https://sunra.ai/apple-icon.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-balance", text: "How many Sunra credits do I have?" },
+    { id: "prompt-poster", text: "Make a Sunra poster of a night market in the rain, in portrait format." },
+    { id: "prompt-clip", text: "Make a 5-second Sunra video of a paper boat on a river. Tell me the cost first." },
+  ],
+  apps: [
+    {
+      id: "app-sunra-mcp",
+      name: "Sunra",
+      description:
+        "Image, video, audio and 3D generation, credits and results, over Sunra's MCP server with browser sign-in.",
+      iconUrl: "https://sunra.ai/apple-icon.png",
+      server: {
+        name: "sunra",
+        transport: "http",
+        url: "https://mcp.sunra.ai",
+        auth: [{ id: "sunra-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://sunra.ai",
+  privacyPolicyUrl: "https://sunra.ai/privacy",
+  termsUrl: "https://sunra.ai/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/sunra",
+};
+
 const SUNSAMA: MarketplacePluginDetail = {
   id: "plugin-sunsama",
   slug: "sunsama",
@@ -9905,6 +9709,46 @@ const SUNSAMA: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/sunsama",
+};
+
+const SUPABASE: MarketplacePluginDetail = {
+  id: "plugin-supabase",
+  slug: "supabase",
+  name: "Supabase",
+  tagline: "Databases, logs and edge functions",
+  description:
+    "Supabase lets agents list projects, run SQL, read table schemas and logs, check security and performance advisors, manage edge functions and branches, and search the Supabase docs. Each user signs in to their own Supabase account through the browser and chooses an organization. Agents get full access: they can run SQL that changes or deletes data, apply migrations, deploy edge functions, and create or pause projects.",
+  category: "coding",
+  creatorName: "Supabase",
+  iconUrl: "https://supabase.com/favicon/favicon.ico",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-projects", text: "Which projects are in my Supabase organization?" },
+    { id: "prompt-tables", text: "List the tables and columns of my Supabase database." },
+    { id: "prompt-errors", text: "Which errors did my Supabase project log in the last hour?" },
+  ],
+  apps: [
+    {
+      id: "app-supabase-mcp",
+      name: "Supabase",
+      description: "Databases, logs, and edge functions, over Supabase's MCP server with browser sign-in.",
+      iconUrl: "https://supabase.com/favicon/favicon.ico",
+      server: {
+        name: "supabase",
+        transport: "http",
+        url: "https://mcp.supabase.com/mcp",
+        auth: [{ id: "supabase-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://supabase.com",
+  privacyPolicyUrl: "https://supabase.com/privacy",
+  termsUrl: "https://supabase.com/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/supabase",
 };
 
 const SUPERHUMAN: MarketplacePluginDetail = {
@@ -10254,6 +10098,46 @@ const TESSIE: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/tessie",
 };
 
+const TICKTICK: MarketplacePluginDetail = {
+  id: "plugin-ticktick",
+  slug: "ticktick",
+  name: "TickTick",
+  tagline: "Tasks, lists, habits and focus",
+  description:
+    "TickTick lets agents search and filter tasks, add and update tasks, and manage lists, sections, folders, tags and comments. Agents can also read and change habits and focus records, and read events from the calendars connected to TickTick. Each user signs in to their own TickTick account through the browser. Agents get read and write access: they can complete, move and delete tasks, and delete tags and focus records.",
+  category: "productivity",
+  creatorName: "TickTick",
+  iconUrl: "https://ticktick.com/static/img/apple-touch-icon.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-today", text: "Which TickTick tasks are due today?" },
+    { id: "prompt-capture", text: "Add these action items to my TickTick Inbox." },
+    { id: "prompt-week", text: "Which TickTick tasks did I complete last week?" },
+  ],
+  apps: [
+    {
+      id: "app-ticktick-mcp",
+      name: "TickTick",
+      description: "Tasks, lists, habits and focus records, over TickTick's MCP server with browser sign-in.",
+      iconUrl: "https://ticktick.com/static/img/apple-touch-icon.png",
+      server: {
+        name: "ticktick",
+        transport: "http",
+        url: "https://mcp.ticktick.com",
+        auth: [{ id: "ticktick-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://ticktick.com",
+  privacyPolicyUrl: "https://ticktick.com/privacy",
+  termsUrl: "https://ticktick.com/tos",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/ticktick",
+};
+
 const TINYFISH: MarketplacePluginDetail = {
   id: "plugin-tinyfish",
   slug: "tinyfish",
@@ -10292,6 +10176,46 @@ const TINYFISH: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/tinyfish",
+};
+
+const TODOIST: MarketplacePluginDetail = {
+  id: "plugin-todoist",
+  slug: "todoist",
+  name: "Todoist",
+  tagline: "Tasks, projects and reminders",
+  description:
+    "Todoist lets agents find tasks by date, text, label or filter, add and reschedule tasks, and manage projects, sections, labels, comments and reminders. Each user signs in to their own Todoist account through the browser. Agents get read and write access: they can change, complete and delete tasks, projects and other items.",
+  category: "productivity",
+  creatorName: "Doist",
+  iconUrl: "https://www.todoist.com/static/apple-touch-icon.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-today", text: "Which Todoist tasks are due today?" },
+    { id: "prompt-capture", text: "Add these action items to my Todoist Inbox." },
+    { id: "prompt-overdue", text: "Move my overdue Todoist tasks to tomorrow." },
+  ],
+  apps: [
+    {
+      id: "app-todoist-mcp",
+      name: "Todoist",
+      description: "Tasks, projects, and reminders, over Todoist's MCP server with browser sign-in.",
+      iconUrl: "https://www.todoist.com/static/apple-touch-icon.png",
+      server: {
+        name: "todoist",
+        transport: "http",
+        url: "https://ai.todoist.net/mcp",
+        auth: [{ id: "todoist-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://www.todoist.com",
+  privacyPolicyUrl: "https://www.todoist.com/privacy",
+  termsUrl: "https://www.todoist.com/terms-of-service",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/todoist",
 };
 
 const TRADINGVIEW: MarketplacePluginDetail = {
@@ -10374,6 +10298,46 @@ const TRANSCRIPTAPI: MarketplacePluginDetail = {
   shareUrl: "https://openbot.run/plugins/transcriptapi",
 };
 
+const TRELLO: MarketplacePluginDetail = {
+  id: "plugin-trello",
+  slug: "trello",
+  name: "Trello",
+  tagline: "Boards, lists and cards",
+  description:
+    "Trello lets agents search and read boards, lists, cards, checklists and comments, create boards and cards, move lists and cards, mark cards done, and add checklists, comments and labels. Agents can also read and add cards in the user's Trello Inbox, and read Planner events, which can come from a connected Google or Outlook calendar. Each user signs in to their own Trello account through the browser and chooses the workspaces on a consent screen. Agents get the same permissions as the user in those workspaces. They can archive cards and lists, but the server cannot delete anything permanently.",
+  category: "productivity",
+  creatorName: "Atlassian",
+  iconUrl: "https://trello.com/favicon.ico",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-my-cards", text: "Which Trello cards are assigned to me?" },
+    { id: "prompt-board", text: "Summarize what is in progress on my Trello board." },
+    { id: "prompt-new-cards", text: "Add these action items as cards to my Trello board." },
+  ],
+  apps: [
+    {
+      id: "app-trello-mcp",
+      name: "Trello",
+      description: "Boards, lists, and cards, over Trello's MCP server with browser sign-in.",
+      iconUrl: "https://trello.com/favicon.ico",
+      server: {
+        name: "trello",
+        transport: "http",
+        url: "https://mcp.trello.com/v1",
+        auth: [{ id: "trello-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://trello.com",
+  privacyPolicyUrl: "https://www.atlassian.com/legal/privacy-policy",
+  termsUrl: "https://www.atlassian.com/legal/atlassian-customer-agreement",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/trello",
+};
+
 const TRUTHIFI: MarketplacePluginDetail = {
   id: "plugin-truthifi",
   slug: "truthifi",
@@ -10412,6 +10376,46 @@ const TRUTHIFI: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/truthifi",
+};
+
+const TRYPOST: MarketplacePluginDetail = {
+  id: "plugin-trypost",
+  slug: "trypost",
+  name: "TryPost",
+  tagline: "Social media scheduling",
+  description:
+    "TryPost lets agents list your connected channels, and draft, schedule, queue and publish posts on X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky, Mastodon, Pinterest and more. Agents can also read analytics, manage ideas and approvals, and set posting times. Sign in to your TryPost account through the browser and choose a workspace. Agents can publish a post immediately, so review each post before you approve it.",
+  category: "automation",
+  creatorName: "TryPost",
+  iconUrl: "https://app.trypost.it/images/integrations/openbot.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-week", text: "Which posts are scheduled for this week?" },
+    { id: "prompt-draft", text: "Draft a LinkedIn post about our new release, but do not schedule it." },
+    { id: "prompt-analytics", text: "Which of my posts from last month had the most engagement?" },
+  ],
+  apps: [
+    {
+      id: "app-trypost-mcp",
+      name: "TryPost",
+      description: "Channels, posts, queue, ideas and analytics, over TryPost's MCP server with browser sign-in.",
+      iconUrl: "https://app.trypost.it/images/integrations/openbot.png",
+      server: {
+        name: "trypost",
+        transport: "http",
+        url: "https://app.trypost.it/mcp/trypost",
+        auth: [{ id: "trypost-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://trypost.it",
+  privacyPolicyUrl: "https://trypost.it/en/privacy",
+  termsUrl: "https://trypost.it/en/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/trypost",
 };
 
 const TURSO: MarketplacePluginDetail = {
@@ -10656,6 +10660,47 @@ const UPWORK: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/upwork",
+};
+
+const VERCEL: MarketplacePluginDetail = {
+  id: "plugin-vercel",
+  slug: "vercel",
+  name: "Vercel",
+  tagline: "Deployments, build logs and projects",
+  description:
+    "Vercel lets agents list projects and recent deployments, read build and runtime logs, and find why a build failed. Each user signs in to their own Vercel account through the browser and chooses the teams that agents can use. In those teams, agents get the same rights as the user's account. They can also change environment variables, domains, DNS records and deployments, and buy domains.",
+  category: "coding",
+  creatorName: "Vercel",
+  iconUrl: "https://assets.vercel.com/image/upload/q_auto/front/favicon/vercel/apple-touch-icon-256x256.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-failed-build", text: "Why did the last production deployment fail?" },
+    { id: "prompt-recent-deployments", text: "List the deployments from today and their status." },
+    { id: "prompt-runtime-errors", text: "Which routes had runtime errors in the last hour?" },
+  ],
+  apps: [
+    {
+      id: "app-vercel-mcp",
+      name: "Vercel",
+      description:
+        "Projects, deployments, build logs, and runtime logs, over Vercel's MCP server with browser sign-in.",
+      iconUrl: "https://assets.vercel.com/image/upload/q_auto/front/favicon/vercel/apple-touch-icon-256x256.png",
+      server: {
+        name: "vercel",
+        transport: "http",
+        url: "https://mcp.vercel.com",
+        auth: [{ id: "vercel-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://vercel.com",
+  privacyPolicyUrl: "https://vercel.com/legal/privacy-notice",
+  termsUrl: "https://vercel.com/legal/terms",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/vercel",
 };
 
 const VIDEOGEN: MarketplacePluginDetail = {
@@ -11315,72 +11360,16 @@ const ZOOMINFO: MarketplacePluginDetail = {
 };
 
 export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
-  AAVE,
-  CANVA,
-  LINEAR,
-  NOTION,
-  OBSIDIAN,
-  ATLASSIAN,
-  TODOIST,
-  TICKTICK,
-  TRELLO,
-  GMAIL,
-  GOOGLE_CALENDAR,
-  GOOGLE_DRIVE,
-  GOOGLE_DOCS,
-  GOOGLE_SHEETS,
-  GOOGLE_SLIDES,
-  COBRAIN,
-  HONCHO,
-  HINDSIGHT,
-  MEM0,
-  FIGMA,
-  PAPER,
-  PAPER_CLOUD,
-  HIGGSFIELD,
-  SUNRA,
-  ELEVENLABS,
-  APPLE_APPS,
-  SENTRY,
-  APPSIGNAL,
-  GITLAB,
-  VERCEL,
-  CLOUDFLARE,
-  SUPABASE,
-  OUTER,
-  NEON,
-  PRISMA,
-  NETLIFY,
-  RAILWAY,
-  RENDER,
-  CLOUD66,
-  CONTEXT7,
-  HUGGINGFACE,
-  STRIPE,
-  REVENUECAT,
-  POSTHOG,
-  OPENPANEL,
-  AIRTABLE,
-  FIRECRAWL,
-  BRAVE_SEARCH,
-  RESEND,
-  OMNISEND,
-  POSTIZ,
-  TRYPOST,
-  BULKPUBLISH,
-  COMPOSIO,
-  PLUGENT,
-  CLICKUP,
-  COINBASE,
-  ROBINHOOD,
   PLUGIN_1INCH,
   PLUGIN_21ST,
   PLUGIN_2CHAT,
+  AAVE,
   ADOBE_ANALYTICS,
   ADSPIRER,
   AFFINITY,
   AGENTMAIL,
   AHREFS,
+  AIRTABLE,
   AIRWALLEX,
   AKIFLOW,
   ALEPH,
@@ -11392,8 +11381,11 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   ANDO,
   APIFY,
   APOLLO,
+  APPLE_APPS,
+  APPSIGNAL,
   ARTIE,
   ATLAN,
+  ATLASSIAN,
   ATTIO,
   AWS_KNOWLEDGE,
   BASE44,
@@ -11402,22 +11394,32 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   BETTERSTACK,
   BIRD,
   BLOTATO,
+  BRAVE_SEARCH,
   BREX,
   BRIGHTDATA,
   BROWSERLESS,
   BUFFER,
   BUILDKITE,
+  BULKPUBLISH,
   CALENDLY,
+  CANVA,
   CARTESIA,
   CIRCLEBACK,
   CLARIFY,
   CLERK,
   CLICKHOUSE,
+  CLICKUP,
   CLOSE,
+  CLOUD66,
+  CLOUDFLARE,
   CLOUDINARY,
+  COBRAIN,
   CODA,
+  COINBASE,
   COINGECKO,
   COINMARKETCAP,
+  COMPOSIO,
+  CONTEXT7,
   CONVEX,
   CRAFT,
   CRUSTDATA,
@@ -11434,6 +11436,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   DIGITALOCEAN,
   DROPBOX,
   EDEN,
+  ELEVENLABS,
   ERA,
   ETORO,
   EVERNOTE,
@@ -11445,14 +11448,24 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   FATHOM,
   FEISHU,
   FELLOW,
+  FIGMA,
+  FIRECRAWL,
   FIREFLIES,
   FLOOT,
   FOLK,
   FREEE,
   FUTU,
+  GEOMACRO,
   GITBOOK,
+  GITLAB,
+  GMAIL,
   GODADDY,
   GOJIBERRY,
+  GOOGLE_CALENDAR,
+  GOOGLE_DOCS,
+  GOOGLE_DRIVE,
+  GOOGLE_SHEETS,
+  GOOGLE_SLIDES,
   GRAFANA,
   GRANOLA,
   GREENHOUSE,
@@ -11462,10 +11475,14 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   HELPSCOUT,
   HEVY,
   HEX,
+  HIGGSFIELD,
   HIGHLEVEL,
+  HINDSIGHT,
+  HONCHO,
   HOSPITABLE,
   HOSTINGER,
   HUBSPOT,
+  HUGGINGFACE,
   IBKR,
   IFTTT,
   INCIDENTIO,
@@ -11482,6 +11499,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   LARK,
   LAUNCHDARKLY,
   LEMLIST,
+  LINEAR,
   LITTLEBIRD,
   LOCALMCP,
   LONGBRIDGE,
@@ -11493,6 +11511,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   MAKE,
   MASSIVE,
   MEM,
+  MEM0,
   MERCURY,
   META_ADS,
   METRICOOL,
@@ -11505,12 +11524,21 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   MOOMOO,
   MURAL,
   NAVAN,
+  NEON,
+  NETLIFY,
   NORTHBEAM,
+  NOTION,
+  OBSIDIAN,
   OMNEKY,
+  OMNISEND,
   OPENART,
+  OPENPANEL,
   OPUSCLIP,
   OTTER,
+  OUTER,
   PANDADOC,
+  PAPER,
+  PAPER_CLOUD,
   PARALLEL,
   PENNYLANE,
   PICSART,
@@ -11518,20 +11546,29 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   PLANETSCALE,
   PLANNINGCENTER,
   PLAUD,
+  PLUGENT,
+  POSTHOG,
+  POSTIZ,
   POSTMAN,
+  PRISMA,
   PROFOUND,
   PUBLIC,
   PYLON,
   QONTO,
   QUO,
+  RAILWAY,
   RAINDROP,
   RAMP,
   READAI,
   READWISE,
   REFERO,
+  RENDER,
+  RESEND,
   RESTREAM,
+  REVENUECAT,
   RIVERSIDE,
   ROAM,
+  ROBINHOOD,
   RUNPOD,
   RUNWAY,
   RYZE,
@@ -11540,6 +11577,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   SCRAPECREATORS,
   SEARCHATLAS,
   SEMRUSH,
+  SENTRY,
   SERANKING,
   SERVICEM8,
   SMARTLEAD,
@@ -11549,7 +11587,10 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   SPEKO,
   SQUARE,
   STATSIG,
+  STRIPE,
+  SUNRA,
   SUNSAMA,
+  SUPABASE,
   SUPERHUMAN,
   SUPERME,
   SUPERMEMORY,
@@ -11558,16 +11599,21 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   TABLEAU,
   TAVILY,
   TESSIE,
+  TICKTICK,
   TINYFISH,
+  TODOIST,
   TRADINGVIEW,
   TRANSCRIPTAPI,
+  TRELLO,
   TRUTHIFI,
+  TRYPOST,
   TURSO,
   TWILIO_DOCS,
   TYPEFORM,
   TYPEFULLY,
   UBERSUGGEST,
   UPWORK,
+  VERCEL,
   VIDEOGEN,
   VIDIQ,
   WEBFLOW,

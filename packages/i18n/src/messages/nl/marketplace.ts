@@ -1417,6 +1417,17 @@ export const messages = {
   "marketplace.plugin.futu.prompt.positions": "Vat mijn huidige posities en hun winst en verlies samen.",
   "marketplace.plugin.futu.prompt.watchlist":
     "Vergelijk de prestaties over 30 dagen van de aandelen in mijn volglijst.",
+  "marketplace.plugin.geomacro.tagline": "Fail-closed risicopoort voor geopolitiek, macro/FX en kritieke mineralen",
+  "marketplace.plugin.geomacro.description":
+    "GeoMacro laat AI-agenten controleerbare fail-closed risicochecks uitvoeren in 100+ landen voor Geopolitiek, Macro/FX en Kritieke Mineralen. Gratis discovery- en Ed25519-verificatietools vereisen geen account of sleutel; betaalde queries worden per aanroep afgerekend via x402 USDC ($0.05 Focused, $0.15 Standard, $0.25 Complex; $0 bij onvoldoende bewijs). Elk antwoord is adviserend (execution_authorized=false).",
+  "marketplace.plugin.geomacro.app":
+    "Externe MCP-server met 15 tools voor fail-closed risicocontrole met Ed25519-handtekeningen en x402-betalingen.",
+  "marketplace.plugin.geomacro.prompt.catalog":
+    "Voer catalog_discovery uit en toon welke GeoMacro-risicochecks nu beschikbaar zijn.",
+  "marketplace.plugin.geomacro.prompt.country":
+    "Controleer het geopolitieke en macro/FX-risico voor India (IND) vóór een grensoverschrijdende betaling.",
+  "marketplace.plugin.geomacro.prompt.verify":
+    "Verifieer de Ed25519-handtekening van dit GeoMacro-risico-object met verify_risk_object.",
   "marketplace.plugin.gitbook.tagline": "Documentatieruimtes",
   "marketplace.plugin.gitbook.description":
     "Met GitBook zoeken en lezen agents pagina's in de documentatieruimtes van de ingelogde GitBook-organisatie. Elke gebruiker logt via de browser in op een eigen GitBook-account.",

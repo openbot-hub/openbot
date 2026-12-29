@@ -1401,6 +1401,17 @@ export const messages = {
   "marketplace.plugin.futu.prompt.quote": "Tencent (00700) için son fiyat ve gün içi aralık nedir?",
   "marketplace.plugin.futu.prompt.positions": "Mevcut pozisyonlarımı ve kâr ile zararlarını özetle.",
   "marketplace.plugin.futu.prompt.watchlist": "İzleme listemdeki hisselerin 30 günlük performansını karşılaştır.",
+  "marketplace.plugin.geomacro.tagline": "Jeopolitik, makro/FX ve kritik mineraller için fail-closed risk kapısı",
+  "marketplace.plugin.geomacro.description":
+    "GeoMacro, yapay zeka ajanlarının Jeopolitik, Makro/FX ve Kritik Mineraller alanlarında 100+ ülkede denetlenebilir fail-closed risk kontrolleri çalıştırmasını sağlar. Ücretsiz keşif ve Ed25519 imza doğrulama araçları hesap veya anahtar gerektirmez; ücretli sorgular x402 USDC ile çağrı başına ödenir ($0.05 Focused, $0.15 Standard, $0.25 Complex; yetersiz kanıtta $0). Tüm yanıtlar danışmanlık amaçlıdır (execution_authorized=false).",
+  "marketplace.plugin.geomacro.app":
+    "Ed25519 imzalı ve x402 ödemeli fail-closed risk kapısı için 15 araçlı uzak MCP sunucusu.",
+  "marketplace.plugin.geomacro.prompt.catalog":
+    "catalog_discovery aracını çalıştır ve şu anda kullanılabilir GeoMacro risk kontrollerini göster.",
+  "marketplace.plugin.geomacro.prompt.country":
+    "Sınır ötesi ödeme öncesinde Hindistan (IND) için jeopolitik ve makro/FX riskini kontrol et.",
+  "marketplace.plugin.geomacro.prompt.verify":
+    "Bu GeoMacro risk nesnesinin Ed25519 imzasını verify_risk_object ile doğrula.",
   "marketplace.plugin.gitbook.tagline": "Belge alanları",
   "marketplace.plugin.gitbook.description":
     "GitBook, ajanların oturum açan GitBook kuruluşunun belge alanlarındaki sayfaları aramasına ve okumasına olanak tanır. Her kullanıcı tarayıcı üzerinden kendi GitBook hesabında oturum açar.",
