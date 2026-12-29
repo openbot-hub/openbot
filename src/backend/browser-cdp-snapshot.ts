@@ -107,10 +107,10 @@ function skipHiddenSubtrees(rule: HiddenSubtreeRule, shadowRootQueue = "roots"):
     const style = node.ownerDocument.defaultView?.getComputedStyle(node);
     hidden = !style || style.display === 'none' || style.contentVisibility === 'hidden' || (${strict} && style.opacity === '0');
     if (!hidden && (style.visibility === 'hidden' || style.visibility === 'collapse')) {
-      const inside = veiled.has(node.parentNode) ? 0 : Element.prototype.getElementsByTagName.call(node, '*').length;
-      hidden = inside > veiledRoom;
+      const blockSize = veiled.has(node.parentNode) ? 0 : 1 + Element.prototype.getElementsByTagName.call(node, '*').length;
+      hidden = blockSize > veiledRoom;
       if (!hidden) {
-        veiledRoom -= inside;
+        veiledRoom -= blockSize;
         veiled.add(node);
         if (node.shadowRoot) ${shadowRootQueue}.push(node.shadowRoot);
         return NodeFilter.FILTER_SKIP;
