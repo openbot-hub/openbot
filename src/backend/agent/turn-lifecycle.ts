@@ -6081,6 +6081,9 @@ export class TurnLifecycle {
         deliveries.length > 0 &&
         deliveries.every(({ delivery }) => this.#refusedRetries.has(delivery.id)) &&
         isUnencodableAntigravityText(running.client.provider, reportedError ?? "");
+      const keepsNewSession =
+        unencodableInNewSession &&
+        deliveries.every(({ delivery }) => this.#refusedRetries.get(delivery.id) === "together");
       if (runsAgainAfterRefusal && !(compactionRefused ? running.wroteOutput : running.produced)) {
         if ((contextFull || compactionRefused) && !taskTurn)
           this.#hooks.emitError(
@@ -6544,7 +6547,7 @@ export class TurnLifecycle {
         : (refusedFailure ??
           safetyFailure ??
           (shownError !== undefined && shownError.message === reportedError ? shownError.shown : reportedError));
-      if (refused && !unencodableInNewSession)
+      if (refused && !keepsNewSession)
         yield* this.#hooks.dropRefusedSession(agentId, threadId, undefined, refusedFiles);
       if (refused || safetyFailure !== null) {
         const refusedContext =
