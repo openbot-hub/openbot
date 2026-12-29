@@ -14,7 +14,7 @@ Code: `apps/auth-api/src/server/hosted-absence-cache.ts`, `hosted-server-service
 | Path | `off` | `on` |
 | --- | --- | --- |
 | `routeState` (Signal route wake) | replica read of the row; a primary read when the replica shows `ended` | the same, then a known `not_hosted` answer is kept for 60 s |
-| `GET` status | the handler reads the full row; a 404 reruns the whole handler (auth reads and full row) on the primary | one read with the membership check; an empty answer is confirmed by a primary key-only probe; a confirmed absence is kept for 60 s; a user who is not a member gets 404 from the primary recheck with one primary read, as in `off` |
+| `GET` status | the handler reads the full row; a 404 reruns the whole handler (auth reads and full row) on the primary | one read with the membership check; when the same read finds the registered host and no hosted row, the server is not hosted; when it finds neither, a primary key-only probe confirms the absence; a confirmed absence is kept for 60 s; a user who is not a member gets 404 from the primary recheck with one primary read, as in `off` |
 | `registerHost` reservation check | a primary read of `hosted_servers` for each register | a confirmed free host ID is kept for 60 s |
 
 ## Entries
@@ -22,7 +22,7 @@ Code: `apps/auth-api/src/server/hosted-absence-cache.ts`, `hosted-server-service
 | Key | Written by | Read by |
 | --- | --- | --- |
 | `route-absent:<hostId>` | `routeState` and `routeTarget` (`not_hosted`, replica or primary), status (confirmed absence), register (free host ID) | `routeState` |
-| `absent:<serverId>` | status (primary-confirmed absence, or a `deleted` row), register (free host ID) | status |
+| `absent:<serverId>` | status (confirmed absence, or a `deleted` row), register (free host ID) | status |
 | `reservation-free:<hostId>` | register (primary read finds no row) | register |
 
 The value is always `true`. The key is a SHA-256 hash in the Cache API. The life of an entry is 60 s.
@@ -37,10 +37,16 @@ An absence does not become false:
 - `desired_state = 'deleted'` is final. No path sets another state on a deleted row.
 - `owner_user_id` does not change.
 
-So status and register keep only absences that the primary confirmed, or a `deleted` row. A replica
-that lags can not make a status 404 or a free register: when the replica has no row, a primary
-probe (`SELECT desired_state ... LIMIT 1`) decides. When the probe finds a live row, the old path
-runs.
+So status and register keep only confirmed absences, or a `deleted` row. A replica that lags can not
+make a status 404 or a free register:
+
+- **The replica has the `remote_hosts` row and no `hosted_servers` row.** The absence is confirmed with
+  no primary read. Create writes the `hosted_servers` row with a new ID, and the server registers its
+  `remote_hosts` row later. A replica applies the writes in their order, and one statement reads one
+  snapshot. So a replica that shows the host row of a hosted server also shows its hosted row. The two
+  facts must stay in one statement: two reads can see two different times.
+- **The replica has neither row.** A primary probe (`SELECT desired_state ... LIMIT 1`) decides. When
+  the probe finds a live row, the old path runs.
 
 ## Worst stale time
 
@@ -48,8 +54,7 @@ runs.
   a replica `not_hosted` with `off`, and Signal already keeps a route wake answer for 60 s (hosted)
   or 10 min (other). A new hosted server gets a new UUID, so a lagging answer applies only to a
   host ID that was never hosted.
-- `absent` and `reservation-free`: no stale case, because the primary confirmed them and absence is
-  permanent.
+- `absent` and `reservation-free`: no stale case, because they are confirmed and absence is permanent.
 - A Cache API failure is a miss. The read then asks D1, as with `off`.
 
 ## Safety
