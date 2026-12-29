@@ -77,7 +77,7 @@ import {
 } from "@openbot/ui/features/settings/ProviderSettingsPage";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, createStore, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, onCleanup, Show, untrack } from "solid-js";
 import { ProviderSignInDialogs } from "../../components/ProviderSignInDialogs";
 import type { ProviderConnectionApi } from "../../components/provider-connection-api";
 import { useLayout } from "../../layout";
@@ -100,43 +100,46 @@ interface DefaultProviderSettings extends CreationPreference {
   save: (provider: AgentProviderId, model?: AgentModelId | null, effort?: AgentReasoningEffort) => Promise<void>;
 }
 
-interface ProviderSettingsSectionProps {
+interface ProviderSettingsActions {
   defaultProvider?: DefaultProviderSettings | undefined;
-  defaultModels?: ClientAgentModelOption[] | undefined;
   agentStatus: AgentStatus;
-  store: SettingsGeneralStore;
-  selectMount: HTMLElement | undefined;
-  onDownloadProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   onCancelProviderDownload?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   onUpdateProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   onRestartProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   onCancelProviderRestart?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   onChooseInstalledCli?: ((provider: ManagedProviderId, installed: boolean) => void | Promise<void>) | undefined;
+  accountActions?: ProviderAccountActions | undefined;
   onSetProviderOn?: ((provider: AgentProviderId, on: boolean) => void | Promise<void>) | undefined;
   onMeasureProviderDownload?: ((provider: AgentProviderId) => Promise<ProviderRuntimeDownload>) | undefined;
   onRemoveProviderDownload?: ((provider: AgentProviderId) => Promise<void>) | undefined;
-  onInstallProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
-  onCancelProviderSignIn?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
-  onAddCustomProvider?: ((value: SaveCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
   customProviders?: readonly CustomProviderSummary[] | undefined;
   unreadableCustomProviders?: readonly UnreadableCustomProvider[] | undefined;
   onRemoveUnreadableCustomProvider?: ((key: string) => Promise<void>) | undefined;
+  onAddCustomProvider?: ((value: SaveCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
   onDeleteCustomProvider?: ((id: string) => Promise<CustomProviderRestart>) | undefined;
   onUpdateCustomProvider?: ((input: UpdateCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
-  refreshCustomProviders?: (() => void) | undefined;
-  localEndpoints?: boolean | undefined;
   customProviderHarnessChoice?: boolean | undefined;
   customProviderModelSettings?: boolean | undefined;
-  onSignInProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
-  accountActions?: ProviderAccountActions | undefined;
   connection?: ProviderConnectionApi | undefined;
+  onCancelProviderSignIn?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
+  onInstallProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   providerDetection?: ProviderDetection | undefined;
   detectedProviderApi?: DetectedProviderApi | undefined;
   takenAgentIds?: readonly string[] | undefined;
   customAgents?: CustomAgentSettingsApi | undefined;
   acpRegistry?: AcpRegistrySettingsApi | undefined;
-  detectionSettings?: JSX.Element;
+  refreshCustomProviders?: (() => void) | undefined;
   usage?: readonly AccountUsageProviderRow[] | undefined;
+}
+
+interface ProviderSettingsSectionProps extends ProviderSettingsActions {
+  defaultModels?: ClientAgentModelOption[] | undefined;
+  store: SettingsGeneralStore;
+  selectMount: HTMLElement | undefined;
+  onDownloadProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
+  localEndpoints?: boolean | undefined;
+  onSignInProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
+  detectionSettings?: JSX.Element;
   onDetailChange?: ((detail: ProviderSettingsDetail | null) => void) | undefined;
   promptCache?: ProviderPromptCache | undefined;
   claudeUserSetup?: ProviderClaudeUserSetup | undefined;
@@ -475,7 +478,6 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
 }
 
 function createProviderKeyState(props: {
-  readonly open: boolean;
   readonly providerKeys?: ProviderKeyApi | undefined;
   readonly codexState?: string | undefined;
   readonly museState?: string | undefined;
@@ -509,7 +511,7 @@ function createProviderKeyState(props: {
     setMuseKeyStatus(muse);
   }
   createEffect(
-    () => (props.open ? props.providerKeys : undefined),
+    () => props.providerKeys,
     (keys) => {
       setOpenCodeKeyStatus(undefined);
       setClaudeKeyStatus(undefined);
@@ -599,48 +601,67 @@ function ProviderSettingsDialogs(props: {
   );
 }
 
-export interface HostProviderSettings {
-  defaultProvider?: DefaultProviderSettings | undefined;
-  agentStatus: AgentStatus;
+export interface HostProviderSettings extends ProviderSettingsActions {
   providerRuntimeStatuses?: Partial<Record<AgentProviderId, ProviderRuntimeStatus>> | undefined;
   providerAvailableVersions?: Partial<Record<AgentProviderId, string | null>> | undefined;
   onDownloadProvider?: ((provider: AgentProviderId, presentation?: "inline") => void | Promise<void>) | undefined;
-  onCancelProviderDownload?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
-  onUpdateProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
-  onRestartProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
-  onCancelProviderRestart?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
-  onChooseInstalledCli?: ((provider: ManagedProviderId, installed: boolean) => void | Promise<void>) | undefined;
   offProviders?: readonly AgentProviderId[] | undefined;
   providerUsers?: Partial<Record<AgentProviderId, readonly string[]>> | undefined;
   providerEndpointWaits?: Partial<Record<AgentProviderId, readonly string[]>> | undefined;
   providerAccountUsers?: Partial<Record<AgentProviderId, Readonly<Record<string, readonly string[]>>>> | undefined;
-  accountActions?: ProviderAccountActions | undefined;
-  onSetProviderOn?: ((provider: AgentProviderId, on: boolean) => void | Promise<void>) | undefined;
-  onMeasureProviderDownload?: ((provider: AgentProviderId) => Promise<ProviderRuntimeDownload>) | undefined;
-  onRemoveProviderDownload?: ((provider: AgentProviderId) => Promise<void>) | undefined;
-  customProviders?: readonly CustomProviderSummary[] | undefined;
-  unreadableCustomProviders?: readonly UnreadableCustomProvider[] | undefined;
-  onRemoveUnreadableCustomProvider?: ((key: string) => Promise<void>) | undefined;
-  onAddCustomProvider?: ((value: SaveCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
-  onDeleteCustomProvider?: ((id: string) => Promise<CustomProviderRestart>) | undefined;
-  onUpdateCustomProvider?: ((input: UpdateCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
-  customProviderHarnessChoice?: boolean | undefined;
-  customProviderModelSettings?: boolean | undefined;
   providerKeys?: ProviderKeyApi | undefined;
-  connection?: ProviderConnectionApi | undefined;
-  onCancelProviderSignIn?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
-  onInstallProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
-  providerDetection?: ProviderDetection | undefined;
-  detectedProviderApi?: DetectedProviderApi | undefined;
-  takenAgentIds?: readonly string[] | undefined;
-  customAgents?: CustomAgentSettingsApi | undefined;
-  acpRegistry?: AcpRegistrySettingsApi | undefined;
   detectionSettings?: ProviderDetectionSettingsValue | undefined;
   onDetectionSettingsChange?: ((value: ProviderDetectionSettingsValue) => void) | undefined;
   detectionSettingsError?: string | null | undefined;
+  detectionSettingsSaved?: boolean | undefined;
   onShown?: (() => void) | undefined;
-  refreshCustomProviders?: (() => void) | undefined;
-  usage?: readonly AccountUsageProviderRow[] | undefined;
+  onRecheckMissingProviders?: (() => Promise<void>) | undefined;
+}
+
+const MISSING_PROVIDER_RECHECK_GAP_MS = 15_000;
+
+function recheckMissingProvidersOnFocus(
+  status: () => AgentStatus | undefined,
+  recheck: () => (() => Promise<void>) | undefined,
+): void {
+  let armed = false;
+  let lastRecheckAt = 0;
+  let gapTimer: ReturnType<typeof setTimeout> | undefined;
+  const needsRecheck = () =>
+    status()?.providers?.some(
+      (row) => (row.state === "not-installed" || row.state === "outdated") && !row.off && row.id !== "acp",
+    ) === true;
+  const clearGapTimer = () => {
+    if (gapTimer) clearTimeout(gapTimer);
+    gapTimer = undefined;
+  };
+  const blur = () => {
+    clearGapTimer();
+    armed = recheck() !== undefined && needsRecheck();
+  };
+  const focus = () => {
+    const run = recheck();
+    if (!armed || !run) return;
+    const wait = lastRecheckAt + MISSING_PROVIDER_RECHECK_GAP_MS - Date.now();
+    if (wait > 0) {
+      clearGapTimer();
+      gapTimer = setTimeout(() => {
+        gapTimer = undefined;
+        if (document.hasFocus()) focus();
+      }, wait);
+      return;
+    }
+    armed = false;
+    lastRecheckAt = Date.now();
+    void run().catch(() => undefined);
+  };
+  window.addEventListener("blur", blur);
+  window.addEventListener("focus", focus);
+  onCleanup(() => {
+    clearGapTimer();
+    window.removeEventListener("blur", blur);
+    window.removeEventListener("focus", focus);
+  });
 }
 
 export function HostProviderSettingsPanel(
@@ -661,6 +682,10 @@ export function HostProviderSettingsPanel(
 ) {
   const hostDefaultProvider = createHostDefaultProvider(() => props.hostDefaultProvider);
   const defaultModels = createProviderDefaultModels(() => props.defaultModels);
+  recheckMissingProvidersOnFocus(
+    () => props.agentStatus,
+    () => props.onRecheckMissingProviders,
+  );
   const promptCache = createProviderPromptCache(
     () => props.promptCache,
     () => props.agentStatus,
@@ -690,15 +715,14 @@ export function HostProviderSettingsPanel(
     () => props.agentStatus,
   );
   const keys = createProviderKeyState({
-    open: true,
     get providerKeys() {
       return props.providerKeys;
     },
     get codexState() {
-      return props.agentStatus?.providers?.find((provider) => provider.id === "codex")?.state;
+      return props.agentStatus.providers?.find((provider) => provider.id === "codex")?.state;
     },
     get museState() {
-      const muse = props.agentStatus?.providers?.find((provider) => provider.id === "muse");
+      const muse = props.agentStatus.providers?.find((provider) => provider.id === "muse");
       return muse ? `${muse.state}:${muse.connectionState ?? ""}` : undefined;
     },
   });
@@ -784,6 +808,7 @@ export function HostProviderSettingsPanel(
               <ProviderDetectionSettings
                 value={value()}
                 error={props.detectionSettingsError}
+                saved={props.detectionSettingsSaved}
                 onServer={props.hostName !== undefined}
                 onChange={(next) => props.onDetectionSettingsChange?.(next)}
               />

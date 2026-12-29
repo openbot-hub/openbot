@@ -1,4 +1,4 @@
-import type { AppInfo } from "@openbot/contracts/ipc";
+import type { AppInfo, ServerSummary } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import {
   Bell,
@@ -68,7 +68,6 @@ type SettingsNavItem = {
   descriptionKey: AppTextKey;
   icon: typeof Settings;
   group?: AppTextKey;
-  searchKeys?: readonly AppTextKey[];
   rows: ReadonlyArray<SettingsRow>;
 };
 
@@ -301,6 +300,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "settings.notch.idle.title", descriptionKey: "settings.notch.idle.description", macOS: false },
       { titleKey: "settings.notch.displays.title", descriptionKey: "settings.notch.displays.description" },
       { titleKey: "settings.notch.haptics.title", descriptionKey: "settings.notch.haptics.description", macOS: true },
+      { titleKey: "settings.notch.position.title", descriptionKey: "settings.notch.position.description" },
       { titleKey: "settings.notch.servers.title", descriptionKey: "settings.notch.servers.description" },
       { titleKey: "settings.notch.size.title", descriptionKey: "settings.notch.size.description" },
     ],
@@ -388,6 +388,14 @@ export function settingsTabShown(
   if (tab === "agent-dock") return window.platform !== undefined && !window.chatWindow;
   if (tab === "read-aloud") return selectionShortcut.available();
   return true;
+}
+
+export function mobileConnectServer(servers: readonly ServerSummary[] | undefined): ServerSummary | undefined {
+  return servers?.find((server) => server.mobileConnectAvailable) ?? servers?.find((server) => server.kind === "local");
+}
+
+export function networkRouteSettingShown(servers: readonly ServerSummary[] | undefined): boolean {
+  return !servers || mobileConnectServer(servers)?.kind === "local";
 }
 
 export function dynamicIslandSettingsShown(platform: AppInfo["platform"] | undefined, chatWindow: boolean): boolean {

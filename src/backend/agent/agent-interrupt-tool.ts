@@ -5,13 +5,13 @@ import { Effect } from "effect";
 import { z } from "zod";
 import type { AgentStore } from "../agent-store";
 import type { ChannelService } from "../channel-service";
-import { type DeliveryContext, INTERRUPT_NOTICE_END, type MailboxStore } from "../mailbox-store";
+import type { DeliveryContext, MailboxStore } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
 import type { ConversationRuntime } from "./conversation-runtime";
+import type { AgentStop } from "./developer-instructions";
 import type { DrainScheduler } from "./drain-scheduler";
 import type { MailboxSync } from "./mailbox-sync";
-import { openBotToolFailure, openBotToolResult } from "./routine-tools";
-import { toolCallIdempotencyKey } from "./tool-call-idempotency";
+import { openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 import { ToolOperationFailed, toolStep, toToolOperationFailed } from "./tool-operation";
 import { unknownAgentMessage } from "./unknown-agent";
 
@@ -24,7 +24,12 @@ export const interruptAgentToolSchema = z.strictObject({
 
 export interface AgentInterruptHooks {
   listAgents(): AgentSummary[];
-  interrupt(agentId: string, turnId: string, mayStop: () => boolean): Effect.Effect<boolean, ToolOperationFailed>;
+  interrupt(
+    agentId: string,
+    turnId: string,
+    mayStop: () => boolean,
+    stop: AgentStop,
+  ): Effect.Effect<boolean, ToolOperationFailed>;
 }
 
 export interface AgentInterruptToolOptions {
@@ -60,7 +65,6 @@ export class AgentInterruptTool {
     this: AgentInterruptTool,
     params: DynamicToolCallParams,
     callerAgentId: string,
-    requesterIds: readonly string[],
   ) {
     const { agentId, reason } = yield* toolStep(() => interruptAgentToolSchema.parse(params.arguments));
     if (agentId === callerAgentId) return openBotToolFailure(sourceText("error.backend.interruptSelf"));
@@ -130,23 +134,20 @@ export class AgentInterruptTool {
         interruptedTurnId: null,
         cancelledMessages,
         runningTasks,
-        note: "This agent still runs tasks. This tool cannot stop them. The user can stop a task with Stop in its tab in the agent's chat header.",
+        note: "This agent still runs tasks. This tool cannot stop them. The user can stop a task: in the agent's chat, open the running thread from its tab or from the thread menu in the chat header, then use Stop in the message box. For a routine run, use Stop in the menu of its routine card.",
       });
     }
 
     const mayStop = () => ownedBy(this.#mailbox.findDeliveriesByTurn(agentId, turnId), callerAgentId);
-    if (!(yield* this.#hooks.interrupt(agentId, turnId, mayStop).pipe(toToolOperationFailed))) {
-      return openBotToolResult({ interruptedTurnId: null, cancelledMessages });
-    }
-    yield* this.#notifyEffect(
-      params,
-      callerAgentId,
-      requesterIds,
-      agentId,
-      deliveries[0]?.delivery.messageId ?? null,
-      reason,
-    );
-    return openBotToolResult({ interruptedTurnId: turnId, cancelledMessages });
+    const stopped = yield* this.#hooks
+      .interrupt(agentId, turnId, mayStop, {
+        agentId: callerAgentId,
+        agentName: agents.find((agent) => agent.id === callerAgentId)?.name ?? callerAgentId,
+        messageId: deliveries[0]?.delivery.messageId ?? null,
+        reason: reason ?? null,
+      })
+      .pipe(toToolOperationFailed);
+    return openBotToolResult({ interruptedTurnId: stopped ? turnId : null, cancelledMessages });
   }, Effect.uninterruptible);
 
   #activeTurnId(agentId: string): string | null {
@@ -165,56 +166,18 @@ export class AgentInterruptTool {
   }
 
   #cancelQueuedFrom(agentId: string, callerAgentId: string): number {
-    const deliveryIds = this.#mailbox
-      .listQueue(agentId)
-      .deliveries.filter(
-        (delivery) =>
-          delivery.status === "queued" &&
-          delivery.sender.kind === "agent" &&
-          delivery.sender.agentId === callerAgentId &&
-          !(delivery.replyToMessageId && delivery.expectsReply === false),
-      )
-      .map((delivery) => delivery.id);
+    const deliveryIds = this.#mailbox.queuedRequestIdsFrom(agentId, callerAgentId);
     try {
-      for (const deliveryId of deliveryIds) this.#mailbox.cancelNow(agentId, deliveryId);
+      for (const deliveryId of deliveryIds) {
+        this.#mailbox.cancelNow(agentId, deliveryId);
+        Effect.runFork(this.#drain.withdrawLimitWaitNotes(deliveryId, agentId));
+        Effect.runFork(this.#drain.relayHeldAnswers(deliveryId));
+      }
     } finally {
       if (deliveryIds.length > 0) this.#mailboxSync.emitQueue(agentId);
     }
     return deliveryIds.length;
   }
-
-  readonly #notifyEffect = Effect.fn("AgentInterruptTool.notify")(function* (
-    this: AgentInterruptTool,
-    params: DynamicToolCallParams,
-    callerAgentId: string,
-    requesterIds: readonly string[],
-    agentId: string,
-    messageId: string | null,
-    reason: string | undefined,
-  ) {
-    const text = [
-      messageId
-        ? `I interrupted your turn for my message ${messageId}.`
-        : "I interrupted the turn that you ran for my message.",
-      reason ? `Reason: ${reason}` : null,
-      INTERRUPT_NOTICE_END,
-    ]
-      .filter(Boolean)
-      .join("\n");
-    yield* this.#mailbox
-      .enqueue({
-        sender: { kind: "agent", agentId: callerAgentId },
-        requesterIds,
-        recipientAgentIds: [agentId],
-        text,
-        replyToMessageId: null,
-        expectsReply: false,
-        idempotencyKey: toolCallIdempotencyKey(params),
-      })
-      .pipe(toToolOperationFailed);
-    this.#mailboxSync.emitQueue(agentId);
-    this.#drain.scheduleDrain(agentId);
-  });
 }
 
 function ownedBy(deliveries: readonly DeliveryContext[], callerAgentId: string): boolean {
