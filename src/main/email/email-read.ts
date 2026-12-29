@@ -449,7 +449,7 @@ const findReplies = Effect.fn("EmailRead.replies")(function* (
   folderPath: string,
   ids: readonly string[],
   threads: readonly string[] | null,
-  confirmNoReply: boolean,
+  { confirmNoReply, optionalReplies }: ThreadHints,
 ) {
   const searched = searchedIds(ids);
   if (searched.length === 0) return [];
@@ -460,6 +460,7 @@ const findReplies = Effect.fn("EmailRead.replies")(function* (
       if (byThread && threads === null) return null;
       for (const terms of replySearches(searched, byThread ? (threads ?? []) : [], confirmNoReply)) {
         const found = yield* session.call((client) => client.search({ or: terms }, { uid: true }));
+        if (found === false && (confirmNoReply || optionalReplies)) return yield* Effect.fail(emailError("server"));
         const newest = [...(found || [])].sort((left, right) => right - left).slice(0, SENT_REPLY_LIMIT);
         if (newest.length === 0) continue;
         const fetched = yield* session.call((client) => client.fetchAll(newest, REPLY_HEADER_FIELDS, { uid: true }));
@@ -596,14 +597,14 @@ export const readThread = Effect.fn("EmailRead.thread")(function* (
   const searchReplies = (folderPath: string, ids: readonly string[], threads: string[] | null) =>
     hints.optionalReplies
       ? hints.optionalReplies(folderPath, (session) =>
-          findReplies(session, folderPath, ids, threads, hints.confirmNoReply).pipe(
+          findReplies(session, folderPath, ids, threads, hints).pipe(
             Effect.timeoutOrElse({
               duration: REPLY_SEARCH_TIMEOUT_MS,
               orElse: () => Effect.fail(emailError("timeout")),
             }),
           ),
         )
-      : inFolder(folderPath, (session) => findReplies(session, folderPath, ids, threads, hints.confirmNoReply));
+      : inFolder(folderPath, (session) => findReplies(session, folderPath, ids, threads, hints));
   const repliesIn = (folderPath: string, ids: readonly string[], threads: string[] | null) =>
     Effect.flatMap(
       searchReplies(folderPath, ids, threads),
