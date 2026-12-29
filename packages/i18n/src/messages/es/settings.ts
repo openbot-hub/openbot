@@ -1238,6 +1238,12 @@ export const messages = {
     "Sus canales, flujos de rutinas, flujos de trabajo y la carpeta compartida también se copian. Las claves de API, los inicios de sesión, los conectores y el historial de chats no se copian. Configúralos de nuevo en el otro servidor.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Sus canales, flujos de rutinas y flujos de trabajo también se copian. Las claves de API, los inicios de sesión, los conectores y el historial de chats no se copian. Configúralos de nuevo en el otro servidor.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Sus canales, flujos de rutinas, flujos de trabajo y la carpeta compartida también se copian. Las claves de API, los inicios de sesión y los conectores no se copian. Configúralos de nuevo en el otro servidor.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Sus canales, flujos de rutinas y flujos de trabajo también se copian. Las claves de API, los inicios de sesión y los conectores no se copian. Configúralos de nuevo en el otro servidor.",
+  "settings.transfer.copy.historyDescription":
+    "Los chats, los hilos laterales y los mensajes de los canales, con sus archivos. Los mensajes de canales de agentes no seleccionados no se copian. La copia puede tardar más.",
   "settings.transfer.copy.submit": { one: "Copiar {count} agente", other: "Copiar {count} agentes" },
   "settings.transfer.copy.duplicatesTitle": "¿Copiar agentes duplicados?",
   "settings.transfer.copy.duplicatesDescription":

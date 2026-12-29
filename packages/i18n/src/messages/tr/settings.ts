@@ -1203,6 +1203,12 @@ export const messages = {
     "Kanalları, rutin akışları, iş akışları ve paylaşılan klasör de kopyalanır. API anahtarları, oturum açma bilgileri, bağlayıcılar ve sohbet geçmişi kopyalanmaz. Bunları diğer sunucuda yeniden kurun.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Kanalları, rutin akışları ve iş akışları da kopyalanır. API anahtarları, oturum açma bilgileri, bağlayıcılar ve sohbet geçmişi kopyalanmaz. Bunları diğer sunucuda yeniden kurun.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Kanalları, rutin akışları, iş akışları ve paylaşılan klasör de kopyalanır. API anahtarları, oturum açma bilgileri ve bağlayıcılar kopyalanmaz. Bunları diğer sunucuda yeniden kurun.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Kanalları, rutin akışları ve iş akışları da kopyalanır. API anahtarları, oturum açma bilgileri ve bağlayıcılar kopyalanmaz. Bunları diğer sunucuda yeniden kurun.",
+  "settings.transfer.copy.historyDescription":
+    "Sohbetler, yan ileti dizileri ve kanal mesajları, dosyalarıyla birlikte. Seçilmeyen ajanların kanal mesajları kopyalanmaz. Kopyalama daha uzun sürebilir.",
   "settings.transfer.copy.submit": { one: "{count} ajanı kopyala", other: "{count} ajanı kopyala" },
   "settings.transfer.copy.duplicatesTitle": "Yinelenen ajanlar kopyalansın mı?",
   "settings.transfer.copy.duplicatesDescription":

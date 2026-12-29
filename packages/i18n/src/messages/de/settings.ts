@@ -1237,6 +1237,12 @@ export const messages = {
     "Ihre Kanäle, Routinenabläufe, Workflows und der gemeinsame Ordner werden ebenfalls kopiert. API-Schlüssel, Anmeldungen, Connectors und der Chatverlauf werden nicht kopiert. Richte sie auf dem anderen Server neu ein.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Ihre Kanäle, Routinenabläufe und Workflows werden ebenfalls kopiert. API-Schlüssel, Anmeldungen, Connectors und der Chatverlauf werden nicht kopiert. Richte sie auf dem anderen Server neu ein.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Ihre Kanäle, Routinenabläufe, Workflows und der gemeinsame Ordner werden ebenfalls kopiert. API-Schlüssel, Anmeldungen und Connectors werden nicht kopiert. Richte sie auf dem anderen Server neu ein.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Ihre Kanäle, Routinenabläufe und Workflows werden ebenfalls kopiert. API-Schlüssel, Anmeldungen und Connectors werden nicht kopiert. Richte sie auf dem anderen Server neu ein.",
+  "settings.transfer.copy.historyDescription":
+    "Die Chats, Nebenthreads und Kanalnachrichten mit ihren Dateien. Kanalnachrichten von nicht ausgewählten Agenten werden nicht kopiert. Das Kopieren kann länger dauern.",
   "settings.transfer.copy.submit": { one: "{count} Agenten kopieren", other: "{count} Agenten kopieren" },
   "settings.transfer.copy.duplicatesTitle": "Doppelte Agenten kopieren?",
   "settings.transfer.copy.duplicatesDescription":

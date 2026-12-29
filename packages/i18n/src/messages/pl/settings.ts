@@ -1285,6 +1285,12 @@ export const messages = {
     "Ich kanały, przepływy rutyn, przepływy pracy i folder współdzielony też są kopiowane. Klucze API, logowania, konektory i historia czatów nie są kopiowane. Skonfiguruj je ponownie na drugim serwerze.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Ich kanały, przepływy rutyn i przepływy pracy też są kopiowane. Klucze API, logowania, konektory i historia czatów nie są kopiowane. Skonfiguruj je ponownie na drugim serwerze.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Ich kanały, przepływy rutyn, przepływy pracy i folder współdzielony też są kopiowane. Klucze API, logowania i konektory nie są kopiowane. Skonfiguruj je ponownie na drugim serwerze.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Ich kanały, przepływy rutyn i przepływy pracy też są kopiowane. Klucze API, logowania i konektory nie są kopiowane. Skonfiguruj je ponownie na drugim serwerze.",
+  "settings.transfer.copy.historyDescription":
+    "Czaty, wątki boczne i wiadomości z kanałów wraz z ich plikami. Wiadomości z kanałów od niewybranych agentów nie są kopiowane. Kopiowanie może potrwać dłużej.",
   "settings.transfer.copy.submit": {
     one: "Kopiuj {count} agenta",
     few: "Kopiuj {count} agentów",

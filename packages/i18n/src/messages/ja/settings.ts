@@ -1189,6 +1189,12 @@ export const messages = {
     "エージェントのチャンネル、ルーティンフロー、ワークフロー、共有フォルダーもコピーされます。API キー、サインイン、コネクタ、チャット履歴はコピーされません。別のサーバーで設定し直してください。",
   "settings.transfer.copy.notCopiedNoFiles":
     "エージェントのチャンネル、ルーティンフロー、ワークフローもコピーされます。API キー、サインイン、コネクタ、チャット履歴はコピーされません。別のサーバーで設定し直してください。",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "エージェントのチャンネル、ルーティンフロー、ワークフロー、共有フォルダーもコピーされます。API キー、サインイン、コネクタはコピーされません。別のサーバーで設定し直してください。",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "エージェントのチャンネル、ルーティンフロー、ワークフローもコピーされます。API キー、サインイン、コネクタはコピーされません。別のサーバーで設定し直してください。",
+  "settings.transfer.copy.historyDescription":
+    "チャット、サイドスレッド、チャンネルのメッセージと、そのファイルです。選択していないエージェントのチャンネルメッセージはコピーされません。コピーに時間がかかることがあります。",
   "settings.transfer.copy.submit": { other: "エージェント {count} 件をコピー" },
   "settings.transfer.copy.duplicatesTitle": "重複するエージェントをコピーしますか？",
   "settings.transfer.copy.duplicatesDescription":

@@ -1245,6 +1245,12 @@ export const messages = {
     "Saluran, alur rutinitas, alur kerja, dan folder Bersama juga disalin. Kunci API, data masuk, konektor, dan riwayat obrolan tidak disalin. Siapkan ulang di server lain.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Saluran, alur rutinitas, dan alur kerja juga disalin. Kunci API, data masuk, konektor, dan riwayat obrolan tidak disalin. Siapkan ulang di server lain.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Saluran, alur rutinitas, alur kerja, dan folder Bersama juga disalin. Kunci API, data masuk, dan konektor tidak disalin. Siapkan ulang di server lain.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Saluran, alur rutinitas, dan alur kerja juga disalin. Kunci API, data masuk, dan konektor tidak disalin. Siapkan ulang di server lain.",
+  "settings.transfer.copy.historyDescription":
+    "Obrolan, utas samping, dan pesan saluran, beserta filenya. Pesan saluran dari agen yang tidak dipilih tidak disalin. Penyalinan bisa memakan waktu lebih lama.",
   "settings.transfer.copy.submit": { other: "Salin {count} agen" },
   "settings.transfer.copy.duplicatesTitle": "Salin agen dengan nama yang sama?",
   "settings.transfer.copy.duplicatesDescription":

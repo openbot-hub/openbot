@@ -1133,6 +1133,12 @@ export const messages = {
     "助手所在的频道、自动化任务流程、工作流和共享文件夹也会被复制。API 密钥、登录、连接器和聊天记录不会被复制。请在另一台服务器上重新设置。",
   "settings.transfer.copy.notCopiedNoFiles":
     "助手所在的频道、自动化任务流程和工作流也会被复制。API 密钥、登录、连接器和聊天记录不会被复制。请在另一台服务器上重新设置。",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "助手所在的频道、自动化任务流程、工作流和共享文件夹也会被复制。API 密钥、登录和连接器不会被复制。请在另一台服务器上重新设置。",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "助手所在的频道、自动化任务流程和工作流也会被复制。API 密钥、登录和连接器不会被复制。请在另一台服务器上重新设置。",
+  "settings.transfer.copy.historyDescription":
+    "对话、侧边线程和频道消息，以及其文件。未选中的助手的频道消息不会被复制。复制可能需要更长时间。",
   "settings.transfer.copy.submit": { one: "复制 {count} 个助手", other: "复制 {count} 个助手" },
   "settings.transfer.copy.duplicatesTitle": "复制重复的助手？",
   "settings.transfer.copy.duplicatesDescription":
