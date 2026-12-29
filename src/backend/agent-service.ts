@@ -684,6 +684,7 @@ import {
   requireProviderDriver,
 } from "./provider-drivers";
 import { providerHistoryPersistence } from "./provider-history-persistence";
+import { rememberNewestEntry } from "./remember-newest";
 import { recordAgentRestartActivity } from "./restart-activity";
 import { type RetentionFailed, RetentionSweep } from "./retention/retention-sweep";
 import type { RoutineFlowTools } from "./routine-flows/routine-flow-tools";
@@ -1144,7 +1145,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       for (const memberId of this.#spokenTurnMembers(event.turnId)) this.emit("spokenReply", event, memberId);
     },
   });
-  readonly #fromChrome = new Set<string>();
+  readonly #fromChrome = new Map<string, string>();
   readonly #channelPeople = new Map<string, Set<string>>();
   readonly #clientComputer: ClientComputer | null;
   readonly #personRole: ((personId: string) => TeamRole | null) | undefined;
@@ -2952,9 +2953,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         for (const channelId of this.#requestedChannelContexts.get(agentId)?.keys() ?? [])
           this.#drain.scheduleChannelDrain(agentId, channelId);
       },
-      fromChrome: (deliveryId, personIds) => {
+      fromChrome: (deliveryId, personIds, chrome) => {
         this.#noteChannelPeople(deliveryId, personIds);
-        markDeliveries(this.#fromChrome, [deliveryId]);
+        rememberNewestEntry(this.#fromChrome, deliveryId, chrome, DELIVERY_MARK_LIMIT);
       },
       steeredByOther: (deliveryId, personId) => this.#noteChannelPeople(deliveryId, [personId]),
       settleUnconfirmedStart: (deliveryId) => this.#drain.settleUnconfirmedStart(deliveryId),
@@ -3996,7 +3997,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       agentFolders: options.agentFolders,
       clientBrowser: options.clientBrowser,
       clientComputer: options.clientComputer,
-      fromChrome: (deliveryId) => this.#fromChrome.has(deliveryId),
+      fromChrome: (deliveryId) => this.#fromChrome.get(deliveryId) ?? null,
       sentHere: (deliveryId) => this.#sentHere.has(deliveryId),
       channelPeople: (deliveryId) => this.#channelPeople.get(deliveryId),
       crm: options.crm,
@@ -11476,7 +11477,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: StartAgentTaskInput,
     sender?: ConversationMessageSender,
     timezone?: string,
-    fromChrome = false,
+    fromChrome: string | null = null,
   ): Effect.fn.Return<AgentTask, AgentLifecycleFailed> {
     if (!input.clientMessageId) return yield* this.#startTask(input, sender, timezone, fromChrome);
     const key = userSendKey(sender, input.agentId, input.clientMessageId);
@@ -11499,7 +11500,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: StartAgentTaskInput,
     sender: ConversationMessageSender | undefined,
     timezone: string | undefined,
-    fromChrome: boolean,
+    fromChrome: string | null,
   ): Effect.fn.Return<AgentTask, AgentLifecycleFailed> {
     const taskId = yield* lifecycleStep("start task", () => {
       if (!this.listAgents().some((agent) => agent.id === input.agentId))
@@ -12132,7 +12133,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: SendMessageInput,
     sender?: ConversationMessageSender,
     timezone?: string,
-    fromChrome = false,
+    fromChrome: string | null = null,
     privileged = true,
     supportsMeet = true,
   ): Effect.fn.Return<QueuedMessageReceipt, AgentLifecycleFailed> {
@@ -12144,10 +12145,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     const receipt = yield* this.#sendMessageOnce(input, sender, timezone, false, privileged);
     if (fromChrome)
-      markDeliveries(
-        this.#fromChrome,
-        receipt.deliveries.map((delivery) => delivery.id),
-      );
+      for (const delivery of receipt.deliveries)
+        rememberNewestEntry(this.#fromChrome, delivery.id, fromChrome, DELIVERY_MARK_LIMIT);
     return receipt;
   }).bind(this);
 

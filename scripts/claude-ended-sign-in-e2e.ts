@@ -254,7 +254,7 @@ async function callKeyRoute(
         token: "",
         sessionId: "",
         sessionExpiresAt: "",
-        fromChrome: false,
+        fromChrome: null,
         sentMessage: () => {},
         agentLevel: notUsed,
         json: reply,

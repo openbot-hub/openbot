@@ -676,7 +676,7 @@ async function earlyAccessRoute(
     agentLevel: () => "manage",
     sessionId: "session-a",
     sessionExpiresAt: "2026-12-31T00:00:00.000Z",
-    fromChrome: false,
+    fromChrome: null,
     sentMessage: () => undefined,
     json: (status, value) => {
       const codec = HOST_UPDATE_EARLY_ACCESS_CODECS.get(route);

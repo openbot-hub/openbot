@@ -1314,12 +1314,14 @@ The extension is a remote client, so no new data channel is necessary:
   `chrome:<member key>:<Chrome key>:<tab id>`; the member key is a short hash of the member id, and the
   Chrome key a short hash of the session that shares the tab, so a command reaches only the Chrome that
   listed the tab (else `not-found`). Only a turn with a message from a session that shares Chrome tabs
-  reaches the tabs that the person opened: the Team API request context sets `fromChrome` from the hub, the routes pass it to
-  `sendMessage` and `startTask`, and the agent service keeps those delivery ids in memory (the newest
-  200; a message that waits through a host restart counts as an app message). Such a turn gets a note
+  reaches the tabs that the person opened: the Team API request context sets `fromChrome` from the hub (the Chrome key
+  of the session that sent the message), the routes pass it to `sendMessage` and `startTask`, and the agent service keeps
+  it with those delivery ids in memory (the newest 200; a message that waits through a host restart counts as an app message). Such a turn gets a note
   in its prompt to work in that Chrome, and `list_tabs` adds the shared tabs of each Chrome of the one
-  person who requested it (`#turnRequesters`). `open` with `browser: "chrome"` opens a tab in that
-  person's newest shared Chrome.
+  person who requested it (`#turnRequesters`), the Chrome that sent the message first. `open` with
+  `browser: "chrome"` opens a tab, and shows its approval card, in that same Chrome (#44802). The newest message decides
+  when a turn has messages from two Chromes. When that Chrome is gone, or the message came from the app, the Chrome
+  that connected last gets the tab.
 - **Turns from the app.** A message that the person sends in a direct chat or thread from the desktop
   app, the web app or the phone can open pages in that person's Chrome while the extension shares tabs
   with this host (#17281). `#chromeTurnOf` in `openbot-tool-router.ts` decides it: the turn has a
@@ -1490,7 +1492,9 @@ keep their place and stay pinned.
   While a card waits, the OpenBot toolbar icon shows the badge "!". The card waits 100 s, then the
   command fails with `timeout`. The host replaces the released text of that timeout
   (`APPROVAL_UNANSWERED` in `client-browser-tools.ts`) with the steps to open the side panel, so the
-  extension must keep that text. A side panel that opens closes the offscreen page. When a command of
+  extension must keep that text. The waiting cards are in `chrome.storage.session`, because Chrome can refuse a write to
+  `chrome.storage.local`, for example when it is full, and then no card showed (#44802). When Chrome refuses that write too, the command
+  fails at once with `failed` and a text that says that the person was not asked. A side panel that opens closes the offscreen page. When a command of
   that page still runs, the worker keeps its answer for 120 s, and the side panel, which uses the same
   remote session, sends it. Only a page with the same server and account gets the answer. A command also has a deadline 10 s before the host gives up on it
   (120 s from its arrival): after the deadline it does not act, so the agent is never told "timeout"

@@ -373,7 +373,7 @@ export function openBotMcpToolServer(
       const sent = yield* Effect.gen(function* () {
         yield* access.record(recordKey, hash, false);
         if (existing)
-          yield* agents.sendMessage({ ...input, taskId: existing.taskId }, requester, undefined, false, false);
+          yield* agents.sendMessage({ ...input, taskId: existing.taskId }, requester, undefined, null, false);
         else yield* agents.startTask(input, requester);
       }).pipe(
         Effect.onError(() =>
