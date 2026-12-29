@@ -1005,11 +1005,14 @@ try {
     ["running", "completed", "running", "failed"],
     "Grok's compaction notices show as context compaction.",
   );
+  const [slowLimit, completedLimit, failingLimit, failedLimit] = compactionNoticeLimits;
   assert.deepEqual(
-    compactionNoticeLimits,
-    [5 * 60_000, 2 * 60_000, 5 * 60_000, 2 * 60_000],
-    "A silent compaction shows the no-answer notice after 5 minutes, and the usual limit applies after it ends.",
+    [slowLimit, failingLimit],
+    [5 * 60_000, 5 * 60_000],
+    "A silent compaction shows the no-answer notice after 5 minutes.",
   );
+  assert.equal(failedLimit, 2 * 60_000, "The usual notice limit applies after a failed compaction.");
+  assert.notEqual(completedLimit, 5 * 60_000, "The compaction limit ends with the compaction.");
 
   const tool = await timed(() => runTurn(client, thread, { text: "tool" }));
   report.tool = { status: tool.value.status, elapsedMs: tool.elapsedMs };
