@@ -883,7 +883,8 @@ export async function runCommand(
   running.set(id, (running.get(id) ?? 0) + 1);
   try {
     agentControls(id);
-    if (mustLookAgain.has(id) && !LOOKS.has(command.kind)) throw new BrowserCommandError("failed", USER_CONTROL_ENDED);
+    if (!unloaded && mustLookAgain.has(id) && !LOOKS.has(command.kind))
+      throw new BrowserCommandError("failed", USER_CONTROL_ENDED);
     const open = command.kind === "close_tab" ? undefined : dialogs.get(id);
     if (open) throw new DialogBlocks(open);
     const url = unloaded ?? (await approvalAddress({ id, tab }));
