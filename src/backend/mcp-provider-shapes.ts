@@ -210,11 +210,12 @@ export const usableMcpServer = Effect.fnUntraced(function* (
   const environment = mcpEnvironment(config);
   const path = appendToolRuntimes(environment.PATH ?? (yield* defaultMcpPath(environment)), tools.binDirectories);
   const catalog = tools.catalogCommand?.(config) ?? null;
+  const args = catalog === null ? config.args : config.args.map(hostPackage);
   if (catalog !== null && catalog !== "pending")
     return {
       config,
       command: catalog.command,
-      args: [...catalog.args, ...config.args.map(hostPackage)],
+      args: [...catalog.args, ...args],
       workingDirectory: expandHomePath(config.workingDirectory),
       path: catalog.firstPathDirectory ? prependToPath(path, catalog.firstPathDirectory) : path,
       ...(catalog.environment ? { runtimeEnvironment: catalog.environment } : {}),
@@ -236,7 +237,7 @@ export const usableMcpServer = Effect.fnUntraced(function* (
     config,
     command,
     ...(found?.name ? { commandName: found.name } : {}),
-    args: yield* withDockerInit(command, config.args, {
+    args: yield* withDockerInit(command, args, {
       ...process.env,
       ...mcpEnvironment(config),
       ...(path ? { PATH: path } : {}),

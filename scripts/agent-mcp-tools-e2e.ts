@@ -1476,7 +1476,16 @@ try {
     const row = catalog.find((server) => server.args.includes(listed));
     assert.ok(row, `${listed} is in the shipped catalog`);
     const launch = await runCauseEffect(usableMcpServer(npxConfig(row.name, row.args), catalogRuntimes));
-    assert.deepEqual(launch.args, ["--bun", ...row.args.map((arg) => (arg === listed ? started : arg))]);
+    const startedArgs = row.args.map((arg) => (arg === listed ? started : arg));
+    assert.deepEqual(launch.args, ["--bun", ...startedArgs]);
+    const systemNpx = await runCauseEffect(
+      usableMcpServer(npxConfig(row.name, row.args), {
+        binDirectories: [],
+        commandAliases: { npx: "npx" },
+        catalogCommand: () => "pending",
+      }),
+    );
+    assert.deepEqual(systemNpx.args, startedArgs, "an npx outside OpenBot starts the same version");
   }
   for (const pin of CATALOG_PIN_MOVES) {
     const listed = catalog.find((server) => server.name === pin.name);
