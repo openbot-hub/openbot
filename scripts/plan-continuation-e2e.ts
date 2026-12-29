@@ -47,6 +47,7 @@ const fakeLog = join(root, "codex.jsonl");
 const NOTE_MARKER = "OpenBot note, not a message from the user";
 const CHECK_MARKER = "OpenBot finish check";
 const ROUTINE_CHECK_MARKER = "OpenBot routine check";
+const MESSAGE_CHECK_MARKER = "OpenBot message check";
 const CUT_OFF = "Incomplete response returned, reason: max_messages";
 const ROUTINE_TOKEN = `sk-ant-api03-${"a1B2".repeat(12)}`;
 const STREAM_DROPPED = "stream disconnected before completion: Connection reset by peer (os error 54)";
@@ -167,6 +168,7 @@ const LOG = ${JSON.stringify(fakeLog)};
 const NOTE = ${JSON.stringify(NOTE_MARKER)};
 const CHECK = ${JSON.stringify(CHECK_MARKER)};
 const ROUTINE_CHECK = ${JSON.stringify(ROUTINE_CHECK_MARKER)};
+const MESSAGE_CHECK = ${JSON.stringify(MESSAGE_CHECK_MARKER)};
 const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
 let buffer = "";
 let threads = 0;
@@ -320,13 +322,21 @@ const answer = (message) => {
     case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "turn/start": {
       const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      const next = text.includes(NOTE) ? (scripts.get(params.threadId) || [])[0] : text.includes(CHECK) || text.includes(ROUTINE_CHECK) ? undefined : planned(text)[0];
+      const next = text.includes(NOTE) ? (scripts.get(params.threadId) || [])[0] : text.includes(CHECK) || text.includes(ROUTINE_CHECK) || text.includes(MESSAGE_CHECK) ? undefined : planned(text)[0];
       if (next && next.refusesStart) return write({ id: message.id, error: { code: -32000, message: "The provider refused this turn." } });
       const turnId = "turn-" + process.pid + "-" + (++turns);
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       if (text.includes(${JSON.stringify(THREAD_TITLE_MARKER)})) {
         return finish({ threadId: params.threadId, turnId, script: { steps: [], answer: '{"title":"Work"}' } });
+      }
+      if (text.includes(MESSAGE_CHECK)) {
+        log({ method: "messageCheck", text });
+        const request = /<request>\\n([\\s\\S]*?)\\n<\\/request>/.exec(text)?.[1] || "";
+        const work = /<open-work>\\n([\\s\\S]*?)\\n<\\/open-work>/.exec(text)?.[1] || "";
+        const disputedMessage = request.includes("Invent a message.") ? "A message that nobody wrote." : /I have finished the texts yet\\./.exec(request)?.[0] || "";
+        const answer = JSON.stringify({ disputedMessage, oddWords: disputedMessage && "yet", hasMistake: disputedMessage !== "", disputedWork: /Mark the texts as done\\./.exec(work)?.[0] || "", otherWork: /Also .*/.exec(work)?.[0] || "" });
+        return finish({ threadId: params.threadId, turnId, script: { steps: [], answer: request.includes("Give no verdict.") ? "No answer." : answer } });
       }
       if (text.includes(ROUTINE_CHECK)) {
         const rest = /<<ROUTINE([\\s\\S]*?)ROUTINE>>/.exec(text);
@@ -436,6 +446,7 @@ const loggedEntries = <T extends { method: string }>(method: T["method"]): T[] =
 const loggedTurns = () => loggedEntries<LoggedTurn>("turn");
 const loggedChecks = () => loggedEntries<{ method: string; text: string }>("check");
 const loggedRoutineChecks = () => loggedEntries<{ method: string; text: string }>("routineCheck");
+const loggedMessageChecks = () => loggedEntries<{ method: string; text: string }>("messageCheck");
 
 function earlierStepsOf(checkText: string): string {
   return /<earlier-steps>\n([\s\S]*?)\n<\/earlier-steps>/.exec(checkText)?.[1] ?? "";
@@ -6132,6 +6143,62 @@ try {
       "The answer of the last file shows.",
     );
     return { turns: turns.length };
+  });
+
+  await check("a user message with a lost word keeps the reading of the agent", async () => {
+    const agent = await createAgent("Reader");
+    const lost = "I have finished the texts yet.";
+    const clear = "I finished the texts.";
+    const markDone = "Mark the texts as done.";
+    const keptOpen = "The texts are not finished yet, so they stay open.";
+    const run = async (request: string, checked: Verdict[], secondTurn: FakeTurn) => {
+      const mark = loggedTurns().length;
+      const checks = loggedMessageChecks().length;
+      const id = await send(
+        agent.id,
+        `${request} ${verdicts(...checked)} ${plan(
+          { steps: [], commands: ["open list"], answer: `${keptOpen} ${ROUTINE_TOKEN}` },
+          secondTurn,
+        )}`,
+      );
+      assert.equal(await settled(id), "completed");
+      return { turns: turnsSince(mark), checks: loggedMessageChecks().slice(checks) };
+    };
+    const works: FakeTurn = { steps: [], commands: ["save list"], answer: "The list is saved." };
+    const refuses: FakeTurn = { steps: [], answer: "The texts stay open, because you did not finish them." };
+    const gap = (missing: string): Verdict => ({ verdict: "continue", missing });
+
+    const typo = await run(lost, [gap(markDone)], works);
+    assert.deepEqual(
+      typo.turns.map((turn) => turn.note),
+      [false],
+      "The agent does not get the opposite of the user's words.",
+    );
+    assert.equal(typo.checks.length, 1, "One short question checks the message.");
+    const prompt = typo.checks[0]?.text ?? "";
+    for (const part of [lost, keptOpen, markDone]) assert.ok(prompt.includes(part), `The question has: ${part}`);
+    assert.ok(!prompt.includes(ROUTINE_TOKEN), "The question does not get a key from the answer.");
+
+    const repeated = await run(`${lost} Test it.`, [gap("Also run the tests."), gap(markDone)], refuses);
+    assert.deepEqual(
+      repeated.turns.map((turn) => turn.note),
+      [false, true],
+    );
+    assert.equal(stopLines(agent.id).length, 0, "A wrong note after the last turn shows no stop line.");
+
+    const more = await run(`${lost} Test it too.`, [gap(`${markDone} Also run the tests.`)], works);
+    assert.equal(more.turns.length, 2, "Other open work still continues.");
+    assert.ok(more.turns[1]?.text.includes("Also run the tests."), "The note has the other work.");
+    assert.ok(!more.turns[1]?.text.includes(markDone), "The note does not have the misread work.");
+
+    for (const request of [clear, `${clear} Invent a message.`, `${lost} Give no verdict.`]) {
+      const missing = `${markDone} Item ${request.length}.`;
+      const continued = await run(request, [gap(missing)], works);
+      assert.equal(continued.checks.length, 1);
+      assert.ok(continued.turns[1]?.text.includes(missing), `The work continues for: ${request}`);
+    }
+    assert.equal(stopLines(agent.id).length, 0, "No stop line shows.");
+    return { typo: typo.turns.length, repeated: repeated.turns.length, more: more.turns.length };
   });
 
   await check("the finish check stops a request after 3 turns in a row with no progress", async () => {
