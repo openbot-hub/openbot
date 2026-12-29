@@ -550,13 +550,15 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       const capture = createPcmCapture(stream);
       if (capture) {
         const ready = await capture.ready;
-        if (!ready) capture.dispose();
-        else if (resources.voiceDisposed || !stillOpen() || resources.voiceRequestGeneration !== generation) {
+        if (resources.voiceDisposed || !stillOpen() || resources.voiceRequestGeneration !== generation) {
           capture.dispose();
           if (cloud && resources.voiceCloudStream === cloud) cancelCloudStream();
           releaseMicrophone();
           if (!resources.voiceDisposed && resources.voiceRequestGeneration === generation) deps.setVoicePhase("idle");
           return;
+        }
+        if (!ready) {
+          capture.dispose();
         } else {
           capture.clear();
           pcmCapture?.dispose();
