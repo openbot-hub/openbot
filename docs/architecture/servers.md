@@ -3499,7 +3499,7 @@ A client connects to a live host with as few serial round trips as it can.
   connection opens and each minute, but not while a connection is in use. It does not release the
   assertion, so Chromium can release it later. The key `AssertionId` is from a private header of Apple; `verify-macos-package.ts` makes the
   same calls on a real Mac before a release. After the update to Electron 47, delete
-  `macWebRtcSleepBlock`, its check and `hasConnectedDevices`, but keep `preventMacAppNap`: without the
+  `macWebRtcSleepBlock`, its check and `hasWebRtcDevices`, but keep `preventMacAppNap`: without the
   assertion, macOS can slow down a hidden app. `connection-sleep-hold.ts` blocks sleep itself while a
   connection is in use. Only a request that runs for 5 s counts, so the regular short reads do not
   keep the computer awake. The hold ends 5 minutes after the last use, so it stays between two parts of

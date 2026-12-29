@@ -21,9 +21,9 @@ interface ConnectionSleepHoldOptions {
   linkBridge: TeamWebRtcBridge;
   linkTransport: TeamWebRtcClientTransport;
   host: HostService;
-  remoteServers: RemoteServerManager;
-  remoteDesktop: RemoteDesktopManager;
-  clientComputer: ClientComputerClient;
+  remoteServers: RemoteServerManager | null;
+  remoteDesktop: RemoteDesktopManager | null;
+  clientComputer: ClientComputerClient | null;
 }
 
 function macSleepPermit(turnOffBlock: boolean): () => void {
@@ -65,14 +65,14 @@ export function holdSleepWhileConnectionsAreUsed(options: ConnectionSleepHoldOpt
 
   const inUse = () =>
     agents.inMeetCall ||
-    (remoteDesktop.list().length > 0 && remoteServers.hasOpenViewer()) ||
+    Boolean(remoteDesktop?.list().length && remoteServers?.hasOpenViewer()) ||
     host.describeRestartBlockers().length > 0 ||
     host.hasRequestRunningFor(RUNNING_REQUEST_MS) ||
     [remoteServers, linkTransport].some(
-      (client) => client.hasActiveTransfers() || client.hasRequestRunningFor(RUNNING_REQUEST_MS),
+      (client) => client?.hasActiveTransfers() || client?.hasRequestRunningFor(RUNNING_REQUEST_MS),
     ) ||
-    clientComputer.hasRunningCommands() ||
-    (!chromiumLetsSleep && host.hasConnectedDevices());
+    Boolean(clientComputer?.hasRunningCommands()) ||
+    (!chromiumLetsSleep && host.hasWebRtcDevices());
 
   const check = () => {
     if (inUse()) lastUseAt = Date.now();
@@ -97,26 +97,24 @@ export function holdSleepWhileConnectionsAreUsed(options: ConnectionSleepHoldOpt
   };
 
   agents.on("event", onAgentEvent);
-  bridge.on("incoming", check);
   bridge.on("connected", onConnected);
   bridge.on("disconnected", check);
   linkBridge.on("connected", onConnected);
   bridge.on("egressData", onSharedBrowsing);
-  remoteServers.on("clientComputerCommand", check);
-  remoteDesktop.on("changed", check);
+  remoteServers?.on("clientComputerCommand", check);
+  remoteDesktop?.on("changed", check);
   const timer = setInterval(check, CHECK_MS);
   timer.unref();
 
   return () => {
     clearInterval(timer);
     agents.off("event", onAgentEvent);
-    bridge.off("incoming", check);
     bridge.off("connected", onConnected);
     bridge.off("disconnected", check);
     linkBridge.off("connected", onConnected);
     bridge.off("egressData", onSharedBrowsing);
-    remoteServers.off("clientComputerCommand", check);
-    remoteDesktop.off("changed", check);
+    remoteServers?.off("clientComputerCommand", check);
+    remoteDesktop?.off("changed", check);
     if (blocker !== null) powerSaveBlocker.stop(blocker);
     blocker = null;
   };

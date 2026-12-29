@@ -174,6 +174,7 @@ export class TeamWebRtcHostGateway {
       ),
     );
     this.#bridge.on("incoming", this.#onIncoming);
+    this.#bridge.on("path", this.#onPath);
     this.#bridge.on("disconnected", this.#onDisconnected);
     this.#bridge.on("error", this.#onError);
     this.#bridge.on("signalClosed", this.#onSignalClosed);
@@ -446,8 +447,8 @@ export class TeamWebRtcHostGateway {
     return [...this.#peers.values()].some((peer) => peer.hasRequestRunningFor(milliseconds));
   }
 
-  hasConnectedDevices(): boolean {
-    return this.#peers.size > 0;
+  hasWebRtcDevices(): boolean {
+    return [...this.#peers.values()].some((peer) => !peer.overWebSocket);
   }
 
   readonly dispose = Effect.fn("HostGateway.dispose")(function* (this: TeamWebRtcHostGateway) {
@@ -458,6 +459,7 @@ export class TeamWebRtcHostGateway {
       Effect.ensuring(
         Effect.gen({ self: this }, function* () {
           this.#bridge.off("incoming", this.#onIncoming);
+          this.#bridge.off("path", this.#onPath);
           this.#bridge.off("disconnected", this.#onDisconnected);
           this.#bridge.off("error", this.#onError);
           this.#bridge.off("signalClosed", this.#onSignalClosed);
@@ -506,6 +508,11 @@ export class TeamWebRtcHostGateway {
     const fiber = this.#runtime.runFork(peer.incoming(connection));
     this.#operations.add(fiber);
     fiber.addObserver(() => this.#operations.delete(fiber));
+  };
+
+  readonly #onPath = (peerId: string, _path: "p2p" | "relay", overWebSocket: boolean): void => {
+    const peer = this.#peers.get(peerId);
+    if (peer) peer.overWebSocket = overWebSocket;
   };
 
   readonly #onDisconnected = (peerId: string): void => {

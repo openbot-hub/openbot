@@ -904,8 +904,8 @@ export class HostService extends EventEmitter<HostEvents> {
     return this.#webrtcGateway?.hasRequestRunningFor(milliseconds) ?? false;
   }
 
-  hasConnectedDevices(): boolean {
-    return this.#webrtcGateway?.hasConnectedDevices() ?? false;
+  hasWebRtcDevices(): boolean {
+    return this.#webrtcGateway?.hasWebRtcDevices() ?? false;
   }
 
   unbindChangedAccount(user: CentralAuthUser | null): void {
