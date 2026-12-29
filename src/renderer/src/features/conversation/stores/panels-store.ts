@@ -1237,7 +1237,7 @@ function rootedLink(link: string): boolean {
   );
 }
 
-function pageLinkPath(documentPath: string, link: string): string | null {
+export function pageLinkPath(documentPath: string, link: string): string | null {
   const relative = decodeURIComponentSafely(link.split(/[?#]/u, 1)[0] ?? "");
   if (!relative || /[\0\r\n]/u.test(relative)) return null;
   const parts = documentPath.split(/[/\\]/u).slice(0, -1);

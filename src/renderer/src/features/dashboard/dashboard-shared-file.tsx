@@ -1,9 +1,10 @@
 import { type FileAction, type FilePreview, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { useText } from "@openbot/ui/text";
-import { createSignal, flush, onCleanup } from "solid-js";
+import { createMemo, createSignal, flush, onCleanup } from "solid-js";
 import { actionToast } from "../../action-toast";
+import { htmlFilePageHtml } from "../conversation/chat-visual-url";
 import { releaseFilePreviewPage } from "../conversation/conversation-port";
-import { filePreviewError, sharedFileMayBeMissing } from "../conversation/stores/panels-store";
+import { filePreviewError, pageLinkPath, sharedFileMayBeMissing } from "../conversation/stores/panels-store";
 import { FileViewer } from "../files/FileViewer";
 import type { DashboardSharedFiles } from "./dashboard-port";
 
@@ -88,12 +89,20 @@ export function DashboardSharedFileViewer(props: {
         actionToast.error(errorMessage(error, fallback));
       });
   };
+  const pageHtml = createMemo(() => (props.files.opensFiles ? undefined : htmlFilePageHtml(null, props.file.preview)));
+  const openPageFile = (link: string) => {
+    const path = pageLinkPath(props.file.path, link);
+    if (path !== null) props.onOpenSharedFile(path);
+  };
   return (
     <FileViewer
       class="dashboard-file-viewer"
       name={props.file.preview.name}
       remoteContent={props.remoteContent}
       preview={props.file.preview}
+      pageUrl={props.file.preview.pageUrl}
+      pageHtml={pageHtml()}
+      onOpenPageFile={openPageFile}
       agents={[]}
       onOpenLink={props.onOpenLink}
       onOpenSharedFile={props.onOpenSharedFile}

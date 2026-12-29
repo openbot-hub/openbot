@@ -2,6 +2,7 @@ import type { FilePreview } from "@openbot/contracts/ipc";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { FileTransferProgress } from "@openbot/ui/features/conversation/FileTransferTooltip";
 import { Loading, lazy, onCleanup } from "solid-js";
+import { writeClipboardText } from "../../clipboard";
 import { usePlatform } from "../../platform";
 import { escapeClosesViewer } from "./viewer-escape";
 
@@ -18,10 +19,13 @@ export function FileViewer(props: {
   agents: AgentProfile[];
   remoteContent: boolean;
   sourceUrl?: string | null | undefined;
+  pageUrl?: string | undefined;
+  pageHtml?: string | undefined;
   allowExternalOpen: boolean;
   transfer?: FileTransferProgress | undefined;
   onOpenLink: (url: string) => void;
   onOpenSharedFile: (path: string, asWritten?: string, cutPath?: string) => void;
+  onOpenPageFile?: ((link: string) => void) | undefined;
   onOpenExternally: FileViewerAction;
   onDownload: FileViewerAction;
   onReveal: FileViewerAction | undefined;
@@ -49,6 +53,10 @@ export function FileViewer(props: {
           preview={props.preview}
           agents={props.agents}
           sourceUrl={props.sourceUrl ?? null}
+          pageUrl={props.pageUrl}
+          pageHtml={props.pageHtml}
+          onOpenPageFile={props.onOpenPageFile}
+          onPageCopyText={writeClipboardText}
           maxWidth={() => VIEWER_WIDTH}
           onWidthChange={() => undefined}
           onOpenLink={props.onOpenLink}
