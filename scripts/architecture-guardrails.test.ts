@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, matchesGlob, relative, resolve, sep } from "node:path";
 import {
   encodeTeamCapabilitiesV10,
   TEAM_HOST_CAPABILITIES,
@@ -25,6 +25,7 @@ interface PackageJson {
   readonly scripts?: Readonly<Record<string, string>>;
   readonly dependencies?: Readonly<Record<string, string>>;
   readonly devDependencies?: Readonly<Record<string, string>>;
+  readonly workspaces?: string[] | { readonly packages?: readonly string[] };
 }
 
 interface BiomeDiagnostic {
@@ -34,7 +35,7 @@ interface BiomeDiagnostic {
 
 interface BiomeOverrideShape {
   readonly includes?: readonly string[];
-  readonly linter?: { readonly rules?: object };
+  readonly linter?: { readonly rules?: { readonly style?: { readonly noRestrictedImports?: unknown } } };
   readonly plugins?: readonly string[];
 }
 
@@ -62,7 +63,7 @@ function filesUnder(relativeDir: string, extensions: readonly string[]): string[
 }
 
 function lintProbeFiles(probes: ReadonlyArray<readonly [string, string, number]>): Map<string, number> {
-  const workspace = mkdtempSync(join(tmpdir(), "openbot-biome-overrides-"));
+  const workspace = realpathSync(mkdtempSync(join(tmpdir(), "openbot-biome-overrides-")));
   try {
     const raw = readJson<BiomeConfigShape>("biome.json");
     const strippedOverrides = (raw.overrides ?? []).map(({ plugins: _plugins, ...rest }) => rest);
@@ -80,7 +81,7 @@ function lintProbeFiles(probes: ReadonlyArray<readonly [string, string, number]>
       const target = join(workspace, relativePath);
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, source);
-      paths.push(target);
+      paths.push(relativePath);
     }
     const result = spawnSync(
       biomeBinary,
@@ -93,7 +94,8 @@ function lintProbeFiles(probes: ReadonlyArray<readonly [string, string, number]>
       if (diagnostic.category !== "lint/style/noRestrictedImports") continue;
       const rawPath = diagnostic.location?.path;
       if (rawPath) {
-        const file = relative(workspace, rawPath).replaceAll(sep, "/");
+        const normalized = isAbsolute(rawPath) ? relative(workspace, rawPath) : rawPath;
+        const file = normalized.replaceAll(sep, "/").replaceAll("\\", "/");
         counts.set(file, (counts.get(file) ?? 0) + 1);
       }
     }
@@ -105,15 +107,26 @@ function lintProbeFiles(probes: ReadonlyArray<readonly [string, string, number]>
 
 describe("architecture guardrails", () => {
   it("keeps Biome as the sole linter and formatter across root and workspaces", () => {
+    const rootManifest = readJson<PackageJson>("package.json");
+    const workspaces = rootManifest.workspaces;
+    const workspacePatterns =
+      workspaces === undefined ? [] : Array.isArray(workspaces) ? workspaces : (workspaces.packages ?? []);
     const manifests = ["package.json"];
-    for (const parent of ["apps", "packages"]) {
-      for (const entry of readdirSync(join(repositoryRoot, parent), { withFileTypes: true })) {
-        if (!entry.isDirectory()) continue;
-        const manifestPath = `${parent}/${entry.name}/package.json`;
-        try {
-          readFileSync(join(repositoryRoot, manifestPath), "utf8");
-          manifests.push(manifestPath);
-        } catch {}
+    for (const pattern of workspacePatterns) {
+      if (pattern.endsWith("/*")) {
+        const parent = pattern.slice(0, -2);
+        for (const entry of readdirSync(join(repositoryRoot, parent), { withFileTypes: true })) {
+          if (!entry.isDirectory()) continue;
+          const manifestPath = `${parent}/${entry.name}/package.json`;
+          try {
+            readFileSync(join(repositoryRoot, manifestPath), "utf8");
+            manifests.push(manifestPath);
+          } catch {}
+        }
+      } else {
+        const manifestPath = `${pattern}/package.json`;
+        readFileSync(join(repositoryRoot, manifestPath), "utf8");
+        manifests.push(manifestPath);
       }
     }
 
@@ -203,6 +216,11 @@ describe("architecture guardrails", () => {
 
   it("preserves base and narrower Biome noRestrictedImports boundaries across every override", () => {
     const probes: ReadonlyArray<readonly [string, string, number]> = [
+      ["src/renderer/src/probe.ts", 'import "../../main/index";\nimport "../../backend/x";\n', 2],
+      ["src/main/probe.ts", 'import "../renderer/App";\n', 1],
+      ["packages/contracts/src/probe.ts", 'import "electron";\nimport "solid-js";\n', 2],
+      ["apps/auth-api/src/server/probe.ts", 'import "electron";\nimport "../../../../src/main/index";\n', 2],
+      ["packages/ui/src/probe.tsx", 'import "../../../src/renderer/App";\nimport "../../../src/main/index";\n', 2],
       ["src/backend/probe.ts", 'import "../renderer/App";\nimport "../main/index";\n', 2],
       [
         "src/backend/database/probe.ts",
@@ -236,9 +254,28 @@ describe("architecture guardrails", () => {
         'import "lucide-react-native";\nimport "expo-haptics";\nimport { Text } from "react-native";\n',
         2,
       ],
+      ["packages/team-client/src/probe.ts", 'import "electron";\nimport "solid-js";\n', 2],
       ["packages/team-client/src/index.ts", 'import "electron";\nimport "@openbot/contracts/team-protocol/v10";\n', 2],
       ["apps/auth-api/src/server/probe-object.ts", 'import "electron";\nimport "@openbot/i18n";\n', 2],
+      ["apps/site-router/src/probe.ts", 'import "electron";\nimport "../../../src/main/index";\n', 2],
     ];
+
+    const config = readJson<BiomeConfigShape>("biome.json");
+    const probePaths = probes.map(([path]) => path);
+    const uncoveredOverrides: string[] = [];
+    for (const [index, override] of (config.overrides ?? []).entries()) {
+      if (!override.linter?.rules?.style?.noRestrictedImports) continue;
+      const includes = override.includes ?? [];
+      const positives = includes.filter((pattern) => !pattern.startsWith("!"));
+      const negatives = includes.filter((pattern) => pattern.startsWith("!")).map((pattern) => pattern.slice(1));
+      const matched = probePaths.some(
+        (path) =>
+          positives.some((pattern) => matchesGlob(path, pattern)) &&
+          !negatives.some((pattern) => matchesGlob(path, pattern)),
+      );
+      if (!matched) uncoveredOverrides.push(`override[${index}] (${includes.join(", ")})`);
+    }
+    expect(uncoveredOverrides).toEqual([]);
 
     const counts = lintProbeFiles(probes);
     const failures: string[] = [];

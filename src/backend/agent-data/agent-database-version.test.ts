@@ -149,7 +149,7 @@ describe("agent database schema version", () => {
 
   it("keeps agent-database-host.ts runtime imports limited to node:*, effect, and local modules", async () => {
     const source = await readFile(HOST, "utf8");
-    const disallowed = [...source.matchAll(/^\s*import\s+(?!type\b)[\s\S]*?\bfrom\s+["']([^"']+)["']/gm)]
+    const disallowed = [...source.matchAll(/^\s*import\s+(?!type\b)(?:[^"';]*?\bfrom\s+)?["']([^"']+)["']/gm)]
       .map((match) => match[1] ?? "")
       .filter((specifier) => !specifier.startsWith("node:") && specifier !== "effect" && !specifier.startsWith("./"));
 

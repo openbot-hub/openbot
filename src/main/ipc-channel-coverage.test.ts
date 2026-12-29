@@ -240,7 +240,7 @@ describe("IPC channel coverage", () => {
 
   it("keeps src/main/start.ts limited to electron, @openbot/i18n, and local modules", () => {
     const raw = readFileSync(join(repositoryRoot, "src/main/start.ts"), "utf8");
-    const specifiers = [...raw.matchAll(/^\s*import\s+(?!type\b)[\s\S]*?\bfrom\s+["']([^"']+)["']/gm)]
+    const specifiers = [...raw.matchAll(/^\s*import\s+(?!type\b)(?:[^"';]*?\bfrom\s+)?["']([^"']+)["']/gm)]
       .map((match) => match[1] ?? "")
       .filter((specifier) => specifier !== "electron" && specifier !== "@openbot/i18n" && !specifier.startsWith("./"));
 

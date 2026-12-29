@@ -22,7 +22,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md#security-sensitive-changes) for security 
 
 ## Product constraints
 
-- **Local-first storage:** Workspaces, conversations, attachments, browser data, and team data stay on the host computer. Approved encrypted/scoped device caches (mobile workspace/backdrop/media/notification-inbox/share-extension/watch/widget caches and desktop/web remote pictures, pending outbox, last-online, first-morning, startup window) must keep the host as source of truth and clear on sign-out, session expiry, and server removal.
+- **Local-first storage:** Workspaces, conversations, attachments, browser data, and team data stay on the host computer. Approved encrypted/scoped device caches (mobile workspace/backdrop/media/notification-inbox/share-extension/watch/widget caches and desktop/web remote pictures, pending outbox, last-online, first-morning, startup window) must keep the host as source of truth and clear on sign-out, session expiry, and server removal — except desktop pending sends (`pending-send-storage.ts`), which survive session expiry until the same account signs in again and stay for each saved account (`keepSavedSendsOf`, developer decision 2026-12-24).
 - **Cloudflare control plane only:** Cloudflare stores accounts, avatars, host config, memberships, invitations, logical sessions, and signed mobile OTA JS bundles — never chats, files, or commands. Approved transit-only paths (`/v1/media/*` via private `openbot-media-gateway`, `/mcp-sign-in/*`, `/v1/near/*`) and share-link App Studio Durable Objects must not persist or log private payloads beyond their documented hold/link lifetimes.
 - **Agent continuity:** SQLite is the source of truth. Preserve an agent's workspace, thread, and identity across provider switches and restarts.
 
@@ -63,7 +63,7 @@ Do not run broad checks locally (`bun run lint`, `bun run typecheck`, `bun run f
 ## Surfaces, secrets, and local processes
 
 - Check all touched surfaces (desktop, web client, mobile, `apps/auth-api`, `apps/site-router`, `apps/mobile-updates`, `remote/api`), `src/renderer/src/preview/mock-openbot.ts`, reverse actions (snooze/unsnooze, pause/resume, revoke/reconnect, mute/unmute), migrations, and `PRIVACY.md` when outbound data changes.
-- Shared env files are encrypted `apps/auth-api/.env.dev` and `.env.production` decrypted only with root `.env.keys` (`-fk <root>/.env.keys`). Never create new key pairs, `.env.local`, or `.env.generated`, and never print secrets. Ask before any live funds move or production data change.
+- Shared env files are encrypted `apps/auth-api/.env.dev` and `.env.production` decrypted only with root `.env.keys` (`bunx dotenvx run -f apps/auth-api/.env.production -fk <root>/.env.keys -- <command>`). A worktree has no `.env.keys`; use the one in the main checkout. Never create new key pairs, `.env.local`, or `.env.generated`, and never print secrets. Ask before any live funds move or production data change.
 - Take only Leaseweb VPSs with an empty reference; never touch `internal-store-review` or remove the Zstandard pool archive restore path (`restoreZstd`) while `.tar.zst.age` archives exist.
 - Search with `rg -n -j1` (or `git grep -n`), quote globs, avoid `sleep` poll loops (use `bun run dev:wait`), never kill by process pattern (use `bun run dev:stop`), never drive another worktree's app (use `bun run dev:automation`), and reuse running worktree dev instances. Read [docs/development-environment.md](docs/development-environment.md) when dev commands misbehave.
 

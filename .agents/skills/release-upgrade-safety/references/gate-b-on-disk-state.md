@@ -95,10 +95,7 @@ rewrites every stored `bot-<uuid>` pin to the matching `agent-<uuid>`. All of th
 inside the value. Had it been forgotten, every user's pins would point at ids the app no longer
 knows and would be dropped on the next read — and the key diff above would still print nothing.
 
-The trigger lives here because you classify triggers before
-you inspect persistence files; keeping it inline avoids missing new stores.
-and a file you did not already suspect would be classified as not triggered. Once this gate fires,
-open the inventory for the file-by-file detail.
+The trigger lives here because you classify triggers before you inspect persistence files; keeping it inline avoids missing new stores or files you did not already suspect. Once this gate fires, read the files that the `owners` and key queries above print.
 
 - **Did an on-disk filename constant change?** A rename is silent data loss: the old file is never
   found, never read, and never deleted. The new build starts from its defaults and the user's

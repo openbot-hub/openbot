@@ -1,7 +1,7 @@
 # Renderer guidance
 
 - Solid 2.x: read `node_modules/solid-js/CHEATSHEET.md` for reactive APIs. Read props in `createEffect`'s compute function (first arg), never inside the callback, and always give the callback a block body (an expression return is treated as cleanup).
-- Never pass an inline conditional or JSX expression directly as a prop to a component; lift it into a memo/getter or `<Show>`.
+- Put an inline conditional component prop in a named function (`const mood = () => (busy() ? "working" : "idle")`, then `mood={mood()}`); reading an inline conditional prop in a tracked effect halts the UI. Native element attributes are safe.
 - Keep `Select` option arrays as module constants and skip no-op store writes in `onChange`.
 - Hold `<Show>`/`<Match>` narrowed values in `createMemo((prev) => source() ?? prev)` when the child outlives the condition.
 - If the UI freezes, inspect the renderer console (CDP or `bun run dev:automation`) for `REACTIVITY_HALTED`.

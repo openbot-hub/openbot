@@ -511,7 +511,7 @@ batch counts as one statement for each statement in it.
 | `read` | The `compare` number. The readiness check reads only `HOST_DB`. |
 
 The production primary refuses queries at about 23,000 statements a minute (see
-`apps/auth-api/AGENTS.md`). The `shadow` upper bound is about 1.2% of it, and the `compare` upper
+[host-state-durable-object.md](host-state-durable-object.md)). The `shadow` upper bound is about 1.2% of it, and the `compare` upper
 bound is about 4.5%. The change reads use the primary key.
 
 A backfill copies up to 400 rows each minute, so it takes about (host rows / 400) minutes. For

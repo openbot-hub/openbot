@@ -35,7 +35,6 @@ const PATHS_READ_BY_FILE: Readonly<Record<string, readonly string[]>> = {
   "scripts/architecture-guardrails.test.ts": [
     "biome.json",
     "package.json",
-    "AGENTS.md",
     "packages/brand/src/tokens.css",
     "packages/brand/src/tokens-light.css",
     "packages/contracts/src/team-protocol/",
