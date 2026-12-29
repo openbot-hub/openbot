@@ -447,6 +447,7 @@ try {
       workflowStepError("output limit", refusal("output-limit", "The reply is too long.")),
       workflowStepError("out of memory", refusal("provider.internal", "CUDA out of memory")),
       workflowStepError("provider reason", refusal("unknown", "The widget is upside down.")),
+      workflowStepError("other API", refusal("provider.invalid-request", "Claude models must use /v1/messages")),
       workflowStepError("no credit", refusal("unknown", "402 Payment Required")),
       workflowStepError("signed out", { FAKE_OPENCODE_PROMPT: "signed-out" }, "antigravity"),
     ]),
@@ -465,6 +466,7 @@ try {
       "provider reason": sourceText("error.workflow.providerRefused", {
         reason: "Internal error: The widget is upside down.",
       }),
+      "other API": sourceText("error.workflow.providerRefused", { reason: "Claude models must use /v1/messages" }),
       "no credit": sourceText("error.workflow.providerBilling"),
       "signed out": sourceText("error.provider.antigravitySignIn"),
     },
