@@ -806,7 +806,9 @@ try {
 
   for (const flavor of [
     COPILOT_ACP_FLAVOR,
-    ...["copilot", "codebuddy", "omp", "kimi", "kiro-cli", "droid", "opencode", "agy"].map(customAgentFlavor),
+    ...["copilot", "codebuddy", "omp", "kimi", "kiro-cli", "droid", "opencode", "agy"].map((command) =>
+      customAgentFlavor(command),
+    ),
   ])
     assert.equal(flavor.turnStallMs, 15 * 60_000, "Copilot and custom agents wait 15 minutes for a silent model.");
   assert.equal(customAgentFlavor("devin").turnStallMs, DEVIN_ACP_FLAVOR.turnStallMs, "A custom Devin keeps its limit.");
