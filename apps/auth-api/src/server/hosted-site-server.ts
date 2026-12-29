@@ -1,3 +1,4 @@
+import { SHARED_GAME_DESCRIPTION } from "@openbot/contracts/artifact-links";
 import { siteLimitForPlan } from "@openbot/contracts/billing";
 import {
   HOSTED_SITE_HOST_ID_HEADER,
@@ -76,6 +77,21 @@ export type HostedSiteBucket =
   | { kind: "server"; serverId: string; limit: number; custom: boolean }
   | { kind: "shared"; serverId: string; limit: number; entitledServers: string };
 
+export const siteLifetime = Effect.fn("HostedSites.siteLifetime")(function* (
+  billing: D1Database,
+  bucket: HostedSiteBucket,
+  userId: string,
+  description: string,
+  now: number,
+) {
+  if (description !== SHARED_GAME_DESCRIPTION) return HOSTED_SITE_LIMITS.siteLifetimeMs;
+  const license =
+    bucket.kind === "server" ? null : yield* accountLicense(billing, userId, now).pipe(Effect.mapError(siteFailure));
+  return bucket.kind === "server" || license?.entitled
+    ? HOSTED_SITE_LIMITS.paidAppLifetimeMs
+    : HOSTED_SITE_LIMITS.siteLifetimeMs;
+});
+
 export function bucketServerId(bucket: HostedSiteBucket): string | null {
   return bucket.kind === "unlinked" ? null : bucket.serverId;
 }
@@ -117,7 +133,7 @@ export const resolveHostedSiteBucket = Effect.fn("HostedSites.resolveBucket")(fu
   userId: string,
   serverId: string | null,
   now: number,
-  main: D1Database | null = null,
+  main: D1Database | null,
   hosts: D1Database = main ?? database,
 ): Effect.fn.Return<HostedSiteBucket, import("./hosted-site-effects").HostedSiteFailure> {
   if (serverId === null) return { kind: "unlinked", limit: HOSTED_SITE_UNLINKED_LIMIT };
@@ -143,8 +159,14 @@ export interface SqlPart {
   binds: (string | number | null)[];
 }
 
+export function siteOnServerSql(serverId: string | null, alias: string): SqlPart {
+  return serverId === null
+    ? { sql: `+${alias}.server_id IS NULL`, binds: [] }
+    : { sql: `${alias}.server_id IS ?`, binds: [serverId] };
+}
+
 function bucketMemberSql(bucket: HostedSiteBucket, alias: string): SqlPart {
-  if (bucket.kind === "unlinked") return { sql: `${alias}.server_id IS NULL`, binds: [] };
+  if (bucket.kind === "unlinked") return siteOnServerSql(null, alias);
   if (bucket.kind === "server") return { sql: `${alias}.server_id = ?`, binds: [bucket.serverId] };
   const server = `${alias}.server_id`;
   const owner = `${alias}.user_id`;
@@ -230,15 +252,15 @@ export const hostedSiteSlots = Effect.fn("HostedSites.slots")(function* (
 ): Effect.fn.Return<HostedSiteSlots, import("./hosted-site-effects").HostedSiteFailure> {
   const bucketCount = bucketSlotCountSql(bucket, userId, null, now);
   const account = accountSlotCountSql(userId, null, now);
-  const serverId = bucketServerId(bucket);
+  const onServer = siteOnServerSql(bucketServerId(bucket), "z");
   const row = yield* siteCall(() =>
     database
       .prepare(
         `SELECT ${bucketCount.sql} AS bucket_used, ${account.sql} AS account_used,
           (SELECT COUNT(*) FROM hosted_sites z
-            WHERE z.user_id = ? AND z.server_id IS ? AND ${holdsSiteSlotSql("z")}) AS server_used`,
+            WHERE z.user_id = ? AND ${onServer.sql} AND ${holdsSiteSlotSql("z")}) AS server_used`,
       )
-      .bind(...bucketCount.binds, ...account.binds, userId, serverId, now, now)
+      .bind(...bucketCount.binds, ...account.binds, userId, ...onServer.binds, now, now)
       .first<{ bucket_used: number; account_used: number; server_used: number }>(),
   );
   const bucketUsed = row?.bucket_used ?? 0;
@@ -251,7 +273,6 @@ export const hostedSiteSlots = Effect.fn("HostedSites.slots")(function* (
   return {
     limit: Math.min(bucket.limit, used + free),
     used,
-    accountFull,
     reason: limitReason(bucket, accountFull),
   };
 });
@@ -264,7 +285,6 @@ function limitReason(bucket: HostedSiteBucket, accountFull: boolean): HostedSite
 export interface HostedSiteSlots {
   limit: number;
   used: number;
-  accountFull: boolean;
   reason: HostedSiteLimitReason | null;
 }
 
@@ -273,8 +293,8 @@ export const adoptUnlinkedHostedSites = Effect.fn("HostedSites.adoptUnlinked")(f
   userId: string,
   serverId: string,
   now: number,
-  main: D1Database | null = null,
-  hosts: D1Database = main ?? database,
+  main: D1Database | null,
+  hosts: D1Database,
 ) {
   const unlinked = yield* siteCall(() =>
     replicaD1(database)
@@ -285,10 +305,10 @@ export const adoptUnlinkedHostedSites = Effect.fn("HostedSites.adoptUnlinked")(f
       .bind(userId, now)
       .first(),
   );
-  if (!unlinked) return 0;
+  if (!unlinked) return;
   const bucket = yield* resolveHostedSiteBucket(database, userId, serverId, now, main, hosts);
   const count = bucketSlotCountSql(bucket, userId, null, now);
-  return yield* adoptLinkedHostedSites(database, hosts, userId, serverId, now, bucket.limit, count);
+  yield* adoptLinkedHostedSites(database, hosts, userId, serverId, now, bucket.limit, count);
 });
 
 function hostUnauthorized(): HostedSiteInputError {
@@ -313,8 +333,8 @@ const adoptLinkedHostedSites = Effect.fn("HostedSites.adoptLinked")(function* (
       .bind(serverId, userId)
       .first<{ created_at: number | null; hosted: number }>(),
   );
-  if (!host || host.created_at === null || host.hosted === 1) return 0;
-  const result = yield* siteCall(() =>
+  if (!host || host.created_at === null || host.hosted === 1) return;
+  yield* siteCall(() =>
     database
       .prepare(
         `UPDATE hosted_sites SET server_id = ?
@@ -324,11 +344,9 @@ const adoptLinkedHostedSites = Effect.fn("HostedSites.adoptLinked")(function* (
              AND s.created_at <= ?
            ORDER BY s.updated_at DESC
            LIMIT max(0, ? - ${count.sql})
-         )
-         RETURNING id`,
+         )`,
       )
       .bind(serverId, userId, now, host.created_at, limit, ...count.binds)
-      .all(),
+      .run(),
   );
-  return result.results.length;
 });
