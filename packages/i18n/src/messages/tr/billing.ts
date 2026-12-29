@@ -132,6 +132,8 @@ export const messages = {
   "billing.license.reminder.supportTitle": "Gelecekteki güncellemeleri destekleyin",
   "billing.license.reminder.support":
     "Lisansınız hataları düzeltmemize ve yeni özellikler geliştirmemize yardımcı olur.",
+  "billing.license.reminder.price": "Aylık {price} fiyattan başlar",
+  "billing.license.reminder.priceYearly": "Aylık {price} fiyattan başlar, yıllık faturalandırılır",
   "billing.license.buy": "Lisans satın al",
   "billing.license.offer.title": "Ticari lisans",
   "billing.license.offer.description": "1 kullanıcı için Starter veya {count} ya da daha fazla kullanıcı için Team.",
@@ -139,6 +141,7 @@ export const messages = {
   "billing.license.buy.confirm": "Ödemeye geç",
   "billing.license.trial.until": "{date} tarihine kadar ücretsiz",
   "billing.license.trial.confirm": "Ücretsiz denemeyi başlat",
+  "billing.license.dueToday": "Bugün ödenecek, KDV hariç",
   "billing.license.work.used": "{used} / {users} kullanıcı",
   "billing.license.tier.starter.title": "Starter lisansı",
   "billing.license.tier.team.title": "Team lisansı",
@@ -304,6 +307,9 @@ export const messages = {
   "billing.details.businessMissing": "Şirket adını ve adresi girin.",
   "billing.details.countryMissing": "Fatura ülkenizi seçin.",
   "billing.details.saveFailed": "Fatura bilgileri kaydedilemedi",
+  "billing.countryPrompt.title": "Ödemeden önce",
+  "billing.countryPrompt.description":
+    "Fatura ülkenizi seçin. OpenBot bu ödemenin KDV’sini hesaplamak için buna ihtiyaç duyar.",
   "billing.credits.noTarget": "“{query}” adında bir sonuç yok",
   "billing.credits.yours": "Kişisel hesap",
   "billing.credits.role.owner": "Sahip",

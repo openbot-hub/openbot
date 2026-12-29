@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.link.copy": "Copia link",
+  "chat.link.copyApp": "Copia link app",
+  "chat.link.copied": "Link copiato",
+  "chat.link.copyFailed": "Impossibile copiare il link.",
+  "chat.link.noServer": "Non sei membro del server OpenBot di questa chat.",
+  "chat.link.noAgent": "OpenBot non trova questo agente. È stato eliminato o non puoi vederlo.",
+  "chat.link.openFailed": "Impossibile aprire la chat.",
   "chat.activity.workingOnIt": "Sono al lavoro…",
   "chat.activity.thinking": "Ci sto riflettendo…",
   "chat.activity.connectingDots": "Collego i punti…",
@@ -14,6 +21,7 @@ export const messages = {
   "chat.activity.cookingUp": "Metto a punto qualcosa di utile…",
   "chat.activity.status": "{name} è al lavoro: {label}",
   "chat.activity.waitingFor": "In attesa di {provider}…",
+  "chat.activity.startingProvider": "Avvio di {provider}…",
   "chat.activity.backgroundWork": "In attesa del lavoro in background…",
   "chat.activity.stopBackgroundWork": "Ferma il lavoro in background",
   "chat.activity.waitingStatus": "{name} è in attesa di {provider}",
@@ -66,6 +74,7 @@ export const messages = {
   "chat.subagents.progress": "{finished} di {total}",
   "chat.subagents.progressLabel": "Subagenti terminati",
   "chat.subagents.done": { one: "{count} completato", other: "{count} completati" },
+  "chat.subagents.stopped": { one: "{count} interrotto", other: "{count} interrotti" },
   "chat.subagents.failed": { one: "{count} non riuscito", other: "{count} non riusciti" },
   "chat.subagents.state.running": "In corso",
   "chat.subagents.state.completed": "Fatto",
@@ -88,6 +97,7 @@ export const messages = {
   "chat.trace.toolCalls": "Chiamate a strumenti",
   "chat.trace.errors": "Errori",
   "chat.trace.slowest": "Più lento",
+  "chat.trace.unknownDuration": "Durata sconosciuta",
   "chat.trace.legend": "Tipi di passaggio",
   "chat.trace.replay": "Riproduci",
   "chat.trace.pauseReplay": "Metti in pausa la riproduzione",
@@ -122,6 +132,7 @@ export const messages = {
   "chat.awaiting.state.working": "Al lavoro",
   "chat.awaiting.state.replied": "Risposto",
   "chat.awaiting.state.failed": "Non riuscito",
+  "chat.awaiting.state.interrupted": "Interrotta",
   "chat.awaiting.state.stopped": "Interrotta",
   "chat.awaiting.readsNext": "{name} la legge dopo",
   "chat.awaiting.working": "{name} è al lavoro",
@@ -129,6 +140,7 @@ export const messages = {
   "chat.awaiting.limited": "{name} attende un limite di utilizzo",
   "chat.awaiting.dismiss": "Chiudi questo elenco",
   "chat.awaiting.stop": "Interrompi",
+  "chat.awaiting.openChannel": "Apri canale",
   "chat.waits.label": "Attese in sospeso",
   "chat.waits.title": {
     one: "{count} attesa in sospeso",
@@ -191,6 +203,10 @@ export const messages = {
     "Chiedi a un proprietario o a un amministratore di aumentarlo, oppure attendi il mese prossimo.",
   "chat.googleAppsStop.credits":
     "Gmail, Google Calendar e Google Drive richiedono crediti dopo le {free} chiamate gratuite di ogni mese.",
+  "chat.googleAppsStop.creditsNoCount":
+    "Gmail, Google Calendar e Google Drive richiedono crediti dopo le chiamate gratuite di ogni mese.",
+  "chat.googleAppsStop.search": "Una ricerca conta come {search} chiamate.",
+  "chat.googleAppsStop.resets": "Le nuove chiamate gratuite iniziano il {date}.",
   "chat.googleAppsStop.balance": "Questo server ha {amount}.",
   "chat.googleAppsStop.creditsMember": "Chiedi a un proprietario o a un amministratore di acquistare crediti.",
   "chat.googleAppsStop.thanks": "Grazie!",
@@ -208,6 +224,12 @@ export const messages = {
     "Il tuo messaggio non è partito. Invialo subito a un altro modello oppure attendi fino a {reset}.",
   "chat.usageLimit.body":
     "Il tuo messaggio non è partito. Invialo subito a un altro modello oppure attendi la fine del limite.",
+  "chat.usageLimit.connectBodyReset":
+    "Il tuo messaggio non è partito. Partirà da solo: {reset}. Per inviarlo subito, accedi a un altro provider.",
+  "chat.usageLimit.connectBody":
+    "Il tuo messaggio non è partito. Partirà da solo alla fine del limite. Per inviarlo subito, accedi a un altro provider.",
+  "chat.usageLimit.connect": "Accedi a un altro provider",
+  "chat.usageLimit.continued": "Messaggio inviato a {model}",
   "chat.usageLimit.channelBodyReset":
     "{name} non ha ancora iniziato questo lavoro. Passa {name} a un altro modello ora oppure attendi fino a {reset}.",
   "chat.usageLimit.channelBody":
@@ -221,6 +243,7 @@ export const messages = {
     "I modelli di riserva di questo agente non funzionano con Solo workspace su Windows e Linux. Per usarli, imposta Permessi su Accesso completo nelle impostazioni dell'agente, oppure aggiungi un modello di riserva di Claude o ChatGPT.",
   "chat.marker.marketplaceSuggestion": "Suggerita un’app del Marketplace",
   "chat.marker.settingLink": "Ha mostrato un'impostazione",
+  "chat.marker.usageReading": "Ha controllato l'utilizzo",
   "chat.marker.dashboardPage": "Ha mostrato una pagina della Dashboard",
   "chat.marker.customWidgetCreated":
     "Widget della schermata Home {name} creato. Apri OpenBot sul telefono per aggiungerlo.",
@@ -354,6 +377,7 @@ export const messages = {
   "chat.preview.switchLabel": "Scegli tra anteprima e codice",
   "chat.preview.code": "Sorgente",
   "chat.preview.preview": "Anteprima",
+  "chat.preview.table": "Tabella",
   "chat.preview.expandLabel": "Ingrandisci",
   "chat.preview.htmlTitle": "Anteprima in HTML",
   "chat.preview.mermaidTitle": "Grafico Mermaid",
@@ -392,6 +416,8 @@ export const messages = {
   "chat.table.data": "Tabella di dati",
   "chat.table.copyMarkdown": "Copia in formato Markdown",
   "chat.table.copyCsv": "Copia in formato CSV",
+  "chat.table.filterPlaceholder": "Filtra righe…",
+  "chat.table.filterMatches": "{shown} di {total}",
   "chat.file.openShared": "Apri il file condiviso: {name}",
   "chat.file.openWorkspace": "Apri il file del workspace: {name}",
   "chat.file.openWorkspaceFolder": "Apri la cartella del workspace: {name}",
@@ -457,6 +483,7 @@ export const messages = {
   "chat.video.didNotComplete": "La generazione del video non è stata completata.",
   "chat.video.previewUnavailable": "Il video generato non è disponibile.",
   "chat.video.didNotLoad": "Questo video non è stato caricato.",
+  "chat.video.noPicture": "OpenBot non può mostrare un’immagine per questo file. L’audio si sente comunque.",
   "chat.video.play": "Riproduci video",
   "chat.video.pause": "Metti in pausa il video",
   "chat.video.position": "Posizione nel video",
@@ -544,6 +571,7 @@ export const messages = {
   "chat.selection.send": "Invia l’istruzione di modifica",
   "chat.row.label": "Messaggio da {name}",
   "chat.row.pinned": "Fissato",
+  "chat.row.stillWorking": "Ci sta ancora lavorando",
   "chat.row.openChat": "Vai alla chat di {name}",
   "chat.row.reactions": "Reazioni ricevute: {emoji}",
   "chat.row.agentReaction": "{name} ha messo {emoji}",
@@ -566,10 +594,14 @@ export const messages = {
   "chat.errorStatus.deleteMessage": "Impossibile eliminare il messaggio",
   "chat.errorStatus.send": "Impossibile inviare il messaggio",
   "chat.send.failed": "Invio non riuscito",
+  "chat.send.connectionLost": "La connessione al server si è interrotta. Seleziona «Riprova» per inviarlo di nuovo.",
   "chat.send.unconfirmed": "Invio non confermato. Prima di rimandarlo, guarda nella chat.",
   "chat.send.edit": "Modifica",
-  "chat.send.dismiss": "Ignora",
+  "chat.send.dismiss": "Sposta nella casella del messaggio",
   "chat.send.waitingForFailed": "In attesa del messaggio non inviato",
+  "chat.send.held": "Verrà inviato quando {server} tornerà",
+  "chat.send.expired": "Questo messaggio ha atteso più di 24 ore. Inviarlo ora?",
+  "chat.send.now": "Invia ora",
   "chat.history.olderFailed": "Impossibile caricare i messaggi meno recenti.",
   "chat.messageUnavailable": "Il messaggio non esiste più.",
   "chat.activity.workingIn": "Lavora in {channel}",
@@ -594,7 +626,6 @@ export const messages = {
   "chat.suggestion.detailsNamed": "Vedi {name} nel Marketplace",
   "chat.suggestion.dismissed": "Il suggerimento su {name} è stato scartato.",
   "chat.suggestion.undo": "Annulla",
-  "chat.suggestion.localOnly": "Connetti {name} in OpenBot sul tuo computer.",
   "chat.suggestion.unavailable": "Questo server non può connettere {name}.",
   "chat.suggestion.notAllowed": "Solo il proprietario del server o un amministratore può connettere {name}.",
   "chat.mcpSignIn.notNeeded": "{name} ora funziona senza accesso.",
@@ -614,7 +645,6 @@ export const messages = {
   "chat.reference.open.tab": "Mostra la scheda del browser {name}",
   "chat.reference.open.thread": "Apri il thread {name}",
   "chat.feedbackSent.title": "Grazie per il tuo feedback 🙏",
-  "chat.feedbackSent.badge": "Inviato",
   "chat.feedbackSent.body":
     "Il team di OpenBot lo leggerà. Se è già stato segnalato, lo collegheremo a quella issue 💜",
   "chat.feedbackSent.openNamed": "Apri la issue #{number} su GitHub",
@@ -642,15 +672,12 @@ export const messages = {
   "chat.feedbackSent.removeMoved":
     "OpenBot non può rimuovere questa segnalazione. È stata spostata in un'altra posizione su GitHub. Chiedi al team di OpenBot di rimuoverla.",
   "chat.feedbackKnown.title": "Lo stiamo già seguendo",
-  "chat.feedbackKnown.badge": "Noto",
   "chat.feedbackKnown.body": "Qualcuno l'ha già segnalato. La tua segnalazione aiuta il team a capire quanto è comune.",
   "chat.feedbackKnown.issueBody": "La tua segnalazione è collegata alla issue #{number}. Segui i progressi lì.",
   "chat.feedbackDone.title": "Fatto 🎉",
-  "chat.feedbackDone.badge": "Fatto",
   "chat.feedbackDone.body": "Lo avrai con l'ultima versione di OpenBot o con la prossima.",
   "chat.feedbackDone.versionBody": "È in OpenBot {version}. Aggiorna OpenBot per averlo.",
   "chat.feedbackWithdrawn.title": "Segnalazione rimossa",
-  "chat.feedbackWithdrawn.badge": "Rimossa",
   "chat.feedbackWithdrawn.body":
     "La tua segnalazione non è più su GitHub. Per inviarne una corretta, chiedilo all’agente.",
   "chat.remoteContent.pictureNotLoaded":

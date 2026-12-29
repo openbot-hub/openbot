@@ -1,21 +1,46 @@
 import type { OpenBotDesktopApi, VoiceLiveEvent } from "@openbot/contracts/ipc";
+import { stopLiveCall } from "@openbot/contracts/live-voice-stop";
+import { type GoodbyeWait, voiceCallEnding, waitForGoodbye } from "@openbot/contracts/voice-call-ending";
 import { toast } from "@openbot/ui";
 import type { VoicePhase } from "@openbot/ui/features/conversation/VoicePill";
 import { currentText } from "@openbot/ui/text";
 import { createStore, onCleanup } from "solid-js";
+import { isCodexMissing } from "../live-voice-fallback";
+import { savedVoiceLanguages } from "../voice-languages";
 import { voiceCaptureError } from "../voice-status";
 import { createTalkControl } from "../voice-talk-mode";
-import { LEVEL_INTERVAL_MS, type LiveState, type LiveStep, loudness, quietLevels } from "./live-voice-levels";
+import {
+  createSilentMicrophoneNotice,
+  LEVEL_INTERVAL_MS,
+  type LiveConversationDeps,
+  type LiveState,
+  type LiveStep,
+  loudness,
+  quietLevels,
+} from "./live-voice-levels";
 
 const EVENTS_CHANNEL = "oai-events";
+const DISCONNECTED_WAIT_MS = 5_000;
 
 export type CodexLivePort = Pick<OpenBotDesktopApi["voice"], "startLive" | "stopLive" | "onLiveEvent">;
 
 function codexLivePort(): CodexLivePort {
-  return window.openbot.voice;
+  const { voice } = window.openbot;
+  return {
+    startLive: async (input, serverId) =>
+      voice.startLive({ ...input, languages: await savedVoiceLanguages(voice) }, serverId),
+    stopLive: (input) => voice.stopLive(input),
+    onLiveEvent: (listener) => voice.onLiveEvent(listener),
+  };
 }
 
-export function createCodexLiveConversation(deps: { agentId: string; serverId: string; port?: CodexLivePort }) {
+export function createCodexLiveConversation(
+  deps: LiveConversationDeps & {
+    keepWords: (words: string) => void;
+    port?: CodexLivePort;
+    onCodexMissing?: ((muted: boolean) => void) | undefined;
+  },
+) {
   const port = deps.port ?? codexLivePort();
   const [state, setState] = createStore<LiveState>({
     step: "starting",
@@ -35,6 +60,7 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
   let microphoneMeter: AnalyserNode | undefined;
   let replyMeter: AnalyserNode | undefined;
   let meterTimer: ReturnType<typeof setInterval> | undefined;
+  let disconnectedTimer: ReturnType<typeof setTimeout> | undefined;
   const reply = new Audio();
   reply.autoplay = true;
   let step: LiveStep = "starting";
@@ -44,6 +70,16 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
   let silenceNextReply = false;
   let holding = false;
   let awaitingAgent = false;
+  let ending: GoodbyeWait | null = null;
+  const silentMicrophone = createSilentMicrophoneNotice({
+    microphone: () => microphone,
+    error: () => state.error,
+    setError: (error) => {
+      setState((draft) => {
+        draft.error = error;
+      });
+    },
+  });
 
   function setStep(next: LiveStep): void {
     step = next;
@@ -51,6 +87,16 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
     setState((draft) => {
       draft.step = next;
     });
+  }
+
+  function stopCall(call: string): void {
+    void stopLiveCall(
+      () => port.stopLive({ sessionId: call }),
+      (words) => {
+        deps.keepWords(words);
+        toast.info(currentText().t("conversation.voice.wordsKept"), { id: `codex-live-kept-${call}` });
+      },
+    );
   }
 
   const endedToastId = `codex-live-ended-${deps.serverId}-${deps.agentId}`;
@@ -68,12 +114,32 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
   }
 
   function failEnded(error: string | null): void {
+    if (ending) {
+      deps.end();
+      return;
+    }
     const { t, errorMessage } = currentText();
     fail(null);
     toast.error(
       error ? errorMessage(new Error(error), t("error.voice.live.disconnected")) : t("error.voice.live.disconnected"),
       { id: endedToastId },
     );
+  }
+
+  function stopDisconnectedWait(): void {
+    clearTimeout(disconnectedTimer);
+    disconnectedTimer = undefined;
+  }
+
+  function watchConnection(connection: RTCPeerConnection): void {
+    connection.addEventListener("connectionstatechange", () => {
+      if (peer !== connection) return;
+      stopDisconnectedWait();
+      const connectionLost = () => failEnded(currentText().t("error.voice.live.connectionLost"));
+      if (connection.connectionState === "failed") connectionLost();
+      else if (connection.connectionState === "disconnected")
+        disconnectedTimer = setTimeout(connectionLost, DISCONNECTED_WAIT_MS);
+    });
   }
 
   const stopEvents = port.onLiveEvent((event: VoiceLiveEvent) => {
@@ -84,9 +150,22 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
     }
     if (event.type === "ended") {
       sessionId = null;
+      stopCall(event.sessionId);
       failEnded(event.error);
+      return;
     }
+    if (event.type === "transcript" && event.role === "user" && event.final) endWhenAsked(event.text);
   });
+
+  function endWhenAsked(heard: string): void {
+    if (ending || !voiceCallEnding(heard, deps.agentName())) return;
+    ending = waitForGoodbye(deps.end, step === "speaking");
+    updateMicrophone();
+  }
+
+  function updateMicrophone(): void {
+    for (const track of microphone?.getAudioTracks() ?? []) track.enabled = !muted && !ending;
+  }
 
   function onModelEvent(data: unknown): void {
     if (typeof data !== "string") return;
@@ -113,6 +192,7 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
     } else if (event.type === "turn.done" && turn.role === "user") {
       if (step !== "speaking" && !silenceNextReply) setStep("thinking");
     } else if (event.type === "turn.created" && turn.role === "assistant") {
+      ending?.replyStarted();
       currentReply = turn.id;
       if (silenceNextReply) {
         silenceNextReply = false;
@@ -121,6 +201,7 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
       }
       setStep("speaking");
     } else if (event.type === "turn.done" && turn.role === "assistant") {
+      if (turn.id === currentReply) ending?.replyDone();
       if (silencedTurn === turn.id) {
         silencedTurn = null;
         reply.muted = false;
@@ -135,6 +216,8 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
     meterTimer = setInterval(() => {
       const analyser = step === "speaking" && !holding ? replyMeter : microphoneMeter;
       const level = analyser && !(step !== "speaking" && muted) ? loudness(analyser, samples) : 0;
+      if (analyser && analyser === microphoneMeter && !muted && !ending && context?.state === "running")
+        silentMicrophone.listen(samples, { holding: talk.push(), countsSilence: step === "listening" });
       setState((draft) => {
         draft.levels = [...draft.levels.slice(1), level];
       });
@@ -169,11 +252,12 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
       release();
       return;
     }
-    for (const track of microphone.getAudioTracks()) track.enabled = !muted;
+    updateMicrophone();
     try {
       context = new AudioContext();
       microphoneMeter = meter(microphone);
       peer = new RTCPeerConnection();
+      watchConnection(peer);
       for (const track of microphone.getAudioTracks()) peer.addTrack(track, microphone);
       peer.addEventListener("track", (event) => {
         const [stream] = event.streams;
@@ -188,11 +272,14 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
       if (!offer.sdp) throw new Error(currentText().t("conversation.voice.error"));
       starting = true;
       endedEarly.clear();
-      const session = await port.startLive({ agentId: deps.agentId, sdp: offer.sdp }, deps.serverId).finally(() => {
-        starting = false;
-      });
+      const thread = deps.taskId === null ? {} : { taskId: deps.taskId };
+      const session = await port
+        .startLive({ agentId: deps.agentId, sdp: offer.sdp, ...thread }, deps.serverId)
+        .finally(() => {
+          starting = false;
+        });
       if (disposed) {
-        void port.stopLive({ sessionId: session.sessionId }).catch(() => undefined);
+        stopCall(session.sessionId);
         return;
       }
       if (endedEarly.has(session.sessionId)) {
@@ -207,15 +294,25 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
       setStep("listening");
     } catch (error) {
       if (disposed) return;
+      if (deps.onCodexMissing && isCodexMissing(error)) {
+        const wasMuted = muted;
+        fail(null);
+        deps.onCodexMissing(wasMuted);
+        return;
+      }
       const { t, errorMessage } = currentText();
       fail(errorMessage(error, t("conversation.voice.error")));
     }
   }
 
   function release(): void {
+    silentMicrophone.reset();
+    ending?.cancel();
+    ending = null;
     if (meterTimer) clearInterval(meterTimer);
     meterTimer = undefined;
-    if (sessionId) void port.stopLive({ sessionId }).catch(() => undefined);
+    stopDisconnectedWait();
+    if (sessionId) stopCall(sessionId);
     sessionId = null;
     channel?.close();
     channel = undefined;
@@ -241,7 +338,9 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
     },
     released(cancelled) {
       endHold(!cancelled);
+      const heldInSilence = !cancelled && silentMicrophone.heldInSilence();
       if (!muted) applyMute(true);
+      if (heldInSilence) silentMicrophone.show();
     },
   });
 
@@ -260,7 +359,8 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
 
   function applyMute(disableInput: boolean): void {
     muted = disableInput;
-    for (const track of microphone?.getAudioTracks() ?? []) track.enabled = !disableInput;
+    silentMicrophone.reset();
+    updateMicrophone();
     setState((draft) => {
       draft.muted = disableInput;
     });
@@ -276,6 +376,10 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
   }
 
   function interrupt(): void {
+    if (ending) {
+      deps.end();
+      return;
+    }
     if (step !== "speaking" && step !== "thinking") return;
     if (step === "speaking") silencedTurn = currentReply;
     else silenceNextReply = true;

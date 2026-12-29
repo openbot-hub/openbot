@@ -33,8 +33,7 @@ export const messages = {
   "customProvider.error.modelIdDuplicate": "Deze aanbieder heeft {id} al in de lijst.",
   "customProvider.error.modelIdInvalid":
     "Deze model-ID kan niet worden gebruikt. Verwijder aanhalingstekens en andere leestekens.",
-  "customProvider.error.contextWindowInvalid": "Voer een geheel aantal tokens in van {min} tot {max}.",
-  "customProvider.error.maxOutputInvalid": "Voer een geheel aantal tokens in van {min} tot {max}.",
+  "customProvider.error.tokenCountInvalid": "Voer een geheel aantal tokens in van {min} tot {max}.",
   "customProvider.error.maxOutputNeedsWindow": "De maximale output heeft een contextvenster nodig.",
   "customProvider.error.maxOutputAboveWindow": "De maximale output moet kleiner zijn dan het contextvenster.",
   "customProvider.error.headerNameRequired": "Voer een headernaam in.",
@@ -78,10 +77,9 @@ export const messages = {
   "customProvider.model.name": "Weergavenaam van model {number}",
   "customProvider.model.namePlaceholder": "Weergavenaam",
   "customProvider.model.contextWindow": "Contextvenster van model {number}",
-  "customProvider.model.contextWindowPlaceholder": "Tokens",
+  "customProvider.model.tokensPlaceholder": "Tokens",
   "customProvider.model.contextWindowColumn": "Contextvenster",
   "customProvider.model.maxOutput": "Maximale output van model {number}",
-  "customProvider.model.maxOutputPlaceholder": "Tokens",
   "customProvider.model.maxOutputColumn": "Max. output",
   "customProvider.model.efforts": "Redeneerniveau van model {number}",
   "customProvider.model.effortsLabel": "Redeneerniveau",
@@ -110,6 +108,8 @@ export const messages = {
     one: "Het endpoint toont {count} model. Kies de modellen om toe te voegen.",
     other: "Het endpoint toont {count} modellen. Kies de modellen om toe te voegen.",
   },
+  "customProvider.discovery.cut":
+    "Het endpoint toont mogelijk meer modellen dan deze lijst, en zoeken vindt alleen deze. Gebruik “Model toevoegen” en typ de ID om een ander model toe te voegen.",
   "customProvider.discovery.empty": "Het endpoint toont geen modellen. Voeg de model-ID’s zelf toe.",
   "customProvider.discovery.choose": "Modellen kiezen",
   "customProvider.discovery.search": "Modellen zoeken",
@@ -258,6 +258,8 @@ export const messages = {
   "customProvider.list.label": "Eigen endpoints",
   "customProvider.list.apiKeySaved": "API-sleutel opgeslagen",
   "customProvider.list.runsOn": "Draait op {name}",
+  "customProvider.list.tooManyModels":
+    "Een endpoint kan niet meer dan {max} modellen hebben. Bewerk dit endpoint en verwijder de modellen die je niet nodig hebt.",
   "customProvider.list.editLabel": "{name} bewerken",
   "customProvider.list.deleteLabel": "{name} verwijderen",
   "customProvider.list.confirmTitle": "{name} verwijderen?",
@@ -269,4 +271,12 @@ export const messages = {
     "OpenBot kan dit opgeslagen endpoint niet lezen, dus agents kunnen de modellen ervan niet gebruiken. Verwijder het en voeg het daarna opnieuw toe.",
   "customProvider.unreadable.confirmDescription":
     "Het opgeslagen adres, de modellen en de API-sleutel worden verwijderd. Je kunt dit niet ongedaan maken.",
+  "customProvider.unreadableList.title": "Opgeslagen endpoints zijn niet leesbaar",
+  "customProvider.unreadableList.description":
+    "OpenBot kan het bestand met je opgeslagen endpoints niet lezen, dus agents kunnen de modellen ervan niet gebruiken. Begin een nieuwe lijst en voeg je endpoints daarna opnieuw toe. OpenBot bewaart het oude bestand.",
+  "customProvider.unreadableList.start": "Nieuwe lijst beginnen",
+  "customProvider.unreadableList.confirmTitle": "Nieuwe lijst beginnen?",
+  "customProvider.unreadableList.confirmDescription":
+    "De nieuwe lijst is leeg, dus je moet je endpoints en hun API-sleutels opnieuw toevoegen. OpenBot bewaart het oude bestand.",
+  "customProvider.unreadableList.failed": "Kan geen nieuwe lijst beginnen.",
 } as const satisfies PartialTranslation<typeof source>;

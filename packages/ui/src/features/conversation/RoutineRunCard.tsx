@@ -10,17 +10,9 @@ import {
 import { createMemo, Show } from "solid-js";
 import type { RoutineRunCardControls, RoutineRunMarkerModel } from "../../data";
 import { useText } from "../../text";
+import { markdownPlainText } from "./MarkdownMessageText";
+import { ROUTINE_RUN_STATUS_LABEL } from "./RoutineRunHistory";
 import { RunGroup, type RunGroupModel, type RunRow, type RunStatus } from "./RunGroup";
-
-const STATUS = {
-  queued: "routine.runStatus.queued",
-  running: "routine.runStatus.running",
-  "needs-attention": "routine.runStatus.needsAttention",
-  succeeded: "routine.runStatus.succeeded",
-  failed: "routine.runStatus.failed",
-  cancelled: "routine.runStatus.cancelled",
-  interrupted: "routine.runStatus.interrupted",
-} as const;
 
 const ICON = {
   queued: "queued",
@@ -57,11 +49,12 @@ export function routineGroupModel(
 ): RunGroupModel {
   return {
     kind: "routines",
+    repeated: new Set(props.runs.map((run) => run.routineId)).size < props.runs.length,
     rows: props.runs.map((run): RunRow => {
       const controls = props.controls?.(run);
       const request = controls?.request && REQUEST[controls.request];
       const status = request ? "waiting" : ICON[run.status];
-      const stateLabel = t(request?.[0] ?? STATUS[run.status]);
+      const stateLabel = t(request?.[0] ?? ROUTINE_RUN_STATUS_LABEL[run.status]);
       const details = controls?.details?.();
       const completed =
         !details && status === "completed" && controls?.onExpand
@@ -74,10 +67,11 @@ export function routineGroupModel(
           if (progress) return { text: sourceText(progress), glyph: "tool" };
           if (details?.instruction) return { text: details.instruction, glyph: "text" };
         }
-        if (status === "failed") {
+        if (status === "failed" || run.status === "interrupted") {
           const failure = props.failure?.(run.runId);
           if (failure) return { text: sourceText(failure) };
         }
+        if (run.foldedReport) return { text: markdownPlainText(run.foldedReport.text), glyph: "text" };
         if (status === "completed" && details?.answer) return { text: details.answer, glyph: "text" };
         if (completed) return { text: completed.text, glyph: completed.glyph };
         return { text: stateLabel };
@@ -128,8 +122,8 @@ export interface LegacyRoutineRunCardProps {
 
 function legacyRunRow(props: LegacyRoutineRunCardProps, { t, sourceText }: ReturnType<typeof useText>): RunRow {
   const { run } = props;
-  const stateLabel = t(STATUS[run.status]);
-  const failure = run.status === "failed" ? props.failure?.(run.runId) : undefined;
+  const stateLabel = t(ROUTINE_RUN_STATUS_LABEL[run.status]);
+  const failure = run.status === "failed" || run.status === "interrupted" ? props.failure?.(run.runId) : undefined;
   const startedAt = run.previousTransitions?.[0]?.timestamp ?? run.timestamp;
   const finishedAt = startedAt === run.timestamp ? undefined : run.timestamp;
   const toggle = props.onToggleMessages;

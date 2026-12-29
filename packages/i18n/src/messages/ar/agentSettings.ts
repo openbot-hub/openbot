@@ -118,7 +118,12 @@ export const messages = {
     "عندما يبلغ {model} حد الاستخدام قبل أن يبدأ {name} بالكتابة، يسألك {name} عن النموذج الذي يستخدمه.",
   "agentSettings.backupModels.introAutomatic":
     "عندما يبلغ {model} حد الاستخدام أو حد الإنفاق، ينتقل {name} إلى أول نموذج متاح في الترتيب. وقد ينتقل {name} أيضًا عندما يفشل {model} بخطأ من المزوّد.",
+  "agentSettings.backupModels.introLowUsage":
+    "عندما يتبقى {percent} أو أقل من أحد حدود استخدام {model}، يبدأ {name} الرسالة التالية بأول نموذج متاح في الترتيب. ويعود إلى {model} بعد إعادة تعيين الحد. وقد ينتقل {name} أيضًا عندما يفشل {model} بخطأ من المزوّد.",
   "agentSettings.backupModels.ask": "السؤال قبل التبديل",
+  "agentSettings.backupModels.switchAt": "التبديل عند",
+  "agentSettings.backupModels.switchAtLimit": "عند بلوغ الحد",
+  "agentSettings.backupModels.switchAtPercent": "تبقّي {percent}",
   "agentSettings.backupModels.order": "الترتيب",
   "agentSettings.backupModels.listLabel": "النماذج الاحتياطية بالترتيب",
   "agentSettings.backupModels.position": "النموذج الاحتياطي {position}",
@@ -134,6 +139,22 @@ export const messages = {
   "agentSettings.backupModels.withProvider": "{model} · {provider}",
   "agentSettings.backupModels.note":
     "عندما يوقف حدّ الاستخدام {name} بعد أن يبدأ العمل، يتابع {name} العمل نفسه على أول نموذج متاح في الترتيب. ويعود إلى {model} عند انتهاء الحد، أو بعد 10 دقائق من خطأ المزوّد.",
+  "agentSettings.backupModels.copy": "نسخ إلى الوكلاء على {model}",
+  "agentSettings.backupModels.copyTitle": {
+    zero: "النسخ إلى {count} وكيل؟",
+    one: "النسخ إلى {count} وكيل؟",
+    two: "النسخ إلى {count} وكيلين؟",
+    few: "النسخ إلى {count} وكلاء؟",
+    many: "النسخ إلى {count} وكيلًا؟",
+    other: "النسخ إلى {count} وكيل؟",
+  },
+  "agentSettings.backupModels.copyDescription":
+    "يستبدل هذا النماذج الاحتياطية لهؤلاء الوكلاء بقائمة {name}. ولا يتغير نموذجهم الأساسي.",
+  "agentSettings.backupModels.copyConfirm": "نسخ القائمة",
+  "agentSettings.backupModels.copyReading": "جارٍ التحقق من الوكلاء…",
+  "agentSettings.backupModels.copyNone": "لا يحتاج أي وكيل آخر على {model} إلى هذه القائمة.",
+  "agentSettings.backupModels.copyUnread": "تعذّر التحقق من {names}.",
+  "agentSettings.backupModels.copyFailed": "تعذّر النسخ إلى {names}: {reason}",
   "agentSettings.groups.brain": "العقل",
   "agentSettings.groups.knows": "المعرفة",
   "agentSettings.groups.does": "القدرات",
@@ -203,7 +224,7 @@ export const messages = {
   "agentSettings.runtime.workingDirectory": "دليل العمل",
   "agentSettings.runtime.notAvailable": "غير متاح بعد",
   "agentSettings.runtime.fullAccessNote": "يعمل الوكيل بوصول كامل إلى الحاسوب من مساحة عمله والمجلد المشترك.",
-  "agentSettings.runtime.askNote": "يسألك قبل أن يستخدم أداة من OpenBot أو ينشر موقعًا، وعندما يطلب مزوّده الموافقة.",
+  "agentSettings.runtime.askNote": "يسألك قبل الإجراءات الحساسة، مثل نشر موقع، وعندما يطلب مزوّده الموافقة.",
   "agentSettings.runtime.fullNote": "يعمل دون أن يسأل، إلا في الأسئلة التي يوجّهها إليك.",
 
   "agentSettings.access.workspace": "مساحة العمل فقط",
@@ -220,8 +241,7 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "إشعاري",
   "agentSettings.notificationLevel.server": "افتراضي الخادم ({level})",
-  "agentSettings.notificationLevel.note":
-    "هذا الاختيار لك وحدك ويُطبَّق على كل أجهزتك. عندما يكون الخادم مكتومًا أو مضبوطًا على «لا شيء»، يبقى هذا الوكيل صامتًا أيضًا.",
+  "agentSettings.notificationLevel.note": "هذا الاختيار لك وحدك ويُطبَّق على كل أجهزتك.",
 
   "agentSettings.newChat.title": "دردشة جديدة",
   "agentSettings.newChat.description":
@@ -238,7 +258,7 @@ export const messages = {
   "agentSettings.deleteHistory.button": "حذف",
   "agentSettings.deleteHistory.confirmTitle": "هل تريد حذف سجل الدردشة مع {name}؟",
   "agentSettings.deleteHistory.confirmDescription":
-    "تُحذف كل رسائل هذه الدردشة وملفاتها من OpenBot وينساها الوكيل. لا يمكن التراجع عن ذلك. لا تتغير المحادثات الجانبية والتعليمات والنموذج والأدوات والذكريات ومساحة العمل والمتصفح.",
+    "تُحذف كل رسائل هذه الدردشة وملفاتها من OpenBot وينساها الوكيل. لا يمكن التراجع عن ذلك. لا تتغير المحادثات الجانبية والتعليمات والنموذج والأدوات والذكريات ومساحة العمل والمتصفح. يحذف OpenBot أيضًا السجل الذي يحفظه مزوّد CLI. قد يبقى بعضه: يؤرشف Codex محادثاته فقط، ولا يستطيع بعض المزوّدين حذف سجلهم، ويحتفظ به الخادم ذو الإصدار الأقدم.",
   "agentSettings.deleteHistory.confirm": "حذف السجل",
   "agentSettings.deleteHistory.failed": "تعذّر حذف السجل.",
   "agentSettings.deleteAgent.title": "حذف الوكيل",
@@ -257,7 +277,14 @@ export const messages = {
 
   "agentSettings.links.usage": "الاستخدام",
   "agentSettings.links.apps": "التطبيقات",
-  "agentSettings.links.appsScope": "كل الوكلاء",
+  "agentSettings.links.appsCount": {
+    zero: "{used} من {count} تطبيق",
+    one: "{used} من تطبيق واحد",
+    two: "{used} من تطبيقين",
+    few: "{used} من {count} تطبيقات",
+    many: "{used} من {count} تطبيقًا",
+    other: "{used} من {count} تطبيق",
+  },
   "agentSettings.links.memories": "الذكريات",
   "agentSettings.links.memoriesCount": {
     zero: "لا ذكريات محفوظة",
@@ -300,7 +327,10 @@ export const messages = {
   "agentSettings.checkIn.failed": "تعذّر تغيير المتابعة. حاول مرة أخرى.",
   "agentSettings.runtime.workspaceNote":
     "يحصر خيار «مساحة العمل فقط» الكتابة في مساحة عمل هذا الوكيل والمجلد المشترك والمجلدات المؤقتة. وتبقى القراءة والشبكة متاحتين.",
-  "agentSettings.runtime.workspaceEnforcedCommand": "الأمر الذي يجب أن يكتب خارجها يسألك أولًا.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "يحصر خيار «مساحة العمل فقط» الكتابة في مساحة عمل هذا الوكيل والمجلد المشترك والمجلدات المؤقتة. وتبقى القراءة متاحة، لكن الأوامر لا تستطيع الاتصال مباشرة بحواسيب أخرى، مثل الاتصال عبر ssh أو بقاعدة بيانات. لهذه الاتصالات، اختر الوصول الكامل.",
+  "agentSettings.runtime.workspaceEnforcedCommand":
+    "الأمر الذي يجب أن يكتب خارجها، أو يحتاج إلى GPU على Mac، يسألك أولًا. إذا وافقت، يعمل هذا الأمر وحده خارج البيئة المعزولة.",
   "agentSettings.runtime.workspaceEnforcedClaude": "تعديل ملف خارجها يسألك أولًا. ولا يستطيع أي أمر الكتابة خارجها.",
   "agentSettings.runtime.workspaceUnlimited":
     "التحكم في الحاسوب ومتصفح OpenBot غير مقيّدين؛ ويمكنك إيقاف التحكم في الحاسوب أدناه.",
@@ -312,6 +342,10 @@ export const messages = {
   "agentSettings.agentNewChat.title": "الوكيل يبدأ دردشات جديدة",
   "agentSettings.agentNewChat.description":
     "السماح للوكيل ببدء دردشة جديدة عندما تطول دردشته. يحفظ ملاحظات أولًا. يمكن للوكلاء الآخرين أيضًا بدء دردشة جديدة له.",
+  "agentSettings.autoContinue.title": "متابعة العمل غير المكتمل",
+  "agentSettings.autoContinue.description":
+    "بعد الرد، يتحقق OpenBot من اكتمال الطلب وقد يشغّل الوكيل مرة أخرى. عند الإيقاف، يتوقف الوكيل بعد رده.",
+  "agentSettings.compactionSize.provider": "مثل المزوّد",
   "agentSettings.quickAcknowledgement.title": "عرض الخطة قبل المهام الطويلة",
   "agentSettings.quickAcknowledgement.description": "قبل مهمة طويلة، يعرض الوكيل خطته.",
   "agentSettings.emailSendWithoutAsking.title": "إرسال البريد دون سؤال",

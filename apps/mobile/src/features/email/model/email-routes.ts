@@ -10,15 +10,27 @@ export function openThreadPage(serverId: string, item: EmailListItem): void {
   router.push({ pathname: "/server-email/thread", params: { serverId, accountId: item.accountId, key: item.key } });
 }
 
+export function replaceWithThreadPage(serverId: string, accountId: string, key: string): void {
+  router.replace({ pathname: "/server-email/thread", params: { serverId, accountId, key } });
+}
+
+export function replaceWithDraft(serverId: string, item: EmailListItem): void {
+  router.replace(draftRoute(serverId, item));
+}
+
 export function openNewEmail(serverId: string): void {
   router.push({ pathname: "/email-compose", params: { serverId, mode: "new" } });
 }
 
-export function openDraft(serverId: string, item: EmailListItem): void {
-  router.push({
+function draftRoute(serverId: string, item: EmailListItem) {
+  return {
     pathname: "/email-compose",
     params: { serverId, mode: "draft", accountId: item.accountId, refs: refsParam(item.refs) },
-  });
+  } as const;
+}
+
+export function openDraft(serverId: string, item: EmailListItem): void {
+  router.push(draftRoute(serverId, item));
 }
 
 export function openReply(serverId: string, item: EmailListItem, all: boolean): void {

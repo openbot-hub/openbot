@@ -102,6 +102,7 @@ export function ScreenAskHost() {
       if (target && target.serverId !== activeServer()?.id) return;
       setWatch(target);
     });
+    const stopTaken = port.onShortcutTaken(() => screenShortcut.configured("taken", null));
     const stopFocus = port.onFocusChat(({ serverId, agentId }) => {
       if (serverId !== activeServer()?.id || !selectAgent(agentId, MAIN_THREAD_ID)) return;
       if (conversations[agentId]?.windowMode === "around") void loadLatestAgentMessages(agentId);
@@ -109,6 +110,7 @@ export function ScreenAskHost() {
     return () => {
       generation++;
       unsubscribe();
+      stopTaken();
       stopFocus();
       void port.configure(null).catch(() => undefined);
     };
@@ -183,9 +185,7 @@ export function ScreenAskHost() {
       const fallback = page();
       const rows =
         liveRows() ??
-        (fallback?.target === target
-          ? fromQuestion(fallback.rows ?? [], target.messageId, questionTime()?.time)
-          : undefined);
+        (fallback?.target === target ? fromQuestion(fallback.rows, target.messageId, questionTime()?.time) : undefined);
       const last = rows?.at(-1);
       const deliveryId = last?.author === "you" ? last.id : target.messageId;
       const delivery = queues()[agentId]?.deliveries.find((item) => item.id === deliveryId);

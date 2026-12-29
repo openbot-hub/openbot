@@ -31,8 +31,7 @@ export const messages = {
   "customProvider.error.modelIdRequired": "Wpisz ID modelu.",
   "customProvider.error.modelIdDuplicate": "Ten dostawca ma już na liście {id}.",
   "customProvider.error.modelIdInvalid": "Tego ID modelu nie można użyć. Usuń cudzysłowy i inne znaki interpunkcyjne.",
-  "customProvider.error.contextWindowInvalid": "Wpisz liczbę całkowitą tokenów od {min} do {max}.",
-  "customProvider.error.maxOutputInvalid": "Wpisz liczbę całkowitą tokenów od {min} do {max}.",
+  "customProvider.error.tokenCountInvalid": "Wpisz liczbę całkowitą tokenów od {min} do {max}.",
   "customProvider.error.maxOutputNeedsWindow": "Maksymalne wyjście wymaga okna kontekstu.",
   "customProvider.error.maxOutputAboveWindow": "Maksymalne wyjście musi być mniejsze niż okno kontekstu.",
   "customProvider.error.headerNameRequired": "Wpisz nazwę nagłówka.",
@@ -76,10 +75,9 @@ export const messages = {
   "customProvider.model.name": "Nazwa wyświetlana modelu {number}",
   "customProvider.model.namePlaceholder": "Nazwa wyświetlana",
   "customProvider.model.contextWindow": "Okno kontekstu modelu {number}",
-  "customProvider.model.contextWindowPlaceholder": "Tokeny",
+  "customProvider.model.tokensPlaceholder": "Tokeny",
   "customProvider.model.contextWindowColumn": "Okno kontekstu",
   "customProvider.model.maxOutput": "Maksymalne wyjście modelu {number}",
-  "customProvider.model.maxOutputPlaceholder": "Tokeny",
   "customProvider.model.maxOutputColumn": "Maks. wyjście",
   "customProvider.model.efforts": "Wysiłek modelu {number}",
   "customProvider.model.effortsLabel": "Wysiłek",
@@ -110,6 +108,8 @@ export const messages = {
     many: "Endpoint udostępnia {count} modeli. Wybierz modele do dodania.",
     other: "Endpoint udostępnia {count} modelu. Wybierz modele do dodania.",
   },
+  "customProvider.discovery.cut":
+    "Endpoint może udostępniać więcej modeli, niż pokazuje ta lista, a wyszukiwanie znajduje tylko te. Aby dodać inny model, użyj „Dodaj model” i wpisz jego ID.",
   "customProvider.discovery.empty": "Endpoint nie udostępnia modeli. Dodaj ID modeli samodzielnie.",
   "customProvider.discovery.choose": "Wybierz modele",
   "customProvider.discovery.search": "Szukaj modeli",
@@ -282,6 +282,8 @@ export const messages = {
   "customProvider.list.label": "Własne endpointy",
   "customProvider.list.apiKeySaved": "Klucz API zapisany",
   "customProvider.list.runsOn": "Działa w {name}",
+  "customProvider.list.tooManyModels":
+    "Maksymalna liczba modeli w endpoincie: {max}. Edytuj ten endpoint i usuń modele, których nie potrzebujesz.",
   "customProvider.list.editLabel": "Edytuj: {name}",
   "customProvider.list.deleteLabel": "Usuń: {name}",
   "customProvider.list.confirmTitle": "Usunąć {name}?",
@@ -293,4 +295,12 @@ export const messages = {
     "OpenBot nie może odczytać tego zapisanego endpointu, więc agenci nie mogą używać jego modeli. Usuń go, a potem dodaj ponownie.",
   "customProvider.unreadable.confirmDescription":
     "Zapisany adres, modele i klucz API zostaną usunięte. Nie możesz tego cofnąć.",
+  "customProvider.unreadableList.title": "Nie można odczytać zapisanych endpointów",
+  "customProvider.unreadableList.description":
+    "OpenBot nie może odczytać pliku z zapisanymi endpointami, więc agenci nie mogą używać ich modeli. Zacznij nową listę, a potem dodaj endpointy ponownie. OpenBot zachowa stary plik.",
+  "customProvider.unreadableList.start": "Zacznij nową listę",
+  "customProvider.unreadableList.confirmTitle": "Zacząć nową listę?",
+  "customProvider.unreadableList.confirmDescription":
+    "Nowa lista jest pusta, więc musisz ponownie dodać endpointy i ich klucze API. OpenBot zachowa stary plik.",
+  "customProvider.unreadableList.failed": "Nie udało się zacząć nowej listy.",
 } as const satisfies PartialTranslation<typeof source>;

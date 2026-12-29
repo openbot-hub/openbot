@@ -7,8 +7,8 @@ declare namespace chrome {
       remove(keys: string | string[]): Promise<void>;
     }
     const local: StorageArea;
+    const session: StorageArea;
     interface StorageChange {
-      oldValue?: StoredValue;
       newValue?: StoredValue;
     }
     const onChanged: {
@@ -86,7 +86,6 @@ declare namespace chrome {
     const onClicked: { addListener(listener: (tab: tabs.Tab) => void): void };
   }
   export namespace windows {
-    const WINDOW_ID_CURRENT: number;
     const WINDOW_ID_NONE: number;
     type WindowType = "normal" | "popup" | "panel" | "app" | "devtools";
     interface Window {
@@ -122,7 +121,9 @@ declare namespace chrome {
   export namespace tabs {
     interface Tab {
       id?: number;
+      openerTabId?: number;
       url?: string;
+      pendingUrl?: string;
       title?: string;
       active: boolean;
       windowId: number;
@@ -187,6 +188,7 @@ declare namespace chrome {
     interface TabGroup {
       id: number;
       title?: string;
+      color?: Color;
       windowId: number;
     }
     type Color = "grey" | "blue" | "red" | "yellow" | "green" | "pink" | "purple" | "cyan" | "orange";

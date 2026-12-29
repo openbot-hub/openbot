@@ -30,8 +30,7 @@ export const messages = {
   "customProvider.error.modelIdRequired": "יש להזין מזהה מודל.",
   "customProvider.error.modelIdDuplicate": "הספק הזה כבר כולל את {id}.",
   "customProvider.error.modelIdInvalid": "לא ניתן להשתמש במזהה המודל הזה. יש להסיר מרכאות וסימני פיסוק אחרים.",
-  "customProvider.error.contextWindowInvalid": "יש להזין מספר שלם של אסימונים בין {min} ל-{max}.",
-  "customProvider.error.maxOutputInvalid": "יש להזין מספר שלם של אסימונים בין {min} ל-{max}.",
+  "customProvider.error.tokenCountInvalid": "יש להזין מספר שלם של אסימונים בין {min} ל-{max}.",
   "customProvider.error.maxOutputNeedsWindow": "פלט מרבי דורש חלון הקשר.",
   "customProvider.error.maxOutputAboveWindow": "פלט מרבי חייב להיות קטן מחלון ההקשר.",
   "customProvider.error.headerNameRequired": "יש להזין שם כותרת.",
@@ -75,10 +74,9 @@ export const messages = {
   "customProvider.model.name": "שם תצוגה של מודל {number}",
   "customProvider.model.namePlaceholder": "שם תצוגה",
   "customProvider.model.contextWindow": "חלון הקשר של מודל {number}",
-  "customProvider.model.contextWindowPlaceholder": "אסימונים",
+  "customProvider.model.tokensPlaceholder": "אסימונים",
   "customProvider.model.contextWindowColumn": "חלון הקשר",
   "customProvider.model.maxOutput": "פלט מרבי של מודל {number}",
-  "customProvider.model.maxOutputPlaceholder": "אסימונים",
   "customProvider.model.maxOutputColumn": "פלט מרבי",
   "customProvider.model.efforts": "רמות מאמץ של מודל {number}",
   "customProvider.model.effortsLabel": "רמות מאמץ",
@@ -108,6 +106,8 @@ export const messages = {
     two: "נקודת הקצה מציגה שני מודלים. יש לבחור את המודלים להוספה.",
     other: "נקודת הקצה מציגה {count} מודלים. יש לבחור את המודלים להוספה.",
   },
+  "customProvider.discovery.cut":
+    "ייתכן שנקודת הקצה מציגה יותר מודלים ממה שמוצג ברשימה הזו, והחיפוש מוצא רק את המודלים האלה. כדי להוסיף מודל אחר, יש להשתמש ב״הוספת מודל״ ולהקליד את המזהה שלו.",
   "customProvider.discovery.empty": "נקודת הקצה אינה מציגה מודלים. אפשר להוסיף את מזהי המודלים ידנית.",
   "customProvider.discovery.choose": "בחירת מודלים",
   "customProvider.discovery.search": "חיפוש מודלים",
@@ -262,6 +262,8 @@ export const messages = {
   "customProvider.list.label": "נקודות קצה מותאמות אישית",
   "customProvider.list.apiKeySaved": "מפתח API נשמר",
   "customProvider.list.runsOn": "פועל על {name}",
+  "customProvider.list.tooManyModels":
+    "בנקודת קצה יכולים להיות עד {max} מודלים. יש לערוך את נקודת הקצה הזו ולהסיר את המודלים שאינם נחוצים.",
   "customProvider.list.editLabel": "עריכת {name}",
   "customProvider.list.deleteLabel": "מחיקת {name}",
   "customProvider.list.confirmTitle": "להסיר את {name}?",
@@ -273,4 +275,12 @@ export const messages = {
     "OpenBot לא יכול לקרוא את נקודת הקצה השמורה הזו, ולכן סוכנים לא יכולים להשתמש במודלים שלה. יש להסיר אותה ואז להוסיף אותה שוב.",
   "customProvider.unreadable.confirmDescription":
     "הכתובת, המודלים ומפתח ה-API השמורים שלה יימחקו. אי אפשר לבטל את הפעולה.",
+  "customProvider.unreadableList.title": "לא ניתן לקרוא את נקודות הקצה השמורות",
+  "customProvider.unreadableList.description":
+    "OpenBot לא יכול לקרוא את הקובץ עם נקודות הקצה השמורות, ולכן סוכנים לא יכולים להשתמש במודלים שלהן. יש להתחיל רשימה חדשה ואז להוסיף שוב את נקודות הקצה. OpenBot שומר את הקובץ הישן.",
+  "customProvider.unreadableList.start": "התחלת רשימה חדשה",
+  "customProvider.unreadableList.confirmTitle": "להתחיל רשימה חדשה?",
+  "customProvider.unreadableList.confirmDescription":
+    "הרשימה החדשה ריקה, ולכן צריך להוסיף שוב את נקודות הקצה ואת מפתחות ה-API שלהן. OpenBot שומר את הקובץ הישן.",
+  "customProvider.unreadableList.failed": "לא ניתן היה להתחיל רשימה חדשה.",
 } as const satisfies PartialTranslation<typeof source>;

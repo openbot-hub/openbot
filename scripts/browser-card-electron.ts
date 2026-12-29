@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdir, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { redactText } from "@openbot/logging";
@@ -13,6 +14,7 @@ import type { DynamicToolCallParams, DynamicToolResult } from "../src/backend/pr
 import type { VaultCardSecret } from "../src/backend/vault-items";
 import {
   argument,
+  browserToolParams,
   destroyFixture,
   fixturePaths,
   fixtureProgress,
@@ -51,9 +53,23 @@ const fillSchema = z.object({
   snapshot: snapshotSchema.omit({ elements: true }),
 });
 
-const { cases, phase, recordCases, currentPhase } = fixtureProgress(runId);
+async function savedVideoData(contents: WebContents): Promise<void> {
+  const folder = join(fixtureRoot, "downloads");
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+    contents.invalidate();
+    const names = (await readdir(folder)).filter((name) => name.endsWith(".webm"));
+    const sizes = await Promise.all(names.map(async (name) => (await stat(join(folder, name))).size));
+    if (sizes.some((size) => size > 0)) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error("The recording has no video data.");
+}
+
+const { phase, recordCases, passedReport, reportFailure } = fixtureProgress(runId);
 const formats: Record<string, string> = {};
 let sequence = 0;
+const params = browserToolParams("card", { ownerAgentId: "card-agent", threadId: "card-thread", turnId: "card-turn" });
 
 function checkoutForm(kind: "selects" | "expiry", method = "post"): string {
   const months = Array.from(
@@ -131,15 +147,6 @@ async function main(): Promise<void> {
     });
     await runCauseEffect(host.close(seed.id));
 
-    const params = (tool: string, args: DynamicToolCallParams["arguments"]): DynamicToolCallParams => ({
-      namespace: "openbot_browser",
-      tool,
-      arguments: args,
-      ownerAgentId: "card-agent",
-      threadId: "card-thread",
-      turnId: "card-turn",
-      callId: `card-${++sequence}`,
-    });
     const approvedSites = new Map<string, Set<string>>();
     const approvals: Array<{ page: string; frames: readonly string[] }> = [];
     const charges: Array<{ amountCents: number | null; item: string }> = [];
@@ -253,9 +260,16 @@ async function main(): Promise<void> {
     assert(!text(kept).includes("not being recorded"), "A declined fill discarded the recording.");
     assert.deepEqual(approvals, [{ page: CHECKOUT, frames: [CHECKOUT] }], "The approval did not name the page.");
     ownerAnswer = true;
+    assert((await call("recording_start", { tabId: main.tabId })).success, "Recording did not start again.");
+    await savedVideoData(main.contents);
     const mainFill = await call("fill_card", { tabId: main.tabId, cardId: CARD_ID, targets: mainTargets });
     assert(mainFill.success, `Main-frame fill failed: ${redactText(text(mainFill))}`);
     assert.equal(approvals.length, 2, "The approved fill did not ask the owner once.");
+    const ended = await call("recording_stop", { tabId: main.tabId });
+    assert(
+      ended.success && text(ended).includes('"stoppedReason":"secret-entry"'),
+      `An approved fill lost the recording: ${text(ended)}`,
+    );
     assertHidden(text(mainFill), "the fill result");
     const mainResult = fillSchema.parse(parseBrowserToolText(text(mainFill)));
     assert.deepEqual(
@@ -275,6 +289,7 @@ async function main(): Promise<void> {
     recordCases(
       "approval-declined-types-nothing",
       "approval-declined-keeps-recording",
+      "approved-fill-keeps-video-before-it",
       "approval-names-page",
       "main-frame-fill",
       "result-names-fields-only",
@@ -481,30 +496,15 @@ async function main(): Promise<void> {
     recordCases("unknown-card-refused", "http-refused", "get-form-refused", "scripted-origin-refused");
 
     protocol.unhandle("https");
-    const report = {
-      status: "passed",
-      runId,
-      sourceSha: argument("source-sha"),
-      harnessRuntime: argument("harness-runtime"),
-      bunVersion: argument("bun-version"),
-      electron: process.versions.electron,
-      cases,
+    const report = passedReport({
       paymentFrameOutOfProcess: outOfProcess,
       expiryFormats: formats,
       scope: "Owned hidden native process, temporary profile, synthetic HTTPS pages and a test card number.",
-    };
+    });
     assertHidden(JSON.stringify(report), "the report");
     await writeFixtureReport(reportPath, report);
   } catch (error) {
-    await writeFixtureReport(reportPath, {
-      status: "failed",
-      runId,
-      sourceSha: argument("source-sha"),
-      phase: currentPhase(),
-      cases,
-      reason: redactText(String(error)),
-    });
-    process.exitCode = 1;
+    await reportFailure(reportPath, error);
   } finally {
     phase("native-cleanup");
     await destroyFixture(browser, window);

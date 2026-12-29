@@ -58,8 +58,10 @@ export const messages = {
   "skill.local.add": "הוספת מיומנות",
   "skill.local.loading": "טוען מיומנויות מקומיות…",
   "skill.local.empty": "אין מיומנויות מקומיות עדיין.",
+  "skill.local.deleteDescription":
+    "פעולה זו מוחקת את המיומנות מספריית המיומנויות ומכל סוכן שיש לו אותה, עם השינויים המקומיים שלה. אי אפשר לבטל אותה.",
+  "skill.local.deleteFailed": "לא ניתן למחוק את המיומנות. נסו שוב.",
   "skill.preview.label": "תצוגה מקדימה של {name}",
-  "skill.preview.creator": "מאת {name}",
   "skill.preview.examplePrompt": "עזור לי להשתמש במיומנות הזאת.",
   "skill.preview.try": "ניסוי המיומנות",
   "skill.preview.linkFailed": "לא ניתן לפתוח את הקישור.",

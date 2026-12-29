@@ -2,9 +2,11 @@ import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
 import type { JSX } from "@solidjs/web";
 import { QuestionPromptBubble, UiBlockPrompt } from "./conversation-cards";
 import { messagePromptRequestKey } from "./conversation-keys";
+import type { ConversationThreads } from "./conversation-types";
 
 interface ThreadQuestionCardOptions {
   agents: () => AgentProfile[];
+  threads?: () => ConversationThreads | undefined;
   onSelectAgent: (agentId: string) => void;
   onOpenLink: (url: string) => void;
   typedAnswers?: (promptKey: string | null) => Record<string, string> | undefined;
@@ -22,6 +24,7 @@ export function createThreadQuestionCard(options: ThreadQuestionCardOptions) {
           <UiBlockPrompt
             block={block}
             agents={options.agents()}
+            threads={options.threads?.()}
             onSelectAgent={options.onSelectAgent}
             onOpenLink={options.onOpenLink}
           />

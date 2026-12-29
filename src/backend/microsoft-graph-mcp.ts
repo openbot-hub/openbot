@@ -4,6 +4,7 @@ import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-
 import { Effect, Schema } from "effect";
 import { z } from "zod";
 import { runCauseEffect } from "./effect-boundary";
+import { htmlToText, htmlToTextWithLinks } from "./html-text";
 import { readLimitedBody } from "./limited-body";
 import { type McpOperationError, mcpFailure } from "./mcp-effects";
 import { microsoftProtectedResourceMetadataUrl, withMicrosoftProtectedResourceMetadata } from "./microsoft-mcp-sign-in";
@@ -13,12 +14,12 @@ export const MICROSOFT_GRAPH_API_URL = "https://graph.microsoft.com/v1.0";
 const GRAPH_BODY_LIMIT = 4 * 1024 * 1024;
 const GRAPH_TIMEOUT_MS = 25_000;
 const MAX_BODY_CHARS = 24_000;
+const MAX_LINK_ADDRESS_CHARS = 24_000;
 const PROTOCOL_VERSION = "2025-06-18";
 const FOLDER_PAGE_SIZE = 100;
 const FOLDER_PARALLEL_REQUESTS = 3;
 
 export interface MicrosoftGraphMcpOptions {
-  apiUrl?: string;
   fetch?: FetchLike;
 }
 
@@ -449,11 +450,7 @@ const OUTLOOK_CALENDAR_TOOLS: readonly McpToolDefinition[] = [
   },
 ];
 
-export function withMicrosoftGraphMcpFetch(
-  fetchFn: FetchLike,
-  resource: string,
-  options: MicrosoftGraphMcpOptions = {},
-): FetchLike {
+export function withMicrosoftGraphMcpFetch(fetchFn: FetchLike, resource: string): FetchLike {
   if (!isOutlookMcpUrl(resource)) return fetchFn;
   const wrapped = withMicrosoftProtectedResourceMetadata(fetchFn, resource);
   return async (input, init) => {
@@ -462,11 +459,12 @@ export function withMicrosoftGraphMcpFetch(
     const headers = new Headers(init?.headers);
     const body = await normalizeRequestBody(init?.body);
     return runCauseEffect(
-      handleMicrosoftGraphMcpRequest(
-        target,
-        { method: init?.method ?? "GET", headers, body, signal: init?.signal ?? undefined },
-        options,
-      ),
+      handleMicrosoftGraphMcpRequest(target, {
+        method: init?.method ?? "GET",
+        headers,
+        body,
+        signal: init?.signal ?? undefined,
+      }),
     );
   };
 }
@@ -489,7 +487,6 @@ export const handleMicrosoftGraphMcpRequest = Effect.fn("MicrosoftGraphMcp.handl
   if (!kind) return new Response(null, { status: 404 });
   const method = request.method.toUpperCase();
   if (method === "DELETE") return new Response(null, { status: 204 });
-  if (method === "GET") return new Response(null, { status: 405, headers: { allow: "POST, DELETE" } });
   if (method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST, DELETE" } });
 
   const token = extractBearerToken(request.headers.get("authorization"));
@@ -693,8 +690,11 @@ const graphSegmentSchema = (max = 512) =>
     .max(max)
     .refine((value) => value !== "." && value !== "..", "Invalid Microsoft Graph identifier.");
 
+const optionalReadFilter = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (typeof value === "string" && value.trim() === "" ? undefined : value), schema.optional());
+
 const listFoldersSchema = z.object({
-  parentFolder: graphSegmentSchema(256).optional(),
+  parentFolder: optionalReadFilter(graphSegmentSchema(256)),
   top: z.number().int().min(1).max(100).optional(),
   skip: z.number().int().min(0).max(5000).optional(),
 });
@@ -703,13 +703,13 @@ const createFolderSchema = z.object({
   parentFolder: graphSegmentSchema(256).optional(),
 });
 const listMessagesSchema = z.object({
-  folder: graphSegmentSchema(256).optional(),
+  folder: optionalReadFilter(graphSegmentSchema(256)),
   top: z.number().int().min(1).max(50).optional(),
   skip: z.number().int().min(0).max(500).optional(),
   unreadOnly: z.boolean().optional(),
-  from: z.string().trim().min(1).max(320).optional(),
-  after: z.string().trim().min(1).max(64).optional(),
-  before: z.string().trim().min(1).max(64).optional(),
+  from: optionalReadFilter(z.string().trim().min(1).max(320)),
+  after: optionalReadFilter(z.string().trim().min(1).max(64)),
+  before: optionalReadFilter(z.string().trim().min(1).max(64)),
 });
 const searchMessagesSchema = z.object({
   query: z.string().trim().min(1).max(500),
@@ -762,14 +762,14 @@ const listCalendarsSchema = z.object({ top: z.number().int().min(1).max(50).opti
 const listEventsSchema = z.object({
   startDateTime: z.string().trim().min(1).max(64),
   endDateTime: z.string().trim().min(1).max(64),
-  calendarId: graphSegmentSchema().optional(),
-  timeZone: z.string().trim().min(1).max(128).optional(),
+  calendarId: optionalReadFilter(graphSegmentSchema()),
+  timeZone: optionalReadFilter(z.string().trim().min(1).max(128)),
   top: z.number().int().min(1).max(100).optional(),
 });
 const getEventSchema = z.object({
   eventId: graphSegmentSchema(),
-  calendarId: graphSegmentSchema().optional(),
-  timeZone: z.string().trim().min(1).max(128).optional(),
+  calendarId: optionalReadFilter(graphSegmentSchema()),
+  timeZone: optionalReadFilter(z.string().trim().min(1).max(128)),
 });
 const createEventSchema = z.object({
   subject: z.string().trim().min(1).max(1_000),
@@ -812,7 +812,7 @@ const findFreeBusySchema = z.object({
   schedules: z.array(z.string().trim().min(1).max(320)).min(1).max(20),
   startDateTime: z.string().trim().min(1).max(64),
   endDateTime: z.string().trim().min(1).max(64),
-  timeZone: z.string().trim().min(1).max(128).optional(),
+  timeZone: optionalReadFilter(z.string().trim().min(1).max(128)),
   availabilityViewInterval: z.number().int().min(5).max(1440).optional(),
 });
 
@@ -934,7 +934,7 @@ const executeMailTool = Effect.fn("MicrosoftGraphMcp.executeMailTool")(function*
       { method: "GET", signal },
       options,
     );
-    return { text: JSON.stringify(formatMessageDetail(data), null, 2) };
+    return { text: JSON.stringify(formatMessageDetail(data, newLinkAddressBudget()), null, 2) };
   }
 
   if (name === "get_conversation") {
@@ -946,9 +946,14 @@ const executeMailTool = Effect.fn("MicrosoftGraphMcp.executeMailTool")(function*
         "id,conversationId,parentFolderId,subject,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,body,bodyPreview",
     });
     const data = yield* graphJson(token, `/me/messages?${params.toString()}`, { method: "GET", signal }, options);
+    const budget = newLinkAddressBudget();
     const messages = arrayField(data, "value")
-      .map(formatMessageDetail)
-      .sort((a, b) => (a.receivedDateTime ?? "").localeCompare(b.receivedDateTime ?? ""));
+      .sort((a, b) =>
+        (stringField(a, "receivedDateTime") ?? "").localeCompare(stringField(b, "receivedDateTime") ?? ""),
+      )
+      .reverse()
+      .map((message) => formatMessageDetail(message, budget))
+      .reverse();
     return { text: JSON.stringify({ conversationId: args.conversationId, messages }, null, 2) };
   }
 
@@ -1428,12 +1433,52 @@ function formatMessageSummary(raw: unknown) {
   };
 }
 
-function formatMessageDetail(raw: unknown) {
+interface LinkAddressBudget {
+  chars: number;
+}
+
+function newLinkAddressBudget(): LinkAddressBudget {
+  return { chars: MAX_LINK_ADDRESS_CHARS };
+}
+
+function limitedBody(text: string): string {
+  return text.length > MAX_BODY_CHARS ? `${text.slice(0, MAX_BODY_CHARS)}\n…[truncated]` : text;
+}
+
+function htmlBodyWithLinkAddresses(html: string, budget: LinkAddressBudget): string {
+  const { text, links } = htmlToTextWithLinks(html);
+  const kept = links
+    .filter((link) => link.at <= MAX_BODY_CHARS)
+    .reverse()
+    .filter(({ address }) => {
+      if (address.length > budget.chars) return false;
+      budget.chars -= address.length;
+      return true;
+    })
+    .reverse();
+  const body = limitedBody(text);
+  let shown = "";
+  let at = 0;
+  for (const link of kept) {
+    shown += body.slice(at, link.at);
+    at = link.at;
+    const before = /\S/u.test(shown.slice(-1)) ? " " : "";
+    const after = /^[\p{L}\p{N}(]/u.test(body.slice(at, at + 2)) ? " " : "";
+    shown += `${before}(${link.hasText ? "" : "link with no text: "}${link.address})${after}`;
+  }
+  shown += body.slice(at);
+  const leftOut = links.length - kept.length;
+  return leftOut > 0 ? `${shown}\n…[link addresses left out: ${leftOut}]` : shown;
+}
+
+function formatMessageDetail(raw: unknown, budget: LinkAddressBudget) {
   const bodyObj = isDynamicRecord(raw) && isDynamicRecord(raw.body) ? raw.body : null;
   const contentType = bodyObj ? (stringField(bodyObj, "contentType") ?? "").toLowerCase() : "";
   const rawContent = bodyObj ? (stringField(bodyObj, "content") ?? "") : (stringField(raw, "bodyPreview") ?? "");
-  const text = contentType === "html" ? htmlToText(rawContent) : rawContent.replace(/\r\n/gu, "\n").trim();
-  const truncated = text.length > MAX_BODY_CHARS;
+  const body =
+    contentType === "html"
+      ? htmlBodyWithLinkAddresses(rawContent, budget)
+      : limitedBody(rawContent.replace(/\r\n/gu, "\n").trim());
   const attachments = arrayField(raw, "attachments").map((item) => ({
     id: stringField(item, "id"),
     name: stringField(item, "name"),
@@ -1461,7 +1506,7 @@ function formatMessageDetail(raw: unknown) {
     categories: stringArrayField(raw, "categories"),
     webLink: stringField(raw, "webLink"),
     attachments,
-    body: truncated ? `${text.slice(0, MAX_BODY_CHARS)}\n…[truncated]` : text,
+    body,
   };
 }
 
@@ -1488,6 +1533,7 @@ function formatEvent(raw: unknown, includeBody = false) {
     end: end ? { dateTime: stringField(end, "dateTime"), timeZone: stringField(end, "timeZone") } : null,
     isAllDay: booleanField(raw, "isAllDay"),
     isCancelled: booleanField(raw, "isCancelled"),
+    sensitivity: stringField(raw, "sensitivity"),
     location,
     organizer,
     attendees,
@@ -1505,7 +1551,7 @@ function formatEvent(raw: unknown, includeBody = false) {
   const text = contentType === "html" ? htmlToText(content) : content.replace(/\r\n/gu, "\n").trim();
   return {
     ...base,
-    body: text.length > MAX_BODY_CHARS ? `${text.slice(0, MAX_BODY_CHARS)}\n…[truncated]` : text,
+    body: limitedBody(text),
   };
 }
 
@@ -1541,21 +1587,6 @@ function booleanField(raw: unknown, key: string): boolean | null {
 
 function stringArrayField(raw: unknown, key: string): string[] {
   return arrayField(raw, key).filter((entry): entry is string => typeof entry === "string");
-}
-
-export function htmlToText(html: string): string {
-  return html
-    .replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/giu, "")
-    .replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/giu, "\n")
-    .replace(/<[^>]+>/gu, "")
-    .replace(/&nbsp;/gu, " ")
-    .replace(/&lt;/gu, "<")
-    .replace(/&gt;/gu, ">")
-    .replace(/&quot;/gu, '"')
-    .replace(/&#39;/gu, "'")
-    .replace(/&amp;/gu, "&")
-    .replace(/\n{3,}/gu, "\n\n")
-    .trim();
 }
 
 interface GraphFetchOptions {
@@ -1601,7 +1632,6 @@ const graphFetch = Effect.fn("MicrosoftGraphMcp.graphFetch")(function* (
   options: MicrosoftGraphMcpOptions,
 ): Effect.fn.Return<GraphFetchResult, GraphToolError> {
   const run = options.fetch ?? fetch;
-  const baseUrl = (options.apiUrl ?? MICROSOFT_GRAPH_API_URL).replace(/\/+$/u, "");
   const timeout = AbortSignal.timeout(GRAPH_TIMEOUT_MS);
   const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
   const response = yield* Effect.tryPromise({
@@ -1612,7 +1642,7 @@ const graphFetch = Effect.fn("MicrosoftGraphMcp.graphFetch")(function* (
         ...(request.body !== undefined ? { "Content-Type": "application/json" } : {}),
         ...(request.headers ?? {}),
       });
-      return run(`${baseUrl}${path}`, {
+      return run(`${MICROSOFT_GRAPH_API_URL}${path}`, {
         method: request.method,
         headers,
         ...(request.body !== undefined ? { body: JSON.stringify(request.body) } : {}),

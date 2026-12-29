@@ -30,8 +30,7 @@ export const messages = defineMessages("customProvider", {
   "customProvider.error.modelIdRequired": "Enter a model ID.",
   "customProvider.error.modelIdDuplicate": "This provider already lists {id}.",
   "customProvider.error.modelIdInvalid": "This model ID cannot be used. Remove quotes and other punctuation.",
-  "customProvider.error.contextWindowInvalid": "Enter a whole number of tokens from {min} to {max}.",
-  "customProvider.error.maxOutputInvalid": "Enter a whole number of tokens from {min} to {max}.",
+  "customProvider.error.tokenCountInvalid": "Enter a whole number of tokens from {min} to {max}.",
   "customProvider.error.maxOutputNeedsWindow": "Max output needs a context window.",
   "customProvider.error.maxOutputAboveWindow": "Max output must be less than the context window.",
   "customProvider.error.headerNameRequired": "Enter a header name.",
@@ -77,10 +76,9 @@ export const messages = defineMessages("customProvider", {
   "customProvider.model.name": "Model {number} display name",
   "customProvider.model.namePlaceholder": "Display Name",
   "customProvider.model.contextWindow": "Model {number} context window",
-  "customProvider.model.contextWindowPlaceholder": "Tokens",
+  "customProvider.model.tokensPlaceholder": "Tokens",
   "customProvider.model.contextWindowColumn": "Context window",
   "customProvider.model.maxOutput": "Model {number} max output",
-  "customProvider.model.maxOutputPlaceholder": "Tokens",
   "customProvider.model.maxOutputColumn": "Max output",
   "customProvider.model.efforts": "Model {number} efforts",
   "customProvider.model.effortsLabel": "Efforts",
@@ -110,6 +108,8 @@ export const messages = defineMessages("customProvider", {
     one: "The endpoint lists {count} model. Select the models to add.",
     other: "The endpoint lists {count} models. Select the models to add.",
   },
+  "customProvider.discovery.cut":
+    "The endpoint may list more models than this list shows, and search finds only these. To add another model, use “Add model” and type its ID.",
   "customProvider.discovery.empty": "The endpoint lists no models. Add the model IDs yourself.",
   "customProvider.discovery.choose": "Choose models",
   "customProvider.discovery.search": "Search models",
@@ -260,6 +260,8 @@ export const messages = defineMessages("customProvider", {
   "customProvider.list.label": "Custom endpoints",
   "customProvider.list.apiKeySaved": "API key saved",
   "customProvider.list.runsOn": "Runs on {name}",
+  "customProvider.list.tooManyModels":
+    "An endpoint can have no more than {max} models. Edit this one and remove the models that you do not need.",
   "customProvider.list.editLabel": "Edit {name}",
   "customProvider.list.deleteLabel": "Delete {name}",
   "customProvider.list.confirmTitle": "Remove {name}?",
@@ -271,4 +273,12 @@ export const messages = defineMessages("customProvider", {
     "OpenBot cannot read this saved endpoint, so agents cannot use its models. Remove it, then add it again.",
   "customProvider.unreadable.confirmDescription":
     "This deletes its saved address, models and API key. You cannot undo this.",
+  "customProvider.unreadableList.title": "Saved endpoints cannot be read",
+  "customProvider.unreadableList.description":
+    "OpenBot cannot read the file with your saved endpoints, so agents cannot use their models. Start a new list, then add your endpoints again. OpenBot keeps the old file.",
+  "customProvider.unreadableList.start": "Start a new list",
+  "customProvider.unreadableList.confirmTitle": "Start a new list?",
+  "customProvider.unreadableList.confirmDescription":
+    "The new list is empty, so you must add your endpoints and their API keys again. OpenBot keeps the old file.",
+  "customProvider.unreadableList.failed": "Could not start a new list.",
 });

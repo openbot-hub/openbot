@@ -196,10 +196,6 @@ export const SecretAnswer: Story = {
   args: { questions: secretQuestion },
 };
 
-export const Sending: Story = {
-  args: { pending: true },
-};
-
 export const Empty: Story = {
   args: { questions: [] },
 };
@@ -225,6 +221,17 @@ export const PersistedAnswered: Story = {
         secrets: { status: "answered", answers: ["Environment file"] },
         rollout: { status: "skipped" },
       },
+    },
+  },
+};
+
+export const PersistedAnsweredByTeammate: Story = {
+  args: {
+    questions: multiSelectQuestion,
+    resolution: {
+      status: "answered",
+      answeredBy: "Lead",
+      responses: { checks: { status: "answered", answers: ["Unit tests"] } },
     },
   },
 };
@@ -318,8 +325,4 @@ export const PersistedLongAnswerNarrow: Story = {
       </div>
     ),
   ],
-};
-
-export const PreviewOnly: Story = {
-  args: { readOnly: true },
 };

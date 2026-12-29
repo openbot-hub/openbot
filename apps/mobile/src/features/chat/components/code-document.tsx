@@ -58,8 +58,7 @@ export function CodeDocument({
   };
   const androidRuns = isIOS ? null : codeRuns(tokens ?? [{ text, offset: 0 }], colors, foreground);
   const runs = androidRuns
-    ? // Android: plain native spans in one run for each colour, inside the code style of
-      androidRuns.map((run) =>
+    ? androidRuns.map((run) =>
         run.color === undefined ? (
           run.text
         ) : (
@@ -92,6 +91,7 @@ export function CodeDocument({
         <View className="flex-row" style={[CODE_LAYOUT_STYLE, { paddingLeft: sides.paddingLeft }]}>
           <Typography.Code
             selectable={false}
+            textBreakStrategy="simple"
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
             className="bg-transparent p-0"
@@ -137,7 +137,7 @@ function SelectableCode({ label, style, runs }: { label: string; style: TextStyl
       </TextInput>
     );
   return (
-    <Typography.Code selectable className="bg-transparent p-0" style={style}>
+    <Typography.Code selectable textBreakStrategy="simple" className="bg-transparent p-0" style={style}>
       {runs}
     </Typography.Code>
   );

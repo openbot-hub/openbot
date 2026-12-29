@@ -61,6 +61,7 @@ export const messages = {
   "sidebar.topbar.forward": "تقدّم",
   "sidebar.topbar.forwardTo": "التقدّم إلى {name}",
   "sidebar.empty.noAgents": "لا وكلاء بعد",
+  "sidebar.empty.notConnected": "غير متصل",
   "sidebar.empty.firstAgent": "أنشئ وكيلك الأول",
   "sidebar.section.layoutUnsupported": "لا يدعم هذا الخادم تغيير تخطيط الشريط الجانبي.",
   "sidebar.section.actions": "إجراءات المجلد",
@@ -201,6 +202,15 @@ export const messages = {
     few: "يحتاج إليك، {count} دردشات",
     many: "يحتاج إليك، {count} دردشة",
     other: "يحتاج إليك، {count} دردشة",
+  },
+  "sidebar.openRequests.title": "الطلبات المفتوحة",
+  "sidebar.openRequests.label": {
+    zero: "يحتاج إليك، لا طلبات مفتوحة",
+    one: "يحتاج إليك، طلب مفتوح واحد",
+    two: "يحتاج إليك، طلبان مفتوحان",
+    few: "يحتاج إليك، {count} طلبات مفتوحة",
+    many: "يحتاج إليك، {count} طلبًا مفتوحًا",
+    other: "يحتاج إليك، {count} طلب مفتوح",
   },
   "sidebar.unread.title": "غير مقروءة",
   "sidebar.unread.label": {

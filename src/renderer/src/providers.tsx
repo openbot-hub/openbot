@@ -33,6 +33,7 @@ import {
   providerAccountRelay,
 } from "@openbot/contracts/team-protocol/provider-account-relays";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
+import { PROVIDER_DOWNLOAD_CAPABILITY } from "@openbot/contracts/team-protocol/provider-download-v1";
 import { peerProviderAccountLimit } from "@openbot/contracts/team-protocol/provider-many-accounts-v2";
 import {
   PROVIDER_SIGN_OUT_CAPABILITY,
@@ -44,11 +45,13 @@ import { classifyFailure } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import type { ProviderAccountActions } from "@openbot/ui/components/provider-accounts";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createMemo, createSignal, flush, onSettled, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onCleanup, untrack } from "solid-js";
+import { actionToast } from "./action-toast";
 import { type DesktopAnalyticsProperties, desktopAnalytics } from "./analytics";
 import { appPort } from "./app-port";
 import { useAgents } from "./features/agents/agents-context";
 import { conversationPort } from "./features/conversation/conversation-port";
+import { dismissCodexMissingNotices } from "./features/conversation/live-voice-fallback";
 import { hostCustomAgentsApi } from "./features/custom-agents/custom-agents-port";
 import { createCustomAgentsStore } from "./features/custom-agents/stores/custom-agents-store";
 import { useCustomProviders } from "./features/custom-providers/custom-providers-context";
@@ -71,8 +74,14 @@ const Providers = createSimpleContext({
   init: () => {
     const { agentStatus, setAgentStatus, refreshHostAccounts, refreshHostAccountUsage } = useAgents();
     const { activeServer } = useServers();
-    const { appInfo } = usePlatform();
+    const { appInfo, appInfoLoadedFromHost } = usePlatform();
+    function signInPlatform() {
+      const info = appInfo();
+      return appInfoLoadedFromHost() ? info?.platform : undefined;
+    }
+
     const [refreshingProviders, setRefreshingProviders] = createSignal(false);
+    onCleanup(dismissCodexMissingNotices);
     function systemCliVersion(provider: AgentProviderId, runtime: ProviderRuntimeStatus): string | null {
       const row = agentStatus().providers?.find((candidate) => candidate.id === provider);
       return row && providerCliSource(row, runtime) === "system" && !row.cliIncomplete ? row.version : null;
@@ -89,6 +98,7 @@ const Providers = createSimpleContext({
         isLocalServer: () => activeServer()?.kind === "local",
         managesRuntimes: () => activeServer()?.kind === "local" || providerAdminServerId() !== undefined,
         hostConnection: () => hostConnection(activeServer()),
+        hostProviders: () => (providerAdminServerId() ? agentStatus().providers : undefined),
       },
     );
     const hostReadsClaudeKey = createMemo(() => serverSupportsCapability(activeServer(), CLAUDE_API_KEY_CAPABILITY));
@@ -188,7 +198,7 @@ const Providers = createSimpleContext({
     }
 
     function connectProvider(provider: AgentProviderId): Promise<void> {
-      if (!browserSignInOnThisComputer(provider, appInfo()?.platform ?? "")) return connection.connect(provider);
+      if (!browserSignInOnThisComputer(provider, signInPlatform())) return connection.connect(provider);
       return startBrowserSignIn(provider, () => providersPort().connectProvider(provider));
     }
 
@@ -274,6 +284,14 @@ const Providers = createSimpleContext({
       }
     }
 
+    async function recheckMissingProviders(): Promise<void> {
+      const server = activeServer();
+      if (server?.kind !== "local") return;
+      if (refreshingProviders() || agentStatus().phase === "starting" || agentStatus().phase === "restarting") return;
+      const status = await providersPort().recheckMissingProviders();
+      if (activeServer()?.id === server.id) flush(() => applyAgentStatus(status));
+    }
+
     const providerUseServerId = createMemo(() => remoteAdminServer(activeServer(), PROVIDER_USE_CAPABILITY)?.id);
     const [hostProviderUse, setHostProviderUse] = createSignal<{ serverId: string; off: AgentProviderId[] }>();
     let providerUseVersion = 0;
@@ -308,14 +326,28 @@ const Providers = createSimpleContext({
       if (activeServer()?.id === server.id) flush(() => applyAgentStatus(status));
     }
 
+    const providerDownloadServerId = createMemo(
+      () => remoteAdminServer(activeServer(), PROVIDER_DOWNLOAD_CAPABILITY)?.id,
+    );
     async function measureProviderDownload(provider: AgentProviderId): Promise<ProviderRuntimeDownload> {
-      if (activeServer()?.kind !== "local" || !isManagedRuntimeProvider(provider)) return { bytes: 0, versions: 0 };
+      const server = activeServer();
+      if (!server || !isManagedRuntimeProvider(provider)) return { bytes: 0, versions: 0 };
+      if (server.kind !== "local")
+        return server.id === providerDownloadServerId()
+          ? await providersPort().providerAdmin.measureDownload(provider, server.id)
+          : { bytes: 0, versions: 0 };
       return await providersPort().providerRuntimes.measureDownload(provider);
     }
 
     async function removeProviderDownload(provider: AgentProviderId): Promise<void> {
       const server = activeServer();
-      if (server?.kind !== "local" || !isManagedRuntimeProvider(provider)) return;
+      if (!server || !isManagedRuntimeProvider(provider)) return;
+      if (server.kind !== "local") {
+        if (server.id !== providerDownloadServerId()) return;
+        await providersPort().providerAdmin.removeDownload(provider, server.id);
+        if (activeServer()?.id === server.id) runtimes.refreshProviderRuntimes();
+        return;
+      }
       const snapshot = await providersPort().providerRuntimes.removeDownload(provider);
       if (activeServer()?.id === server.id) flush(() => runtimes.applyProviderRuntimeSnapshot(snapshot));
     }
@@ -349,8 +381,14 @@ const Providers = createSimpleContext({
           await request;
           await refreshHostAccounts();
         };
+        const geminiAccountCode =
+          accountCodeServerId() === hostServerId &&
+          serverSupportsCapability(activeServer(), "antigravity-account-code-sign-in-v1");
         return {
-          connect: async (provider, accountId) => connection.connectAccount(provider, accountId),
+          connect: async (provider, accountId) =>
+            provider === "antigravity" && geminiAccountCode
+              ? connection.connectAccountWithCode(provider, accountId)
+              : connection.connectAccount(provider, accountId),
           cancel: async (provider, accountId) => {
             await accountSignIn(hostServerId).cancel(provider);
             if (accountCodeServerId() === hostServerId) await accountCode(hostServerId).cancel(provider, accountId);
@@ -407,7 +445,7 @@ const Providers = createSimpleContext({
                 connectWithCode: async (provider: AgentProviderId, accountId: string | null) =>
                   connection.connectAccountWithCode(provider, accountId),
                 pasteCodeSignIn: serverSupportsCapability(activeServer(), "providers-v3"),
-                antigravityCodeSignIn: serverSupportsCapability(activeServer(), "antigravity-account-code-sign-in-v1"),
+                antigravityCodeSignIn: geminiAccountCode,
               }
             : {}),
           ...(accountKeysServerId() === hostServerId
@@ -427,7 +465,7 @@ const Providers = createSimpleContext({
       };
       return {
         connect: async (provider, accountId) => {
-          if (!browserSignInOnThisComputer(provider, appInfo()?.platform ?? ""))
+          if (!browserSignInOnThisComputer(provider, signInPlatform()))
             return connection.connectAccountWithCode(provider, accountId);
           await providersPort().connectProviderAccount({ provider, accountId });
         },
@@ -484,17 +522,13 @@ const Providers = createSimpleContext({
         const { t, errorMessage } = currentText();
         const title = t("app.provider.restartFailed", { name: agentProviderDescriptor(provider).displayName });
         toast.error(title, {
-          ...{ description: errorMessage(error, title) },
+          description: errorMessage(error, title),
           report: { operation: "provider", source: "system", cause_code: classifyFailure(error) },
         });
       }
     }
 
-    onSettled(() => {
-      return () => {
-        pendingProviderConnections.clear();
-      };
-    });
+    onCleanup(() => pendingProviderConnections.clear());
 
     function accountSignIn(serverId: string) {
       return {
@@ -620,10 +654,15 @@ const Providers = createSimpleContext({
           ? { kind: "app-server", server: activeServer() }
           : activeServer()?.kind === "remote"
             ? null
-            : { kind: "computer", platform: appInfo()?.platform },
+            : { kind: "computer", platform: signInPlatform() },
       connectInBrowser: connectProvider,
       connectInMainlandChina: connectProviderInMainlandChina,
-      openVerificationUrl: (url) => void appPort().openUrl(url),
+      openVerificationUrl: (url) =>
+        void appPort()
+          .openUrl(url)
+          .catch(() =>
+            actionToast.error(currentText().t("composer.error.openLink"), { id: "provider-sign-in-link-failed" }),
+          ),
       analytics: {
         begin: (provider) => {
           const analytics = beginProviderConnection(provider, "code");
@@ -637,6 +676,7 @@ const Providers = createSimpleContext({
       ...runtimes,
       providerAdminServerId,
       providerUseServerId,
+      providerDownloadServerId,
       hostOffProviders,
       refreshHostProviderUse,
       providerKeys,
@@ -651,6 +691,7 @@ const Providers = createSimpleContext({
       connection,
       openProviderInstallGuide,
       refreshAgentProviders,
+      recheckMissingProviders,
       setProviderOn,
       measureProviderDownload,
       removeProviderDownload,

@@ -4,6 +4,7 @@ import { AGENT_THREAD_BRANCHES_ROUTES } from "@openbot/contracts/team-protocol/a
 import { AGENT_THREAD_READS_ROUTES } from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { MCP_ROUTES } from "@openbot/contracts/team-protocol/mcp-v1";
+import { MEMBER_ACCOUNT_USAGE_ROUTES } from "@openbot/contracts/team-protocol/member-account-usage-v1";
 import { PROVIDER_ACCOUNTS_ROUTES } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { ROUTINES_ONCE_ROUTES } from "@openbot/contracts/team-protocol/routines-once-v1";
 import { SKILL_LIBRARY_ROUTES } from "@openbot/contracts/team-protocol/skill-library-v1";
@@ -17,6 +18,7 @@ const postReads = new Set<string>([
     AGENT_TASKS_ROUTES,
     AGENT_THREAD_READS_ROUTES,
     AGENT_THREAD_BRANCHES_ROUTES,
+    MEMBER_ACCOUNT_USAGE_ROUTES,
     PROVIDER_ACCOUNTS_ROUTES,
     ROUTINES_ONCE_ROUTES,
     SKILL_LIBRARY_ROUTES,
@@ -60,19 +62,26 @@ interface WaitingDownload {
 }
 
 export const SMALL_DOWNLOADS_IN_FLIGHT = 3;
+export const COPY_DOWNLOADS_IN_FLIGHT = 6;
 
-export function createDownloadQueue(inFlight = 1): DownloadQueue {
+export function createDownloadQueue(
+  inFlight = 1,
+  otherLimit = inFlight > 1 ? inFlight - 1 : inFlight,
+  newestFirst = false,
+): DownloadQueue {
   let running = 0;
   const tappedTasks: WaitingDownload[] = [];
   const otherTasks: WaitingDownload[] = [];
-  const otherLimit = inFlight > 1 ? inFlight - 1 : inFlight;
+  const backgroundLimit = Math.min(otherLimit, inFlight);
   function startWaiting() {
     for (;;) {
       const next =
         running < inFlight && tappedTasks.length
           ? tappedTasks.shift()
-          : running < otherLimit
-            ? otherTasks.shift()
+          : running < backgroundLimit
+            ? newestFirst
+              ? otherTasks.pop()
+              : otherTasks.shift()
             : undefined;
       if (!next) return;
       running += 1;
@@ -81,7 +90,7 @@ export function createDownloadQueue(inFlight = 1): DownloadQueue {
   }
   return {
     async run(key, task, tapped = false) {
-      if (running >= (tapped ? inFlight : otherLimit))
+      if (running >= (tapped ? inFlight : backgroundLimit))
         await new Promise<void>((start) => (tapped ? tappedTasks : otherTasks).push({ key, start }));
       else running += 1;
       try {

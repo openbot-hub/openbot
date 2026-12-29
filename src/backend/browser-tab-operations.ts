@@ -9,6 +9,8 @@ import {
   type DetectedChallenge,
   describeChallenge,
   httpSignInChallenge,
+  insecureHttpSignInChallenge,
+  PICTURE_VENDOR,
   TURNSTILE_SELF_PASS_MS,
 } from "./browser-challenge";
 import { BrowserInputHold, type BrowserOperationError, browserFailure, browserSync } from "./browser-effects";
@@ -26,6 +28,9 @@ import { TimeoutError, withTimeout } from "./with-timeout";
 const ACTION_POST_DISPATCH_TIMEOUT_MS = 10_000;
 const OPERATION_UNWIND_GRACE_MS = 1_000;
 const OPERATION_DEADLINE_BACKSTOP_MS = 250;
+const EVALUATION_TIMED_OUT = "Browser evaluate timed out.";
+const EVALUATION_TIMED_OUT_ADVICE =
+  "Work that the script started can still be running: check the page before you run it again. For a longer job, set the timeoutMs of evaluate (at most 30000), or start it without waiting and check it later.";
 const EVALUATION_NAVIGATION_STOPPED =
   "Browser evaluate timed out after the script ran: the page that it opened did not arrive in time, so the tab still shows the previous page. Check the page before you run the script again.";
 const PAINT_NUDGE_FIRST_MS = 250;
@@ -105,6 +110,7 @@ export const enqueueTabOperation = Effect.fn("BrowserTab.enqueue")(function* <A>
           yield* Deferred.await(previous);
           yield* Deferred.succeed(started, undefined);
           if (cancelled) return yield* Effect.interrupt;
+          if (tab.pageClosing) return yield* browserFailure(new Error("Browser tab was closed."));
           if (heldByUser(tab.id)) return yield* browserFailure(new BrowserUserControlHeld(tab.id));
           if (tab.secret?.submitted && !allowProtected) {
             return yield* browserFailure(
@@ -256,7 +262,10 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
   const clickOffer = tab.challengeClick?.document === tab.documents ? tab.challengeClick : undefined;
   if (clickOffer && !clickOffer.waited) {
     clickOffer.waited = true;
-    yield* waitWhile((challenge) => challenge.kind !== "block" && !challenge.puzzle, CHALLENGE_CLICK_WAIT_MS);
+    yield* waitWhile(
+      (challenge) => challenge.kind !== "block" && !challenge.puzzle && challenge.vendor !== PICTURE_VENDOR,
+      CHALLENGE_CLICK_WAIT_MS,
+    );
   }
   if (!clickOffer && current.result.challenge?.vendor === "turnstile" && current.result.challenge.checkbox)
     yield* waitWhile((challenge) => challenge.vendor === "turnstile" && !challenge.puzzle, TURNSTILE_SELF_PASS_MS);
@@ -273,7 +282,7 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
           ? priorWaitMs
           : 0;
     const checking = CHALLENGE_WAIT_MS - sharedWaitMs > CHALLENGE_POLL_MS;
-    const detected = result.challenge;
+    const detected = result.challenge?.answered ? null : result.challenge;
     const origin = URL.canParse(result.snapshot.url) ? new URL(result.snapshot.url).origin : "";
     if (detected) tab.checkOrigin = origin;
     else delete tab.checkOrigin;
@@ -296,10 +305,15 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
       clickOnce,
       afterTakeover,
     );
-    if (!detected) tab.triedCheckOrigin = undefined;
+    if (!result.challenge) tab.triedCheckOrigin = undefined;
+    else if (result.challenge.answered) tab.triedCheckOrigin = origin;
     tab.untriedCheckOrigin = challenge?.status === "needs-user" && tab.triedCheckOrigin !== origin ? origin : undefined;
+    tab.untriedPicture = detected?.vendor === PICTURE_VENDOR;
     if (challenge) result.snapshot.challenge = challenge;
-    else if (tab.httpSignIn) result.snapshot.challenge = httpSignInChallenge();
+    else if (tab.httpSignIn || tab.insecureHttpSignIn) {
+      result.snapshot.challenge = tab.httpSignIn ? httpSignInChallenge() : insecureHttpSignInChallenge();
+      delete result.snapshot.emptyPageNote;
+    }
   }
   const recalled = siteMemories && !tab.secret ? recallSiteMemories(tab, result.snapshot.url, siteMemories) : null;
   if (recalled?.memories.length) result.snapshot.siteMemories = recalled.memories;
@@ -468,12 +482,14 @@ export const runTabAction = Effect.fn("BrowserTab.action")(
                 Effect.ensuring(Effect.sync(watch.end)),
               ),
             );
+          keepQueueBlocked(Effect.sync(tab.engine.watchLeaveRefusal()));
           let dialogReturned = false;
           const startedAt = Date.now();
           const deadline = startedAt + timeoutMs;
           const timeoutMessage = `Browser ${action} timed out.`;
           let actionRecorded = false;
           let dispatched = false;
+          let documentAtClick: number | undefined;
           let cancellationConfirmed = false;
           let pageKeepsLoading = false;
           let pageSettled = false;
@@ -495,6 +511,7 @@ export const runTabAction = Effect.fn("BrowserTab.action")(
                   deadline,
                   () => {
                     dispatched = true;
+                    if (action === "click") documentAtClick = tab.engine.documentGeneration;
                   },
                   () => {
                     pageKeepsLoading = true;
@@ -563,7 +580,14 @@ export const runTabAction = Effect.fn("BrowserTab.action")(
                     const cause = error instanceof TimeoutError ? error : error.cause;
                     if (!isTimeoutError(cause)) return yield* browserFailure(cause);
                     stalledSettle = settle;
-                    if (tab.contents.isLoading()) yield* tab.engine.stopLoading().pipe(Effect.ignore);
+                    if (!tab.contents.isLoading()) return;
+                    if (
+                      documentAtClick !== undefined &&
+                      tab.engine.documentArrived &&
+                      tab.engine.documentGeneration > documentAtClick
+                    )
+                      pageKeepsLoading = true;
+                    else yield* tab.engine.stopLoading().pipe(Effect.ignore);
                   }),
                 ),
               );
@@ -590,6 +614,7 @@ export const runTabAction = Effect.fn("BrowserTab.action")(
           }).pipe(
             Effect.onInterrupt(() =>
               Effect.sync(() => {
+                if (action === "click") pageKeepsLoading = false;
                 cancellationConfirmed = tab.engine.cancelPendingCommands();
                 if (cancellationConfirmed) completion.interruptUnsafe();
                 keepQueueBlocked(Fiber.await(completion));
@@ -668,6 +693,11 @@ const settleAfterEvaluation = Effect.fn("BrowserTab.settleAfterEvaluation")(func
   return yield* browserFailure(new Error(EVALUATION_NAVIGATION_STOPPED));
 });
 
+function withTimedOutEvaluationAdvice(error: BrowserOperationError): BrowserOperationError {
+  if (!(error.cause instanceof Error) || error.cause.message !== EVALUATION_TIMED_OUT) return error;
+  return browserFailure(new Error(`${EVALUATION_TIMED_OUT} ${EVALUATION_TIMED_OUT_ADVICE}`));
+}
+
 export const runTabEvaluation = Effect.fn("BrowserTab.evaluate")(
   (
     tab: BrowserHostTab,
@@ -687,7 +717,7 @@ export const runTabEvaluation = Effect.fn("BrowserTab.evaluate")(
         yield* browserSync(requireEvaluable);
         const startedAt = Date.now();
         const deadline = startedAt + timeoutMs;
-        const timeoutMessage = "Browser evaluate timed out.";
+        const timeoutMessage = EVALUATION_TIMED_OUT;
         const value = yield* boundEngineOperation(
           tab,
           tab.engine.evaluate(
@@ -720,6 +750,7 @@ export const runTabEvaluation = Effect.fn("BrowserTab.evaluate")(
             tab.diagnostics.action({ action: "evaluate", outcome: "error", detail: String(error.cause) }),
           ),
         ),
+        Effect.mapError(withTimedOutEvaluationAdvice),
       ),
     ),
 );

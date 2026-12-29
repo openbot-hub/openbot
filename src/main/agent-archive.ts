@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { type FileHandle, mkdir, open, rm, stat, writeFile } from "node:fs/promises";
+import type { FileHandle } from "node:fs/promises";
 import { dirname, extname, isAbsolute, resolve } from "node:path";
 import { Readable, Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -9,9 +9,19 @@ import { AGENT_IMPORT_LIMITS, type AvatarImageInput } from "@openbot/contracts/i
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Exit, Schema } from "effect";
 import { strFromU8, zipSync } from "fflate";
+import { fsPromisesWithoutAsarArchives } from "../backend/fs-without-asar-archives";
 import { isPathInside } from "../backend/path-containment";
 import { type ArchiveOperationError, archiveCall, archiveFailure, archiveResult, archiveSync } from "./archive-effects";
-import { inspectArchive, isUnsafeArchivePath, MAX_BYTES as SKILL_MAX_BYTES } from "./skill-package";
+import {
+  inspectArchive,
+  isSkippedSkillFile,
+  isUnsafeArchivePath,
+  quotedSkillMarkdown,
+  MAX_BYTES as SKILL_MAX_BYTES,
+  skillLimitError,
+} from "./skill-package";
+
+const { mkdir, open, rm, stat, writeFile } = fsPromisesWithoutAsarArchives;
 
 export interface ArchiveLimits {
   files: number;
@@ -116,18 +126,31 @@ export const readEntriesEffect = Effect.fn("Archive.readEntries")(function* (
 
 export const MANIFEST_MAX_BYTES = 64 * 1024 * 1024;
 
+function skillEntriesLimit(files: ReadonlyArray<readonly [string, ArchiveEntry]>) {
+  return skillLimitError(
+    files.length,
+    files.reduce((total, [, entry]) => total + entry.size, 0),
+  );
+}
+
 export const readSkillEffect = Effect.fn("Archive.readSkill")(function* (
   archive: ArchiveFile,
-  files: ReadonlyArray<readonly [string, ArchiveEntry]>,
+  entries: ReadonlyArray<readonly [string, ArchiveEntry]>,
 ): Effect.fn.Return<{ files: Array<readonly [string, Uint8Array]>; slug: string }, ArchiveOperationError> {
-  if (files.reduce((total, [, entry]) => total + entry.size, 0) > SKILL_MAX_BYTES)
-    return yield* archiveFailure(new Error(sourceText("error.skill.expandedTooLarge")));
+  const files = skillEntriesLimit(entries) ? entries.filter(([name]) => !isSkippedSkillFile(name)) : entries;
+  const limit = skillEntriesLimit(files);
+  if (limit) return yield* archiveFailure(limit);
   const data = yield* readEntriesEffect(
     archive,
     files.map(([, entry]) => entry.name),
     SKILL_MAX_BYTES,
   );
-  const read = files.map(([name, entry]) => [name, data[entry.name] ?? new Uint8Array()] as const);
+  const read = yield* archiveSync(() =>
+    files.map(([name, entry]) => {
+      const bytes = data[entry.name] ?? new Uint8Array();
+      return [name, name === "SKILL.md" ? (quotedSkillMarkdown(bytes) ?? bytes) : bytes] as const;
+    }),
+  );
   const slug = yield* archiveSync(() => inspectArchive(zipSync(Object.fromEntries(read))).slug);
   return { files: read, slug };
 });
@@ -366,6 +389,7 @@ class UnsafeEntry extends Schema.TaggedError<UnsafeEntry>()("UnsafeEntry", {
 export const writeTreeEffect = Effect.fn("Archive.writeTree")(function* (
   root: string,
   files: ReadonlyArray<readonly [string, Uint8Array]>,
+  executable: ReadonlySet<string> = new Set(),
 ): Effect.fn.Return<void, ArchiveOperationError> {
   const base = resolve(root);
   for (const [name, data] of files) {
@@ -373,7 +397,8 @@ export const writeTreeEffect = Effect.fn("Archive.writeTree")(function* (
     if (isAbsolute(name) || isUnsafeEntry(name) || target === base || !isPathInside(base, target))
       return yield* archiveFailure(new Error(sourceText("error.import.unsafeFile", { name })));
     yield* archiveCall(() => mkdir(dirname(target), { recursive: true })).pipe(Effect.uninterruptible);
-    yield* archiveCall(() => writeFile(target, data, { flag: "wx" })).pipe(Effect.uninterruptible);
+    const mode = executable.has(name) ? 0o777 : 0o666;
+    yield* archiveCall(() => writeFile(target, data, { flag: "wx", mode })).pipe(Effect.uninterruptible);
   }
 });
 

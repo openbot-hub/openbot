@@ -92,7 +92,7 @@ export function ReadFailedAlert(props: { message: string; onRetry?: (() => void)
   );
 }
 
-export function ActionFailedAlert(props: { title: string; message: string }) {
+function ActionFailedAlert(props: { title: string; message: string }) {
   const { sourceText } = useText();
   return (
     <Alert tone="danger" role="alert">
@@ -198,13 +198,13 @@ export function DangerZone(props: {
         <Item class="settings-modal-row">
           <ItemContent>
             <ItemTitle>{props.title}</ItemTitle>
-            <ItemDescription>{props.description}</ItemDescription>
+            <ItemDescription class="integration-danger-description">{props.description}</ItemDescription>
           </ItemContent>
           <ItemActions>
             <Button
               type="button"
               size="sm"
-              variant="destructive-ghost"
+              variant="destructive"
               loading={props.busy ?? false}
               onClick={() => (props.confirm ? setConfirming(true) : props.onAction())}
             >
@@ -266,7 +266,7 @@ export interface WizardProps {
   onSubmit?: () => void;
 }
 
-export function WizardContent(props: WizardProps & { heading: JSX.Element }) {
+function WizardContent(props: WizardProps & { heading: JSX.Element }) {
   return (
     <>
       <div class="integration-wizard-head">
