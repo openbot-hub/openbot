@@ -154,8 +154,9 @@ in both styles and in channels, so the user can read the explanation before the 
 rows for the Classic style and for channels.
 
 A note that Claude starts before it reads a message that joined the turn gets the id
-`<turn>:narration:before:<messages>:narration:<n>`. `<messages>` has the first 8 characters of the id of each message
-that Claude had not read, with a dot between them. The host knows this from the `command_lifecycle` events of Claude
+`<turn>:narration:before:<messages>:narration:<n>`. `<messages>` has the first 6 characters of the id of each message
+that Claude had not read, with a dot between them. It names at most 5 messages, because an id has at most 128
+characters, and ends with `more` when there are others. A note with `more` is not a reply to any message. The host knows this from the `command_lifecycle` events of Claude
 Code. Claude does not always read messages in the order of their arrival: a message from a person can go before a
 teammate message that waits. The Classic style shows the first note that Claude starts after it read a message that the
 user sent during a turn (`steerAnswerNoteIds`). The id keeps the start that the history import reads and the end that

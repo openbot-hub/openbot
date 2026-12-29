@@ -18,15 +18,19 @@ export function claudeEndedReplyItemId(turnId: string, index: number): string {
 
 const CLAUDE_NOTE_BEFORE_STEERS_ID = /:narration:before:([^:]+):narration:/u;
 
-const NAMED_UNREAD_STEERS = 4;
+const NAMED_UNREAD_STEERS = 5;
+
+const MORE_UNREAD_STEERS = "more";
 
 function shortSteerId(steerId: string): string {
-  return steerId.slice(0, 8);
+  return steerId.slice(0, 6);
 }
 
 export function claudeNoteBeforeSteersOwner(turnId: string, unreadSteerIds: readonly string[]): string {
   if (unreadSteerIds.length === 0) return turnId;
-  return `${turnId}:narration:before:${unreadSteerIds.slice(0, NAMED_UNREAD_STEERS).map(shortSteerId).join(".")}`;
+  const named = unreadSteerIds.slice(0, NAMED_UNREAD_STEERS).map(shortSteerId);
+  if (unreadSteerIds.length > named.length) named.push(MORE_UNREAD_STEERS);
+  return `${turnId}:narration:before:${named.join(".")}`;
 }
 
 export function isNarrationItemId(id: string | undefined, provider: AgentProviderRef | undefined): boolean {
@@ -144,6 +148,7 @@ export function steerAnswerNoteIds(entries: Iterable<TurnTimelineEntry>): Readon
     const answered = new Set<TurnTimelineInput>();
     for (const note of notes.sort(byTime)) {
       const unread = CLAUDE_NOTE_BEFORE_STEERS_ID.exec(note.id)?.[1]?.split(".") ?? [];
+      if (unread.includes(MORE_UNREAD_STEERS)) continue;
       const newlyRead = steers.filter(
         (steer) =>
           steer.createdAt <= note.createdAt && !answered.has(steer) && !unread.includes(shortSteerId(steer.id)),
