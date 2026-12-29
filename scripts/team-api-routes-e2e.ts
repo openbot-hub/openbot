@@ -1153,6 +1153,7 @@ import { createAgentDefaultsPreferenceStore } from "../src/main/agent-defaults-p
 import { createAgentDefaultsSettings } from "../src/main/agent-defaults-settings";
 import { createAgentFolders } from "../src/main/agent-folders";
 import { handleExternalMemoryTool } from "../src/backend/agent/external-memory";
+import type { McpToolCallResult } from "../src/backend/mcp-probe";
 import { createAgentHostSettings } from "../src/main/agent-host-settings";
 import { AgentImportService } from "../src/main/agent-import-service";
 import { createAgentInstructionsFiles } from "../src/main/agent-instructions-files";
@@ -10826,9 +10827,10 @@ try {
     });
     const runExternalTool = (
       configs: Array<typeof multiBankConfig>,
-      source: { app: "hindsight"; mcpServerId: string; bankId?: string },
+      source: { app: "hindsight" | "mem0"; mcpServerId: string; bankId?: string },
       tool: string,
       args: { text?: string; query?: string },
+      answer: McpToolCallResult = { content: [{ type: "text", text: "ok" }] },
     ) =>
       Effect.runPromise(
         handleExternalMemoryTool({
@@ -10844,11 +10846,11 @@ try {
           source,
           servers: {
             list: () => configs,
-            signIns: () => [],
+            signIns: () => (source.app === "mem0" ? [{ mcpServerId: source.mcpServerId, signedIn: true }] : []),
             redact: (value) => value,
             callTool: (_config, calledTool, calledArgs) => {
               externalToolCalls.push({ tool: calledTool, args: calledArgs });
-              return Effect.succeed({ result: { content: [{ type: "text", text: "ok" }] } });
+              return Effect.succeed({ result: answer });
             },
           },
           redact: (value) => value,
@@ -10886,6 +10888,56 @@ try {
         !isValidMemoryAppUrl("http://localhost:8888/mcp#frag") &&
         isValidMemoryAppUrl("http://localhost:8888/mcp"),
       [localRemember, singleRemember, disabledRecall, externalToolCalls],
+    );
+    const mem0Config = agentMemoryAppConfig("mem0", "agent-ada");
+    const askMemoryApp = async (app: "hindsight" | "mem0", tool: string, answer: McpToolCallResult) => {
+      const config = app === "mem0" ? mem0Config : multiBankConfig;
+      const args = tool === "remember" ? { text: "A fact" } : { query: "fact" };
+      const response = await runExternalTool([config], { app, mcpServerId: config.id }, tool, args, answer);
+      return { success: response.success, text: response.contentItems.map((item) => item.text).join("") };
+    };
+    const jsonAnswer = (value: unknown): McpToolCallResult => ({
+      content: [{ type: "text", text: JSON.stringify(value) }],
+    });
+    const planLimit = "Adding memories on the free plan needs your own LLM key";
+    const leakedKey = `sk-proj-${"a1B2".repeat(12)}`;
+    const refusedWrites = [
+      await askMemoryApp("mem0", "remember", jsonAnswer({ error: planLimit, status: null, payload: null })),
+      await askMemoryApp("mem0", "remember", {
+        content: [{ type: "text", text: "Request finished" }],
+        structuredContent: { error: planLimit },
+      }),
+      await askMemoryApp("mem0", "remember", { ...jsonAnswer({ detail: planLimit }), isError: true }),
+      await askMemoryApp("hindsight", "remember", jsonAnswer({ status: "error", message: planLimit })),
+      await askMemoryApp("hindsight", "remember", {
+        ...jsonAnswer({ status: "error", message: planLimit }),
+        structuredContent: { status: "error", message: planLimit },
+      }),
+    ];
+    const refusedWithKey = await askMemoryApp("mem0", "remember", jsonAnswer({ error: `Invalid key ${leakedKey}` }));
+    const acceptedWrites = [
+      await askMemoryApp("mem0", "remember", jsonAnswer({ status: "PENDING", event_id: "event-1", error: null })),
+      await askMemoryApp(
+        "mem0",
+        "remember",
+        jsonAnswer({ results: [{ memory: "status: error", error: "kept text" }] }),
+      ),
+      await askMemoryApp("mem0", "remember", { content: [{ type: "text", text: "Saved: the last error was a typo" }] }),
+      await askMemoryApp("hindsight", "remember", jsonAnswer({ status: "accepted", operation_id: "operation-1" })),
+    ];
+    const searchWithErrorField = await askMemoryApp("mem0", "search_memories", jsonAnswer({ error: "x", results: [] }));
+    check(
+      "a write that Mem0 or Hindsight refuses in its answer fails with the reason and no key, and an accepted write is saved",
+      refusedWrites.every(
+        ({ success, text }) =>
+          !success && text.includes("did not save") && text.includes(planLimit) && !text.includes("savedIn"),
+      ) &&
+        !refusedWithKey.success &&
+        refusedWithKey.text.includes("Invalid key") &&
+        !refusedWithKey.text.includes(leakedKey) &&
+        acceptedWrites.every(({ success, text }) => success && text.includes('"status":"saved"')) &&
+        searchWithErrorField.success,
+      [refusedWrites, refusedWithKey, acceptedWrites, searchWithErrorField],
     );
     const adminOff = await call("POST", AGENT_MEMORY_SOURCE_ROUTES.update, {
       token: adaToken,

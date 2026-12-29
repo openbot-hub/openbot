@@ -9,9 +9,9 @@ import {
 import { isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { redactSecrets } from "@openbot/logging";
-import { Effect, Result } from "effect";
+import { Effect, Option, Result, Schema } from "effect";
 import type { McpToolArguments } from "../mcp-probe";
-import { type DynamicToolCallParams, isRecord } from "../protocol";
+import { type DynamicToolCallParams, getString, isRecord } from "../protocol";
 import type { AgentMcpServers } from "./mcp-tools";
 import { searchMemoriesArguments } from "./memory-tool-inputs";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
@@ -53,6 +53,9 @@ const EXTERNAL_MEMORY_TOOLS: Readonly<
   },
 };
 
+const REFUSED_WRITE_STATUSES: ReadonlySet<string> = new Set(["error", "failed"]);
+const decodeJsonText = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
+
 const EXTERNAL_MEMORY_SUPPORTED_TOOLS: ReadonlySet<string> = new Set(["remember", "search_memories"]);
 
 type ExternalMemoryServers = Pick<AgentMcpServers, "list" | "signIns" | "redact" | "callTool">;
@@ -83,6 +86,19 @@ function answerText(answer: unknown): string {
   const content = isRecord(answer) && Array.isArray(answer.content) ? answer.content : [];
   const texts = content.flatMap((item) => (isRecord(item) && isString(item.text) ? [item.text] : []));
   return (texts.length > 0 ? texts.join("\n") : JSON.stringify(answer ?? null)).slice(0, EXTERNAL_MEMORY_RESULT_LIMIT);
+}
+
+function reportsRefusedWrite(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return Boolean(value.error) || REFUSED_WRITE_STATUSES.has(getString(value, "status")?.toLowerCase() ?? "");
+}
+
+function refusedWriteText(answer: unknown): string | undefined {
+  if (!isRecord(answer)) return undefined;
+  const content = Array.isArray(answer.content) ? answer.content : [];
+  const texts = content.map((item) => Option.getOrNull(decodeJsonText(getString(item, "text"))));
+  const refusal = [answer.structuredContent, ...texts].find(reportsRefusedWrite);
+  return refusal === undefined ? undefined : answerText(refusal);
 }
 
 function requestCall(request: ExternalMemoryRequest, serverUrl: string): ExternalMemoryCall | OpenBotToolResponse {
@@ -132,10 +148,12 @@ export const handleExternalMemoryTool = Effect.fn("ExternalMemory.handleTool")(f
     return openBotToolFailure(redact(redactSecrets(servers.redact(profileToolErrorMessage(outcome.failure.cause)))));
   const answer = outcome.success;
   if ("error" in answer) return openBotToolFailure(redact(redactSecrets(answer.error)));
-  const text = redact(redactSecrets(answerText(answer.result)));
+  const refusal = params.tool === "remember" ? refusedWriteText(answer.result) : undefined;
+  const text = redact(redactSecrets(refusal ?? answerText(answer.result)));
   const failed = isRecord(answer.result) && answer.result.isError === true;
-  if (failed) return openBotToolFailure(text);
-  return params.tool === "remember"
-    ? openBotToolResult({ status: "saved", savedIn: name, result: text })
-    : openBotToolResult({ source: name, results: text });
+  if (params.tool !== "remember")
+    return failed ? openBotToolFailure(text) : openBotToolResult({ source: name, results: text });
+  return failed || refusal !== undefined
+    ? openBotToolFailure(`${name} did not save this memory. Its answer: ${text}`)
+    : openBotToolResult({ status: "saved", savedIn: name, result: text });
 });
