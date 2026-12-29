@@ -61,9 +61,10 @@ and state which default you set aside. Do not argue by citing this file.
   2026-12-28. The replies of `search_memories` and `list_memories` mask the text and the site of each
   memory (`MemoryToolReferences`), not the finished JSON. An ID that contains a saved value stays hidden:
   the agent gets a temporary reference. The dates, revisions and flags that OpenBot makes stay readable.
-  Logs, exports and the other send paths do not change. Decided by the developer on 2026-12-29. The title and description of an agent in a `read_agent` result use the
-  `redactPostText` rule (`readAgentText`). The other fields of the result, logs, exports, diagnostics
-  and analytics keep the full mask. Decided by the developer on 2026-12-29.
+  Logs, exports and the other send paths do not change. Decided by the developer on 2026-12-29. The
+  title and description of an agent in a `read_agent` result use the `redactPostText` rule
+  (`readAgentText`). The other fields of the result, logs, exports, diagnostics and analytics keep the
+  full mask. Decided by the developer on 2026-12-29.
 - **Keep PolyForm Noncommercial 1.0.0.** Do not add incompatible dependencies or relicense files.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md#security-sensitive-changes) when a change touches the trust
