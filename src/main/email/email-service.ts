@@ -63,7 +63,7 @@ import {
   ownsEmailAddress,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { registerSecretValue } from "@openbot/logging";
+import { redactBeforeSend, redactPostText, registerSecretValue } from "@openbot/logging";
 import { Deferred, Effect, Exit, Fiber, Result, Scope, Semaphore } from "effect";
 import type { EmailAccountEntry, StoredEmailAccount } from "./email-account-store";
 import { canSignIn, EmailAccountStore } from "./email-account-store";
@@ -142,6 +142,7 @@ import type {
   EmailServiceOptions,
   EmailSignInFlow,
   EmailWorkflowSend,
+  EmailWorkflowSendResult,
 } from "./email-operations";
 import { AGENTS_SEND_WITHOUT_ASKING, EmailPreferenceStore, type EmailPreferences } from "./email-preferences";
 import { domainOf, microsoftPreset, OUTLOOK, presetForDomain, presetForHost } from "./email-presets";
@@ -291,6 +292,15 @@ function withoutDraft({ draft: _draft, ...message }: ReadMessage["message"]): Re
 
 function replySubject(subject: string): string {
   return hasReplyPrefix(subject) ? subject : `Re: ${subject}`;
+}
+
+interface MailText {
+  subject: string;
+  text: string;
+}
+
+function redactedMail({ subject, text }: MailText, redact: (value: string) => string): MailText {
+  return { subject: redact(subject), text: redact(text) };
 }
 
 function failed(error: EmailError): { ok: false; error: EmailErrorCode } {
@@ -2100,23 +2110,27 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const access = yield* requireAccess(input.accountId);
     const { reply } = input;
     const subject = reply ? replySubject(reply.subject) : input.subject;
+    const written = { subject: subject.slice(0, EMAIL_LIMITS.subject), text: input.text };
+    const sendable = redactedMail(written, (text) => redactBeforeSend(text, input.knownToRecipients));
+    const heldForSecret = !input.draft && (sendable.subject !== written.subject || sendable.text !== written.text);
+    const content = input.draft ? redactedMail(written, redactPostText) : sendable;
     const write = Effect.fn("EmailService.writeFromWorkflow")(function* (replyTo: EmailMessageRef | null) {
       const letter = {
         accountId: input.accountId,
         from: access.account.address,
         to: reply ? [reply.from] : input.to,
         cc: [],
-        subject: subject.slice(0, EMAIL_LIMITS.subject),
-        text: input.text,
+        ...content,
         replyTo,
       };
-      if (!input.draft) return yield* sendLetter(letter, reply ? "auto-replied" : "auto-generated");
+      if (!input.draft && !heldForSecret) return yield* sendLetter(letter, reply ? "auto-replied" : "auto-generated");
       const saved = yield* saveDraft({ ...letter, replaces: null });
       return saved.ok ? ({ ok: true } satisfies EmailSendResult) : saved;
     });
-    const written = yield* write(reply?.ref ?? null);
-    if (!reply || written.ok || written.error !== "missing") return written;
-    return yield* write(null);
+    const first = yield* write(reply?.ref ?? null);
+    const result = reply && !first.ok && first.error === "missing" ? yield* write(null) : first;
+    if (!heldForSecret) return result;
+    return { ok: false, heldForSecret: result.ok ? "draft-saved" : "draft-failed" } satisfies EmailWorkflowSendResult;
   });
 
   const existingAgents = (ids: readonly string[]): string[] => {

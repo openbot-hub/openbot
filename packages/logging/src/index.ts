@@ -44,6 +44,8 @@ const UNSERIALIZABLE = "[unserializable]";
 const MIN_REGISTERED_SECRET_LENGTH = 8;
 const MIN_SHORT_SECRET_LENGTH = 4;
 const SHORT_NUMBER = /^[0-9]{4,7}$/u;
+const ORDINARY_WORD_OR_NUMBER = /^(?:\p{Lu}?\p{Ll}+|\p{Lu}+|[\p{Lo}\p{M}]+|\p{N}+)$/u;
+const ORDINARY_WORD_MAX_LENGTH = 15;
 const NUMBER_LABEL = [
   String.raw`(?<!\p{Script=Latin})pin(?:s|codes?)?(?!\p{Script=Latin})`,
   String.raw`(?<!\p{L})пин(?:а|у|ом)?(?!\p{L})`,
@@ -225,7 +227,7 @@ function rebuildSavedValues(): void {
 function numberPattern(numbers: readonly string[]): RegExp | null {
   if (numbers.length === 0) return null;
   const edge = String.raw`[\p{Script=Latin}\p{N}]`;
-  return new RegExp(`(?<!${edge})(?:${numbers.join("|")})(?!${edge})`, "gu");
+  return new RegExp(`(?<!${edge})(?:${numbers.map(escaped).join("|")})(?!${edge})`, "gu");
 }
 
 function markLabeledNumbers(
@@ -281,8 +283,11 @@ function longestFirst(values: Iterable<string>): string[] {
 }
 
 function valuePattern(longestFirstValues: readonly string[]): RegExp | null {
-  const alternatives = longestFirstValues.map((value) => value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"));
-  return alternatives.length === 0 ? null : new RegExp(alternatives.join("|"), "gu");
+  return longestFirstValues.length === 0 ? null : new RegExp(longestFirstValues.map(escaped).join("|"), "gu");
+}
+
+function escaped(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
 export function longestSpacedValue(values: Iterable<string>): number {
@@ -350,6 +355,29 @@ export function redactPostText(value: string, valuesMaskedLater: readonly string
     : text;
   const masked = maskWholeRegisteredSecrets(marked);
   return marked === text ? masked : masked.replaceAll(LABELED_NUMBER, "[redacted]");
+}
+
+export function redactBeforeSend(value: string, knownToRecipients = ""): string {
+  return withSavedValues(valuesCheckedBeforeSend(knownToRecipients), () => redactPostText(value));
+}
+
+function valuesCheckedBeforeSend(knownToRecipients: string): SavedValues {
+  const maskedEverywhere = new Set(savedValues.values);
+  const secret = publishCheckValues.values.filter((value) => !holdsWholeValue(knownToRecipients, value));
+  const onlyWithLabel = secret.filter((value) => !maskedEverywhere.has(value) && looksOrdinary(value));
+  const labeled = new Set(onlyWithLabel);
+  const values = secret.filter((value) => !labeled.has(value));
+  const pattern = valuePattern(values);
+  return { pattern, tokenPattern: pattern, values, labeledNumbers: numberPattern(onlyWithLabel) };
+}
+
+function looksOrdinary(value: string): boolean {
+  if (value.length < MIN_REGISTERED_SECRET_LENGTH) return true;
+  return value.length <= ORDINARY_WORD_MAX_LENGTH && ORDINARY_WORD_OR_NUMBER.test(value);
+}
+
+function holdsWholeValue(text: string, value: string): boolean {
+  return text.includes(value) && wholeTokenMask([value], "")(text) !== text;
 }
 
 const POST_TOKEN_CHARACTER = /[\p{L}\p{N}._~+@%-]/u;

@@ -885,9 +885,35 @@ export const CHAT_VISUAL_STANDALONE_PARAMETER = "standalone";
 
 export const CHAT_VISUAL_STATIC_APPEARANCE_PARAMETER = "appearance";
 
+export const CHAT_BACKDROP_MOTION_MESSAGE = "openbot-backdrop-motion";
+
+export const CHAT_BACKDROP_PAUSE_PARAMETER = "backdrop";
+
+export const CHAT_BACKDROP_REST_FRAGMENT = "openbot-backdrop-rest";
+
+export const CHAT_BACKDROP_LIVE_FRAGMENT = "openbot-backdrop-live";
+
+export const CHAT_BACKDROP_STATIC_PAUSE_STYLE =
+  "<style>:root,:root::before,:root::after,:root *,:root *::before,:root *::after{animation-play-state:paused!important;transition:none!important}</style>";
+
+export const CHAT_BACKDROP_STATIC_REST_STYLE = `<style id="${CHAT_BACKDROP_REST_FRAGMENT}">:root:has(#${CHAT_BACKDROP_REST_FRAGMENT}:target),:root:has(#${CHAT_BACKDROP_REST_FRAGMENT}:target)::before,:root:has(#${CHAT_BACKDROP_REST_FRAGMENT}:target)::after,:root:has(#${CHAT_BACKDROP_REST_FRAGMENT}:target) *,:root:has(#${CHAT_BACKDROP_REST_FRAGMENT}:target) *::before,:root:has(#${CHAT_BACKDROP_REST_FRAGMENT}:target) *::after{animation-play-state:paused!important}</style>`;
+
+export const CHAT_BACKDROP_SCRIPTED_PAUSE_BRIDGE = `<style>:root[data-openbot-ambient-motion-paused],:root[data-openbot-ambient-motion-paused]::before,:root[data-openbot-ambient-motion-paused]::after,:root[data-openbot-ambient-motion-paused] *,:root[data-openbot-ambient-motion-paused] *::before,:root[data-openbot-ambient-motion-paused] *::after{animation-play-state:paused!important}</style><script>(()=>{const parentWindow=window.parent;let paused=false,nextId=1;const nativeRaf=window.requestAnimationFrame.bind(window),nativeCancel=window.cancelAnimationFrame.bind(window),queued=new Map(),active=new Map(),pausedAnims=new Set();const schedule=(id,cb)=>{const nativeId=nativeRaf((time)=>{active.delete(id);if(paused){queued.set(id,cb);return;}cb(time);});active.set(id,nativeId);};window.requestAnimationFrame=(cb)=>{if(typeof cb!=="function")return nativeRaf(cb);const id=nextId++;if(paused)queued.set(id,cb);else schedule(id,cb);return id;};window.cancelAnimationFrame=(id)=>{if(queued.delete(id))return;const nativeId=active.get(id);if(nativeId!==undefined){active.delete(id);nativeCancel(nativeId);}};const setPaused=(next)=>{if(paused===next)return;paused=next;document.documentElement.toggleAttribute("data-openbot-ambient-motion-paused",paused);if(paused){for(const anim of document.getAnimations()){if(anim.playState==="running"){anim.pause();pausedAnims.add(anim);}}}else{for(const anim of pausedAnims){if(anim.playState==="paused")anim.play();}pausedAnims.clear();const pending=[...queued.entries()];queued.clear();for(const [id,cb] of pending)schedule(id,cb);}};window.addEventListener("message",(event)=>{if(event.source!==parentWindow||!event.data||event.data.type!=="${CHAT_BACKDROP_MOTION_MESSAGE}")return;setPaused(event.data.paused===true);});})();</script>`;
+
 export function chatVisualStaticFrameUrl(src: string, appearance: ChatVisualAppearance): string {
   const base = src.split("#", 1)[0] ?? src;
   return `${base}${base.includes("?") ? "&" : "?"}${CHAT_VISUAL_STATIC_PARAMETER}=1&${CHAT_VISUAL_STATIC_APPEARANCE_PARAMETER}=${appearance}`;
+}
+
+export function chatBackdropFrameUrl(src: string, theme: ChatVisualTheme): string {
+  const base = src.split("#", 1)[0] ?? src;
+  const withBridge = `${base}${base.includes("?") ? "&" : "?"}${CHAT_BACKDROP_PAUSE_PARAMETER}=bridge`;
+  return chatVisualFrameUrl(withBridge, theme);
+}
+
+export function chatBackdropStaticFrameUrl(src: string, appearance: ChatVisualAppearance, still: boolean): string {
+  const url = chatVisualStaticFrameUrl(src, appearance);
+  return `${url}&${CHAT_BACKDROP_PAUSE_PARAMETER}=${still ? "still" : "rest"}`;
 }
 
 const RESOURCE_HINT =

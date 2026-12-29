@@ -1431,6 +1431,13 @@ export function createMarketplaceController(
     return state;
   }
 
+  async function saveServerEdit(config: McpServerConfig, serverId: string): Promise<McpServerConfig[]> {
+    const stored = config.id
+      ? (await calls().mcp.listMcpServers(serverId)).find((row) => row.id === config.id)
+      : undefined;
+    return calls().mcp.saveMcpServer({ config: { ...config, enabled: stored?.enabled ?? config.enabled } }, serverId);
+  }
+
   const mcpTools: McpServerTools = {
     servers,
     isCatalogServer,
@@ -1438,7 +1445,7 @@ export function createMarketplaceController(
     signInChecks: createMcpSignInChecks(() => props.pluginServerId, servers, signIns),
     save: async (config) => {
       const next = await changeMcpServers("mcp_server_saved", "mcp_server_save_failed", (serverId) =>
-        calls().mcp.saveMcpServer({ config }, serverId),
+        saveServerEdit(config, serverId),
       );
       const saved = next.find((row) => (config.id ? row.id === config.id : row.name === config.name));
       if (!saved) throw new Error(t("mcp.panel.saveFailed"));
@@ -1933,9 +1940,7 @@ export function createMarketplaceController(
       return false;
     }
     mark(key, true);
-    const saved = await run(() =>
-      writeServers(serverId, () => calls().mcp.saveMcpServer({ config: { ...row, name: savedName } }, serverId)),
-    );
+    const saved = await run(() => writeServers(serverId, () => saveServerEdit({ ...row, name: savedName }, serverId)));
     mark(key, false);
     return Boolean(saved);
   }

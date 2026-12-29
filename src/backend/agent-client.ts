@@ -9,6 +9,7 @@ import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import type { Effect } from "effect";
 import { hasZeroRealtimeLimit } from "./agent/realtime-limit";
+import type { CodexLeftOutTools } from "./codex-mcp-tools";
 import type { McpToolArguments } from "./mcp-probe";
 import type { RelayedMcpToolOutcome } from "./mcp-stdio-relay";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder, RpcError } from "./protocol";
@@ -190,6 +191,7 @@ export interface AgentClient {
   releaseExtraIdleThreads?(): Effect.Effect<void, ProviderClientOperationError>;
   reloadMcpServers?(): Effect.Effect<void>;
   threadMcpTools?(externalThreadId: string, serverKey: string): Effect.Effect<ThreadMcpTools>;
+  leftOutMcpTools?(externalThreadId: string, serverKey: string): Effect.Effect<CodexLeftOutTools | null>;
   releaseFolderProcesses?(folder: string): Effect.Effect<boolean | null>;
   startsWorkspaceSandbox?(): Effect.Effect<boolean>;
   releaseQuietBackgroundThreads?(options?: QuietBackgroundRelease): Effect.Effect<void, ProviderClientOperationError>;

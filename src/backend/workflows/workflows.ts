@@ -361,7 +361,7 @@ type WorkflowToolAnswer =
   | { kind: "saved" }
   | { kind: "problems"; text: string };
 
-export type WorkflowEmailFailure = MessagingPostFailure | "email-off";
+export type WorkflowEmailFailure = MessagingPostFailure | "email-off" | "secret-in-drafts" | "secret-no-draft";
 
 export type WorkflowEmailResult = { posted: true } | { failure: WorkflowEmailFailure };
 
@@ -3335,6 +3335,10 @@ function emailOutputError(reason: WorkflowEmailFailure): string {
   switch (reason) {
     case "email-off":
       return sourceText("error.workflow.emailDisabled");
+    case "secret-in-drafts":
+      return sourceText("error.workflow.emailSecretDraft");
+    case "secret-no-draft":
+      return sourceText("error.workflow.emailSecretNoDraft");
     case "gone":
       return sourceText("error.workflow.emailMailboxGone");
     case "not-running":

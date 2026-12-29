@@ -153,6 +153,7 @@ let atLimit = false;
 
 const options: AutomationServerOptions = {
   root,
+  serverName: () => null,
   listAgents: () => agents,
   renderAvatar: async (agent, { size, state, frames }) => {
     avatarRenders.push({ agentId: agent.id, size, state, frames });
@@ -356,7 +357,11 @@ function cliBinary(args: string[], directory = root): Promise<{ code: number; st
 }
 
 function cli(args: string[], input = "", directory = root): Promise<Execution> {
-  const env = { ...process.env, OPENBOT_AUTOMATION_DIR: directory };
+  return cliIn({ OPENBOT_AUTOMATION_DIR: directory }, args, input);
+}
+
+function cliIn(environment: Record<string, string>, args: string[], input = ""): Promise<Execution> {
+  const env = { ...process.env, ...environment };
   return new Promise((resolve, reject) => {
     const child = execFile(
       "node",
@@ -405,6 +410,104 @@ async function interruptedReply(): Promise<void> {
   } finally {
     partial.closeAllConnections();
     partial.close();
+  }
+}
+
+async function serversOnThisComputer(): Promise<void> {
+  const home = mkdtempSync(join(root, "home-"));
+  const settings = process.platform === "darwin" ? join(home, "Library", "Application Support") : home;
+  const data = join(settings, "OpenBot");
+  const folder = (id: string) => join(data, "local-servers", id, "automation");
+  const environment = { OPENBOT_AUTOMATION_DIR: "", HOME: home, XDG_CONFIG_HOME: home, APPDATA: home };
+  const run = (...args: string[]) => cliIn(environment, args);
+  const ada = "agent-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const sent: string[] = [];
+  let reads = 0;
+  let restartedAdded: Promise<void> | null = null;
+  const studioOptions: AutomationServerOptions = {
+    ...options,
+    root: folder("11111111-1111-4111-8111-111111111111"),
+    serverName: () => "Studio ż",
+    listAgents: () => [
+      { ...agents[0], id: "agent-dee", name: "Dee" },
+      { ...agents[0], id: ada, name: "Ada" },
+    ],
+    sendMessage: (input) => {
+      sent.push(input.agentId);
+      return options.sendMessage(input);
+    },
+    delivery: (id) => {
+      reads++;
+      if (reads === 2) {
+        const old = studio;
+        studio = new AutomationServer(studioOptions);
+        restartedAdded = Effect.runPromise(Effect.andThen(old.stop(), studio.sync()));
+      }
+      return options.delivery(id);
+    },
+  };
+  let studio = new AutomationServer(studioOptions);
+  const first = new AutomationServer({ ...options, root: join(data, "automation"), serverName: () => "First" });
+  const add = (name: string, passed: boolean, result: Execution) =>
+    checks.push({ name, passed, detail: { code: result.code } });
+  try {
+    const none = await run("list");
+    add("With no server, the error names both folders", none.code === 5 && none.stderr.includes("local-servers"), none);
+    await Effect.runPromise(studio.sync());
+    const only = await run("list");
+    add(
+      "Find the agents of an added server with no variable set",
+      only.code === 0 && only.stdout === `agent-dee\tDee\tStudio ż\n${ada}\tAda\tStudio ż\n`,
+      only,
+    );
+    await Effect.runPromise(first.sync());
+    const dead = folder("22222222-2222-4222-8222-222222222222");
+    mkdirSync(dead, { recursive: true });
+    writeFileSync(join(dead, "url"), "http://127.0.0.1:9");
+    writeFileSync(join(dead, "token"), "old");
+    const both = await run("list", "--json");
+    const listed = parsed(both).agents.map((agent: { id: string; server?: string }) => [agent.id, agent.server]);
+    add(
+      "List all servers, and warn about one that does not answer",
+      both.code === 0 &&
+        both.stderr.includes("Some agents can be missing. OpenBot does not answer") &&
+        isDeepStrictEqual(listed, [
+          ["agent-ada", undefined],
+          ["agent-cy", undefined],
+          ["agent-dee", "Studio ż"],
+          [ada, "Studio ż"],
+        ]),
+      both,
+    );
+    const byName = await run("run", "Ada", "hello");
+    add("A name of the first server stays on the first server", byName.code === 0 && sent.length === 0, byName);
+    const byId = await run("run", ada, "hello");
+    add("An ID reaches the added server", byId.code === 0 && isDeepStrictEqual(sent, [ada]), byId);
+    const unsure = await run("run", "Dee", "hello");
+    add(
+      "A name on an added server needs the ID while another server does not answer",
+      unsure.code === 5 && sent.length === 1 && unsure.stderr.includes("Use the agent ID."),
+      unsure,
+    );
+    rmSync(dead, { recursive: true });
+    const waited = await run("run", "Dee", "hello", "--json", "--wait");
+    await restartedAdded;
+    add(
+      "A wait continues on the same added server after it restarts",
+      waited.code === 0 && restartedAdded !== null && parsed(waited).status === "completed" && sent[1] === "agent-dee",
+      waited,
+    );
+    await Effect.runPromise(first.stop());
+    writeFileSync(join(data, "automation", "url"), "http://127.0.0.1:9");
+    writeFileSync(join(data, "automation", "token"), "old");
+    const silent = await run("run", "Ada", "hello");
+    add(
+      "A name does not move to an added server when the first server does not answer",
+      silent.code === 5 && sent.length === 2 && silent.stderr.includes("does not answer"),
+      silent,
+    );
+  } finally {
+    await Effect.runPromise(Effect.andThen(first.stop(), studio.stop()));
   }
 }
 
@@ -1411,6 +1514,7 @@ try {
   busy = false;
   await Effect.runPromise(server.stop());
   await cliError("Report a stopped server", ["list"], 5, "OpenBot is not running");
+  await serversOnThisComputer();
   await check("a wrong command line exits 2 also when the app is stopped", ["agent", "foo", "Ada"], 2, (run) =>
     run.stderr.includes("Usage:"),
   );

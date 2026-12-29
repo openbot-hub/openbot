@@ -28,6 +28,7 @@ import { withLowMemoryExit } from "./agent-process-scope";
 import { cliSpawnTarget, codexReportsThreadMcpTools } from "./cli";
 import { CodexCommandWaits } from "./codex-command-waits";
 import { listedFixedEffort, noteListedEffort, sentEffort, withoutEffort } from "./codex-fixed-efforts";
+import { codexLeftOutTools } from "./codex-mcp-tools";
 import { windowsCommandNoProxy, withLocalAddressesDirect } from "./codex-proxy-bypass";
 import { codexRefusedFolders, type SandboxFolders, sandboxFolderNames } from "./codex-sandbox-log";
 import { sessionWaitTargets } from "./codex-session-waits";
@@ -121,7 +122,14 @@ const decodeThreadMcpServers = Schema.decodeUnknownSync(
       Schema.Struct({
         name: Schema.String,
         runtimeStatus: Schema.optional(Schema.NullOr(Schema.String)),
-        tools: Schema.Record(Schema.String, Schema.Struct({ name: Schema.String })),
+        tools: Schema.Record(
+          Schema.String,
+          Schema.Struct({
+            name: Schema.String,
+            inputSchema: Schema.optional(Schema.Unknown),
+            _meta: Schema.optional(Schema.Unknown),
+          }),
+        ),
         toolsError: Schema.optional(Schema.NullOr(Schema.String)),
       }),
     ),
@@ -150,6 +158,13 @@ const ROUTINE_MCP_RETRY_MS = { first: 1_000, max: 8_000 } as const;
 const OUTPUT_ITEM_TYPES: ReadonlySet<unknown> = new Set(["agentMessage", "reasoning", "userMessage", "plan"]);
 
 const logger = createOpenBotLogger("codex-app-server");
+
+function isConnectedMcpServer(server: {
+  runtimeStatus?: string | null | undefined;
+  toolsError?: string | null | undefined;
+}): boolean {
+  return !server.toolsError && (!server.runtimeStatus || server.runtimeStatus === "connected");
+}
 
 type McpStartup = "starting" | "ready" | "failed" | "sign-in";
 
@@ -681,6 +696,32 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     if (this.cliVersion !== undefined && !codexReportsThreadMcpTools(this.cliVersion)) return "unreadable";
     if (this.#mcpStartups.get(threadId)?.get(serverKey) === "starting")
       return this.#failedMcpServers.get(threadId)?.has(serverKey) ? "retrying" : "starting";
+    const server = yield* this.#threadMcpServer(threadId, serverKey);
+    if (server === "unanswered") return "pending";
+    if (!server) return [];
+    if (server.runtimeStatus === "disabled") return "off";
+    if (server.runtimeStatus === "starting" || server.runtimeStatus === "notStarted") return "starting";
+    const tools = Object.values(server.tools).map((tool) => tool.name);
+    if (isConnectedMcpServer(server)) return tools;
+    return tools.length > 0 ? "pending" : "failed";
+  }).bind(this);
+
+  readonly leftOutMcpTools = Effect.fn("CodexAppServer.leftOutMcpTools")(function* (
+    this: CodexAppServerClient,
+    threadId: string,
+    serverKey: string,
+  ) {
+    if (!this.running || (this.cliVersion !== undefined && !codexReportsThreadMcpTools(this.cliVersion))) return null;
+    const server = yield* this.#threadMcpServer(threadId, serverKey);
+    if (server === "unanswered" || !server || !isConnectedMcpServer(server)) return null;
+    return codexLeftOutTools(Object.values(server.tools).sort((left, right) => left.name.localeCompare(right.name)));
+  }).bind(this);
+
+  readonly #threadMcpServer = Effect.fn("CodexAppServer.threadMcpServer")(function* (
+    this: CodexAppServerClient,
+    threadId: string,
+    serverKey: string,
+  ) {
     const listed = yield* Effect.result(
       this.#send(
         "mcpServerStatus/list",
@@ -694,17 +735,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       logger.warn("Codex did not give the MCP tools of a chat.", {
         message: cause instanceof Error ? cause.message : String(cause),
       });
-      return "pending";
+      return "unanswered" as const;
     }
-    const server = listed.success.data.find((row) => row.name === serverKey);
-    if (!server) return [];
-    if (server.runtimeStatus === "disabled") return "off";
-    if (server.runtimeStatus === "starting" || server.runtimeStatus === "notStarted") return "starting";
-    const tools = Object.values(server.tools).map((tool) => tool.name);
-    const connected = !server.toolsError && (!server.runtimeStatus || server.runtimeStatus === "connected");
-    if (connected) return tools;
-    return tools.length > 0 ? "pending" : "failed";
-  }).bind(this);
+    return listed.success.data.find((row) => row.name === serverKey);
+  });
 
   #observeMcpStartupStatus(method: string, params: unknown): void {
     if (method !== "mcpServer/startupStatus/updated" || !isRecord(params)) return;

@@ -101,6 +101,8 @@ export const messages = {
     'O {provider} recusou compactar este chat. O chat não mudou. As mensagens em espera vão agora para o agente. Selecione "Compactar agora" para tentar de novo ou inicie um novo chat.',
   "error.backend.contextCompactionRefusedStopped":
     'O {provider} recusou compactar este chat. Duas compactações seguidas deste chat falharam, então o OpenBot para de compactá-lo automaticamente. Selecione "Compactar agora" para tentar de novo ou inicie um novo chat.',
+  "error.backend.contextCompactionCancelled":
+    "Uma extensão do Pi cancelou esta compactação, então o chat não mudou. A extensão pode reduzir o chat sozinha. Para que o OpenBot possa compactá-lo, mude as configurações da extensão ou desative-a.",
   "error.backend.contextCompactionTimedOut":
     "A compactação deste chat demorou demais, então o OpenBot a interrompeu. O chat não mudou. As mensagens em espera vão agora para o agente.",
   "error.backend.providerModelAtCapacity":
