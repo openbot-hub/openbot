@@ -34,6 +34,7 @@ import { forceActivateX11Window } from "./linux-x11-activation";
 import { invalidateX11InputShape, setX11InputShape } from "./linux-x11-input-shape";
 import type { MacNotchReadFailed } from "./mac-notch-geometry";
 import { keepPanelStationary } from "./mac-panel-activation";
+import { OverlayWindowBoundsGuard } from "./overlay-window-bounds";
 import { letPointerThrough, type PointerForwardingGate } from "./pointer-forwarding-gate";
 import { sendToRenderer } from "./renderer-ipc";
 import type { WindowsTopmostKeeper } from "./windows-topmost-keeper";
@@ -51,11 +52,6 @@ const DYNAMIC_ISLAND_SNAP_DISTANCE = 18;
 const DYNAMIC_ISLAND_SNAP_ARM_DISTANCE = 32;
 const DYNAMIC_ISLAND_COLLAPSE_SETTLE_MS = 700;
 const NOTHING_DRAWN_X11_SHAPE: Rectangle[] = [{ x: 0, y: 0, width: 1, height: 1 }];
-const BOUNDS_TOLERANCE_DIP = 2;
-const MOVE_LOOP_WINDOW_MS = 1_000;
-const MOVE_LOOP_MAX_CORRECTIONS = 3;
-const MOVE_LOOP_BACKOFF_INITIAL_MS = 2_000;
-const MOVE_LOOP_BACKOFF_MAX_MS = 30_000;
 
 const MACBOOK_NOTCH_REFERENCE = {
   displayWidth: 1512,
@@ -114,16 +110,6 @@ interface DynamicIslandDragState {
   committing: boolean;
 }
 
-interface WindowBoundsGuard {
-  placing: boolean;
-  lastRequested: Rectangle | null;
-  lastMovePosition: { x: number; y: number } | null;
-  moveCorrections: number;
-  moveCorrectionWindowStart: number;
-  moveBackoffUntil: number;
-  moveBackoffMs: number;
-}
-
 export class DynamicIslandWindowController {
   readonly #options: DynamicIslandWindowControllerOptions;
   #preference: DynamicIslandPreference;
@@ -139,7 +125,8 @@ export class DynamicIslandWindowController {
   readonly #appliedShapes = new WeakMap<BrowserWindow, string>();
   readonly #shapeTimers = new Map<number, ReturnType<typeof setTimeout>>();
   readonly #inputShapeTimers = new Map<number, ReturnType<typeof setTimeout>>();
-  readonly #boundsGuards = new WeakMap<BrowserWindow, WindowBoundsGuard>();
+  readonly #boundsGuards = new WeakMap<BrowserWindow, OverlayWindowBoundsGuard>();
+  readonly #lastMovePositions = new WeakMap<BrowserWindow, { x: number; y: number }>();
   readonly #keyboardReturn = new Map<number, BrowserWindow | null>();
   readonly #preferenceMutation = Semaphore.makeUnsafe(1);
   readonly #windowReconciliation = Semaphore.makeUnsafe(1);
@@ -446,48 +433,19 @@ export class DynamicIslandWindowController {
     this.#applyShape(displayId, window);
   }
 
-  #boundsGuard(window: BrowserWindow): WindowBoundsGuard {
+  #boundsGuard(window: BrowserWindow, initialBounds?: Rectangle): OverlayWindowBoundsGuard {
     let guard = this.#boundsGuards.get(window);
     if (!guard) {
-      guard = {
-        placing: false,
-        lastRequested: null,
-        lastMovePosition: null,
-        moveCorrections: 0,
-        moveCorrectionWindowStart: 0,
-        moveBackoffUntil: 0,
-        moveBackoffMs: MOVE_LOOP_BACKOFF_INITIAL_MS,
-      };
+      guard = new OverlayWindowBoundsGuard(initialBounds);
       this.#boundsGuards.set(window, guard);
     }
     return guard;
   }
 
   #placeWindow(window: BrowserWindow, bounds: Rectangle): boolean {
-    const guard = this.#boundsGuard(window);
-    const current = window.getBounds();
-    if (sameBounds(current, bounds)) return false;
-    if (
-      guard.lastRequested !== null &&
-      sameBounds(guard.lastRequested, bounds) &&
-      boundsWithinTolerance(current, bounds, BOUNDS_TOLERANCE_DIP)
-    ) {
-      return false;
-    }
-    if (guard.lastRequested === null || !sameBounds(guard.lastRequested, bounds)) {
-      guard.moveCorrections = 0;
-      guard.moveBackoffUntil = 0;
-      guard.moveBackoffMs = MOVE_LOOP_BACKOFF_INITIAL_MS;
-    }
-    guard.lastRequested = { ...bounds };
-    guard.placing = true;
-    try {
-      window.setBounds(bounds, false);
-    } finally {
-      guard.placing = false;
-    }
-    if (this.#options.windowKind === "x11") invalidateX11InputShape(window);
-    return true;
+    return this.#boundsGuard(window).place(window, bounds, () => {
+      if (this.#options.windowKind === "x11") invalidateX11InputShape(window);
+    });
   }
 
   #applyShapeNow(displayId: number, window: BrowserWindow): void {
@@ -728,6 +686,7 @@ export class DynamicIslandWindowController {
       this.#keyboardReturn.delete(displayId);
       this.#cancelCollapse(displayId);
       this.#clearShapeTimers(displayId);
+      this.#boundsGuards.get(window)?.clearRetry();
       if (this.#drag?.displayId === displayId) this.#drag = null;
       if (!window.isDestroyed()) window.destroy();
     }
@@ -789,8 +748,7 @@ export class DynamicIslandWindowController {
   #openDisplayWindow(display: Display, placement: DynamicIslandPlacement): Effect.Effect<void, DynamicIslandFailed> {
     const initialBounds = this.#windowBounds(placement, false);
     const window = this.#options.createWindow(initialBounds);
-    const guard = this.#boundsGuard(window);
-    guard.lastRequested = { ...initialBounds };
+    const guard = this.#boundsGuard(window, initialBounds);
     this.#windows.set(display.id, window);
     window.setHasShadow(false);
     window.setAlwaysOnTop(true, this.#options.windowKind === "panel" ? "status" : "normal");
@@ -815,8 +773,9 @@ export class DynamicIslandWindowController {
       window.on("move", () => {
         if (this.#windows.get(display.id) !== window || window.isDestroyed()) return;
         const { x, y } = window.getBounds();
-        if (guard.lastMovePosition?.x === x && guard.lastMovePosition.y === y) return;
-        guard.lastMovePosition = { x, y };
+        const previous = this.#lastMovePositions.get(window);
+        if (previous?.x === x && previous.y === y) return;
+        this.#lastMovePositions.set(window, { x, y });
         restoreInputShape();
       });
       window.on("resize", restoreInputShape);
@@ -842,6 +801,7 @@ export class DynamicIslandWindowController {
     });
     window.on("hide", () => {
       if (this.#windows.get(display.id) !== window || window.isDestroyed()) return;
+      guard.clearRetry();
       this.#clearShapeTimers(display.id);
       this.#appliedShapes.delete(window);
       if (this.#options.windowKind === "x11") invalidateX11InputShape(window);
@@ -857,43 +817,24 @@ export class DynamicIslandWindowController {
       this.#options.showContextMenu?.(window, display.id);
     });
     window.on("move", () => {
-      if (this.#windows.get(display.id) !== window || window.isDestroyed() || guard.placing) return;
-      const current = this.#options.getDisplays().find((candidate) => candidate.id === display.id);
-      if (!current) return;
-      const interactive =
-        this.#interactiveDisplays.has(display.id) ||
-        this.#collapseTimers.has(display.id) ||
-        (this.#drag?.displayId === display.id && !this.#drag.committing);
-      const expected = this.#windowBounds(this.#placement(current), interactive);
-      const actual = window.getBounds();
-      if (positionWithinTolerance(actual, expected, BOUNDS_TOLERANCE_DIP)) return;
-      const now = Date.now();
-      const sameTarget = guard.lastRequested !== null && sameBounds(guard.lastRequested, expected);
-      if (sameTarget && now < guard.moveBackoffUntil) return;
-      if (!sameTarget || now - guard.moveCorrectionWindowStart > MOVE_LOOP_WINDOW_MS) {
-        guard.moveCorrectionWindowStart = now;
-        guard.moveCorrections = 0;
-        if (!sameTarget) {
-          guard.moveBackoffUntil = 0;
-          guard.moveBackoffMs = MOVE_LOOP_BACKOFF_INITIAL_MS;
-        }
-      }
-      if (guard.moveCorrections >= MOVE_LOOP_MAX_CORRECTIONS) {
-        guard.moveBackoffUntil = now + guard.moveBackoffMs;
-        guard.moveBackoffMs = Math.min(MOVE_LOOP_BACKOFF_MAX_MS, guard.moveBackoffMs * 2);
-        return;
-      }
-      guard.moveCorrections += 1;
-      guard.lastRequested = { ...expected };
-      guard.placing = true;
-      try {
-        window.setBounds(expected, false);
-      } finally {
-        guard.placing = false;
-      }
-      if (this.#options.windowKind === "x11") invalidateX11InputShape(window);
+      const expectedBounds = () => {
+        if (this.#windows.get(display.id) !== window || window.isDestroyed()) return null;
+        const current = this.#options.getDisplays().find((candidate) => candidate.id === display.id);
+        if (!current) return null;
+        const interactive =
+          this.#interactiveDisplays.has(display.id) ||
+          this.#collapseTimers.has(display.id) ||
+          (this.#drag?.displayId === display.id && !this.#drag.committing);
+        return this.#windowBounds(this.#placement(current), interactive);
+      };
+      const expected = expectedBounds();
+      if (!expected) return;
+      guard.correctMove(window, expected, expectedBounds, () => {
+        if (this.#options.windowKind === "x11") invalidateX11InputShape(window);
+      });
     });
     window.on("closed", () => {
+      guard.clearRetry();
       if (this.#windows.get(display.id) === window) {
         this.#windows.delete(display.id);
         this.#interactiveDisplays.delete(display.id);
@@ -912,6 +853,7 @@ export class DynamicIslandWindowController {
     }).pipe(
       Effect.tapError(() =>
         Effect.sync(() => {
+          guard.clearRetry();
           if (this.#windows.get(display.id) === window) {
             this.#windows.delete(display.id);
             this.#clearShapeTimers(display.id);
@@ -955,6 +897,7 @@ export class DynamicIslandWindowController {
     this.#keyboardReturn.clear();
     this.#drag = null;
     for (const window of windows) {
+      this.#boundsGuards.get(window)?.clearRetry();
       if (!window.isDestroyed()) window.destroy();
     }
   }
@@ -1120,22 +1063,6 @@ function criticalActionKey(action: CriticalAction): string {
         ? action.turnId
         : String(action.requestId);
   return [action.type, action.serverId, action.agentId, id].join("\u0000");
-}
-
-function sameBounds(a: Rectangle, b: Rectangle): boolean {
-  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
-}
-
-function positionWithinTolerance(a: Rectangle, b: Rectangle, tolerance: number): boolean {
-  return Math.abs(a.x - b.x) <= tolerance && Math.abs(a.y - b.y) <= tolerance;
-}
-
-function boundsWithinTolerance(a: Rectangle, b: Rectangle, tolerance: number): boolean {
-  return (
-    positionWithinTolerance(a, b, tolerance) &&
-    Math.abs(a.width - b.width) <= tolerance &&
-    Math.abs(a.height - b.height) <= tolerance
-  );
 }
 
 function shapeKey(rects: readonly Rectangle[]): string {

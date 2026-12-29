@@ -27,6 +27,7 @@ import { showOverlaysOnAllKwinDesktops } from "./linux-kwin-overlay";
 import { forceActivateX11Window } from "./linux-x11-activation";
 import { invalidateX11InputShape, setX11InputShape } from "./linux-x11-input-shape";
 import { keepPanelStationary } from "./mac-panel-activation";
+import { OverlayWindowBoundsGuard } from "./overlay-window-bounds";
 import { letPointerThrough, type PointerForwardingGate } from "./pointer-forwarding-gate";
 import { sendToRenderer } from "./renderer-ipc";
 import type { WindowsTopmostKeeper } from "./windows-topmost-keeper";
@@ -37,11 +38,6 @@ const AGENT_DOCK_WINDOW_SIZE = { width: 502, height: 640 } as const;
 
 const DOCK_REOPEN_MAX = 3;
 const DOCK_REOPEN_WINDOW_MS = 60_000;
-const BOUNDS_TOLERANCE_DIP = 2;
-const MOVE_LOOP_WINDOW_MS = 1_000;
-const MOVE_LOOP_MAX_CORRECTIONS = 3;
-const MOVE_LOOP_BACKOFF_INITIAL_MS = 2_000;
-const MOVE_LOOP_BACKOFF_MAX_MS = 30_000;
 
 export type AgentDockSendAction = Extract<AgentDockAction, { type: "send" | "start-thread" }>;
 
@@ -81,13 +77,8 @@ interface DockWindow {
   shapeTimer?: ReturnType<typeof setTimeout> | undefined;
   pendingShape?: { rects: Rectangle[]; scaleFactor: number | undefined } | undefined;
   inputShapeTimer?: ReturnType<typeof setTimeout> | undefined;
-  placingBounds: boolean;
-  lastRequestedBounds: Rectangle | null;
+  boundsGuard: OverlayWindowBoundsGuard;
   lastMovePosition: { x: number; y: number } | null;
-  moveCorrections: number;
-  moveCorrectionWindowStart: number;
-  moveBackoffUntil: number;
-  moveBackoffMs: number;
 }
 
 type DisplayChoice = Extract<AgentDockDisplay, { kind: "display" }>;
@@ -298,29 +289,9 @@ export class AgentDockWindowController {
   }
 
   #setWindowBounds(entry: DockWindow, bounds: Rectangle): boolean {
-    const current = entry.window.getBounds();
-    if (sameBounds(current, bounds)) return false;
-    if (
-      entry.lastRequestedBounds !== null &&
-      sameBounds(entry.lastRequestedBounds, bounds) &&
-      boundsWithinTolerance(current, bounds, BOUNDS_TOLERANCE_DIP)
-    ) {
-      return false;
-    }
-    if (entry.lastRequestedBounds === null || !sameBounds(entry.lastRequestedBounds, bounds)) {
-      entry.moveCorrections = 0;
-      entry.moveBackoffUntil = 0;
-      entry.moveBackoffMs = MOVE_LOOP_BACKOFF_INITIAL_MS;
-    }
-    entry.lastRequestedBounds = { ...bounds };
-    entry.placingBounds = true;
-    try {
-      entry.window.setBounds(bounds, false);
-    } finally {
-      entry.placingBounds = false;
-    }
-    if (this.#options.windowKind === "x11") invalidateX11InputShape(entry.window);
-    return true;
+    return entry.boundsGuard.place(entry.window, bounds, () => {
+      if (this.#options.windowKind === "x11") invalidateX11InputShape(entry.window);
+    });
   }
 
   #keepShapeOnScreen(entry: DockWindow, from: Rectangle, to: Rectangle): void {
@@ -356,6 +327,7 @@ export class AgentDockWindowController {
   }
 
   #clearShapeTimers(entry: DockWindow): void {
+    entry.boundsGuard.clearRetry();
     if (entry.shapeTimer !== undefined) clearTimeout(entry.shapeTimer);
     entry.shapeTimer = undefined;
     entry.pendingShape = undefined;
@@ -630,13 +602,8 @@ export class AgentDockWindowController {
           window,
           rendererId: window.webContents.id,
           displayId: display.id,
-          placingBounds: false,
-          lastRequestedBounds: { ...initialBounds },
+          boundsGuard: new OverlayWindowBoundsGuard(initialBounds),
           lastMovePosition: null,
-          moveCorrections: 0,
-          moveCorrectionWindowStart: 0,
-          moveBackoffUntil: 0,
-          moveBackoffMs: MOVE_LOOP_BACKOFF_INITIAL_MS,
         };
         this.#windows.push(entry);
         const owned = () => this.#windows.includes(entry) && !window.isDestroyed();
@@ -698,37 +665,17 @@ export class AgentDockWindowController {
           this.#show(window);
         });
         window.on("move", () => {
-          if (!owned() || entry.placingBounds) return;
-          const display = this.#displayOf(entry);
-          if (!display) return;
-          const expected = this.#placedBounds(entry, display);
-          const current = window.getBounds();
-          if (positionWithinTolerance(current, expected, BOUNDS_TOLERANCE_DIP)) return;
-          const now = Date.now();
-          const sameTarget = entry.lastRequestedBounds !== null && sameBounds(entry.lastRequestedBounds, expected);
-          if (sameTarget && now < entry.moveBackoffUntil) return;
-          if (!sameTarget || now - entry.moveCorrectionWindowStart > MOVE_LOOP_WINDOW_MS) {
-            entry.moveCorrectionWindowStart = now;
-            entry.moveCorrections = 0;
-            if (!sameTarget) {
-              entry.moveBackoffUntil = 0;
-              entry.moveBackoffMs = MOVE_LOOP_BACKOFF_INITIAL_MS;
-            }
-          }
-          if (entry.moveCorrections >= MOVE_LOOP_MAX_CORRECTIONS) {
-            entry.moveBackoffUntil = now + entry.moveBackoffMs;
-            entry.moveBackoffMs = Math.min(MOVE_LOOP_BACKOFF_MAX_MS, entry.moveBackoffMs * 2);
-            return;
-          }
-          entry.moveCorrections += 1;
-          entry.lastRequestedBounds = { ...expected };
-          entry.placingBounds = true;
-          try {
-            window.setBounds(expected, false);
-          } finally {
-            entry.placingBounds = false;
-          }
-          if (this.#options.windowKind === "x11") invalidateX11InputShape(window);
+          if (!owned()) return;
+          const expectedBounds = () => {
+            if (!owned()) return null;
+            const currentDisplay = this.#displayOf(entry);
+            return currentDisplay ? this.#placedBounds(entry, currentDisplay) : null;
+          };
+          const expected = expectedBounds();
+          if (!expected) return;
+          entry.boundsGuard.correctMove(window, expected, expectedBounds, () => {
+            if (this.#options.windowKind === "x11") invalidateX11InputShape(window);
+          });
         });
         window.on("closed", () => {
           this.#forget(window);
@@ -827,22 +774,6 @@ function fittedAgentDockBounds(full: Rectangle, edge: AgentDockEdge, extent: Age
     width,
     height: full.height - trim * 2,
   };
-}
-
-function sameBounds(a: Rectangle, b: Rectangle): boolean {
-  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
-}
-
-function positionWithinTolerance(a: Rectangle, b: Rectangle, tolerance: number): boolean {
-  return Math.abs(a.x - b.x) <= tolerance && Math.abs(a.y - b.y) <= tolerance;
-}
-
-function boundsWithinTolerance(a: Rectangle, b: Rectangle, tolerance: number): boolean {
-  return (
-    positionWithinTolerance(a, b, tolerance) &&
-    Math.abs(a.width - b.width) <= tolerance &&
-    Math.abs(a.height - b.height) <= tolerance
-  );
 }
 
 function shapeKey(rects: readonly Rectangle[]): string {

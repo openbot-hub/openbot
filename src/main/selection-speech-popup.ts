@@ -8,13 +8,13 @@ import {
 } from "@openbot/contracts/ipc";
 import type { BrowserWindow, Point, Rectangle, Screen } from "electron";
 import { invalidateX11InputShape, setX11InputShape } from "./linux-x11-input-shape";
+import { boundsWithinTolerance, OVERLAY_BOUNDS_TOLERANCE_DIP, sameBounds } from "./overlay-window-bounds";
 import { sendToRenderer } from "./renderer-ipc";
 import type { SelectionAnchor } from "./selected-text";
 
 const PLAYER_HEIGHT = SELECTION_POPUP_BUTTON_SIZE + SELECTION_POPUP_GROWTH.height;
 const GAP = 8;
 const CLOSE_TIMEOUT_MS = 600;
-const BOUNDS_TOLERANCE_DIP = 2;
 
 export interface SelectionPopupOptions {
   screen: Pick<Screen, "getCursorScreenPoint" | "getDisplayNearestPoint">;
@@ -67,19 +67,6 @@ function isFar(from: Rectangle, to: Rectangle): boolean {
   return Math.hypot(from.x - to.x, from.y - to.y) > SELECTION_POPUP_WIDTH;
 }
 
-function sameBounds(a: Rectangle, b: Rectangle): boolean {
-  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
-}
-
-function boundsWithinTolerance(a: Rectangle, b: Rectangle, tolerance: number): boolean {
-  return (
-    Math.abs(a.x - b.x) <= tolerance &&
-    Math.abs(a.y - b.y) <= tolerance &&
-    Math.abs(a.width - b.width) <= tolerance &&
-    Math.abs(a.height - b.height) <= tolerance
-  );
-}
-
 function shapeKey(rects: readonly Rectangle[]): string {
   return rects.map((rect) => `${rect.x},${rect.y},${rect.width},${rect.height}`).join(";");
 }
@@ -101,6 +88,7 @@ export class SelectionSpeechPopup {
   #inputShapeTimer: ReturnType<typeof setTimeout> | undefined;
   readonly #appliedShapes = new WeakMap<BrowserWindow, string>();
   readonly #lastRequestedBounds = new WeakMap<BrowserWindow, Rectangle>();
+  readonly #ignoringMouse = new WeakMap<BrowserWindow, boolean>();
   #unwatch: (() => void) | null = null;
 
   constructor(options: SelectionPopupOptions) {
@@ -184,6 +172,7 @@ export class SelectionSpeechPopup {
     const reading = this.#drawn?.reading === true;
     this.#closing = { id, timer: setTimeout(() => this.#finishClose(), CLOSE_TIMEOUT_MS) };
     window.setIgnoreMouseEvents(true);
+    this.#ignoringMouse.set(window, true);
     if (!sendToRenderer(window, IPC_ENDPOINTS.selectionSpeech.popup, { id, reading, closing: true }))
       this.#finishClose();
   }
@@ -249,7 +238,12 @@ export class SelectionSpeechPopup {
       return;
     }
     const shape = [reading ? { ...bounds, x: 0, y: 0 } : compact];
-    window.setIgnoreMouseEvents(false);
+    const wasIgnoringMouse = this.#ignoringMouse.get(window) !== false;
+    if (wasIgnoringMouse) {
+      window.setIgnoreMouseEvents(false);
+      this.#ignoringMouse.set(window, false);
+    }
+    const restoreX11 = needsX11Restore || wasIgnoringMouse;
     const { scaleFactor } = this.#options.screen.getDisplayNearestPoint({ x: bounds.x, y: bounds.y });
     const key = `${scaleFactor}:${shapeKey(shape)}`;
     if (immediate || !this.#appliedShapes.has(window)) {
@@ -257,14 +251,14 @@ export class SelectionSpeechPopup {
       this.#shapeTimer = undefined;
       this.#pendingShape = undefined;
       const changed = this.#applyWindowShape(window, shape, scaleFactor);
-      if (changed || needsX11Restore) {
-        if (needsX11Restore && process.platform === "linux") invalidateX11InputShape(window);
+      if (changed || restoreX11) {
+        if (restoreX11 && process.platform === "linux") invalidateX11InputShape(window);
         this.#scheduleInputShape(window, shape, scaleFactor);
       }
       return;
     }
     if (this.#appliedShapes.get(window) === key && this.#pendingShape === undefined) {
-      if (needsX11Restore && process.platform === "linux") {
+      if (restoreX11 && process.platform === "linux") {
         invalidateX11InputShape(window);
         this.#scheduleInputShape(window, shape, scaleFactor);
       }
@@ -274,7 +268,7 @@ export class SelectionSpeechPopup {
       window,
       shape,
       scaleFactor,
-      needsX11Restore: (this.#pendingShape?.needsX11Restore ?? false) || needsX11Restore,
+      needsX11Restore: (this.#pendingShape?.needsX11Restore ?? false) || restoreX11,
     };
     if (this.#shapeTimer !== undefined) return;
     this.#shapeTimer = setTimeout(() => {
@@ -364,7 +358,7 @@ export class SelectionSpeechPopup {
       sameBounds(current, bounds) ||
       (lastRequested !== undefined &&
         sameBounds(lastRequested, bounds) &&
-        boundsWithinTolerance(current, bounds, BOUNDS_TOLERANCE_DIP));
+        boundsWithinTolerance(current, bounds, OVERLAY_BOUNDS_TOLERANCE_DIP));
     if (!boundsUnchanged) {
       this.#lastRequestedBounds.set(window, { ...bounds });
       window.setBounds(bounds, false);
