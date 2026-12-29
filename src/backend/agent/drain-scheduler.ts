@@ -18,7 +18,7 @@ import {
 } from "@openbot/contracts/ipc";
 import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { isFixedSourceText, isPoolSignInText, matchingSourceKeys, sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, redactText } from "@openbot/logging";
+import { createOpenBotLogger, redactText, toLogValue } from "@openbot/logging";
 import { classifyFailure } from "@openbot/telemetry";
 import { classifyUserError, qoderSessionWriteError } from "@openbot/user-errors";
 import { Cause, Deferred, Effect, Exit, Result, Schema } from "effect";
@@ -943,30 +943,41 @@ export class DrainScheduler {
     this: DrainScheduler,
     agentId: string,
     deliveryIds: readonly string[],
+    reportsFailure: boolean,
   ): Effect.fn.Return<boolean> {
+    const starting = deliveryIds.filter((id) => this.#mailbox.getDelivery(id)?.delivery.status === "starting");
     const returned = yield* Effect.result(
-      Effect.forEach(
-        deliveryIds.filter((id) => this.#mailbox.getDelivery(id)?.delivery.status === "starting"),
-        (id) => this.#mailbox.restoreQueued(id),
-        { discard: true },
+      Effect.forEach(starting, (id) => this.#mailbox.restoreQueued(id), { discard: true }),
+    );
+    if (Result.isFailure(returned)) {
+      if (reportsFailure) this.#reportHeldStart(agentId, returned.failure.cause);
+      return false;
+    }
+    this.#busyPeriods.ended(agentId);
+    yield* Effect.try(() => this.#mailboxSync.emitQueue(agentId)).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() =>
+          logger.warn("The queue was not shown after a message returned to it.", {
+            agentId,
+            error: toLogValue(failure.cause),
+          }),
+        ),
       ),
     );
-    this.#mailboxSync.emitQueue(agentId);
-    if (Result.isSuccess(returned)) return true;
-    this.#reportHeldStart(agentId, returned.failure.cause);
-    return false;
+    return true;
   });
 
   readonly #returnToQueueLater = Effect.fn("DrainScheduler.returnToQueueLater")(function* (
     this: DrainScheduler,
     agentId: string,
     deliveryIds: readonly string[],
+    reportsFailure: boolean,
   ) {
     while (true) {
       yield* Effect.sleep(PROVIDER_SESSION_BUSY_RETRY_MS);
       if (this.#hooks.isStopping()) return;
       if (this.#hooks.isDeleting(agentId)) continue;
-      if (yield* this.#returnToQueue(agentId, deliveryIds)) break;
+      if (yield* this.#returnToQueue(agentId, deliveryIds, reportsFailure)) break;
     }
     this.scheduleDrain(agentId);
   });
@@ -2108,20 +2119,23 @@ export class DrainScheduler {
             if (ref) this.#hooks.reminderFailed(ref);
             return;
           }
-          const busyBeforeRequest = requestedThreadId === null && isDatabaseBusy(error);
+          const busyBeforeRequest =
+            requestedThreadId === null &&
+            isDatabaseBusy(error) &&
+            this.#mailbox.getDelivery(delivery.id)?.delivery.status === "starting";
           if (!startSaved || busyBeforeRequest) {
-            yield* this.#holdUntilRetry({ agentId: delivery.recipientAgentId, taskId: laneId });
-            if (startSaved) {
-              const ids = batch.map(({ delivery: item }) => item.id);
-              this.#forgetStartAttempt(ids, attempt);
-              if (!(yield* this.#returnToQueue(delivery.recipientAgentId, ids)))
-                yield* Effect.forkDetach(this.#returnToQueueLater(delivery.recipientAgentId, ids));
-            }
+            const agentId = delivery.recipientAgentId;
+            yield* this.#holdUntilRetry({ agentId, taskId: laneId });
             logger.warn("The start of a message was not saved. The message stays in the queue.", {
-              agentId: delivery.recipientAgentId,
+              agentId,
               reason: this.#hooks.redactMcp(error instanceof Error ? error.message : String(error)),
             });
-            if (!ref) this.#reportHeldStart(delivery.recipientAgentId, error);
+            if (!ref) this.#reportHeldStart(agentId, error);
+            if (!startSaved) return;
+            const ids = batch.map(({ delivery: item }) => item.id);
+            this.#forgetStartAttempt(ids, attempt);
+            if (!(yield* this.#returnToQueue(agentId, ids, !ref)))
+              yield* Effect.forkDetach(this.#returnToQueueLater(agentId, ids, !ref));
             return;
           }
           const providerStopped = error instanceof ProviderStoppedError;

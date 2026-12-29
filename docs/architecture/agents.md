@@ -68,9 +68,9 @@ when the database stays busy for about 1 minute. A Test run and all other errors
 The database can also be busy when the message of a run, or any other queued message, starts its turn. When
 OpenBot did not send the turn to the provider yet, the message goes back to the queue and starts again after
 15 seconds, then at longer times up to 2 minutes (`src/backend/agent/drain-scheduler.ts`). When the database
-also refuses that write, OpenBot keeps the message in memory and tries the write again every 15 seconds. The
-chat gets the same one message after about 1 minute. A turn that the provider may have is never sent again
-for this reason.
+also refuses that write, OpenBot tries it again every 15 seconds. When OpenBot quits first, the message
+starts after the next start. The chat gets the same one message after about 1 minute. A turn that the
+provider may have is never sent again for this reason.
 
 A run that a local script or Test starts never starts later, because its caller got the error and can start
 it again. When the database also refuses the "failed" status, the scheduler keeps the run in memory, and the

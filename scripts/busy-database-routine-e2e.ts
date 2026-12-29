@@ -48,6 +48,7 @@ const SCENARIOS = [
   "lock-at-start",
   "long-lock-at-start",
   "minute-lock-at-start",
+  "quit-after-lock-at-start",
   "lock-at-chat-start",
   "lock-after-request",
   "other-error-at-start",
@@ -574,13 +575,15 @@ async function runScenario(name: Scenario) {
       name === "lock-at-start" ||
       name === "long-lock-at-start" ||
       name === "minute-lock-at-start" ||
+      name === "quit-after-lock-at-start" ||
       name === "lock-at-chat-start" ||
       name === "lock-after-request" ||
       name === "other-error-at-start"
     ) {
       const minute = name === "minute-lock-at-start";
+      const quits = name === "quit-after-lock-at-start";
       const takeLock = await lockFromOtherProcess(
-        minute ? THIRD_TRY_LOCK_MS : name === "long-lock-at-start" ? LONG_LOCK_MS : SHORT_LOCK_MS,
+        minute ? THIRD_TRY_LOCK_MS : name === "long-lock-at-start" || quits ? LONG_LOCK_MS : SHORT_LOCK_MS,
       );
       let pending = true;
       const lockOnce = () => {
@@ -614,7 +617,48 @@ async function runScenario(name: Scenario) {
         name === "other-error-at-start"
           ? Effect.fail(new StoredStateFailure({ cause: new Error("other failure") }))
           : verifyDeliveryAttachments(...input);
-      if (name === "lock-at-chat-start") {
+      if (quits) {
+        const text = "Send this message.";
+        await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+        const isFree = () => {
+          const probe = new DatabaseSync(database.path);
+          try {
+            probe.exec("BEGIN IMMEDIATE");
+            probe.exec("ROLLBACK");
+            return true;
+          } catch {
+            return false;
+          } finally {
+            probe.close();
+          }
+        };
+        await waitFor("the lock to end", () => !pending && isFree(), 30_000);
+        const starting = database.connection
+          .prepare("SELECT COUNT(*) AS n FROM projection_deliveries WHERE status = 'starting'")
+          .get();
+        assert.equal(starting?.n, 1, "The message waits for the write that returns it to the queue.");
+        await runCauseEffect(agents.stop());
+        assert.equal(turns(text), 0);
+        const nextDatabase = new OpenBotDatabase(userData);
+        const nextStore = new AgentStore(userData, home, nextDatabase);
+        const next = new AgentService({
+          store: nextStore,
+          mailbox: new MailboxStore(userData, nextStore.sharedRoot, nextStore.database),
+          browser,
+          preferredProvider: "codex",
+          offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+        });
+        try {
+          await runCauseEffect(next.initialize());
+          await waitFor("the message after a restart", () => turns(text) > 0, 30_000);
+          const open = () => next.listQueue(agent.id).deliveries.some(({ status }) => status !== "completed");
+          await waitFor("the queue after a restart", () => !open(), 20_000);
+          assert.equal(turns(text), 1, "The message ran one time.");
+        } finally {
+          await runCauseEffect(next.stop()).catch(() => {});
+          nextDatabase.close();
+        }
+      } else if (name === "lock-at-chat-start") {
         const text = "Send this message.";
         await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
         await waitFor("the sent message", () => turns(text) === 1 && idle(), 45_000);
