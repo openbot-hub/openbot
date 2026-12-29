@@ -7958,19 +7958,20 @@ export class RemoteControlPlane {
     condition: SqlCondition | undefined,
     writes: AuthEventWrites,
   ): D1PreparedStatement {
+    const lease = this.#leaseAuthEvent(now, writes.outbox);
     return writes.database
       .prepare(
         outboxSql(
           writes.outbox,
-          `INSERT INTO remote_auth_events(event_id, payload, created_at, attempts, next_attempt_at)
-         SELECT lower(hex(randomblob(16))),
+          `INSERT INTO remote_auth_events(event_id, payload, created_at, attempts, next_attempt_at, attempted_at)
+         SELECT ?,
                 json_object('type', 'account-servers-changed', 'userId', owner_user_id),
-                ?, 0, ?
+                ?, 0, ?, ?
            FROM remote_hosts
           WHERE host_id = ? AND owner_user_id <> ?${condition ? ` AND ${condition.sql}` : ""}`,
         ),
       )
-      .bind(now, now, hostId, excludeUserId, ...(condition?.binds ?? []));
+      .bind(lease.eventId, now, lease.until, now, hostId, excludeUserId, ...(condition?.binds ?? []));
   }
 
   #authEpochEventStatement(

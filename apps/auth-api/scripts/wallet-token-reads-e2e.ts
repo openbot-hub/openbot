@@ -245,6 +245,24 @@ async function walletOnCachesAndPurges(probe: Probe) {
     { revoked, afterRevoke: afterRevoke.value, ownerAfterRevoke: walletReads(ownerAfterRevoke) },
   );
 
+  const ownerHitBeforeJoin = await probe(wallet("on"), { op: "credits-state", userId: OWNER, reads: "replica" });
+  const joined = await probe(wallet("on"), { op: "join-member", hostId: "h-a", userId });
+  const afterJoin = await probe(wallet("on"), { op: "credits-state", userId, reads: "replica" });
+  const ownerAfterJoin = await probe(wallet("on"), { op: "credits-state", userId: OWNER, reads: "replica" });
+  check(
+    "G8 on: a leased member join purges the cache for both the member and the host owner immediately",
+    ownerHitBeforeJoin.ok &&
+      walletReads(ownerHitBeforeJoin).length === 0 &&
+      joined.ok &&
+      joined.value === "joined" &&
+      afterJoin.ok &&
+      walletReads(afterJoin).length === 1 &&
+      servers(afterJoin).includes("h-a:member") &&
+      ownerAfterJoin.ok &&
+      walletReads(ownerAfterJoin).length === 1,
+    { joined, afterJoin: afterJoin.value, ownerAfterJoin: walletReads(ownerAfterJoin) },
+  );
+
   await probe(wallet("on"), { op: "add-member-quietly", hostId: "h-d", userId });
   const request = await probe(wallet("on"), { op: "credits-state", userId, reads: "request" });
   const afterRequest = await probe(wallet("on"), { op: "credits-state", userId, reads: "replica" });
