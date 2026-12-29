@@ -878,6 +878,20 @@ try {
       sent: ["Check gate three."],
     },
     {
+      name: "a short yes and no voice line",
+      request: "Check gate six.",
+      speak: () => server.userSays("Check gate six."),
+      retry: () => server.userSays("Yes."),
+      sent: ["Check gate six.\nYes."],
+    },
+    {
+      name: "a cancel and no voice line",
+      request: "Check gate seven.",
+      speak: () => server.userSays("Check gate seven."),
+      retry: () => server.userSays("Never mind."),
+      sent: ["Check gate seven.\nNever mind."],
+    },
+    {
       name: "no transcript for the failed request",
       request: "Check gate four.",
       speak: () => server.voiceSays("One moment."),
@@ -922,6 +936,16 @@ try {
     await requestsAfter(repeat("Open the gate.")),
     [],
     "The late transcript of the failed request is not a retry.",
+  );
+
+  server.userSays("Hi.");
+  server.voiceSays("Hello.");
+  await server.speechAfter(() => handoff("Close the gate."));
+  server.userSays("Close the gate.");
+  assert.deepEqual(
+    await requestsAfter(repeat("Close the gate.")),
+    [],
+    "The late transcript of the failed request is not a retry after small talk.",
   );
 
   await failRequest("Check the gate.", () => server.userSays("Check the gate."));

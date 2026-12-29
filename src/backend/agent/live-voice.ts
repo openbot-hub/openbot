@@ -323,7 +323,7 @@ interface LiveSession {
 interface SentAsk {
   readonly words: ReadonlySet<string>;
   readonly awaitingTranscript: boolean;
-  readonly heardUser: boolean;
+  readonly requestTranscribed: boolean;
   readonly deliveryId: string;
 }
 
@@ -597,7 +597,7 @@ export class LiveVoice {
       const first = heard.findIndex((line) => line.role === "user");
       const line = heard[first];
       const saidAfterFailure =
-        lastFailed && (last.heardUser || heard.slice(0, first).some((earlier) => earlier.fromAgent));
+        lastFailed && (last.requestTranscribed || heard.slice(0, first).some((earlier) => earlier.fromAgent));
       if (line && !saidAfterFailure && last.words.has(requestWords(line.text))) heard.splice(first, 1);
     }
     const said = heard
@@ -620,7 +620,9 @@ export class LiveVoice {
     const since = Date.now();
     const updated = matched && transcriptKey(said) !== expected;
     const extended = words && requestWords(said).startsWith(`${words} `);
-    const request = !text || (said && (repeated || updated || extended)) ? said : text;
+    const addsWords = lastFailed && repeated && !updated && text !== "" && said !== "" && !includesWords(said, text);
+    const heardWords = !text || (said && (repeated || updated || extended)) ? said : text;
+    const request = addsWords ? `${text}\n${said}` : heardWords;
     const relayed: LiveVoiceRelayed = {
       shown: this.#hooks.redactForAgent(said || text),
       request: this.#hooks.redactForAgent(request),
@@ -628,6 +630,7 @@ export class LiveVoice {
     };
     const transcripts = spokenWords(entries, partial, userLines);
     const heardRequest =
+      addsWords ||
       agentHasWords(session, request) ||
       [...transcripts.map((line) => line.text), said].some((line) => includesWords(line, request)) ||
       (pending !== null && includesWords(request, pending.text));
@@ -653,9 +656,9 @@ export class LiveVoice {
           const { waiting } = withoutRequests(transcripts, session.awaitedRequests);
           session.awaitedRequests = heardRequest ? waiting : [...waiting, { afterLines: userLines, text: request }];
           session.lastAsk = {
-            words: new Set([words, requestWords(request)]),
+            words: new Set([words, requestWords(request), ...(addsWords ? [requestWords(said)] : [])]),
             awaitingTranscript: !said,
-            heardUser,
+            requestTranscribed: heard.some((line) => line.role === "user" && includesWords(line.text, request)),
             deliveryId,
           };
           keepUnsent(session, request, linesOutsidePrompt(heard));
