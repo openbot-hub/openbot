@@ -3901,6 +3901,30 @@ try {
   assert.equal(stateOf(thanked), "done");
   pass("Short replies before the review do not hide the finished answer. When it does not fit, the host asks later");
 
+  const own = "I will send the film list M-3999 to Iris.";
+  for (const [day, topic, verdict, result] of [
+    ["2042-04-15T10:00:00.000Z", "goal", { userStep: "send the list", state: "stopped", quote: "no" }, [1, "open"]],
+    ["2042-04-17T10:00:00.000Z", "commitment", { userStep: null, state: "stopped", quote: "no" }, [0, "open"]],
+  ] as const) {
+    now = Date.parse(day);
+    await choose({ contact: false });
+    const plan = topic === "goal" ? own : own.replace("3999", "4000");
+    const step = nextStep(plan);
+    reply = () => ({ ...step, items: step.items.map((item) => ({ ...item, topic })) });
+    say(plan);
+    agentSays("The list is ready. Shall I add more films?");
+    await fire(20 * MINUTE);
+    userSays("no");
+    agentSays("OK, the list is final.");
+    checkReply = () => verdict;
+    const delivered = await deliver();
+    assert.deepEqual([delivered.posts, stateOf(plan)], result);
+    assert.equal(delivered.checks, 1);
+    if (topic === "commitment")
+      assert.ok(!(await snapshot()).offers.some((offer) => offer.sources.some(({ evidence }) => evidence === plan)));
+  }
+  pass("The question never closes what the user promised to do. A step of the user keeps the goal and its suggestion");
+
   await saveCleanup("2042-04-21T10:00:00.000Z", "Round 1 is done.");
   agentSays("The cleanup is complete.");
   for (let i = 0; i < 60; i++) agentSays(`Other work ${i}.`);

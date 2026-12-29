@@ -750,8 +750,11 @@ export class Assistance {
       return true;
     }
     const action = answer.state === "finished" ? "done" : "dismiss";
+    this.store.write(memberId, { ...record, offers: record.offers.filter((row) => row.id !== offer.id) });
     const items = fresh.items.map((entry) =>
-      entry.item.id === plan.id ? editEntry(entry, { kind: "item", id: plan.id, action }, now, redact) : entry,
+      entry.item.id === plan.id && plan.topic !== "commitment"
+        ? editEntry(entry, { kind: "item", id: plan.id, action }, now, redact)
+        : entry,
     );
     this.host.save(memberId, { ...fresh, items }, false);
     return false;
