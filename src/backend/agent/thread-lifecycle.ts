@@ -343,6 +343,7 @@ export interface TestedMcpTools {
   toolCount: number;
   tools: readonly string[];
   codexLeftOut?: CodexLeftOutTools;
+  providerNote?: string;
 }
 
 function repairKey(threadId: string, server: string): string {
@@ -885,6 +886,8 @@ export class ThreadLifecycle {
     const found = yield* this.#chatMcpTools(agent, client, externalThreadId, config);
     const chat = found?.tools ?? null;
     if (!found || chat === null || chat === "loaded" || chat === "unreadable") return null;
+    if (client.provider === "codex" && tested.providerNote !== undefined && (isMcpStart(chat) || chat.length === 0))
+      return { state: "missing", tools: tested.tools, allTools: true, refusal: tested.providerNote };
     const { refused = [], appOnly = [] } = leftOutBy(client, tested) ?? {};
     const usable = tested.tools.filter((name) => !refused.includes(name) && !appOnly.includes(name));
     if (chat === "off") return { state: "missing", tools: tested.tools, allTools: true };

@@ -2226,7 +2226,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       mcpHandoff: this.#mcp.handoffLog(),
       redactMcp: (text) => this.#mcp.redact(text),
       reportMcpSignIn: (provider, server, signInText) => this.#mcp.reportSignInFailure(provider, server, signInText),
-      recordMcpStartFailure: (config) => this.#mcp.recordFailedStart(config),
+      recordMcpStartFailure: (config, codexKind) => this.#mcp.recordFailedStart(config, codexKind),
+      recordCodexMcpStart: (config) => this.#mcp.recordCodexStart(config),
+      reportNoMcpToolList: (server, text) => this.#mcp.reportNoToolList(server, text),
       mcpAwaitsSignIn: (config) => this.#mcp.awaitsSignIn(config),
     });
     this.#endpoints = new CustomEndpoints({

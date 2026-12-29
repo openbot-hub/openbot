@@ -164,7 +164,11 @@ export function useMcpRuns(tools: () => McpServerTools) {
         ...(isMcpKeyOnly(result.error) ? { keyOnly: true as const } : {}),
       };
     }
-    return { status: "passed", toolCount: result.toolCount };
+    return {
+      status: "passed",
+      toolCount: result.toolCount,
+      ...(result.providerNote ? { note: sourceText(result.providerNote) } : {}),
+    };
   }
 
   function thrown(error: unknown, config: McpServerConfig): SettledTest {
