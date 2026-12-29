@@ -3300,6 +3300,11 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   a network error, so `HostedSiteDesktopService` repeats and explains an upload as on the desktop app's own
   server. While the desktop app is signed out, the tools and **Server settings → Sites** ask for a sign-in.
   Publishing of Dashboard pages and sharing of App Studio games are not available on an extra server.
+- **Install commands.** `create_server_install_command` on an extra server takes the same way (#44263). The
+  child asks the owner first. It then sends `POST /v2/server-claims`, which `LocalServers` permits only with no query
+  and no body. The desktop app makes the claim with its own `HostedServerDesktopService`, so its watch for the
+  new server also starts. A used claim signs a computer in to the account, so do not permit more paths below
+  `/v2/server-claims`. While the desktop app is signed out, the tool asks for a sign-in.
 - **Directory.** The account then lists the server. `reconcileWebRtcHosts` leaves out every server
   that `setThisComputerServers` names, so the desktop app keeps its loopback entry. Other computers
   and phones of the account list it as a WebRTC server.

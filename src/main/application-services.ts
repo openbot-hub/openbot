@@ -2079,7 +2079,7 @@ export async function createApplicationServices({
   const license = new LicenseDesktopService(centralAuth, openLink);
   const credits = new CreditsDesktopService(centralAuth, openLink);
   const hostedServers = new HostedServerDesktopService(
-    withHostingDeveloperKey(centralAuth, hostingDeveloperKey),
+    localServerChild ? localServerMarketplace : withHostingDeveloperKey(centralAuth, hostingDeveloperKey),
     openLink,
     Date.now,
     (serverId) => {
@@ -3335,7 +3335,8 @@ export async function createApplicationServices({
       serverWallet: Boolean(hostedServer || serverModeEnvironment || localServerChild),
     }),
     serverClaims: {
-      signedIn: () => centralAuth.getState().status === "signed_in",
+      signedIn: () =>
+        localServerChild ? localServerMarketplace.signedIn() : centralAuth.getState().status === "signed_in",
       signInFromTerminal: Boolean(serverModeEnvironment) && !hostedServer,
       create: () => hostedServers.createServerClaim().pipe(toToolOperationFailed),
     },
@@ -6034,6 +6035,7 @@ export async function createApplicationServices({
             requestAuthorized: (path, init, timeoutMs) =>
               centralAuth.requestAuthorized(path, init, (value) => value, timeoutMs).pipe(toRemoteWorkflowError),
             downloadAuthorized: (path) => centralAuth.downloadAuthorized(path).pipe(toRemoteWorkflowError),
+            createServerClaim: () => hostedServers.createServerClaim().pipe(toRemoteWorkflowError),
           },
           log: {
             info: (message) => logger.info(message),
