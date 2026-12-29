@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { auth } from "@modelcontextprotocol/sdk/client/auth.js";
 import { GOOGLE_MCP_SCOPES } from "@openbot/contracts/google-mcp";
 import { GOOGLE_TOKEN_ENDPOINT } from "@openbot/contracts/signal-protocol/google-oauth";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { GoogleMcpUsage } from "../src/backend/google-mcp-usage";
@@ -85,18 +86,21 @@ async function check(scenario: (typeof cases)[number]) {
     if (scenario === "transport") {
       const fetchFn = attempt.watchRegistration(secureOAuthFetch({ resource: gmail, mcpTraffic: true, lookup }));
       assert.equal(await auth(attempt.provider, { serverUrl: gmail, fetchFn }), "REDIRECT");
+    } else if (scenario === "custom client") {
+      await assert.rejects(runCauseEffect(attempt.begin()), {
+        message: sourceText("error.backend.mcpSignInMetadataUnreadable"),
+      });
+      assert.equal(pages.length, 0, "A custom client opened a guessed Google page.");
+      attempt.abandon();
+      await runCauseEffect(oauth.dropUnfinishedSignIn(gmail));
+      assert.equal(records.get(gmail)?.app?.clientId, "custom");
+      return { scenario, path: null, grants };
     } else assert.ok(await runCauseEffect(attempt.begin()));
     const [page] = pages;
     assert.ok(page);
     assert.equal(page.origin, issuer);
     const query = page.searchParams;
-    if (scenario === "custom client") {
-      assert.equal(query.get("client_id"), "custom");
-      assert.notEqual(page.pathname, "/o/oauth2/v2/auth");
-      attempt.abandon();
-      await runCauseEffect(oauth.dropUnfinishedSignIn(gmail));
-      assert.equal(records.get(gmail)?.app?.clientId, "custom");
-    } else if (scenario === "unfinished") {
+    if (scenario === "unfinished") {
       assert.ok(records.get(gmail)?.discovery);
       await runCauseEffect(oauth.dropUnfinishedSignIn(gmail));
       assert.ok(records.has(gmail), "The drop removed the record of a running sign-in.");

@@ -606,6 +606,7 @@ function describeProbeFailure(
   const otherAddress = signIn?.otherAddress();
   if (otherAddress) return sourceText("error.backend.mcpSignInOtherAddress", { url: otherAddress });
   if (signIn?.signInServerMissing()) return BEARER_KEY;
+  if (signIn?.signInPageMissing()) return sourceText("error.backend.mcpSignInMetadataUnreadable");
   if (error instanceof McpInitializeUnreadable && signIn?.metadataInvalid() && !hasMcpCredentialHeader(config))
     return sourceText("error.backend.mcpSignInMetadataInvalid");
   if (signIn && isRegistrationRefusal(error, signIn))

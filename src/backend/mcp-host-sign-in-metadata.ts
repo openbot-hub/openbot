@@ -21,7 +21,7 @@ function issuerOfLastMetadataAddress(address: string): string | null {
   return address.endsWith(LAST_ISSUER_METADATA_PATH) ? address.slice(0, -LAST_ISSUER_METADATA_PATH.length) : null;
 }
 
-function hasNoMetadata(status: number): boolean {
+export function hasNoMetadata(status: number): boolean {
   return status >= 400 && status < 500 && status !== 408 && status !== 429;
 }
 

@@ -114,6 +114,13 @@ There is no configuration for a developer or for a packaged build:
   origin of that server. The MCP server writes the document, so without the second rule it could send
   the client secret or the refresh token to another server. Sign-in, renewal, sign-out and the sign-in
   offer use the same rule.
+- When no document gives the sign-in page, the MCP SDK guesses `/authorize`. OpenBot opens that page
+  only when the default `/register` shows that the server uses the default addresses: it registered a
+  client in the same sign-in, or, for a saved client, it failed in another way than "not there"
+  (#34831). With no OAuth document at all, the sign-in asks for the API key and saves
+  `signInPageMissingAt`, so the server no longer shows that it needs a sign-in. A lookup that failed
+  for a time (408, 429, 5xx, no answer) proves nothing: it saves no mark. The saved sign-in app and
+  tokens stay. Found metadata or a new sign-in removes the mark.
 - A second press of Sign in does not end the first sign-in (#10323). Both pages stay open, and the
   user finishes whichever page they see. Each attempt keeps its own `state`, PKCE verifier and
   client: the client that its page named, also when the other attempt registered another client

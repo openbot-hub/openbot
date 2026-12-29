@@ -629,7 +629,13 @@ async function checkHostMetadata(): Promise<HostMetadataCase[]> {
     ],
   ] as const) {
     const entry = await runHostMetadata(name, { signInApp: true, metadata });
-    check(entry, entry.pages.join() === "issuer/authorize", `the pages were ${entry.pages.join()}`);
+    check(
+      entry,
+      entry.attempt.error === sourceText("error.backend.mcpSignInMetadataUnreadable"),
+      `the sign-in said: ${entry.attempt.error}`,
+    );
+    check(entry, entry.pages.length === 0, `the pages were ${entry.pages.join()}`);
+    check(entry, entry.issuerRequests.length === 0, `the issuer got ${entry.issuerRequests.join()}`);
     check(entry, entry.otherRequests.length === 0, `another server got ${entry.otherRequests.join()}`);
     ignored.push(entry);
   }

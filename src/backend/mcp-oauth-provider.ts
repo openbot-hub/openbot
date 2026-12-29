@@ -55,7 +55,7 @@ import {
 import type { GoogleMcpUsage } from "./google-mcp-usage";
 import { readLimitedBody } from "./limited-body";
 import { McpOperationError, mcpCall, mcpFailure, mcpSync, toMcpOperationError } from "./mcp-effects";
-import { withHostSignInMetadata } from "./mcp-host-sign-in-metadata";
+import { hasNoMetadata, withHostSignInMetadata } from "./mcp-host-sign-in-metadata";
 import {
   isMicrosoftEntraIssuer,
   isMicrosoftSignInApp,
@@ -194,6 +194,7 @@ export const mcpOAuthRecordSchema = z.object({
   neededScope: z.string().optional(),
   replacedAppScope: z.string().optional(),
   renewalFailedAt: z.number().optional(),
+  signInPageMissingAt: z.number().optional(),
   googleSignInId: z.string().optional(),
 });
 
@@ -259,6 +260,7 @@ export interface McpSignIn {
   registrationFailed: () => boolean;
   registrationUnsupported: () => boolean;
   signInServerMissing: () => boolean;
+  signInPageMissing: () => boolean;
   metadataInvalid: () => boolean;
   otherAddress: () => string | null;
   registrationStatus: () => number | null;
@@ -730,6 +732,7 @@ export class McpOAuth implements McpOAuthAuthority {
       registrationFailed: () => provider.registrationPending,
       registrationUnsupported: () => provider.registrationUnsupported,
       signInServerMissing: () => provider.signInServerMissing,
+      signInPageMissing: () => provider.signInPageMissing,
       metadataInvalid: () => provider.metadataInvalid,
       otherAddress: () => provider.otherAddress,
       registrationStatus: () => provider.registrationStatus,
@@ -822,12 +825,14 @@ export class McpOAuth implements McpOAuthAuthority {
   signedIn(url: string): boolean {
     const key = mcpOAuthAccountKey(url);
     const record = key === null ? undefined : this.#options.storage.read(key);
+    if (record?.signInPageMissingAt !== undefined) return false;
     return Boolean(record?.tokens && (record.tokens.refresh_token || !expiringSoon(record, 0)));
   }
 
   needsSignIn(url: string): boolean {
     const key = mcpOAuthAccountKey(url);
     const record = key === null ? undefined : this.#options.storage.read(key);
+    if (record?.signInPageMissingAt !== undefined) return false;
     if (record?.tokens) return needsNewGrant(record);
     return record?.lostAt !== undefined || record?.app !== undefined;
   }
@@ -1149,7 +1154,10 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   #registrationPending = false;
   #registrationStatus: number | null = null;
   #redirectRefused = false;
+  #signInPageMissing = false;
+  #usesDefaultAddresses = false;
   #metadataAnswered = false;
+  #metadataUnreached = false;
 
   constructor(options: ClientProviderOptions) {
     this.#options = options;
@@ -1422,6 +1430,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
 
   get signInServerMissing(): boolean {
     const discovery = this.#discoveryState;
+    if (this.#signInPageMissing) return !discovery?.resourceMetadata && !this.#metadataUnreached;
     return (
       this.#registrationPending &&
       this.#registrationStatus !== null &&
@@ -1429,6 +1438,10 @@ class McpOAuthClientProvider implements OAuthClientProvider {
       !discovery.authorizationServerMetadata &&
       !discovery.resourceMetadata
     );
+  }
+
+  get signInPageMissing(): boolean {
+    return this.#signInPageMissing;
   }
 
   get otherAddress(): string | null {
@@ -1464,9 +1477,17 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     return this.#metadataAnswered && !this.#discoveryState?.authorizationServerMetadata;
   }
 
-  #watchMetadata(input: string | URL, response: Response): Response {
-    if (response.ok && namesAuthorizationServerMetadata(input)) this.#metadataAnswered = true;
-    return response;
+  async #watchMetadata(input: string | URL, answer: Promise<Response>): Promise<Response> {
+    const lookup = URL.parse(String(input))?.pathname.includes("/.well-known/") === true;
+    try {
+      const response = await answer;
+      if (response.ok && namesAuthorizationServerMetadata(input)) this.#metadataAnswered = true;
+      if (lookup && !response.ok && !hasNoMetadata(response.status)) this.#metadataUnreached = true;
+      return response;
+    } catch (error) {
+      if (lookup) this.#metadataUnreached = true;
+      throw error;
+    }
   }
 
   watchRegistration(fetch: FetchLike): FetchLike {
@@ -1477,9 +1498,11 @@ class McpOAuthClientProvider implements OAuthClientProvider {
       try {
         const response = await send(input, init);
         if (await registersClient(response)) return response;
+        this.#usesDefaultAddresses = !response.ok && !NO_REGISTRATION_STATUSES.has(response.status);
         await response.body?.cancel();
       } catch (error) {
         if (init?.signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+        this.#usesDefaultAddresses = true;
       }
       this.#registrationPending = false;
       return Response.json(saved, { status: 201 });
@@ -1493,7 +1516,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
 
   #sendRegistration(fetch: FetchLike): FetchLike {
     return async (input, init) => {
-      if (!this.#registers(input, init)) return this.#watchMetadata(input, await fetch(input, init));
+      if (!this.#registers(input, init)) return this.#watchMetadata(input, fetch(input, init));
       let request = this.#withOfflineAccessRegistration(init);
       let response = await fetch(input, request);
       const withoutRefreshGrant = await this.#withoutUnsupportedRefreshGrant(response, request);
@@ -1623,6 +1646,8 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   saveClientInformation(information: OAuthClientInformationFull): Promise<void> {
     return runCauseEffect(
       Effect.gen({ self: this }, function* () {
+        if (this.#registrationPending && !this.#discoveryState?.authorizationServerMetadata)
+          this.#usesDefaultAddresses = true;
         const registered = this.#registrationPending;
         this.#registrationPending = false;
         this.#registrationStatus = null;
@@ -1676,6 +1701,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
           lostAt: undefined,
           signInAskedAt: undefined,
           renewalFailedAt: undefined,
+          signInPageMissingAt: undefined,
           ...(this.#exchangingCode ? { neededScope: undefined, replacedAppScope: undefined } : {}),
           ...(this.#exchangingCode && app?.clientSecret ? { app: { ...app, tokenEndpointAuthMethod } } : {}),
           ...(this.#exchangingCode && Object.hasOwn(GOOGLE_MCP_SCOPES, this.#options.resource)
@@ -1806,6 +1832,8 @@ class McpOAuthClientProvider implements OAuthClientProvider {
       Effect.gen({ self: this }, function* () {
         if (this.#options.isAbandoned() || this.#options.isSettled()) return;
         if (!this.#options.state) return yield* mcpFailure(new Error(sourceText("error.backend.mcpSignInNoBrowser")));
+        if (!this.#discoveryState?.authorizationServerMetadata && !this.#usesDefaultAddresses)
+          return yield* this.#refuseGuessedSignInPage();
         if (!isAuthorizationUrlSafe(authorizationUrl))
           return yield* mcpFailure(new Error(sourceText("error.backend.mcpSignInNotWebPage")));
         const { app, neededScope, tokens } = this.#record();
@@ -1864,13 +1892,17 @@ class McpOAuthClientProvider implements OAuthClientProvider {
         if (
           this.#options.hasUnboundCredentials &&
           (!this.#options.legacyIssuer || !issuersMatch(this.#options.legacyIssuer, discovery.authorizationServerUrl))
-        )
+        ) {
+          if (metadata && this.#record().signInPageMissingAt !== undefined)
+            yield* this.#save({ signInPageMissingAt: undefined });
           return;
+        }
         yield* this.#save({
           discovery: {
             authorizationServerUrl: discovery.authorizationServerUrl,
             resourceMetadataUrl: discovery.resourceMetadataUrl,
           },
+          ...(metadata ? { signInPageMissingAt: undefined } : {}),
         });
       }),
     );
@@ -1981,6 +2013,18 @@ class McpOAuthClientProvider implements OAuthClientProvider {
       ? credential
       : undefined;
   }
+
+  readonly #refuseGuessedSignInPage = Effect.fn("McpOAuthClientProvider.refuseGuessedSignInPage")(function* (
+    this: McpOAuthClientProvider,
+  ): Effect.fn.Return<never, McpOperationError> {
+    this.#signInPageMissing = true;
+    if (!this.#discoveryState?.resourceMetadata)
+      yield* this.#save({
+        ...(hasUnboundCredentials(this.#record()) ? {} : { discovery: undefined }),
+        ...(this.signInServerMissing ? { signInPageMissingAt: Date.now() } : {}),
+      });
+    return yield* mcpFailure(new Error(sourceText("error.backend.mcpSignInMetadataUnreadable")));
+  });
 
   readonly #save = Effect.fn("McpOAuthClientProvider.save")(function* (
     this: McpOAuthClientProvider,
@@ -2320,6 +2364,8 @@ async function refusesRedirectAddress(response: Response): Promise<boolean> {
   const error = await registrationErrorCode(response);
   return error === "invalid_redirect_uri" || error === "invalid_client_metadata" || error === "invalid_request";
 }
+
+const NO_REGISTRATION_STATUSES: ReadonlySet<number> = new Set([401, 404, 405, 410]);
 
 async function registersClient(response: Response): Promise<boolean> {
   if (!response.ok) return false;
