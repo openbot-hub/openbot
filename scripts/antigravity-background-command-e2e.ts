@@ -43,7 +43,7 @@ interface Report {
   };
   otherTurn?: { events: Seen[]; turnsStarted: number; listedWhileOpen: boolean; answeredWhileOpen: boolean };
   chatFiles?: { saved: Seen[]; savedLists: number; damaged: Seen[] };
-  stoppedSubagents?: Record<string, { holdsProcess: boolean; sessionChecks: number }>;
+  selfWakes?: Record<string, { holdsProcess: boolean; sessionChecks: number }>;
   silentWake?: { events: Seen[] };
   answeredInNextTurn?: { events: Seen[]; waitsAfterTurn: boolean };
   ownReply?: { events: Seen[]; prompts: number; waitsAfterReply: boolean };
@@ -209,36 +209,33 @@ async function wakesFromChatFiles() {
   return { saved: saved.seen, savedLists, damaged: damaged.seen };
 }
 
-async function holdsForLiveSubagentsOnly() {
-  const stepsHold = {
-    "start+start+stop-all": false,
-    start: true,
-    "start+stop-all+start": true,
-    "timer+start+stop-all": true,
-  };
+async function waitsAfterPromptOfOldAgentOnly() {
   const chats = await Promise.all(
-    Object.entries(stepsHold).map(async ([steps, holds]) => {
-      const { client, log, thread } = await open(`subagents-${steps.replaceAll("+", "-")}`);
-      const seen = record(client, thread);
-      await startTurn(client, thread, true, `subagents ${steps}`);
-      await waitFor(() => completions(seen) === 1, `the turn with the steps ${steps} completes`);
-      return { steps, holds, client, log };
-    }),
+    ["1.5.14", "1.5.15"].flatMap((version) =>
+      ["subagent", "timer"].map(async (tool) => {
+        const name = `${tool}-${version}`;
+        const { client, log, thread } = await open(name, { FAKE_VERSION: version });
+        const seen = record(client, thread);
+        await startTurn(client, thread, true, tool);
+        await waitFor(() => completions(seen) === 1, `the ${name} turn completes`);
+        return { name, holds: version === "1.5.14", client, log };
+      }),
+    ),
   );
   await Promise.all(
     chats
       .filter(({ holds }) => holds)
-      .map(({ steps, log }) =>
-        waitFor(async () => (await lists(log)) > 1, `the chat with the steps ${steps} is checked for a wake`),
+      .map(({ name, log }) =>
+        waitFor(async () => (await lists(log)) > 1, `the ${name} chat is checked for a wake after its prompt`),
       ),
   );
-  const results: NonNullable<Report["stoppedSubagents"]> = {};
-  for (const { steps, client, log } of chats)
-    results[steps] = { holdsProcess: client.canReleaseProcess?.() === false, sessionChecks: await lists(log) };
-  report.stoppedSubagents = results;
-  for (const { steps, holds } of chats) {
-    assert.equal(results[steps]?.holdsProcess, holds, `Only live work may hold the process (${steps}).`);
-    if (!holds) assert.equal(results[steps]?.sessionChecks, 0, `No live work may start a wait (${steps}).`);
+  const results: NonNullable<Report["selfWakes"]> = {};
+  report.selfWakes = results;
+  for (const { name, client, log } of chats)
+    results[name] = { holdsProcess: client.canReleaseProcess?.() === false, sessionChecks: await lists(log) };
+  for (const { name, holds } of chats) {
+    assert.equal(results[name]?.holdsProcess, holds, `Only an agent that ends its prompt early is held (${name}).`);
+    if (!holds) assert.equal(results[name]?.sessionChecks, 0, `An ended prompt leaves no work to wait for (${name}).`);
   }
 }
 
@@ -765,7 +762,7 @@ try {
     teammateTurn: teammateTurnDuringCommand,
   };
   const [, ...openPrompt] = await Promise.all([
-    Promise.all([serviceCases(), holdsForLiveSubagentsOnly()]),
+    Promise.all([serviceCases(), waitsAfterPromptOfOldAgentOnly()]),
     ...Object.entries(cases).map(async ([name, run]) => [name, await run()] as const),
   ]);
   report.openPrompt = Object.fromEntries(openPrompt);

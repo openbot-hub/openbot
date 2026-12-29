@@ -161,31 +161,21 @@ function startCommand(peer: AcpPeer, sessionId: string, toolCallId: string): voi
   });
 }
 
-type OtherToolInput =
-  | { readonly Action: string }
-  | { readonly DurationSeconds: string }
-  | { readonly Prompt: string; readonly Role: string; readonly TypeName: string };
+const SELF_WAKE_TOOLS = {
+  subagent: { title: "Run invoke_subagent", rawInput: { Prompt: "Read.", Role: "Reader", TypeName: "self" } },
+  timer: { title: "Run schedule", rawInput: { DurationSeconds: "900" } },
+};
 
-function runOtherTool(peer: AcpPeer, sessionId: string, title: string, rawInput: OtherToolInput): void {
-  const toolCallId = `tool-${randomUUID()}`;
+function runSelfWakeTool(peer: AcpPeer, sessionId: string, tool: keyof typeof SELF_WAKE_TOOLS): void {
+  const toolCallId = `tool-${tool}`;
   peer.update(sessionId, {
     sessionUpdate: "tool_call",
     toolCallId,
-    title,
+    ...SELF_WAKE_TOOLS[tool],
     kind: "other",
     status: "in_progress",
-    rawInput,
   });
   peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
-}
-
-function runSubagentSteps(peer: AcpPeer, sessionId: string, steps: string): void {
-  for (const step of steps.split("+")) {
-    if (step === "start")
-      runOtherTool(peer, sessionId, "Run invoke_subagent", { Prompt: "Read.", Role: "Reader", TypeName: "self" });
-    if (step === "stop-all") runOtherTool(peer, sessionId, "Run manage_subagents", { Action: "kill_all" });
-    if (step === "timer") runOtherTool(peer, sessionId, "Run schedule", { DurationSeconds: "900" });
-  }
 }
 
 function promptWhileHeld(request: AcpRequest, peer: AcpPeer, sessionId: string, text: string): void {
@@ -300,9 +290,8 @@ serveFakeAcpAgent(
       }
       if (holdsPrompt) return promptWhileHeld(request, peer, sessionId, text);
       const session = sessions.get(sessionId);
-      const subagentSteps = /subagents (\S+)$/u.exec(text)?.[1];
-      if (subagentSteps) {
-        runSubagentSteps(peer, sessionId, subagentSteps);
+      if (text.endsWith("subagent") || text.endsWith("timer")) {
+        runSelfWakeTool(peer, sessionId, text.endsWith("timer") ? "timer" : "subagent");
         peer.say(sessionId, "The report is ready.");
       } else if (text.endsWith("linger") && session) {
         session.commandAt = Date.now();

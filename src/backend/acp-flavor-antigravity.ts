@@ -669,10 +669,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   wakesAfterPromptEnds: true,
   restartNoticeOnReload: true,
   selfWakeTools: /\b(?:start|invoke)_subagent\b|^(?:Run(?:ning)? )?schedule\??$/u,
-  selfWakeSubagents: {
-    launches: /\b(?:start|invoke)_subagent\b/u,
-    stopsAll: (name, input) => /\bmanage_subagents\b/u.test(name) && isRecord(input) && input.Action === "kill_all",
-  },
+  promptOutlastsSelfWakesSince: "1.5.15",
   toolPlan: (name, update, input) =>
     isStepListTool(name) && update.status === "completed" ? stepListPlan(input) : null,
   contextCompaction: ANTIGRAVITY_CONTEXT_COMPACTION,

@@ -7995,7 +7995,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.toolLocations.clear();
     const selfWakes =
       this.#flavor.wakesAfterPromptEnds === true && this.#steersByPrompt && status === "completed" && !turn.stopped
-        ? this.#selfWakesStarted(turn) + (commandWake ? 1 : 0)
+        ? this.#selfWakesLeft(thread, turn) + (commandWake ? 1 : 0)
         : 0;
     this.#openCodeLaunches.delete(thread.id);
     this.#emitSubagents(endSubagentTurn(this.#subagents, turn.id, new Date().toISOString()));
@@ -8258,23 +8258,19 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #selfWakesStarted(turn: AcpTurn): number {
     const tools = this.#flavor.selfWakeTools;
     if (!tools) return 0;
-    const subagents = this.#flavor.selfWakeSubagents;
-    let liveSubagents = 0;
-    let otherWakes = 0;
+    let count = 0;
     for (const item of turn.messages) {
       if (item.type !== "toolCall" || item.toolKind !== "other" || item.status === "failed") continue;
-      if (!isString(item.name)) continue;
-      if (item.status === "completed" && subagents?.stopsAll(item.name, item.arguments)) {
-        liveSubagents = 0;
-        continue;
-      }
-      if (!tools.test(item.name)) continue;
+      if (!isString(item.name) || !tools.test(item.name)) continue;
       const list = isRecord(item.arguments) ? item.arguments.Subagents : undefined;
-      const count = Array.isArray(list) && list.length > 0 ? list.length : 1;
-      if (subagents?.launches.test(item.name)) liveSubagents += count;
-      else otherWakes += count;
+      count += Array.isArray(list) && list.length > 0 ? list.length : 1;
     }
-    return liveSubagents + otherWakes;
+    return count;
+  }
+
+  #selfWakesLeft(thread: AcpThread, turn: AcpTurn): number {
+    const endedWithPrompt = thread.openPrompts === 0 && this.#agentIsSince(this.#flavor.promptOutlastsSelfWakesSince);
+    return endedWithPrompt ? 0 : this.#selfWakesStarted(turn);
   }
 
   readonly #watchSelfWake = Effect.fn("AcpAgentClient.watchSelfWake")(function* (
