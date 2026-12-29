@@ -432,6 +432,22 @@ export class MessagingStore {
     ).map(decodeLink);
   }
 
+  linkedPlatforms(agentId: string): MessagingPlatform[] {
+    return this.connections()
+      .filter((record) => record.enabled && this.#linksAgent(record.connectionId, agentId))
+      .map((record) => record.platform);
+  }
+
+  #linksAgent(connectionId: string, agentId: string): boolean {
+    const row = databaseRow(
+      cachedStatement(
+        this.#database.connection,
+        "SELECT 1 FROM projection_messaging_threads WHERE agent_id = ? AND connection_id = ? LIMIT 1",
+      ).get(agentId, connectionId),
+    );
+    return Boolean(row);
+  }
+
   newestLinkOfEachPlace(agentId: string): MessagingLink[] {
     return databaseRows(
       this.#database.connection

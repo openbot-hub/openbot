@@ -687,7 +687,14 @@ try {
         ["Slack", "D-direct", true],
         ["Slack", "G-group", true],
       ]);
+      assert.deepEqual(threads.externalChatPlatforms(AGENT).sort(), ["Discord", "Slack"]);
+      assert.deepEqual(
+        threads.externalChatPlatforms("agent-without-chats-e2e"),
+        [],
+        "An agent with no chat app chat has one.",
+      );
       threads.store.updateConnection(slack, { enabled: false });
+      assert.deepEqual(threads.externalChatPlatforms(AGENT), ["Discord"], "A connection that is off has a chat.");
       assert.deepEqual(
         threads.externalChats(AGENT).map((chat) => chat.place),
         [CHANNEL],

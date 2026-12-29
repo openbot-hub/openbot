@@ -579,6 +579,10 @@ export class MessagingThreads {
     return { paths: [], missing: files.map((file) => `${file.name} (Slack is not connected now)`) };
   });
 
+  externalChatPlatforms(agentId: string): string[] {
+    return [...new Set(this.store.linkedPlatforms(agentId).map((platform) => PLATFORM_NAMES[platform]))];
+  }
+
   externalChats(agentId: string): ExternalChatEntry[] {
     const connections = new Map(this.store.connections().map((record) => [record.connectionId, record]));
     return this.store.newestLinkOfEachPlace(agentId).flatMap((link) => {
