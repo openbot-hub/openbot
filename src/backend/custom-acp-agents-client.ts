@@ -6,7 +6,13 @@ import {
   CUSTOM_AGENT_DEFAULT_MODEL,
   customAgentIdOfModel,
 } from "@openbot/contracts/agent-providers";
-import { type AgentSessionSettingsSnapshot, type AgentSessionSettingValue, isAgentModel } from "@openbot/contracts/ipc";
+import {
+  type AgentSessionSettingsSnapshot,
+  type AgentSessionSettingValue,
+  decodedModelId,
+  encodedModelId,
+  isAgentModel,
+} from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -24,12 +30,12 @@ import {
   AgentProcessExitError,
   CUSTOM_ACP_CONTEXT_COMPACTION,
   type DiagnosticOrigin,
+  type ModelResponseSignal,
   ProviderExitedBeforeStartError,
   ProviderStoppedError,
 } from "./agent-client";
 import { agentLaunchPath } from "./cli";
 import { causeHelpers } from "./effect-boundary";
-import { encodedModelId, providerModelValue } from "./encoded-model-id";
 import { isDeniedWriteLine, WORKSPACE_ONLY_HINT, withWorkspaceOnlyHint } from "./process-confinement";
 import {
   type AppServerNotification,
@@ -43,10 +49,16 @@ import {
   type RequestId,
   type ResponseDecoder,
   type RpcError,
-  type ThreadItem,
 } from "./protocol";
 import { ProviderClientOperationError, toProviderClientOperationError } from "./provider-client-effects";
-import type { ProviderHistoryConsumer, ProviderHistoryFragment, ProviderHistoryRequest } from "./provider-history";
+import {
+  collectHistoryTurns,
+  type ProviderHistoryConsumer,
+  type ProviderHistoryFragment,
+  type ProviderHistoryRequest,
+} from "./provider-history";
+import type { TurnSilence } from "./turn-silence";
+import { WindowsBlockedStartError } from "./windows-file-block";
 
 const { sync: customStep } = causeHelpers(ProviderClientOperationError);
 
@@ -192,6 +204,12 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     return [...this.#sessionChildren()].some((child) => child.runsBackgroundWork?.() === true);
   }
 
+  backgroundWorkThreads(): string[] {
+    return [...this.#sessions].flatMap(([threadId, { child, sessionId }]) =>
+      child.backgroundWorkThreads?.().includes(sessionId) ? [threadId] : [],
+    );
+  }
+
   readonly readHistory = Effect.fn("CustomAcp.readHistory")(function* (
     this: CustomAcpAgentsClient,
     request: ProviderHistoryRequest,
@@ -274,6 +292,8 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     this.#running = true;
   }
 
+  failedStartWasUnsent = (): boolean => true;
+
   markTurnsStoppedForShutdown(): void {
     for (const child of this.#sessionChildren()) child.markTurnsStoppedForShutdown?.();
   }
@@ -340,9 +360,19 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
   readonly quietAnswerMarker = (externalThreadId: string): boolean =>
     this.#flavorOf(sessionAgent(externalThreadId))?.quietAnswerMarker === true;
 
+  readonly modelResponseSignal = (externalThreadId: string): ModelResponseSignal | undefined => {
+    const held = this.#sessions.get(externalThreadId);
+    return held?.child.modelResponseSignal?.(held.sessionId);
+  };
+
   readonly imageInput = (externalThreadId: string): boolean => {
     const held = this.#sessions.get(externalThreadId);
     return held?.child.imageInput?.(held.sessionId) === true;
+  };
+
+  readonly turnSilence = (externalThreadId: string, turnId: string): TurnSilence | null => {
+    const held = this.#sessions.get(externalThreadId);
+    return held?.child.turnSilence?.(held.sessionId, turnId) ?? null;
   };
 
   readonly callRelayedMcpTool: NonNullable<AgentClient["callRelayedMcpTool"]> = (
@@ -372,6 +402,25 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
   readonly skillFolders = (model: string): readonly string[] =>
     agentSkillFolders({ provider: this.provider, model }, this.#source());
 
+  #sessionChild(agentId: string, cwd: string): Effect.Effect<AgentClient, ProviderClientOperationError> {
+    return this.#child(agentId, cwd).pipe(
+      toProviderClientOperationError,
+      Effect.mapError((failure) => this.#notReadyFailure(agentId, failure)),
+    );
+  }
+
+  #notReadyFailure(agentId: string, failure: ProviderClientOperationError): ProviderClientOperationError {
+    const config = this.#source().find((candidate) => candidate.id === agentId);
+    if (!config || !customAgentFlavor(config.command).notReadyAtStart?.(failure.cause)) return failure;
+    logger.warn("A custom ACP agent was not ready for a message.", {
+      agentId,
+      reason: this.#redact(String(failure.cause)),
+    });
+    return new ProviderClientOperationError({
+      cause: new Error(sourceText("error.provider.acpNotReadyBeforeStart", { provider: config.name })),
+    });
+  }
+
   #flavorOf(agentId: string | null): AcpFlavor | undefined {
     const config = agentId ? this.#source().find((candidate) => candidate.id === agentId) : undefined;
     return config ? customAgentFlavor(config.command) : undefined;
@@ -380,11 +429,31 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
   readonly releaseThread = Effect.fn("CustomAcp.releaseThread")(function* (
     this: CustomAcpAgentsClient,
     externalThreadId: string,
+    resumes = false,
   ) {
     const held = this.#sessions.get(externalThreadId);
     const release = held?.child.releaseThread?.bind(held.child);
-    if (held && release) yield* release(held.sessionId).pipe(toProviderClientOperationError);
+    if (held && release) yield* release(held.sessionId, resumes).pipe(toProviderClientOperationError);
   });
+
+  readonly stopBackgroundWork = Effect.fn("CustomAcp.stopBackgroundWork")(function* (
+    this: CustomAcpAgentsClient,
+    externalThreadId: string,
+  ) {
+    const held = this.#sessions.get(externalThreadId);
+    const stopWork = held?.child.stopBackgroundWork?.bind(held.child);
+    if (held && stopWork) yield* stopWork(held.sessionId).pipe(toProviderClientOperationError);
+  });
+
+  wakesAfterBackgroundWork(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError> {
+    const held = this.#sessions.get(externalThreadId);
+    return held?.child.wakesAfterBackgroundWork?.(held.sessionId) ?? Effect.succeed(false);
+  }
+
+  waitsOnBackgroundSubagent(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError> {
+    const held = this.#sessions.get(externalThreadId);
+    return held?.child.waitsOnBackgroundSubagent?.(held.sessionId) ?? Effect.succeed(false);
+  }
 
   readonly deleteThread = Effect.fn("CustomAcp.deleteThread")(function* (
     this: CustomAcpAgentsClient,
@@ -486,7 +555,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
           const agentId = yield* customStep(() => this.#modelAgent(params));
           const cwd = yield* customStep(() => requiredCwd(params));
           this.#sessionKeys.add(childKey(agentId, cwd));
-          const child = yield* this.#child(agentId, cwd).pipe(toProviderClientOperationError);
+          const child = yield* this.#sessionChild(agentId, cwd);
           const response = yield* child
             .request(method, forChild(params, null), decodeRecordResponse, timeoutMs)
             .pipe(toProviderClientOperationError);
@@ -505,7 +574,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
           const agentId = yield* customStep(() => this.#routedAgent(params));
           const cwd = yield* customStep(() => requiredCwd(params));
           this.#sessionKeys.add(childKey(agentId, cwd));
-          const child = yield* this.#child(agentId, cwd).pipe(toProviderClientOperationError);
+          const child = yield* this.#sessionChild(agentId, cwd);
           const held = { child, sessionId: ownSessionId(threadId, agentId, cwd) };
           this.#sessions.set(threadId, held);
           return yield* child.request(method, forChild(params, held.sessionId), decodeRecordResponse, timeoutMs).pipe(
@@ -521,42 +590,8 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
         case "thread/read": {
           const threadId = getString(params, "threadId") ?? "";
           if (isRecord(params) && params.includeTurns === true) {
-            const turns = new Map<string, { id: string; status?: string; startedAt?: number; items: ThreadItem[] }>();
-            const seenItems = new Map<string, Set<string>>();
-            const cwd = getString(params, "cwd");
-            yield* this.readHistory(
-              {
-                threadId,
-                items: "full",
-                ...(cwd === null ? {} : { cwd }),
-              },
-              (fragment) =>
-                Effect.sync(() => {
-                  let turn = turns.get(fragment.turnId);
-                  if (!turn) {
-                    turn = { id: fragment.turnId, items: [] };
-                    turns.set(fragment.turnId, turn);
-                  }
-                  if (fragment.status !== undefined) turn.status = fragment.status;
-                  if (fragment.startedAt !== undefined) turn.startedAt = fragment.startedAt;
-                  const ids = seenItems.get(fragment.turnId) ?? new Set<string>();
-                  for (const item of fragment.items) {
-                    if (item.id && ids.has(item.id)) continue;
-                    if (item.id) ids.add(item.id);
-                    turn.items.push(item);
-                  }
-                  seenItems.set(fragment.turnId, ids);
-                  return true;
-                }),
-            );
-            return yield* customStep(() =>
-              decoder({
-                thread: {
-                  id: threadId,
-                  turns: [...turns.values()].reverse(),
-                },
-              }),
-            );
+            const turns = yield* collectHistoryTurns(this.readHistory.bind(this), threadId, getString(params, "cwd"));
+            return yield* customStep(() => decoder({ thread: { id: threadId, turns } }));
           }
           const agentId = sessionAgent(threadId);
           if (!agentId || !this.#source().some((config) => config.id === agentId)) {
@@ -783,7 +818,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
   }
 
   #redactError<E>(error: E): E | Error {
-    if (!(error instanceof Error)) return error;
+    if (!(error instanceof Error) || error instanceof WindowsBlockedStartError) return error;
     const message = this.#redact(error.message);
     return message === error.message ? error : new Error(message);
   }
@@ -1028,7 +1063,7 @@ function routedModels(
 function forChild(params: unknown, sessionId: string | null): DynamicRecord {
   const record: DynamicRecord = isRecord(params) ? params : {};
   const { model, ...rest } = record;
-  const agentModel = typeof model === "string" ? providerModelValue(model.slice(model.indexOf("/") + 1)) : "";
+  const agentModel = typeof model === "string" ? decodedModelId(model.slice(model.indexOf("/") + 1)) : "";
   return {
     ...rest,
     ...(sessionId === null ? {} : { threadId: sessionId }),

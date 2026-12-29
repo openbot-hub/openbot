@@ -17,6 +17,7 @@ import type {
   ProviderRuntimeStatus,
 } from "@openbot/contracts/ipc";
 import {
+  accountModelSpeed,
   agentProviderCliName,
   agentProviderName,
   customAgentIdOfModel,
@@ -72,9 +73,17 @@ import {
   providerAvailability,
   providerTurnedOff,
   providerUsable,
+  REASONING_LABEL,
   splitServiceName,
 } from "./provider-model-options";
 import { SwapLabel, type SwapMotion } from "./SwapLabel";
+
+export interface ProviderModelScope {
+  note: string;
+  resetLabel: string;
+  resetTitle: string;
+  onReset?: (() => void) | undefined;
+}
 
 interface ProviderModelPickerProps {
   provider: AgentProviderId;
@@ -84,7 +93,7 @@ interface ProviderModelPickerProps {
   variant?: "pill" | "field";
   compact?: boolean;
   portalClass?: string;
-  ariaLabel?: string;
+  ariaLabel?: string | undefined;
   label?: string;
   icon?: JSX.Element;
   reasoningEffort?: AgentReasoningEffort | undefined;
@@ -93,7 +102,7 @@ interface ProviderModelPickerProps {
   ultrafast?: boolean | undefined;
   onFastModeChange?: ((fastMode: boolean, ultrafast: boolean) => void) | undefined;
   disabled?: boolean | undefined;
-  disabledReason?: string;
+  disabledReason?: string | undefined;
   runtimeStatuses?: Partial<Record<AgentProviderId, ProviderRuntimeStatus>> | undefined;
   onDownloadProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   onCancelProviderDownload?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
@@ -108,7 +117,11 @@ interface ProviderModelPickerProps {
   accountUsage?: AccountUsage | null | undefined;
   workspaceOnly?: boolean | undefined;
   foreignProvider?: ForeignProviderId | undefined;
+  excludes?:
+    | ((model: AgentModelId, provider: AgentProviderId, accountId: string | null | undefined) => boolean)
+    | undefined;
   confirmsSelection?: boolean | undefined;
+  scope?: ProviderModelScope | undefined;
   onChange: (
     model: AgentModelId,
     provider: AgentProviderId,
@@ -144,6 +157,7 @@ const PICKER_FRAME_HEIGHT = 146;
 const PICKER_ROW_HEIGHT = 30;
 const PICKER_GROUP_HEIGHT = 32;
 const PICKER_SPEED_HEIGHT = 36;
+const PICKER_SCOPE_HEIGHT = 36;
 const PICKER_RAIL_FRAME_HEIGHT = 14;
 const PICKER_RAIL_ICON_HEIGHT = 40;
 const PICKER_MIN_HEIGHT = 226;
@@ -190,18 +204,6 @@ const RUNTIME_ACTION_LABEL = {
   Retry: "common.retry",
   Download: "common.download",
 } as const satisfies Record<string, AppTextKey>;
-
-export const REASONING_LABEL = {
-  none: "provider.effort.none",
-  minimal: "provider.effort.minimal",
-  low: "provider.effort.low",
-  medium: "provider.effort.medium",
-  high: "provider.effort.high",
-  xhigh: "provider.effort.xhigh",
-  max: "provider.effort.max",
-  ultra: "provider.effort.ultra",
-  persistent: "provider.effort.persistent",
-} as const satisfies Record<AgentReasoningEffort, AppTextKey>;
 
 const TRIGGER_SWAP: SwapMotion = {
   distance: 6,
@@ -274,12 +276,24 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   };
   const currentAccount = (): string | null => {
     const id = props.providerAccountId;
-    return id && railAccounts(props.provider).some((account) => account.id === id) ? id : null;
+    if (!id || id === DEFAULT_PROVIDER_ACCOUNT_ID) return null;
+    return railAccounts(props.provider).some((account) => account.id === id) ? id : null;
   };
   const customIds = createMemo(() => customProviderIds(props.customProviders ?? []));
   const modelOption = (provider: string, id: string) =>
     findModelOption(props.modelOptions, props.agentStatus?.providers, provider, id);
-  const selectedModel = createMemo(() => modelOption(props.provider, props.value));
+  const selectedModel = createMemo(() => {
+    const option = modelOption(props.provider, props.value);
+    const accounts = props.agentStatus?.providers?.find((row) => row.id === props.provider)?.accounts;
+    const speed = accountModelSpeed(accounts, props.providerAccountId, props.value);
+    if (!option || !speed) return option;
+    const { fastServiceTier: _fast, ultrafastServiceTier: _ultrafast, ...rest } = option;
+    return {
+      ...rest,
+      ...(speed.fastServiceTier ? { fastServiceTier: speed.fastServiceTier } : {}),
+      ...(speed.ultrafastServiceTier ? { ultrafastServiceTier: speed.ultrafastServiceTier } : {}),
+    };
+  });
   const selectedFixed = createMemo(() => fixedModelSettings(selectedModel()));
   const activeProvider = (): RailId =>
     props.provider === "acp" || isCustomEndpointModel(props.provider, props.value, customIds())
@@ -411,6 +425,27 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     });
     return added.length ? [...shared, ...added] : shared;
   };
+  const entryAccountId = (key: RailKey): string | null => {
+    const id = entryAccount(key)?.account.id;
+    return id && id !== DEFAULT_PROVIDER_ACCOUNT_ID ? id : null;
+  };
+  const holdsValue = (key: RailKey, model: PickerModel): boolean =>
+    entryAccountId(key) === currentAccount() &&
+    model.provider === props.provider &&
+    (model.id === props.value || model.variants.some((variant) => variant.id === props.value));
+  const taken = (key: RailKey, model: PickerModel, id: string): boolean =>
+    props.excludes !== undefined &&
+    !(holdsValue(key, model) && id === props.value) &&
+    props.excludes(id, model.provider, chosenAccount(model.provider, entryAccountId(key)));
+  const entryModels = (key: RailKey): PickerModel[] =>
+    pickerModels(entryModelOptions(key), props.customProviders).filter(
+      (model) => holdsValue(key, model) || !taken(key, model, model.id),
+    );
+  const onlyTakenModels = (key: RailKey): boolean =>
+    props.excludes !== undefined &&
+    key !== activeKey() &&
+    entryModelOptions(key).length > 0 &&
+    entryModels(key).length === 0;
   const entryStatus = (key: RailKey): AgentProviderStatus => {
     const status = railStatus(railOf(key));
     const entry = entryAccount(key);
@@ -446,7 +481,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   const visibleKeys = createMemo<RailKey[]>(
     () => {
       const listed = open() ? openedKeys() : [];
-      const usable = railKeys().filter((key) => entryUsable(key) || listed.includes(key));
+      const usable = railKeys().filter((key) => (entryUsable(key) || listed.includes(key)) && !onlyTakenModels(key));
       return usable.length ? usable : railKeys();
     },
     { equals: (previous, next) => previous.length === next.length && previous.every((key, i) => key === next[i]) },
@@ -585,11 +620,11 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   };
   const contentHeight = (): number => {
     const keys = visibleKeys();
-    const lists = keys.map((key) => modelsHeight(pickerModels(entryModelOptions(key), props.customProviders)));
+    const lists = keys.map((key) => modelsHeight(entryModels(key)));
     const speedHeight = props.onFastModeChange && selectedModel()?.fastServiceTier ? PICKER_SPEED_HEIGHT : 0;
     const icons = keys.length + (props.onManageProviders ? 1 : 0);
     return Math.max(
-      PICKER_FRAME_HEIGHT + speedHeight + Math.max(0, ...lists),
+      PICKER_FRAME_HEIGHT + speedHeight + (props.scope ? PICKER_SCOPE_HEIGHT : 0) + Math.max(0, ...lists),
       PICKER_RAIL_FRAME_HEIGHT + icons * PICKER_RAIL_ICON_HEIGHT,
     );
   };
@@ -622,7 +657,8 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     if ("variant" in queued) {
       const variantId = queued.variant ? `${option.id}/${queued.variant}` : option.id;
       const variant = option.variants.find((variant) => variant.id === variantId);
-      props.onChange(variant?.id ?? option.id, option.provider, account);
+      const free = variant && !taken(key, option, variant.id) ? variant.id : option.id;
+      props.onChange(free, option.provider, account);
       return;
     }
     const effort = modelOption(option.provider, option.id)?.supportedReasoningEfforts.includes(queued.effort)
@@ -662,6 +698,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   const triggerModelName = () =>
     displayModelName(props.foreignProvider === undefined ? selectedModel()?.name : foreignModelName(), props.value);
   const field = createMemo(() => props.variant === "field");
+  const effortLabel = () => t(props.scope ? "provider.picker.effort" : "provider.picker.effortLabel");
   const anchorRef = () => (field() || props.portalClass !== undefined ? trigger : menuAnchor);
   const showsReasoningEffort = () => props.reasoningEffort !== undefined && props.onReasoningEffortChange !== undefined;
   const selectedHasVariants = createMemo(
@@ -744,7 +781,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
         }}
       >
         <ContentExitMotion panel={() => popover} />
-        <Popover.Title class="sr-only">{t("provider.picker.title")}</Popover.Title>
+        <Popover.Title class="sr-only">{props.scope ? props.ariaLabel : t("provider.picker.title")}</Popover.Title>
         {content.children}
       </Popover.Content>
     );
@@ -786,7 +823,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
           title={
             foreignProviderName() !== undefined
               ? t("provider.picker.updateToUse", { name: foreignProviderName() ?? "" })
-              : props.disabled
+              : props.disabled && props.disabledReason
                 ? props.disabledReason
                 : `${railName(activeProvider(), t)} · ${triggerSummary()}`
           }
@@ -972,26 +1009,15 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
               {(key) => {
                 const provider = railOf(key);
                 const account = () => entryAccount(key);
-                const accountId = () => {
-                  const id = account()?.account.id;
-                  return id && id !== DEFAULT_PROVIDER_ACCOUNT_ID ? id : null;
-                };
+                const accountId = () => entryAccountId(key);
                 const status = () => entryStatus(key);
-                const models = createMemo(() => pickerModels(entryModelOptions(key), props.customProviders));
+                const models = createMemo(() => entryModels(key));
                 const endpointModelsElsewhere = () =>
                   provider !== CUSTOM_RAIL &&
                   railModelOptions(CUSTOM_RAIL).some((option) => option.provider === provider);
                 const [showOlder, setShowOlder] = createSignal(false);
                 const olderExpanded = () => (showOlder() ? "true" : "false");
-                const selected = createMemo(() =>
-                  accountId() !== currentAccount()
-                    ? undefined
-                    : models().find(
-                        (model) =>
-                          model.provider === props.provider &&
-                          (model.id === props.value || model.variants.some((variant) => variant.id === props.value)),
-                      ),
-                );
+                const selected = createMemo(() => models().find((model) => holdsValue(key, model)));
                 const selectedKey = () => {
                   const model = selected();
                   return model ? pickerModelKey(model) : props.value;
@@ -1112,8 +1138,9 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                 };
                 const effortOptions = createMemo<EffortChoice[]>(
                   () => {
-                    const variants = effortModel()?.variants ?? [];
-                    if (variants.length) return variants;
+                    const model = effortModel();
+                    const variants = model?.variants ?? [];
+                    if (model && variants.length) return variants.filter((variant) => !taken(key, model, variant.id));
                     const option = effortOption();
                     if (
                       !showsReasoningEffort() ||
@@ -1338,8 +1365,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                                         ? provider === "openrouter"
                                           ? t("provider.picker.openrouterNoMatches")
                                           : t("provider.picker.noMatches")
-                                        : // Meta sends a signed-in Muse account an empty list where Muse is not offered (#5983).
-                                          provider === "muse"
+                                        : provider === "muse"
                                           ? t("provider.picker.museNoModels")
                                           : t("provider.picker.noModels", { name: railName(provider, t) })
                                     }
@@ -1436,7 +1462,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                             </SelectItem>
                           )}
                         >
-                          <SelectTrigger size="sm" aria-label={t("provider.picker.effortLabel")}>
+                          <SelectTrigger size="sm" aria-label={effortLabel()}>
                             <SelectValue<EffortChoice>>
                               {(state) => state.selectedOption()?.name ?? t("provider.picker.selectEffort")}
                             </SelectValue>
@@ -1508,6 +1534,29 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                           <SelectContent class="provider-model-effort-content provider-model-speed-content" />
                         </Select>
                       </div>
+                    </Show>
+                    <Show when={props.scope}>
+                      {(scope) => (
+                        <div class="provider-model-effort">
+                          <span>{scope().note}</span>
+                          <Show when={scope().onReset}>
+                            {(reset) => (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                title={scope().resetTitle}
+                                onClick={() => {
+                                  reset()();
+                                  setOpen(false);
+                                }}
+                              >
+                                {scope().resetLabel}
+                              </Button>
+                            )}
+                          </Show>
+                        </div>
+                      )}
                     </Show>
                   </Tabs.Content>
                 );

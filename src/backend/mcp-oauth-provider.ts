@@ -32,6 +32,7 @@ import { checkResourceAllowed, resourceUrlFromServerUrl } from "@modelcontextpro
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { GOOGLE_MCP_SCOPES } from "@openbot/contracts/google-mcp";
 import { MCP_SIGN_IN_TIMEOUT_MS, relayCallbackQuery } from "@openbot/contracts/ipc";
+import { KNOWN_APPS_ONLY_MCP_SERVERS } from "@openbot/contracts/known-apps-only-mcp";
 import { mcpAccountFragment } from "@openbot/contracts/mcp-accounts";
 import { isMcpSignInReturnUrl, META_ADS_MCP_URL } from "@openbot/contracts/mcp-sign-in-return";
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
@@ -43,6 +44,7 @@ import { z } from "zod";
 import { runCauseEffect } from "./effect-boundary";
 
 import {
+  GoogleBrokerRefused,
   type GoogleSignIn,
   grantableScope,
   isGoogleSignInApp,
@@ -81,6 +83,8 @@ const clientDocumentSchema = z.object({ redirect_uris: z.array(z.string()) });
 const MCP_CLIENT_NAME = "OpenBot";
 
 export const MCP_OAUTH_RELAY_URL = "https://openbot.run/oauth/mcp-callback";
+
+export const MCP_OAUTH_REDIRECT_PORT = 28_417;
 
 interface BuiltInMcpClient {
   resource: string;
@@ -123,6 +127,14 @@ interface McpSignInServer {
 const CALLBACK_PATH_MCP_SERVERS: readonly McpSignInServer[] = [
   { resource: "https://mcp.newrelic.com/mcp", issuer: "https://oauth2.service.newrelic.com" },
   { resource: "https://mcp.eu.newrelic.com/mcp", issuer: "https://oauth2.service.newrelic.com" },
+  { resource: "https://mcp.spacemail.com/mcp", issuer: "https://id.service.spaceship.com" },
+];
+
+const LOOPBACK_ONLY_MCP_SERVERS: readonly McpSignInServer[] = [
+  { resource: "https://mcp.canva.com/mcp", issuer: "https://mcp.canva.com" },
+  { resource: "https://mcp.swiggy.com/im", issuer: "https://mcp.swiggy.com/auth" },
+  { resource: "https://mcp.swiggy.com/food", issuer: "https://mcp.swiggy.com/auth" },
+  { resource: "https://mcp.swiggy.com/dineout", issuer: "https://mcp.swiggy.com/auth" },
 ];
 
 const LOCALHOST_FIRST_MCP_SERVERS: readonly McpSignInServer[] = [
@@ -139,8 +151,8 @@ const HIDDEN_FRAME_RETURN_MCP_SERVERS: readonly McpSignInServer[] = [
   { resource: "https://mcp.octoparse.com", issuer: "https://identity.octoparse.com" },
 ];
 
-const KNOWN_APPS_ONLY_MCP_SERVERS: readonly McpSignInServer[] = [
-  { resource: "https://mcp.godaddy.com", issuer: "https://oauth.api.godaddy.com" },
+const RELAY_RETURN_MCP_SERVERS: readonly McpSignInServer[] = [
+  { resource: "https://mcp.tradingview.com/mcp", issuer: "https://www.tradingview.com" },
 ];
 
 function listsSignInServer(servers: readonly McpSignInServer[], resource: string, issuer: string | undefined): boolean {
@@ -150,6 +162,9 @@ function listsSignInServer(servers: readonly McpSignInServer[], resource: string
 }
 
 function signInAppRedirectUrl(resource: string, own: string): string {
+  const key = builtInResourceKey(resource);
+  if (RELAY_RETURN_MCP_SERVERS.some((server) => builtInResourceKey(server.resource) === key))
+    return MCP_OAUTH_RELAY_URL;
   return builtInMcpClients(resource)[0]?.redirectUrl ?? own;
 }
 
@@ -162,6 +177,7 @@ export const mcpOAuthRecordSchema = z.object({
       clientSecret: z.string().min(1).optional(),
       scope: z.string().min(1).optional(),
       issuer: z.string().optional(),
+      tokenEndpointAuthMethod: z.literal("client_secret_post").optional(),
     })
     .optional(),
   client: OAuthClientInformationFullSchema.optional(),
@@ -178,11 +194,12 @@ export const mcpOAuthRecordSchema = z.object({
   neededScope: z.string().optional(),
   replacedAppScope: z.string().optional(),
   renewalFailedAt: z.number().optional(),
+  googleSignInId: z.string().optional(),
 });
 
 export type McpOAuthRecord = z.infer<typeof mcpOAuthRecordSchema>;
 type McpOAuthApp = NonNullable<McpOAuthRecord["app"]>;
-type McpRefreshOutcome = "refreshed" | "lost" | "kept" | "unusable" | "unreached" | "pending";
+type McpRefreshOutcome = "refreshed" | "lost" | "kept" | "answered" | "unusable" | "unreached" | "pending";
 const KEPT: McpRefreshOutcome = "kept";
 const UNREACHED: McpRefreshOutcome = "unreached";
 const PENDING: McpRefreshOutcome = "pending";
@@ -212,7 +229,7 @@ export interface McpOAuthOptions {
   deepLinkRedirectUrl?: () => string | undefined;
   signInTimeoutMs?: number;
   refreshTimeoutMs?: number;
-  revocationTimeoutMs?: number;
+  renewalRepeatDelaysMs?: readonly number[];
   logger?: Pick<Logger, "warn">;
   lookup?: AddressLookup;
   googleSignIn?: GoogleSignIn;
@@ -222,6 +239,8 @@ export interface McpOAuthOptions {
 export const MCP_TOKEN_TIMEOUT_MS = 10_000;
 
 const MCP_TOKEN_RENEWAL_TIMEOUT_MS = 45_000;
+
+const UNANSWERED_RENEWAL_REPEAT_DELAYS_MS: readonly number[] = [1_000, 5_000, 20_000, 30_000];
 
 const TOKEN_REFRESH_MARGIN_MS = 60_000;
 
@@ -279,16 +298,19 @@ export interface McpOAuthAuthority {
   signInOffer: (url: string) => Effect.Effect<McpSignInOffer>;
   signOut: (url: string) => Effect.Effect<void, McpOperationError>;
   forget: (url: string) => Effect.Effect<void, McpOperationError>;
+  dropUnfinishedSignIn: (url: string) => Effect.Effect<void, McpOperationError>;
   readonly redirectUrl: string;
   signInAppRedirectUrl: (url: string) => string;
   signInApp: (url: string) => McpOAuthAppSummary | null;
   saveSignInApp: (url: string, app: McpOAuthAppInput) => Effect.Effect<boolean, McpOperationError>;
   removeSignInApp: (url: string) => Effect.Effect<boolean, McpOperationError>;
   readonly googleMcpUsage?: GoogleMcpUsage | undefined;
+  googleUsageAccount: (url: string) => string | null;
 }
 
 export class McpOAuth implements McpOAuthAuthority {
   readonly #options: McpOAuthOptions;
+  readonly #storedRecords: McpOAuthStorage;
   readonly #waiting = new Map<string, (code: string | null) => void>();
   readonly #openedElsewhere = new Set<string>();
   readonly #exchanges = new Map<string, Deferred.Deferred<boolean>>();
@@ -299,6 +321,7 @@ export class McpOAuth implements McpOAuthAuthority {
     string,
     { exchange: Fiber.Fiber<McpRefreshOutcome>; refreshToken: string | undefined }
   >();
+  readonly #repeating = new Map<string, string>();
   readonly #generations = new Map<string, number>();
   readonly googleMcpUsage: GoogleMcpUsage | undefined;
 
@@ -306,6 +329,7 @@ export class McpOAuth implements McpOAuthAuthority {
     const refusal = describeUnusableRedirectUrl(options.redirectUrl);
     if (refusal) throw new Error(refusal);
     this.googleMcpUsage = options.googleSignIn?.usage;
+    this.#storedRecords = options.storage;
     let storage = withMicrosoftSignInApp(options.storage, options.microsoftSignIn);
     if (options.googleSignIn) storage = withGoogleSignInApp(storage, options.googleSignIn);
     this.#options = { ...options, storage };
@@ -434,8 +458,51 @@ export class McpOAuth implements McpOAuthAuthority {
 
   readonly #refresh = Effect.fn("McpOAuth.refresh")(function* (this: McpOAuth, key: string) {
     const refreshToken = yield* mcpSync(() => this.#options.storage.read(key)?.tokens?.refresh_token);
+    const exchange = yield* this.#startRefresh(key, refreshToken);
+    if (refreshToken !== undefined && this.#repeating.get(key) !== refreshToken)
+      yield* Effect.forkIn(this.#repeatUnanswered(key, refreshToken, exchange), this.#scope, {
+        startImmediately: true,
+      });
+    return yield* this.#awaitRefresh(exchange);
+  });
+
+  #repeatUnanswered(key: string, refreshToken: string, first: Fiber.Fiber<McpRefreshOutcome>) {
+    const generation = this.#generations.get(key) ?? 0;
+    const accessToken = this.#options.storage.read(key)?.tokens?.access_token;
+    this.#repeating.set(key, refreshToken);
+    return Effect.gen({ self: this }, function* () {
+      let outcome = yield* Fiber.join(first);
+      for (const delay of this.#options.renewalRepeatDelaysMs ?? UNANSWERED_RENEWAL_REPEAT_DELAYS_MS) {
+        if (outcome !== "kept" && outcome !== "unreached") return;
+        yield* Effect.sleep(delay);
+        const current = yield* mcpSync(() => this.#options.storage.read(key)?.tokens);
+        if (current?.refresh_token !== refreshToken || current.access_token !== accessToken) return;
+        if ((this.#generations.get(key) ?? 0) !== generation) return;
+        outcome = yield* Fiber.join(yield* this.#startRefresh(key, refreshToken));
+      }
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          this.#options.logger?.warn("An unanswered MCP token renewal was not repeated.", {
+            status: errorKind(error),
+          }),
+        ),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (this.#repeating.get(key) === refreshToken) this.#repeating.delete(key);
+        }),
+      ),
+    );
+  }
+
+  readonly #startRefresh = Effect.fn("McpOAuth.startRefresh")(function* (
+    this: McpOAuth,
+    key: string,
+    refreshToken: string | undefined,
+  ) {
     const running = this.#refreshing.get(key);
-    if (running && running.refreshToken === refreshToken) return yield* this.#awaitRefresh(running.exchange);
+    if (running && running.refreshToken === refreshToken) return running.exchange;
     const controller = new AbortController();
     const operation = this.#provider(key, null)
       .refresh(failsFastWhenUnreached(this.#fetch(key, controller.signal)))
@@ -449,7 +516,7 @@ export class McpOAuth implements McpOAuthAuthority {
     exchange.addObserver(() => {
       if (this.#refreshing.get(key)?.exchange === exchange) this.#refreshing.delete(key);
     });
-    return yield* this.#awaitRefresh(exchange);
+    return exchange;
   });
 
   #fetch(key: string, signal: AbortSignal): FetchLike {
@@ -464,9 +531,19 @@ export class McpOAuth implements McpOAuthAuthority {
     );
     if (!googleSignIn) return base;
     return withGoogleTokenBroker(this.#googleDiscovery(key, resource, base), googleSignIn, signal, {
-      account: key,
+      account: this.#googleUsageAccountOf(key),
       resource,
     });
+  }
+
+  googleUsageAccount(url: string): string | null {
+    const key = mcpOAuthAccountKey(url);
+    return key && this.#googleUsageAccountOf(key);
+  }
+
+  #googleUsageAccountOf(key: string): string {
+    const signInId = this.#options.storage.read(key)?.googleSignInId;
+    return signInId ? `${key} ${signInId}` : key;
   }
 
   #googleDiscovery(key: string, resource: string, fetch: FetchLike): FetchLike {
@@ -614,6 +691,15 @@ export class McpOAuth implements McpOAuthAuthority {
                   fetchFn: this.#fetch(key, controller.signal),
                 }),
               ).pipe(
+                Effect.catch((error) =>
+                  provider.refusedAfterSecretPost(error.cause)
+                    ? mcpCall(() => provider.invalidateCredentials("all")).pipe(
+                        Effect.andThen(
+                          Effect.fail(mcpFailure(new Error(sourceText("error.backend.mcpSignInAppRefused")))),
+                        ),
+                      )
+                    : Effect.fail(error),
+                ),
                 Effect.mapError((error) =>
                   provider.appSecretMissing(error.cause)
                     ? mcpFailure(new Error(sourceText("error.backend.mcpSignInAppSecretMissing")))
@@ -825,6 +911,19 @@ export class McpOAuth implements McpOAuthAuthority {
     yield* this.#revoke(key, record);
   }).bind(this);
 
+  readonly dropUnfinishedSignIn = Effect.fn("McpOAuth.dropUnfinishedSignIn")(function* (this: McpOAuth, url: string) {
+    const key = mcpOAuthAccountKey(url);
+    if (!key || this.#attempts.has(key)) return;
+    const record = this.#storedRecords.read(key);
+    if (!record || record.tokens) return;
+    if (record.app && !this.#isOwnGoogleApp(mcpOAuthServerUrl(key), record.app)) return;
+    yield* this.#storedRecords.clear(key);
+  }).bind(this);
+
+  #isOwnGoogleApp(server: string, app: McpOAuthApp): boolean {
+    return isGoogleSignInApp(server, app) && app.clientId === this.#options.googleSignIn?.clientId;
+  }
+
   readonly signOut = Effect.fn("McpOAuth.signOut")(function* (this: McpOAuth, url: string) {
     const key = mcpOAuthAccountKey(url);
     if (!key) return;
@@ -842,14 +941,13 @@ export class McpOAuth implements McpOAuthAuthority {
     const issuer = credentialIssuer(tokens, record);
     const client = revocationClient(record, issuer);
     if (!issuer || !client) return Effect.void;
-    const timeoutMs = this.#options.revocationTimeoutMs ?? MCP_REVOCATION_TIMEOUT_MS;
     const logger = this.#options.logger;
     const origin = new URL(key).origin;
     const controller = new AbortController();
     const fetchFn = this.#fetch(key, controller.signal);
     const revocation = Effect.gen(function* () {
       const metadata = yield* mcpCall(() => discoverAuthorizationServerMetadata(issuer, { fetchFn })).pipe(
-        Effect.timeoutOrElse({ duration: timeoutMs, orElse: () => Effect.succeed(undefined) }),
+        Effect.timeoutOrElse({ duration: MCP_REVOCATION_TIMEOUT_MS, orElse: () => Effect.succeed(undefined) }),
       );
       const endpoint = revocationEndpoint(metadata);
       if (!endpoint) return;
@@ -859,7 +957,7 @@ export class McpOAuth implements McpOAuthAuthority {
       ] as const) {
         if (!token) continue;
         const status = yield* revokeToken(endpoint, token, hint, client, metadata, fetchFn).pipe(
-          Effect.timeoutOrElse({ duration: timeoutMs, orElse: () => Effect.succeed("timeout") }),
+          Effect.timeoutOrElse({ duration: MCP_REVOCATION_TIMEOUT_MS, orElse: () => Effect.succeed("timeout") }),
           Effect.catch((error) => Effect.succeed(errorKind(error))),
         );
         if (status !== "ok") logger?.warn("An MCP token was not revoked.", { origin, hint, status });
@@ -912,7 +1010,12 @@ export class McpOAuth implements McpOAuthAuthority {
       if (!sameScopes(savedScope, currentScope)) this.#cancelAttempts(key);
       const signedInScope = record.replacedAppScope ?? currentScope;
       const replacedAppScope = record.tokens && !sameScopes(savedScope, signedInScope) ? signedInScope : undefined;
-      yield* this.#options.storage.write(key, { ...record, app: boundApp, replacedAppScope });
+      const tokenEndpointAuthMethod = record.app?.tokenEndpointAuthMethod;
+      yield* this.#options.storage.write(key, {
+        ...record,
+        app: { ...boundApp, ...(tokenEndpointAuthMethod ? { tokenEndpointAuthMethod } : {}) },
+        replacedAppScope,
+      });
       return false;
     }
     this.#invalidate(key);
@@ -990,6 +1093,7 @@ export class McpOAuth implements McpOAuthAuthority {
         : (callbackRedirectUrl(this.#options.redirectUrl) ?? this.#options.redirectUrl),
       deepLinkRedirectUrl: open ? () => openedDeepLinkRedirectUrl : this.#options.deepLinkRedirectUrl,
       openExternal: open ?? this.#options.openExternal,
+      openedElsewhere: open !== undefined,
       isAbandoned,
       isSettled,
       legacyIssuer: legacyIssuer(stored),
@@ -1019,6 +1123,7 @@ interface ClientProviderOptions {
   firstRedirectUrl: string;
   deepLinkRedirectUrl?: (() => string | undefined) | undefined;
   openExternal: (url: string) => Promise<void>;
+  openedElsewhere: boolean;
   isAbandoned: () => boolean;
   isSettled: () => boolean;
   legacyIssuer: string | undefined;
@@ -1035,6 +1140,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   #exchangingCode = false;
   #appRefused = false;
   #clientRefused = false;
+  #appTriesSecretPost = false;
   #registeredClient: OAuthClientInformationFull | undefined;
   #activeIssuer: string | undefined;
   #discoveryState: OAuthDiscoveryState | undefined;
@@ -1068,6 +1174,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   #openedRedirectUrl: string | null = null;
   #openedUrl: string | null = null;
   #authorizedClient: OAuthClientInformationFull | undefined;
+  #renewed: { client: OAuthClientInformationFull; redirectUrl: string } | undefined;
 
   #needsCallbackPath = false;
 
@@ -1080,8 +1187,27 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     return this.#needsCallbackPath;
   }
 
+  get #loopbackOnly(): boolean {
+    return listsSignInServer(LOOPBACK_ONLY_MCP_SERVERS, this.#options.resource, this.#activeIssuer);
+  }
+
   get #returnsInHiddenFrame(): boolean {
     return listsSignInServer(HIDDEN_FRAME_RETURN_MCP_SERVERS, this.#options.resource, this.#activeIssuer);
+  }
+
+  get #returnsThroughRelay(): boolean {
+    return listsSignInServer(RELAY_RETURN_MCP_SERVERS, this.#options.resource, this.#activeIssuer);
+  }
+
+  get #relayMissesListener(): boolean {
+    const { state, openedElsewhere, redirectUrl } = this.#options;
+    if (!state || openedElsewhere || this.#exchangingCode || !this.#returnsThroughRelay) return false;
+    return URL.parse(redirectUrl)?.port !== String(MCP_OAUTH_REDIRECT_PORT);
+  }
+
+  get #hostedReturnUrl(): string | null {
+    const offered = this.#offeredRedirectUrl;
+    return offered && isMcpSignInReturnUrl(offered) ? offered : null;
   }
 
   get #localhostFirst(): boolean {
@@ -1089,11 +1215,9 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   }
 
   get #deepLinkRedirectUrl(): string | null {
-    if (this.#callbackPathOnly) return null;
-    if (this.#localhostFirst)
-      return this.#offeredRedirectUrl && isMcpSignInReturnUrl(this.#offeredRedirectUrl)
-        ? this.#offeredRedirectUrl
-        : null;
+    if (this.#callbackPathOnly || this.#loopbackOnly) return null;
+    if (this.#returnsThroughRelay) return this.#hostedReturnUrl ?? MCP_OAUTH_RELAY_URL;
+    if (this.#localhostFirst) return this.#hostedReturnUrl;
     return this.#offeredRedirectUrl ?? (this.#returnsInHiddenFrame ? this.#deepLinkAfterLoopback : null);
   }
 
@@ -1153,6 +1277,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     if (!client) return own;
     const deepLink = this.#deepLinkRedirectUrl;
     if (deepLink && this.#clientLists(client, deepLink)) return deepLink;
+    if (this.#returnsThroughRelay) return MCP_OAUTH_RELAY_URL;
     const localhost = this.#localhostRedirectUrl;
     if (localhost && registersAddress(client.redirect_uris, localhost)) return localhost;
     if (registersAddress(client.redirect_uris, own)) return own;
@@ -1171,7 +1296,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
       client_name: MCP_CLIENT_NAME,
       client_uri: "https://openbot.run",
       logo_uri: "https://openbot.run/icon-512x512.png",
-      redirect_uris: [this.#retryRedirectUrl ?? this.#firstRedirectUrl()],
+      redirect_uris: [this.#renewed?.redirectUrl ?? this.#retryRedirectUrl ?? this.#firstRedirectUrl()],
       application_type: "native",
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
@@ -1194,6 +1319,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
 
   clientInformation(): OAuthClientInformationFull | undefined {
     const record = this.#record();
+    if (this.#relayMissesListener) throw new Error(sourceText("error.backend.mcpSignInReturnTaken"));
     if (record.app) {
       const { issuer } = record.app;
       if (issuer && this.#activeIssuer && !issuersMatch(issuer, this.#activeIssuer))
@@ -1205,6 +1331,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
         ...(record.app.clientSecret ? { client_secret: record.app.clientSecret } : {}),
         redirect_uris: [signInAppRedirectUrl(this.#options.resource, this.#options.redirectUrl)],
         ...(issuer ? { issuer } : {}),
+        ...(this.#sendsAppSecretInPost(record.app) ? { token_endpoint_auth_method: "client_secret_post" } : {}),
       };
     }
     const builtIn = builtInMcpClient(this.#options.resource, this.#activeIssuer);
@@ -1245,7 +1372,14 @@ class McpOAuthClientProvider implements OAuthClientProvider {
       !client.scope ||
       !discovery?.resourceMetadata?.scopes_supported?.length ||
       !scopeWithOfflineAccess(client.scope, discovery.authorizationServerMetadata);
-    if (this.#clientLists(client, this.redirectUrl) && scopeAllowed) return client;
+    if (this.#clientLists(client, this.redirectUrl) && scopeAllowed) return this.#renew(client);
+    return this.#register();
+  }
+
+  #renew(client: OAuthClientInformationFull): OAuthClientInformationFull | undefined {
+    if (this.#renewed || client.client_id === MCP_CLIENT_METADATA_URL || this.#registrationUrl() === null)
+      return client;
+    this.#renewed = { client, redirectUrl: this.redirectUrl };
     return this.#register();
   }
 
@@ -1336,11 +1470,30 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   }
 
   watchRegistration(fetch: FetchLike): FetchLike {
+    const send = this.#sendRegistration(fetch);
     return async (input, init) => {
-      const registrationUrl = this.#registrationUrl();
-      const registering =
-        init?.method === "POST" && registrationUrl !== null && new URL(String(input)).href === registrationUrl;
-      if (!registering) return this.#watchMetadata(input, await fetch(input, init));
+      const saved = this.#registrationPending && this.#registers(input, init) ? this.#renewed?.client : undefined;
+      if (!saved) return send(input, init);
+      try {
+        const response = await send(input, init);
+        if (await registersClient(response)) return response;
+        await response.body?.cancel();
+      } catch (error) {
+        if (init?.signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+      }
+      this.#registrationPending = false;
+      return Response.json(saved, { status: 201 });
+    };
+  }
+
+  #registers(input: string | URL, init: RequestInit | undefined): init is RequestInit {
+    const registrationUrl = this.#registrationUrl();
+    return init?.method === "POST" && registrationUrl !== null && new URL(String(input)).href === registrationUrl;
+  }
+
+  #sendRegistration(fetch: FetchLike): FetchLike {
+    return async (input, init) => {
+      if (!this.#registers(input, init)) return this.#watchMetadata(input, await fetch(input, init));
       let request = this.#withOfflineAccessRegistration(init);
       let response = await fetch(input, request);
       const withoutRefreshGrant = await this.#withoutUnsupportedRefreshGrant(response, request);
@@ -1412,7 +1565,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   }
 
   #documentReplacesRefusal(status: number): boolean {
-    return (status === 401 || status === 403) && this.#acceptsPublicClientDocument();
+    return !this.#renewed && (status === 401 || status === 403) && this.#acceptsPublicClientDocument();
   }
 
   #acceptsPublicClientDocument(): boolean {
@@ -1431,6 +1584,10 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     const first = this.#firstLoopbackUrl();
     const firstNames = this.#loopbackNames(first);
     const ownNames = first === this.#options.redirectUrl ? [] : this.#loopbackNames(this.#options.redirectUrl);
+    if (this.#returnsThroughRelay) {
+      const relayed = { ...init, body: JSON.stringify({ ...body, redirect_uris: [MCP_OAUTH_RELAY_URL] }) };
+      return sent === MCP_OAUTH_RELAY_URL ? [] : [relayed];
+    }
     const names = deepLink && sent === deepLink ? [...firstNames, ...ownNames] : [this.#otherRedirectName(sent)];
     if (sent && firstNames.includes(sent)) names.push(...ownNames);
     return names
@@ -1466,6 +1623,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   saveClientInformation(information: OAuthClientInformationFull): Promise<void> {
     return runCauseEffect(
       Effect.gen({ self: this }, function* () {
+        const registered = this.#registrationPending;
         this.#registrationPending = false;
         this.#registrationStatus = null;
         this.#redirectRefused = false;
@@ -1479,7 +1637,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
         const client: OAuthClientInformationFull =
           information.client_id === MCP_CLIENT_METADATA_URL
             ? { ...information, redirect_uris: [this.#options.redirectUrl], token_endpoint_auth_method: "none" }
-            : information.client_id === stored?.client_id
+            : information.client_id === stored?.client_id && !registered
               ? information
               : withIssuedSecretMethod(
                   information,
@@ -1506,6 +1664,8 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     return runCauseEffect(
       Effect.gen({ self: this }, function* () {
         this.#recordTokens(tokens);
+        const { app } = this.#record();
+        const tokenEndpointAuthMethod = this.#appTriesSecretPost ? "client_secret_post" : undefined;
         const authorized = this.#authorizedClient;
         const replaced = authorized && this.#record().client?.client_id !== authorized.client_id;
         const client = this.#registeredClient ?? (replaced ? authorized : undefined);
@@ -1517,6 +1677,10 @@ class McpOAuthClientProvider implements OAuthClientProvider {
           signInAskedAt: undefined,
           renewalFailedAt: undefined,
           ...(this.#exchangingCode ? { neededScope: undefined, replacedAppScope: undefined } : {}),
+          ...(this.#exchangingCode && app?.clientSecret ? { app: { ...app, tokenEndpointAuthMethod } } : {}),
+          ...(this.#exchangingCode && Object.hasOwn(GOOGLE_MCP_SCOPES, this.#options.resource)
+            ? { googleSignInId: randomUUID() }
+            : {}),
         });
         this.#registeredClient = undefined;
       }),
@@ -1551,6 +1715,12 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     ).pipe(Effect.catch(() => Effect.succeed(undefined)));
     const selected = yield* mcpCall(() => selectResourceURL(this.#options.resource, this, resourceMetadata));
     const resource = selected && resourceMetadata ? resourceMetadata.resource : selected;
+    let answerStatus = 0;
+    const tokenFetch: FetchLike = async (input, init) => {
+      const answer = await fetchFn(input, init);
+      answerStatus = answer.status;
+      return answer;
+    };
     const result = yield* Effect.result(
       mcpCall(() =>
         refreshAuthorization(issuer, {
@@ -1558,7 +1728,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
           clientInformation: client,
           refreshToken,
           ...(resource ? { resource } : {}),
-          fetchFn,
+          fetchFn: tokenFetch,
         }),
       ),
     );
@@ -1573,8 +1743,12 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     }
     const cause = result.failure.cause;
     const clientRefused = cause instanceof InvalidClientError || cause instanceof UnauthorizedClientError;
-    if (!clientRefused && !(cause instanceof InvalidGrantError))
-      return signInServerUnreached(cause) ? "unreached" : refreshCanPass(cause) ? "kept" : "unusable";
+    if (!clientRefused && !(cause instanceof InvalidGrantError)) {
+      if (signInServerUnreached(cause)) return "unreached";
+      if (!refreshCanPass(cause)) return "unusable";
+      const refused = answerStatus >= 400 && answerStatus < 500;
+      return refused || cause instanceof GoogleBrokerRefused ? "answered" : "kept";
+    }
     const current = this.#record();
     if (current.tokens?.refresh_token !== refreshToken) return "kept";
     const {
@@ -1591,6 +1765,16 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     });
     return "lost";
   });
+
+  refusedAfterSecretPost(cause: unknown): boolean {
+    return (
+      this.#appTriesSecretPost &&
+      (cause instanceof InvalidClientError ||
+        cause instanceof UnauthorizedClientError ||
+        cause instanceof InvalidGrantError ||
+        cause instanceof InvalidRequestError)
+    );
+  }
 
   appSecretMissing(cause: unknown): boolean {
     const { app } = this.#record();
@@ -1739,6 +1923,10 @@ class McpOAuthClientProvider implements OAuthClientProvider {
           return;
         }
         const record = yield* mcpSync(() => this.#record());
+        if (scope !== "tokens" && this.#exchangingCode && this.#appMayTrySecretPost(record.app)) {
+          this.#appTriesSecretPost = true;
+          return;
+        }
         const keepsPreviousSignIn = Boolean(this.#options.state) && record.tokens !== undefined;
         const usedClientId = (this.#registeredClient ?? this.#authorizedClient ?? record.client)?.client_id;
         if (scope !== "tokens") {
@@ -1769,6 +1957,19 @@ class McpOAuthClientProvider implements OAuthClientProvider {
 
   #record(): McpOAuthRecord {
     return this.#options.storage.read(this.#options.key) ?? {};
+  }
+
+  #sendsAppSecretInPost(app: McpOAuthApp): boolean {
+    return this.#exchangingCode ? this.#appTriesSecretPost : app.tokenEndpointAuthMethod === "client_secret_post";
+  }
+
+  #appMayTrySecretPost(app: McpOAuthApp | undefined): boolean {
+    if (!app?.clientSecret || this.#appTriesSecretPost) return false;
+    const methods = this.#discoveryState?.authorizationServerMetadata?.token_endpoint_auth_methods_supported ?? [];
+    const sentBasic =
+      selectClientAuthMethod({ client_id: app.clientId, client_secret: app.clientSecret }, methods) ===
+      "client_secret_basic";
+    return sentBasic && (methods.length === 0 || methods.includes("client_secret_post"));
   }
 
   #credential<T extends Pick<OAuthTokens, "issuer">>(credential: T | undefined): T | undefined {
@@ -2120,6 +2321,17 @@ async function refusesRedirectAddress(response: Response): Promise<boolean> {
   return error === "invalid_redirect_uri" || error === "invalid_client_metadata" || error === "invalid_request";
 }
 
+async function registersClient(response: Response): Promise<boolean> {
+  if (!response.ok) return false;
+  const reply = OAuthClientInformationFullSchema.safeParse(
+    await response
+      .clone()
+      .json()
+      .catch(() => null),
+  );
+  return reply.success;
+}
+
 const registrationReplySchema = z.record(z.string(), z.unknown());
 
 async function withoutNullFields(response: Response): Promise<Response> {
@@ -2341,7 +2553,7 @@ const readableAnswer = Effect.fnUntraced(function* (response: Response, requeste
   const page = (response.headers.get("content-type") ?? "").includes("text/html");
   if (!metadata && !page) return response;
   const body = yield* mcpCall(() => response.clone().text());
-  if (isJsonObject(body)) return response;
+  if (isJsonObject(body)) return metadata ? yield* mcpCall(() => withoutNullFields(response)) : response;
   if (metadata) return new Response(null, { status: 404, statusText: "Not Found" });
   if (body.trim() === "") return response;
   return yield* mcpFailure(new Error(sourceText("error.backend.mcpSignInAnswerUnreadable")));
@@ -2404,6 +2616,7 @@ function revocationClient(record: McpOAuthRecord, issuer: string | undefined): O
     return {
       client_id: record.app.clientId,
       ...(record.app.clientSecret ? { client_secret: record.app.clientSecret } : {}),
+      ...(record.app.tokenEndpointAuthMethod ? { token_endpoint_auth_method: record.app.tokenEndpointAuthMethod } : {}),
     };
   }
   const { client } = record;

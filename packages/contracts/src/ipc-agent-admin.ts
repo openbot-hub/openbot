@@ -5,20 +5,20 @@ import { isAgentTaskLimit } from "./ipc-agent-tasks";
 import {
   AGENT_DEFAULT_KEYS,
   type AgentAccess,
-  type AgentBackupModelChoice,
   type AgentBackupModels,
   type AgentDefaults,
   type AgentModelChoice,
   type AgentUsageLimitReturn,
+  agentBackupModelFields,
   isAgentAccess,
   isAgentBackupModels,
   isAgentDefaults,
   isAgentUsageLimitReturn,
   isAutomationRunsPerHour,
   isPlanStartAfterMs,
-  withAgentBackupSwitchPercent,
 } from "./ipc-agents";
 import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
+import { isClaudeCompactWindowTokens } from "./ipc-claude-compact-window";
 import { type BusyMessageMode, isBusyMessageMode } from "./ipc-queue";
 import { isBoolean, isDynamicRecord, isOneOf } from "./runtime-values";
 import { AGENT_DEFAULTS_MAX_AGENTS } from "./team-protocol/agent-defaults-v1";
@@ -159,18 +159,10 @@ function copyModelChoice({ provider, model, providerAccountId }: AgentModelChoic
   return { provider, model, ...(providerAccountId === undefined ? {} : { providerAccountId }) };
 }
 
-function copyBackupModelChoice(choice: AgentBackupModelChoice): AgentBackupModelChoice {
-  const { reasoningEffort } = choice;
-  return { ...copyModelChoice(choice), ...(reasoningEffort === undefined ? {} : { reasoningEffort }) };
-}
-
 function decodeBackupModels(value: unknown): AgentBackupModels | null {
   if (value === null) return null;
   if (!isAgentBackupModels(value)) throw new Error("Invalid backup models.");
-  return withAgentBackupSwitchPercent(
-    { automatic: value.automatic, order: value.order.map(copyBackupModelChoice) },
-    value.switchAtPercentLeft,
-  );
+  return agentBackupModelFields(value);
 }
 
 export function decodeAgentBackupModelSettings(value: unknown): AgentBackupModelSettings {
@@ -250,6 +242,47 @@ export function parseUpdateAgentPlanCardInput(value: unknown): UpdateAgentPlanCa
   if (!isDynamicRecord(value) || !isIdentifier(value.agentId) || !isBoolean(value.quickAcknowledgement))
     throw new Error("Invalid plan card setting.");
   return { agentId: value.agentId, quickAcknowledgement: value.quickAcknowledgement };
+}
+
+export interface AgentAutoContinueSettings {
+  autoContinue: boolean;
+}
+
+export interface UpdateAgentAutoContinueInput {
+  agentId: string;
+  autoContinue: boolean;
+}
+
+export function decodeAgentAutoContinueSettings(value: unknown): AgentAutoContinueSettings {
+  if (!isDynamicRecord(value) || !isBoolean(value.autoContinue)) throw new Error("Invalid auto continue setting.");
+  return { autoContinue: value.autoContinue };
+}
+
+export function parseUpdateAgentAutoContinueInput(value: unknown): UpdateAgentAutoContinueInput {
+  if (!isDynamicRecord(value) || !isIdentifier(value.agentId) || !isBoolean(value.autoContinue))
+    throw new Error("Invalid auto continue setting.");
+  return { agentId: value.agentId, autoContinue: value.autoContinue };
+}
+
+export interface AgentCompactionSizeSettings {
+  compactChatsAt: number | null;
+}
+
+export interface UpdateAgentCompactionSizeInput {
+  agentId: string;
+  compactChatsAt: number | null;
+}
+
+export function decodeAgentCompactionSizeSettings(value: unknown): AgentCompactionSizeSettings {
+  if (!isDynamicRecord(value) || !isClaudeCompactWindowTokens(value.compactChatsAt))
+    throw new Error("Invalid agent compaction size.");
+  return { compactChatsAt: value.compactChatsAt };
+}
+
+export function parseUpdateAgentCompactionSizeInput(value: unknown): UpdateAgentCompactionSizeInput {
+  if (!isDynamicRecord(value) || !isIdentifier(value.agentId) || !isClaudeCompactWindowTokens(value.compactChatsAt))
+    throw new Error("Invalid agent compaction size.");
+  return { agentId: value.agentId, compactChatsAt: value.compactChatsAt };
 }
 
 export interface AgentEmailSendSettings {

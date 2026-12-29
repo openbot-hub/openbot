@@ -31,8 +31,7 @@ export const messages = {
   "customProvider.error.modelIdDuplicate": "Penyedia ini sudah mencantumkan {id}.",
   "customProvider.error.modelIdInvalid":
     "ID model ini tidak dapat digunakan. Hapus tanda kutip dan tanda baca lainnya.",
-  "customProvider.error.contextWindowInvalid": "Masukkan jumlah token berupa bilangan bulat dari {min} hingga {max}.",
-  "customProvider.error.maxOutputInvalid": "Masukkan jumlah token berupa bilangan bulat dari {min} hingga {max}.",
+  "customProvider.error.tokenCountInvalid": "Masukkan jumlah token berupa bilangan bulat dari {min} hingga {max}.",
   "customProvider.error.maxOutputNeedsWindow": "Output maksimum memerlukan jendela konteks.",
   "customProvider.error.maxOutputAboveWindow": "Output maksimum harus lebih kecil dari jendela konteks.",
   "customProvider.error.headerNameRequired": "Masukkan nama header.",
@@ -76,10 +75,9 @@ export const messages = {
   "customProvider.model.name": "Nama tampilan model {number}",
   "customProvider.model.namePlaceholder": "Nama tampilan",
   "customProvider.model.contextWindow": "Jendela konteks model {number}",
-  "customProvider.model.contextWindowPlaceholder": "Token",
+  "customProvider.model.tokensPlaceholder": "Token",
   "customProvider.model.contextWindowColumn": "Jendela konteks",
   "customProvider.model.maxOutput": "Output maksimum model {number}",
-  "customProvider.model.maxOutputPlaceholder": "Token",
   "customProvider.model.maxOutputColumn": "Output maksimum",
   "customProvider.model.efforts": "Tingkat upaya model {number}",
   "customProvider.model.effortsLabel": "Tingkat upaya",
@@ -107,6 +105,8 @@ export const messages = {
   "customProvider.discovery.found": {
     other: "Endpoint mencantumkan {count} model. Pilih model yang ingin ditambahkan.",
   },
+  "customProvider.discovery.cut":
+    "Endpoint mungkin mencantumkan lebih banyak model daripada yang ditampilkan dalam daftar ini, dan pencarian hanya menemukan model ini. Untuk menambahkan model lain, gunakan “Tambah model” dan ketik ID-nya.",
   "customProvider.discovery.empty": "Endpoint tidak mencantumkan model. Tambahkan sendiri ID model.",
   "customProvider.discovery.choose": "Pilih model",
   "customProvider.discovery.search": "Cari model",

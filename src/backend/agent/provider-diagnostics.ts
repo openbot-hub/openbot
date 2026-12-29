@@ -1,4 +1,4 @@
-import { sourceText } from "@openbot/i18n/source";
+import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 import type { CauseCode } from "@openbot/telemetry";
 import { getString, isRecord } from "../protocol";
 
@@ -16,11 +16,38 @@ export function isMcpSignInDiagnostic(message: string): boolean {
   );
 }
 
+const MCP_START_STEP = String.raw`(?:start|spawn|launch|initiali[sz]e|list (?:MCP )?tools|connect to (?:the )?(?:MCP )?server)`;
+
+const MCP_START_FAILURE = [
+  /\bworker quit with (?:fatal|join error|reason):/i,
+  new RegExp(String.raw`\b(?:(?:failed|unable) to|could not|cannot|can't) ${MCP_START_STEP}\b`, "i"),
+  /\bspawn \S+ ENOENT\b/,
+  /\b(?:handshake|initiali[sz]e)(?:[ _](?:request|response))?[ _](?:failed|error|timed out)\b/i,
+  /\bconnection closed:\s*initiali[sz]e\b/i,
+  /\berror connecting to (?:the )?(?:MCP )?server\b/i,
+  /\bMCP server (['"`]).+?\1 (?:connection failed|failed initial (?:connection|authentication))\b/i,
+  /\bMCP connect failed for\b/i,
+  /\bserver (?:was )?(?:not|never) started\b|\bserver did not start\b/i,
+  /\bsetup timed out\b/i,
+];
+
+const TOOL_RESULT_MARKER = /\breturned an error\b/i;
+
+export function isMcpStartFailureDiagnostic(message: string): boolean {
+  const beforeToolResult = message.split(TOOL_RESULT_MARKER, 1)[0] ?? message;
+  return isMcpSignInDiagnostic(message) || MCP_START_FAILURE.some((pattern) => pattern.test(beforeToolResult));
+}
+
 export function isMcpSessionClosingDiagnostic(message: string): boolean {
   return /\bsession is closing \(process scope already reclaimed\)/u.test(message);
 }
 
 export type McpProviderFailureKind = "sign_in" | "rate_limit" | "timeout" | "unavailable" | "unreachable" | "failed";
+
+export function codexMcpFailureKind(message: string): McpProviderFailureKind | "no_tool_list" {
+  const kind = mcpProviderFailureKind(message);
+  return kind === "failed" && isCodexToolListDiagnostic(message) ? "no_tool_list" : kind;
+}
 
 export function mcpProviderFailureKind(message: string): McpProviderFailureKind {
   if (isMcpSignInDiagnostic(message)) return "sign_in";
@@ -36,8 +63,15 @@ export const MCP_PROVIDER_FAILURE_TEXT = {
   timeout: "error.backend.mcpServerTimedOutInProvider",
   unavailable: "error.backend.mcpServerUnavailableInProvider",
   unreachable: "error.backend.mcpServerUnreachableInProvider",
+  no_tool_list: "error.backend.mcpServerNoToolListInProvider",
   failed: "error.backend.mcpServerFailedInProvider",
 } as const;
+
+function isCodexToolListDiagnostic(message: string): boolean {
+  return /\bMCP startup failed: (?:Unexpected response type\b|invalid tools\/list result\b|Mcp error: -?\d+)/i.test(
+    message,
+  );
+}
 
 function isMcpRateLimitDiagnostic(message: string): boolean {
   return /\b(?:HTTP|status(?:\s+code)?)\W{0,3}429\b|\btoo many requests\b|\brate[- ]?limits? (?:exceeded|reached)\b|\brate[- ]?limited\b/i.test(
@@ -225,7 +259,8 @@ export function usageLimitCause(cause: CauseCode, message: string): CauseCode {
   return cause === "unknown" && isUsageLimitDiagnostic(message) ? "usage_limit" : cause;
 }
 
-export const GOOGLE_TIMED_QUOTA = /\b(?:individual|third-party) quota reached\b[\s\S]{0,200}?\bresets? in \d/iu;
+export const GOOGLE_TIMED_QUOTA =
+  /\b(?:individual|third-party) quota reached\b[\s\S]{0,200}?\bresets? in \d|\b\d+-hour (?:third-party )?usage limit reached\b|\bYou have exhausted your quota on this model\b/iu;
 
 const CLAUDE_SPEND_CAP_AT_PLAN_LIMIT =
   /\bhit your (?:[\w'’-]+ ){0,2}spend limit\b[^\n]{0,400}?· your (?:[\w-]+ ){0,3}limit resets\b/iu;
@@ -302,6 +337,13 @@ export function isWorkspaceCreditsDiagnostic(message: string): boolean {
   return /\bworkspace is out of credits\b/iu.test(message);
 }
 
+export function codexWorkspaceCreditsText(message: string): string | null {
+  if (!isWorkspaceCreditsDiagnostic(message)) return null;
+  return /\bask your workspace owner\b/iu.test(message)
+    ? sourceText("error.provider.codexWorkspaceMemberNoCredit")
+    : sourceText("error.provider.codexWorkspaceNoCredit");
+}
+
 export function isSpentBalanceDiagnostic(message: string): boolean {
   return isBalanceDiagnostic(message) && !isPlanLimitDiagnostic(message);
 }
@@ -324,11 +366,15 @@ export function isImageUnreadableDiagnostic(message: string): boolean {
   return /\bUnable to process input image\b/iu.test(message);
 }
 
+export function isRefusedPromptPicture(message: string): boolean {
+  return /\bInvalid prompt: prompt\[\d+\]: image: /u.test(message);
+}
+
 export function isMediaUnreadableDiagnostic(message: string): boolean {
   return /\bUnable to process input: the file or media data is empty, corrupted, or malformed\b/iu.test(message);
 }
 
-export const GEMINI_INVALID_ARGUMENT = /\bRequest contains an invalid argument\b/iu;
+export const GEMINI_INVALID_ARGUMENT = /\bRequest contains an invalid argument\b|\bmissing a `?thought_signature\b/iu;
 
 export const GEMINI_UNREADABLE_HISTORY = /\bcontains invalid UTF-8\b|\bdoes not match to a display_name\b/u;
 
@@ -336,10 +382,42 @@ export const GEMINI_INVALID_CREDENTIALS = /\bRequest had invalid authentication 
 
 export const GEMINI_LICENSE_REFUSED = /\b(?:do(?:es)? not|don't) have a valid license\b/iu;
 
-export function isGeminiLicenseRefusal(provider: string | undefined, message: string): boolean {
+function isGeminiLicenseRefusal(provider: string | undefined, message: string): boolean {
   if (provider !== "antigravity") return false;
   const shownRefusal = sourceText("error.provider.antigravityLicenseRefused", { detail: "" }).trimEnd();
   return GEMINI_LICENSE_REFUSED.test(message) || message.startsWith(shownRefusal);
+}
+
+export const GEMINI_ACCOUNT_DISABLED = /\bhas been disabled in this account for violation of Terms of Service\b/iu;
+
+const GEMINI_APPEAL_LINK =
+  /\bSubmit Appeal: (https:\/\/(?:(?:[\w-]+\.)*google(?:\.com)?|forms\.gle)\/[^\s<>"'`)\]}\\]+)/u;
+const GEMINI_APPEAL_PAGE = "https://antigravity.google.com/appeal";
+
+export function geminiAppealLink(text: string): string {
+  return (
+    sourceTextValues(text, "error.provider.geminiAccountDisabled")?.link ??
+    GEMINI_APPEAL_LINK.exec(text)?.[1]?.replace(/[.,;:]+$/u, "") ??
+    GEMINI_APPEAL_PAGE
+  );
+}
+
+export function isGeminiAccountDisabled(provider: string | undefined, message: string): boolean {
+  return (
+    provider === "antigravity" &&
+    (GEMINI_ACCOUNT_DISABLED.test(message) ||
+      sourceTextValues(message, "error.provider.geminiAccountDisabled") !== null)
+  );
+}
+
+export const GEMINI_LOCATION_UNSUPPORTED = /\bUser location is not supported\b/iu;
+
+export function isGeminiLocationRefusal(provider: string | undefined, message: string): boolean {
+  return provider === "antigravity" && GEMINI_LOCATION_UNSUPPORTED.test(message);
+}
+
+export function isLastingGeminiRefusal(provider: string | undefined, message: string): boolean {
+  return isGeminiLicenseRefusal(provider, message) || isGeminiAccountDisabled(provider, message);
 }
 
 const IMAGE_COUNT_LIMIT =

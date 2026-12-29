@@ -33,7 +33,9 @@ const config: KnipConfig = {
     "taskkill.exe",
     "cloudflared",
     "sqlite3",
+    "bzip2",
     "ditto",
+    "du",
     "say",
     "pgrep",
     "osascript",
@@ -72,10 +74,7 @@ const config: KnipConfig = {
       project: ["apps/web/*.{ts,tsx}", "src/**/*.{ts,tsx,css}", "scripts/**/*.ts", "tools/**/*.ts"],
       paths: { "@openbot/renderer-web": ["./src/renderer/src/features/web-client/WebApp.tsx"] },
       ignoreDependencies: [
-        "@speed-highlight/core",
-        "class-variance-authority",
         "solid-recharts",
-        "solid-sonner",
         "expo",
         "pdfjs-dist",
         "@noble/hashes",
@@ -110,7 +109,9 @@ const config: KnipConfig = {
       entry: ["src/main.ts", "styles.css", "adapters/**/*.ts"],
     },
     "apps/site-router": {
+      entry: ["src/worker.ts"],
       project: ["src/**/*.ts"],
+      ignoreDependencies: ["cloudflare"],
     },
     "apps/mobile-updates": {
       entry: ["scripts/*.ts"],
@@ -136,6 +137,7 @@ const config: KnipConfig = {
       entry: [
         "src/disk-catalogs.ts",
         "src/lazy-catalogs.ts",
+        "src/lazy-format-catalogs.ts",
         "src/mobile-catalogs.native.ts",
         "src/source-catalogs.native.ts",
       ],
