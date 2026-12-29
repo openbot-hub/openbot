@@ -9,6 +9,7 @@ import {
   type HealthType,
   type HealthUnit,
   type HealthWorkoutActivity,
+  type HealthWriteRequest,
   type HealthWriteResult,
   isHealthRangeType,
   isHealthTotalType,
@@ -670,12 +671,10 @@ const UNANSWERED_ASSUMPTION_NOTE =
 
 export const UNANSWERED_QUESTION_NOTE = `${UNANSWERED_ASSUMPTION_NOTE} ${OPEN_QUESTION_NOTE} If a later answer is different from what you assumed, change the work to match it.`;
 
-const WORKFLOW_STEP_QUESTION_NOTE =
-  "The question closes when this workflow step ends. An answer does not reach this step: if the user answers before the step ends, the answer arrives later as a separate message in the chat. Do not ask it again in this step.";
+export const WORKFLOW_STEP_CARD_OPEN_NOTE =
+  "The user has not answered yet and can be away for hours. This workflow step waits for the answer. The card stays open in the chat, and an answer arrives as the user's next message, which quotes the question. Finish the step then: your reply to that message is the result of the step, and if the step has answer fields, give them then. Do not assume the answer, do not ask it again while it is open, and do not report a failure because it is missing. No answer is not an approval: do not do the action. Do the work that does not need the answer, say what still waits for the user, then end your turn.";
 
-export const UNANSWERED_WORKFLOW_STEP_QUESTION_NOTE = `${UNANSWERED_ASSUMPTION_NOTE} ${WORKFLOW_STEP_QUESTION_NOTE}`;
-
-export const WORKFLOW_STEP_QUESTION_OPEN_NOTE = `The user has not answered yet. ${WORKFLOW_STEP_QUESTION_NOTE} Do not assume the answer. Do the work that does not need it, say in your final reply what still needs the answer, then end your turn.`;
+export const WORKFLOW_STEP_CONFIRMED_ACTION_OPEN_NOTE = `${WORKFLOW_STEP_CARD_OPEN_NOTE} OpenBot does the action itself when the user chooses its button, and that message arrives after the action is done, so do not do it or ask for it again.`;
 
 export const ROUTINE_QUESTION_OPEN_NOTE =
   "The user has not answered yet and can be away for hours. The question stays open in this routine's thread after this run, until the user answers it, writes in the thread, you ask something else in it, this routine runs again, or OpenBot restarts. An answer arrives as the user's next message, which quotes the question, and you continue then. Do not ask it again in this run, and do not assume the answer. Do the work that does not need it, say in your final reply what still waits for the user, then end your turn.";
@@ -787,6 +786,10 @@ export function mcpAnswersWithinChoices(
 export function skippedLateAnswerText(questions: AgentPromptQuestion[], answers: Record<string, string[]>): string {
   if (Object.keys(answers).length === 0) return "";
   if (questions.some((question) => answerValues(answers, question.id).length > 0)) return "";
+  return skippedQuestionsText(questions);
+}
+
+export function skippedQuestionsText(questions: readonly AgentPromptQuestion[]): string {
   const skipped = sourceText("status.agent.questionLateSkipped");
   return questions.map((question) => `${quoted(question.question)}\n\n${skipped}`).join("\n\n");
 }
@@ -1050,6 +1053,7 @@ type HealthReadData = Partial<Record<Exclude<HealthType, "workouts">, HealthSeri
 
 type HealthToolResult =
   | { status: "declined"; next: string }
+  | { status: "expired"; next: string }
   | { status: "notSaved"; text: string; next: string }
   | { status: "saved"; entries: { type: HealthType; status: HealthWriteResult | undefined }[]; next: string }
   | { status: "shared"; text: string; next: string }
@@ -1142,6 +1146,59 @@ export function healthAnswered(request: UiBlockHealthRequest, response: UiBlockR
 
 function healthToolResult(blockId: string, value: HealthToolResult): DynamicToolResult {
   return openBotToolResult({ blockId, ...value });
+}
+
+const HEALTH_CARD_OPEN_NOTE =
+  "The user has not answered on the iPhone yet. The card stays open in the chat until the user answers it or writes a new message, you show a new card or question in this chat, or OpenBot restarts.";
+
+export function healthCardOpenNote(request: UiBlockHealthRequest): string {
+  return request.action === "read"
+    ? `${HEALTH_CARD_OPEN_NOTE} When the user shares the data, a message in this chat says so, with no values. Then call read_health again with the same types, start and interval: that call returns the data at once, with no new card. Do not call it before that message. End your turn unless other work does not need the data.`
+    : `${HEALTH_CARD_OPEN_NOTE} When the user answers, a message in this chat says which entries were saved. Do not call write_health for these entries again before that message: they can be saved twice. Do not say that they are saved. End your turn unless other work does not need them.`;
+}
+
+export function healthExpiredResult(blockId: string, request: UiBlockHealthRequest): DynamicToolResult {
+  const next =
+    request.action === "read"
+      ? "The user did not answer in time and the card is closed. Do not call read_health again in this run. Say in your report that the Health data is missing."
+      : "The user did not answer in time and the card is closed. The iPhone can still have saved the entries. Do not call write_health for them again in this run. Say in your report that the user must look in Apple Health before they are saved again.";
+  return { ...healthToolResult(blockId, { status: "expired", next }), success: false };
+}
+
+export function healthLateAnswerText(
+  title: string,
+  request: UiBlockHealthRequest,
+  response: UiBlockResponse | null,
+): string {
+  const text = healthAnswerText(response);
+  if (!text) return "";
+  const lines = request.action === "read" ? [sourceText("status.agent.health.shared")] : lateWriteLines(request, text);
+  return [title ? quoted(title) : "", ...lines].filter(Boolean).join("\n\n");
+}
+
+function typeWords(type: HealthType): string {
+  return type.replace(/[A-Z]/gu, (letter) => ` ${letter.toLowerCase()}`);
+}
+
+function lateWriteLines(request: HealthWriteRequest, text: string): string[] {
+  const results = decodeHealthWriteAnswer(text, request.entries.length)?.results;
+  const entries = (status: HealthWriteResult) =>
+    request.entries
+      .flatMap((entry, index) =>
+        (results?.[index] ?? "failed") === status ? [`${index + 1}. ${typeWords(entry.type)}`] : [],
+      )
+      .join(", ");
+  const saved = entries("saved");
+  const denied = entries("denied");
+  const failed = entries("failed");
+  return [
+    saved && (denied || failed)
+      ? `${sourceText("status.agent.health.saved")}: ${saved}`
+      : saved && sourceText("status.agent.health.saved"),
+    denied && sourceText("status.agent.health.lateDenied", { entries: denied }),
+    failed && sourceText("status.agent.health.lateFailed", { entries: failed }),
+    results ? "" : sourceText("status.agent.health.lateTyped"),
+  ].filter(Boolean);
 }
 
 function healthResultValue(request: UiBlockHealthRequest, text: string): HealthToolResult {
@@ -1465,24 +1522,34 @@ export function browserTakeoverResult(
 const TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER =
   "Do not call browser tools again until the user answers the card. When nobody answers, the card closes by itself within about one hour, and then the browser tools work again.";
 
-export function browserTakeoverBlocksTools(reason: BrowserTakeoverReason | undefined): string {
+const ROUTINE_TAKEOVER_STAYS =
+  "A routine run asked for this step, so the card stays open until the user answers it or the routine runs again.";
+
+export const ROUTINE_TAKEOVER_BLOCKS_ITS_CHAT = `Do not call browser tools again until the user answers the card. ${ROUTINE_TAKEOVER_STAYS}`;
+
+export const ROUTINE_TAKEOVER_BLOCKS_OTHER_CHAT = `${ROUTINE_TAKEOVER_STAYS} To continue in this chat, open the page in a new tab with open, or call request_takeover on this tab when the user must do the step: the card then moves to this chat.`;
+
+export function browserTakeoverBlocksTools(
+  reason: BrowserTakeoverReason | undefined,
+  task?: string,
+  until = TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER,
+): string {
+  const place = task === undefined ? "one of your chats" : `your task “${task}”, not in this chat,`;
+  const opened = task === undefined ? "that chat" : "that task";
+  const waits =
+    task === undefined
+      ? "waits for the user in one of your chats"
+      : `waits for the user in your task “${task}”, not in this chat`;
+  const openTask = task === undefined ? "" : "open that task, ";
   return reason === "sign-in-blocked"
-    ? `Browser tools are unavailable during user takeover. A browser card in one of your chats asks the user to sign in on their own computer. Tell the user in one or two short sentences to open that chat in the OpenBot desktop app, select “Sign in on this computer” on the card, sign in in the window that opens, and then select “Done” in OpenBot. When that window is closed, OpenBot shows “Open the sign-in window”. Name “I’m done” only when the user says that the card has no “Sign in on this computer”. “Cancel” stops the step. ${TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER}`
-    : `Browser tools are unavailable during user takeover. A browser card waits for the user in one of your chats. Tell the user in one short sentence to finish the browser step and select “I’m done” on that card, or “Cancel” to stop it. ${TAKEOVER_BLOCKS_TOOLS_UNTIL_ANSWER}`;
+    ? `Browser tools are unavailable during user takeover. A browser card in ${place} asks the user to sign in on their own computer. Tell the user in one or two short sentences to open ${opened} in the OpenBot desktop app, select “Sign in on this computer” on the card, sign in in the window that opens, and then select “Done” in OpenBot. When that window is closed, OpenBot shows “Open the sign-in window”. Name “I’m done” only when the user says that the card has no “Sign in on this computer”. “Cancel” stops the step. ${until}`
+    : `Browser tools are unavailable during user takeover. A browser card ${waits}. Tell the user in one short sentence to ${openTask}finish the browser step and select “I’m done” on that card, or “Cancel” to stop it. ${until}`;
 }
 
-export type SavedLoginSkip =
-  | "not-connected"
-  | "field-kind"
-  | "code-field-kind"
-  | "no-password"
-  | "no-authenticator-key"
-  | "unreadable";
+export type SavedLoginSkip = "not-connected" | "no-password" | "no-authenticator-key" | "unreadable";
 
 const SAVED_LOGIN_SKIP_REASONS: Record<SavedLoginSkip, string> = {
   "not-connected": "no connected password manager or OpenBot Vault has saved logins that OpenBot can read now",
-  "field-kind": "the field target is not a password field",
-  "code-field-kind": "the field targets are not code fields",
   "no-password": "the saved login has no password for this site",
   "no-authenticator-key": "the saved login has no authenticator key for this site",
   unreadable: "OpenBot could not read the password manager",
@@ -1509,6 +1576,13 @@ export function unknownLoginNote(loginId: string, fieldSite: string): string {
   const wrongId = `no saved login for this site has the id ${loginId}. Call list_logins and give the id of a login exactly as list_logins shows it, with its prefix, for example ${OPENBOT_VAULT_LOGIN_PREFIX}.`;
   if (loginId.startsWith(OPENBOT_VAULT_LOGIN_PREFIX)) return wrongId;
   return `${wrongId} The field is on ${fieldSite}. When the id is already exact, the login can be saved for another site, and OpenBot does not fill it here: tell the user this reason.`;
+}
+
+export function wrongFieldNext(password: boolean): string {
+  const [value, card] = password
+    ? ["password", "without loginId, so that the user types the password in a card"]
+    : ["code", "without loginId and with digits from the page, so that the user types the code in a card"];
+  return `Do not send the same target with the loginId again. Take a fresh snapshot. When the page has another field for the ${value}, call submit_secret with that field and the loginId. When this is the only field for the ${value}, OpenBot cannot fill it: call submit_secret now for this field ${card}, and tell the user why OpenBot did not use the saved login.`;
 }
 
 export function savedLoginWaitNote(loginId: string, skip: SavedLoginSkip): string {
@@ -1548,11 +1622,19 @@ export function hiddenMcpToolWaitingResult(): DynamicToolResult {
   return openBotToolResult(value);
 }
 
-export function browserTakeoverReleasedResult(tool: string, tabId: string, vaultSkipped?: string): DynamicToolResult {
+export function browserTakeoverReleasedResult(
+  tool: string,
+  tabId: string,
+  vaultSkipped?: string,
+  untilNextRun = false,
+): DynamicToolResult {
+  const closes = untilNextRun
+    ? "When nobody answers, the card closes when this routine runs again, with no message to you."
+    : "When nobody answers for one hour, the card closes by itself, with no message to you, and the browser tools work again.";
   const value = {
     status: "waiting",
     ...(vaultSkipped ? { vaultSkipped } : {}),
-    next: `The user has not finished yet. The card stays open for the user, and the browser tools of this chat stay unavailable until the user finishes. When nobody answers for one hour, the card closes by itself, with no message to you, and the browser tools work again. When the user finishes or cancels, the result arrives as the user's next message. Do not call ${tool} again for tab "${tabId}" in this turn. Tell the user in one short sentence that the browser waits for them, and end your turn unless other work does not need the browser.`,
+    next: `The user has not finished yet. The card stays open for the user, and the browser tools of this chat stay unavailable until the user finishes. ${closes} When the user finishes or cancels, the result arrives as the user's next message. Do not call ${tool} again for tab "${tabId}" in this turn. Tell the user in one short sentence that the browser waits for them, and end your turn unless other work does not need the browser.`,
   };
   return openBotToolResult(value);
 }

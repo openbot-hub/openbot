@@ -494,7 +494,8 @@ export const messages = {
   "server.settings.turnLimitUnlimited": "ไม่จำกัด",
   "server.settings.turnLimitsLoadFailed": "โหลดขีดจำกัดเธรดของเซิร์ฟเวอร์นี้ไม่สำเร็จ",
   "server.settings.agentTaskLimit": "เธรดคู่ขนานต่อเอเจนต์",
-  "server.settings.agentTaskLimitDescription": "จำนวนเธรดที่แต่ละเอเจนต์ทำงานพร้อมกันได้ เมื่อเอเจนต์ไม่มีขีดจำกัดของตัวเอง",
+  "server.settings.agentTaskLimitDescription":
+    "จำนวนเธรดที่แต่ละเอเจนต์ทำงานพร้อมกันได้ เมื่อเอเจนต์ไม่มีขีดจำกัดของตัวเอง หากตั้งค่ามากกว่า 8 เอเจนต์จะเริ่มเธรดเองได้มากขึ้นด้วย",
   "server.settings.agentTaskLimitDefault": "ค่าเริ่มต้น ({count})",
   "server.settings.agentLimit": "เอเจนต์บนเซิร์ฟเวอร์นี้",
   "server.settings.agentLimitDescription": { other: "จำนวนเอเจนต์ที่เซิร์ฟเวอร์นี้มีได้ ตอนนี้มี {count} เอเจนต์" },

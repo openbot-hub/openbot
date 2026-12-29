@@ -250,6 +250,8 @@ export const messages = {
     "{provider} wurde nicht innerhalb von {seconds} s fertig gestartet. Der Computer ist möglicherweise ausgelastet.",
   "error.provider.acpModelsTimedOut":
     "{provider} hat seine Modelle nicht innerhalb von {seconds} s aufgelistet. Der Computer ist möglicherweise ausgelastet.",
+  "error.provider.acpChatUnsupported":
+    "{provider} kann keinen Chat starten. Diese Version von {provider} unterstützt keine Chats in OpenBot. Öffne Anbieter, wähle {provider} aus und entferne es. Du kannst es wieder installieren, wenn der Hersteller eine neue Version veröffentlicht.",
   "error.provider.startStopped":
     "{provider} ist mehrmals hintereinander nicht gestartet, daher versucht OpenBot es nicht mehr. Aktualisiere die Anbieter, um es erneut zu versuchen.",
   "error.provider.startPaused":
@@ -545,6 +547,8 @@ export const messages = {
     "Grok kann keine Verbindung zu seinem Dienst herstellen. Prüfe deine Internetverbindung und sende die Nachricht dann erneut.",
   "error.provider.grokRefused":
     "Das Grok-Modell hat diese Anfrage abgelehnt. Ändere die Anfrage oder wähle ein anderes Modell für diesen Agenten und versuche es dann erneut.\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    "{provider} kann die Werkzeuge dieses Agenten mit seiner älteren Engine nicht nutzen. Bearbeite diesen eigenen ACP-Agenten, füge am Ende der Argumente „--agent-engine=v3“ hinzu und sende die Nachricht erneut. Dafür brauchst du Kiro CLI 2.36 oder neuer.",
   "error.provider.antigravityRemoteWindowsSignIn":
     "Auf einem Windows-Host öffnet Gemini die Google-Seite auf dem Host selbst. Verbinde Gemini auf dem Host-Computer.",
   "error.provider.cursorArchivePath": "Das Cursor-Archiv enthält eine unerwartete Datei.",

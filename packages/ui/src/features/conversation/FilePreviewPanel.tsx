@@ -27,7 +27,12 @@ import { PanelResizer } from "@openbot/ui/components/PanelResizer";
 import { SETTINGS_PANEL_DEFAULT } from "@openbot/ui/components/SettingsPanel";
 import type { AgentProfile } from "@openbot/ui/data";
 import { ChatVisual } from "@openbot/ui/features/conversation/ChatVisual";
-import { type CodeToken, fileCodeLanguage, highlightedCodeLines } from "@openbot/ui/features/conversation/CodeBlock";
+import {
+  type CodeToken,
+  fileCodeLanguage,
+  fileTooLongForColors,
+  highlightedCodeLines,
+} from "@openbot/ui/features/conversation/CodeBlock";
 import { MarkdownFilePreview } from "@openbot/ui/features/conversation/MarkdownFilePreview";
 import type { QuoteShortcutModifier } from "@openbot/ui/features/conversation/SelectionActions";
 import {
@@ -185,8 +190,15 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
     return new TextDecoder().decode(preview.bytes);
   });
   const text = createMemo(() => ({ value: source().slice(0, TEXT_LIMIT), truncated: source().length > TEXT_LIMIT }));
-  const truncatedNoticeShown = () => {
+  const colorsNoticeShown = createMemo(
+    () =>
+      showsSourceText() &&
+      !(previewKind() === "text" && text().truncated) &&
+      fileTooLongForColors(text().value, fileCodeLanguage(title())),
+  );
+  const bottomNoticeShown = () => {
     if (props.directory) return props.directory.entries.length > 0 && props.directory.truncated;
+    if (colorsNoticeShown()) return true;
     if (!text().truncated) return false;
     return previewKind() === "markdown" ? !rawSource() : previewKind() === "text" && showsSourceText();
   };
@@ -209,7 +221,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   };
   const contentFades = () => ({
     ...fades.classes(),
-    "scroll-fade-bottom": fades.classes()["scroll-fade-bottom"] && !truncatedNoticeShown(),
+    "scroll-fade-bottom": fades.classes()["scroll-fade-bottom"] && !bottomNoticeShown(),
   });
   onSettled(() => () => {
     contentChildren?.disconnect();
@@ -237,7 +249,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
     () => {
       const preview = file();
       if (!preview || !BLOB_PREVIEW_KINDS.has(preview.previewKind)) return null;
-      const directUrl = props.sourceUrl || (preview.previewKind === "pdf" ? props.pageUrl : null);
+      const directUrl = props.sourceUrl || preview.mediaUrl || (preview.previewKind === "pdf" ? props.pageUrl : null);
       return { directUrl, kind: preview.previewKind, bytes: preview.bytes, mimeType: preview.mimeType };
     },
     (preview) => {
@@ -574,6 +586,9 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
           </div>
         </Show>
       </div>
+      <Show when={colorsNoticeShown()}>
+        <p class="file-preview-truncated">{t("preview.withoutColors")}</p>
+      </Show>
     </aside>
   );
 }

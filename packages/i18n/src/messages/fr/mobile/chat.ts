@@ -477,7 +477,6 @@ export const messages = {
   "mobile.chat.imageGallery.shareFailed": "Impossible de partager les images",
   "mobile.chat.imageGallery.shareNeedsUpdate": "Le partage de plusieurs images nécessite la dernière version de l’app.",
   "mobile.chat.fileGallery.count": { one: "{count} fichier", other: "{count} fichiers" },
-  "mobile.chat.fileGallery.seeAll": { one: "Voir {count} fichier", other: "Voir les {count} fichiers" },
   "mobile.chat.fileGallery.position": "{current} sur {total}",
   "mobile.chat.fileGallery.options": "Options des fichiers",
   "mobile.chat.fileGallery.downloadAll": "Tout télécharger",
@@ -839,12 +838,17 @@ export const messages = {
   "mobile.chat.healthRequest.share": "Partager une fois",
   "mobile.chat.healthRequest.save": "Enregistrer une fois",
   "mobile.chat.healthRequest.alwaysAllow": "Toujours autoriser",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Toujours autoriser cette routine",
   "mobile.chat.healthRequest.decline": "Ne pas partager",
   "mobile.chat.healthRequest.declineSave": "Ne pas enregistrer",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "Cet agent lit vos données Santé sans demander pendant que vous utilisez l’app.",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "Cet agent enregistre dans Santé sans demander pendant que vous utilisez l’app.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "Cette routine lit vos données Santé sans demander pendant que cette discussion est ouverte.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "Cette routine enregistre dans Santé sans demander pendant que cette discussion est ouverte.",
   "mobile.chat.healthRequest.askEveryTime": "Demander à chaque fois",
   "mobile.chat.healthRequest.reading": "Lecture de Santé…",
   "mobile.chat.healthRequest.loading": "Chargement de la demande Santé…",

@@ -586,6 +586,10 @@ export const messages = {
   "error.backend.dashboardContent": "Le titre ou le contenu de la carte est vide ou trop long.",
   "error.backend.dashboardRefresh":
     "La mise à jour automatique nécessite une commande et un intervalle de 10 secondes à 1 jour.",
+  "error.backend.dashboardTabLimit": "Le tableau de bord ne peut contenir que {limit} onglets.",
+  "error.backend.dashboardTabGone": "L’onglet n’existe pas ou est déjà supprimé.",
+  "error.backend.dashboardTabAccess":
+    "Cet onglet contient des cartes d’agents que vous ne pouvez pas utiliser. Demandez à un administrateur de le modifier.",
   "error.backend.dashboardPageLimit": "Le Tableau de bord ne peut contenir que {limit} pages.",
   "error.backend.dashboardPageGone": "La page n’existe pas ou a déjà été retirée.",
   "error.backend.dashboardPagePublishUnavailable": "Connectez-vous à OpenBot pour publier une page.",
@@ -771,6 +775,7 @@ export const messages = {
   "error.backend.taskOpenLimitReached":
     "Cet agent a {count} tâches ouvertes. Fermez une tâche, puis lancez-en ou ouvrez-en une autre.",
   "error.backend.taskRemoteUnsupported": "Les tâches sont disponibles uniquement pour les agents de cet ordinateur.",
+  "error.backend.taskFollowUpFailed": "Le suivi de {time} UTC dans « {title} » a échoué. {reason}",
   "error.backend.taskMessageFailed": "OpenBot n’a pas pu envoyer le message à la tâche. Réessayez plus tard.",
   "error.backend.taskStartFailed": "OpenBot n’a pas pu lancer la tâche. Faites plutôt le travail dans ce tour.",
   "error.backend.uiBlockActionRunning": "OpenBot est encore en train de le faire. Attends la fin.",

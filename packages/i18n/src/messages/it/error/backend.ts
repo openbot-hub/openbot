@@ -580,6 +580,10 @@ export const messages = {
   "error.backend.dashboardContent": "Il titolo o il contenuto della scheda è vuoto o troppo lungo.",
   "error.backend.dashboardRefresh":
     "L'aggiornamento automatico richiede un comando e un intervallo da 10 secondi a 1 giorno.",
+  "error.backend.dashboardTabLimit": "La Dashboard può contenere solo {limit} gruppi.",
+  "error.backend.dashboardTabGone": "Il gruppo non esiste o è già stato eliminato.",
+  "error.backend.dashboardTabAccess":
+    "Questo gruppo contiene schede di agenti che non puoi usare. Chiedi a un amministratore di modificarlo.",
   "error.backend.dashboardPageLimit": "La Dashboard può contenere solo {limit} pagine.",
   "error.backend.dashboardPageGone": "La pagina non esiste o è già stata rimossa.",
   "error.backend.dashboardPagePublishUnavailable": "Accedi a OpenBot per pubblicare una pagina.",
@@ -762,6 +766,8 @@ export const messages = {
   "error.backend.taskOpenLimitReached":
     "Questo agente ha {count} attività aperte. Chiudi un'attività, poi avviane o aprine un'altra.",
   "error.backend.taskRemoteUnsupported": "Le attività sono disponibili solo per gli agenti su questo computer.",
+  "error.backend.taskFollowUpFailed":
+    "Il messaggio successivo delle {time} UTC in «{title}» non è andato a buon fine. {reason}",
   "error.backend.taskMessageFailed": "OpenBot non è riuscito a inviare il messaggio all’attività. Riprova più tardi.",
   "error.backend.taskStartFailed":
     "OpenBot non è riuscito ad avviare l'attività. Esegui invece il lavoro in questo turno.",

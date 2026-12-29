@@ -488,7 +488,7 @@ export const messages = {
   "server.settings.turnLimitsLoadFailed": "Impossible de charger les limites de fils de ce serveur.",
   "server.settings.agentTaskLimit": "Fils en parallèle par agent",
   "server.settings.agentTaskLimitDescription":
-    "Le nombre de fils que chaque agent sans limite propre peut exécuter en même temps.",
+    "Le nombre de fils que chaque agent sans limite propre peut exécuter en même temps. Au-delà de 8, un agent peut aussi lancer lui-même plus de fils.",
   "server.settings.agentTaskLimitDefault": "Par défaut ({count})",
   "server.settings.agentLimit": "Agents sur ce serveur",
   "server.settings.agentLimitDescription": {

@@ -2031,7 +2031,7 @@ fieldset.wfn-picker-group {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .wfn-edge:not(.wfn-none-edge) .wfn-edge-line {
+  .wfn-edge .wfn-edge-line {
     animation: wfn-march 1.2s linear infinite;
   }
 

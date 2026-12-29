@@ -818,9 +818,9 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
     ({ agentId, cardId, cols, rows }) =>
       Effect.gen(function* () {
         if (!resources.has(cardId)) return yield* mcpFailure("not_found");
-        const updated = yield* dashboard.change({ type: "resize", cardId, cols, rows }, ({ card }) => {
+        const updated = yield* dashboard.change({ type: "resize", cardId, cols, rows }, ({ cards }) => {
           requireAgent(agentId);
-          check(card.agentId === agentId);
+          check(cards?.card.agentId === agentId);
         });
         return { cardId, revision: updated.revision };
       }),

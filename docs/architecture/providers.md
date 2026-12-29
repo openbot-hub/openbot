@@ -148,6 +148,12 @@ same. For this reason OpenBot does not request thinking summaries. The history i
 the chat already shows as a progress message. `bun --conditions=browser scripts/claude-thinking-boundary-e2e.ts`
 tests this with a stand-in CLI.
 
+The text of such an update is a summary of one or two sentences, and it can be empty. The full text does not reach
+OpenBot, so an explanation before a question, confirm or key card was lost (#20111). Claude agents have the
+`openbot.show_message` tool for text that the user must read before a card (`claude-show-message.ts`).
+`claude-client.ts` shows its `text` word for word as a progress message, with no step for the call, and the history
+import does the same. Other providers send the text before a tool call in full and do not have this tool.
+
 Text before a hidden or redacted thinking block gets the id `<turn>:narration:<n>:aside` when more text follows. A
 Natural chat shows it only when the turn has a later note. The text above a waiting question card uses the same rule
 in both styles and in channels, so the user can read the explanation before the answer. The agent dock keeps its own
@@ -271,6 +277,28 @@ turn (`turnContext` in `app-server-client.ts`). A resume also sends `CODEX_FEATU
 it, the goal tools come back and the cached prompt prefix changes. `scripts/codex-turn-context-e2e.ts`
 tests this with a fake model.
 
+A Codex session also stays when the agent's name, title, description, `AGENTS.md`, prompt settings
+or the shared instructions change. Before, each of these changes started a new session: the prompt cache was
+lost, and the model got only excerpts of the chat. The start instructions stay in
+`developerInstructions`, and the next turn gets the current text in `<openbot_agent_context>` or
+`<openbot_agent_instructions>`, only when it is different from the text of the session start:
+
+- The block says that it replaces the profile and settings rules of the start text (`REPLACES_START_CONTEXT`).
+  Without this line, Codex models still follow a rule that is off now, because the start text keeps it.
+- The session's file in `provider-toolsets` has a state for the context (third line) and for the instruction file
+  (fourth line): the hash of the start text (`start:<hash>`), or `changed` after the first difference. `start` alone is a
+  session of an older version. A text that changed goes again after an OpenBot restart and after a
+  compaction, because Codex then puts its start instructions back.
+- Codex reads `AGENTS.md` itself when it loads a thread, and adds a changed file to the end of the chat
+  (checked with 0.180.0). It does not see a change while the thread stays loaded, so OpenBot sends it. It
+  also does not know the blocks that OpenBot sent. So OpenBot sends a changed file again after a restart, and
+  the model can get it twice.
+- A change of access, folders, memory provider, MCP servers or visible tools still starts a new session,
+  because it changes the sandbox or the tools.
+
+`scripts/provider-session-reuse-e2e.ts` (`codex-profile-change-keeps-session`) and
+`scripts/codex-turn-context-e2e.ts` test this.
+
 Codex keeps its own inline web search (`web__run`, about 2,450 tokens in each request). Agents on a
 provider with no web search of its own (the Pi-based providers and custom ACP agents) get the deferred
 `openbot.web_search` instead (`AgentService.searchWeb`; `OWN_WEB_SEARCH_PROVIDERS` in
@@ -350,7 +378,7 @@ automatically gets API references. The agent can still search for missing detail
 Use `--live --native` to let the agent choose when to search without the automatic lookup.
 
 Use `--provider=claude`, `--provider=grok` or `--provider=antigravity` with a local sign-in
-to run the same checks with Claude Haiku 5.5, Grok 4.7 Build Fast or Gemini 4 Neon.
+to run the same checks with Claude Sonnet 5.6, Grok 4.7 Build Fast or Gemini 4 Neon.
 For example, run `bun scripts/codex-api-bench.ts --live --holdout --provider=grok`.
 These runs use the model's default reasoning effort. The benchmark declines requests for
 interactive approval. It limits Grok's built-in tools to web search and fetch. It permits
@@ -734,15 +762,17 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   (`SESSION_RELOAD_NOTE`): no server restarted, and the agent's teammates and OpenBot tasks still run.
   Antigravity puts its notice after this note and asks the agent to check the status, so the note also
   says not to ask the teammates for their status because of the notice (#40339).
-- An ACP client keeps one idle session open for 5 minutes. An OpenCode chat with Computer Use has its own
-  process, so with one idle session, two agents in turn started OpenCode again at each message
-  (#41841). The OpenCode client counts these chats apart and keeps the last 3 open for the same
-  5 minutes (`ACP_IDLE_COMPUTER_USE_PROCESS_LIMIT`). When the memory of a server is low,
-  `releaseExtraIdleThreads` closes all but the newest idle session.
+- An ACP client keeps up to 4 idle sessions open for 15 minutes (`ACP_IDLE_SESSION_LIMIT`,
+  `ACP_SESSION_IDLE_RELEASE_MS`). An OpenCode chat with Computer Use has its own process, so the
+  OpenCode client counts these chats apart and keeps the last 3 open for the same 15 minutes
+  (`ACP_IDLE_COMPUTER_USE_PROCESS_LIMIT`, #41841). Claude keeps up to 4 idle threads for 15 minutes
+  (55 minutes when the prompt cache TTL is 1 hour). Pi keeps up to 4 idle threads for 30 minutes.
+  When the memory of a server is low, `releaseExtraIdleThreads` closes all but the newest idle session.
 - One Codex app server holds every thread of its account, and stops the MCP servers of a thread only
   when it unloads that thread. `CodexIdleSessions` (`src/backend/agent/codex-idle-sessions.ts`)
-  releases an agent session 5 minutes after its last turn ends. When a turn ends, it releases at once
-  each idle session of the same app server except the newest one. `ThreadLifecycle.releaseIdleSession`
+  releases an agent session 15 minutes after its last turn ends (`CODEX_SESSION_IDLE_RELEASE_MS`).
+  When a turn ends, it keeps up to 4 newest idle sessions of the same app server and releases the
+  older ones at once (`CODEX_IDLE_SESSION_LIMIT`). `ThreadLifecycle.releaseIdleSession`
   keeps a session whose agent has a running, starting or compacting turn, a pending approval,
   question or browser takeover, or whose thread has a background terminal (`thread/backgroundTerminals/list`). It drops
   the routing before it sends `thread/unsubscribe`, so the next turn sends `thread/resume` after the
@@ -750,7 +780,7 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   default) with no activity. That unload ends the thread's unified exec processes and its MCP servers.
   When an MCP server is switched off, edited or removed while a turn runs or starts, the session keeps its old copy
   (`ThreadLifecycle.holdsRetiredApp`). `CodexIdleSessions` then releases that session 15 s after the turn ends, and
-  not after 5 minutes. A background terminal or a working subagent still holds it, and OpenBot checks again every
+  not after 15 minutes. A background terminal or a working subagent still holds it, and OpenBot checks again every
   15 s, so the old copy stops soon after that work ends and not before it (#42916).
   An agent delete sends `thread/archive` after the unsubscribe: Codex ends the thread before it answers,
   so Windows can remove the workspace (#6266).
@@ -1017,6 +1047,12 @@ still compacts in the turn.
   after the cut to the copy with `forkedFrom`, and `ThreadLifecycle.adoptCompactedSession` binds the
   copy as the active provider session. The source transcript stays unchanged. The history reader maps
   `forkedFrom` entries back to their source ids, so items are not repeated.
+  A session file can be larger than the heap limit of the main process, mostly because of screenshots and
+  other tool output (#33137). `readClaudeTranscript` reads one line at a time and leaves the tool output
+  out of memory. `writeClaudeCopy` writes one line at a time, and reads the left out values of that line
+  from the source again. A left out value that is not read again stops the preparation, so it cannot get
+  into the copy. Other content, such as pasted pictures and the input of tools, stays in memory one
+  time while OpenBot prepares the copy. OpenBot reads the entries after the cut in full.
   Claude Code writes parallel tool calls and results as side branches. `tailWithParallelCalls` puts them
   after the last entry of their message: first the calls, then the results, each in file order. OpenBot
   keeps the source session when another side branch, such as a rewound one, follows the cut.
@@ -1066,6 +1102,13 @@ because it was idle is read with a short-lived process. The added accounts are a
 at most 20 seconds. After a failed read the last list stays, and OpenBot tries the same file again after 30
 seconds. A launcher script that an update does not change is not found this way; the 10-minute read then shows the
 new models.
+
+The Claude driver also sets `readsSignInWhileStopped` (#33976). The same agent calls read the sign-in of a Claude that
+is stopped or signed out, and start no Claude session for the read. When the result differs from the shown state,
+OpenBot uses the normal start, which asks for a sign-in or connects Claude again. With an added account or a saved
+key, only the own sign-in changes to signed out, and Claude stays stopped. Calls at the same time share one read.
+After a failed read the last state stays, and OpenBot does not read again for 30 seconds. A Claude that still runs is
+not read this way.
 
 ## Provider CLI updates
 
@@ -1397,7 +1440,7 @@ other agents of the provider; the update runs at the first moment with no turn. 
 that moment also starts the hold, in one step. Background work also makes the update wait, for 4 hours at
 most (`PROVIDER_BACKGROUND_WORK_WAIT_MS`). For Claude, this includes the time between the end of the last
 background task and the turn that Claude starts to report it (`awaitsResultTurn`, #22005). If that turn does
-not come, the idle release closes the thread after 5 minutes and the wait ends. When an update still cuts
+not come, the idle release closes the thread after 15 minutes and the wait ends. When an update still cuts
 such a turn, the next message tells the agent which work it lost. No turn may start on that provider until the new client is ready: the drain
 scheduler skips an agent whose provider reports `isReplacingCli`, before it can reschedule the
 delivery, and `onProviderResumed` schedules the held deliveries when the replacement ends, after a
@@ -1479,6 +1522,39 @@ that accepts only a few new connections at the same time can refuse some of them
 agent then works without that app until its next connection. `scripts/opencode-mcp-reconnect-e2e.ts`
 drives the real OpenCode CLI; its side-by-side cases run only before 2.5.0, because the shared attempts of
 later versions do not wait in line.
+
+OpenCode saves the tool list of each MCP server in the `kv` table of `opencode.db` for 30 days, with a
+key made from the URL and the headers. Each OpenCode process reads all of these lists once while it
+holds the write lock, and the other processes lose a write after a wait of 5 s (`database is locked`,
+#28616, #34273). So `opencode-host.ts` keeps the addresses until OpenBot stops, also when it releases an
+idle OpenCode client: `AcpAgentClient` takes a bridge and the relay addresses (`mcp-relay-addresses.ts`)
+at its start and parks them at its stop. Two running clients never share them. The port stays open and
+refuses the token while no session of the directory is open. Nothing is saved on disk, so an OpenBot
+restart adds one list for each directory and server.
+
+A stdio server gets a new token when it did not list its tools, because OpenCode does not connect again to
+a server that failed with the same settings, and when its tools or instructions changed since the last
+session, because OpenCode shows the list that it knows. When the last session of a directory closes,
+the relay stops the server and puts the MCP session of OpenCode in the same standby as a new session of an
+equal server (`mcp-stdio-lists.ts`): the next tool call starts the server. When a session opens there again,
+the relay starts nothing while the remembered lists are valid. When they are not, or when the program, the
+settings or the environment of the server changed, the relay starts the server first and compares all pages
+of its lists. This check ends after 10 s, and the server then gets a new token. OpenCode 2.7.0 closes its MCP session with the chat, and each new OpenCode process connects
+again; OpenCode then gets the server that the relay started. A server that asks its client a question during
+this check, such as `roots/list`, starts one more time, because the relay cannot answer for OpenCode. A
+server that stops by itself also goes to standby, so OpenCode does not connect again: a new connection cuts
+off the other calls that run at the same time. A server whose tools change while a session of the directory
+is open keeps its address, as before.
+
+`opencode-tool-list-cleanup.ts` removes the lists that earlier versions left. This is the only write of
+OpenBot to `opencode.db`. It runs one time for each OpenBot start, in a worker thread, when OpenBot starts
+and the database has 200 lists or more. It deletes only `mcp/tools/` keys that OpenCode did not update for
+a day, 20 in one transaction, with a lock wait of 100 ms. It tries for 10 minutes while the database is
+busy. At launch, OpenCode starts when the cleanup ends, at most 3 minutes later, and no other provider
+waits for it. Connect, a code sign-in, a key change and turning OpenCode off end this wait. When OpenCode
+then does not start, OpenBot releases the threads that lost their work, as at a launch with no wait. It does nothing when the `kv` table has other columns. The lists are a cache: OpenCode saves
+a list again when it connects to the server. `scripts/opencode-mcp-address-reuse-e2e.ts` and
+`scripts/opencode-tool-list-cleanup-e2e.ts` (`OLD_LISTS=<count>`) check both parts with the real CLI.
 
 The relay does not cover the MCP servers in the user's own OpenCode config. OpenCode starts them one
 time for each directory, and keeps them until the directory has had no session activity for
@@ -2316,7 +2392,7 @@ refreshes the token when its session opens. When Google refuses it, 1.5.4 answer
 ACP's `authRequired` error and opens no browser; the flavor's `authRequiredSignsOut` then reports the
 sign-out. Runtime installation alone does not confirm authentication.
 A session process that already runs keeps its access token, so it still answers while each new process
-refuses. A process that refused never recovers. OpenBot closes an idle session after 5 minutes, so a
+refuses. A process that refused never recovers. OpenBot closes an idle session after 15 minutes, so a
 routine run and also a chat message can need a new process. When a new process refuses, OpenBot reads
 the log of that process (`sessionSignInRefusal`, by its process ID) before it asks the main connection
 (#30384):
@@ -2843,6 +2919,13 @@ renamed or removed, so the rules stay on those paths. The CLI reads `.github/ins
 `.github/copilot-instructions.md` as well; a confined process can write them, as it can write
 `AGENTS.md`.
 
+A Copilot model can read a long chat or think for more than 5 minutes with no update (#10444). OpenBot
+cannot tell this wait from a hung turn. So `turnStallMs` of `COPILOT_ACP_FLAVOR` is 15 minutes, as for
+Codex, and not the plain 5 minutes. Custom agents have the same limit, because OpenBot does not know
+their models. A custom Devin, Hermes or Cursor agent keeps the limit of its provider. After 5 minutes
+with no update, the chat shows "No answer yet" with a Stop button. The limits for sign-in and for
+opening a session do not change.
+
 OpenBot asks Copilot for its session events on `initialize` (`COPILOT_CLIENT_META` in
 `copilot-session-events.ts`). A Copilot custom agent uses the same rules (`COPILOT_SESSION_EVENTS`).
 Checked with Copilot CLI 1.0.129:
@@ -2974,9 +3057,14 @@ copy back to the pinned version. So keep the pin close to the newest Vibe. Vibe 
 (effect.toolCallId: Extra inputs are not permitted)", and each message in that chat failed (#16320).
 Vibe 3.2.9 opens the sessions of 3.1.0, 3.1.5 and 3.2.0. Vibe 3.1.0 also refuses the plugin skill
 names of 3.1.1 and later (`vibe-security:<skill>`), with `-31002` and "Invalid Unified session
-store: …". `isUnloadableSession` in `acp-client.ts` reads only this second answer as a missing session,
-so the chat starts a new Vibe session with the history handoff, as for a damaged session database
-(#19447).
+store: …". Of these two answers, `isUnloadableSession` in `acp-client.ts` reads only the second as a
+missing session, on `session/load` and `session/resume`, so the chat starts a new Vibe session with the
+history handoff, as for a damaged session database (#19447).
+Vibe refuses to save a session state larger than 64 MiB, which a few large pictures in one turn can
+reach (mistralai/mistral-vibe#1876). The turn fails with "stored JSON document is at capacity:
+runtime-state.json", and that session never continues. `refusedSessionFailure` in `thread-items.ts`
+reads the failed turn as a refused session, and `isUnloadableSession` reads the same text after a
+restart, so both start a new session with the history (#36585).
 
 No frozen Team API protocol knows `mistral`. The host hides Mistral agents, models, status, and
 sign-in state from peers below protocol 8, and `providers-v8` carries it.
@@ -3144,6 +3232,13 @@ A stdio MCP server gets the same merged `PATH` (`windowsLaunchPath`), and OpenBo
 there, so `npx` finds a Node.js that was installed while OpenBot was open. OpenBot does not add these
 folders for a server that has its own `PATH` setting. Each MCP server test reads the registry again.
 Custom agents (`agentLaunchPath`) keep the start-time `PATH`.
+When OpenBot got no `HERMES_HOME` at start, each Hermes check on Windows reads the User, then the
+Machine `HERMES_HOME` that the registry holds now. OpenBot then uses that folder for the program
+search, the version check, the start, the sign-in and the import, and gives it to Hermes, so a custom
+Hermes folder that the user saved while OpenBot was open works without a restart. A `HERMES_HOME`
+that OpenBot got at start always wins. `reg.exe` writes in the code page of the console, which damages
+a folder name such as `José`, so it only tells whether a value exists. Windows PowerShell then gives the
+value as character codes. When that read fails, OpenBot keeps the last folder that it read.
 
 OpenBot looks again for the CLI of a `not-installed` or `outdated` provider (`recheckMissingProviders`)
 when the Providers page of this computer opens or gets focus, and when an agent calls `list_models`,
@@ -3242,6 +3337,14 @@ reply starts with that notice, it does not count as work, so the backup model an
 An unknown failure keeps the general Hermes error. Team API protocols below 8 hide Hermes.
 Protocol 8 and newer carry it as any other provider ID.
 
+Hermes 0.22.7 to 1.1.2 refuses a turn when one MCP server of the session does not connect in 5
+seconds (`acp_mcp_discovery_failed` in its log), and sends only `admitted_turn_failed` and a general
+notice. When the turn has no other text, no thought and no tool call, OpenBot opens the session again
+one time and repeats the message (`refusedStart` in `acp-flavor.ts`). It renews the tokens of its own
+servers for this, because Hermes finds the servers again only when the list changes. Hermes then
+leaves out a server that still does not connect, and names the servers that it kept. OpenBot reports
+the other ones as not available in that chat (#11387).
+
 OpenBot gives its Hermes agents two `agent` settings, `HERMES_AGENT_SETTINGS` in
 `src/backend/hermes-settings.ts`: `coding_context: focus` shows the skills of non-coding categories
 by name only, and `disabled_toolsets: [browser]` removes the Hermes browser tools, because each agent
@@ -3267,14 +3370,13 @@ Hermes hides all MCP tools behind its own `tool_search`, `tool_describe` and `to
 off. Behind OpenBot's own search, the model had to find OpenBot's `tool_call` with the Hermes search,
 and the Hermes `tool_call` refused `openbot.channel_result` (#9312). So the Hermes flavors, also that of
 a custom `hermes` agent, set `catalogAsMcpTools`: `AcpAgentClient` gives the bridge `withCatalogTools`,
-which adds each catalog tool to its namespace and removes OpenBot's `tool_search` and `tool_describe`.
-OpenBot's `tool_call` stays for the instructions that name it. Hermes names a tool
-`mcp__editor_openbot_<tag>__<tool>`, and the developer instructions give that form. A tool's guidance
-goes in the root `description` of its schema, which the Hermes `tool_describe` shows and its search
-does not read; in the tool description it moved results down. The tools that every agent has directly
-get it too, because OpenBot's `tool_describe` is not listed. The browser core guidance comes with the
-first browser result (`browserToolsPrimer`), as for the other providers. With the Hermes search off,
-the model gets all tools: about 230 KB of schemas with 142 catalog tools.
+which adds each catalog tool to its namespace and removes only OpenBot's `tool_search`.
+OpenBot's `tool_describe` and `tool_call` stay listed, so Hermes agents get tool guidance on demand
+from OpenBot's `tool_describe` instead of duplicating guidance across each schema's root
+`description`. Hermes names a tool `mcp__editor_openbot_<tag>__<tool>`, and the developer
+instructions give that form. The browser core guidance comes with the first browser result
+(`browserToolsPrimer`), as for the other providers. With the Hermes search off, the model gets all
+tools without duplicated guidance essays in the schemas.
 
 Hermes saves each ACP session, and its `session/close` keeps the transcript. It has no
 `session/delete`. So OpenBot deletes the sessions that it opened for itself with
@@ -3315,7 +3417,7 @@ got this refusal until OpenBot restarted. With a process for each session, a fai
 release and a reopen stop that process, and a new one loads the session with its history. Checked
 with Copilot CLI 1.0.127 and 1.0.129 on Linux; not checked on Windows. Each open Copilot chat costs
 one process (about 110 MB with one short chat, 1.0.129), and opening a saved chat takes about 1 second instead of 0.5 seconds.
-`ACP_IDLE_SESSION_LIMIT` keeps one idle session open. After an error that a process gives until it
+`ACP_IDLE_SESSION_LIMIT` keeps up to 4 idle sessions open. After an error that a process gives until it
 restarts (`refusesUntilRestart`), the next message of that chat gets a new process.
 When that process exits in the middle of an answer, the answer continues one time by itself, as with a
 shared process (`continuesCutSessionProcess`). `scripts/acp-flavor-e2e.ts` and
@@ -4224,6 +4326,15 @@ The CLI remains an optional download, outside the OpenBot package. OpenBot does 
 provider account files or run upstream self-updaters against managed installations. Both Pi and
 Muse use the existing process confinement boundary. Workspace-only mode fails closed on hosts
 without confinement support.
+
+Meta's model API refuses the full request when one tool schema refers back to itself. Before a chat
+opens, `McpToolCheck` thus reads the tool list of each app. It leaves out only the tools with a loop, and a
+notice names them (#34920). `mcp-tool-filter-relay.ts` removes these tools from `tools/list` answers on
+`127.0.0.1`, for one session. A local (stdio) app with such a tool also gets `mcp-stdio-relay.ts` in front:
+OpenBot starts it in the session folder, with the short environment that Muse gives its apps and in the
+sandbox of a Workspace only agent. Both relays stop with the session. An app with no other tools is held
+back, and so is an app that does not send its tool list in 15 seconds, when no loop was found until then.
+Muse 1.5.1 and later also leave out such tools, but not a loop through `$anchor` or `$id`.
 
 ## Protocol compatibility
 

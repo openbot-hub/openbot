@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Compacto",
   "settings.chatLineSpacing.regular": "Normal",
   "settings.chatLineSpacing.relaxed": "Amplo",
+  "settings.chatWidth.title": "Largura do chat",
+  "settings.chatWidth.description": "Quanto espaço as mensagens ocupam em uma janela larga.",
+  "settings.chatWidth.narrow": "Estreita",
+  "settings.chatWidth.default": "Padrão",
+  "settings.chatWidth.full": "Total",
   "settings.motion.title": "Movimento",
   "settings.backgroundBlur.title": "Desfoque do fundo",
   "settings.backgroundBlur.description":
@@ -490,6 +495,8 @@ export const messages = {
   "settings.agentDock.autoHide.title": "Ocultar quando não estiver em uso",
   "settings.agentDock.autoHide.description":
     "O dock desliza para dentro da borda. Leve o ponteiro até a borda para mostrá-lo.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "O dock desliza para dentro da borda. Leve o ponteiro até a borda para mostrá-lo. Com a opção atual em “Tela”, o dock fica oculto enquanto a janela do OpenBot está na frente, mesmo com esta opção desativada.",
   "settings.agentDock.edgeStrip.title": "Mostrar uma faixa na borda",
   "settings.agentDock.edgeStrip.description":
     "Uma faixa fina fica onde o dock se esconde. Aproxime o ponteiro para mostrar o dock. Uma onda de cor sobe pela faixa quando um agente pergunta algo.",
@@ -1226,6 +1233,12 @@ export const messages = {
     "Os canais deles, os fluxos de rotinas, os fluxos de trabalho e a pasta Shared também são copiados. Chaves de API, logins, conectores e o histórico de chats não são copiados. Configure-os de novo no outro servidor.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Os canais deles, os fluxos de rotinas e os fluxos de trabalho também são copiados. Chaves de API, logins, conectores e o histórico de chats não são copiados. Configure-os de novo no outro servidor.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Os canais deles, os fluxos de rotinas, os fluxos de trabalho e a pasta Shared também são copiados. Chaves de API, logins e conectores não são copiados. Configure-os de novo no outro servidor.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Os canais deles, os fluxos de rotinas e os fluxos de trabalho também são copiados. Chaves de API, logins e conectores não são copiados. Configure-os de novo no outro servidor.",
+  "settings.transfer.copy.historyDescription":
+    "Os chats, as threads laterais e as mensagens dos canais, com seus arquivos. As mensagens de canais de agentes não selecionados não são copiadas. A cópia pode demorar mais.",
   "settings.transfer.copy.submit": { one: "Copiar {count} agente", other: "Copiar {count} agentes" },
   "settings.transfer.copy.duplicatesTitle": "Copiar agentes duplicados?",
   "settings.transfer.copy.duplicatesDescription":

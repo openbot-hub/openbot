@@ -38,16 +38,15 @@ import { useText } from "@/shared/lib/text";
 import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { Check, ChevronLeft, ChevronRight, X } from "@/shared/ui/icons";
 
-function closedByMessageText(
+function closedText(
   resolution: AgentPromptResolution,
   uiBlock: ConversationUiBlock | undefined,
   translate: (text: string) => string,
 ): string | undefined {
   const outcome = uiBlock?.state.outcome;
-  if (outcome === sourceMessage("status.agent.emailClosedByMessage")) return translate(outcome);
-  const closed = sourceMessage("status.agent.uiBlockClosedByMessage");
+  if (outcome) return translate(outcome);
   const byMessage = resolution.status === "cancelled" && resolution.closedBy === "message";
-  return byMessage || outcome === closed ? translate(closed) : undefined;
+  return byMessage ? translate(sourceMessage("status.agent.uiBlockClosedByMessage")) : undefined;
 }
 
 const EARLY_TAP_MS = 500;
@@ -64,6 +63,8 @@ export function ChatQuestionPrompt({
   serverId,
   prompt,
   uiBlock,
+  agentId,
+  routineId,
   controller,
   canSend,
   onActivate,
@@ -72,6 +73,8 @@ export function ChatQuestionPrompt({
   serverId: string;
   prompt: ConversationQuestionPrompt;
   uiBlock?: ConversationUiBlock | undefined;
+  agentId?: string | undefined;
+  routineId?: string | undefined;
   controller?: QuestionPromptController;
   canSend: boolean;
   onActivate?: () => void;
@@ -107,6 +110,8 @@ export function ChatQuestionPrompt({
         prompt={prompt}
         uiBlock={uiBlock}
         request={healthRequest}
+        agentId={agentId}
+        routineId={routineId}
         controller={controller}
         canSend={canSend}
         onActivate={onActivate}
@@ -183,7 +188,7 @@ export function ChatQuestionPrompt({
                   ? t("status.agent.teammateAnswered", { name: resolution.answeredBy })
                   : t("mobile.chat.question.answersSent")
               : resolution.status === "cancelled"
-                ? (closedByMessageText(resolution, uiBlock, sourceText) ?? t("mobile.chat.question.formCancelled"))
+                ? (closedText(resolution, uiBlock, sourceText) ?? t("mobile.chat.question.formCancelled"))
                 : t("mobile.chat.question.formExpired")}
           </Typography>
         </View>

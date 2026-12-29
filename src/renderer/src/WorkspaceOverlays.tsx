@@ -783,7 +783,13 @@ function ServerSettings() {
     const eligible = servers().filter((entry) => serverCanAdminister(entry, "instance-transfer-v1"));
     if (eligible.length < 2) return undefined;
     return {
-      servers: eligible,
+      servers: eligible.map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        logoUrl: entry.logoUrl,
+        appearance: entry.appearance,
+        chatHistory: serverCanAdminister(entry, "instance-transfer-chunks-v1"),
+      })),
       onOpenServer: (serverId) => {
         setServerSettingsOpen(false);
         if (!eligible.find((entry) => entry.id === serverId)?.active) void selectServer(serverId);

@@ -490,7 +490,6 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.imageGallery.shareFailed": "Could not share images",
   "mobile.chat.imageGallery.shareNeedsUpdate": "Sharing many images needs the latest version of the app.",
   "mobile.chat.fileGallery.count": { one: "{count} file", other: "{count} files" },
-  "mobile.chat.fileGallery.seeAll": { one: "See all {count} file", other: "See all {count} files" },
   "mobile.chat.fileGallery.position": "{current} of {total}",
   "mobile.chat.fileGallery.options": "File options",
   "mobile.chat.fileGallery.downloadAll": "Download all",
@@ -851,12 +850,17 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.healthRequest.share": "Share once",
   "mobile.chat.healthRequest.save": "Save once",
   "mobile.chat.healthRequest.alwaysAllow": "Always allow",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "Always allow this routine",
   "mobile.chat.healthRequest.decline": "Don't share",
   "mobile.chat.healthRequest.declineSave": "Don't save",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "This agent reads your Apple Health data without asking while you use the app.",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "This agent saves to Apple Health without asking while you use the app.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "This routine reads your Apple Health data without asking while this chat is open.",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "This routine saves to Apple Health without asking while this chat is open.",
   "mobile.chat.healthRequest.askEveryTime": "Ask every time",
   "mobile.chat.healthRequest.reading": "Reading Apple Health…",
   "mobile.chat.healthRequest.loading": "Loading the Apple Health request…",

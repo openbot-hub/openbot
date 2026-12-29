@@ -116,6 +116,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "settings.letterSpacing.title", descriptionKey: "settings.letterSpacing.description" },
       { titleKey: "settings.chatTextSize.title", descriptionKey: "settings.chatTextSize.description" },
       { titleKey: "settings.chatLineSpacing.title", descriptionKey: "settings.chatLineSpacing.description" },
+      { titleKey: "settings.chatWidth.title", descriptionKey: "settings.chatWidth.description" },
       { titleKey: "settings.backgroundBlur.title", descriptionKey: "settings.backgroundBlur.description" },
       { titleKey: "settings.movingFaces.title", descriptionKey: "settings.movingFaces.description" },
       { titleKey: "settings.iconAnimations.title", descriptionKey: "settings.iconAnimations.description" },

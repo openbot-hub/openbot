@@ -317,8 +317,12 @@ has no such list and sends the request to the system at once, so Windows opened 
 window over the user's apps with no click (Electron pull request 56372). On Windows, the tab preload keeps
 this request pending until the page stops it. It does not refuse it, because a site can ask again after
 each refusal. All other passkey requests still open Windows Hello, also after a click of the agent. On
-macOS and Linux, where Electron has no passkey window, the preload refuses the other requests at once,
-except those that a security key can answer.
+macOS and Linux, Electron has no passkey window, so a request that reaches it shows nothing until it is
+answered or ends at the 30-second limit below. There, the preload refuses the other sign-in requests at once with
+`NotAllowedError`, and the site can show its other sign-in methods. A request goes to Electron only when
+a security key alone can answer it: each listed credential names only `usb`, `nfc`, `ble` or `smart-card`,
+or the hints name `security-key` and not `client-device` or `hybrid`. A USB security key thus does not work
+for a request that also allows this device or a phone, or that names no transports.
 
 A page can also ask to create a passkey in the background after a sign-in
 (`navigator.credentials.create()` with `mediation: "conditional"`), and wait for the answer before it goes
@@ -327,6 +331,12 @@ Electron sends it to the system as a normal request and can wait for 3 minutes o
 the tab preload refuses this request at once with `NotAllowedError`, so the sign-in can go on. All other
 requests to create a passkey go to Electron. `bun run test:browser-fingerprint` covers these requests with
 a virtual passkey device; CI does not run it.
+
+On macOS and Linux, a passkey request that goes to Electron ends after 30 seconds with `NotAllowedError`
+when nothing answers it, also a request to create a passkey. A page cannot know if a security key is
+connected, so the preload gives the person time to use it and does not refuse the request at once.
+Without this limit, Electron raises a short time limit of the page to 3 minutes and shows no window. The
+limit does not apply to autofill requests, or on Windows, where Windows Hello shows its own window.
 
 An agent tab refuses cookie banners (`browser-consent.ts`). On `dom-ready`, the host runs a small
 script of its own in an isolated world of the main frame. For up to 15 seconds, it looks for one
@@ -351,7 +361,17 @@ Sourcepoint) are not handled. `bun run test:browser --scenario=cookie-banner` co
 Each snapshot also looks for a bot check (`browser-challenge.ts`). It reads the DOM of the main frame
 in an isolated world: vendor markers of the interstitial page (Cloudflare, DataDome, PerimeterX,
 Imperva, Akamai, AWS WAF) and, only on a short page, captcha frames and phrases such as "verify you
-are human". A long page that only mentions a captcha does not count. Akamai markers also count only
+are human". A long page that only mentions a captcha does not count. A picture CAPTCHA that the site makes
+itself has no vendor marker. It counts when a visible text field, or its label, is at most 100 px from a
+picture, and the name or label of the field, or the picture itself, says that it is a CAPTCHA. A field for
+a username, email or phone number does not count when only the picture says it, because a slider or a click
+puzzle has no answer field. The page must also
+have a password field or be short, so a comment form below an article does not count. Its `next` tells the
+agent to type the characters before it submits the form. While the field has text, the snapshot has no
+`challenge`, but the tab remembers the try, so a refused answer does not show the approval card again. Only an
+answer in the CAPTCHA field, or typed text that sends the form, is a try: a typed username is not. After a
+takeover, this check does not read as a site block. It does not stop the wait for a busy page, and the
+snapshot looks for a check again after that wait. Akamai markers also count only
 when they are visible on a short page, because Akamai can leave them, hidden, on the normal page after its
 check passed, and an empty view of a web app (such as a mail search with no results) is short too. A check that passes by itself
 (`non-interactive`) makes the tab read wait: it reads the page again every second for up to 15
@@ -1186,7 +1206,8 @@ For a page's own `alert` with no watch, the engine calls the reply callback of E
 | Event | Dialog |
 | --- | --- |
 | Page's own `alert` in an agent tab, with no agent action and no person input in the last 5 s | OK at once. The agent gets the text in its next snapshot. |
-| `alert` while an agent's `submit_secret` fills and submits a sign-in form | OK at once, so the submit click returns and the fields are cleared. The text, without the submitted secret, goes to the agent as `pageAlert` in the `submit_secret` result. A `confirm` there stays native, and the submit goes to a takeover. |
+| `alert` while an agent's `submit_secret` fills and submits a sign-in form | OK at once, so the submit click returns and the fields are cleared. The text, without the submitted secret, goes to the agent as `pageAlert` in the `submit_secret` result. |
+| `confirm` during that `submit_secret`, or an `alert` in the 5 s after a person's input | Native box for 5 s, so a person at the host can answer and the sign-in goes on. With no answer, OpenBot presses Cancel for a `confirm` and OK for an `alert` with the same CDP answer as `handle_dialog`. For this, the engine keeps its debugger and `Page` events on during the submit. An open box holds the submit click, and the tab queue waits behind it, so the tab would stay locked. If the page does not change after Cancel, the submit goes to a takeover with a fixed reason, without the text of the page, and the page stays usable. |
 | Person's click, or a `confirm` from a tool that is not an input action, or any dialog in a person's tab | Native box. The agent is not told. A live view with `browser-view-dialog-v1` shows it (below). |
 | Turn ends | Handed off: the box stays for a person, and the agent can no longer answer it. |
 | Person answers first | `handle_dialog` fails with "This dialog is closed". |
@@ -1397,7 +1418,8 @@ next step, and blocks evaluation and recording in the opener group until a main-
 which also clears history. While it keeps a password, text, css and role-name targets, text or
 address waits, screenshots and snapshot images are refused, and network and load diagnostics stop.
 One image stays available: `screenshot` without a `ref` shows only the box of a CAPTCHA
-(`browser-captcha-area.ts`), so the agent can solve a check that opens after the password. The host
+(`browser-captcha-area.ts`), so the agent can solve a check that opens after the password. The box can also be a picture that is
+recognized only by the CAPTCHA field next to it (`browser-picture-captcha.ts`). The host
 finds the box, not the agent. It refuses the image when a password field, a frame that is not from a
 CAPTCHA vendor, or an element or text that holds the password touches the box, and it checks again
 after the capture. It cannot see a password that the page draws on a canvas, in a picture or in a closed

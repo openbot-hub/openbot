@@ -19,6 +19,7 @@ export const messages = {
   "preview.folder.empty": "โฟลเดอร์นี้ว่างเปล่า",
   "preview.folder.truncated": "แสดงเฉพาะ {limit} รายการแรก",
   "preview.truncated": "ตัดตัวอย่างหลังจาก {limit} ตัวอักษร",
+  "preview.withoutColors": "แสดงโดยไม่มีสีเพราะไฟล์หรือบางบรรทัดในไฟล์ยาวมาก",
   "preview.unavailable": "ไม่มีตัวอย่าง",
   "preview.unsupported.title": "ไม่มีตัวอย่าง",
   "preview.unsupported.description": "เปิดไฟล์ประเภทนี้ได้ในแอปพลิเคชันเริ่มต้น",

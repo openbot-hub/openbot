@@ -297,15 +297,14 @@ class SpeechModule : Module() {
       }
     }
 
-    AsyncFunction("speakerEmbedding") { pcm: Uint8Array, promise: Promise ->
-      val bytes = ByteArray(pcm.byteLength).also { pcm.read(it, 0, pcm.byteLength) }
+    AsyncFunction("speakerEmbedding") { pcm: ByteArray, promise: Promise ->
       recognition.execute {
         val model = speakerModel
         if (model == null) {
           promise.reject(SpeakerModelException())
           return@execute
         }
-        val shorts = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val shorts = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         val samples = FloatArray(shorts.remaining()) { shorts.get(it) / 32_768f }
         val embedding = profileEmbedding(model, capture.speechOnlySamples(samples), CAPTURE_SAMPLE_RATE * 3 / 2)
         if (embedding == null) promise.reject(SpeakerEmbeddingException())

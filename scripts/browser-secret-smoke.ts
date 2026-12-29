@@ -555,6 +555,8 @@ async function runLiveViewScenario(browser: BrowserHost): Promise<void> {
   }
 }
 
+const UNMARKED_PICTURE_BODY = `const box = document.querySelector('#captcha-box'); box.id = 'box'; const picture = new Image(300, 200); picture.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#0f0"/></svg>'); picture.style.cssText = 'position:absolute;left:0;top:0'; box.prepend(picture); const answer = document.createElement('input'); answer.name = 'captcha'; answer.style.cssText = 'position:absolute;left:200px;top:420px'; document.body.append(answer);`;
+
 const CAPTCHA_PAGE_VARIANTS = {
   separate: { visible: true, body: "" },
   "password-text": { visible: false, body: "document.querySelector('#puzzle').append(value);" },
@@ -573,6 +575,15 @@ const CAPTCHA_PAGE_VARIANTS = {
   "vendor-name-in-address": {
     visible: false,
     body: "const frame = document.createElement('iframe'); frame.src = 'https://login.openbot.test/frame-form?next=hcaptcha.com/recaptcha/api2/'; frame.style.cssText = 'position:absolute;left:220px;top:220px;width:60px;height:40px'; document.body.append(frame);",
+  },
+  "picture-beside-field": { visible: true, body: UNMARKED_PICTURE_BODY },
+  "password-text-on-picture": {
+    visible: false,
+    body: `${UNMARKED_PICTURE_BODY} document.querySelector('#puzzle').append(value);`,
+  },
+  "drawn-box-beside-icon": {
+    visible: true,
+    body: `document.querySelector('#captcha-box').style.backgroundImage = 'linear-gradient(#0f0, #0f0)'; const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); icon.style.cssText = 'position:absolute;left:310px;top:420px;width:40px;height:40px'; const answer = document.createElement('input'); answer.name = 'captcha'; answer.style.cssText = 'position:absolute;left:360px;top:420px'; document.body.append(icon, answer);`,
   },
   "no-captcha": { visible: false, body: "document.querySelector('#captcha-box').remove();" },
 } as const;
@@ -621,6 +632,12 @@ async function runCaptchaAfterPasswordScenario(browser: BrowserHost): Promise<vo
         (result) => (result.success ? result : null),
         () => null,
       );
+      const refusal = await runCauseEffect(
+        browser.handleDynamicTool(params("screenshot", { tabId: tab.id, ref: "1:main:1" })),
+      ).then(
+        (result) => JSON.stringify(result.contentItems),
+        (error: unknown) => String(error),
+      );
       const full = await runCauseEffect(browser.screenshot(tab.id)).then(
         () => true,
         () => false,
@@ -650,6 +667,7 @@ async function runCaptchaAfterPasswordScenario(browser: BrowserHost): Promise<vo
       }
       const ok =
         !full &&
+        (!visible || refusal.includes("call screenshot without a ref")) &&
         (visible
           ? shot !== null && size?.width === 300 && size.height === 200 && outside === 0 && solved
           : shot === null);
@@ -1010,6 +1028,178 @@ const SECOND_FACTOR_FIELDS = [
   ],
 ] as const;
 
+const APP_CODE_TEXT = "Enter the code from your authenticator app.";
+
+function digitBoxes(attributes: (index: number) => string = () => 'type="text"', count = 6): string {
+  return `<div>${Array.from({ length: count }, (_, index) => `<span><input id="box-${index}" ${attributes(index)}></span>`).join("")}</div>`;
+}
+
+const numberedBoxes = digitBoxes((index) => `type="text" maxlength="1" aria-label="Digit ${index + 1} of 6"`);
+
+const DIGIT_BOX_PAGES = [
+  [
+    "unlabeled-dialog",
+    `<form><input name="email"><input type="password"></form><div role="dialog"><p>Ingresa los seis dígitos que genera tu app de autenticación de dos factores</p>${digitBoxes()}<button>Continuar</button></div>`,
+    true,
+  ],
+  ["numbered", `<form><h1>Verify</h1><p>${APP_CODE_TEXT}</p>${numberedBoxes}</form>`, true],
+  [
+    "security-code",
+    `<div><h1>Enter security code</h1><p>${APP_CODE_TEXT}</p>${digitBoxes((index) => `type="tel" maxlength="1" aria-label="Security code digit ${index + 1}."`)}</div>`,
+    true,
+  ],
+  [
+    "number-inputs",
+    `<div><h2>Verificatie</h2><p>Vul hier de 6-cijferige verificatiecode in uit je authenticator-app</p>${digitBoxes(() => 'type="number"')}<button>Stuur code per e-mail</button></div>`,
+    true,
+  ],
+  ["two-factor-text", `<div><p>2FA ativado, insira o código</p>${digitBoxes(() => 'maxlength="1"')}</div>`, true],
+  ["paste-size", `<form><p>${APP_CODE_TEXT}</p>${digitBoxes(() => 'maxlength="6"')}</form>`, true],
+  ["trust-device", `<form><p>${APP_CODE_TEXT}</p>${numberedBoxes}<input type="checkbox"></form>`, true],
+  ["no-text", `<form><h1>Verify</h1>${numberedBoxes}</form>`, false],
+  [
+    "emailed",
+    `<form><p>We emailed you a code.</p>${numberedBoxes}<a href="#">Use an authenticator app</a></form>`,
+    false,
+  ],
+  [
+    "emailed-app-button",
+    `<form><p>Enter the code we sent you.</p>${numberedBoxes}<button>Use your authenticator app</button></form>`,
+    false,
+  ],
+  [
+    "emailed-outside",
+    `<main><p>We emailed you a code.</p><section><p>Two-step verification, or ${APP_CODE_TEXT}</p>${numberedBoxes}</section></main>`,
+    false,
+  ],
+  [
+    "two-factor-resend",
+    `<form><h2>Two-factor authentication</h2>${numberedBoxes}<button>Resend SMS</button></form>`,
+    false,
+  ],
+  [
+    "called",
+    `<form><p>We called your phone with a code. You can also use your authenticator app.</p>${numberedBoxes}</form>`,
+    false,
+  ],
+  [
+    "called-outside",
+    `<main><p>We called you with a code.</p><section><p>${APP_CODE_TEXT}</p>${numberedBoxes}</section></main>`,
+    false,
+  ],
+  [
+    "phone-tab",
+    `<div><div role="tablist"><button role="tab" aria-selected="true">Phone</button><button role="tab" aria-selected="false">Authenticator app</button></div><p>Enter the code.</p>${numberedBoxes}</div>`,
+    false,
+  ],
+  [
+    "unnamed-tab",
+    `<div><div role="tablist"><button role="tab" aria-selected="true">Code</button><button role="tab" aria-selected="false">Authenticator app</button></div><p>Enter the code.</p>${numberedBoxes}</div>`,
+    false,
+  ],
+  [
+    "app-tab",
+    `<div><div role="tablist"><button role="tab" aria-selected="true">Authenticator app</button><button role="tab" aria-selected="false">Phone</button></div><p>Enter the code.</p>${numberedBoxes}</div>`,
+    true,
+  ],
+  ["app-on-phone", `<form><p>Open the authenticator app on your phone.</p>${numberedBoxes}</form>`, true],
+  [
+    "resend-app",
+    `<form><h2>Two-factor authentication</h2><p>Enter the 6-digit code. You can also use your authenticator app.</p>${numberedBoxes}<button>Resend SMS</button></form>`,
+    false,
+  ],
+  [
+    "translated-recovery",
+    `<form><p>Kein Zugriff auf Google Authenticator? Geben Sie einen Wiederherstellungscode ein.</p>${numberedBoxes}</form>`,
+    false,
+  ],
+  [
+    "backup-outside",
+    `<main><h1>Enter a backup code</h1><section><p>Can't use your authenticator app?</p>${numberedBoxes}</section></main>`,
+    false,
+  ],
+  [
+    "support-phone",
+    `<div><form><p>${APP_CODE_TEXT}</p>${numberedBoxes}</form><footer>Need help? Call 1-800-555-0100</footer></div>`,
+    true,
+  ],
+  ["code-changes", `<form><p>${APP_CODE_TEXT} It shows a new code every 30 seconds.</p>${numberedBoxes}</form>`, true],
+  [
+    "translated-app-on-phone",
+    `<form><p>Öffnen Sie die Authenticator-App auf Ihrem Telefon.</p>${numberedBoxes}</form>`,
+    true,
+  ],
+  [
+    "translated-app-name-de",
+    `<form><p>Öffnen Sie die Authentifizierungs-App auf Ihrem Telefon.</p>${numberedBoxes}</form>`,
+    true,
+  ],
+  [
+    "translated-app-name-es",
+    `<form><p>Abre la aplicación de autenticación en tu teléfono.</p>${numberedBoxes}</form>`,
+    true,
+  ],
+  [
+    "translated-app-recovery",
+    `<form><p>Ohne Authentifizierungs-App? Geben Sie einen Wiederherstellungscode ein.</p>${numberedBoxes}</form>`,
+    false,
+  ],
+  ["alternatively", `<form><p>${APP_CODE_TEXT} Alternatively, use a security key.</p>${numberedBoxes}</form>`, true],
+  ["app-new-code", `<form><p>Open your authenticator app to get a new code.</p>${numberedBoxes}</form>`, true],
+  ["new-code-button", `<form><p>${APP_CODE_TEXT}</p>${numberedBoxes}<button>Get a new code</button></form>`, false],
+  [
+    "translated-backup",
+    `<form><p>Google Authenticator indisponible ? Saisissez un code de secours.</p>${numberedBoxes}</form>`,
+    false,
+  ],
+  ["on-phone-app", `<form><p>On your phone, open your authenticator app.</p>${numberedBoxes}</form>`, true],
+  ["backup", `<form><p>No authenticator app? Enter a backup code.</p>${numberedBoxes}</form>`, false],
+  ["pin", `<form><p>Enter your PIN. You can also use your authenticator app.</p>${numberedBoxes}</form>`, false],
+  [
+    "backup-names",
+    `<form><p>${APP_CODE_TEXT}</p>${digitBoxes((index) => `maxlength="1" name="backup-${index}"`)}</form>`,
+    false,
+  ],
+  ["other-input", `<form><p>${APP_CODE_TEXT}</p>${numberedBoxes}<input name="pet"></form>`, false],
+  ["long-inputs", `<form><p>${APP_CODE_TEXT}</p>${digitBoxes(() => 'maxlength="40"')}</form>`, false],
+  ["more-boxes", `<form><p>${APP_CODE_TEXT}</p>${digitBoxes(() => 'maxlength="1"', 8)}</form>`, false],
+] as const;
+
+async function runDigitBoxScenario(browser: BrowserHost): Promise<void> {
+  const results: CodeFieldResult[] = [];
+  const code = "604213";
+  for (const [index, [id, , expected]] of DIGIT_BOX_PAGES.entries()) {
+    const tab = await runCauseEffect(
+      browser.open(`https://authentication.openbot.test/digit-boxes?page=${index}`, "secret-thread", "secret-agent"),
+    );
+    try {
+      const contents = await presentedContentsAt(tab.url);
+      const handoff = await runCauseEffect(
+        browser.prepareSecret(
+          secretCall("submit_secret", `digit-boxes-${id}`, {
+            tabId: tab.id,
+            method: "authenticator",
+            targets: Array.from({ length: 6 }, (_, box) => ({ kind: "css", selector: `#box-${box}` })),
+            submission: "on_input",
+          }),
+        ),
+      );
+      results.push({ id, expected, fillable: handoff.vaultFillable });
+      if (!handoff.vaultFillable) {
+        handoff.cancel();
+        continue;
+      }
+      const outcome = await runCauseEffect(handoff.submit(code, true));
+      const path = new URL(contents.getURL()).pathname;
+      if (outcome !== "submitted" || path !== "/digits-accepted")
+        throw new Error(`The code did not reach the boxes of ${id}: ${outcome} at ${path}.`);
+    } finally {
+      await runCauseEffect(browser.close(tab.id));
+    }
+  }
+  await reportCodeFields("digit-boxes", results);
+}
+
 async function runTranslatedCodeFieldScenario(browser: BrowserHost): Promise<void> {
   const fields = await fillableCodeFields(
     browser,
@@ -1359,6 +1549,19 @@ export async function runSecretHandoffScenario(
         { headers: { "Content-Type": "text/html; charset=utf-8" } },
       );
     }
+    if (url.pathname === "/digit-boxes") {
+      const html = DIGIT_BOX_PAGES[Number(url.searchParams.get("page"))]?.[1] ?? "";
+      return new Response(
+        `<!doctype html><meta charset="utf-8"><body><main>${html}</main><script>
+        const boxes = [...document.querySelectorAll('[id^="box-"]')];
+        document.addEventListener('input', (event) => {
+          boxes[boxes.indexOf(event.target) + 1]?.focus();
+          if (boxes.map((box) => box.value).join('') === '604213') location.href = '/digits-accepted';
+        });
+        </script></body>`,
+        { headers: { "Content-Type": "text/html; charset=utf-8" } },
+      );
+    }
     if (url.pathname === "/signup")
       return new Response(
         `<!doctype html><body>
@@ -1455,6 +1658,7 @@ export async function runSecretHandoffScenario(
     if (runs("captcha")) {
       await runTranslatedCodeFieldScenario(browser);
       await runSecondFactorFieldScenario(browser);
+      await runDigitBoxScenario(browser);
       await runStayedCodeScenario(browser);
       await runLetterCodeScenario(browser);
       await runCaptchaAfterPasswordScenario(browser);

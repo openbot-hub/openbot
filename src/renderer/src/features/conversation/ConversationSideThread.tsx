@@ -29,7 +29,7 @@ import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
 import type { ConversationThreads, SideThread } from "./conversation-types";
 import { useThreadDashboardPageCard } from "./DashboardPageChatCard";
-import { splitDroppedItems } from "./dropped-files";
+import { dropFocusesComposer, splitDroppedItems } from "./dropped-files";
 import { useThreadMarketplaceSuggestionCard } from "./MarketplaceSuggestionChatCard";
 import { useThreadMcpSignInCard } from "./McpSignInChatCard";
 import { useMessageBackdropAction } from "./message-backdrop";
@@ -86,6 +86,7 @@ export function ConversationSideThread(props: {
     threadVoice,
     threadVoiceCall,
     besideFocusRequest,
+    requestDraftFocus,
     movePanelThreadToChat,
     copyMessage,
     copiedMessageId,
@@ -248,6 +249,9 @@ export function ConversationSideThread(props: {
       event.stopPropagation();
       if (folderNames.length > 0)
         actionToast.warning(t("composer.error.folderNotAttached", { name: folderNames.join(", ") }));
+      const key = draftKey();
+      if (key && threads()?.acceptsFiles && !view.globalOverlayOpen && dropFocusesComposer(panel()))
+        requestDraftFocus(key);
       attachFiles(files);
     };
     conversation.addEventListener("drop", takeDrop, { capture: true });

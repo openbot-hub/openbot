@@ -819,8 +819,8 @@ try {
   pass(
     "A follow-up request to the agent's own answer is a request, ends quiet, and its result goes to the teammate (#18340)",
     askedAgain.turn.text?.includes(`This replies to message: ${repliesToRelay[0]?.messageId}`) === true &&
-      askedAgain.turn.text.includes("Finish the whole request") &&
-      !askedAgain.turn.text.includes("Give the result to the user naturally") &&
+      askedAgain.turn.text.includes("Finish request, then openbot.send_message") &&
+      !askedAgain.turn.text.includes("Report to the user starting with the teammate's name") &&
       askedAgainNoUpdates[0]?.success === false &&
       askedAgainNoUpdates[0].contentItems.some((item) => item.text.includes("send_message first")) &&
       askedAgainNoUpdates[1]?.contentItems.some((item) => item.text.includes('"quiet"')) === true &&
@@ -838,8 +838,8 @@ try {
   const askedBack = await teammateTurnOf("Which release?");
   pass(
     "A reply that asks back to the agent's own request stays a result",
-    askedBack.text?.includes("This replies to a message you sent") === true &&
-      !askedBack.text.includes("Finish the whole request"),
+    askedBack.text?.includes("Repeat reply from Checker for an already-handled message.") === true &&
+      !askedBack.text.includes("Finish request, then openbot.send_message"),
     askedBack.text,
   );
   const answerBack: FakeCall = {
@@ -865,15 +865,16 @@ try {
   const resultAfterQuestion = await teammateTurnOf("The newest build is deployed.");
   pass(
     "The result after a question back stays a result for the agent that started the exchange",
-    resultAfterQuestion.text?.includes("This replies to a message you sent") === true &&
-      !resultAfterQuestion.text.includes("Finish the whole request"),
+    resultAfterQuestion.text?.includes("Replies to your message.") === true &&
+      !resultAfterQuestion.text.includes("Finish request, then openbot.send_message"),
     resultAfterQuestion.text,
   );
   const textRequest = await requestTurnOf("Check the docs build. TEAMMATE-REQUEST-TEXT");
   pass(
     "The prompt of a teammate request says that the user can read the answer that stays in the chat",
-    textRequest.turn.text?.includes("The user can read your written answer in this chat.") === true &&
-      !textRequest.turn.text.includes("The user does not see your written answer"),
+    textRequest.turn.text?.includes("Chat reply: <=1 line unless asked to inform user.") === true &&
+      !textRequest.turn.text.includes("The user does not see your written answer") &&
+      !textRequest.turn.text.includes("nothing is posted"),
     textRequest.turn.text,
   );
   pass(
@@ -1004,8 +1005,9 @@ try {
   );
   pass(
     "A request that refers to a user message is a new request, and its result goes to the teammate (#38017)",
-    aboutUserMessage.turn.text?.includes("Finish the whole request") === true &&
+    aboutUserMessage.turn.text?.includes("Finish request, then openbot.send_message") === true &&
       !aboutUserMessage.turn.text.includes("This replies to") &&
+      !aboutUserMessage.turn.text.includes("Replies to your message") &&
       aboutUserMessageResults.length === 1 &&
       aboutUserMessageResults[0]?.text.includes("The docs build is green.") === true,
     { aboutUserMessage, aboutUserMessageResults },
@@ -1078,7 +1080,7 @@ try {
     healthPrompt.indexOf("delete, list, or test routines") === -1;
   pass("The routine prompt does not forbid listing routines", permitsListing, healthPrompt);
   const routineLanguageLine =
-    "in the language that the routine task names, else the language that your instructions name, else the language of the user's chat messages";
+    "in the routine's named language, else your instructions' language, else the user's chat language";
   pass(
     "The routine prompt names the routine task as the language of the user-facing lines, before the task",
     healthPrompt.includes(routineLanguageLine) === true &&
@@ -1986,7 +1988,7 @@ try {
   );
   pass(
     "A script run may pause only its own routine, and a Test run may not change routines (#8963)",
-    scriptPrompt.includes(`routineId "${quietFailed.id}" and active false`) === true &&
+    scriptPrompt.includes(`routineId "${quietFailed.id}", active false`) === true &&
       !scriptPrompt.includes("Do not create, update, delete, or test routines") &&
       healthPrompt.includes(`routineId "${health.id}"`) === false,
     scriptPrompt,

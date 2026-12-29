@@ -1179,6 +1179,7 @@ async function publishFromExtraServer(account: Account) {
       requestAuthorized: (path, init, timeoutMs) =>
         client.requestAuthorized(path, init, (value) => value, timeoutMs).pipe(toRemoteWorkflowError),
       downloadAuthorized: () => Effect.succeed(new Uint8Array()),
+      createServerClaim: () => Effect.die("Unexpected server claim"),
     },
     command: { executable: "openbot", args: [] },
     trash: () => Promise.resolve(),

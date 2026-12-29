@@ -19,6 +19,7 @@ interface SettingLinkEntry {
   about: string;
   words: string;
   phonePlace?: string;
+  details?: string;
 }
 
 const APP = "OpenBot Settings";
@@ -58,6 +59,14 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     about: "Open links from chats in the OpenBot browser or the default browser of the computer.",
     words: "links browser chrome safari default open url",
   },
+  "general.analytics": {
+    title: "Link analytics to my account",
+    place:
+      "Desktop app: Settings > General > Permissions. Web client: Settings > Preferences. Phone app: Settings > Privacy and security.",
+    about:
+      "Links analytics to your account ID and email on this device. When you turn it off, OpenBot still sends basic usage data with a random install ID.",
+    words: "privacy data sharing telemetry tracking",
+  },
   "appearance.theme": {
     title: "Theme",
     place: `${APP} > Appearance`,
@@ -78,13 +87,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
   },
   "appearance.interface-font": {
     title: "Interface font",
-    place: `${APP} > Appearance`,
+    place: `${APP} > Appearance on a computer. It is not on the phone or in a browser.`,
     about: "The font of menus, chats and settings.",
     words: "typeface font family",
   },
   "appearance.code-font": {
     title: "Code font",
-    place: `${APP} > Appearance`,
+    place: `${APP} > Appearance on a computer. It is not on the phone or in a browser.`,
     about: "The font of code, terminals and file paths.",
     words: "monospace typeface terminal",
   },
@@ -200,6 +209,16 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     place: `${APP} > Voice`,
     about: "How fast replies are read aloud.",
     words: "tts rate faster slower",
+  },
+  "voice.turn-pause": {
+    title: "Pause before sending",
+    place: `On a computer: ${APP} > Voice.`,
+    about: "How long OpenBot waits after the user stops talking in a voice conversation.",
+    details:
+      "OpenBot sends the words after this silence: 0.1 to 10 seconds, 1.5 by default. Choose a longer pause when OpenBot sends too early or splits a sentence. The new value applies from the next voice conversation. The computer and the phone each have their own value. Codex (GPT) live voice and Gemini live voice do not use it. On a computer, it is only for Open microphone. Push to talk in the voice bar is the other way there: OpenBot listens while the user holds the button or the keys, so a stop does not send the words. The phone app has no Push to talk.",
+    words:
+      "voice conversation talk speak speech microphone silence silent quiet wait delay timeout duration detection cut cuts off interrupt early soon finish split sentence mid turn",
+    phonePlace: `On the phone app: Settings > Voice > Conversation > Pause before sending. ${PHONE_VOICE_PATH}`,
   },
   "voice.talk-key": {
     title: "Push to talk key",
@@ -455,6 +474,10 @@ export function settingLinkSummary(id: SettingLinkId): SettingLinkSummary {
   return { id, title, place: phonePlace ? `${place} ${phonePlace}` : place, about, ...(steps ? { steps } : {}) };
 }
 
+export function settingLinkDetails(id: SettingLinkId): string | undefined {
+  return SETTING_LINKS[id].details;
+}
+
 const ACCESS_LEVEL_NAMES: Record<AgentPermissionLevel, string> = {
   workspace: "Workspace only",
   ask: "Ask first",
@@ -488,7 +511,7 @@ function hits(term: string, words: readonly string[]): boolean {
 function score(queryTerms: readonly string[], entry: SettingLinkEntry, sentences: boolean) {
   const title = terms(entry.title);
   const words = terms(entry.words);
-  const rest = sentences ? terms(`${entry.about} ${entry.place}`) : [];
+  const rest = sentences ? terms(`${entry.about} ${entry.details ?? ""} ${entry.place}`) : [];
   let total = 0;
   for (const term of queryTerms) {
     if (hits(term, title)) total += 3;
@@ -529,10 +552,49 @@ const proactivityNames = [
   ),
 ];
 
+const USAGE_METRICS = ["usage", "tokens", "cost", "costs"];
+const USAGE_SETTINGS: readonly SettingLinkId[] = ["agent.compaction-size"];
+const USAGE_WORDS = [...USAGE_METRICS, ...terms("token by per agent agents server page show open statistics")];
+
+function isUsagePageQuery(query: readonly string[]): boolean {
+  return query.some((term) => USAGE_METRICS.includes(term)) && query.every((term) => USAGE_WORDS.includes(term));
+}
+
+function asksAboutDataPrivacy(query: readonly string[]): boolean {
+  return (
+    query.some((term) => hits(term, ["telemetry", "privacy"])) || (query.includes("data") && query.includes("sharing"))
+  );
+}
+
+function asksAboutAnalytics(query: readonly string[]): boolean {
+  return asksAboutDataPrivacy(query) || query.some((term) => hits(term, ["analytics", "tracking"]));
+}
+
+const VOICE_WORDS = terms("voice speech speak talk mic microphone listening");
+const VOICE_PAUSE_WORDS = terms(
+  "pause silence silent quiet wait delay timeout duration detection cut cuts interrupt early soon finish split sentence auto",
+);
+
+function asksAboutVoicePause(query: readonly string[]): boolean {
+  return (
+    query.join(" ").includes("pause before send") ||
+    (query.some((term) => hits(term, VOICE_WORDS)) && query.some((term) => hits(term, VOICE_PAUSE_WORDS)))
+  );
+}
+
+const LIMITED_SETTINGS: Partial<Record<SettingLinkId, (query: readonly string[]) => boolean>> = {
+  "general.analytics": asksAboutAnalytics,
+  "voice.turn-pause": asksAboutVoicePause,
+};
+
 const SETTING_LINK_RESULTS = 5;
 
 export function searchSettingLinks(query: string): SettingLinkSummary[] {
-  const ranked = rank(SETTING_LINK_IDS, (id) => SETTING_LINKS[id], terms(query), SETTING_LINK_RESULTS, true);
+  const queryTerms = terms(query);
+  const ids = isUsagePageQuery(queryTerms)
+    ? USAGE_SETTINGS
+    : SETTING_LINK_IDS.filter((id) => LIMITED_SETTINGS[id]?.(queryTerms) ?? true);
+  const ranked = rank(ids, (id) => SETTING_LINKS[id], queryTerms, SETTING_LINK_RESULTS, true);
   const text = normalized(query);
   if (proactivityNames.some((name) => text.includes(name)))
     return [
@@ -743,6 +805,15 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     foundWithoutServerWord: ["import", "hermes"],
   },
   {
+    title: "Usage",
+    place:
+      "Desktop app and web client: in the narrow bar on the left, select More > Usage, or select Usage directly if pinned. Phone app: open the server sidebar and select Usage. If hidden, use Edit sidebar to pin Usage.",
+    about: "Shows token counts and estimated costs for the selected server, with a breakdown by agent.",
+    words: USAGE_WORDS.join(" "),
+    matchesQuery: (query) => isUsagePageQuery(query) || (query.includes("usage") && !asksAboutDataPrivacy(query)),
+    shownBesideOthers: true,
+  },
+  {
     title: "Vault",
     section: VAULT_SECTION,
     place: `On a computer: ${SERVER_SETTINGS} > Vault. The API keys filter shows the saved keys; the menu of a key has Copy API key and Copy variable name.`,
@@ -812,9 +883,17 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     place:
       "On a computer, in the OpenBot app (also in a browser at openbot.run/app): the Email page. It is in More (the button after the page buttons at the top of the narrow bar on the left) > Email, and in that bar when it is pinned. With no mailbox, an owner or an admin sees Connect an email account on that page; with a mailbox, the mailbox menu at the top of the Mailboxes column has Add account. When Email is not there, an owner or an admin turns on Server settings > General > Email first. The phone app has no Email page.",
     about:
-      "Only an owner or an admin connects a mailbox; a member asks them. Every member of the server reads and sends from it, and agents use it with their email tools. It needs an email account that signs in with a password over IMAP and SMTP. OpenBot finds the server settings of many providers; some providers, such as Gmail, need an app password (Make an app password). A provider that accepts only its own sign-in, such as Microsoft 365, cannot connect yet.",
-    words: "email emails mail mailbox mailboxes inbox inboxes imap smtp gmail",
-    foundWithoutServerWord: ["email", "mail", "mailbox", "inbox", "imap", "smtp", "gmail"],
+      "Only an owner or an admin connects a mailbox; a member asks them. Every member of the server reads and sends from it, and agents use it with their email tools. It needs an email account with IMAP and SMTP. OpenBot finds the server settings of many providers; some providers, such as Gmail, need an app password (Make an app password). Outlook.com and Microsoft 365 take no password in OpenBot: Connect opens the Microsoft page, and the user signs in there.",
+    words: "email emails mail mailbox mailboxes inbox inboxes imap smtp gmail outlook hotmail",
+    foundWithoutServerWord: ["email", "mail", "mailbox", "inbox", "imap", "smtp", "gmail", "outlook", "hotmail"],
+  },
+  {
+    title: "CRM",
+    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Experimental > CRM turns it on. Then the CRM page is in More (the button after the page buttons at the top of the narrow bar on the left) > CRM, and in that bar when it is pinned. The phone app has no CRM page.`,
+    about:
+      "Only the owner or an admin turns on and opens the CRM; it is off by default. It keeps customers, plans and payments. To let an agent use it: CRM > Suggestions > the button with the number of agents > choose Suggest changes for the agent, or Edit customers to let it change customers without approval. The plug button (Connectors) copies customers and payments from Stripe.",
+    words: "crm customer customers client clients lead leads experimental",
+    foundWithoutServerWord: ["crm"],
   },
   {
     title: "Providers",
@@ -957,6 +1036,14 @@ const CHAT_PLACES: readonly FilteredPlaceEntry[] = [
       "For one channel: how many times its agents can hand work to each other for one request before the task stops and waits for the user. The choices are 8 (default), 16, 32 and 64. Only a person who can chat with every member of the channel can change it. A new limit does not start a stopped task again: on a computer, Continue for longer on the card of the stopped task sets a higher limit and continues the task.",
     words: ["channel limits automatic hand over", ...HANDOFF_WORDS, ...DELEGATION_WORDS].join(" "),
     matchesQuery: asksAboutChannelHandoffs,
+  },
+  {
+    title: "Skill picker",
+    place:
+      "On a computer: type $ in the message box to choose a skill, or use Add to prompt (+) > Use a skill. On the phone app: type $ in the message box, or use Use skill or app.",
+    about:
+      "$ picks one of the agent's skills for the message. The $ cannot be changed to / or to another character: no setting for it exists. Typing / does not open this list: most text that starts with / goes to the agent's provider, and the provider decides what it does.",
+    words: "skill prefix invoke invocation dollar slash",
   },
 ];
 

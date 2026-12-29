@@ -36,11 +36,15 @@ const TOOL_ANSWER = "The build works again.";
 const UPDATE = "The log names two missing imports, so I will check the second file before I change anything.";
 const SECOND_UPDATE = "Both imports point at a file that was renamed. I will correct them together.";
 const PRIVATE_THINKING = "Check the import.";
+const SHORT_UPDATE = "I will explain how to make the token.";
+const TOKEN_STEPS =
+  "1. Open https://metrics.example.com/settings/tokens.\n2. Select **New token**.\n3. Copy the token.";
 const ACCESS_COMPARISON = "An app needs one approval and a token must be renewed, so I recommend the app.";
 const ACCESS_CHOICE = "Choose how I get access.";
 const RANGE_COMPARISON = "One repository is safer and all repositories need no later change, so I recommend one.";
 const RANGE_CHOICE = "Choose which repositories I can read.";
 const TWO_CARDS = "TWO-CARDS-WITH-HIDDEN-THINKING";
+const FINISH_CHECK = "OpenBot finish check";
 const STEERED_TASK = "STEERED-TASK";
 const STEER_DURING_NOTE = "STEER-DURING-A-NOTE";
 const STEER_BEFORE_NOTE = "STEER-BEFORE-THE-FIRST-NOTE";
@@ -168,6 +172,8 @@ const TOOL_ANSWER = ${JSON.stringify(TOOL_ANSWER)};
 const UPDATE = ${JSON.stringify(UPDATE)};
 const SECOND_UPDATE = ${JSON.stringify(SECOND_UPDATE)};
 const PRIVATE_THINKING = ${JSON.stringify(PRIVATE_THINKING)};
+const SHORT_UPDATE = ${JSON.stringify(SHORT_UPDATE)};
+const TOKEN_STEPS = ${JSON.stringify(TOKEN_STEPS)};
 const REPORT = ${JSON.stringify(REPORT)};
 const JOINED_REPORT = ${JSON.stringify(JOINED_REPORT)};
 const QUIET_REPORT = ${JSON.stringify(QUIET_REPORT)};
@@ -242,6 +248,11 @@ const TOOL_SHAPES = {
     [{ type: "text", text: FIRST_NOTE }, { type: "tool_use", id: "toolu_update_1", name: "Bash", input: { command: "true" } }],
     [{ type: "thinking", thinking: "", signature: "s" }, { type: "thinking", thinking: UPDATE, signature: "s" }, { type: "tool_use", id: "toolu_update_2", name: "Bash", input: { command: "true" } }],
     [{ type: "thinking", thinking: SECOND_UPDATE, signature: "s" }, { type: "tool_use", id: "toolu_update_3", name: "Bash", input: { command: "true" } }],
+    [{ type: "text", text: TOOL_ANSWER }],
+  ],
+  "SHOWN-MESSAGE-TOOL-ANSWER": [
+    [{ type: "thinking", thinking: SHORT_UPDATE, signature: "s" }, { type: "tool_use", id: "toolu_shown_1", name: "mcp__openbot__show_message", input: { text: TOKEN_STEPS, title: "Token" } }],
+    [{ type: "tool_use", id: "toolu_shown_2", name: "Bash", input: { command: "true" } }],
     [{ type: "text", text: TOOL_ANSWER }],
   ],
 };
@@ -325,6 +336,12 @@ const toolResult = (message, toolUseId) => {
 const turn = (message) => {
   const text = JSON.stringify(message.message);
   log({ prompt: text });
+  if (text.includes(${JSON.stringify(FINISH_CHECK)})) {
+    const verdict = JSON.stringify({ verdict: "done" });
+    assistant(message, [{ type: "text", text: verdict }]);
+    result(message, verdict);
+    return;
+  }
   save({ type: "user", uuid: message.uuid, message: message.message });
   if (steeredTask) {
     lifecycle(message, "queued");
@@ -495,6 +512,7 @@ const report: {
   phoneSentOrder: Record<"afterAnswer" | "beforeAnswer", string[]> | null;
   replacedNote: { rows: string[]; steps: string[]; counted: number[] } | null;
   afterRestart: { importedTurns: number; shown: string[] } | null;
+  finishChecks?: string[];
   passed: boolean;
   failures: string[];
   error?: string;
@@ -515,7 +533,7 @@ const prompts = (): string[] =>
 
 await writeFile(claudeExecutable, STAND_IN_CLAUDE, { mode: 0o755 });
 let busyMessageMode: "steer" | "queue" = "steer";
-const openWorkspace = () => {
+const openWorkspace = (finishCheck = false) => {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -525,6 +543,7 @@ const openWorkspace = () => {
     browser,
     preferredProvider: "claude",
     busyMessageMode: () => busyMessageMode,
+    finishCheck,
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
     clientFactory: (_provider, cli) => new BackgroundClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL),
   });
@@ -748,6 +767,14 @@ try {
   );
   if (updates.thinking.length > 0)
     report.failures.push(`the thinking group also shows ${JSON.stringify(updates.thinking)}.`);
+  expect(
+    "a short update, a message that Claude shows with its tool, a tool step, then the answer",
+    await runCase("SHOWN-MESSAGE-TOOL-ANSWER"),
+    TOOL_ANSWER,
+    [SHORT_UPDATE, TOKEN_STEPS].map((text) => ({ text, progress: true })),
+    [],
+    [SHORT_UPDATE, TOKEN_STEPS],
+  );
   const answerIndex = (messages: readonly ConversationMessage[]) => messages.findLastIndex(isAnswer);
   const withFilesBeforeAnswer = (messages: readonly ConversationMessage[]): ConversationMessage[] => {
     const at = answerIndex(messages);
@@ -1242,7 +1269,7 @@ try {
     [REPORT],
   );
 
-  const textsShownOnce = new Set([BROKEN_STREAM_ANSWER, UPDATE, SECOND_UPDATE]);
+  const textsShownOnce = new Set([BROKEN_STREAM_ANSWER, UPDATE, SECOND_UPDATE, SHORT_UPDATE, TOKEN_STEPS]);
   const shownOnce = () =>
     database
       .readConversationPage(agent.id, threadId, { type: "latest" }, 200)
@@ -1265,7 +1292,7 @@ try {
   const importedBefore = historyImport()?.updatedAt;
   await runCauseEffect(agents.stop());
   database.close();
-  ({ database, store, agents } = openWorkspace());
+  ({ database, store, agents } = openWorkspace(true));
   await runCauseEffect(agents.initialize());
   await waitFor("the history import after the restart", () => {
     const state = historyImport();
@@ -1284,6 +1311,18 @@ try {
     report.failures.push(
       `after the restart the chat shows the broken-stream answer and the updates as ${JSON.stringify(shown)}.`,
     );
+  await runCase("SHOWN-MESSAGE-TOOL-ANSWER");
+  report.finishChecks = await waitFor("the finish check of the shown message", () => {
+    const checks = prompts().filter((prompt) => prompt.includes(FINISH_CHECK));
+    return checks.length > 0 && checks;
+  });
+  const shownToCheck = JSON.stringify(`<shown-message>\n${TOKEN_STEPS}\n</shown-message>`).slice(1, -1);
+  if (report.finishChecks.length !== 1 || !report.finishChecks[0]?.includes(shownToCheck))
+    report.failures.push(
+      `the finish check does not get the message that Claude shows with its tool: ${JSON.stringify(report.finishChecks)}.`,
+    );
+  if (report.finishChecks.some((prompt) => prompt.includes(SHORT_UPDATE)))
+    report.failures.push("the finish check gets a progress update as a shown message.");
   report.passed = report.failures.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

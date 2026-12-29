@@ -131,6 +131,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Terlalu banyak aliran data host yang terbuka.",
   "error.remote.streamSocketFailed": "Soket aliran data host gagal.",
   "error.remote.signalRecoveryFailed": "Pemulihan Signal jarak jauh gagal.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Komputer ini tidak dapat terhubung ke layanan koneksi OpenBot tepat waktu. Periksa koneksi internet, VPN, atau proksinya, lalu coba lagi.",
   "error.remote.signalTimeout": "Waktu koneksi Signal jarak jauh habis.",
   "error.remote.serverConnectionReplaced": "Koneksi server diganti.",
   "error.remote.selectedServerOffline": "Server yang dipilih sedang offline.",

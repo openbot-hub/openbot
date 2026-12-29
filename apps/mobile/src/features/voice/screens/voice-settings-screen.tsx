@@ -17,6 +17,7 @@ import { CAR_NAME_KEY, carPlaySupported } from "@/features/car-play/car-play-nat
 import { modelCaptureAvailable } from "@/features/chat/components/use-model-dictation";
 import { takesDictationLanguage, useActiveRecognition } from "@/features/chat/components/use-voice-dictation";
 import {
+  SETTINGS_GAP,
   SettingsContent,
   SettingsNote,
   SettingsRow,
@@ -24,6 +25,7 @@ import {
 } from "@/features/settings/components/settings-content";
 import { SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
+import { Disclosure } from "@/shared/components/disclosure";
 import { SaveError } from "@/shared/components/save-error";
 import { layoutPreview } from "@/shared/lib/expo-go";
 import { haptics } from "@/shared/lib/haptics";
@@ -255,27 +257,25 @@ function GptLiveSection({ onError }: { onError: (message: string, cause: unknown
           />
         </SettingsRow>
       </SettingsSection>
-      {enabled ? (
-        <>
-          <SettingsSection>
-            <SettingsRow
-              supportingText={gptLiveVoiceLabel(voice, t)}
-              onPress={() => router.push({ pathname: "/settings/voice-choice", params: { engine: "gpt-live" } })}
-            >
-              <Typography.Paragraph>{t("mobile.settings.voice.voice")}</Typography.Paragraph>
-            </SettingsRow>
-            <SettingsRow
-              supportingText={gptLiveModelLabel(model, t)}
-              onPress={() => router.push({ pathname: "/settings/voice-choice", params: { engine: "gpt-live-model" } })}
-            >
-              <Typography.Paragraph>{t("mobile.settings.voice.gptLive.model")}</Typography.Paragraph>
-            </SettingsRow>
-          </SettingsSection>
-          <SettingsSection title={t("mobile.settings.voice.gptLive.serversTitle")}>
-            <GptLiveServerRows />
-          </SettingsSection>
-        </>
-      ) : null}
+      <Disclosure open={enabled} gap={SETTINGS_GAP} className="gap-7">
+        <SettingsSection>
+          <SettingsRow
+            supportingText={gptLiveVoiceLabel(voice, t)}
+            onPress={() => router.push({ pathname: "/settings/voice-choice", params: { engine: "gpt-live" } })}
+          >
+            <Typography.Paragraph>{t("mobile.settings.voice.voice")}</Typography.Paragraph>
+          </SettingsRow>
+          <SettingsRow
+            supportingText={gptLiveModelLabel(model, t)}
+            onPress={() => router.push({ pathname: "/settings/voice-choice", params: { engine: "gpt-live-model" } })}
+          >
+            <Typography.Paragraph>{t("mobile.settings.voice.gptLive.model")}</Typography.Paragraph>
+          </SettingsRow>
+        </SettingsSection>
+        <SettingsSection title={t("mobile.settings.voice.gptLive.serversTitle")}>
+          <GptLiveServerRows />
+        </SettingsSection>
+      </Disclosure>
     </>
   );
 }

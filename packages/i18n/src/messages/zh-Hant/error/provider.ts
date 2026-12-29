@@ -206,6 +206,8 @@ export const messages = {
   "error.provider.serviceUnreachableTryAgain": "{provider} 無法連線到其服務。請檢查網路連線，然後重試。",
   "error.provider.acpStartTimedOut": "{provider} 未能在 {seconds} 秒內完成啟動。電腦可能正忙。",
   "error.provider.acpModelsTimedOut": "{provider} 未能在 {seconds} 秒內列出它的模型。電腦可能正忙。",
+  "error.provider.acpChatUnsupported":
+    "{provider} 無法開始對話。該版本的 {provider} 不支援在 OpenBot 中對話。請開啟供應商，選擇 {provider} 並將其移除。在其開發者發布新版本後，你可以重新安裝。",
   "error.provider.startStopped": "{provider} 連續多次沒有啟動，因此 OpenBot 不再嘗試。請重新整理供應商後重試。",
   "error.provider.startPaused":
     "{provider} 連續多次啟動失敗。OpenBot 會在下一條訊息或自動化任務時再試。要立即重試，請重新整理供應商。",
@@ -466,6 +468,8 @@ export const messages = {
   "error.provider.antigravityConnectionLost": "Gemini 與其代理的連線已斷開，已停止。請傳送一條訊息以繼續。",
   "error.provider.grokConnectionFailed": "Grok 無法連線到其服務。請檢查網路連線，然後重新發送訊息。",
   "error.provider.grokRefused": "Grok 模型拒絕了此請求。請修改請求，或為此智慧體選擇其他模型，然後重試。\n{detail}",
+  "error.provider.kiroNeedsV3Engine":
+    "{provider} 在舊引擎上無法使用該助手的工具。編輯該自定義 ACP 助手，在命令引數末尾新增「--agent-engine=v3」，然後重新發送訊息。需要 Kiro CLI 2.36 或更高版本。",
   "error.provider.antigravityRemoteWindowsSignIn":
     "在 Windows 主機上，Gemini 會在主機本身開啟 Google 頁面。請在主機電腦上連線 Gemini。",
   "error.provider.cursorArchivePath": "Cursor 壓縮檔中有意外的檔案。",

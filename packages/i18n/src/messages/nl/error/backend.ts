@@ -583,6 +583,10 @@ export const messages = {
   "error.backend.dashboardContent": "De titel of inhoud van de kaart is leeg of te lang.",
   "error.backend.dashboardRefresh":
     "De automatische update heeft een opdracht en een interval van 10 seconden tot 1 dag nodig.",
+  "error.backend.dashboardTabLimit": "Het dashboard kan maar {limit} tabbladen bevatten.",
+  "error.backend.dashboardTabGone": "Het tabblad bestaat niet of is al verwijderd.",
+  "error.backend.dashboardTabAccess":
+    "Dit tabblad heeft kaarten van agents die je niet kunt gebruiken. Vraag een beheerder om het te wijzigen.",
   "error.backend.dashboardPageLimit": "Het Dashboard kan maar {limit} pagina's bevatten.",
   "error.backend.dashboardPageGone": "De pagina bestaat niet of is al verwijderd.",
   "error.backend.dashboardPagePublishUnavailable": "Meld je aan bij OpenBot om een pagina te publiceren.",
@@ -767,6 +771,7 @@ export const messages = {
   "error.backend.taskOpenLimitReached":
     "Deze agent heeft {count} open taken. Sluit een taak en start of open dan een andere.",
   "error.backend.taskRemoteUnsupported": "Taken zijn alleen beschikbaar voor agents op deze computer.",
+  "error.backend.taskFollowUpFailed": "Het vervolgbericht van {time} UTC in ‘{title}’ is mislukt. {reason}",
   "error.backend.taskMessageFailed": "OpenBot kon het bericht niet naar de taak sturen. Probeer het later opnieuw.",
   "error.backend.taskStartFailed": "OpenBot kon de taak niet starten. Doe het werk in plaats daarvan in deze beurt.",
   "error.backend.uiBlockActionRunning": "OpenBot is hier nog mee bezig. Wacht tot het klaar is.",

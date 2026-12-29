@@ -114,6 +114,7 @@ export const messages = {
   "chat.trace.toolCalls": "工具请求",
   "chat.trace.errors": "出错记录",
   "chat.trace.slowest": "耗时最长",
+  "chat.trace.unknownDuration": "时长未知",
   "chat.trace.legend": "片段类型",
   "chat.trace.replay": "重放",
   "chat.trace.pauseReplay": "暂停重放",

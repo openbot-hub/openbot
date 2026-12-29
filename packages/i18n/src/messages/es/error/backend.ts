@@ -580,6 +580,10 @@ export const messages = {
   "error.backend.dashboardContent": "El título o el contenido de la tarjeta está vacío o es demasiado largo.",
   "error.backend.dashboardRefresh":
     "La actualización automática necesita un comando y un intervalo de 10 segundos a 1 día.",
+  "error.backend.dashboardTabLimit": "El panel solo puede tener {limit} pestañas.",
+  "error.backend.dashboardTabGone": "La pestaña no existe o ya se eliminó.",
+  "error.backend.dashboardTabAccess":
+    "Esta pestaña tiene tarjetas de agentes que no puedes usar. Pide a un administrador que la cambie.",
   "error.backend.dashboardPageLimit": "El Panel solo puede tener {limit} páginas.",
   "error.backend.dashboardPageGone": "La página no existe o ya se quitó.",
   "error.backend.dashboardPagePublishUnavailable": "Inicia sesión en OpenBot para publicar una página.",
@@ -759,6 +763,7 @@ export const messages = {
   "error.backend.taskOpenLimitReached":
     "Este agente tiene {count} tareas abiertas. Cierra una tarea y después inicia o abre otra.",
   "error.backend.taskRemoteUnsupported": "Las tareas solo están disponibles para los agentes de este equipo.",
+  "error.backend.taskFollowUpFailed": "Falló el seguimiento de las {time} UTC en «{title}». {reason}",
   "error.backend.taskMessageFailed": "OpenBot no pudo enviar el mensaje a la tarea. Inténtalo de nuevo más tarde.",
   "error.backend.taskStartFailed": "OpenBot no pudo iniciar la tarea. Haz el trabajo en este turno.",
   "error.backend.uiBlockActionRunning": "OpenBot todavía está haciendo esto. Espera a que termine.",

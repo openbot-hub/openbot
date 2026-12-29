@@ -157,9 +157,11 @@ const createScheduler = () =>
       routineThread: tasks.routineThread.bind(tasks),
       archiveFinishedRoutine: tasks.archiveFinishedRoutine.bind(tasks),
       waitThread: (agentId, taskId) => tasks.waitThread(agentId, taskId),
+      reportThreadHasRoom: tasks.reportThreadHasRoom.bind(tasks),
+      openReportThread: tasks.openReportThread.bind(tasks),
       queueHold: () => null,
       routineDeleted: () => Effect.void,
-      checkScriptSkips: () => Effect.succeed(false),
+      runCheckScript: (_run, checkScript) => Effect.succeed({ kind: "wake", scriptName: checkScript }),
       forkRun: (run) => {
         forks.push(Effect.runPromise(run));
       },
@@ -402,7 +404,7 @@ try {
       assert.ok(prompt.includes("Perform the task below now"), "The turn does the routine task.");
       assert.ok(prompt.includes(opened.chatWait), "The same turn continues the wait.");
       assert.ok(prompt.includes("When you close a wait, write the result"), "The turn answers a closed wait.");
-      assert.ok(!prompt.includes("Follow the notification conditions"), "The routine cannot silence that answer.");
+      assert.ok(!prompt.includes("Follow task notification rules."), "The routine cannot silence that answer.");
       await finish(agent.id, [run.deliveryId]);
       deliveries.push(run.deliveryId);
     }

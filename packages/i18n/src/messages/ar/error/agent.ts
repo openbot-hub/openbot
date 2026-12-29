@@ -140,6 +140,8 @@ export const messages = {
     "توقف الاتصال أثناء ضغط الوكيل لسياقه، لذلك توقفت المهمة. تحقق من اتصالك بالإنترنت، ثم أرسل رسالة للمتابعة.",
   "error.agent.compactionConnectionLostAddress":
     "توقف الاتصال أثناء ضغط الوكيل لسياقه، لذلك توقفت المهمة. تحقق من اتصالك بالإنترنت. وتأكد أيضًا أن {variable} ضمن المتغيرات في إعدادات {provider} هو عنوان API لخدمة النموذج لديك، وغالبًا ما ينتهي بـ /v1. ثم أرسل رسالة.",
+  "error.agent.offlineRunsAgain":
+    "لم يتمكن {provider} من الرد لأن هذا الكمبيوتر غير متصل بالإنترنت. ستُرسل الرسالة مرة أخرى عند عودة الاتصال.",
   "error.agent.compactionLoopStopped":
     "ضغط {provider} السياق مرارًا، وبقي ممتلئًا جدًا في كل مرة فلم يستطع المتابعة، لذلك أوقف OpenBot هذا الدور. اختر نموذجًا بنافذة سياق أكبر. إذا غيّرت أنت أو الوكيل وقت ضغط {provider}، فتراجع عن هذا التغيير.",
   "error.agent.compactionLoopFreshSession":
@@ -310,4 +312,8 @@ export const messages = {
   "error.agent.retryWorksAgain": "عاد الوكيل إلى العمل. لم تُرسَل الرسالة مرة أخرى.",
   "error.agent.retryModelUnavailable": "هذا النموذج غير متاح لهذا الوكيل الآن.",
   "error.agent.memorySourceAccount": "سجّل الدخول أولًا إلى تطبيق الذاكرة لهذا الوكيل.",
+  "error.agent.subagentTimedOut": "انتهت مهلة الوكيل الفرعي.",
+  "error.agent.subagentStartFailed": "تعذر بدء سلسلة الوكيل الفرعي.",
+  "error.agent.subagentDisconnected": "انقطع اتصال مزود الوكيل الفرعي.",
+  "error.agent.subagentFailed": "فشل الوكيل الفرعي.",
 } as const satisfies PartialTranslation<typeof source>;

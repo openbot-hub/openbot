@@ -126,6 +126,8 @@ export const messages = {
   "error.remote.tooManyStreams": "יותר מדי זרמי מארח פתוחים.",
   "error.remote.streamSocketFailed": "שקע הזרם של המארח נכשל.",
   "error.remote.signalRecoveryFailed": "השחזור של Signal המרוחק נכשל.",
+  "error.remote.hostConnectionServiceTimeout":
+    "המחשב הזה לא הצליח להתחבר בזמן לשירות החיבור של OpenBot. יש לבדוק את החיבור שלו לאינטרנט, את ה-VPN או את שרת ה-proxy ולנסות שוב.",
   "error.remote.signalTimeout": "החיבור ל-Signal המרוחק חרג ממגבלת הזמן.",
   "error.remote.serverConnectionReplaced": "החיבור לשרת הוחלף.",
   "error.remote.selectedServerOffline": "השרת שנבחר אינו מקוון.",

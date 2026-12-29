@@ -180,6 +180,7 @@ export const messages = {
   "marketplace.app.access.noAgents": "Tidak ada agen",
   "marketplace.app.access.agentsOf": "Agen yang dapat menggunakan {name}",
   "marketplace.app.access.chooseAgents": "{name}: {summary}. Pilih agen",
+  "marketplace.app.access.discardDescription": "Perubahan Anda pada agen yang dapat menggunakan {name} akan hilang.",
   "marketplace.app.access.level": "Akses {role} ke {name}",
   "marketplace.app.setup.account": "Masuk dengan akun {name} Anda di browser.",
   "marketplace.app.setup.key": "Memerlukan kunci API dari akun {name} Anda.",
