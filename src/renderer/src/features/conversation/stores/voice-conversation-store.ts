@@ -154,6 +154,7 @@ interface SpokenCommand {
 
 interface LostRecording {
   recording: Recording;
+  inHold: boolean;
   stopped: Promise<void>;
 }
 
@@ -217,7 +218,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
   let heldAt: number | undefined;
   let heldReplyEnded = false;
   let silentMicrophoneNotice: string | null = null;
-  const lostRecordings: LostRecording[] = [];
+  let lostRecordings: LostRecording[] = [];
   let reopenedAfterEnd = false;
   let reopenedAfterSilence = false;
   let followingReplies = 0;
@@ -257,6 +258,8 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     modeChanged() {
       releaseWhenListening = false;
       setUnheard(false);
+      settleHeldRecordings(true);
+      if (step === "listening") finishLostRecording();
     },
     pressed() {
       releaseWhenListening = false;
@@ -266,22 +269,28 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       if (muted) applyMute(false);
     },
     released(cancelled, durationMs) {
+      const minimumHoldMs = 300;
+      const submit = !cancelled && durationMs >= minimumHoldMs;
+      settleHeldRecordings(submit);
       if (cancelled) releaseWhenListening = false;
       if (muted) {
-        if (held && step === "listening") void resumeReply();
+        if (step === "listening" && !finishLostRecording() && held) void resumeReply();
         return;
       }
-      const minimumHoldMs = 300;
       if (quick) {
-        releaseTalk(!cancelled && durationMs >= minimumHoldMs);
+        releaseTalk(submit);
         return;
       }
       if (cancelled) {
         applyMute(true);
         return;
       }
-      const submit = durationMs >= minimumHoldMs;
-      if (submit && turn?.spoke && (step === "transcribing" || step === "waiting")) {
+      if (submit && lostRecordings.length > 0) {
+        if (turn) keepLostRecording(turn);
+        setMuted(true);
+        releaseMicrophone();
+        if (step === "listening") finishLostRecording();
+      } else if (submit && turn?.spoke && (step === "transcribing" || step === "waiting")) {
         releaseWhenListening = true;
       } else {
         releaseTalk(submit);
@@ -380,7 +389,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     online = next;
     if (!next) {
       generation += 1;
-      lostRecordings.length = 0;
+      lostRecordings = [];
       releaseTurn();
       dropReply();
       setStep("listening");
@@ -580,16 +589,28 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     await openTurn(own);
   }
 
+  function settleHeldRecordings(submit: boolean): void {
+    if (submit) for (const lost of lostRecordings) lost.inHold = false;
+    else lostRecordings = lostRecordings.filter((lost) => !lost.inHold);
+  }
+
+  function keepLostRecording(current: Turn): void {
+    const { recorder } = current;
+    const stopped =
+      recorder.state === "inactive"
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => {
+            recorder.addEventListener("stop", () => resolve(), { once: true });
+          });
+    lostRecordings.push({ recording: currentRecording(current), stopped, inHold: talk.holding() });
+  }
+
   function finishLostRecording(): boolean {
-    const lost = lostRecordings.shift();
-    if (!lost) return false;
+    const [lost] = lostRecordings;
+    if (!lost || lost.inHold) return false;
+    lostRecordings.shift();
     generation += 1;
     const own = generation;
-    if (releaseWhenListening && !turn?.spoke) {
-      releaseWhenListening = false;
-      setMuted(true);
-      releaseMicrophone();
-    }
     setStep("transcribing");
     setState((draft) => {
       draft.levels = quietLevels();
@@ -738,15 +759,10 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       return;
     }
     reopenedAfterEnd = true;
-    const { recorder } = current;
-    if (speaking(current) || held || keepsQuietSpeech(current)) {
-      const stopped =
-        recorder.state === "inactive"
-          ? Promise.resolve()
-          : new Promise<void>((resolve) => {
-              recorder.addEventListener("stop", () => resolve(), { once: true });
-            });
-      lostRecordings.push({ recording: currentRecording(current), stopped });
+    if (speaking(current) || held || keepsQuietSpeech(current)) keepLostRecording(current);
+    if (releaseWhenListening) {
+      releaseWhenListening = false;
+      setMuted(true);
     }
     releaseMicrophone();
     if (step !== "listening" || !finishLostRecording()) void openTurn(generation);
@@ -1313,7 +1329,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
   async function leave(text: string, ending: VoiceCallEnding, end: () => void): Promise<void> {
     leaving = true;
     generation += 1;
-    lostRecordings.length = 0;
+    lostRecordings = [];
     releaseTurn();
     dropReply();
     setStep("waiting");
@@ -1427,6 +1443,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
       server_kind: serverKind,
       result: "succeeded",
     });
+    if (next) settleHeldRecordings(false);
     applyMute(next);
   }
 
@@ -1475,6 +1492,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps | ScreenVoic
     }
     if (deps.screenCommand && muted && step === "transcribing") {
       generation++;
+      lostRecordings = [];
       releaseTurn();
       setStep("listening");
       return;
