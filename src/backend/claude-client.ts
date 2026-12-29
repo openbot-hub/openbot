@@ -785,6 +785,8 @@ const CLAUDE_TOOL_STALL_MS = 60 * 60_000;
 
 const CLAUDE_STALL_CHECK_MS = 60_000;
 
+const STREAM_EVENTS_WITHOUT_PROGRESS: ReadonlySet<string> = new Set(["ping", "message_start", "message_stop"]);
+
 const CLAUDE_START_SILENCE_CHECKS = 10;
 
 const CLAUDE_STOPPED_HOST_CALL_GRACE_MS = 2 * 60_000;
@@ -4861,7 +4863,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.lastOutputAt = Date.now();
     const apiRetry = message.type === "system" && message.subtype === "api_retry";
     const unreachable = apiRetry && message.error_status === null && !message.no_response;
-    if (runtime.activeTurn && !isKeepAlive(message)) {
+    if (runtime.activeTurn && !showsNoProgress(message)) {
       runtime.activeTurn.lastActivityAt = runtime.lastOutputAt;
       runtime.activeTurn.hostCallsStoppedAt = null;
     }
@@ -6390,8 +6392,11 @@ function suggestsPrompts(config: ThreadConfig): boolean {
   return !config.profileGeneration && !config.outputSchema;
 }
 
-function isKeepAlive(message: ClaudeStreamMessage): boolean {
-  if (message.type === "stream_event") return isRecord(message.event) && message.event.type === "ping";
+function showsNoProgress(message: ClaudeStreamMessage): boolean {
+  if (message.type === "stream_event")
+    return (
+      isRecord(message.event) && isString(message.event.type) && STREAM_EVENTS_WITHOUT_PROGRESS.has(message.event.type)
+    );
   return message.type === "tool_progress" && "heartbeat" in message && message.heartbeat === true;
 }
 
