@@ -627,6 +627,7 @@ const servers: Record<Mode, { url: string; close: () => Promise<void> }> = {
 const calls: Call[] = [];
 let refreshes = 0;
 let keysFromPerson = true;
+let whileApprovalWaits = () => {};
 const report: {
   passed: boolean;
   calls: Call[];
@@ -692,6 +693,7 @@ try {
         approve: (reason) =>
           Effect.sync(() => {
             approvals.push(reason);
+            whileApprovalWaits();
             return approved;
           }),
         keysFromPerson: () => Effect.succeed(keysFromPerson),
@@ -1021,6 +1023,31 @@ try {
     nullDescriptionTest,
     codexHeaders,
   };
+
+  const switched = await runCauseEffect(
+    gateway.save({ config: mcpServerConfig({ name: "switched", url: servers.open.url, enabled: false }) }),
+  ).then(() => row("switched"));
+  assert.ok(switched);
+  for (const turnedOn of [true, false]) {
+    whileApprovalWaits = () => store.setEnabled(switched.id, turnedOn);
+    const changed = await call(
+      `the user turns a server ${turnedOn ? "on" : "off"} while the approval waits`,
+      "save_mcp_server",
+      { name: "switched", url: `${servers.open.url}?on=${turnedOn}` },
+    );
+    whileApprovalWaits = () => {};
+    assert.equal(changed.success, true);
+    assert.equal(row("switched")?.url, `${servers.open.url}?on=${turnedOn}`);
+    assert.equal(row("switched")?.enabled, turnedOn, "a change to a server keeps the switch of the user");
+    assert.equal(changed.result.status, turnedOn ? "ready" : "disabled");
+  }
+  const asked = await call("the agent turns a server on with a change when the user asks", "save_mcp_server", {
+    name: "switched",
+    enabled: true,
+  });
+  assert.equal(asked.result.status, "ready");
+  assert.equal(row("switched")?.enabled, true);
+  store.remove(switched.id);
 
   const off = await call("turn a server off", "set_mcp_server_enabled", { name: "docs", enabled: false });
   assert.equal(off.success, true);

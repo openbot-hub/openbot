@@ -578,13 +578,15 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
       );
       if (!(yield* call.approve(reason, config.transport === "stdio" ? config.workingDirectory || null : null)))
         return openBotToolFailure(sourceText("error.agent.mcpServerDeclined"));
+      const switchedOn = () =>
+        input.enabled ?? servers.list().find(({ id }) => id === existing?.id)?.enabled ?? config.enabled;
       const save = Effect.fnUntraced(function* () {
         const before = new Set(servers.list().map((candidate) => candidate.id));
-        yield* servers.save(config);
+        yield* servers.save({ ...config, enabled: switchedOn() });
         const added = servers.list().find((candidate) => !before.has(candidate.id) && candidate.name === config.name);
         if (added) yield* call.added(added);
       });
-      if (!config.enabled) {
+      if (!switchedOn()) {
         yield* save();
         const saved = servers.list().find((candidate) => candidate.name === config.name) ?? config;
         return openBotToolResult({
