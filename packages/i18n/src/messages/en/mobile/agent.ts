@@ -262,6 +262,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.webhook.notionToken": "Notion verification token",
   "mobile.agent.webhook.copyNotionToken": "Copy verification token",
   "mobile.agent.webhook.notionFailed": "Could not start Notion verification.",
+  "mobile.agent.webhook.notionExpired": "Verification timed out. Start again to wait for Notion.",
   "mobile.agent.webhook.notionCancel": "Cancel verification",
   "mobile.agent.webhook.activity": "Activity",
   "mobile.agent.webhook.activityFailed": "Could not load the activity. Try again.",

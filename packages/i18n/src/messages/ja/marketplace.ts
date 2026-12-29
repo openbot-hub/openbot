@@ -2862,7 +2862,7 @@ export const messages = {
     "タスク応答、名前付きツール、連携アプリを有効にします。Computer Useとピア接続は無効のままです。",
   "marketplace.notion.ai.publishTitle": "先にサーバーを公開してください",
   "marketplace.notion.ai.publishDescription":
-    "Notionはクラウドで動作します。サーバー設定 › メンバーでサーバー公開を有効にしてください。",
+    "Notionはクラウドで動作します。サーバー設定 › メンバーでこのサーバーを公開を有効にしてください。",
   "marketplace.notion.ai.pickAgent": "エージェントを1つ以上選択してください。",
   "marketplace.notion.ai.createFailed": "Notion接続を作成できませんでした。",
   "marketplace.notion.ai.addTitle": "NotionにOpenBotを追加",
@@ -2899,7 +2899,6 @@ export const messages = {
   "marketplace.notion.webhook.tasksLabel": "タスクとページの更新",
   "marketplace.notion.webhook.tasksHint": "page.properties_updated · プロパティや担当者変更時に起動",
   "marketplace.notion.webhook.pickAgent": "エージェントを選択してください。",
-  "marketplace.notion.webhook.pickEvent": "イベントを1つ以上選択してください。",
   "marketplace.notion.webhook.createFailed": "Notion Webhookルーチンを作成できませんでした。",
   "marketplace.notion.webhook.verifyTitle": "Notionで認証",
   "marketplace.notion.webhook.verifyDescription":
@@ -2916,7 +2915,6 @@ export const messages = {
   "marketplace.notion.webhook.removeFailed": "Notion Webhookを削除できませんでした。",
   "marketplace.notion.webhook.routineCommentsName": "Notionコメント",
   "marketplace.notion.webhook.routineTasksName": "Notionタスク",
-  "marketplace.notion.webhook.routineBothName": "Notionコメントとタスク",
   "marketplace.notion.webhook.routineInstruction":
     "NotionのWebhookイベントが届きました。Notionツールで対象ページやコメントを取得し、対応や割り当てタスクがあるか確認して返信または更新してください。不要な場合は [[no-update]] と返答してください。",
 } as const satisfies PartialTranslation<typeof source>;

@@ -280,6 +280,7 @@ export const messages = {
   "mobile.agent.webhook.notionToken": "Notion doğrulama belirteci",
   "mobile.agent.webhook.copyNotionToken": "Doğrulama belirtecini kopyala",
   "mobile.agent.webhook.notionFailed": "Notion doğrulaması başlatılamadı.",
+  "mobile.agent.webhook.notionExpired": "Doğrulama zaman aşımına uğradı. Notion’ı beklemek için tekrar başlatın.",
   "mobile.agent.webhook.notionCancel": "Doğrulamayı iptal et",
   "mobile.agent.webhook.activity": "Etkinlik",
   "mobile.agent.webhook.activityFailed": "Etkinlik yüklenemedi. Tekrar deneyin.",

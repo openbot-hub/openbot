@@ -343,7 +343,7 @@ import {
 } from "./library-folder-tools";
 import type { MailboxSync } from "./mailbox-sync";
 import { delegateMcpTask } from "./mcp-delegation";
-import { isMcpTaskSender } from "./mcp-task-access";
+import { isMcpTaskSender, isPeerMcpServer } from "./mcp-task-access";
 import {
   type AgentMcpServers,
   findAgentMcpTool,
@@ -863,6 +863,7 @@ export interface OpenBotToolRouterHooks {
 
 export interface OpenBotToolRouterOptions {
   capturedSteps: (session: ProviderSession) => Effect.Effect<Map<string, string> | null, ToolOperationFailed>;
+  mcpTaskAppsAllowed?: ((agent: AgentSummary, threadId: string) => Effect.Effect<boolean>) | undefined;
   store: AgentStore;
   mailbox: MailboxStore;
   mailboxSync: MailboxSync;
@@ -1083,6 +1084,7 @@ export class OpenBotToolRouter {
   readonly #gmailAccounts: (agentId: string) => Effect.Effect<GmailAccountToken[], McpOperationError>;
   readonly #outlookAccounts: (agentId: string) => Effect.Effect<OutlookAccountToken[], McpOperationError>;
   readonly #vaultItems: VaultItems | null;
+  readonly #mcpTaskAppsAllowed: (agent: AgentSummary, threadId: string) => Effect.Effect<boolean>;
   readonly #hooks: OpenBotToolRouterHooks;
   readonly #interruptTool: AgentInterruptTool;
   readonly #teammateQuestions: TeammateQuestionRelay;
@@ -1188,6 +1190,7 @@ export class OpenBotToolRouter {
     this.#gmailAccounts = options.gmailAccounts;
     this.#outlookAccounts = options.outlookAccounts;
     this.#vaultItems = options.vaultItems ?? null;
+    this.#mcpTaskAppsAllowed = options.mcpTaskAppsAllowed ?? (() => Effect.succeed(false));
     this.#hooks = options.hooks;
     this.#teammateQuestions = options.teammateQuestions;
     this.#interruptTool = new AgentInterruptTool({
@@ -1823,6 +1826,15 @@ export class OpenBotToolRouter {
     return agentId !== undefined && this.#tasks.isMcpTaskThread(this.#conversation.publicThreadId(agentId, threadId));
   }
 
+  #mcpTaskApps(threadId: string): Effect.Effect<boolean> {
+    const agentId = this.#conversation.agentForThread(threadId);
+    if (!agentId) return Effect.succeed(false);
+    const publicThreadId = this.#conversation.publicThreadId(agentId, threadId);
+    if (!this.#tasks.isMcpTaskThread(publicThreadId)) return Effect.succeed(false);
+    const agent = this.#store.get(agentId);
+    return agent ? this.#mcpTaskAppsAllowed(agent, publicThreadId) : Effect.succeed(false);
+  }
+
   #deferredMcpNote(client: AgentClient, threadId: string, turnId: string, called?: string): string | null {
     const checked = this.#missingChatTools.get(threadId);
     const missing = checked?.turnId === turnId ? [...checked.notes.values()] : [];
@@ -1875,13 +1887,15 @@ export class OpenBotToolRouter {
     request: AppServerRequest,
     params: DynamicToolCallParams,
   ) {
-    if (this.#inMcpTask(params.threadId)) return null;
+    const inMcpTask = this.#inMcpTask(params.threadId);
+    if (inMcpTask && !(yield* this.#mcpTaskApps(params.threadId))) return null;
     const startedAt = Date.now();
     const servers = this.#mcpServers;
     const agentId = this.#conversation.agentForThread(params.threadId);
     const call = deferredCall(params);
     const found = agentId && call ? findAgentMcpTool(servers.forAgent(agentId), call.name) : null;
     if (!agentId || !call || !found) return null;
+    if (inMcpTask && (found.config.id === COMPUTER_USE_MCP_SERVER_ID || isPeerMcpServer(found.config))) return null;
     const computerUse = found.config.id === COMPUTER_USE_MCP_SERVER_ID;
     if (computerUse && client.relaysMcpServer?.(params.threadId, found.config) !== true) return null;
     const decision = yield* this.#attention
@@ -4328,6 +4342,7 @@ export class OpenBotToolRouter {
           agentId: senderAgentId,
           threadId: executionThreadId,
           inMcpTask: this.#inMcpTask(params.threadId),
+          mcpTaskApps: yield* this.#mcpTaskApps(params.threadId),
         };
         if (!inAgentTask)
           return yield* marketplaceAppStatus(this.#mcpServers, installed, caller, (config) =>
@@ -4954,6 +4969,7 @@ export class OpenBotToolRouter {
       agentId,
       threadId,
       inMcpTask: this.#inMcpTask(params.threadId),
+      mcpTaskApps: yield* this.#mcpTaskApps(params.threadId),
       arguments: params.arguments,
       approve: (reason, cwd) =>
         this.#attention

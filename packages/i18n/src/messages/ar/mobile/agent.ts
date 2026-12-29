@@ -286,6 +286,7 @@ export const messages = {
   "mobile.agent.webhook.notionToken": "رمز التحقق من Notion",
   "mobile.agent.webhook.copyNotionToken": "نسخ رمز التحقق",
   "mobile.agent.webhook.notionFailed": "تعذر بدء التحقق من Notion.",
+  "mobile.agent.webhook.notionExpired": "انتهت مهلة التحقق. ابدأ مجددًا للانتظار من Notion.",
   "mobile.agent.webhook.notionCancel": "إلغاء التحقق",
   "mobile.agent.webhook.activity": "النشاط",
   "mobile.agent.webhook.activityFailed": "تعذّر تحميل النشاط. حاول مرة أخرى.",

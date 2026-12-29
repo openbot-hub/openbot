@@ -2849,7 +2849,6 @@ export const messages = {
   "marketplace.notion.webhook.tasksLabel": "Görev ve sayfa güncellemeleri",
   "marketplace.notion.webhook.tasksHint": "page.properties_updated · özellikler veya atananlar değiştiğinde tetiklenir",
   "marketplace.notion.webhook.pickAgent": "Bir ajan seç.",
-  "marketplace.notion.webhook.pickEvent": "En az bir olay seç.",
   "marketplace.notion.webhook.createFailed": "Notion webhook rutini oluşturulamadı.",
   "marketplace.notion.webhook.verifyTitle": "Notion'da doğrula",
   "marketplace.notion.webhook.verifyDescription":
@@ -2866,7 +2865,6 @@ export const messages = {
   "marketplace.notion.webhook.removeFailed": "Notion webhook kaldırılamadı.",
   "marketplace.notion.webhook.routineCommentsName": "Notion yorumları",
   "marketplace.notion.webhook.routineTasksName": "Notion görevleri",
-  "marketplace.notion.webhook.routineBothName": "Notion yorumları ve görevleri",
   "marketplace.notion.webhook.routineInstruction":
     "Bir Notion webhook olayı geldi. İlgili sayfayı veya yorum dizisini Notion araçlarınla getir, senden yardım istenip istenmediğini veya görev atanıp atanmadığını kontrol et ve yanıtla ya da sayfayı güncelle. İşlem gerekmiyorsa [[no-update]] yanıtla.",
 } as const satisfies PartialTranslation<typeof source>;

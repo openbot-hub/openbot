@@ -18,8 +18,7 @@ import {
 } from "@openbot/ui";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { useText } from "../../text";
-
-const NOTION_POLL_MS = 2_000;
+import { createNotionWebhookVerification } from "./notion-webhook-verification";
 
 export interface RoutineWebhookUrlFieldProps {
   url: string | null;
@@ -84,15 +83,19 @@ export interface RoutineWebhookSecretFieldProps {
   onCopy?: (() => void) | undefined;
 }
 
-type NotionDialogState =
-  | { phase: "starting" | "waiting" | "expired"; error: string | null }
-  | { phase: "ready"; token: string; error: string | null };
-
 export function RoutineWebhookSecretField(props: RoutineWebhookSecretFieldProps) {
   const { t, errorMessage } = useText();
   const [confirm, setConfirm] = createSignal<{ pending: boolean; error: string | null } | null>(null);
   const [sender, setSender] = createSignal<{ value: string; pending: boolean; error: string | null } | null>(null);
-  const [notion, setNotion] = createSignal<NotionDialogState | null>(null);
+  const notionVerify = createNotionWebhookVerification({
+    verify: () => props.onVerifyNotionWebhook,
+    errorMessage: (cause) => errorMessage(cause, t("routine.webhook.notionFailed")),
+    onReady: () => props.onCopy?.(),
+  });
+  const notion = () => {
+    const current = notionVerify.state();
+    return current.phase === "idle" ? null : current;
+  };
   const [agent, setAgent] = createSignal<{ pending: boolean; error: string | null; given: boolean }>({
     pending: false,
     error: null,
@@ -149,66 +152,13 @@ export function RoutineWebhookSecretField(props: RoutineWebhookSecretFieldProps)
     }
   }
 
-  let notionRun = 0;
-
-  async function startNotionVerification(): Promise<void> {
-    const verify = props.onVerifyNotionWebhook;
-    if (!verify) return;
-    notionRun += 1;
-    const run = notionRun;
-    setNotion({ phase: "starting", error: null });
-    try {
-      const result = await verify("start");
-      if (run !== notionRun) return;
-      if (result.state === "ready") {
-        setNotion({ phase: "ready", token: result.token, error: null });
-        props.onCopy?.();
-      } else if (result.state === "waiting") {
-        setNotion({ phase: "waiting", error: null });
-      } else {
-        setNotion({ phase: "expired", error: null });
-      }
-    } catch (cause) {
-      if (run !== notionRun) return;
-      setNotion({ phase: "expired", error: errorMessage(cause, t("routine.webhook.notionFailed")) });
-    }
+  function startNotionVerification(): void {
+    void notionVerify.start();
   }
 
   function closeNotionVerification(): void {
-    const verify = props.onVerifyNotionWebhook;
-    notionRun += 1;
-    setNotion(null);
-    if (verify) void verify("cancel").catch(() => undefined);
+    notionVerify.cancel();
   }
-
-  createEffect(
-    () => notion()?.phase === "waiting",
-    (waiting) => {
-      if (!waiting) return;
-      const verify = props.onVerifyNotionWebhook;
-      if (!verify) return;
-      let stopped = false;
-      const timer = setInterval(() => {
-        if (stopped) return;
-        void verify("poll").then(
-          (result) => {
-            if (stopped) return;
-            if (result.state === "ready") {
-              setNotion({ phase: "ready", token: result.token, error: null });
-              props.onCopy?.();
-            } else if (result.state === "idle") {
-              setNotion({ phase: "expired", error: null });
-            }
-          },
-          () => undefined,
-        );
-      }, NOTION_POLL_MS);
-      return () => {
-        stopped = true;
-        clearInterval(timer);
-      };
-    },
-  );
 
   async function regenerate(): Promise<void> {
     if (confirm()?.pending) return;

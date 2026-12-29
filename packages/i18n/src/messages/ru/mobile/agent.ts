@@ -288,6 +288,7 @@ export const messages = {
   "mobile.agent.webhook.notionToken": "Токен подтверждения Notion",
   "mobile.agent.webhook.copyNotionToken": "Копировать токен подтверждения",
   "mobile.agent.webhook.notionFailed": "Не удалось начать подтверждение Notion.",
+  "mobile.agent.webhook.notionExpired": "Время подтверждения истекло. Запустите снова, чтобы дождаться Notion.",
   "mobile.agent.webhook.notionCancel": "Отменить подтверждение",
   "mobile.agent.webhook.activity": "Активность",
   "mobile.agent.webhook.activityFailed": "Активность не загрузилась. Попробуйте ещё раз.",

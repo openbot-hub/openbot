@@ -284,6 +284,7 @@ export const messages = {
   "mobile.agent.webhook.notionToken": "Token di verifica Notion",
   "mobile.agent.webhook.copyNotionToken": "Copia token di verifica",
   "mobile.agent.webhook.notionFailed": "Impossibile avviare la verifica di Notion.",
+  "mobile.agent.webhook.notionExpired": "Verifica scaduta. Riavvia per attendere Notion.",
   "mobile.agent.webhook.notionCancel": "Annulla verifica",
   "mobile.agent.webhook.activity": "Cronologia attività",
   "mobile.agent.webhook.activityFailed": "Impossibile caricare l’attività. Riprova.",

@@ -1120,9 +1120,11 @@ function webhookSignedHeaders(headers: Headers, pathToken: string | null): Omit<
 function isNotionVerificationBody(body: Uint8Array): boolean {
   try {
     const parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+    if (!isDynamicRecord(parsed)) return false;
+    const keys = Object.keys(parsed);
     return (
-      isDynamicRecord(parsed) &&
-      parsed.type === undefined &&
+      keys.length === 1 &&
+      keys[0] === "verification_token" &&
       isString(parsed.verification_token) &&
       NOTION_VERIFY_TOKEN_PATTERN.test(parsed.verification_token)
     );

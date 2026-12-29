@@ -2385,7 +2385,6 @@ export const messages = {
   "marketplace.notion.webhook.tasksLabel": "任务与页面更新",
   "marketplace.notion.webhook.tasksHint": "page.properties_updated · 属性或负责人变更时触发",
   "marketplace.notion.webhook.pickAgent": "请选择一个智能体。",
-  "marketplace.notion.webhook.pickEvent": "请至少选择一个事件。",
   "marketplace.notion.webhook.createFailed": "无法创建 Notion Webhook 例程。",
   "marketplace.notion.webhook.verifyTitle": "在 Notion 中验证",
   "marketplace.notion.webhook.verifyDescription": "将 Webhook URL 粘贴到 Notion，OpenBot 会自动接收验证令牌。",
@@ -2401,7 +2400,6 @@ export const messages = {
   "marketplace.notion.webhook.removeFailed": "无法移除 Notion Webhook。",
   "marketplace.notion.webhook.routineCommentsName": "Notion 评论",
   "marketplace.notion.webhook.routineTasksName": "Notion 任务",
-  "marketplace.notion.webhook.routineBothName": "Notion 评论与任务",
   "marketplace.notion.webhook.routineInstruction":
     "收到 Notion Webhook 事件。请使用 Notion 工具获取相关页面或评论串，确认是否需要帮助或处理分配的任务，并回复或更新页面。如无需操作，请回复 [[no-update]]。",
 } as const satisfies PartialTranslation<typeof source>;

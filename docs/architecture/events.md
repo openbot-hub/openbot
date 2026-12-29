@@ -341,8 +341,9 @@ owner or admin changes a Slack node (`route-workflows.ts`).
   `POST /v1/admin/events/routines/notion-verify` (gated on `events-v1` and advertised to clients via the
   optional `notionVerify: true` field on `POST /v1/admin/events/status`, because protocol 10 capability
   lists are at their 256-name limit). When armed, the host
-  registers the token for redaction, saves it encrypted as the routine's signing secret, closes the armed
-  window, and returns the token once on poll so the administrator can paste it into Notion. Signed Notion
+  registers the token for redaction, saves it encrypted as the routine's signing secret, stops accepting
+  further handshakes, and returns the token on admin polls until verification is cancelled, the secret
+  changes, or 5 minutes pass after capture. Signed Notion
   events deduplicate by Notion's `id` field, read `timestamp` as `occurredAt`, and pass the full Notion
   body as `data`. On `url-token` routes, a `verification_token` body is never forwarded to an agent.
 - Released schedule-only routine views do not show webhook routines. Their delete and test routes

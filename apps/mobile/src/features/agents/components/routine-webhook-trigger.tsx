@@ -158,7 +158,7 @@ export function RoutineWebhookTrigger({
   const accent = String(useCSSVariable("--openbot-accent"));
   const secretBusy = disabled || rotatePending || agentSecret?.pending === true;
   const [eventsOpen, setEventsOpen] = useState(false);
-  const [notion, setNotion] = useState<NotionWebhookVerificationState>({ state: "idle" });
+  const [notion, setNotion] = useState<NotionWebhookVerificationState | { state: "expired" }>({ state: "idle" });
   const [notionStarting, setNotionStarting] = useState(false);
   const verifyNotionRef = useRef(onVerifyNotionWebhook);
   verifyNotionRef.current = onVerifyNotionWebhook;
@@ -172,7 +172,7 @@ export function RoutineWebhookTrigger({
       if (!active || !verifyNotionRef.current) return;
       void verifyNotionRef.current("poll").then(
         (next) => {
-          if (active && notionRunRef.current === run) setNotion(next);
+          if (active && notionRunRef.current === run) setNotion(next.state === "idle" ? { state: "expired" } : next);
         },
         () => undefined,
       );
@@ -330,6 +330,16 @@ export function RoutineWebhookTrigger({
           </View>
           <Button variant="ghost" size="sm" onPress={stopNotionVerify}>
             <Button.Label>{t("mobile.agent.webhook.notionCancel")}</Button.Label>
+          </Button>
+        </View>
+      ) : null}
+      {saved && notion.state === "expired" ? (
+        <View className="flex-row items-center gap-3 py-2 pl-4 pr-2">
+          <View className="min-w-0 flex-1">
+            <CardNote className="text-warning-text">{t("mobile.agent.webhook.notionExpired")}</CardNote>
+          </View>
+          <Button variant="secondary" size="sm" isDisabled={secretBusy || notionStarting} onPress={startNotionVerify}>
+            <Button.Label>{t("common.tryAgain")}</Button.Label>
           </Button>
         </View>
       ) : null}

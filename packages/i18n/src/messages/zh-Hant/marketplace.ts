@@ -2387,7 +2387,6 @@ export const messages = {
   "marketplace.notion.webhook.tasksLabel": "任務與頁面更新",
   "marketplace.notion.webhook.tasksHint": "page.properties_updated · 屬性或負責人變更時觸發",
   "marketplace.notion.webhook.pickAgent": "請選擇一個智慧體。",
-  "marketplace.notion.webhook.pickEvent": "請至少選擇一個事件。",
   "marketplace.notion.webhook.createFailed": "無法建立 Notion Webhook 例程。",
   "marketplace.notion.webhook.verifyTitle": "在 Notion 中驗證",
   "marketplace.notion.webhook.verifyDescription": "將 Webhook URL 貼上到 Notion，OpenBot 會自動接收驗證令牌。",
@@ -2403,7 +2402,6 @@ export const messages = {
   "marketplace.notion.webhook.removeFailed": "無法移除 Notion Webhook。",
   "marketplace.notion.webhook.routineCommentsName": "Notion 評論",
   "marketplace.notion.webhook.routineTasksName": "Notion 任務",
-  "marketplace.notion.webhook.routineBothName": "Notion 評論與任務",
   "marketplace.notion.webhook.routineInstruction":
     "收到 Notion Webhook 事件。請使用 Notion 工具取得相關頁面或評論串，確認是否需要幫助或處理分配的任務，並回復或更新頁面。如無需操作，請回復 [[no-update]]。",
 } as const satisfies PartialTranslation<typeof source>;

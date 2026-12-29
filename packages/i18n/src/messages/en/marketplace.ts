@@ -2747,7 +2747,6 @@ export const messages = defineMessages("marketplace", {
   "marketplace.notion.webhook.tasksLabel": "Task and page updates",
   "marketplace.notion.webhook.tasksHint": "page.properties_updated · triggers when properties or assignees change",
   "marketplace.notion.webhook.pickAgent": "Select an agent.",
-  "marketplace.notion.webhook.pickEvent": "Select at least one event.",
   "marketplace.notion.webhook.createFailed": "Could not create the Notion webhook routine.",
   "marketplace.notion.webhook.verifyTitle": "Verify in Notion",
   "marketplace.notion.webhook.verifyDescription":
@@ -2765,7 +2764,6 @@ export const messages = defineMessages("marketplace", {
   "marketplace.notion.webhook.removeFailed": "Could not remove the Notion webhook.",
   "marketplace.notion.webhook.routineCommentsName": "Notion comments",
   "marketplace.notion.webhook.routineTasksName": "Notion tasks",
-  "marketplace.notion.webhook.routineBothName": "Notion comments and tasks",
   "marketplace.notion.webhook.routineInstruction":
     "A Notion webhook event arrived. Use your Notion tools to fetch the referenced page or comment thread, check whether you were asked to help or assigned a task, and reply on the page or update it. If no action is needed, answer [[no-update]].",
 });

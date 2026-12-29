@@ -194,13 +194,11 @@ function webHostAdmin(
   skillLimitSupported: () => boolean,
   routineFailureHoldsEnabled: () => boolean,
   routinesOnceTimezoneEnabled: () => boolean,
-  webhookNotionEnabled: () => boolean,
 ): NonNullable<ConversationRuntime["admin"]> {
   const eventRoutines = webEventRoutinesApi((...args) => request()(...args), {
     recovery: routineRecoveryEnabled,
     tests: webhookTestsEnabled,
     senderSecret: webhookSenderSecretEnabled,
-    notionWebhook: webhookNotionEnabled,
     runPlaces: routineRunPlaceEnabled,
     once: routinesOnceEnabled,
     pauseReasons: routinePauseReasonsEnabled,
@@ -772,7 +770,6 @@ export function createWebConversationRuntime(
           () => hasCapability(AGENT_SKILL_LIMIT_CAPABILITY),
           routineFailureHoldsEnabled,
           () => hasCapability(ROUTINES_ONCE_TIMEZONE_CAPABILITY),
-          eventsEnabled,
         )
       : undefined,
   };

@@ -261,6 +261,7 @@ export const messages = {
   "mobile.agent.webhook.notionToken": "אסימון אימות של Notion",
   "mobile.agent.webhook.copyNotionToken": "העתקת אסימון אימות",
   "mobile.agent.webhook.notionFailed": "לא ניתן היה להתחיל את אימות Notion.",
+  "mobile.agent.webhook.notionExpired": "זמן האימות פג. התחל שוב כדי להמתין ל-Notion.",
   "mobile.agent.webhook.notionCancel": "ביטול אימות",
   "mobile.agent.webhook.activity": "פעילות",
   "mobile.agent.webhook.activityFailed": "לא ניתן לטעון את הפעילות. יש לנסות שוב.",

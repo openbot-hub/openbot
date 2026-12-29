@@ -258,6 +258,7 @@ export const messages = {
   "mobile.agent.webhook.notionToken": "โทเค็นยืนยัน Notion",
   "mobile.agent.webhook.copyNotionToken": "คัดลอกโทเค็นยืนยัน",
   "mobile.agent.webhook.notionFailed": "ไม่สามารถเริ่มการยืนยัน Notion ได้",
+  "mobile.agent.webhook.notionExpired": "หมดเวลายืนยัน เริ่มใหม่อีกครั้งเพื่อรอ Notion",
   "mobile.agent.webhook.notionCancel": "ยกเลิกการยืนยัน",
   "mobile.agent.webhook.activity": "กิจกรรม",
   "mobile.agent.webhook.activityFailed": "โหลดกิจกรรมไม่สำเร็จ ลองอีกครั้ง",

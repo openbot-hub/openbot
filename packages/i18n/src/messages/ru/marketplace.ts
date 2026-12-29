@@ -2887,7 +2887,7 @@ export const messages = {
     "Включает ответы, именованные инструменты и подключенные приложения. Computer Use и связи серверов отключены.",
   "marketplace.notion.ai.publishTitle": "Сначала опубликуйте сервер",
   "marketplace.notion.ai.publishDescription":
-    "Notion работает в облаке. Включите «Опубликовать этот сервер» в Настройках сервера › Участники.",
+    "Notion работает в облаке. Включите «Сделать этот сервер публичным» в Настройках сервера › Участники.",
   "marketplace.notion.ai.pickAgent": "Выберите хотя бы одного агента.",
   "marketplace.notion.ai.createFailed": "Не удалось создать подключение Notion.",
   "marketplace.notion.ai.addTitle": "Добавьте OpenBot в Notion",
@@ -2926,7 +2926,6 @@ export const messages = {
   "marketplace.notion.webhook.tasksHint":
     "page.properties_updated · срабатывает при изменении свойств или исполнителей",
   "marketplace.notion.webhook.pickAgent": "Выберите агента.",
-  "marketplace.notion.webhook.pickEvent": "Выберите хотя бы одно событие.",
   "marketplace.notion.webhook.createFailed": "Не удалось создать рутину вебхука Notion.",
   "marketplace.notion.webhook.verifyTitle": "Подтвердить в Notion",
   "marketplace.notion.webhook.verifyDescription":
@@ -2943,7 +2942,6 @@ export const messages = {
   "marketplace.notion.webhook.removeFailed": "Не удалось удалить вебхук Notion.",
   "marketplace.notion.webhook.routineCommentsName": "Комментарии Notion",
   "marketplace.notion.webhook.routineTasksName": "Задачи Notion",
-  "marketplace.notion.webhook.routineBothName": "Комментарии и задачи Notion",
   "marketplace.notion.webhook.routineInstruction":
     "Поступило событие вебхука Notion. Используйте инструменты Notion, чтобы загрузить страницу или ветку комментариев, проверить запрос или назначенную задачу и ответить либо обновить страницу. Если действий не требуется, ответьте [[no-update]].",
 } as const satisfies PartialTranslation<typeof source>;

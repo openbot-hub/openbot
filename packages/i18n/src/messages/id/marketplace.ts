@@ -2901,7 +2901,6 @@ export const messages = {
   "marketplace.notion.webhook.tasksLabel": "Pembaruan tugas dan halaman",
   "marketplace.notion.webhook.tasksHint": "page.properties_updated · aktif saat properti atau penerima tugas berubah",
   "marketplace.notion.webhook.pickAgent": "Pilih satu agen.",
-  "marketplace.notion.webhook.pickEvent": "Pilih minimal satu peristiwa.",
   "marketplace.notion.webhook.createFailed": "Tidak dapat membuat rutinitas webhook Notion.",
   "marketplace.notion.webhook.verifyTitle": "Verifikasi di Notion",
   "marketplace.notion.webhook.verifyDescription":
@@ -2918,7 +2917,6 @@ export const messages = {
   "marketplace.notion.webhook.removeFailed": "Tidak dapat menghapus webhook Notion.",
   "marketplace.notion.webhook.routineCommentsName": "Komentar Notion",
   "marketplace.notion.webhook.routineTasksName": "Tugas Notion",
-  "marketplace.notion.webhook.routineBothName": "Komentar dan tugas Notion",
   "marketplace.notion.webhook.routineInstruction":
     "Peristiwa webhook Notion diterima. Gunakan alat Notion untuk mengambil halaman atau utas komentar terkait, periksa apakah ada permintaan bantuan atau tugas, lalu balas atau perbarui halaman. Jika tidak perlu tindakan, jawab [[no-update]].",
 } as const satisfies PartialTranslation<typeof source>;

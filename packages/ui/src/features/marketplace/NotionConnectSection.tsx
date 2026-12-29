@@ -8,7 +8,6 @@ import {
   Bot,
   Button,
   Check,
-  Checkbox,
   ConfirmDialog,
   CopyButton,
   ExternalLink,
@@ -25,15 +24,23 @@ import {
   TriangleAlert,
   Webhook,
 } from "@openbot/ui";
-import { createEffect, createMemo, createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
 import { AgentSearchSelect } from "../agents/AgentSearchSelect";
+import {
+  createNotionWebhookVerification,
+  type NotionVerificationUiState,
+} from "../conversation/notion-webhook-verification";
 import { LogoTile, StatusPill, Stepper, WizardDialog } from "../settings/IntegrationLayout";
 import { AgentSearchList } from "./MarketplaceAgentsDialog";
-import type { MarketplaceAgent, MarketplaceNotionConnect, NotionWebhookRoutineSummary } from "./marketplace-model";
+import type {
+  MarketplaceAgent,
+  MarketplaceNotionConnect,
+  NotionWebhookEventChoice,
+  NotionWebhookRoutineSummary,
+} from "./marketplace-model";
 import { PluginIcon } from "./PluginIcon";
 
-const NOTION_POLL_MS = 2_000;
 const NOTION_HOME_URL = "https://www.notion.so";
 const NOTION_INTEGRATIONS_URL = "https://www.notion.so/profile/integrations";
 
@@ -43,13 +50,9 @@ type AiWizardState =
   | { step: 0; off: ReadonlySet<string>; busy: boolean; error: string | null }
   | { step: 1; url: string; apiKey: string };
 
-type WebhookVerifyPhase =
-  | { phase: "starting" | "waiting" | "expired"; error: string | null }
-  | { phase: "ready"; token: string; error: string | null };
-
 type WebhookWizardState =
-  | { step: 0; agentId: string; comments: boolean; taskUpdates: boolean; busy: boolean; error: string | null }
-  | { step: 1; routine: NotionWebhookRoutineSummary; verify: WebhookVerifyPhase };
+  | { step: 0; agentId: string; event: NotionWebhookEventChoice; busy: boolean; error: string | null }
+  | { step: 1; routine: NotionWebhookRoutineSummary };
 
 function aiStep0(state: AiWizardState): Extract<AiWizardState, { step: 0 }> | undefined {
   return state.step === 0 ? state : undefined;
@@ -67,8 +70,16 @@ function webhookStep1(state: WebhookWizardState): Extract<WebhookWizardState, { 
   return state.step === 1 ? state : undefined;
 }
 
-function webhookVerifyReady(verify: WebhookVerifyPhase): Extract<WebhookVerifyPhase, { phase: "ready" }> | undefined {
+function webhookVerifyReady(
+  verify: NotionVerificationUiState,
+): Extract<NotionVerificationUiState, { phase: "ready" }> | undefined {
   return verify.phase === "ready" ? verify : undefined;
+}
+
+function webhookVerifyExpired(
+  verify: NotionVerificationUiState,
+): Extract<NotionVerificationUiState, { phase: "expired" }> | undefined {
+  return verify.phase === "expired" ? verify : undefined;
 }
 
 function isNotionMcpGrant(grant: McpGrantRow): boolean {
@@ -137,13 +148,13 @@ export interface NotionConnectSectionProps {
 
 export function NotionConnectSection(props: NotionConnectSectionProps) {
   const { t, errorMessage } = useText();
-  const commentsId = createUniqueId();
-  const tasksId = createUniqueId();
   const [mcpState, setMcpState] = createSignal<McpManagementState | null>(null);
   const [mcpLoading, setMcpLoading] = createSignal(false);
   const [webhooks, setWebhooks] = createSignal<readonly NotionWebhookRoutineSummary[]>([]);
   const [webhookSupported, setWebhookSupported] = createSignal(false);
   const [webhooksLoading, setWebhooksLoading] = createSignal(false);
+  const [webhooksError, setWebhooksError] = createSignal(false);
+  const [verifiedRoutineIds, setVerifiedRoutineIds] = createSignal<ReadonlySet<string>>(new Set());
   const [aiWizard, setAiWizard] = createSignal<AiWizardState | null>(null);
   const [webhookWizard, setWebhookWizard] = createSignal<WebhookWizardState | null>(null);
   const [revokingGrant, setRevokingGrant] = createSignal<{ name: string; busy: boolean; error: string | null } | null>(
@@ -158,9 +169,58 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
   const notionGrant = createMemo(() => mcpState()?.grants.find(isNotionMcpGrant) ?? null);
   const canRemoteMcp = createMemo(() => Boolean(mcpState()?.publicRelay || mcpState()?.publicOrigin));
   const notionRoutine = createMemo(() => webhooks()[0] ?? null);
+  const notionRoutineVerified = createMemo(() => {
+    const routine = notionRoutine();
+    return Boolean(routine && verifiedRoutineIds().has(routine.id));
+  });
 
   let loadRun = 0;
-  let verifyRun = 0;
+  let urlRefreshInFlight = false;
+
+  async function refreshPendingWebhookUrl(routineId: string): Promise<void> {
+    const webhook = props.connect.webhook;
+    if (!webhook || urlRefreshInFlight) return;
+    urlRefreshInFlight = true;
+    const run = loadRun;
+    try {
+      const next = await webhook.list();
+      if (run !== loadRun) return;
+      setWebhookSupported(next.supported);
+      setWebhooks(next.routines);
+      setWebhooksError(false);
+      const updated = next.routines.find((item) => item.id === routineId);
+      if (updated) {
+        setWebhookWizard((current) =>
+          current?.step === 1 && current.routine.id === routineId ? { step: 1, routine: updated } : current,
+        );
+      }
+    } catch {
+      return;
+    } finally {
+      urlRefreshInFlight = false;
+    }
+  }
+
+  const notionVerify = createNotionWebhookVerification({
+    verify: () => {
+      const current = webhookWizard();
+      const webhook = props.connect.webhook;
+      if (current?.step !== 1 || !webhook) return undefined;
+      const routine = current.routine;
+      return (action) => webhook.verify(routine, action);
+    },
+    errorMessage: (cause) => errorMessage(cause, t("routine.webhook.notionFailed")),
+    onReady: () => {
+      const current = webhookWizard();
+      if (current?.step === 1) {
+        setVerifiedRoutineIds((previous) => new Set([...previous, current.routine.id]));
+      }
+    },
+    onPoll: () => {
+      const current = webhookWizard();
+      if (current?.step === 1 && !current.routine.url) void refreshPendingWebhookUrl(current.routine.id);
+    },
+  });
 
   async function loadMcp(run: number): Promise<McpManagementState | null> {
     const mcp = props.connect.mcp;
@@ -187,19 +247,23 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
     if (!webhook) {
       setWebhookSupported(false);
       setWebhooks([]);
+      setWebhooksError(false);
       setWebhooksLoading(false);
       return;
     }
     setWebhooksLoading(true);
+    setWebhooksError(false);
     try {
       const next = await webhook.list();
       if (run !== loadRun) return;
       setWebhookSupported(next.supported);
       setWebhooks(next.routines);
+      setWebhooksError(false);
     } catch {
       if (run === loadRun) {
-        setWebhookSupported(false);
+        setWebhookSupported(true);
         setWebhooks([]);
+        setWebhooksError(true);
       }
     } finally {
       if (run === loadRun) setWebhooksLoading(false);
@@ -211,50 +275,14 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
     () => {
       loadRun += 1;
       const run = loadRun;
+      notionVerify.reset();
       setMcpState(null);
       setWebhookSupported(false);
       setWebhooks([]);
+      setWebhooksError(false);
+      setVerifiedRoutineIds(new Set<string>());
       void loadMcp(run);
       void loadWebhooks(run);
-    },
-  );
-
-  createEffect(
-    () => {
-      const current = webhookWizard();
-      return current?.step === 1 && current.verify.phase === "waiting" ? current.routine : null;
-    },
-    (routine) => {
-      if (!routine) return;
-      const webhook = props.connect.webhook;
-      if (!webhook) return;
-      let stopped = false;
-      const timer = setInterval(() => {
-        if (stopped) return;
-        void webhook.verify(routine, "poll").then(
-          (result) => {
-            if (stopped) return;
-            if (result.state === "ready") {
-              setWebhookWizard((current) =>
-                current?.step === 1 && current.routine.id === routine.id
-                  ? { ...current, verify: { phase: "ready", token: result.token, error: null } }
-                  : current,
-              );
-            } else if (result.state === "idle") {
-              setWebhookWizard((current) =>
-                current?.step === 1 && current.routine.id === routine.id
-                  ? { ...current, verify: { phase: "expired", error: null } }
-                  : current,
-              );
-            }
-          },
-          () => undefined,
-        );
-      }, NOTION_POLL_MS);
-      return () => {
-        stopped = true;
-        clearInterval(timer);
-      };
     },
   );
 
@@ -320,40 +348,21 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
   function openWebhookWizard(): void {
     const defaultAgent =
       props.agents.find((agent) => agent.id === props.activeAgentId)?.id ?? props.agents[0]?.id ?? "";
+    notionVerify.reset();
     setWebhookWizard({
       step: 0,
       agentId: defaultAgent,
-      comments: true,
-      taskUpdates: false,
+      event: "comments",
       busy: false,
       error: null,
     });
   }
 
   async function startWebhookVerification(routine: NotionWebhookRoutineSummary): Promise<void> {
-    const webhook = props.connect.webhook;
-    if (!webhook) return;
-    verifyRun += 1;
-    const run = verifyRun;
-    setWebhookWizard({ step: 1, routine, verify: { phase: "starting", error: null } });
-    try {
-      const result = await webhook.verify(routine, "start");
-      if (run !== verifyRun) return;
-      if (result.state === "ready") {
-        setWebhookWizard({ step: 1, routine, verify: { phase: "ready", token: result.token, error: null } });
-      } else if (result.state === "waiting") {
-        setWebhookWizard({ step: 1, routine, verify: { phase: "waiting", error: null } });
-      } else {
-        setWebhookWizard({ step: 1, routine, verify: { phase: "expired", error: null } });
-      }
-    } catch (cause) {
-      if (run !== verifyRun) return;
-      setWebhookWizard({
-        step: 1,
-        routine,
-        verify: { phase: "expired", error: errorMessage(cause, t("routine.webhook.notionFailed")) },
-      });
-    }
+    if (!props.connect.webhook) return;
+    setWebhookWizard({ step: 1, routine });
+    if (!routine.url) void refreshPendingWebhookUrl(routine.id);
+    await notionVerify.start();
   }
 
   async function createWebhookRoutine(): Promise<void> {
@@ -364,16 +373,11 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
       setWebhookWizard({ ...current, error: t("marketplace.notion.webhook.pickAgent") });
       return;
     }
-    if (!current.comments && !current.taskUpdates) {
-      setWebhookWizard({ ...current, error: t("marketplace.notion.webhook.pickEvent") });
-      return;
-    }
     setWebhookWizard({ ...current, busy: true, error: null });
     try {
       const created = await webhook.create({
         agentId: current.agentId,
-        comments: current.comments,
-        taskUpdates: current.taskUpdates,
+        event: current.event,
       });
       setWebhooks((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
       await startWebhookVerification(created);
@@ -387,16 +391,8 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
   }
 
   function closeWebhookWizard(): void {
-    const current = webhookWizard();
-    verifyRun += 1;
+    notionVerify.cancel();
     setWebhookWizard(null);
-    if (
-      current?.step === 1 &&
-      (current.verify.phase === "starting" || current.verify.phase === "waiting" || current.verify.phase === "ready") &&
-      props.connect.webhook
-    ) {
-      void props.connect.webhook.verify(current.routine, "cancel").catch(() => undefined);
-    }
   }
 
   async function confirmRemoveRoutine(): Promise<void> {
@@ -492,7 +488,7 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
                 <ItemContent>
                   <ItemTitle class="notion-connect-row-title">
                     <span>{t("marketplace.notion.webhook.title")}</span>
-                    <Show when={notionRoutine()}>
+                    <Show when={notionRoutineVerified()}>
                       <StatusPill status="connected" label={t("marketplace.app.connected")} />
                     </Show>
                   </ItemTitle>
@@ -509,39 +505,54 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
                 </ItemContent>
                 <ItemActions>
                   <Show
-                    when={notionRoutine()}
+                    when={!webhooksError()}
                     fallback={
                       <Button
                         type="button"
                         size="sm"
                         variant="outline"
-                        disabled={webhooksLoading() || props.agents.length === 0}
-                        onClick={openWebhookWizard}
+                        disabled={webhooksLoading()}
+                        onClick={() => void loadWebhooks(loadRun)}
                       >
-                        {t("marketplace.notion.webhook.setup")}
+                        {t("common.tryAgain")}
                       </Button>
                     }
                   >
-                    {(routine) => (
-                      <>
+                    <Show
+                      when={notionRoutine()}
+                      fallback={
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
-                          onClick={() => void startWebhookVerification(routine())}
+                          disabled={webhooksLoading() || props.agents.length === 0}
+                          onClick={openWebhookWizard}
                         >
-                          {t("marketplace.notion.webhook.verifyAgain")}
+                          {t("marketplace.notion.webhook.setup")}
                         </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setRemovingRoutine({ routine: routine(), busy: false, error: null })}
-                        >
-                          {t("common.remove")}
-                        </Button>
-                      </>
-                    )}
+                      }
+                    >
+                      {(routine) => (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void startWebhookVerification(routine())}
+                          >
+                            {t("marketplace.notion.webhook.verifyAgain")}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setRemovingRoutine({ routine: routine(), busy: false, error: null })}
+                          >
+                            {t("common.remove")}
+                          </Button>
+                        </>
+                      )}
+                    </Show>
                   </Show>
                 </ItemActions>
               </Item>
@@ -706,7 +717,7 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
             dismissible={webhookStep0(state())?.busy !== true}
             onClose={closeWebhookWizard}
             logo={<PluginIcon iconUrl={props.iconUrl} />}
-            link={webhookStep1(state())?.verify.phase === "ready" ? "connected" : "connecting"}
+            link={state().step === 1 && notionVerify.state().phase === "ready" ? "connected" : "connecting"}
             stepper={
               <Stepper
                 steps={webhookSteps()}
@@ -783,20 +794,22 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
                         onChange={(agentId) => setWebhookWizard({ ...step0(), agentId, error: null })}
                       />
                     </div>
-                    <div class="notion-connect-group">
+                    <div
+                      class="notion-connect-group"
+                      role="radiogroup"
+                      aria-label={t("marketplace.notion.webhook.eventsLabel")}
+                    >
                       <span class="notion-connect-credential-label">{t("marketplace.notion.webhook.eventsLabel")}</span>
-                      <label
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        role="radio"
+                        aria-checked={step0().event === "comments" ? "true" : "false"}
                         class="notion-connect-check-row"
-                        for={commentsId}
-                        data-checked={step0().comments ? "" : undefined}
+                        data-checked={step0().event === "comments" ? "" : undefined}
+                        onClick={() => setWebhookWizard({ ...step0(), event: "comments", error: null })}
                       >
-                        <Checkbox
-                          id={commentsId}
-                          checked={step0().comments}
-                          onChange={(event) =>
-                            setWebhookWizard({ ...step0(), comments: event.currentTarget.checked, error: null })
-                          }
-                        />
+                        <span class="notion-connect-radio" aria-hidden="true" />
                         <span class="notion-connect-check-text">
                           <span class="notion-connect-check-title">
                             {t("marketplace.notion.webhook.commentsLabel")}
@@ -805,108 +818,123 @@ export function NotionConnectSection(props: NotionConnectSectionProps) {
                             {t("marketplace.notion.webhook.commentsHint")}
                           </Text>
                         </span>
-                      </label>
-                      <label
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        role="radio"
+                        aria-checked={step0().event === "tasks" ? "true" : "false"}
                         class="notion-connect-check-row"
-                        for={tasksId}
-                        data-checked={step0().taskUpdates ? "" : undefined}
+                        data-checked={step0().event === "tasks" ? "" : undefined}
+                        onClick={() => setWebhookWizard({ ...step0(), event: "tasks", error: null })}
                       >
-                        <Checkbox
-                          id={tasksId}
-                          checked={step0().taskUpdates}
-                          onChange={(event) =>
-                            setWebhookWizard({ ...step0(), taskUpdates: event.currentTarget.checked, error: null })
-                          }
-                        />
+                        <span class="notion-connect-radio" aria-hidden="true" />
                         <span class="notion-connect-check-text">
                           <span class="notion-connect-check-title">{t("marketplace.notion.webhook.tasksLabel")}</span>
                           <Text as="span" variant="caption" tone="muted" class="notion-connect-check-hint">
                             {t("marketplace.notion.webhook.tasksHint")}
                           </Text>
                         </span>
-                      </label>
+                      </Button>
                     </div>
                   </div>
                 )}
               </Match>
               <Match when={webhookStep1(state())}>
-                {(step1) => (
-                  <div class="notion-connect-wizard-body">
-                    <Show when={step1().routine.url}>
-                      {(url) => (
-                        <CredentialField
-                          label={t("marketplace.notion.webhook.urlLabel")}
-                          value={url()}
-                          copyLabel={t("marketplace.notion.ai.copyUrl")}
-                          copiedLabel={t("common.copied")}
-                        />
-                      )}
-                    </Show>
-                    <StepList
-                      steps={[
-                        t("marketplace.notion.webhook.step1"),
-                        t("marketplace.notion.webhook.step2"),
-                        t("marketplace.notion.webhook.step3"),
-                      ]}
-                    />
-                    <div
-                      class="notion-connect-verify-box"
-                      data-state={step1().verify.phase === "starting" ? "waiting" : step1().verify.phase}
-                      role="status"
-                    >
-                      <Switch>
-                        <Match when={step1().verify.phase === "starting" || step1().verify.phase === "waiting"}>
-                          <div class="notion-connect-verify-waiting">
-                            <Spinner />
-                            <span>{t("marketplace.notion.webhook.waiting")}</span>
-                          </div>
-                        </Match>
-                        <Match when={webhookVerifyReady(step1().verify)}>
-                          {(ready) => (
-                            <div class="notion-connect-credential">
-                              <div class="notion-connect-verify-ready">
-                                <span class="notion-connect-verify-badge" aria-hidden="true">
-                                  <Check size={12} />
-                                </span>
-                                <strong>{t("marketplace.notion.webhook.readyTitle")}</strong>
-                              </div>
-                              <div class="notion-connect-field-box">
-                                <code class="notion-connect-code" dir="ltr" title={ready().token}>
-                                  {ready().token}
-                                </code>
-                                <CopyButton
-                                  value={ready().token}
-                                  label={t("marketplace.notion.ai.copyKey")}
-                                  copiedLabel={t("common.copied")}
-                                  variant="secondary"
-                                  size="xs"
-                                />
-                              </div>
-                              <Text as="p" variant="caption" tone="muted">
-                                {t("routine.webhook.notionReady")}
-                              </Text>
-                            </div>
-                          )}
-                        </Match>
-                        <Match when={step1().verify.phase === "expired"}>
-                          <div class="notion-connect-verify-expired">
-                            <Text as="p" variant="caption" tone="warning">
-                              {step1().verify.error ?? t("routine.webhook.notionExpired")}
+                {(step1) => {
+                  const verify = () => notionVerify.state();
+                  return (
+                    <div class="notion-connect-wizard-body">
+                      <Show
+                        when={step1().routine.url}
+                        fallback={
+                          <div class="notion-connect-credential">
+                            <span class="notion-connect-credential-label">
+                              {t("marketplace.notion.webhook.urlLabel")}
+                            </span>
+                            <Text as="p" variant="caption" tone="muted" role="status">
+                              {t("routine.webhook.urlPending")}
                             </Text>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => void startWebhookVerification(step1().routine)}
-                            >
-                              {t("common.tryAgain")}
-                            </Button>
                           </div>
-                        </Match>
-                      </Switch>
+                        }
+                      >
+                        {(url) => (
+                          <CredentialField
+                            label={t("marketplace.notion.webhook.urlLabel")}
+                            value={url()}
+                            copyLabel={t("marketplace.notion.ai.copyUrl")}
+                            copiedLabel={t("common.copied")}
+                          />
+                        )}
+                      </Show>
+                      <StepList
+                        steps={[
+                          t("marketplace.notion.webhook.step1"),
+                          t("marketplace.notion.webhook.step2"),
+                          t("marketplace.notion.webhook.step3"),
+                        ]}
+                      />
+                      <div
+                        class="notion-connect-verify-box"
+                        data-state={verify().phase === "starting" ? "waiting" : verify().phase}
+                        role="status"
+                      >
+                        <Switch>
+                          <Match when={verify().phase === "starting" || verify().phase === "waiting"}>
+                            <div class="notion-connect-verify-waiting">
+                              <Spinner />
+                              <span>{t("marketplace.notion.webhook.waiting")}</span>
+                            </div>
+                          </Match>
+                          <Match when={webhookVerifyReady(verify())}>
+                            {(ready) => (
+                              <div class="notion-connect-credential">
+                                <div class="notion-connect-verify-ready">
+                                  <span class="notion-connect-verify-badge" aria-hidden="true">
+                                    <Check size={12} />
+                                  </span>
+                                  <strong>{t("marketplace.notion.webhook.readyTitle")}</strong>
+                                </div>
+                                <div class="notion-connect-field-box">
+                                  <code class="notion-connect-code" dir="ltr" title={ready().token}>
+                                    {ready().token}
+                                  </code>
+                                  <CopyButton
+                                    value={ready().token}
+                                    label={t("marketplace.notion.ai.copyKey")}
+                                    copiedLabel={t("common.copied")}
+                                    variant="secondary"
+                                    size="xs"
+                                  />
+                                </div>
+                                <Text as="p" variant="caption" tone="muted">
+                                  {t("routine.webhook.notionReady")}
+                                </Text>
+                              </div>
+                            )}
+                          </Match>
+                          <Match when={webhookVerifyExpired(verify())}>
+                            {(expired) => (
+                              <div class="notion-connect-verify-expired">
+                                <Text as="p" variant="caption" tone="warning">
+                                  {expired().error ?? t("routine.webhook.notionExpired")}
+                                </Text>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => void startWebhookVerification(step1().routine)}
+                                >
+                                  {t("common.tryAgain")}
+                                </Button>
+                              </div>
+                            )}
+                          </Match>
+                        </Switch>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                }}
               </Match>
             </Switch>
           </WizardDialog>

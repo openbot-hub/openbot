@@ -2961,7 +2961,7 @@ export const messages = {
     "Abilita risposte, strumenti dedicati e app connesse. Computer Use e collegamenti peer restano spenti.",
   "marketplace.notion.ai.publishTitle": "Pubblica prima questo server",
   "marketplace.notion.ai.publishDescription":
-    "Notion gira nel cloud. Attiva Pubblica questo server in Impostazioni server › Membri.",
+    "Notion gira nel cloud. Attiva Pubblica il server in Impostazioni server › Membri.",
   "marketplace.notion.ai.pickAgent": "Seleziona almeno un agente.",
   "marketplace.notion.ai.createFailed": "Impossibile creare la connessione Notion.",
   "marketplace.notion.ai.addTitle": "Aggiungi OpenBot in Notion",
@@ -2999,7 +2999,6 @@ export const messages = {
   "marketplace.notion.webhook.tasksLabel": "Aggiornamenti di attività e pagine",
   "marketplace.notion.webhook.tasksHint": "page.properties_updated · si attiva quando cambiano proprietà o assegnatari",
   "marketplace.notion.webhook.pickAgent": "Seleziona un agente.",
-  "marketplace.notion.webhook.pickEvent": "Seleziona almeno un evento.",
   "marketplace.notion.webhook.createFailed": "Impossibile creare la routine webhook Notion.",
   "marketplace.notion.webhook.verifyTitle": "Verifica in Notion",
   "marketplace.notion.webhook.verifyDescription":
@@ -3016,7 +3015,6 @@ export const messages = {
   "marketplace.notion.webhook.removeFailed": "Impossibile rimuovere il webhook Notion.",
   "marketplace.notion.webhook.routineCommentsName": "Commenti Notion",
   "marketplace.notion.webhook.routineTasksName": "Attività Notion",
-  "marketplace.notion.webhook.routineBothName": "Commenti e attività Notion",
   "marketplace.notion.webhook.routineInstruction":
     "È arrivato un evento webhook da Notion. Usa gli strumenti Notion per leggere la pagina o il thread di commenti, verificare se serve aiuto o un'attività assegnata, e rispondere o aggiornare la pagina. Se non serve alcuna azione, rispondi [[no-update]].",
 } as const satisfies PartialTranslation<typeof source>;

@@ -363,6 +363,11 @@ export class QueueControls {
       this.#mailbox.messagingOrigin(input.deliveryId) === null
         ? this.#routines.forgottenWaits(agent.id, this.#mailbox.taskIdForDelivery(input.deliveryId))
         : [];
+    const personInMcpTask = personWritesInMcpTask(this.#mailbox, context.delivery)
+      ? (yield* this.#hooks.mcpTaskAppsAllowed(agent, publicThreadId))
+        ? ("apps" as const)
+        : true
+      : false;
     yield* client
       .request(
         "turn/steer",
@@ -422,7 +427,7 @@ export class QueueControls {
               personAnswers: this.#hooks.personAnswers(context.delivery),
               tags: this.#hooks.tagReferences(agent.id, publicThreadId),
               liveVoice: this.#hooks.liveVoiceRelayed(input.deliveryId),
-              personInMcpTask: personWritesInMcpTask(this.#mailbox, context.delivery),
+              personInMcpTask,
               spoken: this.#hooks.spoken(input.deliveryId),
               fromChrome: this.#hooks.fromChrome(input.deliveryId),
               appChrome: this.#hooks.appChrome(agent.id, publicThreadId, [...turnDeliveries, context]),

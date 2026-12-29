@@ -136,13 +136,14 @@ export interface MarketplaceMcpAccess {
   set: (changes: readonly McpAccessChange[]) => Promise<boolean>;
 }
 
+export type NotionWebhookEventChoice = "comments" | "tasks";
+
 export interface NotionWebhookRoutineSummary {
   id: string;
   agentId: string;
   agentName: string;
   name: string;
   url: string | null;
-  eventType: string | null;
 }
 
 export interface MarketplaceNotionConnect {
@@ -153,11 +154,7 @@ export interface MarketplaceNotionConnect {
   };
   webhook?: {
     list: () => Promise<{ supported: boolean; routines: readonly NotionWebhookRoutineSummary[] }>;
-    create: (input: {
-      agentId: string;
-      comments: boolean;
-      taskUpdates: boolean;
-    }) => Promise<NotionWebhookRoutineSummary>;
+    create: (input: { agentId: string; event: NotionWebhookEventChoice }) => Promise<NotionWebhookRoutineSummary>;
     verify: (
       routine: NotionWebhookRoutineSummary,
       action: VerifyNotionWebhookAction,

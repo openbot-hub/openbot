@@ -2134,52 +2134,45 @@ export function createMarketplaceController(
                 const status = await eventsCalls.getStatus(serverId);
                 if (!status.supported || status.notionVerify !== true) return { supported: false, routines: [] };
                 const rows: NotionWebhookRoutineSummary[] = [];
-                const agentList = props.agents;
+                const agentList = [...props.agents];
+                let cursor = 0;
+                const workerCount = Math.min(4, agentList.length);
                 await Promise.all(
-                  agentList.map(async (agent) => {
-                    try {
+                  Array.from({ length: workerCount }, async () => {
+                    while (cursor < agentList.length) {
+                      const agent = agentList[cursor];
+                      cursor += 1;
+                      if (!agent) continue;
                       const routines = await eventsCalls.listRoutines(
                         { owner: { kind: "agent", id: agent.id } },
                         serverId,
                       );
                       for (const routine of routines) {
                         if (routine.trigger.kind !== "webhook") continue;
-                        const looksNotion =
-                          /notion/i.test(routine.name) ||
-                          routine.trigger.eventType === "comment.created" ||
-                          routine.trigger.eventType === "page.properties_updated" ||
-                          routine.trigger.filters.some((f) => f.pointer === "/authors/0/type");
-                        if (!looksNotion) continue;
+                        const matchesWizardFilter = routine.trigger.filters.some(
+                          (filter) => filter.pointer === "/authors/0/type" && filter.value === "person",
+                        );
+                        if (!matchesWizardFilter) continue;
                         rows.push({
                           id: routine.id,
                           agentId: agent.id,
                           agentName: agent.name,
                           name: routine.name,
                           url: routine.trigger.url,
-                          eventType: routine.trigger.eventType,
                         });
                       }
-                    } catch {
-                      return;
                     }
                   }),
                 );
                 return { supported: true, routines: rows };
               },
-              create: async ({ agentId, comments, taskUpdates }) => {
+              create: async ({ agentId, event }) => {
                 const agentName = props.agents.find((agent) => agent.id === agentId)?.name ?? agentId;
-                const eventType =
-                  comments && !taskUpdates
-                    ? "comment.created"
-                    : !comments && taskUpdates
-                      ? "page.properties_updated"
-                      : null;
+                const eventType = event === "comments" ? "comment.created" : "page.properties_updated";
                 const name =
-                  comments && taskUpdates
-                    ? t("marketplace.notion.webhook.routineBothName")
-                    : comments
-                      ? t("marketplace.notion.webhook.routineCommentsName")
-                      : t("marketplace.notion.webhook.routineTasksName");
+                  event === "comments"
+                    ? t("marketplace.notion.webhook.routineCommentsName")
+                    : t("marketplace.notion.webhook.routineTasksName");
                 const instruction = t("marketplace.notion.webhook.routineInstruction");
                 const saved = await eventsCalls.saveRoutine(
                   {
@@ -2202,7 +2195,6 @@ export function createMarketplaceController(
                   agentName,
                   name: saved.routine.name,
                   url: saved.routine.trigger.kind === "webhook" ? saved.routine.trigger.url : null,
-                  eventType: saved.routine.trigger.kind === "webhook" ? saved.routine.trigger.eventType : null,
                 };
               },
               verify: (routine, action) =>

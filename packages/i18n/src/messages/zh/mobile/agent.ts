@@ -264,6 +264,7 @@ export const messages = {
   "mobile.agent.webhook.notionToken": "Notion 验证令牌",
   "mobile.agent.webhook.copyNotionToken": "复制验证令牌",
   "mobile.agent.webhook.notionFailed": "无法开始 Notion 验证。",
+  "mobile.agent.webhook.notionExpired": "验证已超时。请重新开始以等待 Notion。",
   "mobile.agent.webhook.notionCancel": "取消验证",
   "mobile.agent.webhook.activity": "动态",
   "mobile.agent.webhook.activityFailed": "无法加载活动。请重试。",

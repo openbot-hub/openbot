@@ -2769,7 +2769,6 @@ export const messages = {
   "marketplace.notion.webhook.tasksLabel": "تحديثات المهام والصفحات",
   "marketplace.notion.webhook.tasksHint": "page.properties_updated · يعمل عند تغير الخصائص أو المكلفين",
   "marketplace.notion.webhook.pickAgent": "اختر وكيلًا.",
-  "marketplace.notion.webhook.pickEvent": "اختر حدثًا واحدًا على الأقل.",
   "marketplace.notion.webhook.createFailed": "تعذر إنشاء روتين webhook لـ Notion.",
   "marketplace.notion.webhook.verifyTitle": "التحقق في Notion",
   "marketplace.notion.webhook.verifyDescription": "الصق رابط Webhook في Notion. يلتقط OpenBot رمز التحقق تلقائيًا.",
@@ -2785,7 +2784,6 @@ export const messages = {
   "marketplace.notion.webhook.removeFailed": "تعذرت إزالة webhook الخاص بـ Notion.",
   "marketplace.notion.webhook.routineCommentsName": "تعليقات Notion",
   "marketplace.notion.webhook.routineTasksName": "مهام Notion",
-  "marketplace.notion.webhook.routineBothName": "تعليقات ومهام Notion",
   "marketplace.notion.webhook.routineInstruction":
     "وصل حدث webhook من Notion. استخدم أدوات Notion لجلب الصفحة أو سلسلة التعليقات، وتحقق مما إذا طُلب منك المساعدة أو عُينت لك مهمة، ثم رد أو حدّث الصفحة. إذا لم يلزم إجراء فأجب [[no-update]].",
 } as const satisfies PartialTranslation<typeof source>;

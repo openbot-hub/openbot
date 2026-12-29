@@ -1415,7 +1415,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const webhookTestsEnabled = () => eventsEnabled() && workspace.state.capabilities.includes(WEBHOOK_TESTS_CAPABILITY);
   const webhookSenderSecretEnabled = () =>
     eventsEnabled() && workspace.state.capabilities.includes(WEBHOOK_SENDER_SECRET_CAPABILITY);
-  const webhookNotionEnabled = () => eventsEnabled();
   const webhookDomainEnabled = () =>
     eventsEnabled() && workspace.state.capabilities.includes(WEBHOOK_DOMAIN_CAPABILITY);
   const routinesOnceEnabled = () => workspace.state.capabilities.includes(ROUTINES_ONCE_CAPABILITY);
@@ -2810,7 +2809,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     webhookDomainEnabled,
     routinesOnceTimezoneEnabled,
     attachmentLimit,
-    webhookNotionEnabled,
   );
   const channelsSupported = () =>
     workspace.state.status === "online" &&

@@ -2891,7 +2891,7 @@ export const messages = {
     "Ativa respostas de tarefas, ferramentas nomeadas e apps conectados. Computer Use e links entre servidores continuam desativados.",
   "marketplace.notion.ai.publishTitle": "Publique este servidor primeiro",
   "marketplace.notion.ai.publishDescription":
-    "O Notion roda na nuvem. Ative Publicar este servidor em Configurações do servidor › Membros.",
+    "O Notion roda na nuvem. Ative Tornar este servidor público em Configurações do servidor › Membros.",
   "marketplace.notion.ai.pickAgent": "Selecione pelo menos um agente.",
   "marketplace.notion.ai.createFailed": "Não foi possível criar a conexão do Notion.",
   "marketplace.notion.ai.addTitle": "Adicionar OpenBot no Notion",
@@ -2929,7 +2929,6 @@ export const messages = {
   "marketplace.notion.webhook.tasksLabel": "Atualizações de tarefas e páginas",
   "marketplace.notion.webhook.tasksHint": "page.properties_updated · dispara quando propriedades ou responsáveis mudam",
   "marketplace.notion.webhook.pickAgent": "Selecione um agente.",
-  "marketplace.notion.webhook.pickEvent": "Selecione pelo menos um evento.",
   "marketplace.notion.webhook.createFailed": "Não foi possível criar a rotina webhook do Notion.",
   "marketplace.notion.webhook.verifyTitle": "Verificar no Notion",
   "marketplace.notion.webhook.verifyDescription":
@@ -2946,7 +2945,6 @@ export const messages = {
   "marketplace.notion.webhook.removeFailed": "Não foi possível remover o webhook do Notion.",
   "marketplace.notion.webhook.routineCommentsName": "Comentários do Notion",
   "marketplace.notion.webhook.routineTasksName": "Tarefas do Notion",
-  "marketplace.notion.webhook.routineBothName": "Comentários e tarefas do Notion",
   "marketplace.notion.webhook.routineInstruction":
     "Um evento webhook do Notion chegou. Use suas ferramentas do Notion para buscar a página ou o tópico de comentários, ver se pediram ajuda ou atribuíram uma tarefa, e responder ou atualizar a página. Se nada for necessário, responda [[no-update]].",
 } as const satisfies PartialTranslation<typeof source>;

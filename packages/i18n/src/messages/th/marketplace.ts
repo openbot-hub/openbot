@@ -2518,7 +2518,6 @@ export const messages = {
   "marketplace.notion.webhook.tasksLabel": "การอัปเดตงานและหน้า",
   "marketplace.notion.webhook.tasksHint": "page.properties_updated · ทำงานเมื่อคุณสมบัติหรือผู้รับผิดชอบเปลี่ยน",
   "marketplace.notion.webhook.pickAgent": "เลือกเอเจนต์",
-  "marketplace.notion.webhook.pickEvent": "เลือกอย่างน้อยหนึ่งเหตุการณ์",
   "marketplace.notion.webhook.createFailed": "ไม่สามารถสร้างรูทีน Webhook ของ Notion ได้",
   "marketplace.notion.webhook.verifyTitle": "ยืนยันใน Notion",
   "marketplace.notion.webhook.verifyDescription": "วาง URL Webhook ใน Notion OpenBot จะจับโทเค็นยืนยันให้อัตโนมัติ",
@@ -2534,7 +2533,6 @@ export const messages = {
   "marketplace.notion.webhook.removeFailed": "ไม่สามารถลบ Webhook ของ Notion ได้",
   "marketplace.notion.webhook.routineCommentsName": "ความคิดเห็น Notion",
   "marketplace.notion.webhook.routineTasksName": "งาน Notion",
-  "marketplace.notion.webhook.routineBothName": "ความคิดเห็นและงาน Notion",
   "marketplace.notion.webhook.routineInstruction":
     "ได้รับเหตุการณ์ Webhook จาก Notion ใช้เครื่องมือ Notion เพื่อดึงหน้าหรือกระทู้ความคิดเห็นที่อ้างถึง ตรวจสอบว่ามีการขอความช่วยเหลือหรือมอบหมายงานหรือไม่ แล้วตอบกลับหรืออัปเดตหน้า หากไม่ต้องทำอะไรให้ตอบ [[no-update]]",
 } as const satisfies PartialTranslation<typeof source>;

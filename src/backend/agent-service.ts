@@ -2567,13 +2567,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       sectionTeammates: (agentId) => this.sectionTeammates(agentId),
       channelForThread: (threadId) => this.channels.store.channelForThread(threadId),
       mcpTaskThread: (threadId) => this.#tasks.isMcpTaskThread(threadId),
-      mcpTaskAppsAllowed: (agent, threadId) => {
-        const senderId = this.#tasks.mcpTaskSender(threadId);
-        if (!senderId) return Effect.succeed(false);
-        return readMcpTaskGrant(this.#store.mcpRoot, senderId).pipe(
-          Effect.map((grant) => Boolean(grant?.actions.includes("apps") && permitsMcpTasks(grant, agent))),
-        );
-      },
+      mcpTaskAppsAllowed: (agent, threadId) => this.#mcpTaskAppsAllowed(agent, threadId),
       branchThread: (threadId) => this.#tasks.isBranchThread(threadId),
       importedHistory: (threadId) => store.database.threadHasEvent(threadId, HISTORY_IMPORTED_EVENT),
       ...(approvalAutomation === undefined
@@ -3248,6 +3242,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       closedQuestions: (deliveryId) => this.#closedQuestionNotes.get(deliveryId)?.titles ?? [],
       personAnswers: (delivery) => this.#teammateQuestions.personAnswers(delivery),
       dropClosedTeammateQuestion: (deliveryId) => this.#teammateQuestions.dropIfClosed(deliveryId),
+      mcpTaskAppsAllowed: (agent, threadId) => this.#mcpTaskAppsAllowed(agent, threadId),
       chatGuidance: (...args) => this.followUps.chatGuidance(...args),
     };
     this.#drain = new DrainScheduler({
@@ -3854,6 +3849,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     this.#tools = new OpenBotToolRouter({
       capturedSteps: (session) => this.#threads.capturedWorkSteps(session).pipe(toToolOperationFailed),
+      mcpTaskAppsAllowed: (agent, threadId) => this.#mcpTaskAppsAllowed(agent, threadId),
       store,
       mailbox,
       mailboxSync: this.#mailboxSync,
@@ -7649,6 +7645,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #runsLanesOn(agentId: string, provider: AgentProvider): boolean {
     return (
       this.#routineModels.agentIdsOn(provider).has(agentId) || this.#threadModels.agentIdsOn(provider).has(agentId)
+    );
+  }
+
+  #mcpTaskAppsAllowed(agent: AgentSummary, threadId: string | null): Effect.Effect<boolean> {
+    if (!threadId) return Effect.succeed(false);
+    const senderId = this.#tasks.mcpTaskSender(threadId);
+    if (!senderId) return Effect.succeed(false);
+    return readMcpTaskGrant(this.#store.mcpRoot, senderId).pipe(
+      Effect.map((grant) => Boolean(grant?.actions.includes("apps") && permitsMcpTasks(grant, agent))),
     );
   }
 

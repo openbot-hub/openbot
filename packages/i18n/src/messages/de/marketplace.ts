@@ -3010,7 +3010,6 @@ export const messages = {
   "marketplace.notion.webhook.tasksHint":
     "page.properties_updated · startet bei geänderten Eigenschaften oder Zuständigen",
   "marketplace.notion.webhook.pickAgent": "Wähle einen Agenten.",
-  "marketplace.notion.webhook.pickEvent": "Wähle mindestens ein Ereignis.",
   "marketplace.notion.webhook.createFailed": "Notion-Webhook-Routine konnte nicht erstellt werden.",
   "marketplace.notion.webhook.verifyTitle": "In Notion bestätigen",
   "marketplace.notion.webhook.verifyDescription":
@@ -3027,7 +3026,6 @@ export const messages = {
   "marketplace.notion.webhook.removeFailed": "Notion-Webhook konnte nicht entfernt werden.",
   "marketplace.notion.webhook.routineCommentsName": "Notion-Kommentare",
   "marketplace.notion.webhook.routineTasksName": "Notion-Aufgaben",
-  "marketplace.notion.webhook.routineBothName": "Notion-Kommentare und -Aufgaben",
   "marketplace.notion.webhook.routineInstruction":
     "Ein Notion-Webhook-Ereignis ist eingetroffen. Lade die Seite oder den Kommentarthread mit deinen Notion-Tools, prüfe ob Hilfe oder eine Aufgabe gefragt ist, und antworte oder aktualisiere die Seite. Falls nichts zu tun ist, antworte [[no-update]].",
 } as const satisfies PartialTranslation<typeof source>;

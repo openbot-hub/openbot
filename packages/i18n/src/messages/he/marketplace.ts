@@ -2504,7 +2504,7 @@ export const messages = {
   "marketplace.notion.ai.permissionsNote":
     "מאפשר מענה למשימות, כלי סוכנים ואפליקציות מחוברות. Computer Use וקישורי עמיתים נשארים כבויים.",
   "marketplace.notion.ai.publishTitle": "פרסם את השרת תחילה",
-  "marketplace.notion.ai.publishDescription": "Notion פועל בענן. הפעל פרסום שרת בהגדרות שרת › חברים.",
+  "marketplace.notion.ai.publishDescription": "Notion פועל בענן. הפעל פרסום השרת הזה בהגדרות שרת › חברים.",
   "marketplace.notion.ai.pickAgent": "בחר לפחות סוכן אחד.",
   "marketplace.notion.ai.createFailed": "יצירת החיבור ל-Notion נכשלה.",
   "marketplace.notion.ai.addTitle": "הוסף את OpenBot ב-Notion",
@@ -2539,7 +2539,6 @@ export const messages = {
   "marketplace.notion.webhook.tasksLabel": "עדכוני משימות ודפים",
   "marketplace.notion.webhook.tasksHint": "page.properties_updated · מופעל כשמאפיינים או אחראים משתנים",
   "marketplace.notion.webhook.pickAgent": "בחר סוכן.",
-  "marketplace.notion.webhook.pickEvent": "בחר לפחות אירוע אחד.",
   "marketplace.notion.webhook.createFailed": "יצירת שגרת ה-webhook של Notion נכשלה.",
   "marketplace.notion.webhook.verifyTitle": "אימות ב-Notion",
   "marketplace.notion.webhook.verifyDescription":
@@ -2556,7 +2555,6 @@ export const messages = {
   "marketplace.notion.webhook.removeFailed": "הסרת ה-webhook של Notion נכשלה.",
   "marketplace.notion.webhook.routineCommentsName": "תגובות Notion",
   "marketplace.notion.webhook.routineTasksName": "משימות Notion",
-  "marketplace.notion.webhook.routineBothName": "תגובות ומשימות Notion",
   "marketplace.notion.webhook.routineInstruction":
     "התקבל אירוע webhook מ-Notion. השתמש בכלי Notion כדי לשלוף את הדף או שרשור התגובות, בדוק אם התבקשת לעזור או שהוקצתה לך משימה, והשב או עדכן את הדף. אם אין צורך בפעולה, השב [[no-update]].",
 } as const satisfies PartialTranslation<typeof source>;

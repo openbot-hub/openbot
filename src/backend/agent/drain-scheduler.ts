@@ -172,6 +172,7 @@ export interface TurnInputHooks {
   closedQuestions(deliveryId: string): readonly string[];
   personAnswers(delivery: QueueDelivery): readonly string[];
   dropClosedTeammateQuestion(deliveryId: string): boolean;
+  mcpTaskAppsAllowed(agent: AgentSummary, threadId: string | null): Effect.Effect<boolean>;
   chatGuidance: ChatGuidance;
 }
 
@@ -1725,6 +1726,9 @@ export class DrainScheduler {
         !this.#conversation.isExecutionThread(snapshot.threadId) &&
         batch.every((item) => this.#mailbox.isChannelReturn(item.delivery));
       const skippableTaskReports = batch.every((item) => this.#mailbox.isSkippableTaskReport(item.delivery.id));
+      const mcpTaskApps = batch.some((item) => personWritesInMcpTask(this.#mailbox, item.delivery))
+        ? yield* this.#hooks.mcpTaskAppsAllowed(agent, snapshot.threadId)
+        : false;
       const promptInput = (executionText: string | undefined) => {
         const continued = new Set<string>();
         const routineTasksSent = new Set<string>();
@@ -1790,7 +1794,11 @@ export class DrainScheduler {
               forgottenWaits: index === openThreadsItem ? forgottenWaits : [],
               tags,
               liveVoice: this.#hooks.liveVoiceRelayed(item.delivery.id),
-              personInMcpTask: personWritesInMcpTask(this.#mailbox, item.delivery),
+              personInMcpTask: personWritesInMcpTask(this.#mailbox, item.delivery)
+                ? mcpTaskApps
+                  ? "apps"
+                  : true
+                : false,
               spoken: this.#hooks.spoken(item.delivery.id),
               fromChrome: this.#hooks.fromChrome(item.delivery.id),
               appChrome: appChrome && index === openThreadsItem,

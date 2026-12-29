@@ -265,6 +265,7 @@ export const messages = {
   "mobile.agent.webhook.notionToken": "Notion 확인 토큰",
   "mobile.agent.webhook.copyNotionToken": "확인 토큰 복사",
   "mobile.agent.webhook.notionFailed": "Notion 확인을 시작하지 못했습니다.",
+  "mobile.agent.webhook.notionExpired": "확인 시간이 초과되었습니다. 다시 시작해 Notion을 기다리세요.",
   "mobile.agent.webhook.notionCancel": "확인 취소",
   "mobile.agent.webhook.activity": "활동",
   "mobile.agent.webhook.activityFailed": "활동을 불러올 수 없어요. 다시 시도해 주세요.",

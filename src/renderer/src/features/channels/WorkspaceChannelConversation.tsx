@@ -80,7 +80,6 @@ function useDesktopChannelEnvironment(): Omit<ChannelConversationEnvironment, "c
       routineRecovery: () => remoteRoutineRecovery(activeServer()),
       webhookTests: () => serverSendsWebhookTests(activeServer()),
       webhookSenderSecret: () => serverSetsWebhookSenderSecret(activeServer()),
-      webhookNotion: () => serverCanAdminister(activeServer(), "events-v1"),
       webhookDomain: () => serverSetsWebhookDomain(activeServer()),
     },
     approvals,

@@ -36,7 +36,6 @@ export function createWebChannelsPort(
   webhookDomainEnabled: () => boolean,
   routinesOnceTimezoneEnabled: () => boolean,
   attachmentLimit: () => number,
-  webhookNotionEnabled: () => boolean = () => false,
 ): ChannelsPort {
   const attachmentMedia = createWebAttachmentMedia(remote, hostId);
   onCleanup(() => attachmentMedia.dispose());
@@ -48,7 +47,6 @@ export function createWebChannelsPort(
         recovery: routineRecoveryEnabled,
         tests: webhookTestsEnabled,
         senderSecret: webhookSenderSecretEnabled,
-        notionWebhook: webhookNotionEnabled,
         once: routinesOnceEnabled,
         domain: webhookDomainEnabled,
         onceTimezone: routinesOnceTimezoneEnabled,

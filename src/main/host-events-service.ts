@@ -418,7 +418,9 @@ function decodeSenderWebhookBody(body: Uint8Array, bodyType: WebhookBodyType | u
 
 function decodeNotionVerificationToken(body: Uint8Array): string | null {
   const value = parseJsonObject(body);
-  if (!value || value.type !== undefined) return null;
+  if (!value) return null;
+  const keys = Object.keys(value);
+  if (keys.length !== 1 || keys[0] !== "verification_token") return null;
   return isString(value.verification_token) && NOTION_VERIFY_TOKEN_PATTERN.test(value.verification_token)
     ? value.verification_token
     : null;

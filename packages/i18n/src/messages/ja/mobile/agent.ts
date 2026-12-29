@@ -270,6 +270,7 @@ export const messages = {
   "mobile.agent.webhook.notionToken": "Notion 検証トークン",
   "mobile.agent.webhook.copyNotionToken": "検証トークンをコピー",
   "mobile.agent.webhook.notionFailed": "Notion の検証を開始できませんでした。",
+  "mobile.agent.webhook.notionExpired": "検証がタイムアウトしました。もう一度開始して Notion を待機してください。",
   "mobile.agent.webhook.notionCancel": "検証をキャンセル",
   "mobile.agent.webhook.activity": "アクティビティ",
   "mobile.agent.webhook.activityFailed": "アクティビティを読み込めませんでした。もう一度お試しください。",

@@ -29,6 +29,7 @@ import { dataMissingFromText } from "../mcp-result-text";
 import { capHeadTailText } from "../model-text-limit";
 import type { DynamicToolResult } from "../protocol";
 import type { McpGateway, McpGatewayFailed } from "./mcp-gateway";
+import { isPeerMcpServer } from "./mcp-task-access";
 import { type MissingChatTools, type MissingChatToolsNote, missingChatToolsNote } from "./missing-chat-tools";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 import { profileToolErrorMessage } from "./profile-tools";
@@ -49,6 +50,9 @@ const NEW_CONNECTION_NEXT =
 
 const MCP_TASK_NEXT =
   "This task has no tools of MCP servers, also when the server works: another server or an app sent the task. This is also true when the user writes in it. A new message, a sign-in, a new connection or another test does not add them here, and it is not an OpenBot fault. Do not search for them. Tell the user in one plain sentence that your apps and other servers are not available in a task from another server or app, and that they can ask in your own chat instead.";
+
+const MCP_TASK_RESTRICTED_NEXT =
+  "This task allows your connected apps, but Computer Use and agents on other servers are off in it: another server or an app sent the task. This is also true when the user writes in it. A new message, a sign-in, a new connection or another test does not add them here, and it is not an OpenBot fault. Do not search for them. Tell the user in one plain sentence that Computer Use and other servers are not available in a task from another server or app, and that they can ask in your own chat instead.";
 
 const SIGNED_IN_APP_ACCOUNT_NEXT =
   "When the app answers for the wrong account, or data that the user expects is missing, tell the user that they can change the account in OpenBot: in Marketplace, Apps, open this app. When the page shows Add account, the user clicks it and signs in with the correct account. The wrong account can stay: do not tell the user to remove it. The new account does not copy who can use the app. When the user limited this, the owner or an admin sets it for the new account right away, in Agents and Roles on this page: in Roles, first Everyone, then each role. Roles shows one level for all accounts of the app, the highest one, so a level can look correct when the new account does not have it. Then they select a lower level and the correct level again, never a higher level first. When the user wants to remove the wrong account, say first that this deletes who can use it, and that agents and members without access to the new account lose the app. When the page does not show Add account, the user clicks Sign in again and signs in with the correct account. Disconnect, on the same page, removes the app with all its accounts and who can use them. In the phone app, the user opens this app in Marketplace and uses Sign out, then signs in again. When the user does not see these controls on a joined server, or OpenBot refuses the change, a server owner or admin must do it. Do not say that a new sign-in selects a different workspace: the app's own sign-in page decides that.";
@@ -147,6 +151,13 @@ export interface McpToolCaller {
   agentId: string;
   threadId: string;
   inMcpTask: boolean;
+  mcpTaskApps?: boolean | undefined;
+}
+
+function mcpServerBlockedInTask(caller: McpToolCaller, config: McpServerConfig): boolean {
+  if (!caller.inMcpTask) return false;
+  if (!caller.mcpTaskApps) return true;
+  return config.id === COMPUTER_USE_MCP_SERVER_ID || isPeerMcpServer(config);
 }
 
 export interface AgentRuntimeReloads {
@@ -487,7 +498,8 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
           });
       }
       const outcome = yield* servers.inspect(config, true);
-      const offer = outcome.error === null && !call.inMcpTask ? yield* servers.signInOffer(config) : "none";
+      const blockedInTask = mcpServerBlockedInTask(call, config);
+      const offer = outcome.error === null && !blockedInTask ? yield* servers.signInOffer(config) : "none";
       const chat = outcome.error === null ? yield* checkChatTools(servers, call, config, outcome) : null;
       const inThisChat = chat === null ? {} : { inThisChat: chat.state };
       if (offer === "refused")
@@ -753,14 +765,15 @@ const report = Effect.fnUntraced(function* (
 ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
   const saved = servers.list().find((candidate) => candidate.name === config.name) ?? config;
   const server = describeServer(saved, servers.signIns());
-  if (outcome.error === null && !call.inMcpTask && "usesSavedKey" in server && servers.savedKeyRefused(saved, call))
+  const blockedInTask = mcpServerBlockedInTask(call, saved);
+  if (outcome.error === null && !blockedInTask && "usesSavedKey" in server && servers.savedKeyRefused(saved, call))
     return openBotToolResult({
       status: "needs_key",
       server,
       observation: SAVED_KEY_REFUSED,
       next: SAVED_KEY_REFUSED_NEXT,
     });
-  if (outcome.error === null && (call.inMcpTask || !(yield* awaitsSignIn(servers, saved)))) {
+  if (outcome.error === null && (blockedInTask || !(yield* awaitsSignIn(servers, saved)))) {
     const arrives = yield* toolsArriveNext(servers, [saved], call, justSignedIn);
     const waits = arrives ?? chat?.note.text ?? null;
     const reconnects = waits === null && (yield* servers.callsFailUntilReload(saved, call));
@@ -808,7 +821,10 @@ const toolsArriveNext = Effect.fnUntraced(function* (
   caller: McpToolCaller,
   finishedByCaller = false,
 ) {
-  if (caller.inMcpTask) return MCP_TASK_NEXT;
+  if (caller.inMcpTask) {
+    if (!caller.mcpTaskApps) return MCP_TASK_NEXT;
+    if (configs.some((config) => mcpServerBlockedInTask(caller, config))) return MCP_TASK_RESTRICTED_NEXT;
+  }
   const signedIn = new Set(servers.signIns().flatMap((state) => (state.signedIn ? [state.mcpServerId] : [])));
   const names = configs
     .filter(

@@ -2976,7 +2976,6 @@ export const messages = {
   "marketplace.notion.webhook.tasksLabel": "Cambios de tareas y páginas",
   "marketplace.notion.webhook.tasksHint": "page.properties_updated · se activa al cambiar propiedades o responsables",
   "marketplace.notion.webhook.pickAgent": "Selecciona un agente.",
-  "marketplace.notion.webhook.pickEvent": "Selecciona al menos un evento.",
   "marketplace.notion.webhook.createFailed": "No se pudo crear la rutina webhook de Notion.",
   "marketplace.notion.webhook.verifyTitle": "Verificar en Notion",
   "marketplace.notion.webhook.verifyDescription":
@@ -2993,7 +2992,6 @@ export const messages = {
   "marketplace.notion.webhook.removeFailed": "No se pudo quitar el webhook de Notion.",
   "marketplace.notion.webhook.routineCommentsName": "Comentarios de Notion",
   "marketplace.notion.webhook.routineTasksName": "Tareas de Notion",
-  "marketplace.notion.webhook.routineBothName": "Comentarios y tareas de Notion",
   "marketplace.notion.webhook.routineInstruction":
     "Llegó un evento webhook de Notion. Usa tus herramientas de Notion para leer la página o el hilo de comentarios, comprobar si te pidieron ayuda o asignaron una tarea, y responder o actualizar la página. Si no hace falta actuar, responde [[no-update]].",
 } as const satisfies PartialTranslation<typeof source>;

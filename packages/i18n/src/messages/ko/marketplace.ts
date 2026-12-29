@@ -2525,7 +2525,7 @@ export const messages = {
     "작업 응답, 에이전트 전용 도구, 연결된 앱을 활성화합니다. Computer Use와 피어 링크는 꺼집니다.",
   "marketplace.notion.ai.publishTitle": "먼저 서버를 공개하세요",
   "marketplace.notion.ai.publishDescription":
-    "Notion은 클라우드에서 실행됩니다. 서버 설정 › 멤버에서 이 서버 공개를 켜세요.",
+    "Notion은 클라우드에서 실행됩니다. 서버 설정 › 멤버에서 이 서버 게시를 켜세요.",
   "marketplace.notion.ai.pickAgent": "에이전트를 하나 이상 선택하세요.",
   "marketplace.notion.ai.createFailed": "Notion 연결을 만들지 못했습니다.",
   "marketplace.notion.ai.addTitle": "Notion에 OpenBot 추가",
@@ -2562,7 +2562,6 @@ export const messages = {
   "marketplace.notion.webhook.tasksLabel": "작업 및 페이지 업데이트",
   "marketplace.notion.webhook.tasksHint": "page.properties_updated · 속성이나 담당자 변경 시 실행",
   "marketplace.notion.webhook.pickAgent": "에이전트를 선택하세요.",
-  "marketplace.notion.webhook.pickEvent": "이벤트를 하나 이상 선택하세요.",
   "marketplace.notion.webhook.createFailed": "Notion 웹훅 루틴을 만들지 못했습니다.",
   "marketplace.notion.webhook.verifyTitle": "Notion에서 확인",
   "marketplace.notion.webhook.verifyDescription":
@@ -2579,7 +2578,6 @@ export const messages = {
   "marketplace.notion.webhook.removeFailed": "Notion 웹훅을 제거하지 못했습니다.",
   "marketplace.notion.webhook.routineCommentsName": "Notion 댓글",
   "marketplace.notion.webhook.routineTasksName": "Notion 작업",
-  "marketplace.notion.webhook.routineBothName": "Notion 댓글 및 작업",
   "marketplace.notion.webhook.routineInstruction":
     "Notion 웹훅 이벤트가 도착했습니다. Notion 도구로 해당 페이지나 댓글 스레드를 가져와 도움 요청이나 할당된 작업인지 확인하고 답변하거나 페이지를 업데이트하세요. 조치가 필요 없으면 [[no-update]]로 답하세요.",
 } as const satisfies PartialTranslation<typeof source>;

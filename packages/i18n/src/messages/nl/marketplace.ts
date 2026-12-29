@@ -2870,7 +2870,7 @@ export const messages = {
     "Schakelt taakantwoorden, benoemde tools en gekoppelde apps in. Computer Use en serverlinks blijven uit.",
   "marketplace.notion.ai.publishTitle": "Publiceer deze server eerst",
   "marketplace.notion.ai.publishDescription":
-    "Notion draait in de cloud. Zet Deze server publiceren aan in Serverinstellingen › Leden.",
+    "Notion draait in de cloud. Zet Publiceer deze server aan in Serverinstellingen › Leden.",
   "marketplace.notion.ai.pickAgent": "Selecteer minimaal één agent.",
   "marketplace.notion.ai.createFailed": "Kon de Notion-verbinding niet maken.",
   "marketplace.notion.ai.addTitle": "OpenBot toevoegen in Notion",
@@ -2909,7 +2909,6 @@ export const messages = {
   "marketplace.notion.webhook.tasksHint":
     "page.properties_updated · start bij wijziging van eigenschappen of toegewezenen",
   "marketplace.notion.webhook.pickAgent": "Selecteer een agent.",
-  "marketplace.notion.webhook.pickEvent": "Selecteer minimaal één event.",
   "marketplace.notion.webhook.createFailed": "Kon de Notion-webhookroutine niet maken.",
   "marketplace.notion.webhook.verifyTitle": "Verifiëren in Notion",
   "marketplace.notion.webhook.verifyDescription":
@@ -2926,7 +2925,6 @@ export const messages = {
   "marketplace.notion.webhook.removeFailed": "Kon de Notion-webhook niet verwijderen.",
   "marketplace.notion.webhook.routineCommentsName": "Notion-opmerkingen",
   "marketplace.notion.webhook.routineTasksName": "Notion-taken",
-  "marketplace.notion.webhook.routineBothName": "Notion-opmerkingen en -taken",
   "marketplace.notion.webhook.routineInstruction":
     "Er is een Notion-webhookevent binnengekomen. Gebruik je Notion-tools om de pagina of opmerkingen op te halen, controleer of je om hulp of een taak bent gevraagd en reageer of werk de pagina bij. Als er niets nodig is, antwoord [[no-update]].",
 } as const satisfies PartialTranslation<typeof source>;

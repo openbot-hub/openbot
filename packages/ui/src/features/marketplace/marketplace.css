@@ -1657,6 +1657,13 @@ html:active-view-transition-type(marketplace-group) [data-marketplace-shared] .m
   border-radius: var(--openbot-radius-lg);
   background: var(--openbot-bg-control);
   box-shadow: inset 0 0 0 1px var(--openbot-border);
+  width: 100%;
+  height: auto;
+  justify-content: flex-start;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  white-space: normal;
   cursor: pointer;
   transition-property: background-color, box-shadow;
   transition-duration: var(--openbot-duration-hover), var(--openbot-duration-normal);
@@ -1673,8 +1680,22 @@ html:active-view-transition-type(marketplace-group) [data-marketplace-shared] .m
     0 1px 3px var(--openbot-shadow-popover-ambient);
 }
 
-.notion-connect-check-row > .ui-checkbox {
+.notion-connect-radio {
+  flex: none;
+  width: 16px;
+  height: 16px;
   margin-top: 2px;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-bg-surface);
+  box-shadow: inset 0 0 0 1.5px var(--openbot-border-strong);
+  transition-property: box-shadow, background-color;
+  transition-duration: var(--openbot-duration-hover);
+  transition-timing-function: var(--openbot-ease-out);
+}
+
+.notion-connect-check-row[data-checked] > .notion-connect-radio {
+  background: var(--openbot-bg-surface);
+  box-shadow: inset 0 0 0 5px var(--openbot-accent);
 }
 
 .notion-connect-check-text {
