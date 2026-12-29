@@ -449,6 +449,7 @@
     "./features/follow-ups/FollowUpsPanel": "./src/features/follow-ups/FollowUpsPanel.tsx",
     "./features/follow-ups/follow-ups.css": "./src/features/follow-ups/follow-ups.css",
     "./features/window/PageRail": "./src/features/window/PageRail.tsx",
+    "./features/window/rail-pages": "./src/features/window/rail-pages.ts",
     "./features/window/page-rail.css": "./src/features/window/page-rail.css",
     "./features/window/RailServerResources": "./src/features/window/RailServerResources.tsx",
     "./features/usage/AgentUsageReport": "./src/features/usage/AgentUsageReport.tsx",
