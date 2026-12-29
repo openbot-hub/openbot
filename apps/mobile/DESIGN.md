@@ -258,6 +258,8 @@ layout as an iPad.
 - On a wide window, `connected` shows the empty detail, the pane draws its own bar (the native bar
   belongs to the stack), a chat opens in place of the chat before it, and a chat beside the pane has
   no Back and no edge swipe (`useSplitDetailRoot`).
+- The pane marks the row of the open chat or channel. An open thread marks the row of its agent, but
+  only an open chat or channel ignores a tap on its row (`ChatListPaneProvider`).
 - Each column has its own `SafeAreaProvider`. Use `useSafeAreaInsets()` for the column insets, and
   `useColumnWidth()` in place of the window width for a view that sizes itself.
 - Pad content by `insets.left` and `insets.right`, not only top and bottom. The iPhone Duo rail
