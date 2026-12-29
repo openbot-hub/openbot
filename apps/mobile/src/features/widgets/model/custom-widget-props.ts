@@ -47,6 +47,7 @@ export interface CustomWidgetServerInput {
 export interface CustomWidgetPropsInput {
   status: CustomWidgetStatus;
   appLockOn?: boolean;
+  serverOutdated?: boolean;
   servers: readonly CustomWidgetServerInput[];
   androidChoice: string;
   now: number;
@@ -120,7 +121,9 @@ export function buildCustomWidgetProps(input: CustomWidgetPropsInput): CustomWid
     homeUrl: widgetHomeUrl(),
     settingsUrl: widgetCustomWidgetsUrl(),
     updatedLabel: t("mobile.widget.custom.updatedLabel"),
-    empty: { title: t("mobile.widget.custom.emptyTitle"), detail: t("mobile.widget.custom.emptyDetail") },
+    empty: input.serverOutdated
+      ? { title: t("mobile.shared.unavailable.updateTitle"), detail: t("mobile.shared.unavailable.updateBody") }
+      : { title: t("mobile.widget.custom.emptyTitle"), detail: t("mobile.widget.custom.emptyDetail") },
     gone: { title: t("mobile.widget.custom.goneTitle"), detail: t("mobile.widget.custom.goneDetail") },
     newest: newestKey,
     chosen,
