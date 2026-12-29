@@ -10,7 +10,7 @@ export function sameBounds(a: Rectangle, b: Rectangle): boolean {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
-export function positionWithinTolerance(a: Rectangle, b: Rectangle, tolerance: number): boolean {
+function positionWithinTolerance(a: Rectangle, b: Rectangle, tolerance: number): boolean {
   return Math.abs(a.x - b.x) <= tolerance && Math.abs(a.y - b.y) <= tolerance;
 }
 
@@ -33,10 +33,6 @@ export class OverlayWindowBoundsGuard {
 
   constructor(initialBounds?: Rectangle) {
     this.#lastRequested = initialBounds ? { ...initialBounds } : null;
-  }
-
-  get placing(): boolean {
-    return this.#placing;
   }
 
   clearRetry(): void {
