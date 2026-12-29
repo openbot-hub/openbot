@@ -1116,8 +1116,8 @@ export class DrainScheduler {
 
   #heldByMachine(lane: Lane): boolean {
     if (!this.#memory.mayDrain()) {
-      if (this.#mailbox.nextQueued(lane.agentId, lane.taskId))
-        this.#memory.held(lane.agentId, lane.taskId !== MESSAGING_LANE);
+      const next = this.#mailbox.nextQueued(lane.agentId, lane.taskId);
+      if (next) this.#memory.held(lane.agentId, this.#messaging?.outsideAgentChat(next.delivery.id) !== true);
       return true;
     }
     const key = laneKey(lane);
