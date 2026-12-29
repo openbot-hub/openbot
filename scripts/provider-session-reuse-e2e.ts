@@ -558,8 +558,6 @@ try {
       return turn;
     };
     const changes: Record<string, () => Promise<unknown>> = {
-      profile: () => runCauseEffect(agents.updateAgent({ agentId: agent.id, description: "Another description." })),
-      instructions: () => writeFile(join(agent.workspacePath, "AGENTS.md"), "- Answer in short sentences.\n"),
       skill: () => runCauseEffect(agents.skillsChanged(agent.id, "manual")),
       app: () => runCauseEffect(agents.refreshAllAgentRuntimes("now")),
     };
@@ -582,6 +580,68 @@ try {
     await runCauseEffect(agents.clearAgentContext(agent.id));
     await sendTurn(profile, agent.id, "turn-after-new-chat");
     assert.ok(!lastTurn().text.includes("run-in-"), "A new chat got the work steps of the chat before it.");
+  });
+
+  await runCase("codex-profile-change-keeps-session", "codex", async (profile, details) => {
+    const agent = await createAgent(profile.agents, "Codex profile", "codex");
+    const instructionsPath = join(agent.workspacePath, "AGENTS.md");
+    const turns: { step: string; threadId: string; context: boolean; file: boolean; text: string }[] = [];
+    let current = profile;
+    const restart = async () => {
+      current = { ...profile, agents: await profile.restart() };
+    };
+    const send = async (step: string) => {
+      await sendTurn(current, agent.id, step);
+      const turn = readJsonLines<{ method: string; threadId: string; text: string }>(codexLog).findLast(
+        (entry) => entry.method === "turn/start",
+      );
+      assert.ok(turn, `${step}: Codex got no turn.`);
+      const sent = {
+        step,
+        threadId: turn.threadId,
+        context: turn.text.includes("<openbot_agent_context>"),
+        file: turn.text.includes("<openbot_agent_instructions>"),
+        text: turn.text,
+      };
+      turns.push(sent);
+      return sent;
+    };
+    const blocks = ({ context, file }: { context: boolean; file: boolean }) => ({ context, file });
+    const none = { context: false, file: false };
+
+    assert.deepEqual(blocks(await send("nothing-changed")), none, "An unchanged agent got a context block.");
+    await restart();
+    assert.deepEqual(blocks(await send("restart-unchanged")), none, "A restart sent an unchanged context.");
+
+    await runCauseEffect(
+      current.agents.updateAgent({ agentId: agent.id, title: "Release lead", description: "Checks each release." }),
+    );
+    const changed = await send("profile-changed");
+    assert.deepEqual(blocks(changed), { context: true, file: false });
+    assert.ok(changed.text.includes("Release lead") && changed.text.includes("Checks each release."));
+    assert.deepEqual(blocks(await send("profile-delivered")), none, "The changed profile was sent twice.");
+
+    await writeFile(instructionsPath, "- Answer in short sentences.\n");
+    const file = await send("instructions-changed");
+    assert.deepEqual(blocks(file), { context: false, file: true });
+    assert.ok(file.text.includes("- Answer in short sentences."));
+    assert.deepEqual(blocks(await send("instructions-delivered")), none, "The changed file was sent twice.");
+
+    await restart();
+    assert.deepEqual(
+      blocks(await send("restart-changed")),
+      { context: true, file: false },
+      "A restart must send the changed profile again. Codex reads AGENTS.md itself.",
+    );
+    await runCauseEffect(current.agents.updateAgent({ agentId: agent.id, title: "", description: agent.description }));
+    const reverted = await send("profile-reverted");
+    assert.ok(reverted.context && !reverted.text.includes("Release lead"), "The first profile was not sent again.");
+    await rm(instructionsPath);
+    const removed = await send("instructions-removed");
+    assert.ok(removed.file && removed.text.includes("Its earlier text no longer applies."));
+
+    details.sessions = Object.fromEntries(turns.map((turn) => [turn.step, [turn.threadId]]));
+    assert.equal(new Set(turns.map((turn) => turn.threadId)).size, 1, "A profile change started a new session.");
   });
 
   await runCase("codex-model-provider-change-starts-session", "codex", async (profile, details) => {
@@ -1030,7 +1090,7 @@ try {
   const stopService = (profile: Profile) => runCauseEffect(profile.agents.stop());
   await runGroupCase("codex-stop-ends-process-group", "codex", stopService);
 
-  report.passed = report.cases.length === 14 && report.cases.every((entry) => entry.passed);
+  report.passed = report.cases.length === 15 && report.cases.every((entry) => entry.passed);
 } finally {
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

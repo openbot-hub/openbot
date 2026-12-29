@@ -181,6 +181,8 @@ export type SessionStart = "loaded" | "reopened" | "resumed" | "routine-session"
 type CodexToolApprovals = Array<[string, DynamicRecord]>;
 const SESSION_NAME_PREFIX = "OpenBot · ";
 
+const CHANGED_SINCE_START = "changed";
+
 interface InstructionsFileInPrompt {
   fileName: PromptInstructionsFile["fileName"];
   found: PromptInstructionsFile | null;
@@ -1477,6 +1479,7 @@ export class ThreadLifecycle {
         this.#mcpTaskThread(publicThreadId),
         this.#conversation.isExecutionThread(publicThreadId),
       ),
+      ...(this.#agentContextUpdates(client) ? { agentContextInSession: true, instructionsFileInSession: true } : {}),
       serviceName: "openbot",
       dynamicTools: visibleDynamicTools(client.provider),
     };
@@ -1492,7 +1495,6 @@ export class ThreadLifecycle {
   ) {
     const refreshAtStart = this.#pendingRuntimeRefreshes.get(owner.id);
     const givenContext = yield* this.#turnContextKey(owner, client, publicThreadId);
-    const givenSharedInstructions = sharedInstructionsFingerprint(this.#sharedInstructions());
     const { agent, mcpServers, toolRuntimes, own, environment, proxy, instructionsFile, params } =
       yield* this.#startParams(owner, client, publicThreadId);
     const mcpSet = this.#mcpSetFingerprint(mcpServers, toolRuntimes);
@@ -1534,9 +1536,9 @@ export class ThreadLifecycle {
           const approvals = this.#toolApprovals(mcpServers, own);
           yield* this.#writeToolManifest(
             externalThreadId,
-            this.toolFingerprint(agent, mcpServers, own, approvals, toolRuntimes, environment, proxy, instructionsFile),
+            this.toolFingerprint(agent, mcpServers, own, approvals, toolRuntimes, environment, proxy),
             approvals,
-            givenSharedInstructions,
+            sessionContextFingerprint(params),
           );
         } else if (instructionsFixedAtStart(client)) {
           yield* this.#writeToolManifest(externalThreadId, instructionsFingerprint(instructionsFile), []);
@@ -1819,8 +1821,7 @@ export class ThreadLifecycle {
     toolRuntimes: McpToolRuntimes,
     environment: Readonly<Record<string, string>>,
     proxy: string | null,
-    instructionsFile: InstructionsFileInPrompt,
-    legacySection: SectionTeammates | null = null,
+    profileInFingerprint?: { instructionsFile: InstructionsFileInPrompt; section: SectionTeammates | null },
   ): string {
     const folders = existingAgentFolders(agent);
     const unwritable = unwritableAgentFolders(agent);
@@ -1840,29 +1841,35 @@ export class ThreadLifecycle {
           [toolRuntimes.binDirectories, toolRuntimes.commandAliases],
           CODEX_MCP_ADAPTER_VERSION,
           [
-            agent.name,
-            agent.title,
-            agent.description,
+            ...(profileInFingerprint ? [agent.name, agent.title, agent.description] : []),
             ...(workspaceAccessEnforced(agent) ? ["workspace"] : []),
             ...(folders.length ? [["folders", ...folders]] : []),
             ...(unwritable.length ? [["unwritable-folders", ...unwritable]] : []),
             ...(refused.length ? [["refused-folders", ...refused]] : []),
             ...(excluded.length ? [["excluded", ...excluded]] : []),
-            ...(agentAutomationAllowed(agent, this.#store.agentDefaults()) ? ["automation"] : []),
-            ...(agentQuickAcknowledgementEnabled(agent, this.#store.agentDefaults()) ? ["quick-acknowledgement"] : []),
-            ...(this.#store.agentDefaults().commitCoAuthor ? [] : ["no-commit-co-author"]),
+            ...(profileInFingerprint ? this.#promptSettings(agent) : []),
           ],
           ...(Object.keys(environment).length > 0 ? [Object.entries(environment).sort()] : []),
-          ...(legacySection ? [legacySection.members.map((member) => member.id).sort()] : []),
+          ...(profileInFingerprint?.section
+            ? [profileInFingerprint.section.members.map((member) => member.id).sort()]
+            : []),
           ...(proxy ? [proxy] : []),
-          ...(instructionsFile.fileName === "AGENTS.md" ? [] : [["instructions-file", instructionsFile.fileName]]),
-          ...(instructionsFile.found?.text ? [["instructions", instructionsFile.found.text]] : []),
+          ...(profileInFingerprint ? instructionsFileEntries(profileInFingerprint.instructionsFile) : []),
           ...(catalogCommands.length > 0 ? [["catalog-commands", ...catalogCommands]] : []),
           "codex-computer-use-off",
           ...(agentOpenBotMemoryActive(agent) ? [] : [`memory-${agentMemoryChoice(agent)}`]),
         ]),
       )
       .digest("hex");
+  }
+
+  #promptSettings(agent: AgentSummary): string[] {
+    const defaults = this.#store.agentDefaults();
+    return [
+      ...(agentAutomationAllowed(agent, defaults) ? ["automation"] : []),
+      ...(agentQuickAcknowledgementEnabled(agent, defaults) ? ["quick-acknowledgement"] : []),
+      ...(defaults.commitCoAuthor ? [] : ["no-commit-co-author"]),
+    ];
   }
 
   #toolApprovals(configs: readonly McpServerConfig[], { disabled, transports }: CodexOwnServers): CodexToolApprovals {
@@ -1877,9 +1884,9 @@ export class ThreadLifecycle {
     sessionId: string,
     fingerprint: string,
     approvals: CodexToolApprovals,
-    sharedInstructions = "",
+    sessionContext = "",
   ) {
-    const lines = [fingerprint, JSON.stringify(approvals), ...(sharedInstructions ? [sharedInstructions] : [])];
+    const lines = [fingerprint, JSON.stringify(approvals), ...(sessionContext ? [sessionContext] : [])];
     yield* threadIo(() => mkdir(this.toolManifestDirectory(), { recursive: true, mode: 0o700 }));
     yield* threadIo(() => writeFile(this.toolManifestPath(sessionId), lines.join("\n"), { mode: 0o600 }));
   });
@@ -1895,12 +1902,15 @@ export class ThreadLifecycle {
     publicThreadId?: string,
   ) {
     const agent = publicThreadId ? this.withThreadFolders(owner, publicThreadId) : owner;
+    const sendsAgentContext = this.#agentContextInTurns(client) || this.#agentContextUpdates(client);
     const instructionsFile =
-      this.#instructionsFileInTurns(client) || this.#agentContextInTurns(client)
-        ? yield* this.#instructionsFile(agent, client)
+      this.#instructionsFileInTurns(client) || sendsAgentContext ? yield* this.#instructionsFile(agent, client) : null;
+    const file = this.#instructionsFileInTurns(client)
+      ? (instructionsFile?.file ?? null)
+      : this.#agentContextUpdates(client)
+        ? (instructionsFile?.found ?? null)
         : null;
-    const file = this.#instructionsFileInTurns(client) ? (instructionsFile?.file ?? null) : null;
-    const agentContextKey = this.#agentContextInTurns(client)
+    const agentContextKey = sendsAgentContext
       ? yield* this.#agentContextKey(agent, client, publicThreadId, instructionsFile?.fileName ?? "AGENTS.md")
       : null;
     return JSON.stringify([
@@ -1932,7 +1942,7 @@ export class ThreadLifecycle {
           agent.allowAutomation,
           agent.quickAcknowledgement,
           agentMemoryChoice(agent),
-          agent.model,
+          this.#agentContextUpdates(client) ? null : agent.model,
           this.#store.agentDefaults(),
           this.#responseStyle(),
           this.#sharedInstructions(),
@@ -1952,6 +1962,10 @@ export class ThreadLifecycle {
 
   #agentContextInTurns(client: AgentClient): boolean {
     return client.turnContext === true && client.provider !== "codex";
+  }
+
+  #agentContextUpdates(client: AgentClient): boolean {
+    return client.turnContext === true && client.provider === "codex";
   }
 
   #instructionsFileInTurns(client: AgentClient): boolean {
@@ -2117,55 +2131,71 @@ export class ThreadLifecycle {
     const section = this.#sectionTeammates(agent.id);
     const approvals = this.#toolApprovals(configs, own);
     const instructionsFile = yield* this.#instructionsFile(agent, client);
-    const [storedFingerprint, storedApprovals, givenSharedInstructions = ""] = stored.success.split("\n");
-    const matches = (sessionApprovals: CodexToolApprovals, sections: readonly (SectionTeammates | null)[]) =>
-      threadStep(() =>
-        sections.some(
-          (legacySection) =>
-            storedFingerprint ===
-            this.toolFingerprint(
-              agent,
-              configs,
-              own,
-              sessionApprovals,
-              toolRuntimes,
-              environment,
-              proxy,
-              instructionsFile,
-              legacySection,
-            ),
-        ),
+    const [storedFingerprint, storedApprovals, storedContext = ""] = stored.success.split("\n");
+    const fingerprintWith = (
+      sessionApprovals: CodexToolApprovals,
+      profileInFingerprint?: Parameters<ThreadLifecycle["toolFingerprint"]>[7],
+    ) =>
+      this.toolFingerprint(
+        agent,
+        configs,
+        own,
+        sessionApprovals,
+        toolRuntimes,
+        environment,
+        proxy,
+        profileInFingerprint,
       );
-    const fingerprint = yield* threadStep(() =>
-      this.toolFingerprint(agent, configs, own, approvals, toolRuntimes, environment, proxy, instructionsFile),
-    );
-    if (storedFingerprint === fingerprint)
-      return yield* this.#keepsSharedInstructions(client, sessionId, givenSharedInstructions);
-    if (section && (yield* matches(approvals, [section]))) {
-      yield* this.#writeToolManifest(sessionId, fingerprint, approvals, givenSharedInstructions);
-      return yield* this.#keepsSharedInstructions(client, sessionId, givenSharedInstructions);
+    const matchesOlderFormat = (sessionApprovals: CodexToolApprovals) =>
+      [null, ...(section ? [section] : [])].some(
+        (olderSection) =>
+          storedFingerprint === fingerprintWith(sessionApprovals, { instructionsFile, section: olderSection }),
+      );
+    const contextFromOlderFormat = () =>
+      storedContext === sharedInstructionsFingerprint(this.#sharedInstructions()) ? "" : CHANGED_SINCE_START;
+    const fingerprint = yield* threadStep(() => fingerprintWith(approvals));
+    if (storedFingerprint === fingerprint) return true;
+    if (yield* threadStep(() => matchesOlderFormat(approvals))) {
+      yield* this.#writeToolManifest(sessionId, fingerprint, approvals, contextFromOlderFormat());
+      return true;
     }
     if (storedApprovals === undefined) return false;
     const sessionApprovals = yield* threadStep(() => decodeToolApprovals(JSON.parse(storedApprovals))).pipe(
       Effect.orElseSucceed(() => null),
     );
     if (!sessionApprovals || approvalRevoked(sessionApprovals, approvals)) return false;
-    if (!(yield* matches(sessionApprovals, section ? [null, section] : [null]))) return false;
-    yield* this.#writeToolManifest(sessionId, fingerprint, approvals, givenSharedInstructions);
-    return yield* this.#keepsSharedInstructions(client, sessionId, givenSharedInstructions);
+    const currentFormat = yield* threadStep(() => storedFingerprint === fingerprintWith(sessionApprovals));
+    if (!currentFormat && !(yield* threadStep(() => matchesOlderFormat(sessionApprovals)))) return false;
+    yield* this.#writeToolManifest(
+      sessionId,
+      fingerprint,
+      approvals,
+      currentFormat ? storedContext : contextFromOlderFormat(),
+    );
+    return true;
   });
 
-  readonly #keepsSharedInstructions = Effect.fn("ThreadLifecycle.keepsSharedInstructions")(function* (
+  readonly #codexSessionContext = Effect.fn("ThreadLifecycle.codexSessionContext")(function* (
     this: ThreadLifecycle,
     client: AgentClient,
     sessionId: string,
-    given: string,
+    params: DynamicRecord,
   ) {
-    if (given === sharedInstructionsFingerprint(this.#sharedInstructions())) return true;
-    const holder = this.#conversation.openClientFor(sessionId) ?? client;
-    if (!holder.running || !holder.archiveEndsWork) return false;
-    const work = yield* Effect.result(holder.archiveEndsWork(sessionId));
-    return Result.isFailure(work) || work.success;
+    if (!this.#agentContextUpdates(client)) return {};
+    const stored = yield* Effect.result(threadIo(() => readFile(this.toolManifestPath(sessionId), "utf8")));
+    if (Result.isFailure(stored) && !missingSessionFile(stored.failure.cause)) return yield* stored.failure;
+    const lines = Result.isSuccess(stored) ? stored.success.split("\n") : null;
+    const current = sessionContextFingerprint(params);
+    const asStarted = lines !== null && (lines[2] === undefined || lines[2] === current);
+    const next = asStarted ? current : CHANGED_SINCE_START;
+    if (lines && lines[2] !== next)
+      yield* threadIo(() =>
+        writeFile(this.toolManifestPath(sessionId), [...lines.slice(0, 2), next].join("\n"), { mode: 0o600 }),
+      );
+    return {
+      agentContextInSession: asStarted,
+      instructionsFileInSession: asStarted || codexReadsFile(params.instructionsFile),
+    };
   });
 
   #instructions(
@@ -2212,6 +2242,7 @@ export class ThreadLifecycle {
       savedLoginsInTurns: client.turnContext === true,
       instructionsFileInTurns: this.#instructionsFileInTurns(client),
       agentContextInTurns: this.#agentContextInTurns(client),
+      agentContextUpdates: this.#agentContextUpdates(client),
       sectionTeammates: section,
       homeSkills,
       workspaceSkills,
@@ -2246,14 +2277,16 @@ export class ThreadLifecycle {
       instructionsFileName: instructionsFile.fileName,
       instructionsFile: instructionsFile.file,
     };
-    const { instructions, agentContext } = developerInstructionParts(
-      agent,
-      sharedRoot,
-      memories,
-      this.#store.automationRoot,
-      this.#store.agentDefaults(),
-      options,
-    );
+    const instructionParts = (partOptions: typeof options) =>
+      developerInstructionParts(
+        agent,
+        sharedRoot,
+        memories,
+        this.#store.automationRoot,
+        this.#store.agentDefaults(),
+        partOptions,
+      );
+    const { instructions, agentContext } = instructionParts(options);
     return client.turnContext === true
       ? {
           developerInstructions: instructions,
@@ -2263,6 +2296,12 @@ export class ThreadLifecycle {
           savedLogins: options.passwordVault,
           ...(options.instructionsFileInTurns ? { instructionsFile: options.instructionsFile } : {}),
           ...(options.agentContextInTurns ? { agentContext: agentContext.join("\n") } : {}),
+          ...(options.agentContextUpdates
+            ? {
+                agentContext: instructionParts({ ...options, agentContextInTurns: true }).agentContext.join("\n"),
+                instructionsFile: instructionsFile.found,
+              }
+            : {}),
           ...(options.responseStyle === "natural" && takesTurnStyleReminder(client.provider)
             ? { turnStyleReminder: true }
             : {}),
@@ -2387,6 +2426,7 @@ export class ThreadLifecycle {
         workspace.runtimeWorkspaceRoots,
       )),
     };
+    Object.assign(params, yield* this.#codexSessionContext(client, externalThreadId, params));
     return { mcpServers: configs, params };
   }).bind(this);
 
@@ -2991,6 +3031,24 @@ function instructionsFixedAtStart(client: AgentClient): boolean {
 function instructionsFingerprint({ found }: InstructionsFileInPrompt): string {
   return createHash("sha256")
     .update(JSON.stringify(found && [found.fileName, found.text, found.truncated]))
+    .digest("hex");
+}
+
+function instructionsFileEntries({ fileName, found }: InstructionsFileInPrompt): string[][] {
+  return [
+    ...(fileName === "AGENTS.md" ? [] : [["instructions-file", fileName]]),
+    ...(found?.text ? [["instructions", found.text]] : []),
+  ];
+}
+
+function codexReadsFile(file: unknown): boolean {
+  return !isDynamicRecord(file) || file.readByCli === true;
+}
+
+function sessionContextFingerprint({ agentContext, instructionsFile }: DynamicRecord): string {
+  const file = isDynamicRecord(instructionsFile) && !codexReadsFile(instructionsFile) ? instructionsFile.text : null;
+  return createHash("sha256")
+    .update(JSON.stringify([agentContext, file]))
     .digest("hex");
 }
 
