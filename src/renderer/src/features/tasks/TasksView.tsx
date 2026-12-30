@@ -812,6 +812,7 @@ export function TasksView(props: TasksViewProps) {
       return current && !current.id.startsWith("pending:") ? current : null;
     };
     const owner = () => agentOf(task()?.agentId ?? "");
+    const threadProvider = () => task()?.model?.provider ?? (owner() ?? props.agents[0])?.provider;
     const visibleMessages = createMemo(
       () =>
         state.conversations[taskId]?.messages.filter((message) => message.questionPrompt?.resolution !== null) ?? [],
@@ -823,15 +824,8 @@ export function TasksView(props: TasksViewProps) {
     const shownMessages = createMemo(
       () =>
         props.responseStyle === "natural"
-          ? naturalThreadRows(
-              messages(),
-              (owner() ?? props.agents[0])?.provider,
-              streamHeld,
-              showAcpNotes(),
-              false,
-              answerTexts,
-            )
-          : classicThreadRows(messages(), (owner() ?? props.agents[0])?.provider, false, answerTexts),
+          ? naturalThreadRows(messages(), threadProvider(), streamHeld, showAcpNotes(), false, answerTexts)
+          : classicThreadRows(messages(), threadProvider(), false, answerTexts),
       { equals: sameList },
     );
     const questionCard = createThreadQuestionCard({

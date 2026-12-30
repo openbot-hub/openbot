@@ -134,6 +134,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "ההכתבה מתקינה אנגלית ואת השפה שבחרת כברירת מחדל. בחר שפה נוספת כדי להתקין את החבילה הקטנה שלה ({size}) מתוך 65 שפות, או עבור למודל גדול יותר לשפות אחרות.",
   "composer.voice.languageNotice.action": "שפה אחרת",
+  "composer.voice.liveLanguageNotice":
+    "אם הקול החי כתב את המילים שלך בשפה הלא נכונה, יש לבחור את השפה שבה מדברים. השיחה הבאה תצפה לה.",
   "composer.voice.gptLiveNotice":
     "השיחה הקולית הזו משתמשת בקול של המחשב הזה. הקול החי של GPT יכול לדבר איתך בזמן אמת עם ההתחברות שלך ל-ChatGPT. הקול שלך, הבקשות שלך והתשובות של הסוכן נשלחים אז ל-OpenAI.",
   "composer.voice.gptLiveNotice.server":

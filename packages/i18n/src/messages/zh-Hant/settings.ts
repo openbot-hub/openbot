@@ -1068,6 +1068,7 @@ export const messages = {
     "選擇你使用的語言。TinyASR 會安裝英語以及此處每種語言的小體積語音包，並自動識別。",
   "settings.voice.languages.description":
     "最擅長這些語言的模型會作為推薦，顯示在最前面。GPT 即時語音也會按這些語言來聽。",
+  "settings.voice.languages.liveDescription": "GPT 即時語音會按這些語言來聽。",
   "settings.voice.languages.edit": "編輯首選語言",
   "settings.voice.languages.dialogDescription":
     "OpenBot 會推薦最擅長這些語言的語音模型。GPT 即時語音也會按這些語言來聽。",

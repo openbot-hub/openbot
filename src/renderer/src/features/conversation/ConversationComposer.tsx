@@ -236,6 +236,10 @@ export function ConversationComposer() {
     },
     { lazy: true },
   );
+  const languageNoticeText = (kind: "dictation" | "live") =>
+    kind === "live"
+      ? t("composer.voice.liveLanguageNotice")
+      : t("composer.voice.languageNotice", { size: format.fileSize(localVoiceModelBytes("tinyasr")) });
   const connectApp = (appId: string) => props.onOpenMarketplaceApp?.({ appId, connect: true });
   const voicePhase = () => (voiceThreadKey() === undefined ? sharedVoicePhase() : "idle");
   const voiceStatusText = () => {
@@ -992,12 +996,10 @@ export function ConversationComposer() {
             )}
           </ComposerStackCard>
           <ComposerStackCard when={voiceLanguageNotice()}>
-            {() => (
+            {(kind) => (
               <ComposerNotice
                 tone="info"
-                body={t("composer.voice.languageNotice", {
-                  size: format.fileSize(localVoiceModelBytes("tinyasr")),
-                })}
+                body={languageNoticeText(kind())}
                 action={
                   <VoiceLanguageChoice
                     disabled={false}

@@ -610,7 +610,8 @@ conversation settings and GPT live voice.
   file to `api.groq.com`, as the voice server path does (`src/features/voice/model/groq.ts`).
 - Whisper large-v3 turbo uses the files of the desktop (`WHISPER_TURBO_MODEL_FILES` in
   `@openbot/contracts/speech-models`) through sherpa-onnx (`loadWhisperRecognizer` in `modules/speech`).
-  Each decode allows 15 tokens per second, as on the desktop, so noise does not make it repeat words.
+  Each decode allows 15 tokens per second, as on the desktop. Noise can still make it repeat one phrase, so
+  the app removes the extra copies (`repeat-loop.ts`), also for Lomasub-open, Groq and the voice server.
   It needs 6 GB of memory or more.
 - Whisper large-v3 turbo, Qwen3-ASR and TinyASR use the Dictation language (`recognition-language.ts`,
   `setRecognizerLanguage` in `modules/speech`). Automatic, or a language that the model does not know,

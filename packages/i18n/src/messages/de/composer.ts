@@ -146,6 +146,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "Die Diktierfunktion installiert standardmäßig Englisch und Ihre gewählte Sprache. Wählen Sie eine weitere Sprache, um ihr kleines Paket ({size}) aus 65 Sprachen zu installieren, oder wechseln Sie für andere Sprachen zu einem größeren Modell.",
   "composer.voice.languageNotice.action": "Ich spreche eine andere Sprache",
+  "composer.voice.liveLanguageNotice":
+    "Wenn die Live-Sprache deine Worte in der falschen Sprache geschrieben hat, wähle die Sprache, die du sprichst. Dein nächster Anruf rechnet dann damit.",
   "composer.voice.gptLiveNotice":
     "Dieses Sprachgespräch nutzt die Stimme dieses Computers. GPT-Live-Sprache kann mit deiner ChatGPT-Anmeldung in Echtzeit mit dir sprechen. Deine Stimme, deine Anfragen und die Antworten des Agenten gehen dann an OpenAI.",
   "composer.voice.gptLiveNotice.server":

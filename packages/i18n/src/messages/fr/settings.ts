@@ -1177,6 +1177,7 @@ export const messages = {
     "Choisissez les langues que vous parlez. TinyASR installe l’anglais et un petit pack pour chaque langue ici, et les détecte automatiquement.",
   "settings.voice.languages.description":
     "Les modèles qui connaissent bien ces langues s’affichent en premier, comme suggestions. La voix en direct GPT s’attend aussi à entendre ces langues.",
+  "settings.voice.languages.liveDescription": "La voix en direct GPT s’attend à entendre ces langues.",
   "settings.voice.languages.edit": "Modifier les langues préférées",
   "settings.voice.languages.dialogDescription":
     "OpenBot suggère les modèles vocaux qui connaissent le mieux ces langues. La voix en direct GPT s’attend aussi à entendre ces langues.",

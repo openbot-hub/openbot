@@ -1179,6 +1179,7 @@ export const messages = {
     "Pilih bahasa yang Anda gunakan. TinyASR memasang bahasa Inggris dan paket kecil untuk setiap bahasa di sini, lalu mendeteksinya secara otomatis.",
   "settings.voice.languages.description":
     "Model yang menguasai bahasa ini berada di urutan teratas sebagai saran. Suara langsung GPT juga memperkirakan Anda berbicara dalam bahasa ini.",
+  "settings.voice.languages.liveDescription": "Suara langsung GPT memperkirakan Anda berbicara dalam bahasa ini.",
   "settings.voice.languages.edit": "Edit bahasa pilihan",
   "settings.voice.languages.dialogDescription":
     "OpenBot menyarankan model suara yang paling menguasai bahasa ini. Suara langsung GPT juga memperkirakan Anda berbicara dalam bahasa ini.",

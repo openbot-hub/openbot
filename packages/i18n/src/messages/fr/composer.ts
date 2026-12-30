@@ -146,6 +146,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "La dictée installe l’anglais et votre langue choisie par défaut. Sélectionnez une autre langue pour installer son petit pack ({size}) parmi 65 langues, ou passez à un modèle plus grand pour les autres langues.",
   "composer.voice.languageNotice.action": "Je parle une autre langue",
+  "composer.voice.liveLanguageNotice":
+    "Si la voix en direct a écrit vos mots dans la mauvaise langue, choisissez la langue que vous parlez. Votre prochain appel s’y attendra.",
   "composer.voice.gptLiveNotice":
     "Cette conversation vocale utilise la voix de cet ordinateur. La voix en direct GPT peut vous parler en temps réel avec votre connexion ChatGPT. Votre voix, vos demandes et les réponses de l’agent sont alors envoyées à OpenAI.",
   "composer.voice.gptLiveNotice.server":

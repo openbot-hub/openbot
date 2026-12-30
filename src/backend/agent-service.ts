@@ -3763,6 +3763,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         taskOpen: (taskId) => this.#tasks.threadId(taskId) !== null,
         deliveryThreadId: (deliveryId) => this.#deliveryThreadId(deliveryId),
         dropClosedTeammateQuestion: (deliveryId) => this.#teammateQuestions.dropIfClosed(deliveryId),
+        forgetRequeuedProviderExit: (deliveryId) => this.#boot.forgetRequeuedProviderExit(deliveryId),
         taskBackgroundLost: (taskId) =>
           Effect.runFork(
             this.#tasks.releaseAfterLostWork(taskId).pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
@@ -12188,7 +12189,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   steerQueuedMessage(input: SteerQueuedMessageInput): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#queue.steer(input).pipe(toLifecycleFailed("steerQueuedMessage"));
+    return this.#steerIntoTurn(input).pipe(toLifecycleFailed("steerQueuedMessage"));
+  }
+
+  #steerIntoTurn(input: SteerQueuedMessageInput, busyModeSteer = false) {
+    return this.#queue.steer(input, busyModeSteer).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          const threadId = this.#deliveryThreadId(input.deliveryId) ?? this.#store.get(input.agentId)?.threadId;
+          if (threadId && this.#mailbox.getDelivery(input.deliveryId)?.delivery.sender.kind === "user")
+            this.#attention.releaseTakeoversForUserMessage(input.agentId, threadId, input.expectedTurnId);
+        }),
+      ),
+    );
   }
 
   #meetCommandError() {
@@ -12873,7 +12886,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     turnId: string,
     explain: boolean,
   ): Effect.fn.Return<AgentMessageSteer> {
-    return yield* this.#queue.steer({ agentId: agent.id, deliveryId, expectedTurnId: turnId }, true).pipe(
+    return yield* this.#steerIntoTurn({ agentId: agent.id, deliveryId, expectedTurnId: turnId }, true).pipe(
       Effect.as("steered" as const),
       Effect.catch((failure) =>
         Effect.gen({ self: this }, function* () {

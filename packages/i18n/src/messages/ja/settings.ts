@@ -1123,6 +1123,7 @@ export const messages = {
     "話す言語を選択してください。TinyASRは英語とここで選んだ各言語の軽量パックをインストールし、自動で判別します。",
   "settings.voice.languages.description":
     "これらの言語に強いモデルが、先頭に「おすすめ」として表示されます。GPT ライブ音声も、これらの言語で話されるものとして聞き取ります。",
+  "settings.voice.languages.liveDescription": "GPT ライブ音声は、これらの言語で話されるものとして聞き取ります。",
   "settings.voice.languages.edit": "優先する言語を編集",
   "settings.voice.languages.dialogDescription":
     "OpenBot は、これらの言語に最も強い音声モデルを提案します。GPT ライブ音声も、これらの言語で話されるものとして聞き取ります。",

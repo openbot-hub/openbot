@@ -363,6 +363,10 @@ export const messages = {
     "Głośnik się nie uruchomił. Zamknij inne aplikacje, które odtwarzają lub zmieniają dźwięk tego telefonu, a potem spróbuj ponownie. Jeśli to nie pomoże, uruchom telefon ponownie.",
   "mobile.chat.liveVoice.voiceNotReady": "Wybierz głos odpowiedzi w Ustawienia > Głos.",
   "mobile.chat.liveVoice.voiceMissingTitle": "Głos odpowiedzi nie jest gotowy",
+  "mobile.chat.liveVoice.languageTitle": "Zły język?",
+  "mobile.chat.liveVoice.languageBody":
+    "Jeśli głos na żywo zapisał Twoje słowa w złym języku, wybierz język, w którym mówisz. Następna rozmowa będzie się go spodziewać.",
+  "mobile.chat.liveVoice.languageAction": "Wybierz język",
   "mobile.chat.liveVoice.voiceModelMissing": "Aby rozpocząć rozmowę głosową, pobierz model głosu w Ustawienia > Głos.",
   "mobile.chat.liveVoice.languageUnsupported":
     "Supertonic 3 nie czyta tego języka. Wybierz inny głos odpowiedzi w Ustawienia > Głos.",

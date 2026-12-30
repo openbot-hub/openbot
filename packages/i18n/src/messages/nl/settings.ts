@@ -1144,6 +1144,7 @@ export const messages = {
     "Kies de talen die je spreekt. TinyASR installeert Engels en een klein pakket voor elke taal hier en herkent ze automatisch.",
   "settings.voice.languages.description":
     "Modellen die deze talen goed kennen, staan bovenaan, als voorgesteld. GPT live spraak verwacht ook deze talen.",
+  "settings.voice.languages.liveDescription": "GPT live spraak verwacht deze talen.",
   "settings.voice.languages.edit": "Voorkeurstalen bewerken",
   "settings.voice.languages.dialogDescription":
     "OpenBot stelt de spraakmodellen voor die deze talen het best kennen. GPT live spraak verwacht ook deze talen.",

@@ -283,6 +283,10 @@ export const messages = {
     "Hoparlör başlamadı. Bu telefonda ses çalan veya sesi değiştiren diğer uygulamaları kapatıp tekrar deneyin. İşe yaramazsa telefonu yeniden başlatın.",
   "mobile.chat.liveVoice.voiceNotReady": "Ayarlar > Ses bölümünden bir yanıt sesi seç.",
   "mobile.chat.liveVoice.voiceMissingTitle": "Yanıt sesi hazır değil",
+  "mobile.chat.liveVoice.languageTitle": "Yanlış dil mi?",
+  "mobile.chat.liveVoice.languageBody":
+    "Canlı ses sözlerinizi yanlış dilde yazdıysa konuştuğunuz dili seçin. Sonraki aramanız bu dili bekler.",
+  "mobile.chat.liveVoice.languageAction": "Dil seç",
   "mobile.chat.liveVoice.voiceModelMissing":
     "Sesli konuşma başlatmak için Ayarlar > Ses bölümünden ses modelini indirin.",
   "mobile.chat.liveVoice.languageUnsupported":

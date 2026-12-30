@@ -282,6 +282,10 @@ export const messages = {
     "스피커가 시작되지 않았어요. 이 휴대폰에서 소리를 재생하거나 바꾸는 다른 앱을 닫은 뒤 다시 시도해 주세요. 그래도 안 되면 휴대폰을 다시 시작하세요.",
   "mobile.chat.liveVoice.voiceNotReady": "설정 > 음성에서 답변 목소리를 선택하세요.",
   "mobile.chat.liveVoice.voiceMissingTitle": "답변 목소리가 준비되지 않았습니다",
+  "mobile.chat.liveVoice.languageTitle": "언어가 잘못됐나요?",
+  "mobile.chat.liveVoice.languageBody":
+    "라이브 음성이 말을 다른 언어로 적었다면 사용하는 언어를 선택해 주세요. 다음 통화부터 그 언어를 예상하고 들어요.",
+  "mobile.chat.liveVoice.languageAction": "언어 선택",
   "mobile.chat.liveVoice.voiceModelMissing": "음성 대화를 시작하려면 설정 > 음성에서 음성 모델을 다운로드하세요.",
   "mobile.chat.liveVoice.languageUnsupported":
     "Supertonic 3는 이 언어를 읽을 수 없어요. 설정 > 음성에서 다른 답변 목소리를 선택하세요.",

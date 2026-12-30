@@ -15,6 +15,7 @@ import { MicrophoneStartTimeout, withMicrophoneStartLimit } from "@/features/voi
 import { returnPhoneAudioSoon } from "@/features/voice/model/phone-audio";
 import { setRecognizerLanguage } from "@/features/voice/model/recognition-language";
 import { type LocalRecognition, loadLocalRecognizer } from "@/features/voice/model/recognition-models";
+import { withoutRepeatLoop } from "@/features/voice/model/repeat-loop";
 import { type ScribeFailure, ScribeRealtimeSession } from "@/features/voice/model/scribe-realtime";
 import { speechNative } from "@/features/voice/model/speech-native";
 import { transcribeWithVoiceServer, useVoiceServer, VoiceServerError } from "@/features/voice/model/voice-server";
@@ -47,6 +48,7 @@ import type { VoiceDictation } from "./use-voice-dictation";
 export type ModelRecognition = LocalRecognition | "elevenlabs" | "voice-server" | "groq" | "speech";
 
 const LOCAL_MODEL_THREADS = 4;
+const WHISPER_ENGINES: readonly ModelRecognition[] = ["whisper-turbo", "lomasub-open"];
 const STOP_TIMEOUT_MS = {
   tinyasr: 8_000,
   parakeet: 8_000,
@@ -212,7 +214,10 @@ function captureMode(engine: ModelRecognition): "transcribe" | "stream" | "speec
   return engine === "elevenlabs" || engine === "voice-server" || engine === "groq" ? "stream" : "transcribe";
 }
 
-const transcriber = (engine: ModelRecognition) => (engine === "groq" ? transcribeWithGroq : transcribeWithVoiceServer);
+async function transcribeSpeech(engine: ModelRecognition, pcm: Uint8Array, signal: AbortSignal): Promise<string> {
+  const transcribe = engine === "groq" ? transcribeWithGroq : transcribeWithVoiceServer;
+  return withoutRepeatLoop(await transcribe(pcm, voiceServerLanguage(), signal));
+}
 
 let owner: symbol | null = null;
 
@@ -321,7 +326,7 @@ export function useModelDictation({
       onText: (text: string) => void,
       early: Promise<string> | null = null,
     ) => {
-      const transcribe = () => transcriber(current.engine)(audio, voiceServerLanguage(), current.abort.signal);
+      const transcribe = () => transcribeSpeech(current.engine, audio, current.abort.signal);
       void (early ? early.catch(transcribe) : transcribe()).then(
         (text) => {
           if (session.current === current) onText(text);
@@ -344,7 +349,7 @@ export function useModelDictation({
       const pcm = concatBytes(current.recording);
       if (pcm.byteLength === 0) return;
       current.earlyCount += 1;
-      const text = transcriber(current.engine)(pcm, voiceServerLanguage(), current.abort.signal);
+      const text = transcribeSpeech(current.engine, pcm, current.abort.signal);
       const early = { spokeAt, text };
       current.early = early;
       text.then(
@@ -391,7 +396,9 @@ export function useModelDictation({
           current.engine === "groq"
         )
           return;
-        current.transcript = applyDictationResult(current.transcript, { isFinal: final, text });
+        const heard = WHISPER_ENGINES.includes(current.engine) ? withoutRepeatLoop(text) : text;
+        if (heard !== text && !final) return;
+        current.transcript = applyDictationResult(current.transcript, { isFinal: final, text: heard });
         showText(current, spokenText(current.transcript), current.engine === "speech" ? settled : settled === true);
       }),
       module.addListener("onCaptureEnd", ({ error }) => {

@@ -142,6 +142,8 @@ export const messages = {
   "composer.voice.languageNotice":
     "Dyktowanie domyślnie instaluje angielski i wybrany język. Wybierz inny język, aby zainstalować jego małą paczkę ({size}) spośród 65 języków, lub przełącz na większy model dla pozostałych języków.",
   "composer.voice.languageNotice.action": "Mówię w innym języku",
+  "composer.voice.liveLanguageNotice":
+    "Jeśli głos na żywo zapisał Twoje słowa w złym języku, wybierz język, w którym mówisz. Następna rozmowa będzie się go spodziewać.",
   "composer.voice.gptLiveNotice":
     "Ta rozmowa głosowa używa głosu tego komputera. Głos na żywo GPT może rozmawiać z Tobą w czasie rzeczywistym z Twoim logowaniem ChatGPT. Twój głos, Twoje prośby i odpowiedzi agenta trafiają wtedy do OpenAI.",
   "composer.voice.gptLiveNotice.server":

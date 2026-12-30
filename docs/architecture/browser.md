@@ -1371,6 +1371,14 @@ asks the agent to wait for the result. The agent can request takeover again for 
 needs a person.
 A browser HTTP sign-in prompt and a `sign-in-blocked` request go directly to the user.
 
+A message from the user that joins the turn releases the agent while a takeover or secret card waits
+(`releaseTakeoversForUserMessage`). A message that stays in the queue does not, until the user steers it. A message that
+comes before the card shows releases the agent when it shows, so a refusal still reaches the agent. The call returns `waiting` with a note to answer the message first, so the agent
+reads the message at once. The card stays open, also after later messages (`keptAfterMessage`), and its result arrives as the
+user's next message. Only the user, a Stop of that turn or the one-hour limit closes it. A routine run, a channel and a
+connected chat app keep the wait, because they cannot take a late answer from the user's message.
+`scripts/browser-takeover-deadline-e2e.ts` checks this.
+
 `openbot_browser.submit_secret` uses the existing attention/takeover lifecycle with optional public
 secret-request metadata. The attention registry creates a fresh request ID and owns the pending
 response. The secret travels through a dedicated typed IPC endpoint or the optional

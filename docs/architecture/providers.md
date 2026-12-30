@@ -195,6 +195,16 @@ finds that reply by the same separator. A follow-up that is only a silent marker
 the answer. An ended reply that is only a silent marker stays in the steps, with the id `<turn>:narration:<n>:silent`. A blocking
 Stop hook (`Stop hook feedback:`) still makes a normal progress message, because Claude writes the reply again.
 
+Gemini (Antigravity) sends no event when it reads a message that joined the turn, but it sends one `usage_update` for
+each model response. A message that arrives while no tool holds the turn and the last response has not ended is read by
+the response after the one in progress (`#responseInProgress` in `acp-client.ts`). The notes of the response in progress
+get the id `<turn>:before:<messages>:assistant:<n>`, with the same `<messages>` as above, so the Classic style does not
+take them for the reply. The mark ends at the next tool call, or at the first new text or thought after the
+`usage_update`. When the response in progress ended with no tool call, its text is the answer to the earlier request and
+stays a reply of its own. A CLI before 1.5.28 sends no message ids, so OpenBot cannot know where a text ends: its notes get
+no mark, and the Classic style shows the first note. Released clients read the end of the id and show the first note, as before. Other ACP agents
+and Codex do not get this mark.
+
 "Use my Claude Code setup" (`settingSources` in `claude-client.ts`) is off by default, also after an
 upgrade. The user's agents, skills and plugins make each request of each agent larger, and a user
 with many agents pays for that on each turn. Do not turn the default on again.

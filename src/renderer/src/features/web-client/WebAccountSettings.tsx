@@ -11,7 +11,7 @@ import "@openbot/ui/features/settings/notification-rules.css";
 import "@openbot/ui/features/referral/referral.css";
 import type { AppLanguage } from "@openbot/contracts/app-language";
 import type { AvatarColor, CentralAuthUser, ServerSummary } from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
+import { type AppTextKey, LANGUAGE_NAMES } from "@openbot/i18n";
 import {
   Button,
   CreditCard,
@@ -72,16 +72,19 @@ import { MotionSwitches } from "../settings/MotionSwitches";
 import { createProfileActivityStore } from "../settings/profile-activity-store";
 import { renderProfileShareImage } from "../settings/profile-share-image";
 import { SettingsKeyboardTab } from "../settings/SettingsKeyboardTab";
+import { VoiceLanguagesDialog } from "../settings/VoiceLanguagesDialog";
 import type { UsagePort } from "../usage/usage-port";
 import type { WebAccountCalls } from "./web-account";
 import { sendWebAnalyticsChoice, setWebAnalyticsEnabled } from "./web-analytics";
 import { setWebChatBackground, useWebChatBackground } from "./web-chat-background";
 import {
   setWebGeminiLive,
+  setWebLiveLanguages,
   setWebLiveModel,
   setWebLiveVoice,
   useWebGeminiLive,
   useWebLiveVoice,
+  webLiveLanguages,
   webLiveModel,
 } from "./web-live-voice";
 import type { WebNotificationSettings } from "./web-notification-settings";
@@ -148,7 +151,7 @@ export interface WebAccountSettingsProps {
 
 export default function WebAccountSettings(props: WebAccountSettingsProps) {
   const [reportsEnabled, setReportsEnabled] = createSignal(webReportsEnabled());
-  const { t, errorMessage } = useText();
+  const { t, format, errorMessage } = useText();
   const saveChatColor = (color: AvatarColor | null) =>
     void props.calls
       .setChatColor(color)
@@ -171,6 +174,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
   const textStyle = useTextStyle();
   const webLiveVoice = useWebLiveVoice();
   const webGeminiLive = useWebGeminiLive();
+  const [editsLanguages, setEditsLanguages] = createSignal(false);
   const talkKey = useVoiceTalkKey();
   const [soundChoice, setSoundChoice] = createSignal(readActionSoundChoice());
   const readSoundSettings = () => {
@@ -467,6 +471,39 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
                 selectMount={modalElement}
                 onChange={setWebLiveModel}
               />
+              <Show when={webLiveLanguages()}>
+                {(languages) => (
+                  <Item class="settings-modal-row">
+                    <ItemContent>
+                      <ItemTitle>{t("settings.voice.languages.title")}</ItemTitle>
+                      <ItemDescription>{t("settings.voice.languages.liveDescription")}</ItemDescription>
+                    </ItemContent>
+                    <ItemActions>
+                      <span class="voice-languages-value">
+                        {format.list(languages().map((language) => t(LANGUAGE_NAMES[language])))}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        type="button"
+                        aria-label={t("settings.voice.languages.edit")}
+                        disabled={!webLiveVoice()}
+                        onClick={() => setEditsLanguages(true)}
+                      >
+                        {t("common.edit")}
+                      </Button>
+                      <Show when={editsLanguages()}>
+                        <VoiceLanguagesDialog
+                          chosen={languages()}
+                          canBeAutomatic={false}
+                          onChange={setWebLiveLanguages}
+                          onClose={() => setEditsLanguages(false)}
+                        />
+                      </Show>
+                    </ItemActions>
+                  </Item>
+                )}
+              </Show>
               <Show when={props.liveVoiceAccount}>
                 {(choice) => (
                   <LiveVoiceAccountRow choice={choice()} disabled={!webLiveVoice()} selectMount={modalElement} />
