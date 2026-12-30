@@ -134,7 +134,7 @@ export function hasWorkflowSchedule({ subject, fields }: WorkflowChange): boolea
 }
 
 export interface ShownWorkflowField extends WorkflowChangedField {
-  label: string | null;
+  named: boolean;
 }
 
 export function shownWorkflowFields({ subject, name, fields }: WorkflowChange): ShownWorkflowField[] {
@@ -142,13 +142,7 @@ export function shownWorkflowFields({ subject, name, fields }: WorkflowChange): 
     .filter((field) => field.name !== "agentId" || field.before !== undefined || field.after !== name)
     .map((field) => ({
       ...field,
-      label:
-        MAIN_FIELDS.has(field.name) || subject === "title"
-          ? null
-          : field.name
-              .replace(/([a-z])([A-Z])/gu, "$1 $2")
-              .replaceAll("_", " ")
-              .toLowerCase(),
+      named: subject !== "title" && !MAIN_FIELDS.has(field.name),
     }));
 }
 

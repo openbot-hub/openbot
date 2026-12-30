@@ -32,6 +32,60 @@ const OTHER_LABEL = {
   layout: "mobile.chat.approval.workflow.layout",
 } as const satisfies Partial<Record<WorkflowChange["subject"], MobileTextKey>>;
 
+const FIELD_LABEL: Readonly<Record<string, MobileTextKey>> = {
+  trigger: "mobile.workflow.kind.trigger",
+  timezone: "common.workflowField.timezone",
+  repositories: "mobile.workflow.github.repositories",
+  repository: "mobile.workflow.github.repository",
+  event: "mobile.workflow.github.trigger.event",
+  filters: "mobile.workflow.github.trigger.onlyWhen",
+  labels: "mobile.workflow.github.output.labels",
+  labelsFrom: "mobile.workflow.github.output.labels",
+  titleText: "mobile.workflow.github.trigger.titleHas",
+  branch: "mobile.workflow.github.trigger.baseBranch",
+  connectionId: "common.workflowField.account",
+  placeId: "mobile.workflow.discord.channel",
+  channelId: "mobile.workflow.discord.channel",
+  roles: "mobile.workflow.discord.roles",
+  folder: "common.workflowField.folder",
+  files: "common.workflowField.files",
+  answer: "common.workflowField.answer",
+  agentId: "mobile.workflow.step.agent",
+  runIn: "common.workflowField.runIn",
+  provider: "common.workflowField.provider",
+  model: "mobile.workflow.step.model",
+  effort: "mobile.workflow.step.effort",
+  system: "mobile.workflow.step.system",
+  check: "common.workflowField.check",
+  target: "mobile.workflow.step.sendTo",
+  item: "mobile.workflow.github.output.on",
+  action: "mobile.workflow.github.output.action",
+  to: "mobile.agent.record.to",
+  mode: "common.workflowField.mode",
+  person: "mobile.workflow.github.output.person",
+  reason: "mobile.workflow.github.output.reason",
+  title: "mobile.workflow.github.output.title",
+  message: "mobile.workflow.trigger.message",
+  emoji: "mobile.workflow.discord.emoji",
+  fileId: "mobile.workflow.output.file",
+  file: "mobile.workflow.output.file",
+  media: "common.workflowField.type",
+  account: "common.workflowField.account",
+  aspect: "mobile.workflow.media.aspect",
+  width: "common.workflowField.width",
+  height: "common.workflowField.height",
+  background: "common.workflowField.background",
+  duration: "mobile.workflow.media.length",
+  resolution: "mobile.workflow.media.resolution",
+  firstFrame: "common.workflowField.firstFrame",
+  lastFrame: "common.workflowField.lastFrame",
+  voice: "common.workflowField.voice",
+  options: "mobile.workflow.media.settings",
+  batch: "common.workflowField.batch",
+  stepName: "mobile.workflow.editor.name",
+  from: "mobile.agent.record.from",
+};
+
 const CLEAR_SCHEDULES: ReadonlySet<RoutineSchedule["kind"]> = new Set(["daily", "weekdays", "weekly", "once"]);
 
 export function WorkflowChangeRows({ changes }: { changes: readonly ListedWorkflowChange[] }) {
@@ -100,7 +154,8 @@ function WorkflowChangeRow({ change, open }: { change: WorkflowChange; open: boo
 function WorkflowChangeField({ field, open }: { field: ShownWorkflowField; open: boolean }) {
   const text = useText();
   const { t } = text;
-  const label = field.label === null ? "" : `${field.label}: `;
+  const labelKey = FIELD_LABEL[field.name];
+  const label = field.named ? `${labelKey ? t(labelKey) : field.name}: ` : "";
   const lines = open ? undefined : WORKFLOW_CHANGE_LINES;
   const shown = (value: string) =>
     workflowFieldText(field, value, (schedule) =>
