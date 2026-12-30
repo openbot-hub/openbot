@@ -54,33 +54,31 @@ export const startMcpToolFilterRelay = Effect.fn("McpToolFilterRelay.start")(fun
   const ownsPageTool = options?.ownsPageTool === true;
   const resultsAsText = options?.resultsAsText === true;
 
-  const targetHeaders = (requestHeaders: IncomingHttpHeaders) => {
+  const send = (
+    requestHeaders: IncomingHttpHeaders,
+    method: string,
+    body: Buffer<ArrayBuffer> | null,
+    controller: AbortController,
+    idleMs?: number,
+  ) => {
     const headers = new Headers(target.headers.map(({ name, value }): [string, string] => [name, value]));
     copyMcpRequestHeaders(headers, requestHeaders);
-    return headers;
+    return sendToMcpServer(target.url, headers, method, body, controller, idleMs, ownsPageTool);
   };
   const refreshing = new AbortController();
   const session = options?.remembers
     ? new RememberedMcpSession({
         ...options.remembers,
-        failed: (error) => {
-          if (!refreshing.signal.aborted) options.remembers?.failed(error);
-        },
+        failed: (error) => refreshing.signal.aborted || options.remembers?.failed(error),
         shape: (message) => withBoundedTools(accepts ? withAcceptedTools(message, accepts) : message),
         forward: (requestHeaders, body, id) => {
           const controller = new AbortController();
           const signal = AbortSignal.any([refreshing.signal, AbortSignal.timeout(MCP_STDIO_PROBE_TIMEOUT_MS)]);
           signal.addEventListener("abort", () => controller.abort(signal.reason), { once: true });
           return runCauseEffect(
-            sendToMcpServer(
-              target.url,
-              targetHeaders(requestHeaders),
-              "POST",
-              Buffer.from(body),
-              controller,
-              undefined,
-              ownsPageTool,
-            ).pipe(Effect.flatMap((upstream) => mcpCall(() => forwardedAnswer(upstream, id)))),
+            send(requestHeaders, "POST", Buffer.from(body), controller).pipe(
+              Effect.flatMap((upstream) => mcpCall(() => forwardedAnswer(upstream, id))),
+            ),
           );
         },
       })
@@ -104,16 +102,14 @@ export const startMcpToolFilterRelay = Effect.fn("McpToolFilterRelay.start")(fun
       response.end(JSON.stringify({ jsonrpc: "2.0", id: pageRead.id, result: pages.read(pageRead.cursor, scope) }));
       return;
     }
-    if (session && (yield* mcpCall(() => session.take(method, request.headers, body, asked, response)))) return;
-    const headers = targetHeaders(session?.headers(request.headers) ?? request.headers);
-    const upstream = yield* sendToMcpServer(
-      target.url,
-      headers,
+    if (session && (yield* mcpCall(() => session.take(request, body, asked, response)))) return;
+    const idleMs = ownsPageTool || !session ? undefined : SIGNED_IN_IDLE_MS;
+    const upstream = yield* send(
+      session?.headers(request.headers) ?? request.headers,
       method,
       body,
       controller,
-      ownsPageTool || !session ? undefined : SIGNED_IN_IDLE_MS,
-      ownsPageTool,
+      idleMs,
     );
     if (!response.headersSent) response.writeHead(upstream.status, forwardedHeaders(upstream));
     else if (!upstream.ok) return yield* mcpCall(async () => upstream.body?.cancel());

@@ -366,6 +366,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
     const started = await ask(entry, "initialize", standby.initialize.params);
     if (!started || entry.standby !== standby) return false;
     if (isJSONRPCErrorResponse(started) || started.result.protocolVersion !== standby.started?.protocolVersion) {
+      left ||= !isJSONRPCErrorResponse(started);
       if (server) await stopServer(server);
       return false;
     }

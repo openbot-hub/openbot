@@ -1393,6 +1393,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #historyOptions: ClaudeHistoryOptions;
   readonly #turnDrops = new Map<string, ClaudeTurnDrop>();
   readonly #mcpServersLeftDown = new Set<string>();
+  readonly #connecting = new Set<string>();
   readonly #agentEnvironment: ClaudeEnvironmentSource | undefined;
   readonly #fallbackApiKey: (() => string | null) | undefined;
   readonly #savedApiKey: (() => string | undefined) | undefined;
@@ -3086,8 +3087,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         ([name, server]) => server.type === "stdio" && !server.cwd && name !== COMPUTER_USE_MCP_SERVER_NAME,
       );
     const signedInServers = new Set(
-      usable?.flatMap((server) => (server.proxied && server.signInEnded?.() !== true ? [server.config.name] : [])) ??
-        [],
+      usable?.filter((server) => server.proxied && server.signInEnded?.() !== true).map(({ config }) => config.name),
     );
     const refusedTools = usable ? yield* this.#mcpToolCheck.httpToolFilters(usable) : [];
     const hasMcpServerRules =
@@ -3177,11 +3177,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           : null
         : null;
     const mcpRelays: ClaudeMcpRelay[] = [];
-    const lostServer = (name: string, error: string) => this.#emitMcpStartFailures([{ name, error }], [name]);
-    const remembers = (name: string, server: ClaudeHttpMcpServer) =>
+    const lostServer = (name: string, error: string) => {
+      if (!this.#connecting.has(threadId)) this.#emitMcpStartFailures([{ name, error }], [name]);
+    };
+    const remembers = (name: string, url: string, headers: Record<string, string>) =>
       boundedHttpServers.has(name) || signedInServers.has(name)
         ? {
-            key: rememberedServerKey(server.url, server.headers, [this.#cli.version, config.agentId]),
+            key: rememberedServerKey(url, headers, [this.#cli.version, config.agentId]),
             failed: (error: string) => lostServer(name, error),
           }
         : undefined;
@@ -3513,6 +3515,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this: ClaudeAgentClient,
     threadId: string,
   ) {
+    this.#connecting.add(threadId);
     const connect = Effect.gen({ self: this }, function* () {
       yield* this.#wakeForTurn(threadId);
       const starting = this.#threads.get(threadId)?.starting;
@@ -3521,7 +3524,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       if (runtime?.mcpRecovery && !runtime.activeTurn)
         yield* this.#settleMcpStartup(runtime, runtime.mcpRecovery.servers);
     });
-    yield* this.#threads.keepOpen(threadId, () => Effect.interruptible(connect)).pipe(Effect.ignore);
+    yield* this.#threads
+      .keepOpen(threadId, () => Effect.interruptible(connect))
+      .pipe(Effect.ignore, Effect.ensuring(Effect.sync(() => this.#connecting.delete(threadId))));
   });
 
   readonly #settleMcpStartup = Effect.fnUntraced(function* (
@@ -3535,7 +3540,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const deadline = startedAt + CLAUDE_MCP_START_WAIT_MS;
     const tried = new Set<string>();
     const withheld = new Set<string>();
-    const answered = new Set<string>();
+    const answers = new Map<string, "waits" | "works" | "lost">();
     let delay = CLAUDE_MCP_FIRST_RECONNECT_DELAY_MS;
     let nextReconnectAt = 0;
     while (this.#threads.get(runtime.id) === runtime) {
@@ -3545,20 +3550,18 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       );
       if (read === null || (Option.isSome(read) && !Array.isArray(read.value))) return;
       const startup = Option.isSome(read) ? claudeMcpStartup(read.value, names) : null;
-      const connected = startup?.connected ?? [];
-      const lost: string[] = [];
-      for (const relay of runtime.mcpRecovery?.relays ?? []) {
-        if (answered.has(relay.name) || !connected.includes(relay.name)) continue;
-        answered.add(relay.name);
-        const works = yield* providerCall(() => relay.connected?.() ?? Promise.resolve(true)).pipe(
-          Effect.timeout(Math.max(0, deadline - Date.now())),
-          Effect.orElseSucceed(() => false),
-        );
-        if (!works) lost.push(relay.name);
+      const reported = startup?.connected ?? [];
+      for (const { name, connected } of runtime.mcpRecovery?.relays ?? []) {
+        if (!connected || answers.has(name) || !reported.includes(name)) continue;
+        answers.set(name, "waits");
+        void connected().then((works) => answers.set(name, works ? "works" : "lost"));
       }
+      yield* Effect.sleep(0);
+      const answering = (answer: string) => reported.filter((name) => (answers.get(name) ?? "works") === answer);
+      const connected = answering("works");
       for (const name of connected) this.#mcpServersLeftDown.delete(name);
-      const pending = startup?.pending ?? [];
-      const failed = [...(startup?.failed ?? []), ...lost].filter(
+      const pending = [...(startup?.pending ?? []), ...answering("waits")];
+      const failed = [...(startup?.failed ?? []), ...answering("lost")].filter(
         (name) => !withheld.has(name) && runtime.mcpRecovery?.remote.get(name)?.signInEnded?.() !== true,
       );
       const waits =
@@ -3582,6 +3585,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       }
       if (failed.length > 0 && Date.now() >= nextReconnectAt) {
         for (const name of failed) tried.add(name);
+        for (const name of failed) answers.set(name, "works");
         yield* Effect.forEach(
           failed,
           (name) =>
@@ -6547,7 +6551,7 @@ const filterClaudeMcpTools = Effect.fn("ClaudeAgentClient.filterMcpTools")(funct
   filters: readonly McpToolFilter[],
   boundedHttpServers: ReadonlySet<string>,
   relays: ClaudeMcpRelay[],
-  remembers: (name: string, server: ClaudeHttpMcpServer) => McpHttpRelayOptions["remembers"],
+  remembers: (name: string, url: string, headers: Record<string, string>) => McpHttpRelayOptions["remembers"],
 ) {
   const filtered = { ...servers };
   const filterByServer = new Map(filters.map((filter) => [filter.server, filter.accepts]));
@@ -6555,7 +6559,7 @@ const filterClaudeMcpTools = Effect.fn("ClaudeAgentClient.filterMcpTools")(funct
     if (server.type !== "http") continue;
     const accepts = filterByServer.get(name);
     const ownsPageTool = boundedHttpServers.has(name);
-    const remembered = remembers(name, server);
+    const remembered = remembers(name, server.url, server.headers);
     if (!accepts && !ownsPageTool && !remembered) continue;
     const headers = Object.entries(server.headers).map(([header, value]) => ({ name: header, value }));
     const relay = yield* startMcpToolFilterRelay({ type: "http", name, url: server.url, headers }, accepts, {
@@ -6587,8 +6591,6 @@ const filterClaudeMcpTools = Effect.fn("ClaudeAgentClient.filterMcpTools")(funct
 });
 
 type ClaudeMcpRelay = Pick<StdioMcpRelay, "close" | "connected"> & { name: string };
-
-type ClaudeHttpMcpServer = Extract<ClaudeMcpServer, { type: "http" }>;
 
 function closeClaudeMcpRelays(relays: ClaudeMcpRelay[]): Effect.Effect<void> {
   return Effect.suspend(() =>

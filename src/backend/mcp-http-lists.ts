@@ -1,16 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { IncomingHttpHeaders, ServerResponse } from "node:http";
+import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "node:http";
 import { ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { LEARNED_SERVERS_MAX, listChangeOf, withListChanges } from "./mcp-stdio-lists";
 
 type Answer = { result: DynamicRecord } | { error: DynamicRecord };
 
-interface RequestMessage {
-  id: string | number | undefined;
-  method: string;
-  cursor: unknown;
-}
+type RequestMessage = NonNullable<ReturnType<typeof requestMessage>>;
 
 interface RememberedMcpSessionOptions {
   key: string;
@@ -35,7 +31,7 @@ export function forgetRememberedServers(): void {
   rememberedServers.clear();
 }
 
-export function requestMessage(body: Buffer | null): RequestMessage | null {
+export function requestMessage(body: Buffer | null) {
   try {
     const parsed = body && JSON.parse(body.toString("utf8"));
     if (!isDynamicRecord(parsed) || !isString(parsed.method)) return null;
@@ -116,8 +112,7 @@ export class RememberedMcpSession {
   }
 
   async take(
-    method: string,
-    headers: IncomingHttpHeaders,
+    { method, headers }: IncomingMessage,
     body: Buffer | null,
     request: RequestMessage | null,
     response: ServerResponse,
@@ -165,7 +160,7 @@ export class RememberedMcpSession {
       if (this.#state !== "remembered") return;
       try {
         const { status, sessionId, message } = await this.#options.forward(this.headers(headers), body, request.id);
-        if (given === null) return;
+        if (given === null || this.#state !== "remembered") return;
         const answer = answerOf(message);
         if (request.method === "initialize") this.#serverId = sessionId;
         if (message) this.observe(request, message);
@@ -176,11 +171,12 @@ export class RememberedMcpSession {
           const [now, before] = [answer, given].map((value) => value && "result" in value && value.result);
           if (now && before && now.protocolVersion !== before.protocolVersion) this.#end(null);
         } else if (this.#stream?.writable && answer && JSON.stringify(answer) !== JSON.stringify(given)) {
-          const change = { jsonrpc: "2.0", method: listChangeOf(request.method) };
-          this.#stream.write(`event: message\ndata: ${JSON.stringify(change)}\n\n`);
+          const method = listChangeOf(request.method);
+          if (method) this.#stream.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", method })}\n\n`);
         }
       } catch (error) {
-        this.#end(error instanceof Error ? error.message : String(error));
+        if (this.#state === "remembered" && isRequired(request.method))
+          this.#end(error instanceof Error ? error.message : String(error));
       }
     });
   }
