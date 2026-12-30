@@ -47,8 +47,12 @@ const REPLY_VOICE_FAILURE_TEXT = {
 } as const satisfies Record<ReplyVoiceFailure, MobileTextKey>;
 
 export function replyVoiceFailureText(failure: ReplyVoiceFailure, reason: string | null): string {
-  const { t } = currentText();
-  return reason ? t("mobile.settings.voice.elevenLabs.refused", { reason }) : t(REPLY_VOICE_FAILURE_TEXT[failure]);
+  const { t, errorMessage } = currentText();
+  const text = t(REPLY_VOICE_FAILURE_TEXT[failure]);
+  if (!reason) return text;
+  if (failure !== "voice-server") return t("mobile.settings.voice.elevenLabs.refused", { reason });
+  const cause = errorMessage(reason, text);
+  return cause === text ? text : `${cause}\n${text}`;
 }
 
 export type ReplyVoiceChoice =
@@ -348,7 +352,8 @@ export function streamReply(
     } catch (error) {
       if (ended) return;
       if (error instanceof ElevenLabsError) end(elevenLabsFailure(error.code), error.reason);
-      else end(error instanceof VoiceServerError ? "voice-server" : "speech");
+      else if (error instanceof VoiceServerError) end("voice-server", error.message);
+      else end("speech");
     }
   }
 

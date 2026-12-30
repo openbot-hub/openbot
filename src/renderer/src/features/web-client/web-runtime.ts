@@ -141,6 +141,11 @@ import type { AcceptedOwnerTransfer, OwnerTransfer } from "@openbot/contracts/ow
 import type { RemoteSessionTicket } from "@openbot/contracts/remote-control-plane";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { isStudioAppResult, type StudioAppInput, type StudioAppResult } from "@openbot/contracts/studio-apps";
+import {
+  isStudioExploreHostResult,
+  type StudioExploreHostInput,
+  type StudioExploreHostResult,
+} from "@openbot/contracts/studio-explore";
 import { TEAM_API_ROUTES, WORKSPACE_FILE_EXACT_PATH_QUERY } from "@openbot/contracts/team-api-routes";
 import {
   AGENT_ACTIVE_QUEUES_ROUTES,
@@ -327,6 +332,7 @@ import {
   SPREADSHEET_CELLS_ROUTES,
 } from "@openbot/contracts/team-protocol/spreadsheet-cells-v1";
 import { STUDIO_APPS_CAPABILITY, STUDIO_APPS_ROUTE } from "@openbot/contracts/team-protocol/studio-apps-v1";
+import { STUDIO_EXPLORE_CAPABILITY, STUDIO_EXPLORE_ROUTE } from "@openbot/contracts/team-protocol/studio-explore-v1";
 import { STUDIO_HISTORY_CAPABILITY, STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { STUDIO_SHARE_CAPABILITY, STUDIO_SHARE_ROUTE } from "@openbot/contracts/team-protocol/studio-share-v1";
 import {
@@ -607,6 +613,7 @@ export interface WebWorkspaceRuntime {
   workspaceFile(agentId: string, path: string, options?: { exactPath?: boolean }): Promise<WebFile>;
   studioHistory(input: StudioHistoryInput): Promise<StudioHistoryResult>;
   studioShare(input: StudioShareInput): Promise<StudioShareResult>;
+  studioExplore(input: StudioExploreHostInput): Promise<StudioExploreHostResult>;
   studioApp(input: StudioAppInput): Promise<StudioAppResult>;
   workspaceDirectory(agentId: string, path: string): Promise<WorkspaceDirectory>;
   findWorkspacePath(agentId: string, path: string): Promise<FoundWorkspacePath>;
@@ -2277,6 +2284,13 @@ export function createWebWorkspaceRuntime(
       if (!capabilities.includes(STUDIO_SHARE_CAPABILITY)) return { kind: "unavailable" };
       const value = await request("POST", STUDIO_SHARE_ROUTE, { ...input });
       if (!isStudioShareResult(value)) throw new Error(currentText().t("error.team.requestFailed"));
+      return value;
+    },
+    async studioExplore(input) {
+      if (!capabilities.includes(STUDIO_EXPLORE_CAPABILITY)) return { kind: "unavailable" };
+      const waits = input.kind === "publish" ? WEB_FILE_DOWNLOAD : undefined;
+      const value = await request("POST", STUDIO_EXPLORE_ROUTE, { ...input }, undefined, waits);
+      if (!isStudioExploreHostResult(value)) throw new Error(currentText().t("error.team.requestFailed"));
       return value;
     },
     async studioApp(input) {

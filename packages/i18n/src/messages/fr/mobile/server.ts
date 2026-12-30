@@ -1839,7 +1839,7 @@ export const messages = {
   "mobile.server.settings.siteCount": { one: "{count} sur {limit}", other: "{count} sur {limit}" },
   "mobile.server.sites.usage": { one: "{used} sur {count} site", other: "{used} sur {count} sites" },
   "mobile.server.sites.expiryNote":
-    "Les sites expirent 30 jours après leur publication. Demandez à un agent de publier ou de mettre à jour un site.",
+    "Les sites restent en ligne jusqu’à ce que vous les supprimiez. Demandez à un agent de publier ou de mettre à jour un site.",
   "mobile.server.sites.empty": "Ce serveur n’a pas encore de site hébergé. Demandez à un agent d’en publier un.",
   "mobile.server.sites.loading": "Chargement des sites…",
   "mobile.server.sites.loadFailed": "Impossible de charger les sites hébergés.",

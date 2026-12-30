@@ -193,7 +193,7 @@ export const messages = {
   "conversation.voice.talkMode.push": "Naciśnij i mów",
   "conversation.voice.holdToTalk": "Przytrzymaj i mów",
   "conversation.voice.downloading": "Przygotowanie {progress}%",
-  "conversation.voice.liveCodexMissing.title": "Nie można uruchomić głosu na żywo Codex",
+  "conversation.voice.liveCodexMissing.title": "Nie można uruchomić głosu na żywo GPT",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT nie jest pobrany na komputerze, na którym działa ten agent. Ta rozmowa używa głosu OpenBot.",
   "conversation.voice.spaceKey": "Spacja",

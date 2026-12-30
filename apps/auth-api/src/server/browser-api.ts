@@ -15,6 +15,7 @@ import {
   parseCreditTransferRequest,
 } from "@openbot/contracts/credits";
 import { parseHostedServerLifecycleInput } from "@openbot/contracts/hosted-servers";
+import { isIdentifier } from "@openbot/contracts/ipc-bounded-values";
 import {
   LICENSE_UNAVAILABLE_STATE,
   parseLicenseCheckoutRequest,
@@ -62,6 +63,7 @@ import { NO_PAYMENT_DUE } from "./payment-reminders";
 import { type Referrals, referralPageQuery, referralState } from "./referrals";
 import { type RemoteControlPlane, RemoteControlPlaneError } from "./remote-control-plane";
 import { startSessionWithTicket } from "./session-start-ticket";
+import { StudioExploreError, type StudioExploreService } from "./studio-explore";
 import { sendTeamInviteEmail } from "./team-invite-email";
 import type { AuthUser, OwnerTransferEmailDelivery, SessionReads, TeamInviteEmailDelivery } from "./types";
 
@@ -152,6 +154,8 @@ export interface BrowserApiServices {
   accountDeletion: () => AccountDeletion;
   avatarBucket: () => R2Bucket;
   hostedSites: () => Pick<HostedSiteService, "list" | "delete">;
+  studioExplore: () => Pick<StudioExploreService, "recordRemix" | "removeCoverOfDeletedSite">;
+  enforceRemixRateLimit: (userId: string) => Effect.Effect<void, unknown>;
   sourceIp: (request: Request) => string;
   errorResponse: (error: unknown) => Response;
 }
@@ -457,6 +461,8 @@ const handleBrowserOperation = Effect.fn("BrowserApi.handleOperation")(function*
   if (hosting) return hosting;
   const hostedSites = yield* handleHostedSites(request, path, user, services);
   if (hostedSites) return hostedSites;
+  const studioExplore = yield* handleStudioExplore(request, path, user, services);
+  if (studioExplore) return studioExplore;
   const ownerTransfer = yield* handleOwnerTransfer(request, path, user, services);
   if (ownerTransfer) return ownerTransfer;
   const administration = yield* handleAdministration(request, path, user, services);
@@ -763,9 +769,25 @@ const handleHostedSites = Effect.fn("BrowserApi.handleHostedSites")(function* (
   const [, encodedSiteId] = /^v1\/sites\/([^/]+)$/u.exec(path) ?? [];
   if (encodedSiteId === undefined || request.method !== "DELETE") return null;
   const key = requireIdempotencyKey(request);
-  yield* services.hostedSites().delete({ kind: "account", userId: user.id }, decodeURIComponent(encodedSiteId), key);
+  const siteId = decodeURIComponent(encodedSiteId);
+  yield* services.hostedSites().delete({ kind: "account", userId: user.id }, siteId, key);
+  yield* services.studioExplore().removeCoverOfDeletedSite(siteId).pipe(Effect.ignore);
   return json({ deleted: true });
 }, refuseWith(HostedSiteInputError));
+
+const handleStudioExplore = Effect.fn("BrowserApi.handleStudioExplore")(function* (
+  request: Request,
+  path: string,
+  user: AuthUser,
+  services: BrowserApiServices,
+) {
+  const [, encodedAppId] = /^v1\/studio\/explore\/apps\/([^/]+)\/remix$/u.exec(path) ?? [];
+  if (encodedAppId === undefined || request.method !== "POST") return null;
+  yield* services.enforceRemixRateLimit(user.id);
+  const { receiptId } = yield* readJsonObject(request);
+  if (!isIdentifier(receiptId)) return failure(400, "invalid_receipt", "A remix receipt is required.");
+  return json(yield* services.studioExplore().recordRemix(user.id, decodeURIComponent(encodedAppId), receiptId));
+}, refuseWith(StudioExploreError));
 
 const handleOwnerTransfer = Effect.fn("BrowserApi.handleOwnerTransfer")(function* (
   request: Request,

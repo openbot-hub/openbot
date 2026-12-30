@@ -1,7 +1,7 @@
 import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES, essentialMemoryBytes } from "@openbot/contracts/agent-memory-context";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
 import { feedbackSentIssue, feedbackWithdrawnItemType } from "@openbot/contracts/feedback";
-import { IDLE_GAME_ENGINE, type StudioShareResult } from "@openbot/contracts/game-studio";
+import { IDLE_GAME_ENGINE } from "@openbot/contracts/game-studio";
 import {
   GOOGLE_APPS_CALLS_PER_CREDIT,
   GOOGLE_APPS_DEFAULT_LIMIT,
@@ -18,6 +18,7 @@ import type {
   AgentSessionSettings,
   CreateAgentInput,
   HiddenAgentsSnapshot,
+  HostedSiteSummary,
   ListArchivedAgentTasksInput,
   McpSignInApp,
   McpSignInAppState,
@@ -327,6 +328,7 @@ import { readMockTable, STORY_SHARED_TABLES } from "./mock-shared-tables";
 import { applySidebarLayoutAction } from "./mock-sidebar-layout";
 import { createMockSkills, type MockSkillsOptions } from "./mock-skills";
 import { createMockStorage } from "./mock-storage";
+import { createMockStudioExplore, type MockSharedSite } from "./mock-studio-explore";
 import { clone, type Listener, type MockRuntime, matchesQuery } from "./mock-support";
 import { createMockTeam, type MockTeamOptions } from "./mock-team";
 import { createMockVault } from "./mock-vault";
@@ -360,6 +362,9 @@ export interface MockOpenBotOptions
   taskConversations?: Record<string, ConversationSnapshot>;
   taskUnread?: Record<string, number>;
   updateStatus?: UpdateStatus;
+  hostedSites?: HostedSiteSummary[];
+  sharedSiteLimit?: number;
+  sharedSites?: (MockSharedSite & { agentId: string })[];
   memories?: Record<string, AgentMemory[]>;
   assistance?: Record<string, AssistanceSnapshot>;
   followUps?: Record<
@@ -674,10 +679,16 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   let interfaceSizePreference: AppInterfaceSizePreference = { percent: DEFAULT_APP_INTERFACE_SIZE };
   const interfaceSizeListeners = new Set<(preference: AppInterfaceSizePreference) => void>();
   const approvalAutomationListeners = new Set<(preference: ApprovalAutomationPreference) => void>();
-  const sharedGames = new Map<string, StudioShareResult>();
+  const sharedGames = new Map(options.sharedSites?.map(({ agentId, ...site }) => [agentId, site]));
   const savedGames = new Map<string, Record<string, string>>();
   const savedAnswers = new Map<string, StudioAnswer[]>();
   const copyableGames = new Set<string>();
+  const mockExplore = createMockStudioExplore({
+    getAgentName: (agentId) => agents.find((agent) => agent.id === agentId)?.name ?? "Studio App",
+    sites: sharedGames,
+    siteLimit: options.sharedSiteLimit ?? 5,
+    usedSites: () => countActiveSites(),
+  });
   let dynamicIslandPreference: DynamicIslandPreference = { ...DEFAULT_DYNAMIC_ISLAND_PREFERENCE };
   let dynamicIslandPresentation: DynamicIslandPresentation = { serverId: "local", mode: "idle" };
   let agentStatus = clone(options.agentStatus ?? STORY_AGENT_STATUS);
@@ -1013,7 +1024,43 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   const usage = clone(options.usage ?? STORY_USAGE);
   const usageResets = new Map<string, number>();
   let agentCounter = agents.length;
-  let hostedSites = clone(STORY_HOSTED_SITES);
+  let hostedSites = clone(options.hostedSites ?? STORY_HOSTED_SITES);
+  const siteHost = (site: { url: string }) => new URL(site.url).host;
+  const sharedGameOf = (site: { url: string }) =>
+    [...sharedGames].find(([, game]) => siteHost(game) === siteHost(site));
+  const removeHostedSite = (site: { url: string }) => {
+    hostedSites = hostedSites.filter((item) => siteHost(item) !== siteHost(site));
+  };
+  const stopSharedGame = (agentId: string) => {
+    sharedGames.delete(agentId);
+    mockExplore.stopAgent(agentId);
+  };
+  const listHostedSites = (): HostedSiteSummary[] => {
+    const hosts = new Set(hostedSites.map(siteHost));
+    const sharedOnly = [...sharedGames]
+      .filter(([, game]) => !hosts.has(siteHost(game)))
+      .map(
+        ([agentId, game]): HostedSiteSummary => ({
+          id: `site-${agentId}`,
+          hostname: siteHost(game),
+          url: game.url,
+          title: agents.find((agent) => agent.id === agentId)?.name ?? "Studio App",
+          description: "",
+          framework: "vanilla",
+          status: "active",
+          fileCount: 1,
+          size: 256_000,
+          expiresAt: null,
+          updatedAt: new Date().toISOString(),
+          serverId: null,
+        }),
+      );
+    return clone([...hostedSites, ...sharedOnly]).map((site) => {
+      const game = sharedGameOf(site)?.[1];
+      return game ? { ...site, liveCreditCap: game.liveCreditCap, liveCreditsUsed: game.liveCreditsUsed } : site;
+    });
+  };
+  const countActiveSites = () => listHostedSites().filter((site) => site.status === "active").length;
   let detectionSettings: ProviderDetectionSettings = clone(DEFAULT_PROVIDER_DETECTION_SETTINGS);
   let customAgents: CustomAgentSummary[] = [];
   const registryEntry: AcpRegistryEntry = {
@@ -1957,15 +2004,35 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       history: async () => ({ kind: "versions", items: [], canRestore: true, busy: false, older: false }),
       exportRemoteWeb: async () => ({ kind: "saved", name: "index.html" }),
       share: async ({ kind, agentId }) => {
+        if (kind === "share" && mockExplore.isFull(agentId)) return { kind: "refused", problem: "limit" };
         if (kind === "share")
           sharedGames.set(agentId, {
-            kind: "shared",
-            url: "https://star-chaser-4f2a.openbot.site/",
-            expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+            url: `https://${agentId.toLowerCase().replaceAll(/[^a-z0-9]+/gu, "-")}.openbot.site/`,
+            live: true,
+            liveCreditCap: 0,
+            liveCreditsUsed: 0,
+            ...sharedGames.get(agentId),
             current: true,
           });
-        if (kind === "stop") sharedGames.delete(agentId);
-        return sharedGames.get(agentId) ?? { kind: "private" };
+        if (kind === "stop") {
+          const game = sharedGames.get(agentId);
+          if (game) removeHostedSite(game);
+          stopSharedGame(agentId);
+        }
+        const shared = sharedGames.get(agentId);
+        return shared
+          ? { kind: "shared", url: shared.url, expiresAt: 0, current: shared.current }
+          : { kind: "private" };
+      },
+      exploreList: async (input) => mockExplore.list(input),
+      exploreRecordRemix: async (input) => mockExplore.recordRemix(input),
+      exploreHost: async (input) => {
+        const result = mockExplore.host(input);
+        if (input.kind === "publish" && result.kind === "published") {
+          if (input.allowsRemix) copyableGames.add(input.agentId);
+          else copyableGames.delete(input.agentId);
+        }
+        return result;
       },
       app: async (input) => {
         if (input.kind === "remix") {
@@ -2283,14 +2350,31 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     auth: mockAuth.auth,
     skills: mockSkills.skills,
     hostedSites: {
-      list: async () => ({
-        sites: clone(hostedSites),
-        limit: 3,
-        used: hostedSites.filter((site) => site.status === "active").length,
-      }),
-      delete: async ({ siteId }) => {
-        hostedSites = hostedSites.filter((site) => site.id !== siteId);
+      list: async () => {
+        const sites = listHostedSites();
+        return {
+          sites,
+          limit: mockExplore.limit(),
+          used: countActiveSites(),
+        };
       },
+      delete: async ({ siteId }) => {
+        const site = listHostedSites().find((item) => item.id === siteId);
+        if (!site) return;
+        const agentId = sharedGameOf(site)?.[0];
+        if (agentId) stopSharedGame(agentId);
+        removeHostedSite(site);
+      },
+      setLiveCreditCap: async ({ siteId, liveCreditCap }) => {
+        const existing = listHostedSites().find((site) => site.id === siteId);
+        if (!existing) throw new Error("Hosted site not found.");
+        const game = sharedGameOf(existing)?.[1];
+        if (game) game.liveCreditCap = liveCreditCap;
+        const updated = { ...existing, liveCreditCap };
+        hostedSites = hostedSites.map((site) => (site.id === siteId ? updated : site));
+        return clone(updated);
+      },
+      buySiteSlots: async ({ slots }) => mockExplore.addSlots(slots),
     },
     githubConnector: createMockGitHubConnector(),
     linkAccount: createMockLinkAccount(),

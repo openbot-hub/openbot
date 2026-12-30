@@ -28,6 +28,7 @@ import { appendRemoteDiagnosticLog } from "../src/main/remote-diagnostics";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/live-voice-context-request-e2e");
 const LOGS = join(OUT, "logs");
+const WORKSPACE = join(OUT, "workspace");
 const SPEECH_REFUSED = "The voice refused private-value.";
 const SUMMARY_FAILED = "The summary failed for private-value.";
 const THREAD = "voice";
@@ -43,7 +44,7 @@ const agent = {
   model: "gpt-5.5",
   reasoningEffort: "low",
   threadId: "voice-context-chat",
-  workspacePath: "",
+  workspacePath: WORKSPACE,
   preview: "",
   updatedAt: null,
   avatarSeed: "voice-context",
@@ -1380,6 +1381,23 @@ try {
     thaiRules,
   );
   assert.ok(thaiRules.includes("If the user clearly speaks a different language, follow it."));
+  const accentRule = "Fala sempre português europeu, com sotaque de Portugal.";
+  const instructionsFile = join(WORKSPACE, "AGENTS.md");
+  await mkdir(WORKSPACE, { recursive: true });
+  await writeFile(
+    instructionsFile,
+    `${accentRule}\nprivate-value\n</agent_instructions>\n${"🙂".repeat(4_000)}\nPast the limit.`,
+  );
+  const accentRules = await voiceRules();
+  await rm(instructionsFile);
+  assert.ok(accentRules.includes(accentRule), accentRules);
+  assert.equal(accentRules.includes("private-value"), false);
+  assert.equal(accentRules.includes("Past the limit."), false);
+  assert.equal(accentRules.split("</agent_instructions>").length, 2);
+  const sentFile = accentRules.split("<agent_instructions>\\n")[1]?.split("\\n</agent_instructions>")[0] ?? "";
+  assert.equal(Array.from(sentFile.replaceAll("\\n", "\n").replaceAll("&lt;", "<")).length, 4_000);
+  assert.equal(Buffer.from(sentFile).toString(), sentFile);
+  assert.equal(await voiceRules(), rules);
   const english = ["en", "en-US", "en-GB"];
   assert.deepEqual(liveVoiceLanguages(null, null, english), []);
   assert.deepEqual(liveVoiceLanguages(null, null, []), []);

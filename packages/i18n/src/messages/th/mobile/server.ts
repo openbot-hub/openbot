@@ -1956,7 +1956,7 @@ export const messages = {
   "mobile.server.settings.sites": "เว็บไซต์",
   "mobile.server.settings.siteCount": { other: "{count} จาก {limit}" },
   "mobile.server.sites.usage": { other: "{used} จาก {count} เว็บไซต์" },
-  "mobile.server.sites.expiryNote": "เว็บไซต์จะหมดอายุ 30 วันหลังเผยแพร่ ขอให้เอเจนต์เผยแพร่หรืออัปเดตเว็บไซต์",
+  "mobile.server.sites.expiryNote": "เว็บไซต์จะออนไลน์จนกว่าคุณจะลบ ขอให้เอเจนต์เผยแพร่หรืออัปเดตเว็บไซต์",
   "mobile.server.sites.empty": "เซิร์ฟเวอร์นี้ยังไม่มีเว็บไซต์ที่โฮสต์ ขอให้เอเจนต์เผยแพร่เว็บไซต์",
   "mobile.server.sites.loading": "กำลังโหลดเว็บไซต์…",
   "mobile.server.sites.loadFailed": "ไม่สามารถโหลดเว็บไซต์ที่โฮสต์ได้",
