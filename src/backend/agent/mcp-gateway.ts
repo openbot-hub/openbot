@@ -43,6 +43,7 @@ import {
 import type { McpFormAnswer } from "../mcp-approval-relay";
 import type { McpOperationError } from "../mcp-effects";
 import { McpHandoffLog } from "../mcp-handoff-log";
+import { forgetRememberedServers } from "../mcp-http-lists";
 import {
   type McpOAuthAuthority,
   type McpSignInAddressOutcome,
@@ -501,6 +502,7 @@ export class McpGateway {
   }
 
   #reconnect(mcpServerId: string): void {
+    forgetRememberedServers();
     this.#reconnectSequence += 1;
     this.#reconnects.set(mcpServerId, this.#reconnectSequence);
   }

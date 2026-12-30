@@ -24,8 +24,9 @@ const STOP_AFTER_MS = 3_000;
 const QUICK_REOPENS = 5;
 const ONE_TRY_MS = 10_000;
 const SLOW_START_MS = 7_000;
+const LATE_START_MS = 25_000;
 
-type AppState = "ready" | "renewal-fails" | "down" | "silent" | "slow" | "refused" | "signed-out";
+type AppState = "ready" | "renewal-fails" | "down" | "silent" | "slow" | "late" | "refused" | "signed-out";
 
 const root = await mkdtemp(join(tmpdir(), "openbot-claude-routine-mcp-"));
 const requests: { body: string; at: number }[] = [];
@@ -114,11 +115,12 @@ async function openApp(name: string, first: AppState) {
       if (state === "down") return void request.socket.destroy();
       if (state === "refused") return void response.writeHead(400).end();
       if (state === "silent") return;
-      if (state !== "ready" && state !== "slow")
+      if (state !== "ready" && state !== "slow" && state !== "late")
         return void response.writeHead(401, { "www-authenticate": "Bearer" }).end();
       if (request.method !== "POST") return void response.writeHead(405).end();
       const message = rpcRequest.parse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
       if (state === "slow" && message.method === "initialize") await delay(SLOW_START_MS);
+      if (state === "late" && message.method === "initialize") await delay(LATE_START_MS);
       answerMcp(response, message, APP_NAME, [
         { name: "list_events", inputSchema: { type: "object", properties: {} } },
       ]);
@@ -326,6 +328,37 @@ const cases: Record<string, () => Promise<unknown>> = {
       const waitMs = await connectMs(thread);
       assert.equal(await turnHasTool(thread), true, "the run in the reopened session has the app");
       return { waitMs };
+    }),
+  "a chat that reopens with a late app": () =>
+    withClient("late", "ready", async ({ app, client, open, connectMs, turnHasTool }) => {
+      const thread = await open();
+      assert.equal(await turnHasTool(thread), true, "the first turn has the app");
+      await runCauseEffect(client.releaseIdleThreads());
+      app.setState("late");
+      const startedAt = Date.now();
+      assert.equal(await turnHasTool(thread), true, "the first turn after the reopen has the app");
+      const turnMs = Date.now() - startedAt;
+      within(turnMs, 0, SLOW_START_MS, "the turn does not wait for the app");
+      const waitMs = await connectMs(thread);
+      within(turnMs + waitMs, LATE_START_MS - 1_000, FULL_WAIT_MS + 5_000, "a routine run waits for the real app");
+      return { turnMs, waitMs };
+    }),
+  "a chat that reopens while its app is down": () =>
+    withClient("reopened-down", "ready", async ({ app, client, open, turnHasTool }) => {
+      const failed: string[] = [];
+      client.on("notification", ({ method, params }) => {
+        if (method === "mcpServer/startupStatus/updated") failed.push(getString(params, "name") ?? "");
+      });
+      const thread = await open();
+      assert.equal(await turnHasTool(thread), true, "the first turn has the app");
+      await runCauseEffect(client.releaseIdleThreads());
+      app.setState("down");
+      await turnHasTool(thread);
+      await until("the notice about the app", () => failed.includes(APP_NAME));
+      app.setState("ready");
+      await runCauseEffect(client.connectMcpServers(thread));
+      assert.equal(await turnHasTool(thread), true, "the app is back after its outage");
+      return { notices: failed.length };
     }),
   "a session that reopens at once": () =>
     withClient("reopened", "ready", async ({ app, client, open, turnHasTool }) => {

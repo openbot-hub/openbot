@@ -4278,6 +4278,11 @@ limit, or a check of the server in the settings (`inspectMcpServer`), which dele
 A server that sends a request or a notification before its first call, that has more than one page of
 tools, or that has no tools always starts with the session.
 
+A Claude chat that opens again gets older answers too, and the relay starts that server at once (#45449). For an
+HTTP server, also behind the sign-in proxy, `RememberedMcpSession` (`mcp-http-lists.ts`) gives the remembered
+answers and connects in the background. A call waits for the server. A failed connection deletes the answers and
+shows the alert. A sign-in, a saved server or a check deletes all answers. A routine run waits for the real server.
+
 Pi reads its input only after the `session_start` handlers of its extensions end
 ([earendil-works/pi#12147](https://github.com/earendil-works/pi/issues/12147)). A user extension that
 waits for a dialog in that handler never gets an answer, and Pi exits with code 0. So each Pi that

@@ -370,6 +370,7 @@ async function lateServer(folder: string, name: string) {
       lateStartLimitMs?: number;
       args?: string[];
       forms?: StdioMcpForms;
+      onRefreshFailed?: () => void;
     } = {},
   ) => {
     const relay = await runCauseEffect(
@@ -385,6 +386,7 @@ async function lateServer(folder: string, name: string) {
         cwd: folder,
         ...(options.lateStartLimitMs ? { lateStartLimitMs: options.lateStartLimitMs } : {}),
         ...(options.forms ? { forms: options.forms } : {}),
+        onRefreshFailed: options.onRefreshFailed,
       }),
     );
     const client = new Client(
@@ -591,6 +593,37 @@ async function checkLateStdioStart(folder: string): Promise<LateStdioStartReport
   await leftAnswer;
   await waitUntil("a change of the tools arrives after its call ended", () => leftCallSession.listChanges.length === 1);
   await leftCallSession.stop();
+
+  const old = await lateServer(folder, "old");
+  await old.learn();
+  await old.behave({ tools: ["read", "write"], delayMs: 300 });
+  const now = performance.now.bind(performance);
+  performance.now = () => now() + 61 * 60_000;
+  const notKept = await old.session();
+  assert.deepEqual(notKept.tools, ["read", "write"], "an agent that takes no old list waits for the server");
+  await notKept.stop();
+  performance.now = () => now() + 122 * 60_000;
+  await old.behave({ tools: ["read"], delayMs: 300 });
+  let failedRefreshes = 0;
+  const onRefreshFailed = () => {
+    failedRefreshes += 1;
+  };
+  const refreshed = await old.session({ onRefreshFailed });
+  assert.deepEqual(refreshed.tools, ["read", "write"], "an old list shows at once");
+  await waitUntil("the server starts with no call", () => old.pids().length === 3);
+  await waitUntil("the change of an old list arrives", () => refreshed.listChanges.length === 1);
+  assert.equal(await refreshed.relay.connected?.(), true);
+  assert.equal((await refreshed.call("read")).name, "read");
+  assert.equal(old.pids().length, 3, "the call uses the server that started");
+  await refreshed.stop();
+  performance.now = () => now() + 183 * 60_000;
+  await old.behave({ crash: true });
+  const lost = await old.session({ onRefreshFailed });
+  assert.equal(failedRefreshes, 0);
+  await waitUntil("the failed start is reported", () => failedRefreshes === 1);
+  assert.equal(await lost.relay.connected?.(), false);
+  await lost.stop();
+  performance.now = now;
 
   const again = await lateServer(folder, "again");
   await again.learn();

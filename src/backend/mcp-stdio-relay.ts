@@ -61,6 +61,7 @@ export interface StdioMcpLaunch {
   env: Record<string, string>;
   cwd: string;
   onStartAbandoned?: () => void;
+  onRefreshFailed?: (() => void) | undefined;
   lateStartLimitMs?: number;
   launchProcess?: ProcessLaunch | undefined;
   resultsAsText?: true | undefined;
@@ -81,6 +82,7 @@ export interface StdioMcpRelay {
   url: string;
   token: string;
   close: () => Effect.Effect<void, ProviderClientOperationError>;
+  connected?: () => Promise<boolean>;
   callTool: (name: string, args: McpToolArguments, startedAt?: number) => Effect.Effect<RelayedMcpToolOutcome | null>;
 }
 
@@ -130,6 +132,7 @@ interface ServedSession extends ClientSession {
 interface Standby extends ServedSession {
   queue: JSONRPCMessage[];
   waking: boolean;
+  old?: boolean;
 }
 
 interface ServerProcess {
@@ -171,6 +174,9 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
   let launch = firstLaunch;
   let resting: ServedSession | null = null;
   let asleep = false;
+  let refreshed = Promise.resolve(true);
+  let left = false;
+  const anyAge = launch.onRefreshFailed !== undefined;
 
   const authorized = (request: IncomingMessage) => {
     const header = Buffer.from(request.headers.authorization ?? "");
@@ -331,7 +337,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
     key: string,
     scope: string,
   ) => {
-    const result = connectedBefore ? null : learnedInitialize(key);
+    const result = connectedBefore ? null : learnedInitialize(key, anyAge);
     connectedBefore = true;
     if (!result) return null;
     const entry = addServer(
@@ -343,6 +349,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
         served: new Map(),
         queue: [],
         waking: false,
+        old: learnedInitialize(key) === null,
       },
       scope,
     );
@@ -369,6 +376,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
       answer: keepsSessions ? announceListChanges(started) : started,
     };
     write(entry, { jsonrpc: "2.0", method: "notifications/initialized" });
+    standby.old = false;
     const lists = await Promise.all(
       [...standby.served].map(async ([method, served]) => {
         const list = await askList(entry, method);
@@ -407,6 +415,15 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
     return await replaySession(entry, standby, wokenBy).finally(() => clearTimeout(limit));
   };
 
+  const refresh = (entry: RunningServer, standby: Standby) => {
+    if (!standby.old || standby.waking || closing) return;
+    refreshed = wake(entry, standby).then(() => {
+      const connected = entry.server !== null && entry.standby !== standby;
+      if (!connected && !closing && !left) launch.onRefreshFailed?.();
+      return connected;
+    });
+  };
+
   const submit = (entry: RunningServer, message: JSONRPCRequest, wokenBy?: RequestId) => {
     const { standby } = entry;
     if (!standby) return write(entry, message);
@@ -421,10 +438,10 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
     standby.queue = standby.queue.filter((queued) => !isJSONRPCRequest(queued) || queued.id !== requestId);
   };
 
-  const learnedAnswer = ({ key, served, waking }: Standby, request: JSONRPCRequest): LearnedAnswer | null => {
-    if (waking) return null;
+  const learnedAnswer = ({ key, served, waking, old }: Standby, request: JSONRPCRequest): LearnedAnswer | null => {
+    if (waking && !old) return null;
     if (request.method === "ping") return { result: {} };
-    const list = isFirstPage(request) ? learnedList(key, request.method) : null;
+    const list = isFirstPage(request) ? learnedList(key, request.method, anyAge) : null;
     if (list) served.set(request.method, list);
     return list;
   };
@@ -439,6 +456,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
             ? withBoundedTools(reply, launch.advertisePageTool === true && isFirstPage(message))
             : reply;
         void entry.output.transport?.send(sent).catch(() => undefined);
+        if (message.method === "tools/list") refresh(entry, standby);
         return;
       }
       entry.output.pending.add(message.id);
@@ -530,6 +548,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
         const entry = addServer(transport, null, scope);
         if (initialize && key !== null) entry.session = { key, initialize, started: null };
         launchServer(entry, key);
+        refreshed = Promise.resolve(true);
         live = entry;
       }
       const output = live.output;
@@ -571,6 +590,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
       if (!live || live.output.transport !== transport) return;
       if (abandoned) return settleAbandonedStart(live);
       if (live.output.ended) return;
+      left = true;
       live.output.startSettled = true;
       stopEntry(live);
     };
@@ -726,13 +746,13 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
     return stopServers();
   };
 
-  return { handle, callTool, rest, resume, endSession, stop };
+  return { handle, callTool, connected: () => refreshed, rest, resume, endSession, stop };
 }
 
 export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (launch: StdioMcpLaunch) {
   const token = randomBytes(32).toString("base64url");
   registerSecretValue(token);
-  const { handle, callTool, stop } = stdioMcpRelay(launch, token, false);
+  const { handle, callTool, connected, stop } = stdioMcpRelay(launch, token, false);
   const server = createServer({ ServerResponse: ChunkedServerResponse }, handle);
   yield* providerCall(
     () =>
@@ -749,7 +769,7 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
     server.close();
     return yield* Effect.fail(providerFailure(new Error("The MCP server relay has no port.")));
   }
-  return {
+  const relay: StdioMcpRelay = {
     url: `http://127.0.0.1:${address.port}/mcp`,
     token,
     close: () =>
@@ -760,8 +780,10 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
         await stopped;
         await closed;
       }),
+    connected,
     callTool,
-  } satisfies StdioMcpRelay;
+  };
+  return relay;
 });
 
 export function startKeptStdioMcpRelay(launch: StdioMcpLaunch, address: McpRelayAddress): KeptStdioMcpRelay {
