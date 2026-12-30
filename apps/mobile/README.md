@@ -62,6 +62,10 @@ a new runtime version, so they need a store build and cannot go to 1.4.19 as an 
   `Application` class during a backup, and ignores the touch error of a text field when Shift goes down
   during the touch.
 
+`plugins/with-android-input-changes.js` adds `navigation` to `android:configChanges` of `MainActivity`.
+Without it, Android 16 and older can restart the activity when a keyboard with arrow keys connects or
+disconnects, and the app opens Home.
+
 An Expo `AsyncFunction` must take a `ByteArray` on Android, not a `Uint8Array`: it runs on another
 thread, and a read of the typed array there breaks the JavaScript heap.
 
