@@ -113,7 +113,10 @@ export function isGlideTalkKey(value: unknown): value is GlideTalkKey {
   }
   return (
     typeof value.code === "string" &&
-    (value.code === "Enter" || value.code === "IntlBackslash" || globalShortcutKeyName(value.code) !== undefined)
+    (value.code === "Enter" ||
+      value.code === "IntlBackslash" ||
+      value.code === "Fn" ||
+      globalShortcutKeyName(value.code) !== undefined)
   );
 }
 

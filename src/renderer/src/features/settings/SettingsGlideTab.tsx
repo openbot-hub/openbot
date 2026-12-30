@@ -27,7 +27,7 @@ import { desktopAnalytics } from "../../analytics";
 import { modeShortcut, screenShortcut, selectionShortcut } from "../../global-shortcut-preference";
 import { shortcutEnvironment, useShortcutOverrides } from "../../keyboard-shortcut-preference";
 import { useAgents } from "../agents/agents-context";
-import { setVoiceTalkKey, useVoiceTalkKey } from "../conversation/voice-talk-key";
+import { setVoiceTalkKey, useVoiceTalkKey, watchDesktopFnKey } from "../conversation/voice-talk-key";
 import { changeGlidePreferences, glidePreferences } from "../screen-ask/glide-preference";
 import { MacVoicePermissions, SettingsSelect } from "./voice-settings-shared";
 
@@ -179,8 +179,18 @@ export function SettingsGlideTab(props: {
                 binding={talkKey()}
                 onChange={(key) => {
                   setVoiceTalkKey(key, talkKey().platform, "glide");
-                  desktopAnalytics.track("glide_settings_action", { setting: "talk_key" });
+                  desktopAnalytics.track("glide_settings_action", {
+                    setting: "talk_key",
+                    talk_key_kind: !key
+                      ? "reset"
+                      : key.code === "Fn" && !key.ctrl && !key.alt && !key.shift && !key.meta
+                        ? "fn"
+                        : key.code === null
+                          ? "modifier_chord"
+                          : "key",
+                  });
                 }}
+                watchFnKey={mac() ? watchDesktopFnKey : undefined}
               />
             </ItemActions>
           </Item>

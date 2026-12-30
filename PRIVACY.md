@@ -447,10 +447,10 @@ name and email are not sent to analytics. When you ask for a link by email on an
 page, it records the result, but not the email address or the link.
 The production desktop app records application, sign-in, onboarding, agent, message, turn, prompt,
 approval, queue, routine, workflow, Proactivity, team, server opening time, browser, search, Remote Desktop, update, marketplace, memory,
-provider, voice transcription, voice conversation, spoken reply, voice model download, spoken reply setting,
+provider, voice transcription, voice conversation, spoken reply, voice model download, voice language pack, spoken reply setting,
 reaction, Hosted Site, hosted server offer, hosted server plans, plan and member limits, license,
 contact sales, provider usage limit, agent template, phone connection, connector, Computer Use
-permission, Glide session, Glide request, Glide settings, help link, channel, server export and import, Usage view, page rail, and confirmed
+permission and reset, Glide session, Glide request, Glide settings, Wisper session, Wisper settings, help link, channel, server export and import, Usage view, page rail, and confirmed
 application-version-change actions. Page rail events send only which page you opened,
 such as Library, and whether you opened it from the rail or from its **More** menu. Plans and license events send the plan, billing interval,
 currency, where the plans were opened, whether the number of licenses went up or down, and that
@@ -479,7 +479,11 @@ the user said, the reply, a transcript, or audio. Glide events send only session
 reason, consent and approval outcomes, input mode, display and action counts, step timings, handling
 kind, allowlisted provider and model, coarse cause codes, and setting names. They never send speech,
 typed requests, prompts, replies, screenshots, app names, window titles, URLs, coordinates, shortcut
-keys, or local IDs.
+keys, or local IDs. Wisper and permission reset events send only session outcome, activation mode,
+overlay style, idle behavior, whether a custom microphone or Enter-on-paste is used, coarse Talk key
+kind (`fn`, modifier chord, or key), duration, word count, TinyASR language pack ID and language count,
+and whether a macOS permission reset succeeded on macOS 27 or earlier. They never send speech,
+transcripts, pasted text, microphone names or device IDs, or specific shortcut keys.
 
 The production browser client at `/app` on `https://openbot.run` records the same product events
 as the desktop app, with the same limits, and labels them as web. When its **Link analytics to my

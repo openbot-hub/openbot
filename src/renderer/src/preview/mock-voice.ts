@@ -182,6 +182,8 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
       setStatus({ modelId, phase: "missing", progress: null, message: null });
       return status(modelId);
     },
+    getTinyAsrPacks: async () => (status("tinyasr").phase === "ready" ? ["en-ru-uk"] : []),
+    removeTinyAsrPack: async () => ["en-ru-uk"],
     getSettings: async () => ({ ...clone(settings), saved }),
     setSettings: async (next) => {
       settings = { modelId: next.modelId, language: next.language, preferredLanguages: next.preferredLanguages };

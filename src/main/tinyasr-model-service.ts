@@ -5,7 +5,13 @@ import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/prom
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import type { VoiceModelStatus } from "@openbot/contracts/ipc";
-import { type TinyAsrGzFile, tinyAsrFilesForLanguages } from "@openbot/contracts/tinyasr-models";
+import {
+  TINYASR_DEFAULT_PACK_ID,
+  TINYASR_PACKS,
+  type TinyAsrGzFile,
+  tinyAsrFilesForLanguages,
+  tinyAsrPackById,
+} from "@openbot/contracts/tinyasr-models";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Exit, Fiber, Result, Scope } from "effect";
@@ -190,6 +196,32 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     this.#abortController?.abort();
     yield* Fiber.await(preparation);
     return this.#copyStatus();
+  }).bind(this);
+
+  readonly downloadedPackIds = Effect.fn("TinyAsrModel.downloadedPackIds")(function* (this: TinyAsrModelService) {
+    const ids: string[] = [];
+    for (const entry of TINYASR_PACKS) {
+      if (yield* this.#isVerified(entry)) ids.push(entry.id);
+    }
+    return ids;
+  }).bind(this);
+
+  readonly removePack = Effect.fn("TinyAsrModel.removePack")(function* (
+    this: TinyAsrModelService,
+    packId: string,
+    endHost: Effect.Effect<void>,
+  ) {
+    const entry = tinyAsrPackById(packId);
+    if (!entry || entry.id === TINYASR_DEFAULT_PACK_ID) return yield* this.downloadedPackIds();
+    if (this.#preparation) yield* this.cancel();
+    yield* endHost;
+    const unpackedPath = join(this.#directory, entry.unpackedName);
+    const markerPath = `${unpackedPath}.sha256`;
+    yield* tinyAsrIO(() => rm(unpackedPath, { force: true }));
+    yield* tinyAsrIO(() => rm(markerPath, { force: true }));
+    this.#verified.delete(entry.unpackedName);
+    yield* this.#readStatus();
+    return yield* this.downloadedPackIds();
   }).bind(this);
 
   readonly remove = Effect.fn("TinyAsrModel.remove")(function* (

@@ -210,6 +210,7 @@ export interface VoicePillProps extends TalkModeControl, TalkInput {
   onEnd: () => void;
   speed?: number | undefined;
   onCycleSpeed?: (() => void) | undefined;
+  watchFnKey?: ((onChange: (down: boolean) => void) => () => void) | undefined;
   open?: boolean | undefined;
   onClosed?: (() => void) | undefined;
 }
@@ -330,6 +331,37 @@ export function VoicePill(props: VoicePillProps) {
     (wide) => {
       talk.to(wide ? 1 : 0);
       if (ready) motion.kick();
+    },
+  );
+
+  createEffect(
+    () =>
+      visible() &&
+      !openMic() &&
+      props.talkKey.key.code === "Fn" &&
+      !props.talkKey.key.ctrl &&
+      !props.talkKey.key.alt &&
+      !props.talkKey.key.shift &&
+      !props.talkKey.key.meta,
+    (active) => {
+      if (!active || !props.watchFnKey) return;
+      let held = false;
+      const stop = props.watchFnKey((down) => {
+        if (down && !held) {
+          held = true;
+          props.onTalkStart();
+        } else if (!down && held) {
+          held = false;
+          props.onTalkEnd();
+        }
+      });
+      return () => {
+        stop();
+        if (held) {
+          held = false;
+          props.onTalkCancel();
+        }
+      };
     },
   );
 
