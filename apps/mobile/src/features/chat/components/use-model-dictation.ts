@@ -46,6 +46,7 @@ export type ModelRecognition = LocalRecognition | "elevenlabs" | "voice-server" 
 
 const LOCAL_MODEL_THREADS = 4;
 const STOP_TIMEOUT_MS = {
+  tinyasr: 8_000,
   parakeet: 8_000,
   "parakeet-unified": 8_000,
   "qwen3-asr": 20_000,

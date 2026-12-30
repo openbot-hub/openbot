@@ -37,5 +37,7 @@ module.exports = {
     { type: "file", filePath: "../../packages/contracts/src/app-logo-color.ts", reasons: ["appIcons"] },
     { type: "file", filePath: "src/features/share/extension/share-sender.ts", reasons: ["shareExtension"] },
     { type: "file", filePath: "../../scripts/mobile-share-sender.ts", reasons: ["shareExtension"] },
+    { type: "file", filePath: "../../tinyasr-runtime.lock.json", reasons: ["tinyAsr"] },
+    { type: "file", filePath: "../../scripts/prepare-mobile-tinyasr.ts", reasons: ["tinyAsr"] },
   ],
 };

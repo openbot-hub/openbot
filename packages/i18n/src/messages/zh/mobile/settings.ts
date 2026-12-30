@@ -522,10 +522,13 @@ export const messages = {
   "mobile.settings.voice.models.description.parakeetUltra": "在同样的 25 种欧洲语言中，错误比 Parakeet v3 更少。",
   "mobile.settings.voice.models.description.zipformerThai": "仅泰语。小而快。",
   "mobile.settings.voice.models.description.lomasubOpen": "仅泰语。错误比 Zipformer Thai 少。",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "支持 65 种语言，每种语言下载体积小。可识别所说语言，也可以手动指定。",
   "mobile.settings.voice.models.description.senseVoice": "中文、粤语、日语、韩语和英语。快。",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "90 多种语言。会把你的语音发送到 ElevenLabs。",
   "mobile.settings.voice.models.description.serverListen": "在你自己的语音服务器上运行，例如 Whisper。",

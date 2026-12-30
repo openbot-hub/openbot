@@ -533,10 +533,13 @@ export const messages = {
   "mobile.settings.voice.models.description.parakeetUltra": "같은 25개 유럽 언어에서 Parakeet v3보다 오류가 적습니다.",
   "mobile.settings.voice.models.description.zipformerThai": "태국어 전용. 작고 빠름.",
   "mobile.settings.voice.models.description.lomasubOpen": "태국어 전용. Zipformer Thai보다 오류가 적음.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65개 언어를 지원하며 언어당 다운로드 용량이 작습니다. 말한 언어를 감지하거나 직접 지정할 수 있습니다.",
   "mobile.settings.voice.models.description.senseVoice": "중국어, 광둥어, 일본어, 한국어, 영어. 빠름.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "90개 이상의 언어. 음성을 ElevenLabs로 보냅니다.",
   "mobile.settings.voice.models.description.serverListen": "Whisper 같은 내 음성 서버에서 실행됩니다.",

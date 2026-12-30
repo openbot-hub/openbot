@@ -640,10 +640,13 @@ export const messages = {
   "mobile.settings.voice.models.description.zipformerThai": "Hanya bahasa Thai. Kecil dan cepat.",
   "mobile.settings.voice.models.description.lomasubOpen":
     "Hanya bahasa Thai. Lebih sedikit kesalahan daripada Zipformer Thai.",
+  "mobile.settings.voice.models.description.tinyAsr":
+    "65 bahasa dengan unduhan kecil per bahasa. Mendeteksi bahasa yang diucapkan, atau Anda dapat memilihnya.",
   "mobile.settings.voice.models.description.senseVoice": "Bahasa Mandarin, Kanton, Jepang, Korea, dan Inggris. Cepat.",
   "mobile.settings.voice.recognition.parakeetUltra": "Parakeet Ultra",
   "mobile.settings.voice.recognition.zipformerThai": "Zipformer Thai",
   "mobile.settings.voice.recognition.lomasubOpen": "Lomasub-open",
+  "mobile.settings.voice.recognition.tinyAsr": "TinyASR",
   "mobile.settings.voice.recognition.senseVoice": "SenseVoice Small",
   "mobile.settings.voice.models.description.scribe": "Lebih dari 90 bahasa. Mengirim ucapan Anda ke ElevenLabs.",
   "mobile.settings.voice.models.description.serverListen": "Berjalan di server suara Anda sendiri, seperti Whisper.",

@@ -166,44 +166,43 @@ function hostTarget(): TinyAsrTarget {
   throw new Error(`Unsupported TinyASR target: ${key}.`);
 }
 
+export async function checkoutTinyAsrSource(
+  lock: TinyAsrRuntimeLock,
+  workRoot: string,
+  crateType: "cdylib" | "staticlib",
+): Promise<string> {
+  const repoDir = join(workRoot, "tinyasr");
+  execFileSync(
+    "git",
+    ["clone", "-c", "core.autocrlf=false", "--depth", "1", "--filter=blob:none", "--sparse", lock.repository, repoDir],
+    {
+      stdio: "inherit",
+    },
+  );
+  execFileSync("git", ["-C", repoDir, "fetch", "--depth", "1", "origin", lock.commit], { stdio: "inherit" });
+  execFileSync("git", ["-C", repoDir, "checkout", "--detach", lock.commit], { stdio: "inherit" });
+  execFileSync(
+    "git",
+    ["-C", repoDir, "sparse-checkout", "set", "--no-cone", "/Cargo.toml", "/LICENSE", "/src/**", "/include/**"],
+    { stdio: "inherit" },
+  );
+  const head = execFileSync("git", ["-C", repoDir, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  if (head !== lock.commit) throw new Error(`Expected TinyASR commit ${lock.commit}, found ${head}.`);
+  const licenseHash = sha256Buffer(await readFile(join(repoDir, "LICENSE")));
+  if (licenseHash !== lock.licenseSha256) throw new Error("TinyASR LICENSE SHA-256 mismatch.");
+  const cargoTomlPath = join(repoDir, "Cargo.toml");
+  const cargoToml = await readFile(cargoTomlPath, "utf8");
+  const patchedToml = cargoToml.replace(/crate-type\s*=\s*\[[^\]]*\]/u, `crate-type = ["${crateType}"]`);
+  if (patchedToml === cargoToml) throw new Error("Could not find crate-type in TinyASR Cargo.toml.");
+  await writeFile(cargoTomlPath, patchedToml);
+  return repoDir;
+}
+
 export async function buildTinyAsrSharedLibrary(outputPath: string, root = process.cwd()): Promise<string> {
   const lock = await loadTinyAsrRuntimeLock(root);
   const workRoot = await mkdtemp(join(tmpdir(), "openbot-tinyasr-build-"));
-  const repoDir = join(workRoot, "tinyasr");
   try {
-    execFileSync(
-      "git",
-      [
-        "clone",
-        "-c",
-        "core.autocrlf=false",
-        "--depth",
-        "1",
-        "--filter=blob:none",
-        "--sparse",
-        lock.repository,
-        repoDir,
-      ],
-      {
-        stdio: "inherit",
-      },
-    );
-    execFileSync("git", ["-C", repoDir, "fetch", "--depth", "1", "origin", lock.commit], { stdio: "inherit" });
-    execFileSync("git", ["-C", repoDir, "checkout", "--detach", lock.commit], { stdio: "inherit" });
-    execFileSync(
-      "git",
-      ["-C", repoDir, "sparse-checkout", "set", "--no-cone", "/Cargo.toml", "/LICENSE", "/src/**", "/include/**"],
-      { stdio: "inherit" },
-    );
-    const head = execFileSync("git", ["-C", repoDir, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-    if (head !== lock.commit) throw new Error(`Expected TinyASR commit ${lock.commit}, found ${head}.`);
-    const licenseHash = sha256Buffer(await readFile(join(repoDir, "LICENSE")));
-    if (licenseHash !== lock.licenseSha256) throw new Error("TinyASR LICENSE SHA-256 mismatch.");
-    const cargoTomlPath = join(repoDir, "Cargo.toml");
-    const cargoToml = await readFile(cargoTomlPath, "utf8");
-    const patchedToml = cargoToml.replace(/crate-type\s*=\s*\[[^\]]*\]/u, 'crate-type = ["cdylib"]');
-    if (patchedToml === cargoToml) throw new Error("Could not find crate-type in TinyASR Cargo.toml.");
-    await writeFile(cargoTomlPath, patchedToml);
+    const repoDir = await checkoutTinyAsrSource(lock, workRoot, "cdylib");
     const targetDir = join(workRoot, "cargo-target");
     const stdout = execFileSync(
       "cargo",
