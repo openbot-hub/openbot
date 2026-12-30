@@ -763,6 +763,7 @@ private final class SpeechCapture {
     stopSpeech()
     session += 1
     mode = nil
+    earlySpeech = []
     reset()
   }
 

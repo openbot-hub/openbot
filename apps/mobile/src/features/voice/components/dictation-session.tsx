@@ -117,7 +117,7 @@ function DictationRunner({
     enabled: true,
     onDraft: hear,
     background: voiceCallRunsInBackground,
-    readRetryDraft: () => getComposerDraft(request.target),
+    readRetryDraft: () => controllerRef.current?.retryDraft() ?? getComposerDraft(request.target),
   });
   const recorder = useRef(dictation);
   recorder.current = dictation;

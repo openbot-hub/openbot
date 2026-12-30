@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AppState, BackHandler, Keyboard } from "react-native";
 import { ReduceMotion, type SharedValue, useSharedValue, withTiming } from "react-native-reanimated";
+import type { ComposerSendAnswer } from "@/features/voice/model/dictation";
 import { speechNative } from "@/features/voice/model/speech-native";
 import { EASE_OUT } from "@/shared/lib/motion-values";
 import { type DictationPhase, noWordsNotice } from "../model/voice-dictation";
@@ -19,7 +20,7 @@ export interface ComposerDictation {
   start: () => boolean;
   finish: () => Promise<boolean>;
   finishDraft: () => Promise<string | null>;
-  registerSend?: (send: () => boolean) => () => void;
+  registerSend?: (send: () => ComposerSendAnswer) => () => void;
 }
 
 export function showNoWordsNotice(): boolean {

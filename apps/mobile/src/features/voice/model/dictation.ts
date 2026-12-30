@@ -104,17 +104,19 @@ export function closeDictation(id?: string): void {
   if (!next) returnPhoneAudioSoon();
 }
 
-const composerSenders = new Map<string, () => boolean>();
+export type ComposerSendAnswer = "sending" | "blocked" | "absent";
 
-export function registerDictationSender(key: string, send: () => boolean): () => void {
+const composerSenders = new Map<string, () => ComposerSendAnswer>();
+
+export function registerDictationSender(key: string, send: () => ComposerSendAnswer): () => void {
   composerSenders.set(key, send);
   return () => {
     if (composerSenders.get(key) === send) composerSenders.delete(key);
   };
 }
 
-export function sendFromComposer(key: string): boolean {
-  return composerSenders.get(key)?.() ?? false;
+export function sendFromComposer(key: string): ComposerSendAnswer {
+  return composerSenders.get(key)?.() ?? "absent";
 }
 
 export function useBackgroundDictationServerId(): string | null {

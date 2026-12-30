@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { BackHandler } from "react-native";
 import { ReduceMotion, useSharedValue, withTiming } from "react-native-reanimated";
-import { beginDictation, registerDictationSender, useDictation } from "@/features/voice/model/dictation";
+import {
+  beginDictation,
+  type ComposerSendAnswer,
+  registerDictationSender,
+  useDictation,
+} from "@/features/voice/model/dictation";
 import { EASE_OUT } from "@/shared/lib/motion-values";
 import { type ChatDraftTarget, getComposerDraft } from "../model/composer-drafts";
 import { outboxChatKey } from "../model/outbox";
@@ -43,7 +48,7 @@ export function useChatDictation({
     if (running.request?.key !== key || !running.live) return Promise.resolve(getComposerDraft(target));
     return running.live.finishDraft();
   }, [key, target]);
-  const registerSend = useCallback((send: () => boolean) => registerDictationSender(key, send), [key]);
+  const registerSend = useCallback((send: () => ComposerSendAnswer) => registerDictationSender(key, send), [key]);
 
   useEffect(() => {
     if (!active || !focused) return;

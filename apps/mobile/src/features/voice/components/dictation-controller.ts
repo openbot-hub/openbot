@@ -1,5 +1,5 @@
 import type { DictationEnd, DictationPhase } from "@/features/chat/model/voice-dictation";
-import type { DictationStage, DictationStart } from "../model/dictation";
+import type { ComposerSendAnswer, DictationStage, DictationStart } from "../model/dictation";
 
 const SENT_SHOWN_MS = 1_500;
 const PROBLEM_SHOWN_MS = 4_000;
@@ -28,7 +28,7 @@ interface DictationControllerInput {
   writeDraft: (text: string) => void;
   keepWords: (text: string) => void;
   addMessage: (text: string) => string;
-  sendFromComposer: () => boolean;
+  sendFromComposer: () => ComposerSendAnswer;
   onStart: (result: DictationStart) => void;
   onStage: (stage: DictationStage) => void;
   onMuted: (muted: boolean) => void;
@@ -52,6 +52,8 @@ export function createDictationController(input: DictationControllerInput) {
   let segmentStart = "";
   let text = "";
   let closed = false;
+  let closeWanted = false;
+  let resumes = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let unwatch: (() => void) | null = null;
 
@@ -75,9 +77,18 @@ export function createDictationController(input: DictationControllerInput) {
   }
 
   function closeAfter(next: DictationStage, wait: number): void {
+    if (closed) return;
+    if (closeWanted) {
+      close();
+      return;
+    }
     stopWaiting();
     setStage(next);
-    timer = setTimeout(close, wait);
+    const closeWhenIdle = () => {
+      if (phase === "idle") close();
+      else timer = setTimeout(closeWhenIdle, wait);
+    };
+    timer = setTimeout(closeWhenIdle, wait);
   }
 
   function listen(): void {
@@ -111,6 +122,10 @@ export function createDictationController(input: DictationControllerInput) {
   }
 
   function follow(id: string): void {
+    if (closeWanted) {
+      close();
+      return;
+    }
     stopWaiting();
     setStage("sending");
     const check = () => {
@@ -124,6 +139,10 @@ export function createDictationController(input: DictationControllerInput) {
   }
 
   function followComposer(): void {
+    if (closeWanted) {
+      close();
+      return;
+    }
     const before = new Set(input.delivery.ids());
     setStage("sending");
     const check = () => {
@@ -133,7 +152,8 @@ export function createDictationController(input: DictationControllerInput) {
     unwatch = input.delivery.watch(check);
     timer = setTimeout(() => {
       if (input.readDraft().trim()) close();
-      else closeAfter("sent", SENT_SHOWN_MS);
+      else if (text.trim()) closeAfter("sent", SENT_SHOWN_MS);
+      else closeAfter("empty", PROBLEM_SHOWN_MS);
     }, COMPOSER_SEND_WAIT_MS);
   }
 
@@ -161,8 +181,9 @@ export function createDictationController(input: DictationControllerInput) {
       return;
     }
     sendAfterStart = false;
-    if (composer && input.sendFromComposer()) return;
-    void deliver();
+    const answer = composer ? input.sendFromComposer() : "absent";
+    if (answer === "blocked") void finishRecording().then(() => closeAfter("kept", PROBLEM_SHOWN_MS));
+    else if (answer === "absent") void deliver();
   }
 
   function recorderStopped(): void {
@@ -190,7 +211,11 @@ export function createDictationController(input: DictationControllerInput) {
     },
     hear(draft: string): void {
       text = draft;
-      if (composer || closed) input.writeDraft(draft);
+      if (composer || closed || stage === "kept" || stage === "empty") input.writeDraft(draft);
+    },
+    retryDraft(): string {
+      const open = !closed && (stage === "recording" || stage === "finishing");
+      return open && !composer ? text : input.readDraft();
     },
     captureEnded(error: string | null): void {
       captureError = error;
@@ -214,11 +239,13 @@ export function createDictationController(input: DictationControllerInput) {
         void input.recorder().finish(true);
         return;
       }
+      resumes += 1;
+      const resume = resumes;
       void input
         .recorder()
         .finish(true)
         .then(() => {
-          if (!muted && !closed && stage === "recording") listen();
+          if (resume === resumes && !muted && !closed && stage === "recording") listen();
         });
     },
     send,
@@ -235,7 +262,8 @@ export function createDictationController(input: DictationControllerInput) {
     },
     async keep(): Promise<DictationEnd> {
       if (stage !== "recording") {
-        if (stage !== "finishing") close();
+        if (stage === "finishing") closeWanted = true;
+        else close();
         return "complete";
       }
       const end = await finishRecording();

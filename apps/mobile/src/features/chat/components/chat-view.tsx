@@ -1173,6 +1173,7 @@ export function ChatView({
   }, [outbox]);
   const editOutboxMessage = useRef<(clientMessageId: string) => Promise<void>>(async () => {});
   editOutboxMessage.current = async (clientMessageId) => {
+    if (sharedDictation.active) await sharedDictation.finish();
     let restored: OutboxDraft | null;
     const targetId = target.id;
     try {
