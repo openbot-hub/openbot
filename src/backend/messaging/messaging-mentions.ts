@@ -38,13 +38,11 @@ export function withMentionNames(text: string, names: ReadonlyMap<string, string
 const NAMED_AGENTS = 3;
 
 export function namedAgents(text: string, agentNames: readonly string[]): string[] {
-  let words = requestWords(text);
   const named: string[] = [];
   for (const name of [...new Set(agentNames.map(cleanAgentName))].sort((a, b) => b.length - a.length)) {
-    const wanted = requestWords(name);
-    if (!wanted || !includesWords(words, wanted)) continue;
+    if (!requestWords(name) || !includesWords(text, name) || named.some((longer) => includesWords(longer, name)))
+      continue;
     named.push(name);
-    words = words.replaceAll(wanted, " ");
   }
   return named.slice(0, NAMED_AGENTS);
 }
