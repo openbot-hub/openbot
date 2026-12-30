@@ -1354,12 +1354,15 @@ the driver stops waiting, but it cannot cancel the launch: the app can be open a
 error still says `aborted` and names a missing handler, so an agent could launch the app again and open it
 twice. When the driver runs as administrator, a helper process starts the app. The driver ends the helper
 after 12 s and says `the standard-user launch helper did not finish within 12s`, but an app that the helper
-started stays open. `withUnfinishedLaunchLead` (`src/main/cua-driver-structured-text.ts`) puts text before
-both driver messages: the result is unknown, call `list_windows` before another launch, and leave a Windows
+started stays open. The driver reads only the first line of the helper, and expects the process ID there
+(#46284, drivers 0.73.7 to 0.90.0). If that line is different or missing, the driver says `the standard-user
+launch helper exited with code 0x0 without a result`, also when the app is open, and `kill_app` then refuses
+that app. `withUnfinishedLaunchLead` (`src/main/cua-driver-structured-text.ts`) puts text before
+these three driver messages: the result is unknown, call `list_windows` before another launch, and leave a Windows
 prompt to the user. The answer stays an error, and a `launch_app` answer gets `code: "effect_unconfirmed"`
 and `retryable: false`. When the tap changed a bare
 `.exe` name to another target, it sends the first call again only when the driver started nothing
-(`launchStartedNothing`), so not after these two messages. Other launch errors do not change. The text
+(`launchStartedNothing`), so not after these messages. Other launch errors do not change. The text
 starts with the advice, because the finish check reads only the first 240 characters of a result. An agent
 on a shared computer gets the text from the OpenBot on that computer. Remove the text when the pinned driver
 reports an unknown result itself. `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
