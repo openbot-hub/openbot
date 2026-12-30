@@ -146,7 +146,8 @@ function losesPath(args: unknown, target: ClientComputerInfo | string): boolean 
   return path !== null && lostBackslashes(path);
 }
 
-function holdsHiddenCharacter(command: ClientComputerCommand): boolean {
+function refusedHiddenCharacter(error: ClientComputerFailed, command: ClientComputerCommand): boolean {
+  if (!error.message.includes("no invisible control or format characters")) return false;
   const text = command.kind === "run" ? command.command : command.kind === "write_file" ? command.text : "";
   return /[^\P{Cc}\t\n\r]/u.test(text);
 }
@@ -459,9 +460,7 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
     }),
     Effect.catchTag("ClientComputerFailed", (error) => {
       const text = failureText(error, computer, memberId, target.name);
-      return Effect.succeed(
-        failure(error.code === "failed" && holdsHiddenCharacter(command) ? `${HIDDEN_CHARACTER} ${text}` : text),
-      );
+      return Effect.succeed(failure(refusedHiddenCharacter(error, command) ? `${HIDDEN_CHARACTER} ${text}` : text));
     }),
   );
 });

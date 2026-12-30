@@ -555,6 +555,14 @@ async function main() {
     const onSecond = await tool({ action: "run", command: "pwd", machine: "build BOX" });
     const onFirst = await tool({ action: "list_directory", path: "~", machine: "machine-bob-mac" });
     const unknown = await tool({ action: "screenshot", machine: "Laptop" });
+    const folderWrite = await tool({ action: "write_file", path: "~", text: "\u001b[1mbold", machine: "Build box" });
+    check(
+      "with full access, a written text with a control character that fails for another reason gets only that reason",
+      !folderWrite.success &&
+        text(folderWrite).includes("is a folder") &&
+        !text(folderWrite).includes("control character"),
+      { folderWrite },
+    );
     const note = userComputerTurnNote(hub.computers(MEMBER_ID));
     check(
       "with two computers the agent lists them, must name one, reaches each by name or id, and an unknown name fails",
