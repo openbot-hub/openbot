@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
+import { PROCESS_TABLE_PS_ARGS, parseProcessTable } from "./dev-automation/cpu-sampling";
 import { bootedSimulatorIds } from "./dev-mobile";
 
 const UNUSED_SERVICES = [
@@ -56,19 +58,22 @@ const UNUSED_SERVICES = [
 const WALLPAPER_EXTENSION = /\/[A-Za-z0-9]*Poster[A-Za-z]*\.appex\//;
 const PARALLEL_STOPS = 4;
 const LONGEST_COMMAND_MS = 30_000;
+const LONGEST_BOOT_MS = 5 * 60_000;
+const ROUND_PAUSE_MS = 5_000;
+const QUIET_ROUNDS = 2;
+const LONGEST_SETTLE_MS = 60_000;
+const STEADY_PROCESS_GROWTH = 2;
+const LARGEST_OUTPUT_BYTES = 16 * 1024 ** 2;
 
 const run = promisify(execFile);
 
-async function simctl(...args: string[]): Promise<string> {
-  const { stdout } = await run("xcrun", ["simctl", ...args], {
-    timeout: LONGEST_COMMAND_MS,
-    maxBuffer: 16 * 1024 ** 2,
-  });
+async function simctl(args: readonly string[], timeout = LONGEST_COMMAND_MS): Promise<string> {
+  const { stdout } = await run("xcrun", ["simctl", ...args], { timeout, maxBuffer: LARGEST_OUTPUT_BYTES });
   return stdout;
 }
 
 async function selectSimulator(requested: string | undefined): Promise<string> {
-  const booted = bootedSimulatorIds(JSON.parse(await simctl("list", "devices", "booted", "--json")));
+  const booted = bootedSimulatorIds(JSON.parse(await simctl(["list", "devices", "booted", "--json"])));
   if (requested) {
     if (!booted.includes(requested)) throw new Error(`The simulator ${requested} is not booted.`);
     return requested;
@@ -79,28 +84,26 @@ async function selectSimulator(requested: string | undefined): Promise<string> {
   return udid;
 }
 
-async function simulatorProcesses(udid: string): Promise<{ pid: number; command: string }[]> {
-  const { stdout } = await run("ps", ["-axo", "pid=,ppid=,command="], { maxBuffer: 16 * 1024 ** 2 });
-  const processes = stdout.split("\n").flatMap((line) => {
-    const [, pid, parent, command] = line.match(/^\s*(\d+)\s+(\d+)\s+(.*)$/) ?? [];
-    return pid && parent && command ? [{ pid: Number(pid), parent: Number(parent), command }] : [];
-  });
+async function simulatorProcesses(udid: string) {
+  const { stdout } = await run("ps", [...PROCESS_TABLE_PS_ARGS], { maxBuffer: LARGEST_OUTPUT_BYTES });
+  const processes = parseProcessTable(stdout);
   const launchd = processes.find(({ command }) => command.startsWith("launchd_sim ") && command.includes(udid));
-  return launchd ? processes.filter(({ parent }) => parent === launchd.pid) : [];
+  return launchd ? processes.filter(({ ppid }) => ppid === launchd.pid) : [];
 }
 
-async function stopServices(udid: string): Promise<number> {
+async function stopServices(udid: string, refused: Set<string>): Promise<number> {
   const loaded = new Set(
-    (await simctl("spawn", udid, "launchctl", "list")).split("\n").map((line) => line.split("\t")[2]),
+    (await simctl(["spawn", udid, "launchctl", "list"])).split("\n").map((line) => line.split("\t")[2]),
   );
-  const waiting = UNUSED_SERVICES.filter((service) => loaded.has(service));
+  const waiting = UNUSED_SERVICES.filter((service) => loaded.has(service) && !refused.has(service));
   let stopped = 0;
   const stopNext = async (): Promise<void> => {
     for (let service = waiting.pop(); service; service = waiting.pop()) {
       try {
-        await simctl("spawn", udid, "launchctl", "bootout", `system/${service}`);
+        await simctl(["spawn", udid, "launchctl", "bootout", `system/${service}`]);
         stopped += 1;
       } catch (error) {
+        refused.add(service);
         process.stderr.write(`${service} still runs: ${error instanceof Error ? error.message : String(error)}\n`);
       }
     }
@@ -121,13 +124,31 @@ async function stopWallpapers(udid: string): Promise<number> {
   return stopped;
 }
 
+async function stopServicesUntilQuiet(udid: string): Promise<number> {
+  const deadline = Date.now() + LONGEST_SETTLE_MS;
+  const refused = new Set<string>();
+  let total = 0;
+  let quiet = 0;
+  let processes = (await simulatorProcesses(udid)).length;
+  while (quiet < QUIET_ROUNDS && Date.now() < deadline) {
+    const stopped = await stopServices(udid, refused);
+    total += stopped;
+    await sleep(ROUND_PAUSE_MS);
+    const now = (await simulatorProcesses(udid)).length;
+    quiet = stopped === 0 && now - processes <= STEADY_PROCESS_GROWTH ? quiet + 1 : 0;
+    processes = now;
+  }
+  return total;
+}
+
 async function main(): Promise<void> {
   if (process.platform !== "darwin") throw new Error("The iOS simulator requires macOS.");
   const udid = await selectSimulator(process.argv[2]);
-  await simctl("bootstatus", udid);
+  await simctl(["bootstatus", udid], LONGEST_BOOT_MS);
   const before = (await simulatorProcesses(udid)).length;
-  const services = await stopServices(udid);
+  const services = await stopServicesUntilQuiet(udid);
   const wallpapers = await stopWallpapers(udid);
+  await sleep(ROUND_PAUSE_MS);
   const after = (await simulatorProcesses(udid)).length;
   process.stdout.write(
     `Simulator ${udid}: stopped ${services} services and ${wallpapers} wallpaper processes, ` +
