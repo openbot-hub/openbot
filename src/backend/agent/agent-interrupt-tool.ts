@@ -1,7 +1,7 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { type AgentSummary, latestTurnAnswer } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { z } from "zod";
 import type { AgentStore } from "../agent-store";
 import type { ChannelService } from "../channel-service";
@@ -12,6 +12,7 @@ import type { AgentStop } from "./developer-instructions";
 import type { DrainScheduler } from "./drain-scheduler";
 import type { MailboxSync } from "./mailbox-sync";
 import { openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
+import { profileToolErrorMessage } from "./profile-tools";
 import { ToolOperationFailed, toolStep, toToolOperationFailed } from "./tool-operation";
 import { unknownAgentMessage } from "./unknown-agent";
 
@@ -101,7 +102,11 @@ export class AgentInterruptTool {
       cancelledMessages += yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId));
     }
     const stoppedThreads = yield* this.#stopThreadsOf(agentId, callerAgentId, stopFor);
-    const threads = stoppedThreads.length > 0 ? { stoppedThreads } : {};
+    const threadStarting = this.#startingThreadsOf(agentId, callerAgentId).length > 0;
+    const threads = {
+      ...(stoppedThreads.length > 0 ? { stoppedThreads } : {}),
+      ...(threadStarting ? { starting: true } : {}),
+    };
     if (this.#mailbox.startingDeliveryForAgent(agentId, null)) {
       const start = this.#drain.laneTaskFor(agentId, null);
       if (start) {
@@ -125,7 +130,10 @@ export class AgentInterruptTool {
     const refuse = (message: string) =>
       stoppedThreads.length > 0
         ? openBotToolResult({ interruptedTurnId: null, cancelledMessages, ...threads, note: message })
-        : openBotToolFailure(message, cancelledMessages > 0 ? { cancelledMessages } : undefined);
+        : openBotToolFailure(message, {
+            ...(cancelledMessages > 0 ? { cancelledMessages } : {}),
+            ...(threadStarting ? { starting: true } : {}),
+          });
 
     const turnId = this.#activeTurnId(agentId);
     let deliveries: DeliveryContext[] = [];
@@ -162,7 +170,7 @@ export class AgentInterruptTool {
           note: "This agent still works on a channel task. This tool cannot stop it. Use the task controls in the channel.",
         });
       }
-      if (this.#startingThreadsOf(agentId, callerAgentId).length > 0) return stillStarting();
+      if (threadStarting) return stillStarting();
       if (runningTasks === 0) return openBotToolResult({ interruptedTurnId: null, cancelledMessages, ...threads });
       return openBotToolResult({
         interruptedTurnId: null,
@@ -174,10 +182,14 @@ export class AgentInterruptTool {
     }
 
     const mayStop = () => ownedBy(this.#mailbox.findDeliveriesByTurn(agentId, turnId), callerAgentId);
-    const stopped = yield* this.#hooks
-      .interrupt(agentId, turnId, mayStop, stopFor(deliveries))
-      .pipe(toToolOperationFailed);
-    return openBotToolResult({ interruptedTurnId: stopped ? turnId : null, cancelledMessages, ...threads });
+    const stop = yield* Effect.result(
+      this.#hooks.interrupt(agentId, turnId, mayStop, stopFor(deliveries)).pipe(toToolOperationFailed),
+    );
+    if (Result.isFailure(stop)) {
+      if (stoppedThreads.length === 0) return yield* stop.failure;
+      return refuse(this.#hooks.redact(profileToolErrorMessage(stop.failure.cause)));
+    }
+    return openBotToolResult({ interruptedTurnId: stop.success ? turnId : null, cancelledMessages, ...threads });
   }, Effect.uninterruptible);
 
   #startingThreadsOf(agentId: string, callerAgentId: string): string[] {

@@ -18,6 +18,7 @@ const logPath = join(root, "protocol.jsonl");
 const fakeCodex = join(root, "codex");
 const heldThreadPath = `${logPath}.held-thread`;
 const refuseStartPath = `${logPath}.refuse-start`;
+const refuseStopPath = `${logPath}.refuse-stop`;
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
@@ -159,6 +160,9 @@ const endTurn = (threadId, turnId, status) => ({ method: "turn/completed", param
       return send({ id: message.id, result: { turnId } }, { method: "item/started", params: { threadId, turnId, item: user } }, { method: "item/completed", params: { threadId, turnId, item: user } });
     }
     case "turn/interrupt": {
+      const refuseStopPath = LOG + ".refuse-stop";
+      if (fs.existsSync(refuseStopPath) && fs.readFileSync(refuseStopPath, "utf8") === params.threadId)
+        return write({ id: message.id, error: { code: -32600, message: "no active turn to interrupt" } });
       reply(message, {});
       const turn = held.get(params.turnId);
       if (!turn) return;
@@ -755,6 +759,29 @@ try {
   assert.equal(stoppedThreads(busyStop.answer), JSON.stringify([{ title: "Outside", lastAnswer: null }]));
   assert.ok(await activeTurn(narrator), "outsider: the stop ended the user's main turn");
   report.starts.push({ name: "agent stop of a thread while the user's main turn runs", ...busyStop });
+
+  const singer = await startAgent("Singer", "Start the preview server.");
+  await waitFor("singer: the server turn ends", () => serverTurnEnded(singer, "The preview server runs."));
+  const singerThread = threadOf(singer);
+  assert.ok(singerThread, "singer: no Codex thread");
+  await sendRequest(director, singer);
+  await waitFor("singer: the director's main turn runs", () => activeTurn(singer));
+  const songStart = await sendThreadMessage(director, {
+    recipientAgentIds: [singer],
+    text: "Encode the clip. Answer before it ends.",
+    newThreadTitle: "Song",
+  });
+  await waitFor("singer: the thread runs", () => deliveryStatus(deliveryOf(singer, songStart)) === "running");
+  writeFileSync(refuseStopPath, singerThread);
+  const failedStop = await stopResult(await askToStop(director, singer));
+  rmSync(refuseStopPath);
+  assert.equal(
+    stoppedThreads(failedStop.answer),
+    JSON.stringify([{ title: "Song", lastAnswer: "The clip is ready." }]),
+    `director: a failed main chat stop lost the thread's answer: ${failedStop.answer}`,
+  );
+  assert.ok(failedStop.answer.includes("no active turn to interrupt"), "director: the failure is not in the answer");
+  report.starts.push({ name: "agent stop of a thread when the main chat stop fails", ...failedStop });
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
