@@ -164,7 +164,8 @@ function VoiceConversationPane(pill: VoicePillPresence) {
     void chooseVoiceKind(server, chat, codexAccess, ports).then(
       (choice) => {
         setKind(choice.kind);
-        if (choice.offerGptLive && chat.taskId === null && claimGptLiveVoiceNotice())
+        if (!choice.offerGptLive) controller.setGptLiveVoiceOffer(null);
+        else if (chat.taskId === null && claimGptLiveVoiceNotice())
           controller.setGptLiveVoiceOffer({
             agentId: chat.agentId,
             serverId,
