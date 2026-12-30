@@ -94,10 +94,15 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     options?: { background?: boolean | undefined },
   ) {
     const background = options?.background === true;
-    if (!background) this.#backgroundOnly = false;
-    if (this.#removal) yield* Fiber.await(this.#removal);
-    if (this.#preparation) {
-      const running = yield* Fiber.join(this.#preparation);
+    while (this.#removal || this.#preparation) {
+      if (this.#removal) {
+        yield* Fiber.await(this.#removal);
+        continue;
+      }
+      const preparation = this.#preparation;
+      if (!preparation) continue;
+      if (!background) this.#backgroundOnly = false;
+      const running = yield* Fiber.join(preparation);
       if (running.phase !== "ready" || (yield* this.#isComplete(this.#requiredFiles(explicitLanguage)))) return running;
     }
     this.#cancelled = false;

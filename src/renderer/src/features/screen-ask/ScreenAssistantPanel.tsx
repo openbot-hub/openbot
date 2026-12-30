@@ -723,7 +723,7 @@ export function ScreenAssistantPanel(props: {
                   {t("settings.testNotification.openSettings")}
                 </Button>
               </Show>
-              <Show when={!microphoneBlocked() && voice.settingsHelp()}>
+              <Show when={!state.error && !state.typing && !microphoneBlocked() && voice.settingsHelp()}>
                 <Button variant="outline" size="sm" onClick={() => void port.screenAsk.openVoiceSettings().catch(fail)}>
                   {t("conversation.voice.openSettings")}
                 </Button>

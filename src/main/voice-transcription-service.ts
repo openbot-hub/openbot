@@ -214,6 +214,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   #stream: ActiveStream | null = null;
   #busy = false;
   #autoInstallArmed = false;
+  #autoInstallSuppressed: boolean;
   #liveCheckActive = false;
   #waitingLiveCheck: WaitingLiveCheck | null = null;
   readonly #queue = Semaphore.makeUnsafe(1);
@@ -227,6 +228,8 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     this.#defaultLanguages = options.defaultLanguages ?? (() => ["en"]);
     this.#autoInstallEnabled = options.autoInstall?.enabled ?? null;
     this.#autoInstallSuppressedPath = options.autoInstall?.suppressedPath ?? null;
+    this.#autoInstallSuppressed =
+      this.#autoInstallSuppressedPath !== null && existsSync(this.#autoInstallSuppressedPath);
     this.#autoInstallBeforeStart = options.autoInstall?.beforeStart ?? null;
     let requestId = 1;
     const nextId = () => requestId++;
@@ -348,9 +351,8 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     if (!isLocalVoiceModelId(modelId))
       return yield* new VoiceOperationError({ cause: new Error("A cloud model has no files to remove.") });
     if (this.#busy) return yield* new VoiceOperationError({ cause: new Error(sourceText("error.voice.removeBusy")) });
-    const removed = yield* this.#models[modelId].remove(Effect.suspend(() => this.#transcription.endModel(modelId)));
     if (modelId === "tinyasr") yield* this.#suppressAutoInstall();
-    return removed;
+    return yield* this.#models[modelId].remove(Effect.suspend(() => this.#transcription.endModel(modelId)));
   }).bind(this);
 
   #shuttingDown = false;
@@ -793,10 +795,11 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   }
 
   #isAutoInstallSuppressed(): boolean {
-    return this.#autoInstallSuppressedPath !== null && existsSync(this.#autoInstallSuppressedPath);
+    return this.#autoInstallSuppressed;
   }
 
   #suppressAutoInstall(): Effect.Effect<void> {
+    this.#autoInstallSuppressed = true;
     const path = this.#autoInstallSuppressedPath;
     if (!path) return Effect.void;
     return Effect.promise(() =>
@@ -807,6 +810,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   }
 
   #clearAutoInstallSuppression(): Effect.Effect<void> {
+    this.#autoInstallSuppressed = false;
     const path = this.#autoInstallSuppressedPath;
     if (!path) return Effect.void;
     return Effect.promise(() => rm(path, { force: true }).catch(() => undefined));
