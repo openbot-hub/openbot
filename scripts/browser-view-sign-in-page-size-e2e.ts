@@ -838,8 +838,10 @@ async function runLiveViewRecoveryTests(): Promise<NonNullable<Report["liveViewR
       supersededSession.emitFrame(makeFrame(5, 1000, 500));
       await new Promise((done) => setTimeout(done, 40));
       Effect.runSync(Deferred.succeed(firstDecodeGate, { width: 1000, height: 500, close: () => undefined }));
-      await waitUntil("all 5 frames including superseded ones acked", () => supersededSession.acks.length === 5);
-      assert.deepEqual(supersededSession.acks, [1, 2, 3, 4, 5]);
+      await waitUntil("queued frame 4 covers superseded frames and releases frame 5", () =>
+        supersededSession.acks.includes(5),
+      );
+      assert.deepEqual(supersededSession.acks, [1, 4, 5]);
       assert.equal(supersededSession.stoppedEvents.length, 0);
       supersededAcks = [...supersededSession.acks];
     } finally {

@@ -71,7 +71,6 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
   const [fileChooser, setFileChooser] = createSignal<BrowserLiveViewFileChooser | null>(null);
   let pendingFrame: Promise<void> | undefined;
   let queuedFrame: LiveViewFrame | undefined;
-  let supersededSequences: number[] = [];
   let stream = 0;
   const owner = {};
   let latestStart = 0;
@@ -87,18 +86,10 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
     send({ type: "ack", sequence });
   };
 
-  const flushSupersededAcks = (forStream: number) => {
-    if (supersededSequences.length === 0) return;
-    const pending = supersededSequences;
-    supersededSequences = [];
-    for (const sequence of pending) ackFrame(sequence, forStream);
-  };
-
   const resetStream = () => {
     stream += 1;
     pendingFrame = undefined;
     queuedFrame = undefined;
-    supersededSequences = [];
   };
 
   const abandonStream = () => {
@@ -134,8 +125,6 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
         ackFrame(next.sequence, drawnFor);
         if (drawnFor !== stream || pendingFrame !== drawing) return;
         pendingFrame = undefined;
-        flushSupersededAcks(drawnFor);
-        if (drawnFor !== stream) return;
         const queued = queuedFrame;
         queuedFrame = undefined;
         if (queued) decode(queued, drawnFor);
@@ -179,7 +168,6 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
     if (!state.live) setState(() => ({ live: true, message: "", reference: null }));
     if (liveTabId() !== event.tabId) setLiveTabId(event.tabId);
     if (pendingFrame) {
-      if (queuedFrame) supersededSequences.push(queuedFrame.sequence);
       queuedFrame = event;
       return;
     }
