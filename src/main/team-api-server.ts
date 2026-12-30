@@ -3048,6 +3048,7 @@ export class TeamApiServer {
         agentAccessRank(this.agentLevel(member, event.snapshot.agentId)) < agentAccessRank("chat")
       )
         continue;
+      if (event.type === "error" && event.aboutAgentId !== undefined && blocked.has(event.aboutAgentId)) continue;
       const protocol = connection.protocol;
       const encodeEvent = (event: AgentEvent, options: { preserveSemanticTags?: boolean } = {}, sharedAs?: string) => {
         const singleAgentId = singleAgentScalarEventId(event);

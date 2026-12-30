@@ -499,7 +499,8 @@ try {
     ["error.backend.computerUseNotStarted"],
     "After five chats in one minute, one general alert replaces the others.",
   );
-  assert.deepEqual(computerUseTexts(null), [], "A provider gets one general alert.");
+  assert.equal(computerUseTexts(null).length, 1, "A run with no chat gets the general alert.");
+  assert.deepEqual(computerUseTexts(null), [], "A provider gets one general alert for runs with no chat.");
 
   const gitHub = await geminiDrops(
     server(GITHUB_CONNECTOR_MCP_SERVER_NAME, {

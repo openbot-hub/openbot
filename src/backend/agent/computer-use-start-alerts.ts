@@ -17,6 +17,7 @@ export interface ComputerUseStartAlert {
   code: string;
   text: string;
   generalText: string;
+  aboutAgentId?: string;
 }
 
 function shortened(text: string, limit: number): string {
@@ -45,6 +46,7 @@ export class ComputerUseStartAlerts {
   readonly #reportedChats = new Map<string, Set<AgentProvider>>();
   readonly #reportedProviders = new Set<AgentProvider>();
   #namedAt: number[] = [];
+  #burstAlertAt = Number.NEGATIVE_INFINITY;
 
   constructor(
     nameOf: (chat: McpSessionChat) => ComputerUseChatName | null,
@@ -64,9 +66,16 @@ export class ComputerUseStartAlerts {
       this.#namedAt = this.#namedAt.filter((at) => now - at < BURST_MS);
       if (this.#namedAt.length < NAMED_ALERTS_PER_BURST) {
         this.#namedAt.push(now);
-        this.#send(provider, namedText(name));
+        this.#send(provider, {
+          text: namedText(name),
+          aboutAgentId: chat.agentId,
+        });
         return;
       }
+      if (now - this.#burstAlertAt < BURST_MS) return;
+      this.#burstAlertAt = now;
+      this.#send(provider);
+      return;
     }
     if (this.#reportedProviders.has(provider)) return;
     this.#reportedProviders.add(provider);
@@ -77,8 +86,8 @@ export class ComputerUseStartAlerts {
     this.#reportedChats.delete(threadId);
   }
 
-  #send(provider: AgentProvider, named?: string): void {
+  #send(provider: AgentProvider, named?: Pick<ComputerUseStartAlert, "text" | "aboutAgentId">): void {
     const generalText = sourceText("error.backend.computerUseNotStarted", { provider: agentProviderName(provider) });
-    this.#emit({ code: `${provider}_computer_use_not_started`, text: named ?? generalText, generalText });
+    this.#emit({ code: `${provider}_computer_use_not_started`, text: generalText, generalText, ...named });
   }
 }

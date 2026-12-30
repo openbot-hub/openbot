@@ -1111,9 +1111,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #mcp: McpGateway;
   readonly #computerUseStartAlerts = new ComputerUseStartAlerts(
     (chat) => this.#computerUseChatName(chat),
-    ({ code, text, generalText }) => {
+    ({ code, text, generalText, aboutAgentId }) => {
       this.#reportFailure(code, generalText);
-      this.#emit({ type: "error", code, message: this.#mcp.redact(text) });
+      this.#emit({ type: "error", code, message: this.#mcp.redact(text), ...(aboutAgentId ? { aboutAgentId } : {}) });
     },
   );
   readonly #mediaCatalog: WorkflowMediaCatalogCache;
