@@ -3773,10 +3773,11 @@ export function createConversationViewScope(props: ConversationProps) {
     const target = { agentId: chat.agentId, serverId };
     const draftKey = newThreadDraftKey(chat.agentId, serverId);
     const speaker = { ...target, taskId: chat.taskId ?? undefined };
-    let unsent = "";
+    let unsent: { before: string; kept: string } | undefined;
     return async (text: string): Promise<boolean> => {
-      if (unsent && threadComposer.draft(draftKey).text === unsent) threadComposer.setText(draftKey, "");
-      unsent = "";
+      if (unsent && threadComposer.draft(draftKey).text === unsent.kept)
+        threadComposer.setText(draftKey, unsent.before);
+      unsent = undefined;
       const claim = claimDictatedSend(speaker);
       const { sent, messageId } = await newThread.send(text, [], (threadId) => {
         if (claim) firstSpoken = { threadId, claim };
@@ -3789,8 +3790,9 @@ export function createConversationViewScope(props: ConversationProps) {
         if (view) followDictatedThreadReply(speaker, view);
       }
       if (!sent && !threadId && controller.voiceSessions.running(chat)) {
+        const before = threadComposer.draft(draftKey).text;
         keepSpokenWords(chat, serverId, text);
-        unsent = text;
+        unsent = { before, kept: appendVoiceTranscript(before, text) };
       }
       return sent;
     };
