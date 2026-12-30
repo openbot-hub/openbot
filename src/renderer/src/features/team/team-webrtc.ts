@@ -128,6 +128,7 @@ interface PeerState {
   resumeToken: string | null;
   resumeFrom: string | null;
   socket: WebSocket | null;
+  readySocket: WebSocket | null;
   connectionId: string | null;
   peerConnection: RTCPeerConnection | null;
   transport: "rtc" | "relay" | null;
@@ -433,6 +434,7 @@ function newPeerState(
     resumeToken: null,
     resumeFrom: null,
     socket: null,
+    readySocket: null,
     connectionId: null,
     peerConnection: null,
     transport: null,
@@ -848,6 +850,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
     return;
   }
   if (message.type === "ready") {
+    state.readySocket = state.socket;
     state.reconnectAttempt = 0;
     clearSignalLiveness(state);
     clearHostWait(state);
@@ -940,6 +943,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
         signalHost: state,
         clients: new Map(),
         socket: null,
+        readySocket: null,
         connectionId: null,
         peerConnection: null,
         channels: {},
@@ -1722,6 +1726,8 @@ function canLeaveRelay(state: PeerState): boolean {
     state.rtcSignIn === null &&
     state.connectionId !== null &&
     state.socket?.readyState === WebSocket.OPEN &&
+    state.socket === state.readySocket &&
+    state.peerConnection?.signalingState === "stable" &&
     !state.iceRestartPending &&
     !state.iceRestarting &&
     state.iceRestarts < maximumIceRestarts - RESTARTS_KEPT_FOR_RECOVERY
