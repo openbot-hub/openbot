@@ -6,7 +6,7 @@ import {
   TEAM_PROTOCOL_V2_MAX_FILE_BYTES,
 } from "@openbot/contracts/team-protocol/v2";
 import { sourceText } from "@openbot/i18n/source";
-import { Deferred, Effect, Schema, Semaphore } from "effect";
+import { Deferred, Effect, Fiber, Schema, Semaphore } from "effect";
 import { base64ToBytes } from "./base64";
 import { type ClientTimer, clientRuntime } from "./client-runtime";
 
@@ -76,13 +76,16 @@ export function createRemoteFileSender<E, R>(
     const transferId = createId();
     const opened = Deferred.makeUnsafe<void, FileTransferError>();
     const delivered = Deferred.makeUnsafe<void, FileTransferError>();
+    const stopped = Deferred.makeUnsafe<never, FileTransferError>();
     const windowWaiters = new Set<() => void>();
     const wakeWindow = () => {
       for (const wake of [...windowWaiters]) wake();
     };
     const reject = (error: Error) => {
-      Deferred.doneUnsafe(opened, Effect.fail(fileTransferError(error)));
-      Deferred.doneUnsafe(delivered, Effect.fail(fileTransferError(error)));
+      const failure = Effect.fail(fileTransferError(error));
+      Deferred.doneUnsafe(opened, failure);
+      Deferred.doneUnsafe(delivered, failure);
+      Deferred.doneUnsafe(stopped, failure);
       wakeWindow();
     };
     const stall = () => {
@@ -109,6 +112,8 @@ export function createRemoteFileSender<E, R>(
       restartStall,
       error: null,
     };
+    const hasRoom = (offset: number) =>
+      !hasParallelLanes() || offset - Math.max(0, receivedByHost) < MAX_IN_FLIGHT_BYTES;
     const waitForWindow = (partOffset: number) =>
       Effect.callback<void, FileTransferError>((resume) => {
         let recheck: ClientTimer | undefined;
@@ -126,7 +131,7 @@ export function createRemoteFileSender<E, R>(
             resume(Effect.fail(fileTransferError(transfer.error)));
             return;
           }
-          if (!hasParallelLanes() || partOffset - Math.max(0, receivedByHost) < MAX_IN_FLIGHT_BYTES) {
+          if (hasRoom(partOffset)) {
             cleanup();
             resume(Effect.void);
             return;
@@ -157,12 +162,21 @@ export function createRemoteFileSender<E, R>(
         ],
         { concurrency: "unbounded" },
       );
+      const readPart = (offset: number) => {
+        const read = source.read(offset, Math.min(FILE_PART_BYTES, source.size - offset));
+        return input.file ? Effect.raceFirst(read, Deferred.await(stopped)) : read;
+      };
+      let nextPart: Fiber.Fiber<Uint8Array, FileTransferError> | undefined;
       for (let partOffset = 0; partOffset < source.size; partOffset += FILE_PART_BYTES) {
         if (transfer.error) return yield* fileTransferError(transfer.error);
-        if (hasParallelLanes() && partOffset - Math.max(0, receivedByHost) >= MAX_IN_FLIGHT_BYTES) {
-          yield* waitForWindow(partOffset);
+        if (!hasRoom(partOffset)) yield* waitForWindow(partOffset);
+        const part = yield* nextPart ? Fiber.join(nextPart) : readPart(partOffset);
+        if (transfer.error) return yield* fileTransferError(transfer.error);
+        const nextOffset = partOffset + FILE_PART_BYTES;
+        nextPart = undefined;
+        if (input.file && nextOffset < source.size && hasRoom(nextOffset)) {
+          nextPart = yield* Effect.forkScoped(readPart(nextOffset), { startImmediately: true });
         }
-        const part = yield* source.read(partOffset, Math.min(FILE_PART_BYTES, source.size - partOffset));
         for (let index = 0; index < part.length; index += CHUNK_BYTES) {
           if (transfer.error) return yield* fileTransferError(transfer.error);
           const offset = partOffset + index;
@@ -180,6 +194,7 @@ export function createRemoteFileSender<E, R>(
       yield* Deferred.await(delivered);
       return transferId;
     }).pipe(
+      Effect.scoped,
       Effect.ensuring(
         Effect.sync(() => {
           clientRuntime.clearTimeout(timer);
