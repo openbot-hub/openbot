@@ -245,7 +245,7 @@ export interface McpOAuthOptions {
 
 export const MCP_TOKEN_TIMEOUT_MS = 10_000;
 
-const MCP_TOKEN_RENEWAL_TIMEOUT_MS = 45_000;
+const MCP_TOKEN_EXCHANGE_TIMEOUT_MS = 45_000;
 
 const UNANSWERED_RENEWAL_REPEAT_DELAYS_MS: readonly number[] = [1_000, 5_000, 20_000, 30_000];
 
@@ -514,7 +514,7 @@ export class McpOAuth implements McpOAuthAuthority {
     const operation = this.#provider(key, null)
       .refresh(failsFastWhenUnreached(this.#fetch(key, controller.signal)))
       .pipe(
-        Effect.timeoutOrElse({ duration: MCP_TOKEN_RENEWAL_TIMEOUT_MS, orElse: () => Effect.succeed(KEPT) }),
+        Effect.timeoutOrElse({ duration: MCP_TOKEN_EXCHANGE_TIMEOUT_MS, orElse: () => Effect.succeed(KEPT) }),
         Effect.catch((error) => Effect.succeed(signInServerUnreached(error) ? UNREACHED : KEPT)),
         Effect.ensuring(Effect.sync(() => controller.abort())),
       );
@@ -526,12 +526,12 @@ export class McpOAuth implements McpOAuthAuthority {
     return exchange;
   });
 
-  #fetch(key: string, signal: AbortSignal): FetchLike {
+  #fetch(key: string, signal: AbortSignal, requestTimeoutMs?: number): FetchLike {
     const { lookup, googleSignIn } = this.#options;
     const resource = mcpOAuthServerUrl(key);
     const base = withHostSignInMetadata(
       withMicrosoftProtectedResourceMetadata(
-        secureOAuthFetch({ signal, resource, ...(lookup ? { lookup } : {}) }),
+        secureOAuthFetch({ signal, resource, requestTimeoutMs, ...(lookup ? { lookup } : {}) }),
         resource,
       ),
       resource,
@@ -599,6 +599,7 @@ export class McpOAuth implements McpOAuthAuthority {
     const state = randomUUID();
     const grant = Deferred.makeUnsafe<string, Error>();
     const signedInElsewhere = Deferred.makeUnsafe<void>();
+    const exchangeCancelled = Deferred.makeUnsafe<never, McpOperationError>();
     let refused = false;
     this.#waiting.set(state, (code) => {
       refused = code === null;
@@ -639,7 +640,9 @@ export class McpOAuth implements McpOAuthAuthority {
     const cancel = () => {
       if (refused) return;
       cancelled = true;
-      Deferred.doneUnsafe(grant, Effect.fail(new Error(sourceText("error.backend.mcpSignInCancelled"))));
+      const reason = new Error(sourceText("error.backend.mcpSignInCancelled"));
+      Deferred.doneUnsafe(grant, Effect.fail(reason));
+      Deferred.doneUnsafe(exchangeCancelled, Effect.fail(mcpFailure(reason)));
       abandon();
     };
     const attempt: SignInAttempt = {
@@ -695,7 +698,7 @@ export class McpOAuth implements McpOAuthAuthority {
                 auth(provider, {
                   serverUrl: resource,
                   authorizationCode: code,
-                  fetchFn: this.#fetch(key, controller.signal),
+                  fetchFn: this.#fetch(key, controller.signal, MCP_TOKEN_EXCHANGE_TIMEOUT_MS),
                 }),
               ).pipe(
                 Effect.catch((error) =>
@@ -717,8 +720,9 @@ export class McpOAuth implements McpOAuthAuthority {
                     exchangeFailed = true;
                   }),
                 ),
+                Effect.raceFirst(Deferred.await(exchangeCancelled)),
               ),
-              this.#options.refreshTimeoutMs ?? MCP_TOKEN_TIMEOUT_MS,
+              this.#options.refreshTimeoutMs ?? MCP_TOKEN_EXCHANGE_TIMEOUT_MS,
               sourceText("error.backend.mcpSignInResponseTimedOut"),
             ).pipe(Effect.mapError(mcpFailure));
             Deferred.doneUnsafe(exchanged, Effect.succeed(true));
@@ -2467,11 +2471,13 @@ export function secureOAuthFetch(options: SecureOAuthFetchOptions = {}): FetchLi
       }
     : null;
   const mcpTraffic = options.mcpTraffic === true ? resource : null;
-  return (input, init) => runCauseEffect(secureOAuthRequest(input, init, options.signal, guard, mcpTraffic));
+  const timeoutMs = options.requestTimeoutMs ?? OAUTH_REQUEST_TIMEOUT_MS;
+  return (input, init) => runCauseEffect(secureOAuthRequest(input, init, options.signal, guard, mcpTraffic, timeoutMs));
 }
 
 export interface SecureOAuthFetchOptions {
   signal?: AbortSignal;
+  requestTimeoutMs?: number | undefined;
   resource?: string;
   mcpTraffic?: boolean;
   lookup?: AddressLookup;
@@ -2493,6 +2499,7 @@ const secureOAuthRequest = Effect.fn("McpOAuth.secureFetch")(function* (
   signal: AbortSignal | undefined,
   guard: OAuthAddressGuard | null,
   mcpServer: URL | null,
+  timeoutMs: number,
 ): Effect.fn.Return<Response, McpOperationError> {
   let url = yield* mcpSync(() => new URL(input instanceof URL ? input.toString() : input));
   const requested = url;
@@ -2524,7 +2531,7 @@ const secureOAuthRequest = Effect.fn("McpOAuth.secureFetch")(function* (
               : limited(answer, origin),
           ),
           Effect.timeoutOrElse({
-            duration: OAUTH_REQUEST_TIMEOUT_MS,
+            duration: timeoutMs,
             orElse: () => mcpFailure(new Error(sourceText("error.backend.oauthTimedOut", { origin }))),
           }),
         );
