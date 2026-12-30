@@ -38,7 +38,7 @@ import { channelMemoriesPort } from "../conversation/memories-port";
 import { desktopEventRoutinesApi } from "../conversation/routine-webhooks-api";
 import { channelRoutinesPort, eventRoutinesPort } from "../conversation/routines-port";
 import { ChannelEditor } from "./ChannelEditor";
-import { stoppedChannelTasks, withRootHandoffs } from "./channel-conversation-rows";
+import { channelWaitMessageId, stoppedChannelTasks, withRootHandoffs } from "./channel-conversation-rows";
 import { localChannelFolderCalls, remoteChannelFolderCalls } from "./channel-folders-port";
 import { useChannels } from "./channels-context";
 import type { ChannelsController } from "./channels-controller";
@@ -200,7 +200,7 @@ interface ShownLimitWait extends ChannelLimitWait {
 
 type LimitWaits = () => readonly ShownLimitWait[];
 
-export interface ChannelWaitIndex {
+interface ChannelWaitIndex {
   waitsByMessageId: ReadonlyMap<string, readonly ChannelTaskWait[]>;
   statusMessageIds: ReadonlySet<string>;
 }
@@ -247,7 +247,7 @@ function sameStringSet(left: ReadonlySet<string>, right: ReadonlySet<string>): b
   return true;
 }
 
-export function indexChannelWaits(current: ChannelPage | null): ChannelWaitIndex {
+function indexChannelWaits(current: ChannelPage | null): ChannelWaitIndex {
   if (!current || current.channel.archived) return EMPTY_CHANNEL_WAIT_INDEX;
   const waits = current.waits;
   const hasWaits = waits !== undefined && waits.length > 0;
@@ -432,21 +432,15 @@ export function ChannelAboveComposer(props: { channelId: string; limitWaits: Lim
     const taskWaits = current.waits ?? EMPTY_TASK_WAITS;
     const limits = props.limitWaits();
     if (taskWaits.length === 0 && limits.length === 0) return EMPTY_STRINGS;
-    const messageIds = new Set(current.messages.map((entry) => entry.id));
-    const tasksById = taskWaits.length > 0 ? new Map(current.tasks.map((task) => [task.id, task])) : undefined;
-    const anchored = (wait: ChannelTaskWait) => {
-      if (wait.reason === "service-silent") return false;
-      const messageId = tasksById?.get(wait.taskId)?.requestMessageId;
-      return Boolean(messageId && messageIds.has(messageId));
-    };
+    const messageIds = limits.length > 0 ? new Set(current.messages.map((entry) => entry.id)) : undefined;
     return [
       ...new Set([
         ...taskWaits.flatMap((wait) => {
-          const text = anchored(wait) ? null : waitText(wait)?.sentence;
+          const text = channelWaitMessageId(current, wait) ? null : waitText(wait)?.sentence;
           return text ? [text] : [];
         }),
         ...limits.flatMap((wait) => {
-          const text = messageIds.has(wait.messageId) ? null : limitWaitText(wait)?.sentence;
+          const text = messageIds?.has(wait.messageId) ? null : limitWaitText(wait)?.sentence;
           return text ? [text] : [];
         }),
       ]),

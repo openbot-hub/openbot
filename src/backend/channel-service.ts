@@ -2570,7 +2570,7 @@ export class ChannelService {
     const startingAssignments = activeAssignments.filter((assignment) => assignment.state === "starting");
     const byId = new Map(page.tasks.map((task) => [task.id, task]));
     let heldStarts: Map<string, ChannelTaskWait> | undefined;
-    const readHeldStarts = () => (heldStarts ??= this.#heldStarts(channelId, page.tasks, startingAssignments, byId));
+    const readHeldStarts = () => (heldStarts ??= this.#heldStarts(channelId, startingAssignments, byId));
     const waits = this.#taskWaits(channelId, page.tasks, activeAssignments, page.channel, byId, readHeldStarts);
     const startingTaskIds = this.#startingTaskIds(page.tasks, startingAssignments, readHeldStarts);
     return {
@@ -2588,7 +2588,7 @@ export class ChannelService {
     const startingAssignments = this.store.assignmentsInStates(channelId, ["starting"]);
     const byId = new Map(tasks.map((task) => [task.id, task]));
     return this.#startingTaskIds(tasks, startingAssignments, () =>
-      this.#heldStarts(channelId, tasks, startingAssignments, byId),
+      this.#heldStarts(channelId, startingAssignments, byId),
     );
   }
 
@@ -2617,9 +2617,8 @@ export class ChannelService {
 
   #heldStarts(
     channelId: string,
-    tasks: readonly ChannelTask[],
     startingAssignments: readonly ChannelAssignment[],
-    byId: ReadonlyMap<string, ChannelTask> = new Map(tasks.map((task) => [task.id, task])),
+    byId: ReadonlyMap<string, ChannelTask>,
   ): Map<string, ChannelTaskWait> {
     const held = new Map<string, ChannelTaskWait>();
     const queueHold = this.hooks.queueHold;
@@ -2740,7 +2739,7 @@ export class ChannelService {
     const byId = new Map(tasks.map((task) => [task.id, task]));
     let heldStarts: Map<string, ChannelTaskWait> | undefined;
     return this.#taskWaits(channelId, tasks, assignments, this.store.get(channelId), byId, () => {
-      heldStarts ??= this.#heldStarts(channelId, tasks, startingAssignments, byId);
+      heldStarts ??= this.#heldStarts(channelId, startingAssignments, byId);
       return heldStarts;
     });
   }

@@ -95,40 +95,12 @@ const CHANNEL_SUMMARY_ROWS_BY_ID_SQL = `${CHANNEL_SUMMARY_SELECT}
 const ACTIVE_TASK_STATES_SQL =
   "json_extract(task_json, '$.state') IN ('queued', 'waiting', 'running', 'paused', 'failed')";
 
-const RETRY_OR_ERROR_TASK_SQL =
-  "(json_extract(task_json, '$.retry') IS NOT NULL OR COALESCE(json_extract(task_json, '$.error'), '') != '')";
-
 const ACTIVE_TASKS_SQL = `SELECT rowid, task_json FROM projection_channel_tasks INDEXED BY channel_tasks_state
   WHERE ${ACTIVE_TASK_STATES_SQL} AND channel_id = ?
   ORDER BY rowid`;
 
 const TASKS_BY_ID_SQL = `SELECT rowid, task_json FROM projection_channel_tasks
   WHERE task_id IN (SELECT value FROM json_each(?)) AND channel_id = ?
-  ORDER BY rowid`;
-
-const SHOWN_TASKS_RETRY_ERROR_SQL = `SELECT rowid, task_json FROM projection_channel_tasks
-  WHERE channel_id = ? AND ${RETRY_OR_ERROR_TASK_SQL}
-  ORDER BY rowid`;
-
-const SHOWN_TASKS_OPEN_ROOTS_SQL = `SELECT rowid, task_json FROM projection_channel_tasks
-  WHERE channel_id = ?
-    AND (${RETRY_OR_ERROR_TASK_SQL}
-      OR json_extract(task_json, '$.rootTaskId') IN (SELECT value FROM json_each(?)))
-  ORDER BY rowid`;
-
-const SHOWN_TASKS_FOR_MESSAGES_SQL = `SELECT rowid, task_json FROM projection_channel_tasks
-  WHERE channel_id = ?
-    AND (task_id IN (SELECT value FROM json_each(?))
-      OR ${RETRY_OR_ERROR_TASK_SQL}
-      OR json_extract(task_json, '$.requestMessageId') IN (SELECT value FROM json_each(?)))
-  ORDER BY rowid`;
-
-const SHOWN_TASKS_FOR_MESSAGES_AND_OPEN_ROOTS_SQL = `SELECT rowid, task_json FROM projection_channel_tasks
-  WHERE channel_id = ?
-    AND (task_id IN (SELECT value FROM json_each(?))
-      OR ${RETRY_OR_ERROR_TASK_SQL}
-      OR json_extract(task_json, '$.requestMessageId') IN (SELECT value FROM json_each(?))
-      OR json_extract(task_json, '$.rootTaskId') IN (SELECT value FROM json_each(?)))
   ORDER BY rowid`;
 
 const SEEN_DEPENDENCY_ASSIGNMENTS_SQL = `SELECT task_id, json_extract(assignment_json, '$.awaitedTaskIds') AS awaited_task_ids
@@ -1569,10 +1541,10 @@ export class ChannelStore {
 
   #shownTasks(channelId: string, messages: readonly ChannelMessage[]): ChannelTask[] {
     const keeps = this.#keepsCounts();
-    if (!keeps) return this.#shownTasksUncached(channelId, messages);
+    if (!keeps) return this.#buildTaskIndexAndShownTasks(channelId, messages, false);
     const cachedIndex = this.#taskIndex.get(channelId);
     if (cachedIndex) return this.#shownTasksFromIndex(channelId, messages, cachedIndex);
-    return this.#buildTaskIndexAndShownTasks(channelId, messages);
+    return this.#buildTaskIndexAndShownTasks(channelId, messages, true);
   }
 
   #shownTasksFromIndex(channelId: string, messages: readonly ChannelMessage[], index: ChannelTaskIndex): ChannelTask[] {
@@ -1614,14 +1586,18 @@ export class ChannelStore {
     return [...byRowid.entries()].sort(([left], [right]) => left - right).map(([, task]) => task);
   }
 
-  #buildTaskIndexAndShownTasks(channelId: string, messages: readonly ChannelMessage[]): ChannelTask[] {
+  #buildTaskIndexAndShownTasks(
+    channelId: string,
+    messages: readonly ChannelMessage[],
+    storeIndex: boolean,
+  ): ChannelTask[] {
     const rows = databaseRows(
       cachedStatement(
         this.database.connection,
         "SELECT task_json FROM projection_channel_tasks WHERE channel_id = ? ORDER BY rowid",
       ).all(channelId),
     );
-    const index = createEmptyTaskIndex();
+    const index = storeIndex ? createEmptyTaskIndex() : null;
     const parsed: Array<{
       value: DynamicRecord;
       id: string;
@@ -1649,12 +1625,14 @@ export class ChannelStore {
         rootTaskId: value.rootTaskId,
         retryOrError,
       });
-      upsertTaskIndexEntry(index, value.id, value.requestMessageId, value.rootTaskId, retryOrError);
+      if (index) upsertTaskIndexEntry(index, value.id, value.requestMessageId, value.rootTaskId, retryOrError);
       if (value.state !== "completed" && value.state !== "cancelled") openRootIds.add(value.rootTaskId);
       if (retryOrError) retryOrErrorRoots.add(value.rootTaskId);
     }
-    if (this.#taskIndex.size >= TASK_INDEX_CACHE_LIMIT) this.#taskIndex.clear();
-    this.#taskIndex.set(channelId, index);
+    if (index) {
+      if (this.#taskIndex.size >= TASK_INDEX_CACHE_LIMIT) this.#taskIndex.clear();
+      this.#taskIndex.set(channelId, index);
+    }
     const messageTaskIds = new Set(messages.flatMap((message) => (message.taskId ? [message.taskId] : [])));
     const messageIds = new Set(messages.map((message) => message.id));
     const shown: ChannelTask[] = [];
@@ -1671,66 +1649,6 @@ export class ChannelStore {
       }
     }
     return shown;
-  }
-
-  #shownTasksUncached(channelId: string, messages: readonly ChannelMessage[]): ChannelTask[] {
-    const connection = this.database.connection;
-    const byRowid = new Map<number, ChannelTask>();
-    const byId = new Map<string, ChannelTask>();
-    const openRootIds = new Set<string>();
-    const addRows = (rows: readonly DynamicRecord[]): void => {
-      for (const row of rows) {
-        const rowid = requiredNumberColumn(row, "rowid");
-        if (byRowid.has(rowid)) continue;
-        const task = decodeChannelTask(requiredStringColumn(row, "task_json"));
-        byRowid.set(rowid, task);
-        byId.set(task.id, task);
-      }
-    };
-    const activeRows = databaseRows(cachedStatement(connection, ACTIVE_TASKS_SQL).all(channelId));
-    addRows(activeRows);
-    for (const task of byId.values()) openRootIds.add(task.rootTaskId);
-    const openRootsJson = openRootIds.size > 0 ? JSON.stringify([...openRootIds]) : null;
-    if (messages.length === 0) {
-      addRows(
-        databaseRows(
-          openRootsJson === null
-            ? cachedStatement(connection, SHOWN_TASKS_RETRY_ERROR_SQL).all(channelId)
-            : cachedStatement(connection, SHOWN_TASKS_OPEN_ROOTS_SQL).all(channelId, openRootsJson),
-        ),
-      );
-    } else {
-      const messageTaskIdsJson = JSON.stringify([
-        ...new Set(messages.flatMap((message) => (message.taskId ? [message.taskId] : []))),
-      ]);
-      const messageIdsJson = JSON.stringify(messages.map((message) => message.id));
-      addRows(
-        databaseRows(
-          openRootsJson === null
-            ? cachedStatement(connection, SHOWN_TASKS_FOR_MESSAGES_SQL).all(
-                channelId,
-                messageTaskIdsJson,
-                messageIdsJson,
-              )
-            : cachedStatement(connection, SHOWN_TASKS_FOR_MESSAGES_AND_OPEN_ROOTS_SQL).all(
-                channelId,
-                messageTaskIdsJson,
-                messageIdsJson,
-                openRootsJson,
-              ),
-        ),
-      );
-    }
-    const missingRootIds = new Set<string>();
-    for (const task of byId.values()) {
-      if ((task.retry || task.error) && !byId.has(task.rootTaskId)) missingRootIds.add(task.rootTaskId);
-    }
-    if (missingRootIds.size > 0) {
-      addRows(
-        databaseRows(cachedStatement(connection, TASKS_BY_ID_SQL).all(JSON.stringify([...missingRootIds]), channelId)),
-      );
-    }
-    return [...byRowid.entries()].sort(([left], [right]) => left - right).map(([, task]) => task);
   }
 
   pageWithoutExtent(channelId: string, before?: number, limit = 100): ChannelPage {
