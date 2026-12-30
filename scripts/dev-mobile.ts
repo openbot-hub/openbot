@@ -15,6 +15,7 @@ const MOBILE_BUNDLE_ID = "run.openbot.mobile";
 const DEFAULT_METRO_PORT = 8081;
 const DESKTOP_TIMEOUT_MS = 5 * 60_000;
 const METRO_TIMEOUT_MS = 20 * 60_000;
+const RELEASE_BUILD_TIMEOUT_MS = 80 * 60_000;
 const TICKET_TIMEOUT_MS = 3 * 60_000;
 const PAIRING_ATTEMPTS = 4;
 const PAIRING_CONFIRM_MS = 20_000;
@@ -256,14 +257,16 @@ async function main(): Promise<void> {
   if (desktop) {
     logger.info("Reusing this worktree's dev app.");
     if (options.tunnel) logger.warn("--tunnel applies only to a dev app that this command starts.");
-  } else {
+  }
+  const buildFirst = options.release && !options.pairOnly;
+  const startDesktop = () =>
     startChild(
       "bun run dev",
       "bun",
       ["scripts/dev-services.ts", "app", ...(options.tunnel ? ["--tunnel"] : [])],
       "ignore",
     );
-  }
+  if (!desktop && !buildFirst) startDesktop();
   if (!options.pairOnly) {
     startChild(MOBILE_BUILD, "bun", ["scripts/mobile-ios.ts", ...options.mobileArgs], "inherit", options.release);
   }
@@ -275,12 +278,14 @@ async function main(): Promise<void> {
   });
 
   try {
-    desktop ??= await waitFor("this worktree's dev app", DESKTOP_TIMEOUT_MS, async () => findWorktreeDesktop());
-    if (options.release && !options.pairOnly) {
-      await waitFor("the Release build to install", METRO_TIMEOUT_MS, async () =>
+    if (buildFirst) {
+      await waitFor("the Release build to install", RELEASE_BUILD_TIMEOUT_MS, async () =>
         finishedChildren.has(MOBILE_BUILD) ? true : null,
       );
-    } else if (!options.pairOnly) {
+      if (!desktop) startDesktop();
+    }
+    desktop ??= await waitFor("this worktree's dev app", DESKTOP_TIMEOUT_MS, async () => findWorktreeDesktop());
+    if (!options.release && !options.pairOnly) {
       await waitFor(`the app runtime on Metro :${options.metroPort}`, METRO_TIMEOUT_MS, async () => {
         const response = await fetch(`http://127.0.0.1:${options.metroPort}/json/list`, {
           signal: AbortSignal.timeout(2_000),

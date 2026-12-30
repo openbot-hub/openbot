@@ -1,0 +1,24 @@
+#!/bin/sh
+output="$1"
+shift
+
+if [ "${OPENBOT_WORK_SLOT:-}" != "none" ] && [ -x /usr/bin/lockf ]; then
+  mkdir -p "$HOME/.cache/openbot"
+  exec 9>"$HOME/.cache/openbot/native-build.lock"
+  if ! /usr/bin/lockf -s -t 0 9; then
+    echo "[work-slots] Waiting for a free slot (native build): another build runs. OPENBOT_WORK_SLOT=none starts without a slot." >&2
+    /usr/bin/lockf -s -t "${OPENBOT_NATIVE_BUILD_WAIT_SECONDS:-3600}" 9 ||
+      echo "[work-slots] No slot was free (native build). This build starts without one." >&2
+  fi
+fi
+
+if [ ! -d "$output" ]; then
+  minimum="${OPENBOT_NATIVE_BUILD_MIN_FREE_GB:-15}"
+  free=$(df -Pk . | awk 'NR == 2 { print int($4 / 1048576) }')
+  if [ "$free" -lt "$minimum" ]; then
+    echo "Only $free GB of disk space is free, and a first native build needs $minimum GB. Free some space, or set OPENBOT_NATIVE_BUILD_MIN_FREE_GB." >&2
+    exit 75
+  fi
+fi
+
+exec "$@"

@@ -198,7 +198,13 @@ off. You can remove the directory at any time.
 - `xcode/`: the Xcode compilation cache of `bun mobile:ios` (Swift, Objective-C and C++). Prefix
   mapping replaces the checkout path and its real path with `/^openbot` in the cache keys, in the
   debug info and in `__FILE__`. Only the `xcodebuild` build command (with `-destination`) gets these
-  settings. Xcode removes old entries above 20 GB.
+  settings. Xcode removes old entries above 4% of the disk, with a minimum of 5 GB and a maximum of
+  20 GB.
+
+A simulator build on Apple silicon makes only `arm64` code, also in the Release configuration. Xcode
+makes `arm64` and `x86_64` by default there, which doubles the time and the disk space.
+`bun run dev:mobile --release` builds first and starts the dev stack after the build, so the two do
+not use the memory at the same time.
 
 The local launcher enables RocketSim Connect in the local native project. The config plugin
 loads it before React Native starts, only in Debug builds on the iOS Simulator.
