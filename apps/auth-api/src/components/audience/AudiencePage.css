@@ -97,6 +97,10 @@
 
 .audience-hero-actions {
   max-width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   margin-top: clamp(26px, 2.7vw, 40px);
   scroll-margin-top: 45vh;
 }
@@ -106,6 +110,20 @@
   position: relative;
   z-index: 5;
   scroll-margin-top: 45vh;
+}
+
+.audience-hero .audience-hero-contact {
+  position: relative;
+  z-index: 4;
+  border-color: color-mix(in srgb, var(--openbot-text-primary) 16%, transparent);
+  background: color-mix(in srgb, var(--openbot-bg-surface-raised) 86%, transparent);
+}
+
+@media (hover: hover) {
+  .audience-hero .audience-hero-contact:hover {
+    border-color: color-mix(in srgb, var(--openbot-text-primary) 26%, transparent);
+    background: var(--openbot-bg-surface-raised);
+  }
 }
 
 .audience-demo {
@@ -139,6 +157,30 @@
 
 .audience-page[data-device="phone"] .audience-hero-actions {
   width: 100%;
+}
+
+@media (max-width: 640px) {
+  .audience-hero-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .audience-hero-action {
+    width: 100%;
+  }
+
+  .audience-hero-action .audience-download {
+    display: flex;
+    margin-inline: auto;
+  }
+
+  .audience-hero-contact {
+    width: min(100%, 320px);
+  }
+
+  .audience-page[data-device="phone"] .audience-hero-contact {
+    width: min(100%, 440px);
+  }
 }
 
 .audience-skip {

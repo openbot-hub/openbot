@@ -20,6 +20,7 @@ import { LandingFace } from "../landing/LandingFace";
 import { LandingFooter } from "../landing/LandingFooter";
 import { LandingIcon } from "../landing/LandingIcon";
 import { SiteHeader } from "../landing/SiteHeader";
+import { ButtonLink } from "../ui/button";
 import { AudienceClosing } from "./AudienceClosing";
 import { AudienceControl } from "./AudienceControl";
 import { type AudienceDownload, AudienceDownloadButton } from "./AudienceDownload";
@@ -130,7 +131,13 @@ function AudienceHero(props: { page: AudiencePageContent } & HeroProps & Downloa
           surface={() => preview}
           source={props.beamSource}
           avoid={() =>
-            copy ? [...copy.querySelectorAll("h1 span span, .audience-intro span, .audience-hero-action")] : []
+            copy
+              ? [
+                  ...copy.querySelectorAll(
+                    "h1 span span, .audience-intro span, .audience-hero-action, .audience-hero-contact",
+                  ),
+                ]
+              : []
           }
           beamPosition={beamPositionInside(preview)}
           color={props.page.beam}
@@ -159,6 +166,15 @@ function AudienceHero(props: { page: AudiencePageContent } & HeroProps & Downloa
           <div id={AUDIENCE_PHONE_ID} class="audience-hero-action audience-for-phone">
             <AudiencePhoneForm slug={props.page.slug} />
           </div>
+          <ButtonLink
+            to={OPENBOT_LINKS.contact}
+            variant="secondary"
+            size="lg"
+            icon="contact"
+            class="landing-button-glass audience-hero-contact"
+          >
+            {AUDIENCE_TEXT.contact}
+          </ButtonLink>
         </div>
       </div>
       <div class="audience-demo audience-for-computer">

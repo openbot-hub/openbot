@@ -237,6 +237,7 @@ export const AUDIENCE_TEXT = {
       message: "Message your agent",
     },
   },
+  contact: "Contact",
   phone: {
     heading: "OpenBot starts on your computer.",
     text: "Send yourself the link and set it up there. After that you can use it on your phone.",
