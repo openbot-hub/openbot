@@ -33,6 +33,7 @@ import {
   workflowCatalogSource,
   workflowGitHubTriggerRepositoryFields,
   workflowGraphProblemAt,
+  workflowInputAnswerFields,
   workflowListField,
   workflowLiteralTemplateText,
   workflowMediaKind,
@@ -967,6 +968,10 @@ function manualTemplateText(problem: { field: string; name: string }, kind: Work
   return input ? `${text} ${input}` : text;
 }
 
+function lostFieldText(name: string): string {
+  return ` This edit takes ${name} away from the check, so nothing was saved. Put the full change in one edit_workflow call: also connect a step that gives ${name}, or change or clear the check (null clears it).`;
+}
+
 function newAnswerProblems(
   before: WorkflowGraph,
   applied: { graph: WorkflowGraph; ids: Record<string, string> },
@@ -987,7 +992,11 @@ function newAnswerProblems(
       problem.code === "field" && hasManualTrigger(stepsBefore(applied.graph, problem.nodeId))
         ? ` ${MANUAL_INPUT_HINT}`
         : "";
-    return `Node ${nodeRef(applied.ids, problem.nodeId)}: ${text}${hint}`;
+    const lost =
+      problem.code === "field" && workflowInputAnswerFields(before, problem.nodeId).has(problem.name)
+        ? lostFieldText(problem.name)
+        : "";
+    return `Node ${nodeRef(applied.ids, problem.nodeId)}: ${text}${lost}${hint}`;
   };
   const unused = newUnusedTriggerAnswer(before, applied.graph);
   const refused = found.find((problem) => problem.code !== "template");
