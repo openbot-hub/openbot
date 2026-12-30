@@ -147,7 +147,10 @@ of the 10 restarts are left. A failed attempt is retried after 0.5, 1.2, 2.7 and
 up to 20 % more, then the recovery waits 15 s before the next 5 attempts (`REMOTE_RETRY_DELAYS_MS`,
 `REMOTE_RETRY_COOLDOWN_MS`). Each next wait is two times longer, up to 5 minutes
 (`REMOTE_RETRY_COOLDOWN_MAX_MS`). A connection, a refresh, a return to the app and a network change
-start the waits again at 15 s. When Signal answers `host_unavailable`, the host is off: the quick
+start the waits again at 15 s. When Signal answers `host_unavailable` while the signed-in link is open,
+the shared client peer (`remote-peer.ts`) keeps the link, checks it with the compatibility read and tries Signal again
+(#42915): the host can be off Signal for a moment and still answer. A link with no answer closes.
+Without an open link, `host_unavailable` means that the host is off: the quick
 retries stop, and each attempt waits 15 s, then two times longer, up to 5 minutes. A return to the
 app keeps this wait, but tries again no later than 15 s after the last attempt; a refresh and a
 network change try at once. When the web or phone client reconnects to a known host, it can open
@@ -190,6 +193,11 @@ pending callers immediately; peer generations reject late callbacks from a super
 The persisted hosting preference is restored on startup in both the normal desktop and the
 development host. Starting the development HTTP API alone does not publish WebRTC; Mobile Connect
 needs the published host. The separate development test-client role never auto-publishes.
+A computer that never published itself does it once without a click when the signed-in account has a
+phone and no other server (`src/main/waiting-phone-host.ts`): the phone waits in its setup for this
+computer. OpenBot checks at start, after sign-in and when a window gets the focus, with a longer
+pause after each check (1, 5, 15, 60, then 120 minutes). A system notice tells the
+user and says how to stop it. A computer that the user unpublished stays unpublished, and an account that already has a server gets no second one.
 Mobile Connect tickets and QR codes bind the started host ID and SHA-256 public-key fingerprint.
 Mobile verifies that binding at redemption and against the directory, pins the key, and selects
 that host rather than the first account-owned desktop. Legacy unbound QR codes require regeneration.
@@ -264,7 +272,26 @@ Reply references travel with each page. A page with no overlap replaces the cach
 reconnect cannot leave an invisible gap. Older-page responses do not advance the live revision.
 The in-memory conversation store notifies subscribers per agent and combines streamed text once
 per animation frame. Windows above 50 messages are released when their last subscriber leaves;
-the complete history remains in the host database. Connection recovery prioritizes observed chats.
+the complete history remains in the host database. Connection recovery prioritizes observed chats: the
+open chat is read before the agent list and the other data of the server.
+
+The store keeps two revisions for a chat: the one that a complete page confirmed, and the one of the live
+text. It refuses a page only when it is older than the last complete page, and applies the live text that is
+newer than the page again on top of it. Revisions come from one sequence of the host and have gaps, so a missing
+revision does not show a lost message. After a reconnect, only the page revision counts until a new page arrives.
+A read of the newest page ends with its first page; later changes start at most one read each 250 ms.
+
+A chat with many unread messages opens in a window around the first unread message (`detached`). The newest page
+stays ready behind it, so the arrow to the newest message shows it with no request. When the reader comes
+within two screens of the end, `loadNewer` reads the next messages with the released `around` anchor on the last
+message, until the window joins the newest page. Until the window arrives, the screen shows the saved rows only
+when they contain the last read message; other rows would be replaced and the chat would jump. The preload of
+an unread chat also reads this window.
+
+A page read from the sync log waits at most 1.5 seconds for the `sync-barrier` answer after a write, then it uses
+HTTP. A POST that only reads must be in `READ_ONLY_POSTS` (`sync/write-scopes.ts`), or each use makes the next
+chat read wait.
+
 After recovery, the phone also reads the newest page of saved chats that changed
 (`apps/mobile/src/features/workspace/model/chat-warm-up.ts`): unread chats first, one at a time, at most 12
 on Wi-Fi and 6 on mobile data. While a chat is open, it waits up to 3 seconds before each one. Low power mode stops this.
@@ -315,6 +342,10 @@ joined server use it for Mark unread. After it, the open chat does not read itse
 opens again. The chat shows a NEW line above the first unread message. The line keeps the message
 that the host had as first unread when the chat opened, because the open chat then reads itself.
 Mobile external links enter through Expo Router's `+native-intent` and the links feature.
+iOS and Android keep the link that opened the app when only the JavaScript restarts. `reloadAppOnce`
+clears Expo's copy before the restart, so the app does not open that link again. On Android the router
+reads the launch intent instead, so `+native-intent` ignores a launch link when Expo's copy is empty.
+A share is the exception: `expo-sharing` writes its link after Expo saves its copy.
 Invitation and Mobile Connect tokens stay in a bounded memory store; navigation carries only a
 local request ID. Invitations wait through sign-in and show a verified host preview before an
 explicit join. Mobile Connect links require confirmation and cannot replace a signed-in account.
@@ -486,7 +517,9 @@ Each child peer has 11 minutes for this (`CLIENT_RECONFIRM_MS` in `team-webrtc.t
 client reconnect grace of Signal and 1 minute more. The time counts only while the host has a ready
 Signal socket, so a Signal outage does not close healthy peers. Signal confirms a client at once when
 the client socket is connected and Signal maps it to the resumed host socket. A client that is away
-from Signal is confirmed when it comes back. Host frames use their own Signal rate key
+from Signal is confirmed when it comes back. A `peer-ready` with `resumed: true` does not prove that the
+client still has its old WebRTC connection. When its offer has another DTLS fingerprint, the host
+closes the child peer and makes a new one, and the client signs in again. Host frames use their own Signal rate key
 (`host:<hostId>`, 10 times the per-user limit), so the traffic of an owner's client cannot close the
 host socket. Older hosts ignore `sessions-ended`.
 
@@ -524,13 +557,39 @@ names that it does not serve. The full set is `(baseline - absent) + capabilitie
 lists are the `OpenBot-Capabilities` and `OpenBot-Absent-Capabilities` headers; over WebRTC they are
 the `capabilities` and `absent` keys of `http.request`, and the marker `capability-baseline-v1` says
 that a request has the two lists. `capabilities` also keeps `long-capability-lists-v1`, so a host of
-protocol 9 reads a protocol 10 request as protocol 9. A host ignores an unknown name in `absent`
-and refuses a malformed list with `protocol_error`. `/v1/compatibility` answers above the protocol
+protocol 9 reads a protocol 10 request as protocol 9. `capabilities` can have at most 256 names, and
+a released peer refuses a longer list with `protocol_error`, so parts of one feature that ship
+together share one name: `work-recovery-v1` covers the failure hold and the pause event of a routine,
+the silent turns, the retry of a sign-in failure and `askedAt` of the attention queue. A name that only
+one side reads goes one way: the host does not send `TEAM_CLIENT_ONLY_CAPABILITIES`
+(`sync-only-reload-v1`, `gemini-live-voice-early-answers-v1`, `mcp-link-check-v1`, `skill-long-lists-v1`,
+`context-estimate-v1`, `email-send-refusals-v1`, `agent-task-continued-answer-v1`,
+`channel-page-tasks-v1`, `agent-thread-naming-v1`),
+and a client does not send `TEAM_HOST_ONLY_CAPABILITIES` (`outlook-mcp-v1`, `agent-auto-continue-v1`,
+`studio-apps-v1`, `email-order-v1`, `agent-compaction-size-v1`,
+`whatsapp-notice-language-v1`, `browser-sign-in-site-v1`,
+`attachment-ranges-v1`, `file-ranges-v1`). Only the web client sends
+`sync-only-reload-v1`; each client sends the other client-only names.
+Put a released name in one of these sets only when no release in the support window reads it on the
+other side. A host ignores an unknown name in `absent` and refuses a malformed list with `protocol_error`. `/v1/compatibility` answers above the protocol
 gate, so a client can always read the update instruction. A protocol 10 compatibility answer has the
 two lists, and a client expands it (`decodeTeamProtocolSupportExpanded`). The desktop client and the
 web client speak 10. The mobile workspace speaks 10 too, for `server-safe-mode-v1`, and keeps 9 for
 a host of protocols 1-9. The mobile share extension stays on 9. The
 `agent-event-scope` message has no length limit and always sends the full list.
+
+A message can have 50 files (`INPUT_LIMITS.messageAttachments`), but the released codecs refuse a
+message, and with it the full chat page, when `attachments` has more than 10. So `attachments` stays at
+10 for each peer. A peer with `message-attachments-v1` gets the other files in `moreAttachments` and
+joins the two lists when it decodes (`mergeMoreAttachments`). A peer without it, and the watch, gets the
+first 10 files and a note at the end of the message text, with the number and the first five names of
+the others. The note is not
+in the queue, because a person can edit that text. When an older client saves a queued message, the host
+keeps the files that the client did not get. A client sends the draft IDs after the first 10 in
+`moreAttachmentDraftIds`, and refuses more than 10 files for a host without the capability
+(`hasTooManyAttachmentIds`). The host does the split in one place for HTTP, events and the sync logs:
+`messageAttachmentsForPeer`. A model gets at most 10 pictures of a message directly
+(`INPUT_LIMITS.inlineMessagePictures`); the prompt lists the paths of all files.
 
 All WebRTC frames of protocols 1 to 10 use one framing (`webrtc-framing.ts`; the names keep the
 `V2` spelling, and `v2.ts` only re-exports it). The bodyless request frame of protocols 4 to 10 (a
@@ -707,7 +766,10 @@ on, as the `approval` event carries it. A runtime snapshot cuts each text of an 
 characters and sets `truncated`, so a client that did not get the event (a phone that connects
 later, a desktop after a restart) reads the whole copy here before it offers Allow. Each client keeps
 the whole copy when the next snapshot comes (`keepWholeApprovals` in
-`packages/team-client/src/runtime-attention.ts`), and shows a cut copy with Deny only.
+`packages/team-client/src/runtime-attention.ts`), and shows a cut copy with Deny only. The desktop, the web
+client and the Chrome extension follow these reads with `createWholeApprovalReads`
+(`packages/team-client/src/whole-approval-reads.ts`): the card says that the read runs, that it failed
+(with Try again), or that the host is too old.
 `src/main/team-api/route-pending-approval.ts` owns the authorization: a hidden or missing agent gets
 404, a member needs `chat` on the agent (else 403), and a request that no longer waits, or a request of
 another agent, gets 409.
@@ -794,6 +856,10 @@ routes. Run, test and delete stay on the released routes, which take the id of a
 `src/main/team-api/route-routines-once.ts` owns the authorization, which is that of the released
 routes: a visible agent (else 404), and `manage` on it for a save (else 403); a channel that the member
 sees, on a host with `channel-chats-v1`. An unknown routine or a date that has passed gets 400.
+The optional `routines-once-timezone-v1` capability (protocol 10 only) adds an optional `timezone` to
+the update, next to the other changed fields. The host then moves the routine to that zone and
+calculates its next run again. A client sends no `timezone` to a host without it, and that host keeps
+the zone of the routine.
 Without the capability the routes answer 400, and a client hides the `once` option for that host.
 
 The optional `routine-calendar-v1` capability (protocol 10 only) adds `POST /v1/routine-calendar`
@@ -924,7 +990,11 @@ field is optional and a missing field stays). Both give
 `{ agents, askWhenBlocked, credits, imageModel, videoModel }`; the default is agents on, asks on,
 50 credits and no default model. When `agents` is false, or the balance is less than the price,
 `generate_image` and `generate_video` hold the call with a credits hold (see `media-approval-choice-v1`)
-and spend no credits; `list_media_models` still works. When `askWhenBlocked` is false, the call does
+and spend no credits; `list_media_models` still works. When the provider has a tool
+call limit, a call that waits at a card answers `waiting` before that limit and keeps the card; the same call
+in the same turn joins it (`CreditMediaTools`). A card with no answer for 20 minutes closes and nothing is
+spent. A job that runs at the limit answers `making`, and its result comes as a later message. In a chat
+that takes no later message, such as a routine, it answers `waiting`, and the same call joins the job. When `askWhenBlocked` is false, the call does
 not hold: the tool tells the agent that it skipped the step. When
 one `generate_image` or `generate_video` call costs more credits than this limit, the user must approve
 it. When the agent names no model, the call uses the default model of its kind if that model takes the
@@ -1020,15 +1090,25 @@ capability, and only for an agent on which the member has `chat` (as the list ro
 without the capability does not send it, and the client uses the reads above.
 
 The optional `agent-task-steps-v1` capability (protocol 10 only) adds the `agent-task-step` event
-(`taskId`, `agentId`, `threadId`, `turnId`, `step`, `detail`, optional `running` and `error`). The host
+(`taskId`, `agentId`, `threadId`, `turnId`, `step`, `detail`, optional `running`, `error` and `callId`). The host
 sends it for each step of a running thread, so the thread lists its steps as the main chat does. `step`
 counts the steps of the turn from 0, and a client ignores a number that it already has. `error` is the
 error of a failed step. `AgentTasks.event` sends it in place of `turn-progress`, which a released client
 keeps for each agent and would show in the main chat. The event goes only to a socket that declares the
 capability and includes conversations, and only for an agent that the member can see. A client keeps the
-steps in memory: after a reconnect it lists the new steps, and the desktop and web clients show the full
-saved trace when the turn ends. A host without the capability does not send it, and the thread shows only
-the `progress` text of `agent-tasks-changed` while it runs.
+steps in memory, and the desktop and web clients show the full saved trace when the turn ends. A host without the
+capability does not send it, and the thread shows only the `progress` text of `agent-tasks-changed` while it runs.
+
+The host also sends the `running-turn-steps` event (`agentId`, `threadId`, `turnId`, `steps` with `callId`,
+`detail`, `startedAt` and optional `error`) to a client with `agent-task-steps-v1`. It gives the tool steps that a
+running turn did before the client connected. The host sends one event for each running turn of a main chat or a
+thread that the member can see: one time for each event socket, when the client declares the capability and
+includes conversations, and again after a `runtime-snapshot-request`. It answers the requests of a socket at most one
+time a second: it answers the first request at once, and all others in that second together when the second ends. An
+event has the newest 200 steps at most and stays below 256 KiB. The texts are masked, and the event has no command. A client adds only the calls that it does
+not have (`withEarlierCalls`), so the event is not new activity. The event has no capability of its own, because
+the capability lists of protocol 10 are at their limit of 256 names: with one more name, a released peer refuses
+the list. A released client with `agent-task-steps-v1` ignores the event, as each unknown optional event.
 
 The optional `agent-task-conversation-changes-v1` capability (protocol 10 only) adds the
 `agent-task-conversation-change` event: an `agent-task-conversation` event whose `snapshot.messages` holds only the
@@ -1045,6 +1125,11 @@ The optional `agent-task-continued-answer-v1` capability (protocol 10 only) adds
 task: the ID of the main chat message with its newest answer, while the task works in a turn that it started
 itself. The client shows on that message that the task still works. The host leaves the field out for a client
 without the capability, and a client that gets no field shows no mark.
+
+A failed task can also have `errorLink`, the `https` link of its error, such as Google's page to verify the
+account of a Gemini agent. It uses the released `agent-error-link-v1` capability of the `error` event, and a
+released client ignores the field. The host keeps the link in memory only: it goes away when the task starts a
+turn and after a restart.
 
 The optional `agent-usage-limit-v1` capability (protocol 9 only) adds `POST /v1/agent-usage-limit/list`
 (empty body) and `POST /v1/agent-usage-limit/switch` (`agentId`, `provider`, `model`,
@@ -1069,6 +1154,15 @@ sends the field only to a peer that declares the capability. The desktop, the jo
 client show no "Usage limit reached" and no "Using credits" banner above the message field for these
 agents. Without the field the banner shows as before. The host sends the released `runtime-snapshot`
 event when the list changes.
+
+The optional `agent-backup-hold-v1` capability (protocol 10) adds `agentsWaitingForBackup` to the
+`agent-usage-limit-v1` list: the visible agents that switch automatically and whose waiting message
+starts by itself on a backup model, because that model is on a hold of at most 10 minutes after a
+passing provider error. A backup model at a usage limit, with no credit, with a longer retry time,
+removed, signed out, refused or blocked by Workspace only does not count.
+A member's agent list carries no backup models, so a client cannot know this by itself. The host sends
+the field only to a peer that declares the capability. A client shows no usage-limit card for these
+agents. Without the field the card shows as before.
 
 The optional `agent-setup-guide-v1` capability adds the read-only field `setupGuide: true`
 to the OpenBot agent from desktop setup. Protocol 10 clients get it on the agent list,

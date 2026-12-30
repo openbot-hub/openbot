@@ -7,9 +7,10 @@ import type {
   AgentContextState,
   AgentEvent,
   AgentRuntimeApproval,
+  AgentRuntimeChannelTurn,
+  AgentRuntimeSilentTurn,
   AgentStatus,
   AgentVoiceEntry,
-  AttachmentSummary,
   BrowserControlState,
   BrowserTab,
   BrowserTakeoverRequest,
@@ -85,11 +86,20 @@ import {
 } from "@openbot/team-client/runtime-attention";
 import { markRemoteSync } from "@openbot/team-client/sync-profile";
 import { shownTurnProgress } from "@openbot/team-client/turn-progress";
+import {
+  type CutApproval,
+  createWholeApprovalReads,
+  type WholeApprovalControls,
+  type WholeApprovalReadStates,
+  wholeApprovalKey,
+} from "@openbot/team-client/whole-approval-reads";
+import type { AgentProfile } from "@openbot/ui/data";
+import { toAgentProfile } from "@openbot/ui/features/agents/agent-profile";
 import { duplicateSection as duplicateSectionWith } from "@openbot/ui/features/sidebar/duplicate-section";
 import { currentText } from "@openbot/ui/text";
 import { errorReference, type UserErrorDetails } from "@openbot/user-errors";
-import { createEffect, createMemo, createSignal, createStore, onSettled, snapshot } from "solid-js";
-import { toAgentProfile } from "../../app-message-projection";
+import { createEffect, createMemo, createProjection, createSignal, createStore, onSettled, snapshot } from "solid-js";
+import { joinConsecutiveDeltas, onNextFrame } from "../../delta-frame";
 import {
   cancelQueueEdit,
   patchQueueDeliveries,
@@ -97,7 +107,8 @@ import {
   reorderQueueEdit,
   steerQueueEdit,
 } from "../../queue-optimistic";
-import { sameData } from "../agents/agent-runtime-snapshot";
+import { isConnectionDrop } from "../../ui-errors";
+import { channelTurnsByAgent, sameData, silentTurnsById } from "../agents/agent-runtime-snapshot";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { messagePromptRequestKey, promptRequestKey } from "../conversation/conversation-keys";
 import {
@@ -114,8 +125,10 @@ import {
   markedUnreadState,
   sameReadState,
 } from "../conversation/conversation-read-state";
-import type { PromptAnswerOptions } from "../conversation/conversation-types";
-import { appendTurnStepLine, type TurnStepLines } from "../conversation/turn-step-lines";
+import type { AgentSendMessageResult, PromptAnswerOptions } from "../conversation/conversation-types";
+import { type ConversationDeltaEvent, createLiveText, streamingMessage, withLiveText } from "../conversation/live-text";
+import { deliveryUncertain } from "../conversation/stores/pending-send-store";
+import { appendTurnStepLine, type TurnStepLines, withRunningTurnSteps } from "../conversation/turn-step-lines";
 import { forgetLoadedSchedules, keepLoadedSchedules } from "../schedule/schedule-cache";
 import {
   deleteRemoteWorkspaceFrame,
@@ -127,6 +140,7 @@ import {
 import { followsServerUpdate } from "../servers/server-update-flow";
 import { noteLicenseReminderSend } from "../settings/license-reminder";
 import { createSidebarPreferences } from "../sidebar/sidebar-preferences";
+import { noteSidebarPromoMessageSent } from "../sidebar/sidebar-promo-schedule";
 import { defaultSidebarLayout } from "../sidebar/sidebar-sections";
 import { createHostRestartToasts, type HostRestartView } from "../updates/host-restart-toast";
 import { forgetUsageReports, keepUsageReports } from "../usage/usage-report-cache";
@@ -158,9 +172,8 @@ import { readWebServerSelection, writeWebServerSelection } from "./web-server-se
 
 interface WebConversation {
   page: ConversationPage | null;
+  pageRevision?: number;
   missingReferences?: Record<string, true>;
-  draft: string;
-  attachments: AttachmentSummary[];
   loading: boolean;
   olderLoading?: boolean;
   error?: string | null;
@@ -194,6 +207,15 @@ function trimToLatestPage(conversation: WebConversation): void {
   page.messages = kept;
   page.references = references;
   page.pageInfo = { ...page.pageInfo, hasOlder: true };
+}
+
+function patchEqualRecord<Value>(target: Record<string, Value>, next: Record<string, Value>): void {
+  for (const key of Object.keys(target)) {
+    if (!Object.hasOwn(next, key)) delete target[key];
+  }
+  for (const [key, value] of Object.entries(next)) {
+    if (!Object.hasOwn(target, key) || !sameData(target[key], value)) target[key] = value;
+  }
 }
 
 function splitProfiles(profiles: ClientAgentSummary[]) {
@@ -232,7 +254,9 @@ interface WebWorkspaceState {
   contextStates: Record<string, AgentContextState>;
   threadContextStates: Record<string, AgentContextState>;
   backgroundWork: Record<string, number>;
+  channelTurns: Record<string, AgentRuntimeChannelTurn[]>;
   workingAgentIds: string[];
+  silentTurns: Record<string, AgentRuntimeSilentTurn> | undefined;
   browserTabs: BrowserTab[];
   activeBrowserTabId: string | null;
   browserControlState: BrowserControlState;
@@ -266,13 +290,11 @@ interface WebWorkspaceState {
     hostProtocol: { minimum: number; maximum: number };
   } | null;
   hostsLoaded: boolean;
+  hostsListed: boolean;
   hostsLoading: boolean;
   hostsError: UserErrorDetails | null;
   revocationRevision: number;
   error: UserErrorDetails | null;
-  busy: boolean;
-  uploading: boolean;
-  hiddenIds: string[];
   memberId: string | null;
   duplicatingAgentIds: string[];
   sidebarLayout: SidebarLayoutSnapshot;
@@ -288,7 +310,9 @@ function clearLiveRequests(draft: WebWorkspaceState): void {
   draft.approvalsComplete = false;
   draft.contextStates = {};
   draft.backgroundWork = {};
+  draft.channelTurns = {};
   draft.workingAgentIds = [];
+  draft.silentTurns = undefined;
   draft.threadContextStates = {};
   draft.takeovers = [];
   draft.browserControlState = { sessions: [] };
@@ -345,6 +369,7 @@ export function createWebWorkspace(
   },
   hooks: {
     onStatus?: (status: AgentStatus) => void;
+    holdsDraft?: (draftId: string) => boolean;
   } = {},
 ) {
   const cachedHosts = readCachedWebHosts(props.accountId);
@@ -367,7 +392,9 @@ export function createWebWorkspace(
     contextStates: {},
     threadContextStates: {},
     backgroundWork: {},
+    channelTurns: {},
     workingAgentIds: [],
+    silentTurns: undefined,
     browserTabs: [],
     activeBrowserTabId: null,
     browserControlState: { sessions: [] },
@@ -395,13 +422,11 @@ export function createWebWorkspace(
     connectionSequences: {},
     incompatibility: null,
     hostsLoaded: cachedHosts.length > 0,
+    hostsListed: false,
     hostsLoading: false,
     hostsError: null,
     revocationRevision: 0,
     error: null,
-    busy: false,
-    uploading: false,
-    hiddenIds: [],
     memberId: null,
     duplicatingAgentIds: [],
     sidebarLayout: defaultSidebarLayout(),
@@ -434,7 +459,65 @@ export function createWebWorkspace(
   const readWrites = new Map<string, Promise<void>>();
   const conversationReads = new Map<string, number>();
   const aroundReads = new Map<string, number>();
-  const heldDeltas = new Map<string, Array<Extract<AgentEvent, { type: "conversation-delta" }>>>();
+  const heldDeltas = new Map<string, ConversationDeltaEvent[]>();
+  const queuedDeltas: ConversationDeltaEvent[] = [];
+  const liveText = createLiveText();
+  let stopDeltaFrame: (() => void) | null = null;
+  function cancelDeltaFrame(): void {
+    stopDeltaFrame?.();
+    stopDeltaFrame = null;
+  }
+  function scheduleDeltaFlush(): void {
+    stopDeltaFrame ??= onNextFrame(flushDeltas);
+  }
+  function flushDeltas(): void {
+    cancelDeltaFrame();
+    if (disposed || queuedDeltas.length === 0) {
+      queuedDeltas.length = 0;
+      return;
+    }
+    const batch = queuedDeltas.splice(0);
+    const merged = joinConsecutiveDeltas(
+      batch,
+      (event) => {
+        if (event.agentId !== selectedId) return false;
+        const currentPage = state.conversations[event.agentId]?.page;
+        if (!currentPage) return false;
+        return currentPage.threadId !== event.threadId || event.revision > currentPage.revision;
+      },
+      (event) => `${event.agentId}\u0000${event.threadId}`,
+      (previous, event) =>
+        previous.agentId === event.agentId &&
+        previous.threadId === event.threadId &&
+        previous.turnId === event.turnId &&
+        previous.messageId === event.messageId,
+    );
+    if (merged.length === 0) return;
+    let otherThread = false;
+    setState((draft) => {
+      for (const event of merged) {
+        if (event.agentId !== selectedId) continue;
+        const item = draft.conversations[event.agentId];
+        const value = item?.page;
+        if (!value) continue;
+        if (value.threadId !== event.threadId) {
+          otherThread = true;
+          continue;
+        }
+        if (event.revision <= value.revision) continue;
+        const message = value.messages.findLast((entry) => entry.id === event.messageId);
+        if (message) {
+          message.text += event.delta;
+          message.status = "streaming";
+          if (event.itemType !== undefined && message.itemType === undefined) message.itemType = event.itemType;
+        } else if (item.around) continue;
+        else value.messages.push(streamingMessage(event));
+        value.revision = event.revision;
+        value.activeTurnId = event.turnId;
+      }
+    });
+    if (otherThread) void refresh();
+  }
   let selectionFrameTimer: ReturnType<typeof setTimeout> | null = null;
   function cancelSelectionSave(): void {
     if (selectionFrameTimer !== null) {
@@ -528,7 +611,6 @@ export function createWebWorkspace(
     },
   });
   const hostNoticeListeners = new Set<(hostId: string, event: WebHostNotice, agents: ClientAgentSummary[]) => void>();
-  const wholeApprovalReads = new Set<string>();
   let promptListRead: "idle" | "reading" | "again" = "idle";
   const resolvedDuringPromptListRead = new Set<string>();
   let listedPrompts: { generation: number; prompts: Array<Extract<AgentEvent, { type: "prompt" }>> } = {
@@ -591,58 +673,138 @@ export function createWebWorkspace(
         if (again && !disposed) readListedPrompts();
       });
   }
-  function readWholeApprovals(cut: readonly Pick<AgentRuntimeApproval, "agentId" | "turnId" | "requestId">[]): void {
-    const read = runtime.readPendingApproval;
-    if (!read) return;
-    const current = generation;
-    for (const approval of cut) {
-      const key = JSON.stringify([current, approval.agentId, approval.turnId, approval.requestId]);
-      if (wholeApprovalReads.has(key)) continue;
-      wholeApprovalReads.add(key);
-      void read({ agentId: approval.agentId, requestId: approval.requestId }).then(
-        (whole) => {
-          wholeApprovalReads.delete(key);
-          if (disposed || !whole || current !== generation) return;
-          setState((draft) => {
-            draft.approvals = [...withWholeApproval(draft.approvals, whole)];
-          });
-        },
-        () => wholeApprovalReads.delete(key),
-      );
+  const [wholeApprovalStates, setWholeApprovalStates] = createSignal<WholeApprovalReadStates>({});
+  const wholeApprovalReads = createWholeApprovalReads({
+    read: async ({ agentId, requestId }) =>
+      (await runtime.readPendingApproval?.({ agentId, requestId })) ?? "unsupported",
+    apply: (whole) => {
+      let applied = false;
+      setState((draft) => {
+        const current = draft.approvals;
+        const next = withWholeApproval(current, whole);
+        applied = next !== current;
+        if (applied) draft.approvals = [...next];
+      });
+      return applied;
+    },
+    show: (states) => {
+      if (!disposed) setWholeApprovalStates(states);
+    },
+  });
+  let approvalReadsGeneration = generation;
+  function followCutApprovals(cut: readonly CutApproval[]): void {
+    if (approvalReadsGeneration !== generation) {
+      approvalReadsGeneration = generation;
+      wholeApprovalReads.reset();
     }
+    wholeApprovalReads.follow(cut);
   }
+  const wholeApproval: WholeApprovalControls = {
+    state: (approval) => wholeApprovalStates()[wholeApprovalKey(approval)] ?? "loading",
+    retry: wholeApprovalReads.retry,
+  };
+  const MODEL_SOURCE_READ_INTERVAL_MS = 1_000;
   let hostStatus: AgentStatus | null = null;
   let hostStatusChanges = 0;
-  let hostSources: { hostId: string | null; sources: ProviderModelSourceEntry[] } = { hostId: null, sources: [] };
+  let hostSources: {
+    hostId: string | null;
+    sources: ProviderModelSourceEntry[];
+    inFlight: boolean;
+    dirty: boolean;
+    lastStartedAt: number;
+    timer: ReturnType<typeof setTimeout> | null;
+  } = { hostId: null, sources: [], inFlight: false, dirty: false, lastStartedAt: 0, timer: null };
   let sourceRead = 0;
+  function sameModelSources(
+    left: readonly ProviderModelSourceEntry[],
+    right: readonly ProviderModelSourceEntry[],
+  ): boolean {
+    if (left === right) return true;
+    if (left.length !== right.length) return false;
+    for (let i = 0; i < left.length; i += 1) {
+      const a = left[i];
+      const b = right[i];
+      if (!a || !b || a.provider !== b.provider || a.source.kind !== b.source.kind) return false;
+      if (a.source.kind === "provider" && b.source.kind === "provider" && a.source.name !== b.source.name) return false;
+    }
+    return true;
+  }
+  function resetHostSources(nextHostId: string | null, keepSources = false): void {
+    if (hostSources.timer) clearTimeout(hostSources.timer);
+    sourceRead += 1;
+    hostSources = {
+      hostId: nextHostId,
+      sources: keepSources && hostSources.hostId === nextHostId ? hostSources.sources : [],
+      inFlight: false,
+      dirty: false,
+      lastStartedAt: 0,
+      timer: null,
+    };
+  }
   function showHostStatus(status: AgentStatus): void {
     setState((draft) => {
       draft.agentStatus = status;
     });
     hooks.onStatus?.(status);
   }
+  function runModelSourcesRead(current: string | null, readSources: () => Promise<ProviderModelSourceEntry[]>): void {
+    const read = sourceRead;
+    if (disposed || current !== hostId || !hostStatus || hostSources.hostId !== current) return;
+    hostSources.inFlight = true;
+    hostSources.dirty = false;
+    hostSources.lastStartedAt = Date.now();
+    readSources()
+      .then((sources) => {
+        if (disposed || read !== sourceRead || current !== hostId || !hostStatus) return;
+        const previous = hostSources.sources;
+        hostSources.sources = sources;
+        if (!sameModelSources(previous, sources)) showHostStatus(withModelSources(hostStatus, sources));
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (hostSources.hostId !== current || read !== sourceRead) return;
+        hostSources.inFlight = false;
+        if (hostSources.dirty && !disposed && current === hostId && hostStatus) {
+          scheduleModelSourcesRead(current, readSources);
+        }
+      });
+  }
+  function scheduleModelSourcesRead(
+    current: string | null,
+    readSources: () => Promise<ProviderModelSourceEntry[]>,
+  ): void {
+    if (hostSources.inFlight || hostSources.timer !== null) return;
+    const wait = hostSources.lastStartedAt + MODEL_SOURCE_READ_INTERVAL_MS - Date.now();
+    if (wait > 0) {
+      const read = sourceRead;
+      hostSources.timer = setTimeout(() => {
+        if (hostSources.hostId !== current || read !== sourceRead) return;
+        hostSources.timer = null;
+        if (!disposed && current === hostId && hostStatus && hostSources.dirty) {
+          runModelSourcesRead(current, readSources);
+        }
+      }, wait);
+      return;
+    }
+    runModelSourcesRead(current, readSources);
+  }
   function applyHostStatus(status: AgentStatus): void {
     hostStatus = status;
     hostStatusChanges += 1;
     const current = hostId;
-    showHostStatus(withModelSources(status, hostSources.hostId === current ? hostSources.sources : []));
-    if (!runtime.modelSources) return;
-    const read = ++sourceRead;
-    runtime
-      .modelSources()
-      .then((sources) => {
-        if (disposed || read !== sourceRead || current !== hostId || !hostStatus) return;
-        const previous = hostSources.hostId === current ? hostSources.sources : [];
-        hostSources = { hostId: current, sources };
-        if (JSON.stringify(previous) !== JSON.stringify(sources)) showHostStatus(withModelSources(hostStatus, sources));
-      })
-      .catch(() => undefined);
+    if (hostSources.hostId !== current) resetHostSources(current, false);
+    showHostStatus(withModelSources(status, hostSources.sources));
+    const readSources = runtime.modelSources;
+    if (!readSources || !status.providers || status.providers.length === 0) return;
+    hostSources.dirty = true;
+    scheduleModelSourcesRead(current, readSources);
   }
   const runtime = (props.createRuntime ?? createWebWorkspaceRuntime)(
     props.accountId,
     {
       accountChanged: props.onSessionCheck,
       serversChanged: retryHosts,
+      holdsDraft: (draftId) => hooks.holdsDraft?.(draftId) ?? false,
       liveTicket: (sessionId, clientPublicKey) =>
         accountLive?.requestTicket(sessionId, clientPublicKey) ?? Promise.resolve(null),
       liveHosts: (bookmark) => accountLive?.requestHosts(bookmark) ?? Promise.resolve(null),
@@ -773,7 +935,7 @@ export function createWebWorkspace(
         if (event.type === "status") applyHostStatus(event.status);
         if (event.type === "runtime-snapshot") {
           const { attentionComplete } = event.snapshot;
-          let cutApprovals: Pick<AgentRuntimeApproval, "agentId" | "turnId" | "requestId">[] = [];
+          let cutApprovals: CutApproval[] = [];
           setState((draft) => {
             draft.approvalsComplete = attentionComplete;
             draft.approvals = reconcilePendingRequests(
@@ -806,21 +968,38 @@ export function createWebWorkspace(
               event.snapshot.pendingBrowserTakeovers,
               attentionComplete,
             );
-            draft.contextStates = Object.fromEntries(
-              (event.snapshot.contextStates ?? []).map((context) => [context.agentId, context]),
+            patchEqualRecord(
+              draft.contextStates,
+              Object.fromEntries((event.snapshot.contextStates ?? []).map((context) => [context.agentId, context])),
             );
-            draft.threadContextStates = Object.fromEntries(
-              (event.snapshot.threadContextStates ?? []).map((context) => [context.threadId, context]),
+            patchEqualRecord(
+              draft.threadContextStates,
+              Object.fromEntries(
+                (event.snapshot.threadContextStates ?? []).map((context) => [context.threadId, context]),
+              ),
             );
-            draft.backgroundWork = Object.fromEntries(
-              (event.snapshot.backgroundWork ?? []).map((work) => [
-                backgroundWorkKey(work.agentId, work.taskId),
-                work.since,
-              ]),
+            draft.channelTurns = channelTurnsByAgent(event.snapshot.channelTurns);
+            patchEqualRecord(
+              draft.backgroundWork,
+              Object.fromEntries(
+                (event.snapshot.backgroundWork ?? []).map((work) => [
+                  backgroundWorkKey(work.agentId, work.taskId),
+                  work.since,
+                ]),
+              ),
             );
-            draft.workingAgentIds = (event.snapshot.workingAgents ?? []).map(({ agentId }) => agentId);
+            const nextWorkingAgentIds = (event.snapshot.workingAgents ?? []).map(({ agentId }) => agentId);
+            if (!sameData(draft.workingAgentIds, nextWorkingAgentIds)) draft.workingAgentIds = nextWorkingAgentIds;
+            const nextSilentTurns = event.snapshot.silentTurns && silentTurnsById(event.snapshot.silentTurns);
+            if (nextSilentTurns === undefined) {
+              if (draft.silentTurns !== undefined) draft.silentTurns = undefined;
+            } else if (draft.silentTurns === undefined) {
+              draft.silentTurns = nextSilentTurns;
+            } else {
+              patchEqualRecord(draft.silentTurns, nextSilentTurns);
+            }
           });
-          readWholeApprovals(cutApprovals);
+          followCutApprovals(cutApprovals);
           if (!attentionComplete) readListedPrompts();
         } else if (event.type === "prompt") {
           setState((draft) => {
@@ -867,16 +1046,19 @@ export function createWebWorkspace(
             appendTurnStepLine(lines, turnId, cleanAgentMessageText(event.detail), error, undefined, undefined, callId),
           );
         } else if (event.type === "agent-task-step") {
-          const { turnId, step, error } = event;
+          const { turnId, step, error, callId } = event;
           const detail = cleanAgentMessageText(event.detail);
-          setStepLines((lines) => appendTurnStepLine(lines, turnId, detail, error, Date.now(), step));
+          setStepLines((lines) => appendTurnStepLine(lines, turnId, detail, error, Date.now(), step, callId));
+        } else if (event.type === "running-turn-steps") {
+          setStepLines((lines) => withRunningTurnSteps(lines, event));
         } else if (event.type === "turn-started") {
           setState((draft) => {
             delete draft.progress[event.agentId];
           });
         } else if (event.type === "conversation-delta") {
-          applyDelta(event);
+          receiveDelta(event);
         } else if (event.type === "turn-completed") {
+          flushDeltas();
           setState((draft) => {
             if (draft.progress[event.agentId]?.turnId === event.turnId) delete draft.progress[event.agentId];
             draft.approvals = draft.approvals.filter(
@@ -907,6 +1089,7 @@ export function createWebWorkspace(
                 ...(kept?.canGoBack === undefined ? {} : { canGoBack: kept.canGoBack }),
                 ...(kept?.canGoForward === undefined ? {} : { canGoForward: kept.canGoForward }),
                 ...(kept?.httpSignIn === undefined ? {} : { httpSignIn: kept.httpSignIn }),
+                ...(kept?.appLink === undefined ? {} : { appLink: kept.appLink }),
                 ...(kept?.elementNotes === undefined ? {} : { elementNotes: kept.elementNotes }),
               };
             });
@@ -933,6 +1116,14 @@ export function createWebWorkspace(
                 : tab;
             });
           });
+        if (event.type === "browser-app-links-changed")
+          setState((draft) => {
+            const notices = new Map(event.tabs.map((notice) => [notice.tabId, notice.id]));
+            draft.browserTabs = draft.browserTabs.map(({ appLink: _appLink, ...tab }) => {
+              const id = notices.get(tab.id);
+              return id ? { ...tab, appLink: { id } } : tab;
+            });
+          });
         if (event.type === "browser-element-notes-changed")
           setState((draft) => {
             const notes = new Map(event.tabs.map(({ tabId, ...state }) => [tabId, state]));
@@ -954,7 +1145,16 @@ export function createWebWorkspace(
           });
         if (event.type === "agents-changed") {
           reconcileAgents(event.agents);
-          loadQueues(event.agents.flatMap((agent) => (state.queues[agent.id] ? [] : [agent.id])));
+          loadQueues(
+            event.agents.flatMap((agent) =>
+              state.queues[agent.id] ||
+              queueLoads.get(agent.id)?.generation === generation ||
+              queueListPending.has(agent.id)
+                ? []
+                : [agent.id],
+            ),
+            false,
+          );
         }
         if (event.type === "queue-changed") {
           const { snapshot } = event;
@@ -1182,12 +1382,30 @@ export function createWebWorkspace(
       );
     });
   });
-  const profiles = createMemo(() =>
-    shownAgents().map((agent) => {
-      const profile = toAgentProfile(agent);
-      return state.agentsFromFrame ? { ...profile, preview: "" } : profile;
-    }),
+  const storedProfiles = createProjection<AgentProfile[]>(
+    () =>
+      shownAgents().map((agent) => {
+        const profile = toAgentProfile(agent);
+        return state.agentsFromFrame ? { ...profile, preview: "" } : profile;
+      }),
+    [],
+    { key: "id" },
   );
+  let previousProfileNames: readonly string[] = [];
+  const profiles = createMemo<AgentProfile[]>((previous) => {
+    const next = [...storedProfiles];
+    const names = next.map((agent) => agent.name);
+    const unchanged =
+      previous !== undefined &&
+      previous.length === next.length &&
+      previous.every((agent, index) => agent === next[index] && previousProfileNames[index] === names[index]);
+    previousProfileNames = names;
+    return unchanged ? previous : next;
+  });
+  const namedProfiles = createMemo<AgentProfile[]>(() => [
+    ...profiles(),
+    ...state.studioProjects.map((project) => toAgentProfile(withShownPicture(project, avatars()))),
+  ]);
   const selected = createMemo(() => profiles().find((agent) => agent.id === state.selectedId));
   const conversation = createMemo(() => (state.selectedId ? state.conversations[state.selectedId] : undefined));
 
@@ -1202,7 +1420,6 @@ export function createWebWorkspace(
     running = true;
     const current = generation;
     setState((draft) => {
-      draft.busy = true;
       draft.error = null;
     });
     try {
@@ -1211,10 +1428,6 @@ export function createWebWorkspace(
       if (current === generation) report(error);
     } finally {
       running = false;
-      if (!disposed)
-        setState((draft) => {
-          draft.busy = false;
-        });
     }
   }
   async function readSidebarLayout(
@@ -1295,25 +1508,31 @@ export function createWebWorkspace(
     setState((draft) => {
       const removed = draft.agents.filter((agent) => !ids.has(agent.id)).map((agent) => agent.id);
       draft.agents = agents;
-      draft.studioProjects = studioProjects;
+      if (!sameData(draft.studioProjects, studioProjects)) draft.studioProjects = studioProjects;
       draft.agentsLoaded = true;
       draft.agentsFromFrame = false;
-      draft.hiddenIds = draft.hiddenIds.filter((id) => ids.has(id));
-      draft.duplicatingAgentIds = draft.duplicatingAgentIds.filter((id) => ids.has(id));
+      const nextDuplicating = draft.duplicatingAgentIds.filter((id) => ids.has(id));
+      if (nextDuplicating.length !== draft.duplicatingAgentIds.length) draft.duplicatingAgentIds = nextDuplicating;
       for (const id of removed) {
         delete draft.conversations[id];
         delete draft.queues[id];
         delete draft.progress[id];
       }
       if (nextSelected === null) draft.selectedId = null;
-      const gone = new Set(removed);
-      draft.sidebarLayout = {
-        ...draft.sidebarLayout,
-        agentOrder: draft.sidebarLayout.agentOrder.filter((id) => !gone.has(id)),
-        agentAssignments: Object.fromEntries(
-          Object.entries(draft.sidebarLayout.agentAssignments).filter(([id]) => !gone.has(id)),
-        ),
-      };
+      if (removed.length > 0) {
+        const gone = new Set(removed);
+        const nextOrder = draft.sidebarLayout.agentOrder.filter((id) => !gone.has(id));
+        const hasRemovedAssignment = Object.keys(draft.sidebarLayout.agentAssignments).some((id) => gone.has(id));
+        if (nextOrder.length !== draft.sidebarLayout.agentOrder.length || hasRemovedAssignment) {
+          draft.sidebarLayout = {
+            ...draft.sidebarLayout,
+            agentOrder: nextOrder,
+            agentAssignments: hasRemovedAssignment
+              ? Object.fromEntries(Object.entries(draft.sidebarLayout.agentAssignments).filter(([id]) => !gone.has(id)))
+              : draft.sidebarLayout.agentAssignments,
+          };
+        }
+      }
     });
     if (selectedArrived && nextSelected) void reopenSyncedAgent(nextSelected);
     return agents;
@@ -1386,12 +1605,14 @@ export function createWebWorkspace(
           setState((draft) => {
             draft.hosts = hosts;
             draft.hostsLoaded = true;
+            draft.hostsListed = true;
           });
           return;
         }
         if (refreshHostId && !hosts.some((host) => host.hostId === refreshHostId)) {
           generation += 1;
           hostId = null;
+          resetHostSources(null, false);
           recovery.dispose();
           recovery = makeRecovery();
           hostLifecycle.endSleep();
@@ -1429,6 +1650,7 @@ export function createWebWorkspace(
           }
           draft.hosts = hosts;
           draft.hostsLoaded = true;
+          draft.hostsListed = true;
           draft.hostsError = null;
         });
         for (const left of leftHostIds) if (!hosts.some((host) => host.hostId === left)) leftHostIds.delete(left);
@@ -1644,11 +1866,13 @@ export function createWebWorkspace(
     const previousSelected = (sameHost ? selectedId : null) ?? frameSelected?.id ?? null;
     const recentAgentIds = frame?.recentAgentIds ?? [];
     hostId = host.hostId;
+    resetHostSources(host.hostId, sameHost);
     openedHostHeld = false;
     writeWebServerSelection(props.accountId, host.hostId);
     if (!keepWorkspace) selectedId = null;
     if (!sameHost) hostLifecycle.endSleep();
     if (!sameHost) restartCapable = false;
+    if (!sameHost) liveText.clear();
     setState((draft) => {
       draft.host = host;
       draft.recovery = null;
@@ -1670,7 +1894,6 @@ export function createWebWorkspace(
       if (!sameHost) {
         draft.conversations = {};
         draft.queues = {};
-        draft.hiddenIds = [];
       }
       clearLiveRequests(draft);
       if (keepWorkspace) keepPromptsUnconfirmed(draft.prompts);
@@ -1723,7 +1946,7 @@ export function createWebWorkspace(
           );
           if (frameSelected) {
             draft.selectedId = frameSelected.id;
-            draft.conversations[frameSelected.id] ??= { page: null, draft: "", attachments: [], loading: true };
+            draft.conversations[frameSelected.id] ??= { page: null, loading: true };
           }
         });
         markRemoteSync("workspace-frame");
@@ -1957,6 +2180,7 @@ export function createWebWorkspace(
   }
 
   async function load(id: string, older = false, openingChat = false, limitOverride?: number) {
+    flushDeltas();
     const current = generation;
     const previous = state.conversations[id];
     if (older && previous?.trimmed) {
@@ -1973,20 +2197,37 @@ export function createWebWorkspace(
     conversationReads.set(id, (conversationReads.get(id) ?? 0) + 1);
     const limit = limitOverride ?? (older ? LATEST_PAGE_SIZE : latestPageSize(id));
     try {
-      const page = await runtime.conversation(id, before, false, openingChat, limit);
+      let confirmed = await runtime.conversation(id, before, false, openingChat, limit);
       if (disposed || current !== generation) return;
-      if (page.agentId !== id) throw new Error(currentText().t("webClient.error.otherConversation"));
+      if (!older && id === selectedId && !liveText.covers(confirmed)) {
+        confirmed = await runtime.conversation(id, before, true, openingChat, limit);
+        if (disposed || current !== generation) return;
+      }
+      if (confirmed.agentId !== id) throw new Error(currentText().t("webClient.error.otherConversation"));
+      const page =
+        older || !liveText.covers(confirmed)
+          ? confirmed
+          : withLiveText(confirmed, liveText.newerThan(confirmed), "latest");
+      if (!older) liveText.releaseThrough(id, confirmed.revision);
       setState((draft) => {
         const item = draft.conversations[id];
         if (!item) return;
         const old = item.page?.threadId === page.threadId ? item.page : null;
-        if (old && page.revision < old.revision) return;
-        if (older && (item.trimmed || old?.pageInfo.olderCursor !== before)) return;
+        const leavesOldMessages = !older && item.around === true && item.trimmed === true;
+        const refused = older
+          ? item.trimmed || old?.pageInfo.olderCursor !== before
+          : old !== null && !leavesOldMessages && confirmed.revision < (item.pageRevision ?? -1);
+        if (refused) {
+          item.loading = false;
+          item.olderLoading = false;
+          return;
+        }
         if (
           !older &&
           old &&
           !item.trimmed &&
           !item.around &&
+          confirmed.revision === item.pageRevision &&
           page.revision === old.revision &&
           page.messages.length === old.messages.length &&
           (page.readState === undefined ? old.readState === undefined : sameReadState(old.readState, page.readState))
@@ -2026,8 +2267,9 @@ export function createWebWorkspace(
             : mergeConversationPage(old?.messages ?? [], page.messages, merge),
           references: replies.references,
           pageInfo: keepHistory ? old.pageInfo : page.pageInfo,
-          revision: older && old ? old.revision : page.revision,
+          ...(older && old ? { revision: old.revision, activeTurnId: old.activeTurnId } : {}),
         };
+        if (!older) item.pageRevision = confirmed.revision;
         item.missingReferences = replies.missingReferences;
         if (!older && page.readState) draft.reads[id] = page.readState;
         if (!older && draft.selectedId === id) item.trimmed = false;
@@ -2062,7 +2304,11 @@ export function createWebWorkspace(
       }
     }
   }
-  function applyDelta(event: Extract<AgentEvent, { type: "conversation-delta" }>) {
+  function receiveDelta(event: ConversationDeltaEvent) {
+    if (event.agentId !== selectedId) liveText.release(event);
+    else if (liveText.keep(event)) applyDelta(event);
+  }
+  function applyDelta(event: ConversationDeltaEvent) {
     if (disposed || event.agentId !== selectedId) return;
     if (conversationReads.has(event.agentId)) {
       const held = heldDeltas.get(event.agentId);
@@ -2070,72 +2316,74 @@ export function createWebWorkspace(
       else heldDeltas.set(event.agentId, [event]);
       return;
     }
-    let otherThread = false;
-    setState((draft) => {
-      const item = draft.conversations[event.agentId];
-      const value = item?.page;
-      if (!value) return;
-      if (value.threadId !== event.threadId) {
-        otherThread = true;
-        return;
-      }
-      if (event.revision <= value.revision) return;
-      const message = value.messages.findLast((entry) => entry.id === event.messageId);
-      if (message) {
-        message.text += event.delta;
-        message.status = "streaming";
-        if (event.itemType !== undefined && message.itemType === undefined) message.itemType = event.itemType;
-      } else if (item.around) return;
-      else
-        value.messages.push({
-          id: event.messageId,
-          turnId: event.turnId,
-          author: "assistant",
-          source: "assistant",
-          text: event.delta,
-          createdAt: event.createdAt,
-          status: "streaming",
-          ...(event.itemType === undefined ? {} : { itemType: event.itemType }),
-        });
-      value.revision = event.revision;
-      value.activeTurnId = event.turnId;
-    });
-    if (otherThread) void refresh();
+    queuedDeltas.push(event);
+    scheduleDeltaFlush();
   }
-  function loadQueue(id: string): void {
+  const QUEUE_LOAD_CONCURRENCY = 4;
+  const queueSinglePending: string[] = [];
+  const queueSingleQueued = new Set<string>();
+  const queueListForce = new Set<string>();
+  let queueSingleActive = 0;
+  function pumpQueueLoads(): void {
+    while (queueSingleActive < QUEUE_LOAD_CONCURRENCY && queueSinglePending.length > 0 && !disposed) {
+      const id = queueSinglePending.shift();
+      if (!id) continue;
+      queueSingleQueued.delete(id);
+      const load = queueLoads.get(id);
+      if (!load || load.generation !== generation) continue;
+      queueSingleActive += 1;
+      void (async () => {
+        try {
+          while (load.again && !disposed && load.generation === generation) {
+            load.again = false;
+            const revision = queueRevisions.get(id) ?? 0;
+            const queue = await runtime.queue(id);
+            if (disposed || load.generation !== generation || (queueRevisions.get(id) ?? 0) !== revision) continue;
+            partialQueues.delete(id);
+            setState((draft) => {
+              draft.queues[id] = queue;
+            });
+          }
+        } catch (error) {
+          if (load.generation === generation) report(error);
+        } finally {
+          queueSingleActive -= 1;
+          if (queueLoads.get(id) === load) queueLoads.delete(id);
+          pumpQueueLoads();
+        }
+      })();
+    }
+  }
+  function loadQueue(id: string, force = true): void {
     const running = queueLoads.get(id);
     if (running?.generation === generation) {
-      running.again = true;
+      if (force) running.again = true;
       return;
     }
     const load = { generation, again: true };
     queueLoads.set(id, load);
-    void (async () => {
-      try {
-        while (load.again && !disposed && load.generation === generation) {
-          load.again = false;
-          const revision = queueRevisions.get(id) ?? 0;
-          const queue = await runtime.queue(id);
-          if (disposed || load.generation !== generation || (queueRevisions.get(id) ?? 0) !== revision) continue;
-          partialQueues.delete(id);
-          setState((draft) => {
-            draft.queues[id] = queue;
-          });
-        }
-      } catch (error) {
-        if (load.generation === generation) report(error);
-      } finally {
-        if (queueLoads.get(id) === load) queueLoads.delete(id);
-      }
-    })();
+    if (!queueSingleQueued.has(id)) {
+      queueSingleQueued.add(id);
+      if (id === selectedId) queueSinglePending.unshift(id);
+      else queueSinglePending.push(id);
+    }
+    pumpQueueLoads();
   }
-  function loadQueues(ids: readonly string[]): void {
+  function loadQueues(ids: readonly string[], force = true): void {
     if (ids.length === 0) return;
     if (!state.capabilities.includes(AGENT_ACTIVE_QUEUES_CAPABILITY)) {
-      for (const id of ids) loadQueue(id);
+      const seen = new Set<string>();
+      for (const id of ids) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        loadQueue(id, force);
+      }
       return;
     }
-    for (const id of ids) queueListPending.add(id);
+    for (const id of ids) {
+      queueListPending.add(id);
+      if (force) queueListForce.add(id);
+    }
     if (queueListRunning === generation) return;
     const current = generation;
     queueListRunning = current;
@@ -2144,16 +2392,25 @@ export function createWebWorkspace(
         while (queueListPending.size > 0 && !disposed && current === generation) {
           const pending = [...queueListPending];
           queueListPending.clear();
-          const listed = pending.filter((id) => id !== selectedId).slice(0, AGENT_ACTIVE_QUEUES_LIMIT);
-          const inList = new Set(listed);
-          for (const id of pending) if (!inList.has(id)) loadQueue(id);
+          const nonSelected: string[] = [];
+          for (const id of pending) {
+            if (id === selectedId) loadQueue(id, queueListForce.delete(id));
+            else nonSelected.push(id);
+          }
+          const listed = nonSelected.slice(0, AGENT_ACTIVE_QUEUES_LIMIT);
+          for (let i = AGENT_ACTIVE_QUEUES_LIMIT; i < nonSelected.length; i += 1) {
+            const overflow = nonSelected[i];
+            if (overflow) queueListPending.add(overflow);
+          }
           if (listed.length === 0) continue;
+          const forced = new Set<string>();
+          for (const id of listed) if (queueListForce.delete(id)) forced.add(id);
           const revisions = new Map(listed.map((id) => [id, queueRevisions.get(id) ?? 0]));
           let answer: AgentActiveQueues;
           try {
             answer = await runtime.activeQueues(listed);
           } catch {
-            if (!disposed && current === generation) for (const id of listed) loadQueue(id);
+            if (!disposed && current === generation) for (const id of listed) loadQueue(id, forced.has(id));
             continue;
           }
           if (disposed || current !== generation) return;
@@ -2168,8 +2425,8 @@ export function createWebWorkspace(
             setState((draft) => {
               for (const queue of fresh) draft.queues[queue.agentId] = queue;
             });
-          for (const id of answer.omitted) if (revisions.has(id)) loadQueue(id);
-          if (selectedId && revisions.has(selectedId)) loadQueue(selectedId);
+          for (const id of answer.omitted) if (revisions.has(id)) loadQueue(id, forced.has(id));
+          if (selectedId && revisions.has(selectedId)) loadQueue(selectedId, forced.has(selectedId));
         }
       } finally {
         if (queueListRunning === current) queueListRunning = null;
@@ -2240,8 +2497,6 @@ export function createWebWorkspace(
       draft.selectedId = id;
       draft.conversations[id] ??= {
         page: null,
-        draft: "",
-        attachments: [],
         loading: true,
       };
       draft.conversations[id].loading = true;
@@ -2263,7 +2518,7 @@ export function createWebWorkspace(
         const id = pending[next++];
         if (!id || state.conversations[id] || state.userHiddenAgents.some((entry) => entry.agentId === id)) continue;
         setState((draft) => {
-          draft.conversations[id] = { page: null, draft: "", attachments: [], loading: false, trimmed: true };
+          draft.conversations[id] = { page: null, loading: false, trimmed: true };
         });
         try {
           await load(id, false, false, INITIAL_PAGE_SIZE);
@@ -2367,7 +2622,8 @@ export function createWebWorkspace(
           if (disposed || current !== generation || !message) return;
           setState((draft) => {
             const loaded = draft.conversations[id]?.page;
-            if (!loaded || loaded.threadId !== page.threadId || page.revision < loaded.revision) return;
+            const confirmedRevision = draft.conversations[id]?.pageRevision ?? -1;
+            if (!loaded || loaded.threadId !== page.threadId || page.revision < confirmedRevision) return;
             const index = loaded.messages.findIndex((candidate) => candidate.id === messageId);
             if (index >= 0) loaded.messages[index] = message;
           });
@@ -2408,9 +2664,9 @@ export function createWebWorkspace(
     clientMessageId?: string,
     voiceRecordingDraftId?: string,
     spoken?: boolean,
-  ): Promise<{ messageId: string } | { error: string }> {
+  ): Promise<AgentSendMessageResult> {
     const { t, errorMessage } = currentText();
-    if (state.status !== "online") return { error: t("chat.errorStatus.send") };
+    if (state.status !== "online") return { error: t("chat.errorStatus.send"), notDelivered: true };
     if (text.length > INPUT_LIMITS.messageText) return { error: t("webClient.error.messageTooLong") };
     const current = generation;
     const sender = props.accountId;
@@ -2427,13 +2683,17 @@ export function createWebWorkspace(
         spoken,
       );
     } catch (error) {
-      return { error: errorMessage(error, t("webClient.error.deliveryUnconfirmed")) };
+      const message = errorMessage(error, t("webClient.error.deliveryUnconfirmed"));
+      return isConnectionDrop(error)
+        ? { error: message, connectionDrop: true }
+        : { error: message, deliveryUncertain: deliveryUncertain(error) };
     }
     if (current === generation && !disposed)
       refresh().catch((error: unknown) => {
         if (current === generation) report(error);
       });
     if (hostId) noteLicenseReminderSend(sender, hostId);
+    noteSidebarPromoMessageSent();
     return { messageId };
   }
   function markRead() {
@@ -2657,7 +2917,10 @@ export function createWebWorkspace(
     return () => {
       disposed = true;
       generation += 1;
+      cancelDeltaFrame();
+      queuedDeltas.length = 0;
       cancelSelectionSave();
+      resetHostSources(null, false);
       if (readsTimer) clearTimeout(readsTimer);
       readsTimer = null;
       recovery.dispose();
@@ -2695,6 +2958,7 @@ export function createWebWorkspace(
       return withShownPictures(splitProfiles(agents).agents);
     },
     profiles,
+    namedProfiles,
     rememberStudioProject(project: ClientAgentSummary) {
       if (disposed || !isStudioProject(project) || state.studioProjects.some((item) => item.id === project.id)) return;
       setState((draft) => {
@@ -3013,6 +3277,7 @@ export function createWebWorkspace(
         });
     },
     async openSearchMessage(messageId: string): Promise<boolean> {
+      flushDeltas();
       const id = selectedId;
       const current = generation;
       if (!id) return false;
@@ -3030,7 +3295,9 @@ export function createWebWorkspace(
           setState((draft) => {
             const item = draft.conversations[id];
             if (!item) return;
-            item.page = { ...page, messages: [...page.messages] };
+            const shown = withLiveText(page, liveText.newerThan(page), "around");
+            item.page = { ...shown, messages: [...shown.messages] };
+            item.pageRevision = page.revision;
             item.missingReferences = missingReplyOriginals(page);
             item.around = true;
             item.trimmed = false;
@@ -3073,6 +3340,7 @@ export function createWebWorkspace(
       });
       await refresh();
     },
+    wholeApproval,
     readMediaApproval(input: ReadMediaApprovalInput) {
       return runtime.readMediaApproval?.(input) ?? Promise.resolve({ media: null, hold: null });
     },
@@ -3113,7 +3381,8 @@ export function createWebWorkspace(
       const id = selectedId;
       return id ? run(() => load(id, true).catch(() => undefined)) : Promise.resolve();
     },
-    async releaseOlder(stillAtLatest: () => boolean, oldestMessageInView: string | undefined) {
+    async releaseOlder(stillAtLatest: () => boolean, oldestMessageInView: string) {
+      flushDeltas();
       const id = selectedId;
       const releases = () => {
         const item = id ? state.conversations[id] : undefined;
@@ -3126,83 +3395,15 @@ export function createWebWorkspace(
       const current = generation;
       const page = await runtime.conversation(id).catch(() => null);
       if (!page || disposed || current !== generation || selectedId !== id || !stillAtLatest() || !releases()) return;
-      if (oldestMessageInView && !page.messages.some((message) => message.id === oldestMessageInView)) return;
+      if (!page.messages.some((message) => message.id === oldestMessageInView)) return;
       setState((draft) => {
         const item = draft.conversations[id];
         if (!item?.page || page.agentId !== id || page.threadId !== item.page.threadId) return;
         if (page.revision < item.page.revision) return;
         item.page = { ...page, messages: [...page.messages] };
+        item.pageRevision = page.revision;
         item.missingReferences = missingReplyOriginals(page);
         if (page.readState) draft.reads[id] = page.readState;
-      });
-    },
-    setDraft(text: string) {
-      const id = selectedId;
-      if (id)
-        setState((draft) => {
-          const conversation = draft.conversations[id];
-          if (conversation) conversation.draft = text;
-        });
-    },
-    async upload(file: File) {
-      const id = selectedId;
-      if (!id) return;
-      if ((state.conversations[id]?.attachments.length ?? 0) >= INPUT_LIMITS.attachments) {
-        report(new Error(currentText().t("webClient.error.attachmentLimit", { limit: INPUT_LIMITS.attachments })));
-        return;
-      }
-      const current = generation;
-      await run(async () => {
-        setState((draft) => {
-          draft.uploading = true;
-        });
-        try {
-          const attachment = await runtime.upload(file);
-          if (current !== generation || disposed) return;
-          if (!state.conversations[id]) {
-            await runtime.discard(attachment.id);
-            return;
-          }
-          setState((draft) => {
-            draft.conversations[id]?.attachments.push(attachment);
-          });
-        } finally {
-          if (!disposed)
-            setState((draft) => {
-              draft.uploading = false;
-            });
-        }
-      });
-    },
-    cancelUpload: () => runtime.cancelUpload().catch(report),
-    toggleHidden(id: string) {
-      setState((draft) => {
-        draft.hiddenIds = draft.hiddenIds.includes(id)
-          ? draft.hiddenIds.filter((value) => value !== id)
-          : [...draft.hiddenIds, id];
-      });
-    },
-    toggleNotifications: () =>
-      run(async () => {
-        const agent = state.agents.find((value) => value.id === selectedId);
-        if (!agent) return;
-        const current = generation;
-        await runtime.updateAgent({ agentId: agent.id, notifications: !agent.notifications });
-        const agents = await runtime.listAgents();
-        if (!disposed && current === generation) reconcileAgents(agents);
-      }),
-    async discard(attachmentId: string) {
-      const id = selectedId;
-      const current = generation;
-      if (!id) return;
-      await run(async () => {
-        await runtime.discard(attachmentId);
-        if (current === generation && !disposed)
-          setState((draft) => {
-            const conversation = draft.conversations[id];
-            if (conversation)
-              conversation.attachments = conversation.attachments.filter((item) => item.id !== attachmentId);
-          });
       });
     },
   };

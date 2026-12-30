@@ -1,34 +1,21 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { type AcpPeer, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 const MODEL = "opencode/big-pickle";
 const RELEASE = process.env.FAKE_RELEASE ?? "";
-const CHILD_MS = Number(process.env.FAKE_CHILD_MS ?? 5_000);
+const CHILD_MS = 5_000;
 const VERSION = process.env.FAKE_VERSION ?? "";
 const SENDS_OWN_TURNS = process.env.FAKE_SENDS_OWN_TURNS === "1";
 const OWN_TURN_MS = 3_000;
 const OWN_COMMAND_MS = Number(process.env.FAKE_OWN_COMMAND_MS ?? OWN_TURN_MS);
 const HANG_LOAD = process.env.FAKE_HANG_LOAD === "1";
 const HANG_RESUME = process.env.FAKE_HANG_RESUME === "1";
-const HOLD_NEW = process.env.FAKE_HOLD_NEW ?? "";
 const REPLY_DELAY_MS = Number(process.env.FAKE_REPLY_DELAY_MS ?? 0);
-const FAILURE = process.env.FAKE_OPENCODE_FAILURE ?? "";
-const failure = () => (FAILURE && existsSync(FAILURE) ? readFileSync(FAILURE, "utf8") : "");
-const internalError = { code: -32603, message: "Internal error: Internal service failure" };
-const modelOptions = [
-  {
-    id: "model",
-    category: "model",
-    type: "select",
-    name: "Model",
-    currentValue: MODEL,
-    options: [{ value: MODEL, name: "Big Pickle" }],
-  },
-];
-const configured = new Set<string>();
 const CHILD_METHOD = "opencode/session/child_update";
+const CROWD = 30;
+const CROWD_ENDED = 27;
 const NL = "\n";
 
 interface Session {
@@ -44,8 +31,15 @@ interface Session {
   listens: boolean;
   ownTurns: number;
   runs: boolean;
+  hidesTurn: boolean;
 }
 
+interface OwnChild {
+  parent: Session;
+  depth: number;
+}
+
+const ownChildren = new Map<string, OwnChild>();
 const sessions = new Map<string, Session>();
 let clock = Date.parse("2026-10-27T12:00:00.000Z");
 
@@ -76,23 +70,52 @@ function tool(toolCallId: string, status: "in_progress" | "completed", rawOutput
   ];
 }
 
-type ChildFields = { type: "status"; status: "created" | "completed" } | { type: "update"; update: SessionUpdate };
+type ChildStatus = "created" | "completed" | "interrupted";
+type ChildFields = { type: "status"; status: ChildStatus } | { type: "update"; update: SessionUpdate };
 
-function childUpdate(session: Session, childSessionId: string, fields: ChildFields): void {
+function childUpdate(session: Session, childSessionId: string, fields: ChildFields, depth = 1): void {
   if (!session.followsChildren) return;
   const params = {
     rootSessionId: session.id,
     childSessionId,
-    parentSessionId: session.id,
-    depth: 1,
+    parentSessionId: depth > 1 ? childSessionId.slice(0, -"_nested".length) : session.id,
+    depth,
     title: "Index the repository",
     ...fields,
   };
   process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", method: CHILD_METHOD, params })}${NL}`);
 }
 
-function childStatus(session: Session, childSessionId: string, status: "created" | "completed"): void {
-  childUpdate(session, childSessionId, { type: "status", status });
+function childStatus(session: Session, childSessionId: string, status: ChildStatus, depth = 1): void {
+  childUpdate(session, childSessionId, { type: "status", status }, depth);
+}
+
+function startOwnChild(session: Session, childId: string, depth = 1): void {
+  ownChildren.set(childId, { parent: session, depth });
+  childStatus(session, childId, "created", depth);
+}
+
+async function ownSubagentTurn(peer: AcpPeer, session: Session, name: string, busy: boolean): Promise<void> {
+  await new Promise((next) => setTimeout(next, OWN_TURN_MS));
+  session.runs = busy;
+  send(peer, session, [text(`${name}_note`, "The subagent still works."), ...tool(`${name}_look`, "completed")]);
+  if (busy) send(peer, session, tool(`${name}_open`, "in_progress"));
+  logEntry({ event: "own-turn", session: session.id });
+}
+
+async function endAfterCommand(peer: AcpPeer, session: Session, childId: string): Promise<void> {
+  startOwnChild(session, childId);
+  while (!existsSync(join(RELEASE, session.id))) await new Promise((next) => setTimeout(next, 100));
+  if (!ownChildren.has(childId)) return;
+  if (!session.listens) {
+    logEntry({ event: "child-approval-lost", session: session.id });
+    return;
+  }
+  if (!(await allowed(peer, session, `${childId}:command`))) return;
+  childAnswer(session, childId, "Indexed every file.");
+  childStatus(session, childId, "completed");
+  ownChildren.delete(childId);
+  await sendOwnTurn(peer, session, `${childId}_report`, "");
 }
 
 function childAnswer(session: Session, childSessionId: string, answer: string): void {
@@ -113,6 +136,29 @@ function send(peer: AcpPeer, session: Session, updates: SessionUpdate[]): void {
   for (const update of updates) {
     session.history.push(update);
     peer.update(session.id, update);
+  }
+}
+
+function startCrowd(peer: AcpPeer, session: Session, turn: string, ended: number): void {
+  const childOf = (index: number) => `${session.id}_crowd_${turn}_${index}`;
+  for (let index = 1; index <= CROWD; index++) {
+    const childId = childOf(index);
+    const toolCallId = `${childId}_subagent`;
+    const call = { toolCallId, title: "subagent", kind: "other" } as const;
+    childStatus(session, childId, "created");
+    send(peer, session, [
+      { sessionUpdate: "tool_call", ...call, status: "in_progress" },
+      {
+        sessionUpdate: "tool_call_update",
+        toolCallId,
+        status: "completed",
+        rawOutput: { output: "Started.", metadata: { status: "running", sessionID: childId } },
+      },
+    ]);
+  }
+  for (let index = 1; index <= ended; index++) {
+    childAnswer(session, childOf(index), "Indexed every file.");
+    childStatus(session, childOf(index), "completed");
   }
 }
 
@@ -221,25 +267,6 @@ serveFakeAcpAgent({
       ...(VERSION ? { agentInfo: { name: "OpenCode", version: VERSION } } : {}),
     }),
   "session/new": (request, peer) => {
-    const mode = request.params.cwd?.startsWith(process.env.FAKE_AGENTS_ROOT ?? "") ? failure() : "";
-    if (mode && mode !== "prompt" && mode !== "settings") {
-      logEntry({ event: "new-refused" });
-      if (mode === "auth") return peer.fail(request, { code: -32000, message: "Authentication required" });
-      if (mode === "key") return peer.fail(request, { ...internalError, data: { details: "Invalid API key" } });
-      if (/^4\d\d$/u.test(mode)) return peer.fail(request, { ...internalError, data: { status: Number(mode) } });
-      if (mode === "lock") return peer.fail(request, { code: -32603, message: "Internal error: database is locked" });
-      if (mode === "lock-detail")
-        return peer.fail(request, { ...internalError, data: { details: "database is locked" } });
-      return peer.fail(
-        request,
-        mode === "detail" ? { ...internalError, data: { details: "Session unavailable" } } : internalError,
-      );
-    }
-    if (HOLD_NEW && existsSync(HOLD_NEW) && (request.params.cwd ?? "").startsWith(readFileSync(HOLD_NEW, "utf8"))) {
-      logEntry({ event: "new-held", cwd: request.params.cwd ?? "" });
-      setInterval(() => peer.update("ses_other", text("other", "")), 100);
-      return;
-    }
     count += 1;
     const session: Session = {
       id: `ses_${process.pid}_${count}`,
@@ -254,24 +281,14 @@ serveFakeAcpAgent({
       listens: true,
       ownTurns: 0,
       runs: false,
+      hidesTurn: false,
     };
     touch(session);
     sessions.set(session.id, session);
     peer.reply(request, {
       sessionId: session.id,
-      ...(mode === "settings" ? { configOptions: modelOptions } : {}),
       models: { availableModels: [{ modelId: MODEL, name: "Big Pickle" }], currentModelId: MODEL },
     });
-  },
-  "session/set_config_option": (request, peer) => {
-    const id = request.params.sessionId ?? "";
-    if (failure() !== "settings") return peer.reply(request, {});
-    if (configured.has(id)) {
-      logEntry({ event: "settings-refused" });
-      return peer.fail(request, internalError);
-    }
-    configured.add(id);
-    peer.reply(request, { configOptions: modelOptions });
   },
   "session/list": (request, peer) => {
     for (const session of sessions.values()) advance(session);
@@ -304,16 +321,26 @@ serveFakeAcpAgent({
     peer.reply(request, {});
   },
   "session/close": (request, peer) => {
-    const session = sessions.get(request.params.sessionId ?? "");
+    const closedId = request.params.sessionId ?? "";
+    const child = ownChildren.get(closedId);
+    if (child) {
+      ownChildren.delete(closedId);
+      logEntry({ event: `child-closed-${child.depth}`, session: child.parent.id });
+      childStatus(child.parent, closedId, "interrupted", child.depth);
+    }
+    const session = sessions.get(closedId);
     if (session) {
       session.listens = false;
       session.ownTurns += 1;
+      session.runs = false;
       logEntry({ event: "closed", session: session.id });
     }
     peer.reply(request, {});
   },
   "_session/steering": (request, peer) => {
-    if (sessions.get(request.params.sessionId ?? "")?.runs)
+    if (sessions.get(request.params.sessionId ?? "")?.hidesTurn)
+      peer.fail(request, { code: -32603, message: "Internal error" });
+    else if (sessions.get(request.params.sessionId ?? "")?.runs)
       peer.fail(request, {
         code: -32602,
         message: "Invalid params: image content has no data or uri",
@@ -322,10 +349,6 @@ serveFakeAcpAgent({
     else peer.reply(request, { outcome: "promptRequired", reason: "noRunningTurn" });
   },
   "session/resume": (request, peer) => {
-    if (failure() === "resume") {
-      logEntry({ event: "resume-refused", session: request.params.sessionId });
-      return peer.fail(request, internalError);
-    }
     logEntry({ event: HANG_RESUME ? "resume-held" : "resume", session: request.params.sessionId ?? "" });
     if (!HANG_RESUME) peer.reply(request, {});
   },
@@ -338,10 +361,10 @@ serveFakeAcpAgent({
     session.prompts += 1;
     session.listens = true;
     logEntry({ event: "prompt", session: session.id });
-    if (failure() === "prompt") return peer.fail(request, internalError);
     const turn = `msg_${session.prompts}`;
     const prompt = request.params.prompt?.map((part) => part.text ?? "").join("") ?? "";
     session.tagged = prompt.includes("tagged");
+    session.hidesTurn = prompt.includes("unknown state");
     session.history.push({
       sessionUpdate: "user_message_chunk",
       messageId: `${turn}_user`,
@@ -355,6 +378,9 @@ serveFakeAcpAgent({
         text(`${turn}_c`, ""),
         text(`${turn}_c`, "Nothing to change."),
       ]);
+    } else if (prompt.includes("crowd")) {
+      startCrowd(peer, session, turn, prompt.includes("busy") ? 1 : CROWD_ENDED);
+      send(peer, session, [text(`${turn}_a`, "I started them.")]);
     } else if (prompt.includes("child")) {
       const silent = prompt.includes("silent");
       const structured = prompt.includes("structured");
@@ -401,12 +427,18 @@ serveFakeAcpAgent({
         session.pending = 1;
       }, CHILD_MS);
     } else if (prompt.includes("image")) {
+      const metadata = { path: "kite.png", model: "openai/gpt-image-1", jobID: `image_${turn}` };
+      const toolCalls = [
+        { tool: "glob", status: "completed", input: { pattern: "*.png" } },
+        { tool: "generate_image", status: "completed", input: { prompt: "A red kite" }, metadata },
+      ];
+      const inExecute = prompt.includes("execute");
       send(peer, session, [
         text(`${turn}_a`, "Making the image."),
         {
           sessionUpdate: "tool_call",
           toolCallId: `${turn}_image`,
-          title: "generate_image",
+          title: inExecute ? "execute" : "generate_image",
           kind: "other",
           status: "pending",
           rawInput: { prompt: "A red kite" },
@@ -415,11 +447,31 @@ serveFakeAcpAgent({
           sessionUpdate: "tool_call_update",
           toolCallId: `${turn}_image`,
           status: "completed",
-          rawOutput: { metadata: { path: "kite.png", model: "openai/gpt-image-1", jobID: `image_${turn}` } },
+          rawOutput: { metadata: inExecute ? { toolCalls, truncated: false } : metadata },
         },
         text(`${turn}_b`, "The image is on its way."),
       ]);
-      session.pending = 1;
+      if (SENDS_OWN_TURNS) void runOwnTurn(peer, session, `${turn}_own`, prompt);
+      else session.pending = 1;
+    } else if (prompt.includes("own subagent")) {
+      const childId = `${session.id}_own_${turn}`;
+      send(peer, session, [text(`${turn}_a`, "Starting a subagent.")]);
+      if (prompt.includes("busy")) {
+        startOwnChild(session, childId);
+        startOwnChild(session, `${childId}_nested`, 2);
+      } else void endAfterCommand(peer, session, childId);
+      const toolCallId = `${childId}_subagent`;
+      send(peer, session, [
+        { sessionUpdate: "tool_call", toolCallId, title: "subagent", kind: "other", status: "in_progress" },
+        {
+          sessionUpdate: "tool_call_update",
+          toolCallId,
+          status: "completed",
+          rawOutput: { output: "Started.", metadata: { status: "running", sessionID: childId } },
+        },
+        text(`${turn}_b`, "I started it."),
+      ]);
+      void ownSubagentTurn(peer, session, `${turn}_own`, prompt.includes("busy"));
     } else if (prompt.includes("background")) {
       const metadata = prompt.includes("shell")
         ? { status: "running", truncated: false, shellID: `shl_${turn}` }

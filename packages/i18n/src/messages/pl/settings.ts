@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Zwarta",
   "settings.chatLineSpacing.regular": "Normalna",
   "settings.chatLineSpacing.relaxed": "Luźna",
+  "settings.chatWidth.title": "Szerokość czatu",
+  "settings.chatWidth.description": "Ile miejsca zajmują wiadomości w szerokim oknie.",
+  "settings.chatWidth.narrow": "Wąska",
+  "settings.chatWidth.default": "Domyślna",
+  "settings.chatWidth.full": "Pełna",
   "settings.motion.title": "Ruch",
   "settings.backgroundBlur.title": "Rozmycie tła",
   "settings.backgroundBlur.description":
@@ -129,6 +134,13 @@ export const messages = {
   "settings.keepAwake.title": "Nie usypiaj komputera",
   "settings.keepAwake.description":
     "Rutyny działają o czasie, gdy komputer jest podłączony do zasilania. Ekran nadal może się wyłączyć.",
+  "settings.keepAwakeOffer.title": "Nie usypiać komputera, gdy jest podłączony do zasilania?",
+  "settings.keepAwakeOffer.body":
+    "Telefon i członkowie mogą połączyć się z Twoimi agentami tylko wtedy, gdy ten komputer nie śpi. Ekran nadal może się wyłączyć. Na baterii lub z zamkniętą pokrywą komputer nadal może się uśpić.",
+  "settings.keepAwakeOffer.accept": "Nie usypiaj",
+  "settings.keepAwakeOffer.decline": "Nie, dziękuję",
+  "settings.keepAwakeOffer.accepted":
+    "Ten komputer nie uśpi się, gdy jest podłączony do zasilania. Możesz to zmienić w Ustawienia > Działanie aplikacji.",
   "settings.keepAwakeOnBattery.title": "Także na baterii",
   "settings.keepAwakeOnBattery.description": "Nie usypiaj komputera także na baterii. Bateria rozładuje się szybciej.",
   "settings.restoreWorkspace.title": "Przywracaj ostatni obszar roboczy po uruchomieniu",
@@ -442,13 +454,17 @@ export const messages = {
     "Pokazuj logo OpenBot i powitanie, gdy żaden status nie jest aktywny. Na ekranie z wycięciem przesuń wskaźnik na wycięcie, aby je zobaczyć.",
   "settings.notch.displays.title": "Pokazuj na dodatkowych ekranach",
   "settings.notch.displays.description": "Pokazuj Dynamic Island na podłączonych ekranach zewnętrznych.",
+  "settings.notch.position.title": "Położenie",
+  "settings.notch.position.description": "Przeciągnij wyspę w dowolne miejsce na ekranie.",
+  "settings.notch.position.reset": "Przywróć",
   "settings.notch.haptics.title": "Reakcja haptyczna",
   "settings.notch.haptics.description": "Używaj gładzika Force Touch do potwierdzania interakcji z Dynamic Island.",
   "settings.notch.servers.title": "Serwery",
   "settings.notch.servers.description": "Wybierz serwery, których elementy pokazuje wyspa.",
   "settings.notch.servers.later": "Pokazuj serwery dodane później",
   "settings.notch.size.title": "Rozmiar",
-  "settings.notch.size.description": "Na ekranie z wycięciem wyspa nigdy nie jest mniejsza niż wycięcie.",
+  "settings.notch.size.description":
+    "Na ekranie z wycięciem wyspa nigdy nie jest mniejsza niż wycięcie. Przy najmniejszej szerokości zostaje w wycięciu i pokazuje status dopiero po otwarciu.",
   "settings.notch.size.reset": "Przywróć domyślne",
   "settings.notch.size.width": "Szerokość",
   "settings.notch.size.height": "Wysokość",
@@ -488,6 +504,8 @@ export const messages = {
     "Przeciągnij, aby zmienić rozmiar doku nad innymi aplikacjami. W oknie głównym dok ma rozmiar interfejsu.",
   "settings.agentDock.autoHide.title": "Ukrywaj, gdy nieużywany",
   "settings.agentDock.autoHide.description": "Dok chowa się w krawędzi. Przesuń wskaźnik do krawędzi, aby go pokazać.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Dok chowa się w krawędzi. Przesuń wskaźnik do krawędzi, aby go pokazać. Przy obecnym wyborze w polu „Ekran” dok chowa się, gdy okno OpenBot jest na wierzchu, nawet jeśli ta opcja jest wyłączona.",
   "settings.agentDock.edgeStrip.title": "Pokazuj pasek przy krawędzi",
   "settings.agentDock.edgeStrip.description":
     "Cienki pasek zostaje tam, gdzie chowa się dok. Zbliż do niego wskaźnik, aby pokazać dok. Gdy agent o coś pyta, przez pasek przechodzi fala kolorów.",
@@ -513,9 +531,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "Wyłącz",
   "settings.tab.general.title": "Ogólne",
   "settings.tab.general.description": "Określ, jak działają czaty i co udostępnia OpenBot.",
-  "settings.tab.agents.title": "Agenci",
-  "settings.tab.agents.description":
-    "Wybierz, co mogą robić agenci na tym komputerze, gdy nie ustawisz tego dla agenta.",
   "settings.tab.notifications.title": "Powiadomienia",
   "settings.tab.notifications.description": "Wybierz, jak OpenBot cię powiadamia.",
   "settings.tab.voice.title": "Głos",
@@ -524,6 +539,45 @@ export const messages = {
   "settings.tab.computerUse.title": "Sterowanie PC",
   "settings.tab.computerUse.description":
     "Pozwól agentom OpenBot na tym komputerze widzieć jego aplikacje i ich używać. Agenci na innym serwerze używają komputera tego serwera.",
+  "settings.tab.glide.description": "Wybierz, jak Glide uruchamia się, odpowiada i planuje na tym komputerze.",
+  "settings.glide.permissions.title": "Uprawnienia",
+  "settings.glide.permissions.description": "Glide używa ich, aby widzieć ekran, obsługiwać aplikacje i słyszeć Cię.",
+  "settings.glide.microphone.title": "Mikrofon",
+  "settings.glide.microphone.description": "Pozwala Glide słyszeć Twoje prośby głosowe.",
+  "settings.glide.start.title": "Gdy Glide się otwiera",
+  "settings.glide.talkKey.title": "Klawisz „naciśnij i mów”",
+  "settings.glide.talkKey.description":
+    "W trybie „Naciśnij i mów” przytrzymaj klawisz w dowolnej aplikacji, gdy Glide jest otwarty na Macu i Windows, lub gdy okno Glide jest aktywne na Linuxie. Zwolnij klawisz, aby wysłać prośbę.",
+  "settings.glide.start.input.title": "Tryb wprowadzania",
+  "settings.glide.start.input.description":
+    "W trybie pisania mikrofon pozostaje wyłączony. W trybie „Naciśnij i mów” na Macu i w Windows przytrzymaj skrót Glide w dowolnej aplikacji, aby mówić.",
+  "settings.glide.start.screen.title": "Udostępnij ekran",
+  "settings.glide.start.screen.description":
+    "Glide od razu po otwarciu widzi i obsługuje ekran. Nie pyta za każdym razem.",
+  "settings.glide.reply.title": "Odpowiedzi na ekranie",
+  "settings.glide.replySize.title": "Rozmiar tekstu",
+  "settings.glide.replySize.description": "Glide używa tego rozmiaru, gdy model go nie wybierze.",
+  "settings.glide.replySize.small": "Mały",
+  "settings.glide.replySize.medium": "Średni",
+  "settings.glide.replySize.large": "Duży",
+  "settings.glide.replySize.huge": "Bardzo duży",
+  "settings.glide.replyColor.title": "Kolor tekstu",
+  "settings.glide.replyColor.description": "Glide używa tego koloru, gdy model go nie wybierze.",
+  "settings.glide.replyColor.automatic": "Automatyczny",
+  "settings.glide.replyColor.white": "Biały",
+  "settings.glide.replyColor.yellow": "Żółty",
+  "settings.glide.replyColor.blue": "Niebieski",
+  "settings.glide.replyColor.green": "Zielony",
+  "settings.glide.replyColor.orange": "Pomarańczowy",
+  "settings.glide.replyColor.pink": "Różowy",
+  "settings.glide.speakReplies.title": "Czytaj odpowiedzi",
+  "settings.glide.speakReplies.description": "Czyta na głos krótkie odpowiedzi Glide i przerywa, gdy zaczniesz mówić.",
+  "settings.glide.choice.title": "Ustawienia modelu",
+  "settings.glide.model.title": "Model",
+  "settings.glide.model.description": "Glide korzysta z modelu na aktywnym serwerze. Nie potrzebujesz agenta czatu.",
+  "settings.glide.model.automatic": "Automatyczny",
+  "settings.glide.fastMode.title": "Tryb szybki",
+  "settings.glide.fastMode.description": "Model odpowiada wcześniej i zużywa więcej limitu Twojego planu.",
   "settings.tab.profile.title": "Profil",
   "settings.tab.profile.description": "Zarządzaj tym, jak wyglądasz w OpenBot.",
   "settings.tab.mobileConnect.title": "Mobile Connect",
@@ -551,8 +605,6 @@ export const messages = {
   "settings.preferences.loadFailed": "Nie udało się wczytać ustawień.",
   "settings.preferences.saveFailed": "Nie udało się zapisać tego ustawienia. Spróbuj ponownie.",
   "settings.agentSelect.placeholder": "Wybierz agenta",
-  "settings.agentSelect.empty": "Brak lokalnych agentów",
-  "settings.agentSelect.label": "Zainstaluj w",
   "settings.disconnect.action": "Odłącz",
   "settings.disconnect.pending": "Odłączanie…",
   "settings.mobileConnect.phones.title": "Twoje telefony",
@@ -840,7 +892,7 @@ export const messages = {
   "settings.updates.actionFailed": "Nie udało się zaktualizować OpenBot.",
   "settings.updates.autoInstall.title": "Instaluj aktualizacje automatycznie",
   "settings.updates.autoInstall.description":
-    "OpenBot uruchamia się ponownie z pobraną aktualizacją, gdy agenci są bezczynni. Członkowie twoich serwerów zostają na krótko rozłączeni.",
+    "OpenBot uruchamia się ponownie z pobraną aktualizacją, gdy nie ma cię przy komputerze, a agenci są bezczynni. Czeka, dopóki jest niezapisany tekst, i nigdy nie pyta o hasło. Członkowie twoich serwerów zostają na krótko rozłączeni.",
   "settings.updates.idleRestart.title": "Uruchom ponownie OpenBot",
   "settings.updates.idleRestart.relaunchDescription":
     "OpenBot uruchamia się ponownie, gdy żaden agent nie pracuje. Do tego czasu rutyny nadal się wykonują.",
@@ -873,9 +925,6 @@ export const messages = {
   "settings.hostedSites.deleting": "Usuwanie…",
   "settings.hostedSites.loadFailed": "Nie udało się wczytać hostowanych witryn.",
   "settings.hostedSites.deleteFailed": "Nie udało się usunąć witryny.",
-  "settings.hostedSites.reloadFailed": "Nie udało się ponownie wczytać hostowanych witryn.",
-  "settings.hostedServers.title": "Twoje serwery",
-  "settings.hostedServers.description": "Każdy serwer ma własnych agentów, pliki i rutyny.",
   "settings.hostedServers.add": "Dodaj serwer",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU, {memory} GB pamięci, {disk} GB miejsca",
   "settings.hostedServers.creating": "Tworzenie…",
@@ -972,12 +1021,15 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Język, którym mówisz. Ten model zna tylko te języki i nie rozpoznaje języka sam.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet sam rozpoznaje język mowy. Jeśli pisze w złym języku, wybierz tutaj swój język. Dyktowanie użyje wtedy Whisper large-v3 turbo ({size}), a tekst pojawi się dopiero po zatrzymaniu.",
+    "Parakeet sam rozpoznaje język mowy. Jeśli pisze w złym języku, wybierz tutaj swój. Angielski używa Parakeet Unified EN ({englishSize}). Tajski używa TinyASR ({thaiSize}). Chiński i kantoński używają Qwen3-ASR ({chineseSize}), który sam rozpoznaje język. Inne języki używają Whisper large-v3 turbo ({size}). Oba pokazują tekst dopiero po zatrzymaniu.",
   "settings.voice.language.englishOnly":
     "Bark rozpoznaje tylko angielski. Aby ustawić język, użyj Whisper, Cohere lub ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified rozpoznaje tylko angielski. Aby ustawić język, użyj Whisper, Cohere lub ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified rozpoznaje tylko angielski. Wybór automatyczny używa Parakeet TDT ({automaticSize}). Tajski używa TinyASR ({thaiSize}). Chiński i kantoński używają Qwen3-ASR ({chineseSize}), który sam rozpoznaje język. Inne języki używają Whisper large-v3 turbo ({size}). Oba pokazują tekst dopiero po zatrzymaniu.",
   "settings.voice.language.automatic": "Automatycznie",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot wykrywa na tym komputerze, kiedy kończysz mówić. Może wysłać Twoje słowa przed końcem przerwy ustawionej poniżej.",
   "settings.voice.pause.title": "Pauza przed wysłaniem",
   "settings.voice.pause.description":
     "W rozmowie głosowej OpenBot wysyła Twoje słowa, gdy przestaniesz mówić na tak długo. Wybierz dłuższą pauzę, jeśli mówisz wolno lub zatrzymujesz się, by pomyśleć. Głos na żywo Codex i Gemini sam rozpoznaje koniec.",
@@ -1128,6 +1180,8 @@ export const messages = {
   "settings.voice.model.noneKnowsWell": "Żaden model tutaj nie zna jeszcze dobrze tych języków: {languages}.",
   "settings.voice.model.gradeHelp":
     "Oceny to szacunek OpenBot, jak dobrze model zna każdy z Twoich języków, od A (najlepiej) do C. Przy 3 lub więcej językach wiersz pokazuje najsłabszą ocenę. Kreska oznacza, że model nie obsługuje języka.",
+  "settings.voice.model.tinyasr.description":
+    "Najszybszy. Mały plik na język, w 65 językach. Sam rozpoznaje język mowy albo możesz go ustawić.",
   "settings.voice.model.parakeetUltra.description":
     "Mniej błędów niż Parakeet TDT, w tych samych 25 językach europejskich. Sam rozpoznaje język mowy.",
   "settings.voice.model.qwen.description":
@@ -1142,10 +1196,13 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open rozpoznaje tylko tajski. Aby ustawić język, użyj Whisper, Cohere lub ElevenLabs.",
   "settings.voice.languages.title": "Preferowane języki",
+  "settings.voice.languages.tinyasrDescription":
+    "Wybierz języki, w których mówisz. TinyASR instaluje angielski i mały pakiet dla każdego języka stąd oraz rozpoznaje je automatycznie.",
   "settings.voice.languages.description":
     "Modele, które dobrze znają te języki, są na górze, jako sugerowane. Głos na żywo Codex też spodziewa się tych języków.",
   "settings.voice.languages.edit": "Edytuj preferowane języki",
-  "settings.voice.languages.dialogDescription": "OpenBot sugeruje modele mowy, które najlepiej znają te języki.",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot sugeruje modele mowy, które najlepiej znają te języki. Głos na żywo Codex też spodziewa się tych języków.",
   "settings.voice.languages.search": "Szukaj języków",
   "settings.voice.languages.chosen": "Twoje języki",
   "settings.voice.languages.all": "Wszystkie języki",
@@ -1274,6 +1331,12 @@ export const messages = {
     "Ich kanały, przepływy rutyn, przepływy pracy i folder współdzielony też są kopiowane. Klucze API, logowania, konektory i historia czatów nie są kopiowane. Skonfiguruj je ponownie na drugim serwerze.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Ich kanały, przepływy rutyn i przepływy pracy też są kopiowane. Klucze API, logowania, konektory i historia czatów nie są kopiowane. Skonfiguruj je ponownie na drugim serwerze.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Ich kanały, przepływy rutyn, przepływy pracy i folder współdzielony też są kopiowane. Klucze API, logowania i konektory nie są kopiowane. Skonfiguruj je ponownie na drugim serwerze.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Ich kanały, przepływy rutyn i przepływy pracy też są kopiowane. Klucze API, logowania i konektory nie są kopiowane. Skonfiguruj je ponownie na drugim serwerze.",
+  "settings.transfer.copy.historyDescription":
+    "Czaty, wątki boczne i wiadomości z kanałów wraz z ich plikami. Wiadomości z kanałów od niewybranych agentów nie są kopiowane. Kopiowanie może potrwać dłużej.",
   "settings.transfer.copy.submit": {
     one: "Kopiuj {count} agenta",
     few: "Kopiuj {count} agentów",

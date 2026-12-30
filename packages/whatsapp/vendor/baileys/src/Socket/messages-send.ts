@@ -67,7 +67,7 @@ import {
 	PSA_WID,
 	S_WHATSAPP_NET
 } from '../WABinary'
-import { USyncQuery, USyncUser } from '../WAUSync'
+import { type ParsedDeviceInfo, USyncQuery, USyncUser } from '../WAUSync'
 import { makeNewsletterSocket } from './newsletter'
 
 export const makeMessagesSocket = (config: SocketConfig) => {
@@ -246,7 +246,9 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 	const getUSyncDevices = async (
 		jids: string[],
 		useCache: boolean,
-		ignoreZeroDevices: boolean
+		ignoreZeroDevices: boolean,
+		// OPENBOT PATCH: the recipient of a direct message.
+		recipient?: string
 	): Promise<DeviceWithJid[]> => {
 		const deviceResults: DeviceWithJid[] = []
 
@@ -328,6 +330,15 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 		// OPENBOT PATCH: no answer is an error, not an empty device list, or the message leaves without these devices.
 		if (!result) {
 			throw new Boom('no_device_list', { statusCode: 408 })
+		}
+
+		// OPENBOT PATCH: WhatsApp lists a number with no account with an empty device list and no LID.
+		if (recipient && isPnUser(recipient)) {
+			const answer = result.list.find(({ id }) => id === jidNormalizedUser(recipient))
+			const devices = answer?.devices as ParsedDeviceInfo | undefined
+			if (answer && !answer.lid && devices?.deviceList?.length === 0) {
+				throw new Boom('no_account', { statusCode: 404 })
+			}
 		}
 
 		if (result) {
@@ -669,6 +680,7 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 		}
 
 		const extraAttrs: BinaryNodeAttributes = {}
+		let hasNoRecipientDevice = false // OPENBOT PATCH
 
 		if (participant) {
 			if (!isGroup && !isStatus) {
@@ -871,7 +883,12 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 								: jidEncode(jidDecode(meId)?.user!, 's.whatsapp.net', undefined)
 
 						// Enumerate devices for sender and target with consistent addressing
-						const sessionDevices = await getUSyncDevices([senderIdentity, jid], true, false)
+						const sessionDevices = await getUSyncDevices(
+							[senderIdentity, jid],
+							true,
+							false,
+							user === ownUser ? undefined : jid // OPENBOT PATCH
+						)
 						devices.push(...sessionDevices)
 
 						logger.debug(
@@ -910,8 +927,10 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 				}
 
 				// OPENBOT PATCH: an answer with no device of the recipient stops the send, or nobody gets the message.
-				if (!participant && user !== mePnUser && user !== meLidUser && !otherRecipients.length) {
-					throw new Boom('no_device_list', { statusCode: 408 })
+				const recipientDevices = user === mePnUser || user === meLidUser ? meRecipients : otherRecipients
+				if (!participant && !recipientDevices.length) {
+					hasNoRecipientDevice = true
+					return
 				}
 
 				await assertSessions(allRecipients)
@@ -1162,6 +1181,11 @@ export const makeMessagesSocket = (config: SocketConfig) => {
 				messageRetryManager.addRecentMessage(destinationJid, msgId, message)
 			}
 		}, meId)
+
+		// OPENBOT PATCH: thrown after the transaction, so the LID that came with the list stays saved for the next message.
+		if (hasNoRecipientDevice) {
+			throw new Boom('no_device_list', { statusCode: 408 })
+		}
 
 		return msgId
 	}

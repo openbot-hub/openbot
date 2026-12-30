@@ -13,7 +13,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "Ungültige Argumente für die Werkzeugsuche. Verwende das deklarierte Schema und einen originalen qualifizierten Werkzeugnamen.",
   "error.agent.mcpTaskToolsOff":
-    "Das Werkzeug wurde nicht ausgeführt. OpenBot-Werkzeuge sind in einer Aufgabe ausgeschaltet, die ein anderer Server oder eine App gesendet hat. Nur die Delegation läuft, wenn der Zugriff des Absenders sie erlaubt. Versuche in dieser Aufgabe keine anderen OpenBot-Werkzeuge. Gib deine Antwort als Text. Wenn ein Werkzeug des Servers, der die Aufgabe gesendet hat, Dateien annimmt, kannst du damit Dateien senden.",
+    "Das Werkzeug wurde nicht ausgeführt. OpenBot-Werkzeuge sind in einer Aufgabe ausgeschaltet, die ein anderer Server oder eine App gesendet hat. Nur die Delegation läuft, wenn der Zugriff des Absenders sie erlaubt. Versuche in dieser Aufgabe keine anderen OpenBot-Werkzeuge. Gib deine Antwort als Text.",
   "error.agent.toolCallArgumentsNotObject":
     "Das Werkzeug wurde nicht ausgeführt. In tool_call muss arguments ein JSON-Objekt sein, kein Text. Sende den Aufruf erneut mit arguments als Objekt.",
   "error.agent.toolCallDiscoveryTool":
@@ -62,6 +62,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "Die Anweisungsdatei konnte nicht gelesen werden.",
   "error.agent.instructionsSaveFailed": "Die Anweisungsdatei konnte nicht gespeichert werden.",
   "error.agent.profileGenerationBusy": "Die Profilerstellung ist ausgelastet. Versuche es gleich noch einmal.",
+  "error.agent.routineHiddenText":
+    "Diese Routine enthält Teile, die Skripte nicht sehen können, etwa E-Mail-Adressen oder Schlüssel. Die Änderung würde sie löschen. Sende den Text mit den echten Werten oder ändere die Routine in OpenBot.",
   "error.agent.instructionsChanged":
     "Der Agent hat die Anweisungsdatei geändert. Ihre letzte Änderung wurde nicht gespeichert. Nehmen Sie sie erneut vor.",
   "error.agent.initialMessageRequired": "Eine erste Nachricht ist erforderlich.",
@@ -171,6 +173,8 @@ export const messages = {
     "Die Verbindung brach ab, während der Agent seinen Kontext komprimierte. Daher wurde die Aufgabe angehalten. Prüfe deine Internetverbindung und sende dann eine Nachricht, um fortzufahren.",
   "error.agent.compactionConnectionLostAddress":
     "Die Verbindung brach ab, während der Agent seinen Kontext komprimierte. Daher wurde die Aufgabe angehalten. Prüfe deine Internetverbindung und ob {variable} unter Variablen in den {provider}-Einstellungen die API-Adresse deines Modelldienstes ist (oft mit /v1 am Ende). Sende dann eine Nachricht.",
+  "error.agent.offlineRunsAgain":
+    "{provider} konnte nicht antworten, weil dieser Computer keine Internetverbindung hat. Die Nachricht wird erneut ausgeführt, sobald die Verbindung zurück ist.",
   "error.agent.compactionLoopStopped":
     "{provider} hat den Kontext immer wieder komprimiert, und jedes Mal blieb er zu voll, um weiterzumachen. Daher hat OpenBot diesen Durchlauf angehalten. Wähle ein Modell mit einem größeren Kontextfenster. Wenn du oder der Agent geändert habt, wann {provider} komprimiert, mach diese Änderung rückgängig.",
   "error.agent.compactionLoopFreshSession":
@@ -208,8 +212,12 @@ export const messages = {
     "Ein anderes Programm nutzt noch den Ordner dieses Agenten, zum Beispiel ein Programm, das der Agent gestartet hat. Schließe dieses Programm oder starte den Computer neu, auf dem dieser Agent läuft, und lösche den Agenten dann erneut.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot hat keine Berechtigung, einige Dateien im Ordner dieses Agenten zu entfernen. Bitte den Administrator des Computers, auf dem dieser Agent läuft, sie zu entfernen, und lösche den Agenten dann erneut.",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot darf einige Dateien im Ordner dieses Agenten nicht entfernen. Der Agent wurde nicht gelöscht, aber einige seiner Dateien sind vielleicht schon entfernt. Bitte den Administrator des Computers, auf dem dieser Agent läuft, den Rest zu entfernen, und lösche den Agenten dann erneut.",
   "error.agent.deletedFolderHeld":
     "Ein anderes Programm verwendet noch den Ordner eines gelöschten Agenten. Schließe dieses Programm, dann entfernt OpenBot den Ordner von selbst.",
+  "error.agent.deletedFolderRefused":
+    "Windows hat das Entfernen einiger Dateien eines gelöschten Agenten verweigert. Schließe Programme, die der Agent gestartet hat, oder starte seinen Computer neu, dann entfernt OpenBot die Dateien selbst. Bleiben Dateien im OpenBot-Ordner „Agents“, bitte den Administrator, sie zu entfernen.",
   "error.agent.deleteWhenFolderFree":
     "Andere Arbeit in OpenBot nutzt noch den Ordner dieses Agenten. OpenBot löscht diesen Agenten, wenn diese Arbeit endet. Wenn OpenBot vorher beendet oder neu gestartet wird, lösche den Agenten erneut.",
   "error.agent.duplicationBusy": "Dieser Agent wird bereits dupliziert.",
@@ -252,6 +260,19 @@ export const messages = {
     "Kein Ersatzmodell kann übernehmen: Unter Windows und Linux laufen die Ersatzmodelle dieses Agenten nicht mit „Nur Arbeitsbereich“. Stelle in den Agenteneinstellungen „Zugriff“ auf „Voller Zugriff“, füge ein Ersatzmodell von Claude oder ChatGPT hinzu, oder warte auf das Zurücksetzen.",
   "error.agent.backupModelsProviderPaused":
     "Kein Ersatzmodell kann jetzt übernehmen: Der Anbieter eines Ersatzmodells ist mehrmals hintereinander nicht gestartet. OpenBot startet ihn erneut. Sobald er läuft, sende deine Nachricht noch einmal. Startet er nicht, aktualisiere die Anbieter oder warte auf das Zurücksetzen.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nKein Ersatzmodell hat übernommen: Jedes ist an seinem Limit oder vor Kurzem fehlgeschlagen. Füge in den Agenteneinstellungen eines von einem anderen Anbieter hinzu.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nKein Ersatzmodell hat übernommen: Ein Ersatzmodell läuft hier nicht mit „Nur Arbeitsbereich“. Füge in den Agenteneinstellungen ein Ersatzmodell von Claude oder ChatGPT hinzu.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nKein Ersatzmodell hat übernommen: Der Anbieter eines Ersatzmodells ist mehrmals hintereinander nicht gestartet. OpenBot startet ihn erneut.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nKein Ersatzmodell hat übernommen: Der Anbieter eines Ersatzmodells wurde noch gestartet. Versuche es gleich noch einmal.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nKein Ersatzmodell hat übernommen: Beim Anbieter eines Ersatzmodells musst du dich anmelden. Melde dich dort an und versuche es dann noch einmal.",
+  "error.agent.backupNoteShort": "{detail}\n\nKein Ersatzmodell war bereit.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nKein Ersatzmodell hat übernommen: Zurzeit ist keines verfügbar. Prüfe „Ersatzmodelle“ in den Agenteneinstellungen.",
   "error.agent.taskLimitLocalOnly":
     "Das Aufgabenlimit lässt sich nur auf dem Computer festlegen, auf dem der Agent läuft.",
   "error.agent.localScriptsOff": "Dieser Agent erlaubt keine lokalen Skripte.",
@@ -261,6 +282,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "Die Nutzdaten sind länger als {limit} Zeichen.",
   "error.agent.automationRateLimited":
     "Lokale Skripte haben die Routinen dieses Agenten in der letzten Stunde {limit}-mal ausgeführt. Versuche es später erneut.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "Bei diesem Anbieter gibt es „Nur Arbeitsbereich“ nur unter macOS. Wähle in den Agenteneinstellungen „Erst fragen“ oder „Voller Zugriff“.",
   "error.agent.workspaceOnlyMacOnly":
     "„Nur Arbeitsbereich“ ist für diesen Anbieter nur unter macOS verfügbar. Wähle „Voller Zugriff“ in den Agenteneinstellungen.",
   "error.agent.lowMemory":
@@ -312,6 +335,8 @@ export const messages = {
     "Der Bereich liegt nicht innerhalb eines Bildschirms. Verwende Desktop-Punkte innerhalb der Grenzen eines Bildschirms aus list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot hat keine Berechtigung zur Bildschirmaufnahme. Bitte den Benutzer, Systemeinstellungen → Datenschutz & Sicherheit → Bildschirm- & Systemaudioaufnahme zu öffnen, OpenBot zu aktivieren und OpenBot dann zu beenden und neu zu öffnen.",
+  "error.agent.screenPermissionForUser":
+    "Erlaube OpenBot in den Systemeinstellungen die Bildschirmaufnahme. Beende OpenBot und öffne es erneut.",
   "error.agent.screenCaptureListPermission":
     "OpenBot hat noch keine Berechtigung zur Bildschirmaufnahme und kann die Fenster daher nicht auflisten. Um einen Bildschirm aufzunehmen, rufe capture_screen mit target screen auf. Der Benutzer erlaubt die Aufnahme zuerst, danach kann macOS den Benutzer um die Berechtigung bitten.",
   "error.agent.screenCaptureEmptyWindows":
@@ -324,6 +349,13 @@ export const messages = {
   "error.agent.terminalNoAgent": "Der Ordner dieses Agenten ist nicht auf diesem Computer.",
   "error.agent.terminalFailed": "Das Terminal konnte nicht starten.",
   "error.agent.retryUnavailable": "Dieser Durchgang kann jetzt nicht wiederholt werden.",
+  "error.agent.retryAfterWork":
+    "Der Agent hat in diesem Durchgang schon etwas erledigt. Stoppe ihn und sende die Nachricht dann erneut.",
+  "error.agent.retryWorksAgain": "Der Agent arbeitet wieder. Die Nachricht wurde nicht erneut gesendet.",
   "error.agent.retryModelUnavailable": "Dieses Modell ist für diesen Agenten gerade nicht verfügbar.",
   "error.agent.memorySourceAccount": "Melde dich zuerst für diesen Agenten bei der Gedächtnis-App an.",
+  "error.agent.subagentTimedOut": "Zeitüberschreitung beim Subagenten.",
+  "error.agent.subagentStartFailed": "Der Subagent-Thread konnte nicht gestartet werden.",
+  "error.agent.subagentDisconnected": "Die Verbindung zum Subagent-Anbieter wurde getrennt.",
+  "error.agent.subagentFailed": "Der Subagent ist fehlgeschlagen.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -1,20 +1,15 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, defaultProviderModel } from "@openbot/contracts/ipc";
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
-import type { ClaudeCliInfo } from "../src/backend/cli";
 import type { HostMemory } from "../src/backend/host-memory";
-import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
-import { providerSync } from "../src/backend/provider-client-effects";
-import type { ReadProviderHistory } from "../src/backend/provider-history";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
+import { claudeProgram } from "./provider-fakes/claude-program";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/queue-edit-hold-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-queue-edit-hold-"));
@@ -51,31 +46,20 @@ function moveClock(ms: number): number {
   return due.length;
 }
 
+const { queueEditEnded, unsentEditText } = await import("../apps/mobile/src/features/chat/model/queue-edit-draft");
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { deliveryPromptInput } = await import("../src/backend/agent/delivery-content");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore, QUEUE_EDIT_HOLD_MS } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 holdWakeDelay = QUEUE_EDIT_HOLD_MS + 1_000;
 
-const STAND_IN_CLAUDE = `#!${process.execPath}
-const fs = require("node:fs");
-const { join } = require("node:path");
-const { randomUUID } = require("node:crypto");
-const args = process.argv.slice(2);
-if (args.includes("--version")) {
-  process.stdout.write("2.1.302 (Claude Code)\\n");
-  process.exit(0);
-}
-const option = (name) => {
-  const index = args.findIndex((arg) => arg === name || arg.startsWith(name + "="));
-  if (index < 0) return null;
-  return args[index] === name ? (args[index + 1] ?? null) : args[index].slice(name.length + 1);
-};
-const sessionId = option("--resume") ?? option("--session-id") ?? randomUUID();
+const STAND_IN_CLAUDE = claudeProgram({
+  version: "2.1.302",
+  body: `const sessionId = option("--resume") ?? option("--session-id") ?? randomUUID();
 const log = (entry) => fs.appendFileSync(${JSON.stringify(processLog)}, JSON.stringify({ pid: process.pid, at: Date.now(), ...entry }) + "\\n");
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 const result = (text) => {
   write({ type: "assistant", message: { id: "msg_" + randomUUID(), type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)},
     content: [{ type: "text", text }], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } },
@@ -95,99 +79,12 @@ const turn = (message) => {
     clearInterval(timer);
     result("Slow done.");
   }, 25);
-};
-let buffer = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline).trim();
-    buffer = buffer.slice(newline + 1);
-    newline = buffer.indexOf("\\n");
-    if (!line) continue;
-    const message = JSON.parse(line);
-    if (message.type === "control_request")
-      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
-    else if (message.type === "user") turn(message);
-  }
+};`,
 });
-process.stdin.on("end", () => process.exit(0));
-`;
 
-interface ClientEvents {
-  notification: [notification: AppServerNotification];
-  request: [request: AppServerRequest];
-  exit: [error: Error];
-  diagnostic: [message: string, origin?: DiagnosticOrigin];
-}
-
-class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
-  readonly provider = "claude";
-  readonly contextCompaction = "native";
-  readonly #real: InstanceType<typeof ClaudeAgentClient>;
-  readonly readHistory: ReadProviderHistory;
-
-  constructor(cli: ClaudeCliInfo) {
-    super();
-    this.#real = new ClaudeAgentClient(cli);
-    this.readHistory = this.#real.readHistory;
-    this.#real.on("notification", (notification) => this.emit("notification", notification));
-    this.#real.on("request", (request) => this.emit("request", request));
-    this.#real.on("diagnostic", (message) => this.emit("diagnostic", message));
-    this.#real.on("exit", (error) => this.emit("exit", error));
-  }
-
-  get running(): boolean {
-    return this.#real.running;
-  }
-
-  start(): void {
-    this.#real.start();
-  }
-
-  stop() {
-    return this.#real.stop();
-  }
-
-  canReleaseProcess = () => this.#real.canReleaseProcess();
-
-  releaseThread(externalThreadId: string) {
-    return this.#real.releaseThread(externalThreadId);
-  }
-
-  releaseIdleThreads() {
-    return this.#real.releaseIdleThreads();
-  }
-
+class QuietClaudeStandIn extends ClaudeStandIn {
   releaseQuietBackgroundThreads() {
-    return this.#real.releaseQuietBackgroundThreads();
-  }
-
-  request<T>(method: string, params: unknown, decoder: ResponseDecoder<T>, timeoutMs?: number) {
-    if (!this.#real.running) return this.#real.request(method, params, decoder, timeoutMs);
-    switch (method) {
-      case "account/read":
-        return providerSync(() => decoder({ account: { type: "claude", email: "claude@example.com" } }));
-      case "account/rateLimits/read":
-        return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
-      case "model/list":
-        return providerSync(() => decoder({ data: [{ model: CLAUDE_MODEL, displayName: "Claude" }] }));
-      default:
-        return this.#real.request(method, params, decoder, timeoutMs);
-    }
-  }
-
-  notify(): void {
-    this.#real.notify();
-  }
-
-  respond(id: RequestId, result: unknown): void {
-    this.#real.respond(id, result);
-  }
-
-  respondError(id: RequestId, error: Parameters<AgentClient["respondError"]>[1]): void {
-    this.#real.respondError(id, error);
+    return this.real.releaseQuietBackgroundThreads();
   }
 }
 
@@ -200,47 +97,7 @@ const memory: HostMemory = {
   subscribe: () => () => {},
   host: "server",
 };
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = realNow() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (realNow() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => realSetTimeout(done, 25));
-  }
-}
-
-function turnTexts(): string[] {
-  if (!existsSync(processLog)) return [];
-  return completeLines(readFileSync(processLog, "utf8"))
-    .filter(Boolean)
-    .map((line) => {
-      const entry = JSON.parse(line);
-      return isDynamicRecord(entry) && typeof entry.text === "string" ? entry.text : "";
-    });
-}
+const turnTexts = () => readJsonLines<{ text: string }>(processLog).map((entry) => entry.text);
 
 interface Report {
   steps: Array<{ name: string; detail?: unknown }>;
@@ -262,7 +119,7 @@ function open() {
     preferredProvider: "claude",
     busyMessageMode: () => "queue",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
-    clientFactory: (_provider, cli) => new ClaudeStandIn(cli),
+    clientFactory: (_provider, cli) => new QuietClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL),
   });
   return { database, store, mailbox, agents };
 }
@@ -308,6 +165,22 @@ try {
   assert.equal(status("After me."), "queued", "The message behind the edited one waits.");
   assert.equal(byText("Edit me.")?.editing, true, "The queue shows the edit.");
   step("edit holds the queue", brief());
+  const phoneEdit = { delivery: held, text: "Changed on the phone." };
+  const savedOnPhone = {
+    ...phoneEdit,
+    pendingSave: {
+      action: "save" as const,
+      deliveryId: held.id,
+      editId: "edit-1",
+      text: phoneEdit.text,
+      keepAttachmentIds: [],
+      attachmentDraftIds: [],
+    },
+  };
+  const phoneEnds = (edit: Parameters<typeof queueEditEnded>[0]) =>
+    queueEditEnded(edit, host.agents.listQueue(agent.id));
+  assert.equal(phoneEnds(phoneEdit), false, "The phone keeps the edit of a queued message.");
+  assert.equal(queueEditEnded(phoneEdit, undefined), false, "The phone keeps the edit until the queue is loaded.");
 
   assert.equal(moveClock(QUEUE_EDIT_HOLD_MS / 2), 0, "No wake runs before the time.");
   await waitFor("the queue to settle", settled);
@@ -332,7 +205,34 @@ try {
     "A Save after the time is refused.",
   );
   assert.ok(!turnTexts().some((text) => text.includes("Too late.")), "A refused Save never reaches the agent.");
+  assert.equal(phoneEnds(phoneEdit), true, "The phone ends the edit of a delivered message.");
+  assert.equal(phoneEnds(savedOnPhone), false, "The phone keeps a Save that has no answer.");
+  assert.equal(unsentEditText(phoneEdit, host.agents.listQueue(agent.id)), phoneEdit.text, "Changed text stays.");
+  assert.equal(unsentEditText({ ...phoneEdit, text: held.text }, undefined), null, "Unchanged text is not kept.");
+  const changedElsewhere = { ...held, text: "Changed on another device." };
+  assert.equal(
+    unsentEditText({ ...phoneEdit, text: held.text }, { agentId: agent.id, deliveries: [changedElsewhere] }),
+    null,
+    "Unchanged text is not kept when another device changed the message.",
+  );
+  assert.equal(
+    unsentEditText(phoneEdit, { agentId: agent.id, deliveries: [{ ...held, text: phoneEdit.text }] }),
+    null,
+    "Saved text is not kept.",
+  );
   step("time ends the hold", brief());
+
+  await send("SLOW-0 turn.");
+  await waitFor("the turn before the delete", () => status("SLOW-0 turn.") === "running");
+  await send("Delete me.");
+  const deleted = await waitFor("the message to delete", () => byText("Delete me."));
+  await edit({ action: "begin", deliveryId: deleted.id, editId: "edit-0" });
+  await runCauseEffect(host.agents.cancelQueuedMessage(agent.id, deleted.id));
+  assert.equal(phoneEnds({ ...phoneEdit, delivery: deleted }), true, "The phone ends the edit of a deleted message.");
+  assert.equal(phoneEnds({ ...savedOnPhone, delivery: deleted }), true, "A delete also ends a Save with no answer.");
+  writeFileSync(join(root, "release-0"), "");
+  await waitFor("the queue to settle after the delete", settled);
+  step("a delete ends the phone's edit", brief());
 
   await send("SLOW-2 turn.");
   await waitFor("the second slow turn", () => status("SLOW-2 turn.") === "running");
@@ -588,6 +488,73 @@ try {
     ],
     "People go first, then the oldest work, also when an agent gave the work in a channel.",
   );
+
+  await waitFor("all work to end", idle);
+  turnLimit = 8;
+  const picturePath = (index: number) => join(root, `statement-${index}.png`);
+  for (let index = 1; index <= 51; index++) writeFileSync(picturePath(index), `picture ${index}`);
+  const drafts = async (from: number, through: number) =>
+    (
+      await runCauseEffect(
+        host.agents.prepareAttachments(
+          Array.from({ length: through - from + 1 }, (_, index) => picturePath(from + index)),
+        ),
+      )
+    ).map(({ id }) => id);
+  const sendFiles = (text: string, attachmentDraftIds: string[]) =>
+    runCauseEffect(host.agents.sendMessage({ agentId: agent.id, text, attachmentDraftIds }));
+  await send("SLOW-6 turn.");
+  await waitFor("the sixth slow turn", () => status("SLOW-6 turn.") === "running");
+  await sendFiles("Fifty files.", await drafts(1, 50));
+  await assert.rejects(drafts(1, 51), "One selection of 51 files is refused.");
+  await assert.rejects(
+    sendFiles("Too many files.", [...(await drafts(1, 50)), ...(await drafts(51, 51))]),
+    "A message with 51 files is refused.",
+  );
+  const fifty = await waitFor("the queued message with 50 files", () => byText("Fifty files."));
+  assert.equal(fifty.attachments.length, 50, "The message keeps its 50 files.");
+  const olderSave = {
+    action: "save" as const,
+    deliveryId: fifty.id,
+    editId: "edit-older",
+    text: "Fifty files, edited.",
+    keepAttachmentIds: fifty.attachments.slice(1, 10).map(({ id }) => id),
+    attachmentDraftIds: [],
+  };
+  const olderEdit = (input: Parameters<typeof host.agents.editQueuedMessage>[1]) =>
+    runCauseEffect(host.agents.editQueuedMessage(agent.id, input, undefined, 10));
+  await olderEdit({ action: "begin", deliveryId: fifty.id, editId: "edit-older" });
+  await olderEdit(olderSave);
+  const kept = () => byText("Fifty files, edited.")?.attachments.map(({ id }) => id);
+  const expected = fifty.attachments.slice(1).map(({ id }) => id);
+  assert.deepEqual(kept(), expected, "An edit from an older app removes one shown file and keeps the 40 hidden files.");
+  await olderEdit(olderSave);
+  assert.deepEqual(kept(), expected, "The same Save again changes nothing.");
+  await edit({ action: "begin", deliveryId: fifty.id, editId: "edit-current" });
+  await edit({ ...olderSave, editId: "edit-current", text: "Twelve files.", keepAttachmentIds: expected.slice(0, 12) });
+  assert.equal(byText("Twelve files.")?.attachments.length, 12, "A current app removes any file.");
+  writeFileSync(join(root, "release-6"), "");
+  await waitFor("the message with 12 pictures to complete", () => status("Twelve files.") === "completed");
+  const pictureTurn = turnTexts().find((text) => text.includes("Twelve files.")) ?? "";
+  const twelve = byText("Twelve files.");
+  const delivery = twelve && host.mailbox.getDelivery(twelve.id);
+  assert.ok(delivery, "The delivery with 12 pictures is stored.");
+  const input = deliveryPromptInput(delivery, {
+    agentNames: new Map(),
+    snapshot: { agentId: agent.id, threadId: null, activeTurnId: null, revision: 0, messages: [] },
+    routineRun: null,
+    provider: "codex",
+  });
+  const directPictures = input.filter((item) => item.type === "localImage").length;
+  const linkedPictures = input.filter((item) => item.type === "mention").length;
+  assert.deepEqual([directPictures, linkedPictures], [10, 2], "Two of the 12 pictures go to the model as paths.");
+  assert.equal(pictureTurn.match(/- statement-\d+\.png: /gu)?.length, 12, "The prompt lists the path of each picture.");
+  assert.ok(pictureTurn.includes("at most 10 pictures directly"), "The prompt says how to see the other pictures.");
+  step("50 files, an edit from an older app and 10 direct pictures", {
+    kept: expected.length,
+    directPictures,
+    linkedPictures,
+  });
 
   report.passed = true;
 } catch (error) {

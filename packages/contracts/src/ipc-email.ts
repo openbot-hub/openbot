@@ -1,7 +1,16 @@
 import { type AgentProviderRef, isAgentProviderRef } from "./agent-providers";
+import { INPUT_LIMITS } from "./input-limits";
 import { isAgentModel } from "./ipc-agent-identity";
-import { integerInRange, isBoundedString, isIdentifier } from "./ipc-bounded-values";
-import { type DynamicRecord, isBoolean, isDynamicRecord, isOneOf } from "./runtime-values";
+import { integerInRange, isBoundedString, isCount, isIdentifier } from "./ipc-bounded-values";
+import {
+  type DynamicRecord,
+  hasOnly,
+  isBoolean,
+  isDynamicRecord,
+  isNullable,
+  isOneOf,
+  isString,
+} from "./runtime-values";
 
 export const EMAIL_LIMITS = {
   address: 320,
@@ -10,6 +19,7 @@ export const EMAIL_LIMITS = {
   username: 320,
   password: 1_024,
   accounts: 10,
+  missingCopies: 20,
   aliases: 50,
   folders: 1_000,
   folderPath: 1_000,
@@ -43,7 +53,6 @@ export const EMAIL_LIMITS = {
   query: 200,
   refs: 200,
   url: 2_000,
-  messageId: 1_000,
   hue: 359,
   icon: 32,
   port: 65_535,
@@ -87,6 +96,10 @@ export const EMAIL_ERROR_CODES = [
 ] as const;
 export type EmailErrorCode = (typeof EMAIL_ERROR_CODES)[number];
 
+export const EMAIL_IMAP_OFF_REASON = "imap-off";
+
+export const EMAIL_MICROSOFT_SIGN_IN = "microsoft";
+
 export const EMAIL_ACCOUNT_STATES = ["ok", "error"] as const;
 export type EmailAccountState = (typeof EMAIL_ACCOUNT_STATES)[number];
 
@@ -113,6 +126,7 @@ export interface EmailAccount {
   catchAll: boolean;
   state: EmailAccountState;
   errorCode: EmailErrorCode | null;
+  signIn?: string;
 }
 
 export interface EmailFolder {
@@ -155,8 +169,6 @@ export interface EmailSettings {
   enabled: boolean;
 }
 
-export const DEFAULT_EMAIL_SETTINGS: EmailSettings = { enabled: false };
-
 export interface EmailFolderPlace {
   accountId: string;
   path: string;
@@ -174,6 +186,13 @@ export interface EmailSyncStatus {
   retryAt: string | null;
 }
 
+export interface EmailMissingCopy {
+  accountId: string;
+  messageId: string;
+  recipient: string;
+  inArchive?: "copy" | "draft";
+}
+
 export interface EmailOverview {
   accounts: EmailAccount[];
   defaultAccountId?: string | null;
@@ -183,6 +202,7 @@ export interface EmailOverview {
   domainRules?: EmailDomainRule[];
   order?: EmailOrder;
   sync?: EmailSyncStatus[];
+  missingCopies?: EmailMissingCopy[];
 }
 
 export interface EmailPerson {
@@ -225,10 +245,6 @@ export interface EmailListInput {
 export const EMAIL_LIST_FLAGS = ["starred", "unread"] as const;
 export type EmailListFlag = (typeof EMAIL_LIST_FLAGS)[number];
 
-function isEmailListFlag(value: unknown): value is EmailListFlag {
-  return EMAIL_LIST_FLAGS.some((flag) => flag === value);
-}
-
 export interface EmailListPage {
   threads: EmailThreadSummary[];
   next: number | null;
@@ -257,6 +273,7 @@ export interface EmailLocateInput {
 
 export interface EmailLocateResult {
   thread: EmailThreadSummary | null;
+  draft?: EmailThreadSummary;
 }
 
 export interface EmailAttachment {
@@ -321,6 +338,20 @@ export interface EmailDetectResult {
   imap: EmailServer | null;
   smtp: EmailServer | null;
   helpUrl: string | null;
+  signIn?: string;
+}
+
+export interface EmailSignInInput {
+  address: string;
+}
+
+export interface EmailSignInPasteInput {
+  address: string;
+  callback: string;
+}
+
+export interface EmailSignInResult {
+  error: string | null;
 }
 
 export interface EmailAccountInput {
@@ -348,7 +379,13 @@ export interface EmailAccountRef {
   accountId: string;
 }
 
-export type EmailAccountResult = { ok: true; account: EmailAccount } | { ok: false; error: EmailErrorCode };
+export interface EmailAccountRefusal {
+  ok: false;
+  error: EmailErrorCode;
+  reason?: string | undefined;
+}
+
+export type EmailAccountResult = { ok: true; account: EmailAccount } | EmailAccountRefusal;
 
 export type EmailChange =
   | { kind: "flags"; accountId: string; refs: EmailMessageRef[]; seen?: boolean; flagged?: boolean }
@@ -525,11 +562,15 @@ export interface EmailSendInput {
   draft?: EmailMessageRef;
 }
 
-export type EmailSendResult = { ok: true } | { ok: false; error: EmailErrorCode };
+export type EmailSendResult = { ok: true; sentId?: string } | { ok: false; error: EmailErrorCode };
+
+export interface EmailSentFromResult {
+  from: string | null;
+}
 
 const EMAIL_DRAFT_FOLDER_NAMES: readonly string[] = ["drafts", "draft"];
 
-function isTopLevelFolder(folder: EmailFolder): boolean {
+export function isTopLevelEmailFolder(folder: EmailFolder): boolean {
   return folder.parentPath === null || folder.parentPath.toUpperCase() === "INBOX";
 }
 
@@ -537,7 +578,7 @@ export function emailDraftsFolder(folders: readonly EmailFolder[], accountId: st
   const own = folders.filter((folder) => folder.accountId === accountId && folder.selectable);
   return (
     own.find((folder) => folder.role === "drafts") ??
-    own.find((folder) => isTopLevelFolder(folder) && EMAIL_DRAFT_FOLDER_NAMES.includes(folder.name.toLowerCase()))
+    own.find((folder) => isTopLevelEmailFolder(folder) && EMAIL_DRAFT_FOLDER_NAMES.includes(folder.name.toLowerCase()))
   );
 }
 
@@ -594,20 +635,10 @@ export interface EmailSuggestResult {
   replies: EmailSuggestedReply[];
 }
 
-export const EMAIL_EMPTY_OVERVIEW: EmailOverview = { accounts: [], folders: [], tags: [], rules: [] };
-
 const ADDRESS_PATTERN = /^[^\s@<>()",;:\\[\]]+@[^\s@<>()",;:\\[\]]+\.[^\s@<>()",;:\\[\]]+$/u;
 const DOMAIN_PATTERN = /^[^\s@<>()",;:\\[\]]+\.[^\s@<>()",;:\\[\]]+$/u;
 const HOST_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/u;
 const HELP_URL_PATTERN = /^https:\/\/[^\s]+$/u;
-
-function hasOnly(value: DynamicRecord, keys: readonly string[]): boolean {
-  return Object.keys(value).every((key) => keys.includes(key));
-}
-
-function isNullable<T>(value: unknown, guard: (value: unknown) => value is T): value is T | null {
-  return value === null || guard(value);
-}
 
 function isOptional<T>(value: unknown, guard: (value: unknown) => value is T): value is T | undefined {
   return value === undefined || guard(value);
@@ -615,10 +646,6 @@ function isOptional<T>(value: unknown, guard: (value: unknown) => value is T): v
 
 function isListOf<T>(value: unknown, maximum: number, guard: (value: unknown) => value is T): value is T[] {
   return Array.isArray(value) && value.length <= maximum && value.every(guard);
-}
-
-function isCount(value: unknown): value is number {
-  return integerInRange(value, 0, Number.MAX_SAFE_INTEGER);
 }
 
 function isFilledText(value: unknown, maximum: number): value is string {
@@ -731,6 +758,28 @@ export function emailReplyFrom(owner: EmailOwner, messages: readonly EmailMessag
   );
 }
 
+const PLAIN_MAIL_TAGS = new Set(["html", "head", "meta", "body", "div", "p", "br", "span"]);
+const MAIL_TAG = /<\/?([a-z][^\s/<>]*)((?:"[^"]*"|'[^']*'|[^"'<>])*)>/giu;
+const MAIL_DOCTYPE = /^\s*<!doctype[^<>]*>/iu;
+const MAIL_MARKUP = /<[/!?a-z]/iu;
+const MAIL_ATTRIBUTE = /([^\s=/"'<>]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>]+))?/gu;
+const PLAIN_MAIL_ATTRIBUTE = /^(?:charset|class|clear|content|dir|http-equiv|id|lang|name|data-[\w-]+)$/iu;
+
+export function isFormattedEmailHtml(html: string): boolean {
+  let formatted = false;
+  const rest = html.replace(MAIL_DOCTYPE, "").replace(MAIL_TAG, (_tag, name: string, attributes: string) => {
+    formatted ||=
+      !PLAIN_MAIL_TAGS.has(name.toLowerCase()) ||
+      [...attributes.matchAll(MAIL_ATTRIBUTE)].some((match) => !PLAIN_MAIL_ATTRIBUTE.test(match[1] ?? ""));
+    return "";
+  });
+  return formatted || MAIL_MARKUP.test(rest);
+}
+
+export function hasEmailFormatting(message: Pick<EmailMessage, "html" | "template">): boolean {
+  return message.template !== undefined || (message.html !== undefined && isFormattedEmailHtml(message.html));
+}
+
 export function emailReplyRecipient(message: Pick<EmailMessage, "from" | "replyTo">): EmailPerson {
   return message.replyTo?.find((person) => isEmailAddress(person.address)) ?? message.from;
 }
@@ -772,8 +821,13 @@ export function isEmailAccount(value: unknown): value is EmailAccount {
     isEmailAliasList(value.aliases) &&
     isBoolean(value.catchAll) &&
     isOneOf(EMAIL_ACCOUNT_STATES, value.state) &&
-    isNullable(value.errorCode, isErrorCode)
+    isNullable(value.errorCode, isErrorCode) &&
+    isOptional(value.signIn, isIdentifier)
   );
+}
+
+export function needsMicrosoftSignIn({ signIn, errorCode }: EmailAccount): boolean {
+  return signIn === EMAIL_MICROSOFT_SIGN_IN && (errorCode === "oauth-only" || errorCode === "auth");
 }
 
 export function isEmailFolder(value: unknown): value is EmailFolder {
@@ -880,6 +934,16 @@ export function isEmailSyncStatusList(value: unknown): value is EmailSyncStatus[
   return isListOf(value, EMAIL_LIMITS.accounts, isEmailSyncStatus);
 }
 
+function isEmailMissingCopy(value: unknown): value is EmailMissingCopy {
+  return (
+    isDynamicRecord(value) &&
+    isIdentifier(value.accountId) &&
+    isEmailMessageId(value.messageId) &&
+    isBoundedString(value.recipient, EMAIL_LIMITS.address) &&
+    isOptional(value.inArchive, (entry) => entry === "copy" || entry === "draft")
+  );
+}
+
 export function isEmailOverview(value: unknown): value is EmailOverview {
   return (
     isDynamicRecord(value) &&
@@ -890,7 +954,8 @@ export function isEmailOverview(value: unknown): value is EmailOverview {
     isListOf(value.rules, EMAIL_LIMITS.rules, isEmailRule) &&
     isOptional(value.domainRules, isEmailDomainRuleList) &&
     isOptional(value.order, isEmailOrder) &&
-    isOptional(value.sync, isEmailSyncStatusList)
+    isOptional(value.sync, isEmailSyncStatusList) &&
+    isOptional(value.missingCopies, (entry) => isListOf(entry, EMAIL_LIMITS.missingCopies, isEmailMissingCopy))
   );
 }
 
@@ -949,7 +1014,7 @@ export function isEmailListInput(value: unknown): value is EmailListInput {
     isOptional(value.query, (query): query is string => isBoundedString(query, EMAIL_LIMITS.query)) &&
     isOptional(value.before, (before): before is number => integerInRange(before, 1, EMAIL_LIMITS.uid)) &&
     isOptional(value.tagId, isIdentifier) &&
-    isOptional(value.flag, isEmailListFlag)
+    (value.flag === undefined || isOneOf(EMAIL_LIST_FLAGS, value.flag))
   );
 }
 
@@ -1110,7 +1175,11 @@ export function isEmailLocateInput(value: unknown): value is EmailLocateInput {
 }
 
 export function isEmailLocateResult(value: unknown): value is EmailLocateResult {
-  return isDynamicRecord(value) && (value.thread === null || isThreadSummary(value.thread));
+  return (
+    isDynamicRecord(value) &&
+    (value.thread === null || isThreadSummary(value.thread)) &&
+    (value.draft === undefined || isThreadSummary(value.draft))
+  );
 }
 
 export function isEmailDetectInput(value: unknown): value is EmailDetectInput {
@@ -1127,8 +1196,26 @@ export function isEmailDetectResult(value: unknown): value is EmailDetectResult 
     isNullable(
       value.helpUrl,
       (url): url is string => isBoundedString(url, EMAIL_LIMITS.url) && HELP_URL_PATTERN.test(url),
-    )
+    ) &&
+    isOptional(value.signIn, isIdentifier)
   );
+}
+
+export function isEmailSignInInput(value: unknown): value is EmailSignInInput {
+  return isDynamicRecord(value) && hasOnly(value, ["address"]) && isEmailAddress(value.address);
+}
+
+export function isEmailSignInPasteInput(value: unknown): value is EmailSignInPasteInput {
+  return (
+    isDynamicRecord(value) &&
+    hasOnly(value, ["address", "callback"]) &&
+    isEmailAddress(value.address) &&
+    isBoundedString(value.callback, INPUT_LIMITS.signInRelayAddress)
+  );
+}
+
+export function isEmailSignInResult(value: unknown): value is EmailSignInResult {
+  return isDynamicRecord(value) && isNullable(value.error, (error): error is string => typeof error === "string");
 }
 
 function isPassword(value: unknown): value is string {
@@ -1178,7 +1265,8 @@ export function isEmailAccountRef(value: unknown): value is EmailAccountRef {
 
 export function isEmailAccountResult(value: unknown): value is EmailAccountResult {
   if (!isDynamicRecord(value)) return false;
-  return value.ok === true ? isEmailAccount(value.account) : value.ok === false && isErrorCode(value.error);
+  if (value.ok === true) return isEmailAccount(value.account);
+  return value.ok === false && isErrorCode(value.error) && isOptional(value.reason, isIdentifier);
 }
 
 function isTagName(value: unknown): value is string {
@@ -1210,26 +1298,9 @@ const CHANGE_KEYS: Record<EmailChangeKind, readonly string[]> = {
   "default-account": ["accountId"],
 };
 
-const CHANGE_KINDS: readonly EmailChangeKind[] = [
-  "flags",
-  "tags",
-  "move",
-  "archive",
-  "trash",
-  "folder-create",
-  "folder-rename",
-  "folder-delete",
-  "folder-icon",
-  "folder-read",
-  "tag-create",
-  "tag-update",
-  "tag-delete",
-  "tag-order",
-  "folder-order",
-  "rule-set",
-  "domain-rule-set",
-  "default-account",
-];
+function isChangeKind(value: unknown): value is EmailChangeKind {
+  return isString(value) && Object.hasOwn(CHANGE_KEYS, value);
+}
 
 function isFolderName(value: unknown): value is string {
   return isFilledText(value, EMAIL_LIMITS.folderName);
@@ -1288,7 +1359,7 @@ function isChangeBody(value: DynamicRecord, kind: EmailChangeKind): boolean {
 }
 
 export function isEmailChange(value: unknown): value is EmailChange {
-  if (!isDynamicRecord(value) || !isOneOf(CHANGE_KINDS, value.kind)) return false;
+  if (!isDynamicRecord(value) || !isChangeKind(value.kind)) return false;
   return hasOnly(value, ["kind", ...CHANGE_KEYS[value.kind]]) && isChangeBody(value, value.kind);
 }
 
@@ -1627,15 +1698,11 @@ export function isEmailSuggestInput(value: unknown): value is EmailSuggestInput 
     isEmailAddress(value.from) &&
     isBoundedString(value.instruction, EMAIL_LIMITS.instruction) &&
     isBoundedString(value.draft, EMAIL_LIMITS.dictation) &&
-    isNullable(value.rewrite, isEmailRewrite) &&
+    (value.rewrite === null || isOneOf(EMAIL_REWRITES, value.rewrite)) &&
     hasRewriteText(value.rewrite, value.draft, value.instruction) &&
     isNullable(value.provider, isAgentProviderRef) &&
     isNullable(value.model, isAgentModel)
   );
-}
-
-function isEmailRewrite(value: unknown): value is EmailRewrite {
-  return EMAIL_REWRITES.some((rewrite) => rewrite === value);
 }
 
 function hasRewriteText(rewrite: EmailRewrite | null, draft: string, instruction: string): boolean {
@@ -1663,7 +1730,12 @@ export function isEmailSuggestResult(value: unknown): value is EmailSuggestResul
 
 export function isEmailSendResult(value: unknown): value is EmailSendResult {
   if (!isDynamicRecord(value)) return false;
-  return value.ok === true || (value.ok === false && isErrorCode(value.error));
+  if (value.ok === true) return isOptional(value.sentId, isEmailMessageId);
+  return value.ok === false && isErrorCode(value.error);
+}
+
+export function isEmailSentFromResult(value: unknown): value is EmailSentFromResult {
+  return isDynamicRecord(value) && isNullable(value.from, isEmailAddress);
 }
 
 export function isEmailNoReplyAddress(address: string): boolean {

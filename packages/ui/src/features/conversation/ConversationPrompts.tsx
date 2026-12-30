@@ -1,5 +1,6 @@
 import type {
   AgentApproval,
+  AgentDockSecretVault,
   BrowserPermissionRequest,
   BrowserPreview,
   BrowserTab,
@@ -10,10 +11,12 @@ import type {
   MediaApprovalRead,
 } from "@openbot/contracts/ipc";
 import { browserPermissionSite } from "@openbot/contracts/team-protocol/browser-permissions-v1";
+import type { AppTextKey } from "@openbot/i18n";
 import { approvalToolKey } from "@openbot/team-client/approval-tool";
 import { type FeedbackApproval, feedbackApproval } from "@openbot/team-client/feedback-approval";
 import { approvalIsCut } from "@openbot/team-client/runtime-attention";
 import { skillEditsApproval } from "@openbot/team-client/skill-edits-approval";
+import type { WholeApprovalControls, WholeApprovalRead } from "@openbot/team-client/whole-approval-reads";
 import { classifyFailure } from "@openbot/telemetry";
 import {
   Bug,
@@ -31,7 +34,7 @@ import {
   toast,
 } from "@openbot/ui";
 import { StandingApprovalConfirmation } from "@openbot/ui/components/StandingApprovalConfirmation";
-import { BrowserSecretCard, type BrowserSecretVault } from "@openbot/ui/features/conversation/BrowserSecretCard";
+import { BrowserSecretCard } from "@openbot/ui/features/conversation/BrowserSecretCard";
 import { BrowserTakeoverPreview } from "@openbot/ui/features/conversation/BrowserTakeoverPreview";
 import {
   MediaApprovalCard,
@@ -58,6 +61,7 @@ export function ApprovalCard(props: {
   sending?: boolean | undefined;
   media?: MediaApprovalControls | undefined;
   mediaProgress?: MediaApprovalProgress | undefined;
+  wholeApproval?: WholeApprovalControls | undefined;
   onHold?: HoldAnswer;
 }) {
   const { t, format, errorMessage, sourceText } = useText();
@@ -67,6 +71,10 @@ export function ApprovalCard(props: {
   let alwaysAllowButton: HTMLButtonElement | undefined;
   const report = createMemo(() => feedbackApproval(props.approval));
   const cut = () => approvalIsCut(props.approval);
+  const wholeRead = createMemo(() => (cut() ? props.wholeApproval?.state(props.approval) : undefined));
+  const retryWhole = () => {
+    props.wholeApproval?.retry(props.approval);
+  };
   const appTool = createMemo(() => appToolCall(props.approval));
   const appToolFields = createMemo(() => (appTool() ? appToolInputFields(props.approval.command) : null));
   const skillEdits = createMemo(() => skillEditsApproval(props.approval));
@@ -188,7 +196,12 @@ export function ApprovalCard(props: {
         <>
           <Show when={creditsHold()}>
             {(credits) => (
-              <CreditsHoldCard approval={props.approval} hold={credits().hold} controls={credits().controls} />
+              <CreditsHoldCard
+                approval={props.approval}
+                hold={credits().hold}
+                controls={credits().controls}
+                onHold={props.onHold}
+              />
             )}
           </Show>
           <Show when={mediaOffer()}>
@@ -259,6 +272,9 @@ export function ApprovalCard(props: {
                       {t("prompt.approval.allowForRequest")}
                     </Button>
                   </Show>
+                  <Show when={wholeRead() === "failed"}>
+                    <RetryWholeButton disabled={submitting()} onRetry={retryWhole} />
+                  </Show>
                   <Show when={!cut()}>
                     <Button
                       variant="default"
@@ -300,7 +316,7 @@ export function ApprovalCard(props: {
                 <PermissionDetails permissions={props.approval.permissions} />
               </Show>
               <Show when={cut()}>
-                <p class="approval-cut-note">{t("prompt.approval.cut")}</p>
+                <CutApprovalNote read={wholeRead()} />
               </Show>
             </UiBlockCard>
             <StandingApprovalConfirmation
@@ -318,6 +334,8 @@ export function ApprovalCard(props: {
         <FeedbackOffer
           report={offer()}
           cut={cut()}
+          wholeRead={wholeRead()}
+          onRetryWhole={retryWhole}
           submitting={submitting()}
           sending={(submitting() && accepting()) || props.sending === true}
           onSend={() => void submit("accept")}
@@ -328,9 +346,35 @@ export function ApprovalCard(props: {
   );
 }
 
+const CUT_NOTE = {
+  loading: "prompt.approval.loadingWhole",
+  failed: "prompt.approval.wholeFailed",
+  unsupported: "prompt.approval.cut",
+} as const satisfies Record<WholeApprovalRead, AppTextKey>;
+
+function CutApprovalNote(props: { read: WholeApprovalRead | undefined }) {
+  const { t } = useText();
+  return (
+    <p class="approval-cut-note" role="status">
+      {t(props.read ? CUT_NOTE[props.read] : "prompt.approval.wholeInChat")}
+    </p>
+  );
+}
+
+function RetryWholeButton(props: { disabled: boolean; onRetry: () => void }) {
+  const { t } = useText();
+  return (
+    <Button variant="outline" size="sm" type="button" disabled={props.disabled} onClick={() => props.onRetry()}>
+      {t("common.tryAgain")}
+    </Button>
+  );
+}
+
 function FeedbackOffer(props: {
   report: FeedbackApproval;
   cut: boolean;
+  wholeRead: WholeApprovalRead | undefined;
+  onRetryWhole: () => void;
   submitting: boolean;
   sending: boolean;
   onSend: () => void;
@@ -369,6 +413,9 @@ function FeedbackOffer(props: {
           >
             {t("prompt.approval.report.dontSend")}
           </Button>
+          <Show when={props.wholeRead === "failed"}>
+            <RetryWholeButton disabled={busy()} onRetry={props.onRetryWhole} />
+          </Show>
           <Show when={!props.cut && !props.report.phone}>
             <Button variant="default" size="sm" type="button" disabled={busy()} onClick={() => props.onSend()}>
               {t("prompt.approval.report.send")}
@@ -382,7 +429,7 @@ function FeedbackOffer(props: {
         <Show when={text()}>{(body) => <p>{body()}</p>}</Show>
       </blockquote>
       <Show when={props.cut}>
-        <p class="approval-cut-note">{t("prompt.approval.cut")}</p>
+        <CutApprovalNote read={props.wholeRead} />
       </Show>
       <Show when={props.report.phone}>
         <p class="approval-cut-note">{t("prompt.approval.report.phoneOnly")}</p>
@@ -399,14 +446,15 @@ interface BrowserTakeoverCardProps {
   previewStatus: "idle" | "loading" | "ready" | "failed";
   decision?: "complete" | "cancel" | null;
   onOpen?: (() => void) | undefined;
+  onReload?: (() => void) | undefined;
   onComplete?: (() => Promise<boolean>) | undefined;
   onCancel: () => Promise<boolean>;
   onSignInLocally?: (() => void) | undefined;
-  signInBlocked?: { server: string; signingIn: boolean } | undefined;
+  signInBlocked?: { server: string; signingIn: boolean; site?: string | undefined } | undefined;
   signInOnDesktop?: boolean | undefined;
   browserSecret?: {
     loadPreview?: (tabId: string) => Promise<BrowserPreview>;
-    vault?: BrowserSecretVault | undefined;
+    vault?: AgentDockSecretVault | undefined;
     onRespond: (input: LocalBrowserSecretResponse) => Promise<void>;
   };
 }
@@ -453,13 +501,14 @@ function BrowserManualTakeoverCard(props: BrowserTakeoverCardProps) {
     props.onOpen?.();
   };
   const pageDetails = createMemo(() => browserPageDetails(props.tab, t));
+  const pageStopped = () => props.tab?.pageStopped === true && !props.decision;
   const completed = () => props.decision === "complete";
   const cancelled = () => props.decision === "cancel";
   const title = () => {
     const host = pageDetails().host;
     const blocked = props.signInBlocked;
     if (!blocked) return t("prompt.browser.title.pending", { host });
-    if (completed()) return t("browser.signIn.sent", { site: host, server: blocked.server });
+    if (completed()) return t("browser.signIn.sent", { site: blocked.site ?? host, server: blocked.server });
     if (cancelled()) return t("prompt.browser.signInBlocked.cancelledTitle", { host });
     return t("prompt.browser.signInBlocked.title", { host, server: blocked.server });
   };
@@ -469,7 +518,7 @@ function BrowserManualTakeoverCard(props: BrowserTakeoverCardProps) {
     if (cancelled()) return t(blocked ? "prompt.browser.signInBlocked.cancelledBody" : "prompt.browser.cancelledBody");
     if (blocked)
       return t("prompt.browser.signInBlocked.body", {
-        host: pageDetails().host,
+        host: blocked.site ?? pageDetails().host,
         server: blocked.server,
         name: props.agentName,
       });
@@ -552,6 +601,19 @@ function BrowserManualTakeoverCard(props: BrowserTakeoverCardProps) {
                     </Button>
                   )}
                 </Show>
+                <Show when={pageStopped() && props.onReload}>
+                  {(reload) => (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      type="button"
+                      disabled={Boolean(submitting())}
+                      onClick={() => reload()()}
+                    >
+                      {t("browser.reload")}
+                    </Button>
+                  )}
+                </Show>
                 <Show when={openIsNext()} fallback={openButton("ghost")}>
                   {completeButton("ghost")}
                 </Show>
@@ -581,6 +643,9 @@ function BrowserManualTakeoverCard(props: BrowserTakeoverCardProps) {
     >
       <Show when={props.request?.secret?.requiresReload}>
         <p>{t("prompt.browser.reload")}</p>
+      </Show>
+      <Show when={pageStopped()}>
+        <p role="alert">{t("prompt.browser.pageStopped")}</p>
       </Show>
       <figure class="browser-takeover-preview ui-block-wide">
         <figcaption class="browser-takeover-preview-bar">
@@ -629,9 +694,9 @@ function browserPageDetails(tab: BrowserTab | undefined, t: TextValue["t"]): { t
   }
 }
 
-function approvalTitle(approval: AgentApproval | undefined) {
-  if (approval?.kind === "command") return "prompt.approval.title.command";
-  if (approval?.kind === "file-change") return "prompt.approval.title.fileChange";
+function approvalTitle(approval: AgentApproval) {
+  if (approval.kind === "command") return "prompt.approval.title.command";
+  if (approval.kind === "file-change") return "prompt.approval.title.fileChange";
   return "prompt.approval.title.permissions";
 }
 
@@ -730,6 +795,24 @@ export function BrowserLocationCard(props: {
             {t("browser.location.allow")}
           </Button>
         </>
+      }
+    />
+  );
+}
+
+export function BrowserTakeoverInTaskCard(props: { task: string; onOpen: () => void }) {
+  const { t } = useText();
+  return (
+    <UiBlockCard
+      class="approval-card"
+      status="pending"
+      icon={<Globe2 />}
+      title={t("prompt.browser.inTask.title", { task: props.task })}
+      waiting
+      actions={
+        <Button variant="default" size="sm" type="button" onClick={() => props.onOpen()}>
+          {t("prompt.browser.inTask.open")}
+        </Button>
       }
     />
   );

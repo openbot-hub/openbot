@@ -27,7 +27,8 @@ export const messages = {
     "이 호스트는 파일 관리를 지원하지 않아요. 호스트의 OpenBot을 업데이트해 주세요.",
   "mobile.workspace.error.agentUnavailableOnHost": "이 호스트에서 에이전트를 사용할 수 없어요.",
   "mobile.workspace.error.agentUnavailable": "에이전트를 사용할 수 없어요.",
-  "mobile.workspace.error.formUnavailable": "이 양식은 더 이상 사용할 수 없어요.",
+  "mobile.workspace.error.formUnavailable":
+    "이 양식은 종료됐어요. 에이전트에게 아직 답변이 필요하면 메시지로 보내 주세요.",
   "mobile.workspace.error.approvalInactive":
     "이 요청은 지금 대기 중이 아니에요. 다른 기기에서 응답했거나 작업이 중지되었어요.",
   "mobile.workspace.error.approvalOffline": "이 요청에 응답하려면 서버에 연결해 주세요.",
@@ -44,6 +45,5 @@ export const messages = {
   "mobile.workspace.alert.serverOrderTitle": "서버 순서를 저장할 수 없어요",
   "mobile.workspace.alert.serverOrderBody": "이전 순서를 유지했어요. 다시 시도해 주세요.",
   "mobile.workspace.error.connectFailed": "서버 연결에 실패했어요.",
-  "mobile.workspace.error.disconnectFailed": "서버 연결이 정상적으로 해제되지 않았어요.",
   "mobile.workspace.error.queueEditRejected": "호스트가 이 수정을 수락하지 않았어요.",
 } as const satisfies PartialTranslation<typeof source>;

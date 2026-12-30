@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -8,7 +8,10 @@ import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import type { ClientBrowserCommand, ClientTab } from "@openbot/contracts/team-protocol/client-browser-v1";
 import { Effect } from "effect";
 import { ClientBrowserHub } from "../src/main/client-browser-hub";
+import { readJsonLines } from "./complete-lines";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
 import { idleAgentBrowser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-chrome-tabs-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-channel-chrome-tabs-"));
@@ -18,6 +21,7 @@ const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const commandFile = join(root, "commands.jsonl");
 const TITLE = "Tangerine Page";
+const ANSWER_LEAVES = "its answer can go to a routine, another person or a chat app";
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
@@ -30,29 +34,20 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const FAKE_CODEX = `#!/usr/bin/env node
+const FAKE_CODEX = fakeCodexProgram({
+  models: [{ model: "gpt-5.5", displayName: "GPT-5.5" }],
+  logPath: fakeLog,
+  setup: `
 const fs = require("node:fs");
-if (process.argv.includes("--version")) { process.stdout.write("codex-cli 0.160.1\\n"); process.exit(0); }
-const LOG = ${JSON.stringify(fakeLog)};
 const COMMANDS = ${JSON.stringify(commandFile)};
-const log = (entry) => fs.appendFileSync(LOG, JSON.stringify(entry) + "\\n");
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
 const running = new Map();
 const wasHeld = (name) => fs.existsSync(LOG) && fs.readFileSync(LOG, "utf8").includes('"hold":"' + name + '"');
-process.stdout.on("error", (error) => { if (error.code === "EPIPE") process.exit(0); throw error; });
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const finish = (turnId, status, answer) => {
+const endTurn = (turnId, status, answer) => {
   const turn = running.get(turnId);
   if (!turn) return;
   running.delete(turnId);
-  if (status === "completed") {
-    const item = { type: "agentMessage", id: "message-" + turnId, text: answer || "Done.", phase: "final_answer" };
-    write({ method: "item/completed", params: { threadId: turn.threadId, turnId, item } });
-  }
-  write({ method: "turn/completed", params: { threadId: turn.threadId, turn: { id: turnId, status } } });
+  if (status === "completed") finish(turn.threadId, turnId, answer);
+  else write({ method: "turn/completed", params: { threadId: turn.threadId, turn: { id: turnId, status } } });
   log({ event: "turn-end", turnId, status });
 };
 const answers = new Map();
@@ -62,68 +57,38 @@ setInterval(() => {
   for (const line of lines.slice(read)) {
     const command = JSON.parse(line);
     if (!running.has(command.turnId)) continue;
-    if (command.finish) { finish(command.turnId, "completed", command.answer); continue; }
+    if (command.finish) { endTurn(command.turnId, "completed", command.answer); continue; }
     const id = "call-" + command.id;
     answers.set(id, command.id);
     write({ id, method: "item/tool/call", params: { threadId: running.get(command.turnId).threadId, turnId: command.turnId, callId: id, namespace: command.namespace, tool: command.tool, arguments: command.arguments } });
   }
   read = lines.length;
-}, 25);
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+}, 25);`,
+  cases: `
+    case "thread/start": return reply(message, { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } });
     case "turn/start": {
-      const turnId = "turn-" + process.pid + "-" + (++turns);
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
+      const text = inputText(message);
       const named = text.includes("Select the channel members") ? null : [...text.matchAll(/HOLD-([a-z-]+)/g)].at(-1);
       const hold = named && named[1].startsWith("direct-") && wasHeld(named[1]) ? null : named;
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      const turnId = startTurn(message, "turn-" + process.pid + "-" + (++turns));
       running.set(turnId, { threadId: params.threadId });
       log({ event: "turn-start", turnId, hold: hold ? hold[1] : null, text });
-      if (!hold) setTimeout(() => finish(turnId, "completed"), 50);
+      if (!hold) setTimeout(() => endTurn(turnId, "completed"), 50);
       return;
     }
     case "turn/steer":
-      log({ event: "steer", turnId: params.expectedTurnId, text: (params.input || []).map((item) => item.text || "").join("\\n") });
-      return write({ id: message.id, result: { turnId: params.expectedTurnId } });
+      log({ event: "steer", turnId: params.expectedTurnId, text: inputText(message) });
+      reply(message, { turnId: params.expectedTurnId });
+      const item = { type: "userMessage", id: "steer-" + params.clientUserMessageId, clientId: params.clientUserMessageId, content: params.input };
+      write({ method: "item/started", params: { threadId: params.threadId, turnId: params.expectedTurnId, item } });
+      return write({ method: "item/completed", params: { threadId: params.threadId, turnId: params.expectedTurnId, item } });
     case "turn/interrupt":
       log({ event: "interrupt", turnId: params.turnId });
-      write({ id: message.id, result: {} });
-      return finish(params.turnId, "interrupted");
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-      else if (answers.has(message.id)) log({ event: "tool", id: answers.get(message.id), text: JSON.stringify(message.result ?? message.error) });
-    }
-    newline = buffer.indexOf("\\n");
-  }
+      reply(message, {});
+      return endTurn(params.turnId, "interrupted");`,
+  onMessage: `
+    if (answers.has(message.id)) log({ event: "tool", id: answers.get(message.id), text: JSON.stringify(message.result ?? message.error) });`,
 });
-`;
 
 interface FakeEvent {
   event: "turn-start" | "turn-end" | "steer" | "interrupt" | "tool";
@@ -141,26 +106,7 @@ interface Person {
 const ANN: Person = { id: "member-ann", name: "Ann" };
 const BOB: Person = { id: "member-bob", name: "Bob" };
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false): Promise<T> {
-  const deadline = Date.now() + 20_000;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-function fakeEvents(): FakeEvent[] {
-  try {
-    return readFileSync(fakeLog, "utf8")
-      .split("\n")
-      .slice(0, -1)
-      .map((line) => JSON.parse(line));
-  } catch {
-    return [];
-  }
-}
+const fakeEvents = () => readJsonLines<FakeEvent>(fakeLog);
 
 const report: { checks: { name: string; passed: boolean; detail: unknown }[]; passed: boolean; error?: string } = {
   checks: [],
@@ -174,17 +120,28 @@ const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const clientBrowser = new ClientBrowserHub();
 const ANN_TAB = { id: "7", url: "https://example.com/", title: TITLE, active: true };
 const AGENT_TAB = { id: "8", url: "https://example.org/", title: "Papaya Page", active: true };
-const annShares = (tabs: ClientTab[]) => clientBrowser.setPresence(ANN.id, "session-ann", { sharing: true, tabs });
+const OTHER_TAB = { id: "9", url: "https://example.net/", title: "Mango Page", active: true };
+const annShares = (tabs: ClientTab[], session = "session-ann") =>
+  clientBrowser.setPresence(ANN.id, session, { sharing: tabs.length > 0, tabs });
+const chromeOf = (session: string) => clientBrowser.sentFromChrome(session);
 annShares([ANN_TAB]);
 const chromeCommands: ClientBrowserCommand[] = [];
+const openedIn: string[] = [];
+let shownPage: { address: string; url: string; text?: string } | null = null;
 clientBrowser.subscribe((memberId, sessionId, event) => {
   chromeCommands.push(event.command);
-  const tab = event.command.kind === "open" ? AGENT_TAB : null;
+  if (event.command.kind === "open") openedIn.push(sessionId);
+  const shown = shownPage;
+  const tab = shown ? { ...AGENT_TAB, url: shown.address } : event.command.kind === "open" ? AGENT_TAB : null;
+  const text =
+    shown && event.command.kind === "snapshot"
+      ? `Title: Preview\nURL: ${shown.url}\nSnapshot revision: 1.\n\nPage text:\n${shown.text ?? "ERR_CONNECTION_REFUSED"}`
+      : `Ran ${event.command.kind}.`;
   queueMicrotask(() =>
     clientBrowser.resolve(memberId, sessionId, {
       id: event.id,
       ok: true,
-      result: { text: `Ran ${event.command.kind}.`, image: null, tab },
+      result: { text, image: null, tab },
     }),
   );
   return true;
@@ -266,7 +223,7 @@ async function openChannel(name: string, memberIds: string[]) {
         },
         person,
         undefined,
-        fromChrome,
+        fromChrome ? chromeOf("session-ann") : null,
       ),
     );
   const start = async (person: Person, fromChrome: boolean) => {
@@ -409,9 +366,14 @@ try {
       [lead.id, helper.id, scout.id].every((id) => mailbox.findDeliveriesByTurn(id, turnId).length === 0),
     );
   };
-  const startChat = async (name: string, person: Person | undefined, fromChrome = false) => {
+  const startChat = async (name: string, person: Person | undefined, session = "") => {
     await runCauseEffect(
-      agents.sendMessage({ agentId: lead.id, text: `HOLD-${name} read the page` }, person, undefined, fromChrome),
+      agents.sendMessage(
+        { agentId: lead.id, text: `HOLD-${name} read the page` },
+        person,
+        undefined,
+        chromeOf(session),
+      ),
     );
     return heldTurn(name);
   };
@@ -451,11 +413,74 @@ try {
     }
     await runCauseEffect(agents.steerQueuedMessage({ agentId, deliveryId, expectedTurnId }));
   };
-  const panelTurn = await startChat("direct-panel", ANN, true);
+  const steerChat = async (
+    agentId: string,
+    turnId: string,
+    person: Person,
+    text = "Use my own Chrome for that.",
+    session = "",
+  ) => {
+    const { deliveries } = await runCauseEffect(
+      agents.sendMessage({ agentId, text }, person, undefined, chromeOf(session)),
+    );
+    const [delivery] = deliveries;
+    assert.ok(delivery, `The message of ${person.name} has no delivery.`);
+    await joinTurn(agentId, delivery.id, turnId);
+  };
+  const panelTurn = await startChat("direct-panel", ANN, "session-ann");
   const personTabId = chromeTabId(await listTabs(panelTurn));
   assert.ok(personTabId.endsWith(":7"), "The side panel turn did not list the person's tab.");
   assert.ok(!hasChromeNote(panelTurn), "The side panel turn got the note for the app.");
   await finishTurn(panelTurn);
+
+  annShares([OTHER_TAB], "session-other");
+  const listsFirst = (text: string, first: string, second: string) =>
+    text.includes(first) && text.indexOf(first) < text.indexOf(second);
+  const twoTurn = await startChat("direct-two", ANN, "session-ann");
+  const listedForSender = await listTabs(twoTurn);
+  await openInChrome(twoTurn);
+  check(
+    "with two Chromes, a side panel message opens the page and lists the tabs of the Chrome that sent it first",
+    listsFirst(listedForSender, TITLE, OTHER_TAB.title) && openedIn.at(-1) === "session-ann",
+    [listedForSender, openedIn],
+  );
+  await steerChat(lead.id, twoTurn, ANN, "Use this Chrome.", "session-other");
+  const listedForNewest = await listTabs(twoTurn);
+  await openInChrome(twoTurn);
+  check(
+    "a newer message from the other Chrome moves the work of the turn there",
+    listsFirst(listedForNewest, OTHER_TAB.title, TITLE) && openedIn.at(-1) === "session-other",
+    [listedForNewest, openedIn],
+  );
+  await finishTurn(twoTurn);
+  const twoChannel = await openChannel("two", [lead.id]);
+  const twoChannelTurn = await twoChannel.start(ANN, true);
+  await openInChrome(twoChannelTurn);
+  check(
+    "a channel message from the side panel opens the page in the Chrome that sent it",
+    openedIn.at(-1) === "session-ann",
+    openedIn,
+  );
+  await twoChannel.finish(twoChannelTurn);
+  const twoAppTurn = await startChat("direct-two-app", ANN);
+  await openInChrome(twoAppTurn);
+  check(
+    "a message from the app opens the page in the Chrome that connected last",
+    openedIn.at(-1) === "session-other",
+    openedIn,
+  );
+  await finishTurn(twoAppTurn);
+  const goneTurn = await startChat("direct-gone", ANN, "session-ann");
+  annShares([]);
+  await openInChrome(goneTurn);
+  check(
+    "when the Chrome that sent the message is gone, the page opens in the Chrome that is still connected",
+    openedIn.at(-1) === "session-other",
+    openedIn,
+  );
+  await finishTurn(goneTurn);
+  annShares([], "session-other");
+  annShares([ANN_TAB]);
 
   const appTurn = await startChat("direct-app", ANN);
   check(
@@ -485,6 +510,89 @@ try {
     refused,
   );
   const opened = await openInChrome(appTurn);
+  const LOCAL_REASON = "This local page did not open";
+  const ERROR_PAGE = "chrome-error://chromewebdata/";
+  const showsLocalReason = async (address: string, shown: NonNullable<typeof shownPage>, tool = "open") => {
+    shownPage = shown;
+    const args =
+      tool === "open"
+        ? { url: address, browser: "chrome" }
+        : tool === "navigate"
+          ? { tabId: chromeTabId(opened), direction: "reload" }
+          : {
+              tabId: chromeTabId(opened),
+              script: `await navigate(${JSON.stringify(address)});${tool === "read_script" ? " return await snapshot();" : ""}`,
+              ...(tool === "blind_script" ? { finalSnapshot: false } : {}),
+            };
+    const answer = await browserTool(appTurn, tool.endsWith("_script") ? "run_script" : tool, args);
+    shownPage = null;
+    return { answer, failed: answer.includes('"success":false'), explained: answer.includes(LOCAL_REASON) };
+  };
+  for (const [name, address, shown, tool, explained] of [
+    ["open of a refused 127.0.0.1 page", "http://127.0.0.1:4173/", ERROR_PAGE, "open", true],
+    ["open of a refused localhost page", "http://localhost:4173/a", ERROR_PAGE, "open", true],
+    ["open of a refused IPv6 page", "http://[::1]:4173/", ERROR_PAGE, "open", true],
+    ["reload of a refused local page", "http://127.0.0.1:4173/", ERROR_PAGE, "navigate", true],
+    ["script that ends on a refused local page", "http://127.0.0.1:4173/", ERROR_PAGE, "run_script", true],
+    ["script that returns a refused local page", "http://127.0.0.1:4173/", ERROR_PAGE, "read_script", true],
+    ["script that loads a local page", "http://127.0.0.1:4173/", "http://127.0.0.1:4173/", "run_script", false],
+    ["open of a local page that loads", "http://127.0.0.1:4173/", "http://127.0.0.1:4173/", "open", false],
+    ["open of a refused public page", "https://example.org/", ERROR_PAGE, "open", false],
+  ] as const) {
+    const result = await showsLocalReason(address, { address, url: shown }, tool);
+    check(
+      `${name} ${explained ? "fails with the reason and keeps the tab" : "gives no local reason"}`,
+      result.explained === explained &&
+        result.failed === explained &&
+        (tool.endsWith("_script") || chromeTabId(result.answer) !== ""),
+      result,
+    );
+  }
+  for (const [tool, pageRead] of [
+    ["run_script", true],
+    ["read_script", true],
+    ["blind_script", false],
+  ] as const) {
+    const before = chromeCommands.length;
+    const { answer } = await showsLocalReason(
+      "http://127.0.0.1:4173/",
+      { address: "http://127.0.0.1:4173/", url: "http://127.0.0.1:4173/" },
+      tool,
+    );
+    const start = `{"tabId":"${chromeTabId(opened)}","pageRead":${pageRead},"url":"http://127.0.0.1:4173/"`;
+    const reads = chromeCommands.slice(before).filter((command) => command.kind === "snapshot").length;
+    check(
+      `the result of a ${tool.replace("_", " ")} says if the page was read, and Chrome gets ${pageRead ? "one snapshot" : "no hidden snapshot"}`,
+      answer.includes(JSON.stringify(start).slice(1, -1)) && reads === (pageRead ? 1 : 0),
+      { answer, reads },
+    );
+  }
+  const redirected = await showsLocalReason("http://127.0.0.1:4173/", {
+    address: "https://example.org/",
+    url: ERROR_PAGE,
+  });
+  check("a local page that leads to a refused public page gives no local reason", !redirected.explained, redirected);
+  for (const [code, explained] of [
+    ["HTTP ERROR 500", false],
+    ["ERR_TOO_MANY_REDIRECTS", false],
+    ["ERR_SSL_PROTOCOL_ERROR", false],
+    ["ERR_UNSAFE_PORT", false],
+    ["ERR_CONNECTION_RESET", true],
+    ["ERR_CONNECTION_TIMED_OUT", true],
+    ["ERR_EMPTY_RESPONSE", true],
+  ] as const) {
+    const shown = {
+      address: "http://127.0.0.1:4173/",
+      url: ERROR_PAGE,
+      text: `This page isn't working\n\n${code}\nReload`,
+    };
+    const result = await showsLocalReason(shown.address, shown);
+    check(
+      `a local page with ${code} ${explained ? "fails and tells the agent why" : "gives no local reason"}`,
+      result.explained === explained && result.failed === explained,
+      result,
+    );
+  }
   const agentTabId = chromeTabId(opened);
   annShares([AGENT_TAB, ANN_TAB]);
   const withOwn = await listTabs(appTurn);
@@ -541,11 +649,7 @@ try {
   const asked = await reachesNoChrome(askedTurn);
   check("a message from another agent reaches no Chrome", asked.passed, asked.answers);
 
-  const [ownRequest] = (
-    await runCauseEffect(agents.sendMessage({ agentId: helper.id, text: "Use my own Chrome for that." }, ANN))
-  ).deliveries;
-  assert.ok(ownRequest, "Ann's message to the helper has no delivery.");
-  await joinTurn(helper.id, ownRequest.id, askedTurn);
+  await steerChat(helper.id, askedTurn, ANN);
   const helperNote = hasChromeNote(askedTurn, "steer");
   const helperOpened = await openInChrome(askedTurn);
   const helperPersonTab = await browserTool(askedTurn, "snapshot", { tabId: personTabId });
@@ -572,21 +676,13 @@ try {
     [beforeTeammate.answers, afterTeammate.answers],
   );
   await finishTurn(askedTurn);
-  const steerChat = async (person: Person) => {
-    const queued = await runCauseEffect(
-      agents.sendMessage({ agentId: lead.id, text: "Also read the footer." }, person),
-    );
-    const [delivery] = queued.deliveries;
-    assert.ok(delivery, `The message of ${person.name} has no delivery.`);
-    await joinTurn(lead.id, delivery.id, askingTurn);
-  };
-  await steerChat(ANN);
+  await steerChat(lead.id, askingTurn, ANN, "Also read the footer.");
   check(
     "a message that the same person adds to the running turn carries the rule too",
     hasChromeNote(askingTurn, "steer"),
     fakeEvents().filter((event) => event.event === "steer"),
   );
-  await steerChat(BOB);
+  await steerChat(lead.id, askingTurn, BOB, "Also read the footer.");
   const shared = await reachesNoChrome(askingTurn, "steer", "messages from more than one person");
   check("an app turn that answers two people reaches no Chrome", shared.passed, shared.answers);
   await finishTurn(askingTurn);
@@ -627,11 +723,7 @@ try {
   await finishTurn(threadTurnStart);
   await finishTurn(await heldTurn("direct-brief"));
   const reportTurn = await heldTurn("direct-report");
-  const [reportJoin] = (
-    await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "Use my own Chrome for that." }, ANN))
-  ).deliveries;
-  assert.ok(reportJoin, "Ann's message to the report turn has no delivery.");
-  await joinTurn(lead.id, reportJoin.id, reportTurn);
+  await steerChat(lead.id, reportTurn, ANN);
   const reportOpened = await openInChrome(reportTurn);
   check(
     "a person's request that joins a report of the agent's own thread reaches their Chrome",
@@ -649,11 +741,7 @@ try {
   await finishTurn(delegatingTurn);
   await finishTurn(await heldTurn("direct-delegated"), "HOLD-direct-answered");
   const answeredTurn = await heldTurn("direct-answered");
-  const [answeredJoin] = (
-    await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "Use my own Chrome for that." }, ANN))
-  ).deliveries;
-  assert.ok(answeredJoin, "Ann's message to the answered turn has no delivery.");
-  await joinTurn(lead.id, answeredJoin.id, answeredTurn);
+  await steerChat(lead.id, answeredTurn, ANN);
   const answeredOpened = await openInChrome(answeredTurn);
   check(
     "a person's request that joins another agent's result for their own request reaches their Chrome",
@@ -669,16 +757,8 @@ try {
       arguments: { recipientAgentIds: [scout.id], text: `HOLD-${name} read the page`, expectsReply: true },
     });
     const turnId = await heldTurn(name);
-    const [request] = (
-      await runCauseEffect(agents.sendMessage({ agentId: scout.id, text: "Use my own Chrome for that." }, ANN))
-    ).deliveries;
-    assert.ok(request, "Ann's message to the scout has no delivery.");
-    await joinTurn(scout.id, request.id, turnId);
-    const refused = await reachesNoChrome(
-      turnId,
-      "steer",
-      "its answer can go to a routine, another person or a chat app",
-    );
+    await steerChat(scout.id, turnId, ANN);
+    const refused = await reachesNoChrome(turnId, "steer", ANSWER_LEAVES);
     check(`a person's request that joins work for ${label} reaches no Chrome`, refused.passed, refused.answers);
     await finishTurn(sourceTurn);
     await finishTurn(turnId);
@@ -711,10 +791,7 @@ try {
     arguments: { recipientAgentIds: [helper.id], text: "HOLD-direct-shared-asked read the page", expectsReply: true },
   });
   const sharedTurn = await heldTurn("direct-shared-asked");
-  const [bobJoin] = (await runCauseEffect(agents.sendMessage({ agentId: helper.id, text: "Send it to me too." }, BOB)))
-    .deliveries;
-  assert.ok(bobJoin, "Bob's message to the helper has no delivery.");
-  await joinTurn(helper.id, bobJoin.id, sharedTurn);
+  await steerChat(helper.id, sharedTurn, BOB, "Send it to me too.");
   await command(sharedTurn, {
     namespace: "openbot",
     tool: "start_task",
@@ -760,16 +837,8 @@ try {
     [helper, outsideTurn, "one step"],
     [scout, chainTurn, "two steps"],
   ] as const) {
-    const [request] = (
-      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Use my own Chrome for that." }, ANN))
-    ).deliveries;
-    assert.ok(request, "Ann's message has no delivery.");
-    await joinTurn(agent.id, request.id, turnId);
-    const outside = await reachesNoChrome(
-      turnId,
-      "steer",
-      "its answer can go to a routine, another person or a chat app",
-    );
+    await steerChat(agent.id, turnId, ANN);
+    const outside = await reachesNoChrome(turnId, "steer", ANSWER_LEAVES);
     check(
       `a person's request that joins work for a chat-app request, ${steps} away, reaches no Chrome`,
       outside.passed && mailbox.findDeliveriesByTurn(agent.id, turnId).length === 2,
@@ -779,16 +848,8 @@ try {
   await finishTurn(outsideTurn);
   await finishTurn(chainTurn, "HOLD-direct-result");
   const resultTurn = await heldTurn("direct-result");
-  const [resultJoin] = (
-    await runCauseEffect(agents.sendMessage({ agentId: helper.id, text: "Use my own Chrome for that." }, ANN))
-  ).deliveries;
-  assert.ok(resultJoin, "Ann's message to the result turn has no delivery.");
-  await joinTurn(helper.id, resultJoin.id, resultTurn);
-  const result = await reachesNoChrome(
-    resultTurn,
-    "steer",
-    "its answer can go to a routine, another person or a chat app",
-  );
+  await steerChat(helper.id, resultTurn, ANN);
+  const result = await reachesNoChrome(resultTurn, "steer", ANSWER_LEAVES);
   check(
     "a person's request that joins the result of a chat-app chain reaches no Chrome",
     result.passed,

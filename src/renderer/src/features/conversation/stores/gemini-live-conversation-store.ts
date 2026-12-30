@@ -1,10 +1,17 @@
 import {
   GEMINI_LIVE_ANSWERED_MARK,
+  GEMINI_LIVE_LONG_ANSWER_MARK,
   type GeminiLiveEvent,
   type GeminiLiveLine,
+  LIVE_VOICE_APPROVAL_NOTICE,
   type OpenBotDesktopApi,
 } from "@openbot/contracts/ipc";
-import { type GoodbyeWait, voiceCallEnding, waitForGoodbye } from "@openbot/contracts/voice-call-ending";
+import {
+  comparableWords,
+  type GoodbyeWait,
+  voiceCallEnding,
+  waitForGoodbye,
+} from "@openbot/contracts/voice-call-ending";
 import { toast } from "@openbot/ui";
 import type { VoicePhase } from "@openbot/ui/features/conversation/VoicePill";
 import { currentText } from "@openbot/ui/text";
@@ -12,7 +19,9 @@ import { Option, Schema } from "effect";
 import { createStore, onCleanup } from "solid-js";
 import { voiceCaptureError } from "../voice-status";
 import { createTalkControl } from "../voice-talk-mode";
+import { createLiveMicrophone } from "./live-microphone";
 import {
+  createSilentMicrophoneNotice,
   LEVEL_INTERVAL_MS,
   type LiveConversationDeps,
   type LiveState,
@@ -41,6 +50,7 @@ const TRANSCRIPT_WAIT_MS = 2_000;
 const GOODBYE_RESULT = "The user ended the call. Say only a short goodbye in the user's language.";
 const REFUSED_CLOSE_CODES: ReadonlySet<number> = new Set([1007, 1008]);
 const SCHEDULING_REFUSAL = /\bscheduling\b/i;
+const CONTINUE_REFUSAL = /\bwill_?continue\b/i;
 
 export type GeminiLivePort = Pick<
   OpenBotDesktopApi["voice"],
@@ -74,6 +84,7 @@ interface ToolAnswer {
   readonly name: string;
   readonly response: Readonly<Record<string, string>>;
   readonly silent?: boolean;
+  readonly willContinue?: boolean;
 }
 
 function downsampled(input: Float32Array, rate: number): Int16Array<ArrayBuffer> {
@@ -150,11 +161,16 @@ function serverMessage(data: unknown): typeof ServerMessage.Type | null {
 type GeminiServerContent = typeof ServerContent.Type;
 type GeminiFunctionCall = typeof FunctionCall.Type;
 
-const comparableWords = (text: string) =>
-  text
-    .toLocaleLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
+function joinedResult(parts: readonly string[]): string {
+  const split = parts.map((part) => {
+    const [mark, reminder, ...text] = part.split("\n");
+    return mark === GEMINI_LIVE_LONG_ANSWER_MARK
+      ? { header: `${mark}\n${reminder}\n`, text: text.join("\n") }
+      : { header: "", text: part };
+  });
+  const header = split.find((part) => part.header)?.header ?? "";
+  return header + split.map((part) => part.text).join("\n\n");
+}
 
 function speechPartLength(text: string): number {
   const part = text.slice(0, SPOKEN_LINE_LIMIT);
@@ -229,6 +245,27 @@ export function createGeminiLiveConversation(
   let microphoneMeter: AnalyserNode | undefined;
   let replyMeter: AnalyserNode | undefined;
   let meterTimer: ReturnType<typeof setInterval> | undefined;
+  const silentMicrophone = createSilentMicrophoneNotice({
+    microphone: () => microphone,
+    error: () => state.error,
+    setError: (error) => {
+      setState((draft) => {
+        draft.error = error;
+      });
+    },
+    heard: () => liveMicrophone.heard(),
+    silent: () => liveMicrophone.silent(),
+  });
+  const liveMicrophone = createLiveMicrophone({
+    usable: () => !muted && !ending && !failed && !disposed,
+    use: useMicrophone,
+    lost: (error) => {
+      applyMute(true);
+      setState((draft) => {
+        draft.error = voiceCaptureError(error);
+      });
+    },
+  });
   const playing = new Set<AudioBufferSourceNode>();
   let playAt = 0;
   let turnDone = true;
@@ -236,8 +273,11 @@ export function createGeminiLiveConversation(
   const asking = new Map<string, string>();
   const answered = new Set<string>();
   const heldResponses: ToolAnswer[] = [];
-  let answersSinceSilent: ToolAnswer[] = [];
+  const openCalls = new Set<string>();
+  const heldParts = new Map<string, string[]>();
+  let answersToResend: ToolAnswer[] = [];
   let silentRefused = false;
+  let continueRefused = false;
   let heard: GeminiLiveLine[] = [];
   let userLine = "";
   let assistantLine = "";
@@ -334,11 +374,18 @@ export function createGeminiLiveConversation(
     }
     if (event.success && event.text !== GEMINI_LIVE_ANSWERED_MARK) answered.add(event.callId);
     if (!reportsSpeech && lastCall?.callId === event.callId) lastCall = null;
-    if (!asking.delete(event.callId)) return;
+    const open = openCalls.delete(event.callId);
+    if (!asking.delete(event.callId) && !open) return;
+    if (event.more) openCalls.add(event.callId);
+    const answer = {
+      id: event.callId,
+      name: ASK_TOOL,
+      ...(event.more || open ? { willContinue: event.more === true } : {}),
+    };
     respond(
       event.text === GEMINI_LIVE_ANSWERED_MARK
-        ? { id: event.callId, name: ASK_TOOL, response: { result: event.text }, silent: true }
-        : { id: event.callId, name: ASK_TOOL, response: { result: event.text, scheduling: "WHEN_IDLE" } },
+        ? { ...answer, response: { result: event.text }, silent: true }
+        : { ...answer, response: { result: event.text, scheduling: "WHEN_IDLE" } },
     );
     if (asking.size === 0 && step === "thinking") setStep("listening");
   });
@@ -357,18 +404,46 @@ export function createGeminiLiveConversation(
     if (answers.length > 0) sendAnswers(answers);
   }
 
-  function sendAnswers(answers: readonly ToolAnswer[]): void {
+  function joinedParts(answer: ToolAnswer): ToolAnswer[] {
+    const { willContinue, ...whole } = answer;
+    if (willContinue === undefined) return [answer];
+    const result = answer.response.result;
+    const joins = result && !answer.silent && result !== LIVE_VOICE_APPROVAL_NOTICE;
+    const parts = [...(heldParts.get(answer.id) ?? []), ...(joins ? [result] : [])];
+    if (willContinue) {
+      heldParts.set(answer.id, parts);
+      return [];
+    }
+    heldParts.delete(answer.id);
+    if (parts.length === 0) return [whole];
+    return [{ id: answer.id, name: answer.name, response: { result: joinedResult(parts), scheduling: "WHEN_IDLE" } }];
+  }
+
+  function sendAnswers(given: readonly ToolAnswer[]): void {
+    const answers = continueRefused ? given.flatMap(joinedParts) : given;
+    if (answers.length === 0) return;
     const functionResponses = answers.map(({ silent, ...answer }) =>
       silent && !silentRefused ? { ...answer, scheduling: "SILENT" } : answer,
     );
-    if (answersSinceSilent.length > 0 || answers.some((answer) => answer.silent)) answersSinceSilent.push(...answers);
+    if (answersToResend.length > 0 || answers.some((answer) => answer.silent || answer.willContinue !== undefined))
+      answersToResend.push(...answers);
     send({ toolResponse: { functionResponses } });
   }
 
-  function resendAfterSchedulingRefusal(event: CloseEvent): boolean {
-    if (silentRefused || answersSinceSilent.length === 0 || !SCHEDULING_REFUSAL.test(event.reason)) return false;
-    silentRefused = true;
-    heldResponses.unshift(...answersSinceSilent);
+  function forgetSpokenAnswers(): void {
+    answersToResend = answersToResend.filter((answer) => answer.silent);
+  }
+
+  function resendAfterRefusal(event: CloseEvent): boolean {
+    const refusesContinue = !continueRefused && CONTINUE_REFUSAL.test(event.reason);
+    if (!refusesContinue && (silentRefused || !SCHEDULING_REFUSAL.test(event.reason))) return false;
+    const refused = answersToResend.findIndex((answer) =>
+      refusesContinue ? answer.willContinue !== undefined : answer.silent,
+    );
+    if (refused < 0) return false;
+    if (refusesContinue) continueRefused = true;
+    else silentRefused = true;
+    heldResponses.unshift(...answersToResend.slice(refused));
     return true;
   }
 
@@ -414,6 +489,23 @@ export function createGeminiLiveConversation(
 
   function updateMicrophone(): void {
     for (const track of microphone?.getAudioTracks() ?? []) track.enabled = !muted && !ending;
+  }
+
+  function meterMicrophone(audio: AudioContext, stream: MediaStream): void {
+    microphoneMeter = audio.createAnalyser();
+    microphoneMeter.fftSize = 512;
+    audio.createMediaStreamSource(stream).connect(microphoneMeter);
+  }
+
+  async function useMicrophone(stream: MediaStream): Promise<void> {
+    microphone = stream;
+    updateMicrophone();
+    if (!context) return;
+    meterMicrophone(context, stream);
+    if (!capture) return;
+    captureSource?.disconnect();
+    captureSource = context.createMediaStreamSource(stream);
+    captureSource.connect(capture);
   }
 
   function replyPlayed(): void {
@@ -571,6 +663,7 @@ export function createGeminiLiveConversation(
     if (spoken && !silenced) assistantLine += spoken;
     for (const part of content.modelTurn?.parts ?? []) {
       const audio = part.inlineData?.data;
+      if (audio && turnDone) forgetSpokenAnswers();
       if (audio && !silenced) {
         turnDone = false;
         interruptedTurn = false;
@@ -624,7 +717,7 @@ export function createGeminiLiveConversation(
     socket = next;
     ready = false;
     const resuming = resumeHandle !== null;
-    answersSinceSilent = [];
+    answersToResend = [];
     next.addEventListener("open", () => {
       try {
         next.send(withResumption(setup, resumeHandle));
@@ -641,7 +734,7 @@ export function createGeminiLiveConversation(
       socket = null;
       ready = false;
       if (disposed || failed) return;
-      const canReconnect = !REFUSED_CLOSE_CODES.has(event.code) || resendAfterSchedulingRefusal(event);
+      const canReconnect = !REFUSED_CLOSE_CODES.has(event.code) || resendAfterRefusal(event);
       if (resumeHandle && reconnects < RECONNECT_LIMIT && canReconnect) {
         reconnects += 1;
         connect();
@@ -679,6 +772,8 @@ export function createGeminiLiveConversation(
     hearing = false;
     transcriptDue = false;
     asking.clear();
+    openCalls.clear();
+    heldParts.clear();
     heldResponses.length = 0;
     setStep("starting");
     const previous = sessionId;
@@ -745,6 +840,15 @@ export function createGeminiLiveConversation(
     meterTimer = setInterval(() => {
       const analyser = step === "speaking" ? replyMeter : microphoneMeter;
       const level = analyser && !(step !== "speaking" && muted) ? loudness(analyser, samples) : 0;
+      if (
+        analyser &&
+        analyser === microphoneMeter &&
+        !muted &&
+        !ending &&
+        !liveMicrophone.opening() &&
+        context?.state === "running"
+      )
+        silentMicrophone.listen(samples, { holding: talk.push(), countsSilence: step === "listening" });
       setState((draft) => {
         draft.levels = [...draft.levels.slice(1), level];
       });
@@ -772,12 +876,11 @@ export function createGeminiLiveConversation(
     transcriptDue = false;
     keptWords = false;
     asking.clear();
+    openCalls.clear();
+    heldParts.clear();
     answered.clear();
     try {
-      microphone = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        video: false,
-      });
+      microphone = await liveMicrophone.open();
     } catch (error) {
       if (!disposed) fail(voiceCaptureError(error));
       return;
@@ -789,9 +892,7 @@ export function createGeminiLiveConversation(
     updateMicrophone();
     try {
       context = new AudioContext();
-      microphoneMeter = context.createAnalyser();
-      microphoneMeter.fftSize = 512;
-      context.createMediaStreamSource(microphone).connect(microphoneMeter);
+      meterMicrophone(context, microphone);
       output = context.createGain();
       replyMeter = context.createAnalyser();
       replyMeter.fftSize = 512;
@@ -836,6 +937,7 @@ export function createGeminiLiveConversation(
 
   function release(): void {
     const saidGoodbye = ending !== null;
+    silentMicrophone.reset();
     ending?.cancel();
     ending = null;
     if (meterTimer) clearInterval(meterTimer);
@@ -863,7 +965,7 @@ export function createGeminiLiveConversation(
     capture = undefined;
     captureSource = undefined;
     captureSink = undefined;
-    for (const track of microphone?.getTracks() ?? []) track.stop();
+    liveMicrophone.release();
     microphone = undefined;
     microphoneMeter = undefined;
     replyMeter = undefined;
@@ -871,16 +973,24 @@ export function createGeminiLiveConversation(
     void context?.close().catch(() => undefined);
     context = undefined;
     asking.clear();
+    openCalls.clear();
+    heldParts.clear();
     heldResponses.length = 0;
   }
 
   function applyMute(next: boolean): void {
     muted = next;
+    silentMicrophone.reset();
     updateMicrophone();
     setState((draft) => {
       draft.muted = muted;
     });
     if (muted && ready) send({ realtimeInput: { audioStreamEnd: true } });
+    if (muted) liveMicrophone.pause();
+    else if (liveMicrophone.resume())
+      setState((draft) => {
+        draft.error = null;
+      });
     if (!muted && failed && !disposed) {
       failed = false;
       toast.dismiss(endedToastId);
@@ -893,20 +1003,21 @@ export function createGeminiLiveConversation(
     }
   }
 
-  function toggleMute(): void {
-    applyMute(!muted);
-  }
-
   const talk = createTalkControl({
-    modeChanged(push) {
-      if (muted !== push) applyMute(push);
-    },
+    muted: () => muted,
+    applyMute,
+    toggleMute: () => applyMute(!muted),
     pressed() {
       interrupt();
       if (muted) applyMute(false);
     },
-    released() {
+    released(cancelled) {
+      const heldInSilence = !cancelled && silentMicrophone.heldInSilence();
       if (!muted) applyMute(true);
+      if (heldInSilence) {
+        silentMicrophone.show();
+        liveMicrophone.replaceAtUnmute();
+      }
     },
   });
 
@@ -941,7 +1052,6 @@ export function createGeminiLiveConversation(
     error: () => state.error,
     downloadProgress: () => null,
     levels: () => state.levels,
-    toggleMute,
     interrupt,
   };
 }

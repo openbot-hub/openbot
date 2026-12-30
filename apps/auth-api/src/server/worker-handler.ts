@@ -1,9 +1,10 @@
 import { ACCOUNT_LIVE_BROWSER_PATH, ACCOUNT_LIVE_PATH, hostLiveHostId } from "@openbot/contracts/account-live";
 import { Effect, Exit, Result } from "effect";
 import { routeRequest as routeHostedSiteRequest } from "../../../site-router/src/index";
+import type { LiveBindings } from "../../../site-router/src/live-route";
 import { passkeyWalletHostResponse } from "../lib/near-sign-csp";
 import { OPENBOT_SITE_URL } from "../lib/site-metadata";
-import { checkAccessToken, isAccessToken } from "./access-tokens";
+import { checkAccessToken, isAccessToken, withRequestAccessTokenCache } from "./access-tokens";
 import { sendAccountActivitySnapshots } from "./account-activity";
 import { createAccountAnalytics, createAccountEventDelivery } from "./account-analytics";
 import { createAccountDeletion } from "./account-deletion-runtime";
@@ -43,7 +44,7 @@ import {
   tickHostD1,
   withHostD1Truth,
 } from "./host-d1";
-import { retryPendingHostTruthSyncs, sweepPendingHostTruth } from "./host-truth";
+import { hostTruthOwnerReader, retryPendingHostTruthSyncs, sweepPendingHostTruth } from "./host-truth";
 import { createHostedBilling } from "./hosted-billing";
 import { createHostedPoolAlert } from "./hosted-pool-alert";
 import { readHostedPool } from "./hosted-pool-snapshot";
@@ -54,6 +55,7 @@ import { enforceMarketplaceIngress, MarketplaceRateLimitError } from "./marketpl
 import { mediaGatewayFromBinding } from "./media-gateway";
 import { d1OverloadedRecently, observedD1 } from "./observed-d1";
 import { observedObjectBindings, takeObjectCallFailures } from "./observed-objects";
+import { deliverPaymentReminders, type PaymentReminderBindings } from "./payment-reminders";
 import {
   deliverDueRemoteAuthEvents,
   deliverRolledBackHostEvents,
@@ -105,7 +107,6 @@ type WorkerFetchBindings = Pick<WorkerBindings, "MARKETPLACE_INGRESS_RATE_LIMITE
       | "ACCOUNT_LIVE"
       | "HOST_STATE"
       | "HOST_LIVE_PUSH"
-      | "HOST_DB"
       | "HOST_D1_MODE"
       | "HOST_D1_COMPARE_SAMPLE"
       | "TRUTH_ADD_BACK_CUTS"
@@ -134,10 +135,6 @@ function canCloneRequestBody(request: Request): boolean {
 
 function parseClonedRequest(value: unknown): Request | null {
   return value instanceof Request ? value : null;
-}
-
-function cloneRetryRequest(request: Request): Request | null {
-  return parseClonedRequest(request.clone());
 }
 
 const expiredAccessTokenResponse = Effect.fn("Worker.expiredAccessTokenResponse")(function* (
@@ -265,13 +262,15 @@ export function createWorkerHandler(
     async fetch(request: Request, workerBindings: WorkerFetchBindings, context?: WorkerExecutionContext) {
       if (context) reportObjectCallFailures(workerBindings, context);
       const runAttempt = (attemptRequest: Request) =>
-        withRequestContinent(attemptRequest, () =>
-          withRequestAuthEventLeases(() =>
-            withD1RequestSession(
-              attemptRequest,
-              workerBindings.DB,
-              () => handleFetch(attemptRequest, workerBindings, context),
-              workerBindings.HOST_DB,
+        withRequestAccessTokenCache(() =>
+          withRequestContinent(attemptRequest, () =>
+            withRequestAuthEventLeases(() =>
+              withD1RequestSession(
+                attemptRequest,
+                workerBindings.DB,
+                () => handleFetch(attemptRequest, workerBindings, context),
+                workerBindings.HOST_DB,
+              ),
             ),
           ),
         );
@@ -292,7 +291,7 @@ export function createWorkerHandler(
             const hasBody = currentRequest.body !== null;
             nextClone =
               hasBody && attempt < HOST_D1_MOVED_TRIES && canCloneRequestBody(currentRequest)
-                ? cloneRetryRequest(currentRequest)
+                ? parseClonedRequest(currentRequest.clone())
                 : null;
             return runAttempt(currentRequest);
           },
@@ -318,6 +317,7 @@ export function createWorkerHandler(
       controller: Pick<ScheduledController, "scheduledTime"> & Partial<Pick<ScheduledController, "cron">>,
       workerBindings: RemoteAuthEventBindings &
         CustomServerReadyEmailBindings &
+        PaymentReminderBindings &
         Partial<
           Pick<
             WorkerBindings,
@@ -390,6 +390,15 @@ export function createWorkerHandler(
               ),
             );
           }).catch(() => console.warn("Custom server email check failed.")),
+          withHostD1Truth(bindings, () => {
+            const { analytics, flush } = tickAnalytics(bindings);
+            return runApiEffect(
+              deliverPaymentReminders(bindings, analytics, controller.scheduledTime).pipe(
+                Effect.catch(() => Effect.sync(() => console.warn("Payment reminder check failed."))),
+                Effect.ensuring(flush),
+              ),
+            );
+          }).catch(() => console.warn("Payment reminder check failed.")),
         ]);
         return;
       }
@@ -576,7 +585,23 @@ function tickAnalytics(bindings: AnalyticsBindings) {
 }
 
 const tickCreditHolds = Effect.fn("CreditHolds.tick")(function* (
-  bindings: AnalyticsBindings & HostD1ModeBindings & { MEDIA_GATEWAY?: Fetcher | undefined },
+  bindings: AnalyticsBindings &
+    HostD1ModeBindings &
+    Partial<
+      Pick<
+        WorkerBindings,
+        | "HOST_STATE"
+        | "HOST_TRUTH_MODE"
+        | "HOST_TRUTH_SAMPLE"
+        | "HOST_TRUTH_READ_WAIT_MS"
+        | "HOST_TRUTH_SOURCE"
+        | "TICKET_TRUTH_MODE"
+        | "TRUTH_COUNTERS"
+        | "TRUTH_COUNTER_SINK"
+        | "TRUTH_LOCAL_CACHE"
+        | "TRUTH_LOCAL_CACHE_TTL_S"
+      >
+    > & { MEDIA_GATEWAY?: Fetcher | undefined },
   now: number,
 ) {
   const { analytics, flush } = tickAnalytics(bindings);
@@ -587,6 +612,7 @@ const tickCreditHolds = Effect.fn("CreditHolds.tick")(function* (
     gateway: mediaGatewayFromBinding(bindings.MEDIA_GATEWAY),
     now: () => now,
     analytics,
+    hostOwner: hostTruthOwnerReader(bindings),
   })
     .sweep()
     .pipe(Effect.ensuring(flush));
@@ -596,7 +622,24 @@ const tickCreditHolds = Effect.fn("CreditHolds.tick")(function* (
 });
 
 const tickCreditGrants = Effect.fn("CreditGrants.tick")(function* (
-  bindings: AnalyticsBindings & HostD1ModeBindings & Pick<WorkerBindings, "TOKEN_OWNER_READS">,
+  bindings: AnalyticsBindings &
+    HostD1ModeBindings &
+    Partial<
+      Pick<
+        WorkerBindings,
+        | "TOKEN_OWNER_READS"
+        | "HOST_STATE"
+        | "HOST_TRUTH_MODE"
+        | "HOST_TRUTH_SAMPLE"
+        | "HOST_TRUTH_READ_WAIT_MS"
+        | "HOST_TRUTH_SOURCE"
+        | "TICKET_TRUTH_MODE"
+        | "TRUTH_COUNTERS"
+        | "TRUTH_COUNTER_SINK"
+        | "TRUTH_LOCAL_CACHE"
+        | "TRUTH_LOCAL_CACHE_TTL_S"
+      >
+    >,
   now: number,
 ) {
   const { analytics, flush } = tickAnalytics(bindings);
@@ -607,6 +650,7 @@ const tickCreditGrants = Effect.fn("CreditGrants.tick")(function* (
     now: () => now,
     analytics,
     replicaOwnerReads: tokenOwnerReadsOn(bindings),
+    hostOwner: hostTruthOwnerReader(bindings),
   })
     .sweep()
     .pipe(Effect.ensuring(flush));
@@ -842,7 +886,7 @@ function tickAccountDeletion(
 
 function serveLocalHostedSite(
   request: Request,
-  bindings: Partial<Pick<WorkerBindings, "SITES" | "SITE_LOCAL_ORIGIN">>,
+  bindings: Partial<Pick<WorkerBindings, "SITES" | "SITE_LOCAL_ORIGIN">> & LiveBindings,
 ) {
   if (!bindings.SITES || !bindings.SITE_LOCAL_ORIGIN) return Effect.succeed(null);
   const requestUrl = new URL(request.url);
@@ -861,9 +905,17 @@ function serveLocalHostedSite(
   hostedUrl.protocol = "https:";
   hostedUrl.hostname = `${label}.openbot.site`;
   hostedUrl.port = "";
+  const headers = new Headers(request.headers);
+  if (headers.get("Origin") === requestUrl.origin) headers.set("Origin", hostedUrl.origin);
+  const { SITES, LIVE_ENABLED, LIVE_SITES, LIVE_ROOMS } = bindings;
   return routeHostedSiteRequest(
-    new Request(hostedUrl, request),
-    { SITES: bindings.SITES, SITE_SERVE_ENABLED: "true", ACCOUNT_ORIGIN: configuredOrigin.origin },
+    new Request(new Request(hostedUrl, request), { headers }),
+    {
+      SITES,
+      SITE_SERVE_ENABLED: "true",
+      ACCOUNT_ORIGIN: configuredOrigin.origin,
+      ...(LIVE_ENABLED && LIVE_SITES && LIVE_ROOMS ? { LIVE_ENABLED, LIVE_SITES, LIVE_ROOMS } : {}),
+    },
     Date.now(),
   );
 }

@@ -15,7 +15,10 @@ export const messages = {
   "error.import.routineLimit": "{name}: yalnızca ilk {limit} rutin içe aktarılır.",
   "error.import.routineInvalid":
     "{name}: “{routine}” rutininin adı, metni veya zamanlaması geçersiz olduğu için atlandı.",
-  "error.import.memoriesSkipped": "{name}: {skipped} anı boş veya {limit} karakterden uzun olduğu için atlandı.",
+  "error.import.memoriesSkipped": {
+    one: "{name}: {count} anı boş veya {limit} karakterden uzun olduğu için atlandı.",
+    other: "{name}: {count} anı boş veya {limit} karakterden uzun olduğu için atlandı.",
+  },
   "error.import.memoryLimit": "{name}: yalnızca ilk {limit} anı içe aktarılır.",
   "error.import.memoryInclusionReset":
     "{name}: OpenBot her sohbette kullanılan anıları geri yükleyemedi, bu yüzden onları yeniden seçti.",
@@ -41,8 +44,11 @@ export const messages = {
   "error.import.zipInvalid":
     "Seçilen dosya geçerli bir .zip değil. Grok Bot hâlâ kaydediyorsa bekleyin ve yeniden seçin.",
   "error.import.entryDamaged": "Dosya, dışa aktarımda bozuk.",
-  "error.import.foldersSkipped":
-    ".git ve node_modules klasörlerindeki {number} dosya dışarıda bırakıldı. Bir araç bunları yeniden oluşturabilir.",
+  "error.import.foldersSkipped": {
+    one: ".git ve node_modules klasörlerindeki {count} dosya dışarıda bırakıldı. Bir araç bunu yeniden oluşturabilir.",
+    other:
+      ".git ve node_modules klasörlerindeki {count} dosya dışarıda bırakıldı. Bir araç bunları yeniden oluşturabilir.",
+  },
   "error.import.fullPathsSkipped": {
     one: "Adı tam bir bilgisayar yolu olduğu için {count} dosya dışarıda bırakıldı.",
     other: "Adları tam bilgisayar yolları olduğu için {count} dosya dışarıda bırakıldı.",
@@ -50,6 +56,16 @@ export const messages = {
   "error.import.fullPathSkillsSkipped": {
     one: "{name}: klasör adı tam bir bilgisayar yolu olduğu için {count} beceri dışarıda bırakıldı.",
     other: "{name}: klasör adları tam bilgisayar yolları olduğu için {count} beceri dışarıda bırakıldı.",
+  },
+  "error.import.agentsWithoutItems": {
+    one: "Dışa aktarmada {count} ajanın becerisi ve rutini yok ({names}). Önceden varsa yeni bir dışa aktarma yapın ve onun yerine o dosyayı içe aktarın. Her içe aktarma, ajanın yeni bir kopyasını ekler.",
+    other:
+      "Dışa aktarmada {count} ajanın becerisi ve rutini yok ({names}). Önceden varsa yeni bir dışa aktarma yapın ve onun yerine o dosyayı içe aktarın. Her içe aktarma, ajanın yeni bir kopyasını ekler.",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    one: "Dışa aktarma listesinde olmadığı için {count} beceri dışarıda bırakıldı (ajanlar: {names}). Eklemek için yeni bir dışa aktarma yapın ve onun yerine o dosyayı içe aktarın.",
+    other:
+      "Dışa aktarma listesinde olmadıkları için {count} beceri dışarıda bırakıldı (ajanlar: {names}). Eklemek için yeni bir dışa aktarma yapın ve onun yerine o dosyayı içe aktarın.",
   },
   "error.import.onlyFullPaths":
     "Dışa aktarmadaki tüm dosya adları tam bilgisayar yolları olduğu için hiçbir şey içe aktarılamaz. Dışa aktarmayı OpenBot dışa aktarma ajanıyla yeniden yapın.",
@@ -69,6 +85,7 @@ export const messages = {
     "{name}: sunucuda “{skill}” becerisi zaten var, bu yüzden ajan o beceriyi kullanır. Bir yöneticiden onu güncellemesini isteyin.",
   "error.import.skillRenamed":
     '{name}: "{skill}" becerisinin adı başka bir becerinin adına çok benziyor, bu yüzden "{renamed}" olarak kaydedildi.',
+  "error.import.hermesSkillSkipped": '{name}: "{skill}" becerisi atlandı. {reason}',
   "error.import.transferRemoteTooLarge":
     "Katılınan bir sunucu için aktarım dosyası 100 MB'tan küçük olmalıdır. Çalışma alanı dosyalarını kapatın veya daha az ajan dışa aktarın.",
   "error.import.transferNotFile": "Bu dosya bir OpenBot aktarım dosyası değil.",
@@ -81,6 +98,10 @@ export const messages = {
     "Bir aktarım dosyası 64 GB'tan ve 500.000 dosyadan küçük olmalıdır. Çalışma alanı dosyalarını kapatın veya daha az ajan dışa aktarın.",
   "error.import.transferHostUpdate":
     "Bu sunucu 2 GB'tan ve 50.000 dosyadan küçük aktarım dosyalarını kabul eder. Daha büyük bir dosya göndermek için sunucuyu güncelleyin.",
+  "error.import.transferCopyHistoryUnavailable":
+    "Bu sunuculardan biri sohbet geçmişini kopyalayamıyor. O sunucuda OpenBot'u güncelleyin veya “Sohbet geçmişi” seçeneğini kapatın.",
+  "error.import.transferMessagesHostUpdate":
+    "Bu sunucuda sohbet ve kanal mesajlarını içe aktaramayan daha eski bir OpenBot sürümü çalışıyor. Mesajları korumak için bu dosyayı içe aktarmadan önce sunucuyu güncelleyin.",
   "error.import.transferAgentInvalid": "Dosyadaki {number}. ajan geçersiz, bu yüzden atlanıyor.",
   "error.import.transferSettingsInvalid": "Dosyadaki uygulama ayarları geçersiz, bu yüzden içe aktarılmıyor.",
   "error.import.transferModelMissing":
@@ -112,7 +133,10 @@ export const messages = {
     "Daha eski bir OpenBot sürümü her ajanın yalnızca ilk {limit} becerisini içe aktarır.",
   "error.import.transferSkillLimit":
     "{name}: bir ajan en fazla {limit} beceriye sahip olabildiği için {total} becerisinden yalnızca ilk {limit} tanesi dosyada.",
-  "error.import.transferFilesGone": "Dışa aktarma sürerken {number} dosya silindi, bu yüzden dosyada değiller.",
+  "error.import.transferFilesGone": {
+    one: "Dışa aktarma sürerken {count} dosya silindi, bu yüzden dosyada değil.",
+    other: "Dışa aktarma sürerken {count} dosya silindi, bu yüzden dosyada değiller.",
+  },
   "error.import.transferFileBusy":
     "Başka bir program “{item}” öğesini kullanıyor, bu yüzden dışa aktarma onu okuyamıyor. O programı kapatın ve yeniden deneyin.",
   "error.import.transferFileNoAccess":
@@ -129,8 +153,10 @@ export const messages = {
     "{name}: uygulama kapalı olarak eklendi. Yeniden bağlayın, ardından Pazaryeri, Uygulamalar bölümünde açın.",
   "error.import.transferValuesCleared":
     "{name}: bağımsız değişkenlerinden veya adresinden gizli bilgi içerebilecek değerler kaldırıldı. Bunları Ayarlar'da yeniden girin.",
-  "error.import.transferSharedKept":
-    "Paylaşılan klasördeki {number} dosya zaten burada, bu yüzden oldukları gibi korunuyor.",
+  "error.import.transferSharedKept": {
+    one: "Paylaşılan klasördeki {count} dosya zaten burada, bu yüzden olduğu gibi korunuyor.",
+    other: "Paylaşılan klasördeki {count} dosya zaten burada, bu yüzden oldukları gibi korunuyor.",
+  },
   "error.import.transferPartSkipped":
     "Dosyanın bazı bölümleri içe aktarılamadı. Diğer bölümler bu sunucuda, bu yüzden dosyayı yeniden içe aktarmayın.",
   "error.import.transferStalled":

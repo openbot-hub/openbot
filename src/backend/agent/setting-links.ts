@@ -1,4 +1,9 @@
-import { AGENT_PROVIDERS, agentProviderName, PICKER_PROVIDERS } from "@openbot/contracts/agent-providers";
+import {
+  AGENT_PROVIDERS,
+  agentProviderName,
+  PICKER_PROVIDERS,
+  PROMPT_SUGGESTION_PROVIDERS,
+} from "@openbot/contracts/agent-providers";
 import {
   AGENT_PERMISSION_LEVELS,
   type AgentPermissionLevel,
@@ -13,12 +18,16 @@ interface SettingLinkEntry {
   place: string;
   about: string;
   words: string;
+  phonePlace?: string;
+  details?: string;
 }
 
 const APP = "OpenBot Settings";
 const AGENT = "agent settings (side panel of the agent's chat)";
+const PHONE_VOICE_PATH =
+  "On the phone, Voice is in the personal settings, not in Server settings: open the server menu (Open servers) and tap the user's name at the bottom to open Settings.";
 
-const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
+const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }> = {
   "general.send-shortcut": {
     title: "Send shortcut",
     place: `${APP} > General`,
@@ -50,6 +59,14 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     about: "Open links from chats in the OpenBot browser or the default browser of the computer.",
     words: "links browser chrome safari default open url",
   },
+  "general.analytics": {
+    title: "Link analytics to my account",
+    place:
+      "Desktop app: Settings > General > Permissions. Web client: Settings > Preferences. Phone app: Settings > Privacy and security.",
+    about:
+      "Links analytics to your account ID and email on this device. When you turn it off, OpenBot still sends basic usage data with a random install ID.",
+    words: "privacy data sharing telemetry tracking",
+  },
   "appearance.theme": {
     title: "Theme",
     place: `${APP} > Appearance`,
@@ -70,13 +87,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   },
   "appearance.interface-font": {
     title: "Interface font",
-    place: `${APP} > Appearance`,
+    place: `${APP} > Appearance on a computer. It is not on the phone or in a browser.`,
     about: "The font of menus, chats and settings.",
     words: "typeface font family",
   },
   "appearance.code-font": {
     title: "Code font",
-    place: `${APP} > Appearance`,
+    place: `${APP} > Appearance on a computer. It is not on the phone or in a browser.`,
     about: "The font of code, terminals and file paths.",
     words: "monospace typeface terminal",
   },
@@ -118,6 +135,8 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     place: `${APP} > Proactivity. On the phone, open Settings > Proactivity. It is in the personal settings, not in Server Settings. When the entry is absent, the server needs an update.`,
     about:
       "Choose which agents can follow up on deadlines, replies and next steps. Set alert hours and how much to alert, and allow email, a calendar or GitHub in Sources. Drafts stay private.",
+    steps:
+      "To add a calendar: 1. In Marketplace > Apps, connect Google Calendar or Outlook Calendar and sign in. Proactivity cannot use Apple Calendar or other calendars. 2. Open Proactivity > Sources. On a computer, select Edit next to the server; on the phone, select the server. 3. Under Check calendar meetings, select Add a calendar, then Save. Email and GitHub show on the same page after they are connected. Only the owner or an admin of the server can add these sources.",
     words: "proactive initiative follow-up followups reminders check-ins reach out suggestions automatic nudges",
   },
   "notifications.desktop": {
@@ -144,17 +163,33 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     about: "Short sounds that confirm actions, such as sending a message.",
     words: "sound effects click audio feedback",
   },
+  "keyboard.ask-screen": {
+    title: "Ask about the screen",
+    place: `${APP} > Keyboard`,
+    about:
+      "The shortcut that works in any app and selects a part of the screen to ask an agent about it (Option+Space on Mac, Alt+Q on Windows and Linux). A switch turns the shortcut off. To change it, the user clicks the keys and presses new ones. Only in the OpenBot desktop app.",
+    words: "keyboard shortcut shortcuts hotkey hotkeys keybinding option space selection overlay raycast spotlight",
+  },
   "voice.dictation": {
     title: "Dictation",
-    place: `${APP} > Voice`,
+    place: `On a computer: ${APP} > Voice.`,
     about: "Speak a message instead of typing it.",
     words: "speech to text voice input microphone talk transcribe transcription whisper cloud elevenlabs groq api key",
+    phonePlace: `On the phone app: Settings > Voice > Speech recognition. ${PHONE_VOICE_PATH}`,
   },
   "voice.dictation-language": {
     title: "Dictation language",
-    place: `${APP} > Voice`,
+    place: `On a computer: ${APP} > Voice. The phone has its own setting: on the phone, open Settings > Voice > Dictation language, in the personal settings, not in Server Settings. When that row is missing, first select Phone recognizer in Settings > Voice > Speech recognition.`,
     about: "The language that dictation listens for.",
     words: "speech language recognition",
+  },
+  "voice.preferred-languages": {
+    title: "Preferred languages",
+    place: `On a computer: ${APP} > Voice > Preferred languages > Edit. On the phone app: Settings > Voice > Preferred languages.`,
+    about:
+      "The languages that the user speaks. Codex (GPT) live voice expects these languages, so a short greeting is less often heard as a wrong one. It is not a full language lock, and Gemini live voice and the web client do not use it. Automatic means that no language is chosen.",
+    words: "live voice conversation call wrong language english only speak greeting recognition",
+    phonePlace: PHONE_VOICE_PATH,
   },
   "voice.read-replies": {
     title: "Read replies aloud",
@@ -167,12 +202,23 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     place: `On a computer: ${APP} > Voice. On the phone app: Settings > Voice > Reply voice, tap the model in use (such as Supertonic 3 or an ElevenLabs model), then Set up > Voice. The Voice row on the phone's Settings > Voice screen, shown only while GPT live voice is on, chooses the live conversation voice, not this one.`,
     about: "The voice that reads replies aloud.",
     words: "tts voice speaker",
+    phonePlace: PHONE_VOICE_PATH,
   },
   "voice.speech-speed": {
     title: "Speech speed",
     place: `${APP} > Voice`,
     about: "How fast replies are read aloud.",
     words: "tts rate faster slower",
+  },
+  "voice.turn-pause": {
+    title: "Pause before sending",
+    place: `On a computer: ${APP} > Voice.`,
+    about: "How long OpenBot waits after the user stops talking in a voice conversation.",
+    details:
+      "OpenBot sends the words after this silence: 0.1 to 10 seconds, 1.5 by default. Choose a longer pause when OpenBot sends too early or splits a sentence. The new value applies from the next voice conversation. The computer and the phone each have their own value. Codex (GPT) live voice and Gemini live voice do not use it. On a computer, it is only for Open microphone. Push to talk in the voice bar is the other way there: OpenBot listens while the user holds the button or the keys, so a stop does not send the words. The phone app has no Push to talk.",
+    words:
+      "voice conversation talk speak speech microphone silence silent quiet wait delay timeout duration detection cut cuts off interrupt early soon finish split sentence mid turn",
+    phonePlace: `On the phone app: Settings > Voice > Conversation > Pause before sending. ${PHONE_VOICE_PATH}`,
   },
   "voice.talk-key": {
     title: "Push to talk key",
@@ -183,17 +229,19 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   },
   "voice.codex-live": {
     title: "Codex live voice",
-    place: `${APP} > Voice`,
+    place: `On a computer: ${APP} > Voice.`,
     about:
       "Voice conversations with any agent use OpenAI live voice with a Codex sign-in (a ChatGPT account). The voice, the requests and the replies go to OpenAI.",
     words: "realtime live conversation talk openai chatgpt cloud speech to speech",
+    phonePlace: `On the phone app: Settings > Voice > GPT live voice. ${PHONE_VOICE_PATH}`,
   },
   "voice.server": {
     title: "Voice server",
-    place: `${APP} > Voice`,
+    place: `On a computer: ${APP} > Voice.`,
     about:
       "Use your own OpenAI-compatible voice server for dictation, spoken replies or both, with its address and an optional API key.",
     words: "openai compatible self hosted local whisper endpoint url address api key cloud transcription tts stt",
+    phonePlace: `On the phone app: Settings > Voice > Speech recognition or Reply voice > Your voice server > Set up. ${PHONE_VOICE_PATH}`,
   },
   "phones.devices": {
     title: "Your phones",
@@ -258,6 +306,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
       "Shows if Computer Use is ready on this computer, and what is missing when it is not, with a button to fix it. Show it when Computer Use is not ready.",
     words: "computer use ready not ready permissions screen recording accessibility grant macos privacy driver",
   },
+  "computer-use.browser-profiles": {
+    title: "Use signed-in browser profiles",
+    place: `${APP} > Computer Use`,
+    about:
+      "Let agents with Computer Use connect to Chrome or another browser where the user is already signed in, for all agents. It is not the browser profile of an agent in the OpenBot browser: agent.browser-profile is. Show it for launch_grant_required. It is only in the main window, and it must be on in OpenBot on the computer that runs that browser. The card opens the settings of the computer that shows this chat: for another computer, tell the user to open the setting there. If it is not there, that OpenBot is older than 0.93.0: ask the user to update it.",
+    words: "signed in existing own chrome edge brave profile consent grant launch_grant_required remote debugging",
+  },
   "updates.track": {
     title: "Early access",
     place: `${APP} > Updates`,
@@ -274,7 +329,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     title: "What are credits?",
     place: "OpenBot > Credits (the credits button in the narrow bar on the left, or Help > What are credits?)",
     about:
-      "A short explainer of OpenBot credits: they pay for pictures, videos and voices that agents make, chats do not use them, each media model has its own price, and packs of credits can be bought.",
+      "A short explainer of OpenBot credits: they pay for pictures, videos and voices that agents make, chats do not use them, each media model has its own price, and packs of credits can be bought. Google app calls of agents also use the server's credits after the free calls of each month; the explainer does not show this, the Google apps server place does.",
     words: "credits credit tokens token price prices cost costs pay balance buy pack packs media picture video free",
   },
   "agent.model": {
@@ -383,6 +438,20 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     about: "Before a long task, the agent shows its plan.",
     words: "plan card confirm before start",
   },
+  "agent.auto-continue": {
+    title: "Continue unfinished work",
+    place: `${AGENT} > Advanced`,
+    about:
+      "After a reply, OpenBot checks if the request is done and can start the agent again. When off, the agent stops after its reply. It still continues after a lost connection.",
+    words: "finish check second reply automatic continuation stop extra turns disable off",
+  },
+  "agent.compaction-size": {
+    title: "Compact chats at",
+    place: `${AGENT} > Advanced`,
+    about:
+      'The size at which the older turns of this agent\'s chats are summed up. A lower size uses fewer tokens. "Same as provider" uses the size in Server settings > Providers. Only for Claude, ChatGPT, OpenCode, Antigravity, Pi, Inception, DeepSeek and OpenRouter.',
+    words: "context size token limit compaction threshold window usage cost long chat automatic",
+  },
   "agent.builtin-memory": {
     title: "OpenBot memory",
     place: `${AGENT} > Advanced`,
@@ -397,11 +466,16 @@ export interface SettingLinkSummary {
   title: string;
   place: string;
   about: string;
+  steps?: string;
 }
 
 export function settingLinkSummary(id: SettingLinkId): SettingLinkSummary {
-  const { title, place, about } = SETTING_LINKS[id];
-  return { id, title, place, about };
+  const { title, place, phonePlace, about, steps } = SETTING_LINKS[id];
+  return { id, title, place: phonePlace ? `${place} ${phonePlace}` : place, about, ...(steps ? { steps } : {}) };
+}
+
+export function settingLinkDetails(id: SettingLinkId): string | undefined {
+  return SETTING_LINKS[id].details;
 }
 
 const ACCESS_LEVEL_NAMES: Record<AgentPermissionLevel, string> = {
@@ -437,7 +511,7 @@ function hits(term: string, words: readonly string[]): boolean {
 function score(queryTerms: readonly string[], entry: SettingLinkEntry, sentences: boolean) {
   const title = terms(entry.title);
   const words = terms(entry.words);
-  const rest = sentences ? terms(`${entry.about} ${entry.place}`) : [];
+  const rest = sentences ? terms(`${entry.about} ${entry.details ?? ""} ${entry.place}`) : [];
   let total = 0;
   for (const term of queryTerms) {
     if (hits(term, title)) total += 3;
@@ -478,14 +552,55 @@ const proactivityNames = [
   ),
 ];
 
-export function searchSettingLinks(query: string, limit = 5): SettingLinkSummary[] {
-  const ranked = rank(SETTING_LINK_IDS, (id) => SETTING_LINKS[id], terms(query), limit, true);
+const USAGE_METRICS = ["usage", "tokens", "cost", "costs"];
+const USAGE_SETTINGS: readonly SettingLinkId[] = ["agent.compaction-size"];
+const USAGE_WORDS = [...USAGE_METRICS, ...terms("token by per agent agents server page show open statistics")];
+
+function isUsagePageQuery(query: readonly string[]): boolean {
+  return query.some((term) => USAGE_METRICS.includes(term)) && query.every((term) => USAGE_WORDS.includes(term));
+}
+
+function asksAboutDataPrivacy(query: readonly string[]): boolean {
+  return (
+    query.some((term) => hits(term, ["telemetry", "privacy"])) || (query.includes("data") && query.includes("sharing"))
+  );
+}
+
+function asksAboutAnalytics(query: readonly string[]): boolean {
+  return asksAboutDataPrivacy(query) || query.some((term) => hits(term, ["analytics", "tracking"]));
+}
+
+const VOICE_WORDS = terms("voice speech speak talk mic microphone listening");
+const VOICE_PAUSE_WORDS = terms(
+  "pause silence silent quiet wait delay timeout duration detection cut cuts interrupt early soon finish split sentence auto",
+);
+
+function asksAboutVoicePause(query: readonly string[]): boolean {
+  return (
+    query.join(" ").includes("pause before send") ||
+    (query.some((term) => hits(term, VOICE_WORDS)) && query.some((term) => hits(term, VOICE_PAUSE_WORDS)))
+  );
+}
+
+const LIMITED_SETTINGS: Partial<Record<SettingLinkId, (query: readonly string[]) => boolean>> = {
+  "general.analytics": asksAboutAnalytics,
+  "voice.turn-pause": asksAboutVoicePause,
+};
+
+const SETTING_LINK_RESULTS = 5;
+
+export function searchSettingLinks(query: string): SettingLinkSummary[] {
+  const queryTerms = terms(query);
+  const ids = isUsagePageQuery(queryTerms)
+    ? USAGE_SETTINGS
+    : SETTING_LINK_IDS.filter((id) => LIMITED_SETTINGS[id]?.(queryTerms) ?? true);
+  const ranked = rank(ids, (id) => SETTING_LINKS[id], queryTerms, SETTING_LINK_RESULTS, true);
   const text = normalized(query);
   if (proactivityNames.some((name) => text.includes(name)))
     return [
       settingLinkSummary("proactivity.enabled"),
       ...ranked.filter((id) => id !== "proactivity.enabled").map(settingLinkSummary),
-    ].slice(0, limit);
+    ].slice(0, SETTING_LINK_RESULTS);
   return ranked.map(settingLinkSummary);
 }
 
@@ -543,6 +658,14 @@ const UPDATES_SECTION: NameKeys = {
   computer: "server.settings.updatesTitle",
   phone: "mobile.server.settings.updates",
 };
+const BROWSER_PROFILES_SECTION: NameKeys = {
+  computer: "browser.profiles.title",
+  phone: "mobile.server.route.browserProfiles",
+};
+const GOOGLE_APPS_SECTION: NameKeys = {
+  computer: "settings.googleApps.title",
+  phone: "mobile.server.route.googleApps",
+};
 
 interface ServerPlaceEntry extends SettingLinkEntry {
   section?: NameKeys;
@@ -564,7 +687,7 @@ const PROVIDER_NAMES = PICKER_PROVIDERS.map(agentProviderName).join(", ");
 const ACCOUNT_WORDS = ["account", "subscription"];
 const SERVER_TERMS = ["server", "computer", "machine", "device", "laptop", "macbook", "imac", "mac", "pc", "vps"];
 const OWN_COMPUTER_TERMS = ["computer", "machine", "laptop", "macbook", "imac", "mac", "pc"];
-const COMPUTER_SHARING_TERMS = ["share", "sharing", "let", "allow", "connect", "user"];
+const COMPUTER_SHARING_TERMS = ["share", "sharing", "let", "allow", "connect", "user", "ask", "approval", "revoke"];
 const PEOPLE_TERMS = ["team", "people", "person", "member", "friend", "colleague", "coworker", "family"];
 const withPlurals = (words: readonly string[]) => words.flatMap((word) => [word, `${word}s`]);
 const AGENT_PERMISSION_WORDS = [...withPlurals(["role", "permission", "member"]), "visibility"];
@@ -588,6 +711,32 @@ const REMOTE_DESKTOP_TOOLS = ["sunshine", "moonlight", "vnc", "rdp"];
 const REMOTE_DESKTOP_ACTIONS = ["control", "screen"];
 const UPDATE_WORDS = ["update", "updating", "upgrade", "version", "latest", "newest", "outdated"];
 const UPDATED_ON_SERVER_WORDS = ["openbot", "model", "models"];
+const PROXY_WORDS = ["proxy", "proxies", "socks", "socks5", "residential"];
+const BROWSER_NETWORK_WORDS = ["network", "vpn", "ip", "country", "region"];
+const GOOGLE_APP_WORDS = ["google", "gmail", "calendar", "drive"];
+const CREDIT_WORDS = ["credit", "credits"];
+const GOOGLE_APP_USE_WORDS = [
+  ...CREDIT_WORDS,
+  ...["call", "calls", "limit", "limits", "quota", "usage", "cost", "price", "stopped"],
+];
+const OTHER_SUGGESTION_WORDS = ["skill", "skills", "learning", "memory", "proactivity", "proactive"];
+const TYPING_HELP_WORDS = ["autocomplete", "autocompletion", "ghost"];
+
+function asksAboutGoogleAppUse(query: readonly string[]): boolean {
+  return (
+    (query.includes("google") && query.some((term) => ["app", "apps"].includes(term))) ||
+    (query.some((term) => GOOGLE_APP_WORDS.includes(term)) &&
+      query.some((term) => GOOGLE_APP_USE_WORDS.includes(term))) ||
+    (query.includes("server") && query.some((term) => CREDIT_WORDS.includes(term)))
+  );
+}
+
+function asksAboutNextMessage(query: readonly string[]): boolean {
+  if (query.some((term) => TYPING_HELP_WORDS.includes(term))) return true;
+  return (
+    query.some((term) => term.startsWith("suggest")) && !query.some((term) => OTHER_SUGGESTION_WORDS.includes(term))
+  );
+}
 
 const SERVER_PLACES: readonly ServerPlaceEntry[] = [
   {
@@ -656,6 +805,15 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     foundWithoutServerWord: ["import", "hermes"],
   },
   {
+    title: "Usage",
+    place:
+      "Desktop app and web client: in the narrow bar on the left, select More > Usage, or select Usage directly if pinned. Phone app: open the server sidebar and select Usage. If hidden, use Edit sidebar to pin Usage.",
+    about: "Shows token counts and estimated costs for the selected server, with a breakdown by agent.",
+    words: USAGE_WORDS.join(" "),
+    matchesQuery: (query) => isUsagePageQuery(query) || (query.includes("usage") && !asksAboutDataPrivacy(query)),
+    shownBesideOthers: true,
+  },
+  {
     title: "Vault",
     section: VAULT_SECTION,
     place: `On a computer: ${SERVER_SETTINGS} > Vault. The API keys filter shows the saved keys; the menu of a key has Copy API key and Copy variable name.`,
@@ -663,6 +821,16 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
       "Only the owner or an admin. The saved logins, cards, contact info and API keys that agents use, also the keys that an agent saved with save_api_key. A Marketplace app does not read the Vault: to use a saved key in an app, copy it here, then open Marketplace, open the app, and paste it where the app asks for its key (Change key when the app is connected). A member asks the owner.",
     words: "vault api key keys token tokens secret secrets password passwords credential credentials",
     foundWithoutServerWord: ["vault", "api", "key", "keys", "token", "secret", "credential", "password"],
+  },
+  {
+    title: "Google apps",
+    section: GOOGLE_APPS_SECTION,
+    place: `On a computer: ${SERVER_SETTINGS} > Google apps. On the phone app: the server's Server settings > Google apps.`,
+    about:
+      "Only the owner or an admin, and only on a server with OpenBot 0.88.0 or newer; a member asks the owner. The calls that agents make to Gmail, Google Calendar and Google Drive this month. Each server gets free calls each month; after them, calls use the server's OpenBot credits. When the server has no credits or reaches its monthly credit limit, these calls stop. Here the owner or admin changes the monthly credit limit, and on a computer also buys credits.",
+    words: ["buy balance", ...GOOGLE_APP_WORDS, ...GOOGLE_APP_USE_WORDS].join(" "),
+    matchesQuery: asksAboutGoogleAppUse,
+    shownBesideOthers: true,
   },
   {
     title: "MCP access",
@@ -702,13 +870,30 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     foundWithoutServerWord: ["claude"],
   },
   {
+    title: "Suggest the next message",
+    section: PROVIDERS_SECTION,
+    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Providers > the provider, such as Claude or ChatGPT > Suggestions > Suggest the next message. On the phone app: Server settings > Providers > the provider > Suggest the next message.`,
+    about: `Only the owner or an admin; a member asks the owner. On, the default: after an agent replies in its main chat, the empty message field can show a suggested next message in gray. Tab puts it in the field on a computer, and a space on the phone. A suggestion does not show after each reply. Each suggestion uses one more short model request. It is one switch for the whole server: the user changes it once, on the page of any of these providers, and it applies to all of them: ${PROMPT_SUGGESTION_PROVIDERS.map(agentProviderName).join(", ")}.`,
+    words: ["suggest reply prompt composer gray grey text tab", ...TYPING_HELP_WORDS].join(" "),
+    matchesQuery: asksAboutNextMessage,
+    shownBesideOthers: true,
+  },
+  {
     title: "Email",
     place:
       "On a computer, in the OpenBot app (also in a browser at openbot.run/app): the Email page. It is in More (the button after the page buttons at the top of the narrow bar on the left) > Email, and in that bar when it is pinned. With no mailbox, an owner or an admin sees Connect an email account on that page; with a mailbox, the mailbox menu at the top of the Mailboxes column has Add account. When Email is not there, an owner or an admin turns on Server settings > General > Email first. The phone app has no Email page.",
     about:
-      "Only an owner or an admin connects a mailbox; a member asks them. Every member of the server reads and sends from it, and agents use it with their email tools. It needs an email account that signs in with a password over IMAP and SMTP. OpenBot finds the server settings of many providers; some providers, such as Gmail, need an app password (Make an app password). A provider that accepts only its own sign-in, such as Microsoft 365, cannot connect yet.",
-    words: "email emails mail mailbox mailboxes inbox inboxes imap smtp gmail",
-    foundWithoutServerWord: ["email", "mail", "mailbox", "inbox", "imap", "smtp", "gmail"],
+      "Only an owner or an admin connects a mailbox; a member asks them. Every member of the server reads and sends from it, and agents use it with their email tools. It needs an email account with IMAP and SMTP. OpenBot finds the server settings of many providers; some providers, such as Gmail, need an app password (Make an app password). Outlook.com and Microsoft 365 take no password in OpenBot: Connect opens the Microsoft page, and the user signs in there.",
+    words: "email emails mail mailbox mailboxes inbox inboxes imap smtp gmail outlook hotmail",
+    foundWithoutServerWord: ["email", "mail", "mailbox", "inbox", "imap", "smtp", "gmail", "outlook", "hotmail"],
+  },
+  {
+    title: "CRM",
+    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Experimental > CRM turns it on. Then the CRM page is in More (the button after the page buttons at the top of the narrow bar on the left) > CRM, and in that bar when it is pinned. The phone app has no CRM page.`,
+    about:
+      "Only the owner or an admin turns on and opens the CRM; it is off by default. It keeps customers, plans and payments. To let an agent use it: CRM > Suggestions > the button with the number of agents > choose Suggest changes for the agent, or Edit customers to let it change customers without approval. The plug button (Connectors) copies customers and payments from Stripe.",
+    words: "crm customer customers client clients lead leads experimental",
+    foundWithoutServerWord: ["crm"],
   },
   {
     title: "Providers",
@@ -767,6 +952,18 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     shownBesideOthers: true,
   },
   {
+    title: "Browser proxy",
+    section: BROWSER_PROFILES_SECTION,
+    place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Browser profiles. Type a Profile name and select Add. Then, in the menu of that profile: Proxy > New proxy…, and type the address, such as http://127.0.0.1:8080 or socks5://user:password@host:1080. On the phone app: the server's Server settings > Browser profiles > Add profile, then open the profile > Proxy. Last, select that profile in the agent's settings > Advanced > Browser profile, or move the agent with set_browser_profile when the user asks.`,
+    about:
+      "Only the owner or an admin; a member asks them. The OpenBot browser opens the pages of that profile through the proxy, also when the proxy of the computer is off. The Shared profile and Only this agent cannot have a proxy of their own: they use the proxy settings of the computer that runs OpenBot. HTTPS_PROXY in the variables of a provider applies only to that provider and the commands of its agents, not to the browser. A new profile has no sign-ins, so the user signs in to sites again. 127.0.0.1 is the computer that runs OpenBot.",
+    words: ["browser profile", ...PROXY_WORDS, ...BROWSER_NETWORK_WORDS].join(" "),
+    matchesQuery: (query) =>
+      query.some((term) => PROXY_WORDS.includes(term)) ||
+      (query.includes("browser") && query.some((term) => BROWSER_NETWORK_WORDS.includes(term))),
+    shownBesideOthers: true,
+  },
+  {
     title: "Switch server",
     place: `On a computer: ${SERVER_BUTTON}. It shows the picture of the open server. Click it, then click a server in Servers. Ctrl+1 to Ctrl+9 (Command+1 to Command+9 on a Mac) open the servers in that order. In that menu, Server layout > Server rail shows all servers as a list on the left instead.`,
     about: "Each server has its own agents, chats and settings. The desktop app shows one server at a time.",
@@ -777,8 +974,8 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     section: GENERAL_SECTION,
     place: `In the OpenBot desktop app on the computer to share: open the server that runs the agent, then ${SERVER_SETTINGS} > General > Your computer > Share this computer with agents. The desktop app and that server must be version 0.90.0 or later. The web app at openbot.run/app and the phone app do not have it.`,
     about:
-      "Each member, for their own computer. On: the agents of that server can use this computer for the member who turned it on (run commands, read and write files, open links, take screenshots, and Computer Use when it is ready), with Approval set to Ask each time or Full access. The server of this computer does not show it: its agents already run on this computer.",
-    words: "sharing shared let allow use connected user",
+      "Each member, for their own computer. On: the agents of that server can use this computer for the member who turned it on (run commands, read and write files, open links, take screenshots, and Computer Use when it is ready), with Approval set to Ask each time or Full access. In Ask each time, the choice Allow this agent until you stop sharing stops the questions for that agent. To get the questions again, the user turns Share this computer with agents off and on again, or quits OpenBot on that computer and opens it again. This applies to all agents: no control does it for one agent. The server of this computer does not show it: its agents already run on this computer.",
+    words: "sharing shared let allow use connected user approval ask always undo reset revoke",
     matchesQuery: (query) =>
       query.some((term) => hits(term, OWN_COMPUTER_TERMS)) &&
       query.some((term) => hits(term, COMPUTER_SHARING_TERMS)) &&
@@ -796,9 +993,35 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     matchesQuery: (query) => query.some((term) => term.startsWith("whatsapp")),
     shownBesideOthers: true,
   },
+  {
+    title: "WhatsApp: Read only",
+    place:
+      "On a computer, in the OpenBot app (also in a browser at openbot.run/app): Marketplace > Apps > WhatsApp, then the list on the row of the contact or group in the section Who can write to (the number). On the phone app: Marketplace > Apps > WhatsApp, then tap the contact or group.",
+    about:
+      "Only the owner or an admin. For one allowed contact or group. Read only: agents read the chat, and OpenBot never replies or posts there. To let OpenBot reply again, on a computer select Can give work for a contact, or Mentions only or Every message for a group; on the phone app tap Let it give work. An agent can ask to turn Read only on, but cannot turn it off.",
+    words:
+      "read only readonly contact contacts group groups chat reply replies answer answers post send write again allow access silent stop work mention mentions",
+    matchesQuery: (query) => query.some((term) => term.startsWith("whatsapp")),
+    shownBesideOthers: true,
+  },
 ];
 
-const CHAT_PLACES: readonly SettingLinkEntry[] = [
+interface FilteredPlaceEntry extends SettingLinkEntry {
+  matchesQuery?: (query: readonly string[]) => boolean;
+}
+
+const HANDOFF_WORDS = ["handoff", "handoffs", "handover", "handovers"];
+const DELEGATION_WORDS = ["assignment", "assignments", "delegation", "delegations"];
+const LIMIT_WORDS = ["limit", "limits", "maximum", "max"];
+
+function asksAboutChannelHandoffs(query: readonly string[]): boolean {
+  const names = (words: readonly string[]) => query.some((term) => words.includes(term));
+  if (names(HANDOFF_WORDS) || /\b(hand (off|over)|per request)\b/u.test(query.join(" "))) return true;
+  if (names(DELEGATION_WORDS)) return names([...LIMIT_WORDS, "automatic", "channel"]);
+  return names(["channel", "channels"]) && names([...LIMIT_WORDS, "setting", "settings"]);
+}
+
+const CHAT_PLACES: readonly FilteredPlaceEntry[] = [
   {
     title: "Threads",
     place:
@@ -816,11 +1039,24 @@ const CHAT_PLACES: readonly SettingLinkEntry[] = [
     words:
       "talk talking speak spoken live realtime continuous handsfree hands call microphone listen hang hangup goodbye bye end",
   },
+  {
+    title: "Handoffs per request",
+    place:
+      "On a computer (also in a browser at openbot.run/app): open the channel, click its name at the top to open Channel settings, then Handoffs per request. On the phone app: open the channel, tap its name at the top, then Handoffs per request, then Save channel. An archived channel does not have the row. If another channel does not have it, update OpenBot on that computer or phone.",
+    about:
+      "For one channel: how many times its agents can hand work to each other for one request before the task stops and waits for the user. The choices are 8 (default), 16, 32 and 64. Only a person who can chat with every member of the channel can change it. A new limit does not start a stopped task again: on a computer, Continue for longer on the card of the stopped task sets a higher limit and continues the task.",
+    words: ["channel limits automatic hand over", ...HANDOFF_WORDS, ...DELEGATION_WORDS].join(" "),
+    matchesQuery: asksAboutChannelHandoffs,
+  },
+  {
+    title: "Skill picker",
+    place:
+      "On a computer: type $ in the message box to choose a skill, or use Add to prompt (+) > Use a skill. On the phone app: type $ in the message box, or use Use skill or app.",
+    about:
+      "$ picks one of the agent's skills for the message. The $ cannot be changed to / or to another character: no setting for it exists. Typing / does not open this list: most text that starts with / goes to the agent's provider, and the provider decides what it does.",
+    words: "skill prefix invoke invocation dollar slash",
+  },
 ];
-
-interface PhonePlaceEntry extends SettingLinkEntry {
-  matchesQuery?: (query: readonly string[]) => boolean;
-}
 
 const CAR_WORDS = ["carplay", "car", "cars", "driving"];
 const ONE_SPEAKER_WORDS = [
@@ -838,19 +1074,18 @@ const ONE_SPEAKER_WORDS = [
   "people",
 ];
 
-const PHONE_PLACES: readonly PhonePlaceEntry[] = [
+const PHONE_PLACES: readonly FilteredPlaceEntry[] = [
   {
     title: "Shortcuts",
     place:
-      "Only on the iPhone app with iOS 26 or later: Settings > Shortcuts, then tap the agent picture at the top (or None) to choose the agent that the shortcuts use. On an older iOS and on Android, the phone app has no Shortcuts row.",
+      "Only on the iPhone app with iOS 26 or later, in the personal settings, not in Server settings: open the server menu (Open servers) and tap the user's name at the bottom to open Settings, then Widgets and shortcuts > Shortcuts. When Settings has no Widgets and shortcuts row, Shortcuts is directly in Settings. Then tap the agent picture at the top (or None) to choose the agent that the shortcuts use. On an older iOS and on Android, the phone app has no Shortcuts row.",
     about:
-      "The OpenBot actions of the Apple Shortcuts app, Siri and the Action Button: Send Message sends a message without opening the app, Talk to Agent starts a voice conversation, and Open Agent opens the chat. They use the agent chosen in Settings > Shortcuts, and so does the Ask your agent widget. iPhone can show these names in the language of the phone.",
+      "The OpenBot actions of the Apple Shortcuts app, Siri and the Action Button: Send Message sends a message without opening the app, Talk to Agent starts a voice conversation, and Open Agent opens the chat. They use the agent chosen in the Shortcuts row, and so does the Ask your agent widget. iPhone can show these names in the language of the phone.",
     words: "shortcut shortcuts siri",
   },
   {
     title: "Only my voice",
-    place:
-      "On the phone app: Settings > Voice > Conversation > Only my voice. Download the voice model there, then tap Record my voice and read the text aloud. The desktop app does not have it.",
+    place: `On the phone app: Settings > Voice > Conversation > Only my voice. Download the voice model there, then tap Record my voice and read the text aloud. The desktop app does not have it. ${PHONE_VOICE_PATH}`,
     about:
       "In a voice conversation, OpenBot listens only to the user's voice, not to a TV or other people. It is off until the user records their voice. The voice profile stays on that phone. GPT live voice does not use it. The car has its own recording, in the CarPlay row.",
     words: ["voice voices speaker speakers", ...ONE_SPEAKER_WORDS].join(" "),
@@ -859,8 +1094,7 @@ const PHONE_PLACES: readonly PhonePlaceEntry[] = [
   },
   {
     title: "CarPlay",
-    place:
-      "On the iPhone app: Settings > Voice > Conversation > CarPlay. Download the voice model there, connect the iPhone to CarPlay while the car is parked, then tap Record my voice and read the text aloud. The Android app from Google Play has no Android Auto and no such row for now.",
+    place: `On the iPhone app: Settings > Voice > Conversation > CarPlay. Download the voice model there, connect the iPhone to CarPlay while the car is parked, then tap Record my voice and read the text aloud. The Android app from Google Play has no Android Auto and no such row for now. ${PHONE_VOICE_PATH}`,
     about:
       "OpenBot shows on the CarPlay screen with the agents, channels and workflows of the server selected on the iPhone. CarPlay needs iOS 26.4 or later. Voice conversations in the car stay off until Only my voice in the car is on in this row: OpenBot then listens only to the user's voice from the car microphone.",
     words: ["android auto", ...CAR_WORDS].join(" "),
@@ -876,17 +1110,21 @@ function rankPlaces(entries: readonly SettingLinkEntry[], queryTerms: readonly s
   }));
 }
 
-export function searchPhonePlaces(query: string, limit = 2): ServerPlace[] {
+function searchFilteredPlaces(entries: readonly FilteredPlaceEntry[], query: string, limit: number): ServerPlace[] {
   const queryTerms = terms(query);
-  const places = PHONE_PLACES.filter(({ matchesQuery }) => !matchesQuery || matchesQuery(queryTerms));
+  const places = entries.filter(({ matchesQuery }) => !matchesQuery || matchesQuery(queryTerms));
   return rankPlaces(places, queryTerms, limit);
 }
 
-export function searchChatPlaces(query: string, limit = 1): ServerPlace[] {
-  return rankPlaces(CHAT_PLACES, terms(query), limit);
+export function searchPhonePlaces(query: string): ServerPlace[] {
+  return searchFilteredPlaces(PHONE_PLACES, query, 2);
 }
 
-export function searchServerPlaces(query: string, limit = 2): ServerPlace[] {
+export function searchChatPlaces(query: string): ServerPlace[] {
+  return searchFilteredPlaces(CHAT_PLACES, query, 1);
+}
+
+export function searchServerPlaces(query: string): ServerPlace[] {
   const queryTerms = terms(query);
   const asksAboutProviderAccount =
     queryTerms.some((term) => hits(term, ACCOUNT_WORDS)) && queryTerms.some((term) => PROVIDER_WORDS.includes(term));
@@ -903,7 +1141,7 @@ export function searchServerPlaces(query: string, limit = 2): ServerPlace[] {
   const scored = queryTerms.filter((term) => !hits(term, SERVER_TERMS));
   const besideOthers = new Set(places.flatMap(({ title, shownBesideOthers }) => (shownBesideOthers ? [title] : [])));
   let others = 0;
-  return rankPlaces(places, scored, places.length).filter(({ title }) => besideOthers.has(title) || ++others <= limit);
+  return rankPlaces(places, scored, places.length).filter(({ title }) => besideOthers.has(title) || ++others <= 2);
 }
 
 type NamesByLanguage = Partial<Record<TranslatedLocale, string>>;

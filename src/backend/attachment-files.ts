@@ -4,6 +4,7 @@ import {
   chmod,
   copyFile,
   type FileHandle,
+  link,
   lstat,
   mkdir,
   open,
@@ -28,10 +29,11 @@ import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result } from "effect";
 import { isHeldTargetError } from "./atomic-json-file";
-import { type AttachmentOperationError, attachmentCall, attachmentFailure, attachmentSync } from "./attachment-effects";
+import { type AttachmentOperationError, attachmentCall, attachmentFailure } from "./attachment-effects";
+import { errorCode } from "./database/database-rows";
 import { sha256File } from "./file-hash";
 import { ImageSizeMemory } from "./image-header-size";
-import { isWithin } from "./workspace-paths";
+import { isWithin, isWrittenWithin } from "./workspace-paths";
 
 const MAX_ATTACHMENTS = INPUT_LIMITS.attachments;
 const MAX_FILE_BYTES = ATTACHMENT_LIMITS.fileBytes;
@@ -95,15 +97,18 @@ export interface AttachmentFilesOptions {
 }
 
 export const TRANSFERS_FOLDER = "Transfers";
+const WORKING_COPIES_FOLDER = "Opened";
 
 export class AttachmentFiles {
   readonly #draftsRoot: string;
   readonly #transfersRoot: string;
+  readonly #workingCopiesRoot: string;
   readonly imageSizes = new ImageSizeMemory();
 
   constructor(options: AttachmentFilesOptions) {
     this.#draftsRoot = join(options.userDataPath, "attachment-drafts");
     this.#transfersRoot = join(options.sharedRoot, TRANSFERS_FOLDER);
+    this.#workingCopiesRoot = join(dirname(options.sharedRoot), WORKING_COPIES_FOLDER);
   }
 
   readonly initialize = Effect.fn("AttachmentFiles.initialize")(function* (
@@ -134,24 +139,27 @@ export class AttachmentFiles {
   }
 
   transferRootForPath(path: string): string | null {
-    return transferRootForPath(this.#transfersRoot, path);
+    const candidate = relative(this.#transfersRoot, path);
+    if (!candidate || candidate.startsWith("..") || isAbsolute(candidate)) return null;
+    const segment = candidate.split(/[\\/]/u)[0];
+    return segment && !segment.startsWith(".") ? join(this.#transfersRoot, segment) : null;
   }
 
   generatedRootForPath(path: string): string | null {
-    return generatedRootForPath(this.#transfersRoot, path);
+    const candidate = relative(this.#transfersRoot, path);
+    if (!candidate || candidate.startsWith("..") || isAbsolute(candidate)) return null;
+    const segments = candidate.split(/[\\/]/u);
+    if (segments[0] !== "generated" || !segments[1] || segments[1].startsWith(".")) return null;
+    return join(this.#transfersRoot, "generated", segments[1]);
   }
 
   managedTransferFile(path: string): Effect.Effect<string | null, AttachmentOperationError> {
     return Effect.gen({ self: this }, function* () {
-      try {
-        const [root, candidate] = yield* attachmentCall(() =>
-          Promise.all([realpath(this.#transfersRoot), realpath(path)]),
-        );
-        if (!isWithin(root, candidate)) return null;
-        return (yield* attachmentCall(() => lstat(candidate))).isFile() ? candidate : null;
-      } catch {
-        return null;
-      }
+      const [root, candidate] = yield* attachmentCall(() =>
+        Promise.all([realpath(this.#transfersRoot), realpath(path)]),
+      );
+      if (!isWithin(root, candidate)) return null;
+      return (yield* attachmentCall(() => lstat(candidate))).isFile() ? candidate : null;
     }).pipe(
       Effect.catch(() => Effect.succeed(null)),
       Effect.withSpan("AttachmentFiles.managedTransferFile"),
@@ -187,6 +195,38 @@ export class AttachmentFiles {
   }
   resolveTransfer(attachment: StoredAttachment) {
     return resolveManagedAttachmentEffect(this.#transfersRoot, attachment);
+  }
+
+  readonly openWorkingCopy = Effect.fn("AttachmentFiles.openWorkingCopy")(function* (
+    this: AttachmentFiles,
+    attachment: StoredAttachment,
+  ): Effect.fn.Return<string | null, AttachmentOperationError> {
+    const original = yield* this.resolveTransfer(attachment);
+    if (!original) return null;
+    const target = (yield* this.#workingCopyPath(attachment.path)) ?? (yield* this.#workingCopyPath(original.path));
+    if (!target) return null;
+    yield* createWorkingCopyEffect(original.path, target);
+    return target;
+  }).bind(this);
+
+  readonly removeWithWorkingCopy = Effect.fn("AttachmentFiles.removeWithWorkingCopy")(function* (
+    this: AttachmentFiles,
+    path: string,
+  ): Effect.fn.Return<void, AttachmentOperationError> {
+    const workingCopy = yield* this.#workingCopyPath(path);
+    yield* this.remove(path);
+    if (workingCopy) yield* this.remove(workingCopy);
+  }).bind(this);
+
+  #workingCopyPath(transferPath: string): Effect.Effect<string | null> {
+    return attachmentCall(() => realpath(this.#transfersRoot)).pipe(
+      Effect.orElseSucceed(() => this.#transfersRoot),
+      Effect.map((realRoot) => {
+        const root = [this.#transfersRoot, realRoot].find((candidate) => isWithin(candidate, transferPath));
+        const place = root ? relative(root, transferPath) : "";
+        return place ? join(this.#workingCopiesRoot, place) : null;
+      }),
+    );
   }
 
   readonly prepareDrafts = Effect.fn("AttachmentFiles.prepareDrafts")(function* (
@@ -254,7 +294,7 @@ export class AttachmentFiles {
           });
         }
         for (const item of data) {
-          const bytes = normalizeBytes(item.bytes);
+          const { bytes } = item;
           const name = sanitizeName(item.name || "pasted-image.png");
           if (bytes.byteLength === 0) throw new Error(sourceText("error.attachment.emptyFile", { name }));
           if (bytes.byteLength > MAX_FILE_BYTES) {
@@ -275,15 +315,14 @@ export class AttachmentFiles {
             Effect.uninterruptible,
           );
           yield* attachmentCall(() => writeFile(targetPath, bytes, { mode: 0o600 })).pipe(Effect.uninterruptible);
+          const digest =
+            bytes.byteLength >= 4 * 1024 * 1024
+              ? yield* sha256File(targetPath, bytes.byteLength).pipe(
+                  Effect.mapError((cause) => attachmentFailure(cause)),
+                )
+              : createHash("sha256").update(bytes).digest("hex");
           prepared.push({
-            ...attachmentRecord(
-              id,
-              name,
-              bytes.byteLength,
-              targetPath,
-              createHash("sha256").update(bytes).digest("hex"),
-              mimeType,
-            ),
+            ...attachmentRecord(id, name, bytes.byteLength, targetPath, digest, mimeType),
             createdAt: new Date().toISOString(),
           });
         }
@@ -473,8 +512,7 @@ export class AttachmentFiles {
 
     const id = randomUUID();
     const source = input.sourcePath === undefined ? null : yield* inspectSourceEffect(input.sourcePath);
-    const inputBytes = input.bytes;
-    const bytes = inputBytes === undefined ? null : yield* attachmentSync(() => normalizeBytes(inputBytes));
+    const bytes = input.bytes ?? null;
     const size = source?.size ?? bytes?.byteLength ?? 0;
     const tooLargeText = sourceText(
       input.kind === "video" ? "error.backend.generatedVideoTooLarge" : "error.backend.generatedImageTooLarge",
@@ -577,7 +615,7 @@ const resolveManagedAttachmentEffect = Effect.fn("Attachments.resolveManagedAtta
       const [canonicalRoot, canonicalPath] = yield* attachmentCall(() =>
         Promise.all([realpath(root), realpath(attachment.path)]),
       );
-      if (!isWithin(canonicalRoot, canonicalPath)) return null;
+      if (!isWithin(canonicalRoot, canonicalPath) && !isWrittenWithin([root], attachment.path)) return null;
       const metadata = yield* attachmentCall(() => stat(canonicalPath, { bigint: true }));
       if (!metadata.isFile() || metadata.size !== BigInt(attachment.size)) return null;
       const fingerprint = fileFingerprint(canonicalPath, attachment.sha256, metadata);
@@ -791,8 +829,7 @@ function attachmentMetadata(
     ? "image"
     : mimeType === "application/pdf"
       ? "pdf"
-      : // An email is RFC 822 text, so the lightbox shows it with the text branch. `text` is a
-        mimeType.startsWith("text/") || mimeType === "application/json" || mimeType === "message/rfc822"
+      : mimeType.startsWith("text/") || mimeType === "application/json" || mimeType === "message/rfc822"
         ? "text"
         : "none";
   const svg = mimeType.split(";", 1)[0]?.trim().toLowerCase() === "image/svg+xml";
@@ -854,26 +891,6 @@ export function toAttachmentSummary(attachment: StoredAttachment): AttachmentSum
   };
 }
 
-function normalizeBytes(value: Uint8Array): Uint8Array {
-  if (value instanceof Uint8Array) return value;
-  throw new Error("Attachment data is invalid.");
-}
-
-function transferRootForPath(root: string, path: string): string | null {
-  const candidate = relative(root, path);
-  if (!candidate || candidate.startsWith("..") || isAbsolute(candidate)) return null;
-  const segment = candidate.split(/[\\/]/u)[0];
-  return segment && !segment.startsWith(".") ? join(root, segment) : null;
-}
-
-function generatedRootForPath(root: string, path: string): string | null {
-  const candidate = relative(root, path);
-  if (!candidate || candidate.startsWith("..") || isAbsolute(candidate)) return null;
-  const segments = candidate.split(/[\\/]/u);
-  if (segments[0] !== "generated" || !segments[1] || segments[1].startsWith(".")) return null;
-  return join(root, "generated", segments[1]);
-}
-
 interface StoredFile {
   size: number;
   sha256: string;
@@ -906,6 +923,40 @@ const repairedCopyEffect = Effect.fn("Attachments.repairedCopy")(function* (
   yield* attachmentCall(() => chmod(targetPath, mode));
   return rewritten;
 });
+
+const createWorkingCopyEffect = Effect.fn("Attachments.createWorkingCopy")(function* (
+  originalPath: string,
+  targetPath: string,
+): Effect.fn.Return<void, AttachmentOperationError> {
+  const folder = dirname(targetPath);
+  yield* attachmentCall(() => mkdir(folder, { recursive: true, mode: 0o700 }));
+  if (yield* attachmentCall(() => fileExists(targetPath))) return;
+  const temporaryPath = join(folder, `.${randomUUID()}.tmp`);
+  yield* Effect.gen(function* () {
+    yield* attachmentCall(() => copyFile(originalPath, temporaryPath, constants.COPYFILE_EXCL));
+    yield* repairedCopyEffect(originalPath, temporaryPath, basename(targetPath));
+    yield* attachmentCall(() => chmod(temporaryPath, 0o600));
+    yield* attachmentCall(() => publishWithoutReplace(temporaryPath, targetPath));
+  }).pipe(Effect.ensuring(Effect.ignore(attachmentCall(() => rm(temporaryPath, { force: true })))));
+}, Effect.uninterruptible);
+
+async function fileExists(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isFile();
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return false;
+    throw error;
+  }
+}
+
+async function publishWithoutReplace(temporaryPath: string, targetPath: string): Promise<void> {
+  try {
+    await link(temporaryPath, targetPath);
+  } catch (error) {
+    if (errorCode(error) === "EEXIST") return;
+    if (!(await fileExists(targetPath))) await rename(temporaryPath, targetPath);
+  }
+}
 
 const verifiedCopyEffect = Effect.fn("Attachments.verifiedCopy")(function* (
   source: FileHandle,

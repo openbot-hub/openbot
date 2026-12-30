@@ -11,6 +11,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "Keine Internetverbindung",
   "composer.providerWait.offline": "{provider} kann erst antworten, wenn dieser Computer wieder online ist.",
   "composer.providerWait.silent": "{provider} hat seit {duration} nichts gesendet.",
+  "composer.providerWait.noAnswerTitle": "Noch keine Antwort",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} hat seit einigen Minuten nichts gesendet. „Erneut versuchen“ stoppt diesen Durchlauf und sendet deine Nachricht noch einmal.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} hat seit einigen Minuten nichts gesendet. Ein neuer Versuch ist nicht möglich, weil der Agent vielleicht schon etwas erledigt hat. Warte oder stoppe ihn.",
+  "composer.providerWait.stop": "Stoppen",
   "composer.notice.dismiss": "Fehler ausblenden",
   "composer.signIn.title": "Anmeldung erforderlich",
   "composer.signIn.body": "Melde dich bei {provider} an, um Nachrichten zu senden.",
@@ -81,6 +87,8 @@ export const messages = {
   "composer.voice.starting": "Sprachaufnahme wird gestartet",
   "composer.voice.requesting": "Mikrofonzugriff wird angefordert",
   "composer.voice.transcribing": "Sprachanweisung wird transkribiert",
+  "composer.voice.transcribingPlaceholder": "Aufnahme wird transkribiert…",
+  "composer.voice.textAfterStop": "Der Text erscheint hier, wenn du die Aufnahme beendest.",
   "composer.voice.start": "Anweisung per Sprache erstellen",
   "composer.voice.blocked":
     "Der Mikrofonzugriff ist gesperrt. Erlaube OpenBot in den Systemeinstellungen den Zugriff auf das Mikrofon.",
@@ -99,6 +107,7 @@ export const messages = {
   "composer.attachment.attachAgain": "{name} erneut anhängen",
   "composer.placeholder.hostSetup": "Schließe die Einrichtung des Anbieters auf deinem Host ab, um zu beginnen",
   "composer.placeholder.connectHost": "Verbinde dich mit deinem Host, um zu beginnen",
+  "composer.placeholder.sendLater": "Schreibe eine Nachricht. Sie wird gesendet, wenn {server} wieder da ist",
   "composer.placeholder.hostSleeping": "Dieser Server ruht. Drücke eine Taste oder klicke, um ihn aufzuwecken",
   "composer.placeholder.hostWaking": "Server wird aufgeweckt…",
   "composer.placeholder.cliSetup": "Schließe die Einrichtung der Agenten-CLI ab, um zu beginnen",
@@ -127,8 +136,14 @@ export const messages = {
   "composer.voice.limitReached":
     "Die Aufnahme wurde beim Limit von 10 Minuten beendet. Das Gesagte steht in der Nachricht.",
   "composer.voice.microphoneStopped": "Das Mikrofon hat aufgehört. Das bis dahin Gesagte steht in der Nachricht.",
+  "composer.voice.leftChat":
+    "Die Aufnahme wurde beendet, weil du die Nachricht verlassen hast, die du diktiert hast. Das Gesagte steht in dieser Nachricht.",
+  "composer.voice.stopped.limit": "Die Aufnahme wurde beim Limit von 10 Minuten beendet.",
+  "composer.voice.stopped.microphone": "Das Mikrofon hat aufgehört.",
+  "composer.voice.stopped.left":
+    "Die Aufnahme wurde beendet, weil du die Nachricht verlassen hast, die du diktiert hast.",
   "composer.voice.languageNotice":
-    "Das Diktat erkennt die Sprache selbst, in 25 europäischen Sprachen wie Englisch. Für eine andere Sprache, oder wenn deine Worte in der falschen Sprache erscheinen, verwende ein größeres Modell ({size}). Der Text erscheint dann erst nach dem Stoppen.",
+    "Die Diktierfunktion installiert standardmäßig Englisch und Ihre gewählte Sprache. Wählen Sie eine weitere Sprache, um ihr kleines Paket ({size}) aus 65 Sprachen zu installieren, oder wechseln Sie für andere Sprachen zu einem größeren Modell.",
   "composer.voice.languageNotice.action": "Ich spreche eine andere Sprache",
   "composer.send.saveQueued": "Nachricht in der Warteschlange speichern",
   "composer.send.voice": "Sprachnachricht senden",
@@ -166,7 +181,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "Es wurde keine Sprache aufgenommen.",
   "composer.voice.noSpeechDetected": "Es wurde keine Sprache erkannt.",
   "composer.voice.otherLanguageOffer":
-    "Das Diktat kennt 25 europäische Sprachen wie Englisch. Wenn du eine andere Sprache gesprochen hast, wähle sie aus. Das Diktat verwendet dann ein größeres Modell ({size}).",
+    "Die Diktierfunktion installiert standardmäßig Englisch und Ihre gewählte Sprache. Wenn Sie eine andere Sprache gesprochen haben, wählen Sie sie aus, um ihr Paket ({size}) zu installieren.",
   "composer.voice.transcriptTooShort": "Nur ein kleiner Teil dieser Aufnahme wurde transkribiert.",
   "composer.voice.silentMicrophone": "Das Mikrofon „{microphone}“ hat keinen Ton gesendet.",
   "composer.voice.silentMicrophoneUnnamed": "Das Mikrofon hat keinen Ton gesendet.",

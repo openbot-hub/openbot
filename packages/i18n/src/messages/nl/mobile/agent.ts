@@ -150,6 +150,7 @@ export const messages = {
   "mobile.agent.info.addMemory": "Herinnering toevoegen",
   "mobile.agent.info.routinePaused": "Gepauzeerd",
   "mobile.agent.info.noRoutines": "Nog geen routines.",
+  "mobile.agent.info.webhooksForAdmins": "Alleen de servereigenaar of een beheerder ziet webhookroutines.",
   "mobile.agent.info.addRoutine": "Routine toevoegen",
   "mobile.agent.info.skillsUnsupported": "Deze host ondersteunt geen vaardigheden. Werk OpenBot bij op de host.",
   "mobile.agent.info.noSkills": "Nog geen vaardigheden.",
@@ -238,18 +239,20 @@ export const messages = {
   "mobile.agent.webhook.secret": "Ondertekeningsgeheim",
   "mobile.agent.webhook.secretHidden": "Ondertekeningsgeheim, verborgen",
   "mobile.agent.webhook.secretOnce": "Kopieer dit geheim nu. Het wordt niet opnieuw getoond.",
+  "mobile.agent.webhook.secretUnreadable":
+    "OpenBot kan het ondertekeningsgeheim van deze routine niet lezen en weigert daarom elk verzoek. Genereer het geheim opnieuw en geef het nieuwe geheim aan de afzender.",
   "mobile.agent.webhook.copySecret": "Kopieer geheim",
   "mobile.agent.webhook.secretUrl": "URL met geheim",
   "mobile.agent.webhook.copySecretUrl": "URL met geheim kopiëren",
   "mobile.agent.webhook.secretUrlHint":
     "Geef deze URL aan een afzender die de OpenBot-handtekening niet kan maken, zoals Tally of Gumroad. Deze accepteert elke JSON-body of een formulierbody.",
   "mobile.agent.webhook.copyFailed": "Kan niet kopiëren. Probeer het opnieuw.",
-  "mobile.agent.webhook.rotate": "Ondertekeningsgeheim opnieuw genereren",
+  "mobile.agent.webhook.newSecret": "Nieuw geheim",
   "mobile.agent.webhook.events": "Gebeurtenissen",
   "mobile.agent.webhook.filterEvents": "Gebeurtenissen filteren",
   "mobile.agent.webhook.eventsAll": "Alle gebeurtenissen",
   "mobile.agent.webhook.filterCount": { one: "{count} filter", other: "{count} filters" },
-  "mobile.agent.webhook.rotateTitle": "Het ondertekeningsgeheim opnieuw genereren?",
+  "mobile.agent.webhook.rotateTitle": "Ondertekeningsgeheim opnieuw genereren?",
   "mobile.agent.webhook.rotateBody": "Het huidige geheim werkt niet meer. De host weigert verzoeken die het gebruiken.",
   "mobile.agent.webhook.rotateConfirm": "Opnieuw genereren",
   "mobile.agent.webhook.rotateFailed": "Kan het geheim niet opnieuw genereren. Probeer het opnieuw.",
@@ -260,6 +263,16 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "Geven",
   "mobile.agent.webhook.giveFailed": "Kan het ondertekeningsgeheim niet aan de agent geven. Probeer het opnieuw.",
   "mobile.agent.webhook.given": "{name} heeft het nieuwe ondertekeningsgeheim.",
+  "mobile.agent.webhook.verifyNotion": "Notion-webhook verifiëren",
+  "mobile.agent.webhook.notionWaiting":
+    "Wachten op Notion… Maak het webhook-abonnement in Notion aan met het eindpunt hierboven.",
+  "mobile.agent.webhook.notionReady":
+    "Plak dit token in Notion om te verifiëren. OpenBot heeft het opgeslagen als ondertekeningsgeheim.",
+  "mobile.agent.webhook.notionToken": "Notion-verificatietoken",
+  "mobile.agent.webhook.copyNotionToken": "Verificatietoken kopiëren",
+  "mobile.agent.webhook.notionFailed": "De Notion-verificatie kon niet worden gestart.",
+  "mobile.agent.webhook.notionExpired": "De verificatie is verlopen. Start opnieuw om op Notion te wachten.",
+  "mobile.agent.webhook.notionCancel": "Verificatie annuleren",
   "mobile.agent.webhook.activity": "Activiteit",
   "mobile.agent.webhook.activityFailed": "Kan de activiteit niet laden. Probeer het opnieuw.",
   "mobile.agent.webhook.activity.ignored": "Genegeerd",
@@ -294,9 +307,18 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "Maanden zonder dag {day} worden overgeslagen.",
   "mobile.agent.record.cronHint":
     "Vijf velden: minuut, uur, dag van de maand, maand en weekdag. Zo draait 0 9 * * 1-5 om 9:00 op werkdagen.",
-  "mobile.agent.record.intervalMinutes": "Elke {amount} minuten",
-  "mobile.agent.record.intervalHours": "Elke {amount} uur",
-  "mobile.agent.record.intervalDays": "Elke {amount} dagen",
+  "mobile.agent.record.intervalMinutes": {
+    one: "Elke minuut",
+    other: "Elke {count} minuten",
+  },
+  "mobile.agent.record.intervalHours": {
+    one: "Elk uur",
+    other: "Elke {count} uur",
+  },
+  "mobile.agent.record.intervalDays": {
+    one: "Elke dag",
+    other: "Elke {count} dagen",
+  },
   "mobile.agent.record.intervalFirstRun": "Eerste run: {start}",
   "mobile.agent.record.intervalStarted": "Gestart: {start}",
   "mobile.agent.record.problem.invalidDate": "Deze maand heeft deze dag niet.",
@@ -309,6 +331,7 @@ export const messages = {
   "mobile.agent.record.minute": "Minuut",
   "mobile.agent.record.timeZone": "Tijdzone",
   "mobile.agent.record.missedPolicy": "Als de server uitstond op het geplande tijdstip",
+  "mobile.agent.record.missedPolicyBusy": "Als de server uitstond of bezig was op het geplande tijdstip",
   "mobile.agent.record.missedPolicy.skip": "Deze run overslaan",
   "mobile.agent.record.missedPolicy.runOnce": "Eenmaal uitvoeren als de server terug is",
   "mobile.agent.record.checkScript": "Controlescript",
@@ -387,7 +410,7 @@ export const messages = {
   "mobile.agent.runtime.usageLimitWindow": "Limiet ({window})",
   "mobile.agent.runtime.usageLimitResets": "{limit} · Reset op {time}",
   "mobile.agent.runtime.pendingWait":
-    "Dit model begint als het huidige werk van de agent klaar is, ook in zijthreads. Tot dan wachten nieuwe berichten.",
+    "Dit model begint als het huidige werk van de agent klaar is, ook in zijthreads. Tot dan wachten nieuwe berichten. Tijdens achtergrondwerk beantwoordt het huidige model ze.",
   "mobile.agent.runtime.keepCurrent": "Huidig model houden",
   "mobile.agent.access.title": "Toegang",
   "mobile.agent.access.label": "Agenttoegang",
@@ -446,6 +469,18 @@ export const messages = {
   "mobile.agent.backupModels.withProvider": "{model} · {provider}",
   "mobile.agent.backupModels.note":
     "Als een gebruikslimiet {name} stopt nadat het werk is begonnen, gaat {name} met hetzelfde werk verder op het eerste beschikbare model in de volgorde. Het gaat terug naar {model} als de limiet afloopt, of 10 minuten na een fout van de aanbieder.",
+  "mobile.agent.backupModels.copy": "Kopiëren naar agents met {model}",
+  "mobile.agent.backupModels.copyTitle": {
+    one: "Naar {count} agent kopiëren?",
+    other: "Naar {count} agents kopiëren?",
+  },
+  "mobile.agent.backupModels.copyDescription":
+    "Dit vervangt de reservemodellen van deze agents door de lijst van {name}. Hun eigen model verandert niet.",
+  "mobile.agent.backupModels.copyConfirm": "Lijst kopiëren",
+  "mobile.agent.backupModels.copyReading": "Agents controleren…",
+  "mobile.agent.backupModels.copyNone": "Geen andere agent met {model} heeft deze lijst nodig.",
+  "mobile.agent.backupModels.copyUnread": "Kan {names} niet controleren.",
+  "mobile.agent.backupModels.copyFailed": "Kan niet kopiëren naar {names}: {reason}",
   "mobile.agent.busyMessage.label": "Tijdens werk",
   "mobile.agent.busyMessage.footer":
     "Wat een bericht van jou of een andere agent doet als het binnenkomt terwijl de agent werkt. Wachtrij bewaart het tot de beurt eindigt. Bijsturen geeft het tijdens de beurt aan de agent. Terwijl de agent aan een verzoek van een andere agent werkt, wacht je bericht in de wachtrij.",
@@ -474,6 +509,10 @@ export const messages = {
   "mobile.agent.emailSend.label": "E-mail verzenden zonder te vragen",
   "mobile.agent.emailSend.footer":
     "De agent verzendt e-mail vanuit je accounts zonder bevestigingskaart. Je ziet elke verzonden e-mail in de chat.",
+  "mobile.agent.autoContinue.label": "Onafgemaakt werk voortzetten",
+  "mobile.agent.autoContinue.footer":
+    "Na een antwoord controleert OpenBot of het verzoek klaar is en kan het de agent opnieuw starten. Als dit uit staat, stopt de agent na zijn antwoord.",
+  "mobile.agent.compactionSize.provider": "Zelfde als aanbieder",
   "mobile.agent.planCard.label": "Plan tonen vóór lange taken",
   "mobile.agent.planCard.footer":
     "Vóór een lange taak toont de agent zijn plan. Hij begint na 10 s, of als je op Starten drukt.",
@@ -606,7 +645,10 @@ export const messages = {
   "mobile.agent.usage.tokenCount": "{tokens} tokens",
   "mobile.agent.usage.noDailyCost": "Geen dagelijkse kostenschattingen beschikbaar in deze periode.",
   "mobile.agent.usage.noDailyTokens": "Geen dagelijks tokengebruik vastgelegd in deze periode.",
-  "mobile.agent.usage.selectedDay": "{date} · {tokens} tokens · {cost} · {sessions} sessies",
+  "mobile.agent.usage.selectedDay": {
+    one: "{date} · {tokens} tokens · {cost} · {sessions} sessie",
+    other: "{date} · {tokens} tokens · {cost} · {sessions} sessies",
+  },
   "mobile.agent.usage.selectDay": "Kies een dag om de totalen te zien.",
   "mobile.agent.usage.tryOtherRange": "Probeer een andere periode om eerdere activiteit te zien.",
   "mobile.agent.usage.activity": "Activiteit",
@@ -699,6 +741,15 @@ export const messages = {
   "mobile.agent.add.providerSetupAsk":
     "Vraag de eigenaar van de server hem in te stellen en probeer het daarna opnieuw.",
   "mobile.agent.add.openProviders": "Aanbieders openen",
+  "mobile.agent.add.connecting": "Verbinden met {server}. OpenBot maakt de agent zodra er verbinding is.",
+  "mobile.agent.add.otherProvider": "{unavailable} is niet klaar op deze server. Deze agent gebruikt {provider}.",
+  "mobile.agent.add.noProviderReady":
+    "Er is geen aanbieder klaar op deze server. Log in bij een aanbieder of gebruik een gratis model.",
+  "mobile.agent.add.noProviderReadyAsk":
+    "Er is geen aanbieder klaar op deze server. Vraag de eigenaar van de server om er een in te stellen.",
+  "mobile.agent.add.useFreeModel": "Gratis model gebruiken",
+  "mobile.agent.add.useOther": "{provider} gebruiken",
+  "mobile.agent.add.useOtherHint": "Je kunt nu {provider} gebruiken voor deze agent.",
   "mobile.agent.edit.loading": "Agent laden…",
   "mobile.agent.edit.gone": "Deze agent is niet meer beschikbaar op deze host.",
   "mobile.agent.edit.failed": "OpenBot kan deze agent niet bijwerken.",
@@ -854,7 +905,7 @@ export const messages = {
     "De berichten van deze chat worden gewist en de agent vergeet ze. De instellingen blijven.",
   "mobile.agent.deleteHistory.confirmTitle": "Chatgeschiedenis met {name} wissen?",
   "mobile.agent.deleteHistory.confirmBody":
-    "Alle berichten en bestanden van deze chat worden uit OpenBot gewist en de agent vergeet ze. Dit kun je niet ongedaan maken. Zijthreads, instructies, model, tools, herinneringen, werkruimte en browser veranderen niet.",
+    "Alle berichten en bestanden van deze chat worden uit OpenBot gewist en de agent vergeet ze. Dit kun je niet ongedaan maken. Zijthreads, instructies, model, tools, herinneringen, werkruimte en browser veranderen niet. OpenBot verwijdert ook de geschiedenis die de CLI-aanbieder bewaart. Een deel kan blijven: Codex archiveert zijn chats alleen, sommige aanbieders kunnen hun geschiedenis niet verwijderen, en een server met een oudere versie bewaart de geschiedenis.",
   "mobile.agent.deleteHistory.confirm": "Geschiedenis wissen",
   "mobile.agent.deleteHistory.failed": "Kan de geschiedenis niet wissen",
   "mobile.agent.deleteHistory.failedBody": "De host kan de geschiedenis niet verwijderen.",

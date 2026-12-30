@@ -62,7 +62,7 @@ folders that the agent's provider reads come first. These readers get less:
   `skillsNotShown`. The skill review reads the first 200 of each folder. Both go into a model prompt.
 
 The `$` menu and the Skills list draw 200 rows and add 200 when the user scrolls near the end. A search
-in the `$` menu looks in all skills.
+in the `$` menu looks in all skills. The `@` list shows up to 3 skills when typed text matches a skill name.
 
 OpenBot does not show the home-directory folders in the Skills panel. They hold the host user's
 skills, which are the same for every agent, and each provider CLI changes its home-folder rules
@@ -144,16 +144,38 @@ lets the saved login fill, and a scheduled routine has nobody to answer a card (
 `loginId`, the card opens instead, so the agent can still let the user type the password. In a routine
 turn, a call that names a `loginId` never opens a card: when OpenBot skips the saved login for any
 reason, or its fill does not finish, the agent gets the reason at once and reports the sign-in (#16283).
+In a chat, a call with a `loginId` that `list_logins` does not show for the site also gets an error at once, with no
+card, because the agent can correct the id (#41419). The same applies when the target is not a password field or a
+code field: the agent can correct the target, or call `submit_secret` without `loginId` to open the card (#44149). A login of the OpenBot Vault that is for another site has a
+correct id, so it opens the card.
+A reload can remove the form of a page from a one-time link, such as a password reset. On such a page the
+skip text tells the agent not to reload, but to call `submit_secret` without `loginId`, so that the user
+types the password. In a routine or an external chat, the agent stops and reports. The card of a
+new-password form does not show the `agent-script` reason, because that text asks for a reload (#41037).
 The mark is per document, and it stays until a main-frame navigation, a close, or an idle unload.
 A main-frame load that fails and shows an error page also ends it, when no frame of the tab still shows a marked origin: Electron reports that load only with `did-fail-load`, not `did-navigate`.
 A script can also write Cache Storage that a service worker serves as page code, also to a page that
 the worker claims after it loaded, so the origin stays tainted in that session. Thus, while a scripted
 page is open, no page of its origin in the same session fills. When it ends, a same-origin page of a
-connected popup or opener keeps that mark, each other open page of the origin must navigate before
-its own fill, and OpenBot clears the origin's Cache Storage and service workers. It deletes the service workers when
-no page of the origin loads, after at most 10 seconds, because a deleted worker fails the requests of a page that loads
-(#9981). A fill waits for the Cache Storage purge, and clears both again when no other page of
-the origin is open. A page whose navigation a service worker handled must reload once with `navigate direction=reload`.
+connected popup or opener keeps that mark, and each other open page of the origin must navigate before
+its own fill. OpenBot does not clear the site data at that time, because a site that works offline then
+loses its pages (#11293). Instead, a page of the origin that loads before the next clear gets the mark of
+a scripted page when a service worker of the origin ran since OpenBot started, because the worker can give it
+code of the script. A page that loads before the worker starts gets the mark when it starts.
+A network reload (`navigate direction=reload`, or Reload in the browser panel) ends the mark. When its response
+arrives, OpenBot clears Cache Storage and the service workers of the origin before the page starts, so the
+deletion cannot remove a worker that the new page registers. A reload that gets no response keeps the data.
+While another page of the origin loads, the service workers go later, after at most 10 seconds,
+because a deleted worker fails the requests of a page that loads (#9981). At the commit, OpenBot clears Cache
+Storage again, because the old page could write to it, and holds the responses of the origin until that is
+complete, for at most 5 seconds, so a new worker cannot start before it. When another worker of the origin than the deleted
+ones runs before that all the same, the page gets the mark again and needs one more reload.
+A fill on a page with no mark also clears the site data first, and waits for that. So a site with no
+service worker needs no reload. When a clear fails, the marks come back.
+`openbot-browser-state-v1.json` keeps the origins that are not clear or that an open page has a mark for, for each persistent session (`scriptedSites`, at most 500 per
+session), because Cache Storage stays on disk after a restart. Above the limit, OpenBot clears the site data
+of the oldest origin that is not open. An older release ignores and removes this list.
+A page whose navigation a service worker handled must reload once with `navigate direction=reload`.
 That reload uses `reloadIgnoringCache`, which skips the service worker, also when the page registered it
 again after the purge (#8017). A normal reload, a reload from `evaluate`, or opening the address again
 can go through the worker and refuse the fill again. Cookies, localStorage and
@@ -307,6 +329,9 @@ agent can give to the user. With no key it answers 503, and the desktop keeps th
   session to its token. A tool call with `owner` and `repo` arguments uses that repository's bot
   token. The port and the secret stay in the encrypted record, so a resumed Codex session keeps its
   URL and header.
+  One request can be at most 4 MiB. The proxy reads a larger request to its end, at most 256 MiB, and
+  does not send it. It answers JSON-RPC error `-32000` with the request ID, or 413 when it cannot
+  find the ID. The text gives the limit and tells the agent to split the files.
   The proxy masks secrets in text, metadata and structured data before it splits or stores a reply.
   It limits each tool result to 40,000 bytes of UTF-8 JSON, including the cursor notice.
   `openbot_read_result_page` reads the next part from host memory. It checks the current account
@@ -361,14 +386,14 @@ The page says so. Run `bun run test:github-agent-access` to check the list with 
 
 The shared package validator handles local and marketplace bundles. The existing installer owns per-agent files, hashes, disabled storage, and both provider directories. Local installations skip marketplace downloads and receipt requests. Installation operations are serialized per agent; a library revision updates only the installed copy of the agent that revises it (`revise_skill`), and other agents keep their revision until an explicit install.
 
-A pack is one bundle that holds skills of its own in `skills/<slug>-<name>/SKILL.md`. The installer writes each one as the sibling folder `<slug>-<name>` in both provider directories, so a provider finds it and `$<slug>-<name>` lists it, and keeps them all under the pack's one lock entry: install, update, disable, enable and removal act on every folder together, with one download and one install receipt.
+A pack is one bundle that holds skills of its own in `skills/<slug>-<name>/SKILL.md`. The installer writes each one as the sibling folder `<slug>-<name>` in both provider directories, so a provider finds it and `$<slug>-<name>` lists it, and keeps them all under the pack's one lock entry: install, update, disable, enable and removal act on every folder together, with one download and one install receipt. This rule also applies to a skill that an agent makes from a folder. The results of `create_skill`, `revise_skill` and `install_local_skill` have a `notice` that names the folders that the install record of the agent holds as separate skills; `read_local_skill` names the folders that an install separates.
 
 The backend local skill tools derive the agent from the calling provider session. Main-process IPC validates local library inputs independently of sender validation. The renderer reads local previews through that bridge. The released Team API adapters are unchanged; local creation and revision are not exposed as remote operations.
 
 ## Plugin distribution
 
-A plugin is one developer's bundle: an MCP server, shown as an app, the skills that drive it, and the listing text. The catalog of available plugins is a static file set that the Account Worker serves from `openbot.run` without an account, and the main process keeps a copy in the user-data directory rather than in SQLite, because a remote catalog is a cache and not the source of truth. An install saves the app as a host-global MCP server and installs the pinned skills into the chosen agent. A share link at `openbot.run/plugins/<slug>` opens a public page, and `openbot://plugins/<slug>` opens the listing in the app; neither one installs anything.
+A plugin is one developer's bundle: an MCP server, shown as an app, the skills that drive it, and the listing text. The catalog of available plugins is a static file set that the Account Worker serves from `openbot.run` without an account. An install saves the app as a host-global MCP server and installs the pinned skills into the chosen agent. A share link at `openbot.run/plugins/<slug>` opens a public page, and `openbot://plugins/<slug>` opens the listing in the app; neither one installs anything.
 
-See [plugin distribution and sharing](../plugin-distribution.md) for the catalog shape, the fetch and cache rules, the install and uninstall order, the deep-link parser rules, and the security review. Three parts of that design run today. The Apps tab installs the listing's pinned skills into the chosen agent and saves its app as a host-global MCP server. The links work: `openbot.run/marketplace/apps` (which `openbot.run/plugins` redirects to) and `openbot.run/plugins/<slug>` are pages on the public site, and `openbot://plugins/<slug>` opens that listing in the app, which is one of the link kinds that `src/main/deep-link-router.ts` recognises beside an invitation. Both sides read one catalog, generated from `marketplace/plugin-catalog/`, because a listing that said one thing on the page and another in the app would be two catalogs. The Apps tab also uninstalls a listing.
+See [plugin distribution and sharing](../plugin-distribution.md) for the catalog shape, the install and uninstall order, the deep-link parser rules, and the security review. The Apps tab installs the listing's pinned skills into the chosen agent and saves its app as a host-global MCP server. The links work: `openbot.run/marketplace/apps` (which `openbot.run/plugins` redirects to) and `openbot.run/plugins/<slug>` are pages on the public site, and `openbot://plugins/<slug>` opens that listing in the app, which is one of the link kinds that `src/main/deep-link-router.ts` recognises beside an invitation. Both sides read one catalog, generated from `marketplace/plugin-catalog/`, because a listing that said one thing on the page and another in the app would be two catalogs. The Apps tab also uninstalls a listing.
 
 The Account Worker serves the whole catalog as JSON at `/v1/plugins/catalog` (`apps/auth-api/src/lib/plugin-catalog-response.ts`), with an ETag from the catalog hash. A merge to `main` deploys the Worker, so a catalog change reaches every client without a desktop release, a store build or an OTA update. The desktop renderer reads it through the main process (`skills:plugin-catalog`), the web client and the phone read it directly (`@openbot/team-client/marketplace-catalog`), and each client keeps its generated list as the first and offline list, and keeps each generated entry that the remote list does not have. The host (`src/main/plugin-catalog-service.ts`) loads it at start and every 6 hours, tries again after 30 minutes when a load fails, and loads it on demand when a remote client tests or saves a server that the loaded catalog does not recognise or when an agent suggests an app that it does not list. A loaded catalog stays current for 30 minutes, so an on-demand load asks for it again only after that time. The host keeps its bundled snapshot for entries that the remote list does not have, and uses the result to recognise catalog apps (the `npx` runtime, the agent's app setup steps and analytics slugs). A host announces `plugin-catalog-v1` only after it has loaded the remote catalog once. A client shows a new remote entry with a `stdio` app only on a host with that capability; a new `http` app shows on every host. `decodePluginCatalog` (`packages/contracts/src/plugin-catalog.ts`) drops an entry that it cannot read, such as a sign-in kind that an older client does not know, so a new entry that needs new client code still needs a release. The agent tool that suggests an app names the apps of the loaded catalog and of the bundled snapshot. `bun run test:plugin-catalog` checks the whole path.

@@ -22,6 +22,8 @@ import { GAME_STUDIO_PROMPT } from "../src/renderer/src/features/game-studio/gam
 
 const out = resolve(import.meta.dirname, "../.openbot-build/studio-history-e2e");
 await mkdir(out, { recursive: true });
+const report = join(out, "report.json");
+await rm(report, { force: true });
 const root = await mkdtemp(join(out, "run-"));
 const data = join(root, "profile");
 const home = join(root, "home");
@@ -637,7 +639,21 @@ try {
   assert.equal(count(web), 3);
   assert.equal(await readFile(outside, "utf8"), "Outside");
   checks.push("Permanent deletion clears only that project's history, including during a save");
-  const report = join(out, "report.json");
+
+  const survey = await create("Survey");
+  const answer = { id: "answer-1", at: Date.now(), form: "main", test: false, fields: { Name: "Ada" } };
+  const keepAnswer = () => runCauseEffect(store.studioAppData.addAnswers(survey.id, [answer]));
+  database.connection.exec(
+    "CREATE TEMP TRIGGER refuse_delete BEFORE DELETE ON projection_agents BEGIN SELECT RAISE(ABORT, 'refused'); END",
+  );
+  await assert.rejects(runCauseEffect(store.deleteAgent(survey.id)));
+  database.connection.exec("DROP TRIGGER refuse_delete");
+  await keepAnswer();
+  const kept = await Effect.runPromise(store.studioAppData.request({ agentId: survey.id, kind: "answers", from: 0 }));
+  assert.ok(kept.kind === "answers" && kept.answers.length === 1);
+  await runCauseEffect(store.deleteAgent(survey.id));
+  await assert.rejects(keepAnswer());
+  checks.push("Answers stay on the server when their app is deleted, and a failed deletion keeps the app able to save");
   await writeFile(report, JSON.stringify({ passed: true, checks }, null, 2));
   process.stdout.write(`App Studio history passed. ${report}\n`);
 } finally {

@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { gzipSync } from "node:zlib";
 import { sourceText } from "@openbot/i18n/source";
 import { refusedSessionFailure } from "../src/backend/agent/thread-items";
 import type { AgentClient } from "../src/backend/agent-client";
 import type { AgentCliInfo } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { CustomProviderConfig } from "../src/backend/opencode-config";
+import { OPENCODE_GO_KEY_PLUGIN } from "../src/backend/opencode-go-key-plugin";
+import { OPENCODE_MEDIA_PROVIDER_PLUGIN } from "../src/backend/opencode-media-provider-plugin";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
 import { installFakeAgent, readJsonl, runTurn, startThread, stopClients } from "./provider-fakes/host";
 
@@ -22,7 +25,7 @@ interface LogEntry {
   envKey?: string | null;
   imageTool?: boolean | null;
   videoTool?: boolean | null;
-  plugins?: string[];
+  plugins?: (string | { package: string })[];
   sessionId?: string;
   key?: string | null;
 }
@@ -37,9 +40,11 @@ interface Report {
   refusedV2?: { saved: string; notSaved: string; refused401: string | null; refused403: string | null };
   goRefusals?: Record<string, string | null>;
   providerRefused?: { error: string; keyRefused: string };
+  configKey?: Record<"unsetReference" | "refused" | "word" | "reason" | "bareToken", string | null>;
   inheritedEnvKey?: { envKey: string | null; configKey: string | null };
   ownGoKey?: { error: string; firstMajorError: string; pluginError: string; plugins: string[] };
   endpointPlugins?: string[];
+  mediaProviderPlugins?: Record<string, number>;
   sameGoKey?: { error: string };
   storedImageRefusal?: { error: string; shown: string | null; withoutBody: string; shownWithoutBody: string | null };
   mediaTools?: {
@@ -50,6 +55,8 @@ interface Report {
     textCustomProviderKey: (boolean | null)[];
     compatibleCustomProviderKey: (boolean | null)[];
     envKeyWithoutCatalog: (boolean | null)[];
+    packedCatalogTextKey: (boolean | null)[];
+    packedCatalogMediaKey: (boolean | null)[];
     userConfigKey: (boolean | null)[];
     otherProviderKey: (boolean | null)[];
   };
@@ -87,6 +94,30 @@ function seedOpenCodeCatalog() {
   insert.run("models-dev:v3:catalog", JSON.stringify({ updatedAt: 1, digest: "d1", body: JSON.stringify(body) }));
   insert.run("models-dev:v3:catalog:meta", JSON.stringify({ updatedAt: 1, digest: "d1" }));
   catalog.close();
+}
+
+function seedPackedOpenCodeCatalog() {
+  const providers = [
+    { info: { id: "openai" }, environment: ["OPENAI_API_KEY"], models: [{ id: "image", type: "image" }] },
+    { info: { id: "deepseek" }, environment: ["DEEPSEEK_API_KEY"], models: [{ id: "m", type: "chat" }] },
+  ];
+  const base = gzipSync(JSON.stringify(providers)).toString("base64");
+  const catalog = new DatabaseSync(join(openCodeData, "opencode.db"));
+  const insert = catalog.prepare("INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)");
+  insert.run("models-dev:v10:catalog", JSON.stringify({ updatedAt: 2, digest: "d2", version: 1, base }));
+  insert.run("models-dev:v10:catalog:meta", JSON.stringify({ updatedAt: 2, digest: "d2" }));
+  catalog.close();
+}
+
+function loadedPlugins(entries: readonly LogEntry[], id: string): string[] {
+  const loaded = entries.find((entry) => entry.event === "spawn")?.plugins ?? [];
+  return loaded
+    .map((plugin) => (typeof plugin === "string" ? plugin : plugin.package))
+    .filter((address) => address.endsWith(id));
+}
+
+function goKeyPlugins(entries: readonly LogEntry[]): string[] {
+  return loadedPlugins(entries, OPENCODE_GO_KEY_PLUGIN.id);
 }
 
 function open(cli: AgentCliInfo, providerStateDirectory?: string): AgentClient {
@@ -242,6 +273,20 @@ try {
     [null, null],
     "Before OpenCode stores its catalog, a provider key keeps the image and video tools as before.",
   );
+  seedPackedOpenCodeCatalog();
+  process.env.DEEPSEEK_API_KEY = "text-provider";
+  const packedCatalogTextKey = await mediaToolsOfNewProcess().finally(() => {
+    delete process.env.DEEPSEEK_API_KEY;
+  });
+  assert.deepEqual(packedCatalogTextKey, [false, false], "The packed catalog shows that a text provider has no media.");
+  process.env.OPENAI_API_KEY = "other-provider";
+  const packedCatalogMediaKey = await mediaToolsOfNewProcess().finally(() => {
+    delete process.env.OPENAI_API_KEY;
+  });
+  assert.deepEqual(packedCatalogMediaKey, [null, null], "The packed catalog keeps the tools of a media provider.");
+  const withoutPackedCatalog = new DatabaseSync(join(openCodeData, "opencode.db"));
+  withoutPackedCatalog.exec("DELETE FROM kv");
+  withoutPackedCatalog.close();
   seedOpenCodeCatalog();
 
   const userConfig = join(root, "config", "opencode", "opencode.json");
@@ -390,6 +435,116 @@ try {
   delete process.env.FAKE_GO_ACCESS_REASON;
   report.goRefusals = { ...ownStoredGoKey, missingKey, goAccess };
 
+  const configKeyFolder = join(root, "config", "opencode");
+  const configKeyFile = join(configKeyFolder, "opencode.json");
+  const writeGlobalKey = (apiKey: string) =>
+    writeFile(configKeyFile, JSON.stringify({ provider: { anthropic: { options: { apiKey } } } }));
+  await mkdir(configKeyFolder, { recursive: true });
+  delete process.env.OPENBOT_E2E_UNSET_KEY;
+  await writeGlobalKey("{env:OPENBOT_E2E_UNSET_KEY}");
+  process.env.FAKE_PROVIDER_AUTH = "1";
+  const configKeyClient = open(cli);
+  let unsetReference: string | null;
+  let configRefused: string | null;
+  let configWord: string | null;
+  let configReason: string | null;
+  let configBareToken: string | null;
+  try {
+    unsetReference = (await runTurn(configKeyClient, await startThread(configKeyClient, { cwd: workspace }))).error;
+    assert.equal(
+      unsetReference,
+      sourceText("error.provider.opencodeAuthRequired", { provider: "anthropic" }),
+      "A config key that names an unset variable is no key: the chat keeps the missing sign-in (#32530).",
+    );
+    await writeFile(join(configKeyFolder, "anthropic.key"), "file-config-key\n");
+    await writeGlobalKey("{file:anthropic.key}");
+    configRefused = (await runTurn(configKeyClient, await startThread(configKeyClient, { cwd: workspace }))).error;
+    assert.equal(
+      configRefused,
+      sourceText("error.provider.opencodeProviderRefused", { provider: "anthropic" }),
+      "A provider key in the user's OpenCode config is a key: the chat does not say that the provider has no sign-in (#32530).",
+    );
+    await rm(configKeyFile, { force: true });
+    const projectKey = "project-config-key";
+    process.env.OPENBOT_E2E_PROJECT_KEY = projectKey;
+    await writeFile(
+      join(workspace, "opencode.json"),
+      JSON.stringify({
+        providers: {
+          anthropic: {
+            settings: { apiKey: "{env:OPENBOT_E2E_PROJECT_KEY}", secretAccessKey: "second-secret" },
+            headers: { "x-api-key": "gateway-pass", Authorization: "Bearer gateway-token" },
+          },
+        },
+      }),
+    );
+    const refusedWith = async (status: number, message: string) => {
+      const session = await startThread(configKeyClient, { cwd: workspace });
+      const turns = new DatabaseSync(join(openCodeData, "opencode.db"));
+      try {
+        const error = { type: "provider.auth", message, status, response: { body: "{}" } };
+        turns
+          .prepare("INSERT INTO session_message (id, session_id, type, seq, data) VALUES (?, ?, ?, ?, ?)")
+          .run(`${session}-1`, session, "idle", 1, JSON.stringify({ outcome: "failed", error }));
+      } finally {
+        turns.close();
+      }
+      return (await runTurn(configKeyClient, session)).error;
+    };
+    configWord = await refusedWith(403, "Forbidden");
+    assert.equal(
+      configWord,
+      sourceText("error.provider.opencodeProviderRefused", { provider: "anthropic" }),
+      "One word is no reason: the chat keeps the advice about the network.",
+    );
+    configReason = await refusedWith(
+      401,
+      `Your plan does not include this model.\n\nKey: ${projectKey}, header: gateway-pass, Go key: expired-v2`,
+    );
+    assert.equal(
+      configReason,
+      sourceText("error.provider.opencodeProviderRefusedReason", {
+        provider: "anthropic",
+        detail: "Your plan does not include this model. Key: [redacted], header: [redacted], Go key: [redacted]",
+      }),
+      "A key in the project's OpenCode config is a key, and the chat shows the provider's reason without the config key, its secret header or OpenCode's stored key (#32530).",
+    );
+    const authFile = join(openCodeData, "auth.json");
+    const storedSignIns = await readFile(authFile, "utf8");
+    await writeFile(
+      authFile,
+      JSON.stringify({
+        ...JSON.parse(storedSignIns),
+        "https://corp.example": { type: "wellknown", key: "CORP_TOKEN", token: "corp-sign-in" },
+      }),
+    );
+    configBareToken = await refusedWith(
+      401,
+      "The key gateway-token is not valid. Sign-in: corp-sign-in, secret: second-secret",
+    ).finally(() => writeFile(authFile, storedSignIns));
+    assert.equal(
+      configBareToken,
+      sourceText("error.provider.opencodeProviderRefusedReason", {
+        provider: "anthropic",
+        detail: "The key [redacted] is not valid. Sign-in: [redacted], secret: [redacted]",
+      }),
+      "The token of a Bearer header, an organization sign-in and another secret option are masked.",
+    );
+  } finally {
+    delete process.env.OPENBOT_E2E_PROJECT_KEY;
+    await rm(configKeyFile, { force: true });
+    await rm(join(configKeyFolder, "anthropic.key"), { force: true });
+    await rm(join(workspace, "opencode.json"), { force: true });
+  }
+  report.configKey = {
+    unsetReference,
+    refused: configRefused,
+    word: configWord,
+    reason: configReason,
+    bareToken: configBareToken,
+  };
+  await runCauseEffect(configKeyClient.stop());
+
   const database = new DatabaseSync(join(openCodeData, "opencode.db"));
   database.exec(
     "CREATE TABLE credential (id TEXT PRIMARY KEY, integration_id TEXT, label TEXT NOT NULL, value TEXT NOT NULL, active INTEGER, time_created INTEGER NOT NULL DEFAULT 0)",
@@ -409,7 +564,7 @@ try {
   const keyRefusedSession = await startThread(eighth, { cwd: workspace });
   const refusedTurns = new DatabaseSync(join(openCodeData, "opencode.db"));
   try {
-    const error = { type: "provider.auth", message: "Invalid API key", status: 401, response: { body: "{}" } };
+    const error = { type: "provider.auth", message: "<none>", status: 401, response: { body: "{}" } };
     refusedTurns
       .prepare("INSERT INTO session_message (id, session_id, type, seq, data) VALUES (?, ?, ?, ?, ?)")
       .run(`${keyRefusedSession}-1`, keyRefusedSession, "idle", 1, JSON.stringify({ outcome: "failed", error }));
@@ -420,7 +575,7 @@ try {
   assert.equal(
     keyRefused,
     sourceText("error.provider.opencodeProviderKeyRefused", { provider: "anthropic" }),
-    "A 401 for a provider with a stored key names the refused key, not the network.",
+    "A 401 with no readable reason for a provider with a stored key names the refused key, not the network.",
   );
   report.providerRefused = { error: refused, keyRefused };
   const otherKeySpawn = (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "spawn").at(-1);
@@ -438,6 +593,8 @@ try {
     textCustomProviderKey,
     compatibleCustomProviderKey,
     envKeyWithoutCatalog,
+    packedCatalogTextKey,
+    packedCatalogMediaKey,
     userConfigKey,
     otherProviderKey,
   };
@@ -445,14 +602,12 @@ try {
 
   delete process.env.FAKE_PROVIDER_AUTH;
   storedKey = "fresh";
-  const inheritedKey = process.env.OPENCODE_API_KEY;
   process.env.OPENCODE_API_KEY = "old-env";
   await rm(log, { force: true });
   try {
     await startThread(open(cli), { cwd: workspace });
   } finally {
-    if (inheritedKey === undefined) delete process.env.OPENCODE_API_KEY;
-    else process.env.OPENCODE_API_KEY = inheritedKey;
+    delete process.env.OPENCODE_API_KEY;
   }
   const inheritedSpawn = (await readJsonl<LogEntry>(log)).find((entry) => entry.event === "spawn");
   assert.equal(inheritedSpawn?.envKey, "", "With a saved key, an inherited OPENCODE_API_KEY is cleared (#15988).");
@@ -479,7 +634,7 @@ try {
   await rm(log, { force: true });
   const withPlugin = open(secondMajorCli, join(root, "provider-state"));
   const { error: pluginError } = await runTurn(withPlugin, await startThread(withPlugin, { cwd: workspace }));
-  const plugins = (await readJsonl<LogEntry>(log)).find((entry) => entry.event === "spawn")?.plugins ?? [];
+  const plugins = goKeyPlugins(await readJsonl<LogEntry>(log));
   assert.equal(
     plugins.length,
     1,
@@ -505,9 +660,25 @@ try {
   await rm(log, { force: true });
   await startThread(open(secondMajorCli, join(root, "provider-state")), { cwd: workspace });
   endpoints = [];
-  const endpointPlugins = (await readJsonl<LogEntry>(log)).find((entry) => entry.event === "spawn")?.plugins ?? [];
+  const endpointPlugins = goKeyPlugins(await readJsonl<LogEntry>(log));
   assert.deepEqual(endpointPlugins, [], "A custom provider named opencode-go keeps its own key handling.");
   report.endpointPlugins = endpointPlugins;
+
+  const mediaProviderPlugins: Record<string, number> = {};
+  for (const version of ["2.5.0", "2.5.1"]) {
+    await rm(log, { force: true });
+    const client = open({ ...cli, version }, join(root, "provider-state"));
+    await startThread(client, { cwd: workspace });
+    await runCauseEffect(client.stop());
+    const started = await readJsonl<LogEntry>(log);
+    mediaProviderPlugins[version] = loadedPlugins(started, OPENCODE_MEDIA_PROVIDER_PLUGIN.id).length;
+  }
+  assert.deepEqual(
+    mediaProviderPlugins,
+    { "2.5.0": 1, "2.5.1": 0 },
+    "Only an OpenCode that sends the provider name as text in OpenRouter image jobs gets the plugin for it (#30042).",
+  );
+  report.mediaProviderPlugins = mediaProviderPlugins;
 
   const ninth = open(secondMajorCli);
   const { error: ownGo } = await runTurn(ninth, await startThread(ninth, { cwd: workspace }));

@@ -1,9 +1,12 @@
-import { type FileHandle, open } from "node:fs/promises";
+import type { FileHandle } from "node:fs/promises";
 import { constants } from "node:os";
 import { crc32 } from "node:zlib";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { isMissingFileError } from "../backend/file-errors";
+import { fsPromisesWithoutAsarArchives } from "../backend/fs-without-asar-archives";
+
+const { open } = fsPromisesWithoutAsarArchives;
 
 export type TransferZipEntry = { name: string; describe?: (path: string) => string; executable?: boolean } & (
   | { read: () => Promise<Uint8Array> }
@@ -50,10 +53,11 @@ export class TransferZipWriter {
   readonly #entries: WrittenEntry[] = [];
   #position = 0;
 
-  constructor(handle: FileHandle, maxBytes: number, tooLarge: () => Error, now = new Date()) {
+  constructor(handle: FileHandle, maxBytes: number, tooLarge: () => Error) {
     this.#handle = handle;
     this.#maxBytes = maxBytes;
     this.#tooLarge = tooLarge;
+    const now = new Date();
     const year = Math.min(2107, Math.max(1980, now.getFullYear()));
     this.#time = (now.getHours() << 11) | (now.getMinutes() << 5) | Math.floor(now.getSeconds() / 2);
     this.#date = ((year - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();

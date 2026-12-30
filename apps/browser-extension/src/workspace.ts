@@ -4,6 +4,7 @@ import type {
   AgentRuntimeApproval,
   AgentRuntimeSnapshot,
   AttachmentSummary,
+  BrowserTakeoverRequest,
   RespondToApprovalInput,
 } from "@openbot/contracts/ipc";
 import {
@@ -91,14 +92,21 @@ import {
   teamChannelsApi,
   uploadAttachmentDraft,
 } from "@openbot/team-client/team-api-requests";
+import {
+  createWholeApprovalReads,
+  type WholeApprovalControls,
+  type WholeApprovalReadStates,
+  wholeApprovalKey,
+} from "@openbot/team-client/whole-approval-reads";
 import { createAgentInitialMessage } from "@openbot/ui/features/agents/agent-initial-message";
 import type { FirstAgentDraft } from "@openbot/ui/features/agents/FirstAgentSetup";
 import { currentText } from "@openbot/ui/text";
-import { createStore, flush } from "solid-js";
+import { createSignal, createStore, flush } from "solid-js";
 import { type AgentPicture, createAgentPictures } from "./agent-pictures";
 import { createAgentSettingsApi } from "./agent-settings";
 import { track, withResult } from "./analytics";
 import { createAttachmentMedia, type HostFile } from "./attachment-media";
+import { createChatDrafts } from "./chat-drafts";
 
 export interface OpenChat {
   agentId: string;
@@ -111,9 +119,29 @@ export interface OpenChat {
   activeTurnId: string | null;
   sending: boolean;
   error: string | null;
+  loadError: string | null;
   queue: QueueDelivery[];
   steers: boolean | null;
   queueAction: string | null;
+}
+
+function emptyChat(agentId: string, taskId: string | null, draftThread: boolean, status: OpenChat["status"]): OpenChat {
+  return {
+    agentId,
+    taskId,
+    draftThread,
+    status,
+    messages: [],
+    threadId: null,
+    revision: -1,
+    activeTurnId: null,
+    sending: false,
+    error: null,
+    loadError: null,
+    queue: [],
+    steers: null,
+    queueAction: null,
+  };
 }
 
 export type QueuedMessageAction = "steer" | "sendNow";
@@ -131,6 +159,7 @@ export interface OpenChannel {
   tasks: ChannelTask[];
   sending: boolean;
   error: string | null;
+  loadError: string | null;
 }
 
 interface WorkspaceFolder {
@@ -159,6 +188,7 @@ export interface WorkspaceState {
   chat: OpenChat | null;
   prompts: PendingPrompt[];
   approvals: PendingApproval[];
+  browserSteps: BrowserTakeoverRequest[];
 }
 
 export const decodeAgents = guardedListDecoder(isClientAgentSummary, "agents");
@@ -234,6 +264,7 @@ export function createWorkspace(
   syncLink?: WorkspaceSyncLink,
 ) {
   const media = createAttachmentMedia(download);
+  const drafts = createChatDrafts();
   const [state, setState] = createStore<WorkspaceState>({
     status: "loading",
     error: null,
@@ -251,6 +282,7 @@ export function createWorkspace(
     chat: null,
     prompts: [],
     approvals: [],
+    browserSteps: [],
   });
   const has = (capability: string) => capabilities.includes(capability);
   const sync = syncLink
@@ -392,6 +424,7 @@ export function createWorkspace(
         draft.channel.throughSequence = page.throughSequence;
         draft.channel.tasks = page.tasks;
         draft.channel.status = "ready";
+        draft.channel.loadError = null;
         const row = draft.channels.find((channel) => channel.id === channelId);
         if (row) row.unreadCount = 0;
       });
@@ -409,7 +442,7 @@ export function createWorkspace(
       setState((draft) => {
         if (!draft.channel) return;
         draft.channel.status = "failed";
-        draft.channel.error = error instanceof Error ? error.message : currentText().t("extension.chat.loadFailed");
+        draft.channel.loadError = error instanceof Error ? error.message : currentText().t("extension.chat.loadFailed");
       });
     }
   }
@@ -424,6 +457,7 @@ export function createWorkspace(
         tasks: [],
         sending: false,
         error: null,
+        loadError: null,
       };
     });
     flush();
@@ -454,6 +488,7 @@ export function createWorkspace(
       if (!draft.channel) return;
       draft.channel.sending = true;
       draft.channel.error = null;
+      draft.channel.loadError = null;
       draft.channel.messages.push({
         id: `pending-${operationId}`,
         channelId,
@@ -486,7 +521,7 @@ export function createWorkspace(
       await reloadChannel();
     } catch (error) {
       void track("message_send", { target: "channel", result: "failed" });
-      if (state.channel?.channelId !== channelId) return;
+      if (state.channel?.channelId !== channelId) throw error;
       setState((draft) => {
         if (!draft.channel) return;
         draft.channel.messages = draft.channel.messages.filter((entry) => entry.id !== `pending-${operationId}`);
@@ -532,17 +567,29 @@ export function createWorkspace(
   }
 
   async function load(): Promise<void> {
+    if (state.status === "failed")
+      setState((draft) => {
+        draft.status = "loading";
+        draft.error = null;
+      });
     try {
       await sync?.ready(SYNC_FIRST_READ_MS);
       const [agents, colors, pins] = await Promise.all([
         sync?.agents() ?? request("GET", TEAM_API_ROUTES.agents.all, decodeAgents),
         has(AGENT_COLORS_CAPABILITY)
-          ? request("POST", AGENT_COLORS_ROUTES.read, decodeAgentColorsSnapshot, {}).then((value) => value.agents)
-          : Promise.resolve([]),
+          ? request("POST", AGENT_COLORS_ROUTES.read, decodeAgentColorsSnapshot, {}).then(
+              (value) => value.agents,
+              () => null,
+            )
+          : null,
         has(SIDEBAR_PINS_CAPABILITY)
-          ? (sync?.sidebarPins()?.items ?? runTeamEffect(readSidebarPins(request)).then((value) => value.items))
-          : Promise.resolve([]),
-        readReads(),
+          ? (sync?.sidebarPins()?.items ??
+            runTeamEffect(readSidebarPins(request)).then(
+              (value) => value.items,
+              () => null,
+            ))
+          : null,
+        readReads().catch(() => undefined),
         readLayout().catch(() => undefined),
         readChannels().catch(() => undefined),
         readMemberId().catch(() => undefined),
@@ -553,9 +600,10 @@ export function createWorkspace(
       );
       setState((draft) => {
         draft.agents = agents;
-        draft.colors = Object.fromEntries(colors.map((entry) => [entry.agentId, entry.color]));
-        draft.pins = pins.map((pin) => ({ kind: pin.kind, id: pin.id }));
+        if (colors) draft.colors = Object.fromEntries(colors.map((entry) => [entry.agentId, entry.color]));
+        if (pins) draft.pins = pins.map((pin) => ({ kind: pin.kind, id: pin.id }));
         draft.status = "ready";
+        draft.error = null;
       });
       pictures.load(agents);
     } catch (error) {
@@ -584,6 +632,7 @@ export function createWorkspace(
       chat.revision = snapshot.revision;
       chat.activeTurnId = snapshot.activeTurnId;
       chat.status = "ready";
+      chat.loadError = null;
     });
     for (const delta of deltasDuringRead) applyDelta(delta);
     return true;
@@ -622,7 +671,7 @@ export function createWorkspace(
       setState((draft) => {
         if (!draft.chat) return;
         draft.chat.status = "failed";
-        draft.chat.error = error instanceof Error ? error.message : currentText().t("extension.chat.loadFailed");
+        draft.chat.loadError = error instanceof Error ? error.message : currentText().t("extension.chat.loadFailed");
       });
     } finally {
       chatReads -= 1;
@@ -757,21 +806,7 @@ export function createWorkspace(
     startChat();
     sync?.focus(taskId === null ? agentId : null);
     setState((draft) => {
-      draft.chat = {
-        agentId,
-        taskId,
-        draftThread: false,
-        status: "loading",
-        messages: [],
-        threadId: null,
-        revision: -1,
-        activeTurnId: null,
-        sending: false,
-        error: null,
-        queue: [],
-        steers: null,
-        queueAction: null,
-      };
+      draft.chat = emptyChat(agentId, taskId, false, "loading");
     });
     flush();
     void reloadChat();
@@ -782,21 +817,7 @@ export function createWorkspace(
     startChat();
     sync?.focus(null);
     setState((draft) => {
-      draft.chat = {
-        agentId,
-        taskId: null,
-        draftThread: true,
-        status: "ready",
-        messages: [],
-        threadId: null,
-        revision: -1,
-        activeTurnId: null,
-        sending: false,
-        error: null,
-        queue: [],
-        steers: null,
-        queueAction: null,
-      };
+      draft.chat = emptyChat(agentId, null, true, "ready");
     });
     flush();
   }
@@ -821,6 +842,7 @@ export function createWorkspace(
       if (!draft.chat) return;
       draft.chat.sending = true;
       draft.chat.error = null;
+      draft.chat.loadError = null;
       draft.chat.messages.push({
         id: `pending-${clientMessageId}`,
         author: "user",
@@ -862,7 +884,7 @@ export function createWorkspace(
       if (generation === chatGeneration) await reloadChat();
     } catch (error) {
       void track("message_send", { target, result: "failed" });
-      if (generation !== chatGeneration) return;
+      if (generation !== chatGeneration) throw error;
       setState((draft) => {
         if (!draft.chat) return;
         draft.chat.messages = draft.chat.messages.filter((message) => message.id !== `pending-${clientMessageId}`);
@@ -1030,24 +1052,30 @@ export function createWorkspace(
     return true;
   }
 
-  const wholeApprovalReads = new Set<string>();
-  function readWholeApprovals(): void {
-    if (!has(PENDING_APPROVAL_CAPABILITY)) return;
-    for (const approval of state.approvals.filter(approvalIsCut)) {
-      const key = JSON.stringify([approval.agentId, approval.turnId, approval.requestId]);
-      if (wholeApprovalReads.has(key)) continue;
-      wholeApprovalReads.add(key);
-      void runTeamEffect(
-        readPendingApproval(request, { agentId: approval.agentId, requestId: approval.requestId }),
-      ).then(
-        (whole) =>
-          setState((draft) => {
-            draft.approvals = [...withWholeApproval(draft.approvals, whole)];
-          }),
-        () => wholeApprovalReads.delete(key),
-      );
-    }
-  }
+  const [wholeApprovalStates, setWholeApprovalStates] = createSignal<WholeApprovalReadStates>({});
+  const wholeApprovalReads = createWholeApprovalReads({
+    read: async ({ agentId, requestId }) =>
+      has(PENDING_APPROVAL_CAPABILITY)
+        ? await runTeamEffect(readPendingApproval(request, { agentId, requestId }))
+        : "unsupported",
+    apply: (whole) => {
+      let applied = false;
+      setState((draft) => {
+        const current = draft.approvals;
+        const next = withWholeApproval(current, whole);
+        applied = next !== current;
+        if (applied) draft.approvals = [...next];
+      });
+      return applied;
+    },
+    show: (states) => {
+      setWholeApprovalStates(states);
+    },
+  });
+  const wholeApproval: WholeApprovalControls = {
+    state: (approval) => wholeApprovalStates()[wholeApprovalKey(approval)] ?? "loading",
+    retry: wholeApprovalReads.retry,
+  };
 
   function handleEvent(event: RemoteTeamEvent): void {
     if (sync && !sync.hostEvent(event)) return;
@@ -1074,6 +1102,9 @@ export function createWorkspace(
       case "agents-changed":
         setState((draft) => {
           draft.agents = event.agents;
+          if (draft.status !== "failed") return;
+          draft.status = "ready";
+          draft.error = null;
         });
         pictures.load(event.agents);
         return;
@@ -1155,9 +1186,18 @@ export function createWorkspace(
             keepWholeApprovals(draft.approvals, event.snapshot.pendingApprovals),
             event.snapshot.attentionComplete,
           );
+          draft.browserSteps = reconcilePendingRequests(
+            draft.browserSteps,
+            event.snapshot.pendingBrowserTakeovers,
+            event.snapshot.attentionComplete,
+          );
         });
         flush();
-        readWholeApprovals();
+        wholeApprovalReads.follow(
+          state.approvals
+            .filter(approvalIsCut)
+            .map(({ agentId, turnId, requestId }) => ({ agentId, turnId, requestId })),
+        );
         return;
       case "approval":
         setState((draft) => {
@@ -1174,6 +1214,19 @@ export function createWorkspace(
         });
         return;
       }
+      case "browser-takeover-requested":
+        setState((draft) => {
+          draft.browserSteps = [
+            ...draft.browserSteps.filter((step) => String(step.requestId) !== String(event.request.requestId)),
+            event.request,
+          ];
+        });
+        return;
+      case "browser-takeover-resolved":
+        setState((draft) => {
+          draft.browserSteps = draft.browserSteps.filter((step) => String(step.requestId) !== String(event.requestId));
+        });
+        return;
       case "agent-input-resolved":
         setState((draft) => {
           if (event.kind === "prompt")
@@ -1205,13 +1258,35 @@ export function createWorkspace(
     reloadChannel,
     sendToChannel,
     createChannel,
+    saveChannelFile: async (attachment: AttachmentSummary) => {
+      const channelId = state.channel?.channelId;
+      await media.save(attachment).catch(() =>
+        setState((draft) => {
+          if (draft.channel?.channelId === channelId && draft.channel)
+            draft.channel.error = currentText().t("attachment.error.download");
+        }),
+      );
+    },
     clearChannelError: () =>
       setState((draft) => {
-        if (draft.channel) draft.channel.error = null;
+        if (!draft.channel) return;
+        draft.channel.error = null;
+        draft.channel.loadError = null;
       }),
+    saveChatFile: async (attachment: AttachmentSummary) => {
+      const generation = chatGeneration;
+      await media.save(attachment).catch(() =>
+        setState((draft) => {
+          if (generation === chatGeneration && draft.chat)
+            draft.chat.error = currentText().t("attachment.error.download");
+        }),
+      );
+    },
     clearChatError: () =>
       setState((draft) => {
-        if (draft.chat) draft.chat.error = null;
+        if (!draft.chat) return;
+        draft.chat.error = null;
+        draft.chat.loadError = null;
       }),
     handleEvent,
     connection,
@@ -1222,12 +1297,14 @@ export function createWorkspace(
     sendQueuedNow,
     answerPrompt,
     answerApproval,
+    wholeApproval,
     threadsAvailable: () => has(AGENT_TASKS_CAPABILITY),
     transcribe: has(VOICE_TRANSCRIPTION_CAPABILITY) ? transcribe : null,
     uploadImage,
     discardImage,
     chatTakesImages,
     media,
+    drafts,
     dispose: () => {
       media.dispose();
       pictures.dispose();

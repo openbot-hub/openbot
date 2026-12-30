@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "SKILL.md のフロントマターが有効な YAML ではありません。",
   "error.skill.descriptionLength": "SKILL.md には 1〜{limit} 文字の説明が必要です。",
   "error.skill.nameMismatch": "SKILL.md にはフォルダー名と同じ「name: {slug}」が必要です。",
-  "error.skill.draftExpired": "選択したスキルパッケージの有効期限が切れました。もう一度選択してください。",
   "error.skill.localHasNoVersion": "公開済みのバージョンがないローカルスキルがあります。",
   "error.skill.publishLocalFirst": "このエージェントを公開する前に、ローカルスキルを個別に公開してください。",
   "error.skill.bundleMismatch": "ダウンロードしたスキルが、署名済みのカタログ記録と一致しませんでした。",
@@ -44,6 +43,10 @@ export const messages = {
   "error.skill.lockInvalid": "インストール済みスキルの記録が無効です。変更せずにそのままにしました。",
   "error.skill.recordDamaged": "このスキルのインストール記録が壊れています。スキルを修復するか、削除してください。",
   "error.skill.installPathSymlink": "スキルのインストールパスにシンボリックリンクを含めることはできません。",
+  "error.skill.installPathLinked":
+    "エージェントのフォルダーにある {path} がリンクのため、OpenBot はこのスキルを変更できません。リンクが不要な場合は、リンク先のファイルのコピーに置き換えてから、もう一度お試しください。",
+  "error.skill.agentFolderLinkBroken":
+    "エージェントのフォルダーが、フォルダーを開けないリンクになっているため、OpenBot はこのスキルを変更できません。リンク先のフォルダーを復元してから、もう一度お試しください。",
   "error.skill.duplicateSlug":
     "「{slug}」という名前のスキルが 2 つあります。公開する前にどちらかの名前を変更してください。",
   "error.skill.publishNeedsRepair": "{name} にはローカルの変更があるか、公開前に修復が必要です。",
@@ -56,11 +59,17 @@ export const messages = {
     "このエージェント独自の {slug} スキルは、このスキルの古いリビジョンです。そのファイルをこのリビジョンに置き換えてから、スキルをもう一度追加してください。",
   "error.skill.managedSlug":
     "OpenBot はすべてのエージェントに独自の {slug} スキルを提供します。このスキルには別の名前を付けてください。",
+  "error.skill.managedReadOnly":
+    "組み込みスキル {slug} は読み取り専用です。個人用のルールを追加するには、エージェントの設定で「指示」を開いてください。",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md が 64 KB を超えています。公開する前に短くしてください。",
   "error.skill.localNoRevisions": "ローカルスキルに公開済みのリビジョンがありません。",
   "error.skill.localNotFound": "このローカルスキルは存在しません。ローカルスキルの一覧で ID を確認してください。",
+  "error.skill.localIdNear":
+    "ID {id} のローカルスキルはありません。スキル {name} の ID {nearId} がほぼ同じです。このスキルのことなら、その ID でもう一度お試しください。",
   "error.skill.localRevisionNotFound":
     "このローカルスキルにはリビジョン {revision} がありません。最新のリビジョンは {latest} です。",
+  "error.skill.localRevisionDamaged":
+    "このスキルのリビジョン {revision} は破損しています。スキルのフォルダからもう一度保存してください。保存できない場合は、フォルダをコピーしてからスキルをアンインストールし、コピーから作り直してください。",
   "error.skill.localRevisionAhead":
     "このスキルのリビジョン {revision} はまだありません。最新のリビジョンは {latest} です。expectedRevision を {latest} にしてください。",
   "error.skill.localRevisionChanged":

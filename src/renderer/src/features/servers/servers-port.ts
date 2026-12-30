@@ -8,25 +8,9 @@ export interface ServersPort {
     | "listConversationReads"
     | "listHiddenAgents"
     | "listAgentNotificationLevels"
-    | "listMcpServers"
     | "listModels"
-    | "removeMcpServer"
-    | "saveMcpServer"
-    | "setMcpServerEnabled"
-    | "testMcpServer"
-    | "signInMcpServer"
-    | "mcpSignInPage"
-    | "mcpSignInRelay"
-    | "openMcpSignInRelay"
-    | "completeMcpSignInRelay"
-    | "cancelMcpSignIn"
-    | "signOutMcpServer"
-    | "listMcpSignIns"
-    | "mcpSignInApp"
-    | "saveMcpSignInApp"
-    | "removeMcpSignInApp"
+    | "onScopedEvent"
   >;
-  events: OpenBotDesktopApi["events"];
   auth: Pick<OpenBotDesktopApi["auth"], "onEvent">;
   browser: Pick<OpenBotDesktopApi["browser"], "setVisible">;
   hostAdmin: Pick<
@@ -44,7 +28,6 @@ export interface ServersPort {
     | "getRemoteControlPolicy"
     | "getStatus"
     | "onEvent"
-    | "recheckScreenRecording"
     | "rotateIdentityKey"
     | "startNewIdentity"
     | "setRemoteControlPolicy"
@@ -53,13 +36,17 @@ export interface ServersPort {
     | "stopRemoteControl"
     | "updateIdentity"
   >;
-  notifications: Pick<OpenBotDesktopApi["notifications"], "onOpened" | "onWorkflowOpened">;
+  notifications: Pick<
+    OpenBotDesktopApi["notifications"],
+    "onOpened" | "onWorkflowOpened" | "onAgentPictureRequested" | "answerAgentPicture"
+  >;
   remoteDesktop: Pick<
     OpenBotDesktopApi["remoteDesktop"],
     "checkSetup" | "connect" | "disconnect" | "list" | "openSetup" | "test"
   >;
   servers: Pick<
     OpenBotDesktopApi["servers"],
+    | "accountServerIds"
     | "getPresenceFor"
     | "join"
     | "list"
@@ -100,6 +87,5 @@ export function serverAdminPort(server: Pick<ServerSummary, "id" | "kind">): Ser
 }
 
 export async function activeServerId(): Promise<string> {
-  if (!window.openbot) return "local";
   return (await window.openbot.servers.list()).find((item) => item.active)?.id ?? "local";
 }

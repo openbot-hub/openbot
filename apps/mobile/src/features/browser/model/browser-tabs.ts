@@ -27,6 +27,12 @@ export function mobileHttpSignIns(
   return Object.fromEntries(prompts.map(({ tabId, origin, refused }) => [tabId, { origin, refused }]));
 }
 
+export type MobileAppLinks = Record<string, string>;
+
+export function mobileAppLinks(notices: readonly { tabId: string; id: string }[]): MobileAppLinks {
+  return Object.fromEntries(notices.map(({ tabId, id }) => [tabId, id]));
+}
+
 function mobileBrowserPopupFailure(value: unknown): MobileBrowserPopupFailure | undefined {
   if (!isDynamicRecord(value) || !isString(value.id) || !isString(value.message)) return undefined;
   if (!value.id || !value.message.trim()) return undefined;
@@ -115,21 +121,4 @@ export function urlHost(url: string): string {
   } catch {
     return "";
   }
-}
-
-const SEARCH_URL = "https://www.google.com/search?q=";
-
-export function browserAddressUrl(value: string): string {
-  const hasProtocol = /^https?:\/\//i.test(value);
-  const candidate = hasProtocol ? value : `https://${value}`;
-  try {
-    const url = new URL(candidate);
-    if (
-      !/\s/.test(value) &&
-      (hasProtocol || url.hostname.includes(".") || url.hostname === "localhost" || url.hostname.startsWith("["))
-    ) {
-      return candidate;
-    }
-  } catch {}
-  return `${SEARCH_URL}${encodeURIComponent(value.replace(/^https?:\/\//i, ""))}`;
 }

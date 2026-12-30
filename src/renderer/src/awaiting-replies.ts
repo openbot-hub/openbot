@@ -5,6 +5,8 @@ import {
   type ChannelTask,
   type ConversationMessage,
   isQueuedAgentReply,
+  lastRequestIndexByRecipient,
+  lastRequestIndexByThread,
   type QueueDelivery,
   type QueueSnapshot,
 } from "@openbot/contracts/ipc";
@@ -103,11 +105,15 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
       if (reply) {
         shownReplies.add(reply.id);
         if (!thread || !endedWithoutResult(delivery.status)) {
-          const row = rowFor(delivery.recipientAgentId, "replied", id, reply);
+          const row = rowFor(delivery.recipientAgentId, replyState(reply), id, reply);
           rows.push(thread ? threadRow(row, delivery.recipientAgentId, thread) : row);
           continue;
         }
-      }
+      } else if (
+        delivery.status === "cancelled" &&
+        !input.agents.some((candidate) => candidate.id === delivery.recipientAgentId)
+      )
+        continue;
       if (thread) {
         const stopped = stoppedDelivery(delivery.status);
         const result = endedWithoutResult(delivery.status)
@@ -151,7 +157,7 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
   rows.push(...channelRequestRows(input.queue, null, input.agents));
   for (const reply of replies) {
     if (shownReplies.has(reply.id) || reply.sender.kind !== "agent") continue;
-    rows.push(rowFor(reply.sender.agentId, "replied", reply.id, reply));
+    rows.push(rowFor(reply.sender.agentId, replyState(reply), reply.id, reply));
   }
   return rows;
 }
@@ -163,15 +169,16 @@ function channelRequestRows(
 ): AwaitingReplyItem[] {
   return (queue?.channelRequests ?? []).flatMap((request) => {
     if (request.taskId !== taskId) return [];
-    const workers = request.agentIds.flatMap((id) => agents.find((agent) => agent.id === id)?.name ?? []);
+    const workers = request.agentIds.flatMap((id) => agents.find((agent) => agent.id === id) ?? []);
     return [
       {
         id: request.id,
+        agent: workers[0],
         name: request.channelName,
         state: request.state,
         channelId: request.channelId,
         stoppable: false,
-        ...(workers.length ? { preview: workers.join(", ") } : {}),
+        ...(workers.length ? { preview: workers.map((worker) => worker.name).join(", ") } : {}),
       },
     ];
   });
@@ -287,25 +294,6 @@ function attachWaits(
   }
 }
 
-function lastRequestIndexByRecipient(messages: readonly AgentMessage[]): Map<string, number> {
-  const last = new Map<string, number>();
-  messages.forEach((message, index) => {
-    const exchange = message.exchange;
-    if (exchange?.direction !== "outgoing" || exchange.expectsReply === false || exchange.recipientThread) return;
-    for (const delivery of exchange.deliveries) last.set(delivery.recipientAgentId, index);
-  });
-  return last;
-}
-
-function lastRequestIndexByThread(messages: readonly AgentMessage[]): Map<string, number> {
-  const last = new Map<string, number>();
-  messages.forEach(({ exchange }, index) => {
-    if (exchange?.direction === "outgoing" && exchange.recipientThread)
-      last.set(exchange.recipientThread.taskId, index);
-  });
-  return last;
-}
-
 function endedWithoutResult(status: QueueDelivery["status"]): boolean {
   return status === "failed" || stoppedDelivery(status);
 }
@@ -318,8 +306,13 @@ function deliveryState(status: QueueDelivery["status"]): Exclude<AwaitingReplySt
   if (status === "queued") return "asked";
   if (status === "starting" || status === "running") return "working";
   if (status === "cancelled") return "stopped";
-  if (status === "failed" || status === "interrupted") return "failed";
+  if (status === "failed") return "failed";
+  if (status === "interrupted") return "interrupted";
   return null;
+}
+
+function replyState(reply: QueueDelivery): AwaitingReplyState {
+  return (reply.requestOutcome && deliveryState(reply.requestOutcome)) ?? "replied";
 }
 
 export interface ChannelAwaitingInput {

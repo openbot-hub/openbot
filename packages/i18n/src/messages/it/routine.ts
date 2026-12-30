@@ -26,9 +26,18 @@ export const messages = {
   "routine.summary.weeklySentence": "Il {weekday} alle {time}",
   "routine.summary.monthly": "il giorno {day} di ogni mese alle {time}",
   "routine.summary.monthlySentence": "Il giorno {day} di ogni mese alle {time}",
-  "routine.summary.intervalMinutes": "Una volta ogni {amount} minuti",
-  "routine.summary.intervalHours": "Una volta ogni {amount} ore",
-  "routine.summary.intervalDays": "Una volta ogni {amount} giorni",
+  "routine.summary.intervalMinutes": {
+    one: "Una volta al minuto",
+    other: "Una volta ogni {count} minuti",
+  },
+  "routine.summary.intervalHours": {
+    one: "Una volta all’ora",
+    other: "Una volta ogni {count} ore",
+  },
+  "routine.summary.intervalDays": {
+    one: "Una volta al giorno",
+    other: "Una volta ogni {count} giorni",
+  },
   "routine.summary.advanced": "Programmazione avanzata",
   "routine.summary.cron": "Cron {expression}",
   "routine.draftSummary.once": "Una volta il {date} alle {time}",
@@ -130,6 +139,13 @@ export const messages = {
   "routine.history.nothingNew": "Nessuna novità",
   "routine.history.linkedFailed": "Errore di {name}: {reason}",
   "routine.history.linkedUnfinished": "{name} non ha terminato.",
+  "routine.history.linkedNotStarted": "{name} non è partito",
+  "routine.history.linkedNotStartedMore": {
+    one: "{name} e un altro agente non sono partiti",
+    other: "{name} e altri {count} agenti non sono partiti",
+  },
+  "routine.history.notStarted.noReport": "l’agente precedente ha finito senza un resoconto",
+  "routine.history.notStarted.notFinished": "l’agente precedente non ha finito",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Non è stato possibile caricare le richieste del webhook.",
   "routine.card.running": { one: "{count} routine in esecuzione", other: "{count} routine in esecuzione" },
@@ -170,14 +186,11 @@ export const messages = {
   "routine.card.timeZone": "Fuso di {city}",
   "routine.card.saved": "Salvato",
   "routine.card.saveFailed": "Non è stato possibile salvare la pianificazione.",
-  "routine.card.deleted": "Questa routine è stata cancellata.",
   "routine.card.created": "Routine aggiunta",
   "routine.card.updated": "Routine modificata",
   "routine.card.open": "Vai alla routine {name}",
 
   "routine.card.webhookCreated": "Routine webhook creata",
-  "routine.card.webhookSecretNote": "Per ottenere il segreto di firma, rigeneralo. L'agente non riceve il segreto.",
-  "routine.card.webhookSecretAgentNote": "Per ottenere il segreto di firma, rigeneralo o dallo a {name}.",
   "routine.card.webhookUpdated": "Routine webhook aggiornata",
   "routine.card.webhookChanged": "Modifiche non salvate",
   "routine.card.webhookSaveFailed": "Impossibile salvare gli eventi.",
@@ -230,6 +243,10 @@ export const messages = {
   "routine.calendar.upcoming": "Esecuzioni in arrivo",
   "routine.calendar.upcomingEmpty": "Nessuna esecuzione in arrivo.",
   "routine.calendar.dayEmpty": "Nessuna esecuzione per questo giorno.",
+  "routine.calendar.dayOnlyRepeating": "In questo giorno vengono eseguite solo routine ripetute.",
+  "routine.calendar.repeating": "Ripetute",
+  "routine.calendar.failedToday": { one: "{count} non riuscita oggi", other: "{count} non riuscite oggi" },
+  "routine.calendar.less": "Mostra meno",
   "routine.calendar.emptyLead": "Impostalo una volta.",
   "routine.calendar.emptyTitle": "Al risveglio, è già {done}.",
   "routine.calendar.emptyDone": "fatto",
@@ -274,6 +291,7 @@ export const messages = {
   "routine.settings.create": "Crea una routine",
   "routine.settings.loading": "Caricamento routine in corso…",
   "routine.settings.empty": "Non ci sono ancora routine.",
+  "routine.settings.webhooksForAdmins": "Solo il proprietario del server o un amministratore vede le routine webhook.",
   "routine.settings.paused": "Sospesa",
 
   "routine.settings.pausedByRun": "Messa in pausa dalla sua esecuzione delle {time}",
@@ -314,6 +332,8 @@ export const messages = {
 
   "routine.webhook.hostRemoved":
     "Questo OpenBot è stato rimosso dal tuo account, quindi questo endpoint non funziona più. Ricollegalo per ottenere un nuovo endpoint e dallo al mittente.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot non riesce a leggere il segreto di firma di questa routine, quindi rifiuta ogni richiesta. Crea un nuovo segreto e dallo al mittente.",
   "routine.webhook.connectAgain": "Ricollega",
   "routine.webhook.connectAgainFailed": "Impossibile ricollegare questo OpenBot. Riprova.",
   "routine.webhook.events": "Eventi",
@@ -335,14 +355,17 @@ export const messages = {
   "routine.webhook.addFilter": "Aggiungi un filtro",
   "routine.webhook.removeFilter": "Togli il filtro",
   "routine.webhook.secretTitle": "Segreto per la firma",
-  "routine.webhook.secretWarning": "Copia questo segreto ora. Non verrà mostrato di nuovo.",
-  "routine.webhook.secretHidden": "Non visibile",
+  "routine.webhook.newSecret": "Nuovo segreto",
+  "routine.webhook.moreSecretActions": "Altri modi per impostare il segreto",
+  "routine.webhook.secretOnce": "Mostrato una sola volta",
+  "routine.webhook.secretKeyRule":
+    "Usa tutto il testo, con whsec_, come chiave HMAC. Le librerie Standard Webhooks lo decodificano per te.",
+  "routine.webhook.senderCannotSign": "Il mittente non può firmare?",
   "routine.webhook.copySecret": "Copia il segreto",
   "routine.webhook.secretUrl": "URL con segreto",
   "routine.webhook.copySecretUrl": "Copia l’URL con segreto",
   "routine.webhook.secretUrlHint":
     "Dai questo URL a un mittente che non può creare la firma di OpenBot, come Tally o Gumroad. Accetta qualsiasi corpo JSON o un corpo di modulo.",
-  "routine.webhook.regenerateSecret": "Crea un nuovo segreto di firma",
   "routine.webhook.regenerateTitle": "Vuoi creare un nuovo segreto di firma?",
   "routine.webhook.regenerateDescription":
     "Il segreto attuale smette di funzionare subito. Le richieste firmate con esso vengono rifiutate finché il mittente non usa il nuovo segreto.",
@@ -355,6 +378,17 @@ export const messages = {
   "routine.webhook.senderSecretLabel": "Segreto del mittente",
   "routine.webhook.senderSecretConfirm": "Usa segreto",
   "routine.webhook.senderSecretFailed": "Impossibile salvare il segreto del mittente.",
+  "routine.webhook.verifyNotion": "Verifica webhook di Notion",
+  "routine.webhook.notionTitle": "Verifica un webhook di Notion",
+  "routine.webhook.notionWaiting":
+    "Crea la sottoscrizione webhook in Notion con l’endpoint di questa routine. OpenBot attende qui il token di verifica di Notion.",
+  "routine.webhook.notionReady":
+    "Incolla questo token in Notion per completare la verifica. OpenBot lo ha salvato come segreto di firma.",
+  "routine.webhook.notionToken": "Token di verifica",
+  "routine.webhook.notionCopyToken": "Copia token di verifica",
+  "routine.webhook.notionFailed": "Impossibile avviare la verifica del webhook di Notion.",
+  "routine.webhook.notionExpired": "Verifica scaduta. Riavvia per attendere Notion.",
+  "routine.webhook.notionRetry": "Riprova",
   "routine.webhook.giveSecret": "Dai il segreto di firma a {name}",
   "routine.webhook.giveSecretTitle": "Dare un nuovo segreto di firma a {name}?",
   "routine.webhook.giveSecretDescription":
@@ -374,6 +408,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Attendi ed esegui dopo il ripristino",
   "routine.settings.limitPolicy.skip": "Ignora questa esecuzione",
   "routine.settings.missedPolicy": "Se OpenBot era chiuso all’ora prevista",
+  "routine.settings.missedPolicyBusy": "Se OpenBot era chiuso o occupato all’ora prevista",
   "routine.settings.missedPolicy.skip": "Ignora questa esecuzione",
   "routine.settings.missedPolicy.runOnce": "Esegui una volta all’apertura di OpenBot",
 

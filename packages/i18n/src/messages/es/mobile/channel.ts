@@ -36,9 +36,11 @@ export const messages = {
   "mobile.channel.task.task": "Tarea",
   "mobile.channel.task.failed": "Fallida",
   "mobile.channel.task.paused": "En pausa",
-  "mobile.channel.task.resume": "Reanudar",
+  "mobile.channel.task.resume": "Continuar",
   "mobile.channel.task.reassign": "Reasignar",
   "mobile.channel.task.cancel": "Cancelar tarea",
+  "mobile.channel.task.confirmRequest":
+    "Esto cancela toda la solicitud, no solo esta tarea. Los agentes que aún trabajan en ella se detienen y no podrás continuarla. Para conservar el resto del trabajo, continúa o reasigna esta tarea.",
   "mobile.channel.task.assignmentLoop":
     "{names} se pasaron esta tarea demasiadas veces. Se detuvo para evitar un bucle.",
   "mobile.channel.task.assignmentLoopMembers":
@@ -67,9 +69,11 @@ export const messages = {
   "mobile.channel.chat.waitBrowser": "En espera: {holder} usa el navegador antes que {name}",
   "mobile.channel.chat.waitLimit": "En espera: {name} alcanzó su límite de uso",
   "mobile.channel.chat.waitLimitReset": "En espera: {name} alcanzó su límite de uso hasta {reset}",
+  "mobile.channel.chat.serviceSilent":
+    "{name} espera a {service}, que no ha enviado nada en varios minutos. Espera o detén el trabajo.",
   "mobile.channel.chat.waitWork": "En espera: {name} empieza cuando termine su trabajo actual",
   "mobile.channel.chat.waitStart": "En espera: {name} todavía no ha empezado",
-  "mobile.channel.chat.waitRestart": "En espera: {name} empieza cuando se reinicie",
+  "mobile.channel.chat.waitRestart": "En espera: {name} se reinicia cuando terminen las tareas en curso",
   "mobile.channel.chat.waitServerBusy": "En espera: {name} empieza cuando este equipo pueda ejecutar otro hilo",
   "mobile.channel.chat.waitOneTurn": "En espera: el proveedor de {name} ejecuta un turno a la vez",
   "mobile.channel.chat.waitHere": "En espera: {name} termina primero otra tarea",
@@ -79,9 +83,10 @@ export const messages = {
   "mobile.channel.chat.waitReasonFull": "Empieza cuando termine una tarea en curso",
   "mobile.channel.chat.waitReasonFolder": "{holder} usa primero la carpeta {folder}",
   "mobile.channel.chat.waitReasonBrowser": "{holder} usa primero el navegador",
+  "mobile.channel.chat.serviceSilentReason": "{service} no ha enviado nada en varios minutos",
   "mobile.channel.chat.waitReasonWork": "Empieza cuando termine su trabajo actual",
   "mobile.channel.chat.waitReasonStart": "Todavía no ha empezado",
-  "mobile.channel.chat.waitReasonRestart": "Empieza cuando se reinicie",
+  "mobile.channel.chat.waitReasonRestart": "Se reinicia cuando terminen las tareas en curso",
   "mobile.channel.chat.waitReasonServerBusy": "Empieza cuando este equipo pueda ejecutar otro hilo",
   "mobile.channel.chat.waitReasonOneTurn": "Su proveedor ejecuta un turno a la vez",
   "mobile.channel.chat.waitReasonLimit": "Alcanzó su límite de uso",
@@ -154,7 +159,7 @@ export const messages = {
     "Los mensajes se eliminan y los miembros los olvidan. La configuración del canal se mantiene.",
   "mobile.channel.deleteHistory.confirmTitle": "¿Eliminar el historial de {name}?",
   "mobile.channel.deleteHistory.confirmBody":
-    "Todos los mensajes y archivos de este canal se eliminan de OpenBot y los miembros los olvidan. No se puede deshacer. Los miembros, las instrucciones, las memorias, las rutinas y las tareas no cambian.",
+    "Todos los mensajes y archivos de este canal se eliminan de OpenBot y los miembros los olvidan. No se puede deshacer. Los miembros, las instrucciones, las memorias, las rutinas y las tareas no cambian. OpenBot también elimina el historial que guarda el proveedor CLI. Una parte puede quedar: Codex solo archiva sus chats, algunos proveedores no pueden eliminar el suyo y un servidor con una versión anterior lo conserva.",
   "mobile.channel.deleteHistory.confirm": "Eliminar historial",
   "mobile.channel.deleteHistory.failed": "No se pudo eliminar el historial",
   "mobile.channel.deleteHistory.failedBody": "El host no pudo eliminar el historial.",

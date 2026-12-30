@@ -7,6 +7,8 @@ export const messages = {
     "メッセージを音声入力するには、設定で OpenBot にマイクと音声認識の使用を許可してください。",
   "mobile.chat.dictation.stopped": "音声入力が停止しました",
   "mobile.chat.dictation.tryAgain": "もう一度お試しください。",
+  "mobile.chat.dictation.microphoneUnavailable":
+    "マイクを開始できませんでした。通話または別のアプリがマイクを使用している可能性があります。終了してから、もう一度お試しください。",
   "mobile.chat.dictation.unavailable": "音声入力は利用できません",
   "mobile.chat.dictation.languageUnsupported": "音声認識はお使いの言語に対応していません。",
   "mobile.chat.dictation.serviceUnavailable": "このデバイスでは音声認識がオフか、利用できません。",
@@ -73,6 +75,7 @@ export const messages = {
   "mobile.chat.subagents.ran": { other: "サブエージェント {count} 件を実行済み" },
   "mobile.chat.subagents.progress": "{finished} / {total}",
   "mobile.chat.subagents.done": { other: "{count} 件完了" },
+  "mobile.chat.subagents.stopped": { other: "{count} 件停止" },
   "mobile.chat.subagents.failed": { other: "{count} 件失敗" },
   "mobile.chat.subagents.state.running": "作業中",
   "mobile.chat.subagents.state.completed": "完了",
@@ -162,6 +165,7 @@ export const messages = {
   "mobile.chat.question.replyInChatActive": "メッセージ欄に回答を入力して送信してください。",
   "mobile.chat.question.replyInChatHint": "メッセージ欄に自分の回答を書けます。",
   "mobile.chat.question.secretBelow": "下の非公開フィールドに入力してください。",
+  "mobile.chat.question.apiKeyBelow": "画面下部の非公開フィールドにキーを入力してください。",
   "mobile.chat.question.skip": "スキップ",
   "mobile.chat.question.privatePlaceholder": "非公開の回答を入力",
   "mobile.chat.question.answerPlaceholder": "回答を入力",
@@ -229,6 +233,8 @@ export const messages = {
   "mobile.chat.attachment.nameTooLong": "名前が短いファイルを選択してください。",
   "mobile.chat.attachment.damaged": "添付ファイルが破損しています。もう一度選択してください。",
   "mobile.chat.attachment.tooLarge": "{name} は {limit} を超えています。",
+  "mobile.chat.attachment.totalTooLarge":
+    "このスマートフォンでは、1 件のメッセージのファイルは合計 {limit} までです。残りは新しいメッセージで送信してください。",
   "mobile.chat.attachment.cameraPermission": "写真を撮るには、設定でカメラへのアクセスを許可してください。",
   "mobile.chat.attachment.cameraUnavailable": "このデバイスにはカメラがありません。",
   "mobile.chat.attachment.photoNotLoaded":
@@ -251,6 +257,7 @@ export const messages = {
   "mobile.chat.composer.cancelReply": "返信をキャンセル",
   "mobile.chat.composer.messageAgent": "{name} へのメッセージ",
   "mobile.chat.composer.pasteFailed": "貼り付けたテキストを添付できませんでした",
+  "mobile.chat.composer.suggestionCount": { other: "{count} 件の候補" },
   "mobile.chat.composer.suggestionUse": "スペースで使用",
   "mobile.chat.composer.suggestionHint": "提案メッセージ: {text}。スペースを入力すると使用できます。",
   "mobile.chat.voice.listening": "聞き取り中…",
@@ -462,6 +469,7 @@ export const messages = {
   "mobile.chat.imageGallery.shareFailed": "画像を共有できませんでした",
   "mobile.chat.imageGallery.shareNeedsUpdate": "複数の画像を共有するには、アプリを最新版に更新してください。",
   "mobile.chat.fileGallery.count": { other: "{count}件のファイル" },
+  "mobile.chat.fileGallery.position": "{total} 件中 {current} 件目",
   "mobile.chat.fileGallery.options": "ファイルのオプション",
   "mobile.chat.fileGallery.downloadAll": "すべてダウンロード",
   "mobile.chat.fileGallery.download": "{name}をダウンロード",
@@ -551,7 +559,6 @@ export const messages = {
   "mobile.chat.exchange.openChat": "{name} とのチャットを開く",
   "mobile.chat.upload.cancelling": "キャンセル中…",
   "mobile.chat.upload.cancel": "アップロードをキャンセル · {completed} / {total}",
-  "mobile.chat.upload.cancelled": "添付ファイルのアップロードをキャンセルしました。",
   "mobile.chat.upload.uploaded": "アップロード済み",
   "mobile.chat.upload.uploadingLabel": "アップロード中",
   "mobile.chat.outbox.sendsWhenOnline": "サーバーがオンラインになると送信されます",
@@ -559,7 +566,14 @@ export const messages = {
   "mobile.chat.outbox.waitingForFailed": "送信されなかったメッセージを待っています",
   "mobile.chat.outbox.retryHeld": "送信されなかったメッセージを再試行",
   "mobile.chat.outbox.failed": "未送信",
+  "mobile.chat.outbox.expired": "このメッセージは24時間以上待っていました。今すぐ送信しますか？",
+  "mobile.chat.outbox.sendNow": "今すぐ送信",
   "mobile.chat.outbox.cancelSend": "送信しない",
+  "mobile.chat.outbox.cancelTitle": "このメッセージを送信しませんか？",
+  "mobile.chat.outbox.cancelBody":
+    "メッセージとそのファイルをこのスマートフォンから削除します。その後、待機中のメッセージを送信できます。",
+  "mobile.chat.outbox.cancelUnconfirmedBody":
+    "このメッセージはすでにサーバーに届いている可能性があります。このスマートフォンからのみ削除します。その後、待機中のメッセージを送信できます。",
   "mobile.chat.outbox.menuHint": "このメッセージのオプションを表示します。",
   "mobile.chat.outbox.unconfirmed":
     "未確認です。チャットを確認してから、メッセージを長押しして編集またはキャンセルしてください。",
@@ -574,6 +588,7 @@ export const messages = {
   "mobile.chat.reply.to": "返信先: {text}",
   "mobile.chat.reply.attachment": "添付ファイル",
   "mobile.chat.reply.unavailable": "メッセージを利用できません",
+  "mobile.chat.reply.showOriginal": "元のメッセージを表示",
   "mobile.chat.reply.stillWorking": "まだ作業中です",
   "mobile.chat.question.inputRequired": "入力が必要です。{question}",
   "mobile.chat.activity.waitingForAnswer": "回答を待っています",
@@ -626,6 +641,12 @@ export const messages = {
   "mobile.chat.providerSilent": {
     other: "{provider} からの更新が {count} 分間ありません。",
   },
+  "mobile.chat.noAnswerTitle": "まだ応答がありません",
+  "mobile.chat.noAnswerRetry":
+    "{provider} から数分間何も届いていません。再試行すると、このターンを停止してメッセージをもう一度送信します。",
+  "mobile.chat.noAnswerWorked":
+    "{provider} から数分間何も届いていません。エージェントがすでに一部の作業を行った可能性があるため、再試行できません。待つか、停止してください。",
+  "mobile.chat.noAnswerStop": "停止",
   "mobile.chat.thinking.titleLive": "思考中",
   "mobile.chat.thinking.titleDone": "{duration}思考",
   "mobile.chat.thinking.summary": "{duration}思考 · {steps}",
@@ -633,6 +654,7 @@ export const messages = {
   "mobile.chat.thinking.seconds": "{seconds}秒",
   "mobile.chat.thinking.minutes": "{minutes}分{seconds}秒",
   "mobile.chat.thinking.statusLive": "ライブ · {steps} · {duration}",
+  "mobile.chat.thinking.statusLiveNoSteps": "ライブ · {duration}",
   "mobile.chat.thinking.openHint": "このターンの各思考を表示します",
   "mobile.chat.thinking.empty": "このターンに表示できる思考はありません。",
   "mobile.chat.thinking.notStarted": "返信はまだ始まっていません。",
@@ -673,6 +695,10 @@ export const messages = {
   "mobile.chat.queue.repliesEnded": "依頼が終了しました",
   "mobile.chat.queue.providerRestart": "{provider} の再起動を待っています",
   "mobile.chat.queue.signIn": "{provider} へのサインインを待っています",
+  "mobile.chat.queue.serverBusy": "ホストの空きメモリを待っています",
+  "mobile.chat.queue.turnLimit": "ホストの空きスレッドを待っています",
+  "mobile.chat.queue.agentBusy": "このエージェントの他の作業を待っています",
+  "mobile.chat.queue.oneTurn": "エージェントの他のターンを待っています",
   "mobile.chat.queue.usageLimit": "使用量の上限に達しました",
   "mobile.chat.queue.usageLimitResets": "使用量の上限に達しました · {time} にリセット",
   "mobile.chat.providerSignIn.title": "{provider} にサインインしていません",
@@ -681,6 +707,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "作業中",
   "mobile.chat.queue.replyState.replied": "返信済み",
   "mobile.chat.queue.replyState.failed": "失敗",
+  "mobile.chat.queue.replyState.interrupted": "中断",
   "mobile.chat.queue.repliesReadNext": "次に {name} が返信を読みます。",
   "mobile.chat.queue.repliesWaitForAll": "すべてのチームメイトが終わると、{name} が返信を読みます。",
   "mobile.chat.queue.repliesHide": "この一覧を非表示",
@@ -790,12 +817,17 @@ export const messages = {
   "mobile.chat.healthRequest.share": "今回だけ共有",
   "mobile.chat.healthRequest.save": "今回だけ保存",
   "mobile.chat.healthRequest.alwaysAllow": "常に許可",
+  "mobile.chat.healthRequest.alwaysAllowRoutine": "このルーティンを常に許可",
   "mobile.chat.healthRequest.decline": "共有しない",
   "mobile.chat.healthRequest.declineSave": "保存しない",
   "mobile.chat.healthRequest.alwaysAllowedRead":
     "アプリの使用中は、このエージェントが確認なしでヘルスケアのデータを読み取ります。",
   "mobile.chat.healthRequest.alwaysAllowedWrite":
     "アプリの使用中は、このエージェントが確認なしでヘルスケアに保存します。",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineRead":
+    "このチャットを開いている間は、このルーティンが確認なしでヘルスケアのデータを読み取ります。",
+  "mobile.chat.healthRequest.alwaysAllowedRoutineWrite":
+    "このチャットを開いている間は、このルーティンが確認なしでヘルスケアに保存します。",
   "mobile.chat.healthRequest.askEveryTime": "毎回確認する",
   "mobile.chat.healthRequest.reading": "ヘルスケアを読み取っています…",
   "mobile.chat.healthRequest.loading": "ヘルスケアのリクエストを読み込んでいます…",

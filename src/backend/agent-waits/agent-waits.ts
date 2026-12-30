@@ -3,7 +3,8 @@ import type { AgentEvent, AgentWait, AgentWaitsSnapshot, RoutineRun } from "@ope
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { z } from "zod";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
+import { isNearUuid } from "../agent/near-id";
+import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
 import type { RunWaits } from "../agent-routine-store";
 import type { MailboxStore } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
@@ -14,13 +15,15 @@ export const CLOSE_WAIT_TOOL = "close_wait";
 export const LIST_WAITS_TOOL = "list_waits";
 
 const NEAR_LIMIT_MARGIN = 3;
+const ANSWER_DUE_NOTE =
+  "You closed a wait after you asked to end this turn without a message. Its request needs an answer: write the full result for the user now.";
 
 const waitOwnerSchema = z
   .string()
   .trim()
   .min(1)
   .max(INPUT_LIMITS.identifier)
-  .describe("Stable id from list_agents. Omit it for your own waits.");
+  .describe("Id from list_agents. Omit for your own.");
 
 export const awaitEventToolSchema = z.strictObject({
   note: z.string().trim().min(1).max(INPUT_LIMITS.agentWaitNote),
@@ -40,6 +43,7 @@ export interface AgentWaitsHooks {
   hasRoutine(agentId: string): boolean;
   requireKnownAgent(agentId: string): void;
   isSideThread(agentId: string, taskId: string): boolean;
+  wokenWaitClosed(agentId: string, turnId: string, wakeDeliveryId: string): "answer-due" | null;
 }
 
 export interface AgentWaitsOptions {
@@ -112,10 +116,23 @@ export class AgentWaits {
     this.#changed(agentId);
   }
 
-  sideThreadOfWait(agentId: string, waitId: string): string | null {
+  isOpen(agentId: string, waitId: string): boolean {
+    return this.#store.get(agentId, waitId) !== null;
+  }
+
+  nearWait(agentId: string, waitId: string): AgentWait | null {
+    const [near, ...others] = this.#store.list(agentId).filter((wait) => isNearUuid(waitId, wait.id));
+    return near && others.length === 0 ? near : null;
+  }
+
+  wakeOf(agentId: string, waitId: string): string | null {
+    return this.#store.get(agentId, waitId)?.wakeDeliveryId ?? null;
+  }
+
+  chatOfWait(agentId: string, waitId: string): string | null | undefined {
     const wait = this.#store.get(agentId, waitId);
-    if (!wait || (wait.wakeDeliveryId && this.#isPending(wait.wakeDeliveryId))) return null;
-    return this.#sideThreadOf(wait);
+    if (!wait || (wait.wakeDeliveryId && this.#isPending(wait.wakeDeliveryId))) return undefined;
+    return this.#requestChatOf(wait);
   }
 
   wakeForRun(
@@ -228,18 +245,7 @@ export class AgentWaits {
       });
     } catch (error) {
       if (!(error instanceof AgentWaitLimitError)) throw error;
-      return {
-        success: false,
-        contentItems: [
-          {
-            type: "inputText",
-            text: JSON.stringify({
-              error: error.message,
-              waits: this.#store.list(caller.agentId).map(waitSummary),
-            }),
-          },
-        ],
-      };
+      return this.#refusalWithWaits(error.message, caller.agentId);
     }
     this.#changed(caller.agentId);
     const openWaits = this.#store.count(caller.agentId);
@@ -262,10 +268,32 @@ export class AgentWaits {
     const parsed = closeWaitToolSchema.safeParse(params.arguments);
     if (!parsed.success) return openBotToolFailure(z.prettifyError(parsed.error));
     const agentId = this.#waitOwner(parsed.data.agentId, caller);
-    if (!this.#store.delete(agentId, parsed.data.waitId))
-      return openBotToolFailure(sourceText("error.backend.agentWaitGone"));
+    const wakeDeliveryId = this.#store.get(agentId, parsed.data.waitId)?.wakeDeliveryId ?? null;
+    if (!this.#store.delete(agentId, parsed.data.waitId)) return this.#closeRefusal(agentId, parsed.data.waitId);
     this.#changed(agentId);
-    return openBotToolResult({ closed: parsed.data.waitId });
+    const answerDue =
+      wakeDeliveryId !== null &&
+      this.#hooks.wokenWaitClosed(caller.agentId, params.turnId, wakeDeliveryId) === "answer-due";
+    return openBotToolResult({
+      closed: parsed.data.waitId,
+      ...(answerDue ? { status: "shown", note: ANSWER_DUE_NOTE } : {}),
+    });
+  }
+
+  #closeRefusal(agentId: string, waitId: string): OpenBotToolResponse {
+    const holder = this.#store.agentOf(waitId);
+    return holder === null
+      ? this.#refusalWithWaits(sourceText("error.backend.agentWaitUnknown"), agentId)
+      : openBotToolFailure(sourceText("error.backend.agentWaitOtherAgent", { agentId: holder }));
+  }
+
+  #refusalWithWaits(error: string, agentId: string): OpenBotToolResponse {
+    return {
+      success: false,
+      contentItems: [
+        { type: "inputText", text: JSON.stringify({ error, waits: this.#store.list(agentId).map(waitSummary) }) },
+      ],
+    };
   }
 
   #listWaits(params: DynamicToolCallParams, caller: AgentWaitCaller): OpenBotToolResponse {
@@ -300,11 +328,6 @@ export class AgentWaits {
     const request = this.#mailbox.getDelivery(wait.requestMessageId)?.delivery;
     if (request?.sender.kind !== "agent" || request.sender.agentId === wait.agentId) return [];
     return this.#mailbox.userRequestsOfReply(wait.agentId, request.messageId).map((context) => context.delivery.id);
-  }
-
-  #sideThreadOf(wait: AgentWait): string | null {
-    const taskId = this.#mailbox.taskIdForDelivery(wait.requestMessageId);
-    return taskId !== null && this.#hooks.isSideThread(wait.agentId, taskId) ? taskId : null;
   }
 
   #wakesText(wait: AgentWait): string {
@@ -351,6 +374,15 @@ function waitSummary(wait: AgentWait) {
     routineId: wait.routineId,
     wokenAt: wait.wokenAt,
   };
+}
+
+export function nearWaitNote(givenId: string, wait: AgentWait): string {
+  return [
+    "--- OpenBot note about the wait of this event ---",
+    `The script named the wait ${givenId}, which is not open. Only one of your open waits has almost the same ID: ${wait.id}. OpenBot uses that wait.`,
+    `First compare this event with the note and the request of that wait. This check comes before each other instruction about the wait. When the event does not belong to it, do not continue its request, and leave the wait open. Do not write about this note, the IDs or the wait to the user.`,
+    "--- end of note ---",
+  ].join("\n");
 }
 
 export function wokenWaitsPromptText(waits: readonly AgentWait[]): string | null {

@@ -1,4 +1,6 @@
+import type { McpServerConfig, McpSignInState, McpTestResult } from "@openbot/contracts/ipc";
 import { isKnownAppsOnlyMcpUrl } from "@openbot/contracts/known-apps-only-mcp";
+import type { McpSignInLinkSource } from "@openbot/ui/features/settings/McpSignInDialog";
 import type { McpSignInPageSource, McpSignInRelaySource } from "@openbot/ui/features/settings/McpSignInPage";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createStore } from "solid-js";
@@ -8,9 +10,6 @@ import {
   isMcpRegistrationRefused,
   isMcpSignInCancelled,
   isMcpSignInOnHost,
-  type McpServerConfig,
-  type McpSignInState,
-  type McpTestResult,
   type McpTestState,
   mcpConfigChanged,
   mcpFailureKind,
@@ -36,7 +35,7 @@ export interface McpServerSignIn {
   start: (config: McpServerConfig) => Promise<McpTestResult>;
   cancel: (url: string) => Promise<void>;
   signOut: (id: string) => Promise<void>;
-  copyLink?: (() => Promise<void>) | undefined;
+  link?: McpSignInLinkSource | undefined;
   pasteAddress?: ((address: string) => Promise<void>) | undefined;
   relay?: McpServerRelay | undefined;
   hostTab?: McpServerHostTab | undefined;
@@ -165,7 +164,11 @@ export function useMcpRuns(tools: () => McpServerTools) {
         ...(isMcpKeyOnly(result.error) ? { keyOnly: true as const } : {}),
       };
     }
-    return { status: "passed", toolCount: result.toolCount };
+    return {
+      status: "passed",
+      toolCount: result.toolCount,
+      ...(result.providerNote ? { note: sourceText(result.providerNote) } : {}),
+    };
   }
 
   function thrown(error: unknown, config: McpServerConfig): SettledTest {

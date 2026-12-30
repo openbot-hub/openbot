@@ -117,7 +117,7 @@ function writeMessages(
 
 function runCreate(
   database: SearchOptions["database"],
-  workerPath: string | null,
+  workerPath: string,
   options: Omit<SearchOptions, "database" | "workerPath"> = {},
 ) {
   return Effect.runPromise(createConversationSearch({ database, workerPath, ...options }));
@@ -366,14 +366,65 @@ try {
         createdAt: new Date().toISOString(),
         status: "completed",
       },
+      {
+        id: "letters-1",
+        author: "user",
+        text: "Łukasz pisze o ŻÓŁWIU",
+        createdAt: new Date().toISOString(),
+        status: "completed",
+      },
+      ...Object.entries({
+        "apostrophe-straight": "The build doesn't fail, it's 'rock'n'roll' and I'm done",
+        "apostrophe-curly": "The build doesn’t fail, it’s ‘rock’n’roll’ and I’m done",
+      }).map(
+        ([id, text]): ConversationMessage => ({
+          id,
+          author: "assistant",
+          text,
+          createdAt: continuation.createdAt,
+          status: "completed",
+        }),
+      ),
     ],
     eventType: "thread.history-imported",
   });
   const fresh = await run(worker, { query: "zephyrine", limit: 5 });
   assert.equal(fresh.total, 1, "The worker does not see a committed write.");
   check("the worker sees a write committed after it started");
+  for (const query of ["Łukasz", "łukasz", "żółwiu"]) assert.equal((await run(worker, { query, limit: 5 })).total, 1);
+  check("a capital letter outside English matches in both cases");
 
   await database.messageSearchIndexed();
+  const apostropheQueries = [
+    "doesn't",
+    "DOESN’T",
+    "doesn‘t",
+    "build  doesn't fail",
+    "build doesn’t",
+    "I'm",
+    "n't",
+    "t's",
+    "'rock'n'roll'",
+    "‘rock’n’roll’",
+    "'",
+    "’",
+  ];
+  for (const query of apostropheQueries) {
+    const page = await run(worker, { query, limit: 5 });
+    assert.deepEqual(
+      page.results.map(({ message }) => message.id).sort(),
+      ["apostrophe-curly", "apostrophe-straight"],
+      `The search for ${query} does not find both apostrophe styles.`,
+    );
+    assert.deepEqual(page, await runCauseEffect(main.messages({ query, limit: 5 })));
+  }
+  assert.equal((await run(worker, { query: "doesn't roll", limit: 5 })).total, 0);
+  assert.equal((await run(worker, { query: "doesnt", limit: 5 })).total, 0);
+  const [apostrophePlan] = [database.prepareMessageSearch("build doesn't")].flatMap((plan) => plan ?? []);
+  assert.ok(apostrophePlan?.useIndex);
+  assert.match(queryPlans(database.path, [apostrophePlan])[0]?.plain ?? "", /thread_message_search VIRTUAL TABLE/);
+  check("a word with an apostrophe matches in straight and curly style and keeps the index");
+
   const stopped = await run(worker, { query: "stopped", limit: 1, includeSideThreads: true });
   assert.equal(stopped.total, 2);
   assert.equal(stopped.results[0]?.message.id, "final:plan-stopped");

@@ -11,12 +11,14 @@ import type {
   UpdateTeamMemberInput,
 } from "@openbot/contracts/ipc";
 import { accountRestartsServer } from "@openbot/ui/features/servers/ServerActionItems";
+import { runsOnThisComputer } from "@openbot/ui/features/servers/ServerRail";
 import { currentText } from "@openbot/ui/text";
 import type { UserErrorDetails } from "@openbot/user-errors";
 import { createEffect, createMemo, createSignal, flush, onCleanup } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { createSimpleContext } from "../../simple-context";
 import { useAuth } from "../account/account-context";
+import { requestKeepAwakeOffer } from "../settings/keep-awake-offer";
 import { FALLBACK_SERVER_NAME } from "./hosted-server-name";
 import type { ServerSettingsSection } from "./ServerSettingsModal";
 import {
@@ -171,7 +173,7 @@ const ServerSettings = createSimpleContext({
       void refreshServerSettings(serverId);
     }
 
-    async function saveServerIdentity(input: { serverName: string; logo?: AvatarImageInput | null }): Promise<void> {
+    async function saveServerIdentity(input: { serverName?: string; logo?: AvatarImageInput | null }): Promise<void> {
       const server = serverSettingsTarget();
       if (!serverCanAdminister(server, "host-admin-v1"))
         throw new Error(currentText().t("server.settings.identityLocalOnly"));
@@ -180,9 +182,11 @@ const ServerSettings = createSimpleContext({
       let operationSucceeded = false;
       try {
         if (serverKind === "local") {
-          const status = hostStatus().configured
-            ? await serversPort().host.updateIdentity(input)
-            : await serversPort().host.configure(input);
+          const { serverName } = input;
+          const status =
+            hostStatus().configured || serverName === undefined
+              ? await serversPort().host.updateIdentity(input)
+              : await serversPort().host.configure({ ...input, serverName });
           setHostStatus(status);
         } else {
           await serversPort().hostAdmin.updateIdentity(input, server.id);
@@ -208,11 +212,17 @@ const ServerSettings = createSimpleContext({
       }
     }
 
-    async function saveServerAppearance(appearance: ServerAppearance | null): Promise<void> {
-      const server = serverSettingsTarget();
+    async function saveServerIdentityName(serverName: string): Promise<void> {
+      const { host } = serversPort();
+      setHostStatus(
+        hostStatus().configured ? await host.updateIdentity({ serverName }) : await host.configure({ serverName }),
+      );
+    }
+
+    async function saveServerAppearance(appearance: ServerAppearance | null, serverId: string): Promise<void> {
+      const server = servers().find((item) => item.id === serverId);
       if (!serverCanAdminister(server, "host-appearance-v1"))
         throw new Error(currentText().t("error.team.hostIdentityUnsupported"));
-      const serverId = server.id;
       const previous = server.appearance;
       const patch = (value: ServerAppearance | null | undefined) =>
         setServers((current) =>
@@ -234,10 +244,6 @@ const ServerSettings = createSimpleContext({
         throw error;
       }
       setServers(await serversPort().servers.list());
-    }
-
-    async function recheckScreenRecording(): Promise<void> {
-      setHostStatus(await serversPort().host.recheckScreenRecording());
     }
 
     async function rotateHostKey(): Promise<void> {
@@ -271,8 +277,7 @@ const ServerSettings = createSimpleContext({
       const action = published ? ("published" as const) : ("unpublished" as const);
       let operationSucceeded = false;
       try {
-        if (published && !hostStatus().configured)
-          setHostStatus(await serversPort().host.configure({ serverName: generatedServerName(signedInAccount()) }));
+        if (published && !hostStatus().serverName) await saveServerIdentityName(generatedServerName(signedInAccount()));
         const status = published ? await serversPort().host.start() : await serversPort().host.stop();
         if (published && status.phase !== "online") {
           const message = status.phase === "error" ? status.message?.trim() : null;
@@ -304,7 +309,6 @@ const ServerSettings = createSimpleContext({
       const server = serverSettingsTarget();
       if (!server) throw new Error(currentText().t("server.settings.unavailable"));
       const analytics = desktopAnalytics.scope();
-      let operationSucceeded = false;
       try {
         const invite = await serverAdminPort(server).createInvite(input);
         analytics.track("team_action", {
@@ -314,20 +318,18 @@ const ServerSettings = createSimpleContext({
           role: input.role,
           email_bound: Boolean(input.email),
         });
-        operationSucceeded = true;
+        if (runsOnThisComputer(server)) requestKeepAwakeOffer();
         await refreshServerSettings(server.id);
         return invite;
       } catch (error) {
-        if (!operationSucceeded) {
-          analytics.track("team_action", {
-            action: "invite_created",
-            result: "failed",
-            server_kind: server.kind,
-            role: input.role,
-            email_bound: Boolean(input.email),
-            failure_code: "invite_create_failed",
-          });
-        }
+        analytics.track("team_action", {
+          action: "invite_created",
+          result: "failed",
+          server_kind: server.kind,
+          role: input.role,
+          email_bound: Boolean(input.email),
+          failure_code: "invite_create_failed",
+        });
         throw error;
       }
     }
@@ -462,7 +464,6 @@ const ServerSettings = createSimpleContext({
       refreshServerSettings,
       saveServerIdentity,
       saveServerAppearance,
-      recheckScreenRecording,
       rotateHostKey,
       startNewServer,
       setServerPublished,
@@ -482,7 +483,6 @@ const ServerSettings = createSimpleContext({
       requestRestartServer: (serverId: string, trigger: HTMLElement | null) => setRestartRequest({ serverId, trigger }),
       cancelRestartServer: () => setRestartRequest(null),
       restartConfirmedServer,
-      serverSettingsTargetId,
     };
   },
 });

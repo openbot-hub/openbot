@@ -27,7 +27,7 @@ import { ReadSelectionSettings } from "@openbot/ui/features/settings/KeyboardSho
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, createUniqueId, onSettled, Show } from "solid-js";
-import { screenShortcut, selectionShortcut } from "../../global-shortcut-preference";
+import { modeShortcut, screenShortcut, selectionShortcut } from "../../global-shortcut-preference";
 import { shortcutEnvironment, useShortcutOverrides } from "../../keyboard-shortcut-preference";
 import {
   saveSelectionModelKeptLoaded,
@@ -80,6 +80,7 @@ function ReaderControls(props: SettingsReadAloudTabProps) {
       props.store.state.settings?.preferredLanguages ??
       defaultPreferredLanguages([format.locale, ...navigator.languages]),
   );
+  const chosenLanguages = () => (props.store.languagesAreAutomatic() ? [] : languages());
   const voice = (): string | null => {
     const current = controls();
     return current && chosenSpeechVoice(current);
@@ -195,7 +196,8 @@ function ReaderControls(props: SettingsReadAloudTabProps) {
       </Show>
       <Show when={panel() === "languages"}>
         <VoiceLanguagesDialog
-          chosen={languages()}
+          chosen={chosenLanguages()}
+          canBeAutomatic={props.store.canBeAutomatic()}
           onChange={(next) => props.store.setPreferredLanguages(next)}
           onClose={() => setPanel("models")}
         />
@@ -214,6 +216,7 @@ export function SettingsReadAloudTab(props: SettingsReadAloudTabProps): JSX.Elem
           environment={environment}
           overrides={overrides()}
           screenAsk={screenShortcut.settings()}
+          screenMode={modeShortcut.settings()}
           readSelection={settings()}
           onChange={selectionShortcut.change}
         >

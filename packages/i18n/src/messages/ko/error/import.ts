@@ -15,7 +15,9 @@ export const messages = {
   "error.import.routineLimit": "{name}: 처음 {limit}개의 루틴만 가져왔어요.",
   "error.import.routineInvalid":
     '{name}: 루틴 "{routine}"은(는) 이름, 텍스트 또는 일정이 올바르지 않아서 건너뛰었어요.',
-  "error.import.memoriesSkipped": "{name}: 비어 있거나 {limit}자보다 긴 메모리 {skipped}개를 건너뛰었어요.",
+  "error.import.memoriesSkipped": {
+    other: "{name}: 비어 있거나 {limit}자보다 긴 메모리 {count}개를 건너뛰었어요.",
+  },
   "error.import.memoryLimit": "{name}: 처음 {limit}개의 메모리만 가져왔어요.",
   "error.import.memoryInclusionReset":
     "{name}: 모든 채팅에서 사용할 메모리를 복원하지 못해 OpenBot이 다시 선택했습니다.",
@@ -41,12 +43,22 @@ export const messages = {
   "error.import.zipInvalid":
     "선택한 파일이 올바른 .zip이 아니에요. Grok Bot이 아직 저장 중이라면 잠시 기다린 후 다시 선택해 주세요.",
   "error.import.entryDamaged": "내보내기 파일 안의 파일이 손상되었어요.",
-  "error.import.foldersSkipped": ".git 및 node_modules 폴더의 파일 {number}개는 제외돼요. 도구로 다시 만들 수 있어요.",
+  "error.import.foldersSkipped": {
+    other: ".git 및 node_modules 폴더의 파일 {count}개는 제외돼요. 도구로 다시 만들 수 있어요.",
+  },
   "error.import.fullPathsSkipped": {
     other: "이름이 컴퓨터의 전체 경로라서 파일 {count}개는 제외돼요.",
   },
   "error.import.fullPathSkillsSkipped": {
     other: "{name}: 폴더 이름이 컴퓨터의 전체 경로라서 스킬 {count}개는 제외돼요.",
+  },
+  "error.import.agentsWithoutItems": {
+    other:
+      "내보내기에 스킬과 루틴이 없는 에이전트가 {count}개 있어요 ({names}). 원래 있었다면 다시 내보낸 후 그 파일을 대신 가져와 주세요. 가져올 때마다 에이전트 사본이 새로 추가돼요.",
+  },
+  "error.import.unlistedSkillsSkipped": {
+    other:
+      "내보내기 목록에 없어서 스킬 {count}개는 제외돼요 (에이전트: {names}). 추가하려면 다시 내보낸 후 그 파일을 대신 가져와 주세요.",
   },
   "error.import.onlyFullPaths":
     "내보내기의 모든 파일 이름이 컴퓨터의 전체 경로라서 아무것도 가져올 수 없어요. OpenBot 내보내기 에이전트로 다시 내보내 주세요.",
@@ -85,6 +97,10 @@ export const messages = {
     "이전 파일은 64 GB 이하, 파일 500,000개 이하여야 해요. 워크스페이스 파일을 끄거나 에이전트를 더 적게 내보내 주세요.",
   "error.import.transferHostUpdate":
     "이 서버는 2 GB 이하, 파일 50,000개 이하의 이전 파일만 받아요. 더 큰 파일을 보내려면 서버를 업데이트해 주세요.",
+  "error.import.transferCopyHistoryUnavailable":
+    "이 서버 중 하나는 채팅 기록을 복사할 수 없어요. 해당 서버의 OpenBot을 업데이트하거나 ‘채팅 기록’을 끄세요.",
+  "error.import.transferMessagesHostUpdate":
+    "이 서버의 OpenBot은 이전 버전이라 채팅과 채널 메시지를 가져올 수 없어요. 메시지를 유지하려면 이 파일을 가져오기 전에 서버를 업데이트해 주세요.",
   "error.import.transferAgentInvalid": "파일의 에이전트 {number}이(가) 올바르지 않아서 건너뛰었어요.",
   "error.import.transferSettingsInvalid": "파일의 앱 설정이 올바르지 않아서 가져오지 않았어요.",
   "error.import.transferModelMissing":
@@ -112,7 +128,9 @@ export const messages = {
   "error.import.transferOlderSkillLimit": "이전 버전의 OpenBot은 각 에이전트의 처음 {limit}개 스킬만 가져와요.",
   "error.import.transferSkillLimit":
     "{name}: 에이전트는 스킬을 {limit}개까지 가질 수 있어서, 스킬 {total}개 중 처음 {limit}개만 파일에 있어요.",
-  "error.import.transferFilesGone": "내보내는 동안 파일 {number}개가 삭제되어 파일에 포함되지 않았어요.",
+  "error.import.transferFilesGone": {
+    other: "내보내는 동안 파일 {count}개가 삭제되어 파일에 포함되지 않았어요.",
+  },
   "error.import.transferFileBusy":
     "다른 프로그램이 “{item}”을(를) 사용하고 있어서 내보내기에서 읽을 수 없어요. 그 프로그램을 닫은 다음 다시 시도해 주세요.",
   "error.import.transferFileNoAccess":
@@ -129,7 +147,9 @@ export const messages = {
     "{name}: 앱을 꺼진 상태로 추가했어요. 다시 연결한 후 마켓플레이스, 앱에서 켜 주세요.",
   "error.import.transferValuesCleared":
     "{name}: 비밀 정보가 들어 있을 수 있는 값을 인수 또는 주소에서 제거했어요. 설정에서 다시 입력해 주세요.",
-  "error.import.transferSharedKept": "공유 폴더의 파일 {number}개는 이미 여기에 있어서 그대로 두었어요.",
+  "error.import.transferSharedKept": {
+    other: "공유 폴더의 파일 {count}개는 이미 여기에 있어서 그대로 두었어요.",
+  },
   "error.import.transferPartSkipped":
     "파일의 일부를 가져오지 못했어요. 나머지 부분은 이 서버에 있으니 파일을 다시 가져오지 마세요.",
   "error.import.transferStalled": "서버가 응답하지 않아 업로드가 멈췄어요. 연결을 확인한 다음 다시 시도하세요.",

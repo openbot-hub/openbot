@@ -13,6 +13,7 @@ import {
   requiredNumberColumn,
   requiredStringColumn,
 } from "./database-rows";
+import type { ProviderSession } from "./provider-sessions";
 import { withTransaction } from "./sqlite-transaction";
 import { cachedStatement } from "./statement-cache";
 
@@ -24,7 +25,6 @@ export interface ProviderHistorySessionInput {
 }
 
 export interface ProviderHistoryImportState extends ProviderHistorySessionInput {
-  cursor: unknown | null;
   state: "pending" | "active" | "complete" | "failed";
   createdAt: string;
   updatedAt: string;
@@ -42,19 +42,23 @@ export interface ProviderHistoryCompactionBatch {
   bytes: number;
 }
 
+export interface RetiredProviderHistory {
+  sessionId: string;
+  threadId: string;
+  replaced: boolean;
+}
+
 export interface ProviderHistoryItemCursor {
   itemIndex: number;
   itemKey: string;
 }
 
-export interface ProviderHistoryStagedTurn {
-  sessionId: string;
+interface ProviderHistoryStagedTurn {
   turnId: string;
   status: string | null;
   startedAt: number | null;
   complete: boolean;
   imported: boolean;
-  updatedAt: string;
 }
 
 export interface ProviderHistoryTurnCursor {
@@ -68,18 +72,27 @@ export interface ProviderHistoryStagedTurnPage {
 }
 
 export interface ProviderHistoryStagedItem {
-  sessionId: string;
-  turnId: string;
-  itemKey: string;
   itemIndex: number;
   item: ThreadItem;
   imported: boolean;
-  updatedAt: string;
 }
 
-const COMPACTED_PROVIDERS_SQL = "('codex', 'claude')";
+const COMPACTED_PROVIDERS: readonly string[] = ["codex", "claude"];
+const COMPACTED_PROVIDERS_SQL = `(${COMPACTED_PROVIDERS.map((provider) => `'${provider}'`).join(", ")})`;
 const COMPACTED_PREFIX = '"sha256:';
-const compactedSql = (column: string) => `substr(${column}, 1, ${COMPACTED_PREFIX.length}) = '${COMPACTED_PREFIX}'`;
+const SHA256_HEX_LENGTH = 64;
+const COMPACTED_BYTES = COMPACTED_PREFIX.length + SHA256_HEX_LENGTH + '"'.length;
+const compactedSql = (column: string) =>
+  `(octet_length(${column}) = ${COMPACTED_BYTES} AND substr(${column}, 1, ${COMPACTED_PREFIX.length}) = '${COMPACTED_PREFIX}')`;
+const RETIRED_HISTORY_SQL = `FROM provider_history_imports i
+  JOIN projection_provider_sessions session ON session.id = i.session_id
+  WHERE i.provider NOT IN ${COMPACTED_PROVIDERS_SQL} AND i.state = 'complete'
+    AND session.state = 'inactive' AND i.updated_at >= session.updated_at`;
+const REPLACED_SESSION_SQL = `EXISTS (
+  SELECT 1 FROM projection_provider_sessions newer
+  WHERE newer.thread_id = session.thread_id
+    AND (newer.created_at, newer.last_event_sequence) > (session.created_at, session.last_event_sequence)
+)`;
 const COMPACTION_SCHEMA_VERSION = compactionMigration.version;
 const COMPACTION_BATCH_ROWS = 256;
 const COMPACTION_BATCH_BYTES = 4 * 1024 * 1024;
@@ -128,7 +141,6 @@ export class ProviderHistoryStore {
   stageProviderHistoryFragment(input: {
     sessionId: string;
     fragment: ProviderHistoryFragment;
-    cursor?: unknown;
   }): ProviderHistoryStageResult {
     const now = new Date().toISOString();
     return this.#transaction((db) => {
@@ -152,7 +164,9 @@ export class ProviderHistoryStore {
       const itemOffset = input.fragment.itemOffset ?? (maxItemIndex === null ? 0 : maxItemIndex + 1);
       const turnWasImported = existingTurn !== null && requiredNumberColumn(existingTurn, "imported") === 1;
       const compactedBefore =
-        existingTurn !== null && this.#hasCompactedItems(db, input.sessionId, input.fragment.turnId);
+        existingTurn !== null &&
+        COMPACTED_PROVIDERS.includes(existing.provider) &&
+        this.#hasCompactedItems(db, input.sessionId, input.fragment.turnId);
       let changed =
         !existingTurn ||
         requiredNumberColumn(existingTurn, "complete") !==
@@ -168,7 +182,6 @@ export class ProviderHistoryStore {
            turn_status = COALESCE(excluded.turn_status, provider_history_turns.turn_status),
            turn_started_at = COALESCE(excluded.turn_started_at, provider_history_turns.turn_started_at),
            complete = MAX(provider_history_turns.complete, excluded.complete),
-           imported = provider_history_turns.imported,
            updated_at = excluded.updated_at
          WHERE provider_history_turns.turn_status IS NOT COALESCE(excluded.turn_status, provider_history_turns.turn_status)
             OR provider_history_turns.turn_started_at
@@ -217,7 +230,7 @@ export class ProviderHistoryStore {
         const itemKey = item.id ?? `${item.type}:${absoluteIndex}`;
         const storedItem =
           previous && !previousCompacted && item.id && input.fragment.itemOffset === undefined
-            ? mergeHistoryItem(previous.itemJson, item)
+            ? mergeHistoryItem(previous.itemJson, item, input.fragment.replayTextOffset)
             : item;
         const itemJson = JSON.stringify(storedItem);
         const write = () =>
@@ -243,22 +256,13 @@ export class ProviderHistoryStore {
           "UPDATE provider_history_turns SET imported = 0, updated_at = ? WHERE session_id = ? AND turn_id = ?",
         ).run(now, input.sessionId, input.fragment.turnId);
       }
-      if (changed || existing.state !== "complete" || input.cursor !== undefined) {
+      if (changed || existing.state !== "complete") {
         cachedStatement(
           db,
           `UPDATE provider_history_imports
-           SET cursor_json = ?, state = ?, updated_at = ?
+           SET state = ?, updated_at = ?
            WHERE session_id = ?`,
-        ).run(
-          input.cursor === undefined
-            ? existing.cursor === null
-              ? null
-              : JSON.stringify(existing.cursor)
-            : JSON.stringify(input.cursor),
-          changed || existing.state !== "complete" ? "active" : "complete",
-          now,
-          input.sessionId,
-        );
+        ).run(changed || existing.state !== "complete" ? "active" : "complete", now, input.sessionId);
       }
       return {
         ...this.#requireImport(db, input.sessionId),
@@ -269,33 +273,30 @@ export class ProviderHistoryStore {
     });
   }
 
-  markImportState(sessionId: string, state: ProviderHistoryImportState["state"], cursor?: unknown): void {
+  markImportState(sessionId: string, state: ProviderHistoryImportState["state"]): void {
     const now = new Date().toISOString();
     this.#transaction((db) => {
-      const current = this.#readImport(db, sessionId);
-      if (!current) throw new Error(`Unknown provider history session: ${sessionId}`);
+      this.#requireImport(db, sessionId);
       db.prepare(
         `UPDATE provider_history_imports
-         SET cursor_json = ?, state = ?, updated_at = ? WHERE session_id = ?`,
-      ).run(
-        cursor === undefined
-          ? current.cursor === null
-            ? null
-            : JSON.stringify(current.cursor)
-          : JSON.stringify(cursor),
-        state,
-        now,
-        sessionId,
-      );
+         SET state = ?, updated_at = ? WHERE session_id = ?`,
+      ).run(state, now, sessionId);
+    });
+  }
+
+  closeDeletedSessions(sessions: readonly ProviderSession[]): void {
+    this.#transaction((db) => {
+      for (const { id, threadId, provider, externalSessionId } of sessions) {
+        this.ensureImport({ sessionId: id, threadId, provider, externalSessionId });
+        db.prepare("DELETE FROM provider_history_staging WHERE session_id = ?").run(id);
+        db.prepare("DELETE FROM provider_history_turns WHERE session_id = ?").run(id);
+        this.markImportState(id, "complete");
+      }
     });
   }
 
   readImport(sessionId: string): ProviderHistoryImportState | null {
     return this.#readImport(this.#core.connection, sessionId);
-  }
-
-  readStagedTurns(sessionId: string, limit = 50): ProviderHistoryStagedTurn[] {
-    return this.readStagedTurnPage(sessionId, { limit }).turns;
   }
 
   readStagedTurnPage(
@@ -318,7 +319,7 @@ export class ProviderHistoryStore {
     const rows = databaseRows(
       this.#core.connection
         .prepare(
-          `SELECT session_id, turn_id, turn_status, turn_started_at, complete, imported, updated_at
+          `SELECT turn_id, turn_status, turn_started_at, complete, imported
            FROM provider_history_turns
            WHERE ${predicates.join(" AND ")}
            ORDER BY CASE WHEN turn_started_at IS NULL THEN 1 ELSE 0 END,
@@ -329,13 +330,11 @@ export class ProviderHistoryStore {
         .all(...parameters, limit),
     );
     const turns = rows.map((row) => ({
-      sessionId: requiredStringColumn(row, "session_id"),
       turnId: requiredStringColumn(row, "turn_id"),
       status: optionalStringColumn(row, "turn_status"),
       startedAt: optionalNumberColumn(row, "turn_started_at"),
       complete: requiredNumberColumn(row, "complete") === 1,
       imported: requiredNumberColumn(row, "imported") === 1,
-      updatedAt: requiredStringColumn(row, "updated_at"),
     }));
     const last = turns.at(-1);
     return {
@@ -349,15 +348,13 @@ export class ProviderHistoryStore {
     turnId: string;
     afterIndex?: number;
     limit?: number;
-    pendingOnly?: boolean;
   }): ProviderHistoryStagedItem[] {
     const parameters = [input.sessionId, input.turnId, input.afterIndex ?? -1, boundedLimit(input.limit ?? 50)];
-    const pendingFilter = input.pendingOnly ? " AND imported = 0" : "";
     const rows = databaseRows(
       this.#core.connection
         .prepare(
-          `SELECT session_id, turn_id, item_key, item_index, item_json, imported, updated_at
-           FROM provider_history_staging WHERE session_id = ? AND turn_id = ? AND item_index > ?${pendingFilter}
+          `SELECT item_index, item_json, imported
+           FROM provider_history_staging WHERE session_id = ? AND turn_id = ? AND item_index > ?
            ORDER BY turn_id, item_index, item_key LIMIT ?`,
         )
         .all(...parameters),
@@ -366,13 +363,9 @@ export class ProviderHistoryStore {
       const itemJson = requiredStringColumn(row, "item_json");
       if (isCompactedItemJson(itemJson)) throw new Error("A compacted provider history item has no content.");
       return {
-        sessionId: requiredStringColumn(row, "session_id"),
-        turnId: requiredStringColumn(row, "turn_id"),
-        itemKey: requiredStringColumn(row, "item_key"),
         itemIndex: requiredNumberColumn(row, "item_index"),
         item: decodeStoredThreadItem(JSON.parse(itemJson)),
         imported: requiredNumberColumn(row, "imported") === 1,
-        updatedAt: requiredStringColumn(row, "updated_at"),
       };
     });
   }
@@ -497,6 +490,49 @@ export class ProviderHistoryStore {
     return { rows, lastRowId };
   }
 
+  retiredHistory(): RetiredProviderHistory[] {
+    return databaseRows(
+      this.#core.connection
+        .prepare(
+          `SELECT session.id AS session_id, session.thread_id, ${REPLACED_SESSION_SQL} AS replaced
+           ${RETIRED_HISTORY_SQL}
+             AND EXISTS (SELECT 1 FROM provider_history_staging s WHERE s.session_id = i.session_id)`,
+        )
+        .all(),
+    ).map((row) => ({
+      sessionId: requiredStringColumn(row, "session_id"),
+      threadId: requiredStringColumn(row, "thread_id"),
+      replaced: requiredNumberColumn(row, "replaced") === 1,
+    }));
+  }
+
+  deleteRetiredItems(sessionId: string, workStepsSaved: boolean): { rows: number; bytes: number } {
+    return this.#transaction((db) => {
+      const deleted = { rows: 0, bytes: 0 };
+      const unread = cachedStatement(
+        db,
+        `SELECT 1 AS found ${RETIRED_HISTORY_SQL} AND session.id = ? AND (? = 1 OR ${REPLACED_SESSION_SQL})`,
+      ).get(sessionId, workStepsSaved ? 1 : 0);
+      if (!unread) return deleted;
+      const rows = databaseRows(
+        cachedStatement(
+          db,
+          `SELECT rowid AS row_id, octet_length(item_json) AS bytes
+           FROM provider_history_staging WHERE session_id = ? LIMIT ?`,
+        ).all(sessionId, COMPACTION_BATCH_ROWS),
+      );
+      const remove = cachedStatement(db, "DELETE FROM provider_history_staging WHERE rowid = ?");
+      const deadline = performance.now() + COMPACTION_PHASE_MS;
+      for (const row of rows) {
+        remove.run(requiredNumberColumn(row, "row_id"));
+        deleted.rows += 1;
+        deleted.bytes += requiredNumberColumn(row, "bytes");
+        if (compactionBatchFull(deleted.rows, deleted.bytes, deadline)) break;
+      }
+      return deleted;
+    });
+  }
+
   dropCompactedItems(sessionId: string, turnId: string): void {
     this.#transaction((db) => {
       db.prepare(
@@ -521,12 +557,11 @@ export class ProviderHistoryStore {
     const row = databaseRow(
       cachedStatement(
         db,
-        `SELECT session_id, thread_id, provider, external_session_id, cursor_json, state, created_at, updated_at
+        `SELECT session_id, thread_id, provider, external_session_id, state, created_at, updated_at
            FROM provider_history_imports WHERE session_id = ?`,
       ).get(sessionId),
     );
     if (!row) return null;
-    const cursorJson = optionalStringColumn(row, "cursor_json");
     const state = requiredStringColumn(row, "state");
     if (state !== "pending" && state !== "active" && state !== "complete" && state !== "failed") {
       throw new Error(`Invalid provider history import state: ${state}`);
@@ -536,7 +571,6 @@ export class ProviderHistoryStore {
       threadId: requiredStringColumn(row, "thread_id"),
       provider: requiredStringColumn(row, "provider"),
       externalSessionId: requiredStringColumn(row, "external_session_id"),
-      cursor: cursorJson === null ? null : JSON.parse(cursorJson),
       state,
       createdAt: requiredStringColumn(row, "created_at"),
       updatedAt: requiredStringColumn(row, "updated_at"),
@@ -553,6 +587,12 @@ export class ProviderHistoryStore {
     const db = this.#core.connection;
     return withTransaction(db, () => operation(db));
   }
+}
+
+export function deleteThreadProviderHistory(db: DatabaseSync, threadId: string): void {
+  const sessions = "SELECT session_id FROM provider_history_imports WHERE thread_id = ?";
+  db.prepare(`DELETE FROM provider_history_staging WHERE session_id IN (${sessions})`).run(threadId);
+  db.prepare(`DELETE FROM provider_history_turns WHERE session_id IN (${sessions})`).run(threadId);
 }
 
 function hasCompactionSchema(db: DatabaseSync): boolean {
@@ -614,7 +654,7 @@ function boundedLimit(value: number): number {
   return Math.max(1, Math.min(500, Math.floor(value)));
 }
 
-function mergeHistoryItem(previousJson: string, next: ThreadItem): ThreadItem {
+function mergeHistoryItem(previousJson: string, next: ThreadItem, replayTextOffset?: number): ThreadItem {
   let previous: ThreadItem;
   try {
     previous = decodeStoredThreadItem(JSON.parse(previousJson));
@@ -622,6 +662,36 @@ function mergeHistoryItem(previousJson: string, next: ThreadItem): ThreadItem {
     return next;
   }
   if (typeof previous.text !== "string" || typeof next.text !== "string") return { ...previous, ...next };
+  if (replayTextOffset !== undefined) {
+    const gap = previous.devinReplayGap;
+    const saved = previous.text;
+    let replay = saved;
+    let prefixLength = saved.length;
+    if (
+      Array.isArray(gap) &&
+      Number.isSafeInteger(gap[0]) &&
+      Number.isSafeInteger(gap[1]) &&
+      gap[0] >= 0 &&
+      gap[0] < gap[1] &&
+      gap[1] <= saved.length
+    ) {
+      prefixLength = gap[0];
+      replay = saved.slice(0, prefixLength) + saved.slice(gap[1]);
+    }
+    if (replay.startsWith(next.text, replayTextOffset)) return { ...previous, ...next, text: saved };
+    const tail = replay.slice(replayTextOffset);
+    if (next.text.startsWith(tail)) return { ...previous, ...next, text: saved + next.text.slice(tail.length) };
+    let matched = 0;
+    while (matched < next.text.length && tail[matched] === next.text[matched]) matched++;
+    const divergence = replayTextOffset + matched;
+    const prefix = Math.min(divergence, prefixLength);
+    return {
+      ...previous,
+      ...next,
+      devinReplayGap: [prefix, saved.length],
+      text: saved + replay.slice(prefix, divergence) + next.text.slice(matched),
+    };
+  }
   const text = next.text.startsWith(previous.text)
     ? next.text
     : previous.text.startsWith(next.text) || previous.text.endsWith(next.text)

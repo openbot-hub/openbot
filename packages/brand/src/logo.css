@@ -63,8 +63,10 @@
   animation: app-logo-look-around 6s cubic-bezier(0.77, 0, 0.175, 1) infinite;
 }
 
-.app-logo[data-animation="surprised"] .app-logo-eye {
-  animation: app-logo-surprised 5.4s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+:root:is([data-openbot-ambient-motion-paused], [data-openbot-still-faces], [data-openbot-still-icons])
+  .app-logo[data-animation="look-around"]
+  .app-logo-eye {
+  animation-play-state: paused;
 }
 
 .app-logo[data-click-reaction="wink"] .app-logo-eye-left {
@@ -115,20 +117,6 @@
   52%,
   59% {
     transform: translateX(3.5%);
-  }
-}
-
-@keyframes app-logo-surprised {
-  0%,
-  40%,
-  56%,
-  100% {
-    transform: translateY(0) scale(1);
-  }
-
-  44%,
-  51% {
-    transform: translateY(-1.5%) scaleX(0.94) scaleY(1.12);
   }
 }
 

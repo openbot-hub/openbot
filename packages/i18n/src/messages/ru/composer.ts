@@ -11,6 +11,12 @@ export const messages = {
   "composer.providerWait.offlineTitle": "Нет подключения к интернету",
   "composer.providerWait.offline": "{provider} не сможет ответить, пока этот компьютер не подключится к сети.",
   "composer.providerWait.silent": "Время без обновлений от {provider}: {duration}.",
+  "composer.providerWait.noAnswerTitle": "Ответа пока нет",
+  "composer.providerWait.noAnswerRetry":
+    "{provider} ничего не присылает уже несколько минут. Повтор остановит этот ход и отправит ваше сообщение ещё раз.",
+  "composer.providerWait.noAnswerWorked":
+    "{provider} ничего не присылает уже несколько минут. Повтор невозможен: агент мог уже выполнить часть работы. Подождите или остановите его.",
+  "composer.providerWait.stop": "Остановить",
   "composer.notice.dismiss": "Закрыть сообщение об ошибке",
   "composer.signIn.title": "Требуется вход",
   "composer.signIn.body": "Чтобы отправлять сообщения, войдите в {provider}.",
@@ -78,6 +84,8 @@ export const messages = {
   "composer.voice.starting": "Запуск голосовой записи",
   "composer.voice.requesting": "Запрашиваем доступ к микрофону",
   "composer.voice.transcribing": "Расшифровываем голосовой запрос",
+  "composer.voice.transcribingPlaceholder": "Расшифровываем запись…",
+  "composer.voice.textAfterStop": "Текст появится здесь, когда вы остановите запись.",
   "composer.voice.start": "Надиктовать запрос",
   "composer.voice.blocked":
     "Доступ к микрофону заблокирован. Разрешите OpenBot пользоваться микрофоном в системных настройках.",
@@ -96,6 +104,7 @@ export const messages = {
   "composer.attachment.attachAgain": "Прикрепить {name} снова",
   "composer.placeholder.hostSetup": "Чтобы начать, завершите настройку провайдера на хосте",
   "composer.placeholder.connectHost": "Чтобы начать, подключитесь к хосту",
+  "composer.placeholder.sendLater": "Напишите сообщение. Оно отправится, когда {server} вернётся",
   "composer.placeholder.hostSleeping": "Этот сервер спит. Нажмите клавишу или щёлкните, чтобы разбудить его",
   "composer.placeholder.hostWaking": "Будим сервер…",
   "composer.placeholder.cliSetup": "Чтобы начать, завершите настройку CLI агента",
@@ -123,8 +132,13 @@ export const messages = {
   "composer.voice.limitSoon": "Запись остановится через {seconds} секунд.",
   "composer.voice.limitReached": "Запись остановлена: достигнут лимит в 10 минут. Сказанное уже в сообщении.",
   "composer.voice.microphoneStopped": "Микрофон перестал работать. Сказанное до этого момента уже в сообщении.",
+  "composer.voice.leftChat":
+    "Запись остановлена: вы вышли из сообщения, которое диктовали. Сказанное находится в том сообщении.",
+  "composer.voice.stopped.limit": "Запись остановлена: достигнут лимит в 10 минут.",
+  "composer.voice.stopped.microphone": "Микрофон перестал работать.",
+  "composer.voice.stopped.left": "Запись остановлена: вы вышли из сообщения, которое диктовали.",
   "composer.voice.languageNotice":
-    "Диктовка сама определяет язык среди 25 европейских языков, например английского. Для другого языка или если ваши слова получаются не на том языке, используйте модель побольше ({size}). Тогда текст появится после остановки.",
+    "Диктовка по умолчанию устанавливает английский и выбранный вами язык. Выберите другой язык, чтобы установить его небольшой пакет ({size}) из 65 языков, или переключитесь на более крупную модель для остальных языков.",
   "composer.voice.languageNotice.action": "Я говорю на другом языке",
   "composer.send.saveQueued": "Сохранить сообщение из очереди",
   "composer.send.voice": "Отправить голосом",
@@ -159,7 +173,7 @@ export const messages = {
   "composer.voice.noSpeechRecorded": "Ничего не записано.",
   "composer.voice.noSpeechDetected": "Речи не слышно.",
   "composer.voice.otherLanguageOffer":
-    "Диктовка знает 25 европейских языков, например английский. Если вы говорили на другом языке, выберите его. Тогда диктовка будет использовать модель побольше ({size}).",
+    "Диктовка по умолчанию устанавливает английский и выбранный вами язык. Если вы говорили на другом языке, выберите его, чтобы установить пакет ({size}).",
   "composer.voice.transcriptTooShort": "Расшифрована только небольшая часть этой записи.",
   "composer.voice.silentMicrophone": "Микрофон «{microphone}» не передал звук.",
   "composer.voice.silentMicrophoneUnnamed": "Микрофон не передал звук.",

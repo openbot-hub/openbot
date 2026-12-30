@@ -14,8 +14,8 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
-type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
-type JsonObject = { [key: string]: JsonValue };
+export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+export type JsonObject = { [key: string]: JsonValue };
 type FindingSeverity = "blocker" | "advisory";
 type FindingCategory = "bug" | "security" | "data" | "contract" | "pattern" | "delete";
 
@@ -66,7 +66,6 @@ const RESPONSES_MAX_BYTES = 20_000;
 const MAX_FINDINGS = 25;
 const HEX_SHA_40 = /^[0-9a-f]{40}$/;
 const DIGITS_ONLY = /^[0-9]+$/;
-const MAINTAINER_ASSOCIATIONS = new Set<string>(["OWNER", "MEMBER", "COLLABORATOR"]);
 const BOT_LOGINS = new Set<string>(["github-actions[bot]", "github-actions"]);
 const REVIEW_TOOLS = ["Read", "Grep", "Glob", "Bash"];
 const READ_TOOLS = new Set(REVIEW_TOOLS);
@@ -140,11 +139,11 @@ function writeLine(text: string): void {
   process.stdout.write(`${text}\n`);
 }
 
-function isJsonObject(value: JsonValue | undefined): value is JsonObject {
+export function isJsonObject(value: JsonValue | undefined): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function toJsonValue(value: unknown): JsonValue | undefined {
+export function toJsonValue(value: unknown): JsonValue | undefined {
   if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return value;
   }
@@ -460,12 +459,12 @@ function loadHistory(config: Config) {
     id: string;
     login: string;
     userType: string;
-    association: string;
     createdAt: string;
     body: string;
   };
   const comments: ParsedComment[] = [];
 
+  const commentsReadAt = new Date().toISOString();
   const pages = ghJson([
     "api",
     "--paginate",
@@ -484,7 +483,6 @@ function loadHistory(config: Config) {
         id,
         login,
         userType: readString(entry.user, "type"),
-        association: readString(entry, "author_association"),
         createdAt: readString(entry, "created_at"),
         body: readString(entry, "body"),
       });
@@ -503,20 +501,20 @@ function loadHistory(config: Config) {
     }
   }
 
-  let previous: { commit: string; createdAt: string; findings: Finding[]; withdrawn: Resolution[] } | null = null;
+  let previous: { commit: string; findings: Finding[]; withdrawn: Resolution[] } | null = null;
+  let since = "";
   if (latestReview) {
     const payload = extractFencedJson(latestReview.body);
     const parsed = parseReviewOutput(payload, false);
     const commit = isJsonObject(payload) ? readString(payload, "commit") : "";
     if (!parsed || !HEX_SHA_40.test(commit)) throw new Error("Cannot read the previous NorbiAI report.");
-    previous = { commit, createdAt: latestReview.createdAt, findings: parsed.findings, withdrawn: parsed.withdrawn };
+    previous = { commit, findings: parsed.findings, withdrawn: parsed.withdrawn };
+    since = (isJsonObject(payload) && readString(payload, "commentsReadAt")) || latestReview.createdAt;
   }
 
-  const since = previous?.createdAt ?? "";
   const candidates = comments.filter(
     (comment) =>
       comment.userType !== "Bot" &&
-      MAINTAINER_ASSOCIATIONS.has(comment.association) &&
       !/^\/norbiai (?:full )?review$/i.test(comment.body.trim()) &&
       (!since || comment.createdAt > since || comment.id === config.triggerCommentId),
   );
@@ -550,7 +548,7 @@ function loadHistory(config: Config) {
   }
 
   const canCompare = !previous?.findings.length || ensureReviewCommit(previous.commit);
-  return { previous, canCompare, maintainerComments, oldReviewIds, oldFailureIds };
+  return { previous, canCompare, commentsReadAt, maintainerComments, oldReviewIds, oldFailureIds };
 }
 
 function tryGit(args: string[]): string {
@@ -925,7 +923,7 @@ async function runClaudeReviewer(
     let repeatReads = 0;
     let resultPayload: JsonObject | null = null;
 
-    for (const line of (proc.stdout ?? "").split("\n")) {
+    for (const line of proc.stdout.split("\n")) {
       if (!line.trim()) continue;
       const event = parseJson(line);
       if (!isJsonObject(event)) continue;
@@ -1194,20 +1192,27 @@ async function reviewChanges(
     output.fixed.push(...run.output.fixed);
     output.withdrawn.push(...run.output.withdrawn);
     for (const item of run.output.findings) {
-      const earlier = findings.get(item.id);
-      if (earlier && (earlier.file !== item.file || earlier.line !== item.line)) {
-        return failed("Review sections used the same finding ID at different locations.");
-      }
-      if (earlier?.severity !== "blocker") findings.set(item.id, item);
+      const key = JSON.stringify([item.id, item.file, item.line]);
+      if (findings.get(key)?.severity !== "blocker") findings.set(key, item);
     }
     usage.completed++;
   }
-  if ([...output.fixed, ...output.withdrawn].some((item) => findings.has(item.id))) {
+  const reported = [...findings.values()];
+  const resolved = [...output.fixed, ...output.withdrawn];
+  if (resolved.some(({ id }) => reported.some((item) => item.id === id))) {
     return failed("Review sections disagree about an open finding.");
   }
-  output.findings = [...findings.values()].sort(
-    (a, b) => Number(b.severity === "blocker") - Number(a.severity === "blocker"),
-  );
+  const reserved = new Set([...resolved, ...(history.previous?.withdrawn ?? []), ...reported].map((item) => item.id));
+  const kept = new Set<string>();
+  output.findings = reported
+    .map((item) => {
+      let id = item.id;
+      for (let suffix = 2; kept.has(item.id) && reserved.has(id); suffix++) id = `${item.id}-${suffix}`;
+      kept.add(id);
+      reserved.add(id);
+      return { ...item, id };
+    })
+    .sort((a, b) => Number(b.severity === "blocker") - Number(a.severity === "blocker"));
   if (output.findings[MAX_FINDINGS]?.severity === "blocker")
     return failed("Too many blockers in one review. Split the changes.");
   output.findings = output.findings.slice(0, MAX_FINDINGS);
@@ -1269,6 +1274,7 @@ async function main(): Promise<number> {
       findings,
       withdrawn,
       ...(fixed.length ? { fixed } : {}),
+      commentsReadAt: history.commentsReadAt,
       meta,
     };
 

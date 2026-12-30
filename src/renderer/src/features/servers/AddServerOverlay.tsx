@@ -39,9 +39,10 @@ import {
 import { currentText, useText } from "@openbot/ui/text";
 import type { UserErrorDetails } from "@openbot/user-errors";
 import { Portal } from "@solidjs/web";
-import { createEffect, createSignal, createStore, Loading, onSettled, type ParentProps, Show, untrack } from "solid-js";
+import { createEffect, createSignal, createStore, onSettled, type ParentProps, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analytics";
+import { LateWindow } from "../../LateScreen";
 import { AddServerDialog, HostedPricingPage } from "../../lazy-views";
 import { holdHostRestartNotice } from "../updates/host-restart-toast";
 import { createPageHeaderFrame } from "../window/page-header-frame";
@@ -108,6 +109,8 @@ interface AddServerState {
   currency: HostedCurrency | null;
   order: CreateHostedServerInput | null;
   pageOrder: PricingOrder | null;
+  defaultInterval: BillingInterval | null;
+  chosenInterval: BillingInterval | null;
   catalog: HostedServerCatalogPlan[];
   ownLicense: boolean;
   ordering: boolean;
@@ -184,10 +187,12 @@ function AddServerSession(
   const resume = untrack(() => props.resume) ?? null;
   const entryPoint = untrack(() => props.entryPoint) ?? (resume ? "checkout_resume" : undefined);
   const analytics = desktopAnalytics.scope();
+  let assignedInterval: BillingInterval | null = null;
   const trackPlans = (action: PlansEvent["action"], properties: Omit<PlansEvent, "action" | "entry_point"> = {}) =>
     analytics.track("hosted_server_plans_action", {
       action,
       ...properties,
+      ...(assignedInterval ? { default_interval: assignedInterval } : {}),
       ...(entryPoint ? { entry_point: entryPoint } : {}),
     });
   let refreshing = false;
@@ -208,6 +213,8 @@ function AddServerSession(
     currency: null,
     order: null,
     pageOrder: null,
+    defaultInterval: null,
+    chosenInterval: null,
     catalog: [],
     ownLicense: false,
     ordering: false,
@@ -247,6 +254,8 @@ function AddServerSession(
       (isWithdrawalConsumer(details) && order?.server != null);
     draft.order = needsPage ? null : dialogOrderOf(order, licenseState);
     draft.pageOrder = needsPage ? order : null;
+    assignedInterval = catalog.defaultInterval ?? licenseState?.defaultInterval ?? null;
+    draft.defaultInterval = assignedInterval;
     draft.licenseOffer = licenseOfferOf(licenseState);
     draft.currency =
       HOSTED_CURRENCIES.find((currency) => HOSTED_BILLING_CURRENCY[currency] === licenseState?.currency) ?? null;
@@ -529,6 +538,12 @@ function AddServerSession(
     `${pageCurrency(plans)}:${state.currency !== null}:${offerLicense()}:${state.licenseOffer?.used ?? ""}:${state.pageOrder !== null}`;
   const overlayMount = () => document.querySelector(".app-window > .app-frame") ?? document.body;
   const headerFrame = createPageHeaderFrame();
+  const chooseInterval = (interval: BillingInterval) => {
+    setState((draft) => {
+      draft.chosenInterval = interval;
+    });
+    trackPlans("interval_changed", { interval });
+  };
   const contactUs = () =>
     props.onContactUs &&
     (() => {
@@ -596,7 +611,7 @@ function AddServerSession(
   return (
     <Show when={state.plans}>
       {(plans) => (
-        <Loading>
+        <LateWindow onClose={close}>
           <Show when={pageShown()}>
             <PricingPagePortal placement={props.pricingPage} overlayMount={overlayMount} onLeave={leavePage}>
               <Show when={pageKey(plans())} keyed>
@@ -630,6 +645,8 @@ function AddServerSession(
                   errorTitle={state.orderErrorTitle}
                   billingDetails={props.billingDetails ? state.detailsDraft : undefined}
                   initialOrder={state.pageOrder ?? undefined}
+                  defaultInterval={state.chosenInterval ?? state.defaultInterval ?? undefined}
+                  onIntervalChange={chooseInterval}
                   onBillingDetailsChange={(next) =>
                     setState((draft) => {
                       draft.detailsDraft = next;
@@ -653,7 +670,6 @@ function AddServerSession(
           <Show when={!pageOpen()}>
             <AddServerDialog
               plans={plans()}
-              recommendedPlan="standard"
               licenseOffer={state.licenseOffer ?? undefined}
               currency={state.currency ?? undefined}
               currencyLocked={state.currency !== null}
@@ -669,9 +685,8 @@ function AddServerSession(
               onInstallServer={props.onInstallServer}
               onDownloadApp={props.onDownloadApp}
               onCurrencyChange={(next) => trackPlans("currency_changed", { currency: HOSTED_BILLING_CURRENCY[next] })}
-              onBillingChange={(next) =>
-                trackPlans("interval_changed", { interval: next === "yearly" ? "year" : "month" })
-              }
+              defaultBilling={(state.chosenInterval ?? state.defaultInterval) === "month" ? "monthly" : "yearly"}
+              onBillingChange={(next) => chooseInterval(next === "yearly" ? "year" : "month")}
               onCreate={create}
               onRetry={() => void retry()}
               onOpenServer={() => {
@@ -681,7 +696,7 @@ function AddServerSession(
               onOpenPayment={openPayment}
             />
           </Show>
-        </Loading>
+        </LateWindow>
       )}
     </Show>
   );

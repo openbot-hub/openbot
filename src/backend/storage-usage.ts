@@ -1,3 +1,4 @@
+import type { BigIntStats } from "node:fs";
 import { lstat, readdir, realpath, rm, statfs } from "node:fs/promises";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -19,6 +20,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { isOneOf } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import { queryFiles } from "@openbot/team-client/stored-files";
 import { Effect, Exit, Fiber, Result, Scope, Semaphore } from "effect";
 import {
   type StoragePlacement,
@@ -148,7 +150,7 @@ export const measureTree = Effect.fn("StorageUsage.measureTree")(function* (
           if (countedLinks.has(file.linkId)) continue;
           countedLinks.add(file.linkId);
         }
-        bytes += file.bytes;
+        bytes = cappedBytes(bytes + file.bytes);
       }
   }
   return { bytes, complete: true };
@@ -166,7 +168,7 @@ const treeFile = Effect.fn("StorageUsage.treeFile")((path: string) =>
     Effect.map(
       (info): TreeFile =>
         info.isFile()
-          ? { bytes: Number(info.blocks * 512n), linkId: info.nlink > 1n ? `${info.dev}:${info.ino}` : null }
+          ? { bytes: allocatedBytes(info), linkId: info.nlink > 1n ? `${info.dev}:${info.ino}` : null }
           : NO_TREE_FILE,
     ),
     Effect.catch(() => Effect.succeed(NO_TREE_FILE)),
@@ -192,6 +194,14 @@ const logFiles = Effect.fn("StorageUsage.logFiles")((directory: string) =>
 
 function safeBytes(value: number): number | null {
   return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+function cappedBytes(value: number): number {
+  return Math.min(value, Number.MAX_SAFE_INTEGER);
+}
+
+function allocatedBytes(info: BigIntStats): number {
+  return safeBytes(Number(info.blocks * 512n)) ?? safeBytes(Number(info.size)) ?? 0;
 }
 
 export const diskSpace = Effect.fn("StorageUsage.diskSpace")((path: string) =>
@@ -224,17 +234,27 @@ interface MeasuredFile {
 }
 
 function breakdownRow(category: StorageCategory, bytes: number): StorageBreakdown {
-  return { category, bytes, removable: isOneOf(CLEARABLE_STORAGE_CATEGORIES, category) };
+  return { category, bytes: cappedBytes(bytes), removable: isOneOf(CLEARABLE_STORAGE_CATEGORIES, category) };
 }
 
-function libraryFilesFirst(
-  largestFirstRows: readonly StoredFileRow[],
-  libraryFiles: ReadonlySet<string>,
-): StoredFileRow[] {
+function libraryFilesFirst(sortedRows: readonly StoredFileRow[], libraryFiles: ReadonlySet<string>): StoredFileRow[] {
   const inLibrary = (row: StoredFileRow) => libraryFiles.has(row.id);
-  const kept = new Set(largestFirstRows.filter(inLibrary).slice(0, STORAGE_LIMITS.files));
+  const kept = new Set(sortedRows.filter(inLibrary).slice(0, STORAGE_LIMITS.files));
   let room = STORAGE_LIMITS.files - kept.size;
-  return largestFirstRows.filter((row) => kept.has(row) || (!inLibrary(row) && room-- > 0));
+  return sortedRows.filter((row) => kept.has(row) || (!inLibrary(row) && room-- > 0));
+}
+
+function libraryList(
+  rows: readonly StoredFileRow[],
+  libraryFiles: ReadonlySet<string>,
+): Pick<StorageUsage, "files" | "truncated"> {
+  const missing = rows.filter((row) => row.status === "missing");
+  const present = rows.filter((row) => row.status !== "missing");
+  const shown = libraryFilesFirst(queryFiles(present, { search: "", type: "all", sort: "newest" }), libraryFiles);
+  return {
+    files: [...shown, ...missing.slice(0, STORAGE_LIMITS.files - shown.length)],
+    truncated: present.length > STORAGE_LIMITS.files,
+  };
 }
 
 function largestFirst<T extends { bytes: number }>(rows: T[], limit: number): { rows: T[]; cut: boolean } {
@@ -304,9 +324,10 @@ export class StorageUsageScanner {
       input.scope === "host" && this.#sources.workflowFiles
         ? yield* storedSync(this.#sources.workflowFiles)
         : new Map<string, WorkflowFileOwner>();
-    const allFileRows = files
-      .map((file) => ({ bytes: file.bytes, row: this.#fileRow(file, threadById, workflowFiles, scannedAt) }))
-      .sort((left, right) => right.bytes - left.bytes);
+    const allFileRows = files.map((file) => ({
+      bytes: file.bytes,
+      row: this.#fileRow(file, threadById, workflowFiles, scannedAt),
+    }));
     const fileRows = largestFirst(allFileRows, STORAGE_LIMITS.files);
     truncated ||= conversations.cut || fileRows.cut;
 
@@ -503,7 +524,7 @@ export class StorageUsageScanner {
       id,
       title: thread.title.slice(0, STORAGE_LIMITS.title),
       agentId,
-      bytes: size.bytes + uniqueBytes(shown),
+      bytes: cappedBytes(size.bytes + uniqueBytes(shown)),
       fileCount: shown.length,
       messageCount: size.messageCount,
     };
@@ -526,7 +547,7 @@ export class StorageUsageScanner {
     const chatBytes = chats.reduce((total, thread) => total + (threadSizes.get(thread.threadId)?.bytes ?? 0), 0);
     return {
       agentId,
-      bytes: workspaceBytes + uniqueBytes(owned) + chatBytes,
+      bytes: cappedBytes(workspaceBytes + uniqueBytes(owned) + chatBytes),
       fileCount: owned.length,
       conversationCount: chats.length,
     };
@@ -627,7 +648,6 @@ function scopeKey(input: GetStorageUsageInput): string {
 export class StorageUsageService {
   readonly #scanner: { scan: OmitThisParameter<StorageUsageScanner["scan"]> };
   readonly #sources: Pick<StorageUsageSources, "roots" | "mailbox" | "userFiles" | "libraryFiles">;
-  readonly #now: () => number;
   readonly #cache = new Map<string, { at: number; scan: StorageScan }>();
   readonly #running = new Map<string, { token: symbol; fiber: Fiber.Fiber<StorageScan, StoredStateFailure> }>();
   readonly #scope = Scope.makeUnsafe();
@@ -637,11 +657,9 @@ export class StorageUsageService {
   constructor(
     scanner: { scan: OmitThisParameter<StorageUsageScanner["scan"]> },
     sources: Pick<StorageUsageSources, "roots" | "mailbox" | "userFiles" | "libraryFiles">,
-    now: () => number = Date.now,
   ) {
     this.#scanner = scanner;
     this.#sources = sources;
-    this.#now = now;
   }
 
   readonly usage = Effect.fn("StorageUsage.usage")(function* (
@@ -651,8 +669,10 @@ export class StorageUsageService {
   ) {
     const scan = yield* this.#scan(input);
     const libraryFiles = this.#sources.libraryFiles?.() ?? new Set<string>();
-    if (libraryFiles.size === 0 && !visibleFile) return scan.usage;
+    const listsLibrary = input.scope === "host" && input.filesOnly === true;
+    if (libraryFiles.size === 0 && !visibleFile && !listsLibrary) return scan.usage;
     const files = visibleFile ? scan.files.filter(visibleFile) : scan.files;
+    if (listsLibrary) return { ...scan.usage, ...libraryList(files, libraryFiles) };
     return { ...scan.usage, files: libraryFilesFirst(files, libraryFiles) };
   }).bind(this);
 
@@ -671,7 +691,7 @@ export class StorageUsageService {
       Effect.gen({ self: this }, function* () {
         const key = scopeKey(input);
         const fresh = (entry: { at: number; scan: StorageScan } | undefined) =>
-          !input.force && entry !== undefined && this.#now() - entry.at < CACHE_TTL_MS ? entry.scan : undefined;
+          !input.force && entry !== undefined && Date.now() - entry.at < CACHE_TTL_MS ? entry.scan : undefined;
         const cached =
           fresh(this.#cache.get(key)) ??
           (input.filesOnly ? fresh(this.#cache.get(scopeKey({ ...input, filesOnly: false }))) : undefined);
@@ -683,7 +703,7 @@ export class StorageUsageService {
         const fiber = yield* this.#scanner.scan(input).pipe(
           Effect.tap((scan) =>
             Effect.sync(() => {
-              if (generation === this.#generation) this.#cache.set(key, { at: this.#now(), scan });
+              if (generation === this.#generation) this.#cache.set(key, { at: Date.now(), scan });
             }),
           ),
           Effect.ensuring(

@@ -52,9 +52,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Modellen zijn beschikbaar nadat een agent-CLI verbinding maakt.",
   "conversation.header.modelNextTurn": "Na deze beurt",
   "conversation.header.modelNextTurnDetail": "{running} maakt deze beurt af. {next} begint bij de volgende.",
-  "conversation.header.modelAfterThreads": "Na zijthreads",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} begint als de zijthreads klaar zijn. Tot dan wachten nieuwe berichten.",
+  "conversation.header.modelAfterWork": "Na ander werk",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} begint als het andere werk van de agent klaar is, zoals een zijthread of een kanaaltaak. Tot dan wachten nieuwe berichten.",
+  "conversation.header.modelAfterBackground": "Na achtergrondwerk",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} begint als het achtergrondwerk klaar is. Tot dan beantwoordt {running} nieuwe berichten.",
   "conversation.header.modelKeepRunning": "{running} houden",
   "conversation.header.modelSwitching": "Wisselen…",
   "conversation.sidePanel.label": "Zijpaneel",
@@ -91,6 +94,7 @@ export const messages = {
   "conversation.threads.waitingCount": "Wachten op jou: {count}",
   "conversation.threads.allUnread": "Alle threads, nieuwe antwoorden",
   "conversation.threads.notShownCount": { one: "{count} thread", other: "{count} threads" },
+  "conversation.threads.hiddenStatus": "{title}: {status}",
   "conversation.threads.open": "Open threads",
   "conversation.threads.current": "Thread: {title}",
   "conversation.threads.actions": "Threadacties",
@@ -144,7 +148,8 @@ export const messages = {
   "conversation.threads.error.delete": "Kan de thread niet verwijderen.",
   "conversation.threads.state.queued": "Wachten",
   "conversation.threads.state.failed": "Mislukt",
-  "conversation.threads.hold.agentRestarting": "Wachten tot de agent herstart.",
+  "conversation.threads.hold.agentRestarting":
+    "Wachten. De agent herstart vanzelf wanneer de lopende taken klaar zijn.",
   "conversation.threads.hold.usageLimit": "Wachten tot de gebruikslimiet van de aanbieder wordt gereset.",
   "conversation.threads.hold.serverBusy": "Wachten. Deze computer voert zoveel beurten uit als het geheugen toelaat.",
   "conversation.threads.hold.agentBusy": "Wachten tot ander werk van deze agent klaar is.",
@@ -256,8 +261,6 @@ export const messages = {
   "conversation.tasks.panel.resize": "Formaat van threadpaneel wijzigen",
   "conversation.tasks.section.needsYou": "Heeft je nodig",
   "conversation.tasks.section.waiting": "Wacht",
-  "conversation.tasks.section.unread": "Ongelezen",
-  "conversation.tasks.section.read": "Gelezen",
   "conversation.tasks.section.working": "Bezig",
   "conversation.tasks.showAll": { one: "Alles tonen ({count})", other: "Alles tonen ({count})" },
   "conversation.tasks.showLess": "Minder tonen",

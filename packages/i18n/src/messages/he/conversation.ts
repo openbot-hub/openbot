@@ -52,9 +52,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "מודלים זמינים לאחר שה-CLI של סוכן מתחבר.",
   "conversation.header.modelNextTurn": "אחרי התור הזה",
   "conversation.header.modelNextTurnDetail": "{running} מסיים את התור הזה. {next} מתחיל מהתור הבא.",
-  "conversation.header.modelAfterThreads": "אחרי השרשורים הצדדיים",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} מתחיל כשהשרשורים הצדדיים מסתיימים. עד אז הודעות חדשות ממתינות.",
+  "conversation.header.modelAfterWork": "אחרי העבודה האחרת",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} מתחיל כשהעבודה האחרת של הסוכן מסתיימת, כמו שרשור צדדי או משימה בערוץ. עד אז הודעות חדשות ממתינות.",
+  "conversation.header.modelAfterBackground": "אחרי העבודה ברקע",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} מתחיל כשהעבודה ברקע מסתיימת. עד אז {running} עונה להודעות חדשות.",
   "conversation.header.modelKeepRunning": "להשאיר את {running}",
   "conversation.header.modelSwitching": "מחליף…",
   "conversation.sidePanel.label": "פאנל צד",
@@ -91,6 +94,7 @@ export const messages = {
   "conversation.threads.waitingCount": "ממתינים לך: {count}",
   "conversation.threads.allUnread": "כל השרשורים, תשובות חדשות",
   "conversation.threads.notShownCount": { one: "שרשור אחד", two: "שני שרשורים", other: "{count} שרשורים" },
+  "conversation.threads.hiddenStatus": "{title}: {status}",
   "conversation.threads.open": "שרשורים פתוחים",
   "conversation.threads.current": "שרשור: {title}",
   "conversation.threads.actions": "פעולות שרשור",
@@ -146,7 +150,7 @@ export const messages = {
   "conversation.threads.error.delete": "לא ניתן למחוק את השרשור.",
   "conversation.threads.state.queued": "ממתין",
   "conversation.threads.state.failed": "נכשל",
-  "conversation.threads.hold.agentRestarting": "ממתין לאתחול מחדש של הסוכן.",
+  "conversation.threads.hold.agentRestarting": "ממתין. הסוכן יופעל מחדש מעצמו אחרי שהמשימות שרצות יסתיימו.",
   "conversation.threads.hold.usageLimit": "ממתין לאיפוס מגבלת השימוש של הספק.",
   "conversation.threads.hold.serverBusy": "ממתין. המחשב הזה מריץ מספר תורים לפי הזיכרון שלו.",
   "conversation.threads.hold.agentBusy": "ממתין לסיום עבודה אחרת של הסוכן הזה.",
@@ -257,8 +261,6 @@ export const messages = {
   "conversation.tasks.panel.resize": "שינוי גודל לוח השרשור",
   "conversation.tasks.section.needsYou": "דורש את תשומת לבך",
   "conversation.tasks.section.waiting": "ממתין",
-  "conversation.tasks.section.unread": "לא נקראו",
-  "conversation.tasks.section.read": "נקראו",
   "conversation.tasks.section.working": "בעבודה",
   "conversation.tasks.showAll": {
     one: "הצגת הכול ({count})",

@@ -1,6 +1,6 @@
 import { type AgentApproval, type AvatarColor, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { currentText } from "@openbot/ui/text";
-import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
+import { appendVoiceTranscript, VOICE_LEVEL_COUNT } from "@openbot/ui/voice-recording";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { appPort } from "../../app-port";
@@ -14,16 +14,18 @@ import { remoteAgentError } from "../agents/agent-error-text";
 import { attentionKey } from "../agents/agent-runtime-snapshot";
 import { useAgents } from "../agents/agents-context";
 import { createAttachmentDownloads } from "../conversation/attachment-downloads";
+import { serverAttachmentLimit } from "../conversation/attachment-limit";
 import { useCardPaymentApproval } from "../conversation/card-payment-approval";
 import { EMPTY_DRAFT } from "../conversation/composer-draft";
 import { composerDraftKey } from "../conversation/conversation-keys";
 import type { ComposerDraft } from "../conversation/conversation-types";
 import { useDesktopMediaApproval } from "../conversation/desktop-media-approval";
 import { nearWalletApi, useNearPaymentApproval } from "../conversation/near-payment-approval";
-import { createVoiceStore, VOICE_LEVEL_COUNT, type VoiceStoreDeps } from "../conversation/stores/voice-store";
-import { voiceStopNoticeText } from "../conversation/voice-status";
+import { createVoiceStore, type VoiceStoreDeps } from "../conversation/stores/voice-store";
+import { announceLostRecording, type VoiceStop, voiceStopText } from "../conversation/voice-status";
 import { createServerResponseStyle } from "../servers/server-personality";
 import { useServers } from "../servers/servers-context";
+import { reportUnsavedVoice } from "../updates/unsaved-work";
 import { TasksView, type TasksVoiceAdapter, type TasksVoiceControls } from "./TasksView";
 import { desktopTasksSource } from "./tasks-port";
 
@@ -37,8 +39,9 @@ interface TasksPanelProps {
 }
 
 export function TasksPanel(props: TasksPanelProps) {
-  const { agentList } = useAgents();
-  const { approvals, pendingPrompts, respondToApprovalRequest, turnStepLines } = useTurns();
+  const { agentList, allProfiles } = useAgents();
+  const { approvals, pendingPrompts, respondToApprovalRequest, threadContextStates, turnStepLines, wholeApproval } =
+    useTurns();
   const threads = useAgentTasks();
   const mediaApproval = useDesktopMediaApproval();
   const { servers } = useServers();
@@ -81,18 +84,22 @@ export function TasksPanel(props: TasksPanelProps) {
       source={desktopTasksSource()}
       failureText={props.serverId === LOCAL_SERVER_ID ? undefined : remoteAgentError}
       agents={agentList()}
+      namedAgents={allProfiles()}
       mediaApproval={mediaApproval}
+      wholeApproval={wholeApproval}
       voice={createTasksVoice}
       onOpenLink={(url) => void appPort().openUrl(url)}
       onAttachmentAction={attachmentFiles.open}
       downloads={attachmentFiles.downloads}
       files={{
         accepted: threads.filesAccepted,
+        limit: () => serverAttachmentLimit(server()),
         import: (data, serverId) => window.openbot.agent.importAttachmentData(data, serverId),
         discard: (id, serverId) => window.openbot.agent.discardDraftAttachment(id, serverId),
       }}
       approvals={approvals()}
       waitsForAnswer={(task) => pendingPrompts()[attentionKey(task.agentId, task.threadId)] !== undefined}
+      compactingThread={(threadId) => threadContextStates()[threadId]?.compaction?.status === "running"}
       onOpenInChat={(task) => {
         tabs.open(task.agentId, task.id);
         selectAgent(task.agentId);
@@ -118,6 +125,8 @@ function createTasksVoice(controls: TasksVoiceControls): TasksVoiceAdapter {
   const [elapsedSeconds, setElapsedSeconds] = createSignal(0);
   const [liveText, setLiveText] = createSignal("");
   const [modelProgress, setModelProgress] = createSignal<number | null>(null);
+  const [stopNotice, setStopNotice] = createSignal<VoiceStop | null>(null);
+  reportUnsavedVoice(() => phase() !== "idle");
   let mounted = true;
   const target = () => ({ agentId: VOICE_TARGET_AGENT_ID, serverId: controls.serverId() });
   const key = () => composerDraftKey(target());
@@ -167,6 +176,7 @@ function createTasksVoice(controls: TasksVoiceControls): TasksVoiceAdapter {
     replaceConversationError: (_target, shown, next) => controls.replaceError(shown, next),
     setConversationError: (_target, message) => showError(message),
     viewIsMounted: () => mounted,
+    setVoiceStopNotice: (stop) => setStopNotice((current) => (stop?.saved && !current ? null : stop)),
     hooks: {
       saveEdit: async () => false,
       submit: async (override) => controls.start(override?.text ?? controls.draft()),
@@ -177,19 +187,30 @@ function createTasksVoice(controls: TasksVoiceControls): TasksVoiceAdapter {
       openDraftKey: () => (taskId() === undefined ? undefined : (controls.openTaskId() ?? undefined)),
       appendTranscript: controls.appendTaskTranscript,
       send: controls.sendTask,
-      reportError: (message) => actionToast.error(message),
-      reportStop: (notice) => actionToast.warning(voiceStopNoticeText(notice)),
+      reportError: (message, options) =>
+        actionToast.error(message, options?.lasting ? { duration: Number.POSITIVE_INFINITY } : undefined),
     },
   });
   createEffect(
     () => ({ open: controls.openTaskId(), owner: taskId(), recording: phase() === "recording" }),
     ({ open, owner, recording }) => {
-      if (recording && owner !== undefined && owner !== open) store.stopVoiceRecording();
+      if (recording && owner !== undefined && owner !== open) store.stopRecordingOfLeftChat();
+    },
+  );
+  createEffect(
+    () => {
+      const stop = stopNotice();
+      if (!stop?.saved) return false;
+      return !(stop.threadKey === undefined ? controls.draft() : controls.taskDraft(stop.threadKey)).trim();
+    },
+    (emptied) => {
+      if (emptied) setStopNotice(null);
     },
   );
 
   onCleanup(() => {
     mounted = false;
+    if (phase() === "recording") announceLostRecording();
     resources.voiceDisposed = true;
     if (resources.voiceRecordingTimer) clearTimeout(resources.voiceRecordingTimer);
     if (resources.voiceElapsedTimer) clearInterval(resources.voiceElapsedTimer);
@@ -217,6 +238,14 @@ function createTasksVoice(controls: TasksVoiceControls): TasksVoiceAdapter {
     },
     get taskId() {
       return taskId();
+    },
+    stopNoticeFor: (shownTaskId) => {
+      const stop = stopNotice();
+      const place = stop?.reason === "left" ? (controls.openTaskId() ?? undefined) : stop?.threadKey;
+      return stop && place === shownTaskId ? voiceStopText(stop) : null;
+    },
+    onDismissStopNotice: () => {
+      setStopNotice(null);
     },
     onStart: () => void store.startVoiceRecording(),
     startTask: (id) => void store.startVoiceRecording(id),

@@ -27,9 +27,18 @@ export const messages = {
   "routine.summary.weeklySentence": "Le {weekday} à {time}",
   "routine.summary.monthly": "le {day} de chaque mois à {time}",
   "routine.summary.monthlySentence": "Le {day} de chaque mois à {time}",
-  "routine.summary.intervalMinutes": "Toutes les {amount} minutes",
-  "routine.summary.intervalHours": "Toutes les {amount} heures",
-  "routine.summary.intervalDays": "Tous les {amount} jours",
+  "routine.summary.intervalMinutes": {
+    one: "Toutes les minutes",
+    other: "Toutes les {count} minutes",
+  },
+  "routine.summary.intervalHours": {
+    one: "Toutes les heures",
+    other: "Toutes les {count} heures",
+  },
+  "routine.summary.intervalDays": {
+    one: "Tous les jours",
+    other: "Tous les {count} jours",
+  },
   "routine.summary.advanced": "Planification avancée",
   "routine.summary.cron": "Cron {expression}",
 
@@ -129,6 +138,13 @@ export const messages = {
   "routine.history.nothingNew": "Rien de nouveau",
   "routine.history.linkedFailed": "Échec de {name} : {reason}",
   "routine.history.linkedUnfinished": "{name} n’a pas terminé.",
+  "routine.history.linkedNotStarted": "{name} n’a pas démarré",
+  "routine.history.linkedNotStartedMore": {
+    one: "{name} et {count} autre n’ont pas démarré",
+    other: "{name} et {count} autres n’ont pas démarré",
+  },
+  "routine.history.notStarted.noReport": "l’agent précédent a terminé sans rapport",
+  "routine.history.notStarted.notFinished": "l’agent précédent n’a pas terminé",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Impossible de charger les requêtes du webhook.",
 
@@ -170,14 +186,10 @@ export const messages = {
   "routine.card.timeZone": "heure de {city}",
   "routine.card.saved": "Enregistrée",
   "routine.card.saveFailed": "Impossible d’enregistrer la planification.",
-  "routine.card.deleted": "Cette routine a été supprimée.",
   "routine.card.created": "Routine créée",
   "routine.card.updated": "Routine mise à jour",
   "routine.card.open": "Ouvrir la routine {name}",
   "routine.card.webhookCreated": "Routine webhook créée",
-  "routine.card.webhookSecretNote":
-    "Pour obtenir le secret de signature, régénérez-le. L’agent ne reçoit pas le secret.",
-  "routine.card.webhookSecretAgentNote": "Pour obtenir le secret de signature, régénérez-le ou donnez-le à {name}.",
   "routine.card.webhookUpdated": "Routine webhook mise à jour",
   "routine.card.webhookChanged": "Modifications non enregistrées",
   "routine.card.webhookSaveFailed": "Impossible d’enregistrer les événements.",
@@ -227,6 +239,10 @@ export const messages = {
   "routine.calendar.upcoming": "Prochaines exécutions",
   "routine.calendar.upcomingEmpty": "Aucune exécution à venir.",
   "routine.calendar.dayEmpty": "Aucune exécution ce jour-là.",
+  "routine.calendar.dayOnlyRepeating": "Seules des routines répétées s’exécutent ce jour-là.",
+  "routine.calendar.repeating": "Répétées",
+  "routine.calendar.failedToday": { one: "{count} échec aujourd’hui", other: "{count} échecs aujourd’hui" },
+  "routine.calendar.less": "Afficher moins",
   "routine.calendar.emptyLead": "Réglez-le une fois.",
   "routine.calendar.emptyTitle": "Au réveil, c’est {done}.",
   "routine.calendar.emptyDone": "fait",
@@ -272,6 +288,8 @@ export const messages = {
   "routine.settings.create": "Créer une routine",
   "routine.settings.loading": "Chargement des routines…",
   "routine.settings.empty": "Aucune routine pour le moment.",
+  "routine.settings.webhooksForAdmins":
+    "Seul le propriétaire du serveur ou un administrateur voit les routines webhook.",
   "routine.settings.paused": "En pause",
   "routine.settings.pausedByRun": "Mise en pause par son exécution de {time}",
   "routine.settings.completed": "Terminée · {schedule}",
@@ -312,6 +330,8 @@ export const messages = {
     "L’hôte est hors ligne. Les requêtes vers ce point de terminaison échouent jusqu’à sa connexion.",
   "routine.webhook.hostRemoved":
     "Cet OpenBot a été retiré de votre compte, ce point de terminaison ne fonctionne donc plus. Reconnectez-le pour obtenir un nouveau point de terminaison, puis donnez-le à l’expéditeur.",
+  "routine.webhook.secretUnreadable":
+    "OpenBot ne peut pas lire le secret de signature de cette routine et refuse donc chaque requête. Régénérez le secret, puis donnez le nouveau secret à l’expéditeur.",
   "routine.webhook.connectAgain": "Reconnecter",
   "routine.webhook.connectAgainFailed": "Impossible de reconnecter cet OpenBot. Réessayez.",
   "routine.webhook.events": "Événements",
@@ -330,14 +350,17 @@ export const messages = {
   "routine.webhook.addFilter": "Ajouter un filtre",
   "routine.webhook.removeFilter": "Retirer le filtre",
   "routine.webhook.secretTitle": "Secret de signature",
-  "routine.webhook.secretWarning": "Copiez ce secret maintenant. Il ne sera plus affiché.",
-  "routine.webhook.secretHidden": "Masqué",
+  "routine.webhook.newSecret": "Nouveau secret",
+  "routine.webhook.moreSecretActions": "Autres façons de définir le secret",
+  "routine.webhook.secretOnce": "Affiché une seule fois",
+  "routine.webhook.secretKeyRule":
+    "Utilisez le texte entier, avec whsec_, comme clé HMAC. Les bibliothèques Standard Webhooks le décodent pour vous.",
+  "routine.webhook.senderCannotSign": "L’expéditeur ne peut pas signer ?",
   "routine.webhook.copySecret": "Copier le secret",
   "routine.webhook.secretUrl": "URL avec secret",
   "routine.webhook.copySecretUrl": "Copier l’URL avec secret",
   "routine.webhook.secretUrlHint":
     "Donnez cette URL à un expéditeur qui ne peut pas créer la signature OpenBot, comme Tally ou Gumroad. Elle accepte tout corps JSON ou un corps de formulaire.",
-  "routine.webhook.regenerateSecret": "Régénérer le secret de signature",
   "routine.webhook.regenerateTitle": "Régénérer le secret de signature ?",
   "routine.webhook.regenerateDescription":
     "Le secret actuel cesse de fonctionner immédiatement. Les requêtes signées avec ce secret sont rejetées jusqu’à ce que l’expéditeur utilise le nouveau secret.",
@@ -350,6 +373,17 @@ export const messages = {
   "routine.webhook.senderSecretLabel": "Secret de l’expéditeur",
   "routine.webhook.senderSecretConfirm": "Utiliser",
   "routine.webhook.senderSecretFailed": "Impossible d’enregistrer le secret de l’expéditeur.",
+  "routine.webhook.verifyNotion": "Vérifier le webhook Notion",
+  "routine.webhook.notionTitle": "Vérifier un webhook Notion",
+  "routine.webhook.notionWaiting":
+    "Créez l’abonnement webhook dans Notion avec le point de terminaison de cette routine. OpenBot attend ici le jeton de vérification de Notion.",
+  "routine.webhook.notionReady":
+    "Collez ce jeton dans Notion pour terminer la vérification. OpenBot l’a enregistré comme secret de signature.",
+  "routine.webhook.notionToken": "Jeton de vérification",
+  "routine.webhook.notionCopyToken": "Copier le jeton de vérification",
+  "routine.webhook.notionFailed": "Impossible de démarrer la vérification du webhook Notion.",
+  "routine.webhook.notionExpired": "La vérification a expiré. Recommencez pour attendre Notion.",
+  "routine.webhook.notionRetry": "Réessayer",
   "routine.webhook.giveSecret": "Donner le secret de signature à {name}",
   "routine.webhook.giveSecretTitle": "Donner un nouveau secret de signature à {name} ?",
   "routine.webhook.giveSecretDescription":
@@ -369,6 +403,7 @@ export const messages = {
   "routine.settings.limitPolicy.wait": "Attendre et exécuter après la réinitialisation",
   "routine.settings.limitPolicy.skip": "Ignorer cette exécution",
   "routine.settings.missedPolicy": "Si OpenBot était fermé à l’heure prévue",
+  "routine.settings.missedPolicyBusy": "Si OpenBot était fermé ou occupé à l’heure prévue",
   "routine.settings.missedPolicy.skip": "Ignorer cette exécution",
   "routine.settings.missedPolicy.runOnce": "Exécuter une fois à l’ouverture d’OpenBot",
   "routine.settings.runInThread": "Exécuter dans un fil séparé",

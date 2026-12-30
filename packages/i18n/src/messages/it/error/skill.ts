@@ -20,7 +20,6 @@ export const messages = {
   "error.skill.frontmatterInvalid": "Il frontmatter di SKILL.md non è YAML valido.",
   "error.skill.descriptionLength": "In SKILL.md la descrizione deve avere da 1 a {limit} caratteri.",
   "error.skill.nameMismatch": 'SKILL.md richiede "name: {slug}", identico al nome della sua cartella.',
-  "error.skill.draftExpired": "Il pacchetto della skill selezionato è scaduto. Selezionalo di nuovo.",
   "error.skill.localHasNoVersion": "Una skill locale non ha alcuna versione pubblicata.",
   "error.skill.publishLocalFirst": "Pubblica separatamente le skill locali prima di pubblicare questo agente.",
   "error.skill.bundleMismatch": "La skill scaricata non corrisponde alla sua voce firmata nel catalogo.",
@@ -44,6 +43,10 @@ export const messages = {
   "error.skill.lockInvalid": "La voce della skill installata non è valida. È stata lasciata invariata.",
   "error.skill.recordDamaged": "Il record di installazione di questa skill è danneggiato. Ripara la skill o rimuovila.",
   "error.skill.installPathSymlink": "Nei percorsi di installazione delle skill non sono ammessi link simbolici.",
+  "error.skill.installPathLinked":
+    "OpenBot non può modificare questa skill, perché {path} nella cartella dell’agente è un collegamento. Se il collegamento non ti serve, sostituiscilo con una copia dei file a cui punta, poi riprova.",
+  "error.skill.agentFolderLinkBroken":
+    "OpenBot non può modificare questa skill, perché la cartella dell’agente è un collegamento che non apre nessuna cartella. Ripristina la cartella a cui punta, poi riprova.",
   "error.skill.duplicateSlug": "Due skill si chiamano «{slug}». Rinomina una delle due prima di pubblicare.",
   "error.skill.publishNeedsRepair": "Prima di pubblicare, {name} richiede una riparazione oppure ha modifiche locali.",
   "error.skill.publishUntracked":
@@ -54,11 +57,17 @@ export const messages = {
   "error.skill.ownCopyOlder":
     "La skill {slug} di questo agente è una revisione precedente di questa skill. Sostituisci i suoi file con questa revisione, poi aggiungi di nuovo la skill.",
   "error.skill.managedSlug": "OpenBot dà a ogni agente la propria skill {slug}. Dai un altro nome a questa skill.",
+  "error.skill.managedReadOnly":
+    "La skill integrata {slug} è di sola lettura. Per aggiungere regole personali, apri Istruzioni nelle impostazioni dell’agente.",
   "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md supera 64 KB. Accorcialo prima di pubblicare.",
   "error.skill.localNoRevisions": "La skill locale non ha alcuna revisione pubblicata.",
   "error.skill.localNotFound": "Questa skill locale non esiste. Controlla il suo ID nell’elenco delle skill locali.",
+  "error.skill.localIdNear":
+    "Nessuna skill locale ha l’ID {id}. La skill {name} ha l’ID {nearId}, quasi uguale. Se intendi quella skill, riprova con il suo ID.",
   "error.skill.localRevisionNotFound":
     "Questa skill locale non ha la revisione {revision}. La sua ultima revisione è {latest}.",
+  "error.skill.localRevisionDamaged":
+    "La revisione {revision} di questa skill è danneggiata. Salva di nuovo la skill dalla sua cartella. Se non funziona, copia la sua cartella, disinstalla la skill e creala di nuovo dalla copia.",
   "error.skill.localRevisionAhead":
     "La revisione {revision} di questa skill non esiste ancora. La sua ultima revisione è {latest}. Imposta expectedRevision a {latest}.",
   "error.skill.localRevisionChanged":

@@ -4,7 +4,6 @@ import {
   DEFAULT_VOICE_SETTINGS,
   type DictationKeyProvider,
   ELEVENLABS_VOICE_MODEL_ID,
-  type GeminiLiveEvent,
   isLocalVoiceModelId,
   type OpenBotDesktopApi,
   SPEECH_MODEL_ID,
@@ -29,9 +28,7 @@ export interface MockVoiceOptions {
   voiceModelsReady?: readonly VoiceModelId[];
   voiceSettings?: VoiceSettings;
   speechModelReady?: boolean;
-  xaiKeySaved?: boolean;
   speechSettings?: SpeechSettings;
-  voiceServer?: VoiceServerSettings | null;
 }
 
 const MOCK_SERVER_MODELS: VoiceServerModels = {
@@ -59,7 +56,7 @@ function probeMockServer(address: string, apiKey: string | null): VoiceServerPro
 const MOCK_SPEECH_SAMPLE_RATE = 44_100;
 
 export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: MockRuntime) {
-  const ready = new Set(options.voiceModelsReady ?? ["parakeet-tdt-0.6b-v3"]);
+  const ready = new Set(options.voiceModelsReady ?? ["tinyasr", "parakeet-tdt-0.6b-v3"]);
   let settings: VoiceSettings = clone(options.voiceSettings ?? DEFAULT_VOICE_SETTINGS);
   let saved = options.voiceSettings !== undefined;
   const statuses = new Map<VoiceModelId, VoiceModelStatus>(
@@ -79,13 +76,12 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
     : { modelId: SPEECH_MODEL_ID, phase: "missing", progress: null, message: null };
   const speechListeners = new Set<Listener<SpeechModelStatus>>();
   let speechTransfer: { settle: (status: SpeechModelStatus) => void } | null = null;
-  let server: VoiceServerSettings | null = clone(options.voiceServer ?? null);
+  let server: VoiceServerSettings | null = null;
   const serverListeners = new Set<Listener<VoiceServerSettings | null>>();
   const liveListeners = new Set<Listener<VoiceLiveEvent>>();
   const liveAnswerers = new Map<string, RTCPeerConnection>();
-  const geminiListeners = new Set<Listener<GeminiLiveEvent>>();
   let geminiKeySaved = false;
-  let xaiKeySaved = options.xaiKeySaved ?? false;
+  let xaiKeySaved = false;
   const keySaved = (provider: SpeechKeyProvider) =>
     provider === "xai" ? xaiKeySaved : ready.has(ELEVENLABS_VOICE_MODEL_ID);
   const speechStatus = (): SpeechModelStatus => {
@@ -189,7 +185,10 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
       saved = true;
       return clone(settings);
     },
+    predictTurnEnd: async () => 0.95,
+    detectSpeech: async () => true,
     transcribe: async () => ({ text: "Mock voice transcript" }),
+    hasSpeech: async () => true,
     setApiKey: async ({ provider, key }) => {
       setDictationKey(provider, key);
       announceSpeech();
@@ -318,10 +317,7 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
     },
     askGeminiLive: async () => undefined,
     stopGeminiLive: async () => undefined,
-    onGeminiLiveEvent: (listener) => {
-      geminiListeners.add(listener);
-      return () => geminiListeners.delete(listener);
-    },
+    onGeminiLiveEvent: () => () => undefined,
   };
   return { voice };
 }

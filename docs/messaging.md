@@ -62,6 +62,8 @@ browser. A joined server shows no Slack page.
   `@here`, `@everyone` or a user group.
 - An approval appears in the thread with **Approve** and **Deny**. Only the person who wrote the
   message can answer it there. The OpenBot host can always answer it.
+- When an approval is too long for one message, OpenBot posts the start of it with a note and only
+  **Deny**. The OpenBot host can read all of it and allow it in OpenBot. This applies to each chat app.
 - `stop` or `cancel` in the thread, or the **Stop** button, stops the request of the person who
   sends it.
 
@@ -151,8 +153,10 @@ agents.
 
 - A mention starts, or continues, the conversation of its reply chain. In a supergroup, Telegram
   gives each reply chain its own thread, so a reply to the bot, or to a message in the chain, reaches
-  the same agent without a mention. In a forum, each topic is one conversation. A direct chat is one
-  conversation.
+  the same agent without a mention. In a forum, each topic is one conversation, but a message in the
+  topic reaches the agent only as in other groups: with a mention, as a reply to the bot, or as a
+  reply in the reply chain of such a message. The agent gets the other messages of the topic as context
+  with the next one that reaches it. A direct chat is one conversation.
 - The OpenBot bot has privacy mode off, so Telegram sends it every message of a group, and Signal
   passes each one to this computer. OpenBot answers only a mention, a reply to the bot, or a message
   of a reply chain that an agent answers. It keeps the others for 90 days, and an agent can read
@@ -192,9 +196,10 @@ What happens in the agent chat:
 
 - A message gets a read mark and a typing indicator. The answer is a new message: the API cannot edit
   or delete a message, so OpenBot posts no "Working on it…".
-- An approval ends with "Reply 1 to approve or 2 to deny."
+- An approval ends with "Reply 1 to approve or 2 to deny." When it is too long to show in full, it
+  ends with "Reply 2 to deny."
 - Text up to 4096 characters per message (longer answers are split), pictures up to 5 MB, other files
-  up to 16 MB. A voice message arrives as an audio file.
+  up to 16 MB. A voice message arrives as an audio file with its [text](#voice-messages-as-text).
 - WhatsApp keeps messages for 30 days. OpenBot answers messages up to one day old.
 - The messages are not end-to-end encrypted. See [PRIVACY.md](../PRIVACY.md#whatsapp-connections).
 - WhatsApp limits each key to 12 sends and 15 polls a minute.
@@ -244,13 +249,43 @@ this change deletes the agent with the last number, and the dialog says so.
   later, the answer is a new message. ✅ (done), ❌ (failed) or 🫡 (stopped) on your message shows the end.
 - An answer or a post that mentions a person as `@<user ID>` (the phone number) pings that person. An
   edit pings nobody, so an answer with a mention is a new message, and "Working on it…" is deleted.
-- Personal WhatsApp has no buttons. An approval ends with "Reply 1 to approve or 2 to deny." Only the
-  person who wrote the request can answer it. `stop` stops the request.
+  In a group, OpenBot finds the person in the member list, also when a Brazilian or Mexican number is
+  written in its other form. A tag that does not match exactly one member is plain text and pings nobody. The
+  result of `messaging_post` names these tags, so the agent can tell you.
+- Personal WhatsApp has no buttons. An approval ends with "Reply 1 to approve or 2 to deny." When it
+  is too long to show in full, it ends with "Reply 2 to deny." Only the person who wrote the request
+  can answer it. `stop` stops the request.
 - Short messages that one person sends within 1.5 seconds become one request.
-- Files up to 64 MB go both ways. A voice message arrives as an audio file.
+- Files up to 64 MB go both ways. A voice message arrives as an audio file with its
+  [text](#voice-messages-as-text). When an agent sends a mono
+  Opus file in an Ogg container (`.ogg`, `.oga` or `.opus`), WhatsApp shows it as a voice message. The
+  text of the post is then a message of its own. All other audio goes as a document.
 - A message that arrives while OpenBot is off waits on WhatsApp's servers and arrives when the number
   connects again. OpenBot answers messages up to one day old. It saves an older message and its
   files in the chat history, but does not answer it.
+
+## Voice messages as text
+
+This applies to a linked WhatsApp number and to a WhatsApp agent. The computer that runs OpenBot turns
+a voice message into text before the agent gets it (`src/main/voice-note-reader.ts`). The agent gets the
+text and the audio file. A voice message that the person replies to gets its text too.
+
+- Only a speech model that runs on that computer is used. The recording does not go to a cloud model, so
+  it costs nothing. OpenBot uses the model of Settings > Voice when it is a local model, else Parakeet TDT
+  0.6B v3 or Whisper when one of them is installed. It does not download a model for this. On a joined
+  server, this is the model of the server.
+- The language of Settings > Voice applies to the models that support it.
+- When there is no text, the agent gets the reason: no installed model, no words that the model understood, a file that OpenBot cannot
+  decode, or a failure.
+- OpenBot reads the first 10 minutes of a recording, for at most 2 minutes. The agent is told when a part is
+  missing. A recording larger than 4 MB gets no text.
+- Later messages of the same conversation wait for the text, so the agent gets them in order. `stop` does
+  not wait: it ends the transcription, and the agent gets neither the voice message nor the messages of the same
+  person that wait for it.
+- WhatsApp gives a message again after a crash until OpenBot has saved it: the journal entry of a linked number
+  and the saved position of a WhatsApp agent change only then.
+- The text goes to the agent only. `messaging_history` still shows the name and the path of the file. An audio
+  file that is not a voice message gets no text.
 
 ## Test Telegram locally
 
@@ -328,12 +363,15 @@ whole list, with the ID of each fact. The prompt marks the facts as data, not in
 reads that place in the user's own chat or in a routine, for example a routine that summarizes a
 chat each morning. It reads only a place that the list shows. A turn that answers an external chat,
 or a teammate's turn on a request from it, cannot read a different place: a person there is not the
-OpenBot user. Slack can limit it to one read a minute; it
-then fails at once, and the agent can try again. Discord gives the text only of messages that
+OpenBot user. In a channel or group, a read with `scope: "conversation"` has a note that it shows only
+that conversation and that `scope: "channel"` has the other messages. Slack can limit it to one read a minute; it
+then fails at once, and the agent can try again. When Slack stops the read of a long thread before its
+end, the result has a note that newer messages are missing. Discord gives the text only of messages that
 mention OpenBot, and of bot posts. Discord messages name their files. Telegram gives the messages
 that this computer saw in the last 90 days. A Telegram file has only its name until an agent asks for
 it: with `filesOf` and the ID of a message, the tool downloads the files of that message (up to 20 MB
-each) and gives their paths. The copies follow the same limits as the WhatsApp copies below. WhatsApp keeps the messages of the allowed chats for 90 days, also
+each) and gives their paths. It does not download a file that OpenBot sent: the `Files:` line in the text
+of that message names the files that Telegram accepted. The copies follow the same limits as the WhatsApp copies below. WhatsApp keeps the messages of the allowed chats for 90 days, also
 after a restart and also those that do not mention the number. It also keeps the messages that the
 user sends to an allowed chat from the phone or another linked device. Each WhatsApp message has a
 `direction`: `outgoing` when it is from the linked number (the user or OpenBot), `incoming` when it is
@@ -357,13 +395,18 @@ routine prompt, for example "post the summary to #bot-inflow on Discord".
   With `connection`, it lists the places OpenBot can post in: the Slack channels it is a member of,
   the Discord text and announcement channels and active threads that its permissions let it view
   and post in, or the Telegram chat itself.
+  Slack direct messages are never in the list, and its `note` says how to send one: `place` is then
+  the Slack member ID of the person (`U…`). The person does not have to write first. OpenBot opens the
+  direct message with `conversations.open` before the post.
 - `openbot.messaging_post` posts markdown as OpenBot to `place`. `replyTo` puts the post in a
   thread: a Slack thread ts, a Discord message ID, a Telegram message ID, or `t<topic ID>` for a
   Telegram forum topic. The text is redacted before it leaves this computer. A Slack or Discord
   `<@user ID>` or a Telegram `@username` notifies that person. A Telegram connection posts only in
   its own chat. The result has `messageId`, the ID of the first post, and for Discord a `url` to it.
 - A long text goes in more than one post. When a later part fails, the earlier parts stay posted.
-- A routine posts only when its run calls the tool. The scheduler does not post the run's answer.
+- A routine uses this tool only when its run calls it. OpenBot also sends the answer of a run to a chat
+  app when the user selects a chat in **Send answers to** in the routine settings. An agent cannot set
+  that field; the results of its routine tools say where the answers go.
 - A reply to the post reaches an agent only as usual: it must mention OpenBot, and it goes to the
   Orchestrator. One exception, on Slack: when the post pings a person with `<@user ID>`, that
   person's reply in the post's thread reaches the Slack Orchestrator without a mention. The
@@ -442,7 +485,8 @@ while this computer has no Signal connection is lost, except for a hosted server
   while it cannot reach Signal, is lost. A hosted server that sleeps starts for a message or a button
   press, and gets it when it connects.
 - In a basic Telegram group (not a supergroup), OpenBot finds the reply chain in memory. After a
-  restart, a reply to an older message starts a new conversation.
+  restart, a reply to an older message starts a new conversation. In a forum, after a restart, a reply to
+  an older message of another person does not reach the agent. A mention or a reply to the bot does.
 - When a Telegram group becomes a supergroup, it gets a new ID. OpenBot shows the chat as removed.
   When OpenBot misses that update, it shows the chat as removed after Telegram refuses the first call
   to the old ID.

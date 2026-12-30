@@ -1,5 +1,5 @@
+import type { AgentStep } from "@openbot/ui/data";
 import {
-  type AgentStep,
   AgentStepsDisclosure,
   createAgentStepsControl,
   MessageAgentSteps,
@@ -240,6 +240,23 @@ export const Finished: Story = {
       <TraceWaterfall spans={FINISHED} now={FINISHED_NOW} keyboard="mac" />
     </div>
   ),
+};
+
+export const MeasuredCalls: Story = {
+  render: () => {
+    const spans: TraceSpan[] = [
+      { id: "turn", name: "Mira", parentId: null, kind: "model", icon: "agent", start: 0, end: 9000, modelRequests: 3 },
+      { id: "read", name: "Read", parentId: "turn", kind: "tool", start: 0, end: 200, durationMs: 200 },
+      { id: "wait", name: "Waiting", parentId: "turn", kind: "waiting", start: 200, end: 7000 },
+      { id: "search", name: "Search", parentId: "turn", kind: "tool", start: 7000, end: 7000, durationMs: null },
+      { id: "answer", name: "Answer", parentId: "turn", kind: "model", start: 7000, end: 9000 },
+    ];
+    return (
+      <div style={{ width: "1000px", height: "640px", display: "flex" }}>
+        <TraceWaterfall spans={spans} now={9000} keyboard="pc" />
+      </div>
+    );
+  },
 };
 
 export const Live: Story = {

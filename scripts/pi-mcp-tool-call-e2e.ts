@@ -5,10 +5,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type McpServerConfig } from "@openbot/contracts/ipc";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import type { CustomProviderConfig } from "../src/backend/opencode-config";
+import { listenOnLoopback } from "./electron-fixture";
+import { mcpServerConfig } from "./mcp-e2e-support";
+import { stdioMcpSource } from "./pi-mcp-fixture";
+import { idleAgentBrowser, waitForProvider } from "./provider-fakes/host";
+import { isIdle } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-mcp-tool-call-e2e");
 const NL = String.fromCharCode(10);
@@ -32,6 +35,7 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { McpServerStore } = await import("../src/backend/mcp-server-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { piMcpServerName } = await import("../src/backend/pi-mcp-names");
+const { MCP_RESULT_PAGE_TOOL } = await import("../src/backend/mcp-result-pages");
 const { requireProviderDriver } = await import("../src/backend/provider-drivers");
 
 const REMOTE = `mcp__${piMcpServerName("external", "Cloud Flare")}__`;
@@ -75,7 +79,17 @@ const CASES: Record<string, Case> = {
   search: {
     tool: "tool_search",
     input: { query: "cloud flare whoami" },
-    loads: [`${REMOTE}whoami`],
+    loads: [`${REMOTE}whoami`, `${REMOTE}execute_read`],
+  },
+  "search-two-servers": {
+    tool: "tool_search",
+    input: { query: "hub find cloud flare" },
+    loads: [
+      `${HUB}mcp_find`,
+      `${REMOTE}whoami`,
+      `${REMOTE}execute_read`,
+      ...[0, 1, 2, 3].map((index) => `${HUB}report_${index}`),
+    ],
   },
   "search-by-id": { tool: "tool_search", input: { query: LOCAL }, loads: [`${LOCAL}read_note`] },
   "local-server": {
@@ -199,19 +213,7 @@ const FORMS_TOOLS = [
 const toolsByPath: Record<string, unknown[]> = { "/hub": MANY_TOOLS, "/forms": FORMS_TOOLS };
 const REMOTE_TOOLS = [tool("whoami"), tool("execute-read"), tool("bad_schema", { "$bad<name": { type: "string" } })];
 
-const LOCAL_SERVER = `
-const readline = require("node:readline");
-const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + String.fromCharCode(10));
-readline.createInterface({ input: process.stdin }).on("line", (line) => {
-  const { id, method, params } = JSON.parse(line);
-  if (id === undefined) return;
-  if (method === "initialize")
-    setTimeout(send, 2_000, { id, result: { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "notes", version: "1" } } });
-  else if (method === "tools/list") send({ id, result: { tools: [${JSON.stringify(tool("read_note"))}] } });
-  else if (method === "tools/call") send({ id, result: { content: [{ type: "text", text: "ran " + params.name }] } });
-  else send({ id, result: {} });
-});
-`;
+const LOCAL_SERVER = stdioMcpSource({ tool: tool("read_note"), answer: "ran read_note", delay: "2_000" });
 
 async function readBody(request: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
@@ -312,7 +314,11 @@ const modelServer = createServer((request, response) => {
       call(`${OPENBOT}${planned.tool}`, planned.input);
       return;
     }
-    const loaded = names.filter((name) => [REMOTE, LOCAL, HUB, FORMS].some((prefix) => name.startsWith(prefix)));
+    const loaded = names.filter(
+      (name) =>
+        !name.endsWith(`__${MCP_RESULT_PAGE_TOOL.name}`) &&
+        [REMOTE, LOCAL, HUB, FORMS].some((prefix) => name.startsWith(prefix)),
+    );
     report.cases[caseName] = { loaded, result: results[0] ?? "", answer: results[1] ?? null };
     const [first] = loaded;
     if (first && results.length === 1) call(first, planned.sends ?? {});
@@ -320,15 +326,8 @@ const modelServer = createServer((request, response) => {
   })();
 });
 
-const listen = (server: ReturnType<typeof createServer>) =>
-  new Promise<number>((ready) =>
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      ready(typeof address === "object" && address ? address.port : 0);
-    }),
-  );
-const mcpPort = await listen(mcpServer);
-const modelPort = await listen(modelServer);
+const mcpPort = await listenOnLoopback(mcpServer);
+const modelPort = await listenOnLoopback(modelServer);
 
 const endpoint: CustomProviderConfig = {
   id: "probe",
@@ -339,50 +338,13 @@ const endpoint: CustomProviderConfig = {
   models: [{ id: "fake", name: "Fake", contextWindow: 200_000 }],
   harness: "pi",
 };
-const mcpRow = (name: string, connection: Partial<McpServerConfig>): McpServerConfig => ({
-  id: "",
-  name,
-  transport: "http",
-  enabled: true,
-  command: "",
-  args: [],
-  env: [],
-  envPassthrough: [],
-  workingDirectory: "",
-  url: "",
-  headers: [],
-  ...connection,
-});
-
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
-
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
   store,
   mailbox,
-  browser,
+  browser: idleAgentBrowser,
   preferredProvider: PROVIDER,
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== PROVIDER),
   clientFactory: (_provider, cli) => {
@@ -397,35 +359,18 @@ const agents = new AgentService({
   cacheExpiryCompaction: () => false,
 });
 
-async function settled(agentId: string, caseName: string): Promise<void> {
-  const deadline = Date.now() + 60_000;
-  const working = () =>
-    agents.listQueue(agentId).deliveries.some(({ status }) => ["queued", "starting", "running"].includes(status));
-  while (!report.cases[caseName] || working()) {
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for the case "${caseName}".`);
-    await new Promise((ready) => setTimeout(ready, 50));
-  }
-}
-
-async function answered(agentId: string, requests: number): Promise<void> {
-  const deadline = Date.now() + 60_000;
-  const working = () =>
-    agents.listQueue(agentId).deliveries.some(({ status }) => ["queued", "starting", "running"].includes(status));
-  while (report.nulText.length < requests || working()) {
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${requests} requests of "${NUL_CASE}".`);
-    await new Promise((ready) => setTimeout(ready, 50));
-  }
-}
+const settled = (agentId: string, label: string, answered: () => boolean) =>
+  waitForProvider(label, () => answered() && isIdle(agents, agentId), 60_000, 50);
 
 try {
   await runCauseEffect(agents.initialize());
   const servers = new McpServerStore(store.database);
   const localServer = join(root, "notes-server.cjs");
   writeFileSync(localServer, LOCAL_SERVER);
-  servers.save(mcpRow("Cloud Flare", { url: `http://127.0.0.1:${mcpPort}/mcp` }));
-  servers.save(mcpRow("hub", { url: `http://127.0.0.1:${mcpPort}/hub` }));
-  servers.save(mcpRow("forms", { url: `http://127.0.0.1:${mcpPort}/forms` }));
-  servers.save(mcpRow("notes", { transport: "stdio", command: process.execPath, args: [localServer] }));
+  servers.save(mcpServerConfig({ name: "Cloud Flare", url: `http://127.0.0.1:${mcpPort}/mcp` }));
+  servers.save(mcpServerConfig({ name: "hub", url: `http://127.0.0.1:${mcpPort}/hub` }));
+  servers.save(mcpServerConfig({ name: "forms", url: `http://127.0.0.1:${mcpPort}/forms` }));
+  servers.save(mcpServerConfig({ name: "notes", transport: "stdio", command: process.execPath, args: [localServer] }));
 
   await Promise.all(
     Object.keys(CASES).map(async (caseName) => {
@@ -440,7 +385,7 @@ try {
           model: "probe/fake",
         }),
       );
-      await settled(agent.id, caseName);
+      await settled(agent.id, `the case "${caseName}"`, () => report.cases[caseName] !== undefined);
     }),
   );
 
@@ -455,9 +400,9 @@ try {
       model: "probe/fake",
     }),
   );
-  await answered(nulAgent.id, 2);
+  await settled(nulAgent.id, `2 requests of "${NUL_CASE}"`, () => report.nulText.length >= 2);
   await runCauseEffect(agents.sendMessage({ agentId: nulAgent.id, text: "Go on." }));
-  await answered(nulAgent.id, 3);
+  await settled(nulAgent.id, `3 requests of "${NUL_CASE}"`, () => report.nulText.length >= 3);
   assert.deepEqual(
     report.nulText,
     [

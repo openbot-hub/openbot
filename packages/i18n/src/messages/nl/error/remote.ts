@@ -135,6 +135,8 @@ export const messages = {
   "error.remote.tooManyStreams": "Er zijn te veel streams van de host open.",
   "error.remote.streamSocketFailed": "De streamsocket van de host is mislukt.",
   "error.remote.signalRecoveryFailed": "Herstel van Remote Signal is mislukt.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Deze computer kon niet op tijd verbinding maken met de verbindingsdienst van OpenBot. Controleer de internetverbinding, vpn of proxy en probeer het opnieuw.",
   "error.remote.signalTimeout": "De verbinding met Remote Signal duurde te lang.",
   "error.remote.serverConnectionReplaced": "De serververbinding is vervangen.",
   "error.remote.selectedServerOffline": "De gekozen server is offline.",
@@ -247,7 +249,6 @@ export const messages = {
   "error.remote.ownerTransferInvalid":
     "Deze eigendomsoverdracht is niet meer beschikbaar. Vraag de eigenaar om hem opnieuw te sturen.",
   "error.remote.channelsUnsupported": "Werk deze desktopserver bij om kanalen te gebruiken.",
-  "error.remote.channelDeleteUnsupported": "Werk deze desktopserver bij om kanalen te verwijderen.",
   "error.remote.historyRefreshFailed": "Het bericht is verstuurd, maar de chatgeschiedenis kon niet worden vernieuwd.",
   "error.remote.taskHistoryRefreshFailed": "De taak is gewijzigd, maar de chatgeschiedenis kon niet worden vernieuwd.",
   "error.remote.serverNotLoaded": "OpenBot kon de server niet laden. Probeer het opnieuw.",

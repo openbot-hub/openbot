@@ -12,7 +12,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "Ongeldige argumenten voor het zoeken naar tools. Gebruik het opgegeven schema en een oorspronkelijke, volledige toolnaam.",
   "error.agent.mcpTaskToolsOff":
-    "De tool is niet uitgevoerd. OpenBot-tools staan uit in een taak die een andere server of een app heeft gestuurd. Alleen delegatie werkt, als de toegang van de afzender dat toestaat. Probeer geen andere OpenBot-tools in deze taak. Geef je antwoord als tekst. Als een tool van de server die de taak stuurde bestanden aanneemt, kun je daarmee bestanden sturen.",
+    "De tool is niet uitgevoerd. OpenBot-tools staan uit in een taak die een andere server of een app heeft gestuurd. Alleen delegatie werkt, als de toegang van de afzender dat toestaat. Probeer geen andere OpenBot-tools in deze taak. Geef je antwoord als tekst.",
   "error.agent.toolCallArgumentsNotObject":
     "De tool is niet uitgevoerd. In tool_call moet arguments een JSON-object zijn, geen tekst. Stuur de aanroep opnieuw met arguments als object.",
   "error.agent.toolCallDiscoveryTool":
@@ -57,6 +57,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "Kan het instructiebestand niet lezen.",
   "error.agent.instructionsSaveFailed": "Kan het instructiebestand niet opslaan.",
   "error.agent.profileGenerationBusy": "Er wordt al een profiel gemaakt. Probeer het zo opnieuw.",
+  "error.agent.routineHiddenText":
+    "Deze routine heeft delen die scripts niet kunnen zien, zoals e-mailadressen of sleutels, en de wijziging zou ze wissen. Stuur de tekst met de echte waarden of wijzig de routine in OpenBot.",
   "error.agent.instructionsChanged":
     "De agent heeft het instructiebestand gewijzigd. Je laatste wijziging is niet opgeslagen. Breng deze opnieuw aan.",
   "error.agent.initialMessageRequired": "Een eerste bericht is verplicht.",
@@ -162,6 +164,8 @@ export const messages = {
     "De verbinding viel weg terwijl de agent zijn context comprimeerde, dus de taak is gestopt. Controleer je internetverbinding en stuur dan een bericht om verder te gaan.",
   "error.agent.compactionConnectionLostAddress":
     "De verbinding viel weg terwijl de agent zijn context comprimeerde, dus de taak is gestopt. Controleer je internetverbinding. Controleer ook of {variable} onder Variabelen in de instellingen van {provider} het API-adres van je modeldienst is (vaak eindigend op /v1). Stuur daarna een bericht.",
+  "error.agent.offlineRunsAgain":
+    "{provider} kon niet antwoorden omdat deze computer geen internetverbinding heeft. Het bericht wordt opnieuw uitgevoerd zodra de verbinding terug is.",
   "error.agent.compactionLoopStopped":
     "{provider} heeft de context steeds opnieuw gecomprimeerd, en elke keer bleef die te vol om door te gaan. Daarom heeft OpenBot deze beurt gestopt. Kies een model met een groter contextvenster. Als jij of de agent hebt gewijzigd wanneer {provider} comprimeert, maak die wijziging dan ongedaan.",
   "error.agent.compactionLoopFreshSession":
@@ -196,8 +200,12 @@ export const messages = {
     "Een ander programma gebruikt de map van deze agent nog, bijvoorbeeld een programma dat de agent heeft gestart. Sluit dat programma of start de computer waarop deze agent draait opnieuw op en verwijder de agent daarna opnieuw.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot heeft geen toestemming om enkele bestanden in de map van deze agent te verwijderen. Vraag de beheerder van de computer waarop deze agent draait om ze te verwijderen en verwijder de agent daarna opnieuw.",
+  "error.agent.deleteFolderPartlyRefused":
+    "OpenBot heeft geen toestemming om enkele bestanden in de map van deze agent te verwijderen. De agent is niet verwijderd, maar sommige bestanden ervan zijn misschien al weg. Vraag de beheerder van de computer waarop deze agent draait om de rest te verwijderen en verwijder de agent daarna opnieuw.",
   "error.agent.deletedFolderHeld":
     "Een ander programma gebruikt nog de map van een verwijderde agent. Sluit dat programma, dan verwijdert OpenBot de map vanzelf.",
+  "error.agent.deletedFolderRefused":
+    "Windows weigerde enkele bestanden van een verwijderde agent te verwijderen. Sluit programma's die de agent heeft gestart, of start zijn computer opnieuw op, dan verwijdert OpenBot de bestanden vanzelf. Blijven er bestanden in de OpenBot-map Agents, vraag dan de beheerder ze te verwijderen.",
   "error.agent.deleteWhenFolderFree":
     "Ander werk in OpenBot gebruikt de map van deze agent nog. OpenBot verwijdert deze agent als dat werk klaar is. Als OpenBot eerder sluit of opnieuw start, verwijder deze agent dan opnieuw.",
   "error.agent.duplicationBusy": "Deze agent wordt al gedupliceerd.",
@@ -236,6 +244,19 @@ export const messages = {
     "Geen reservemodel kan het nu overnemen: op Windows en Linux werken de reservemodellen van deze agent niet met Alleen werkruimte. Zet Machtigingen op Volledige toegang in de agentinstellingen, voeg een reservemodel van Claude of ChatGPT toe om nu verder te gaan, of wacht tot de limiet wordt hersteld.",
   "error.agent.backupModelsProviderPaused":
     "Geen reservemodel kan het nu overnemen: de provider van een reservemodel is meerdere keren achter elkaar niet gestart. OpenBot probeert hem opnieuw te starten. Zodra hij start, stuur je bericht opnieuw. Start hij niet, vernieuw dan de providers of wacht op de reset.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nGeen reservemodel heeft het overgenomen: elk model zit aan zijn limiet of is kort geleden mislukt. Voeg er in de agentinstellingen een van een andere provider toe.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nGeen reservemodel heeft het overgenomen: een reservemodel werkt hier niet met Alleen werkruimte. Voeg in de agentinstellingen een reservemodel van Claude of ChatGPT toe.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nGeen reservemodel heeft het overgenomen: de provider van een reservemodel is meerdere keren achter elkaar niet gestart. OpenBot probeert hem opnieuw te starten.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nGeen reservemodel heeft het overgenomen: de provider van een reservemodel was nog aan het starten. Probeer het zo opnieuw.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nGeen reservemodel heeft het overgenomen: je moet inloggen bij de provider van een reservemodel. Log in en probeer het daarna opnieuw.",
+  "error.agent.backupNoteShort": "{detail}\n\nEr was geen reservemodel klaar.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nGeen reservemodel heeft het overgenomen: er is er nu geen beschikbaar. Controleer Reservemodellen in de agentinstellingen.",
   "error.agent.taskLimitLocalOnly": "De takenlimiet kun je alleen instellen op de computer waarop de agent draait.",
   "error.agent.localScriptsOff": "Deze agent staat geen lokale scripts toe.",
   "error.agent.localScriptsRateLimited":
@@ -244,6 +265,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "De payload is langer dan {limit} tekens.",
   "error.agent.automationRateLimited":
     "Lokale scripts hebben de routines van deze agent het afgelopen uur {limit} keer uitgevoerd. Probeer het later opnieuw.",
+  "error.agent.workspaceOnlyNeedsMac":
+    "Bij deze aanbieder werkt Alleen werkruimte alleen op macOS. Kies Eerst vragen of Volledige toegang in de instellingen van de agent.",
   "error.agent.workspaceOnlyMacOnly":
     "Alleen werkruimte is voor deze aanbieder alleen beschikbaar op macOS. Kies Volledige toegang in de instellingen van de agent.",
   "error.agent.lowMemory":
@@ -305,6 +328,8 @@ export const messages = {
     "Het gebied valt niet binnen één beeldscherm. Gebruik bureaubladpunten binnen de grenzen van één beeldscherm uit list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot heeft geen toestemming voor schermopname. Vraag de gebruiker om Systeeminstellingen > Privacy en beveiliging > Scherm- en systeemaudio-opname te openen, OpenBot aan te zetten en OpenBot daarna te stoppen en opnieuw te openen.",
+  "error.agent.screenPermissionForUser":
+    "Sta in Systeeminstellingen toe dat OpenBot het scherm opneemt. Sluit OpenBot af en open het opnieuw.",
   "error.agent.screenCaptureListPermission":
     "OpenBot heeft nog geen toestemming voor schermopname en kan de vensters daarom niet tonen. Roep capture_screen aan met target screen om een scherm vast te leggen. De gebruiker keurt de opname eerst goed, daarna kan macOS de gebruiker om toestemming vragen.",
   "error.agent.screenCaptureEmptyWindows":
@@ -317,6 +342,13 @@ export const messages = {
   "error.agent.terminalNoAgent": "De map van deze agent staat niet op deze computer.",
   "error.agent.terminalFailed": "De terminal kon niet starten.",
   "error.agent.retryUnavailable": "Deze beurt kan nu niet opnieuw worden geprobeerd.",
+  "error.agent.retryAfterWork":
+    "De agent heeft in deze beurt al werk gedaan. Stop de agent en stuur het bericht daarna opnieuw.",
+  "error.agent.retryWorksAgain": "De agent werkt weer. Het bericht is niet opnieuw verzonden.",
   "error.agent.retryModelUnavailable": "Dit model is nu niet beschikbaar voor deze agent.",
   "error.agent.memorySourceAccount": "Log eerst in bij de geheugen-app voor deze agent.",
+  "error.agent.subagentTimedOut": "De subagent heeft een time-out gekregen.",
+  "error.agent.subagentStartFailed": "De subagent-thread kon niet worden gestart.",
+  "error.agent.subagentDisconnected": "De provider van de subagent is verbroken.",
+  "error.agent.subagentFailed": "De subagent is mislukt.",
 } as const satisfies PartialTranslation<typeof source>;

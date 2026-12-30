@@ -11,12 +11,19 @@ import {
 } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { createFormat, TRANSLATED_LOCALES, type TranslatedLocale, translateFor } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
-import { followUpSourceStatus, primaryAgentChoice, primaryAgentUndo } from "@openbot/team-client/follow-ups";
+import {
+  followUpSourceStatus,
+  needsPrimaryAgent,
+  primaryAgentChoice,
+  primaryAgentUndo,
+  proposedPrimarySelection,
+} from "@openbot/team-client/follow-ups";
 import { Effect } from "effect";
 import { proactivityToolSchema, runProactivityTool } from "../src/backend/agent/proactivity-tools";
 import { ProfileGenerationFailed } from "../src/backend/agent/profile-generation";
 import { sideSessionUsageObserver } from "../src/backend/agent/usage-collection";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { withQuotedDraft } from "../src/backend/follow-ups/assistance";
 import type { AssistanceRequest } from "../src/backend/follow-ups/assistance-review";
 import { DAY, HOUR, iso, MINUTE } from "../src/backend/follow-ups/policy";
 import { prompt, type ReviewResult } from "../src/backend/follow-ups/review";
@@ -61,9 +68,11 @@ const answer = {
 };
 const checks: { name: string; starts: number; posts: number; bytes: number }[] = [];
 const prompts: string[] = [];
+let offerPrompts = 0;
 const starts: { id: string; bytes: number; investigation: boolean }[] = [];
 const posts: string[] = [];
 const alerts: string[] = [];
+const notified: string[] = [];
 const failures: string[] = [];
 const none = { items: [], resolved: [] };
 let now = Date.parse("2027-01-04T10:00:00.000Z");
@@ -92,6 +101,9 @@ let duringReview: (() => Promise<void>) | undefined;
 let hook: (request: AssistanceRequest) => void = () => {};
 let reply: (request: AssistanceRequest) => unknown = () => none;
 let standardReply: ReviewResult = none;
+const openChecks: string[] = [];
+const checkSessions: string[] = [];
+let checkReply: () => unknown = () => ({ state: "open", quote: null });
 
 function usageReporter(sessionId: string, source = agent) {
   const observe = sideSessionUsageObserver(
@@ -207,6 +219,16 @@ function open() {
               assert.ok(!request.prompt.includes("maya@example.test"));
               const sessionId = request.start();
               assert.ok(sessionId && !starts.some((entry) => entry.id === sessionId));
+              if (request.prompt.startsWith("You check a saved suggestion")) {
+                openChecks.push(request.prompt);
+                checkSessions.push(sessionId);
+                if (usage) recordUsage(sessionId);
+                return JSON.stringify(checkReply());
+              }
+              if (/"(?:offer|conflict)":\{/u.test(request.prompt)) {
+                assert.match(request.prompt, /speak to them directly as "you", never about "the user"/u);
+                offerPrompts++;
+              }
               prompts.push(request.prompt);
               starts.push({
                 id: sessionId,
@@ -250,13 +272,29 @@ function open() {
     },
   };
   const service = new FollowUps(options);
-  service.subscribe((id, event) => {
+  service.subscribe((id, event, sent) => {
+    notified.push(...sent.map((post) => post.text));
     if (event.alert) alerts.push(id);
   });
   return service;
 }
 
 let service = open();
+async function reopen(path: string) {
+  database.close();
+  database = new OpenBotDatabase(path);
+  await runCauseEffect(database.initialize());
+  service = open();
+}
+function selectMailbox() {
+  const { revision, settings } = service.list(owner);
+  service.change(owner, {
+    kind: "settings",
+    revision,
+    settings: { ...settings, mailAgentId: agent.id, mailboxId: "work" },
+    recent: false,
+  });
+}
 function say(text: string, member = owner, source = agent) {
   assert.ok(source.threadId);
   const message: ConversationMessage = {
@@ -463,10 +501,7 @@ try {
   database.connection
     .prepare("UPDATE proactive_follow_ups SET next_due_at = ? WHERE member_id = ?")
     .run(iso(now), owner);
-  database.close();
-  database = new OpenBotDatabase(folder);
-  await runCauseEffect(database.initialize());
-  service = open();
+  await reopen(folder);
   await fire(0);
   assert.equal(posts.length, 1);
   assert.deepEqual(alerts, []);
@@ -486,13 +521,7 @@ try {
   assert.deepEqual(rated.ratings, [{ kind: "conflict", accepted: false }]);
   assert.deepEqual((await snapshot(owner, { kind: "reset", revision: rated.revision })).ratings, []);
   assert.equal((await snapshot()).offers.length, 0);
-  const old = service.list(owner);
-  service.change(owner, {
-    kind: "settings",
-    revision: old.revision,
-    settings: { ...old.settings, mailAgentId: agent.id, mailboxId: "work" },
-    recent: false,
-  });
+  selectMailbox();
   reply = waiting;
   say(condition);
   await fire();
@@ -700,9 +729,11 @@ try {
   loaded = false;
   service.reconcile();
   assert.equal((await snapshot()).issue, "model");
+  assert.ok(needsPrimaryAgent({ assistance: await snapshot() }));
   assert.equal((await snapshot()).offers.length, 0);
   loaded = true;
   service.reconcile();
+  assert.ok(!needsPrimaryAgent({ assistance: await snapshot() }));
   assert.equal((await snapshot()).offers[0]?.id, offer.id);
   pass("A temporarily unavailable model list cannot erase a prepared draft");
   model = "other-model";
@@ -744,6 +775,7 @@ try {
   hook = () => {};
   assert.equal((await snapshot()).settings.agentId, null);
   assert.equal((await snapshot()).issue, "access");
+  assert.ok(needsPrimaryAgent({ assistance: await snapshot() }));
   assert.equal(await sourceStatus(), translateFor("en")("followUps.modelPause"));
   allowed = true;
   service.reconcile();
@@ -823,13 +855,7 @@ try {
   pass("Partial usage keeps its reservation and a backward clock cannot create a second allowance");
   now = Date.parse("2027-01-20T10:00:00.000Z");
   await choose({ contact: false, dailyLimitCents: null });
-  const enableMail = service.list(owner);
-  service.change(owner, {
-    kind: "settings",
-    revision: enableMail.revision,
-    settings: { ...enableMail.settings, mailAgentId: agent.id, mailboxId: "work" },
-    recent: false,
-  });
+  selectMailbox();
   const waitFor = (number: string) => condition.replace("184", number);
   const mailFor = (number: string) => ({
     ...answer,
@@ -984,10 +1010,7 @@ try {
   assert.equal((await snapshot()).issue, "usage");
   assert.equal(starts.length, beforeLate);
   assert.equal((await snapshot()).account?.unknown, 1);
-  database.close();
-  database = new OpenBotDatabase(folder);
-  await runCauseEffect(database.initialize());
-  service = open();
+  await reopen(folder);
   usage = true;
   recordUsage(lateId);
   recordUsage(lateId);
@@ -1287,10 +1310,7 @@ try {
   const settled = await snapshot();
   assert.ok(settled.usage.costMicros > 0);
   assert.equal(settled.usage.tokens, 500);
-  database.close();
-  database = new OpenBotDatabase(checkpoint);
-  await runCauseEffect(database.initialize());
-  service = open();
+  await reopen(checkpoint);
   await fire(0);
   const recovered = await snapshot();
   assert.deepEqual(recovered.usage, settled.usage);
@@ -1333,7 +1353,10 @@ try {
   await fire(0);
   assert.equal(starts.length, rankedStarts);
   assert.equal(posts.length, rankedPosts + 1);
-  assert.equal(database.readLatestConversation(agent.id, "main-ada", 1).messages[0]?.text, conflictOffer.message);
+  assert.equal(
+    database.readLatestConversation(agent.id, "main-ada", 1).messages[0]?.text,
+    withQuotedDraft(conflictOffer.message, conflictOffer.draft),
+  );
   pass("A useful rating changes the order of two eligible suggestions without another model call");
 
   now = Date.parse("2027-02-08T10:00:00.000Z");
@@ -1588,10 +1611,7 @@ try {
   const twiceIgnored = await scheduled();
   assert.ok(twiceIgnored - onceIgnored > onceIgnored - unseenStart);
   const beforeReopen = starts.length;
-  database.close();
-  database = new OpenBotDatabase(checkpoint);
-  await runCauseEffect(database.initialize());
-  service = open();
+  await reopen(checkpoint);
   assert.equal(await scheduled(), twiceIgnored);
   await fire(twiceIgnored - now - 1);
   assert.equal(posts.length, silentPosts + 2);
@@ -1635,7 +1655,10 @@ try {
   busy = false;
   await fire(MINUTE);
   assert.equal(posts.length, rushPosts + 2);
-  assert.equal(database.readLatestConversation(agent.id, "main-ada", 1).messages[0]?.text, conflict().conflict.message);
+  assert.equal(
+    database.readLatestConversation(agent.id, "main-ada", 1).messages[0]?.text,
+    withQuotedDraft(conflict().conflict.message, conflict().conflict.draft),
+  );
   assert.equal(starts.length, beforeUrgent);
   pass("A verified conflict overtakes an optional draft before the meeting. It still waits for an active chat");
 
@@ -2227,13 +2250,7 @@ try {
 
   now += 3 * DAY;
   await choose({ contact: false, dailyLimitCents: null });
-  const mailSettings = service.list(owner);
-  service.change(owner, {
-    kind: "settings",
-    revision: mailSettings.revision,
-    settings: { ...mailSettings.settings, mailAgentId: agent.id, mailboxId: "work" },
-    recent: false,
-  });
+  selectMailbox();
   reply = () => pendingFor("905");
   say(waitFor("905"));
   await fire();
@@ -2267,10 +2284,7 @@ try {
   assert.equal(layout(), undefined);
   assert.equal((await snapshot()).pending, 1);
   assert.equal((await snapshot()).issue, "mail");
-  database.close();
-  database = new OpenBotDatabase(checkpoint);
-  await runCauseEffect(database.initialize());
-  service = open();
+  await reopen(checkpoint);
   await fire(HOUR);
   assert.equal(layout()?.source, "email");
   assert.equal(starts.length, beforeFailure + 1);
@@ -2375,10 +2389,7 @@ try {
   assert.equal(combined?.draft, usefulReply.draft);
   assert.deepEqual(combined.sources, [{ messageId: jointSource.id, evidence: jointPlan, at: jointSource.createdAt }]);
   assert.equal(starts.length, jointReviews + 1);
-  database.close();
-  database = new OpenBotDatabase(checkpoint);
-  await runCauseEffect(database.initialize());
-  service = open();
+  await reopen(checkpoint);
   assert.deepEqual((await snapshot()).offers, [combined]);
   say(lyonTrip.replace("14:20", "2:20 pm"));
   say(lyonMeeting);
@@ -2749,13 +2760,7 @@ try {
 
   const waitForReply = async (start: string, subject: string, due: string, dateQuote: string) => {
     await freshDay(start);
-    const current = service.list(owner);
-    service.change(owner, {
-      kind: "settings",
-      revision: current.revision,
-      recent: false,
-      settings: { ...current.settings, mailboxId: "work", mailAgentId: agent.id },
-    });
+    selectMailbox();
     const evidence = `I'm waiting for Maya to approve the ${subject} before ${dateQuote}.`;
     const draft = `Hi Maya, any news on the ${subject}?`;
     reply = () => ({
@@ -3177,6 +3182,29 @@ try {
   assert.equal(primaryAgentUndo(beforePrimary, undone, second.id), null);
   pass("Undo of the primary agent keeps a later settings change and does nothing after another agent change");
 
+  const pricedModel = model;
+  assert.equal(proposedPrimarySelection(undone, second.id), null);
+  model = "other-model";
+  const contacted = await choose({ allowUnpriced: true, contact: true });
+  assert.equal(proposedPrimarySelection(contacted, contacted.settings.agentId ?? ""), null);
+  assert.equal(proposedPrimarySelection(contacted, "missing-agent"), null);
+  const proposed = proposedPrimarySelection(contacted, second.id);
+  assert.ok(proposed);
+  const propose = (allowUnpriced: boolean) =>
+    snapshot(owner, {
+      kind: "settings",
+      revision: contacted.revision,
+      settings: { ...contacted.settings, ...proposed, allowUnpriced },
+    });
+  assert.equal(proposed.allowUnpriced, false);
+  await assert.rejects(propose(false));
+  const accepted = await propose(true);
+  assert.equal(accepted.settings.agentId, second.id);
+  assert.equal(accepted.settings.contact, true);
+  model = pricedModel;
+  await choose({ ...beforePrimary.settings, reservePercent: reserve, selection: undone.settings.selection });
+  pass("A proposed primary agent with no known price needs consent and keeps the choice to send suggestions");
+
   const goals = (term: string) => service.list(owner).items.filter((item) => item.evidence.includes(term)).length;
   const reviewedText = () => prompts.at(-1) ?? "";
   reply = (request) => {
@@ -3534,6 +3562,395 @@ try {
   const note = service.chatGuidance(agent.id, agent.threadId, owner, requestText);
   assert.ok(note?.includes("create a routine for it now"));
   pass("A reminder request goes to a routine. A promise and a wait for a reply in the same review stay in Proactivity");
+
+  await freshDay("2041-03-04T09:00:00Z");
+  const retriedPlan = "I need a specification for project P-990.";
+  reply = () => nextStep(retriedPlan);
+  unfinished = "time limit";
+  say(retriedPlan);
+  await fire(20 * MINUTE);
+  assert.equal((await snapshot()).pending, 1);
+  const store = (id: string, text: string, overrides: Partial<ConversationMessage>) =>
+    database.appendConversationMessage({
+      agentId: agent.id,
+      threadId: "main-ada",
+      message: { id, author: "user", status: "completed", createdAt: iso(now), text, ...overrides },
+      activeTurnId: null,
+      eventType: "message.created",
+    });
+  for (let i = 0; i < 30; i++) {
+    now += 1000;
+    store(`long-reply-${i}`, `LONG ${"filler ".repeat(120)}`, { author: "assistant", itemType: "agentMessage" });
+    now += 1000;
+    store(`short-${i}`, `Short answer ${i}.`, { source: "user", senderMember: { id: owner, name: owner } });
+  }
+  unfinished = null;
+  const beforeRetry = starts.length;
+  await fire(HOUR);
+  assert.equal(starts.length, beforeRetry + 1);
+  assert.ok(prompts.at(-1)?.includes("Short answer 29.") && !prompts.at(-1)?.includes("LONG filler"));
+  assert.ok(service.list(owner).items.some((item) => item.evidence === retriedPlan));
+  assert.equal((await snapshot()).pending, 0);
+  pass("Long agent replies after a failed review do not cost the new try. The review then goes on without them");
+
+  let setups = 0;
+  const opening = {
+    message: "You still want to set up Atlas. I wrote an opening message for you.",
+    draft: "Hi Atlas,\n\nplease set up our projects and your memory.\nStart with the project list.",
+  };
+  const suggestSetup = async (day: string) => {
+    now = Date.parse(day);
+    await choose({ contact: true, frequency: "normal" });
+    const setup = `I will message Atlas to set up project P-${2000 + ++setups}.`;
+    const before = posts.length;
+    reply = () => ({ ...nextStep(setup), offer: { ...nextStep(setup).offer, ...opening } });
+    say(setup);
+    await fire();
+    assert.equal(posts.length, before + 1);
+    const id = posts.at(-1);
+    assert.ok(id);
+    return id;
+  };
+  const talkAboutWeather = async () => {
+    reply = () => none;
+    say("What is the weather in Lisbon?");
+    await fire(20 * MINUTE);
+  };
+  const ask = (text: string) => service.chatGuidance(agent.id, agent.threadId, owner, text);
+  const setupPost = await suggestSetup("2041-07-01T10:00:00.000Z");
+  const [setupMessage] = database.readConversationMessages(agent.id, "main-ada", [setupPost]);
+  assert.equal(
+    setupMessage?.text,
+    `${opening.message}\n\n> Hi Atlas,\n> \n> please set up our projects and your memory.\n> Start with the project list.`,
+  );
+  assert.equal(notified.at(-1), opening.message);
+  assert.equal((await snapshot()).offers[0]?.draft, opening.draft);
+  pass("A suggestion in the chat shows its full draft as one quote. The notification text has no draft");
+
+  const hasDraft = (guidance: string | null) => !!guidance?.includes(JSON.stringify(opening.draft));
+  assert.ok(!hasDraft(service.chatGuidance(agent.id, agent.threadId, other, "Where is the draft?")));
+  sharing = true;
+  assert.ok(!hasDraft(ask("Where is the draft?")));
+  sharing = false;
+  const paceBefore = await scheduled();
+  for (const text of [
+    "Where is the draft?",
+    "Make it shorter.",
+    "Gdzie jest ten szkic?",
+    "Zrób to krócej.",
+    "短くして",
+  ]) {
+    const note = ask(text) ?? "";
+    assert.ok(hasDraft(note), text);
+    assert.match(note, /"draftShownInChat":true/u);
+    assert.match(note, /explicit approval/u);
+    assert.match(note, /Otherwise ignore the offers/u);
+  }
+  assert.equal(await scheduled(), paceBefore);
+  await talkAboutWeather();
+  assert.ok(!hasDraft(ask("Tell me about Mars.")));
+  for (const text of ["Can you show me the draft?", "Show the draft", "Waar is mijn concept?", "草稿在哪里？"])
+    assert.ok(hasDraft(ask(text)), text);
+  assert.match(ask("Draft an email to Sam about the budget.") ?? "", /Otherwise ignore the offers/u);
+  assert.ok(hasDraft(ask("Where is the draft?")), "A request for another draft must not use the suggestion up");
+  pass("The agent knows the draft right after the post and when the user names a draft later. Others get nothing");
+
+  await suggestSetup("2041-07-02T10:00:00.000Z");
+  const secondPost = posts.at(-1);
+  await talkAboutWeather();
+  const twoDrafts = ask("Where is the draft?") ?? "";
+  assert.equal(twoDrafts.split(JSON.stringify(opening.draft)).length, 3);
+  assert.ok(hasDraft(service.chatGuidance(agent.id, agent.threadId, owner, "yes", secondPost)));
+  assert.match(ask("No thanks.") ?? "none", /^(?!.*declined)/su);
+  pass("With two suggestions in the chat, a question about the draft gives both and a direct reply selects one");
+
+  let cleanups = 0;
+  const agentSays = (text: string) => {
+    now += 1000;
+    store(`agent-${++serial}`, text, { author: "assistant", source: "assistant", itemType: "agentMessage" });
+  };
+  const userSays = (text: string) => {
+    now += 1000;
+    store(`user-${++serial}`, text, { source: "user", senderMember: { id: owner, name: owner } });
+  };
+  const saveCleanup = async (day: string, answer: string) => {
+    now = Date.parse(day);
+    await choose({ contact: false });
+    const plan = `I will clean up mailbox M-${3000 + ++cleanups}.`;
+    reply = () => ({ ...nextStep(plan), offer: { ...nextStep(plan).offer, ...opening } });
+    say(plan);
+    agentSays(answer);
+    await fire(20 * MINUTE);
+    assert.equal(service.list(owner).items.find((item) => item.evidence === plan)?.state, "open");
+    return plan;
+  };
+  const stateOf = (plan: string) => service.list(owner).items.find((item) => item.evidence === plan)?.state;
+  const deliver = async () => {
+    const before = { posts: posts.length, alerts: alerts.length, checks: openChecks.length };
+    await choose({ contact: true, frequency: "normal" });
+    await fire();
+    return {
+      posts: posts.length - before.posts,
+      alerts: alerts.length - before.alerts,
+      checks: openChecks.length - before.checks,
+    };
+  };
+  const longAnswer = `All folders are checked. ${"detail ".repeat(200)} key synthetic-secret. The cleanup is complete.`;
+  await saveCleanup("2042-01-06T10:00:00.000Z", longAnswer);
+  const answered = JSON.parse(prompts.at(-1)?.split("\n").at(-1) ?? "{}").sources[0].agentAnswer;
+  assert.ok(answered.startsWith("All folders are checked.") && answered.endsWith("The cleanup is complete."));
+  assert.ok(answered.length <= 500 && answered.includes("[redacted]"));
+  assert.deepEqual(await deliver(), { posts: 1, alerts: 0, checks: 0 });
+  pass("A review gets the redacted agent answer after the message. With no later chat, delivery needs no model call");
+
+  const declined = await saveCleanup("2042-01-13T10:00:00.000Z", "Round 1 is done. Shall I do round 2?");
+  userSays("yes");
+  agentSays("Round 2 is done. All folders are checked. Shall I do a last round?");
+  userSays("no");
+  agentSays("OK, I stop here.");
+  checkReply = () => ({ state: "stopped", quote: "OK, I stop here." });
+  assert.deepEqual(await deliver(), { posts: 0, alerts: 0, checks: 1 });
+  const asked = JSON.parse(openChecks.at(-1)?.split("\n").at(-1) ?? "{}");
+  assert.deepEqual(
+    asked.chat.map(({ from, text }: { from: string; text: string }) => `${from}: ${text}`),
+    [
+      "agent: Round 1 is done. Shall I do round 2?",
+      "user: yes",
+      "agent: Round 2 is done. All folders are checked. Shall I do a last round?",
+      "user: no",
+      "agent: OK, I stop here.",
+    ],
+  );
+  assert.equal(stateOf(declined), "dismissed");
+  assert.ok(!(await snapshot()).offers.some((offer) => offer.sources.some(({ evidence }) => evidence === declined)));
+  const closed = service.list(owner).items.find((item) => item.evidence === declined);
+  assert.ok(closed);
+  service.change(owner, { kind: "item", id: closed.id, action: "reopen" });
+  assert.equal(stateOf(declined), "open");
+  const quiet = { posts: posts.length, checks: openChecks.length };
+  await fire(3 * HOUR);
+  assert.deepEqual({ posts: posts.length, checks: openChecks.length }, quiet);
+  pass("Work that ends after the review in short rounds gets no suggestion. The user can reopen its goal");
+
+  const stillOpen = await saveCleanup("2042-01-20T10:00:00.000Z", "Round 1 is done.");
+  userSays("Later, I have a meeting.");
+  agentSays("OK. Four folders are not checked yet.");
+  checkReply = () => ({ state: "open", quote: null });
+  assert.deepEqual(await deliver(), { posts: 1, alerts: 0, checks: 1 });
+  assert.equal(stateOf(stillOpen), "open");
+  const askedOnce = openChecks.length;
+  await fire(3 * HOUR);
+  assert.equal(openChecks.length, askedOnce);
+  pass("Work that is still open gets its suggestion after one question");
+
+  for (const [day, name, bad] of [
+    ["2042-01-27T10:00:00.000Z", "a quote that is not in the chat", { state: "finished", quote: "It is all done." }],
+    ["2042-02-03T10:00:00.000Z", "an unusable answer", { verdict: "yes" }],
+  ] as const) {
+    const held = await saveCleanup(day, "Round 1 is done.");
+    agentSays("I continue with the next folder.");
+    checkReply = () => bad;
+    assert.deepEqual(await deliver(), { posts: 0, alerts: 0, checks: 1 }, name);
+    const before: { posts: number; checks: number } = { posts: posts.length, checks: openChecks.length };
+    await fire(30 * MINUTE);
+    assert.equal(openChecks.length, before.checks, name);
+    for (let hour = 0; hour < 6; hour++) await fire(HOUR);
+    assert.deepEqual(
+      { posts: posts.length, checks: openChecks.length },
+      { posts: before.posts, checks: before.checks + 2 },
+    );
+    assert.equal(stateOf(held), "open");
+    assert.equal((await snapshot()).offers[0]?.sources[0]?.evidence, held);
+  }
+  pass("A failed question holds the suggestion. It stays in the list, and OpenBot asks at most three times");
+
+  const budgeted = await saveCleanup("2042-02-10T10:00:00.000Z", "Round 1 is done.");
+  agentSays("Four folders are not checked yet.");
+  checkReply = () => ({ state: "open", quote: null });
+  remaining = 1;
+  await choose({ reservePercent: 20 });
+  assert.deepEqual(await deliver(), { posts: 0, alerts: 0, checks: 0 });
+  remaining = 80;
+  const beforeAllowance = posts.length;
+  await fire(HOUR);
+  assert.equal(posts.length, beforeAllowance + 1);
+  assert.equal(stateOf(budgeted), "open");
+  await choose({ reservePercent: 0 });
+  pass("With no allowance for the question, the suggestion waits and is not posted unchecked");
+
+  sharing = true;
+  const sharedDone = await saveCleanup("2042-02-17T10:00:00.000Z", "Round 1 is done.");
+  agentSays("The cleanup is complete.");
+  checkReply = () => ({ state: "finished", quote: "The cleanup is complete." });
+  assert.deepEqual(await deliver(), { posts: 0, alerts: 0, checks: 1 });
+  assert.equal(stateOf(sharedDone), "done");
+  await saveCleanup("2042-02-24T10:00:00.000Z", "Round 1 is done.");
+  agentSays("Four folders are not checked yet.");
+  checkReply = () => ({ state: "open", quote: null });
+  assert.deepEqual(await deliver(), { posts: 0, alerts: 1, checks: 1 });
+  sharing = false;
+  pass("The question also comes before a private alert");
+
+  await saveCleanup("2042-03-03T10:00:00.000Z", "Round 1 is done.");
+  agentSays("Four folders are not checked yet.");
+  checkReply = () => ({ verdict: "yes" });
+  await deliver();
+  for (let hour = 0; hour < 3; hour++) await fire(HOUR);
+  const exhausted = { posts: posts.length, checks: openChecks.length };
+  await fire(3 * HOUR);
+  assert.deepEqual({ posts: posts.length, checks: openChecks.length }, exhausted);
+  now = Date.parse("2042-03-04T10:00:00.000Z");
+  checkReply = () => ({ state: "open", quote: "" });
+  await act("later");
+  await fire(2 * HOUR + MINUTE);
+  assert.deepEqual(
+    { posts: posts.length, checks: openChecks.length },
+    { posts: exhausted.posts + 1, checks: exhausted.checks + 1 },
+  );
+  pass("After three failed questions, Later gives the suggestion new tries");
+
+  const resumed = await saveCleanup("2042-03-10T10:00:00.000Z", "Round 1 is done.");
+  userSays("no");
+  agentSays("OK, I stop here.");
+  const beforeResume = openChecks.length;
+  checkReply = () => {
+    if (openChecks.length > beforeResume + 1) return { state: "open", quote: null };
+    userSays("Sorry, I meant yes. Please do round 2 now.");
+    return { state: "stopped", quote: "OK, I stop here." };
+  };
+  assert.deepEqual(await deliver(), { posts: 1, alerts: 0, checks: 2 });
+  assert.equal(stateOf(resumed), "open");
+  assert.ok(openChecks.at(-1)?.includes("I meant yes"));
+  pass("A message that arrives during the question keeps the goal open, and the host asks again");
+
+  await saveCleanup("2042-03-17T10:00:00.000Z", "Round 1 is done.");
+  agentSays("Four folders are not checked yet.");
+  await choose({ dailyLimitCents: 100 });
+  checkReply = () => ({ verdict: "yes" });
+  usage = false;
+  assert.deepEqual(await deliver(), { posts: 0, alerts: 0, checks: 1 });
+  usage = true;
+  const late = checkSessions.at(-1);
+  assert.ok(late);
+  recordUsage(late);
+  checkReply = () => ({ state: "open", quote: null });
+  const beforeUsage = posts.length;
+  await fire(HOUR);
+  assert.equal(posts.length, beforeUsage + 1);
+  await choose({ dailyLimitCents: null });
+  pass("A late usage report does not hold a suggestion under a daily limit");
+
+  sharing = true;
+  await saveCleanup("2042-03-24T10:00:00.000Z", "Round 1 is done.");
+  now += 1000;
+  store("other-file", "", { source: "user", senderMember: { id: other, name: other } });
+  agentSays("The letter of the other person is ready.");
+  now += 1000;
+  store("own-later", "Later, please.", { source: "user", senderMember: { id: owner, name: owner } });
+  await deliver();
+  assert.ok(openChecks.at(-1)?.includes("Later, please.") && !openChecks.at(-1)?.includes("The letter of the other"));
+  sharing = false;
+  pass("The question has no answer that the agent gave to another person");
+
+  const readAnswer = () => JSON.parse(prompts.at(-1)?.split("\n").at(-1) ?? "{}").sources[0].agentAnswer;
+  const saveWith = async (day: string, rows: () => void) => {
+    now = Date.parse(day);
+    await choose({ contact: false });
+    const plan = `I will clean up mailbox M-${3000 + ++cleanups}.`;
+    reply = () => ({ ...nextStep(plan), offer: { ...nextStep(plan).offer, ...opening } });
+    say(plan);
+    rows();
+    await fire(20 * MINUTE);
+    return plan;
+  };
+  await saveWith("2042-04-07T10:00:00.000Z", () => {
+    agentSays("All folders are checked. The cleanup is complete.");
+    userSays("thanks");
+    agentSays("You are welcome!");
+  });
+  assert.equal(
+    readAnswer(),
+    "agent: All folders are checked. The cleanup is complete.\nuser: thanks\nagent: You are welcome!",
+  );
+  const longStart = `I start with the Inbox. ${"One detail. ".repeat(30)}`.trim();
+  const offered = await saveWith("2042-04-10T10:00:00.000Z", () => {
+    agentSays(longStart);
+    store("other-offer", `You planned a trip. ${"More. ".repeat(80)}`, {
+      author: "assistant",
+      turnId: "proactive-trip",
+    });
+    userSays("No thanks");
+  });
+  assert.equal(readAnswer(), longStart);
+  checkReply = () => ({ state: "open", quote: null });
+  assert.deepEqual(await deliver(), { posts: 1, alerts: 0, checks: 1 });
+  assert.equal(stateOf(offered), "open");
+  assert.deepEqual(
+    JSON.parse(openChecks.at(-1)?.split("\n").at(-1) ?? "{}").chat.map(({ from }: { from: string }) => from),
+    ["agent", "automatic suggestion", "user"],
+  );
+  pass("A short reply to another suggestion is not read as an answer about the plan");
+  const thanked = await saveWith("2042-04-14T10:00:00.000Z", () => {
+    agentSays(`${"First detail. ".repeat(40)}The cleanup is complete.`);
+    userSays("thanks");
+    agentSays(`You are welcome! ${"One more tip. ".repeat(30)}`);
+  });
+  assert.ok(readAnswer().length <= 500 && !readAnswer().includes("The cleanup is complete."));
+  checkReply = () => ({ state: "finished", quote: "The cleanup is complete." });
+  assert.deepEqual(await deliver(), { posts: 0, alerts: 0, checks: 1 });
+  assert.equal(stateOf(thanked), "done");
+  pass("Short replies before the review do not hide the finished answer. When it does not fit, the host asks later");
+
+  const step = { userStep: "send the list", quote: null };
+  for (const [day, number, topic, verdict, result] of [
+    ["2042-04-15T10:00:00.000Z", 3999, "goal", { ...step, state: "stopped", outdated: false }, [1, "open"]],
+    ["2042-04-16T10:00:00.000Z", 3998, "goal", { ...step, state: "open", outdated: true }, [0, "open"]],
+    ["2042-04-17T10:00:00.000Z", 3997, "commitment", { userStep: null, state: "stopped", quote: "no" }, [0, "open"]],
+    ["2042-04-18T10:00:00.000Z", 3996, "goal", { state: "open", outdated: true, quote: null }, [0, "open"]],
+  ] as const) {
+    now = Date.parse(day);
+    await choose({ contact: false });
+    const plan = `I will send the film list M-${number} to Iris.`;
+    const next = nextStep(plan);
+    reply = () => ({ ...next, items: next.items.map((item) => ({ ...item, topic })) });
+    say(plan);
+    agentSays("The list is ready. Shall I add more films?");
+    await fire(20 * MINUTE);
+    userSays("no");
+    agentSays("OK, the list is final.");
+    checkReply = () => verdict;
+    const delivered = await deliver();
+    assert.deepEqual([delivered.posts, stateOf(plan)], result, String(number));
+    assert.equal(delivered.checks, 1);
+    const kept = (await snapshot()).offers.some((offer) => offer.sources.some(({ evidence }) => evidence === plan));
+    assert.equal(kept, result[0] === 1);
+  }
+  pass("A step or promise of the user keeps its goal open. An outdated suggestion is dropped and not posted");
+
+  now = Date.parse("2042-04-20T10:00:00.000Z");
+  await choose({ contact: false });
+  const noDraft = "I will clean up mailbox M-3995.";
+  reply = () => ({ ...nextStep(noDraft), offer: { ...nextStep(noDraft).offer, draft: null } });
+  say(noDraft);
+  await fire(20 * MINUTE);
+  const withoutDraft = await snapshot();
+  assert.equal(withoutDraft.issue, null);
+  assert.equal(stateOf(noDraft), "open");
+  assert.ok(!withoutDraft.offers.some((offer) => offer.sources.some(({ evidence }) => evidence === noDraft)));
+  pass("A review that has no draft for its suggestion keeps the goal and makes no suggestion");
+
+  await saveCleanup("2042-04-21T10:00:00.000Z", "Round 1 is done.");
+  agentSays("The cleanup is complete.");
+  for (let i = 0; i < 60; i++) agentSays(`Other work ${i}.`);
+  checkReply = () => ({ state: "finished", quote: "The cleanup is complete." });
+  assert.deepEqual(await deliver(), { posts: 0, alerts: 0, checks: 1 });
+  const longChat = JSON.parse(openChecks.at(-1)?.split("\n").at(-1) ?? "{}").chat;
+  assert.equal(longChat.length, 40);
+  assert.equal(longChat.at(-1).text, "Other work 59.");
+  pass("In a long chat, the question keeps the first and the last messages after the plan");
+
+  assert.ok(offerPrompts > 0);
+  pass("Each review that can write a suggestion is told to speak to the user directly");
 
   writeFileSync(
     join(output, "report.json"),

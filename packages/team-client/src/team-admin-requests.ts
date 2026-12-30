@@ -3,7 +3,11 @@ import {
   type DownloadableProviderId,
   isAgentProviderRef,
 } from "@openbot/contracts/agent-providers";
-import type { GoogleAppsLimitUpdate, GoogleAppsUsage } from "@openbot/contracts/google-apps-usage";
+import {
+  decodeGoogleAppsUsage,
+  type GoogleAppsLimitUpdate,
+  type GoogleAppsUsage,
+} from "@openbot/contracts/google-apps-usage";
 import { parseHostedSiteList } from "@openbot/contracts/hosted-sites";
 import {
   type AccountUsage,
@@ -45,6 +49,7 @@ import {
   type BrowserProfileSummary,
   type BrowserProxyList,
   type BrowserProxySummary,
+  type BrowsingMemoryPreference,
   type CacheExpiryCompactionSetting,
   type CancelMcpSignInInput,
   type ChannelFolderChange,
@@ -80,6 +85,8 @@ import {
   decodeAgentFolderChangeFromMain,
   decodeAgentFolderListFromMain,
   decodeAgentMemorySourceSettings,
+  decodeAppStudioSetting,
+  decodeBackgroundCompactionSetting,
   decodeBrowserProfileList,
   decodeBrowserProfileSummary,
   decodeBrowserProxyList,
@@ -139,6 +146,7 @@ import {
   decodeMcpSignInStates,
   decodeMcpSignInStatus,
   decodeMcpTestResult,
+  decodeMediaApprovalCreditsSetting,
   decodeMeetModelSettings,
   decodeMessagingStatusSettings,
   decodePromptCacheTtlSetting,
@@ -174,7 +182,6 @@ import {
   type HostAgentLimitInput,
   type HostAgentMemoryLimit,
   type HostAgentSkillLimit,
-  type HostBrowsingMemory,
   type HostDiscordAccessInput,
   type HostedSiteList,
   type HostGitHubConnectorStatus,
@@ -188,8 +195,6 @@ import {
   type HostProviderAccountSpeeds,
   type HostProviderAccounts,
   type HostReleaseStatus,
-  type HostRemoteChatContent,
-  type HostSetDiscordAccessInput,
   type HostSetMessagingEnabledInput,
   type HostSharedInstructions,
   type HostSignalHomeSettings,
@@ -269,6 +274,7 @@ import {
   type ProviderUsageResets,
   type PublishAgentTemplateInput,
   type ReadSharedTableInput,
+  type RemoteChatContentPreference,
   type RemoteControlPolicy,
   type RemoteControlPolicySettings,
   type RemoveMcpServerInput,
@@ -302,6 +308,7 @@ import {
   type SetAgentProviderAccountInput,
   type SetAgentSessionSettingInput,
   type SetBrowserProfileProxyInput,
+  type SetDiscordAccessInput,
   type SetEnabledSkillInput,
   type SetLiveVoiceAccountInput,
   type SetMcpAccessInput,
@@ -346,7 +353,6 @@ import {
   type VaultState,
   type VaultTwoStepCodes,
   type VoiceAudioSetting,
-  type WhatsAppAgentOverview,
   type WhatsAppAgentWorkspaceInput,
   type WhatsAppEveryMessageList,
   type WhatsAppFailureNoticesList,
@@ -373,6 +379,7 @@ import {
   decodeEventRoutineRuns,
   decodeEventRoutines,
   decodeEventStatus,
+  decodeNotionWebhookVerificationState,
   decodeSaveEventRoutineResult,
   decodeWebhookDomainSettings,
   decodeWebhookSecret,
@@ -385,9 +392,11 @@ import {
   type ListEventActivityInput,
   type ListEventRoutineRunsInput,
   type ListEventRoutinesInput,
+  type NotionWebhookVerificationState,
   type SaveEventRoutineInput,
   type SaveEventRoutineResult,
   type SetWebhookSecretInput,
+  type VerifyNotionWebhookInput,
   type WebhookDomainSettings,
   type WebhookSecret,
   type WebhookTestResult,
@@ -414,14 +423,8 @@ import { AGENT_SESSION_SETTINGS_ROUTES } from "@openbot/contracts/team-protocol/
 import { AGENT_SKILL_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
 import { AGENT_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/agent-update-v1";
 import { AGENT_VOICES_ROUTES, decodeAgentVoicesSnapshot } from "@openbot/contracts/team-protocol/agent-voices-v1";
-import {
-  APP_STUDIO_SETTING_ROUTES,
-  decodeAppStudioResponse,
-} from "@openbot/contracts/team-protocol/app-studio-setting-v1";
-import {
-  BACKGROUND_COMPACTION_ROUTES,
-  decodeBackgroundCompactionResponse,
-} from "@openbot/contracts/team-protocol/background-compaction-v1";
+import { APP_STUDIO_SETTING_ROUTES } from "@openbot/contracts/team-protocol/app-studio-setting-v1";
+import { BACKGROUND_COMPACTION_ROUTES } from "@openbot/contracts/team-protocol/background-compaction-v1";
 import {
   BACKGROUND_PROCESSES_ROUTES,
   decodeBackgroundProcessesResponse,
@@ -456,12 +459,10 @@ import {
 import { CUSTOM_PROVIDER_UNREADABLE_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-unreadable-v1";
 import { DEFAULT_MODEL_ROUTES } from "@openbot/contracts/team-protocol/default-model-v1";
 import { DISCORD_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/discord-access-v1";
+import { EMAIL_SIGN_IN_ROUTE } from "@openbot/contracts/team-protocol/email-v1";
 import { EVENTS_ROUTES } from "@openbot/contracts/team-protocol/events-v1";
 import { GITHUB_SKILLS_ROUTES } from "@openbot/contracts/team-protocol/github-skills-v1";
-import {
-  decodeGoogleAppsUsageResponse,
-  GOOGLE_APPS_USAGE_ROUTES,
-} from "@openbot/contracts/team-protocol/google-apps-usage-v1";
+import { GOOGLE_APPS_USAGE_ROUTES } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import { HOST_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/host-admin-v1";
 import { HOST_AGENT_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/host-agent-limit-v1";
 import { HOST_APPEARANCE_ROUTES, type ServerAppearance } from "@openbot/contracts/team-protocol/host-appearance-v1";
@@ -490,10 +491,7 @@ import { MCP_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/mcp-access-v
 import { MCP_SIGN_IN_APP_ROUTES } from "@openbot/contracts/team-protocol/mcp-sign-in-app-v1";
 import { MCP_SIGN_IN_ROUTES } from "@openbot/contracts/team-protocol/mcp-sign-in-v1";
 import { MCP_ROUTES } from "@openbot/contracts/team-protocol/mcp-v1";
-import {
-  decodeMediaApprovalCreditsResponse,
-  MEDIA_APPROVAL_CREDITS_ROUTES,
-} from "@openbot/contracts/team-protocol/media-approval-credits-v1";
+import { MEDIA_APPROVAL_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/media-approval-credits-v1";
 import { MEMORY_REVIEW_ROUTES } from "@openbot/contracts/team-protocol/memory-review-v1";
 import { MESSAGING_STATUS_ROUTE } from "@openbot/contracts/team-protocol/messaging-status-v1";
 import { MODEL_VISIBILITY_ROUTES } from "@openbot/contracts/team-protocol/model-visibility-v1";
@@ -592,6 +590,7 @@ import { VAULT_V5_ROUTES } from "@openbot/contracts/team-protocol/vault-v5";
 import { VOICE_MESSAGE_AUDIO_ROUTES } from "@openbot/contracts/team-protocol/voice-message-audio-v1";
 import { WEBHOOK_AGENT_SECRET_ROUTES } from "@openbot/contracts/team-protocol/webhook-agent-secret-v1";
 import { WEBHOOK_DOMAIN_ROUTES } from "@openbot/contracts/team-protocol/webhook-domain-v1";
+import { WEBHOOK_NOTION_ROUTES } from "@openbot/contracts/team-protocol/webhook-notion-v1";
 import { WEBHOOK_SENDER_SECRET_ROUTES } from "@openbot/contracts/team-protocol/webhook-sender-secret-v1";
 import { WEBHOOK_TESTS_ROUTES } from "@openbot/contracts/team-protocol/webhook-tests-v1";
 import { WHATSAPP_AGENT_CONNECTOR_ROUTES } from "@openbot/contracts/team-protocol/whatsapp-agent-connector-v1";
@@ -613,9 +612,11 @@ import {
   saveOnceEventRoutine,
 } from "./routines-once";
 import {
+  listRoutineFailureHolds,
   listRoutinePauseReasons,
   type TeamApiRequest,
   withRoutineEndTimes,
+  withRoutineFailureHolds,
   withRoutinePauseReasons,
   withRoutineRunPlaces,
 } from "./team-api-requests";
@@ -816,8 +817,9 @@ export function listEventRoutines(
   once = false,
   pauseReasons = false,
   endTimes = false,
+  failureHolds = false,
 ): Effect.Effect<EventRoutine[], TeamAdminRequestError> {
-  const routines = listReleasedEventRoutines(request, input, recovery, runPlaces, pauseReasons, endTimes);
+  const routines = listReleasedEventRoutines(request, input, recovery, runPlaces, pauseReasons, endTimes, failureHolds);
   if (!once) return routines;
   const onceRoutines = adminCall(() => listOnceEventRoutines(onceSend(request), input.owner));
   return Effect.all([routines, onceRoutines], { concurrency: "unbounded" }).pipe(
@@ -832,11 +834,12 @@ function listReleasedEventRoutines(
   runPlaces: boolean,
   pauseReasons: boolean,
   endTimes: boolean,
+  failureHolds: boolean,
 ): Effect.Effect<EventRoutine[], TeamAdminRequestError> {
   const path = recovery ? ROUTINE_RECOVERY_ROUTES.listRoutines : EVENTS_ROUTES.listRoutines;
   const routines = adminCall(() => request("POST", path, decodeEventRoutines, eventBody(input)));
   const { owner } = input;
-  if (owner.kind !== "agent" || (!runPlaces && !pauseReasons && !endTimes)) return routines;
+  if (owner.kind !== "agent" || (!runPlaces && !pauseReasons && !endTimes && !failureHolds)) return routines;
   const places = runPlaces
     ? adminCall(() => request("POST", ROUTINE_RUN_PLACE_ROUTES.list, decodeRoutineRunPlaces, { agentId: owner.id }))
     : Effect.succeed([]);
@@ -846,9 +849,13 @@ function listReleasedEventRoutines(
         request("POST", ROUTINE_END_TIMES_ROUTES.list, decodeRoutineEndTimes, { agentId: owner.id }),
       ).pipe(Effect.orElseSucceed(() => []))
     : Effect.succeed([]);
-  return Effect.all([routines, places, reasons, ends], { concurrency: "unbounded" }).pipe(
-    Effect.map(([list, entries, paused, ended]) =>
-      withRoutineEndTimes(withRoutinePauseReasons(withRoutineRunPlaces(list, entries), paused), ended),
+  const holds = failureHolds ? adminCall(() => listRoutineFailureHolds(request, owner.id)) : Effect.succeed([]);
+  return Effect.all([routines, places, reasons, ends, holds], { concurrency: "unbounded" }).pipe(
+    Effect.map(([list, entries, paused, ended, held]) =>
+      withRoutineFailureHolds(
+        withRoutineEndTimes(withRoutinePauseReasons(withRoutineRunPlaces(list, entries), paused), ended),
+        held,
+      ),
     ),
   );
 }
@@ -863,6 +870,7 @@ export function saveEventRoutine(
   recovery = false,
   runPlaces = false,
   once = false,
+  onceTimezone = false,
 ): Effect.Effect<SaveEventRoutineResult, TeamAdminRequestError> {
   const released = saveReleasedEventRoutine(request, input, recovery, runPlaces);
   const schedule = input.trigger.kind === "schedule" ? input.trigger.schedule : undefined;
@@ -870,7 +878,7 @@ export function saveEventRoutine(
     if (isOnceSchedule(schedule)) return Effect.fail(new TeamAdminRequestError({ cause: routinesOnceUnsupported() }));
     return released;
   }
-  return adminCall(() => saveOnceEventRoutine(onceSend(request), input)).pipe(
+  return adminCall(() => saveOnceEventRoutine(onceSend(request), input, onceTimezone)).pipe(
     Effect.flatMap((saved) => (saved === null ? released : Effect.succeed(saved))),
   );
 }
@@ -935,6 +943,15 @@ export function setEventRoutineSecret(
   input: SetWebhookSecretInput,
 ): Effect.Effect<void, TeamAdminRequestError> {
   return adminCall(() => request("POST", WEBHOOK_SENDER_SECRET_ROUTES.set, ignoreResponse, eventBody(input)));
+}
+
+export function verifyNotionEventRoutineWebhook(
+  request: TeamApiRequest,
+  input: VerifyNotionWebhookInput,
+): Effect.Effect<NotionWebhookVerificationState, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", WEBHOOK_NOTION_ROUTES.verify, decodeNotionWebhookVerificationState, eventBody(input)),
+  );
 }
 
 export function giveEventRoutineSecretToAgent(
@@ -1384,27 +1401,27 @@ export function saveSkillSuggestion(
 
 export function getHostBrowsingMemory(
   request: TeamApiRequest,
-): Effect.Effect<HostBrowsingMemory, TeamAdminRequestError> {
+): Effect.Effect<BrowsingMemoryPreference, TeamAdminRequestError> {
   return adminCall(() => request("POST", BROWSING_MEMORY_ROUTES.settings, decodeHostBrowsingMemory, {}));
 }
 
 export function setHostBrowsingMemory(
   request: TeamApiRequest,
   enabled: boolean,
-): Effect.Effect<HostBrowsingMemory, TeamAdminRequestError> {
+): Effect.Effect<BrowsingMemoryPreference, TeamAdminRequestError> {
   return adminCall(() => request("POST", BROWSING_MEMORY_ROUTES.update, decodeHostBrowsingMemory, { enabled }));
 }
 
 export function getHostRemoteChatContent(
   request: TeamApiRequest,
-): Effect.Effect<HostRemoteChatContent, TeamAdminRequestError> {
+): Effect.Effect<RemoteChatContentPreference, TeamAdminRequestError> {
   return adminCall(() => request("POST", REMOTE_CHAT_CONTENT_ROUTES.settings, decodeHostRemoteChatContent, {}));
 }
 
 export function setHostRemoteChatContent(
   request: TeamApiRequest,
   enabled: boolean,
-): Effect.Effect<HostRemoteChatContent, TeamAdminRequestError> {
+): Effect.Effect<RemoteChatContentPreference, TeamAdminRequestError> {
   return adminCall(() => request("POST", REMOTE_CHAT_CONTENT_ROUTES.update, decodeHostRemoteChatContent, { enabled }));
 }
 
@@ -1466,9 +1483,7 @@ export function setHostCacheExpiryCompaction(
 export function getHostBackgroundCompaction(
   request: TeamApiRequest,
 ): Effect.Effect<BackgroundCompactionSetting, TeamAdminRequestError> {
-  return adminCall(() =>
-    request("POST", BACKGROUND_COMPACTION_ROUTES.settings, decodeBackgroundCompactionResponse, {}),
-  );
+  return adminCall(() => request("POST", BACKGROUND_COMPACTION_ROUTES.settings, decodeBackgroundCompactionSetting, {}));
 }
 
 export function setHostBackgroundCompaction(
@@ -1476,19 +1491,19 @@ export function setHostBackgroundCompaction(
   enabled: boolean,
 ): Effect.Effect<BackgroundCompactionSetting, TeamAdminRequestError> {
   return adminCall(() =>
-    request("POST", BACKGROUND_COMPACTION_ROUTES.update, decodeBackgroundCompactionResponse, { enabled }),
+    request("POST", BACKGROUND_COMPACTION_ROUTES.update, decodeBackgroundCompactionSetting, { enabled }),
   );
 }
 
 export function getHostAppStudio(request: TeamApiRequest): Effect.Effect<AppStudioSetting, TeamAdminRequestError> {
-  return adminCall(() => request("POST", APP_STUDIO_SETTING_ROUTES.settings, decodeAppStudioResponse, {}));
+  return adminCall(() => request("POST", APP_STUDIO_SETTING_ROUTES.settings, decodeAppStudioSetting, {}));
 }
 
 export function setHostAppStudio(
   request: TeamApiRequest,
   enabled: boolean,
 ): Effect.Effect<AppStudioSetting, TeamAdminRequestError> {
-  return adminCall(() => request("POST", APP_STUDIO_SETTING_ROUTES.update, decodeAppStudioResponse, { enabled }));
+  return adminCall(() => request("POST", APP_STUDIO_SETTING_ROUTES.update, decodeAppStudioSetting, { enabled }));
 }
 
 export function getHostPromptSuggestions(
@@ -1526,7 +1541,7 @@ export function getHostMediaApprovalCredits(
   request: TeamApiRequest,
 ): Effect.Effect<MediaApprovalCreditsSetting, TeamAdminRequestError> {
   return adminCall(() =>
-    request("POST", MEDIA_APPROVAL_CREDITS_ROUTES.settings, decodeMediaApprovalCreditsResponse, {}),
+    request("POST", MEDIA_APPROVAL_CREDITS_ROUTES.settings, decodeMediaApprovalCreditsSetting, {}),
   );
 }
 
@@ -1535,12 +1550,12 @@ export function setHostMediaApprovalCredits(
   update: MediaApprovalCreditsUpdate,
 ): Effect.Effect<MediaApprovalCreditsSetting, TeamAdminRequestError> {
   return adminCall(() =>
-    request("POST", MEDIA_APPROVAL_CREDITS_ROUTES.update, decodeMediaApprovalCreditsResponse, update),
+    request("POST", MEDIA_APPROVAL_CREDITS_ROUTES.update, decodeMediaApprovalCreditsSetting, update),
   );
 }
 
 export function getHostGoogleAppsUsage(request: TeamApiRequest): Effect.Effect<GoogleAppsUsage, TeamAdminRequestError> {
-  return adminCall(() => request("POST", GOOGLE_APPS_USAGE_ROUTES.usage, decodeGoogleAppsUsageResponse, {}));
+  return adminCall(() => request("POST", GOOGLE_APPS_USAGE_ROUTES.usage, decodeGoogleAppsUsage, {}));
 }
 
 export function setHostGoogleAppsLimit(
@@ -1548,7 +1563,7 @@ export function setHostGoogleAppsLimit(
   update: GoogleAppsLimitUpdate,
 ): Effect.Effect<GoogleAppsUsage, TeamAdminRequestError> {
   return adminCall(() =>
-    request("POST", GOOGLE_APPS_USAGE_ROUTES.limit, decodeGoogleAppsUsageResponse, {
+    request("POST", GOOGLE_APPS_USAGE_ROUTES.limit, decodeGoogleAppsUsage, {
       limitCredits: update.limitCredits,
     }),
   );
@@ -1813,6 +1828,13 @@ export function startProviderAccountSignInRelay(
   input: { provider: ProviderAccountRelayProvider; accountId: string | null },
 ): Effect.Effect<{ flowId: string }, TeamAdminRequestError> {
   return adminCall(() => request("POST", relay.start, decodeSignInRelayFlow, { ...input }));
+}
+
+export function startEmailSignInRelay(
+  request: TeamApiRequest,
+  input: { address: string },
+): Effect.Effect<{ flowId: string }, TeamAdminRequestError> {
+  return adminCall(() => request("POST", EMAIL_SIGN_IN_ROUTE, decodeSignInRelayFlow, input));
 }
 
 export function startLinkSignInRelay(
@@ -2657,10 +2679,7 @@ export function checkHostRelease(request: TeamApiRequest): Effect.Effect<HostRel
   return adminCall(() => request("POST", HOST_RELEASE_ROUTES.check, decodeHostReleaseStatus, {}));
 }
 
-function decodeSessionSettings(value: unknown): AgentSessionSettings {
-  if (!isAgentSessionSettings(value)) throw new Error("Invalid session settings response.");
-  return value;
-}
+const decodeSessionSettings = guardedDecoder(isAgentSessionSettings, "session settings response");
 export function readAgentSessionSettings(
   request: TeamApiRequest,
   agentId: string,
@@ -2765,10 +2784,7 @@ export function browseChannelFolders(
   return adminCall(() => request("POST", CHANNEL_FOLDERS_ROUTES.browse, decodeAgentFolderBrowse, { ...input }));
 }
 
-function decodeHiddenAgents(value: unknown): HiddenAgentsSnapshot {
-  if (!isHiddenAgentsSnapshot(value)) throw new Error("Invalid hidden agents response.");
-  return value;
-}
+const decodeHiddenAgents = guardedDecoder(isHiddenAgentsSnapshot, "hidden agents response");
 export function listHiddenAgents(request: TeamApiRequest): Effect.Effect<HiddenAgentsSnapshot, TeamAdminRequestError> {
   return adminCall(() => request("POST", AGENT_HIDDEN_ROUTES.read, decodeHiddenAgents, {}));
 }
@@ -2781,10 +2797,7 @@ export function setAgentHidden(
   );
 }
 
-function decodeAgentColors(value: unknown): AgentColors {
-  if (!isAgentColors(value)) throw new Error("Invalid agent colors response.");
-  return value;
-}
+const decodeAgentColors = guardedDecoder(isAgentColors, "agent colors response");
 export function readAgentColors(request: TeamApiRequest): Effect.Effect<AgentColors, TeamAdminRequestError> {
   return adminCall(() => request("POST", AGENT_COLORS_ROUTES.read, decodeAgentColors, {}));
 }
@@ -2811,10 +2824,7 @@ export function setAgentVoices(
   );
 }
 
-function decodeChatColors(value: unknown): ChatColors {
-  if (!isChatColors(value)) throw new Error("Invalid chat colors response.");
-  return value;
-}
+const decodeChatColors = guardedDecoder(isChatColors, "chat colors response");
 export function readChatColors(request: TeamApiRequest): Effect.Effect<ChatColors, TeamAdminRequestError> {
   return adminCall(() => request("POST", CHAT_COLORS_ROUTES.read, decodeChatColors, {}));
 }
@@ -2827,10 +2837,10 @@ export function setAgentChatColor(
   );
 }
 
-function decodeAgentNotificationLevels(value: unknown): AgentNotificationLevelsSnapshot {
-  if (!isAgentNotificationLevelsSnapshot(value)) throw new Error("Invalid agent notification levels response.");
-  return value;
-}
+const decodeAgentNotificationLevels = guardedDecoder(
+  isAgentNotificationLevelsSnapshot,
+  "agent notification levels response",
+);
 export function listAgentNotificationLevels(
   request: TeamApiRequest,
 ): Effect.Effect<AgentNotificationLevelsSnapshot, TeamAdminRequestError> {
@@ -2857,10 +2867,7 @@ export function setOwnServerNotificationLevel(
   );
 }
 
-function decodeNotificationRules(value: unknown): NotificationRules {
-  if (!isNotificationRules(value)) throw new Error("Invalid notification rules response.");
-  return value;
-}
+const decodeNotificationRules = guardedDecoder(isNotificationRules, "notification rules response");
 export function readNotificationRules(
   request: TeamApiRequest,
 ): Effect.Effect<NotificationRules, TeamAdminRequestError> {
@@ -2903,10 +2910,7 @@ export function removeNotificationException(
   );
 }
 
-function decodeSidebarPins(value: unknown): SidebarPinsSnapshot {
-  if (!isSidebarPinsSnapshot(value)) throw new Error("Invalid pinned chats response.");
-  return value;
-}
+const decodeSidebarPins = guardedDecoder(isSidebarPinsSnapshot, "pinned chats response");
 function sidebarPinsBody(
   items: readonly SidebarPin[],
   folderItems: readonly SidebarPin[] | undefined,
@@ -3219,10 +3223,7 @@ export function messagingConnectorSetEnabled(
   return adminCall(() => request("POST", CONNECTORS_ROUTES.messagingEnabled, ignoreResponse, { ...input }));
 }
 
-function decodeMessagingOrchestrator(value: unknown): AddMessagingOrchestratorResult {
-  if (!isAddMessagingOrchestratorResult(value)) throw new Error("Invalid messaging orchestrator response.");
-  return value;
-}
+const decodeMessagingOrchestrator = guardedDecoder(isAddMessagingOrchestratorResult, "messaging orchestrator response");
 export function messagingConnectorAddOrchestrator(
   request: TeamApiRequest,
   input: HostAddMessagingOrchestratorInput,
@@ -3232,10 +3233,7 @@ export function messagingConnectorAddOrchestrator(
   );
 }
 
-function decodeDiscordAccess(value: unknown): DiscordAccess {
-  if (!isDiscordAccess(value)) throw new Error("Invalid Discord access response.");
-  return value;
-}
+const decodeDiscordAccess = guardedDecoder(isDiscordAccess, "Discord access response");
 
 export function discordAccess(
   request: TeamApiRequest,
@@ -3263,7 +3261,7 @@ export function discordRoles(
 
 export function setDiscordAccess(
   request: TeamApiRequest,
-  input: HostSetDiscordAccessInput,
+  input: SetDiscordAccessInput,
 ): Effect.Effect<DiscordAccess, TeamAdminRequestError> {
   return adminCall(() =>
     request("POST", DISCORD_ACCESS_ROUTES.update, decodeDiscordAccess, {
@@ -3496,7 +3494,7 @@ export function whatsappConnectorSetGroupEveryMessage(
 
 export function whatsappAgentConnectorOverview(
   request: TeamApiRequest,
-): Effect.Effect<WhatsAppAgentOverview, TeamAdminRequestError> {
+): Effect.Effect<MessagingOverview, TeamAdminRequestError> {
   return adminCall(() =>
     request("POST", WHATSAPP_AGENT_CONNECTOR_ROUTES.overview, decodeHostWhatsAppAgentOverview, {}),
   );

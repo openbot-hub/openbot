@@ -294,7 +294,7 @@ An image costs `⌈width / 28⌉ × ⌈height / 28⌉` visual tokens on Claude. 
 
 ### Screenshots and clicks
 
-The computer use driver (cua-driver, `cua-driver-rs-v0.84.1`) has two screenshots on Linux:
+The computer use driver (cua-driver, `cua-driver-rs-v0.88.0`) has two screenshots on Linux:
 
 - **One window** (`get_window_state`). The driver makes the image 1.15 megapixels or less, with a long
   edge of 1568 px or less, and changes the x and y of each click back to screen pixels. A 1260x780
@@ -366,9 +366,9 @@ to `/opt/OpenBot/hosted/mode` and links `/usr/local/bin/openbot`.
 
 apt never removes a package of the computer for OpenBot (`--no-remove`). When a package in
 `packages.txt` needs a removal, the install stops. A package in `optional-packages.txt` is skipped
-when a command with its name already exists, or when it needs a removal. For example, on Raspberry
-Pi OS `pcmanfm-pi` gives the `pcmanfm` command, and the `pcmanfm` package would remove the desktop
-of the Pi.
+when a command with its name already exists, when it needs a removal, or when its download or
+install fails. For example, on Raspberry Pi OS `pcmanfm-pi` gives the `pcmanfm` command, and the
+`pcmanfm` package would remove the desktop of the Pi.
 
 Do not remove a package of `packages.txt`, such as `xvfb`. OpenBot needs each one. When one is
 missing, each start of `openbot.service` installs it again before OpenBot starts (see
@@ -391,7 +391,8 @@ It starts a D-Bus session with an unlocked keyring, as on a hosted server, and r
 Xvfb with `OPENBOT_SERVER=1`. Main (`src/main/server-mode.ts`) then opens the control socket
 `/run/openbot/control.sock` and publishes the host after each sign-in. The
 [watchdog](hosted-servers.md#watchdog) also runs: when main stops updating its heartbeat file for 10
-minutes, the watchdog stops OpenBot and systemd starts it again.
+minutes, or its main thread is blocked for 10 minutes during a start, the watchdog stops OpenBot and
+systemd starts it again.
 
 The server has two Xvfb displays, one in each of two nested `xvfb-run` commands that share one
 authority file. The outer one starts the agent display, at the [display size](#display-size), and
@@ -418,6 +419,10 @@ off by default), the server also installs it when it is idle. A hosted server al
 also waits until no connected client uses it. `sudo openbot update` stages, stops the service, applies
 and starts the service again. When a step fails or a signal stops it, the command completes an
 interrupted copy, starts the service, and exits with an error.
+
+Only the server with `XDG_RUNTIME_DIR=/run/openbot`, which `openbot.service` sets, uses this update
+path. Another OpenBot on the same computer, such as a second server of another user, does not: an
+AppImage updates itself, and another build says that it cannot replace itself (#41444).
 
 ## Control socket
 
@@ -474,8 +479,8 @@ Threat model:
   `BASE=ubuntu:26.04` and the package list without `libminiupnpc17` (the 0.48.1 list stops that
   build). The server started with the Electron sandbox on, `openbot status` answered, and it stopped
   with exit code 0. The install with systemd and a native x86_64 run were not tested.
-- Remote desktop on Ubuntu 26.04: the runtime build checks with `ldd` that the x86_64 runtime finds
-  all its libraries there (see [Linux runtime](RELEASING.md#linux-runtime-recipe-16)). In the x86_64
+- Remote desktop on Ubuntu 26.04: the runtime build checks with `ldd` that the x86_64 and arm64
+  runtimes find all their libraries there (see [Linux runtime](RELEASING.md#linux-runtime-recipe-16)). In the x86_64
   Docker image under emulation, Sunshine and Moonlight Web started. A streamed remote desktop
   session on Ubuntu 26.04 was not tested.
 - The full install was not run on a Linux computer before the first release that has the setup

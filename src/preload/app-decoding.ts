@@ -1,37 +1,19 @@
-import { type AccountDeletionStatus, parseAccountDeletionStatus } from "@openbot/contracts/account-deletion";
+import { parseAccountDeletionStatus } from "@openbot/contracts/account-deletion";
 import { isAgentTemplateId } from "@openbot/contracts/agent-template-links";
-import {
-  type BillingPlanChangePreview,
-  type BillingState,
-  parseBillingPlanChangePreview,
-  parseBillingState,
-} from "@openbot/contracts/billing";
-import { type BillingDetails, parseBillingDetails } from "@openbot/contracts/billing-details";
+import { isAvatarMimeType } from "@openbot/contracts/avatar-images";
+import { parseBillingPaymentDue, parseBillingPlanChangePreview, parseBillingState } from "@openbot/contracts/billing";
+import { parseBillingDetails } from "@openbot/contracts/billing-details";
 import { type ChatLink, chatLinkFromParts } from "@openbot/contracts/chat-links";
-import { type CreditMediaCatalog, parseCreditMediaCatalog } from "@openbot/contracts/credit-media";
-import {
-  type CreditActivity,
-  type CreditRedeemResult,
-  type CreditsState,
-  parseCreditActivity,
-  parseCreditRedeemResult,
-  parseCreditsState,
-} from "@openbot/contracts/credits";
-import {
-  type CustomServerCheckoutResult,
-  parseCustomServerCheckoutResult,
-} from "@openbot/contracts/custom-server-plans";
+import { parseCreditMediaCatalog } from "@openbot/contracts/credit-media";
+import { parseCreditActivity, parseCreditRedeemResult, parseCreditsState } from "@openbot/contracts/credits";
+import { parseCustomServerCheckoutResult } from "@openbot/contracts/custom-server-plans";
 import { type EmailLink, emailLinkFromParts } from "@openbot/contracts/email-links";
 import { isFollowUpPreferences } from "@openbot/contracts/follow-up-preferences";
 import {
-  type HostedServerCatalog,
-  type HostedServerList,
-  type HostedServerSummary,
   parseHostedServerCatalog,
   parseHostedServerList,
   parseHostedServerSummary,
   parseServerClaim,
-  type ServerClaim,
 } from "@openbot/contracts/hosted-servers";
 import { parseHostedSiteList } from "@openbot/contracts/hosted-sites";
 import {
@@ -39,6 +21,7 @@ import {
   AGENT_DEFAULT_KEYS,
   type AgentDefaults,
   type AgentMemoryLimitPreference,
+  type AgentPictureRequest,
   type AnalyticsPreference,
   type AppAppearancePreference,
   type AppBehaviorPreference,
@@ -50,6 +33,8 @@ import {
   type ApprovalAutomationPreference,
   type AppSetupState,
   type AppThemePalette,
+  AUTOMATIC_UPDATE_REFUSALS,
+  type AvatarImageInput,
   type BitwardenConnectorStatus,
   type BusyMessageModePreference,
   type CentralAuthIssue,
@@ -58,16 +43,8 @@ import {
   type ChatBackgroundColor,
   type ChatWindowTarget,
   CUSTOM_AGENT_LIMITS,
-  type CustomAgentCheckResult,
-  type CustomAgentResult,
-  type CustomAgentSummary,
   type CustomAgentUsage,
-  type CustomProviderResult,
-  type CustomProviderSummary,
   DEFAULT_AGENT_DEFAULTS,
-  type DetectedAcpAgent,
-  type DetectedModelServer,
-  type DiscoverModelsResult,
   decodeExternalLinkTarget,
   decodeScheduledUpdateRestart,
   type ExportResult,
@@ -78,9 +55,6 @@ import {
   type GeminiLiveEvent,
   type GeminiLiveSession,
   type GeminiLiveStatus,
-  type GitHubConnectorRepositories,
-  type GitHubConnectorStatus,
-  type HostedSiteList,
   IDLE_RESTART_TARGETS,
   type IdleRestart,
   isAgentMemoryLimit,
@@ -96,6 +70,8 @@ import {
   isAppThemePaletteId,
   isAutomationRunsPerHour,
   isAvatarColor,
+  isAvatarHue,
+  isAvatarSeed,
   isBusyMessageMode,
   isChatBackgroundColor,
   isCodexLiveModel,
@@ -126,17 +102,12 @@ import {
   isVoiceServerSettings,
   isVoiceTurnPause,
   isXaiSpeechVoice,
-  type LinkAccountStatus,
   type MobileConnectedDevice,
   type MobileConnectLink,
   type MobileConnectTicket,
   type NavigationSwipeDirection,
-  type NearDepositAddress,
-  type NearWalletStatus,
   type NotificationOpenedEvent,
   type NotificationPreference,
-  type OnePasswordConnectorStatus,
-  type ProviderDetectionSettings,
   parseGitHubConnectorRepositories,
   parseGitHubConnectorStatus,
   parseLinkAccountStatus,
@@ -144,10 +115,10 @@ import {
   parseNearWalletStatus,
   parseOnePasswordConnectorStatus,
   QUIT_GUARDS,
-  type RemoteDesktopSetupStatus,
-  type RemoteDesktopTestStatus,
   type RemoteNetworkRouteState,
   type RemoteSessionReusePreference,
+  type SavedAccount,
+  type SavedAccountsState,
   SETUP_AGENT_LIMITS,
   SETUP_AGENT_ROLES,
   SETUP_HISTORY_LIMIT,
@@ -160,7 +131,6 @@ import {
   type SpeechModelStatus,
   type SpeechSettings,
   type TelemetryPreference,
-  type UnreadableCustomProvider,
   UPDATE_PHASES,
   type UpdatePreference,
   type UpdateStatus,
@@ -181,14 +151,16 @@ import {
   decodeRecord,
   emptyDecoder,
   guardedDecoder,
+  guardedListDecoder,
   nullableBoolean,
   nullableNumber,
   nullableString,
+  parsedDecoder,
   requiredBoolean,
   requiredNumber,
   requiredString,
 } from "@openbot/contracts/ipc-decoding";
-import { type LicenseState, parseLicenseState } from "@openbot/contracts/license";
+import { parseLicenseState } from "@openbot/contracts/license";
 import {
   isMarketplaceAgentId,
   isMarketplaceSkillSlug,
@@ -197,7 +169,7 @@ import {
 import { isMcpInstallRequest, type McpInstallRequest } from "@openbot/contracts/mcp-install-links";
 import { decodeOwnerTransfer, type OwnerTransfer } from "@openbot/contracts/owner-transfer";
 import { isPluginSlug } from "@openbot/contracts/plugin-links";
-import { parseReferralState, type ReferralState } from "@openbot/contracts/referral";
+import { parseReferralState } from "@openbot/contracts/referral";
 import {
   type DynamicRecord,
   isBoolean,
@@ -478,6 +450,28 @@ export function decodeCentralAuthState(value: unknown): CentralAuthState {
   }
 }
 
+export function decodeSavedAccountsState(value: unknown): SavedAccountsState {
+  const state = decodeRecord(value, "saved accounts");
+  if (!Array.isArray(state.accounts) || !isBoolean(state.complete)) throw new Error("Invalid saved accounts.");
+  return {
+    accounts: state.accounts.map(decodeSavedAccount),
+    complete: state.complete,
+    adding: state.adding === null ? null : decodeCentralAuthState(state.adding),
+  };
+}
+
+function decodeSavedAccount(value: unknown): SavedAccount {
+  const account = decodeRecord(value, "saved account");
+  if (!isBoolean(account.expired)) throw new Error("Invalid expired.");
+  return {
+    id: requiredString(account, "id"),
+    email: requiredString(account, "email"),
+    name: nullableString(account, "name"),
+    avatarUrl: nullableString(account, "avatarUrl"),
+    expired: account.expired,
+  };
+}
+
 function decodeCentralAuthUser(value: unknown): CentralAuthUser {
   const user = decodeRecord(value, "account user");
   return {
@@ -597,6 +591,7 @@ export function decodeAccountSessions(value: unknown): AccountSession[] {
 export function decodeUpdateStatus(value: unknown): UpdateStatus {
   const status = decodeRecord(value, "update status");
   const { phase, errorCode, managedByHost, scheduledRestart, idleRestart, stagedVersion, requiredVersion } = status;
+  const { installedAutomatically, installingAutomatically, automaticRefusal } = status;
   if (!isOneOf(UPDATE_PHASES, phase)) throw new Error("Invalid phase.");
   if (errorCode !== null && !isOneOf(["check_failed", "download_failed", "install_failed"] as const, errorCode)) {
     throw new Error("Invalid errorCode.");
@@ -604,6 +599,12 @@ export function decodeUpdateStatus(value: unknown): UpdateStatus {
   if (managedByHost !== undefined && !isBoolean(managedByHost)) throw new Error("Invalid managedByHost.");
   if (stagedVersion !== undefined && !isString(stagedVersion)) throw new Error("Invalid stagedVersion.");
   if (requiredVersion !== undefined && !isString(requiredVersion)) throw new Error("Invalid requiredVersion.");
+  if (installedAutomatically !== undefined && !isBoolean(installedAutomatically))
+    throw new Error("Invalid installedAutomatically.");
+  if (installingAutomatically !== undefined && !isBoolean(installingAutomatically))
+    throw new Error("Invalid installingAutomatically.");
+  if (automaticRefusal !== undefined && !isOneOf(AUTOMATIC_UPDATE_REFUSALS, automaticRefusal))
+    throw new Error("Invalid automaticRefusal.");
   return {
     phase,
     currentVersion: requiredString(status, "currentVersion"),
@@ -617,6 +618,9 @@ export function decodeUpdateStatus(value: unknown): UpdateStatus {
     ...(idleRestart === undefined ? {} : { idleRestart: decodeIdleRestart(idleRestart) }),
     ...(stagedVersion === undefined ? {} : { stagedVersion }),
     ...(requiredVersion === undefined ? {} : { requiredVersion }),
+    ...(installedAutomatically === undefined ? {} : { installedAutomatically }),
+    ...(installingAutomatically === undefined ? {} : { installingAutomatically }),
+    ...(automaticRefusal === undefined ? {} : { automaticRefusal }),
   };
 }
 
@@ -631,11 +635,15 @@ function decodeIdleRestart(value: unknown): IdleRestart {
 
 export function decodeUpdatePreference(value: unknown): UpdatePreference {
   const preference = decodeRecord(value, "update preference");
+  const { autoInstallIsDefault } = preference;
+  if (autoInstallIsDefault !== undefined && !isBoolean(autoInstallIsDefault))
+    throw new Error("Invalid autoInstallIsDefault.");
   return {
     autoDownload: requiredBoolean(preference, "autoDownload"),
     allowRemoteUpdates: requiredBoolean(preference, "allowRemoteUpdates"),
     autoInstall: requiredBoolean(preference, "autoInstall"),
     earlyAccess: requiredBoolean(preference, "earlyAccess"),
+    ...(autoInstallIsDefault === undefined ? {} : { autoInstallIsDefault }),
   };
 }
 
@@ -647,6 +655,7 @@ export function decodeAppBehaviorPreference(value: unknown): AppBehaviorPreferen
     showInDock: nullableBoolean(preference, "showInDock"),
     keepAwake: nullableBoolean(preference, "keepAwake"),
     keepAwakeOnBattery: nullableBoolean(preference, "keepAwakeOnBattery"),
+    keepAwakeOfferAnswered: nullableBoolean(preference, "keepAwakeOfferAnswered"),
     quitGuard: decodeQuitGuard(preference.quitGuard),
     useGpu: nullableBoolean(preference, "useGpu"),
     useGpuAtStart: nullableBoolean(preference, "useGpuAtStart"),
@@ -716,6 +725,31 @@ export function decodeNotificationOpenedEvent(value: unknown): NotificationOpene
   };
 }
 
+export function decodeAgentPictureRequest(value: unknown): AgentPictureRequest {
+  const request = decodeRecord(value, "agent picture request");
+  const { avatarSeed, avatarHue, avatarColor, photo } = request;
+  if (
+    !isAvatarSeed(avatarSeed) ||
+    (avatarHue !== null && !isAvatarHue(avatarHue)) ||
+    (avatarColor !== null && !isAvatarColor(avatarColor))
+  )
+    throw new Error("Invalid agent picture request.");
+  return {
+    requestId: requiredString(request, "requestId"),
+    avatarSeed,
+    avatarHue,
+    avatarColor,
+    photo: photo === null ? null : decodeAgentPhoto(photo),
+  };
+}
+
+function decodeAgentPhoto(value: unknown): AvatarImageInput {
+  const photo = decodeRecord(value, "agent photo");
+  const mimeType = requiredString(photo, "mimeType");
+  if (!isAvatarMimeType(mimeType) || !(photo.bytes instanceof Uint8Array)) throw new Error("Invalid agent photo.");
+  return { mimeType, bytes: photo.bytes };
+}
+
 export function decodeFollowUpsOpenedEvent(value: unknown): { serverId: string } {
   return { serverId: requiredString(decodeRecord(value, "opened follow-up notification"), "serverId") };
 }
@@ -757,6 +791,11 @@ export function decodeVoiceTranscriptionResult(value: unknown): VoiceTranscripti
   return { text: requiredString(decodeRecord(value, "voice transcription"), "text") };
 }
 
+export function decodeVoiceHasSpeech(value: unknown): boolean {
+  if (isBoolean(value)) return value;
+  throw new Error("Invalid speech check response.");
+}
+
 export function decodeVoiceStream(value: unknown): VoiceStream {
   return { streamId: requiredString(decodeRecord(value, "voice stream"), "streamId") };
 }
@@ -773,6 +812,16 @@ export function decodeSpeechModelStatus(value: unknown): SpeechModelStatus {
     throw new Error("Invalid speech model status.");
   }
   return { modelId, phase, progress, message: nullableString(status, "message") };
+}
+
+export function decodeTurnProbability(value: unknown): number | null {
+  if (value === null || (typeof value === "number" && value >= 0 && value <= 1)) return value;
+  throw new Error("Invalid Smart Turn probability.");
+}
+
+export function decodeSpeechDetected(value: unknown): boolean | null {
+  if (value === null || typeof value === "boolean") return value;
+  throw new Error("Invalid speech check.");
 }
 
 export function decodeSpeechSettings(value: unknown): SpeechSettings {
@@ -800,6 +849,7 @@ export function decodeSpeechSettings(value: unknown): SpeechSettings {
     codexLiveVoice,
     codexLiveModel,
     geminiLive: requiredBoolean(settings, "geminiLive"),
+    smartTurn: requiredBoolean(settings, "smartTurn"),
     turnPauseMs,
   };
 }
@@ -839,6 +889,7 @@ export function decodeGeminiLiveEvent(value: unknown): GeminiLiveEvent {
     callId: requiredString(event, "callId"),
     success: requiredBoolean(event, "success"),
     text: requiredString(event, "text"),
+    ...(event.more === undefined ? {} : { more: requiredBoolean(event, "more") }),
   };
 }
 
@@ -930,6 +981,11 @@ export function decodeAgentImportSkill(value: unknown): string {
 
 export const decodeVoid = emptyDecoder("IPC returned unexpected data.");
 
+export function decodeAccountConfirmed(value: unknown): boolean {
+  if (typeof value === "boolean") return value;
+  throw new Error("Invalid account confirmation.");
+}
+
 export function decodeHumanCheckPassed(value: unknown): boolean {
   if (typeof value === "boolean") return value;
   throw new Error("Invalid human check response.");
@@ -940,189 +996,55 @@ export function decodeFileWindowsWork(value: unknown): boolean {
   throw new Error("Invalid file window response.");
 }
 
-export function decodeHostedSiteList(value: unknown): HostedSiteList {
-  const list = parseHostedSiteList(value);
-  if (!list) throw new Error("Invalid hosted site list response.");
-  return list;
-}
-
-export function decodeGitHubConnectorStatus(value: unknown): GitHubConnectorStatus {
-  const status = parseGitHubConnectorStatus(value);
-  if (!status) throw new Error("Invalid GitHub connector response.");
-  return status;
-}
-
-export function decodeGitHubConnectorRepositories(value: unknown): GitHubConnectorRepositories {
-  const repositories = parseGitHubConnectorRepositories(value);
-  if (!repositories) throw new Error("Invalid GitHub repository list response.");
-  return repositories;
-}
-
-export function decodeLinkAccountStatus(value: unknown): LinkAccountStatus {
-  const status = parseLinkAccountStatus(value);
-  if (!status) throw new Error("Invalid Link account response.");
-  return status;
-}
-
-export function decodeNearWalletStatus(value: unknown): NearWalletStatus {
-  const status = parseNearWalletStatus(value);
-  if (!status) throw new Error("Invalid NEAR wallet response.");
-  return status;
-}
-
-export function decodeNearDepositAddress(value: unknown): NearDepositAddress {
-  const address = parseNearDepositAddress(value);
-  if (!address) throw new Error("Invalid NEAR deposit address response.");
-  return address;
-}
-
-export function decodeOnePasswordConnectorStatus(value: unknown): OnePasswordConnectorStatus {
-  const status = parseOnePasswordConnectorStatus(value);
-  if (!status) throw new Error("Invalid 1Password connector response.");
-  return status;
-}
-
-export function decodeBillingState(value: unknown): BillingState {
-  const state = parseBillingState(value);
-  if (!state) throw new Error("Invalid billing state response.");
-  return state;
-}
-
-export function decodeBillingPlanChangePreview(value: unknown): BillingPlanChangePreview {
-  const preview = parseBillingPlanChangePreview(value);
-  if (!preview) throw new Error("Invalid plan change response.");
-  return preview;
-}
-
-export function decodeBillingDetails(value: unknown): BillingDetails {
-  const details = parseBillingDetails(value);
-  if (!details) throw new Error("Invalid billing details response.");
-  return details;
-}
-
-export function decodeAccountDeletionStatus(value: unknown): AccountDeletionStatus {
-  const status = parseAccountDeletionStatus(value);
-  if (!status) throw new Error("Invalid account deletion response.");
-  return status;
-}
-
-export function decodeReferralState(value: unknown): ReferralState {
-  const state = parseReferralState(value);
-  if (!state) throw new Error("Invalid referral state response.");
-  return state;
-}
-
-export function decodeCreditsState(value: unknown): CreditsState {
-  const state = parseCreditsState(value);
-  if (!state) throw new Error("Invalid credits state response.");
-  return state;
-}
-
-export function decodeCreditRedeemResult(value: unknown): CreditRedeemResult {
-  const result = parseCreditRedeemResult(value);
-  if (!result) throw new Error("Invalid credit redeem response.");
-  return result;
-}
-
-export function decodeCreditActivity(value: unknown): CreditActivity {
-  const activity = parseCreditActivity(value);
-  if (!activity) throw new Error("Invalid credit activity response.");
-  return activity;
-}
-
-export function decodeCreditMediaCatalog(value: unknown): CreditMediaCatalog {
-  const catalog = parseCreditMediaCatalog(value);
-  if (!catalog) throw new Error("Invalid credit media catalog response.");
-  return catalog;
-}
-
+export const decodeHostedSiteList = parsedDecoder(parseHostedSiteList, "hosted site list response");
+export const decodeGitHubConnectorStatus = parsedDecoder(parseGitHubConnectorStatus, "GitHub connector response");
+export const decodeGitHubConnectorRepositories = parsedDecoder(
+  parseGitHubConnectorRepositories,
+  "GitHub repository list response",
+);
+export const decodeLinkAccountStatus = parsedDecoder(parseLinkAccountStatus, "Link account response");
+export const decodeNearWalletStatus = parsedDecoder(parseNearWalletStatus, "NEAR wallet response");
+export const decodeNearDepositAddress = parsedDecoder(parseNearDepositAddress, "NEAR deposit address response");
+export const decodeOnePasswordConnectorStatus = parsedDecoder(
+  parseOnePasswordConnectorStatus,
+  "1Password connector response",
+);
+export const decodeBillingState = parsedDecoder(parseBillingState, "billing state response");
+export const decodeBillingPaymentDue = parsedDecoder(parseBillingPaymentDue, "payment status response");
+export const decodeBillingPlanChangePreview = parsedDecoder(parseBillingPlanChangePreview, "plan change response");
+export const decodeBillingDetails = parsedDecoder(parseBillingDetails, "billing details response");
+export const decodeAccountDeletionStatus = parsedDecoder(parseAccountDeletionStatus, "account deletion response");
+export const decodeReferralState = parsedDecoder(parseReferralState, "referral state response");
+export const decodeCreditsState = parsedDecoder(parseCreditsState, "credits state response");
+export const decodeCreditRedeemResult = parsedDecoder(parseCreditRedeemResult, "credit redeem response");
+export const decodeCreditActivity = parsedDecoder(parseCreditActivity, "credit activity response");
+export const decodeCreditMediaCatalog = parsedDecoder(parseCreditMediaCatalog, "credit media catalog response");
 export const decodeLicenseReminderClaim = guardedDecoder(isBoolean, "license reminder claim");
-
-export function decodeLicenseState(value: unknown): LicenseState {
-  const state = parseLicenseState(value);
-  if (!state) throw new Error("Invalid license state response.");
-  return state;
-}
-
-export function decodeHostedServer(value: unknown): HostedServerSummary {
-  const server = parseHostedServerSummary(value);
-  if (!server) throw new Error("Invalid hosted server response.");
-  return server;
-}
-
-export function decodeCustomServerCheckoutResult(value: unknown): CustomServerCheckoutResult {
-  const result = parseCustomServerCheckoutResult(value);
-  if (!result) throw new Error("Invalid custom server checkout response.");
-  return result;
-}
-
-export function decodeServerClaim(value: unknown): ServerClaim {
-  const claim = parseServerClaim(value);
-  if (!claim) throw new Error("Invalid server claim response.");
-  return claim;
-}
+export const decodeLicenseState = parsedDecoder(parseLicenseState, "license state response");
+export const decodeHostedServer = parsedDecoder(parseHostedServerSummary, "hosted server response");
+export const decodeCustomServerCheckoutResult = parsedDecoder(
+  parseCustomServerCheckoutResult,
+  "custom server checkout response",
+);
+export const decodeServerClaim = parsedDecoder(parseServerClaim, "server claim response");
 
 export function decodeHostedServerLatency(value: unknown): number | null {
   if (value === null || (isNumber(value) && Number.isSafeInteger(value) && value >= 1 && value <= 6000)) return value;
   throw new Error("Invalid server latency.");
 }
 
-export function decodeHostedServerCatalog(value: unknown): HostedServerCatalog {
-  const catalog = parseHostedServerCatalog(value);
-  if (!catalog) throw new Error("Invalid hosted server plans response.");
-  return catalog;
-}
-
-export function decodeHostedServerList(value: unknown): HostedServerList {
-  const list = parseHostedServerList(value);
-  if (!list) throw new Error("Invalid hosted server list response.");
-  return list;
-}
-
-export function decodeCustomProviders(value: unknown): CustomProviderSummary[] {
-  if (!Array.isArray(value) || !value.every(isCustomProviderSummary)) {
-    throw new Error("Invalid custom provider list response.");
-  }
-  return value;
-}
-
-export function decodeUnreadableCustomProviders(value: unknown): UnreadableCustomProvider[] {
-  if (!Array.isArray(value) || !value.every(isUnreadableCustomProvider)) {
-    throw new Error("Invalid unreadable custom provider list response.");
-  }
-  return value;
-}
-
-export function decodeCustomProviderResult(value: unknown): CustomProviderResult {
-  if (!isCustomProviderResult(value)) throw new Error("Invalid custom provider response.");
-  return value;
-}
-
-export function decodeDetectedModelServers(value: unknown): DetectedModelServer[] {
-  if (!Array.isArray(value) || !value.every(isDetectedModelServer)) {
-    throw new Error("Invalid model server list response.");
-  }
-  return value;
-}
-
-export function decodeDetectedAcpAgents(value: unknown): DetectedAcpAgent[] {
-  if (!Array.isArray(value) || !value.every(isDetectedAcpAgent)) {
-    throw new Error("Invalid agent list response.");
-  }
-  return value;
-}
-
-export function decodeCustomAgents(value: unknown): CustomAgentSummary[] {
-  if (!Array.isArray(value) || !value.every(isCustomAgentSummary)) {
-    throw new Error("Invalid custom agent list response.");
-  }
-  return value;
-}
-
-export function decodeCustomAgentResult(value: unknown): CustomAgentResult {
-  if (!isCustomAgentResult(value)) throw new Error("Invalid custom agent response.");
-  return value;
-}
+export const decodeHostedServerCatalog = parsedDecoder(parseHostedServerCatalog, "hosted server plans response");
+export const decodeHostedServerList = parsedDecoder(parseHostedServerList, "hosted server list response");
+export const decodeCustomProviders = guardedListDecoder(isCustomProviderSummary, "custom provider list response");
+export const decodeUnreadableCustomProviders = guardedListDecoder(
+  isUnreadableCustomProvider,
+  "unreadable custom provider list response",
+);
+export const decodeCustomProviderResult = guardedDecoder(isCustomProviderResult, "custom provider response");
+export const decodeDetectedModelServers = guardedListDecoder(isDetectedModelServer, "model server list response");
+export const decodeDetectedAcpAgents = guardedListDecoder(isDetectedAcpAgent, "agent list response");
+export const decodeCustomAgents = guardedListDecoder(isCustomAgentSummary, "custom agent list response");
+export const decodeCustomAgentResult = guardedDecoder(isCustomAgentResult, "custom agent response");
 
 export function decodeCustomAgentUsage(value: unknown): CustomAgentUsage[] {
   if (!Array.isArray(value) || value.length > CUSTOM_AGENT_LIMITS.agents || !value.every(isCustomAgentUsage)) {
@@ -1131,29 +1053,20 @@ export function decodeCustomAgentUsage(value: unknown): CustomAgentUsage[] {
   return value;
 }
 
-export function decodeCustomAgentCheckResult(value: unknown): CustomAgentCheckResult {
-  if (!isCustomAgentCheckResult(value)) throw new Error("Invalid agent check response.");
-  return value;
-}
-
-export function decodeDiscoverModelsResult(value: unknown): DiscoverModelsResult {
-  if (!isDiscoverModelsResult(value)) throw new Error("Invalid model list response.");
-  return value;
-}
-
-export function decodeProviderDetectionSettings(value: unknown): ProviderDetectionSettings {
-  if (!isProviderDetectionSettings(value)) throw new Error("Invalid detection settings response.");
-  return value;
-}
-
-export function decodeRemoteDesktopSetupFromMain(value: unknown): RemoteDesktopSetupStatus {
-  if (!isRemoteDesktopSetupStatus(value)) throw new Error("Invalid remote desktop setup response.");
-  return { ...value };
-}
-export function decodeRemoteDesktopTestFromMain(value: unknown): RemoteDesktopTestStatus {
-  if (!isRemoteDesktopTestStatus(value)) throw new Error("Invalid remote desktop test response.");
-  return { ...value };
-}
+export const decodeCustomAgentCheckResult = guardedDecoder(isCustomAgentCheckResult, "agent check response");
+export const decodeDiscoverModelsResult = guardedDecoder(isDiscoverModelsResult, "model list response");
+export const decodeProviderDetectionSettings = guardedDecoder(
+  isProviderDetectionSettings,
+  "detection settings response",
+);
+export const decodeRemoteDesktopSetupFromMain = guardedDecoder(
+  isRemoteDesktopSetupStatus,
+  "remote desktop setup response",
+);
+export const decodeRemoteDesktopTestFromMain = guardedDecoder(
+  isRemoteDesktopTestStatus,
+  "remote desktop test response",
+);
 
 export function decodeBitwardenConnectorStatus(value: unknown): BitwardenConnectorStatus {
   if (

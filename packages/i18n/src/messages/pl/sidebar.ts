@@ -40,6 +40,7 @@ export const messages = {
   "sidebar.tabs.label": "Karty czatów",
   "sidebar.tabs.all": "Wszystkie",
   "sidebar.tabs.edit": "Edytuj karty",
+  "sidebar.tabs.show": "Pokaż karty",
   "sidebar.order.title": "Sortuj czaty",
   "sidebar.order.manual": "Ręcznie",
   "sidebar.order.recent": "Ostatnia aktywność",
@@ -175,6 +176,13 @@ export const messages = {
     few: "Potrzebują cię {count} czaty",
     many: "Potrzebuje cię {count} czatów",
     other: "Potrzebuje cię {count} czatu",
+  },
+  "sidebar.openRequests.title": "Otwarte prośby",
+  "sidebar.openRequests.label": {
+    one: "Czeka na ciebie {count} otwarta prośba",
+    few: "Czekają na ciebie {count} otwarte prośby",
+    many: "Czeka na ciebie {count} otwartych próśb",
+    other: "Czeka na ciebie {count} otwartej prośby",
   },
   "sidebar.unread.title": "Nieprzeczytane",
   "sidebar.unread.label": {

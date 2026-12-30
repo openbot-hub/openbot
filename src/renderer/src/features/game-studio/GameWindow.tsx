@@ -1,5 +1,7 @@
 import { type ChatWindowTarget, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { GameWindowView } from "@openbot/ui/features/game-studio/GameWindowView";
+import "@openbot/ui/features/agent-dock/agent-dock.css";
+import "@openbot/ui/features/game-studio/game-studio.css";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createSignal, onCleanup, onSettled, untrack } from "solid-js";
 import { agentsPort } from "../agents/agents-port";
@@ -90,6 +92,7 @@ export function GameWindow(props: { target: ChatWindowTarget }) {
         canSend={!messages.working() && !!messages.page()}
         screenAction={{ kind: fullScreen() ? "exitFullScreen" : "fullScreen", run: toggleFullScreen }}
         onPlaying={studio.playing}
+        onData={(input) => localGameStudio().app(input, serverId)}
         onAsk={(request) => void messages.send(request)}
         onBuild={serverId === LOCAL_SERVER_ID ? build : undefined}
       />

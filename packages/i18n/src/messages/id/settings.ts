@@ -44,6 +44,11 @@ export const messages = {
   "settings.chatLineSpacing.compact": "Ringkas",
   "settings.chatLineSpacing.regular": "Normal",
   "settings.chatLineSpacing.relaxed": "Longgar",
+  "settings.chatWidth.title": "Lebar obrolan",
+  "settings.chatWidth.description": "Ruang yang dipakai pesan di jendela yang lebar.",
+  "settings.chatWidth.narrow": "Sempit",
+  "settings.chatWidth.default": "Bawaan",
+  "settings.chatWidth.full": "Penuh",
   "settings.motion.title": "Gerakan",
   "settings.backgroundBlur.title": "Latar buram",
   "settings.backgroundBlur.description":
@@ -129,6 +134,13 @@ export const messages = {
   "settings.keepAwake.title": "Cegah komputer ini tidur",
   "settings.keepAwake.description":
     "Rutinitas berjalan tepat waktu saat komputer tersambung ke listrik. Layar tetap dapat mati.",
+  "settings.keepAwakeOffer.title": "Cegah komputer ini tidur saat terhubung ke listrik?",
+  "settings.keepAwakeOffer.body":
+    "Ponsel Anda dan anggota hanya dapat menjangkau agen Anda saat komputer ini aktif. Layar tetap dapat mati. Saat memakai baterai atau saat penutupnya tertutup, komputer masih dapat tidur.",
+  "settings.keepAwakeOffer.accept": "Cegah tidur",
+  "settings.keepAwakeOffer.decline": "Tidak, terima kasih",
+  "settings.keepAwakeOffer.accepted":
+    "Komputer ini tetap aktif saat terhubung ke listrik. Anda dapat mengubahnya di Pengaturan > Perilaku aplikasi.",
   "settings.keepAwakeOnBattery.title": "Juga saat memakai baterai",
   "settings.keepAwakeOnBattery.description":
     "Cegah komputer tidur saat menggunakan baterai. Baterai akan lebih cepat habis.",
@@ -405,6 +417,9 @@ export const messages = {
     "Tampilkan logo dan sapaan OpenBot saat tidak ada status aktif. Pada layar berponi, arahkan kursor ke poni untuk melihatnya.",
   "settings.notch.displays.title": "Tampilkan di layar tambahan",
   "settings.notch.displays.description": "Tampilkan Dynamic Island di layar eksternal yang terhubung.",
+  "settings.notch.position.title": "Posisi",
+  "settings.notch.position.description": "Seret Dynamic Island ke mana saja di layar.",
+  "settings.notch.position.reset": "Reset",
   "settings.notch.haptics.title": "Umpan balik haptik",
   "settings.notch.haptics.description":
     "Gunakan trackpad Force Touch untuk mengonfirmasi interaksi dengan Dynamic Island.",
@@ -412,7 +427,8 @@ export const messages = {
   "settings.notch.servers.description": "Pilih server yang menampilkan item di Dynamic Island.",
   "settings.notch.servers.later": "Tampilkan server yang Anda tambahkan nanti",
   "settings.notch.size.title": "Ukuran",
-  "settings.notch.size.description": "Pada layar berponi, ukuran Dynamic Island tidak pernah lebih kecil dari poni.",
+  "settings.notch.size.description":
+    "Pada layar berponi, ukuran Dynamic Island tidak pernah lebih kecil dari poni. Dengan lebar terkecil, Dynamic Island tetap di dalam poni dan hanya menampilkan status saat Anda membukanya.",
   "settings.notch.size.reset": "Kembali ke bawaan",
   "settings.notch.size.width": "Lebar",
   "settings.notch.size.height": "Tinggi",
@@ -454,6 +470,8 @@ export const messages = {
   "settings.agentDock.autoHide.title": "Sembunyikan saat tidak digunakan",
   "settings.agentDock.autoHide.description":
     "Dok akan bergeser ke tepi hingga tersembunyi. Arahkan kursor ke tepi untuk menampilkannya.",
+  "settings.agentDock.autoHide.descriptionOverWindow":
+    "Dok akan bergeser ke tepi hingga tersembunyi. Arahkan kursor ke tepi untuk menampilkannya. Dengan pilihan “Layar” saat ini, dok tersembunyi saat jendela OpenBot berada di depan, meskipun opsi ini nonaktif.",
   "settings.agentDock.edgeStrip.title": "Tampilkan garis di tepi",
   "settings.agentDock.edgeStrip.description":
     "Garis tipis tetap terlihat di tempat dok tersembunyi. Dekatkan kursor untuk menampilkan dok. Warna akan merambat naik di sepanjang garis saat agen bertanya kepada Anda.",
@@ -479,9 +497,6 @@ export const messages = {
   "settings.telemetryOff.confirm": "Nonaktifkan",
   "settings.tab.general.title": "Umum",
   "settings.tab.general.description": "Pilih cara kerja obrolan dan data yang dibagikan OpenBot.",
-  "settings.tab.agents.title": "Agen",
-  "settings.tab.agents.description":
-    "Pilih tindakan yang boleh dilakukan agen di komputer ini jika Anda tidak menetapkan izin khusus untuk agen tersebut.",
   "settings.tab.notifications.title": "Notifikasi",
   "settings.tab.notifications.description": "Pilih cara OpenBot memberi tahu Anda.",
   "settings.tab.voice.title": "Suara",
@@ -490,6 +505,47 @@ export const messages = {
   "settings.tab.computerUse.title": "Kendali Komputer",
   "settings.tab.computerUse.description":
     "Izinkan agen OpenBot di komputer ini melihat dan menggunakan aplikasinya. Agen di server lain menggunakan komputer server tersebut.",
+  "settings.tab.glide.description": "Pilih cara Glide memulai, membalas, dan merencanakan di komputer ini.",
+  "settings.glide.permissions.title": "Izin",
+  "settings.glide.permissions.description":
+    "Glide menggunakan izin ini untuk melihat layar, menggunakan aplikasi, dan mendengar Anda.",
+  "settings.glide.microphone.title": "Mikrofon",
+  "settings.glide.microphone.description": "Memungkinkan Glide mendengar permintaan yang Anda ucapkan.",
+  "settings.glide.start.title": "Saat Glide dibuka",
+  "settings.glide.talkKey.title": "Tombol tekan untuk bicara",
+  "settings.glide.talkKey.description":
+    "Dalam mode tekan untuk bicara, tahan tombol di aplikasi mana pun saat Glide terbuka di Mac dan Windows, atau saat Glide aktif di Linux. Lepaskan untuk mengirim permintaan Anda.",
+  "settings.glide.start.input.title": "Mode input",
+  "settings.glide.start.input.description":
+    "Dalam mode ketik, mikrofon tetap mati. Dalam mode tekan untuk bicara di Mac dan Windows, tahan pintasan Glide di aplikasi apa pun untuk berbicara.",
+  "settings.glide.start.screen.title": "Bagikan layar",
+  "settings.glide.start.screen.description":
+    "Glide melihat dan menggunakan layar begitu dibuka. Glide tidak meminta izin setiap kali.",
+  "settings.glide.reply.title": "Balasan di layar",
+  "settings.glide.replySize.title": "Ukuran teks",
+  "settings.glide.replySize.description": "Glide menggunakan ukuran ini jika model tidak memilih ukuran.",
+  "settings.glide.replySize.small": "Kecil",
+  "settings.glide.replySize.medium": "Sedang",
+  "settings.glide.replySize.large": "Besar",
+  "settings.glide.replySize.huge": "Sangat besar",
+  "settings.glide.replyColor.title": "Warna teks",
+  "settings.glide.replyColor.description": "Glide menggunakan warna ini jika model tidak memilih warna.",
+  "settings.glide.replyColor.automatic": "Otomatis",
+  "settings.glide.replyColor.white": "Putih",
+  "settings.glide.replyColor.yellow": "Kuning",
+  "settings.glide.replyColor.blue": "Biru",
+  "settings.glide.replyColor.green": "Hijau",
+  "settings.glide.replyColor.orange": "Oranye",
+  "settings.glide.replyColor.pink": "Merah muda",
+  "settings.glide.speakReplies.title": "Bacakan balasan",
+  "settings.glide.speakReplies.description":
+    "Bacakan balasan singkat Glide dengan lantang dan berhenti saat Anda berbicara.",
+  "settings.glide.choice.title": "Pengaturan model",
+  "settings.glide.model.title": "Model",
+  "settings.glide.model.description": "Glide menggunakan model di server aktif. Anda tidak memerlukan agen chat.",
+  "settings.glide.model.automatic": "Otomatis",
+  "settings.glide.fastMode.title": "Mode cepat",
+  "settings.glide.fastMode.description": "Model membalas lebih cepat dan memakai lebih banyak kuota paket Anda.",
   "settings.tab.profile.title": "Profil",
   "settings.tab.profile.description": "Atur cara Anda ditampilkan di OpenBot.",
   "settings.tab.mobileConnect.title": "Koneksi ponsel",
@@ -519,8 +575,6 @@ export const messages = {
   "settings.preferences.loadFailed": "Gagal memuat pengaturan Anda.",
   "settings.preferences.saveFailed": "Gagal menyimpan pengaturan ini. Coba lagi.",
   "settings.agentSelect.placeholder": "Pilih agen",
-  "settings.agentSelect.empty": "Tidak ada agen lokal",
-  "settings.agentSelect.label": "Instal di",
   "settings.disconnect.action": "Putuskan koneksi",
   "settings.disconnect.pending": "Memutuskan koneksi…",
   "settings.mobileConnect.phones.title": "Ponsel Anda",
@@ -775,7 +829,7 @@ export const messages = {
   "settings.updates.actionFailed": "Gagal memperbarui OpenBot.",
   "settings.updates.autoInstall.title": "Instal pembaruan otomatis",
   "settings.updates.autoInstall.description":
-    "OpenBot memulai ulang untuk menerapkan pembaruan yang sudah diunduh saat semua agen menganggur. Koneksi anggota server Anda akan terputus sebentar.",
+    "OpenBot memulai ulang untuk menerapkan pembaruan yang sudah diunduh saat Anda tidak di komputer dan semua agen menganggur. OpenBot menunggu selama ada teks yang belum disimpan dan tidak pernah meminta kata sandi. Koneksi anggota server Anda akan terputus sebentar.",
   "settings.updates.idleRestart.title": "Mulai ulang OpenBot",
   "settings.updates.idleRestart.relaunchDescription":
     "OpenBot memulai ulang saat tidak ada agen yang bekerja. Rutinitas tetap berjalan hingga saat itu.",
@@ -803,9 +857,6 @@ export const messages = {
   "settings.hostedSites.deleting": "Menghapus…",
   "settings.hostedSites.loadFailed": "Gagal memuat situs yang dihosting.",
   "settings.hostedSites.deleteFailed": "Gagal menghapus situs.",
-  "settings.hostedSites.reloadFailed": "Gagal memuat ulang situs yang dihosting.",
-  "settings.hostedServers.title": "Server Anda",
-  "settings.hostedServers.description": "Tiap server memiliki agen, file, dan rutinitas sendiri.",
   "settings.hostedServers.add": "Tambah server",
   "settings.hostedServers.planSpec": "{plan} · {vcpu} vCPU, memori {memory} GB, penyimpanan {disk} GB",
   "settings.hostedServers.creating": "Membuat…",
@@ -893,12 +944,15 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Bahasa yang Anda gunakan saat berbicara. Model ini hanya mengenali bahasa berikut dan tidak mendeteksinya secara otomatis.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet mendeteksi bahasa lisan secara otomatis. Jika bahasa yang ditulis salah, pilih bahasa Anda di sini. Dikte lalu menggunakan Whisper large-v3 turbo ({size}) dan teks baru muncul setelah Anda berhenti.",
+    "Parakeet mendeteksi bahasa lisan secara otomatis. Jika bahasa yang ditulis salah, pilih bahasa Anda di sini. Bahasa Inggris menggunakan Parakeet Unified EN ({englishSize}). Bahasa Thai menggunakan TinyASR ({thaiSize}). Bahasa Mandarin dan Kanton menggunakan Qwen3-ASR ({chineseSize}), yang mendeteksi bahasa secara otomatis. Bahasa lain menggunakan Whisper large-v3 turbo ({size}). Keduanya baru menampilkan teks setelah Anda berhenti.",
   "settings.voice.language.englishOnly":
     "Bark hanya mengenali bahasa Inggris. Untuk menetapkan bahasa, gunakan Whisper, Cohere, atau ElevenLabs.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified hanya mengenali bahasa Inggris. Untuk menetapkan bahasa, gunakan Whisper, Cohere, atau ElevenLabs.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified hanya mengenali bahasa Inggris. Pilihan otomatis menggunakan Parakeet TDT ({automaticSize}). Bahasa Thai menggunakan TinyASR ({thaiSize}). Bahasa Mandarin dan Kanton menggunakan Qwen3-ASR ({chineseSize}), yang mendeteksi bahasa secara otomatis. Bahasa lain menggunakan Whisper large-v3 turbo ({size}). Keduanya baru menampilkan teks setelah Anda berhenti.",
   "settings.voice.language.automatic": "Otomatis",
+  "settings.voice.smartTurn.title": "Smart Turn",
+  "settings.voice.smartTurn.description":
+    "OpenBot memeriksa di komputer ini kapan Anda selesai berbicara. OpenBot dapat mengirim ucapan Anda sebelum jeda di bawah berakhir.",
   "settings.voice.pause.title": "Jeda sebelum mengirim",
   "settings.voice.pause.description":
     "Dalam percakapan suara, OpenBot mengirim ucapan Anda setelah Anda berhenti berbicara selama jeda ini. Pilih jeda lebih lama jika Anda berbicara perlahan atau berhenti untuk berpikir. Suara langsung Codex dan Gemini mendeteksi akhir ucapan secara otomatis.",
@@ -1098,6 +1152,8 @@ export const messages = {
     "Belum ada model di sini yang menguasai bahasa berikut dengan baik: {languages}.",
   "settings.voice.model.gradeHelp":
     "Nilai huruf menunjukkan perkiraan OpenBot tentang kemampuan model dalam tiap bahasa Anda, dari A (terbaik) hingga C. Jika Anda memilih 3 bahasa atau lebih, baris menampilkan nilai terendah. Tanda pisah berarti model tidak mendukung bahasa tersebut.",
+  "settings.voice.model.tinyasr.description":
+    "Tercepat. Unduhan kecil per bahasa, mencakup 65 bahasa. Mendeteksi bahasa yang diucapkan secara otomatis, atau Anda dapat memilihnya.",
   "settings.voice.model.parakeetUltra.description":
     "Lebih sedikit kesalahan daripada Parakeet TDT untuk 25 bahasa Eropa yang sama. Mendeteksi bahasa lisan secara otomatis.",
   "settings.voice.model.qwen.description":
@@ -1113,10 +1169,13 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open hanya mengenali bahasa Thai. Untuk menetapkan bahasa, gunakan Whisper, Cohere, atau ElevenLabs.",
   "settings.voice.languages.title": "Bahasa pilihan",
+  "settings.voice.languages.tinyasrDescription":
+    "Pilih bahasa yang Anda gunakan. TinyASR memasang bahasa Inggris dan paket kecil untuk setiap bahasa di sini, lalu mendeteksinya secara otomatis.",
   "settings.voice.languages.description":
     "Model yang menguasai bahasa ini berada di urutan teratas sebagai saran. Suara langsung Codex juga memperkirakan Anda berbicara dalam bahasa ini.",
   "settings.voice.languages.edit": "Edit bahasa pilihan",
-  "settings.voice.languages.dialogDescription": "OpenBot menyarankan model suara yang paling menguasai bahasa ini.",
+  "settings.voice.languages.dialogDescription":
+    "OpenBot menyarankan model suara yang paling menguasai bahasa ini. Suara langsung Codex juga memperkirakan Anda berbicara dalam bahasa ini.",
   "settings.voice.languages.search": "Cari bahasa",
   "settings.voice.languages.chosen": "Bahasa Anda",
   "settings.voice.languages.all": "Semua bahasa",
@@ -1234,6 +1293,12 @@ export const messages = {
     "Saluran, alur rutinitas, alur kerja, dan folder Bersama juga disalin. Kunci API, data masuk, konektor, dan riwayat obrolan tidak disalin. Siapkan ulang di server lain.",
   "settings.transfer.copy.notCopiedNoFiles":
     "Saluran, alur rutinitas, dan alur kerja juga disalin. Kunci API, data masuk, konektor, dan riwayat obrolan tidak disalin. Siapkan ulang di server lain.",
+  "settings.transfer.copy.notCopiedWithHistory":
+    "Saluran, alur rutinitas, alur kerja, dan folder Bersama juga disalin. Kunci API, data masuk, dan konektor tidak disalin. Siapkan ulang di server lain.",
+  "settings.transfer.copy.notCopiedNoFilesWithHistory":
+    "Saluran, alur rutinitas, dan alur kerja juga disalin. Kunci API, data masuk, dan konektor tidak disalin. Siapkan ulang di server lain.",
+  "settings.transfer.copy.historyDescription":
+    "Obrolan, utas samping, dan pesan saluran, beserta filenya. Pesan saluran dari agen yang tidak dipilih tidak disalin. Penyalinan bisa memakan waktu lebih lama.",
   "settings.transfer.copy.submit": { other: "Salin {count} agen" },
   "settings.transfer.copy.duplicatesTitle": "Salin agen dengan nama yang sama?",
   "settings.transfer.copy.duplicatesDescription":
