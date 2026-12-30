@@ -2447,8 +2447,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this: ClaudeAgentClient,
     environment: Options["env"],
   ) {
-    const settings = yield* readClaudeSettingsFile(join(this.#configDirectory(), "settings.json"));
-    return claudeGatewayListWaitMs({ ...environment, ...(isDynamicRecord(settings.env) ? settings.env : {}) });
+    const file = yield* readClaudeSettingsFile(join(this.#configDirectory(), "settings.json"));
+    const { env } = this.#userSetup()
+      ? file
+      : withoutReplacedGateway(claudeSignInSettings(file), this.#agentEnvironment?.());
+    return claudeGatewayListWaitMs({ ...environment, ...(isDynamicRecord(env) ? env : {}) });
   });
 
   #listModelsEffect(timeoutMs: number | undefined): Effect.Effect<unknown[], ProviderClientOperationError> {
@@ -2457,7 +2460,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return this.#readModelsEffect(timeoutMs).pipe(
       Effect.provideService(Scope.Scope, reader),
       Effect.onExit((exit) =>
-        Exit.isSuccess(exit) && exit.value.late
+        Exit.isSuccess(exit) && exit.value.late && this.#scope.state._tag !== "Closed"
           ? exit.value.late.pipe(Effect.ensuring(closeReader), Effect.forkIn(this.#scope, { startImmediately: true }))
           : closeReader,
       ),
