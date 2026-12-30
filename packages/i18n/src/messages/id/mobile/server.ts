@@ -564,6 +564,15 @@ export const messages = {
   "mobile.server.members.linkHint": "Bagikan tautan sekali pakai untuk mengundang seseorang ke server ini.",
   "mobile.server.members.updateFailed": "Gagal memperbarui anggota ini. Coba lagi.",
   "mobile.server.members.limitCount": { other: "{count} dari {limit} anggota" },
+  "mobile.server.members.licensed": "Lisensi OpenBot",
+  "mobile.server.organization.access": "Server ini milik {name}. Hanya orang dengan lisensi yang dapat bergabung.",
+  "mobile.server.organization.emailHint":
+    "Hanya pemilik atau admin organisasi yang dapat mengundang orang tanpa lisensi. Mereka mendapat lisensi yang belum dipakai.",
+  "mobile.server.organization.linkHint":
+    "Hanya orang yang sudah punya lisensi yang dapat bergabung dengan tautan. Untuk memberi seseorang lisensi, undang lewat email.",
+  "mobile.server.organization.guest": "Tamu",
+  "mobile.server.organization.noLicense": "Tanpa lisensi",
+  "mobile.server.members.licensedCredits": { other: "{amount} kredit per bulan" },
   "mobile.server.members.loadFailedTitle": "Gagal memuat anggota",
   "mobile.server.members.empty": "Tidak ada anggota.",
   "mobile.server.members.loading": "Memuat anggota…",
@@ -2214,7 +2223,7 @@ export const messages = {
   "mobile.server.settings.siteCount": { other: "{count} dari {limit}" },
   "mobile.server.sites.usage": { other: "{used} dari {count} situs" },
   "mobile.server.sites.expiryNote":
-    "Masa berlaku situs berakhir 30 hari setelah diterbitkan. Minta agen menerbitkan atau memperbarui situs.",
+    "Situs tetap online sampai Anda menghapusnya. Minta agen untuk menerbitkan atau memperbarui situs.",
   "mobile.server.sites.empty": "Server ini belum memiliki situs. Minta agen menerbitkannya.",
   "mobile.server.sites.loading": "Memuat situs…",
   "mobile.server.sites.loadFailed": "Gagal memuat situs yang dihosting.",

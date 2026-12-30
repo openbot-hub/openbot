@@ -8,6 +8,8 @@ export const messages = {
   "mobile.chat.dictation.stopped": "หยุดการพูดเพื่อพิมพ์แล้ว",
   "mobile.chat.dictation.tryAgain": "ลองอีกครั้ง",
   "mobile.chat.dictation.microphoneUnavailable": "เริ่มใช้ไมโครโฟนไม่ได้ อาจมีสายโทรหรือแอปอื่นใช้ไมโครโฟนอยู่ ปิดก่อน แล้วลองอีกครั้ง",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "ไมโครโฟนไม่เริ่มทำงาน ปิดแอปอื่นที่ใช้ไมโครโฟนหรือปรับเสียงของโทรศัพท์เครื่องนี้ แล้วลองอีกครั้ง หากยังไม่ได้ผล ให้รีสตาร์ทโทรศัพท์",
   "mobile.chat.dictation.unavailable": "การพูดเพื่อพิมพ์ใช้งานไม่ได้",
   "mobile.chat.dictation.languageUnsupported": "การรู้จำเสียงพูดไม่รองรับภาษาของคุณ",
   "mobile.chat.dictation.serviceUnavailable": "การรู้จำเสียงพูดปิดอยู่หรือใช้งานไม่ได้บนอุปกรณ์นี้",
@@ -269,6 +271,8 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "ไม่ได้ส่งข้อความ พูดอีกครั้ง",
   "mobile.chat.liveVoice.offline": "เซิร์ฟเวอร์ไม่ได้เชื่อมต่อ การสนทนาจะดำเนินต่อเมื่อเชื่อมต่ออีกครั้ง",
   "mobile.chat.liveVoice.speakFailed": "อ่านคำตอบออกเสียงไม่ได้",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "ลำโพงไม่เริ่มทำงาน ปิดแอปอื่นที่เล่นหรือปรับเสียงของโทรศัพท์เครื่องนี้ แล้วลองอีกครั้ง หากยังไม่ได้ผล ให้รีสตาร์ทโทรศัพท์",
   "mobile.chat.liveVoice.voiceNotReady": "เลือกเสียงตอบกลับใน การตั้งค่า > เสียง",
   "mobile.chat.liveVoice.voiceMissingTitle": "เสียงตอบกลับยังไม่พร้อม",
   "mobile.chat.liveVoice.voiceModelMissing": "หากต้องการเริ่มการสนทนาด้วยเสียง ให้ดาวน์โหลดโมเดลเสียงใน การตั้งค่า > เสียง",
@@ -276,6 +280,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsKeyInvalid": "ElevenLabs ไม่ยอมรับคีย์ API",
   "mobile.chat.liveVoice.elevenLabsPermission": "คีย์ ElevenLabs ขาดสิทธิ์บางอย่าง ตรวจสอบใน การตั้งค่า > เสียง",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs ต้องใช้การเชื่อมต่อเครือข่าย",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs ไม่ตอบกลับ ตรวจสอบการเชื่อมต่อ แล้วลองอีกครั้ง",
   "mobile.chat.liveVoice.voiceServerFailed": "เซิร์ฟเวอร์เสียงของคุณอ่านคำตอบไม่ได้ ตรวจสอบใน การตั้งค่า > เสียง",
   "mobile.chat.liveVoice.gptUnsupported": "เซิร์ฟเวอร์นี้ไม่รองรับเสียงสด GPT อัปเดต OpenBot บนคอมพิวเตอร์ที่เรียกใช้เซิร์ฟเวอร์",
   "mobile.chat.liveVoice.gptFailed": "เริ่มเสียงสด GPT ไม่ได้ เปิดไมโครโฟนเพื่อลองอีกครั้ง",

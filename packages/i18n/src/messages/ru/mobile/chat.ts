@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "Попробуйте ещё раз.",
   "mobile.chat.dictation.microphoneUnavailable":
     "Не удалось включить микрофон. Возможно, его использует звонок или другое приложение. Завершите звонок или закройте приложение и попробуйте ещё раз.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "Микрофон не запустился. Закройте другие приложения, которые используют микрофон или меняют звук этого телефона, и попробуйте ещё раз. Если это не поможет, перезагрузите телефон.",
   "mobile.chat.dictation.unavailable": "Диктовка сейчас недоступна",
   "mobile.chat.dictation.languageUnsupported": "Ваш язык не поддерживается распознаванием речи.",
   "mobile.chat.dictation.serviceUnavailable": "Распознавание речи отключено или недоступно на этом устройстве.",
@@ -352,6 +354,8 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "Сообщение не отправлено. Скажите ещё раз.",
   "mobile.chat.liveVoice.offline": "Сервер не подключён. Разговор продолжится, когда он снова подключится.",
   "mobile.chat.liveVoice.speakFailed": "Не удалось прочитать ответ вслух.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "Динамик не запустился. Закройте другие приложения, которые воспроизводят или меняют звук этого телефона, и попробуйте ещё раз. Если это не поможет, перезагрузите телефон.",
   "mobile.chat.liveVoice.voiceNotReady": "Выберите голос ответов в Настройки > Голос.",
   "mobile.chat.liveVoice.voiceMissingTitle": "Голос ответов не готов",
   "mobile.chat.liveVoice.voiceModelMissing":
@@ -362,6 +366,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsPermission":
     "У ключа ElevenLabs нет нужного разрешения. Проверьте его в Настройки > Голос.",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs нужно подключение к сети.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs не ответил. Проверьте подключение и попробуйте ещё раз.",
   "mobile.chat.liveVoice.voiceServerFailed":
     "Голосовой сервер не смог прочитать ответ. Проверьте его в разделе «Настройки > Голос».",
   "mobile.chat.liveVoice.gptUnsupported":

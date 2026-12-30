@@ -343,7 +343,6 @@ import {
   DASHBOARD_CAPABILITY,
   DASHBOARD_NUMBER_FORMS_CAPABILITY,
   DASHBOARD_REFRESH_CAPABILITY,
-  DASHBOARD_SPARKLINE_CAPABILITY,
 } from "@openbot/contracts/team-protocol/dashboard-v1";
 import { EMAIL_DRAFTS_CAPABILITY } from "@openbot/contracts/team-protocol/email-drafts-v1";
 import {
@@ -410,6 +409,7 @@ import { GITHUB_AGENT_ACCESS_CAPABILITY, MCP_ACCESS_CAPABILITY } from "@openbot/
 import { MCP_MANY_SERVERS_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-many-servers-v1";
 import { MCP_SERVERS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-servers-events-v1";
 import { MEDIA_APPROVAL_CREDITS_CAPABILITY } from "@openbot/contracts/team-protocol/media-approval-credits-v1";
+import { MEMBER_LICENSED_CAPABILITY, MEMBER_LICENSED_LIMIT } from "@openbot/contracts/team-protocol/member-licensed-v1";
 import {
   addMoreAttachments,
   MESSAGE_ATTACHMENTS_CAPABILITY,
@@ -540,6 +540,7 @@ import { STORAGE_SHARED_CAPABILITY } from "@openbot/contracts/team-protocol/stor
 import { STORAGE_USER_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/storage-user-files-v1";
 import { STORAGE_WORKFLOW_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/storage-workflow-files-v1";
 import { STUDIO_APPS_CAPABILITY } from "@openbot/contracts/team-protocol/studio-apps-v1";
+import { STUDIO_EXPLORE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-explore-v1";
 import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/studio-history-v1";
 import { STUDIO_SHARE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-share-v1";
 import {
@@ -910,6 +911,7 @@ import { routeSpokenMessage } from "./team-api/route-spoken-message";
 import { routeSpreadsheetCells } from "./team-api/route-spreadsheet-cells";
 import { routeStorage } from "./team-api/route-storage";
 import { routeStudioApp } from "./team-api/route-studio-app";
+import { routeStudioExplore } from "./team-api/route-studio-explore";
 import { routeStudioHistory } from "./team-api/route-studio-history";
 import { routeStudioShare } from "./team-api/route-studio-share";
 import { routeT3Code } from "./team-api/route-t3-code";
@@ -1128,6 +1130,7 @@ interface EventClientState {
   snapshotRequestQueued: boolean;
   nextSnapshotRequestAt: number;
   chatColorsSent: string | null;
+  memberLicensedSent: string | null;
   runningTurnStepsSent: boolean;
   runningTurnStepsTimer: ReturnType<typeof setTimeout> | null;
   nextRunningTurnStepsAt: number;
@@ -2441,6 +2444,7 @@ export class TeamApiServer {
       if ((await routeAgentMemoryArchive(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeStudioHistory(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeStudioShare(context, this.#options.agents, hidden)) === "handled") return;
+      if ((await routeStudioExplore(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeStudioApp(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeWorkspaceDirectory(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeWorkspacePathFind(context, this.#options.agents, hidden)) === "handled") return;
@@ -3470,6 +3474,30 @@ export class TeamApiServer {
     for (const [client, connection] of this.#eventClients) this.#sendChatColors(client, connection, colors, false);
   }
 
+  #memberLicensedPayload(): string {
+    const { store } = this.#options;
+    const members = store.getIdentity() ? store.listMembers() : [];
+    const memberIds = members
+      .filter((member) => member.licensed === true && !member.disabled)
+      .map((member) => member.id)
+      .slice(0, MEMBER_LICENSED_LIMIT);
+    return JSON.stringify({ type: "member-licensed-changed", memberIds });
+  }
+
+  #sendMemberLicensed(client: Ws.WebSocket, connection: EventClientState, payload: string): void {
+    if (!connection.capabilities.has(MEMBER_LICENSED_CAPABILITY) || client.readyState !== webSockets.WebSocket.OPEN)
+      return;
+    if (payload === connection.memberLicensedSent) return;
+    connection.memberLicensedSent = payload;
+    this.#sendClientPayload(client, payload, UNCOMPRESSED_EVENT_SEND);
+  }
+
+  #broadcastMemberLicensed(): void {
+    if (this.#eventClients.size === 0) return;
+    const payload = this.#memberLicensedPayload();
+    for (const [client, connection] of this.#eventClients) this.#sendMemberLicensed(client, connection, payload);
+  }
+
   #sendBrowserPageState(client: Ws.WebSocket, connection: EventClientState): void {
     const tabs = this.#options.browser.listTabs().map((tab) => ({
       tabId: tab.id,
@@ -3644,6 +3672,7 @@ export class TeamApiServer {
       snapshotRequestQueued: false,
       nextSnapshotRequestAt: 0,
       chatColorsSent: null,
+      memberLicensedSent: null,
       runningTurnStepsSent: false,
       runningTurnStepsTimer: null,
       nextRunningTurnStepsAt: 0,
@@ -3814,6 +3843,7 @@ export class TeamApiServer {
     const colorsWereSent = previousCapabilities.has(AGENT_COLORS_CAPABILITY);
     const voicesWereSent = previousCapabilities.has(AGENT_VOICES_CAPABILITY);
     const chatColorsWereSent = previousCapabilities.has(CHAT_COLORS_CAPABILITY);
+    const memberLicensedWasSent = previousCapabilities.has(MEMBER_LICENSED_CAPABILITY);
     const appearanceWasSent = previousCapabilities.has(HOST_APPEARANCE_CAPABILITY);
     const remoteChatContentWasSent = previousCapabilities.has(REMOTE_CHAT_CONTENT_CAPABILITY);
     if (connection.sessionId) {
@@ -3847,6 +3877,7 @@ export class TeamApiServer {
       this.#sendAgentVoices(client, connection);
     if (!chatColorsWereSent && connection.capabilities.has(CHAT_COLORS_CAPABILITY))
       this.#sendChatColors(client, connection, this.#chatColors(), true);
+    if (!memberLicensedWasSent) this.#sendMemberLicensed(client, connection, this.#memberLicensedPayload());
     if (!machineAlertsWereSent) this.#sendPendingMachineAlerts(client, connection);
     if (!appearanceWasSent) this.#sendHostAppearance(client, connection);
     if (!remoteChatContentWasSent) this.#sendRemoteChatContent(client, connection);
@@ -3996,6 +4027,7 @@ export class TeamApiServer {
 
   #publishPresence(): void {
     this.#broadcastChatColors();
+    this.#broadcastMemberLicensed();
     const snapshot = this.getPresence();
     this.#options.onPresence?.(snapshot);
     const event: TeamRealtimeEvent = { type: "team-presence", snapshot };
@@ -4869,8 +4901,7 @@ export class TeamApiServer {
         if (
           capability === DASHBOARD_CAPABILITY ||
           capability === DASHBOARD_NUMBER_FORMS_CAPABILITY ||
-          capability === DASHBOARD_REFRESH_CAPABILITY ||
-          capability === DASHBOARD_SPARKLINE_CAPABILITY
+          capability === DASHBOARD_REFRESH_CAPABILITY
         )
           return this.#options.dashboard !== undefined;
         if (capability === DASHBOARD_PAGES_CAPABILITY) return this.#options.dashboardPages !== undefined;
@@ -4905,6 +4936,8 @@ export class TeamApiServer {
           return !!this.#options.agents.studioApp && this.#options.admin?.appStudio?.get().enabled !== false;
         if (capability === STUDIO_SHARE_CAPABILITY)
           return !!this.#options.agents.studioShare && this.#options.admin?.appStudio?.get().enabled !== false;
+        if (capability === STUDIO_EXPLORE_CAPABILITY)
+          return !!this.#options.agents.studioExplore && this.#options.admin?.appStudio?.get().enabled !== false;
         if (capability === AGENT_THREADS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_TASK_UI_BLOCKS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_READS_CAPABILITY) return this.#options.agentTasks !== undefined;

@@ -31,6 +31,7 @@ import type {
   ServerSummary,
   UpdateStatus,
 } from "@openbot/contracts/ipc";
+import { licenseOrganizations } from "@openbot/contracts/license";
 import {
   Alert,
   AlertActions,
@@ -197,8 +198,9 @@ export function SettingsModal(props: SettingsModalProps) {
   );
   const license = createLicenseStore(
     () => props.licenseApi,
-    () => props.open && activeTab() === "billing",
+    () => props.open && (activeTab() === "billing" || activeTab() === "profile"),
     trackLicenseEvent,
+    () => props.account.id,
   );
   const credits = createCreditsStore(
     () => props.creditsApi,
@@ -481,7 +483,11 @@ export function SettingsModal(props: SettingsModalProps) {
 
         <Show when={glideShown()}>
           <Tabs.Content value="glide" class="settings-modal-tab-panel" data-tab="glide">
-            <SettingsGlideTab platform={appPlatform()} selectMount={modalElement} />
+            <SettingsGlideTab
+              platform={appPlatform()}
+              selectMount={modalElement}
+              onOpenVoice={() => setActiveTab("voice")}
+            />
           </Tabs.Content>
         </Show>
 
@@ -489,6 +495,8 @@ export function SettingsModal(props: SettingsModalProps) {
           <SettingsProfileTab
             store={profile}
             account={props.account}
+            licensed={license.state.license?.licensed === true}
+            licenseOrganizations={licenseOrganizations(license.state.license)}
             activity={profileActivity}
             canListSessions={Boolean(props.onListAccountSessions)}
             canRevokeSession={Boolean(props.onRevokeAccountSession)}

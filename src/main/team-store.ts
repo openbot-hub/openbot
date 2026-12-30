@@ -205,6 +205,8 @@ export interface RemoteDirectoryMember {
   name: string | null;
   avatarUrl: string | null;
   chatColor?: AvatarColor | null;
+  licensed?: true;
+  guest?: true;
   role: TeamRole;
   status: "active" | "revoked";
   createdAt: number;
@@ -1082,6 +1084,8 @@ export class TeamStore {
             name,
             avatarUrl,
             ...(isAvatarColor(remote.chatColor) ? { chatColor: remote.chatColor } : {}),
+            ...(remote.licensed === true ? { licensed: true } : {}),
+            ...(remote.guest === true ? { guest: true } : {}),
             role: remote.role,
             disabled: remote.status !== "active",
             createdAt: createdAt ?? new Date(remote.createdAt).toISOString(),
@@ -1093,6 +1097,7 @@ export class TeamStore {
         member.name = name;
         member.avatarUrl = avatarUrl;
         applyChatColor(member, remote.chatColor);
+        applyLicense(member, remote);
         member.role = remote.role;
         member.disabled = remote.status !== "active";
       }
@@ -1150,6 +1155,9 @@ export class TeamStore {
       delete owner.passwordSalt;
       delete owner.passwordHash;
       delete owner.formerIds;
+      if (joined?.licensed) owner.licensed = true;
+      else delete owner.licensed;
+      delete owner.guest;
       owner.id = ownerId;
       owner.accountId = user.id;
       owner.email = email;
@@ -1894,6 +1902,13 @@ function applyChatColor(member: StoredMember, chatColor: AvatarColor | null | un
   else delete member.chatColor;
 }
 
+function applyLicense(member: StoredMember, remote: { licensed?: boolean; guest?: boolean }): void {
+  if (remote.licensed === true) member.licensed = true;
+  else delete member.licensed;
+  if (remote.guest === true) member.guest = true;
+  else delete member.guest;
+}
+
 function publicMember(member: StoredMember): TeamMemberSummary {
   return {
     id: member.id,
@@ -1902,6 +1917,8 @@ function publicMember(member: StoredMember): TeamMemberSummary {
     name: member.name ?? null,
     avatarUrl: member.avatarUrl ?? null,
     ...(isAvatarColor(member.chatColor) ? { chatColor: member.chatColor } : {}),
+    ...(member.licensed === true ? { licensed: true } : {}),
+    ...(member.guest === true ? { guest: true } : {}),
     role: member.role,
     createdAt: member.createdAt,
     disabled: member.disabled,

@@ -446,6 +446,15 @@ export const messages = {
   "mobile.server.members.linkHint": "일회용 링크를 공유해 이 서버에 초대해요.",
   "mobile.server.members.updateFailed": "멤버를 업데이트하지 못했어요. 다시 시도해 주세요.",
   "mobile.server.members.limitCount": { other: "멤버 {count}/{limit}명" },
+  "mobile.server.members.licensed": "OpenBot 라이선스",
+  "mobile.server.organization.access": "이 서버는 {name}에 속해 있습니다. 라이선스가 있는 사람만 참여할 수 있습니다.",
+  "mobile.server.organization.emailHint":
+    "조직 소유자 또는 관리자만 라이선스가 없는 사람을 초대할 수 있습니다. 사용하지 않는 라이선스가 부여됩니다.",
+  "mobile.server.organization.linkHint":
+    "이미 라이선스가 있는 사람만 링크로 참여할 수 있습니다. 라이선스를 주려면 이메일로 초대하세요.",
+  "mobile.server.organization.guest": "게스트",
+  "mobile.server.organization.noLicense": "라이선스 없음",
+  "mobile.server.members.licensedCredits": { other: "매월 크레딧 {amount}개" },
   "mobile.server.members.loadFailedTitle": "멤버를 불러올 수 없어요",
   "mobile.server.members.empty": "멤버가 없어요.",
   "mobile.server.members.loading": "멤버 불러오는 중…",
@@ -1740,7 +1749,7 @@ export const messages = {
   "mobile.server.settings.siteCount": { other: "{count}/{limit}" },
   "mobile.server.sites.usage": { other: "사이트 {count}개 중 {used}개 사용" },
   "mobile.server.sites.expiryNote":
-    "사이트는 게시 후 30일이 지나면 만료돼요. 에이전트에게 사이트를 게시하거나 업데이트해 달라고 요청하세요.",
+    "사이트는 삭제할 때까지 계속 게시돼요. 에이전트에게 사이트를 게시하거나 업데이트해 달라고 요청하세요.",
   "mobile.server.sites.empty":
     "이 서버에는 아직 호스팅된 사이트가 없어요. 에이전트에게 사이트를 게시해 달라고 요청하세요.",
   "mobile.server.sites.loading": "사이트 불러오는 중…",

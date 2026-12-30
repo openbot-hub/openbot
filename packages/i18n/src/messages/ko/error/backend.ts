@@ -691,6 +691,8 @@ export const messages = {
   "error.backend.browserInputProtected": "인증 중에는 브라우저 입력이 보호돼요.",
   "error.backend.browserScreenshotViewportCut":
     "캡처 중에 브라우저 보기 크기가 바뀌어서 스크린샷에 에뮬레이션된 뷰포트 전체를 표시하지 못했어요. 스크린샷을 다시 찍어 주세요.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot이 창을 더 이상 그리지 않아 브라우저에서 스크린샷을 찍을 수 없어요. 컴퓨터가 잠금 해제되어 사용 중일 때 OpenBot이 복구를 시도해요. 1분 후에 다시 시도하세요. 그래도 OpenBot 창이 멈춰 있으면 OpenBot을 종료한 후 다시 여세요.",
   "error.backend.browserTypingValueRefused":
     "필드가 텍스트를 받아들이지 않아 값이 그대로입니다. {format} 형식을 사용하세요.",
   "error.backend.browserTypingReadOnly": "필드가 읽기 전용이라 값이 그대로입니다.",

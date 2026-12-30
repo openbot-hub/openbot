@@ -447,6 +447,14 @@ export const messages = {
   "mobile.server.members.limitCount": {
     other: "{count} / {limit} 位成员",
   },
+  "mobile.server.members.licensed": "OpenBot 许可证",
+  "mobile.server.organization.access": "此服务器属于 {name}。只有拥有许可证的人可以加入。",
+  "mobile.server.organization.emailHint":
+    "只有该组织的所有者或管理者可以邀请没有许可证的人。对方会获得一份空闲许可证。",
+  "mobile.server.organization.linkHint": "只有已拥有许可证的人可以通过链接加入。要给某人许可证，请通过邮件邀请。",
+  "mobile.server.organization.guest": "访客",
+  "mobile.server.organization.noLicense": "无许可证",
+  "mobile.server.members.licensedCredits": { other: "每月 {amount} 积分" },
   "mobile.server.members.loadFailedTitle": "无法加载成员",
   "mobile.server.members.empty": "暂无成员。",
   "mobile.server.members.loading": "成员加载中…",
@@ -1679,7 +1687,7 @@ export const messages = {
   "mobile.server.sites.usage": {
     other: "已用 {used} / {count} 个站点",
   },
-  "mobile.server.sites.expiryNote": "站点在发布 30 天后到期。请让助手发布或更新站点。",
+  "mobile.server.sites.expiryNote": "站点会一直在线，直到你将其删除。请让助手发布或更新站点。",
   "mobile.server.sites.empty": "此服务器还没有托管站点。请让助手发布一个。",
   "mobile.server.sites.loading": "网站加载中…",
   "mobile.server.sites.loadFailed": "托管网站加载失败。",

@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "もう一度お試しください。",
   "mobile.chat.dictation.microphoneUnavailable":
     "マイクを開始できませんでした。通話または別のアプリがマイクを使用している可能性があります。終了してから、もう一度お試しください。",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "マイクが起動しませんでした。マイクを使用している、またはこのスマートフォンの音声を変更している他のアプリを閉じてから、もう一度お試しください。解決しない場合は、スマートフォンを再起動してください。",
   "mobile.chat.dictation.unavailable": "音声入力は利用できません",
   "mobile.chat.dictation.languageUnsupported": "音声認識はお使いの言語に対応していません。",
   "mobile.chat.dictation.serviceUnavailable": "このデバイスでは音声認識がオフか、利用できません。",
@@ -279,6 +281,8 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "メッセージを送信できませんでした。もう一度話してください。",
   "mobile.chat.liveVoice.offline": "サーバーに接続していません。再接続すると会話を続けます。",
   "mobile.chat.liveVoice.speakFailed": "返信を読み上げられませんでした。",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "スピーカーが起動しませんでした。このスマートフォンで音声を再生または変更している他のアプリを閉じてから、もう一度お試しください。解決しない場合は、スマートフォンを再起動してください。",
   "mobile.chat.liveVoice.voiceNotReady": "設定 > 音声 で返信の声を選んでください。",
   "mobile.chat.liveVoice.voiceMissingTitle": "返信の声の準備ができていません",
   "mobile.chat.liveVoice.voiceModelMissing":
@@ -289,6 +293,8 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsPermission":
     "ElevenLabs のキーに権限が不足しています。設定 > 音声 で確認してください。",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs にはネットワーク接続が必要です。",
+  "mobile.chat.liveVoice.elevenLabsTimeout":
+    "ElevenLabs から応答がありません。接続を確認してから、もう一度お試しください。",
   "mobile.chat.liveVoice.voiceServerFailed":
     "音声サーバーが返信を読み上げられませんでした。設定 > 音声 で確認してください。",
   "mobile.chat.liveVoice.gptUnsupported":

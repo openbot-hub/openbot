@@ -6,6 +6,7 @@ import type * as Koffi from "koffi";
 import type { TinyAsrCandidate } from "./voice-transcription-protocol";
 
 const MAX_LOADED_PACKS = 3;
+const MAX_WARM_PACKS = 2;
 const PACK_IDLE_TTL_MS = 600_000;
 const MAX_TINYASR_THREADS = 4;
 const TINYASR_BEAM_WIDTH = 4;
@@ -250,7 +251,13 @@ export function transcribeWithTinyAsr(options: TinyAsrTranscribeOptions): string
   const lidPath = options.lidFile ? join(options.modelDirectory, options.lidFile) : null;
 
   if (options.samples.length === 0) {
-    getOrLoadPack(ffi, join(options.modelDirectory, primary.packFile), options.speechDetector, paraPath, threads);
+    const warmed = new Set<string>();
+    for (const entry of available) {
+      if (warmed.has(entry.packFile)) continue;
+      getOrLoadPack(ffi, join(options.modelDirectory, entry.packFile), options.speechDetector, paraPath, threads);
+      warmed.add(entry.packFile);
+      if (warmed.size >= MAX_WARM_PACKS) break;
+    }
     if (available.length > 1 && lidPath) getOrLoadLid(ffi, lidPath, options.speechDetector, threads);
     return "";
   }

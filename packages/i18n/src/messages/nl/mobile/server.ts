@@ -461,6 +461,16 @@ export const messages = {
   "mobile.server.members.linkHint": "Deel een eenmalige link om iemand voor deze server uit te nodigen.",
   "mobile.server.members.updateFailed": "Kan dit lid niet bijwerken. Probeer het opnieuw.",
   "mobile.server.members.limitCount": { other: "{count} van {limit} leden" },
+  "mobile.server.members.licensed": "OpenBot-licentie",
+  "mobile.server.organization.access":
+    "Deze server hoort bij {name}. Alleen personen met een licentie kunnen deelnemen.",
+  "mobile.server.organization.emailHint":
+    "Alleen de eigenaar of een beheerder van de organisatie kan een persoon zonder licentie uitnodigen. Die krijgt een vrije licentie.",
+  "mobile.server.organization.linkHint":
+    "Met een link kunnen alleen personen deelnemen die al een licentie hebben. Nodig iemand per e-mail uit om die persoon een licentie te geven.",
+  "mobile.server.organization.guest": "Gast",
+  "mobile.server.organization.noLicense": "Geen licentie",
+  "mobile.server.members.licensedCredits": { one: "{amount} credit per maand", other: "{amount} credits per maand" },
   "mobile.server.members.loadFailedTitle": "Kan de leden niet laden",
   "mobile.server.members.empty": "Geen leden.",
   "mobile.server.members.loading": "Leden laden…",
@@ -1783,7 +1793,7 @@ export const messages = {
   "mobile.server.settings.siteCount": { other: "{count} van {limit}" },
   "mobile.server.sites.usage": { one: "{used} van {count} site", other: "{used} van {count} sites" },
   "mobile.server.sites.expiryNote":
-    "Sites verlopen 30 dagen na publicatie. Vraag een agent een site te publiceren of bij te werken.",
+    "Sites blijven online tot je ze verwijdert. Vraag een agent om een site te publiceren of bij te werken.",
   "mobile.server.sites.empty": "Deze server heeft nog geen gehoste site. Vraag een agent er een te publiceren.",
   "mobile.server.sites.loading": "Sites laden…",
   "mobile.server.sites.loadFailed": "Kan gehoste sites niet laden.",

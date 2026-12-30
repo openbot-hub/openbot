@@ -448,6 +448,14 @@ export const messages = {
   "mobile.server.members.limitCount": {
     other: "{count} / {limit} 位成員",
   },
+  "mobile.server.members.licensed": "OpenBot 許可證",
+  "mobile.server.organization.access": "此伺服器屬於 {name}。只有擁有許可證的人可以加入。",
+  "mobile.server.organization.emailHint":
+    "只有該組織的所有者或管理者可以邀請沒有許可證的人。對方會獲得一份空閒許可證。",
+  "mobile.server.organization.linkHint": "只有已擁有許可證的人可以透過連結加入。要給某人許可證，請透過郵件邀請。",
+  "mobile.server.organization.guest": "訪客",
+  "mobile.server.organization.noLicense": "無許可證",
+  "mobile.server.members.licensedCredits": { other: "每月 {amount} 點數" },
   "mobile.server.members.loadFailedTitle": "無法載入成員",
   "mobile.server.members.empty": "暫無成員。",
   "mobile.server.members.loading": "成員載入中…",
@@ -1681,7 +1689,7 @@ export const messages = {
   "mobile.server.sites.usage": {
     other: "已用 {used} / {count} 個站點",
   },
-  "mobile.server.sites.expiryNote": "站點在發布 30 天后到期。請讓助手發布或更新站點。",
+  "mobile.server.sites.expiryNote": "站點會一直線上，直到你將其刪除。請讓助手發布或更新站點。",
   "mobile.server.sites.empty": "此伺服器還沒有託管站點。請讓助手發布一個。",
   "mobile.server.sites.loading": "網站載入中…",
   "mobile.server.sites.loadFailed": "託管網站載入失敗。",

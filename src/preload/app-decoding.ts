@@ -15,7 +15,11 @@ import {
   parseHostedServerSummary,
   parseServerClaim,
 } from "@openbot/contracts/hosted-servers";
-import { parseHostedSiteList } from "@openbot/contracts/hosted-sites";
+import {
+  parseHostedSiteList,
+  parseHostedSiteSlotPurchaseResult,
+  parseHostedSiteSummary,
+} from "@openbot/contracts/hosted-sites";
 import {
   type AccountSession,
   AGENT_DEFAULT_KEYS,
@@ -997,6 +1001,11 @@ export function decodeFileWindowsWork(value: unknown): boolean {
 }
 
 export const decodeHostedSiteList = parsedDecoder(parseHostedSiteList, "hosted site list response");
+export const decodeHostedSiteSummary = parsedDecoder(parseHostedSiteSummary, "hosted site summary response");
+export const decodeHostedSiteSlotPurchaseResult = parsedDecoder(
+  parseHostedSiteSlotPurchaseResult,
+  "hosted site slot purchase response",
+);
 export const decodeGitHubConnectorStatus = parsedDecoder(parseGitHubConnectorStatus, "GitHub connector response");
 export const decodeGitHubConnectorRepositories = parsedDecoder(
   parseGitHubConnectorRepositories,

@@ -56,6 +56,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
   #abortController: AbortController | null = null;
   #stopping = false;
   #cancelled = false;
+  #backgroundOnly = false;
 
   constructor(options: TinyAsrModelServiceOptions) {
     super();
@@ -90,13 +91,22 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
   readonly prepare = Effect.fn("TinyAsrModel.prepare")(function* (
     this: TinyAsrModelService,
     explicitLanguage?: string | null,
+    options?: { background?: boolean | undefined },
   ) {
-    if (this.#removal) yield* Fiber.await(this.#removal);
-    if (this.#preparation) {
-      const running = yield* Fiber.join(this.#preparation);
+    const background = options?.background === true;
+    while (this.#removal || this.#preparation) {
+      if (this.#removal) {
+        yield* Fiber.await(this.#removal);
+        continue;
+      }
+      const preparation = this.#preparation;
+      if (!preparation) continue;
+      if (!background) this.#backgroundOnly = false;
+      const running = yield* Fiber.join(preparation);
       if (running.phase !== "ready" || (yield* this.#isComplete(this.#requiredFiles(explicitLanguage)))) return running;
     }
     this.#cancelled = false;
+    this.#backgroundOnly = background;
     const fiber = yield* Effect.forkIn(
       Effect.gen({ self: this }, function* () {
         if (yield* this.#isComplete(this.#requiredFiles(explicitLanguage))) {
@@ -104,7 +114,8 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
           return this.#copyStatus();
         }
         if (this.#stopping) {
-          this.#setStatus({ phase: "error", progress: null, message: sourceText("error.voice.downloadStopped") });
+          if (!this.#backgroundOnly)
+            this.#setStatus({ phase: "error", progress: null, message: sourceText("error.voice.downloadStopped") });
           return this.#copyStatus();
         }
         if (this.#cancelled) {
@@ -140,12 +151,22 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
           const cause = downloaded.failure.cause;
           const stopped = cause instanceof Error && cause.name === "AbortError";
           const reason = downloadFailureReason(cause);
-          if (!stopped) logger.warn("Could not download the tinyasr model.", reason);
-          this.#setStatus({
-            phase: "error",
-            progress: null,
-            message: stopped ? sourceText("error.voice.downloadStopped") : downloadFailureMessage(reason),
-          });
+          if (!stopped)
+            logger.warn(
+              this.#backgroundOnly
+                ? "Could not download the tinyasr model in the background."
+                : "Could not download the tinyasr model.",
+              reason,
+            );
+          this.#setStatus(
+            this.#backgroundOnly
+              ? { phase: "missing", progress: null, message: null }
+              : {
+                  phase: "error",
+                  progress: null,
+                  message: stopped ? sourceText("error.voice.downloadStopped") : downloadFailureMessage(reason),
+                },
+          );
         }
         return this.#copyStatus();
       }).pipe(Effect.uninterruptible),

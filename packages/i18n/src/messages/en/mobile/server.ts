@@ -559,6 +559,15 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.members.linkHint": "Share a one-time link to invite someone to this server.",
   "mobile.server.members.updateFailed": "Could not update this member. Try again.",
   "mobile.server.members.limitCount": { other: "{count} of {limit} members" },
+  "mobile.server.members.licensed": "OpenBot license",
+  "mobile.server.organization.access": "This server belongs to {name}. Only people with a license can join.",
+  "mobile.server.organization.emailHint":
+    "Only the owner or an admin of the organization can invite a person with no license. They get an unused license.",
+  "mobile.server.organization.linkHint":
+    "Only people who already have a license can join with a link. To give a person a license, invite them by email.",
+  "mobile.server.organization.guest": "Guest",
+  "mobile.server.organization.noLicense": "No license",
+  "mobile.server.members.licensedCredits": { one: "{amount} credit a month", other: "{amount} credits a month" },
   "mobile.server.members.loadFailedTitle": "Could not load the members",
   "mobile.server.members.empty": "No members.",
   "mobile.server.members.loading": "Loading members…",
@@ -2189,7 +2198,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.settings.sites": "Sites",
   "mobile.server.settings.siteCount": { other: "{count} of {limit}" },
   "mobile.server.sites.usage": { one: "{used} of {count} site", other: "{used} of {count} sites" },
-  "mobile.server.sites.expiryNote": "Sites expire 30 days after publication. Ask an agent to publish or update a site.",
+  "mobile.server.sites.expiryNote":
+    "Sites stay online until you delete them. Ask an agent to publish or update a site.",
   "mobile.server.sites.empty": "This server does not have a hosted site yet. Ask an agent to publish one.",
   "mobile.server.sites.loading": "Loading sites…",
   "mobile.server.sites.loadFailed": "Could not load hosted sites.",

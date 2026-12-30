@@ -518,6 +518,8 @@ export const messages = defineMessages("settings", {
   "settings.glide.start.screen.title": "Share the screen",
   "settings.glide.start.screen.description":
     "Glide sees and uses the screen as soon as it opens. It does not ask each time.",
+  "settings.glide.voice.title": "Speech recognition",
+  "settings.glide.voice.description": "Glide uses the speech model and languages from Voice settings.",
   "settings.glide.reply.title": "Replies on the screen",
   "settings.glide.replySize.title": "Text size",
   "settings.glide.replySize.description": "Glide uses this size when the model does not choose one.",
@@ -767,6 +769,7 @@ export const messages = defineMessages("settings", {
   "settings.profile.deletion.dialog.deletedSessions": "Your sign-ins on all computers and phones",
   "settings.profile.deletion.dialog.deletedServers":
     "The connection of your servers to OpenBot, your memberships and your open invitations",
+  "settings.profile.deletion.dialog.deletedSites": "Your websites and your apps in Explore",
   "settings.profile.deletion.dialog.kept": "Kept",
   "settings.profile.deletion.dialog.keptLocal":
     "Agents, chats and files on your computers and servers. They never left them.",
@@ -841,13 +844,16 @@ export const messages = defineMessages("settings", {
   "settings.updates.allowRemote.description":
     "All signed-in server members can request an update when this computer is idle. Owners and admins can also force a restart.",
   "settings.hostedSites.title": "Published sites",
+  "settings.hostedSites.edits": "New edits",
+  "settings.hostedSites.paused": "Paused",
+  "settings.hostedSites.manage": "Manage",
+  "settings.hostedSites.manageLabel": "Manage {title}",
+  "settings.hostedSites.delete": "Delete site",
   "settings.hostedSites.unavailable": "Site hosting is unavailable.",
   "settings.hostedSites.usage": { one: "{used} of {count} site", other: "{used} of {count} sites" },
-  "settings.hostedSites.expiryNote":
-    "Sites expire 30 days after publication. Ask an agent to publish or update a site.",
   "settings.hostedSites.empty": "This server does not have a hosted site yet. Ask an agent to publish one.",
-  "settings.hostedSites.expires": "Expires {date}",
-  "settings.hostedSites.expiryUnavailable": "Expiry unavailable",
+  "settings.hostedSites.limitSaveFailed": "Could not save the limit.",
+  "settings.hostedSites.slotBuyFailed": "Could not add a site slot.",
   "settings.hostedSites.blocked": "Blocked",
   "settings.hostedSites.unlinked": "Not linked to a server",
   "settings.hostedSites.openLabel": "Open {hostname}",
@@ -953,7 +959,7 @@ export const messages = defineMessages("settings", {
     "OpenBot checks on this computer when you finish speaking. It can send your words before the pause below ends.",
   "settings.voice.pause.title": "Pause before sending",
   "settings.voice.pause.description":
-    "In a voice conversation, OpenBot sends your words when you stop speaking for this long. Choose a longer pause if you speak slowly or stop to think. Codex and Gemini live voice find the end themselves.",
+    "In a voice conversation, OpenBot sends your words when you stop speaking for this long. Choose a longer pause if you speak slowly or stop to think. GPT and Gemini live voice find the end themselves.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Custom",
   "settings.voice.pause.range": "Enter {min} to {max} seconds.",
@@ -1000,11 +1006,11 @@ export const messages = defineMessages("settings", {
   "settings.voice.speech.readReplies.title": "Read replies aloud",
   "settings.voice.speech.readReplies.description":
     "When you dictate a message, the reply is read aloud. Dictate again to stop it.",
-  "settings.voice.speech.codexLive.title": "Codex live voice",
+  "settings.voice.speech.codexLive.title": "GPT live voice",
   "settings.voice.speech.codexLive.description":
-    "Voice conversations with any agent use OpenAI live voice with your Codex sign-in. Your voice, your requests and the agent's replies go to OpenAI.",
+    "Voice conversations with any agent use OpenAI live voice with your ChatGPT sign-in. Your voice, your requests and the agent's replies go to OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Voice conversations with any agent use OpenAI live voice with the Codex sign-in of the server. Your voice, your requests and the agent's replies go to OpenAI.",
+    "Voice conversations with any agent use OpenAI live voice with the ChatGPT sign-in of the server. Your voice, your requests and the agent's replies go to OpenAI.",
   "settings.voice.geminiLive.title": "Gemini live voice",
   "settings.voice.geminiLive.description":
     "Voice conversations with any agent use Gemini 4 Live with your Gemini API key. Your voice, your requests and the agent's replies go to Google.",
@@ -1167,10 +1173,10 @@ export const messages = defineMessages("settings", {
   "settings.voice.languages.tinyasrDescription":
     "Choose the languages you speak. TinyASR installs English and a small pack for each language here, and detects them automatically.",
   "settings.voice.languages.description":
-    "Models that know these languages well show first, as suggested. Codex live voice also expects to hear these languages.",
+    "Models that know these languages well show first, as suggested. GPT live voice also expects to hear these languages.",
   "settings.voice.languages.edit": "Edit preferred languages",
   "settings.voice.languages.dialogDescription":
-    "OpenBot suggests the speech models that know these languages best. Codex live voice also expects to hear these languages.",
+    "OpenBot suggests the speech models that know these languages best. GPT live voice also expects to hear these languages.",
   "settings.voice.languages.search": "Search languages",
   "settings.voice.languages.chosen": "Your languages",
   "settings.voice.languages.all": "All languages",

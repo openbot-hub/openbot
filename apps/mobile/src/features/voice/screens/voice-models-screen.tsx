@@ -20,11 +20,13 @@ import { HeaderChoiceMenu } from "@/features/settings/components/header-choice-m
 import { SettingsContent, SettingsNote, SettingsSection } from "@/features/settings/components/settings-content";
 import { SaveError } from "@/shared/components/save-error";
 import { ScreenSearchField } from "@/shared/components/screen-search-field";
+import { layoutPreview } from "@/shared/lib/expo-go";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { showConfirmSheet } from "@/shared/lib/state-feedback";
 import { currentText, useText } from "@/shared/lib/text";
 import { CircleAlert, CircleArrowDown, CircleCheck, Cloud, Server, Smartphone, Square } from "@/shared/ui/icons";
+import { hasWebRtcNativeModule } from "../model/live-voice-webrtc";
 import type { ModelState } from "../model/model-download";
 import { checkRecognitionModels, isLocalRecognition, localRecognitionSupported } from "../model/recognition-models";
 import {
@@ -542,6 +544,7 @@ export function VoiceModelsScreen() {
     });
     void haptics.notification("error");
   };
+  const gptLive = useVoiceSettings((state) => state.gptLive) && (hasWebRtcNativeModule || layoutPreview);
   const shown = useFilteredModels(kind, filter, words);
   const suggested = words.length > 0 ? [] : shown.filter((model) => suitsLanguages(model, languages));
   const other = shown.filter((model) => !suggested.includes(model));
@@ -578,6 +581,7 @@ export function VoiceModelsScreen() {
         }}
       />
       <ScreenSearchField placeholder={placeholder} value={search} onChange={setSearch} returnKeyType="search" />
+      {kind === "speak" && gptLive ? <SettingsNote>{t("mobile.settings.voice.models.gptLiveOn")}</SettingsNote> : null}
       {words.length === 0 ? (
         <View className="gap-2">
           <Typography type="body-xs" numberOfLines={1} className="px-4 text-grouped-secondary">

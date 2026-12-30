@@ -81,7 +81,8 @@ export const messages = {
   "composer.voice.textAfterStop": "ข้อความจะแสดงที่นี่เมื่อคุณหยุดบันทึก",
   "composer.voice.start": "สร้างพรอมต์ด้วยเสียง",
   "composer.voice.blocked": "การเข้าถึงไมโครโฟนถูกบล็อก อนุญาตให้ OpenBot ใช้ไมโครโฟนในการตั้งค่าระบบ",
-  "composer.voice.noMicrophone": "ไม่มีไมโครโฟนให้ใช้",
+  "composer.voice.noMicrophone":
+    "OpenBot ไม่พบไมโครโฟน เชื่อมต่อไมโครโฟนแล้วเลือกในการตั้งค่าเสียง หากไมโครโฟนใช้ได้ในแอปอื่น ให้อนุญาต OpenBot ในซอฟต์แวร์รักษาความปลอดภัย แล้วลองอีกครั้ง",
   "composer.voice.startFailed": "OpenBot ไม่สามารถเริ่มบันทึกเสียงได้",
   "composer.voice.microphoneUnavailable":
     "OpenBot ไม่สามารถเปิดไมโครโฟนได้ ปิดแอปอื่นที่ใช้ไมโครโฟนอยู่ ตรวจสอบว่าไมโครโฟนเชื่อมต่อแล้วและได้รับอนุญาตในการตั้งค่าระบบ แล้วลองอีกครั้ง",
@@ -130,6 +131,12 @@ export const messages = {
   "composer.voice.languageNotice":
     "การป้อนด้วยเสียงจะติดตั้งภาษาอังกฤษและภาษาที่คุณเลือกไว้โดยค่าเริ่มต้น เลือกภาษาอื่นเพื่อติดตั้งแพ็กขนาดเล็ก ({size}) จาก 65 ภาษา หรือสลับไปใช้โมเดลที่ใหญ่ขึ้นสำหรับภาษาอื่น",
   "composer.voice.languageNotice.action": "ฉันพูดภาษาอื่น",
+  "composer.voice.gptLiveNotice":
+    "บทสนทนาด้วยเสียงนี้ใช้เสียงของคอมพิวเตอร์นี้ เสียงสดของ GPT คุยกับคุณแบบเรียลไทม์ได้ผ่านการลงชื่อเข้าใช้ ChatGPT ของคุณ จากนั้นเสียง คำขอ และคำตอบของเอเจนต์จะส่งไปยัง OpenAI",
+  "composer.voice.gptLiveNotice.server":
+    "เสียงสดของ GPT ปิดอยู่ เสียงนี้คุยกับคุณแบบเรียลไทม์ผ่านการลงชื่อเข้าใช้ ChatGPT ของเซิร์ฟเวอร์ เสียง คำขอ และคำตอบของเอเจนต์จะส่งไปยัง OpenAI",
+  "composer.voice.gptLiveNotice.action": "ใช้เสียงสดของ GPT",
+  "composer.voice.gptLiveNotice.saved": "เปิดเสียงสดของ GPT แล้ว จะเริ่มใช้ในบทสนทนาด้วยเสียงครั้งถัดไป",
   "composer.send.saveQueued": "บันทึกข้อความในคิว",
   "composer.send.voice": "ส่งข้อความเสียง",
   "composer.send.message": "ส่งข้อความ",

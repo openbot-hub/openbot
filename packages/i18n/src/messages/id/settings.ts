@@ -521,6 +521,8 @@ export const messages = {
   "settings.glide.start.screen.title": "Bagikan layar",
   "settings.glide.start.screen.description":
     "Glide melihat dan menggunakan layar begitu dibuka. Glide tidak meminta izin setiap kali.",
+  "settings.glide.voice.title": "Pengenalan suara",
+  "settings.glide.voice.description": "Glide menggunakan model suara dan bahasa dari pengaturan Suara.",
   "settings.glide.reply.title": "Balasan di layar",
   "settings.glide.replySize.title": "Ukuran teks",
   "settings.glide.replySize.description": "Glide menggunakan ukuran ini jika model tidak memilih ukuran.",
@@ -766,6 +768,7 @@ export const messages = {
   "settings.profile.deletion.dialog.deletedSessions": "Semua sesi masuk Anda di komputer dan ponsel",
   "settings.profile.deletion.dialog.deletedServers":
     "Koneksi server Anda ke OpenBot, keanggotaan Anda, dan undangan yang masih aktif",
+  "settings.profile.deletion.dialog.deletedSites": "Situs web Anda dan aplikasi Anda di “Jelajah”",
   "settings.profile.deletion.dialog.kept": "Disimpan",
   "settings.profile.deletion.dialog.keptLocal":
     "Agen, obrolan, dan file di komputer dan server Anda. Data ini tidak pernah meninggalkan perangkat tersebut.",
@@ -841,13 +844,16 @@ export const messages = {
   "settings.updates.allowRemote.description":
     "Semua anggota server yang sudah masuk dapat meminta pembaruan saat komputer ini tidak aktif. Pemilik dan admin juga dapat memaksa mulai ulang.",
   "settings.hostedSites.title": "Situs yang diterbitkan",
+  "settings.hostedSites.edits": "Perubahan baru",
+  "settings.hostedSites.paused": "Dijeda",
+  "settings.hostedSites.manage": "Kelola",
+  "settings.hostedSites.manageLabel": "Kelola {title}",
+  "settings.hostedSites.delete": "Hapus situs",
   "settings.hostedSites.unavailable": "Hosting situs tidak tersedia.",
   "settings.hostedSites.usage": { other: "{used} dari {count} situs" },
-  "settings.hostedSites.expiryNote":
-    "Masa berlaku situs berakhir 30 hari setelah diterbitkan. Minta agen menerbitkan atau memperbarui situs.",
   "settings.hostedSites.empty": "Server ini belum memiliki situs. Minta agen menerbitkannya.",
-  "settings.hostedSites.expires": "Kedaluwarsa {date}",
-  "settings.hostedSites.expiryUnavailable": "Tanggal kedaluwarsa tidak tersedia",
+  "settings.hostedSites.limitSaveFailed": "Tidak dapat menyimpan batas.",
+  "settings.hostedSites.slotBuyFailed": "Tidak dapat menambahkan slot situs.",
   "settings.hostedSites.blocked": "Diblokir",
   "settings.hostedSites.unlinked": "Tidak tertaut ke server",
   "settings.hostedSites.openLabel": "Buka {hostname}",
@@ -955,7 +961,7 @@ export const messages = {
     "OpenBot memeriksa di komputer ini kapan Anda selesai berbicara. OpenBot dapat mengirim ucapan Anda sebelum jeda di bawah berakhir.",
   "settings.voice.pause.title": "Jeda sebelum mengirim",
   "settings.voice.pause.description":
-    "Dalam percakapan suara, OpenBot mengirim ucapan Anda setelah Anda berhenti berbicara selama jeda ini. Pilih jeda lebih lama jika Anda berbicara perlahan atau berhenti untuk berpikir. Suara langsung Codex dan Gemini mendeteksi akhir ucapan secara otomatis.",
+    "Dalam percakapan suara, OpenBot mengirim ucapan Anda setelah Anda berhenti berbicara selama jeda ini. Pilih jeda lebih lama jika Anda berbicara perlahan atau berhenti untuk berpikir. Suara langsung GPT dan Gemini mendeteksi akhir ucapan secara otomatis.",
   "settings.voice.pause.seconds": "{seconds} dtk",
   "settings.voice.pause.custom": "Khusus",
   "settings.voice.pause.range": "Masukkan {min} hingga {max} detik.",
@@ -1002,11 +1008,11 @@ export const messages = {
   "settings.voice.speech.readReplies.title": "Bacakan balasan",
   "settings.voice.speech.readReplies.description":
     "Saat Anda mendiktekan pesan, balasannya akan dibacakan. Mulai dikte lagi untuk menghentikannya.",
-  "settings.voice.speech.codexLive.title": "Suara langsung Codex",
+  "settings.voice.speech.codexLive.title": "Suara langsung GPT",
   "settings.voice.speech.codexLive.description":
-    "Percakapan suara dengan agen mana pun menggunakan suara langsung OpenAI melalui akun Codex Anda. Suara, permintaan Anda, dan balasan agen dikirim ke OpenAI.",
+    "Percakapan suara dengan agen mana pun menggunakan suara langsung OpenAI melalui akun ChatGPT Anda. Suara, permintaan Anda, dan balasan agen dikirim ke OpenAI.",
   "settings.voice.speech.codexLive.serverDescription":
-    "Percakapan suara dengan agen mana pun menggunakan suara langsung OpenAI melalui akun Codex server. Suara, permintaan Anda, dan balasan agen dikirim ke OpenAI.",
+    "Percakapan suara dengan agen mana pun menggunakan suara langsung OpenAI melalui akun ChatGPT server. Suara, permintaan Anda, dan balasan agen dikirim ke OpenAI.",
   "settings.voice.geminiLive.title": "Suara langsung Gemini",
   "settings.voice.geminiLive.description":
     "Percakapan suara dengan agen mana pun menggunakan Gemini 4 Live dengan kunci API Gemini Anda. Suara, permintaan Anda, dan balasan agen dikirim ke Google.",
@@ -1172,10 +1178,10 @@ export const messages = {
   "settings.voice.languages.tinyasrDescription":
     "Pilih bahasa yang Anda gunakan. TinyASR memasang bahasa Inggris dan paket kecil untuk setiap bahasa di sini, lalu mendeteksinya secara otomatis.",
   "settings.voice.languages.description":
-    "Model yang menguasai bahasa ini berada di urutan teratas sebagai saran. Suara langsung Codex juga memperkirakan Anda berbicara dalam bahasa ini.",
+    "Model yang menguasai bahasa ini berada di urutan teratas sebagai saran. Suara langsung GPT juga memperkirakan Anda berbicara dalam bahasa ini.",
   "settings.voice.languages.edit": "Edit bahasa pilihan",
   "settings.voice.languages.dialogDescription":
-    "OpenBot menyarankan model suara yang paling menguasai bahasa ini. Suara langsung Codex juga memperkirakan Anda berbicara dalam bahasa ini.",
+    "OpenBot menyarankan model suara yang paling menguasai bahasa ini. Suara langsung GPT juga memperkirakan Anda berbicara dalam bahasa ini.",
   "settings.voice.languages.search": "Cari bahasa",
   "settings.voice.languages.chosen": "Bahasa Anda",
   "settings.voice.languages.all": "Semua bahasa",

@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "Riprova adesso.",
   "mobile.chat.dictation.microphoneUnavailable":
     "Impossibile avviare il microfono. Una chiamata o un’altra app potrebbe usarlo. Chiudila, poi riprova.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "Il microfono non si è avviato. Chiudi le altre app che usano il microfono o modificano l’audio di questo telefono, poi riprova. Se non basta, riavvia il telefono.",
   "mobile.chat.dictation.unavailable": "Il dettato non è disponibile",
   "mobile.chat.dictation.languageUnsupported": "Il riconoscimento vocale non è disponibile nella tua lingua.",
   "mobile.chat.dictation.serviceUnavailable":
@@ -281,6 +283,8 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "Il messaggio non è stato inviato. Parla di nuovo.",
   "mobile.chat.liveVoice.offline": "Il server non è connesso. La conversazione riprende quando si riconnette.",
   "mobile.chat.liveVoice.speakFailed": "Non è stato possibile leggere la risposta ad alta voce.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "L’altoparlante non si è avviato. Chiudi le altre app che riproducono o modificano l’audio di questo telefono, poi riprova. Se non basta, riavvia il telefono.",
   "mobile.chat.liveVoice.voiceNotReady": "Scegli una voce in Impostazioni > Voce.",
   "mobile.chat.liveVoice.voiceMissingTitle": "La voce di risposta non è pronta",
   "mobile.chat.liveVoice.voiceModelMissing":
@@ -291,6 +295,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsPermission":
     "Alla chiave ElevenLabs manca un permesso. Controllalo in Impostazioni > Voce.",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs richiede una connessione di rete.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs non ha risposto. Controlla la connessione, poi riprova.",
   "mobile.chat.liveVoice.voiceServerFailed":
     "Il tuo server vocale non è riuscito a leggere la risposta. Controllalo in Impostazioni > Voce.",
   "mobile.chat.liveVoice.gptUnsupported":

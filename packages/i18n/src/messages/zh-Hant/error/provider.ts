@@ -416,6 +416,8 @@ export const messages = {
   "error.provider.stepsWithoutAnswer": "{provider} 執行了一些步驟，但沒有給出回答。重試之前，請先問問助手做了什麼。",
   "error.provider.routineNoReport":
     "{provider} 執行了一些步驟，但沒有傳送報告。再次執行該自動化任務之前，請開啟這次執行，檢視智慧體做了什麼。",
+  "error.provider.workflowStepNoAnswer":
+    "{provider} 做了一些工作，但沒有為此步驟寫出回答。再次執行該步驟之前，請開啟智慧體的聊天，檢視它做了什麼。",
   "error.provider.acpRefusedNoReason": "{provider} 已停止，沒有給出回答。請重新發送訊息。",
   "error.provider.channelNoAnswer":
     "{provider} 結束本輪對話時沒有給出回答。請在頻道中點選「繼續」再次執行任務，或點選「重新分配」將它交給其他成員。",

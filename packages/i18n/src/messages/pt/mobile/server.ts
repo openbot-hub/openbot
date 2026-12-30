@@ -465,6 +465,15 @@ export const messages = {
     one: "{count} de {limit} membros",
     other: "{count} de {limit} membros",
   },
+  "mobile.server.members.licensed": "Licença do OpenBot",
+  "mobile.server.organization.access": "Este servidor pertence a {name}. Só pessoas com licença podem entrar.",
+  "mobile.server.organization.emailHint":
+    "Apenas o proprietário ou um admin da organização pode convidar uma pessoa sem licença. Ela recebe uma licença livre.",
+  "mobile.server.organization.linkHint":
+    "Com um link, só podem entrar pessoas que já têm licença. Para dar uma licença a uma pessoa, convide-a por e-mail.",
+  "mobile.server.organization.guest": "Convidado",
+  "mobile.server.organization.noLicense": "Sem licença",
+  "mobile.server.members.licensedCredits": { one: "{amount} crédito por mês", other: "{amount} créditos por mês" },
   "mobile.server.members.loadFailedTitle": "Não foi possível carregar os membros",
   "mobile.server.members.empty": "Sem membros.",
   "mobile.server.members.loading": "Carregando os membros…",
@@ -1829,7 +1838,7 @@ export const messages = {
   "mobile.server.settings.siteCount": { one: "{count} de {limit}", other: "{count} de {limit}" },
   "mobile.server.sites.usage": { one: "{used} de {count} site", other: "{used} de {count} sites" },
   "mobile.server.sites.expiryNote":
-    "Os sites expiram 30 dias após a publicação. Peça a um agente para publicar ou atualizar um site.",
+    "Os sites ficam no ar até você excluí-los. Peça a um agente para publicar ou atualizar um site.",
   "mobile.server.sites.empty": "Este servidor ainda não tem um site hospedado. Peça a um agente para publicar um.",
   "mobile.server.sites.loading": "Carregando sites…",
   "mobile.server.sites.loadFailed": "Não foi possível carregar os sites hospedados.",

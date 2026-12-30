@@ -195,6 +195,16 @@ finds that reply by the same separator. A follow-up that is only a silent marker
 the answer. An ended reply that is only a silent marker stays in the steps, with the id `<turn>:narration:<n>:silent`. A blocking
 Stop hook (`Stop hook feedback:`) still makes a normal progress message, because Claude writes the reply again.
 
+Gemini (Antigravity) sends no event when it reads a message that joined the turn, but it sends one `usage_update` for
+each model response. A message that arrives while no tool holds the turn and the last response has not ended is read by
+the response after the one in progress (`#responseInProgress` in `acp-client.ts`). The notes of the response in progress
+get the id `<turn>:before:<messages>:assistant:<n>`, with the same `<messages>` as above, so the Classic style does not
+take them for the reply. The mark ends at the next tool call, or at the first new text or thought after the
+`usage_update`. When the response in progress ended with no tool call, its text is the answer to the earlier request and
+stays a reply of its own. A CLI before 1.5.28 sends no message ids, so OpenBot cannot know where a text ends: its notes get
+no mark, and the Classic style shows the first note. Released clients read the end of the id and show the first note, as before. Other ACP agents
+and Codex do not get this mark.
+
 "Use my Claude Code setup" (`settingSources` in `claude-client.ts`) is off by default, also after an
 upgrade. The user's agents, skills and plugins make each request of each agent larger, and a user
 with many agents pays for that on each turn. Do not turn the default on again.
@@ -1572,6 +1582,13 @@ connect, then continues without it and does not connect again while the settings
 (#10749). When the bridge did not list its tools within that time after the session request, OpenBot
 gives the directory a new token and resumes the session once. The earlier tokens stay valid until the
 last session of the directory closes.
+
+Antigravity waits 5 s for the servers of a session, then opens it without them and gives no error. A
+sent tool list is thus no proof that the CLI has it. From 1.5.31, the bridge adds one empty page to each
+list, and the request for that page shows that the list arrived (`mcpListLimit.confirmsSince`). A session
+that opened after more than 5 s, and in which a server did not ask for that page within 5 s of the first
+request of the CLI, opens again once in a new process. When the `openbot` server is still missing, the
+message fails with a notice (#45872). `scripts/antigravity-mcp-load-failure-e2e.ts` covers these cases.
 
 OpenCode opens the remote MCP connections of one URL one at a time, across all folders of its process.
 Its headers do not count, so 21 mailboxes at one URL in 5 agents make one line of 105 connections, and

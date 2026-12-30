@@ -768,6 +768,7 @@ export interface TurnHooks {
   routineRunEndedQuiet(agentId: string, turnId: string, nothingNew: boolean): void;
   routineRunFailed?(turnId: string): void;
   startedRoutineRun(deliveryId: string): boolean;
+  workflowStepOwesAnswer(deliveryId: string): boolean;
   routineRunFailureCause?(deliveryId: string, cause: CauseCode): void;
   emitToolUsage(usage: ToolUsageSignal): void;
   noteMcpCall(externalThreadId: string, server: string, failed: boolean): void;
@@ -3555,7 +3556,9 @@ export class TurnLifecycle {
       this.#noUpdateTurns.has(turnId) ||
       this.#reportsFailure(turnId) ||
       !deliveries.every(
-        ({ delivery, channelId }) => channelId === undefined && this.#hooks.startedRoutineRun(delivery.id),
+        ({ delivery, channelId }) =>
+          channelId === undefined &&
+          (this.#hooks.startedRoutineRun(delivery.id) || this.#hooks.workflowStepOwesAnswer(delivery.id)),
       ) ||
       messages.some((message) => message.turnId === turnId && showsResult(message)) ||
       this.#runOutcome(turnId, deliveries) !== null ||
@@ -3564,10 +3567,18 @@ export class TurnLifecycle {
   }
 
   #noteRunWithoutReport(agentId: string, turnId: string, source: AgentClient): void {
-    logger.info("A routine run ended with no report after its steps.", { agentId, turnId, provider: source.provider });
+    const workflowStep = this.#mailbox
+      .findDeliveriesByTurn(agentId, turnId)
+      .some(({ delivery }) => this.#hooks.workflowStepOwesAnswer(delivery.id));
+    logger.info("A run ended with no report after its steps.", {
+      agentId,
+      turnId,
+      provider: source.provider,
+      workflowStep,
+    });
     this.#reportedFailures.set(
       turnId,
-      sourceText("error.provider.routineNoReport", {
+      sourceText(workflowStep ? "error.provider.workflowStepNoAnswer" : "error.provider.routineNoReport", {
         provider: agentProviderDescriptor(source.provider).displayName,
       }),
     );

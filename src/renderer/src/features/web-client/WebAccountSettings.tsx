@@ -126,6 +126,8 @@ export interface WebAccountSettingsProps {
   onOpenChange: (open: boolean) => void;
   page: SettingsPagePlacement | undefined;
   account: CentralAuthUser;
+  licensed: boolean;
+  licenseOrganizations: readonly string[];
   calls: WebAccountCalls;
   liveVoiceAccount?: LiveVoiceAccountChoice | undefined;
   language: AppLanguage;
@@ -202,6 +204,10 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
     () => props.referral,
     () => props.open && activeTab() === "referral",
   );
+  const openBilling = () => {
+    props.onOpenChange(false);
+    props.onOpenBilling();
+  };
   const navItem = () => TAB_ITEMS[activeTab()];
   const visibleTabs = () => TABS.filter((tab) => tab !== "proactivity" || props.followUpSettings !== undefined);
   const openFocusRequest = () => (props.open ? (props.notificationFocusRequest ?? null) : null);
@@ -278,15 +284,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
               })}
             </Tabs.List>
             <div class="settings-modal-nav">
-              <Button
-                variant="ghost"
-                type="button"
-                class="settings-modal-nav-item"
-                onClick={() => {
-                  props.onOpenChange(false);
-                  props.onOpenBilling();
-                }}
-              >
+              <Button variant="ghost" type="button" class="settings-modal-nav-item" onClick={openBilling}>
                 <CreditCard aria-hidden="true" />
                 <span>{t("account.menu.billing")}</span>
               </Button>
@@ -298,10 +296,13 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
           <SettingsProfileTab
             store={profile}
             account={props.account}
+            licensed={props.licensed}
+            licenseOrganizations={props.licenseOrganizations}
             activity={props.server ? profileActivity : undefined}
             canListSessions
             canRevokeSession
             onSignOut={props.onSignOut}
+            onOpenBilling={openBilling}
             accountDeletion={props.calls.accountDeletion}
             extensionSignIn={extensionSignIn}
             extensionSignInReloadKey={props.extensionSignInReloadKey}

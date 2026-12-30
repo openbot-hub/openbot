@@ -61,6 +61,7 @@ import {
 import { FOCUS_USE_CAPABILITY } from "@openbot/contracts/team-protocol/focus-use-v1";
 import { HOST_APPEARANCE_CAPABILITY, type ServerAppearance } from "@openbot/contracts/team-protocol/host-appearance-v1";
 import { HOST_RESTART_CAPABILITY } from "@openbot/contracts/team-protocol/host-restart-v1";
+import { withMemberLicensed } from "@openbot/contracts/team-protocol/member-licensed-v1";
 import { MESSAGE_DELETE_CAPABILITY } from "@openbot/contracts/team-protocol/message-delete-v1";
 import {
   SIDEBAR_FOLDER_PINS_CAPABILITY,
@@ -302,6 +303,7 @@ interface WebWorkspaceState {
   agentColors: AgentColorEntry[];
   agentVoices: AgentVoiceEntry[];
   chatColors: ChatColors;
+  licensedMemberIds: string[] | null;
   reads: Record<string, ConversationReadState>;
 }
 
@@ -335,6 +337,7 @@ function clearShownWorkspace(draft: WebWorkspaceState): void {
   draft.agentVoices = [];
   draft.reads = {};
   draft.chatColors = { agents: [], members: [] };
+  draft.licensedMemberIds = null;
   draft.duplicatingAgentIds = [];
   draft.capabilities = [];
   draft.presence = null;
@@ -434,6 +437,7 @@ export function createWebWorkspace(
     agentColors: [],
     agentVoices: [],
     chatColors: { agents: [], members: [] },
+    licensedMemberIds: null,
     reads: {},
   });
   const [stepLines, setStepLines] = createSignal<TurnStepLines>({});
@@ -925,7 +929,7 @@ export function createWebWorkspace(
         }
         if (event.type === "team-presence")
           setState((draft) => {
-            draft.presence = presenceWithChatColors(event.snapshot, draft.chatColors.members);
+            draft.presence = presenceWithMemberExtras(event.snapshot, draft);
           });
         if (event.type === "host-restart")
           setState((draft) => {
@@ -1184,6 +1188,11 @@ export function createWebWorkspace(
         if (event.type === "agent-voices-changed")
           setState((draft) => {
             draft.agentVoices = event.agents;
+          });
+        if (event.type === "member-licensed-changed")
+          setState((draft) => {
+            draft.licensedMemberIds = event.memberIds;
+            if (draft.presence) draft.presence = presenceWithMemberExtras(draft.presence, draft);
           });
         if (event.type === "chat-colors-changed") receiveChatColors({ agents: event.agents, members: event.members });
         if (event.type === "sidebar-pins-changed")
@@ -1462,7 +1471,7 @@ export function createWebWorkspace(
   function receiveChatColors(colors: ChatColors): void {
     setState((draft) => {
       draft.chatColors = colors;
-      if (draft.presence) draft.presence = presenceWithChatColors(draft.presence, colors.members);
+      if (draft.presence) draft.presence = presenceWithMemberExtras(draft.presence, draft);
     });
   }
   let unsyncedAgents: { generation: number; until: number; agents: ClientAgentSummary[] } | null = null;
@@ -2032,7 +2041,7 @@ export function createWebWorkspace(
         (presence) => {
           if (!disposed && current === generation && !state.presence)
             setState((draft) => {
-              draft.presence = presenceWithChatColors(presence, draft.chatColors.members);
+              draft.presence = presenceWithMemberExtras(presence, draft);
             });
         },
         () => undefined,
@@ -3429,16 +3438,18 @@ function changedConversation(event: AgentEvent | TeamRealtimeEvent): string | un
   }
 }
 
-function presenceWithChatColors(
+function presenceWithMemberExtras(
   presence: TeamPresenceSnapshot,
-  colors: readonly MemberChatColorEntry[],
+  extras: { chatColors: { members: readonly MemberChatColorEntry[] }; licensedMemberIds: readonly string[] | null },
 ): TeamPresenceSnapshot {
-  const byMember = new Map(colors.map((entry) => [entry.memberId, entry.color]));
+  const byMember = new Map(extras.chatColors.members.map((entry) => [entry.memberId, entry.color]));
+  const members = presence.members.map(({ chatColor: _chatColor, ...member }) => {
+    const color = byMember.get(member.id);
+    return color ? { ...member, chatColor: color } : member;
+  });
   return {
     ...presence,
-    members: presence.members.map(({ chatColor: _chatColor, ...member }) => {
-      const color = byMember.get(member.id);
-      return color ? { ...member, chatColor: color } : member;
-    }),
+    members:
+      extras.licensedMemberIds === null ? members : withMemberLicensed(members, new Set(extras.licensedMemberIds)),
   };
 }

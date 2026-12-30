@@ -9,6 +9,8 @@ export const messages = {
   "mobile.chat.dictation.tryAgain": "Vuelve a intentarlo.",
   "mobile.chat.dictation.microphoneUnavailable":
     "No se pudo iniciar el micrófono. Es posible que lo esté usando una llamada u otra app. Finalízala y vuelve a intentarlo.",
+  "mobile.chat.dictation.microphoneDidNotStart":
+    "El micrófono no se inició. Cierra otras apps que usen el micrófono o cambien el sonido de este teléfono y vuelve a intentarlo. Si no funciona, reinicia el teléfono.",
   "mobile.chat.dictation.unavailable": "El dictado no está disponible",
   "mobile.chat.dictation.languageUnsupported": "El reconocimiento de voz no admite tu idioma.",
   "mobile.chat.dictation.serviceUnavailable":
@@ -281,6 +283,8 @@ export const messages = {
   "mobile.chat.liveVoice.notSent": "El mensaje no se envió. Vuelve a hablar.",
   "mobile.chat.liveVoice.offline": "El servidor no está conectado. La conversación sigue cuando se vuelva a conectar.",
   "mobile.chat.liveVoice.speakFailed": "No se pudo leer la respuesta en voz alta.",
+  "mobile.chat.liveVoice.speakerDidNotStart":
+    "El altavoz no se inició. Cierra otras apps que reproduzcan o cambien el sonido de este teléfono y vuelve a intentarlo. Si no funciona, reinicia el teléfono.",
   "mobile.chat.liveVoice.voiceNotReady": "Elige una voz de respuesta en Ajustes > Voz.",
   "mobile.chat.liveVoice.voiceMissingTitle": "La voz de respuesta no está lista",
   "mobile.chat.liveVoice.voiceModelMissing":
@@ -291,6 +295,7 @@ export const messages = {
   "mobile.chat.liveVoice.elevenLabsPermission":
     "A la clave de ElevenLabs le falta un permiso. Revísalo en Ajustes > Voz.",
   "mobile.chat.liveVoice.networkNeeded": "ElevenLabs necesita conexión de red.",
+  "mobile.chat.liveVoice.elevenLabsTimeout": "ElevenLabs no respondió. Comprueba tu conexión y vuelve a intentarlo.",
   "mobile.chat.liveVoice.voiceServerFailed": "Tu servidor de voz no pudo leer la respuesta. Revísalo en Ajustes > Voz.",
   "mobile.chat.liveVoice.gptUnsupported":
     "Este servidor no admite GPT Live Voice. Actualiza OpenBot en el ordenador que lo ejecuta.",

@@ -454,6 +454,15 @@ export const messages = {
   "mobile.server.members.linkHint": "1 回限りのリンクを共有して、このサーバーにユーザーを招待します。",
   "mobile.server.members.updateFailed": "このメンバーを更新できませんでした。もう一度お試しください。",
   "mobile.server.members.limitCount": { other: "メンバー {count} / {limit} 人" },
+  "mobile.server.members.licensed": "OpenBot ライセンス",
+  "mobile.server.organization.access": "このサーバーは {name} のものです。参加できるのは、ライセンスを持つ人だけです。",
+  "mobile.server.organization.emailHint":
+    "ライセンスのない人を招待できるのは、組織の所有者または管理者だけです。空いているライセンスが割り当てられます。",
+  "mobile.server.organization.linkHint":
+    "リンクで参加できるのは、すでにライセンスを持つ人だけです。ライセンスを渡すには、メールで招待してください。",
+  "mobile.server.organization.guest": "ゲスト",
+  "mobile.server.organization.noLicense": "ライセンスなし",
+  "mobile.server.members.licensedCredits": { other: "毎月 {amount} クレジット" },
   "mobile.server.members.loadFailedTitle": "メンバーを読み込めませんでした",
   "mobile.server.members.empty": "メンバーはいません。",
   "mobile.server.members.loading": "メンバーを読み込んでいます…",
@@ -1781,7 +1790,7 @@ export const messages = {
   "mobile.server.settings.siteCount": { other: "{count} / {limit}" },
   "mobile.server.sites.usage": { other: "{used} / {count} サイト" },
   "mobile.server.sites.expiryNote":
-    "サイトは公開から 30 日後に期限切れになります。サイトの公開や更新はエージェントに依頼してください。",
+    "サイトは削除するまで公開されます。サイトの公開や更新はエージェントに依頼してください。",
   "mobile.server.sites.empty": "このサーバーには公開サイトがまだありません。エージェントに公開を依頼してください。",
   "mobile.server.sites.loading": "サイトを読み込んでいます…",
   "mobile.server.sites.loadFailed": "公開サイトを読み込めませんでした。",

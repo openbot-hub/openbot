@@ -472,7 +472,7 @@ function createController({
     stopWatching();
     cancelAnimation(speechLevel);
     speechLevel.set(0);
-    speechNative?.pausePlayback();
+    reading.pause();
     setHeld(true);
   }
 

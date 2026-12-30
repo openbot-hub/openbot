@@ -195,9 +195,14 @@ an outcome (`routine-run-outcome.ts`): "shown" is a result that people see, such
 email, or a Dashboard page or widget that it refreshed, and "saved" is stored work, such as table rows,
 Library files or sorted mail. Only "shown" keeps "Nothing new" off. An action that only reads leaves no
 outcome. For a tool with such actions, the tool router reports the action, because not each provider sends
-the arguments of a tool call. Steps of a workflow or of a routine handoff do not get this failure. A result
+the arguments of a tool call. A result
 that the agent sent with a tool of another MCP server is not known, so such a run fails when it also ends
 with no text and no signal; the run prompt tells the agent this.
+
+An agent step of a workflow gets the same failure (`workflowStepOwesAnswer`, #45889): the step shows as
+failed with Retry, and the steps after it do not run. Without it, the step and the email after it showed as
+done, and no email was sent. A step with answer fields does not get it, because the workflow asks the agent
+to correct its answer. Steps of a routine handoff do not get it.
 
 A teammate update ends quiet in the same way. It is a teammate's message with `expectsReply` false
 that does not reply to a message of the agent (`quietTeammateDelivery`), so nobody waits for the
@@ -1613,6 +1618,9 @@ a paused workflow.
   into its answer. An approval question is for a person, so it gets plain text. In a check, a quote
   starts only at the start of a value, so `it's` is a word. A step reads the answers of the connected steps before it, through conditions and
   approvals, in run order (`workflowAnswerSources`, which also gives the trigger fields above); an output shows them as `name: value` lines.
+  An approval passes its input on unchanged, so the prompt of an agent step says when a person approved that input
+  (`approvedInputNote`), directly or through conditions that read only approved text. The note stands before the input block, names the approved inputs when
+  only some of them are, and covers only that text: no attached file and no other value that the task holds. The agent step after that one gets no note, because the person did not see the answer that it reads.
   In a manual run, the trigger reads its answer from the run input as a JSON object. When the run
   input is given (`run_workflow`), `startRun` checks it against the answer fields of each trigger
   that runs (`runInputProblems`, as strict as a webhook body) and refuses the start with

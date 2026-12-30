@@ -180,8 +180,8 @@ export const messages = defineMessages("server", {
   "server.add.use.work": "Work",
   "server.add.license.people": "People at work",
   "server.add.license.minimum": {
-    one: "{count} person uses your servers now, so you cannot choose fewer.",
-    other: "{count} people use your servers now, so you cannot choose fewer.",
+    one: "{count} license is assigned now, so you cannot choose fewer.",
+    other: "{count} licenses are assigned now, so you cannot choose fewer.",
   },
   "server.add.license.bundle": "Bundle −{percent}%",
   "server.add.license.included": "Includes {license}",
@@ -794,6 +794,21 @@ export const messages = defineMessages("server", {
   "server.invite.description":
     "Single-use invitations expire after 24 hours. A permanent link never expires and works for anyone who has it.",
   "server.invite.method": "Invitation method",
+  "server.organization.owner": "This server belongs to {name}",
+  "server.organization.access": "Only people with a license can join.",
+  "server.organization.inviteDescription":
+    "Single-use invitations expire after 24 hours. A permanent link never expires.",
+  "server.organization.emailHint":
+    "Only the owner or an admin of the organization can invite a person with no license. They get an unused license.",
+  "server.organization.linkHint":
+    "Only people who already have a license can join with a link. To give a person a license, invite them by email.",
+  "server.organization.guest": "Guest",
+  "server.organization.guestLicense": "License from another organization",
+  "server.organization.noLicense": "No license",
+  "server.organization.unlicensed":
+    "People with no license keep their access. Give them a license in Settings > Billing.",
+  "server.organization.unlicensedAdmin":
+    "People with no license keep their access. An admin of the organization can give them a license.",
   "server.invite.email": "Email",
   "server.invite.link": "Invite link",
   "server.invite.permaLink": "Perma link",
@@ -821,12 +836,16 @@ export const messages = defineMessages("server", {
     other:
       "This server's plan allows {count} members, including the owner. To invite more people, change the plan in Billing.",
   },
+  "server.invite.fullLicense": {
+    one: "This server has the maximum of {count} member. To invite more people, get more licenses in Settings > Billing. Your server can then have one person for each license.",
+    other:
+      "This server has the maximum of {count} members. To invite more people, get more licenses in Settings > Billing. Your server can then have one person for each license.",
+  },
   "server.invite.planFullAskOwner": {
     one: "This server's plan allows {count} member, including the owner. To invite more people, ask the owner to change the plan.",
     other:
       "This server's plan allows {count} members, including the owner. To invite more people, ask the owner to change the plan.",
   },
-  "server.invite.planFullLicense": "Your license has no free user, so a new person also adds 1 user to your license.",
   "server.invite.qrLabel": "Invitation QR code",
   "server.invite.qrDescription": "Scan this code in OpenBot Mobile to join this server.",
   "server.invite.accepted": "Invitation accepted",

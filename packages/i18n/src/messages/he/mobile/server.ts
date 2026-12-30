@@ -485,6 +485,19 @@ export const messages = {
     two: "{count} מתוך {limit} חברים",
     other: "{count} מתוך {limit} חברים",
   },
+  "mobile.server.members.licensed": "רישיון OpenBot",
+  "mobile.server.organization.access": "השרת הזה שייך ל־{name}. רק אנשים עם רישיון יכולים להצטרף.",
+  "mobile.server.organization.emailHint":
+    "רק הבעלים או מנהל של הארגון יכול להזמין אדם ללא רישיון. הוא מקבל רישיון פנוי.",
+  "mobile.server.organization.linkHint":
+    "רק אנשים שכבר יש להם רישיון יכולים להצטרף באמצעות קישור. כדי לתת לאדם רישיון, יש להזמין אותו באימייל.",
+  "mobile.server.organization.guest": "אורח",
+  "mobile.server.organization.noLicense": "ללא רישיון",
+  "mobile.server.members.licensedCredits": {
+    one: "קרדיט אחד בחודש",
+    two: "{amount} קרדיטים בחודש",
+    other: "{amount} קרדיטים בחודש",
+  },
   "mobile.server.members.loadFailedTitle": "לא ניתן לטעון את החברים",
   "mobile.server.members.empty": "אין חברים.",
   "mobile.server.members.loading": "טוען חברים…",
@@ -2119,7 +2132,7 @@ export const messages = {
     two: "{used} מתוך שני אתרים",
     other: "{used} מתוך {count} אתרים",
   },
-  "mobile.server.sites.expiryNote": "תוקף האתרים פג 30 יום אחרי הפרסום. יש לבקש מסוכן לפרסם או לעדכן אתר.",
+  "mobile.server.sites.expiryNote": "האתרים נשארים באוויר עד שמוחקים אותם. יש לבקש מסוכן לפרסם או לעדכן אתר.",
   "mobile.server.sites.empty": "עדיין אין לשרת הזה אתר מארח. יש לבקש מסוכן לפרסם אתר.",
   "mobile.server.sites.loading": "טוען אתרים…",
   "mobile.server.sites.loadFailed": "לא ניתן לטעון את האתרים המארחים.",

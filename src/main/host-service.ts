@@ -1635,6 +1635,8 @@ export class HostService extends EventEmitter<HostEvents> {
           name: member.name,
           avatarUrl: member.avatarUrl,
           ...(isAvatarColor(member.chatColor) ? { chatColor: member.chatColor } : {}),
+          ...(member.licensed === true ? { licensed: true } : {}),
+          ...(member.guest === true ? { guest: true } : {}),
           role: member.role,
           createdAt: new Date(member.createdAt).toISOString(),
           disabled: member.status !== "active",
@@ -1854,9 +1856,12 @@ export class HostService extends EventEmitter<HostEvents> {
           email: updated.email,
           name: updated.name,
           avatarUrl: updated.avatarUrl,
+          ...(updated.chatColor ? { chatColor: updated.chatColor } : {}),
           role: updated.role,
           createdAt: new Date(updated.createdAt).toISOString(),
           disabled: updated.status !== "active",
+          ...(updated.licensed ? { licensed: true } : {}),
+          ...(updated.guest ? { guest: true } : {}),
         };
       }
       const before = this.#options.store.listStoredMembers();
